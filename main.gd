@@ -444,7 +444,8 @@ func _input(event):
 				start = event.position
 				moved = false
 				dragging = not blocked and (not ledger or start.x < 850)
-				winding = dragging and hud.target(start) == "wind" and wheel_vector(start).length() < 1100/zoom
+				var hit = hud.target(start)
+				winding = dragging and hit is String and hit == "wind" and wheel_vector(start).length() < 1100/zoom
 				wheel_angle = wheel_vector(start).angle()
 				winding_distance = 0
 			else:

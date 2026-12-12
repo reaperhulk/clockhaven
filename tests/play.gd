@@ -65,7 +65,12 @@ func play():
 	assert(s.brass == 12)
 	var socket = game.screen_point(Vector3(-1.88,0.15,3.02))
 	assert(game.hud.target(socket) == 0)
-	game.act(game.hud.target(socket))
+	scroll.position = socket
+	scroll.pressed = true
+	game._input(scroll)
+	assert(not game.winding)
+	scroll.pressed = false
+	game._input(scroll)
 	assert(s.levels[0] == 1 and not game.island.citadel.visible)
 	game.act("home")
 	assert(game.zoom > initial)
