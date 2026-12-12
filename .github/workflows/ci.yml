@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/godot-downloads
+          key: godot-linux-${{ hashFiles('tools/install_godot.sh') }}
+      - name: Install verified Godot editor and export templates
+        run: bash tools/install_godot.sh
+      - name: Import and run mechanical and gameplay tests
+        run: |
+          godot --version
+          python3 tools/check_godot.py godot --headless --import
+          export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
+          python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
+          python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
+      - name: Export, smoke-test and package Linux
+        run: |
+          mkdir -p builds
+          python3 tools/check_godot.py godot --headless --export-release Linux
+          xvfb-run -a python3 tools/check_godot.py builds/Clockhaven.x86_64 --audio-driver Dummy --quit-after 12
+          zip -j builds/Clockhaven-Linux-x86_64.zip builds/Clockhaven.x86_64
+          unzip -tq builds/Clockhaven-Linux-x86_64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: builds/Clockhaven-Linux-x86_64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Export and verify ad hoc signed Apple silicon app
+        run: |
+          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
+          python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
+          unzip -tq builds/Clockhaven-macOS-arm64.zip
+          python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: builds/Clockhaven-macOS-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  benchmark:
+    name: Apple silicon release benchmark
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      CAPTURE_DIR: ${{ github.workspace }}/measurements
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Clockhaven-macOS-arm64.zip
+          skip-decompress: true
+          path: builds
+      - name: Verify downloaded app on macOS
+        run: |
+          test "$(uname -m)" = arm64
+          ditto -x -k builds/Clockhaven-macOS-arm64.zip builds
+          codesign --verify --deep --strict --verbose=2 builds/Clockhaven.app
+          test "$(lipo -archs builds/Clockhaven.app/Contents/MacOS/Clockhaven)" = arm64
+      - name: Benchmark native launch and both kingdoms
+        run: |
+          mkdir -p "$CAPTURE_DIR"
+          sw_vers > "$CAPTURE_DIR/runner.txt"
+          sysctl -n machdep.cpu.brand_string >> "$CAPTURE_DIR/runner.txt"
+          python3 tools/check_godot.py --expect 'PASS: render' builds/Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark
+          python3 tools/render_summary.py >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: macOS-render-results
+          path: measurements/
+          if-no-files-found: warn
+          retention-days: 30

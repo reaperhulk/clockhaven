@@ -19,8 +19,12 @@ var dragging := false
 var start := Vector2.ZERO
 var sound := AudioStreamPlayer.new()
 
+var benchmarking := false
+
 func _ready():
-	var gain := state.restore()
+	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
+	benchmarking = benchmarking or run_benchmark
+	var gain := 0.0 if benchmarking else state.restore()
 	add_child(island)
 	island.build(state)
 	zoom = overview()
@@ -55,6 +59,10 @@ func _ready():
 	add_child(sound)
 	add_child(hud)
 	hud.game = self
+	if run_benchmark:
+		set_process(false)
+		set_process_input(false)
+		preload("res://benchmark.gd").measure.call_deferred(self)
 	if gain > 1:
 		hud.notify("Welcome back!   +%d brass" % gain)
 
@@ -153,6 +161,8 @@ func _process(delta):
 	hud.tick(delta)
 
 func save():
+	if benchmarking:
+		return
 	countdown = 5.0
 	if state.save_game() != OK:
 		hud.notify("Save failed. Check disk space.")
