@@ -22,14 +22,14 @@ On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development bu
 
 On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, import `project.godot` in Godot and press F5.
 
-- Drag the large front gear in a circle. Each sixth of a turn winds once. You can also tap it or press **Space**. One full turn at the starting ratio pays for the first Gearmill.
-- Select the socket on the left to build the Gearmill. Select buildings to upgrade them and empty foundations to begin new construction. **Tab** opens the book for prices and production forecasts.
+- Turn the front crank clockwise. One full turn pays for the first Gearmill. You can also tap the crank or press **Space** six times.
+- Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. **Tab** opens the book for prices, forecasts and direct purchases.
+- Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring. The spring adds 14% motor torque while charged and holds at most twelve seconds. Extra turns at capacity slip.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
-- Each wind gives brass and an impulse to the flywheel. Speed halves the immediate winding payout. Look at the signed production change before upgrading. A heavier workshop can make the fast ratio less effective.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag away from the winding gear to orbit, right-drag to pan, and scroll, pinch or press **+ / −** to zoom. Press **R** to return to the overview.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Your selection is saved in `user://display.cfg`.
-- Construction draws power until the winch completes its required turns. Tap a moving lift or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
+- Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
 - The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead.
 
 The game saves every five seconds and after purchases. It grants up to eight hours of offline earnings. The save is `user://kingdom.cfg`, normally under `~/Library/Application Support/Godot/app_userdata/Clockhaven/` on macOS or `~/.local/share/godot/app_userdata/Clockhaven/` on Linux.
@@ -42,7 +42,9 @@ The overlay updates five times per second using up to 240 completed frame interv
 
 ## Sky districts
 
-Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Select the platform to restore its terraces, spires and windmill. Each project adds 15% of base output to production and winding. Select a bridge to cross it again.
+Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Drag the glowing bridge hub to one of the two gear pairs to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
+
+Drag to the other pair to shift a running lift. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
 Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes and restore the Great Bell. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
@@ -52,7 +54,7 @@ The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of s
 
 A 28-tooth winding wheel drives a 14-tooth pinion. Its shaft carries an interchangeable 18-to-18 or 24-to-12 pair. Both sets use a 0.08-unit module and 1.44-unit shaft spacing. Each external mesh reverses rotation. The rendered driving teeth use sampled involute profiles with a 25° pressure angle and a small clearance.
 
-The model uses ideal gears and a lumped flywheel. The selected output-to-input speed ratio is `r`. Output speed scales by `r` and available torque by `1/r`. The clutch matches shaft speeds when shifting. The Gearmill sets stall torque. Workshops add viscous drag. Reflected drag and inertia both scale with `r²`. The integrator solves the linear torque-speed equation analytically between inputs and pays brass per output revolution, including during offline time. A starter spring powers the very first Gearmill. Each winch adds viscous drag until its required output angle is reached. The simulation splits long time steps at each completion so that the new load and yield apply for the remaining time. The UI shows torque delivered to the load. Decorative mechanisms take their timing from the simulation. They do not each contribute an independent mechanical load.
+The model uses ideal gears and a lumped flywheel. The selected output-to-input speed ratio is `r`. Output speed scales by `r` and available torque by `1/r`. The clutch matches shaft speeds when shifting. The Gearmill sets stall torque. Workshops add viscous drag. Reflected drag and inertia both scale with `r²`. The integrator solves the linear torque-speed equation analytically between inputs and pays brass per output revolution, including during offline time. A starter spring powers the very first Gearmill. The 18-tooth output pinion drives the central 40-tooth wheel. District gear pairs share a center distance and use 16 and 24 teeth. Each winch adds viscous drag reflected by its local ratio squared until its drum turns through its required angle. The simulation splits long time steps at each completion so that the new load and yield apply for the remaining time. The UI shows torque delivered to the load. Decorative mechanisms take their timing from the simulation. They do not each contribute an independent mechanical load.
 
 ## Export from Linux
 

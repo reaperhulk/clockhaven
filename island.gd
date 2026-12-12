@@ -9,6 +9,13 @@ const ROOF = "125565"
 const LIT = "ffdb73"
 const RED = "cd4731"
 const UP = Vector3.UP
+var loose: Node3D
+var spare: Node3D
+var handle: Node3D
+var crank_angle := 0.0
+var grabbed := false
+var distribution: Node3D
+var feeds := []
 var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
@@ -195,6 +202,24 @@ var wings: Node3D
 var upper: Node3D
 var roof: Node3D
 
+# Each feed turns with the central output. Bearing housings hide the
+# bevel drive at the tower and the right-angle takeoff at the rim.
+func add_feed(source: Vector3, end: Vector3, region: int):
+	var axle := group(deck,source)
+	axle.set_meta("joint",true)
+	var frame := Basis.looking_at(end-source,UP,true)
+	var length := source.distance_to(end)
+	var m := Metalwork.new()
+	for j in 8:
+		var a := TAU*j/8
+		m.bar(a,0.04,0.112,0.074,0.0,length,BRASS if j%2 else COPPER)
+	for f in [-0.43,0,0.43]:
+		m.ring(0,0.142,length*f,0.115,EDGE,16)
+	var shell := m.attach(axle,metal)
+	shell.position.z = length/2
+	shell.rotation.x = PI/2
+	feeds.append([axle,frame,region])
+
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
@@ -216,7 +241,7 @@ func terrain():
 		for j in 10:
 			drum(bench,p+ring_point(j*TAU/10,0.62,0.12),0.035,0.045,GOLD,-1,6)
 		if side == 1:
-			gear(bench,p+UP*0.19,0.46,16,false,0.75,0,COPPER)
+			spare = gear(bench,p+UP*0.19,0.46,16,false,0.0,0,COPPER)
 		else:
 			for j in 2:
 				box(bench,p+UP*0.13,Vector3(0.11,0.06,0.72),GOLD).rotation.y = PI*j/2
@@ -244,6 +269,43 @@ func terrain():
 	quarter(village,2)
 	var movement := group(self,Vector3.ZERO)
 	var origin := Vector3(0,0.16,4.34)
+	handle = group(movement,origin+UP*0.2)
+	handle.set_meta("joint",true)
+	box(handle,Vector3(0.49,0,0),Vector3(1.06,0.085,0.145),BRONZE)
+	drum(handle,Vector3(0.99,0.11,0),0.15,0.25,DARK)
+	drum(handle,Vector3(0.99,0.25,0),0.158,0.07,LIT)
+	Batch.bake(handle)
+	distribution = group(deck,UP*0.07)
+	distribution.set_meta("joint",true)
+	var race := Metalwork.new()
+	race.ring(5.29,5.52,0,0.08,INK,144)
+	for i in 144:
+		race.bar(i*TAU/144,5.29,5.52,0.1,0.06,0.06,EDGE if i%4==0 else COPPER)
+	race.attach(distribution,metal)
+	var core: Vector3 = Transmission.PLOTS[3]+UP*0.19
+	var socket := group(deck,core)
+	drum(socket,-UP*0.12,1.79,0.24,DARK,-1,48)
+	drum(socket,UP*0.022,1.59,0.04,BRONZE,-1,48)
+	drum(socket,UP*0.07,1.41,0.075,DARK,-1,48)
+	# A second pinion, keyed below the change gears, drives the
+	# central wheel without changing center distance on a shift.
+	var output := Vector3(0,0.39,4.34-42*0.047-1.44)
+	var pitch := (output.z-core.z)/58.0
+	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
+	gear(socket,UP*0.20,40*pitch,40,false,18.0/40,mesh_phase(PI,0,18,40),COPPER,true)
+	var paths := [core,Transmission.PLOTS[2],Transmission.PLOTS[0],Transmission.PLOTS[1],core]
+	for i in 3:
+		var terminal: Vector3 = Transmission.PLOTS[i]+UP*0.19
+		var bearing := (terminal-core).normalized()
+		add_feed(core+bearing*1.64,terminal-bearing*0.86,0)
+		drum(deck,terminal-UP*0.09,0.44,0.19,BRONZE,-1,16)
+		drum(deck,terminal+UP*0.02,0.31,0.06,GOLD,-1,16)
+	for i in 5:
+		var point: Vector3 = paths[i]
+		point.y = 0.19
+		var out: Vector3 = districts.location(i+1).slide(UP).normalized()*5.83 + UP*0.34
+		var start := point+(out-point).normalized()*minf(point.distance_to(out)*0.57,1.67 if point==core else 0.91)
+		add_feed(start,out,i+1)
 	gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
 		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.72*sign_x,16,BRASS]])
@@ -262,7 +324,7 @@ func terrain():
 	for i in 76:
 		var a := TAU*i/76
 		var p := path_point(a,0.21)
-		var tangent := path_point(a+0.01,0.34)-p
+		var tangent := path_point(a+0.01,0.21)-p
 		box(deck,p,Vector3(tangent.length()*8.3,0.068,0.245),"9d623b" if i%4 else GOLD).rotation.y = atan2(-tangent.z,tangent.x)
 		if i%4 == 0:
 			drum(deck,p-UP*0.11,0.06,0.22,BRONZE,-1,8)
@@ -461,6 +523,7 @@ func sample_builds(state):
 	# The larger plate rises under the winding bench before the walls move.
 	var first: bool = state.levels[0] == 0 and state.jobs.has(0)
 	var lift := smoothstep(0.0,0.34,state.progress(0)) if first else 1.0
+	spare.visible = state.starting() and not loose.visible
 	bench.visible = not state.levels[0] and (not first or lift < 0.97)
 	deck.visible = first or state.levels[0] > 0
 	deck.position = Vector3(0,-1.1,3.02)*(1.0-lift)
@@ -496,7 +559,8 @@ func sample_builds(state):
 		ring.position = sites[id].position if id < 4 else districts.location(id-3)
 		ring.position.y += 0.05+0.24*height
 		ring.scale = Vector3(radius,maxf(0.001,height*(1.54 if id<3 else 2.35)),radius)
-		ring.rotation.y = fmod(state.output_angle*0.29,TAU)
+		var turn: float = state.output_angle if id<4 else state.shafts[id-4]
+		ring.rotation.y = fmod(turn*0.55,TAU)
 		ring.visible = height > 0.005
 
 func sync_sections(state):
@@ -565,6 +629,10 @@ func build(state):
 	metal.set_shader_parameter("use_mesh_color",true)
 	metal.set_shader_parameter("polish",0.79)
 	terrain()
+	loose = group(self,Vector3.ZERO)
+	loose.set_meta("joint",true)
+	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
+	loose.hide()
 	Batch.bake(self)
 	tower(state.PLOTS[3])
 	Batch.bake(citadel)
@@ -574,17 +642,27 @@ func build(state):
 func tick(delta, state):
 	time += delta
 	if not state.jobs.is_empty(): sample_builds(state)
-	pendulum.rotation.z = 0.36*sin(time*3.5)
+	if not grabbed:
+		crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
+	handle.rotation.y = -fmod(crank_angle,TAU)
+	var correction: float = (crank_angle-state.crank)*2.0 if state.starting() else 0.0
+	var input: float = state.input_angle+correction
+	pendulum.rotation.z = 0.36*sin(state.output_angle*1.7)
 	kick = move_toward(kick,0,absf(delta)*6)
 	if delta < 0:
 		motion += delta*2.5
 		turn_shafts(motion,motion*Transmission.ratio(state.drive),state.drive)
 	else:
-		motion = state.output_angle
-		turn_shafts(state.input_angle,state.output_angle,state.drive)
-	districts.tick(motion*0.55,delta)
+		motion = state.output_angle+correction*Transmission.ratio(state.drive)
+		turn_shafts(input,motion,state.drive)
+	distribution.rotation.y = fmod(motion*0.087,TAU)
+	for feed in feeds:
+		feed[0].visible = not feed[2] or state.region_open(feed[2])
+		if feed[0].visible: feed[0].basis = feed[1]*Basis(Vector3.BACK,fmod(motion,TAU))
+	districts.tick(motion,state)
 	for g in gears:
-		var angle: float = state.input_angle if g[3] and delta >= 0 else motion
+		var angle: float = input if g[3] and delta >= 0 else motion
+		if g.size()>4: angle = state.shafts[g[4]]
 		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
 	for i in hands.size():
 		hands[i].rotation.y = 2.4+motion/3 if i%2 == 0 else 3.96+motion/36

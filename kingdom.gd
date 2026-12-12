@@ -26,6 +26,51 @@ const PROJECT_COSTS = [
 var projects := [0,0,0,0,0]
 var suns := 0
 
+# A ratchet winds a finite spring. The governor releases it at a fixed
+# rate, independent of the number or timing of mouse events.
+const CAPACITY = 12.0
+const BOOST = 0.14
+var reserve := 0.0
+var crank := 0.0
+const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
+var couplings := [0,0,0,0,0]
+var shafts := [0.0,0.0,0.0,0.0,0.0]
+
+static func gearing(slot: int) -> float:
+	if not slot: return 0.0
+	var teeth: Vector2i = LOCAL[slot-1]
+	return float(teeth.x)/teeth.y
+
+func local_ratio(id: int) -> float:
+	return gearing(couplings[id-4]) if id >= 4 else 1.0
+
+func hoist_speed(region: int, slot: int) -> float:
+	var id := region+3
+	var g := gearing(slot)
+	var load_factor: float = LIFTS[region-1][projects[region-1]][1]
+	var load := drag()+load_factor*g*g
+	if jobs.has(id): load -= jobs[id].drag*local_ratio(id)**2
+	var r := ratio(drive)
+	return g*r*motor_torque()/(stall_torque()/FREE_SPEED+load*r*r)
+
+func uncouple(region: int) -> bool:
+	if not jobs.has(region+3) or not couplings[region-1]: return false
+	couplings[region-1] = 0
+	return true
+
+func fit(region: int, slot: int) -> bool:
+	if region < 1 or not region_open(region) or slot not in [1,2] or complete(region):
+		return false
+	couplings[region-1] = slot
+	return true
+
+func starting() -> bool:
+	return not levels[0] and not jobs.has(0)
+
+func motor_torque() -> float:
+	return stall_torque()*(1.0+BOOST if reserve > 0 else 1.0)
+
+
 func complete(region: int) -> bool:
 	return projects[region-1] == PROJECTS[region-1].size()
 
@@ -91,13 +136,13 @@ func progress(id: int) -> float:
 func job_name(id: int) -> String:
 	return NAMES[id] if id < 4 else PROJECTS[id-4][projects[id-4]]
 
-func invest(region: int, step: int) -> bool:
+func invest(region: int, step: int, slot := 1) -> bool:
 	if region < 1 or not region_open(region) or jobs.has(region+3) or complete(region):
 		return false
 	var index := region-1
 	if step != projects[index]: return false
 	var price: int = PROJECT_COSTS[index][step]
-	if brass < price: return false
+	if brass < price or not fit(region,slot): return false
 	brass -= price
 	engage(region+3,LIFTS[index][step])
 	return true
@@ -107,7 +152,7 @@ func multiplier() -> float:
 	return permanent()*(1.0 + 0.15*(projects[0]+projects[1]))*guilds
 
 func wind_value() -> float:
-	return (2 + levels[0] + levels[1]*2 + levels[2]*4) * multiplier() * (0.5 if drive else 1.0)
+	return 2.0*permanent() if starting() else 0.0
 
 # The 28-tooth winding wheel turns a 14-tooth input pinion. The compound
 # shaft carries one of two same-center-distance pairs to the output.
@@ -138,14 +183,14 @@ func yield_per_turn() -> float:
 # higher grades share some of the existing line shaft.
 func drag() -> float:
 	var extra := 0.0
-	for job in jobs.values(): extra += job.drag
+	for id in jobs: extra += jobs[id].drag*local_ratio(id)**2
 	return extra + (0.2 + 0.85*levels[1] + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 
 func torque() -> float:
 	return drag()*speed*ratio(drive)
 
 func steady_speed(fast: bool) -> float:
-	return stall_torque() / (stall_torque()/FREE_SPEED + drag()*ratio(fast)**2)
+	return motor_torque() / (stall_torque()/FREE_SPEED + drag()*ratio(fast)**2)
 
 func forecast(fast: bool) -> float:
 	return yield_per_turn()*steady_speed(fast)*ratio(fast)/TAU
@@ -169,9 +214,17 @@ func shift(fast: bool):
 	speed *= (FLYWHEEL + ROTOR*old*next)/(FLYWHEEL + ROTOR*next*next)
 	drive = fast
 
-func wind():
-	brass += wind_value()
-	speed = minf(speed+2.9/(FLYWHEEL + ROTOR*ratio(drive)**2),FREE_SPEED*1.65)
+func wind() -> bool:
+	if starting():
+		if brass >= cost(0): return false
+		brass = minf(cost(0),brass+wind_value())
+		input_angle += TAU/3
+		output_angle += TAU/3*ratio(drive)
+	else:
+		if reserve > CAPACITY-2.0: return false
+		reserve = minf(CAPACITY,reserve+2.0)
+	crank += TAU/6
+	return true
 
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
@@ -185,8 +238,10 @@ func advance(seconds: float) -> float:
 		var steady := steady_speed(drive)
 		var tau := (FLYWHEEL + ROTOR*r*r)/(stall_torque()/FREE_SPEED + drag()*r*r)
 		var limit := INF
-		for job in jobs.values(): limit = minf(limit,job.left)
-		var dt := seconds
+		for id in jobs:
+			var g := local_ratio(id)
+			if g>0: limit = minf(limit,jobs[id].left/g)
+		var dt := minf(seconds,reserve) if reserve>0 else seconds
 		var angle := integrated_angle(dt,speed,steady,tau)*r
 		if angle >= limit:
 			var lo := 0.0
@@ -199,9 +254,12 @@ func advance(seconds: float) -> float:
 		speed = steady + (speed-steady)*exp(-dt/tau)
 		input_angle += angle/r
 		output_angle += angle
+		for i in couplings.size():
+			if couplings[i]: shafts[i] += angle*gearing(couplings[i])
 		seconds -= dt
+		reserve = maxf(0.0,reserve-dt)
 		for id in jobs.keys():
-			jobs[id].left -= angle
+			jobs[id].left -= angle*local_ratio(id)
 			if jobs[id].left <= 0.00000001:
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1
@@ -227,6 +285,10 @@ func rewind() -> void:
 		rewinds += 1
 		if complete(5): suns += 1
 		jobs.clear()
+		couplings.fill(0)
+		shafts.fill(0.0)
+		crank = 0
+		reserve = 0
 		brass = 0
 		levels.fill(0)
 		projects.fill(0)
@@ -237,7 +299,7 @@ func rewind() -> void:
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()
-	for key in ["brass","levels","rewinds","drive","muted","speed","projects","jobs","suns"]:
+	for key in ["brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","shafts","crank","input_angle","output_angle"]:
 		cfg.set_value("town",key,get(key))
 	cfg.set_value("town","time",Time.get_unix_time_from_system())
 	var err := cfg.save(SAVE + ".tmp")
@@ -249,11 +311,14 @@ func restore() -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) != OK:
 		return 0
-	for key in ["brass","levels","rewinds","drive","muted","speed","projects","jobs","suns"]:
+	for key in ["brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","shafts","crank","input_angle","output_angle"]:
 		set(key,cfg.get_value("town",key,get(key)))
 	if not cfg.has_section_key("town","projects"):
 		# Preserve districts already restored by pre-0.4 saves.
 		projects = [3 if levels[0]>=3 or levels[2] else 0,3 if levels[1]>=3 or levels[3] else 0]
 	while projects.size() < 5: projects.append(0)
+	if not cfg.has_section_key("town","couplings"):
+		for i in projects.size():
+			if projects[i] or jobs.has(i+4): couplings[i] = 1
 	var now := Time.get_unix_time_from_system()
 	return advance(clampf(now - cfg.get_value("town","time",now),0,28800))

@@ -58,7 +58,31 @@ func transmission():
 	assert(absf(a.brass-b.brass)<0.00001)
 	assert(absf(a.output_angle-b.output_angle)<0.00001)
 
+# Rapid tapping used to pay on every input and could finish in five minutes.
+func hammer(hz: int) -> float:
+	var s := State.new()
+	var ticks := 0
+	for id in DIRECT:
+		var paid := false
+		while not paid or not s.jobs.is_empty():
+			s.wind()
+			s.advance(1.0/hz)
+			ticks += 1
+			assert(ticks < 1300*hz)
+			if not paid:
+				paid = s.buy(id) if id<4 else s.invest(id-3,s.projects[id-4])
+	return float(ticks)/hz
+
 func _initialize():
+	var repeated := State.new()
+	for j in 1000: repeated.wind()
+	assert(repeated.brass == 12 and repeated.buy(0))
+	for j in 1000: repeated.wind()
+	assert(repeated.brass == 0 and repeated.speed == 0 and repeated.reserve == repeated.CAPACITY)
+	var rapid := hammer(5)
+	var extreme := hammer(60)
+	print("Winding stress | 5 Hz ",rapid," | 60 Hz ",extreme)
+	assert(extreme > 780 and absf(rapid-extreme) < 5)
 	transmission()
 	var direct := campaign(DIRECT,5,false)
 	var trade := campaign(TRADE,5,false)

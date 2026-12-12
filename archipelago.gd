@@ -26,6 +26,8 @@ var sky_lanes: Node3D
 var travel := 0.0
 var spinners := []
 var city: Node3D
+var lines := {}
+var branch := 0
 
 
 static func unlocked(state) -> int:
@@ -49,17 +51,21 @@ func joint(parent, pos):
 
 func spin(parent, pos, axis, speed):
 	var node = joint(parent,pos)
-	spinners.append([node,axis,speed])
+	spinners.append([node,axis,speed,branch])
 	return node
 
-func tick(motion, delta):
-	travel += delta*0.22
+func tick(motion, state):
+	travel = motion*0.11
+	for i in lines:
+		if lines[i].visible: lines[i].tick(motion,state.shafts[i-1],state.couplings[i-1])
 	for i in fleet.size():
 		var a := travel*(1.0+i*0.22) + (0.96 if i == 0 else -1.16)
 		fleet[i].position = Vector3(sin(a)*9.59,-1.31+0.07*sin(a*16),cos(a)*7.68)
 		fleet[i].rotation.y = atan2(sin(a),1.25*cos(a))
 	for item in spinners:
-		if item[0].is_visible_in_tree(): item[0].quaternion = Quaternion(item[1],fmod(motion*item[2],TAU))
+		if not item[0].is_visible_in_tree(): continue
+		var spin_angle: float = state.shafts[item[3]-1] if item[3] else motion
+		item[0].quaternion = Quaternion(item[1],fmod(spin_angle*0.55*item[2],TAU))
 
 func sample_builds(state):
 	for region in docks:
@@ -94,6 +100,7 @@ func configure_lifts(region):
 func prepare():
 	city = get_parent()
 	for region in range(1,6):
+		branch = region
 		var center := location(region)
 		var dock = city.group(self,center)
 		docks[region] = dock
@@ -109,8 +116,14 @@ func prepare():
 		configure_lifts(region)
 		Batch.bake(dock)
 		bridge(center)
+		var line = preload("res://transmission.gd").new()
+		lines[region] = line
+		add_child(line)
+		line.build(city,bridge_ends(center))
+		line.hide()
 		dock.hide()
 		for leaf in hinges.slice(-2): leaf.hide()
+	branch = 0
 	sky_lanes = city.group(self,Vector3.ZERO)
 	crown()
 	lanes()
@@ -124,6 +137,7 @@ func refresh(state, animate: bool):
 		hinges.clear()
 		fleet.clear()
 		docks.clear()
+		lines.clear()
 		lifts.clear()
 		stage = -1
 	if stage == -1: prepare()
@@ -132,12 +146,16 @@ func refresh(state, animate: bool):
 			var dock: Node3D = docks[region]
 			if not state.region_open(region) or dock.visible: continue
 			dock.show()
+			var line = lines[region]
+			line.show()
 			var leaves := hinges.slice(2*region-2,2*region)
 			for leaf in leaves: leaf.show()
 			if animate:
 				var center := location(region)
 				dock.position.y -= 5.0
+				line.scale = Vector3(1,0.001,1)
 				var opening := dock.create_tween().set_parallel()
+				opening.tween_property(line,"scale:y",1.0,0.56).set_delay(1.42).set_trans(Tween.TRANS_SINE)
 				opening.tween_property(dock,"position:y",center.y,1.65).set_trans(Tween.TRANS_SINE)
 				for leaf in leaves:
 					var angle: float = leaf.rotation.x
@@ -193,6 +211,7 @@ func platform(base, side, region):
 		city.drum(dock,p,0.054,0.46,LIGHT,-1,6)
 	dock = tier(base,region)
 	if side < 0:
+		dock.rotation.y = 0.60
 		windmill(dock)
 	else:
 		orrery(dock)

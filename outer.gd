@@ -74,7 +74,9 @@ func forge(map,dock):
 		# In the local XZ plane the small pinion sits directly below the wheel.
 		var phase: float = c.mesh_phase(-PI/2,0,24,12)
 		c.gear(shaft,Vector3.ZERO,0.72,24,false,0.39*0.55,0,c.BRASS,true)
+		c.gears.back().append(2)
 		c.gear(shaft,Vector3(-1.08,0,0),0.36,12,false,-0.78*0.55,phase,c.COPPER,true)
+		c.gears.back().append(2)
 
 func balloon(map,parent,pos,paint,size):
 	var c = map.city

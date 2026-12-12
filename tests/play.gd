@@ -71,16 +71,20 @@ func play():
 	for j in range(1,38):
 		motion.position = center + Vector2.RIGHT.rotated(TAU*j/36)*Vector2(100,100*sin(game.pitch))
 		game._input(motion)
+		if j==3:
+			assert(is_equal_approx(game.island.crank_angle,PI/6))
+			assert(s.brass==0)
 	scroll.pressed = false
 	scroll.position = motion.position
 	game._input(scroll)
 	assert(s.brass == 12)
 	var socket = game.screen_point(Vector3(-1.88,0.15,3.02))
 	assert(game.hud.target(socket) == 0)
-	scroll.position = socket
+	scroll.position = game.screen_point(game.bench_source())
 	scroll.pressed = true
 	game._input(scroll)
-	assert(not game.winding)
+	assert(game.placing and not game.winding)
+	scroll.position = socket
 	scroll.pressed = false
 	game._input(scroll)
 	assert(s.jobs.has(0) and not s.buy(0))
@@ -106,13 +110,13 @@ func play():
 	game._process(50)
 	assert(game.region == 1 and game.island.districts.stage == 1)
 	game.flight.custom_step(5)
-	assert(game.focus.is_equal_approx(game.region_point(1)))
+	assert(game.focus.is_equal_approx(game.region_point(1).lerp(game.island.districts.lines[1].origin,0.42)))
 	var bridge = game.Districts.bridge_ends(Vector3(-7.7,1.36,-3.62))
 	var midpoint = game.screen_point((bridge[0]+bridge[1])/2)
 	assert(game.hud.world_hit(midpoint) == "visit0")
 	assert(not s.invest(1,2))
 	for i in 3:
-		game.act("project"+str(i))
+		game.build_project(i)
 		game._process(60)
 	assert(s.projects == [3,0,0,0,0] and not game.island.citadel.visible)
 	game.act(1)
@@ -121,7 +125,7 @@ func play():
 	game._process(40)
 	assert(game.region == 2 and game.island.citadel.visible and not game.island.upper.visible)
 	for i in 3:
-		game.act("project"+str(i))
+		game.build_project(i)
 		game._process(60)
 	assert(game.island.upper.visible and not game.island.roof.visible)
 	assert(not s.buy(3))
@@ -188,7 +192,7 @@ func play():
 		game.act("visit"+str(i))
 		game.flight.custom_step(5)
 		for j in 4:
-			game.act("project"+str(j))
+			game.build_project(j)
 			assert(s.jobs.has(i+3) and not s.invest(i,j))
 			game._process(3.0)
 			assert(s.progress(i+3)>0 and s.progress(i+3)<1)

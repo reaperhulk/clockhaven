@@ -164,6 +164,60 @@ var flight: Tween
 var winding := false
 var wheel_angle := 0.0
 var winding_distance := 0.0
+var connected_drag := 0
+var releasing := false
+var pointer := Vector2.ZERO
+var winding_valid := false
+var holding_knob := false
+var placing := false
+
+func bench_source() -> Vector3:
+	return Vector3(1.88,0.23,3.02) if state.starting() else Vector3(0,0.62,0.926)
+
+func mount_point(i: int) -> Vector3:
+	if state.starting(): return Vector3(-1.88,0.15,3.02)
+	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] or i==3 else 0.26)
+
+func port_at(p: Vector2) -> int:
+	var line = island.districts.lines[region]
+	var nearest := 0
+	var distance := maxf(34.0,680.0/zoom)
+	for j in 2:
+		var d: float = screen_point(line.ports[j]).distance_to(p)
+		if d < distance:
+			nearest = j+1
+			distance = d
+	return nearest
+
+func abort_drag():
+	if connected_drag:
+		island.districts.lines[connected_drag].preview = Vector3.INF
+	releasing = false
+	connected_drag = 0
+	placing = false
+	island.loose.hide()
+	island.spare.visible = state.starting()
+	if island.grabbed and not state.starting(): state.crank = island.crank_angle
+	winding = false
+	holding_knob = false
+	island.grabbed = false
+	dragging = false
+
+func update_drag(p: Vector2):
+	pointer = p
+	if connected_drag:
+		var line = island.districts.lines[connected_drag]
+		var slot := port_at(p)
+		if slot:
+			line.preview = line.ports[slot-1]
+		else:
+			var normal := camera.basis.z
+			var projected = Plane(normal,line.origin).intersects_ray(camera.project_ray_origin(p),camera.project_ray_normal(p))
+			if projected != null:
+				line.preview = line.origin+(projected-line.origin).limit_length(6.0)
+	if placing:
+		island.loose.position = camera.project_position(p,23.0)
+
 var moved := false
 
 func overview() -> float:
@@ -189,6 +243,7 @@ func reset_view():
 	region = 0
 
 func stop_flight():
+	if connected_drag or placing or winding: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
 	automatic = false
@@ -207,10 +262,12 @@ func fly_to(index: int, hold := 0.0):
 	flight.parallel().tween_property(self,"yaw",0.0,0.85)
 	if index:
 		flight.tween_interval(0.42)
-		flight.tween_property(self,"focus",region_point(index),1.1)
-		flight.parallel().tween_property(self,"zoom",8.2 if index<=2 else 10.4,1.1)
-		flight.parallel().tween_property(self,"pitch",0.51,1.1)
-		flight.parallel().tween_property(self,"yaw",-0.43 if index==3 else 0.0,1.1)
+		var line = island.districts.lines[index]
+		var view: Vector3 = region_point(index).lerp(line.origin,0.42)
+		flight.tween_property(self,"focus",view,1.1)
+		flight.parallel().tween_property(self,"zoom",8.8 if index<=2 else (12.7 if index==5 else 10.8),1.1)
+		flight.parallel().tween_property(self,"pitch",1.29 if index==5 else 0.89,1.1)
+		flight.parallel().tween_property(self,"yaw",atan2(-line.axis.x,-line.axis.z),1.1)
 	flight.tween_callback(update_camera)
 
 func update_camera(target := Vector3.INF, angle := -1.0):
@@ -235,8 +292,12 @@ func update_light():
 func screen_point(world: Vector3) -> Vector2:
 	return camera.unproject_position(world)
 
+func on_knob(p: Vector2) -> bool:
+	var pos := island.handle.to_global(Vector3(0.99,0.25,0))
+	return p.distance_to(screen_point(pos)) < maxf(10,145/zoom)
+
 func wheel_vector(p: Vector2) -> Vector2:
-	var center := screen_point(Vector3(0,0.24,4.34))
+	var center := screen_point(Vector3(0,0.61 if holding_knob else 0.24,4.34))
 	return (p-center)/Vector2(1.0,sin(pitch))
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
@@ -257,12 +318,20 @@ func quote_shortfall(price: int):
 	var hint := "%d winds" % ceili(need/state.wind_value()) if rate == 0 else "about %d s" % ceili(need/rate)
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
-func build_project(step: int):
+func uncouple():
+	if region and state.uncouple(region):
+		chime(247)
+		hud.notify("Lift paused   •   Load released")
+		save()
+
+func build_project(step: int, slot := 1):
 	if not region or state.complete(region): return
 	if state.jobs.has(region+3):
-		act("wind")
+		if state.fit(region,slot):
+			chime(392)
+			save()
 		return
-	if not state.invest(region,step):
+	if not state.invest(region,step,slot):
 		var cost: int = state.PROJECT_COSTS[region-1][state.projects[region-1]]
 		quote_shortfall(cost)
 		return
@@ -344,6 +413,7 @@ func save():
 		hud.notify("Save failed. Check disk space.")
 
 func _notification(what):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready(): abort_drag()
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		save()
 
@@ -394,9 +464,6 @@ func act(action):
 			ledger = false
 			fly_to(index)
 		return
-	if action is String and action.begins_with("project"):
-		build_project(int(action.substr(7)))
-		return
 	match action:
 		"display":
 			display.opened = true
@@ -410,8 +477,8 @@ func act(action):
 			return
 		"wind":
 			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
+			if not state.wind(): return
 			if not state.jobs.is_empty(): assists += 1
-			state.wind()
 			island.kick = 4
 			chime(440 + 55*(int(island.time*5)%4))
 			return
@@ -483,7 +550,7 @@ func act(action):
 				chime(294+action*48,0.36)
 				if state.levels[action] == 0: fly_to(0)
 			elif action is int and state.jobs.has(action):
-				act("wind")
+				hud.notify("Turn the crank to charge the spring")
 				return
 			elif action is int and state.available(action):
 				quote_shortfall(state.cost(action))
@@ -510,9 +577,13 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
+		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
 			KEY_SPACE: act("wind")
+			KEY_0: uncouple()
+			KEY_1, KEY_2:
+				if region and not ledger: build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X: act("shift")
 			KEY_ESCAPE: act("no" if hud.confirm else "home")
 			KEY_T: act("tour")
@@ -526,6 +597,9 @@ func _input(event):
 				yaw += PI/8 if event.keycode == KEY_RIGHT else -PI/8
 				update_camera()
 	var blocked := display.opened or hud.confirm
+	if event is InputEventMouseMotion and (connected_drag or placing):
+		update_drag(event.position)
+		return
 	if event is InputEventMouseMotion and not blocked and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		stop_flight()
 		focus -= (camera.basis.x*event.relative.x-camera.basis.y*event.relative.y)*zoom/800.0
@@ -537,32 +611,93 @@ func _input(event):
 				moved = false
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
+					if region and not state.complete(region):
+						var hub := screen_point(island.districts.lines[region].origin)
+						var slot := port_at(start)
+						releasing = state.jobs.has(region+3) and slot!=0 and slot==state.couplings[region-1]
+						if releasing or start.distance_to(hub)<maxf(30,405/zoom):
+							connected_drag = region
+							update_drag(start)
+							return
+					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<maxf(24,410/zoom):
+						placing = true
+						if state.starting(): island.spare.hide()
+						island.loose.show()
+						update_drag(start)
+						return
+				holding_knob = on_knob(start)
 				winding = dragging and hit is String and hit == "wind" and wheel_vector(start).length() < 1100/zoom
+				winding_valid = wheel_vector(start).length() > 250/zoom
 				wheel_angle = wheel_vector(start).angle()
 				winding_distance = 0
 			else:
-				dragging = false
-				winding = false
+				if connected_drag:
+					var slot := port_at(event.position)
+					var hub := screen_point(island.districts.lines[region].origin)
+					var detach: bool = releasing and event.position.distance_to(hub)<maxf(32,445/zoom)
+					var tap: bool = event.position.distance_to(start) < 8
+					abort_drag()
+					if detach: uncouple()
+					elif tap and start.distance_to(hub)>30 and slot==0: fly_to(0)
+					elif slot: build_project(state.projects[region-1],slot)
+					else: hud.notify("Drag the glowing hub to a gear pair")
+					return
+				if placing:
+					abort_drag()
+					var nearest := -1
+					var distance := maxf(38,1040/zoom)
+					for i in 4:
+						if not state.available(i): continue
+						var gap: float = event.position.distance_to(screen_point(mount_point(i)))
+						if gap < distance:
+							nearest = i
+							distance = gap
+					if nearest >= 0:
+						act(nearest)
+						return
+					hud.notify("Drag the gear onto a foundation")
+					return
+				abort_drag()
 				if not moved and event.position.distance_to(start) < 9:
-					act(hud.target(event.position))
-		elif event.pressed and not blocked and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+					var hit = hud.target(event.position)
+					if not ledger and hit is int and state.available(hit):
+						hud.notify("Drag the drive gear here to build")
+					elif hit is String and hit == "hub":
+						hud.notify("Drag from the glowing bridge hub")
+					else:
+						act(hit)
+		elif event.pressed and not blocked and not dragging and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 			change_zoom(pow(1.13,direction*(event.factor if event.factor else 1.0)),event.position)
 	elif not blocked and event is InputEventMouseMotion and dragging and (moved or event.position.distance_to(start) >= 9):
 		moved = true
 		if winding:
-			var angle := wheel_vector(event.position).angle()
-			winding_distance += wrapf(angle-wheel_angle,-PI,PI)
+			var v := wheel_vector(event.position)
+			if v.length() < 250/zoom:
+				winding_valid = false
+				return
+			var angle := v.angle()
+			if winding_valid:
+				var travel := wrapf(angle-wheel_angle,-PI,PI)
+				winding_distance += travel
+				island.crank_angle += travel
+			winding_valid = true
 			wheel_angle = angle
-			while absf(winding_distance) >= TAU/6:
-				winding_distance -= signf(winding_distance)*TAU/6
+			while winding_distance >= TAU/6-0.00001:
+				winding_distance -= TAU/6
 				act("wind")
+			# A one-way ratchet slips on the return stroke.
+			winding_distance = maxf(0,winding_distance)
+			island.grabbed = true
+			if state.starting():
+				island.crank_angle = state.crank+(0.0 if state.brass>=state.cost(0) else winding_distance)
 		else:
 			stop_flight()
 			yaw -= event.relative.x*0.008
 			pitch = clampf(pitch+event.relative.y*0.004,0.28,1.4)
 			update_camera()
-	elif not blocked and event is InputEventMagnifyGesture and event.factor > 0:
+	elif not blocked and not dragging and event is InputEventMagnifyGesture and event.factor > 0:
 		change_zoom(1.0/event.factor,event.position)
-	elif not blocked and event is InputEventPanGesture:
+	elif not blocked and not dragging and event is InputEventPanGesture:
 		change_zoom(exp(clampf(event.delta.y*0.055,-0.4,0.4)),event.position)

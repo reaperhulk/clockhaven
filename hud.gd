@@ -34,7 +34,13 @@ func target(p):
 
 func world_hit(p):
 	var s = game.state
-	if game.wheel_vector(p).length() < 1100/game.zoom:
+	if game.region and not s.complete(game.region):
+		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
+			return "hub"
+	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
+		if p.distance_to(game.screen_point(game.bench_source()))<maxf(24,410/game.zoom):
+			return "driver"
+	if game.on_knob(p) or game.wheel_vector(p).length() < 1100/game.zoom:
 		return "wind"
 	var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
 	if p.distance_to(selector) < 625/game.zoom: return "shift"
@@ -51,7 +57,7 @@ func world_hit(p):
 			return "visit0" if game.region == i else "visit"+str(i)
 		if not s.projects[i-1]: land.y = game.Districts.location(i).y+0.3
 		if p.distance_to(game.screen_point(land)) < 1550/game.zoom:
-			return "visit"+str(i) if game.region != i else ("visit0" if s.complete(i) else "project"+str(s.projects[i-1]))
+			return "visit"+str(i) if game.region != i else ("visit0" if s.complete(i) else "hub")
 	for i in 4:
 		if not s.levels[i] and not s.available(i) and not s.jobs.has(i): continue
 		var center: Vector2 = game.screen_point(s.PLOTS[i]+Vector3.UP*(1.5 if s.levels[i] else 0.2))
@@ -71,6 +77,33 @@ func pin(world: Vector3, title: String, id, ready: bool):
 	panel(x,p.y-51,w,36,INK,color,17,id)
 	label(x,p.y-27,title,15,color,false,w)
 
+func ring(p: Vector2, radius: float, color: Color):
+	if p.y<105 or p.y>697: return
+	draw_arc(p,radius,0,TAU,56,Color("061528b3"),5,true)
+	draw_arc(p,radius,0,TAU,56,color,2,true)
+
+func fittings(s):
+	var region: int = game.region
+	var line = game.island.districts.lines[region]
+	var source: Vector2 = game.screen_point(line.origin)
+	var selected: int = s.couplings[region-1]
+	var pulse := 2.0*sin(Time.get_ticks_msec()*0.005)
+	ring(source,27+pulse,GOLD)
+	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
+	for i in 2:
+		var tip: Vector2 = game.screen_point(line.ports[i])
+		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
+		if not game.connected_drag and not selected:
+			draw_dashed_line(source,tip,Color("ffdb8777"),2.0,7.0,true,true)
+		ring(tip,maxf(22,425/game.zoom),tint)
+		var x := tip.x + (-158 if tip.x < source.x else 39)
+		var y := tip.y-24
+		if y < 109 or y > 650: continue
+		draw_line(tip,Vector2(x+59,y+22),tint,1.5,true)
+		panel(x,y,119,52,INK,tint,12)
+		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,119)
+		label(x,y+40,"%.1f rpm" % (s.hoist_speed(region,i+1)*60/TAU),14,WHITE,false,119)
+
 func world():
 	var s = game.state
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
@@ -82,7 +115,11 @@ func world():
 	cog(Vector2(453,60),18,GOLD)
 	label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 	label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
-	label(691,55,"+%s per wind" % amount(s.wind_value()),16,GOLD)
+	var winding_text: String = "+%s per wind" % amount(s.wind_value()) if s.starting() else "Spring   %d%%" % roundi(s.reserve/s.CAPACITY*100)
+	label(691,55,winding_text,16,GOLD)
+	if not s.starting():
+		draw_rect(Rect2(691,61,137,3),EDGE)
+		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
 	label(691,80,"Speed  2:1" if s.drive else "Torque  1:1",15,FAINT)
 	for i in 3:
 		var x := 901+119*i
@@ -90,7 +127,11 @@ func world():
 		label(x,66,["Book  [Tab]","Tour  [T]","Display"][i],16,WHITE,false,112)
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
+			var ready := false
 			for i in 4:
+				if s.available(i) and s.brass>=s.cost(i):
+					ready = true
+					if game.placing: ring(game.screen_point(game.mount_point(i)),42,MINT)
 				if s.jobs.has(i):
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
@@ -107,18 +148,10 @@ func world():
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else s.REGIONS[i],"visit"+str(i),true)
-			if not s.levels[0] and not s.jobs.has(0):
-				pin(Vector3(1.88,0.32,3.02),"Shift gears","shift",true)
-		else:
-			var k: int = game.region-1
-			var step: int = s.projects[k]
-			var place: Vector3 = game.region_point(game.region)
-			place.y = game.Districts.location(game.region).y + 0.62 + step*0.86
-			if s.jobs.has(k+4):
-				pin(place+Vector3.UP,job_status(k+4),"wind",true)
-			elif not s.complete(game.region):
-				var cost: int = s.PROJECT_COSTS[k][step]
-				pin(place,"%s  ·  %d" % [s.PROJECTS[k][step],cost],"project"+str(step),s.brass>=cost)
+			if ready and not game.placing:
+				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
+		elif not s.complete(game.region):
+			fittings(s)
 	if timer > 0:
 		panel(435,104,410,40,INK,GOLD,17)
 		label(435,130,message,17,GOLD,false,410)
@@ -129,25 +162,35 @@ func world():
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
-	var help := "Drag the front gear or press Space to wind"
-	if game.region and not s.complete(game.region):
-		goal = s.REGIONS[game.region]+"   •   "+s.PROJECTS[game.region-1][s.projects[game.region-1]]
-		help = ["","+15% of base production","+15% of base production","+3 N·m stall torque per lift","+35% trade yield per lift","Complete the sun for a stronger rewind"][game.region]
+	var help := "Turn the front gear clockwise   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Space winds the spring"
 	if game.region and s.complete(game.region): help = "Select the bridge to return   •   R for overview"
 	if not game.region and s.levels[3]:
 		help = "Select the Bell to rewind   •   T for a tour" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
 	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):
-		goal = "Select the left socket to build the Gearmill"
+		goal = "Fit the Gearmill"
+		help = "Drag the copper gear on the right into the left socket"
 	if not s.jobs.is_empty():
 		var id: int = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
-		var rpm: float = s.speed*s.ratio(s.drive)*60/TAU
+		var rpm: float = s.speed*s.ratio(s.drive)*s.local_ratio(id)*60/TAU
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
-		goal = "%s    •    %.1f rpm    •    %.1f N·m" % [job_status(id),rpm,s.torque()]
-		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Tap the lift or press Space to assist"
+		var torque: float = s.jobs[id].drag*rpm*TAU/60
+		goal = "%s    •    %.1f rpm    •    %.1f N·m" % [job_status(id),rpm,torque]
+		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
+	if game.region and not s.complete(game.region):
+		var k: int = game.region-1
+		if not s.jobs.has(k+4):
+			var price: int = s.PROJECT_COSTS[k][s.projects[k]]
+			goal = "%s   •   %d brass" % [s.PROJECTS[k][s.projects[k]],price]
+			help = "Drag the glowing hub to a gear pair   •   1 or 2"
+		else:
+			if not s.couplings[k]:
+				help = "Paused   •   Drag from the hub to reconnect"
+			else:
+				help = "Drag to swap   •   Pull the gear back to the hub to pause"
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
@@ -258,7 +301,11 @@ func _draw():
 		panel(655,448,210,54,GOLD,WHITE,12,"yes")
 		label(415,482,"Keep playing",18,WHITE,false,210)
 		label(655,482,"Rewind",18,INK,false,210)
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target(mouse) != null else Input.CURSOR_ARROW)
+	var hover = target(mouse)
+	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
+	if hover is String and hover in ["driver","wind","hub"]: cursor = Input.CURSOR_DRAG
+	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
+	Input.set_default_cursor_shape(cursor)
 
 func book(s):
 	if game.inspecting or game.zoom < 13.0:
@@ -289,7 +336,7 @@ func book(s):
 	label(1094,91,"+"+amount(s.rate())+" / sec",18,MINT,false,137)
 	var dy := int(game.island.kick)
 	panel(877,133+dy,356,65, GOLD,WHITE,13,"wind")
-	label(877,174+dy,"Wind   +"+amount(s.wind_value()),28,INK,true,356)
+	label(877,174+dy,"Wind   +"+amount(s.wind_value()) if s.starting() else "Wind the spring",28,INK,true,356)
 	label(877,223,"Click the front gear or press Space",15,FAINT,false,356)
 	label(878,267,"Restoration",28,WHITE,true)
 	label(1143,265,"%d / 4" % (4-s.levels.count(0)),17,GOLD,false,90)
@@ -330,4 +377,4 @@ func book(s):
 		panel(x,659,172,68,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
 		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
 		label(x,713,"%.2f / sec" % s.forecast(bool(i)),16,WHITE,false,172)
-	label(877,753,"Steady rates   •   Speed halves winding",15,FAINT,false,356)
+	label(877,753,"Steady rates   •   X to shift",15,FAINT,false,356)

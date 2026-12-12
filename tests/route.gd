@@ -18,6 +18,20 @@ func press(world: Vector3, expected):
 	click.pressed = false
 	game._input(click)
 
+func drag(source: Vector3, destination: Vector3):
+	var click := InputEventMouseButton.new()
+	click.position = game.screen_point(source)
+	assert(click.position.y < 704)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	game._input(click)
+	var motion := InputEventMouseMotion.new()
+	motion.position = game.screen_point(destination)
+	game._input(motion)
+	click.position = motion.position
+	click.pressed = false
+	game._input(click)
+
 func settle():
 	if game.flight and game.flight.is_running():
 		game.flight.custom_step(5)
@@ -51,13 +65,22 @@ func run():
 			if elapsed%5 == 0: game.act("wind")
 			advance()
 		if id >= 4:
-			var target = game.region_point(id-3)
-			if s.projects[id-4] == 0: target = game.Districts.location(id-3)+Vector3.UP*0.3
-			press(target,"project"+str(s.projects[id-4]))
+			var line = game.island.districts.lines[id-3]
+			drag(line.origin,line.ports[1])
+			assert(s.couplings[id-4]==2)
+			advance()
+			var before = s.progress(id)
+			var cash = s.brass
+			drag(line.ports[1],line.origin)
+			assert(not s.couplings[id-4] and s.brass == cash)
+			var angle = s.shafts[id-4]
+			advance()
+			assert(s.progress(id)==before and s.shafts[id-4]==angle)
+			cash = s.brass
+			drag(line.origin,line.ports[0])
+			assert(s.couplings[id-4]==1 and s.progress(id)==before and s.brass==cash)
 		else:
-			var target = s.PLOTS[id]+Vector3.UP*(1.5 if s.levels[id] or id==3 else 0.2)
-			if not s.levels[0]: target = Vector3(-1.88,0.15,3.02)
-			press(target,id)
+			drag(game.bench_source(),game.mount_point(id))
 		assert(s.jobs.has(id))
 		while not s.jobs.is_empty(): advance()
 	assert(s.complete(5) and game.island.cranks.is_empty())
