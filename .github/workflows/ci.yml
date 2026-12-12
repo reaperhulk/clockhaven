@@ -21,6 +21,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Check workflow and build scripts
+        run: |
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tgz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+          shellcheck tools/*.sh
+          PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python3 -m compileall -q tools
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/godot-downloads
@@ -41,7 +49,9 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py builds/Clockhaven.x86_64 --audio-driver Dummy --quit-after 12
           zip -j builds/Clockhaven-Linux-x86_64.zip builds/Clockhaven.x86_64
           unzip -tq builds/Clockhaven-Linux-x86_64.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Publish Linux ZIP
+        id: linux
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: builds/Clockhaven-Linux-x86_64.zip
           archive: false
@@ -53,12 +63,27 @@ jobs:
           python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
           unzip -tq builds/Clockhaven-macOS-arm64.zip
           python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Publish Apple silicon ZIP
+        id: mac
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: builds/Clockhaven-macOS-arm64.zip
           archive: false
           if-no-files-found: error
           retention-days: 30
+
+      - name: Link downloads in run summary
+        env:
+          MAC_URL: ${{ steps.mac.outputs.artifact-url }}
+          LINUX_URL: ${{ steps.linux.outputs.artifact-url }}
+        run: |
+          {
+            echo "### Download Clockhaven"
+            echo
+            echo "[macOS (Apple silicon)]($MAC_URL) · [Linux (x86-64)]($LINUX_URL)"
+            echo
+            echo 'Both ZIPs expire after 30 days. Sign in to GitHub to download.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   benchmark:
     name: Apple silicon release benchmark
@@ -89,7 +114,8 @@ jobs:
           sysctl -n machdep.cpu.brand_string >> "$CAPTURE_DIR/runner.txt"
           python3 tools/check_godot.py --expect 'PASS: render' builds/Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark
           python3 tools/render_summary.py >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Publish benchmark data and screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: macOS-render-results

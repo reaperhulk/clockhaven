@@ -1,6 +1,18 @@
 # Clockhaven
 
+[![CI](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain)
+
 A miniature clockwork kingdom built with Godot 4.6.3. Restore the four landmarks, ring the Great Bell and rewind for a permanent production boost.
+
+## Download a build
+
+Sign in to GitHub, open [CI runs on main](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain), choose a successful run for the commit you want, and scroll to **Artifacts**. Downloads expire after 30 days.
+
+- **Clockhaven-macOS-arm64.zip** contains the Apple silicon app.
+- **Clockhaven-Linux-x86_64.zip** contains the standalone Linux executable.
+- **macOS-render-results** contains screenshots of both stages, runner information and timings in `render.json`.
+
+CI runs on pushes, pull requests and manual dispatch. The Linux job tests gameplay and mechanics, launches the Linux export under Xvfb and checks the Mac bundle. An Apple silicon runner downloads that same bundle, verifies it with `codesign` and `lipo`, and launches the release executable. The run summary compares median and p95 frame times, draw calls and primitive counts for the starting and fully upgraded kingdoms. Timing changes are informational because hosted runner hardware and contention vary.
 
 ## Play
 
@@ -55,6 +67,13 @@ To compare rendering on the same Linux host, run the following with a graphical 
 
 ```sh
 XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/render.gd
+```
+
+To reproduce the longer CI benchmark from a downloaded Mac build, run these commands from the folder containing the app. This mode bypasses your save, disables VSync where supported, warms up for 30 frames and samples 120 frames at each stage.
+
+```sh
+mkdir -p measurements
+CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark
 ```
 
 ## Credits
