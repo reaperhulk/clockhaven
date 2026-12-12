@@ -11,6 +11,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - Click the front gear, use the Wind button or press Space. Six winds earn your first Gearmill.
 - Buy a highlighted restoration or click its plot marker. Upgrade workshops to increase passive production and winding power.
 - Switch to Drive to double passive production and halve each wind. Switch back to Hand whenever you like.
+- Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag to orbit, scroll or pinch to zoom, and press R to recenter.
 - Once you have the Great Bell, choose Rewind and confirm to reset brass and buildings. Each rewind adds 0.5 to the permanent multiplier.
 
@@ -36,7 +37,7 @@ Run the gameplay checks on Linux with a temporary save location
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/play.gd
 ```
 
-Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap and rewind.
+Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap, playback and interruption of the tour, and rewind.
 
 ## Credits
 

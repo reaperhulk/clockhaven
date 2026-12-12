@@ -29,6 +29,24 @@ func play():
 		assert(s.levels[i] == 1)
 	await process_frame
 	assert(s.rate() == 220)
+	# Check both the skip path and the last frame of the flyover.
+	var before = s.brass
+	game.act("tour")
+	game._process(1.0)
+	assert(game.island.citadel.position.y < -7 and game.camera.h_offset == 0)
+	assert(is_equal_approx(s.brass, before + 220))
+	var skip := InputEventMouseButton.new()
+	skip.pressed = true
+	skip.button_index = MOUSE_BUTTON_LEFT
+	game._input(skip)
+	assert(game.tour_time < 0 and game.island.citadel.position.y == 0)
+	assert(game.camera.h_offset > 0)
+	game.act("tour")
+	for i in 46:
+		game._process(0.25)
+	assert(game.tour_time < 0 and game.camera.size == 14)
+	for site in game.island.sites:
+		assert(is_zero_approx(site.position.y))
 	var loaded = preload("res://kingdom.gd").new()
 	loaded.restore()
 	assert(loaded.levels == s.levels and loaded.drive)
@@ -47,5 +65,5 @@ func play():
 	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 3)
 	loaded.restore()
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])
-	print("PASS: winding, unlocks, production, saves, offline cap, rewind")
+	print("PASS: winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

@@ -21,13 +21,19 @@ func _ready():
 	update_camera()
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("ffeada")
-	env.ambient_light_energy = 0.43
+	env.ambient_light_color = Color("cbd8ff")
+	env.ambient_light_energy = 0.39
 	camera.environment = env
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-53,-38,0)
-	sun.light_energy = 0.77
+	sun.light_color = Color("ffdfad")
+	sun.light_energy = 0.71
+	var rim := DirectionalLight3D.new()
+	add_child(rim)
+	rim.rotation_degrees = Vector3(-24,138,0)
+	rim.light_color = Color("a3dfff")
+	rim.light_energy = 0.39
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 48
 	var bg := MeshInstance3D.new()
@@ -38,7 +44,7 @@ func _ready():
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var gradient := GradientTexture2D.new()
 	gradient.gradient = Gradient.new()
-	gradient.gradient.colors = PackedColorArray([Color("0b1d33"),Color("28707a")])
+	gradient.gradient.colors = PackedColorArray([Color("09111e"),Color("24424a")])
 	gradient.fill_from = Vector2(0.5,0)
 	gradient.fill_to = Vector2(0.5,1)
 	mat.albedo_texture = gradient
@@ -50,13 +56,55 @@ func _ready():
 	if gain > 1:
 		hud.notify("Welcome back!   +%d brass" % gain)
 
-func update_camera():
+const HOME = Vector3(0,1.2,0)
+var tour_time := -1.0
+const SHOTS = [
+	[Vector3(0,0.22,3.72), -0.36, 5.3, 1.08],
+	[Vector3(-2.85,1.0,1.9), -0.08, 6.4, 0.62],
+	[Vector3(-2.08,1.83,-1.35), -0.79, 7.0, 0.42],
+	[Vector3(0,3.76,-0.3), 0.16, 5.9, 0.24],
+	[Vector3(2.55,2.31,0.23), 0.83, 8.7, 0.58],
+	[HOME, 0.0, 14.0, 0.588]
+]
+
+func tour(delta):
+	tour_time += delta
+	# The tower telescopes up as the camera travels from the winding key.
+	var lift := smoothstep(1.6,5.1,tour_time)
+	island.citadel.position.y = -7.8*(1.0-lift)
+	island.citadel.rotation.y = (lift-1.0)*PI*0.5
+	island.sites[3].position.y = island.citadel.position.y
+	for i in 3:
+		var start_time: float = [0.2,6.2,5.2][i]
+		var t := smoothstep(start_time,start_time+1.6,tour_time)
+		island.sites[i].position.y = -(1.0-t)*6.4
+		island.sites[i].rotation.y = (0.32 if i == 0 else -0.34) + (t-1)*PI/2
+	var step := tour_time / 2.25
+	if step >= SHOTS.size()-1:
+		act("home")
+		return
+	var a := maxi(0,int(step)-1)
+	var b := int(step)
+	var c := b+1
+	var d := mini(c+1,SHOTS.size()-1)
+	var t := fmod(step,1.0)
+	var focus: Vector3 = SHOTS[b][0].cubic_interpolate(SHOTS[c][0],SHOTS[a][0],SHOTS[d][0],t)
+	var values := []
+	for i in range(1,4):
+		values.append(cubic_interpolate(SHOTS[b][i],SHOTS[c][i],SHOTS[a][i],SHOTS[d][i],t))
+	yaw = values[0]
+	zoom = values[1]
+	update_camera(focus,values[2])
+
+func update_camera(focus := HOME, angle := 0.588):
 	camera.size = zoom
-	camera.position = Vector3(sin(yaw)*21,14,cos(yaw)*21) + Vector3.UP*1.2
-	camera.look_at(Vector3.UP*1.2)
-	camera.h_offset = zoom*0.255
+	camera.position = focus + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*25
+	camera.look_at(focus)
+	camera.h_offset = 0 if tour_time >= 0 else zoom*0.255
 
 func _process(delta):
+	if tour_time >= 0:
+		tour(delta)
 	if rewinding > 0:
 		rewinding = maxf(0,rewinding-delta)
 		island.tick(-delta*6,state)
@@ -117,7 +165,24 @@ func act(action):
 		"mute":
 			state.muted = not state.muted
 			chime(440)
+		"tour":
+			if tour_time >= 0:
+				act("home")
+			else:
+				for tween in island.rising:
+					if tween.is_running():
+						tween.custom_step(2.0)
+				tour_time = 0
+				tour(0)
+			return
 		"home":
+			if tour_time >= 0:
+				island.citadel.position.y = 0
+				island.citadel.rotation.y = 0
+				for i in 4:
+					island.sites[i].position.y = 0
+					island.sites[i].rotation.y = 0 if not state.levels[i] or i == 3 else (0.32 if i == 0 else -0.34)
+			tour_time = -1.0
 			zoom = 14
 			yaw = 0
 			update_camera()
@@ -126,12 +191,14 @@ func act(action):
 		"no":
 			hud.confirm = false
 		"yes":
+			for tween in island.rising:
+				tween.kill()
 			hud.confirm = false
 			rewinding = 1.2
 			chime(294,1.1)
 		_:
 			if action is int and state.buy(action):
-				island.populate(state)
+				island.populate(state,action)
 				chime(523+action*132,1.1)
 				hud.notify("Clockhaven awakens!" if action == 3 else state.NAMES[action]+"  •  Level "+str(state.levels[action]))
 			else:
@@ -139,6 +206,15 @@ func act(action):
 	save()
 
 func _input(event):
+	if event is InputEventKey and event.pressed and event.keycode == KEY_T and not event.echo:
+		act("tour")
+		return
+	if tour_time >= 0:
+		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+			act("home")
+			dragging = false
+			start = Vector2(-100,-100)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: act("wind")
@@ -146,7 +222,8 @@ func _input(event):
 			KEY_R: act("home")
 			KEY_LEFT: yaw -= PI/8
 			KEY_RIGHT: yaw += PI/8
-		update_camera()
+		if tour_time < 0:
+			update_camera()
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:

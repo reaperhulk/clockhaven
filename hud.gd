@@ -29,8 +29,8 @@ func target(p):
 		if hits[id].has_point(p):
 			return id
 	if not confirm and p.x < 850:
-		var center: Vector2 = game.camera.unproject_position(Vector3(0,0.22,4.4))
-		if ((p-center)*Vector2(1,1.7)).length() < 925/game.zoom:
+		var center: Vector2 = game.camera.unproject_position(Vector3(0,0.24,4.34))
+		if ((p-center)*Vector2(1,1.7)).length() < 1090/game.zoom:
 			return "wind"
 	return null
 
@@ -65,6 +65,13 @@ func cog(p,r,color):
 func _draw():
 	var s = game.state
 	hits.clear()
+	if game.tour_time >= 0:
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+		draw_rect(Rect2(0,0,1280,49),Color("070e15"))
+		draw_rect(Rect2(0,751,1280,49),Color("070e15"))
+		label(42,782,"C L O C K H A V E N",16,GOLD)
+		label(1072,782,"Click to return",16,FAINT)
+		return
 	for i in 65:
 		var p := Vector2(fposmod(i*307.7,855),fposmod(i*i*13.37,762))
 		if p.distance_to(Vector2(430,420)) > 374:
@@ -72,6 +79,8 @@ func _draw():
 	cog(Vector2(63,59),26,GOLD)
 	label(103,71,"Clockhaven",46,WHITE,true)
 	label(105,99,"E R A   %02d     /     ×%s  production" % [s.rewinds+1,amount(s.multiplier())],15,GOLD)
+	panel(545,37,138,42,INK,EDGE,21,"tour")
+	label(545,64,"Tour   [T]",16,GOLD,false,138)
 	panel(697,37,126,42,INK,EDGE,21,"mute")
 	label(697,64,"Sound off" if s.muted else "Sound on",16,FAINT,false,126)
 	for i in 3:
