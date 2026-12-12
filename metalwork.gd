@@ -33,12 +33,34 @@ func ring(inner: float, outer: float, y: float, h: float, color: Color, count :=
 	for i in count:
 		strip(radial(TAU*i/count,outer),radial(TAU*(i+1)/count,outer),inner,y,h,color)
 
-func rim(r: float, teeth: int, h: float, color: Color):
+# Roll an involute off the base circle. A 25° pressure angle keeps the
+# smallest (12-tooth) pinion above the undercut limit for full-depth teeth.
+static func half_width(teeth: int, pitch: float, radius: float) -> float:
+	var pressure := deg_to_rad(25.0)
+	var base := pitch*cos(pressure)
+	var angle := acos(clampf(base/radius,0.0,1.0))
+	return (PI/2-0.035)/teeth + tan(pressure)-pressure - (tan(angle)-angle)
+
+func rim(r: float, teeth: int, h: float, color: Color, involute := false):
 	var unit := r/teeth
-	var last := radial(-0.5*TAU/teeth,r-2.2*unit)
+	var last := radial(-0.5*TAU/teeth,r-2.5*unit)
+	var outline := []
+	if involute:
+		var flank := []
+		var base := r*cos(deg_to_rad(25.0))
+		for radius in [r-2.5*unit, maxf(base,r-2.1*unit), r, r+unit, r+2*unit]:
+			flank.append(Vector2(-half_width(teeth,r,radius), radius))
+		outline.append_array(flank)
+		flank.reverse()
+		for point in flank:
+			outline.append(Vector2(-point.x,point.y))
+	else:
+		for step in [Vector2(-0.34,-2.5),Vector2(-0.16,1.87),Vector2(0.16,1.87),Vector2(0.34,-2.5)]:
+			outline.append(Vector2(step.x*TAU/teeth,r+step.y*unit))
+	outline.append(Vector2(PI/teeth,r-2.5*unit))
 	for i in teeth:
-		for step in [Vector2(-0.34,-2.2),Vector2(-0.16,1.87),Vector2(0.16,1.87),Vector2(0.34,-2.2),Vector2(0.5,-2.2)]:
-			var next := radial((i+step.x)*TAU/teeth,r+step.y*unit)
+		for point in outline:
+			var next := radial(i*TAU/teeth+point.x,point.y)
 			strip(last,next,r-3.65*unit,0,h,color)
 			last = next
 

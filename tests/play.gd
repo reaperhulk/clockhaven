@@ -19,22 +19,29 @@ func play():
 		game.act("wind")
 	assert(s.brass == 12)
 	game.act(0)
-	assert(s.rate() == 1)
+	assert(s.rate() > 0 and s.forecast(true) > s.forecast(false))
+	game.act("inspect")
+	assert(game.inspecting and game.camera.size < 7)
 	game.act("drive")
-	assert(s.wind_value() == 1.5 and s.rate() == 2)
+	game.act("inspect")
+	assert(not game.inspecting)
+	assert(s.wind_value() == 1.5 and s.drive)
 	assert(not s.buy(2))
 	for i in [1,2,3]:
-		game._process(s.cost(i)/s.rate())
+		game._process(3+s.cost(i)/s.forecast(s.drive))
 		game.act(i)
 		assert(s.levels[i] == 1)
 	await process_frame
-	assert(s.rate() == 220)
+	assert(s.rate() > 0 and game.island.districts.stage == 3)
+	assert(game.island.pairs[1][0].visible)
+	game._process(15.0)
+	var steady = s.forecast(true)
 	# Check both the skip path and the last frame of the flyover.
 	var before = s.brass
 	game.act("tour")
 	game._process(1.0)
 	assert(game.island.citadel.position.y < -7 and game.camera.h_offset == 0)
-	assert(is_equal_approx(s.brass, before + 220))
+	assert(is_equal_approx(s.brass, before + steady))
 	var skip := InputEventMouseButton.new()
 	skip.pressed = true
 	skip.button_index = MOUSE_BUTTON_LEFT
@@ -42,9 +49,9 @@ func play():
 	assert(game.tour_time < 0 and game.island.citadel.position.y == 0)
 	assert(game.camera.h_offset > 0)
 	game.act("tour")
-	for i in 46:
+	for i in range(9*game.route.size()):
 		game._process(0.25)
-	assert(game.tour_time < 0 and game.camera.size == 14)
+	assert(game.tour_time < 0 and game.camera.size == game.overview())
 	for site in game.island.sites:
 		assert(is_zero_approx(site.position.y))
 	var loaded = preload("res://kingdom.gd").new()
@@ -54,7 +61,19 @@ func play():
 	assert(cfg.load(s.SAVE) == OK)
 	cfg.set_value("town","time",Time.get_unix_time_from_system()-86400)
 	assert(cfg.save(s.SAVE) == OK)
-	assert(loaded.restore() == 28800*220)
+	assert(is_equal_approx(loaded.restore(),28800*steady))
+	var tower_id = game.island.sites[3].get_instance_id()
+	s.brass = 100000.0
+	for i in 3:
+		for n in 4:
+			game.act(i)
+	assert(s.levels == [5,5,5,1] and game.island.districts.stage == 7)
+	assert(game.island.sites[3].get_instance_id() == tower_id)
+	game.act("hand")
+	game._process(0.1)
+	assert(game.island.pairs[0][0].visible)
+	game.act("tour")
+	game.act("home")
 	game.act("rewind")
 	game.act("no")
 	assert(s.levels[3])
@@ -62,6 +81,7 @@ func play():
 	game.act("yes")
 	for i in 14:
 		game._process(0.1)
+	assert(game.island.districts.stage == 0 and s.speed == 0)
 	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 3)
 	loaded.restore()
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])

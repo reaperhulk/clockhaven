@@ -30,7 +30,7 @@ func target(p):
 			return id
 	if not confirm and p.x < 850:
 		var center: Vector2 = game.camera.unproject_position(Vector3(0,0.24,4.34))
-		if ((p-center)*Vector2(1,1.7)).length() < 1090/game.zoom:
+		if ((p-center)*Vector2(1,1.08 if game.inspecting else 1.7)).length() < 1090/game.zoom:
 			return "wind"
 	return null
 
@@ -53,7 +53,7 @@ func panel(x,y,w,h,fill,edge,r=12,id=null):
 	draw_style_box(style,rect)
 
 func amount(n):
-	return str(int(n)) if is_equal_approx(float(n),roundf(n)) else "%.2f" % n
+	return str(roundi(n)) if absf(n-roundf(n)) < 0.005 else "%.2f" % n
 
 func cog(p,r,color):
 	for i in 10:
@@ -72,19 +72,24 @@ func _draw():
 		label(42,782,"C L O C K H A V E N",16,GOLD)
 		label(1072,782,"Click to return",16,FAINT)
 		return
-	for i in 65:
+	for i in (65 if game.night < 0.4 else 0):
 		var p := Vector2(fposmod(i*307.7,855),fposmod(i*i*13.37,762))
 		if p.distance_to(Vector2(430,420)) > 374:
 			draw_circle(p,1.2+0.55*sin(i+game.island.time),Color("97c7bb92"))
+	if game.inspecting or game.zoom < 13.0:
+		panel(21,20,326,94,Color("0b2030ee"),EDGE,18)
+		panel(27,707,796,58,Color("0b2030ee"),EDGE,18)
 	cog(Vector2(63,59),26,GOLD)
 	label(103,71,"Clockhaven",46,WHITE,true)
 	label(105,99,"E R A   %02d     /     ×%s  production" % [s.rewinds+1,amount(s.multiplier())],15,GOLD)
+	panel(368,37,162,42,INK,EDGE,21,"inspect")
+	label(368,64,"Kingdom   [G]" if game.inspecting else "Gearbox   [G]",16,GOLD,false,162)
 	panel(545,37,138,42,INK,EDGE,21,"tour")
 	label(545,64,"Tour   [T]",16,GOLD,false,138)
 	panel(697,37,126,42,INK,EDGE,21,"mute")
 	label(697,64,"Sound off" if s.muted else "Sound on",16,FAINT,false,126)
 	for i in 3:
-		if s.levels[i] or not s.available(i):
+		if game.inspecting or s.levels[i] or not s.available(i):
 			continue
 		var p: Vector2 = game.camera.unproject_position(s.PLOTS[i]+Vector3.UP*0.46)
 		if p.x < 60 or p.x > 790 or p.y > 660:
@@ -95,6 +100,17 @@ func _draw():
 	panel(45,715,116,42,INK,EDGE,21,"home")
 	label(45,742,"Recenter",16,WHITE,false,116)
 	label(183,742,"Drag to orbit   •   Scroll to zoom",16,WHITE)
+	if game.inspecting:
+		var teeth: Vector2i = s.PAIRS[int(s.drive)]
+		label(480,742,"%d teeth  →  %d teeth" % [teeth.x,teeth.y],17,GOLD,false,345)
+	elif s.levels[0]:
+		var stage: int = game.island.districts.stage
+		var hint := "Gearmill Lv. 3 opens Sunwheel"
+		if stage & game.Districts.WEST:
+			hint = "Brassworks Lv. 3 opens Starwatch"
+			if stage & game.Districts.EAST:
+				hint = "Skyport Lv. 3 opens sky lanes" if not (stage & game.Districts.CROWN) else "Sky lanes open   •   T to tour"
+		label(496,742,hint,15,GOLD,false,338)
 	if game.rewinding > 0:
 		notify("Rewinding…")
 	if timer > 0:
@@ -124,8 +140,8 @@ func _draw():
 		elif full:
 			label(893,y+55,"Restored" if i == 3 else "Level 5",15,MINT)
 		else:
-			var gain = s.YIELDS[i]*s.multiplier()*(2 if s.drive else 1)
-			label(893,y+55,("Lv. %d   " % level if level else "Build   ")+"+"+amount(gain)+" / sec",15,MINT)
+			var gain = s.gain(i)
+			label(893,y+55,("Lv. %d   " % level if level else "Build   ")+("+" if gain>=0 else "")+amount(gain)+" / sec",15,MINT)
 		if full and i == 3:
 			panel(1106,y+15,112,44,GOLD,GOLD,9,"rewind")
 			label(1106,y+43,"Rewind",17,INK,false,112)
@@ -136,13 +152,15 @@ func _draw():
 			draw_line(Vector2(892,y+69),Vector2(892+325*minf(1,s.brass/s.cost(i)),y+69),GOLD,2)
 		else:
 			label(1107,y+43,"MAX" if full else "Locked",15,FAINT,false,110)
-	label(878,653,"Gear ratio",26,WHITE,true)
+	label(878,648,"Gearbox",25,WHITE,true)
+	label(987,646,"%.1f rpm    %.2f N·m" % [s.speed*s.ratio(s.drive)*60/TAU,s.torque()],16,GOLD,false,247)
 	for i in 2:
 		var selected: bool = s.drive == bool(i)
 		var x := 878+i*183
-		panel(x,670,172,46,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
-		label(x,699,["Hand  1:1","Drive  2:1"][i],17,MINT if selected else FAINT,false,172)
-	label(877,747,"Drive doubles output and halves winding.",15,FAINT,false,356)
+		panel(x,659,172,68,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
+		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
+		label(x,713,"%.2f / sec" % s.forecast(bool(i)),16,WHITE,false,172)
+	label(877,753,"Steady rates   •   Speed halves winding",15,FAINT,false,356)
 	if confirm:
 		hits.clear()
 		draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))

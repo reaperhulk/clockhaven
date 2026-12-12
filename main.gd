@@ -6,6 +6,13 @@ var hud := preload("res://hud.gd").new()
 var camera := Camera3D.new()
 var yaw := 0.0
 var zoom := 14.0
+var sky := ShaderMaterial.new()
+var night := 0.0
+var sun := DirectionalLight3D.new()
+var route := []
+const Districts = preload("res://archipelago.gd")
+var automatic := true
+var inspecting := false
 var countdown := 5.0
 var rewinding := 0.0
 var dragging := false
@@ -16,6 +23,7 @@ func _ready():
 	var gain := state.restore()
 	add_child(island)
 	island.build(state)
+	zoom = overview()
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	update_camera()
@@ -24,7 +32,6 @@ func _ready():
 	env.ambient_light_color = Color("cbd8ff")
 	env.ambient_light_energy = 0.39
 	camera.environment = env
-	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-53,-38,0)
 	sun.light_color = Color("ffdfad")
@@ -35,20 +42,15 @@ func _ready():
 	rim.light_color = Color("a3dfff")
 	rim.light_energy = 0.39
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
 	var bg := MeshInstance3D.new()
 	bg.mesh = QuadMesh.new()
-	bg.mesh.size = Vector2(34,17)
+	bg.mesh.size = Vector2(52,26)
 	bg.position.z = -55
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var gradient := GradientTexture2D.new()
-	gradient.gradient = Gradient.new()
-	gradient.gradient.colors = PackedColorArray([Color("09111e"),Color("24424a")])
-	gradient.fill_from = Vector2(0.5,0)
-	gradient.fill_to = Vector2(0.5,1)
-	mat.albedo_texture = gradient
-	bg.material_override = mat
+	sky.shader = preload("res://dusk.gdshader")
+	bg.material_override = sky
+	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(bg)
 	add_child(sound)
 	add_child(hud)
@@ -67,6 +69,16 @@ const SHOTS = [
 	[HOME, 0.0, 14.0, 0.588]
 ]
 
+func plan_route():
+	route = SHOTS.slice(0,5)
+	var stage = island.districts.stage
+	if stage & Districts.EAST:
+		route.append([Vector3(7.7,3.55,-3.62),0.28,6.85,0.36])
+	if stage & Districts.WEST:
+		route.append([Vector3(0,2,0),0.05,14.8,0.73])
+		route.append([Vector3(-7.7,3.58,-3.62),-0.44,7.25,0.39])
+	route.append([HOME,0.0,overview(),0.588])
+
 func tour(delta):
 	tour_time += delta
 	# The tower telescopes up as the camera travels from the winding key.
@@ -80,29 +92,44 @@ func tour(delta):
 		island.sites[i].position.y = -(1.0-t)*6.4
 		island.sites[i].rotation.y = (0.32 if i == 0 else -0.34) + (t-1)*PI/2
 	var step := tour_time / 2.25
-	if step >= SHOTS.size()-1:
+	if step >= route.size()-1:
 		act("home")
 		return
 	var a := maxi(0,int(step)-1)
 	var b := int(step)
 	var c := b+1
-	var d := mini(c+1,SHOTS.size()-1)
+	var d := mini(c+1,route.size()-1)
 	var t := fmod(step,1.0)
-	var focus: Vector3 = SHOTS[b][0].cubic_interpolate(SHOTS[c][0],SHOTS[a][0],SHOTS[d][0],t)
+	var focus: Vector3 = route[b][0].cubic_interpolate(route[c][0],route[a][0],route[d][0],t)
 	var values := []
 	for i in range(1,4):
-		values.append(cubic_interpolate(SHOTS[b][i],SHOTS[c][i],SHOTS[a][i],SHOTS[d][i],t))
+		values.append(cubic_interpolate(route[b][i],route[c][i],route[a][i],route[d][i],t))
 	yaw = values[0]
 	zoom = values[1]
 	update_camera(focus,values[2])
 
 func update_camera(focus := HOME, angle := 0.588):
+	if inspecting:
+		focus = Vector3(0,0.32,2.81)
+		angle = 1.18
 	camera.size = zoom
 	camera.position = focus + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*25
 	camera.look_at(focus)
 	camera.h_offset = 0 if tour_time >= 0 else zoom*0.255
 
+func overview() -> float:
+	return 20.5 if island.districts.stage else 14.0
+
 func _process(delta):
+	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
+	var next := move_toward(night,goal,delta*0.65)
+	if next != night:
+		night = next
+		sun.light_energy = 0.71-night*0.21
+		sky.set_shader_parameter("twilight",night)
+	if automatic and tour_time < 0 and zoom != overview():
+		zoom = move_toward(zoom,overview(),delta*4.7)
+		update_camera()
 	if tour_time >= 0:
 		tour(delta)
 	if rewinding > 0:
@@ -111,14 +138,15 @@ func _process(delta):
 		for site in island.sites:
 			site.scale.y = maxf(0.01,rewinding/1.2)
 		if rewinding == 0:
+			automatic = true
 			state.rewind()
 			island.populate(state)
 			hud.notify("A new era begins")
 			save()
 		hud.tick(delta)
 		return
+	state.advance(delta)
 	island.tick(delta,state)
-	state.brass += delta*state.rate()
 	countdown -= delta
 	if countdown < 0:
 		save()
@@ -155,27 +183,40 @@ func act(action):
 		return
 	match action:
 		"wind":
-			state.brass += state.wind_value()
+			state.wind()
 			island.kick = 4
 			chime(440 + 55*(int(island.time*5)%4))
 			return
 		"drive","hand":
-			state.drive = action == "drive"
+			state.shift(action == "drive")
 			chime(392)
 		"mute":
 			state.muted = not state.muted
 			chime(440)
+		"inspect":
+			if inspecting:
+				act("home")
+				return
+			inspecting = true
+			automatic = false
+			yaw = 0
+			zoom = 6.85
+			update_camera()
+			return
 		"tour":
+			inspecting = false
 			if tour_time >= 0:
 				act("home")
 			else:
-				for tween in island.rising:
+				for tween in island.rising.values():
 					if tween.is_running():
 						tween.custom_step(2.0)
+				plan_route()
 				tour_time = 0
 				tour(0)
 			return
 		"home":
+			inspecting = false
 			if tour_time >= 0:
 				island.citadel.position.y = 0
 				island.citadel.rotation.y = 0
@@ -183,7 +224,8 @@ func act(action):
 					island.sites[i].position.y = 0
 					island.sites[i].rotation.y = 0 if not state.levels[i] or i == 3 else (0.32 if i == 0 else -0.34)
 			tour_time = -1.0
-			zoom = 14
+			automatic = true
+			zoom = overview()
 			yaw = 0
 			update_camera()
 		"rewind":
@@ -191,16 +233,27 @@ func act(action):
 		"no":
 			hud.confirm = false
 		"yes":
-			for tween in island.rising:
+			if inspecting:
+				inspecting = false
+				automatic = true
+				zoom = overview()
+				yaw = 0
+				update_camera()
+			for tween in island.rising.values():
 				tween.kill()
 			hud.confirm = false
 			rewinding = 1.2
 			chime(294,1.1)
 		_:
 			if action is int and state.buy(action):
+				var previous := island.districts.stage
 				island.populate(state,action)
 				chime(523+action*132,1.1)
 				hud.notify("Clockhaven awakens!" if action == 3 else state.NAMES[action]+"  •  Level "+str(state.levels[action]))
+				if island.districts.stage != previous:
+					automatic = not inspecting
+					var additions := island.districts.stage ^ previous
+					hud.notify("Sunwheel Foundry rises" if additions & Districts.WEST else ("Starwatch rises" if additions & Districts.EAST else "Sky lanes open"))
 			else:
 				return
 	save()
@@ -218,7 +271,8 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: act("wind")
-			KEY_ESCAPE: act("no")
+			KEY_ESCAPE: act("home" if inspecting and not hud.confirm else "no")
+			KEY_G: act("inspect")
 			KEY_R: act("home")
 			KEY_LEFT: yaw -= PI/8
 			KEY_RIGHT: yaw += PI/8
@@ -235,11 +289,13 @@ func _input(event):
 					act(hud.target(event.position))
 		elif event.pressed and event.position.x < 856:
 			if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
-				zoom = clampf(zoom+(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1),10,17)
+				automatic = false
+				zoom = clampf(zoom+(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1),4.6 if inspecting else 10.0,9.0 if inspecting else 24.0)
 				update_camera()
 	elif event is InputEventMouseMotion and dragging and event.position.distance_to(start) >= 9:
 		yaw -= event.relative.x*0.008
 		update_camera()
 	elif event is InputEventMagnifyGesture:
-		zoom = clampf(zoom/event.factor,10,17)
+		automatic = false
+		zoom = clampf(zoom/event.factor,4.6 if inspecting else 10.0,9.0 if inspecting else 24.0)
 		update_camera()

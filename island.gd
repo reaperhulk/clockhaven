@@ -1,5 +1,6 @@
 extends Node3D
 
+const Batch = preload("res://batch.gd")
 const GOLD = "d69b4d"
 const BRONZE = "ac572e"
 const DARK = "132333"
@@ -8,11 +9,12 @@ const ROOF = "125565"
 const LIT = "ffdb73"
 const RED = "cd4731"
 const UP = Vector3.UP
+var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
 var hands := []
 var walkers := []
-var sites := []
+var sites := [null,null,null,null]
 var ship: Node3D
 var time := 0.0
 var motion := 0.0
@@ -28,11 +30,11 @@ func group(parent, pos) -> Node3D:
 func part(parent, mesh, pos, color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	if not materials.has(color):
-		if color == LIT:
+		if color in [LIT,"54ebed"]:
 			var lamp := StandardMaterial3D.new()
-			lamp.albedo_color = Color(LIT)
+			lamp.albedo_color = Color(color)
 			lamp.emission_enabled = true
-			lamp.emission = Color("ff9228")
+			lamp.emission = Color("ff9228") if color == LIT else Color("14bbcf")
 			materials[color] = lamp
 		else:
 			var mat := ShaderMaterial.new()
@@ -53,7 +55,7 @@ func box(parent, pos, size, color) -> MeshInstance3D:
 
 func drum(parent, pos, r, h, color, top = -1.0, sides = 24) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
-	mesh.radial_segments = sides
+	mesh.radial_segments = mini(sides, 10) if r < 0.3 else sides
 	mesh.rings = 0
 	mesh.bottom_radius = r
 	mesh.top_radius = top if top >= 0 else r
@@ -71,21 +73,21 @@ const STEEL = Color("658393")
 const INK = Color("112534")
 const PATINA = preload("res://patina.gdshader")
 var metal := ShaderMaterial.new()
-var permanent_gears := 0
 var citadel: Node3D
 var pendulum: Node3D
-var rising := []
+var rising := {}
 
-func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, phase := 0.0, tint := BRASS) -> Node3D:
+func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false) -> Node3D:
 	var axle := group(parent,pos)
 	if upright:
 		axle.rotation.x = PI/2
 	var wheel := group(axle,Vector3.ZERO)
-	gears.append([wheel,speed,phase])
+	wheel.set_meta("joint",true)
+	gears.append([wheel,speed,phase,input_driven])
 	var m := Metalwork.new()
 	var h := minf(0.15,r*0.21)
 	var edge := r*(1.0-3.5/teeth)
-	m.rim(r,teeth,h,tint)
+	m.rim(r,teeth,h,tint,meshed)
 	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),teeth*2)
 	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,teeth*2)
 	var spokes := 8 if teeth >= 24 else 5
@@ -101,6 +103,43 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
+const Transmission = preload("res://kingdom.gd")
+var pairs := []
+var pair_phase := []
+var engaged := -1
+var mesh_offset := 0.0
+
+static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
+	return angle+PI-(PI-(angle-phase)*from)/to
+
+func gearbox(parent, origin):
+	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
+	var fixed := mesh_phase(PI,0,28,14)
+	gear(parent,idler,14*0.047,14,false,2.0,fixed,STEEL,true,true)
+	var input := idler+UP*0.46
+	var output := input+Vector3.FORWARD*1.44
+	drum(parent,idler+UP*0.23,0.095,0.52,GOLD)
+	drum(parent,output-UP*0.3,0.095,0.65,GOLD)
+	for teeth in Transmission.PAIRS:
+		var set_root := group(parent,Vector3.ZERO)
+		set_root.set_meta("joint",true)
+		var driver := gear(set_root,input,0.04*teeth.x,teeth.x,false,0,0,COPPER,true)
+		var driven := gear(set_root,output,0.04*teeth.y,teeth.y,false,0,0,BRASS,true)
+		# These two shafts are animated by the clutch, not the scenery clock.
+		gears.resize(gears.size()-2)
+		pairs.append([set_root,driver,driven])
+		pair_phase.append(mesh_phase(PI,0,teeth.x,teeth.y))
+
+func turn_shafts(input: float, output: float, fast: bool):
+	var index := int(fast)
+	if index != engaged:
+		engaged = index
+		pairs[0][0].visible = not fast
+		pairs[1][0].visible = fast
+		mesh_offset = output-input*Transmission.ratio(fast)
+	pairs[index][1].rotation.y = input
+	pairs[index][2].rotation.y = pair_phase[index]-output+mesh_offset
+
 # Set each pinion half a tooth out of phase at the contact point.
 func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 	var phase := 0.0
@@ -109,9 +148,9 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		var angle: float = link[0]
 		var next: int = link[1]
 		pos += ring_point(angle,pitch*(next+teeth))
-		phase = angle+PI-((0.5-(angle-phase)*teeth/TAU)*TAU/next)
+		phase = mesh_phase(angle,phase,teeth,next)
 		speed = -speed*teeth/next
-		gear(parent,pos,next*pitch,next,false,speed,phase,link[2])
+		gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true)
 		teeth = next
 
 func spire(parent, p, h, r):
@@ -162,17 +201,17 @@ func terrain():
 	quarter(self,2)
 	var movement := group(self,Vector3.ZERO)
 	var origin := Vector3(0,0.16,4.34)
-	gear(movement,origin,28*0.047,28)
+	gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
-		train(movement,origin,28,[[1.78*sign_x,16,COPPER],[2.01*sign_x,22,BRASS],[2.63*sign_x,12,STEEL]])
-	train(movement,origin,28,[[PI,14,STEEL],[PI,18,COPPER]])
+		train(movement,origin,28,[[1.78*sign_x,16,COPPER],[1.72*sign_x,16,BRASS]])
+	gearbox(movement,origin)
 	for x in [-1,1]:
 		var p := Vector3(3.47*x,0.14,-0.44)
 		gear(self,p,0.65,16,false,1.25)
 		for j in 3:
 			spire(self,Vector3(x*(4.84+j*0.17),-0.1,-1.63+j*0.67),0.73+j*0.32,0.24)
 		for z in [0.5,2.25]:
-			var lamp := Vector3(x*1.09,0,z)
+			var lamp := Vector3(x*1.18,0,z)
 			drum(self,lamp+UP*0.48,0.06,0.96,DARK)
 			drum(self,lamp+UP*0.98,0.12,0.29,LIT,0.15,6)
 			drum(self,lamp+UP*1.22,0.2,0.2,ROOF,0,6)
@@ -188,6 +227,7 @@ func terrain():
 func tower(pos):
 	var base := group(self,pos)
 	citadel = base
+	citadel.set_meta("joint",true)
 	for layer in [[0.17,1.87,0.35,DARK],[0.36,1.72,0.09,GOLD],[0.48,1.58,0.18,BRONZE],[1.51,0.85,2.1,DARK],[2.56,1.62,0.17,ROOF],[2.72,1.57,0.11,GOLD],[3.82,1.26,2.1,DARK],[4.93,1.55,0.15,BRONZE]]:
 		drum(base,UP*layer[0],layer[1],layer[2],layer[3],-1,12)
 	for i in 12:
@@ -200,6 +240,7 @@ func tower(pos):
 	gear(base,UP*0.74,1.64,44,false,0.35,0,COPPER)
 	gear(base,UP*2.36,1.63,44,false,-0.35)
 	pendulum = group(base,Vector3(0,2.38,1.56))
+	pendulum.set_meta("joint",true)
 	drum(pendulum,-UP*0.55,0.042,1.17,GOLD)
 	gear(pendulum,-UP*1.1,0.38,16,true)
 	for i in 4:
@@ -219,10 +260,16 @@ func tower(pos):
 			if j%2 == 0:
 				bezel.bar(a,1.07,1.18,0.088,0.19,0.07,EDGE)
 		bezel.attach(dial,metal)
+		# Three equal pinions share one sun. They do not mesh with each
+		# other, which would lock the odd-numbered loop.
+		gear(dial,UP*0.16,0.15,12,false,-1.8,0,STEEL,true)
 		for j in 3:
-			gear(dial,ring_point(j*TAU/3,0.34,0.16),0.26,14,false,1.4,0,COPPER if j==0 else BRASS)
+			var azimuth := j*TAU/3
+			var phase := mesh_phase(azimuth,0.0,12,18)
+			gear(dial,ring_point(azimuth,0.375,0.16),0.225,18,false,1.2,phase,COPPER if j==0 else BRASS,true)
 		for length in [0.89,0.62]:
 			var hand := group(dial,UP*(0.33 if length>0.7 else 0.39))
+			hand.set_meta("joint",true)
 			hands.append(hand)
 			box(hand,Vector3(0,0,length/2-0.09),Vector3(0.094,0.05,length+0.2),DARK)
 			box(hand,Vector3(0,0.033,length/2),Vector3(0.035,0.02,length),CREAM)
@@ -260,7 +307,7 @@ func quarter(parent, seed_id: int):
 
 func workshop(i, level, pos):
 	var root := group(self,pos)
-	sites.append(root)
+	sites[i] = root
 	if i == 3:
 		if level:
 			for j in 12:
@@ -305,7 +352,10 @@ func workshop(i, level, pos):
 			drum(root,Vector3(x,h+2.1+x/2,-0.39),0.29,0.25,DARK,-1,8)
 	else:
 		ship = group(root,UP*4.3)
+		ship.set_meta("joint",true)
 		var balloon := SphereMesh.new()
+		balloon.radial_segments = 28
+		balloon.rings = 12
 		part(ship,balloon,Vector3.ZERO,"853525").scale = Vector3(3.8,1.96,1.96)
 		for x in [-1.56,-1.18,-0.75,0,0.75,1.18,1.56]:
 			drum(ship,Vector3(x,0,0),0.998*sqrt(1.0-pow(x/1.94,2)),0.068,GOLD).rotation.z = PI/2
@@ -330,27 +380,44 @@ func assemble(root: Node3D, delay: float):
 		var travel := height + 1.22
 		node.position.y -= travel
 		tween.tween_property(node,"position:y",height,0.65).set_delay(start).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	rising.append(tween)
+	tween.chain().tween_callback(Batch.bake.bind(root))
+	rising[root] = tween
 
 func populate(state, changed := -1):
-	rising.clear()
-	for site in sites + walkers:
-		site.free()
-	sites.clear()
-	walkers.clear()
-	gears.resize(permanent_gears)
+	districts.refresh(state, changed >= 0)
+	# Upgrades replace only the altered site. Completed workshops and their
+	# animation clocks stay alive while a neighbouring site is built.
 	for i in 4:
+		if changed >= 0 and i != changed:
+			continue
+		if sites[i]:
+			rising.erase(sites[i])
+			sites[i].free()
+	gears = gears.filter(func(g): return is_instance_valid(g[0]))
+	for i in 4:
+		if changed >= 0 and i != changed:
+			continue
 		workshop(i,state.levels[i],state.PLOTS[i])
 		if i == changed:
 			assemble(sites[i],0.0)
-	for i in range(1+state.levels[0]+state.levels[1]+state.levels[2]):
+		else:
+			Batch.bake(sites[i])
+	var count: int = 1+state.levels[0]+state.levels[1]+state.levels[2]
+	while walkers.size() > count:
+		walkers.pop_back().free()
+	for i in range(walkers.size(),count):
 		var bot := group(self,Vector3.ZERO)
 		walkers.append(bot)
+		if i > 0:
+			for part_node in walkers[0].get_children():
+				bot.add_child(part_node.duplicate())
+			continue
 		drum(bot,UP*0.23,0.15,0.34,ROOF,0.19,8)
 		box(bot,UP*0.5,Vector3(0.38,0.29,0.32),GOLD)
 		box(bot,Vector3(0,0.51,0.17),Vector3(0.29,0.13,0.03),DARK)
 		for x in [-0.075,0.075]:
 			box(bot,Vector3(x,0.51,0.2),Vector3.ONE*0.059,LIT)
+		Batch.bake(bot)
 
 func build(state):
 	rng.seed = 57
@@ -358,22 +425,31 @@ func build(state):
 	metal.set_shader_parameter("use_mesh_color",true)
 	metal.set_shader_parameter("polish",0.79)
 	terrain()
+	Batch.bake(self)
 	tower(state.PLOTS[3])
-	permanent_gears = gears.size()
+	Batch.bake(citadel)
+	add_child(districts)
 	populate(state)
 
 func tick(delta, state):
 	time += delta
 	pendulum.rotation.z = 0.36*sin(time*3.5)
 	kick = move_toward(kick,0,absf(delta)*6)
-	motion += delta*(0.22+kick+minf(1.6,state.rate()*0.08))
+	if delta < 0:
+		motion += delta*2.5
+		turn_shafts(motion,motion*Transmission.ratio(state.drive),state.drive)
+	else:
+		motion = state.output_angle
+		turn_shafts(state.input_angle,state.output_angle,state.drive)
+	districts.tick(motion*0.55,delta)
 	for g in gears:
-		g[0].rotation.y = motion*g[1]+g[2]
+		var angle: float = state.input_angle if g[3] and delta >= 0 else motion
+		g[0].rotation.y = angle*g[1]*(0.5 if g[3] else 1.0)+g[2]
 	for i in hands.size():
-		hands[i].rotation.y = 2.4+motion if i%2 == 0 else 3.96+motion/12
+		hands[i].rotation.y = 2.4+motion/3 if i%2 == 0 else 3.96+motion/36
 	for i in walkers.size():
 		var a := time*0.29 + TAU*i/walkers.size()
 		walkers[i].position = path_point(a,0.41+absf(sin(time*6+i))*0.08)
 		walkers[i].rotation.y = a+PI/2
-	if is_instance_valid(ship) and not rising.any(func(tween): return tween.is_running()):
+	if is_instance_valid(ship) and not (rising.has(sites[2]) and rising[sites[2]].is_running()):
 		ship.position.y = 4.3+0.26*sin(time*1.4)

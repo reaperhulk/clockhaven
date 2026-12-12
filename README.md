@@ -10,12 +10,23 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 
 - Click the front gear, use the Wind button or press Space. Six winds earn your first Gearmill.
 - Buy a highlighted restoration or click its plot marker. Upgrade workshops to increase passive production and winding power.
-- Switch to Drive to double passive production and halve each wind. Switch back to Hand whenever you like.
+- Press **G** to inspect the gearbox. Try **Speed** with the first Gearmill and **Torque** under heavy load. Compare the predicted steady rates on the two buttons. RPM, torque and brass per second above them reflect the moving shafts.
+- Each wind gives brass and an impulse to the flywheel. Speed halves the immediate winding payout. Look at the signed production change before upgrading. A heavier workshop can make the fast ratio less effective.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag to orbit, scroll or pinch to zoom, and press R to recenter.
 - Once you have the Great Bell, choose Rewind and confirm to reset brass and buildings. Each rewind adds 0.5 to the permanent multiplier.
 
 The game saves every five seconds and after purchases. It grants up to eight hours of offline earnings. The save is `user://kingdom.cfg`, normally under `~/Library/Application Support/Godot/app_userdata/Clockhaven/` on macOS or `~/.local/share/godot/app_userdata/Clockhaven/` on Linux.
+
+## Sky districts
+
+Sunwheel Foundry rises when the Gearmill reaches level 3 or the Skyport opens. Starwatch rises when the Brassworks reaches level 3 or the Great Bell opens. At Skyport level 3, trading vessels join the outer sky lanes. These are visual milestones. Rewind resets them with the workshops.
+
+## How the gearbox works
+
+A 28-tooth winding wheel drives a 14-tooth pinion. Its shaft carries an interchangeable 18-to-18 or 24-to-12 pair. Both sets use a 0.08-unit module and 1.44-unit shaft spacing. Each external mesh reverses rotation. The rendered driving teeth use sampled involute profiles with a 25° pressure angle and a small clearance.
+
+The model uses ideal gears and a lumped flywheel. The selected output-to-input speed ratio is `r`. Output speed scales by `r` and available torque by `1/r`. The clutch matches shaft speeds when shifting. The Gearmill sets stall torque. Workshops add viscous drag. Reflected drag and inertia both scale with `r²`. The integrator solves the linear torque-speed equation analytically between inputs and pays brass per output revolution, including during offline time. The UI shows torque delivered to the load. Decorative mechanisms take their timing from the simulation. They do not each contribute an independent mechanical load.
 
 ## Export from Linux
 
@@ -35,9 +46,16 @@ Run the gameplay checks on Linux with a temporary save location
 
 ```sh
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/play.gd
+godot --headless --script tests/drive.gd
 ```
 
 Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap, playback and interruption of the tour, and rewind.
+
+To compare rendering on the same Linux host, run the following with a graphical display. The harness warms up for eight frames, samples 20 more at each stage, and reports median elapsed time, draw calls and primitive count. Set `CAPTURE_DIR` to an existing directory for screenshots. Use the same resolution, renderer and display settings for each run.
+
+```sh
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/render.gd
+```
 
 ## Credits
 
