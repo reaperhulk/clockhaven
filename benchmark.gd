@@ -23,6 +23,7 @@ static func measure(game, warmup := 30, frames := 120):
 	for stage in ["start", "complete"]:
 		if stage == "complete":
 			game.state.levels = [5,5,5,1]
+			game.state.projects = [3,3]
 			game.state.brass = 5849
 			game.state.rewinds = 3
 			game.island.populate(game.state)

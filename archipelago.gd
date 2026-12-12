@@ -15,6 +15,7 @@ const WEST = 1
 const EAST = 2
 const CROWN = 4
 var stage := -1
+var progress := []
 var hinges := []
 var fleet := []
 var travel := 0.0
@@ -22,13 +23,13 @@ var spinners := []
 var city: Node3D
 var opening: Tween
 
-static func unlocked(levels) -> int:
+static func unlocked(state) -> int:
 	var result := 0
-	if levels[0] >= 3 or levels[2] > 0:
+	if state.region_open(1):
 		result |= WEST
-	if levels[1] >= 3 or levels[3] > 0:
+	if state.region_open(2):
 		result |= EAST
-	if levels[2] >= 3:
+	if state.levels[2] >= 3:
 		result |= CROWN
 	return result
 
@@ -54,8 +55,8 @@ func tick(motion, delta):
 		item[0].quaternion = Quaternion(item[1],motion*item[2])
 
 func refresh(state, animate: bool):
-	var next := unlocked(state.levels)
-	if stage == next:
+	var next := unlocked(state)
+	if stage == next and progress == state.projects:
 		return
 	city = get_parent()
 	if opening:
@@ -71,11 +72,12 @@ func refresh(state, animate: bool):
 			continue
 		var center := ANCHOR * Vector3(sign_x,1,1)
 		var dock = city.group(self,center)
-		platform(dock,sign_x,state.levels[2] >= 3)
+		var index := 0 if sign_x < 0 else 1
+		platform(dock,sign_x,state.projects[index])
 		Batch.bake(dock)
 		bridge(center)
-		if animate and not (stage & flag):
-			dock.position.y -= 5.0
+		if animate and (not (stage & flag) or progress[index] != state.projects[index]):
+			dock.position.y -= 0.7 if stage & flag else 5.0
 			opening = create_tween().set_parallel()
 			opening.tween_property(dock,"position:y",center.y,1.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			for leaf in hinges.slice(-2):
@@ -85,9 +87,10 @@ func refresh(state, animate: bool):
 	if next & CROWN:
 		crown()
 		lanes()
+	progress = state.projects.duplicate()
 	stage = next
 
-func platform(dock, side, mature):
+func platform(dock, side, level):
 	var paint := RED if side < 0 else TEAL
 	for layer in [[-1.85,0.14,1.25,SLATE,0.96],[-1.2,1.04,0.14,GOLD,1.04],[-0.83,1.08,0.65,paint,1.93],[-0.48,2.07,0.1,GOLD,2.07],[-0.24,2.01,0.42,SLATE,2.01],[0.0,2.1,0.09,GOLD,2.1],[0.06,1.95,0.07,SLATE,1.95]]:
 		city.drum(dock,UP*layer[0],layer[1],layer[2],layer[3],layer[4],32)
@@ -95,6 +98,14 @@ func platform(dock, side, mature):
 	var wheel := Metal.new()
 	wheel.rim(2.08,52,0.16,city.BRASS)
 	wheel.attach(skirt,city.metal)
+	if level == 0:
+		var hub = spin(dock,UP*0.22,UP,0.39)
+		var rim := Metal.new()
+		rim.rim(1.35,32,0.2,city.BRASS)
+		for k in 6:
+			rim.bar(k*TAU/6,0.0,1.3,0.12,0,0.12,city.BRASS)
+		rim.attach(hub,city.metal)
+		return
 	for i in 16:
 		var angle := TAU*i/16
 		var p: Vector3 = city.ring_point(angle,1.62)
@@ -105,18 +116,20 @@ func platform(dock, side, mature):
 		city.drum(block,UP*(h+0.23),0.47,0.47,paint,0.07,4).rotation.y = PI/4
 		for x in [-0.124,0.124]:
 			city.box(block,Vector3(x,h-0.23,0.269),Vector3(0.069,0.21,0.02),LIGHT)
-		if mature and i%2 == 1:
+		if level >= 2 and i%2 == 1:
 			city.spire(block,Vector3(0,h,0),0.48+0.23*(i%3),0.22)
 	for i in 8:
 		var p: Vector3 = city.ring_point(i*PI/4,1.41,-0.68)
 		city.drum(dock,p,0.09,0.75,GOLD,-1,6)
 		city.drum(dock,p-UP*0.57,0.088,0.48,LIGHT if side<0 else AZURE,0.005,6)
+	if level < 2: return
 	city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
 	for y in [1.25,1.83,2.0]:
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
 	for i in 10:
 		var p: Vector3 = city.ring_point(i*TAU/10,0.77,1.54)
 		city.drum(dock,p,0.054,0.46,LIGHT,-1,6)
+	if level < 3: return
 	if side < 0:
 		windmill(dock)
 	else:
@@ -161,10 +174,16 @@ func orrery(dock):
 		m.attach(rotor,city.metal)
 		city.part(rotor,core,Vector3(r,0,0),LIGHT).scale = Vector3.ONE*0.31
 
-func bridge(center: Vector3):
+static func bridge_ends(center: Vector3) -> PackedVector3Array:
 	var direction := Vector3(center.x,0,center.z).normalized()
 	var a := direction*5.84+UP*0.14
 	var b := center-direction*1.92+UP*0.09
+	return PackedVector3Array([a,b])
+
+func bridge(center: Vector3):
+	var ends := bridge_ends(center)
+	var a := ends[0]
+	var b := ends[1]
 	var mid := (a+b)/2
 	for foot in [a,b]:
 		var leaf = joint(self,foot)

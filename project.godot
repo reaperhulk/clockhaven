@@ -1,13 +1,14 @@
 config_version=5
 [application]
 config/name="Clockhaven"
-config/version="0.3.0"
+config/version="0.4.0"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=800
-window/stretch/mode="viewport"
+window/dpi/allow_hidpi=true
+window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 [rendering]
 lights_and_shadows/directional_shadow/size=2048

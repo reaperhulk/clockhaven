@@ -20,12 +20,13 @@ On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development bu
 
 On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, import `project.godot` in Godot and press F5.
 
-- Click the front gear, use the Wind button or press Space. Six winds earn your first Gearmill.
-- Buy a highlighted restoration or click its plot marker. Upgrade workshops to increase passive production and winding power.
-- Press **G** to inspect the gearbox. Try **Speed** with the first Gearmill and **Torque** under heavy load. Compare the predicted steady rates on the two buttons. RPM, torque and brass per second above them reflect the moving shafts.
+- Drag the large front gear in a circle. Each sixth of a turn winds once. You can also tap it or press **Space**. One full turn at the starting ratio pays for the first Gearmill.
+- Select the socket on the left to build the Gearmill. Select buildings to upgrade them and empty foundations to begin new construction. **Tab** opens the book for prices and production forecasts.
+- Press **G** to inspect the gearbox. Select the copper gear to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Each wind gives brass and an impulse to the flywheel. Speed halves the immediate winding payout. Look at the signed production change before upgrading. A heavier workshop can make the fast ratio less effective.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
-- Drag to orbit, scroll or pinch to zoom, and press R to recenter.
+- Drag away from the winding gear to orbit, right-drag to pan, and scroll, pinch or press **+ / −** to zoom. Press **R** to return to the overview.
+- Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Your selection is saved in `user://display.cfg`.
 - Once you have the Great Bell, choose Rewind and confirm to reset brass and buildings. Each rewind adds 0.5 to the permanent multiplier.
 
 The game saves every five seconds and after purchases. It grants up to eight hours of offline earnings. The save is `user://kingdom.cfg`, normally under `~/Library/Application Support/Godot/app_userdata/Clockhaven/` on macOS or `~/.local/share/godot/app_userdata/Clockhaven/` on Linux.
@@ -38,7 +39,9 @@ The overlay updates five times per second using up to 240 completed frame interv
 
 ## Sky districts
 
-Sunwheel Foundry rises when the Gearmill reaches level 3 or the Skyport opens. Starwatch rises when the Brassworks reaches level 3 or the Great Bell opens. At Skyport level 3, trading vessels join the outer sky lanes. These are visual milestones. Rewind resets them with the workshops.
+Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Select the platform to restore its terraces, spires and windmill. Each project adds 15% of base output to production and winding. Select a bridge to cross it again.
+
+Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes and restore the Great Bell. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
 ## How the gearbox works
 

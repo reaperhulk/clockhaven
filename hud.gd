@@ -28,11 +28,133 @@ func target(p):
 	for id in hits:
 		if hits[id].has_point(p):
 			return id
-	if not confirm and p.x < 850:
-		var center: Vector2 = game.camera.unproject_position(Vector3(0,0.24,4.34))
-		if ((p-center)*Vector2(1,1.08 if game.inspecting else 1.7)).length() < 1090/game.zoom:
-			return "wind"
+	if confirm or game.display.opened or game.tour_time >= 0: return null
+	if p.y < 105 or p.y > 704 or (game.ledger and p.x >= 850): return null
+	return world_hit(p)
+
+func world_hit(p):
+	var s = game.state
+	if game.wheel_vector(p).length() < 1100/game.zoom:
+		return "wind"
+	var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
+	if p.distance_to(selector) < 625/game.zoom: return "shift"
+	if not s.levels[0]:
+		if p.distance_to(game.screen_point(Vector3(-1.88,0.15,3.02))) < 600/game.zoom: return 0
+		if p.distance_to(game.screen_point(Vector3(1.88,0.15,3.02))) < 600/game.zoom: return "shift"
+	if game.inspecting: return null
+	for i in [1,2]:
+		if not s.region_open(i): continue
+		var land: Vector3 = game.region_point(i)
+		var ends := preload("res://archipelago.gd").bridge_ends(Vector3(land.x,1.36,land.z))
+		var nearest := Geometry2D.get_closest_point_to_segment(p,game.screen_point(ends[0]),game.screen_point(ends[1]))
+		if p.distance_to(nearest) < 340/game.zoom:
+			return "visit0" if game.region == i else "visit"+str(i)
+		if not s.projects[i-1]: land.y = 1.66
+		if p.distance_to(game.screen_point(land)) < 1550/game.zoom:
+			return "visit"+str(i) if game.region != i else ("visit0" if s.projects[i-1]==3 else "project"+str(s.projects[i-1]))
+	for i in 4:
+		if not s.levels[i] and not s.available(i): continue
+		var center: Vector2 = game.screen_point(s.PLOTS[i]+Vector3.UP*(1.5 if s.levels[i] else 0.2))
+		if s.levels[0] and p.distance_to(center) < 1010/game.zoom:
+			if i == 3 and s.levels[3]: return "rewind"
+			return i
 	return null
+
+func pin(world: Vector3, title: String, id, ready: bool):
+	var p: Vector2 = game.screen_point(world)
+	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
+	if p.x < 10 or p.x > 1270 or p.y < 115 or p.y > 695: return
+	var x := clampf(p.x-w/2,10,1270-w)
+	var color := GOLD if ready else FAINT
+	draw_line(p,p-Vector2(0,16),color,2,true)
+	draw_circle(p,4,color)
+	panel(x,p.y-51,w,36,INK,color,17,id)
+	label(x,p.y-27,title,15,color,false,w)
+
+func world():
+	var s = game.state
+	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
+	cog(Vector2(56,60),20,GOLD)
+	label(90,60,"Clockhaven",32,WHITE,true)
+	label(91,83,"Era %d   •   %s" % [s.rewinds+1,s.REGIONS[game.region]],15,FAINT)
+	panel(415,24,450,73,INK,EDGE,19)
+	cog(Vector2(453,60),18,GOLD)
+	label(489,55,"%s brass" % int(s.brass),22,WHITE,true)
+	label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
+	label(691,55,"+%s per wind" % amount(s.wind_value()),16,GOLD)
+	label(691,80,"Speed  2:1" if s.drive else "Torque  1:1",15,FAINT)
+	for i in 3:
+		var x := 901+119*i
+		panel(x,37,112,46,INK,EDGE,18,["ledger","tour","display"][i])
+		label(x,66,["Book  [Tab]","Tour  [T]","Display"][i],16,WHITE,false,112)
+	if not game.inspecting and not (game.flight and game.flight.is_running()):
+		if game.region == 0:
+			for i in 4:
+				if i==3 and s.levels[3]:
+					pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true)
+				elif s.available(i):
+					var pos: Vector3 = s.PLOTS[i]
+					if not s.levels[0]: pos = Vector3(-1.9,0.35,3)
+					var h := 0.22 if not s.levels[i] else 2.8
+					if i==0 and s.levels[0]: h *= game.island.sites[0].scale.x
+					if i==3: h = 4.8
+					pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
+			for i in [1,2]:
+				if s.region_open(i):
+					var anchor: Vector3 = game.region_point(i)
+					anchor.y = 2.0 + s.projects[i-1]*0.72
+					pin(anchor,s.REGIONS[i],"visit"+str(i),true)
+			if not s.levels[0]:
+				pin(Vector3(1.88,0.32,3.02),"Shift gears","shift",true)
+		else:
+			var k: int = game.region-1
+			var step: int = s.projects[k]
+			var place: Vector3 = game.region_point(game.region)
+			place.y = 1.72+step*0.9
+			if step < 3:
+				var cost: int = s.PROJECT_COSTS[k][step]
+				pin(place,"%s  ·  %d" % [s.PROJECTS[k][step],cost],"project"+str(step),s.brass>=cost)
+			else:
+				pin(place,"Return to Clockhaven","visit0",true)
+	if timer > 0:
+		panel(435,104,410,40,INK,GOLD,17)
+		label(435,130,message,17,GOLD,false,410)
+	panel(24,713,1232,63,Color("0b2030f5"),EDGE,19)
+	for i in 4:
+		var x: int = 42+[0,51,105,227][i]
+		var w := 45 if i<2 else 115
+		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
+		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
+	label(393,740,s.next_goal(),18,GOLD,false,475)
+	var help := "Drag the front gear or press Space to wind"
+	if game.region and s.projects[game.region-1]<3: help = "Select the district to build   •   +15% of base production"
+	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
+	label(391,763,help,14,FAINT,false,480)
+	for i in [1,2]:
+		var x: int = 884+176*(i-1)
+		var open: bool = s.region_open(i)
+		panel(x,724,168,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
+		label(x,750,s.REGIONS[i]+("   %d/3" % s.projects[i-1] if open else "   ·   Locked"),15,WHITE if open else FAINT,false,168)
+
+func display_menu():
+	hits.clear()
+	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
+	panel(380,169,520,462,INK,EDGE,22)
+	label(380,229,"Display",34,GOLD,true,520)
+	var d = game.display
+	var size: Vector2i = get_window().size
+	label(380,268,"Window   %d × %d pixels    •    HiDPI" % [size.x,size.y],17,WHITE,false,520)
+	for i in d.SIZES.size():
+		var option: Vector2i = d.SIZES[i]
+		var x: int = 414+232*(i%2)
+		var y := 296+60*floori(i/2.0)
+		var fits: bool = d.fits(option)
+		panel(x,y,219,48,PANEL,MINT if size==option else EDGE,12,"size"+str(i) if fits else "size_off")
+		label(x,y+31,"%d × %d" % [option.x,option.y],17,WHITE if fits else FAINT.darkened(0.43),false,219)
+	panel(414,478,451,48,PANEL,EDGE,12,"size"+str(d.SIZES.size()))
+	label(414,509,"Native fullscreen   [F11]",17,WHITE,false,451)
+	panel(538,552,202,46,GOLD,GOLD,15,"close")
+	label(538,581,"Done",17,INK,false,202)
 
 func label(x,y,s,px,color=WHITE,serif=false,width=-1):
 	var font: Font = TITLE if serif else ThemeDB.fallback_font
@@ -76,6 +198,26 @@ func _draw():
 		var p := Vector2(fposmod(i*307.7,855),fposmod(i*i*13.37,762))
 		if p.distance_to(Vector2(430,420)) > 374:
 			draw_circle(p,1.2+0.55*sin(i+game.island.time),Color("97c7bb92"))
+	if game.ledger:
+		book(s)
+	else:
+		world()
+	if game.display.opened:
+		display_menu()
+	if confirm:
+		hits.clear()
+		draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
+		panel(370,260,540,280,INK,GOLD,20)
+		label(370,322,"The Great Rewind",37,GOLD,true,540)
+		label(370,371,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
+		label(370,405,"Permanent production   ×%s  →  ×%s" % [amount(1+s.rewinds*0.5),amount(1.5+s.rewinds*0.5)],19,MINT,false,540)
+		panel(415,448,210,54,PANEL,EDGE,12,"no")
+		panel(655,448,210,54,GOLD,WHITE,12,"yes")
+		label(415,482,"Keep playing",18,WHITE,false,210)
+		label(655,482,"Rewind",18,INK,false,210)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target(mouse) != null else Input.CURSOR_ARROW)
+
+func book(s):
 	if game.inspecting or game.zoom < 13.0:
 		panel(21,20,326,94,Color("0b2030ee"),EDGE,18)
 		panel(27,707,796,58,Color("0b2030ee"),EDGE,18)
@@ -84,33 +226,14 @@ func _draw():
 	label(105,99,"E R A   %02d     /     ×%s  production" % [s.rewinds+1,amount(s.multiplier())],15,GOLD)
 	panel(368,37,162,42,INK,EDGE,21,"inspect")
 	label(368,64,"Kingdom   [G]" if game.inspecting else "Gearbox   [G]",16,GOLD,false,162)
-	panel(545,37,138,42,INK,EDGE,21,"tour")
-	label(545,64,"Tour   [T]",16,GOLD,false,138)
+	panel(545,37,138,42,INK,EDGE,21,"ledger")
+	label(545,64,"Map   [Tab]",16,GOLD,false,138)
 	panel(697,37,126,42,INK,EDGE,21,"mute")
 	label(697,64,"Sound off" if s.muted else "Sound on",16,FAINT,false,126)
-	for i in 3:
-		if game.inspecting or s.levels[i] or not s.available(i):
-			continue
-		var p: Vector2 = game.camera.unproject_position(s.PLOTS[i]+Vector3.UP*0.46)
-		if p.x < 60 or p.x > 790 or p.y > 660:
-			continue
-		var color := GOLD if s.brass >= s.cost(i) else FAINT
-		panel(p.x-54,p.y-19,108,38,INK,color,19,i)
-		label(p.x-54,p.y+6,"+  "+str(s.cost(i)),18,color,false,108)
 	panel(45,715,116,42,INK,EDGE,21,"home")
 	label(45,742,"Recenter",16,WHITE,false,116)
 	label(183,742,"Drag to orbit   •   Scroll to zoom",16,WHITE)
-	if game.inspecting:
-		var teeth: Vector2i = s.PAIRS[int(s.drive)]
-		label(480,742,"%d teeth  →  %d teeth" % [teeth.x,teeth.y],17,GOLD,false,345)
-	elif s.levels[0]:
-		var stage: int = game.island.districts.stage
-		var hint := "Gearmill Lv. 3 opens Sunwheel"
-		if stage & game.Districts.WEST:
-			hint = "Brassworks Lv. 3 opens Starwatch"
-			if stage & game.Districts.EAST:
-				hint = "Skyport Lv. 3 opens sky lanes" if not (stage & game.Districts.CROWN) else "Sky lanes open   •   T to tour"
-		label(496,742,hint,15,GOLD,false,338)
+	label(496,742,s.next_goal(),15,GOLD,false,338)
 	if game.rewinding > 0:
 		notify("Rewinding…")
 	if timer > 0:
@@ -130,13 +253,13 @@ func _draw():
 	for i in 4:
 		var y := 285+i*84
 		var level: int = s.levels[i]
-		var locked: bool = i > 0 and not s.levels[i-1]
+		var locked: bool = not s.requirement(i).is_empty()
 		var full: bool = not locked and not s.available(i)
 		var ready: bool = s.available(i) and s.brass >= s.cost(i)
 		panel(877,y,356,74,PANEL if not locked else Color("102937"),GOLD if ready else EDGE,12,i if ready else null)
 		label(893,y+30,s.NAMES[i],22,FAINT if locked else WHITE,true)
 		if locked:
-			label(893,y+55,"Requires "+s.NAMES[i-1],15,FAINT)
+			label(893,y+55,"Needs "+s.requirement(i),15,FAINT)
 		elif full:
 			label(893,y+55,"Restored" if i == 3 else "Level 5",15,MINT)
 		else:
@@ -161,15 +284,3 @@ func _draw():
 		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
 		label(x,713,"%.2f / sec" % s.forecast(bool(i)),16,WHITE,false,172)
 	label(877,753,"Steady rates   •   Speed halves winding",15,FAINT,false,356)
-	if confirm:
-		hits.clear()
-		draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
-		panel(370,260,540,280,INK,GOLD,20)
-		label(370,322,"The Great Rewind",37,GOLD,true,540)
-		label(370,371,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
-		label(370,405,"Permanent production   ×%s  →  ×%s" % [amount(s.multiplier()),amount(s.multiplier()+0.5)],19,MINT,false,540)
-		panel(415,448,210,54,PANEL,EDGE,12,"no")
-		panel(655,448,210,54,GOLD,WHITE,12,"yes")
-		label(415,482,"Keep playing",18,WHITE,false,210)
-		label(655,482,"Rewind",18,INK,false,210)
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target(mouse) != null else Input.CURSOR_ARROW)

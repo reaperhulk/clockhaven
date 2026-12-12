@@ -36,24 +36,72 @@ func play():
 	var s = game.state
 	s.muted = true
 	assert(not s.buy(0))
-	for i in 6:
-		game.act("wind")
+	assert(not game.island.citadel.visible and game.island.bench.visible)
+	var initial: float = game.zoom
+	var scroll := InputEventMouseButton.new()
+	scroll.pressed = true
+	scroll.button_index = MOUSE_BUTTON_WHEEL_UP
+	scroll.position = Vector2(640,400)
+	game._input(scroll)
+	assert(game.zoom < initial)
+	var pinch := InputEventMagnifyGesture.new()
+	pinch.factor = 0.8
+	pinch.position = scroll.position
+	game._input(pinch)
+	assert(game.zoom > initial)
+	game.act("home")
+	# Rotate the front wheel one revolution with real pointer events.
+	var center = game.screen_point(Vector3(0,0.24,4.34))
+	scroll.button_index = MOUSE_BUTTON_LEFT
+	scroll.position = center+Vector2(100,0)
+	game._input(scroll)
+	var motion := InputEventMouseMotion.new()
+	for j in range(1,38):
+		motion.position = center + Vector2.RIGHT.rotated(TAU*j/36)*Vector2(100,100*sin(game.pitch))
+		game._input(motion)
+	scroll.pressed = false
+	scroll.position = motion.position
+	game._input(scroll)
 	assert(s.brass == 12)
-	game.act(0)
-	assert(s.rate() > 0 and s.forecast(true) > s.forecast(false))
+	var socket = game.screen_point(Vector3(-1.88,0.15,3.02))
+	assert(game.hud.target(socket) == 0)
+	game.act(game.hud.target(socket))
+	assert(s.levels[0] == 1 and not game.island.citadel.visible)
+	game.act("home")
+	assert(game.zoom > initial)
 	game.act("inspect")
 	assert(game.inspecting and game.camera.size < 7)
-	game.act("drive")
+	game.act("shift")
 	game.act("inspect")
-	assert(not game.inspecting)
-	assert(s.wind_value() == 1.5 and s.drive)
-	assert(not s.buy(2))
-	for i in [1,2,3]:
-		game._process(3+s.cost(i)/s.forecast(s.drive))
-		game.act(i)
-		assert(s.levels[i] == 1)
+	assert(not game.inspecting and s.drive)
+	assert(not s.buy(1) and not s.buy(2))
+	s.brass = 100000
+	game.act(0)
+	assert(game.island.sites[1].visible)
+	game.act(1)
+	game.act(0)
+	assert(game.region == 1 and game.island.districts.stage == 1)
+	game.flight.custom_step(5)
+	assert(game.focus.is_equal_approx(game.region_point(1)))
+	var bridge = game.Districts.bridge_ends(Vector3(-7.7,1.36,-3.62))
+	var midpoint = game.screen_point((bridge[0]+bridge[1])/2)
+	assert(game.hud.world_hit(midpoint) == "visit0")
+	assert(not s.invest(1,2))
+	for i in 3:
+		game.act("project"+str(i))
+	assert(s.projects == [3,0] and not game.island.citadel.visible)
+	game.act(1)
+	game.act(2)
+	assert(game.region == 2 and game.island.citadel.visible and not game.island.upper.visible)
+	for i in 3:
+		game.act("project"+str(i))
+	assert(game.island.upper.visible and not game.island.roof.visible)
+	assert(not s.buy(3))
+	game.act(2)
+	game.act(2)
+	game.act(3)
+	assert(game.island.roof.visible and game.island.districts.stage == 7)
 	await process_frame
-	assert(s.rate() > 0 and game.island.districts.stage == 3)
 	assert(game.island.pairs[1][0].visible)
 	game._process(15.0)
 	var steady = s.forecast(true)
@@ -71,7 +119,10 @@ func play():
 	skip.button_index = MOUSE_BUTTON_LEFT
 	game._input(skip)
 	assert(game.tour_time < 0 and game.island.citadel.position.y == 0)
+	assert(game.camera.h_offset == 0)
+	game.act("ledger")
 	assert(game.camera.h_offset > 0)
+	game.act("ledger")
 	game.act("tour")
 	for i in range(9*game.route.size()):
 		game._process(0.25)
@@ -80,9 +131,15 @@ func play():
 		assert(is_zero_approx(site.position.y))
 	var loaded = preload("res://kingdom.gd").new()
 	loaded.restore()
-	assert(loaded.levels == s.levels and loaded.drive)
+	assert(loaded.levels == s.levels and loaded.drive and loaded.projects == [3,3])
 	var cfg := ConfigFile.new()
 	assert(cfg.load(s.SAVE) == OK)
+	cfg.erase_section_key("town","projects")
+	assert(cfg.save(s.SAVE) == OK)
+	var legacy = preload("res://kingdom.gd").new()
+	legacy.restore()
+	assert(legacy.projects == [3,3] and legacy.levels == s.levels)
+	cfg.set_value("town","projects",s.projects)
 	cfg.set_value("town","time",Time.get_unix_time_from_system()-86400)
 	assert(cfg.save(s.SAVE) == OK)
 	assert(is_equal_approx(loaded.restore(),28800*steady))
@@ -105,7 +162,7 @@ func play():
 	game.act("yes")
 	for i in 14:
 		game._process(0.1)
-	assert(game.island.districts.stage == 0 and s.speed == 0)
+	assert(game.island.districts.stage == 0 and s.speed == 0 and s.projects == [0,0])
 	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 3)
 	loaded.restore()
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])

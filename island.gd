@@ -172,22 +172,62 @@ func landscape():
 			points.append(ring_point(a,radius))
 		for i in 144:
 			m.strip(points[i-1],points[i],0.16,-0.14+level*0.046,0.046,[Color("946539"),Color("376069"),Color("648378"),Color("395e59")][level])
-		m.attach(self,metal)
+		m.attach(deck,metal)
 	for i in 34:
 		var a := rng.randf_range(1.95,4.6)
 		var p := ring_point(a,rng.randf_range(4.25,5.4))
 		if p.x > 2.3 and p.z > -4.1:
 			continue
 		var h := rng.randf_range(0.45,1.65)
-		drum(self,p+UP*(h/2-0.1),0.56,h,"49616b",0.01,5)
-		drum(self,p+UP*(h*0.83-0.1),0.19,h*0.34,"c1bda3",0,5)
+		drum(deck,p+UP*(h/2-0.1),0.56,h,"49616b",0.01,5)
+		drum(deck,p+UP*(h*0.83-0.1),0.19,h*0.34,"c1bda3",0,5)
 
 func path_point(a, y) -> Vector3:
 	return Vector3(2.16*sin(a),y,3.76*cos(a))
 
+var bench: Node3D
+var deck: Node3D
+var village: Node3D
+var wings: Node3D
+var upper: Node3D
+var roof: Node3D
+
 func terrain():
-	drum(self,UP*-1.35,4.85,1.58,DARK,5.94,80)
-	drum(self,UP*-0.42,6.14,0.48,"183843",-1,96)
+	bench = group(self,Vector3(0,0,3.02))
+	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
+		drum(bench,UP*l[0],l[1],l[2],l[3],-1,64)
+	for i in 36:
+		var a := TAU*i/36
+		box(bench,ring_point(a,2.76,-0.03),Vector3(0.055,0.05,0.15),GOLD).rotation.y = a
+	# The starter plate carries two sockets and an engraved scale.
+	var etching := Metalwork.new()
+	etching.ring(2.58,2.62,-0.009,0.025,BRASS)
+	etching.ring(2.82,2.88,-0.009,0.025,BRASS)
+	for i in 120:
+		etching.bar(i*TAU/120,2.63,2.69,0.027,-0.01,0.03,EDGE)
+	etching.attach(bench,metal)
+	for side in [-1,1]:
+		var p := Vector3(1.88*side,0.01,0)
+		drum(bench,p,0.74,0.1,GOLD)
+		drum(bench,p+UP*0.06,0.67,0.07,DARK)
+		for j in 10:
+			drum(bench,p+ring_point(j*TAU/10,0.62,0.12),0.035,0.045,GOLD,-1,6)
+		if side == 1:
+			gear(bench,p+UP*0.19,0.46,16,false,0.75,0,COPPER)
+		else:
+			for j in 2:
+				box(bench,p+UP*0.13,Vector3(0.11,0.06,0.72),GOLD).rotation.y = PI*j/2
+	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE)
+	bench.set_meta("joint",true)
+	Batch.bake(bench)
+	deck = group(self,Vector3.ZERO)
+	deck.set_meta("joint",true)
+	village = group(self,Vector3.ZERO)
+	village.set_meta("joint",true)
+	wings = group(self,Vector3.ZERO)
+	wings.set_meta("joint",true)
+	drum(deck,UP*-1.35,4.85,1.58,DARK,5.94,80)
+	drum(deck,UP*-0.42,6.14,0.48,"183843",-1,96)
 	var plate := Metalwork.new()
 	for layer in [[5.83,6.24,-0.88,0.16,COPPER],[5.9,6.21,-0.63,0.09,BRASS],[5.9,6.25,-0.21,0.08,EDGE],[5.68,6.18,-0.14,0.1,INK],[5.61,5.7,-0.06,0.08,BRASS],[6.14,6.22,-0.06,0.08,BRASS]]:
 		plate.ring(layer[0],layer[1],layer[2],layer[3],layer[4],120)
@@ -196,40 +236,45 @@ func terrain():
 	for i in 72:
 		plate.bar(TAU*i/72,5.87,6.3,0.28,-0.45,0.27,BRASS)
 		plate.bar(TAU*i/72,5.32,5.97,0.16,-1.08,0.32,STEEL)
-	plate.attach(self,metal)
+	plate.attach(deck,metal)
 	landscape()
-	quarter(self,2)
+	quarter(village,2)
 	var movement := group(self,Vector3.ZERO)
 	var origin := Vector3(0,0.16,4.34)
 	gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
-		train(movement,origin,28,[[1.78*sign_x,16,COPPER],[1.72*sign_x,16,BRASS]])
+		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.72*sign_x,16,BRASS]])
 	gearbox(movement,origin)
 	for x in [-1,1]:
 		var p := Vector3(3.47*x,0.14,-0.44)
-		gear(self,p,0.65,16,false,1.25)
+		gear(deck,p,0.65,16,false,1.25)
 		for j in 3:
-			spire(self,Vector3(x*(4.84+j*0.17),-0.1,-1.63+j*0.67),0.73+j*0.32,0.24)
+			spire(village,Vector3(x*(4.84+j*0.17),-0.1,-1.63+j*0.67),0.73+j*0.32,0.24)
 		for z in [0.5,2.25]:
 			var lamp := Vector3(x*1.18,0,z)
-			drum(self,lamp+UP*0.48,0.06,0.96,DARK)
-			drum(self,lamp+UP*0.98,0.12,0.29,LIT,0.15,6)
-			drum(self,lamp+UP*1.22,0.2,0.2,ROOF,0,6)
+			drum(deck,lamp+UP*0.48,0.06,0.96,DARK)
+			drum(deck,lamp+UP*0.98,0.12,0.29,LIT,0.15,6)
+			drum(deck,lamp+UP*1.22,0.2,0.2,ROOF,0,6)
 	# Raised bridges clear the running wheels beneath the automatons.
 	for i in 76:
 		var a := TAU*i/76
 		var p := path_point(a,0.34)
 		var tangent := path_point(a+0.01,0.34)-p
-		box(self,p,Vector3(tangent.length()*8.3,0.1,0.43),"9d623b" if i%4 else GOLD).rotation.y = atan2(-tangent.z,tangent.x)
+		box(deck,p,Vector3(tangent.length()*8.3,0.1,0.43),"9d623b" if i%4 else GOLD).rotation.y = atan2(-tangent.z,tangent.x)
 		if i%4 == 0:
-			drum(self,p-UP*0.21,0.1,0.38,BRONZE,-1,8)
+			drum(deck,p-UP*0.21,0.1,0.38,BRONZE,-1,8)
+
+	Batch.bake(deck)
+	Batch.bake(village)
+	Batch.bake(wings)
 
 func tower(pos):
 	var base := group(self,pos)
 	citadel = base
 	citadel.set_meta("joint",true)
 	for layer in [[0.17,1.87,0.35,DARK],[0.36,1.72,0.09,GOLD],[0.48,1.58,0.18,BRONZE],[1.51,0.85,2.1,DARK],[2.56,1.62,0.17,ROOF],[2.72,1.57,0.11,GOLD],[3.82,1.26,2.1,DARK],[4.93,1.55,0.15,BRONZE]]:
-		drum(base,UP*layer[0],layer[1],layer[2],layer[3],-1,12)
+		if layer[0] < 3.0:
+			drum(base,UP*layer[0],layer[1],layer[2],layer[3],-1,12)
 	for i in 12:
 		var a := (i+0.5)*TAU/12
 		var col := group(base,ring_point(a,1.37))
@@ -243,8 +288,12 @@ func tower(pos):
 	pendulum.set_meta("joint",true)
 	drum(pendulum,-UP*0.55,0.042,1.17,GOLD)
 	gear(pendulum,-UP*1.1,0.38,16,true)
+	upper = group(base,Vector3.ZERO)
+	upper.set_meta("joint",true)
+	drum(upper,UP*3.82,1.26,2.1,DARK,-1,12)
+	drum(upper,UP*4.93,1.55,0.15,BRONZE,-1,12)
 	for i in 4:
-		var face := group(base,UP*3.77)
+		var face := group(upper,UP*3.77)
 		face.rotation.y = i*PI/2
 		var dial := group(face,Vector3(0,0,1.24))
 		dial.rotation.x = PI/2
@@ -275,15 +324,20 @@ func tower(pos):
 			box(hand,Vector3(0,0.033,length/2),Vector3(0.035,0.02,length),CREAM)
 		drum(dial,UP*0.45,0.13,0.08,RED)
 		var p := ring_point(i*PI/2+PI/4,1.46)
-		spire(base,p+UP*2.62,2.61,0.237)
-		spire(base,p*1.26,2.0,0.28)
+		spire(upper,p+UP*2.62,2.61,0.237)
+		spire(upper,p*1.26,2.0,0.28)
+	roof = group(upper,Vector3.ZERO)
+	roof.set_meta("joint",true)
 	for i in 3:
-		drum(base,UP*(5.18+i*0.33),1.51-i*0.31,0.45,ROOF,1.08-i*0.31,12)
-		drum(base,UP*(5.01+i*0.33),1.51-i*0.31,0.05,GOLD,-1,12)
-	spire(base,UP*5.94,0.65,0.36)
+		drum(roof,UP*(5.18+i*0.33),1.51-i*0.31,0.45,ROOF,1.08-i*0.31,12)
+		drum(roof,UP*(5.01+i*0.33),1.51-i*0.31,0.05,GOLD,-1,12)
+	spire(roof,UP*5.94,0.65,0.36)
 	for i in 8:
-		spire(base,ring_point(i*PI/4,0.89,5.2),0.62,0.126)
-	box(base,Vector3(0.4,7.55,0),Vector3(0.78,0.29,0.04),RED)
+		spire(roof,ring_point(i*PI/4,0.89,5.2),0.62,0.126)
+	box(roof,Vector3(0.4,7.55,0),Vector3(0.78,0.29,0.04),RED)
+
+	Batch.bake(roof)
+	Batch.bake(upper)
 
 func quarter(parent, seed_id: int):
 	var district := group(parent,Vector3(-3.27,0,-2.25))
@@ -322,6 +376,7 @@ func workshop(i, level, pos):
 		for j in 8:
 			drum(root,ring_point(j*PI/4,1.19,0.37),0.076,0.14,GOLD)
 		return
+	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = 0.32 if i == 0 else -0.34
 	var h = 1.18 + level*0.16
 	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540")
@@ -383,7 +438,27 @@ func assemble(root: Node3D, delay: float):
 	tween.chain().tween_callback(Batch.bake.bind(root))
 	rising[root] = tween
 
+func raise_section(section: Node3D, reveal: bool, animate: bool):
+	if section.visible == reveal: return
+	section.visible = reveal
+	if reveal and animate:
+		section.position.y = -2.6
+		section.create_tween().tween_property(section,"position:y",0.0,1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		section.position.y = 0
+
+func refresh_plots(state):
+	for i in 4:
+		sites[i].visible = state.levels[i] > 0 or (i > 0 and state.available(i))
+
 func populate(state, changed := -1):
+	bench.visible = not state.levels[0]
+	deck.visible = not bench.visible
+	wings.visible = deck.visible
+	village.visible = state.levels[1] > 0
+	raise_section(citadel,state.levels[2] > 0,changed>=0)
+	raise_section(upper,state.projects[1]>=3,changed>=0)
+	raise_section(roof,state.levels[3]>0,changed>=0)
 	districts.refresh(state, changed >= 0)
 	# Upgrades replace only the altered site. Completed workshops and their
 	# animation clocks stay alive while a neighbouring site is built.
@@ -402,6 +477,7 @@ func populate(state, changed := -1):
 			assemble(sites[i],0.0)
 		else:
 			Batch.bake(sites[i])
+	refresh_plots(state)
 	var count: int = 1+state.levels[0]+state.levels[1]+state.levels[2]
 	while walkers.size() > count:
 		walkers.pop_back().free()
@@ -449,6 +525,7 @@ func tick(delta, state):
 		hands[i].rotation.y = 2.4+motion/3 if i%2 == 0 else 3.96+motion/36
 	for i in walkers.size():
 		var a := time*0.29 + TAU*i/walkers.size()
+		walkers[i].visible = deck.visible
 		walkers[i].position = path_point(a,0.41+absf(sin(time*6+i))*0.08)
 		walkers[i].rotation.y = a+PI/2
 	if is_instance_valid(ship) and not (rising.has(sites[2]) and rising[sites[2]].is_running()):
