@@ -41,6 +41,9 @@ jobs:
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
+          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
+          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
       - name: Export, smoke-test and package Linux
         run: |

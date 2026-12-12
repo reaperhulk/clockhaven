@@ -38,24 +38,24 @@ func world_hit(p):
 		return "wind"
 	var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
 	if p.distance_to(selector) < 625/game.zoom: return "shift"
-	if not s.levels[0]:
+	if not s.levels[0] and not s.jobs.has(0):
 		if p.distance_to(game.screen_point(Vector3(-1.88,0.15,3.02))) < 600/game.zoom: return 0
 		if p.distance_to(game.screen_point(Vector3(1.88,0.15,3.02))) < 600/game.zoom: return "shift"
 	if game.inspecting: return null
-	for i in [1,2]:
+	for i in range(1,6):
 		if not s.region_open(i): continue
 		var land: Vector3 = game.region_point(i)
-		var ends := preload("res://archipelago.gd").bridge_ends(Vector3(land.x,1.36,land.z))
+		var ends: PackedVector3Array = game.Districts.bridge_ends(game.Districts.location(i))
 		var nearest := Geometry2D.get_closest_point_to_segment(p,game.screen_point(ends[0]),game.screen_point(ends[1]))
 		if p.distance_to(nearest) < 340/game.zoom:
 			return "visit0" if game.region == i else "visit"+str(i)
-		if not s.projects[i-1]: land.y = 1.66
+		if not s.projects[i-1]: land.y = game.Districts.location(i).y+0.3
 		if p.distance_to(game.screen_point(land)) < 1550/game.zoom:
-			return "visit"+str(i) if game.region != i else ("visit0" if s.projects[i-1]==3 else "project"+str(s.projects[i-1]))
+			return "visit"+str(i) if game.region != i else ("visit0" if s.complete(i) else "project"+str(s.projects[i-1]))
 	for i in 4:
-		if not s.levels[i] and not s.available(i): continue
+		if not s.levels[i] and not s.available(i) and not s.jobs.has(i): continue
 		var center: Vector2 = game.screen_point(s.PLOTS[i]+Vector3.UP*(1.5 if s.levels[i] else 0.2))
-		if s.levels[0] and p.distance_to(center) < 1010/game.zoom:
+		if (s.levels[0] or s.jobs.has(0)) and p.distance_to(center) < 1010/game.zoom:
 			if i == 3 and s.levels[3]: return "rewind"
 			return i
 	return null
@@ -63,7 +63,7 @@ func world_hit(p):
 func pin(world: Vector3, title: String, id, ready: bool):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
-	if p.x < 10 or p.x > 1270 or p.y < 115 or p.y > 695: return
+	if p.x < 10 or p.x > 1270 or p.y < 146 or p.y > 695: return
 	var x := clampf(p.x-w/2,10,1270-w)
 	var color := GOLD if ready else FAINT
 	draw_line(p,p-Vector2(0,16),color,2,true)
@@ -76,10 +76,11 @@ func world():
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
 	cog(Vector2(56,60),20,GOLD)
 	label(90,60,"Clockhaven",32,WHITE,true)
-	label(91,83,"Era %d   •   %s" % [s.rewinds+1,s.REGIONS[game.region]],15,FAINT)
+	var era: String = "Test "+game.elapsed() if game.playtest else "Era %d" % (s.rewinds+1)
+	label(91,83,era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
-	label(489,55,"%s brass" % int(s.brass),22,WHITE,true)
+	label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 	label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
 	label(691,55,"+%s per wind" % amount(s.wind_value()),16,GOLD)
 	label(691,80,"Speed  2:1" if s.drive else "Torque  1:1",15,FAINT)
@@ -90,32 +91,34 @@ func world():
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
 			for i in 4:
-				if i==3 and s.levels[3]:
+				if s.jobs.has(i):
+					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
+				elif i==3 and s.levels[3]:
 					pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true)
 				elif s.available(i):
 					var pos: Vector3 = s.PLOTS[i]
-					if not s.levels[0]: pos = Vector3(-1.9,0.35,3)
+					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
 					var h := 0.22 if not s.levels[i] else 2.8
 					if i==0 and s.levels[0]: h *= game.island.sites[0].scale.x
 					if i==3: h = 4.8
 					pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
-			for i in [1,2]:
-				if s.region_open(i):
+			for i in range(1,6):
+				if s.region_open(i) and (not s.complete(i) or mouse.distance_to(game.screen_point(game.region_point(i))) < 1700/game.zoom):
 					var anchor: Vector3 = game.region_point(i)
-					anchor.y = 2.0 + s.projects[i-1]*0.72
-					pin(anchor,s.REGIONS[i],"visit"+str(i),true)
-			if not s.levels[0]:
+					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
+					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else s.REGIONS[i],"visit"+str(i),true)
+			if not s.levels[0] and not s.jobs.has(0):
 				pin(Vector3(1.88,0.32,3.02),"Shift gears","shift",true)
 		else:
 			var k: int = game.region-1
 			var step: int = s.projects[k]
 			var place: Vector3 = game.region_point(game.region)
-			place.y = 1.72+step*0.9
-			if step < 3:
+			place.y = game.Districts.location(game.region).y + 0.62 + step*0.86
+			if s.jobs.has(k+4):
+				pin(place+Vector3.UP,job_status(k+4),"wind",true)
+			elif not s.complete(game.region):
 				var cost: int = s.PROJECT_COSTS[k][step]
 				pin(place,"%s  ·  %d" % [s.PROJECTS[k][step],cost],"project"+str(step),s.brass>=cost)
-			else:
-				pin(place,"Return to Clockhaven","visit0",true)
 	if timer > 0:
 		panel(435,104,410,40,INK,GOLD,17)
 		label(435,130,message,17,GOLD,false,410)
@@ -125,21 +128,48 @@ func world():
 		var w := 45 if i<2 else 115
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
-	label(393,740,s.next_goal(),18,GOLD,false,475)
+	var goal: String = s.next_goal()
 	var help := "Drag the front gear or press Space to wind"
-	if game.region and s.projects[game.region-1]<3: help = "Select the district to build   •   +15% of base production"
+	if game.region and not s.complete(game.region):
+		goal = s.REGIONS[game.region]+"   •   "+s.PROJECTS[game.region-1][s.projects[game.region-1]]
+		help = ["","+15% of base production","+15% of base production","+3 N·m stall torque per lift","+35% trade yield per lift","Complete the sun for a stronger rewind"][game.region]
+	if game.region and s.complete(game.region): help = "Select the bridge to return   •   R for overview"
+	if not game.region and s.levels[3]:
+		help = "Select the Bell to rewind   •   T for a tour" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
+	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):
+		goal = "Select the left socket to build the Gearmill"
+	if not s.jobs.is_empty():
+		var id: int = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
+		var rpm: float = s.speed*s.ratio(s.drive)*60/TAU
+		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
+		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
+		goal = "%s    •    %.1f rpm    •    %.1f N·m" % [job_status(id),rpm,s.torque()]
+		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Tap the lift or press Space to assist"
+		help = assist+"   •   "+tip
+		draw_rect(Rect2(437,769,390,3),EDGE)
+		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
-	label(391,763,help,14,FAINT,false,480)
-	for i in [1,2]:
-		var x: int = 884+176*(i-1)
+	label(393,740,goal,17,GOLD,false,475)
+	label(391,762,help,14,FAINT,false,480)
+	var options := [1,2]
+	if s.region_open(3): options = [3,4,5] if s.region_open(5) else [3,4]
+	var width := 352.0/options.size()
+	for j in options.size():
+		var i: int = options[j]
+		var x := 884+width*j
 		var open: bool = s.region_open(i)
-		panel(x,724,168,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
-		label(x,750,s.REGIONS[i]+("   %d/3" % s.projects[i-1] if open else "   ·   Locked"),15,WHITE if open else FAINT,false,168)
+		panel(x,724,width-8,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
+		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()] if open else "   ·   Locked"
+		label(x,750,s.REGIONS[i]+(count if options.size()==2 else ""),15,WHITE if open else FAINT,false,width-8)
+
+func job_status(id: int) -> String:
+	var s = game.state
+	return "%s   %d%%" % [s.job_name(id),floori(s.progress(id)*100)]
 
 func display_menu():
 	hits.clear()
 	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
-	panel(380,169,520,462,INK,EDGE,22)
+	panel(380,169,520,530,INK,EDGE,22)
 	label(380,229,"Display",34,GOLD,true,520)
 	var d = game.display
 	var size: Vector2i = get_window().size
@@ -153,8 +183,20 @@ func display_menu():
 		label(x,y+31,"%d × %d" % [option.x,option.y],17,WHITE if fits else FAINT.darkened(0.43),false,219)
 	panel(414,478,451,48,PANEL,EDGE,12,"size"+str(d.SIZES.size()))
 	label(414,509,"Native fullscreen   [F11]",17,WHITE,false,451)
-	panel(538,552,202,46,GOLD,GOLD,15,"close")
-	label(538,581,"Done",17,INK,false,202)
+	panel(414,542,451,46,PANEL,GOLD,12,"playtest")
+	label(414,571,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,451)
+	label(414,611,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
+	panel(538,628,202,46,GOLD,GOLD,15,"close")
+	label(538,657,"Done",17,INK,false,202)
+	if game.playtest:
+		panel(921,169,313,432,INK,EDGE,22)
+		label(921,222,"Playtest   "+game.elapsed(),24,GOLD,true,313)
+		var y := 263
+		for title in game.splits:
+			label(946,y,title,16,WHITE)
+			label(1142,y,game.splits[title],16,MINT)
+			y += 36
+		label(921,563,"%d assists   •   %d shifts" % [game.assists,game.shifts],15,FAINT,false,313)
 
 func label(x,y,s,px,color=WHITE,serif=false,width=-1):
 	var font: Font = TITLE if serif else ThemeDB.fallback_font
@@ -175,6 +217,7 @@ func panel(x,y,w,h,fill,edge,r=12,id=null):
 	draw_style_box(style,rect)
 
 func amount(n):
+	if absf(n) >= 10000: return "%.1fk" % (n/1000.0)
 	return str(roundi(n)) if absf(n-roundf(n)) < 0.005 else "%.2f" % n
 
 func cog(p,r,color):
@@ -210,7 +253,7 @@ func _draw():
 		panel(370,260,540,280,INK,GOLD,20)
 		label(370,322,"The Great Rewind",37,GOLD,true,540)
 		label(370,371,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
-		label(370,405,"Permanent production   ×%s  →  ×%s" % [amount(1+s.rewinds*0.5),amount(1.5+s.rewinds*0.5)],19,MINT,false,540)
+		label(370,405,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+(2.0 if s.complete(5) else 0.5))],19,MINT,false,540)
 		panel(415,448,210,54,PANEL,EDGE,12,"no")
 		panel(655,448,210,54,GOLD,WHITE,12,"yes")
 		label(415,482,"Keep playing",18,WHITE,false,210)
@@ -258,6 +301,10 @@ func book(s):
 		var ready: bool = s.available(i) and s.brass >= s.cost(i)
 		panel(877,y,356,74,PANEL if not locked else Color("102937"),GOLD if ready else EDGE,12,i if ready else null)
 		label(893,y+30,s.NAMES[i],22,FAINT if locked else WHITE,true)
+		if s.jobs.has(i):
+			label(893,y+55,"Assembling   %d%%" % floori(s.progress(i)*100),15,MINT)
+			draw_line(Vector2(892,y+69),Vector2(892+325*s.progress(i),y+69),MINT,2)
+			continue
 		if locked:
 			label(893,y+55,"Needs "+s.requirement(i),15,FAINT)
 		elif full:

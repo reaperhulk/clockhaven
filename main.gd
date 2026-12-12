@@ -17,15 +17,38 @@ var countdown := 5.0
 var rewinding := 0.0
 var dragging := false
 var start := Vector2.ZERO
-var sound := AudioStreamPlayer.new()
+var sounds := []
+var voices := {}
+var voice := 0
 
 var overlay := preload("res://performance_overlay.gd").new()
 var benchmarking := false
 
+var playtest := false
+var started_at := -1
+var splits := {}
+var assists := 0
+var shifts := 0
+
+func elapsed() -> String:
+	var seconds := 0
+	if started_at >= 0: seconds = int((Time.get_ticks_msec()-started_at)/1000.0)
+	return "%02d:%02d" % [floori(seconds/60.0),seconds%60]
+
+func record_splits():
+	if not playtest: return
+	var milestones := {"Gearmill":state.levels[0]>0,"Sunwheel":state.complete(1),
+		"Starwatch":state.complete(2),"Great Bell":state.levels[3]>0,
+		"Tideforge":state.complete(3),"Cloudspire":state.complete(4),"Eternal sun":state.complete(5)}
+	for title in milestones:
+		if milestones[title] and not splits.has(title):
+			splits[title] = elapsed()
+
 func _ready():
+	playtest = get_tree().get_meta("playtest",false)
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
 	benchmarking = benchmarking or run_benchmark
-	var gain := 0.0 if benchmarking else state.restore()
+	var gain := 0.0 if benchmarking or playtest else state.restore()
 	add_child(island)
 	island.build(state)
 	reset_view()
@@ -52,13 +75,21 @@ func _ready():
 	sun.directional_shadow_max_distance = 48
 	var bg := MeshInstance3D.new()
 	bg.mesh = QuadMesh.new()
-	bg.mesh.size = Vector2(52,26)
+	bg.mesh.size = Vector2(68,42)
 	bg.position.z = -55
 	sky.shader = preload("res://dusk.gdshader")
 	bg.material_override = sky
 	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(bg)
-	add_child(sound)
+	for i in 4:
+		var sound := AudioStreamPlayer.new()
+		add_child(sound)
+		sounds.append(sound)
+	# Cache the long bell strikes before play. Generating thousands of
+	# samples during a landmark reveal would compete with the render thread.
+	if not benchmarking:
+		for key in [Vector2(196,1.6),Vector2(294,1.45),Vector2(659,0.72),Vector2(784,0.72),Vector2(294,1.1)]:
+			voices[key] = bell_sample(key.x,key.y)
 	add_child(hud)
 	add_child(overlay)
 	hud.game = self
@@ -92,6 +123,8 @@ func plan_route():
 	if stage & Districts.WEST:
 		route.append([Vector3(0,2,0),0.05,14.8,0.73])
 		route.append([Vector3(-7.7,3.58,-3.62),-0.44,7.25,0.39])
+	for i in range(3,6):
+		if state.region_open(i): route.append([region_point(i),-0.37 if i == 3 else 0.26,9.4,0.42])
 	route.append([center_point(),0.0,overview(),0.588])
 
 func tour(delta):
@@ -135,22 +168,24 @@ var winding_distance := 0.0
 var moved := false
 
 func overview() -> float:
-	if not state.levels[0]: return 8.1
+	if state.region_open(5): return 27.0 if ledger else 24.2
+	if state.region_open(3): return 24.5 if ledger else 19.7
+	if not state.levels[0] and not state.jobs.has(0): return 8.1
 	if not island.districts.stage: return 12.0 if not state.levels[1] else 13.7
 	return 19.5 if ledger else 16.5
 
 func center_point() -> Vector3:
-	if not state.levels[0]: return Vector3(0,0.1,3.1)
+	if state.region_open(5): return Vector3(0,2.44,-2.53)
+	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
 	return HOME if state.levels[2] else Vector3(0,0.2,0)
 
 func region_point(index: int) -> Vector3:
-	var anchor := Districts.ANCHOR
-	return Vector3(-anchor.x if index==1 else anchor.x,2.74,anchor.z)
+	return Districts.location(index) + Vector3.UP*(1.38 if index<=2 else 2.0)
 
 func reset_view():
 	zoom = overview()
 	focus = center_point()
-	pitch = 0.86 if not state.levels[0] else 0.588
+	pitch = 0.86 if not state.levels[0] and not state.jobs.has(0) else 0.588
 	yaw = 0.0
 	region = 0
 
@@ -159,13 +194,14 @@ func stop_flight():
 		flight.kill()
 	automatic = false
 
-func fly_to(index: int):
+func fly_to(index: int, hold := 0.0):
 	if index: ledger = false
 	stop_flight()
 	inspecting = false
 	region = index
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if hold > 0: flight.tween_interval(hold)
 	flight.tween_property(self,"zoom",overview(),0.85)
 	flight.parallel().tween_property(self,"focus",center_point(),0.85)
 	flight.parallel().tween_property(self,"pitch",0.588,0.85)
@@ -173,8 +209,9 @@ func fly_to(index: int):
 	if index:
 		flight.tween_interval(0.42)
 		flight.tween_property(self,"focus",region_point(index),1.1)
-		flight.parallel().tween_property(self,"zoom",8.2,1.1)
+		flight.parallel().tween_property(self,"zoom",8.2 if index<=2 else 10.4,1.1)
 		flight.parallel().tween_property(self,"pitch",0.51,1.1)
+		flight.parallel().tween_property(self,"yaw",-0.43 if index==3 else 0.0,1.1)
 	flight.tween_callback(update_camera)
 
 func update_camera(target := Vector3.INF, angle := -1.0):
@@ -196,7 +233,7 @@ func wheel_vector(p: Vector2) -> Vector2:
 func change_zoom(factor: float, point := Vector2(-1,-1)):
 	stop_flight()
 	var old := zoom
-	zoom = clampf(zoom*factor,3.2,24.0)
+	zoom = clampf(zoom*factor,3.2,32.0)
 	if point.x >= 0 and zoom < old:
 		var d := point-Vector2(436 if ledger else 640,400)
 		focus += (camera.basis.x*d.x-camera.basis.y*d.y)*(old-zoom)/800.0
@@ -205,22 +242,53 @@ func change_zoom(factor: float, point := Vector2(-1,-1)):
 		focus = focus.lerp(target,clampf((zoom-old)/maxf(overview()-old,0.1),0,1))
 	update_camera()
 
+func quote_shortfall(price: int):
+	var need := ceili(price-state.brass)
+	var rate := state.forecast(state.drive)
+	var hint := "%d winds" % ceili(need/state.wind_value()) if rate == 0 else "about %d s" % ceili(need/rate)
+	hud.notify("Need %d more brass   •   %s" % [need,hint])
+
 func build_project(step: int):
-	if not state.invest(region,step):
-		if step < 3 and region:
-			hud.notify("Need %d more brass" % ceili(state.PROJECT_COSTS[region-1][step]-state.brass))
+	if not region or state.complete(region): return
+	if state.jobs.has(region+3):
+		act("wind")
 		return
-	island.refresh_plots(state)
+	if not state.invest(region,step):
+		var cost: int = state.PROJECT_COSTS[region-1][state.projects[region-1]]
+		quote_shortfall(cost)
+		return
+	island.sync_sections(state)
+	chime(330,0.32)
+	save()
+
+func finish_builds(before: Array):
+	record_splits()
+	var previous := island.districts.stage
 	island.districts.refresh(state,true)
-	island.raise_section(island.upper,state.projects[1]>=3,true)
-	hud.notify(state.PROJECTS[region-1][step]+" restored")
-	chime(654,0.8)
-	if step == 2:
-		fly_to(0)
+	island.sync_sections(state)
+	var additions := island.districts.stage ^ previous
+	var destination := -1
+	for id in before:
+		if state.jobs.has(id): continue
+		if id < 4:
+			hud.notify(state.NAMES[id]+"  •  Level "+str(state.levels[id]))
+		else:
+			hud.notify(state.PROJECTS[id-4][state.projects[id-4]-1]+" complete")
+			if region == id-3 and state.complete(region): destination = 0
+	if additions & Districts.WEST: destination = 1
+	elif additions & Districts.EAST: destination = 2
+	elif additions & 32: destination = 5
+	elif additions & 24:
+		destination = 0
+		hud.notify("Tideforge and Cloudspire are open")
+	elif additions & Districts.CROWN: hud.notify("Sky lanes open")
+	if destination >= 0 and tour_time < 0 and not hud.confirm:
+		fly_to(destination,1.15 if region else 0.0)
+	if before.has(3) or (before.has(8) and state.complete(5)):
+		chime(196,1.6)
+		chime(294,1.45)
 	else:
-		focus = region_point(region)
-		zoom = 8.2
-		update_camera()
+		chime(659 if destination < 0 else 784,0.72)
 	save()
 
 func _process(delta):
@@ -231,7 +299,8 @@ func _process(delta):
 		sun.light_energy = 0.71-night*0.21
 		sky.set_shader_parameter("twilight",night)
 	if flight and flight.is_running(): update_camera()
-	if automatic and (zoom != overview() or focus != center_point()):
+	overlay.position.y = 6 if display.opened else 617
+	if automatic and (not is_equal_approx(zoom,overview()) or not focus.is_equal_approx(center_point())):
 		reset_view()
 		update_camera()
 	if tour_time >= 0:
@@ -249,7 +318,9 @@ func _process(delta):
 			save()
 		hud.tick(delta)
 		return
+	var before := state.jobs.keys()
 	state.advance(delta)
+	if before.size() != state.jobs.size(): finish_builds(before)
 	island.tick(delta,state)
 	countdown -= delta
 	if countdown < 0:
@@ -257,9 +328,9 @@ func _process(delta):
 	hud.tick(delta)
 
 func save():
-	if benchmarking:
-		return
 	countdown = 5.0
+	if benchmarking or playtest:
+		return
 	if state.save_game() != OK:
 		hud.notify("Save failed. Check disk space.")
 
@@ -268,8 +339,15 @@ func _notification(what):
 		save()
 
 func chime(hz: float, duration := 0.22):
-	if state.muted:
-		return
+	if state.muted: return
+	var key := Vector2(hz,duration)
+	if not voices.has(key): voices[key] = bell_sample(hz,duration)
+	var sound: AudioStreamPlayer = sounds[voice]
+	voice = (voice+1)%sounds.size()
+	sound.stream = voices[key]
+	sound.play()
+
+func bell_sample(hz: float, duration: float) -> AudioStreamWAV:
 	var clip := AudioStreamWAV.new()
 	clip.format = AudioStreamWAV.FORMAT_16_BITS
 	clip.mix_rate = 22050
@@ -279,16 +357,24 @@ func chime(hz: float, duration := 0.22):
 		var t := float(i)/clip.mix_rate
 		var phase := hz*TAU*t
 		var amplitude := minf(t*200,1)*exp(-6*t/duration)
-		bytes.encode_s16(i*2,int(5300*amplitude*(sin(phase)+0.35*sin(phase*1.5))))
+		var strike := exp(-36*t)*(0.3*sin(phase*4.12)+0.16*sin(phase*6.79))
+		var body := sin(phase)+0.32*sin(phase*2.01)+0.18*sin(phase*2.97)
+		bytes.encode_s16(i*2,int(3900*amplitude*(body+strike)))
 	clip.data = bytes
-	sound.stream = clip
-	sound.play()
+	return clip
 
 func act(action):
 	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
 		return
 	if display.opened:
-		if action is String and action.begins_with("size"):
+		if action is String and action == "playtest":
+			if not playtest and state.save_game() != OK:
+				display.opened = false
+				hud.notify("Could not save your kingdom")
+				return
+			get_tree().set_meta("playtest",not playtest)
+			get_tree().reload_current_scene.call_deferred()
+		elif action is String and action.begins_with("size"):
 			if action == "size_off": return
 			display.select(int(action.substr(4)))
 		display.opened = false
@@ -314,19 +400,24 @@ func act(action):
 			change_zoom(0.8 if action=="closer" else 1.25)
 			return
 		"wind":
+			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
+			if not state.jobs.is_empty(): assists += 1
 			state.wind()
 			island.kick = 4
 			chime(440 + 55*(int(island.time*5)%4))
 			return
 		"shift":
+			shifts += 1
 			state.shift(not state.drive)
 			hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
 			chime(392)
 		"drive","hand":
+			if state.drive != (action == "drive"): shifts += 1
 			state.shift(action == "drive")
 			chime(392)
 		"mute":
 			state.muted = not state.muted
+			for sound in sounds: sound.stop()
 			chime(440)
 		"inspect":
 			if inspecting:
@@ -348,9 +439,6 @@ func act(action):
 			if tour_time >= 0:
 				act("home")
 			else:
-				for tween in island.rising.values():
-					if tween.is_running():
-						tween.custom_step(2.0)
 				plan_route()
 				tour_time = 0
 				tour(0)
@@ -369,7 +457,7 @@ func act(action):
 			reset_view()
 			update_camera()
 		"rewind":
-			hud.confirm = true
+			hud.confirm = state.levels[3] > 0
 		"no":
 			hud.confirm = false
 		"yes":
@@ -377,25 +465,19 @@ func act(action):
 			inspecting = false
 			reset_view()
 			update_camera()
-			for tween in island.rising.values():
-				tween.kill()
 			hud.confirm = false
 			rewinding = 1.2
 			chime(294,1.1)
 		_:
 			if action is int and state.buy(action):
-				var previous := island.districts.stage
 				island.populate(state,action)
-				chime(523+action*132,1.1)
-				hud.notify("Clockhaven awakens!" if action == 3 else state.NAMES[action]+"  •  Level "+str(state.levels[action]))
-				if island.districts.stage != previous:
-					var additions := island.districts.stage ^ previous
-					fly_to(1 if additions & Districts.WEST else (2 if additions & Districts.EAST else 0))
-					hud.notify("Sunwheel Foundry rises" if additions & Districts.WEST else ("Starwatch rises" if additions & Districts.EAST else "Sky lanes open"))
-				elif state.levels[action] == 1:
-					fly_to(0)
+				chime(294+action*48,0.36)
+				if state.levels[action] == 0: fly_to(0)
+			elif action is int and state.jobs.has(action):
+				act("wind")
+				return
 			elif action is int and state.available(action):
-				hud.notify("Need %d more brass" % ceili(state.cost(action)-state.brass))
+				quote_shortfall(state.cost(action))
 				return
 			else:
 				return
@@ -422,6 +504,7 @@ func _input(event):
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
 			KEY_SPACE: act("wind")
+			KEY_X: act("shift")
 			KEY_ESCAPE: act("no" if hud.confirm else "home")
 			KEY_T: act("tour")
 			KEY_G: act("inspect")

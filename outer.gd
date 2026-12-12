@@ -1,0 +1,168 @@
+extends RefCounted
+
+const Metal = preload("res://metalwork.gd")
+const Batch = preload("res://batch.gd")
+const UP = Vector3.UP
+const GOLD = "d69b4d"
+const NIGHT = "182a40"
+const BLUE = "097884"
+const PLUM = "7c304f"
+const LIGHT = "ffdb73"
+const ICE = "54ebed"
+
+func build(map, dock, region):
+	var c = map.city
+	var paint: String = [BLUE,PLUM,"384782"][region-3]
+	for tier in [[-1.72,0.24,1.3,paint,1.27],[-1.01,1.32,0.14,GOLD,1.32],
+			[-0.61,1.32,0.75,NIGHT,2.58],[-0.19,2.62,0.11,GOLD,2.62],
+			[-0.06,2.56,0.16,paint,2.56],[0.04,2.28,0.09,NIGHT,2.28]]:
+		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
+	var crown = map.spin(dock,-UP*0.38,UP,0.13)
+	var rim := Metal.new()
+	rim.rim(2.63,72,0.2,c.BRASS)
+	rim.ring(2.34,2.42,0.46,0.045,c.EDGE,96)
+	for i in 72:
+		rim.bar(i*TAU/72,2.37,2.54,0.054,0.47,0.045,c.EDGE)
+	rim.attach(crown,c.metal)
+	for i in 24:
+		var p = c.ring_point(i*TAU/24,1.97,-0.72)
+		c.drum(dock,p,0.071,0.65,GOLD,-1,6)
+		c.drum(dock,p-UP*0.53,0.011,0.46,ICE if region!=4 else LIGHT,0.074,6)
+	match region:
+		3: forge(map,dock)
+		4: harbor(map,dock)
+		5: meridian(map,dock)
+
+func forge(map,dock):
+	var c = map.city
+	var floor_node = map.tier(dock,3)
+	for j in 6:
+		var gate = c.group(floor_node,Vector3(0,0.18,j*0.63-1.56))
+		c.box(gate,Vector3.ZERO,Vector3(2.31,0.15,0.61),BLUE)
+		for side in [-1,1]:
+			c.box(gate,Vector3(side*1.11,0.13,0),Vector3(0.13,0.33,0.6),GOLD)
+			c.box(gate,Vector3(side*0.79,0.083,0),Vector3(0.052,0.02,0.6),ICE)
+	var towers = map.tier(dock,3)
+	for side in [-1,1]:
+		for row in [-1,1]:
+			var keep = c.group(towers,Vector3(side*1.51,0,row*0.88))
+			c.drum(keep,UP*1.29,0.51,2.58,NIGHT,0.38,8)
+			for h in [0.25,1.17,2.42,2.65]: c.drum(keep,UP*h,0.52,0.1,GOLD,-1,8)
+			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.431,1.81),0.047,0.85,ICE,-1,6)
+			c.spire(keep,UP*2.66,0.48,0.33)
+	var stage = map.tier(dock,3)
+	var axle = c.group(stage,UP*1.99)
+	axle.rotation.z = PI/2
+	c.drum(axle,Vector3.ZERO,0.17,3.44,GOLD)
+	var rotor = map.spin(axle,Vector3.ZERO,UP,0.39)
+	for side in [-1,1]:
+		var rim := Metal.new()
+		rim.ring(1.34,1.51,side*0.73,0.105,c.BRASS)
+		rim.ring(0.19,0.38,side*0.73,0.14,c.COPPER)
+		for i in 16: rim.bar(TAU*i/16,0.2,1.45,0.1,side*0.73,0.1,c.BRASS)
+		rim.attach(rotor,c.metal)
+	for i in 16:
+		var blade = c.group(rotor,c.ring_point(TAU*i/16,1.45))
+		blade.rotation.y = TAU*i/16+0.24
+		c.box(blade,Vector3.ZERO,Vector3(0.34,1.4,0.17),BLUE)
+		c.box(blade,Vector3(0.14,0,0.09),Vector3(0.062,1.48,0.053),GOLD)
+	Batch.bake(rotor)
+	var coupling = map.tier(dock,3)
+	for side in [-1,1]:
+		var shaft = c.group(coupling,Vector3(side*1.99,1.99,0))
+		shaft.rotation.z = PI/2
+		# In the local XZ plane the small pinion sits directly below the wheel.
+		var phase: float = c.mesh_phase(-PI/2,0,24,12)
+		c.gear(shaft,Vector3.ZERO,0.72,24,false,0.39*0.55,0,c.BRASS,true)
+		c.gear(shaft,Vector3(-1.08,0,0),0.36,12,false,-0.78*0.55,phase,c.COPPER,true)
+
+func balloon(map,parent,pos,paint,size):
+	var c = map.city
+	var ship = c.group(parent,pos)
+	ship.scale = Vector3.ONE*size
+	var silk := SphereMesh.new()
+	silk.radial_segments = 20
+	silk.rings = 10
+	c.part(ship,silk,Vector3.ZERO,paint).scale = Vector3(1.41,0.91,1.41)
+	for i in 8:
+		var seam = c.group(ship,Vector3.ZERO)
+		seam.rotation.y = PI*i/8
+		var band := Metal.new()
+		band.ring(0.694,0.719,0,0.025,c.BRASS,40)
+		var trim = band.attach(seam,c.metal)
+		trim.rotation.z = PI/2
+		trim.scale.x = 1.29
+	for i in 4:
+		c.drum(ship,c.ring_point(i*PI/2,0.22,-0.98),0.022,0.5,GOLD)
+	c.drum(ship,-UP*1.24,0.23,0.26,PLUM,0.32,8)
+	c.drum(ship,-UP*1.09,0.32,0.048,LIGHT,-1,8)
+
+	Batch.bake(ship)
+	ship.set_meta("joint",true)
+
+func harbor(map,dock):
+	var c = map.city
+	var ports = map.tier(dock,4)
+	for i in 12:
+		var a := i*TAU/12
+		var quay = c.group(ports,c.ring_point(a,1.75))
+		quay.rotation.y = a
+		c.box(quay,UP*0.29,Vector3(0.8,0.48,0.93),PLUM)
+		c.box(quay,UP*0.56,Vector3(0.86,0.08,1.0),GOLD)
+		for x in [-0.2,0.2]: c.box(quay,Vector3(x,0.32,0.48),Vector3(0.15,0.21,0.04),LIGHT)
+	var masts = map.tier(dock,4)
+	for i in 6:
+		var mast = c.group(masts,c.ring_point(TAU*i/6,1.74,0.55))
+		c.spire(mast,Vector3.ZERO,1.14,0.19)
+		c.drum(mast,UP*1.2,0.38,0.12,GOLD)
+	c.drum(masts,UP*1.14,0.94,2.24,NIGHT,0.47,12)
+	for h in [0.42,1.04,1.69,2.18]: c.drum(masts,UP*h,1.2-h*0.2,0.12,GOLD)
+	var silk = map.tier(dock,4)
+	balloon(map,silk,UP*4.16,PLUM,1.42)
+	for i in 3: balloon(map,silk,c.ring_point(PI/3+TAU*i/3,1.74,2.62),"c35a31",0.61)
+	var fleet = map.tier(dock,4)
+	var axis = c.group(fleet,UP*3.81)
+	var orbit = map.spin(axis,Vector3.ZERO,UP,-0.26)
+	for i in 3:
+		balloon(map,orbit,c.ring_point(TAU*i/3,2.45,i*0.52),PLUM if i%2 else BLUE,0.55)
+	Batch.bake(orbit)
+
+func meridian(map,dock):
+	var c = map.city
+	var arches = map.tier(dock,5)
+	for i in 16:
+		var p = c.ring_point(i*PI/8,1.93)
+		var col = c.group(arches,p)
+		c.drum(col,UP*0.76,0.19,1.46,NIGHT,0.11,8)
+		for y in [0.18,1.34,1.49]: c.drum(col,UP*y,0.24,0.09,GOLD,-1,8)
+		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
+	var dial = map.tier(dock,5)
+	var pivot = c.group(dial,UP*1.65)
+	var face = map.spin(pivot,Vector3.ZERO,UP,0.17)
+	var zodiac := Metal.new()
+	zodiac.rim(2.31,60,0.2,c.BRASS)
+	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
+	for i in 72:
+		zodiac.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.14,0.06,c.EDGE)
+	zodiac.attach(face,c.metal)
+	var rings = map.tier(dock,5)
+	for i in 3:
+		var axis = c.group(rings,UP*4.01)
+		axis.rotation.x = 0.7+i*0.39
+		axis.rotation.z = -0.65+i*0.73
+		var band = map.spin(axis,Vector3.ZERO,UP,(-1 if i%2 else 1)*(0.28+0.14*i))
+		var radius := 1.45+0.31*i
+		var trim := Metal.new()
+		trim.ring(radius,radius+0.11,0,0.13,c.BRASS,96)
+		for j in 40: trim.bar(TAU*j/40,radius-0.084,radius+0.07,0.04,0,0.16,c.EDGE)
+		trim.attach(band,c.metal)
+		for j in 4: c.drum(band,c.ring_point(j*PI/2,radius),0.13,0.21,ICE,-1,8)
+		Batch.bake(band)
+	var sun = map.tier(dock,5)
+	var core = c.group(sun,UP*4.01)
+	var ball := SphereMesh.new()
+	ball.radial_segments = 32
+	ball.rings = 16
+	c.part(core,ball,Vector3.ZERO,LIGHT).scale = Vector3(1.79,0.895,1.79)
+	map.glow(core,Vector3.ZERO,6.8,"ffb939")
+	for i in 8: c.spire(sun,c.ring_point(PI*i/4,2.41),1.34,0.14)

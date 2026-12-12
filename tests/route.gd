@@ -1,0 +1,65 @@
+extends SceneTree
+## Exercise the projected world geometry independent of floating labels.
+var game
+var elapsed := 0
+
+func _initialize():
+	call_deferred("run")
+
+func press(world: Vector3, expected):
+	game.hud.hits.clear()
+	var click := InputEventMouseButton.new()
+	click.position = game.screen_point(world)
+	click.button_index = MOUSE_BUTTON_LEFT
+	var action = game.hud.target(click.position)
+	assert(is_same(action,expected), "Expected %s, got %s at %s" % [expected,action,click.position])
+	click.pressed = true
+	game._input(click)
+	click.pressed = false
+	game._input(click)
+
+func settle():
+	if game.flight and game.flight.is_running():
+		game.flight.custom_step(5)
+
+func advance():
+	game._process(1)
+	elapsed += 1
+	assert(elapsed < 1500)
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	for j in 6:
+		press(Vector3(0,0.24,4.34),"wind")
+		advance()
+	for id in preload("res://tests/campaign.gd").DIRECT:
+		settle()
+		if id < 4 and game.region:
+			var bridge = game.Districts.bridge_ends(game.Districts.location(game.region))
+			press((bridge[0]+bridge[1])/2,"visit0")
+			settle()
+		if id >= 4 and game.region != id-3:
+			press(game.Districts.location(id-3)+Vector3.UP*0.3,"visit"+str(id-3))
+			settle()
+		var cost = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
+		while s.brass < cost:
+			if elapsed%5 == 0: game.act("wind")
+			advance()
+		if id >= 4:
+			var target = game.region_point(id-3)
+			if s.projects[id-4] == 0: target = game.Districts.location(id-3)+Vector3.UP*0.3
+			press(target,"project"+str(s.projects[id-4]))
+		else:
+			var target = s.PLOTS[id]+Vector3.UP*(1.5 if s.levels[id] or id==3 else 0.2)
+			if not s.levels[0]: target = Vector3(-1.88,0.15,3.02)
+			press(target,id)
+		assert(s.jobs.has(id))
+		while not s.jobs.is_empty(): advance()
+	assert(s.complete(5) and game.island.cranks.is_empty())
+	print("PASS: world targets from the first wind through the Eternal Sun in ",elapsed," simulated seconds")
+	quit()

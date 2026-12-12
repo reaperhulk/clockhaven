@@ -20,10 +20,19 @@ static func measure(game, warmup := 30, frames := 120):
 		"warmup": warmup,
 		"stages": {},
 	}
-	for stage in ["start", "complete"]:
-		if stage == "complete":
+	for stage in ["start", "construction", "complete"]:
+		if stage == "construction":
 			game.state.levels = [5,5,5,1]
-			game.state.projects = [3,3]
+			game.state.projects = [3,3,2,3,0]
+			game.state.brass = 45000
+			game.state.invest(3,2)
+			game.state.invest(4,3)
+			game.island.populate(game.state)
+			game._process(12.0)
+		if stage == "complete":
+			game._process(50.0)
+			game.state.levels = [5,5,5,1]
+			game.state.projects = [3,3,4,4,4]
 			game.state.brass = 5849
 			game.state.rewinds = 3
 			game.island.populate(game.state)

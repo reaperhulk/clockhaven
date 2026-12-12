@@ -14,10 +14,13 @@ var materials := {}
 var gears := []
 var hands := []
 var walkers := []
+var walker_count := 0
+var patrol := 0.0
 var sites := [null,null,null,null]
 var ship: Node3D
 var time := 0.0
 var motion := 0.0
+var cranks := {}
 var kick := 0.0
 var rng := RandomNumberGenerator.new()
 
@@ -137,8 +140,8 @@ func turn_shafts(input: float, output: float, fast: bool):
 		pairs[0][0].visible = not fast
 		pairs[1][0].visible = fast
 		mesh_offset = output-input*Transmission.ratio(fast)
-	pairs[index][1].rotation.y = input
-	pairs[index][2].rotation.y = pair_phase[index]-output+mesh_offset
+	pairs[index][1].rotation.y = fmod(input,TAU)
+	pairs[index][2].rotation.y = fmod(pair_phase[index]-output+mesh_offset,TAU)
 
 # Set each pinion half a tooth out of phase at the contact point.
 func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
@@ -183,7 +186,7 @@ func landscape():
 		drum(deck,p+UP*(h*0.83-0.1),0.19,h*0.34,"c1bda3",0,5)
 
 func path_point(a, y) -> Vector3:
-	return Vector3(2.16*sin(a),y,3.76*cos(a))
+	return ring_point(a,6.03,y)
 
 var bench: Node3D
 var deck: Node3D
@@ -258,11 +261,11 @@ func terrain():
 	# Raised bridges clear the running wheels beneath the automatons.
 	for i in 76:
 		var a := TAU*i/76
-		var p := path_point(a,0.34)
+		var p := path_point(a,0.21)
 		var tangent := path_point(a+0.01,0.34)-p
-		box(deck,p,Vector3(tangent.length()*8.3,0.1,0.43),"9d623b" if i%4 else GOLD).rotation.y = atan2(-tangent.z,tangent.x)
+		box(deck,p,Vector3(tangent.length()*8.3,0.068,0.245),"9d623b" if i%4 else GOLD).rotation.y = atan2(-tangent.z,tangent.x)
 		if i%4 == 0:
-			drum(deck,p-UP*0.21,0.1,0.38,BRONZE,-1,8)
+			drum(deck,p-UP*0.11,0.06,0.22,BRONZE,-1,8)
 
 	Batch.bake(deck)
 	Batch.bake(village)
@@ -422,43 +425,99 @@ func workshop(i, level, pos):
 		for x in [-0.56,0.56]:
 			drum(ship,Vector3(x,-0.89,0),0.04,0.55,GOLD)
 
-# Separate lifts let roofs follow the walls while the outer turrets lock in last.
-func assemble(root: Node3D, delay: float):
-	var turn := root.rotation.y
-	root.rotation.y -= PI/4
-	var tween := root.create_tween().set_parallel()
-	tween.tween_property(root,"rotation:y",turn,0.84).set_delay(delay).set_trans(Tween.TRANS_SINE)
-	for node in root.get_children():
-		var height: float = node.position.y
-		var turret := node.get_child_count() > 3
-		var start := delay + (0.51 if turret else minf(0.56,height*0.18))
-		var travel := height + 1.22
-		node.position.y -= travel
-		tween.tween_property(node,"position:y",height,0.65).set_delay(start).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.chain().tween_callback(Batch.bake.bind(root))
-	rising[root] = tween
+const Assembly = preload("res://assembly.gd")
 
-func raise_section(section: Node3D, reveal: bool, animate: bool):
-	if section.visible == reveal: return
-	section.visible = reveal
-	if reveal and animate:
-		section.position.y = -2.6
-		section.create_tween().tween_property(section,"position:y",0.0,1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		section.position.y = 0
+# A traveling carriage runs around each live foundation. Its angular
+# position follows the crankshaft, while its telescoping uprights show work.
+func carriage(id: int) -> Node3D:
+	var root := group(self,Vector3.ZERO)
+	var hoop := Metalwork.new()
+	hoop.ring(0.975,1.0,0.0,0.044,BRASS,72)
+	for i in 48:
+		hoop.bar(i*TAU/48,0.964,1.031,0.028,0.021,0.032,EDGE)
+	hoop.attach(root,metal)
+	for i in 4:
+		var p := ring_point(PI/4+i*PI/2,1.0)
+		drum(root,p+UP*0.38,0.025,0.76,BRONZE,-1,6)
+		for h in [0.09,0.6]:
+			drum(root,p+UP*h,0.04,0.054,GOLD,-1,6)
+		drum(root,p+UP*0.74,0.052,0.09,LIT,-1,8)
+	Batch.bake(root)
+	cranks[id] = root
+	return root
+
+func sample_builds(state):
+	for id in rising.keys():
+		var t: float = state.progress(id)
+		rising[id].sample(t)
+		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
+			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
+		if id == 2 and state.levels[2]:
+			ship.position.y = 4.3+0.26*sin(time*1.4)
+		if t >= 1.0:
+			if id == 0: sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
+			Batch.bake(sites[id])
+			rising.erase(id)
+	# The larger plate rises under the winding bench before the walls move.
+	var first: bool = state.levels[0] == 0 and state.jobs.has(0)
+	var lift := smoothstep(0.0,0.34,state.progress(0)) if first else 1.0
+	bench.visible = not state.levels[0] and (not first or lift < 0.97)
+	deck.visible = first or state.levels[0] > 0
+	deck.position = Vector3(0,-1.1,3.02)*(1.0-lift)
+	deck.scale = Vector3.ONE*lerpf(0.42,1.0,lift)
+	bench.position.y = -smoothstep(0.28,0.73,lift) if first else 0.0
+	deck.rotation.y = -0.6*(1.0-lift)
+	wings.visible = deck.visible and lift > 0.7
+	wings.position.y = -0.75*(1.0-smoothstep(0.7,1.0,lift))
+	sites[0].position = state.PLOTS[0]
+	if first:
+		sites[0].position = Vector3(-1.88,0,3.02).lerp(state.PLOTS[0],lift)
+		sites[0].position.y = deck.position.y
+	if not state.levels[1] and state.jobs.has(1):
+		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
+	if not state.levels[2] and state.jobs.has(2):
+		citadel.position.y = -2.78*(1.0-smoothstep(0.24,0.99,state.progress(2)))
+	if state.projects[1] == 2 and state.jobs.has(5):
+		upper.position.y = -2.4*(1.0-smoothstep(0.15,0.98,state.progress(5)))
+	if state.jobs.has(3):
+		var cap := smoothstep(0.12,0.97,state.progress(3))
+		roof.position.y = -2.62*(1.0-cap)
+		roof.rotation.y = -PI*(1.0-cap)
+	districts.sample_builds(state)
+	for id in cranks.keys():
+		if not state.jobs.has(id):
+			cranks[id].free()
+			cranks.erase(id)
+	for id in state.jobs:
+		var ring: Node3D = cranks[id] if cranks.has(id) else carriage(id)
+		var t: float = state.progress(id)
+		var radius: float = [1.51,1.51,1.52,1.93,2.14,2.14,2.63,2.63,2.63][id]
+		var height := smoothstep(0,0.19,t)*(1.0-smoothstep(0.75,1,t))
+		ring.position = sites[id].position if id < 4 else districts.location(id-3)
+		ring.position.y += 0.05+0.24*height
+		ring.scale = Vector3(radius,maxf(0.001,height*(1.54 if id<3 else 2.35)),radius)
+		ring.rotation.y = fmod(state.output_angle*0.29,TAU)
+		ring.visible = height > 0.005
+
+func sync_sections(state):
+	walker_count = 1+state.levels[0]+state.levels[1]+state.levels[2]
+	village.visible = state.levels[1] > 0 or state.jobs.has(1)
+	village.position.y = 0
+	citadel.visible = state.levels[2] > 0 or state.jobs.has(2)
+	citadel.position.y = 0
+	upper.visible = state.complete(2) or (state.jobs.has(5) and state.projects[1] == 2)
+	upper.position.y = 0
+	roof.visible = state.levels[3] > 0 or state.jobs.has(3)
+	roof.position.y = 0
+	roof.rotation.y = 0
+	refresh_plots(state)
+	sample_builds(state)
 
 func refresh_plots(state):
 	for i in 4:
-		sites[i].visible = state.levels[i] > 0 or (i > 0 and state.available(i))
+		sites[i].visible = state.jobs.has(i) or state.levels[i] > 0 or (i > 0 and state.available(i))
 
 func populate(state, changed := -1):
-	bench.visible = not state.levels[0]
-	deck.visible = not bench.visible
-	wings.visible = deck.visible
-	village.visible = state.levels[1] > 0
-	raise_section(citadel,state.levels[2] > 0,changed>=0)
-	raise_section(upper,state.projects[1]>=3,changed>=0)
-	raise_section(roof,state.levels[3]>0,changed>=0)
 	districts.refresh(state, changed >= 0)
 	# Upgrades replace only the altered site. Completed workshops and their
 	# animation clocks stay alive while a neighbouring site is built.
@@ -466,34 +525,39 @@ func populate(state, changed := -1):
 		if changed >= 0 and i != changed:
 			continue
 		if sites[i]:
-			rising.erase(sites[i])
+			rising.erase(i)
 			sites[i].free()
 	gears = gears.filter(func(g): return is_instance_valid(g[0]))
 	for i in 4:
 		if changed >= 0 and i != changed:
 			continue
-		workshop(i,state.levels[i],state.PLOTS[i])
-		if i == changed:
-			assemble(sites[i],0.0)
+		workshop(i,state.levels[i]+int(state.jobs.has(i)),state.PLOTS[i])
+		if state.jobs.has(i):
+			rising[i] = Assembly.new()
+			rising[i].workshop(sites[i],state.levels[i] > 0)
 		else:
 			Batch.bake(sites[i])
-	refresh_plots(state)
-	var count: int = 1+state.levels[0]+state.levels[1]+state.levels[2]
-	while walkers.size() > count:
-		walkers.pop_back().free()
-	for i in range(walkers.size(),count):
+	sync_sections(state)
+	if walkers.is_empty():
 		var bot := group(self,Vector3.ZERO)
-		walkers.append(bot)
-		if i > 0:
-			for part_node in walkers[0].get_children():
-				bot.add_child(part_node.duplicate())
-			continue
 		drum(bot,UP*0.23,0.15,0.34,ROOF,0.19,8)
 		box(bot,UP*0.5,Vector3(0.38,0.29,0.32),GOLD)
 		box(bot,Vector3(0,0.51,0.17),Vector3(0.29,0.13,0.03),DARK)
 		for x in [-0.075,0.075]:
 			box(bot,Vector3(x,0.51,0.2),Vector3.ONE*0.059,LIT)
 		Batch.bake(bot)
+		# Share a single instanced draw per worker material across the whole track.
+		for piece in bot.get_children():
+			var group_mesh := MultiMeshInstance3D.new()
+			group_mesh.multimesh = MultiMesh.new()
+			group_mesh.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			group_mesh.multimesh.mesh = piece.mesh
+			group_mesh.multimesh.instance_count = 16
+			group_mesh.material_override = piece.material_override
+			group_mesh.cast_shadow = piece.cast_shadow
+			add_child(group_mesh)
+			walkers.append(group_mesh)
+		bot.free()
 
 func build(state):
 	rng.seed = 57
@@ -509,6 +573,7 @@ func build(state):
 
 func tick(delta, state):
 	time += delta
+	if not state.jobs.is_empty(): sample_builds(state)
 	pendulum.rotation.z = 0.36*sin(time*3.5)
 	kick = move_toward(kick,0,absf(delta)*6)
 	if delta < 0:
@@ -520,13 +585,18 @@ func tick(delta, state):
 	districts.tick(motion*0.55,delta)
 	for g in gears:
 		var angle: float = state.input_angle if g[3] and delta >= 0 else motion
-		g[0].rotation.y = angle*g[1]*(0.5 if g[3] else 1.0)+g[2]
+		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
 	for i in hands.size():
 		hands[i].rotation.y = 2.4+motion/3 if i%2 == 0 else 3.96+motion/36
-	for i in walkers.size():
-		var a := time*0.29 + TAU*i/walkers.size()
-		walkers[i].visible = deck.visible
-		walkers[i].position = path_point(a,0.41+absf(sin(time*6+i))*0.08)
-		walkers[i].rotation.y = a+PI/2
-	if is_instance_valid(ship) and not (rising.has(sites[2]) and rising[sites[2]].is_running()):
+	# Fill free track slots without teleporting workers already on patrol.
+	patrol += delta*0.145
+	for piece in walkers:
+		piece.multimesh.visible_instance_count = walker_count if deck.visible and deck.position.y == 0 else 0
+	if deck.visible:
+		for i in walker_count:
+			var a := patrol + TAU*float((i*7)%16)/16
+			var p := path_point(a,0.26+absf(sin(time*6+i))*0.064)
+			var pose := Transform3D(Basis(UP,a+PI/2),p)
+			for piece in walkers: piece.multimesh.set_instance_transform(i,pose)
+	if is_instance_valid(ship) and not rising.has(2):
 		ship.position.y = 4.3+0.26*sin(time*1.4)

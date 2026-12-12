@@ -33,6 +33,18 @@ func play():
 	key.keycode = KEY_P
 	game._input(key)
 	assert(not panel.visible and not RenderingServer.frame_post_draw.is_connected(panel.sample))
+	# Check the actual animated clutch pair after a long offline jump.
+	for fast in [true,false]:
+		var index := int(fast)
+		var pair = game.island.pairs[index]
+		var teeth = game.state.PAIRS[index]
+		game.island.turn_shafts(50000.0,60000.0,fast)
+		for j in 48:
+			var turn := j*0.17
+			game.island.turn_shafts(50000.0+turn,60000.0+turn*game.state.ratio(fast),fast)
+			var contact = (PI-pair[1].rotation.y)*teeth.x+(TAU-pair[2].rotation.y)*teeth.y
+			assert(absf(wrapf(contact-PI,-PI,PI)) < 0.0001)
+			assert(pair[0].visible and not game.island.pairs[1-index][0].visible)
 	var s = game.state
 	s.muted = true
 	assert(not s.buy(0))
@@ -71,6 +83,10 @@ func play():
 	assert(not game.winding)
 	scroll.pressed = false
 	game._input(scroll)
+	assert(s.jobs.has(0) and not s.buy(0))
+	game._process(1)
+	assert(s.progress(0) > 0 and s.progress(0) < 1 and s.levels[0] == 0)
+	game._process(20)
 	assert(s.levels[0] == 1 and not game.island.citadel.visible)
 	game.act("home")
 	assert(game.zoom > initial)
@@ -82,9 +98,12 @@ func play():
 	assert(not s.buy(1) and not s.buy(2))
 	s.brass = 100000
 	game.act(0)
+	game._process(40)
 	assert(game.island.sites[1].visible)
 	game.act(1)
 	game.act(0)
+	assert(s.jobs.size() == 2)
+	game._process(50)
 	assert(game.region == 1 and game.island.districts.stage == 1)
 	game.flight.custom_step(5)
 	assert(game.focus.is_equal_approx(game.region_point(1)))
@@ -94,18 +113,25 @@ func play():
 	assert(not s.invest(1,2))
 	for i in 3:
 		game.act("project"+str(i))
-	assert(s.projects == [3,0] and not game.island.citadel.visible)
+		game._process(60)
+	assert(s.projects == [3,0,0,0,0] and not game.island.citadel.visible)
 	game.act(1)
+	game._process(40)
 	game.act(2)
+	game._process(40)
 	assert(game.region == 2 and game.island.citadel.visible and not game.island.upper.visible)
 	for i in 3:
 		game.act("project"+str(i))
+		game._process(60)
 	assert(game.island.upper.visible and not game.island.roof.visible)
 	assert(not s.buy(3))
 	game.act(2)
+	game._process(45)
 	game.act(2)
+	game._process(45)
 	game.act(3)
-	assert(game.island.roof.visible and game.island.districts.stage == 7)
+	game._process(60)
+	assert(game.island.roof.visible and game.island.districts.stage == 31)
 	await process_frame
 	assert(game.island.pairs[1][0].visible)
 	game._process(15.0)
@@ -131,19 +157,19 @@ func play():
 	game.act("tour")
 	for i in range(9*game.route.size()):
 		game._process(0.25)
-	assert(game.tour_time < 0 and game.camera.size == game.overview())
+	assert(game.tour_time < 0 and is_equal_approx(game.camera.size,game.overview()))
 	for site in game.island.sites:
 		assert(is_zero_approx(site.position.y))
 	var loaded = preload("res://kingdom.gd").new()
 	loaded.restore()
-	assert(loaded.levels == s.levels and loaded.drive and loaded.projects == [3,3])
+	assert(loaded.levels == s.levels and loaded.drive and loaded.projects == [3,3,0,0,0])
 	var cfg := ConfigFile.new()
 	assert(cfg.load(s.SAVE) == OK)
 	cfg.erase_section_key("town","projects")
 	assert(cfg.save(s.SAVE) == OK)
 	var legacy = preload("res://kingdom.gd").new()
 	legacy.restore()
-	assert(legacy.projects == [3,3] and legacy.levels == s.levels)
+	assert(legacy.projects == [3,3,0,0,0] and legacy.levels == s.levels)
 	cfg.set_value("town","projects",s.projects)
 	cfg.set_value("town","time",Time.get_unix_time_from_system()-86400)
 	assert(cfg.save(s.SAVE) == OK)
@@ -153,8 +179,22 @@ func play():
 	for i in 3:
 		for n in 4:
 			game.act(i)
-	assert(s.levels == [5,5,5,1] and game.island.districts.stage == 7)
+			game._process(50)
+	assert(s.levels == [5,5,5,1] and game.island.districts.stage == 31)
 	assert(game.island.sites[3].get_instance_id() == tower_id)
+	s.brass = 1000000
+	assert(not s.invest(5,0))
+	for i in [4,3,5]:
+		game.act("visit"+str(i))
+		game.flight.custom_step(5)
+		for j in 4:
+			game.act("project"+str(j))
+			assert(s.jobs.has(i+3) and not s.invest(i,j))
+			game._process(3.0)
+			assert(s.progress(i+3)>0 and s.progress(i+3)<1)
+			game._process(80)
+		assert(s.complete(i))
+	assert(game.island.districts.stage == 63)
 	game.act("hand")
 	game._process(0.1)
 	assert(game.island.pairs[0][0].visible)
@@ -167,8 +207,8 @@ func play():
 	game.act("yes")
 	for i in 14:
 		game._process(0.1)
-	assert(game.island.districts.stage == 0 and s.speed == 0 and s.projects == [0,0])
-	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 3)
+	assert(game.island.districts.stage == 0 and s.speed == 0 and s.projects == [0,0,0,0,0])
+	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 6 and s.suns == 1)
 	loaded.restore()
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")

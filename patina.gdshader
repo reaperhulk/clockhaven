@@ -18,8 +18,10 @@ float grain(vec3 p) {
 
 void fragment() {
 	vec3 base = use_mesh_color ? COLOR.rgb : pigment;
-	float wear = grain(floor(local_point*42.0));
-	float fleck = grain(floor(local_point*130.0));
+	// Fade unresolved tool marks before they shimmer during camera moves.
+	float footprint = length(fwidth(local_point));
+	float wear = mix(grain(floor(local_point*42.0)),0.5,smoothstep(0.012,0.055,footprint));
+	float fleck = mix(grain(floor(local_point*130.0)),0.5,smoothstep(0.004,0.02,footprint));
 	float bands = sin(local_point.y*73.0+sin(local_point.z*9.0));
 	ALBEDO = base*(0.806 + 0.14*wear + 0.08*fleck + 0.035*bands);
 	ROUGHNESS = 0.56 - 0.24*polish + 0.16*wear;

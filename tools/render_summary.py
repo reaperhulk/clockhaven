@@ -11,7 +11,7 @@ print(f"\n{data['renderer']} · {data['api']} · {data['resolution']} · "
       f"{data['frames']} frames after {data['warmup']} warmup frames per stage\n")
 print("| Kingdom | Median ms | p95 ms | Draw calls | Primitives |")
 print("|---|---:|---:|---:|---:|")
-for name in ("start", "complete"):
+for name in ("start", "construction", "complete"):
     row = data["stages"][name]
     if not all(math.isfinite(value) and value > 0 for value in row.values()):
         raise ValueError(f"Invalid benchmark measurements for {name}")
