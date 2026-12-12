@@ -29,6 +29,7 @@ func part(parent, mesh, pos, color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	if not materials.has(color):
 		var mat := StandardMaterial3D.new()
+		mat.metallic_specular = 0.2
 		mat.albedo_color = Color(color)
 		if color == LIT:
 			mat.emission_enabled = true
@@ -218,7 +219,7 @@ func build(state):
 
 func tick(delta, state):
 	time += delta
-	kick = move_toward(kick,0,delta*6)
+	kick = move_toward(kick,0,absf(delta)*6)
 	motion += delta*(0.22+kick+minf(1.6,state.rate()*0.08))
 	for i in gears.size():
 		gears[i].rotation.y = motion * (1.6 if i in [1,2] else -1.0)

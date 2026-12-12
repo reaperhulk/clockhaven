@@ -7,6 +7,7 @@ var camera := Camera3D.new()
 var yaw := 0.0
 var zoom := 14.0
 var countdown := 5.0
+var rewinding := 0.0
 var dragging := false
 var start := Vector2.ZERO
 var sound := AudioStreamPlayer.new()
@@ -56,6 +57,18 @@ func update_camera():
 	camera.h_offset = zoom*0.255
 
 func _process(delta):
+	if rewinding > 0:
+		rewinding = maxf(0,rewinding-delta)
+		island.tick(-delta*6,state)
+		for site in island.sites:
+			site.scale.y = maxf(0.01,rewinding/1.2)
+		if rewinding == 0:
+			state.rewind()
+			island.populate(state)
+			hud.notify("A new era begins")
+			save()
+		hud.tick(delta)
+		return
 	island.tick(delta,state)
 	state.brass += delta*state.rate()
 	countdown -= delta
@@ -90,7 +103,7 @@ func chime(hz: float, duration := 0.22):
 	sound.play()
 
 func act(action):
-	if hud.confirm and action not in ["yes","no"]:
+	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
 		return
 	match action:
 		"wind":
@@ -113,10 +126,8 @@ func act(action):
 		"no":
 			hud.confirm = false
 		"yes":
-			state.rewind()
-			island.populate(state)
 			hud.confirm = false
-			hud.notify("A new era begins")
+			rewinding = 1.2
 			chime(294,1.1)
 		_:
 			if action is int and state.buy(action):

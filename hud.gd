@@ -28,6 +28,10 @@ func target(p):
 	for id in hits:
 		if hits[id].has_point(p):
 			return id
+	if not confirm and p.x < 850:
+		var center: Vector2 = game.camera.unproject_position(Vector3(0,0.22,4.4))
+		if ((p-center)*Vector2(1,1.7)).length() < 925/game.zoom:
+			return "wind"
 	return null
 
 func label(x,y,s,px,color=WHITE,serif=false,width=-1):
@@ -82,6 +86,8 @@ func _draw():
 	panel(45,715,116,42,INK,EDGE,21,"home")
 	label(45,742,"Recenter",16,WHITE,false,116)
 	label(183,742,"Drag to orbit   •   Scroll to zoom",16,WHITE)
+	if game.rewinding > 0:
+		notify("Rewinding…")
 	if timer > 0:
 		panel(238,121,384,43,INK,GOLD,21)
 		label(238,149,message,18,GOLD,false,384)
@@ -93,7 +99,7 @@ func _draw():
 	var dy := int(game.island.kick)
 	panel(877,133+dy,356,65, GOLD,WHITE,13,"wind")
 	label(877,174+dy,"Wind   +"+amount(s.wind_value()),28,INK,true,356)
-	label(877,223,"Click or press Space to wind",15,FAINT,false,356)
+	label(877,223,"Click the front gear or press Space",15,FAINT,false,356)
 	label(878,267,"Restoration",28,WHITE,true)
 	label(1143,265,"%d / 4" % (4-s.levels.count(0)),17,GOLD,false,90)
 	for i in 4:
