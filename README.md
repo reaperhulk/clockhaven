@@ -30,6 +30,12 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 
 The game saves every five seconds and after purchases. It grants up to eight hours of offline earnings. The save is `user://kingdom.cfg`, normally under `~/Library/Application Support/Godot/app_userdata/Clockhaven/` on macOS or `~/.local/share/godot/app_userdata/Clockhaven/` on Linux.
 
+## Live frame times
+
+Press **F3** or **P** during play or a tour to toggle the performance overlay. If macOS uses F3 for Mission Control, try **Fn + F3** or **P**.
+
+The overlay updates five times per second using up to 240 completed frame intervals. It shows the latest interval, average FPS, median and p95 frame times, VSync status, draw calls and primitive count. The graph runs from oldest to newest with guides at 8.33 ms (120 Hz) and 16.67 ms (60 Hz). Live measurements include presentation waits. The standalone benchmark requests VSync off. Hiding the overlay stops sampling.
+
 ## Sky districts
 
 Sunwheel Foundry rises when the Gearmill reaches level 3 or the Skyport opens. Starwatch rises when the Brassworks reaches level 3 or the Great Bell opens. At Skyport level 3, trading vessels join the outer sky lanes. These are visual milestones. Rewind resets them with the workshops.

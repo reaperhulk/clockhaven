@@ -19,6 +19,7 @@ var dragging := false
 var start := Vector2.ZERO
 var sound := AudioStreamPlayer.new()
 
+var overlay := preload("res://performance_overlay.gd").new()
 var benchmarking := false
 
 func _ready():
@@ -58,6 +59,7 @@ func _ready():
 	camera.add_child(bg)
 	add_child(sound)
 	add_child(hud)
+	add_child(overlay)
 	hud.game = self
 	if run_benchmark:
 		set_process(false)
@@ -269,6 +271,10 @@ func act(action):
 	save()
 
 func _input(event):
+	if event is InputEventKey and event.keycode in [KEY_F3, KEY_P]:
+		if event.pressed and not event.echo:
+			overlay.toggle()
+		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_T and not event.echo:
 		act("tour")
 		return

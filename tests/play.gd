@@ -12,6 +12,27 @@ func play():
 	var game = preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
+	var key := InputEventKey.new()
+	key.keycode = KEY_F3
+	key.pressed = true
+	var panel = game.overlay
+	assert(not panel.visible)
+	game._input(key)
+	assert(panel.visible)
+	key.echo = true
+	game._input(key)
+	assert(panel.visible)
+	key.echo = false
+	panel.record(5000.0)
+	for ms in range(1,241):
+		panel.record(float(ms))
+	panel.summarize()
+	assert(panel.intervals.size() == 240 and panel.latest_ms == 240)
+	assert(panel.median_ms == 120.5 and panel.p95_ms == 228)
+	assert(is_equal_approx(panel.fps,1000.0/120.5))
+	key.keycode = KEY_P
+	game._input(key)
+	assert(not panel.visible and not RenderingServer.frame_post_draw.is_connected(panel.sample))
 	var s = game.state
 	s.muted = true
 	assert(not s.buy(0))
@@ -39,6 +60,9 @@ func play():
 	# Check both the skip path and the last frame of the flyover.
 	var before = s.brass
 	game.act("tour")
+	game._input(key)
+	assert(panel.visible and panel.intervals.is_empty() and game.tour_time >= 0)
+	game._input(key)
 	game._process(1.0)
 	assert(game.island.citadel.position.y < -7 and game.camera.h_offset == 0)
 	assert(is_equal_approx(s.brass, before + steady))
@@ -85,5 +109,5 @@ func play():
 	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 3)
 	loaded.restore()
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])
-	print("PASS: winding, unlocks, production, saves, offline cap, tour, rewind")
+	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()
