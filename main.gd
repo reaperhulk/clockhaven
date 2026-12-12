@@ -70,7 +70,6 @@ func _ready():
 	rim.rotation_degrees = Vector3(-24,138,0)
 	rim.light_color = Color("a3dfff")
 	rim.light_energy = 0.39
-	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
 	var bg := MeshInstance3D.new()
@@ -219,9 +218,19 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 		target = focus
 		angle = pitch
 	camera.size = zoom
+	update_light()
 	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*32
 	camera.look_at(target)
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
+
+func update_light():
+	# Fade out the shadow pass on the distant map, where the machinery
+	# occupies only a few pixels. Preserve full shadows during inspection.
+	sun.shadow_opacity = 1.0-smoothstep(13.8,19.5,zoom)
+	sun.shadow_enabled = zoom < 19.5
+	# Compatibility renders shadowed directional light in an additive
+	# pass. Match its apparent brightness when switching to single-pass light.
+	sun.light_energy = (0.71-night*0.21)*(1.0 if sun.shadow_enabled else 2.85)
 
 func screen_point(world: Vector3) -> Vector2:
 	return camera.unproject_position(world)
@@ -296,7 +305,7 @@ func _process(delta):
 	var next := move_toward(night,goal,delta*0.65)
 	if next != night:
 		night = next
-		sun.light_energy = 0.71-night*0.21
+		update_light()
 		sky.set_shader_parameter("twilight",night)
 	if flight and flight.is_running(): update_camera()
 	overlay.position.y = 6 if display.opened else 617
