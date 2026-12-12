@@ -6,7 +6,7 @@ A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into 
 
 ## Download a build
 
-Sign in to GitHub, open [CI runs on main](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain), choose a successful run for the commit you want, and scroll to **Artifacts**. Downloads expire after 30 days.
+Sign in to GitHub, open [CI runs on main](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain), choose a successful run for the commit you want, and scroll to **Artifacts**. Downloads expire after 7 days.
 
 - **Clockhaven-macOS-arm64.zip** contains the Apple silicon app.
 - **Clockhaven-Linux-x86_64.zip** contains the standalone Linux executable.

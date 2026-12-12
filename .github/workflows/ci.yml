@@ -59,7 +59,7 @@ jobs:
           path: builds/Clockhaven-Linux-x86_64.zip
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
       - name: Export and verify ad hoc signed Apple silicon app
         run: |
           python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
@@ -73,7 +73,7 @@ jobs:
           path: builds/Clockhaven-macOS-arm64.zip
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Link downloads in run summary
         env:
@@ -85,7 +85,7 @@ jobs:
             echo
             echo "[macOS (Apple silicon)]($MAC_URL) · [Linux (x86-64)]($LINUX_URL)"
             echo
-            echo 'Both ZIPs expire after 30 days. Sign in to GitHub to download.'
+            echo 'Both ZIPs expire after 7 days. Sign in to GitHub to download.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   benchmark:
@@ -124,4 +124,4 @@ jobs:
           name: macOS-render-results
           path: measurements/
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 7
