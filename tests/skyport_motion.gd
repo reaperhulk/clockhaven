@@ -33,6 +33,11 @@ func run():
 	var funded_at: float = s.output_angle+(s.cost(2)-s.brass)*TAU/s.yield_per_turn()
 	var peak := 0.0
 	var origin := 0.0
+	var phase_peak := Vector2.ZERO
+	var errors: Array[Vector2] = []
+	var speed_peak := 0.0
+	var accel_peak := 0.0
+	var rest: float = game.island.jack_nut.global_rotation.y
 	for i in 396:
 		var angle := 1.13*smoothstep(9,30,i)+1.5*smoothstep(40,65,i)
 		pointer = grip(angle)
@@ -66,11 +71,33 @@ func run():
 			quit(1)
 			return
 		peak = maxf(peak,error)
+		var driver := tooth_error(frame,game.island.jack_driver,16,work*16)
+		var nut := tooth_error(frame,game.island.jack_nut,24,-rest-work*16*2/3)
+		if not is_finite(driver+nut) or absf(driver)>1.5 or absf(nut)>1.5:
+			printerr("Skyport tooth phase error at frame ",i," driver ",driver," nut ",nut)
+			quit(1)
+			return
+		var residual := Vector2(driver,nut)
+		phase_peak = phase_peak.max(residual.abs())
+		errors.append(residual)
+		# Signed phase residuals stay far from a tooth wrap. At 24 Hz,
+		# 12 frames span half a second and six degrees/sec is one rpm.
+		if i>=12:
+			var speed := (residual-errors[i-12])/3.0
+			speed_peak = maxf(speed_peak,maxf(absf(speed.x),absf(speed.y)))
+			if i>=24:
+				var accel := (speed-(errors[i-12]-errors[i-24])/3.0)*2.0
+				accel_peak = maxf(accel_peak,maxf(absf(accel.x),absf(accel.y)))
+		if speed_peak>0.5 or accel_peak>1.5:
+			printerr("Skyport motion error at frame ",i," rpm ",speed_peak," rpm/s ",accel_peak)
+			quit(1)
+			return
 	if s.levels[2]!=2:
 		printerr("Skyport lift did not finish")
 		quit(1)
 		return
-	print("PASS: 396 Skyport frames, peak lift error ",peak," pixels")
+	print("Peak speed error ",speed_peak," rpm, peak acceleration error ",accel_peak," rpm/s")
+	print("PASS: 396 Skyport frames, peak lift error ",peak," pixels, peak tooth errors in degrees ",phase_peak)
 	quit()
 
 # Fixed strip covers the entire stroke even if the animation stalls.
@@ -92,3 +119,31 @@ func window_center(frame: Image) -> float:
 			total = 0
 			count = 0
 	return float(total)/count if count in range(65,121) else NAN
+
+# The car hides the nut's enamel mark for part of its revolution. The
+# exposed front arc still has several teeth. Sum the face color at the
+# tooth frequency so every tooth contributes in the same direction.
+# This measures phase modulo one tooth. tests/skyport.gd checks the turns.
+func tooth_error(frame: Image, wheel: Node3D, teeth: int, expected: float) -> float:
+	var r := teeth*0.02875
+	var center: Vector2 = game.screen_point(wheel.global_position+Vector3.UP*r*0.21*0.5)
+	var moment := Vector2.ZERO
+	var gold := teeth==24
+	for i in 720:
+		var a := i*TAU/720
+		var phi: float = a-game.yaw
+		var direction := Vector2(sin(phi),cos(phi)*sin(game.pitch))
+		# Fade out the back, then the side facing the other wheel.
+		var weight := clampf((cos(phi)+0.15)*3,0,1)*clampf((0.74+sin(phi)*(-1 if gold else 1))*6,0,1)
+		if weight==0: continue
+		var total := 0.0
+		for j in range(-2,10):
+			var point: Vector2 = center+direction*(r*800/game.zoom+j*0.5)
+			var color := frame.get_pixelv(Vector2i(point))
+			if gold:
+				total += smoothstep(130,175,color.g8)*smoothstep(60,100,color.r8-color.b8)
+			else:
+				total += smoothstep(55,85,color.r8-color.g8)*smoothstep(60,90,color.g8)
+		moment += Vector2.from_angle(a*teeth)*(weight*total)
+	if moment.length()<20: return INF
+	return rad_to_deg(wrapf(moment.angle()+expected*teeth,-PI,PI))/teeth
