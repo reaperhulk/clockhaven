@@ -99,7 +99,15 @@ The model uses ideal gears and a lumped flywheel. The selected output-to-input s
 
 The central wheel drives each 38-tooth workshop collar through a 15-tooth idler at the Gearmill and Brassworks or a 12-tooth idler at the Skyport. The enclosed transfer to each roof is modeled as an ideal 18-tooth takeoff. Run `godot --headless -s tests/network.gd` to verify the six exposed contacts, clutch isolation, worm reduction and recovery from a stall.
 
-The mechanism uses original sampled impacts and bells. Rebuild the WAVs with `python3 tools/foley.py` and NumPy.
+The mechanism uses original sampled impacts and bells. Rebuild the WAVs with `python3 tools/foley.py` and NumPy. During district construction the focused shaft sounds alternating pallet impacts at twelve positions per turn. Powered motion plays more quietly than a hand stroke. Fast gestures can skip clicks within 80 ms of the previous hit. A suspended load seats once when the motor stalls.
+
+CI replays the lift and checks sound events headlessly. To inspect the mixed waveform, run the following with a graphical display, FFmpeg and NumPy. Godot's movie writer needs a rendering device. The replay turns Meridian by hand, retraces a stroke, stalls and shifts back into motion.
+
+```sh
+capture="$(mktemp -d)"
+godot --fixed-fps 30 --write-movie "$capture/lift.avi" --script tests/foley.gd -- --record
+python3 tools/check_mix.py "$capture/lift.avi"
+```
 
 ## Inspection and pacing
 
@@ -257,7 +265,7 @@ The helper extracts arm64 from the universal template into a separate archive be
 Run the gameplay checks on Linux with a temporary save location
 
 ```sh
-for test in bench drive crank zoom play campaign route rim winder spring clock clearance inspection openings tour tower playtest_mode; do
+for test in bench drive foley crank zoom play campaign route rim winder spring clock clearance inspection openings tour tower playtest_mode; do
     XDG_DATA_HOME="$(mktemp -d)" python3 tools/check_godot.py --expect PASS: godot --headless --script "tests/$test.gd" || exit 1
 done
 ```

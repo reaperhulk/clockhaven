@@ -51,3 +51,20 @@ for name, root, length, peak in [("bell",196,3.5,.23),("finish",392,1.45,.15)]:
         n = int(RATE*delay/1000)
         tone[n:] += amount*tone[:-n]
     write(name,tone,peak)
+
+# The lift has two alternating pallet faces. A small, bright impact at
+# contact is followed by the lower response of the wooden soundboard.
+for i, tune in enumerate([1., .915]):
+    lock = hit(.21, 0, [(395*tune,.27,.017),(1450*tune,.27,.009),
+                         (2620,.11,.014)], .15)
+    lock += hit(.21, .009+i*.004, [(181,.41,.038),(301*tune,.49,.035),
+                                    (606,.15,.056),(1877,.035,.019)], .055,.0018)
+    write("pallet"+str(i), lock, .075)
+
+# A weighted stop seats once as the load catches. Damp the metal much
+# faster than the low note so it cannot ring like a finished project.
+stop = hit(.48, 0, [(112,.65,.073),(241,.36,.045),(498,.29,.032),
+                     (2155,.13,.009)], .21,.0012)
+stop += hit(.48, .053, [(92,.48,.074),(288,.2,.035),(856,.17,.021)], .07)
+stop += .28*hit(.48, .092, [(186,.46,.045),(966,.13,.017)], .13)
+write("catch", stop, .205)

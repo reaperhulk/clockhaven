@@ -23,6 +23,7 @@ var bezel := ColorRect.new()
 var dragging := false
 var start := Vector2.ZERO
 var sounds := []
+var lift_audio := preload("res://lift_sound.gd").new()
 const PAWLS = [preload("res://audio/pawl0.wav"),preload("res://audio/pawl1.wav"),preload("res://audio/pawl2.wav")]
 const SEAT = preload("res://audio/seat.wav")
 const SHIFT = preload("res://audio/shift.wav")
@@ -95,7 +96,7 @@ func _ready():
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
 	camera.add_child(backdrop)
-	for i in 4:
+	for i in 5:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)
@@ -1129,7 +1130,10 @@ func _process(delta):
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
 	var phase := state.phase_index(region+3)
+	var shaft: float = state.shafts[region-1] if region else 0.0
 	state.advance(delta)
+	var hit := lift_audio.sample(state,region,shaft,delta)
+	if hit: play_sound(hit,lift_audio.gain)
 	if region and phase==0 and state.phase_index(region+3)==1:
 		play_sound(SHIFT)
 	var funded := planned>=0 and state.planned_job()<0
@@ -1170,15 +1174,16 @@ func _notification(what):
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		save()
 
-func play_sound(sample: AudioStreamWAV):
+func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	if state.muted: return
 	# Keep bell decay separate from the ratchet. Bound simultaneous
 	# short impacts so repeated winds never swamp the mechanism.
-	var slot := 3
+	var slot := 4 if sample==BELL else 3
 	if sample!=BELL and sample!=FINISH:
 		slot = voice
 		voice = (voice+1)%3
 	var sound: AudioStreamPlayer = sounds[slot]
+	sound.volume_db = gain
 	sound.stream = sample
 	sound.play()
 
@@ -1242,6 +1247,7 @@ func act(action, hand_fitted := false):
 			state.shift(action == "drive")
 			play_sound(SHIFT)
 		"mute":
+			lift_audio.reset()
 			state.muted = not state.muted
 			for sound in sounds: sound.stop()
 			play_sound(LATCH)

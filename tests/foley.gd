@@ -1,0 +1,112 @@
+extends "res://tests/rim.gd"
+## With --write-movie and -- --record this same test records the real mix.
+const DT := 1.0/30
+const Sound = preload("res://lift_sound.gd")
+var recording := false
+
+func check_rates():
+	# Two revolutions at the same speed yield the same alternating hits
+	# at different frame rates. Navigation and elapsed time earn none.
+	for fps in [24,30,60,144]:
+		var listener := Sound.new()
+		var s = preload("res://kingdom.gd").new()
+		s.order = 1
+		s.muted = false
+		var count := 0
+		for i in 6*fps:
+			var before: float = s.shafts[0]
+			s.shafts[0] = (i+1)*TAU/(3*fps)
+			var hit := listener.sample(s,1,before,1.0/fps)
+			if hit:
+				count += 1
+				assert(hit==Sound.PALLETS[count%2])
+		assert(count==24)
+		s.shafts[0] += TAU
+		assert(listener.sample(s,1,s.shafts[0],0.5)==null)
+		assert(listener.sample(s,1,s.shafts[0],0.01)==null)
+		s.muted = true
+		assert(listener.sample(s,1,0,0.1)==null)
+		s.muted = false
+		assert(listener.sample(s,0,0,0.1)==null)
+
+func run():
+	check_rates()
+	recording = "--record" in OS.get_cmdline_user_args()
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,3]
+	s.couplings = [1,2,1,2,2]
+	s.brass = 150000
+	game.island.populate(s)
+	game._process(12)
+	game.fly_to(5)
+	settle()
+	assert(s.invest(5,3,2))
+	game.island.sync_sections(s)
+	for i in 1800:
+		if s.phase_index(8)==1: break
+		game._process(DT)
+	assert(s.phase_index(8)==1)
+	var pointer
+	if recording:
+		var overlay := CanvasLayer.new()
+		overlay.layer = 100
+		game.add_child(overlay)
+		pointer = preload("res://tests/pointer.gd").new()
+		overlay.add_child(pointer)
+	s.muted = false
+	var ticks := 0
+	var hand := 0
+	var stops := 0
+	var angle := 2.85
+	var previous: float = s.shafts[4]
+	for i in 360:
+		if i==24:
+			button(point(angle),true)
+			assert(game.turning_rim==5)
+		if i>=24 and i<126:
+			angle += -0.086 if i>=60 and i<72 else 0.086
+			move(point(angle))
+			if pointer: pointer.show_at(point(angle),true)
+		if i==126:
+			button(point(angle),false)
+			if pointer: pointer.hide()
+		if i==156: game.act("shift")
+		if i==222: game.build_project(3,1)
+		if i==266: game.act("shift")
+		var slot: int = game.voice
+		game._process(DT)
+		var current: float = s.shafts[4]
+		var crossed := floori(current/Sound.NOTCH)>floori(previous/Sound.NOTCH)
+		if i>=60 and i<84: assert(absf(current-previous)<0.00001)
+		if i>=198 and i<222: assert(current==previous and s.speed==0)
+		if game.voice!=slot:
+			var player: AudioStreamPlayer = game.sounds[slot]
+			if player.stream==Sound.STOP:
+				stops += 1
+				print("Load caught at ",i)
+				assert(s.overloaded() and s.speed==0)
+			else:
+				assert(crossed and player.stream==Sound.PALLETS[floori(current/Sound.NOTCH)%2])
+				if i>=24 and i<126: hand += 1
+				else: ticks += 1
+		else: assert(not crossed)
+		previous = current
+		if recording: await process_frame
+	print("Hand ",hand," motor ",ticks," stop ",stops)
+	assert(stops==1 and hand>=10 and ticks>=3 and s.speed>0)
+	game.sound_bell()
+	game.play_sound(game.FINISH)
+	assert(game.sounds[4].stream==game.BELL and game.sounds[3].stream==game.FINISH)
+	game.act("mute")
+	for player in game.sounds: assert(not player.playing)
+	print("PASS: lift audio follows detents, reversal, stall, restart and mute")
+	game.free()
+	await process_frame
+	await create_timer(0.4).timeout
+	quit()
