@@ -447,6 +447,7 @@ func observatory(dock):
 	dial.ring(0.48,0.547,0.267,0.032,city.BRASS,36)
 	dial.attach(roof,city.metal).position.y = 1.994
 
+const SAIL_HEIGHT := 4.17
 const WINDLASS_ARM := 1.06
 const WINDLASS_FACE := 2.145
 const WINDLASS_KEYS := 6
@@ -479,9 +480,10 @@ func windmill(dock):
 		city.drum(tower,UP*y,0.72-0.17*y,0.065,city.BRONZE,-1,24)
 	city.drum(tower,UP*1.91,0.74,1.25,RED,0.035,12)
 	city.drum(tower,UP*2.57,0.06,0.56,GOLD)
-	var drive = operation(dock,1,UP*4.13,Vector3(1,1,0),0.0,0.29)
+	var drive = operation(dock,1,UP*SAIL_HEIGHT,Vector3(1,1,0),0.0,0.29)
+	drive.name = "SailShaft"
 	city.drum(drive,Vector3(0,0,0.49),0.125,0.96,GOLD).rotation.x = PI/2
-	var hub = operation(dock,1,Vector3(0,4.13,1.03),Vector3(0,1,0),0.29,1.0)
+	var hub = operation(dock,1,Vector3(0,SAIL_HEIGHT,1.03),Vector3(0,1,0),0.29,1.0)
 	glow(hub,UP*0.1,1.35,"ffab36")
 	hub.rotation.x = PI/2
 	var rotor = spin(hub,Vector3.ZERO,UP,-1.0)

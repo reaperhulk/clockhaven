@@ -39,8 +39,8 @@ func check_clearance():
 	for vertex in sails.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		reach = maxf(reach,Vector2(vertex.x,vertex.z).length())
 	assert(bore*cos(PI/72)>0.74)
-	assert(top+0.02<4.13-reach)
-	print("Windlass | bore ",bore," | clearance below sail ",4.13-reach-top)
+	assert(top+0.05<game.island.districts.SAIL_HEIGHT-reach)
+	print("Windlass | bore ",bore," | clearance below sail ",game.island.districts.SAIL_HEIGHT-reach-top)
 
 # The moving blue key can project onto a clutch at low pitches.
 func check_grip():

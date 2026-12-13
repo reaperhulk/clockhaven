@@ -20,7 +20,7 @@ func run():
 	DirAccess.make_dir_recursive_absolute(path)
 	var trace := FileAccess.open(path.path_join("sails.csv"),FileAccess.WRITE)
 	var dock = game.island.districts.docks[1]
-	var pivot = dock.to_global(Vector3(0,4.13,1.145))
+	var pivot = dock.to_global(Vector3(0,game.island.districts.SAIL_HEIGHT,1.145))
 	game.automatic=false
 	game.focus=pivot
 	game.zoom=5.5

@@ -398,7 +398,7 @@ func layer_points(node: Node3D) -> PackedVector3Array:
 func check_windmill(map):
 	var layer = map.lifts[1][2]
 	var rotor: Node3D = layer[0].find_child("Sails",true,false)
-	var shaft: Node3D = layer[0].get_child(1)
+	var shaft: Node3D = layer[0].find_child("SailShaft",true,false)
 	layer[1].sample(1.0)
 	var rear := INF
 	var tip := -INF
