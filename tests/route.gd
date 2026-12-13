@@ -91,6 +91,10 @@ func run():
 			press(game.Districts.location(id-3)+Vector3.UP*0.3,"visit"+str(id-3))
 			settle()
 		var cost = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
+		if id==3 and "--record-bell" in OS.get_cmdline_user_args():
+			await preload("res://tests/bell_replay.gd").new().record(game)
+			quit()
+			return
 		if fit and id==3: crown_fit()
 		while not s.jobs.has(id) and s.brass < cost:
 			if elapsed%5 == 0: game.act("wind")

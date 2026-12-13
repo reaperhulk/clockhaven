@@ -87,6 +87,14 @@ The `wind-` and `key-` images show each bridge before winding and at full charge
 
 The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 
+To record the actual Bell purchase, run the pointer campaign up to Starwatch and capture the following 12 seconds. The script skips the camera flight home and uses the brass earned on the route. The cursor turns gold on press. The recording runs at normal game speed without audio. CI exercises the shorter `--fit-bell` route without rendering.
+
+```sh
+export CAPTURE_DIR="$(mktemp -d)"
+godot --resolution 1280x800 --audio-driver Dummy --script tests/route.gd -- --record-bell &&
+ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart Bell.mp4
+```
+
 For an independent optical check, run the following with NumPy and Pillow installed. Use a fresh directory and a graphical Godot session. The tracker estimates the minute hand from PNG crops before comparing it with the output shaft divided by three. It writes `hand.csv` and checks phase, speed under load and acceleration after release. If it fails, inspect the crops for occlusion or changes in dial contrast as well as incorrect motion.
 
 ```sh

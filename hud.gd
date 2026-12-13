@@ -301,6 +301,17 @@ func socket_guide(s, id: int):
 	draw_circle(arc[0],8,INK)
 	draw_circle(arc[0],6,MINT)
 
+# Keep transient news out of the player's current targets. In particular,
+# returning from Starwatch puts the crown price in the usual message slot.
+func notice_area() -> Rect2:
+	for pos in [Vector2(435,104),Vector2(435,660),Vector2(23,660),Vector2(847,660),Vector2(23,104),Vector2(847,104)]:
+		var area := Rect2(pos,Vector2(410,40))
+		var margin := area.grow(6)
+		if socket_area.has_area() and margin.intersects(socket_area): continue
+		if pins.values().any(func(rect): return margin.intersects(rect)): continue
+		return area
+	return Rect2()
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -400,8 +411,10 @@ func world():
 	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
 	if timer > 0 and not (game.region and s.changing_load(game.region+3)):
-		panel(435,104,410,40,INK,GOLD,17)
-		label(435,130,message,17,GOLD,false,410)
+		var area := notice_area()
+		if area.has_area():
+			panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,GOLD,17)
+			label(area.position.x,area.position.y+26,message,17,GOLD,false,area.size.x)
 	panel(24,713,1232,63,Color("0b2030f5"),EDGE,19)
 	for i in 4:
 		var x: int = 42+[0,51,105,227][i]

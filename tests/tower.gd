@@ -29,6 +29,14 @@ func check_stack(base: float, clock: float, bell: float):
 func point_on_crown(angle: float) -> Vector2:
 	return game.screen_point(game.socket_face(3)+Vector3.BACK.rotated(Vector3.UP,-angle)*0.44)
 
+func check_notice(id):
+	if not output: return
+	var hud = game.hud
+	var area: Rect2 = hud.notice_area()
+	assert(hud.timer>0 and hud.pins.has(id) and area.has_area())
+	for pin in hud.pins.values(): assert(not area.grow(6).intersects(pin))
+	assert(not hud.socket_area.has_area() or not area.grow(6).intersects(hud.socket_area))
+
 func fit_bell():
 	var s = game.state
 	var city = game.island
@@ -36,7 +44,9 @@ func fit_bell():
 	var src: Vector2 = game.screen_point(game.bench_source())
 	var dst: Vector2 = game.screen_point(game.mount_point(3))
 	assert(game.mount_at(dst)==3)
+	game.hud.notify("Orrery complete")
 	await photo("bell-ready")
+	check_notice(3)
 	button(src,true)
 	move(dst)
 	assert(city.loose.visible)
@@ -44,6 +54,7 @@ func fit_bell():
 	button(dst,false)
 	assert(s.can_seat(3) and city.bell_insert.is_visible_in_tree())
 	await photo("bell-planned")
+	check_notice("cancel_plan")
 	for j in 16:
 		assert(game.hud.target(point_on_crown(j*TAU/16))=="seat")
 	button(point_on_crown(0),true)
