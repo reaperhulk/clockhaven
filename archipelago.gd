@@ -10,12 +10,12 @@ const TEAL = "126474"
 const RED = "a34427"
 const LIGHT = "ffdb73"
 const AZURE = "54ebed"
-const ANCHOR = Vector3(7.7,1.36,-3.62)
+const ANCHOR = Vector3(10.22,0.64,-5.91)
 const WEST = 1
 const EAST = 2
 const CROWN = 4
 var stage := -1
-const OUTER = [Vector3(-10.2,0.26,4.9),Vector3(10.2,0.26,4.9),Vector3(0,1.0,-11.7)]
+const OUTER = [Vector3(-11.36,0.64,5.54),Vector3(11.36,0.64,5.54),Vector3(0,0.64,-12.64)]
 const Assembly = preload("res://assembly.gd")
 var lifts := {}
 var docks := {}
@@ -28,6 +28,7 @@ var spinners := []
 var city: Node3D
 var lines := {}
 var branch := 0
+var deploying := {}
 
 
 static func unlocked(state) -> int:
@@ -54,18 +55,41 @@ func spin(parent, pos, axis, speed):
 	spinners.append([node,axis,speed,branch])
 	return node
 
+# Telescope out from the rim, lock the fork and then raise the dock.
+# The legs stay attached throughout the stroke. The cam samples output
+# radians, so a loaded machine really does open the bridge more slowly.
+func extend(region: int, travel_angle: float):
+	var u := smoothstep(0.0,1.65,travel_angle)
+	var leaves = hinges.slice(2*region-2,2*region)
+	var ends := bridge_ends(location(region))
+	for i in 2:
+		leaves[i].scale.z = maxf(0.001,u)
+	leaves[1].position = ends[0].lerp(ends[1],u)
+	var fork := smoothstep(1.42,2.12,travel_angle)
+	var line = lines[region]
+	line.visible = fork>0
+	line.scale = Vector3.ONE*maxf(0.001,fork)
+	line.position = ends[1]*(1.0-fork)
+	var dock = docks[region]
+	var rise := smoothstep(1.81,3.22,travel_angle)
+	dock.visible = rise>0
+	dock.scale = Vector3.ONE*maxf(0.001,rise)
+	dock.position = ends[1].lerp(location(region),rise)
+	if travel_angle>=3.22: deploying.erase(region)
+
 func tick(motion, state):
-	travel = motion*0.11
+	for i in deploying.keys(): extend(i,motion-deploying[i])
+	travel = motion*18.0/144
 	for i in lines:
-		if lines[i].visible: lines[i].tick(motion,state.shafts[i-1],state.couplings[i-1])
+		if lines[i].visible: lines[i].tick(motion,state.turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
 	for i in fleet.size():
-		var a := travel*(1.0+i*0.22) + (0.96 if i == 0 else -1.16)
-		fleet[i].position = Vector3(sin(a)*9.59,-1.31+0.07*sin(a*16),cos(a)*7.68)
+		var a := travel + (0.96 if i == 0 else -1.16)
+		fleet[i].position = Vector3(sin(a)*9.59,-2.64+0.07*sin(a*16),cos(a)*7.68)
 		fleet[i].rotation.y = atan2(sin(a),1.25*cos(a))
 	for item in spinners:
 		if not item[0].is_visible_in_tree(): continue
 		var spin_angle: float = state.shafts[item[3]-1] if item[3] else motion
-		item[0].quaternion = Quaternion(item[1],fmod(spin_angle*0.55*item[2],TAU))
+		item[0].quaternion = Quaternion(item[1],fmod(spin_angle*item[2],TAU))
 
 func sample_builds(state):
 	for region in docks:
@@ -80,7 +104,11 @@ func sample_builds(state):
 				part[1].sample(1.0)
 				Batch.bake(part[0])
 				part[1] = null
-		docks[region].get_node("Socket").visible = count == 0 and not state.jobs.has(region+3)
+		var socket = docks[region].get_node("Socket")
+		var covers_at := 0 if region==3 else 1
+		var sinking: float = smoothstep(0,0.16,state.progress(region+3)) if count==covers_at and state.jobs.has(region+3) else 0.0
+		socket.visible = count<=covers_at and sinking<1.0
+		socket.position.y = 0.24-0.4*sinking
 
 func tier(dock, region):
 	var layer = joint(dock,Vector3.ZERO)
@@ -107,12 +135,19 @@ func prepare():
 		lifts[region] = []
 		if region <= 2: platform(dock,-1 if region == 1 else 1,region)
 		else: outer.build(self,dock,region)
-		var hub = spin(dock,UP*0.22,UP,0.39)
+		# A keyed central wheel and three pinions are visible inside
+		# the first ring of houses. They retract before the tower rises.
+		var hub = joint(dock,UP*0.24)
 		hub.name = "Socket"
-		var rim := Metal.new()
-		rim.rim(1.35,32,0.2,city.BRASS)
-		for k in 6: rim.bar(k*TAU/6,0.0,1.3,0.12,0,0.12,city.BRASS)
-		rim.attach(hub,city.metal)
+		var pitch := 0.022
+		city.gear(hub,Vector3.ZERO,32*pitch,32,false,-1,0,city.BRASS,true)
+		city.gears.back().append(region-1)
+		for k in 3:
+			var azimuth := k*TAU/3
+			var phase: float = city.mesh_phase(azimuth,0,32,12)
+			city.gear(hub,city.ring_point(azimuth,44*pitch),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
+			city.gears.back().append(region-1)
+		Batch.bake(hub)
 		configure_lifts(region)
 		Batch.bake(dock)
 		bridge(center)
@@ -133,6 +168,7 @@ func refresh(state, animate: bool):
 	var next := unlocked(state)
 	if stage >= 0 and (stage & next) != stage:
 		for child in get_children(): child.free()
+		deploying.clear()
 		spinners.clear()
 		hinges.clear()
 		fleet.clear()
@@ -144,23 +180,15 @@ func refresh(state, animate: bool):
 	if stage != next:
 		for region in range(1,6):
 			var dock: Node3D = docks[region]
-			if not state.region_open(region) or dock.visible: continue
+			if not state.region_open(region) or dock.visible or deploying.has(region): continue
 			dock.show()
 			var line = lines[region]
 			line.show()
 			var leaves := hinges.slice(2*region-2,2*region)
 			for leaf in leaves: leaf.show()
 			if animate:
-				var center := location(region)
-				dock.position.y -= 5.0
-				line.scale = Vector3(1,0.001,1)
-				var opening := dock.create_tween().set_parallel()
-				opening.tween_property(line,"scale:y",1.0,0.56).set_delay(1.42).set_trans(Tween.TRANS_SINE)
-				opening.tween_property(dock,"position:y",center.y,1.65).set_trans(Tween.TRANS_SINE)
-				for leaf in leaves:
-					var angle: float = leaf.rotation.x
-					leaf.rotation.x -= 1.33
-					opening.tween_property(leaf,"rotation:x",angle,0.86).set_delay(0.85).set_trans(Tween.TRANS_SINE)
+				deploying[region] = state.output_angle
+				extend(region,0)
 		if next & CROWN and not sky_lanes.visible:
 			sky_lanes.show()
 			if animate:
@@ -178,7 +206,7 @@ func platform(base, side, region):
 	var paint := RED if side < 0 else TEAL
 	for layer in [[-1.85,0.14,1.25,SLATE,0.96],[-1.2,1.04,0.14,GOLD,1.04],[-0.83,1.08,0.65,paint,1.93],[-0.48,2.07,0.1,GOLD,2.07],[-0.24,2.01,0.42,SLATE,2.01],[0.0,2.1,0.09,GOLD,2.1],[0.06,1.95,0.07,SLATE,1.95]]:
 		city.drum(dock,UP*layer[0],layer[1],layer[2],layer[3],layer[4],32)
-	var skirt = spin(dock,-UP*0.27,UP,side*0.23)
+	var skirt = spin(dock,-UP*0.27,UP,-12.0/52)
 	var wheel := Metal.new()
 	wheel.rim(2.08,52,0.16,city.BRASS)
 	wheel.attach(skirt,city.metal)
@@ -189,8 +217,8 @@ func platform(base, side, region):
 		var block = city.group(dock,p)
 		block.rotation.y = angle
 		var h := 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
-		city.box(block,UP*h/2,Vector3(0.54,h,0.52),"6a4740")
-		city.drum(block,UP*(h+0.23),0.47,0.47,paint,0.07,4).rotation.y = PI/4
+		city.box(block,UP*h/2,Vector3(0.49,h,0.52),"6a4740")
+		city.drum(block,UP*(h+0.23),0.375,0.47,paint,0.07,4).rotation.y = PI/4
 		for x in [-0.124,0.124]:
 			city.box(block,Vector3(x,h-0.23,0.269),Vector3(0.069,0.21,0.02),LIGHT)
 
@@ -202,7 +230,7 @@ func platform(base, side, region):
 	for i in range(1,16,2):
 		var p: Vector3 = city.ring_point(TAU*i/16,1.62)
 		p.y = 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
-		city.spire(dock,p,0.48+0.23*(i%3),0.22)
+		city.spire(dock,p,0.38+0.17*(i%3),0.18)
 	city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
 	for y in [1.25,1.83,2.0]:
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
@@ -220,10 +248,11 @@ func windmill(dock):
 	city.drum(dock,UP*2.7,0.68,1.5,"d4a86b",0.43,10)
 	city.drum(dock,UP*3.92,0.74,1.25,RED,0.035,10)
 	city.drum(dock,UP*4.58,0.06,0.56,GOLD)
-	glow(dock,Vector3(0,2.98,0.99),2.6,"ffab36")
-	var hub = city.group(dock,Vector3(0,2.98,0.79))
+	glow(dock,Vector3(0,3.94,1.04),2.6,"ffab36")
+	city.drum(dock,Vector3(0,3.94,0.49),0.125,0.96,GOLD).rotation.x = PI/2
+	var hub = city.group(dock,Vector3(0,3.94,0.94))
 	hub.rotation.x = PI/2
-	var rotor = spin(hub,Vector3.ZERO,UP,-0.68)
+	var rotor = spin(hub,Vector3.ZERO,UP,-1.0)
 	var sails := Metal.new()
 	sails.rim(0.49,18,0.12,city.BRASS)
 	sails.ring(0.015,0.24,0.08,0.14,city.COPPER)
@@ -236,7 +265,8 @@ func windmill(dock):
 	sails.attach(rotor,city.metal)
 
 func orrery(dock):
-	var pivot := UP*3.18
+	city.drum(dock,UP*2.76,0.095,1.53,GOLD)
+	var pivot := UP*3.71
 	glow(dock,pivot,4.2,AZURE)
 	var core := SphereMesh.new()
 	core.radial_segments = 24
@@ -246,19 +276,19 @@ func orrery(dock):
 		var axis = city.group(dock,pivot)
 		axis.rotation.x = [0.21,1.15,-0.86][i]
 		axis.rotation.z = i*0.7
-		var rotor = spin(axis,Vector3.ZERO,UP,[0.93,-0.56,0.32][i])
+		var rotor = spin(axis,Vector3.ZERO,UP,[-12.0/24,12.0/36,-12.0/48][i])
 		var m := Metal.new()
 		var r := 0.88+0.27*i
 		m.ring(r-0.058,r+0.058,0,0.087,city.BRASS)
 		for j in 24:
 			m.bar(TAU*j/24,r-0.14,r,0.05,0.03,0.04,city.EDGE)
 		m.attach(rotor,city.metal)
-		city.part(rotor,core,Vector3(r,0,0),LIGHT).scale = Vector3.ONE*0.31
+		city.part(rotor,core,Vector3(r,0,0),LIGHT).scale = Vector3.ONE*0.20
 
 static func bridge_ends(center: Vector3) -> PackedVector3Array:
 	var direction := Vector3(center.x,0,center.z).normalized()
-	var a := direction*5.84+UP*0.14
-	var b := center-direction*(2.55 if center.length()>10 else 1.92)+UP*0.09
+	var a := direction*6.04+UP*0.14
+	var b := center-direction*(3.79 if center.length()>12 else 3.26)-UP*0.50
 	return PackedVector3Array([a,b])
 
 func bridge(center: Vector3):
@@ -271,17 +301,23 @@ func bridge(center: Vector3):
 		hinges.append(leaf)
 		leaf.look_at_from_position(foot,mid,UP,true)
 		var span: float = foot.distance_to(mid)
-		city.box(leaf,Vector3(0,0,span/2),Vector3(0.79,0.12,span),SLATE)
-		for x in [-0.37,0.37]:
+		city.box(leaf,Vector3(0,0,span/2),Vector3(0.87,0.19,span),SLATE)
+		for x in [-0.4,0.4]:
+			city.box(leaf,Vector3(x,-0.41,span/2),Vector3(0.09,0.11,span),GOLD)
+			for k in 4:
+				var height := 0.42
+				var length := span/4
+				var brace = city.box(leaf,Vector3(x,-height/2,(k+0.5)*length),Vector3(0.065,0.073,sqrt(height*height+length*length)),city.BRONZE)
+				brace.rotation.x = atan2(height,length)*(1 if k%2 else -1)
 			city.box(leaf,Vector3(x,0.19,span/2),Vector3(0.06,0.06,span),GOLD)
 			for z in [0.0,span/2,span]:
 				city.box(leaf,Vector3(x,0.1,z),Vector3(0.055,0.2,0.055),GOLD)
 		for j in 6:
-			city.box(leaf,Vector3(0,0.076,(j+0.5)*span/6),Vector3(0.69,0.05,span/8),GOLD)
+			city.box(leaf,Vector3(0,0.076,(j+0.5)*span/6),Vector3(0.69,0.085,span/8),city.BRONZE)
 		Batch.bake(leaf)
 
 func crown():
-	var cage = spin(sky_lanes,Vector3(0,-1.7,0),UP,0.16)
+	var cage = spin(sky_lanes,Vector3(0,-1.7,0),UP,18.0/144)
 	for i in 16:
 		var a := TAU*i/16
 		var p: Vector3 = city.ring_point(a,3.7)
@@ -314,10 +350,10 @@ func glow(parent, p, size, color):
 # A pair of trading vessels run at different speeds in the equatorial lanes.
 func lanes():
 	var band := Metal.new()
-	band.ring(7.55,7.592,-1.36,0.036,city.BRASS,160)
-	band.ring(7.78,7.8,-1.36,0.036,city.EDGE,160)
+	band.ring(7.55,7.592,-2.69,0.036,city.BRASS,160)
+	band.ring(7.78,7.8,-2.69,0.036,city.EDGE,160)
 	for i in 96:
-		band.bar(TAU*i/96,7.38,7.55,0.04,-1.36,0.043,city.BRASS)
+		band.bar(TAU*i/96,7.38,7.55,0.04,-2.69,0.043,city.BRASS)
 	var orbit = city.group(sky_lanes,Vector3.ZERO)
 	orbit.scale = Vector3(1.25,1,1)
 	band.attach(orbit,city.metal)

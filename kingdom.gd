@@ -3,7 +3,7 @@ extends RefCounted
 const NAMES = ["Gearmill", "Brassworks", "Skyport", "Great Bell"]
 const COSTS = [12, 56, 300, 2000]
 const YIELDS = [1, 5, 24, 80]
-const PLOTS = [Vector3(-3.7,0,1.3), Vector3(3.6,0,1.6), Vector3(3.9,0,-2.6), Vector3(0,0,-1.4)]
+const PLOTS = [Vector3(-3.56,0,0.94), Vector3(3.56,0,0.94), Vector3(3.58,0,-2.65), Vector3(0,0,-1.4)]
 const SAVE = "user://kingdom.cfg"
 var brass := 0.0
 var levels := [0, 0, 0, 0]
@@ -19,12 +19,39 @@ const PROJECTS = [
 	["Viaduct","Zodiac dial","Celestial rings","Eternal sun"]
 ]
 const PROJECT_COSTS = [
-	[210,430,800],[2300,3600,4800],
+	[175,360,575],[2300,3500,4300],
 	[5200,7300,9400,12700],[5500,8100,11500,15500],
 	[26000,44000,65000,92000]
 ]
 var projects := [0,0,0,0,0]
 var suns := 0
+
+# One pre-fitted clutch can wait for funds. No brass is reserved. The player
+# may spend elsewhere, replace the order or pull the shaft off at any time.
+var order := 0
+var ordered_slot := 0
+
+func order_price() -> int:
+	return PROJECT_COSTS[order-1][projects[order-1]] if order else 0
+
+func stage(region: int, slot: int) -> bool:
+	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
+	if jobs.has(region+3) or slot not in [1,2]: return false
+	order = region
+	ordered_slot = slot
+	return true
+
+func cancel_order():
+	order = 0
+	ordered_slot = 0
+
+func winding_seconds() -> float:
+	return 4.0 if complete(1) else 2.0
+
+func work_factor() -> float:
+	# A restored sun leaves a permanent set of tackle for the next era.
+	return 1.0 / sqrt(1.0+suns*0.5)
+
 
 # A ratchet winds a finite spring. The governor releases it at a fixed
 # rate, independent of the number or timing of mouse events.
@@ -34,6 +61,9 @@ var reserve := 0.0
 var crank := 0.0
 const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
 var couplings := [0,0,0,0,0]
+# Input radians delivered to each physical gear set. Switching dogs
+# leaves the disconnected gears exactly where they stopped.
+var turns := [[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0]]
 var shafts := [0.0,0.0,0.0,0.0,0.0]
 
 static func gearing(slot: int) -> float:
@@ -121,13 +151,14 @@ func next_goal() -> String:
 var jobs := {}
 const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
 const LIFTS = [
-	[[12,2.0],[14,3.0],[17,4.5]],[[14,2.0],[17,4.0],[19,6.0]],
-	[[14,4.0],[17,6.0],[20,7.0],[22,8.0]],[[17,1.0],[18,2.0],[20,2.0],[24,3.0]],
-	[[22,5.0],[24,6.0],[28,7.0],[32,9.0]]
+	[[12,2.0],[14,3.0],[16,10.0]],[[14,2.0],[16,13.0],[19,6.0]],
+	[[14,4.0],[17,6.0],[19,18.0],[22,8.0]],[[17,1.0],[18,2.0],[20,2.0],[24,3.0]],
+	[[22,5.0],[23,22.0],[28,7.0],[28,25.0]]
 ]
 
 func engage(id: int, spec: Array):
-	jobs[id] = {"left":float(spec[0]),"angle":float(spec[0]),"drag":float(spec[1])}
+	var travel := float(spec[0])*work_factor()
+	jobs[id] = {"left":travel,"angle":travel,"drag":float(spec[1])}
 
 func progress(id: int) -> float:
 	if not jobs.has(id): return 1.0
@@ -143,6 +174,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	if step != projects[index]: return false
 	var price: int = PROJECT_COSTS[index][step]
 	if brass < price or not fit(region,slot): return false
+	if order == region: cancel_order()
 	brass -= price
 	engage(region+3,LIFTS[index][step])
 	return true
@@ -222,7 +254,7 @@ func wind() -> bool:
 		output_angle += TAU/3*ratio(drive)
 	else:
 		if reserve > CAPACITY-2.0: return false
-		reserve = minf(CAPACITY,reserve+2.0)
+		reserve = minf(CAPACITY,reserve+winding_seconds())
 	crank += TAU/6
 	return true
 
@@ -235,12 +267,19 @@ func advance(seconds: float) -> float:
 	var made := 0.0
 	var r := ratio(drive)
 	while seconds > 0:
+		if order and brass >= order_price()-1e-7:
+			brass = maxf(brass,order_price())
+			if not invest(order,projects[order-1],ordered_slot): cancel_order()
 		var steady := steady_speed(drive)
 		var tau := (FLYWHEEL + ROTOR*r*r)/(stall_torque()/FREE_SPEED + drag()*r*r)
 		var limit := INF
 		for id in jobs:
 			var g := local_ratio(id)
 			if g>0: limit = minf(limit,jobs[id].left/g)
+		# Brass is minted by output angle, so funding is another exact
+		# event like reaching the end of a lift, even during offline play.
+		var value := yield_per_turn()/TAU
+		if order and value>0: limit = minf(limit,(order_price()-brass)/value)
 		var dt := minf(seconds,reserve) if reserve>0 else seconds
 		var angle := integrated_angle(dt,speed,steady,tau)*r
 		if angle >= limit:
@@ -250,12 +289,15 @@ func advance(seconds: float) -> float:
 				if integrated_angle(mid,speed,steady,tau)*r < limit: lo = mid
 				else: dt = mid
 			angle = limit
-		made += yield_per_turn()*angle/TAU
+		made += value*angle
+		brass += value*angle
 		speed = steady + (speed-steady)*exp(-dt/tau)
 		input_angle += angle/r
 		output_angle += angle
 		for i in couplings.size():
-			if couplings[i]: shafts[i] += angle*gearing(couplings[i])
+			if couplings[i] and order!=i+1:
+				turns[i][couplings[i]-1] += angle
+				shafts[i] += angle*gearing(couplings[i])
 		seconds -= dt
 		reserve = maxf(0.0,reserve-dt)
 		for id in jobs.keys():
@@ -264,10 +306,11 @@ func advance(seconds: float) -> float:
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1
 				jobs.erase(id)
-	brass += made
 	return made
 
 func cost(i: int) -> int:
+	if i == 0 and levels[0] == 1: return 13
+	if i == 1 and not levels[1]: return 38
 	return roundi(COSTS[i] * pow(1.85, levels[i]))
 
 func available(i: int) -> bool:
@@ -285,8 +328,10 @@ func rewind() -> void:
 		rewinds += 1
 		if complete(5): suns += 1
 		jobs.clear()
+		cancel_order()
 		couplings.fill(0)
 		shafts.fill(0.0)
+		for pair in turns: pair.fill(0.0)
 		crank = 0
 		reserve = 0
 		brass = 0
@@ -297,9 +342,11 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
+const SAVE_KEYS = ["order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","input_angle","output_angle"]
+
 func save_game() -> Error:
 	var cfg := ConfigFile.new()
-	for key in ["brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","shafts","crank","input_angle","output_angle"]:
+	for key in SAVE_KEYS:
 		cfg.set_value("town",key,get(key))
 	cfg.set_value("town","time",Time.get_unix_time_from_system())
 	var err := cfg.save(SAVE + ".tmp")
@@ -311,7 +358,7 @@ func restore() -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) != OK:
 		return 0
-	for key in ["brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","shafts","crank","input_angle","output_angle"]:
+	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
 	if not cfg.has_section_key("town","projects"):
 		# Preserve districts already restored by pre-0.4 saves.
@@ -320,5 +367,12 @@ func restore() -> float:
 	if not cfg.has_section_key("town","couplings"):
 		for i in projects.size():
 			if projects[i] or jobs.has(i+4): couplings[i] = 1
+	if order and (order<1 or order>5 or not region_open(order) or complete(order)
+			or jobs.has(order+3) or ordered_slot not in [1,2]):
+		cancel_order()
+	if not cfg.has_section_key("town","turns"):
+		for i in shafts.size():
+			var slot: int = maxi(1,couplings[i])
+			turns[i][slot-1] = shafts[i]/gearing(slot)
 	var now := Time.get_unix_time_from_system()
 	return advance(clampf(now - cfg.get_value("town","time",now),0,28800))

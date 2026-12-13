@@ -24,13 +24,13 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 
 - Turn the front crank clockwise. One full turn pays for the first Gearmill. You can also tap the crank or press **Space** six times.
 - Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. **Tab** opens the book for prices, forecasts and direct purchases.
-- Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring. The spring adds 14% motor torque while charged and holds at most twelve seconds. Extra turns at capacity slip.
+- Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. Extra turns at capacity slip.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag away from the winding gear to orbit, right-drag to pan, and scroll, pinch or press **+ / −** to zoom. Press **R** to return to the overview.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Your selection is saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
-- The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead.
+- The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead. Each sun also permanently reduces the number of turns required for future projects.
 
 The game saves every five seconds and after purchases. It grants up to eight hours of offline earnings. The save is `user://kingdom.cfg`, normally under `~/Library/Application Support/Godot/app_userdata/Clockhaven/` on macOS or `~/.local/share/godot/app_userdata/Clockhaven/` on Linux.
 
@@ -42,7 +42,9 @@ The overlay updates five times per second using up to 240 completed frame interv
 
 ## Sky districts
 
-Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Drag the glowing bridge hub to one of the two gear pairs to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
+Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Drag the glowing bridge hub to one of the two gear pairs to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
+
+Fit the gears early to plan a project. One plan may wait for funding. You can spend freely until the lift automatically engages at its listed price. Pull back to the hub or press **0** to cancel. Planning another lift replaces the earlier plan. The plan also works offline.
 
 Drag to the other pair to shift a running lift. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
@@ -55,6 +57,16 @@ The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of s
 A 28-tooth winding wheel drives a 14-tooth pinion. Its shaft carries an interchangeable 18-to-18 or 24-to-12 pair. Both sets use a 0.08-unit module and 1.44-unit shaft spacing. Each external mesh reverses rotation. The rendered driving teeth use sampled involute profiles with a 25° pressure angle and a small clearance.
 
 The model uses ideal gears and a lumped flywheel. The selected output-to-input speed ratio is `r`. Output speed scales by `r` and available torque by `1/r`. The clutch matches shaft speeds when shifting. The Gearmill sets stall torque. Workshops add viscous drag. Reflected drag and inertia both scale with `r²`. The integrator solves the linear torque-speed equation analytically between inputs and pays brass per output revolution, including during offline time. A starter spring powers the very first Gearmill. The 18-tooth output pinion drives the central 40-tooth wheel. District gear pairs share a center distance and use 16 and 24 teeth. Each winch adds viscous drag reflected by its local ratio squared until its drum turns through its required angle. The simulation splits long time steps at each completion so that the new load and yield apply for the remaining time. The UI shows torque delivered to the load. Decorative mechanisms take their timing from the simulation. They do not each contribute an independent mechanical load.
+
+## Inspection and pacing
+
+[Progression notes](PROGRESSION.md) cover the resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. It saves the same camera poses for review in the **inspection** artifact. To repeat on a graphical display with the imported project, run
+
+```sh
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd
+```
+
+For numerical checks alone, omit the environment variable and add `--headless`. The inspection uses seeded states and leaves your save untouched. The separate route test starts with zero brass and uses pointer events.
 
 ## Export from Linux
 

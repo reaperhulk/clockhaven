@@ -41,10 +41,19 @@ jobs:
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
+      - name: Publish camera checks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: inspection
+          path: ${{ runner.temp }}/inspection/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Export, smoke-test and package Linux
         run: |
           mkdir -p builds

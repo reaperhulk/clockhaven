@@ -17,7 +17,7 @@ func build(map, dock, region):
 			[-0.61,1.32,0.75,NIGHT,2.58],[-0.19,2.62,0.11,GOLD,2.62],
 			[-0.06,2.56,0.16,paint,2.56],[0.04,2.28,0.09,NIGHT,2.28]]:
 		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
-	var crown = map.spin(dock,-UP*0.38,UP,0.13)
+	var crown = map.spin(dock,-UP*0.38,UP,-12.0/72)
 	var rim := Metal.new()
 	rim.rim(2.63,72,0.2,c.BRASS)
 	rim.ring(2.34,2.42,0.46,0.045,c.EDGE,96)
@@ -53,8 +53,8 @@ func forge(map,dock):
 	var stage = map.tier(dock,3)
 	var axle = c.group(stage,UP*1.99)
 	axle.rotation.z = PI/2
-	c.drum(axle,Vector3.ZERO,0.17,3.44,GOLD)
-	var rotor = map.spin(axle,Vector3.ZERO,UP,0.39)
+	c.drum(axle,Vector3.ZERO,0.17,4.48,GOLD)
+	var rotor = map.spin(axle,Vector3.ZERO,UP,-12.0/24)
 	for side in [-1,1]:
 		var rim := Metal.new()
 		rim.ring(1.34,1.51,side*0.73,0.105,c.BRASS)
@@ -69,13 +69,13 @@ func forge(map,dock):
 	Batch.bake(rotor)
 	var coupling = map.tier(dock,3)
 	for side in [-1,1]:
-		var shaft = c.group(coupling,Vector3(side*1.99,1.99,0))
+		var shaft = c.group(coupling,Vector3(side*2.24,1.99,0))
 		shaft.rotation.z = PI/2
 		# In the local XZ plane the small pinion sits directly below the wheel.
 		var phase: float = c.mesh_phase(-PI/2,0,24,12)
-		c.gear(shaft,Vector3.ZERO,0.72,24,false,0.39*0.55,0,c.BRASS,true)
+		c.gear(shaft,Vector3.ZERO,0.72,24,false,-12.0/24,0,c.BRASS,true)
 		c.gears.back().append(2)
-		c.gear(shaft,Vector3(-1.08,0,0),0.36,12,false,-0.78*0.55,phase,c.COPPER,true)
+		c.gear(shaft,Vector3(-1.08,0,0),0.36,12,false,1.0,phase,c.COPPER,true)
 		c.gears.back().append(2)
 
 func balloon(map,parent,pos,paint,size):
@@ -124,7 +124,7 @@ func harbor(map,dock):
 	for i in 3: balloon(map,silk,c.ring_point(PI/3+TAU*i/3,1.74,2.62),"c35a31",0.61)
 	var fleet = map.tier(dock,4)
 	var axis = c.group(fleet,UP*3.81)
-	var orbit = map.spin(axis,Vector3.ZERO,UP,-0.26)
+	var orbit = map.spin(axis,Vector3.ZERO,UP,-12.0/72)
 	for i in 3:
 		balloon(map,orbit,c.ring_point(TAU*i/3,2.45,i*0.52),PLUM if i%2 else BLUE,0.55)
 	Batch.bake(orbit)
@@ -140,7 +140,7 @@ func meridian(map,dock):
 		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
 	var dial = map.tier(dock,5)
 	var pivot = c.group(dial,UP*1.65)
-	var face = map.spin(pivot,Vector3.ZERO,UP,0.17)
+	var face = map.spin(pivot,Vector3.ZERO,UP,-12.0/60)
 	var zodiac := Metal.new()
 	zodiac.rim(2.31,60,0.2,c.BRASS)
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
@@ -152,7 +152,7 @@ func meridian(map,dock):
 		var axis = c.group(rings,UP*4.01)
 		axis.rotation.x = 0.7+i*0.39
 		axis.rotation.z = -0.65+i*0.73
-		var band = map.spin(axis,Vector3.ZERO,UP,(-1 if i%2 else 1)*(0.28+0.14*i))
+		var band = map.spin(axis,Vector3.ZERO,UP,[-12.0/60,12.0/48,-12.0/36][i])
 		var radius := 1.45+0.31*i
 		var trim := Metal.new()
 		trim.ring(radius,radius+0.11,0,0.13,c.BRASS,96)

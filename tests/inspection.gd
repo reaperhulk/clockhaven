@@ -1,0 +1,141 @@
+extends SceneTree
+## A deterministic set of camera, pointer and shaft probes. Set CAPTURE_DIR
+## on a graphical display to save the same poses used for the assertions.
+const State = preload("res://kingdom.gd")
+var game
+var output := OS.get_environment("CAPTURE_DIR")
+var peak_hz := 0.0
+
+func _initialize():
+	call_deferred("run")
+
+func capture(title: String):
+	game.update_camera()
+	if output.is_empty(): return
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var err := root.get_texture().get_image().save_png(output.path_join(title+".png"))
+	assert(err == OK)
+
+func near(actual: float, expected: float):
+	assert(absf(wrapf(actual-expected,-PI,PI)) < 0.00002, "angle %f expected %f" % [actual,expected])
+
+func check_motion(region: int, slot: int, dt: float):
+	var s = game.state
+	var line = game.island.districts.lines[region]
+	var before: float = s.output_angle
+	var start: float = s.shafts[region-1]
+	var driver := []
+	var driven := []
+	for pair in line.wheels:
+		driver.append(pair[0].rotation.y)
+		driven.append(pair[1].rotation.y)
+	var drum: float = game.island.cranks[region+3].rotation.y
+	game._process(dt)
+	var travel: float = s.output_angle-before
+	near(game.island.distribution.rotation.y,s.output_angle*18.0/144)
+	near(line.head.rotation.y,s.output_angle)
+	near(game.island.cranks[region+3].rotation.y-drum,-travel*s.gearing(slot))
+	near(s.shafts[region-1]-start,travel*s.gearing(slot))
+	for j in 2:
+		var pair = line.wheels[j]
+		var delta: float = travel if slot == j+1 else 0.0
+		near(pair[0].rotation.y-driver[j],delta)
+		near(pair[1].rotation.y-driven[j],-delta*s.gearing(j+1))
+		peak_hz = maxf(peak_hz,delta*s.LOCAL[j].x/(TAU*dt))
+
+# Ray-test real triangles, including merged static batches. Only geometry
+# in front of the selected hardware can mask it. Ignore billboard glows.
+func obscured(node: Node, start: Vector3, end: Vector3) -> bool:
+	if node is Node3D and not node.visible: return false
+	if node is MeshInstance3D and not node.mesh is QuadMesh:
+		var inverse: Transform3D = node.global_transform.affine_inverse()
+		var a := inverse*start
+		var b := inverse*end
+		if node.get_aabb().intersects_segment(a,b) != null:
+			var faces: PackedVector3Array = node.mesh.get_faces()
+			for j in range(0,faces.size(),3):
+				if Geometry3D.segment_intersects_triangle(a,b,faces[j],faces[j+1],faces[j+2]) != null:
+					print("Occluder ",node.get_path())
+					return true
+	for child in node.get_children():
+		if obscured(child,start,end): return true
+	return false
+
+func visit(i: int):
+	game.fly_to(i)
+	game.flight.custom_step(5)
+	var line = game.island.districts.lines[i]
+	for p in [line.origin]+line.ports:
+		var screen: Vector2 = game.screen_point(p)
+		var ray: Vector3 = game.camera.basis.z
+		assert(not obscured(game.island,p+ray*24,p+ray*0.34),"Blocked %d at %s" % [i,screen])
+		assert(Rect2(50,138,1180,537).has_point(screen))
+	for j in 2:
+		assert(game.port_at(game.screen_point(line.ports[j])) == j+1)
+		var pair = line.wheels[j]
+		assert(is_equal_approx(pair[0].position.distance_to(pair[1].position),0.76))
+		var center = game.Districts.location(i)
+		var edge := 2.1 if i<3 else 2.62
+		assert((line.ports[j]-center).slide(Vector3.UP).length() > edge+0.55)
+		assert(line.bearings[j].y+0.142 < pair[0].position.y-0.053)
+	assert(line.wheels[0][0].position.distance_to(line.wheels[1][0].position)>0.84)
+
+func run():
+	if output:
+		assert(DisplayServer.get_name()!="headless")
+		DirAccess.make_dir_recursive_absolute(output)
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	game._process(0.1)
+	await capture("bench")
+	s.levels = [3,1,0,0]
+	game.island.populate(s)
+	game.act("home")
+	game._process(0.1)
+	await capture("first-bridge")
+	visit(1)
+	game.build_project(0,2)
+	assert(s.order==1 and s.jobs.is_empty())
+	game._process(1)
+	await capture("plan")
+	game.uncouple()
+	assert(not s.order)
+	s.brass = 1000000
+	game.build_project(0,1)
+	game._process(0.01)
+	var step := 0
+	for slot in [1,2,0,1,2]:
+		if slot: game.build_project(0,slot)
+		else: game.uncouple()
+		s.shift(slot==2)
+		s.wind()
+		for j in 36:
+			check_motion(1,slot,[1.0/30,1.0/60,1.0/144][j%3])
+		step += 1
+		if step>=3: await capture("lift-%d" % slot)
+	game._process(80)
+	s.levels = [5,5,5,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings = [1,2,1,2,1]
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	await capture("kingdom")
+	game.automatic = false
+	game.pitch = 1.46
+	game.zoom = 16
+	game.focus = Vector3.ZERO
+	await capture("plate")
+	for i in range(1,6):
+		visit(i)
+		game._process(0.33)
+		await capture(s.REGIONS[i])
+	print("Peak sampled clutch tooth frequency ",peak_hz," Hz")
+	assert(peak_hz < 30)
+	print("PASS: projected mounts, clutch clearances and rendered shaft travel across shifts")
+	quit()

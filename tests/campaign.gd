@@ -73,7 +73,38 @@ func hammer(hz: int) -> float:
 				paid = s.buy(id) if id<4 else s.invest(id-3,s.projects[id-4])
 	return float(ticks)/hz
 
+func orders():
+	var a := State.new()
+	var b := State.new()
+	for s in [a,b]:
+		assert(not s.stage(1,1))
+		s.levels = [3,2,0,0]
+		assert(s.stage(1,1) and s.stage(1,2))
+		assert(s.order_price()==175 and s.brass==0)
+		s.cancel_order()
+		s.wind()
+		s.advance(1)
+		assert(not s.order and s.jobs.is_empty())
+		assert(s.hoist_speed(1,2)>s.hoist_speed(1,1))
+		assert(s.stage(1,2))
+	# Resolve the purchase inside the tick, with a spring running out
+	# and the new lift completing before a single offline jump ends.
+	a.advance(75)
+	for i in 4500: b.advance(1.0/60)
+	assert(a.projects==b.projects and a.projects[0]==1 and not a.order)
+	assert(absf(a.brass-b.brass)<0.00001)
+	assert(absf(a.turns[0][1]-b.turns[0][1])<0.00001)
+	a.projects[0]=2
+	assert(a.hoist_speed(1,1)>a.hoist_speed(1,2))
+	a.projects[0]=3
+	assert(a.wind() and a.reserve==4)
+	a.levels = [5,5,5,1]
+	a.projects = [3,3,4,4,4]
+	a.rewind()
+	assert(a.work_factor()<1 and not a.order and not a.turns[0][1])
+
 func _initialize():
+	orders()
 	var repeated := State.new()
 	for j in 1000: repeated.wind()
 	assert(repeated.brass == 12 and repeated.buy(0))

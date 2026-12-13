@@ -24,9 +24,9 @@ void fragment() {
 	float footprint = length(fwidth(local_point));
 	float wear = mix(grain(floor(local_point*42.0)),0.5,smoothstep(0.012,0.055,footprint));
 	float fleck = mix(grain(floor(local_point*130.0)),0.5,smoothstep(0.004,0.02,footprint));
-	float bands = sin(local_point.y*73.0+sin(local_point.z*9.0));
-	ALBEDO = base*(0.806 + 0.14*wear + 0.08*fleck + 0.035*bands);
-	ROUGHNESS = 0.56 - 0.24*finish + 0.16*wear;
+	float bands = sin(local_point.y*73.0+sin(local_point.z*9.0))*(1.0-smoothstep(0.018,0.05,footprint));
+	ALBEDO = base*(0.858 + 0.085*wear + 0.05*fleck + 0.023*bands);
+	ROUGHNESS = 0.59 - 0.32*finish + 0.08*wear;
 	SPECULAR = 0.13 + finish*0.47;
-	METALLIC = finish*0.21;
+	METALLIC = finish*0.25;
 }

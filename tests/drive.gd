@@ -7,7 +7,7 @@ const Metal = preload("res://metalwork.gd")
 func _initialize():
 	# For each external mesh a tooth center must meet a gap, even when
 	# direction changes and the line of centers is oblique.
-	for teeth in State.PAIRS + State.LOCAL + [Vector2i(18,40),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(12,18)]:
+	for teeth in State.PAIRS + State.LOCAL + [Vector2i(32,12),Vector2i(18,40),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(12,18)]:
 		check_clearance(teeth)
 		for angle in [PI,1.78,-1.72]:
 			var initial := 0.73

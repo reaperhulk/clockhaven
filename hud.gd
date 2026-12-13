@@ -86,7 +86,7 @@ func fittings(s):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
 	var source: Vector2 = game.screen_point(line.origin)
-	var selected: int = s.couplings[region-1]
+	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
 	var pulse := 2.0*sin(Time.get_ticks_msec()*0.005)
 	ring(source,27+pulse,GOLD)
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
@@ -96,13 +96,15 @@ func fittings(s):
 		if not game.connected_drag and not selected:
 			draw_dashed_line(source,tip,Color("ffdb8777"),2.0,7.0,true,true)
 		ring(tip,maxf(22,425/game.zoom),tint)
-		var x := tip.x + (-158 if tip.x < source.x else 39)
+		var x := tip.x + (-195 if tip.x < source.x else 53)
 		var y := tip.y-24
 		if y < 109 or y > 650: continue
-		draw_line(tip,Vector2(x+59,y+22),tint,1.5,true)
-		panel(x,y,119,52,INK,tint,12)
-		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,119)
-		label(x,y+40,"%.1f rpm" % (s.hoist_speed(region,i+1)*60/TAU),14,WHITE,false,119)
+		draw_line(tip,Vector2(x+71,y+22),tint,1.5,true)
+		panel(x,y,142,54,INK,tint,12)
+		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
+		var speed: float = s.hoist_speed(region,i+1)
+		var left: float = s.jobs[region+3].left if s.jobs.has(region+3) else s.LIFTS[region-1][s.projects[region-1]][0]*s.work_factor()
+		label(x,y+41,"%.1f rpm  ·  ~%ds" % [speed*60/TAU,ceili(left/speed)],14,WHITE,false,142)
 
 func world():
 	var s = game.state
@@ -147,7 +149,7 @@ func world():
 				if s.region_open(i) and (not s.complete(i) or mouse.distance_to(game.screen_point(game.region_point(i))) < 1700/game.zoom):
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
-					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else s.REGIONS[i],"visit"+str(i),true)
+					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true)
 			if ready and not game.placing:
 				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 		elif not s.complete(game.region):
@@ -185,12 +187,19 @@ func world():
 		if not s.jobs.has(k+4):
 			var price: int = s.PROJECT_COSTS[k][s.projects[k]]
 			goal = "%s   •   %d brass" % [s.PROJECTS[k][s.projects[k]],price]
-			help = "Drag the glowing hub to a gear pair   •   1 or 2"
+			if s.order == game.region:
+				goal = "Planned   •   "+goal
+				help = "Starts when funded   •   Pull back to cancel or press 0"
+			else:
+				var benefit: String = ["+15% base yield","+15% base yield","+3 N·m drive","+35% trade","+50% solar"][k]
+				if k==0 and s.projects[k]==2: benefit = "Double winding"
+				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.order else "Plan")
+				help = "%s   •   %s by dragging hub to gears" % [benefit,verb]
 		else:
 			if not s.couplings[k]:
 				help = "Paused   •   Drag from the hub to reconnect"
 			else:
-				help = "Drag to swap   •   Pull the gear back to the hub to pause"
+				help = "Swap gears or pull back to pause   •   "+("X to shift" if (s.steady_speed(true)*2>s.steady_speed(false))==s.drive else "X for more speed")
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
@@ -295,8 +304,9 @@ func _draw():
 		draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
 		panel(370,260,540,280,INK,GOLD,20)
 		label(370,322,"The Great Rewind",37,GOLD,true,540)
-		label(370,371,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
-		label(370,405,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+(2.0 if s.complete(5) else 0.5))],19,MINT,false,540)
+		label(370,359,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
+		label(370,384,"Sun earned   •   Faster lifts next era" if s.complete(5) else "Finish Meridian first for faster lifts and +2 instead",15,GOLD,false,540)
+		label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+(2.0 if s.complete(5) else 0.5))],19,MINT,false,540)
 		panel(415,448,210,54,PANEL,EDGE,12,"no")
 		panel(655,448,210,54,GOLD,WHITE,12,"yes")
 		label(415,482,"Keep playing",18,WHITE,false,210)

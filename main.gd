@@ -107,7 +107,7 @@ const SHOTS = [
 	[Vector3(-2.08,1.83,-1.35), -0.79, 7.0, 0.42],
 	[Vector3(0,3.76,-0.3), 0.16, 5.9, 0.24],
 	[Vector3(2.55,2.31,0.23), 0.83, 8.7, 0.58],
-	[HOME, 0.0, 14.0, 0.588]
+	[HOME, 0.0, 14.0, 0.68]
 ]
 
 func plan_route():
@@ -118,13 +118,13 @@ func plan_route():
 	if state.levels[1]: route.append(SHOTS[4])
 	var stage = island.districts.stage
 	if stage & Districts.EAST:
-		route.append([Vector3(7.7,3.55,-3.62),0.28,6.85,0.36])
+		route.append([region_point(2)+Vector3.UP*0.8,0.28,6.85,0.36])
 	if stage & Districts.WEST:
 		route.append([Vector3(0,2,0),0.05,14.8,0.73])
-		route.append([Vector3(-7.7,3.58,-3.62),-0.44,7.25,0.39])
+		route.append([region_point(1)+Vector3.UP*0.8,-0.44,7.25,0.39])
 	for i in range(3,6):
 		if state.region_open(i): route.append([region_point(i),-0.37 if i == 3 else 0.26,9.4,0.42])
-	route.append([center_point(),0.0,overview(),0.588])
+	route.append([center_point(),0.0,overview(),0.68])
 
 func tour(delta):
 	tour_time += delta
@@ -159,7 +159,7 @@ var display := preload("res://display_settings.gd").new()
 var ledger := false
 var region := 0
 var focus := Vector3.ZERO
-var pitch := 0.588
+var pitch := 0.68
 var flight: Tween
 var winding := false
 var wheel_angle := 0.0
@@ -221,14 +221,14 @@ func update_drag(p: Vector2):
 var moved := false
 
 func overview() -> float:
-	if state.region_open(5): return 27.0 if ledger else 24.2
-	if state.region_open(3): return 24.5 if ledger else 19.7
+	if state.region_open(5): return 30.0 if ledger else 26.4
+	if state.region_open(3): return 27.0 if ledger else 21.2
 	if not state.levels[0] and not state.jobs.has(0): return 8.1
 	if not island.districts.stage: return 12.0 if not state.levels[1] else 13.7
-	return 19.5 if ledger else 16.5
+	return 24.5 if ledger else 18.9
 
 func center_point() -> Vector3:
-	if state.region_open(5): return Vector3(0,2.44,-2.53)
+	if state.region_open(5): return Vector3(0,3.02,-2.66)
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
 	return HOME if state.levels[2] else Vector3(0,0.2,0)
 
@@ -238,7 +238,7 @@ func region_point(index: int) -> Vector3:
 func reset_view():
 	zoom = overview()
 	focus = center_point()
-	pitch = 0.86 if not state.levels[0] and not state.jobs.has(0) else 0.588
+	pitch = 0.86 if not state.levels[0] and not state.jobs.has(0) else 0.68
 	yaw = 0.0
 	region = 0
 
@@ -258,16 +258,16 @@ func fly_to(index: int, hold := 0.0):
 	if hold > 0: flight.tween_interval(hold)
 	flight.tween_property(self,"zoom",overview(),0.85)
 	flight.parallel().tween_property(self,"focus",center_point(),0.85)
-	flight.parallel().tween_property(self,"pitch",0.588,0.85)
+	flight.parallel().tween_property(self,"pitch",0.68,0.85)
 	flight.parallel().tween_property(self,"yaw",0.0,0.85)
 	if index:
 		flight.tween_interval(0.42)
 		var line = island.districts.lines[index]
-		var view: Vector3 = region_point(index).lerp(line.origin,0.42)
+		var view: Vector3 = region_point(index).lerp(line.origin,0.29)
 		flight.tween_property(self,"focus",view,1.1)
-		flight.parallel().tween_property(self,"zoom",8.8 if index<=2 else (12.7 if index==5 else 10.8),1.1)
-		flight.parallel().tween_property(self,"pitch",1.29 if index==5 else 0.89,1.1)
-		flight.parallel().tween_property(self,"yaw",atan2(-line.axis.x,-line.axis.z),1.1)
+		flight.parallel().tween_property(self,"zoom",[0,11.65,10.2,10.4,11.8,14.6][index],1.1)
+		flight.parallel().tween_property(self,"pitch",[0,0.90,0.85,0.85,0.87,1.14][index],1.1)
+		flight.parallel().tween_property(self,"yaw",atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index],1.1)
 	flight.tween_callback(update_camera)
 
 func update_camera(target := Vector3.INF, angle := -1.0):
@@ -297,7 +297,7 @@ func on_knob(p: Vector2) -> bool:
 	return p.distance_to(screen_point(pos)) < maxf(10,145/zoom)
 
 func wheel_vector(p: Vector2) -> Vector2:
-	var center := screen_point(Vector3(0,0.61 if holding_knob else 0.24,4.34))
+	var center := screen_point(Vector3(0,0.63 if holding_knob else 0.24,4.34))
 	return (p-center)/Vector2(1.0,sin(pitch))
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
@@ -315,11 +315,17 @@ func change_zoom(factor: float, point := Vector2(-1,-1)):
 func quote_shortfall(price: int):
 	var need := ceili(price-state.brass)
 	var rate := state.forecast(state.drive)
-	var hint := "%d winds" % ceili(need/state.wind_value()) if rate == 0 else "about %d s" % ceili(need/rate)
+	var hint := "Mill starting"
+	if rate > 0: hint = "about %d s" % ceili(need/rate)
+	elif state.starting(): hint = "%d winds" % ceili(need/state.wind_value())
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
-	if region and state.uncouple(region):
+	if region and state.order == region:
+		state.cancel_order()
+		hud.notify("Plan removed   •   No brass spent")
+		save()
+	elif region and state.uncouple(region):
 		chime(247)
 		hud.notify("Lift paused   •   Load released")
 		save()
@@ -328,14 +334,20 @@ func build_project(step: int, slot := 1):
 	if not region or state.complete(region): return
 	if state.jobs.has(region+3):
 		if state.fit(region,slot):
+			hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
 			chime(392)
 			save()
 		return
 	if not state.invest(region,step,slot):
 		var cost: int = state.PROJECT_COSTS[region-1][state.projects[region-1]]
-		quote_shortfall(cost)
+		if state.brass < cost and step == state.projects[region-1]:
+			var replaced: bool = state.order != 0 and state.order != region
+			if state.stage(region,slot):
+				hud.notify("Previous plan replaced" if replaced else "Fitted   •   Starts automatically when funded")
+				save()
 		return
 	island.sync_sections(state)
+	hud.notify(state.job_name(region+3)+" engaged")
 	chime(330,0.32)
 	save()
 
@@ -397,7 +409,12 @@ func _process(delta):
 		hud.tick(delta)
 		return
 	var before := state.jobs.keys()
+	var planned := state.order
 	state.advance(delta)
+	if planned and not state.order:
+		before.append(planned+3)
+		hud.notify("Funded   •   "+state.REGIONS[planned]+" engaged")
+		save()
 	if before.size() != state.jobs.size(): finish_builds(before)
 	island.tick(delta,state)
 	countdown -= delta
@@ -615,7 +632,7 @@ func _input(event):
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
 						var slot := port_at(start)
-						releasing = state.jobs.has(region+3) and slot!=0 and slot==state.couplings[region-1]
+						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
 						if releasing or start.distance_to(hub)<maxf(30,405/zoom):
 							connected_drag = region
 							update_drag(start)

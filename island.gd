@@ -109,6 +109,9 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	m.ring(r*0.07,r*0.28,0,h*1.6,tint,24)
 	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,24)
 	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,12)
+	# A single enamel index makes the true rotation readable even
+	# when identical spokes advance by a full period between frames.
+	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
 	m.attach(wheel,metal)
 	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
@@ -121,6 +124,18 @@ var mesh_offset := 0.0
 
 static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
 	return angle+PI-(PI-(angle-phase)*from)/to
+
+# Thin toothed races leave the building core and columns clear.
+func race_gear(parent, pos, radius: float, teeth: int, speed: float, tint: Color):
+	var rotor := group(parent,pos)
+	rotor.set_meta("joint",true)
+	var rim := Metalwork.new()
+	rim.rim(radius,teeth,0.12,tint)
+	var bore := radius*(1.0-3.65/teeth)
+	rim.ring(bore,bore+0.04,0.06,0.036,EDGE,teeth*2)
+	rim.bar(0,bore,radius,0.075,0.081,0.021,Color("58eee1"))
+	rim.attach(rotor,metal)
+	gears.append([rotor,speed,0.0,false])
 
 func gearbox(parent, origin):
 	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
@@ -186,14 +201,14 @@ func landscape():
 	for i in 34:
 		var a := rng.randf_range(1.95,4.6)
 		var p := ring_point(a,rng.randf_range(4.25,5.4))
-		if p.x > 2.3 and p.z > -4.1:
+		if absf(p.x)>1.9 or absf(p.x)<0.82 or p.length()>4.76:
 			continue
 		var h := rng.randf_range(0.45,1.65)
 		drum(deck,p+UP*(h/2-0.1),0.56,h,"49616b",0.01,5)
 		drum(deck,p+UP*(h*0.83-0.1),0.19,h*0.34,"c1bda3",0,5)
 
 func path_point(a, y) -> Vector3:
-	return ring_point(a,6.03,y)
+	return ring_point(a,5.94,y-1.96)
 
 var bench: Node3D
 var deck: Node3D
@@ -215,6 +230,9 @@ func add_feed(source: Vector3, end: Vector3, region: int):
 		m.bar(a,0.04,0.112,0.074,0.0,length,BRASS if j%2 else COPPER)
 	for f in [-0.43,0,0.43]:
 		m.ring(0,0.142,length*f,0.115,EDGE,16)
+	# Permanent bearings sit on either side of the running shaft.
+	for f in [-0.31,0.31]:
+		m.ring(0.04,0.129,length*f,0.042,STEEL,12)
 	var shell := m.attach(axle,metal)
 	shell.position.z = length/2
 	shell.rotation.x = PI/2
@@ -269,13 +287,13 @@ func terrain():
 	quarter(village,2)
 	var movement := group(self,Vector3.ZERO)
 	var origin := Vector3(0,0.16,4.34)
-	handle = group(movement,origin+UP*0.2)
+	handle = group(movement,origin+UP*0.22)
 	handle.set_meta("joint",true)
-	box(handle,Vector3(0.49,0,0),Vector3(1.06,0.085,0.145),BRONZE)
+	box(handle,Vector3(0.49,0.08,0),Vector3(1.06,0.085,0.145),BRONZE)
 	drum(handle,Vector3(0.99,0.11,0),0.15,0.25,DARK)
 	drum(handle,Vector3(0.99,0.25,0),0.158,0.07,LIT)
 	Batch.bake(handle)
-	distribution = group(deck,UP*0.07)
+	distribution = group(deck,-UP*0.045)
 	distribution.set_meta("joint",true)
 	var race := Metalwork.new()
 	race.ring(5.29,5.52,0,0.08,INK,144)
@@ -293,9 +311,9 @@ func terrain():
 	var pitch := (output.z-core.z)/58.0
 	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
 	gear(socket,UP*0.20,40*pitch,40,false,18.0/40,mesh_phase(PI,0,18,40),COPPER,true)
-	var paths := [core,Transmission.PLOTS[2],Transmission.PLOTS[0],Transmission.PLOTS[1],core]
-	for i in 3:
-		var terminal: Vector3 = Transmission.PLOTS[i]+UP*0.19
+	var paths := [Vector3(-3.27,0,-2.25),Transmission.PLOTS[2],Transmission.PLOTS[0],Transmission.PLOTS[1],core]
+	for i in 4:
+		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else paths[0])+UP*0.19
 		var bearing := (terminal-core).normalized()
 		add_feed(core+bearing*1.64,terminal-bearing*0.86,0)
 		drum(deck,terminal-UP*0.09,0.44,0.19,BRONZE,-1,16)
@@ -303,18 +321,16 @@ func terrain():
 	for i in 5:
 		var point: Vector3 = paths[i]
 		point.y = 0.19
-		var out: Vector3 = districts.location(i+1).slide(UP).normalized()*5.83 + UP*0.34
-		var start := point+(out-point).normalized()*minf(point.distance_to(out)*0.57,1.67 if point==core else 0.91)
+		var out: Vector3 = districts.location(i+1).slide(UP).normalized()*6.04 + UP*0.34
+		var start := point+(out-point).normalized()*minf(point.distance_to(out)*0.57,1.67 if point==core else 1.28)
 		add_feed(start,out,i+1)
 	gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
 		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.72*sign_x,16,BRASS]])
 	gearbox(movement,origin)
 	for x in [-1,1]:
-		var p := Vector3(3.47*x,0.14,-0.44)
-		gear(deck,p,0.65,16,false,1.25)
-		for j in 3:
-			spire(village,Vector3(x*(4.84+j*0.17),-0.1,-1.63+j*0.67),0.73+j*0.32,0.24)
+		for j in 2:
+			spire(village,Vector3(x*4.81,-0.1,-1.28+j*0.69),0.73+j*0.32,0.18)
 		for z in [0.5,2.25]:
 			var lamp := Vector3(x*1.18,0,z)
 			drum(deck,lamp+UP*0.48,0.06,0.96,DARK)
@@ -327,15 +343,18 @@ func terrain():
 		var tangent := path_point(a+0.01,0.21)-p
 		box(deck,p,Vector3(tangent.length()*8.3,0.068,0.245),"9d623b" if i%4 else GOLD).rotation.y = atan2(-tangent.z,tangent.x)
 		if i%4 == 0:
-			drum(deck,p-UP*0.11,0.06,0.22,BRONZE,-1,8)
+			var brace := p.slide(UP).normalized()*0.32
+			drum(deck,p+UP*0.4-brace,0.06,0.87,BRONZE,-1,8)
+			box(deck,p-brace*0.5-UP*0.06,Vector3(0.084,0.072,0.42),GOLD).rotation.y=a
 
 	Batch.bake(deck)
 	Batch.bake(village)
 	Batch.bake(wings)
 
 func tower(pos):
-	var base := group(self,pos)
-	citadel = base
+	var support := group(self,pos)
+	citadel = support
+	var base := group(support,UP*0.64)
 	citadel.set_meta("joint",true)
 	for layer in [[0.17,1.87,0.35,DARK],[0.36,1.72,0.09,GOLD],[0.48,1.58,0.18,BRONZE],[1.51,0.85,2.1,DARK],[2.56,1.62,0.17,ROOF],[2.72,1.57,0.11,GOLD],[3.82,1.26,2.1,DARK],[4.93,1.55,0.15,BRONZE]]:
 		if layer[0] < 3.0:
@@ -347,9 +366,9 @@ func tower(pos):
 		for y in [0.59,0.78,2.28,2.48]:
 			drum(col,UP*y,0.14,0.13,GOLD,-1,8)
 		drum(base,ring_point(a+PI/12,0.86,1.5),0.065,1.6,LIT,-1,6)
-	gear(base,UP*0.74,1.64,44,false,0.35,0,COPPER)
-	gear(base,UP*2.36,1.63,44,false,-0.35)
-	pendulum = group(base,Vector3(0,2.38,1.56))
+	race_gear(base,UP*0.74,1.71,44,18.0/44,COPPER)
+	race_gear(base,UP*2.36,1.71,44,-18.0/44,BRASS)
+	pendulum = group(base,Vector3(0,2.38,1.94))
 	pendulum.set_meta("joint",true)
 	drum(pendulum,-UP*0.55,0.042,1.17,GOLD)
 	gear(pendulum,-UP*1.1,0.38,16,true)
@@ -390,7 +409,7 @@ func tower(pos):
 		drum(dial,UP*0.45,0.13,0.08,RED)
 		var p := ring_point(i*PI/2+PI/4,1.46)
 		spire(upper,p+UP*2.62,2.61,0.237)
-		spire(upper,p*1.26,2.0,0.28)
+		spire(base,p*1.26,1.65,0.23)
 	roof = group(upper,Vector3.ZERO)
 	roof.set_meta("joint",true)
 	for i in 3:
@@ -399,6 +418,7 @@ func tower(pos):
 	spire(roof,UP*5.94,0.65,0.36)
 	for i in 8:
 		spire(roof,ring_point(i*PI/4,0.89,5.2),0.62,0.126)
+	drum(roof,UP*7.13,0.033,1.19,GOLD)
 	box(roof,Vector3(0.4,7.55,0),Vector3(0.78,0.29,0.04),RED)
 
 	Batch.bake(roof)
@@ -430,14 +450,14 @@ func workshop(i, level, pos):
 	if i == 3:
 		if level:
 			for j in 12:
-				drum(root,ring_point(j*TAU/12,1.6,4.98),0.12,0.36,LIT,0,6)
-			gear(root,UP*5.12,1.75,44)
+				drum(root,ring_point(j*TAU/12,1.54,5.46),0.071,0.36,LIT,0,6)
+			race_gear(root,UP*5.51,1.79,44,18.0/44,BRASS)
 		return
 	drum(root,UP*0.11,1.43,0.22,BRONZE,-1,12)
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
 	if not level:
 		drum(root,UP*0.31,1.13,0.04,DARK,-1,12)
-		gear(root,UP*0.44,0.95,26,false,0.34,0,STEEL)
+		gear(root,UP*0.44,0.95,26,false,18.0/26,0,STEEL)
 		for j in 8:
 			drum(root,ring_point(j*PI/4,1.19,0.37),0.076,0.14,GOLD)
 		return
@@ -459,11 +479,12 @@ func workshop(i, level, pos):
 		drum(root,UP*(0.55+h+0.35*j),1.69-0.39*j,0.48,["943e29",ROOF,"39475e"][i],1.16-0.39*j,4).rotation.y = PI/4
 		drum(root,UP*(0.335+h+0.35*j),1.7-0.39*j,0.064,GOLD,-1,4).rotation.y = PI/4
 	for j in 4:
-		spire(root,ring_point(PI/4+j*PI/2,1.19,0.26),h+0.18+j*0.13,0.187)
-	gear(root,UP*0.45,1.37,38,false,0.39,0,COPPER)
+		spire(root,ring_point(PI/4+j*PI/2,1.10,0.26),h+0.18+j*0.13,0.187)
+	race_gear(root,UP*0.41,1.5,38,18.0/38,COPPER)
 	drum(root,UP*(1.43+h),0.26,0.21,GOLD)
 	if i == 0:
-		gear(root,Vector3(0,h,1.18),0.82,12,true)
+		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
+		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true)
 	elif i == 1:
 		for x in [-0.64,0.51]:
 			drum(root,Vector3(x,h+0.9,-0.39),0.24,2.4+x,"533839",0.19,8)
@@ -471,7 +492,8 @@ func workshop(i, level, pos):
 				drum(root,Vector3(x,h+y+x/2,-0.39),0.255,0.065,GOLD,-1,12)
 			drum(root,Vector3(x,h+2.1+x/2,-0.39),0.29,0.25,DARK,-1,8)
 	else:
-		ship = group(root,UP*4.3)
+		ship = group(root,Vector3(-0.58,5.47,-0.86))
+		ship.rotation.y = -0.92
 		ship.set_meta("joint",true)
 		var balloon := SphereMesh.new()
 		balloon.radial_segments = 28
@@ -515,7 +537,7 @@ func sample_builds(state):
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
 		if id == 2 and state.levels[2]:
-			ship.position.y = 4.3+0.26*sin(time*1.4)
+			ship.position.y = 5.47+0.26*sin(time*1.4)
 		if t >= 1.0:
 			if id == 0: sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
 			Batch.bake(sites[id])
@@ -554,13 +576,13 @@ func sample_builds(state):
 	for id in state.jobs:
 		var ring: Node3D = cranks[id] if cranks.has(id) else carriage(id)
 		var t: float = state.progress(id)
-		var radius: float = [1.51,1.51,1.52,1.93,2.14,2.14,2.63,2.63,2.63][id]
+		var radius: float = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.72][id]
 		var height := smoothstep(0,0.19,t)*(1.0-smoothstep(0.75,1,t))
 		ring.position = sites[id].position if id < 4 else districts.location(id-3)
 		ring.position.y += 0.05+0.24*height
 		ring.scale = Vector3(radius,maxf(0.001,height*(1.54 if id<3 else 2.35)),radius)
 		var turn: float = state.output_angle if id<4 else state.shafts[id-4]
-		ring.rotation.y = fmod(turn*0.55,TAU)
+		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)
 		ring.visible = height > 0.005
 
 func sync_sections(state):
@@ -655,7 +677,7 @@ func tick(delta, state):
 	else:
 		motion = state.output_angle+correction*Transmission.ratio(state.drive)
 		turn_shafts(input,motion,state.drive)
-	distribution.rotation.y = fmod(motion*0.087,TAU)
+	distribution.rotation.y = fmod(motion*18.0/144,TAU)
 	for feed in feeds:
 		feed[0].visible = not feed[2] or state.region_open(feed[2])
 		if feed[0].visible: feed[0].basis = feed[1]*Basis(Vector3.BACK,fmod(motion,TAU))
@@ -673,8 +695,8 @@ func tick(delta, state):
 	if deck.visible:
 		for i in walker_count:
 			var a := patrol + TAU*float((i*7)%16)/16
-			var p := path_point(a,0.26+absf(sin(time*6+i))*0.064)
+			var p := path_point(a,0.21+absf(sin(time*6+i))*0.034)
 			var pose := Transform3D(Basis(UP,a+PI/2),p)
 			for piece in walkers: piece.multimesh.set_instance_transform(i,pose)
 	if is_instance_valid(ship) and not rising.has(2):
-		ship.position.y = 4.3+0.26*sin(time*1.4)
+		ship.position.y = 5.47+0.26*sin(time*1.4)
