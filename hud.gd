@@ -441,6 +441,34 @@ func fittings(s, times: Vector2):
 				draw_line(tip,wing,INK,5,true)
 				draw_line(tip,wing,GOLD,2,true)
 
+# Compare torque on the same side of the gearbox as the stage panel.
+# When the load is elsewhere, direct the player to a connected drum.
+func stall_warning(s, region: int) -> Array:
+	var target := 0
+	var largest := 0.0
+	for id in s.jobs:
+		if id<4: continue
+		var weight: float = s.holding(s.jobs[id].drag)*s.local_ratio(id)
+		if weight<=0: continue
+		if id==region+3:
+			target = region
+			break
+		if weight>largest:
+			largest = weight
+			target = id-3
+	var status := "Stalled" if s.speed<0.001 else "Overloaded"
+	var need: float = s.holding(s.jobs[target+3].drag)
+	var slot: int = s.couplings[target-1]
+	var available: float = s.drum_capacity(target,slot)
+	var title := "%s   •   %s drum   •   %.1f of %.1f N·m" % [status,s.REGIONS[target],available,need]
+	var action := "Release clutch [0] to free the main shaft"
+	if slot==2 and s.drum_capacity(target,1)>need:
+		action = "Fit Reduction [1] to restart the lift"
+	elif s.drive and s.steady_speed(false)>0:
+		return [title,"Press X for Torque to restart the shaft"]
+	if target!=region: action = "Visit "+s.REGIONS[target]+" to adjust the lift"
+	return [title,action]
+
 func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
@@ -845,9 +873,9 @@ func world():
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	if s.overloaded():
-		var status := "Stalled" if s.speed<0.001 else "Overloaded"
-		goal = "%s   •   Need %.1f N·m   •   Have %.1f" % [status,s.gravity(),s.motor_torque()/s.ratio(s.drive)]
-		help = "Press X for Torque   •   The pawl holds your work" if s.drive else "Fit Reduction [1] or disconnect a lift [0]"
+		var warning := stall_warning(s,game.region)
+		goal = warning[0]
+		help = warning[1]
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
 	var options := [1,2]

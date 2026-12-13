@@ -85,7 +85,7 @@ The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of s
 
 ## When a lift stops
 
-Compare the required and available torque in the footer. Press **X** to return the main drive to Torque, select **1** for local Reduction, or disconnect another lift with **0**. A heavy cam can stall the entire train. Stored work stays in place while stalled, including offline. The pair estimates account for the changing load.
+The stage panel compares drum torque under Reduction and Overdrive with the torque each lift requires. The footer names the loaded drum and shows the available torque against its requirement. Press **X** to return the main drive to Torque, select **1** for local Reduction, or disconnect another lift with **0**. A heavy cam can stall the entire train. Stored work stays in place while stalled, including offline. The pair estimates account for the changing load.
 
 ## How the gearbox works
 
