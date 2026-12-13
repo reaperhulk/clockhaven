@@ -2,11 +2,14 @@ extends "res://tests/inspection.gd"
 ## Keep the bridge head visible as the fork emerges. Sample the camera
 ## at fixed shaft positions, then check arrival against real motor loads.
 
-func start_bridge(region: int):
+func start_bridge(region: int, source := 0):
 	var map = game.island.districts
 	map.deploying[region] = game.state.output_angle
 	map.extend(region,0)
 	game.act("home")
+	if source:
+		game.fly_to(source)
+		game.flight.custom_step(5)
 	game.fly_to(region,0,true)
 
 func check_view(region: int):
@@ -48,6 +51,26 @@ func check_arrival(region: int, fast: bool, shift: bool):
 	assert(game.focus.is_equal_approx(game.region_point(region).lerp(map.lines[region].origin,0.29)))
 	print(s.REGIONS[region]," | fast ",fast," | shift ",shift," | seated %.3f s" % elapsed)
 
+# Finishing either outer district can trigger the same northern reveal.
+# Accumulate yaw through the entire path so a spin that returns to its
+# initial bearing cannot pass the check.
+func check_turn(source: int):
+	var s = game.state
+	s.shift(true)
+	s.reserve = 5.0
+	s.speed = s.steady_speed(true)
+	start_bridge(5,source)
+	var turn := 0.0
+	var frames := 0
+	while game.flight.is_running():
+		var previous: float = game.yaw
+		game._process(1.0/60)
+		turn += absf(angle_difference(previous,game.yaw))
+		frames += 1
+		assert(frames<480)
+	print(s.REGIONS[source]," to Meridian | yaw %.1f degrees" % rad_to_deg(turn))
+	assert(turn<PI/6)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -79,5 +102,7 @@ func run():
 		game._process(8)
 		assert(not game.island.districts.deploying.has(region))
 		assert(game.camera.transform.is_equal_approx(pose))
+	check_turn(3)
+	check_turn(4)
 	print("PASS: opening sight lines, shaft-driven camera arrival and interrupted flights")
 	quit()

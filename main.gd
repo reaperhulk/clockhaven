@@ -329,16 +329,18 @@ func fly_to(index: int, hold := 0.0, opening := false):
 	var pull := 0.55 if opening else 0.85
 	# Keep the northern drive in view over the Bell tower.
 	var north := opening and index==5
-	var bearing := -0.63 if north else overview_yaw()
+	var bearing := 0.0 if north else overview_yaw()
 	flight.tween_property(self,"zoom",overview(),pull)
 	flight.parallel().tween_property(self,"focus",center_point(),pull)
-	flight.parallel().tween_property(self,"pitch",1.03 if north else 0.68,pull)
+	flight.parallel().tween_property(self,"pitch",1.13 if north else 0.68,pull)
 	yaw = bearing+angle_difference(bearing,yaw)
 	flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:
 		var line = island.districts.lines[index]
 		var view: Vector3 = region_point(index).lerp(line.origin,0.29)
-		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index]
+		# Keep Tideforge on the left and Cloudspire on the right as on
+		# the map. Either district can be the starting view for Meridian.
+		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,-PI/2,PI/2,0][index]
 		heading = bearing+angle_difference(bearing,heading)
 		var approach := 1.1
 		if opening:
