@@ -3,6 +3,9 @@ extends SceneTree
 ## is instantaneous at placement, so these are optimistic timings.
 const Campaign = preload("res://tests/campaign.gd")
 const State = preload("res://kingdom.gd")
+# A high-torque route found by sweeping the workshop level caps. Buy
+# Brassworks 2 early and stop at Skyport 4 before turning to Starwatch.
+const MILL_FIRST = [0,0,1,1,0,0,0,4,4,4,2,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 var report: FileAccess
 
 func simulate(route: Array, name: String, mode: int, pause: int):
@@ -69,6 +72,7 @@ func _initialize():
 		for mode in 4:
 			simulate(Campaign.DIRECT,"Direct",mode,pause)
 			simulate(Campaign.TRADE,"Trade",mode,pause)
+			simulate(MILL_FIRST,"Mill 5 Works 2 Skyport 4",mode,pause)
 	if report: report.close()
-	print("PASS: sixteen first eras with combined assists and decision delays")
+	print("PASS: twenty-four first eras with combined assists and decision delays")
 	quit()

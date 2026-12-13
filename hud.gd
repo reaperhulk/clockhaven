@@ -465,6 +465,8 @@ func world():
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)
 			goal = "%s   •   %d brass   •   %+.2f / sec" % [s.NAMES[mount],price,gain]
+			if mount==0 and s.levels[0]:
+				goal = "Gearmill   •   %d brass   •   +%s/s   •   +%d N·m max" % [price,amount(gain),s.MILL_TORQUE]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
@@ -680,6 +682,8 @@ func book(s):
 		var ready: bool = s.available(i) and s.brass >= s.cost(i)
 		panel(877,y,356,74,PANEL if not locked else Color("102937"),GOLD if ready else EDGE,12,i if ready else null)
 		label(893,y+30,s.NAMES[i],22,FAINT if locked else WHITE,true)
+		if i==0 and level and not full:
+			label(1006,y+29,"+%d N·m max" % s.MILL_TORQUE,14,GOLD)
 		if s.jobs.has(i):
 			label(893,y+55,"Assembling   %d%%" % floori(s.progress(i)*100),15,MINT)
 			draw_line(Vector2(892,y+69),Vector2(892+325*s.progress(i),y+69),MINT,2)

@@ -263,7 +263,31 @@ func stage_route(quick: bool, manual := false):
 	if not quick and not manual: print("Saving seconds by project ",JSON.stringify(waiting))
 	print("Route %s | %ds total | %ds saving | longest wait %ds at %s" % ["hand lift" if manual else ("quick stages" if quick else "reduction"),elapsed,saving,longest,longest_name])
 
+# Audit purchase quotes at every workshop level with either main pair.
+# No temporary load or spring boost can mask a loss in steady production.
+func check_upgrades():
+	var s := State.new()
+	var count := 0
+	var smallest := INF
+	for mill in range(1,6):
+		for works in range(6 if mill>=2 else 1):
+			for sky in range(6 if mill>=3 and works>=2 else 1):
+				for bell in range(2 if sky>=3 else 1):
+					s.levels = [mill,works,sky,bell]
+					s.projects = [3 if mill>=3 and works else 0,3 if sky else 0,0,0,0]
+					for fast in [false,true]:
+						s.drive = fast
+						for id in 4:
+							if not s.available(id): continue
+							var gain := s.gain(id)
+							assert(gain>0,"Lost output at %s upgrading %s, fast=%s" % [s.levels,s.NAMES[id],fast])
+							if id==1: smallest = minf(smallest,gain)
+							count += 1
+	assert(count==590)
+	print("PASS: ",count," steady workshop quotes, minimum Brassworks gain ",smallest)
+
 func _initialize():
+	check_upgrades()
 	stage_route(false)
 	stage_route(true)
 	stage_route(false,true)

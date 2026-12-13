@@ -10,7 +10,7 @@ const LIT = "ffdb73"
 const RED = "cd4731"
 const UP = Vector3.UP
 var loose: Node3D
-var driver_mesh: Mesh
+var driver_castings: Array
 var spare: Node3D
 var handle: Node3D
 var handwheel: Node3D
@@ -26,6 +26,35 @@ var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
 var wheel_meshes := {}
+var wheel_parts := []
+var pixel_scale := -1.0
+var force_fine := false
+
+# Orthographic pitch radius in physical pixels. Never simplify the
+# working tooth profile, enamel mark or spokes, only circular trim.
+const SMALL_RADIUS := 18.0
+
+func register_wheel(part: MeshInstance3D, castings: Array, radius: float):
+	wheel_parts.append([part,castings,radius])
+	part.mesh = castings[int(not force_fine and pixel_scale>=0 and radius*pixel_scale<SMALL_RADIUS)]
+
+func wheel_detail(scale_px: float, fine := false):
+	if scale_px==pixel_scale and force_fine==fine: return
+	pixel_scale = scale_px
+	force_fine = fine
+	for row in wheel_parts:
+		var part: MeshInstance3D = row[0]
+		var mesh: Mesh = row[1][int(not fine and row[2]*scale_px<SMALL_RADIUS)]
+		if part.mesh!=mesh: part.mesh = mesh
+
+func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> Array:
+	var key := [r,teeth,tint,meshed,horizontal]
+	if not wheel_meshes.has(key):
+		var full := cast_wheel(r,teeth,h,tint,meshed,horizontal)
+		var small := cast_wheel(r,teeth,h,tint,meshed,horizontal,true)
+		wheel_meshes[key] = [full,small]
+	return wheel_meshes[key]
+
 var clocks := []
 var walkers := []
 var walker_count := 0
@@ -111,22 +140,20 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	# Share the casting, never the joint. Repeated pinions and replacement
 	# workshops can reuse the same buffers for the life of this island.
 	var horizontal := axle.global_basis.y.normalized().is_equal_approx(UP)
-	var key := [r,teeth,tint,meshed,horizontal]
-	if not wheel_meshes.has(key):
-		wheel_meshes[key] = cast_wheel(r,teeth,h,tint,meshed,horizontal)
 	var part := MeshInstance3D.new()
-	part.mesh = wheel_meshes[key]
+	register_wheel(part,castings(r,teeth,h,tint,meshed,horizontal),r)
 	part.material_override = metal
 	wheel.add_child(part)
 	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
-func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> ArrayMesh:
+func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
+	var segments := 20 if small else teeth*2
 	var edge := r*(1.0-3.5/teeth)
 	m.rim(r,teeth,h,tint,meshed)
-	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),teeth*2)
-	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,teeth*2,Metalwork.SEATED)
+	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),segments)
+	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,segments,Metalwork.SEATED)
 	var spokes := 8 if teeth >= 24 else 5
 	for i in spokes:
 		var a := TAU*i/spokes
@@ -135,9 +162,9 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
 	# Both bores sit entirely inside the eight-sided axle. The enamel
 	# tier is inset into the hub, just like the gilt edge on the rim.
-	m.ring(r*0.07,r*0.28,0,h*1.6,tint,24,Metalwork.SHAFT)
-	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,24,Metalwork.SEATED)
-	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,12,Metalwork.SHAFT)
+	m.ring(r*0.07,r*0.28,0,h*1.6,tint,12 if small else 24,Metalwork.SHAFT)
+	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,12 if small else 24,Metalwork.SEATED)
+	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,8 if small else 12,Metalwork.SHAFT)
 	# A single enamel index makes the true rotation readable even
 	# when identical spokes advance by a full period between frames.
 	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
@@ -699,7 +726,7 @@ func build_works(root: Node3D, h: float):
 	if works_castings.is_empty():
 		for n in [16,20]:
 			var radius: float = WORKS_PITCH*n
-			works_castings.append(cast_wheel(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
+			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
 	for j in 2:
 		var x := WORKS_DISTANCE*(j-0.5)
 		drum(yoke,Vector3(x,0.065,0.56),0.17,0.13,BRONZE)
@@ -708,7 +735,7 @@ func build_works(root: Node3D, h: float):
 		var pair := []
 		for j in 2:
 			var wheel := MeshInstance3D.new()
-			wheel.mesh = works_castings[j]
+			register_wheel(wheel,works_castings[j],WORKS_PITCH*(16 if j==0 else 20))
 			wheel.material_override = metal
 			wheel.position = Vector3(WORKS_DISTANCE*(j-0.5),0.17+i*MILL_STEP,0)
 			works_carrier.add_child(wheel)
@@ -753,7 +780,7 @@ func build_spindle(root: Node3D, h: float):
 	mill_wheels.clear()
 	for j in 4:
 		var wheel := MeshInstance3D.new()
-		wheel.mesh = driver_mesh
+		register_wheel(wheel,driver_castings,0.46)
 		wheel.material_override = metal
 		wheel.position = UP*(0.16+j*MILL_STEP)
 		spindle.add_child(wheel)
@@ -1007,6 +1034,7 @@ func populate(state, changed := -1):
 			rising.erase(i)
 			workshop_lifts.erase(i)
 			sites[i].free()
+	wheel_parts = wheel_parts.filter(func(row): return is_instance_valid(row[0]))
 	gears = gears.filter(func(g): return is_instance_valid(g[0]))
 	for i in 4:
 		if changed >= 0 and i != changed:
@@ -1048,8 +1076,8 @@ func build(state):
 	terrain()
 	loose = group(self,Vector3.ZERO)
 	loose.set_meta("joint",true)
-	var driver := gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
-	driver_mesh = driver.get_child(0).mesh
+	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
+	driver_castings = castings(0.46,16,0.46*0.21,COPPER,false,true)
 	loose.hide()
 	Batch.bake_upright(self)
 	add_child(spring)

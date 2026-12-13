@@ -23,7 +23,7 @@ print("\nWall-clock frame intervals on the hosted runner. Hardware and schedulin
 
 if "profile" in data:
     profile = data["profile"]
-    modes = ["full", "all_dials", "no_grain", "no_sky", "msaa_2x", "no_msaa", "hud_only"]
+    modes = ["full", "all_dials", "fine_trim", "no_roof_wheels", "no_grain", "no_sky", "msaa_2x", "no_msaa", "hud_only"]
     rows = profile["runs"]
     if [row["mode"] for row in rows] != modes + modes[::-1]:
         raise ValueError("Incomplete render comparison")
@@ -35,7 +35,7 @@ if "profile" in data:
           "The second pass reverses the order. Each column shows the median frame interval.\n")
     print("| Mode | Forward ms | Reverse ms |")
     print("|---|---:|---:|")
-    for i, name in enumerate(("Full", "Draw hidden clock gears", "Without grain", "Without sky", "2× MSAA", "Without MSAA", "HUD only")):
+    for i, name in enumerate(("Full", "Draw hidden clock gears", "Full wheel trim", "Without roof wheels", "Without grain", "Without sky", "2× MSAA", "Without MSAA", "HUD only")):
         print(f"| {name} | {rows[i]['median_ms']:.2f} | {rows[-1-i]['median_ms']:.2f} |")
     print("\nCompare each mode with Full in the same column. Differences between Full readings "
           "indicate runner drift. Savings from separate modes can overlap.")
@@ -44,9 +44,22 @@ if "profile" in data:
         full, uncull = by_mode["full"], by_mode["all_dials"]
         if not full["matches_reference"] or not uncull["matches_reference"]:
             raise ValueError("Rear clock gear culling changed the rendered pose")
+        fine, bare = by_mode["fine_trim"], by_mode["no_roof_wheels"]
+        trim_saved = fine["primitives"] - full["primitives"]
+        roof_cost = full["primitives"] - bare["primitives"]
+        calls = full["draw_calls"] - bare["draw_calls"]
+        if roof_cost <= 0 or calls <= 0 or trim_saved < 0:
+            raise ValueError("Invalid wheel comparison")
+        if data["resolution"] == "(1280, 800)" and trim_saved == 0:
+            raise ValueError("Distant wheel detail never engaged")
+        if fine["changed"] > fine["pixel_count"] * 0.005 or fine["strong"] > fine["pixel_count"] * 0.0005:
+            raise ValueError("Distant wheel trim changed too many pixels")
         saved = uncull["primitives"] - full["primitives"]
         if saved <= 0:
             raise ValueError("No hidden clock geometry was removed")
     print(f"\nSkipping hidden clock gears saved {saved:,} primitives with identical pixels in both passes.")
+    print(f"\nDistant trim saved {trim_saved:,} primitives. {fine['changed']:,} pixels changed, "
+          f"including {fine['strong']:,} with an RGB channel difference over 32.")
+    print(f"\nThe two workshop roofs contribute {calls} wheel draws and {roof_cost:,} wheel primitives.")
     if all(row["matches_reference"] for row in rows if row["mode"] == "msaa_2x"):
         print("\n2× and 4× MSAA rendered identical images in both passes.")

@@ -79,7 +79,7 @@ static func measure(game, warmup := 30, frames := 120):
 static func profile(game, frames: int, warmup: int) -> Dictionary:
 	var window: Window = game.get_tree().root
 	var original := window.msaa_3d
-	var modes := ["full","all_dials","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
+	var modes := ["full","all_dials","fine_trim","no_roof_wheels","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
 	var reference := PackedByteArray()
 	var runs := []
 	for sweep in 2:
@@ -95,10 +95,16 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			game.backdrop.visible = mode not in ["no_sky","hud_only"]
 			game.island.visible = mode!="hud_only"
 			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
+			var city = game.island
+			city.wheel_detail(float(window.size.y)/game.zoom,mode=="fine_trim")
 			var samples := PackedFloat64Array()
 			var last := Time.get_ticks_usec()
 			for i in warmup+frames:
 				game._process(0.0)
+				if mode=="no_roof_wheels":
+					for wheel in city.mill_wheels: wheel.hide()
+					for pair in city.works_pairs:
+						for wheel in pair: wheel.hide()
 				await RenderingServer.frame_post_draw
 				var now := Time.get_ticks_usec()
 				if i>=warmup: samples.append((now-last)/1000.0)
@@ -108,14 +114,28 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 				"mode":mode,
 				"median_ms":(samples[(frames-1)/2]+samples[frames/2])/2,
 				"p95_ms":samples[ceili(0.95*frames)-1],
+				"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 				"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 			}
 			# Read back after the timed block. Some drivers round a 2x
 			# request up to 4x, yielding the same pixels at both settings.
-			if mode in ["full","all_dials","msaa_2x","no_msaa"]:
-				var pixels := window.get_texture().get_image().get_data()
+			if mode in ["full","all_dials","fine_trim","msaa_2x","no_msaa"]:
+				var image := window.get_texture().get_image()
+				image.convert(Image.FORMAT_RGBA8)
+				var pixels := image.get_data()
 				if reference.is_empty(): reference = pixels
 				row.matches_reference = pixels==reference
+				if mode=="fine_trim":
+					var changed := 0
+					var strong := 0
+					for i in range(0,pixels.size(),4):
+						var peak := 0
+						for c in 3: peak = maxi(peak,absi(pixels[i+c]-reference[i+c]))
+						if peak: changed += 1
+						if peak>32: strong += 1
+					row.changed = changed
+					row.strong = strong
+					row.pixel_count = pixels.size()/4
 			runs.append(row)
 			print("profile ",JSON.stringify(row))
 		modes.reverse()

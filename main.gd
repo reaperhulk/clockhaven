@@ -455,6 +455,7 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 		target = focus
 		angle = pitch
 	camera.size = zoom
+	island.wheel_detail(float(get_window().size.y)/zoom,island.force_fine)
 	update_light()
 	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*32
 	camera.look_at(target)
@@ -641,6 +642,7 @@ func rewind_step(delta: float):
 	hud.tick(delta)
 
 func _process(delta):
+	island.wheel_detail(float(get_window().size.y)/zoom,island.force_fine)
 	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
 	var next := move_toward(night,goal,delta*0.65)
 	if next != night:

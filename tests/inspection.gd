@@ -188,6 +188,22 @@ func check_pins():
 	hud.mouse = original
 	print("Map pins | five hover paths, shared footer actions and departure")
 
+# Simulate the same camera at 1x, 2x and close zoom, then return to
+# the initial pixel density. Changing trim must never move a tooth.
+func check_trim():
+	var city = game.island
+	var original: float = city.pixel_scale
+	var pair: Array = city.works_pairs[0]
+	var pose: Transform3D = pair[0].global_transform
+	for density in [800.0/28,1600.0/28,800.0/8,800.0/28]:
+		city.wheel_detail(density)
+		for j in 2:
+			var detail := int(density<30)
+			assert(pair[j].mesh==city.works_castings[j][detail])
+			assert(pair[j].mesh.get_aabb().is_equal_approx(city.works_castings[j][0].get_aabb()))
+		assert(pair[0].global_transform==pose)
+	city.wheel_detail(original)
+
 func run():
 	if output:
 		assert(DisplayServer.get_name()!="headless")
@@ -335,6 +351,7 @@ func run():
 		var cap: float = [0,6,5.25,3.6,5.3,6.3][i]
 		assert(game.screen_point(location+Vector3.UP*cap).y>98)
 		assert(game.screen_point(location+Vector3.DOWN*0.4).y<690)
+	check_trim()
 	await capture("kingdom")
 	var crown: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*5.5)
 	assert(game.hud.world_hit(crown)=="rewind")

@@ -298,10 +298,12 @@ static func ratio(fast: bool) -> float:
 	var pair: Vector2i = PAIRS[int(fast)]
 	return float(pair.x)/pair.y
 
+const MILL_TORQUE := 2.0
+
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return 6.0 + levels[0]*2.0 + projects[2]*3.0
+	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*3.0
 
 func yield_per_turn() -> float:
 	var base := 0
@@ -314,7 +316,10 @@ func yield_per_turn() -> float:
 func drag() -> float:
 	var extra := 0.0
 	for id in jobs: extra += jobs[id].drag*local_ratio(id)**2
-	return extra + (0.2 + 0.85*levels[1] + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
+	# The first gear pair establishes the two roof shafts. Extra pairs
+	# reuse the same bearings and only add the drag of the gears.
+	var works := 0.85*mini(2,levels[1]) + 0.16*maxi(0,levels[1]-2)
+	return extra + (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 
 func torque() -> float:
 	return drag()*speed*ratio(drive)

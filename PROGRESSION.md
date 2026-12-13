@@ -15,6 +15,12 @@ The first era targets roughly fifteen minutes of active play. That is a design t
 
 Torque is instantaneous. The spring stores seconds of assistance. Only brass is spent. The live N·m reading during a lift is its load torque, while the Book shows output torque. A 24-to-16 pair turns the drum 1.5 times per shaft revolution and reflects 2.25 times its drag. The 16-to-24 pair reflects 4/9. Compare estimated completion times since the faster ratio can slow the motor more than it helps the drum.
 
+## Workshop returns
+
+The first Brassworks roof pair establishes two parallel shafts. Levels three through five reuse those bearings. Each adds 0.16 to the load coefficient before division by the free speed. At the old value of 0.85, the added drag outweighed the extra production in 93 of 590 steady-rate purchase checks. The campaign test covers both main ratios, all legal workshop levels and a fixed district configuration for each combination. It checks the gain after construction with no spring or active lift. A purchase can still take time to pay for itself.
+
+Each mill upgrade adds 2 N·m of stall torque. The preview shows the extra capacity beside the estimated change in steady brass production. Actual operating torque depends on speed and load.
+
 ## Pacing evidence
 
 One cancellable plan buys a workshop, upgrade or district lift when the full price is available. All Gearmill upgrades, every Brassworks level, the first Skyport and the Great Bell allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
@@ -22,7 +28,7 @@ One cancellable plan buys a workshop, upgrade or district lift when the full pri
 | Scripted fresh run | Duration |
 | --- | --- |
 | Direct | 16:00 |
-| Extra workshop investment, Cloudspire first | 16:03 |
+| Extra workshop investment, Cloudspire first | 15:16 |
 | No assistance after starting | 16:36 |
 | Regular spring assistance | 14:42 |
 | Continuous winding at 5 Hz / 60 Hz | 14:28 / 14:25 |
@@ -64,6 +70,9 @@ Compared with 0.8.5, the revised prices and longer drum travel cut total saving 
 
 ## Combined assists
 
-Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 16 rows in the CI inspection artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
+Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 24 rows in the CI inspection artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
 
-The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 12:41 with 43 shifts and 25 hand fittings, compared with 16:29 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
+The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 11:55 with 50 shifts and 25 hand fittings, compared with 15:41 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
+
+
+The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. It takes 15:08 unassisted or 11:36 with 64 shifts and 26 hand fittings under the instant-input assumptions. The trade route now trails this aggressive run by 19 seconds. The routes use different district orders as well as different workshop levels.
