@@ -6,10 +6,30 @@ var dock: Node3D
 var upper_tips := {}
 
 var film := OS.get_environment("TIDAL_FILM")
+var running_only := "--running-only" in OS.get_cmdline_user_args()
 var frame := 0
+var trace: FileAccess
+
+# Project two pitch circles onto the near faces. Output uses logical
+# screen coordinates so the optical check can sample any 16:10 capture.
+func start_trace():
+	trace = FileAccess.open(film.path_join("gears.csv"),FileAccess.WRITE)
+	assert(trace)
+	for gear in gears:
+		var local := dock.to_local(gear.global_position)
+		if local.x<0: continue
+		var radius := 0.72 if local.y>1.5 else 0.36
+		var center := dock.to_global(local+Vector3.RIGHT*minf(0.15,radius*0.21)*0.5)
+		var point: Vector2 = game.screen_point(center)
+		var x: Vector2 = game.screen_point(center+Vector3.UP*radius)-point
+		var z: Vector2 = game.screen_point(center+Vector3.BACK*radius)-point
+		trace.store_csv_line(PackedStringArray([roundi(radius/0.03),point.x,point.y,x.x,x.y,z.x,z.y]))
 
 func capture_coupling():
 	if not film: return
+	# Hold the projection during the usual return to the overview.
+	if game.flight and game.flight.is_running(): game.stop_flight()
+	if running_only and not trace: return
 	await RenderingServer.frame_post_draw
 	var destination := film.path_join("%03d.jpg"%frame)
 	assert(root.get_texture().get_image().save_jpg(destination,0.96)==OK)
@@ -121,10 +141,13 @@ func run():
 		motion()
 		await capture_coupling()
 		if s.complete(3): break
+	if film: start_trace()
 	for i in 36:
 		game._process(1.0/24)
 		motion()
+		if film: trace.store_csv_line(PackedStringArray([frame,s.shafts[2]]))
 		await capture_coupling()
+	if film: trace.close()
 	assert(s.complete(3))
 	print("PASS: Tidal rim, 2:1 paddle reduction and both supported gear pairs at 101 coupling poses")
 	quit()

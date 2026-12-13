@@ -112,7 +112,15 @@ Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to c
 
 Run `TIDAL_FILM=/tmp/tide godot --audio-driver Dummy -s tests/tidal.gd` to inspect the two input shafts extending from the forks. The test checks the axle tips, 101 coupling poses, hand takeover and the counter-rotating 12- and 24-tooth gears. At 24 fps the lift plays at 6× and the last 36 frames show running speed.
 
-For an independent optical check, run the following with NumPy and Pillow installed. Use a fresh directory and a graphical Godot session. The tracker estimates the minute hand from PNG crops before comparing it with the Starwatch shaft divided by three. It writes `hand.csv` and checks phase, speed under load and acceleration after release. If it fails, inspect the crops for occlusion or changes in dial contrast as well as incorrect motion.
+To measure the two gears directly from the teeth in those last frames, use NumPy and Pillow. The tracker measures angular travel independently at each pitch circle. It checks the direction and speed against the district shaft. Use a 16∶10 window and a fresh folder. Omit `--running-only` to record the lift too.
+
+```sh
+export TIDAL_FILM="$(mktemp -d)"
+python3 tools/check_godot.py --expect 'PASS:' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only
+python3 tools/check_tidal.py "$TIDAL_FILM"
+```
+
+For an independent optical check of the Bell, run the following with NumPy and Pillow installed. Use a fresh directory and a graphical Godot session. The tracker estimates the minute hand from PNG crops before comparing it with the Starwatch shaft divided by three. It writes `hand.csv` and checks phase, speed under load and acceleration after release. If it fails, inspect the crops for occlusion or changes in dial contrast as well as incorrect motion.
 
 ```sh
 export CAPTURE_DIR="$(mktemp -d)"
