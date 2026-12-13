@@ -92,8 +92,17 @@ func fit_bell():
 		button(src,true)
 		move(dst)
 		await photo("bell-placing")
-		assert(hud.pins.has(0) and hud.pins.has(1) and hud.pins.has(2))
+		# A live Bell lift leaves the three workshops available. Keep
+		# their outlines pickable and their price labels out of the way.
+		assert(game.placing and hud.pins.is_empty())
+		for id in 3:
+			var center: Vector2 = game.screen_point(game.mount_point(id))
+			assert(s.available(id) and game.mount_at(center)==id)
+			assert(Geometry2D.is_point_in_polygon(center,hud.placement_outline(id)))
 		button(Vector2(15,200),false)
+		hud.mouse = game.screen_point(game.mount_point(0))
+		await photo("bell-quote-restored")
+		assert(not game.placing and hud.pins.has(0) and s.jobs.has(3))
 	game._process(80)
 	assert(s.levels[3] and city.finial.is_visible_in_tree() and not city.cover.visible)
 
