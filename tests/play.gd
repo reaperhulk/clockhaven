@@ -102,6 +102,17 @@ func play():
 	assert(not s.buy(1) and not s.buy(2))
 	s.brass = 100000
 	game.act(0)
+	var walls := 0
+	for node in game.island.sites[0].get_children():
+		if node.has_meta("rise"): walls += 1
+	assert(walls == 5)
+	for step in 12:
+		game._process(0.05)
+		for node in game.island.sites[0].get_children():
+			if not node.has_meta("rise"): continue
+			var height: float = node.scale.y*node.get_meta("rise")
+			assert(is_equal_approx(node.position.y-height/2,0.3))
+			assert(height>=1.34 and height<=1.50)
 	game._process(40)
 	assert(game.island.sites[1].visible)
 	game.act(1)

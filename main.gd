@@ -125,7 +125,7 @@ func plan_route():
 		route.append([region_point(1)+Vector3.UP*0.8,-0.44,7.25,0.39])
 	for i in range(3,6):
 		if state.region_open(i): route.append([region_point(i),-0.37 if i == 3 else 0.26,9.4,0.42])
-	route.append([center_point(),0.0,overview(),0.68])
+	route.append([center_point(),overview_yaw(),overview(),0.68])
 
 func tour(delta):
 	tour_time += delta
@@ -179,6 +179,18 @@ func mount_point(i: int) -> Vector3:
 	if state.starting(): return Vector3(-1.88,0.15,3.02)
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] or i==3 else 0.26)
 
+# Both the live quote and release use the same projected sockets.
+func mount_at(p: Vector2) -> int:
+	var nearest := -1
+	var distance := maxf(38,1040/zoom)
+	for i in 4:
+		if not state.available(i): continue
+		var gap := p.distance_to(screen_point(mount_point(i)))
+		if gap < distance:
+			nearest = i
+			distance = gap
+	return nearest
+
 func port_at(p: Vector2) -> int:
 	var line = island.districts.lines[region]
 	var nearest := 0
@@ -221,15 +233,19 @@ func update_drag(p: Vector2):
 
 var moved := false
 
+func overview_yaw() -> float:
+	# Reveal the northern bridge to the left of the Bell tower.
+	return -0.39 if state.region_open(5) else 0.0
+
 func overview() -> float:
-	if state.region_open(5): return 30.0 if ledger else 26.4
+	if state.region_open(5): return 32.0 if ledger else 28.7
 	if state.region_open(3): return 27.0 if ledger else 21.2
 	if not state.levels[0] and not state.jobs.has(0): return 8.1
 	if not island.districts.stage: return 12.0 if not state.levels[1] else 13.7
 	return 24.5 if ledger else 18.9
 
 func center_point() -> Vector3:
-	if state.region_open(5): return Vector3(0,3.02,-2.66)
+	if state.region_open(5): return Vector3(0,2.25,-1.95)
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
 	return HOME if state.levels[2] else Vector3(0,0.2,0)
 
@@ -240,7 +256,7 @@ func reset_view():
 	zoom = overview()
 	focus = center_point()
 	pitch = 0.86 if not state.levels[0] and not state.jobs.has(0) else 0.68
-	yaw = 0.0
+	yaw = overview_yaw()
 	region = 0
 
 func stop_flight():
@@ -260,7 +276,7 @@ func fly_to(index: int, hold := 0.0):
 	flight.tween_property(self,"zoom",overview(),0.85)
 	flight.parallel().tween_property(self,"focus",center_point(),0.85)
 	flight.parallel().tween_property(self,"pitch",0.68,0.85)
-	flight.parallel().tween_property(self,"yaw",0.0,0.85)
+	flight.parallel().tween_property(self,"yaw",overview_yaw(),0.85)
 	if index:
 		flight.tween_interval(0.42)
 		var line = island.districts.lines[index]
@@ -664,14 +680,7 @@ func _input(event):
 					return
 				if placing:
 					abort_drag()
-					var nearest := -1
-					var distance := maxf(38,1040/zoom)
-					for i in 4:
-						if not state.available(i): continue
-						var gap: float = event.position.distance_to(screen_point(mount_point(i)))
-						if gap < distance:
-							nearest = i
-							distance = gap
+					var nearest := mount_at(event.position)
 					if nearest >= 0:
 						act(nearest)
 						return

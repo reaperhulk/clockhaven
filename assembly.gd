@@ -4,11 +4,16 @@ extends RefCounted
 # No independent tweens: changing shaft speed or restoring a save simply
 # samples the same motion at a different angle.
 var parts := []
+var expanding := []
 
 func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, installed := false):
 	parts.append([node,node.position,node.rotation.y,start,end,drop,twist,node.scale,installed])
 
 func sample(travel: float):
+	# Keep the bottom of every telescoping wall fixed to the foundation.
+	for wall in expanding:
+		var node: Node3D = wall[0]
+		node.scale.y = 1.0-wall[1]*(1.0-smoothstep(0,1,travel))
 	for part in parts:
 		var node: Node3D = part[0]
 		var t := smoothstep(part[3],part[4],travel)
@@ -38,10 +43,23 @@ func workshop(root: Node3D, upgrade: bool):
 		elif height > 1.65:
 			twist = PI*0.25
 		if upgrade:
-			# Slide installed roof sections up one storey without vanishing
-			# or breaking the phase of the facade wheel.
-			if height < 1.40 or node.has_meta("joint"): continue
-			start = clampf((height-1.40)*0.15,0,0.46)
-			add(node,start,start+0.54,0.16,0,true)
+			# Installed parts all use the same lift cam. Windows move
+			# half a level, walls grow from their feet and roof parts
+			# follow the top edge at full travel.
+			if node.has_meta("turret"):
+				var turret_span: float = node.get_meta("turret")
+				for piece in node.get_children():
+					var fraction := minf(1.0,piece.position.y/turret_span)
+					if piece.position.y<=turret_span:
+						expanding.append([piece,0.16/turret_span])
+					add(piece,0,1,0.16*fraction,0,true)
+			elif node.has_meta("rise"):
+				var span: float = node.get_meta("rise")
+				expanding.append([node,0.16/span])
+				add(node,0,1,0.08,0,true)
+			elif node.has_meta("window"):
+				add(node,0,1,0.08,0,true)
+			elif height>=1.4 and not node.has_meta("joint"):
+				add(node,0,1,0.16,0,true)
 			continue
 		add(node,start,minf(1.0,start+0.33),drop,twist)

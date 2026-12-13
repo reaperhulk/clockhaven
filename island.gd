@@ -178,13 +178,14 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true)
 		teeth = next
 
-func spire(parent, p, h, r):
+func spire(parent, p, h, r) -> Node3D:
 	var root := group(parent,p)
 	drum(root,UP*h*0.5,r,h,"31495a",r*0.85,8)
 	for f in [0.17,0.76,1.0]:
 		drum(root,UP*h*f,r*1.1,r*0.3,GOLD,-1,8)
 	drum(root,UP*(h+r*1.29),r*1.26,r*2.6,ROOF,0.012,8)
 	drum(root,UP*(h+r*2.62),r*0.15,r*0.85,GOLD,-1,6)
+	return root
 
 func landscape():
 	# Stacked, irregular contour plates, like layers of cut and patinated metal.
@@ -469,12 +470,13 @@ func workshop(i, level, pos):
 	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = 0.32 if i == 0 else -0.34
 	var h = 1.18 + level*0.16
-	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540")
+	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
 	for x in [-0.86,0.86]:
 		for z in [-0.76,0.76]:
-			box(root,Vector3(x,0.3+h/2,z),Vector3(0.19,h,0.19),BRONZE)
+			box(root,Vector3(x,0.3+h/2,z),Vector3(0.19,h,0.19),BRONZE).set_meta("rise",h)
 	for side in 4:
 		var wall := group(root,UP*(0.3+h/2))
+		wall.set_meta("window",true)
 		wall.rotation.y = side*PI/2
 		for x in [-0.38,0.38]:
 			box(wall,Vector3(x,0,0.94),Vector3(0.53,0.75,0.09),DARK)
@@ -484,7 +486,9 @@ func workshop(i, level, pos):
 		drum(root,UP*(0.55+h+0.35*j),1.69-0.39*j,0.48,["943e29",ROOF,"39475e"][i],1.16-0.39*j,4).rotation.y = PI/4
 		drum(root,UP*(0.335+h+0.35*j),1.7-0.39*j,0.064,GOLD,-1,4).rotation.y = PI/4
 	for j in 4:
-		spire(root,ring_point(PI/4+j*PI/2,1.10,0.26),h+0.18+j*0.13,0.187)
+		var span: float = h+0.18+j*0.13
+		var turret := spire(root,ring_point(PI/4+j*PI/2,1.10,0.26),span,0.187)
+		turret.set_meta("turret",span)
 	race_gear(root,UP*0.41,1.5,38,18.0/38,COPPER)
 	drum(root,UP*(1.43+h),0.26,0.21,GOLD)
 	if i == 0:

@@ -93,6 +93,16 @@ func run():
 	s.muted = true
 	game._process(0.1)
 	await capture("bench")
+	for i in 6: game.act("wind")
+	game.placing = true
+	game.island.loose.show()
+	game.update_drag(game.screen_point(game.mount_point(0)))
+	assert(game.mount_at(game.pointer)==0)
+	game.island.sample_builds(s)
+	game.hud.queue_redraw()
+	await capture("quote")
+	game.abort_drag()
+	s.brass = 0
 	s.levels = [3,1,0,0]
 	game.island.populate(s)
 	game.act("home")
@@ -136,6 +146,14 @@ func run():
 	game.island.populate(s)
 	game.act("home")
 	game._process(4)
+	var meridian: Vector2 = game.screen_point(game.Districts.location(5))
+	var bell: Vector2 = game.screen_point(s.PLOTS[3])
+	assert(absf(meridian.x-bell.x)>110,"The tower masks the Meridian transmission")
+	for i in range(1,6):
+		var location: Vector3 = game.Districts.location(i)
+		var cap: float = [0,6,5.25,3.6,5.3,6.3][i]
+		assert(game.screen_point(location+Vector3.UP*cap).y>98)
+		assert(game.screen_point(location+Vector3.DOWN*0.4).y<690)
 	await capture("kingdom")
 	game.automatic = false
 	game.pitch = 1.46

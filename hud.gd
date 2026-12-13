@@ -137,7 +137,7 @@ func world():
 			for i in 4:
 				if s.available(i) and s.brass>=s.cost(i):
 					ready = true
-					if game.placing: ring(game.screen_point(game.mount_point(i)),42,MINT)
+					if game.placing and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
 				if s.jobs.has(i):
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
@@ -191,6 +191,17 @@ func world():
 		help = assist+"   •   "+tip
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
+	if game.placing:
+		var mount: int = game.mount_at(game.pointer)
+		if mount>=0:
+			var price: int = s.cost(mount)
+			var gain: float = s.gain(mount)
+			goal = "%s   •   %d brass   •   %+.2f / sec" % [s.NAMES[mount],price,gain]
+			help = "Release to fit   •   Move away to cancel" if price<=s.brass else "Need %d more brass" % ceili(price-s.brass)
+			ring(game.screen_point(game.mount_point(mount)),51,MINT if price<=s.brass else GOLD)
+		else:
+			goal = "Choose a foundation"
+			help = "Hold over a site to preview its cost and production"
 	if game.region and not s.complete(game.region):
 		var k: int = game.region-1
 		if not s.jobs.has(k+4):
