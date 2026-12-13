@@ -225,6 +225,28 @@ func throw_radius(rotor: Node3D) -> float:
 			radius = maxf(radius,Vector2(v.x,v.z).length())
 	return radius
 
+func check_barrel(city):
+	# Sweep all wheel triangles through every relative phase. Only the
+	# central boss may descend into the opening in the barrel lid.
+	var base: Transform3D = city.spring.global_transform.affine_inverse()
+	var casing: MeshInstance3D = city.spring.casing
+	var lid := casing.mesh.get_aabb().end.y
+	var gap := INF
+	var floor_gap := INF
+	var hub := 0.0
+	for item in city.handwheel.find_children("*","MeshInstance3D",true,false):
+		var faces: PackedVector3Array = (base*item.global_transform)*item.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var tri := faces.slice(i,i+3)
+			var outer := bounds(tri).y
+			if outer<0.374: hub = maxf(hub,outer)
+			for v in tri:
+				floor_gap = minf(floor_gap,v.y-0.035)
+				if outer>=0.374: gap = minf(gap,v.y-lid)
+	print("Barrel | wheel ",gap," plate ",floor_gap," boss ",0.374-hub)
+	assert(hub>0.35 and 0.374-hub>0.004)
+	assert(is_finite(gap) and gap>0.007 and floor_gap>0.004)
+
 func check_crank(city):
 	var handle: Node3D = city.handle
 	var reach := throw_radius(handle)
@@ -249,6 +271,7 @@ func run():
 	game.island.populate(s)
 	game._process(3)
 	check_crank(game.island)
+	check_barrel(game.island)
 	check_deployment(game.island.districts)
 	race_clearance(game.island)
 	check_metal(game.island)

@@ -261,9 +261,11 @@ func world():
 	else:
 		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
-	var winding_text: String = "+%s per wind" % amount(s.wind_value()) if s.starting() else "Spring   %d%%" % roundi(s.reserve/s.CAPACITY*100)
+	var winding_text: String = "+%s per wind" % amount(s.wind_value()) if s.starting() else "Wind spring"
+	if s.reserve>0: winding_text = "%.1f s" % (ceilf(s.reserve*10)/10)
 	label(691,55,winding_text,16,GOLD)
 	if not s.starting():
+		if s.reserve>0: label(750,55,"+%d%% torque" % roundi(s.BOOST*100),14,MINT)
 		draw_rect(Rect2(691,61,137,3),EDGE)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"

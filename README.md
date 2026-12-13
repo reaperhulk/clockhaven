@@ -24,7 +24,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 
 - Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Release partway or pull the handle back to regrip. The ratchet holds the gears and your partial turn, including across saves. You can also tap the crank or press **Space** six times.
 - Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. Follow the dotted line to the open socket and release to fit the gear and extend the shaft. **Tab** opens the book for prices, forecasts and direct purchases.
-- Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. Extra turns at capacity slip.
+- Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. The coil beneath the spokes tightens as you wind. The timer shows seconds of committed assist remaining. Partial strokes move the coil, but only a completed click engages the boost. The clutch slips until at least two seconds of capacity are available.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag away from the winding gear to orbit, right-drag to pan, and scroll, pinch or press **+ / −** to zoom. Press **R** to return to the overview.
@@ -141,6 +141,8 @@ godot --resolution 1280x800 --audio-driver Dummy --script tests/crank_motion.gd
 godot --headless --script tests/crank_motion.gd -- --replay
 ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -pix_fmt yuv420p -crf 15 -movflags +faststart "$CAPTURE_DIR/crank.mp4"
 ```
+
+To reproduce the CI `powered` recording with the mill running, add `-- --powered` to the recording command and use `-- --powered --replay` for playback. The marker must now track half the input shaft angle even while the handle reverses. CI also saves empty and fully wound spring views with identical wheel poses, checks the visible change between them and measures ribbon length and spacing at 101 charge levels.
 
 The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
 

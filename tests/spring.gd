@@ -1,0 +1,81 @@
+extends "res://tests/inspection.gd"
+const Spring = preload("res://mainspring.gd")
+
+func geometry():
+	var shortest := INF
+	var longest := 0.0
+	var clearance := INF
+	for i in 101:
+		var p := Spring.profile(i/100.0)
+		var last := Vector2.ZERO
+		var length := 0.0
+		for j in Spring.STEPS+1:
+			var u := float(j)/Spring.STEPS
+			var radius := p.x+p.y*(u-p.w*u*(1-u))
+			var point := Vector2.from_angle(TAU*p.z*(1-u))*radius
+			if j: length += point.distance_to(last)
+			last = point
+		shortest = minf(shortest,length)
+		longest = maxf(longest,length)
+		# Radial spacing over one turn is linear in u. Its minimum
+		# is at either the inner or outer end of the strip.
+		var pitch := p.y/p.z*(1-absf(p.w)*(1-1/p.z))
+		clearance = minf(clearance,pitch-Spring.WIDTH)
+	assert(clearance>0.01 and longest/shortest<1.001)
+	print("Spring minimum turn gap ",clearance," length range ",shortest," to ",longest)
+
+func run():
+	geometry()
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	var coil = game.island.spring
+	s.muted = true
+	game._process(1)
+	assert(not coil.visible)
+	s.levels = [1,0,0,0]
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	game.automatic = false
+	game.zoom = 3.4
+	game.pitch = 1.19
+	game.focus = coil.position+Vector3.UP*0.2
+	assert(coil.visible and coil.charge==0)
+	var base: float = s.motor_torque()
+	await capture("spring-empty")
+	s.turn_crank(s.CLICK/2)
+	game.island.crank_angle = s.crank
+	game._process(0)
+	assert(is_equal_approx(coil.charge,1.0/12) and s.motor_torque()==base)
+	for i in 6: game.act("wind")
+	game._process(0)
+	assert(coil.charge==1 and not s.wind() and s.motor_torque()==base*(1+s.BOOST))
+	# Six clicks return the handle to its starting pose. Hold every
+	# other joint still to isolate the coil from motor motion.
+	game.island.crank_angle = s.crank
+	game._process(0)
+	await capture("spring-full")
+	if output:
+		var empty := Image.load_from_file(output.path_join("spring-empty.png"))
+		var full := Image.load_from_file(output.path_join("spring-full.png"))
+		var changed := 0
+		var samples := 0
+		var center := full.get_size()/2
+		var radius := int(full.get_height()*0.28)
+		for y in range(-radius,radius,2):
+			for x in range(-radius,radius,2):
+				if x*x+y*y>radius*radius: continue
+				var pos := center+Vector2i(x,y)
+				samples += 1
+				if full.get_pixelv(pos).b-empty.get_pixelv(pos).b>0.18: changed += 1
+		print("Visible spring fraction ",float(changed)/samples)
+		assert(changed>0.04*samples)
+	for i in 48:
+		game._process(0.25)
+		assert(is_equal_approx(coil.charge,(47-i)/48.0))
+		assert((s.motor_torque()>base)==(i<47))
+	print("PASS: spring profile, partial stroke, charge, governor and release")
+	quit()

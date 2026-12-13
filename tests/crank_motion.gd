@@ -12,6 +12,7 @@ func paint():
 
 func run():
 	var path := OS.get_environment("CAPTURE_DIR")
+	var powered := "--powered" in OS.get_cmdline_user_args()
 	var replay := "--replay" in OS.get_cmdline_user_args()
 	if not path or (not replay and DisplayServer.get_name()=="headless"):
 		printerr("Set CAPTURE_DIR and use a display to record or -- --replay with a recording.")
@@ -23,6 +24,16 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	game.state.muted = true
+	if powered:
+		game.state.levels = [1,0,0,0]
+		game.island.populate(game.state)
+		game.act("home")
+		game._process(4)
+		game.automatic = false
+		game.zoom = 3.7
+		game.pitch = 1.19
+		game.focus = game.island.spring.position+Vector3.UP*0.2
+		game.update_camera()
 	var cursor := Control.new()
 	cursor.name = "Pointer"
 	game.hud.add_child(cursor)
@@ -57,10 +68,15 @@ func run():
 			printerr("Lost handwheel index at ",i)
 			quit(1)
 			return
-		var error := absf(rad_to_deg(angle_difference(angle,partial+finish)))
+		var expected: float = game.state.input_angle/2 if powered else partial+finish
+		var error := absf(rad_to_deg(angle_difference(angle,expected)))
 		if error>peak: print("Frame ",i," | angle error ",error)
 		peak = maxf(peak,error)
-	if peak>4 or game.state.brass!=12:
+	if powered:
+		print("End reserve ",game.state.reserve)
+		assert(is_equal_approx(game.state.reserve,10.0))
+		assert(is_equal_approx(game.island.spring.charge,game.state.reserve/game.state.CAPACITY))
+	if peak>4 or (not powered and game.state.brass!=12):
 		quit(1)
 		return
 	print("PASS: handwheel held through release and reversal, peak error ",peak," degrees")

@@ -13,6 +13,7 @@ var loose: Node3D
 var spare: Node3D
 var handle: Node3D
 var handwheel: Node3D
+var spring := preload("res://mainspring.gd").new()
 var crank_angle := 0.0
 var kick := 0.0
 const GRIP := Vector3(0.735,0.25,0)
@@ -640,6 +641,8 @@ func sample_builds(state):
 	spare.visible = state.starting() and not loose.visible
 	bench.visible = not state.levels[0] and (not first or lift < 0.97)
 	deck.visible = first or state.levels[0] > 0
+	spring.visible = deck.visible
+	spring.scale.y = maxf(0.001,lift)
 	deck.position = Vector3(0,-1.1,3.02)*(1.0-lift)
 	deck.scale = Vector3.ONE*lerpf(0.42,1.0,lift)
 	bench.position.y = -smoothstep(0.28,0.73,lift) if first else 0.0
@@ -760,6 +763,9 @@ func build(state):
 	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
 	loose.hide()
 	Batch.bake(self)
+	add_child(spring)
+	spring.position = handwheel.get_parent().position.slide(UP)
+	spring.build(metal)
 	tower(state.PLOTS[3])
 	Batch.bake(citadel)
 	add_child(districts)
@@ -771,6 +777,7 @@ func tick(delta, state):
 	kick = move_toward(kick,0,absf(delta)*6)
 	crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
 	handle.rotation.y = -fmod(crank_angle,TAU)
+	spring.sample(state,delta,absf(crank_angle-state.crank)>0.001)
 	var correction: float = (crank_angle-state.crank)*2.0 if state.starting() else 0.0
 	var input: float = state.input_angle+correction
 	pendulum.rotation.z = 0.36*sin(state.output_angle*1.7)
