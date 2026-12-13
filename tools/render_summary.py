@@ -20,3 +20,22 @@ for name in ("start", "construction", "complete"):
     print(f"| {name} | {row['median_ms']:.2f} | {row['p95_ms']:.2f} | "
           f"{row['draw_calls']} | {row['primitives']} |")
 print("\nWall-clock frame intervals on the hosted runner. Hardware and scheduling vary.")
+
+if "profile" in data:
+    profile = data["profile"]
+    modes = ["full", "no_grain", "no_sky", "no_msaa", "hud_only"]
+    rows = profile["runs"]
+    if [row["mode"] for row in rows] != modes + modes[::-1]:
+        raise ValueError("Incomplete render comparison")
+    for row in rows:
+        if not all(math.isfinite(row[key]) and row[key] > 0 for key in ("median_ms", "p95_ms")):
+            raise ValueError(f"Invalid timing in {row}")
+    print("\n### Fixed camera, completed kingdom")
+    print(f"\n{profile['frames']} frames per mode after {profile['warmup']} warmup frames. "
+          "The second pass reverses the order. Each column shows the median frame interval.\n")
+    print("| Mode | Forward ms | Reverse ms |")
+    print("|---|---:|---:|")
+    for i, name in enumerate(("Full", "Without grain", "Without sky", "Without MSAA", "HUD only")):
+        print(f"| {name} | {rows[i]['median_ms']:.2f} | {rows[-1-i]['median_ms']:.2f} |")
+    print("\nCompare each mode with Full in the same column. Differences between Full readings "
+          "indicate runner drift. Savings from separate modes can overlap.")

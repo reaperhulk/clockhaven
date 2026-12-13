@@ -1,4 +1,4 @@
-# Clockhaven 0.8.2 playtest
+# Clockhaven 0.8.3 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 

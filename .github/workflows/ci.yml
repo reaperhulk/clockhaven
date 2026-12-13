@@ -125,7 +125,7 @@ jobs:
           mkdir -p "$CAPTURE_DIR"
           sw_vers > "$CAPTURE_DIR/runner.txt"
           sysctl -n machdep.cpu.brand_string >> "$CAPTURE_DIR/runner.txt"
-          python3 tools/check_godot.py --expect 'PASS: render' builds/Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark
+          python3 tools/check_godot.py --expect 'PASS: render' builds/Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark --profile-render
           python3 tools/render_summary.py >> "$GITHUB_STEP_SUMMARY"
       - name: Publish benchmark data and screenshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

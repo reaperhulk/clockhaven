@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform bool surface_detail;
 
 // Local coordinates keep the grain attached to the moving and rotating parts.
 uniform vec3 pigment : source_color = vec3(1.);
@@ -22,9 +23,16 @@ void fragment() {
 	vec3 base = (use_mesh_color || painted_batch) ? COLOR.rgb : pigment;
 	// Fade unresolved tool marks before they shimmer during camera moves.
 	float footprint = length(fwidth(local_point));
-	float wear = mix(grain(floor(local_point*42.0)),0.5,smoothstep(0.012,0.055,footprint));
-	float fleck = mix(grain(floor(local_point*130.0)),0.5,smoothstep(0.004,0.02,footprint));
-	float bands = sin(local_point.y*73.0+sin(local_point.z*9.0))*(1.0-smoothstep(0.018,0.05,footprint));
+	float wear = 0.5;
+	float fleck = 0.5;
+	float bands = 0.0;
+	if (surface_detail && footprint < 0.055) {
+		wear = mix(grain(floor(local_point*42.0)),0.5,smoothstep(0.012,0.055,footprint));
+		if (footprint < 0.02) {
+			fleck = mix(grain(floor(local_point*130.0)),0.5,smoothstep(0.004,0.02,footprint));
+		}
+		bands = sin(local_point.y*73.0+sin(local_point.z*9.0))*(1.0-smoothstep(0.018,0.05,footprint));
+	}
 	ALBEDO = base*(0.858 + 0.085*wear + 0.05*fleck + 0.023*bands);
 	ROUGHNESS = 0.60 - 0.23*finish + 0.06*wear;
 	SPECULAR = 0.12 + finish*0.31;

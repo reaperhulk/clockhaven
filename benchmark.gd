@@ -62,6 +62,8 @@ static func measure(game, warmup := 30, frames := 120):
 			if image.save_png(output.path_join(stage+".png")) != OK:
 				tree.quit(1)
 				return
+	if "--profile-render" in OS.get_cmdline_user_args():
+		report.profile = await profile(game,mini(30,frames),mini(10,warmup))
 	if output:
 		var file := FileAccess.open(output.path_join("render.json"),FileAccess.WRITE)
 		if not file:
@@ -71,3 +73,36 @@ static func measure(game, warmup := 30, frames := 120):
 		file.close()
 	print("PASS: render")
 	tree.quit()
+
+# Render the same completed pose in both directions through the list.
+# The two baseline readings show how much the runner drifted.
+static func profile(game, frames: int, warmup: int) -> Dictionary:
+	var window: Window = game.get_tree().root
+	var original := window.msaa_3d
+	var modes := ["full","no_grain","no_sky","no_msaa","hud_only"]
+	var runs := []
+	for sweep in 2:
+		for mode in modes:
+			window.msaa_3d = Viewport.MSAA_DISABLED if mode=="no_msaa" else original
+			game.backdrop.visible = mode not in ["no_sky","hud_only"]
+			game.island.visible = mode!="hud_only"
+			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
+			var samples := PackedFloat64Array()
+			var last := Time.get_ticks_usec()
+			for i in warmup+frames:
+				game._process(0.0)
+				await RenderingServer.frame_post_draw
+				var now := Time.get_ticks_usec()
+				if i>=warmup: samples.append((now-last)/1000.0)
+				last = now
+			samples.sort()
+			var row := {
+				"mode":mode,
+				"median_ms":(samples[(frames-1)/2]+samples[frames/2])/2,
+				"p95_ms":samples[ceili(0.95*frames)-1],
+				"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+			}
+			runs.append(row)
+			print("profile ",JSON.stringify(row))
+		modes.reverse()
+	return {"frames":frames,"warmup":warmup,"runs":runs}

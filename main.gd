@@ -7,6 +7,7 @@ var camera := Camera3D.new()
 var yaw := 0.0
 var zoom := 14.0
 var sky := ShaderMaterial.new()
+var backdrop := MeshInstance3D.new()
 var night := 0.0
 var sun := DirectionalLight3D.new()
 var route := []
@@ -73,14 +74,13 @@ func _ready():
 	rim.light_energy = 0.39
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
-	var bg := MeshInstance3D.new()
-	bg.mesh = QuadMesh.new()
-	bg.mesh.size = Vector2(68,42)
-	bg.position.z = -55
+	backdrop.mesh = QuadMesh.new()
+	backdrop.mesh.size = Vector2(68,42)
+	backdrop.position.z = -55
 	sky.shader = preload("res://dusk.gdshader")
-	bg.material_override = sky
-	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	camera.add_child(bg)
+	backdrop.material_override = sky
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camera.add_child(backdrop)
 	for i in 4:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)

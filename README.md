@@ -115,6 +115,8 @@ CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --aud
 
 [Godot Engine](https://godotengine.org/license/) and [third-party notices](https://github.com/godotengine/godot/blob/4.6.3-stable/COPYRIGHT.txt). Liberation Serif is distributed under the [SIL Open Font License](fonts/LICENSE.txt).
 
+To repeat the CI rendering comparison, append `--profile-render` after `--benchmark`. After the three animated workloads, Clockhaven holds the final pose steady. It measures the full scene, then disables surface grain, the sky and 3D multisampling individually, then draws the HUD alone. A second pass reverses the order. Each mode gets 10 warmup frames and 30 measured frames. The console and `render.json` include both passes. Compare each mode with the full scene on that pass and check whether both passes agree. The diagnostic leaves normal display settings untouched.
+
 ## Measuring visible gear motion
 
 The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
