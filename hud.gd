@@ -414,6 +414,10 @@ func fittings(s, times: Vector2):
 		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 		if spec.size()>2 and not s.jobs.has(region+3) and region!=s.order:
 			action = spec[4]
+		if not is_finite(times[i]):
+			label(x,y+41,"Insufficient torque",14,GOLD,false,142)
+			label(x,y+60,"Shift drive  [X]" if s.drive else "Reduce load",14,WHITE,false,142)
+			continue
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
 
@@ -656,7 +660,7 @@ func world():
 		var rpm: float = s.lift_rpm(id)
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
-		var torque: float = s.jobs[id].drag*rpm*TAU/60
+		var torque: float = s.holding(s.jobs[id].drag)+s.damping(s.jobs[id].drag)*rpm*TAU/60
 		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
@@ -769,7 +773,7 @@ func world():
 				var scope := "This stage" if s.changing_load(k+4) else "This lift"
 				var hint := "Drag to hub for hand lift" if s.progress(k+4)<s.HAND_LIMIT else "Drag back to the hub to pause"
 				var extra: float = minted[2-active]-minted[active-1]
-				if saving>=0.3 and absf(extra)>=1.0:
+				if is_finite(saving) and saving>=0.3 and absf(extra)>=1.0:
 					hint = "Drag to shift   •   %.1f s faster, %s %s brass" % [saving,
 						amount(absf(extra)),"more" if extra>0 else "less"]
 				help = scope+"   •   "+hint
@@ -835,6 +839,10 @@ func world():
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
+	if s.overloaded():
+		var status := "Stalled" if s.speed<0.001 else "Overloaded"
+		goal = "%s   •   Need %.1f N·m   •   Have %.1f" % [status,s.gravity(),s.motor_torque()/s.ratio(s.drive)]
+		help = "Press X for Torque   •   The pawl holds your work" if s.drive else "Fit Reduction [1] or disconnect a lift [0]"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
 	var options := [1,2]
@@ -877,7 +885,7 @@ func job_status(id: int) -> String:
 func display_menu():
 	hits.clear()
 	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
-	panel(380,106,520,593,INK,EDGE,22)
+	panel(380,106,520,651,INK,EDGE,22)
 	label(380,166,"Display",34,GOLD,true,520)
 	var d = game.display
 	var size: Vector2i = get_window().size
@@ -897,11 +905,17 @@ func display_menu():
 		var x := 568+i*101
 		panel(x,478,95,46,PANEL,MINT if active else EDGE,12,"aa"+str(i))
 		label(x,507,["Off","2×","4×"][i],17,MINT if active else WHITE,false,95)
-	panel(414,542,451,46,PANEL,GOLD,12,"playtest")
-	label(414,571,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,451)
-	label(414,611,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
-	panel(538,628,202,46,GOLD,GOLD,15,"close")
-	label(538,657,"Done",17,INK,false,202)
+	label(414,565,"Shadows",17,WHITE)
+	for i in 4:
+		var x := 528+i*86
+		var active: bool = d.shadows==i
+		panel(x,536,80,46,PANEL,MINT if active else EDGE,12,"shadow"+str(i))
+		label(x,565,["Off","Auto","4K","8K"][i],17,MINT if active else WHITE,false,80)
+	panel(414,600,451,46,PANEL,GOLD,12,"playtest")
+	label(414,629,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,451)
+	label(414,669,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
+	panel(538,686,202,46,GOLD,GOLD,15,"close")
+	label(538,715,"Done",17,INK,false,202)
 	if game.playtest:
 		panel(921,169,313,432,INK,EDGE,22)
 		label(921,222,"Playtest   "+game.elapsed(),24,GOLD,true,313)

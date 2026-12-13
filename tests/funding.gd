@@ -27,6 +27,16 @@ func _initialize():
 						var before := var_to_bytes([s.jobs,s.order,s.brass,s.drive,s.reserve,s.speed,s.shafts])
 						var eta: float = s.funding_seconds(fast)
 						assert(var_to_bytes([s.jobs,s.order,s.brass,s.drive,s.reserve,s.speed,s.shafts])==before)
+						if is_inf(eta):
+							assert(concurrent and fast)
+							var blocked = s.simulation_copy()
+							blocked.shift(true)
+							blocked.advance(300)
+							assert(blocked.order==region and blocked.overloaded() and blocked.speed==0)
+							blocked.shift(false)
+							assert(is_finite(blocked.funding_seconds(false)))
+							trials += 1
+							continue
 						assert(eta>0 and eta<300)
 						s.shift(fast)
 						var t := 0.0

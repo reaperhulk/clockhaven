@@ -151,10 +151,12 @@ func run():
 			assert(s.turn_rim(region,TAU)==0 and not game.rim_ready())
 			var layer = game.island.districts.lifts[region][step][0]
 			# Every tenth of shaft travel must still drive an operation.
-			var strokes = game.island.districts.lifts[region][step][1].strokes
+			var assembly = game.island.districts.lifts[region][step][1]
+			var strokes = assembly.strokes
 			for j in 10:
 				var fraction := (j+0.5)/10.0
-				assert(strokes.any(func(op): return op[1]<=fraction and op[2]>=fraction),
+				assert(strokes.any(func(op): return op[1]<=fraction and op[2]>=fraction) or
+					assembly.retracting.any(func(op): return op[1][0]<=fraction and op[1][1]>=fraction),
 					"Idle lift at %s in %s" % [fraction,s.PROJECTS[k][step]])
 			assert(deployed(layer),s.PROJECTS[k][step]+" invisible at hand stop")
 			if gallery:

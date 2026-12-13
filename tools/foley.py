@@ -1,0 +1,53 @@
+"""Rebuild the original mechanism samples with Python and NumPy."""
+from pathlib import Path
+import wave
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1] / "audio"
+RATE = 32000
+rng = np.random.default_rng(171)
+
+def write(name, samples, peak):
+    samples *= np.minimum(1, np.arange(len(samples))[::-1] / (RATE*.012))
+    data = np.round(samples / np.max(abs(samples)) * peak * 32767)
+    with wave.open(str(ROOT / (name+".wav")), "wb") as f:
+        f.setparams((1, 2, RATE, 0, "NONE", ""))
+        f.writeframes(data.astype("<i2").tobytes())
+
+def hit(length, start, modes, grit=.17, attack=.0007):
+    t = np.arange(int(RATE*length)) / RATE - start
+    dt = np.maximum(t, 0)
+    noise = np.convolve(rng.standard_normal(len(t)), [.18,.32,.32,.18], "same")
+    out = grit * noise * np.exp(-dt/.007)
+    for hz, gain, decay in modes:
+        out += gain * np.sin(2*np.pi*(hz*dt + rng.random())) * np.exp(-dt/decay)
+    return out * (1 - np.exp(-dt/attack))
+
+# Two impacts per detent. The spring flexes and the pawl strikes the stop.
+for i in range(3):
+    pitch = [1.,.946,1.06][i]
+    click = hit(.145,0,[(580*pitch,.4,.011),(1670*pitch,.46,.008),(3360,.17,.014)],.38)
+    click += hit(.145,.016+i*.001,[(281,.31,.022),(920,.26,.019),(2206,.15,.021)])
+    write("pawl"+str(i),click,.086)
+
+for name, pitch, peak, gap in [("seat",1.,.21,.032),("shift",.8,.17,.061),("latch",1.46,.135,.018)]:
+    knock = hit(.42,0,[(160,.28,.025),(370,.22,.016),(1440,.11,.028)],.25)
+    knock += hit(.42,gap,[(118*pitch,.47,.054),(245*pitch,.44,.048),
+                          (546*pitch,.25,.073),(1350*pitch,.16,.056),(2850,.07,.019)],.39)
+    knock += .24*hit(.42,gap+.048,[(830,.19,.032),(1760,.17,.04)])
+    write(name,knock,peak)
+
+# Split modes decay separately in the bell casting. The high partials
+# lose energy first and leave the lower pair gently beating.
+for name, root, length, peak in [("bell",196,3.5,.23),("finish",392,1.45,.15)]:
+    modes = []
+    for ratio, amp, decay in [(0.501,.32,.22),(1,.56,.26),(1.194,.21,.14),
+                              (1.502,.27,.18),(2.009,.21,.12),(2.69,.09,.05),(4.11,.06,.026)]:
+        modes += [(root*ratio,amp,length*decay),(root*ratio+1.6,amp*.51,length*decay*.89)]
+    tone = hit(length,0,modes,.21,.003)
+    if name=="finish":
+        tone += hit(length,.105,[(root*1.5,.53,.26),(root*3.007,.21,.11)],.03,.005)
+    for delay, amount in [(37,.13),(71,.085),(104,.05)]:
+        n = int(RATE*delay/1000)
+        tone[n:] += amount*tone[:-n]
+    write(name,tone,peak)

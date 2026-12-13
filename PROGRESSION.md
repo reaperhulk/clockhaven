@@ -27,13 +27,13 @@ One cancellable plan buys a workshop, upgrade or district lift when the full pri
 
 | Scripted fresh run | Duration |
 | --- | --- |
-| Direct | 16:00 |
-| Extra workshop investment, Cloudspire first | 15:16 |
-| No assistance after starting | 16:36 |
-| Regular spring assistance | 14:42 |
-| Continuous winding at 5 Hz / 60 Hz | 14:28 / 14:25 |
-| Pointer route with disconnections | 16:15 |
-| Pointer route with a two-second Bell fitting | 16:11 |
+| Direct | 16:06 |
+| Extra workshop investment, Cloudspire first | 15:19 |
+| No assistance after starting | 16:43 |
+| Regular spring assistance | 14:43 |
+| Continuous winding at 5 Hz / 60 Hz | 14:28 / 14:26 |
+| Pointer route with disconnections | 16:23 |
+| Pointer route with a two-second Bell fitting | 16:17 |
 
 The Great Bell costs 3,450 brass. The pointer route with `--fit-bell` allows three seconds to return from Starwatch, then places the drive gear with 2,850 brass and turns the crown through its stop before automatic funding. Players who save longer can still pay immediately.
 
@@ -47,12 +47,12 @@ These isolated lifts start from rest with the spring empty. For each row, `tests
 
 | Project | Best fixed pair (seconds) | Shift at load change (seconds) |
 | --- | ---: | ---: |
-| Windmill | 28.62 | 24.98 |
-| Observatory | 33.70 | 30.33 |
-| Tidal wheel | 41.78 | 36.23 |
-| Trade fleet | 46.15 | 38.93 |
-| Zodiac dial | 45.75 | 39.40 |
-| Eternal Sun | 59.08 | 51.37 |
+| Windmill | 29.10 | 25.45 |
+| Observatory | 34.90 | 31.58 |
+| Tidal wheel | 43.38 | 37.85 |
+| Trade fleet | 49.57 | 39.77 |
+| Zodiac dial | 46.82 | 40.47 |
+| Eternal Sun | 61.62 | 53.92 |
 
 ## Time versus production
 
@@ -62,13 +62,15 @@ The three `stage_route` checks in `tests/campaign.gd` use the direct route, one 
 
 | Strategy | Initial winding | Saving | Construction | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Keep reduction | 0:06 | 4:48 | 10:13 | 15:07 |
-| Pick the shortest stage | 0:06 | 6:58 | 8:28 | 15:32 |
-| Reduction with hand work while saving and at the Sun core | 0:06 | 6:02 | 7:40 | 13:48 |
+| Keep reduction | 0:06 | 4:47 | 10:16 | 15:09 |
+| Pick the shortest stage | 0:06 | 6:59 | 8:29 | 15:34 |
+| Reduction with hand work while saving and at the Sun core | 0:06 | 6:04 | 7:39 | 13:49 |
 
-The shorter stages save 105 seconds of construction, but funding takes 130 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. With the five-second Sun stroke it saves 79 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
+The faster ratios save 107 seconds of construction. Funding takes 132 seconds longer because the motor turns fewer times during each build. The hand route assumes immediate turning to the stop on every unfunded plan.
 
-Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:48. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.
+## Suspended loads
+
+The heavy cams take 19% of the nominal resistance as a constant holding torque in N·m and 66% as a viscous coefficient in N·m·s/rad. These are game balance parameters. A 22-unit Windmill lift needs 4.18 N·m at its drum before it will move. A level-three Gearmill can deliver 12 N·m at rest. Combining Speed and Overdrive multiplies speed by three and leaves only 4 N·m. Engaging Reduction or switching the main drive to Torque gets the machine moving again. The pawl prevents backsliding. An open clutch isolates that branch and removes its reflected load.
 
 ## Combined assists
 
@@ -77,7 +79,7 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/stra
 The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 11:52 with 50 shifts and 29 hand fittings, compared with 15:41 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
 
 
-The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. It takes 15:08 unassisted or 11:33 with 64 shifts and 29 hand fittings under the instant-input assumptions. The trade route now trails this aggressive run by 19 seconds. The routes use different district orders as well as different workshop levels.
+The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. See the latest strategy trace for timings under the current load model.
 
 ## Timed placement and hand travel
 
@@ -89,7 +91,7 @@ godot --headless --script tests/pacing.gd
 python3 tools/pacing.py
 ```
 
-The simulation advances in quarter seconds, places one project at a time and holds reduction. The player turns at two radians per second after a one-second reaction time and can help on three heavy lifts. During the Orrery lift the player turns the smaller roof at one radian per second after funding and seating the plinth. A two-second placement delay doubles on site changes. On the direct route, hand fitting takes 14:38 and the motor alone takes 16:41. The longest gap after placement at the Observatory fell from 50 seconds to 26. The Orrery gap fell from 48.75 to 24.75 seconds with the roof drive. Hand driving the paddles reduced the Tidal wheel gap from 48.5 to 21.25 seconds. During power coupling the player pulls a paddle through 1.66 radians in one second with half a second to regrip. This reduced the coupling gap from 46 to 21.25 seconds. Turning the zodiac dial at one radian per second after funding and seating the pedestal cut the Celestial rings gap from 45.25 to 20 seconds. Turning the growing dial from 25% until the inlay starts at 50% reduced its own gap from 40.5 to 15.5 seconds. At Cloudspire, the player can tow a mast from 35% to 60% of the fleet lift. The 72-tooth rail drives the 12-tooth input six times as far in the opposite direction. The longest gap at the fleet falls from 34.25 to 16.25 seconds. Turning the Windmill collar reduces its longest gap from 40 to 23.5 seconds. Raising the Bell frame cuts the gap there from 37 to 20.25 seconds. Turning the twin cranks cuts the gap at Lift towers from 34.5 to 13.75 seconds. Pulling the gate from 25% toward 60% at 17.5 percentage points per second reduces the Floodgates gap from 32.5 to 14.75 seconds, including the wait for funding. The longest gap on the direct hand-fitting route is now 30 seconds at the Eternal Sun. These are opportunities to observe a playtester, since the model cannot tell how engaging it is to watch the mechanism.
+The simulation advances in quarter seconds, places one project at a time and holds reduction. The player turns at two radians per second after a one-second reaction time and can help on three heavy lifts. During the Orrery lift the player turns the smaller roof at one radian per second after funding and seating the plinth. A two-second placement delay doubles on site changes. On the direct route, hand fitting takes 14:40 and the motor alone takes 16:48. The longest gap after placement at the Observatory fell from 50 seconds to 26. The Orrery gap fell from 48.75 to 24.75 seconds with the roof drive. Hand driving the paddles reduced the Tidal wheel gap from 48.5 to 21.25 seconds. During power coupling the player pulls a paddle through 1.66 radians in one second with half a second to regrip. This reduced the coupling gap from 46 to 21.25 seconds. Turning the zodiac dial at one radian per second after funding and seating the pedestal cut the Celestial rings gap from 45.25 to 20 seconds. Turning the growing dial from 25% until the inlay starts at 50% reduced its own gap from 40.5 to 15.5 seconds. At Cloudspire, the player can tow a mast from 35% to 60% of the fleet lift. The 72-tooth rail drives the 12-tooth input six times as far in the opposite direction. The longest gap at the fleet falls from 34.25 to 16.25 seconds. Turning the Windmill collar reduces its longest gap from 40 to 23.5 seconds. Raising the Bell frame cuts the gap there from 37 to 20.25 seconds. Turning the twin cranks cuts the gap at Lift towers from 34.5 to 13.75 seconds. Pulling the gate from 25% toward 60% at 17.5 percentage points per second reduces the Floodgates gap from 32.5 to 14.75 seconds, including the wait for funding. The longest gap on the direct hand-fitting route is now 30 seconds at the Eternal Sun. These are opportunities to observe a playtester, since the model cannot tell how engaging it is to watch the mechanism.
 
 ## When should the second district start?
 

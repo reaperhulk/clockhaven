@@ -137,7 +137,7 @@ var pendulum: Node3D
 var rising := {}
 var workshop_lifts := {}
 
-func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false) -> Node3D:
+func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false) -> Node3D:
 	var axle := group(parent,pos)
 	if upright:
 		axle.rotation.x = PI/2
@@ -189,16 +189,17 @@ static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
 	return angle+PI-(PI-(angle-phase)*from)/to
 
 # Thin toothed races leave the building core and columns clear.
-func race_gear(parent, pos, radius: float, teeth: int, speed: float, tint: Color):
+func race_gear(parent, pos, radius: float, teeth: int, speed: float, tint: Color, meshed := false) -> Node3D:
 	var rotor := group(parent,pos)
 	rotor.set_meta("joint",true)
 	var rim := Metalwork.new(true)
-	rim.rim(radius,teeth,0.12,tint)
+	rim.rim(radius,teeth,0.12,tint,meshed)
 	var bore := radius*(1.0-3.65/teeth)
 	rim.ring(bore,bore+0.04,0.06,0.036,EDGE,teeth*2)
 	rim.bar(0,bore,radius,0.075,0.081,0.021,Color("58eee1"))
 	rim.attach(rotor,metal)
-	gears.append([rotor,speed,0.0,false])
+	if not meshed: gears.append([rotor,speed,0.0,false])
+	return rotor
 
 func gearbox(parent, origin):
 	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
@@ -625,7 +626,9 @@ func terrain():
 	var output := Vector3(0,0.39,4.34-42*0.047-1.44)
 	var pitch := (output.z-core.z)/58.0
 	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
-	gear(socket,UP*0.20,40*pitch,40,false,18.0/40,mesh_phase(PI,0,18,40),COPPER,true)
+	core_wheel = gear(socket,UP*0.20,40*pitch,40,false,0,0,COPPER,true)
+	gears.pop_back()
+	for i in 3: build_takeoff(i,pitch)
 	for i in 4:
 		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else VILLAGE_CENTER)+UP*0.19
 		var bearing := (terminal-core).normalized()
@@ -1000,6 +1003,55 @@ func roof_socket(id: int, level: int) -> Vector3:
 	if id==2: return jack_driver.global_position
 	return works_pairs[level-1][0].global_position
 
+const Train = preload("res://drive_train.gd")
+var core_wheel: Node3D
+var takeoffs := []
+
+# Solve the intersection of two pitch circles. Both center distances
+# are constrained, so one idler can mesh directly with both neighbours.
+func build_takeoff(site: int, pitch: float):
+	var center: Vector3 = Transmission.PLOTS[3]+UP*0.39
+	var end: Vector3 = Transmission.PLOTS[site]+UP*0.39
+	var n := Train.idler_teeth(site)
+	var axis := (end-center).normalized()
+	var distance := center.distance_to(end)
+	var a := (40+n)*pitch
+	var b := (38+n)*pitch
+	var along := (distance*distance+a*a-b*b)/(2*distance)
+	var side := sqrt(a*a-along*along)
+	var middle := center+axis*along+axis.cross(UP)*side*(-1 if site==1 else 1)
+	var base := joint(deck,Vector3.ZERO)
+	var bearing := group(base,middle)
+	drum(bearing,-UP*0.256,0.139,0.229,BRONZE,0.11,12)
+	drum(bearing,-UP*0.14,0.113,0.04,GOLD,-1,12)
+	var idler := gear(bearing,Vector3.ZERO,n*pitch,n,false,0,0,BRASS,true)
+	gears.pop_back()
+	var ring := race_gear(base,end,38*pitch,38,0,COPPER,true)
+	var seat := Metalwork.new(true)
+	seat.ring(0.94 if site==0 else 1.31,1.42,0.30,0.058,INK,64)
+	seat.ring(1.42,1.435,0.30,0.058,BRASS,64)
+	if site==0: seat.ring(0.94,1.26,0.217,0.108,Color(BRONZE),48)
+	seat.attach(base,metal).position = end.slide(UP)
+	var primary := atan2(middle.x-center.x,middle.z-center.z)
+	var secondary := atan2(end.x-middle.x,end.z-middle.z)
+	var phase := mesh_phase(primary,mesh_phase(PI,0,18,40),40,n)
+	takeoffs.append([base,idler,ring,phase,mesh_phase(secondary,phase,n,38)])
+
+func drive_takeoffs(state):
+	var train: Train = Transmission.trains[0][0]
+	core_wheel.rotation.y = fmod(mesh_phase(PI,0,18,40)+motion*train.speeds[Train.CENTER],TAU)
+	for i in takeoffs.size():
+		var row: Array = takeoffs[i]
+		var fitted: float = 1.0 if state.levels[i] else (smoothstep(0.34,0.53,state.progress(i)) if state.jobs.has(i) else 0.0)
+		row[0].visible = fitted>0.0001
+		if not row[0].visible: continue
+		# Extend the casting vertically at fixed pitch and phase.
+		row[0].scale.y = fitted
+		row[0].position.y = 0.39*(1.0-fitted)
+		var index := Train.IDLER+i*2
+		row[1].rotation.y = fmod(row[3]+motion*train.speeds[index],TAU)
+		row[2].rotation.y = fmod(row[4]+motion*train.speeds[index+1],TAU)
+
 func build_works(root: Node3D, h: float):
 	# Keep the yoke on the moving crown. Both pinions clear the chimneys
 	# behind them, including the addenda at the widest part of the teeth.
@@ -1042,7 +1094,7 @@ func drive_works(state):
 		var pair: Array = works_pairs[i]
 		for wheel in pair: wheel.visible = i<count
 		if i>=count: continue
-		var turn: float = state.seated[1] if pending and i==level-1 else motion+state.works_offsets[i]
+		var turn: float = state.seated[1] if pending and i==level-1 else motion*state.local_ratio(1)+state.works_offsets[i]
 		# Preserve the world orientation of the dragged wheel. Evaluate the
 		# follower before wrapping so a driver revolution advances 4/5 turn.
 		var driver: float = -turn-sites[1].rotation.y
@@ -1162,7 +1214,7 @@ func drive_mill(state):
 		var wheel: Node3D = mill_wheels[i]
 		wheel.visible = i<count
 		if not wheel.visible: continue
-		var angle: float = state.seated[0] if pending and i==level-1 else motion+state.mill_offsets[i]
+		var angle: float = state.seated[0] if pending and i==level-1 else motion*state.local_ratio(0)+state.mill_offsets[i]
 		wheel.rotation.y = -fmod(angle,TAU)
 
 func workshop(i, level, pos):
@@ -1203,13 +1255,12 @@ func workshop(i, level, pos):
 		drum(finial,UP*0.23,0.119,0.048,GOLD,-1,8)
 		drum(finial,UP*0.37,0.104,0.232,ROOF,0.025,8)
 		drum(finial,UP*0.50,0.032,0.06,GOLD,-1,6)
-	race_gear(root,UP*0.41,1.5,38,18.0/38,COPPER)
 	if i==0: build_spindle(root,h)
 	elif i==1: build_works(root,h)
 	else: build_jack(root,h)
 	if i == 0:
 		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
-		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true).name = "MillWheel"
+		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true,Transmission.trains[0][0].speeds[Train.ARBOR]).name = "MillWheel"
 	elif i == 1:
 		for x in [-0.64,0.51]:
 			drum(root,Vector3(x,h+0.9,-0.39),0.24,2.4+x,"533839",0.19,8)
@@ -1422,7 +1473,7 @@ func sample_builds(state, shafts = null):
 		elif id<3:
 			# Retract the posts above the turning shaft. Even at the
 			# bottom of the stroke the rim must clear its brass collars.
-			ring.position.y += 0.24+0.05*height
+			ring.position.y += 0.68+0.05*height
 			extension = minf(1,height*4)
 		else:
 			ring.position.y += 0.05+0.24*height
@@ -1532,7 +1583,8 @@ func tick(delta, state, rewind_travel := 0.0):
 		clapper.rotation.x = 0
 	toll(delta)
 	turn_shafts(input,motion,state.drive)
-	distribution.rotation.y = fmod(motion*districts.RACE_RATIO,TAU)
+	drive_takeoffs(state)
+	distribution.rotation.y = fmod(motion*Transmission.trains[0][0].speeds[Train.RACE],TAU)
 	drive_feeds(state)
 	# Rewind is visual only. Propagate its extra input through each
 	# engaged branch without turning saved work back or minting brass.

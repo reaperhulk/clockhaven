@@ -28,6 +28,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag away from the winding gear to orbit, right-drag to pan, and scroll or pinch to zoom around the pointer. The zoom buttons and **+ / −** keep the current focus. Press **R** to return to the overview.
+- **Display → Shadows** offers Off, Auto, 4K and 8K. Auto fades out the 2048-pixel shadow map in the overview. The two higher resolutions retain shadows across the whole kingdom and cost more GPU time and memory.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Choose **Edge smoothing** to request Off, 2× or 4× MSAA. The default is 4×. Drivers may use the same sample count for 2× and 4×. Smoothing applies to the 3D world and leaves text at native resolution. Both settings are saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
 - The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead. Each sun also permanently reduces the number of turns required for future projects.
@@ -82,11 +83,19 @@ Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises t
 
 The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of stall torque per project and improves yield. Cloudspire raises the trade multiplier by 0.35 per project. Complete both to reach **Meridian**, build its viaduct, align the celestial rings and light the Eternal Sun.
 
+## When a lift stops
+
+Compare the required and available torque in the footer. Press **X** to return the main drive to Torque, select **1** for local Reduction, or disconnect another lift with **0**. A heavy cam can stall the entire train. Stored work stays in place while stalled, including offline. The pair estimates account for the changing load.
+
 ## How the gearbox works
 
 A 28-tooth winding wheel drives a 14-tooth pinion. Its shaft carries an interchangeable 18-to-18 or 24-to-12 pair. Both sets use a 0.08-unit module and 1.44-unit shaft spacing. Each external mesh reverses rotation. The rendered driving teeth use sampled involute profiles with a 25° pressure angle and a small clearance.
 
 The model uses ideal gears and a lumped flywheel. The selected output-to-input speed ratio is `r`. Output speed scales by `r` and available torque by `1/r`. The clutch matches shaft speeds when shifting. The Gearmill sets stall torque. The +2 N·m max preview is the gain at zero speed. Brassworks levels three through five reuse the two roof shafts and add less drag per level. Workshops add viscous drag. Reflected drag and inertia both scale with `r²`. The integrator solves the linear torque-speed equation analytically between inputs and pays brass per output revolution, including during offline time. A starter spring powers the very first Gearmill. The 18-tooth output pinion drives the central 40-tooth wheel. District gear pairs share a center distance and use 16 and 24 teeth. Each winch adds viscous drag reflected by its local ratio squared until its drum turns through its required angle. The simulation splits long time steps at each completion so that the new load and yield apply for the remaining time. The UI shows torque delivered to the load. Decorative mechanisms take their timing from the simulation. They do not each contribute an independent mechanical load.
+
+The central wheel drives each 38-tooth workshop collar through a 15-tooth idler at the Gearmill and Brassworks or a 12-tooth idler at the Skyport. The enclosed transfer to each roof is modeled as an ideal 18-tooth takeoff. Run `godot --headless -s tests/network.gd` to verify the six exposed contacts, clutch isolation, worm reduction and recovery from a stall.
+
+The mechanism uses original sampled impacts and bells. Rebuild the WAVs with `python3 tools/foley.py` and NumPy.
 
 ## Inspection and pacing
 

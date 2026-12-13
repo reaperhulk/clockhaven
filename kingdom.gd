@@ -239,7 +239,10 @@ const PAWL_PITCH := CLICK/2.0
 var crank_slack := 0.0
 var crank := 0.0
 var stroke := 0.0
-const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
+const Train = preload("res://drive_train.gd")
+const LOCAL = Train.LOCAL
+static var trains := [[Train.build(false,0),Train.build(false,1),Train.build(false,2)],
+	[Train.build(true,0),Train.build(true,1),Train.build(true,2)]]
 var couplings := [0,0,0,0,0]
 # Input radians delivered to each physical gear set. Switching dogs
 # leaves the disconnected gears exactly where they stopped.
@@ -247,21 +250,23 @@ var turns := [[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0]]
 var shafts := [0.0,0.0,0.0,0.0,0.0]
 
 static func gearing(slot: int) -> float:
-	if not slot: return 0.0
-	var teeth: Vector2i = LOCAL[slot-1]
-	return float(teeth.x)/teeth.y
+	return trains[0][slot].speeds[Train.DRUM]
 
 func local_ratio(id: int) -> float:
+	if id<Train.SITES: return -trains[0][0].speeds[Train.ARBOR+id]
 	return gearing(couplings[id-4]) if id >= 4 else 1.0
 
 func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3
 	var g := gearing(slot)
 	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1]
-	var load := drag()+load_factor*g*g
-	if jobs.has(id): load -= jobs[id].drag*local_ratio(id)**2
+	var load := drag()+damping(load_factor)*g*g
+	var weight := gravity()+holding(load_factor)*g
+	if jobs.has(id):
+		load -= damping(jobs[id].drag)*local_ratio(id)**2
+		weight -= holding(jobs[id].drag)*local_ratio(id)
 	var r := ratio(drive)
-	return g*r*motor_torque()/(stall_torque()/FREE_SPEED+load*r*r)
+	return g*r*maxf(0,motor_torque()-weight*r)/(stall_torque()/FREE_SPEED+load*r*r)
 
 func uncouple(region: int) -> bool:
 	if not jobs.has(region+3) or not couplings[region-1]: return false
@@ -417,7 +422,7 @@ func wind_value() -> float:
 
 # The 28-tooth winding wheel turns a 14-tooth input pinion. The compound
 # shaft carries one of two same-center-distance pairs to the output.
-const PAIRS = [Vector2i(18,18), Vector2i(24,12)]
+const PAIRS = Train.PAIRS
 const FREE_SPEED = 2.4 # input rad/s
 const FLYWHEEL = 2.8 # kg m²
 const ROTOR = 0.27
@@ -426,8 +431,7 @@ var input_angle := 0.0
 var output_angle := 0.0
 
 static func ratio(fast: bool) -> float:
-	var pair: Vector2i = PAIRS[int(fast)]
-	return float(pair.x)/pair.y
+	return -trains[int(fast)][0].speeds[Train.OUTPUT]
 
 const MILL_TORQUE := 2.0
 
@@ -444,19 +448,39 @@ func yield_per_turn() -> float:
 
 # Viscous workshop load in N m s/rad. More machines add bearings, while
 # higher grades share some of the existing line shaft.
+# Heavy cams lift suspended loads. Gravity remains at zero RPM and
+# reflects through one power of the speed ratio, viscous drag through two.
+static func holding(resistance: float) -> float:
+	return resistance*0.19 if resistance>=18 else 0.0
+
+static func damping(resistance: float) -> float:
+	return resistance*0.66 if resistance>=18 else resistance
+
+func gravity() -> float:
+	var weight := 0.0
+	for id in jobs:
+		if id>=4:
+			weight += trains[0][couplings[id-4]].reflected_load(Train.DRUM,holding(jobs[id].drag))
+	return weight
+
+func overloaded() -> bool:
+	return not jobs.is_empty() and gravity()*ratio(drive)>=motor_torque() and gravity()>0
+
 func drag() -> float:
 	var extra := 0.0
-	for id in jobs: extra += jobs[id].drag*local_ratio(id)**2
+	for id in jobs:
+		var resistance := damping(jobs[id].drag)
+		extra += resistance*local_ratio(id)**2
 	# The first gear pair establishes the two roof shafts. Extra pairs
 	# reuse the same bearings and only add the drag of the gears.
 	var works := 0.85*mini(2,levels[1]) + 0.16*maxi(0,levels[1]-2)
 	return extra + (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 
 func torque() -> float:
-	return drag()*speed*ratio(drive)
+	return gravity()+drag()*speed*ratio(drive)
 
 func steady_speed(fast: bool) -> float:
-	return motor_torque() / (stall_torque()/FREE_SPEED + drag()*ratio(fast)**2)
+	return maxf(0,motor_torque()-gravity()*ratio(fast)) / (stall_torque()/FREE_SPEED + drag()*ratio(fast)**2)
 
 func forecast(fast: bool) -> float:
 	return yield_per_turn()*steady_speed(fast)*ratio(fast)/TAU
@@ -583,8 +607,15 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 			if workshop_order>=0:
 				if not buy(workshop_order): cancel_order()
 			elif not invest(order,projects[order-1],ordered_slot): cancel_order()
-		var steady := steady_speed(drive)
-		var tau := (FLYWHEEL + ROTOR*r*r)/(stall_torque()/FREE_SPEED + drag()*r*r)
+		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
+		var steady := (motor_torque()-gravity()*r)/resistance
+		# A pawl holds the load once the flywheel has spent its energy.
+		# Integrate only up to zero speed, never through it into reverse.
+		if steady<=0 and speed<=1e-10:
+			speed = 0
+			reserve = maxf(0.0,reserve-seconds)
+			break
+		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := INF
 		for id in jobs:
 			var g := local_ratio(id)
@@ -594,7 +625,8 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 		var value := yield_per_turn()/TAU
 		if planned_job()>=0 and value>0: limit = minf(limit,(order_price()-brass)/value)
 		var dt := minf(seconds,reserve) if reserve>0 else seconds
-		var angle := integrated_angle(dt,speed,steady,tau)*r
+		if steady<0: dt = minf(dt,tau*log(1.0-speed/steady))
+		var angle := maxf(0,integrated_angle(dt,speed,steady,tau)*r)
 		if angle >= limit:
 			var lo := 0.0
 			for i in 48:
@@ -604,13 +636,14 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 			angle = limit
 		made += value*angle
 		brass += value*angle
-		speed = steady + (speed-steady)*exp(-dt/tau)
+		speed = maxf(0,steady + (speed-steady)*exp(-dt/tau))
 		input_angle += angle/r
 		output_angle += angle
 		for i in couplings.size():
 			if couplings[i] and order!=i+1:
-				turns[i][couplings[i]-1] += angle
-				shafts[i] += angle*gearing(couplings[i])
+				var path: Train = trains[int(drive)][couplings[i]]
+				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
+				shafts[i] += angle/r*path.speeds[Train.DRUM]
 		elapsed += dt
 		seconds -= dt
 		reserve = maxf(0.0,reserve-dt)

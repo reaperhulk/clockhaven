@@ -23,7 +23,14 @@ var bezel := ColorRect.new()
 var dragging := false
 var start := Vector2.ZERO
 var sounds := []
-var voices := {}
+const PAWLS = [preload("res://audio/pawl0.wav"),preload("res://audio/pawl1.wav"),preload("res://audio/pawl2.wav")]
+const SEAT = preload("res://audio/seat.wav")
+const SHIFT = preload("res://audio/shift.wav")
+const LATCH = preload("res://audio/latch.wav")
+const FINISH = preload("res://audio/finish.wav")
+const BELL = preload("res://audio/bell.wav")
+var ratchet := 0
+var last_click := -100
 var voice := 0
 
 var overlay := preload("res://performance_overlay.gd").new()
@@ -92,11 +99,6 @@ func _ready():
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)
-	# Cache the long bell strikes before play. Generating thousands of
-	# samples during a landmark reveal would compete with the render thread.
-	if not benchmarking:
-		for key in [Vector2(196,1.6),Vector2(294,1.45),Vector2(659,0.72),Vector2(784,0.72),Vector2(294,1.1)]:
-			voices[key] = bell_sample(key.x,key.y)
 	add_child(hud)
 	bezel.size = Vector2(1280,800)
 	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -395,7 +397,7 @@ func follow_gate():
 		gate_budget -= state.progress(6)-progress
 		hud.timer = 0
 		hud.quote_age = INF
-		if not gate_ready(): chime(587,0.26)
+		if not gate_ready(): play_sound(LATCH)
 
 func gate_pin(progress: float) -> Vector3:
 	var fraction := inverse_lerp(state.HAND_LIMIT,Outer.GATE_END,progress)
@@ -432,7 +434,7 @@ func drag_rim(p: Vector2):
 			rim_angle = angle
 			hud.timer = 0
 			hud.quote_age = INF
-			if not paddle_ready(): chime(587,0.26)
+			if not paddle_ready(): play_sound(LATCH)
 		return
 	if turning_rim!=region or not (dial_ready() if turning_dial else rim_ready()): return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
@@ -453,7 +455,7 @@ func drag_rim(p: Vector2):
 			if turning_dial: rim_angle = dial_vector(p).angle()
 			hud.timer = 0
 			hud.quote_age = INF
-			if not (dial_ready() if turning_dial else rim_ready()): chime(587,0.26)
+			if not (dial_ready() if turning_dial else rim_ready()): play_sound(LATCH)
 	rim_valid = true
 
 
@@ -502,7 +504,7 @@ func seat_motion(p: Vector2):
 		if seating==2 and state.workshop_order<0 and not state.can_seat(2):
 			abort_drag()
 			act(2)
-		elif not state.can_seat(seating): chime(587,0.26)
+		elif not state.can_seat(seating): play_sound(LATCH)
 
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
@@ -593,7 +595,7 @@ func haul(p: Vector2):
 	# Freeze the scale at pickup so a window resize cannot add travel.
 	if state.raise_yoke(haul_start+(start.y-p.y)/haul_span)>0:
 		island.tower_progress(state)
-		if not state.raising_bell(): chime(587,0.26)
+		if not state.raising_bell(): play_sound(LATCH)
 
 func abort_drag():
 	hauling = false
@@ -889,14 +891,14 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 func update_light():
 	# Compatibility shades the shadow light in an additive pass. Fade
 	# to an aligned unshadowed source before dropping the extra pass.
-	var blend := smoothstep(13.8,19.5,zoom)
+	var blend := 1.0 if display.shadows==0 else (smoothstep(13.8,19.5,zoom) if display.shadows==1 else 0.0)
 	var energy := 0.71-night*0.21
-	sun.shadow_enabled = zoom < 19.5
+	sun.shadow_enabled = blend<1
 	sun.visible = sun.shadow_enabled
 	# The additive contribution is gamma encoded independently. A
 	# linear energy fade produces a visible bright band at mid zoom.
 	sun.light_energy = energy*pow(1.0-blend,2.2)
-	map_light.visible = zoom > 13.8
+	map_light.visible = blend>0
 	map_light.light_energy = energy*2.85*blend
 
 func screen_point(world: Vector3) -> Vector2:
@@ -927,7 +929,11 @@ func wind_feedback(clicks: int):
 	if not clicks: return
 	if not state.jobs.is_empty(): assists += clicks
 	island.kick = 4
-	chime(440 + 55*(int(island.time*5)%4))
+	var now := Time.get_ticks_msec()
+	if now-last_click>=60:
+		play_sound(PAWLS[ratchet%3])
+		last_click = now
+	ratchet += clicks
 
 func drag_crank(p: Vector2):
 	var v := wheel_vector(p)
@@ -970,7 +976,7 @@ func uncouple():
 		hud.notify("Plan removed   •   No brass spent")
 		save()
 	elif region and state.uncouple(region):
-		chime(247)
+		play_sound(LATCH)
 		hud.notify("Clutch open   •   Turn the rim clockwise" if rim_ready() else "Lift paused   •   Load released")
 		save()
 
@@ -979,7 +985,7 @@ func build_project(step: int, slot := 1):
 	if state.jobs.has(region+3):
 		if state.fit(region,slot):
 			hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
-			chime(392)
+			play_sound(SHIFT)
 			save()
 		return
 	if not state.invest(region,step,slot):
@@ -993,12 +999,11 @@ func build_project(step: int, slot := 1):
 		return
 	island.sync_sections(state)
 	hud.notify(state.job_name(region+3)+" engaged")
-	chime(330,0.32)
+	play_sound(SEAT)
 	save()
 
 func sound_bell():
-	chime(196,1.6)
-	chime(294,1.45)
+	play_sound(BELL)
 
 func finish_builds(before: Array):
 	record_splits()
@@ -1035,7 +1040,7 @@ func finish_builds(before: Array):
 	if bell_complete or (before.has(8) and state.complete(5)):
 		island.toll_age = 0
 	else:
-		chime(659 if destination < 0 else 784,0.72)
+		play_sound(FINISH)
 	save()
 
 func rewind_step(delta: float):
@@ -1093,14 +1098,14 @@ func _process(delta):
 	var phase := state.phase_index(region+3)
 	state.advance(delta)
 	if region and phase==0 and state.phase_index(region+3)==1:
-		chime(523,0.45)
+		play_sound(SHIFT)
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)
 		if seating>=0: abort_drag()
 		if state.jobs.has(planned):
 			hud.notify("Funded   •   "+state.job_name(planned)+" engaged")
-			chime(330,0.32)
+			play_sound(SEAT)
 		save()
 	if before.size() != state.jobs.size(): finish_builds(before)
 	if funded:
@@ -1132,35 +1137,27 @@ func _notification(what):
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		save()
 
-func chime(hz: float, duration := 0.22):
+func play_sound(sample: AudioStreamWAV):
 	if state.muted: return
-	var key := Vector2(hz,duration)
-	if not voices.has(key): voices[key] = bell_sample(hz,duration)
-	var sound: AudioStreamPlayer = sounds[voice]
-	voice = (voice+1)%sounds.size()
-	sound.stream = voices[key]
+	# Keep bell decay separate from the ratchet. Bound simultaneous
+	# short impacts so repeated winds never swamp the mechanism.
+	var slot := 3
+	if sample!=BELL and sample!=FINISH:
+		slot = voice
+		voice = (voice+1)%3
+	var sound: AudioStreamPlayer = sounds[slot]
+	sound.stream = sample
 	sound.play()
-
-func bell_sample(hz: float, duration: float) -> AudioStreamWAV:
-	var clip := AudioStreamWAV.new()
-	clip.format = AudioStreamWAV.FORMAT_16_BITS
-	clip.mix_rate = 22050
-	var bytes := PackedByteArray()
-	bytes.resize(2*int(clip.mix_rate*duration))
-	for i in bytes.size()/2:
-		var t := float(i)/clip.mix_rate
-		var phase := hz*TAU*t
-		var amplitude := minf(t*200,1)*exp(-6*t/duration)
-		var strike := exp(-36*t)*(0.3*sin(phase*4.12)+0.16*sin(phase*6.79))
-		var body := sin(phase)+0.32*sin(phase*2.01)+0.18*sin(phase*2.97)
-		bytes.encode_s16(i*2,int(3900*amplitude*(body+strike)))
-	clip.data = bytes
-	return clip
 
 func act(action, hand_fitted := false):
 	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
 		return
 	if display.opened:
+		if action is String and action.begins_with("shadow"):
+			display.shadow_quality(int(action.substr(6)))
+			update_camera()
+			overlay.reset_history()
+			return
 		if action is String and action.begins_with("aa"):
 			display.smooth_edges(int(action.substr(2)))
 			overlay.reset_history()
@@ -1206,15 +1203,15 @@ func act(action, hand_fitted := false):
 			shifts += 1
 			state.shift(not state.drive)
 			hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
-			chime(392)
+			play_sound(SHIFT)
 		"drive","hand":
 			if state.drive != (action == "drive"): shifts += 1
 			state.shift(action == "drive")
-			chime(392)
+			play_sound(SHIFT)
 		"mute":
 			state.muted = not state.muted
 			for sound in sounds: sound.stop()
-			chime(440)
+			play_sound(LATCH)
 		"inspect":
 			if inspecting:
 				act("home")
@@ -1269,11 +1266,11 @@ func act(action, hand_fitted := false):
 			rewinding = REWIND_TIME
 			bezel.material.set_shader_parameter("closure",0.0)
 			bezel.show()
-			chime(294,1.1)
+			play_sound(FINISH)
 		_:
 			if action is int and state.buy(action,hand_fitted):
 				island.populate(state,action)
-				chime(294+action*48,0.36)
+				play_sound(SEAT)
 				if state.levels[action] == 0:
 					fly_to(0)
 					if action==0:
@@ -1290,7 +1287,7 @@ func act(action, hand_fitted := false):
 					return
 				island.sample_builds(state)
 				hud.notify("Previous plan replaced" if replacing else "Fitted   •   Starts automatically when funded")
-				chime(294,0.24)
+				play_sound(LATCH)
 			else:
 				return
 	save()

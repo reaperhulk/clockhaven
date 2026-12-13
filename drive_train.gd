@@ -1,0 +1,77 @@
+extends RefCounted
+## Ideal rigid transmission. The motor is the only root. Each connection
+## stores signed output radians per input radian. Positive tooth counts
+## describe external meshes and worm starts describe screw travel.
+const PAIRS = [Vector2i(18,18), Vector2i(24,12)]
+const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
+const MOTOR := 0
+const OUTPUT := 1
+const RACE := 2
+const CENTER := 3
+const BRANCH := 4
+const DRUM := 5
+const IDLER := 6
+const COLLAR := 7
+const SITES := 3
+const ARBOR := COLLAR+2*SITES-1
+
+# Parents precede children. Opening a clutch cuts its whole subtree.
+var parents := PackedInt32Array([-1])
+var steps := PackedFloat64Array([1.0])
+var speeds := PackedFloat64Array([1.0])
+var engaged := [true]
+
+func connect_shaft(parent: int, step := 1.0) -> int:
+	assert(parent>=0 and parent<steps.size() and step!=0 and is_finite(step))
+	parents.append(parent)
+	steps.append(step)
+	speeds.append(speeds[parent]*step)
+	engaged.append(true)
+	return steps.size()-1
+
+func mesh(parent: int, driver: int, driven: int) -> int:
+	assert(driver>0 and driven>0)
+	return connect_shaft(parent,-float(driver)/driven)
+
+func worm(parent: int, starts: int, teeth: int, handedness := 1) -> int:
+	assert(starts>0 and teeth>0 and absi(handedness)==1)
+	return connect_shaft(parent,handedness*float(starts)/teeth)
+
+func clutch(node: int, closed: bool):
+	assert(node>0)
+	engaged[node] = closed
+	for i in range(node,steps.size()):
+		speeds[i] = speeds[parents[i]]*steps[i] if engaged[i] else 0.0
+
+func reflected_load(node: int, load: float) -> float:
+	return absf(speeds[node])*load
+
+func reflected_drag(node: int, damping: float) -> float:
+	return speeds[node]*speeds[node]*damping
+
+func available(node: int, torque: float) -> float:
+	return torque/absf(speeds[node]) if speeds[node]!=0 else 0.0
+
+# Cache the small number of possible trains. Clutch offsets live on the
+# game state so a shift or restoration never jumps an installed wheel.
+static func build(fast: bool, slot: int):
+	var chain = load("res://drive_train.gd").new()
+	var primary: Vector2i = PAIRS[int(fast)]
+	chain.mesh(MOTOR,primary.x,primary.y)
+	chain.mesh(OUTPUT,18,144)
+	chain.mesh(OUTPUT,18,40)
+	chain.mesh(RACE,144,18)
+	var secondary: Vector2i = LOCAL[maxi(0,slot-1)]
+	chain.mesh(BRANCH,secondary.x,secondary.y)
+	if not slot: chain.clutch(DRUM,false)
+	for site in SITES:
+		var teeth := idler_teeth(site)
+		var bearing: int = chain.mesh(CENTER,40,teeth)
+		chain.mesh(bearing,teeth,38)
+	# Inside each plinth the rim turns an 18-tooth takeoff. The hoist
+	# and roof arbor share this shaft through independent clutches.
+	for site in SITES: chain.mesh(COLLAR+2*site,38,18)
+	return chain
+
+static func idler_teeth(site: int) -> int:
+	return 12 if site==2 else 15

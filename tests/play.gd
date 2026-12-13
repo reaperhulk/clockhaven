@@ -144,10 +144,13 @@ func play():
 	game.act(2)
 	game._process(40)
 	assert(game.region == 2 and game.island.citadel.visible and not game.island.upper.visible)
+	# Use torque for the heavy dome, then release the load for the tour.
+	game.act("hand")
 	for i in 3:
 		game.build_project(i)
 		game._process(60)
 	assert(game.island.upper.visible and not game.island.roof.visible)
+	game.act("drive")
 	assert(not s.buy(3))
 	game.act(2)
 	game._process(45)
@@ -208,6 +211,7 @@ func play():
 	assert(game.island.sites[3].get_instance_id() == tower_id)
 	s.brass = 1000000
 	assert(not s.invest(5,0))
+	game.act("hand")
 	for i in [4,3,5]:
 		game.act("visit"+str(i))
 		game.flight.custom_step(5)
