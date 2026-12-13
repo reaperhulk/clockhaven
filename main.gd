@@ -247,7 +247,17 @@ func tow_mast() -> int:
 	var halfway: float = state.shafts[3]+state.dial_remaining(4)-state.jobs[7].angle*(state.TOW_STOP-state.TOW_START)*0.5
 	return posmod(roundi((yaw+halfway*state.FLEET_RATIO)*3/TAU),3)
 
+# Choose the key that crosses the front of the tower halfway through
+# this stroke. Its destination stays fixed as the motor turns.
+func windlass_key() -> int:
+	if not state.jobs.has(4): return 0
+	var finish: float = state.shafts[0]+state.dial_remaining(1)
+	var span: float = state.jobs[4].angle*(state.LIFTS[0][2][2]-state.HAND_LIMIT)
+	var middle: float = (finish-span*0.5)*state.WINDLASS_RATIO
+	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
+
 func dial_height(travel := 0.0) -> float:
+	if region==1: return Districts.WINDLASS_FACE
 	if region==4: return island.districts.outer.mast_height(tow_mast())-island.districts.outer.GRIP_DROP
 	return 1.535+0.325*dial_scale_at(travel) if region==5 else 2.17
 
@@ -255,6 +265,7 @@ func dial_center() -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height()))
 
 func dial_arm(travel := 0.0) -> float:
+	if region==1: return Districts.WINDLASS_ARM
 	if region==4: return 2.43
 	# The folded corners of the 0.16-wide index lie on a 1.93 radius.
 	return lerpf(1.9283,1.91,dial_scale_at(travel)) if region==5 else 1.19
@@ -264,6 +275,7 @@ func dial_radius() -> float:
 
 func dial_mark(travel := 0.0) -> Vector2:
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
+	if region==1: angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if region==4: angle+=tow_mast()*TAU/3
 	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
 	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height(travel)+arm))
@@ -272,14 +284,17 @@ func dial_vector(p: Vector2) -> Vector2:
 	return (p-dial_center())/Vector2(1.0,sin(pitch))
 
 # The visible handle sits in front of the gearbox in some camera views.
-func on_mast_handle(p: Vector2) -> bool:
-	return region==4 and dial_ready() and p.distance_to(dial_mark())<=14
+func on_dial_handle(p: Vector2) -> bool:
+	if region not in [1,4] or not dial_ready(): return false
+	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
+	return p.distance_to(dial_mark())<=radius
 
 func on_dial(p: Vector2) -> bool:
 	if not dial_ready(): return false
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
+	if region==1: return distance>radius*0.65 and distance<radius*1.13+8
 	if region==5: return distance>radius*0.62 and distance<radius*1.25
 	return distance>radius*0.33 and distance<radius+10.0
 
@@ -1236,7 +1251,8 @@ func _input(event):
 						return
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
-						if on_key(start) and not on_mast_handle(start):
+						var handle := on_dial_handle(start)
+						if on_key(start) and not handle:
 							winding_hub = region
 							# The ring has no tap action. Follow subpixel motion
 							# immediately, even at the smallest projected radius.
@@ -1245,9 +1261,9 @@ func _input(event):
 							wheel_sample = key_vector(start)
 							return
 						var slot := port_at(start)
-						var dial := on_dial(start)
+						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
-						if on_mast_handle(start) or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
+						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
 							turning_dial = dial
 							pulling_paddle = paddle
 							turning_rim = region

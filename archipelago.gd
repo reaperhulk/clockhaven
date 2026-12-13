@@ -447,7 +447,26 @@ func observatory(dock):
 	dial.ring(0.48,0.547,0.267,0.032,city.BRASS,36)
 	dial.attach(roof,city.metal).position.y = 1.994
 
+const WINDLASS_ARM := 1.06
+const WINDLASS_FACE := 2.145
+const WINDLASS_KEYS := 6
+
 func windmill(dock):
+	# The fixed pier ends at 2.05. Unfold the annulus vertically so
+	# its bore clears the tower, even during the first cam stroke.
+	var seat = operation(dock,0,UP*2.05,Vector3(1,0,1),0.0,0.5)
+	seat.rotation.y = -dock.rotation.y
+	var collar = spin(seat,UP*0.035,UP,-State.WINDLASS_RATIO)
+	collar.name = "Windlass"
+	var plate := Metal.new(true)
+	plate.rim(1.12,36,0.07,city.BRASS,true)
+	plate.ring(0.775,1.006,0,0.07,Color(TEAL),72)
+	plate.ring(0.79,0.82,0.041,0.012,city.COPPER,72,Metal.SEATED)
+	for j in 36:
+		var key := j%(36/WINDLASS_KEYS)==0
+		plate.bar(j*TAU/36,0.84 if key else 0.92,1.10 if key else 0.98,
+			0.114 if key else 0.026,0.0475,0.025,Color(AZURE) if key else city.BRASS)
+	plate.attach(collar,city.metal)
 	var tower = operation(dock,0,UP*2.01,Vector3(1,0,1))
 	city.drum(tower,UP*0.72,0.68,1.44,"d4a86b",0.43,16)
 	for i in 12:

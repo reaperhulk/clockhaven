@@ -49,7 +49,7 @@ func target(p):
 	return world_hit(p)
 
 func world_hit(p):
-	if not game.ledger and game.on_mast_handle(p): return "rim"
+	if not game.ledger and game.on_dial_handle(p): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.on_key(p): return "wind"
 	var s = game.state
@@ -354,6 +354,7 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> R
 		for p in outline: reach = maxf(reach,direction.dot(p-tip))
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
 		var rect := Rect2(center-half,2*half)
+		if game.region==1 and game.dial_ready() and rect.grow(12).has_point(game.dial_mark()): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect
 	return Rect2()
 
@@ -369,7 +370,6 @@ func fittings(s, times: Vector2):
 		hub.append(source+Vector2(cos(a),sin(a)*sin(game.pitch))*(350/game.zoom+pulse))
 	draw_polyline(hub,INK,4,true)
 	draw_polyline(hub,GOLD,2,true)
-	if game.dial_ready() and not game.connected_drag: dial_guide()
 	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
@@ -407,8 +407,13 @@ func fittings(s, times: Vector2):
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
 		if s.jobs.get(region+3,{}).get("return_slot",0)==i+1: action = "Resume"
 		if region==s.order: action = "Set" if selected==i+1 else "Swap"
+		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
+		if spec.size()>2 and not s.jobs.has(region+3) and region!=s.order:
+			action = spec[4]
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
+
+	if game.dial_ready() and not game.connected_drag: dial_guide()
 
 func stages(s, region: int):
 	var id := region+3
@@ -485,6 +490,22 @@ func hub_in_view() -> bool:
 	var origin: Vector3 = game.island.districts.lines[game.region].origin
 	return Rect2(8,106,1264,598).has_point(game.screen_point(origin))
 
+# The orthographic projection of a round bearing is an ellipse.
+# The Bell accepts the gear on a vertical face, shown as a circular cue.
+func placement_outline(id: int) -> PackedVector2Array:
+	var center: Vector2 = game.screen_point(game.mount_point(id))
+	var radius: float = (1.06 if game.open_bearing(id) else 0.71)*800/game.zoom
+	var axes := Vector2(1,sin(game.pitch))*radius if id!=3 else Vector2.ONE*51
+	var path := PackedVector2Array()
+	for j in 65: path.append(center+Vector2.from_angle(j*TAU/64)*axes)
+	return path
+
+func project_summary(s, region: int) -> String:
+	var k := region-1
+	var step: int = s.projects[k]
+	return "%s   •   %d brass   •   +%.1f%% brass/turn" % [
+		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -531,20 +552,18 @@ func world():
 		crank_guide()
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
-		if game.region == 0:
+		if game.region == 0 and not game.placing:
 			if s.hand_socket(s.grip_site()):
 				var center: Vector2 = game.screen_point(game.socket_face(s.grip_site()))
 				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
 			reserve_controls()
 			for i in 4:
-				if i==3 and game.placing and s.available(i) and s.brass>=s.cost(i) and game.mount_at(game.pointer)!=i:
-					ring(game.screen_point(game.mount_point(i)),42,MINT)
-				if s.starting() or (game.placing and game.mount_at(game.pointer)==i): continue
+				if s.starting(): continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
 					# moving assembly clear while its progress is there.
-					if i==live and s.workshop_order<0 and not game.placing: continue
+					if i==live and s.workshop_order<0: continue
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
 					# The same tower is a working landmark throughout the
@@ -567,7 +586,7 @@ func world():
 						if s.can_seat(i): socket_guide(s,i)
 					else:
 						var occupied: bool = live>=0 or s.workshop_order>=0
-						var hover: bool = occupied and s.levels[i]>0 and not game.placing
+						var hover: bool = occupied and s.levels[i]>0
 						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i),
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,i==2 and s.levels[2]>0)
 			for i in range(1,6):
@@ -581,7 +600,7 @@ func world():
 				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
 					ring(pickup,game.pickup_core(),MINT)
-		elif not s.complete(game.region):
+		elif game.region and not s.complete(game.region):
 			fittings(s,times)
 	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
@@ -649,13 +668,12 @@ func world():
 			help = "Turn the copper wheel on the Skyport roof to raise the airship"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
-		for i in [0,1,2]:
+		for i in 4:
 			if not s.available(i): continue
 			if s.starting() and i!=0: continue
-			if s.levels[i] and i!=mount and s.brass<s.cost(i): continue
-			var path := PackedVector2Array()
+			var ready: bool = s.brass>=s.cost(i)
+			var path := placement_outline(i)
 			var center: Vector3 = game.mount_point(i)
-			var radius := 1.06 if game.open_bearing(i) else 0.71
 			if s.levels[i] and mount==i and game.island.loose.visible:
 				var pin: Vector2 = game.screen_point(center)
 				var gear: Vector2 = game.screen_point(game.island.loose.global_position)
@@ -663,11 +681,12 @@ func world():
 				var rim: float = 800/game.zoom
 				if pin.distance_to(gear)>1.35*rim:
 					draw_dashed_line(pin+along*0.75*rim,gear-along*0.54*rim,MINT,2.0,5.0,true,true)
-			for j in 65:
-				var a := TAU*j/64
-				path.append(game.screen_point(center+Vector3(cos(a),0,sin(a))*radius))
 			draw_polyline(path,INK,5,true)
-			draw_polyline(path,MINT if mount==i else GOLD,2,true)
+			if mount==i or ready:
+				draw_polyline(path,MINT if mount==i else GOLD,2,true)
+			else:
+				for segment in range(0,64,4):
+					draw_line(path[segment],path[segment+2],FAINT,2,true)
 		if mount>=0:
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)
@@ -680,14 +699,12 @@ func world():
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
-			elif mount==3:
-				ring(game.screen_point(game.mount_point(mount)),51,tint)
 		elif s.starting():
 			goal = "Fit the Gearmill"
 			help = "Move the gear into the gold ring"
 		else:
 			goal = "Choose a foundation"
-			help = "Hold over a site to preview its cost and production"
+			help = "Gold to build   •   Dashed to plan   •   Hold over a site for cost"
 	if game.region and not s.complete(game.region):
 		var k: int = game.region-1
 		var stop := roundi(100*(s.hand_start(game.region)+s.HAND_LIMIT))
@@ -708,11 +725,14 @@ func world():
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
 			else:
-				var benefit: String = ["+15% base yield","+15% base yield","+3 N·m drive","+35% trade","+50% solar"][k]
-				if k==0 and s.projects[k]==2: benefit = "Double winding"
+				goal = project_summary(s,game.region)
+				var extra := ""
+				if k==0 and s.projects[k]==2: extra = "2× spring charge"
+				if k==2: extra = "+3 N·m drive"
+				if k==4 and s.projects[k]==3: extra = "Earn a sun on rewind"
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
-				if s.LIFTS[k][s.projects[k]].size()>2: benefit = "Times for stage 1"
-				help = "%s   •   %s by dragging hub to gears" % [benefit,verb]
+				help = verb+" by dragging hub to gears"
+				if extra: help = extra+"   •   "+help
 		else:
 			if not s.couplings[k]:
 				goal = job_status(k+4)+"   •   Clutch open"
@@ -752,7 +772,12 @@ func world():
 			var action := "Turn the teal roof"
 			var mark := "blue mark"
 			help = "Turn the teal roof clockwise to raise the clock"
-			if game.region==4:
+			if game.region==1:
+				drive = "Tower"
+				action = "Turn the collar"
+				mark = "blue key"
+				help = "Turn the teal collar clockwise to finish the tower"
+			elif game.region==4:
 				drive = "Fleet"
 				action = "Tow the mast"
 				mark = "mast"

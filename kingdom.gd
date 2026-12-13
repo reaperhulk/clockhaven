@@ -75,6 +75,7 @@ func seat(id: int, radians: float) -> float:
 # A pawl holds the work through cancellation and refitting. The stop
 # stays below every cam change, so hand work never skips a stage.
 const HAND_LIMIT := 0.25
+const WINDLASS_RATIO := 12.0/36.0
 const DOME_RATIO := 12.0/36.0
 const DIAL_STOP := 0.5
 var prepared := [0.0,0.0,0.0,0.0,0.0]
@@ -120,10 +121,17 @@ const TOW_STOP := 0.60
 const ZODIAC_RATIO := 12.0/60.0
 
 func dial_ratio(region: int) -> float:
+	if region==1: return WINDLASS_RATIO
 	if region==4: return FLEET_RATIO
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
+	# Once the outer rim has seated the foundation, the collar can
+	# finish the heavy tower stroke. Never drive through the cam change.
+	if region==1:
+		if projects[0]!=2 or not jobs.has(4) or progress(4)<HAND_LIMIT-1e-8: return 0
+		var stop: float = jobs[4].get("handoff",0.0)
+		return maxf(0,jobs[4].left-stop) if stop>0 else 0.0
 	if region==4:
 		if projects[3]!=3 or phase_index(7)!=1: return 0
 		return maxf(0,jobs[7].left-jobs[7].angle*(1.0-TOW_STOP))
@@ -359,9 +367,16 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	prepared[index] = 0.0
 	return true
 
-func multiplier() -> float:
-	var guilds: float = (1.0+projects[2]*0.12)*(1.0+projects[3]*0.35)*(1.0+projects[4]*0.5)
-	return permanent()*(1.0 + 0.15*(projects[0]+projects[1]))*guilds
+func multiplier(after := 0) -> float:
+	var tide: int = projects[2]+int(after==3)
+	var trade: int = projects[3]+int(after==4)
+	var solar: int = projects[4]+int(after==5)
+	var guilds := (1.0+tide*0.12)*(1.0+trade*0.35)*(1.0+solar*0.5)
+	return permanent()*(1.0+0.15*(projects[0]+projects[1]+int(after==1 or after==2)))*guilds
+
+# Yield per full output turn is independent of the current gear and load.
+func yield_bonus(region: int) -> float:
+	return 100.0*(multiplier(region)/multiplier()-1.0)
 
 func wind_value() -> float:
 	return 2.0*permanent() if starting() else 0.0

@@ -55,8 +55,8 @@ func replay(route: Array, name: String, policy: String, delay: float):
 						reaction = now+DT+0.5
 					active = true
 					continuing = true
-				elif id in [5,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
-					# Turn the roof, mast or zodiac dial at one radian per second.
+				elif id in [4,5,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
+					# Turn the collar, roof, mast or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					hand += s.turn_dial(DT,region)/s.dial_ratio(region)
 					active = true
