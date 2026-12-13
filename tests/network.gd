@@ -149,6 +149,13 @@ func check_full_stall():
 	game._process(120)
 	assert(s.overloaded() and s.speed==0 and s.phase_index(8)==1)
 	check_bridges()
+	var map = game.island.districts
+	map.overview_mode(false)
+	for batch in map.repeated:
+		assert(not batch.visible and batch.live.is_empty())
+		for part in batch.parts: assert(part.visible)
+	map.overview_mode(true)
+	check_bridges()
 	var still := {}
 	for node in game.island.find_children("*","Node3D",true,false):
 		if node.is_visible_in_tree(): still[node] = node.global_transform
@@ -318,7 +325,17 @@ func check_bridges():
 	var map = game.island.districts
 	assert(map.batched_stage==map.stage and map.stage>0)
 	var count := 0
-	for batch in map.bridge_batches:
+	var saved := 0
+	for batch in map.repeated:
+		var exposed := true
+		for part in batch.parts:
+			if not part.get_parent().is_visible_in_tree(): exposed = false
+			assert(part.visible!=batch.visible)
+		assert(batch.visible==exposed)
+		if batch.visible: saved += batch.parts.size()-1
+	assert(saved>=30)
+	for batch in map.bridge_batches+map.repeated:
+		if not batch.visible and batch in map.repeated: continue
 		assert(batch.visible and batch.live.size()==batch.parts.size())
 		assert(batch.multimesh.visible_instance_count==batch.live.size())
 		for i in batch.live.size():

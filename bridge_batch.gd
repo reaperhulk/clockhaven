@@ -31,6 +31,27 @@ class Draw extends MultiMeshInstance3D:
 		for i in live.size():
 			multimesh.set_instance_transform(i,live[i].global_transform)
 
+	# Unlike a seated bridge, balloons and tower faces can appear at
+	# different points in their cam stroke. Keep individual culling until
+	# every joint in a group is exposed.
+	func sync_group(overview: bool):
+		if overview:
+			for part in parts:
+				if not part.get_parent().is_visible_in_tree():
+					overview = false
+					break
+		if visible!=overview: enable(overview)
+		if overview:
+			if multimesh.mesh!=parts[0].mesh: multimesh.mesh = parts[0].mesh
+			sync()
+
+static func collect(groups: Dictionary, part: MeshInstance3D):
+	# Compare every indexed surface including vertex colors and finish.
+	if part.mesh.get_surface_count()!=1: return
+	var key := [part.material_override,part.cast_shadow,part.mesh.surface_get_arrays(0)]
+	if not groups.has(key): groups[key] = []
+	groups[key].append(part)
+
 static func prepare(map) -> Array[Draw]:
 	var groups := {}
 	for i in map.lines:
@@ -39,12 +60,10 @@ static func prepare(map) -> Array[Draw]:
 			for part: MeshInstance3D in assembly.find_children("*","MeshInstance3D",true,false):
 				# The enamel pins change visibility independently of the bridge.
 				if part in line.positioners: continue
-				# Dictionary equality compares the full indexed surfaces, including
-				# pigment, normals and finish. Only single-surface castings qualify.
-				if part.mesh.get_surface_count()!=1: continue
-				var key := [part.material_override,part.cast_shadow,part.mesh.surface_get_arrays(0)]
-				if not groups.has(key): groups[key] = []
-				groups[key].append(part)
+				collect(groups,part)
+	return assemble(map,groups)
+
+static func assemble(map, groups: Dictionary) -> Array[Draw]:
 	var batches: Array[Draw] = []
 	for group in groups.values():
 		if group.size()<2: continue

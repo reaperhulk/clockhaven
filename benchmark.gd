@@ -78,7 +78,7 @@ static func measure(game, warmup := 30, frames := 120):
 static func profile(game, frames: int, warmup: int) -> Dictionary:
 	var window: Window = game.get_tree().root
 	var original := window.msaa_3d
-	var modes := ["full","separate_bridges","all_dials","fine_trim","no_roof_wheels","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
+	var modes := ["full","separate_bridges","separate_repeats","all_dials","fine_trim","no_roof_wheels","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
 	var reference_image: Image
 	var runs := []
 	for sweep in 2:
@@ -95,7 +95,7 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			game.island.visible = mode!="hud_only"
 			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
 			var city = game.island
-			city.districts.overview_mode(mode!="separate_bridges")
+			city.districts.overview_mode(mode!="separate_bridges",mode!="separate_repeats")
 			city.wheel_detail(game.wheel_density(),mode=="fine_trim")
 			var samples := PackedFloat64Array()
 			var last := Time.get_ticks_usec()
@@ -119,7 +119,7 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			}
 			# Read back after the timed block. Some drivers round a 2x
 			# request up to 4x, yielding the same pixels at both settings.
-			if mode in ["full","separate_bridges","all_dials","fine_trim","msaa_2x","no_msaa"]:
+			if mode in ["full","separate_bridges","separate_repeats","all_dials","fine_trim","msaa_2x","no_msaa"]:
 				var image := window.get_texture().get_image()
 				image.convert(Image.FORMAT_RGBA8)
 				if not reference_image: reference_image = image

@@ -56,6 +56,7 @@ func wheel_detail(scale_px: float, fine := false):
 	for clock in clocks: clock.detail(scale_px,fine,SMALL_RADIUS)
 	if districts:
 		districts.update_sockets()
+		if districts.group_repeated: districts.update_repeated()
 		# Overview instances share the same profile as their individual joints.
 		for batch in districts.bridge_batches:
 			if batch.multimesh.mesh!=batch.parts[0].mesh:
@@ -1819,6 +1820,7 @@ func tick(delta, state, rewind_travel := 0.0):
 		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
 	districts.update_sockets()
 	for clock in clocks: clock.turn(shafts[1])
+	if districts.group_repeated: districts.update_repeated()
 	# Fill free track slots without teleporting workers already on patrol.
 	patrol += delta*0.145
 	for piece in walkers:

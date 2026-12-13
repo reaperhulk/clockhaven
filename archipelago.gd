@@ -62,12 +62,25 @@ var sockets: Array[SocketGears] = []
 var deploying := {}
 const BridgeBatch = preload("res://bridge_batch.gd")
 var bridge_batches: Array[BridgeBatch.Draw] = []
+var repeated: Array[BridgeBatch.Draw] = []
+var casting_groups := {}
 var overview := false
+var group_repeated := false
 var batched_stage := 0
 
-func overview_mode(value: bool):
+func overview_mode(value: bool, instances := value):
 	overview = value
+	group_repeated = instances
 	update_bridges()
+	update_repeated()
+
+func register_parts(parent: Node3D):
+	if Metal.full_castings: return
+	for part in parent.get_children():
+		if part is MeshInstance3D: BridgeBatch.collect(casting_groups,part)
+
+func update_repeated():
+	for batch in repeated: batch.sync_group(group_repeated)
 
 func update_bridges():
 	# Keep individual meshes during the telescoping stroke. The list
@@ -343,7 +356,17 @@ func prepare():
 		line.hide()
 		dock.hide()
 		for leaf in hinges.slice(-2): leaf.hide()
-	if not Metal.full_castings: bridge_batches = BridgeBatch.prepare(self)
+	if not Metal.full_castings:
+		bridge_batches = BridgeBatch.prepare(self)
+		# Only permanent joints qualify. Clock gears have view-dependent
+		# backface culling, so group just the housings and the hands.
+		for clock in city.clocks:
+			register_parts(clock.dial.get_parent())
+			register_parts(clock.minute)
+			register_parts(clock.hour)
+		for row in city.takeoffs: register_parts(row[2])
+		repeated = BridgeBatch.assemble(self,casting_groups)
+		casting_groups.clear()
 	branch = 0
 	sky_lanes = joint(city.distribution,UP*(city.KEEL_Y-RACE_Y))
 	crown()
@@ -353,6 +376,10 @@ func prepare():
 func refresh(state, animate: bool):
 	var next := unlocked(state)
 	if stage >= 0 and (stage & next) != stage:
+		# Central joints survive a rewind. Restore their original draws
+		# before freeing the district renderer that owns the instances.
+		for batch in repeated: batch.enable(false)
+		repeated.clear()
 		for child in get_children(): child.free()
 		deploying.clear()
 		spinners.clear()

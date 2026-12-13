@@ -40,24 +40,25 @@ func shot(title: String):
 	print("Castings ",title," | identical pixels | ",counts[title]," -> ",count)
 
 	if title in ["building","late"]:
-		await compare_bridges(title,frame,count)
+		await compare_groups(title,frame,count)
 	if title in ["building","late","side","fork","journal","roof-1","roof-2"]:
 		await compare_detail(title,frame,count)
 
 # Restore independent draws at the exact same pose, so clipping a bridge
 # or using another fork's clutch angle cannot masquerade as an optimization.
-func compare_bridges(title: String, frame: Image, triangles: int):
+func compare_groups(title: String, frame: Image, triangles: int):
 	var map = game.island.districts
 	assert(map.batched_stage==map.stage and not map.bridge_batches.is_empty())
 	var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-	map.overview_mode(false)
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
-	var separate := root.get_texture().get_image()
-	var saved := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))-calls
-	assert(saved>0 and triangles==int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
-	assert(frame.get_data()==separate.get_data())
-	print("Bridge draws ",title," | saved ",saved," | identical pixels and primitive count")
+	for bridges in [true,false]:
+		map.overview_mode(not bridges,bridges)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var separate := root.get_texture().get_image()
+		var saved := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))-calls
+		assert(saved>0 and triangles==int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+		assert(frame.get_data()==separate.get_data())
+		print("Bridge draws " if bridges else "Repeated draws ",title," | saved ",saved," | identical pixels and primitive count")
 	map.overview_mode(true)
 
 # Keep camera, gear phase and lighting fixed. Compare against the full

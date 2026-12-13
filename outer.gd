@@ -124,6 +124,7 @@ func lift_towers(map,dock):
 			c.gears.back().append(2)
 			if i==0:
 				capstan(c,wheel)
+			map.register_parts(wheel)
 			if absi(i)==2:
 				c.drum(train,axis+UP*0.141,0.226,0.026,GOLD,-1,16)
 	for side in [-1,1]:
@@ -298,6 +299,7 @@ func balloon(map,parent,pos,paint,size):
 	c.drum(ship,-UP*1.086,0.32,0.048,LIGHT,-1,8)
 	Batch.bake_upright(ship)
 	ship.set_meta("joint",true)
+	map.register_parts(ship)
 
 func moored(map,berth,paint,size):
 	balloon(map,berth,UP*BASKET_DROP*size,paint,size)

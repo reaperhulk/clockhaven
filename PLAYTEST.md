@@ -1,6 +1,8 @@
-# Clockhaven 0.11.25 playtest
+# Clockhaven 0.11.26 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Check overview transitions.** With 4K shadows enabled, zoom in on the Bell hands and the Tideforge gears. Return to Overview while the drive is moving. Does anything jump, disappear or double up?
 
 **Help the motor.** Start a Gearmill upgrade. Turn the new roof wheel clockwise, first slowly, then faster. Does the percentage you added by hand match what you felt? Release and regrip before halfway. Does the gold section hold still when you let go and grow again when you overtake the shaft? On the Brassworks, can you tell which wheel to turn and when the motor takes over?
 
