@@ -1,7 +1,7 @@
 extends "res://tests/tower.gd"
 ## Capture a fixed view of the dial under load and after release.
 func run():
-	assert(output and DisplayServer.get_name() ! = "headless")
+	assert(output and DisplayServer.get_name() != "headless")
 	DirAccess.make_dir_recursive_absolute(output)
 	var trace := FileAccess.open(output.path_join("shaft.csv"), FileAccess.WRITE)
 	var pointer := Vector2.ZERO
