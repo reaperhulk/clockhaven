@@ -168,12 +168,14 @@ func check_stall():
 	var ship: Transform3D = city.ship.global_transform
 	game._process(60)
 	assert(s.speed==0 and s.progress(2)==0)
+	assert(is_equal_approx(s.lift_torque(2),0.8))
 	assert(mast.is_equal_approx(city.jack_tubes[0].global_transform))
 	assert(nut.is_equal_approx(city.jack_nut.global_transform))
 	assert(ship.is_equal_approx(city.ship.global_transform))
 	s.shift(false)
 	game._process(0.5)
 	assert(s.progress(2)>0 and city.ship.global_position.y>ship.origin.y)
+	assert(is_equal_approx(s.lift_torque(2),0.8+4.8*s.lift_rpm(2)*TAU/60))
 	check_lift(s.progress(2))
 
 func run():

@@ -734,7 +734,7 @@ func world():
 		var rpm: float = s.lift_rpm(id)
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
-		var torque: float = s.holding(s.jobs[id].drag)+s.damping(s.jobs[id].drag)*rpm*TAU/60
+		var torque: float = s.lift_torque(id)
 		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip

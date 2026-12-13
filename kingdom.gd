@@ -469,11 +469,15 @@ func jack_lead() -> float:
 	var radians: float = WORK[2][0]*work_factor()*absf(trains[0][0].steps[Train.JACK])
 	return TAU*JACK_STEP/radians
 
+# Report both torque and speed at the copper arbor, upstream of the nut.
+func jack_torque() -> float:
+	var nut_torque := JACK_FORCE*work_factor()*jack_lead()/TAU
+	return nut_torque*absf(trains[0][0].steps[Train.JACK])
+
 func gravity() -> float:
 	var weight := 0.0
 	if jobs.has(2) and levels[2]>0:
-		var nut_torque := JACK_FORCE*work_factor()*jack_lead()/TAU
-		weight += trains[0][0].reflected_load(Train.JACK,nut_torque)
+		weight += trains[0][0].reflected_load(Train.ARBOR+2,jack_torque())
 	for id in jobs:
 		if id>=4:
 			weight += trains[0][couplings[id-4]].reflected_load(Train.DRUM,holding(jobs[id].drag))
@@ -569,6 +573,11 @@ func wind() -> bool:
 
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
+
+func lift_torque(id: int) -> float:
+	var resistance: float = jobs[id].drag
+	var load := jack_torque() if id==2 and levels[2]>0 else holding(resistance)
+	return load+damping(resistance)*speed*ratio(drive)*local_ratio(id)
 
 func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
