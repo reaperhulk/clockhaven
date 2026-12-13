@@ -2,6 +2,7 @@
 import json
 import math
 import os
+from statistics import mean
 from pathlib import Path
 
 folder = Path(os.environ["CAPTURE_DIR"])
@@ -50,6 +51,22 @@ print("\nFrame numbers exclude warmup. Draw spans the rendering server’s pre-d
       "signals. Outside includes the rest of the engine loop and may include presentation waits. "
       "All columns measure elapsed time. They cannot isolate GPU execution. "
       "See intervals_us in render.json for every frame in order.")
+
+print("\n### Where the slowest frames spent time")
+print("\n| Stage | Slowest 5% | Mean ms | Game update ms | Outside ms | Draw ms | Longest streak ≥2× median |")
+print("|---|---:|---:|---:|---:|---:|---:|")
+for stage in ("start", "construction", "complete"):
+    frames = data["intervals_us"][stage]
+    slow = sorted(frames, key=lambda row: -row["total"])[:math.ceil(len(frames)*0.05)]
+    columns = [mean(row[key] for row in slow)/1000 for key in ("total","update","outside","draw")]
+    threshold = 2000*data["stages"][stage]["median_ms"]
+    streak = longest = 0
+    for row in frames:
+        streak = streak+1 if row["total"] >= threshold else 0
+        longest = max(longest, streak)
+    timings = " | ".join(f"{value:.3f}" for value in columns)
+    print(f"| {stage} | {len(slow)} | {timings} | {longest} |")
+print("\nTimes are means over the same slow frames in each row. Streaks use the full recording.")
 
 if "profile" in data:
     profile = data["profile"]

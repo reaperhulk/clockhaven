@@ -354,7 +354,10 @@ func seat_motion(p: Vector2):
 	wheel_sample = v
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
-	if travel<=0 or travel>PI/2+0.0001: return
+	if absf(travel)>PI/2+0.0001: return
+	travel -= ratchet_slack
+	ratchet_slack = maxf(0,-travel)
+	if travel<=0: return
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
 		island.update_bell(state)

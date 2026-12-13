@@ -82,6 +82,9 @@ func fit_workshop(id: int):
 	assert(game.seating==id)
 	move(at(id,angle+0.9))
 	move(at(id,angle+0.5))
+	for j in 8:
+		move(at(id,angle+0.9))
+		move(at(id,angle+0.5))
 	button(at(id,angle+0.5),false)
 	assert(is_equal_approx(s.seated[id],0.9) and game.seating==-1)
 	assert(s.brass==cash and s.input_angle==input and shaft.visible)

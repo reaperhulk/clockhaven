@@ -18,6 +18,7 @@ var confirm := false
 var message := ""
 var timer := 0.0
 var mouse := Vector2.ZERO
+var funding := Vector2.ZERO
 var last_reserve := 0.0
 var quote_age := INF
 var quote_key := []
@@ -257,7 +258,7 @@ func fittings(s, times: Vector2):
 	if game.dial_ready() and not game.connected_drag: dial_guide()
 	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
-	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or game.on_key(mouse)):
+	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 		clockwise_arrow(center,0.74*800/game.zoom+7,-1.76)
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
@@ -322,6 +323,8 @@ func lift_times(s, region: int) -> Vector2:
 			var option = s.stage_quote(region,i+1)
 			quote[i] = option.seconds
 			minted[i] = roundf(option.minted)
+		if region==s.order:
+			funding = Vector2(s.funding_seconds(s.drive),s.funding_seconds(not s.drive))
 		quote_key = key
 		quote_age = 0
 	last_reserve = s.reserve
@@ -557,6 +560,12 @@ func world():
 				goal = "%s   •   %d%% built   •   %d / %d brass" % [
 					s.PROJECTS[k][s.projects[k]],work,floori(s.brass),price]
 				help = ("Turn the rim clockwise to build up to 25%" if game.rim_ready() else "Hand lift seated   •   Power starts when funded")+"   •   0 to cancel"
+				if not game.rim_ready() and is_finite(funding.x):
+					goal = "%s   •   %d%% built   •   Power in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,funding.x]
+					var tip := "Wind the hub clockwise" if s.accepts_wind() else "Spring full"
+					if funding.x-funding.y>0.5:
+						tip = "X for %s saves %.1f s" % ["Torque" if s.drive else "Speed",funding.x-funding.y]
+					help = "%d / %d brass   •   %s   •   0 to cancel" % [floori(s.brass),price,tip]
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
 			else:

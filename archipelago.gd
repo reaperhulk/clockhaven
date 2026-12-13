@@ -462,20 +462,37 @@ func windmill(dock):
 	city.drum(tower,UP*2.57,0.06,0.56,GOLD)
 	var drive = operation(dock,1,UP*4.13,Vector3(1,1,0),0.0,0.29)
 	city.drum(drive,Vector3(0,0,0.49),0.125,0.96,GOLD).rotation.x = PI/2
-	var hub = operation(dock,1,Vector3(0,4.13,0.94),Vector3(0,1,0),0.23,1.0)
-	glow(hub,UP*0.1,2.6,"ffab36")
+	var hub = operation(dock,1,Vector3(0,4.13,1.03),Vector3(0,1,0),0.29,1.0)
+	glow(hub,UP*0.1,1.35,"ffab36")
 	hub.rotation.x = PI/2
 	var rotor = spin(hub,Vector3.ZERO,UP,-1.0)
 	rotor.name = "Sails"
 	var sails := Metal.new()
 	sails.rim(0.49,18,0.12,city.BRASS)
-	sails.ring(0.015,0.24,0.08,0.14,city.COPPER)
+	# The spars sit on the forward face of both hub and ring. A
+	# stepped retaining cap clamps them without crossing the rim.
+	sails.ring(0,0.19,0,0.12,city.COPPER,24)
+	sails.ring(0,0.23,0.1475,0.045,city.COPPER,24,Metal.SEATED)
+	sails.ring(0.149,0.197,0.178,0.016,city.EDGE,24,Metal.SEATED)
+	sails.ring(0,0.14,0.18,0.02,city.INK,24,Metal.SEATED)
+	sails.ring(0,0.092,0.203,0.026,city.BRASS,6,Metal.SEATED)
 	for i in 6:
 		var a := i*TAU/6
-		sails.bar(a,0.1,1.96,0.085,0.03,0.08,city.BRASS)
+		sails.bar(a,0.10,1.96,0.085,0.0925,0.065,city.BRASS)
+		var axis := sails.radial(a,1)
+		var side := sails.radial(a+PI/2,1)
 		for j in 8:
 			var r := 0.59+0.162*j
-			sails.bar(a+0.13,r,r+0.145,0.25+r*0.12,0.0,0.052,city.EDGE if j%4 else city.COPPER)
+			var tint: Color = city.COPPER if j in [0,7] else (city.EDGE if j%2 else city.BRASS)
+			var u := axis*r+side*0.0425+UP*0.115
+			var v := u+axis*0.145
+			var edge := u+side*(0.195+r*0.125)
+			var tip := edge+axis*0.145+side*(0.145*0.125)
+			var h := UP*0.045
+			sails.quad(u,edge,tip,v,tint)
+			sails.quad(v-h,tip-h,edge-h,u-h,tint.darkened(0.25))
+			for pair in [[u,edge],[edge,tip],[tip,v]]:
+				sails.quad(pair[0],pair[1],pair[1]-h,pair[0]-h,tint.darkened(0.25))
 	sails.attach(rotor,city.metal)
 
 func orrery(dock):

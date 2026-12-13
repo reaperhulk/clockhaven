@@ -22,7 +22,7 @@ On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development bu
 
 On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, import `project.godot` in Godot and press F5.
 
-- Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Six lamps along the front rim show progress toward the first mill. A partly lit lamp shows work held by the ratchet. Release partway or pull the handle back to regrip. The ratchet holds the gears and your partial turn, including across saves. You can also tap the crank or press **Space** six times.
+- Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Six lamps along the front rim show progress toward the first mill. A partly lit lamp shows work held by the ratchet. Release partway or pull the handle back to regrip. The pawl catches every 30° on the return stroke. A shorter reversal leaves slack to take up before the next push counts. The ratchet holds both progress and slack across saves. You can also tap the crank or press **Space** six times.
 - Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. Follow the dotted line to the open socket and release to fit the gear and extend the shaft. **Tab** opens the book for prices, forecasts and direct purchases.
 - Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. The coil beneath the spokes tightens as you wind. The timer shows seconds of committed assist remaining. Partial strokes move the coil, but only a completed click engages the boost. The clutch slips until at least two seconds of capacity are available.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
@@ -63,6 +63,8 @@ At Meridian, the zodiac dial opens from its bearing track above the viaduct. Aft
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
 Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
+
+After you seat a planned district rim, the footer estimates when the motor will take over. It shows the funding time saved by shifting the main drive with **X** when the difference exceeds half a second. The bridge ring can also wind the spring while you save.
 
 The windmill, observatory, tidal wheel, trade fleet, zodiac dial and Eternal Sun change load partway through construction. The footer shows live drum RPM and load torque. **Stay** and **Shift** compare seconds to finish the current stage. **Mint** shows total brass the kingdom will produce during that time, including any brass a planned purchase will spend. Reduction gives the main shaft more turns for the same drum travel, which can fund the next project sooner. The predictions include acceleration, spring expiry, competing jobs and automatic purchases. **Fit** shows construction time assuming an immediate start, excluding time spent saving brass. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
@@ -116,6 +118,16 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yu
 ```
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
+
+To measure the Windmill through a spring boost and two main gear changes, run the following with NumPy and Pillow. The tracker subtracts the stationary roof and measures rotation from the six repeating blades. It checks phase and speed over five frame intervals.
+
+```sh
+export SAIL_FILM="$(mktemp -d)"
+godot --resolution 1280x800 --audio-driver Dummy -s tests/sail_motion.gd
+python3 tools/check_sails.py "$SAIL_FILM"
+godot --resolution 1280x800 --audio-driver Dummy -s tests/sail_motion.gd -- --fast
+python3 tools/check_sails.py "$SAIL_FILM"
+```
 
 Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
 

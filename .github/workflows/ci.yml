@@ -67,6 +67,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/openings.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tour.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tower.gd
+          python3 tools/check_godot.py --expect "PASS: 72 funding forecasts" godot --headless --script tests/funding.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/strategies.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd

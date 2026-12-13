@@ -209,6 +209,10 @@ const CAPACITY = 12.0
 const BOOST = 0.14
 var reserve := 0.0
 const CLICK := TAU/6
+# The pawl catches twice per charging click. A short return takes up
+# slack on the next pull, even across pointer releases or saved games.
+const PAWL_PITCH := CLICK/2.0
+var crank_slack := 0.0
 var crank := 0.0
 var stroke := 0.0
 const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
@@ -435,6 +439,13 @@ func accepts_wind() -> bool:
 func turn_crank(radians: float) -> int:
 	if not is_finite(radians): return 0
 	crank += radians
+	if radians<0:
+		crank_slack = fmod(crank_slack-radians,PAWL_PITCH)
+		if crank_slack>PAWL_PITCH-0.00001: crank_slack = 0.0
+		return 0
+	var lost := minf(radians,crank_slack)
+	crank_slack -= lost
+	radians -= lost
 	var clicks := 0
 	while radians>0 and accepts_wind():
 		var travel := minf(CLICK-stroke,radians)
@@ -454,7 +465,7 @@ func turn_crank(radians: float) -> int:
 
 func wind() -> bool:
 	if not accepts_wind(): return false
-	return turn_crank(CLICK-stroke)>0
+	return turn_crank(crank_slack+CLICK-stroke)>0
 
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
@@ -469,15 +480,30 @@ class StageQuote:
 func stage_seconds(region: int, slot: int) -> float:
 	return stage_quote(region,slot).seconds
 
-# Forecast the two alternatives on independent copies. For an unfunded
-# lift, quote construction time assuming a start now, excluding saving.
-func stage_quote(region: int, slot: int) -> StageQuote:
-	var forecast := StageQuote.new()
+func simulation_copy():
 	var trial = get_script().new()
 	for key in SAVE_KEYS:
 		var value = get(key)
 		if value is Array or value is Dictionary: value = value.duplicate(true)
 		trial.set(key,value)
+	return trial
+
+# Stop at the instant the order becomes affordable. Use the same
+# expiring spring, changing loads and clutch momentum as live play.
+const WATCH_FUNDING := -2
+func funding_seconds(fast: bool) -> float:
+	if planned_job()<0: return INF
+	var trial = simulation_copy()
+	trial.shift(fast)
+	var estimate := StageQuote.new()
+	trial._integrate(28800.0,WATCH_FUNDING,estimate)
+	return estimate.seconds
+
+# Forecast the two alternatives on independent copies. For an unfunded
+# lift, quote construction time assuming a start now, excluding saving.
+func stage_quote(region: int, slot: int) -> StageQuote:
+	var forecast := StageQuote.new()
+	var trial = simulation_copy()
 	var id := region+3
 	if jobs.has(id):
 		if not trial.fit(region,slot): return forecast
@@ -501,6 +527,9 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 	var r := ratio(drive)
 	while seconds > 0:
 		if planned_job()>=0 and brass >= order_price()-1e-7:
+			if watch==WATCH_FUNDING:
+				estimate.seconds = elapsed
+				return made
 			brass = maxf(brass,order_price())
 			if workshop_order>=0:
 				if not buy(workshop_order): cancel_order()
@@ -585,6 +614,7 @@ func rewind() -> void:
 		works_offsets.fill(0.0)
 		feed_phase.fill(0.0)
 		for pair in turns: pair.fill(0.0)
+		crank_slack = 0
 		crank = 0
 		stroke = 0
 		reserve = 0
@@ -596,7 +626,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()

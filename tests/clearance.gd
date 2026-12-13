@@ -393,6 +393,27 @@ func layer_points(node: Node3D) -> PackedVector3Array:
 		points.append_array((frame*item.global_transform)*item.mesh.get_faces())
 	return points
 
+# Once visible, the rotor's rear bearing must stay on the end of
+# the shaft through every stage of radial expansion.
+func check_windmill(map):
+	var layer = map.lifts[1][2]
+	var rotor: Node3D = layer[0].find_child("Sails",true,false)
+	var shaft: Node3D = layer[0].get_child(1)
+	layer[1].sample(1.0)
+	var rear := INF
+	var tip := -INF
+	for v in layer_points(rotor): rear = minf(rear,v.y)
+	for v in layer_points(shaft): tip = maxf(tip,v.z)
+	var poses := 0
+	for i in 201:
+		layer[1].sample(i/200.0)
+		if not rotor.get_parent().visible: continue
+		var contact := rotor.to_global(Vector3.UP*rear)
+		assert(shaft.visible and contact.distance_to(shaft.to_global(Vector3.BACK*tip))<0.0001)
+		poses += 1
+	assert(poses>=80)
+	print("Windmill | ",poses," seated rotor poses")
+
 func check_harbor(map):
 	var layers: Array = map.lifts[4]
 	for layer in layers: layer[1].sample(1.0)
@@ -507,6 +528,7 @@ func run():
 		socket.hide()
 		for wheel in socket.wheels: wheel.get_child(0).show()
 	var s = game.state
+	check_windmill(game.island.districts)
 	check_harbor(game.island.districts)
 	check_carriages(game.island)
 	check_lamps(game.island)

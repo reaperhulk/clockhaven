@@ -17,6 +17,7 @@ func run():
 	resumed.restore()
 	assert(is_equal_approx(resumed.crank,0.25) and is_equal_approx(resumed.stroke,0.65))
 	assert(is_equal_approx(resumed.input_angle,1.30) and resumed.brass==0)
+	assert(resumed.turn_crank(0.4)==0 and is_equal_approx(resumed.stroke,0.65))
 	assert(resumed.turn_crank(state.CLICK-0.65)==1 and resumed.brass==2)
 	assert(resumed.stroke==0)
 	state.levels = [3,2,3,1]
