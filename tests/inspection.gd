@@ -199,22 +199,18 @@ func run():
 	game.build_project(0,2)
 	var rim = game.island.cranks[4]
 	var dock = map.docks[1]
-	game.flight.custom_step(1.5)
 	game._process(1.5)
 	check_race()
 	assert(map.lines[1].visible and not dock.visible and not rim.visible)
 	assert(not game.on_rim(game.rim_center()))
-	game.flight.set_speed_scale(0)
 	await capture("bridge-fork")
-	game.flight.set_speed_scale(1)
-	game.flight.custom_step(0.9)
 	game._process(0.9)
 	assert(rim.visible and dock.visible and dock.scale.x<1)
 	assert(game.screen_point(rim.position).distance_to(game.rim_center())<0.01)
 	assert(game.on_rim(game.rim_center()+Vector2.RIGHT*game.rim_radius()))
 	game.uncouple()
-	game.flight.custom_step(5)
 	game._process(2)
+	assert(not game.flight.is_running())
 	assert(map.deploying.is_empty() and dock.scale.is_equal_approx(Vector3.ONE))
 	s.brass = 0
 	game.act("home")

@@ -33,6 +33,8 @@ const RACE_TEETH := 144
 const PINION_TEETH := 18
 const HUB_DISTANCE := 6.04
 const APRON := 0.87
+const CAM_RATIO := 0.5
+const DOCK_SEATED := 3.22
 const PITCH := HUB_DISTANCE/(RACE_TEETH+PINION_TEETH)
 const RACE_RATIO := float(PINION_TEETH)/RACE_TEETH
 var pinions := {}
@@ -105,14 +107,14 @@ func extend(region: int, travel_angle: float):
 	line.scale = Vector3.ONE*maxf(0.001,fork)
 	line.position = (line.origin-UP*0.34)*(1.0-fork)
 	var dock = docks[region]
-	var rise := smoothstep(2.12,3.22,travel_angle)
+	var rise := smoothstep(2.12,DOCK_SEATED,travel_angle)
 	dock.visible = rise>0
 	dock.scale = Vector3.ONE*maxf(0.001,rise)
 	dock.position = line.cradle.lerp(location(region),rise)
-	if travel_angle>=3.22: deploying.erase(region)
+	if travel_angle>=DOCK_SEATED: deploying.erase(region)
 
 func deploy(motion: float):
-	for i in deploying.keys(): extend(i,0.5*(motion-deploying[i]))
+	for i in deploying.keys(): extend(i,CAM_RATIO*(motion-deploying[i]))
 
 func tick(motion, state):
 	travel = motion*RACE_RATIO

@@ -72,8 +72,11 @@ The model uses ideal gears and a lumped flywheel. The selected output-to-input s
 
 ```sh
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/openings.gd
 RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/rim.gd
 ```
+
+The `opening-` images show Sunwheel, Starwatch and Meridian at the same two cam angles. The test traces sight lines to the drive head at eleven positions on each path. It checks that the camera arrives on the same frame as the dock in both main ratios and through a mid-flight shift. Zooming during the flight takes control of the camera and leaves the bridge running.
 
 Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 

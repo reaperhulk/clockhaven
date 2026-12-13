@@ -162,6 +162,8 @@ var region := 0
 var focus := Vector3.ZERO
 var pitch := 0.68
 var flight: Tween
+var opening_origin := -1.0
+var opening_angle := 0.0
 var winding := false
 var wheel_angle := 0.0
 var winding_distance := 0.0
@@ -291,7 +293,26 @@ func reset_view():
 	yaw = overview_yaw()
 	region = 0
 
+# A new bridge carries the camera on the same cam as the mechanism.
+# Normal travel still uses elapsed seconds. Interrupting either kind of
+# flight leaves the shaft and its deployment running independently.
+func follow_opening():
+	if opening_origin<0 or not flight.is_running(): return
+	var angle := (state.output_angle-opening_origin)*Districts.CAM_RATIO
+	if angle<=opening_angle: return
+	flight.set_speed_scale(1)
+	if angle>=Districts.DOCK_SEATED:
+		# Step past the callback even at an exact floating-point boundary.
+		flight.custom_step(Districts.DOCK_SEATED+0.01)
+		opening_origin = -1
+	else:
+		flight.custom_step(angle-opening_angle)
+		opening_angle = angle
+		flight.set_speed_scale(0)
+	update_camera()
+
 func stop_flight():
+	opening_origin = -1
 	if connected_drag or placing or winding or turning_rim: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
@@ -306,28 +327,40 @@ func fly_to(index: int, hold := 0.0, opening := false):
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if hold > 0: flight.tween_interval(hold)
 	var pull := 0.55 if opening else 0.85
+	# Keep the northern drive in view over the Bell tower.
+	var north := opening and index==5
+	var bearing := -0.63 if north else overview_yaw()
 	flight.tween_property(self,"zoom",overview(),pull)
 	flight.parallel().tween_property(self,"focus",center_point(),pull)
-	flight.parallel().tween_property(self,"pitch",0.68,pull)
-	flight.parallel().tween_property(self,"yaw",overview_yaw(),pull)
+	flight.parallel().tween_property(self,"pitch",1.03 if north else 0.68,pull)
+	yaw = bearing+angle_difference(bearing,yaw)
+	flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:
 		var line = island.districts.lines[index]
 		var view: Vector3 = region_point(index).lerp(line.origin,0.29)
 		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index]
-		heading = wrapf(heading,-PI,PI)
+		heading = bearing+angle_difference(bearing,heading)
+		var approach := 1.1
 		if opening:
-			# Follow the power out from the rim before settling on the dock.
-			flight.tween_property(self,"focus",line.origin.lerp(line.cradle,0.35),0.86)
-			flight.parallel().tween_property(self,"zoom",9.5,0.86)
-			flight.parallel().tween_property(self,"pitch",1.15,0.86)
-			flight.parallel().tween_property(self,"yaw",heading,0.86)
-			flight.tween_interval(0.24)
+			opening_origin = island.districts.deploying[index]
+			opening_angle = 0
+			flight.set_speed_scale(0)
+			# Durations on this path are cam radians. Hold on the fork
+			# until the shaft starts carrying the camera onto the dock.
+			var sweep := 1.55-pull
+			var dwell := 0.30
+			approach = Districts.DOCK_SEATED-pull-sweep-dwell
+			flight.tween_property(self,"focus",line.origin.lerp(line.cradle,0.35),sweep)
+			flight.parallel().tween_property(self,"zoom",9.5,sweep)
+			flight.parallel().tween_property(self,"pitch",1.15,sweep)
+			flight.parallel().tween_property(self,"yaw",heading,sweep)
+			flight.tween_interval(dwell)
 		else:
 			flight.tween_interval(0.42)
-		flight.tween_property(self,"focus",view,1.1)
-		flight.parallel().tween_property(self,"zoom",[0,11.65,10.2,10.4,11.8,14.6][index],1.1)
-		flight.parallel().tween_property(self,"pitch",[0,0.90,0.85,0.85,0.87,1.14][index],1.1)
-		flight.parallel().tween_property(self,"yaw",heading,1.1)
+		flight.tween_property(self,"focus",view,approach)
+		flight.parallel().tween_property(self,"zoom",[0,11.65,10.2,10.4,11.8,14.6][index],approach)
+		flight.parallel().tween_property(self,"pitch",[0,0.90,0.85,0.85,0.87,1.14][index],approach)
+		flight.parallel().tween_property(self,"yaw",heading,approach)
 	flight.tween_callback(update_camera)
 
 func update_camera(target := Vector3.INF, angle := -1.0):
@@ -456,7 +489,7 @@ func _process(delta):
 		night = next
 		update_light()
 		sky.set_shader_parameter("twilight",night)
-	if flight and flight.is_running(): update_camera()
+	if opening_origin<0 and flight and flight.is_running(): update_camera()
 	overlay.position.y = 6 if display.opened else 617
 	if automatic and (not is_equal_approx(zoom,overview()) or not focus.is_equal_approx(center_point())):
 		reset_view()
@@ -489,6 +522,7 @@ func _process(delta):
 		save()
 	if before.size() != state.jobs.size(): finish_builds(before)
 	island.tick(delta,state)
+	follow_opening()
 	countdown -= delta
 	if countdown < 0:
 		save()

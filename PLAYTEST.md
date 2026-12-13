@@ -1,10 +1,10 @@
-# Clockhaven 0.9.5 playtest
+# Clockhaven 0.9.6 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
 1. **Feel the crank.** Turn it slowly, stop halfway, reverse, then finish a clockwise turn. Does the wheel follow your hand? Can you fit the first Gearmill without opening the book?
 2. **Try to break the economy.** Use the same rapid input that worked last time. Can you tell when the spring fills or empties? Does winding still feel useful?
-3. **Follow the power.** Watch the first bridge open. Can you trace the drive from the front pinion to Sunwheel? Where do you lose sight of it? Fit a gear before you can afford the terraces. Try moving the turquoise rim. Which way did you turn it? What changed as you turned? Was it clear when the motor took over and when you paid?
+3. **Follow the power.** Watch the first bridge open. Shift with **X** while it extends. Did the camera keep pace with the mechanism? Can you trace the drive from the front pinion to Sunwheel? Where do you lose sight of it? Fit a gear before you can afford the terraces. Try moving the turquoise rim. Which way did you turn it? What changed as you turned? Was it clear when the motor took over and when you paid?
 4. **Take over a paid lift.** Before the roof spires reach 25%, drag the engaged gear back to the hub. Turn the rim clockwise, then reconnect the other pair. Could you tell which gears were moving and when you reached the hand stop?
 5. **Build the windmill.** Choose a gear pair. When does the load change? What tipped you off? Drag the engaged gear onto the other pair and hold it there. Which shaft is driving the lift? Release and watch the two clutches. Did you choose the shorter time or the higher brass yield? What were you saving for? Does the change in speed match what you expected? Pull the gear back to the hub, then reconnect. What else in the kingdom reacted?
 6. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?

@@ -43,6 +43,7 @@ jobs:
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/openings.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
           RIM_CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/rim.gd
