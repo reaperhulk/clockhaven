@@ -116,7 +116,7 @@ func reserve_controls():
 		var r: float = maxf(26,500/game.zoom)+5
 		controls.append(Rect2(anchor-Vector2.ONE*r,Vector2.ONE*2*r))
 		var hub: Vector2 = game.screen_point(game.island.handle.global_position+Vector3.UP*game.island.GRIP.y)
-		var extent: Vector2 = Vector2(1,sin(game.pitch))*game.island.GRIP.x*800.0/float(game.zoom)+Vector2.ONE*maxf(17,155/game.zoom)
+		var extent: Vector2 = Vector2(1,game.view_sine)*game.island.GRIP.x*800.0/float(game.zoom)+Vector2.ONE*maxf(17,155/game.zoom)
 		controls.append(Rect2(hub-extent,extent*2))
 		var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
 		var shift_radius: float = 625/game.zoom+4
@@ -270,7 +270,7 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float):
 	var arc := PackedVector2Array()
 	for i in 19:
 		var a := angle+0.34+i*0.044
-		var p := center+Vector2(cos(a),sin(a)*sin(game.pitch))*radius
+		var p := center+Vector2(cos(a),sin(a)*game.view_sine)*radius
 		if not Rect2(12,116,1256,580).has_point(p): return
 		arc.append(p)
 	var tip := arc[-1]
@@ -321,7 +321,7 @@ func rim_guide():
 	var side := PI if source.x>center.x+radius*0.5 else 0.0
 	for i in 29:
 		var angle := side-0.5+i*0.045
-		arc.append(center+Vector2(cos(angle),sin(angle)*sin(game.pitch))*(radius+14))
+		arc.append(center+Vector2(cos(angle),sin(angle)*game.view_sine)*(radius+14))
 	var tip := arc[-1]
 	var tangent := (tip-arc[-2]).normalized()
 	var crossbar := tangent.orthogonal()*8
@@ -331,7 +331,7 @@ func rim_guide():
 	var id: int = game.region+3
 	var fraction: float = (s.progress(id)-s.hand_start(game.region))/s.HAND_LIMIT if s.assembling(id) else 0.0
 	var angle := side-0.5+1.08*clampf(fraction,0,1)
-	var marker := center+Vector2(cos(angle),sin(angle)*sin(game.pitch))*(radius+14)
+	var marker := center+Vector2(cos(angle),sin(angle)*game.view_sine)*(radius+14)
 	draw_circle(marker,6,INK,true,-1,true)
 	draw_circle(marker,4,GOLD,true,-1,true)
 	draw_colored_polygon(PackedVector2Array([tip+tangent*12,tip-tangent*6+crossbar,tip-tangent*6-crossbar]),MINT)
@@ -343,7 +343,7 @@ func pair_outline(line, i: int) -> PackedVector2Array:
 	for k in 2:
 		var center: Vector2 = game.screen_point(line.wheels[i][k].position)
 		var radius: float = (0.019*game.state.LOCAL[i][k]+0.04)*800/game.zoom
-		var size := Vector2(radius,radius*sin(game.pitch))+Vector2(5,8)
+		var size := Vector2(radius,radius*game.view_sine)+Vector2(5,8)
 		for j in 24:
 			points.append(center+Vector2.from_angle(TAU*j/24)*size)
 	return Geometry2D.convex_hull(points)
@@ -371,7 +371,7 @@ func fittings(s, times: Vector2):
 	var hub := PackedVector2Array()
 	for i in 49:
 		var a := TAU*i/48
-		hub.append(source+Vector2(cos(a),sin(a)*sin(game.pitch))*(350/game.zoom+pulse))
+		hub.append(source+Vector2(cos(a),sin(a)*game.view_sine)*(350/game.zoom+pulse))
 	draw_polyline(hub,INK,4,true)
 	draw_polyline(hub,GOLD,2,true)
 	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
@@ -514,7 +514,7 @@ func socket_guide(s, id: int):
 	var arc := PackedVector2Array()
 	for j in 33:
 		var a: float = PI/2+game.yaw+lerpf(s.seated[id],s.seat_limit(id),j/32.0)
-		arc.append(c+Vector2(cos(a),sin(a)*sin(game.pitch))*r)
+		arc.append(c+Vector2(cos(a),sin(a)*game.view_sine)*r)
 	if arc[0].distance_to(arc[-1])<3: return
 	draw_polyline(arc,INK,8,true)
 	draw_polyline(arc,MINT,4,true)
@@ -554,7 +554,7 @@ func hub_in_view() -> bool:
 func placement_outline(id: int) -> PackedVector2Array:
 	var center: Vector2 = game.screen_point(game.mount_point(id))
 	var radius: float = (1.06 if game.open_bearing(id) else 0.71)*800/game.zoom
-	var axes := Vector2(1,sin(game.pitch))*radius if id!=3 else Vector2.ONE*51
+	var axes := Vector2(1,game.view_sine)*radius if id!=3 else Vector2.ONE*51
 	var path := PackedVector2Array()
 	for j in 65: path.append(center+Vector2.from_angle(j*TAU/64)*axes)
 	return path
@@ -614,7 +614,7 @@ func world():
 		if game.region == 0 and not game.placing:
 			if s.hand_socket(s.grip_site()):
 				var center: Vector2 = game.screen_point(game.socket_face(s.grip_site()))
-				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
+				var extent := Vector2(1,game.view_sine)*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
 			reserve_controls()
 			for i in 4:
@@ -997,8 +997,8 @@ func cog(p,r,color):
 
 func _draw():
 	prior_pins = pins
-	if absf(last_pitch-game.pitch)>0.12: prior_pins = {}
-	last_pitch = game.pitch
+	if absf(last_pitch-asin(game.view_sine))>0.12: prior_pins = {}
+	last_pitch = asin(game.view_sine)
 	pins = {}
 	var s = game.state
 	hits.clear()

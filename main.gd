@@ -188,6 +188,7 @@ var ledger := false
 var region := 0
 var focus := Vector3.ZERO
 var pitch := 0.68
+var view_sine := sin(pitch)
 var flight: Tween
 var district_framed := false
 const OVERVIEW_PULL := 0.85
@@ -228,7 +229,7 @@ func rim_radius() -> float:
 	return island.RADII[region+3]*island.districts.docks[region].scale.x*800.0/zoom
 
 func rim_vector(p: Vector2) -> Vector2:
-	return (p-rim_center())/Vector2(1.0,sin(pitch))
+	return (p-rim_center())/Vector2(1.0,view_sine)
 
 func rim_ready() -> bool:
 	return state.hand_remaining(region,true)>1e-7
@@ -335,7 +336,7 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(dial_axis(travel,row)+arm))
 
 func dial_vector(p: Vector2) -> Vector2:
-	return (p-dial_center())/Vector2(1.0,sin(pitch))
+	return (p-dial_center())/Vector2(1.0,view_sine)
 
 # The visible handle sits in front of the gearbox in some camera views.
 func crank_at(p: Vector2) -> int:
@@ -473,7 +474,7 @@ func socket_face(id: int) -> Vector3:
 
 func socket_vector(p: Vector2, id: int) -> Vector2:
 	var center := screen_point(socket_face(id))
-	return (p-center)/Vector2(1.0,sin(pitch))
+	return (p-center)/Vector2(1.0,view_sine)
 
 func socket_contains(p: Vector2, id: int) -> bool:
 	return state.hand_socket(id) and socket_vector(p,id).length()<=maxf(28,600/zoom)
@@ -882,15 +883,40 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 		flight.parallel().tween_property(self,"yaw",heading,approach)
 	flight.tween_callback(update_camera)
 
+# Lift the line of sight over foreground buildings at Meridian. Blend
+# out laterally so the same drag returns to the requested elevation.
+func clear_foreground(target: Vector3, angle: float, top: Vector3, radius: float) -> float:
+	var offset := top-target
+	var forward := Vector3(sin(yaw),0,cos(yaw))
+	var distance := offset.dot(forward)
+	if distance<=radius: return angle
+	var lateral := absf(offset.dot(forward.cross(Vector3.UP)))
+	var edge := radius+0.55
+	var blend := (1.0-smoothstep(edge,edge+5.5,lateral))*smoothstep(radius,radius+1.0,distance)
+	var elevation := atan2(offset.y+0.9,distance-radius)
+	return lerpf(angle,maxf(angle,elevation),blend)
+
+func meridian_pitch(target: Vector3, angle: float) -> float:
+	if not state.levels[3] or not is_instance_valid(island.ship): return angle
+	var blend := 1.0-smoothstep(4.5,7.0,target.distance_to(region_point(5)))
+	if blend==0: return angle
+	# A fixed reference preserves the point under the cursor on zoom.
+	var anchor := region_point(5)+Vector3.BACK*0.75
+	var safe := clear_foreground(anchor,0.28,island.ship.global_position+Vector3.UP,1.96)
+	safe = clear_foreground(anchor,safe,island.finial.global_position+Vector3.UP*1.28,1.45)
+	# Retain vertical control even when the requested pitch is too low.
+	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
+
 func update_camera(target := Vector3.INF, angle := -1.0):
 	if target == Vector3.INF:
 		target = focus
-		angle = pitch
+		angle = meridian_pitch(target,pitch)
 	camera.size = zoom
 	island.wheel_detail(float(get_window().size.y)/zoom,island.force_fine)
 	update_light()
 	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*32
 	camera.look_at(target)
+	view_sine = sin(angle)
 	for clock in island.clocks: clock.visibility(camera.basis.z,sun.shadow_enabled)
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
 
@@ -917,7 +943,7 @@ func on_knob(p: Vector2) -> bool:
 func key_vector(p: Vector2) -> Vector2:
 	var line = island.districts.lines[region]
 	var center := screen_point(line.origin+Vector3.UP*line.GRIP_Y)
-	return (p-center)/Vector2(1.0,sin(pitch))
+	return (p-center)/Vector2(1.0,view_sine)
 
 func on_key(p: Vector2) -> bool:
 	if not region or ledger or inspecting or state.complete(region): return false
@@ -929,7 +955,7 @@ func wheel_vector(p: Vector2) -> Vector2:
 	var hub := island.handle.global_position
 	hub.y = hub.y+island.GRIP.y if holding_knob else 0.24
 	var center := screen_point(hub)
-	return (p-center)/Vector2(1.0,sin(pitch))
+	return (p-center)/Vector2(1.0,view_sine)
 
 func wind_feedback(clicks: int):
 	if not clicks: return

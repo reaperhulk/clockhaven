@@ -155,6 +155,44 @@ func check_clearance(cage: Node3D) -> float:
 	assembly.sample(game.state.progress(8))
 	return bounds.y
 
+# Sweep the whole orbit with the fully raised Bell and moored airship.
+# At close range an occupied sight line used to hide the entire roller.
+func check_orbit():
+	var wheel: Node3D = game.find_child("TrackWheel1",true,false)
+	var before: Vector3 = game.focus
+	var size: float = game.zoom
+	var angle: float = game.pitch
+	var heading: float = game.yaw
+	var marker: Vector2 = game.screen_point(wheel.global_position)
+	game.change_zoom(0.1,marker)
+	assert(marker.distance_to(game.screen_point(wheel.global_position))<0.01)
+	game.pitch = 0.28
+	var peak := 0.0
+	var previous := 0.0
+	var min_gap := INF
+	var samples := 0
+	for i in 721:
+		game.yaw = (i-360)*PI/360
+		game.update_camera()
+		var actual := asin(game.camera.basis.z.y)
+		if i: peak = maxf(peak,absf(previous-actual))
+		if i in [0,720]: assert(absf(actual-game.pitch)<0.0001)
+		previous = actual
+		var delta: Vector3 = game.island.ship.global_position-wheel.global_position
+		if delta.dot(game.camera.basis.z)>0 and absf(delta.dot(game.camera.basis.x))<2.0:
+			min_gap = minf(min_gap,-delta.dot(game.camera.basis.y))
+			samples += 1
+		# Hit testing must use the rendered ellipse even when the view lifts.
+		var p: Vector2 = game.rim_center()+Vector2.DOWN*game.rim_radius()*sin(actual)
+		assert(absf(game.rim_vector(p).length()-game.rim_radius())<0.001)
+	print("Meridian orbit | closest ship ",min_gap," | peak step ",peak," | samples ",samples)
+	assert(samples>10 and min_gap>2.0 and peak<0.015)
+	game.pitch = angle
+	game.yaw = heading
+	game.zoom = size
+	game.focus = before
+	game.update_camera()
+
 func run():
 	if film: DirAccess.make_dir_recursive_absolute(film)
 	game = preload("res://main.tscn").instantiate()
@@ -173,6 +211,7 @@ func run():
 	game._process(4)
 	game.fly_to(5)
 	settle()
+	check_orbit()
 	game._process(0.01)
 	var line = game.island.districts.lines[5]
 	drag(line.origin,line.ports[1])
