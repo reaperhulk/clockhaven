@@ -9,12 +9,47 @@ func check_lift(travel: float):
 	var bearing := atan2(axis.x,axis.z)
 	var contact := (bearing-driver.global_rotation.y)*16+(bearing+PI-nut.global_rotation.y)*24
 	assert(absf(wrapf(contact-PI,-PI,PI))<0.0001)
-	assert(absf(angle_difference(driver.global_rotation.y,-travel*16))<0.00002)
+	var stroke: float = 16*game.state.work_factor()
+	assert(absf(angle_difference(driver.global_rotation.y,-travel*stroke))<0.00002)
 	var height: float = city.ship.global_position.y-1.4-nut.global_position.y
 	assert(absf(height-(0.64+0.4*travel))<0.00002)
-	for i in range(1,5):
+	for i in 5:
+		var sleeve: Node3D = city.jack_tubes[i]
+		var turn := maxf(0,travel-i)*stroke*2/3
+		assert(absf(angle_difference(sleeve.rotation.y,turn))<0.00002)
+		if not i: continue
+		var relative: float = city.jack_tubes[i-1].rotation.y-sleeve.rotation.y
 		var step: float = city.jack_tubes[i].position.y-city.jack_tubes[i-1].position.y
+		assert(absf(angle_difference(relative,(step-0.04)*TAU/city.jack_lead))<0.00004)
 		assert(step>=0.03999 and step<=0.44001)
+
+# Check actual castings, including the worst angular alignment of a
+# screw crest against the flat between two bore vertices.
+func check_castings():
+	var city = game.island
+	var lead: float = TAU*0.4/(16*game.state.work_factor()*2/3)
+	var clearance := INF
+	for p in city.jack_nut.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		clearance = minf(clearance,Vector2(p.x,p.z).length()*cos(PI/24))
+	for i in 5:
+		var mesh: Mesh = city.jack_tubes[i].get_child(0).mesh
+		var bore := INF
+		var crest := 0.0
+		var low := 0.0
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for p in vertices:
+			var r := Vector2(p.x,p.z).length()
+			bore = minf(bore,r*cos(PI/24))
+			if p.y< -0.037: crest = maxf(crest,r)
+		if i:
+			assert(crest<clearance)
+			for p in vertices:
+				if p.y>=-0.037 or absf(Vector2(p.x,p.z).length()-crest)>0.00001: continue
+				var angle := atan2(p.x,p.z)
+				assert(absf(angle_difference(angle,(-p.y-0.047)*TAU/lead))<0.00002)
+				low = minf(low,p.y)
+			assert(low< -0.46)
+		clearance = minf(clearance,bore)
 
 func lift(level: int):
 	var city = game.island
@@ -110,6 +145,37 @@ func direct_grip(funded: bool):
 		drag(game.bench_source(),game.mount_point(2))
 		assert(s.workshop_order==2)
 
+func check_stall():
+	var s = game.state
+	var city = game.island
+	s.levels = [4,2,1,0]
+	s.jobs.clear()
+	s.speed = 0
+	s.reserve = 0
+	s.projects[1] = 1
+	s.brass = 100000
+	s.shift(true)
+	assert(s.invest(2,1,2))
+	s.jobs[5].left = s.jobs[5].handoff
+	assert(s.change_cam(s.jobs[5]) and not s.overloaded())
+	var dome: float = s.gravity()
+	assert(s.buy(2) and s.overloaded())
+	assert(is_equal_approx(s.gravity()-dome,32.0*0.4/16))
+	city.populate(s)
+	game._process(0)
+	var mast: Transform3D = city.jack_tubes[0].global_transform
+	var nut: Transform3D = city.jack_nut.global_transform
+	var ship: Transform3D = city.ship.global_transform
+	game._process(60)
+	assert(s.speed==0 and s.progress(2)==0)
+	assert(mast.is_equal_approx(city.jack_tubes[0].global_transform))
+	assert(nut.is_equal_approx(city.jack_nut.global_transform))
+	assert(ship.is_equal_approx(city.ship.global_transform))
+	s.shift(false)
+	game._process(0.5)
+	assert(s.progress(2)>0 and city.ship.global_position.y>ship.origin.y)
+	check_lift(s.progress(2))
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -124,8 +190,22 @@ func run():
 	game.island.populate(s)
 	game.act("home")
 	game._process(2)
+	check_castings()
 	for level in range(1,5): await lift(level)
 	await direct_grip(false)
 	await direct_grip(true)
+	check_stall()
+	s.jobs.clear()
+	# A restored sun changes the lead but leaves the end stops intact.
+	s.suns = 3
+	for level in range(1,5):
+		s.levels[2] = level
+		s.engage(2,s.WORK[2])
+		game.island.populate(s)
+		check_castings()
+		for j in 101:
+			s.jobs[2].left = s.jobs[2].angle*(1-j/100.0)
+			game.island.drive_jack(s)
+			check_lift(level-1+j/100.0)
 	print("PASS: four Skyport lifts, 16:24 engagement, continuous mast height and hold")
 	quit()

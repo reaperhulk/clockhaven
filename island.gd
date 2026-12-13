@@ -167,7 +167,7 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
-func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false) -> ArrayMesh:
+func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
 	var segments := 14 if compact else (20 if small else teeth*2)
 	var edge := r*(1.0-3.5/teeth)
@@ -178,13 +178,18 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	for i in spokes:
 		var a := TAU*i/spokes
 		for side in [-1,1]:
-			m.bar(a,r*0.14,edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true)
+			m.bar(a,maxf(r*0.14,bore),edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true)
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
-	# Both bores sit entirely inside the eight-sided axle. The enamel
-	# tier is inset into the hub, just like the gilt edge on the rim.
-	m.ring(r*0.07,r*0.28,0,h*1.6,tint,8 if compact else (12 if small else 24),Metalwork.SHAFT)
-	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,8 if compact else (12 if small else 24),Metalwork.SEATED)
-	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,8 if small else 12,Metalwork.SHAFT)
+	if bore>0:
+		m.ring(bore,r*0.28,0,h*1.6,tint,24)
+		m.ring(r*0.19,r*0.26,h*0.87,h*0.14,INK,24,Metalwork.SEATED)
+		m.ring(r*0.20,r*0.22,h*0.96,h*0.04,EDGE,24,Metalwork.SEATED)
+	else:
+		# Both bores sit entirely inside the eight-sided axle. The enamel
+		# tier is inset into the hub, just like the gilt edge on the rim.
+		m.ring(r*0.07,r*0.28,0,h*1.6,tint,8 if compact else (12 if small else 24),Metalwork.SHAFT)
+		m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,8 if compact else (12 if small else 24),Metalwork.SEATED)
+		m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,8 if small else 12,Metalwork.SHAFT)
 	# A single enamel index makes the true rotation readable even
 	# when identical spokes advance by a full period between frames.
 	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
@@ -1114,12 +1119,23 @@ func drive_works(state):
 
 # A 16-tooth handwheel drives a 24-tooth lifting nut. The clutch
 # opens between upgrades and the screw holds the last finished height.
-const JACK_STEP := 0.40
+const Skyport = preload("res://skyport.gd")
+var jack_lead: float
+const JACK_STEP := Transmission.JACK_STEP
 const JACK_AXIS := 1.04
 const JACK_BASE := 0.48
 var jack_driver: MeshInstance3D
 var jack_nut: MeshInstance3D
 var jack_tubes := []
+var jack_castings := []
+var mast_meshes: Array[Mesh] = []
+var envelope_mesh: Mesh
+
+func mount_casting(parent: Node3D, mesh: Mesh):
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = metal
+	parent.add_child(part)
 
 func build_jack(root: Node3D, h: float):
 	var yoke := group(root,UP*(h+1.49))
@@ -1130,14 +1146,22 @@ func build_jack(root: Node3D, h: float):
 	for side in [-1,1]:
 		drum(base,offset*side+UP*0.10,0.19,0.14,GOLD)
 	drum(base,offset+UP*0.30,0.046,0.34,BRONZE)
-	drum(base,-offset+UP*0.22,0.061,0.20,BRONZE)
+	var hub_half := Train.JACK_TEETH.y*WORKS_PITCH*0.21*0.8
+	var journal := 0.33-hub_half-0.17
+	drum(base,-offset+UP*(0.17+journal/2),0.15,journal,BRONZE)
 	Batch.bake_upright(base)
 	jack_driver = MeshInstance3D.new()
 	jack_nut = MeshInstance3D.new()
-	for n in [16,24]:
+	for n in [Train.JACK_TEETH.x,Train.JACK_TEETH.y]:
 		var wheel := jack_driver if n==16 else jack_nut
 		var r: float = n*WORKS_PITCH
-		register_wheel(wheel,castings(r,n,r*0.21,COPPER if n==16 else BRASS,true,true),r)
+		if n==16:
+			register_wheel(wheel,castings(r,n,r*0.21,COPPER,true,true),r)
+		else:
+			if jack_castings.is_empty():
+				for small in [false,true]:
+					jack_castings.append(cast_wheel(r,n,r*0.21,BRASS,true,true,small,false,Skyport.BORE))
+			register_wheel(wheel,jack_castings,r)
 		wheel.material_override = metal
 		wheel.position = (offset if n==16 else -offset)+UP*0.33
 		base.add_child(wheel)
@@ -1146,45 +1170,50 @@ func build_jack(root: Node3D, h: float):
 	jack_tubes.clear()
 	for i in 5:
 		var sleeve := group(base,-offset)
-		var r := 0.125-0.015*i
-		drum(sleeve,-UP*0.225,r,0.45,"388e92" if i%2 else BRONZE,-1,12)
-		drum(sleeve,-UP*0.018,r+0.012,0.036,GOLD,-1,12)
-		Batch.bake_upright(sleeve)
+		if i>=mast_meshes.size(): mast_meshes.append(Skyport.sleeve(i,jack_lead,JACK_BASE-hub_half))
+		mount_casting(sleeve,mast_meshes[i])
 		jack_tubes.append(sleeve)
 	ship = group(base,-offset)
 	ship.rotation.y = PI/2-JACK_AXIS
-	var balloon := SphereMesh.new()
-	balloon.radial_segments = 36
-	balloon.rings = 16
-	part(ship,balloon,Vector3.ZERO,"853525").scale = Vector3(3.8,1.96,1.96)
-	for x in [-1.56,-1.18,-0.75,0,0.75,1.18,1.56]:
-		drum(ship,Vector3(x,0,0),0.998*sqrt(1.0-pow(x/1.94,2)),0.068,GOLD).rotation.z = PI/2
-	for x in [-1.0,1.0]:
+	for x in [-0.75,0.75]:
 		for z in [-0.29,0.29]:
-			box(ship,Vector3(x*0.76,-0.82,z),Vector3(0.04,0.89,0.04),GOLD).rotation.z = -0.35*x
-	box(ship,UP*-1.19,Vector3(1.5,0.42,0.66),BRONZE)
+			box(ship,Vector3(x,-0.927,z),Vector3(0.042,0.186,0.042),GOLD)
+	box(ship,UP*-1.21,Vector3(1.5,0.38,0.66),BRONZE)
 	box(ship,UP*-1.05,Vector3(1.56,0.06,0.71),GOLD)
 	for side in [-1,1]:
 		for x in [-0.44,0,0.44]:
 			drum(ship,Vector3(x,-1.22,side*0.338),0.106,0.026,DARK,-1,12).rotation.x = PI/2
 			drum(ship,Vector3(x,-1.22,side*0.355),0.064,0.02,LIT,-1,12).rotation.x = PI/2
 	Batch.bake(ship)
+	if not envelope_mesh: envelope_mesh = Skyport.envelope()
+	mount_casting(ship,envelope_mesh)
 
 func drive_jack(state):
 	if not is_instance_valid(ship): return
 	var level: int = state.levels[2]
 	var stroke: float = state.WORK[2][0]*state.work_factor()
-	var extra := 0.0
+	# Keep unwrapped arbor displacement through handoff and rebuilds.
+	# The job consumes actual shaft radians, including the hand advance.
+	var input := maxi(0,level-1)*stroke
 	if level:
-		extra = state.progress(2) if state.jobs.has(2) else state.seated[2]/stroke
-	var travel := maxi(0,level-1)+extra
-	var phase: float = -sites[2].rotation.y-travel*stroke
+		input += state.jobs[2].angle-state.jobs[2].left if state.jobs.has(2) else state.seated[2]
+	var rest: float = -sites[2].rotation.y
+	var phase := rest-input
+	var turn: float = -input*state.trains[0][0].steps[Train.JACK]
+	var nut := mesh_phase(JACK_AXIS+PI,rest,Train.JACK_TEETH.x,Train.JACK_TEETH.y)+turn
 	jack_driver.rotation.y = fmod(phase,TAU)
-	jack_nut.rotation.y = fmod(mesh_phase(JACK_AXIS+PI,phase,16,24),TAU)
+	jack_nut.rotation.y = fmod(nut,TAU)
+	# Each collar locks to its screw at full extension, passing the
+	# remaining rotation on. The keel keys the final screw against yaw.
 	var top := 0.33+JACK_BASE
+	var limit := TAU*JACK_STEP/jack_lead
 	for i in 5:
-		if i: top += 0.04+JACK_STEP*clampf(travel-i+1,0,1)
+		jack_tubes[i].rotation.y = fmod(turn,TAU)
 		jack_tubes[i].position.y = top
+		if i<4:
+			var relative := minf(turn,limit)
+			turn -= relative
+			top += 0.04+relative*jack_lead/TAU
 	ship.position.y = top+1.40
 
 func drive_roofs(state):
@@ -1525,6 +1554,10 @@ func populate(state, changed := -1):
 	for i in 4:
 		if changed >= 0 and i != changed:
 			continue
+		if i==2:
+			var lead: float = state.jack_lead()
+			if lead!=jack_lead: mast_meshes.clear()
+			jack_lead = lead
 		workshop(i,state.levels[i]+int(state.jobs.has(i)),state.PLOTS[i])
 		if state.jobs.has(i):
 			rising[i] = Assembly.new()

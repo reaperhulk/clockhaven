@@ -461,8 +461,19 @@ static func holding(resistance: float) -> float:
 static func damping(resistance: float) -> float:
 	return resistance*0.66 if resistance>=18 else resistance
 
+# The first Skyport order erects the dock. Later orders engage the
+# screw. Restored tackle offsets the longer lead with counterbalance.
+const JACK_STEP := 0.40
+const JACK_FORCE := 32.0
+func jack_lead() -> float:
+	var radians: float = WORK[2][0]*work_factor()*absf(trains[0][0].steps[Train.JACK])
+	return TAU*JACK_STEP/radians
+
 func gravity() -> float:
 	var weight := 0.0
+	if jobs.has(2) and levels[2]>0:
+		var nut_torque := JACK_FORCE*work_factor()*jack_lead()/TAU
+		weight += trains[0][0].reflected_load(Train.JACK,nut_torque)
 	for id in jobs:
 		if id>=4:
 			weight += trains[0][couplings[id-4]].reflected_load(Train.DRUM,holding(jobs[id].drag))
