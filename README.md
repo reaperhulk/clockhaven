@@ -108,3 +108,16 @@ CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --aud
 ## Credits
 
 [Godot Engine](https://godotengine.org/license/) and [third-party notices](https://github.com/godotengine/godot/blob/4.6.3-stable/COPYRIGHT.txt). Liberation Serif is distributed under the [SIL Open Font License](fonts/LICENSE.txt).
+
+## Measuring visible gear motion
+
+The inspection gallery checks the position of the cyan enamel mark on Sunwheel's central gear. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
+
+```sh
+export CAPTURE_DIR="$(mktemp -d)"
+godot --resolution 1280x800 --audio-driver Dummy --script tests/motion.gd
+godot --headless --script tests/motion.gd -- --replay
+ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -pix_fmt yuv420p -crf 16 -movflags +faststart "$CAPTURE_DIR/shift.mp4"
+```
+
+The sequence starts with a running mill and enough brass for the terraces. It shifts into overdrive at frame 45, disengages at 90 and reconnects reduction at 123. The probe projects the plane of the gear face into the camera, locates the cyan mark in the captured pixels and measures its signed angle against the integrated shaft. An unreadable mark or an absolute error above four degrees fails the check. Replay evaluates the same files against the current simulation without rendering again. This tests visible rotation through load changes. Use the native benchmark for real-time frame delivery.

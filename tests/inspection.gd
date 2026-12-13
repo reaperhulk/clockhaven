@@ -13,7 +13,12 @@ func capture(title: String):
 	if output.is_empty(): return
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	var err := root.get_texture().get_image().save_png(output.path_join(title+".png"))
+	var frame := root.get_texture().get_image()
+	if title.begins_with("lift-"):
+		var deviation := preload("res://tests/motion.gd").marker_error(game,frame)
+		print(title," marker error ",deviation," degrees")
+		assert(deviation<4.0,"Sunwheel marker is obscured or out of phase")
+	var err := frame.save_png(output.path_join(title+".png"))
 	assert(err == OK)
 
 func near(actual: float, expected: float):
