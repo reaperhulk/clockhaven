@@ -194,6 +194,8 @@ For the Brassworks roof use `tests/works_motion.gd` with the CI `works` director
 
 For a longer local recording use `tests/mill_motion.gd` with a fresh directory. This fits the first roof wheel, shifts the main drive and winds one full turn. It checks the visible spindle index against the funding angle and motor travel within four degrees through the completed lift.
 
+For the Skyport use `tests/skyport_motion.gd` in a fresh directory. Over 396 frames it winds the roof wheel in two strokes with a pause for regripping, waits for funding and follows the powered lift to rest. A fixed strip tracks the middle porthole against the commanded turn and shaft travel after funding. The allowed error is 0.8 pixels at 1280×800.
+
 For the workshop sequence use the same commands with `tests/bench_motion.gd` and the `bench` recording directory. The clip starts with a level-two mill and 32.6 brass. It fits a Brassworks gear, turns it by hand to its stop and waits for automatic purchase. From pointer contact until the marker descends into the foundation, CI compares the visible index to the clockwise stroke plus shaft travel past the funding threshold. The run must include at least five visible powered frames and stay within four degrees.
 
 The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
