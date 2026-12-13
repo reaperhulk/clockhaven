@@ -12,8 +12,8 @@ table{border-collapse:collapse;width:100%}td,th{text-align:right;padding:8px 2px
 <div class="controls"><button id="play">Play</button><button id="back" aria-label="Previous frame">←</button><input type="range" aria-label="Frame" min="0" value="0"><button id="next" aria-label="Next frame">→</button><span id="readout"></span></div>
 <figcaption><strong>Gold rings</strong> mark predicted positions. White dots show the measured centers of the turquoise indices. Playback is slowed to inspect the descent.</figcaption></figure>
 <article><small id="lift"></small><h2 id="title"></h2><table><thead><tr><th>Gear</th><th>Travel</th><th>Phase error</th></tr></thead><tbody></tbody></table>
-<p id="peak"></p><p>The central wheel has 32 teeth. Each copper pinion has 12. The pinions should turn 2⅔ times as far in the opposite direction.</p></article></main>
-<footer><p><strong>How to read the table</strong><br>Travel measures rotation since the first frame. Positive angles follow Godot’s local Y axis. Phase error is the measured angle minus the predicted angle, wrapped to ±180°.</p><p><strong>Measurement limits</strong><br>The tracker projects the camera onto each gear face and locates the turquoise pixels. Lighting, perspective and pixel size affect the result. Samples stop before the cover passes over the gears.</p></footer>
+<p id="window"></p><table><thead><tr><th>Gear</th><th>Visible</th><th>Predicted</th></tr></thead><tbody id="rates"></tbody></table><p id="peak"></p><p>The central wheel has 32 teeth. Each copper pinion has 12. The pinions should turn 2⅔ times as far in the opposite direction.</p></article></main>
+<footer><p><strong>How to read the table</strong><br>Travel measures rotation since the first frame. Positive angles follow Godot’s local Y axis. Phase error is the measured angle minus the predicted angle, wrapped to ±180°.</p><p><strong>Measurement limits</strong><br>The tracker projects the camera onto each gear face and locates the turquoise pixels. Lighting, perspective and pixel size affect the result. Speeds use a straight-line fit over seven frames, centered where possible. Samples stop before the cover passes over the gears.</p></footer>
 <script>
 const all=__DATA__, $=q=>document.querySelector(q), slider=$('input'), canvas=$('canvas'),ctx=canvas.getContext('2d'),names=['Center','Pinion 1','Pinion 2','Pinion 3'];
 let group,imgs,timer=0,drawId=0;
@@ -25,6 +25,9 @@ function show(i){
  i=(i+group.length)%group.length;slider.value=i;const row=group[i],id=++drawId;
  $('#readout').textContent=(i+1)+' / '+group.length;$('#lift').textContent='Lift  '+row[1].toFixed(2)+'%';
  $('tbody').innerHTML=row[2].map((m,j)=>'<tr><td>'+names[j]+'</td><td>'+(m&&group[0][2][j]?deg(m[5]+m[4]-group[0][2][j][5]-group[0][2][j][4]):'—')+'</td><td>'+(m?deg(m[4]):'—')+'</td></tr>').join('');
+ const [start,...rates]=row[4];
+ $('#window').textContent='Speed in degrees/s · frames '+start+'–'+(start+6);
+ $('#rates').innerHTML=names.map((name,j)=>'<tr><td>'+name+'</td><td>'+rates[j].toFixed(1)+'</td><td>'+rates[j+4].toFixed(1)+'</td></tr>').join('');
  const draw=()=>{if(id!==drawId)return;ctx.drawImage(imgs[i],0,0,1280,800);
  for(const m of row[2])if(m){ctx.beginPath();ctx.arc(m[0],m[1],17,0,Math.PI*2);ctx.lineWidth=7;ctx.strokeStyle='#041b26';ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle='#ffd166';ctx.stroke();ctx.beginPath();ctx.arc(m[2],m[3],4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#123446';ctx.stroke()}};
  if(imgs[i].complete)draw();else imgs[i].onload=draw;

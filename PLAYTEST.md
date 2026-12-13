@@ -1,4 +1,4 @@
-# Clockhaven 0.10.30 playtest
+# Clockhaven 0.10.31 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -11,8 +11,9 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 7. **Lift the airship.** Turn the Skyport roof wheel halfway, release and regrip. What holds still? Finish the turn. When do you pay for the lift?
 8. **Crown the tower.** Watch the Observatory as its lanterns finish. Can you speed up the dome without dragging either gear pair? What happens when you let go halfway? When the view widens, try turning the teal roof toward the gold ring. Can you see which part of the tower you are driving? Disconnect Starwatch as the clock rises. Which parts stop? Reconnect in overdrive and watch the hands. Once the Bell unlocks, where would you drop the gear? If you still need brass, try turning the fitted gear. Can you tell when the motor takes over?
 9. **Drive Tideforge.** Can you trace the drive as the rails extend and the grates close? Before the floodgates finish, what can you do in Cloudspire? Can you tell which lift is still running after you disconnect one? When the axle meets in the middle, try turning the rim. Let go and watch the paddles. During the power coupling lift, can you use the paddles themselves? Try a short stroke, pull back and let go. Does the wheel move the way you expect? Orbit to the side. Where does the small copper gear get its support? What changes speed when you switch pairs?
-10. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? How do you finish the lift?
-11. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
+10. **Launch the Trade Fleet.** When the masts extend, try towing the highlighted one. Release it halfway and switch gear pairs. Can you pick it up again? What tells you when the balloons take over?
+11. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? How do you finish the lift?
+12. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
 
 Please capture the Display panel with your times. If motion catches or teeth appear to slip, include the location and camera angle. **P** toggles frame timings. Your answers and measurements stay local until you share them.
 

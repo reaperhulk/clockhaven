@@ -45,6 +45,7 @@ func target(p):
 	return world_hit(p)
 
 func world_hit(p):
+	if not game.ledger and game.on_mast_handle(p): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.on_key(p): return "wind"
 	var s = game.state
@@ -599,14 +600,24 @@ func world():
 			elif not s.couplings[k]:
 				help = "Pull the paddles   •   Refit gears to resume"
 		if game.dial_ready() and not game.connected_drag:
-			var zodiac: bool = game.region==5
-			help = "Turn the dial clockwise to lift the rings" if zodiac else "Turn the teal roof clockwise to raise the clock"
-			if zodiac and s.projects[4]==1: help = "Turn the blue mark clockwise to seat the dial"
+			var drive := "Clock"
+			var action := "Turn the teal roof"
+			var mark := "blue mark"
+			help = "Turn the teal roof clockwise to raise the clock"
+			if game.region==4:
+				drive = "Fleet"
+				action = "Tow the mast"
+				mark = "mast"
+				help = "Tow the teal mast clockwise to launch the balloons"
+			elif game.region==5:
+				drive = "Zodiac"
+				action = "Turn the dial"
+				help = "Turn the blue mark clockwise to seat the dial" if s.projects[4]==1 else "Turn the dial clockwise to lift the rings"
 			if game.turning_dial:
-				goal = job_status(k+4)+("   •   Zodiac drive" if zodiac else "   •   Clock drive")
-				help = "Bring the blue mark to the gold ring"
+				goal = job_status(k+4)+"   •   "+drive+" drive"
+				help = "Bring the "+mark+" to the gold ring"
 			elif not s.couplings[k]:
-				help = ("Turn the dial" if zodiac else "Turn the teal roof")+"   •   Refit gears to resume"
+				help = action+"   •   Refit gears to resume"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

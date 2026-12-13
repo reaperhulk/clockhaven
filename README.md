@@ -119,7 +119,9 @@ Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to c
 
 Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
 
-The well viewer compares the enamel marks of four drives with the angles predicted from their shafts. It requires Python 3, NumPy and Pillow. Open `inspection.html` in the capture directory. Append `-- --full` to the Godot command for the complete assembly shots.
+Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit and checks the painted collars after assembly.
+
+The well viewer compares the enamel marks of four drives with the angles predicted from their shafts. It fits speeds over seven frames and checks how each gear slows under load. It requires Python 3, NumPy and Pillow. Open `inspection.html` in the capture directory. Append `-- --full` to the Godot command for the complete assembly shots.
 
 ```sh
 export WELL_FILM="$(mktemp -d)"

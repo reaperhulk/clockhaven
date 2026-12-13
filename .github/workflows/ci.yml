@@ -77,6 +77,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/orrery.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zodiac.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/seat_dial.gd
+          python3 tools/check_godot.py --expect "PASS: trade mast" godot --headless --script tests/tow.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/tidal.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/well.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/paddle.gd

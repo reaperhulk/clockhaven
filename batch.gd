@@ -67,7 +67,9 @@ static func collect(parent: Node3D, basis: Transform3D, batches: Dictionary, pig
 			if upright and child.mesh is CylinderMesh and pose.basis.y.normalized().is_equal_approx(Vector3.UP):
 				child.mesh.cap_bottom = false
 			var mat = child.material_override
-			if upright and metal and mat==metal:
+			if mat==painted or (upright and metal and mat==metal):
+				# Completed lifts can contain rigid subassemblies already baked.
+				# Keep their per-vertex pigment and polish in the combined mesh.
 				# District metal uses alpha one as its exact polish
 				# selector. Keep the authored vertex colors and normals.
 				var colors: PackedColorArray = child.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]

@@ -60,6 +60,26 @@ for k,items in catalog.items():
         sys.exit("Pinion phase or enamel tracking failed")
     data=np.array([row[2] for row in items])
     measured=np.degrees(np.unwrap(np.radians(data[:,:,4]+data[:,:,5]),axis=0))
+    expected=data[:,:,5]
+    dt=1/(6 if k=='Tideforge' else 12)
+    def slopes(angle):
+        # Fit seven successive samples to suppress pixel jitter in small indices.
+        windows=np.lib.stride_tricks.sliding_window_view(angle,7,axis=0)
+        t=np.arange(7)-3
+        return windows@t/(dt*(t@t))
+    actual=slopes(measured)
+    ideal=slopes(expected)
+    # Compare how the train slows as load comes on. Differencing single
+    # frames amplifies noise, so compare the first and last fitted speeds.
+    speed_error=np.max(np.abs(actual-ideal))
+    change=actual[-1]-actual[0]
+    predicted=ideal[-1]-ideal[0]
+    print(k,'peak speed error',round(speed_error,3),'deg/s, speed change',change.round(2),'expected',predicted.round(2))
+    if speed_error>3 or np.max(np.abs(change-predicted))>3 or np.any(change*predicted<=0):
+        sys.exit("Rendered gear speed or load response failed")
+    for i,item in enumerate(items):
+        window=min(max(i-3,0),len(actual)-1)
+        item.append([window+1,*actual[window].round(3).tolist(),*ideal[window].round(3).tolist()])
     motion=measured-measured.mean(axis=0)
     ratio=np.linalg.lstsq(motion[:,0,None],motion[:,1:],rcond=None)[0][0]
     if np.ptp(measured[:,0])<60 or np.max(np.abs(ratio+32/12))>.03:

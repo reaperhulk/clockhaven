@@ -163,7 +163,11 @@ func forge(map,dock):
 			c.gears.back().append(2)
 
 const BASKET_DROP := 1.37
+const GRIP_DROP := 0.235
 const BERTH := 1.81
+
+static func mast_height(i: int) -> float:
+	return 3.81+i*0.52-BASKET_DROP*0.55
 const PIER := 2.26
 const QUAY_RADIUS := 1.75
 
@@ -260,7 +264,7 @@ func harbor(map,dock):
 	var fleet = map.tier(dock,4)
 	# A rotating rail carries three telescoping rods. Each basket
 	# inflates from the top of its own rod after the heavy stroke.
-	map.spinners.append([fleet,UP,-12.0/72,map.branch])
+	map.spinners.append([fleet,UP,-State.FLEET_RATIO,map.branch])
 	var track = map.operation(fleet,0,UP*0.085,Vector3(1,0,1),0,0.2)
 	var rail := Metal.new(true)
 	rail.ring(2.36,2.50,0.032,0.064,c.BRASS,72)
@@ -268,10 +272,19 @@ func harbor(map,dock):
 	rail.attach(track,c.metal)
 	for i in 3:
 		var pos = c.ring_point(TAU*i/3,2.43,0.161)
-		var span := 3.81+i*0.52-BASKET_DROP*0.55-0.161
+		var span := mast_height(i)-0.161
 		var rod = map.operation(fleet,0,pos,Vector3(1,0,1),0.2+i*0.08,0.84+i*0.08)
-		c.drum(rod,UP*(span-0.06)/2,0.026,span-0.06,GOLD,-1,8)
-		c.drum(rod,UP*(span-0.03),0.15,0.06,GOLD,-1,12)
+		# Bake the rigid rod and collars around the center of the handle.
+		var grip = c.group(rod,UP*(span-GRIP_DROP))
+		grip.name = "TowGrip"
+		var top := UP*GRIP_DROP
+		c.drum(grip,top-UP*(span+0.44)/2,0.026,span-0.44,GOLD,-1,8)
+		c.drum(grip,top-UP*0.03,0.15,0.06,GOLD,-1,12)
+		c.drum(grip,Vector3.ZERO,0.122,0.25,ICE,-1,12)
+		c.drum(grip,top-UP*0.085,0.15,0.05,PLUM,-1,12)
+		c.drum(grip,top-UP*0.385,0.11,0.05,PLUM,0.15,12)
+		c.drum(grip,top-UP*0.425,0.062,0.03,GOLD,0.11,12)
+		Batch.bake_upright(grip)
 		var berth = map.operation(fleet,1,pos+UP*span,Vector3.ZERO,i*0.28,0.44+i*0.28)
 		moored(map,berth,PLUM if i%2 else BLUE,0.55)
 
