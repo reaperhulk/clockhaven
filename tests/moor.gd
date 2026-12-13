@@ -40,9 +40,16 @@ func run():
 			button(point(p+6.4),false)
 			assert(s.couplings[3]==step%2+1)
 			button(point(p),true)
+			# Move at 2 rad/s. On alternating lifts coalesce samples
+			# to 30 Hz even on a fast display.
+			var stride := int(hz/30) if step%2 else 1
 			for j in hz*5:
 				game._process(dt)
+				if (j+1)%stride: continue
+				# The clutch opens only on the first positive movement.
+				if j+1==stride: held = s.shafts[3]
 				move(point(p+(j+1)*dt*2))
+				if j<hz: assert(absf(s.shafts[3]-held-(j+1)*dt*2)<0.0001)
 				if not game.rim_ready(): break
 			button(point(p),false)
 			assert(deployed(game.island.districts.lifts[4][step][0]))

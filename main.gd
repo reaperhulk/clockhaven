@@ -225,6 +225,7 @@ const ROOF_SAMPLE_WINDOW := 1.0/15
 var turning_rim := 0
 var rim_takeover := false
 var rim_budget := 0.0
+var rim_spent := false
 var turning_dial := false
 var turning_pinion := false
 var crank_row := 0
@@ -494,6 +495,7 @@ func drag_rim(p: Vector2):
 		if turning_pinion or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
+			rim_spent = true
 		if turning_pinion: delta *= state.dial_ratio(region)
 		var moved_by: float = state.turn_dial(delta,region) if turning_dial else state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
@@ -1249,7 +1251,12 @@ func _process(delta):
 	follow_gate()
 	gate_budget = minf(0.018,delta*0.55)
 	sample_roof_input(delta)
-	rim_budget = minf(0.14,delta*4.0)
+	# A held pinion may get fewer pointer updates than draws. Accrue
+	# only until the next push. An idle tick or a release cannot store
+	# an unlimited flick, and multiple packets still share one budget.
+	if not turning_rim or rim_spent: rim_budget = 0
+	rim_budget = minf(0.14,rim_budget+delta*4.0)
+	rim_spent = false
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
 	# A partial fitting may become powered in the middle of a stroke.

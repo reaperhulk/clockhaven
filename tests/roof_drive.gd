@@ -46,6 +46,17 @@ func check(id: int):
 		assert(absf(s.shafts[id-1]-begin-peak)<0.0001)
 		assert(absf(start_pin.signed_angle_to(pin.basis.z,Vector3.UP)-peak)<0.0001)
 		assert(absf(start_rim.signed_angle_to(rim.basis.z,Vector3.UP)+peak/3)<0.0001)
+	# Hold the same pinion at 120 Hz with uneven pointer delivery.
+	# The short and long intervals both represent three radians per second.
+	for i in 16:
+		var ticks: int = [4,3,4,2][i%4]
+		for j in ticks-1: game._process(1.0/120)
+		peak += ticks*3.0/120
+		p = grip(pin,peak,id)
+		move(p)
+		game._process(1.0/120)
+		assert(absf(s.shafts[id-1]-begin-peak)<0.0001)
+		assert(absf(start_rim.signed_angle_to(rim.basis.z,Vector3.UP)+peak/3)<0.0001)
 	button(p,false)
 	assert(not game.turning_pinion and s.couplings[id-1]==1)
 	game._process(0.1)
