@@ -176,7 +176,7 @@ func rim_guide():
 	draw_polyline(arc,MINT,3,true)
 	var s = game.state
 	var id: int = game.region+3
-	var fraction: float = s.progress(id)/s.HAND_LIMIT if s.assembling(id) else 0.0
+	var fraction: float = (s.progress(id)-s.hand_start(game.region))/s.HAND_LIMIT if s.assembling(id) else 0.0
 	var angle := side-0.5+1.08*clampf(fraction,0,1)
 	var marker := center+Vector2(cos(angle),sin(angle)*sin(game.pitch))*(radius+14)
 	draw_circle(marker,6,INK,true,-1,true)
@@ -511,6 +511,7 @@ func world():
 			help = "Hold over a site to preview its cost and production"
 	if game.region and not s.complete(game.region):
 		var k: int = game.region-1
+		var stop := roundi(100*(s.hand_start(game.region)+s.HAND_LIMIT))
 		if not s.jobs.has(k+4):
 			var price: int = s.PROJECT_COSTS[k][s.projects[k]]
 			goal = "%s   •   %d brass" % [s.PROJECTS[k][s.projects[k]],price]
@@ -530,7 +531,7 @@ func world():
 		else:
 			if not s.couplings[k]:
 				goal = job_status(k+4)+"   •   Clutch open"
-				help = "Turn clockwise to 25%   •   Drag from hub to restart" if game.rim_ready() else "Drag from the hub to restart"
+				help = "Turn rim clockwise to %d%%   •   Refit to resume" % stop if game.rim_ready() else "Drag from the hub to restart"
 			else:
 				var active: int = s.couplings[k]
 				var saving: float = times[active-1]-times[2-active]
@@ -543,10 +544,12 @@ func world():
 				help = scope+"   •   "+hint
 				if (saving<0.3 or game.on_key(mouse)) and s.accepts_wind():
 					help = "Turn the hub ring clockwise to wind   •   Drag center to shift"
+				if stop==75 and s.progress(k+4)<0.75 and not game.connected_drag:
+					help = "Pull active gears to hub   •   Hand-turn rim to 75%"
 		# A close-up of the rim can put the hub under the status bar.
 		if not game.connected_drag and s.order!=game.region and not hub_in_view():
 			help = "Zoom out or right-drag to bring the bridge hub into view"
-			if game.rim_ready(): help = "Turn the rim to 25%   •   Zoom out to reach the hub"
+			if game.rim_ready(): help = "Turn the rim to %d%%   •   Zoom out to reach the hub" % stop
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

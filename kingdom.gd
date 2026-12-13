@@ -80,14 +80,19 @@ var prepared := [0.0,0.0,0.0,0.0,0.0]
 func hand_stop(region: int) -> float:
 	return LIFTS[region-1][projects[region-1]][0]*work_factor()*HAND_LIMIT
 
-# Paid lifts keep their original angle across balance changes. Both
-# modes share one stop, including work already done under power.
+# The Sun's second cam engages a fresh pawl after the spires lock.
+# Older saves without the cam keep their original stop.
+func hand_start(region: int) -> float:
+	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
+	return 0.0
+
+# Count work already done under power against the current stroke.
 func hand_remaining(region: int) -> float:
 	if region<1 or region>projects.size(): return 0
 	if order==region: return maxf(0,hand_stop(region)-prepared[region-1])
 	if not jobs.has(region+3) or couplings[region-1]: return 0
 	var job: Dictionary = jobs[region+3]
-	var stop := maxf(job.angle*(1-HAND_LIMIT),job.get("handoff",0.0))
+	var stop := maxf(job.angle*(1-hand_start(region)-HAND_LIMIT),job.get("handoff",0.0))
 	return maxf(0,job.left-stop)
 
 func turn_rim(region: int, radians: float) -> float:

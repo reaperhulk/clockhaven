@@ -242,6 +242,24 @@ func meridian(map,dock):
 	ball.rings = 16
 	c.part(core,ball,Vector3.ZERO,LIGHT).scale = Vector3(1.79,0.895,1.79)
 	map.glow(core,Vector3.ZERO,6.8,"ffb939")
+	# The equatorial cage turns once per two output revolutions. The
+	# turquoise index makes a full revolution distinct from one spoke.
+	var cage = map.spin(core,Vector3.ZERO,UP,-12.0/24)
+	cage.name = "SolarCage"
+	var corona := Metal.new()
+	corona.ring(0.899,0.984,0,0.116,c.INK)
+	corona.bar(0,0.19,0.31,0.092,0.946,0.046,Color(ICE))
+	for side in [-1,1]:
+		corona.ring(0.9,0.988,side*0.07,0.024,c.BRASS)
+		corona.ring(0.19,0.31,side*0.895,0.056,c.COPPER,32)
+	for i in 12:
+		corona.bar(i*PI/6,0.984,1.23 if i%3==0 else 1.12,0.085,0,0.09,Color(ICE) if i==0 else c.EDGE)
+	corona.attach(cage,c.metal)
+	for i in 3:
+		var rib := Metal.new()
+		rib.ring(0.905,0.949,0,0.048,c.COPPER,64)
+		rib.attach(cage,c.metal).basis = Basis(UP,i*PI/3)*Basis(Vector3.RIGHT,PI/2)
+	Batch.bake(cage)
 	for i in 8:
 		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47),Vector3(1,0,1),0.08*i,0.44+0.08*i)
 		c.spire(spire,Vector3.ZERO,1.34,0.14)

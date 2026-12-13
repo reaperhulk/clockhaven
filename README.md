@@ -54,6 +54,8 @@ The gearbox drives the front 18-tooth pinion through an implied connection under
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
+The Eternal Sun gives you a second chance to take over. Once the spires lock at 50%, pull the engaged pair to the hub and turn the rim to grow the core up to 75%. Refit a pair for the final stretch. Leave it connected throughout if you prefer automatic construction.
+
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
 The windmill, observatory, tidal wheel, trade fleet, zodiac dial and Eternal Sun change load partway through construction. The footer shows live drum RPM and load torque. **Stay** and **Shift** compare seconds to finish the current stage. **Mint** shows total brass the kingdom will produce during that time, including any brass a planned purchase will spend. Reduction gives the main shaft more turns for the same drum travel, which can fund the next project sooner. The predictions include acceleration, spring expiry, competing jobs and automatic purchases. **Fit** shows construction time assuming an immediate start, excluding time spent saving brass. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
@@ -117,6 +119,8 @@ The `tour-` views sample the workshop reveal. The test tracks the feed shafts, e
 The `opening-` images show Sunwheel, Starwatch and Meridian at the same two cam angles. The test traces sight lines to the drive head at eleven positions on each path. It checks that the camera arrives on the same frame as the dock in both main ratios and through a mid-flight shift. Zooming during the flight takes control of the camera and leaves the bridge running.
 
 The `map-` views check the completed landmarks. The inspection moves the pointer from each building to its label, verifies that both the label and the matching footer control work, and moves away to check dismissal.
+
+Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the second hand lift at 24 fps. The test checks the cage phase against shaft travel, reversal, the hand stop, remaining lift time and clearance inside the moving bands.
 
 Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 

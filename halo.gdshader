@@ -5,7 +5,7 @@ uniform vec3 tint : source_color;
 
 void vertex() {
 	vec3 center = (MODELVIEW_MATRIX * vec4(0.,0.,0.,1.)).xyz;
-	POSITION = PROJECTION_MATRIX * vec4(center + vec3(VERTEX.xy,0.58),1.);
+	POSITION = PROJECTION_MATRIX * vec4(center + vec3(VERTEX.xy,0.58) * length(MODELVIEW_MATRIX[0].xyz),1.);
 }
 void fragment() {
 	float k = max(0.0,1.0-length(UV*2.0-1.0));

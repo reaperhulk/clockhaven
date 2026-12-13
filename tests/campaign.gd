@@ -257,6 +257,14 @@ func stage_route(quick: bool, manual := false):
 			s.advance(1)
 			elapsed += 1
 			assert(elapsed<1500)
+			if manual and id==8 and s.hand_start(region)>0 and phase==0:
+				assert(s.uncouple(region))
+				for second in 5:
+					s.turn_rim(region,2.0)
+					s.advance(1)
+					elapsed += 1
+				assert(is_equal_approx(s.progress(id),0.75))
+				assert(s.fit(region,1))
 			if quick and phase==0 and s.phase_index(id)==1:
 				assert(s.fit(region,1 if s.stage_seconds(region,1)<s.stage_seconds(region,2) else 2))
 	assert(s.complete(5))
