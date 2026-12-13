@@ -2,7 +2,7 @@
 import json
 import math
 import os
-from statistics import mean
+from statistics import mean, median
 from pathlib import Path
 
 folder = Path(os.environ["CAPTURE_DIR"])
@@ -127,3 +127,19 @@ if "profile" in data:
     print(f"\nThe two workshop roofs contribute {calls} wheel draws and {roof_cost:,} wheel primitives.")
     if all(row["matches_reference"] for row in rows if row["mode"] == "msaa_2x"):
         print("\n2× and 4× MSAA rendered identical images in both passes.")
+
+if data.get("profile", {}).get("pairs") is not None:
+    pairs = data["profile"]["pairs"]
+    if [row["mode"] for row in pairs] != ["full", "separate_repeats", "separate_repeats", "full"] * 3:
+        raise ValueError("Missing alternating instance comparisons")
+    deltas, updates = [], []
+    for i in range(0, len(pairs), 2):
+        grouped, separate = sorted(pairs[i:i+2], key=lambda row: row["mode"])
+        if grouped["primitives"] != separate["primitives"] or separate["draw_calls"] - grouped["draw_calls"] != extra_savings:
+            raise ValueError("The paired benchmark changed geometry or draw counts")
+        deltas.append(grouped["median_ms"] - separate["median_ms"])
+        updates.append(grouped["update_ms"] - separate["update_ms"])
+    print(f"\nMatching parts rendered faster in {sum(d < 0 for d in deltas)}/6 alternating pairs. "
+          f"Median grouped minus separate was {median(deltas):+.3f} ms per frame "
+          f"and {median(updates):+.3f} ms for the game update alone.")
+    print("Frame differences in ms by pair " + ", ".join(f"{d:+.3f}" for d in deltas))

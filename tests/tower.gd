@@ -1,10 +1,64 @@
 extends "res://tests/bench.gd"
 ## Follow all three tower cams, including the two hand-powered stages.
+var worst_phase := 0.0
+var roof_margin := INF
+
+func check_castings(city):
+	for i in 3:
+		var pin: Node3D = city.tower_pins[i]
+		var ring: Node3D = city.tower_rings[i]
+		var a := 12 if i==2 else 15
+		var b := 60 if i==2 else 44
+		var pitch := pin.global_position.distance_to(ring.global_position)/(a+b)
+		for wheel in [pin,ring]:
+			var teeth := a if wheel==pin else b
+			var vertices: PackedVector3Array = wheel.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var bins := {}
+			for point in vertices:
+				var r := point.slide(Vector3.UP).length()
+				assert(r<=(teeth+2)*pitch+0.00001)
+				if absf(r-(teeth+2)*pitch)<0.00001:
+					bins[posmod(roundi(atan2(point.x,point.z)*teeth/TAU),teeth)] = true
+			assert(bins.size()==teeth)
+
+func check_drive(city):
+	var idler: Node3D = city.takeoffs[0][1]
+	var shaft: Node3D = city.tower_axle
+	assert(idler.is_visible_in_tree() and shaft.is_visible_in_tree())
+	assert(shaft.global_position.distance_to(idler.global_position+Vector3.UP*0.25)<0.00001)
+	var last := 0.0
+	for i in 3:
+		var pin: Node3D = city.tower_pins[i]
+		var ring: Node3D = city.tower_rings[i]
+		var a := 12 if i==2 else 15
+		var b := 60 if i==2 else 44
+		var delta := ring.global_position-pin.global_position
+		var pitch := delta.length()/(a+b)
+		assert(absf(delta.y)<0.00001)
+		assert(pin.global_position.slide(Vector3.UP).distance_to(idler.global_position.slide(Vector3.UP))<0.00001)
+		assert(absf(angle_difference(idler.rotation.y,pin.rotation.y))<0.00001)
+		var axis := atan2(delta.x,delta.z)
+		var phase := a*(axis-pin.rotation.y)+b*(axis+PI-ring.rotation.y)
+		worst_phase = maxf(worst_phase,absf(angle_difference(PI,phase)))
+		assert(worst_phase<0.0001)
+		# Allow room above and below the hub for trim and enamel.
+		var bottom := shaft.to_local(pin.global_position).y*shaft.scale.y
+		assert(bottom-0.08>last and bottom+0.1<shaft.scale.y*0.99)
+		last = bottom+0.1
+		var tip := pitch*(a+2)
+		var mill: Node3D = city.sites[0]
+		var offset := mill.to_local(pin.global_position)
+		# Bound the entire square roof by its longest eave at any height.
+		roof_margin = minf(roof_margin,(absf(offset.x)-1.70/sqrt(2.0))*mill.scale.x-tip)
+		assert(roof_margin>0.04)
+		assert(pitch*(b-3.65)>(1.69 if i==2 else 1.44))
+
 func check_stack(base: float, clock: float, bell: float):
 	var city = game.island
 	city.raise_tower(base,clock,bell)
 	assert(city.citadel.position.is_equal_approx(game.state.PLOTS[3]))
 	if city.platform.visible:
+		check_drive(city)
 		var land: Vector3 = city.footings.to_global(Vector3.UP*0.43)
 		assert(land.distance_to(city.platform.global_position)<0.0001)
 		var end: Vector3 = city.columns.to_global(Vector3.UP*city.LOWER_SPAN)
@@ -126,6 +180,24 @@ func run():
 		check_stack(t,0,0)
 		check_stack(1,t,0)
 		check_stack(1,1,t)
+	check_castings(city)
+	if output:
+		game.automatic = false
+		game.hud.hide()
+		game.pitch = 0.45
+		game.zoom = 7.5
+		game.focus = s.PLOTS[3]+Vector3.UP*3.1
+		game.yaw = 0.32
+		game.update_camera()
+		await photo("tower-drive")
+		game.hud.show()
+		game.act("home")
+		game._process(3)
+	for i in 240:
+		if i in [60,180]: s.shift(i==60)
+		game._process(1.0/60)
+		check_drive(city)
+	print("Tower meshes | peak phase ",worst_phase," rad | roof gap ",roof_margin)
 	assert(s.stage(2,1))
 	s.turn_rim(2,3.0)
 	game._process(0)

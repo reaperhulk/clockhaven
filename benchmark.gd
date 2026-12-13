@@ -81,7 +81,13 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 	var modes := ["full","separate_bridges","separate_repeats","all_dials","fine_trim","no_roof_wheels","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
 	var reference_image: Image
 	var runs := []
-	for sweep in 2:
+	# Alternate which renderer goes first in each adjacent comparison.
+	# No screenshot readback between paired windows.
+	var pairs := []
+	for sweep in 3:
+		if sweep==2:
+			modes = []
+			for i in 3: modes.append_array(["full","separate_repeats","separate_repeats","full"])
 		for mode in modes:
 			match mode:
 				"no_msaa": window.msaa_3d = Viewport.MSAA_DISABLED
@@ -98,9 +104,12 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			city.districts.overview_mode(mode!="separate_bridges",mode!="separate_repeats")
 			city.wheel_detail(game.wheel_density(),mode=="fine_trim")
 			var samples := PackedFloat64Array()
+			var updates := PackedFloat64Array()
 			var last := Time.get_ticks_usec()
 			for i in warmup+frames:
+				var start := Time.get_ticks_usec()
 				game._process(0.0)
+				if i>=warmup: updates.append((Time.get_ticks_usec()-start)/1000.0)
 				if mode=="no_roof_wheels":
 					for wheel in city.mill_wheels: wheel.hide()
 					for pair in city.works_pairs:
@@ -117,6 +126,11 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 				"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 				"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 			}
+			if sweep==2:
+				updates.sort()
+				row.update_ms = (updates[(frames-1)/2]+updates[frames/2])/2
+				pairs.append(row)
+				continue
 			# Read back after the timed block. Some drivers round a 2x
 			# request up to 4x, yielding the same pixels at both settings.
 			if mode in ["full","separate_bridges","separate_repeats","all_dials","fine_trim","msaa_2x","no_msaa"]:
@@ -129,7 +143,7 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			runs.append(row)
 			print("profile ",JSON.stringify(row))
 		modes.reverse()
-	return {"frames":frames,"warmup":warmup,"runs":runs}
+	return {"frames":frames,"warmup":warmup,"runs":runs,"pairs":pairs}
 
 static func pixel_difference(image: Image, reference: Image) -> Dictionary:
 	assert(image.get_size()==reference.get_size())

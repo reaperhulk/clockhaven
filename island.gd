@@ -216,17 +216,13 @@ static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
 	return angle+PI-(PI-(angle-phase)*from)/to
 
 # Thin toothed races leave the building core and columns clear.
-func race_gear(parent, pos, radius: float, teeth: int, speed: float, tint: Color, meshed := false) -> Node3D:
-	var rotor := group(parent,pos)
-	rotor.set_meta("joint",true)
+func cast_race(radius: float, teeth: int, tint: Color, detail := Metalwork.Detail.FULL) -> ArrayMesh:
 	var rim := Metalwork.new(true)
-	rim.rim(radius,teeth,0.12,tint,meshed)
+	rim.rim(radius,teeth,0.12,tint,true,detail)
 	var bore := radius*(1.0-3.65/teeth)
 	rim.ring(bore,bore+0.04,0.06,0.036,EDGE,teeth*2)
 	rim.bar(0,bore,radius,0.075,0.081,0.021,Color("58eee1"))
-	rim.attach(rotor,metal)
-	if not meshed: gears.append([rotor,speed,0.0,false])
-	return rotor
+	return rim.bake()
 
 func gearbox(parent, origin):
 	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
@@ -746,6 +742,43 @@ func register(parent: Node3D, height: float) -> Node3D:
 	m.attach(plate,metal)
 	return plate
 
+var tower_axle: Node3D
+var tower_pins: Array[Node3D] = []
+var tower_rings: Array[Node3D] = []
+var tower_offsets := PackedFloat64Array()
+
+# Keep the pitch distance fixed as the galleries telescope. Each pinion
+# slides on the same keyed shaft. The crown uses a finer tooth pitch.
+func tower_mesh(parent: Node3D, height: float, tint: Color):
+	var pair: Vector2i = Train.TOWER_PAIRS[tower_pins.size()]
+	var axis := tower_axle.position
+	var unit := axis.length()/(pair.x+pair.y)
+	var pin := joint(parent,axis+UP*height)
+	var radius := unit*pair.x
+	var part := MeshInstance3D.new()
+	var variants := [cast_race(unit*pair.y,pair.y,tint),
+		cast_race(unit*pair.y,pair.y,tint,Metalwork.Detail.DISTANT)]
+	# Switch the flanks at the same screen density as the matching pinion.
+	register_wheel(part,variants,radius)
+	part.material_override = metal
+	var ring := joint(parent,UP*height)
+	ring.add_child(part)
+	var wheel := MeshInstance3D.new()
+	register_wheel(wheel,[cast_wheel(radius,pair.x,0.10,STEEL,true,true,false,false,0.045),
+		cast_wheel(radius,pair.x,0.10,STEEL,true,true,true,false,0.045)],radius)
+	wheel.material_override = metal
+	pin.add_child(wheel)
+	tower_pins.append(pin)
+	tower_rings.append(ring)
+	tower_offsets.append(mesh_phase(atan2(-axis.x,-axis.z),takeoffs[0][3],pair.x,pair.y))
+
+func drive_tower(train: Train):
+	var angle: float = takeoffs[0][3]+motion*train.speeds[Train.IDLER]
+	tower_axle.rotation.y = fmod(angle,TAU)
+	for i in tower_pins.size():
+		tower_pins[i].rotation.y = tower_axle.rotation.y
+		tower_rings[i].rotation.y = fmod(tower_offsets[i]+motion*train.speeds[Train.TOWER+i],TAU)
+
 func tower(pos):
 	citadel = joint(self,pos)
 	footings = joint(citadel,UP*0.21)
@@ -759,7 +792,14 @@ func tower(pos):
 	drum(platform,UP*0.17,1.87,0.34,DARK,-1,24)
 	drum(platform,UP*0.36,1.72,0.09,GOLD,-1,24)
 	drum(platform,UP*0.48,1.58,0.18,BRONZE,-1,24)
-	race_gear(platform,UP*0.72,1.71,44,18.0/44,COPPER)
+	var idler: Node3D = takeoffs[0][1]
+	var axis := (idler.global_position-citadel.global_position).slide(UP)
+	tower_axle = joint(platform,axis)
+	var shaft := Metalwork.new(true)
+	shaft.ring(0,0.045,0.495,0.99,BRONZE,12)
+	shaft.ring(0,0.069,0.995,0.01,GOLD,12)
+	shaft.attach(tower_axle,metal)
+	tower_mesh(platform,0.72,COPPER)
 	columns = joint(platform,UP*0.57)
 	drum(columns,UP*LOWER_SPAN/2,0.85,LOWER_SPAN,DARK,-1,12)
 	for i in 12:
@@ -771,7 +811,7 @@ func tower(pos):
 		drum(columns,ring_point(a+PI/12,0.86,LOWER_SPAN/2),0.065,1.6,LIT,-1,6)
 	galleries = joint(platform,Vector3.ZERO)
 	drum(galleries,UP*0.06,1.62,0.12,ROOF,-1,24)
-	race_gear(galleries,UP*(-0.11),1.71,44,-18.0/44,BRASS)
+	tower_mesh(galleries,-0.11,BRASS)
 	drum(galleries,Vector3(0,0.06,1.86),0.048,0.59,GOLD,-1,12).rotation.x = PI/2
 	pendulum = joint(galleries,Vector3(0,0.06,2.12))
 	drum(pendulum,-UP*0.55,0.042,1.17,GOLD)
@@ -787,7 +827,7 @@ func tower(pos):
 	drum(cornice,UP*0.098,1.55,0.124,BRONZE,-1,24)
 	var bell_race := joint(cornice,Vector3.ZERO)
 	drum(bell_race,UP*0.018,1.79,0.036,GOLD,-1,48)
-	race_gear(bell_race,UP*0.111,1.93,44,18.0/44,BRASS)
+	tower_mesh(bell_race,0.111,BRASS)
 	for j in 12:
 		if j%3==1: continue
 		drum(bell_race,ring_point((j+0.5)*TAU/12,1.62,0.13),0.056,0.19,LIT,0,6)
@@ -958,7 +998,7 @@ func raise_tower(base: float, clock: float, bell: float):
 	footings.scale.y = maxf(0.001,feet)
 	var seat := smoothstep(0.15,0.40,base)
 	platform.visible = seat>0.001
-	platform.scale = Vector3.ONE*maxf(0.001,seat)
+	platform.scale.y = maxf(0.001,seat)
 	var lift := smoothstep(0.38,1.0,base)
 	var span := lerpf(0.54,LOWER_SPAN,lift)
 	columns.scale.y = span/LOWER_SPAN
@@ -969,6 +1009,7 @@ func raise_tower(base: float, clock: float, bell: float):
 	upper.visible = rise>0.001
 	drum_wall.scale.y = maxf(rise,0.001)
 	cornice.position.y = upper.position.y+DIAL_SPAN*rise
+	tower_axle.scale.y = galleries.position.y+cornice.position.y+0.27
 	for i in 4:
 		var angle := i*PI/2
 		var size := 0.94*rise*smoothstep(0.08+i*0.045,1.0,clock)
@@ -1073,8 +1114,13 @@ func build_takeoff(site: int, pitch: float):
 	drum(bearing,-UP*0.256,0.139,0.229,BRONZE,0.11,12)
 	drum(bearing,-UP*0.14,0.113,0.04,GOLD,-1,12)
 	var idler := gear(bearing,Vector3.ZERO,n*pitch,n,false,0,0,BRASS,true)
+	if site==0:
+		# Continue the idler journal to the underside of the tower.
+		var tip := 0.02+1.5*minf(0.15,n*pitch*0.21)
+		drum(bearing,UP*((tip+0.25)/2),0.053,0.25-tip,GOLD,-1,12)
 	gears.pop_back()
-	var ring := race_gear(base,end,38*pitch,38,0,COPPER,true)
+	var ring := joint(base,end)
+	mount_casting(ring,cast_race(38*pitch,38,COPPER))
 	var seat := Metalwork.new(true)
 	seat.ring(0.94 if site==0 else 1.31,1.42,0.297,0.052,INK,64)
 	seat.ring(1.42,1.435,0.297,0.052,BRASS,64)
@@ -1099,6 +1145,7 @@ func drive_takeoffs(state):
 		var index := Train.IDLER+i*2
 		row[1].rotation.y = fmod(row[3]+motion*train.speeds[index],TAU)
 		row[2].rotation.y = fmod(row[4]+motion*train.speeds[index+1],TAU)
+	if takeoffs[0][0].visible: drive_tower(train)
 
 func build_works(root: Node3D, h: float):
 	# Keep the yoke on the moving crown. Both pinions clear the chimneys

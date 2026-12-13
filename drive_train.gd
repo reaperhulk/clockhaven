@@ -22,6 +22,9 @@ const MILL_PINION := JACK+1
 const MILL_WHEEL := MILL_PINION+1
 const PRESS := MILL_WHEEL+1
 const ROOF := PRESS+1
+const TOWER := ROOF+1
+# A single splined extension of the Gearmill idler drives three races.
+const TOWER_PAIRS := [Vector2i(15,44),Vector2i(15,44),Vector2i(12,60)]
 const ROOF_TEETH := Vector2i(12,36)
 const ROOF_RATIO := float(ROOF_TEETH.x)/ROOF_TEETH.y
 const MILL_TEETH := Vector2i(12,24)
@@ -94,6 +97,7 @@ static func build(fast: bool, slot: int):
 	chain.mesh(MILL_PINION,MILL_TEETH.x,MILL_TEETH.y)
 	chain.mesh(ARBOR+1,16,16) # cross shaft behind the press
 	chain.mesh(DRUM,ROOF_TEETH.x,ROOF_TEETH.y)
+	for pair in TOWER_PAIRS: chain.mesh(IDLER,pair.x,pair.y)
 	return chain
 
 static func idler_teeth(site: int) -> int:

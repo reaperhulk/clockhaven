@@ -1,6 +1,8 @@
-# Clockhaven 0.11.26 playtest
+# Clockhaven 0.11.27 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Trace the Bell drive.** As Skyport raises the tower, find the blue steel gears on the shaft beside the Gearmill. Switch ratios with **X**. Can you follow the two matching rings and the slower crown? While the clock is lifting, open the Starwatch clutch. Do the hands and lift stop while the main shaft still turns?
 
 **Check overview transitions.** With 4K shadows enabled, zoom in on the Bell hands and the Tideforge gears. Return to Overview while the drive is moving. Does anything jump, disappear or double up?
 
