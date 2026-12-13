@@ -519,12 +519,11 @@ func change_zoom(factor: float, point := Vector2(-1,-1)):
 	stop_flight()
 	var old := zoom
 	zoom = clampf(zoom*factor,3.2,32.0)
-	if point.x >= 0 and zoom < old:
-		var d := point-Vector2(436 if ledger else 640,400)
+	# Match the projection on both halves of a wheel or pinch gesture.
+	# Buttons keep the current focus. Overview explicitly recentres.
+	if point.x >= 0 and zoom != old:
+		var d := point-screen_point(focus)
 		focus += (camera.basis.x*d.x-camera.basis.y*d.y)*(old-zoom)/800.0
-	elif zoom > old:
-		var target := center_point() if not inspecting else Vector3(0,0.32,2.81)
-		focus = focus.lerp(target,clampf((zoom-old)/maxf(overview()-old,0.1),0,1))
 	update_camera()
 
 func quote_shortfall(price: int):
@@ -906,7 +905,8 @@ func _input(event):
 			return
 		if event is InputEventMouseMotion:
 			drag_rim(event.position)
-			return
+		# Keep a trackpad scroll from cancelling the held rim.
+		return
 	var blocked := display.opened or hud.confirm
 	if event is InputEventMouseMotion and (connected_drag or placing):
 		update_drag(event.position)

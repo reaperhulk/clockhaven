@@ -327,6 +327,10 @@ func hand_percent(id: int) -> int:
 	var s = game.state
 	return floori(100*s.SEAT_LIMIT*s.seated[id]/s.seat_limit(id)+0.000001)
 
+func hub_in_view() -> bool:
+	var origin: Vector3 = game.island.districts.lines[game.region].origin
+	return Rect2(8,106,1264,598).has_point(game.screen_point(origin))
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -539,6 +543,10 @@ func world():
 				help = scope+"   •   "+hint
 				if (saving<0.3 or game.on_key(mouse)) and s.accepts_wind():
 					help = "Turn the hub ring clockwise to wind   •   Drag center to shift"
+		# A close-up of the rim can put the hub under the status bar.
+		if not game.connected_drag and s.order!=game.region and not hub_in_view():
+			help = "Zoom out or right-drag to bring the bridge hub into view"
+			if game.rim_ready(): help = "Turn the rim to 25%   •   Zoom out to reach the hub"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

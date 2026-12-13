@@ -27,7 +27,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. The coil beneath the spokes tightens as you wind. The timer shows seconds of committed assist remaining. Partial strokes move the coil, but only a completed click engages the boost. The clutch slips until at least two seconds of capacity are available.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
-- Drag away from the winding gear to orbit, right-drag to pan, and scroll, pinch or press **+ / −** to zoom. Press **R** to return to the overview.
+- Drag away from the winding gear to orbit, right-drag to pan, and scroll or pinch to zoom around the pointer. The zoom buttons and **+ / −** keep the current focus. Press **R** to return to the overview.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Choose **Edge smoothing** to request Off, 2× or 4× MSAA. The default is 4×. Drivers may use the same sample count for 2× and 4×. Smoothing applies to the 3D world and leaves text at native resolution. Both settings are saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
 - The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead. Each sun also permanently reduces the number of turns required for future projects.
@@ -145,10 +145,12 @@ The helper extracts arm64 from the universal template into a separate archive be
 Run the gameplay checks on Linux with a temporary save location
 
 ```sh
-for test in bench drive crank play campaign route rim winder spring clock clearance inspection openings tour tower playtest_mode; do
+for test in bench drive crank zoom play campaign route rim winder spring clock clearance inspection openings tour tower playtest_mode; do
     XDG_DATA_HOME="$(mktemp -d)" python3 tools/check_godot.py --expect PASS: godot --headless --script "tests/$test.gd" || exit 1
 done
 ```
+
+The direct route reports median and p95 time spent handling the three pointer events for each paid purchase. These headless measurements include creating the carriage and attaching workshop parts. Rendering, waiting for brass and the next simulation step are excluded. Compare repeated runs on the same machine.
 
 The clock test checks all four Bell faces at 72 camera angles, including gear contact while hidden and clockwise 12:1 hand motion. It also shifts to overdrive before rewinding, tracks both shafts, compares the last sealed frame before the reset with the first one after it and verifies the next era’s reward.
 

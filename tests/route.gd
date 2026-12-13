@@ -2,6 +2,22 @@ extends SceneTree
 ## Exercise the projected world geometry independent of floating labels.
 var game
 var elapsed := 0
+var purchases := [[],[]]
+
+# Only time press, drag and release. Rendering, waiting for brass and
+# the following simulation step are deliberately outside this interval.
+func report_purchases():
+	for i in 2:
+		var samples: Array = purchases[i]
+		var n := samples.size()
+		var expected := 0
+		for id in preload("res://tests/campaign.gd").DIRECT:
+			if int(id>=4)==i: expected += 1
+		assert(n==expected)
+		samples.sort()
+		var median: float = (samples[(n-1)/2]+samples[n/2])/2000.0
+		print("Purchase input | ",["workshop","district"][i]," | ",n," drags | median ",
+			median," ms | p95 ",samples[ceili(n*0.95)-1]/1000.0," ms")
 
 func _initialize():
 	call_deferred("run")
@@ -20,6 +36,8 @@ func press(world: Vector3, expected):
 	game._input(click)
 
 func drag(source: Vector3, destination: Vector3):
+	var idle: bool = game.state.jobs.is_empty()
+	var start := Time.get_ticks_usec()
 	var click := InputEventMouseButton.new()
 	click.position = game.screen_point(source)
 	assert(click.position.y < 704)
@@ -32,6 +50,10 @@ func drag(source: Vector3, destination: Vector3):
 	click.position = motion.position
 	click.pressed = false
 	game._input(click)
+	var duration := Time.get_ticks_usec()-start
+	if idle and not game.state.jobs.is_empty():
+		var id: int = game.state.jobs.keys()[0]
+		purchases[int(id>=4)].append(duration)
 
 func settle():
 	if game.flight and game.flight.is_running():
@@ -127,5 +149,7 @@ func run():
 				drag(line.ports[0],line.ports[1])
 				assert(s.couplings[id-4]==2)
 	assert(s.complete(5) and game.island.cranks.is_empty())
+	# The alternative Bell fitting starts on a later funding tick.
+	if not fit: report_purchases()
 	print("PASS: world targets from the first wind through the Eternal Sun in ",elapsed," simulated seconds")
 	quit()

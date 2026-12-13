@@ -50,7 +50,23 @@ func paid_lift(gallery: String):
 	var motor: float = s.output_angle
 	var input: float = s.turns[0][1]
 	var initial: float = s.progress(4)
-	button(point(2.85),true)
+	# Pinch onto a partly built rim, keep the same pickup point and
+	# ignore stray trackpad scroll events while the grip is engaged.
+	assert(game.hud.hub_in_view())
+	var pickup := point(2.85)
+	var size: float = game.zoom
+	var pinch := InputEventMagnifyGesture.new()
+	pinch.position = pickup
+	pinch.factor = 1.3
+	game._input(pinch)
+	assert(game.zoom<size and point(2.85).distance_to(pickup)<0.01)
+	assert(not game.hud.hub_in_view())
+	button(pickup,true)
+	var scroll := InputEventPanGesture.new()
+	scroll.delta = Vector2(0,1)
+	scroll.position = pickup
+	game._input(scroll)
+	assert(game.turning_rim==1 and is_equal_approx(game.zoom,size/1.3))
 	for i in range(1,16): move(point(2.85+i*0.1))
 	game._process(0)
 	assert(absf(s.progress(4)-initial-1.5/16)<0.0001)
@@ -63,6 +79,10 @@ func paid_lift(gallery: String):
 		assert(root.get_texture().get_image().save_png(gallery.path_join("manual-terraces.png"))==OK)
 	for i in range(16,60): move(point(2.85+i*0.1))
 	button(point(2.85+5.9),false)
+	pinch.factor = 1.0/1.3
+	game._input(pinch)
+	assert(is_equal_approx(game.zoom,size) and point(2.85).distance_to(pickup)<0.01)
+	assert(game.hud.hub_in_view())
 	game._process(0)
 	assert(not game.rim_ready() and is_equal_approx(s.progress(4),s.HAND_LIMIT))
 	drag(line.origin,line.ports[0])

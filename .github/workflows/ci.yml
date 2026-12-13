@@ -42,6 +42,7 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/crank.gd
+          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/spring.gd
