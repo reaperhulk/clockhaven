@@ -40,7 +40,7 @@ func stroke(level: int, hz: int, stride: int):
 		move(grip(theta))
 		peak = maxf(peak,absf(lead()-start-theta))
 		check_stack(level,false)
-		assert(absf(game.roof_gain*s.jobs[site].angle-(lead()-start-s.output_angle+shaft))<1e-6)
+		assert(absf(s.roof_share(site)*s.jobs[site].angle-(lead()-start-s.output_angle+shaft))<1e-6)
 		assert(is_equal_approx(s.brass,brass+(s.output_angle-shaft)*s.yield_per_turn()/TAU))
 		assert(s.reserve==reserve)
 		var offsets: Array = s.mill_offsets if site==0 else s.works_offsets
@@ -133,6 +133,8 @@ func check_funding():
 	assert(absf(lead()-0.54)<0.004)
 	button(grip(0.54),false)
 	check_stack(s.levels[site],false)
+	var hand: float = s.roof_share(site)
+	assert(absf(hand*s.jobs[site].angle-0.54)<0.004)
 	# A slower hand should not add its motion on top of the motor.
 	game._process(0.2)
 	button(grip(0),true)
@@ -140,8 +142,41 @@ func check_funding():
 	for i in range(1,31):
 		game._process(1.0/60)
 		move(grip(i*0.002))
-		assert(game.roof_gain==0 and absf(lead()-s.output_angle-phase)<0.00001)
+		assert(s.roof_share(site)==hand and absf(lead()-s.output_angle-phase)<0.00001)
 	button(grip(0.06),false)
+
+# Replay a 600 ms drag with frame lengths in 120 Hz ticks. Split the
+# same motion between one and eight device events on each frame.
+func trace(ticks: Array, splits: int, velocity: float) -> float:
+	prepare(1)
+	button(grip(0),true)
+	var before := lead()
+	var motor: float = game.state.output_angle
+	var t := 0.0
+	var j := 0
+	while t<0.599999:
+		var dt := minf(ticks[j%ticks.size()]/120.0,0.6-t)
+		game._process(dt)
+		for i in range(1,splits+1):
+			move(grip(velocity*(t+dt*i/splits)))
+		t += dt
+		j += 1
+	var work := lead()-before
+	var gain: float = work-(game.state.output_angle-motor)
+	assert(absf(work-maxf(velocity*t,game.state.output_angle-motor))<0.00002)
+	assert(absf(gain-game.state.roof_share(site)*game.state.jobs[site].angle)<0.00002)
+	button(grip(t*velocity),false)
+	return gain
+
+func check_packets():
+	var drift := 0.0
+	for ticks in [[1],[2],[4],[6],[8],[2,8,3,3,2,6]]:
+		for rate in [0.25,4.5]:
+			var single := trace(ticks,1,rate)
+			var burst := trace(ticks,8,rate)
+			drift = maxf(drift,absf(single-burst))
+	assert(drift<0.00001)
+	print("Roof %d | 24 packet replays | peak %.8f rad" % [site,drift])
 
 func record():
 	assert(output and DirAccess.make_dir_recursive_absolute(output)==OK)
@@ -177,6 +212,7 @@ func run():
 		return
 	for id in 2:
 		site = id
+		check_packets()
 		check_guides()
 		check_funding()
 		for level in range(1,5):
@@ -185,6 +221,6 @@ func run():
 			stroke(level,120,1)
 			stop(level)
 	print("Roof stroke peak deviation ",peak," rad")
-	assert(peak<0.06 and trials==32)
+	assert(peak<0.00002 and trials==32)
 	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff and gear phase")
 	quit()

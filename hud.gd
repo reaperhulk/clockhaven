@@ -780,18 +780,23 @@ func world():
 		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
+		var hand: float = s.roof_share(id)
 		if s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
 			socket_guide(s,id)
 			help = "Turn the roof wheel clockwise to help until 50%"
 			if game.pushing_roof:
-				goal = "%s   •   +%.1f%% by hand" % [job_status(id),100*game.roof_gain]
+				goal = "%s   •   +%.1f%% by hand" % [job_status(id),100*hand]
 				help = "Turn faster than the shaft   •   Motor takes over at 50%"
+			if hand>0: help = "Your share in gold   •   Turn clockwise until 50%"
+		elif hand>0 and not game.region and not game.inspecting:
+			help = "%.1f%% by hand   •   %s" % [100*hand,tip]
 		if id==3 and not game.region and not game.inspecting:
 			if s.progress(3)<0.4: help = "At 40%   •   Pull the blue handle up to raise the belfry"
 			elif game.can_haul(): help = "Drag the blue handle up   •   The shaft takes over at 58%"
 			else: help = "Belfry seated   •   The shaft raises the roof"
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
+		if hand>0: draw_rect(Rect2(437,769,390*hand,3),GOLD)
 	if not game.region and s.workshop_order>=0 and not game.inspecting and not game.pushing_roof:
 		var id: int = s.workshop_order
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]

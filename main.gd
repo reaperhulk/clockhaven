@@ -218,7 +218,10 @@ var pushing_roof := false
 var roof_target := 0.0
 var roof_budget := 0.0
 var roof_idle := 0.0
-var roof_gain := 0.0
+var roof_pushed := false
+var roof_pointer := Vector2.ZERO
+const ROOF_HAND_SPEED := 6.0
+const ROOF_SAMPLE_WINDOW := 1.0/15
 var turning_rim := 0
 var rim_takeover := false
 var rim_budget := 0.0
@@ -553,19 +556,44 @@ func roof_at(p: Vector2) -> int:
 func grip_roof(id: int, p: Vector2):
 	seating = id
 	pushing_roof = true
-	roof_gain = 0.0
 	roof_idle = 0.0
+	roof_pushed = false
 	roof_target = state.jobs[id].angle-state.jobs[id].left
-	wheel_sample = p
+	roof_pointer = p
+	wheel_sample = socket_vector(p,id)
 	dragging = false
+
+func sample_roof_input(delta: float):
+	# All mouse events delivered in one frame use the same starting
+	# angle. Catch up to the motor just once, after the full stroke.
+	if pushing_roof:
+		var job: Dictionary = state.jobs[seating]
+		if roof_pushed:
+			roof_target = job.angle-job.left
+			roof_pushed = false
+			roof_idle = 0.0
+		roof_idle += delta
+		# A resting hand need only overtake the most recent shaft motion.
+		# Preserve the lead requirement across gaps in pointer delivery.
+		if roof_idle>ROOF_SAMPLE_WINDOW:
+			var rate := state.speed*state.ratio(state.drive)*state.local_ratio(seating)
+			roof_target = maxf(roof_target,job.angle-job.left-rate*maxf(0,ROOF_SAMPLE_WINDOW-delta))
+	# Regrips share a single allowance. A held wheel can accumulate up
+	# to one slow display frame of travel for coalesced pointer input.
+	var window := ROOF_SAMPLE_WINDOW if pushing_roof else 0.04
+	roof_budget = minf(window*ROOF_HAND_SPEED,roof_budget+delta*ROOF_HAND_SPEED)
 
 func seat_motion(p: Vector2):
 	if pushing_roof and not state.can_push_roof(seating): return
 	var v := socket_vector(p,seating)
-	# The roof rises under the pointer. Project both events against the
-	# current center so a stationary finger never adds travel.
-	var prior := socket_vector(wheel_sample,seating) if pushing_roof else wheel_sample
-	wheel_sample = p if pushing_roof else v
+	# Measure both ends relative to the roof at their own sample time.
+	# A pause lets the shaft move under the hand, so rebase the grip.
+	var prior := wheel_sample
+	wheel_sample = v
+	if pushing_roof:
+		if p.is_equal_approx(roof_pointer): return
+		if roof_idle>ROOF_SAMPLE_WINDOW: prior = socket_vector(roof_pointer,seating)
+		roof_pointer = p
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
 	if absf(travel)>PI/2+0.0001: return
@@ -573,19 +601,12 @@ func seat_motion(p: Vector2):
 	ratchet_slack = maxf(0,-travel)
 	if travel<=0: return
 	if pushing_roof:
-		# Re-engage after a pause without having to catch up with all
-		# the turns made while the hand was resting.
-		var job: Dictionary = state.jobs[seating]
-		if roof_idle>0.05: roof_target = job.angle-job.left
-		roof_idle = 0.0
+		roof_pushed = true
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
 		roof_target += step
 		var advance: float = state.push_roof(seating,roof_target)
-		# The pawl catches the next tooth if the motor overtakes us.
-		roof_target = maxf(roof_target,job.angle-job.left)
 		if advance>0:
-			roof_gain += advance/job.angle
 			hud.timer = 0
 			hud.quote_age = INF
 			island.drive_roofs(state)
@@ -1227,10 +1248,7 @@ func _process(delta):
 		return
 	follow_gate()
 	gate_budget = minf(0.018,delta*0.55)
-	# Allow coalesced pointer events on high refresh displays. Regrips
-	# share the same short allowance and cannot mint extra travel.
-	roof_budget = minf(0.24,roof_budget+delta*6.0)
-	if pushing_roof: roof_idle += delta
+	sample_roof_input(delta)
 	rim_budget = minf(0.14,delta*4.0)
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
