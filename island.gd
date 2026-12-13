@@ -97,6 +97,7 @@ var metal := ShaderMaterial.new()
 var citadel: Node3D
 var pendulum: Node3D
 var rising := {}
+var workshop_lifts := {}
 
 func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false) -> Node3D:
 	var axle := group(parent,pos)
@@ -205,7 +206,7 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 
 func spire(parent, p, h, r) -> Node3D:
 	var root := group(parent,p)
-	drum(root,UP*h*0.5,r,h,"31495a",r*0.85,8)
+	drum(root,UP*h*0.5,r,h,"31495a",r*0.85,8).name = "Post"
 	for f in [0.17,0.76,1.0]:
 		drum(root,UP*h*f,r*1.1,r*0.3,GOLD,-1,8)
 	drum(root,UP*(h+r*1.29),r*1.26,r*2.6,ROOF,0.012,8)
@@ -570,6 +571,7 @@ func workshop(i, level, pos):
 	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = 0.32 if i == 0 else -0.34
 	var h = 1.18 + level*0.16
+	root.set_meta("span",h)
 	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
 	for x in [-0.86,0.86]:
 		for z in [-0.76,0.76]:
@@ -593,7 +595,7 @@ func workshop(i, level, pos):
 	drum(root,UP*(1.43+h),0.26,0.21,GOLD)
 	if i == 0:
 		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
-		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true)
+		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true).name = "MillWheel"
 	elif i == 1:
 		for x in [-0.64,0.51]:
 			drum(root,Vector3(x,h+0.9,-0.39),0.24,2.4+x,"533839",0.19,8)
@@ -617,6 +619,56 @@ func workshop(i, level, pos):
 		box(ship,UP*-1.19,Vector3(1.5,0.42,0.66),BRONZE)
 		for x in [-0.56,0.56]:
 			drum(ship,Vector3(x,-0.89,0),0.04,0.55,GOLD)
+
+# Leave the foundation and its revolving collar on the drive. Split
+# finished workshops at the sill and eaves so the cinematic lift cannot
+# drag the foundation off the shaft or deform a spinning gear.
+func seal_site(id: int):
+	var site: Node3D = sites[id]
+	if not site.has_meta("span"):
+		Batch.bake_upright(site)
+		return
+	var span: float = site.get_meta("span")
+	var parts := site.get_children()
+	var frame := group(site,UP*0.3)
+	var crown := group(site,UP*(0.3+span))
+	for part in parts:
+		if part.has_meta("joint"): continue
+		if part.has_meta("turret"):
+			# Split each tapered post at the eaves. Everything above
+			# that plane travels with the roof, including the finial.
+			var post: MeshInstance3D = part.get_node("Post")
+			var cylinder := post.mesh as CylinderMesh
+			var lower: float = crown.position.y-part.position.y
+			var length := cylinder.height-lower
+			var radius := cylinder.top_radius
+			cylinder.top_radius = lerpf(cylinder.bottom_radius,radius,lower/cylinder.height)
+			cylinder.height = lower
+			cylinder.cap_top = false
+			post.position.y = lower/2
+			drum(crown,part.position.slide(UP)+UP*length/2,cylinder.top_radius,
+				length,"31495a",radius,cylinder.radial_segments)
+			for piece in part.get_children():
+				var top: bool = piece.position.y>=lower
+				piece.reparent(crown if top else frame)
+			part.free()
+		elif part.has_meta("rise") or part.has_meta("window"):
+			part.reparent(frame)
+		elif part.position.y>0.5:
+			part.reparent(crown)
+	for section in [frame,crown]:
+		section.set_meta("joint",true)
+		Batch.bake_upright(section)
+	Batch.bake_upright(site)
+	workshop_lifts[id] = [frame,crown,span]
+
+func lift_workshop(id: int, t: float):
+	if not workshop_lifts.has(id): return
+	var lift: Array = workshop_lifts[id]
+	# The large wheel on the mill must clear the collar even at rest.
+	var height := lerpf(1.23 if id==0 else 0.48,lift[2],t)
+	lift[0].scale.y = height/lift[2]
+	lift[1].position.y = 0.3+height
 
 const Assembly = preload("res://assembly.gd")
 
@@ -669,7 +721,7 @@ func sample_builds(state):
 			ship.position.y = 5.47+0.26*sin(time*1.4)
 		if t >= 1.0:
 			if id == 0: sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
-			Batch.bake_upright(sites[id])
+			seal_site(id)
 			rising.erase(id)
 	# The larger plate rises under the winding bench before the walls move.
 	var first: bool = state.levels[0] == 0 and state.jobs.has(0)
@@ -754,6 +806,7 @@ func populate(state, changed := -1):
 			continue
 		if sites[i]:
 			rising.erase(i)
+			workshop_lifts.erase(i)
 			sites[i].free()
 	gears = gears.filter(func(g): return is_instance_valid(g[0]))
 	for i in 4:
@@ -764,7 +817,7 @@ func populate(state, changed := -1):
 			rising[i] = Assembly.new()
 			rising[i].workshop(sites[i],state.levels[i] > 0)
 		else:
-			Batch.bake_upright(sites[i])
+			seal_site(i)
 	sync_sections(state)
 	if walkers.is_empty():
 		var bot := group(self,Vector3.ZERO)

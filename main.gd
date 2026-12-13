@@ -114,6 +114,8 @@ func _ready():
 
 const HOME = Vector3(0,1.2,0)
 var tour_time := -1.0
+var tour_sites := []
+var tour_tower := false
 const SHOTS = [
 	[Vector3(0,0.22,3.72), -0.36, 5.3, 1.08],
 	[Vector3(-2.85,1.0,1.9), -0.08, 6.4, 0.62],
@@ -142,15 +144,14 @@ func plan_route():
 func tour(delta):
 	tour_time += delta
 	# The tower telescopes up as the camera travels from the winding key.
-	var lift := smoothstep(1.6,5.1,tour_time)
-	island.citadel.position.y = -7.8*(1.0-lift)
-	island.citadel.rotation.y = (lift-1.0)*PI*0.5
-	island.sites[3].position.y = island.citadel.position.y
-	for i in 3:
+	if tour_tower:
+		var lift := smoothstep(1.6,5.1,tour_time)
+		island.citadel.position.y = -7.8*(1.0-lift)
+		island.citadel.rotation.y = (lift-1.0)*PI*0.5
+		island.sites[3].position.y = island.citadel.position.y
+	for i in tour_sites:
 		var start_time: float = [0.2,6.2,5.2][i]
-		var t := smoothstep(start_time,start_time+1.6,tour_time)
-		island.sites[i].position.y = -(1.0-t)*6.4
-		island.sites[i].rotation.y = (0.32 if i == 0 else -0.34) + (t-1)*PI/2
+		island.lift_workshop(i,smoothstep(start_time,start_time+1.6,tour_time))
 	var step := tour_time / 2.25
 	if step >= route.size()-1:
 		# The kingdom keeps building during a tour. If the overview
@@ -623,8 +624,6 @@ func _process(delta):
 	if automatic and (not is_equal_approx(zoom,overview()) or not focus.is_equal_approx(center_point())):
 		reset_view()
 		update_camera()
-	if tour_time >= 0:
-		tour(delta)
 	if rewinding > 0:
 		rewind_step(delta)
 		return
@@ -647,6 +646,9 @@ func _process(delta):
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
+	# Purchases and completions can rebuild the scenery mid-shot.
+	# Apply the cinematic pose after the real construction updates.
+	if tour_time >= 0: tour(delta)
 	follow_opening()
 	countdown -= delta
 	if countdown < 0:
@@ -768,6 +770,9 @@ func act(action):
 			if tour_time >= 0:
 				act("home")
 			else:
+				tour_sites = island.workshop_lifts.keys()
+				tour_sites.erase(state.workshop_order)
+				tour_tower = state.levels[2]>0 and not state.jobs.has(3) and not state.jobs.has(5) and state.planned_job() not in [3,5]
 				plan_route()
 				tour_time = 0
 				tour(0)
@@ -776,11 +781,13 @@ func act(action):
 			stop_flight()
 			inspecting = false
 			if tour_time >= 0:
-				island.citadel.position.y = 0
-				island.citadel.rotation.y = 0
-				for i in 4:
-					island.sites[i].position.y = 0
-					island.sites[i].rotation.y = 0 if not state.levels[i] or i == 3 else (0.32 if i == 0 else -0.34)
+				if tour_tower:
+					island.citadel.position.y = 0
+					island.citadel.rotation.y = 0
+					island.sites[3].position.y = 0
+					tour_tower = false
+				for i in tour_sites: island.lift_workshop(i,1.0)
+				tour_sites.clear()
 			tour_time = -1.0
 			automatic = true
 			reset_view()

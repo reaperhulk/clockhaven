@@ -38,7 +38,7 @@ func bounds(poly: PackedVector3Array) -> Vector2:
 		a = b
 	return Vector2(lo,hi)
 
-func probe(dock,rotor) -> float:
+func probe(dock,rotor, min_radius := 1.0) -> float:
 	var outer := 0.0
 	var height := 0.0
 	var frame: Transform3D = rotor.global_transform.affine_inverse()
@@ -62,7 +62,7 @@ func probe(dock,rotor) -> float:
 				obstacle = str(item.get_path()," ",poly)
 	print(rotor.name," radius %.4f | clearance %.4f" % [outer,clearance])
 	if clearance<RADIAL_MARGIN: printerr("Interference at ",obstacle)
-	assert(outer>1 and height>0)
+	assert(outer>min_radius and height>0)
 	return clearance
 
 # Count submitted geometry after static batching. Include every visible
@@ -324,6 +324,13 @@ func run():
 	s.couplings.fill(1)
 	game.island.populate(s)
 	game._process(3)
+	var mill: Node3D = game.island.sites[0]
+	var wheel := mill.find_child("MillWheel",true,false)
+	assert(wheel)
+	for t in [0.0,0.5,1.0]:
+		game.island.lift_workshop(0,t)
+		var gap := probe(mill,wheel,0.8)
+		assert(gap>RADIAL_MARGIN and is_finite(gap))
 	check_crank(game.island)
 	check_barrel(game.island)
 	check_deployment(game.island.districts)
