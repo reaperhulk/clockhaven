@@ -620,7 +620,28 @@ func world():
 		var open: bool = s.region_open(i)
 		panel(x,724,width-8,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
 		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()] if open else "   ·   Locked"
-		label(x,750,s.REGIONS[i]+(count if options.size()==2 else ""),15,WHITE if open else FAINT,false,width-8)
+		if options.size()==2 and open and s.region_open(3) and not s.complete(i):
+			label(x,742,s.REGIONS[i]+count,15,WHITE,false,width-8)
+			var status := branch_status(i)
+			var tint := GOLD if s.order==i or (s.jobs.has(i+3) and not s.couplings[i-1]) else MINT
+			label(x,759,status,13,tint,false,width-8)
+		else:
+			label(x,750,s.REGIONS[i]+(count if options.size()==2 else ""),15,WHITE if open else FAINT,false,width-8)
+
+# Surface the second hoist while the player is still working on the first.
+func branch_status(i: int) -> String:
+	var s = game.state
+	if s.jobs.has(i+3):
+		var verb := "Lifting" if s.couplings[i-1] else "Paused"
+		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
+	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
+	if s.order==i: return "Planned  ·  %d left" % maxi(0,ceili(price-s.brass))
+	var ready: bool = s.brass>=price
+	var other := 7-i # Tideforge (3) and Cloudspire (4) share the main drive.
+	if s.jobs.has(other+3) and s.couplings[other-1] and game.region!=i:
+		if ready: return "Build in parallel"
+		if s.planned_job()<0: return "Plan in parallel"
+	return ("Fit" if ready else ("Replan" if s.planned_job()>=0 else "Plan"))+"  ·  %d brass" % price
 
 func job_status(id: int) -> String:
 	var s = game.state

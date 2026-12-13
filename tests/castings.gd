@@ -14,6 +14,16 @@ func shot(title: String):
 	game.hud.queue_redraw()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	# Read the submitted transforms back, including after changing zoom.
+	for socket in game.island.districts.sockets:
+		if not socket.is_visible_in_tree(): continue
+		var batch: MultiMesh = socket.multimesh
+		assert(batch.instance_count==3)
+		for i in 3:
+			var joint: Node3D = socket.wheels[i]
+			assert(batch.mesh==joint.get_child(0).mesh)
+			var pose: Transform3D = socket.global_transform*batch.get_instance_transform(i)
+			assert(pose.is_equal_approx(joint.global_transform))
 	var count := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	var frame := root.get_texture().get_image()
 	var file := output.path_join("cast-"+title+".png")
@@ -40,6 +50,10 @@ func gallery():
 	game._process(0.3)
 	await shot("initial")
 	s.levels = [5,5,5,1]
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	await shot("sockets")
 	s.projects = [3,3,2,3,0]
 	s.couplings = [1,2,1,2,0]
 	s.brass = 45000
@@ -71,6 +85,13 @@ func gallery():
 	game.yaw = 1.3
 	game.focus = Vector3(0,3,0)
 	await shot("bell")
+	game.focus = game.island.districts.docks[5].to_global(Vector3.UP*2)
+	game.yaw = -1.3
+	game.pitch = 0.4
+	game.zoom = 7.0
+	await shot("meridian")
+	game._process(0.7)
+	await shot("turning")
 	game.free()
 
 func run():

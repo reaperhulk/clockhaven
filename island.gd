@@ -47,6 +47,7 @@ func wheel_detail(scale_px: float, fine := false):
 		var part: MeshInstance3D = row[0]
 		var mesh: Mesh = row[1][int(not fine and row[2]*scale_px<SMALL_RADIUS)]
 		if part.mesh!=mesh: part.mesh = mesh
+	if districts: districts.update_sockets()
 
 func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> Array:
 	var key := [r,teeth,tint,meshed,horizontal]
@@ -1265,6 +1266,7 @@ func tick(delta, state, rewind_travel := 0.0):
 		var angle: float = input if g[3] else motion
 		if g.size()>4: angle = shafts[g[4]]
 		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
+	districts.update_sockets()
 	for clock in clocks: clock.turn(shafts[1])
 	# Fill free track slots without teleporting workers already on patrol.
 	patrol += delta*0.145

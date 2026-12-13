@@ -501,6 +501,11 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	# Triangle probes walk MeshInstance3D nodes. Expose the individual
+	# pinions at their live axle transforms for all clearance checks.
+	for socket in game.island.districts.sockets:
+		socket.hide()
+		for wheel in socket.wheels: wheel.get_child(0).show()
 	var s = game.state
 	check_harbor(game.island.districts)
 	check_carriages(game.island)

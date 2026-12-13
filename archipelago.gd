@@ -40,6 +40,7 @@ const RACE_RATIO := float(PINION_TEETH)/RACE_TEETH
 var pinions := {}
 var lines := {}
 var branch := 0
+var sockets: Array[SocketGears] = []
 var deploying := {}
 
 
@@ -201,6 +202,31 @@ func bearing_track(dock,region: int):
 		track.bar(a,(radius-0.165 if region<=2 else 2.565),radius,0.106,(foot+0.172)/2,0.172-foot,city.BRASS)
 	track.attach(dock,city.metal)
 
+# The socket gears have independent phases but share one casting. Keep
+# their joints in the drive train and submit all three in a single draw.
+class SocketGears extends MultiMeshInstance3D:
+	var wheels: Array[Node3D]
+
+	func _init(parts: Array[Node3D]):
+		wheels = parts
+		multimesh = MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.instance_count = wheels.size()
+		material_override = wheels[0].get_child(0).material_override
+		set_meta("joint",true)
+		for wheel in wheels: wheel.get_child(0).hide()
+
+	func sync():
+		if not is_visible_in_tree(): return
+		var shape: Mesh = wheels[0].get_child(0).mesh
+		if multimesh.mesh!=shape: multimesh.mesh = shape
+		for i in wheels.size():
+			var wheel := wheels[i]
+			multimesh.set_instance_transform(i,wheel.get_parent().transform*wheel.transform)
+
+func update_sockets():
+	for socket in sockets: socket.sync()
+
 # Prepare the mechanical islands out of sight so that a bridge unlock does
 # not have to generate hundreds of meshes on a single gameplay frame.
 func prepare():
@@ -221,11 +247,17 @@ func prepare():
 		var pitch := 0.022
 		city.gear(hub,Vector3.ZERO,32*pitch,32,false,-1,0,city.BRASS,true)
 		city.gears.back().append(region-1)
+		var wheels: Array[Node3D] = []
 		for k in 3:
 			var azimuth := k*TAU/3
 			var phase: float = city.mesh_phase(azimuth,0,32,12)
-			city.gear(hub,city.ring_point(azimuth,44*pitch),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
+			var pin = city.gear(hub,city.ring_point(azimuth,44*pitch),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
 			city.gears.back().append(region-1)
+			wheels.append(pin)
+		if not Metal.full_castings:
+			var socket := SocketGears.new(wheels)
+			sockets.append(socket)
+			hub.add_child(socket)
 		Batch.bake_upright(hub)
 		configure_lifts(region)
 		Batch.bake_upright(dock)

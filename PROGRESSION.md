@@ -91,6 +91,8 @@ The simulation advances in quarter seconds, places one project at a time and hol
 
 ## When should the second district start?
 
+Watch the two district tabs after the Bell opens. You can travel to a second district while the first lift runs. Fit its gears to share power immediately or plan a lift while saving brass. Both loads slow the common shaft. Disengage a gear to pause that lift and free up power for the other one.
+
 Open `branches.html` in the CI inspection artifact to compare 70 ways of ordering four Tideforge and four Cloudspire lifts. Each row pairs a serial run with one that can switch districts after funding. Placement takes two seconds at the same site and four on a switch, including travel. Only the two districts use the selected pair. Both must finish before Meridian. The simulation includes six starting winds and no later help. It samples decisions and overlap every quarter second.
 
 With the trade route and reduction, alternating from Cloudspire saved 59 seconds over the same serial order. It beat the fastest serial order for those settings by 41.5 seconds. In overdrive, the fastest trade order saved no time through overlap. Brass availability and reflected drag both matter. This sweep holds each drive ratio fixed and excludes other strategies such as shifting at a load change.
