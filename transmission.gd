@@ -129,4 +129,5 @@ func tick(angle: float, turns: Array, selected: int, planned := 0):
 		if absf((end-shaft.position).normalized().dot(UP))>0.9999:
 			shaft.hide()
 			return
-		shaft.basis = Basis.looking_at(end-shaft.position,UP,true)*Basis(Vector3.BACK,fmod(angle if not planned else 0.0,TAU))*Basis.from_scale(Vector3(1,1,length))
+		var phase: float = turns[attached-1] if attached else angle
+		shaft.basis = Basis.looking_at(end-shaft.position,UP,true)*Basis(Vector3.BACK,fmod(phase,TAU))*Basis.from_scale(Vector3(1,1,length))

@@ -570,20 +570,30 @@ const Assembly = preload("res://assembly.gd")
 
 # A traveling carriage runs around each live foundation. Its angular
 # position follows the crankshaft, while its telescoping uprights show work.
+const RADII = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.82]
+const RIM_Y = 0.56
+
 func carriage(id: int) -> Node3D:
 	var root := group(self,Vector3.ZERO)
 	var hoop := Metalwork.new()
 	hoop.ring(0.975,1.0,0.0,0.044,BRASS,72)
 	for i in 48:
 		hoop.bar(i*TAU/48,0.964,1.031,0.028,0.021,0.032,EDGE)
+	if id>=4:
+		hoop.ring(0.975,1,-0.289,0.042,BRASS,72)
+		for i in 12:
+			hoop.bar(i*TAU/12,0.978,1,0.04,-0.145,0.246,Color(BRONZE))
+			hoop.bar(i*TAU/12,0.963,1.027,0.078,0.036,0.033,Color("54ebed"))
 	hoop.attach(root,metal)
+	var posts := group(root,Vector3.ZERO)
+	posts.name = "Posts"
 	for i in 4:
 		var p := ring_point(PI/4+i*PI/2,1.0)
-		drum(root,p+UP*0.38,0.025,0.76,BRONZE,-1,6)
+		drum(posts,p+UP*0.38,0.025,0.76,BRONZE,-1,6)
 		for h in [0.09,0.6]:
-			drum(root,p+UP*h,0.04,0.054,GOLD,-1,6)
-		drum(root,p+UP*0.74,0.052,0.09,LIT,-1,8)
-	Batch.bake(root)
+			drum(posts,p+UP*h,0.04,0.054,GOLD,-1,6)
+		drum(posts,p+UP*0.74,0.052,0.09,LIT,-1,8)
+	Batch.bake(posts)
 	cranks[id] = root
 	return root
 
@@ -628,21 +638,29 @@ func sample_builds(state):
 		roof.rotation.y = -PI*(1.0-cap)
 	update_bearings(state)
 	districts.sample_builds(state)
+	var live: Array = state.jobs.keys()
+	for k in 5:
+		if state.prepared[k]>0 or state.order==k+1: live.append(k+4)
 	for id in cranks.keys():
-		if not state.jobs.has(id):
+		if id not in live:
 			cranks[id].free()
 			cranks.erase(id)
-	for id in state.jobs:
+	for id in live:
 		var ring: Node3D = cranks[id] if cranks.has(id) else carriage(id)
-		var t: float = state.progress(id)
-		var radius: float = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.72][id]
+		var t: float = state.progress(id) if state.assembling(id) else 0.0
+		var radius: float = RADII[id]
 		var height := smoothstep(0,0.19,t)*(1.0-smoothstep(0.75,1,t))
 		ring.position = sites[id].position if id < 4 else districts.location(id-3)
-		ring.position.y += (0.32 if id>=4 else 0.05)+0.24*height
-		ring.scale = Vector3(radius,maxf(0.001,height*(1.54 if id<3 else 2.35)),radius)
+		# A fixed plane keeps the rim under the pointer as the posts extend.
+		var extension := 1.0-smoothstep(0.92,1,t) if id>=4 else 1.0
+		ring.position.y += lerpf(0.25,RIM_Y,extension) if id>=4 else 0.05+0.24*height
+		ring.scale = Vector3(radius,maxf(0.001,extension),radius)
+		var posts := ring.get_node("Posts") as Node3D
+		posts.scale.y = maxf(0.001,height*(1.54 if id<3 else 2.35))
+		posts.visible = height>0.005
 		var turn: float = state.output_angle if id<4 else state.shafts[id-4]
 		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)
-		ring.visible = height > 0.005
+		ring.visible = extension>0.005 if id>=4 else height>0.005
 
 func sync_sections(state):
 	walker_count = 1+state.levels[0]+state.levels[1]+state.levels[2]
@@ -723,7 +741,7 @@ func build(state):
 func tick(delta, state):
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
-	if not state.jobs.is_empty(): sample_builds(state)
+	if not state.jobs.is_empty() or state.order: sample_builds(state)
 	if not grabbed:
 		crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
 	handle.rotation.y = -fmod(crank_angle,TAU)

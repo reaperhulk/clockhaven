@@ -9,14 +9,23 @@ func run():
 		printerr("Use a fresh XDG_DATA_HOME for this test.")
 		quit(1)
 		return
-	state.levels = [2,0,0,0]
-	state.brass = 500.0
+	state.levels = [3,2,3,1]
+	state.brass = 5500.0
 	state.muted = true
-	assert(state.buy(1))
+	# A paused winch cannot complete while the test is changing scenes,
+	# even when offline catch-up spans several seconds on slow machines.
+	state.projects = [3,3,0,0,0]
+	assert(state.invest(3,0,1))
+	state.advance(0.5)
+	assert(state.uncouple(3))
+	var held: float = state.progress(6)
+	assert(state.stage(4,2))
+	assert(state.turn_rim(4,1.25)==1.25)
+	state.cancel_order()
 	assert(state.save_game() == OK)
 	assert(change_scene_to_file("res://main.tscn") == OK)
 	await scene_changed
-	assert(current_scene.state.jobs.has(1))
+	assert(current_scene.state.jobs.has(6) and current_scene.state.prepared[3]==1.25)
 	current_scene.act("display")
 	var settings = current_scene.display
 	settings.store("choice",2)
@@ -45,7 +54,12 @@ func run():
 	game.act("display")
 	game.act("playtest")
 	await scene_changed
-	assert(not current_scene.playtest and current_scene.state.levels[0] == 2)
-	assert(current_scene.state.jobs.has(1) and current_scene.state.brass >= 444.0)
+	var restored = current_scene.state
+	assert(not current_scene.playtest and restored.levels[0]==3)
+	assert(restored.progress(6)==held and restored.brass>=600)
+	assert(restored.prepared[3]==1.25 and restored.shafts[3]==1.25)
+	assert(restored.fit(3,2))
+	current_scene._process(1)
+	assert(restored.progress(6)>held)
 	print("PASS: playtest clock, splits, save isolation, resuming construction")
 	quit()

@@ -10,6 +10,7 @@ var strokes := []
 # Each extent is in local coordinates. A drum telescopes vertically,
 # a shaft extends along its axis, and a rotor unfolds in its own plane.
 func stroke(node: Node3D, start: float, end: float, closed: Vector3):
+	assert(start>=0 and start<end and end<=1)
 	strokes.append([node,start,end,node.scale,closed])
 
 func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, installed := false):

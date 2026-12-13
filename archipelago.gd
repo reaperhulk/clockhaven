@@ -97,7 +97,7 @@ func sample_builds(state):
 		var count: int = state.projects[region-1]
 		for j in lifts[region].size():
 			var part = lifts[region][j]
-			var building: bool = j == count and state.jobs.has(region+3)
+			var building: bool = j == count and state.assembling(region+3)
 			part[0].visible = j < count or building
 			if building:
 				part[1].sample(state.progress(region+3))
@@ -107,7 +107,7 @@ func sample_builds(state):
 				part[1] = null
 		var socket = docks[region].get_node("Socket")
 		var covers_at := 0 if region==3 else 1
-		var sinking: float = smoothstep(0,0.16,state.progress(region+3)) if count==covers_at and state.jobs.has(region+3) else 0.0
+		var sinking: float = smoothstep(0,0.16,state.progress(region+3)) if count==covers_at and state.assembling(region+3) else 0.0
 		socket.visible = count<=covers_at and sinking<1.0
 		socket.position.y = 0.24-0.4*sinking
 
@@ -129,6 +129,10 @@ func configure_lifts(region):
 		var nodes = part[0].get_children()
 		for i in nodes.size():
 			var node = nodes[i]
+			if node.has_meta("telescope"):
+				var timing: Vector2 = node.get_meta("telescope")
+				part[1].stroke(node,timing.x,timing.y,Vector3(1,0,1))
+				continue
 			if node.has_meta("operation"):
 				var op: Array = node.get_meta("operation")
 				var a: float = 0.0 if op[0]==0 else spec[2]
@@ -137,6 +141,19 @@ func configure_lifts(region):
 				continue
 			var start := minf(0.66,maxf(0.0,node.position.y)*0.105+0.28*i/nodes.size())
 			part[1].add(node,start,minf(1.0,start+0.37),clampf(node.position.y+0.15,0.3,1.45))
+
+func bearing_track(dock,region: int):
+	var radius: float = city.RADII[region+3]
+	var track := Metal.new()
+	track.ring(radius-0.09,radius+0.035,0.205,0.066,Color(city.BRONZE),72)
+	track.ring(radius-0.06,radius+0.015,0.243,0.012,city.EDGE,72)
+	var foot := 0.045 if region<=2 else -0.135
+	# Leave an open bay for both incoming shafts below the track.
+	var facing := atan2(-dock.position.x,-dock.position.z)
+	for j in range(2,15):
+		var a := facing+TAU*j/16
+		track.bar(a,(radius-0.165 if region<=2 else 2.565),radius,0.106,(foot+0.172)/2,0.172-foot,city.BRASS)
+	track.attach(dock,city.metal)
 
 # Prepare the mechanical islands out of sight so that a bridge unlock does
 # not have to generate hundreds of meshes on a single gameplay frame.
@@ -147,6 +164,7 @@ func prepare():
 		var center := location(region)
 		var dock = city.group(self,center)
 		docks[region] = dock
+		bearing_track(dock,region)
 		lifts[region] = []
 		if region <= 2: platform(dock,-1 if region == 1 else 1,region)
 		else: outer.build(self,dock,region)
@@ -246,13 +264,19 @@ func platform(base, side, region):
 		var p: Vector3 = city.ring_point(TAU*i/16,1.62)
 		p.y = 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
 		if side < 0:
-			city.spire(dock,p,0.38+0.17*(i%3),0.18)
+			var cap = city.spire(dock,p,0.38+0.17*(i%3),0.18)
+			var start := 0.045*(i-1)
+			cap.set_meta("telescope",Vector2(start,start+0.36))
 		else:
 			var lantern = operation(dock,0,p,Vector3(1,0,1),i*0.035,0.46+i*0.035)
 			city.spire(lantern,Vector3.ZERO,0.38+0.17*(i%3),0.18)
 			city.drum(lantern,UP*(0.56+0.17*(i%3)),0.165,0.11,AZURE,-1,8)
 	if side>0:
 		dock = operation(dock,1,Vector3.ZERO,Vector3(1,0,1))
+	else:
+		# The winding socket has to retract before the central pier rises.
+		dock = city.group(dock,Vector3.ZERO)
+		dock.set_meta("telescope",Vector2(0.16,1.0))
 	city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
 	for y in [1.25,1.83,2.0]:
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)

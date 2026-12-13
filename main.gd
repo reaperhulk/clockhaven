@@ -171,6 +171,40 @@ var pointer := Vector2.ZERO
 var winding_valid := false
 var holding_knob := false
 var placing := false
+var turning_rim := 0
+var rim_angle := 0.0
+var rim_valid := false
+
+func rim_center() -> Vector2:
+	return screen_point(Districts.location(region)+Vector3.UP*island.RIM_Y)
+
+func rim_radius() -> float:
+	return island.RADII[region+3]*800.0/zoom
+
+func rim_vector(p: Vector2) -> Vector2:
+	return (p-rim_center())/Vector2(1.0,sin(pitch))
+
+func rim_ready() -> bool:
+	return region>0 and state.order==region and state.prepared[region-1]<state.hand_stop(region)-1e-7
+
+func on_rim(p: Vector2) -> bool:
+	return rim_ready() and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
+
+func drag_rim(p: Vector2):
+	if not rim_ready() or turning_rim!=region: return
+	var v := rim_vector(p)
+	if v.length()<rim_radius()*0.45:
+		rim_valid = false
+		return
+	var delta := wrapf(v.angle()-rim_angle,-PI,PI)
+	rim_angle = v.angle()
+	if rim_valid and absf(delta)<PI*0.5:
+		var moved_by: float = state.turn_rim(region,delta)
+		if moved_by>0:
+			hud.quote_age = INF
+			if not rim_ready(): chime(587,0.26)
+	rim_valid = true
+
 
 func bench_source() -> Vector3:
 	return Vector3(1.88,0.23,3.02) if state.starting() else Vector3(0,0.62,0.926)
@@ -203,6 +237,7 @@ func port_at(p: Vector2) -> int:
 	return nearest
 
 func abort_drag():
+	turning_rim = 0
 	if connected_drag:
 		island.districts.lines[connected_drag].preview = Vector3.INF
 	releasing = false
@@ -264,7 +299,7 @@ func reset_view():
 	region = 0
 
 func stop_flight():
-	if connected_drag or placing or winding: abort_drag()
+	if connected_drag or placing or winding or turning_rim: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
 	automatic = false
@@ -345,6 +380,7 @@ func quote_shortfall(price: int):
 func uncouple():
 	if region and state.order == region:
 		state.cancel_order()
+		island.sample_builds(state)
 		hud.notify("Plan removed   •   No brass spent")
 		save()
 	elif region and state.uncouple(region):
@@ -365,6 +401,7 @@ func build_project(step: int, slot := 1):
 		if state.brass < cost and step == state.projects[region-1]:
 			var replaced: bool = state.order != 0 and state.order != region
 			if state.stage(region,slot):
+				island.sample_builds(state)
 				hud.notify("Previous plan replaced" if replaced else "Fitted   •   Starts automatically when funded")
 				save()
 		return
@@ -438,6 +475,7 @@ func _process(delta):
 		chime(523,0.45)
 	if planned and not state.order:
 		before.append(planned+3)
+		if state.jobs.has(planned+3): island.sync_sections(state)
 		hud.notify("Funded   •   "+state.REGIONS[planned]+" engaged")
 		save()
 	if before.size() != state.jobs.size(): finish_builds(before)
@@ -644,6 +682,14 @@ func _input(event):
 				stop_flight()
 				yaw += PI/8 if event.keycode == KEY_RIGHT else -PI/8
 				update_camera()
+	if turning_rim:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			abort_drag()
+			save()
+			return
+		if event is InputEventMouseMotion:
+			drag_rim(event.position)
+			return
 	var blocked := display.opened or hud.confirm
 	if event is InputEventMouseMotion and (connected_drag or placing):
 		update_drag(event.position)
@@ -663,6 +709,12 @@ func _input(event):
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
 						var slot := port_at(start)
+						if on_rim(start) and slot==0 and start.distance_to(hub)>32:
+							turning_rim = region
+							rim_angle = rim_vector(start).angle()
+							rim_valid = true
+							dragging = false
+							return
 						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
 						if releasing or start.distance_to(hub)<maxf(30,405/zoom):
 							connected_drag = region

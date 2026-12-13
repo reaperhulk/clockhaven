@@ -43,6 +43,7 @@ func world_hit(p):
 	if game.region and not s.complete(game.region):
 		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
 			return "hub"
+		if not game.ledger and game.on_rim(p) and not game.port_at(p): return "rim"
 	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
 		if p.distance_to(game.screen_point(game.bench_source()))<maxf(24,410/game.zoom):
 			return "driver"
@@ -88,6 +89,22 @@ func ring(p: Vector2, radius: float, color: Color):
 	draw_arc(p,radius,0,TAU,56,Color("061528b3"),5,true)
 	draw_arc(p,radius,0,TAU,56,color,2,true)
 
+func rim_guide():
+	var center: Vector2 = game.rim_center()
+	var radius: float = game.rim_radius()
+	var arc := PackedVector2Array()
+	var source: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
+	var side := PI if source.x>center.x+radius*0.5 else 0.0
+	for i in 29:
+		var angle := side-0.5+i*0.045
+		arc.append(center+Vector2(cos(angle),sin(angle)*sin(game.pitch))*(radius+14))
+	var tip := arc[-1]
+	var tangent := (tip-arc[-2]).normalized()
+	var crossbar := tangent.orthogonal()*7
+	draw_polyline(arc,INK,6,true)
+	draw_polyline(arc,MINT,2.5,true)
+	draw_colored_polygon(PackedVector2Array([tip+tangent*7,tip-tangent*6+crossbar,tip-tangent*6-crossbar]),MINT)
+
 func fittings(s, times: Vector2):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
@@ -95,6 +112,7 @@ func fittings(s, times: Vector2):
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
 	var pulse: float = 2.0*sin(game.island.time*5.0)
 	ring(source,27+pulse,GOLD)
+	if game.rim_ready() and not game.connected_drag: rim_guide()
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
@@ -112,6 +130,7 @@ func fittings(s, times: Vector2):
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
+		if region==s.order: action = "Set" if selected==i+1 else "Swap"
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
 
@@ -120,7 +139,7 @@ func stages(s, region: int):
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 	if spec.size()<3 or (s.jobs.has(id) and not s.changing_load(id)): return
 	var current: int = s.phase_index(id)
-	var progress: float = s.progress(id) if s.jobs.has(id) else 0.0
+	var progress: float = s.progress(id) if s.assembling(id) else 0.0
 	panel(23,107,301,101,INK,EDGE,16)
 	for j in 2:
 		var tint := MINT if j==current else FAINT
@@ -257,8 +276,12 @@ func world():
 			var price: int = s.PROJECT_COSTS[k][s.projects[k]]
 			goal = "%s   •   %d brass" % [s.PROJECTS[k][s.projects[k]],price]
 			if s.order == game.region:
-				goal = "Planned   •   "+goal
-				help = "Starts when funded   •   Pull back to cancel or press 0"
+				var work := floori(100*s.prepared[k]/s.hand_stop(game.region)*s.HAND_LIMIT+0.000001)
+				goal = "%s   •   %d%% built   •   %d / %d brass" % [
+					s.PROJECTS[k][s.projects[k]],work,floori(s.brass),price]
+				help = ("Turn the rim clockwise to build up to 25%" if game.rim_ready() else "Hand lift seated   •   Power starts when funded")+"   •   0 to cancel"
+				draw_rect(Rect2(437,769,390,3),EDGE)
+				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
 			else:
 				var benefit: String = ["+15% base yield","+15% base yield","+3 N·m drive","+35% trade","+50% solar"][k]
 				if k==0 and s.projects[k]==2: benefit = "Double winding"
@@ -397,7 +420,8 @@ func _draw():
 		label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim"]: cursor = Input.CURSOR_DRAG
+	if game.turning_rim: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	Input.set_default_cursor_shape(cursor)
 

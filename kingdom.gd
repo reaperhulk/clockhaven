@@ -19,9 +19,9 @@ const PROJECTS = [
 	["Viaduct","Zodiac dial","Celestial rings","Eternal sun"]
 ]
 const PROJECT_COSTS = [
-	[175,360,575],[2300,3500,4300],
-	[5200,7300,9400,12700],[5500,8100,11500,15500],
-	[26000,44000,65000,92000]
+	[175,340,540],[2160,3290,4040],
+	[4900,6850,8850,11950],[5150,7600,10800,14550],
+	[24400,41400,61100,86500]
 ]
 var projects := [0,0,0,0,0]
 var suns := 0
@@ -30,6 +30,33 @@ var suns := 0
 # may spend elsewhere, replace the order or pull the shaft off at any time.
 var order := 0
 var ordered_slot := 0
+
+# The outer drum can be turned by hand before the clutch engages.
+# A pawl holds the work through cancellation and refitting. The stop
+# stays below every cam change, so hand work never skips a stage.
+const HAND_LIMIT := 0.25
+var prepared := [0.0,0.0,0.0,0.0,0.0]
+
+func hand_stop(region: int) -> float:
+	return LIFTS[region-1][projects[region-1]][0]*work_factor()*HAND_LIMIT
+
+func turn_rim(region: int, radians: float) -> float:
+	if region<=0 or order!=region or radians<=0 or not is_finite(radians): return 0
+	var k := region-1
+	var remaining: float = hand_stop(region)-prepared[k]
+	if remaining<=1e-7: return 0
+	var travel := minf(remaining,radians)
+	if travel>0:
+		prepared[k] += travel
+		shafts[k] += travel
+		turns[k][ordered_slot-1] += travel/gearing(ordered_slot)
+		# The hand input back-drives only this fork. The motor stays isolated.
+		couplings[k] = 0
+	return travel
+
+func assembling(id: int) -> bool:
+	return jobs.has(id) or (id>=4 and prepared[id-4]>0)
+
 
 func order_price() -> int:
 	return PROJECT_COSTS[order-1][projects[order-1]] if order else 0
@@ -154,9 +181,9 @@ const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
 # handoff, final resistance and the two named operations. Resistance
 # averaged over angle preserves the work budget of the original lift.
 const LIFTS = [
-	[[12,2.0],[14,3.0],[16,22.0,0.4,2.0,"Tower","Sails"]],[[14,2.0],[16,2.0,0.5,24.0,"Lanterns","Dome"],[19,6.0]],
-	[[14,4.0],[17,6.0],[19,2.0,0.5,34.0,"Axle","Waterwheel"],[22,8.0]],[[17,1.0],[18,2.0],[20,2.0],[24,3.0]],
-	[[22,5.0],[23,42.0,0.5,2.0,"Dial","Inlay"],[28,7.0],[28,2.0,0.5,48.0,"Spires","Sun core"]]
+	[[16,2.0],[19,3.0],[22,22.0,0.4,2.0,"Tower","Sails"]],[[19,2.0],[22,2.0,0.5,24.0,"Lanterns","Dome"],[26,6.0]],
+	[[19,4.0],[23,6.0],[26,2.0,0.5,34.0,"Axle","Waterwheel"],[30,8.0]],[[23,1.0],[24,2.0],[27,2.0],[32,3.0]],
+	[[30,5.0],[31,42.0,0.5,2.0,"Dial","Inlay"],[38,7.0],[38,2.0,0.5,48.0,"Spires","Sun core"]]
 ]
 
 func engage(id: int, spec: Array):
@@ -173,7 +200,10 @@ func phase_index(id: int) -> int:
 	return int(changing_load(id) and jobs[id].handoff==0)
 
 func progress(id: int) -> float:
-	if not jobs.has(id): return 1.0
+	if not jobs.has(id):
+		if id>=4 and prepared[id-4]>0:
+			return HAND_LIMIT*prepared[id-4]/hand_stop(id-3)
+		return 1.0
 	return 1.0-jobs[id].left/jobs[id].angle
 
 func job_name(id: int) -> String:
@@ -189,6 +219,8 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	if order == region: cancel_order()
 	brass -= price
 	engage(region+3,LIFTS[index][step])
+	jobs[region+3].left -= prepared[index]
+	prepared[index] = 0.0
 	return true
 
 func multiplier() -> float:
@@ -386,6 +418,7 @@ func rewind() -> void:
 		cancel_order()
 		couplings.fill(0)
 		shafts.fill(0.0)
+		prepared.fill(0.0)
 		for pair in turns: pair.fill(0.0)
 		crank = 0
 		reserve = 0
@@ -397,7 +430,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","input_angle","output_angle"]
+const SAVE_KEYS = ["prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()

@@ -139,6 +139,14 @@ func run():
 	assert(s.order==1 and s.jobs.is_empty())
 	game._process(1)
 	await capture("plan")
+	var price: int = s.order_price()
+	var balance: float = s.brass
+	var motor: float = s.output_angle
+	s.turn_rim(1,1.75)
+	game._process(0)
+	assert(balance==s.brass and price==s.order_price() and motor==s.output_angle)
+	assert(game.island.cranks[4].visible)
+	await capture("hand-lift")
 	game.uncouple()
 	assert(not s.order)
 	s.brass = 1000000

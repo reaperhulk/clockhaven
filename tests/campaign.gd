@@ -87,6 +87,7 @@ func orders():
 		assert(not s.order and s.jobs.is_empty())
 		assert(s.hoist_speed(1,2)>s.hoist_speed(1,1))
 		assert(s.stage(1,2))
+		assert(is_equal_approx(s.turn_rim(1,2.0),2.0))
 	# Resolve the purchase inside the tick, with a spring running out
 	# and the new lift completing before a single offline jump ends.
 	a.advance(75)
@@ -209,7 +210,7 @@ func timing_tests():
 # Choose consecutive projects on the same route with identical assistance.
 # Record saving time separately so an earlier finish for the current lift
 # cannot hide a longer wait for the next purchase.
-func stage_route(quick: bool):
+func stage_route(quick: bool, manual := false):
 	var s := State.new()
 	var elapsed := 0
 	var saving := 0
@@ -221,15 +222,20 @@ func stage_route(quick: bool):
 	for id in DIRECT:
 		var start := elapsed
 		var price: int = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
-		while s.brass<price:
+		var region: int = id-3
+		if manual and region>0 and s.brass<price:
+			assert(s.stage(region,1))
+			s.turn_rim(region,TAU*2)
+		while not s.jobs.has(id) and s.brass<price:
 			if elapsed%5==0: s.wind()
 			s.advance(1)
 			elapsed += 1
 			assert(elapsed<1500)
 		longest = maxi(longest,elapsed-start)
 		saving += elapsed-start
-		var region: int = id-3
-		if id<4:
+		if s.jobs.has(id):
+			assert(manual and s.progress(id)>=s.HAND_LIMIT-1e-7)
+		elif id<4:
 			assert(s.buy(id))
 		else:
 			var low := s.stage_quote(region,1)
@@ -245,11 +251,12 @@ func stage_route(quick: bool):
 			if quick and phase==0 and s.phase_index(id)==1:
 				assert(s.fit(region,1 if s.stage_seconds(region,1)<s.stage_seconds(region,2) else 2))
 	assert(s.complete(5))
-	print("Route %s | %ds total | %ds saving | longest wait %ds" % ["quick stages" if quick else "reduction",elapsed,saving,longest])
+	print("Route %s | %ds total | %ds saving | longest wait %ds" % ["hand lift" if manual else ("quick stages" if quick else "reduction"),elapsed,saving,longest])
 
 func _initialize():
 	stage_route(false)
 	stage_route(true)
+	stage_route(false,true)
 	timing_tests()
 	cam_tests()
 	orders()

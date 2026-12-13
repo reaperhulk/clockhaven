@@ -8,7 +8,7 @@ The first era targets roughly fifteen minutes of active play. That is a design t
 | --- | --- | --- |
 | Winding bench | Turn the crank and fit the loose gear | The first six notches fund a mill. Later strokes supply a capped burst of torque. |
 | Central plate | Choose workshop upgrades or save for the next district | Brass buys permanent capacity for this era. Upgrade prices generally rise by 1.85× while marginal production depends on shared load. Check the Book for net rates. |
-| Sunwheel | Fit a local ratio and decide when to shift | Light terraces favor speed. The tower favors reduction and the sails favor overdrive on the direct route. Finishing the windmill doubles spring charge per stroke. |
+| Sunwheel | Fit a local ratio, turn the rim while saving and choose when to shift | Light terraces favor speed. The tower favors reduction and the sails favor overdrive on the direct route. Finishing the windmill doubles spring charge per stroke. |
 | Starwatch | Upgrade the Skyport or finish the orrery | Skyport levels increase output and load. Starwatch adds yield and unlocks the Bell with Skyport level three. |
 | Bell and branches | Rewind early, fund trade, add torque or run both branches | Cloudspire raises brass per turn. Tideforge adds 3 N·m per stage and a smaller yield bonus. Running lifts together increases reflected drag. |
 | Meridian | Complete four lifts and decide when to reset | A Bell reset earns +0.5 permanent production multiplier. Finishing Meridian earns +2 total and one sun. Future jobs require their base angle divided by the square root of (1 + 0.5 × suns). |
@@ -17,16 +17,16 @@ Torque is instantaneous. The spring stores seconds of assistance. Only brass is 
 
 ## Pacing evidence
 
-With no further winding after the opening, the first two saving periods fell from 23 and 26 seconds to 14 and 17. The wait before the windmill fell from 45 to 30 seconds on the serial route. Fitting a district gear early now automates one purchase, so the player can tend another site. One cancellable plan preserves the choice of which branch to fund. The plan spends only when fully affordable and survives saves. Offline progress is capped at eight hours.
+One cancellable plan buys a district lift when the full price is available. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
 
 | Scripted fresh run | Duration |
 | --- | --- |
-| Direct | 15:02 |
-| Extra workshop investment, Cloudspire first | 14:37 |
-| No assistance after starting | 15:46 |
-| Regular spring assistance | 13:57 |
-| Continuous winding at 5 Hz / 60 Hz | 13:43 / 13:41 |
-| Pointer route with disconnections | 15:14 |
+| Direct | 15:45 |
+| Extra workshop investment, Cloudspire first | 15:50 |
+| No assistance after starting | 16:20 |
+| Regular spring assistance | 14:28 |
+| Continuous winding at 5 Hz / 60 Hz | 14:14 / 14:11 |
+| Pointer route with disconnections | 16:01 |
 
 Reproduce with `tests/campaign.gd` and `tests/route.gd`. The scripts skip human reading time and camera travel. They measure selected strategies, not an optimal solution or a promised human completion time. The next useful human observations are whether the player can predict the effect of reconnecting a heavy load and whether a planned purchase feels safe to leave unattended.
 
@@ -36,21 +36,24 @@ These isolated lifts start from rest with the spring empty. For each row, `tests
 
 | Project | Best fixed pair (seconds) | Shift at load change (seconds) |
 | --- | ---: | ---: |
-| Windmill | 20.93 | 18.25 |
-| Observatory | 24.57 | 22.12 |
-| Tidal wheel | 30.57 | 26.52 |
-| Zodiac dial | 34.00 | 29.28 |
-| Eternal Sun | 43.57 | 37.88 |
+| Windmill | 28.62 | 24.98 |
+| Observatory | 33.70 | 30.33 |
+| Tidal wheel | 41.78 | 36.23 |
+| Zodiac dial | 45.75 | 39.40 |
+| Eternal Sun | 59.08 | 51.37 |
 
 ## Time versus production
 
 The main shaft earns brass per revolution. Overdrive can finish a light stage sooner while leaving fewer main shaft turns to fund the next lift. The gear badges show both consequences. The brass estimate counts gross production until the next load change or completion. It assumes no further input.
 
-The paired `stage_route` checks in `tests/campaign.gd` use the direct route, one initial turn over six seconds, assistance every five seconds and one-second steps. Both buy the next project immediately when funded. The quick route compares completion times on first fitting and at each load change.
+The three `stage_route` checks in `tests/campaign.gd` use the direct route, one initial turn over six seconds, assistance every five seconds and one-second steps. All buy the next project immediately when funded. The quick route compares completion times on first fitting and at each load change.
 
 | Strategy | Initial winding | Saving | Construction | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Keep reduction | 0:06 | 6:15 | 8:00 | 14:21 |
-| Pick the shortest stage | 0:06 | 7:56 | 6:40 | 14:42 |
+| Keep reduction | 0:06 | 4:37 | 10:10 | 14:53 |
+| Pick the shortest stage | 0:06 | 6:51 | 8:20 | 15:17 |
+| Reduction with maximum hand work while saving | 0:06 | 5:41 | 8:12 | 13:59 |
 
-On this route the shorter stages save 80 seconds of construction, but funding takes 101 seconds longer. Different orders, parallel lifts or another spring cadence change the tradeoff.
+The shorter stages save 110 seconds of construction, but funding takes 134 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 54 seconds overall. Its saving column includes time available to work the rim. Different orders, parallel lifts or another spring cadence change the tradeoff.
+
+Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:37. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.

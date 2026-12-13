@@ -82,6 +82,53 @@ func check_metal(city):
 	print("Metalwork | ",vertices," vertices | ",triangles," triangles | ",flat," degenerate")
 	assert(vertices>0 and triangles>0 and flat==0)
 
+# A rotating rim sweeps an annulus. Check both the dock and the fixed
+# clutch fork at the installed pose against each moving assembly's
+# radial and vertical extent. The central structure sits inside the bore.
+func check_rim(city, region: int):
+	var map = city.districts
+	var dock = map.docks[region]
+	var frame: Transform3D = dock.global_transform.affine_inverse()
+	var radius: float = city.RADII[region+3]
+	var carriage = city.carriage(region+3)
+	carriage.position = dock.position+Vector3.UP*city.RIM_Y
+	carriage.scale = Vector3(radius,1,radius)
+	carriage.get_node("Posts").scale.y = 2.35
+	var bands := []
+	for mesh in carriage.find_children("*","MeshInstance3D",true,false):
+		var faces: PackedVector3Array = (frame*mesh.global_transform)*mesh.mesh.get_faces()
+		var lower := INF
+		var upper := -INF
+		var inner := INF
+		var outer := 0.0
+		for v in faces:
+			lower = minf(lower,v.y)
+			upper = maxf(upper,v.y)
+		for i in range(0,faces.size(),3):
+			var span := bounds(faces.slice(i,i+3))
+			inner = minf(inner,span.x)
+			outer = maxf(outer,span.y)
+		bands.append([lower,upper,inner,outer])
+	assert(bands.size()>=2)
+	var checked := 0
+	for part in [dock,map.lines[region]]:
+		for item in part.find_children("*","MeshInstance3D",true,false):
+			if not item.is_visible_in_tree() or item.mesh is QuadMesh: continue
+			var faces: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+			for i in range(0,faces.size(),3):
+				var low := minf(faces[i].y,minf(faces[i+1].y,faces[i+2].y))
+				var high := maxf(faces[i].y,maxf(faces[i+1].y,faces[i+2].y))
+				for band in bands:
+					if high<band[0] or low>band[1]: continue
+					var poly := cut(cut(faces.slice(i,i+3),band[1],true),band[0],false)
+					if poly.is_empty(): continue
+					checked += 1
+					var span := bounds(poly)
+					assert(span.y<band[2] or span.x>band[3],str(region," rim intersects ",item.get_path()," at ",poly))
+	assert(checked>0)
+	carriage.free()
+	city.cranks.erase(region+3)
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -101,5 +148,6 @@ func run():
 		assert(rotor and rotor.is_visible_in_tree())
 		var gap := probe(dock,rotor)
 		assert(gap>=RADIAL_MARGIN and is_finite(gap))
-	print("PASS: swept windmill and waterwheel clearance")
+	for region in range(1,6): check_rim(game.island,region)
+	print("PASS: hand rims, windmill sails and tidal paddles clear their surroundings")
 	quit()
