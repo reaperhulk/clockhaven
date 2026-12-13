@@ -117,10 +117,13 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 # local shaft. The Zodiac face can also be seated by hand.
 const FLEET_RATIO := 12.0/72
 const TOW_START := 0.35
+const TOWER_RATIO := 12.0/24.0
+const TOWER_STOP := 0.55
 const TOW_STOP := 0.60
 const ZODIAC_RATIO := 12.0/60.0
 
 func dial_ratio(region: int) -> float:
+	if region==3: return TOWER_RATIO
 	if region==1: return WINDLASS_RATIO
 	if region==4: return FLEET_RATIO
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
@@ -132,6 +135,9 @@ func dial_remaining(region := 2) -> float:
 		if projects[0]!=2 or not jobs.has(4) or progress(4)<HAND_LIMIT-1e-8: return 0
 		var stop: float = jobs[4].get("handoff",0.0)
 		return maxf(0,jobs[4].left-stop) if stop>0 else 0.0
+	if region==3:
+		if projects[2]!=1 or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
+		return maxf(0,jobs[6].left-jobs[6].angle*(1.0-TOWER_STOP))
 	if region==4:
 		if projects[3]!=3 or phase_index(7)!=1: return 0
 		return maxf(0,jobs[7].left-jobs[7].angle*(1.0-TOW_STOP))

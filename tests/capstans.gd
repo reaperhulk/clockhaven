@@ -1,0 +1,172 @@
+extends "res://tests/bench.gd"
+## Either blue crank can back-drive the ten wheels on the gate deck.
+## Measure rendered joint transforms independently of the input map.
+const Inspection = preload("res://tests/inspection.gd")
+var wheels := {}
+var peak_phase := 0.0
+
+func check_mesh():
+	for row in [-1,1]:
+		for i in range(-2,2):
+			var a: Node3D = wheels[Vector2i(row,i)]
+			var b: Node3D = wheels[Vector2i(row,i+1)]
+			var span := b.global_position-a.global_position
+			assert(absf(span.length()-Vector2(1.64,0.52).length()/2)<0.00001)
+			var contact := 24*(2*atan2(span.x,span.z)+PI-a.rotation.y-b.rotation.y)
+			peak_phase = maxf(peak_phase,absf(angle_difference(contact,PI)))
+	assert(peak_phase<0.0001)
+
+func check_deployment(dock: Node3D):
+	var s = game.state
+	var layer = game.island.districts.lifts[3][1]
+	for j in range(121,251):
+		s.jobs[6].left = s.jobs[6].angle*(1-j/1000.0)
+		game._process(0)
+		var t := maxf(0.001,smoothstep(0.12,0.25,j/1000.0))
+		for wheel in wheels.values():
+			var center := dock.to_local(wheel.global_position)
+			assert(absf(center.y-(0.467+t*0.083))<0.00001)
+			assert(absf(wheel.global_basis.y.length()-t)<0.00001)
+		check_mesh()
+		assert(game.dial_ready()==(j==250))
+	assert(layer[0].visible)
+	assert(not game.island.cranks[6].get_node("Posts").visible)
+
+func check_picks():
+	var s = game.state
+	var hints := 0
+	var views := 0
+	var hits := 0
+	var error := 0.0
+	for step in 6:
+		s.shafts[2] = step*TAU/3
+		for prog in [0.26,0.38,0.51]:
+			s.jobs[6].left = s.jobs[6].angle*(1-prog)
+			game._process(0)
+			check_mesh()
+			for pitch in [0.28,0.35,0.48,0.58,0.85,1.09]:
+				game.pitch = pitch
+				for degrees in range(-180,180,5):
+					game.yaw = deg_to_rad(degrees)
+					game.update_camera()
+					views += 1
+					var hint: bool = game.crank_blocked()
+					if hint: hints += 1
+					for row in [-1,1]:
+						var wheel: Node3D = wheels[Vector2i(row,0)]
+						var tip := wheel.to_global(Vector3(0,0.33,0.302))
+						var pin: Vector2 = game.screen_point(tip)
+						error = maxf(error,pin.distance_to(game.dial_mark(0,row)))
+						var clear: bool = game.crank_clear(row)
+						if not hint and row==game.visible_crank():
+							assert(clear)
+							var ray: Vector3 = game.camera.basis.z
+							assert(not Inspection.obscured(game.island,tip+ray*32,tip+ray*0.01))
+						assert(pin.y>105 and pin.y<705)
+						if clear:
+							button(pin,true)
+							assert(game.turning_dial and game.crank_row==row)
+							assert(game.dial_mark().distance_to(pin)<0.001)
+							hits += 1
+							button(pin,false)
+						else:
+							assert(not game.crank_at(pin))
+	assert(error<0.001 and views==7776 and hints<views*0.05)
+	print("Cranks | ",views," views, ",hints," orbit hints, ",hits," pickups, peak error ",error," px")
+
+func check_strokes():
+	var s = game.state
+	game.pitch = 0.85
+	game.yaw = 0.45
+	game.update_camera()
+	for row in [-1,1]:
+		s.jobs[6].left = s.jobs[6].angle*0.75
+		game._process(0)
+		var motor: float = s.output_angle
+		var cash: float = s.brass
+		var initial: float = s.shafts[2]
+		var at: Vector2 = game.dial_mark(0,row)
+		button(at,true)
+		assert(game.crank_row==row)
+		# Use the original pickup as reference. Deriving every next
+		# pointer from the last rendered pose would accumulate rounding.
+		var center: Vector2 = game.dial_center()
+		var radius: Vector2 = game.dial_vector(at)
+		for j in 29:
+			var p := center+radius.rotated(0.12*(j+1))*Vector2(1,sin(game.pitch))
+			move(p)
+			if j==0: assert(s.brass==cash and s.output_angle==motor)
+			game._process(1.0/60)
+			check_mesh()
+			if j<28:
+				assert(s.couplings[2]==0 and game.crank_row==row)
+				assert(game.dial_mark().distance_to(p)<0.002)
+				assert(absf(s.shafts[2]-initial-0.24*(j+1))<0.0001)
+			if j==5:
+				var old: float = s.progress(6)
+				move(game.dial_mark(-0.3))
+				move(p)
+				assert(is_equal_approx(old,s.progress(6)))
+		button(game.dial_mark(),false)
+		assert(s.progress(6)>=0.55 and s.progress(6)<0.56 and s.couplings[2]==1)
+		assert(not game.crank_row and not game.dial_ready())
+
+func check_motion():
+	var s = game.state
+	var prior := {}
+	var speeds := {}
+	var last_speed := 0.0
+	var peak_accel := 0.0
+	var dt := 1.0/60
+	for frame in 180:
+		if frame==25: s.wind()
+		if frame==55: s.shift(true)
+		if frame==95: assert(s.uncouple(3))
+		if frame==121: assert(s.fit(3,2))
+		var before: float = s.shafts[2]
+		game._process(dt)
+		var speed: float = (s.shafts[2]-before)/dt
+		check_mesh()
+		for key in wheels:
+			var angle: float = wheels[key].rotation.y
+			var ratio := 0.5 if absi(key.y)==1 else -0.5
+			if frame:
+				var measured := angle_difference(prior[key],angle)/dt
+				assert(absf(measured-speed*ratio)<0.0001)
+				if frame>1:
+					var residual := measured-float(speeds[key])-(speed-last_speed)*ratio
+					peak_accel = maxf(peak_accel,absf(residual)/dt)
+				speeds[key] = measured
+			prior[key] = angle
+		last_speed = speed
+	assert(peak_accel<0.012)
+	print("Cranks | peak tooth phase ",peak_phase," rad, peak acceleration error ",peak_accel," rad/s²")
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.levels = [4,3,3,1]
+	s.projects = [3,3,1,0,0]
+	s.couplings[2] = 1
+	s.muted = true
+	s.brass = 100000
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.fly_to(3)
+	settle()
+	game._process(0.01)
+	var dock: Node3D = game.island.districts.docks[3]
+	assert(s.invest(3,1))
+	for row in [-1,1]:
+		for j in range(-2,3):
+			wheels[Vector2i(row,j)] = dock.find_child("Tide_%d_%d"%[row,j],true,false)
+	check_deployment(dock)
+	check_picks()
+	check_strokes()
+	check_motion()
+	print("PASS: twin cranks, gear phase, visible handles, manual strokes and powered motion")
+	quit()

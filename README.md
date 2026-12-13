@@ -70,6 +70,8 @@ After you seat a planned district rim, the footer estimates when the motor will 
 
 A district project shows its price and the percentage increase in brass per output turn at your current upgrade levels. This excludes speed changes and future purchases. On projects with two stages the pair estimates name the first stage.
 
+At Tideforge, turn either blue crank clockwise from 25% to 55% of the Lift towers build. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
+
 At Sunwheel, fit the Windmill and use the outer rim to seat its foundation. Once the tower is funded and at least 25% built, turn the teal collar clockwise. Its 36 teeth turn once for every three revolutions of the local shaft. Reverse to feel the ratchet, release to return control to the connected motor, or reach the gold ring to shift the load to the sails at 40%. If you disconnected the drive, refit a pair to resume.
 
 The windmill, observatory, tidal wheel, trade fleet, zodiac dial and Eternal Sun change load partway through construction. The footer shows live drum RPM and load torque. **Stay** and **Shift** compare seconds to finish the current stage. **Mint** shows total brass the kingdom will produce during that time, including any brass a planned purchase will spend. Reduction gives the main shaft more turns for the same drum travel, which can fund the next project sooner. The predictions include acceleration, spring expiry, competing jobs and automatic purchases. **Fit** shows construction time assuming an immediate start, excluding time spent saving brass. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
@@ -140,6 +142,14 @@ Run `godot --headless -s tests/overlap.gd` to line up the Skyport handwheel with
 Run `godot --headless -s tests/crossing.gd` to sweep 610 camera paths across the two workshop approaches. Run `CROSSING_FILM=/tmp/crossing godot --audio-driver Dummy -s tests/crossing.gd` to capture a 30 fps drag across the Brassworks. The eight pairs of guide screenshots compare a fixed camera with and without the mint silhouette. It should only appear where a building hides the part.
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
+
+Run `godot --headless -s tests/capstans.gd` to check the lift train from 7,776 views and verify phase, speed and acceleration across shifts and disconnection. For a rendered check, capture a two-crank stroke at 24 fps. The tracker uses NumPy and Pillow to measure the eight spokes on each front copper gear. It compares their angles to the shaft over the 160 frames after the bearings seat.
+
+```sh
+export CAPTURE_DIR="$(mktemp -d)"
+godot --resolution 1280x800 --fixed-fps 24 --audio-driver Dummy -s tests/capstan_motion.gd
+python3 tools/check_capstans.py "$CAPTURE_DIR"
+```
 
 To measure the Windmill through a spring boost and two main gear changes, run the following with NumPy and Pillow. The tracker subtracts the stationary roof and measures rotation from the six repeating blades. It checks phase and speed over five frame intervals.
 

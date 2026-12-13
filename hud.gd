@@ -417,7 +417,7 @@ func fittings(s, times: Vector2):
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
 
-	if game.dial_ready() and not game.connected_drag: dial_guide()
+	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 
 func stages(s, region: int):
 	var id := region+3
@@ -785,6 +785,11 @@ func world():
 				action = "Turn the collar"
 				mark = "blue key"
 				help = "Turn the teal collar clockwise to finish the tower"
+			elif game.region==3:
+				drive = "Tower"
+				action = "Crank the lift"
+				mark = "crank"
+				help = "Turn either blue crank clockwise to raise the towers"
 			elif game.region==4:
 				drive = "Fleet"
 				action = "Tow the mast"
@@ -797,6 +802,8 @@ func world():
 			if game.turning_dial:
 				goal = job_status(k+4)+"   •   "+drive+" drive"
 				help = "Bring the "+mark+" to the gold ring"
+			elif game.crank_blocked():
+				help = "Orbit higher to see the cranks   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k]:
 				help = action+"   •   Refit gears to resume"
 		if game.winding_hub:

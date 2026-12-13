@@ -11,6 +11,7 @@ var night := 0.0
 var sun := DirectionalLight3D.new()
 var map_light := DirectionalLight3D.new()
 var route := []
+const Outer = preload("res://outer.gd")
 const Districts = preload("res://archipelago.gd")
 var automatic := true
 var inspecting := false
@@ -210,6 +211,7 @@ var seating := -1
 var turning_rim := 0
 var rim_takeover := false
 var turning_dial := false
+var crank_row := 0
 var ratchet_slack := 0.0
 var pulling_paddle := false
 var rim_angle := 0.0
@@ -258,14 +260,57 @@ func windlass_key() -> int:
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
 
 func dial_height(travel := 0.0) -> float:
+	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
 	if region==4: return island.districts.outer.mast_height(tow_mast())-island.districts.outer.GRIP_DROP
 	return 1.535+0.325*dial_scale_at(travel) if region==5 else 2.17
 
+func crank_clear(row: int) -> bool:
+	var dock: Node3D = island.districts.docks[3]
+	var grip := dock.to_global(Vector3(0,Outer.CRANK_FACE,Outer.CRANK_Z*row))
+	var ray := camera.basis.z
+	var center: Vector3 = state.PLOTS[3]
+	var along := Vector2(ray.x,ray.z)
+	var offset := Vector2(center.x-grip.x,center.z-grip.z)
+	var depth := offset.dot(along)/along.length_squared()
+	if depth>0 and (offset-depth*along).length()<2.27 and grip.y+ray.y*depth<center.y+9.95:
+		return false
+	# The rear towers rise first. They can overlap a crank when
+	# viewed side-on, or across the deck at shallow pitch.
+	for side in [-1,1]:
+		var tower := dock.to_global(Vector3(Outer.TOWER_X*side,4.12,-Outer.TOWER_Z))
+		offset = Vector2(tower.x-grip.x,tower.z-grip.z)
+		depth = offset.dot(along)/along.length_squared()
+		if depth>0 and (offset-depth*along).length()<0.75 and grip.y+ray.y*depth<tower.y+0.3:
+			return false
+	# Use the swept disc so the guide never flickers between passing blades.
+	if ray.z < -0.001:
+		var mill: Node3D = island.districts.docks[1]
+		var rotor := mill.to_global(Vector3(0,Districts.SAIL_HEIGHT,1.145))
+		var distance := (rotor.z-grip.z)/ray.z
+		if distance>0 and (grip+distance*ray).distance_to(rotor)<2.33:
+			return false
+	return true
+
+func visible_crank() -> int:
+	var near_row := 1 if cos(yaw)>=0 else -1
+	return near_row if crank_clear(near_row) else -near_row
+
+func crank_blocked() -> bool:
+	return region==3 and not crank_row and not crank_clear(-1) and not crank_clear(1)
+
+func dial_axis(travel := 0.0, row := 0) -> Vector3:
+	var p := Vector3.UP*dial_height(travel)
+	if region==3:
+		if not row: row = crank_row if crank_row else visible_crank()
+		p.z = Outer.CRANK_Z*row
+	return p
+
 func dial_center() -> Vector2:
-	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height()))
+	return screen_point(island.districts.docks[region].to_global(dial_axis()))
 
 func dial_arm(travel := 0.0) -> float:
+	if region==3: return Outer.CRANK_ARM
 	if region==1: return Districts.WINDLASS_ARM
 	if region==4: return 2.43
 	# The folded corners of the 0.16-wide index lie on a 1.93 radius.
@@ -274,24 +319,31 @@ func dial_arm(travel := 0.0) -> float:
 func dial_radius() -> float:
 	return dial_arm()*island.districts.docks[region].scale.x*800.0/zoom
 
-func dial_mark(travel := 0.0) -> Vector2:
+func dial_mark(travel := 0.0, row := 0) -> Vector2:
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
 	if region==1: angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if region==4: angle+=tow_mast()*TAU/3
 	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
-	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height(travel)+arm))
+	return screen_point(island.districts.docks[region].to_global(dial_axis(travel,row)+arm))
 
 func dial_vector(p: Vector2) -> Vector2:
 	return (p-dial_center())/Vector2(1.0,sin(pitch))
 
 # The visible handle sits in front of the gearbox in some camera views.
+func crank_at(p: Vector2) -> int:
+	for row in [-1,1]:
+		if p.distance_to(dial_mark(0,row))<=18 and crank_clear(row): return row
+	return 0
+
 func on_dial_handle(p: Vector2) -> bool:
-	if region not in [1,4] or not dial_ready(): return false
+	if region not in [1,3,4] or not dial_ready(): return false
+	if region==3: return crank_at(p)!=0
 	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
 	return p.distance_to(dial_mark())<=radius
 
 func on_dial(p: Vector2) -> bool:
 	if not dial_ready(): return false
+	if region==3: return crank_at(p)!=0
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
@@ -504,6 +556,7 @@ func abort_drag():
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	turning_dial = false
+	crank_row = 0
 	ratchet_slack = 0.0
 	pulling_paddle = false
 	releasing = false
@@ -1304,6 +1357,7 @@ func _input(event):
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
 							turning_dial = dial
+							if region==3 and dial: crank_row = crank_at(start)
 							pulling_paddle = paddle
 							turning_rim = region
 							rim_takeover = state.hand_start(region)>0

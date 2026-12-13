@@ -74,6 +74,73 @@ func drive_well(map,dock,region: int,paint: String):
 			c.box(dock,Vector3(side*1.1,0.095,-1.56),Vector3(0.105,0.02,0.62),GOLD)
 	seat.attach(dock,c.metal)
 
+const TIDE_AXIS := 0.55
+const CRANK_FACE := TIDE_AXIS+0.33
+const CRANK_ARM := 0.302
+const CRANK_Z := 1.64
+const TOWER_X := 1.64
+const TOWER_Z := 1.12
+
+func capstan(c, wheel):
+	var crank := Metal.new(true)
+	crank.ring(0.105,0.342,0.125,0.038,Color(BLUE),48)
+	crank.ring(0.316,0.347,0.152,0.016,c.EDGE,48)
+	crank.ring(0.05,0.113,0.133,0.054,c.BRASS,24)
+	for tick in range(1,12):
+		crank.bar(tick*TAU/12,0.185 if tick%3==0 else 0.242,0.307,0.022,0.151,0.014,c.BRASS)
+	crank.bar(0,0.079,0.323,0.094,0.176,0.032,c.COPPER)
+	var first := crank.vertices.size()
+	crank.ring(0,0.061,0.244,0.104,Color(ICE),16)
+	crank.ring(0,0.077,0.304,0.016,c.EDGE,16)
+	crank.ring(0,0.049,0.321,0.018,Color(ICE),16)
+	for i in range(first,crank.vertices.size()): crank.vertices[i].z += CRANK_ARM
+	crank.attach(wheel,c.metal)
+
+func lift_towers(map,dock):
+	var c = map.city
+	var towers = map.tier(dock,3)
+	# The two trains seat at the same elevation above the floodgate rails.
+	# Their faces only emerge after all ten bearings are at full height.
+	var journal := TIDE_AXIS-0.083
+	var radius := Vector2(TOWER_X,CRANK_Z-TOWER_Z).length()*0.25
+	var train = map.operation(towers,0,UP*journal,Vector3(1,0,1),0.12,State.HAND_LIMIT)
+	for row in [-1,1]:
+		var driver := Vector3(0,0,CRANK_Z*row)
+		for i in range(-2,3):
+			var bearing := driver.lerp(Vector3(signi(i)*TOWER_X,0,TOWER_Z*row),absf(i)*0.5)
+			var foot := 0.085 if absi(i)==2 else (0.275 if i else 0.255)
+			var stand = map.operation(towers,0,bearing+UP*foot,Vector3(1,0,1),0,0.12)
+			var h := journal-foot
+			c.drum(stand,UP*h/2,0.204,h,NIGHT,0.14,16)
+			c.drum(stand,UP*0.032,0.209,0.064,GOLD,-1,16)
+			c.drum(stand,UP*(h-0.028),0.156,0.056,GOLD,-1,16)
+			var idler := absi(i)==1
+			var offset: Vector3 = bearing-driver
+			var phase: float = c.mesh_phase(atan2(offset.x,offset.z),0,24,24) if idler else 0.0
+			# Raise the axle from the top of its journal. Scaling about
+			# the final wheel center would leave a gap on the first frame.
+			var axis := bearing+UP*(TIDE_AXIS-journal)
+			var ratio := State.TOWER_RATIO if idler else -State.TOWER_RATIO
+			var wheel = c.gear(train,axis,radius,24,false,ratio,phase,c.COPPER if idler else c.BRASS,true)
+			wheel.name = "Tide_%d_%d"%[row,i]
+			c.gears.back().append(2)
+			if i==0:
+				capstan(c,wheel)
+			if absi(i)==2:
+				c.drum(train,axis+UP*0.141,0.226,0.026,GOLD,-1,16)
+	for side in [-1,1]:
+		for row in [-1,1]:
+			var n: int = int(row>0)*2+int(side<0)
+			var start := 0.25+n*0.15
+			var keep = map.operation(towers,0,Vector3(side*TOWER_X,TIDE_AXIS+0.154,row*TOWER_Z),Vector3(1,0,1),start,start+0.30)
+			c.drum(keep,UP*0.26,0.302,0.52,NIGHT,0.375,8)
+			c.drum(keep,UP*1.28,0.375,1.52,NIGHT,0.33,8)
+			for flute in 8:
+				c.drum(keep,c.ring_point(flute*PI/4,0.321,0.30),0.028,0.42,GOLD,-1,6)
+			for h in [0.055,0.56,1.82,2.04]: c.drum(keep,UP*h,0.335 if h<0.1 else 0.411,0.1,GOLD,-1,8)
+			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.371,1.18),0.047,0.85,ICE,-1,6)
+			c.spire(keep,UP*2.09,0.43,0.33)
+
 func forge(map,dock):
 	var c = map.city
 	var floor_node = map.tier(dock,3)
@@ -97,14 +164,7 @@ func forge(map,dock):
 		for side in [-1,1]:
 			c.box(gate,Vector3(side*1.11,0.26,0),Vector3(0.13,0.22,0.6),GOLD)
 			c.box(gate,Vector3(side*0.79,0.16,0),Vector3(0.052,0.02,0.6),ICE)
-	var towers = map.tier(dock,3)
-	for side in [-1,1]:
-		for row in [-1,1]:
-			var keep = map.row(towers,Vector3(side*1.64,0.085,row*0.98),towers.get_child_count(),4)
-			c.drum(keep,UP*1.29,0.42,2.58,NIGHT,0.33,8)
-			for h in [0.25,1.17,2.42,2.65]: c.drum(keep,UP*h,0.435,0.1,GOLD,-1,8)
-			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.371,1.81),0.047,0.85,ICE,-1,6)
-			c.spire(keep,UP*2.7,0.43,0.33)
+	lift_towers(map,dock)
 	var stage = map.tier(dock,3)
 	for side in [-1,1]:
 		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.60)
