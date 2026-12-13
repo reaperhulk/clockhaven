@@ -322,6 +322,11 @@ func notice_area() -> Rect2:
 		return area
 	return Rect2()
 
+# Keep the same progress scale before and after the motor takes over.
+func hand_percent(id: int) -> int:
+	var s = game.state
+	return floori(100*s.SEAT_LIMIT*s.seated[id]/s.seat_limit(id)+0.000001)
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -463,19 +468,23 @@ func world():
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
 		help = "Starts when funded   •   0 to cancel"
 		if s.can_seat(id):
-			help = "Turn the fitted gear clockwise   •   %s %d%%" % [["Spindle","Shaft","Shaft","Crown"][id],floori(100*s.seated[id]/s.seat_limit(id))]
-			if id==2 and s.levels[2]: help = "Turn copper clockwise to raise the airship   •   %d%%" % floori(100*s.seated[id]/s.seat_limit(id))
-			if id==1 and s.levels[1]: help = "Turn copper clockwise   •   16 → 20 teeth   •   %d%% seated" % floori(100*s.seated[id]/s.seat_limit(id))
+			var part: String = ["spindle","shaft","shaft","crown"][id]
+			if id==2 and s.levels[2]: part = "copper wheel"
+			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
+			if id==1 and s.levels[1]: help = "Lift %d%%   •   Turn copper clockwise   •   16 → 20 teeth" % hand_percent(id)
 		elif s.seated[id]>0:
-			help = "Gear seated   •   Starts when funded   •   0 to cancel"
+			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
 	if s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
-			var verb := "start" if s.brass>=s.cost(2) else "plan"
-			goal = "Airship lift   •   %d brass   •   %d%% turned" % [s.cost(2),floori(100*s.seated[2]/s.seat_limit(2))]
-			help = "Turn clockwise to %s the lift   •   Release to hold" % verb
+			var stop := roundi(100*s.SEAT_LIMIT)
+			var action := "pay" if s.brass>=s.cost(2) else "queue"
+			goal = "Airship lift   %d%%   •   %d brass" % [hand_percent(2),s.cost(2)]
+			help = "Turn clockwise to %d%% to %s   •   Release to hold" % [stop,action]
 			socket_guide(s,2)
+		elif s.seated[2]>0 and s.jobs.is_empty():
+			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
 		elif s.levels[2]<3 and s.jobs.is_empty():
 			help = "Turn the copper wheel on the Skyport roof to raise the airship"
 	if game.placing:
@@ -548,7 +557,7 @@ func world():
 
 func job_status(id: int) -> String:
 	var s = game.state
-	return "%s   %d%%" % [s.job_name(id),floori(s.progress(id)*100)]
+	return "%s   %d%%" % [s.job_name(id),floori(s.progress(id)*100+0.000001)]
 
 func display_menu():
 	hits.clear()

@@ -45,4 +45,41 @@ func run():
 	assert(means.min()>10 and means.max()-means.min()<3.0)
 	assert(not game.sun.visible and not game.sun.shadow_enabled and game.map_light.visible)
 	print("PASS: continuous lighting across both zoom thresholds")
+	await check_sky()
 	quit()
+
+# The aurora repeats once per TAU / 0.012 seconds. Test an interval
+# spanning the seam and a complete period, excluding independent stars.
+func sky_frame(seconds: float) -> Image:
+	RenderingServer.global_shader_parameter_set("world_time",seconds)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+
+func check_sky():
+	game.island.hide()
+	var sky = game.backdrop
+	sky.set_twilight(0)
+	assert(not sky.stars.visible)
+	var day := await sky_frame(0)
+	assert(day.get_pixel(20,20).b+0.07<day.get_pixel(20,day.get_height()-20).b)
+	sky.set_twilight(1)
+	assert(sky.stars.visible)
+	var stars := await sky_frame(0)
+	sky.stars.hide()
+	var base := await sky_frame(0)
+	var sparkle := base.compute_image_metrics(stars,false)
+	assert(sparkle.max>80 and sparkle.mean<1.0)
+	var shifted := await sky_frame(1.0)
+	var motion := base.compute_image_metrics(shifted,false)
+	assert(motion.mean>1.0)
+	const PERIOD := TAU/0.012
+	var before := await sky_frame(PERIOD-1.0/120)
+	var after := await sky_frame(PERIOD+1.0/120)
+	var seam := before.compute_image_metrics(after,false)
+	var repeat_frame := await sky_frame(PERIOD)
+	var drift := base.compute_image_metrics(repeat_frame,false)
+	print("Sky seam ",seam," period drift ",drift," motion ",motion)
+	assert(seam.max<=5 and seam.mean<0.15)
+	assert(drift.max<=2 and drift.mean<0.01)
+	print("PASS: daylight gradient, starlight and continuous aurora wrap")

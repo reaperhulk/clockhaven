@@ -6,8 +6,7 @@ var hud := preload("res://hud.gd").new()
 var camera := Camera3D.new()
 var yaw := 0.0
 var zoom := 14.0
-var sky := ShaderMaterial.new()
-var backdrop := MeshInstance3D.new()
+var backdrop := preload("res://sky.gd").new()
 var night := 0.0
 var sun := DirectionalLight3D.new()
 var map_light := DirectionalLight3D.new()
@@ -85,12 +84,6 @@ func _ready():
 	rim.light_energy = 0.39
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
-	backdrop.mesh = QuadMesh.new()
-	backdrop.mesh.size = Vector2(68,42)
-	backdrop.position.z = -55
-	sky.shader = preload("res://dusk.gdshader")
-	backdrop.material_override = sky
-	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(backdrop)
 	for i in 4:
 		var sound := AudioStreamPlayer.new()
@@ -634,7 +627,7 @@ func rewind_step(delta: float):
 		island.populate(state)
 		island.tick(0,state)
 		night = 0
-		sky.set_shader_parameter("twilight",night)
+		backdrop.set_twilight(night)
 		automatic = true
 		reset_view()
 		update_camera()
@@ -651,7 +644,7 @@ func _process(delta):
 	if next != night:
 		night = next
 		update_light()
-		sky.set_shader_parameter("twilight",night)
+		backdrop.set_twilight(night)
 	if opening_origin<0 and flight and flight.is_running(): update_camera()
 	overlay.position.y = 6 if display.opened else 617
 	if automatic and (not is_equal_approx(zoom,overview()) or not focus.is_equal_approx(center_point())):
