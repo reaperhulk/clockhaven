@@ -28,7 +28,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Drag away from the winding gear to orbit, right-drag to pan, and scroll, pinch or press **+ / −** to zoom. Press **R** to return to the overview.
-- Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Your selection is saved in `user://display.cfg`.
+- Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Choose **Edge smoothing** to request Off, 2× or 4× MSAA. The default is 4×. Drivers may use the same sample count for 2× and 4×. Smoothing applies to the 3D world and leaves text at native resolution. Both settings are saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
 - The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead. Each sun also permanently reduces the number of turns required for future projects.
 
@@ -38,7 +38,7 @@ The game saves every five seconds and after purchases. It grants up to eight hou
 
 Press **F3** or **P** during play or a tour to toggle the performance overlay. If macOS uses F3 for Mission Control, try **Fn + F3** or **P**.
 
-The overlay updates five times per second using up to 240 completed frame intervals. It shows the latest interval, average FPS, median and p95 frame times, VSync status, draw calls and primitive count. The graph runs from oldest to newest with guides at 8.33 ms (120 Hz) and 16.67 ms (60 Hz). Live measurements include presentation waits. The standalone benchmark requests VSync off. Hiding the overlay stops sampling.
+Changing resolution or smoothing clears the graph so the readings reflect the new workload. The overlay updates five times per second using up to 240 completed frame intervals. It shows the latest interval, average FPS, median and p95 frame times, resolution, MSAA setting, VSync status, draw calls and primitive count. The graph runs from oldest to newest with guides at 8.33 ms (120 Hz) and 16.67 ms (60 Hz). Live measurements include presentation waits. The standalone benchmark requests VSync off. Hiding the overlay stops sampling.
 
 ## Sky districts
 
@@ -115,7 +115,7 @@ CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --aud
 
 [Godot Engine](https://godotengine.org/license/) and [third-party notices](https://github.com/godotengine/godot/blob/4.6.3-stable/COPYRIGHT.txt). Liberation Serif is distributed under the [SIL Open Font License](fonts/LICENSE.txt).
 
-To repeat the CI rendering comparison, append `--profile-render` after `--benchmark`. After the three animated workloads, Clockhaven holds the final pose steady. It measures the full scene, then disables surface grain, the sky and 3D multisampling individually, then draws the HUD alone. A second pass reverses the order. Each mode gets 10 warmup frames and 30 measured frames. The console and `render.json` include both passes. Compare each mode with the full scene on that pass and check whether both passes agree. The diagnostic leaves normal display settings untouched.
+To repeat the CI rendering comparison, append `--profile-render` after `--benchmark`. After the three animated workloads, Clockhaven holds the final pose steady. It measures the full scene, then tests removing grain, hiding the sky, requesting 2× MSAA, disabling MSAA and finally drawing the HUD alone. A second pass reverses the order. Each mode gets 10 warmup frames and 30 measured frames. The console and `render.json` include both passes. Compare each mode with the full scene on that pass and check whether both passes agree. The diagnostic leaves normal display settings untouched.
 
 ## Measuring visible gear motion
 

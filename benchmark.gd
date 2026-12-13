@@ -79,11 +79,15 @@ static func measure(game, warmup := 30, frames := 120):
 static func profile(game, frames: int, warmup: int) -> Dictionary:
 	var window: Window = game.get_tree().root
 	var original := window.msaa_3d
-	var modes := ["full","no_grain","no_sky","no_msaa","hud_only"]
+	var modes := ["full","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
+	var reference := PackedByteArray()
 	var runs := []
 	for sweep in 2:
 		for mode in modes:
-			window.msaa_3d = Viewport.MSAA_DISABLED if mode=="no_msaa" else original
+			match mode:
+				"no_msaa": window.msaa_3d = Viewport.MSAA_DISABLED
+				"msaa_2x": window.msaa_3d = Viewport.MSAA_2X
+				_: window.msaa_3d = original
 			game.backdrop.visible = mode not in ["no_sky","hud_only"]
 			game.island.visible = mode!="hud_only"
 			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
@@ -102,6 +106,12 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 				"p95_ms":samples[ceili(0.95*frames)-1],
 				"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 			}
+			# Read back after the timed block. Some drivers round a 2x
+			# request up to 4x, yielding the same pixels at both settings.
+			if mode in ["full","msaa_2x","no_msaa"]:
+				var pixels := window.get_texture().get_image().get_data()
+				if reference.is_empty(): reference = pixels
+				row.matches_reference = pixels==reference
 			runs.append(row)
 			print("profile ",JSON.stringify(row))
 		modes.reverse()

@@ -292,20 +292,26 @@ func job_status(id: int) -> String:
 func display_menu():
 	hits.clear()
 	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
-	panel(380,169,520,530,INK,EDGE,22)
-	label(380,229,"Display",34,GOLD,true,520)
+	panel(380,106,520,593,INK,EDGE,22)
+	label(380,166,"Display",34,GOLD,true,520)
 	var d = game.display
 	var size: Vector2i = get_window().size
-	label(380,268,"Window   %d × %d pixels    •    HiDPI" % [size.x,size.y],17,WHITE,false,520)
+	label(380,205,"Window   %d × %d pixels    •    HiDPI" % [size.x,size.y],17,WHITE,false,520)
 	for i in d.SIZES.size():
 		var option: Vector2i = d.SIZES[i]
 		var x: int = 414+232*(i%2)
-		var y := 296+60*floori(i/2.0)
+		var y := 233+60*floori(i/2.0)
 		var fits: bool = d.fits(option)
 		panel(x,y,219,48,PANEL,MINT if size==option else EDGE,12,"size"+str(i) if fits else "size_off")
 		label(x,y+31,"%d × %d" % [option.x,option.y],17,WHITE if fits else FAINT.darkened(0.43),false,219)
-	panel(414,478,451,48,PANEL,EDGE,12,"size"+str(d.SIZES.size()))
-	label(414,509,"Native fullscreen   [F11]",17,WHITE,false,451)
+	panel(414,415,451,48,PANEL,EDGE,12,"size"+str(d.SIZES.size()))
+	label(414,446,"Native fullscreen   [F11]",17,WHITE,false,451)
+	label(414,507,"Edge smoothing",17,WHITE)
+	for i in 3:
+		var active: bool = get_window().msaa_3d==d.SAMPLES[i]
+		var x := 568+i*101
+		panel(x,478,95,46,PANEL,MINT if active else EDGE,12,"aa"+str(i))
+		label(x,507,["Off","2×","4×"][i],17,MINT if active else WHITE,false,95)
 	panel(414,542,451,46,PANEL,GOLD,12,"playtest")
 	label(414,571,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,451)
 	label(414,611,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)

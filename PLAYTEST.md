@@ -1,4 +1,4 @@
-# Clockhaven 0.8.3 playtest
+# Clockhaven 0.8.4 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -9,3 +9,5 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 5. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
 
 Please capture the Display panel with your times. If motion catches or teeth appear to slip, include the location and camera angle. **P** toggles frame timings. Your answers and measurements stay local until you share them.
+
+At your usual resolution, press **P** in the finished kingdom. Try **Display → Edge smoothing** at 4× and Off. Close the menu and let the graph fill for each. Do you see shimmering teeth or lose smooth motion? Include the resolution and the median and p95 frame times for each setting.

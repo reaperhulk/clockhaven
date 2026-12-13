@@ -19,6 +19,7 @@ var draws := 0
 var primitives := 0
 
 func _ready():
+	get_window().size_changed.connect(reset_history)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	position = Vector2(25, 617)
 	size = Vector2(800, 86)
@@ -29,11 +30,15 @@ func toggle():
 		RenderingServer.frame_post_draw.disconnect(sample)
 		hide()
 	else:
-		intervals.clear()
-		last_us = 0
-		refresh_us = 0
+		reset_history()
 		RenderingServer.frame_post_draw.connect(sample)
 		show()
+
+func reset_history():
+	intervals.clear()
+	last_us = 0
+	refresh_us = 0
+	queue_redraw()
 
 func sample():
 	# Frame intervals include presentation waits and stalls, even if Godot
@@ -90,7 +95,10 @@ func _draw():
 	label(326,49,str(draws),CREAM,17)
 	label(398,24,"Primitives",MUTED)
 	label(398,49,str(primitives),CREAM,17)
-	label(16,72,"Last %.2f ms    •    VSync %s    •    Samples %d    •    F3 / P to hide" % [latest_ms,sync,intervals.size()],MUTED,13)
+	var window := get_window()
+	var aa: String = ["off","2×","4×","8×"][window.msaa_3d]
+	label(16,72,"%d×%d   •   MSAA %s   •   VSync %s   •   Last %.2f ms   •   %d frames" % [
+		window.size.x,window.size.y,aa,sync,latest_ms,intervals.size()],MUTED,13)
 	draw_rect(GRAPH,Color("112d3c"))
 	var limit := maxf(20.0,intervals.max()*1.1)
 	for hz in [60,120]:

@@ -23,7 +23,7 @@ print("\nWall-clock frame intervals on the hosted runner. Hardware and schedulin
 
 if "profile" in data:
     profile = data["profile"]
-    modes = ["full", "no_grain", "no_sky", "no_msaa", "hud_only"]
+    modes = ["full", "no_grain", "no_sky", "msaa_2x", "no_msaa", "hud_only"]
     rows = profile["runs"]
     if [row["mode"] for row in rows] != modes + modes[::-1]:
         raise ValueError("Incomplete render comparison")
@@ -35,7 +35,9 @@ if "profile" in data:
           "The second pass reverses the order. Each column shows the median frame interval.\n")
     print("| Mode | Forward ms | Reverse ms |")
     print("|---|---:|---:|")
-    for i, name in enumerate(("Full", "Without grain", "Without sky", "Without MSAA", "HUD only")):
+    for i, name in enumerate(("Full", "Without grain", "Without sky", "2× MSAA", "Without MSAA", "HUD only")):
         print(f"| {name} | {rows[i]['median_ms']:.2f} | {rows[-1-i]['median_ms']:.2f} |")
     print("\nCompare each mode with Full in the same column. Differences between Full readings "
           "indicate runner drift. Savings from separate modes can overlap.")
+    if rows[-1]["matches_reference"] and rows[3]["matches_reference"] and rows[-4]["matches_reference"]:
+        print("\n2× and 4× MSAA rendered identical images in both passes.")

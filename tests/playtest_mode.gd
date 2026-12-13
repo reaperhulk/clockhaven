@@ -5,7 +5,7 @@ func _initialize():
 
 func run():
 	var state = preload("res://kingdom.gd").new()
-	if FileAccess.file_exists(state.SAVE):
+	if FileAccess.file_exists(state.SAVE) or FileAccess.file_exists("user://display.cfg"):
 		printerr("Use a fresh XDG_DATA_HOME for this test.")
 		quit(1)
 		return
@@ -18,8 +18,20 @@ func run():
 	await scene_changed
 	assert(current_scene.state.jobs.has(1))
 	current_scene.act("display")
+	var settings = current_scene.display
+	settings.store("choice",2)
+	for i in [0,1,2]:
+		current_scene.overlay.record(42.0)
+		current_scene.act("aa"+str(i))
+		assert(settings.opened and root.msaa_3d==settings.SAMPLES[i])
+		assert(current_scene.overlay.intervals.is_empty())
+	var cfg := ConfigFile.new()
+	assert(cfg.load(settings.FILE)==OK)
+	assert(cfg.get_value("display","choice")==2 and cfg.get_value("display","samples")==2)
+	root.msaa_3d = Viewport.MSAA_DISABLED
 	current_scene.act("playtest")
 	await scene_changed
+	assert(root.msaa_3d==Viewport.MSAA_4X)
 	var game = current_scene
 	var saved := FileAccess.get_file_as_bytes(state.SAVE)
 	assert(game.playtest and game.state.brass == 0 and game.state.jobs.is_empty())

@@ -488,6 +488,10 @@ func act(action):
 	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
 		return
 	if display.opened:
+		if action is String and action.begins_with("aa"):
+			display.smooth_edges(int(action.substr(2)))
+			overlay.reset_history()
+			return
 		if action is String and action == "playtest":
 			if not playtest and state.save_game() != OK:
 				display.opened = false
@@ -498,6 +502,7 @@ func act(action):
 		elif action is String and action.begins_with("size"):
 			if action == "size_off": return
 			display.select(int(action.substr(4)))
+			overlay.reset_history()
 		display.opened = false
 		return
 	if action is String and action.begins_with("visit"):
@@ -610,6 +615,7 @@ func _input(event):
 			display.opened = false
 			return
 		if event.keycode == KEY_F11:
+			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
 	if tour_time >= 0:

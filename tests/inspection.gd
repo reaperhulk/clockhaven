@@ -208,6 +208,16 @@ func run():
 		assert(game.screen_point(location+Vector3.UP*cap).y>98)
 		assert(game.screen_point(location+Vector3.DOWN*0.4).y<690)
 	await capture("kingdom")
+	if output:
+		game.display.window = root
+		game.act("display")
+		game.hud.queue_redraw()
+		await capture("display")
+		for i in 3:
+			var box: Rect2 = game.hud.hits["aa"+str(i)]
+			assert(game.hud.target(box.get_center())=="aa"+str(i))
+		game.act("close")
+		game.hud.queue_redraw()
 	game.automatic = false
 	game.pitch = 1.46
 	game.zoom = 16
