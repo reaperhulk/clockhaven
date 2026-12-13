@@ -6,6 +6,8 @@ extends RefCounted
 var parts := []
 var expanding := []
 var strokes := []
+var slides := []
+var retracting := []
 
 # Each extent is in local coordinates. A drum telescopes vertically,
 # a shaft extends along its axis, and a rotor unfolds in its own plane.
@@ -13,7 +15,9 @@ func stroke(node: Node3D, start: float, end: float, closed: Vector3):
 	assert(start>=0 and start<end and end<=1)
 	var casting: Array = node.get_meta("casting",[])
 	if not casting.is_empty(): node.remove_meta("casting")
-	strokes.append([node,start,end,node.scale,closed,casting])
+	if node.has_meta("slide"): slides.append([node,node.position,node.get_meta("slide")])
+	if node.has_meta("retract"): retracting.append([node,node.get_meta("retract")])
+	strokes.append([node,start,end,node.scale,closed,casting,node.has_meta("linear")])
 
 func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, installed := false):
 	parts.append([node,node.position,node.rotation.y,start,end,drop,twist,node.scale,installed])
@@ -21,7 +25,7 @@ func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, inst
 func sample(travel: float):
 	for step in strokes:
 		var node: Node3D = step[0]
-		var t := smoothstep(step[1],step[2],travel)
+		var t := clampf(inverse_lerp(step[1],step[2],travel),0,1) if step[6] else smoothstep(step[1],step[2],travel)
 		node.visible = t>0
 		node.scale = step[3]*step[4].lerp(Vector3.ONE,maxf(t,0.001))
 		if not step[5].is_empty():
@@ -32,6 +36,14 @@ func sample(travel: float):
 			else:
 				if part.mesh!=casting[2]: part.mesh = casting[2]
 				part.set_blend_shape_value(0,1.0-maxf(t,0.001))
+	for sled in slides:
+		var spec: Array = sled[2]
+		var path: Vector3 = spec[2]*clampf(inverse_lerp(spec[0],spec[1],travel),0,1)
+		sled[0].position = sled[1]+path.lerp(spec[3],smoothstep(spec[1],1,travel))
+	for grip in retracting:
+		var spec: Array = grip[1]
+		if travel>spec[0]:
+			grip[0].scale.y = 1-0.65*smoothstep(spec[0],spec[1],travel)
 	# Keep the bottom of every telescoping wall fixed to the foundation.
 	for wall in expanding:
 		var node: Node3D = wall[0]

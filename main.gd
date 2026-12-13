@@ -268,6 +268,10 @@ func dial_height(travel := 0.0) -> float:
 func crank_clear(row: int) -> bool:
 	var dock: Node3D = island.districts.docks[3]
 	var grip := dock.to_global(Vector3(0,Outer.CRANK_FACE,Outer.CRANK_Z*row))
+	return tide_clear(grip,true)
+
+func tide_clear(grip: Vector3, towers: bool) -> bool:
+	var dock: Node3D = island.districts.docks[3]
 	var ray := camera.basis.z
 	var center: Vector3 = state.PLOTS[3]
 	var along := Vector2(ray.x,ray.z)
@@ -277,12 +281,13 @@ func crank_clear(row: int) -> bool:
 		return false
 	# The rear towers rise first. They can overlap a crank when
 	# viewed side-on, or across the deck at shallow pitch.
-	for side in [-1,1]:
-		var tower := dock.to_global(Vector3(Outer.TOWER_X*side,4.12,-Outer.TOWER_Z))
-		offset = Vector2(tower.x-grip.x,tower.z-grip.z)
-		depth = offset.dot(along)/along.length_squared()
-		if depth>0 and (offset-depth*along).length()<0.75 and grip.y+ray.y*depth<tower.y+0.3:
-			return false
+	if towers:
+		for side in [-1,1]:
+			var tower := dock.to_global(Vector3(Outer.TOWER_X*side,4.12,-Outer.TOWER_Z))
+			offset = Vector2(tower.x-grip.x,tower.z-grip.z)
+			depth = offset.dot(along)/along.length_squared()
+			if depth>0 and (offset-depth*along).length()<0.75 and grip.y+ray.y*depth<tower.y+0.3:
+				return false
 	# Use the swept disc so the guide never flickers between passing blades.
 	if ray.z < -0.001:
 		var mill: Node3D = island.districts.docks[1]
@@ -376,7 +381,48 @@ func on_paddle(p: Vector2) -> bool:
 	var axis := screen_point(dock.to_global(PADDLE_CENTER+Vector3.RIGHT*0.72))-screen_point(dock.to_global(PADDLE_CENTER))
 	return absf(angle)<1.35 and p.distance_to(paddle_mark(angle))<=axis.length()+3
 
+var gate_start := -1.0
+var gate_axis := Vector2.ZERO
+var gate_target := 0.0
+var gate_budget := 0.0
+
+# Share one travel allowance across all input packets before a draw.
+# A quick flick cannot spin the whole fork a revolution in one frame.
+func follow_gate():
+	if gate_start<0 or gate_budget<=0 or not gate_ready(): return
+	var progress: float = state.progress(6)
+	if state.pull_gate(minf(gate_target,progress+gate_budget))>0:
+		gate_budget -= state.progress(6)-progress
+		hud.timer = 0
+		hud.quote_age = INF
+		if not gate_ready(): chime(587,0.26)
+
+func gate_pin(progress: float) -> Vector3:
+	var fraction := inverse_lerp(state.HAND_LIMIT,Outer.GATE_END,progress)
+	return island.districts.docks[3].to_global(Outer.GATE_ORIGIN+Outer.GATE_GRIP+fraction*Outer.GATE_TRAVEL)
+
+func gate_mark(progress: float) -> Vector2:
+	return screen_point(gate_pin(progress))
+
+func gate_blocked() -> bool:
+	if gate_start>=0: return false
+	var start := gate_pin(state.progress(6))
+	var finish := gate_pin(state.GATE_STOP)
+	for i in 5:
+		if not tide_clear(start.lerp(finish,i*0.25),false): return true
+	return false
+
+func gate_ready() -> bool:
+	return region==3 and state.gate_remaining()>1e-7
+
+func on_gate(p: Vector2) -> bool:
+	return gate_ready() and not gate_blocked() and p.distance_to(gate_mark(state.progress(6)))<22
+
 func drag_rim(p: Vector2):
+	if gate_start>=0:
+		gate_target = gate_start+(p-start).dot(gate_axis)
+		follow_gate()
+		return
 	if pulling_paddle:
 		if not paddle_ready(): return
 		var angle := clampf(paddle_angle(p),-1.35,1.35)
@@ -555,6 +601,7 @@ func abort_drag():
 	seating = -1
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
+	gate_start = -1
 	turning_dial = false
 	crank_row = 0
 	ratchet_slack = 0.0
@@ -1039,6 +1086,8 @@ func _process(delta):
 	if rewinding > 0:
 		rewind_step(delta)
 		return
+	follow_gate()
+	gate_budget = minf(0.018,delta*0.55)
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
 	var phase := state.phase_index(region+3)
@@ -1343,6 +1392,14 @@ func _input(event):
 						return
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
+						if on_gate(start):
+							gate_start = state.progress(6)
+							gate_target = gate_start
+							var span := gate_mark(Outer.GATE_END)-gate_mark(state.HAND_LIMIT)
+							gate_axis = (Outer.GATE_END-state.HAND_LIMIT)*span/span.length_squared()
+							turning_rim = 3
+							dragging = false
+							return
 						var handle := on_dial_handle(start)
 						if on_key(start) and not handle:
 							winding_hub = region

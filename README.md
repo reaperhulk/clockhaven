@@ -70,7 +70,9 @@ After you seat a planned district rim, the footer estimates when the motor will 
 
 A district project shows its price and the percentage increase in brass per output turn at your current upgrade levels. This excludes speed changes and future purchases. On projects with two stages the pair estimates name the first stage.
 
-At Tideforge, turn either blue crank clockwise from 25% to 55% of the Lift towers build. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
+At Tideforge, pull the blue handle along the Floodgate rails between 25% and 60% after funding. Follow the gold marker. The ratchet holds the last position when you back up. A quick swipe moves only as far as the governor allows, so keep holding to finish a fast pull. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
+
+Turn either blue crank clockwise from 25% to 55% of the Lift towers build. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
 
 At Sunwheel, fit the Windmill and use the outer rim to seat its foundation. Once the tower is funded and at least 25% built, turn the teal collar clockwise. Its 36 teeth turn once for every three revolutions of the local shaft. Reverse to feel the ratchet, release to return control to the connected motor, or reach the gold ring to shift the load to the sails at 40%. If you disconnected the drive, refit a pair to resume.
 
@@ -106,6 +108,8 @@ RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect
 ```
 
 The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare ten views with full geometry against optimized geometry and instanced socket gears. The test reads back each visible pinion transform and compares it with the live joint after zooming and turning. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
+
+Run `XDG_DATA_HOME=$(mktemp -d) godot --headless --script tests/floodgates.gd` to check gate visibility, rapid and interrupted drags, mid-stroke saves and the return stroke. For a rendered pointer replay with shaft and grip coordinates, run `CAPTURE_DIR=/tmp/gate-replay godot --audio-driver Dummy --script tests/gate_motion.gd` on a graphical display. The JPEG sequence runs at 24 frames per second.
 
 The well test samples the exposed gears, supporting jacks and extending runners throughout the Tideforge lift. It also checks shutter closure and tower deployment on Sunwheel, Starwatch and Cloudspire in increments of 0.1% of the stroke. Run it with `python3 tools/check_godot.py --expect PASS godot --headless --script tests/well.gd`.
 

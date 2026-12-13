@@ -19,12 +19,22 @@ func check_mesh():
 func check_deployment(dock: Node3D):
 	var s = game.state
 	var layer = game.island.districts.lifts[3][1]
+	# The rising wheels start nearly flat. The underside clears the
+	# parked bar, its folded knob and both racks even at first contact.
+	var top := -INF
+	for part in game.island.districts.lifts[3][0][0].find_children("*","MeshInstance3D",true,false):
+		var box: AABB = (dock.global_transform.affine_inverse()*part.global_transform)*part.get_aabb()
+		top = maxf(top,box.end.y)
+	assert(top>0.45 and top<0.46)
 	for j in range(121,251):
 		s.jobs[6].left = s.jobs[6].angle*(1-j/1000.0)
 		game._process(0)
 		var t := maxf(0.001,smoothstep(0.12,0.25,j/1000.0))
 		for wheel in wheels.values():
 			var center := dock.to_local(wheel.global_position)
+			var face: MeshInstance3D = wheel.get_child(0)
+			var box: AABB = (dock.global_transform.affine_inverse()*face.global_transform)*face.get_aabb()
+			assert(box.position.y>top+0.009)
 			assert(absf(center.y-(0.467+t*0.083))<0.00001)
 			assert(absf(wheel.global_basis.y.length()-t)<0.00001)
 		check_mesh()

@@ -45,7 +45,11 @@ func replay(route: Array, name: String, policy: String, delay: float):
 			if (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
 				continuing = false
 				var active := false
-				if id==3 and s.raising_bell() and now>=reaction:
+				if id==6 and s.gate_remaining()>0.0001 and now>=reaction:
+					hand += s.pull_gate(s.progress(6)+DT*0.175)
+					active = true
+					continuing = true
+				elif id==3 and s.raising_bell() and now>=reaction:
 					hand += s.raise_yoke(s.frame_extension(s.progress(3))+DT)
 					active = true
 					continuing = true
@@ -81,11 +85,12 @@ func replay(route: Array, name: String, policy: String, delay: float):
 					last = now
 			var dial_before := s.dial_remaining(region)
 			var paddle_before := s.paddle_remaining()
+			var gate := s.gate_remaining()
 			var lift := s.raising_bell()
 			var phase := s.phase_index(id)
 			s.advance(DT)
 			now += DT
-			if (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
+			if (gate==0 and s.gate_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:

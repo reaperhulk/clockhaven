@@ -156,6 +156,16 @@ func turn_dial(radians: float, region := 2) -> float:
 # radians before the coupling reaches its halfway detent.
 const PADDLE_RATIO := 12.0/24.0
 
+const GATE_STOP := 0.60
+
+func gate_remaining() -> float:
+	if projects[2] or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
+	return maxf(0,jobs[6].left-jobs[6].angle*(1.0-GATE_STOP))
+
+func pull_gate(progress_target: float) -> float:
+	if not is_finite(progress_target) or gate_remaining()<1e-7: return 0
+	return _hand_travel(3,(progress_target-progress(6))*jobs[6].angle,gate_remaining())
+
 func paddle_remaining() -> float:
 	if projects[2]!=3 or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[6].left-jobs[6].angle*0.5)

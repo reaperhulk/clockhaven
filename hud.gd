@@ -50,7 +50,7 @@ func target(p):
 
 func world_hit(p):
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
-	if not game.ledger and game.on_dial_handle(p): return "rim"
+	if not game.ledger and (game.on_gate(p) or game.on_dial_handle(p)): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.on_key(p): return "wind"
 	var s = game.state
@@ -418,6 +418,24 @@ func fittings(s, times: Vector2):
 		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
 
 	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
+	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
+		var start: Vector2 = game.gate_mark(s.progress(6))
+		var end: Vector2 = game.gate_mark(s.GATE_STOP)
+		var axis := start.direction_to(end)
+		draw_circle(start,14,INK,false,5,true)
+		draw_circle(start,14,MINT,false,2,true)
+		if start.distance_to(end)>28:
+			draw_dashed_line(start+axis*15,end,INK,5,6,true,true)
+			draw_dashed_line(start+axis*15,end,MINT,2,6,true,true)
+			draw_circle(end,7,INK,true,-1,true)
+			draw_circle(end,6,GOLD,false,2.5,true)
+		else:
+			# At shallow pitch the target can sit inside the grip.
+			var tip := start+axis*25
+			for side in [-1,1]:
+				var wing: Vector2 = tip-axis*6+axis.orthogonal()*side*5
+				draw_line(tip,wing,INK,5,true)
+				draw_line(tip,wing,GOLD,2,true)
 
 func stages(s, region: int):
 	var id := region+3
@@ -768,6 +786,14 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to 75%   •   Release to resume sooner"
+		if game.gate_ready() and not game.connected_drag:
+			help = "Pull the blue handle along the rails to close the grates"
+			if game.gate_start>=0:
+				goal = job_status(6)+"   •   Gate drive"
+				help = "Pull along the rails to 60%   •   "+("Release to resume" if s.jobs[6].has("return_slot") or s.couplings[k] else "Refit gears to resume")
+			elif game.gate_blocked():
+				help = "Orbit higher to see the gate   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
+			elif not s.couplings[k]: help = "Pull the gate   •   Refit gears to resume"
 		if game.paddle_ready() and not game.connected_drag:
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:
@@ -833,6 +859,7 @@ func branch_status(i: int) -> String:
 	var s = game.state
 	if s.jobs.has(i+3):
 		var verb := "Lifting" if s.couplings[i-1] else "Paused"
+		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
 	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]
 	if s.order==i: return "Planned  ·  %d left" % maxi(0,ceili(price-s.brass))

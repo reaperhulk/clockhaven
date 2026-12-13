@@ -141,28 +141,58 @@ func lift_towers(map,dock):
 			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.371,1.18),0.047,0.85,ICE,-1,6)
 			c.spire(keep,UP*2.09,0.43,0.33)
 
+# Five grates feed over the well. The shuttle returns to a parking
+# stop behind the front bearings before the tower axles can rise.
+const GATE_ORIGIN := Vector3(0,0.31,-1.25)
+const GATE_GRIP := Vector3.UP*0.248
+const PANEL_PITCH := 0.63
+const PANEL_TIME := 0.13
+const GATE_END := State.HAND_LIMIT+5*PANEL_TIME
+const GATE_TRAVEL := Vector3.BACK*5*PANEL_PITCH
+const GATE_PARK := Vector3.BACK*2.29
+
 func forge(map,dock):
 	var c = map.city
 	var floor_node = map.tier(dock,3)
 	# The first gate seats on the back lip. Twin runners telescope out
 	# across the well once the pinions are clear, ahead of the other gates.
-	var rails = map.operation(floor_node,0,Vector3(0,0.085,-1.25),Vector3(1,1,0),0.12,0.26)
+	var rails = map.operation(floor_node,0,Vector3(0,0.085,-1.25),Vector3(1,1,0),0.12,0.25)
 	for side in [-1,1]:
-		c.box(rails,Vector3(side*1.1,0.01,1.57),Vector3(0.105,0.02,3.14),GOLD)
+		c.box(rails,Vector3(side*1.1,0.01,1.57),Vector3(0.2,0.02,3.14),GOLD)
+		c.box(rails,Vector3(side*1.11,0.18,1.57),Vector3(0.13,0.32,3.14),GOLD)
+		c.box(rails,Vector3(side*1.11,0.345,1.57),Vector3(0.102,0.01,3.14),NIGHT)
+		for k in 28:
+			c.box(rails,Vector3(side*1.11,0.352,0.065+k*0.111),Vector3(0.087,0.014,0.049),GOLD)
+	var shuttle = map.operation(floor_node,0,GATE_ORIGIN,Vector3(1,0,1),0.22,State.HAND_LIMIT)
+	shuttle.name = "Sluice"
+	shuttle.set_meta("slide",[State.HAND_LIMIT,GATE_END,GATE_TRAVEL,GATE_PARK])
+	c.box(shuttle,UP*0.046,Vector3(2.09,0.092,0.156),NIGHT)
+	for side in [-1,1]:
+		c.box(shuttle,Vector3(0,0.095,0.06*side),Vector3(2.09,0.015,0.034),GOLD)
+		c.box(shuttle,Vector3(0.97*side,0.054,0),Vector3(0.13,0.127,0.20),GOLD)
+		c.box(shuttle,Vector3(0.97*side,0.128,0),Vector3(0.085,0.026,0.12),ICE)
+	var pull = map.operation(shuttle,0,UP*0.092,Vector3(1,0,1),0.22,0.25)
+	pull.set_meta("retract",[GATE_END,1.0])
+	c.drum(pull,UP*0.033,0.174,0.066,GOLD,-1,24)
+	c.drum(pull,UP*0.098,0.115,0.076,BLUE,-1,24)
+	c.drum(pull,UP*0.145,0.083,0.022,ICE,-1,24)
 	for j in 6:
-		var start := 0.0 if j==0 else 0.26+0.12*(j-1)
-		var gate = map.operation(floor_node,0,Vector3(0,0.105,j*0.63-1.56),Vector3(1,0,1),start,start+0.26)
+		var start := 0.0 if j==0 else State.HAND_LIMIT+PANEL_TIME*(j-1)
+		var end := State.HAND_LIMIT if j==0 else start+PANEL_TIME
+		var gate = map.operation(floor_node,0,Vector3(0,0.105,j*PANEL_PITCH-1.56-0.305),Vector3(1,0,1) if j==0 else Vector3(1,1,0),start,end)
+		if j: gate.set_meta("linear",true)
+		gate = c.group(gate,Vector3.BACK*0.305)
 		if j in [0,5]:
-			c.box(gate,UP*0.075,Vector3(2.31,0.15,0.61),BLUE)
+			c.box(gate,UP*0.075,Vector3(2.31 if j==0 else 2.08,0.15,0.61),BLUE)
 		else:
 			for side in [-1,1]:
-				c.box(gate,Vector3(side*0.8975,0.075,0),Vector3(0.515,0.15,0.61),BLUE)
+				c.box(gate,Vector3(side*0.84,0.075,0),Vector3(0.4,0.15,0.61),BLUE)
 				c.box(gate,Vector3(0,0.075,side*0.27),Vector3(1.28,0.15,0.07),NIGHT)
 				c.box(gate,Vector3(0,0.159,side*0.27),Vector3(1.28,0.018,0.04),GOLD)
 			for bar in 7:
 				c.box(gate,Vector3((bar-3)*0.18,0.118,0),Vector3(0.036,0.064,0.47),GOLD)
 		for side in [-1,1]:
-			c.box(gate,Vector3(side*1.11,0.26,0),Vector3(0.13,0.22,0.6),GOLD)
+			if not j: c.box(gate,Vector3(side*1.11,0.235,0),Vector3(0.13,0.17,0.6),GOLD)
 			c.box(gate,Vector3(side*0.79,0.16,0),Vector3(0.052,0.02,0.6),ICE)
 	lift_towers(map,dock)
 	var stage = map.tier(dock,3)
