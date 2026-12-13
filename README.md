@@ -119,6 +119,10 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yu
 
 Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` to record the first placement and lift at 24 fps. The headless test also interrupts the camera from a second angle. It checks off-center pickup, cancellation, release, deck clearance, lift contact, foundation alignment and the phase, speed and acceleration of the four side gears.
 
+Replay that recording with `godot --headless -s tests/starter_motion.gd -- /tmp/starter`. The checker measures the five cyan marks at full wheel size. Each mark needs 50 readings, a 95th percentile error at or below 2° and a peak at or below 3°. Append `--delay` to simulate a one-frame delay, which should fail. The checker accepts both JPEG captures and numbered PNGs decoded from the video, starting with frame 000 at 1280×800.
+
+Run `godot --headless -s tests/feed_fit.gd` for eight Brassworks and Skyport drops. The test checks for capture by neighboring roofs, alignment on release and clearance through the journal, moving rim and closing workshop cover.
+
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
 
 To measure the Windmill through a spring boost and two main gear changes, run the following with NumPy and Pillow. The tracker subtracts the stationary roof and measures rotation from the six repeating blades. It checks phase and speed over five frame intervals.
@@ -259,7 +263,7 @@ For the Skyport use `tests/skyport_motion.gd` in a fresh directory. Over 396 fra
 
 The same replay measures tooth alignment on the exposed front arcs of both gears, including frames where the car hides the enamel mark. It allows 1.5° of phase error per gear, 0.5 rpm of speed error over half a second and 1.5 rpm/s between adjacent half-second windows. Identical teeth repeat once per pitch, so the separate Skyport pose test also checks shaft angles.
 
-For the workshop sequence use the same commands with `tests/bench_motion.gd` and the `bench` recording directory. The clip starts with a level-two mill and 32.6 brass. It fits a Brassworks gear, turns it by hand to its stop and waits for automatic purchase. From pointer contact until the marker descends into the foundation, CI compares the visible index to the clockwise stroke plus shaft travel past the funding threshold. The run must include at least five visible powered frames and stay within four degrees.
+For the workshop sequence use the same commands with `tests/bench_motion.gd` and the `bench` recording directory. The clip starts with a level-two mill and 32.6 brass. It fits a Brassworks gear, turns it by hand to its stop and waits for automatic purchase. From pointer contact until the bearing retracts under the cover, CI compares the visible index to the clockwise stroke plus shaft travel past the funding threshold. The run must include at least five visible powered frames and stay within four degrees.
 
 The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
 

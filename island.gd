@@ -119,6 +119,10 @@ const VILLAGE_CENTER := Vector3(-3.04,0,-2.93)
 const BEARING_RADIUS := 1.14
 const FEED_INSET := 0.86
 const PLINTH_HEIGHT := 0.22
+const WELL_RADIUS := 1.20
+const RECESSED := 0.22
+const COVERED := 0.25
+const LID_BOTTOM := 0.18
 const SEATED_Y := 0.28
 const SOCKET_FACE := SEATED_Y+0.46*0.21*1.13
 const BRASS = Color("e9ad57")
@@ -285,7 +289,11 @@ var roof: Node3D
 
 # Each feed turns with the central output. Bearing housings hide the
 # bevel drive at the tower and the right-angle takeoff at the rim.
+const FEED_Y := 0.12
 func add_feed(source: Vector3, end: Vector3, site: int, delay: float):
+	# Fit the shaft between the contour plate and the workshop floor.
+	source.y = FEED_Y
+	end.y = FEED_Y
 	var axle := group(deck,source)
 	axle.set_meta("joint",true)
 	var frame := Basis.looking_at(end-source,UP,true)
@@ -300,6 +308,7 @@ func add_feed(source: Vector3, end: Vector3, site: int, delay: float):
 	for f in [-0.31,0.31]:
 		m.ring(0.04,0.129,length*f,0.042,STEEL,12)
 	var shell := m.attach(axle,metal)
+	shell.scale = Vector3(0.60,1,0.60)
 	shell.position.z = length/2
 	shell.rotation.x = PI/2
 	feeds.append([axle,frame,site,delay,end,source,length])
@@ -322,7 +331,27 @@ func make_bearing(i: int, center: Vector3):
 	var insert := group(bed,UP*SEATED_Y)
 	insert.set_meta("joint",true)
 	gear(insert,Vector3.ZERO,0.46,16,false,0,0,COPPER)
-	mounts[i] = [bed,insert]
+	# This fixed journal spans the seam between the sinking socket
+	# and the rising foundation. The shaft travels inside its bore.
+	var aim: Vector3 = (Transmission.PLOTS[3]-center).normalized()
+	var casting := Metalwork.new()
+	for band in [[-0.09,0.04,0.151,EDGE],[0.055,0.25,0.138,Color(DARK)],
+			[0.20,0.04,0.158,BRASS],[0.245,0.05,0.148,Color(BRONZE)]]:
+		# The flat sole rests on the upper contour plate.
+		for j in 20:
+			var p := casting.radial(TAU*j/20,band[2])
+			var q := casting.radial(TAU*(j+1)/20,band[2])
+			p.z = minf(p.z,FEED_Y-0.021)
+			q.z = minf(q.z,FEED_Y-0.021)
+			casting.strip(p,q,0.094,band[0],band[1],band[3])
+	# Side cheeks tie the housing to the socket below the shutter.
+	for side in [-1,1]:
+		casting.bar(side*PI/2,0.10,0.139,0.092,-0.165,0.134,BRASS)
+	var journal := casting.attach(deck,metal)
+	journal.set_meta("joint",true)
+	journal.position = center+aim*1.33+UP*FEED_Y
+	journal.basis = Basis.looking_at(aim,UP,true)*Basis(Vector3.RIGHT,PI/2)
+	mounts[i] = [bed,insert,journal]
 
 func update_bearings(state):
 	for i in mounts:
@@ -330,9 +359,13 @@ func update_bearings(state):
 		var insert: Node3D = mounts[i][1]
 		var active: bool = state.jobs.has(i) and not state.levels[i]
 		var t: float = state.progress(i) if active else 0
-		bed.visible = not state.levels[i] and (state.available(i) or active) and t<0.24
+		bed.visible = not state.levels[i] and (state.available(i) or active) and t<COVERED
+		mounts[i][2].visible = bed.visible or active or state.levels[i]>0
 		if not bed.visible: continue
-		bed.position.y = -0.53*smoothstep(state.SEAT_LIMIT,0.24,t)
+		# Telescope the bearing into the well. Keep the working face
+		# above the contour plate while the cover closes overhead.
+		bed.scale.y = lerpf(1.0,0.32,smoothstep(state.SEAT_LIMIT,RECESSED,t))
+		bed.position.y = (1.0-bed.scale.y)*0.021
 		var staged: bool = state.workshop_order==i or state.seated[i]>0
 		insert.visible = active or staged
 		var prefit: bool = staged or (active and state.jobs[i].get("prefit",false))
@@ -357,7 +390,7 @@ func drive_feeds(state):
 				if not active:
 					turn = state.seated[site]
 					t = turn/state.seat_limit(site)*state.SEAT_LIMIT
-				extent = stop*minf(1,t/state.SEAT_LIMIT)+(1-stop)*smoothstep(0.24,0.30,t)
+				extent = stop*minf(1,t/state.SEAT_LIMIT)+(1-stop)*smoothstep(COVERED,0.31,t)
 				# A hand-cranked section telescopes out of its own socket.
 				# Keep that end fixed if the motor takes over mid-stroke.
 				if extent<stop and (not active or state.jobs[site].get("prefit",false)):
@@ -1162,16 +1195,32 @@ func sample_builds(state, shafts = null):
 		if id==0 and not state.levels[0]:
 			t = clampf((t-0.16)/0.84,0,1)
 		var fitting: bool = id in [1,2] and not state.levels[id]
-		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
-		if fitting:
-			# Lift the full circular footing under the sinking bearing.
-			# The feed should never end on a patch of bare deck.
-			var base := sites[id].get_node("Plinth") as MeshInstance3D
-			var lift := smoothstep(state.SEAT_LIMIT,0.24,t)
-			base.visible = lift>0.001
-			base.scale = Vector3(1,maxf(lift,0.001),1)
-			base.position.y = PLINTH_HEIGHT*lift/2
-			base.rotation.y = 0
+		rising[id].sample(clampf((t-COVERED)/(1.0-COVERED),0,1) if fitting else t)
+		if id in [1,2]:
+			var collar := sites[id].get_node_or_null("SocketCollar") as MeshInstance3D
+			if fitting:
+				# Replace the closed cover with the solid plinth once the
+				# assembly underneath is completely out of sight.
+				var base := sites[id].get_node("Plinth") as MeshInstance3D
+				base.visible = t>=COVERED
+				base.scale = Vector3.ONE
+				base.position.y = PLINTH_HEIGHT/2
+				base.rotation.y = 0
+			if fitting and t>=state.SEAT_LIMIT and t<COVERED:
+				if not collar:
+					var rim := Metalwork.new(true)
+					rim.ring(WELL_RADIUS,1.43,PLINTH_HEIGHT/2,PLINTH_HEIGHT,Color(BRONZE),12)
+					collar = rim.attach(sites[id],metal)
+					collar.name = "SocketCollar"
+					var shutter := Metalwork.new()
+					shutter.ring(0.001,WELL_RADIUS,(LID_BOTTOM+PLINTH_HEIGHT)/2,PLINTH_HEIGHT-LID_BOTTOM,Color(BRONZE),12)
+					shutter.attach_folded(collar,metal,collar,WELL_RADIUS)
+				collar.scale.y = maxf(0.001,smoothstep(state.SEAT_LIMIT,RECESSED,t))
+				var lid := collar.get_child(0) as MeshInstance3D
+				lid.visible = t>RECESSED
+				if lid.visible: lid.set_blend_shape_value(0,1.0-smoothstep(RECESSED,COVERED,t))
+			elif collar:
+				collar.free()
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
 		if t >= 1.0:
@@ -1248,7 +1297,15 @@ func sample_builds(state, shafts = null):
 		ring.position = dock.position if dock else sites[id].position
 		# A fixed plane keeps the rim under the pointer as the posts extend.
 		var extension := 1.0-smoothstep(0.92,1,t) if id>=4 else 1.0
-		ring.position.y += lerpf(0.25,RIM_Y,extension)*size if dock else 0.05+0.24*height
+		if dock:
+			ring.position.y += lerpf(0.25,RIM_Y,extension)*size
+		elif id<3:
+			# Retract the posts above the turning shaft. Even at the
+			# bottom of the stroke the rim must clear its brass collars.
+			ring.position.y += 0.24+0.05*height
+			extension = minf(1,height*4)
+		else:
+			ring.position.y += 0.05+0.24*height
 		ring.scale = Vector3(radius,maxf(0.001,extension),radius)*size
 		var posts := ring.get_node("Posts") as Node3D
 		posts.scale.y = maxf(0.001,height*(1.54 if id<3 else 2.35))

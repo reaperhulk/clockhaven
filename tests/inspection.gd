@@ -234,7 +234,7 @@ func run():
 	game.placing = true
 	game.island.loose.show()
 	game.update_drag(game.screen_point(game.mount_point(1)))
-	assert(game.island.loose.position.is_equal_approx(s.PLOTS[1]+Vector3.UP*0.7))
+	assert(game.island.loose.position.is_equal_approx(s.PLOTS[1]+Vector3.UP*game.island.SEATED_Y))
 	await capture("brassworks-fit")
 	game.abort_drag()
 	game.act(1)

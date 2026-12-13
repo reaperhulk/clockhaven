@@ -428,7 +428,7 @@ func world():
 				if s.available(i): can_plan = true
 				if s.available(i) and s.brass>=s.cost(i):
 					ready = true
-					if game.placing and not s.starting() and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
+					if game.placing and not s.starting() and not game.open_bearing(i) and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
 				if s.starting() or (game.placing and game.mount_at(game.pointer)==i): continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
@@ -533,14 +533,18 @@ func world():
 			help = "Turn the copper wheel on the Skyport roof to raise the airship"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
-		if s.starting():
+		for i in [0,1,2]:
+			if i==0:
+				if not s.starting(): continue
+			elif not game.open_bearing(i) or not s.available(i): continue
 			var path := PackedVector2Array()
-			var center: Vector3 = game.mount_point(0)
+			var center: Vector3 = game.mount_point(i)
+			var radius := 0.71 if i==0 else 1.06
 			for j in 65:
 				var a := TAU*j/64
-				path.append(game.screen_point(center+Vector3(cos(a),0,sin(a))*0.71))
+				path.append(game.screen_point(center+Vector3(cos(a),0,sin(a))*radius))
 			draw_polyline(path,INK,5,true)
-			draw_polyline(path,MINT if mount==0 else GOLD,2,true)
+			draw_polyline(path,MINT if mount==i else GOLD,2,true)
 		if mount>=0:
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)
@@ -552,8 +556,8 @@ func world():
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
-				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4]),tint,2.0,6.0,true,true)
-			if not s.starting():
+				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
+			elif not s.starting():
 				ring(game.screen_point(game.mount_point(mount)),51,tint)
 		elif s.starting():
 			goal = "Fit the Gearmill"

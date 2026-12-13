@@ -376,12 +376,25 @@ func bench_source() -> Vector3:
 
 func mount_point(i: int) -> Vector3:
 	if state.starting(): return island.START_SOCKET
+	if open_bearing(i): return state.PLOTS[i]+Vector3.UP*island.SEATED_Y
 	if i==3 or (i in [0,1,2] and state.levels[i]): return socket_face(i)
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
 func starter_radius() -> float:
 	return maxf(26.0,0.45*800/zoom)
+
+func open_bearing(id: int) -> bool:
+	return id in [1,2] and not state.levels[id]
+
+func bearing_radius() -> float:
+	return maxf(26.0,0.56*800/zoom)
+
+# The same attraction curve guides both the starter wheel and the two
+# workshop pinions. At the edge of the drop zone, the bores coincide.
+func socket_weight(gap: float, radius: float) -> float:
+	var offset := radius*(1.0-smoothstep(radius,3.0*radius,gap))
+	return 1.0-offset/maxf(gap,radius)
 
 func mount_at(p: Vector2) -> int:
 	if state.starting():
@@ -396,6 +409,7 @@ func mount_at(p: Vector2) -> int:
 			var body := screen_point(state.PLOTS[i]+Vector3.UP*1.1)
 			target = Geometry2D.get_closest_point_to_segment(p,body,target)
 		var gap := p.distance_to(target)
+		if i<3 and gap>bearing_radius(): continue
 		if gap < distance:
 			nearest = i
 			distance = gap
@@ -442,8 +456,7 @@ func update_drag(p: Vector2):
 			# spindle at the boundary of the valid drop zone.
 			var gap := p.distance_to(screen_point(island.START_SOCKET))
 			var radius := starter_radius()
-			var offset := radius*(1.0-smoothstep(radius,3.0*radius,gap))
-			var weight := 1.0-offset/maxf(gap,radius)
+			var weight := socket_weight(gap,radius)
 			island.loose.show()
 			# Keep the grabbed tooth under the pointer on pickup. Lift
 			# above the winding train and settle onto the receiving arbor.
@@ -460,13 +473,27 @@ func update_drag(p: Vector2):
 		elif site==3:
 			island.loose.visible = not island.bell_insert.is_visible_in_tree()
 			island.loose.position = state.PLOTS[3]+Vector3.UP*island.BELL_SEAT
-		elif site in [1,2] and not state.levels[site]:
-			island.loose.visible = not island.mounts[site][1].is_visible_in_tree()
-			var height := island.SEATED_Y if state.brass<state.cost(site) else 0.70
-			island.loose.position = state.PLOTS[site]+Vector3.UP*height
 		else:
-			island.loose.show()
-			island.loose.position = camera.project_position(p,23.0)
+			island.loose.visible = site<0 or not island.mounts[site][1].is_visible_in_tree()
+			var radius := bearing_radius()
+			var carry := smoothstep(0,1.5*radius,p.distance_to(start))
+			var grip := screen_point(bench_source())-start
+			var projected := p+grip*(1-carry)
+			var nearest := 3*radius
+			var target := Vector3.ZERO
+			for i in [1,2]:
+				if not open_bearing(i) or not state.available(i): continue
+				var gap := p.distance_to(screen_point(mount_point(i)))
+				if gap<nearest:
+					nearest = gap
+					target = mount_point(i)
+			var weight := socket_weight(nearest,radius)
+			projected = screen_point(target).lerp(projected,weight)
+			# Carry above the central train, then lower onto the spindle.
+			var height := lerpf(island.SEATED_Y,1.36,smoothstep(radius,2.3*radius,nearest))
+			var ray := camera.project_ray_origin(projected)
+			var direction := camera.project_ray_normal(projected)
+			island.loose.position = target if weight==0 else ray+direction*((height-ray.y)/direction.y)
 
 var moved := false
 
@@ -878,7 +905,7 @@ func bell_sample(hz: float, duration: float) -> AudioStreamWAV:
 	clip.data = bytes
 	return clip
 
-func act(action):
+func act(action, hand_fitted := false):
 	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
 		return
 	if display.opened:
@@ -992,7 +1019,7 @@ func act(action):
 			bezel.show()
 			chime(294,1.1)
 		_:
-			if action is int and state.buy(action):
+			if action is int and state.buy(action,hand_fitted):
 				island.populate(state,action)
 				chime(294+action*48,0.36)
 				if state.levels[action] == 0:
@@ -1156,7 +1183,7 @@ func _input(event):
 					abort_drag()
 					var nearest := mount_at(event.position)
 					if nearest >= 0:
-						act(nearest)
+						act(nearest,open_bearing(nearest))
 						return
 					hud.notify("Drag the gear onto a foundation")
 					return

@@ -585,7 +585,7 @@ func cost(i: int) -> int:
 func available(i: int) -> bool:
 	return not jobs.has(i) and requirement(i).is_empty() and levels[i] < (1 if i == 3 else 5)
 
-func buy(i: int) -> bool:
+func buy(i: int, hand_fitted := false) -> bool:
 	if not available(i) or brass < cost(i):
 		return false
 	brass -= cost(i)
@@ -594,7 +594,7 @@ func buy(i: int) -> bool:
 		if i==0: mill_offsets[levels[0]-1] = seated[0]-output_angle
 		elif i==1 and levels[1]: works_offsets[levels[1]-1] = seated[1]-output_angle
 		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
-		jobs[i].prefit = workshop_order==i or seated[i]>0
+		jobs[i].prefit = hand_fitted or workshop_order==i or seated[i]>0
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0
 	if workshop_order==i: cancel_order()

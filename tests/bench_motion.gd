@@ -63,14 +63,12 @@ func run():
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_jpg(file,0.98)==OK)
 		# Approach crosses the enamel before the mouse goes down. Later
-		# the bearing descends beneath the plate and hides the marker.
+		# the cover closes across the marker.
 		if i<23: continue
 		var center: Vector3 = game.island.mounts[1][1].global_position
-		center.y += game.island.SOCKET_FACE-game.island.SEATED_Y
+		center.y += (game.island.SOCKET_FACE-game.island.SEATED_Y)*game.island.mounts[1][0].scale.y
 		if not game.island.mounts[1][0].visible: continue
-		if s.jobs.has(1):
-			var base := game.island.sites[1].get_node("Plinth") as Node3D
-			if center.y<base.position.y*2+0.025: continue
+		if s.jobs.has(1) and s.progress(1)>=game.island.RECESSED: continue
 		var image := Image.load_from_file(file)
 		if not image:
 			quit(1)
