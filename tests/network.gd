@@ -83,6 +83,7 @@ func run():
 	phase = core.rotation.y
 	game._process(2)
 	assert(s.progress(4)==position and core.rotation.y!=phase)
+	check_lanes()
 	check_full_stall()
 	print("PASS: six live meshes | peak phase ",error," rad | stall, restart, clutch and worm reduction")
 	quit()
@@ -151,3 +152,44 @@ func check_loads():
 							assert((trial.speed>0)==(capacity>s.holding(s.jobs[region+3].drag)))
 							checked += 1
 	print("Drum forecasts from rest ",checked)
+
+# The turntable must remain on the underside of the deck, even when
+# deployment pauses. Check the baked hulls, including their shoes.
+func check_lanes():
+	var s = game.state
+	var city = game.island
+	var map = city.districts
+	assert(not map.sky_lanes.visible)
+	s.levels[2] = 3
+	map.refresh(s,true)
+	assert(map.unfolding and map.sky_lanes.get_parent()==city.distribution)
+	var origin: float = s.output_angle
+	var bounds := AABB()
+	for part in map.fleet[0].get_children():
+		if part is MeshInstance3D and not part.mesh is QuadMesh:
+			bounds = bounds.merge(part.transform*part.get_aabb())
+	assert(absf(bounds.position.y-(map.HULL_BASE-map.SHOE))<0.00001)
+	for i in 101:
+		s.output_angle = origin+map.LANE_STROKE*i/100.0
+		city.tick(0,s)
+		assert(absf(map.sky_lanes.global_position.y-city.KEEL_Y)<0.00001)
+		var boat: Node3D = map.fleet[0]
+		var pose := boat.global_transform
+		city.tick(3.0,s)
+		assert(boat.global_transform.is_equal_approx(pose))
+		if not boat.visible: continue
+		var bottom: Vector3 = boat.to_global(Vector3.UP*bounds.position.y)
+		var top: Vector3 = boat.to_global(Vector3.UP*bounds.end.y)
+		var rail: Vector3 = map.sky_lanes.to_global(Vector3.UP*(map.RAIL_Y+map.RAIL_HEIGHT/2))
+		assert(absf(bottom.y-rail.y)<0.00001)
+		if top.y>city.KEEL_Y:
+			assert(bottom.slide(Vector3.UP).length()+bounds.position.z>6.3)
+	assert(not map.unfolding and map.sky_lanes.scale.is_equal_approx(Vector3.ONE))
+	for i in 361:
+		s.output_angle = origin+TAU*8*i/360.0
+		city.tick(0,s)
+		for j in 2:
+			var pos: Vector3 = map.fleet[j].global_position.slide(Vector3.UP)
+			var expected: Vector3 = city.ring_point(s.output_angle/8+PI*j,map.LANE_RADIUS)
+			assert(pos.distance_to(expected)<0.00001)
+	print("Sky lanes | 101 lift positions, 361 paired vessel positions on the 18:144 race")

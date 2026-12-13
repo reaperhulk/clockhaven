@@ -22,9 +22,16 @@ var lifts := {}
 var docks := {}
 var outer := preload("res://outer.gd").new()
 var hinges := []
-var fleet := []
+var fleet: Array[Node3D] = []
 var sky_lanes: Node3D
-var travel := 0.0
+var lane_origin := 0.0
+var unfolding := false
+const LANE_STROKE := PI
+const LANE_RADIUS := 8.36
+const RAIL_Y := -0.81
+const RAIL_HEIGHT := 0.06
+const SHOE := 0.08
+const HULL_BASE := -0.045
 var spinners := []
 var city: Node3D
 const RACE_Y := -0.083
@@ -41,7 +48,6 @@ const APRON := 0.87
 const CAM_RATIO := 0.5
 const DOCK_SEATED := 3.22
 const PITCH := HUB_DISTANCE/(RACE_TEETH+PINION_TEETH)
-const RACE_RATIO := float(PINION_TEETH)/RACE_TEETH
 var pinions := {}
 var lines := {}
 var branch := 0
@@ -119,21 +125,32 @@ func extend(region: int, travel_angle: float):
 	dock.position = line.cradle.lerp(location(region),rise)
 	if travel_angle>=DOCK_SEATED: deploying.erase(region)
 
+# The carrier is keyed directly to the race. A half-turn of the output
+# unfolds it below the keel, then the lift locks at full extension.
+func open_lanes(stroke: float):
+	unfolding = stroke<LANE_STROKE
+	var radius := smoothstep(0,LANE_STROKE*0.8,stroke)
+	var depth := smoothstep(0,LANE_STROKE,stroke)
+	sky_lanes.scale = Vector3(maxf(0.001,radius),maxf(0.001,depth),maxf(0.001,radius))
+	sky_lanes.visible = depth>0.001
+	# The masts must pass outside the deck before they rise.
+	var launch := smoothstep(LANE_STROKE*0.6,LANE_STROKE,stroke)
+	for vessel in fleet:
+		vessel.visible = launch>0.001
+		vessel.scale.y = maxf(0.001,launch)
+		vessel.position.y = RAIL_Y+RAIL_HEIGHT/2+(SHOE-HULL_BASE)*vessel.scale.y
+
 func deploy(motion: float):
+	if unfolding: open_lanes(motion-lane_origin)
 	for i in deploying.keys(): extend(i,CAM_RATIO*(motion-deploying[i]))
 
 func tick(motion, state, shafts: Array, turns: Array):
-	travel = motion*RACE_RATIO
 	for i in lines:
 		if not pinions[i].visible: continue
 		pinions[i].rotation.y = fmod(lines[i].phase-motion,TAU)
 		lines[i].head.rotation.y = pinions[i].rotation.y
 		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
 		if lines[i].visible: lines[i].tick(motion,turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
-	for i in fleet.size():
-		var a := travel + (0.96 if i == 0 else -1.16)
-		fleet[i].position = Vector3(sin(a)*9.59,-2.64+0.07*sin(a*16),cos(a)*7.68)
-		fleet[i].rotation.y = atan2(sin(a),1.25*cos(a))
 	for item in spinners:
 		if not item[0].is_visible_in_tree(): continue
 		var spin_angle: float = shafts[item[3]-1] if item[3] else motion
@@ -293,7 +310,7 @@ func prepare():
 		dock.hide()
 		for leaf in hinges.slice(-2): leaf.hide()
 	branch = 0
-	sky_lanes = city.group(self,Vector3.ZERO)
+	sky_lanes = joint(city.distribution,UP*(city.KEEL_Y-RACE_Y))
 	crown()
 	lanes()
 	sky_lanes.hide()
@@ -305,6 +322,8 @@ func refresh(state, animate: bool):
 		deploying.clear()
 		spinners.clear()
 		hinges.clear()
+		sky_lanes.free()
+		unfolding = false
 		fleet.clear()
 		docks.clear()
 		lines.clear()
@@ -327,11 +346,9 @@ func refresh(state, animate: bool):
 			if animate:
 				deploying[region] = state.output_angle
 				extend(region,0)
-		if next & CROWN and not sky_lanes.visible:
-			sky_lanes.show()
-			if animate:
-				sky_lanes.position.y = -5
-				sky_lanes.create_tween().tween_property(sky_lanes,"position:y",0,1.6).set_trans(Tween.TRANS_SINE)
+		if next & CROWN and (stage<0 or not (stage & CROWN)):
+			lane_origin = state.output_angle
+			open_lanes(0 if animate else LANE_STROKE)
 		stage = next
 	sample_builds(state)
 
@@ -598,14 +615,15 @@ func bridge(center: Vector3, base: Node3D):
 		Batch.bake(leaf)
 
 func crown():
-	var cage = spin(sky_lanes,Vector3(0,-1.7,0),UP,18.0/144)
+	var cage = joint(sky_lanes,-UP*0.15)
 	for i in 16:
-		var a := TAU*i/16
-		var p: Vector3 = city.ring_point(a,3.7)
+		var a := TAU*(i+0.5)/16
+		var p: Vector3 = city.ring_point(a,4.21)
 		var root = city.group(cage,p)
 		root.rotation.y = a
-		city.drum(root,-UP*0.77,0.06,1.82,GOLD,-1,6)
-		city.drum(root,-UP*1.84,0.16,0.53,AZURE,0.004,6)
+		city.drum(root,-UP*0.78,0.06,1.80,GOLD,-1,6)
+		city.drum(root,-UP*1.72,0.145,0.08,GOLD,0.06,6)
+		city.drum(root,-UP*1.985,0.006,0.45,AZURE,0.138,6)
 	city.drum(cage,-UP*0.62,2.83,1.54,SLATE,4.4,24)
 	city.drum(cage,-UP*1.43,2.92,0.11,GOLD,-1,24)
 	city.drum(cage,-UP*2.2,0.33,1.46,TEAL,2.84,24)
@@ -629,24 +647,36 @@ func glow(parent, p, size, color, offset := 0.58):
 	parent.add_child(light)
 	light.position = p
 
-# A pair of trading vessels run at different speeds in the equatorial lanes.
+# Rigid outriggers carry the two hulls on a common turntable. Keep
+# their shoes flush with the upper face of the double brass rail.
 func lanes():
 	var band := Metal.new(true)
-	band.ring(7.55,7.592,-2.69,0.036,city.BRASS,160)
-	band.ring(7.78,7.8,-2.69,0.036,city.EDGE,160)
+	for side in [-1,1]:
+		var r: float = LANE_RADIUS+side*0.11
+		band.ring(r-0.032,r+0.032,RAIL_Y,RAIL_HEIGHT,city.BRASS,160)
 	for i in 96:
-		band.bar(TAU*i/96,7.38,7.55,0.04,-2.69,0.043,city.BRASS)
-	var orbit = city.group(sky_lanes,Vector3.ZERO)
-	orbit.scale = Vector3(1.25,1,1)
-	band.attach(orbit,city.metal)
+		var angle := TAU*i/96
+		if i%12==0:
+			band.bar(angle,3.43,LANE_RADIUS-0.142,0.128,RAIL_Y,0.048,city.COPPER)
+			band.bar(angle,LANE_RADIUS-0.078,LANE_RADIUS+0.078,0.128,RAIL_Y,0.048,city.COPPER)
+		else:
+			band.bar(angle,LANE_RADIUS-0.29,LANE_RADIUS-0.142,0.04,RAIL_Y,0.043,city.EDGE)
+	band.attach(sky_lanes,city.metal)
 	for i in 2:
-		var vessel = joint(sky_lanes,Vector3.ZERO)
+		var angle := PI*i
+		var vessel = joint(sky_lanes,city.ring_point(angle,LANE_RADIUS))
+		vessel.rotation.y = angle
 		fleet.append(vessel)
+		city.box(vessel,UP*(HULL_BASE-SHOE/2),Vector3(0.62,SHOE,0.34),SLATE)
 		city.drum(vessel,UP*0.11,0.28,0.31,RED,0.42,8).scale.x = 1.9
 		city.drum(vessel,UP*0.3,0.43,0.08,GOLD,-1,8).scale.x = 1.9
-		city.box(vessel,UP*0.62,Vector3(0.24,0.57,0.28),LIGHT)
-		city.drum(vessel,UP*0.86,0.3,0.27,TEAL,0,6)
-		city.drum(vessel,Vector3(-0.48,0.68,0),0.057,0.86,GOLD,-1,6)
-		city.box(vessel,Vector3(-0.72,0.99,0),Vector3(0.47,0.22,0.055),RED)
+		city.drum(vessel,UP*0.375,0.224,0.07,SLATE,-1,8)
+		city.drum(vessel,UP*0.555,0.159,0.29,LIGHT,-1,8)
+		for side in [-1,1]:
+			city.box(vessel,Vector3(side*0.164,0.555,0),Vector3(0.041,0.29,0.05),GOLD)
+		city.drum(vessel,UP*0.715,0.246,0.03,GOLD,-1,8)
+		city.drum(vessel,UP*0.865,0.3,0.27,TEAL,0,6)
+		city.drum(vessel,Vector3(-0.48,0.7675,0),0.057,0.855,GOLD,-1,6)
+		city.box(vessel,Vector3(-0.749,0.99,0),Vector3(0.44,0.22,0.055),RED)
 		Batch.bake_upright(vessel)
 		glow(vessel,UP*0.65,1.82,"ff9f33")

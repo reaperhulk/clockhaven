@@ -488,6 +488,8 @@ func build_winding_lift():
 			box(winding_rail,Vector3(x,0.5,side*length/2),Vector3(0.11,0.56,length-0.54),BRONZE)
 	Batch.bake_upright(winding_rail)
 
+const KEEL_Y := -2.14
+
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
@@ -571,7 +573,7 @@ func terrain():
 	village.set_meta("joint",true)
 	wings = group(self,Vector3.ZERO)
 	wings.set_meta("joint",true)
-	drum(deck,UP*-1.35,4.85,1.58,DARK,5.94,80)
+	drum(deck,UP*(KEEL_Y+1.58/2),4.85,1.58,DARK,5.94,80)
 	drum(deck,UP*-0.42,6.14,0.48,"183843",-1,96)
 	var plate := Metalwork.new(true)
 	for layer in [[5.83,6.24,-0.88,0.16,COPPER],[5.9,6.21,-0.63,0.09,BRASS],[5.9,6.25,-0.21,0.08,EDGE],[5.54,6.18,-0.166,0.026,INK],[5.61,5.7,-0.149,0.012,BRASS],[6.14,6.22,-0.149,0.012,BRASS]]:

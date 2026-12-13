@@ -1,6 +1,8 @@
-# Clockhaven 0.11.12 playtest
+# Clockhaven 0.11.13 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+**Sky lanes.** As Skyport reaches level 3, orbit low and watch the ships unfold beneath the deck. Switch between Speed and Torque. Can you trace what carries the ships around the city?
+
 
 **Windmill load test.** With Gearmill level 3, select Speed and let any winding boost expire. Compare the torque required for the tower with the two drum readings. Fit Overdrive. What happens to the rest of the city? Switch to Reduction. Listen for the clutch and watch the tower lift. Which gear would you use for the sails?
 1. **Feel the crank.** Turn halfway to the first click, release, then pull the knob back. Try several short back-and-forth strokes, then a longer one. When does the ratchet catch? What stays lit on the plate? Can you tell how much work you kept without looking at the brass counter? Finish a clockwise turn. Does the wheel follow your hand? Where would you put the loose wheel? Try grabbing it by the rim. Miss the socket once, then seat it. When does the wheel feel attached? Can you follow the winding gears as the larger deck opens?
