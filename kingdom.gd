@@ -113,14 +113,15 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 	return _hand_travel(region,radians,hand_remaining(region,allow_takeover))
 
 # After the plinth seats, the installed dial can back-drive the
-# local shaft. Only the two paid ring lifts have this second grip.
+# local shaft. The Zodiac face can also be seated by hand.
 const ZODIAC_RATIO := 12.0/60.0
 
 func dial_ratio(region: int) -> float:
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
-	if region not in [2,5] or projects[region-1]!=2: return 0
+	if region not in [2,5]: return 0
+	if projects[region-1]!=2 and not (region==5 and projects[4]==1): return 0
 	var id := region+3
 	if not jobs.has(id) or progress(id)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
@@ -155,6 +156,9 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 			job.return_slot = couplings[k]
 			uncouple(region)
 		job.left -= travel
+		# A manual stroke can reach the cam boundary between physics
+		# frames. Set the new load before another quote or save.
+		change_cam(job)
 		slot = job.get("hand_slot",1)
 	# The hand input back-drives only this fork. The motor stays isolated.
 	shafts[k] += travel
@@ -307,6 +311,12 @@ func engage(id: int, spec: Array):
 	if spec.size()>2:
 		jobs[id].handoff = travel*(1.0-spec[2])
 		jobs[id].next_drag = spec[3]
+
+func change_cam(job: Dictionary) -> bool:
+	if job.get("handoff",0.0)<=0 or job.left>job.handoff+1e-8: return false
+	job.drag = job.next_drag
+	job.handoff = 0.0
+	return true
 
 func changing_load(id: int) -> bool:
 	return jobs.has(id) and jobs[id].has("handoff")
@@ -521,13 +531,10 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 		reserve = maxf(0.0,reserve-dt)
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
-			var change: bool = jobs[id].get("handoff",0.0)>0 and jobs[id].left<=jobs[id].handoff+1e-8
+			var change := change_cam(jobs[id])
 			if id==watch and (change or jobs[id].left<=1e-8):
 				estimate.seconds = elapsed
 				return made
-			if change:
-				jobs[id].drag = jobs[id].next_drag
-				jobs[id].handoff = 0.0
 			if jobs[id].left <= 0.00000001:
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1

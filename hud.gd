@@ -160,7 +160,7 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float):
 	draw_polyline(arc,MINT,4,true)
 	draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*5+edge,tip-tangent*5-edge]),MINT)
 
-# The cyan index and its gold seat share one plane on the roof.
+# Follow the rising index all the way to the final height of its seat.
 # Motor travel advances the index by exactly the same amount it takes
 # out of the remaining arc, keeping the target fixed as the roof turns.
 func dial_guide():
@@ -601,6 +601,7 @@ func world():
 		if game.dial_ready() and not game.connected_drag:
 			var zodiac: bool = game.region==5
 			help = "Turn the dial clockwise to lift the rings" if zodiac else "Turn the teal roof clockwise to raise the clock"
+			if zodiac and s.projects[4]==1: help = "Turn the blue mark clockwise to seat the dial"
 			if game.turning_dial:
 				goal = job_status(k+4)+("   •   Zodiac drive" if zodiac else "   •   Clock drive")
 				help = "Bring the blue mark to the gold ring"

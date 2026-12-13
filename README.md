@@ -117,6 +117,16 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yu
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
 
+Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
+
+The well viewer compares the enamel marks of four drives with the angles predicted from their shafts. It requires Python 3, NumPy and Pillow. Open `inspection.html` in the capture directory. Append `-- --full` to the Godot command for the complete assembly shots.
+
+```sh
+export WELL_FILM="$(mktemp -d)"
+godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
+python3 tools/check_well.py "$WELL_FILM"
+```
+
 Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s tests/zodiac.gd` for a hand turn at Meridian. Run `python3 tools/check_zodiac.py /tmp/zodiac` with NumPy and Pillow to recover the dial’s travel from its twelve long gold ticks. The test also checks both expanding castings at 101 poses. The clearance suite compares the three spinning bands against the triangles of their fixed supports through a full turn.
 
 Run `PADDLE_FILM=/tmp/paddle godot --audio-driver Dummy -s tests/paddle.gd` to record a player pulling the powered wheel. The test checks the grab position across camera angles and zoom levels, then follows a point on the rotating drum during the stroke. Run `python3 tools/check_paddles.py /tmp/paddle` with NumPy and Pillow to measure blade travel from the rendered frames and compare it with the pointer and shaft.

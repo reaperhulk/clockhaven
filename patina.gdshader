@@ -19,7 +19,7 @@ float grain(vec3 p) {
 }
 
 void fragment() {
-	float finish = painted_batch ? COLOR.a : polish;
+	float finish = painted_batch ? (COLOR.a > 0.99 ? 0.79 : COLOR.a) : polish;
 	vec3 base = (use_mesh_color || painted_batch) ? COLOR.rgb : pigment;
 	// Fade unresolved tool marks before they shimmer during camera moves.
 	float footprint = length(fwidth(local_point));

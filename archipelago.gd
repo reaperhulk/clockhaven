@@ -150,7 +150,7 @@ func sample_builds(state):
 				part[1].sample(state.progress(region+3))
 			elif j < count and part[1]:
 				part[1].sample(1.0)
-				Batch.bake_upright(part[0])
+				Batch.bake_upright(part[0],city.metal if j==1 and region in [1,2,4] else null)
 				part[1] = null
 		var socket = docks[region].get_node("Socket")
 		# Meridian leaves the drive exposed beneath the viaduct.
@@ -278,7 +278,7 @@ func prepare():
 		Batch.bake_upright(hub)
 		if region in [1,2,4]: shutter(lifts[region][1][0],region)
 		configure_lifts(region)
-		Batch.bake_upright(dock)
+		Batch.bake_upright(dock,city.metal)
 		var line = preload("res://transmission.gd").new()
 		lines[region] = line
 		add_child(line)

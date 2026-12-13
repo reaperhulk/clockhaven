@@ -68,6 +68,9 @@ func paid_lift(gallery: String):
 	game._input(scroll)
 	assert(game.turning_rim==1 and is_equal_approx(game.zoom,size/1.3))
 	for i in range(1,16): move(point(2.85+i*0.1))
+	# Retracing the same arc across the angular seam earns no shaft travel.
+	for i in range(14,0,-1): move(point(2.85+i*0.1))
+	for i in range(1,16): move(point(2.85+i*0.1))
 	game._process(0)
 	assert(absf(s.progress(4)-initial-1.5/16)<0.0001)
 	assert(absf(s.turns[0][1]-input-1.0)<0.0001 and s.turns[0][0]==0)

@@ -5,17 +5,17 @@ extends RefCounted
 static var painted: ShaderMaterial
 
 # Use only on assemblies whose local Y remains upright throughout play.
-static func bake_upright(root: Node3D):
-	bake(root,not preload("res://metalwork.gd").full_castings)
+static func bake_upright(root: Node3D, metal: ShaderMaterial = null):
+	bake(root,not preload("res://metalwork.gd").full_castings,metal)
 
-static func bake(root: Node3D, upright := false):
+static func bake(root: Node3D, upright := false, metal: ShaderMaterial = null):
 	if not painted:
 		painted = ShaderMaterial.new()
 		painted.shader = preload("res://patina.gdshader")
 		painted.set_shader_parameter("painted_batch",true)
 	var batches := {}
 	var pigments := PackedColorArray()
-	collect(root, Transform3D.IDENTITY, batches, pigments, upright)
+	collect(root, Transform3D.IDENTITY, batches, pigments, upright, metal)
 	for material in batches:
 		var part := MeshInstance3D.new()
 		if material == painted:
@@ -56,7 +56,7 @@ static func skip_bottoms(arrays: Array):
 		indices.resize(n)
 		arrays[Mesh.ARRAY_INDEX] = indices
 
-static func collect(parent: Node3D, basis: Transform3D, batches: Dictionary, pigments: PackedColorArray, upright: bool):
+static func collect(parent: Node3D, basis: Transform3D, batches: Dictionary, pigments: PackedColorArray, upright: bool, metal: ShaderMaterial):
 	for child in parent.get_children():
 		if child.has_meta("joint"):
 			continue
@@ -67,7 +67,13 @@ static func collect(parent: Node3D, basis: Transform3D, batches: Dictionary, pig
 			if upright and child.mesh is CylinderMesh and pose.basis.y.normalized().is_equal_approx(Vector3.UP):
 				child.mesh.cap_bottom = false
 			var mat = child.material_override
-			if mat is ShaderMaterial and mat.shader == painted.shader and mat != painted and not mat.get_shader_parameter("use_mesh_color"):
+			if upright and metal and mat==metal:
+				# District metal uses alpha one as its exact polish
+				# selector. Keep the authored vertex colors and normals.
+				var colors: PackedColorArray = child.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+				pigments.append_array(colors)
+				mat = painted
+			elif mat is ShaderMaterial and mat.shader == painted.shader and mat != painted and not mat.get_shader_parameter("use_mesh_color"):
 				var color: Color = mat.get_shader_parameter("pigment")
 				color.a = mat.get_shader_parameter("polish")
 				var colors := PackedColorArray()
@@ -82,6 +88,6 @@ static func collect(parent: Node3D, basis: Transform3D, batches: Dictionary, pig
 			batches[mat].append_from(child.mesh, 0, pose)
 			child.free()
 		else:
-			collect(child, pose, batches, pigments, upright)
+			collect(child, pose, batches, pigments, upright, metal)
 			if child.get_child_count() == 0:
 				child.free()

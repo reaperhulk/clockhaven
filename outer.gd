@@ -314,14 +314,16 @@ func meridian(map,dock):
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
 	zodiac.ring(2.03,2.19,0.00,0.11,c.BRASS)
 	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
+	# Seat the index on the growing face before the remaining inlay.
+	zodiac.bar(0,1.82,2.0,0.062,0.135,0.07,c.EDGE)
+	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
 	zodiac.attach_folded(face,c.metal,pivot,1.93)
 	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
 	var markings = map.spin(enamel,Vector3.ZERO,UP,-State.ZODIAC_RATIO)
 	markings.name = "ZodiacIndex"
 	var inlay := Metal.new(true)
-	for i in 72:
+	for i in range(1,72):
 		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.035,0.07,c.EDGE)
-	inlay.bar(0,1.82,2.0,0.16,0.09,0.04,Color(ICE))
 	inlay.attach_folded(markings,c.metal,enamel,1.91)
 	var rings = map.tier(dock,5)
 	# Fixed bearing surrounds the output shaft inside the open dial.

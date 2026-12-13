@@ -200,7 +200,7 @@ var seating := -1
 var turning_rim := 0
 var rim_takeover := false
 var turning_dial := false
-var dial_slack := 0.0
+var ratchet_slack := 0.0
 var pulling_paddle := false
 var rim_angle := 0.0
 var rim_valid := false
@@ -224,22 +224,30 @@ func on_rim(p: Vector2) -> bool:
 func dial_ready() -> bool:
 	return state.dial_remaining(region)>1e-7
 
-func dial_height() -> float:
-	return 1.86 if region==5 else 2.17
+# Match the face casting's radial blend and the vertical lift cam.
+# Project the end of the stroke at its future height so it stays put.
+func dial_scale_at(travel: float) -> float:
+	if region!=5 or state.projects[4]!=1 or not state.jobs.has(8): return 1.0
+	var progress: float = state.progress(8)+travel/(state.ZODIAC_RATIO*state.jobs[8].angle)
+	return smoothstep(0.0,state.DIAL_STOP,progress)
+
+func dial_height(travel := 0.0) -> float:
+	return 1.535+0.325*dial_scale_at(travel) if region==5 else 2.17
 
 func dial_center() -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height()))
 
-func dial_arm() -> float:
-	return 1.91 if region==5 else 1.19
+func dial_arm(travel := 0.0) -> float:
+	# The folded corners of the 0.16-wide index lie on a 1.93 radius.
+	return lerpf(1.9283,1.91,dial_scale_at(travel)) if region==5 else 1.19
 
 func dial_radius() -> float:
 	return dial_arm()*island.districts.docks[region].scale.x*800.0/zoom
 
 func dial_mark(travel := 0.0) -> Vector2:
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
-	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm()
-	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height()+arm))
+	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
+	return screen_point(island.districts.docks[region].to_global(Vector3.UP*dial_height(travel)+arm))
 
 func dial_vector(p: Vector2) -> Vector2:
 	return (p-dial_center())/Vector2(1.0,sin(pitch))
@@ -291,19 +299,20 @@ func drag_rim(p: Vector2):
 	if turning_rim!=region or not (dial_ready() if turning_dial else rim_ready()): return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
 	if v.length()<(dial_radius()*0.3 if turning_dial else rim_radius()*0.45):
+		ratchet_slack = 0.0
 		rim_valid = false
 		return
 	var delta := wrapf(v.angle()-rim_angle,-PI,PI)
 	# Keep the dial index under the pointer after a reversal. The
 	# player must cross the old angle before the ratchet advances.
 	rim_angle = v.angle()
-	if turning_dial and rim_valid and absf(delta)<PI*0.5:
-		delta -= dial_slack
-		dial_slack = maxf(0,-delta)
-		if delta<=0: return
 	if rim_valid and absf(delta)<PI*0.5:
+		delta -= ratchet_slack
+		ratchet_slack = maxf(0,-delta)
+		if delta<=0: return
 		var moved_by: float = state.turn_dial(delta,region) if turning_dial else state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
+			if turning_dial: rim_angle = dial_vector(p).angle()
 			hud.timer = 0
 			hud.quote_age = INF
 			if not (dial_ready() if turning_dial else rim_ready()): chime(587,0.26)
@@ -387,7 +396,7 @@ func abort_drag():
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	turning_dial = false
-	dial_slack = 0.0
+	ratchet_slack = 0.0
 	pulling_paddle = false
 	releasing = false
 	connected_drag = 0
