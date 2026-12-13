@@ -56,9 +56,30 @@ func check_cradle(layer: Node3D):
 				inner = minf(inner,band.x)
 				outer = maxf(outer,band.y)
 				height = maxf(height,maxf(absf(faces[i].y),maxf(absf(faces[i+1].y),absf(faces[i+2].y))))
+		# The running tire is tangent to its own track. Bound the full
+		# rotating wheel by a cylinder and check its axle alignment too.
+		var wheel := layer.find_child("TrackWheel%d"%axis.get_index(),true,false) as Node3D
+		var pose := frame*wheel.global_transform
+		assert(pose.basis.y.distance_to(Vector3.UP)<0.00001 and absf(pose.origin.y)<0.00001)
+		# Project the full circular sweep onto the vertical. A tire can
+		# clear all three tracks while still cutting into the compass.
+		var local := cradle.global_transform.affine_inverse()*wheel.global_transform
+		var vertical := local.basis.y.y
+		var floor_gap := INF
+		var tire := 0.0
+		var width := 0.0
+		for v in wheel.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var r := Vector2(v.x,v.z).length()
+			floor_gap = minf(floor_gap,2.325+local.origin.y+v.y*vertical-r*sqrt(1-vertical*vertical))
+			tire = maxf(tire,r)
+			if r>0.07: width = maxf(width,absf(v.y))
+		print("Track wheel deck clearance ",floor_gap)
+		assert(floor_gap>0.01)
+		assert(width>0.02 and width<0.038)
+		assert(absf(pose.origin.length()-tire-outer)<0.0002)
 		var clearance := INF
 		for item in layer.find_children("*","MeshInstance3D",true,false):
-			if cradle.is_ancestor_of(item): continue
+			if cradle.is_ancestor_of(item) or wheel.is_ancestor_of(item): continue
 			var faces: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
 			for i in range(0,faces.size(),3):
 				var poly := cut(cut(faces.slice(i,i+3),height+0.002,true),-height-0.002,false)
@@ -66,7 +87,7 @@ func check_cradle(layer: Node3D):
 				var span := bounds(poly)
 				clearance = minf(clearance,maxf(inner-span.y,span.x-outer))
 		print("Cradle %.4f %.4f | support gap %.5f" % [inner,outer,clearance])
-		assert(clearance>0.003 and clearance<0.02)
+		assert(clearance>0.003)
 
 # The eight spires can cross the tooth tips from below even when they
 # clear the outer hand rim. A telescoping post never rises higher or

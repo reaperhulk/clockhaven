@@ -33,6 +33,11 @@ func mesh(parent: int, driver: int, driven: int) -> int:
 	assert(driver>0 and driven>0)
 	return connect_shaft(parent,-float(driver)/driven)
 
+# External friction wheels share tangential speed at the running radii.
+func roller(parent: int, driver: float, driven: float) -> int:
+	assert(driver>0 and driven>0)
+	return connect_shaft(parent,-driver/driven)
+
 func worm(parent: int, starts: int, teeth: int, handedness := 1) -> int:
 	assert(starts>0 and teeth>0 and absi(handedness)==1)
 	return connect_shaft(parent,handedness*float(starts)/teeth)

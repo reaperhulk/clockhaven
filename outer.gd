@@ -399,6 +399,40 @@ func compass(c, pedestal):
 const SOLAR_RADIUS := 0.949
 const SOLAR_RATIO := -12.0/24.0
 
+# The pedestal houses a right-angle drive. Each wheel runs on the smooth
+# lacquer track, clear of the projecting graduations and jewel settings.
+func track_drive(map, rising, axis: Node3D, index: int, track: float, divisions: int) -> float:
+	var c = map.city
+	var n := axis.basis.y
+	var down := (n*n.y-UP).normalized().rotated(n,[0.15,0.0,0.14][index])
+	# Size the tires for twelve graduations per shaft revolution.
+	# The middle pedestal reverses its input.
+	var train := State.Train.new()
+	var drive := train.connect_shaft(State.Train.MOTOR,[4.0,-6.0,9.0][index])
+	var tire := 12.0*track/(divisions*absf(train.speeds[drive]))
+	var output := train.roller(drive,tire,track)
+	var center := UP*2.325+down*(track+tire)
+	var bearing := center-n*0.113
+	var seat = c.group(rising,Vector3(bearing.x,0,bearing.z))
+	c.drum(seat,UP*(bearing.y/2),0.036,bearing.y,NIGHT,-1,12)
+	c.drum(seat,UP*0.021,0.055,0.042,GOLD,-1,12)
+	if bearing.y>0.35: c.drum(seat,UP*(bearing.y-0.14),0.043,0.04,ICE,-1,12)
+	var housing = c.group(rising,center)
+	housing.basis = axis.basis
+	c.drum(housing,-UP*0.113,0.047,0.072,GOLD,-1,16)
+	var wheel = map.spin(housing,Vector3.ZERO,UP,train.speeds[drive])
+	wheel.name = "TrackWheel%d"%index
+	var m := Metal.new()
+	m.ring(0,0.019,-0.016,0.122,c.BRASS,24)
+	m.ring(0.019,0.064,0,0.069,c.COPPER,24,Metal.SHAFT)
+	m.ring(0.064,tire,0,0.056,c.INK,24,Metal.SHAFT)
+	for side in [-1,1]:
+		m.ring(0.054,0.064,side*0.037,0.005,c.EDGE,24)
+		for j in 3:
+			m.bar(j*TAU/3,0.019,0.052,0.018 if j==0 else 0.008,side*0.037,0.005,Color(ICE) if j==0 else c.BRASS)
+	m.attach(wheel,c.metal)
+	return train.speeds[output]
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
@@ -460,21 +494,9 @@ func meridian(map,dock):
 		axis.rotation.x = [0.7,1.09,1.38][i]
 		axis.rotation.z = -0.65+i*0.73
 		var divisions: int = [60,48,36][i]
-		var band = map.spin(axis,Vector3.ZERO,UP,(12.0 if i==1 else -12.0)/divisions)
 		var radius := 1.45+0.31*i
-		var n: Vector3 = axis.basis.y
-		var foot: Vector3 = (n*n.y-UP).normalized().rotated(n,0.15 if i==0 else 0.0)*(radius+0.177)
-		var length := foot.y+2.325
-		var seat = c.group(rising,Vector3(foot.x,0,foot.z))
-		c.drum(seat,UP*(length/2),0.064,length,NIGHT,0.035,12)
-		c.drum(seat,UP*0.021,0.069,0.042,GOLD,-1,12)
-		var roller := SphereMesh.new()
-		roller.radius = 0.061
-		roller.height = 0.122
-		roller.radial_segments = 12
-		roller.rings = 6
-		c.part(seat,roller,UP*length,GOLD)
-		if length>0.45: c.drum(seat,UP*(length-0.14),0.074,0.05,ICE,-1,12)
+		var ratio := track_drive(map,rising,axis,i,radius+0.11,divisions)
+		var band = map.spin(axis,Vector3.ZERO,UP,ratio)
 		var trim := Metal.new()
 		# Twelve graduations pass the bearing per shaft revolution.
 		var lacquer: Color = [Color("922e35"),Color("027680"),Color("183e68")][i]

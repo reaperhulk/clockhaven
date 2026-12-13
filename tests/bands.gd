@@ -38,6 +38,18 @@ func run():
 	print("Meridian marks ",count)
 	assert(count==[60,48,36])
 	assert(s.invest(5,3))
+	var wheels := []
+	var radii := []
+	var previous := [0.0,0.0,0.0]
+	var slip := 0.0
+	for i in 3:
+		var wheel: Node3D = game.find_child("TrackWheel%d"%i,true,false)
+		var tire := 0.0
+		for p in wheel.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			tire = maxf(tire,Vector2(p.x,p.z).length())
+		var center := cradle.get_child(i).to_local(wheel.global_position) as Vector3
+		radii.append(Vector2(tire,center.length()-tire))
+		wheels.append(wheel)
 	var prior := [0.0,0.0,0.0]
 	var speed := [0.0,0.0,0.0]
 	var peak := Vector3.ZERO
@@ -57,12 +69,23 @@ func run():
 			var angle := atan2(ray.x,ray.z)
 			var ratio: float = (12.0 if i==1 else -12.0)/count[i]
 			peak.x = maxf(peak.x,absf(angle_difference(angle,s.shafts[4]*ratio)))
-			var angular_speed := angle_difference(prior[i],angle)/dt
+			# Sum the signed arcs on both sides of the contact. Even if
+			# the band looks correct, a reversed or idle tire must fail.
+			var wheel: Node3D = wheels[i]
+			var mark := axis.to_local(wheel.to_global(Vector3.BACK))-axis.to_local(wheel.global_position)
+			var roll := atan2(mark.x,mark.z)
+			var arc := angle_difference(prior[i],angle)
+			var step_arc := angle_difference(previous[i],roll)
+			slip = maxf(slip,absf(step_arc*radii[i].x+arc*radii[i].y))
+			previous[i] = roll
+			var angular_speed := arc/dt
 			if step: peak.y = maxf(peak.y,absf(angular_speed-velocity*ratio))
 			if step>1: peak.z = maxf(peak.z,absf(angular_speed-speed[i]-(velocity-old)*ratio)/dt)
 			prior[i] = angle
 			speed[i] = angular_speed
 		old = velocity
+	print("Meridian peak slip per frame ",slip)
+	assert(slip<0.00001)
 	print("Meridian peak phase, velocity, acceleration deviations ",peak)
 	assert(peak.x<0.00001 and peak.y<0.00025 and peak.z<0.03)
 	print("PASS: graduation counts and signed transmission through the three celestial rings")
