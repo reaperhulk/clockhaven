@@ -40,18 +40,32 @@ var prepared := [0.0,0.0,0.0,0.0,0.0]
 func hand_stop(region: int) -> float:
 	return LIFTS[region-1][projects[region-1]][0]*work_factor()*HAND_LIMIT
 
+# Paid lifts keep their original angle across balance changes. Both
+# modes share one stop, including work already done under power.
+func hand_remaining(region: int) -> float:
+	if region<1 or region>projects.size(): return 0
+	if order==region: return maxf(0,hand_stop(region)-prepared[region-1])
+	if not jobs.has(region+3) or couplings[region-1]: return 0
+	var job: Dictionary = jobs[region+3]
+	var stop := maxf(job.angle*(1-HAND_LIMIT),job.get("handoff",0.0))
+	return maxf(0,job.left-stop)
+
 func turn_rim(region: int, radians: float) -> float:
-	if region<=0 or order!=region or radians<=0 or not is_finite(radians): return 0
+	if radians<=0 or not is_finite(radians): return 0
+	var travel := minf(hand_remaining(region),radians)
+	if travel<=1e-7: return 0
 	var k := region-1
-	var remaining: float = hand_stop(region)-prepared[k]
-	if remaining<=1e-7: return 0
-	var travel := minf(remaining,radians)
-	if travel>0:
+	var slot := ordered_slot
+	if order==region:
 		prepared[k] += travel
-		shafts[k] += travel
-		turns[k][ordered_slot-1] += travel/gearing(ordered_slot)
-		# The hand input back-drives only this fork. The motor stays isolated.
-		couplings[k] = 0
+	else:
+		var job: Dictionary = jobs[region+3]
+		job.left -= travel
+		slot = job.get("hand_slot",1)
+	# The hand input back-drives only this fork. The motor stays isolated.
+	shafts[k] += travel
+	turns[k][slot-1] += travel/gearing(slot)
+	couplings[k] = 0
 	return travel
 
 func assembling(id: int) -> bool:
@@ -112,6 +126,7 @@ func hoist_speed(region: int, slot: int) -> float:
 
 func uncouple(region: int) -> bool:
 	if not jobs.has(region+3) or not couplings[region-1]: return false
+	jobs[region+3].hand_slot = couplings[region-1]
 	couplings[region-1] = 0
 	return true
 

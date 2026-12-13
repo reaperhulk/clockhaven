@@ -4,7 +4,28 @@ const State = preload("res://kingdom.gd")
 const Island = preload("res://island.gd")
 const Metal = preload("res://metalwork.gd")
 
+# A closed surface has one matching reverse edge for each directed
+# edge. Check by position because the caps and walls split normals.
+func check_rim(n: int, involute: bool):
+	var m := Metal.new()
+	m.rim(n,n,0.15,Color.WHITE,involute)
+	assert(m.indices.size()==3*n*(52 if involute else 28))
+	var edges := {}
+	for i in range(0,m.indices.size(),3):
+		var a: Vector3 = m.vertices[m.indices[i]]
+		var b: Vector3 = m.vertices[m.indices[i+1]]
+		var c: Vector3 = m.vertices[m.indices[i+2]]
+		assert((c-a).cross(b-a).dot(m.normals[m.indices[i]])>0)
+		for edge in [[a,b],[b,c],[c,a]]:
+			assert(not edges.has(edge))
+			edges[edge] = true
+	for edge in edges:
+		assert(edges.has([edge[1],edge[0]]),"Open rim at "+str(edge))
+
 func _initialize():
+	for n in [12,16,18,24,32,40,52,72,144]:
+		check_rim(n,true)
+		check_rim(n,false)
 	# For each external mesh a tooth center must meet a gap, even when
 	# direction changes and the line of centers is oblique.
 	for teeth in State.PAIRS + State.LOCAL + [Vector2i(144,18),Vector2i(32,12),Vector2i(18,40),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(12,18)]:

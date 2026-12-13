@@ -90,11 +90,44 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false):
 		for step in [Vector2(-0.34,-2.5),Vector2(-0.16,1.87),Vector2(0.16,1.87),Vector2(0.34,-2.5)]:
 			outline.append(Vector2(step.x*TAU/teeth,r+step.y*unit))
 	outline.append(Vector2(PI/teeth,r-2.5*unit))
+	# Keep every contact point on the outer flank. The bore needs only
+	# two facets per tooth. Fan each flat cap from the bore at the tooth
+	# centre, including radial steps whose endpoints share an angle.
+	var up := Vector3.UP*h*0.5
+	var bore := r-3.65*unit
+	var start := radial(-PI/teeth,bore)
+	var root := last
+	var left := start
 	for i in teeth:
+		var angle := i*TAU/teeth
+		var mid := radial(angle,bore)
+		var right := start if i==teeth-1 else radial(angle+PI/teeth,bore)
+		quad(left-up,mid-up,mid+up,left+up,color.darkened(0.28))
+		quad(mid-up,right-up,right+up,mid+up,color.darkened(0.28))
+		var face := PackedVector3Array([mid,left,last])
 		for point in outline:
-			var next := radial(i*TAU/teeth+point.x,point.y)
-			strip(last,next,r-3.65*unit,0,h,color)
+			var next := radial(angle+point.x,point.y)
+			if i==teeth-1 and point==outline.back(): next = root
+			quad(last+up,next+up,next-up,last-up,color.darkened(0.18))
+			face.append(next)
 			last = next
+		face.append(right)
+		tooth_cap(face,up,color)
+		tooth_cap(face,-up,color.darkened(0.25))
+		left = right
+
+func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color):
+	var k := vertices.size()
+	var normal := offset.normalized()
+	for v in face:
+		vertices.append(v+offset)
+		normals.append(normal)
+		colors.append(color)
+	var step := 1 if offset.y>0 else 0
+	for i in range(1,face.size()-1):
+		indices.append(k)
+		indices.append(k+i+step)
+		indices.append(k+i+1-step)
 
 func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0):
 	var side := radial(angle+PI/2,width/2)

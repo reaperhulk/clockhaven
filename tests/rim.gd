@@ -26,11 +26,58 @@ func deployed(layer: Node3D) -> bool:
 		if box.size.length()>0.35: return true
 	return false
 
+func paid_lift(gallery: String):
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,1,0,0]
+	s.brass = 200
+	game.island.populate(s)
+	game._process(2)
+	game.fly_to(1)
+	settle()
+	var line = game.island.districts.lines[1]
+	drag(line.origin,line.ports[1])
+	game._process(0.4)
+	assert(s.progress(4)>0 and s.turn_rim(1,1)==0)
+	drag(line.ports[1],line.origin)
+	game._process(0)
+	assert(game.rim_ready() and s.couplings[0]==0)
+	var cash: float = s.brass
+	var motor: float = s.output_angle
+	var input: float = s.turns[0][1]
+	var initial: float = s.progress(4)
+	button(point(2.85),true)
+	for i in range(1,16): move(point(2.85+i*0.1))
+	game._process(0)
+	assert(absf(s.progress(4)-initial-1.5/16)<0.0001)
+	assert(absf(s.turns[0][1]-input-1.0)<0.0001 and s.turns[0][0]==0)
+	assert(cash==s.brass and motor==s.output_angle)
+	assert(game.rim_ready() and s.couplings[0]==0)
+	if gallery:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(gallery.path_join("manual-terraces.png"))==OK)
+	for i in range(16,60): move(point(2.85+i*0.1))
+	button(point(2.85+5.9),false)
+	game._process(0)
+	assert(not game.rim_ready() and is_equal_approx(s.progress(4),s.HAND_LIMIT))
+	drag(line.origin,line.ports[0])
+	assert(s.couplings[0]==1 and s.brass==cash)
+	game._process(0.4)
+	drag(line.ports[0],line.origin)
+	assert(s.progress(4)>s.HAND_LIMIT and s.turn_rim(1,TAU)==0)
+	game.free()
+
 func run():
 	var gallery := OS.get_environment("RIM_CAPTURE_DIR")
 	if gallery:
 		assert(DisplayServer.get_name()!="headless")
 		DirAccess.make_dir_recursive_absolute(gallery)
+	await paid_lift(gallery)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)

@@ -186,7 +186,7 @@ func rim_vector(p: Vector2) -> Vector2:
 	return (p-rim_center())/Vector2(1.0,sin(pitch))
 
 func rim_ready() -> bool:
-	return region>0 and state.order==region and state.prepared[region-1]<state.hand_stop(region)-1e-7
+	return state.hand_remaining(region)>1e-7
 
 func on_rim(p: Vector2) -> bool:
 	return rim_ready() and rim_radius()>30 and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
@@ -202,6 +202,7 @@ func drag_rim(p: Vector2):
 	if rim_valid and absf(delta)<PI*0.5:
 		var moved_by: float = state.turn_rim(region,delta)
 		if moved_by>0:
+			hud.timer = 0
 			hud.quote_age = INF
 			if not rim_ready(): chime(587,0.26)
 	rim_valid = true
@@ -387,7 +388,7 @@ func uncouple():
 		save()
 	elif region and state.uncouple(region):
 		chime(247)
-		hud.notify("Lift paused   •   Load released")
+		hud.notify("Clutch open   •   Turn the rim clockwise" if rim_ready() else "Lift paused   •   Load released")
 		save()
 
 func build_project(step: int, slot := 1):

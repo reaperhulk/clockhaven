@@ -106,10 +106,17 @@ func rim_guide():
 		arc.append(center+Vector2(cos(angle),sin(angle)*sin(game.pitch))*(radius+14))
 	var tip := arc[-1]
 	var tangent := (tip-arc[-2]).normalized()
-	var crossbar := tangent.orthogonal()*7
-	draw_polyline(arc,INK,6,true)
-	draw_polyline(arc,MINT,2.5,true)
-	draw_colored_polygon(PackedVector2Array([tip+tangent*7,tip-tangent*6+crossbar,tip-tangent*6-crossbar]),MINT)
+	var crossbar := tangent.orthogonal()*8
+	draw_polyline(arc,INK,7,true)
+	draw_polyline(arc,MINT,3,true)
+	var s = game.state
+	var id: int = game.region+3
+	var fraction: float = s.progress(id)/s.HAND_LIMIT if s.assembling(id) else 0.0
+	var angle := side-0.5+1.08*clampf(fraction,0,1)
+	var marker := center+Vector2(cos(angle),sin(angle)*sin(game.pitch))*(radius+14)
+	draw_circle(marker,6,INK,true,-1,true)
+	draw_circle(marker,4,GOLD,true,-1,true)
+	draw_colored_polygon(PackedVector2Array([tip+tangent*12,tip-tangent*6+crossbar,tip-tangent*6-crossbar]),MINT)
 
 # Trace the outside of both pitch circles, keeping the contact point
 # and enamel indices clear. Orthographic tilt foreshortens vertical radii.
@@ -334,12 +341,13 @@ func world():
 				help = "%s   •   %s by dragging hub to gears" % [benefit,verb]
 		else:
 			if not s.couplings[k]:
-				help = "Paused   •   Drag from the hub to reconnect"
+				goal = job_status(k+4)+"   •   Clutch open"
+				help = "Turn clockwise to 25%   •   Drag from hub to restart" if game.rim_ready() else "Drag from the hub to restart"
 			else:
 				var active: int = s.couplings[k]
 				var saving: float = times[active-1]-times[2-active]
 				var scope := "This stage" if s.changing_load(k+4) else "This lift"
-				var hint := "Drag back to the hub to pause"
+				var hint := "Drag to hub for hand lift" if s.progress(k+4)<s.HAND_LIMIT else "Drag back to the hub to pause"
 				var extra: float = minted[2-active]-minted[active-1]
 				if saving>=0.3 and absf(extra)>=1.0:
 					hint = "Drag to shift   •   %.1f s faster, %s %s brass" % [saving,

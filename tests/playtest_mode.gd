@@ -15,9 +15,10 @@ func run():
 	# A paused winch cannot complete while the test is changing scenes,
 	# even when offline catch-up spans several seconds on slow machines.
 	state.projects = [3,3,0,0,0]
-	assert(state.invest(3,0,1))
+	assert(state.invest(3,0,2))
 	state.advance(0.5)
 	assert(state.uncouple(3))
+	assert(state.turn_rim(3,0.5)==0.5)
 	var held: float = state.progress(6)
 	assert(state.stage(4,2))
 	assert(state.turn_rim(4,1.25)==1.25)
@@ -58,6 +59,9 @@ func run():
 	assert(not current_scene.playtest and restored.levels[0]==3)
 	assert(restored.progress(6)==held and restored.brass>=600)
 	assert(restored.prepared[3]==1.25 and restored.shafts[3]==1.25)
+	var turns: float = restored.turns[2][1]
+	assert(restored.turn_rim(3,1.5)==1.5)
+	assert(is_equal_approx(restored.turns[2][1],turns+1))
 	assert(restored.fit(3,2))
 	current_scene._process(1)
 	assert(restored.progress(6)>held)
