@@ -28,6 +28,11 @@ var travel := 0.0
 var spinners := []
 var city: Node3D
 const RACE_Y := -0.083
+const SOCKET_PITCH := 0.022
+const PIN_DISTANCE := 44*SOCKET_PITCH
+# The axle on each gear extends 0.12 + 1.5 face thicknesses below its center.
+const HUB_DROP := 0.12+1.5*32*SOCKET_PITCH*0.21
+const PIN_DROP := 0.12+1.5*12*SOCKET_PITCH*0.21
 const FACE := 0.094
 const RACE_TEETH := 144
 const PINION_TEETH := 18
@@ -150,10 +155,18 @@ func sample_builds(state):
 		var socket = docks[region].get_node("Socket")
 		# Meridian leaves the drive exposed beneath the viaduct.
 		if region==5: continue
-		var covers_at := 0 if region==3 else 1
-		var sinking: float = smoothstep(0,0.16,state.progress(region+3)) if count==covers_at and state.assembling(region+3) else 0.0
-		socket.visible = count<=covers_at and sinking<1.0
-		socket.position.y = 0.24-0.4*sinking
+		var tidal: bool = region==3
+		var stage_index := 0 if tidal else 1
+		var lift := 1.0 if count>stage_index else 0.0
+		if count==stage_index and state.assembling(region+3):
+			lift = state.progress(region+3)
+		socket.position.y = 0.24-0.43*smoothstep(0,0.12 if tidal else 0.075,lift)
+		var jack: Node3D = docks[region].get_node("Jack")
+		jack.scale.y = socket.position.y-jack.position.y-HUB_DROP
+		# The grate remains open. Solid shutters completely occlude the
+		# assembly, so retire its draw calls once the center seal seats.
+		socket.visible = tidal or lift<0.16
+		jack.visible = socket.visible
 
 func tier(dock, region):
 	var layer = joint(dock,Vector3.ZERO)
@@ -244,14 +257,18 @@ func prepare():
 		# the first ring of houses. They retract before the tower rises.
 		var hub = joint(dock,UP*0.24)
 		hub.name = "Socket"
-		var pitch := 0.022
+		if region!=5:
+			for i in 3:
+				var end = city.ring_point(i*TAU/3,PIN_DISTANCE,-(HUB_DROP+PIN_DROP)/2)
+				city.drum(hub,end,0.024,HUB_DROP-PIN_DROP,GOLD)
+		var pitch := SOCKET_PITCH
 		city.gear(hub,Vector3.ZERO,32*pitch,32,false,-1,0,city.BRASS,true)
 		city.gears.back().append(region-1)
 		var wheels: Array[Node3D] = []
 		for k in 3:
 			var azimuth := k*TAU/3
 			var phase: float = city.mesh_phase(azimuth,0,32,12)
-			var pin = city.gear(hub,city.ring_point(azimuth,44*pitch),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
+			var pin = city.gear(hub,city.ring_point(azimuth,PIN_DISTANCE),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
 			city.gears.back().append(region-1)
 			wheels.append(pin)
 		if not Metal.full_castings:
@@ -259,6 +276,7 @@ func prepare():
 			sockets.append(socket)
 			hub.add_child(socket)
 		Batch.bake_upright(hub)
+		if region in [1,2,4]: shutter(lifts[region][1][0],region)
 		configure_lifts(region)
 		Batch.bake_upright(dock)
 		var line = preload("res://transmission.gd").new()
@@ -321,11 +339,34 @@ static func location(region: int) -> Vector3:
 	if region >= 3: return OUTER[region-3]
 	return ANCHOR * Vector3(-1 if region==1 else 1,1,1)
 
+# Collapse the leaves against the inside of the bore. The shaft and
+# shutter use absolute travel, even on the Observatory's split cam.
+func shutter(layer: Node3D, region: int):
+	var spec: Array = State.LIFTS[region-1][1]
+	var split: float = spec[2] if spec.size()>2 else 1.0
+	var y := 0.095 if region<=2 else 0.085
+	var root = operation(layer,0,UP*y,Vector3.ONE,0.075/split,0.15/split)
+	root.name = "Shutter"
+	var lid := Metal.new(true)
+	for i in 32:
+		var a := TAU*i/32
+		var b := TAU*(i+1)/32
+		var tone := Color(SLATE) if i%2 else Color(TEAL)
+		lid.strip(lid.radial(a,0.16),lid.radial(b,0.16),0.055,-0.012,0.024,city.BRASS)
+		lid.strip(lid.radial(a,1.16),lid.radial(b,1.16),0.16,-0.012,0.024,tone,Metal.SHAFT)
+		lid.strip(lid.radial(a,1.19),lid.radial(b,1.19),1.16,-0.012,0.024,city.BRASS,Metal.SHAFT)
+		lid.strip(lid.radial(a,outer.BORE),lid.radial(b,outer.BORE),1.19,-0.012,0.024,tone,Metal.SHAFT)
+	lid.attach_folded(root,city.metal,root,outer.BORE)
+	var plug = operation(layer,0,UP*(y-0.024),Vector3(0,1,0),0.15/split,0.16/split)
+	city.drum(plug,UP*0.012,0.055,0.024,SLATE,-1,32)
+
 func platform(base, side, region):
 	var dock = base
 	var paint := RED if side < 0 else TEAL
-	for layer in [[-1.85,0.14,1.25,SLATE,0.96],[-1.2,1.04,0.14,GOLD,1.04],[-0.83,1.08,0.65,paint,1.93],[-0.48,2.07,0.1,GOLD,2.07],[-0.24,2.01,0.42,SLATE,2.01],[0.0,2.1,0.09,GOLD,2.1],[0.06,1.95,0.07,SLATE,1.95]]:
-		city.drum(dock,UP*layer[0],layer[1],layer[2],layer[3],layer[4],32)
+	city.drum(dock,-UP*1.85,0.14,1.25,SLATE,0.96,32)
+	city.drum(dock,-UP*1.2,1.04,0.14,GOLD,-1,32)
+	city.drum(dock,-UP*0.855,1.08,0.55,paint,1.93,32)
+	outer.drive_well(self,dock,region,paint)
 	var skirt = spin(dock,-UP*0.27,UP,-12.0/52)
 	var wheel := Metal.new(true)
 	wheel.rim(2.08,52,0.16,city.BRASS)
@@ -361,13 +402,16 @@ func platform(base, side, region):
 		# Lay the roof out on the deck as the last lanterns seat.
 		# The spindle starts rising just before the high-load cam.
 		var deck = operation(dock,0,UP*0.095,Vector3(0,1,0),0.76,1.0)
+		deck.name = "Footing"
 		var rise = operation(deck,1,Vector3.ZERO,Vector3(1,0,1),-0.24)
-		dock = city.group(rise,-UP*0.095)
-		city.drum(dock,UP*1.015,0.98,1.84,SLATE,0.68,10)
+		dock = rise
 	else:
 		# The winding socket has to retract before the central pier rises.
-		dock = operation(dock,0,Vector3.ZERO,Vector3(1,0,1),0.16,1.0)
-		city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
+		var deck = operation(dock,0,UP*0.095,Vector3(0,1,0),0.16,0.30)
+		deck.name = "Footing"
+		dock = operation(deck,0,Vector3.ZERO,Vector3(1,0,1),0.16,1.0)
+	dock = city.group(dock,-UP*0.095)
+	city.drum(dock,UP*1.015,0.98,1.84,SLATE,0.68,10)
 	for y in ([1.25,1.83] if side>0 else [1.25,1.83,2.0]):
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
 	for i in 10:

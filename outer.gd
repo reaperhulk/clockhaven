@@ -17,7 +17,9 @@ func build(map, dock, region):
 	for tier in [[-1.72,0.24,1.3,paint,1.27],[-1.01,1.32,0.14,GOLD,1.32],
 			[-0.61,1.32,0.75,NIGHT,2.58],[-0.19,2.62,0.11,GOLD,2.62],
 			[-0.06,2.56,0.16,paint,2.56],[0.04,2.28,0.09,NIGHT,2.28]]:
+		if region!=5 and tier[0]>-0.7: continue
 		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
+	if region!=5: drive_well(map,dock,region,paint)
 	var crown = map.spin(dock,-UP*0.38,UP,-12.0/72)
 	var rim := Metal.new(true)
 	rim.rim(2.63,72,0.2,c.BRASS)
@@ -34,23 +36,75 @@ func build(map, dock, region):
 		4: harbor(map,dock)
 		5: meridian(map,dock)
 
+# The drive descends into the open well before the floodgates close.
+const BORE := 1.33
+func drive_well(map,dock,region: int,paint: String):
+	var c = map.city
+	var seat := Metal.new(true)
+	if region<=2:
+		seat.ring(BORE,2.07,-0.505,0.15,Color(GOLD),32)
+		seat.ring(BORE,2.01,-0.24,0.38,Color(NIGHT),32)
+		seat.ring(BORE,2.10,0.0,0.10,Color(GOLD),32)
+		seat.ring(BORE,1.95,0.0725,0.045,Color(NIGHT),32)
+	else:
+		seat.ring(0,1.32,-0.78,0.32,Color(NIGHT),48)
+		seat.ring(0,1.345,-0.6,0.04,Color(paint),48)
+		for j in 48:
+			var a := TAU*j/48
+			var b := TAU*(j+1)/48
+			seat.quad(c.ring_point(a,2.58,-0.245),c.ring_point(b,2.58,-0.245),
+				c.ring_point(b,1.32,-0.94),c.ring_point(a,1.32,-0.94),Color(NIGHT))
+		seat.ring(BORE,1.395,-0.4125,0.335,Color(NIGHT),32)
+		seat.ring(BORE,2.62,-0.19,0.11,Color(GOLD),32)
+		seat.ring(BORE,2.56,-0.0575,0.155,Color(paint),32)
+		seat.ring(BORE,2.28,0.0525,0.065,Color(NIGHT),32)
+	if region==3: seat.ring(BORE,1.36,0.089,0.008,c.BRASS,32)
+	var jack = map.joint(dock,-UP*0.58)
+	jack.name = "Jack"
+	for i in 4:
+		var a := TAU*i/3
+		var r := 0.062 if i==3 else 0.034
+		var pos = c.ring_point(a,0.0 if i==3 else map.PIN_DISTANCE)
+		c.drum(jack,pos+UP*0.5,r,1.0,GOLD)
+		if i<3: seat.bar(a,0.12,1.325,0.08,-0.568,0.024,c.BRASS)
+		c.drum(dock,pos-UP*0.563,r*1.8,0.034,NIGHT)
+	Batch.bake_upright(jack)
+	if region==3:
+		for side in [-1,1]:
+			c.box(dock,Vector3(side*1.1,0.095,-1.56),Vector3(0.105,0.02,0.62),GOLD)
+	seat.attach(dock,c.metal)
+
 func forge(map,dock):
 	var c = map.city
 	var floor_node = map.tier(dock,3)
+	# The first gate seats on the back lip. Twin runners telescope out
+	# across the well once the pinions are clear, ahead of the other gates.
+	var rails = map.operation(floor_node,0,Vector3(0,0.085,-1.25),Vector3(1,1,0),0.12,0.26)
+	for side in [-1,1]:
+		c.box(rails,Vector3(side*1.1,0.01,1.57),Vector3(0.105,0.02,3.14),GOLD)
 	for j in 6:
-		var gate = map.row(floor_node,Vector3(0,0.105,j*0.63-1.56),j,6)
-		c.box(gate,UP*0.075,Vector3(2.31,0.15,0.61),BLUE)
+		var start := 0.0 if j==0 else 0.26+0.12*(j-1)
+		var gate = map.operation(floor_node,0,Vector3(0,0.105,j*0.63-1.56),Vector3(1,0,1),start,start+0.26)
+		if j in [0,5]:
+			c.box(gate,UP*0.075,Vector3(2.31,0.15,0.61),BLUE)
+		else:
+			for side in [-1,1]:
+				c.box(gate,Vector3(side*0.8975,0.075,0),Vector3(0.515,0.15,0.61),BLUE)
+				c.box(gate,Vector3(0,0.075,side*0.27),Vector3(1.28,0.15,0.07),NIGHT)
+				c.box(gate,Vector3(0,0.159,side*0.27),Vector3(1.28,0.018,0.04),GOLD)
+			for bar in 7:
+				c.box(gate,Vector3((bar-3)*0.18,0.118,0),Vector3(0.036,0.064,0.47),GOLD)
 		for side in [-1,1]:
-			c.box(gate,Vector3(side*1.11,0.205,0),Vector3(0.13,0.33,0.6),GOLD)
-			c.box(gate,Vector3(side*0.79,0.158,0),Vector3(0.052,0.02,0.6),ICE)
+			c.box(gate,Vector3(side*1.11,0.26,0),Vector3(0.13,0.22,0.6),GOLD)
+			c.box(gate,Vector3(side*0.79,0.16,0),Vector3(0.052,0.02,0.6),ICE)
 	var towers = map.tier(dock,3)
 	for side in [-1,1]:
 		for row in [-1,1]:
-			var keep = map.row(towers,Vector3(side*1.51,0,row*0.88),towers.get_child_count(),4)
-			c.drum(keep,UP*1.29,0.51,2.58,NIGHT,0.38,8)
-			for h in [0.25,1.17,2.42,2.65]: c.drum(keep,UP*h,0.52,0.1,GOLD,-1,8)
-			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.431,1.81),0.047,0.85,ICE,-1,6)
-			c.spire(keep,UP*2.66,0.48,0.33)
+			var keep = map.row(towers,Vector3(side*1.64,0.085,row*0.98),towers.get_child_count(),4)
+			c.drum(keep,UP*1.29,0.42,2.58,NIGHT,0.33,8)
+			for h in [0.25,1.17,2.42,2.65]: c.drum(keep,UP*h,0.435,0.1,GOLD,-1,8)
+			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.371,1.81),0.047,0.85,ICE,-1,6)
+			c.spire(keep,UP*2.7,0.43,0.33)
 	var stage = map.tier(dock,3)
 	for side in [-1,1]:
 		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.60)
@@ -191,8 +245,11 @@ func harbor(map,dock):
 		for h in [0.15,0.89]: c.drum(mast,UP*h,0.21,0.056,GOLD,-1,8)
 		c.drum(mast,UP*1.15,0.38,0.12,GOLD)
 		if i%2==0: c.drum(mast,UP*1.39,0.22,0.36,c.ROOF,0.01,8)
-	var pier = map.operation(masts,0,Vector3.ZERO,Vector3(1,0,1),0.16,1)
-	c.drum(pier,UP*1.14,0.94,2.24,NIGHT,0.47,12)
+	var footing = map.operation(masts,0,UP*0.085,Vector3(0,1,0),0.16,0.30)
+	footing.name = "Footing"
+	var pier = map.operation(footing,0,Vector3.ZERO,Vector3(1,0,1),0.16,1)
+	pier = c.group(pier,-UP*0.085)
+	c.drum(pier,UP*1.1725,0.94,2.175,NIGHT,0.47,12)
 	for h in [0.42,1.04,1.69,2.18]: c.drum(pier,UP*h,1.2-h*0.2,0.12,GOLD)
 	var silk = map.tier(dock,4)
 	var envelope = map.operation(silk,0,UP*PIER,Vector3.ZERO,0,0.84)

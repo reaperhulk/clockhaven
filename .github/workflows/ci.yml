@@ -77,6 +77,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/orrery.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zodiac.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/tidal.gd
+          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/well.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/paddle.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/pacing.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py

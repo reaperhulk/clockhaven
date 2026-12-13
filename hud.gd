@@ -582,7 +582,7 @@ func world():
 					help = "Turn the hub ring clockwise to wind   •   Drag center to shift"
 
 		# A close-up of the rim can put the hub under the status bar.
-		if not game.connected_drag and s.order!=game.region and not hub_in_view():
+		if not game.connected_drag and s.order!=game.region and not (game.flight and game.flight.is_running()) and not hub_in_view():
 			help = "Zoom out or right-drag to bring the bridge hub into view"
 			if game.rim_ready(): help = "Turn the rim to %d%%   •   Zoom out to reach the hub" % stop
 		if s.hand_start(game.region)>0 and game.rim_ready() and not game.connected_drag:
