@@ -32,7 +32,7 @@ func measure(image: Image, cage: Node3D, label: String):
 		for i in a.size(): delta += absi(a[i]-b[i])
 		delta /= a.size()
 		print("Sun ",label," | mean channel change %.2f" % delta)
-		if label=="held": assert(delta<3.0)
+		if label in ["held","retraced"]: assert(delta<3.0)
 		else: assert(delta>8.0)
 	crop = next
 
@@ -196,7 +196,7 @@ func run():
 	await gesture(cage,hub,point(angle),false)
 	button(point(angle),true)
 	assert(game.turning_rim==5)
-	var probes := {43:"approach",44:"advance",54:"held",55:"resume"}
+	var probes := {43:"approach",44:"advance",54:"held",64:"retraced",65:"resume"}
 	for i in 120:
 		var before: float = s.shafts[4]
 		var reverse := i>=45 and i<55
@@ -204,7 +204,11 @@ func run():
 		move(point(angle))
 		if pointer: pointer.show_at(point(angle),true)
 		game._process(DT)
+		# Ten reverse steps followed by ten forward steps return to
+		# the same tooth. Only the next step can move the shaft.
 		if reverse: assert(s.shafts[4]==before)
+		if i>=55 and i<65: assert(absf(s.shafts[4]-before)<0.00001)
+		if i==65: assert(absf(s.shafts[4]-before-0.1)<0.00001)
 		assert(is_equal_approx(s.turns[4][1]-input,(s.shafts[4]-start)/s.gearing(2)))
 		assert(is_equal_approx(s.progress(8),work+(s.shafts[4]-start)/38))
 		await sample(cage,probes.get(i,""))

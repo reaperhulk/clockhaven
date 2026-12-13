@@ -315,7 +315,7 @@ func meridian(map,dock):
 	zodiac.ring(2.03,2.19,0.00,0.11,c.BRASS)
 	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
 	# Seat the index on the growing face before the remaining inlay.
-	zodiac.bar(0,1.82,2.0,0.062,0.135,0.07,c.EDGE)
+	zodiac.bar(0,1.36,2.0,0.062,0.135,0.07,c.EDGE)
 	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
 	zodiac.attach_folded(face,c.metal,pivot,1.93)
 	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
