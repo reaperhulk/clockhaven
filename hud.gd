@@ -56,6 +56,7 @@ func world_hit(p):
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
 	if not game.ledger and (game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
 	if game.on_socket(p): return "seat"
+	if game.roof_at(p)>=0: return "roof"
 	if game.on_key(p): return "wind"
 	var s = game.state
 	if game.region and not s.complete(game.region):
@@ -578,10 +579,13 @@ func lift_times(s, region: int) -> Vector2:
 
 func socket_guide(s, id: int):
 	var c: Vector2 = game.screen_point(game.socket_face(id))
-	var r: float = 644/game.zoom
+	var r: float = game.guide_radius()
 	var arc := PackedVector2Array()
+	var powered: bool = s.can_push_roof(id)
+	var first: float = s.jobs[id].angle-s.jobs[id].left if powered else s.seated[id]
+	var last: float = s.jobs[id].angle*s.ROOF_STOP if powered else s.seat_limit(id)
 	for j in 33:
-		var a: float = PI/2+game.yaw+lerpf(s.seated[id],s.seat_limit(id),j/32.0)
+		var a: float = PI/2+game.yaw+lerpf(first,minf(first+5.4,last),j/32.0)
 		arc.append(c+Vector2(cos(a),sin(a)*game.view_sine)*r)
 	if arc[0].distance_to(arc[-1])<3: return
 	draw_polyline(arc,INK,8,true)
@@ -639,6 +643,7 @@ func world():
 	var live: int = -1
 	if not s.jobs.is_empty():
 		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
+	if game.pushing_roof: live = game.seating
 	if game.region and not s.complete(game.region):
 		times = lift_times(s,game.region)
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
@@ -680,8 +685,9 @@ func world():
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0 and not game.placing:
-			if s.hand_socket(s.grip_site()):
-				var center: Vector2 = game.screen_point(game.socket_face(s.grip_site()))
+			var grip: int = live if s.can_push_roof(live) else s.grip_site()
+			if s.hand_socket(grip):
+				var center: Vector2 = game.screen_point(game.socket_face(grip))
 				var extent := Vector2(1,game.view_sine)*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
 			reserve_controls()
@@ -765,13 +771,19 @@ func world():
 		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
+		if s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
+			socket_guide(s,id)
+			help = "Turn the roof wheel clockwise to help until 50%"
+			if game.pushing_roof:
+				goal = "%s   •   +%.1f%% by hand" % [job_status(id),100*game.roof_gain]
+				help = "Turn faster than the shaft   •   Motor takes over at 50%"
 		if id==3 and not game.region and not game.inspecting:
 			if s.progress(3)<0.4: help = "At 40%   •   Pull the blue handle up to raise the belfry"
 			elif game.can_haul(): help = "Drag the blue handle up   •   The shaft takes over at 58%"
 			else: help = "Belfry seated   •   The shaft raises the roof"
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
-	if not game.region and s.workshop_order>=0 and not game.inspecting:
+	if not game.region and s.workshop_order>=0 and not game.inspecting and not game.pushing_roof:
 		var id: int = s.workshop_order
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
 		help = "Starts when funded   •   0 to cancel"
@@ -784,7 +796,7 @@ func world():
 			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-	if s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
+	if not game.pushing_roof and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
 			var stop := roundi(100*s.SEAT_LIMIT)
 			var action := "pay" if s.brass>=s.cost(2) else "queue"
@@ -1140,7 +1152,7 @@ func _draw():
 		label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","haul"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	Input.set_default_cursor_shape(cursor)

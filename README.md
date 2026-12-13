@@ -49,6 +49,8 @@ Orbit low to see the radial shaft below each district. Two enclosed 1∶1 bevel 
 
 Pick up a gear to reveal the available sockets. Gold rings mark affordable builds and dashed rings mark sites you can plan. The selected ring turns mint. Check the footer for its price and output before releasing. Prices on the map return when you let go.
 
+**Help a powered lift.** For Gearmill and Brassworks upgrades, turn the newest copper roof wheel clockwise while the mint arrow is visible. The one-way clutch lets you overtake the powered shaft until the lift reaches 50%. The footer shows the percentage of the full lift you added during this grip. Earlier wheels stay on shaft time. Release at any point and the motor keeps lifting. This stroke only advances the selected upgrade. It earns no brass and leaves the spring alone.
+
 After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. Each Gearmill upgrade adds a wheel to the spindle on its roof. Drop it anywhere on the mill and turn the new wheel clockwise while saving. Earlier wheels keep turning under power. Each Brassworks upgrade adds a 16-tooth copper driver and a 20-tooth gold wheel. Turn the copper wheel clockwise to register the pair. The gold wheel turns four times counterclockwise for every five driver turns. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The displayed percentage tracks the entire lift, including the first 16% you can turn by hand. The ratchet keeps your work through cancellation and saves.
 
 One workshop or district plan can wait for funding, including offline. A new plan replaces the previous one. You can spend freely until the motor engages at the full listed price. Select **Planned · Cancel** at the workshop or pull the district gear back to its hub to cancel. **0** cancels the plan in the corresponding view.
@@ -148,6 +150,14 @@ Run `XDG_DATA_HOME=$(mktemp -d) godot --headless --script tests/floodgates.gd` t
 The well test samples the exposed gears, supporting jacks and extending runners throughout the Tideforge lift. It also checks shutter closure and tower deployment on Sunwheel, Starwatch and Cloudspire in increments of 0.1% of the stroke. Run it with `python3 tools/check_godot.py --expect PASS godot --headless --script tests/well.gd`.
 
 The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
+
+Run `godot --headless --script tests/roof_assist.gd` for 32 pointer strokes with 30, 60 and 120 Hz simulation, including coalesced input. It checks lead over the motor, handoff at funding, reverse strokes, regrips and paired gear phase. To record both workshops on a graphical display, run
+
+```sh
+export CAPTURE_DIR="$(mktemp -d)"
+godot --audio-driver Dummy --script tests/roof_assist.gd -- --record-roof
+ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart roof.mp4
+```
 
 The mill test follows four mill upgrades and four Brassworks gear pairs from hand fitting to automatic engagement. It checks their height, pitch spacing and phase through the entire lift and saves views of the roof at each level.
 

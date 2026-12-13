@@ -71,6 +71,25 @@ func seat(id: int, radians: float) -> float:
 	return seated[id]-prev
 
 
+# The newest workshop gear has a one-way clutch. Its hand input can
+# overtake the arbor until the lift reaches its halfway stop. Only the
+# lead over powered travel counts. Earlier wheels stay keyed to the shaft.
+const ROOF_STOP := 0.5
+
+func can_push_roof(id: int) -> bool:
+	return id in [0,1] and levels[id] in [1,2,3,4] and jobs.has(id) and progress(id)<ROOF_STOP-1e-8
+
+func push_roof(id: int, target: float) -> float:
+	if not is_finite(target) or not can_push_roof(id): return 0
+	var job: Dictionary = jobs[id]
+	var left := maxf(job.angle*(1-ROOF_STOP),job.angle-target)
+	var lead: float = job.left-left
+	if lead<=1e-8: return 0
+	job.left = left
+	var offsets: Array = mill_offsets if id==0 else works_offsets
+	offsets[levels[id]-1] += lead
+	return lead
+
 # The outer drum can be turned by hand before the clutch engages.
 # A pawl holds the work through cancellation and refitting. The stop
 # stays below every cam change, so hand work never skips a stage.

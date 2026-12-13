@@ -214,6 +214,11 @@ var rest_site := -1
 var rest_target := Vector3.ZERO
 var rest_mix := 0.0
 var seating := -1
+var pushing_roof := false
+var roof_target := 0.0
+var roof_budget := 0.0
+var roof_idle := 0.0
+var roof_gain := 0.0
 var turning_rim := 0
 var rim_takeover := false
 var rim_budget := 0.0
@@ -506,8 +511,18 @@ func socket_vector(p: Vector2, id: int) -> Vector2:
 	var center := screen_point(socket_face(id))
 	return (p-center)/Vector2(1.0,view_sine)
 
+func guide_radius() -> float:
+	return 644/zoom
+
+func guide_hit(p: Vector2, id: int) -> bool:
+	var v := socket_vector(p,id)
+	var limit := guide_radius()
+	if v.length()<=maxf(28,limit): return true
+	# Keep the eight-pixel handle grabbable even at a grazing angle.
+	return ((v-v.limit_length(limit))*Vector2(1,view_sine)).length()<=8
+
 func socket_contains(p: Vector2, id: int) -> bool:
-	return state.hand_socket(id) and socket_vector(p,id).length()<=maxf(28,600/zoom)
+	return state.hand_socket(id) and guide_hit(p,id)
 
 # The free Skyport wheel and the pickup can project to the same pixel.
 # Reserve the hub for lifting, leaving the outer teeth for turning.
@@ -522,16 +537,60 @@ func on_socket(p: Vector2) -> bool:
 		return false
 	return true
 
+func roof_at(p: Vector2) -> int:
+	if region or inspecting or ledger or placing or not (state.jobs.has(0) or state.jobs.has(1)): return -1
+	if p.distance_to(screen_point(bench_source()))<maxf(24,410/zoom) or on_knob(p): return -1
+	var nearest := -1
+	var best := INF
+	for id in 2:
+		if not state.can_push_roof(id): continue
+		var gap := socket_vector(p,id).length()
+		if gap<best and guide_hit(p,id):
+			nearest = id
+			best = gap
+	return nearest
+
+func grip_roof(id: int, p: Vector2):
+	seating = id
+	pushing_roof = true
+	roof_gain = 0.0
+	roof_idle = 0.0
+	roof_target = state.jobs[id].angle-state.jobs[id].left
+	wheel_sample = p
+	dragging = false
+
 func seat_motion(p: Vector2):
+	if pushing_roof and not state.can_push_roof(seating): return
 	var v := socket_vector(p,seating)
-	var prior := wheel_sample
-	wheel_sample = v
+	# The roof rises under the pointer. Project both events against the
+	# current center so a stationary finger never adds travel.
+	var prior := socket_vector(wheel_sample,seating) if pushing_roof else wheel_sample
+	wheel_sample = p if pushing_roof else v
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
 	if absf(travel)>PI/2+0.0001: return
 	travel -= ratchet_slack
 	ratchet_slack = maxf(0,-travel)
 	if travel<=0: return
+	if pushing_roof:
+		# Re-engage after a pause without having to catch up with all
+		# the turns made while the hand was resting.
+		var job: Dictionary = state.jobs[seating]
+		if roof_idle>0.05: roof_target = job.angle-job.left
+		roof_idle = 0.0
+		var step := minf(travel,roof_budget)
+		roof_budget -= step
+		roof_target += step
+		var advance: float = state.push_roof(seating,roof_target)
+		# The pawl catches the next tooth if the motor overtakes us.
+		roof_target = maxf(roof_target,job.angle-job.left)
+		if advance>0:
+			roof_gain += advance/job.angle
+			hud.timer = 0
+			hud.quote_age = INF
+			island.drive_roofs(state)
+			if not state.can_push_roof(seating): play_sound(LATCH)
+		return
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
 		island.update_bell(state)
@@ -639,6 +698,7 @@ func abort_drag():
 	hauling = false
 	if seating>=0: moved = true
 	seating = -1
+	pushing_roof = false
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	gate_start = -1
@@ -1167,14 +1227,22 @@ func _process(delta):
 		return
 	follow_gate()
 	gate_budget = minf(0.018,delta*0.55)
+	# Allow coalesced pointer events on high refresh displays. Regrips
+	# share the same short allowance and cannot mint extra travel.
+	roof_budget = minf(0.24,roof_budget+delta*6.0)
+	if pushing_roof: roof_idle += delta
 	rim_budget = minf(0.14,delta*4.0)
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
+	# A partial fitting may become powered in the middle of a stroke.
+	# Keep the pointer on it unless the player already hit the hand stop.
+	var carrying := seating in [0,1] and seating==planned and state.can_seat(seating)
 	var phase := state.phase_index(region+3)
 	var shaft: float = state.shafts[region-1] if region else 0.0
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
 	state.advance(delta)
+	if pushing_roof and not state.can_push_roof(seating): abort_drag()
 	if press_running and not state.muted and not region and zoom<12:
 		var ratio: float = state.trains[0][0].speeds[island.Train.PRESS]
 		if island.press.strikes(previous_angle*ratio,state.output_angle*ratio,delta):
@@ -1186,7 +1254,11 @@ func _process(delta):
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)
-		if seating>=0: abort_drag()
+		if carrying and state.can_push_roof(planned):
+			var center := screen_point(socket_face(planned))
+			grip_roof(planned,center+wheel_sample*Vector2(1,view_sine))
+		elif seating>=0 and not pushing_roof:
+			abort_drag()
 		if state.jobs.has(planned):
 			hud.notify("Funded   •   "+state.job_name(planned)+" engaged")
 			play_sound(SEAT)
@@ -1418,7 +1490,7 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
 		# Moving the projection mid-stroke would count camera motion as work.
-		if (turning_rim or hauling) and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: return
+		if (turning_rim or hauling or seating>=0) and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: return
 		if (turning_rim or hauling) and event.keycode in [KEY_0,KEY_1,KEY_2]: abort_drag()
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
@@ -1486,6 +1558,9 @@ func _input(event):
 						dragging = false
 						haul_start = yoke_height()
 						haul_span = maxf(1,yoke_point(0).y-yoke_point(1).y)
+						return
+					if hit is String and hit=="roof":
+						grip_roof(roof_at(start),start)
 						return
 					if hit is String and hit=="seat":
 						seating = state.grip_site()

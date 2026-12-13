@@ -1,6 +1,8 @@
-# Clockhaven 0.11.23 playtest
+# Clockhaven 0.11.24 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Help the motor.** Start a Gearmill upgrade. Turn the new roof wheel clockwise, first slowly, then faster. Does the percentage you added by hand match what you felt? Try letting go before halfway. On the Brassworks, can you tell which wheel to turn and when the motor takes over?
 
 **Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a sapphire mark around the pulleys. Does the change in speed feel connected to the building work?
 
