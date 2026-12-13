@@ -46,7 +46,7 @@ Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brasswor
 
 Fit the gears early to plan a project. One plan may wait for funding. You can spend freely until the lift automatically engages at its listed price. Pull back to the hub or press **0** to cancel. Planning another lift replaces the earlier plan. The plan also works offline.
 
-The windmill, observatory, tidal wheel, zodiac dial and Eternal Sun change load partway through construction. The badges estimate time to the end of the current stage. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Lifts already underway in older saves keep their original load. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
+The windmill, observatory, tidal wheel, zodiac dial and Eternal Sun change load partway through construction. The footer shows live drum RPM and load torque. **Stay** and **Shift** compare seconds to finish the current stage. The predictions include acceleration, spring expiry, competing jobs and automatic purchases. **Fit** shows construction time assuming an immediate start, excluding time spent saving brass. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Lifts already underway in older saves keep their original load. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
 Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes and restore the Great Bell. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
@@ -111,7 +111,7 @@ CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --aud
 
 ## Measuring visible gear motion
 
-The inspection gallery checks the position of the cyan enamel mark on Sunwheel's central gear. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
+The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
 
 ```sh
 export CAPTURE_DIR="$(mktemp -d)"
@@ -120,4 +120,4 @@ godot --headless --script tests/motion.gd -- --replay
 ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -pix_fmt yuv420p -crf 16 -movflags +faststart "$CAPTURE_DIR/shift.mp4"
 ```
 
-The sequence starts with a running mill and enough brass for the terraces. It shifts into overdrive at frame 45, disengages at 90 and reconnects reduction at 123. The probe projects the plane of the gear face into the camera, locates the cyan mark in the captured pixels and measures its signed angle against the integrated shaft. An unreadable mark or an absolute error above four degrees fails the check. Replay evaluates the same files against the current simulation without rendering again. This tests visible rotation through load changes. Use the native benchmark for real-time frame delivery.
+The sequence starts with a running mill and enough brass for the terraces. It shifts into overdrive at frame 45, disengages at 90 and reconnects reduction at 123. The probe projects the plane of the gear face into the camera, locates the cyan mark in the captured pixels and measures its signed angle against the integrated shaft. An unreadable mark or an absolute error above four degrees fails the check. The dense check also compares signed movement over rolling 0.2-second windows against the integrated RPM readout. It allows 2 rpm of measurement error and 0.5 rpm of disconnected drift. Replay evaluates the same files against the current simulation without rendering again. This tests visible rotation through load changes. Use the native benchmark for real-time frame delivery.

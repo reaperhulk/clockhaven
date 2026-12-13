@@ -158,7 +158,54 @@ func cam_tests():
 	assert(absf(a.brass-b.brass)<1e-6 and absf(a.speed-b.speed)<1e-7)
 	for i in 3: assert(absf(a.shafts[i]-b.shafts[i])<1e-6)
 
+func timing_tests():
+	for slot in [1,2]:
+		var s := State.new()
+		s.levels = [3,2,3,1]
+		s.projects = [2,1,2,0,0]
+		s.brass = 20000
+		assert(s.invest(2,1,1))
+		s.advance(2.4)
+		assert(s.wind())
+		var initial := s.stage_seconds(1,slot)
+		assert(s.invest(1,2,slot))
+		assert(is_equal_approx(initial,s.stage_seconds(1,slot)))
+		s.advance(0.3)
+		assert(s.uncouple(1))
+		assert(s.lift_rpm(4)==0)
+		s.brass = s.PROJECT_COSTS[3][0]-20
+		assert(s.stage(4,2))
+		var snapshot := []
+		for key in s.SAVE_KEYS: snapshot.append(s.get(key))
+		var before := var_to_bytes(snapshot)
+		var estimate := s.stage_seconds(1,slot)
+		var after := []
+		for key in s.SAVE_KEYS: after.append(s.get(key))
+		assert(before==var_to_bytes(after))
+		assert(s.fit(1,slot))
+		var elapsed := 0.0
+		var dt := 1.0/120
+		for phase in 2:
+			assert(s.phase_index(4)==phase)
+			while s.jobs.has(4) and s.phase_index(4)==phase:
+				var angle: float = s.shafts[0]
+				var first := s.lift_rpm(4)
+				s.advance(dt)
+				var last := s.lift_rpm(4)
+				var measured: float = (s.shafts[0]-angle)*60/(TAU*dt)
+				assert(absf(measured-(first+last)*0.5)<0.1)
+				elapsed += dt
+				assert(elapsed<100)
+			assert(elapsed>=estimate-1e-7 and elapsed<=estimate+dt)
+			if phase==0:
+				assert(s.reserve==0 and not s.order)
+				estimate = s.stage_seconds(1,3-slot)
+				assert(s.fit(1,3-slot))
+				elapsed = 0
+	print("PASS: stage forecasts within one 120 Hz tick through spring expiry, auto-funding and competing loads")
+
 func _initialize():
+	timing_tests()
 	cam_tests()
 	orders()
 	var repeated := State.new()

@@ -14,6 +14,10 @@ var confirm := false
 var message := ""
 var timer := 0.0
 var mouse := Vector2.ZERO
+var last_reserve := 0.0
+var quote_age := INF
+var quote_key := []
+var quote := Vector2.ZERO
 
 func notify(s):
 	message = s
@@ -21,6 +25,7 @@ func notify(s):
 
 func tick(delta):
 	timer -= delta
+	quote_age += delta
 	mouse = get_global_mouse_position()
 	queue_redraw()
 
@@ -82,7 +87,7 @@ func ring(p: Vector2, radius: float, color: Color):
 	draw_arc(p,radius,0,TAU,56,Color("061528b3"),5,true)
 	draw_arc(p,radius,0,TAU,56,color,2,true)
 
-func fittings(s):
+func fittings(s, times: Vector2):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
 	var source: Vector2 = game.screen_point(line.origin)
@@ -104,9 +109,9 @@ func fittings(s):
 		draw_line(tip,center,tint,1.5,true)
 		panel(x,y,142,54,INK,tint,12)
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
-		var speed: float = s.hoist_speed(region,i+1)
-		var left: float = s.phase_travel(region)
-		label(x,y+41,"%.1f rpm  ·  ~%ds" % [speed*60/TAU,ceili(left/speed)],14,WHITE,false,142)
+		var engaged: bool = s.jobs.has(region+3) and selected!=0
+		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
+		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 
 func stages(s, region: int):
 	var id := region+3
@@ -125,8 +130,23 @@ func stages(s, region: int):
 		var fraction := inverse_lerp(0.0,spec[2],progress) if j==0 else inverse_lerp(spec[2],1.0,progress)
 		draw_rect(Rect2(43,y+10,260*clampf(fraction,0,1),4),MINT)
 
+# The badges resolve tenths of a second. Requote immediately on a
+# shift, load change, plan, or winding stroke. Live RPM bypasses this.
+func lift_times(s, region: int) -> Vector2:
+	var key := [region,s.projects[region-1],s.couplings[region-1],s.drive,
+		s.order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag()]
+	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
+		quote = Vector2(s.stage_seconds(region,1),s.stage_seconds(region,2))
+		quote_key = key
+		quote_age = 0
+	last_reserve = s.reserve
+	return quote
+
 func world():
 	var s = game.state
+	var times := Vector2.ZERO
+	if game.region and not s.complete(game.region):
+		times = lift_times(s,game.region)
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
 	cog(Vector2(56,60),20,GOLD)
 	label(90,60,"Clockhaven",32,WHITE,true)
@@ -176,7 +196,7 @@ func world():
 			if ready and not game.placing:
 				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 		elif not s.complete(game.region):
-			fittings(s)
+			fittings(s,times)
 	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
 	if timer > 0 and not (game.region and s.changing_load(game.region+3)):
@@ -202,11 +222,11 @@ func world():
 		help = "Drag the copper gear on the right into the left socket"
 	if not s.jobs.is_empty():
 		var id: int = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
-		var rpm: float = s.speed*s.ratio(s.drive)*s.local_ratio(id)*60/TAU
+		var rpm: float = s.lift_rpm(id)
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
 		var torque: float = s.jobs[id].drag*rpm*TAU/60
-		goal = "%s    •    %.1f rpm    •    %.1f N·m" % [job_status(id),rpm,torque]
+		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		draw_rect(Rect2(437,769,390,3),EDGE)
@@ -244,12 +264,13 @@ func world():
 			if not s.couplings[k]:
 				help = "Paused   •   Drag from the hub to reconnect"
 			else:
-				help = "Swap gears or pull back to pause   •   "+("X to shift" if (s.steady_speed(true)*2>s.steady_speed(false))==s.drive else "X for more speed")
-				if s.changing_load(k+4):
-					var best := 1 if s.hoist_speed(k+1,1)>s.hoist_speed(k+1,2) else 2
-					var active: int = s.couplings[k]
-					var lead := "Reduction" if best==1 else "Overdrive"
-					help = "Times for this stage   •   "+(lead+" engaged" if best==active else "Drag to "+lead+" for a faster lift")
+				var active: int = s.couplings[k]
+				var saving: float = times[active-1]-times[2-active]
+				var scope := "This stage" if s.changing_load(k+4) else "This lift"
+				var hint := "Drag back to the hub to pause"
+				if saving>=0.3:
+					hint = "Drag to %s to save %.1f s" % ["Overdrive" if active==1 else "Reduction",saving]
+				help = scope+"   •   "+hint
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)

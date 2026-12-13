@@ -85,7 +85,7 @@ func run():
 		while not s.jobs.is_empty():
 			var phase: int = s.phase_index(id)
 			advance()
-			if phase==0 and s.phase_index(id)==1 and s.hoist_speed(id-3,2)>s.hoist_speed(id-3,1):
+			if phase==0 and s.phase_index(id)==1 and s.stage_seconds(id-3,2)<s.stage_seconds(id-3,1):
 				var line = game.island.districts.lines[id-3]
 				drag(line.ports[0],line.ports[1])
 				assert(s.couplings[id-4]==2)

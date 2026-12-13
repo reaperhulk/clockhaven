@@ -2,7 +2,7 @@ extends SceneTree
 ## Measure a visible cyan enamel index against the expected shaft position.
 ## The mark sits on the face of the Sunwheel foundation's 32-tooth driver.
 ## The inverse of the projected X/Z basis accounts for tilt, zoom and yaw.
-static func marker_error(game, frame: Image) -> float:
+static func marker_angle(game, frame: Image) -> float:
 	var face: Vector3 = game.Districts.location(1)+Vector3.UP*(0.24+0.704*0.21*1.13)
 	var center: Vector2 = game.screen_point(face)
 	var projection := Transform2D(game.screen_point(face+Vector3.RIGHT)-center,
@@ -19,7 +19,12 @@ static func marker_error(game, frame: Image) -> float:
 			var weight := maxf(0.0,minf(pixel.g,pixel.b)-pixel.r-0.14)
 			moment += point*weight
 	if moment.is_zero_approx(): return INF
-	return absf(rad_to_deg(wrapf(atan2(moment.x,moment.y)+game.state.shafts[0],-PI,PI)))
+	return -atan2(moment.x,moment.y)
+
+static func marker_error(game, frame: Image) -> float:
+	var theta := marker_angle(game,frame)
+	if not is_finite(theta): return INF
+	return absf(rad_to_deg(wrapf(theta-game.state.shafts[0],-PI,PI)))
 
 func _initialize():
 	call_deferred("run")
@@ -47,11 +52,20 @@ func run():
 	game._process(0.1)
 	game.build_project(0,1)
 	var errors := []
+	var marks := []
+	var turns := 0.0
+	var meter := []
+	var peak_error := 0.0
+	var stopped := 0.0
 	for j in 180:
 		if j==45: game.build_project(0,2)
 		if j==90: game.uncouple()
 		if j==123: game.build_project(0,1)
+		var initial: float = s.lift_rpm(4)
 		game._process(1.0/30)
+		# Integrate the HUD speed independently of the shaft angle.
+		turns += (initial+s.lift_rpm(4))*0.5/(60*30)
+		meter.append(turns)
 		var filename := path.path_join("%03d.jpg" % j)
 		if not replay:
 			await RenderingServer.frame_post_draw
@@ -64,11 +78,25 @@ func run():
 			printerr("Expected a 1280 × 800 capture at ",filename)
 			quit(1)
 			return
-		errors.append(marker_error(game,frame))
+		var angle := marker_angle(game,frame)
+		if not is_finite(angle):
+			printerr("Lost enamel index at frame ",j)
+			quit(1)
+			return
+		marks.append(angle)
+		errors.append(absf(rad_to_deg(wrapf(angle-s.shafts[0],-PI,PI))))
+		# A 0.2 s window suppresses subpixel jitter. Keep the sign so a
+		# backwards turn cannot look like a valid increase in speed.
+		if j>=6:
+			var rpm := wrapf(angle-marks[j-6],-PI,PI)*300/TAU
+			var expected: float = (turns-meter[j-6])*300
+			peak_error = maxf(peak_error,absf(rpm-expected))
+			if j>=96 and j<123: stopped = maxf(stopped,absf(rpm))
+	print("Peak visible speed error ",peak_error," rpm | disconnected drift ",stopped," rpm")
 	var worst := errors.find(errors.max())
 	errors.sort()
 	print("Marker error (degrees) | median ",errors[90]," | p95 ",errors[170]," | max ",errors.back()," at frame ",worst)
-	if errors.back()>4:
+	if errors.back()>4 or peak_error>2.0 or stopped>0.5:
 		quit(1)
 		return
 	print("PASS: 180 rendered positions through a shift, disconnection and restart")

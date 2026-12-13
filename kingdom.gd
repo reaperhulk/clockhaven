@@ -172,14 +172,6 @@ func changing_load(id: int) -> bool:
 func phase_index(id: int) -> int:
 	return int(changing_load(id) and jobs[id].handoff==0)
 
-# Distances and forecasts stop at the next load change. A player may
-# regear there, keep the current clutch or leave it running offline.
-func phase_travel(region: int) -> float:
-	var id := region+3
-	if jobs.has(id): return jobs[id].left-jobs[id].get("handoff",0.0)
-	var spec: Array = LIFTS[region-1][projects[region-1]]
-	return spec[0]*work_factor()*(spec[2] if spec.size()>2 else 1.0)
-
 func progress(id: int) -> float:
 	if not jobs.has(id): return 1.0
 	return 1.0-jobs[id].left/jobs[id].angle
@@ -281,7 +273,33 @@ func wind() -> bool:
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
 
+func lift_rpm(id: int) -> float:
+	return speed*ratio(drive)*local_ratio(id)*60/TAU
+
+# Forecast the two alternatives on independent copies. For an unfunded
+# lift, quote construction time assuming a start now, excluding saving.
+func stage_seconds(region: int, slot: int) -> float:
+	var trial = get_script().new()
+	for key in SAVE_KEYS:
+		var value = get(key)
+		if value is Array or value is Dictionary: value = value.duplicate(true)
+		trial.set(key,value)
+	var id := region+3
+	if jobs.has(id):
+		trial.fit(region,slot)
+	else:
+		var price: int = PROJECT_COSTS[region-1][projects[region-1]]
+		trial.brass = maxf(brass,price)
+		if not trial.invest(region,projects[region-1],slot): return INF
+	return trial._integrate(28800.0,id)
+
 func advance(seconds: float) -> float:
+	return _integrate(seconds,-1)
+
+# Live advances return brass. A forecast stops at the selected lift's
+# next transition and returns elapsed time, including competing events.
+func _integrate(seconds: float, watch: int) -> float:
+	var elapsed := 0.0
 	# Solve J dw/dt = T_stall - (T_stall/w_free + b*r²) w between
 	# completions. Split at the exact shaft angle even for offline earnings.
 	var made := 0.0
@@ -318,18 +336,21 @@ func advance(seconds: float) -> float:
 			if couplings[i] and order!=i+1:
 				turns[i][couplings[i]-1] += angle
 				shafts[i] += angle*gearing(couplings[i])
+		elapsed += dt
 		seconds -= dt
 		reserve = maxf(0.0,reserve-dt)
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			if jobs[id].get("handoff",0.0)>0 and jobs[id].left<=jobs[id].handoff+1e-8:
+				if id==watch: return elapsed
 				jobs[id].drag = jobs[id].next_drag
 				jobs[id].handoff = 0.0
 			if jobs[id].left <= 0.00000001:
+				if id==watch: return elapsed
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1
 				jobs.erase(id)
-	return made
+	return made if watch<0 else INF
 
 func cost(i: int) -> int:
 	if i == 0 and levels[0] == 1: return 13

@@ -4,6 +4,7 @@ extends SceneTree
 var game
 var output := OS.get_environment("CAPTURE_DIR")
 var peak_hz := 0.0
+var marker := 0.0
 
 func _initialize():
 	call_deferred("run")
@@ -16,6 +17,7 @@ func capture(title: String):
 	var frame := root.get_texture().get_image()
 	if title.begins_with("lift-"):
 		var deviation := preload("res://tests/motion.gd").marker_error(game,frame)
+		marker = preload("res://tests/motion.gd").marker_angle(game,frame)
 		print(title," marker error ",deviation," degrees")
 		assert(deviation<4.0,"Sunwheel marker is obscured or out of phase")
 	var err := frame.save_png(output.path_join(title+".png"))
@@ -148,10 +150,22 @@ func run():
 		else: game.uncouple()
 		s.shift(slot==2)
 		s.wind()
-		for j in 36:
-			check_motion(1,slot,[1.0/30,1.0/60,1.0/144][j%3])
 		step += 1
-		if step>=3: await capture("lift-%d" % slot)
+		if step>=3: await capture("lift-start-%d" % slot)
+		var start := marker
+		var expected := 0.0
+		var duration := 0.0
+		for j in 36:
+			var dt: float = [1.0/30,1.0/60,1.0/144][j%3]
+			var rpm: float = s.lift_rpm(4)
+			check_motion(1,slot,dt)
+			duration += dt
+			expected += 0.5*(rpm+s.lift_rpm(4))*dt
+		if step>=3 and output:
+			await capture("lift-%d" % slot)
+			var actual := wrapf(marker-start,-PI,PI)*60/(TAU*duration)
+			print("Slot %d | visible %.2f rpm | meter average %.2f rpm" % [slot,actual,expected/duration])
+			assert(absf(actual-expected/duration)<0.8)
 	game._process(80)
 	game.build_project(1,1)
 	game._process(60)
