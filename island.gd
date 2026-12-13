@@ -51,7 +51,12 @@ func wheel_detail(scale_px: float, fine := false):
 		var mesh: Mesh = row[1][int(not fine and row[2]*scale_px<SMALL_RADIUS)]
 		if part.mesh!=mesh: part.mesh = mesh
 	for clock in clocks: clock.detail(scale_px,fine,SMALL_RADIUS)
-	if districts: districts.update_sockets()
+	if districts:
+		districts.update_sockets()
+		# Overview instances share the same profile as their individual joints.
+		for batch in districts.bridge_batches:
+			if batch.multimesh.mesh!=batch.parts[0].mesh:
+				batch.multimesh.mesh = batch.parts[0].mesh
 
 func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> Array:
 	var key := [r,teeth,h,tint,meshed,horizontal]

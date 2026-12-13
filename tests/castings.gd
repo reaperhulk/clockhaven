@@ -41,7 +41,7 @@ func shot(title: String):
 
 	if title in ["building","late"]:
 		await compare_bridges(title,frame,count)
-	if title in ["building","late","side","fork","roof-1","roof-2"]:
+	if title in ["building","late","side","fork","journal","roof-1","roof-2"]:
 		await compare_detail(title,frame,count)
 
 # Restore independent draws at the exact same pose, so clipping a bridge
@@ -70,7 +70,7 @@ func compare_detail(title: String, normal: Image, triangles: int):
 	var fine := root.get_texture().get_image()
 	var saved := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))-triangles
 	game.island.wheel_detail(density)
-	var close := title=="fork" or title.begins_with("roof-")
+	var close := title in ["fork","journal"] or title.begins_with("roof-")
 	var diff := preload("res://benchmark.gd").pixel_difference(normal,fine)
 	print("Wheel detail ",title," | saved ",saved," | changed ",diff.changed," | strong ",diff.strong)
 	if saved<0 or (close and diff.changed>0) or diff.changed>diff.pixel_count*0.005 or diff.strong>diff.pixel_count*0.0005:
@@ -119,6 +119,12 @@ func gallery():
 	game.zoom = 5
 	game.focus = game.island.districts.lines[1].ports[0]
 	await shot("fork")
+	game.zoom = 3.2
+	game.pitch = 0.28
+	game.yaw = 2*PI/3
+	var pair = game.island.districts.lines[1].wheels[0]
+	game.focus = (pair[0].global_position+pair[1].global_position)*0.5
+	await shot("journal")
 	game.zoom = 13
 	game.pitch = 0.6
 	game.yaw = 1.3

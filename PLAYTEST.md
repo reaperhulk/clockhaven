@@ -1,4 +1,4 @@
-# Clockhaven 0.11.20 playtest
+# Clockhaven 0.11.21 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -6,7 +6,7 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 
 **Check the first fitting.** Drag the first wheel onto the Gearmill, Brassworks and Skyport. Does releasing it feel as responsive as fitting the next upgrade? Watch for a pause when the last piece locks in.
 
-**Inspect the bridge clutch.** Return to Overview while a district is lifting, then zoom back toward the same gear pair. Does the moving wheel stay in phase through the camera change? Does its neighbor stay still?
+**Inspect the bridge clutch.** Zoom in from the side. Look at the spokes on the larger wheel and the bearing under the smaller one. Do the hubs stay seated when you swap ratios? Return to Overview while a district is lifting, then zoom back toward the same gear pair. Does the moving wheel stay in phase through the camera change? Does its neighbor stay still?
 
 **Inspect moving gears.** Zoom slowly from the complete kingdom to the copper gear on Starwatch. Try the same move at 1280 × 800 and at a Retina resolution. Do any teeth jump, sparkle or change direction as you zoom?
 

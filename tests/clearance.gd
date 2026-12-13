@@ -426,6 +426,61 @@ func check_lamps(city):
 	print("Starter wheel to lamp clearance ",gap)
 	assert(radius>1.4 and gap>RADIAL_MARGIN)
 
+# Probe the baked journal directly under the rotating hub. Sampling off
+# center avoids the triangle fan's common vertex and the selector above.
+func check_forks(city):
+	var map = city.districts
+	for id in map.lines:
+		var line = map.lines[id]
+		for j in 2:
+			var pad: Node3D = line.positioners[j].get_parent()
+			for k in 2:
+				var joint: Node3D = line.wheels[j][k]
+				var wheel: MeshInstance3D = joint.get_child(0)
+				var local := joint.global_transform.affine_inverse()
+				var top := -INF
+				var point := Vector3(0.034,0,0.023)
+				for part in pad.get_children():
+					if not part is MeshInstance3D or part in line.positioners: continue
+					var faces: PackedVector3Array = (local*part.global_transform)*part.mesh.get_faces()
+					for i in range(0,faces.size(),3):
+						var p = Geometry3D.segment_intersects_triangle(point+Vector3.UP,point-Vector3.UP,
+							faces[i],faces[i+1],faces[i+2])
+						if p!=null: top = maxf(top,p.y)
+				var bottom := INF
+				for v in wheel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+					if Vector2(v.x,v.z).length()<0.125: bottom = minf(bottom,v.y)
+				assert(absf(top-bottom)<0.00001,"Unseated fork hub %d/%d/%d at %f vs %f"%[id,j,k,top,bottom])
+				if k==1:
+					var pin: MeshInstance3D = line.positioners[j]
+					var base := (local*pin.global_transform*pin.get_aabb().position).y
+					assert(absf(base-wheel.get_aabb().end.y)<0.00001)
+	# The five bridges share four castings. Test each spoke on both
+	# profiles. Its upper edge must pass inside the bore at both ends.
+	for slot in [1,2]:
+		for k in 2:
+			for mesh in city.wheel_meshes[["fork",slot,k]]:
+				var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				var bore := INF
+				var hub := 0.0
+				var ends := []
+				for p in vertices:
+					var r := Vector2(p.x,p.z).length()
+					if is_equal_approx(p.y,0.0525): bore = minf(bore,r)
+					if is_equal_approx(p.y,0.0775): hub = maxf(hub,r)
+					if is_equal_approx(p.y,0.04): ends.append(p)
+				assert(hub>0 and is_finite(bore))
+				for i in 6:
+					var inner := INF
+					var outer := 0.0
+					for p in ends:
+						var v: Vector3 = p.rotated(Vector3.UP,-i*TAU/6)
+						if v.z<=0 or absf(absf(v.x)-0.02)>0.00001: continue
+						inner = minf(inner,v.z)
+						outer = maxf(outer,v.z)
+					assert(inner<hub and outer>bore,"Spoke detached from hub or rim")
+	print("Forks | 20 seated hubs, 10 selectors and 48 spoke spans")
+
 func check_crank(city):
 	var handle: Node3D = city.handle
 	var reach := throw_radius(handle)
@@ -616,6 +671,7 @@ func run():
 	game._process(3)
 	# Probe the individual source triangles, including all deployed bridges.
 	game.island.districts.overview_mode(false)
+	check_forks(game.island)
 	check_stacks(game.island)
 	var mill: Node3D = game.island.sites[0]
 	var wheel := mill.find_child("MillWheel",true,false)

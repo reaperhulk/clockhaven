@@ -7,6 +7,9 @@ const Metal = preload("res://metalwork.gd")
 const UP = Vector3.UP
 const PAD_TOP = -0.0795
 const TOOTH_HEIGHT = 0.105
+const INPUT_TOP := -0.05
+const HUB_TOP := 0.0775
+const UNIT := 0.019
 var origin: Vector3
 var ports: Array[Vector3] = []
 const GAP := 0.16
@@ -69,7 +72,7 @@ func build(c, ends: PackedVector3Array):
 			c.box(frame,Vector3(side*0.12,0.08,-0.38),Vector3(0.052,0.06,0.82),c.GOLD)
 		var offset := -line*0.76
 		c.drum(pad,offset-UP*0.51,0.235,0.34,c.BRONZE,-1,16)
-		c.drum(pad,offset-UP*0.23,0.17,0.36,c.DARK,-1,16)
+		c.drum(pad,offset+UP*((INPUT_TOP-0.34)/2),0.17,INPUT_TOP+0.34,c.DARK,-1,16)
 		c.drum(pad,offset-UP*0.105,0.246,0.06,c.GOLD,-1,20)
 		bearings.append(target+offset-UP*0.34)
 		build_shaft(c,bearings.back(),slot)
@@ -122,7 +125,7 @@ func build(c, ends: PackedVector3Array):
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
 		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
 		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
-		var pin = c.drum(pad,UP*0.086,0.11,0.23,"54ebed",-1,12)
+		var pin = c.drum(pad,UP*((HUB_TOP+0.201)/2),0.11,0.201-HUB_TOP,"54ebed",-1,12)
 		pin.set_meta("joint",true)
 		positioners.append(pin)
 		var teeth: Vector2i = State.LOCAL[slot-1]
@@ -130,17 +133,33 @@ func build(c, ends: PackedVector3Array):
 		for j in 2:
 			var pos := target-line*(0.76 if j==0 else 0.0)
 			var rotor = c.group(self,pos)
-			var mesh := Metal.new(true)
-			var r := 0.019*teeth[j]
-			mesh.rim(r,teeth[j],TOOTH_HEIGHT,c.COPPER if slot==1 else c.BRASS,true)
-			for i in 6: mesh.bar(i*TAU/6,0.03,r*0.84,0.04,0,0.08,c.EDGE)
-			mesh.ring(0.04,0.12,0.03,0.095,c.BRASS,16)
-			mesh.bar(0,r*0.38,r*0.77,0.05,0.06,0.026,Color("62fafa"))
-			mesh.attach(rotor,c.metal)
+			var profile_key := ["fork",slot,j]
+			if not c.wheel_meshes.has(profile_key):
+				var seat := INPUT_TOP if j==0 else PAD_TOP
+				var paint: Color = c.COPPER if slot==1 else c.BRASS
+				c.wheel_meshes[profile_key] = [fork_wheel(c,teeth[j],seat,paint,Metal.Detail.FULL),
+					fork_wheel(c,teeth[j],seat,paint,Metal.Detail.DISTANT)]
+			var wheel := MeshInstance3D.new()
+			c.register_wheel(wheel,c.wheel_meshes[profile_key],UNIT*teeth[j])
+			wheel.material_override = c.metal
+			rotor.add_child(wheel)
 			pair.append(rotor)
 		pair.append(c.mesh_phase(atan2(line.x,line.z),0.0,teeth.x,teeth.y))
 		wheels.append(pair)
 		Batch.bake_upright(pad)
+
+# Both journals support a solid rotating hub, even with the selector
+# withdrawn. End the spokes inside the rim land, below the tooth roots.
+func fork_wheel(c, teeth: int, seat: float, paint: Color, detail: int) -> ArrayMesh:
+	var mesh := Metal.new(true)
+	var pitch := UNIT*teeth
+	var bore := pitch-3.65*UNIT
+	mesh.rim(pitch,teeth,TOOTH_HEIGHT,paint,true,detail)
+	mesh.ring(0,0.12,(seat+HUB_TOP)/2,HUB_TOP-seat,c.BRASS,16,Metal.SEATED)
+	for i in 6:
+		mesh.bar(i*TAU/6,0.10,bore+0.008,0.04,0,0.08,c.EDGE,0,true)
+	mesh.bar(0,0.13,bore-0.014,0.036,0.053,0.026,Color("62fafa"))
+	return mesh.bake()
 
 # A splined tail slides inside the head bearing. The pressure plate
 # seats on the same tick as the ideal clutch in the simulation.
