@@ -56,11 +56,11 @@ func run():
 		game.update_camera()
 		if i in [12,43]: s.shift(not s.drive)
 		if i==24: s.wind()
-		var before: float = s.output_angle
+		var before: float = s.shafts[1]
 		var hand: float = front.minute.rotation.y
 		var hour: float = front.hour.rotation.y
 		game._process([1.0/30,1.0/144,0.12][i%3])
-		var travel: float = s.output_angle-before
+		var travel: float = s.shafts[1]-before
 		assert(travel>0)
 		near(front.minute.rotation.y-hand,-travel/3.0)
 		near(front.hour.rotation.y-hour,-travel/36.0)
@@ -71,7 +71,7 @@ func run():
 			if not sun.visible:
 				hidden += 1
 				assert(game.camera.basis.z.dot(clock.dial.global_basis.y.normalized())<=-clock.REAR)
-			near(sun.rotation.y,-1.8*s.output_angle)
+			near(sun.rotation.y,-1.8*s.shafts[1])
 			for j in 3:
 				var satellite = clock.wheels[j+1]
 				var a := TAU*j/3
@@ -95,6 +95,9 @@ func check_rewind():
 	assert(s.drive and absf(s.input_angle*2-s.output_angle)>0.1)
 	var phase: float = city.mesh_offset
 	var expected: float = s.work_factor(1)
+	var original: Array = s.shafts.duplicate()
+	var turns: Array = s.turns.duplicate(true)
+	s.couplings[3] = 0
 	game.act("rewind")
 	await capture("rewind-reward")
 	game.act("yes")
@@ -112,6 +115,17 @@ func check_rewind():
 		near(city.pairs[1][2].rotation.y,city.pair_phase[1]-city.motion+phase)
 		near(city.handwheel.rotation.y,-driver/2.0)
 		for j in 4: near(city.mill_wheels[j].rotation.y,-city.motion-s.mill_offsets[j])
+		assert(s.shafts==original and s.turns==turns)
+		for k in 5:
+			var line = city.districts.lines[k+1]
+			for j in 2:
+				var angle: float = turns[k][j]+(travel if s.couplings[k]==j+1 else 0.0)
+				near(line.wheels[j][0].rotation.y,angle)
+				near(line.returns[j].rotation.z,-angle*s.gearing(j+1))
+		var star: float = original[1]+travel*s.gearing(s.couplings[1])
+		for dial in city.clocks:
+			near(dial.minute.rotation.y,PI-dial.EPOCH-star/3.0)
+			near(dial.wheels[0].rotation.y,-1.8*star)
 		assert(s.rewinds==0 and absf(travel)<=TAU)
 		if i==23: await capture("rewind-closing")
 	await capture("rewind-sealed")

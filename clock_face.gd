@@ -1,5 +1,6 @@
 extends RefCounted
 ## The local Y axis points out of the clock. Positive Z is six o'clock.
+const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
 const GOLD := Color("ffda7b")
 const BLUE := Color("0d283e")
@@ -49,7 +50,7 @@ func pointer(city, height: float, length: float, width: float, enamel: Color) ->
 	return hand
 
 func turn(motion: float):
-	var travel := EPOCH+motion/3.0
+	var travel := EPOCH+motion*State.DOME_RATIO
 	minute.rotation.y = PI-fmod(travel,TAU)
 	hour.rotation.y = PI-fmod(travel/12.0,TAU)
 

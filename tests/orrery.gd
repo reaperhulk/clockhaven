@@ -1,0 +1,116 @@
+extends "res://tests/rim.gd"
+## Trace the physical index through the camera and back through input.
+## All angles are checked independently of the guide drawn by the HUD.
+var film := OS.get_environment("ORRERY_FILM")
+var cursor
+var roof: Node3D
+var frame := 0
+var target: Vector2
+
+func near(actual: float, expected: float):
+	assert(absf(wrapf(actual-expected,-PI,PI))<0.00005)
+
+func check_motion():
+	var s = game.state
+	var shaft: float = s.shafts[1]
+	near(roof.rotation.y,-shaft/3.0)
+	for dial in game.island.clocks:
+		near(dial.minute.rotation.y,PI-dial.EPOCH-shaft/3.0)
+		near(dial.hour.rotation.y,PI-(dial.EPOCH+shaft/3.0)/12)
+		near(dial.wheels[0].rotation.y,-1.8*shaft)
+	var mark: Vector2 = game.screen_point(roof.to_global(Vector3(0,2.17,1.19)))
+	assert(mark.distance_to(game.dial_mark())<0.02)
+	if game.dial_ready():
+		assert(game.on_dial(mark))
+		assert(target.distance_to(game.dial_mark(s.dial_remaining()/3.0))<0.02)
+
+func sample(p: Vector2, pressed: bool):
+	game._process(1.0/24)
+	check_motion()
+	if film:
+		cursor.show_at(p,pressed)
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
+		frame += 1
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	if film:
+		assert(DisplayServer.get_name()!="headless")
+		DirAccess.make_dir_recursive_absolute(film)
+		cursor = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(cursor)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,0]
+	s.projects = [3,1,0,0,0]
+	s.couplings = [1,1,0,0,0]
+	s.brass = 3290
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.fly_to(2)
+	settle()
+	var line = game.island.districts.lines[2]
+	drag(line.origin,line.ports[0])
+	game._process(80)
+	assert(s.projects[1]==2 and game.flight.is_running())
+	settle()
+	assert(is_equal_approx(game.zoom,13.0))
+	roof = game.find_child("Dome",true,false)
+	s.brass = 0
+	drag(line.origin,line.ports[0])
+	assert(s.order==2 and s.turn_rim(2,8)==6.5)
+	game._process(0)
+	assert(not game.dial_ready() and s.turn_dial(1)==0)
+	s.brass = s.order_price()
+	game._process(0.01)
+	assert(game.dial_ready() and not game.rim_ready())
+	target = game.dial_mark(s.dial_remaining()/3.0)
+	for i in 22: await sample(game.dial_mark(),false)
+	var start: Vector2 = game.dial_mark()
+	button(start,true)
+	assert(game.turning_dial)
+	var shaft: float = s.shafts[1]
+	var initial: float = s.turns[1][0]
+	var v: Vector2 = game.dial_vector(start)
+	var angle := 0.0
+	var p := start
+	for i in 80:
+		var reverse := i>=19 and i<29
+		angle += -0.04 if reverse else 0.04
+		p = game.dial_center()+v.rotated(angle)*Vector2(1,sin(game.pitch))
+		var before: float = s.shafts[1]
+		move(p)
+		if not game.dial_ready():
+			assert(is_equal_approx(s.progress(5),0.5))
+			assert(game.dial_mark().distance_to(target)<0.02 and s.couplings[1]==1)
+			break
+		await sample(p,true)
+		if reverse: assert(before==s.shafts[1])
+		assert(s.couplings[1]==0)
+		near(s.shafts[1]-shaft,0.12*(i+1-clampi(i-18,0,10)))
+		near((s.turns[1][0]-initial)*2/3,s.shafts[1]-shaft)
+	button(p,false)
+	assert(not game.turning_dial and not game.dial_ready())
+	for i in 30: await sample(p,false)
+	film = ""
+	drag(line.ports[0],line.origin)
+	var stopped: float = s.shafts[1]
+	var motor: float = s.output_angle
+	game._process(2)
+	check_motion()
+	assert(s.shafts[1]==stopped and s.output_angle>motor)
+	drag(line.origin,line.ports[1])
+	for dt in [1.0/30,1.0/60,1.0/144,0.2,1.0]:
+		game._process(dt)
+		check_motion()
+	game._process(60)
+	assert(s.complete(2))
+	check_motion()
+	print("PASS: Orrery | roof index, hand stop, 3:1 shaft, four clock faces, reversal, pause and overdrive")
+	game.free()
+	quit()

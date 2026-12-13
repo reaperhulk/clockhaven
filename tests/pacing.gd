@@ -44,7 +44,13 @@ func replay(route: Array, name: String, policy: String, delay: float):
 			if (continuing or now>=last+1) and policy!="Automatic":
 				continuing = false
 				var active := false
-				if id>=4 and s.hand_remaining(region,true)>0.0001 and now>=reaction:
+				if id==5 and s.dial_remaining()>0.0001 and now>=reaction:
+					# Turn the smaller roof at one radian per second.
+					# Report equivalent shaft work with the rim strokes.
+					hand += s.turn_dial(DT)/s.DOME_RATIO
+					active = true
+					continuing = true
+				elif id>=4 and s.hand_remaining(region,true)>0.0001 and now>=reaction:
 					hand += s.turn_rim(region,DT*2,true)
 					active = true
 					continuing = true
@@ -58,10 +64,12 @@ func replay(route: Array, name: String, policy: String, delay: float):
 				if active:
 					rested = maxf(rested,now-last)
 					last = now
+			var dial_before := s.dial_remaining()
 			var phase := s.phase_index(id)
 			s.advance(DT)
 			now += DT
-			if phase==0 and s.phase_index(id)==1: reaction = now+1
+			if (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining()>0):
+				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:
 			longest = rested

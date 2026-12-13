@@ -184,6 +184,7 @@ var region := 0
 var focus := Vector3.ZERO
 var pitch := 0.68
 var flight: Tween
+var district_framed := false
 var opening_origin := -1.0
 var opening_angle := 0.0
 const CRANK_SLOP := 3.0
@@ -198,6 +199,7 @@ var placing := false
 var seating := -1
 var turning_rim := 0
 var rim_takeover := false
+var turning_dial := false
 var rim_angle := 0.0
 var rim_valid := false
 
@@ -217,20 +219,45 @@ func rim_ready() -> bool:
 func on_rim(p: Vector2) -> bool:
 	return rim_ready() and rim_radius()>30 and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
 
+func dial_ready() -> bool:
+	return region==2 and state.dial_remaining()>1e-7
+
+func dial_center() -> Vector2:
+	return screen_point(island.districts.docks[2].to_global(Vector3.UP*2.17))
+
+const DIAL_RADIUS := 1.19
+
+func dial_radius() -> float:
+	return DIAL_RADIUS*island.districts.docks[2].scale.x*800.0/zoom
+
+func dial_mark(travel := 0.0) -> Vector2:
+	var angle: float = -state.shafts[1]*state.DOME_RATIO-travel
+	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*DIAL_RADIUS
+	return screen_point(island.districts.docks[2].to_global(Vector3.UP*2.17+arm))
+
+func dial_vector(p: Vector2) -> Vector2:
+	return (p-dial_center())/Vector2(1.0,sin(pitch))
+
+func on_dial(p: Vector2) -> bool:
+	if not dial_ready(): return false
+	var radius := dial_radius()
+	var distance := dial_vector(p).length()
+	return distance>radius*0.33 and distance<radius+10.0
+
 func drag_rim(p: Vector2):
-	if not rim_ready() or turning_rim!=region: return
-	var v := rim_vector(p)
-	if v.length()<rim_radius()*0.45:
+	if turning_rim!=region or not (dial_ready() if turning_dial else rim_ready()): return
+	var v := dial_vector(p) if turning_dial else rim_vector(p)
+	if v.length()<(dial_radius()*0.3 if turning_dial else rim_radius()*0.45):
 		rim_valid = false
 		return
 	var delta := wrapf(v.angle()-rim_angle,-PI,PI)
 	rim_angle = v.angle()
 	if rim_valid and absf(delta)<PI*0.5:
-		var moved_by: float = state.turn_rim(region,delta,rim_takeover)
+		var moved_by: float = state.turn_dial(delta) if turning_dial else state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			hud.timer = 0
 			hud.quote_age = INF
-			if not rim_ready(): chime(587,0.26)
+			if not (dial_ready() if turning_dial else rim_ready()): chime(587,0.26)
 	rim_valid = true
 
 
@@ -310,6 +337,7 @@ func abort_drag():
 	seating = -1
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
+	turning_dial = false
 	releasing = false
 	connected_drag = 0
 	placing = false
@@ -395,17 +423,19 @@ func follow_opening():
 	update_camera()
 
 func stop_flight():
+	district_framed = false
 	opening_origin = -1
 	if connected_drag or placing or winding or turning_rim or seating>=0: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
 	automatic = false
 
-func fly_to(index: int, hold := 0.0, opening := false):
+func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	if index: ledger = false
 	stop_flight()
 	inspecting = false
 	region = index
+	district_framed = index>0
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if hold > 0: flight.tween_interval(hold)
@@ -413,11 +443,12 @@ func fly_to(index: int, hold := 0.0, opening := false):
 	# Keep the northern drive in view over the Bell tower.
 	var north := opening and index==5
 	var bearing := 0.0 if north else overview_yaw()
-	flight.tween_property(self,"zoom",overview(),pull)
-	flight.parallel().tween_property(self,"focus",center_point(),pull)
-	flight.parallel().tween_property(self,"pitch",1.13 if north else overview_pitch(),pull)
-	yaw = bearing+angle_difference(bearing,yaw)
-	flight.parallel().tween_property(self,"yaw",bearing,pull)
+	if not reframe:
+		flight.tween_property(self,"zoom",overview(),pull)
+		flight.parallel().tween_property(self,"focus",center_point(),pull)
+		flight.parallel().tween_property(self,"pitch",1.13 if north else overview_pitch(),pull)
+		yaw = bearing+angle_difference(bearing,yaw)
+		flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:
 		var line = island.districts.lines[index]
 		var view: Vector3 = region_point(index).lerp(line.origin,0.29)
@@ -440,11 +471,16 @@ func fly_to(index: int, hold := 0.0, opening := false):
 			flight.parallel().tween_property(self,"pitch",1.15,sweep)
 			flight.parallel().tween_property(self,"yaw",heading,sweep)
 			flight.tween_interval(dwell)
-		else:
+		elif not reframe:
 			flight.tween_interval(0.42)
+		# Frame both ends of the Starwatch drive when the Orrery opens.
+		var clock_view: bool = index==2 and state.projects[1]==2
+		if clock_view:
+			view = view.lerp(state.PLOTS[3]+Vector3.UP*3.0,0.25)
+			heading -= 0.25
 		flight.tween_property(self,"focus",view,approach)
-		flight.parallel().tween_property(self,"zoom",[0,12.9,10.2,10.4,11.8,14.6][index],approach)
-		flight.parallel().tween_property(self,"pitch",[0,1.05,0.85,0.85,0.87,1.14][index],approach)
+		flight.parallel().tween_property(self,"zoom",13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index],approach)
+		flight.parallel().tween_property(self,"pitch",0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index],approach)
 		flight.parallel().tween_property(self,"yaw",heading,approach)
 	flight.tween_callback(update_camera)
 
@@ -599,6 +635,8 @@ func finish_builds(before: Array):
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
 		fly_to(destination,1.15 if region and not opening else 0.0,opening)
+	elif district_framed and region==2 and before.has(5) and not state.jobs.has(5) and state.projects[1]==2 and tour_time<0 and not hud.confirm:
+		fly_to(2,0,false,true)
 	if before.has(3) or (before.has(8) and state.complete(5)):
 		chime(196,1.6)
 		chime(294,1.45)
@@ -942,10 +980,12 @@ func _input(event):
 							wheel_sample = key_vector(start)
 							return
 						var slot := port_at(start)
-						if on_rim(start) and slot==0 and start.distance_to(hub)>32:
+						var dial := on_dial(start)
+						if (dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32:
+							turning_dial = dial
 							turning_rim = region
 							rim_takeover = state.hand_start(region)>0
-							rim_angle = rim_vector(start).angle()
+							rim_angle = dial_vector(start).angle() if dial else rim_vector(start).angle()
 							rim_valid = true
 							dragging = false
 							return

@@ -116,21 +116,21 @@ func extend(region: int, travel_angle: float):
 func deploy(motion: float):
 	for i in deploying.keys(): extend(i,CAM_RATIO*(motion-deploying[i]))
 
-func tick(motion, state):
+func tick(motion, state, shafts: Array, turns: Array):
 	travel = motion*RACE_RATIO
 	for i in lines:
 		if not pinions[i].visible: continue
 		pinions[i].rotation.y = fmod(lines[i].phase-motion,TAU)
 		lines[i].head.rotation.y = pinions[i].rotation.y
 		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
-		if lines[i].visible: lines[i].tick(motion,state.turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
+		if lines[i].visible: lines[i].tick(motion,turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
 	for i in fleet.size():
 		var a := travel + (0.96 if i == 0 else -1.16)
 		fleet[i].position = Vector3(sin(a)*9.59,-2.64+0.07*sin(a*16),cos(a)*7.68)
 		fleet[i].rotation.y = atan2(sin(a),1.25*cos(a))
 	for item in spinners:
 		if not item[0].is_visible_in_tree(): continue
-		var spin_angle: float = state.shafts[item[3]-1] if item[3] else motion
+		var spin_angle: float = shafts[item[3]-1] if item[3] else motion
 		item[0].quaternion = Quaternion(item[1],fmod(spin_angle*item[2],TAU))
 
 func sample_builds(state):
@@ -352,7 +352,7 @@ func platform(base, side, region):
 func observatory(dock):
 	city.drum(dock,UP*2.085,0.396,0.30,SLATE,-1,24)
 	city.drum(dock,UP*2.28,0.445,0.09,GOLD,-1,32)
-	var roof = spin(dock,Vector3.ZERO,UP,-12.0/36)
+	var roof = spin(dock,Vector3.ZERO,UP,-State.DOME_RATIO)
 	roof.name = "Dome"
 	var dial := Metal.new(true)
 	dial.rim(1.035,36,0.106,city.BRASS)

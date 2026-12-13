@@ -160,6 +160,26 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float):
 	draw_polyline(arc,MINT,4,true)
 	draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*5+edge,tip-tangent*5-edge]),MINT)
 
+# The cyan index and its gold seat share one plane on the roof.
+# Motor travel advances the index by exactly the same amount it takes
+# out of the remaining arc, keeping the target fixed as the roof turns.
+func dial_guide():
+	var s = game.state
+	var travel: float = s.dial_remaining()*s.DOME_RATIO
+	var arc := PackedVector2Array()
+	for i in 33:
+		arc.append(game.dial_mark(travel*i/32.0))
+	draw_polyline(arc,INK,6,true)
+	draw_polyline(arc,MINT,2.5,true)
+	if arc[0].distance_to(arc[-1])>42:
+		var tip := arc[16]
+		var dir := (tip-arc[15]).normalized()
+		draw_colored_polygon(PackedVector2Array([tip+dir*8,tip-dir*6+dir.orthogonal()*6,tip-dir*6-dir.orthogonal()*6]),MINT)
+	draw_circle(arc[0],6,INK,true,-1,true)
+	draw_circle(arc[0],4,MINT,true,-1,true)
+	draw_circle(arc[-1],8,INK,true,-1,true)
+	draw_circle(arc[-1],6,GOLD,false,2.5,true)
+
 func rim_guide():
 	var center: Vector2 = game.rim_center()
 	var radius: float = game.rim_radius()
@@ -220,6 +240,7 @@ func fittings(s, times: Vector2):
 		hub.append(source+Vector2(cos(a),sin(a)*sin(game.pitch))*(350/game.zoom+pulse))
 	draw_polyline(hub,INK,4,true)
 	draw_polyline(hub,GOLD,2,true)
+	if game.dial_ready() and not game.connected_drag: dial_guide()
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -254,6 +275,7 @@ func fittings(s, times: Vector2):
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
+		if s.jobs.get(region+3,{}).get("return_slot",0)==i+1: action = "Resume"
 		if region==s.order: action = "Set" if selected==i+1 else "Swap"
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
@@ -555,6 +577,13 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to 75%   •   Release to resume sooner"
+		if game.dial_ready() and not game.connected_drag:
+			help = "Turn the teal roof clockwise to raise the clock"
+			if game.turning_dial:
+				goal = job_status(5)+"   •   Clock drive"
+				help = "Bring the blue mark to the gold ring"
+			elif not s.couplings[k]:
+				help = "Turn the teal roof   •   Refit gears to resume"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

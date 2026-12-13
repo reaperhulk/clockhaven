@@ -652,7 +652,11 @@ func tower(pos):
 				bezel.bar(a,1.07,1.18,0.088,0.19,0.07,EDGE)
 		bezel.attach(dial,metal)
 		var clock := preload("res://clock_face.gd").new()
+		# Clock gears and hands follow Starwatch even when the rest of
+		# the kingdom keeps running behind its open clutch.
+		var first := gears.size()
 		clock.build(self,dial)
+		for j in range(first,gears.size()): gears[j].append(1)
 		clocks.append(clock)
 		var p := ring_point(i*PI/2+PI/4,1.46)
 		drum(drum_wall,p+UP*DIAL_SPAN/2,0.16,DIAL_SPAN,ROOF,-1,10)
@@ -1070,7 +1074,8 @@ func carriage(id: int) -> Node3D:
 	cranks[id] = root
 	return root
 
-func sample_builds(state):
+func sample_builds(state, shafts = null):
+	if shafts==null: shafts = state.shafts
 	for id in rising.keys():
 		var t: float = state.progress(id)
 		# The first part of a roof upgrade seats the new wheel. The
@@ -1140,7 +1145,7 @@ func sample_builds(state):
 		var posts := ring.get_node("Posts") as Node3D
 		posts.scale.y = maxf(0.001,height*(1.54 if id<3 else 2.35))
 		posts.visible = height>0.005
-		var turn: float = state.output_angle if id<4 else state.shafts[id-4]
+		var turn: float = state.output_angle if id<4 else shafts[id-4]
 		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)
 		ring.visible = (dock.visible and extension>0.005) if dock else height>0.005
 
@@ -1239,16 +1244,28 @@ func tick(delta, state, rewind_travel := 0.0):
 	turn_shafts(input,motion,state.drive)
 	distribution.rotation.y = fmod(motion*districts.RACE_RATIO,TAU)
 	drive_feeds(state)
+	# Rewind is visual only. Propagate its extra input through each
+	# engaged branch without turning saved work back or minting brass.
+	var shafts: Array = state.shafts
+	var turns: Array = state.turns
+	if rewind_travel!=0:
+		shafts = shafts.duplicate()
+		turns = turns.duplicate(true)
+		for k in shafts.size():
+			var slot: int = state.couplings[k]
+			if not slot or state.order==k+1: continue
+			turns[k][slot-1] += rewind_travel
+			shafts[k] += rewind_travel*Transmission.gearing(slot)
 	var deploying := not districts.deploying.is_empty()
 	districts.deploy(motion)
-	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state)
+	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
 	else: drive_roofs(state)
-	districts.tick(motion,state)
+	districts.tick(motion,state,shafts,turns)
 	for g in gears:
 		var angle: float = input if g[3] else motion
-		if g.size()>4: angle = state.shafts[g[4]]
+		if g.size()>4: angle = shafts[g[4]]
 		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
-	for clock in clocks: clock.turn(motion)
+	for clock in clocks: clock.turn(shafts[1])
 	# Fill free track slots without teleporting workers already on patrol.
 	patrol += delta*0.145
 	for piece in walkers:

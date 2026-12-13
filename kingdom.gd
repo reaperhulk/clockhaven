@@ -75,6 +75,8 @@ func seat(id: int, radians: float) -> float:
 # A pawl holds the work through cancellation and refitting. The stop
 # stays below every cam change, so hand work never skips a stage.
 const HAND_LIMIT := 0.25
+const DOME_RATIO := 12.0/36.0
+const DIAL_STOP := 0.5
 var prepared := [0.0,0.0,0.0,0.0,0.0]
 
 func hand_stop(region: int) -> float:
@@ -107,7 +109,20 @@ func release_rim(region: int):
 
 func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 	if radians<=0 or not is_finite(radians): return 0
-	var travel := minf(hand_remaining(region,allow_takeover),radians)
+	return _hand_travel(region,radians,hand_remaining(region,allow_takeover))
+
+# After the plinth seats, the roof can back-drive the Starwatch shaft.
+# A fresh grip is required. The outer hoop still has its original stop.
+func dial_remaining() -> float:
+	if projects[1]!=2 or not jobs.has(5) or progress(5)<HAND_LIMIT-1e-8: return 0
+	return maxf(0,jobs[5].left-jobs[5].angle*(1.0-DIAL_STOP))
+
+func turn_dial(radians: float) -> float:
+	if radians<=0 or not is_finite(radians): return 0
+	return _hand_travel(2,radians/DOME_RATIO,dial_remaining())*DOME_RATIO
+
+func _hand_travel(region: int, radians: float, remaining: float) -> float:
+	var travel := minf(remaining,radians)
 	if travel<=1e-7: return 0
 	var k := region-1
 	var slot := ordered_slot
@@ -124,7 +139,7 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 	shafts[k] += travel
 	turns[k][slot-1] += travel/gearing(slot)
 	couplings[k] = 0
-	if hand_remaining(region)<=1e-7: release_rim(region)
+	if remaining-travel<=1e-7: release_rim(region)
 	return travel
 
 func assembling(id: int) -> bool:

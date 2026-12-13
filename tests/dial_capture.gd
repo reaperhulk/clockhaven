@@ -14,6 +14,7 @@ func run():
 	s.muted = true
 	s.levels = [3, 2, 3, 0]
 	s.projects = [3, 3, 0, 0, 0]
+	s.couplings = [1,1,0,0,0]
 	game.island.populate(s)
 	game.act("home")
 	game._process(3)
@@ -60,7 +61,7 @@ func run():
 			var center := pt-Vector2(crop.position)
 			var dial := root.get_texture().get_image().get_region(crop)
 			assert(dial.save_png(output.path_join("%03d.png"%i))==OK)
-			trace.store_csv_line(PackedStringArray([i, center.x, center.y, x.x, x.y, z.x, z.y, s.output_angle, int(s.levels[3])]))
+			trace.store_csv_line(PackedStringArray([i, center.x, center.y, x.x, x.y, z.x, z.y, s.shafts[1], int(s.levels[3])]))
 		if s.levels[3]:
 			finished += 1
 			if finished > 20: break
