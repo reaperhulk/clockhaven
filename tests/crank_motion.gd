@@ -40,6 +40,7 @@ func run():
 	cursor.draw.connect(paint)
 	var face: Vector3 = game.island.handwheel.global_position+Vector3.UP*(0.15*1.13)
 	var peak := 0.0
+	var first_click := -1.0
 	for i in 96:
 		var partial := PI/6*smoothstep(3,16,i)
 		var reverse := PI/6*smoothstep(24,36,i)
@@ -52,6 +53,8 @@ func run():
 		if i in [17,87]:
 			down = false
 			button(pointer,false)
+		if powered and first_click<0 and game.state.reserve>0:
+			first_click = game.state.input_angle
 		game._process(1.0/24)
 		var filename := path.path_join("%03d.jpg" % i)
 		if not replay:
@@ -87,7 +90,11 @@ func run():
 		peak = maxf(peak,error)
 	if powered:
 		print("End reserve ",game.state.reserve)
-		assert(is_equal_approx(game.state.reserve,10.0))
+		# Six clicks store three input turns. The shaft starts spending
+		# that travel on the first click, including its first partial frame.
+		assert(first_click>=0)
+		var spent: float = game.state.input_angle-first_click
+		assert(absf(spent+game.state.reserve*TAU/4-3*TAU)<1e-7)
 		assert(is_equal_approx(game.island.spring.charge,game.state.reserve/game.state.CAPACITY))
 	if peak>4 or (not powered and game.state.brass!=12):
 		quit(1)
