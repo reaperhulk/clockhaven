@@ -736,7 +736,7 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	if not reframe:
 		flight.tween_property(self,"zoom",overview(),pull)
 		flight.parallel().tween_property(self,"focus",center_point(),pull)
-		flight.parallel().tween_property(self,"pitch",1.13 if north else overview_pitch(),pull)
+		flight.parallel().tween_property(self,"pitch",1.27 if north else overview_pitch(),pull)
 		yaw = bearing+angle_difference(bearing,yaw)
 		flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:

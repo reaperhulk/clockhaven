@@ -16,7 +16,14 @@ func check_view(region: int):
 	var map = game.island.districts
 	start_bridge(region)
 	var start: float = game.state.output_angle
-	for angle in [0.56,0.82,0.95,1.08,1.20,1.32,1.55,1.85,2.28,2.8,3.23]:
+	# The taller belfry crosses the northern sight line at the end of
+	# the pullback. Sample the whole transition to the bridge close-up.
+	var samples := [0.56,0.82,0.95,1.08,1.20,1.32,1.55,1.85,2.28,2.8,3.23]
+	if region==5:
+		for i in range(58,96,2):
+			if i!=82: samples.append(i/100.0)
+		samples.sort()
+	for angle in samples:
 		game.state.output_angle = start+angle/map.CAM_RATIO
 		game._process(0)
 		var p: Vector3 = map.lines[region].head.global_position
@@ -24,7 +31,7 @@ func check_view(region: int):
 		assert(Rect2(55,145,1170,535).has_point(game.screen_point(p)))
 		assert(not obscured(game.island,p+ray*24,p+ray*0.45),
 			"Drive head hidden in %s at cam angle %.2f" % [game.state.REGIONS[region],angle])
-		if angle==0.95 or angle==1.85:
+		if angle==0.95 or angle==1.85 or (region==5 and angle==0.56):
 			var pose: Transform3D = game.camera.transform
 			await capture("opening-%s-%.2f" % [game.state.REGIONS[region],angle])
 			assert(pose.is_equal_approx(game.camera.transform))
