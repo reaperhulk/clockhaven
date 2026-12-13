@@ -165,7 +165,7 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float):
 # out of the remaining arc, keeping the target fixed as the roof turns.
 func dial_guide():
 	var s = game.state
-	var travel: float = s.dial_remaining()*s.DOME_RATIO
+	var travel: float = s.dial_remaining(game.region)*s.dial_ratio(game.region)
 	var arc := PackedVector2Array()
 	for i in 33:
 		arc.append(game.dial_mark(travel*i/32.0))
@@ -599,12 +599,13 @@ func world():
 			elif not s.couplings[k]:
 				help = "Pull the paddles   •   Refit gears to resume"
 		if game.dial_ready() and not game.connected_drag:
-			help = "Turn the teal roof clockwise to raise the clock"
+			var zodiac: bool = game.region==5
+			help = "Turn the dial clockwise to lift the rings" if zodiac else "Turn the teal roof clockwise to raise the clock"
 			if game.turning_dial:
-				goal = job_status(5)+"   •   Clock drive"
+				goal = job_status(k+4)+("   •   Zodiac drive" if zodiac else "   •   Clock drive")
 				help = "Bring the blue mark to the gold ring"
 			elif not s.couplings[k]:
-				help = "Turn the teal roof   •   Refit gears to resume"
+				help = ("Turn the dial" if zodiac else "Turn the teal roof")+"   •   Refit gears to resume"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

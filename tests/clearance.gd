@@ -38,6 +38,36 @@ func bounds(poly: PackedVector3Array) -> Vector2:
 		a = b
 	return Vector2(lo,hi)
 
+# Bound each spinning band's full axial and radial sweep. Test the
+# bearing, its pillar and the deck against every orbit, including those
+# on either side of the post's own band.
+func check_cradle(layer: Node3D):
+	var cradle := layer.find_child("MeridianCradle",true,false) as Node3D
+	assert(cradle and cradle.get_child_count()==3)
+	for axis in cradle.get_children():
+		var frame: Transform3D = axis.global_transform.affine_inverse()
+		var outer := 0.0
+		var inner := INF
+		var height := 0.0
+		for item in axis.find_children("*","MeshInstance3D",true,false):
+			var faces: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+			for i in range(0,faces.size(),3):
+				var band := bounds(faces.slice(i,i+3))
+				inner = minf(inner,band.x)
+				outer = maxf(outer,band.y)
+				height = maxf(height,maxf(absf(faces[i].y),maxf(absf(faces[i+1].y),absf(faces[i+2].y))))
+		var clearance := INF
+		for item in layer.find_children("*","MeshInstance3D",true,false):
+			if cradle.is_ancestor_of(item): continue
+			var faces: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+			for i in range(0,faces.size(),3):
+				var poly := cut(cut(faces.slice(i,i+3),height+0.002,true),-height-0.002,false)
+				if poly.is_empty(): continue
+				var span := bounds(poly)
+				clearance = minf(clearance,maxf(inner-span.y,span.x-outer))
+		print("Cradle %.4f %.4f | support gap %.5f" % [inner,outer,clearance])
+		assert(clearance>0.003 and clearance<0.02)
+
 func probe(dock,rotor, min_radius := 1.0) -> float:
 	var outer := 0.0
 	var height := 0.0
@@ -457,6 +487,7 @@ func run():
 		game.island.lift_workshop(0,t)
 		var gap := probe(mill,wheel,0.8)
 		assert(gap>RADIAL_MARGIN and is_finite(gap))
+	check_cradle(game.island.districts.lifts[5][2][0])
 	check_dome(game.island.districts.docks[2])
 	check_crank(game.island)
 	check_barrel(game.island)

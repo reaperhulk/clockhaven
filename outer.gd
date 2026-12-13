@@ -218,6 +218,24 @@ func harbor(map,dock):
 		var berth = map.operation(fleet,1,pos+UP*span,Vector3.ZERO,i*0.28,0.44+i*0.28)
 		moored(map,berth,PLUM if i%2 else BLUE,0.55)
 
+# A flush compass rose shares its vertices with the surrounding enamel.
+# The ring supports can travel across it without snagging a raised trim.
+func compass(c, pedestal):
+	var tile := Metal.new(true)
+	var top := UP*1.241
+	for i in 48:
+		var a := tile.radial(TAU*i/48,1)
+		var b := tile.radial(TAU*(i+1)/48,1)
+		var tip_a := 0.87 if i%6==0 else (0.59 if i%3==0 else 0.25)
+		var tip_b := 0.87 if (i+1)%6==0 else (0.59 if (i+1)%3==0 else 0.25)
+		var tint: Color = [Color("a77547"),Color("174864"),Color("436883")][i%3]
+		tile.cap(top,top,top+b*tip_b,top+a*tip_a,UP,tint,-1)
+		tile.cap(top+a*tip_a,top+b*tip_b,top+b*0.952,top+a*0.952,UP,Color(NIGHT),-1)
+		tile.cap(top+a*0.952,top+b*0.952,top+b*0.981,top+a*0.981,UP,c.BRASS,-1)
+		tile.cap(top+a*0.981,top+b*0.981,top+b*1.166,top+a*1.166,UP,Color(NIGHT),-1)
+		tile.quad(top+a*1.166,top+b*1.166,top+b*1.166-UP*0.08,top+a*1.166-UP*0.08,Color(NIGHT))
+	tile.attach(pedestal,c.metal)
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
@@ -228,32 +246,63 @@ func meridian(map,dock):
 		for y in [0.18,1.34,1.49]: c.drum(col,UP*y,0.24,0.09,GOLD,-1,8)
 		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
 	var dial = map.tier(dock,5)
-	var pivot = map.operation(dial,0,UP*1.65,Vector3.ZERO)
-	var face = map.spin(pivot,Vector3.ZERO,UP,-12.0/60)
+	# Grow the race up from the column bearings. The shoulder joins
+	# the enamel face to the bore of the rotating toothed rim.
+	var pivot = map.operation(dial,0,UP*1.535,Vector3(1,0,1))
+	var face = map.spin(pivot,UP*0.115,UP,-State.ZODIAC_RATIO)
+	face.name = "ZodiacFace"
 	var zodiac := Metal.new(true)
 	zodiac.rim(2.31,60,0.2,c.BRASS)
+	zodiac.ring(1.75,2.06,-0.0675,0.095,c.COPPER)
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
-	zodiac.attach(face,c.metal)
-	var enamel = map.operation(dial,1,UP*1.65,Vector3(0,1,0))
-	var markings = map.spin(enamel,Vector3.ZERO,UP,-12.0/60)
+	zodiac.ring(2.03,2.19,0.00,0.11,c.BRASS)
+	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
+	zodiac.attach_folded(face,c.metal,pivot,1.93)
+	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
+	var markings = map.spin(enamel,Vector3.ZERO,UP,-State.ZODIAC_RATIO)
+	markings.name = "ZodiacIndex"
 	var inlay := Metal.new(true)
 	for i in 72:
-		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.14,0.06,c.EDGE)
-	inlay.attach(markings,c.metal)
+		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.035,0.07,c.EDGE)
+	inlay.bar(0,1.82,2.0,0.16,0.09,0.04,Color(ICE))
+	inlay.attach_folded(markings,c.metal,enamel,1.91)
 	var rings = map.tier(dock,5)
+	# Fixed bearing surrounds the output shaft inside the open dial.
+	var pedestal = map.operation(rings,0,UP*0.444,Vector3(1,0,1),0.0,0.09)
+	c.drum(pedestal,UP*0.54,0.108,1.08,NIGHT,0.19,16)
+	for y in [0.04,0.24,0.83,0.99]: c.drum(pedestal,UP*y,0.14+y*0.08,0.075,GOLD,-1,16)
+	c.drum(pedestal,UP*1.086,1.17,0.15,GOLD,-1,48)
+	compass(c,pedestal)
+	for i in 24:
+		var marker = c.box(pedestal,c.ring_point(i*TAU/24,1.14,1.251),Vector3(0.035,0.02,0.048),GOLD)
+		marker.rotation.y = i*TAU/24
+	var rising = map.operation(rings,0,UP*1.685,Vector3.ZERO,0.09,1.0)
+	var cradle = map.joint(rising,UP*2.325)
+	cradle.name = "MeridianCradle"
 	for i in 3:
-		# Open the outermost band first. Each smaller band stays inside
-		# its neighbour throughout the stroke, regardless of shaft phase.
-		var axis = map.operation(rings,0,UP*4.01,Vector3.ZERO,0.19*(2-i),1.0-0.19*i)
+		var axis = c.group(cradle,Vector3.ZERO)
 		axis.rotation.x = 0.7+i*0.39
 		axis.rotation.z = -0.65+i*0.73
 		var band = map.spin(axis,Vector3.ZERO,UP,[-12.0/60,12.0/48,-12.0/36][i])
 		var radius := 1.45+0.31*i
+		var n: Vector3 = axis.basis.y
+		var foot: Vector3 = (n*n.y-UP).normalized().rotated(n,0.15 if i==0 else 0.0)*(radius+0.177)
+		var length := foot.y+2.325
+		var seat = c.group(rising,Vector3(foot.x,0,foot.z))
+		c.drum(seat,UP*(length/2),0.064,length,NIGHT,0.035,12)
+		c.drum(seat,UP*0.021,0.069,0.042,GOLD,-1,12)
+		var roller := SphereMesh.new()
+		roller.radius = 0.061
+		roller.height = 0.122
+		roller.radial_segments = 12
+		roller.rings = 6
+		c.part(seat,roller,UP*length,GOLD)
+		if length>0.45: c.drum(seat,UP*(length-0.14),0.074,0.05,ICE,-1,12)
 		var trim := Metal.new()
 		trim.ring(radius,radius+0.11,0,0.13,c.BRASS,96)
 		for j in 40: trim.bar(TAU*j/40,radius-0.084,radius+0.07,0.04,0,0.16,c.EDGE)
 		trim.attach(band,c.metal)
-		for j in 4: c.drum(band,c.ring_point(j*PI/2,radius),0.13,0.21,ICE,-1,8)
+		for j in 4: c.drum(band,c.ring_point(j*PI/2,radius),0.105,0.21,ICE,-1,8)
 		Batch.bake(band)
 	var sun = map.tier(dock,5)
 	var core = map.operation(sun,1,UP*4.01,Vector3.ZERO)

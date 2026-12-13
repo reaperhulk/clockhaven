@@ -58,6 +58,8 @@ When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50
 
 During Tideforge’s power coupling lift, pull the teal paddles along the curved arrow between 25% and 50% once the lift is paid for. Turn the view toward the paddles if you’re looking down the axle. Each paddle turn drives the input shaft twice. Retracing a stroke holds the wheel. Release and grip a new blade to keep helping. The motor can finish the whole lift.
 
+At Meridian, the zodiac dial opens from its bearing track above the viaduct. After the Celestial rings reach 25% and are paid for, drag the dial clockwise toward the gold ring. A fifth of a revolution at the dial turns the input shaft once. The mechanism returns to power when you let go or reach 50%, unless you opened the clutch yourself. On both the Observatory and zodiac drives, reversing and retracing the same arc holds the lift until the pointer crosses the furthest angle reached.
+
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
 Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
@@ -111,6 +113,8 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yu
 ```
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
+
+Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s tests/zodiac.gd` for a hand turn at Meridian. Run `python3 tools/check_zodiac.py /tmp/zodiac` with NumPy and Pillow to recover the dial’s travel from its twelve long gold ticks. The test also checks both expanding castings at 101 poses. The clearance suite compares the three spinning bands against the triangles of their fixed supports through a full turn.
 
 Run `PADDLE_FILM=/tmp/paddle godot --audio-driver Dummy -s tests/paddle.gd` to record a player pulling the powered wheel. The test checks the grab position across camera angles and zoom levels, then follows a point on the rotating drum during the stroke. Run `python3 tools/check_paddles.py /tmp/paddle` with NumPy and Pillow to measure blade travel from the rendered frames and compare it with the pointer and shaft.
 

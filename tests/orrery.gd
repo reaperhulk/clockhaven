@@ -18,6 +18,7 @@ func check_motion():
 		near(dial.minute.rotation.y,PI-dial.EPOCH-shaft/3.0)
 		near(dial.hour.rotation.y,PI-(dial.EPOCH+shaft/3.0)/12)
 		near(dial.wheels[0].rotation.y,-1.8*shaft)
+	if game.region!=2: return
 	var mark: Vector2 = game.screen_point(roof.to_global(Vector3(0,2.17,1.19)))
 	assert(mark.distance_to(game.dial_mark())<0.02)
 	if game.dial_ready():
@@ -90,9 +91,9 @@ func run():
 			assert(game.dial_mark().distance_to(target)<0.02 and s.couplings[1]==1)
 			break
 		await sample(p,true)
-		if reverse: assert(before==s.shafts[1])
+		if i>=19 and i<39: assert(is_equal_approx(before,s.shafts[1]))
 		assert(s.couplings[1]==0)
-		near(s.shafts[1]-shaft,0.12*(i+1-clampi(i-18,0,10)))
+		near(s.shafts[1]-shaft,0.12*(i+1-clampi(i-18,0,20)))
 		near((s.turns[1][0]-initial)*2/3,s.shafts[1]-shaft)
 	button(p,false)
 	assert(not game.turning_dial and not game.dial_ready())

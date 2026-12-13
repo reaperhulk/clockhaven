@@ -55,10 +55,10 @@ func replay(route: Array, name: String, policy: String, delay: float):
 						reaction = now+DT+0.5
 					active = true
 					continuing = true
-				elif id==5 and s.dial_remaining()>0.0001 and now>=reaction:
-					# Turn the smaller roof at one radian per second.
+				elif id in [5,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
+					# Turn the roof or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
-					hand += s.turn_dial(DT)/s.DOME_RATIO
+					hand += s.turn_dial(DT,region)/s.dial_ratio(region)
 					active = true
 					continuing = true
 				elif id>=4 and s.hand_remaining(region,true)>0.0001 and now>=reaction:
@@ -75,12 +75,12 @@ func replay(route: Array, name: String, policy: String, delay: float):
 				if active:
 					rested = maxf(rested,now-last)
 					last = now
-			var dial_before := s.dial_remaining()
+			var dial_before := s.dial_remaining(region)
 			var paddle_before := s.paddle_remaining()
 			var phase := s.phase_index(id)
 			s.advance(DT)
 			now += DT
-			if (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining()>0) or (paddle_before==0 and s.paddle_remaining()>0):
+			if (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:

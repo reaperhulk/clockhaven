@@ -112,15 +112,23 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 	if radians<=0 or not is_finite(radians): return 0
 	return _hand_travel(region,radians,hand_remaining(region,allow_takeover))
 
-# After the plinth seats, the roof can back-drive the Starwatch shaft.
-# A fresh grip is required. The outer hoop still has its original stop.
-func dial_remaining() -> float:
-	if projects[1]!=2 or not jobs.has(5) or progress(5)<HAND_LIMIT-1e-8: return 0
-	return maxf(0,jobs[5].left-jobs[5].angle*(1.0-DIAL_STOP))
+# After the plinth seats, the installed dial can back-drive the
+# local shaft. Only the two paid ring lifts have this second grip.
+const ZODIAC_RATIO := 12.0/60.0
 
-func turn_dial(radians: float) -> float:
+func dial_ratio(region: int) -> float:
+	return ZODIAC_RATIO if region==5 else DOME_RATIO
+
+func dial_remaining(region := 2) -> float:
+	if region not in [2,5] or projects[region-1]!=2: return 0
+	var id := region+3
+	if not jobs.has(id) or progress(id)<HAND_LIMIT-1e-8: return 0
+	return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
+
+func turn_dial(radians: float, region := 2) -> float:
 	if radians<=0 or not is_finite(radians): return 0
-	return _hand_travel(2,radians/DOME_RATIO,dial_remaining())*DOME_RATIO
+	var ratio := dial_ratio(region)
+	return _hand_travel(region,radians/ratio,dial_remaining(region))*ratio
 
 # Seat the journal first. Each paddle radian back-drives two input
 # radians before the coupling reaches its halfway detent.

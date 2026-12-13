@@ -11,7 +11,9 @@ var strokes := []
 # a shaft extends along its axis, and a rotor unfolds in its own plane.
 func stroke(node: Node3D, start: float, end: float, closed: Vector3):
 	assert(start>=0 and start<end and end<=1)
-	strokes.append([node,start,end,node.scale,closed])
+	var casting: Array = node.get_meta("casting",[])
+	if not casting.is_empty(): node.remove_meta("casting")
+	strokes.append([node,start,end,node.scale,closed,casting])
 
 func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, installed := false):
 	parts.append([node,node.position,node.rotation.y,start,end,drop,twist,node.scale,installed])
@@ -22,6 +24,14 @@ func sample(travel: float):
 		var t := smoothstep(step[1],step[2],travel)
 		node.visible = t>0
 		node.scale = step[3]*step[4].lerp(Vector3.ONE,maxf(t,0.001))
+		if not step[5].is_empty():
+			var casting: Array = step[5]
+			var part: MeshInstance3D = casting[0]
+			if t>=1:
+				if part.mesh!=casting[1]: part.mesh = casting[1]
+			else:
+				if part.mesh!=casting[2]: part.mesh = casting[2]
+				part.set_blend_shape_value(0,1.0-maxf(t,0.001))
 	# Keep the bottom of every telescoping wall fixed to the foundation.
 	for wall in expanding:
 		var node: Node3D = wall[0]

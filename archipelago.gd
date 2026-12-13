@@ -147,6 +147,8 @@ func sample_builds(state):
 				Batch.bake_upright(part[0])
 				part[1] = null
 		var socket = docks[region].get_node("Socket")
+		# Meridian leaves the drive exposed beneath the viaduct.
+		if region==5: continue
 		var covers_at := 0 if region==3 else 1
 		var sinking: float = smoothstep(0,0.16,state.progress(region+3)) if count==covers_at and state.assembling(region+3) else 0.0
 		socket.visible = count<=covers_at and sinking<1.0

@@ -119,8 +119,10 @@ func check_clearance(cage: Node3D) -> float:
 	print("Sun radius ",radius," | cage ",bounds)
 	assert(radius>0.88 and bounds.x>radius+0.001 and bounds.y>1.2)
 	var outer := bounds.y
-	for axis in lifts[2][0].get_children():
-		assert(axis.position.is_equal_approx(core.position))
+	var cradle: Node3D = lifts[2][0].find_child("MeridianCradle",true,false)
+	assert(lifts[2][0].to_local(cradle.global_position).distance_to(core.position)<0.0001)
+	for axis in cradle.get_children():
+		assert(axis.position.is_zero_approx())
 		var band := shell(axis.get_child(0))
 		print("Meridian band ",band," | gap ",band.x-outer)
 		assert(band.x>outer+0.03)

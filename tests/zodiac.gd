@@ -1,0 +1,116 @@
+extends "res://tests/rim.gd"
+## Drive the installed dial through pointer events. Project a point on
+## the actual inlay to check the HUD with each change in drive speed.
+var film := OS.get_environment("ZODIAC_FILM")
+var cursor
+var frame := 0
+var index: Node3D
+var face: Node3D
+var dock: Node3D
+var target: Vector2
+var trace: FileAccess
+
+func mark() -> Vector2:
+	return game.screen_point(index.to_global(Vector3(0,0.11,1.91)))
+
+func sample(p: Vector2, down: bool):
+	game._process(1.0/24)
+	var s = game.state
+	assert(absf(wrapf(index.rotation.y+s.shafts[4]/5,-PI,PI))<0.0001)
+	assert(index.rotation.y==face.rotation.y)
+	assert(mark().distance_to(game.dial_mark())<0.01)
+	if game.dial_ready():
+		assert(target.distance_to(game.dial_mark(s.dial_remaining(5)/5))<0.01)
+	if not film: return
+	cursor.show_at(p,down)
+	await RenderingServer.frame_post_draw
+	var c: Vector2 = game.screen_point(dock.to_global(Vector3.UP*1.785))
+	var x: Vector2 = game.screen_point(dock.to_global(Vector3(1,1.785,0)))-c
+	var z: Vector2 = game.screen_point(dock.to_global(Vector3(0,1.785,1)))-c
+	trace.store_csv_line(PackedStringArray([frame,c.x,c.y,x.x,x.y,z.x,z.y,s.shafts[4],int(down)]))
+	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
+	frame += 1
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	if film:
+		assert(DisplayServer.get_name()!="headless")
+		DirAccess.make_dir_recursive_absolute(film)
+		trace = FileAccess.open(film.path_join("dial.csv"),FileAccess.WRITE)
+		cursor = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(cursor)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,1]
+	s.couplings = [1,1,1,1,1]
+	s.brass = 41400
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	game.fly_to(5)
+	settle()
+	var map = game.island.districts
+	dock = map.docks[5]
+	var line = map.lines[5]
+	index = dock.find_child("ZodiacIndex",true,false)
+	face = dock.find_child("ZodiacFace",true,false)
+	drag(line.origin,line.ports[0])
+	assert(s.jobs.has(8) and not game.dial_ready())
+	var assembly = map.lifts[5][1][1]
+	for i in 101:
+		assembly.sample(i/100.0)
+		for j in 2:
+			var casting: MeshInstance3D = [face,index][j].get_child(0)
+			if i>=50*(j+1):
+				assert(casting.mesh.get_blend_shape_count()==0)
+			else:
+				var phase := clampf(i/50.0-j,0,1)
+				assert(absf(casting.get_blend_shape_value(0)-(1-maxf(0.001,smoothstep(0,1,phase))))<0.001)
+	game._process(90)
+	assert(s.projects[4]==2)
+	s.brass = 0
+	drag(line.origin,line.ports[0])
+	assert(s.order==5 and s.turn_rim(5,12)==9.5)
+	game._process(0)
+	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
+	s.brass = s.order_price()
+	game._process(0.01)
+	assert(game.dial_ready() and not game.on_dial(game.dial_center()))
+	target = game.dial_mark(s.dial_remaining(5)/5)
+	for i in 15: await sample(mark(),false)
+	var p := mark()
+	button(p,true)
+	assert(game.turning_dial and game.turning_rim==5)
+	var start: float = s.shafts[4]
+	var v: Vector2 = game.dial_vector(p)
+	var angle := 0.0
+	var furthest := 0.0
+	for i in 85:
+		angle += -0.04 if i>=17 and i<24 else 0.04
+		furthest = maxf(furthest,angle)
+		p = game.dial_center()+v.rotated(angle)*Vector2(1,sin(game.pitch))
+		move(p)
+		if not game.dial_ready():
+			assert(is_equal_approx(s.progress(8),0.5) and s.couplings[4]==1)
+			assert(target.distance_to(game.dial_mark())<0.01)
+			break
+		await sample(p,true)
+		assert(s.couplings[4]==0)
+		assert(absf(s.shafts[4]-start-5*furthest)<0.0001)
+	button(p,false)
+	assert(not game.dial_ready() and not game.turning_rim)
+	for i in 24: await sample(p,false)
+	if film: trace.close()
+	drag(line.ports[0],line.origin)
+	var paused: float = s.shafts[4]
+	game._process(1)
+	assert(s.shafts[4]==paused)
+	drag(line.origin,line.ports[1])
+	game._process(80)
+	assert(s.projects[4]==3 and s.couplings[4]==2)
+	print("PASS: Zodiac | 101 deployment poses, projected 5:1 drive, ratchet, restart, pause and overdrive")
+	quit()

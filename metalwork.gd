@@ -172,3 +172,24 @@ func attach(parent: Node3D, material: Material) -> MeshInstance3D:
 	node.material_override = material
 	parent.add_child(node)
 	return node
+
+# Open an annular casting from a narrow seat without passing the teeth
+# through the center. Only the unfinished casting needs a blend shape.
+func attach_folded(parent: Node3D, material: Material, operation: Node3D, radius: float):
+	var part := attach(parent,material)
+	var installed := part.mesh
+	var casting := ArrayMesh.new()
+	casting.add_blend_shape("Folded")
+	casting.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var shape := []
+	shape.resize(Mesh.ARRAY_MAX)
+	var folded := vertices.duplicate()
+	for i in folded.size():
+		var point := folded[i]
+		var scale := radius/Vector2(point.x,point.z).length()
+		folded[i] = Vector3(point.x*scale,point.y,point.z*scale)
+	shape[Mesh.ARRAY_VERTEX] = folded
+	shape[Mesh.ARRAY_NORMAL] = normals
+	casting.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,installed.surface_get_arrays(0),[shape])
+	part.mesh = casting
+	operation.set_meta("casting",[part,installed,casting])
