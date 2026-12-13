@@ -70,6 +70,7 @@ jobs:
           SUN_PROBE="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/sun.gd
           XDG_DATA_HOME="$RUNNER_TEMP/dome-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/dome.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/orrery.gd
+          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/tidal.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/pacing.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd

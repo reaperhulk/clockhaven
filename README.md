@@ -54,7 +54,7 @@ The gearbox drives the front 18-tooth pinion through an implied connection under
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
-When the Observatory lanterns or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome or the core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
+When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
@@ -109,6 +109,8 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yu
 ```
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
+
+Run `TIDAL_FILM=/tmp/tide godot --audio-driver Dummy -s tests/tidal.gd` to inspect the two input shafts extending from the forks. The test checks the axle tips, 101 coupling poses, hand takeover and the counter-rotating 12- and 24-tooth gears. At 24 fps the lift plays at 6× and the last 36 frames show running speed.
 
 For an independent optical check, run the following with NumPy and Pillow installed. Use a fresh directory and a graphical Godot session. The tracker estimates the minute hand from PNG crops before comparing it with the Starwatch shaft divided by three. It writes `hand.csv` and checks phase, speed under load and acceleration after release. If it fails, inspect the crops for occlusion or changes in dial contrast as well as incorrect motion.
 

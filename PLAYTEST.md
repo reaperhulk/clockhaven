@@ -1,4 +1,4 @@
-# Clockhaven 0.10.23 playtest
+# Clockhaven 0.10.24 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -10,8 +10,9 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 6. **Build the windmill.** Choose a gear pair. When does the load change? What tipped you off? Drag the engaged gear onto the other pair and hold it there. Which shaft is driving the lift? Release and watch the two clutches. Did you choose the shorter time or the higher brass yield? What were you saving for? Does the change in speed match what you expected? Pull the gear back to the hub, then reconnect. What else in the kingdom reacted?
 7. **Lift the airship.** Turn the Skyport roof wheel halfway, release and regrip. What holds still? Finish the turn. When do you pay for the lift?
 8. **Crown the tower.** Watch the Observatory as its lanterns finish. Can you speed up the dome without dragging either gear pair? What happens when you let go halfway? When the view widens, try turning the teal roof toward the gold ring. Can you see which part of the tower you are driving? Disconnect Starwatch as the clock rises. Which parts stop? Reconnect in overdrive and watch the hands. Once the Bell unlocks, where would you drop the gear? If you still need brass, try turning the fitted gear. Can you tell when the motor takes over?
-9. **Raise the Eternal Sun.** When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? How do you finish the lift?
-10. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
+9. **Drive Tideforge.** When the axle meets in the middle, try turning the rim. Let go and watch the paddles. During the next lift, orbit to the side. Where does the small copper gear get its support? What changes speed when you switch pairs?
+10. **Raise the Eternal Sun.** When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? How do you finish the lift?
+11. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
 
 Please capture the Display panel with your times. If motion catches or teeth appear to slip, include the location and camera angle. **P** toggles frame timings. Your answers and measurements stay local until you share them.
 

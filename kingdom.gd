@@ -82,10 +82,11 @@ var prepared := [0.0,0.0,0.0,0.0,0.0]
 func hand_stop(region: int) -> float:
 	return LIFTS[region-1][projects[region-1]][0]*work_factor()*HAND_LIMIT
 
-# The Observatory and the Sun engage a fresh pawl at the heavier cam.
+# The Observatory, Tidal wheel and Sun engage a fresh pawl at the heavier cam.
 # Older saves without the cam keep their original stop.
 func hand_start(region: int) -> float:
 	if region==2 and projects[1]==1 and phase_index(5)==1: return 0.5
+	if region==3 and projects[2]==2 and phase_index(6)==1: return 0.5
 	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
 	return 0.0
 

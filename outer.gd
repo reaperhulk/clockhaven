@@ -52,14 +52,17 @@ func forge(map,dock):
 			c.spire(keep,UP*2.66,0.48,0.33)
 	var stage = map.tier(dock,3)
 	for side in [-1,1]:
-		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.66)
+		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.60)
 		c.drum(fork,UP*0.93,0.23,1.86,NIGHT,0.14,10)
 		for h in [0.14,0.62,1.68]:
 			c.drum(fork,UP*h,0.245-0.047*h,0.08,GOLD,-1,12)
 		c.drum(fork,UP*1.91,0.29,0.32,GOLD,-1,16).rotation.z = PI/2
-	var axle = map.operation(stage,0,UP*1.99,Vector3(1,0,1),0.6,1.0)
-	axle.rotation.z = PI/2
-	c.drum(axle,Vector3.ZERO,0.17,4.48,GOLD)
+		# The two spindle halves extend from the bearings and meet in the hub.
+		var axle = map.operation(stage,0,Vector3(side*1.51,1.99,0),Vector3(1,0,1),0.6,1.0)
+		axle.rotation.z = PI/2
+		c.drum(axle,UP*side*0.755,0.17,1.51,GOLD)
+		c.drum(axle,-UP*side*0.365,0.13,0.73,GOLD)
+		c.drum(axle,-UP*side*0.39,0.18,0.14,NIGHT)
 	var drum = map.operation(stage,1,UP*1.99,Vector3(0,1,0))
 	drum.rotation.z = PI/2
 	var rotor = map.spin(drum,Vector3.ZERO,UP,-12.0/24)
@@ -78,15 +81,24 @@ func forge(map,dock):
 	Batch.bake(rotor)
 	var coupling = map.tier(dock,3)
 	for side in [-1,1]:
-		var start := 0.0 if side<0 else 0.4
-		var shaft = map.operation(coupling,0,Vector3(side*2.24,1.99,0),Vector3(1,0,1),start,start+0.6)
-		shaft.rotation.z = PI/2
-		# In the local XZ plane the small pinion sits directly below the wheel.
+		# Grow the input journal out of the fork before seating either gear.
+		# A single expanding carrier would drag the lower pivot through air.
+		var journal = map.operation(coupling,0,Vector3(side*1.51,0.91,0),Vector3(1,0,1),0.0,0.35)
+		journal.rotation.z = PI/2
+		c.drum(journal,-UP*side*0.365,0.093,0.73,GOLD)
+		c.drum(journal,-UP*side*0.21,0.155,0.27,NIGHT)
+		c.drum(journal,-UP*side*0.35,0.162,0.06,GOLD)
+		c.drum(journal,-UP*side*0.52,0.11,0.055,BLUE)
 		var phase: float = c.mesh_phase(-PI/2,0,24,12)
-		c.gear(shaft,Vector3.ZERO,0.72,24,false,-12.0/24,0,c.BRASS,true)
-		c.gears.back().append(2)
-		c.gear(shaft,Vector3(-1.08,0,0),0.36,12,false,1.0,phase,c.COPPER,true)
-		c.gears.back().append(2)
+		for lower in [false,true]:
+			var origin := Vector3(side*2.24,0.91 if lower else 1.99,0)
+			var carrier = map.operation(coupling,0,origin,Vector3(0,1,0),0.35,1.0)
+			carrier.rotation.z = PI/2
+			if lower:
+				c.gear(carrier,Vector3.ZERO,0.36,12,false,1.0,phase,c.COPPER,true)
+			else:
+				c.gear(carrier,Vector3.ZERO,0.72,24,false,-12.0/24,0,c.BRASS,true)
+			c.gears.back().append(2)
 
 const BASKET_DROP := 1.37
 const BERTH := 1.81
