@@ -3,7 +3,7 @@ extends RefCounted
 const NAMES = ["Gearmill", "Brassworks", "Skyport", "Great Bell"]
 const COSTS = [12, 56, 300, 2000]
 const YIELDS = [1, 5, 24, 80]
-const PLOTS = [Vector3(-3.56,0,0.94), Vector3(3.56,0,0.94), Vector3(3.58,0,-2.65), Vector3(0,0,-1.4)]
+const PLOTS = [Vector3(-3.56,0,0.94), Vector3(3.56,0,0.94), Vector3(3.03,0,-3.54), Vector3(0,0,-1.4)]
 const SAVE = "user://kingdom.cfg"
 var brass := 0.0
 var levels := [0, 0, 0, 0]

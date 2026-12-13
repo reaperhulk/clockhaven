@@ -7,6 +7,15 @@ var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var indices := PackedInt32Array()
 
+# Cameras stay above the horizon and the sun casts from above. Omit
+# downward caps only on parts that always turn about the vertical axis.
+# The inspection test rebuilds the same scenes with every face present.
+static var full_castings := false
+var horizontal: bool
+
+func _init(flat := false):
+	horizontal = flat and not full_castings
+
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color):
 	var n := (c-a).cross(b-a).normalized()
 	var k := vertices.size()
@@ -60,7 +69,7 @@ func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Colo
 		return
 	if inner>0 and not (buried & SHAFT): quad(a+low,b+low,b+top,a+top,color.darkened(0.28))
 	prev_top = cap(a+top,b+top,q+top,p+top,Vector3.UP,color,prev_top)
-	prev_bottom = -1 if buried & SEATED else cap(p+low,q+low,b+low,a+low,Vector3.DOWN,color.darkened(0.25),prev_bottom)
+	prev_bottom = -1 if horizontal or buried & SEATED else cap(p+low,q+low,b+low,a+low,Vector3.DOWN,color.darkened(0.25),prev_bottom)
 
 func radial(a: float, r: float) -> Vector3:
 	return Vector3(sin(a)*r,0,cos(a)*r)
@@ -117,7 +126,7 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false):
 			last = next
 		face.append(right)
 		tooth_cap(face,up,color)
-		tooth_cap(face,-up,color.darkened(0.25))
+		if not horizontal: tooth_cap(face,-up,color.darkened(0.25))
 		left = right
 
 func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color):
@@ -140,7 +149,7 @@ func bar(angle: float, start: float, end: float, width: float, y: float, h: floa
 	var v := Vector3.UP*h
 	var corners := [a-side,a+side,b+side,b-side]
 	quad(corners[0],corners[1],corners[2],corners[3],color)
-	quad(corners[3]-v,corners[2]-v,corners[1]-v,corners[0]-v,color)
+	if not horizontal: quad(corners[3]-v,corners[2]-v,corners[1]-v,corners[0]-v,color)
 	for i in range(1 if recessed else 0,4):
 		var p: Vector3 = corners[i]
 		var q: Vector3 = corners[(i+1)%4]

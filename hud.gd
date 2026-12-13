@@ -46,6 +46,7 @@ func target(p):
 
 func world_hit(p):
 	if game.on_socket(p): return "seat"
+	if game.on_key(p): return "wind"
 	var s = game.state
 	if game.region and not s.complete(game.region):
 		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
@@ -138,6 +139,9 @@ func crank_guide():
 	var center: Vector2 = game.screen_point(handle.global_position+Vector3.UP*grip.y)
 	var radius: float = grip.x*800/game.zoom
 	var angle: float = game.island.crank_angle+game.yaw
+	clockwise_arrow(center,radius,angle)
+
+func clockwise_arrow(center: Vector2, radius: float, angle: float):
 	var arc := PackedVector2Array()
 	for i in 19:
 		var a := angle+0.34+i*0.044
@@ -205,8 +209,16 @@ func fittings(s, times: Vector2):
 	var source: Vector2 = game.screen_point(line.origin)
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
 	var pulse: float = 2.0*sin(game.island.time*5.0)
-	ring(source,maxf(27,350/game.zoom)+pulse,GOLD)
+	var hub := PackedVector2Array()
+	for i in 49:
+		var a := TAU*i/48
+		hub.append(source+Vector2(cos(a),sin(a)*sin(game.pitch))*(350/game.zoom+pulse))
+	draw_polyline(hub,INK,4,true)
+	draw_polyline(hub,GOLD,2,true)
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
+	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or game.on_key(mouse)):
+		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+		clockwise_arrow(center,0.74*800/game.zoom+7,-1.76)
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
 	if game.connected_drag:
 		# Trace intent without moving the powered shaft before release.
@@ -462,6 +474,10 @@ func world():
 					hint = "Drag to shift   •   %.1f s faster, %s %s brass" % [saving,
 						amount(absf(extra)),"more" if extra>0 else "less"]
 				help = scope+"   •   "+hint
+				if (saving<0.3 or game.on_key(mouse)) and s.accepts_wind():
+					help = "Turn the hub ring clockwise to wind   •   Drag center to shift"
+		if game.winding_hub:
+			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
@@ -538,6 +554,7 @@ func panel(x,y,w,h,fill,edge,r=12,id=null,is_pin=false):
 	draw_style_box(style,rect)
 
 func amount(n):
+	if absf(n) >= 999950: return "%.2fM" % (n/1000000.0)
 	if absf(n) >= 10000: return "%.1fk" % (n/1000.0)
 	return str(roundi(n)) if absf(n-roundf(n)) < 0.005 else "%.2f" % n
 

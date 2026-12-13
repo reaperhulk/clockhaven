@@ -59,6 +59,9 @@ func _ready():
 	if not benchmarking: display.setup(get_window())
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	# The star field sits 55 units from the camera. Keep depth
+	# precision for tightly fitted moving parts across the kingdom.
+	camera.far = 72.0
 	update_camera()
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -175,6 +178,7 @@ var opening_origin := -1.0
 var opening_angle := 0.0
 const CRANK_SLOP := 3.0
 var winding := false
+var winding_hub := 0
 var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var releasing := false
@@ -283,6 +287,7 @@ func abort_drag():
 	island.loose.hide()
 	island.spare.visible = state.starting()
 	winding = false
+	winding_hub = 0
 	holding_knob = false
 	dragging = false
 
@@ -403,8 +408,8 @@ func fly_to(index: int, hold := 0.0, opening := false):
 		else:
 			flight.tween_interval(0.42)
 		flight.tween_property(self,"focus",view,approach)
-		flight.parallel().tween_property(self,"zoom",[0,11.65,10.2,10.4,11.8,14.6][index],approach)
-		flight.parallel().tween_property(self,"pitch",[0,0.90,0.85,0.85,0.87,1.14][index],approach)
+		flight.parallel().tween_property(self,"zoom",[0,12.9,10.2,10.4,11.8,14.6][index],approach)
+		flight.parallel().tween_property(self,"pitch",[0,1.05,0.85,0.85,0.87,1.14][index],approach)
 		flight.parallel().tween_property(self,"yaw",heading,approach)
 	flight.tween_callback(update_camera)
 
@@ -435,7 +440,18 @@ func on_knob(p: Vector2) -> bool:
 	var pos := island.handle.to_global(island.GRIP)
 	return p.distance_to(screen_point(pos)) < maxf(10,145/zoom)
 
+func key_vector(p: Vector2) -> Vector2:
+	var line = island.districts.lines[region]
+	var center := screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	return (p-center)/Vector2(1.0,sin(pitch))
+
+func on_key(p: Vector2) -> bool:
+	if not region or ledger or inspecting or state.complete(region): return false
+	var radius := key_vector(p).length()*zoom/800
+	return radius>=0.48 and radius<=0.74
+
 func wheel_vector(p: Vector2) -> Vector2:
+	if winding_hub: return key_vector(p)
 	var hub := island.handle.global_position
 	hub.y = hub.y+island.GRIP.y if holding_knob else 0.24
 	var center := screen_point(hub)
@@ -527,7 +543,7 @@ func finish_builds(before: Array):
 		if id < 4:
 			hud.notify(state.NAMES[id]+"  •  Level "+str(state.levels[id]))
 		else:
-			if connected_drag==id-3:
+			if connected_drag==id-3 or winding_hub==id-3:
 				# The release belongs to this lift, even if the next one
 				# is already affordable by the time the pointer comes up.
 				abort_drag()
@@ -841,6 +857,7 @@ func _input(event):
 		return
 	if turning_rim:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			drag_rim(event.position)
 			abort_drag()
 			save()
 			return
@@ -870,6 +887,11 @@ func _input(event):
 						return
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
+						if on_key(start):
+							winding_hub = region
+							winding = true
+							wheel_sample = key_vector(start)
+							return
 						var slot := port_at(start)
 						if on_rim(start) and slot==0 and start.distance_to(hub)>32:
 							turning_rim = region
@@ -895,6 +917,10 @@ func _input(event):
 				if winding and (moved or start.distance_to(event.position)>=CRANK_SLOP):
 					drag_crank(event.position)
 					moved = true
+				if winding_hub:
+					abort_drag()
+					save()
+					return
 				if connected_drag:
 					var slot := port_at(event.position)
 					var hub := screen_point(island.districts.lines[region].origin)

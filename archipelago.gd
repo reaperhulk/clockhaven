@@ -72,7 +72,7 @@ func spin(parent, pos, axis, speed):
 static func pinion(c, parent, direction: Vector3) -> Node3D:
 	var wheel = c.group(parent,direction*HUB_DISTANCE+UP*RACE_Y)
 	wheel.set_meta("joint",true)
-	var face := Metal.new()
+	var face := Metal.new(true)
 	var radius := PITCH*PINION_TEETH
 	face.rim(radius,PINION_TEETH,FACE,c.COPPER,true)
 	face.ring(0.06,0.226,0,0.104,c.BRASS,24)
@@ -122,6 +122,7 @@ func tick(motion, state):
 		if not pinions[i].visible: continue
 		pinions[i].rotation.y = fmod(lines[i].phase-motion,TAU)
 		lines[i].head.rotation.y = pinions[i].rotation.y
+		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
 		if lines[i].visible: lines[i].tick(motion,state.turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
 	for i in fleet.size():
 		var a := travel + (0.96 if i == 0 else -1.16)
@@ -143,7 +144,7 @@ func sample_builds(state):
 				part[1].sample(state.progress(region+3))
 			elif j < count and part[1]:
 				part[1].sample(1.0)
-				Batch.bake(part[0])
+				Batch.bake_upright(part[0])
 				part[1] = null
 		var socket = docks[region].get_node("Socket")
 		var covers_at := 0 if region==3 else 1
@@ -181,7 +182,7 @@ func configure_lifts(region):
 
 func bearing_track(dock,region: int):
 	var radius: float = city.RADII[region+3]
-	var track := Metal.new()
+	var track := Metal.new(true)
 	track.ring(radius-0.09,radius+0.035,0.205,0.066,Color(city.BRONZE),72)
 	track.ring(radius-0.06,radius+0.015,0.243,0.012,city.EDGE,72)
 	var foot := 0.045 if region<=2 else -0.135
@@ -217,9 +218,9 @@ func prepare():
 			var phase: float = city.mesh_phase(azimuth,0,32,12)
 			city.gear(hub,city.ring_point(azimuth,44*pitch),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
 			city.gears.back().append(region-1)
-		Batch.bake(hub)
+		Batch.bake_upright(hub)
 		configure_lifts(region)
-		Batch.bake(dock)
+		Batch.bake_upright(dock)
 		var line = preload("res://transmission.gd").new()
 		lines[region] = line
 		add_child(line)
@@ -285,7 +286,7 @@ func platform(base, side, region):
 	for layer in [[-1.85,0.14,1.25,SLATE,0.96],[-1.2,1.04,0.14,GOLD,1.04],[-0.83,1.08,0.65,paint,1.93],[-0.48,2.07,0.1,GOLD,2.07],[-0.24,2.01,0.42,SLATE,2.01],[0.0,2.1,0.09,GOLD,2.1],[0.06,1.95,0.07,SLATE,1.95]]:
 		city.drum(dock,UP*layer[0],layer[1],layer[2],layer[3],layer[4],32)
 	var skirt = spin(dock,-UP*0.27,UP,-12.0/52)
-	var wheel := Metal.new()
+	var wheel := Metal.new(true)
 	wheel.rim(2.08,52,0.16,city.BRASS)
 	wheel.attach(skirt,city.metal)
 	dock = tier(base,region)
@@ -427,8 +428,10 @@ func bridge(center: Vector3, base: Node3D):
 				var brace = city.box(leaf,Vector3(x,-height/2,(k+0.5)*length),Vector3(0.065,0.073,sqrt(height*height+length*length)),city.BRONZE)
 				brace.rotation.x = atan2(height,length)*(1 if k%2 else -1)
 			city.box(leaf,Vector3(x,0.19,span/2),Vector3(0.06,0.06,span),GOLD)
-			for z in [0.0,span/2,span]:
-				city.box(leaf,Vector3(x,0.1,z),Vector3(0.055,0.2,0.055),GOLD)
+			# End posts stop at the rail underside and stay on their
+			# own leaf through the telescoping stroke.
+			for z in [0.04,span/2,span-0.04]:
+				city.box(leaf,Vector3(x,0.1275,z),Vector3(0.055,0.065,0.055),GOLD)
 		for j in 6:
 			city.box(leaf,Vector3(0,0.076,(j+0.5)*span/6),Vector3(0.69,0.085,span/8),city.BRONZE)
 		Batch.bake(leaf)
@@ -447,7 +450,7 @@ func crown():
 	city.drum(cage,-UP*2.2,0.33,1.46,TEAL,2.84,24)
 	city.drum(cage,-UP*2.9,0.38,0.14,GOLD,-1,16)
 	city.drum(cage,-UP*3.26,0.01,0.64,AZURE,0.19,8)
-	Batch.bake(cage)
+	Batch.bake_upright(cage)
 	glow(cage,-UP*3.23,3.1,AZURE)
 
 func glow(parent, p, size, color):
@@ -466,7 +469,7 @@ func glow(parent, p, size, color):
 
 # A pair of trading vessels run at different speeds in the equatorial lanes.
 func lanes():
-	var band := Metal.new()
+	var band := Metal.new(true)
 	band.ring(7.55,7.592,-2.69,0.036,city.BRASS,160)
 	band.ring(7.78,7.8,-2.69,0.036,city.EDGE,160)
 	for i in 96:
@@ -483,5 +486,5 @@ func lanes():
 		city.drum(vessel,UP*0.86,0.3,0.27,TEAL,0,6)
 		city.drum(vessel,Vector3(-0.48,0.68,0),0.057,0.86,GOLD,-1,6)
 		city.box(vessel,Vector3(-0.72,0.99,0),Vector3(0.47,0.22,0.055),RED)
-		Batch.bake(vessel)
+		Batch.bake_upright(vessel)
 		glow(vessel,UP*0.65,1.82,"ff9f33")

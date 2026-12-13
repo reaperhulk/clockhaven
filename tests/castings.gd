@@ -1,0 +1,96 @@
+extends SceneTree
+## Compare independent kingdoms on the same renderer. Exact frame bytes
+## include the sky, shadows, lit metal, gearing, moving parts and HUD.
+const Metal = preload("res://metalwork.gd")
+var game
+var counts := {}
+var output := OS.get_environment("CAPTURE_DIR")
+
+func _initialize():
+	call_deferred("run")
+
+func shot(title: String):
+	game.update_camera()
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var count := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var frame := root.get_texture().get_image()
+	var file := output.path_join("cast-"+title+".png")
+	if Metal.full_castings:
+		assert(frame.save_png(file)==OK)
+		counts[title] = count
+		return
+	var reference := Image.load_from_file(file)
+	if not reference or frame.get_data()!=reference.get_data() or count>=counts[title]:
+		frame.save_png(output.path_join("failed-"+title+".png"))
+		printerr("Casting comparison failed in ",title," | primitives ",counts[title]," -> ",count)
+		quit(1)
+		return
+	print("Castings ",title," | identical pixels | ",counts[title]," -> ",count)
+
+func gallery():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	game.set_process_input(false)
+	var s = game.state
+	s.muted = true
+	game._process(0.3)
+	await shot("initial")
+	s.levels = [5,5,5,1]
+	s.projects = [3,3,2,3,0]
+	s.couplings = [1,2,1,2,0]
+	s.brass = 45000
+	assert(s.invest(3,2) and s.invest(4,3))
+	game.island.populate(s)
+	game._process(12)
+	await shot("building")
+	game._process(50)
+	s.projects = [3,3,4,4,4]
+	s.couplings = [1,2,1,2,1]
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	await shot("late")
+	game.automatic = false
+	game.pitch = 0.28
+	game.yaw = 0.89
+	game.zoom = 20.0
+	await shot("side")
+	game.pitch = 1.1
+	game.zoom = 7.0
+	game.focus = Vector3(0,0.5,3.7)
+	await shot("near")
+	game.zoom = 5
+	game.focus = game.island.districts.lines[1].ports[0]
+	await shot("fork")
+	game.zoom = 13
+	game.pitch = 0.6
+	game.yaw = 1.3
+	game.focus = Vector3(0,3,0)
+	await shot("bell")
+	game.free()
+
+func run():
+	if not output or DisplayServer.get_name()=="headless":
+		printerr("Set CAPTURE_DIR and use a graphical display for casting checks")
+		quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(output)
+	# Fresh processes keep the renderer's resource allocation order
+	# identical, including the order of depth ties at edge samples.
+	Metal.full_castings = "--reference" in OS.get_cmdline_user_args()
+	var path := output.path_join("primitives.json")
+	if not Metal.full_castings:
+		counts = JSON.parse_string(FileAccess.get_file_as_string(path))
+	await gallery()
+	if Metal.full_castings:
+		var file := FileAccess.open(path,FileAccess.WRITE)
+		file.store_string(JSON.stringify(counts))
+		file.close()
+		print("PASS: full castings reference")
+	else:
+		print("PASS: identical rendered poses with fewer submitted primitives")
+	quit()

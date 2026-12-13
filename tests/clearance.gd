@@ -135,6 +135,34 @@ func check_rim(city, region: int):
 	carriage.free()
 	city.cranks.erase(region+3)
 
+# Each bridge has a 0.87-wide deck and raised handrails. Clip the
+# installed fork to the width and height of the pedestrian walkway.
+func rail_clearance(map, region: int):
+	var line = map.lines[region]
+	var start: Vector3 = line.origin-Vector3.UP*0.76+line.axis*map.APRON
+	var finish: Vector3 = map.bridge_ends(map.location(region))[1]
+	var local := Transform3D(Basis.looking_at(line.axis,Vector3.UP,true),start).affine_inverse()
+	var length := start.distance_to(finish)
+	for part in line.find_children("*","MeshInstance3D",true,false):
+		var faces: PackedVector3Array = (local*part.global_transform)*part.mesh.get_faces()
+		for j in range(0,faces.size(),3):
+			var a := faces[j]
+			var b := faces[j+1]
+			var c := faces[j+2]
+			if minf(a.y,minf(b.y,c.y))>0.23 or maxf(a.y,maxf(b.y,c.y))< -0.105: continue
+			var slice := cut(cut(faces.slice(j,j+3),0.23,true),-0.105,false)
+			for k in slice.size():
+				var v := slice[k]
+				slice[k] = Vector3(v.x,v.z,v.y)
+			slice = cut(cut(slice,length,true),0,false)
+			if slice.is_empty(): continue
+			var lo := INF
+			var hi := -INF
+			for v in slice:
+				lo = minf(lo,v.x)
+				hi = maxf(hi,v.x)
+			assert(hi < -0.445 or lo > 0.445,str("Bridge ",region," rail obstruction at ",slice," in ",part.get_path()))
+
 # Test the swept cylinder, including the pressure plate's full stroke,
 # against both bridge leaves. Work in the fixed journal frame so a
 # closed clutch and an open one give identical clearance measurements.
@@ -231,6 +259,26 @@ func throw_radius(rotor: Node3D) -> float:
 			radius = maxf(radius,Vector2(v.x,v.z).length())
 	return radius
 
+# Check the winding key against the fully built town. Its own
+# concentric journal and powered head are the intended mating parts.
+func check_key(city, region: int):
+	var line = city.districts.lines[region]
+	var frame: Transform3D = line.winder.global_transform.affine_inverse()
+	var radius := throw_radius(line.winder)
+	var gap := INF
+	for other in city.find_children("*","MeshInstance3D",true,false):
+		if not other.is_visible_in_tree() or other.mesh is QuadMesh: continue
+		if line.winder.is_ancestor_of(other) or line.head.is_ancestor_of(other): continue
+		var local: Transform3D = frame*other.global_transform
+		var box: AABB = local*other.get_aabb()
+		if box.end.y< -0.12 or box.position.y>0.125: continue
+		var faces: PackedVector3Array = local*other.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var poly := cut(cut(faces.slice(i,i+3),0.125,true),-0.12,false)
+			if not poly.is_empty(): gap = minf(gap,bounds(poly).x-radius)
+	print("Key ",region," clearance ",gap)
+	assert(radius>0.7 and is_finite(gap) and gap>RADIAL_MARGIN)
+
 func check_barrel(city):
 	# Sweep all wheel triangles through every relative phase. Only the
 	# central boss may descend into the opening in the barrel lid.
@@ -289,6 +337,8 @@ func run():
 		var gap := probe(dock,rotor)
 		assert(gap>=RADIAL_MARGIN and is_finite(gap))
 	for region in range(1,6):
+		check_key(game.island,region)
+		rail_clearance(map,region)
 		var margin := bridge_clearance(map,region)
 		print("Bridge ",region," clearance ",margin)
 		assert(is_finite(margin) and margin>0.03)

@@ -18,7 +18,7 @@ func build(map, dock, region):
 			[-0.06,2.56,0.16,paint,2.56],[0.04,2.28,0.09,NIGHT,2.28]]:
 		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
 	var crown = map.spin(dock,-UP*0.38,UP,-12.0/72)
-	var rim := Metal.new()
+	var rim := Metal.new(true)
 	rim.rim(2.63,72,0.2,c.BRASS)
 	rim.ring(2.34,2.42,0.46,0.045,c.EDGE,96)
 	for i in 72:
@@ -109,7 +109,7 @@ func balloon(map,parent,pos,paint,size):
 	c.drum(ship,-UP*1.24,0.23,0.26,PLUM,0.32,8)
 	c.drum(ship,-UP*1.09,0.32,0.048,LIGHT,-1,8)
 
-	Batch.bake(ship)
+	Batch.bake_upright(ship)
 	ship.set_meta("joint",true)
 
 func harbor(map,dock):
@@ -157,13 +157,13 @@ func meridian(map,dock):
 	var dial = map.tier(dock,5)
 	var pivot = map.operation(dial,0,UP*1.65,Vector3.ZERO)
 	var face = map.spin(pivot,Vector3.ZERO,UP,-12.0/60)
-	var zodiac := Metal.new()
+	var zodiac := Metal.new(true)
 	zodiac.rim(2.31,60,0.2,c.BRASS)
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
 	zodiac.attach(face,c.metal)
 	var enamel = map.operation(dial,1,UP*1.65,Vector3(0,1,0))
 	var markings = map.spin(enamel,Vector3.ZERO,UP,-12.0/60)
-	var inlay := Metal.new()
+	var inlay := Metal.new(true)
 	for i in 72:
 		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.14,0.06,c.EDGE)
 	inlay.attach(markings,c.metal)

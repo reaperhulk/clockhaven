@@ -20,6 +20,9 @@ var positioners := []
 var axis: Vector3
 var base: Node3D
 var head: Node3D
+var winder: Node3D
+const GRIP_RADIUS := 0.63
+const GRIP_Y := 0.115
 var phase := 0.0
 var cradle: Vector3
 
@@ -36,7 +39,22 @@ func build(c, ends: PackedVector3Array):
 	c.drum(head,Vector3.ZERO,0.41,0.11,c.GOLD,-1,20)
 	c.drum(head,UP*0.09,0.32,0.095,c.BRONZE)
 	for i in 6: c.drum(head,c.ring_point(i*TAU/6,0.25,0.16),0.045,0.05,c.LIT,-1,6)
-	Batch.bake(head)
+	Batch.bake_upright(head)
+	# A concentric winding key sits on a separate sleeve from the
+	# continuously driven head. Six grips match the spring ratchet.
+	winder = c.group(base,origin)
+	var key := Metal.new(true)
+	key.ring(0.338,0.398,-0.091,0.045,c.BRONZE,24)
+	for j in 6:
+		key.bar(j*TAU/6,0.38,0.56,0.064,-0.091,0.038,c.BRASS)
+	key.ring(0.51,0.72,-0.024,0.174,c.COPPER,36)
+	key.ring(0.524,0.707,0.073,0.026,c.INK,36,Metal.SEATED)
+	for j in 24:
+		var index := j%4==0
+		key.bar(PI/2+j*TAU/24,0.548 if index else 0.64,0.692,
+			0.136 if index else 0.042,0.096,0.038 if index else 0.024,
+			Color("61eee2") if index else c.BRASS)
+	key.attach(winder,c.metal)
 	for slot in [1,2]:
 		var target := ends[1]+UP*0.76+tangent*(-1.05 if slot==1 else 1.05)
 		ports.append(target)
@@ -46,11 +64,11 @@ func build(c, ends: PackedVector3Array):
 		var line := (target-origin).slide(UP).normalized()
 		var frame = c.group(pad,-UP*0.65)
 		frame.basis = Basis.looking_at(line,UP,true)
-		c.box(frame,Vector3(0,0,-0.43),Vector3(0.76,0.14,1.51),c.DARK)
+		c.box(frame,Vector3(0,0,-0.38),Vector3(0.31,0.14,0.90),c.DARK)
 		for side in [-1,1]:
-			c.box(frame,Vector3(side*0.36,0.08,-0.45),Vector3(0.052,0.06,1.40),c.GOLD)
+			c.box(frame,Vector3(side*0.12,0.08,-0.38),Vector3(0.052,0.06,0.82),c.GOLD)
 		var offset := -line*0.76
-		c.drum(pad,offset-UP*0.51,0.31,0.34,c.BRONZE,-1,16)
+		c.drum(pad,offset-UP*0.51,0.235,0.34,c.BRONZE,-1,16)
 		c.drum(pad,offset-UP*0.23,0.17,0.36,c.DARK,-1,16)
 		c.drum(pad,offset-UP*0.105,0.246,0.06,c.GOLD,-1,20)
 		bearings.append(target+offset-UP*0.34)
@@ -95,10 +113,12 @@ func build(c, ends: PackedVector3Array):
 			c.box(tube,Vector3(p.x,p.z,0.69),Vector3(0.041,0.041,1.31),c.GOLD)
 		Batch.bake(tube)
 		c.drum(pad,-UP*0.74,0.24,0.57,c.DARK,-1,16)
-		var tie = c.group(pad,-UP*0.62)
-		tie.basis = Basis.looking_at(axis,UP,true)
-		c.box(tie,Vector3(0,0,-0.28),Vector3(0.20,0.18,1.31),c.GOLD)
-		c.box(tie,Vector3(-0.51 if slot==1 else 0.51,0,-0.52),Vector3(1.19,0.16,0.29),c.BRONZE)
+		# A single tie joins both pedestals below the walkway. Two
+		# overlapping braces here used to cut through the rail tops.
+		if slot==1:
+			var tie = c.group(pad,tangent*1.05-UP*0.93)
+			tie.basis = Basis.looking_at(tangent,UP,true)
+			c.box(tie,Vector3.ZERO,Vector3(0.16,0.10,2.1),c.GOLD)
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
 		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
 		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
@@ -110,7 +130,7 @@ func build(c, ends: PackedVector3Array):
 		for j in 2:
 			var pos := target-line*(0.76 if j==0 else 0.0)
 			var rotor = c.group(self,pos)
-			var mesh := Metal.new()
+			var mesh := Metal.new(true)
 			var r := 0.019*teeth[j]
 			mesh.rim(r,teeth[j],TOOTH_HEIGHT,c.COPPER if slot==1 else c.BRASS,true)
 			for i in 6: mesh.bar(i*TAU/6,0.03,r*0.84,0.04,0,0.08,c.EDGE)
@@ -120,7 +140,7 @@ func build(c, ends: PackedVector3Array):
 			pair.append(rotor)
 		pair.append(c.mesh_phase(atan2(line.x,line.z),0.0,teeth.x,teeth.y))
 		wheels.append(pair)
-		Batch.bake(pad)
+		Batch.bake_upright(pad)
 
 # A splined tail slides inside the head bearing. The pressure plate
 # seats on the same tick as the ideal clutch in the simulation.

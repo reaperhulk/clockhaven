@@ -42,7 +42,7 @@ Changing resolution or smoothing clears the graph so the readings reflect the ne
 
 ## Sky districts
 
-Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the glowing bridge hub to either wheel of a gear pair to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
+Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the gold center of the bridge hub to either wheel of a gear pair to power that project. Turn the turquoise ring around the hub clockwise to wind the shared mainspring while the lift runs. The ring follows your hand and the gold center follows the drive. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
 
 After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The stop marks 16% of the construction travel. The ratchet keeps your work through cancellation and saves.
 
@@ -75,8 +75,13 @@ The model uses ideal gears and a lumped flywheel. The selected output-to-input s
 ```sh
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/openings.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/winder.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd -- --reference
+CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd
 RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/rim.gd
 ```
+
+The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare seven views with and without hidden undersides. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
 
 The `opening-` images show Sunwheel, Starwatch and Meridian at the same two cam angles. The test traces sight lines to the drive head at eleven positions on each path. It checks that the camera arrives on the same frame as the dock in both main ratios and through a mid-flight shift. Zooming during the flight takes control of the camera and leaves the bridge running.
 
@@ -109,7 +114,7 @@ The helper extracts arm64 from the universal template into a separate archive be
 Run the gameplay checks on Linux with a temporary save location
 
 ```sh
-for test in drive crank play campaign route rim clearance inspection openings playtest_mode; do
+for test in bench drive crank play campaign route rim winder spring clock clearance inspection openings playtest_mode; do
     XDG_DATA_HOME="$(mktemp -d)" python3 tools/check_godot.py --expect PASS: godot --headless --script "tests/$test.gd" || exit 1
 done
 ```

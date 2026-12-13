@@ -81,6 +81,7 @@ func ring_point(angle, radius, y = 0.0) -> Vector3:
 	return Vector3(sin(angle)*radius,y,cos(angle)*radius)
 
 const Metalwork = preload("res://metalwork.gd")
+const VILLAGE_CENTER := Vector3(-3.04,0,-2.93)
 const BEARING_RADIUS := 1.14
 const FEED_INSET := 0.86
 const PLINTH_HEIGHT := 0.22
@@ -107,9 +108,10 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	var h := minf(0.15,r*0.21)
 	# Share the casting, never the joint. Repeated pinions and replacement
 	# workshops can reuse the same buffers for the life of this island.
-	var key := [r,teeth,tint,meshed]
+	var horizontal := axle.global_basis.y.normalized().is_equal_approx(UP)
+	var key := [r,teeth,tint,meshed,horizontal]
 	if not wheel_meshes.has(key):
-		wheel_meshes[key] = cast_wheel(r,teeth,h,tint,meshed)
+		wheel_meshes[key] = cast_wheel(r,teeth,h,tint,meshed,horizontal)
 	var part := MeshInstance3D.new()
 	part.mesh = wheel_meshes[key]
 	part.material_override = metal
@@ -117,8 +119,8 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
-func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool) -> ArrayMesh:
-	var m := Metalwork.new()
+func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> ArrayMesh:
+	var m := Metalwork.new(horizontal)
 	var edge := r*(1.0-3.5/teeth)
 	m.rim(r,teeth,h,tint,meshed)
 	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),teeth*2)
@@ -152,7 +154,7 @@ static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
 func race_gear(parent, pos, radius: float, teeth: int, speed: float, tint: Color):
 	var rotor := group(parent,pos)
 	rotor.set_meta("joint",true)
-	var rim := Metalwork.new()
+	var rim := Metalwork.new(true)
 	rim.rim(radius,teeth,0.12,tint)
 	var bore := radius*(1.0-3.65/teeth)
 	rim.ring(bore,bore+0.04,0.06,0.036,EDGE,teeth*2)
@@ -213,7 +215,7 @@ func spire(parent, p, h, r) -> Node3D:
 func landscape():
 	# Stacked, irregular contour plates, like layers of cut and patinated metal.
 	for level in 4:
-		var m := Metalwork.new()
+		var m := Metalwork.new(true)
 		var points := []
 		for i in 144:
 			var a := TAU*i/144
@@ -269,14 +271,14 @@ func make_bearing(i: int, center: Vector3):
 	bed.set_meta("joint",true)
 	drum(bed,UP*0.065,BEARING_RADIUS,0.13,BRONZE,-1,24)
 	drum(bed,UP*0.14,1.05,0.06,DARK,-1,32)
-	var m := Metalwork.new()
+	var m := Metalwork.new(true)
 	m.ring(0.57,0.64,0.18,0.099,BRASS)
 	m.ring(0.96,1.02,0.16,0.07,EDGE)
 	for j in 32:
 		m.bar(j*TAU/32,0.7 if j%4==0 else 0.82,0.94,0.04,0.18,0.036,BRASS)
 	m.attach(bed,metal)
 	drum(bed,UP*0.21,0.057,0.12,GOLD,-1,12)
-	Batch.bake(bed)
+	Batch.bake_upright(bed)
 	var insert := group(bed,UP*SEATED_Y)
 	insert.set_meta("joint",true)
 	gear(insert,Vector3.ZERO,0.46,16,false,0,0,COPPER)
@@ -334,7 +336,7 @@ func terrain():
 		var a := TAU*i/36
 		box(bench,ring_point(a,2.76,-0.03),Vector3(0.055,0.05,0.15),GOLD).rotation.y = a
 	# The starter plate carries two sockets and an engraved scale.
-	var etching := Metalwork.new()
+	var etching := Metalwork.new(true)
 	etching.ring(2.58,2.62,-0.009,0.025,BRASS)
 	etching.ring(2.82,2.88,-0.009,0.025,BRASS)
 	for i in 120:
@@ -353,7 +355,7 @@ func terrain():
 				box(bench,p+UP*0.13,Vector3(0.11,0.06,0.72),GOLD).rotation.y = PI*j/2
 	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE)
 	bench.set_meta("joint",true)
-	Batch.bake(bench)
+	Batch.bake_upright(bench)
 	deck = group(self,Vector3.ZERO)
 	deck.set_meta("joint",true)
 	village = group(self,Vector3.ZERO)
@@ -362,7 +364,7 @@ func terrain():
 	wings.set_meta("joint",true)
 	drum(deck,UP*-1.35,4.85,1.58,DARK,5.94,80)
 	drum(deck,UP*-0.42,6.14,0.48,"183843",-1,96)
-	var plate := Metalwork.new()
+	var plate := Metalwork.new(true)
 	for layer in [[5.83,6.24,-0.88,0.16,COPPER],[5.9,6.21,-0.63,0.09,BRASS],[5.9,6.25,-0.21,0.08,EDGE],[5.54,6.18,-0.166,0.026,INK],[5.61,5.7,-0.149,0.012,BRASS],[6.14,6.22,-0.149,0.012,BRASS]]:
 		plate.ring(layer[0],layer[1],layer[2],layer[3],layer[4],120)
 	var azimuth := 0.39
@@ -400,10 +402,10 @@ func terrain():
 	drum(handle,GRIP-UP*0.043,0.115,0.084,DARK,-1,16)
 	drum(handle,GRIP,0.145,0.052,GOLD,-1,16)
 	drum(handle,GRIP+UP*0.03,0.111,0.026,LIT,-1,16)
-	Batch.bake(handle)
+	Batch.bake_upright(handle)
 	distribution = group(deck,UP*districts.RACE_Y)
 	distribution.set_meta("joint",true)
-	var race := Metalwork.new()
+	var race := Metalwork.new(true)
 	var radius: float = districts.RACE_TEETH*districts.PITCH
 	race.rim(radius,districts.RACE_TEETH,districts.FACE,BRASS,true)
 	race.ring(5.08,radius-3.65*districts.PITCH,0,0.076,INK,144)
@@ -434,7 +436,7 @@ func terrain():
 	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
 	gear(socket,UP*0.20,40*pitch,40,false,18.0/40,mesh_phase(PI,0,18,40),COPPER,true)
 	for i in 4:
-		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else Vector3(-3.27,0,-2.25))+UP*0.19
+		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else VILLAGE_CENTER)+UP*0.19
 		var bearing := (terminal-core).normalized()
 		add_feed(core+bearing*1.64,terminal-bearing*FEED_INSET,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
@@ -461,9 +463,9 @@ func terrain():
 			drum(deck,p+UP*0.4-brace,0.06,0.87,BRONZE,-1,8)
 			box(deck,p-brace*0.5-UP*0.06,Vector3(0.084,0.072,0.42),GOLD).rotation.y=a
 
-	Batch.bake(deck)
-	Batch.bake(village)
-	Batch.bake(wings)
+	Batch.bake_upright(deck)
+	Batch.bake_upright(village)
+	Batch.bake_upright(wings)
 
 func tower(pos):
 	var support := group(self,pos)
@@ -529,11 +531,11 @@ func tower(pos):
 	drum(roof,UP*7.13,0.033,1.19,GOLD)
 	box(roof,Vector3(0.4,7.55,0),Vector3(0.78,0.29,0.04),RED)
 
-	Batch.bake(roof)
-	Batch.bake(upper)
+	Batch.bake_upright(roof)
+	Batch.bake_upright(upper)
 
 func quarter(parent, seed_id: int):
-	var district := group(parent,Vector3(-3.27,0,-2.25))
+	var district := group(parent,VILLAGE_CENTER)
 	for i in 14:
 		var a := i*TAU/14
 		var p := ring_point(a,1.21)
@@ -625,7 +627,7 @@ const RIM_Y = 0.56
 
 func carriage(id: int) -> Node3D:
 	var root := group(self,Vector3.ZERO)
-	var hoop := Metalwork.new()
+	var hoop := Metalwork.new(true)
 	hoop.ring(0.975,1.0,0.0,0.044,BRASS,72)
 	for i in 48:
 		hoop.bar(i*TAU/48,0.964,1.031,0.028,0.021,0.032,EDGE)
@@ -643,7 +645,7 @@ func carriage(id: int) -> Node3D:
 		for h in [0.09,0.6]:
 			drum(posts,p+UP*h,0.04,0.054,GOLD,-1,6)
 		drum(posts,p+UP*0.74,0.052,0.09,LIT,-1,8)
-	Batch.bake(posts)
+	Batch.bake_upright(posts)
 	cranks[id] = root
 	return root
 
@@ -667,7 +669,7 @@ func sample_builds(state):
 			ship.position.y = 5.47+0.26*sin(time*1.4)
 		if t >= 1.0:
 			if id == 0: sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
-			Batch.bake(sites[id])
+			Batch.bake_upright(sites[id])
 			rising.erase(id)
 	# The larger plate rises under the winding bench before the walls move.
 	var first: bool = state.levels[0] == 0 and state.jobs.has(0)
@@ -762,7 +764,7 @@ func populate(state, changed := -1):
 			rising[i] = Assembly.new()
 			rising[i].workshop(sites[i],state.levels[i] > 0)
 		else:
-			Batch.bake(sites[i])
+			Batch.bake_upright(sites[i])
 	sync_sections(state)
 	if walkers.is_empty():
 		var bot := group(self,Vector3.ZERO)
@@ -771,7 +773,7 @@ func populate(state, changed := -1):
 		box(bot,Vector3(0,0.51,0.17),Vector3(0.29,0.13,0.03),DARK)
 		for x in [-0.075,0.075]:
 			box(bot,Vector3(x,0.51,0.2),Vector3.ONE*0.059,LIT)
-		Batch.bake(bot)
+		Batch.bake_upright(bot)
 		# Share a single instanced draw per worker material across the whole track.
 		for piece in bot.get_children():
 			var group_mesh := MultiMeshInstance3D.new()
@@ -796,12 +798,12 @@ func build(state):
 	loose.set_meta("joint",true)
 	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
 	loose.hide()
-	Batch.bake(self)
+	Batch.bake_upright(self)
 	add_child(spring)
 	spring.position = handwheel.get_parent().position.slide(UP)
 	spring.build(metal)
 	tower(state.PLOTS[3])
-	Batch.bake(citadel)
+	Batch.bake_upright(citadel)
 	add_child(districts)
 	populate(state)
 
