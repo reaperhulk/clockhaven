@@ -89,9 +89,9 @@ func cancel_order():
 func winding_seconds() -> float:
 	return 4.0 if complete(1) else 2.0
 
-func work_factor() -> float:
+func work_factor(extra_suns := 0) -> float:
 	# A restored sun leaves a permanent set of tackle for the next era.
-	return 1.0 / sqrt(1.0+suns*0.5)
+	return 1.0 / sqrt(1.0+(suns+extra_suns)*0.5)
 
 
 # A ratchet winds a finite spring. The governor releases it at a fixed

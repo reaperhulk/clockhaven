@@ -25,7 +25,7 @@ var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
 var wheel_meshes := {}
-var hands := []
+var clocks := []
 var walkers := []
 var walker_count := 0
 var patrol := 0.0
@@ -491,20 +491,9 @@ func tower(pos):
 			if j%2 == 0:
 				bezel.bar(a,1.07,1.18,0.088,0.19,0.07,EDGE)
 		bezel.attach(dial,metal)
-		# Three equal pinions share one sun. They do not mesh with each
-		# other, which would lock the odd-numbered loop.
-		gear(dial,UP*0.16,0.15,12,false,-1.8,0,STEEL,true)
-		for j in 3:
-			var azimuth := j*TAU/3
-			var phase := mesh_phase(azimuth,0.0,12,18)
-			gear(dial,ring_point(azimuth,0.375,0.16),0.225,18,false,1.2,phase,COPPER if j==0 else BRASS,true)
-		for length in [0.89,0.62]:
-			var hand := group(dial,UP*(0.33 if length>0.7 else 0.39))
-			hand.set_meta("joint",true)
-			hands.append(hand)
-			box(hand,Vector3(0,0,length/2-0.09),Vector3(0.094,0.05,length+0.2),DARK)
-			box(hand,Vector3(0,0.033,length/2),Vector3(0.035,0.02,length),CREAM)
-		drum(dial,UP*0.45,0.13,0.08,RED)
+		var clock := preload("res://clock_face.gd").new()
+		clock.build(self,dial)
+		clocks.append(clock)
 		var p := ring_point(i*PI/2+PI/4,1.46)
 		spire(upper,p+UP*2.62,2.61,0.237)
 		spire(base,p*1.26,1.65,0.23)
@@ -785,7 +774,7 @@ func build(state):
 	add_child(districts)
 	populate(state)
 
-func tick(delta, state):
+func tick(delta, state, rewind_travel := 0.0):
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
 	kick = move_toward(kick,0,absf(delta)*6)
@@ -793,14 +782,11 @@ func tick(delta, state):
 	handle.rotation.y = -fmod(crank_angle,TAU)
 	spring.sample(state,delta,absf(crank_angle-state.crank)>0.001)
 	var correction: float = (crank_angle-state.crank)*2.0 if state.starting() else 0.0
-	var input: float = state.input_angle+correction
-	pendulum.rotation.z = 0.36*sin(state.output_angle*1.7)
-	if delta < 0:
-		motion += delta*2.5
-		turn_shafts(motion,motion*Transmission.ratio(state.drive),state.drive)
-	else:
-		motion = state.output_angle+correction*Transmission.ratio(state.drive)
-		turn_shafts(input,motion,state.drive)
+	var ratio := Transmission.ratio(state.drive)
+	var input: float = state.input_angle+correction+rewind_travel/ratio
+	motion = state.output_angle+correction*ratio+rewind_travel
+	pendulum.rotation.z = 0.36*sin(motion*1.7)
+	turn_shafts(input,motion,state.drive)
 	distribution.rotation.y = fmod(motion*districts.RACE_RATIO,TAU)
 	drive_feeds(state)
 	var deploying := not districts.deploying.is_empty()
@@ -808,11 +794,10 @@ func tick(delta, state):
 	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state)
 	districts.tick(motion,state)
 	for g in gears:
-		var angle: float = input if g[3] and delta >= 0 else motion
+		var angle: float = input if g[3] else motion
 		if g.size()>4: angle = state.shafts[g[4]]
 		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
-	for i in hands.size():
-		hands[i].rotation.y = 2.4+motion/3 if i%2 == 0 else 3.96+motion/36
+	for clock in clocks: clock.turn(motion)
 	# Fill free track slots without teleporting workers already on patrol.
 	patrol += delta*0.145
 	for piece in walkers:

@@ -79,7 +79,7 @@ static func measure(game, warmup := 30, frames := 120):
 static func profile(game, frames: int, warmup: int) -> Dictionary:
 	var window: Window = game.get_tree().root
 	var original := window.msaa_3d
-	var modes := ["full","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
+	var modes := ["full","all_dials","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
 	var reference := PackedByteArray()
 	var runs := []
 	for sweep in 2:
@@ -88,6 +88,10 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 				"no_msaa": window.msaa_3d = Viewport.MSAA_DISABLED
 				"msaa_2x": window.msaa_3d = Viewport.MSAA_2X
 				_: window.msaa_3d = original
+			# Keep shadow behavior unchanged. The extra pass draws the hidden
+			# clock wheels too, with the same camera, time and antialiasing.
+			for clock in game.island.clocks:
+				clock.visibility(game.camera.basis.z,game.sun.shadow_enabled or mode=="all_dials")
 			game.backdrop.visible = mode not in ["no_sky","hud_only"]
 			game.island.visible = mode!="hud_only"
 			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
@@ -108,7 +112,7 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			}
 			# Read back after the timed block. Some drivers round a 2x
 			# request up to 4x, yielding the same pixels at both settings.
-			if mode in ["full","msaa_2x","no_msaa"]:
+			if mode in ["full","all_dials","msaa_2x","no_msaa"]:
 				var pixels := window.get_texture().get_image().get_data()
 				if reference.is_empty(): reference = pixels
 				row.matches_reference = pixels==reference

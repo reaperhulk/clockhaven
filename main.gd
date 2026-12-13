@@ -15,7 +15,10 @@ const Districts = preload("res://archipelago.gd")
 var automatic := true
 var inspecting := false
 var countdown := 5.0
+const REWIND_TIME := 1.2
+const REVEAL := 0.4
 var rewinding := 0.0
+var bezel := ColorRect.new()
 var dragging := false
 var start := Vector2.ZERO
 var sounds := []
@@ -91,6 +94,12 @@ func _ready():
 		for key in [Vector2(196,1.6),Vector2(294,1.45),Vector2(659,0.72),Vector2(784,0.72),Vector2(294,1.1)]:
 			voices[key] = bell_sample(key.x,key.y)
 	add_child(hud)
+	bezel.size = Vector2(1280,800)
+	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bezel.material = ShaderMaterial.new()
+	bezel.material.shader = preload("res://rewind.gdshader")
+	bezel.hide()
+	add_child(bezel)
 	add_child(overlay)
 	hud.game = self
 	if run_benchmark:
@@ -370,6 +379,7 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	update_light()
 	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*32
 	camera.look_at(target)
+	for clock in island.clocks: clock.visibility(camera.basis.z,sun.shadow_enabled)
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
 
 func update_light():
@@ -503,6 +513,38 @@ func finish_builds(before: Array):
 		chime(659 if destination < 0 else 784,0.72)
 	save()
 
+func rewind_step(delta: float):
+	var previous := rewinding
+	rewinding = maxf(0,previous-delta)
+	var elapsed := REWIND_TIME-rewinding
+	var duration := REWIND_TIME-REVEAL
+	var closure := smoothstep(0.18,duration-0.04,elapsed)*smoothstep(0,REVEAL-0.04,rewinding)
+	bezel.material.set_shader_parameter("closure",closure)
+	hud.modulate.a = 1.0-smoothstep(0,0.18,minf(elapsed,rewinding))
+	if rewinding>REVEAL:
+		# Hermite travel starts at the current output speed, brakes,
+		# reverses exactly one turn and stops with the aperture closed.
+		var t := elapsed/duration
+		var velocity := state.speed*state.ratio(state.drive)
+		var travel := velocity*elapsed*(1-t)*(1-t)-TAU*smoothstep(0,1,t)
+		island.tick(-delta,state,travel)
+	elif previous>REVEAL:
+		state.rewind()
+		island.engaged = -1
+		island.crank_angle = state.crank
+		island.populate(state)
+		island.tick(0,state)
+		night = 0
+		sky.set_shader_parameter("twilight",night)
+		automatic = true
+		reset_view()
+		update_camera()
+		save()
+	if rewinding==0:
+		bezel.hide()
+		hud.notify("Era %d   •   ×%s production   •   %d%% lift travel" % [state.rewinds+1,hud.amount(state.permanent()),roundi(100*state.work_factor())])
+	hud.tick(delta)
+
 func _process(delta):
 	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
 	var next := move_toward(night,goal,delta*0.65)
@@ -518,18 +560,7 @@ func _process(delta):
 	if tour_time >= 0:
 		tour(delta)
 	if rewinding > 0:
-		rewinding = maxf(0,rewinding-delta)
-		island.tick(-delta*6,state)
-		for site in island.sites:
-			site.scale.y = maxf(0.01,rewinding/1.2)
-		if rewinding == 0:
-			automatic = true
-			state.rewind()
-			island.crank_angle = state.crank
-			island.populate(state)
-			hud.notify("A new era begins")
-			save()
-		hud.tick(delta)
+		rewind_step(delta)
 		return
 	var before := state.jobs.keys()
 	var planned := state.order
@@ -684,12 +715,15 @@ func act(action):
 		"no":
 			hud.confirm = false
 		"yes":
+			if not hud.confirm: return
 			stop_flight()
 			inspecting = false
-			reset_view()
-			update_camera()
 			hud.confirm = false
-			rewinding = 1.2
+			abort_drag()
+			ledger = false
+			rewinding = REWIND_TIME
+			bezel.material.set_shader_parameter("closure",0.0)
+			bezel.show()
 			chime(294,1.1)
 		_:
 			if action is int and state.buy(action):
@@ -707,6 +741,7 @@ func act(action):
 	save()
 
 func _input(event):
+	if rewinding>0: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_F3, KEY_P]:
 			overlay.toggle()

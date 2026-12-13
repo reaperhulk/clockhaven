@@ -528,7 +528,10 @@ func _draw():
 		panel(370,260,540,280,INK,GOLD,20)
 		label(370,322,"The Great Rewind",37,GOLD,true,540)
 		label(370,359,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
-		label(370,384,"Sun earned   •   Faster lifts next era" if s.complete(5) else "Finish Meridian first for faster lifts and +2 instead",15,GOLD,false,540)
+		var reward := "Finish Meridian first for faster lifts and +2 instead"
+		if s.complete(5):
+			reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
+		label(370,384,reward,15,GOLD,false,540)
 		label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+(2.0 if s.complete(5) else 0.5))],19,MINT,false,540)
 		panel(415,448,210,54,PANEL,EDGE,12,"no")
 		panel(655,448,210,54,GOLD,WHITE,12,"yes")
@@ -558,8 +561,6 @@ func book(s):
 	label(45,742,"Recenter",16,WHITE,false,116)
 	label(183,742,"Drag to orbit   •   Scroll to zoom",16,WHITE)
 	label(496,742,s.next_goal(),15,GOLD,false,338)
-	if game.rewinding > 0:
-		notify("Rewinding…")
 	if timer > 0:
 		panel(238,121,384,43,INK,GOLD,21)
 		label(238,149,message,18,GOLD,false,384)
