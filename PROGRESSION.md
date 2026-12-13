@@ -17,7 +17,7 @@ Torque is instantaneous. The spring stores seconds of assistance. Only brass is 
 
 ## Pacing evidence
 
-One cancellable plan buys a workshop, upgrade or district lift when the full price is available. The first Brassworks, Skyport and Great Bell allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
+One cancellable plan buys a workshop, upgrade or district lift when the full price is available. All Gearmill upgrades and the first Brassworks, Skyport and Great Bell allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
 
 | Scripted fresh run | Duration |
 | --- | --- |
@@ -56,9 +56,9 @@ The three `stage_route` checks in `tests/campaign.gd` use the direct route, one 
 | --- | ---: | ---: | ---: | ---: |
 | Keep reduction | 0:06 | 4:48 | 10:13 | 15:07 |
 | Pick the shortest stage | 0:06 | 6:58 | 8:28 | 15:32 |
-| Reduction with maximum hand work while saving | 0:06 | 5:57 | 8:03 | 14:06 |
+| Reduction with maximum hand work while saving | 0:06 | 6:00 | 7:59 | 14:05 |
 
-The shorter stages save 105 seconds of construction, but funding takes 130 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 61 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
+The shorter stages save 105 seconds of construction, but funding takes 130 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 62 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
 
 Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:48. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.
 
@@ -66,4 +66,4 @@ Compared with 0.8.5, the revised prices and longer drum travel cut total saving 
 
 Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 16 rows in the CI inspection artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
 
-The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 12:46 with 43 shifts and 17 hand fittings, compared with 16:29 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
+The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 12:44 with 43 shifts and 21 hand fittings, compared with 16:29 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.

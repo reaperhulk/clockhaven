@@ -112,7 +112,8 @@ func play():
 			if not node.has_meta("rise"): continue
 			var height: float = node.scale.y*node.get_meta("rise")
 			assert(is_equal_approx(node.position.y-height/2,0.3))
-			assert(height>=1.34 and height<=1.50)
+			var lift := maxf(0,(s.progress(0)-s.SEAT_LIMIT)/(1-s.SEAT_LIMIT))
+			assert(is_equal_approx(height,1.34+0.16*smoothstep(0,1,lift)))
 	game._process(40)
 	assert(game.island.sites[1].visible)
 	game.act(1)
@@ -230,6 +231,26 @@ func play():
 	# Save a staged input under the same isolated user directory as the
 	# rest of this test. Restore both before and after offline funding.
 	var planned = preload("res://kingdom.gd").new()
+	planned.levels[0] = 1
+	assert(planned.plan_workshop(0))
+	assert(planned.seat(0,0.75)==0.75)
+	assert(planned.save_game()==OK)
+	loaded = preload("res://kingdom.gd").new()
+	loaded.restore()
+	assert(loaded.workshop_order==0 and is_equal_approx(loaded.seated[0],0.75))
+	loaded.advance(60)
+	assert(loaded.levels[0]==2 and loaded.seated[0]==0)
+	# Starting with zero brass, the clutch engages after exactly 13
+	# brass worth of shaft travel, preserving the partial hand stroke.
+	var mill = preload("res://kingdom.gd").new()
+	mill.levels[0] = 1
+	var funding_angle: float = mill.cost(0)*TAU/mill.yield_per_turn()
+	assert(is_equal_approx(loaded.mill_offsets[0],0.75-funding_angle))
+	assert(loaded.save_game()==OK)
+	var restored = preload("res://kingdom.gd").new()
+	restored.restore()
+	assert(is_equal_approx(restored.mill_offsets[0],loaded.mill_offsets[0]))
+	planned = preload("res://kingdom.gd").new()
 	planned.levels[0] = 2
 	assert(planned.plan_workshop(1))
 	planned.seat(1,0.8)

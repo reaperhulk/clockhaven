@@ -359,7 +359,7 @@ func world():
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
-			if s.workshop_order in [1,2,3] and not s.levels[s.workshop_order]:
+			if s.hand_socket(s.workshop_order):
 				var center: Vector2 = game.screen_point(game.socket_face(s.workshop_order))
 				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
@@ -388,7 +388,7 @@ func world():
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
 					var h := 1.16 if not s.levels[i] else 2.8
-					if i==0 and s.levels[0]: h *= game.island.sites[0].scale.x
+					if i==0 and s.levels[0]: h = game.socket_face(0).y+0.6
 					if i==3: h = game.island.BELL_SEAT+0.6
 					if i==s.workshop_order:
 						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true)
@@ -423,6 +423,8 @@ func world():
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
 	var help := "Turn the front gear clockwise   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
+	if s.levels[0]==1 and not game.region:
+		help = "Drag the central gear onto the mill roof   •   Turn it while saving"
 	if game.region and s.complete(game.region):
 		var slot: int = s.couplings[game.region-1]
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU
@@ -449,7 +451,7 @@ func world():
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
 		help = "Starts when funded   •   0 to cancel"
 		if s.can_seat(id):
-			help = "Turn the fitted gear clockwise   •   %s %d%%" % ["Crown" if id==3 else "Shaft",floori(100*s.seated[id]/s.seat_limit(id))]
+			help = "Turn the fitted gear clockwise   •   %s %d%%" % [["Spindle","Shaft","Shaft","Crown"][id],floori(100*s.seated[id]/s.seat_limit(id))]
 		elif s.seated[id]>0:
 			help = "Gear seated   •   Starts when funded   •   0 to cancel"
 		draw_rect(Rect2(437,769,390,3),EDGE)

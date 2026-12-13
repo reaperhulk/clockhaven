@@ -44,7 +44,7 @@ Changing resolution or smoothing clears the graph so the readings reflect the ne
 
 Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the gold center of the bridge hub to either wheel of a gear pair to power that project. Turn the turquoise ring around the hub clockwise to wind the shared mainspring while the lift runs. The ring follows your hand and the gold center follows the drive. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
 
-After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The stop marks 16% of the construction travel. The ratchet keeps your work through cancellation and saves.
+After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. Each Gearmill upgrade adds a wheel to the spindle on its roof. Drop it anywhere on the mill and turn the new wheel clockwise while saving. Earlier wheels keep turning under power. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The stop marks 16% of the construction travel. The ratchet keeps your work through cancellation and saves.
 
 One workshop or district plan can wait for funding, including offline. A new plan replaces the previous one. You can spend freely until the motor engages at the full listed price. Select **Planned · Cancel** at the workshop or pull the district gear back to its hub to cancel. **0** cancels the plan in the corresponding view.
 
@@ -77,6 +77,7 @@ CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PA
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/openings.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tour.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tower.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/mill.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/lighting.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/winder.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd -- --reference
@@ -87,6 +88,8 @@ RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect
 The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare seven views with and without hidden undersides. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
 
 The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
+
+The mill test follows four upgrade wheels from hand fitting to automatic engagement. It checks their height and phase through the entire lift and saves views of the roof at each level.
 
 The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 

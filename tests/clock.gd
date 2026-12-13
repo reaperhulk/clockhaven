@@ -111,6 +111,7 @@ func check_rewind():
 		near(city.pairs[1][1].rotation.y,driver)
 		near(city.pairs[1][2].rotation.y,city.pair_phase[1]-city.motion+phase)
 		near(city.handwheel.rotation.y,-driver/2.0)
+		for j in 4: near(city.mill_wheels[j].rotation.y,-city.motion-s.mill_offsets[j])
 		assert(s.rewinds==0 and absf(travel)<=TAU)
 		if i==23: await capture("rewind-closing")
 	await capture("rewind-sealed")

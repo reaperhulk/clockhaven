@@ -32,6 +32,9 @@ var order := 0
 var ordered_slot := 0
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
+# Once the clutch engages, each added mill wheel keeps the angle at
+# which the player left it, relative to the common output shaft.
+var mill_offsets := [0.0,0.0,0.0,0.0]
 var seated := [0.0,0.0,0.0,0.0]
 var feed_phase := [0.0,0.0,0.0,0.0]
 const SEAT_LIMIT := 0.16
@@ -48,8 +51,11 @@ func plan_workshop(id: int) -> bool:
 func seat_limit(id: int) -> float:
 	return WORK[id][0]*work_factor()*SEAT_LIMIT
 
+func hand_socket(id: int) -> bool:
+	return (id==0 and levels[0] in [1,2,3,4]) or (id in [1,2,3] and not levels[id])
+
 func can_seat(id: int) -> bool:
-	return id in [1,2,3] and workshop_order==id and levels[id]==0 and seated[id]<seat_limit(id)
+	return workshop_order==id and hand_socket(id) and seated[id]<seat_limit(id)
 
 func seat(id: int, radians: float) -> float:
 	if not can_seat(id) or not is_finite(radians) or radians<=0: return 0
@@ -474,8 +480,9 @@ func buy(i: int) -> bool:
 		return false
 	brass -= cost(i)
 	engage(i,WORK[i])
-	if not levels[i] and i in [1,2,3]:
-		feed_phase[i] = seated[i]-output_angle
+	if hand_socket(i):
+		if i==0: mill_offsets[levels[0]-1] = seated[0]-output_angle
+		else: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = workshop_order==i or seated[i]>0
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0
@@ -492,6 +499,7 @@ func rewind() -> void:
 		shafts.fill(0.0)
 		prepared.fill(0.0)
 		seated.fill(0.0)
+		mill_offsets.fill(0.0)
 		feed_phase.fill(0.0)
 		for pair in turns: pair.fill(0.0)
 		crank = 0
@@ -505,7 +513,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()

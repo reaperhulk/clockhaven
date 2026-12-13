@@ -10,6 +10,7 @@ const LIT = "ffdb73"
 const RED = "cd4731"
 const UP = Vector3.UP
 var loose: Node3D
+var driver_mesh: Mesh
 var spare: Node3D
 var handle: Node3D
 var handwheel: Node3D
@@ -669,6 +670,47 @@ func quarter(parent, seed_id: int):
 			drum(district,p+UP*(h+0.24),0.41,0.51,BRONZE,0.02,4).rotation.y = PI/4
 			box(district,p+Vector3(0,h-0.16,0.23),Vector3(0.09,0.17,0.025),LIT)
 
+const MILL_STEP := 0.30
+var spindle: Node3D
+var spindle_axle: Node3D
+var mill_wheels := []
+
+func mill_socket(level: int) -> Vector3:
+	return spindle.global_position+UP*(0.16+(level-1)*MILL_STEP)
+
+func build_spindle(root: Node3D, h: float):
+	# The carrier follows both the construction cam and the tour eaves.
+	var carrier := group(root,UP*(h+1.43))
+	drum(carrier,Vector3.ZERO,0.26,0.21,GOLD)
+	spindle = joint(carrier,UP*0.105)
+	spindle.rotation.y = -root.rotation.y
+	spindle_axle = drum(spindle,UP*0.08,0.046,1.0,BRONZE,-1,12)
+	mill_wheels.clear()
+	for j in 4:
+		var wheel := MeshInstance3D.new()
+		wheel.mesh = driver_mesh
+		wheel.material_override = metal
+		wheel.position = UP*(0.16+j*MILL_STEP)
+		spindle.add_child(wheel)
+		mill_wheels.append(wheel)
+
+func drive_mill(state):
+	if not is_instance_valid(spindle): return
+	var level: int = state.levels[0]
+	spindle.visible = level>0
+	spindle.scale = Vector3.ONE/sites[0].scale.x
+	var pending: bool = state.workshop_order==0 or state.seated[0]>0
+	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(0) or pending))
+	var height := 0.12+count*MILL_STEP
+	spindle_axle.position.y = height/2
+	spindle_axle.scale.y = height
+	for i in 4:
+		var wheel: Node3D = mill_wheels[i]
+		wheel.visible = i<count
+		if not wheel.visible: continue
+		var angle: float = state.seated[0] if pending and i==level-1 else motion+state.mill_offsets[i]
+		wheel.rotation.y = -fmod(angle,TAU)
+
 func workshop(i, level, pos):
 	var root := group(self,pos)
 	sites[i] = root
@@ -703,7 +745,8 @@ func workshop(i, level, pos):
 		var turret := spire(root,ring_point(PI/4+j*PI/2,1.10,0.26),span,0.187)
 		turret.set_meta("turret",span)
 	race_gear(root,UP*0.41,1.5,38,18.0/38,COPPER)
-	drum(root,UP*(1.43+h),0.26,0.21,GOLD)
+	if i==0: build_spindle(root,h)
+	else: drum(root,UP*(1.43+h),0.26,0.21,GOLD)
 	if i == 0:
 		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
 		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true).name = "MillWheel"
@@ -815,6 +858,9 @@ func carriage(id: int) -> Node3D:
 func sample_builds(state):
 	for id in rising.keys():
 		var t: float = state.progress(id)
+		# The first part of a mill upgrade seats the new wheel. The
+		# existing walls stay where they are until the ratchet stops.
+		if id==0 and state.levels[0]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
 		var fitting: bool = id in [1,2] and not state.levels[id]
 		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
 		if fitting:
@@ -855,6 +901,7 @@ func sample_builds(state):
 	if not state.levels[1] and state.jobs.has(1):
 		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
 	tower_progress(state)
+	drive_mill(state)
 	update_bearings(state)
 	districts.sample_builds(state)
 	var live: Array = state.jobs.keys()
@@ -896,6 +943,7 @@ func refresh_plots(state):
 		sites[i].visible = state.jobs.has(i) or state.levels[i] > 0 or (i > 0 and state.available(i))
 
 func populate(state, changed := -1):
+	motion = state.output_angle
 	districts.refresh(state, changed >= 0)
 	# Upgrades replace only the altered site. Completed workshops and their
 	# animation clocks stay alive while a neighbouring site is built.
@@ -947,7 +995,8 @@ func build(state):
 	terrain()
 	loose = group(self,Vector3.ZERO)
 	loose.set_meta("joint",true)
-	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
+	var driver := gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
+	driver_mesh = driver.get_child(0).mesh
 	loose.hide()
 	Batch.bake_upright(self)
 	add_child(spring)
@@ -976,6 +1025,7 @@ func tick(delta, state, rewind_travel := 0.0):
 	var deploying := not districts.deploying.is_empty()
 	districts.deploy(motion)
 	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state)
+	else: drive_mill(state)
 	districts.tick(motion,state)
 	for g in gears:
 		var angle: float = input if g[3] else motion
