@@ -24,6 +24,7 @@ var mounts := {}
 var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
+var wheel_meshes := {}
 var hands := []
 var walkers := []
 var walker_count := 0
@@ -98,27 +99,40 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	var wheel := group(axle,Vector3.ZERO)
 	wheel.set_meta("joint",true)
 	gears.append([wheel,speed,phase,input_driven])
-	var m := Metalwork.new()
 	var h := minf(0.15,r*0.21)
+	# Share the casting, never the joint. Repeated pinions and replacement
+	# workshops can reuse the same buffers for the life of this island.
+	var key := [r,teeth,tint,meshed]
+	if not wheel_meshes.has(key):
+		wheel_meshes[key] = cast_wheel(r,teeth,h,tint,meshed)
+	var part := MeshInstance3D.new()
+	part.mesh = wheel_meshes[key]
+	part.material_override = metal
+	wheel.add_child(part)
+	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
+	return wheel
+
+func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool) -> ArrayMesh:
+	var m := Metalwork.new()
 	var edge := r*(1.0-3.5/teeth)
 	m.rim(r,teeth,h,tint,meshed)
 	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),teeth*2)
-	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,teeth*2)
+	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,teeth*2,Metalwork.SEATED)
 	var spokes := 8 if teeth >= 24 else 5
 	for i in spokes:
 		var a := TAU*i/spokes
 		for side in [-1,1]:
-			m.bar(a,r*0.14,edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115)
+			m.bar(a,r*0.14,edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true)
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
-	m.ring(r*0.07,r*0.28,0,h*1.6,tint,24)
-	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,24)
-	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,12)
+	# Both bores sit entirely inside the eight-sided axle. The enamel
+	# tier is inset into the hub, just like the gilt edge on the rim.
+	m.ring(r*0.07,r*0.28,0,h*1.6,tint,24,Metalwork.SHAFT)
+	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,24,Metalwork.SEATED)
+	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,12,Metalwork.SHAFT)
 	# A single enamel index makes the true rotation readable even
 	# when identical spokes advance by a full period between frames.
 	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
-	m.attach(wheel,metal)
-	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
-	return wheel
+	return m.bake()
 
 const Transmission = preload("res://kingdom.gd")
 var pairs := []

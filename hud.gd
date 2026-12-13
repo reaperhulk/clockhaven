@@ -10,6 +10,9 @@ const PANEL = Color("143343")
 const EDGE = Color("335769")
 var game
 var hits := {}
+# Map pins and footer controls can both lead to the same district.
+var pins := {}
+var prior_pins := {}
 var confirm := false
 var message := ""
 var timer := 0.0
@@ -36,6 +39,8 @@ func target(p):
 			return id
 	if confirm or game.display.opened or game.tour_time >= 0: return null
 	if p.y < 105 or p.y > 704 or (game.ledger and p.x >= 850): return null
+	for id in pins:
+		if pins[id].has_point(p): return id
 	return world_hit(p)
 
 func world_hit(p):
@@ -74,21 +79,42 @@ func world_hit(p):
 	for i in 4:
 		if not s.levels[i] and not s.available(i) and not s.jobs.has(i): continue
 		var center: Vector2 = game.screen_point(s.PLOTS[i]+Vector3.UP*(1.5 if s.levels[i] else 0.2))
+		if i==3 and s.levels[3]:
+			var crown: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*5.5)
+			center = Geometry2D.get_closest_point_to_segment(p,center,crown)
 		if (s.levels[0] or s.jobs.has(0)) and p.distance_to(center) < 1010/game.zoom:
 			if i == 3 and s.levels[3]: return "rewind"
 			return i
 	return null
 
-func pin(world: Vector3, title: String, id, ready: bool):
+func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
-	if p.x < 10 or p.x > 1270 or p.y < 146 or p.y > 695: return
+	if p.x < 10 or p.x > 1270 or p.y < 156 or p.y > 695: return
 	var x := clampf(p.x-w/2,10,1270-w)
+	var rect := Rect2(x,p.y-51,w,36)
+	var stem := p-Vector2(0,16)
+	if radius>0 and id!="rewind":
+		# Leave the finished landmark visible. Lead outwards unless the
+		# window edge forces the label back towards the map.
+		var side := -1 if p.x<640 else 1
+		var gap := minf(140,radius*1.5)
+		if minf(p.x,1280-p.x)<gap+w+10: side = -side
+		rect.position.x = p.x+gap if side>0 else p.x-gap-w
+		rect.position.y = p.y-30
+		stem = rect.get_center()-Vector2(side*w/2,0)
+		p.x += side*gap*0.42
+	if radius>0 and mouse.distance_to(source)>radius:
+		# Only extend an existing hover. Sweeping across empty sky must
+		# not summon labels. Follow the pointer all the way to either end.
+		if not prior_pins.has(id): return
+		var nearest := Geometry2D.get_closest_point_to_segment(mouse,source,rect.get_center())
+		if mouse.distance_to(nearest)>w*0.5 and not rect.grow(4).has_point(mouse): return
 	var color := GOLD if ready else FAINT
-	draw_line(p,p-Vector2(0,16),color,2,true)
+	draw_line(p,stem,color,2,true)
 	draw_circle(p,4,color)
-	panel(x,p.y-51,w,36,INK,color,17,id)
-	label(x,p.y-27,title,15,color,false,w)
+	panel(rect.position.x,rect.position.y,w,36,INK,color,17,id,true)
+	label(rect.position.x,rect.position.y+24,title,15,color,false,w)
 
 func ring(p: Vector2, radius: float, color: Color):
 	if p.y<105 or p.y>697: return
@@ -288,8 +314,8 @@ func world():
 				if s.jobs.has(i):
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
-					if not s.complete(5) or mouse.distance_to(game.screen_point(s.PLOTS[3]+Vector3.UP*3.5))<94:
-						pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true)
+					pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true,
+						game.screen_point(s.PLOTS[3]+Vector3.UP*3.5),94.0 if s.complete(5) else 0.0)
 				elif s.available(i):
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
@@ -298,10 +324,11 @@ func world():
 					if i==3: h = 4.8
 					pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
 			for i in range(1,6):
-				if s.region_open(i) and (not s.complete(i) or mouse.distance_to(game.screen_point(game.region_point(i))) < 1700/game.zoom):
+				if s.region_open(i):
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
-					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true)
+					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
+						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0)
 			if ready and not game.placing:
 				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 		elif not s.complete(game.region):
@@ -447,13 +474,14 @@ func label(x,y,s,px,color=WHITE,serif=false,width=-1):
 	var font: Font = TITLE if serif else ThemeDB.fallback_font
 	draw_string(font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,px,color)
 
-func panel(x,y,w,h,fill,edge,r=12,id=null):
+func panel(x,y,w,h,fill,edge,r=12,id=null,is_pin=false):
 	var rect := Rect2(x,y,w,h)
 	var style := StyleBoxFlat.new()
 	style.set_corner_radius_all(r)
 	style.set_border_width_all(1)
 	if id != null:
-		hits[id] = rect
+		if is_pin: pins[id] = rect
+		else: hits[id] = rect
 		if rect.has_point(mouse):
 			fill = fill.lightened(0.13)
 			edge = WHITE
@@ -473,6 +501,8 @@ func cog(p,r,color):
 	draw_circle(p,r*0.34,INK,true,-1,true)
 
 func _draw():
+	prior_pins = pins
+	pins = {}
 	var s = game.state
 	hits.clear()
 	if game.tour_time >= 0:

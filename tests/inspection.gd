@@ -150,6 +150,34 @@ func visit(i: int):
 		assert(line.bearings[j].y+0.142 < pair[0].position.y-0.053)
 	assert(line.wheels[0][0].position.distance_to(line.wheels[1][0].position)>0.84)
 
+func check_pins():
+	var hud = game.hud
+	var original: Vector2 = hud.mouse
+	for i in range(1,6):
+		var id := "visit"+str(i)
+		var source: Vector2 = game.screen_point(game.region_point(i))
+		hud.mouse = source
+		hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		assert(hud.pins.has(id),"Missing "+id)
+		var pin: Rect2 = hud.pins[id]
+		assert(not pin.grow(1700/game.zoom).has_point(source),"Label covers landmark")
+		assert(Rect2(10,105,1260,599).encloses(pin))
+		for t in [0.5,1.0]:
+			hud.mouse = source.lerp(pin.get_center(),t)
+			hud.queue_redraw()
+			await RenderingServer.frame_post_draw
+			assert(hud.pins.has(id) and hud.target(pin.get_center())==id,"Lost "+id)
+		if i>=3:
+			assert(hud.target(hud.hits[id].get_center())==id)
+			await capture("map-"+game.state.REGIONS[i])
+	hud.mouse = Vector2(80,160)
+	hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	assert(hud.pins.is_empty())
+	hud.mouse = original
+	print("Map pins | five hover paths, shared footer actions and departure")
+
 func run():
 	if output:
 		assert(DisplayServer.get_name()!="headless")
@@ -298,7 +326,10 @@ func run():
 		assert(game.screen_point(location+Vector3.UP*cap).y>98)
 		assert(game.screen_point(location+Vector3.DOWN*0.4).y<690)
 	await capture("kingdom")
+	var crown: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*5.5)
+	assert(game.hud.world_hit(crown)=="rewind")
 	if output:
+		await check_pins()
 		game.display.window = root
 		game.act("display")
 		game.hud.queue_redraw()

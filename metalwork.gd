@@ -42,7 +42,11 @@ func cap(a: Vector3,b: Vector3,c: Vector3,d: Vector3,normal: Vector3,color: Colo
 	if c!=d: indices.append_array(PackedInt32Array([i,k+1,j]))
 	return k
 
-func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Color):
+# Omit only faces fully buried in a mating solid.
+const SEATED := 1
+const SHAFT := 2
+
+func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Color, buried := 0):
 	var a := p.normalized()*inner
 	var b := q.normalized()*inner
 	var top := Vector3.UP*(y+h*0.5)
@@ -54,16 +58,16 @@ func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Colo
 		prev_top = -1
 		prev_bottom = -1
 		return
-	if inner>0: quad(a+low,b+low,b+top,a+top,color.darkened(0.28))
+	if inner>0 and not (buried & SHAFT): quad(a+low,b+low,b+top,a+top,color.darkened(0.28))
 	prev_top = cap(a+top,b+top,q+top,p+top,Vector3.UP,color,prev_top)
-	prev_bottom = cap(p+low,q+low,b+low,a+low,Vector3.DOWN,color.darkened(0.25),prev_bottom)
+	prev_bottom = -1 if buried & SEATED else cap(p+low,q+low,b+low,a+low,Vector3.DOWN,color.darkened(0.25),prev_bottom)
 
 func radial(a: float, r: float) -> Vector3:
 	return Vector3(sin(a)*r,0,cos(a)*r)
 
-func ring(inner: float, outer: float, y: float, h: float, color: Color, count := 64):
+func ring(inner: float, outer: float, y: float, h: float, color: Color, count := 64, buried := 0):
 	for i in count:
-		strip(radial(TAU*i/count,outer),radial(TAU*(i+1)/count,outer),inner,y,h,color)
+		strip(radial(TAU*i/count,outer),radial(TAU*(i+1)/count,outer),inner,y,h,color,buried)
 
 # Roll an involute off the base circle. A 25° pressure angle keeps the
 # smallest (12-tooth) pinion above the undercut limit for full-depth teeth.
@@ -129,7 +133,7 @@ func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color):
 		indices.append(k+i+step)
 		indices.append(k+i+1-step)
 
-func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0):
+func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0, recessed := false):
 	var side := radial(angle+PI/2,width/2)
 	var a := radial(angle,start)+Vector3.UP*(y+h/2)
 	var b := radial(angle,end)+Vector3.UP*(y+h/2)+radial(angle+PI/2,skew)
@@ -137,12 +141,12 @@ func bar(angle: float, start: float, end: float, width: float, y: float, h: floa
 	var corners := [a-side,a+side,b+side,b-side]
 	quad(corners[0],corners[1],corners[2],corners[3],color)
 	quad(corners[3]-v,corners[2]-v,corners[1]-v,corners[0]-v,color)
-	for i in 4:
+	for i in range(1 if recessed else 0,4):
 		var p: Vector3 = corners[i]
 		var q: Vector3 = corners[(i+1)%4]
 		quad(p,q,q-v,p-v,color.darkened(0.25))
 
-func attach(parent: Node3D, material: Material) -> MeshInstance3D:
+func bake() -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -151,8 +155,11 @@ func attach(parent: Node3D, material: Material) -> MeshInstance3D:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func attach(parent: Node3D, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
+	node.mesh = bake()
 	node.material_override = material
 	parent.add_child(node)
 	return node

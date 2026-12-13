@@ -69,18 +69,24 @@ func probe(dock,rotor) -> float:
 # metalwork surface, even small bearings deep inside the mechanism.
 func check_metal(city):
 	var vertices := 0
+	var unique := {}
+	var resident := 0
 	var triangles := 0
 	var flat := 0
 	for item in city.find_children("*","MeshInstance3D",true,false):
 		if not item.is_visible_in_tree() or item.material_override!=city.metal: continue
-		vertices += item.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+		if not unique.has(item.mesh):
+			unique[item.mesh] = item.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+			resident += unique[item.mesh]
+		vertices += unique[item.mesh]
 		var faces: PackedVector3Array = item.mesh.get_faces()
 		triangles += faces.size()/3
 		for i in range(0,faces.size(),3):
 			var normal := (faces[i+1]-faces[i]).cross(faces[i+2]-faces[i])
 			if normal.length_squared()<1e-18: flat += 1
 	print("Metalwork | ",vertices," vertices | ",triangles," triangles | ",flat," degenerate")
-	assert(vertices>0 and triangles>0 and flat==0)
+	print("Metalwork buffers | ",resident," unique vertices | ",vertices-resident," reused")
+	assert(vertices>resident and resident>0 and triangles>0 and flat==0)
 
 # A rotating rim sweeps an annulus. Check both the dock and the fixed
 # clutch fork at the installed pose against each moving assembly's
