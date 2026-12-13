@@ -45,9 +45,12 @@ func run():
 			var teeth := 12 if site==2 else 15
 			contact(core,parts[1],40,teeth)
 			contact(parts[1],parts[2],teeth,38)
+	assert(s.drum_capacity(1,2)==4 and s.drum_capacity(1,1)==9)
 	assert(s.invest(1,2,2))
+	assert(s.drum_capacity(1,2)==4 and s.drum_capacity(1,1)==9)
 	game._process(4)
 	assert(s.overloaded() and s.speed==0 and is_inf(s.stage_seconds(1,2)))
+	assert(s.torque()==6)
 	var position: float = s.progress(4)
 	var money: float = s.brass
 	var phase := core.rotation.y

@@ -256,6 +256,35 @@ func bridge_clearance(map, region: int) -> float:
 					if not poly.is_empty(): gap = minf(gap,bounds(poly).x-radius)
 	return gap
 
+# Check the whole swept annulus. Individual tooth contacts with the
+# specified neighbours are covered by the phase and flank tests.
+func workshop_clearance(city, site: int, idler: bool):
+	var row: Array = city.takeoffs[site]
+	var target: Node3D = row[1] if idler else row[2]
+	var pivot := target.global_position
+	var inner := 0.074 if idler else 1.37
+	var outer := (14 if site==2 else 17)*2.326/58 if idler else 40*2.326/58
+	var half := 0.068 if idler else 0.060
+	var extent := Vector3(outer,half,outer)
+	var sweep := AABB(pivot-extent,2*extent).grow(0.003)
+	var gap := INF
+	for part in city.find_children("*","MeshInstance3D",true,false):
+		if not part.is_visible_in_tree() or part.mesh is QuadMesh: continue
+		if row[1].is_ancestor_of(part) or row[2].is_ancestor_of(part): continue
+		if idler and city.core_wheel.is_ancestor_of(part): continue
+		var box: AABB = part.global_transform*part.get_aabb()
+		if not box.intersects(sweep): continue
+		var t: Transform3D = part.global_transform
+		t.origin -= pivot
+		var points: PackedVector3Array = t*part.mesh.get_faces()
+		for j in range(0,points.size(),3):
+			var poly := cut(cut(points.slice(j,j+3),half+0.003,true),-half-0.003,false)
+			if poly.is_empty(): continue
+			var span := bounds(poly)
+			gap = minf(gap,maxf(span.x-outer,inner-span.y))
+			assert(gap>0.003,"Workshop %d %s obstructed by %s"%[site,"idler" if idler else "ring",part.get_path()])
+	return gap
+
 # Only the six mating gears and their journal bores can occupy the
 # swept volume. Clip each neighbouring triangle to the gear face slab.
 func race_clearance(city):
@@ -551,6 +580,10 @@ func run():
 	check_barrel(game.island)
 	check_deployment(game.island.districts)
 	race_clearance(game.island)
+	for i in 3:
+		var driver: float = workshop_clearance(game.island,i,true)
+		var rim: float = workshop_clearance(game.island,i,false)
+		print("Workshop ",i," | idler ",driver," | ring ",rim)
 	check_metal(game.island)
 	var map = game.island.districts
 	for pair in [[1,"Sails"],[3,"Paddles"]]:

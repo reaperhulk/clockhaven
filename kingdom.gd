@@ -463,6 +463,16 @@ func gravity() -> float:
 			weight += trains[0][couplings[id-4]].reflected_load(Train.DRUM,holding(jobs[id].drag))
 	return weight
 
+# Compare a proposed drum against the torque left after other lifts.
+# Subtract the current path before trying either replacement clutch.
+func drum_capacity(region: int, slot: int) -> float:
+	if slot==0: return 0.0
+	var others := gravity()
+	var id := region+3
+	if jobs.has(id): others -= holding(jobs[id].drag)*local_ratio(id)
+	var input := maxf(0,motor_torque()-others*ratio(drive))
+	return trains[int(drive)][slot].available(Train.DRUM,input)
+
 func overloaded() -> bool:
 	return not jobs.is_empty() and gravity()*ratio(drive)>=motor_torque() and gravity()>0
 
@@ -477,6 +487,7 @@ func drag() -> float:
 	return extra + (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 
 func torque() -> float:
+	if speed==0: return minf(gravity(),motor_torque()/ratio(drive))
 	return gravity()+drag()*speed*ratio(drive)
 
 func steady_speed(fast: bool) -> float:

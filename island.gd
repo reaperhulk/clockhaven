@@ -269,6 +269,7 @@ func landscape():
 		if absf(p.x)>1.9 or absf(p.x)<0.82 or p.length()>4.48:
 			continue
 		var h := rng.randf_range(0.45,1.65)
+		if p.distance_to(Transmission.PLOTS[2]) < 1.61+0.56: continue
 		drum(deck,p+UP*(h/2-0.1),0.56,h,"49616b",0.01,5)
 		drum(deck,p+UP*(h*0.83-0.1),0.19,h*0.34,"c1bda3",0,5)
 
@@ -712,8 +713,9 @@ func tower(pos):
 	citadel = joint(self,pos)
 	footings = joint(citadel,UP*0.21)
 	drum(citadel,UP*0.57,0.14,0.16,GOLD,-1,16)
-	for i in 8:
-		var foot := ring_point((i+0.5)*TAU/8,1.83)
+	# Gap the footings around the output pinion and the three idlers.
+	for degrees in [-159,-125,-94,-40,36,126,152,180]:
+		var foot := ring_point(deg_to_rad(degrees),1.83)
 		drum(footings,foot+UP*0.215,0.083,0.43,BRONZE,-1,8)
 		drum(footings,foot+UP*0.37,0.116,0.055,GOLD,-1,8)
 	platform = joint(citadel,UP*0.64)
@@ -1028,8 +1030,8 @@ func build_takeoff(site: int, pitch: float):
 	gears.pop_back()
 	var ring := race_gear(base,end,38*pitch,38,0,COPPER,true)
 	var seat := Metalwork.new(true)
-	seat.ring(0.94 if site==0 else 1.31,1.42,0.30,0.058,INK,64)
-	seat.ring(1.42,1.435,0.30,0.058,BRASS,64)
+	seat.ring(0.94 if site==0 else 1.31,1.42,0.297,0.052,INK,64)
+	seat.ring(1.42,1.435,0.297,0.052,BRASS,64)
 	if site==0: seat.ring(0.94,1.26,0.217,0.108,Color(BRONZE),48)
 	seat.attach(base,metal).position = end.slide(UP)
 	var primary := atan2(middle.x-center.x,middle.z-center.z)

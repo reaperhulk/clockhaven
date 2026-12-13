@@ -447,13 +447,18 @@ func stages(s, region: int):
 	if spec.size()<3 or (s.jobs.has(id) and not s.changing_load(id)): return
 	var current: int = s.phase_index(id)
 	var progress: float = s.progress(id) if s.assembling(id) else 0.0
-	panel(23,107,301,101,INK,EDGE,16)
+	panel(23,107,301,130,INK,EDGE,16)
+	var low: float = s.drum_capacity(region,1)
+	var high: float = s.drum_capacity(region,2)
+	label(23,222,"Reduction %.1f   •   Overdrive %.1f N·m" % [low,high],14,WHITE,false,301)
 	for j in 2:
 		var tint := MINT if j==current else FAINT
-		var weight := "Heavy lift" if spec[1+2*j]>10 else "Light lift"
+		var required: float = s.holding(spec[1+2*j])
+		var weight := "Needs %.1f N·m" % required if required else "Light lift"
+		if required>0 and high<=required and j>=current: tint = GOLD
 		var y := 136+43*j
 		label(43,y,str(j+1)+"   "+spec[4+j],16,tint)
-		label(214,y,"Done" if j<current else weight,14,tint,false,95)
+		label(185,y,"Done" if j<current else weight,14,tint,false,131)
 		draw_rect(Rect2(43,y+10,260,4),EDGE)
 		var fraction := inverse_lerp(0.0,spec[2],progress) if j==0 else inverse_lerp(spec[2],1.0,progress)
 		draw_rect(Rect2(43,y+10,260*clampf(fraction,0,1),4),MINT)
