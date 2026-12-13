@@ -595,7 +595,7 @@ func terrain():
 		plate.ring(layer[0],layer[1],layer[2],layer[3],layer[4],120)
 	# In the opening view the two spans run between the enamel marks
 	# on the crank and its first flank gear. See tests/starter_motion.gd.
-	var azimuth := 0.252
+	var azimuth := 0.270
 	var seats := [azimuth]
 	for region in range(1,6):
 		var center := districts.location(region)

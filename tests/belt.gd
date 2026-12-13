@@ -1,6 +1,6 @@
 extends SceneTree
 ## Check the pickup clutch during the first mill, then read the travelling
-## turquoise keys back from both straight runs on a graphical display.
+## sapphire keys back from both straight runs on a graphical display.
 const State = preload("res://kingdom.gd")
 var game
 var peak := 0.0
@@ -47,7 +47,7 @@ func check_opening():
 
 func check_mark(image: Image, side: int):
 	var belt = game.island.belt
-	# One turquoise key per pulley circumference. Both spans move the
+	# One sapphire key per pulley circumference. Both spans move the
 	# same distance but in opposite directions. Avoid the two bends.
 	var period: float = TAU*belt.radius
 	var travel: float = game.state.output_angle/TAU
@@ -61,7 +61,7 @@ func check_mark(image: Image, side: int):
 	var count := 0
 	for j in range(-extent,extent+1):
 		var c := image.get_pixelv(Vector2i(center+unit*j))
-		if c.g>0.34 and c.g>1.5*c.r and c.b>1.35*c.r:
+		if c.b>0.52 and c.b>1.4*c.g and c.b>1.5*c.r:
 			sum += j
 			count += 1
 	assert(count>0,"Lost belt key at %s"%center)

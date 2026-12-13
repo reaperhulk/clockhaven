@@ -2,7 +2,7 @@
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
-**Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a turquoise mark around the pulleys. Does the change in speed feel connected to the building work?
+**Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a sapphire mark around the pulleys. Does the change in speed feel connected to the building work?
 
 **Watch Sunwheel open.** Follow the copper pinion on the rim. Can you trace the motion from the ring through the spindle to the shafts? Watch where the two gear pairs rise beside the bridge. Does anything pass through the walkway?
 

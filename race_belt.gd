@@ -45,7 +45,7 @@ func build(city, source: Vector3, target: Vector3):
 		body.ring(0,0.085,h+0.105,0.036,city.EDGE,12,Metal.SEATED)
 		for j in 8:
 			body.bar(PI/2+TAU*j/8,0.090,radius-0.022,0.039,h+0.093,0.012,
-				Color("62fafa") if j==0 else city.BRASS)
+				Color("287bff") if j==0 else city.BRASS)
 		body.attach(drum,city.metal)
 	build_band()
 
