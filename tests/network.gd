@@ -76,10 +76,32 @@ func run():
 	var position: float = s.progress(4)
 	var money: float = s.brass
 	var phase := core.rotation.y
+	# Stop the second bridge halfway through seating its pinion. Even
+	# an offline interval must leave the cap and tower exactly there.
+	var map = game.island.districts
+	var pin: Node3D = map.pinions[2]
+	var line = map.lines[2]
+	map.deploying[2] = s.output_angle-0.43/map.CAM_RATIO
+	game._process(0)
+	var head: Transform3D = line.head.global_transform
+	var gear := pin.global_transform
+	assert(pin.scale.y>0.5 and pin.scale.y<1 and line.base.visible)
 	game._process(28800)
+	assert(head.is_equal_approx(line.head.global_transform) and gear.is_equal_approx(pin.global_transform))
 	assert(s.progress(4)==position and s.brass==money and core.rotation.y==phase)
 	assert(s.fit(1,1))
-	game._process(1)
+	var peak := 0.0
+	for i in 60:
+		var previous := pin.rotation.y
+		var ring: float = game.island.distribution.rotation.y
+		game._process(1.0/60)
+		var travel := angle_difference(previous,pin.rotation.y)
+		var drive := angle_difference(ring,game.island.distribution.rotation.y)
+		peak = maxf(peak,absf(18*travel+144*drive))
+		assert(absf(angle_difference(pin.rotation.y,line.head.rotation.y))<0.00001)
+		assert(line.housing.rotation.y==0)
+	assert(pin.scale.y==1 and line.base.scale.y>0.1 and peak<0.0001)
+	print("Starwatch pickup | stall, restart and rise | peak mesh step error ",peak)
 	assert(s.progress(4)>position and s.brass>money)
 	assert(s.uncouple(1))
 	position = s.progress(4)

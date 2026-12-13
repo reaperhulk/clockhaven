@@ -1,6 +1,8 @@
-# Clockhaven 0.11.21 playtest
+# Clockhaven 0.11.22 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Watch Sunwheel open.** Follow the copper pinion on the rim. Can you trace the motion from the ring through the spindle to the shafts? Watch where the two gear pairs rise beside the bridge. Does anything pass through the walkway?
 
 **Try the ratchet.** Before the first mill, turn the knob clockwise a little, back it up a quarter of a tooth, then tap the hub. The handle should take up the slack while the wheel holds still. Watch for any backward jump.
 

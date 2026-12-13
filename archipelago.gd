@@ -43,9 +43,13 @@ const PIN_DISTANCE := 44*SOCKET_PITCH
 const HUB_DROP := 0.12+1.5*32*SOCKET_PITCH*0.21
 const PIN_DROP := 0.12+1.5*12*SOCKET_PITCH*0.21
 const FACE := 0.094
+# Start the face just inside the race so even the first thin section
+# has a mating flank. The underside of the hub stays on the journal.
+const PIN_SEAT := RACE_Y-FACE/2+0.005
+const PIN_TOP := RACE_Y+0.052
 const TERRACE_Y := 0.095
-const RACE_TEETH := 144
-const PINION_TEETH := 18
+const RACE_TEETH := State.Train.RACE_TEETH
+const PINION_TEETH := State.Train.PINION_TEETH
 const HUB_DISTANCE := 6.04
 const APRON := 0.87
 const CAM_RATIO := 0.5
@@ -107,9 +111,9 @@ static func pinion(c, parent, direction: Vector3) -> Node3D:
 	var face := Metal.new(true)
 	var radius := PITCH*PINION_TEETH
 	face.rim(radius,PINION_TEETH,FACE,c.COPPER,true)
-	face.ring(0.06,0.226,0,0.104,c.BRASS,24)
+	face.ring(0,0.226,(PIN_SEAT+PIN_TOP)/2-RACE_Y,PIN_TOP-PIN_SEAT,c.BRASS,24,Metal.SEATED)
 	for i in 6:
-		face.bar(i*TAU/6,0.21,0.55,0.081,0,0.072,c.EDGE)
+		face.bar(i*TAU/6,0.21,0.55,0.081,0,0.072,c.EDGE,0,true)
 	face.bar(0,0.245,0.515,0.046,0.044,0.016,Color("62fafa"))
 	face.attach(wheel,c.metal)
 	return wheel
@@ -120,24 +124,27 @@ static func pinion(c, parent, direction: Vector3) -> Node3D:
 func extend(region: int, travel_angle: float):
 	var pin = pinions[region]
 	pin.scale.y = maxf(0.001,smoothstep(0.0,0.55,travel_angle))
-	var u := smoothstep(0.54,1.65,travel_angle)
+	pin.position.y = lerpf(PIN_SEAT,RACE_Y,pin.scale.y)
+	var u := smoothstep(0.95,1.35,travel_angle)
 	var leaves = hinges.slice(2*region-2,2*region)
 	var ends := bridge_ends(location(region))
 	var line = lines[region]
 	var rise_head := smoothstep(0.32,0.95,travel_angle)
-	line.base.scale.y = maxf(0.001,rise_head)
+	var width := maxf(0.001,smoothstep(0.32,0.74,travel_angle))
+	line.base.scale = Vector3(width,maxf(0.001,rise_head),width)
+	# The pickup and tower extend at different rates. Move the tower
+	# datum with the rising cap, including the compressed first frame.
+	var contact := lerpf(PIN_SEAT,PIN_TOP,pin.scale.y)
+	line.base.position = line.origin.slide(UP)*(1-width)+UP*(contact-PIN_TOP*line.base.scale.y)
 	line.base.visible = rise_head>0
 	# The deck clears the teeth. Diagonal trusses begin beyond the
 	# overhang so their full sweep stays out of the pinion cylinder.
 	ends[0] += line.axis*APRON
 	for i in 2:
 		leaves[i].visible = u>0.001
-		leaves[i].scale.z = maxf(0.001,u)
+		leaves[i].scale = Vector3(1,maxf(0.001,smoothstep(0,0.45,u)),maxf(0.001,u))
 	leaves[1].position = ends[0].lerp(ends[1],u)
-	var fork := smoothstep(0.95,2.12,travel_angle)
-	line.visible = fork>0
-	line.scale = Vector3.ONE*maxf(0.001,fork)
-	line.position = (line.origin-UP*0.34)*(1.0-fork)
+	line.extend(travel_angle)
 	var dock = docks[region]
 	var rise := smoothstep(2.12,DOCK_SEATED,travel_angle)
 	dock.visible = rise>0
@@ -164,10 +171,14 @@ func deploy(motion: float):
 	if unfolding: open_lanes(motion-lane_origin)
 	for i in deploying.keys(): extend(i,CAM_RATIO*(motion-deploying[i]))
 
-func tick(motion, state, shafts: Array, turns: Array):
+func tick(race_angle: float, state, shafts: Array, turns: Array):
+	# The 144-tooth race steps back up to each 18-tooth pickup. The
+	# right-angle drive reverses sign into the horizontal shaft frame.
+	var pickup: float = race_angle*State.trains[0][0].steps[State.Train.BRANCH]
+	var motion := -pickup
 	for i in lines:
 		if not pinions[i].visible: continue
-		pinions[i].rotation.y = fmod(lines[i].phase-motion,TAU)
+		pinions[i].rotation.y = fmod(lines[i].phase+pickup,TAU)
 		lines[i].head.rotation.y = pinions[i].rotation.y
 		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
 		if lines[i].visible: lines[i].tick(motion,turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
@@ -322,7 +333,7 @@ func prepare():
 		var line = preload("res://transmission.gd").new()
 		lines[region] = line
 		add_child(line)
-		line.build(city,bridge_ends(center))
+		line.build(city,bridge_ends(center),PIN_TOP)
 		bridge(center,line.base)
 		line.base.hide()
 		var direction: Vector3 = center.slide(UP).normalized()
@@ -690,6 +701,10 @@ func bridge(center: Vector3, base: Node3D):
 		leaf.look_at_from_position(foot,mid,UP,true)
 		var span: float = foot.distance_to(mid)
 		city.box(leaf,Vector3(0,0,span/2),Vector3(0.87,0.19,span),SLATE)
+		# The socket under the outer leaf carries the crossbeam. Its upper
+		# surface meets the deck and its underside seats the sliding beam.
+		if foot==b:
+			city.box(leaf,Vector3(0,-0.1075,0),Vector3(0.46,0.025,0.22),city.BRONZE)
 		for x in [-0.4,0.4]:
 			city.box(leaf,Vector3(x,-0.41,span/2),Vector3(0.09,0.11,span),GOLD)
 			for k in 4:

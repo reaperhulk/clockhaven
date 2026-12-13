@@ -220,7 +220,7 @@ func check_rim(city, region: int):
 	city.cranks.erase(region+3)
 
 # Each bridge has a 0.87-wide deck and raised handrails. Clip the
-# installed fork to the width and height of the pedestrian walkway.
+# moving fork to the width and height of the pedestrian walkway.
 func rail_clearance(map, region: int):
 	var line = map.lines[region]
 	var start: Vector3 = line.origin-Vector3.UP*0.76+line.axis*map.APRON
@@ -228,6 +228,7 @@ func rail_clearance(map, region: int):
 	var local := Transform3D(Basis.looking_at(line.axis,Vector3.UP,true),start).affine_inverse()
 	var length := start.distance_to(finish)
 	for part in line.find_children("*","MeshInstance3D",true,false):
+		if not part.is_visible_in_tree(): continue
 		var faces: PackedVector3Array = (local*part.global_transform)*part.mesh.get_faces()
 		for j in range(0,faces.size(),3):
 			var a := faces[j]
@@ -345,20 +346,88 @@ func race_clearance(city):
 	print("Ring and pinions | radial clearance %.4f" % gap)
 	assert(checked>0 and is_finite(gap) and gap>=0.025,obstacle)
 
+# Probe the actual baked pedestal just off axis, away from triangle
+# fan seams. The top of the journal must support the rotating boss.
+func seat_height(deck: Node3D, center: Vector3) -> float:
+	var point := center.slide(Vector3.UP)+Vector3(0.037,0,0.018)
+	var y := -INF
+	for part in deck.get_children():
+		if not part is MeshInstance3D: continue
+		var faces: PackedVector3Array = part.global_transform*part.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var hit = Geometry3D.segment_intersects_triangle(point,point-Vector3.UP,faces[i],faces[i+1],faces[i+2])
+			if hit!=null: y = maxf(y,hit.y)
+	return y
+
+func check_pickups(city):
+	var map = city.districts
+	var peak := 0.0
+	for id in 6:
+		var pin: Node3D = map.pinions[id] if id else city.race_driver
+		var seat := seat_height(city.deck,pin.global_position)
+		var boss := Vector2(INF,-INF)
+		var tooth := Vector2(INF,-INF)
+		for v in pin.get_child(0).mesh.get_faces():
+			var r := Vector2(v.x,v.z).length()
+			if r<0.23: boss = Vector2(minf(boss.x,v.y),maxf(boss.y,v.y))
+			if r>0.70: tooth = Vector2(minf(tooth.x,v.y),maxf(tooth.y,v.y))
+		assert(boss.x<boss.y and tooth.x<tooth.y)
+		assert(absf(seat-pin.global_position.y-boss.x)<0.0001)
+		if not id: continue
+		var line = map.lines[id]
+		var spindle := INF
+		for part in line.head.get_children():
+			spindle = minf(spindle,part.get_aabb().position.y)
+		for step in 101:
+			map.extend(id,step/100.0)
+			var y := pin.global_position.y
+			var scale_y := pin.global_basis.y.length()
+			peak = maxf(peak,absf(seat-(y+boss.x*scale_y)))
+			assert(y+tooth.y*scale_y>map.RACE_Y-map.FACE/2)
+			assert(y+tooth.x*scale_y<map.RACE_Y+map.FACE/2)
+			if line.base.visible:
+				var foot: Vector3 = line.head.to_global(Vector3.UP*spindle)
+				peak = maxf(peak,foot.distance_to(pin.to_global(Vector3.UP*boss.y)))
+		map.extend(id,map.DOCK_SEATED)
+	assert(peak<0.0001)
+	print("Pickup seating | six journals, 505 lift poses | peak gap ",peak)
+
 func check_deployment(map):
 	for region in range(1,6):
 		var line = map.lines[region]
 		var dock = map.docks[region]
 		var pin = map.pinions[region]
-		for angle in [0.23,0.64,1.2,1.75,2.10,2.3,2.6,3.22]:
+		var socket: Node3D = map.hinges[2*region-1]
+		var lip := INF
+		for v in socket.get_child(0).mesh.get_faces():
+			# Ignore the flanking trusses, which extend below the landing.
+			if absf(v.x)<0.30 and v.z<0: lip = minf(lip,v.y)
+		assert(is_finite(lip))
+		var beam_box: AABB = line.tie.get_child(0).get_aabb()
+		for angle in [0.23,0.64,1.2,1.42,1.53,1.6,1.68,1.75,1.84,1.9,2.10,2.3,2.6,3.22]:
 			map.extend(region,angle)
 			assert(dock.visible==(angle>2.12))
+			if line.visible:
+				assert(socket.scale.is_equal_approx(Vector3.ONE))
+				var under := socket.to_global(Vector3.UP*lip)
+				var beam: Vector3 = line.tie.to_global(Vector3.UP*beam_box.end.y)
+				assert(absf(under.y-beam.y)<0.0001)
+				for j in 2:
+					var arm: Node3D = line.arms[j]
+					if arm.visible:
+						assert(line.tie.scale.is_equal_approx(Vector3.ONE))
+						var foot: Vector3 = arm.to_global(line.feet[j])
+						assert(foot.distance_to(line.feet[j])<0.00001 and absf(foot.y-beam.y)<0.0001)
+					if line.shafts[j].visible:
+						assert(arm.scale.is_equal_approx(Vector3.ONE))
+				if angle<=2.1: rail_clearance(map,region)
 			if dock.visible:
-				assert(line.scale.is_equal_approx(Vector3.ONE))
+				for shaft in line.shafts: assert(shaft.scale.is_equal_approx(Vector3.ONE))
 				var edge := 2.1 if region<3 else 2.62
 				assert(dock.position.distance_to(line.cradle)<=edge*dock.scale.x)
 			for leaf in map.hinges.slice(2*region-2,2*region):
 				if not leaf.visible: continue
+				assert(line.base.scale.is_equal_approx(Vector3.ONE))
 				for item in leaf.find_children("*","MeshInstance3D",true,false):
 					for v in item.global_transform*item.mesh.get_faces():
 						assert((v-pin.global_position).dot(line.axis)>=0.79)
@@ -715,6 +784,7 @@ func run():
 	check_dome(game.island.districts.docks[2])
 	check_crank(game.island)
 	check_barrel(game.island)
+	check_pickups(game.island)
 	check_deployment(game.island.districts)
 	race_clearance(game.island)
 	for i in 3:

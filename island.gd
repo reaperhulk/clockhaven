@@ -23,6 +23,7 @@ var kick := 0.0
 const GRIP := Vector3(0.735,0.25,0)
 var distribution: Node3D
 var race_driver: Node3D
+var race_phase: float
 var feeds := []
 var mounts := {}
 var districts := preload("res://archipelago.gd").new()
@@ -632,8 +633,7 @@ func terrain():
 	race.attach(distribution,metal)
 	# The front pinion is keyed to the gearbox output below the plate.
 	race_driver = districts.pinion(self,deck,ring_point(azimuth,1))
-	var phase := mesh_phase(azimuth,0,districts.RACE_TEETH,districts.PINION_TEETH)
-	gears.append([race_driver,-1.0,phase,false])
+	race_phase = mesh_phase(azimuth,0,districts.RACE_TEETH,districts.PINION_TEETH)
 	# Seats are cast into the deck. Only the front input is fitted at
 	# first, leaving the five outboard journals ready for their pinions.
 	for i in 6:
@@ -641,7 +641,7 @@ func terrain():
 		drum(deck,p-UP*0.29,0.57,0.24,DARK,0.745,32)
 		drum(deck,p-UP*0.192,0.77,0.06,BRONZE,-1,32)
 		drum(deck,p-UP*0.153,0.73,0.016,DARK,-1,32)
-		drum(deck,p-UP*0.094,0.053,0.15,GOLD,-1,12)
+		drum(deck,p+UP*((districts.PIN_SEAT-0.145)/2),0.194,districts.PIN_SEAT+0.145,GOLD,-1,12)
 	var core: Vector3 = Transmission.PLOTS[3]+UP*0.19
 	var socket := group(deck,core)
 	drum(socket,-UP*0.12,1.79,0.24,DARK,-1,48)
@@ -1774,7 +1774,12 @@ func tick(delta, state, rewind_travel := 0.0):
 	toll(delta)
 	turn_shafts(input,motion,state.drive)
 	drive_takeoffs(state)
-	distribution.rotation.y = fmod(motion*Transmission.trains[0][0].speeds[Train.RACE],TAU)
+	# Drive every pickup through the ring. Wrap only the rendered
+	# transforms, never the travel passed to a reduction or speedup.
+	var driver := -motion
+	race_driver.rotation.y = fmod(race_phase+driver,TAU)
+	var race_angle: float = driver*Transmission.trains[0][0].steps[Train.RACE]
+	distribution.rotation.y = fmod(race_angle,TAU)
 	drive_feeds(state)
 	# Rewind is visual only. Propagate its extra input through each
 	# engaged branch without turning saved work back or minting brass.
@@ -1792,7 +1797,7 @@ func tick(delta, state, rewind_travel := 0.0):
 	districts.deploy(motion)
 	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
 	else: drive_roofs(state)
-	districts.tick(motion,state,shafts,turns)
+	districts.tick(race_angle,state,shafts,turns)
 	for g in gears:
 		var angle: float = input if g[3] else motion
 		if g.size()>4: angle = shafts[g[4]]

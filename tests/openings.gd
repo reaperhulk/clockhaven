@@ -101,6 +101,33 @@ func check_landing(levels: Array, projects: Array, finish_mill := false):
 		game.flight.custom_step(2)
 	assert(game.automatic and is_equal_approx(game.pitch,game.overview_pitch()))
 
+# Fixed simulation steps for a half-speed 30 fps inspection clip.
+func record_pickup():
+	assert(output and DisplayServer.get_name()!="headless")
+	var s = game.state
+	s.levels = [3,1,0,0]
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	game.automatic = false
+	game.hud.hide()
+	var map = game.island.districts
+	var line = map.lines[1]
+	map.deploying[1] = s.output_angle
+	map.extend(1,0)
+	for i in 192:
+		game._process(1.0/60)
+		var t := smoothstep(22,163,i)
+		game.focus = line.origin-Vector3.UP*lerpf(0.84,0.5,t)+line.axis*(1.46*t-0.13)
+		game.zoom = lerpf(3.2,4.85,t)
+		game.pitch = lerpf(0.38,0.92,t)
+		game.yaw = -1.22+1.35*smoothstep(0,184,i)
+		game.update_camera()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),0.986)==OK)
+	assert(map.deploying.is_empty())
+	print("PASS: 192 pickup frames")
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -109,6 +136,10 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.muted = true
+	if "--record-pickup" in OS.get_cmdline_user_args():
+		await record_pickup()
+		quit()
+		return
 	check_landing([0,0,0,0],[0,0,0,0,0])
 	check_landing([3,2,0,0],[0,0,0,0,0])
 	check_landing([3,2,0,0],[2,0,0,0,0],true)

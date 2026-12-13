@@ -14,6 +14,9 @@ var origin: Vector3
 var ports: Array[Vector3] = []
 const GAP := 0.16
 const FACE := 0.39
+var tie: Node3D
+var arms: Array[Node3D] = []
+var feet: Array[Vector3] = []
 var shafts: Array[Node3D] = []
 var sleeves: Array[Node3D] = []
 var wheels := []
@@ -22,6 +25,7 @@ var bearings := []
 var positioners := []
 var axis: Vector3
 var base: Node3D
+var housing: Node3D
 var head: Node3D
 var winder: Node3D
 const GRIP_RADIUS := 0.63
@@ -29,16 +33,24 @@ const GRIP_Y := 0.115
 var phase := 0.0
 var cradle: Vector3
 
-func build(c, ends: PackedVector3Array):
+func build(c, ends: PackedVector3Array, pin_top: float):
 	origin = ends[0]+UP*0.76
 	axis = (ends[1]-ends[0]).normalized()
 	var tangent := axis.cross(UP).normalized()
 	base = c.group(get_parent(),Vector3.ZERO)
 	head = c.group(base,origin)
-	c.drum(head,-UP*0.84,0.107,0.224,c.BRONZE,-1,12)
-	c.drum(head,-UP*0.39,0.33,0.74,c.DARK,-1,16)
-	for y in [-0.68,-0.32,-0.15]:
-		c.drum(head,UP*y,0.365,0.062,c.GOLD,-1,24)
+	# The landing and the two horizontal journals are cast into the
+	# stationary case. The input spindle and the cap turn together.
+	housing = c.group(base,origin)
+	c.drum(housing,-UP*0.51,0.33,0.66,c.DARK,-1,16)
+	for y in [-0.79,-0.67,-0.22]:
+		c.drum(housing,UP*y,0.365,0.052,c.GOLD,-1,24)
+	Batch.bake_upright(housing)
+	var foot := pin_top-origin.y
+	var end := -0.84
+	c.drum(head,UP*((foot+end)/2),0.107,end-foot,c.BRONZE,-1,12)
+	c.drum(head,-UP*0.1175,0.32,0.125,c.DARK,-1,16)
+	c.drum(head,-UP*0.151,0.365,0.052,c.GOLD,-1,24)
 	c.drum(head,Vector3.ZERO,0.41,0.11,c.GOLD,-1,20)
 	c.drum(head,UP*0.09,0.32,0.095,c.BRONZE)
 	for i in 6: c.drum(head,c.ring_point(i*TAU/6,0.25,0.16),0.045,0.05,c.LIT,-1,6)
@@ -58,10 +70,19 @@ func build(c, ends: PackedVector3Array):
 			0.136 if index else 0.042,0.096,0.038 if index else 0.024,
 			Color("61eee2") if index else c.BRASS)
 	key.attach(winder,c.metal)
+	# A sliding crossbeam meets the underside of the far landing.
+	# Keep the beam beyond the last diagonal truss.
+	tie = c.group(self,ends[1]+axis*0.12-UP*0.17)
+	tie.basis = Basis.looking_at(tangent,UP,true)
+	c.box(tie,Vector3.ZERO,Vector3(0.24,0.10,2.54),c.GOLD)
+	Batch.bake_upright(tie)
 	for slot in [1,2]:
 		var target := ends[1]+UP*0.76+tangent*(-1.05 if slot==1 else 1.05)
 		ports.append(target)
-		var pad = c.group(self,target)
+		var arm = c.group(self,Vector3.ZERO)
+		arms.append(arm)
+		feet.append(target+axis*0.12-UP*0.88)
+		var pad = c.group(arm,target)
 		# The clutch is a rigid fork. The horizontal shaft lives below
 		# both pitch circles, ending in the input bearing on each arm.
 		var line := (target-origin).slide(UP).normalized()
@@ -75,7 +96,7 @@ func build(c, ends: PackedVector3Array):
 		c.drum(pad,offset+UP*((INPUT_TOP-0.34)/2),0.17,INPUT_TOP+0.34,c.DARK,-1,16)
 		c.drum(pad,offset-UP*0.105,0.246,0.06,c.GOLD,-1,20)
 		bearings.append(target+offset-UP*0.34)
-		build_shaft(c,bearings.back(),slot)
+		build_shaft(c,bearings.back(),slot,arm)
 		# Both output axles enter the same drum under the district.
 		var reach := axis*1.39-tangent*(-0.41 if slot==1 else 0.41)
 		# A split cast saddle ties the output to the rim. Leave the
@@ -122,13 +143,8 @@ func build(c, ends: PackedVector3Array):
 			var p: Vector3 = c.ring_point(TAU*j/4,0.125)
 			c.box(tube,Vector3(p.x,p.z,mid),Vector3(0.041,0.041,stop-start-0.19),c.GOLD)
 		Batch.bake(tube)
-		c.drum(pad,-UP*0.74,0.24,0.57,c.DARK,-1,16)
-		# A single tie joins both pedestals below the walkway. Two
-		# overlapping braces here used to cut through the rail tops.
-		if slot==1:
-			var tie = c.group(pad,tangent*1.05-UP*0.93)
-			tie.basis = Basis.looking_at(tangent,UP,true)
-			c.box(tie,Vector3.ZERO,Vector3(0.16,0.10,2.1),c.GOLD)
+		c.drum(pad,axis*0.12-UP*0.677,0.19,0.29,c.DARK,-1,16)
+		c.drum(pad,axis*0.12-UP*0.851,0.21,0.058,c.BRONZE,-1,16)
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
 		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
 		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
@@ -139,7 +155,7 @@ func build(c, ends: PackedVector3Array):
 		var pair := []
 		for j in 2:
 			var pos := target-line*(0.76 if j==0 else 0.0)
-			var rotor = c.group(self,pos)
+			var rotor = c.group(arm,pos)
 			var profile_key := ["fork",slot,j]
 			if not c.wheel_meshes.has(profile_key):
 				var seat := INPUT_TOP if j==0 else PAD_TOP
@@ -170,7 +186,7 @@ func fork_wheel(c, teeth: int, seat: float, paint: Color, detail: int) -> ArrayM
 
 # A splined tail slides inside the head bearing. The pressure plate
 # seats on the same tick as the ideal clutch in the simulation.
-func build_shaft(c, bearing: Vector3, slot: int):
+func build_shaft(c, bearing: Vector3, slot: int, arm: Node3D):
 	var socket := origin-UP*0.34
 	var frame = c.group(self,socket)
 	frame.basis = Basis.looking_at(bearing-socket,UP,true)
@@ -190,12 +206,29 @@ func build_shaft(c, bearing: Vector3, slot: int):
 		c.drum(axle,z*at,0.118,0.044,c.GOLD,-1,12).rotation.x = PI/2
 	c.drum(axle,z*(stop-0.041),0.156,0.082,"65eeeb",-1,16).rotation.x = PI/2
 	Batch.bake(axle)
-	var sleeve = c.group(frame,z*socket.distance_to(bearing))
+	var receiver = c.group(arm,bearing)
+	receiver.basis = frame.basis
+	var sleeve = c.group(receiver,Vector3.ZERO)
 	sleeves.append(sleeve)
 	c.drum(sleeve,-z*0.205,0.115,0.24,c.BRONZE,-1,12).rotation.x = PI/2
 	c.drum(sleeve,-z*(FACE-0.035),0.156,0.07,c.GOLD,-1,16).rotation.x = PI/2
 	c.box(sleeve,Vector3(0,0.115,-0.25),Vector3(0.035,0.018,0.13),paint)
 	Batch.bake(sleeve)
+
+# All three strokes use the same output cam. Sample absolute positions
+# so a restart or long frame cannot leave a joint between stages.
+func extend(angle: float):
+	var beam := smoothstep(1.35,1.51,angle)
+	visible = beam>0
+	tie.scale.z = maxf(0.001,beam)
+	var rise := smoothstep(1.51,1.91,angle)
+	var reach := smoothstep(1.91,2.12,angle)
+	for j in 2:
+		arms[j].visible = rise>0
+		arms[j].scale = Vector3.ONE*maxf(0.001,rise)
+		arms[j].position = feet[j]*(1-arms[j].scale.y)
+		shafts[j].visible = reach>0
+		shafts[j].scale.z = maxf(0.001,reach)
 
 # The hand can take up the play in an open clutch. Only a committed
 # coupling may bring the faces together or drive the output wheel.

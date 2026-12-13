@@ -55,7 +55,7 @@ One workshop or district plan can wait for funding, including offline. A new pla
 
 While saving, turn the turquoise grips on the district rim clockwise to raise up to 25% of the structure by hand. The local gear pair follows your hand. A ratchet holds your work through a reversal, cancellation, gear change or save. The motor takes over automatically at the full brass price. Hand work saves lift time without earning brass or charging the spring. You can also leave the plan to run on its own. Lifts already paid for in older saves keep their original travel and load. Waiting plans use the new prices.
 
-The gearbox drives the front 18-tooth pinion through an implied connection under the deck. The central 144-tooth ring turns once for every eight pinion turns, in the opposite direction. All five bridge pinions mesh with that ring. A cam advances half a radian per radian of output shaft travel, so a heavy load slows the bridge opening.
+The gearbox drives the front 18-tooth pinion through an implied connection under the deck. The central 144-tooth ring turns once for every eight pinion turns, in the opposite direction. Each of the five bridge pinions makes eight turns per ring revolution. The vertical spindle and cap rotate while the bearing housing stays fixed. A cam advances half a radian per radian of output shaft travel, so a heavy load slows the bridge opening. The deck slides out, a beam extends across the far landing, and two gear pairs rise on its ends. The two horizontal drive shafts extend last.
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
@@ -134,7 +134,14 @@ BRANCH_SHOTS=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'P
 RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/rim.gd
 ```
 
-The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare ten views with full geometry against optimized geometry and instanced socket gears. The test reads back each visible pinion transform and compares it with the live joint after zooming and turning. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
+The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare fifteen views with full geometry against optimized geometry and instanced socket gears. The test reads back each visible pinion transform and compares it with the live joint after zooming and turning. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
+
+To inspect the Sunwheel bridge at half speed, capture 192 frames and play them at 30 fps. The clearance suite checks six journal seats, 505 spindle positions and the walkway while the gear pairs rise. The network test stalls Starwatch during deployment and checks the 144-to-18 mesh after power returns.
+
+```sh
+CAPTURE_DIR=/tmp/pickup godot --audio-driver Dummy --script tests/openings.gd -- --record-pickup &&
+ffmpeg -framerate 30 -i /tmp/pickup/%03d.jpg -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart pickup.mp4
+```
 
 Run `XDG_DATA_HOME=$(mktemp -d) godot --headless --script tests/floodgates.gd` to check gate visibility, rapid and interrupted drags, mid-stroke saves and the return stroke. For a rendered pointer replay with shaft and grip coordinates, run `CAPTURE_DIR=/tmp/gate-replay godot --audio-driver Dummy --script tests/gate_motion.gd` on a graphical display. The JPEG sequence runs at 24 frames per second.
 

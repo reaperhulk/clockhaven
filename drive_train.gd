@@ -4,6 +4,8 @@ extends RefCounted
 ## describe external meshes and worm starts describe screw travel.
 const PAIRS = [Vector2i(18,18), Vector2i(24,12)]
 const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
+const RACE_TEETH := 144
+const PINION_TEETH := 18
 const MOTOR := 0
 const OUTPUT := 1
 const RACE := 2
@@ -72,9 +74,9 @@ static func build(fast: bool, slot: int):
 	var chain = load("res://drive_train.gd").new()
 	var primary: Vector2i = PAIRS[int(fast)]
 	chain.mesh(MOTOR,primary.x,primary.y)
-	chain.mesh(OUTPUT,18,144)
+	chain.mesh(OUTPUT,PINION_TEETH,RACE_TEETH)
 	chain.mesh(OUTPUT,18,40)
-	chain.mesh(RACE,144,18)
+	chain.mesh(RACE,RACE_TEETH,PINION_TEETH)
 	var secondary: Vector2i = LOCAL[maxi(0,slot-1)]
 	chain.mesh(BRANCH,secondary.x,secondary.y)
 	if not slot: chain.clutch(DRUM,false)
