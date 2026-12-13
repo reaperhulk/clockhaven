@@ -889,6 +889,9 @@ func _input(event):
 						var hub := screen_point(island.districts.lines[region].origin)
 						if on_key(start):
 							winding_hub = region
+							# The ring has no tap action. Follow subpixel motion
+							# immediately, even at the smallest projected radius.
+							moved = true
 							winding = true
 							wheel_sample = key_vector(start)
 							return
