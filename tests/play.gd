@@ -190,6 +190,18 @@ func play():
 	var loaded = preload("res://kingdom.gd").new()
 	loaded.restore()
 	assert(loaded.levels == s.levels and loaded.drive and loaded.projects == [3,3,0,0,0])
+	# Reject both short writes and corruption of the same byte length.
+	var original := FileAccess.get_file_as_bytes(s.SAVE)
+	assert(not original.is_empty())
+	var wrong := original.duplicate()
+	wrong[0] ^= 1
+	for incomplete in [PackedByteArray(),original.slice(0,original.size()/2),wrong]:
+		var pending := FileAccess.open(s.SAVE+".tmp",FileAccess.WRITE)
+		pending.store_buffer(incomplete)
+		pending.close()
+		assert(s.commit_save(original)==ERR_FILE_CANT_WRITE)
+		assert(FileAccess.get_file_as_bytes(s.SAVE)==original)
+	assert(s.save_game()==OK)
 	var cfg := ConfigFile.new()
 	assert(cfg.load(s.SAVE) == OK)
 	cfg.erase_section_key("town","projects")

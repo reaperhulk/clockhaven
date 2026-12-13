@@ -731,10 +731,21 @@ func save_game() -> Error:
 	for key in SAVE_KEYS:
 		cfg.set_value("town",key,get(key))
 	cfg.set_value("town","time",Time.get_unix_time_from_system())
-	var err := cfg.save(SAVE + ".tmp")
-	if err != OK:
-		return err
-	return DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
+	# ConfigFile.save can report OK on a short buffered write. Verify
+	# the closed file before letting it replace the player's last save.
+	var pending := SAVE + ".tmp"
+	var expected := cfg.encode_to_text().to_utf8_buffer()
+	var out := FileAccess.open(pending,FileAccess.WRITE)
+	if not out: return FileAccess.get_open_error()
+	out.store_buffer(expected)
+	out.close()
+	return commit_save(expected)
+
+static func commit_save(expected: PackedByteArray) -> Error:
+	var pending := SAVE + ".tmp"
+	if expected.is_empty() or FileAccess.get_file_as_bytes(pending)!=expected:
+		return ERR_FILE_CANT_WRITE
+	return DirAccess.rename_absolute(pending,SAVE)
 
 func restore() -> float:
 	var cfg := ConfigFile.new()
