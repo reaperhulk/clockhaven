@@ -30,6 +30,33 @@ var suns := 0
 # may spend elsewhere, replace the order or pull the shaft off at any time.
 var order := 0
 var ordered_slot := 0
+# The bench and the district clutches share one automatic purchase.
+var workshop_order := -1
+var seated := [0.0,0.0,0.0,0.0]
+var feed_phase := [0.0,0.0,0.0,0.0]
+const SEAT_LIMIT := 0.16
+
+func planned_job() -> int:
+	return order+3 if order else workshop_order
+
+func plan_workshop(id: int) -> bool:
+	if id<0 or id>=4 or starting() or not available(id) or brass>=cost(id): return false
+	cancel_order()
+	workshop_order = id
+	return true
+
+func seat_limit(id: int) -> float:
+	return WORK[id][0]*work_factor()*SEAT_LIMIT
+
+func can_seat(id: int) -> bool:
+	return id in [1,2] and workshop_order==id and levels[id]==0 and seated[id]<seat_limit(id)
+
+func seat(id: int, radians: float) -> float:
+	if not can_seat(id) or not is_finite(radians) or radians<=0: return 0
+	var prev: float = seated[id]
+	seated[id] = minf(seat_limit(id),prev+radians)
+	return seated[id]-prev
+
 
 # The outer drum can be turned by hand before the clutch engages.
 # A pawl holds the work through cancellation and refitting. The stop
@@ -73,16 +100,19 @@ func assembling(id: int) -> bool:
 
 
 func order_price() -> int:
+	if workshop_order>=0: return cost(workshop_order)
 	return PROJECT_COSTS[order-1][projects[order-1]] if order else 0
 
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
+	workshop_order = -1
 	order = region
 	ordered_slot = slot
 	return true
 
 func cancel_order():
+	workshop_order = -1
 	order = 0
 	ordered_slot = 0
 
@@ -380,9 +410,11 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 	var made := 0.0
 	var r := ratio(drive)
 	while seconds > 0:
-		if order and brass >= order_price()-1e-7:
+		if planned_job()>=0 and brass >= order_price()-1e-7:
 			brass = maxf(brass,order_price())
-			if not invest(order,projects[order-1],ordered_slot): cancel_order()
+			if workshop_order>=0:
+				if not buy(workshop_order): cancel_order()
+			elif not invest(order,projects[order-1],ordered_slot): cancel_order()
 		var steady := steady_speed(drive)
 		var tau := (FLYWHEEL + ROTOR*r*r)/(stall_torque()/FREE_SPEED + drag()*r*r)
 		var limit := INF
@@ -392,7 +424,7 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 		# Brass is minted by output angle, so funding is another exact
 		# event like reaching the end of a lift, even during offline play.
 		var value := yield_per_turn()/TAU
-		if order and value>0: limit = minf(limit,(order_price()-brass)/value)
+		if planned_job()>=0 and value>0: limit = minf(limit,(order_price()-brass)/value)
 		var dt := minf(seconds,reserve) if reserve>0 else seconds
 		var angle := integrated_angle(dt,speed,steady,tau)*r
 		if angle >= limit:
@@ -442,6 +474,12 @@ func buy(i: int) -> bool:
 		return false
 	brass -= cost(i)
 	engage(i,WORK[i])
+	if not levels[i] and i in [1,2]:
+		feed_phase[i] = seated[i]-output_angle
+		jobs[i].prefit = workshop_order==i or seated[i]>0
+		jobs[i].left -= seated[i]
+		seated[i] = 0.0
+	if workshop_order==i: cancel_order()
 	return true
 
 func rewind() -> void:
@@ -453,6 +491,8 @@ func rewind() -> void:
 		couplings.fill(0)
 		shafts.fill(0.0)
 		prepared.fill(0.0)
+		seated.fill(0.0)
+		feed_phase.fill(0.0)
 		for pair in turns: pair.fill(0.0)
 		crank = 0
 		stroke = 0
@@ -465,7 +505,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()
@@ -493,6 +533,8 @@ func restore() -> float:
 	if order and (order<1 or order>5 or not region_open(order) or complete(order)
 			or jobs.has(order+3) or ordered_slot not in [1,2]):
 		cancel_order()
+	if workshop_order>=0 and (order or workshop_order>=4 or starting() or not available(workshop_order)):
+		workshop_order = -1
 	if not cfg.has_section_key("town","turns"):
 		for i in shafts.size():
 			var slot: int = maxi(1,couplings[i])

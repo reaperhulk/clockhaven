@@ -17,7 +17,7 @@ Torque is instantaneous. The spring stores seconds of assistance. Only brass is 
 
 ## Pacing evidence
 
-One cancellable plan buys a district lift when the full price is available. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
+One cancellable plan buys a workshop, upgrade or district lift when the full price is available. The first Brassworks and Skyport allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
 
 | Scripted fresh run | Duration |
 | --- | --- |
@@ -52,8 +52,8 @@ The three `stage_route` checks in `tests/campaign.gd` use the direct route, one 
 | --- | ---: | ---: | ---: | ---: |
 | Keep reduction | 0:06 | 4:37 | 10:10 | 14:53 |
 | Pick the shortest stage | 0:06 | 6:51 | 8:20 | 15:17 |
-| Reduction with maximum hand work while saving | 0:06 | 5:41 | 8:12 | 13:59 |
+| Reduction with maximum hand work while saving | 0:06 | 5:43 | 8:06 | 13:55 |
 
-The shorter stages save 110 seconds of construction, but funding takes 134 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 54 seconds overall. Its saving column includes time available to work the rim. Different orders, parallel lifts or another spring cadence change the tradeoff.
+The shorter stages save 110 seconds of construction, but funding takes 134 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 58 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
 
 Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:37. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.

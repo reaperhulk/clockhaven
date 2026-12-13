@@ -181,6 +181,7 @@ var releasing := false
 var pointer := Vector2.ZERO
 var holding_knob := false
 var placing := false
+var seating := -1
 var turning_rim := 0
 var rim_angle := 0.0
 var rim_valid := false
@@ -218,6 +219,27 @@ func drag_rim(p: Vector2):
 	rim_valid = true
 
 
+func socket_vector(p: Vector2, id: int) -> Vector2:
+	var center := screen_point(state.PLOTS[id]+Vector3.UP*island.SOCKET_FACE)
+	return (p-center)/Vector2(1.0,sin(pitch))
+
+func on_socket(p: Vector2) -> bool:
+	var id := state.workshop_order
+	return not region and not inspecting and not ledger and id in [1,2] and not state.levels[id] and socket_vector(p,id).length()<=maxf(28,600/zoom)
+
+func seat_motion(p: Vector2):
+	var v := socket_vector(p,seating)
+	var prior := wheel_sample
+	wheel_sample = v
+	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
+	var travel := prior.angle_to(v)
+	if travel<=0 or travel>PI/2+0.0001: return
+	if state.seat(seating,travel)>0:
+		hud.timer = 0
+		island.update_bearings(state)
+		island.drive_feeds(state)
+		if not state.can_seat(seating): chime(587,0.26)
+
 func bench_source() -> Vector3:
 	return Vector3(1.88,0.23,3.02) if state.starting() else Vector3(0,0.62,0.926)
 
@@ -252,6 +274,8 @@ func port_at(p: Vector2) -> int:
 	return nearest
 
 func abort_drag():
+	if seating>=0: moved = true
+	seating = -1
 	turning_rim = 0
 	releasing = false
 	connected_drag = 0
@@ -267,8 +291,11 @@ func update_drag(p: Vector2):
 	if placing:
 		var site := mount_at(p)
 		if site in [1,2] and not state.levels[site]:
-			island.loose.position = state.PLOTS[site]+Vector3.UP*0.70
+			island.loose.visible = not island.mounts[site][1].is_visible_in_tree()
+			var height := island.SEATED_Y if state.brass<state.cost(site) else 0.70
+			island.loose.position = state.PLOTS[site]+Vector3.UP*height
 		else:
+			island.loose.show()
 			island.loose.position = camera.project_position(p,23.0)
 
 var moved := false
@@ -319,7 +346,7 @@ func follow_opening():
 
 func stop_flight():
 	opening_origin = -1
-	if connected_drag or placing or winding or turning_rim: abort_drag()
+	if connected_drag or placing or winding or turning_rim or seating>=0: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
 	automatic = false
@@ -445,7 +472,8 @@ func quote_shortfall(price: int):
 	hud.notify("Need %d more brass   •   %s" % [need,hint])
 
 func uncouple():
-	if region and state.order == region:
+	if (region and state.order == region) or (not region and state.workshop_order>=0):
+		if seating>=0: abort_drag()
 		state.cancel_order()
 		island.sample_builds(state)
 		hud.notify("Plan removed   •   No brass spent")
@@ -466,7 +494,7 @@ func build_project(step: int, slot := 1):
 	if not state.invest(region,step,slot):
 		var cost: int = state.PROJECT_COSTS[region-1][state.projects[region-1]]
 		if state.brass < cost and step == state.projects[region-1]:
-			var replaced: bool = state.order != 0 and state.order != region
+			var replaced: bool = state.planned_job()>=0 and state.order!=region
 			if state.stage(region,slot):
 				island.sample_builds(state)
 				hud.notify("Previous plan replaced" if replaced else "Fitted   •   Starts automatically when funded")
@@ -563,17 +591,23 @@ func _process(delta):
 		rewind_step(delta)
 		return
 	var before := state.jobs.keys()
-	var planned := state.order
+	var planned := state.planned_job()
 	var phase := state.phase_index(region+3)
 	state.advance(delta)
 	if region and phase==0 and state.phase_index(region+3)==1:
 		chime(523,0.45)
-	if planned and not state.order:
-		before.append(planned+3)
-		if state.jobs.has(planned+3): island.sync_sections(state)
-		hud.notify("Funded   •   "+state.REGIONS[planned]+" engaged")
+	var funded := planned>=0 and state.planned_job()<0
+	if funded:
+		before.append(planned)
+		if seating>=0: abort_drag()
+		if state.jobs.has(planned):
+			hud.notify("Funded   •   "+state.job_name(planned)+" engaged")
+			chime(330,0.32)
 		save()
 	if before.size() != state.jobs.size(): finish_builds(before)
+	if funded:
+		if planned<4: island.populate(state,planned)
+		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
 	follow_opening()
 	countdown -= delta
@@ -656,6 +690,9 @@ func act(action):
 		"closer","wider":
 			change_zoom(0.8 if action=="closer" else 1.25)
 			return
+		"cancel_plan":
+			uncouple()
+			return
 		"wind":
 			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
 			if state.wind(): wind_feedback(1)
@@ -734,8 +771,13 @@ func act(action):
 				hud.notify("Turn the crank to charge the spring")
 				return
 			elif action is int and state.available(action):
-				quote_shortfall(state.cost(action))
-				return
+				var replacing: bool = state.planned_job()>=0 and state.workshop_order!=action
+				if not state.plan_workshop(action):
+					quote_shortfall(state.cost(action))
+					return
+				island.sample_builds(state)
+				hud.notify("Previous plan replaced" if replacing else "Fitted   •   Starts automatically when funded")
+				chime(294,0.24)
 			else:
 				return
 	save()
@@ -779,6 +821,14 @@ func _input(event):
 				stop_flight()
 				yaw += PI/8 if event.keycode == KEY_RIGHT else -PI/8
 				update_camera()
+	if seating>=0:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			seat_motion(event.position)
+			abort_drag()
+			save()
+		elif event is InputEventMouseMotion:
+			seat_motion(event.position)
+		return
 	if turning_rim:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 			abort_drag()
@@ -803,6 +853,11 @@ func _input(event):
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
+					if hit is String and hit=="seat":
+						seating = state.workshop_order
+						wheel_sample = socket_vector(start,seating)
+						dragging = false
+						return
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
 						var slot := port_at(start)

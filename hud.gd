@@ -13,6 +13,7 @@ var hits := {}
 # Map pins and footer controls can both lead to the same district.
 var pins := {}
 var prior_pins := {}
+var socket_area := Rect2()
 var confirm := false
 var message := ""
 var timer := 0.0
@@ -44,6 +45,7 @@ func target(p):
 	return world_hit(p)
 
 func world_hit(p):
+	if game.on_socket(p): return "seat"
 	var s = game.state
 	if game.region and not s.complete(game.region):
 		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
@@ -104,6 +106,15 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		rect.position.y = p.y-30
 		stem = rect.get_center()-Vector2(side*w/2,0)
 		p.x += side*gap*0.42
+	if socket_area.has_area() and rect.intersects(socket_area):
+		# Keep the whole turning arc clear, including the far side when
+		# a workshop roof projects in front of the open bearing.
+		if not is_same(id,"cancel_plan"): return
+		rect.position.y = socket_area.position.y-rect.size.y-6
+		if rect.position.y<105:
+			rect.position.y = socket_area.end.y+6
+			if rect.end.y>704: return
+		stem = rect.get_center()
 	if radius>0 and mouse.distance_to(source)>radius:
 		# Only extend an existing hover. Sweeping across empty sky must
 		# not summon labels. Follow the pointer all the way to either end.
@@ -136,8 +147,8 @@ func crank_guide():
 	var tip := arc[-1]
 	var tangent := (tip-arc[-2]).normalized()
 	var edge := tangent.orthogonal()*6
-	draw_polyline(arc,INK,6,true)
-	draw_polyline(arc,MINT,2.5,true)
+	draw_polyline(arc,INK,8,true)
+	draw_polyline(arc,MINT,4,true)
 	draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*5+edge,tip-tangent*5-edge]),MINT)
 
 func rim_guide():
@@ -251,7 +262,7 @@ func stages(s, region: int):
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
 	var key := [region,s.projects[region-1],s.couplings[region-1],s.drive,
-		s.order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag()]
+		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		for i in 2:
 			var option = s.stage_quote(region,i+1)
@@ -261,6 +272,22 @@ func lift_times(s, region: int) -> Vector2:
 		quote_age = 0
 	last_reserve = s.reserve
 	return quote
+
+func socket_guide(s, id: int):
+	var c: Vector2 = game.screen_point(s.PLOTS[id]+Vector3.UP*game.island.SOCKET_FACE)
+	var r: float = 644/game.zoom
+	var arc := PackedVector2Array()
+	for j in 33:
+		var a: float = PI/2+game.yaw+lerpf(s.seated[id],s.seat_limit(id),j/32.0)
+		arc.append(c+Vector2(cos(a),sin(a)*sin(game.pitch))*r)
+	if arc[0].distance_to(arc[-1])<3: return
+	draw_polyline(arc,INK,8,true)
+	draw_polyline(arc,MINT,4,true)
+	var tip := arc[-1]
+	var back := (arc[-3]-tip).normalized()*14
+	draw_colored_polygon(PackedVector2Array([tip,tip+back.rotated(0.52),tip+back.rotated(-0.52)]),MINT)
+	draw_circle(arc[0],8,INK)
+	draw_circle(arc[0],6,MINT)
 
 func world():
 	var s = game.state
@@ -303,10 +330,17 @@ func world():
 		label(x,66,["Book  [Tab]","Tour  [T]","Display"][i],16,WHITE,false,112)
 	if s.starting() and s.brass==0 and not game.winding and not game.inspecting:
 		crank_guide()
+	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
+			if s.workshop_order in [1,2] and not s.levels[s.workshop_order]:
+				var center: Vector2 = game.screen_point(s.PLOTS[s.workshop_order]+Vector3.UP*game.island.SOCKET_FACE)
+				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
+				socket_area = Rect2(center-extent,extent*2)
 			var ready := false
+			var can_plan := false
 			for i in 4:
+				if s.available(i): can_plan = true
 				if s.available(i) and s.brass>=s.cost(i):
 					ready = true
 					if game.placing and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
@@ -322,14 +356,18 @@ func world():
 					var h := 1.16 if not s.levels[i] else 2.8
 					if i==0 and s.levels[0]: h *= game.island.sites[0].scale.x
 					if i==3: h = 4.8
-					pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
+					if i==s.workshop_order:
+						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true)
+						if s.can_seat(i): socket_guide(s,i)
+					else:
+						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
 			for i in range(1,6):
 				if s.region_open(i):
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0)
-			if ready and not game.placing:
+			if (ready or (can_plan and not s.starting() and s.planned_job()<0 and s.jobs.is_empty())) and not game.placing:
 				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 		elif not s.complete(game.region):
 			fittings(s,times)
@@ -345,7 +383,7 @@ func world():
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
-	var help := "Turn the front gear clockwise   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Space winds the spring"
+	var help := "Turn the front gear clockwise   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if game.region and s.complete(game.region):
 		var slot: int = s.couplings[game.region-1]
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU
@@ -367,13 +405,23 @@ func world():
 		help = assist+"   •   "+tip
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
+	if not game.region and s.workshop_order>=0 and not game.inspecting:
+		var id: int = s.workshop_order
+		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
+		help = "Starts when funded   •   0 to cancel"
+		if s.can_seat(id):
+			help = "Turn the fitted gear clockwise   •   Shaft %d%%" % floori(100*s.seated[id]/s.seat_limit(id))
+		elif s.seated[id]>0:
+			help = "Shaft seated   •   Starts when funded   •   0 to cancel"
+		draw_rect(Rect2(437,769,390,3),EDGE)
+		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
 		if mount>=0:
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)
 			goal = "%s   •   %d brass   •   %+.2f / sec" % [s.NAMES[mount],price,gain]
-			help = "Release to fit   •   Move away to cancel" if price<=s.brass else "Need %d more brass" % ceili(price-s.brass)
+			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
@@ -397,7 +445,7 @@ func world():
 			else:
 				var benefit: String = ["+15% base yield","+15% base yield","+3 N·m drive","+35% trade","+50% solar"][k]
 				if k==0 and s.projects[k]==2: benefit = "Double winding"
-				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.order else "Plan")
+				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				if s.LIFTS[k][s.projects[k]].size()>2: benefit = "Times for stage 1"
 				help = "%s   •   %s by dragging hub to gears" % [benefit,verb]
 		else:
@@ -539,8 +587,8 @@ func _draw():
 		label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim","pair"]: cursor = Input.CURSOR_DRAG
-	if game.turning_rim: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","pair","seat"]: cursor = Input.CURSOR_DRAG
+	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	Input.set_default_cursor_shape(cursor)
 
@@ -587,7 +635,9 @@ func book(s):
 			label(893,y+55,"Assembling   %d%%" % floori(s.progress(i)*100),15,MINT)
 			draw_line(Vector2(892,y+69),Vector2(892+325*s.progress(i),y+69),MINT,2)
 			continue
-		if locked:
+		if i==s.workshop_order:
+			label(893,y+55,"Planned",15,MINT)
+		elif locked:
 			label(893,y+55,"Needs "+s.requirement(i),15,FAINT)
 		elif full:
 			label(893,y+55,"Restored" if i == 3 else "Level 5",15,MINT)

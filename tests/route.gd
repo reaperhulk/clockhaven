@@ -8,6 +8,7 @@ func _initialize():
 
 func press(world: Vector3, expected):
 	game.hud.hits.clear()
+	game.hud.pins.clear()
 	var click := InputEventMouseButton.new()
 	click.position = game.screen_point(world)
 	click.button_index = MOUSE_BUTTON_LEFT

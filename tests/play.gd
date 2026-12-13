@@ -227,5 +227,20 @@ func play():
 	assert(s.rewinds == 1 and s.rate() == 0 and s.wind_value() == 6 and s.suns == 1)
 	loaded.restore()
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])
+	# Save a staged input under the same isolated user directory as the
+	# rest of this test. Restore both before and after offline funding.
+	var planned = preload("res://kingdom.gd").new()
+	planned.levels[0] = 2
+	assert(planned.plan_workshop(1))
+	planned.seat(1,0.8)
+	assert(planned.save_game()==OK)
+	loaded = preload("res://kingdom.gd").new()
+	loaded.restore()
+	assert(loaded.workshop_order==1 and is_equal_approx(loaded.seated[1],0.8))
+	assert(cfg.load(planned.SAVE)==OK)
+	cfg.set_value("town","time",Time.get_unix_time_from_system()-60)
+	assert(cfg.save(planned.SAVE)==OK)
+	loaded.restore()
+	assert(loaded.workshop_order==-1 and loaded.levels[1]==1 and loaded.seated[1]==0)
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

@@ -215,6 +215,8 @@ func stage_route(quick: bool, manual := false):
 	var elapsed := 0
 	var saving := 0
 	var longest := 0
+	var longest_name := ""
+	var waiting := {}
 	for i in 6:
 		s.wind()
 		s.advance(1)
@@ -223,6 +225,10 @@ func stage_route(quick: bool, manual := false):
 		var start := elapsed
 		var price: int = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
 		var region: int = id-3
+		var title := s.job_name(id)
+		if manual and id<4 and s.brass<price:
+			assert(s.plan_workshop(id))
+			if s.can_seat(id): s.seat(id,TAU)
 		if manual and region>0 and s.brass<price:
 			assert(s.stage(region,1))
 			s.turn_rim(region,TAU*2)
@@ -231,10 +237,13 @@ func stage_route(quick: bool, manual := false):
 			s.advance(1)
 			elapsed += 1
 			assert(elapsed<1500)
-		longest = maxi(longest,elapsed-start)
+		if elapsed-start>longest:
+			longest_name = title
+			longest = elapsed-start
+		waiting[title] = waiting.get(title,0)+elapsed-start
 		saving += elapsed-start
 		if s.jobs.has(id):
-			assert(manual and s.progress(id)>=s.HAND_LIMIT-1e-7)
+			assert(manual and (id<4 or s.progress(id)>=s.HAND_LIMIT-1e-7))
 		elif id<4:
 			assert(s.buy(id))
 		else:
@@ -251,7 +260,8 @@ func stage_route(quick: bool, manual := false):
 			if quick and phase==0 and s.phase_index(id)==1:
 				assert(s.fit(region,1 if s.stage_seconds(region,1)<s.stage_seconds(region,2) else 2))
 	assert(s.complete(5))
-	print("Route %s | %ds total | %ds saving | longest wait %ds" % ["hand lift" if manual else ("quick stages" if quick else "reduction"),elapsed,saving,longest])
+	if not quick and not manual: print("Saving seconds by project ",JSON.stringify(waiting))
+	print("Route %s | %ds total | %ds saving | longest wait %ds at %s" % ["hand lift" if manual else ("quick stages" if quick else "reduction"),elapsed,saving,longest,longest_name])
 
 func _initialize():
 	stage_route(false)

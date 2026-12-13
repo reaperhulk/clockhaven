@@ -1,0 +1,158 @@
+extends "res://tests/rim.gd"
+## Fit the loose driver before funding. Follow the actual bearing with
+## pointer samples through a reversal, cancellation and automatic takeover.
+const State = preload("res://kingdom.gd")
+var output := OS.get_environment("CAPTURE_DIR")
+
+func photo(title: String):
+	if not output: return
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var frame := root.get_texture().get_image()
+	assert(frame.save_png(output.path_join(title+".png"))==OK)
+
+func at(id: int, angle: float) -> Vector2:
+	var center: Vector3 = game.state.PLOTS[id]+Vector3.UP*game.island.SOCKET_FACE
+	return game.screen_point(center+Vector3.BACK.rotated(Vector3.UP,-angle)*0.44)
+
+func plans():
+	var a := State.new()
+	var b := State.new()
+	for s in [a,b]:
+		assert(not s.plan_workshop(0))
+		s.levels = [3,2,0,0]
+		assert(s.plan_workshop(0) and s.stage(1,1) and s.workshop_order==-1)
+		assert(s.plan_workshop(1) and not s.order)
+		s.projects[0] = 3
+		assert(not s.plan_workshop(3))
+		assert(s.plan_workshop(2))
+		assert(s.seat(2,0.6)==0.6)
+		assert(s.plan_workshop(0) and s.order_price()==s.cost(0))
+		assert(s.seat(2,1.0)==0)
+		assert(s.plan_workshop(2) and s.order==0 and s.order_price()==300)
+		assert(s.seat(2,INF)==0 and s.seat(2,-1)==0)
+		s.wind()
+	a.advance(90)
+	for i in 5400: b.advance(1.0/60)
+	assert(a.levels==b.levels and a.levels[2]==1 and a.planned_job()==-1)
+	assert(absf(a.feed_phase[2]-b.feed_phase[2])<1e-6)
+	assert(absf(a.brass-b.brass)<1e-6 and absf(a.output_angle-b.output_angle)<1e-6)
+
+func check_phase(id: int):
+	var feed: Array = game.island.feeds[id]
+	var axis: Vector3 = feed[1].inverse()*feed[0].basis.x
+	var gear: Node3D = game.island.mounts[id][1]
+	assert(absf(angle_difference(atan2(axis.y,axis.x),-gear.rotation.y))<0.0001)
+
+func fit_workshop(id: int):
+	var s = game.state
+	var city = game.island
+	s.brass = 0
+	var cash: float = s.brass
+	var input: float = s.input_angle
+	var shaft: Node3D = city.feeds[id][0]
+	var insert: Node3D = city.mounts[id][1]
+	var source: Vector2 = game.screen_point(game.bench_source())
+	var dest: Vector2 = game.screen_point(game.mount_point(id))
+	button(source,true)
+	move(dest)
+	assert(city.loose.visible)
+	var preview: Vector3 = city.loose.global_position
+	button(dest,false)
+	assert(insert.global_position.is_equal_approx(preview))
+	assert(s.workshop_order==id and s.jobs.is_empty() and insert.is_visible_in_tree())
+	game._process(0)
+	await photo("fit-"+s.NAMES[id])
+	if output:
+		for rect in game.hud.pins.values():
+			assert(not game.hud.socket_area.intersects(rect))
+	var angle := 2.84
+	button(at(id,angle),true)
+	assert(game.seating==id)
+	move(at(id,angle+0.9))
+	move(at(id,angle+0.5))
+	button(at(id,angle+0.5),false)
+	assert(is_equal_approx(s.seated[id],0.9) and game.seating==-1)
+	assert(s.brass==cash and s.input_angle==input and shaft.visible)
+	assert(is_equal_approx(insert.rotation.y,-0.9))
+	check_phase(id)
+	var partial := shaft.basis.z.length()
+	await photo("extend-"+s.NAMES[id])
+	if output:
+		var cancel: Vector2 = game.hud.pins["cancel_plan"].get_center()
+		button(cancel,true)
+		button(cancel,false)
+	else: game.uncouple()
+	assert(s.workshop_order==-1 and s.seated[id]>0 and s.brass==cash)
+	button(source,true)
+	move(dest)
+	assert(not city.loose.visible and insert.is_visible_in_tree())
+	move(source)
+	assert(city.loose.visible)
+	move(dest)
+	button(dest,false)
+	assert(s.workshop_order==id)
+	button(at(id,0.9),true)
+	move(at(id,1.9))
+	move(at(id,3.0))
+	assert(not s.can_seat(id) and is_equal_approx(s.seated[id],s.seat_limit(id)))
+	assert(shaft.basis.z.length()>partial)
+	var end: Vector3 = shaft.position+shaft.basis.z*shaft.position.distance_to(city.feeds[id][4])
+	assert(is_equal_approx(end.slide(Vector3.UP).distance_to(s.PLOTS[id]),city.BEARING_RADIUS))
+	await photo("seated-"+s.NAMES[id])
+	button(at(id,3.0),false)
+	button(at(id,0),true)
+	assert(game.seating==id)
+	# Motor takes over while the pointer is still down.
+	check_phase(id)
+	var turn := insert.rotation.y
+	var price: int = s.cost(id)
+	s.brass = price-0.00001
+	game._process(0.001)
+	assert(s.jobs.has(id) and game.seating==-1 and s.workshop_order==-1)
+	check_phase(id)
+	assert(absf(insert.rotation.y-turn)<0.004 and s.brass<0.1)
+	assert(s.progress(id)>=s.SEAT_LIMIT and s.progress(id)<s.SEAT_LIMIT+0.001)
+	button(at(id,3.0),false)
+	assert(game.region==0 and is_equal_approx(s.seated[id],0))
+	# Follow the insert and shaft until the bearing starts sinking.
+	var motor: float = s.output_angle
+	turn = insert.rotation.y
+	for frame in 8:
+		game._process(1.0/60)
+		check_phase(id)
+		assert(absf((s.output_angle-motor)+(insert.rotation.y-turn))<0.0001)
+	game._process(60)
+	assert(s.levels[id]==1 and s.jobs.is_empty())
+
+func run():
+	plans()
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [1,0,0,0]
+	game.island.populate(s)
+	game.act("home")
+	game._process(2)
+	drag(game.bench_source(),game.mount_point(0))
+	assert(s.workshop_order==0)
+	game._process(30)
+	assert(s.levels[0]==2 and s.jobs.is_empty())
+	game.act("home")
+	await fit_workshop(1)
+	s.levels[0] = 3
+	s.levels[1] = 2
+	s.projects[0] = 3
+	game.island.populate(s)
+	game.act("home")
+	game._process(2)
+	game.automatic = false
+	game.yaw = -0.35
+	game.update_camera()
+	await fit_workshop(2)
+	print("PASS: workshop plans, both hand-fitted shafts, cancellation and automatic purchase")
+	quit()

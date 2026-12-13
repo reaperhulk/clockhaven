@@ -81,6 +81,10 @@ func ring_point(angle, radius, y = 0.0) -> Vector3:
 	return Vector3(sin(angle)*radius,y,cos(angle)*radius)
 
 const Metalwork = preload("res://metalwork.gd")
+const BEARING_RADIUS := 1.14
+const FEED_INSET := 0.86
+const SEATED_Y := 0.28
+const SOCKET_FACE := SEATED_Y+0.46*0.21*1.13
 const BRASS = Color("e9ad57")
 const EDGE = Color("ffe18c")
 const COPPER = Color("cb693c")
@@ -262,7 +266,7 @@ func add_feed(source: Vector3, end: Vector3, site: int, delay: float):
 func make_bearing(i: int, center: Vector3):
 	var bed := group(deck,center)
 	bed.set_meta("joint",true)
-	drum(bed,UP*0.065,1.14,0.13,BRONZE,-1,24)
+	drum(bed,UP*0.065,BEARING_RADIUS,0.13,BRONZE,-1,24)
 	drum(bed,UP*0.14,1.05,0.06,DARK,-1,32)
 	var m := Metalwork.new()
 	m.ring(0.57,0.64,0.18,0.099,BRASS)
@@ -272,7 +276,7 @@ func make_bearing(i: int, center: Vector3):
 	m.attach(bed,metal)
 	drum(bed,UP*0.21,0.057,0.12,GOLD,-1,12)
 	Batch.bake(bed)
-	var insert := group(bed,UP*0.28)
+	var insert := group(bed,UP*SEATED_Y)
 	insert.set_meta("joint",true)
 	gear(insert,Vector3.ZERO,0.46,16,false,0,0,COPPER)
 	mounts[i] = [bed,insert]
@@ -285,25 +289,36 @@ func update_bearings(state):
 		var t: float = state.progress(i) if active else 0
 		bed.visible = not state.levels[i] and (state.available(i) or active) and t<0.24
 		if not bed.visible: continue
-		bed.position.y = -0.53*smoothstep(0.16,0.24,t)
-		insert.visible = active
-		insert.position.y = 0.28+0.42*(1.0-smoothstep(0.0,0.055,t))
-		insert.rotation.y = -maxf(0,t-0.09)*state.jobs[i].angle if active else 0.0
+		bed.position.y = -0.53*smoothstep(state.SEAT_LIMIT,0.24,t)
+		var staged: bool = state.workshop_order==i or state.seated[i]>0
+		insert.visible = active or staged
+		var prefit: bool = staged or (active and state.jobs[i].get("prefit",false))
+		insert.position.y = SEATED_Y if prefit else SEATED_Y+0.42*(1.0-smoothstep(0.0,0.055,t))
+		insert.rotation.y = -(t*state.jobs[i].angle if active else state.seated[i])
 
 func drive_feeds(state):
 	for feed in feeds:
 		var shaft: Node3D = feed[0]
 		var site: int = feed[2]
 		var extent := 1.0
+		var turn: float = motion+state.feed_phase[site]
 		if not state.levels[site]:
-			extent = 0.0
-			if state.jobs.has(site):
-				var t: float = state.progress(site)
-				var start: float = feed[3]
+			var active: bool = state.jobs.has(site)
+			var t: float = state.progress(site) if active else 0.0
+			var start: float = feed[3]
+			if start==0.0:
+				# The shaft reaches the journal lip at the hand stop. Only
+				# extend beneath the foundation once the bearing has sunk.
+				var stop := 1.0-(BEARING_RADIUS-FEED_INSET)/shaft.position.distance_to(feed[4])
+				if not active:
+					turn = state.seated[site]
+					t = turn/state.seat_limit(site)*state.SEAT_LIMIT
+				extent = stop*minf(1,t/state.SEAT_LIMIT)+(1-stop)*smoothstep(0.24,0.30,t)
+			else:
 				extent = smoothstep(start,start+0.09,t)
 		shaft.visible = extent>0.001
 		if shaft.visible:
-			shaft.basis = feed[1]*Basis(Vector3.BACK,fmod(motion,TAU))*Basis.from_scale(Vector3(1,1,extent))
+			shaft.basis = feed[1]*Basis(Vector3.BACK,fmod(turn,TAU))*Basis.from_scale(Vector3(1,1,extent))
 
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
@@ -415,7 +430,7 @@ func terrain():
 	for i in 4:
 		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else Vector3(-3.27,0,-2.25))+UP*0.19
 		var bearing := (terminal-core).normalized()
-		add_feed(core+bearing*1.64,terminal-bearing*0.86,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
+		add_feed(core+bearing*1.64,terminal-bearing*FEED_INSET,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
 	handwheel = gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:

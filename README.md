@@ -44,7 +44,9 @@ Changing resolution or smoothing clears the graph so the readings reflect the ne
 
 Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the glowing bridge hub to either wheel of a gear pair to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
 
-Fit the gears early to plan a project. One plan may wait for funding. You can spend freely until the lift automatically engages at its listed price. Pull back to the hub or press **0** to cancel. Planning another lift replaces the earlier plan. The plan also works offline.
+After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The stop marks 16% of the construction travel. The ratchet keeps your work through cancellation and saves.
+
+One workshop or district plan can wait for funding, including offline. A new plan replaces the previous one. You can spend freely until the motor engages at the full listed price. Select **Planned · Cancel** at the workshop or pull the district gear back to its hub to cancel. **0** cancels the plan in the corresponding view.
 
 While saving, turn the turquoise grips on the district rim clockwise to raise up to 25% of the structure by hand. The local gear pair follows your hand. A ratchet holds your work through a reversal, cancellation, gear change or save. The motor takes over automatically at the full brass price. Hand work saves lift time without earning brass or charging the spring. You can also leave the plan to run on its own. Lifts already paid for in older saves keep their original travel and load. Waiting plans use the new prices.
 
