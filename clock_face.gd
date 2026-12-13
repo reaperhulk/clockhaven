@@ -58,5 +58,5 @@ func visibility(view: Vector3, shadows: bool):
 	# sweep radius 0.625 and project from at most 0.14 above the plate.
 	# At a rear cosine of 0.27 their footprint is inside the 1.15 disc.
 	# Preserve shadow casters in close views, and keep updating all phases.
-	var shown := shadows or view.dot(dial.global_basis.y)>-REAR
+	var shown := shadows or view.dot(dial.global_basis.y.normalized())>-REAR
 	for wheel in wheels: wheel.visible = shown

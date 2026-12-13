@@ -145,10 +145,9 @@ func tour(delta):
 	tour_time += delta
 	# The tower telescopes up as the camera travels from the winding key.
 	if tour_tower:
-		var lift := smoothstep(1.6,5.1,tour_time)
-		island.citadel.position.y = -7.8*(1.0-lift)
-		island.citadel.rotation.y = (lift-1.0)*PI*0.5
-		island.sites[3].position.y = island.citadel.position.y
+		island.raise_tower(smoothstep(1.2,3.35,tour_time),
+			smoothstep(3.35,5.65,tour_time) if state.complete(2) else 0.0,
+			smoothstep(5.65,7.35,tour_time) if state.levels[3] else 0.0)
 	for i in tour_sites:
 		var start_time: float = [0.2,6.2,5.2][i]
 		island.lift_workshop(i,smoothstep(start_time,start_time+1.6,tour_time))
@@ -236,13 +235,18 @@ func drag_rim(p: Vector2):
 	rim_valid = true
 
 
+func socket_face(id: int) -> Vector3:
+	var height := island.SOCKET_FACE
+	if id==3: height += island.BELL_SEAT-island.SEATED_Y
+	return state.PLOTS[id]+Vector3.UP*height
+
 func socket_vector(p: Vector2, id: int) -> Vector2:
-	var center := screen_point(state.PLOTS[id]+Vector3.UP*island.SOCKET_FACE)
+	var center := screen_point(socket_face(id))
 	return (p-center)/Vector2(1.0,sin(pitch))
 
 func on_socket(p: Vector2) -> bool:
 	var id := state.workshop_order
-	return not region and not inspecting and not ledger and id in [1,2] and not state.levels[id] and socket_vector(p,id).length()<=maxf(28,600/zoom)
+	return not region and not inspecting and not ledger and id in [1,2,3] and not state.levels[id] and socket_vector(p,id).length()<=maxf(28,600/zoom)
 
 func seat_motion(p: Vector2):
 	var v := socket_vector(p,seating)
@@ -253,6 +257,7 @@ func seat_motion(p: Vector2):
 	if travel<=0 or travel>PI/2+0.0001: return
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
+		island.update_bell(state)
 		island.update_bearings(state)
 		island.drive_feeds(state)
 		if not state.can_seat(seating): chime(587,0.26)
@@ -262,7 +267,8 @@ func bench_source() -> Vector3:
 
 func mount_point(i: int) -> Vector3:
 	if state.starting(): return Vector3(-1.88,0.15,3.02)
-	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] or i==3 else 0.26)
+	if i==3: return socket_face(3)
+	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
 func mount_at(p: Vector2) -> int:
@@ -308,7 +314,10 @@ func update_drag(p: Vector2):
 	pointer = p
 	if placing:
 		var site := mount_at(p)
-		if site in [1,2] and not state.levels[site]:
+		if site==3:
+			island.loose.visible = not island.bell_insert.is_visible_in_tree()
+			island.loose.position = state.PLOTS[3]+Vector3.UP*island.BELL_SEAT
+		elif site in [1,2] and not state.levels[site]:
 			island.loose.visible = not island.mounts[site][1].is_visible_in_tree()
 			var height := island.SEATED_Y if state.brass<state.cost(site) else 0.70
 			island.loose.position = state.PLOTS[site]+Vector3.UP*height
@@ -782,9 +791,7 @@ func act(action):
 			inspecting = false
 			if tour_time >= 0:
 				if tour_tower:
-					island.citadel.position.y = 0
-					island.citadel.rotation.y = 0
-					island.sites[3].position.y = 0
+					island.tower_progress(state)
 					tour_tower = false
 				for i in tour_sites: island.lift_workshop(i,1.0)
 				tour_sites.clear()

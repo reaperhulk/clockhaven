@@ -58,7 +58,7 @@ Two striped shafts carry power across the bridge. Each turquoise pressure plate 
 
 The windmill, observatory, tidal wheel, zodiac dial and Eternal Sun change load partway through construction. The footer shows live drum RPM and load torque. **Stay** and **Shift** compare seconds to finish the current stage. **Mint** shows total brass the kingdom will produce during that time, including any brass a planned purchase will spend. Reduction gives the main shaft more turns for the same drum travel, which can fund the next project sooner. The predictions include acceleration, spring expiry, competing jobs and automatic purchases. **Fit** shows construction time assuming an immediate start, excluding time spent saving brass. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
-Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes and restore the Great Bell. Rewind resets both districts. Older saves get credit for districts already unlocked.
+Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes. Drag the drive gear onto the enamel socket on top of the clock to restore the Great Bell. While saving up, turn the fitted gear clockwise for up to 16% of the work. Canceling the plan keeps that progress. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
 The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of stall torque per project and improves yield. Cloudspire raises the trade multiplier by 0.35 per project. Complete both to reach **Meridian**, build its viaduct, align the celestial rings and light the Eternal Sun.
 
@@ -76,6 +76,7 @@ The model uses ideal gears and a lumped flywheel. The selected output-to-input s
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/openings.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tour.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tower.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/winder.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd -- --reference
 CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd
@@ -83,6 +84,8 @@ RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect
 ```
 
 The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare seven views with and without hidden undersides. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
+
+The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 
 The `tour-` views sample the workshop reveal. The test tracks the feed shafts, eaves and mill wheel over 193 frames. It also checks that leaving early restores full height and that an upgrade can start and finish during a tour.
 
@@ -117,7 +120,7 @@ The helper extracts arm64 from the universal template into a separate archive be
 Run the gameplay checks on Linux with a temporary save location
 
 ```sh
-for test in bench drive crank play campaign route rim winder spring clock clearance inspection openings tour playtest_mode; do
+for test in bench drive crank play campaign route rim winder spring clock clearance inspection openings tour tower playtest_mode; do
     XDG_DATA_HOME="$(mktemp -d)" python3 tools/check_godot.py --expect PASS: godot --headless --script "tests/$test.gd" || exit 1
 done
 ```

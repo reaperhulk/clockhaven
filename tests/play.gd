@@ -159,7 +159,7 @@ func play():
 	assert(panel.visible and panel.intervals.is_empty() and game.tour_time >= 0)
 	game._input(key)
 	game._process(1.0)
-	assert(game.island.citadel.position.y < -7 and game.camera.h_offset == 0)
+	assert(not game.island.platform.visible and game.camera.h_offset == 0)
 	assert(is_equal_approx(s.brass, before + steady))
 	var skip := InputEventMouseButton.new()
 	skip.pressed = true

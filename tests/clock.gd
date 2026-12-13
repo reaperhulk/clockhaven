@@ -70,7 +70,7 @@ func run():
 			var sun = clock.wheels[0]
 			if not sun.visible:
 				hidden += 1
-				assert(game.camera.basis.z.dot(clock.dial.global_basis.y)<=-clock.REAR)
+				assert(game.camera.basis.z.dot(clock.dial.global_basis.y.normalized())<=-clock.REAR)
 			near(sun.rotation.y,-1.8*s.output_angle)
 			for j in 3:
 				var satellite = clock.wheels[j+1]

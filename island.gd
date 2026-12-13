@@ -468,40 +468,97 @@ func terrain():
 	Batch.bake_upright(village)
 	Batch.bake_upright(wings)
 
+# All tower heights are measured from the upper face of the drive
+# housing. Its output gear stays below the first platform.
+var footings: Node3D
+var platform: Node3D
+var columns: Node3D
+var galleries: Node3D
+var drum_wall: Node3D
+var cover: Node3D
+var bell_insert: Node3D
+const CROWN_HEIGHT := 5.73
+const BELL_SEAT := CROWN_HEIGHT+0.16
+var faces := []
+var cornice: Node3D
+var tiers := []
+var finial: Node3D
+const LOWER_SPAN := 1.92
+const DIAL_SPAN := 2.32
+
+func joint(parent: Node3D, pos: Vector3) -> Node3D:
+	var node := group(parent,pos)
+	node.set_meta("joint",true)
+	return node
+
+# An enamel register covers the bearing until the next stage is fitted.
+# Its 36 divisions share the winding gear's six-click cadence.
+func register(parent: Node3D, height: float) -> Node3D:
+	var plate := joint(parent,UP*height)
+	var m := Metalwork.new(true)
+	m.ring(0,1.40,0.008,0.018,INK,48)
+	for r in [0.38,0.94,1.34]:
+		m.ring(r-0.022,r,0.027,0.02,BRASS,48)
+	for j in 36:
+		var a := j*TAU/36
+		m.bar(a,1.01 if j%3==0 else 1.16,1.28,0.043,0.031,0.026,EDGE)
+		if j%3==0:
+			m.bar(a,0.41,0.88,0.046,0.034,0.03,COPPER,0.18)
+	m.ring(0.11,0.28,0.032,0.034,EDGE,24)
+	m.ring(0,0.10,0.037,0.044,Color("58eee1"),12)
+	m.attach(plate,metal)
+	return plate
+
 func tower(pos):
-	var support := group(self,pos)
-	citadel = support
-	var base := group(support,UP*0.64)
-	drum(support,UP*0.57,0.18,0.27,GOLD,-1,16)
+	citadel = joint(self,pos)
+	footings = joint(citadel,UP*0.21)
+	drum(citadel,UP*0.57,0.14,0.16,GOLD,-1,16)
 	for i in 8:
-		var foot := ring_point((i+0.5)*TAU/8,1.83,0.43)
-		drum(support,foot,0.083,0.45,BRONZE,-1,8)
-		drum(support,foot+UP*0.16,0.116,0.055,GOLD,-1,8)
-	citadel.set_meta("joint",true)
-	for layer in [[0.17,1.87,0.35,DARK],[0.36,1.72,0.09,GOLD],[0.48,1.58,0.18,BRONZE],[1.51,0.85,2.1,DARK],[2.56,1.62,0.17,ROOF],[2.72,1.57,0.11,GOLD],[3.82,1.26,2.1,DARK],[4.93,1.55,0.15,BRONZE]]:
-		if layer[0] < 3.0:
-			drum(base,UP*layer[0],layer[1],layer[2],layer[3],-1,12)
+		var foot := ring_point((i+0.5)*TAU/8,1.83)
+		drum(footings,foot+UP*0.215,0.083,0.43,BRONZE,-1,8)
+		drum(footings,foot+UP*0.37,0.116,0.055,GOLD,-1,8)
+	platform = joint(citadel,UP*0.64)
+	drum(platform,UP*0.17,1.87,0.34,DARK,-1,24)
+	drum(platform,UP*0.36,1.72,0.09,GOLD,-1,24)
+	drum(platform,UP*0.48,1.58,0.18,BRONZE,-1,24)
+	race_gear(platform,UP*0.72,1.71,44,18.0/44,COPPER)
+	columns = joint(platform,UP*0.57)
+	drum(columns,UP*LOWER_SPAN/2,0.85,LOWER_SPAN,DARK,-1,12)
 	for i in 12:
 		var a := (i+0.5)*TAU/12
-		var col := group(base,ring_point(a,1.37))
-		drum(col,UP*1.5,0.087,2.12,BRONZE,-1,8)
-		for y in [0.59,0.78,2.28,2.48]:
-			drum(col,UP*y,0.14,0.13,GOLD,-1,8)
-		drum(base,ring_point(a+PI/12,0.86,1.5),0.065,1.6,LIT,-1,6)
-	race_gear(base,UP*0.74,1.71,44,18.0/44,COPPER)
-	race_gear(base,UP*2.36,1.71,44,-18.0/44,BRASS)
-	pendulum = group(base,Vector3(0,2.38,1.94))
-	pendulum.set_meta("joint",true)
+		var col := group(columns,ring_point(a,1.32))
+		drum(col,UP*LOWER_SPAN/2,0.08,LOWER_SPAN,BRONZE,-1,8)
+		for y in [0.07,0.31,1.61,1.85]:
+			drum(col,UP*y,0.116,0.10,GOLD,-1,8)
+		drum(columns,ring_point(a+PI/12,0.86,LOWER_SPAN/2),0.065,1.6,LIT,-1,6)
+	galleries = joint(platform,Vector3.ZERO)
+	drum(galleries,UP*0.06,1.62,0.12,ROOF,-1,24)
+	race_gear(galleries,UP*(-0.11),1.71,44,-18.0/44,BRASS)
+	drum(galleries,Vector3(0,0.06,1.86),0.048,0.59,GOLD,-1,12).rotation.x = PI/2
+	pendulum = joint(galleries,Vector3(0,0.06,2.12))
 	drum(pendulum,-UP*0.55,0.042,1.17,GOLD)
 	gear(pendulum,-UP*1.1,0.38,16,true)
-	upper = group(base,Vector3.ZERO)
-	upper.set_meta("joint",true)
-	drum(upper,UP*3.82,1.26,2.1,DARK,-1,12)
-	drum(upper,UP*4.93,1.55,0.15,BRONZE,-1,12)
+	cornice = joint(galleries,UP*0.12)
+	cover = register(cornice,0.16)
+	bell_insert = joint(cover,UP*0.16)
+	gear(bell_insert,Vector3.ZERO,0.46,16,false,0,0,COPPER)
+	Batch.bake_upright(bell_insert)
+	upper = joint(galleries,UP*0.12)
+	drum_wall = joint(upper,Vector3.ZERO)
+	drum(drum_wall,UP*DIAL_SPAN/2,1.26,DIAL_SPAN,DARK,-1,12)
+	drum(cornice,UP*0.098,1.55,0.124,BRONZE,-1,24)
+	var bell_race := joint(cornice,Vector3.ZERO)
+	drum(bell_race,UP*0.018,1.79,0.036,GOLD,-1,48)
+	race_gear(bell_race,UP*0.111,1.93,44,18.0/44,BRASS)
+	for j in 12:
+		if j%3==1: continue
+		drum(bell_race,ring_point((j+0.5)*TAU/12,1.62,0.13),0.056,0.19,LIT,0,6)
+	Batch.bake_upright(bell_race)
 	for i in 4:
-		var face := group(upper,UP*3.77)
+		var face := joint(upper,Vector3.ZERO)
+		faces.append(face)
 		face.rotation.y = i*PI/2
-		var dial := group(face,Vector3(0,0,1.24))
+		var dial := group(face,Vector3.ZERO)
 		dial.rotation.x = PI/2
 		drum(dial,Vector3.ZERO,1.15,0.18,DARK,-1,48)
 		var bezel := Metalwork.new()
@@ -519,21 +576,78 @@ func tower(pos):
 		clock.build(self,dial)
 		clocks.append(clock)
 		var p := ring_point(i*PI/2+PI/4,1.46)
-		spire(upper,p+UP*2.62,2.61,0.237)
-		spire(base,p*1.26,1.65,0.23)
-	roof = group(upper,Vector3.ZERO)
-	roof.set_meta("joint",true)
+		drum(drum_wall,p+UP*DIAL_SPAN/2,0.16,DIAL_SPAN,ROOF,-1,10)
+		for y in [0.08,0.38,1.78,2.08]:
+			drum(drum_wall,p+UP*y,0.186,0.065,GOLD,-1,10)
+		spire(cornice,p,0.28,0.19)
+		Batch.bake_upright(face)
+	roof = joint(cornice,UP*0.16)
 	for i in 3:
-		drum(roof,UP*(5.18+i*0.33),1.51-i*0.31,0.45,ROOF,1.08-i*0.31,12)
-		drum(roof,UP*(5.01+i*0.33),1.51-i*0.31,0.05,GOLD,-1,12)
-	spire(roof,UP*5.94,0.65,0.36)
-	for i in 8:
-		spire(roof,ring_point(i*PI/4,0.89,5.2),0.62,0.126)
-	drum(roof,UP*7.13,0.033,1.19,GOLD)
-	box(roof,Vector3(0.4,7.55,0),Vector3(0.78,0.29,0.04),RED)
+		var tier := joint(roof,UP*(i*0.34))
+		tiers.append(tier)
+		drum(tier,UP*0.17,1.39-i*0.31,0.34,ROOF,1.08-i*0.31,24)
+		drum(tier,UP*0.028,1.40-i*0.31,0.056,GOLD,-1,24)
+		Batch.bake_upright(tier)
+	finial = joint(roof,UP*1.02)
+	spire(finial,Vector3.ZERO,0.54,0.30)
+	drum(finial,UP*1.31,0.033,0.83,GOLD)
+	box(finial,Vector3(0.4,1.55,0),Vector3(0.78,0.29,0.04),RED)
+	for section in [footings,platform,columns,galleries,pendulum,drum_wall,cornice,finial]:
+		Batch.bake_upright(section)
 
-	Batch.bake_upright(roof)
-	Batch.bake_upright(upper)
+# Each cam samples actual work. Detached lifts stay in place, and the
+# tour can run the same joints without spending brass or changing time.
+func raise_tower(base: float, clock: float, bell: float):
+	var feet := smoothstep(0.0,0.15,base)
+	footings.visible = feet>0.001
+	footings.scale.y = maxf(0.001,feet)
+	var seat := smoothstep(0.15,0.40,base)
+	platform.visible = seat>0.001
+	platform.scale = Vector3.ONE*maxf(0.001,seat)
+	var lift := smoothstep(0.38,1.0,base)
+	var span := lerpf(0.54,LOWER_SPAN,lift)
+	columns.scale.y = span/LOWER_SPAN
+	galleries.position.y = 0.57+span
+	pendulum.scale = Vector3.ONE*lerpf(0.27,1.0,lift)
+
+	var rise := smoothstep(0,0.97,clock)
+	upper.visible = rise>0.001
+	drum_wall.scale.y = maxf(rise,0.001)
+	cornice.position.y = upper.position.y+DIAL_SPAN*rise
+	for i in 4:
+		var angle := i*PI/2
+		var size := 0.94*rise*smoothstep(0.08+i*0.045,1.0,clock)
+		var face: Node3D = faces[i]
+		face.visible = size>0.001
+		face.position = ring_point(angle,1.26+0.09*size,DIAL_SPAN*rise/2)
+		face.scale = Vector3.ONE*maxf(0.001,size)
+
+	# The register rides up with the cornice. The fitted gear
+	# turns in its socket until the first roof tier takes over.
+	cover.visible = bell<0.22
+	cover.scale.y = maxf(0.001,1.0-smoothstep(0.16,0.22,bell))
+	roof.visible = bell>0.22
+	for i in 3:
+		var start := 0.22+i*0.18
+		var amount := smoothstep(start,start+0.18,bell)
+		tiers[i].visible = amount>0.001
+		tiers[i].scale.y = maxf(0.001,amount)
+		tiers[i].rotation.y = (1.0-amount)*PI/6
+	var tip := smoothstep(0.76,1.0,bell)
+	finial.visible = tip>0.001
+	finial.scale = Vector3.ONE*maxf(0.001,tip)
+
+func update_bell(state):
+	var active: bool = state.jobs.has(3)
+	bell_insert.visible = active or state.workshop_order==3 or state.seated[3]>0
+	bell_insert.rotation.y = -(state.progress(3)*state.jobs[3].angle if active else state.seated[3])
+
+func tower_progress(state):
+	var base: float = 1.0 if state.levels[2] else (state.progress(2) if state.jobs.has(2) else 0.0)
+	var clock: float = 1.0 if state.complete(2) else (state.progress(5) if state.projects[1]==2 and state.assembling(5) else 0.0)
+	var bell: float = 1.0 if state.levels[3] else (state.progress(3) if state.jobs.has(3) else 0.0)
+	raise_tower(base,clock,bell)
+	update_bell(state)
 
 func quarter(parent, seed_id: int):
 	var district := group(parent,VILLAGE_CENTER)
@@ -558,12 +672,9 @@ func quarter(parent, seed_id: int):
 func workshop(i, level, pos):
 	var root := group(self,pos)
 	sites[i] = root
-	if i == 3:
-		if level:
-			for j in 12:
-				drum(root,ring_point(j*TAU/12,1.54,5.46),0.071,0.36,LIT,0,6)
-			race_gear(root,UP*5.51,1.79,44,18.0/44,BRASS)
-		return
+	# The Bell is carried by the moving clock housing. This site
+	# remains the carriage datum on the central plate.
+	if i == 3: return
 	if not level: return
 	var plinth := drum(root,UP*PLINTH_HEIGHT/2,1.43,PLINTH_HEIGHT,BRONZE,-1,12)
 	if i in [1,2]: plinth.name = "Plinth"
@@ -743,14 +854,7 @@ func sample_builds(state):
 		sites[0].position.y = deck.position.y
 	if not state.levels[1] and state.jobs.has(1):
 		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
-	if not state.levels[2] and state.jobs.has(2):
-		citadel.position.y = -2.78*(1.0-smoothstep(0.24,0.99,state.progress(2)))
-	if state.projects[1] == 2 and state.jobs.has(5):
-		upper.position.y = -2.4*(1.0-smoothstep(0.15,0.98,state.progress(5)))
-	if state.jobs.has(3):
-		var cap := smoothstep(0.12,0.97,state.progress(3))
-		roof.position.y = -2.62*(1.0-cap)
-		roof.rotation.y = -PI*(1.0-cap)
+	tower_progress(state)
 	update_bearings(state)
 	districts.sample_builds(state)
 	var live: Array = state.jobs.keys()
@@ -784,12 +888,6 @@ func sync_sections(state):
 	village.visible = state.levels[1] > 0 or state.jobs.has(1)
 	village.position.y = 0
 	citadel.visible = state.levels[2] > 0 or state.jobs.has(2)
-	citadel.position.y = 0
-	upper.visible = state.complete(2) or (state.jobs.has(5) and state.projects[1] == 2)
-	upper.position.y = 0
-	roof.visible = state.levels[3] > 0 or state.jobs.has(3)
-	roof.position.y = 0
-	roof.rotation.y = 0
 	refresh_plots(state)
 	sample_builds(state)
 

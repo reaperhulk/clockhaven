@@ -49,7 +49,7 @@ func seat_limit(id: int) -> float:
 	return WORK[id][0]*work_factor()*SEAT_LIMIT
 
 func can_seat(id: int) -> bool:
-	return id in [1,2] and workshop_order==id and levels[id]==0 and seated[id]<seat_limit(id)
+	return id in [1,2,3] and workshop_order==id and levels[id]==0 and seated[id]<seat_limit(id)
 
 func seat(id: int, radians: float) -> float:
 	if not can_seat(id) or not is_finite(radians) or radians<=0: return 0
@@ -474,7 +474,7 @@ func buy(i: int) -> bool:
 		return false
 	brass -= cost(i)
 	engage(i,WORK[i])
-	if not levels[i] and i in [1,2]:
+	if not levels[i] and i in [1,2,3]:
 		feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = workshop_order==i or seated[i]>0
 		jobs[i].left -= seated[i]

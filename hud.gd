@@ -286,7 +286,7 @@ func lift_times(s, region: int) -> Vector2:
 	return quote
 
 func socket_guide(s, id: int):
-	var c: Vector2 = game.screen_point(s.PLOTS[id]+Vector3.UP*game.island.SOCKET_FACE)
+	var c: Vector2 = game.screen_point(game.socket_face(id))
 	var r: float = 644/game.zoom
 	var arc := PackedVector2Array()
 	for j in 33:
@@ -345,8 +345,8 @@ func world():
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
-			if s.workshop_order in [1,2] and not s.levels[s.workshop_order]:
-				var center: Vector2 = game.screen_point(s.PLOTS[s.workshop_order]+Vector3.UP*game.island.SOCKET_FACE)
+			if s.workshop_order in [1,2,3] and not s.levels[s.workshop_order]:
+				var center: Vector2 = game.screen_point(game.socket_face(s.workshop_order))
 				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
 			var ready := false
@@ -367,7 +367,7 @@ func world():
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
 					var h := 1.16 if not s.levels[i] else 2.8
 					if i==0 and s.levels[0]: h *= game.island.sites[0].scale.x
-					if i==3: h = 4.8
+					if i==3: h = game.island.BELL_SEAT+0.6
 					if i==s.workshop_order:
 						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true)
 						if s.can_seat(i): socket_guide(s,i)
@@ -422,9 +422,9 @@ func world():
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
 		help = "Starts when funded   •   0 to cancel"
 		if s.can_seat(id):
-			help = "Turn the fitted gear clockwise   •   Shaft %d%%" % floori(100*s.seated[id]/s.seat_limit(id))
+			help = "Turn the fitted gear clockwise   •   %s %d%%" % ["Crown" if id==3 else "Shaft",floori(100*s.seated[id]/s.seat_limit(id))]
 		elif s.seated[id]>0:
-			help = "Shaft seated   •   Starts when funded   •   0 to cancel"
+			help = "Gear seated   •   Starts when funded   •   0 to cancel"
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
 	if game.placing:

@@ -59,7 +59,7 @@ func check_tower():
 	game.act("tour")
 	game._process(0.25)
 	assert(not s.jobs.has(0) and s.levels[0]==5)
-	assert(is_equal_approx(game.island.citadel.position.y,-7.8))
+	assert(not game.island.platform.visible and game.island.citadel.position.y==0)
 	game.act("home")
 
 func check_funding():

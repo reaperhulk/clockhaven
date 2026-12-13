@@ -17,7 +17,7 @@ Torque is instantaneous. The spring stores seconds of assistance. Only brass is 
 
 ## Pacing evidence
 
-One cancellable plan buys a workshop, upgrade or district lift when the full price is available. The first Brassworks and Skyport allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
+One cancellable plan buys a workshop, upgrade or district lift when the full price is available. The first Brassworks, Skyport and Great Bell allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
 
 | Scripted fresh run | Duration |
 | --- | --- |
