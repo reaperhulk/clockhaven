@@ -12,6 +12,7 @@ func _initialize():
 func capture(title: String):
 	game.update_camera()
 	if output.is_empty(): return
+	game.hud.queue_redraw()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var frame := root.get_texture().get_image()
@@ -31,6 +32,11 @@ func check_motion(region: int, slot: int, dt: float):
 	var line = game.island.districts.lines[region]
 	var before: float = s.output_angle
 	var start: float = s.shafts[region-1]
+	var axles := []
+	var returns := []
+	for j in 2:
+		axles.append(line.shafts[j].global_basis.x)
+		returns.append(line.returns[j].global_basis.x)
 	var driver := []
 	var driven := []
 	for pair in line.wheels:
@@ -46,6 +52,15 @@ func check_motion(region: int, slot: int, dt: float):
 	for j in 2:
 		var pair = line.wheels[j]
 		var delta: float = travel if slot == j+1 else 0.0
+		# Measure signed world-space motion around the two journal axes.
+		# Both bridge shafts follow the head. Only the clutched pair
+		# transmits that motion through the return shaft to the drum.
+		var axle: Basis = line.shafts[j].global_basis
+		var output: Basis = line.returns[j].global_basis
+		near(axles[j].signed_angle_to(axle.x,axle.z),travel)
+		near(returns[j].signed_angle_to(output.x,output.z),-delta*s.gearing(j+1))
+		near(line.sleeves[j].rotation.z,pair[0].rotation.y)
+		near(line.shafts[j].position.z,0.0 if slot==j+1 else -line.GAP)
 		near(pair[0].rotation.y-driver[j],delta)
 		near(pair[1].rotation.y-driven[j],-delta*s.gearing(j+1))
 		peak_hz = maxf(peak_hz,delta*s.LOCAL[j].x/(TAU*dt))

@@ -114,6 +114,15 @@ func fittings(s, times: Vector2):
 	ring(source,27+pulse,GOLD)
 	if game.rim_ready() and not game.connected_drag: rim_guide()
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
+	if game.connected_drag:
+		# Trace intent without moving the powered shaft before release.
+		var start: Vector2 = game.screen_point(line.ports[selected-1]) if game.releasing and selected else source
+		var end: Vector2 = game.screen_point(line.ports[candidate-1]) if candidate else game.pointer
+		if game.releasing and end.distance_to(source)<maxf(32,445/game.zoom): end = source
+		if start.distance_to(end)>4:
+			draw_line(start,end,INK,6,true)
+			draw_dashed_line(start,end,MINT,3,7,true,true)
+			ring(end,8,MINT)
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD

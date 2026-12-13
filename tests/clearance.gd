@@ -129,6 +129,39 @@ func check_rim(city, region: int):
 	carriage.free()
 	city.cranks.erase(region+3)
 
+# Test the swept cylinder, including the pressure plate's full stroke,
+# against both bridge leaves. Work in the fixed journal frame so a
+# closed clutch and an open one give identical clearance measurements.
+func bridge_clearance(map, region: int) -> float:
+	var line = map.lines[region]
+	var gap := INF
+	for j in 2:
+		var shaft: Node3D = line.shafts[j]
+		var frame := Transform3D(Basis(Vector3.RIGHT,-PI/2),Vector3.ZERO)*shaft.get_parent_node_3d().global_transform.affine_inverse()
+		var radius := 0.0
+		var stop := 0.0
+		for item in shaft.find_children("*","MeshInstance3D",true,false):
+			for v in item.transform*item.mesh.get_faces():
+				stop = maxf(stop,v.z)
+				radius = maxf(radius,Vector2(v.x,v.y).length())
+		assert(radius>0.15)
+		var contact := INF
+		for item in line.sleeves[j].find_children("*","MeshInstance3D",true,false):
+			for v in (frame*item.global_transform)*item.mesh.get_faces():
+				contact = minf(contact,v.y)
+		# Batched vertices are quantized to a ten-thousandth.
+		assert(absf(contact-stop)<0.0001)
+		var bearing: Vector3 = frame*(line.global_transform*line.bearings[j])
+		assert(absf(bearing.y-stop-line.FACE)<0.0001)
+		assert(Vector2(bearing.x,bearing.z).length()<0.00001)
+		for leaf in map.hinges.slice(2*region-2,2*region):
+			for item in leaf.find_children("*","MeshInstance3D",true,false):
+				var vertices: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+				for i in range(0,vertices.size(),3):
+					var poly := cut(cut(vertices.slice(i,i+3),stop,true),0,false)
+					if not poly.is_empty(): gap = minf(gap,bounds(poly).x-radius)
+	return gap
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -148,6 +181,10 @@ func run():
 		assert(rotor and rotor.is_visible_in_tree())
 		var gap := probe(dock,rotor)
 		assert(gap>=RADIAL_MARGIN and is_finite(gap))
-	for region in range(1,6): check_rim(game.island,region)
-	print("PASS: hand rims, windmill sails and tidal paddles clear their surroundings")
+	for region in range(1,6):
+		var margin := bridge_clearance(map,region)
+		print("Bridge ",region," clearance ",margin)
+		assert(is_finite(margin) and margin>0.03)
+		check_rim(game.island,region)
+	print("PASS: bridge shafts, hand rims, windmill sails and tidal paddles clear their surroundings")
 	quit()

@@ -98,6 +98,9 @@ func run():
 					assert(error<4.0)
 				var path := gallery.path_join("rim-%s-%d.png" % [s.REGIONS[region],step+1])
 				assert(frame.save_png(path)==OK)
+			for j in 2:
+				assert(is_equal_approx(line.shafts[j].position.z,-line.GAP))
+				assert(is_equal_approx(line.sleeves[j].rotation.z,line.wheels[j][0].rotation.y))
 			var pin: float = line.wheels[1][0].rotation.y
 			var rim: float = game.island.cranks[id].rotation.y
 			var saved: float = s.shafts[k]
@@ -110,7 +113,25 @@ func run():
 			assert(absf(s.shafts[k]-saved)<0.0001 and s.brass<1)
 			assert(absf(wrapf(pin-line.wheels[1][0].rotation.y,-PI,PI))<0.0001)
 			assert(absf(wrapf(rim-game.island.cranks[id].rotation.y,-PI,PI))<0.0001)
+			# Keep the current pair live throughout a shift preview. If
+			# construction finishes with the pointer down, the release
+			# belongs to that job and must never purchase its successor.
+			var target: Vector2 = game.screen_point(line.ports[0])
+			button(game.screen_point(line.ports[1]),true)
+			move(target)
+			game._process(0.1)
+			assert(game.connected_drag==region and game.releasing)
+			assert(is_equal_approx(line.shafts[0].position.z,-line.GAP))
+			assert(is_zero_approx(line.shafts[1].position.z))
+			assert(s.couplings[k]==2 and s.shafts[k]>saved)
+			if gallery and region==1 and step==0:
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(gallery.path_join("shift-preview.png"))==OK)
 			game._process(180)
+			var cash: float = s.brass
+			button(target,false)
+			assert(not s.order and s.brass==cash,"A shift started the next project")
 			assert(not s.jobs.has(id) and not game.island.cranks.has(id))
 			settle()
 		assert(s.complete(region))

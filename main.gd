@@ -238,8 +238,6 @@ func port_at(p: Vector2) -> int:
 
 func abort_drag():
 	turning_rim = 0
-	if connected_drag:
-		island.districts.lines[connected_drag].preview = Vector3.INF
 	releasing = false
 	connected_drag = 0
 	placing = false
@@ -253,16 +251,6 @@ func abort_drag():
 
 func update_drag(p: Vector2):
 	pointer = p
-	if connected_drag:
-		var line = island.districts.lines[connected_drag]
-		var slot := port_at(p)
-		if slot:
-			line.preview = line.ports[slot-1]
-		else:
-			var normal := camera.basis.z
-			var projected = Plane(normal,line.origin).intersects_ray(camera.project_ray_origin(p),camera.project_ray_normal(p))
-			if projected != null:
-				line.preview = line.origin+(projected-line.origin).limit_length(6.0)
 	if placing:
 		var site := mount_at(p)
 		if site in [1,2] and not state.levels[site]:
@@ -422,6 +410,11 @@ func finish_builds(before: Array):
 		if id < 4:
 			hud.notify(state.NAMES[id]+"  •  Level "+str(state.levels[id]))
 		else:
+			if connected_drag==id-3:
+				# The release belongs to this lift, even if the next one
+				# is already affordable by the time the pointer comes up.
+				abort_drag()
+				moved = true
 			hud.notify(state.PROJECTS[id-4][state.projects[id-4]-1]+" complete")
 			if region == id-3 and state.complete(region): destination = 0
 	if additions & Districts.WEST: destination = 1

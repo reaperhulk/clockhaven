@@ -1,5 +1,6 @@
 extends Node3D
-## A line shaft runs from the common drive ring to either dog clutch.
+## The bridge carries two live shafts. A friction clutch on each
+## input isolates the idle pair, including during hand operation.
 const Batch = preload("res://batch.gd")
 const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
@@ -8,12 +9,14 @@ const PAD_TOP = -0.0795
 const TOOTH_HEIGHT = 0.105
 var origin: Vector3
 var ports: Array[Vector3] = []
-var shaft: Node3D
+const GAP := 0.16
+const FACE := 0.39
+var shafts: Array[Node3D] = []
+var sleeves: Array[Node3D] = []
 var wheels := []
 var returns := []
 var bearings := []
 var positioners := []
-var preview := Vector3.INF
 var axis: Vector3
 var head: Node3D
 
@@ -29,14 +32,6 @@ func build(c, ends: PackedVector3Array):
 	c.drum(head,UP*0.09,0.32,0.095,c.BRONZE)
 	for i in 6: c.drum(head,c.ring_point(i*TAU/6,0.25,0.16),0.045,0.05,c.LIT,-1,6)
 	Batch.bake(head)
-	shaft = c.group(self,origin-UP*0.34)
-	c.drum(shaft,Vector3(0,0,0.5),0.106,1.0,c.BRONZE,-1,12).rotation.x=PI/2
-	for i in 12:
-		var p: Vector3 = c.ring_point(TAU*i/6,0.103)
-		c.box(shaft,Vector3(p.x,p.z,(i+0.5)/12.0),Vector3(0.048,0.048,0.076),"54ebed")
-	for z in [0.08,0.5,0.92]:
-		c.drum(shaft,Vector3(0,0,z),0.142,0.053,c.GOLD,-1,12).rotation.x=PI/2
-	Batch.bake(shaft)
 	for slot in [1,2]:
 		var target := ends[1]+UP*0.76+tangent*(-1.05 if slot==1 else 1.05)
 		ports.append(target)
@@ -54,6 +49,7 @@ func build(c, ends: PackedVector3Array):
 		c.drum(pad,base-UP*0.23,0.17,0.36,c.DARK,-1,16)
 		c.drum(pad,base-UP*0.105,0.246,0.06,c.GOLD,-1,20)
 		bearings.append(target+base-UP*0.34)
+		build_shaft(c,bearings.back(),slot)
 		# Both output axles enter the same drum under the district.
 		var reach := axis*1.39-tangent*(-0.41 if slot==1 else 0.41)
 		# A split cast saddle ties the output to the rim. Leave the
@@ -108,7 +104,35 @@ func build(c, ends: PackedVector3Array):
 		pair.append(c.mesh_phase(atan2(line.x,line.z),0.0,teeth.x,teeth.y))
 		wheels.append(pair)
 		Batch.bake(pad)
-	shaft.hide()
+
+# A splined tail slides inside the head bearing. The pressure plate
+# seats on the same tick as the ideal clutch in the simulation.
+func build_shaft(c, bearing: Vector3, slot: int):
+	var socket := origin-UP*0.34
+	var frame = c.group(self,socket)
+	frame.basis = Basis.looking_at(bearing-socket,UP,true)
+	var axle = c.group(frame,Vector3.ZERO)
+	shafts.append(axle)
+	var stop := socket.distance_to(bearing)-FACE
+	var start := 0.29
+	var z := Vector3.BACK
+	c.drum(axle,z*(stop+start)/2,0.092,stop-start,c.BRONZE,-1,12).rotation.x = PI/2
+	# A single helix gives a readable signed rotation even at a distance.
+	var paint := "f49552" if slot==1 else "ffda72"
+	var step := (stop-0.77)/10
+	for j in 10:
+		var p: Vector3 = c.ring_point(TAU*j/10,0.091)
+		c.box(axle,Vector3(p.x,p.z,0.63+(j+0.5)*step),Vector3(0.052,0.036,step*0.94),paint)
+	for at in [0.59,stop-0.116]:
+		c.drum(axle,z*at,0.118,0.044,c.GOLD,-1,12).rotation.x = PI/2
+	c.drum(axle,z*(stop-0.041),0.156,0.082,"65eeeb",-1,16).rotation.x = PI/2
+	Batch.bake(axle)
+	var sleeve = c.group(frame,z*socket.distance_to(bearing))
+	sleeves.append(sleeve)
+	c.drum(sleeve,-z*0.205,0.115,0.24,c.BRONZE,-1,12).rotation.x = PI/2
+	c.drum(sleeve,-z*(FACE-0.035),0.156,0.07,c.GOLD,-1,16).rotation.x = PI/2
+	c.box(sleeve,Vector3(0,0.115,-0.25),Vector3(0.035,0.018,0.13),paint)
+	Batch.bake(sleeve)
 
 func tick(angle: float, turns: Array, selected: int, planned := 0):
 	head.rotation.y = fmod(angle,TAU)
@@ -118,16 +142,6 @@ func tick(angle: float, turns: Array, selected: int, planned := 0):
 		wheels[j][1].rotation.y = fmod(wheels[j][2]-theta,TAU)
 		returns[j].rotation.z = fmod(-theta,TAU)
 		positioners[j].visible = (planned if planned else selected) == j+1
-	var end := preview
-	var attached: int = planned if planned else selected
-	if end == Vector3.INF and attached: end = ports[attached-1]
-	for j in 2:
-		if end == ports[j]: end = bearings[j]
-	shaft.visible = end != Vector3.INF and shaft.position.distance_squared_to(end)>0.04
-	if shaft.visible:
-		var length := shaft.position.distance_to(end)
-		if absf((end-shaft.position).normalized().dot(UP))>0.9999:
-			shaft.hide()
-			return
-		var phase: float = turns[attached-1] if attached else angle
-		shaft.basis = Basis.looking_at(end-shaft.position,UP,true)*Basis(Vector3.BACK,fmod(phase,TAU))*Basis.from_scale(Vector3(1,1,length))
+		sleeves[j].rotation.z = wheels[j][0].rotation.y
+		shafts[j].rotation.z = head.rotation.y
+		shafts[j].position.z = 0.0 if not planned and selected==j+1 else -GAP
