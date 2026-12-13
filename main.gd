@@ -200,6 +200,7 @@ var seating := -1
 var turning_rim := 0
 var rim_takeover := false
 var turning_dial := false
+var pulling_paddle := false
 var rim_angle := 0.0
 var rim_valid := false
 
@@ -244,7 +245,43 @@ func on_dial(p: Vector2) -> bool:
 	var distance := dial_vector(p).length()
 	return distance>radius*0.33 and distance<radius+10.0
 
+# The orthographic silhouette is a strip parallel to the axle. The
+# perpendicular distance is R sin(theta) on the visible half cylinder.
+const PADDLE_CENTER := Vector3(0,1.99,0)
+const PADDLE_RADIUS := 1.45
+
+func paddle_ready() -> bool:
+	return region==3 and state.paddle_remaining()>1e-7 and absf(camera.basis.z.x)<0.65
+
+func paddle_mark(angle: float) -> Vector2:
+	var facing := Vector3(0,camera.basis.z.y,camera.basis.z.z).normalized()
+	var local := PADDLE_CENTER+facing.rotated(Vector3.RIGHT,angle)*PADDLE_RADIUS
+	return screen_point(island.districts.docks[3].to_global(local))
+
+func paddle_angle(p: Vector2) -> float:
+	var center := paddle_mark(0)
+	var extent := paddle_mark(PI/2)-paddle_mark(-PI/2)
+	return asin(clampf(2.0*(p-center).dot(extent)/extent.length_squared(),-1,1))
+
+func on_paddle(p: Vector2) -> bool:
+	if not paddle_ready(): return false
+	var angle := paddle_angle(p)
+	var dock: Node3D = island.districts.docks[3]
+	var axis := screen_point(dock.to_global(PADDLE_CENTER+Vector3.RIGHT*0.72))-screen_point(dock.to_global(PADDLE_CENTER))
+	return absf(angle)<1.35 and p.distance_to(paddle_mark(angle))<=axis.length()+3
+
 func drag_rim(p: Vector2):
+	if pulling_paddle:
+		if not paddle_ready(): return
+		var angle := clampf(paddle_angle(p),-1.35,1.35)
+		# Keep the high-water mark until release. Reversing and retracing
+		# the same pixels cannot pump the lift.
+		if angle>rim_angle and state.pull_paddle(angle-rim_angle)>0:
+			rim_angle = angle
+			hud.timer = 0
+			hud.quote_age = INF
+			if not paddle_ready(): chime(587,0.26)
+		return
 	if turning_rim!=region or not (dial_ready() if turning_dial else rim_ready()): return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
 	if v.length()<(dial_radius()*0.3 if turning_dial else rim_radius()*0.45):
@@ -338,6 +375,7 @@ func abort_drag():
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	turning_dial = false
+	pulling_paddle = false
 	releasing = false
 	connected_drag = 0
 	placing = false
@@ -981,11 +1019,13 @@ func _input(event):
 							return
 						var slot := port_at(start)
 						var dial := on_dial(start)
-						if (dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32:
+						var paddle := on_paddle(start)
+						if (paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32:
 							turning_dial = dial
+							pulling_paddle = paddle
 							turning_rim = region
 							rim_takeover = state.hand_start(region)>0
-							rim_angle = dial_vector(start).angle() if dial else rim_vector(start).angle()
+							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
 							rim_valid = true
 							dragging = false
 							return

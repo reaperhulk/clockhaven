@@ -57,7 +57,7 @@ func world_hit(p):
 			var bridge: PackedVector3Array = game.Districts.bridge_ends(game.Districts.location(game.region))
 			var foot := Geometry2D.get_closest_point_to_segment(p,game.screen_point(bridge[0]),game.screen_point(bridge[1]))
 			return "visit0" if p.distance_to(foot)<340/game.zoom else "pair"
-		if not game.ledger and game.on_rim(p): return "rim"
+		if not game.ledger and (game.on_rim(p) or game.on_dial(p) or game.on_paddle(p)): return "rim"
 	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
 		if p.distance_to(game.screen_point(game.bench_source()))<maxf(24,410/game.zoom):
 			return "driver"
@@ -180,6 +180,19 @@ func dial_guide():
 	draw_circle(arc[-1],8,INK,true,-1,true)
 	draw_circle(arc[-1],6,GOLD,false,2.5,true)
 
+func paddle_guide():
+	var path := PackedVector2Array()
+	for i in 25:
+		path.append(game.paddle_mark(-0.83+i*1.66/24))
+	var end := path[-1]
+	var tangent := (end-path[-2]).normalized()
+	var crossbar := tangent.orthogonal()*7
+	draw_polyline(path,INK,7,true)
+	draw_polyline(path,MINT,3,true)
+	draw_circle(path[0],7,INK,true,-1,true)
+	draw_circle(path[0],5,MINT,true,-1,true)
+	draw_colored_polygon(PackedVector2Array([end+tangent*9,end-tangent*6+crossbar,end-tangent*6-crossbar]),MINT)
+
 func rim_guide():
 	var center: Vector2 = game.rim_center()
 	var radius: float = game.rim_radius()
@@ -241,6 +254,7 @@ func fittings(s, times: Vector2):
 	draw_polyline(hub,INK,4,true)
 	draw_polyline(hub,GOLD,2,true)
 	if game.dial_ready() and not game.connected_drag: dial_guide()
+	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -577,6 +591,13 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to 75%   •   Release to resume sooner"
+		if game.paddle_ready() and not game.connected_drag:
+			help = "Pull the teal paddles along the arrow to help"
+			if game.pulling_paddle:
+				goal = job_status(6)+"   •   Paddle drive"
+				help = "Release and pull again to reach 50%"
+			elif not s.couplings[k]:
+				help = "Pull the paddles   •   Refit gears to resume"
 		if game.dial_ready() and not game.connected_drag:
 			help = "Turn the teal roof clockwise to raise the clock"
 			if game.turning_dial:

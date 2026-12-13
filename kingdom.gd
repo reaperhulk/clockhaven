@@ -122,6 +122,18 @@ func turn_dial(radians: float) -> float:
 	if radians<=0 or not is_finite(radians): return 0
 	return _hand_travel(2,radians/DOME_RATIO,dial_remaining())*DOME_RATIO
 
+# Seat the journal first. Each paddle radian back-drives two input
+# radians before the coupling reaches its halfway detent.
+const PADDLE_RATIO := 12.0/24.0
+
+func paddle_remaining() -> float:
+	if projects[2]!=3 or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
+	return maxf(0,jobs[6].left-jobs[6].angle*0.5)
+
+func pull_paddle(radians: float) -> float:
+	if radians<=0 or not is_finite(radians): return 0
+	return _hand_travel(3,radians/PADDLE_RATIO,paddle_remaining())*PADDLE_RATIO
+
 func _hand_travel(region: int, radians: float, remaining: float) -> float:
 	var travel := minf(remaining,radians)
 	if travel<=1e-7: return 0

@@ -38,13 +38,24 @@ func replay(route: Array, name: String, policy: String, delay: float):
 		var last := placed
 		var rested := 0.0
 		var hand := 0.0
+		var pull := 0.0
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
-			if (continuing or now>=last+1) and policy!="Automatic":
+			if (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
 				continuing = false
 				var active := false
-				if id==5 and s.dial_remaining()>0.0001 and now>=reaction:
+				if id==6 and s.paddle_remaining()>0.0001 and now>=reaction:
+					var travel := s.pull_paddle(1.66*DT)
+					hand += travel/s.PADDLE_RATIO
+					pull += travel
+					if pull>=1.66-1e-7:
+						s.release_rim(region)
+						pull = 0.0
+						reaction = now+DT+0.5
+					active = true
+					continuing = true
+				elif id==5 and s.dial_remaining()>0.0001 and now>=reaction:
 					# Turn the smaller roof at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					hand += s.turn_dial(DT)/s.DOME_RATIO
@@ -65,10 +76,11 @@ func replay(route: Array, name: String, policy: String, delay: float):
 					rested = maxf(rested,now-last)
 					last = now
 			var dial_before := s.dial_remaining()
+			var paddle_before := s.paddle_remaining()
 			var phase := s.phase_index(id)
 			s.advance(DT)
 			now += DT
-			if (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining()>0):
+			if (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining()>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
 const Batch = preload("res://batch.gd")
 const UP = Vector3.UP
@@ -65,7 +66,7 @@ func forge(map,dock):
 		c.drum(axle,-UP*side*0.39,0.18,0.14,NIGHT)
 	var drum = map.operation(stage,1,UP*1.99,Vector3(0,1,0))
 	drum.rotation.z = PI/2
-	var rotor = map.spin(drum,Vector3.ZERO,UP,-12.0/24)
+	var rotor = map.spin(drum,Vector3.ZERO,UP,-State.PADDLE_RATIO)
 	rotor.name = "Paddles"
 	for side in [-1,1]:
 		var rim := Metal.new()
@@ -78,6 +79,13 @@ func forge(map,dock):
 		blade.rotation.y = TAU*i/16+0.24
 		c.box(blade,Vector3.ZERO,Vector3(0.34,1.4,0.17),BLUE)
 		c.box(blade,Vector3(0.14,0,0.09),Vector3(0.062,1.48,0.053),GOLD)
+		# Alternating seals let the eye follow a particular paddle. Seat
+		# the studs on the enamel face within the existing brass lip.
+		for side in [-1,1]:
+			c.box(blade,Vector3(-0.028,side*0.60,0.094),Vector3(0.19,0.062,0.018),GOLD)
+		if i%2==0:
+			c.box(blade,Vector3(-0.028,0,0.094),Vector3(0.14,0.14,0.018),GOLD).rotation.z = PI/4
+			c.box(blade,Vector3(-0.028,0,0.109),Vector3(0.083,0.083,0.012),ICE if i==0 else NIGHT).rotation.z = PI/4
 	Batch.bake(rotor)
 	var coupling = map.tier(dock,3)
 	for side in [-1,1]:

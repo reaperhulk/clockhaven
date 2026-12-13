@@ -56,6 +56,8 @@ If the lift starts immediately, pull the engaged pair back to the hub (**0**) be
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
+During Tideforge’s power coupling lift, pull the teal paddles along the curved arrow between 25% and 50% once the lift is paid for. Turn the view toward the paddles if you’re looking down the axle. Each paddle turn drives the input shaft twice. Retracing a stroke holds the wheel. Release and grip a new blade to keep helping. The motor can finish the whole lift.
+
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
 Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
@@ -109,6 +111,8 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yu
 ```
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
+
+Run `PADDLE_FILM=/tmp/paddle godot --audio-driver Dummy -s tests/paddle.gd` to record a player pulling the powered wheel. The test checks the grab position across camera angles and zoom levels, then follows a point on the rotating drum during the stroke. Run `python3 tools/check_paddles.py /tmp/paddle` with NumPy and Pillow to measure blade travel from the rendered frames and compare it with the pointer and shaft.
 
 Run `TIDAL_FILM=/tmp/tide godot --audio-driver Dummy -s tests/tidal.gd` to inspect the two input shafts extending from the forks. The test checks the axle tips, 101 coupling poses, hand takeover and the counter-rotating 12- and 24-tooth gears. At 24 fps the lift plays at 6× and the last 36 frames show running speed.
 
