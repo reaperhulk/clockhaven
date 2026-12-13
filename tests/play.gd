@@ -275,5 +275,22 @@ func play():
 	restored.restore()
 	assert(restored.levels[1]==2 and is_equal_approx(restored.works_offsets[0],1.25-threshold))
 	assert(is_equal_approx(restored.feed_phase[1],original_feed))
+	var dock = preload("res://kingdom.gd").new()
+	dock.levels = [3,2,1,0]
+	dock.projects[0] = 3
+	dock.feed_phase[2] = 0.74
+	assert(dock.seat(2,1.12)==1.12 and dock.planned_job()<0)
+	assert(dock.save_game()==OK)
+	restored.restore()
+	assert(restored.planned_job()<0 and is_equal_approx(restored.seated[2],1.12))
+	assert(restored.plan_workshop(0) and restored.seat(2,0.1)==0)
+	restored.cancel_order()
+	assert(restored.plan_workshop(2) and restored.save_game()==OK)
+	assert(cfg.load(restored.SAVE)==OK)
+	cfg.set_value("town","time",Time.get_unix_time_from_system()-120)
+	assert(cfg.save(restored.SAVE)==OK)
+	dock.restore()
+	assert(dock.levels[2]==2 and dock.seated[2]==0 and dock.planned_job()<0)
+	assert(is_equal_approx(dock.feed_phase[2],0.74))
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

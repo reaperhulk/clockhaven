@@ -712,6 +712,7 @@ var works_castings := []
 
 func roof_socket(id: int, level: int) -> Vector3:
 	if id==0: return mill_socket(level)
+	if id==2: return jack_driver.global_position
 	return works_pairs[level-1][0].global_position
 
 func build_works(root: Node3D, h: float):
@@ -763,9 +764,85 @@ func drive_works(state):
 		pair[0].rotation.y = fmod(driver,TAU)
 		pair[1].rotation.y = fmod(mesh_phase(PI/2,driver,16,20),TAU)
 
+# A 16-tooth handwheel drives a 24-tooth lifting nut. The clutch
+# opens between upgrades and the screw holds the last finished height.
+const JACK_STEP := 0.40
+const JACK_AXIS := 1.04
+const JACK_BASE := 0.48
+var jack_driver: MeshInstance3D
+var jack_nut: MeshInstance3D
+var jack_tubes := []
+
+func build_jack(root: Node3D, h: float):
+	var yoke := group(root,UP*(h+1.49))
+	yoke.set_meta("jack",true)
+	var base := joint(yoke,Vector3.ZERO)
+	var offset := ring_point(JACK_AXIS,20*WORKS_PITCH)
+	box(base,UP*0.045,Vector3(0.32,0.12,1.40),BRONZE).rotation.y = JACK_AXIS
+	for side in [-1,1]:
+		drum(base,offset*side+UP*0.10,0.19,0.14,GOLD)
+	drum(base,offset+UP*0.30,0.046,0.34,BRONZE)
+	drum(base,-offset+UP*0.22,0.061,0.20,BRONZE)
+	Batch.bake_upright(base)
+	jack_driver = MeshInstance3D.new()
+	jack_nut = MeshInstance3D.new()
+	for n in [16,24]:
+		var wheel := jack_driver if n==16 else jack_nut
+		var r: float = n*WORKS_PITCH
+		register_wheel(wheel,castings(r,n,r*0.21,COPPER if n==16 else BRASS,true,true),r)
+		wheel.material_override = metal
+		wheel.position = (offset if n==16 else -offset)+UP*0.33
+		base.add_child(wheel)
+	# Five nested sleeves. Successive lips rest against the previous
+	# collar when retracted. The top of the last one supports the keel.
+	jack_tubes.clear()
+	for i in 5:
+		var sleeve := group(base,-offset)
+		var r := 0.125-0.015*i
+		drum(sleeve,-UP*0.225,r,0.45,"388e92" if i%2 else BRONZE,-1,12)
+		drum(sleeve,-UP*0.018,r+0.012,0.036,GOLD,-1,12)
+		Batch.bake_upright(sleeve)
+		jack_tubes.append(sleeve)
+	ship = group(base,-offset)
+	ship.rotation.y = PI/2-JACK_AXIS
+	var balloon := SphereMesh.new()
+	balloon.radial_segments = 36
+	balloon.rings = 16
+	part(ship,balloon,Vector3.ZERO,"853525").scale = Vector3(3.8,1.96,1.96)
+	for x in [-1.56,-1.18,-0.75,0,0.75,1.18,1.56]:
+		drum(ship,Vector3(x,0,0),0.998*sqrt(1.0-pow(x/1.94,2)),0.068,GOLD).rotation.z = PI/2
+	for x in [-1.0,1.0]:
+		for z in [-0.29,0.29]:
+			box(ship,Vector3(x*0.76,-0.82,z),Vector3(0.04,0.89,0.04),GOLD).rotation.z = -0.35*x
+	box(ship,UP*-1.19,Vector3(1.5,0.42,0.66),BRONZE)
+	box(ship,UP*-1.05,Vector3(1.56,0.06,0.71),GOLD)
+	for side in [-1,1]:
+		for x in [-0.44,0,0.44]:
+			drum(ship,Vector3(x,-1.22,side*0.338),0.106,0.026,DARK,-1,12).rotation.x = PI/2
+			drum(ship,Vector3(x,-1.22,side*0.355),0.064,0.02,LIT,-1,12).rotation.x = PI/2
+	Batch.bake(ship)
+
+func drive_jack(state):
+	if not is_instance_valid(ship): return
+	var level: int = state.levels[2]
+	var stroke: float = state.WORK[2][0]*state.work_factor()
+	var extra := 0.0
+	if level:
+		extra = state.progress(2) if state.jobs.has(2) else state.seated[2]/stroke
+	var travel := maxi(0,level-1)+extra
+	var phase: float = -sites[2].rotation.y-travel*stroke
+	jack_driver.rotation.y = fmod(phase,TAU)
+	jack_nut.rotation.y = fmod(mesh_phase(JACK_AXIS+PI,phase,16,24),TAU)
+	var top := 0.33+JACK_BASE
+	for i in 5:
+		if i: top += 0.04+JACK_STEP*clampf(travel-i+1,0,1)
+		jack_tubes[i].position.y = top
+	ship.position.y = top+1.40
+
 func drive_roofs(state):
 	drive_mill(state)
 	drive_works(state)
+	drive_jack(state)
 
 func mill_socket(level: int) -> Vector3:
 	return spindle.global_position+UP*(0.16+(level-1)*MILL_STEP)
@@ -844,7 +921,7 @@ func workshop(i, level, pos):
 	race_gear(root,UP*0.41,1.5,38,18.0/38,COPPER)
 	if i==0: build_spindle(root,h)
 	elif i==1: build_works(root,h)
-	else: drum(root,UP*(1.43+h),0.26,0.21,GOLD)
+	else: build_jack(root,h)
 	if i == 0:
 		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
 		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true).name = "MillWheel"
@@ -854,23 +931,6 @@ func workshop(i, level, pos):
 			for y in [1.21,1.33,1.85,2.03]:
 				drum(root,Vector3(x,h+y+x/2,-0.39),0.255,0.065,GOLD,-1,12)
 			drum(root,Vector3(x,h+2.1+x/2,-0.39),0.29,0.25,DARK,-1,8)
-	else:
-		ship = group(root,Vector3(-0.58,5.47,-0.86))
-		ship.rotation.y = -0.92
-		ship.set_meta("joint",true)
-		var balloon := SphereMesh.new()
-		balloon.radial_segments = 28
-		balloon.rings = 12
-		part(ship,balloon,Vector3.ZERO,"853525").scale = Vector3(3.8,1.96,1.96)
-		for x in [-1.56,-1.18,-0.75,0,0.75,1.18,1.56]:
-			drum(ship,Vector3(x,0,0),0.998*sqrt(1.0-pow(x/1.94,2)),0.068,GOLD).rotation.z = PI/2
-		for x in [-1.0,1.0]:
-			for z in [-0.41,0.41]:
-				box(ship,Vector3(x*0.78,-0.81,z),Vector3(0.04,0.9,0.04),GOLD).rotation.z = -0.32*x
-		gear(ship,Vector3(-0.34,-1.21,0.39),0.26,12,true,1.2)
-		box(ship,UP*-1.19,Vector3(1.5,0.42,0.66),BRONZE)
-		for x in [-0.56,0.56]:
-			drum(ship,Vector3(x,-0.89,0),0.04,0.55,GOLD)
 
 # Leave the foundation and its revolving collar on the drive. Split
 # finished workshops at the sill and eaves so the cinematic lift cannot
@@ -940,7 +1000,7 @@ func sample_builds(state):
 		var t: float = state.progress(id)
 		# The first part of a roof upgrade seats the new wheel. The
 		# existing walls stay where they are until the ratchet stops.
-		if id in [0,1] and state.levels[id]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
+		if id in [0,1,2] and state.levels[id]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
 		var fitting: bool = id in [1,2] and not state.levels[id]
 		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
 		if fitting:
@@ -954,8 +1014,6 @@ func sample_builds(state):
 			base.rotation.y = 0
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
-		if id == 2 and state.levels[2]:
-			ship.position.y = 5.47+0.26*sin(time*1.4)
 		if t >= 1.0:
 			if id == 0: sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
 			seal_site(id)
@@ -1123,5 +1181,3 @@ func tick(delta, state, rewind_travel := 0.0):
 			var p := path_point(a,0.21+absf(sin(time*6+i))*0.034)
 			var pose := Transform3D(Basis(UP,a+PI/2),p)
 			for piece in walkers: piece.multimesh.set_instance_transform(i,pose)
-	if is_instance_valid(ship) and not rising.has(2):
-		ship.position.y = 5.47+0.26*sin(time*1.4)

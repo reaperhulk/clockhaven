@@ -53,10 +53,16 @@ func seat_limit(id: int) -> float:
 	return WORK[id][0]*work_factor()*SEAT_LIMIT
 
 func hand_socket(id: int) -> bool:
-	return (id in [0,1] and levels[id] in [1,2,3,4]) or (id in [1,2,3] and not levels[id])
+	return (id in [0,1,2] and levels[id] in [1,2,3,4]) or (id in [1,2,3] and not levels[id])
+
+# The Skyport has a permanently installed handwheel. A partial
+# stroke holds without placing an order or disturbing another plan.
+func grip_site() -> int:
+	if planned_job()<0 and levels[2] and available(2) and seated[2]<seat_limit(2): return 2
+	return workshop_order
 
 func can_seat(id: int) -> bool:
-	return workshop_order==id and hand_socket(id) and seated[id]<seat_limit(id)
+	return grip_site()==id and hand_socket(id) and seated[id]<seat_limit(id)
 
 func seat(id: int, radians: float) -> float:
 	if not can_seat(id) or not is_finite(radians) or radians<=0: return 0
@@ -489,7 +495,7 @@ func buy(i: int) -> bool:
 	if hand_socket(i):
 		if i==0: mill_offsets[levels[0]-1] = seated[0]-output_angle
 		elif i==1 and levels[1]: works_offsets[levels[1]-1] = seated[1]-output_angle
-		else: feed_phase[i] = seated[i]-output_angle
+		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = workshop_order==i or seated[i]>0
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0

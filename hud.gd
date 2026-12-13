@@ -90,23 +90,28 @@ func world_hit(p):
 			return i
 	return null
 
-func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0):
+func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
 	if p.x < 10 or p.x > 1270 or p.y < 156 or p.y > 695: return
 	var x := clampf(p.x-w/2,10,1270-w)
 	var rect := Rect2(x,p.y-51,w,36)
 	var stem := p-Vector2(0,16)
-	if radius>0:
+	if radius>0 or outboard:
 		# Leave the finished landmark visible. Lead outwards unless the
 		# window edge forces the label back towards the map.
 		var side := -1 if p.x<640 else 1
-		var gap := minf(140,radius*1.5)
+		var gap := clampf(1740/game.zoom,75,140) if outboard else minf(140,radius*1.5)
 		if minf(p.x,1280-p.x)<gap+w+10: side = -side
 		rect.position.x = p.x+gap if side>0 else p.x-gap-w
-		rect.position.y = p.y-30
+		rect.position.y = maxf(106,p.y-112) if outboard else p.y-30
 		stem = rect.get_center()-Vector2(side*w/2,0)
 		p.x += side*gap*0.42
+	if is_same(id,"visit2"):
+		for key in [2,"cancel_plan"]:
+			if pins.has(key) and rect.grow(6).intersects(pins[key]):
+				rect.position.x = minf(1270-w,pins[key].end.x+8)
+				stem = rect.get_center()
 	if socket_area.has_area() and rect.intersects(socket_area):
 		# Keep the whole turning arc clear, including the far side when
 		# a workshop roof projects in front of the open bearing.
@@ -304,10 +309,15 @@ func socket_guide(s, id: int):
 # Keep transient news out of the player's current targets. In particular,
 # returning from Starwatch puts the crown price in the usual message slot.
 func notice_area() -> Rect2:
+	var airship := Rect2()
+	if game.state.levels[2] and not game.region:
+		var extent: Vector2 = Vector2(1600,1170)/game.zoom
+		airship = Rect2(game.screen_point(game.island.ship.global_position)-extent,extent*2)
 	for pos in [Vector2(435,104),Vector2(435,660),Vector2(23,660),Vector2(847,660),Vector2(23,104),Vector2(847,104)]:
 		var area := Rect2(pos,Vector2(410,40))
 		var margin := area.grow(6)
 		if socket_area.has_area() and margin.intersects(socket_area): continue
+		if airship.has_area() and margin.intersects(airship): continue
 		if pins.values().any(func(rect): return margin.intersects(rect)): continue
 		return area
 	return Rect2()
@@ -359,8 +369,8 @@ func world():
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
-			if s.hand_socket(s.workshop_order):
-				var center: Vector2 = game.screen_point(game.socket_face(s.workshop_order))
+			if s.hand_socket(s.grip_site()):
+				var center: Vector2 = game.screen_point(game.socket_face(s.grip_site()))
 				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
 			var ready := false
@@ -388,18 +398,18 @@ func world():
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
 					var h := 1.16 if not s.levels[i] else 2.8
-					if i in [0,1] and s.levels[i]:
+					if i in [0,1,2] and s.levels[i]:
 						pos = game.socket_face(i)
 						h = 0.6
 					if i==3: h = game.island.BELL_SEAT+0.6
 					if i==s.workshop_order:
-						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true)
+						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true,Vector2.ZERO,0,i==2 and s.levels[2]>0)
 						if s.can_seat(i): socket_guide(s,i)
 					else:
 						var occupied: bool = live>=0 or s.workshop_order>=0
 						var hover: bool = occupied and s.levels[i]>0 and not game.placing
 						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i),
-							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0)
+							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,i==2 and s.levels[2]>0)
 			for i in range(1,6):
 				if s.region_open(i):
 					var anchor: Vector3 = game.region_point(i)
@@ -454,17 +464,27 @@ func world():
 		help = "Starts when funded   •   0 to cancel"
 		if s.can_seat(id):
 			help = "Turn the fitted gear clockwise   •   %s %d%%" % [["Spindle","Shaft","Shaft","Crown"][id],floori(100*s.seated[id]/s.seat_limit(id))]
+			if id==2 and s.levels[2]: help = "Turn copper clockwise to raise the airship   •   %d%%" % floori(100*s.seated[id]/s.seat_limit(id))
 			if id==1 and s.levels[1]: help = "Turn copper clockwise   •   16 → 20 teeth   •   %d%% seated" % floori(100*s.seated[id]/s.seat_limit(id))
 		elif s.seated[id]>0:
 			help = "Gear seated   •   Starts when funded   •   0 to cancel"
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
+	if s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
+		if game.seating==2 or game.on_socket(mouse):
+			var verb := "start" if s.brass>=s.cost(2) else "plan"
+			goal = "Airship lift   •   %d brass   •   %d%% turned" % [s.cost(2),floori(100*s.seated[2]/s.seat_limit(2))]
+			help = "Turn clockwise to %s the lift   •   Release to hold" % verb
+			socket_guide(s,2)
+		elif s.levels[2]<3 and s.jobs.is_empty():
+			help = "Turn the copper wheel on the Skyport roof to raise the airship"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
 		if mount>=0:
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)
 			goal = "%s   •   %d brass   •   %+.2f / sec" % [s.NAMES[mount],price,gain]
+			if mount==2 and s.levels[2]: goal = "Airship lift   •   %d brass   •   +%s/s" % [price,amount(gain)]
 			if mount==0 and s.levels[0]:
 				goal = "Gearmill   •   %d brass   •   +%s/s   •   +%d N·m max" % [price,amount(gain),s.MILL_TORQUE]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)

@@ -58,7 +58,7 @@ Two striped shafts carry power across the bridge. Each turquoise pressure plate 
 
 The windmill, observatory, tidal wheel, trade fleet, zodiac dial and Eternal Sun change load partway through construction. The footer shows live drum RPM and load torque. **Stay** and **Shift** compare seconds to finish the current stage. **Mint** shows total brass the kingdom will produce during that time, including any brass a planned purchase will spend. Reduction gives the main shaft more turns for the same drum travel, which can fund the next project sooner. The predictions include acceleration, spring expiry, competing jobs and automatic purchases. **Fit** shows construction time assuming an immediate start, excluding time spent saving brass. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
-Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes. Drag the drive gear onto the enamel socket on top of the clock to restore the Great Bell. While saving up, turn the fitted gear clockwise for up to 16% of the work. Canceling the plan keeps that progress. Rewind resets both districts. Older saves get credit for districts already unlocked.
+Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. When no purchase is planned, turn the Skyport’s copper roof wheel clockwise to lift the airship. A partial turn holds without spending brass. At the stop the motor engages if you have the price, or queues the purchase until you do. You can also drag the drive gear to the roof as with the other workshops. The 16-tooth handwheel turns a 24-tooth lifting nut on the mast. Each upgrade extends another sleeve. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes. Drag the drive gear onto the enamel socket on top of the clock to restore the Great Bell. While saving up, turn the fitted gear clockwise for up to 16% of the work. Canceling the plan keeps that progress. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
 The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of stall torque per project and improves yield. Cloudspire raises the trade multiplier by 0.35 per project. Complete both to reach **Meridian**, build its viaduct, align the celestial rings and light the Eternal Sun.
 
@@ -78,6 +78,7 @@ CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PA
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tour.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tower.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/mill.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/skyport.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/lighting.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/winder.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd -- --reference
@@ -90,6 +91,8 @@ The `wind-` and `key-` images show each bridge before winding and at full charge
 The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
 
 The mill test follows four mill upgrades and four Brassworks gear pairs from hand fitting to automatic engagement. It checks their height, pitch spacing and phase through the entire lift and saves views of the roof at each level.
+
+The Skyport test checks all four mast extensions, regripping, cancellation, funding during a stroke and direct winding with and without enough brass. It checks tooth contact, angular speed and the airship keel position through each lift.
 
 The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 

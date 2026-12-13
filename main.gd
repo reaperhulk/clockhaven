@@ -241,7 +241,7 @@ func drag_rim(p: Vector2):
 
 
 func socket_face(id: int) -> Vector3:
-	if id in [0,1] and state.levels[id]: return island.roof_socket(id,state.levels[id])+Vector3.UP*(island.SOCKET_FACE-island.SEATED_Y)
+	if id in [0,1,2] and state.levels[id]: return island.roof_socket(id,state.levels[id])+Vector3.UP*(island.SOCKET_FACE-island.SEATED_Y)
 	var height := island.SOCKET_FACE
 	if id==3: height += island.BELL_SEAT-island.SEATED_Y
 	return state.PLOTS[id]+Vector3.UP*height
@@ -251,7 +251,7 @@ func socket_vector(p: Vector2, id: int) -> Vector2:
 	return (p-center)/Vector2(1.0,sin(pitch))
 
 func on_socket(p: Vector2) -> bool:
-	var id := state.workshop_order
+	var id := state.grip_site()
 	return not region and not inspecting and not ledger and state.hand_socket(id) and socket_vector(p,id).length()<=maxf(28,600/zoom)
 
 func seat_motion(p: Vector2):
@@ -267,14 +267,17 @@ func seat_motion(p: Vector2):
 		island.drive_roofs(state)
 		island.update_bearings(state)
 		island.drive_feeds(state)
-		if not state.can_seat(seating): chime(587,0.26)
+		if seating==2 and state.workshop_order<0 and not state.can_seat(2):
+			abort_drag()
+			act(2)
+		elif not state.can_seat(seating): chime(587,0.26)
 
 func bench_source() -> Vector3:
 	return Vector3(1.88,0.23,3.02) if state.starting() else Vector3(0,0.62,0.926)
 
 func mount_point(i: int) -> Vector3:
 	if state.starting(): return Vector3(-1.88,0.15,3.02)
-	if i==3 or (i in [0,1] and state.levels[i]): return socket_face(i)
+	if i==3 or (i in [0,1,2] and state.levels[i]): return socket_face(i)
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
@@ -284,7 +287,7 @@ func mount_at(p: Vector2) -> int:
 	for i in 4:
 		if not state.available(i): continue
 		var target := screen_point(mount_point(i))
-		if i in [0,1] and state.levels[i]:
+		if i in [0,1,2] and state.levels[i]:
 			# A drop on the facade should also snap to the rooftop.
 			var body := screen_point(state.PLOTS[i]+Vector3.UP*1.1)
 			target = Geometry2D.get_closest_point_to_segment(p,body,target)
@@ -326,8 +329,8 @@ func update_drag(p: Vector2):
 	pointer = p
 	if placing:
 		var site := mount_at(p)
-		if site in [0,1] and state.levels[site]:
-			island.loose.visible = not (state.seated[site]>0 or state.workshop_order==site)
+		if site in [0,1,2] and state.levels[site]:
+			island.loose.visible = site!=2 and not (state.seated[site]>0 or state.workshop_order==site)
 			island.loose.position = island.roof_socket(site,state.levels[site])
 		elif site==3:
 			island.loose.visible = not island.bell_insert.is_visible_in_tree()
@@ -351,7 +354,7 @@ func overview() -> float:
 	if state.region_open(3): return 27.0 if ledger else 21.2
 	if not state.levels[0] and not state.jobs.has(0): return 8.1
 	if not island.districts.stage: return 12.0 if not state.levels[1] else 13.7
-	return 24.5 if ledger else 18.9
+	return 24.5 if ledger else (21.2 if state.levels[2] else 18.9)
 
 func fitting_skyport() -> bool:
 	# The Brassworks roof sits directly between the usual camera and
@@ -366,7 +369,7 @@ func center_point() -> Vector3:
 	if fitting_skyport(): return Vector3(0,0.2,-1.55)
 	if state.region_open(5): return Vector3(0,2.25,-1.95)
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
-	return HOME if state.levels[2] else Vector3(0,0.2,0)
+	return Vector3(0,1.95,0) if state.levels[2] else Vector3(0,0.2,0)
 
 func region_point(index: int) -> Vector3:
 	return Districts.location(index) + Vector3.UP*(1.38 if index<=2 else 2.0)
@@ -928,7 +931,7 @@ func _input(event):
 				var hit = hud.target(start)
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
 					if hit is String and hit=="seat":
-						seating = state.workshop_order
+						seating = state.grip_site()
 						wheel_sample = socket_vector(start,seating)
 						dragging = false
 						return

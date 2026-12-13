@@ -67,4 +67,8 @@ func workshop(root: Node3D, upgrade: bool):
 			elif height>=1.4 and not node.has_meta("joint"):
 				add(node,0,1,0.16,0,true)
 			continue
-		add(node,start,minf(1.0,start+0.33),drop,twist)
+		if node.has_meta("jack"):
+			# Deploy from the seated roof as a single aligned assembly.
+			stroke(node,0.89,1.0,Vector3.ZERO)
+		else:
+			add(node,start,minf(1.0,start+0.33),drop,twist)
