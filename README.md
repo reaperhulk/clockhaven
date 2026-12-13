@@ -120,7 +120,7 @@ The `opening-` images show Sunwheel, Starwatch and Meridian at the same two cam 
 
 The `map-` views check the completed landmarks. The inspection moves the pointer from each building to its label, verifies that both the label and the matching footer control work, and moves away to check dismissal.
 
-Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the second hand lift at 24 fps. The test checks the cage phase against shaft travel, reversal, the hand stop, remaining lift time and clearance inside the moving bands.
+Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the second hand lift at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the four CI images. On a reverse drag the center of the image should hold still, then move again on the next forward step.
 
 Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 

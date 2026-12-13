@@ -2,16 +2,141 @@ extends "res://tests/rim.gd"
 ## Exercise the second pawl through the same pointer events as a player.
 ## Optional film captures a real-time hand stroke, including the reversal.
 var film := OS.get_environment("SUN_FILM")
+var gallery := OS.get_environment("SUN_PROBE")
+var crop: Image
 var frame := 0
+var pointer
+const DT := 1.0/24
 
-func sample(cage: Node3D):
+func gesture(cage: Node3D, start: Vector2, end: Vector2, down: bool):
+	if down: button(start,true)
+	for step in range(1,13):
+		var p := start.lerp(end,smoothstep(0,12,step))
+		if down: move(p)
+		if pointer: pointer.show_at(p,down)
+		game._process(DT)
+		await sample(cage)
+	if down: button(end,false)
+
+# Compare the rendered center before, during and after the reverse drag.
+# Backdrop shimmer and the pulsing halo can change a few color levels
+# even with the clutch open. Moving teeth give a much larger signal.
+func measure(image: Image, cage: Node3D, label: String):
+	var center := Vector2i(game.screen_point(cage.global_position))
+	var next := image.get_region(Rect2i(center-Vector2i(58,58),Vector2i(116,116)))
+	next.convert(Image.FORMAT_RGB8)
+	if crop:
+		var a := crop.get_data()
+		var b := next.get_data()
+		var delta := 0.0
+		for i in a.size(): delta += absi(a[i]-b[i])
+		delta /= a.size()
+		print("Sun ",label," | mean channel change %.2f" % delta)
+		if label=="held": assert(delta<3.0)
+		else: assert(delta>8.0)
+	crop = next
+
+func sample(cage: Node3D, label := ""):
 	var phase: float = -game.state.shafts[4]*0.5
 	assert(cage.is_visible_in_tree())
 	assert(cage.basis.z.normalized().distance_to(Vector3.BACK.rotated(Vector3.UP,phase))<0.0001)
-	if film:
+	if film or (gallery and label):
 		await RenderingServer.frame_post_draw
-		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
-		frame += 1
+		var image := root.get_texture().get_image()
+		if label:
+			measure(image,cage,label)
+			if gallery: assert(image.save_png(gallery.path_join("sun-"+label+".png"))==OK)
+		if film:
+			assert(image.save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
+			frame += 1
+
+# A vertex-only test misses a flat chord cutting through a smaller
+# sphere. Check the closest point on each triangle, including its edges.
+func nearest(a: Vector3, b: Vector3, c: Vector3) -> float:
+	var normal := (b-a).cross(c-a)
+	if normal.length_squared()>1e-18 and normal.dot(a.cross(b))>=0 and normal.dot(b.cross(c))>=0 and normal.dot(c.cross(a))>=0:
+		return absf(normal.normalized().dot(a))
+	var ab := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,a,b)
+	var bc := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,b,c)
+	var ca := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,c,a)
+	return minf(ab.length(),minf(bc.length(),ca.length()))
+
+func shell(rotor: Node3D) -> Vector2:
+	var bounds := Vector2(INF,0)
+	for mesh in rotor.get_children():
+		if mesh.mesh is QuadMesh: continue
+		var faces: PackedVector3Array = mesh.mesh.get_faces()
+		for j in range(0,faces.size(),3):
+			var a: Vector3 = mesh.transform*faces[j]
+			var b: Vector3 = mesh.transform*faces[j+1]
+			var c: Vector3 = mesh.transform*faces[j+2]
+			bounds.x = minf(bounds.x,nearest(a,b,c))
+			bounds.y = maxf(bounds.y,maxf(a.length(),maxf(b.length(),c.length())))
+	assert(bounds.x<bounds.y)
+	return bounds
+
+func check_orrery():
+	var frame: Node3D = game.find_child("Armillary",true,false)
+	var outer := 0.0
+	var spindle := 0.0
+	var pivot: Vector3
+	var orbits := 0
+	for part in frame.get_children():
+		if part is MeshInstance3D:
+			for vertex in part.mesh.get_faces():
+				var p: Vector3 = part.transform*vertex
+				spindle = maxf(spindle,Vector2(p.x,p.z).length())
+		elif part.get_child(0) is MeshInstance3D:
+			pivot = part.position
+			outer = shell(part).y
+			print("Starwatch globe ",outer)
+			assert(absf(outer-0.56)<0.001)
+		else:
+			assert(pivot.is_equal_approx(part.position))
+			var band := shell(part.get_child(0))
+			assert(band.x>outer+0.03 and band.y<pivot.y-0.03)
+			# A circular orbit projects to an ellipse. Bound the short
+			# radius from below even at the planet's thickest section.
+			var height := 0.0
+			for mesh in part.get_child(0).get_children():
+				for vertex in mesh.mesh.get_faces():
+					height = maxf(height,absf((mesh.transform*vertex).y))
+			var radial := sqrt(band.x*band.x-height*height)*absf(part.basis.y.y)-height
+			print("Starwatch orbit ",band," | spindle gap >= ",radial-spindle)
+			assert(radial>spindle+0.03)
+			outer = band.y
+			orbits += 1
+	assert(orbits==3 and spindle>0.13)
+
+func check_clearance(cage: Node3D) -> float:
+	var lifts = game.island.districts.lifts[5]
+	var core = lifts[3][0].get_child(0)
+	var sphere: MeshInstance3D = core.get_child(0)
+	var radius := 0.0
+	for vertex in sphere.mesh.get_faces():
+		radius = maxf(radius,(sphere.transform*vertex).length())
+	var bounds := shell(cage)
+	print("Sun radius ",radius," | cage ",bounds)
+	assert(radius>0.88 and bounds.x>radius+0.001 and bounds.y>1.2)
+	var outer := bounds.y
+	for axis in lifts[2][0].get_children():
+		assert(axis.position.is_equal_approx(core.position))
+		var band := shell(axis.get_child(0))
+		print("Meridian band ",band," | gap ",band.x-outer)
+		assert(band.x>outer+0.03)
+		outer = band.y
+	assert(outer>2.1)
+	# At the hand stop the outer frame is seated and the light is
+	# half-grown. A reversal or an idle clutch must keep both still.
+	var assembly = lifts[3][1]
+	for step in 101:
+		var travel := 0.5+step*0.005
+		assembly.sample(travel)
+		var scale: float = cage.get_parent().scale.x
+		assert(scale>=core.scale.x)
+		if step==50: assert(is_equal_approx(scale,1) and is_equal_approx(core.scale.x,0.5))
+	assembly.sample(game.state.progress(8))
+	return bounds.y
 
 func run():
 	if film: DirAccess.make_dir_recursive_absolute(film)
@@ -19,6 +144,7 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	check_orrery()
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,1]
@@ -38,48 +164,58 @@ func run():
 	drag(line.ports[1],line.origin)
 	assert(not game.rim_ready())
 	drag(line.origin,line.ports[1])
-	var dt := 1.0/24
 	for i in 240:
 		if s.phase_index(8)==1: break
-		game._process(dt)
+		game._process(DT)
 	assert(s.hand_start(5)==0.5 and s.turn_rim(5,TAU)==0)
 	var cage = game.find_child("SolarCage",true,false)
-	# The innermost moving band has bosses reaching inward to r=1.32.
-	var envelope := 0.0
-	for mesh in cage.get_children():
-		for vertex in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			envelope = maxf(envelope,vertex.length())
-	assert(envelope>1.2 and envelope<1.26)
+	var envelope := check_clearance(cage)
 	var estimate: float = s.stage_seconds(5,1)
+	var hub: Vector2 = game.screen_point(line.origin)
+	var start_port: Vector2 = game.screen_point(line.ports[1])
+	if film or gallery:
+		assert(DisplayServer.get_name()!="headless")
+		if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+		var overlay := CanvasLayer.new()
+		overlay.layer = 100
+		game.add_child(overlay)
+		pointer = preload("res://tests/pointer.gd").new()
+		overlay.add_child(pointer)
+		pointer.show_at(start_port,false)
 	for i in 18:
-		game._process(dt)
+		game._process(DT)
 		await sample(cage)
-	drag(line.ports[1],line.origin)
+	await gesture(cage,start_port,hub,true)
 	assert(game.rim_ready())
 	var start: float = s.shafts[4]
 	var work: float = s.progress(8)
 	var input: float = s.turns[4][1]
 	var angle := 2.85
+	await gesture(cage,hub,point(angle),false)
 	button(point(angle),true)
 	assert(game.turning_rim==5)
+	var probes := {43:"approach",44:"advance",54:"held",55:"resume"}
 	for i in 120:
 		var before: float = s.shafts[4]
 		var reverse := i>=45 and i<55
 		angle += -0.1 if reverse else 0.1
 		move(point(angle))
-		game._process(dt)
+		if pointer: pointer.show_at(point(angle),true)
+		game._process(DT)
 		if reverse: assert(s.shafts[4]==before)
 		assert(is_equal_approx(s.turns[4][1]-input,(s.shafts[4]-start)/s.gearing(2)))
 		assert(is_equal_approx(s.progress(8),work+(s.shafts[4]-start)/38))
-		await sample(cage)
+		await sample(cage,probes.get(i,""))
 	button(point(angle),false)
 	assert(not game.rim_ready() and is_equal_approx(s.progress(8),0.75))
-	drag(line.origin,line.ports[0])
+	await gesture(cage,point(angle),hub,false)
+	await gesture(cage,hub,game.screen_point(line.ports[0]),true)
+	if pointer: pointer.hide()
 	assert(s.couplings[4]==1)
 	var remaining: float = s.stage_seconds(5,1)
 	assert(remaining<estimate-10)
 	for i in 30:
-		game._process(dt)
+		game._process(DT)
 		await sample(cage)
 	film = ""
 	game._process(remaining)

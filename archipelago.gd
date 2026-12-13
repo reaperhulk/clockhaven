@@ -373,22 +373,31 @@ func windmill(dock):
 	sails.attach(rotor,city.metal)
 
 func orrery(dock):
-	var spindle = operation(dock,0,UP*2.32,Vector3(1,0,1),0,0.36)
-	city.drum(spindle,UP*0.61,0.095,1.22,GOLD)
-	var pivot := UP*3.71
-	var globe = operation(dock,0,pivot,Vector3.ZERO,0.35,0.85)
+	# Raise the plinth first. The orbits and spindle expand from the
+	# same socket so no ring has to pass through a deployed shaft.
+	var foot = operation(dock,0,UP*2.325,Vector3(1,0,1),0,0.22)
+	city.drum(foot,UP*0.09,0.36,0.18,SLATE,0.235,24)
+	city.drum(foot,UP*0.21,0.26,0.06,GOLD,-1,24)
+	var frame = operation(dock,0,UP*2.565,Vector3.ZERO,0.22,1)
+	frame.name = "Armillary"
+	var pivot := UP*1.61
+	city.drum(frame,UP*0.55,0.09,1.1,GOLD)
+	for y in [0.08,0.84,1.01]:
+		city.drum(frame,UP*y,0.14,0.055,SLATE,-1,16)
+	var globe = city.group(frame,pivot)
 	glow(globe,Vector3.ZERO,4.2,AZURE)
 	var core := SphereMesh.new()
-	core.radial_segments = 24
-	core.rings = 10
-	city.part(globe,core,Vector3.ZERO,AZURE).scale = Vector3.ONE*1.09
+	core.radial_segments = 32
+	core.rings = 15
+	core.height = 1.0
+	city.part(globe,core,Vector3.ZERO,AZURE).scale = Vector3.ONE*1.12
 	for i in 3:
-		var axis = operation(dock,0,pivot,Vector3.ZERO,0.21+0.11*(2-i),1.0-0.11*i)
+		var axis = city.group(frame,pivot)
 		axis.rotation.x = [0.21,1.15,-0.86][i]
-		axis.rotation.z = i*0.7
+		axis.rotation.z = [0.0,0.7,1.12][i]
 		var rotor = spin(axis,Vector3.ZERO,UP,[-12.0/24,12.0/36,-12.0/48][i])
 		var m := Metal.new()
-		var r := 0.88+0.27*i
+		var r := 0.88+0.29*i
 		m.ring(r-0.058,r+0.058,0,0.087,city.BRASS)
 		for j in 24:
 			m.bar(TAU*j/24,r-0.14,r,0.05,0.03,0.04,city.EDGE)
