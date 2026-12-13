@@ -22,24 +22,7 @@ static func measure(game, warmup := 30, frames := 120):
 		"intervals_us": {},
 	}
 	for stage in ["start", "construction", "complete"]:
-		if stage == "construction":
-			game.state.levels = [5,5,5,1]
-			game.state.projects = [3,3,2,3,0]
-			game.state.couplings = [1,2,1,2,0]
-			game.state.brass = 45000
-			game.state.invest(3,2)
-			game.state.invest(4,3)
-			game.island.populate(game.state)
-			game._process(12.0)
-		if stage == "complete":
-			game._process(50.0)
-			game.state.levels = [5,5,5,1]
-			game.state.projects = [3,3,4,4,4]
-			game.state.couplings = [1,2,1,2,1]
-			game.state.brass = 5849
-			game.state.rewinds = 3
-			game.island.populate(game.state)
-			game._process(2.0)
+		prepare_stage(game,stage)
 		# Collect raw boundaries without sorting or writing during measurement.
 		# The gap before pre_draw includes the engine loop and any present
 		# wait. pre_draw to post_draw is wall time, not GPU execution time.
@@ -156,3 +139,24 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			print("profile ",JSON.stringify(row))
 		modes.reverse()
 	return {"frames":frames,"warmup":warmup,"runs":runs}
+
+# Stages are visited in order on the same running game.
+static func prepare_stage(game, stage: String):
+	if stage == "construction":
+		game.state.levels = [5,5,5,1]
+		game.state.projects = [3,3,2,3,0]
+		game.state.couplings = [1,2,1,2,0]
+		game.state.brass = 45000
+		game.state.invest(3,2)
+		game.state.invest(4,3)
+		game.island.populate(game.state)
+		game._process(12.0)
+	if stage == "complete":
+		game._process(50.0)
+		game.state.levels = [5,5,5,1]
+		game.state.projects = [3,3,4,4,4]
+		game.state.couplings = [1,2,1,2,1]
+		game.state.brass = 5849
+		game.state.rewinds = 3
+		game.island.populate(game.state)
+		game._process(2.0)

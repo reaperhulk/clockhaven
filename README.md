@@ -292,6 +292,8 @@ To compare rendering on the same Linux host, run the following with a graphical 
 XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/render.gd
 ```
 
+Run `godot --headless --fixed-fps 120 --script tests/update_cost.gd` to isolate the gameplay update on the same three scenes. Each scene runs 100 warmup ticks and 600 timed ticks at 120 Hz with audio muted. Set `CAPTURE_DIR` to an existing directory for raw microseconds in `updates_us.json`. These timings exclude rendering, HUD drawing and engine work outside the callback.
+
 To reproduce the longer CI benchmark from a downloaded Mac build, run these commands from the folder containing the app. This mode bypasses your save, disables VSync where supported, warms up for 30 frames and samples 120 frames at each stage.
 
 ```sh
