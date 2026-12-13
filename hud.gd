@@ -97,7 +97,7 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 	var x := clampf(p.x-w/2,10,1270-w)
 	var rect := Rect2(x,p.y-51,w,36)
 	var stem := p-Vector2(0,16)
-	if radius>0 and id!="rewind":
+	if radius>0 and not is_same(id,"rewind"):
 		# Leave the finished landmark visible. Lead outwards unless the
 		# window edge forces the label back towards the map.
 		var side := -1 if p.x<640 else 1
@@ -304,6 +304,9 @@ func socket_guide(s, id: int):
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
+	var live: int = -1
+	if not s.jobs.is_empty():
+		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
 	if game.region and not s.complete(game.region):
 		times = lift_times(s,game.region)
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
@@ -358,6 +361,9 @@ func world():
 					if game.placing and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
 				if game.placing and game.mount_at(game.pointer)==i: continue
 				if s.jobs.has(i):
+					# The footer already names the active job. Keep the
+					# moving assembly clear while its progress is there.
+					if i==live and s.workshop_order<0 and not game.placing: continue
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
 					pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true,
@@ -372,7 +378,10 @@ func world():
 						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true)
 						if s.can_seat(i): socket_guide(s,i)
 					else:
-						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
+						var occupied: bool = live>=0 or s.workshop_order>=0
+						var hover: bool = occupied and s.levels[i]>0 and not game.placing
+						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i),
+							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0)
 			for i in range(1,6):
 				if s.region_open(i):
 					var anchor: Vector3 = game.region_point(i)
@@ -406,8 +415,8 @@ func world():
 	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):
 		goal = "Fit the Gearmill"
 		help = "Drag the copper gear on the right into the left socket"
-	if not s.jobs.is_empty():
-		var id: int = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
+	if live>=0:
+		var id: int = live
 		var rpm: float = s.lift_rpm(id)
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")

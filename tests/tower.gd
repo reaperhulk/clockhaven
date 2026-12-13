@@ -65,6 +65,20 @@ func fit_bell():
 	assert(s.progress(3)>=s.SEAT_LIMIT and s.progress(3)<s.SEAT_LIMIT+0.001)
 	assert(is_equal_approx(city.bell_insert.rotation.y,-s.progress(3)*s.jobs[3].angle))
 	button(point_on_crown(0),false)
+	if output:
+		var hud = game.hud
+		hud.mouse = Vector2.ZERO
+		await photo("bell-powered")
+		for id in 4: assert(not hud.pins.has(id))
+		hud.mouse = game.screen_point(game.mount_point(0))
+		await photo("bell-quote")
+		assert(hud.pins.has(0) and not hud.pins.has(3))
+		hud.mouse = Vector2.ZERO
+		button(src,true)
+		move(dst)
+		await photo("bell-placing")
+		assert(hud.pins.has(0) and hud.pins.has(1) and hud.pins.has(2))
+		button(Vector2(15,200),false)
 	game._process(80)
 	assert(s.levels[3] and city.finial.is_visible_in_tree() and not city.cover.visible)
 
