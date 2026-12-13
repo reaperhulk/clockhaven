@@ -426,6 +426,33 @@ func check_lamps(city):
 	print("Starter wheel to lamp clearance ",gap)
 	assert(radius>1.4 and gap>RADIAL_MARGIN)
 
+# Transform the fixed castings into shaft space and shoot along the
+# axis from the middle of the tube toward each stationary bearing.
+func check_return_shaft(tube: Node3D, pad: Node3D):
+	var low := INF
+	var high := -INF
+	var radius := 0.0
+	for part in tube.get_children():
+		for p in part.transform*part.mesh.get_faces():
+			low = minf(low,p.z)
+			high = maxf(high,p.z)
+			radius = maxf(radius,Vector2(p.x,p.y).length())
+	assert(high-low>0.4 and radius>0.14)
+	var inverse := tube.global_transform.affine_inverse()
+	for side in [-1,1]:
+		var end := low if side<0 else high
+		var start := Vector3(0.031,0.06,(low+high)/2)
+		var distance := INF
+		for part in pad.get_children():
+			if not part is MeshInstance3D: continue
+			var faces: PackedVector3Array = (inverse*part.global_transform)*part.mesh.get_faces()
+			for i in range(0,faces.size(),3):
+				var hit = Geometry3D.segment_intersects_triangle(start,start+Vector3.BACK*side,
+					faces[i],faces[i+1],faces[i+2])
+				if hit!=null: distance = minf(distance,absf(hit.z-start.z))
+		# Use the same 0.0001 casting grid as the input clutch faces.
+		assert(absf(distance-absf(end-start.z))<0.0001,"Return shaft must meet both journal faces")
+
 # Probe the baked journal directly under the rotating hub. Sampling off
 # center avoids the triangle fan's common vertex and the selector above.
 func check_forks(city):
@@ -434,6 +461,7 @@ func check_forks(city):
 		var line = map.lines[id]
 		for j in 2:
 			var pad: Node3D = line.positioners[j].get_parent()
+			check_return_shaft(line.returns[j],pad)
 			for k in 2:
 				var joint: Node3D = line.wheels[j][k]
 				var wheel: MeshInstance3D = joint.get_child(0)
@@ -479,7 +507,7 @@ func check_forks(city):
 						inner = minf(inner,v.z)
 						outer = maxf(outer,v.z)
 					assert(inner<hub and outer>bore,"Spoke detached from hub or rim")
-	print("Forks | 20 seated hubs, 10 selectors and 48 spoke spans")
+	print("Forks | 20 seated hubs, 10 return shafts, 10 selectors and 48 spoke spans")
 
 func check_crank(city):
 	var handle: Node3D = city.handle

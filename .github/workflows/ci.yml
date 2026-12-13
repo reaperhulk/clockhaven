@@ -46,6 +46,7 @@ jobs:
           branches_pid=$!
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: six live meshes" godot --audio-driver Dummy --script tests/network.gd
+          python3 tools/check_godot.py --expect "PASS: 240 frames" godot --headless --script tests/bridge_motion.gd
           python3 tools/check_godot.py --expect "PASS: 720 press poses" godot --headless --script tests/press.gd
           python3 tools/check_godot.py --expect "PASS: lift audio" godot --headless --script tests/foley.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/shadows" XDG_DATA_HOME="$RUNNER_TEMP/shadow-saves" xvfb-run -a python3 tools/check_godot.py --expect "PASS: shadow levels" godot --audio-driver Dummy --script tests/shadows.gd

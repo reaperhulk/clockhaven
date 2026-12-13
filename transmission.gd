@@ -102,18 +102,25 @@ func build(c, ends: PackedVector3Array):
 		c.drum(saddle,shoe+UP*0.12,0.269,0.061,c.GOLD,-1,16)
 		c.drum(saddle,shoe+UP*0.169,0.16,0.052,c.BRONZE,-1,8)
 		c.drum(saddle,shoe+UP*0.21,0.09,0.051,"54ebed",-1,6)
-		var coupling = c.group(pad,-UP*0.29)
+		# Terminate the moving tube on flat journal faces. Running the
+		# last collar through the round shoe let it poke through its lid.
+		var start := 0.59
+		var stop := 1.04
+		for z in [start-0.09,stop+0.09]:
+			c.drum(saddle,Vector3(0,0,z),0.17,0.18,c.DARK,-1,16).rotation.x = PI/2
+		var coupling = c.group(pad,-UP*0.36)
 		coupling.set_meta("joint",true)
 		var rod = c.group(coupling,Vector3.ZERO)
 		rod.basis = Basis.looking_at(reach,UP,true)
 		var tube = c.group(rod,Vector3.ZERO)
 		returns.append(tube)
-		c.drum(tube,Vector3(0,0,reach.length()/2),0.126,reach.length(),c.BRONZE,-1,12).rotation.x = PI/2
-		for j in 5:
-			c.drum(tube,Vector3(0,0,0.14+j*0.288),0.146,0.095,c.GOLD,-1,12).rotation.x = PI/2
+		var mid := (start+stop)/2
+		c.drum(tube,Vector3(0,0,mid),0.126,stop-start,c.BRONZE,-1,12).rotation.x = PI/2
+		for z in [start+0.055,stop-0.055]:
+			c.drum(tube,Vector3(0,0,z),0.146,0.076,c.GOLD,-1,12).rotation.x = PI/2
 		for j in 4:
-			var p: Vector3 = c.ring_point(j*PI/2,0.125)
-			c.box(tube,Vector3(p.x,p.z,0.69),Vector3(0.041,0.041,1.31),c.GOLD)
+			var p: Vector3 = c.ring_point(TAU*j/4,0.125)
+			c.box(tube,Vector3(p.x,p.z,mid),Vector3(0.041,0.041,stop-start-0.19),c.GOLD)
 		Batch.bake(tube)
 		c.drum(pad,-UP*0.74,0.24,0.57,c.DARK,-1,16)
 		# A single tie joins both pedestals below the walkway. Two
