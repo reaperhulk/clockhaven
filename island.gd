@@ -83,6 +83,7 @@ func ring_point(angle, radius, y = 0.0) -> Vector3:
 const Metalwork = preload("res://metalwork.gd")
 const BEARING_RADIUS := 1.14
 const FEED_INSET := 0.86
+const PLINTH_HEIGHT := 0.22
 const SEATED_Y := 0.28
 const SOCKET_FACE := SEATED_Y+0.46*0.21*1.13
 const BRASS = Color("e9ad57")
@@ -259,7 +260,7 @@ func add_feed(source: Vector3, end: Vector3, site: int, delay: float):
 	var shell := m.attach(axle,metal)
 	shell.position.z = length/2
 	shell.rotation.x = PI/2
-	feeds.append([axle,frame,site,delay,end])
+	feeds.append([axle,frame,site,delay,end,source,length])
 
 # Unbuilt workshops have an open bearing. The dropped copper gear
 # seats there and spins up as the telescoping drive reaches the arbor.
@@ -302,6 +303,7 @@ func drive_feeds(state):
 		var site: int = feed[2]
 		var extent := 1.0
 		var turn: float = motion+state.feed_phase[site]
+		shaft.position = feed[5]
 		if not state.levels[site]:
 			var active: bool = state.jobs.has(site)
 			var t: float = state.progress(site) if active else 0.0
@@ -309,11 +311,15 @@ func drive_feeds(state):
 			if start==0.0:
 				# The shaft reaches the journal lip at the hand stop. Only
 				# extend beneath the foundation once the bearing has sunk.
-				var stop := 1.0-(BEARING_RADIUS-FEED_INSET)/shaft.position.distance_to(feed[4])
+				var stop: float = 1.0-(BEARING_RADIUS-FEED_INSET)/feed[6]
 				if not active:
 					turn = state.seated[site]
 					t = turn/state.seat_limit(site)*state.SEAT_LIMIT
 				extent = stop*minf(1,t/state.SEAT_LIMIT)+(1-stop)*smoothstep(0.24,0.30,t)
+				# A hand-cranked section telescopes out of its own socket.
+				# Keep that end fixed if the motor takes over mid-stroke.
+				if extent<stop and (not active or state.jobs[site].get("prefit",false)):
+					shaft.position += (feed[4]-feed[5])*(stop-extent)
 			else:
 				extent = smoothstep(start,start+0.09,t)
 		shaft.visible = extent>0.001
@@ -556,7 +562,8 @@ func workshop(i, level, pos):
 			race_gear(root,UP*5.51,1.79,44,18.0/44,BRASS)
 		return
 	if not level: return
-	drum(root,UP*0.11,1.43,0.22,BRONZE,-1,12)
+	var plinth := drum(root,UP*PLINTH_HEIGHT/2,1.43,PLINTH_HEIGHT,BRONZE,-1,12)
+	if i in [1,2]: plinth.name = "Plinth"
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
 	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = 0.32 if i == 0 else -0.34
@@ -645,6 +652,15 @@ func sample_builds(state):
 		var t: float = state.progress(id)
 		var fitting: bool = id in [1,2] and not state.levels[id]
 		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
+		if fitting:
+			# Lift the full circular footing under the sinking bearing.
+			# The feed should never end on a patch of bare deck.
+			var base := sites[id].get_node("Plinth") as MeshInstance3D
+			var lift := smoothstep(state.SEAT_LIMIT,0.24,t)
+			base.visible = lift>0.001
+			base.scale = Vector3(1,maxf(lift,0.001),1)
+			base.position.y = PLINTH_HEIGHT*lift/2
+			base.rotation.y = 0
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
 		if id == 2 and state.levels[2]:

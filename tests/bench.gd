@@ -77,6 +77,10 @@ func fit_workshop(id: int):
 	assert(s.brass==cash and s.input_angle==input and shaft.visible)
 	assert(is_equal_approx(insert.rotation.y,-0.9))
 	check_phase(id)
+	var feed: Array = city.feeds[id]
+	var lip: Vector3 = shaft.position+shaft.basis.z*feed[6]
+	assert(is_equal_approx(lip.slide(Vector3.UP).distance_to(s.PLOTS[id]),city.BEARING_RADIUS))
+	assert(shaft.position.distance_to(feed[5])>0.1)
 	var partial := shaft.basis.z.length()
 	await photo("extend-"+s.NAMES[id])
 	if output:
@@ -98,7 +102,9 @@ func fit_workshop(id: int):
 	move(at(id,3.0))
 	assert(not s.can_seat(id) and is_equal_approx(s.seated[id],s.seat_limit(id)))
 	assert(shaft.basis.z.length()>partial)
-	var end: Vector3 = shaft.position+shaft.basis.z*shaft.position.distance_to(city.feeds[id][4])
+	assert(shaft.position.is_equal_approx(feed[5]))
+	var end: Vector3 = shaft.position+shaft.basis.z*feed[6]
+	assert(end.is_equal_approx(lip))
 	assert(is_equal_approx(end.slide(Vector3.UP).distance_to(s.PLOTS[id]),city.BEARING_RADIUS))
 	await photo("seated-"+s.NAMES[id])
 	button(at(id,3.0),false)
@@ -123,6 +129,15 @@ func fit_workshop(id: int):
 		game._process(1.0/60)
 		check_phase(id)
 		assert(absf((s.output_angle-motor)+(insert.rotation.y-turn))<0.0001)
+	var base := city.sites[id].get_node("Plinth") as Node3D
+	var last := base.position.y
+	while s.progress(id)<0.3:
+		game._process(1.0/60)
+		assert(base.position.y>=last)
+		assert(is_equal_approx(base.position.y,base.scale.y*city.PLINTH_HEIGHT/2))
+		assert(city.mounts[id][0].visible or base.visible)
+		last = base.position.y
+	assert(is_equal_approx(last,city.PLINTH_HEIGHT/2))
 	game._process(60)
 	assert(s.levels[id]==1 and s.jobs.is_empty())
 
