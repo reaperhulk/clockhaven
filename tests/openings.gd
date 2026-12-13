@@ -71,6 +71,29 @@ func check_turn(source: int):
 	print(s.REGIONS[source]," to Meridian | yaw %.1f degrees" % rad_to_deg(turn))
 	assert(turn<PI/6)
 
+func check_landing(levels: Array, projects: Array, finish_mill := false):
+	game.state.levels = levels
+	game.state.projects = projects
+	game.island.populate(game.state)
+	game.act("home")
+	game.act("tour")
+	var dt := 1.0/120
+	game._process((game.route.size()-1)*2.25-dt)
+	var eye: Vector3 = game.camera.basis.z
+	var key := Vector3(0,0.23,4.34)
+	var previous: Vector2 = game.screen_point(key)
+	if finish_mill:
+		game.state.projects[0] = 3
+		game.island.populate(game.state)
+	game._process(dt*1.01)
+	assert(game.tour_time<0)
+	assert(eye.angle_to(game.camera.basis.z)<0.001)
+	assert(previous.distance_to(game.screen_point(key))<0.2)
+	if finish_mill:
+		assert(game.flight.is_running())
+		game.flight.custom_step(2)
+	assert(game.automatic and is_equal_approx(game.pitch,game.overview_pitch()))
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -79,6 +102,11 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.muted = true
+	check_landing([0,0,0,0],[0,0,0,0,0])
+	check_landing([3,2,0,0],[0,0,0,0,0])
+	check_landing([3,2,0,0],[2,0,0,0,0],true)
+	check_landing([3,2,0,0],[3,0,0,0,0])
+	s.projects = [0,0,0,0,0]
 	for region in [1,2,5]:
 		match region:
 			1: s.levels = [3,1,0,0]
@@ -104,5 +132,6 @@ func run():
 		assert(game.camera.transform.is_equal_approx(pose))
 	check_turn(3)
 	check_turn(4)
-	print("PASS: opening sight lines, shaft-driven camera arrival and interrupted flights")
+	check_landing([5,5,5,1],[3,3,4,4,4])
+	print("PASS: tour landings, opening sight lines, shaft-driven camera arrival and interrupted flights")
 	quit()

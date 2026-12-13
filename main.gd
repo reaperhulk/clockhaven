@@ -137,7 +137,7 @@ func plan_route():
 		route.append([region_point(1)+Vector3.UP*0.8,-0.44,7.25,0.39])
 	for i in range(3,6):
 		if state.region_open(i): route.append([region_point(i),-0.37 if i == 3 else 0.26,9.4,0.42])
-	route.append([center_point(),overview_yaw(),overview(),0.68])
+	route.append([center_point(),overview_yaw(),overview(),overview_pitch()])
 
 func tour(delta):
 	tour_time += delta
@@ -153,12 +153,24 @@ func tour(delta):
 		island.sites[i].rotation.y = (0.32 if i == 0 else -0.34) + (t-1)*PI/2
 	var step := tour_time / 2.25
 	if step >= route.size()-1:
+		# The kingdom keeps building during a tour. If the overview
+		# changed, fly from the planned landing to the new framing.
+		var landing: Array = route.back()
 		act("home")
+		if landing[0]!=focus or landing[1]!=yaw or landing[2]!=zoom or landing[3]!=pitch:
+			focus = landing[0]
+			yaw = landing[1]
+			zoom = landing[2]
+			pitch = landing[3]
+			update_camera()
+			fly_to(0)
+			flight.tween_callback(func(): automatic = true)
 		return
 	var a := maxi(0,int(step)-1)
 	var b := int(step)
 	var c := b+1
-	var d := mini(c+1,route.size()-1)
+	# The final tangent is (d-b)/2. Bring it to rest at the overview.
+	var d := c+1 if c+1<route.size() else b
 	var t := fmod(step,1.0)
 	var focus: Vector3 = route[b][0].cubic_interpolate(route[c][0],route[a][0],route[d][0],t)
 	var values := []
