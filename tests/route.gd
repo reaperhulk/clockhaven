@@ -3,6 +3,17 @@ extends SceneTree
 var game
 var elapsed := 0
 var purchases := [[],[]]
+var completions := [[],[]]
+
+func report_completions():
+	for i in 2:
+		var samples: Array = completions[i]
+		var n := samples.size()
+		assert(n==purchases[i].size())
+		samples.sort_custom(func(a,b): return a[0]<b[0])
+		print("Completion tick | ",["workshop","district"][i]," | ",n," builds | p95 ",
+			samples[ceili(n*0.95)-1][0]/1000.0," ms | peak ",samples.back()[0]/1000.0,
+			" ms at ",samples.back()[1])
 
 # Only time press, drag and release. Rendering, waiting for brass and
 # the following simulation step are deliberately outside this interval.
@@ -167,15 +178,21 @@ func run():
 		else:
 			drag(game.bench_source(),game.mount_point(id))
 		assert(s.jobs.has(id))
+		var project: String = s.job_name(id)
 		while not s.jobs.is_empty():
 			var phase: int = s.phase_index(id)
+			var start := Time.get_ticks_usec()
 			advance()
+			var duration := Time.get_ticks_usec()-start
+			if s.jobs.is_empty(): completions[int(id>=4)].append([duration,project])
 			if phase==0 and s.phase_index(id)==1 and s.stage_seconds(id-3,2)<s.stage_seconds(id-3,1):
 				var line = game.island.districts.lines[id-3]
 				drag(line.ports[0],line.ports[1])
 				assert(s.couplings[id-4]==2)
 	assert(s.complete(5) and game.island.cranks.is_empty())
 	# The alternative Bell fitting starts on a later funding tick.
-	if not fit: report_purchases()
+	if not fit:
+		report_purchases()
+		report_completions()
 	print("PASS: world targets from the first wind through the Eternal Sun in ",elapsed," simulated seconds")
 	quit()

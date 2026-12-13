@@ -1093,10 +1093,6 @@ func build_works(root: Node3D, h: float):
 	works_carrier = joint(yoke,Vector3(0,0.14,0.56))
 	works_axles.clear()
 	works_pairs.clear()
-	if works_castings.is_empty():
-		for n in [16,20]:
-			var radius: float = WORKS_PITCH*n
-			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
 	for j in 2:
 		var x := WORKS_DISTANCE*(j-0.5)
 		drum(yoke,Vector3(x,0.07,0.56),0.17,0.14,BRONZE)
@@ -1153,6 +1149,35 @@ func mount_casting(parent: Node3D, mesh: Mesh):
 	part.material_override = metal
 	parent.add_child(part)
 
+# Prepare immutable geometry during world setup, before the first drag.
+# Rewinding changes screw travel per revolution, but keeps the same nut.
+var mill_castings := {}
+var flue_meshes := {}
+const FLUES := [-0.64,0.51]
+const JACK_HUB_HALF := Train.JACK_TEETH.y*WORKS_PITCH*0.21*0.8
+
+func prepare_workshops(lead: float):
+	if mill_castings.is_empty():
+		for n in [Train.MILL_TEETH.x,Train.MILL_TEETH.y]:
+			var radius: float = n*MILL_UNIT
+			mill_castings[n] = castings(radius,n,0.092,COPPER if n==Train.MILL_TEETH.x else BRASS,true,false)
+	if works_castings.is_empty():
+		for n in [16,20]:
+			var radius: float = WORKS_PITCH*n
+			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
+		for x in FLUES: flue_meshes[x] = cast_flue(x)
+	if jack_castings.is_empty():
+		var n := Train.JACK_TEETH.y
+		var r := n*WORKS_PITCH
+		for small in [false,true]:
+			jack_castings.append(cast_wheel(r,n,r*0.21,BRASS,true,true,small,false,Skyport.BORE))
+		envelope_mesh = Skyport.envelope()
+	if lead!=jack_lead or mast_meshes.is_empty():
+		jack_lead = lead
+		mast_meshes.clear()
+		for i in 5:
+			mast_meshes.append(Skyport.sleeve(i,lead,JACK_BASE-JACK_HUB_HALF))
+
 func build_jack(root: Node3D, h: float):
 	var yoke := group(root,UP*(h+1.49))
 	yoke.set_meta("jack",true)
@@ -1162,8 +1187,7 @@ func build_jack(root: Node3D, h: float):
 	for side in [-1,1]:
 		drum(base,offset*side+UP*0.10,0.19,0.14,GOLD)
 	drum(base,offset+UP*0.30,0.046,0.34,BRONZE)
-	var hub_half := Train.JACK_TEETH.y*WORKS_PITCH*0.21*0.8
-	var journal := 0.33-hub_half-0.17
+	var journal := 0.33-JACK_HUB_HALF-0.17
 	drum(base,-offset+UP*(0.17+journal/2),0.15,journal,BRONZE)
 	Batch.bake_upright(base)
 	jack_driver = MeshInstance3D.new()
@@ -1174,9 +1198,6 @@ func build_jack(root: Node3D, h: float):
 		if n==16:
 			register_wheel(wheel,castings(r,n,r*0.21,COPPER,true,true),r)
 		else:
-			if jack_castings.is_empty():
-				for small in [false,true]:
-					jack_castings.append(cast_wheel(r,n,r*0.21,BRASS,true,true,small,false,Skyport.BORE))
 			register_wheel(wheel,jack_castings,r)
 		wheel.material_override = metal
 		wheel.position = (offset if n==16 else -offset)+UP*0.33
@@ -1186,7 +1207,6 @@ func build_jack(root: Node3D, h: float):
 	jack_tubes.clear()
 	for i in 5:
 		var sleeve := group(base,-offset)
-		if i>=mast_meshes.size(): mast_meshes.append(Skyport.sleeve(i,jack_lead,JACK_BASE-hub_half))
 		mount_casting(sleeve,mast_meshes[i])
 		jack_tubes.append(sleeve)
 	ship = group(base,-offset)
@@ -1201,7 +1221,6 @@ func build_jack(root: Node3D, h: float):
 			drum(ship,Vector3(x,-1.22,side*0.338),0.106,0.026,DARK,-1,12).rotation.x = PI/2
 			drum(ship,Vector3(x,-1.22,side*0.355),0.064,0.02,LIT,-1,12).rotation.x = PI/2
 	Batch.bake(ship)
-	if not envelope_mesh: envelope_mesh = Skyport.envelope()
 	mount_casting(ship,envelope_mesh)
 
 func drive_jack(state):
@@ -1283,7 +1302,7 @@ func build_mill_face(root: Node3D, h: float):
 		var speed := train.speeds[Train.MILL_PINION if driver else Train.MILL_WHEEL]
 		gears.append([rotor,speed,phase,false])
 		var part := MeshInstance3D.new()
-		register_wheel(part,castings(r,n,0.092,COPPER if driver else BRASS,true,false),r)
+		register_wheel(part,mill_castings[n],r)
 		part.material_override = metal
 		rotor.add_child(part)
 		var back := 1.105 if driver else 0.815
@@ -1392,7 +1411,7 @@ func workshop(i, level, pos):
 		build_mill_face(root,h)
 		fit_mill_face(h)
 	elif i == 1:
-		for x in [-0.64,0.51]:
+		for x in FLUES:
 			build_flue(root,h,x)
 
 # One hollow casting per stack. The shaft, bands and open lip extend
@@ -1401,6 +1420,9 @@ func workshop(i, level, pos):
 func build_flue(root: Node3D, h: float, x: float):
 	var boot := group(root,Vector3(x,h+0.68,-0.39))
 	boot.set_meta("chimney",true)
+	mount_casting(boot,flue_meshes[x])
+
+func cast_flue(x: float) -> Mesh:
 	var length := 1.54+x/2
 	var m := Metalwork.new(true)
 	var top := 0.0
@@ -1412,7 +1434,7 @@ func build_flue(root: Node3D, h: float, x: float):
 		m.ring(0.144,band[1],top+height/2,height,band[2],16)
 		top += height
 	m.ring(0,0.144,top-0.20,0.02,Color("1a0f15"),16)
-	m.attach(boot,metal)
+	return m.bake()
 
 # Leave the foundation and its revolving collar on the drive. Split
 # finished workshops at the sill and eaves so the cinematic lift cannot
@@ -1656,6 +1678,7 @@ func refresh_plots(state):
 
 func populate(state, changed := -1):
 	motion = state.output_angle
+	if changed<0 or changed==2: prepare_workshops(state.jack_lead())
 	districts.refresh(state, changed >= 0)
 	# Upgrades replace only the altered site. Completed workshops and their
 	# animation clocks stay alive while a neighbouring site is built.
@@ -1671,10 +1694,6 @@ func populate(state, changed := -1):
 	for i in 4:
 		if changed >= 0 and i != changed:
 			continue
-		if i==2:
-			var lead: float = state.jack_lead()
-			if lead!=jack_lead: mast_meshes.clear()
-			jack_lead = lead
 		workshop(i,state.levels[i]+int(state.jobs.has(i)),state.PLOTS[i])
 		if state.jobs.has(i):
 			rising[i] = Assembly.new()

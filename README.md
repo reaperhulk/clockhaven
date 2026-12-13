@@ -286,7 +286,7 @@ for test in bench drive foley choices crank zoom play campaign route rim winder 
 done
 ```
 
-The direct route reports median and p95 time spent handling the three pointer events for each paid purchase. These headless measurements include creating the carriage and attaching workshop parts. Rendering, waiting for brass and the next simulation step are excluded. Compare repeated runs on the same machine.
+The direct route reports median and p95 time spent handling the three pointer events for each paid purchase. These headless measurements include creating the carriage and attaching workshop parts. Rendering, waiting for brass and the next simulation step are excluded. The separate completion figures time the accelerated one-second simulation tick that locks each build in place, including the scene update. They identify the most expensive finish in each group. Neither measurement represents rendered frame time. Compare repeated runs on the same machine.
 
 The clock test checks all four Bell faces at 72 camera angles, including gear contact while hidden and clockwise 12:1 hand motion. It also shifts to overdrive before rewinding, tracks both shafts, compares the last sealed frame before the reset with the first one after it and verifies the next era’s reward.
 

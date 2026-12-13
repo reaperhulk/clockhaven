@@ -187,6 +187,12 @@ func run():
 	site = 2
 	var s = game.state
 	s.muted = true
+	var city = game.island
+	var sleeves: Array = city.mast_meshes.duplicate()
+	var nut: Array = city.jack_castings.duplicate()
+	var balloon: Mesh = city.envelope_mesh
+	assert(sleeves.size()==5 and nut.size()==2 and balloon)
+	assert(city.mill_castings.size()==2 and city.works_castings.size()==2 and city.flue_meshes.size()==2)
 	s.levels = [3,2,1,0]
 	s.projects[0] = 3
 	game.island.populate(s)
@@ -198,6 +204,7 @@ func run():
 	await direct_grip(true)
 	check_stall()
 	s.jobs.clear()
+	assert(city.mast_meshes==sleeves and city.jack_castings==nut and city.envelope_mesh==balloon)
 	# A restored sun changes the lead but leaves the end stops intact.
 	s.suns = 3
 	for level in range(1,5):
@@ -205,6 +212,11 @@ func run():
 		s.engage(2,s.WORK[2])
 		game.island.populate(s)
 		check_castings()
+		assert(city.jack_castings==nut and city.envelope_mesh==balloon)
+		if level==1:
+			for i in 5: assert(city.mast_meshes[i]!=sleeves[i])
+			sleeves = city.mast_meshes.duplicate()
+		else: assert(city.mast_meshes==sleeves)
 		for j in 101:
 			s.jobs[2].left = s.jobs[2].angle*(1-j/100.0)
 			game.island.drive_jack(s)
