@@ -21,12 +21,15 @@ One cancellable plan buys a workshop, upgrade or district lift when the full pri
 
 | Scripted fresh run | Duration |
 | --- | --- |
-| Direct | 15:45 |
-| Extra workshop investment, Cloudspire first | 15:50 |
-| No assistance after starting | 16:20 |
-| Regular spring assistance | 14:28 |
-| Continuous winding at 5 Hz / 60 Hz | 14:14 / 14:11 |
-| Pointer route with disconnections | 16:01 |
+| Direct | 15:56 |
+| Extra workshop investment, Cloudspire first | 15:56 |
+| No assistance after starting | 16:32 |
+| Regular spring assistance | 14:39 |
+| Continuous winding at 5 Hz / 60 Hz | 14:24 / 14:22 |
+| Pointer route with disconnections | 16:11 |
+| Pointer route with a two-second Bell fitting | 16:08 |
+
+The Great Bell costs 3,450 brass. The pointer route with `--fit-bell` allows three seconds to return from Starwatch, then places the drive gear with 2,850 brass and turns the crown through its stop before automatic funding. Players who save longer can still pay immediately.
 
 Reproduce with `tests/campaign.gd` and `tests/route.gd`. The scripts skip human reading time and camera travel. They measure selected strategies, not an optimal solution or a promised human completion time. The next useful human observations are whether the player can predict the effect of reconnecting a heavy load and whether a planned purchase feels safe to leave unattended.
 
@@ -50,10 +53,10 @@ The three `stage_route` checks in `tests/campaign.gd` use the direct route, one 
 
 | Strategy | Initial winding | Saving | Construction | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Keep reduction | 0:06 | 4:37 | 10:10 | 14:53 |
-| Pick the shortest stage | 0:06 | 6:51 | 8:20 | 15:17 |
-| Reduction with maximum hand work while saving | 0:06 | 5:43 | 8:06 | 13:55 |
+| Keep reduction | 0:06 | 4:47 | 10:10 | 15:03 |
+| Pick the shortest stage | 0:06 | 7:02 | 8:21 | 15:29 |
+| Reduction with maximum hand work while saving | 0:06 | 5:57 | 8:02 | 14:05 |
 
-The shorter stages save 110 seconds of construction, but funding takes 134 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 58 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
+The shorter stages save 109 seconds of construction, but funding takes 135 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 58 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
 
-Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:37. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.
+Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:47. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.

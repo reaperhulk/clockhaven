@@ -17,7 +17,7 @@ func run():
 	game.island.populate(s)
 	game.act("home")
 	game._process(3)
-	s.brass = 1540
+	s.brass = s.cost(3)-460
 	var src: Vector2 = game.screen_point(game.bench_source())
 	var dest: Vector2 = game.screen_point(game.mount_point(3))
 	var home: Vector3 = game.focus

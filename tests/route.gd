@@ -42,7 +42,36 @@ func advance():
 	elapsed += 1
 	assert(elapsed < 1500)
 
+# Give the return flight and the player three seconds before placing.
+# Test with the brass earned on this route, without setting up a fixture.
+func crown_fit():
+	var s = game.state
+	for i in 3: advance()
+	var cash: float = s.brass
+	drag(game.bench_source(),game.mount_point(3))
+	assert(s.can_seat(3),"Bell was already paid before hand fitting")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = game.screen_point(game.socket_face(3)+Vector3.BACK*0.44)
+	game._input(click)
+	assert(game.seating==3)
+	for i in range(1,49):
+		var event := InputEventMouseMotion.new()
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT
+		var radius := Vector3.BACK.rotated(Vector3.UP,-4.0*i/48)*0.44
+		event.position = game.screen_point(game.socket_face(3)+radius)
+		game._input(event)
+		click.position = event.position
+		game._process(1.0/24)
+	elapsed += 2
+	click.pressed = false
+	game._input(click)
+	assert(is_equal_approx(s.seated[3],s.seat_limit(3)))
+	print("Bell | ",floori(cash)," brass on return | full two-second stroke before funding")
+
 func run():
+	var fit := "--fit-bell" in OS.get_cmdline_user_args()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -62,7 +91,8 @@ func run():
 			press(game.Districts.location(id-3)+Vector3.UP*0.3,"visit"+str(id-3))
 			settle()
 		var cost = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
-		while s.brass < cost:
+		if fit and id==3: crown_fit()
+		while not s.jobs.has(id) and s.brass < cost:
 			if elapsed%5 == 0: game.act("wind")
 			advance()
 		if id >= 4:
@@ -80,6 +110,8 @@ func run():
 			cash = s.brass
 			drag(line.origin,line.ports[0])
 			assert(s.couplings[id-4]==1 and s.progress(id)==before and s.brass==cash)
+		elif fit and id==3:
+			assert(s.jobs.has(id) and s.progress(id)>=s.SEAT_LIMIT)
 		else:
 			drag(game.bench_source(),game.mount_point(id))
 		assert(s.jobs.has(id))

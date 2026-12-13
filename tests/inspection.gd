@@ -175,6 +175,16 @@ func check_pins():
 	hud.queue_redraw()
 	await RenderingServer.frame_post_draw
 	assert(hud.pins.is_empty())
+	var crown: Vector2 = game.screen_point(game.state.PLOTS[3]+Vector3.UP*5.5)
+	hud.mouse = crown
+	await capture("map-Bell")
+	var rewind: Rect2 = hud.pins["rewind"]
+	assert(not rewind.grow(1200/game.zoom).has_point(crown))
+	for t in [0.25,0.5,0.75,1.0]:
+		hud.mouse = crown.lerp(rewind.get_center(),t)
+		hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		assert(hud.pins.has("rewind") and hud.target(rewind.get_center())=="rewind")
 	hud.mouse = original
 	print("Map pins | five hover paths, shared footer actions and departure")
 

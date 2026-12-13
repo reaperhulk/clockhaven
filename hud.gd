@@ -97,7 +97,7 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 	var x := clampf(p.x-w/2,10,1270-w)
 	var rect := Rect2(x,p.y-51,w,36)
 	var stem := p-Vector2(0,16)
-	if radius>0 and not is_same(id,"rewind"):
+	if radius>0:
 		# Leave the finished landmark visible. Lead outwards unless the
 		# window edge forces the label back towards the map.
 		var side := -1 if p.x<640 else 1
@@ -366,8 +366,13 @@ func world():
 					if i==live and s.workshop_order<0 and not game.placing: continue
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
-					pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true,
-						game.screen_point(s.PLOTS[3]+Vector3.UP*3.5),94.0 if s.complete(5) else 0.0)
+					# The same tower is a working landmark throughout the
+					# outer districts. Keep its hands and roof unobstructed.
+					var bell: Vector3 = s.PLOTS[3]+Vector3.UP*5.25
+					var origin: Vector2 = game.screen_point(bell)
+					var foot: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*1.5)
+					var source := Geometry2D.get_closest_point_to_segment(mouse,foot,origin)
+					pin(bell,"Rewind","rewind",true,source,maxf(32,1150/game.zoom))
 				elif s.available(i):
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)

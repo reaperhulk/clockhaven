@@ -59,6 +59,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tower.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
+          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd -- --fit-bell
           RIM_CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/rim.gd
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
