@@ -77,6 +77,7 @@ CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PA
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/openings.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tour.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/tower.gd
+CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/lighting.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/winder.gd
 CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd -- --reference
 CAPTURE_DIR=/tmp/clockhaven-inspection/castings python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/castings.gd
@@ -84,6 +85,8 @@ RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect
 ```
 
 The `wind-` and `key-` images show each bridge before winding and at full charge. The test traces 24 grip positions per bridge. The two casting runs compare seven views with and without hidden undersides. Each view must match pixel for pixel and submit fewer primitives. Use the same renderer and resolution for both runs.
+
+The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
 
 The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 

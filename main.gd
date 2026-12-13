@@ -10,6 +10,7 @@ var sky := ShaderMaterial.new()
 var backdrop := MeshInstance3D.new()
 var night := 0.0
 var sun := DirectionalLight3D.new()
+var map_light := DirectionalLight3D.new()
 var route := []
 const Districts = preload("res://archipelago.gd")
 var automatic := true
@@ -72,7 +73,11 @@ func _ready():
 	sun.rotation_degrees = Vector3(-53,-38,0)
 	sun.light_color = Color("ffdfad")
 	sun.light_specular = 0.68
-	sun.light_energy = 0.71
+	add_child(map_light)
+	map_light.rotation = sun.rotation
+	map_light.light_color = sun.light_color
+	map_light.light_specular = sun.light_specular
+	update_light()
 	var rim := DirectionalLight3D.new()
 	add_child(rim)
 	rim.rotation_degrees = Vector3(-24,138,0)
@@ -447,13 +452,17 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
 
 func update_light():
-	# Fade out the shadow pass on the distant map, where the machinery
-	# occupies only a few pixels. Preserve full shadows during inspection.
-	sun.shadow_opacity = 1.0-smoothstep(13.8,19.5,zoom)
+	# Compatibility shades the shadow light in an additive pass. Fade
+	# to an aligned unshadowed source before dropping the extra pass.
+	var blend := smoothstep(13.8,19.5,zoom)
+	var energy := 0.71-night*0.21
 	sun.shadow_enabled = zoom < 19.5
-	# Compatibility renders shadowed directional light in an additive
-	# pass. Match its apparent brightness when switching to single-pass light.
-	sun.light_energy = (0.71-night*0.21)*(1.0 if sun.shadow_enabled else 2.85)
+	sun.visible = sun.shadow_enabled
+	# The additive contribution is gamma encoded independently. A
+	# linear energy fade produces a visible bright band at mid zoom.
+	sun.light_energy = energy*pow(1.0-blend,2.2)
+	map_light.visible = zoom > 13.8
+	map_light.light_energy = energy*2.85*blend
 
 func screen_point(world: Vector3) -> Vector2:
 	return camera.unproject_position(world)
