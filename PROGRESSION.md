@@ -56,7 +56,9 @@ These isolated lifts start from rest with the spring empty. For each row, `tests
 
 ## Time versus production
 
-The main shaft earns brass per revolution. Overdrive can finish a light stage sooner while leaving fewer main shaft turns to fund the next lift. The gear badges show both consequences. The brass estimate counts gross production until the next load change or completion. It assumes no further input.
+The main shaft earns brass per revolution. Overdrive can finish a light stage sooner while leaving fewer main shaft turns to fund the next lift. The badges show the time and mean brass rate until the next load change or completion. The drag preview compares both gear pairs over the shorter of those times. It includes brass spent by automatic orders and assumes no further input.
+
+The footer calls out a quicker local ratio when it saves at least two seconds and 10% of the current stage time. A pair that will stall at the next load change gets a warning instead. These thresholds affect hints only. Both pairs stay available. Run `godot --headless -s tests/choices.gd` to check both main ratios and both local pairs on every district project against 60 Hz simulation.
 
 The three `stage_route` checks in `tests/campaign.gd` use the direct route, one initial turn over six seconds, assistance every five seconds and one-second steps. All buy the next project immediately when funded. The quick route compares completion times on first fitting and at each load change.
 

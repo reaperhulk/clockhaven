@@ -202,6 +202,7 @@ var winding_hub := 0
 var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var releasing := false
+var spare_pair := 0
 var pointer := Vector2.ZERO
 var holding_knob := false
 var placing := false
@@ -617,6 +618,7 @@ func abort_drag():
 	ratchet_slack = 0.0
 	pulling_paddle = false
 	releasing = false
+	spare_pair = 0
 	connected_drag = 0
 	placing = false
 	rest_time = 0.0
@@ -1149,6 +1151,11 @@ func _process(delta):
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
+	if connected_drag and spare_pair:
+		var line = island.districts.lines[connected_drag]
+		var hub := screen_point(line.origin)
+		var span := maxf(start.distance_to(hub),1.0)
+		line.approach(spare_pair,1.0-pointer.distance_to(hub)/span)
 	if placing and not state.starting():
 		var site := mount_at(pointer)
 		if site!=3: carry_gear(site,pointer,delta)
@@ -1459,7 +1466,9 @@ func _input(event):
 							dragging = false
 							return
 						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
-						if releasing or start.distance_to(hub)<maxf(30,405/zoom):
+						var at_hub := start.distance_to(hub)<maxf(30,405/zoom)
+						spare_pair = slot if not releasing and not at_hub else 0
+						if slot or at_hub:
 							connected_drag = region
 							update_drag(start)
 							return
@@ -1483,11 +1492,16 @@ func _input(event):
 				if connected_drag:
 					var slot := port_at(event.position)
 					var hub := screen_point(island.districts.lines[region].origin)
-					var detach: bool = releasing and event.position.distance_to(hub)<maxf(32,445/zoom)
+					var docked: bool = event.position.distance_to(hub)<maxf(32,445/zoom)
+					var detach: bool = releasing and docked
+					var spare := spare_pair
 					var tap: bool = event.position.distance_to(start) < 8
 					abort_drag()
-					if detach: uncouple()
+					if detach and not tap: uncouple()
 					elif tap and start.distance_to(hub)>30 and (slot==0 or hud.world_hit(start)=="visit0"): fly_to(0)
+					elif tap: hud.notify("Drag between the gear pair and the glowing hub")
+					elif spare:
+						if docked: build_project(state.projects[region-1],spare)
 					elif slot: build_project(state.projects[region-1],slot)
 					else: hud.notify("Drag the glowing hub to a gear pair")
 					return

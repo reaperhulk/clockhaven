@@ -590,18 +590,58 @@ func funding_seconds(fast: bool) -> float:
 
 # Forecast the two alternatives on independent copies. For an unfunded
 # lift, quote construction time assuming a start now, excluding saving.
-func stage_quote(region: int, slot: int) -> StageQuote:
-	var forecast := StageQuote.new()
+func stage_trial(region: int, slot: int):
 	var trial = simulation_copy()
 	var id := region+3
 	if jobs.has(id):
-		if not trial.fit(region,slot): return forecast
+		if not trial.fit(region,slot): return null
 	else:
 		var price: int = PROJECT_COSTS[region-1][projects[region-1]]
+		# An unfunded drop replaces the old plan. A paid drop leaves
+		# another district's queued order free to load the motor.
+		if brass<price: trial.cancel_order()
 		trial.brass = maxf(brass,price)
-		if not trial.invest(region,projects[region-1],slot): return forecast
-	forecast.minted = trial._integrate(28800.0,id,forecast)
+		if not trial.invest(region,projects[region-1],slot): return null
+	return trial
+
+func stage_quote(region: int, slot: int) -> StageQuote:
+	var forecast := StageQuote.new()
+	var trial = stage_trial(region,slot)
+	if trial: forecast.minted = trial._integrate(28800.0,region+3,forecast)
 	return forecast
+
+# Sample the slower train again at the instant the faster one reaches
+# its cam. Comparing final totals rewards a pair just for taking longer.
+class Comparison:
+	var times := Vector2(INF,INF)
+	var totals := Vector2.ZERO
+	var common := Vector2.ZERO
+	var next_stall := [false,false]
+
+func compare_pairs(region: int) -> Comparison:
+	var result := Comparison.new()
+	for i in 2:
+		var fork = stage_trial(region,i+1)
+		if not fork: continue
+		var id := region+3
+		var two_stages: bool = fork.changing_load(id) and fork.phase_index(id)==0
+		var option := StageQuote.new()
+		option.minted = fork._integrate(28800.0,id,option)
+		# The first cam may run under spring assist while the heavier
+		# second cam stalls after the reserve runs out.
+		if two_stages and is_finite(option.seconds):
+			var next := StageQuote.new()
+			fork._integrate(28800.0,id,next)
+			result.next_stall[i] = not is_finite(next.seconds)
+		result.times[i] = option.seconds
+		result.totals[i] = option.minted
+	result.common = result.totals
+	var first := minf(result.times.x,result.times.y)
+	if is_finite(first) and result.times.x!=result.times.y:
+		var slower := int(result.times.y>result.times.x)
+		var trial = stage_trial(region,slower+1)
+		if trial: result.common[slower] = trial.advance(first)
+	return result
 
 func advance(seconds: float) -> float:
 	return _integrate(seconds,-1)

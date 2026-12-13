@@ -27,6 +27,8 @@ var quote_age := INF
 var quote_key := []
 var quote := Vector2.ZERO
 var minted := Vector2.ZERO
+var common := Vector2.ZERO
+var next_stall := [false,false]
 
 func notify(s):
 	message = s
@@ -57,7 +59,14 @@ func world_hit(p):
 	if game.region and not s.complete(game.region):
 		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
 			return "hub"
-		if not game.ledger and game.port_at(p):
+		var slot: int = game.port_at(p)
+		if not game.ledger and slot:
+			# A visible wheel takes priority over the walkway below it.
+			var line = game.island.districts.lines[game.region]
+			for j in 2:
+				var center: Vector2 = game.screen_point(line.wheels[slot-1][j].position)
+				var offset: Vector2 = (p-center)/Vector2(1,game.view_sine)
+				if offset.length()<=0.019*s.LOCAL[slot-1][j]*800/game.zoom: return "pair"
 			# A tap on the walkway still goes home even when the projected
 			# hit target of an input pinion overlaps the bridge.
 			var bridge: PackedVector3Array = game.Districts.bridge_ends(game.Districts.location(game.region))
@@ -362,6 +371,24 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> R
 		if Rect2(8,106,1264,597).encloses(rect): return rect
 	return Rect2()
 
+const PAIRS = ["Reduction","Overdrive"]
+
+func tradeoff(slot: int) -> String:
+	var a := slot-1
+	var b := 1-a
+	if not is_finite(quote[a]): return "Not enough torque   •   This stage will stall"
+	if not is_finite(quote[b]): return "Enough torque   •   The other pair stalls"
+	var gain := quote[b]-quote[a]
+	var extra := roundf(common[a]-common[b])
+	var duration := minf(quote.x,quote.y)
+	var speed := "Same time" if absf(gain)<0.05 else "%.1f s %s" % [absf(gain),"faster" if gain>0 else "slower"]
+	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
+	return "%s   •   %s in %.1f s" % [speed,income,duration]
+
+func significant(slot: int) -> bool:
+	var saving := quote[2-slot]-quote[slot-1]
+	return is_finite(quote[slot-1]) and (not is_finite(quote[2-slot]) or (saving>=2.0 and saving>=quote[2-slot]*0.1))
+
 func fittings(s, times: Vector2):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
@@ -379,16 +406,23 @@ func fittings(s, times: Vector2):
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 		clockwise_arrow(center,0.74*800/game.zoom+7,-1.76)
-	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
+	var candidate: int = game.spare_pair if game.spare_pair else (game.port_at(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
-		# Trace intent without moving the powered shaft before release.
-		var start: Vector2 = game.start if game.releasing else source
+		# The idle pressure plate follows the pull. Torque transfers on release.
+		var start: Vector2 = game.start if game.releasing or game.spare_pair else source
 		var end: Vector2 = game.pointer
-		if game.releasing and end.distance_to(source)<maxf(32,445/game.zoom): end = source
+		if game.releasing or game.spare_pair:
+			var docked: bool = end.distance_to(source)<maxf(32,445/game.zoom)
+			draw_circle(source,30,INK,false,6,true)
+			draw_circle(source,30,MINT if docked else GOLD,false,3,true)
+			if docked: end = source
 		if start.distance_to(end)>4:
 			draw_line(start,end,INK,6,true)
 			draw_dashed_line(start,end,MINT,3,7,true,true)
 			ring(end,8,MINT)
+			if game.spare_pair:
+				draw_circle(end,16,INK,false,7,true)
+				draw_circle(end,16,GOLD,false,4,true)
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
@@ -419,7 +453,12 @@ func fittings(s, times: Vector2):
 			label(x,y+60,"Shift drive  [X]" if s.drive else "Reduce load",14,WHITE,false,142)
 			continue
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
-		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
+		if next_stall[i]:
+			label(x,y+60,spec[5]+" stalls",14,GOLD,false,142)
+			continue
+		var rate := minted[i]/maxf(times[i],0.000001)
+		var rate_text: String = amount(roundf(rate)) if rate>=100 else "%.1f" % rate
+		label(x,y+60,"≈ %s brass/s" % rate_text,14,GOLD,false,142)
 
 	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
@@ -495,12 +534,14 @@ func stages(s, region: int):
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
 	var key := [region,s.projects[region-1],s.couplings[region-1],s.drive,
-		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag()]
+		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),
+		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
-		for i in 2:
-			var option = s.stage_quote(region,i+1)
-			quote[i] = option.seconds
-			minted[i] = roundf(option.minted)
+		var comparison = s.compare_pairs(region)
+		quote = comparison.times
+		minted = comparison.totals
+		common = comparison.common
+		next_stall = comparison.next_stall
 		if region==s.order:
 			funding = Vector2(s.funding_seconds(s.drive),s.funding_seconds(not s.drive))
 		quote_key = key
@@ -663,7 +704,7 @@ func world():
 			fittings(s,times)
 	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
-	if timer > 0 and not (game.region and s.changing_load(game.region+3)):
+	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
 		if area.has_area():
 			panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,GOLD,17)
@@ -794,7 +835,7 @@ func world():
 				if k==2: extra = "+3 N·m drive"
 				if k==4 and s.projects[k]==3: extra = "Earn a sun on rewind"
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
-				help = verb+" by dragging hub to gears"
+				help = verb+" by dragging a gear pair to the hub"
 				if extra: help = extra+"   •   "+help
 		else:
 			if not s.couplings[k]:
@@ -802,16 +843,15 @@ func world():
 				help = "Turn rim clockwise to %d%%   •   Refit to resume" % stop if game.rim_ready() else "Drag from the hub to restart"
 			else:
 				var active: int = s.couplings[k]
-				var saving: float = times[active-1]-times[2-active]
-				var scope := "This stage" if s.changing_load(k+4) else "This lift"
-				var hint := "Drag to hub for hand lift" if s.progress(k+4)<s.HAND_LIMIT else "Drag back to the hub to pause"
-				var extra: float = minted[2-active]-minted[active-1]
-				if is_finite(saving) and saving>=0.3 and absf(extra)>=1.0:
-					hint = "Drag to shift   •   %.1f s faster, %s %s brass" % [saving,
-						amount(absf(extra)),"more" if extra>0 else "less"]
-				help = scope+"   •   "+hint
-				if (saving<0.3 or game.on_key(mouse)) and s.accepts_wind():
+				var other := 3-active
+				if significant(other) and not next_stall[other-1] and not game.on_key(mouse):
+					help = PAIRS[other-1]+"   •   "+tradeoff(other)
+				elif next_stall[active-1] and not next_stall[other-1] and is_finite(times[other-1]):
+					help = "Fit "+PAIRS[other-1]+" before the next stage to avoid a stall"
+				elif s.accepts_wind():
 					help = "Turn the hub ring clockwise to wind   •   Drag center to shift"
+				else:
+					help = "Drag a gear pair to the hub to shift or pause"
 
 		# A close-up of the rim can put the hub under the status bar.
 		if not game.connected_drag and s.order!=game.region and not (game.flight and game.flight.is_running()) and not hub_in_view():
@@ -876,6 +916,26 @@ func world():
 		var warning := stall_warning(s,game.region)
 		goal = warning[0]
 		help = warning[1]
+	if game.connected_drag:
+		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
+		var docked: bool = game.pointer.distance_to(hub)<maxf(32,445/game.zoom)
+		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
+		if game.releasing and docked:
+			goal = "Release to cancel plan" if s.order==game.region else "Release to open clutch"
+			help = "Move away from the hub to keep the connection"
+		elif option:
+			var action := "Drag to hub" if game.spare_pair and not docked else "Release to fit"
+			if not s.jobs.has(game.region+3):
+				var price: int = s.PROJECT_COSTS[game.region-1][s.projects[game.region-1]]
+				if not game.spare_pair or docked:
+					action = "Release to build" if s.brass>=price else "Release to plan"
+					if s.brass<price and s.planned_job()>=0 and game.region!=s.order: action = "Replace plan"
+				action += "  ·  %d brass" % price
+			goal = PAIRS[option-1]+"   •   "+action
+			help = tradeoff(option)
+		else:
+			goal = "Choose a gear pair"
+			help = "Drag onto either wheel to compare the drive"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
 	var options := [1,2]

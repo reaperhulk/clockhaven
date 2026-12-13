@@ -171,6 +171,13 @@ func build_shaft(c, bearing: Vector3, slot: int):
 	c.box(sleeve,Vector3(0,0.115,-0.25),Vector3(0.035,0.018,0.13),paint)
 	Batch.bake(sleeve)
 
+# The hand can take up the play in an open clutch. Only a committed
+# coupling may bring the faces together or drive the output wheel.
+func approach(slot: int, fraction: float):
+	var plate: Node3D = shafts[slot-1]
+	if plate.position.z<0:
+		plate.position.z = lerpf(-GAP,-0.035,clampf(fraction,0,1))
+
 func tick(angle: float, turns: Array, selected: int, planned := 0):
 	for j in 2:
 		var theta: float = turns[j]*State.gearing(j+1)

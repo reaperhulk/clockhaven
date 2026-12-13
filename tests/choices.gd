@@ -1,0 +1,136 @@
+extends "res://tests/rim.gd"
+## Exercise the clutch from the spare pair as well as from the hub.
+var gallery := OS.get_environment("CAPTURE_DIR")
+
+func photo(name: String):
+	if not gallery: return
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(gallery.path_join(name+".png"))==OK)
+
+# Compare both forks at the faster fork's handoff, stepping the live
+# motor through reserve expiry and another lift on the same shaft.
+func compare():
+	var checked := 0
+	var worst := 0.0
+	for site in range(1,6):
+		for project in game.state.LIFTS[site-1].size():
+			for fast in [false,true]:
+				var s = preload("res://kingdom.gd").new()
+				s.levels = [3,2,3,1]
+				s.projects = [3,3,4,4,0]
+				s.projects[site-1] = project
+				s.brass = 150000
+				s.shift(fast)
+				if site==3:
+					s.projects[3] = 0
+					assert(s.invest(4,0,1))
+				s.reserve = 1.8
+				assert(s.invest(site,project,1))
+				var estimates = s.compare_pairs(site)
+				assert(s.reserve==1.8 and s.couplings[site-1]==1)
+				var window := minf(estimates.times.x,estimates.times.y)
+				assert(is_finite(window))
+				for i in 2:
+					var fork = s.simulation_copy()
+					assert(fork.fit(site,i+1))
+					var gross := 0.0
+					var remaining := window
+					while remaining>0:
+						var dt := minf(remaining,1.0/60)
+						gross += fork.advance(dt)
+						remaining -= dt
+					worst = maxf(worst,absf(gross-estimates.common[i]))
+					checked += 1
+	print("Equal-time mint comparisons ",checked," | worst brass deviation ",worst)
+	assert(checked==72 and worst<0.02)
+
+func run():
+	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	compare()
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [0,0,0,0,0]
+	s.brass = 90000
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	for site in range(1,6):
+		if site==5:
+			s.projects[2] = 4
+			s.projects[3] = 4
+			game.island.populate(s)
+		game.fly_to(site)
+		settle()
+		game._process(0.1)
+		var line = game.island.districts.lines[site]
+		var hub: Vector2 = game.screen_point(line.origin)
+		var left: Vector2 = game.screen_point(line.ports[0])
+		var right: Vector2 = game.screen_point(line.ports[1])
+		var funds: float = s.brass
+		assert(game.hud.world_hit(left)=="pair" and game.hud.world_hit(right)=="pair")
+		button(left,true)
+		assert(game.spare_pair==1)
+		button(left,false)
+		assert(not s.jobs.has(site+3) and game.region==site)
+		button(left,true)
+		move(Vector2(700,310))
+		button(Vector2(700,310),false)
+		assert(not s.jobs.has(site+3) and s.brass==funds)
+		button(left,true)
+		move(left.lerp(hub,0.38))
+		game._process(0)
+		var halfway: float = line.shafts[0].position.z
+		assert(halfway>-line.GAP and halfway<-0.035)
+		var still: float = line.wheels[0][0].rotation.y
+		if site==1: await photo("grab")
+		move(hub)
+		game._process(0)
+		assert(line.shafts[0].position.z>halfway and line.shafts[0].position.z<0)
+		assert(line.wheels[0][0].rotation.y==still)
+		if site==1: await photo("price")
+		assert(s.brass==funds and not s.jobs.has(site+3))
+		button(hub,false)
+		assert(s.jobs.has(site+3) and s.couplings[site-1]==1)
+		game._process(0.5)
+		assert(line.shafts[0].position.z==0)
+		button(right,true)
+		move(hub)
+		if site==1: await photo("shift")
+		assert(s.couplings[site-1]==1)
+		button(hub,false)
+		assert(s.couplings[site-1]==2)
+		game._process(0.25)
+		if site==1: await photo("running")
+		button(left,true)
+		move(hub)
+		game._process(100)
+		assert(not game.connected_drag and not game.spare_pair)
+		button(hub,false)
+		assert(s.projects[site-1]==1 and not s.jobs.has(site+3))
+	s.projects[4] = 3
+	s.shift(true)
+	s.reserve = 0
+	game.island.populate(s)
+	game.fly_to(5)
+	settle()
+	game._process(0.1)
+	var forecast = s.compare_pairs(5)
+	print("Meridian ",forecast.times," next stall ",forecast.next_stall)
+	assert(is_finite(forecast.times.y) and forecast.next_stall==[false,true])
+	await photo("warning")
+	assert(s.invest(5,3,2))
+	game.island.sync_sections(s)
+	game._process(120)
+	assert(s.overloaded() and s.speed==0 and s.phase_index(8)==1)
+	assert(is_inf(s.compare_pairs(5).times.y))
+	await photo("stall")
+	print("PASS: clutch pickup, cancel, release and finish while held across five districts")
+	game.free()
+	quit()
