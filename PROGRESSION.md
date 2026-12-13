@@ -60,3 +60,9 @@ The three `stage_route` checks in `tests/campaign.gd` use the direct route, one 
 The shorter stages save 109 seconds of construction, but funding takes 135 seconds longer. The hand route assumes immediate turning to the stop on every unfunded plan. It saves 58 seconds overall. Its saving column includes time available to work the shaft or rim. Its longest wait is 27 seconds at the windmill. Different orders, parallel lifts or another spring cadence change the tradeoff.
 
 Compared with 0.8.5, the revised prices and longer drum travel cut total saving time on the reduction route from 6:15 to 4:47. The longest single wait fell from 29 to 24 seconds. The next playtest should check whether the player notices the handoff and finds the longer powered stages engaging.
+
+## Combined assists
+
+Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 16 rows in the CI inspection artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
+
+The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 12:44 with 43 shifts and 18 hand fittings, compared with 16:23 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
