@@ -19,6 +19,7 @@ const OUTER = [Vector3(-11.36,0.64,5.54),Vector3(11.36,0.64,5.54),Vector3(0,0.64
 const State = preload("res://kingdom.gd")
 const Assembly = preload("res://assembly.gd")
 var lifts := {}
+var drives := {}
 var docks := {}
 var outer := preload("res://outer.gd").new()
 var hinges := []
@@ -41,6 +42,7 @@ const PIN_DISTANCE := 44*SOCKET_PITCH
 const HUB_DROP := 0.12+1.5*32*SOCKET_PITCH*0.21
 const PIN_DROP := 0.12+1.5*12*SOCKET_PITCH*0.21
 const FACE := 0.094
+const TERRACE_Y := 0.095
 const RACE_TEETH := 144
 const PINION_TEETH := 18
 const HUB_DISTANCE := 6.04
@@ -270,6 +272,8 @@ func prepare():
 		lifts[region] = []
 		if region <= 2: platform(dock,-1 if region == 1 else 1,region)
 		else: outer.build(self,dock,region)
+		drives[region] = preload("res://dock_drive.gd").new()
+		drives[region].build(self,dock,region)
 		# A keyed central wheel and three pinions are visible inside
 		# the first ring of houses. They retract before the tower rises.
 		var hub = joint(dock,UP*0.24)
@@ -330,6 +334,7 @@ func refresh(state, animate: bool):
 		pinions.clear()
 		sockets.clear()
 		lifts.clear()
+		drives.clear()
 		stage = -1
 	if stage == -1: prepare()
 	if stage != next:
@@ -384,26 +389,22 @@ func platform(base, side, region):
 	city.drum(dock,-UP*1.2,1.04,0.14,GOLD,-1,32)
 	city.drum(dock,-UP*0.855,1.08,0.55,paint,1.93,32)
 	outer.drive_well(self,dock,region,paint)
-	var skirt = spin(dock,-UP*0.27,UP,-12.0/52)
-	var wheel := Metal.new(true)
-	wheel.rim(2.08,52,0.16,city.BRASS)
-	wheel.attach(skirt,city.metal)
 	dock = tier(base,region)
 	for i in 16:
 		var angle := TAU*i/16
-		var p: Vector3 = city.ring_point(angle,1.62)
+		var p: Vector3 = city.ring_point(angle,1.62,TERRACE_Y)
 		var block = row(dock,p,i,16)
 		block.rotation.y = angle
-		var h := 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
+		var h := 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56-TERRACE_Y
 		city.box(block,UP*h/2,Vector3(0.49,h,0.52),"6a4740")
-		city.drum(block,UP*(h+0.23),0.375,0.47,paint,0.07,4).rotation.y = PI/4
+		city.drum(block,UP*(h+0.235),0.375,0.47,paint,0.07,4).rotation.y = PI/4
 		for x in [-0.124,0.124]:
 			city.box(block,Vector3(x,h-0.23,0.269),Vector3(0.069,0.21,0.02),LIGHT)
 
 	for i in 8:
-		var pendant = row(dock,city.ring_point(i*PI/4,1.41,-0.305),i,8)
-		city.drum(pendant,-UP*0.375,0.09,0.75,GOLD,-1,6)
-		city.drum(pendant,-UP*0.945,0.088,0.48,LIGHT if side<0 else AZURE,0.005,6)
+		var pendant = row(dock,city.ring_point(i*PI/4,2.005,-0.58),i,8)
+		city.drum(pendant,-UP*0.23,0.065,0.46,GOLD,-1,6)
+		city.drum(pendant,-UP*0.70,0.005,0.48,LIGHT if side<0 else AZURE,0.064,6)
 	dock = tier(base,region)
 	for i in range(1,16,2):
 		var p: Vector3 = city.ring_point(TAU*i/16,1.62)

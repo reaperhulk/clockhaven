@@ -83,8 +83,18 @@ func run():
 	phase = core.rotation.y
 	game._process(2)
 	assert(s.progress(4)==position and core.rotation.y!=phase)
+	var dock = game.island.districts.drives[1]
+	var start_pin: Vector3 = dock.pinion.basis.z
+	var start_rim: Vector3 = dock.rim.basis.z
+	var motor: float = s.output_angle
+	var hand: float = s.turn_rim(1,0.75)
+	game._process(0)
+	assert(hand>0 and s.output_angle==motor)
+	assert(absf(start_pin.signed_angle_to(dock.pinion.basis.z,Vector3.UP)-hand)<0.00001)
+	assert(absf(start_rim.signed_angle_to(dock.rim.basis.z,Vector3.UP)+hand*12/52)<0.00001)
 	check_lanes()
 	check_full_stall()
+	check_dock_trains()
 	print("PASS: six live meshes | peak phase ",error," rad | stall, restart, clutch and worm reduction")
 	quit()
 
@@ -193,3 +203,45 @@ func check_lanes():
 			var expected: Vector3 = city.ring_point(s.output_angle/8+PI*j,map.LANE_RADIUS)
 			assert(pos.distance_to(expected)<0.00001)
 	print("Sky lanes | 101 lift positions, 361 paired vessel positions on the 18:144 race")
+
+# Measure motion on rendered joints after a real stall, restart, clutch
+# release and ratio change. The shaft turns about local Z, the gears
+# about Y. Read the basis so an Euler wrap cannot mask a skipped tooth.
+func check_dock_trains():
+	var s = game.state
+	var drives: Dictionary = game.island.districts.drives
+	var worst := 0.0
+	var offsets := {}
+	var travel := {}
+	for id in drives:
+		var d = drives[id]
+		offsets[id] = (d.pinion.global_position-d.rim.global_position)
+		travel[id] = 0.0
+	for frame in 180:
+		if frame==35: assert(s.uncouple(5))
+		if frame==85: assert(s.fit(5,1))
+		var before := {}
+		for id in drives:
+			var d = drives[id]
+			before[id] = [s.shafts[id-1],d.rod.basis.x,d.pinion.basis.z,d.rim.basis.z]
+		game._process(1.0/[30,60,144][frame%3])
+		for id in drives:
+			var d = drives[id]
+			var prev: Array = before[id]
+			var delta: float = s.shafts[id-1]-prev[0]
+			if id==5 and frame>=35 and frame<85: assert(delta==0)
+			travel[id] += delta
+			var rod: float = prev[1].signed_angle_to(d.rod.basis.x,Vector3.BACK)
+			var pin: float = prev[2].signed_angle_to(d.pinion.basis.z,Vector3.UP)
+			var rim: float = prev[3].signed_angle_to(d.rim.basis.z,Vector3.UP)
+			assert(absf(rod+delta)<0.00001 and absf(pin-delta)<0.00001)
+			assert(absf(rim+delta*12/d.teeth)<0.00001)
+			var line: Vector3 = d.pinion.global_position-d.rim.global_position
+			assert(line.is_equal_approx(offsets[id]) and absf(line.y)<0.00001)
+			assert(absf(line.length()-d.pitch*(1+12.0/d.teeth))<0.00001)
+			var a := atan2(line.x,line.z)
+			var phase: float = d.teeth*(a-d.rim.global_rotation.y)+12*(a+PI-d.pinion.global_rotation.y)
+			worst = maxf(worst,absf(angle_difference(phase,PI)))
+	for distance in travel.values(): assert(distance>0.2)
+	assert(worst<0.0001)
+	print("Five dock drives | 900 samples | max contact error ",worst," rad")

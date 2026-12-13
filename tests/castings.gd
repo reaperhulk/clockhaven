@@ -92,6 +92,13 @@ func gallery():
 	await shot("meridian")
 	game._process(0.7)
 	await shot("turning")
+	for id in [1,3]:
+		var drive = game.island.districts.drives[id]
+		game.yaw = drive.DIRECTIONS[id-1]-0.27
+		game.pitch = 0.45
+		game.zoom = 2.8
+		game.focus = drive.pinion.global_position
+		await shot("dock-%d"%id)
 	game.free()
 
 func run():

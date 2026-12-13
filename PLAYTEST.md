@@ -1,6 +1,9 @@
-# Clockhaven 0.11.13 playtest
+# Clockhaven 0.11.14 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**District drives.** Before the first Sunwheel lift reaches 25%, press **0** to disconnect. Orbit low and find the copper pinion below the platform. Turn the construction rim clockwise. Which parts move? Reconnect the motor and compare the larger ring under Tideforge later.
+
 **Sky lanes.** As Skyport reaches level 3, orbit low and watch the ships unfold beneath the deck. Switch between Speed and Torque. Can you trace what carries the ships around the city?
 
 

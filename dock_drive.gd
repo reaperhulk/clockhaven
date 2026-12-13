@@ -1,0 +1,69 @@
+extends RefCounted
+## A radial takeoff beneath each dock. The bridge's drum is the local
+## input, so a hand stroke and a motor stroke use the same shaft angles.
+const Train = preload("res://drive_train.gd")
+const Metal = preload("res://metalwork.gd")
+const Batch = preload("res://batch.gd")
+const UP = Vector3.UP
+const PIN := 12
+const INNER := 52
+const OUTER := 72
+const FACE := 0.14
+const DROP := 0.425
+const DIRECTIONS := [-PI/8,PI/8,-PI/8,PI/8,3*PI/8]
+
+var rim: Node3D
+var pinion: Node3D
+var rod: Node3D
+var teeth: int
+var pitch: float
+
+func build(map, dock: Node3D, region: int):
+	var c = map.city
+	var inner := region<=2
+	teeth = INNER if inner else OUTER
+	pitch = 2.08 if inner else 2.63
+	var unit := pitch/teeth
+	var distance := (teeth+PIN)*unit
+	var angle: float = DIRECTIONS[region-1]
+	var height := -0.29 if inner else -0.48
+	# Equal bevel pairs at the center and beneath the outboard journal.
+	# Use the same tooth counts for shaft speeds and machined surfaces.
+	var path := Train.new()
+	var radial := path.mesh(Train.MOTOR,16,16)
+	var driver := path.mesh(radial,16,16)
+	var driven := path.mesh(driver,PIN,teeth)
+	rim = map.spin(dock,UP*height,UP,path.speeds[driven])
+	var ring := Metal.new(true)
+	ring.rim(pitch,teeth,FACE,c.BRASS,true)
+	ring.bar(0,pitch-3.5*unit,pitch-2.6*unit,0.14,FACE/2+0.004,0.008,Color("62fafa"))
+	ring.attach(rim,c.metal)
+	# A thrust lip carries the narrow land below the roots. Its edge
+	# stops short of the pinion tip even with polygonal bore facets.
+	var seat := Metal.new(true)
+	var bore := pitch-3.65*unit
+	var base := 1.86 if inner else 1.78
+	seat.ring(base,bore+0.01,height-FACE/2-0.0225,0.045,c.EDGE,teeth)
+	seat.ring(base,bore-0.015,height,FACE,c.INK,teeth,Metal.SEATED)
+	seat.attach(dock,c.metal)
+	var axis: Vector3 = c.ring_point(angle,distance,height)
+	var phase: float = c.mesh_phase(angle,0,teeth,PIN)
+	pinion = c.gear(dock,axis,unit*PIN,PIN,false,path.speeds[driver],phase,c.COPPER,true)
+	c.gears.back().append(region-1)
+
+	# Turn the radial shaft inside a stationary pair of bearing housings.
+	var root = c.group(dock,UP*(height-DROP))
+	root.rotation.y = angle
+	var reach := 1.91 if inner else 1.65
+	var length := distance-reach
+	var center := Vector3.BACK*distance
+	c.drum(root,center,0.19,0.27,c.BRONZE,-1,12)
+	c.drum(root,center+UP*0.1555,0.135,0.041,c.GOLD,-1,12)
+	c.drum(root,center-UP*0.15,0.13,0.03,c.GOLD,-1,12)
+	c.drum(root,Vector3.BACK*(reach-0.17),0.162,0.4,c.BRONZE,-1,12).rotation.x = PI/2
+	rod = map.spin(root,Vector3.BACK*reach,Vector3.BACK,path.speeds[radial])
+	c.drum(rod,Vector3.BACK*length/2,0.069,length,c.DARK,-1,10).rotation.x = PI/2
+	for z in [0.095,length-0.255]:
+		c.drum(rod,Vector3.BACK*z,0.102,0.064,c.GOLD,-1,10).rotation.x = PI/2
+	c.box(rod,Vector3(0,0.07,(length-0.16)/2),Vector3(0.028,0.016,length-0.414),c.GOLD)
+	Batch.bake(rod)

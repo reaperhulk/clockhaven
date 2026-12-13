@@ -649,5 +649,59 @@ func run():
 		print("Bridge ",region," clearance ",margin)
 		assert(is_finite(margin) and margin>0.03)
 		check_rim(game.island,region)
+		check_dock_drive(map,region)
 	print("PASS: bridge shafts, hand rims, windmill sails and tidal paddles clear their surroundings")
 	quit()
+
+# Sweep the actual dock castings against the fixed foundation and lift
+# hardware. The mating pair is covered separately by the involute tests.
+func check_dock_drive(map, region: int):
+	var dock: Node3D = map.docks[region]
+	var drive = map.drives[region]
+	var gap := probe(dock,drive.pinion,0.43,drive.rim)
+	assert(gap>RADIAL_MARGIN and is_finite(gap))
+	var frame: Transform3D = drive.rim.global_transform.affine_inverse()
+	var inner := INF
+	var outer := 0.0
+	var half: float = drive.FACE/2
+	for point in drive.rim.get_child(0).mesh.get_faces():
+		var r := Vector2(point.x,point.z).length()
+		inner = minf(inner,r)
+		outer = maxf(outer,r)
+	inner *= cos(PI/(2*drive.teeth))
+	var seated := false
+	for item in dock.find_children("*","MeshInstance3D",true,false):
+		if drive.rim.is_ancestor_of(item) or drive.pinion.is_ancestor_of(item): continue
+		if not item.is_visible_in_tree() or item.mesh is QuadMesh: continue
+		var points: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+		for i in range(0,points.size(),3):
+			var tri := points.slice(i,i+3)
+			if absf(tri[0].y+half)<0.0001 and absf(tri[1].y+half)<0.0001 and absf(tri[2].y+half)<0.0001:
+				var pad := bounds(tri)
+				if pad.x<inner and pad.y>inner: seated = true
+			var poly := cut(cut(tri,half+0.008,true),-half+0.0001,false)
+			if poly.is_empty(): continue
+			var span := bounds(poly)
+			assert(span.y<inner or span.x>outer,str(region," race interference ",item.get_path()," ",poly))
+	assert(seated)
+	# Restrict the shaft sweep to the space between its two journals.
+	# Check that both housings actually meet the shaft on its centerline.
+	var radial: Transform3D = Transform3D(Basis(Vector3.RIGHT,-PI/2),Vector3.ZERO)*drive.rod.global_transform.affine_inverse()
+	var end: Vector3 = radial*drive.pinion.global_position
+	assert(absf(Vector2(end.x,end.z).length()-drive.DROP)<0.00001)
+	var start_contact := false
+	var end_contact := false
+	for item in dock.find_children("*","MeshInstance3D",true,false):
+		if drive.rod.is_ancestor_of(item) or not item.is_visible_in_tree() or item.mesh is QuadMesh: continue
+		var box: AABB = radial*item.global_transform*item.get_aabb()
+		if not box.intersects(AABB(Vector3(-0.11,0,-0.11),Vector3(0.22,end.y,0.22))): continue
+		var points: PackedVector3Array = (radial*item.global_transform)*item.mesh.get_faces()
+		for i in range(0,points.size(),3):
+			var tri := points.slice(i,i+3)
+			var contact = Geometry3D.segment_intersects_triangle(Vector3.ZERO,Vector3.UP*end.y,tri[0],tri[1],tri[2])
+			if contact!=null:
+				if contact.y<0.035: start_contact = true
+				if contact.y>end.y-0.195: end_contact = true
+			var poly := cut(cut(tri,end.y-0.195,true),0.035,false)
+			if not poly.is_empty(): assert(bounds(poly).x>0.105,str(region," shaft interference ",poly))
+	assert(start_contact and end_contact)

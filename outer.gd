@@ -20,17 +20,15 @@ func build(map, dock, region):
 		if region!=5 and tier[0]>-0.7: continue
 		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
 	if region!=5: drive_well(map,dock,region,paint)
-	var crown = map.spin(dock,-UP*0.38,UP,-12.0/72)
 	var rim := Metal.new(true)
-	rim.rim(2.63,72,0.2,c.BRASS)
-	rim.ring(2.34,2.42,0.46,0.045,c.EDGE,96)
+	rim.ring(2.34,2.42,0.0425,0.045,c.EDGE,96)
 	for i in 72:
-		rim.bar(i*TAU/72,2.37,2.54,0.054,0.47,0.045,c.EDGE)
-	rim.attach(crown,c.metal)
+		rim.bar(i*TAU/72,2.418,2.54,0.054,0.0425,0.045,c.EDGE)
+	rim.attach(dock,c.metal)
 	for i in 24:
-		var p = c.ring_point(i*TAU/24,1.97,-0.72)
-		c.drum(dock,p,0.071,0.65,GOLD,-1,6)
-		c.drum(dock,p-UP*0.53,0.011,0.46,ICE if region!=4 else LIGHT,0.074,6)
+		var p = c.ring_point(i*TAU/24,2.09,-0.82)
+		c.drum(dock,p,0.071,0.45,GOLD,-1,6)
+		c.drum(dock,p-UP*0.455,0.011,0.46,ICE if region!=4 else LIGHT,0.074,6)
 	match region:
 		3: forge(map,dock)
 		4: harbor(map,dock)
@@ -43,9 +41,9 @@ func drive_well(map,dock,region: int,paint: String):
 	var seat := Metal.new(true)
 	if region<=2:
 		seat.ring(BORE,2.07,-0.505,0.15,Color(GOLD),32)
-		seat.ring(BORE,2.01,-0.24,0.38,Color(NIGHT),32)
+		seat.ring(BORE,1.89,-0.24,0.38,Color(NIGHT),32)
 		seat.ring(BORE,2.10,0.0,0.10,Color(GOLD),32)
-		seat.ring(BORE,1.95,0.0725,0.045,Color(NIGHT),32)
+		seat.ring(BORE,1.95,map.TERRACE_Y-0.0225,0.045,Color(NIGHT),32)
 	else:
 		seat.ring(0,1.32,-0.78,0.32,Color(NIGHT),48)
 		seat.ring(0,1.345,-0.6,0.04,Color(paint),48)
