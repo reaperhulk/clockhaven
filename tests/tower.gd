@@ -60,7 +60,11 @@ func fit_bell():
 	button(point_on_crown(0),true)
 	move(point_on_crown(0.7))
 	move(point_on_crown(0.4))
-	button(point_on_crown(0.9),false)
+	# Retracing the last 0.3 radians must not advance the crown.
+	move(point_on_crown(0.7))
+	assert(is_equal_approx(s.seated[3],0.7))
+	assert(is_equal_approx(city.bell_insert.rotation.y,-0.7))
+	button(point_on_crown(1.2),false)
 	assert(is_equal_approx(s.seated[3],1.2) and s.brass==0)
 	game.uncouple()
 	assert(s.workshop_order==-1 and is_equal_approx(s.seated[3],1.2))
