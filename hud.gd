@@ -584,8 +584,17 @@ func socket_guide(s, id: int):
 	var powered: bool = s.can_push_roof(id)
 	var first: float = s.jobs[id].angle-s.jobs[id].left if powered else s.seated[id]
 	var last: float = s.jobs[id].angle*s.ROOF_STOP if powered else s.seat_limit(id)
+	var start: float = PI/2+game.yaw+first
+	var sweep := minf(5.4,last-first)
+	if id==1 and s.levels[1]:
+		# Keep the guide on the free side of the copper input. The gold
+		# follower needs its full face visible through every camera orbit.
+		var pair: Array = game.island.works_pairs[s.levels[1]-1]
+		var away: Vector3 = pair[0].global_position-pair[1].global_position
+		sweep = minf(2.7,sweep)
+		start = PI/2+game.yaw-atan2(away.x,away.z)-sweep/2
 	for j in 33:
-		var a: float = PI/2+game.yaw+lerpf(first,minf(first+5.4,last),j/32.0)
+		var a: float = start+sweep*j/32.0
 		arc.append(c+Vector2(cos(a),sin(a)*game.view_sine)*r)
 	if arc[0].distance_to(arc[-1])<3: return
 	draw_polyline(arc,INK,8,true)
