@@ -332,4 +332,4 @@ func meridian(map,dock):
 	Batch.bake(cage)
 	for i in 8:
 		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47),Vector3(1,0,1),0.08*i,0.44+0.08*i)
-		c.spire(spire,Vector3.ZERO,1.34,0.14)
+		c.spire(spire,Vector3.ZERO,1.22,0.14)

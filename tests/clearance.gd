@@ -68,6 +68,36 @@ func check_cradle(layer: Node3D):
 		print("Cradle %.4f %.4f | support gap %.5f" % [inner,outer,clearance])
 		assert(clearance>0.003 and clearance<0.02)
 
+# The eight spires can cross the tooth tips from below even when they
+# clear the outer hand rim. A telescoping post never rises higher or
+# moves closer to the dial than its installed pose.
+func check_zodiac(dock: Node3D, layer: Node3D):
+	var dial := dock.find_child("ZodiacFace",true,false) as Node3D
+	var frame := dock.global_transform.affine_inverse()
+	var outer := 0.0
+	var bottom := INF
+	for part in dial.get_children():
+		for v in (frame*part.global_transform)*part.mesh.get_faces():
+			outer = maxf(outer,Vector2(v.x,v.z).length())
+			bottom = minf(bottom,v.y)
+	var triangles := 0
+	var highest := 0.0
+	var nearest := INF
+	for item in layer.get_children():
+		if not item is MeshInstance3D: continue
+		var faces: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var triangle := faces.slice(i,i+3)
+			# The core and its cage stay above the dial.
+			if minf(triangle[0].y,minf(triangle[1].y,triangle[2].y))>2.5: continue
+			triangles += 1
+			for v in triangle: highest = maxf(highest,v.y)
+			var poly := cut(triangle,bottom-0.025,false)
+			if not poly.is_empty(): nearest = minf(nearest,bounds(poly).x)
+	print("Zodiac lower face %.4f | spire tips %.4f | radial margin %.4f" % [bottom,highest,nearest-outer])
+	assert(triangles>100 and outer>2.3 and highest>1.35)
+	assert(nearest>outer+0.025)
+
 func probe(dock,rotor, min_radius := 1.0) -> float:
 	var outer := 0.0
 	var height := 0.0
@@ -488,6 +518,7 @@ func run():
 		var gap := probe(mill,wheel,0.8)
 		assert(gap>RADIAL_MARGIN and is_finite(gap))
 	check_cradle(game.island.districts.lifts[5][2][0])
+	check_zodiac(game.island.districts.docks[5],game.island.districts.lifts[5][3][0])
 	check_dome(game.island.districts.docks[2])
 	check_crank(game.island)
 	check_barrel(game.island)

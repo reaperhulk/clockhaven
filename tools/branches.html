@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clockhaven • Two districts</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:960px;padding:36px 18px;background:#071523;color:#cedce4;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+header,b{color:#ffcf84}header{font-size:12px;letter-spacing:3px}h1{font:36px Georgia;color:#fff3db;margin:14px 0}strong{color:#7de4d1}
+section{display:flex;gap:12px;flex-wrap:wrap}label,small{color:#aac2d1;font-size:14px}
+select{display:block;margin-top:4px;border:1px solid #356070;border-radius:8px;padding:9px;background:#102a40;color:white;font-size:16px}
+article{border-top:1px solid #356070;margin-top:24px;padding:12px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:8px 5px;text-align:right;border-bottom:1px solid #203746}
+th{position:sticky;top:0;background:#123148;font-weight:500}
+th:first-child,td:first-child{text-align:left;white-space:nowrap}td:first-child{font:16px monospace;letter-spacing:4px}
+main{overflow:auto;max-height:53vh}tr:hover{background:#123148}
+</style>
+<header>CLOCKHAVEN &nbsp; / &nbsp; ROUTE STUDY</header>
+<h1>Building two districts</h1>
+<p>Each letter starts the next project in <strong>Tideforge (T)</strong> or <b>Cloudspire (C)</b>. Compare all 70 orders and see how much time you save by leaving one lift running while you visit the other district.</p>
+<section>
+<label>Workshop route<select id="route"><option>Direct</option><option>Trade</option><option>Early mill</option></select></label>
+<label>Both district drives<select id="pair"><option>Reduction</option><option>Overdrive</option></select></label>
+<label>Compare<select id="scope"><option>First era</option><option>Two districts only</option></select></label>
+<label>Sort by<select id="sort"><option>Fastest parallel</option><option>Fastest serial</option><option>Most time saved</option></select></label>
+</section>
+<article id="summary" aria-live="polite"></article>
+<main><table>
+<thead><tr><th>Build order</th><th>Serial</th><th>Parallel</th><th>Saved</th><th>Both running</th></tr></thead>
+<tbody></tbody></table></main>
+<p><small>840 simulations with six starting winds, automatic lifts and no hand assistance. Placement takes two seconds at the same site or four when switching. The parallel route can leave as soon as a plan is paid for. It still waits for the next site to be free and for both districts to finish before visiting Meridian. Both running measures simultaneous construction. Savings also include overlapping travel and funding. Times use quarter-second simulation steps.</small></p>
+<script>
+const rows = ALL_SCHEDULES
+const [route,pair,scope,sort] = document.querySelectorAll('select')
+function duration(seconds){
+  return Math.floor(seconds/60)+'∶'+(seconds%60).toFixed(2).padStart(5,'0')
+}
+function update(){
+  const j=3+2*scope.selectedIndex
+  const cases=rows.filter(row=>row[0]===route.value && row[1]===pair.value)
+  const score=row=>[row[j+1],row[j],row[j+1]-row[j]][sort.selectedIndex]
+  cases.sort((a,b)=>score(a)-score(b))
+  const best=k=>cases.reduce((a,b)=>a[k]<b[k]?a:b)
+  const order=row=>Array.from(row[2],c=>c==='C'?'<b>C</b>':'<strong>T</strong>').join('')
+  const time=k=>'<strong>'+duration(best(k)[k])+'</strong> ('+best(k)[2]+')'
+  document.querySelector('#summary').innerHTML='Fastest serial '+time(j)+' &nbsp; · &nbsp; Fastest parallel '+time(j+1)
+  document.querySelector('tbody').innerHTML=cases.map(row=>'<tr><td>'+order(row)+'</td><td>'+duration(row[j])+'</td><td>'+duration(row[j+1])+'</td><td>'+(row[j]-row[j+1]).toFixed(2)+' s</td><td>'+row[7].toFixed(2)+' s</td></tr>').join('')
+  document.querySelector('main').scrollTop=0
+}
+document.querySelectorAll('select').forEach(menu=>menu.onchange=update)
+update()
+</script>
+</html>

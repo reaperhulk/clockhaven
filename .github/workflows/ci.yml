@@ -40,6 +40,10 @@ jobs:
           godot --version
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
+          # The order sweep only needs the simulator. Run it alongside the
+          # rendered checks with independent Godot logs and save storage.
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" python3 tools/check_godot.py --expect "PASS: 840" godot --headless --script tests/branches.gd &
+          branches_pid=$!
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/crank.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd
@@ -77,6 +81,8 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
+          wait "$branches_pid"
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/branches.py
       - name: Publish camera checks
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
