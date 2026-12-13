@@ -17,6 +17,7 @@ const ARBOR := COLLAR+2*SITES-1
 const JACK := ARBOR+SITES
 const MILL_PINION := JACK+1
 const MILL_WHEEL := MILL_PINION+1
+const PRESS := MILL_WHEEL+1
 const MILL_TEETH := Vector2i(12,24)
 const JACK_TEETH := Vector2i(16,24)
 
@@ -84,6 +85,7 @@ static func build(fast: bool, slot: int):
 	chain.mesh(ARBOR+2,JACK_TEETH.x,JACK_TEETH.y)
 	chain.mesh(ARBOR,16,16) # 1:1 bevel box
 	chain.mesh(MILL_PINION,MILL_TEETH.x,MILL_TEETH.y)
+	chain.mesh(ARBOR+1,16,16) # cross shaft behind the press
 	return chain
 
 static func idler_teeth(site: int) -> int:

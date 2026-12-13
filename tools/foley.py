@@ -68,3 +68,10 @@ stop = hit(.48, 0, [(112,.65,.073),(241,.36,.045),(498,.29,.032),
 stop += hit(.48, .053, [(92,.48,.074),(288,.2,.035),(856,.17,.021)], .07)
 stop += .28*hit(.48, .092, [(186,.46,.045),(966,.13,.017)], .13)
 write("catch", stop, .205)
+
+# The small die hits a bronze anvil. A short high partial gives the
+# contact a clear onset and the wooden bed absorbs the lower resonance.
+strike = hit(.32, 0, [(165,.64,.049),(347,.41,.032),(717,.27,.021),
+                      (2190,.18,.012),(3642,.055,.008)],.24,.0006)
+strike += hit(.32, .011, [(116,.42,.063),(235,.26,.057),(912,.10,.029)],.08,.002)
+write("press", strike, .135)

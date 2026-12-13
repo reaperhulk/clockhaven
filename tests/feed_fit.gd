@@ -71,6 +71,7 @@ func check_feed(id: int):
 	var closed := 0
 	var count := 0
 	var frames := 0
+	var supported := 0
 	while s.jobs.has(id):
 		frames += 1
 		assert(frames<3000)
@@ -81,6 +82,25 @@ func check_feed(id: int):
 			assert(insert.is_visible_in_tree())
 			assert(insert.to_global(Vector3.UP*peak).y<city.LID_BOTTOM-0.01)
 			closed += 1
+		# Check the sill and the highest roof tier before any hardware
+		# starts opening. The press only deploys on a full-height wall.
+		var height := 0.3
+		var roof_top := 0.0
+		for part in city.sites[id].get_children():
+			if not part.visible: continue
+			if part.has_meta("rise"):
+				var half: float = part.scale.y*part.get_meta("rise")/2
+				assert(absf(part.position.y-half-0.30)<0.00001)
+				height = part.position.y+half
+			elif part.has_meta("tier"):
+				var half: float = part.scale.y*part.mesh.height/2
+				assert(part.position.y-half>=height)
+				roof_top = maxf(roof_top,part.position.y+half)
+		if id==1 and city.press.frame.visible: assert(height>1.63)
+		var yoke: Node3D = city.works_carrier.get_parent() if id==1 else city.jack_nut.get_parent().get_parent()
+		if yoke.visible:
+			assert(absf(roof_top-yoke.position.y)<0.00001)
+			supported += 1
 		var ring: Node3D = city.cranks[id]
 		if shaft.visible and ring.visible:
 			var hoop := ring.get_child(0) as MeshInstance3D
@@ -88,7 +108,7 @@ func check_feed(id: int):
 			smallest = minf(smallest,low-top)
 			assert(low-top>0.01)
 			count += 1
-	assert(closed>=3)
+	assert(closed>=3 and supported>=5)
 	assert(count>100 and s.levels[id]==1)
 
 func run():

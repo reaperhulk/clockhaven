@@ -68,9 +68,9 @@ func sample(travel: float):
 		node.position = part[1] - Vector3.UP * (part[5]*(1.0-t))
 		node.rotation.y = part[2] - part[6]*(1.0-t)
 
-# Extend the first workshop in place. The base of each course stays
+# Extend each workshop in place. The base of each course stays
 # on its support, including when progress jumps across several stages.
-func mill_part(node: Node3D):
+func workshop_part(node: Node3D):
 	if node.has_meta("rise"):
 		stroke(node,0.18,0.54,Vector3(1,0,1))
 		anchored.append([node,node.position,node,Vector3.UP*node.get_meta("rise")/2])
@@ -80,8 +80,14 @@ func mill_part(node: Node3D):
 		var start: float = 0.54+node.get_meta("tier")*0.086
 		stroke(node,start,start+0.12,Vector3.ZERO)
 		anchored.append([node,node.position,node,Vector3.UP*node.mesh.height/2])
+	elif node.has_meta("press"):
+		stroke(node,0.54,0.72,Vector3(1,1,0))
+	elif node.has_meta("chimney"):
+		stroke(node,0.78,0.98,Vector3(1,0,1))
+	elif node.has_meta("jack"):
+		stroke(node,0.84,1.0,Vector3.ZERO)
 	elif node.has_meta("cap"):
-		stroke(node,0.83,0.95,Vector3.ZERO)
+		stroke(node,0.84,0.95,Vector3.ZERO)
 	elif node.has_meta("foot"):
 		stroke(node,0.55,0.66,Vector3.ZERO)
 	elif node.position.y<0.30:
@@ -92,41 +98,17 @@ func mill_part(node: Node3D):
 		stroke(node,0.74,0.90,Vector3.ZERO)
 
 func workshop(root: Node3D, upgrade: bool):
-	var index := 0
 	for node in root.get_children():
-		if node.has_meta("mill"): continue
-		if not upgrade and root.has_meta("gear_mill"):
-			mill_part(node)
-			continue
-		var height: float = node.position.y
-		var start := clampf(height*0.19,0.0,0.66)
-		var drop := minf(height+0.15,1.6)
-		var twist := 0.0
-		if height < 0.5 and node.get_child_count() < 4:
-			start = 0.0
-			twist = PI*0.42
-		elif node.get_child_count() >= 4:
-			# Corner towers and glazed wall panels follow the structural frame.
-			start = (0.53 if height < 0.4 else 0.32)+0.035*(index%4)
-			drop = 0.95
-			index += 1
-		elif height > 1.65:
-			twist = PI*0.25
-		if upgrade:
-			# Installed parts all use the same lift cam. Windows move
-			# half a level, walls grow from their feet and roof parts
-			# follow the top edge at full travel.
-			if node.has_meta("rise"):
-				var span: float = node.get_meta("rise")
-				expanding.append([node,0.16/span])
-				add(node,0,1,0.08,0,true)
-			elif node.has_meta("window"):
-				add(node,0,1,0.08,0,true)
-			elif height>=1.4 and not node.has_meta("joint"):
-				add(node,0,1,0.16,0,true)
-			continue
-		if node.has_meta("jack"):
-			# Deploy from the seated roof as a single aligned assembly.
-			stroke(node,0.89,1.0,Vector3.ZERO)
-		else:
-			add(node,start,minf(1.0,start+0.33),drop,twist)
+		if node.has_meta("mill") or node.name=="Plinth": continue
+		if not upgrade:
+			workshop_part(node)
+		# Installed walls extend from their feet, the windows travel
+		# half a level, and the complete roof rides the same cam.
+		elif node.has_meta("rise"):
+			var span: float = node.get_meta("rise")
+			expanding.append([node,0.16/span])
+			add(node,0,1,0.08,0,true)
+		elif node.has_meta("window"):
+			add(node,0,1,0.08,0,true)
+		elif node.position.y>=1.4 and not node.has_meta("joint"):
+			add(node,0,1,0.16,0,true)

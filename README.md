@@ -43,7 +43,7 @@ Changing resolution or smoothing clears the graph so the readings reflect the ne
 
 ## Sky districts
 
-Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the gold center of the bridge hub to either wheel of a gear pair to power that project. Turn the turquoise ring around the hub clockwise to wind the shared mainspring while the lift runs. The ring follows your hand and the gold center follows the drive. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. You can also pull an idle pair to the hub. Hold it there to compare the two ratios, then release to fit or move away to cancel. Each Sunwheel or Starwatch project adds 15% of base production.
+Build the Brassworks after Gearmill level 2. The front press takes one stroke per output revolution through a 1:1 bevel pair. Watch the turquoise crank pin slide in the horizontal slot. Each time it passes bottom center, the die meets the anvil. Zoom in on the front to hear it. The press reflects the existing continuous Brassworks production rate. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the gold center of the bridge hub to either wheel of a gear pair to power that project. Turn the turquoise ring around the hub clockwise to wind the shared mainspring while the lift runs. The ring follows your hand and the gold center follows the drive. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. You can also pull an idle pair to the hub. Hold it there to compare the two ratios, then release to fit or move away to cancel. Each Sunwheel or Starwatch project adds 15% of base production.
 
 Pick up a gear to reveal the available sockets. Gold rings mark affordable builds and dashed rings mark sites you can plan. The selected ring turns mint. Check the footer for its price and output before releasing. Prices on the map return when you let go.
 
@@ -137,6 +137,14 @@ The well test samples the exposed gears, supporting jacks and extending runners 
 The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
 
 The mill test follows four mill upgrades and four Brassworks gear pairs from hand fitting to automatic engagement. It checks their height, pitch spacing and phase through the entire lift and saves views of the roof at each level.
+
+For an optical and sound check, record the front press at 1280×800. These commands exercise two shifts, an overload and a restart. The Python check follows the pin and measures the impact sounds against the crank angle.
+
+```sh
+capture=$(mktemp -d)
+CAPTURE_DIR="$capture" godot --fixed-fps 30 --write-movie "$capture/press.avi" --script tests/press.gd -- --record
+python3 tools/check_press.py "$capture/press.avi"
+```
 
 The Skyport screw travels 0.40 world units per 16 radians of input in the first era. The 16-to-24 reduction gives a lead of about 0.236 units per revolution. A design load of 32 N reflects 0.8 N·m back to the line shaft while the powered lift is engaged. Restored tackle pairs a longer lead with counterbalance so each upgrade keeps the same torque requirement. The end stop supports the airship when the clutch opens.
 

@@ -1,0 +1,123 @@
+extends SceneTree
+var game
+
+func _initialize():
+	call_deferred("run")
+
+## Sample actual castings at each crank angle. --record uses the same
+## sequence to capture picture and sound with Godot's movie writer.
+const DT := 1.0/30
+var press
+var ram_bottom := INF
+var slot := Vector2(-INF,INF)
+var pin := Vector3.ZERO
+
+func check_geometry():
+	# The enamel end cap is the last few millimeters of the crank.
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for part in press.crank.get_children():
+		for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if v.z<0.4: continue
+			lo = lo.min(v)
+			hi = hi.max(v)
+	assert(lo.is_finite())
+	pin = (lo+hi)/2
+	assert(absf(pin.y+0.18)<0.001 and absf(pin.x)<0.001)
+	for part in press.ram.get_children():
+		for v in part.mesh.get_faces():
+			ram_bottom = minf(ram_bottom,v.y)
+			if v.y<0: slot.x = maxf(slot.x,v.y)
+			else: slot.y = minf(slot.y,v.y)
+	assert(slot.is_equal_approx(Vector2(-0.048,0.048)))
+	var bed := 0.0
+	for part in press.frame.get_children():
+		if part is MeshInstance3D:
+			for v in part.mesh.get_faces():
+				if absf(v.x)<0.22 and v.y<0.8: bed = maxf(bed,v.y)
+	assert(absf(bed-0.68)<0.00001)
+	for i in 720:
+		var angle := TAU*i/720
+		press.sample(angle)
+		var local: Vector3 = press.ram.transform.affine_inverse()*press.crank.transform*pin
+		assert(absf(local.y)<0.001 and absf(local.x)+0.048<0.242)
+		var gap: float = press.ram.position.y+ram_bottom-bed
+		assert(gap>=-0.000001 and absf(gap-0.18*(1-cos(angle)))<0.000001)
+
+func run():
+	var trace: FileAccess
+	var folder := OS.get_environment("CAPTURE_DIR")
+	if folder:
+		DirAccess.make_dir_recursive_absolute(folder)
+		trace = FileAccess.open(folder.path_join("press.csv"),FileAccess.WRITE)
+		trace.store_line("frame,x,y,impact")
+	var record := "--record" in OS.get_cmdline_user_args()
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,0,0]
+	s.projects[0] = 2
+	s.brass = 5000
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.hud.hide()
+	game.automatic = false
+	press = game.island.press
+	check_geometry()
+	var strikes := 0
+	var still := 0
+	s.muted = false
+	# Resume on the first movie frame before advancing the crank.
+	if record: await process_frame
+	for i in 420:
+		if i==87: game.act("shift")
+		if i==203:
+			assert(s.drive and s.invest(1,2,2))
+			game.island.sync_sections(s)
+		if i==260: assert(s.uncouple(1))
+		if i==336: game.act("shift")
+		var view := smoothstep(0,98,i)*(1-smoothstep(344,419,i))
+		game.focus = press.frame.to_global(Vector3(0,1.83-0.82*view,0.23))
+		game.pitch = 0.43-0.28*view
+		game.zoom = 4.85-3.04*view
+		game.yaw = -0.96+0.93*smoothstep(0,400,i)
+		game.update_camera()
+		var before: float = s.output_angle
+		var slot_id: int = game.voice
+		game._process(DT)
+		var crossing := floori(s.output_angle/TAU)>floori(before/TAU)
+		assert(absf(press.ram.position.y-(1.21-0.18*cos(s.output_angle)))<0.000001)
+		assert((game.voice!=slot_id)==crossing)
+		if crossing:
+			assert(game.sounds[slot_id].stream==game.PRESS_HIT)
+			print("Anvil ",i)
+			strikes += 1
+		if s.speed==0:
+			assert(s.overloaded())
+			still += 1
+		if trace:
+			var expected := Vector3(0.18*sin(s.output_angle),1.21-0.18*cos(s.output_angle),0.406)
+			var point: Vector2 = game.screen_point(press.frame.to_global(expected))
+			trace.store_line("%d,%.4f,%.4f,%d"%[i,point.x,point.y,int(crossing)])
+		if record: await process_frame
+	assert(strikes>=3 and still>=35)
+	var voice: int = game.voice
+	game.yaw += PI
+	game.update_camera()
+	game.sound_press(3)
+	assert(game.voice==voice)
+	game.yaw -= PI
+	game.update_camera()
+	s.muted = true
+	game.sound_press(3)
+	assert(game.voice==voice)
+	assert(not press.strikes(0,10,0.5) and not press.strikes(10,0,DT))
+	print("PASS: 720 press poses, ",strikes," strikes, ",still," stalled frames and restart")
+	game.free()
+	await process_frame
+	await create_timer(0.4).timeout
+	quit()

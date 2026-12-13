@@ -570,6 +570,29 @@ func check_dome(dock: Node3D):
 	print("Dome sweep ",inner," to ",outer," | radial gap ",gap)
 	assert(gap>0.025 and is_finite(gap))
 
+# Clip the roof and both flues to each rotor's occupied height. The
+# housing is batched on completion, so use the real transformed triangles.
+func check_stacks(city):
+	var gap := INF
+	var crown: Node3D = city.workshop_lifts[1][1]
+	for pair in city.works_pairs:
+		for wheel in pair:
+			var rotor: MeshInstance3D = wheel
+			var box := rotor.get_aabb()
+			var radius := 0.0
+			for v in rotor.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				radius = maxf(radius,Vector2(v.x,v.z).length())
+			var frame := rotor.global_transform.affine_inverse()
+			for part in crown.find_children("*","MeshInstance3D",true,false):
+				if city.works_carrier.is_ancestor_of(part): continue
+				var points: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
+				for i in range(0,points.size(),3):
+					var poly := cut(cut(points.slice(i,i+3),box.end.y,true),box.position.y,false)
+					if poly.is_empty(): continue
+					gap = minf(gap,bounds(poly).x-radius)
+	print("Brassworks gear to flue gap ",gap)
+	assert(is_finite(gap) and gap>0.05)
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -590,6 +613,7 @@ func run():
 	s.couplings.fill(1)
 	game.island.populate(s)
 	game._process(3)
+	check_stacks(game.island)
 	var mill: Node3D = game.island.sites[0]
 	var wheel := mill.find_child("MillWheel",true,false)
 	var pinion := mill.find_child("MillPinion",true,false)

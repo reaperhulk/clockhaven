@@ -26,6 +26,7 @@ var sounds := []
 var lift_audio := preload("res://lift_sound.gd").new()
 const PAWLS = [preload("res://audio/pawl0.wav"),preload("res://audio/pawl1.wav"),preload("res://audio/pawl2.wav")]
 const SEAT = preload("res://audio/seat.wav")
+const PRESS_HIT = preload("res://audio/press.wav")
 const SHIFT = preload("res://audio/shift.wav")
 const LATCH = preload("res://audio/latch.wav")
 const FINISH = preload("res://audio/finish.wav")
@@ -1133,7 +1134,13 @@ func _process(delta):
 	var planned := state.planned_job()
 	var phase := state.phase_index(region+3)
 	var shaft: float = state.shafts[region-1] if region else 0.0
+	var previous_angle := state.output_angle
+	var press_running: bool = state.levels[1]>0
 	state.advance(delta)
+	if press_running and not state.muted and not region and zoom<12:
+		var ratio: float = state.trains[0][0].speeds[island.Train.PRESS]
+		if island.press.strikes(previous_angle*ratio,state.output_angle*ratio,delta):
+			sound_press((state.output_angle-previous_angle)*ratio/delta)
 	var hit := lift_audio.sample(state,region,shaft,delta)
 	if hit: play_sound(hit,lift_audio.gain)
 	if region and phase==0 and state.phase_index(region+3)==1:
@@ -1180,6 +1187,16 @@ func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready(): abort_drag()
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		save()
+
+func sound_press(speed: float):
+	var frame := island.press.frame
+	if not is_instance_valid(frame) or not frame.is_visible_in_tree(): return
+	var bed := frame.to_global(Vector3(0,island.press.BED,0.325))
+	if not get_viewport().get_visible_rect().has_point(screen_point(bed)): return
+	var facing := frame.global_basis.z.dot(camera.global_basis.z)
+	var gain := smoothstep(0.05,0.65,facing)*(1.0-smoothstep(3,12,zoom))
+	gain *= clampf(speed/3,0.15,1.0)
+	if gain>0.04: play_sound(PRESS_HIT,linear_to_db(gain))
 
 func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	if state.muted: return

@@ -1009,6 +1009,7 @@ var mill_wheels := []
 # Brassworks has two parallel shafts with pitch radii in a 16:20 ratio.
 const WORKS_PITCH := 0.46/16
 const WORKS_DISTANCE := WORKS_PITCH*(16+20)
+var press := preload("res://brass_press.gd").new()
 var works_carrier: Node3D
 var works_axles := []
 var works_pairs := []
@@ -1071,10 +1072,12 @@ func drive_takeoffs(state):
 func build_works(root: Node3D, h: float):
 	# Keep the yoke on the moving crown. Both pinions clear the chimneys
 	# behind them, including the addenda at the widest part of the teeth.
-	var yoke := group(root,UP*(h+1.50))
-	box(yoke,Vector3(0,0,0.28),Vector3(0.42,0.14,0.65),BRONZE)
-	box(yoke,Vector3(0,0.03,0.56),Vector3(1.30,0.14,0.23),GOLD)
-	works_carrier = joint(yoke,Vector3(0,0.13,0.56))
+	press.build(self,root)
+	var yoke := group(root,UP*(h+1.49))
+	yoke.set_meta("cap",true)
+	box(yoke,Vector3(0,0.045,0.245),Vector3(0.36,0.09,0.47),BRONZE)
+	box(yoke,Vector3(0,0.045,0.56),Vector3(WORKS_DISTANCE,0.09,0.16),GOLD)
+	works_carrier = joint(yoke,Vector3(0,0.14,0.56))
 	works_axles.clear()
 	works_pairs.clear()
 	if works_castings.is_empty():
@@ -1083,7 +1086,7 @@ func build_works(root: Node3D, h: float):
 			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
 	for j in 2:
 		var x := WORKS_DISTANCE*(j-0.5)
-		drum(yoke,Vector3(x,0.065,0.56),0.17,0.13,BRONZE)
+		drum(yoke,Vector3(x,0.07,0.56),0.17,0.14,BRONZE)
 		works_axles.append(drum(works_carrier,Vector3(x,0,0),0.046,1.0,GOLD,-1,12))
 	for i in 4:
 		var pair := []
@@ -1098,8 +1101,8 @@ func build_works(root: Node3D, h: float):
 
 func drive_works(state):
 	if not is_instance_valid(works_carrier): return
+	press.sample(motion*Transmission.trains[0][0].speeds[Train.PRESS])
 	var level: int = state.levels[1]
-	works_carrier.visible = level>0
 	var pending: bool = state.workshop_order==1 or state.seated[1]>0
 	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(1) or pending))
 	var height := 0.12+count*MILL_STEP
@@ -1332,7 +1335,6 @@ func workshop(i, level, pos):
 	if i in [1,2]: plinth.name = "Plinth"
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
 	if i == 0:
-		root.set_meta("gear_mill",true)
 		root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = MILL_YAW if i == 0 else -0.34
 	var h = 1.18 + level*0.16
@@ -1348,6 +1350,10 @@ func workshop(i, level, pos):
 		if side%2==0: wall.position.z = -cos(wall.rotation.y)*0.11
 		for x in [-0.38,0.38]:
 			if i==0 and side==0 and x>0: continue
+			if i==1 and side==0:
+				box(wall,Vector3(signf(x)*0.62,0,0.94),Vector3(0.25,0.77,0.09),DARK)
+				box(wall,Vector3(signf(x)*0.62,0,1),Vector3(0.136,0.61,0.05),LIT)
+				continue
 			box(wall,Vector3(x,0,0.94),Vector3(0.53,0.75,0.09),DARK)
 			box(wall,Vector3(x,0,1),Vector3(0.24,0.53,0.05),LIT)
 			box(wall,Vector3(x,0,1.04),Vector3(0.29,0.06,0.04),DARK)
@@ -1374,10 +1380,26 @@ func workshop(i, level, pos):
 		fit_mill_face(h)
 	elif i == 1:
 		for x in [-0.64,0.51]:
-			drum(root,Vector3(x,h+0.9,-0.39),0.24,2.4+x,"533839",0.19,8)
-			for y in [1.21,1.33,1.85,2.03]:
-				drum(root,Vector3(x,h+y+x/2,-0.39),0.255,0.065,GOLD,-1,12)
-			drum(root,Vector3(x,h+2.1+x/2,-0.39),0.29,0.25,DARK,-1,8)
+			build_flue(root,h,x)
+
+# One hollow casting per stack. The shaft, bands and open lip extend
+# together from a fixed roof flashing. Keep the rear wall behind the
+# complete swept cylinder of the 20-tooth follower.
+func build_flue(root: Node3D, h: float, x: float):
+	var boot := group(root,Vector3(x,h+0.68,-0.39))
+	boot.set_meta("chimney",true)
+	var length := 1.54+x/2
+	var m := Metalwork.new(true)
+	var top := 0.0
+	for band in [[length-0.54,0.204,Color("6e3630")],
+			[0.055,0.235,BRASS],[0.065,0.204,INK],[0.032,0.223,COPPER],
+			[0.19,0.196,Color("73362e")],[0.034,0.224,BRASS],
+			[0.11,0.258,INK],[0.054,0.258,BRASS]]:
+		var height: float = band[0]
+		m.ring(0.144,band[1],top+height/2,height,band[2],16)
+		top += height
+	m.ring(0,0.144,top-0.20,0.02,Color("1a0f15"),16)
+	m.attach(boot,metal)
 
 # Leave the foundation and its revolving collar on the drive. Split
 # finished workshops at the sill and eaves so the cinematic lift cannot
@@ -1407,7 +1429,7 @@ func lift_workshop(id: int, t: float):
 	if not workshop_lifts.has(id): return
 	var lift: Array = workshop_lifts[id]
 	# The lower pinion must clear the collar even at rest.
-	var height := lerpf(1.23 if id==0 else 0.48,lift[2],t)
+	var height := lerpf(1.23 if id==0 else (1.29 if id==1 else 0.48),lift[2],t)
 	lift[0].scale.y = height/lift[2]
 	lift[1].position.y = 0.3+height
 	if id==0: fit_mill_face(height)
