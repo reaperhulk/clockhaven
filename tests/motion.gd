@@ -19,7 +19,10 @@ static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer:
 			var point := inverse*Vector2(x+0.5,y+0.5)
 			if point.length_squared()<inner*inner or point.length_squared()>outer*outer: continue
 			var pixel := frame.get_pixel(x,y)
-			var weight := maxf(0.0,minf(pixel.g,pixel.b)-pixel.r-0.14)
+			# Reject blued steel seen between spokes. The enamel is cyan,
+			# with roughly equal green and blue even in shadow.
+			var blue := maxf(pixel.b-pixel.g,0.0)
+			var weight := maxf(0.0,minf(pixel.g,pixel.b)-pixel.r-0.14-2*blue)
 			moment += point*weight
 	if moment.is_zero_approx(): return INF
 	return -atan2(moment.x,moment.y)
