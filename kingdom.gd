@@ -350,6 +350,24 @@ func progress(id: int) -> float:
 		return 1.0
 	return 1.0-jobs[id].left/jobs[id].angle
 
+const FRAME_START := 0.40
+const FRAME_END := 0.58
+
+static func frame_extension(bell: float) -> float:
+	return smoothstep(FRAME_START,FRAME_END,bell)
+
+func raising_bell() -> bool:
+	return jobs.has(3) and progress(3)>=FRAME_START and progress(3)<FRAME_END-1e-8
+
+func raise_yoke(height: float) -> float:
+	if not raising_bell() or not is_finite(height) or height<=0: return 0
+	# Convert absolute extension back through the cam. Powered travel
+	# and any earlier stroke already count towards the requested height.
+	var fraction := 0.5-sin(asin(1-2*minf(1,height))/3)
+	var work := maxf(0, jobs[3].angle*(lerpf(FRAME_START,FRAME_END,fraction)-progress(3)))
+	jobs[3].left -= work
+	return work
+
 func job_name(id: int) -> String:
 	return NAMES[id] if id < 4 else PROJECTS[id-4][projects[id-4]]
 

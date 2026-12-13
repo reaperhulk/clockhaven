@@ -49,6 +49,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: starter placement" godot --headless --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: bearing approach" godot --headless --script tests/feed_fit.gd
           python3 tools/check_godot.py --expect "PASS: placement | 6528" godot --headless --fixed-fps 60 --script tests/placement.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/bell-saves" BELL_TEST_SAVES=1 python3 tools/check_godot.py --expect "PASS: belfry" godot --headless --script tests/belfry.gd
           python3 tools/check_godot.py --expect "PASS: Windlass" godot --headless --script tests/windlass.gd
           python3 tools/check_godot.py --expect "PASS: overlapping Skyport controls" godot --headless --script tests/overlap.gd
           for hz in 30 60 120; do

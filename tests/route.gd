@@ -92,6 +92,31 @@ func crown_fit():
 	assert(is_equal_approx(s.seated[3],s.seat_limit(3)))
 	print("Bell | ",floori(cash)," brass on return | full two-second stroke before funding")
 
+func lift_bell():
+	var s = game.state
+	while s.progress(3)<s.FRAME_START: advance()
+	advance()
+	assert(s.raising_bell())
+	var click := InputEventMouseButton.new()
+	click.position = game.screen_point(game.island.yoke.global_position)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	game._input(click)
+	assert(game.hauling)
+	var source := click.position
+	for i in range(1,25):
+		var event := InputEventMouseMotion.new()
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT
+		event.position = source.lerp(game.yoke_point(1)+Vector2.UP, smoothstep(0,24,i))
+		game._input(event)
+		click.position = event.position
+		game._process(1.0/24)
+	click.pressed = false
+	game._input(click)
+	elapsed += 1
+	assert(not game.hauling and s.progress(3)>=s.FRAME_END and s.progress(3)<0.61)
+	print("Bell | frame lifted in one second, roof under power")
+
 func run():
 	var fit := "--fit-bell" in OS.get_cmdline_user_args()
 	game = preload("res://main.tscn").instantiate()
@@ -138,6 +163,7 @@ func run():
 			assert(s.couplings[id-4]==1 and s.progress(id)==before and s.brass==cash)
 		elif fit and id==3:
 			assert(s.jobs.has(id) and s.progress(id)>=s.SEAT_LIMIT)
+			lift_bell()
 		else:
 			drag(game.bench_source(),game.mount_point(id))
 		assert(s.jobs.has(id))

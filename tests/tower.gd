@@ -21,10 +21,10 @@ func check_stack(base: float, clock: float, bell: float):
 			assert(face.scale.is_equal_approx(Vector3.ONE*face.scale.x))
 		for i in 3:
 			if not city.tiers[i].visible: continue
-			var expected: Vector3 = city.roof.global_position if not i else city.tiers[i-1].to_global(Vector3.UP*0.34)
+			var expected: Vector3 = city.roof.global_position if not i else city.tiers[i-1].to_global(Vector3.UP*city.BELL_TIERS[i-1])
 			assert(expected.distance_to(city.tiers[i].global_position)<0.0001)
 	if city.finial.visible:
-		assert(city.tiers[2].to_global(Vector3.UP*0.34).distance_to(city.finial.global_position)<0.0001)
+		assert(city.tiers[2].to_global(Vector3.UP*city.BELL_TIERS[2]).distance_to(city.finial.global_position)<0.0001)
 
 func point_on_crown(angle: float) -> Vector2:
 	return game.screen_point(game.socket_face(3)+Vector3.BACK.rotated(Vector3.UP,-angle)*0.44)

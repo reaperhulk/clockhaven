@@ -115,11 +115,13 @@ The Skyport test checks all four mast extensions, regripping, cancellation, fund
 
 The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 
-To record the actual Bell purchase, run the pointer campaign up to Starwatch and capture the following 12 seconds. The script skips the camera flight home and uses the brass earned on the route. The cursor turns gold on press. The recording runs at normal game speed without audio. CI exercises the shorter `--fit-bell` route without rendering.
+The belfry test follows 864 lift gestures and 216 rewind picks. It checks that the pin bridges the bearings during construction and that the clapper reaches the inside of the lip. It also counts strikes at five simulation rates. Run `godot --headless -s tests/belfry.gd` locally. CI includes a save and reload during the lift in a temporary data directory.
+
+To record the Bell purchase, lift and first toll, run the pointer campaign up to Starwatch and capture the rest of the build. The script skips the camera flight home and uses the brass earned on the route. The cursor turns gold on press. The recording runs at normal game speed without audio. CI exercises the shorter `--fit-bell` route without rendering.
 
 ```sh
 export CAPTURE_DIR="$(mktemp -d)"
-godot --resolution 1280x800 --audio-driver Dummy --script tests/route.gd -- --record-bell &&
+godot --fixed-fps 24 --resolution 1280x800 --audio-driver Dummy --script tests/route.gd -- --record-bell &&
 ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart Bell.mp4
 ```
 

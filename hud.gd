@@ -49,6 +49,7 @@ func target(p):
 	return world_hit(p)
 
 func world_hit(p):
+	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
 	if not game.ledger and game.on_dial_handle(p): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.on_key(p): return "wind"
@@ -63,6 +64,9 @@ func world_hit(p):
 			var foot := Geometry2D.get_closest_point_to_segment(p,game.screen_point(bridge[0]),game.screen_point(bridge[1]))
 			return "visit0" if p.distance_to(foot)<340/game.zoom else "pair"
 		if not game.ledger and (game.on_rim(p) or game.on_dial(p) or game.on_paddle(p)): return "rim"
+	if not game.region and not game.inspecting and not game.ledger and s.levels[3]:
+		var strike: Vector3 = game.island.great_bell.global_position-Vector3.UP*0.7
+		if p.distance_to(game.screen_point(strike)) < 520/game.zoom: return "rewind"
 	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
 		if p.distance_to(game.screen_point(game.bench_source()))<maxf(24,410/game.zoom):
 			return "driver"
@@ -88,7 +92,7 @@ func world_hit(p):
 		if not s.levels[i] and not s.available(i) and not s.jobs.has(i): continue
 		var center: Vector2 = game.screen_point(s.PLOTS[i]+Vector3.UP*(1.5 if s.levels[i] else 0.2))
 		if i==3 and s.levels[3]:
-			var crown: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*5.5)
+			var crown: Vector2 = game.screen_point(game.island.great_bell.global_position)
 			center = Geometry2D.get_closest_point_to_segment(p,center,crown)
 		if (s.levels[0] or s.jobs.has(0)) and p.distance_to(center) < 1010/game.zoom:
 			if i == 3 and s.levels[3]: return "rewind"
@@ -568,7 +572,7 @@ func world():
 				elif i==3 and s.levels[3]:
 					# The same tower is a working landmark throughout the
 					# outer districts. Keep its hands and roof unobstructed.
-					var bell: Vector3 = s.PLOTS[3]+Vector3.UP*5.25
+					var bell: Vector3 = game.island.great_bell.global_position-Vector3.UP*0.7
 					var origin: Vector2 = game.screen_point(bell)
 					var foot: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*1.5)
 					var source := Geometry2D.get_closest_point_to_segment(mouse,foot,origin)
@@ -638,6 +642,10 @@ func world():
 		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
+		if id==3 and not game.region and not game.inspecting:
+			if s.progress(3)<0.4: help = "At 40%   •   Pull the blue handle up to raise the belfry"
+			elif game.can_haul(): help = "Drag the blue handle up   •   The shaft takes over at 58%"
+			else: help = "Belfry seated   •   The shaft raises the roof"
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
 	if not game.region and s.workshop_order>=0 and not game.inspecting:
@@ -928,6 +936,14 @@ func _draw():
 		book(s)
 	else:
 		world()
+		if game.can_haul():
+			var grip: Vector2 = game.yoke_point(game.yoke_height())
+			var stop: Vector2 = game.yoke_point(1)
+			draw_circle(grip,18,MINT,false,2.0,true)
+			if stop.y<grip.y-24:
+				draw_dashed_line(grip-Vector2(0,18),stop,MINT,2,5,true,true)
+				for side in [-1,1]:
+					draw_line(stop,stop+Vector2(side*6,6),MINT,2,true)
 	if game.display.opened:
 		display_menu()
 	if confirm:
@@ -947,7 +963,7 @@ func _draw():
 		label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim","pair","seat"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","haul"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	Input.set_default_cursor_shape(cursor)

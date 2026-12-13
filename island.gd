@@ -671,6 +671,12 @@ const CROWN_HEIGHT := 5.73
 const BELL_SEAT := CROWN_HEIGHT+0.16
 var faces := []
 var cornice: Node3D
+const BELL_TIERS := [0.34,1.80,0.48]
+const LID_FACE := 1.774
+
+func yoke_center(height: float) -> Vector3:
+	return roof.to_global(UP*(BELL_TIERS[0]+height*LID_FACE))
+
 var tiers := []
 var finial: Node3D
 const LOWER_SPAN := 1.92
@@ -773,21 +779,126 @@ func tower(pos):
 		drum(drum_wall,p+UP*DIAL_SPAN/2,0.16,DIAL_SPAN,ROOF,-1,10)
 		for y in [0.08,0.38,1.78,2.08]:
 			drum(drum_wall,p+UP*y,0.186,0.065,GOLD,-1,10)
-		spire(cornice,p,0.28,0.19)
+		spire(cornice,p.normalized()*1.58+UP*0.036,0.26,0.106)
 		Batch.bake_upright(face)
 	roof = joint(cornice,UP*0.16)
-	for i in 3:
-		var tier := joint(roof,UP*(i*0.34))
-		tiers.append(tier)
-		drum(tier,UP*0.17,1.39-i*0.31,0.34,ROOF,1.08-i*0.31,24)
-		drum(tier,UP*0.028,1.40-i*0.31,0.056,GOLD,-1,24)
-		Batch.bake_upright(tier)
-	finial = joint(roof,UP*1.02)
-	spire(finial,Vector3.ZERO,0.54,0.30)
-	drum(finial,UP*1.31,0.033,0.83,GOLD)
-	box(finial,Vector3(0.4,1.55,0),Vector3(0.78,0.29,0.04),RED)
+	var base := joint(roof,Vector3.ZERO)
+	tiers.append(base)
+	drum(base,UP*0.166,1.39,0.332,ROOF,1.08,24)
+	drum(base,UP*0.028,1.40,0.056,GOLD,-1,24)
+	drum(base,UP*0.30,1.15,0.08,GOLD,-1,24)
+	Batch.bake_upright(base)
+	yoke = joint(roof,UP*BELL_TIERS[0])
+	drum(yoke,UP*0.044,0.39,0.088,COPPER,-1,24)
+	drum(yoke,UP*0.096,0.28,0.063,"54e3e2",-1,24)
+	drum(yoke,UP*0.132,0.145,0.028,BRASS,-1,12)
+	Batch.bake_upright(yoke)
+	var frame := joint(roof,UP*BELL_TIERS[0])
+	tiers.append(frame)
+	belfry(frame)
+	var cap := joint(roof,UP*(BELL_TIERS[0]+BELL_TIERS[1]))
+	tiers.append(cap)
+	drum(cap,UP*0.045,1.21,0.09,GOLD,-1,24)
+	drum(cap,UP*0.279,1.19,0.378,ROOF,0.48,24)
+	drum(cap,UP*0.45,0.56,0.06,COPPER,-1,24)
+	for i in 12:
+		var ridge := group(cap,Vector3.ZERO)
+		ridge.rotation.y = i*TAU/12
+		box(ridge,Vector3(0,0.28,0.835),Vector3(0.028,0.031,0.79),BRASS).rotation.x = 0.489
+		drum(ridge,Vector3(0,0.106,1.159),0.044,0.07,GOLD,0.018,8)
+	Batch.bake_upright(cap)
+	finial = joint(roof,UP*(BELL_TIERS[0]+BELL_TIERS[1]+BELL_TIERS[2]))
+	spire(finial,Vector3.ZERO,0.28,0.22)
+	drum(finial,UP*0.96,0.033,0.62,GOLD)
+	box(finial,Vector3(0.4,1.14,0),Vector3(0.78,0.26,0.04),RED)
 	for section in [footings,platform,columns,galleries,pendulum,drum_wall,cornice,finial]:
 		Batch.bake_upright(section)
+
+const BELL_ARC := 0.22
+const CLAPPER_ARC := 0.44229
+const STRIKE := 0.36
+const DECAY := 3.6
+var toll_age := DECAY
+signal strike
+
+func toll(delta: float):
+	if toll_age>=DECAY: return
+	var previous := toll_age
+	toll_age = minf(DECAY,toll_age+maxf(0,delta))
+	var t := toll_age-STRIKE
+	var fade := 1.0-smoothstep(2.6,DECAY,toll_age)
+	var amplitude := exp(-0.86*maxf(t,0))*fade
+	var arc := sin(PI*0.5*toll_age/STRIKE)
+	great_bell.rotation.x = BELL_ARC*arc*amplitude*smoothstep(0,0.2,toll_age)
+	# The clapper trails the yoke until it strikes the inner lip.
+	var offset := pow(toll_age/STRIKE,2) if t<0 else cos(6.6*t)*amplitude
+	clapper.rotation.x = -CLAPPER_ARC*offset
+	if previous<STRIKE and toll_age>=STRIKE: strike.emit()
+
+var yoke: Node3D
+var great_bell: Node3D
+var clapper: Node3D
+
+func belfry(frame: Node3D):
+	for j in 4:
+		var post := group(frame,ring_point((j+0.5)*PI/2,1.00))
+		drum(post,UP*0.90,0.083,1.80,ROOF,-1,10)
+		for y in [0.06,0.21,1.59,1.74]:
+			drum(post,UP*y,0.118,0.107,BRASS,-1,12)
+		for i in 4:
+			drum(post,ring_point(i*PI/2,0.084,0.9),0.015,1.27,BRASS,-1,6)
+	drum(frame,UP*1.737,1.13,0.074,INK,-1,24)
+	var lid := Metalwork.new(true)
+	lid.ring(1.04,1.13,1.787,0.026,BRASS,24)
+	lid.ring(0.45,0.49,1.784,0.020,EDGE,48)
+	for j in 24:
+		var a := j*TAU/24
+		lid.bar(a,0.53 if j%3==0 else 0.77,0.98,0.053,1.784,0.02,BRASS)
+	lid.attach(frame,metal)
+	drum(frame,UP*1.691,1.14,0.018,BRASS,-1,24)
+	for side in [-1,1]:
+		var p := Vector3(side*0.71,1.56,0)
+		box(frame,p,Vector3(0.125,0.22,1.41),ROOF)
+		drum(frame,p,0.119,0.19,COPPER,-1,16).rotation.z = PI/2
+	# The pin spans both bearings even while the casting is growing.
+	drum(frame,UP*1.56,0.068,1.23,BRONZE,-1,12).rotation.z = PI/2
+	Batch.bake_upright(frame)
+	great_bell = joint(frame,UP*1.56)
+	drum(great_bell,Vector3.DOWN*0.078,0.13,0.19,GOLD,-1,20)
+	var shell := Metalwork.new()
+	var profile := [Vector2(0.1,0.15),Vector2(0.27,0.15),Vector2(0.37,0.22),
+		Vector2(0.396,0.29),Vector2(0.406,0.38),Vector2(0.44,0.63),
+		Vector2(0.498,0.82),Vector2(0.56,0.93),Vector2(0.67,1.025),
+		Vector2(0.675,1.095),Vector2(0.591,1.11),Vector2(0.49,0.98),
+		Vector2(0.40,0.76),Vector2(0.33,0.38),Vector2(0.29,0.24),Vector2(0.10,0.24)]
+	for j in 32:
+		var a := j*TAU/32
+		var b := (j+1)*TAU/32
+		for i in profile.size():
+			var p: Vector2 = profile[i]
+			var q: Vector2 = profile[(i+1)%profile.size()]
+			var tint := [BRASS,EDGE,BRASS,COPPER,BRASS,BRASS,BRASS,EDGE,BRASS,COPPER][i] as Color if i<10 else Color(BRONZE)
+			shell.quad(ring_point(a,p.x,-p.y),ring_point(b,p.x,-p.y),ring_point(b,q.x,-q.y),ring_point(a,q.x,-q.y),tint)
+	shell.ring(0.404,0.428,-0.395,0.027,EDGE,32)
+	shell.ring(0.53,0.58,-0.913,0.03,COPPER,32)
+	shell.attach(great_bell,metal)
+	for i in 8:
+		var boss := group(great_bell,Vector3.ZERO)
+		boss.rotation.y = i*PI/4
+		var mount := group(boss,Vector3(0,-0.646,0.441))
+		mount.rotation.x = PI/2-0.235
+		drum(mount,Vector3.ZERO,0.128,0.044,COPPER,-1,12)
+		drum(mount,UP*0.022,0.097,0.018,ROOF,-1,12)
+		for k in 2:
+			box(mount,UP*(0.032+k*0.003),Vector3(0.032,0.01,0.158),GOLD).rotation.y = k*PI/2
+		drum(mount,UP*0.04,0.04,0.02,EDGE,0.018,8)
+	Batch.bake(great_bell)
+	clapper = joint(great_bell,Vector3.DOWN*0.24)
+	drum(clapper,Vector3.DOWN*0.51,0.042,1.02,BRONZE,-1,12)
+	drum(clapper,Vector3.DOWN*0.96,0.127,0.155,BRASS,-1,16)
+	drum(clapper,Vector3.DOWN*1.129,0.036,0.184,BRONZE,-1,10)
+	drum(clapper,Vector3.DOWN*1.21,0.081,0.064,GOLD,0.05,10)
+	Batch.bake(clapper)
 
 # Each cam samples actual work. Detached lifts stay in place, and the
 # tour can run the same joints without spending brass or changing time.
@@ -826,7 +937,15 @@ func raise_tower(base: float, clock: float, bell: float):
 		var amount := smoothstep(start,start+0.18,bell)
 		tiers[i].visible = amount>0.001
 		tiers[i].scale.y = maxf(0.001,amount)
-		tiers[i].rotation.y = (1.0-amount)*PI/6
+		tiers[i].rotation.y = (PI/2 if i==1 else 0.0)+(1.0-amount)*PI/6
+	# The cage telescopes vertically. Build the casting uniformly so
+	# even a paused half-lift shows the full curve of the sound bow.
+	var extension := Transmission.frame_extension(bell)
+	var casting := maxf(0.001,extension)
+	great_bell.scale = Vector3(casting,1,casting)
+	yoke.visible = bell>0.38 and bell<Transmission.FRAME_END
+	yoke.position.y = BELL_TIERS[0]*tiers[0].scale.y+LID_FACE*extension
+	yoke.scale.y = maxf(0.001,smoothstep(0.38,0.4,bell)*(1-smoothstep(0.56,0.58,bell)))
 	var tip := smoothstep(0.76,1.0,bell)
 	finial.visible = tip>0.001
 	finial.scale = Vector3.ONE*maxf(0.001,tip)
@@ -1406,6 +1525,11 @@ func tick(delta, state, rewind_travel := 0.0):
 	var input: float = state.input_angle+correction+rewind_travel/ratio
 	motion = state.output_angle+correction*ratio+rewind_travel
 	pendulum.rotation.z = 0.36*sin(motion*1.7)
+	if not state.levels[3] and toll_age<DECAY:
+		toll_age = DECAY
+		great_bell.rotation.x = 0
+		clapper.rotation.x = 0
+	toll(delta)
 	turn_shafts(input,motion,state.drive)
 	distribution.rotation.y = fmod(motion*districts.RACE_RATIO,TAU)
 	drive_feeds(state)

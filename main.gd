@@ -49,6 +49,7 @@ func record_splits():
 			splits[title] = elapsed()
 
 func _ready():
+	island.strike.connect(sound_bell)
 	playtest = get_tree().get_meta("playtest",false)
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
 	benchmarking = benchmarking or run_benchmark
@@ -477,7 +478,27 @@ func port_at(p: Vector2) -> int:
 				distance = d
 	return nearest
 
+var hauling := false
+var haul_start := 0.0
+var haul_span := 0.0
+
+func yoke_point(height: float) -> Vector2:
+	return screen_point(island.yoke_center(height))
+
+func yoke_height() -> float:
+	return state.frame_extension(state.progress(3))
+
+func can_haul() -> bool:
+	return state.raising_bell() and not region and not ledger and not inspecting and not placing and not (flight and flight.is_running())
+
+func haul(p: Vector2):
+	# Freeze the scale at pickup so a window resize cannot add travel.
+	if state.raise_yoke(haul_start+(start.y-p.y)/haul_span)>0:
+		island.tower_progress(state)
+		if not state.raising_bell(): chime(587,0.26)
+
 func abort_drag():
+	hauling = false
 	if seating>=0: moved = true
 	seating = -1
 	if turning_rim: state.release_rim(turning_rim)
@@ -694,7 +715,7 @@ func stop_flight():
 	starter_flight = false
 	district_framed = false
 	opening_origin = -1
-	if connected_drag or placing or winding or turning_rim or seating>=0: abort_drag()
+	if connected_drag or placing or winding or turning_rim or seating>=0 or hauling: abort_drag()
 	if flight and flight.is_valid():
 		flight.kill()
 	automatic = false
@@ -875,12 +896,17 @@ func build_project(step: int, slot := 1):
 	chime(330,0.32)
 	save()
 
+func sound_bell():
+	chime(196,1.6)
+	chime(294,1.45)
+
 func finish_builds(before: Array):
 	record_splits()
 	var previous := island.districts.stage
 	island.districts.refresh(state,true)
 	island.sync_sections(state)
 	var additions := island.districts.stage ^ previous
+	var bell_complete: bool = before.has(3) and not state.jobs.has(3)
 	var destination := -1
 	for id in before:
 		if state.jobs.has(id): continue
@@ -903,12 +929,11 @@ func finish_builds(before: Array):
 	elif additions & Districts.CROWN: hud.notify("Sky lanes open")
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
-		fly_to(destination,1.15 if region and not opening else 0.0,opening)
+		fly_to(destination,1.15 if (region or bell_complete) and not opening else 0.0,opening)
 	elif district_framed and region==2 and before.has(5) and not state.jobs.has(5) and state.projects[1]==2 and tour_time<0 and not hud.confirm:
 		fly_to(2,0,false,true)
-	if before.has(3) or (before.has(8) and state.complete(5)):
-		chime(196,1.6)
-		chime(294,1.45)
+	if bell_complete or (before.has(8) and state.complete(5)):
+		island.toll_age = 0
 	else:
 		chime(659 if destination < 0 else 784,0.72)
 	save()
@@ -1189,8 +1214,8 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
 		# Moving the projection mid-stroke would count camera motion as work.
-		if turning_rim and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: return
-		if turning_rim and event.keycode in [KEY_0,KEY_1,KEY_2]: abort_drag()
+		if (turning_rim or hauling) and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: return
+		if (turning_rim or hauling) and event.keycode in [KEY_0,KEY_1,KEY_2]: abort_drag()
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
@@ -1210,6 +1235,13 @@ func _input(event):
 				stop_flight()
 				yaw += PI/8 if event.keycode == KEY_RIGHT else -PI/8
 				update_camera()
+	if hauling:
+		if event is InputEventMouseMotion: haul(event.position)
+		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			haul(event.position)
+			abort_drag()
+			save()
+		return
 	if seating>=0:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 			seat_motion(event.position)
@@ -1244,6 +1276,13 @@ func _input(event):
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
+					if hit is String and hit=="haul":
+						hauling = true
+						moved = true
+						dragging = false
+						haul_start = yoke_height()
+						haul_span = maxf(1,yoke_point(0).y-yoke_point(1).y)
+						return
 					if hit is String and hit=="seat":
 						seating = state.grip_site()
 						wheel_sample = socket_vector(start,seating)
