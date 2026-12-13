@@ -13,6 +13,7 @@ func photo(title: String):
 func check_drives():
 	var city = game.island
 	var wheel: Node3D = city.sites[0].find_child("MillWheel",true,false)
+	var pinion: Node3D = city.sites[0].find_child("MillPinion",true,false)
 	var rest := []
 	var height := [0.0,0.0,0.0]
 	for i in 3: rest.append(city.sites[i].global_transform)
@@ -35,7 +36,14 @@ func check_drives():
 			if j: assert(y>=height[i]-0.00001 and y-height[i]<0.09)
 			else: assert(y<1.6)
 			height[i] = y
-		near(wheel.rotation.y,-game.state.output_angle)
+		var delta: Vector3 = wheel.get_parent().to_local(pinion.global_position)
+		assert(absf(delta.y)<0.00001 and absf(delta.length()-0.828)<0.00001)
+		var bearing := atan2(delta.x,delta.z)
+		near(wheel.rotation.y,-game.state.output_angle/2)
+		near(city.mill_shaft.rotation.y,-game.state.output_angle)
+		near(24*(bearing-wheel.rotation.y)+12*(bearing+PI-pinion.rotation.y),PI)
+		var end: Vector3 = city.mill_shaft.to_global(Vector3.UP)
+		assert(end.distance_to(city.mill_face.to_global(Vector3(0,-0.18,1.01)))<0.00001)
 		if j in [0,24,144,168,192]: await photo("%03d"%j)
 	for i in 3: assert(is_equal_approx(city.workshop_lifts[i][0].scale.y,1.0))
 	game.act("home")

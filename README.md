@@ -318,6 +318,8 @@ For Sunwheel use the same commands with `tests/winder_motion.gd` and the `winder
 
 For the Brassworks roof use `tests/works_motion.gd` with the CI `works` directory. The gold follower stays visible through the hand stroke. Both enamel marks are measured after the pointer clears the driver. A 120-frame sequence checks the 16-to-20 reduction within three degrees, including the transition to motor power.
 
+The Gearmill’s front shaft drives a 1:1 enclosed bevel pair. Its exposed copper pinion has 12 teeth and turns the 24-tooth brass wheel at half speed in the opposite direction. The shaft telescopes as the wall grows. Run `CAPTURE_DIR=/tmp/mill-face godot --audio-driver Dummy --script tests/mill_face.gd` to check the enamel marks against output angle across shifts and a winding boost. Repeat the command with `-- --replay` to measure the saved frames again.
+
 For a longer local recording use `tests/mill_motion.gd` with a fresh directory. This fits the first roof wheel, shifts the main drive and winds one full turn. It checks the visible spindle index against the funding angle and motor travel within four degrees through the completed lift.
 
 For the Skyport use `tests/skyport_motion.gd` in a fresh directory. Over 396 frames it winds the roof wheel in two strokes with a pause for regripping, waits for funding and follows the powered lift to rest. A fixed strip tracks the middle porthole against the commanded turn and shaft travel after funding. The allowed error is 0.8 pixels at 1280×800.

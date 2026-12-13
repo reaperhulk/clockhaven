@@ -1224,9 +1224,73 @@ func drive_roofs(state):
 func mill_socket(level: int) -> Vector3:
 	return spindle.global_position+UP*(0.16+(level-1)*MILL_STEP)
 
+# Local +Z points out of the mill. The bevel box at the top of the
+# vertical shaft drives a 12-tooth pinion under the 24-tooth flywheel.
+const MILL_UNIT := 0.023
+const MILL_DROP := 0.54
+const MILL_X := 0.45
+const MILL_Z := 1.32
+var mill_face: Node3D
+var mill_shaft: Node3D
+
+func build_mill_face(root: Node3D, h: float):
+	var train: Train = Transmission.trains[0][0]
+	var teeth := Train.MILL_TEETH
+	var distance := (teeth.x+teeth.y)*MILL_UNIT
+	var dx := sqrt(distance*distance-MILL_DROP*MILL_DROP)
+	var bearing := atan2(dx,MILL_DROP)
+	mill_face = joint(root,Vector3(MILL_X,h-0.38,0))
+	mill_face.set_meta("mill",true)
+	mill_shaft = joint(root,Vector3(MILL_X,0.30,1.01))
+	mill_shaft.set_meta("mill",true)
+	var foot := group(root,Vector3(MILL_X,0.30,1.01))
+	foot.set_meta("foot",true)
+	drum(foot,UP*0.075,0.126,0.15,BRONZE,0.103,12)
+	drum(foot,UP*0.156,0.114,0.032,GOLD)
+	var stem := Metalwork.new(true)
+	for i in 12:
+		stem.strip(stem.radial(TAU*i/12,0.062),stem.radial(TAU*(i+1)/12,0.062),0,0.5,1.0,EDGE if i==0 else COPPER)
+	stem.attach(mill_shaft,metal)
+	gears.append([mill_shaft,train.speeds[Train.ARBOR],0.0,false])
+	# A foot on the plinth and a right-angle box on the moving eave.
+	box(mill_face,Vector3(0,0,0.96),Vector3(0.31,0.30,0.29),ROOF)
+	drum(mill_face,Vector3(0,-0.16,1.01),0.092,0.04,GOLD)
+	for driver in [true,false]:
+		var n := teeth.x if driver else teeth.y
+		var r := n*MILL_UNIT
+		var hub := Vector3.ZERO if driver else Vector3(-dx,MILL_DROP,0)
+		var pivot := group(mill_face,hub+Vector3.BACK*MILL_Z)
+		pivot.rotation.x = PI/2
+		var rotor := joint(pivot,Vector3.ZERO)
+		rotor.name = "MillPinion" if driver else "MillWheel"
+		var phase := mesh_phase(bearing,0,teeth.y,teeth.x) if driver else 0.0
+		var speed := train.speeds[Train.MILL_PINION if driver else Train.MILL_WHEEL]
+		gears.append([rotor,speed,phase,false])
+		var part := MeshInstance3D.new()
+		register_wheel(part,castings(r,n,0.092,COPPER if driver else BRASS,true,false),r)
+		part.material_override = metal
+		rotor.add_child(part)
+		var back := 1.105 if driver else 0.815
+		drum(pivot,UP*((back+1.19)/2-MILL_Z),0.115,1.19-back,BRONZE)
+		drum(pivot,UP*(1.21-MILL_Z),0.124,0.04,GOLD)
+		drum(pivot,UP*(1.34-MILL_Z),r*0.089,0.22,BRONZE,-1,8)
+	Batch.bake_upright(mill_face)
+
+func fit_mill_face(height: float, progress := 1.0):
+	var stem := smoothstep(0.66,0.80,progress)
+	var face := smoothstep(0.80,0.96,progress)
+	mill_face.position.y = height-0.38
+	mill_face.visible = face>0.0
+	# Open both wheels in their common plane about the bearing. This
+	# preserves the pitch ratio and never sweeps through the roof.
+	mill_face.scale = Vector3(maxf(face,0.001),maxf(face,0.001),1.0)
+	mill_shaft.visible = stem>0.0
+	mill_shaft.scale.y = maxf(0.001,stem*(mill_face.position.y-0.30-0.18*mill_face.scale.y))
+
 func build_spindle(root: Node3D, h: float):
 	# The carrier follows both the construction cam and the tour eaves.
 	var carrier := group(root,UP*(h+1.43))
+	carrier.set_meta("cap",true)
 	drum(carrier,Vector3.ZERO,0.26,0.21,GOLD)
 	spindle = joint(carrier,UP*0.105)
 	spindle.rotation.y = -root.rotation.y
@@ -1267,7 +1331,9 @@ func workshop(i, level, pos):
 	var plinth := drum(root,UP*PLINTH_HEIGHT/2,1.43,PLINTH_HEIGHT,BRONZE,-1,12)
 	if i in [1,2]: plinth.name = "Plinth"
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
-	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
+	if i == 0:
+		root.set_meta("gear_mill",true)
+		root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = MILL_YAW if i == 0 else -0.34
 	var h = 1.18 + level*0.16
 	root.set_meta("span",h)
@@ -1281,12 +1347,17 @@ func workshop(i, level, pos):
 		wall.rotation.y = side*PI/2
 		if side%2==0: wall.position.z = -cos(wall.rotation.y)*0.11
 		for x in [-0.38,0.38]:
+			if i==0 and side==0 and x>0: continue
 			box(wall,Vector3(x,0,0.94),Vector3(0.53,0.75,0.09),DARK)
 			box(wall,Vector3(x,0,1),Vector3(0.24,0.53,0.05),LIT)
 			box(wall,Vector3(x,0,1.04),Vector3(0.29,0.06,0.04),DARK)
 	for j in 3:
-		drum(root,UP*(0.55+h+0.35*j),1.69-0.39*j,0.48,["943e29",ROOF,"39475e"][i],1.16-0.39*j,4).rotation.y = PI/4
-		drum(root,UP*(0.335+h+0.35*j),1.7-0.39*j,0.064,GOLD,-1,4).rotation.y = PI/4
+		var tier := drum(root,UP*(0.55+h+0.35*j),1.69-0.39*j,0.48,["943e29",ROOF,"39475e"][i],1.16-0.39*j,4)
+		tier.rotation.y = PI/4
+		tier.set_meta("tier",j)
+		var trim := drum(root,UP*(0.335+h+0.35*j),1.7-0.39*j,0.064,GOLD,-1,4)
+		trim.rotation.y = PI/4
+		trim.set_meta("tier",j)
 	for j in 4:
 		# Bolt the finial to the second eave. Its foot enters the gilt
 		# band, while the cap clears the pitched roof at the inner edge.
@@ -1299,8 +1370,8 @@ func workshop(i, level, pos):
 	elif i==1: build_works(root,h)
 	else: build_jack(root,h)
 	if i == 0:
-		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
-		gear(root,Vector3(0,h+0.16,1.42),0.71,12,true,Transmission.trains[0][0].speeds[Train.ARBOR]).name = "MillWheel"
+		build_mill_face(root,h)
+		fit_mill_face(h)
 	elif i == 1:
 		for x in [-0.64,0.51]:
 			drum(root,Vector3(x,h+0.9,-0.39),0.24,2.4+x,"533839",0.19,8)
@@ -1335,10 +1406,11 @@ func seal_site(id: int):
 func lift_workshop(id: int, t: float):
 	if not workshop_lifts.has(id): return
 	var lift: Array = workshop_lifts[id]
-	# The large wheel on the mill must clear the collar even at rest.
+	# The lower pinion must clear the collar even at rest.
 	var height := lerpf(1.23 if id==0 else 0.48,lift[2],t)
 	lift[0].scale.y = height/lift[2]
 	lift[1].position.y = 0.3+height
+	if id==0: fit_mill_face(height)
 
 const Assembly = preload("res://assembly.gd")
 
@@ -1406,6 +1478,10 @@ func sample_builds(state, shafts = null):
 			t = clampf((t-0.16)/0.84,0,1)
 		var fitting: bool = id in [1,2] and not state.levels[id]
 		rising[id].sample(clampf((t-COVERED)/(1.0-COVERED),0,1) if fitting else t)
+		if id==0:
+			var span: float = sites[0].get_meta("span")
+			if state.levels[0]: fit_mill_face(span-0.16*(1-smoothstep(0,1,t)))
+			else: fit_mill_face(span,t)
 		if id in [1,2]:
 			var collar := sites[id].get_node_or_null("SocketCollar") as MeshInstance3D
 			if fitting:

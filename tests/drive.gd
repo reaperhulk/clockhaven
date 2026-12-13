@@ -29,7 +29,7 @@ func _initialize():
 		check_rim(n,false)
 	# For each external mesh a tooth center must meet a gap, even when
 	# direction changes and the line of centers is oblique.
-	for teeth in State.PAIRS + State.LOCAL + [Vector2i(144,18),Vector2i(32,12),Vector2i(18,40),Vector2i(40,15),Vector2i(15,38),Vector2i(40,12),Vector2i(12,38),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(16,20),Vector2i(12,18),Vector2i(12,36),Vector2i(12,48)]:
+	for teeth in State.PAIRS + State.LOCAL + [Vector2i(12,24),Vector2i(16,24),Vector2i(144,18),Vector2i(32,12),Vector2i(18,40),Vector2i(40,15),Vector2i(15,38),Vector2i(40,12),Vector2i(12,38),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(16,20),Vector2i(12,18),Vector2i(12,36),Vector2i(12,48)]:
 		check_clearance(teeth,false)
 		if teeth in [Vector2i(12,36),Vector2i(12,48)]: check_clearance(teeth,true)
 		for angle in [PI,1.78,-1.72]:

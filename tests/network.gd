@@ -14,6 +14,12 @@ func contact(first: Node3D, second: Node3D, a: int, b: int):
 func run():
 	check_loads()
 	var train: Train = Train.build(true,1)
+	assert(is_equal_approx(train.speeds[Train.MILL_WHEEL],-1.0))
+	assert(is_equal_approx(train.available(Train.MILL_WHEEL,3),3))
+	train.clutch(Train.ARBOR,false)
+	assert(train.speeds[Train.MILL_PINION]==0 and train.speeds[Train.MILL_WHEEL]==0)
+	assert(train.speeds[Train.JACK]!=0 and train.speeds[Train.DRUM]!=0)
+	train.clutch(Train.ARBOR,true)
 	var worm := train.worm(Train.DRUM,2,48)
 	var track := train.roller(worm,0.08,1.6)
 	assert(is_equal_approx(train.speeds[track],-1.0/360))

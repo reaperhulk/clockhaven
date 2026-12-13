@@ -119,22 +119,25 @@ func check_zodiac(dock: Node3D, layer: Node3D):
 	assert(triangles>100 and outer>2.3 and highest>1.35)
 	assert(nearest>outer+0.025)
 
-func probe(dock,rotor, min_radius := 1.0) -> float:
+func probe(dock,rotor, min_radius := 1.0, mate: Node3D = null) -> float:
 	var outer := 0.0
 	var height := 0.0
+	var bottom := 0.0
 	var frame: Transform3D = rotor.global_transform.affine_inverse()
 	for item in rotor.find_children("*","MeshInstance3D",true,false):
 		if item.mesh is QuadMesh: continue
 		for point in (frame*item.global_transform)*item.mesh.get_faces():
 			outer = maxf(outer,Vector2(point.x,point.z).length())
-			height = maxf(height,absf(point.y))
+			height = maxf(height,point.y)
+			bottom = minf(bottom,point.y)
 	var clearance := INF
 	var obstacle := ""
 	for item in dock.find_children("*","MeshInstance3D",true,false):
+		if mate and mate.is_ancestor_of(item): continue
 		if not item.is_visible_in_tree() or rotor.is_ancestor_of(item) or item.mesh is QuadMesh: continue
 		var vertices: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
 		for i in range(0,vertices.size(),3):
-			var poly := cut(cut(vertices.slice(i,i+3),height+AXIAL_MARGIN,true),-height-AXIAL_MARGIN,false)
+			var poly := cut(cut(vertices.slice(i,i+3),height+AXIAL_MARGIN,true),bottom-AXIAL_MARGIN,false)
 			if poly.is_empty(): continue
 			var span := bounds(poly)
 			if span.y<BEARING_RADIUS: continue
@@ -589,11 +592,13 @@ func run():
 	game._process(3)
 	var mill: Node3D = game.island.sites[0]
 	var wheel := mill.find_child("MillWheel",true,false)
-	assert(wheel)
+	var pinion := mill.find_child("MillPinion",true,false)
+	assert(wheel and pinion)
 	for t in [0.0,0.5,1.0]:
 		game.island.lift_workshop(0,t)
-		var gap := probe(mill,wheel,0.8)
-		assert(gap>RADIAL_MARGIN and is_finite(gap))
+		for pair in [[wheel,pinion,0.59],[pinion,wheel,0.32]]:
+			var gap := probe(mill,pair[0],pair[2],pair[1])
+			assert(gap>RADIAL_MARGIN and is_finite(gap))
 	check_cradle(game.island.districts.lifts[5][2][0])
 	check_zodiac(game.island.districts.docks[5],game.island.districts.lifts[5][3][0])
 	check_dome(game.island.districts.docks[2])

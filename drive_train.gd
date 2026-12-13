@@ -15,6 +15,9 @@ const COLLAR := 7
 const SITES := 3
 const ARBOR := COLLAR+2*SITES-1
 const JACK := ARBOR+SITES
+const MILL_PINION := JACK+1
+const MILL_WHEEL := MILL_PINION+1
+const MILL_TEETH := Vector2i(12,24)
 const JACK_TEETH := Vector2i(16,24)
 
 # Parents precede children. Opening a clutch cuts its whole subtree.
@@ -79,6 +82,8 @@ static func build(fast: bool, slot: int):
 	# and roof arbor share this shaft through independent clutches.
 	for site in SITES: chain.mesh(COLLAR+2*site,38,18)
 	chain.mesh(ARBOR+2,JACK_TEETH.x,JACK_TEETH.y)
+	chain.mesh(ARBOR,16,16) # 1:1 bevel box
+	chain.mesh(MILL_PINION,MILL_TEETH.x,MILL_TEETH.y)
 	return chain
 
 static func idler_teeth(site: int) -> int:

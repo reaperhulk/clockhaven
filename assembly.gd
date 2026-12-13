@@ -68,9 +68,36 @@ func sample(travel: float):
 		node.position = part[1] - Vector3.UP * (part[5]*(1.0-t))
 		node.rotation.y = part[2] - part[6]*(1.0-t)
 
+# Extend the first workshop in place. The base of each course stays
+# on its support, including when progress jumps across several stages.
+func mill_part(node: Node3D):
+	if node.has_meta("rise"):
+		stroke(node,0.18,0.54,Vector3(1,0,1))
+		anchored.append([node,node.position,node,Vector3.UP*node.get_meta("rise")/2])
+	elif node.has_meta("window"):
+		stroke(node,0.43,0.57,Vector3(1,0,1))
+	elif node.has_meta("tier"):
+		var start: float = 0.54+node.get_meta("tier")*0.086
+		stroke(node,start,start+0.12,Vector3.ZERO)
+		anchored.append([node,node.position,node,Vector3.UP*node.mesh.height/2])
+	elif node.has_meta("cap"):
+		stroke(node,0.83,0.95,Vector3.ZERO)
+	elif node.has_meta("foot"):
+		stroke(node,0.55,0.66,Vector3.ZERO)
+	elif node.position.y<0.30:
+		var start := 0.0 if node.position.y<0.15 else 0.07
+		stroke(node,start,start+0.11,Vector3.ZERO)
+		anchored.append([node,node.position,node,Vector3.UP*node.mesh.height/2])
+	else:
+		stroke(node,0.74,0.90,Vector3.ZERO)
+
 func workshop(root: Node3D, upgrade: bool):
 	var index := 0
 	for node in root.get_children():
+		if node.has_meta("mill"): continue
+		if not upgrade and root.has_meta("gear_mill"):
+			mill_part(node)
+			continue
 		var height: float = node.position.y
 		var start := clampf(height*0.19,0.0,0.66)
 		var drop := minf(height+0.15,1.6)

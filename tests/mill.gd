@@ -86,6 +86,38 @@ func test_level(level: int):
 	assert(s.levels[site]==level+1)
 	await photo(s.NAMES[site]+"-built-"+str(level))
 
+func check_opening():
+	var city = game.island
+	var mill: Node3D = city.sites[0]
+	var pinion: Node3D = mill.find_child("MillPinion",true,false)
+	var wheel: Node3D = mill.find_child("MillWheel",true,false)
+	var seen := 0
+	for i in 960:
+		game._process(1.0/120)
+		if game.state.levels[0]: break
+		var wall_top := 0.3
+		var roof_bottom := INF
+		for node in mill.get_children():
+			if not node.visible: continue
+			if node.has_meta("rise"):
+				var half: float = node.get_meta("rise")*node.scale.y/2
+				assert(absf(node.position.y-half-0.30)<0.00001)
+				wall_top = node.position.y+half
+			if node.has_meta("tier"):
+				roof_bottom = minf(roof_bottom,node.position.y-node.mesh.height*node.scale.y/2)
+		assert(roof_bottom>=wall_top)
+		if not city.mill_face.visible: continue
+		seen += 1
+		assert(city.mill_shaft.visible and city.takeoffs[0][0].visible)
+		var span := pinion.global_position.distance_to(wheel.global_position)
+		var scale: float = city.mill_face.global_basis.x.length()
+		assert(absf(span-0.828*scale)<0.00001)
+		var axis := pinion.global_basis.y.normalized()
+		assert(axis.dot(wheel.global_basis.y.normalized())>0.9999)
+		var end: Vector3 = city.mill_shaft.to_global(Vector3.UP)
+		assert(end.distance_to(city.mill_face.to_global(Vector3(0,-0.18,1.01)))<0.00001)
+	assert(seen>=60 and game.state.levels[0]==1)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -96,7 +128,8 @@ func run():
 	s.muted = true
 	for i in 6: game.act("wind")
 	drag(game.bench_source(),game.mount_point(0))
-	game._process(12)
+	check_opening()
+	game._process(5)
 	assert(is_equal_approx(game.island.sites[0].rotation.y,game.island.MILL_YAW))
 	settle()
 	for level in range(1,5): await test_level(level)
