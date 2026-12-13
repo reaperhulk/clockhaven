@@ -86,14 +86,15 @@ static func half_width(teeth: int, pitch: float, radius: float) -> float:
 	var angle := acos(clampf(base/radius,0.0,1.0))
 	return (PI/2-0.035)/teeth + tan(pressure)-pressure - (tan(angle)-angle)
 
-func rim(r: float, teeth: int, h: float, color: Color, involute := false):
+func rim(r: float, teeth: int, h: float, color: Color, involute := false, compact := false):
 	var unit := r/teeth
 	var last := radial(-0.5*TAU/teeth,r-2.5*unit)
 	var outline := []
 	if involute:
 		var flank := []
 		var base := r*cos(deg_to_rad(25.0))
-		for radius in [r-2.5*unit, maxf(base,r-2.1*unit), r, r+unit, r+2*unit]:
+		var samples := [r-2.5*unit, r, r+2*unit] if compact else [r-2.5*unit, maxf(base,r-2.1*unit), r, r+unit, r+2*unit]
+		for radius in samples:
 			flank.append(Vector2(-half_width(teeth,r,radius), radius))
 		outline.append_array(flank)
 		flank.reverse()

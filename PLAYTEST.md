@@ -1,4 +1,4 @@
-# Clockhaven 0.11.4 playtest
+# Clockhaven 0.11.5 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -17,7 +17,7 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 
 9. **Drive Tideforge.** Can you trace the drive as the rails extend and the grates close? Try pulling the gate halfway, reversing, then letting go. Which part stays put and when does the motor resume? Before the floodgates finish, what can you do in Cloudspire? Can you tell which lift is still running after you disconnect one? As the lift towers start to rise, can you find both cranks? Pull one clockwise, reverse a little and let go. Try finishing the stroke on the other crank. Can you see when the motor resumes? When the axle meets in the middle, try turning the rim. Let go and watch the paddles. During the power coupling lift, can you use the paddles themselves? Try a short stroke, pull back and let go. Does the wheel move the way you expect? Orbit to the side. Where does the small copper gear get its support? What changes speed when you switch pairs?
 10. **Launch the Trade Fleet.** When the masts extend, try towing the highlighted one. Release it halfway and switch gear pairs. Can you pick it up again? What tells you when the balloons take over?
-11. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? How do you finish the lift?
+11. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? How do you finish the lift? Watch the bottom of the Sun cage as you turn. Does it stay connected to the shaft as it opens?
 12. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
 
 Please capture the Display panel with your times. If motion catches or teeth appear to slip, include the location and camera angle. **P** toggles frame timings. Your answers and measurements stay local until you share them.

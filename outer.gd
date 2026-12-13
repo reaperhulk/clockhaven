@@ -396,6 +396,9 @@ func compass(c, pedestal):
 		tile.quad(top+a*1.166,top+b*1.166,top+b*1.166-UP*0.08,top+a*1.166-UP*0.08,Color(NIGHT))
 	tile.attach(pedestal,c.metal)
 
+const SOLAR_RADIUS := 0.949
+const SOLAR_RATIO := -12.0/24.0
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
@@ -441,11 +444,23 @@ func meridian(map,dock):
 	var rising = map.operation(rings,0,UP*1.685,Vector3.ZERO,0.09,1.0)
 	var cradle = map.joint(rising,UP*2.325)
 	cradle.name = "MeridianCradle"
+	# The central shaft and the polar socket are keyed to the same
+	# reduction. Tilt the outer band clear of the spindle at its nadir.
+	var spindle = map.spin(rising,Vector3.ZERO,UP,SOLAR_RATIO)
+	spindle.name = "SolarSpindle"
+	var stem := Metal.new(true)
+	var height := 2.325-SOLAR_RADIUS
+	stem.ring(0,0.065,height/2,height,Color(NIGHT),16)
+	stem.ring(0,0.132,0.046,0.092,c.BRASS,20)
+	stem.ring(0,0.114,height-0.042,0.084,c.BRASS,20)
+	stem.bar(0,0.052,0.072,0.035,height/2,height-0.18,c.EDGE)
+	stem.attach(spindle,c.metal)
 	for i in 3:
 		var axis = c.group(cradle,Vector3.ZERO)
-		axis.rotation.x = 0.7+i*0.39
+		axis.rotation.x = [0.7,1.09,1.38][i]
 		axis.rotation.z = -0.65+i*0.73
-		var band = map.spin(axis,Vector3.ZERO,UP,[-12.0/60,12.0/48,-12.0/36][i])
+		var divisions: int = [60,48,36][i]
+		var band = map.spin(axis,Vector3.ZERO,UP,(12.0 if i==1 else -12.0)/divisions)
 		var radius := 1.45+0.31*i
 		var n: Vector3 = axis.basis.y
 		var foot: Vector3 = (n*n.y-UP).normalized().rotated(n,0.15 if i==0 else 0.0)*(radius+0.177)
@@ -461,24 +476,55 @@ func meridian(map,dock):
 		c.part(seat,roller,UP*length,GOLD)
 		if length>0.45: c.drum(seat,UP*(length-0.14),0.074,0.05,ICE,-1,12)
 		var trim := Metal.new()
-		trim.ring(radius,radius+0.11,0,0.13,c.BRASS,96)
-		for j in 40: trim.bar(TAU*j/40,radius-0.084,radius+0.07,0.04,0,0.16,c.EDGE)
+		# Twelve graduations pass the bearing per shaft revolution.
+		var lacquer: Color = [Color("922e35"),Color("027680"),Color("183e68")][i]
+		# The edge strips meet the lacquer flush. Use the wall itself
+		# for the inlay to keep only one surface at each depth.
+		for k in 96:
+			var p := trim.radial(k*TAU/96,radius+0.11)
+			var q := trim.radial((k+1)*TAU/96,radius+0.11)
+			var a := p.normalized()*radius
+			var b := q.normalized()*radius
+			var rim := UP*0.066
+			var lip := UP*0.038
+			trim.quad(p+rim,q+rim,q+lip,p+lip,c.EDGE)
+			trim.quad(p+lip,q+lip,q-lip,p-lip,lacquer)
+			trim.quad(p-lip,q-lip,q-rim,p-rim,c.EDGE)
+			trim.quad(a-rim,b-rim,b+rim,a+rim,c.BRASS.darkened(0.28))
+			trim.prev_top = trim.cap(a+rim,b+rim,q+rim,p+rim,UP,c.BRASS,trim.prev_top)
+			trim.prev_bottom = trim.cap(p-rim,q-rim,b-rim,a-rim,-UP,c.BRASS.darkened(0.25),trim.prev_bottom)
+		for j in divisions:
+			var major := j%(divisions/12)==0
+			var tip := radius-(0.102 if major else 0.047)
+			var width := 0.066 if major else 0.032
+			trim.bar(TAU*j/divisions,tip,radius+0.096,width,0,0.159,c.EDGE if major else c.BRASS)
+		for j in 4:
+			var mount: Vector3 = c.ring_point(j*PI/2,radius)
+			var first := trim.vertices.size()
+			trim.ring(0.072,0.105,0,0.19,c.BRASS,8,Metal.SHAFT)
+			for v in range(first,trim.vertices.size()): trim.vertices[v] += mount
+			c.drum(band,mount,0.072,0.21,ICE,-1,8)
 		trim.attach(band,c.metal)
-		for j in 4: c.drum(band,c.ring_point(j*PI/2,radius),0.105,0.21,ICE,-1,8)
 		Batch.bake(band)
 	var sun = map.tier(dock,5)
 	var core = map.operation(sun,1,UP*4.01,Vector3.ZERO)
 	var ball := SphereMesh.new()
 	ball.radial_segments = 32
 	ball.rings = 17
-	c.part(core,ball,Vector3.ZERO,LIGHT).scale = Vector3(1.79,0.895,1.79)
-	map.glow(core,Vector3.ZERO,6.8,"ffb939")
+	var star = c.part(core,ball,Vector3.ZERO,LIGHT)
+	star.scale = Vector3(1.79,0.895,1.79)
+	var plasma := ShaderMaterial.new()
+	plasma.shader = preload("res://solar.gdshader")
+	star.material_override = plasma
+	map.glow(core,Vector3.ZERO,6.8,"ffb939",0.0)
 	# The equatorial cage turns once per two output revolutions. The
 	# turquoise index makes a full revolution distinct from one spoke.
 	var frame = map.operation(sun,1,UP*4.01,Vector3.ZERO,0.0,0.5)
-	var cage = map.spin(frame,Vector3.ZERO,UP,-12.0/24)
+	for part in [frame,core]: part.set_meta("anchor",[frame,UP*SOLAR_RADIUS])
+	var cage = map.spin(frame,Vector3.ZERO,UP,SOLAR_RATIO)
 	cage.name = "SolarCage"
 	var corona := Metal.new()
+	corona.ring(0,0.107,-SOLAR_RADIUS+0.021,0.042,c.BRASS,16)
 	corona.ring(0.899,0.984,0,0.116,c.INK)
 	corona.bar(0,0.19,0.31,0.092,0.959,0.046,Color(ICE))
 	for side in [-1,1]:
@@ -489,7 +535,7 @@ func meridian(map,dock):
 	corona.attach(cage,c.metal)
 	for i in 3:
 		var rib := Metal.new()
-		rib.ring(0.905,0.949,0,0.048,c.COPPER,64)
+		rib.ring(0.905,SOLAR_RADIUS,0,0.048,c.COPPER,64)
 		rib.attach(cage,c.metal).basis = Basis(UP,i*PI/3)*Basis(Vector3.RIGHT,PI/2)
 	Batch.bake(cage)
 	for i in 8:

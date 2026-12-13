@@ -614,13 +614,14 @@ func crown():
 	Batch.bake_upright(cage)
 	glow(cage,-UP*3.23,3.1,AZURE)
 
-func glow(parent, p, size, color):
+func glow(parent, p, size, color, offset := 0.58):
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2.ONE*size
 	var light := MeshInstance3D.new()
 	var shader := ShaderMaterial.new()
 	shader.shader = preload("res://halo.gdshader")
 	shader.set_shader_parameter("tint",Color(color))
+	shader.set_shader_parameter("front_offset",offset)
 	light.material_override = shader
 	light.mesh = mesh
 	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

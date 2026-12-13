@@ -82,7 +82,7 @@ if "profile" in data:
           "The second pass reverses the order. Each column shows the median frame interval.\n")
     print("| Mode | Forward ms | Reverse ms |")
     print("|---|---:|---:|")
-    for i, name in enumerate(("Full", "Draw hidden clock gears", "Full wheel trim", "Without roof wheels", "Without grain", "Without sky", "2× MSAA", "Without MSAA", "HUD only")):
+    for i, name in enumerate(("Full", "Draw hidden clock gears", "Full wheel detail", "Without roof wheels", "Without grain", "Without sky", "2× MSAA", "Without MSAA", "HUD only")):
         print(f"| {name} | {rows[i]['median_ms']:.2f} | {rows[-1-i]['median_ms']:.2f} |")
     print("\nCompare each mode with Full in the same column. Differences between Full readings "
           "indicate runner drift. Savings from separate modes can overlap.")
@@ -100,12 +100,12 @@ if "profile" in data:
         if data["resolution"] == "(1280, 800)" and trim_saved == 0:
             raise ValueError("Distant wheel detail never engaged")
         if fine["changed"] > fine["pixel_count"] * 0.005 or fine["strong"] > fine["pixel_count"] * 0.0005:
-            raise ValueError("Distant wheel trim changed too many pixels")
+            raise ValueError("Distant wheel geometry changed too many pixels")
         saved = uncull["primitives"] - full["primitives"]
         if saved <= 0:
             raise ValueError("No hidden clock geometry was removed")
     print(f"\nSkipping hidden clock gears saved {saved:,} primitives with identical pixels in both passes.")
-    print(f"\nDistant trim saved {trim_saved:,} primitives. {fine['changed']:,} pixels changed, "
+    print(f"\nDistant wheel geometry saved {trim_saved:,} primitives. {fine['changed']:,} pixels changed, "
           f"including {fine['strong']:,} with an RGB channel difference over 32.")
     print(f"\nThe two workshop roofs contribute {calls} wheel draws and {roof_cost:,} wheel primitives.")
     if all(row["matches_reference"] for row in rows if row["mode"] == "msaa_2x"):

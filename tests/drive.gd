@@ -6,10 +6,10 @@ const Metal = preload("res://metalwork.gd")
 
 # A closed surface has one matching reverse edge for each directed
 # edge. Check by position because the caps and walls split normals.
-func check_rim(n: int, involute: bool):
+func check_rim(n: int, involute: bool, compact := false):
 	var m := Metal.new()
-	m.rim(n,n,0.15,Color.WHITE,involute)
-	assert(m.indices.size()==3*n*(52 if involute else 28))
+	m.rim(n,n,0.15,Color.WHITE,involute,compact)
+	assert(m.indices.size()==3*n*(36 if compact else (52 if involute else 28)))
 	var edges := {}
 	for i in range(0,m.indices.size(),3):
 		var a: Vector3 = m.vertices[m.indices[i]]
@@ -23,13 +23,15 @@ func check_rim(n: int, involute: bool):
 		assert(edges.has([edge[1],edge[0]]),"Open rim at "+str(edge))
 
 func _initialize():
-	for n in [12,16,18,24,32,40,52,72,144]:
+	for n in [12,15,16,18,20,24,28,32,36,38,40,48,52,72,144]:
 		check_rim(n,true)
+		if n in [12,36,48]: check_rim(n,true,true)
 		check_rim(n,false)
 	# For each external mesh a tooth center must meet a gap, even when
 	# direction changes and the line of centers is oblique.
-	for teeth in State.PAIRS + State.LOCAL + [Vector2i(144,18),Vector2i(32,12),Vector2i(18,40),Vector2i(40,15),Vector2i(15,38),Vector2i(40,12),Vector2i(12,38),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(16,20),Vector2i(12,18)]:
-		check_clearance(teeth)
+	for teeth in State.PAIRS + State.LOCAL + [Vector2i(144,18),Vector2i(32,12),Vector2i(18,40),Vector2i(40,15),Vector2i(15,38),Vector2i(40,12),Vector2i(12,38),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(16,20),Vector2i(12,18),Vector2i(12,36),Vector2i(12,48)]:
+		check_clearance(teeth,false)
+		if teeth in [Vector2i(12,36),Vector2i(12,48)]: check_clearance(teeth,true)
 		for angle in [PI,1.78,-1.72]:
 			var initial := 0.73
 			var phase := Island.mesh_phase(angle,initial,teeth.x,teeth.y)
@@ -71,9 +73,9 @@ func _initialize():
 
 # The first face of each strip is the outside wall. Read its leading
 # vertex so this test checks the actual discretized geometry, not just ratios.
-func outline(n: int) -> PackedVector2Array:
+func outline(n: int, compact: bool) -> PackedVector2Array:
 	var m := Metal.new()
-	m.rim(n,n,0.15,Color.WHITE,true)
+	m.rim(n,n,0.15,Color.WHITE,true,compact)
 	var points := PackedVector2Array()
 	for i in range(0,m.indices.size(),3):
 		var a: Vector3 = m.vertices[m.indices[i]]
@@ -82,16 +84,16 @@ func outline(n: int) -> PackedVector2Array:
 		assert((b-a).cross(c-a).length_squared()>1e-18)
 		if a.y>0 and b.y>0 and c.y<0:
 			points.append(Vector2(b.x,b.z))
-	assert(points.size()==11*n)
+	assert(points.size()==(7 if compact else 11)*n)
 	return points
 
-func check_clearance(pair: Vector2i):
-	var a := outline(pair.x)
-	var b := outline(pair.y)
+func check_clearance(pair: Vector2i, compact: bool):
+	var a := outline(pair.x,compact)
+	var b := outline(pair.y,compact)
 	for i in 48:
 		var angle := TAU*i/(48*pair.x)
 		var phase := Island.mesh_phase(0.0,angle,pair.x,pair.y)
 		var driver := Transform2D(-angle,Vector2.ZERO)*a
 		var follower := Transform2D(-phase,Vector2(0,pair.x+pair.y))*b
 		var overlap := Geometry2D.intersect_polygons(driver,follower)
-		assert(overlap.is_empty(), "Tooth collision %s at sample %d" % [pair,i])
+		assert(overlap.is_empty(), "Tooth collision %s at sample %d compact %s" % [pair,i,compact])

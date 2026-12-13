@@ -4,9 +4,14 @@ const Train = preload("res://drive_train.gd")
 const Metal = preload("res://metalwork.gd")
 const GOLD := Color("ffda7b")
 const BLUE := Color("0d283e")
-const REAR := 0.32
+const REAR := 0.27
 const EPOCH := TAU*(10.0+10.0/60.0)
 var wheels := []
+var parts: Array[MeshInstance3D] = []
+var variants := []
+var compact := false
+var front_only := false
+var radii := PackedFloat64Array()
 var minute: Node3D
 var hour: Node3D
 var dial: Node3D
@@ -29,7 +34,11 @@ func wheel(city, axis: Vector3, teeth: int, mate: int, tint: Color, driver: int,
 	var radius := DISTANCE*teeth/(teeth+mate)
 	var rotor: Node3D = city.joint(dial,axis)
 	var part := MeshInstance3D.new()
-	city.register_wheel(part,city.castings(radius,teeth,THICKNESS,tint,true,false),radius)
+	var meshes: Array = city.dial_castings(radius,teeth,THICKNESS,tint)
+	variants.append(meshes)
+	radii.append(radius)
+	parts.append(part)
+	part.mesh = meshes[0]
 	part.material_override = city.metal
 	rotor.add_child(part)
 	wheels.append(rotor)
@@ -67,6 +76,7 @@ func build(city, face: Node3D):
 	arbor.ring(0,0.087,0.483,0.018,BLUE,24)
 	arbor.ring(0,0.064,0.504,0.032,Color("c13d23"),12)
 	arbor.attach(dial,city.metal)
+	detail(city.pixel_scale,city.force_fine,city.SMALL_RADIUS)
 
 # Chamfered lance with a flush enamel centre and a short counterweight.
 func pointer(city, height: float, length: float, width: float, enamel: Color, bore: float) -> Node3D:
@@ -112,10 +122,26 @@ func turn(motion: float):
 	minute.rotation.y = PI-fmod(EPOCH,TAU)+wheels[0].rotation.y
 	hour.rotation.y = PI-EPOCH/12.0+wheels[-1].rotation.y-offsets[-1]
 
+# Switch the two layers together. At this scale the largest gear
+# has a pitch radius below 12 pixels and each flank is subpixel.
+func detail(scale_px: float, fine: bool, small_radius: float):
+	var lod := not fine and scale_px>=0
+	compact = lod and scale_px*DISTANCE<15.0
+	for i in parts.size():
+		var index := (2+int(front_only)) if compact else int(lod and radii[i]*scale_px<small_radius)
+		var mesh: Mesh = variants[i][index]
+		if parts[i].mesh!=mesh: parts[i].mesh = mesh
+
 func visibility(view: Vector3, shadows: bool):
 	# Orthographic projection onto the opaque backing plate. The pinions
-	# sweep radius 0.62 and project from at most 0.143 above the plate.
-	# At a rear cosine of 0.32 their footprint is inside the 1.15 disc.
+	# sweep radius 0.62 and project from at most 0.139 above the plate.
+	# At a rear cosine of 0.27 their footprint is inside the 1.15 disc.
 	# Preserve shadow casters in close views, and keep updating all phases.
-	var shown := shadows or view.dot(dial.global_basis.y.normalized())>-REAR
+	var facing := view.dot(dial.global_basis.y.normalized())
+	var open := not shadows and facing>0.001
+	if front_only!=open:
+		front_only = open
+		if compact:
+			for i in parts.size(): parts[i].mesh = variants[i][2+int(front_only)]
+	var shown := shadows or facing>-REAR
 	for wheel in wheels: wheel.visible = shown

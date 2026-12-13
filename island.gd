@@ -32,9 +32,9 @@ var wheel_parts := []
 var pixel_scale := -1.0
 var force_fine := false
 
-# Orthographic pitch radius in physical pixels. Never simplify the
-# working tooth profile, enamel mark or spokes, only circular trim
-# and the orrery's small spherical planets.
+# Orthographic pitch radius in physical pixels. Ordinary gear LOD
+# simplifies only circular trim. Clock faces choose their own detail
+# for the entire compound train once the teeth are subpixel.
 const SMALL_RADIUS := 18.0
 
 func register_wheel(part: MeshInstance3D, castings: Array, radius: float):
@@ -49,6 +49,7 @@ func wheel_detail(scale_px: float, fine := false):
 		var part: MeshInstance3D = row[0]
 		var mesh: Mesh = row[1][int(not fine and row[2]*scale_px<SMALL_RADIUS)]
 		if part.mesh!=mesh: part.mesh = mesh
+	for clock in clocks: clock.detail(scale_px,fine,SMALL_RADIUS)
 	if districts: districts.update_sockets()
 
 func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> Array:
@@ -57,6 +58,16 @@ func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizon
 		var full := cast_wheel(r,teeth,h,tint,meshed,horizontal)
 		var small := cast_wheel(r,teeth,h,tint,meshed,horizontal,true)
 		wheel_meshes[key] = [full,small]
+	return wheel_meshes[key]
+
+# All four dials share the same castings. The open variant omits
+# rear caps only when neither the camera nor a shadow pass sees them.
+func dial_castings(r: float, teeth: int, h: float, tint: Color) -> Array:
+	var key := ["dial",r,teeth,h,tint]
+	if not wheel_meshes.has(key):
+		wheel_meshes[key] = castings(r,teeth,h,tint,true,false) + [
+			cast_wheel(r,teeth,h,tint,true,false,true,true),
+			cast_wheel(r,teeth,h,tint,true,true,true,true)]
 	return wheel_meshes[key]
 
 var clocks := []
@@ -156,11 +167,11 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
-func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false) -> ArrayMesh:
+func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
-	var segments := 20 if small else teeth*2
+	var segments := 14 if compact else (20 if small else teeth*2)
 	var edge := r*(1.0-3.5/teeth)
-	m.rim(r,teeth,h,tint,meshed)
+	m.rim(r,teeth,h,tint,meshed,compact)
 	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),segments)
 	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,segments,Metalwork.SEATED)
 	var spokes := 8 if teeth >= 24 else 5
@@ -171,8 +182,8 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
 	# Both bores sit entirely inside the eight-sided axle. The enamel
 	# tier is inset into the hub, just like the gilt edge on the rim.
-	m.ring(r*0.07,r*0.28,0,h*1.6,tint,12 if small else 24,Metalwork.SHAFT)
-	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,12 if small else 24,Metalwork.SEATED)
+	m.ring(r*0.07,r*0.28,0,h*1.6,tint,8 if compact else (12 if small else 24),Metalwork.SHAFT)
+	m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,8 if compact else (12 if small else 24),Metalwork.SEATED)
 	m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,8 if small else 12,Metalwork.SHAFT)
 	# A single enamel index makes the true rotation readable even
 	# when identical spokes advance by a full period between frames.

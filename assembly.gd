@@ -7,6 +7,7 @@ var parts := []
 var expanding := []
 var strokes := []
 var slides := []
+var anchored := []
 var retracting := []
 
 # Each extent is in local coordinates. A drum telescopes vertically,
@@ -15,6 +16,10 @@ func stroke(node: Node3D, start: float, end: float, closed: Vector3):
 	assert(start>=0 and start<end and end<=1)
 	var casting: Array = node.get_meta("casting",[])
 	if not casting.is_empty(): node.remove_meta("casting")
+	if node.has_meta("anchor"):
+		var anchor: Array = node.get_meta("anchor")
+		anchored.append([node,node.position,anchor[0],anchor[1]])
+		node.remove_meta("anchor")
 	if node.has_meta("slide"): slides.append([node,node.position,node.get_meta("slide")])
 	if node.has_meta("retract"): retracting.append([node,node.get_meta("retract")])
 	strokes.append([node,start,end,node.scale,closed,casting,node.has_meta("linear")])
@@ -36,6 +41,10 @@ func sample(travel: float):
 			else:
 				if part.mesh!=casting[2]: part.mesh = casting[2]
 				part.set_blend_shape_value(0,1.0-maxf(t,0.001))
+	# Move concentric parts together so the growing frame stays seated
+	# on its pivot even when the inner casting grows more slowly.
+	for mount in anchored:
+		mount[0].position = mount[1]-mount[3]*(1.0-mount[2].scale.y)
 	for sled in slides:
 		var spec: Array = sled[2]
 		var path: Vector3 = spec[2]*clampf(inverse_lerp(spec[0],spec[1],travel),0,1)

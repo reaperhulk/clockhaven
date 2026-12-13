@@ -60,6 +60,28 @@ func clearance(clock):
 	assert(margin>0.02)
 	print("Clock | hand gap ",gap," | backing margin ",margin)
 
+# The two coupled layers always change detail together. Shadows
+# need the closed mesh even if all rear caps face away from us.
+func check_detail(city, clock):
+	var poses := []
+	for wheel in clock.wheels: poses.append(wheel.transform)
+	var front: Vector3 = clock.dial.global_basis.y.normalized()
+	var counts := []
+	for setting in [[22,false,false],[22,false,true],[22,true,false],[300,false,false]]:
+		city.wheel_detail(setting[0],setting[1])
+		clock.visibility(front,setting[2])
+		var triangles := 0
+		for i in clock.wheels.size():
+			assert(clock.wheels[i].transform==poses[i])
+			triangles += clock.parts[i].mesh.get_faces().size()/3
+		counts.append(triangles)
+	print("Clock triangles | distant, shadows, full, close ",counts)
+	assert(counts[0]<counts[1] and counts[1]<counts[2] and counts[2]==counts[3])
+	clock.visibility(-front,false)
+	for wheel in clock.wheels: assert(not wheel.visible)
+	clock.visibility(-front,true)
+	for wheel in clock.wheels: assert(wheel.visible)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -76,6 +98,7 @@ func run():
 	game._process(0)
 	assert(city.clocks.size()==4)
 	var front = city.clocks[0]
+	check_detail(city,front)
 	clearance(front)
 	near(front.minute.rotation.y,PI-TAU/6)
 	near(front.hour.rotation.y,PI-TAU*10.16666666666667/12)

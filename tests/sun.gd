@@ -5,6 +5,7 @@ var film := OS.get_environment("SUN_FILM")
 var gallery := OS.get_environment("SUN_PROBE")
 var crop: Image
 var frame := 0
+var solar_spindle: Node3D
 var pointer
 const DT := 1.0/24
 
@@ -38,7 +39,8 @@ func measure(image: Image, cage: Node3D, label: String):
 
 func sample(cage: Node3D, label := ""):
 	var phase: float = -game.state.shafts[4]*0.5
-	assert(cage.is_visible_in_tree())
+	assert(cage.is_visible_in_tree() and solar_spindle.is_visible_in_tree())
+	assert(cage.basis.is_equal_approx(solar_spindle.basis))
 	assert(cage.basis.z.normalized().distance_to(Vector3.BACK.rotated(Vector3.UP,phase))<0.0001)
 	if film or (gallery and label):
 		await RenderingServer.frame_post_draw
@@ -120,10 +122,19 @@ func check_clearance(cage: Node3D) -> float:
 	assert(radius>0.88 and bounds.x>radius+0.001 and bounds.y>1.2)
 	var outer := bounds.y
 	var cradle: Node3D = lifts[2][0].find_child("MeridianCradle",true,false)
-	assert(lifts[2][0].to_local(cradle.global_position).distance_to(core.position)<0.0001)
+	solar_spindle = game.find_child("SolarSpindle",true,false)
+	var pole := -INF
+	for v in solar_spindle.get_child(0).mesh.get_faces(): pole = maxf(pole,v.y)
+	var socket := INF
+	for part in cage.get_children():
+		for v in part.mesh.get_faces(): socket = minf(socket,(part.transform*v).y)
+	var seat := solar_spindle.to_global(Vector3.UP*pole)
+	assert(absf(socket+0.949)<0.0001)
+	var innermost := INF
 	for axis in cradle.get_children():
 		assert(axis.position.is_zero_approx())
 		var band := shell(axis.get_child(0))
+		innermost = minf(innermost,band.x)
 		print("Meridian band ",band," | gap ",band.x-outer)
 		assert(band.x>outer+0.03)
 		outer = band.y
@@ -136,6 +147,10 @@ func check_clearance(cage: Node3D) -> float:
 		assembly.sample(travel)
 		var scale: float = cage.get_parent().scale.x
 		assert(scale>=core.scale.x)
+		assert(cage.global_position.distance_to(core.global_position)<0.00001)
+		assert(cage.to_global(Vector3.UP*socket).distance_to(seat)<0.00001)
+		# The entire offset shell must clear even the innermost ring.
+		assert(cage.global_position.distance_to(cradle.global_position)+scale*bounds.y<innermost-0.03)
 		if step==50: assert(is_equal_approx(scale,1) and is_equal_approx(core.scale.x,0.5))
 	assembly.sample(game.state.progress(8))
 	return bounds.y

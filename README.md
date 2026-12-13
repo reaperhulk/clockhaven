@@ -85,6 +85,8 @@ The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of s
 
 At **Cloudspire**, grab the moving rim during the first quarter of any paid lift. Turn clockwise to drive the local winch. The clutch opens on the first forward pull and restores the selected gear on release or at 25%. The winch slips above four radians per second, so use a steady turn.
 
+Meridian’s inner, middle and outer rings carry 60, 48 and 36 divisions. Each advances twelve divisions per local shaft turn, with the middle ring running in the opposite direction. The Sun cage turns once for every two turns of the shaft. The cage opens from the top of the central spindle as the core grows inside it.
+
 ## When a lift stops
 
 The stage panel compares drum torque under Reduction and Overdrive with the torque each lift requires. The footer names the loaded drum and shows the available torque against its requirement. Press **X** to return the main drive to Torque, select **1** for local Reduction, or disconnect another lift with **0**. A heavy cam can stall the entire train. Stored work stays in place while stalled, including offline. The pair estimates account for the changing load.
@@ -287,7 +289,7 @@ The `intervals_us` section of `render.json` stores every measured frame in order
 
 To repeat the CI rendering comparison, append `--profile-render` after `--benchmark`. After the three animated workloads, Clockhaven holds the final pose steady. It measures the full scene, then repeats with the gears behind opaque Bell faces forced on. CI requires identical pixels and fewer submitted primitives with culling in both passes. It then measures full wheel trim and hides the workshop roof wheels in a separate pass before removing grain, hiding the sky, requesting 2× MSAA, disabling MSAA and finally drawing the HUD alone. A second pass reverses the order. Each mode gets 10 warmup frames and 30 measured frames. The console and `render.json` include both passes. Compare each mode with the full scene on that pass and check whether both passes agree. The diagnostic leaves normal display settings untouched.
 
-At a pitch radius below 18 physical pixels, wheels use fewer segments on circular trim and hubs. Teeth, spokes and enamel keep their original geometry. The benchmark compares the completed overview to full trim, reports changed pixels and checks that fewer than 0.05% of pixels change by more than 32 in any RGB channel. The second comparison removes only the roof wheels to measure their cost. Normal gameplay always shows every installed wheel.
+At a pitch radius below 18 physical pixels, wheels use fewer segments on circular trim and hubs. The Bell switches both gear layers together when the largest clock wheel has a pitch radius below 12 pixels. Each flank keeps the root, pitch and tip samples. Close views restore the full profile. Front-facing distant dials can omit rear caps when shadows are off. The benchmark compares the completed overview to full wheel detail, reports changed pixels and checks that fewer than 0.05% of pixels change by more than 32 in any RGB channel. The second comparison removes only the roof wheels to measure their cost. Normal gameplay always shows every installed wheel.
 
 ## Measuring visible gear motion
 
