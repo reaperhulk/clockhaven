@@ -140,6 +140,7 @@ func check_full_stall():
 # acceleration at rest, even when two other drums share the motor.
 func check_loads():
 	var checked := 0
+	var recoveries := 0
 	for fast in [false,true]:
 		for a in 3:
 			for b in 3:
@@ -156,6 +157,16 @@ func check_loads():
 							job.left = job.handoff
 							assert(s.change_cam(job))
 					s.couplings = [a,b,c,0,0]
+					if fast and a==2 and b==2 and c==2:
+						# Main Torque alone still stalls all three in overdrive.
+						var options = s.compare_pairs(3)
+						assert(is_inf(options.torque_time.y))
+						assert(is_finite(options.torque_time.x))
+						assert(not s.recovery(3).restart)
+					if s.overloaded():
+						for view in 4:
+							check_recovery(s.simulation_copy(),view)
+							recoveries += 1
 					for region in [1,2,3]:
 						for slot in [1,2]:
 							var trial = s.simulation_copy()
@@ -165,6 +176,8 @@ func check_loads():
 							assert((trial.speed>0)==(capacity>s.holding(s.jobs[region+3].drag)))
 							checked += 1
 	print("Drum forecasts from rest ",checked)
+	assert(recoveries>0)
+	print("Stalled load combinations and views ",recoveries)
 
 # The turntable must remain on the underside of the deck, even when
 # deployment pauses. Check the baked hulls, including their shoes.
@@ -248,3 +261,23 @@ func check_dock_trains():
 	for distance in travel.values(): assert(distance>0.2)
 	assert(worst<0.0001)
 	print("Five dock drives | 900 samples | max contact error ",worst," rad")
+
+# Use acceleration from the live integrator to verify each recommended
+# action. Multiple shifts may be needed before the pawl lifts.
+func check_recovery(s, view: int):
+	for step in 8:
+		var plan = s.recovery(view)
+		assert(plan.region>0 and s.couplings[plan.region-1])
+		var load: float = s.gravity()*s.ratio(s.drive)
+		if plan.main:
+			assert(s.drive)
+			s.shift(false)
+		elif plan.release:
+			assert(s.uncouple(plan.region))
+		else:
+			assert(s.fit(plan.region,1))
+		assert(s.gravity()*s.ratio(s.drive)<load)
+		s.advance(1.0/120)
+		assert((s.speed>0)==plan.restart)
+		if s.speed>0: return
+	assert(false,"Could not restart connected loads")

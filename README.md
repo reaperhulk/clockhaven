@@ -95,6 +95,8 @@ Meridian’s inner, middle and outer rings carry 60, 48 and 36 divisions. Each a
 
 The stage panel compares drum torque under Reduction and Overdrive with the torque each lift requires. The footer names the loaded drum and shows the available torque against its requirement. Press **X** to return the main drive to Torque, select **1** for local Reduction, or disconnect another lift with **0**. A heavy cam can stall the entire train. Stored work stays in place while stalled, including offline. The pair estimates account for the changing load.
 
+A coral outline marks a pair that cannot finish this stage under the current drive. A filled coral badge identifies the connected pair. **Torque [X]** shows the estimated time with that pair after switching the main drive to Torque. If a local downshift will restart the lift, drag the Reduction pair to the hub along the mint arrow. With several heavy loads you may need more than one adjustment. The footer labels the first step until one change can restart the motor.
+
 ## How the gearbox works
 
 A 28-tooth winding wheel drives a 14-tooth pinion. Its shaft carries an interchangeable 18-to-18 or 24-to-12 pair. Both sets use a 0.08-unit module and 1.44-unit shaft spacing. Each external mesh reverses rotation. The rendered driving teeth use sampled involute profiles with a 25° pressure angle and a small clearance.

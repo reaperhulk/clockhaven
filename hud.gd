@@ -4,6 +4,7 @@ const TITLE = preload("res://fonts/LiberationSerif-Bold.ttf")
 const GOLD = Color("ffcf78")
 const WHITE = Color("fff2da")
 const FAINT = Color("a1c3c8")
+const CORAL = Color("ff9480")
 const MINT = Color("80ead1")
 const INK = Color("0b2030")
 const PANEL = Color("143343")
@@ -28,6 +29,7 @@ var quote_key := []
 var quote := Vector2.ZERO
 var minted := Vector2.ZERO
 var common := Vector2.ZERO
+var torque_time := Vector2(INF,INF)
 var next_stall := [false,false]
 
 func notify(s):
@@ -426,11 +428,14 @@ func fittings(s, times: Vector2):
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
+		var stuck := not is_finite(times[i])
+		var current: bool = s.jobs.has(region+3) and selected==i+1
+		if stuck: tint = CORAL
 		var outline := pair_outline(line,i)
 		if not game.connected_drag and not selected:
 			draw_dashed_line(source,game.screen_point(line.wheels[i][0].position),Color("ffdb8777"),2.0,7.0,true,true)
 		draw_polyline(outline,INK,4,true)
-		draw_polyline(outline,tint,2,true)
+		draw_polyline(outline,tint,3 if current and stuck else 2,true)
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
 		var rect := fitting_rect(tip,axis,outline)
 		if not rect.has_area(): continue
@@ -439,7 +444,7 @@ func fittings(s, times: Vector2):
 		var endpoint := rect.get_center()
 		var edge := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([tip,endpoint]),outline)
 		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
-		panel(x,y,142,72,INK,tint,12)
+		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12)
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
@@ -448,9 +453,12 @@ func fittings(s, times: Vector2):
 		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 		if spec.size()>2 and not s.jobs.has(region+3) and region!=s.order:
 			action = spec[4]
-		if not is_finite(times[i]):
-			label(x,y+41,"Insufficient torque",14,GOLD,false,142)
-			label(x,y+60,"Shift drive  [X]" if s.drive else "Reduce load",14,WHITE,false,142)
+		if stuck:
+			var status := "Will stall"
+			if current and s.overloaded(): status = "Stalled" if s.speed==0 else "Slowing"
+			label(x,y+41,status,14,CORAL,false,142)
+			var alternate := "Torque [X]  %.0f s" % ceilf(torque_time[i]) if is_finite(torque_time[i]) else "Reduce load"
+			label(x,y+60,alternate,13,WHITE,false,142)
 			continue
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
 		if next_stall[i]:
@@ -460,6 +468,10 @@ func fittings(s, times: Vector2):
 		var rate_text: String = amount(roundf(rate)) if rate>=100 else "%.1f" % rate
 		label(x,y+60,"≈ %s brass/s" % rate_text,14,GOLD,false,142)
 
+	if s.overloaded() and not game.connected_drag and not game.turning_rim and not game.winding_hub:
+		var plan = s.recovery(region)
+		if plan.region==region and not plan.main:
+			recovery_guide(line,selected if plan.release else 1)
 	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
 		var start: Vector2 = game.gate_mark(s.progress(6))
@@ -486,33 +498,41 @@ func near_stall(s) -> bool:
 	var fast: float = s.steady_speed(true)*s.ratio(true)
 	return fast>0 and fast<0.1 and s.steady_speed(false)>fast*2
 
-# Compare torque on the same side of the gearbox as the stage panel.
-# When the load is elsewhere, direct the player to a connected drum.
+# The arrow joins two real drag targets. A release starts at the active
+# pair. A downshift starts at the spare reduction pair.
+func recovery_guide(line, slot: int):
+	var start: Vector2 = game.screen_point(line.ports[slot-1])
+	var hub: Vector2 = game.screen_point(line.origin)
+	var view := Rect2(18,121,1244,564)
+	if not view.has_point(start) or not view.has_point(hub): return
+	if game.port_at(start)!=slot or game.on_key(start): return
+	var axis := start.direction_to(hub)
+	var length := start.distance_to(hub)
+	if length<72: return
+	var tip := hub-axis*minf(0.38*length,375/game.zoom+5)
+	var tail := start+axis*14
+	var head := PackedVector2Array([tip-axis*12+axis.orthogonal()*7,tip,tip-axis*12-axis.orthogonal()*7])
+	for width in [7,3]:
+		var color := INK if width==7 else MINT
+		draw_circle(start,11,color,false,width,true)
+		draw_line(tail,tip,color,width,true)
+		draw_polyline(head,color,width,true)
+
 func stall_warning(s, region: int) -> Array:
-	var target := 0
-	var largest := 0.0
-	for id in s.jobs:
-		if id<4: continue
-		var weight: float = s.holding(s.jobs[id].drag)*s.local_ratio(id)
-		if weight<=0: continue
-		if id==region+3:
-			target = region
-			break
-		if weight>largest:
-			largest = weight
-			target = id-3
-	var status := "Stalled" if s.speed<0.001 else "Overloaded"
+	var plan = s.recovery(region)
+	var target: int = plan.region
+	var status := "Stalled" if s.speed==0 else "Overloaded"
 	var need: float = s.holding(s.jobs[target+3].drag)
-	var slot: int = s.couplings[target-1]
-	var available: float = s.drum_capacity(target,slot)
+	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var title := "%s   •   %s drum   •   %.1f of %.1f N·m" % [status,s.REGIONS[target],available,need]
-	var action := "Release clutch [0] to free the main shaft"
-	if slot==2 and s.drum_capacity(target,1)>need:
-		action = "Fit Reduction [1] to restart the lift"
-	elif s.drive and s.steady_speed(false)>0:
-		return [title,"Press X for Torque to restart the shaft"]
-	if target!=region: action = "Visit "+s.REGIONS[target]+" to adjust the lift"
-	return [title,action]
+	var action := "Drag Reduction to the hub  [1]"
+	if plan.main:
+		action = "Press X for Torque"
+	elif target!=region:
+		return [title,"Visit "+s.REGIONS[target]+(" to open the clutch" if plan.release else " to fit Reduction [1]")]
+	elif plan.release:
+		action = "Drag the active pair to the hub  [0]"
+	return [title,action+(" to restart" if plan.restart else "   •   First step")]
 
 func stages(s, region: int):
 	var id := region+3
@@ -540,7 +560,7 @@ func stages(s, region: int):
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
 	var key := [region,s.projects[region-1],s.couplings[region-1],s.drive,
-		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),
+		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		var comparison = s.compare_pairs(region)
@@ -548,6 +568,7 @@ func lift_times(s, region: int) -> Vector2:
 		minted = comparison.totals
 		common = comparison.common
 		next_stall = comparison.next_stall
+		torque_time = comparison.torque_time
 		if region==s.order:
 			funding = Vector2(s.funding_seconds(s.drive),s.funding_seconds(not s.drive))
 		quote_key = key
@@ -964,6 +985,7 @@ func world():
 			label(x,742,s.REGIONS[i]+count,15,WHITE,false,width-8)
 			var status := branch_status(i)
 			var tint := GOLD if s.order==i or (s.jobs.has(i+3) and not s.couplings[i-1]) else MINT
+			if s.couplings[i-1] and s.jobs.has(i+3) and s.overloaded(): tint = CORAL
 			label(x,759,status,13,tint,false,width-8)
 		else:
 			label(x,750,s.REGIONS[i]+(count if options.size()==2 else ""),15,WHITE if open else FAINT,false,width-8)
@@ -973,6 +995,7 @@ func branch_status(i: int) -> String:
 	var s = game.state
 	if s.jobs.has(i+3):
 		var verb := "Lifting" if s.couplings[i-1] else "Paused"
+		if s.couplings[i-1] and s.overloaded(): verb = "Stalled" if s.speed==0 else "Slowing"
 		if game.turning_rim==i and not s.couplings[i-1]: verb = "By hand"
 		return "%s  %d%%" % [verb,floori(100*s.progress(i+3)+0.000001)]
 	var price: int = s.PROJECT_COSTS[i-1][s.projects[i-1]]

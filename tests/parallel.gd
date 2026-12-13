@@ -65,5 +65,70 @@ func run():
 	game._process(1)
 	assert(s.progress(6)>held and s.progress(7)>lifting)
 	assert(s.steady_speed(s.drive)<single)
+	await heavy_pair()
 	print("PASS: parallel navigation, planning, funding, pause and restart")
 	quit()
+
+# At the Waterwheel cam both lifts are just too heavy for either
+# local downshift alone. Free one load and the spare pair suffices.
+func heavy_pair():
+	var s = game.state
+	s.jobs.clear()
+	s.projects = [3,3,2,3,0]
+	s.brass = 150000
+	s.speed = 0
+	s.shift(true)
+	assert(s.invest(3,2,2) and s.invest(4,3,2))
+	s.jobs[6].left = s.jobs[6].handoff
+	assert(s.change_cam(s.jobs[6]))
+	game.island.populate(s)
+	game.fly_to(3)
+	settle()
+	game._process(1)
+	assert(s.speed==0 and s.overloaded())
+	for region in [3,4]:
+		assert(game.hud.branch_status(region).begins_with("Stalled"))
+		var plan = s.recovery(region)
+		assert(plan.main and plan.restart)
+	await capture("both-stalled")
+	var times = s.compare_pairs(3)
+	assert(is_inf(times.times.x) and is_inf(times.times.y))
+	var key := InputEventKey.new()
+	key.keycode = KEY_X
+	key.pressed = true
+	game._input(key)
+	assert(not s.drive)
+	for slot in [1,2]:
+		assert(absf(s.stage_seconds(3,slot)-times.torque_time[slot-1])<0.001)
+	game._process(0.5)
+	assert(s.speed>0 and s.progress(7)>0 and s.progress(6)>0.5)
+	game._input(key)
+	game._process(2)
+	assert(s.speed==0)
+	await capture("shift-back")
+	visit(4)
+	var lines = game.island.districts.lines
+	drag(lines[4].ports[1],lines[4].origin)
+	assert(s.couplings[3]==0 and s.overloaded())
+	var held: float = s.shafts[3]
+	await capture("one-stalled")
+	visit(3)
+	var plan = s.recovery(3)
+	assert(not plan.main and not plan.release and plan.restart and plan.region==3)
+	await capture("recover")
+	var folder := OS.get_environment("BRANCH_SHOTS")
+	if folder:
+		var image := Image.load_from_file(folder.path_join("recover.png"))
+		var source: Vector2 = game.screen_point(lines[3].ports[0])
+		var hub: Vector2 = game.screen_point(lines[3].origin)
+		var visible := 0
+		for i in range(20,61):
+			var pixel := image.get_pixelv(Vector2i(source.lerp(hub,i/100.0)))
+			if pixel.g>0.75 and pixel.b>0.65 and pixel.r<0.65: visible += 1
+		print("Visible reduction guide samples ",visible,"/41")
+		assert(visible>=36)
+	drag(lines[3].ports[0],lines[3].origin)
+	game._process(1)
+	assert(s.couplings[2]==1 and s.shafts[3]==held and s.speed>0)
+	assert(game.hud.branch_status(3).begins_with("Lifting"))
+	await capture("restarted")

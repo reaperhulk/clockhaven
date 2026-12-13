@@ -498,6 +498,47 @@ func drum_capacity(region: int, slot: int) -> float:
 func overloaded() -> bool:
 	return not jobs.is_empty() and gravity()*ratio(drive)>=motor_torque() and gravity()>0
 
+# Pick a mechanical adjustment that keeps all hoists engaged if possible.
+# "restart" means positive acceleration from rest at the current loads.
+class Recovery:
+	var region := 0
+	var main := false
+	var release := false
+	var restart := false
+
+func recovery(view: int) -> Recovery:
+	var plan := Recovery.new()
+	if not overloaded(): return plan
+	var largest := 0.0
+	var reduction := 0
+	var best := 0.0
+	for id in jobs:
+		if id<4: continue
+		var weight := holding(jobs[id].drag)*local_ratio(id)
+		if weight<=0: continue
+		var region: int = id-3
+		if weight>largest:
+			largest = weight
+			plan.region = region
+		if couplings[region-1]==2 and weight>best:
+			best = weight
+			reduction = region
+		if region==view and couplings[region-1]==2 and drum_capacity(region,1)>holding(jobs[id].drag):
+			plan.region = region
+			plan.restart = true
+			return plan
+	# A main shift is available from every camera, including the overview.
+	if drive:
+		plan.main = true
+		plan.restart = steady_speed(false)>0
+	elif reduction:
+		plan.region = reduction
+		plan.restart = drum_capacity(reduction,1)>holding(jobs[reduction+3].drag)
+	else:
+		plan.release = true
+		plan.restart = gravity()-largest<motor_torque()
+	return plan
+
 func drag() -> float:
 	var extra := 0.0
 	for id in jobs:
@@ -639,6 +680,7 @@ class Comparison:
 	var totals := Vector2.ZERO
 	var common := Vector2.ZERO
 	var next_stall := [false,false]
+	var torque_time := Vector2(INF,INF)
 
 func compare_pairs(region: int) -> Comparison:
 	var result := Comparison.new()
@@ -655,6 +697,12 @@ func compare_pairs(region: int) -> Comparison:
 			var next := StageQuote.new()
 			fork._integrate(28800.0,id,next)
 			result.next_stall[i] = not is_finite(next.seconds)
+		if drive and not is_finite(option.seconds):
+			var slower_drive = stage_trial(region,i+1)
+			slower_drive.shift(false)
+			var alternate := StageQuote.new()
+			slower_drive._integrate(28800.0,id,alternate)
+			result.torque_time[i] = alternate.seconds
 		result.times[i] = option.seconds
 		result.totals[i] = option.minted
 	result.common = result.totals

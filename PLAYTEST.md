@@ -1,6 +1,8 @@
-# Clockhaven 0.11.16 playtest
+# Clockhaven 0.11.17 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Recover a stalled lift.** During Tideforge’s waterwheel stage, try Speed and Overdrive with an empty spring. Which gear pair is connected? Use the arrow to restart by dragging a gear. If Cloudspire is also lifting, compare what happens when you press X or open its clutch. Can you identify which district is holding up the other?
 
 **Spring load.** Wind the spring once after starting the mill. Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?
 
