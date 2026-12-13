@@ -32,8 +32,9 @@ var order := 0
 var ordered_slot := 0
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
-# Once the clutch engages, each added mill wheel keeps the angle at
+# Once the clutch engages, each added roof wheel keeps the angle at
 # which the player left it, relative to the common output shaft.
+var works_offsets := [0.0,0.0,0.0,0.0]
 var mill_offsets := [0.0,0.0,0.0,0.0]
 var seated := [0.0,0.0,0.0,0.0]
 var feed_phase := [0.0,0.0,0.0,0.0]
@@ -52,7 +53,7 @@ func seat_limit(id: int) -> float:
 	return WORK[id][0]*work_factor()*SEAT_LIMIT
 
 func hand_socket(id: int) -> bool:
-	return (id==0 and levels[0] in [1,2,3,4]) or (id in [1,2,3] and not levels[id])
+	return (id in [0,1] and levels[id] in [1,2,3,4]) or (id in [1,2,3] and not levels[id])
 
 func can_seat(id: int) -> bool:
 	return workshop_order==id and hand_socket(id) and seated[id]<seat_limit(id)
@@ -482,6 +483,7 @@ func buy(i: int) -> bool:
 	engage(i,WORK[i])
 	if hand_socket(i):
 		if i==0: mill_offsets[levels[0]-1] = seated[0]-output_angle
+		elif i==1 and levels[1]: works_offsets[levels[1]-1] = seated[1]-output_angle
 		else: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = workshop_order==i or seated[i]>0
 		jobs[i].left -= seated[i]
@@ -500,6 +502,7 @@ func rewind() -> void:
 		prepared.fill(0.0)
 		seated.fill(0.0)
 		mill_offsets.fill(0.0)
+		works_offsets.fill(0.0)
 		feed_phase.fill(0.0)
 		for pair in turns: pair.fill(0.0)
 		crank = 0
@@ -513,7 +516,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()

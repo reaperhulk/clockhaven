@@ -675,6 +675,71 @@ var spindle: Node3D
 var spindle_axle: Node3D
 var mill_wheels := []
 
+# Brassworks has two parallel shafts with pitch radii in a 16:20 ratio.
+const WORKS_PITCH := 0.46/16
+const WORKS_DISTANCE := WORKS_PITCH*(16+20)
+var works_carrier: Node3D
+var works_axles := []
+var works_pairs := []
+var works_castings := []
+
+func roof_socket(id: int, level: int) -> Vector3:
+	if id==0: return mill_socket(level)
+	return works_pairs[level-1][0].global_position
+
+func build_works(root: Node3D, h: float):
+	# Keep the yoke on the moving crown. Both pinions clear the chimneys
+	# behind them, including the addenda at the widest part of the teeth.
+	var yoke := group(root,UP*(h+1.50))
+	box(yoke,Vector3(0,0,0.28),Vector3(0.42,0.14,0.65),BRONZE)
+	box(yoke,Vector3(0,0.03,0.56),Vector3(1.30,0.14,0.23),GOLD)
+	works_carrier = joint(yoke,Vector3(0,0.13,0.56))
+	works_axles.clear()
+	works_pairs.clear()
+	if works_castings.is_empty():
+		for n in [16,20]:
+			var radius: float = WORKS_PITCH*n
+			works_castings.append(cast_wheel(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
+	for j in 2:
+		var x := WORKS_DISTANCE*(j-0.5)
+		drum(yoke,Vector3(x,0.065,0.56),0.17,0.13,BRONZE)
+		works_axles.append(drum(works_carrier,Vector3(x,0,0),0.046,1.0,GOLD,-1,12))
+	for i in 4:
+		var pair := []
+		for j in 2:
+			var wheel := MeshInstance3D.new()
+			wheel.mesh = works_castings[j]
+			wheel.material_override = metal
+			wheel.position = Vector3(WORKS_DISTANCE*(j-0.5),0.17+i*MILL_STEP,0)
+			works_carrier.add_child(wheel)
+			pair.append(wheel)
+		works_pairs.append(pair)
+
+func drive_works(state):
+	if not is_instance_valid(works_carrier): return
+	var level: int = state.levels[1]
+	works_carrier.visible = level>0
+	var pending: bool = state.workshop_order==1 or state.seated[1]>0
+	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(1) or pending))
+	var height := 0.12+count*MILL_STEP
+	for axle in works_axles:
+		axle.position.y = height/2
+		axle.scale.y = height
+	for i in 4:
+		var pair: Array = works_pairs[i]
+		for wheel in pair: wheel.visible = i<count
+		if i>=count: continue
+		var turn: float = state.seated[1] if pending and i==level-1 else motion+state.works_offsets[i]
+		# Preserve the world orientation of the dragged wheel. Evaluate the
+		# follower before wrapping so a driver revolution advances 4/5 turn.
+		var driver: float = -turn-sites[1].rotation.y
+		pair[0].rotation.y = fmod(driver,TAU)
+		pair[1].rotation.y = fmod(mesh_phase(PI/2,driver,16,20),TAU)
+
+func drive_roofs(state):
+	drive_mill(state)
+	drive_works(state)
+
 func mill_socket(level: int) -> Vector3:
 	return spindle.global_position+UP*(0.16+(level-1)*MILL_STEP)
 
@@ -733,6 +798,7 @@ func workshop(i, level, pos):
 		var wall := group(root,UP*(0.3+h/2))
 		wall.set_meta("window",true)
 		wall.rotation.y = side*PI/2
+		if side%2==0: wall.position.z = -cos(wall.rotation.y)*0.11
 		for x in [-0.38,0.38]:
 			box(wall,Vector3(x,0,0.94),Vector3(0.53,0.75,0.09),DARK)
 			box(wall,Vector3(x,0,1),Vector3(0.24,0.53,0.05),LIT)
@@ -741,11 +807,16 @@ func workshop(i, level, pos):
 		drum(root,UP*(0.55+h+0.35*j),1.69-0.39*j,0.48,["943e29",ROOF,"39475e"][i],1.16-0.39*j,4).rotation.y = PI/4
 		drum(root,UP*(0.335+h+0.35*j),1.7-0.39*j,0.064,GOLD,-1,4).rotation.y = PI/4
 	for j in 4:
-		var span: float = h+0.18+j*0.13
-		var turret := spire(root,ring_point(PI/4+j*PI/2,1.10,0.26),span,0.187)
-		turret.set_meta("turret",span)
+		# Bolt the finial to the second eave. Its foot enters the gilt
+		# band, while the cap clears the pitched roof at the inner edge.
+		var finial := group(root,ring_point(PI/4+j*PI/2,1.20,h+0.68))
+		drum(finial,UP*0.116,0.12,0.232,BRONZE,0.099,8)
+		drum(finial,UP*0.23,0.119,0.048,GOLD,-1,8)
+		drum(finial,UP*0.37,0.104,0.232,ROOF,0.025,8)
+		drum(finial,UP*0.50,0.032,0.06,GOLD,-1,6)
 	race_gear(root,UP*0.41,1.5,38,18.0/38,COPPER)
 	if i==0: build_spindle(root,h)
+	elif i==1: build_works(root,h)
 	else: drum(root,UP*(1.43+h),0.26,0.21,GOLD)
 	if i == 0:
 		drum(root,Vector3(0,h+0.16,1.14),0.093,0.58,BRONZE).rotation.x=PI/2
@@ -788,25 +859,7 @@ func seal_site(id: int):
 	var crown := group(site,UP*(0.3+span))
 	for part in parts:
 		if part.has_meta("joint"): continue
-		if part.has_meta("turret"):
-			# Split each tapered post at the eaves. Everything above
-			# that plane travels with the roof, including the finial.
-			var post: MeshInstance3D = part.get_node("Post")
-			var cylinder := post.mesh as CylinderMesh
-			var lower: float = crown.position.y-part.position.y
-			var length := cylinder.height-lower
-			var radius := cylinder.top_radius
-			cylinder.top_radius = lerpf(cylinder.bottom_radius,radius,lower/cylinder.height)
-			cylinder.height = lower
-			cylinder.cap_top = false
-			post.position.y = lower/2
-			drum(crown,part.position.slide(UP)+UP*length/2,cylinder.top_radius,
-				length,"31495a",radius,cylinder.radial_segments)
-			for piece in part.get_children():
-				var top: bool = piece.position.y>=lower
-				piece.reparent(crown if top else frame)
-			part.free()
-		elif part.has_meta("rise") or part.has_meta("window"):
+		if part.has_meta("rise") or part.has_meta("window"):
 			part.reparent(frame)
 		elif part.position.y>0.5:
 			part.reparent(crown)
@@ -858,9 +911,9 @@ func carriage(id: int) -> Node3D:
 func sample_builds(state):
 	for id in rising.keys():
 		var t: float = state.progress(id)
-		# The first part of a mill upgrade seats the new wheel. The
+		# The first part of a roof upgrade seats the new wheel. The
 		# existing walls stay where they are until the ratchet stops.
-		if id==0 and state.levels[0]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
+		if id in [0,1] and state.levels[id]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
 		var fitting: bool = id in [1,2] and not state.levels[id]
 		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
 		if fitting:
@@ -901,7 +954,7 @@ func sample_builds(state):
 	if not state.levels[1] and state.jobs.has(1):
 		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
 	tower_progress(state)
-	drive_mill(state)
+	drive_roofs(state)
 	update_bearings(state)
 	districts.sample_builds(state)
 	var live: Array = state.jobs.keys()
@@ -1025,7 +1078,7 @@ func tick(delta, state, rewind_travel := 0.0):
 	var deploying := not districts.deploying.is_empty()
 	districts.deploy(motion)
 	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state)
-	else: drive_mill(state)
+	else: drive_roofs(state)
 	districts.tick(motion,state)
 	for g in gears:
 		var angle: float = input if g[3] else motion

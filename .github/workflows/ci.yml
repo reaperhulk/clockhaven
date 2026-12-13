@@ -53,6 +53,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd -- --reference
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/bench" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/bench_motion.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/works" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/works_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/winder" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered

@@ -388,7 +388,9 @@ func world():
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
 					var h := 1.16 if not s.levels[i] else 2.8
-					if i==0 and s.levels[0]: h = game.socket_face(0).y+0.6
+					if i in [0,1] and s.levels[i]:
+						pos = game.socket_face(i)
+						h = 0.6
 					if i==3: h = game.island.BELL_SEAT+0.6
 					if i==s.workshop_order:
 						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true)
@@ -452,6 +454,7 @@ func world():
 		help = "Starts when funded   •   0 to cancel"
 		if s.can_seat(id):
 			help = "Turn the fitted gear clockwise   •   %s %d%%" % [["Spindle","Shaft","Shaft","Crown"][id],floori(100*s.seated[id]/s.seat_limit(id))]
+			if id==1 and s.levels[1]: help = "Turn copper clockwise   •   16 → 20 teeth   •   %d%% seated" % floori(100*s.seated[id]/s.seat_limit(id))
 		elif s.seated[id]>0:
 			help = "Gear seated   •   Starts when funded   •   0 to cancel"
 		draw_rect(Rect2(437,769,390,3),EDGE)

@@ -263,5 +263,17 @@ func play():
 	assert(cfg.save(planned.SAVE)==OK)
 	loaded.restore()
 	assert(loaded.workshop_order==-1 and loaded.levels[1]==1 and loaded.seated[1]==0)
+	loaded.brass = 0
+	var original_feed: float = loaded.feed_phase[1]
+	var threshold: float = loaded.output_angle+loaded.cost(1)*TAU/loaded.yield_per_turn()
+	assert(loaded.plan_workshop(1))
+	assert(loaded.seat(1,1.25)==1.25)
+	assert(loaded.save_game()==OK)
+	assert(cfg.load(loaded.SAVE)==OK)
+	cfg.set_value("town","time",Time.get_unix_time_from_system()-60)
+	assert(cfg.save(loaded.SAVE)==OK)
+	restored.restore()
+	assert(restored.levels[1]==2 and is_equal_approx(restored.works_offsets[0],1.25-threshold))
+	assert(is_equal_approx(restored.feed_phase[1],original_feed))
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

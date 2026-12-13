@@ -58,14 +58,7 @@ func workshop(root: Node3D, upgrade: bool):
 			# Installed parts all use the same lift cam. Windows move
 			# half a level, walls grow from their feet and roof parts
 			# follow the top edge at full travel.
-			if node.has_meta("turret"):
-				var turret_span: float = node.get_meta("turret")
-				for piece in node.get_children():
-					var fraction := minf(1.0,piece.position.y/turret_span)
-					if piece.position.y<=turret_span:
-						expanding.append([piece,0.16/turret_span])
-					add(piece,0,1,0.16*fraction,0,true)
-			elif node.has_meta("rise"):
+			if node.has_meta("rise"):
 				var span: float = node.get_meta("rise")
 				expanding.append([node,0.16/span])
 				add(node,0,1,0.08,0,true)

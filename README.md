@@ -44,7 +44,7 @@ Changing resolution or smoothing clears the graph so the readings reflect the ne
 
 Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. Watch the copper pinion engage the outer ring, then follow the shafts to Sunwheel as the dock opens. Drag the gold center of the bridge hub to either wheel of a gear pair to power that project. Turn the turquoise ring around the hub clockwise to wind the shared mainspring while the lift runs. The ring follows your hand and the gold center follows the drive. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
 
-After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. Each Gearmill upgrade adds a wheel to the spindle on its roof. Drop it anywhere on the mill and turn the new wheel clockwise while saving. Earlier wheels keep turning under power. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The stop marks 16% of the construction travel. The ratchet keeps your work through cancellation and saves.
+After the first mill, drag the drive gear onto a workshop site or upgrade before you have enough brass to plan the purchase. Each Gearmill upgrade adds a wheel to the spindle on its roof. Drop it anywhere on the mill and turn the new wheel clockwise while saving. Earlier wheels keep turning under power. Each Brassworks upgrade adds a 16-tooth copper driver and a 20-tooth gold wheel. Turn the copper wheel clockwise to register the pair. The gold wheel turns four times counterclockwise for every five driver turns. On the first Brassworks and Skyport, turn the fitted gear clockwise to extend the shaft by hand. The stop marks 16% of the construction travel. The ratchet keeps your work through cancellation and saves.
 
 One workshop or district plan can wait for funding, including offline. A new plan replaces the previous one. You can spend freely until the motor engages at the full listed price. Select **Planned · Cancel** at the workshop or pull the district gear back to its hub to cancel. **0** cancels the plan in the corresponding view.
 
@@ -89,7 +89,7 @@ The `wind-` and `key-` images show each bridge before winding and at full charge
 
 The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
 
-The mill test follows four upgrade wheels from hand fitting to automatic engagement. It checks their height and phase through the entire lift and saves views of the roof at each level.
+The mill test follows four mill upgrades and four Brassworks gear pairs from hand fitting to automatic engagement. It checks their height, pitch spacing and phase through the entire lift and saves views of the roof at each level.
 
 The tower test samples the footings, columns, clock faces and roof over 303 poses. It disengages Starwatch during the clock lift, verifies the paused height and reconnects overdrive. The `bell-ready`, `bell-planned` and `bell-seated` images show the final gear fitting.
 
@@ -184,6 +184,10 @@ ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -pix_fmt yuv420p -crf 15 -movfla
 To reproduce the CI `powered` recording with the mill running, add `-- --powered` to the recording command and use `-- --powered --replay` for playback. The marker must now track half the input shaft angle even while the handle reverses. CI also saves empty and fully wound spring views with identical wheel poses, checks the visible change between them and measures ribbon length and spacing at 101 charge levels.
 
 For Sunwheel use the same commands with `tests/winder_motion.gd` and the `winder` recording directory. The pointer connects overdrive and turns the bridge ring once. The check projects the six turquoise grips and six gold studs independently. It allows two degrees of error against the pointer and four against the integrated output angle, including the first few pixels of drag. With six identical grips the phase measurement repeats every 60 degrees. The separate input test checks the full angle.
+
+For the Brassworks roof use `tests/works_motion.gd` with the CI `works` directory. The gold follower stays visible through the hand stroke. Both enamel marks are measured after the pointer clears the driver. A 120-frame sequence checks the 16-to-20 reduction within three degrees, including the transition to motor power.
+
+For a longer local recording use `tests/mill_motion.gd` with a fresh directory. This fits the first roof wheel, shifts the main drive and winds one full turn. It checks the visible spindle index against the funding angle and motor travel within four degrees through the completed lift.
 
 For the workshop sequence use the same commands with `tests/bench_motion.gd` and the `bench` recording directory. The clip starts with a level-two mill and 32.6 brass. It fits a Brassworks gear, turns it by hand to its stop and waits for automatic purchase. From pointer contact until the marker descends into the foundation, CI compares the visible index to the clockwise stroke plus shaft travel past the funding threshold. The run must include at least five visible powered frames and stay within four degrees.
 

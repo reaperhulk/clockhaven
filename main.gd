@@ -241,7 +241,7 @@ func drag_rim(p: Vector2):
 
 
 func socket_face(id: int) -> Vector3:
-	if id==0: return island.mill_socket(state.levels[0])+Vector3.UP*(island.SOCKET_FACE-island.SEATED_Y)
+	if id in [0,1] and state.levels[id]: return island.roof_socket(id,state.levels[id])+Vector3.UP*(island.SOCKET_FACE-island.SEATED_Y)
 	var height := island.SOCKET_FACE
 	if id==3: height += island.BELL_SEAT-island.SEATED_Y
 	return state.PLOTS[id]+Vector3.UP*height
@@ -264,7 +264,7 @@ func seat_motion(p: Vector2):
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
 		island.update_bell(state)
-		island.drive_mill(state)
+		island.drive_roofs(state)
 		island.update_bearings(state)
 		island.drive_feeds(state)
 		if not state.can_seat(seating): chime(587,0.26)
@@ -274,7 +274,7 @@ func bench_source() -> Vector3:
 
 func mount_point(i: int) -> Vector3:
 	if state.starting(): return Vector3(-1.88,0.15,3.02)
-	if i==3 or (i==0 and state.levels[0]): return socket_face(i)
+	if i==3 or (i in [0,1] and state.levels[i]): return socket_face(i)
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
@@ -284,9 +284,9 @@ func mount_at(p: Vector2) -> int:
 	for i in 4:
 		if not state.available(i): continue
 		var target := screen_point(mount_point(i))
-		if i==0 and state.levels[0]:
+		if i in [0,1] and state.levels[i]:
 			# A drop on the facade should also snap to the rooftop.
-			var body := screen_point(state.PLOTS[0]+Vector3.UP*1.1)
+			var body := screen_point(state.PLOTS[i]+Vector3.UP*1.1)
 			target = Geometry2D.get_closest_point_to_segment(p,body,target)
 		var gap := p.distance_to(target)
 		if gap < distance:
@@ -326,9 +326,9 @@ func update_drag(p: Vector2):
 	pointer = p
 	if placing:
 		var site := mount_at(p)
-		if site==0 and state.levels[0]:
-			island.loose.visible = not (state.seated[0]>0 or state.workshop_order==0)
-			island.loose.position = island.mill_socket(state.levels[0])
+		if site in [0,1] and state.levels[site]:
+			island.loose.visible = not (state.seated[site]>0 or state.workshop_order==site)
+			island.loose.position = island.roof_socket(site,state.levels[site])
 		elif site==3:
 			island.loose.visible = not island.bell_insert.is_visible_in_tree()
 			island.loose.position = state.PLOTS[3]+Vector3.UP*island.BELL_SEAT

@@ -6,7 +6,7 @@ static func marker_angle(game, frame: Image) -> float:
 	var face: Vector3 = game.Districts.location(1)+Vector3.UP*(0.24+0.704*0.21*1.13)
 	return enamel_angle(game,frame,face,0.4,0.61)
 
-static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer: float) -> float:
+static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer: float, bright := false) -> float:
 	var center: Vector2 = game.screen_point(face)
 	var projection := Transform2D(game.screen_point(face+Vector3.RIGHT)-center,
 		game.screen_point(face+Vector3.BACK)-center,center)
@@ -23,6 +23,9 @@ static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer:
 			# with roughly equal green and blue even in shadow.
 			var blue := maxf(pixel.b-pixel.g,0.0)
 			var weight := maxf(0.0,minf(pixel.g,pixel.b)-pixel.r-0.14-2*blue)
+			# At overview scale the index is only a few pixels across.
+			# JPEG subsampling washes out chroma where copper borders it.
+			if bright: weight = maxf(0.0,minf(pixel.g-0.68,minf(pixel.g,pixel.b)-pixel.r-0.025)-blue)
 			moment += point*weight
 	if moment.is_zero_approx(): return INF
 	return -atan2(moment.x,moment.y)
