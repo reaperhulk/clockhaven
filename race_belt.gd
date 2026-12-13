@@ -1,10 +1,10 @@
 extends Node3D
 ## An open belt drives the race pinion in the same direction as the
-## gearbox output. Each straight run spans four pulley circumferences.
+## gearbox output. Each straight run spans five pulley circumferences.
 const Metal = preload("res://metalwork.gd")
 const UP := Vector3.UP
 const HEIGHT := 1.04
-const RUN := 4
+const RUN := 5
 const WRAP := 32
 const HALF := 0.047
 const THICKNESS := 0.047
@@ -44,7 +44,7 @@ func build(city, source: Vector3, target: Vector3):
 		body.ring(0,radius-0.017,h+0.079,0.016,city.INK,32,Metal.SEATED)
 		body.ring(0,0.085,h+0.105,0.036,city.EDGE,12,Metal.SEATED)
 		for j in 8:
-			body.bar(PI/2+TAU*j/8,0.094,radius-0.029,0.039,h+0.093,0.012,
+			body.bar(PI/2+TAU*j/8,0.090,radius-0.022,0.039,h+0.093,0.012,
 				Color("62fafa") if j==0 else city.BRASS)
 		body.attach(drum,city.metal)
 	build_band()
@@ -66,9 +66,9 @@ func build_band():
 		var outward := Vector3.LEFT if i==0 else Vector3.RIGHT
 		var middle := Vector3.BACK*(span/2)
 		var offset := center.z-middle.z
-		strip(surface,uv,slide,center,middle,outward,outward,start+0.5,start+0.5+RUN/2,0,offset)
+		strip(surface,uv,slide,center,middle,outward,outward,start+0.5,start+0.5+RUN*0.5,0,offset)
 		strip(surface,uv,slide,middle,Vector3.BACK*span*(1-i),outward,outward,
-			start+0.5+RUN/2,start+0.5+RUN,-offset,0)
+			start+0.5+RUN*0.5,start+0.5+RUN,-offset,0)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = surface.vertices

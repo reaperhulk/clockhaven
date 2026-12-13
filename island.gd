@@ -593,7 +593,9 @@ func terrain():
 	var plate := Metalwork.new(true)
 	for layer in [[5.83,6.24,-0.88,0.16,COPPER],[5.9,6.21,-0.63,0.09,BRASS],[5.9,6.25,-0.21,0.08,EDGE],[5.54,6.18,-0.166,0.026,INK],[5.61,5.7,-0.149,0.012,BRASS],[6.14,6.22,-0.149,0.012,BRASS]]:
 		plate.ring(layer[0],layer[1],layer[2],layer[3],layer[4],120)
-	var azimuth := 0.39
+	# In the opening view the two spans run between the enamel marks
+	# on the crank and its first flank gear. See tests/starter_motion.gd.
+	var azimuth := 0.252
 	var seats := [azimuth]
 	for region in range(1,6):
 		var center := districts.location(region)
@@ -638,7 +640,7 @@ func terrain():
 	for i in 72:
 		race.bar(i*TAU/72,5.09,5.23,0.067,0.043,0.016,EDGE if i%6==0 else COPPER)
 	race.attach(distribution,metal)
-	# The front pinion is keyed to the gearbox output below the plate.
+	# The belt drives the front pinion above the plate.
 	race_driver = districts.pinion(self,deck,ring_point(azimuth,1))
 	race_phase = mesh_phase(azimuth,0,districts.RACE_TEETH,districts.PINION_TEETH)
 	# Seats are cast into the deck. Only the front input is fitted at
@@ -671,13 +673,13 @@ func terrain():
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
 	handwheel = gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
-		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
+		train(wings,origin,28,[[1.88*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
 	gearbox(movement,origin)
 	for x in [-1,1]:
 		for j in 2:
 			spire(village,Vector3(x*4.65,-0.1,-1.28+j*0.69),0.73+j*0.32,0.18)
 		for z in [0.5,2.25]:
-			var lamp := Vector3(x*(1.25 if z>2 else 1.18),0,z)
+			var lamp := Vector3(x*1.18,0,z)
 			drum(deck,lamp+UP*0.48,0.06,0.96,DARK)
 			drum(deck,lamp+UP*0.98,0.12,0.29,LIT,0.15,6)
 			drum(deck,lamp+UP*1.22,0.2,0.2,ROOF,0,6)
