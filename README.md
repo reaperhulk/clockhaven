@@ -42,7 +42,7 @@ Changing resolution or smoothing clears the graph so the readings reflect the ne
 
 ## Sky districts
 
-Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Drag the glowing bridge hub to one of the two gear pairs to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
+Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brassworks, the first bridge unfolds. The camera pulls back to show the route and then moves in on Sunwheel. Drag the glowing bridge hub to either wheel of a gear pair to power that project. Reduction (**1**) trades speed for torque. Overdrive (**2**) works well under a light load. The readings beside the gears predict steady lift RPM and approximate remaining lift time under the current load. Each Sunwheel or Starwatch project adds 15% of base production.
 
 Fit the gears early to plan a project. One plan may wait for funding. You can spend freely until the lift automatically engages at its listed price. Pull back to the hub or press **0** to cancel. Planning another lift replaces the earlier plan. The plan also works offline.
 

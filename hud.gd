@@ -43,7 +43,13 @@ func world_hit(p):
 	if game.region and not s.complete(game.region):
 		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
 			return "hub"
-		if not game.ledger and game.on_rim(p) and not game.port_at(p): return "rim"
+		if not game.ledger and game.port_at(p):
+			# A tap on the walkway still goes home even when the projected
+			# hit target of an input pinion overlaps the bridge.
+			var bridge: PackedVector3Array = game.Districts.bridge_ends(game.Districts.location(game.region))
+			var foot := Geometry2D.get_closest_point_to_segment(p,game.screen_point(bridge[0]),game.screen_point(bridge[1]))
+			return "visit0" if p.distance_to(foot)<340/game.zoom else "pair"
+		if not game.ledger and game.on_rim(p): return "rim"
 	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
 		if p.distance_to(game.screen_point(game.bench_source()))<maxf(24,410/game.zoom):
 			return "driver"
@@ -105,19 +111,44 @@ func rim_guide():
 	draw_polyline(arc,MINT,2.5,true)
 	draw_colored_polygon(PackedVector2Array([tip+tangent*7,tip-tangent*6+crossbar,tip-tangent*6-crossbar]),MINT)
 
+# Trace the outside of both pitch circles, keeping the contact point
+# and enamel indices clear. Orthographic tilt foreshortens vertical radii.
+func pair_outline(line, i: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for k in 2:
+		var center: Vector2 = game.screen_point(line.wheels[i][k].position)
+		var radius: float = (0.019*game.state.LOCAL[i][k]+0.04)*800/game.zoom
+		var size := Vector2(radius,radius*sin(game.pitch))+Vector2(5,8)
+		for j in 24:
+			points.append(center+Vector2.from_angle(TAU*j/24)*size)
+	return Geometry2D.convex_hull(points)
+
+func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> Rect2:
+	var half := Vector2(71,36)
+	var source: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
+	var side := axis.orthogonal()
+	if side.dot(tip-source)<0: side = -side
+	for direction: Vector2 in [axis,side,-side]:
+		var reach := 0.0
+		for p in outline: reach = maxf(reach,direction.dot(p-tip))
+		var center := tip+direction*(reach+direction.abs().dot(half)+16)
+		var rect := Rect2(center-half,2*half)
+		if Rect2(8,106,1264,597).encloses(rect): return rect
+	return Rect2()
+
 func fittings(s, times: Vector2):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
 	var source: Vector2 = game.screen_point(line.origin)
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
 	var pulse: float = 2.0*sin(game.island.time*5.0)
-	ring(source,27+pulse,GOLD)
+	ring(source,maxf(27,350/game.zoom)+pulse,GOLD)
 	if game.rim_ready() and not game.connected_drag: rim_guide()
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
 	if game.connected_drag:
 		# Trace intent without moving the powered shaft before release.
-		var start: Vector2 = game.screen_point(line.ports[selected-1]) if game.releasing and selected else source
-		var end: Vector2 = game.screen_point(line.ports[candidate-1]) if candidate else game.pointer
+		var start: Vector2 = game.start if game.releasing else source
+		var end: Vector2 = game.pointer
 		if game.releasing and end.distance_to(source)<maxf(32,445/game.zoom): end = source
 		if start.distance_to(end)>4:
 			draw_line(start,end,INK,6,true)
@@ -126,15 +157,19 @@ func fittings(s, times: Vector2):
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
+		var outline := pair_outline(line,i)
 		if not game.connected_drag and not selected:
-			draw_dashed_line(source,tip,Color("ffdb8777"),2.0,7.0,true,true)
-		ring(tip,maxf(22,425/game.zoom),tint)
+			draw_dashed_line(source,game.screen_point(line.wheels[i][0].position),Color("ffdb8777"),2.0,7.0,true,true)
+		draw_polyline(outline,INK,4,true)
+		draw_polyline(outline,tint,2,true)
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
-		var center := tip+axis*(94.0+30.0*absf(axis.x))
-		var x := center.x-71
-		var y := clampf(center.y-36,106,631)
-		if x < 8 or x > 1130 or absf(center.y-y-36)>16: continue
-		draw_line(tip,center,tint,1.5,true)
+		var rect := fitting_rect(tip,axis,outline)
+		if not rect.has_area(): continue
+		var x := rect.position.x
+		var y := rect.position.y
+		var endpoint := rect.get_center()
+		var edge := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([tip,endpoint]),outline)
+		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
 		panel(x,y,142,72,INK,tint,12)
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
@@ -429,7 +464,7 @@ func _draw():
 		label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","pair"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	Input.set_default_cursor_shape(cursor)

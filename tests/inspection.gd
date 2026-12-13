@@ -83,10 +83,34 @@ func obscured(node: Node, start: Vector3, end: Vector3) -> bool:
 		if obscured(child,start,end): return true
 	return false
 
+func check_fittings(line):
+	var old_zoom: float = game.zoom
+	var old_focus: Vector3 = game.focus
+	for zoom in [old_zoom,6.5,3.2]:
+		if zoom!=old_zoom:
+			game.zoom = zoom
+			game.focus = (line.ports[0]+line.ports[1])/2
+			game.update_camera()
+		for j in 2:
+			var tip: Vector2 = game.screen_point(line.ports[j])
+			var axis: Vector2 = (tip-game.screen_point(line.ports[1-j])).normalized()
+			var outline: PackedVector2Array = game.hud.pair_outline(line,j)
+			var badge: Rect2 = game.hud.fitting_rect(tip,axis,outline)
+			assert(badge.has_area(),"Missing ratio at zoom "+str(zoom))
+			for p in outline: assert(not badge.grow(8).has_point(p))
+			for k in 2:
+				var center: Vector2 = game.screen_point(line.wheels[j][k].position)
+				assert(game.port_at(center)==j+1)
+				assert(Geometry2D.is_point_in_polygon(center,outline))
+	game.zoom = old_zoom
+	game.focus = old_focus
+	game.update_camera()
+
 func visit(i: int):
 	game.fly_to(i)
 	game.flight.custom_step(5)
 	var line = game.island.districts.lines[i]
+	check_fittings(line)
 	assert(line.PAD_TOP < -line.TOOTH_HEIGHT/2)
 	for p in [line.origin]+line.ports:
 		var screen: Vector2 = game.screen_point(p)

@@ -116,8 +116,8 @@ func run():
 			# Keep the current pair live throughout a shift preview. If
 			# construction finishes with the pointer down, the release
 			# belongs to that job and must never purchase its successor.
-			var target: Vector2 = game.screen_point(line.ports[0])
-			button(game.screen_point(line.ports[1]),true)
+			var target: Vector2 = game.screen_point(line.wheels[0][step%2].position)
+			button(game.screen_point(line.wheels[1][step%2].position),true)
 			move(target)
 			game._process(0.1)
 			assert(game.connected_drag==region and game.releasing)

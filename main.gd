@@ -228,12 +228,15 @@ func mount_at(p: Vector2) -> int:
 func port_at(p: Vector2) -> int:
 	var line = island.districts.lines[region]
 	var nearest := 0
-	var distance := maxf(34.0,680.0/zoom)
+	# Either wheel accepts a drop. Rank projected centers first where
+	# the enlarged pointer targets overlap on an overview camera.
+	var distance := INF
 	for j in 2:
-		var d: float = screen_point(line.ports[j]).distance_to(p)
-		if d < distance:
-			nearest = j+1
-			distance = d
+		for k in 2:
+			var d: float = screen_point(line.wheels[j][k].position).distance_to(p)
+			if d < distance and d < maxf(30.0,520.0/zoom):
+				nearest = j+1
+				distance = d
 	return nearest
 
 func abort_drag():
@@ -732,7 +735,7 @@ func _input(event):
 					var tap: bool = event.position.distance_to(start) < 8
 					abort_drag()
 					if detach: uncouple()
-					elif tap and start.distance_to(hub)>30 and slot==0: fly_to(0)
+					elif tap and start.distance_to(hub)>30 and (slot==0 or hud.world_hit(start)=="visit0"): fly_to(0)
 					elif slot: build_project(state.projects[region-1],slot)
 					else: hud.notify("Drag the glowing hub to a gear pair")
 					return
@@ -749,7 +752,7 @@ func _input(event):
 					var hit = hud.target(event.position)
 					if not ledger and hit is int and state.available(hit):
 						hud.notify("Drag the drive gear here to build")
-					elif hit is String and hit == "hub":
+					elif hit is String and hit in ["hub","pair"]:
 						hud.notify("Drag from the glowing bridge hub")
 					else:
 						act(hit)
