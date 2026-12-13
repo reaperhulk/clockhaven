@@ -13,6 +13,8 @@ var hits := {}
 # Map pins and footer controls can both lead to the same district.
 var pins := {}
 var prior_pins := {}
+var controls: Array[Rect2] = []
+var anchors := {}
 var socket_area := Rect2()
 var confirm := false
 var message := ""
@@ -92,12 +94,86 @@ func world_hit(p):
 			return i
 	return null
 
+# Resolve only conflicts. Free labels stay where their stems point.
+# For each blocking rectangle, try its four edges and keep the nearest
+# valid center. Reserve the drive even when a landmark crosses it.
+func pin_clear(rect: Rect2, blockers: Array[Rect2]) -> bool:
+	if not Rect2(10,105,1260,599).encloses(rect): return false
+	for other in blockers:
+		if rect.intersects(other): return false
+	return true
+
+func reserve_controls():
+	controls.clear()
+	if socket_area.has_area(): controls.append(socket_area.grow(5))
+	if game.region==0:
+		var anchor: Vector2 = game.screen_point(game.bench_source())
+		var r: float = maxf(26,500/game.zoom)+5
+		controls.append(Rect2(anchor-Vector2.ONE*r,Vector2.ONE*2*r))
+		var hub: Vector2 = game.screen_point(game.island.handle.global_position+Vector3.UP*game.island.GRIP.y)
+		var extent: Vector2 = Vector2(1,sin(game.pitch))*game.island.GRIP.x*800.0/float(game.zoom)+Vector2.ONE*maxf(17,155/game.zoom)
+		controls.append(Rect2(hub-extent,extent*2))
+		var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
+		var shift_radius: float = 625/game.zoom+4
+		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
+
+func place_pin(rect: Rect2, id, anchor: Vector2) -> Rect2:
+	var avoid: Array[Rect2] = controls.duplicate()
+	for other in pins.values(): avoid.append(other.grow(6))
+	var goal := rect.position
+	var old: Rect2 = prior_pins.get(id,rect)
+	# Ignore camera cuts and title changes. Limit travel in UI pixels per
+	# second and cap a single frame so a hitch cannot skip a whole row.
+	var dt := minf(get_process_delta_time(),0.026)
+	var shift := goal-old.position
+	var travel := anchor.distance_to(anchors.get(id,anchor))
+	anchors[id] = anchor
+	var tracking := old.size==rect.size and travel<70
+	if tracking: rect.position = old.position+shift.limit_length(1080*dt)
+	if pin_clear(rect,avoid): return rect
+	var best := Rect2()
+	var nearest := INF
+	for other in avoid:
+		for i in 4:
+			var axis := i%2
+			var trial := rect
+			var pos := trial.position
+			pos[axis] = other.position[axis]-rect.size[axis] if i<2 else other.end[axis]
+			# Round a side wall by sliding vertically to its nearest edge.
+			if axis==0 and tracking and not old.is_equal_approx(rect) and (goal.x-pos.x)*(1 if i<2 else -1)>0:
+				var lower := other.position.y-rect.size.y
+				var upper := other.end.y
+				var turn := lower if absf(lower-old.position.y)<absf(upper-old.position.y) else upper
+				pos.y = move_toward(old.position.y,turn,840*dt)
+			trial.position = pos
+			var score := trial.position.distance_squared_to(rect.position)
+			if pin_clear(trial,avoid):
+				if score>=nearest: continue
+				nearest = score
+				best = trial
+			else:
+				var across := 1-axis
+				for blocker in avoid:
+					if not blocker.intersects(trial): continue
+					for limit in [blocker.position[across]-rect.size[across],blocker.end[across]]:
+						var corner := trial
+						corner.position[across] = limit
+						score = corner.position.distance_squared_to(rect.position)
+						if score<nearest and pin_clear(corner,avoid):
+							nearest = score
+							best = corner
+	# A stationary label must not keep circling a blocked corner.
+	if tracking and travel<0.01 and pin_clear(old,avoid):
+		if not best.has_area() or best.position.distance_to(goal)>=shift.length()-0.01: return old
+	return best
+
 func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
 	if p.x < 10 or p.x > 1270 or p.y < 156 or p.y > 695: return
 	var x := clampf(p.x-w/2,10,1270-w)
 	var rect := Rect2(x,p.y-51,w,36)
+	var anchor := p
 	var stem := p-Vector2(0,16)
 	if radius>0 or outboard:
 		# Leave the finished landmark visible. Lead outwards unless the
@@ -109,24 +185,15 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		rect.position.y = maxf(106,p.y-112) if outboard else p.y-30
 		stem = rect.get_center()-Vector2(side*w/2,0)
 		p.x += side*gap*0.42
-	if is_same(id,"visit2"):
-		for key in [2,"cancel_plan"]:
-			if pins.has(key) and rect.grow(6).intersects(pins[key]):
-				rect.position.x = minf(1270-w,pins[key].end.x+8)
-				stem = rect.get_center()
-	if socket_area.has_area() and rect.intersects(socket_area):
-		# Keep the whole turning arc clear, including the far side when
-		# a workshop roof projects in front of the open bearing.
-		if not is_same(id,"cancel_plan"): return
-		rect.position.y = socket_area.position.y-rect.size.y-6
-		if rect.position.y<105:
-			rect.position.y = socket_area.end.y+6
-			if rect.end.y>704: return
-		stem = rect.get_center()
+	if radius>0 and not prior_pins.has(id) and mouse.distance_to(source)>radius: return
+	var fitted := place_pin(rect,id,anchor)
+	if not fitted.has_area(): return
+	if fitted!=rect:
+		rect = fitted
+		stem = p.clamp(rect.position+Vector2(10,3),rect.end-Vector2(10,3))
 	if radius>0 and mouse.distance_to(source)>radius:
 		# Only extend an existing hover. Sweeping across empty sky must
 		# not summon labels. Follow the pointer all the way to either end.
-		if not prior_pins.has(id): return
 		var nearest := Geometry2D.get_closest_point_to_segment(mouse,source,rect.get_center())
 		if mouse.distance_to(nearest)>w*0.5 and not rect.grow(4).has_point(mouse): return
 	var color := GOLD if ready else FAINT
@@ -422,13 +489,10 @@ func world():
 				var center: Vector2 = game.screen_point(game.socket_face(s.grip_site()))
 				var extent := Vector2(1,sin(game.pitch))*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
-			var ready := false
-			var can_plan := false
+			reserve_controls()
 			for i in 4:
-				if s.available(i): can_plan = true
-				if s.available(i) and s.brass>=s.cost(i):
-					ready = true
-					if game.placing and i==3 and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
+				if i==3 and game.placing and s.available(i) and s.brass>=s.cost(i) and game.mount_at(game.pointer)!=i:
+					ring(game.screen_point(game.mount_point(i)),42,MINT)
 				if s.starting() or (game.placing and game.mount_at(game.pointer)==i): continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
@@ -465,7 +529,7 @@ func world():
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0)
-			if (ready or (can_plan and not s.starting() and s.planned_job()<0 and s.jobs.is_empty())) and not game.placing:
+			if game.offer_driver():
 				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 		elif not s.complete(game.region):
 			fittings(s,times)

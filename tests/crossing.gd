@@ -46,6 +46,7 @@ func run():
 	var last := src
 	var crossed := false
 	for i in 8: await sample(src,false)
+	assert(game.hidden_drive.visible and game.screen_point(game.hidden_drive.global_position).distance_to(src)<0.01)
 	button(src,true)
 	assert(game.placing)
 	for i in 61:
@@ -53,6 +54,8 @@ func run():
 		move(p)
 		await sample(p,true)
 		var point: Vector2 = game.screen_point(game.island.loose.global_position)
+		assert(not game.offer_driver())
+		assert(game.hidden_drive.visible and game.screen_point(game.hidden_drive.global_position).distance_to(point)<0.01)
 		peak = maxf(peak,point.distance_to(last))
 		last = point
 		if game.mount_at(p)==1: crossed = true

@@ -378,6 +378,13 @@ func seat_motion(p: Vector2):
 			act(2)
 		elif not state.can_seat(seating): chime(587,0.26)
 
+func offer_driver() -> bool:
+	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
+	var plan := not state.starting() and state.planned_job()<0 and state.jobs.is_empty()
+	for i in 4:
+		if state.available(i) and (plan or state.brass>=state.cost(i)): return true
+	return false
+
 func bench_source() -> Vector3:
 	return island.START_SPARE if state.starting() else Vector3(0,0.62,0.926)
 
@@ -572,6 +579,12 @@ func reveal_drive():
 		part = island.loose
 	elif not region and not inspecting and open_bearing(state.workshop_order):
 		part = island.mounts[state.workshop_order][1]
+	elif state.levels[0] and offer_driver():
+		# Match the loose part the player will pick up. The turquoise ring
+		# otherwise looks like a socket on whichever roof covers the tray.
+		hidden_drive.global_transform = Transform3D(Basis.IDENTITY,bench_source()+camera.basis.z*1.15)
+		hidden_drive.show()
+		return
 	hidden_drive.visible = part!=null and part.is_visible_in_tree()
 	if hidden_drive.visible:
 		hidden_drive.global_transform = part.global_transform.translated(camera.basis.z*1.15)
