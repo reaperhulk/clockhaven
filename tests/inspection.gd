@@ -90,7 +90,7 @@ func check_motion(region: int, slot: int, dt: float):
 
 # Ray-test real triangles, including merged static batches. Only geometry
 # in front of the selected hardware can mask it. Ignore billboard glows.
-func obscured(node: Node, start: Vector3, end: Vector3) -> bool:
+static func obscured(node: Node, start: Vector3, end: Vector3) -> bool:
 	if node is Node3D and not node.visible: return false
 	if node is MeshInstance3D and not node.mesh is QuadMesh:
 		var inverse: Transform3D = node.global_transform.affine_inverse()

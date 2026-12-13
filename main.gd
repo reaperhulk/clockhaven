@@ -311,7 +311,17 @@ func overview() -> float:
 	if not island.districts.stage: return 12.0 if not state.levels[1] else 13.7
 	return 24.5 if ledger else 18.9
 
+func fitting_skyport() -> bool:
+	# The Brassworks roof sits directly between the usual camera and
+	# the rear socket. Rise above it on the return from the windmill.
+	return not state.levels[2] and state.complete(1)
+
+func overview_pitch() -> float:
+	if fitting_skyport(): return 1.09
+	return 0.86 if not state.levels[0] and not state.jobs.has(0) else 0.68
+
 func center_point() -> Vector3:
+	if fitting_skyport(): return Vector3(0,0.2,-1.55)
 	if state.region_open(5): return Vector3(0,2.25,-1.95)
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
 	return HOME if state.levels[2] else Vector3(0,0.2,0)
@@ -322,7 +332,7 @@ func region_point(index: int) -> Vector3:
 func reset_view():
 	zoom = overview()
 	focus = center_point()
-	pitch = 0.86 if not state.levels[0] and not state.jobs.has(0) else 0.68
+	pitch = overview_pitch()
 	yaw = overview_yaw()
 	region = 0
 
@@ -365,7 +375,7 @@ func fly_to(index: int, hold := 0.0, opening := false):
 	var bearing := 0.0 if north else overview_yaw()
 	flight.tween_property(self,"zoom",overview(),pull)
 	flight.parallel().tween_property(self,"focus",center_point(),pull)
-	flight.parallel().tween_property(self,"pitch",1.13 if north else 0.68,pull)
+	flight.parallel().tween_property(self,"pitch",1.13 if north else overview_pitch(),pull)
 	yaw = bearing+angle_difference(bearing,yaw)
 	flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:

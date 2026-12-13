@@ -45,6 +45,15 @@ func check_phase(id: int):
 	var gear: Node3D = game.island.mounts[id][1]
 	assert(absf(angle_difference(atan2(axis.y,axis.x),-gear.rotation.y))<0.0001)
 
+func check_grips(id: int):
+	var direction: Vector3 = game.camera.basis.z
+	for j in 9:
+		var angle: float = game.state.seat_limit(id)*j/8
+		var grip: Vector3 = game.state.PLOTS[id]+Vector3.UP*(game.island.SOCKET_FACE+0.025)
+		grip += Vector3.BACK.rotated(Vector3.UP,-angle)*0.44
+		assert(not preload("res://tests/inspection.gd").obscured(game.island,grip+direction*24,grip))
+		assert(game.on_socket(at(id,angle)))
+
 func fit_workshop(id: int):
 	var s = game.state
 	var city = game.island
@@ -63,6 +72,7 @@ func fit_workshop(id: int):
 	assert(insert.global_position.is_equal_approx(preview))
 	assert(s.workshop_order==id and s.jobs.is_empty() and insert.is_visible_in_tree())
 	game._process(0)
+	check_grips(id)
 	await photo("fit-"+s.NAMES[id])
 	if output:
 		for rect in game.hud.pins.values():
@@ -160,11 +170,21 @@ func run():
 	game.act("home")
 	await fit_workshop(1)
 	s.levels[0] = 3
-	s.levels[1] = 2
+	s.levels[1] = 5
 	s.projects[0] = 3
 	game.island.populate(s)
 	game.act("home")
 	game._process(2)
+	s.brass = 0
+	game.act(2)
+	check_grips(2)
+	game.fly_to(0)
+	game.flight.custom_step(5)
+	check_grips(2)
+	await photo("skyport-overview")
+	game.uncouple()
+	s.levels[1] = 2
+	game.island.populate(s)
 	game.automatic = false
 	game.yaw = -0.35
 	game.update_camera()
