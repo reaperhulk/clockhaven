@@ -52,7 +52,7 @@ func wheel_detail(scale_px: float, fine := false):
 	if districts: districts.update_sockets()
 
 func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> Array:
-	var key := [r,teeth,tint,meshed,horizontal]
+	var key := [r,teeth,h,tint,meshed,horizontal]
 	if not wheel_meshes.has(key):
 		var full := cast_wheel(r,teeth,h,tint,meshed,horizontal)
 		var small := cast_wheel(r,teeth,h,tint,meshed,horizontal,true)
@@ -776,9 +776,7 @@ func tower(pos):
 		var clock := preload("res://clock_face.gd").new()
 		# Clock gears and hands follow Starwatch even when the rest of
 		# the kingdom keeps running behind its open clutch.
-		var first := gears.size()
 		clock.build(self,dial)
-		for j in range(first,gears.size()): gears[j].append(1)
 		clocks.append(clock)
 		var p := ring_point(i*PI/2+PI/4,1.46)
 		drum(drum_wall,p+UP*DIAL_SPAN/2,0.16,DIAL_SPAN,ROOF,-1,10)

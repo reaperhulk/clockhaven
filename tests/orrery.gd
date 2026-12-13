@@ -17,7 +17,7 @@ func check_motion():
 	for dial in game.island.clocks:
 		near(dial.minute.rotation.y,PI-dial.EPOCH-shaft/3.0)
 		near(dial.hour.rotation.y,PI-(dial.EPOCH+shaft/3.0)/12)
-		near(dial.wheels[0].rotation.y,-1.8*shaft)
+		near(dial.wheels[0].rotation.y,-shaft/3.0)
 	if game.region!=2: return
 	var mark: Vector2 = game.screen_point(roof.to_global(Vector3(0,2.17,1.19)))
 	assert(mark.distance_to(game.dial_mark())<0.02)

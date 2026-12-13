@@ -65,7 +65,7 @@ At Meridian, the zodiac dial opens from its bearing track above the viaduct. Aft
 
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
-Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
+Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. A 12-tooth pinion on the minute shaft drives the blue 36-tooth wheel at six o’clock. Its second pinion has 12 teeth and drives the gold 48-tooth hour wheel in front. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
 
 After you seat a planned district rim, the footer estimates when the motor will take over. It shows the funding time saved by shifting the main drive with **X** when the difference exceeds half a second. The bridge ring can also wind the spring while you save.
 
@@ -198,6 +198,14 @@ To measure the two gears directly from the teeth in those last frames, use NumPy
 export TIDAL_FILM="$(mktemp -d)"
 python3 tools/check_godot.py --expect 'PASS:' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only
 python3 tools/check_tidal.py "$TIDAL_FILM"
+```
+
+To check the workshop drive through a shift, record 84 frames from the Brassworks side. This check measures the four enamel marks on the central wheel, idler and roof pair. It requires NumPy and Pillow. The foundation ring is partly hidden behind the workshop. The mechanical test in `tests/network.gd` checks its mesh directly.
+
+```sh
+export CAPTURE_DIR="$(mktemp -d)"
+python3 tools/check_godot.py --expect 'PASS:' godot --resolution 1280x800 --audio-driver Dummy --script tests/takeoff_capture.gd
+python3 tools/check_takeoff.py "$CAPTURE_DIR"
 ```
 
 For an independent optical check of the Bell, run the following with NumPy and Pillow installed. Use a fresh directory and a graphical Godot session. The tracker estimates the minute hand from PNG crops before comparing it with the Starwatch shaft divided by three. It writes `hand.csv` and checks phase, speed under load and acceleration after release. If it fails, inspect the crops for occlusion or changes in dial contrast as well as incorrect motion.

@@ -1,6 +1,23 @@
 extends "res://tests/inspection.gd"
 ## Check the swept envelope of the moving metal, including gears behind
 ## opaque dials. All distances are in the local frame of one clock face.
+# Project the triangles onto the dial. The narrowest point of a
+# polygonal bore lies halfway along a facet, between the vertices.
+func bore(part: Node3D) -> float:
+	var faces: PackedVector3Array = part.get_child(0).mesh.get_faces()
+	var radius := INF
+	for i in range(0,faces.size(),3):
+		var tri := PackedVector2Array()
+		for j in 3:
+			var v := faces[i+j]
+			tri.append(Vector2(v.x,v.z))
+		assert(not Geometry2D.is_point_in_polygon(Vector2.ZERO,tri))
+		for j in 3:
+			if tri[j]==tri[j-1]: continue
+			var point := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,tri[j-1],tri[j])
+			radius = minf(radius,point.length())
+	return radius
+
 func clearance(clock):
 	var minute: AABB = clock.minute.get_child(0).mesh.get_aabb()
 	var hour: AABB = clock.hour.get_child(0).mesh.get_aabb()
@@ -8,11 +25,33 @@ func clearance(clock):
 	assert(gap>0.03)
 	var reach := 0.0
 	var top := 0.0
+	var back_top := 0.0
+	var front_low := INF
+	var rims := PackedFloat64Array()
 	for wheel in clock.wheels:
-		var axle: Vector3 = wheel.get_parent().position
+		var axle: Vector3 = wheel.position
+		var rim := 0.0
 		for vertex in wheel.get_child(0).mesh.get_faces():
+			rim = maxf(rim,vertex.slide(Vector3.UP).length())
+			if is_equal_approx(axle.y,clock.BACK):
+				back_top = maxf(back_top,axle.y+vertex.y)
+			else:
+				front_low = minf(front_low,axle.y+vertex.y)
 			reach = maxf(reach,axle.slide(Vector3.UP).length()+vertex.slide(Vector3.UP).length())
 			top = maxf(top,axle.y+vertex.y)
+		rims.append(rim)
+	var layer_gap := front_low-back_top
+	assert(layer_gap>0.009)
+	var hub_gap: float = minf(bore(clock.wheels[5]),bore(clock.hour))-clock.SPINDLE
+	assert(hub_gap>0.0009)
+	for i in range(1,4):
+		var neighbor := 1+i%3
+		var pos: Vector3 = clock.wheels[i].position
+		assert(pos.distance_to(clock.wheels[neighbor].position)>rims[i]+rims[neighbor])
+		assert(is_equal_approx(pos.distance_to(clock.wheels[0].position),0.34))
+	assert(clock.wheels[4].position.slide(Vector3.UP)==clock.wheels[1].position.slide(Vector3.UP))
+	assert(is_equal_approx(clock.wheels[4].position.distance_to(clock.wheels[5].position),0.34))
+	print("Motion works | layer gap ",layer_gap," | spindle gap ",hub_gap)
 	assert(top+0.03<clock.hour.position.y+hour.position.y)
 	# Even at the most oblique culled angle the complete gear silhouette
 	# must fall inside the inscribed circle of the 48-sided backing.
@@ -71,12 +110,17 @@ func run():
 			if not sun.visible:
 				hidden += 1
 				assert(game.camera.basis.z.dot(clock.dial.global_basis.y.normalized())<=-clock.REAR)
-			near(sun.rotation.y,-1.8*s.shafts[1])
+			near(sun.rotation.y,-s.shafts[1]/3.0)
 			for j in 3:
 				var satellite = clock.wheels[j+1]
 				var a := TAU*j/3
-				var contact: float = (a-sun.rotation.y)*12+(a+PI-satellite.rotation.y)*18
+				var contact: float = (a-sun.rotation.y)*12+(a+PI-satellite.rotation.y)*36
 				near(contact,PI)
+			var pin = clock.wheels[4]
+			var output_gear = clock.wheels[5]
+			near(pin.rotation.y,clock.wheels[1].rotation.y)
+			near((PI-pin.rotation.y)*12-output_gear.rotation.y*48,PI)
+			near(output_gear.rotation.y-clock.offsets[5],-s.shafts[1]/36.0)
 	assert(hidden>72)
 	game.zoom = 3.2
 	game.pitch = 0.28
@@ -125,7 +169,7 @@ func check_rewind():
 		var star: float = original[1]+travel*s.gearing(s.couplings[1])
 		for dial in city.clocks:
 			near(dial.minute.rotation.y,PI-dial.EPOCH-star/3.0)
-			near(dial.wheels[0].rotation.y,-1.8*star)
+			near(dial.wheels[0].rotation.y,-star/3.0)
 		assert(s.rewinds==0 and absf(travel)<=TAU)
 		if i==23: await capture("rewind-closing")
 	await capture("rewind-sealed")
