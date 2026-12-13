@@ -1,6 +1,8 @@
-# Clockhaven 0.11.15 playtest
+# Clockhaven 0.11.16 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Spring load.** Wind the spring once after starting the mill. Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?
 
 **Roof drives.** At 25% of the Windmill or Orrery lift, face the copper shaft at the front of the district. Try pulling its small gear counterclockwise, reverse a little, then let go. Can you tell which part the motor picks up again? Compare the effort with turning the large teal ring clockwise. Which would you reach for first?
 

@@ -73,9 +73,47 @@ func run():
 				if full.get_pixelv(pos).b-empty.get_pixelv(pos).b>0.18: changed += 1
 		print("Visible spring fraction ",float(changed)/samples)
 		assert(changed>0.04*samples)
+	var start: float = s.input_angle
+	var capacity: float = s.CAPACITY*s.CHARGE_ANGLE
 	for i in 48:
+		if i in [6,16]: s.shift(not s.drive)
 		game._process(0.25)
-		assert(is_equal_approx(coil.charge,(47-i)/48.0))
-		assert((s.motor_torque()>base)==(i<47))
-	print("PASS: spring profile, partial stroke, charge, governor and release")
+		var remaining := maxf(0.0,1.0-(s.input_angle-start)/capacity)
+		assert(absf(coil.charge-remaining)<1e-8)
+		assert((s.motor_torque()>base)==(remaining>0))
+	assert(coil.charge==0)
+	# A charged spring can just move the waterwheel in overdrive.
+	# Adding the trade fleet stops even a fully wound motor.
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,2,3,0]
+	s.brass = 100000
+	assert(s.invest(3,2,2))
+	s.shift(true)
+	s.advance(120)
+	assert(s.speed==0 and s.overloaded())
+	for i in 3: assert(s.wind())
+	assert(s.reserve==s.CAPACITY)
+	assert(not s.overloaded() and game.hud.near_stall(s))
+	game.island.populate(s)
+	game.act("home")
+	game.fly_to(3)
+	game._process(4)
+	assert(s.speed>0)
+	await capture("spring-creep")
+	s = s.simulation_copy()
+	assert(s.invest(4,3,2))
+	assert(s.overloaded())
+	s.advance(10)
+	assert(s.speed==0)
+	var held: float = s.reserve
+	assert(held>0)
+	var angle: float = s.input_angle
+	s.advance(28800)
+	assert(s.reserve==held and s.input_angle==angle)
+	assert(s.uncouple(4))
+	s.shift(false)
+	assert(not game.hud.near_stall(s))
+	s.advance(1)
+	assert(s.speed>0 and absf(held-s.reserve-(s.input_angle-angle)/s.CHARGE_ANGLE)<1e-8)
+	print("PASS: spring profile, partial stroke, charge, input travel, stall and restart")
 	quit()

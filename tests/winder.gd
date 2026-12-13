@@ -56,7 +56,7 @@ func check_key(region: int):
 	button(grip(line,angle+1.2),false)
 	game._process(0)
 	assert(is_equal_approx(s.stroke,1.2-s.CLICK))
-	assert(is_equal_approx(s.reserve,s.winding_seconds()))
+	assert(is_equal_approx(s.reserve,s.winding_charge()))
 	assert(not game.winding_hub and not game.winding)
 	assert(is_equal_approx(line.winder.rotation.y,-1.2))
 	assert(s.output_angle==motor and s.brass==cash and line.head.rotation.y==start)

@@ -225,7 +225,7 @@ func cancel_order():
 	order = 0
 	ordered_slot = 0
 
-func winding_seconds() -> float:
+func winding_charge() -> float:
 	return 4.0 if complete(1) else 2.0
 
 func work_factor(extra_suns := 0) -> float:
@@ -233,8 +233,10 @@ func work_factor(extra_suns := 0) -> float:
 	return 1.0 / sqrt(1.0+(suns+extra_suns)*0.5)
 
 
-# A ratchet winds a finite spring. The governor releases it at a fixed
-# rate, independent of the number or timing of mouse events.
+# The spring applies constant assist torque over a finite input angle.
+# Each saved charge unit pays for a quarter turn. Keep the old 0–12
+# scale so existing saves retain their fraction of a full winding.
+const CHARGE_ANGLE := TAU/4
 const CAPACITY = 12.0
 const BOOST = 0.14
 var reserve := 0.0
@@ -564,7 +566,7 @@ func turn_crank(radians: float) -> int:
 		if starting():
 			brass = minf(cost(0),brass+wind_value())
 		else:
-			reserve = minf(CAPACITY,reserve+winding_seconds())
+			reserve = minf(CAPACITY,reserve+winding_charge())
 	return clicks
 
 func wind() -> bool:
@@ -689,7 +691,6 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 		# Integrate only up to zero speed, never through it into reverse.
 		if steady<=0 and speed<=1e-10:
 			speed = 0
-			reserve = maxf(0.0,reserve-seconds)
 			break
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := INF
@@ -700,7 +701,11 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 		# event like reaching the end of a lift, even during offline play.
 		var value := yield_per_turn()/TAU
 		if planned_job()>=0 and value>0: limit = minf(limit,(order_price()-brass)/value)
-		var dt := minf(seconds,reserve) if reserve>0 else seconds
+		# Like a lift, exhaustion is an angular stop on the same train.
+		# A stalled pawl can hold torque indefinitely without doing work.
+		var spring_limit := reserve*CHARGE_ANGLE*r if reserve>0 else INF
+		limit = minf(limit,spring_limit)
+		var dt := seconds
 		if steady<0: dt = minf(dt,tau*log(1.0-speed/steady))
 		var angle := maxf(0,integrated_angle(dt,speed,steady,tau)*r)
 		if angle >= limit:
@@ -722,7 +727,8 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
 		elapsed += dt
 		seconds -= dt
-		reserve = maxf(0.0,reserve-dt)
+		if reserve>0:
+			reserve = 0.0 if angle>=spring_limit else (spring_limit-angle)/(r*CHARGE_ANGLE)
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(jobs[id])

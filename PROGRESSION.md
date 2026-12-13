@@ -13,7 +13,7 @@ The first era targets roughly fifteen minutes of active play. That is a design t
 | Bell and branches | Rewind early, fund trade, add torque or run both branches | Cloudspire raises brass per turn. Tideforge adds 3 N·m per stage and a smaller yield bonus. Running lifts together increases reflected drag. |
 | Meridian | Complete four lifts and decide when to reset | A Bell reset earns +0.5 permanent production multiplier. Finishing Meridian earns +2 total and one sun. Future jobs require their base angle divided by the square root of (1 + 0.5 × suns). |
 
-Torque is instantaneous. The spring stores seconds of assistance. Only brass is spent. The live N·m reading during a lift is its load torque, while the Book shows output torque. A 24-to-16 pair turns the drum 1.5 times per shaft revolution and reflects 2.25 times its drag. The 16-to-24 pair reflects 4/9. Compare estimated completion times since the faster ratio can slow the motor more than it helps the drum.
+Torque is instantaneous. The spring stores up to three revolutions of assisted input travel. A heavy load stretches that assistance over more time. A stall preserves the remaining charge. Only brass is spent. The live N·m reading during a lift is its load torque, while the Book shows output torque. A 24-to-16 pair turns the drum 1.5 times per shaft revolution and reflects 2.25 times its drag. The 16-to-24 pair reflects 4/9. Compare estimated completion times since the faster ratio can slow the motor more than it helps the drum.
 
 ## Workshop returns
 
@@ -27,13 +27,13 @@ One cancellable plan buys a workshop, upgrade or district lift when the full pri
 
 | Scripted fresh run | Duration |
 | --- | --- |
-| Direct | 16:06 |
-| Extra workshop investment, Cloudspire first | 15:19 |
-| No assistance after starting | 16:43 |
-| Regular spring assistance | 14:43 |
-| Continuous winding at 5 Hz / 60 Hz | 14:28 / 14:26 |
-| Pointer route with disconnections | 16:23 |
-| Pointer route with a two-second Bell fitting | 16:17 |
+| Direct | 16:13 |
+| Extra workshop investment, Cloudspire first | 15:23 |
+| No assistance after starting | 16:45 |
+| Regular spring assistance | 14:48 |
+| Continuous winding at 5 Hz / 60 Hz | 14:30 / 14:28 |
+| Pointer route with disconnections | 16:30 |
+| Pointer route with a two-second Bell fitting | 16:25 |
 
 The Great Bell costs 3,450 brass. The pointer route with `--fit-bell` allows three seconds to return from Starwatch, then places the drive gear with 2,850 brass and turns the crown through its stop before automatic funding. Players who save longer can still pay immediately.
 
@@ -64,11 +64,11 @@ The three `stage_route` checks in `tests/campaign.gd` use the direct route, one 
 
 | Strategy | Initial winding | Saving | Construction | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Keep reduction | 0:06 | 4:47 | 10:16 | 15:09 |
-| Pick the shortest stage | 0:06 | 6:59 | 8:29 | 15:34 |
-| Reduction with hand work while saving and at the Sun core | 0:06 | 6:04 | 7:39 | 13:49 |
+| Keep reduction | 0:06 | 4:46 | 10:15 | 15:07 |
+| Pick the shortest stage | 0:06 | 6:57 | 8:21 | 15:24 |
+| Reduction with hand work while saving and at the Sun core | 0:06 | 6:05 | 7:40 | 13:51 |
 
-The faster ratios save 107 seconds of construction. Funding takes 132 seconds longer because the motor turns fewer times during each build. The hand route assumes immediate turning to the stop on every unfunded plan.
+The faster ratios save 114 seconds of construction. Funding takes 131 seconds longer because the motor turns fewer times during each build. The hand route assumes immediate turning to the stop on every unfunded plan.
 
 ## Suspended loads
 
@@ -78,7 +78,7 @@ The heavy cams take 19% of the nominal resistance as a constant holding torque i
 
 Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 24 rows in the CI inspection artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
 
-The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 11:52 with 50 shifts and 29 hand fittings, compared with 15:41 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
+The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 11:53 with 50 shifts and 29 hand fittings, compared with 15:48 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
 
 
 The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. See the latest strategy trace for timings under the current load model.
@@ -95,26 +95,26 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and holds Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-The direct route takes 16:48 on motor power, 14:33 with hand fitting and 13:34 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+The direct route takes 16:50 on motor power, 14:35 with hand fitting and 13:37 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
 | Windmill | 51.25 | 23.5 |
-| Lantern row | 35.75 | 28.75 |
+| Lantern row | 36.0 | 28.75 |
 | Observatory | 57.0 | 26.0 |
 | Orrery | 54.0 | 25.0 |
 | Great Bell 1 | 35.25 | 20.0 |
-| Floodgates | 39.5 | 14.75 |
+| Floodgates | 39.25 | 14.75 |
 | Lift towers | 41.25 | 17.75 |
-| Tidal wheel | 55.75 | 23.75 |
+| Tidal wheel | 56.0 | 23.75 |
 | Power coupling | 51.25 | 21.25 |
 | Sky docks | 20.5 | 15.5 |
 | Mooring masts | 22.0 | 16.5 |
 | Silk balloons | 24.75 | 18.5 |
 | Trade fleet | 33.75 | 11.75 |
 | Viaduct | 30.0 | 28.25 |
-| Zodiac dial | 59.75 | 15.25 |
-| Celestial rings | 55.5 | 20.0 |
+| Zodiac dial | 59.5 | 15.25 |
+| Celestial rings | 55.75 | 20.0 |
 | Eternal sun | 76.0 | 30.0 |
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.

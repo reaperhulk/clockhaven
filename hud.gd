@@ -480,6 +480,12 @@ func fittings(s, times: Vector2):
 				draw_line(tip,wing,INK,5,true)
 				draw_line(tip,wing,GOLD,2,true)
 
+# Only suggest a shift if it more than doubles output shaft speed.
+func near_stall(s) -> bool:
+	if not s.drive or s.jobs.is_empty() or s.gravity()<=0: return false
+	var fast: float = s.steady_speed(true)*s.ratio(true)
+	return fast>0 and fast<0.1 and s.steady_speed(false)>fast*2
+
 # Compare torque on the same side of the gearbox as the stage panel.
 # When the load is elsewhere, direct the player to a connected drum.
 func stall_warning(s, region: int) -> Array:
@@ -635,10 +641,10 @@ func world():
 		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
 	var winding_text: String = "+%s per wind" % amount(s.wind_value()) if s.starting() else "Wind spring"
-	if s.reserve>0: winding_text = "%.1f s" % (ceilf(s.reserve*10)/10)
+	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
 	label(691,55,winding_text,16,GOLD)
 	if not s.starting():
-		if s.reserve>0: label(750,55,"+%d%% torque" % roundi(s.BOOST*100),14,MINT)
+		if s.reserve>0: label(763,55,"+%d%% torque" % roundi(s.BOOST*100),14,MINT)
 		draw_rect(Rect2(691,61,137,3),EDGE)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
@@ -921,6 +927,8 @@ func world():
 		var warning := stall_warning(s,game.region)
 		goal = warning[0]
 		help = warning[1]
+	elif near_stall(s):
+		help = "Near stall   •   Press X for more torque and faster lifting"
 	if game.connected_drag:
 		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 		var docked: bool = game.pointer.distance_to(hub)<maxf(32,445/game.zoom)

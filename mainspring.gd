@@ -42,7 +42,7 @@ func build(metal: Material):
 	mesh.custom_aabb = AABB(Vector3(-1.1,0,-1.1),Vector3(2.2,0.1,2.2))
 
 func sample(state, delta: float, following: bool):
-	var partial: float = state.stroke/state.CLICK*state.winding_seconds()
+	var partial: float = state.stroke/state.CLICK*state.winding_charge()
 	var target := clampf((state.reserve+partial)/state.CAPACITY,0,1)
 	# Keyboard strokes have a short take-up animation. Pointer travel and
 	# discharge track the actual pawl and reserve without smoothing.

@@ -37,10 +37,15 @@ func _initialize():
 							assert(is_finite(blocked.funding_seconds(false)))
 							trials += 1
 							continue
-						assert(eta>0 and eta<300)
+						# The charged waterwheel can crawl just above stall in
+						# Speed. Check that long forecast against real ticks too.
+						if eta>=300:
+							assert(concurrent and fast and wind>0)
+							assert(s.funding_seconds(false)<eta/2)
+						assert(eta>0 and eta<1200)
 						s.shift(fast)
 						var t := 0.0
-						while s.order and t<300:
+						while s.order and t<eta+1:
 							s.advance(1.0/60)
 							t += 1.0/60
 						assert(s.jobs.has(region+3))
