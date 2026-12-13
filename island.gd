@@ -722,6 +722,7 @@ func build(state):
 
 func tick(delta, state):
 	time += delta
+	RenderingServer.global_shader_parameter_set("world_time",time)
 	if not state.jobs.is_empty(): sample_builds(state)
 	if not grabbed:
 		crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))

@@ -66,6 +66,12 @@ The model uses ideal gears and a lumped flywheel. The selected output-to-input s
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd
 ```
 
+The aurora, halos and pulsing socket rings follow simulation time so a slower capture can show the same animation frame. To compare galleries from the same renderer and resolution, install Pillow and run the following command. Each output image shows the largest channel difference per pixel amplified eightfold. Add `--exact` to fail on any change. Missing or extra frames always fail.
+
+```sh
+python3 tools/compare_gallery.py /tmp/before /tmp/after --diff /tmp/differences
+```
+
 For numerical checks alone, omit the environment variable and add `--headless`. The inspection uses seeded states and leaves your save untouched. The separate route test starts with zero brass and uses pointer events.
 
 ## Export from Linux
@@ -90,7 +96,7 @@ for test in drive play campaign route clearance playtest_mode; do
 done
 ```
 
-The clearance test checks the full sweep of the completed windmill sails and tidal paddles against surrounding triangles in their districts, excluding the central bearings. It requires at least 0.05 world units of radial clearance. Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap, shaft-driven construction, campaign pacing, playtest save isolation, world hit targets, playback and interruption of the tour, and rewind.
+The clearance test checks the full sweep of the completed windmill sails and tidal paddles against surrounding triangles in their districts, excluding the central bearings. It requires at least 0.05 world units of radial clearance. It also counts the vertices and triangles in the completed kingdom’s visible metalwork and rejects zero-area faces. Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap, shaft-driven construction, campaign pacing, playtest save isolation, world hit targets, playback and interruption of the tour, and rewind.
 
 To compare rendering on the same Linux host, run the following with a graphical display. The harness warms up for eight frames, samples 20 more at each stage, and reports median elapsed time, draw calls and primitive count. Set `CAPTURE_DIR` to an existing directory for screenshots. Use the same resolution, renderer and display settings for each run.
 

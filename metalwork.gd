@@ -16,15 +16,47 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color):
 		colors.append(color)
 	indices.append_array(PackedInt32Array([k,k+1,k+2,k,k+2,k+3]))
 
+# Contiguous strips share the two vertices along the joint of each
+# planar cap. Keep independent wall normals along the tooth flanks.
+var prev_top := -1
+var prev_bottom := -1
+
+func cap(a: Vector3,b: Vector3,c: Vector3,d: Vector3,normal: Vector3,color: Color,prev: int) -> int:
+	var k := vertices.size()
+	var i := k
+	var j := k+1
+	if prev>=0 and vertices[prev]==a and vertices[prev+1]==d and colors[prev]==color:
+		i = prev
+		j = prev+1
+	else:
+		vertices.append(a)
+		vertices.append(d)
+		k+=2
+	vertices.append(b)
+	vertices.append(c)
+	while normals.size()<vertices.size():
+		normals.append(normal)
+		colors.append(color)
+	# A disk (inner radius zero) has one triangle per sector.
+	if a!=b: indices.append_array(PackedInt32Array([i,k,k+1]))
+	if c!=d: indices.append_array(PackedInt32Array([i,k+1,j]))
+	return k
+
 func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Color):
 	var a := p.normalized()*inner
 	var b := q.normalized()*inner
 	var top := Vector3.UP*(y+h*0.5)
 	var low := Vector3.UP*(y-h*0.5)
-	quad(a+top,b+top,q+top,p+top,color)
-	quad(p+low,q+low,b+low,a+low,color.darkened(0.25))
 	quad(p+top,q+top,q+low,p+low,color.darkened(0.18))
-	quad(a+low,b+low,b+top,a+top,color.darkened(0.28))
+	if inner>0 and a.is_equal_approx(b):
+		# The root and base of an involute may share an angle. Only
+		# the outside wall has area on that radial step.
+		prev_top = -1
+		prev_bottom = -1
+		return
+	if inner>0: quad(a+low,b+low,b+top,a+top,color.darkened(0.28))
+	prev_top = cap(a+top,b+top,q+top,p+top,Vector3.UP,color,prev_top)
+	prev_bottom = cap(p+low,q+low,b+low,a+low,Vector3.DOWN,color.darkened(0.25),prev_bottom)
 
 func radial(a: float, r: float) -> Vector3:
 	return Vector3(sin(a)*r,0,cos(a)*r)

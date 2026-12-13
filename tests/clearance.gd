@@ -65,6 +65,23 @@ func probe(dock,rotor) -> float:
 	assert(outer>1 and height>0)
 	return clearance
 
+# Count submitted geometry after static batching. Include every visible
+# metalwork surface, even small bearings deep inside the mechanism.
+func check_metal(city):
+	var vertices := 0
+	var triangles := 0
+	var flat := 0
+	for item in city.find_children("*","MeshInstance3D",true,false):
+		if not item.is_visible_in_tree() or item.material_override!=city.metal: continue
+		vertices += item.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+		var faces: PackedVector3Array = item.mesh.get_faces()
+		triangles += faces.size()/3
+		for i in range(0,faces.size(),3):
+			var normal := (faces[i+1]-faces[i]).cross(faces[i+2]-faces[i])
+			if normal.length_squared()<1e-18: flat += 1
+	print("Metalwork | ",vertices," vertices | ",triangles," triangles | ",flat," degenerate")
+	assert(vertices>0 and triangles>0 and flat==0)
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -76,6 +93,7 @@ func run():
 	s.couplings.fill(1)
 	game.island.populate(s)
 	game._process(3)
+	check_metal(game.island)
 	var map = game.island.districts
 	for pair in [[1,"Sails"],[3,"Paddles"]]:
 		var dock = map.docks[pair[0]]

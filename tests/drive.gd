@@ -48,15 +48,20 @@ func _initialize():
 	print("PASS: mesh phase, involute tips, torque, power, frame independence")
 	quit()
 
-# The first quad of each radial strip is the top surface. Read its outer
+# The first face of each strip is the outside wall. Read its leading
 # vertex so this test checks the actual discretized geometry, not just ratios.
 func outline(n: int) -> PackedVector2Array:
 	var m := Metal.new()
 	m.rim(n,n,0.15,Color.WHITE,true)
 	var points := PackedVector2Array()
-	for i in range(0,m.vertices.size(),16):
-		var v: Vector3 = m.vertices[i+2]
-		points.append(Vector2(v.x,v.z))
+	for i in range(0,m.indices.size(),3):
+		var a: Vector3 = m.vertices[m.indices[i]]
+		var b: Vector3 = m.vertices[m.indices[i+1]]
+		var c: Vector3 = m.vertices[m.indices[i+2]]
+		assert((b-a).cross(c-a).length_squared()>1e-18)
+		if a.y>0 and b.y>0 and c.y<0:
+			points.append(Vector2(b.x,b.z))
+	assert(points.size()==11*n)
 	return points
 
 func check_clearance(pair: Vector2i):

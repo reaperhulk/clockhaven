@@ -92,7 +92,7 @@ func fittings(s, times: Vector2):
 	var line = game.island.districts.lines[region]
 	var source: Vector2 = game.screen_point(line.origin)
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
-	var pulse := 2.0*sin(Time.get_ticks_msec()*0.005)
+	var pulse: float = 2.0*sin(game.island.time*5.0)
 	ring(source,27+pulse,GOLD)
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
 	for i in 2:
