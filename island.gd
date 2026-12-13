@@ -15,6 +15,7 @@ var handle: Node3D
 var crank_angle := 0.0
 var grabbed := false
 var distribution: Node3D
+var race_driver: Node3D
 var feeds := []
 var mounts := {}
 var districts := preload("res://archipelago.gd").new()
@@ -196,14 +197,14 @@ func landscape():
 		for i in 144:
 			var a := TAU*i/144
 			var radius := 5.05+0.47*sin(5*a)+0.24*sin(13*a)+0.11*cos(31*a)-level*0.27
-			points.append(ring_point(a,radius))
+			points.append(ring_point(a,minf(5.03,radius)))
 		for i in 144:
 			m.strip(points[i-1],points[i],0.16,-0.14+level*0.046,0.046,[Color("946539"),Color("376069"),Color("648378"),Color("395e59")][level])
 		m.attach(deck,metal)
 	for i in 34:
 		var a := rng.randf_range(1.95,4.6)
 		var p := ring_point(a,rng.randf_range(4.25,5.4))
-		if absf(p.x)>1.9 or absf(p.x)<0.82 or p.length()>4.76:
+		if absf(p.x)>1.9 or absf(p.x)<0.82 or p.length()>4.48:
 			continue
 		var h := rng.randf_range(0.45,1.65)
 		drum(deck,p+UP*(h/2-0.1),0.56,h,"49616b",0.01,5)
@@ -221,7 +222,7 @@ var roof: Node3D
 
 # Each feed turns with the central output. Bearing housings hide the
 # bevel drive at the tower and the right-angle takeoff at the rim.
-func add_feed(source: Vector3, end: Vector3, region: int, site := -1, delay := 0.0):
+func add_feed(source: Vector3, end: Vector3, site: int, delay: float):
 	var axle := group(deck,source)
 	axle.set_meta("joint",true)
 	var frame := Basis.looking_at(end-source,UP,true)
@@ -238,7 +239,7 @@ func add_feed(source: Vector3, end: Vector3, region: int, site := -1, delay := 0
 	var shell := m.attach(axle,metal)
 	shell.position.z = length/2
 	shell.rotation.x = PI/2
-	feeds.append([axle,frame,region,site,delay,end])
+	feeds.append([axle,frame,site,delay,end])
 
 # Unbuilt workshops have an open bearing. The dropped copper gear
 # seats there and spins up as the telescoping drive reaches the arbor.
@@ -276,18 +277,13 @@ func update_bearings(state):
 func drive_feeds(state):
 	for feed in feeds:
 		var shaft: Node3D = feed[0]
-		var region: int = feed[2]
-		var site: int = feed[3]
+		var site: int = feed[2]
 		var extent := 1.0
-		if region:
-			if not state.region_open(region): extent = 0
-			elif districts.deploying.has(region):
-				extent = smoothstep(0,0.65,motion-districts.deploying[region])
-		elif not state.levels[site]:
+		if not state.levels[site]:
 			extent = 0.0
 			if state.jobs.has(site):
 				var t: float = state.progress(site)
-				var start: float = feed[4]
+				var start: float = feed[3]
 				extent = smoothstep(start,start+0.09,t)
 		shaft.visible = extent>0.001
 		if shaft.visible:
@@ -330,10 +326,21 @@ func terrain():
 	drum(deck,UP*-1.35,4.85,1.58,DARK,5.94,80)
 	drum(deck,UP*-0.42,6.14,0.48,"183843",-1,96)
 	var plate := Metalwork.new()
-	for layer in [[5.83,6.24,-0.88,0.16,COPPER],[5.9,6.21,-0.63,0.09,BRASS],[5.9,6.25,-0.21,0.08,EDGE],[5.68,6.18,-0.14,0.1,INK],[5.61,5.7,-0.06,0.08,BRASS],[6.14,6.22,-0.06,0.08,BRASS]]:
+	for layer in [[5.83,6.24,-0.88,0.16,COPPER],[5.9,6.21,-0.63,0.09,BRASS],[5.9,6.25,-0.21,0.08,EDGE],[5.54,6.18,-0.166,0.026,INK],[5.61,5.7,-0.149,0.012,BRASS],[6.14,6.22,-0.149,0.012,BRASS]]:
 		plate.ring(layer[0],layer[1],layer[2],layer[3],layer[4],120)
+	var azimuth := 0.39
+	var seats := [azimuth]
+	for region in range(1,6):
+		var center := districts.location(region)
+		seats.append(atan2(center.x,center.z))
 	for i in 180:
-		plate.bar(TAU*i/180,5.78 if i%5 == 0 else 5.96,6.12,0.064 if i%5 == 0 else 0.025,-0.068,0.06,EDGE)
+		var angle := TAU*i/180
+		var clear := true
+		for seat in seats:
+			if absf(angle_difference(angle,seat))<0.13:
+				clear = false
+				break
+		if clear: plate.bar(angle,5.78 if i%5 == 0 else 5.96,6.12,0.064 if i%5 == 0 else 0.025,-0.148,0.01,EDGE)
 	for i in 72:
 		plate.bar(TAU*i/72,5.87,6.3,0.28,-0.45,0.27,BRASS)
 		plate.bar(TAU*i/72,5.32,5.97,0.16,-1.08,0.32,STEEL)
@@ -348,13 +355,27 @@ func terrain():
 	drum(handle,Vector3(0.99,0.11,0),0.15,0.25,DARK)
 	drum(handle,Vector3(0.99,0.25,0),0.158,0.07,LIT)
 	Batch.bake(handle)
-	distribution = group(deck,-UP*0.045)
+	distribution = group(deck,UP*districts.RACE_Y)
 	distribution.set_meta("joint",true)
 	var race := Metalwork.new()
-	race.ring(5.29,5.52,0,0.08,INK,144)
-	for i in 144:
-		race.bar(i*TAU/144,5.29,5.52,0.1,0.06,0.06,EDGE if i%4==0 else COPPER)
+	var radius: float = districts.RACE_TEETH*districts.PITCH
+	race.rim(radius,districts.RACE_TEETH,districts.FACE,BRASS,true)
+	race.ring(5.08,radius-3.65*districts.PITCH,0,0.076,INK,144)
+	for i in 72:
+		race.bar(i*TAU/72,5.09,5.23,0.067,0.043,0.016,EDGE if i%6==0 else COPPER)
 	race.attach(distribution,metal)
+	# The front pinion is keyed to the gearbox output below the plate.
+	race_driver = districts.pinion(self,deck,ring_point(azimuth,1))
+	var phase := mesh_phase(azimuth,0,districts.RACE_TEETH,districts.PINION_TEETH)
+	gears.append([race_driver,-1.0,phase,false])
+	# Seats are cast into the deck. Only the front input is fitted at
+	# first, leaving the five outboard journals ready for their pinions.
+	for i in 6:
+		var p: Vector3 = race_driver.position.slide(UP) if i==0 else districts.location(i).slide(UP).normalized()*districts.HUB_DISTANCE
+		drum(deck,p-UP*0.29,0.57,0.24,DARK,0.745,32)
+		drum(deck,p-UP*0.192,0.77,0.06,BRONZE,-1,32)
+		drum(deck,p-UP*0.153,0.73,0.016,DARK,-1,32)
+		drum(deck,p-UP*0.094,0.053,0.15,GOLD,-1,12)
 	var core: Vector3 = Transmission.PLOTS[3]+UP*0.19
 	var socket := group(deck,core)
 	drum(socket,-UP*0.12,1.79,0.24,DARK,-1,48)
@@ -366,25 +387,18 @@ func terrain():
 	var pitch := (output.z-core.z)/58.0
 	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
 	gear(socket,UP*0.20,40*pitch,40,false,18.0/40,mesh_phase(PI,0,18,40),COPPER,true)
-	var paths := [Vector3(-3.27,0,-2.25),Transmission.PLOTS[2],Transmission.PLOTS[0],Transmission.PLOTS[1],core]
 	for i in 4:
-		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else paths[0])+UP*0.19
+		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else Vector3(-3.27,0,-2.25))+UP*0.19
 		var bearing := (terminal-core).normalized()
-		add_feed(core+bearing*1.64,terminal-bearing*0.86,0,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
+		add_feed(core+bearing*1.64,terminal-bearing*0.86,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
-	for i in 5:
-		var point: Vector3 = paths[i]
-		point.y = 0.19
-		var out: Vector3 = districts.location(i+1).slide(UP).normalized()*6.04 + UP*0.34
-		var start := point+(out-point).normalized()*minf(point.distance_to(out)*0.57,1.67 if point==core else 1.28)
-		add_feed(start,out,i+1)
 	gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
-		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.72*sign_x,16,BRASS]])
+		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
 	gearbox(movement,origin)
 	for x in [-1,1]:
 		for j in 2:
-			spire(village,Vector3(x*4.81,-0.1,-1.28+j*0.69),0.73+j*0.32,0.18)
+			spire(village,Vector3(x*4.65,-0.1,-1.28+j*0.69),0.73+j*0.32,0.18)
 		for z in [0.5,2.25]:
 			var lamp := Vector3(x*1.18,0,z)
 			drum(deck,lamp+UP*0.48,0.06,0.96,DARK)
@@ -650,17 +664,19 @@ func sample_builds(state):
 		var t: float = state.progress(id) if state.assembling(id) else 0.0
 		var radius: float = RADII[id]
 		var height := smoothstep(0,0.19,t)*(1.0-smoothstep(0.75,1,t))
-		ring.position = sites[id].position if id < 4 else districts.location(id-3)
+		var dock: Node3D = districts.docks[id-3] if id>=4 else null
+		var size := dock.scale.x if dock else 1.0
+		ring.position = dock.position if dock else sites[id].position
 		# A fixed plane keeps the rim under the pointer as the posts extend.
 		var extension := 1.0-smoothstep(0.92,1,t) if id>=4 else 1.0
-		ring.position.y += lerpf(0.25,RIM_Y,extension) if id>=4 else 0.05+0.24*height
-		ring.scale = Vector3(radius,maxf(0.001,extension),radius)
+		ring.position.y += lerpf(0.25,RIM_Y,extension)*size if dock else 0.05+0.24*height
+		ring.scale = Vector3(radius,maxf(0.001,extension),radius)*size
 		var posts := ring.get_node("Posts") as Node3D
 		posts.scale.y = maxf(0.001,height*(1.54 if id<3 else 2.35))
 		posts.visible = height>0.005
 		var turn: float = state.output_angle if id<4 else state.shafts[id-4]
 		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)
-		ring.visible = extension>0.005 if id>=4 else height>0.005
+		ring.visible = (dock.visible and extension>0.005) if dock else height>0.005
 
 func sync_sections(state):
 	walker_count = 1+state.levels[0]+state.levels[1]+state.levels[2]
@@ -741,7 +757,6 @@ func build(state):
 func tick(delta, state):
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
-	if not state.jobs.is_empty() or state.order: sample_builds(state)
 	if not grabbed:
 		crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
 	handle.rotation.y = -fmod(crank_angle,TAU)
@@ -755,8 +770,11 @@ func tick(delta, state):
 	else:
 		motion = state.output_angle+correction*Transmission.ratio(state.drive)
 		turn_shafts(input,motion,state.drive)
-	distribution.rotation.y = fmod(motion*18.0/144,TAU)
+	distribution.rotation.y = fmod(motion*districts.RACE_RATIO,TAU)
 	drive_feeds(state)
+	var deploying := not districts.deploying.is_empty()
+	districts.deploy(motion)
+	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state)
 	districts.tick(motion,state)
 	for g in gears:
 		var angle: float = input if g[3] and delta >= 0 else motion

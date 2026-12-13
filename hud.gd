@@ -143,7 +143,7 @@ func fittings(s, times: Vector2):
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
 	var pulse: float = 2.0*sin(game.island.time*5.0)
 	ring(source,maxf(27,350/game.zoom)+pulse,GOLD)
-	if game.rim_ready() and not game.connected_drag: rim_guide()
+	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	var candidate: int = game.port_at(game.pointer) if game.connected_drag else 0
 	if game.connected_drag:
 		# Trace intent without moving the powered shaft before release.
@@ -309,7 +309,7 @@ func world():
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
-				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[5]),tint,2.0,6.0,true,true)
+				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4]),tint,2.0,6.0,true,true)
 			ring(game.screen_point(game.mount_point(mount)),51,tint)
 		else:
 			goal = "Choose a foundation"

@@ -18,13 +18,18 @@ var returns := []
 var bearings := []
 var positioners := []
 var axis: Vector3
+var base: Node3D
 var head: Node3D
+var phase := 0.0
+var cradle: Vector3
 
 func build(c, ends: PackedVector3Array):
 	origin = ends[0]+UP*0.76
 	axis = (ends[1]-ends[0]).normalized()
 	var tangent := axis.cross(UP).normalized()
-	head = c.group(self,origin)
+	base = c.group(get_parent(),Vector3.ZERO)
+	head = c.group(base,origin)
+	c.drum(head,-UP*0.84,0.107,0.224,c.BRONZE,-1,12)
 	c.drum(head,-UP*0.39,0.33,0.74,c.DARK,-1,16)
 	for y in [-0.68,-0.32,-0.15]:
 		c.drum(head,UP*y,0.365,0.062,c.GOLD,-1,24)
@@ -44,11 +49,11 @@ func build(c, ends: PackedVector3Array):
 		c.box(frame,Vector3(0,0,-0.43),Vector3(0.76,0.14,1.51),c.DARK)
 		for side in [-1,1]:
 			c.box(frame,Vector3(side*0.36,0.08,-0.45),Vector3(0.052,0.06,1.40),c.GOLD)
-		var base := -line*0.76
-		c.drum(pad,base-UP*0.51,0.31,0.34,c.BRONZE,-1,16)
-		c.drum(pad,base-UP*0.23,0.17,0.36,c.DARK,-1,16)
-		c.drum(pad,base-UP*0.105,0.246,0.06,c.GOLD,-1,20)
-		bearings.append(target+base-UP*0.34)
+		var offset := -line*0.76
+		c.drum(pad,offset-UP*0.51,0.31,0.34,c.BRONZE,-1,16)
+		c.drum(pad,offset-UP*0.23,0.17,0.36,c.DARK,-1,16)
+		c.drum(pad,offset-UP*0.105,0.246,0.06,c.GOLD,-1,20)
+		bearings.append(target+offset-UP*0.34)
 		build_shaft(c,bearings.back(),slot)
 		# Both output axles enter the same drum under the district.
 		var reach := axis*1.39-tangent*(-0.41 if slot==1 else 0.41)
@@ -60,6 +65,18 @@ func build(c, ends: PackedVector3Array):
 			c.box(saddle,Vector3(side*0.21,-0.11,0.84),Vector3(0.072,0.11,1.11),c.BRONZE)
 			c.box(saddle,Vector3(side*0.21,-0.04,0.84),Vector3(0.055,0.035,1.11),c.GOLD)
 		var shoe := Vector3(0,0.036,1.34)
+		# The first half of the casting carries the crossbar joining
+		# the output journals. The district unfolds from its midpoint.
+		if slot==1:
+			var seat: Vector3 = target+saddle.transform*shoe
+			var half := absf((seat-ends[1]).dot(tangent))
+			cradle = seat+tangent*half
+			var bar = c.group(pad,cradle-target)
+			bar.basis = Basis.looking_at(tangent,UP,true)
+			c.box(bar,Vector3.ZERO,Vector3(0.18,0.104,2*half),c.DARK)
+			c.box(bar,UP*0.052,Vector3(0.11,0.032,2*half),c.GOLD)
+			c.drum(bar,UP*0.022,0.188,0.126,c.BRONZE,-1,16)
+			c.drum(bar,UP*0.095,0.118,0.026,c.GOLD,-1,12)
 		c.drum(saddle,shoe,0.253,0.24,c.DARK,-1,16)
 		c.drum(saddle,shoe+UP*0.12,0.269,0.061,c.GOLD,-1,16)
 		c.drum(saddle,shoe+UP*0.169,0.16,0.052,c.BRONZE,-1,8)
@@ -135,7 +152,6 @@ func build_shaft(c, bearing: Vector3, slot: int):
 	Batch.bake(sleeve)
 
 func tick(angle: float, turns: Array, selected: int, planned := 0):
-	head.rotation.y = fmod(angle,TAU)
 	for j in 2:
 		var theta: float = turns[j]*State.gearing(j+1)
 		wheels[j][0].rotation.y = fmod(turns[j],TAU)
@@ -143,5 +159,5 @@ func tick(angle: float, turns: Array, selected: int, planned := 0):
 		returns[j].rotation.z = fmod(-theta,TAU)
 		positioners[j].visible = (planned if planned else selected) == j+1
 		sleeves[j].rotation.z = wheels[j][0].rotation.y
-		shafts[j].rotation.z = head.rotation.y
+		shafts[j].rotation.z = fmod(angle,TAU)
 		shafts[j].position.z = 0.0 if not planned and selected==j+1 else -GAP

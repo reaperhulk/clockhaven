@@ -27,6 +27,29 @@ func capture(title: String):
 func near(actual: float, expected: float):
 	assert(absf(wrapf(actual-expected,-PI,PI)) < 0.00002, "angle %f expected %f" % [actual,expected])
 
+# Check the actual positions and orientations. A gap in the annulus
+# must arrive at each pinion tooth, including after a long offline jump.
+func check_race():
+	var city = game.island
+	var map = city.districts
+	var wheels := [city.race_driver]
+	near(city.distribution.rotation.y,game.state.output_angle/8.0)
+	for region in map.pinions:
+		var pin = map.pinions[region]
+		if not pin.visible: continue
+		var head = map.lines[region].head
+		if head.is_visible_in_tree():
+			near(head.rotation.y,pin.rotation.y)
+			assert((head.global_position-pin.global_position).slide(Vector3.UP).length()<0.00001)
+		wheels.append(pin)
+	for pin in wheels:
+		var radius: Vector3 = pin.global_position-city.distribution.global_position
+		assert(absf(radius.y)<0.00001)
+		assert(absf(radius.length()-map.PITCH*(144+18))<0.00001)
+		var a := atan2(radius.x,radius.z)
+		var contact: float = (a-city.distribution.rotation.y)*144+(a+PI-pin.rotation.y)*18
+		assert(absf(wrapf(contact-PI,-PI,PI))<0.0002,"Ring gear out of phase")
+
 func check_motion(region: int, slot: int, dt: float):
 	var s = game.state
 	var line = game.island.districts.lines[region]
@@ -45,8 +68,8 @@ func check_motion(region: int, slot: int, dt: float):
 	var drum: float = game.island.cranks[region+3].rotation.y
 	game._process(dt)
 	var travel: float = s.output_angle-before
-	near(game.island.distribution.rotation.y,s.output_angle*18.0/144)
-	near(line.head.rotation.y,s.output_angle)
+	check_race()
+	near(line.head.rotation.y,line.phase-s.output_angle)
 	near(game.island.cranks[region+3].rotation.y-drum,-travel*s.gearing(slot))
 	near(s.shafts[region-1]-start,travel*s.gearing(slot))
 	for j in 2:
@@ -167,9 +190,33 @@ func run():
 	await capture("brassworks-shaft")
 	game._process(24)
 	assert(not game.island.mounts[1][0].visible and game.island.feeds[1][0].visible)
+	s.brass = 200
+	game.act(0)
+	game._process(45)
+	var map = game.island.districts
+	assert(game.region==1 and map.deploying.has(1))
 	s.brass = 0
-	s.levels = [3,1,0,0]
-	game.island.populate(s)
+	game.build_project(0,2)
+	var rim = game.island.cranks[4]
+	var dock = map.docks[1]
+	game.flight.custom_step(1.5)
+	game._process(1.5)
+	check_race()
+	assert(map.lines[1].visible and not dock.visible and not rim.visible)
+	assert(not game.on_rim(game.rim_center()))
+	game.flight.set_speed_scale(0)
+	await capture("bridge-fork")
+	game.flight.set_speed_scale(1)
+	game.flight.custom_step(0.9)
+	game._process(0.9)
+	assert(rim.visible and dock.visible and dock.scale.x<1)
+	assert(game.screen_point(rim.position).distance_to(game.rim_center())<0.01)
+	assert(game.on_rim(game.rim_center()+Vector2.RIGHT*game.rim_radius()))
+	game.uncouple()
+	game.flight.custom_step(5)
+	game._process(2)
+	assert(map.deploying.is_empty() and dock.scale.is_equal_approx(Vector3.ONE))
+	s.brass = 0
 	game.act("home")
 	game._process(0.1)
 	await capture("first-bridge")
@@ -270,10 +317,27 @@ func run():
 	game.zoom = 16
 	game.focus = Vector3.ZERO
 	await capture("plate")
+	check_race()
+	map = game.island.districts
+	var p: Vector3 = map.pinions[1].position
+	game.focus = p*0.89
+	game.zoom = 5
+	game.yaw = atan2(p.x,p.z)
+	game.pitch = 1.25
+	await capture("race")
 	for i in range(1,6):
 		visit(i)
 		game._process(0.33)
 		await capture(s.REGIONS[i])
+	for mode in [true,false]:
+		s.shift(mode)
+		s.wind()
+		for dt in [1.0/144,1.0/30,1.0/60,4.0,28800.0]:
+			var start: float = s.output_angle
+			var angle: float = game.island.race_driver.rotation.y
+			game._process(dt)
+			near(game.island.race_driver.rotation.y-angle,start-s.output_angle)
+			check_race()
 	print("Peak sampled clutch tooth frequency ",peak_hz," Hz")
 	assert(peak_hz < 30)
 	print("PASS: projected mounts, clutch clearances and rendered shaft travel across shifts")

@@ -176,10 +176,11 @@ var rim_angle := 0.0
 var rim_valid := false
 
 func rim_center() -> Vector2:
-	return screen_point(Districts.location(region)+Vector3.UP*island.RIM_Y)
+	var dock: Node3D = island.districts.docks[region]
+	return screen_point(dock.position+Vector3.UP*island.RIM_Y*dock.scale.x)
 
 func rim_radius() -> float:
-	return island.RADII[region+3]*800.0/zoom
+	return island.RADII[region+3]*island.districts.docks[region].scale.x*800.0/zoom
 
 func rim_vector(p: Vector2) -> Vector2:
 	return (p-rim_center())/Vector2(1.0,sin(pitch))
@@ -188,7 +189,7 @@ func rim_ready() -> bool:
 	return region>0 and state.order==region and state.prepared[region-1]<state.hand_stop(region)-1e-7
 
 func on_rim(p: Vector2) -> bool:
-	return rim_ready() and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
+	return rim_ready() and rim_radius()>30 and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
 
 func drag_rim(p: Vector2):
 	if not rim_ready() or turning_rim!=region: return
@@ -295,7 +296,7 @@ func stop_flight():
 		flight.kill()
 	automatic = false
 
-func fly_to(index: int, hold := 0.0):
+func fly_to(index: int, hold := 0.0, opening := false):
 	if index: ledger = false
 	stop_flight()
 	inspecting = false
@@ -303,19 +304,29 @@ func fly_to(index: int, hold := 0.0):
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if hold > 0: flight.tween_interval(hold)
-	flight.tween_property(self,"zoom",overview(),0.85)
-	flight.parallel().tween_property(self,"focus",center_point(),0.85)
-	flight.parallel().tween_property(self,"pitch",0.68,0.85)
-	flight.parallel().tween_property(self,"yaw",overview_yaw(),0.85)
+	var pull := 0.55 if opening else 0.85
+	flight.tween_property(self,"zoom",overview(),pull)
+	flight.parallel().tween_property(self,"focus",center_point(),pull)
+	flight.parallel().tween_property(self,"pitch",0.68,pull)
+	flight.parallel().tween_property(self,"yaw",overview_yaw(),pull)
 	if index:
-		flight.tween_interval(0.42)
 		var line = island.districts.lines[index]
 		var view: Vector3 = region_point(index).lerp(line.origin,0.29)
+		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index]
+		heading = wrapf(heading,-PI,PI)
+		if opening:
+			# Follow the power out from the rim before settling on the dock.
+			flight.tween_property(self,"focus",line.origin.lerp(line.cradle,0.35),0.86)
+			flight.parallel().tween_property(self,"zoom",9.5,0.86)
+			flight.parallel().tween_property(self,"pitch",1.15,0.86)
+			flight.parallel().tween_property(self,"yaw",heading,0.86)
+			flight.tween_interval(0.24)
+		else:
+			flight.tween_interval(0.42)
 		flight.tween_property(self,"focus",view,1.1)
 		flight.parallel().tween_property(self,"zoom",[0,11.65,10.2,10.4,11.8,14.6][index],1.1)
 		flight.parallel().tween_property(self,"pitch",[0,0.90,0.85,0.85,0.87,1.14][index],1.1)
-		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index]
-		flight.parallel().tween_property(self,"yaw",wrapf(heading,-PI,PI),1.1)
+		flight.parallel().tween_property(self,"yaw",heading,1.1)
 	flight.tween_callback(update_camera)
 
 func update_camera(target := Vector3.INF, angle := -1.0):
@@ -428,7 +439,8 @@ func finish_builds(before: Array):
 		hud.notify("Tideforge and Cloudspire are open")
 	elif additions & Districts.CROWN: hud.notify("Sky lanes open")
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
-		fly_to(destination,1.15 if region else 0.0)
+		var opening := destination>0 and island.districts.deploying.has(destination)
+		fly_to(destination,1.15 if region and not opening else 0.0,opening)
 	if before.has(3) or (before.has(8) and state.complete(5)):
 		chime(196,1.6)
 		chime(294,1.45)

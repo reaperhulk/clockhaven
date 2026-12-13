@@ -162,6 +162,60 @@ func bridge_clearance(map, region: int) -> float:
 					if not poly.is_empty(): gap = minf(gap,bounds(poly).x-radius)
 	return gap
 
+# Only the six mating gears and their journal bores can occupy the
+# swept volume. Clip each neighbouring triangle to the gear face slab.
+func race_clearance(city):
+	var map = city.districts
+	var wheels: Array = map.pinions.values()
+	wheels.append(city.race_driver)
+	var excluded: Array = wheels.duplicate()
+	excluded.append(city.distribution)
+	var gap := INF
+	var obstacle := ""
+	var checked := 0
+	for item in city.find_children("*","MeshInstance3D",true,false):
+		if not item.is_visible_in_tree() or item.mesh is QuadMesh or item.get_parent() in excluded: continue
+		var box: AABB = item.global_transform * item.get_aabb()
+		if box.end.y<map.RACE_Y-0.055 or box.position.y>map.RACE_Y+0.055: continue
+		var points: PackedVector3Array = item.global_transform*item.mesh.get_faces()
+		for n in range(0,points.size(),3):
+			var poly := cut(cut(points.slice(n,n+3),map.RACE_Y+0.055,true),map.RACE_Y-0.055,false)
+			if poly.is_empty(): continue
+			var span := bounds(poly)
+			if span.y<4.9 or span.x>7: continue
+			var distance := maxf(5.08*cos(PI/144)-span.y,span.x-map.PITCH*(map.RACE_TEETH+2))
+			checked += 1
+			for wheel in wheels:
+				var relative := PackedVector3Array()
+				for v in poly: relative.append(v-wheel.global_position)
+				var radii := bounds(relative)
+				if radii.y<0.225: continue
+				var margin: float = radii.x-map.PITCH*(map.PINION_TEETH+2)
+				distance = minf(distance,margin)
+			if distance<gap:
+				gap = distance
+				obstacle = str(item.get_path()," ",poly)
+	print("Ring and pinions | radial clearance %.4f" % gap)
+	assert(checked>0 and is_finite(gap) and gap>=0.025,obstacle)
+
+func check_deployment(map):
+	for region in range(1,6):
+		var line = map.lines[region]
+		var dock = map.docks[region]
+		var pin = map.pinions[region]
+		for angle in [0.23,0.64,1.2,1.75,2.10,2.3,2.6,3.22]:
+			map.extend(region,angle)
+			assert(dock.visible==(angle>2.12))
+			if dock.visible:
+				assert(line.scale.is_equal_approx(Vector3.ONE))
+				var edge := 2.1 if region<3 else 2.62
+				assert(dock.position.distance_to(line.cradle)<=edge*dock.scale.x)
+			for leaf in map.hinges.slice(2*region-2,2*region):
+				if not leaf.visible: continue
+				for item in leaf.find_children("*","MeshInstance3D",true,false):
+					for v in item.global_transform*item.mesh.get_faces():
+						assert((v-pin.global_position).dot(line.axis)>=0.79)
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -173,6 +227,8 @@ func run():
 	s.couplings.fill(1)
 	game.island.populate(s)
 	game._process(3)
+	check_deployment(game.island.districts)
+	race_clearance(game.island)
 	check_metal(game.island)
 	var map = game.island.districts
 	for pair in [[1,"Sails"],[3,"Paddles"]]:

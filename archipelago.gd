@@ -27,6 +27,15 @@ var sky_lanes: Node3D
 var travel := 0.0
 var spinners := []
 var city: Node3D
+const RACE_Y := -0.083
+const FACE := 0.094
+const RACE_TEETH := 144
+const PINION_TEETH := 18
+const HUB_DISTANCE := 6.04
+const APRON := 0.87
+const PITCH := HUB_DISTANCE/(RACE_TEETH+PINION_TEETH)
+const RACE_RATIO := float(PINION_TEETH)/RACE_TEETH
+var pinions := {}
 var lines := {}
 var branch := 0
 var deploying := {}
@@ -56,32 +65,61 @@ func spin(parent, pos, axis, speed):
 	spinners.append([node,axis,speed,branch])
 	return node
 
+# Every pickup is cut to the same module as the central race. The
+# radial enamel key marks one tooth even when the spokes alias.
+static func pinion(c, parent, direction: Vector3) -> Node3D:
+	var wheel = c.group(parent,direction*HUB_DISTANCE+UP*RACE_Y)
+	wheel.set_meta("joint",true)
+	var face := Metal.new()
+	var radius := PITCH*PINION_TEETH
+	face.rim(radius,PINION_TEETH,FACE,c.COPPER,true)
+	face.ring(0.06,0.226,0,0.104,c.BRASS,24)
+	for i in 6:
+		face.bar(i*TAU/6,0.21,0.55,0.081,0,0.072,c.EDGE)
+	face.bar(0,0.245,0.515,0.046,0.044,0.016,Color("62fafa"))
+	face.attach(wheel,c.metal)
+	return wheel
+
 # Telescope out from the rim, lock the fork and then raise the dock.
 # The legs stay attached throughout the stroke. The cam samples output
 # radians, so a loaded machine really does open the bridge more slowly.
 func extend(region: int, travel_angle: float):
-	var u := smoothstep(0.0,1.65,travel_angle)
+	var pin = pinions[region]
+	pin.scale.y = maxf(0.001,smoothstep(0.0,0.55,travel_angle))
+	var u := smoothstep(0.54,1.65,travel_angle)
 	var leaves = hinges.slice(2*region-2,2*region)
 	var ends := bridge_ends(location(region))
+	var line = lines[region]
+	var rise_head := smoothstep(0.32,0.95,travel_angle)
+	line.base.scale.y = maxf(0.001,rise_head)
+	line.base.visible = rise_head>0
+	# The deck clears the teeth. Diagonal trusses begin beyond the
+	# overhang so their full sweep stays out of the pinion cylinder.
+	ends[0] += line.axis*APRON
 	for i in 2:
+		leaves[i].visible = u>0.001
 		leaves[i].scale.z = maxf(0.001,u)
 	leaves[1].position = ends[0].lerp(ends[1],u)
-	var fork := smoothstep(1.42,2.12,travel_angle)
-	var line = lines[region]
+	var fork := smoothstep(0.95,2.12,travel_angle)
 	line.visible = fork>0
 	line.scale = Vector3.ONE*maxf(0.001,fork)
-	line.position = ends[1]*(1.0-fork)
+	line.position = (line.origin-UP*0.34)*(1.0-fork)
 	var dock = docks[region]
-	var rise := smoothstep(1.81,3.22,travel_angle)
+	var rise := smoothstep(2.12,3.22,travel_angle)
 	dock.visible = rise>0
 	dock.scale = Vector3.ONE*maxf(0.001,rise)
-	dock.position = ends[1].lerp(location(region),rise)
+	dock.position = line.cradle.lerp(location(region),rise)
 	if travel_angle>=3.22: deploying.erase(region)
 
+func deploy(motion: float):
+	for i in deploying.keys(): extend(i,0.5*(motion-deploying[i]))
+
 func tick(motion, state):
-	for i in deploying.keys(): extend(i,motion-deploying[i])
-	travel = motion*18.0/144
+	travel = motion*RACE_RATIO
 	for i in lines:
+		if not pinions[i].visible: continue
+		pinions[i].rotation.y = fmod(lines[i].phase-motion,TAU)
+		lines[i].head.rotation.y = pinions[i].rotation.y
 		if lines[i].visible: lines[i].tick(motion,state.turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
 	for i in fleet.size():
 		var a := travel + (0.96 if i == 0 else -1.16)
@@ -180,11 +218,16 @@ func prepare():
 		Batch.bake(hub)
 		configure_lifts(region)
 		Batch.bake(dock)
-		bridge(center)
 		var line = preload("res://transmission.gd").new()
 		lines[region] = line
 		add_child(line)
 		line.build(city,bridge_ends(center))
+		bridge(center,line.base)
+		line.base.hide()
+		var direction: Vector3 = center.slide(UP).normalized()
+		pinions[region] = pinion(city,self,direction)
+		pinions[region].hide()
+		line.phase = city.mesh_phase(atan2(direction.x,direction.z),0,RACE_TEETH,PINION_TEETH)
 		line.hide()
 		dock.hide()
 		for leaf in hinges.slice(-2): leaf.hide()
@@ -204,6 +247,7 @@ func refresh(state, animate: bool):
 		fleet.clear()
 		docks.clear()
 		lines.clear()
+		pinions.clear()
 		lifts.clear()
 		stage = -1
 	if stage == -1: prepare()
@@ -212,8 +256,10 @@ func refresh(state, animate: bool):
 			var dock: Node3D = docks[region]
 			if not state.region_open(region) or dock.visible or deploying.has(region): continue
 			dock.show()
+			pinions[region].show()
 			var line = lines[region]
 			line.show()
+			line.base.show()
 			var leaves := hinges.slice(2*region-2,2*region)
 			for leaf in leaves: leaf.show()
 			if animate:
@@ -348,14 +394,22 @@ func orrery(dock):
 
 static func bridge_ends(center: Vector3) -> PackedVector3Array:
 	var direction := Vector3(center.x,0,center.z).normalized()
-	var a := direction*6.04+UP*0.14
+	var a := direction*HUB_DISTANCE+UP*0.14
 	var b := center-direction*(3.79 if center.length()>12 else 3.26)-UP*0.50
 	return PackedVector3Array([a,b])
 
-func bridge(center: Vector3):
+func bridge(center: Vector3, base: Node3D):
 	var ends := bridge_ends(center)
-	var a := ends[0]
+	var a := ends[0].move_toward(ends[1],APRON)
 	var b := ends[1]
+	var platform = city.group(base,ends[0])
+	platform.basis = Basis.looking_at(b-a,UP,true)
+	city.box(platform,Vector3(0,0,0.545),Vector3(0.77,0.17,0.65),SLATE)
+	for x in [-0.34,0.34]:
+		city.box(platform,Vector3(x,0.087,0.545),Vector3(0.046,0.032,0.65),GOLD)
+	for i in 4:
+		city.box(platform,Vector3(0,0.095,0.30+0.16*i),Vector3(0.59,0.049,0.136),city.BRONZE)
+	Batch.bake(platform)
 	var mid := (a+b)/2
 	for foot in [a,b]:
 		var leaf = joint(self,foot)
