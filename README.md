@@ -123,7 +123,9 @@ Replay that recording with `godot --headless -s tests/starter_motion.gd -- /tmp/
 
 Run `godot --headless -s tests/feed_fit.gd` for eight Brassworks and Skyport drops. The test checks for capture by neighboring roofs, alignment on release and clearance through the journal, moving rim and closing workshop cover.
 
-Run `godot --headless --fixed-fps 60 -s tests/labels.gd` to orbit three workshop layouts at three elevations. Repeat at 30 and 120 fps to check price movement, stationary labels, pointer targets and clearance around the selector, crank and loose gear.
+Run `godot --headless --fixed-fps 60 -s tests/labels.gd` to orbit three workshop layouts at nine elevations in both directions. Repeat at 30 and 120 fps to check price movement, stationary labels, pointer targets and clearance around the selector, crank and loose gear.
+
+Run `godot --headless -s tests/overlap.gd` to line up the Skyport handwheel with the pickup at all four lift levels. A press in the center lifts the gear. Grabbing the outer teeth turns the roof wheel even if the pointer then crosses the pickup.
 
 Run `godot --headless -s tests/crossing.gd` to sweep 610 camera paths across the two workshop approaches. Run `CROSSING_FILM=/tmp/crossing godot --audio-driver Dummy -s tests/crossing.gd` to capture a 30 fps drag across the Brassworks. The eight pairs of guide screenshots compare a fixed camera with and without the mint silhouette. It should only appear where a building hides the part.
 

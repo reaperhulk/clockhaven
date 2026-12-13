@@ -49,17 +49,20 @@ func run():
 		game._process(0)
 		game.automatic = false
 		game.hud.mouse = Vector2.ZERO
-		for pitch in [0.35,0.68,1.09]:
-			game.pitch = pitch
-			previous = {}
-			for yaw in range(-180,180,roundi(120.0/hz)):
-				game.yaw = deg_to_rad(yaw)
-				game.update_camera()
-				game.reveal_drive()
-				assert(game.hidden_drive.visible)
-				game.hud.queue_redraw()
-				await process_frame
-				check_frame()
+		for direction in [1,-1]:
+			game.hud.pins.clear()
+			for pitch in [0.28,0.35,0.51,0.68,0.82,0.99,1.09,1.25,1.40]:
+				game.pitch = pitch
+				previous = {}
+				for yaw in range(-180*direction,180*direction,direction*roundi(120.0/hz)):
+					game.yaw = deg_to_rad(yaw)
+					game.update_camera()
+					game.reveal_drive()
+					assert(game.hidden_drive.visible)
+					game.hud.queue_redraw()
+					await process_frame
+					check_frame()
+	game.pitch = 1.09
 	# At a steep pitch the Skyport price can get trapped between controls.
 	for yaw in [-180,-165]:
 		game.yaw = deg_to_rad(yaw)
@@ -69,7 +72,7 @@ func run():
 			game.hud.queue_redraw()
 			await process_frame
 			if frame>hz*0.75: assert(game.hud.pins==prior,"Stationary prices drifted")
-	assert(seen>=67*hz,"Prices disappeared")
+	assert(seen>=405*hz,"Prices disappeared")
 	assert(peak<maxf(26,2100.0/hz),"Sudden price jump of %f pixels" % peak)
 	print("PASS: orbit labels | ",hz," Hz | ",seen," prices | largest step ",peak," px")
 	quit()

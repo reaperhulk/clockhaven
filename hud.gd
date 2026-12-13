@@ -15,6 +15,7 @@ var pins := {}
 var prior_pins := {}
 var controls: Array[Rect2] = []
 var anchors := {}
+var last_pitch := 0.0
 var socket_area := Rect2()
 var confirm := false
 var message := ""
@@ -105,7 +106,7 @@ func pin_clear(rect: Rect2, blockers: Array[Rect2]) -> bool:
 
 func reserve_controls():
 	controls.clear()
-	if socket_area.has_area(): controls.append(socket_area.grow(5))
+	if socket_area.has_area(): controls.append(socket_area.grow(14))
 	if game.region==0:
 		var anchor: Vector2 = game.screen_point(game.bench_source())
 		var r: float = maxf(26,500/game.zoom)+5
@@ -116,6 +117,20 @@ func reserve_controls():
 		var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
 		var shift_radius: float = 625/game.zoom+4
 		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
+
+# Sample a ring of possible steps, preferring the one closest to the goal.
+# The fallback is already clear when escaping a closing gap.
+func pin_detour(old: Rect2, fallback: Rect2, goal: Vector2, radius: float,
+		avoid: Array[Rect2], samples: int, limit := INF) -> Rect2:
+	var best := fallback
+	for i in samples:
+		var trial := old
+		trial.position += Vector2.from_angle(i*TAU/samples)*radius
+		var distance := trial.position.distance_to(goal)
+		if distance<limit and pin_clear(trial,avoid):
+			best = trial
+			limit = distance
+	return best
 
 func place_pin(rect: Rect2, id, anchor: Vector2) -> Rect2:
 	var avoid: Array[Rect2] = controls.duplicate()
@@ -128,9 +143,44 @@ func place_pin(rect: Rect2, id, anchor: Vector2) -> Rect2:
 	var shift := goal-old.position
 	var travel := anchor.distance_to(anchors.get(id,anchor))
 	anchors[id] = anchor
-	var tracking := old.size==rect.size and travel<70
-	if tracking: rect.position = old.position+shift.limit_length(1080*dt)
+	var tracking := old.size==rect.size and travel<55
+	if tracking:
+		var step := 1080*dt
+		rect.position = old.position+shift.limit_length(step)
+		if travel>0.01 and shift.length()>140 and not pin_clear(rect,avoid):
+			# When the direct route is blocked, slide around the whole cluster.
+			var chosen := pin_detour(old,rect,goal,maxf(step,18),avoid,16)
+			rect.position = old.position.move_toward(chosen.position,step)
+	# Leave room for the previous top row when it has no exit at the header.
+	var ceiling := 105.0
+	if tracking and old.position.y>=147 and rect.position.y<178:
+		for key in prior_pins:
+			if is_same(id,key) or pins.has(key): continue
+			var above: Rect2 = prior_pins[key]
+			if above.end.y>old.position.y or above.position.y>142: continue
+			if above.position.x<rect.end.x+6 and above.end.x>rect.position.x-6:
+				ceiling = maxf(ceiling,105+above.size.y+6)
+		rect.position.y = maxf(rect.position.y,ceiling)
+		if ceiling>105: avoid.append(Rect2(0,0,1280,ceiling))
 	if pin_clear(rect,avoid): return rect
+	var best := nearest_edge(rect,old,goal,tracking,dt,avoid)
+	# A stationary label must not keep circling a blocked corner.
+	if tracking and travel<0.01 and pin_clear(old,avoid):
+		if not best.has_area() or best.position.distance_to(goal)>=shift.length()-0.01: return old
+	# Use part of the padding while leaving a closing gap. Preserve at
+	# least five pixels between prices and the entire active turning arc.
+	var step_limit := maxf(18,1700*dt)
+	var gap := old.position.distance_to(best.position)
+	if tracking and best.has_area() and gap>step_limit:
+		var relaxed: Array[Rect2] = []
+		for i in avoid.size():
+			var pad := 3 if i<controls.size() else 1
+			if i==0 and socket_area.has_area(): pad = 12
+			relaxed.append(avoid[i].grow(-pad))
+		return pin_detour(old,best,best.position,step_limit,relaxed,32,gap)
+	return best
+
+func nearest_edge(rect: Rect2, old: Rect2, goal: Vector2, tracking: bool, dt: float, avoid: Array[Rect2]) -> Rect2:
 	var best := Rect2()
 	var nearest := INF
 	for other in avoid:
@@ -143,7 +193,7 @@ func place_pin(rect: Rect2, id, anchor: Vector2) -> Rect2:
 			if axis==0 and tracking and not old.is_equal_approx(rect) and (goal.x-pos.x)*(1 if i<2 else -1)>0:
 				var lower := other.position.y-rect.size.y
 				var upper := other.end.y
-				var turn := lower if absf(lower-old.position.y)<absf(upper-old.position.y) else upper
+				var turn := lower if lower>=137 and absf(lower-old.position.y)<absf(upper-old.position.y) else upper
 				pos.y = move_toward(old.position.y,turn,840*dt)
 			trial.position = pos
 			var score := trial.position.distance_squared_to(rect.position)
@@ -162,9 +212,6 @@ func place_pin(rect: Rect2, id, anchor: Vector2) -> Rect2:
 						if score<nearest and pin_clear(corner,avoid):
 							nearest = score
 							best = corner
-	# A stationary label must not keep circling a blocked corner.
-	if tracking and travel<0.01 and pin_clear(old,avoid):
-		if not best.has_area() or best.position.distance_to(goal)>=shift.length()-0.01: return old
 	return best
 
 func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false):
@@ -530,7 +577,10 @@ func world():
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0)
 			if game.offer_driver():
-				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
+				var pickup: Vector2 = game.screen_point(game.bench_source())
+				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
+				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
+					ring(pickup,game.pickup_core(),MINT)
 		elif not s.complete(game.region):
 			fittings(s,times)
 	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
@@ -591,6 +641,8 @@ func world():
 			goal = "Airship lift   %d%%   •   %d brass" % [hand_percent(2),s.cost(2)]
 			help = "Turn clockwise to %d%% to %s   •   Release to hold" % [stop,action]
 			socket_guide(s,2)
+		elif game.socket_contains(game.screen_point(game.bench_source()),2) and game.offer_driver():
+			help = "Drag the center to build   •   Turn the rim to lift the airship"
 		elif s.seated[2]>0 and s.jobs.is_empty():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
 		elif s.levels[2]<3 and s.jobs.is_empty():
@@ -831,6 +883,8 @@ func cog(p,r,color):
 
 func _draw():
 	prior_pins = pins
+	if absf(last_pitch-game.pitch)>0.12: prior_pins = {}
+	last_pitch = game.pitch
 	pins = {}
 	var s = game.state
 	hits.clear()

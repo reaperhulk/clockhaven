@@ -353,9 +353,21 @@ func socket_vector(p: Vector2, id: int) -> Vector2:
 	var center := screen_point(socket_face(id))
 	return (p-center)/Vector2(1.0,sin(pitch))
 
+func socket_contains(p: Vector2, id: int) -> bool:
+	return state.hand_socket(id) and socket_vector(p,id).length()<=maxf(28,600/zoom)
+
+# The free Skyport wheel and the pickup can project to the same pixel.
+# Reserve the hub for lifting, leaving the outer teeth for turning.
+func pickup_core() -> float:
+	return maxf(10,165/zoom)
+
 func on_socket(p: Vector2) -> bool:
+	if region or inspecting or ledger: return false
 	var id := state.grip_site()
-	return not region and not inspecting and not ledger and state.hand_socket(id) and socket_vector(p,id).length()<=maxf(28,600/zoom)
+	if not socket_contains(p,id): return false
+	if id==2 and state.workshop_order<0 and p.distance_to(screen_point(bench_source()))<=pickup_core():
+		return false
+	return true
 
 func seat_motion(p: Vector2):
 	var v := socket_vector(p,seating)
