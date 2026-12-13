@@ -22,6 +22,7 @@ static func bake(root: Node3D, upright := false):
 			var arrays: Array = batches[material].commit_to_arrays()
 			assert(arrays[Mesh.ARRAY_VERTEX].size() == pigments.size())
 			arrays[Mesh.ARRAY_COLOR] = pigments
+			if upright: skip_bottoms(arrays)
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 			part.mesh = mesh
@@ -31,6 +32,29 @@ static func bake(root: Node3D, upright := false):
 		if material is StandardMaterial3D and material.emission_enabled:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(part)
+
+# The orthographic camera always looks down. On upright assemblies,
+# even at the shallowest orbit, downward-facing box caps are backfaces.
+# Keep all sloped faces, including the facets around drum bases.
+static func skip_bottoms(arrays: Array):
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var source: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var indices := PackedInt32Array()
+	indices.resize(source.size())
+	var n := 0
+	for i in range(0,source.size(),3):
+		var a := source[i]
+		var b := source[i+1]
+		var c := source[i+2]
+		if normals[a].y < -0.99999 and normals[b].y < -0.99999 and normals[c].y < -0.99999:
+			continue
+		indices[n] = a
+		indices[n+1] = b
+		indices[n+2] = c
+		n += 3
+	if n and n<source.size():
+		indices.resize(n)
+		arrays[Mesh.ARRAY_INDEX] = indices
 
 static func collect(parent: Node3D, basis: Transform3D, batches: Dictionary, pigments: PackedColorArray, upright: bool):
 	for child in parent.get_children():

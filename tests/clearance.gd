@@ -301,6 +301,18 @@ func check_barrel(city):
 	assert(hub>0.35 and 0.374-hub>0.004)
 	assert(is_finite(gap) and gap>0.007 and floor_gap>0.004)
 
+func check_lamps(city):
+	var radius := throw_radius(city.handwheel)
+	var gap := INF
+	for i in city.LAMP_ANGLES.size():
+		var local: Vector3 = city.lamp_center(i)
+		var p: Vector3 = city.bench.to_global(local)-city.handwheel.global_position
+		var r := local.slide(Vector3.UP).length()
+		assert(r-city.LAMP_RADIUS>2.62 and r+city.LAMP_RADIUS<2.82)
+		gap = minf(gap,p.slide(Vector3.UP).length()-radius-city.LAMP_RADIUS)
+	print("Starter wheel to lamp clearance ",gap)
+	assert(radius>1.4 and gap>RADIAL_MARGIN)
+
 func check_crank(city):
 	var handle: Node3D = city.handle
 	var reach := throw_radius(handle)
@@ -373,6 +385,26 @@ func check_harbor(map):
 			assert(absf(berth.scale.y*bottoms[berth])<0.0001)
 	print("Cloudspire | 12 quays, 7 seated baskets, 101 inflation poses and full fleet sweep")
 
+# Two active lifts may share geometry, never pose, scale or visibility.
+func check_carriages(city):
+	var shop = city.carriage(0)
+	var left = city.carriage(4)
+	var right = city.carriage(5)
+	assert(shop.get_child(0).mesh!=left.get_child(0).mesh)
+	assert(left.get_child(0).mesh==right.get_child(0).mesh)
+	for i in left.get_node("Posts").get_child_count():
+		var piece = left.get_node("Posts").get_child(i)
+		assert(piece.mesh==shop.get_node("Posts").get_child(i).mesh)
+		assert(piece.mesh==right.get_node("Posts").get_child(i).mesh)
+	left.rotation.y = 0.75
+	left.get_node("Posts").hide()
+	left.scale = Vector3.ONE*2
+	assert(right.transform==Transform3D.IDENTITY and right.get_node("Posts").visible)
+	for id in [0,4,5]:
+		city.cranks[id].free()
+		city.cranks.erase(id)
+	print("PASS: shared carriage meshes with independent lift transforms")
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -380,6 +412,8 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	check_harbor(game.island.districts)
+	check_carriages(game.island)
+	check_lamps(game.island)
 	s.levels = [5,5,5,1]
 	s.projects = [3,3,4,4,4]
 	s.couplings.fill(1)

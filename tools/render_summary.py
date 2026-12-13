@@ -21,6 +21,36 @@ for name in ("start", "construction", "complete"):
           f"{row['draw_calls']} | {row['primitives']} |")
 print("\nWall-clock frame intervals on the hosted runner. Hardware and scheduling vary.")
 
+print("\n### Longest frame in each stage")
+print("\n| Stage | Frame | Total ms | Game update ms | Outside draw and update ms | Draw ms | Frames ≥2× median |")
+print("|---|---:|---:|---:|---:|---:|---:|")
+for stage in ("start", "construction", "complete"):
+    intervals = data["intervals_us"][stage]
+    if len(intervals) != data["frames"]:
+        raise ValueError(f"Incomplete frame trace for {stage}")
+    for row in intervals:
+        parts = [row[key] for key in ("update", "outside", "draw")]
+        if (any(type(us) is not int or us < 0 for us in parts)
+                or sum(parts) != row["total"] or row["total"] <= 0):
+            raise ValueError(f"Invalid frame intervals for {stage}: {row}")
+    times = sorted(row["total"] for row in intervals)
+    n = len(times)
+    twice_median = times[(n-1)//2] + times[n//2]
+    metrics = data["stages"][stage]
+    if (not math.isclose(twice_median/2000, metrics["median_ms"])
+            or not math.isclose(times[math.ceil(0.95*n)-1]/1000, metrics["p95_ms"])):
+        raise ValueError(f"Frame trace disagrees with stage statistics for {stage}")
+    index, worst = max(enumerate(intervals, 1), key=lambda item: item[1]["total"])
+    count = sum(t >= twice_median for t in times)
+    line = (f"{stage} | {index} | {worst['total']/1000:.3f} | {worst['update']/1000:.3f} | "
+            f"{worst['outside']/1000:.3f} | {worst['draw']/1000:.3f} | {count} / {n}")
+    print(f"| {line} |")
+
+print("\nFrame numbers exclude warmup. Draw spans the rendering server’s pre-draw and post-draw "
+      "signals. Outside includes the rest of the engine loop and may include presentation waits. "
+      "All columns measure elapsed time. They cannot isolate GPU execution. "
+      "See intervals_us in render.json for every frame in order.")
+
 if "profile" in data:
     profile = data["profile"]
     modes = ["full", "all_dials", "fine_trim", "no_roof_wheels", "no_grain", "no_sky", "msaa_2x", "no_msaa", "hud_only"]

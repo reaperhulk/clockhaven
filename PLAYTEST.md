@@ -1,8 +1,8 @@
-# Clockhaven 0.10.17 playtest
+# Clockhaven 0.10.18 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
-1. **Feel the crank.** Turn halfway to the first click, release, then pull the knob back. Does the partially filled segment make it clear how much work you kept? Finish a clockwise turn. Does the wheel follow your hand? Can you fit the first Gearmill without opening the book?
+1. **Feel the crank.** Turn halfway to the first click, release, then pull the knob back. What stays lit on the plate? Can you tell how much work you kept without looking at the brass counter? Finish a clockwise turn. Does the wheel follow your hand? Can you fit the first Gearmill without opening the book?
 2. **Fit a shaft.** Drag the central gear onto the mill before you can afford level two. Turn the new wheel, release it and pick it up again. When does it start moving by itself? Once the mill finishes, fit the Brassworks early. Turn its gear halfway along the guide, then reverse. Compare the mill and Brassworks upgrade previews. What do you expect the extra torque to change? What progress stuck? When did you pay? Fit a second gear to the Brassworks before you have 104 brass. Which wheel turns faster? Can you see what the gold wheel does when you release the copper one?
 3. **Try to break the economy.** Use the same rapid input that worked last time. Zoom in on the front wheel after the mill starts. Can you tell when the spring fills or empties? What does the green percentage change? Does winding still feel useful?
 4. **Follow the power.** Watch the first bridge open. Shift with **X** while it extends. Did the camera keep pace with the mechanism? Can you trace the drive from the front pinion to Sunwheel? Where do you lose sight of it? Fit a gear before you can afford the terraces. Try moving the turquoise rim. Which way did you turn it? What changed as you turned? Was it clear when the motor took over and when you paid?

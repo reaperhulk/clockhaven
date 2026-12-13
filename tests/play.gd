@@ -30,6 +30,13 @@ func play():
 	assert(panel.intervals.size() == 240 and panel.latest_ms == 240)
 	assert(panel.median_ms == 120.5 and panel.p95_ms == 228)
 	assert(is_equal_approx(panel.fps,1000.0/120.5))
+	assert(panel.worst_ms==240 and panel.spikes==0)
+	panel.reset_history()
+	for i in 100: panel.record(8.0)
+	panel.record(16.0)
+	panel.record(170.0)
+	panel.summarize()
+	assert(panel.p95_ms==8.0 and panel.spikes==2 and panel.worst_ms==170)
 	key.keycode = KEY_P
 	game._input(key)
 	assert(not panel.visible and not RenderingServer.frame_post_draw.is_connected(panel.sample))

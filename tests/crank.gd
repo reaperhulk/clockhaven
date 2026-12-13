@@ -12,6 +12,8 @@ func check_alignment(angle: float, travel: float):
 	assert(actual.distance_to(grip(angle))<0.01,"Knob drifted off the pointer")
 	assert(absf(angle_difference(city.handwheel.rotation.y,-travel))<0.00002)
 	assert(absf(game.state.input_angle-2*travel)<0.00002)
+	assert(absf(city.last_charge-travel/TAU)<0.00002)
+	assert(city.lamps.visible_instance_count==ceili(travel/game.state.CLICK-0.00001))
 
 func run():
 	game = preload("res://main.tscn").instantiate()

@@ -357,6 +357,48 @@ func drive_feeds(state):
 		if shaft.visible:
 			shaft.basis = feed[1]*Basis(Vector3.BACK,fmod(turn,TAU))*Basis.from_scale(Vector3(1,1,extent))
 
+const LAMP_RADIUS := 0.09
+const LAMP_ANGLES := [45,35,25,-25,-35,-45]
+var lamps := MultiMesh.new()
+var last_charge := -1.0
+
+func lamp_center(i: int) -> Vector3:
+	return ring_point(deg_to_rad(LAMP_ANGLES[i]),2.72,0.051)
+
+func build_lamps():
+	for i in LAMP_ANGLES.size():
+		var p := lamp_center(i)
+		drum(bench,p-UP*0.046,LAMP_RADIUS,0.054,GOLD,-1,10)
+		drum(bench,p-UP*0.014,0.074,0.012,DARK,-1,10)
+	var lens := drum(bench,Vector3.ZERO,0.063,0.021,LIT,-1,10)
+	lamps.mesh = lens.mesh
+	lamps.transform_format = MultiMesh.TRANSFORM_3D
+	lamps.instance_count = LAMP_ANGLES.size()
+	lamps.visible_instance_count = 0
+	var bank := MultiMeshInstance3D.new()
+	bank.multimesh = lamps
+	bank.set_meta("joint",true)
+	bank.material_override = lens.material_override
+	bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bench.add_child(bank)
+	lens.free()
+
+# The pawl holds forward travel when the handle reverses. Scale the
+# area of the next lens with partial credit, including later-era bonuses.
+func light_lamps(state):
+	var charge := 1.0
+	if state.starting():
+		charge = clampf((state.brass+state.wind_value()*state.stroke/state.CLICK)/state.cost(0),0,1)
+	if charge==last_charge: return
+	last_charge = charge
+	var fill := charge*lamps.instance_count
+	# Projecting the pointer can leave a subpixel remainder at a click.
+	if absf(fill-roundf(fill))<0.00001: fill = roundf(fill)
+	lamps.visible_instance_count = ceili(fill)
+	for i in lamps.visible_instance_count:
+		var r := sqrt(minf(1,fill-i))
+		lamps.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(r,1,r)),lamp_center(i)))
+
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
@@ -369,7 +411,14 @@ func terrain():
 	etching.ring(2.58,2.62,-0.009,0.025,BRASS)
 	etching.ring(2.82,2.88,-0.009,0.025,BRASS)
 	for i in 120:
-		etching.bar(i*TAU/120,2.63,2.69,0.027,-0.01,0.03,EDGE)
+		var a := i*TAU/120
+		var mark := ring_point(a,2.69)
+		var clear := true
+		for j in LAMP_ANGLES.size():
+			if mark.distance_to(lamp_center(j).slide(UP))<LAMP_RADIUS+0.02:
+				clear = false
+				break
+		if clear: etching.bar(a,2.63,2.69,0.027,-0.01,0.03,EDGE)
 	etching.attach(bench,metal)
 	for side in [-1,1]:
 		var p := Vector3(1.88*side,0.01,0)
@@ -383,6 +432,7 @@ func terrain():
 			for j in 2:
 				box(bench,p+UP*0.13,Vector3(0.11,0.06,0.72),GOLD).rotation.y = PI*j/2
 	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE)
+	build_lamps()
 	bench.set_meta("joint",true)
 	Batch.bake_upright(bench)
 	deck = group(self,Vector3.ZERO)
@@ -971,20 +1021,26 @@ const Assembly = preload("res://assembly.gd")
 const RADII = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.82]
 const RIM_Y = 0.56
 
-func carriage(id: int) -> Node3D:
-	var root := group(self,Vector3.ZERO)
+# Build both kinds of lift rim before the first wind. Only the mesh
+# resources are shared. Simultaneous lifts need independent transforms.
+var hoop_castings: Array[Mesh] = []
+var post_castings := []
+
+func cast_hoop(district: bool) -> Mesh:
 	var hoop := Metalwork.new(true)
 	hoop.ring(0.975,1.0,0.0,0.044,BRASS,72)
 	for i in 48:
 		hoop.bar(i*TAU/48,0.964,1.031,0.028,0.021,0.032,EDGE)
-	if id>=4:
+	if district:
 		hoop.ring(0.975,1,-0.289,0.042,BRASS,72)
 		for i in 12:
 			hoop.bar(i*TAU/12,0.978,1,0.04,-0.145,0.246,Color(BRONZE))
 			hoop.bar(i*TAU/12,0.963,1.027,0.078,0.036,0.033,Color("54ebed"))
-	hoop.attach(root,metal)
-	var posts := group(root,Vector3.ZERO)
-	posts.name = "Posts"
+	return hoop.bake()
+
+func prepare_carriages():
+	hoop_castings.assign([cast_hoop(false),cast_hoop(true)])
+	var posts := Node3D.new()
 	for i in 4:
 		var p := ring_point(PI/4+i*PI/2,1.0)
 		drum(posts,p+UP*0.38,0.025,0.76,BRONZE,-1,6)
@@ -992,6 +1048,24 @@ func carriage(id: int) -> Node3D:
 			drum(posts,p+UP*h,0.04,0.054,GOLD,-1,6)
 		drum(posts,p+UP*0.74,0.052,0.09,LIT,-1,8)
 	Batch.bake_upright(posts)
+	for piece in posts.get_children():
+		post_castings.append([piece.mesh,piece.material_override,piece.cast_shadow])
+	posts.free()
+
+func carriage(id: int) -> Node3D:
+	var root := group(self,Vector3.ZERO)
+	var rim := MeshInstance3D.new()
+	rim.mesh = hoop_castings[int(id>=4)]
+	rim.material_override = metal
+	root.add_child(rim)
+	var posts := group(root,Vector3.ZERO)
+	posts.name = "Posts"
+	for casting in post_castings:
+		var piece := MeshInstance3D.new()
+		piece.mesh = casting[0]
+		piece.material_override = casting[1]
+		piece.cast_shadow = casting[2]
+		posts.add_child(piece)
 	cranks[id] = root
 	return root
 
@@ -1023,6 +1097,7 @@ func sample_builds(state):
 	var lift := smoothstep(0.0,0.34,state.progress(0)) if first else 1.0
 	spare.visible = state.starting() and not loose.visible
 	bench.visible = not state.levels[0] and (not first or lift < 0.97)
+	if bench.visible: light_lamps(state)
 	deck.visible = first or state.levels[0] > 0
 	spring.visible = deck.visible
 	spring.scale.y = maxf(0.001,lift)
@@ -1143,10 +1218,12 @@ func build(state):
 	spring.build(metal)
 	tower(state.PLOTS[3])
 	Batch.bake_upright(citadel)
+	prepare_carriages()
 	add_child(districts)
 	populate(state)
 
 func tick(delta, state, rewind_travel := 0.0):
+	if bench.visible: light_lamps(state)
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
 	kick = move_toward(kick,0,absf(delta)*6)

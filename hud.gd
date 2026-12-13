@@ -439,7 +439,7 @@ func world():
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
-	var help := "Turn the front gear clockwise   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
+	var help := "Turn the handle clockwise to light the lamps   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the central gear onto the mill roof   •   Turn it while saving"
 	if game.region and s.complete(game.region):
@@ -601,20 +601,25 @@ func label(x,y,s,px,color=WHITE,serif=false,width=-1):
 	var font: Font = TITLE if serif else ThemeDB.fallback_font
 	draw_string(font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,px,color)
 
+var panel_styles := {}
+
 func panel(x,y,w,h,fill,edge,r=12,id=null,is_pin=false):
 	var rect := Rect2(x,y,w,h)
-	var style := StyleBoxFlat.new()
-	style.set_corner_radius_all(r)
-	style.set_border_width_all(1)
 	if id != null:
 		if is_pin: pins[id] = rect
 		else: hits[id] = rect
 		if rect.has_point(mouse):
 			fill = fill.lightened(0.13)
 			edge = WHITE
-	style.bg_color = fill
-	style.border_color = edge
-	draw_style_box(style,rect)
+	var key := [fill,edge,r]
+	if not panel_styles.has(key):
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(r)
+		style.set_border_width_all(1)
+		style.bg_color = fill
+		style.border_color = edge
+		panel_styles[key] = style
+	draw_style_box(panel_styles[key],rect)
 
 func amount(n):
 	if absf(n) >= 999950: return "%.2fM" % (n/1000000.0)

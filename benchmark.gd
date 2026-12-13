@@ -19,6 +19,7 @@ static func measure(game, warmup := 30, frames := 120):
 		"frames": frames,
 		"warmup": warmup,
 		"stages": {},
+		"intervals_us": {},
 	}
 	for stage in ["start", "construction", "complete"]:
 		if stage == "construction":
@@ -39,18 +40,33 @@ static func measure(game, warmup := 30, frames := 120):
 			game.state.rewinds = 3
 			game.island.populate(game.state)
 			game._process(2.0)
-		var samples := []
+		# Collect raw boundaries without sorting or writing during measurement.
+		# The gap before pre_draw includes the engine loop and any present
+		# wait. pre_draw to post_draw is wall time, not GPU execution time.
+		var trace := []
 		var last := Time.get_ticks_usec()
 		for i in frames+warmup:
+			var begin := Time.get_ticks_usec()
 			game._process(1.0/60)
+			var updated := Time.get_ticks_usec()
+			await RenderingServer.frame_pre_draw
+			var drawing := Time.get_ticks_usec()
 			await RenderingServer.frame_post_draw
 			var now := Time.get_ticks_usec()
-			if i >= warmup:
-				samples.append((now-last)/1000.0)
+			if i>=warmup:
+				trace.append({
+					"total":now-last,
+					"update":updated-begin,
+					"outside":begin-last+drawing-updated,
+					"draw":now-drawing,
+				})
 			last = now
+		report.intervals_us[stage] = trace
+		var samples := PackedFloat64Array()
+		for row in trace: samples.append(row.total/1000.0)
 		samples.sort()
 		var metrics := {
-			"median_ms": (samples[frames/2-1]+samples[frames/2])/2,
+			"median_ms": (samples[(frames-1)/2]+samples[frames/2])/2,
 			"p95_ms": samples[ceili(frames*0.95)-1],
 			"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 			"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),

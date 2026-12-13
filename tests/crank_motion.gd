@@ -63,6 +63,19 @@ func run():
 		if not image:
 			quit(1)
 			return
+		if not powered and i in [0,16,36,95]:
+			# A return stroke must leave the first lamp lit even though
+			# the knob returns to its starting point and no brass is due.
+			var city = game.island
+			for j in 6:
+				var pos: Vector3 = city.bench.to_global(city.lamp_center(j)+Vector3.UP*0.01)
+				var point := Vector2i(game.screen_point(pos))
+				var lit := image.get_pixelv(point).g>0.7
+				var expected_lit := i==95 or (i>0 and j==0)
+				if lit!=expected_lit:
+					printerr("Starter lamp ",j," disagrees with ratchet at frame ",i)
+					quit(1)
+					return
 		var angle := preload("res://tests/motion.gd").enamel_angle(game,image,face,0.80,1.08)
 		if not is_finite(angle):
 			printerr("Lost handwheel index at ",i)

@@ -22,7 +22,7 @@ On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development bu
 
 On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, import `project.godot` in Godot and press F5.
 
-- Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Release partway or pull the handle back to regrip. The ratchet holds the gears and your partial turn, including across saves. You can also tap the crank or press **Space** six times.
+- Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Six lamps along the front rim show progress toward the first mill. A partly lit lamp shows work held by the ratchet. Release partway or pull the handle back to regrip. The ratchet holds the gears and your partial turn, including across saves. You can also tap the crank or press **Space** six times.
 - Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. Follow the dotted line to the open socket and release to fit the gear and extend the shaft. **Tab** opens the book for prices, forecasts and direct purchases.
 - Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. The coil beneath the spokes tightens as you wind. The timer shows seconds of committed assist remaining. Partial strokes move the coil, but only a completed click engages the boost. The clutch slips until at least two seconds of capacity are available.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
@@ -38,7 +38,7 @@ The game saves every five seconds and after purchases. It grants up to eight hou
 
 Press **F3** or **P** during play or a tour to toggle the performance overlay. If macOS uses F3 for Mission Control, try **Fn + F3** or **P**.
 
-Changing resolution or smoothing clears the graph so the readings reflect the new workload. The overlay updates five times per second using up to 240 completed frame intervals. It shows the latest interval, average FPS, median and p95 frame times, resolution, MSAA setting, VSync status, draw calls and primitive count. The graph runs from oldest to newest with guides at 8.33 ms (120 Hz) and 16.67 ms (60 Hz). Live measurements include presentation waits. The standalone benchmark requests VSync off. Hiding the overlay stops sampling.
+Changing resolution or smoothing clears the graph so the readings reflect the new workload. The overlay updates five times per second using up to 240 completed frame intervals. It shows the latest interval, average FPS, median, p95 and maximum frame times, resolution, MSAA setting, VSync status, draw calls and primitive count. The graph runs from oldest to newest with guides at 8.33 ms (120 Hz) and 16.67 ms (60 Hz). Coral dots mark intervals at least twice the median, including isolated stalls that barely affect p95. Live measurements include presentation waits. The standalone benchmark requests VSync off. Hiding the overlay stops sampling.
 
 ## Sky districts
 
@@ -166,6 +166,8 @@ To reproduce the longer CI benchmark from a downloaded Mac build, run these comm
 mkdir -p measurements
 CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark
 ```
+
+The `intervals_us` section of `render.json` stores every measured frame in order, excluding warmup. Its three parts add up to the wall-clock interval in microseconds. The `update` field measures the explicit game update. The `draw` field spans Godot’s pre-draw and post-draw signals. The `outside` field covers the remaining engine and benchmark work, including possible waits for presentation. These timings cannot isolate GPU execution. The CI summary identifies the longest frame in each stage and counts frames at least twice as slow as the median.
 
 ## Credits
 

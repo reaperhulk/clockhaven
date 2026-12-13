@@ -15,6 +15,8 @@ var latest_ms := 0.0
 var fps := 0.0
 var median_ms := 0.0
 var p95_ms := 0.0
+var worst_ms := 0.0
+var spikes := 0
 var draws := 0
 var primitives := 0
 
@@ -68,11 +70,19 @@ func summarize():
 	fps = 1000.0*n/total
 	median_ms = (sorted[(n-1)/2]+sorted[n/2])*0.5
 	p95_ms = sorted[ceili(n*0.95)-1]
+	worst_ms = sorted.back()
+	spikes = 0
+	for value in sorted:
+		if value>=2*median_ms: spikes += 1
 	draws = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	primitives = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 
 func label(x: float, y: float, value: String, color: Color, px := 14):
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
+
+func duration(ms: float) -> String:
+	if ms>=1000.0: return "%.0f" % ms
+	return ("%.1f" if ms>=100 else "%.2f") % ms
 
 func _draw():
 	var style := StyleBoxFlat.new()
@@ -87,20 +97,22 @@ func _draw():
 	var sync := ["off","on","adaptive","mailbox"][DisplayServer.window_get_vsync_mode()] as String
 	label(16,24,"FPS",MUTED)
 	label(16,49,"%.1f" % fps,MINT,19)
-	label(106,24,"Median",MUTED)
-	label(106,49,"%.2f ms" % median_ms,CREAM,17)
-	label(217,24,"p95",MUTED)
-	label(217,49,"%.2f ms" % p95_ms,CREAM,17)
-	label(326,24,"Draws",MUTED)
-	label(326,49,str(draws),CREAM,17)
-	label(398,24,"Primitives",MUTED)
-	label(398,49,str(primitives),CREAM,17)
+	label(94,24,"Median ms",MUTED)
+	label(94,49,duration(median_ms),CREAM,17)
+	label(185,24,"p95 ms",MUTED)
+	label(185,49,duration(p95_ms),CREAM,17)
+	label(263,24,"Max ms",MUTED)
+	label(263,49,duration(worst_ms),GOLD if spikes else CREAM,17)
+	label(344,24,"Draws",MUTED)
+	label(344,49,str(draws),CREAM,17)
+	label(408,24,"Primitives",MUTED)
+	label(408,49,str(primitives),CREAM,17)
 	var window := get_window()
 	var aa: String = ["off","2×","4×","8×"][window.msaa_3d]
 	label(16,72,"%d×%d   •   MSAA %s   •   VSync %s   •   Last %.2f ms   •   %d frames" % [
 		window.size.x,window.size.y,aa,sync,latest_ms,intervals.size()],MUTED,13)
 	draw_rect(GRAPH,Color("112d3c"))
-	var limit := maxf(20.0,intervals.max()*1.1)
+	var limit := maxf(20.0,worst_ms*1.1)
 	for hz in [60,120]:
 		var y: float = GRAPH.end.y-GRAPH.size.y*1000.0/hz/limit
 		draw_dashed_line(Vector2(GRAPH.position.x,y),Vector2(GRAPH.end.x,y),Color("74979c"),1,4)
@@ -115,3 +127,7 @@ func _draw():
 		points.append(Vector2(x,GRAPH.end.y-GRAPH.size.y*intervals[i]/limit))
 	if points.size() > 1:
 		draw_polyline(points,GOLD,1.6,true)
+	if spikes:
+		for i in intervals.size():
+			if intervals[i]>=median_ms*2:
+				draw_circle(points[i],2.7,Color("ff9077"),true,-1,true)
