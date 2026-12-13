@@ -54,7 +54,7 @@ The gearbox drives the front 18-tooth pinion through an implied connection under
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
-The Eternal Sun gives you a second chance to take over. Once the spires lock at 50%, pull the engaged pair to the hub and turn the rim to grow the core up to 75%. Refit a pair for the final stretch. Leave it connected throughout if you prefer automatic construction.
+When the Observatory lanterns or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome or the core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
 Two striped shafts carry power across the bridge. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. While you turn a planned lift by hand, both clutches stay open. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
@@ -119,6 +119,8 @@ The `tour-` views sample the workshop reveal. The test tracks the feed shafts, e
 The `opening-` images show Sunwheel, Starwatch and Meridian at the same two cam angles. The test traces sight lines to the drive head at eleven positions on each path. It checks that the camera arrives on the same frame as the dock in both main ratios and through a mid-flight shift. Zooming during the flight takes control of the camera and leaves the bridge running.
 
 The `map-` views check the completed landmarks. The inspection moves the pointer from each building to its label, verifies that both the label and the matching footer control work, and moves away to check dismissal.
+
+Run `XDG_DATA_HOME=$(mktemp -d) DOME_FILM=/tmp/dome godot --audio-driver Dummy -s tests/dome.gd` on Linux to record the 3∶1 roof drive and clutch handoff at 24 fps. The test writes a temporary save while the rim is held and checks that reloading restores motor power.
 
 Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the second hand lift at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the four CI images. On a reverse drag the center of the image should hold still, then move again on the next forward step.
 

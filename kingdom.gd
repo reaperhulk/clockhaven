@@ -80,24 +80,34 @@ var prepared := [0.0,0.0,0.0,0.0,0.0]
 func hand_stop(region: int) -> float:
 	return LIFTS[region-1][projects[region-1]][0]*work_factor()*HAND_LIMIT
 
-# The Sun's second cam engages a fresh pawl after the spires lock.
+# The Observatory and the Sun engage a fresh pawl at the heavier cam.
 # Older saves without the cam keep their original stop.
 func hand_start(region: int) -> float:
+	if region==2 and projects[1]==1 and phase_index(5)==1: return 0.5
 	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
 	return 0.0
 
 # Count work already done under power against the current stroke.
-func hand_remaining(region: int) -> float:
+func hand_remaining(region: int, allow_takeover := false) -> float:
 	if region<1 or region>projects.size(): return 0
 	if order==region: return maxf(0,hand_stop(region)-prepared[region-1])
-	if not jobs.has(region+3) or couplings[region-1]: return 0
+	if not jobs.has(region+3): return 0
+	if couplings[region-1] and not (allow_takeover and hand_start(region)>0): return 0
 	var job: Dictionary = jobs[region+3]
 	var stop := maxf(job.angle*(1-hand_start(region)-HAND_LIMIT),job.get("handoff",0.0))
 	return maxf(0,job.left-stop)
 
-func turn_rim(region: int, radians: float) -> float:
+# A temporary grip opens an engaged clutch only on positive travel.
+# Explicitly opening the clutch still leaves it open after release.
+func release_rim(region: int):
+	var job: Dictionary = jobs.get(region+3,{})
+	if not job.has("return_slot"): return
+	couplings[region-1] = job.return_slot
+	job.erase("return_slot")
+
+func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 	if radians<=0 or not is_finite(radians): return 0
-	var travel := minf(hand_remaining(region),radians)
+	var travel := minf(hand_remaining(region,allow_takeover),radians)
 	if travel<=1e-7: return 0
 	var k := region-1
 	var slot := ordered_slot
@@ -105,12 +115,16 @@ func turn_rim(region: int, radians: float) -> float:
 		prepared[k] += travel
 	else:
 		var job: Dictionary = jobs[region+3]
+		if couplings[k]:
+			job.return_slot = couplings[k]
+			uncouple(region)
 		job.left -= travel
 		slot = job.get("hand_slot",1)
 	# The hand input back-drives only this fork. The motor stays isolated.
 	shafts[k] += travel
 	turns[k][slot-1] += travel/gearing(slot)
 	couplings[k] = 0
+	if hand_remaining(region)<=1e-7: release_rim(region)
 	return travel
 
 func assembling(id: int) -> bool:
@@ -566,5 +580,8 @@ func restore() -> float:
 		for i in shafts.size():
 			var slot: int = maxi(1,couplings[i])
 			turns[i][slot-1] = shafts[i]/gearing(slot)
+	# Autosaves can happen mid-drag. Loading counts as releasing the rim
+	# before applying any offline production.
+	for region in range(1,6): release_rim(region)
 	var now := Time.get_unix_time_from_system()
 	return advance(clampf(now - cfg.get_value("town","time",now),0,28800))

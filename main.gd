@@ -197,6 +197,7 @@ var holding_knob := false
 var placing := false
 var seating := -1
 var turning_rim := 0
+var rim_takeover := false
 var rim_angle := 0.0
 var rim_valid := false
 
@@ -211,7 +212,7 @@ func rim_vector(p: Vector2) -> Vector2:
 	return (p-rim_center())/Vector2(1.0,sin(pitch))
 
 func rim_ready() -> bool:
-	return state.hand_remaining(region)>1e-7
+	return state.hand_remaining(region,true)>1e-7
 
 func on_rim(p: Vector2) -> bool:
 	return rim_ready() and rim_radius()>30 and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
@@ -225,7 +226,7 @@ func drag_rim(p: Vector2):
 	var delta := wrapf(v.angle()-rim_angle,-PI,PI)
 	rim_angle = v.angle()
 	if rim_valid and absf(delta)<PI*0.5:
-		var moved_by: float = state.turn_rim(region,delta)
+		var moved_by: float = state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			hud.timer = 0
 			hud.quote_age = INF
@@ -307,6 +308,7 @@ func port_at(p: Vector2) -> int:
 func abort_drag():
 	if seating>=0: moved = true
 	seating = -1
+	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	releasing = false
 	connected_drag = 0
@@ -870,6 +872,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
+		if turning_rim and event.keycode in [KEY_0,KEY_1,KEY_2]: abort_drag()
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
@@ -941,6 +944,7 @@ func _input(event):
 						var slot := port_at(start)
 						if on_rim(start) and slot==0 and start.distance_to(hub)>32:
 							turning_rim = region
+							rim_takeover = state.hand_start(region)>0
 							rim_angle = rim_vector(start).angle()
 							rim_valid = true
 							dragging = false

@@ -405,6 +405,37 @@ func check_carriages(city):
 		city.cranks.erase(id)
 	print("PASS: shared carriage meshes with independent lift transforms")
 
+# A spindle passes through the rotating roof. Bound every triangle
+# against the full swept annulus, including the inner edge of the bore.
+func check_dome(dock: Node3D):
+	var roof := dock.find_child("Dome",true,false) as Node3D
+	var frame := roof.global_transform.affine_inverse()
+	var low := INF
+	var high := -INF
+	var inner := INF
+	var outer := 0.0
+	for part in roof.get_children():
+		var faces: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
+		for v in faces:
+			low = minf(low,v.y)
+			high = maxf(high,v.y)
+		for i in range(0,faces.size(),3):
+			var span := bounds(faces.slice(i,i+3))
+			inner = minf(inner,span.x)
+			outer = maxf(outer,span.y)
+	assert(inner>0.47 and outer>1.08)
+	var gap := INF
+	for part in dock.find_children("*","MeshInstance3D",true,false):
+		if not part.is_visible_in_tree() or roof.is_ancestor_of(part) or part.mesh is QuadMesh: continue
+		var faces: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var poly := cut(cut(faces.slice(i,i+3),high+0.003,true),low-0.003,false)
+			if poly.is_empty(): continue
+			var span := bounds(poly)
+			gap = minf(gap,maxf(inner-span.y,span.x-outer))
+	print("Dome sweep ",inner," to ",outer," | radial gap ",gap)
+	assert(gap>0.025 and is_finite(gap))
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -426,6 +457,7 @@ func run():
 		game.island.lift_workshop(0,t)
 		var gap := probe(mill,wheel,0.8)
 		assert(gap>RADIAL_MARGIN and is_finite(gap))
+	check_dome(game.island.districts.docks[2])
 	check_crank(game.island)
 	check_barrel(game.island)
 	check_deployment(game.island.districts)

@@ -544,12 +544,17 @@ func world():
 				help = scope+"   •   "+hint
 				if (saving<0.3 or game.on_key(mouse)) and s.accepts_wind():
 					help = "Turn the hub ring clockwise to wind   •   Drag center to shift"
-				if stop==75 and s.progress(k+4)<0.75 and not game.connected_drag:
-					help = "Pull active gears to hub   •   Hand-turn rim to 75%"
+
 		# A close-up of the rim can put the hub under the status bar.
 		if not game.connected_drag and s.order!=game.region and not hub_in_view():
 			help = "Zoom out or right-drag to bring the bridge hub into view"
 			if game.rim_ready(): help = "Turn the rim to %d%%   •   Zoom out to reach the hub" % stop
+		if s.hand_start(game.region)>0 and game.rim_ready() and not game.connected_drag:
+			if s.couplings[k]:
+				help = "Turn rim clockwise to help   •   Release for power"
+			elif s.jobs[k+4].has("return_slot"):
+				goal = job_status(k+4)+"   •   Hand lift"
+				help = "Turn rim to 75%   •   Release to resume sooner"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

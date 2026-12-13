@@ -1,0 +1,51 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Clockhaven · First era timings</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071620;color:#def1f2;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1030px;padding:42px 5%;margin:auto}
+header{color:#efbf78;letter-spacing:.13em;font-size:12px;font-weight:700}h1{font:clamp(32px,5vw,46px)/1.1 Georgia,serif;color:#fff1d6;margin:.4em 0}p{color:#afc7ce;max-width:80ch}
+.controls,.summary{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}
+label,.summary div{flex:1 1 185px;color:#a7bec5;font-size:13px}
+select{margin-top:5px;display:block;width:100%;appearance:auto;font:inherit;font-size:15px;background:#11313e;color:white;border:1px solid #406974;border-radius:7px;padding:10px}
+.summary div{padding:14px 17px;border:1px solid #234451;background:#0a202d;border-radius:8px}
+strong{color:#f8daa7;font:30px Georgia,serif;display:block;margin-top:3px}
+small{color:#aac4cb;font-size:13px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:14px}
+th{color:#9dbac1;font-weight:500;font-size:12px;padding:12px 0}
+td{border-top:1px solid #183542;padding:8px 0}tr:hover{background:#143240}
+td:first-child,th:first-child{text-align:left;width:23%}td:nth-child(2){width:45%;padding-right:12px}
+.track{display:flex;height:10px;background:repeating-linear-gradient(90deg,#284452 0 1px,transparent 1px 25%);border-radius:2px;overflow:hidden}
+i{display:block;background:#e2ac5e}i+i{background:#49c9b6}
+b{font-weight:500;color:#6be6d0}b:first-child,.peak{color:#edbd76}
+aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Georgia;color:#fff1d6}
+@media(max-width:620px){main{padding:24px 4%}label,.summary div{flex-basis:130px}.summary div{padding:10px}td:nth-child(2){width:24%}td:first-child{width:32%}td,th{font-size:12px}}
+</style><main>
+<header>CLOCKHAVEN &nbsp; / &nbsp; VERSION &nbsp; / &nbsp; SIMULATION</header>
+<h1>Where does the first era slow down?</h1>
+<p>Compare 27 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, a way to help the machinery and a pause between placements.</p>
+<section class=controls>
+<label>Route<select id=route><option>Direct</option><option>Trade</option><option>Early mill</option></select></label>
+<label>Assistance<select id=policy><option value=Automatic>Motor only</option><option selected value="Hand only">Hand fitting</option><option value="Wind every 6s">Fit and wind</option></select></label>
+<label>Placement delay<select id=delay><option value=1>1 second</option><option selected value=2>2 seconds</option><option value=4>4 seconds</option></select></label>
+</section>
+<section aria-live=polite id=stats class=summary></section>
+<p id=description></p>
+<small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; Each tick spans 20 seconds. The gap is the longest stretch without simulated input after placement.</small>
+<table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
+<aside><h2>How to read these runs</h2>
+<p>All runs start from zero with six winding clicks over six seconds. Each project finishes before the next placement. Placement time doubles on a site change, including the first purchase. The finish column includes these pauses. The duration bars start at placement.</p>
+<p>Hand fitting starts one second after planning when possible. The player turns a shaft or rim at two radians per second until funding or the hand stop, then returns one second into the Observatory dome and Sun core stages. The winding option also tops up the spring by one click every six seconds when available. Some actions can delay the next click.</p>
+<p>These scenarios keep the main drive at 1∶1 and district lifts in reduction. They omit parallel work, gear shifts, mistakes and exploration. A gap can include time spent watching construction or deciding what to do next. A long gap suggests a place to observe during a playtest.</p>
+</aside></main><script>
+const runs=DATA, el=id=>document.getElementById(id);
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function render(){
+ const r=el('route').value,p=el('policy').value,d=el('delay').value, stages=runs[[r,p,d].join('|')];
+ const end=stages.at(-1)[4], gap=stages.reduce((a,b)=>a[6]>=b[6]?a:b), funding=stages.reduce((a,b)=>a+b[2],0);
+ const baseline=runs[[r,'Automatic',d].join('|')].at(-1)[4];
+ const card=(label,n,note)=>'<div>'+label+'<strong>'+n+'</strong>'+note+'</div>';
+ el('stats').innerHTML=card('First era',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Longest gap',gap[6].toFixed(1)+' s',gap[0]);
+ el('description').textContent=({Direct:'Build the Bell with the minimum Skyport levels, then start with Tideforge.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
+ el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle])=>'<tr><td>'+name+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting"><i style="width:'+wait*1.25+'%"></i><i style="width:'+build*1.25+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
+}
+document.querySelectorAll('select').forEach(x=>x.addEventListener('change',render));render()
+</script></html>

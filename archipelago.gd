@@ -174,7 +174,13 @@ func configure_lifts(region):
 		var part = lifts[region][j]
 		var spec: Array = State.LIFTS[region-1][j]
 		var split: float = spec[2] if spec.size()>2 else 1.0
-		for node in part[0].get_children():
+		var operations: Array = part[0].get_children()
+		while not operations.is_empty():
+			var node = operations.pop_back()
+			# Independent cams can open a nested drum across the deck
+			# and raise its spindle on different portions of the stroke.
+			for child in node.get_children():
+				if child.has_meta("operation"): operations.append(child)
 			var op: Array = node.get_meta("operation")
 			var a: float = 0.0 if op[0]==0 else split
 			var b: float = split if op[0]==0 else 1.0
@@ -317,29 +323,50 @@ func platform(base, side, region):
 			city.spire(lantern,Vector3.ZERO,0.38+0.17*(i%3),0.18)
 			city.drum(lantern,UP*(0.56+0.17*(i%3)),0.165,0.11,AZURE,-1,8)
 	if side>0:
-		dock = operation(dock,1,Vector3.ZERO,Vector3(1,0,1))
+		# Lay the roof out on the deck as the last lanterns seat.
+		# The spindle starts rising just before the high-load cam.
+		var deck = operation(dock,0,UP*0.095,Vector3(0,1,0),0.76,1.0)
+		var rise = operation(deck,1,Vector3.ZERO,Vector3(1,0,1),-0.24)
+		dock = city.group(rise,-UP*0.095)
+		city.drum(dock,UP*1.015,0.98,1.84,SLATE,0.68,10)
 	else:
 		# The winding socket has to retract before the central pier rises.
 		dock = operation(dock,0,Vector3.ZERO,Vector3(1,0,1),0.16,1.0)
-	city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
-	for y in [1.25,1.83,2.0]:
+		city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
+	for y in ([1.25,1.83] if side>0 else [1.25,1.83,2.0]):
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
 	for i in 10:
 		var p: Vector3 = city.ring_point(i*TAU/10,0.77,1.54)
 		city.drum(dock,p,0.054,0.46,LIGHT,-1,6)
 	if side>0:
-		for i in 12:
-			var rib = city.group(dock,Vector3.ZERO)
-			rib.rotation.y = TAU*i/12
-			city.box(rib,Vector3(0,2.14,0.62),Vector3(0.06,0.07,0.65),GOLD)
-		city.drum(dock,UP*2.13,0.92,0.25,TEAL,0.48,24)
-		city.drum(dock,UP*2.28,0.45,0.09,GOLD,-1,24)
+		observatory(dock)
 	dock = tier(base,region)
 	if side < 0:
 		dock.rotation.y = 0.60
 		windmill(dock)
 	else:
 		orrery(dock)
+
+# A fixed spindle supports the orrery through the opening in the
+# rotating roof. The entire assembly telescopes with the same cam.
+func observatory(dock):
+	city.drum(dock,UP*2.085,0.396,0.30,SLATE,-1,24)
+	city.drum(dock,UP*2.28,0.445,0.09,GOLD,-1,32)
+	var roof = spin(dock,Vector3.ZERO,UP,-12.0/36)
+	roof.name = "Dome"
+	var dial := Metal.new(true)
+	dial.rim(1.035,36,0.106,city.BRASS)
+	dial.ring(0.48,0.95,0.005,0.10,city.INK,36)
+	for i in 4:
+		var outer := 0.946-i*0.115
+		var y := 0.055+i*0.049
+		dial.ring(0.48,outer,y+0.0245,0.049,Color(TEAL),36)
+		dial.ring(outer-0.021,outer,y+0.056,0.014,city.COPPER,36)
+		for j in 12:
+			dial.bar(j*TAU/12,outer-0.115,outer-0.02,0.102 if j==0 else 0.046,
+				y+0.061,0.024,Color(AZURE) if j==0 else city.EDGE)
+	dial.ring(0.48,0.547,0.267,0.032,city.BRASS,36)
+	dial.attach(roof,city.metal).position.y = 1.994
 
 func windmill(dock):
 	var tower = operation(dock,0,UP*2.01,Vector3(1,0,1))
@@ -390,6 +417,12 @@ func orrery(dock):
 	core.radial_segments = 32
 	core.rings = 15
 	core.height = 1.0
+	# A distant planet can occupy fewer than ten pixels across.
+	# Keep a shared high-resolution sphere for the globe and close views.
+	var small := SphereMesh.new()
+	small.height = 1.0
+	small.radial_segments = 16
+	small.rings = 7
 	city.part(globe,core,Vector3.ZERO,AZURE).scale = Vector3.ONE*1.12
 	for i in 3:
 		var axis = city.group(frame,pivot)
@@ -402,7 +435,9 @@ func orrery(dock):
 		for j in 24:
 			m.bar(TAU*j/24,r-0.14,r,0.05,0.03,0.04,city.EDGE)
 		m.attach(rotor,city.metal)
-		city.part(rotor,core,Vector3(r,0,0),LIGHT).scale = Vector3.ONE*0.20
+		var planet = city.part(rotor,core,Vector3(r,0,0),LIGHT)
+		planet.scale = Vector3.ONE*0.20
+		city.register_wheel(planet,[core,small],0.10)
 
 static func bridge_ends(center: Vector3) -> PackedVector3Array:
 	var direction := Vector3(center.x,0,center.z).normalized()

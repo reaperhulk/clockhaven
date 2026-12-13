@@ -1,0 +1,88 @@
+extends SceneTree
+## Serial purchases in reduction. Budget time for placement, hand
+## travel and reacting to a cam change. No free instant fitting.
+const Start = preload("res://tests/campaign.gd")
+const Kingdom = preload("res://kingdom.gd")
+const Mill = preload("res://tests/strategies.gd")
+const DT := 0.25
+var file: FileAccess
+
+func replay(route: Array, name: String, policy: String, delay: float):
+	var s := Kingdom.new()
+	var now := 0.0
+	for j in 6:
+		s.wind()
+		s.advance(1)
+		now += 1
+	var previous := -1
+	var longest := 0.0
+	var peak := ""
+	var spring := 0.0
+	for id in route:
+		var job := s.job_name(id)
+		if id<4: job += " "+str(s.levels[id]+1)
+		var approach := delay if previous==id else delay*2
+		previous = id
+		s.advance(approach)
+		now += approach
+		var placed := now
+		var region: int = id-3
+		var price: float = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
+		var funded := now if price<=s.brass else -1.0
+		if funded<0:
+			assert(s.plan_workshop(id) if id<4 else s.stage(region,1))
+		else:
+			assert(s.buy(id) if id<4 else s.invest(region,s.projects[id-4]))
+		var reaction := 0.0
+		var continuing := false
+		var last := placed
+		var rested := 0.0
+		var hand := 0.0
+		while s.jobs.has(id) or s.planned_job()==id:
+			assert(now<2000)
+			if funded<0 and s.jobs.has(id): funded = now
+			if (continuing or now>=last+1) and policy!="Automatic":
+				continuing = false
+				var active := false
+				if id>=4 and s.hand_remaining(region,true)>0.0001 and now>=reaction:
+					hand += s.turn_rim(region,DT*2,true)
+					active = true
+					continuing = true
+				elif id<4 and s.workshop_order==id and s.can_seat(id):
+					hand += s.seat(id,DT*2)
+					active = true
+					continuing = true
+				elif policy=="Wind every 6s" and now>=spring and s.wind():
+					active = true
+					spring = now+6
+				if active:
+					rested = maxf(rested,now-last)
+					last = now
+			var phase := s.phase_index(id)
+			s.advance(DT)
+			now += DT
+			if phase==0 and s.phase_index(id)==1: reaction = now+1
+		rested = maxf(rested,now-last)
+		if rested>longest:
+			longest = rested
+			peak = job
+		assert(funded>=0)
+		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested])
+	assert(s.complete(5))
+	print(name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
+
+func _initialize():
+	var folder := OS.get_environment("CAPTURE_DIR")
+	assert(folder)
+	DirAccess.make_dir_recursive_absolute(folder)
+	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
+	assert(file)
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input"])
+	for delay in [1.0,2.0,4.0]:
+		for policy in ["Automatic","Hand only","Wind every 6s"]:
+			replay(Start.DIRECT,"Direct",policy,delay)
+			replay(Start.TRADE,"Trade",policy,delay)
+			replay(Mill.MILL_FIRST,"Early mill",policy,delay)
+	file.close()
+	print("PASS: 27 timed routes through the Eternal Sun")
+	quit()

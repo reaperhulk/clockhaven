@@ -31,7 +31,8 @@ var pixel_scale := -1.0
 var force_fine := false
 
 # Orthographic pitch radius in physical pixels. Never simplify the
-# working tooth profile, enamel mark or spokes, only circular trim.
+# working tooth profile, enamel mark or spokes, only circular trim
+# and the orrery's small spherical planets.
 const SMALL_RADIUS := 18.0
 
 func register_wheel(part: MeshInstance3D, castings: Array, radius: float):

@@ -23,7 +23,7 @@ Each mill upgrade adds 2 N·m of stall torque. The preview shows the extra capac
 
 ## Pacing evidence
 
-One cancellable plan buys a workshop, upgrade or district lift when the full price is available. All Gearmill upgrades, every Brassworks level, every Skyport level and the Great Bell allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. At the final Sun core, the player can disengage the gears and turn the rim again between 50% and 75%. The hand route budgets five seconds for that stroke. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
+One cancellable plan buys a workshop, upgrade or district lift when the full price is available. All Gearmill upgrades, every Brassworks level, every Skyport level and the Great Bell allow hand fitting up to 16% of construction travel. While saving, the player can turn the local drum up to a quarter of its travel. The ratchet holds that progress if the player redirects funding. The Observatory dome and Sun core accept a second hand turn between 50% and 75%. Grabbing the powered rim temporarily opens its clutch. The stage comparison below uses this stroke only on the Sun and budgets five seconds for it. Only powered lifts load the main shaft. Plans and hand progress persist through saves. Offline simulation is capped at eight hours.
 
 | Scripted fresh run | Duration |
 | --- | --- |
@@ -76,3 +76,15 @@ The first strategy gives no help after startup. Each subsequent strategy adds to
 
 
 The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. It takes 15:08 unassisted or 11:33 with 64 shifts and 29 hand fittings under the instant-input assumptions. The trade route now trails this aggressive run by 19 seconds. The routes use different district orders as well as different workshop levels.
+
+## Timed placement and hand travel
+
+Open `pacing.html` in the CI inspection artifact to compare 27 runs by route, placement delay and assistance. To regenerate the report locally, run these commands from the project root.
+
+```sh
+export CAPTURE_DIR=/tmp/clockhaven-pacing
+godot --headless --script tests/pacing.gd
+python3 tools/pacing.py
+```
+
+The simulation advances in quarter seconds, places one project at a time and holds reduction. The player turns at two radians per second after a one-second reaction time and can help on both heavy lifts. A two-second placement delay doubles on site changes. On the direct route, hand fitting takes 15:19 and the motor alone takes 16:41. The longest gap after placement at the Observatory fell from 50 seconds to 26. The next long stretch is the orrery at 48.75 seconds. These are opportunities to observe a playtester, since the model cannot tell how engaging it is to watch the mechanism.
