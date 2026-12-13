@@ -66,7 +66,10 @@ The model uses ideal gears and a lumped flywheel. The selected output-to-input s
 
 ```sh
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd
+RIM_CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/rim.gd
 ```
+
+Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 
 The aurora, halos and pulsing socket rings follow simulation time so a slower capture can show the same animation frame. To compare galleries from the same renderer and resolution, install Pillow and run the following command. Each output image shows the largest channel difference per pixel amplified eightfold. Add `--exact` to fail on any change. Missing or extra frames always fail.
 

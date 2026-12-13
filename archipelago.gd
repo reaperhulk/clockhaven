@@ -122,25 +122,22 @@ func operation(parent, index: int, pivot: Vector3, closed: Vector3, start := 0.0
 	root.set_meta("operation",[index,closed,start,end])
 	return root
 
+# Distribute repeated buildings along the whole shaft stroke. The last
+# unit reaches its installed height as the lift disengages.
+func row(parent, pos: Vector3, index: int, count: int):
+	var start := 0.66*index/(count-1)
+	return operation(parent,0,pos,Vector3(1,0,1),start,start+0.34)
+
 func configure_lifts(region):
 	for j in lifts[region].size():
 		var part = lifts[region][j]
 		var spec: Array = State.LIFTS[region-1][j]
-		var nodes = part[0].get_children()
-		for i in nodes.size():
-			var node = nodes[i]
-			if node.has_meta("telescope"):
-				var timing: Vector2 = node.get_meta("telescope")
-				part[1].stroke(node,timing.x,timing.y,Vector3(1,0,1))
-				continue
-			if node.has_meta("operation"):
-				var op: Array = node.get_meta("operation")
-				var a: float = 0.0 if op[0]==0 else spec[2]
-				var b: float = spec[2] if op[0]==0 else 1.0
-				part[1].stroke(node,lerpf(a,b,op[2]),lerpf(a,b,op[3]),op[1])
-				continue
-			var start := minf(0.66,maxf(0.0,node.position.y)*0.105+0.28*i/nodes.size())
-			part[1].add(node,start,minf(1.0,start+0.37),clampf(node.position.y+0.15,0.3,1.45))
+		var split: float = spec[2] if spec.size()>2 else 1.0
+		for node in part[0].get_children():
+			var op: Array = node.get_meta("operation")
+			var a: float = 0.0 if op[0]==0 else split
+			var b: float = split if op[0]==0 else 1.0
+			part[1].stroke(node,lerpf(a,b,op[2]),lerpf(a,b,op[3]),op[1])
 
 func bearing_track(dock,region: int):
 	var radius: float = city.RADII[region+3]
@@ -247,7 +244,7 @@ func platform(base, side, region):
 	for i in 16:
 		var angle := TAU*i/16
 		var p: Vector3 = city.ring_point(angle,1.62)
-		var block = city.group(dock,p)
+		var block = row(dock,p,i,16)
 		block.rotation.y = angle
 		var h := 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
 		city.box(block,UP*h/2,Vector3(0.49,h,0.52),"6a4740")
@@ -256,17 +253,16 @@ func platform(base, side, region):
 			city.box(block,Vector3(x,h-0.23,0.269),Vector3(0.069,0.21,0.02),LIGHT)
 
 	for i in 8:
-		var p: Vector3 = city.ring_point(i*PI/4,1.41,-0.68)
-		city.drum(dock,p,0.09,0.75,GOLD,-1,6)
-		city.drum(dock,p-UP*0.57,0.088,0.48,LIGHT if side<0 else AZURE,0.005,6)
+		var pendant = row(dock,city.ring_point(i*PI/4,1.41,-0.305),i,8)
+		city.drum(pendant,-UP*0.375,0.09,0.75,GOLD,-1,6)
+		city.drum(pendant,-UP*0.945,0.088,0.48,LIGHT if side<0 else AZURE,0.005,6)
 	dock = tier(base,region)
 	for i in range(1,16,2):
 		var p: Vector3 = city.ring_point(TAU*i/16,1.62)
 		p.y = 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
 		if side < 0:
-			var cap = city.spire(dock,p,0.38+0.17*(i%3),0.18)
-			var start := 0.045*(i-1)
-			cap.set_meta("telescope",Vector2(start,start+0.36))
+			var cap = row(dock,p,(i-1)>>1,8)
+			city.spire(cap,Vector3.ZERO,0.38+0.17*(i%3),0.18)
 		else:
 			var lantern = operation(dock,0,p,Vector3(1,0,1),i*0.035,0.46+i*0.035)
 			city.spire(lantern,Vector3.ZERO,0.38+0.17*(i%3),0.18)
@@ -275,8 +271,7 @@ func platform(base, side, region):
 		dock = operation(dock,1,Vector3.ZERO,Vector3(1,0,1))
 	else:
 		# The winding socket has to retract before the central pier rises.
-		dock = city.group(dock,Vector3.ZERO)
-		dock.set_meta("telescope",Vector2(0.16,1.0))
+		dock = operation(dock,0,Vector3.ZERO,Vector3(1,0,1),0.16,1.0)
 	city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
 	for y in [1.25,1.83,2.0]:
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
@@ -329,15 +324,17 @@ func windmill(dock):
 	sails.attach(rotor,city.metal)
 
 func orrery(dock):
-	city.drum(dock,UP*2.76,0.095,1.53,GOLD)
+	var spindle = operation(dock,0,UP*2.32,Vector3(1,0,1),0,0.36)
+	city.drum(spindle,UP*0.61,0.095,1.22,GOLD)
 	var pivot := UP*3.71
-	glow(dock,pivot,4.2,AZURE)
+	var globe = operation(dock,0,pivot,Vector3.ZERO,0.35,0.85)
+	glow(globe,Vector3.ZERO,4.2,AZURE)
 	var core := SphereMesh.new()
 	core.radial_segments = 24
 	core.rings = 10
-	city.part(dock,core,pivot,AZURE).scale = Vector3.ONE*1.09
+	city.part(globe,core,Vector3.ZERO,AZURE).scale = Vector3.ONE*1.09
 	for i in 3:
-		var axis = city.group(dock,pivot)
+		var axis = operation(dock,0,pivot,Vector3.ZERO,0.21+0.11*(2-i),1.0-0.11*i)
 		axis.rotation.x = [0.21,1.15,-0.86][i]
 		axis.rotation.z = i*0.7
 		var rotor = spin(axis,Vector3.ZERO,UP,[-12.0/24,12.0/36,-12.0/48][i])

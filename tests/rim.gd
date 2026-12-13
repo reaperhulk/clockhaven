@@ -17,7 +17,20 @@ func move(p: Vector2):
 	event.button_mask = MOUSE_BUTTON_MASK_LEFT
 	game._input(event)
 
+# A turning drum alone is insufficient. A project must have deployed
+# some of its own geometry by the time the ratchet reaches the stop.
+func deployed(layer: Node3D) -> bool:
+	for mesh in layer.find_children("*","MeshInstance3D",true,false):
+		if not mesh.is_visible_in_tree() or mesh.mesh is QuadMesh: continue
+		var box: AABB = mesh.global_transform*mesh.get_aabb()
+		if box.size.length()>0.35: return true
+	return false
+
 func run():
+	var gallery := OS.get_environment("RIM_CAPTURE_DIR")
+	if gallery:
+		assert(DisplayServer.get_name()!="headless")
+		DirAccess.make_dir_recursive_absolute(gallery)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -30,6 +43,8 @@ func run():
 	for region in range(1,6):
 		var k := region-1
 		var id := region+3
+		game._process(8)
+		assert(not game.island.districts.deploying.has(region))
 		game.fly_to(region)
 		settle()
 		var line = game.island.districts.lines[region]
@@ -64,6 +79,25 @@ func run():
 			game._process(0)
 			assert(absf(s.progress(id)-s.HAND_LIMIT)<1e-7)
 			assert(s.turn_rim(region,TAU)==0 and not game.rim_ready())
+			var layer = game.island.districts.lifts[region][step][0]
+			# Every tenth of shaft travel must still drive an operation.
+			var strokes = game.island.districts.lifts[region][step][1].strokes
+			for j in 10:
+				var fraction := (j+0.5)/10.0
+				assert(strokes.any(func(op): return op[1]<=fraction and op[2]>=fraction),
+					"Idle lift at %s in %s" % [fraction,s.PROJECTS[k][step]])
+			assert(deployed(layer),s.PROJECTS[k][step]+" invisible at hand stop")
+			if gallery:
+				game.update_camera()
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				var frame := root.get_texture().get_image()
+				if region==1 and step==0:
+					var error := preload("res://tests/motion.gd").marker_error(game,frame)
+					print("Hand stop marker error ",error," degrees")
+					assert(error<4.0)
+				var path := gallery.path_join("rim-%s-%d.png" % [s.REGIONS[region],step+1])
+				assert(frame.save_png(path)==OK)
 			var pin: float = line.wheels[1][0].rotation.y
 			var rim: float = game.island.cranks[id].rotation.y
 			var saved: float = s.shafts[k]

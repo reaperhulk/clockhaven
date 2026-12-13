@@ -37,15 +37,15 @@ func forge(map,dock):
 	var c = map.city
 	var floor_node = map.tier(dock,3)
 	for j in 6:
-		var gate = c.group(floor_node,Vector3(0,0.18,j*0.63-1.56))
-		c.box(gate,Vector3.ZERO,Vector3(2.31,0.15,0.61),BLUE)
+		var gate = map.row(floor_node,Vector3(0,0.105,j*0.63-1.56),j,6)
+		c.box(gate,UP*0.075,Vector3(2.31,0.15,0.61),BLUE)
 		for side in [-1,1]:
-			c.box(gate,Vector3(side*1.11,0.13,0),Vector3(0.13,0.33,0.6),GOLD)
-			c.box(gate,Vector3(side*0.79,0.083,0),Vector3(0.052,0.02,0.6),ICE)
+			c.box(gate,Vector3(side*1.11,0.205,0),Vector3(0.13,0.33,0.6),GOLD)
+			c.box(gate,Vector3(side*0.79,0.158,0),Vector3(0.052,0.02,0.6),ICE)
 	var towers = map.tier(dock,3)
 	for side in [-1,1]:
 		for row in [-1,1]:
-			var keep = c.group(towers,Vector3(side*1.51,0,row*0.88))
+			var keep = map.row(towers,Vector3(side*1.51,0,row*0.88),towers.get_child_count(),4)
 			c.drum(keep,UP*1.29,0.51,2.58,NIGHT,0.38,8)
 			for h in [0.25,1.17,2.42,2.65]: c.drum(keep,UP*h,0.52,0.1,GOLD,-1,8)
 			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.431,1.81),0.047,0.85,ICE,-1,6)
@@ -78,7 +78,8 @@ func forge(map,dock):
 	Batch.bake(rotor)
 	var coupling = map.tier(dock,3)
 	for side in [-1,1]:
-		var shaft = c.group(coupling,Vector3(side*2.24,1.99,0))
+		var start := 0.0 if side<0 else 0.4
+		var shaft = map.operation(coupling,0,Vector3(side*2.24,1.99,0),Vector3(1,0,1),start,start+0.6)
 		shaft.rotation.z = PI/2
 		# In the local XZ plane the small pinion sits directly below the wheel.
 		var phase: float = c.mesh_phase(-PI/2,0,24,12)
@@ -116,34 +117,40 @@ func harbor(map,dock):
 	var ports = map.tier(dock,4)
 	for i in 12:
 		var a := i*TAU/12
-		var quay = c.group(ports,c.ring_point(a,1.75))
+		var quay = map.row(ports,c.ring_point(a,1.75),i,12)
 		quay.rotation.y = a
 		c.box(quay,UP*0.29,Vector3(0.8,0.48,0.93),PLUM)
 		c.box(quay,UP*0.56,Vector3(0.86,0.08,1.0),GOLD)
 		for x in [-0.2,0.2]: c.box(quay,Vector3(x,0.32,0.48),Vector3(0.15,0.21,0.04),LIGHT)
 	var masts = map.tier(dock,4)
 	for i in 6:
-		var mast = c.group(masts,c.ring_point(TAU*i/6,1.74,0.55))
+		var mast = map.row(masts,c.ring_point(TAU*i/6,1.74,0.55),i,6)
 		c.spire(mast,Vector3.ZERO,1.14,0.19)
 		c.drum(mast,UP*1.2,0.38,0.12,GOLD)
-	c.drum(masts,UP*1.14,0.94,2.24,NIGHT,0.47,12)
-	for h in [0.42,1.04,1.69,2.18]: c.drum(masts,UP*h,1.2-h*0.2,0.12,GOLD)
+	var pier = map.operation(masts,0,Vector3.ZERO,Vector3(1,0,1),0.16,1)
+	c.drum(pier,UP*1.14,0.94,2.24,NIGHT,0.47,12)
+	for h in [0.42,1.04,1.69,2.18]: c.drum(pier,UP*h,1.2-h*0.2,0.12,GOLD)
 	var silk = map.tier(dock,4)
-	balloon(map,silk,UP*4.16,PLUM,1.42)
-	for i in 3: balloon(map,silk,c.ring_point(PI/3+TAU*i/3,1.74,2.62),"c35a31",0.61)
-	var fleet = map.tier(dock,4)
-	var axis = c.group(fleet,UP*3.81)
-	var orbit = map.spin(axis,Vector3.ZERO,UP,-12.0/72)
+	var envelope = map.operation(silk,0,UP*2.28,Vector3.ZERO,0,0.84)
+	balloon(map,envelope,UP*1.88,PLUM,1.42)
 	for i in 3:
-		balloon(map,orbit,c.ring_point(TAU*i/3,2.45,i*0.52),PLUM if i%2 else BLUE,0.55)
-	Batch.bake(orbit)
+		var berth = map.operation(silk,0,c.ring_point(PI/3+TAU*i/3,1.74,1.81),Vector3.ZERO,0.15+i*0.15,0.7+i*0.15)
+		balloon(map,berth,UP*0.81,"c35a31",0.61)
+	var fleet = map.tier(dock,4)
+	# Orbit the entire tier so each envelope can inflate around its
+	# own basket without crossing the occupied central moorings.
+	map.spinners.append([fleet,UP,-12.0/72,map.branch])
+	for i in 3:
+		var pos = c.ring_point(TAU*i/3,2.45,3.81+i*0.52)
+		var berth = map.operation(fleet,0,pos,Vector3.ZERO,i*0.28,0.44+i*0.28)
+		balloon(map,berth,Vector3.ZERO,PLUM if i%2 else BLUE,0.55)
 
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
 	for i in 16:
 		var p = c.ring_point(i*PI/8,1.93)
-		var col = c.group(arches,p)
+		var col = map.row(arches,p,i,16)
 		c.drum(col,UP*0.76,0.19,1.46,NIGHT,0.11,8)
 		for y in [0.18,1.34,1.49]: c.drum(col,UP*y,0.24,0.09,GOLD,-1,8)
 		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
@@ -162,7 +169,9 @@ func meridian(map,dock):
 	inlay.attach(markings,c.metal)
 	var rings = map.tier(dock,5)
 	for i in 3:
-		var axis = c.group(rings,UP*4.01)
+		# Open the outermost band first. Each smaller band stays inside
+		# its neighbour throughout the stroke, regardless of shaft phase.
+		var axis = map.operation(rings,0,UP*4.01,Vector3.ZERO,0.19*(2-i),1.0-0.19*i)
 		axis.rotation.x = 0.7+i*0.39
 		axis.rotation.z = -0.65+i*0.73
 		var band = map.spin(axis,Vector3.ZERO,UP,[-12.0/60,12.0/48,-12.0/36][i])
