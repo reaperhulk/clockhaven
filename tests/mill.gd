@@ -42,6 +42,7 @@ func test_level(level: int):
 	var dest: Vector2 = game.screen_point(game.mount_point(site))
 	button(src,true)
 	move(game.screen_point(s.PLOTS[site]+Vector3.UP*1.2))
+	game._process(0.31)
 	assert(city.loose.global_position.distance_to(city.roof_socket(site,level))<0.0001)
 	move(dest)
 	assert(game.mount_at(dest)==site and city.loose.visible)

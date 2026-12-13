@@ -48,6 +48,8 @@ jobs:
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/crank.gd
           python3 tools/check_godot.py --expect "PASS: starter placement" godot --headless --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: bearing approach" godot --headless --script tests/feed_fit.gd
+          python3 tools/check_godot.py --expect "PASS: carrying across" godot --headless --script tests/crossing.gd
+          CROSSING_FILM="$RUNNER_TEMP/inspection/crossing" xvfb-run -a python3 tools/check_godot.py --expect "PASS: carrying across" godot --audio-driver Dummy --script tests/crossing.gd
           STARTER_FILM="$RUNNER_TEMP/inspection/starter" xvfb-run -a python3 tools/check_godot.py --expect "PASS: starter placement" godot --audio-driver Dummy --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: visible winding train" godot --headless --script tests/starter_motion.gd -- "$RUNNER_TEMP/inspection/starter"
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd

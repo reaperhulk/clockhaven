@@ -55,6 +55,7 @@ func _ready():
 	var gain := 0.0 if benchmarking or playtest else state.restore()
 	add_child(island)
 	island.build(state)
+	build_drive_guide()
 	reset_view()
 	if not benchmarking: display.setup(get_window())
 	add_child(camera)
@@ -198,6 +199,12 @@ var releasing := false
 var pointer := Vector2.ZERO
 var holding_knob := false
 var placing := false
+var hidden_drive := MeshInstance3D.new()
+var rest_point := Vector2.ZERO
+var rest_time := 0.0
+var rest_site := -1
+var rest_target := Vector3.ZERO
+var rest_mix := 0.0
 var seating := -1
 var turning_rim := 0
 var rim_takeover := false
@@ -377,7 +384,8 @@ func bench_source() -> Vector3:
 func mount_point(i: int) -> Vector3:
 	if state.starting(): return island.START_SOCKET
 	if open_bearing(i): return state.PLOTS[i]+Vector3.UP*island.SEATED_Y
-	if i==3 or (i in [0,1,2] and state.levels[i]): return socket_face(i)
+	if i in [0,1,2] and state.levels[i]: return island.roof_socket(i,state.levels[i])
+	if i==3: return socket_face(i)
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
@@ -399,21 +407,27 @@ func socket_weight(gap: float, radius: float) -> float:
 func mount_at(p: Vector2) -> int:
 	if state.starting():
 		return 0 if p.distance_to(screen_point(island.START_SOCKET))<=starter_radius() else -1
+	# A projected wall can run straight across another workshop's
+	# bearing. Give a direct hit on the hardware first refusal.
 	var nearest := -1
-	var distance := maxf(38,1040/zoom)
+	var distance := INF
+	var wall := -1
+	var wall_gap := bearing_radius()
 	for i in 4:
 		if not state.available(i): continue
 		var target := screen_point(mount_point(i))
-		if i in [0,1,2] and state.levels[i]:
-			# A drop on the facade should also snap to the rooftop.
-			var body := screen_point(state.PLOTS[i]+Vector3.UP*1.1)
-			target = Geometry2D.get_closest_point_to_segment(p,body,target)
 		var gap := p.distance_to(target)
-		if i<3 and gap>bearing_radius(): continue
-		if gap < distance:
+		var radius := maxf(38,1040/zoom) if i==3 else bearing_radius()
+		if gap<=radius and gap<distance:
 			nearest = i
 			distance = gap
-	return nearest
+		if i<3 and state.levels[i]:
+			var body := screen_point(state.PLOTS[i]+Vector3.UP*1.1)
+			var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p,body,target))
+			if d<wall_gap:
+				wall = i
+				wall_gap = d
+	return nearest if nearest>=0 else wall
 
 func port_at(p: Vector2) -> int:
 	var line = island.districts.lines[region]
@@ -440,6 +454,10 @@ func abort_drag():
 	releasing = false
 	connected_drag = 0
 	placing = false
+	rest_time = 0.0
+	rest_site = -1
+	rest_mix = 0.0
+	hidden_drive.hide()
 	island.loose.hide()
 	island.spare.visible = not state.levels[0]
 	winding = false
@@ -467,33 +485,96 @@ func update_drag(p: Vector2):
 			var ray := camera.project_ray_origin(projected)
 			var direction := camera.project_ray_normal(projected)
 			island.loose.position = ray+direction*((height-ray.y)/direction.y)
-		elif site in [0,1,2] and state.levels[site]:
-			island.loose.visible = site!=2 and not (state.seated[site]>0 or state.workshop_order==site)
-			island.loose.position = island.roof_socket(site,state.levels[site])
 		elif site==3:
 			island.loose.visible = not island.bell_insert.is_visible_in_tree()
 			island.loose.position = state.PLOTS[3]+Vector3.UP*island.BELL_SEAT
 		else:
-			island.loose.visible = site<0 or not island.mounts[site][1].is_visible_in_tree()
-			var radius := bearing_radius()
-			var carry := smoothstep(0,1.5*radius,p.distance_to(start))
-			var grip := screen_point(bench_source())-start
-			var projected := p+grip*(1-carry)
-			var nearest := 3*radius
-			var target := Vector3.ZERO
-			for i in [1,2]:
-				if not open_bearing(i) or not state.available(i): continue
-				var gap := p.distance_to(screen_point(mount_point(i)))
-				if gap<nearest:
-					nearest = gap
-					target = mount_point(i)
-			var weight := socket_weight(nearest,radius)
-			projected = screen_point(target).lerp(projected,weight)
-			# Carry above the central train, then lower onto the spindle.
-			var height := lerpf(island.SEATED_Y,1.36,smoothstep(radius,2.3*radius,nearest))
-			var ray := camera.project_ray_origin(projected)
-			var direction := camera.project_ray_normal(projected)
-			island.loose.position = target if weight==0 else ray+direction*((height-ray.y)/direction.y)
+			carry_gear(site,p,0.0)
+
+# Sample both during pointer events and between events. Crossing a wall
+# keeps the gear in hand. Holding on one guides it up to the spindle.
+func carry_gear(site: int, p: Vector2, delta: float):
+	var radius := bearing_radius()
+	var travel := p.distance_to(start)
+	var grip := screen_point(bench_source())-start
+	var projected := p+grip*(1-smoothstep(0,1.5*radius,travel))
+	var free := camera.project_position(projected,23.0)
+	var roof: bool = site in [0,1,2] and state.levels[site]>0
+	var occupied: bool = site>=0 and (state.seated[site]>0 or state.workshop_order==site or (site==2 and roof))
+	var pose := free
+	for i in [1,2]:
+		if not open_bearing(i) or not state.available(i): continue
+		var socket := mount_point(i)
+		var center := screen_point(socket)
+		var gap := p.distance_to(center)
+		# Fade the pull sooner when a roof projects across the bed.
+		# Keep the full drop radius, even in a shallow view.
+		var reach := radius
+		for j in 3:
+			if j!=i and state.available(j):
+				reach = minf(reach,center.distance_to(screen_point(mount_point(j)))/4)
+		var pull := 1-socket_weight(gap,maxf(0.01,reach))
+		pull *= smoothstep(0,clampf(start.distance_to(center),0.01,1.5*radius),travel)
+		pose = free.lerp(socket,pull)
+	# Small detents on roof arbors leave room for the neighboring
+	# bearing. Avoid switching attraction abruptly at a shared edge.
+	for i in 3:
+		if not state.levels[i] or not state.available(i): continue
+		var center := screen_point(mount_point(i))
+		var r := minf(radius*0.36,center.distance_to(start)/4)
+		for j in 3:
+			if j!=i and state.available(j):
+				r = minf(r,center.distance_to(screen_point(mount_point(j)))/6)
+		var gap := p.distance_to(center)
+		if r>0 and gap<3*r:
+			var target: Vector3 = island.roof_socket(i,state.levels[i])
+			pose = target.lerp(pose,socket_weight(gap,r))
+			break
+	if rest_site!=site or p.distance_to(rest_point)>3.0:
+		rest_point = p
+		rest_site = site
+		rest_time = 0.0
+	rest_time += delta
+	if roof and travel>5 and rest_time>0.12:
+		rest_target = mount_point(site)
+		rest_mix = smoothstep(0.12,0.30,rest_time)
+	else:
+		rest_mix = move_toward(rest_mix,0,delta*9.0)
+	island.loose.position = pose.lerp(rest_target,rest_mix)
+	island.loose.visible = not occupied or (roof and island.loose.position.distance_to(mount_point(site))>0.01)
+
+func build_drive_guide():
+	var guide := StandardMaterial3D.new()
+	guide.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	guide.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	guide.albedo_color = Color("80ead1bc")
+	guide.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
+	guide.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	hidden_drive.material_override = guide
+	# A shallow cross section keeps the spaces between spokes open
+	# even when the far face of the casting would occlude them.
+	var profile := preload("res://metalwork.gd").new(true)
+	profile.rim(0.46,16,0.012,Color.WHITE)
+	profile.ring(0.05,0.12,0.0,0.012,Color.WHITE,16)
+	for i in 5:
+		profile.bar(i*TAU/5,0.12,0.355,0.046,0.0,0.012,Color.WHITE)
+	hidden_drive.mesh = profile.bake()
+	hidden_drive.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hidden_drive.hide()
+	add_child(hidden_drive)
+
+# In an orthographic view this offset leaves screen coordinates
+# unchanged. Clear the gear's own depth so only intervening buildings
+# reveal the mint silhouette. The guide follows the fitted arbor.
+func reveal_drive():
+	var part: Node3D = null
+	if placing and island.loose.visible and not state.starting():
+		part = island.loose
+	elif not region and not inspecting and open_bearing(state.workshop_order):
+		part = island.mounts[state.workshop_order][1]
+	hidden_drive.visible = part!=null and part.is_visible_in_tree()
+	if hidden_drive.visible:
+		hidden_drive.global_transform = part.global_transform.translated(camera.basis.z*1.15)
 
 var moved := false
 
@@ -859,10 +940,14 @@ func _process(delta):
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
+	if placing and not state.starting():
+		var site := mount_at(pointer)
+		if site!=3: carry_gear(site,pointer,delta)
 	# Purchases and completions can rebuild the scenery mid-shot.
 	# Apply the cinematic pose after the real construction updates.
 	if tour_time >= 0: tour(delta)
 	follow_opening()
+	reveal_drive()
 	countdown -= delta
 	if countdown < 0:
 		save()
@@ -1181,6 +1266,9 @@ func _input(event):
 					return
 				if placing:
 					abort_drag()
+					# A building may project across the pickup in a side view.
+					# A tap on the drive alone should never spend brass.
+					if start.distance_to(event.position)<CRANK_SLOP: return
 					var nearest := mount_at(event.position)
 					if nearest >= 0:
 						act(nearest,open_bearing(nearest))

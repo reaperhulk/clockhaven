@@ -428,7 +428,7 @@ func world():
 				if s.available(i): can_plan = true
 				if s.available(i) and s.brass>=s.cost(i):
 					ready = true
-					if game.placing and not s.starting() and not game.open_bearing(i) and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
+					if game.placing and i==3 and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
 				if s.starting() or (game.placing and game.mount_at(game.pointer)==i): continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
@@ -534,12 +534,19 @@ func world():
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
 		for i in [0,1,2]:
-			if i==0:
-				if not s.starting(): continue
-			elif not game.open_bearing(i) or not s.available(i): continue
+			if not s.available(i): continue
+			if s.starting() and i!=0: continue
+			if s.levels[i] and i!=mount and s.brass<s.cost(i): continue
 			var path := PackedVector2Array()
 			var center: Vector3 = game.mount_point(i)
-			var radius := 0.71 if i==0 else 1.06
+			var radius := 1.06 if game.open_bearing(i) else 0.71
+			if s.levels[i] and mount==i and game.island.loose.visible:
+				var pin: Vector2 = game.screen_point(center)
+				var gear: Vector2 = game.screen_point(game.island.loose.global_position)
+				var along := pin.direction_to(gear)
+				var rim: float = 800/game.zoom
+				if pin.distance_to(gear)>1.35*rim:
+					draw_dashed_line(pin+along*0.75*rim,gear-along*0.54*rim,MINT,2.0,5.0,true,true)
 			for j in 65:
 				var a := TAU*j/64
 				path.append(game.screen_point(center+Vector3(cos(a),0,sin(a))*radius))
@@ -557,7 +564,7 @@ func world():
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
-			elif not s.starting():
+			elif mount==3:
 				ring(game.screen_point(game.mount_point(mount)),51,tint)
 		elif s.starting():
 			goal = "Fit the Gearmill"

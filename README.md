@@ -123,6 +123,8 @@ Replay that recording with `godot --headless -s tests/starter_motion.gd -- /tmp/
 
 Run `godot --headless -s tests/feed_fit.gd` for eight Brassworks and Skyport drops. The test checks for capture by neighboring roofs, alignment on release and clearance through the journal, moving rim and closing workshop cover.
 
+Run `godot --headless -s tests/crossing.gd` to sweep 610 camera paths across the two workshop approaches. Run `CROSSING_FILM=/tmp/crossing godot --audio-driver Dummy -s tests/crossing.gd` to capture a 30 fps drag across the Brassworks. The eight pairs of guide screenshots compare a fixed camera with and without the mint silhouette. It should only appear where a building hides the part.
+
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
 
 To measure the Windmill through a spring boost and two main gear changes, run the following with NumPy and Pillow. The tracker subtracts the stationary roof and measures rotation from the six repeating blades. It checks phase and speed over five frame intervals.
