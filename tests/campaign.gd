@@ -133,7 +133,7 @@ func staged_lift(region: int, step: int, mode: int) -> float:
 	return float(ticks)/60
 
 func cam_tests():
-	for pair in [[1,2],[2,1],[3,2],[5,1],[5,3]]:
+	for pair in [[1,2],[2,1],[3,2],[4,3],[5,1],[5,3]]:
 		var fixed := minf(staged_lift(pair[0],pair[1],1),staged_lift(pair[0],pair[1],2))
 		var active := staged_lift(pair[0],pair[1],0)
 		print(State.PROJECTS[pair[0]-1][pair[1]]," | best fixed %.2f | shifting %.2f" % [fixed,active])

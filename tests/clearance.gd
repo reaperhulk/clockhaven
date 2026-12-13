@@ -313,12 +313,73 @@ func check_crank(city):
 		print("Crank sweep | clearance %.4f" % gap)
 		assert(gap>=RADIAL_MARGIN)
 
+# Inspect the real geometry before the completed layers are merged.
+func layer_points(node: Node3D) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var frame := node.global_transform.affine_inverse()
+	for item in node.find_children("*","MeshInstance3D",true,false):
+		points.append_array((frame*item.global_transform)*item.mesh.get_faces())
+	return points
+
+func check_harbor(map):
+	var layers: Array = map.lifts[4]
+	for layer in layers: layer[1].sample(1.0)
+	for quay in layers[0][0].get_children():
+		for v in layer_points(quay):
+			# Adjacent tapered blocks leave a reveal on each side.
+			assert(absf(v.x)+0.025<(1.75+v.z)*tan(PI/12))
+			assert(Vector2(v.x,1.75+v.z).length()<2.33)
+	var fixed = layers[2][0]
+	var fleet = layers[3][0]
+	var anchors := {}
+	for i in 4:
+		var berth: Node3D = fixed.get_child(i)
+		var support: Node3D = layers[1][0].get_child(6 if not i else 2*i-1)
+		var top := AABB(layer_points(support)[0],Vector3.ZERO)
+		for v in layer_points(support): top = top.expand(v)
+		assert(berth.position.distance_to(support.position+Vector3.UP*top.end.y)<0.0001)
+		anchors[berth] = support
+		if i:
+			for v in layer_points(berth):
+				var pos: Vector3 = berth.position+v
+				assert(pos.slide(Vector3.UP).length()<2.18 and pos.y<3.25)
+	for i in 3:
+		var rod: Node3D = fleet.get_child(1+i*2)
+		var berth: Node3D = fleet.get_child(2+i*2)
+		anchors[berth] = rod
+		var height := 0.0
+		for v in layer_points(rod):
+			height = maxf(height,v.y)
+			assert(rod.position.slide(Vector3.UP).length()-v.slide(Vector3.UP).length()>2.23)
+		assert(berth.position.distance_to(rod.position+Vector3.UP*height)<0.0001)
+		# Bound every rotating triangle over a full revolution. The
+		# basket clears the fixed silk radially, the hull clears above.
+		var points := layer_points(berth)
+		for j in range(0,points.size(),3):
+			var tri := points.slice(j,j+3)
+			var low := minf(tri[0].y,minf(tri[1].y,tri[2].y))
+			assert(berth.position.y+low>3.30 or berth.position.slide(Vector3.UP).length()-bounds(tri).y>2.22)
+	var bottoms := {}
+	for berth in anchors:
+		var bottom := INF
+		for v in layer_points(berth): bottom = minf(bottom,v.y)
+		bottoms[berth] = bottom
+	for i in 101:
+		layers[2][1].sample(i/100.0)
+		layers[3][1].sample(i/100.0)
+		for berth in anchors:
+			if not berth.visible: continue
+			assert(anchors[berth].scale.y>0.99999)
+			assert(absf(berth.scale.y*bottoms[berth])<0.0001)
+	print("Cloudspire | 12 quays, 7 seated baskets, 101 inflation poses and full fleet sweep")
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
 	var s = game.state
+	check_harbor(game.island.districts)
 	s.levels = [5,5,5,1]
 	s.projects = [3,3,4,4,4]
 	s.couplings.fill(1)

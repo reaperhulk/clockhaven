@@ -88,62 +88,115 @@ func forge(map,dock):
 		c.gear(shaft,Vector3(-1.08,0,0),0.36,12,false,1.0,phase,c.COPPER,true)
 		c.gears.back().append(2)
 
+const BASKET_DROP := 1.37
+const BERTH := 1.81
+const PIER := 2.26
+const QUAY_RADIUS := 1.75
+
+# A single skin shares the edges of each fabric panel and brass rib.
+# Stop at the necks so every quad has area and all four lines meet silk.
+func silk_point(angle: float, latitude: float) -> Vector3:
+	var r := 0.705*cos(latitude)
+	return Vector3(sin(angle)*r,0.91*sin(latitude),cos(angle)*r)
+
 func balloon(map,parent,pos,paint,size):
 	var c = map.city
 	var ship = c.group(parent,pos)
 	ship.scale = Vector3.ONE*size
-	var silk := SphereMesh.new()
-	silk.radial_segments = 20
-	silk.rings = 10
-	c.part(ship,silk,Vector3.ZERO,paint).scale = Vector3(1.41,0.91,1.41)
-	for i in 8:
-		var seam = c.group(ship,Vector3.ZERO)
-		seam.rotation.y = PI*i/8
-		var band := Metal.new()
-		band.ring(0.694,0.719,0,0.025,c.BRASS,40)
-		var trim = band.attach(seam,c.metal)
-		trim.rotation.z = PI/2
-		trim.scale.x = 1.29
+	var skin := Metal.new()
+	var color := Color(paint)
+	var latitudes := [-1.23,-1.08,-0.88,-0.66,-0.44,-0.22,-0.16,0.0,0.16,0.22,0.44,0.66,0.88,1.08,1.23]
+	for i in 12:
+		var a := TAU*i/12
+		var b := TAU*(i+1)/12
+		var angles := [a-0.023,a+0.023,lerpf(a,b,0.34),lerpf(a,b,0.66),b-0.023]
+		for j in 4:
+			for k in latitudes.size()-1:
+				var tone := color if i%2==0 else color.lightened(0.08)
+				if j==0 or k in [5,8]: tone = c.BRASS
+				elif k in [6,7]: tone = color.darkened(0.35) if j!=2 else c.EDGE
+				var p := silk_point(angles[j],latitudes[k+1])
+				var q := silk_point(angles[j+1],latitudes[k+1])
+				var r := silk_point(angles[j+1],latitudes[k])
+				var t := silk_point(angles[j],latitudes[k])
+				skin.quad(p,q,r,t,tone)
+	skin.attach(ship,c.metal)
+	var neck := silk_point(0,1.23)
+	for side in [-1,1]:
+		c.drum(ship,UP*side*(neck.y+0.024),neck.z+0.01,0.048,GOLD,-1,24)
+	c.drum(ship,UP*(neck.y+0.083),0.16,0.07,PLUM,0.1,12)
+	var gap := 1.062-neck.y-0.048
 	for i in 4:
-		c.drum(ship,c.ring_point(i*PI/2,0.22,-0.98),0.022,0.5,GOLD)
+		c.drum(ship,c.ring_point(i*PI/2,0.19,-1.062+gap/2),0.022,gap,GOLD)
 	c.drum(ship,-UP*1.24,0.23,0.26,PLUM,0.32,8)
-	c.drum(ship,-UP*1.09,0.32,0.048,LIGHT,-1,8)
-
+	c.drum(ship,-UP*1.086,0.32,0.048,LIGHT,-1,8)
 	Batch.bake_upright(ship)
 	ship.set_meta("joint",true)
+
+func moored(map,berth,paint,size):
+	balloon(map,berth,UP*BASKET_DROP*size,paint,size)
+
+# Taper the blocks towards the centre so each quay stays inside its
+# own 30-degree sector through the full height of its lift.
+func quay_block(m,back: float,front: float,low: float,high: float,margin: float,color: Color):
+	var corners := []
+	for r in [back,front]:
+		var edge: float = r*tan(PI/12)-margin
+		corners.append(Vector3(-edge,low,r-QUAY_RADIUS))
+		corners.append(Vector3(edge,low,r-QUAY_RADIUS))
+	var loop := [corners[0],corners[1],corners[3],corners[2]]
+	var up := UP*(high-low)
+	m.quad(loop[0]+up,loop[1]+up,loop[2]+up,loop[3]+up,color)
+	for i in 4:
+		var p: Vector3 = loop[i]
+		var q: Vector3 = loop[(i+1)%4]
+		m.quad(q+up,p+up,p,q,color.darkened(0.16))
 
 func harbor(map,dock):
 	var c = map.city
 	var ports = map.tier(dock,4)
 	for i in 12:
 		var a := i*TAU/12
-		var quay = map.row(ports,c.ring_point(a,1.75),i,12)
+		var quay = map.row(ports,c.ring_point(a,QUAY_RADIUS,0.085),i,12)
 		quay.rotation.y = a
-		c.box(quay,UP*0.29,Vector3(0.8,0.48,0.93),PLUM)
-		c.box(quay,UP*0.56,Vector3(0.86,0.08,1.0),GOLD)
-		for x in [-0.2,0.2]: c.box(quay,Vector3(x,0.32,0.48),Vector3(0.15,0.21,0.04),LIGHT)
+		var block := Metal.new()
+		quay_block(block,1.31,2.215,0.0,0.435,0.058,Color(PLUM))
+		quay_block(block,1.29,2.24,0.435,0.515,0.029,c.BRASS)
+		block.attach(quay,c.metal)
+		for x in [-0.2,0.2]: c.box(quay,Vector3(x,0.235,0.485),Vector3(0.15,0.21,0.04),LIGHT)
 	var masts = map.tier(dock,4)
 	for i in 6:
-		var mast = map.row(masts,c.ring_point(TAU*i/6,1.74,0.55),i,6)
-		c.spire(mast,Vector3.ZERO,1.14,0.19)
-		c.drum(mast,UP*1.2,0.38,0.12,GOLD)
+		var mast = map.row(masts,c.ring_point(TAU*i/6,1.74,0.60),i,6)
+		c.drum(mast,UP*0.545,0.19,1.09,"31495a",0.16,8)
+		for h in [0.15,0.89]: c.drum(mast,UP*h,0.21,0.056,GOLD,-1,8)
+		c.drum(mast,UP*1.15,0.38,0.12,GOLD)
+		if i%2==0: c.drum(mast,UP*1.39,0.22,0.36,c.ROOF,0.01,8)
 	var pier = map.operation(masts,0,Vector3.ZERO,Vector3(1,0,1),0.16,1)
 	c.drum(pier,UP*1.14,0.94,2.24,NIGHT,0.47,12)
 	for h in [0.42,1.04,1.69,2.18]: c.drum(pier,UP*h,1.2-h*0.2,0.12,GOLD)
 	var silk = map.tier(dock,4)
-	var envelope = map.operation(silk,0,UP*2.28,Vector3.ZERO,0,0.84)
-	balloon(map,envelope,UP*1.88,PLUM,1.42)
+	var envelope = map.operation(silk,0,UP*PIER,Vector3.ZERO,0,0.84)
+	moored(map,envelope,PLUM,1.42)
 	for i in 3:
-		var berth = map.operation(silk,0,c.ring_point(PI/3+TAU*i/3,1.74,1.81),Vector3.ZERO,0.15+i*0.15,0.7+i*0.15)
-		balloon(map,berth,UP*0.81,"c35a31",0.61)
+		var berth = map.operation(silk,0,c.ring_point(PI/3+TAU*i/3,1.74,BERTH),Vector3.ZERO,0.15+i*0.15,0.7+i*0.15)
+		moored(map,berth,"c35a31",0.61)
 	var fleet = map.tier(dock,4)
-	# Orbit the entire tier so each envelope can inflate around its
-	# own basket without crossing the occupied central moorings.
+	# A rotating rail carries three telescoping rods. Each basket
+	# inflates from the top of its own rod after the heavy stroke.
 	map.spinners.append([fleet,UP,-12.0/72,map.branch])
+	var track = map.operation(fleet,0,UP*0.085,Vector3(1,0,1),0,0.2)
+	var rail := Metal.new(true)
+	rail.ring(2.36,2.50,0.032,0.064,c.BRASS,72)
+	rail.ring(2.40,2.46,0.070,0.012,c.INK,72)
+	rail.attach(track,c.metal)
 	for i in 3:
-		var pos = c.ring_point(TAU*i/3,2.45,3.81+i*0.52)
-		var berth = map.operation(fleet,0,pos,Vector3.ZERO,i*0.28,0.44+i*0.28)
-		balloon(map,berth,Vector3.ZERO,PLUM if i%2 else BLUE,0.55)
+		var pos = c.ring_point(TAU*i/3,2.43,0.161)
+		var span := 3.81+i*0.52-BASKET_DROP*0.55-0.161
+		var rod = map.operation(fleet,0,pos,Vector3(1,0,1),0.2+i*0.08,0.84+i*0.08)
+		c.drum(rod,UP*(span-0.06)/2,0.026,span-0.06,GOLD,-1,8)
+		c.drum(rod,UP*(span-0.03),0.15,0.06,GOLD,-1,12)
+		var berth = map.operation(fleet,1,pos+UP*span,Vector3.ZERO,i*0.28,0.44+i*0.28)
+		moored(map,berth,PLUM if i%2 else BLUE,0.55)
 
 func meridian(map,dock):
 	var c = map.city
