@@ -9,6 +9,16 @@ func run():
 		printerr("Use a fresh XDG_DATA_HOME for this test.")
 		quit(1)
 		return
+	# A partial turn is held even when quitting between ratchet clicks.
+	assert(state.turn_crank(0.65)==0)
+	assert(state.turn_crank(-0.4)==0)
+	assert(state.save_game()==OK)
+	var resumed = preload("res://kingdom.gd").new()
+	resumed.restore()
+	assert(is_equal_approx(resumed.crank,0.25) and is_equal_approx(resumed.stroke,0.65))
+	assert(is_equal_approx(resumed.input_angle,1.30) and resumed.brass==0)
+	assert(resumed.turn_crank(state.CLICK-0.65)==1 and resumed.brass==2)
+	assert(resumed.stroke==0)
 	state.levels = [3,2,3,1]
 	state.brass = 5500.0
 	state.muted = true
@@ -26,6 +36,7 @@ func run():
 	assert(state.save_game() == OK)
 	assert(change_scene_to_file("res://main.tscn") == OK)
 	await scene_changed
+	assert(is_equal_approx(current_scene.island.crank_angle,state.crank))
 	assert(current_scene.state.jobs.has(6) and current_scene.state.prepared[3]==1.25)
 	current_scene.act("display")
 	var settings = current_scene.display

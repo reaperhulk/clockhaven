@@ -12,8 +12,10 @@ const UP = Vector3.UP
 var loose: Node3D
 var spare: Node3D
 var handle: Node3D
+var handwheel: Node3D
 var crank_angle := 0.0
-var grabbed := false
+var kick := 0.0
+const GRIP := Vector3(0.735,0.25,0)
 var distribution: Node3D
 var race_driver: Node3D
 var feeds := []
@@ -30,7 +32,6 @@ var ship: Node3D
 var time := 0.0
 var motion := 0.0
 var cranks := {}
-var kick := 0.0
 var rng := RandomNumberGenerator.new()
 
 func group(parent, pos) -> Node3D:
@@ -351,9 +352,18 @@ func terrain():
 	var origin := Vector3(0,0.16,4.34)
 	handle = group(movement,origin+UP*0.22)
 	handle.set_meta("joint",true)
-	box(handle,Vector3(0.49,0.08,0),Vector3(1.06,0.085,0.145),BRONZE)
-	drum(handle,Vector3(0.99,0.11,0),0.15,0.25,DARK)
-	drum(handle,Vector3(0.99,0.25,0),0.158,0.07,LIT)
+	# A stepped boss sits on the input arbor. Keep the entire throw
+	# inside the clearance circle of the larger 24-tooth speed gear.
+	drum(handle,UP*0.04,0.176,0.086,BRONZE,-1,16)
+	box(handle,Vector3(GRIP.x*0.5,0.08,0),Vector3(GRIP.x,0.085,0.146),BRONZE)
+	box(handle,Vector3(GRIP.x*0.5,0.124,0),Vector3(0.49,0.012,0.057),GOLD)
+	drum(handle,UP*0.118,0.135,0.057,GOLD,-1,12)
+	drum(handle,UP*0.152,0.088,0.032,DARK,-1,8)
+	box(handle,UP*0.169,Vector3(0.12,0.01,0.024),CREAM)
+	drum(handle,GRIP-UP*0.132,0.141,0.132,BRONZE,-1,16)
+	drum(handle,GRIP-UP*0.043,0.115,0.084,DARK,-1,16)
+	drum(handle,GRIP,0.145,0.052,GOLD,-1,16)
+	drum(handle,GRIP+UP*0.03,0.111,0.026,LIT,-1,16)
 	Batch.bake(handle)
 	distribution = group(deck,UP*districts.RACE_Y)
 	distribution.set_meta("joint",true)
@@ -392,7 +402,7 @@ func terrain():
 		var bearing := (terminal-core).normalized()
 		add_feed(core+bearing*1.64,terminal-bearing*0.86,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
-	gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
+	handwheel = gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
 	for sign_x in [-1,1]:
 		train(wings,origin,28,[[1.78*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
 	gearbox(movement,origin)
@@ -739,6 +749,7 @@ func populate(state, changed := -1):
 		bot.free()
 
 func build(state):
+	crank_angle = state.crank
 	rng.seed = 57
 	metal.shader = PATINA
 	metal.set_shader_parameter("use_mesh_color",true)
@@ -757,13 +768,12 @@ func build(state):
 func tick(delta, state):
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
-	if not grabbed:
-		crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
+	kick = move_toward(kick,0,absf(delta)*6)
+	crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
 	handle.rotation.y = -fmod(crank_angle,TAU)
 	var correction: float = (crank_angle-state.crank)*2.0 if state.starting() else 0.0
 	var input: float = state.input_angle+correction
 	pendulum.rotation.z = 0.36*sin(state.output_angle*1.7)
-	kick = move_toward(kick,0,absf(delta)*6)
 	if delta < 0:
 		motion += delta*2.5
 		turn_shafts(motion,motion*Transmission.ratio(state.drive),state.drive)

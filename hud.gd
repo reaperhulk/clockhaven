@@ -95,6 +95,25 @@ func ring(p: Vector2, radius: float, color: Color):
 	draw_arc(p,radius,0,TAU,56,Color("061528b3"),5,true)
 	draw_arc(p,radius,0,TAU,56,color,2,true)
 
+func crank_guide():
+	var handle = game.island.handle
+	var grip: Vector3 = game.island.GRIP
+	var center: Vector2 = game.screen_point(handle.global_position+Vector3.UP*grip.y)
+	var radius: float = grip.x*800/game.zoom
+	var angle: float = game.island.crank_angle+game.yaw
+	var arc := PackedVector2Array()
+	for i in 19:
+		var a := angle+0.34+i*0.044
+		var p := center+Vector2(cos(a),sin(a)*sin(game.pitch))*radius
+		if not Rect2(12,116,1256,580).has_point(p): return
+		arc.append(p)
+	var tip := arc[-1]
+	var tangent := (tip-arc[-2]).normalized()
+	var edge := tangent.orthogonal()*6
+	draw_polyline(arc,INK,6,true)
+	draw_polyline(arc,MINT,2.5,true)
+	draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*5+edge,tip-tangent*5-edge]),MINT)
+
 func rim_guide():
 	var center: Vector2 = game.rim_center()
 	var radius: float = game.rim_radius()
@@ -229,8 +248,19 @@ func world():
 	label(91,83,era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
-	label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
-	label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
+	if s.starting():
+		var winds := ceili(s.cost(0)/s.wind_value())
+		var credit: float = s.brass/s.wind_value()+s.stroke/s.CLICK if s.accepts_wind() else winds
+		var pitch := 157.0/winds
+		label(489,55,"%s / %d brass" % [amount(floorf(s.brass)),s.cost(0)],22,WHITE,true)
+		for i in winds:
+			var x := 490+pitch*i
+			var fill := clampf(credit-i,0,1)
+			draw_rect(Rect2(x,72,pitch-4,5),EDGE)
+			draw_rect(Rect2(x,72,(pitch-4)*fill,5),MINT if fill==1 else GOLD)
+	else:
+		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
+		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
 	var winding_text: String = "+%s per wind" % amount(s.wind_value()) if s.starting() else "Spring   %d%%" % roundi(s.reserve/s.CAPACITY*100)
 	label(691,55,winding_text,16,GOLD)
 	if not s.starting():
@@ -243,6 +273,8 @@ func world():
 		var x := 901+119*i
 		panel(x,37,112,46,INK,EDGE,18,["ledger","tour","display"][i])
 		label(x,66,["Book  [Tab]","Tour  [T]","Display"][i],16,WHITE,false,112)
+	if s.starting() and s.brass==0 and not game.winding and not game.inspecting:
+		crank_guide()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0:
 			var ready := false

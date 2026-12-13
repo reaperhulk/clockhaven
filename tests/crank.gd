@@ -1,0 +1,84 @@
+extends "res://tests/rim.gd"
+## Project the actual crank orbit into the window and drive it with
+## pointer events. Returning the handle must leave the train stationary.
+func grip(angle: float) -> Vector2:
+	var city = game.island
+	return game.screen_point(city.handle.global_position+city.GRIP.rotated(Vector3.UP,-angle))
+
+func check_alignment(angle: float, travel: float):
+	game._process(1.0/60)
+	var city = game.island
+	var actual: Vector2 = game.screen_point(city.handle.to_global(city.GRIP))
+	assert(actual.distance_to(grip(angle))<0.01,"Knob drifted off the pointer")
+	assert(absf(angle_difference(city.handwheel.rotation.y,-travel))<0.00002)
+	assert(absf(game.state.input_angle-2*travel)<0.00002)
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	game._process(0)
+	var half: float = s.CLICK/2
+	button(grip(0),true)
+	assert(game.holding_knob and game.winding)
+	move(grip(half))
+	check_alignment(half,half)
+	button(grip(half),false)
+	game._process(2)
+	check_alignment(half,half)
+	assert(s.brass==0)
+	# Regrab and reverse, then finish the first click with just a
+	# release event, as on a device coalescing fast pointer samples.
+	button(grip(half),true)
+	move(grip(0))
+	check_alignment(0,half)
+	button(grip(half),false)
+	check_alignment(half,2*half)
+	assert(s.brass==2)
+	button(grip(half),true)
+	move(grip(half+PI))
+	move(game.screen_point(game.island.handle.global_position+Vector3.UP*game.island.GRIP.y))
+	button(grip(half),false)
+	check_alignment(half,2*half)
+	assert(s.brass==2)
+	game.act("inspect")
+	game.yaw = 1.85
+	game.pitch = 0.61
+	game.update_camera()
+	button(grip(half),true)
+	for i in range(1,51):
+		var delta: float = s.CLICK*i/10
+		move(grip(half+delta))
+		check_alignment(half+delta,2*half+delta)
+		assert(s.brass==2+2*floori(i/10.0))
+	button(grip(half+s.CLICK*5),false)
+	assert(s.brass==12 and is_zero_approx(s.stroke))
+	# Four quarter-turn samples still describe a complete circle.
+	# Check both sides of the signed angle wrap at different tilts.
+	for yaw in [0.0,-1.42,2.1]:
+		s = preload("res://kingdom.gd").new()
+		s.muted = true
+		game.state = s
+		game.island.crank_angle = 0
+		game.yaw = yaw
+		game.pitch = 0.5 if yaw<0 else 1.05
+		game._process(0)
+		game.update_camera()
+		button(grip(0),true)
+		for j in range(1,5):
+			move(grip(PI/2*j))
+			check_alignment(PI/2*j,PI/2*j)
+		button(grip(TAU),false)
+		assert(s.brass==12,"A fast quarter turn was dropped")
+	# Once coupled, the handle charges the spring without stepping
+	# the input shaft or banking turns past the governor's stop.
+	assert(s.buy(0))
+	var input: float = s.input_angle
+	for i in 18: s.turn_crank(s.CLICK)
+	assert(s.reserve==s.CAPACITY and s.stroke==0 and s.input_angle==input)
+	assert(s.turn_crank(-TAU)==0 and s.brass==0)
+	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
+	quit()

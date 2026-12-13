@@ -1,0 +1,67 @@
+extends "res://tests/crank.gd"
+## Follow the enamel tooth through a release, return stroke and restart.
+## The cursor overlay records the pointer events sent to the game.
+var pointer := Vector2.ZERO
+var down := false
+
+func paint():
+	var cursor = game.hud.get_node("Pointer")
+	cursor.draw_circle(pointer,12,Color("092338cd"),true,-1,true)
+	cursor.draw_circle(pointer,10,Color.WHITE,false,2,true)
+	cursor.draw_circle(pointer,6,Color("ffcf78") if down else Color("607989"),true,-1,true)
+
+func run():
+	var path := OS.get_environment("CAPTURE_DIR")
+	var replay := "--replay" in OS.get_cmdline_user_args()
+	if not path or (not replay and DisplayServer.get_name()=="headless"):
+		printerr("Set CAPTURE_DIR and use a display to record or -- --replay with a recording.")
+		quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(path)
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	game.state.muted = true
+	var cursor := Control.new()
+	cursor.name = "Pointer"
+	game.hud.add_child(cursor)
+	cursor.draw.connect(paint)
+	var face: Vector3 = game.island.handwheel.global_position+Vector3.UP*(0.15*1.13)
+	var peak := 0.0
+	for i in 96:
+		var partial := PI/6*smoothstep(3,16,i)
+		var reverse := PI/6*smoothstep(24,36,i)
+		var finish := (TAU-PI/6)*smoothstep(39,86,i)
+		pointer = grip(partial-reverse+finish)
+		if i in [3,24]:
+			down = true
+			button(pointer,true)
+		if down: move(pointer)
+		if i in [17,87]:
+			down = false
+			button(pointer,false)
+		game._process(1.0/24)
+		var filename := path.path_join("%03d.jpg" % i)
+		if not replay:
+			cursor.queue_redraw()
+			await RenderingServer.frame_post_draw
+			var frame := root.get_texture().get_image()
+			assert(frame.save_jpg(filename,0.98)==OK)
+		var image := Image.load_from_file(filename)
+		if not image:
+			quit(1)
+			return
+		var angle := preload("res://tests/motion.gd").enamel_angle(game,image,face,0.80,1.08)
+		if not is_finite(angle):
+			printerr("Lost handwheel index at ",i)
+			quit(1)
+			return
+		var error := absf(rad_to_deg(angle_difference(angle,partial+finish)))
+		if error>peak: print("Frame ",i," | angle error ",error)
+		peak = maxf(peak,error)
+	if peak>4 or game.state.brass!=12:
+		quit(1)
+		return
+	print("PASS: handwheel held through release and reversal, peak error ",peak," degrees")
+	quit()

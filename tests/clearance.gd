@@ -216,6 +216,27 @@ func check_deployment(map):
 					for v in item.global_transform*item.mesh.get_faces():
 						assert((v-pin.global_position).dot(line.axis)>=0.79)
 
+# The knob can stop at any angle while either ratio keeps running.
+# Compare the outer envelopes of the actual meshes in shaft space.
+func throw_radius(rotor: Node3D) -> float:
+	var radius := 0.0
+	for item in rotor.find_children("*","MeshInstance3D",true,false):
+		for v in item.transform*item.mesh.get_faces():
+			radius = maxf(radius,Vector2(v.x,v.z).length())
+	return radius
+
+func check_crank(city):
+	var handle: Node3D = city.handle
+	var reach := throw_radius(handle)
+	assert(reach>city.GRIP.x)
+	for pair in city.pairs:
+		var center: Vector3 = pair[1].global_position-handle.global_position
+		var radius := throw_radius(pair[1])
+		assert(radius>0.7)
+		var gap := center.slide(Vector3.UP).length()-reach-radius
+		print("Crank sweep | clearance %.4f" % gap)
+		assert(gap>=RADIAL_MARGIN)
+
 func run():
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -227,6 +248,7 @@ func run():
 	s.couplings.fill(1)
 	game.island.populate(s)
 	game._process(3)
+	check_crank(game.island)
 	check_deployment(game.island.districts)
 	race_clearance(game.island)
 	check_metal(game.island)

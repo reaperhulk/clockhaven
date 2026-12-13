@@ -99,7 +99,9 @@ func work_factor() -> float:
 const CAPACITY = 12.0
 const BOOST = 0.14
 var reserve := 0.0
+const CLICK := TAU/6
 var crank := 0.0
+var stroke := 0.0
 const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
 var couplings := [0,0,0,0,0]
 # Input radians delivered to each physical gear set. Switching dogs
@@ -305,17 +307,34 @@ func shift(fast: bool):
 	speed *= (FLYWHEEL + ROTOR*old*next)/(FLYWHEEL + ROTOR*next*next)
 	drive = fast
 
+func accepts_wind() -> bool:
+	return brass<cost(0) if starting() else reserve<=CAPACITY-2.0
+
+# The handle follows both directions. Only the forward stroke drives
+# the train. A pawl holds the partial stroke across releases and saves.
+func turn_crank(radians: float) -> int:
+	if not is_finite(radians): return 0
+	crank += radians
+	var clicks := 0
+	while radians>0 and accepts_wind():
+		var travel := minf(CLICK-stroke,radians)
+		if starting():
+			input_angle += 2*travel
+			output_angle += 2*travel*ratio(drive)
+		stroke += travel
+		radians -= travel
+		if stroke<CLICK-0.00001: break
+		stroke = 0.0
+		clicks += 1
+		if starting():
+			brass = minf(cost(0),brass+wind_value())
+		else:
+			reserve = minf(CAPACITY,reserve+winding_seconds())
+	return clicks
+
 func wind() -> bool:
-	if starting():
-		if brass >= cost(0): return false
-		brass = minf(cost(0),brass+wind_value())
-		input_angle += TAU/3
-		output_angle += TAU/3*ratio(drive)
-	else:
-		if reserve > CAPACITY-2.0: return false
-		reserve = minf(CAPACITY,reserve+winding_seconds())
-	crank += TAU/6
-	return true
+	if not accepts_wind(): return false
+	return turn_crank(CLICK-stroke)>0
 
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
@@ -436,6 +455,7 @@ func rewind() -> void:
 		prepared.fill(0.0)
 		for pair in turns: pair.fill(0.0)
 		crank = 0
+		stroke = 0
 		reserve = 0
 		brass = 0
 		levels.fill(0)
@@ -445,7 +465,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","input_angle","output_angle"]
+const SAVE_KEYS = ["prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","stroke","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()

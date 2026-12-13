@@ -4,17 +4,20 @@ extends SceneTree
 ## The inverse of the projected X/Z basis accounts for tilt, zoom and yaw.
 static func marker_angle(game, frame: Image) -> float:
 	var face: Vector3 = game.Districts.location(1)+Vector3.UP*(0.24+0.704*0.21*1.13)
+	return enamel_angle(game,frame,face,0.4,0.61)
+
+static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer: float) -> float:
 	var center: Vector2 = game.screen_point(face)
 	var projection := Transform2D(game.screen_point(face+Vector3.RIGHT)-center,
 		game.screen_point(face+Vector3.BACK)-center,center)
 	var inverse := projection.affine_inverse()
 	var moment := Vector2.ZERO
-	var radius := ceili(0.62*maxf(projection.x.length(),projection.y.length()))
+	var radius := ceili((outer+0.01)*maxf(projection.x.length(),projection.y.length()))
 	var crop := Rect2i(Vector2i(center)-Vector2i.ONE*radius,Vector2i.ONE*radius*2)
 	for y in range(crop.position.y,crop.end.y):
 		for x in range(crop.position.x,crop.end.x):
 			var point := inverse*Vector2(x+0.5,y+0.5)
-			if point.length_squared()<0.4**2 or point.length_squared()>0.61**2: continue
+			if point.length_squared()<inner*inner or point.length_squared()>outer*outer: continue
 			var pixel := frame.get_pixel(x,y)
 			var weight := maxf(0.0,minf(pixel.g,pixel.b)-pixel.r-0.14)
 			moment += point*weight

@@ -164,13 +164,12 @@ var pitch := 0.68
 var flight: Tween
 var opening_origin := -1.0
 var opening_angle := 0.0
+const CRANK_SLOP := 3.0
 var winding := false
-var wheel_angle := 0.0
-var winding_distance := 0.0
+var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var releasing := false
 var pointer := Vector2.ZERO
-var winding_valid := false
 var holding_knob := false
 var placing := false
 var turning_rim := 0
@@ -250,10 +249,8 @@ func abort_drag():
 	placing = false
 	island.loose.hide()
 	island.spare.visible = state.starting()
-	if island.grabbed and not state.starting(): state.crank = island.crank_angle
 	winding = false
 	holding_knob = false
-	island.grabbed = false
 	dragging = false
 
 func update_drag(p: Vector2):
@@ -388,12 +385,34 @@ func screen_point(world: Vector3) -> Vector2:
 	return camera.unproject_position(world)
 
 func on_knob(p: Vector2) -> bool:
-	var pos := island.handle.to_global(Vector3(0.99,0.25,0))
+	var pos := island.handle.to_global(island.GRIP)
 	return p.distance_to(screen_point(pos)) < maxf(10,145/zoom)
 
 func wheel_vector(p: Vector2) -> Vector2:
-	var center := screen_point(Vector3(0,0.63 if holding_knob else 0.24,4.34))
+	var hub := island.handle.global_position
+	hub.y = hub.y+island.GRIP.y if holding_knob else 0.24
+	var center := screen_point(hub)
 	return (p-center)/Vector2(1.0,sin(pitch))
+
+func wind_feedback(clicks: int):
+	if not clicks: return
+	if not state.jobs.is_empty(): assists += clicks
+	island.kick = 4
+	chime(440 + 55*(int(island.time*5)%4))
+
+func drag_crank(p: Vector2):
+	var v := wheel_vector(p)
+	var previous := wheel_sample
+	wheel_sample = v
+	# A chord crossing the hub has no reliable direction. Reject the
+	# jump even when the device did not send a sample inside the hub.
+	if previous.is_equal_approx(v): return
+	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,previous,v).length()<250/zoom: return
+	var travel := previous.angle_to(v)
+	if absf(travel)>PI*0.5+0.0001 or is_zero_approx(travel): return
+	if playtest and started_at<0 and travel>0: started_at = Time.get_ticks_msec()
+	wind_feedback(state.turn_crank(travel))
+	island.crank_angle = state.crank
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
 	stop_flight()
@@ -506,6 +525,7 @@ func _process(delta):
 		if rewinding == 0:
 			automatic = true
 			state.rewind()
+			island.crank_angle = state.crank
 			island.populate(state)
 			hud.notify("A new era begins")
 			save()
@@ -607,10 +627,7 @@ func act(action):
 			return
 		"wind":
 			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
-			if not state.wind(): return
-			if not state.jobs.is_empty(): assists += 1
-			island.kick = 4
-			chime(440 + 55*(int(island.time*5)%4))
+			if state.wind(): wind_feedback(1)
 			return
 		"shift":
 			shifts += 1
@@ -773,10 +790,11 @@ func _input(event):
 						return
 				holding_knob = on_knob(start)
 				winding = dragging and hit is String and hit == "wind" and wheel_vector(start).length() < 1100/zoom
-				winding_valid = wheel_vector(start).length() > 250/zoom
-				wheel_angle = wheel_vector(start).angle()
-				winding_distance = 0
+				wheel_sample = wheel_vector(start)
 			else:
+				if winding and (moved or start.distance_to(event.position)>=CRANK_SLOP):
+					drag_crank(event.position)
+					moved = true
 				if connected_drag:
 					var slot := port_at(event.position)
 					var hub := screen_point(island.districts.lines[region].origin)
@@ -808,28 +826,10 @@ func _input(event):
 		elif event.pressed and not blocked and not dragging and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 			change_zoom(pow(1.13,direction*(event.factor if event.factor else 1.0)),event.position)
-	elif not blocked and event is InputEventMouseMotion and dragging and (moved or event.position.distance_to(start) >= 9):
+	elif not blocked and event is InputEventMouseMotion and dragging and (moved or event.position.distance_to(start) >= (CRANK_SLOP if winding else 9.0)):
 		moved = true
 		if winding:
-			var v := wheel_vector(event.position)
-			if v.length() < 250/zoom:
-				winding_valid = false
-				return
-			var angle := v.angle()
-			if winding_valid:
-				var travel := wrapf(angle-wheel_angle,-PI,PI)
-				winding_distance += travel
-				island.crank_angle += travel
-			winding_valid = true
-			wheel_angle = angle
-			while winding_distance >= TAU/6-0.00001:
-				winding_distance -= TAU/6
-				act("wind")
-			# A one-way ratchet slips on the return stroke.
-			winding_distance = maxf(0,winding_distance)
-			island.grabbed = true
-			if state.starting():
-				island.crank_angle = state.crank+(0.0 if state.brass>=state.cost(0) else winding_distance)
+			drag_crank(event.position)
 		else:
 			stop_flight()
 			yaw -= event.relative.x*0.008
