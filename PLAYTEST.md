@@ -2,6 +2,8 @@
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
+**Try the ratchet.** Before the first mill, turn the knob clockwise a little, back it up a quarter of a tooth, then tap the hub. The handle should take up the slack while the wheel holds still. Watch for any backward jump.
+
 **Check the first fitting.** Drag the first wheel onto the Gearmill, Brassworks and Skyport. Does releasing it feel as responsive as fitting the next upgrade? Watch for a pause when the last piece locks in.
 
 **Inspect the bridge clutch.** Return to Overview while a district is lifting, then zoom back toward the same gear pair. Does the moving wheel stay in phase through the camera change? Does its neighbor stay still?

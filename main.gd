@@ -1019,6 +1019,7 @@ func drag_crank(p: Vector2):
 	if absf(travel)>PI*0.5+0.0001 or is_zero_approx(travel): return
 	if playtest and started_at<0 and travel>0: started_at = Time.get_ticks_msec()
 	wind_feedback(state.turn_crank(travel))
+	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
@@ -1295,7 +1296,11 @@ func act(action, hand_fitted := false):
 			return
 		"wind":
 			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
-			if state.wind(): wind_feedback(1)
+			var slack: float = state.crank_slack
+			var contact: float = state.crank+slack
+			if state.wind():
+				if slack>0 and state.starting(): island.pawl_contact = contact
+				wind_feedback(1)
 			return
 		"shift":
 			shifts += 1

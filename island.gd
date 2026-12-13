@@ -18,6 +18,7 @@ var handle: Node3D
 var handwheel: Node3D
 var spring := preload("res://mainspring.gd").new()
 var crank_angle := 0.0
+var pawl_contact := -INF
 var kick := 0.0
 const GRIP := Vector3(0.735,0.25,0)
 var distribution: Node3D
@@ -1752,7 +1753,11 @@ func tick(delta, state, rewind_travel := 0.0):
 	crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
 	handle.rotation.y = -fmod(crank_angle,TAU)
 	spring.sample(state,delta,absf(crank_angle-state.crank)>0.001)
-	var correction: float = (crank_angle-state.crank)*2.0 if state.starting() else 0.0
+	# After a reverse drag the handle travels freely to the next tooth.
+	# Only the remaining part of a tap is still owed to the input shaft.
+	if crank_angle>=pawl_contact or not state.starting(): pawl_contact = -INF
+	var correction := 0.0
+	if state.starting(): correction = (maxf(crank_angle,pawl_contact)-state.crank)*2.0
 	var ratio := Transmission.ratio(state.drive)
 	var input: float = state.input_angle+correction+rewind_travel/ratio
 	motion = state.output_angle+correction*ratio+rewind_travel

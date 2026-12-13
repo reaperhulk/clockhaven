@@ -15,6 +15,34 @@ func check_alignment(angle: float, travel: float):
 	assert(absf(city.last_charge-travel/TAU)<0.00002)
 	assert(city.lamps.visible_instance_count==ceili(travel/game.state.CLICK-0.00001))
 
+# A tap after reversing must carry the handle back to contact before
+# advancing the wheel. Check each intermediate pose, including queued taps.
+func check_return(taps: int, fps: int):
+	var s = preload("res://kingdom.gd").new()
+	s.muted = true
+	game.state = s
+	var city = game.island
+	city.crank_angle = 0
+	game._process(0)
+	var forward: float = s.CLICK*0.4
+	var reverse: float = s.PAWL_PITCH*0.8
+	button(grip(0),true)
+	move(grip(forward))
+	move(grip(forward-reverse))
+	button(grip(forward-reverse),false)
+	check_alignment(forward-reverse,forward)
+	assert(is_equal_approx(s.crank_slack,reverse))
+	for i in taps: press(Vector3(0,0.24,4.34),"wind")
+	assert(s.brass==taps*2)
+	var previous := forward
+	for j in fps:
+		game._process(1.0/fps)
+		var angle: float = -city.handwheel.rotation.y
+		assert(angle>=previous-0.00002,"Ratchet drove the wheel backwards during take-up")
+		assert(absf(angle-maxf(forward,city.crank_angle))<0.00002)
+		previous = angle
+	assert(is_equal_approx(previous,taps*s.CLICK))
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -82,5 +110,7 @@ func run():
 	for i in 18: s.turn_crank(s.CLICK)
 	assert(s.reserve==s.CAPACITY and s.stroke==0 and s.input_angle==input)
 	assert(s.turn_crank(-TAU)==0 and s.brass==0)
+	for fps in [30,60,120]:
+		for taps in [1,2]: check_return(taps,fps)
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()
