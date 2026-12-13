@@ -75,8 +75,9 @@ func seat(id: int, radians: float) -> float:
 # A pawl holds the work through cancellation and refitting. The stop
 # stays below every cam change, so hand work never skips a stage.
 const HAND_LIMIT := 0.25
-const WINDLASS_RATIO := 12.0/36.0
-const DOME_RATIO := 12.0/36.0
+const Train = preload("res://drive_train.gd")
+const WINDLASS_RATIO := Train.ROOF_RATIO
+const DOME_RATIO := Train.ROOF_RATIO
 const DIAL_STOP := 0.5
 var prepared := [0.0,0.0,0.0,0.0,0.0]
 
@@ -244,7 +245,6 @@ const PAWL_PITCH := CLICK/2.0
 var crank_slack := 0.0
 var crank := 0.0
 var stroke := 0.0
-const Train = preload("res://drive_train.gd")
 const LOCAL = Train.LOCAL
 static var trains := [[Train.build(false,0),Train.build(false,1),Train.build(false,2)],
 	[Train.build(true,0),Train.build(true,1),Train.build(true,2)]]

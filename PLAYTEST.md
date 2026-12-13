@@ -1,6 +1,8 @@
-# Clockhaven 0.11.14 playtest
+# Clockhaven 0.11.15 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Roof drives.** At 25% of the Windmill or Orrery lift, face the copper shaft at the front of the district. Try pulling its small gear counterclockwise, reverse a little, then let go. Can you tell which part the motor picks up again? Compare the effort with turning the large teal ring clockwise. Which would you reach for first?
 
 **District drives.** Before the first Sunwheel lift reaches 25%, press **0** to disconnect. Orbit low and find the copper pinion below the platform. Turn the construction rim clockwise. Which parts move? Reconnect the motor and compare the larger ring under Tideforge later.
 

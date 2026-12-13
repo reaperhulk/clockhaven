@@ -99,6 +99,13 @@ func gallery():
 		game.zoom = 2.8
 		game.focus = drive.pinion.global_position
 		await shot("dock-%d"%id)
+	for id in [1,2]:
+		var pin: Node3D = game.island.districts.docks[id].find_child("RoofPinion",true,false)
+		game.focus = pin.global_position-Vector3.BACK*0.5
+		game.yaw = -0.45
+		game.pitch = 0.52
+		game.zoom = 3.6
+		await shot("roof-%d"%id)
 	game.free()
 
 func run():

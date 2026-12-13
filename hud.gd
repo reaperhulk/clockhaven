@@ -52,7 +52,7 @@ func target(p):
 
 func world_hit(p):
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
-	if not game.ledger and (game.on_gate(p) or game.on_dial_handle(p)): return "rim"
+	if not game.ledger and (game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.on_key(p): return "wind"
 	var s = game.state
@@ -878,6 +878,9 @@ func world():
 				help = "Release and pull again to reach 50%"
 			elif not s.couplings[k]:
 				help = "Pull the paddles   •   Refit gears to resume"
+		if game.region in [1,2] and s.projects[k]==2 and s.jobs.has(k+4) and s.progress(k+4)<s.HAND_LIMIT:
+			if not game.connected_drag and not game.turning_rim and game.over_roof_pinion(mouse):
+				help = "Roof gear unlocks at 25%   •   Turn the outer rim first"
 		if game.dial_ready() and not game.connected_drag:
 			var drive := "Clock"
 			var action := "Turn the teal roof"
@@ -909,6 +912,8 @@ func world():
 				help = "Orbit higher to see the cranks   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k]:
 				help = action+"   •   Refit gears to resume"
+			if game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
+				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"

@@ -12,6 +12,13 @@ var worst := 0.0
 func sample(p: Vector2, down: bool):
 	game._process(1.0/30)
 	var s = game.state
+	var dock: Node3D = game.island.districts.docks[1]
+	var pin := dock.find_child("RoofPinion",true,false) as Node3D
+	var post := dock.find_child("RoofArbor",true,false) as Node3D
+	assert(absf(angle_difference(post.rotation.y,s.shafts[0]))<0.00001)
+	var contact := 36*collar.rotation.y+12*pin.rotation.y
+	assert(absf(angle_difference(contact,PI))<0.0001)
+	assert(absf(angle_difference(pin.rotation.y,post.rotation.y+PI-PI/12))<0.00001)
 	assert(absf(angle_difference(collar.rotation.y,-s.shafts[0]/3))<0.0001)
 	if game.dial_ready():
 		var key := Vector3.BACK.rotated(Vector3.UP,game.windlass_key()*TAU/6)*1.06

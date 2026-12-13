@@ -218,6 +218,7 @@ var turning_rim := 0
 var rim_takeover := false
 var rim_budget := 0.0
 var turning_dial := false
+var turning_pinion := false
 var crank_row := 0
 var ratchet_slack := 0.0
 var pulling_paddle := false
@@ -270,7 +271,7 @@ func dial_height(travel := 0.0) -> float:
 	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
 	if region==4: return island.districts.outer.mast_height(tow_mast())-island.districts.outer.GRIP_DROP
-	return 1.535+0.325*dial_scale_at(travel) if region==5 else 2.17
+	return 1.535+0.325*dial_scale_at(travel) if region==5 else Districts.DOME_GRIP.y
 
 func crank_clear(row: int) -> bool:
 	var dock: Node3D = island.districts.docks[3]
@@ -326,7 +327,7 @@ func dial_arm(travel := 0.0) -> float:
 	if region==1: return Districts.WINDLASS_ARM
 	if region==4: return 2.43
 	# The folded corners of the 0.16-wide index lie on a 1.93 radius.
-	return lerpf(1.9283,1.91,dial_scale_at(travel)) if region==5 else 1.19
+	return lerpf(1.9283,1.91,dial_scale_at(travel)) if region==5 else Districts.DOME_GRIP.z
 
 func dial_radius() -> float:
 	return dial_arm()*island.districts.docks[region].scale.x*800.0/zoom
@@ -338,7 +339,30 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
 	return screen_point(island.districts.docks[region].to_global(dial_axis(travel,row)+arm))
 
+func pinion_radius() -> float:
+	var pitch := Districts.MILL_PITCH if region==1 else Districts.DOME_PITCH
+	return pitch*state.dial_ratio(region)*800.0/zoom
+
+func pinion_vector(p: Vector2) -> Vector2:
+	var wheel: Node3D = island.districts.roof_pins[region]
+	var top := wheel.to_global(Vector3.UP*(0.035 if region==1 else 0.053))
+	# The small wheel turns counterclockwise as the roof turns clockwise.
+	return (p-screen_point(top))/Vector2(1.0,-view_sine)
+
+func on_roof_pinion(p: Vector2) -> bool:
+	return region in [1,2] and dial_ready() and p.distance_to(dial_mark())>=10 and over_roof_pinion(p)
+
+func over_roof_pinion(p: Vector2) -> bool:
+	if region not in [1,2]: return false
+	var wheel: Node3D = island.districts.roof_pins[region]
+	if not wheel.is_visible_in_tree(): return false
+	# Leave the far side of the tower to the main dial and the camera.
+	if camera.basis.z.z<0: return false
+	var r := pinion_vector(p).length()/pinion_radius()
+	return r>0.23 and r<1.1
+
 func dial_vector(p: Vector2) -> Vector2:
+	if turning_pinion: return pinion_vector(p)
 	return (p-dial_center())/Vector2(1.0,view_sine)
 
 # The visible handle sits in front of the gearbox in some camera views.
@@ -443,7 +467,9 @@ func drag_rim(p: Vector2):
 		return
 	if turning_rim!=region or not (dial_ready() if turning_dial else rim_ready()): return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
-	if v.length()<(dial_radius()*0.3 if turning_dial else rim_radius()*0.45):
+	var minimum := dial_radius()*0.3 if turning_dial else rim_radius()*0.45
+	if turning_pinion: minimum = pinion_radius()*0.23
+	if v.length()<minimum:
 		ratchet_slack = 0.0
 		rim_valid = false
 		return
@@ -457,9 +483,10 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		if region==4 and not turning_dial and state.can_take_over(region):
+		if turning_pinion or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
+		if turning_pinion: delta *= state.dial_ratio(region)
 		var moved_by: float = state.turn_dial(delta,region) if turning_dial else state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			if turning_dial: rim_angle = dial_vector(p).angle()
@@ -615,6 +642,7 @@ func abort_drag():
 	turning_rim = 0
 	gate_start = -1
 	turning_dial = false
+	turning_pinion = false
 	crank_row = 0
 	ratchet_slack = 0.0
 	pulling_paddle = false
@@ -1461,6 +1489,8 @@ func _input(event):
 							dragging = false
 							return
 						var handle := on_dial_handle(start)
+						var pin := not handle and on_roof_pinion(start)
+						handle = handle or pin
 						if on_key(start) and not handle:
 							winding_hub = region
 							# The ring has no tap action. Follow subpixel motion
@@ -1474,6 +1504,7 @@ func _input(event):
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
 							turning_dial = dial
+							turning_pinion = pin
 							if region==3 and dial: crank_row = crank_at(start)
 							pulling_paddle = paddle
 							turning_rim = region

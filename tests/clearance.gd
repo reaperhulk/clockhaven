@@ -539,35 +539,35 @@ func check_carriages(city):
 		city.cranks.erase(id)
 	print("PASS: shared carriage meshes with independent lift transforms")
 
-# A spindle passes through the rotating roof. Bound every triangle
-# against the full swept annulus, including the inner edge of the bore.
+# Test separate swept annuli for the tooth roots, main plate and raised
+# crank. The lip supports the plate and the crank passes over the pinion.
 func check_dome(dock: Node3D):
 	var roof := dock.find_child("Dome",true,false) as Node3D
+	var pin := dock.find_child("RoofPinion",true,false) as Node3D
 	var frame := roof.global_transform.affine_inverse()
-	var low := INF
-	var high := -INF
-	var inner := INF
-	var outer := 0.0
-	for part in roof.get_children():
-		var faces: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
-		for v in faces:
-			low = minf(low,v.y)
-			high = maxf(high,v.y)
-		for i in range(0,faces.size(),3):
-			var span := bounds(faces.slice(i,i+3))
-			inner = minf(inner,span.x)
-			outer = maxf(outer,span.y)
-	assert(inner>0.47 and outer>1.08)
+	var vertices := layer_points(roof)
 	var gap := INF
-	for part in dock.find_children("*","MeshInstance3D",true,false):
-		if not part.is_visible_in_tree() or roof.is_ancestor_of(part) or part.mesh is QuadMesh: continue
-		var faces: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
-		for i in range(0,faces.size(),3):
-			var poly := cut(cut(faces.slice(i,i+3),high+0.003,true),low-0.003,false)
+	for slab in [Vector2(1.941,1.949),Vector2(1.949,2.08),Vector2(2.08,2.28)]:
+		var inner := INF
+		var outer := 0.0
+		for i in range(0,vertices.size(),3):
+			var poly := cut(cut(vertices.slice(i,i+3),slab.y-0.0001,true),slab.x+0.0001,false)
 			if poly.is_empty(): continue
 			var span := bounds(poly)
-			gap = minf(gap,maxf(inner-span.y,span.x-outer))
-	print("Dome sweep ",inner," to ",outer," | radial gap ",gap)
+			inner = minf(inner,span.x)
+			outer = maxf(outer,span.y)
+		assert(inner>0.47 and outer>1.08)
+		for part in dock.find_children("*","MeshInstance3D",true,false):
+			if not part.is_visible_in_tree() or roof.is_ancestor_of(part) or part.mesh is QuadMesh: continue
+			# The involute contact below the handle is tested tooth by tooth.
+			if pin.is_ancestor_of(part) and slab.y<2.1: continue
+			var faces: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
+			for i in range(0,faces.size(),3):
+				var poly := cut(cut(faces.slice(i,i+3),slab.y-0.0001,true),slab.x+0.0001,false)
+				if poly.is_empty(): continue
+				var span := bounds(poly)
+				gap = minf(gap,maxf(inner-span.y,span.x-outer))
+		print("Dome sweep ",slab," | ",inner," to ",outer," | gap ",gap)
 	assert(gap>0.025 and is_finite(gap))
 
 # Clip the roof and both flues to each rotor's occupied height. The
@@ -605,6 +605,7 @@ func run():
 		for wheel in socket.wheels: wheel.get_child(0).show()
 	var s = game.state
 	check_windmill(game.island.districts)
+	for id in [1,2]: check_roof_lift(game.island.districts,id)
 	check_harbor(game.island.districts)
 	check_carriages(game.island)
 	check_lamps(game.island)
@@ -705,3 +706,53 @@ func check_dock_drive(map, region: int):
 			var poly := cut(cut(tri,end.y-0.195,true),0.035,false)
 			if not poly.is_empty(): assert(bounds(poly).x>0.105,str(region," shaft interference ",poly))
 	assert(start_contact and end_contact)
+
+# Both roof trains telescope out of the near bay. Check the entire
+# corridor occupied by the pinion from the first radial stroke onward.
+func check_roof_lift(map, id: int):
+	var dock: Node3D = map.docks[id]
+	var pin := dock.find_child("RoofPinion",true,false) as Node3D
+	var axle := dock.find_child("RoofArbor",true,false) as Node3D
+	var rim := dock.find_child("Windlass" if id==1 else "Dome",true,false) as Node3D
+	var layers: Array = map.lifts[id]
+	for layer in layers: layer[1].sample(1.0)
+	var reach := 0.0
+	var bottom := INF
+	for v in layer_points(pin):
+		reach = maxf(reach,Vector2(v.x,v.z).length())
+		bottom = minf(bottom,v.y)
+	var top := 0.0
+	for v in layer_points(axle): top = maxf(top,v.y)
+	var gap := INF
+	for v in layer_points(layers[0][0]):
+		if v.z>0 and v.y>0: gap = minf(gap,absf(v.x)-reach)
+	assert(gap>0.03 and is_finite(gap),str(gap))
+	var target: float = (map.MILL_PITCH if id==1 else map.DOME_PITCH)*4.0/3
+	var layer: Array = layers[2 if id==1 else 1]
+	var cam = layer[1]
+	# The involute check covers the teeth. Bound the fully rotating
+	# handles above them against the maximum tip radius beneath.
+	var face := 0.035 if id==1 else 0.053
+	var plane: float = 0 if id==1 else map.DOME_Y
+	var grip_gap := INF
+	var points := layer_points(rim)
+	for i in range(0,points.size(),3):
+		var tri := points.slice(i,i+3)
+		if maxf(tri[0].y,maxf(tri[1].y,tri[2].y))<=plane+face+0.0001: continue
+		if bounds(tri).y+reach<=target: continue
+		grip_gap = minf(grip_gap,minf(tri[0].y,minf(tri[1].y,tri[2].y))-plane-face)
+	assert(grip_gap>0.009 and is_finite(grip_gap),str(grip_gap))
+	var samples := 0
+	for i in 301:
+		cam.sample(i/300.0)
+		var active := pin.get_parent_node_3d()
+		while active!=layer[0] and active.visible: active = active.get_parent_node_3d()
+		if active!=layer[0]: continue
+		var scale_x := pin.global_basis.x.length()
+		var center := rim.to_global(Vector3.ZERO if id==1 else Vector3.UP*map.DOME_Y)
+		var delta := pin.global_position-center
+		assert(absf(delta.y)<0.00001 and absf(delta.length()-target*scale_x)<0.00001)
+		assert(pin.to_global(Vector3.UP*bottom).distance_to(axle.to_global(Vector3.UP*top))<0.00001)
+		samples += 1
+	assert(samples>150)
+	print("Roof drive ",id," | ",samples," seated poses | terrace clearance ",gap," | grip ",grip_gap)

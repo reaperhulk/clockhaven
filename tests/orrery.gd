@@ -6,6 +6,7 @@ var cursor
 var roof: Node3D
 var frame := 0
 var target: Vector2
+var handle: Vector3
 
 func near(actual: float, expected: float):
 	assert(absf(wrapf(actual-expected,-PI,PI))<0.00005)
@@ -13,13 +14,20 @@ func near(actual: float, expected: float):
 func check_motion():
 	var s = game.state
 	var shaft: float = s.shafts[1]
+	var dock: Node3D = game.island.districts.docks[2]
+	var pin := dock.find_child("RoofPinion",true,false) as Node3D
+	var post := dock.find_child("RoofArbor",true,false) as Node3D
+	assert(absf(angle_difference(post.rotation.y,s.shafts[1]))<0.00001)
+	var contact := 36*roof.rotation.y+12*pin.rotation.y
+	assert(absf(angle_difference(contact,PI))<0.0001)
+	assert(absf(angle_difference(pin.rotation.y,post.rotation.y+PI-PI/12))<0.00001)
 	near(roof.rotation.y,-shaft/3.0)
 	for dial in game.island.clocks:
 		near(dial.minute.rotation.y,PI-dial.EPOCH-shaft/3.0)
 		near(dial.hour.rotation.y,PI-(dial.EPOCH+shaft/3.0)/12)
 		near(dial.wheels[0].rotation.y,-shaft/3.0)
 	if game.region!=2: return
-	var mark: Vector2 = game.screen_point(roof.to_global(Vector3(0,2.17,1.19)))
+	var mark: Vector2 = game.screen_point(roof.to_global(handle))
 	assert(mark.distance_to(game.dial_mark())<0.02)
 	if game.dial_ready():
 		assert(game.on_dial(mark))
@@ -62,6 +70,13 @@ func run():
 	settle()
 	assert(is_equal_approx(game.zoom,13.0))
 	roof = game.find_child("Dome",true,false)
+	# Locate the top of the actual projecting grip in the casting.
+	var casting := roof.get_child(0) as MeshInstance3D
+	var tips := PackedVector3Array()
+	for v in casting.transform*casting.mesh.get_faces():
+		if v.z>1.1 and v.y>2.16 and not tips.has(v): tips.append(v)
+	assert(tips.size()==4)
+	for tip in tips: handle += tip/4
 	s.brass = 0
 	drag(line.origin,line.ports[0])
 	assert(s.order==2 and s.turn_rim(2,8)==6.5)
