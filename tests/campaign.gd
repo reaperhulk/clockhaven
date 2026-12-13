@@ -103,7 +103,63 @@ func orders():
 	a.rewind()
 	assert(a.work_factor()<1 and not a.order and not a.turns[0][1])
 
+func staged_lift(region: int, step: int, mode: int) -> float:
+	var s := State.new()
+	s.levels = [3,2,0,0] if region==1 else ([3,2,1,0] if region==2 else [3,2,3,1])
+	s.projects = [3,3,4,4,0] if region==5 else [0,0,0,0,0]
+	s.projects[region-1] = step
+	s.brass = 1000000
+	var first := 1 if s.hoist_speed(region,1)>s.hoist_speed(region,2) else 2
+	var id := region+3
+	assert(s.invest(region,step,mode if mode else first))
+	var ticks := 0
+	var changed := false
+	while s.jobs.has(id):
+		s.advance(1.0/60)
+		ticks += 1
+		assert(ticks<120*60)
+		if s.phase_index(id)==1 and not changed:
+			changed = true
+			var spec: Array = s.LIFTS[region-1][step]
+			assert(absf(s.progress(id)-spec[2])<0.01)
+			assert(s.hoist_speed(region,3-first)>s.hoist_speed(region,first))
+			if not mode:
+				var angle: float = s.shafts[region-1]
+				var balance := s.brass
+				assert(s.fit(region,3-first))
+				assert(s.shafts[region-1]==angle and s.brass==balance)
+	assert(changed)
+	return float(ticks)/60
+
+func cam_tests():
+	for pair in [[1,2],[2,1],[3,2],[5,1],[5,3]]:
+		var fixed := minf(staged_lift(pair[0],pair[1],1),staged_lift(pair[0],pair[1],2))
+		var active := staged_lift(pair[0],pair[1],0)
+		print(State.PROJECTS[pair[0]-1][pair[1]]," | best fixed %.2f | shifting %.2f" % [fixed,active])
+		assert(active<fixed)
+	var a := State.new()
+	var b := State.new()
+	for s in [a,b]:
+		s.levels = [3,2,3,1]
+		s.projects = [2,1,2,0,0]
+		s.brass = 20000
+		for i in [1,2,3]: assert(s.invest(i,s.projects[i-1],1))
+		s.wind()
+		s.advance(1.1)
+		assert(s.uncouple(2))
+	a.advance(18)
+	for i in 1080: b.advance(1.0/60)
+	for s in [a,b]:
+		assert(s.fit(2,2))
+		s.shift(true)
+	a.advance(150)
+	for i in 4500: b.advance(1.0/30)
+	assert(a.jobs.is_empty() and a.projects==[3,2,3,0,0] and b.projects==a.projects)
+	assert(absf(a.brass-b.brass)<1e-6 and absf(a.speed-b.speed)<1e-7)
+	for i in 3: assert(absf(a.shafts[i]-b.shafts[i])<1e-6)
+
 func _initialize():
+	cam_tests()
 	orders()
 	var repeated := State.new()
 	for j in 1000: repeated.wind()

@@ -8,7 +8,7 @@ The first era targets roughly fifteen minutes of active play. That is a design t
 | --- | --- | --- |
 | Winding bench | Turn the crank and fit the loose gear | The first six notches fund a mill. Later strokes supply a capped burst of torque. |
 | Central plate | Choose workshop upgrades or save for the next district | Brass buys permanent capacity for this era. Upgrade prices generally rise by 1.85× while marginal production depends on shared load. Check the Book for net rates. |
-| Sunwheel | Fit a local ratio and decide when to shift | Light terraces favor speed. The windmill favors reduction on the direct route and doubles spring charge per stroke. |
+| Sunwheel | Fit a local ratio and decide when to shift | Light terraces favor speed. The tower favors reduction and the sails favor overdrive on the direct route. Finishing the windmill doubles spring charge per stroke. |
 | Starwatch | Upgrade the Skyport or finish the orrery | Skyport levels increase output and load. Starwatch adds yield and unlocks the Bell with Skyport level three. |
 | Bell and branches | Rewind early, fund trade, add torque or run both branches | Cloudspire raises brass per turn. Tideforge adds 3 N·m per stage and a smaller yield bonus. Running lifts together increases reflected drag. |
 | Meridian | Complete four lifts and decide when to reset | A Bell reset earns +0.5 permanent production multiplier. Finishing Meridian earns +2 total and one sun. Future jobs require their base angle divided by the square root of (1 + 0.5 × suns). |
@@ -24,8 +24,20 @@ With no further winding after the opening, the first two saving periods fell fro
 | Direct | 15:02 |
 | Extra workshop investment, Cloudspire first | 14:37 |
 | No assistance after starting | 15:46 |
-| Regular spring assistance | 13:58 |
+| Regular spring assistance | 13:57 |
 | Continuous winding at 5 Hz / 60 Hz | 13:43 / 13:41 |
-| Pointer route with disconnections | 15:16 |
+| Pointer route with disconnections | 15:14 |
 
 Reproduce with `tests/campaign.gd` and `tests/route.gd`. The scripts skip human reading time and camera travel. They measure selected strategies, not an optimal solution or a promised human completion time. The next useful human observations are whether the player can predict the effect of reconnecting a heavy load and whether a planned purchase feels safe to leave unattended.
+
+## What does a timely shift earn?
+
+These isolated lifts start from rest with the spring empty. For each row, `tests/campaign.gd` runs both fixed ratios and a third run that switches to the faster pair at the load change. All three use identical workshop levels and advance at 60 Hz. A player can earn a few seconds by attending to the machine while an unattended lift still finishes.
+
+| Project | Best fixed pair (seconds) | Shift at load change (seconds) |
+| --- | ---: | ---: |
+| Windmill | 20.93 | 18.25 |
+| Observatory | 24.57 | 22.12 |
+| Tidal wheel | 30.57 | 26.52 |
+| Zodiac dial | 34.00 | 29.28 |
+| Eternal Sun | 43.57 | 37.88 |

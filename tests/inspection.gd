@@ -107,6 +107,25 @@ func run():
 	game.hud.queue_redraw()
 	await capture("quote")
 	game.abort_drag()
+	s.brass = 50
+	s.levels = [2,0,0,0]
+	game.island.populate(s)
+	game.act("home")
+	game._process(1)
+	assert(game.island.mounts[1][0].visible and not game.island.feeds[1][0].visible)
+	game.placing = true
+	game.island.loose.show()
+	game.update_drag(game.screen_point(game.mount_point(1)))
+	assert(game.island.loose.position.is_equal_approx(s.PLOTS[1]+Vector3.UP*0.7))
+	await capture("brassworks-fit")
+	game.abort_drag()
+	game.act(1)
+	game.flight.custom_step(5)
+	game._process(1.1)
+	assert(game.island.mounts[1][1].visible)
+	await capture("brassworks-shaft")
+	game._process(24)
+	assert(not game.island.mounts[1][0].visible and game.island.feeds[1][0].visible)
 	s.brass = 0
 	s.levels = [3,1,0,0]
 	game.island.populate(s)
@@ -134,6 +153,21 @@ func run():
 		step += 1
 		if step>=3: await capture("lift-%d" % slot)
 	game._process(80)
+	game.build_project(1,1)
+	game._process(60)
+	game.act("hand")
+	game.build_project(2,1)
+	var sails = game.island.districts.docks[1].find_child("Sails",true,false)
+	game._process(5)
+	assert(not sails.is_visible_in_tree() and s.phase_index(4)==0)
+	await capture("windmill-tower")
+	while s.jobs.has(4) and not s.phase_index(4): game._process(0.1)
+	assert(s.phase_index(4)==1)
+	game.build_project(2,2)
+	while s.progress(4)<0.92: game._process(0.05)
+	assert(s.jobs.has(4) and sails.is_visible_in_tree())
+	await capture("windmill-sails")
+	game._process(60)
 	s.levels = [5,5,5,1]
 	s.projects = [3,2,2,3,0]
 	s.couplings = [1,2,1,2,0]

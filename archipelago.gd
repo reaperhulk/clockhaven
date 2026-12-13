@@ -16,6 +16,7 @@ const EAST = 2
 const CROWN = 4
 var stage := -1
 const OUTER = [Vector3(-11.36,0.64,5.54),Vector3(11.36,0.64,5.54),Vector3(0,0.64,-12.64)]
+const State = preload("res://kingdom.gd")
 const Assembly = preload("res://assembly.gd")
 var lifts := {}
 var docks := {}
@@ -115,11 +116,25 @@ func tier(dock, region):
 	lifts[region].append([layer,Assembly.new()])
 	return layer
 
+# Attach each operation to the same cam that changes simulated resistance.
+func operation(parent, index: int, pivot: Vector3, closed: Vector3, start := 0.0, end := 1.0):
+	var root = city.group(parent,pivot)
+	root.set_meta("operation",[index,closed,start,end])
+	return root
+
 func configure_lifts(region):
-	for part in lifts[region]:
+	for j in lifts[region].size():
+		var part = lifts[region][j]
+		var spec: Array = State.LIFTS[region-1][j]
 		var nodes = part[0].get_children()
 		for i in nodes.size():
 			var node = nodes[i]
+			if node.has_meta("operation"):
+				var op: Array = node.get_meta("operation")
+				var a: float = 0.0 if op[0]==0 else spec[2]
+				var b: float = spec[2] if op[0]==0 else 1.0
+				part[1].stroke(node,lerpf(a,b,op[2]),lerpf(a,b,op[3]),op[1])
+				continue
 			var start := minf(0.66,maxf(0.0,node.position.y)*0.105+0.28*i/nodes.size())
 			part[1].add(node,start,minf(1.0,start+0.37),clampf(node.position.y+0.15,0.3,1.45))
 
@@ -230,13 +245,27 @@ func platform(base, side, region):
 	for i in range(1,16,2):
 		var p: Vector3 = city.ring_point(TAU*i/16,1.62)
 		p.y = 0.44+0.15*(i%3)+maxf(0,-p.z)*0.56
-		city.spire(dock,p,0.38+0.17*(i%3),0.18)
+		if side < 0:
+			city.spire(dock,p,0.38+0.17*(i%3),0.18)
+		else:
+			var lantern = operation(dock,0,p,Vector3(1,0,1),i*0.035,0.46+i*0.035)
+			city.spire(lantern,Vector3.ZERO,0.38+0.17*(i%3),0.18)
+			city.drum(lantern,UP*(0.56+0.17*(i%3)),0.165,0.11,AZURE,-1,8)
+	if side>0:
+		dock = operation(dock,1,Vector3.ZERO,Vector3(1,0,1))
 	city.drum(dock,UP*0.97,0.98,1.93,SLATE,0.68,10)
 	for y in [1.25,1.83,2.0]:
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
 	for i in 10:
 		var p: Vector3 = city.ring_point(i*TAU/10,0.77,1.54)
 		city.drum(dock,p,0.054,0.46,LIGHT,-1,6)
+	if side>0:
+		for i in 12:
+			var rib = city.group(dock,Vector3.ZERO)
+			rib.rotation.y = TAU*i/12
+			city.box(rib,Vector3(0,2.14,0.62),Vector3(0.06,0.07,0.65),GOLD)
+		city.drum(dock,UP*2.13,0.92,0.25,TEAL,0.48,24)
+		city.drum(dock,UP*2.28,0.45,0.09,GOLD,-1,24)
 	dock = tier(base,region)
 	if side < 0:
 		dock.rotation.y = 0.60
@@ -245,14 +274,25 @@ func platform(base, side, region):
 		orrery(dock)
 
 func windmill(dock):
-	city.drum(dock,UP*2.7,0.68,1.5,"d4a86b",0.43,10)
-	city.drum(dock,UP*3.92,0.74,1.25,RED,0.035,10)
-	city.drum(dock,UP*4.58,0.06,0.56,GOLD)
-	glow(dock,Vector3(0,3.94,1.04),2.6,"ffab36")
-	city.drum(dock,Vector3(0,3.94,0.49),0.125,0.96,GOLD).rotation.x = PI/2
-	var hub = city.group(dock,Vector3(0,3.94,0.94))
+	var tower = operation(dock,0,UP*2.01,Vector3(1,0,1))
+	city.drum(tower,UP*0.72,0.68,1.44,"d4a86b",0.43,16)
+	for i in 12:
+		var beam = city.group(tower,Vector3.ZERO)
+		beam.rotation.y = i*TAU/12
+		city.box(beam,Vector3(0,0.72,0.55),Vector3(0.056,1.46,0.056),city.BRONZE).rotation.x = -0.17
+		if i%2:
+			city.box(beam,Vector3(0,0.76,0.55),Vector3(0.145,0.42,0.065),LIGHT).rotation.x = -0.17
+	for y in [0.10,0.44,1.04,1.36]:
+		city.drum(tower,UP*y,0.72-0.17*y,0.065,city.BRONZE,-1,24)
+	city.drum(tower,UP*1.91,0.74,1.25,RED,0.035,12)
+	city.drum(tower,UP*2.57,0.06,0.56,GOLD)
+	var drive = operation(dock,1,UP*4.13,Vector3(1,1,0),0.0,0.29)
+	city.drum(drive,Vector3(0,0,0.49),0.125,0.96,GOLD).rotation.x = PI/2
+	var hub = operation(dock,1,Vector3(0,4.13,0.94),Vector3(0,1,0),0.23,1.0)
+	glow(hub,UP*0.1,2.6,"ffab36")
 	hub.rotation.x = PI/2
 	var rotor = spin(hub,Vector3.ZERO,UP,-1.0)
+	rotor.name = "Sails"
 	var sails := Metal.new()
 	sails.rim(0.49,18,0.12,city.BRASS)
 	sails.ring(0.015,0.24,0.08,0.14,city.COPPER)

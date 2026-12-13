@@ -16,6 +16,7 @@ var crank_angle := 0.0
 var grabbed := false
 var distribution: Node3D
 var feeds := []
+var mounts := {}
 var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
@@ -220,7 +221,7 @@ var roof: Node3D
 
 # Each feed turns with the central output. Bearing housings hide the
 # bevel drive at the tower and the right-angle takeoff at the rim.
-func add_feed(source: Vector3, end: Vector3, region: int):
+func add_feed(source: Vector3, end: Vector3, region: int, site := -1, delay := 0.0):
 	var axle := group(deck,source)
 	axle.set_meta("joint",true)
 	var frame := Basis.looking_at(end-source,UP,true)
@@ -237,7 +238,60 @@ func add_feed(source: Vector3, end: Vector3, region: int):
 	var shell := m.attach(axle,metal)
 	shell.position.z = length/2
 	shell.rotation.x = PI/2
-	feeds.append([axle,frame,region])
+	feeds.append([axle,frame,region,site,delay,end])
+
+# Unbuilt workshops have an open bearing. The dropped copper gear
+# seats there and spins up as the telescoping drive reaches the arbor.
+func make_bearing(i: int, center: Vector3):
+	var bed := group(deck,center)
+	bed.set_meta("joint",true)
+	drum(bed,UP*0.065,1.14,0.13,BRONZE,-1,24)
+	drum(bed,UP*0.14,1.05,0.06,DARK,-1,32)
+	var m := Metalwork.new()
+	m.ring(0.57,0.64,0.18,0.099,BRASS)
+	m.ring(0.96,1.02,0.16,0.07,EDGE)
+	for j in 32:
+		m.bar(j*TAU/32,0.7 if j%4==0 else 0.82,0.94,0.04,0.18,0.036,BRASS)
+	m.attach(bed,metal)
+	drum(bed,UP*0.21,0.057,0.12,GOLD,-1,12)
+	Batch.bake(bed)
+	var insert := group(bed,UP*0.28)
+	insert.set_meta("joint",true)
+	gear(insert,Vector3.ZERO,0.46,16,false,0,0,COPPER)
+	mounts[i] = [bed,insert]
+
+func update_bearings(state):
+	for i in mounts:
+		var bed: Node3D = mounts[i][0]
+		var insert: Node3D = mounts[i][1]
+		var active: bool = state.jobs.has(i) and not state.levels[i]
+		var t: float = state.progress(i) if active else 0
+		bed.visible = not state.levels[i] and (state.available(i) or active) and t<0.24
+		if not bed.visible: continue
+		bed.position.y = -0.53*smoothstep(0.16,0.24,t)
+		insert.visible = active
+		insert.position.y = 0.28+0.42*(1.0-smoothstep(0.0,0.055,t))
+		insert.rotation.y = -maxf(0,t-0.09)*state.jobs[i].angle if active else 0.0
+
+func drive_feeds(state):
+	for feed in feeds:
+		var shaft: Node3D = feed[0]
+		var region: int = feed[2]
+		var site: int = feed[3]
+		var extent := 1.0
+		if region:
+			if not state.region_open(region): extent = 0
+			elif districts.deploying.has(region):
+				extent = smoothstep(0,0.65,motion-districts.deploying[region])
+		elif not state.levels[site]:
+			extent = 0.0
+			if state.jobs.has(site):
+				var t: float = state.progress(site)
+				var start: float = feed[4]
+				extent = smoothstep(start,start+0.09,t)
+		shaft.visible = extent>0.001
+		if shaft.visible:
+			shaft.basis = feed[1]*Basis(Vector3.BACK,fmod(motion,TAU))*Basis.from_scale(Vector3(1,1,extent))
 
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
@@ -316,9 +370,8 @@ func terrain():
 	for i in 4:
 		var terminal: Vector3 = (Transmission.PLOTS[i] if i<3 else paths[0])+UP*0.19
 		var bearing := (terminal-core).normalized()
-		add_feed(core+bearing*1.64,terminal-bearing*0.86,0)
-		drum(deck,terminal-UP*0.09,0.44,0.19,BRONZE,-1,16)
-		drum(deck,terminal+UP*0.02,0.31,0.06,GOLD,-1,16)
+		add_feed(core+bearing*1.64,terminal-bearing*0.86,0,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
+		if i in [1,2]: make_bearing(i,terminal.slide(UP))
 	for i in 5:
 		var point: Vector3 = paths[i]
 		point.y = 0.19
@@ -459,14 +512,9 @@ func workshop(i, level, pos):
 				drum(root,ring_point(j*TAU/12,1.54,5.46),0.071,0.36,LIT,0,6)
 			race_gear(root,UP*5.51,1.79,44,18.0/44,BRASS)
 		return
+	if not level: return
 	drum(root,UP*0.11,1.43,0.22,BRONZE,-1,12)
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
-	if not level:
-		drum(root,UP*0.31,1.13,0.04,DARK,-1,12)
-		gear(root,UP*0.44,0.95,26,false,18.0/26,0,STEEL)
-		for j in 8:
-			drum(root,ring_point(j*PI/4,1.19,0.37),0.076,0.14,GOLD)
-		return
 	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
 	root.rotation.y = 0.32 if i == 0 else -0.34
 	var h = 1.18 + level*0.16
@@ -542,7 +590,8 @@ func carriage(id: int) -> Node3D:
 func sample_builds(state):
 	for id in rising.keys():
 		var t: float = state.progress(id)
-		rising[id].sample(t)
+		var fitting: bool = id in [1,2] and not state.levels[id]
+		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
 		if id == 2 and state.levels[2]:
@@ -577,6 +626,7 @@ func sample_builds(state):
 		var cap := smoothstep(0.12,0.97,state.progress(3))
 		roof.position.y = -2.62*(1.0-cap)
 		roof.rotation.y = -PI*(1.0-cap)
+	update_bearings(state)
 	districts.sample_builds(state)
 	for id in cranks.keys():
 		if not state.jobs.has(id):
@@ -687,9 +737,7 @@ func tick(delta, state):
 		motion = state.output_angle+correction*Transmission.ratio(state.drive)
 		turn_shafts(input,motion,state.drive)
 	distribution.rotation.y = fmod(motion*18.0/144,TAU)
-	for feed in feeds:
-		feed[0].visible = not feed[2] or state.region_open(feed[2])
-		if feed[0].visible: feed[0].basis = feed[1]*Basis(Vector3.BACK,fmod(motion,TAU))
+	drive_feeds(state)
 	districts.tick(motion,state)
 	for g in gears:
 		var angle: float = input if g[3] and delta >= 0 else motion

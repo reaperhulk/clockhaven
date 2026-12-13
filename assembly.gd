@@ -5,11 +5,22 @@ extends RefCounted
 # samples the same motion at a different angle.
 var parts := []
 var expanding := []
+var strokes := []
+
+# Each extent is in local coordinates. A drum telescopes vertically,
+# a shaft extends along its axis, and a rotor unfolds in its own plane.
+func stroke(node: Node3D, start: float, end: float, closed: Vector3):
+	strokes.append([node,start,end,node.scale,closed])
 
 func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, installed := false):
 	parts.append([node,node.position,node.rotation.y,start,end,drop,twist,node.scale,installed])
 
 func sample(travel: float):
+	for step in strokes:
+		var node: Node3D = step[0]
+		var t := smoothstep(step[1],step[2],travel)
+		node.visible = t>0
+		node.scale = step[3]*step[4].lerp(Vector3.ONE,maxf(t,0.001))
 	# Keep the bottom of every telescoping wall fixed to the foundation.
 	for wall in expanding:
 		var node: Node3D = wall[0]

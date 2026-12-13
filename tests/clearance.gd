@@ -1,0 +1,87 @@
+extends SceneTree
+## In rotor space, clip the other triangles against the axial slab
+## occupied by the turning mesh. Check their projected distance from
+## the axis against the full swept disc, including between frames.
+const BEARING_RADIUS = 0.26
+const AXIAL_MARGIN = 0.01
+const RADIAL_MARGIN = 0.05
+
+func _initialize():
+	call_deferred("run")
+
+func cut(poly: PackedVector3Array, plane: float, upper: bool) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	if poly.is_empty(): return result
+	var a := poly[-1]
+	for b in poly:
+		var prev := a.y<=plane if upper else a.y>=plane
+		var inside := b.y<=plane if upper else b.y>=plane
+		if prev != inside: result.append(a.lerp(b,(plane-a.y)/(b.y-a.y)))
+		if inside: result.append(b)
+		a = b
+	return result
+
+func bounds(poly: PackedVector3Array) -> Vector2:
+	var lo := INF
+	var hi := 0.0
+	var flat := PackedVector2Array()
+	for p in poly: flat.append(Vector2(p.x,p.z))
+	if flat.size()>=3 and Geometry2D.is_point_in_polygon(Vector2.ZERO,flat):
+		lo = 0
+	var a := flat[-1]
+	for v in poly:
+		var b := Vector2(v.x,v.z)
+		var edge := b-a
+		var t := clampf(-a.dot(edge)/edge.length_squared(),0,1) if edge.length_squared()>1e-12 else 0.0
+		lo = minf(lo,(a+edge*t).length())
+		hi = maxf(hi,a.length())
+		a = b
+	return Vector2(lo,hi)
+
+func probe(dock,rotor) -> float:
+	var outer := 0.0
+	var height := 0.0
+	var frame: Transform3D = rotor.global_transform.affine_inverse()
+	for item in rotor.find_children("*","MeshInstance3D",true,false):
+		if item.mesh is QuadMesh: continue
+		for point in (frame*item.global_transform)*item.mesh.get_faces():
+			outer = maxf(outer,Vector2(point.x,point.z).length())
+			height = maxf(height,absf(point.y))
+	var clearance := INF
+	var obstacle := ""
+	for item in dock.find_children("*","MeshInstance3D",true,false):
+		if not item.is_visible_in_tree() or rotor.is_ancestor_of(item) or item.mesh is QuadMesh: continue
+		var vertices: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
+		for i in range(0,vertices.size(),3):
+			var poly := cut(cut(vertices.slice(i,i+3),height+AXIAL_MARGIN,true),-height-AXIAL_MARGIN,false)
+			if poly.is_empty(): continue
+			var span := bounds(poly)
+			if span.y<BEARING_RADIUS: continue
+			if span.x-outer<clearance:
+				clearance = span.x-outer
+				obstacle = str(item.get_path()," ",poly)
+	print(rotor.name," radius %.4f | clearance %.4f" % [outer,clearance])
+	if clearance<RADIAL_MARGIN: printerr("Interference at ",obstacle)
+	assert(outer>1 and height>0)
+	return clearance
+
+func run():
+	var game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.levels = [5,5,5,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	game.island.populate(s)
+	game._process(3)
+	var map = game.island.districts
+	for pair in [[1,"Sails"],[3,"Paddles"]]:
+		var dock = map.docks[pair[0]]
+		var rotor = dock.find_child(pair[1],true,false)
+		assert(rotor and rotor.is_visible_in_tree())
+		var gap := probe(dock,rotor)
+		assert(gap>=RADIAL_MARGIN and is_finite(gap))
+	print("PASS: swept windmill and waterwheel clearance")
+	quit()

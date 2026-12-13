@@ -229,7 +229,11 @@ func update_drag(p: Vector2):
 			if projected != null:
 				line.preview = line.origin+(projected-line.origin).limit_length(6.0)
 	if placing:
-		island.loose.position = camera.project_position(p,23.0)
+		var site := mount_at(p)
+		if site in [1,2] and not state.levels[site]:
+			island.loose.position = state.PLOTS[site]+Vector3.UP*0.70
+		else:
+			island.loose.position = camera.project_position(p,23.0)
 
 var moved := false
 
@@ -428,7 +432,10 @@ func _process(delta):
 		return
 	var before := state.jobs.keys()
 	var planned := state.order
+	var phase := state.phase_index(region+3)
 	state.advance(delta)
+	if region and phase==0 and state.phase_index(region+3)==1:
+		chime(523,0.45)
 	if planned and not state.order:
 		before.append(planned+3)
 		hud.notify("Funded   •   "+state.REGIONS[planned]+" engaged")

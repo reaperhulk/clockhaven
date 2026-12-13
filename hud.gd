@@ -105,8 +105,25 @@ func fittings(s):
 		panel(x,y,142,54,INK,tint,12)
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var speed: float = s.hoist_speed(region,i+1)
-		var left: float = s.jobs[region+3].left if s.jobs.has(region+3) else s.LIFTS[region-1][s.projects[region-1]][0]*s.work_factor()
+		var left: float = s.phase_travel(region)
 		label(x,y+41,"%.1f rpm  ·  ~%ds" % [speed*60/TAU,ceili(left/speed)],14,WHITE,false,142)
+
+func stages(s, region: int):
+	var id := region+3
+	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
+	if spec.size()<3 or (s.jobs.has(id) and not s.changing_load(id)): return
+	var current: int = s.phase_index(id)
+	var progress: float = s.progress(id) if s.jobs.has(id) else 0.0
+	panel(23,107,301,101,INK,EDGE,16)
+	for j in 2:
+		var tint := MINT if j==current else FAINT
+		var weight := "Heavy lift" if spec[1+2*j]>10 else "Light lift"
+		var y := 136+43*j
+		label(43,y,str(j+1)+"   "+spec[4+j],16,tint)
+		label(214,y,"Done" if j<current else weight,14,tint,false,95)
+		draw_rect(Rect2(43,y+10,260,4),EDGE)
+		var fraction := inverse_lerp(0.0,spec[2],progress) if j==0 else inverse_lerp(spec[2],1.0,progress)
+		draw_rect(Rect2(43,y+10,260*clampf(fraction,0,1),4),MINT)
 
 func world():
 	var s = game.state
@@ -138,6 +155,7 @@ func world():
 				if s.available(i) and s.brass>=s.cost(i):
 					ready = true
 					if game.placing and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
+				if game.placing and game.mount_at(game.pointer)==i: continue
 				if s.jobs.has(i):
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
@@ -146,7 +164,7 @@ func world():
 				elif s.available(i):
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
-					var h := 0.22 if not s.levels[i] else 2.8
+					var h := 1.16 if not s.levels[i] else 2.8
 					if i==0 and s.levels[0]: h *= game.island.sites[0].scale.x
 					if i==3: h = 4.8
 					pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i))
@@ -159,7 +177,9 @@ func world():
 				ring(game.screen_point(game.bench_source()),maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 		elif not s.complete(game.region):
 			fittings(s)
-	if timer > 0:
+	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
+		stages(s,game.region)
+	if timer > 0 and not (game.region and s.changing_load(game.region+3)):
 		panel(435,104,410,40,INK,GOLD,17)
 		label(435,130,message,17,GOLD,false,410)
 	panel(24,713,1232,63,Color("0b2030f5"),EDGE,19)
@@ -198,7 +218,11 @@ func world():
 			var gain: float = s.gain(mount)
 			goal = "%s   •   %d brass   •   %+.2f / sec" % [s.NAMES[mount],price,gain]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else "Need %d more brass" % ceili(price-s.brass)
-			ring(game.screen_point(game.mount_point(mount)),51,MINT if price<=s.brass else GOLD)
+			var tint := MINT if price<=s.brass else GOLD
+			if mount in [1,2] and not s.levels[mount]:
+				var feed = game.island.feeds[mount]
+				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[5]),tint,2.0,6.0,true,true)
+			ring(game.screen_point(game.mount_point(mount)),51,tint)
 		else:
 			goal = "Choose a foundation"
 			help = "Hold over a site to preview its cost and production"
@@ -214,12 +238,18 @@ func world():
 				var benefit: String = ["+15% base yield","+15% base yield","+3 N·m drive","+35% trade","+50% solar"][k]
 				if k==0 and s.projects[k]==2: benefit = "Double winding"
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.order else "Plan")
+				if s.LIFTS[k][s.projects[k]].size()>2: benefit = "Times for stage 1"
 				help = "%s   •   %s by dragging hub to gears" % [benefit,verb]
 		else:
 			if not s.couplings[k]:
 				help = "Paused   •   Drag from the hub to reconnect"
 			else:
 				help = "Swap gears or pull back to pause   •   "+("X to shift" if (s.steady_speed(true)*2>s.steady_speed(false))==s.drive else "X for more speed")
+				if s.changing_load(k+4):
+					var best := 1 if s.hoist_speed(k+1,1)>s.hoist_speed(k+1,2) else 2
+					var active: int = s.couplings[k]
+					var lead := "Reduction" if best==1 else "Overdrive"
+					help = "Times for this stage   •   "+(lead+" engaged" if best==active else "Drag to "+lead+" for a faster lift")
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)

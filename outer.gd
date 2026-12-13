@@ -51,10 +51,19 @@ func forge(map,dock):
 			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.431,1.81),0.047,0.85,ICE,-1,6)
 			c.spire(keep,UP*2.66,0.48,0.33)
 	var stage = map.tier(dock,3)
-	var axle = c.group(stage,UP*1.99)
+	for side in [-1,1]:
+		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.66)
+		c.drum(fork,UP*0.93,0.23,1.86,NIGHT,0.14,10)
+		for h in [0.14,0.62,1.68]:
+			c.drum(fork,UP*h,0.245-0.047*h,0.08,GOLD,-1,12)
+		c.drum(fork,UP*1.91,0.29,0.32,GOLD,-1,16).rotation.z = PI/2
+	var axle = map.operation(stage,0,UP*1.99,Vector3(1,0,1),0.6,1.0)
 	axle.rotation.z = PI/2
 	c.drum(axle,Vector3.ZERO,0.17,4.48,GOLD)
-	var rotor = map.spin(axle,Vector3.ZERO,UP,-12.0/24)
+	var drum = map.operation(stage,1,UP*1.99,Vector3(0,1,0))
+	drum.rotation.z = PI/2
+	var rotor = map.spin(drum,Vector3.ZERO,UP,-12.0/24)
+	rotor.name = "Paddles"
 	for side in [-1,1]:
 		var rim := Metal.new()
 		rim.ring(1.34,1.51,side*0.73,0.105,c.BRASS)
@@ -139,14 +148,18 @@ func meridian(map,dock):
 		for y in [0.18,1.34,1.49]: c.drum(col,UP*y,0.24,0.09,GOLD,-1,8)
 		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
 	var dial = map.tier(dock,5)
-	var pivot = c.group(dial,UP*1.65)
+	var pivot = map.operation(dial,0,UP*1.65,Vector3.ZERO)
 	var face = map.spin(pivot,Vector3.ZERO,UP,-12.0/60)
 	var zodiac := Metal.new()
 	zodiac.rim(2.31,60,0.2,c.BRASS)
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
-	for i in 72:
-		zodiac.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.14,0.06,c.EDGE)
 	zodiac.attach(face,c.metal)
+	var enamel = map.operation(dial,1,UP*1.65,Vector3(0,1,0))
+	var markings = map.spin(enamel,Vector3.ZERO,UP,-12.0/60)
+	var inlay := Metal.new()
+	for i in 72:
+		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.14,0.06,c.EDGE)
+	inlay.attach(markings,c.metal)
 	var rings = map.tier(dock,5)
 	for i in 3:
 		var axis = c.group(rings,UP*4.01)
@@ -161,10 +174,12 @@ func meridian(map,dock):
 		for j in 4: c.drum(band,c.ring_point(j*PI/2,radius),0.13,0.21,ICE,-1,8)
 		Batch.bake(band)
 	var sun = map.tier(dock,5)
-	var core = c.group(sun,UP*4.01)
+	var core = map.operation(sun,1,UP*4.01,Vector3.ZERO)
 	var ball := SphereMesh.new()
 	ball.radial_segments = 32
 	ball.rings = 16
 	c.part(core,ball,Vector3.ZERO,LIGHT).scale = Vector3(1.79,0.895,1.79)
 	map.glow(core,Vector3.ZERO,6.8,"ffb939")
-	for i in 8: c.spire(sun,c.ring_point(PI*i/4,2.41),1.34,0.14)
+	for i in 8:
+		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47),Vector3(1,0,1),0.08*i,0.44+0.08*i)
+		c.spire(spire,Vector3.ZERO,1.34,0.14)

@@ -77,7 +77,7 @@ func local_ratio(id: int) -> float:
 func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3
 	var g := gearing(slot)
-	var load_factor: float = LIFTS[region-1][projects[region-1]][1]
+	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1]
 	var load := drag()+load_factor*g*g
 	if jobs.has(id): load -= jobs[id].drag*local_ratio(id)**2
 	var r := ratio(drive)
@@ -150,15 +150,35 @@ func next_goal() -> String:
 # Each hoist adds viscous load until its drum has turned the required angle.
 var jobs := {}
 const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
+# Each staged cam specifies angle, initial resistance, fraction at
+# handoff, final resistance and the two named operations. Resistance
+# averaged over angle preserves the work budget of the original lift.
 const LIFTS = [
-	[[12,2.0],[14,3.0],[16,10.0]],[[14,2.0],[16,13.0],[19,6.0]],
-	[[14,4.0],[17,6.0],[19,18.0],[22,8.0]],[[17,1.0],[18,2.0],[20,2.0],[24,3.0]],
-	[[22,5.0],[23,22.0],[28,7.0],[28,25.0]]
+	[[12,2.0],[14,3.0],[16,22.0,0.4,2.0,"Tower","Sails"]],[[14,2.0],[16,2.0,0.5,24.0,"Lanterns","Dome"],[19,6.0]],
+	[[14,4.0],[17,6.0],[19,2.0,0.5,34.0,"Axle","Waterwheel"],[22,8.0]],[[17,1.0],[18,2.0],[20,2.0],[24,3.0]],
+	[[22,5.0],[23,42.0,0.5,2.0,"Dial","Inlay"],[28,7.0],[28,2.0,0.5,48.0,"Spires","Sun core"]]
 ]
 
 func engage(id: int, spec: Array):
 	var travel := float(spec[0])*work_factor()
 	jobs[id] = {"left":travel,"angle":travel,"drag":float(spec[1])}
+	if spec.size()>2:
+		jobs[id].handoff = travel*(1.0-spec[2])
+		jobs[id].next_drag = spec[3]
+
+func changing_load(id: int) -> bool:
+	return jobs.has(id) and jobs[id].has("handoff")
+
+func phase_index(id: int) -> int:
+	return int(changing_load(id) and jobs[id].handoff==0)
+
+# Distances and forecasts stop at the next load change. A player may
+# regear there, keep the current clutch or leave it running offline.
+func phase_travel(region: int) -> float:
+	var id := region+3
+	if jobs.has(id): return jobs[id].left-jobs[id].get("handoff",0.0)
+	var spec: Array = LIFTS[region-1][projects[region-1]]
+	return spec[0]*work_factor()*(spec[2] if spec.size()>2 else 1.0)
 
 func progress(id: int) -> float:
 	if not jobs.has(id): return 1.0
@@ -275,7 +295,7 @@ func advance(seconds: float) -> float:
 		var limit := INF
 		for id in jobs:
 			var g := local_ratio(id)
-			if g>0: limit = minf(limit,jobs[id].left/g)
+			if g>0: limit = minf(limit,(jobs[id].left-jobs[id].get("handoff",0.0))/g)
 		# Brass is minted by output angle, so funding is another exact
 		# event like reaching the end of a lift, even during offline play.
 		var value := yield_per_turn()/TAU
@@ -302,6 +322,9 @@ func advance(seconds: float) -> float:
 		reserve = maxf(0.0,reserve-dt)
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
+			if jobs[id].get("handoff",0.0)>0 and jobs[id].left<=jobs[id].handoff+1e-8:
+				jobs[id].drag = jobs[id].next_drag
+				jobs[id].handoff = 0.0
 			if jobs[id].left <= 0.00000001:
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1

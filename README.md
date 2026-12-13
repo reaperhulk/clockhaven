@@ -23,7 +23,7 @@ On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development bu
 On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, import `project.godot` in Godot and press F5.
 
 - Turn the front crank clockwise. One full turn pays for the first Gearmill. You can also tap the crank or press **Space** six times.
-- Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. **Tab** opens the book for prices, forecasts and direct purchases.
+- Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. Follow the dotted line to the open socket and release to fit the gear and extend the shaft. **Tab** opens the book for prices, forecasts and direct purchases.
 - Once the mill starts, production comes from shaft travel. Each winding stroke puts two seconds of assistance into the mainspring, increasing to four after the Sunwheel windmill. The spring adds 14% motor torque while charged and holds at most twelve seconds. Extra turns at capacity slip.
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
@@ -46,7 +46,7 @@ Build the Brassworks after Gearmill level 2. At Gearmill level 3 with a Brasswor
 
 Fit the gears early to plan a project. One plan may wait for funding. You can spend freely until the lift automatically engages at its listed price. Pull back to the hub or press **0** to cancel. Planning another lift replaces the earlier plan. The plan also works offline.
 
-Drag to the other pair to shift a running lift. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
+The windmill, observatory, tidal wheel, zodiac dial and Eternal Sun change load partway through construction. The badges estimate time to the end of the current stage. Listen for the chime and compare the new loads. Drag the engaged gear to the other pair to shift a running lift. Either pair can finish the job unattended. Lifts already underway in older saves keep their original load. Pull the engaged pair back to the hub (**0**) to pause the lift and release its load. Reconnect without losing progress or paying again. Select a bridge to cross it again.
 
 Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. Restore its lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes and restore the Great Bell. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
@@ -85,12 +85,12 @@ The helper extracts arm64 from the universal template into a separate archive be
 Run the gameplay checks on Linux with a temporary save location
 
 ```sh
-for test in drive play campaign route playtest_mode; do
+for test in drive play campaign route clearance playtest_mode; do
     XDG_DATA_HOME="$(mktemp -d)" python3 tools/check_godot.py --expect PASS: godot --headless --script "tests/$test.gd" || exit 1
 done
 ```
 
-Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap, shaft-driven construction, campaign pacing, playtest save isolation, world hit targets, playback and interruption of the tour, and rewind.
+The clearance test checks the full sweep of the completed windmill sails and tidal paddles against surrounding triangles in their districts, excluding the central bearings. It requires at least 0.05 world units of radial clearance. Look for the PASS line. The checks cover winding, purchase order, automation, persistence, the offline cap, shaft-driven construction, campaign pacing, playtest save isolation, world hit targets, playback and interruption of the tour, and rewind.
 
 To compare rendering on the same Linux host, run the following with a graphical display. The harness warms up for eight frames, samples 20 more at each stage, and reports median elapsed time, draw calls and primitive count. Set `CAPTURE_DIR` to an existing directory for screenshots. Use the same resolution, renderer and display settings for each run.
 

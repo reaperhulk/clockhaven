@@ -82,7 +82,13 @@ func run():
 		else:
 			drag(game.bench_source(),game.mount_point(id))
 		assert(s.jobs.has(id))
-		while not s.jobs.is_empty(): advance()
+		while not s.jobs.is_empty():
+			var phase: int = s.phase_index(id)
+			advance()
+			if phase==0 and s.phase_index(id)==1 and s.hoist_speed(id-3,2)>s.hoist_speed(id-3,1):
+				var line = game.island.districts.lines[id-3]
+				drag(line.ports[0],line.ports[1])
+				assert(s.couplings[id-4]==2)
 	assert(s.complete(5) and game.island.cranks.is_empty())
 	print("PASS: world targets from the first wind through the Eternal Sun in ",elapsed," simulated seconds")
 	quit()
