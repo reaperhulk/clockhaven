@@ -817,12 +817,12 @@ func world():
 		if not game.connected_drag and s.order!=game.region and not (game.flight and game.flight.is_running()) and not hub_in_view():
 			help = "Zoom out or right-drag to bring the bridge hub into view"
 			if game.rim_ready(): help = "Turn the rim to %d%%   •   Zoom out to reach the hub" % stop
-		if s.hand_start(game.region)>0 and game.rim_ready() and not game.connected_drag:
+		if s.can_take_over(game.region) and game.rim_ready() and not game.connected_drag:
 			if s.couplings[k]:
-				help = "Turn rim clockwise to help   •   Release for power"
+				help = "Turn rim clockwise to %d%%   •   Release for power" % stop
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
-				help = "Turn rim to 75%   •   Release to resume sooner"
+				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
 		if game.gate_ready() and not game.connected_drag:
 			help = "Pull the blue handle along the rails to close the grates"
 			if game.gate_start>=0:

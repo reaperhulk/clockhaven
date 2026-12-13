@@ -91,12 +91,17 @@ func hand_start(region: int) -> float:
 	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
 	return 0.0
 
+# Cloudspire's dock winch can be grabbed under power on every lift.
+# Other drums have a second grip only after their cam changes.
+func can_take_over(region: int) -> bool:
+	return jobs.has(region+3) and (region==4 or hand_start(region)>0)
+
 # Count work already done under power against the current stroke.
 func hand_remaining(region: int, allow_takeover := false) -> float:
 	if region<1 or region>projects.size(): return 0
 	if order==region: return maxf(0,hand_stop(region)-prepared[region-1])
 	if not jobs.has(region+3): return 0
-	if couplings[region-1] and not (allow_takeover and hand_start(region)>0): return 0
+	if couplings[region-1] and not (allow_takeover and can_take_over(region)): return 0
 	var job: Dictionary = jobs[region+3]
 	var stop := maxf(job.angle*(1-hand_start(region)-HAND_LIMIT),job.get("handoff",0.0))
 	return maxf(0,job.left-stop)

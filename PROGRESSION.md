@@ -91,7 +91,33 @@ godot --headless --script tests/pacing.gd
 python3 tools/pacing.py
 ```
 
-The simulation advances in quarter seconds, places one project at a time and holds reduction. The player turns at two radians per second after a one-second reaction time and can help on three heavy lifts. During the Orrery lift the player turns the smaller roof at one radian per second after funding and seating the plinth. A two-second placement delay doubles on site changes. On the direct route, hand fitting takes 14:40 and the motor alone takes 16:48. The longest gap after placement at the Observatory fell from 50 seconds to 26. The Orrery gap fell from 48.75 to 24.75 seconds with the roof drive. Hand driving the paddles reduced the Tidal wheel gap from 48.5 to 21.25 seconds. During power coupling the player pulls a paddle through 1.66 radians in one second with half a second to regrip. This reduced the coupling gap from 46 to 21.25 seconds. Turning the zodiac dial at one radian per second after funding and seating the pedestal cut the Celestial rings gap from 45.25 to 20 seconds. Turning the growing dial from 25% until the inlay starts at 50% reduced its own gap from 40.5 to 15.5 seconds. At Cloudspire, the player can tow a mast from 35% to 60% of the fleet lift. The 72-tooth rail drives the 12-tooth input six times as far in the opposite direction. The longest gap at the fleet falls from 34.25 to 16.25 seconds. Turning the Windmill collar reduces its longest gap from 40 to 23.5 seconds. Raising the Bell frame cuts the gap there from 37 to 20.25 seconds. Turning the twin cranks cuts the gap at Lift towers from 34.5 to 13.75 seconds. Pulling the gate from 25% toward 60% at 17.5 percentage points per second reduces the Floodgates gap from 32.5 to 14.75 seconds, including the wait for funding. The longest gap on the direct hand-fitting route is now 30 seconds at the Eternal Sun. These are opportunities to observe a playtester, since the model cannot tell how engaging it is to watch the mechanism.
+The simulation advances in quarter seconds, places one project at a time and holds Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
+
+The direct route takes 16:48 on motor power, 14:33 with hand fitting and 13:34 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+
+| Project | Motor only | Hand fitting |
+| --- | ---: | ---: |
+| Windmill | 51.25 | 23.5 |
+| Lantern row | 35.75 | 28.75 |
+| Observatory | 57.0 | 26.0 |
+| Orrery | 54.0 | 25.0 |
+| Great Bell 1 | 35.25 | 20.0 |
+| Floodgates | 39.5 | 14.75 |
+| Lift towers | 41.25 | 17.75 |
+| Tidal wheel | 55.75 | 23.75 |
+| Power coupling | 51.25 | 21.25 |
+| Sky docks | 20.5 | 15.5 |
+| Mooring masts | 22.0 | 16.5 |
+| Silk balloons | 24.75 | 18.5 |
+| Trade fleet | 33.75 | 11.75 |
+| Viaduct | 30.0 | 28.25 |
+| Zodiac dial | 59.75 | 15.25 |
+| Celestial rings | 55.5 | 20.0 |
+| Eternal sun | 76.0 | 30.0 |
+
+On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
+
+The longest gap with hand fitting is 30 seconds at the Eternal Sun. Check whether players find that interval satisfying to watch and whether they understand when they can take the next stroke.
 
 ## When should the second district start?
 

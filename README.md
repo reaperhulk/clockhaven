@@ -83,6 +83,8 @@ Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises t
 
 The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of stall torque per project and improves yield. Cloudspire raises the trade multiplier by 0.35 per project. Complete both to reach **Meridian**, build its viaduct, align the celestial rings and light the Eternal Sun.
 
+At **Cloudspire**, grab the moving rim during the first quarter of any paid lift. Turn clockwise to drive the local winch. The clutch opens on the first forward pull and restores the selected gear on release or at 25%. The winch slips above four radians per second, so use a steady turn.
+
 ## When a lift stops
 
 The stage panel compares drum torque under Reduction and Overdrive with the torque each lift requires. The footer names the loaded drum and shows the available torque against its requirement. Press **X** to return the main drive to Torque, select **1** for local Reduction, or disconnect another lift with **0**. A heavy cam can stall the entire train. Stored work stays in place while stalled, including offline. The pair estimates account for the changing load.

@@ -212,6 +212,7 @@ var rest_mix := 0.0
 var seating := -1
 var turning_rim := 0
 var rim_takeover := false
+var rim_budget := 0.0
 var turning_dial := false
 var crank_row := 0
 var ratchet_slack := 0.0
@@ -450,6 +451,11 @@ func drag_rim(p: Vector2):
 		delta -= ratchet_slack
 		ratchet_slack = maxf(0,-delta)
 		if delta<=0: return
+		# A powered winch limits the whole frame, even across regrips.
+		# Excess input slips away and cannot move a stationary handle.
+		if region==4 and not turning_dial and state.can_take_over(region):
+			delta = minf(delta,rim_budget)
+			rim_budget -= delta
 		var moved_by: float = state.turn_dial(delta,region) if turning_dial else state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			if turning_dial: rim_angle = dial_vector(p).angle()
@@ -1093,6 +1099,7 @@ func _process(delta):
 		return
 	follow_gate()
 	gate_budget = minf(0.018,delta*0.55)
+	rim_budget = minf(0.14,delta*4.0)
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
 	var phase := state.phase_index(region+3)
@@ -1414,7 +1421,7 @@ func _input(event):
 							if region==3 and dial: crank_row = crank_at(start)
 							pulling_paddle = paddle
 							turning_rim = region
-							rim_takeover = state.hand_start(region)>0
+							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
 							rim_valid = true
 							dragging = false
