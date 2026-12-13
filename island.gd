@@ -355,6 +355,11 @@ func tower(pos):
 	var support := group(self,pos)
 	citadel = support
 	var base := group(support,UP*0.64)
+	drum(support,UP*0.57,0.18,0.27,GOLD,-1,16)
+	for i in 8:
+		var foot := ring_point((i+0.5)*TAU/8,1.83,0.43)
+		drum(support,foot,0.083,0.45,BRONZE,-1,8)
+		drum(support,foot+UP*0.16,0.116,0.055,GOLD,-1,8)
 	citadel.set_meta("joint",true)
 	for layer in [[0.17,1.87,0.35,DARK],[0.36,1.72,0.09,GOLD],[0.48,1.58,0.18,BRONZE],[1.51,0.85,2.1,DARK],[2.56,1.62,0.17,ROOF],[2.72,1.57,0.11,GOLD],[3.82,1.26,2.1,DARK],[4.93,1.55,0.15,BRONZE]]:
 		if layer[0] < 3.0:
@@ -579,7 +584,7 @@ func sample_builds(state):
 		var radius: float = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.72][id]
 		var height := smoothstep(0,0.19,t)*(1.0-smoothstep(0.75,1,t))
 		ring.position = sites[id].position if id < 4 else districts.location(id-3)
-		ring.position.y += 0.05+0.24*height
+		ring.position.y += (0.32 if id>=4 else 0.05)+0.24*height
 		ring.scale = Vector3(radius,maxf(0.001,height*(1.54 if id<3 else 2.35)),radius)
 		var turn: float = state.output_angle if id<4 else state.shafts[id-4]
 		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)

@@ -1,7 +1,6 @@
 extends SceneTree
 ## A deterministic set of camera, pointer and shaft probes. Set CAPTURE_DIR
 ## on a graphical display to save the same poses used for the assertions.
-const State = preload("res://kingdom.gd")
 var game
 var output := OS.get_environment("CAPTURE_DIR")
 var peak_hz := 0.0
@@ -66,6 +65,7 @@ func visit(i: int):
 	game.fly_to(i)
 	game.flight.custom_step(5)
 	var line = game.island.districts.lines[i]
+	assert(line.PAD_TOP < -line.TOOTH_HEIGHT/2)
 	for p in [line.origin]+line.ports:
 		var screen: Vector2 = game.screen_point(p)
 		var ray: Vector3 = game.camera.basis.z
@@ -120,6 +120,17 @@ func run():
 		if step>=3: await capture("lift-%d" % slot)
 	game._process(80)
 	s.levels = [5,5,5,1]
+	s.projects = [3,2,2,3,0]
+	s.couplings = [1,2,1,2,0]
+	game.island.populate(s)
+	game._process(3)
+	for i in [2,3,4]:
+		visit(i)
+		game.build_project(s.projects[i-1],1)
+		game._process(3)
+		await capture("working-"+s.REGIONS[i])
+	game._process(180)
+	assert(s.jobs.is_empty())
 	s.projects = [3,3,4,4,4]
 	s.couplings = [1,2,1,2,1]
 	game.island.populate(s)

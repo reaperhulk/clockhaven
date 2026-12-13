@@ -4,6 +4,8 @@ const Batch = preload("res://batch.gd")
 const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
 const UP = Vector3.UP
+const PAD_TOP = -0.0795
+const TOOTH_HEIGHT = 0.105
 var origin: Vector3
 var ports: Array[Vector3] = []
 var shaft: Node3D
@@ -61,12 +63,12 @@ func build(c, ends: PackedVector3Array):
 		for side in [-1,1]:
 			c.box(saddle,Vector3(side*0.21,-0.11,0.84),Vector3(0.072,0.11,1.11),c.BRONZE)
 			c.box(saddle,Vector3(side*0.21,-0.04,0.84),Vector3(0.055,0.035,1.11),c.GOLD)
-		var shoe := Vector3(0,-0.014,1.34)
-		c.drum(saddle,shoe,0.253,0.32,c.DARK,-1,16)
-		c.drum(saddle,shoe+UP*0.16,0.269,0.061,c.GOLD,-1,16)
-		c.drum(saddle,shoe+UP*0.209,0.16,0.052,c.BRONZE,-1,8)
-		c.drum(saddle,shoe+UP*0.25,0.09,0.051,"54ebed",-1,6)
-		var coupling = c.group(pad,-UP*0.31)
+		var shoe := Vector3(0,0.036,1.34)
+		c.drum(saddle,shoe,0.253,0.24,c.DARK,-1,16)
+		c.drum(saddle,shoe+UP*0.12,0.269,0.061,c.GOLD,-1,16)
+		c.drum(saddle,shoe+UP*0.169,0.16,0.052,c.BRONZE,-1,8)
+		c.drum(saddle,shoe+UP*0.21,0.09,0.051,"54ebed",-1,6)
+		var coupling = c.group(pad,-UP*0.29)
 		coupling.set_meta("joint",true)
 		var rod = c.group(coupling,Vector3.ZERO)
 		rod.basis = Basis.looking_at(reach,UP,true)
@@ -74,7 +76,7 @@ func build(c, ends: PackedVector3Array):
 		returns.append(tube)
 		c.drum(tube,Vector3(0,0,reach.length()/2),0.126,reach.length(),c.BRONZE,-1,12).rotation.x = PI/2
 		for j in 5:
-			c.drum(tube,Vector3(0,0,0.14+j*0.288),0.165,0.095,c.GOLD,-1,12).rotation.x = PI/2
+			c.drum(tube,Vector3(0,0,0.14+j*0.288),0.146,0.095,c.GOLD,-1,12).rotation.x = PI/2
 		for j in 4:
 			var p: Vector3 = c.ring_point(j*PI/2,0.125)
 			c.box(tube,Vector3(p.x,p.z,0.69),Vector3(0.041,0.041,1.31),c.GOLD)
@@ -84,9 +86,9 @@ func build(c, ends: PackedVector3Array):
 		tie.basis = Basis.looking_at(axis,UP,true)
 		c.box(tie,Vector3(0,0,-0.28),Vector3(0.20,0.18,1.31),c.GOLD)
 		c.box(tie,Vector3(-0.51 if slot==1 else 0.51,0,-0.52),Vector3(1.19,0.16,0.29),c.BRONZE)
-		c.drum(pad,-UP*0.29,0.47,0.41,c.DARK,0.55,16)
-		c.drum(pad,-UP*0.097,0.55,0.058,c.GOLD,-1,24)
-		c.drum(pad,-UP*0.05,0.51,0.051,c.DARK,-1,24)
+		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
+		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
+		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
 		var pin = c.drum(pad,UP*0.086,0.11,0.23,"54ebed",-1,12)
 		pin.set_meta("joint",true)
 		positioners.append(pin)
@@ -97,7 +99,7 @@ func build(c, ends: PackedVector3Array):
 			var rotor = c.group(self,pos)
 			var mesh := Metal.new()
 			var r := 0.019*teeth[j]
-			mesh.rim(r,teeth[j],0.105,c.COPPER if slot==1 else c.BRASS,true)
+			mesh.rim(r,teeth[j],TOOTH_HEIGHT,c.COPPER if slot==1 else c.BRASS,true)
 			for i in 6: mesh.bar(i*TAU/6,0.03,r*0.84,0.04,0,0.08,c.EDGE)
 			mesh.ring(0.04,0.12,0.03,0.095,c.BRASS,16)
 			mesh.bar(0,r*0.38,r*0.77,0.05,0.06,0.026,Color("62fafa"))

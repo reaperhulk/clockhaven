@@ -96,10 +96,12 @@ func fittings(s):
 		if not game.connected_drag and not selected:
 			draw_dashed_line(source,tip,Color("ffdb8777"),2.0,7.0,true,true)
 		ring(tip,maxf(22,425/game.zoom),tint)
-		var x := tip.x + (-195 if tip.x < source.x else 53)
-		var y := tip.y-24
-		if y < 109 or y > 650: continue
-		draw_line(tip,Vector2(x+71,y+22),tint,1.5,true)
+		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
+		var center := tip+axis*(86.0+38.0*absf(axis.x))
+		var x := center.x-71
+		var y := center.y-27
+		if x < 8 or x > 1130 or y < 106 or y > 650: continue
+		draw_line(tip,center,tint,1.5,true)
 		panel(x,y,142,54,INK,tint,12)
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var speed: float = s.hoist_speed(region,i+1)
@@ -122,7 +124,9 @@ func world():
 	if not s.starting():
 		draw_rect(Rect2(691,61,137,3),EDGE)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
-	label(691,80,"Speed  2:1" if s.drive else "Torque  1:1",15,FAINT)
+	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
+	if not s.starting(): gear_text += "   ·   X"
+	label(691,80,gear_text,15,FAINT)
 	for i in 3:
 		var x := 901+119*i
 		panel(x,37,112,46,INK,EDGE,18,["ledger","tour","display"][i])
@@ -137,7 +141,8 @@ func world():
 				if s.jobs.has(i):
 					pin(s.PLOTS[i]+Vector3.UP*[2.7,3.6,4.6,6.0][i],job_status(i),i,true)
 				elif i==3 and s.levels[3]:
-					pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true)
+					if not s.complete(5) or mouse.distance_to(game.screen_point(s.PLOTS[3]+Vector3.UP*3.5))<94:
+						pin(s.PLOTS[3]+Vector3.UP*5.25,"Rewind","rewind",true)
 				elif s.available(i):
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
@@ -165,7 +170,11 @@ func world():
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
 	var help := "Turn the front gear clockwise   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Space winds the spring"
-	if game.region and s.complete(game.region): help = "Select the bridge to return   •   R for overview"
+	if game.region and s.complete(game.region):
+		var slot: int = s.couplings[game.region-1]
+		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU
+		goal = "%s   •   %s   •   %.1f rpm" % [s.REGIONS[game.region],["Idle","Reduction","Overdrive"][slot],rpm]
+		help = "Select the bridge to return   •   R for overview"
 	if not game.region and s.levels[3]:
 		help = "Select the Bell to rewind   •   T for a tour" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
 	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):

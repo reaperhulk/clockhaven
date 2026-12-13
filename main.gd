@@ -64,6 +64,7 @@ func _ready():
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-53,-38,0)
 	sun.light_color = Color("ffdfad")
+	sun.light_specular = 0.68
 	sun.light_energy = 0.71
 	var rim := DirectionalLight3D.new()
 	add_child(rim)
@@ -267,7 +268,8 @@ func fly_to(index: int, hold := 0.0):
 		flight.tween_property(self,"focus",view,1.1)
 		flight.parallel().tween_property(self,"zoom",[0,11.65,10.2,10.4,11.8,14.6][index],1.1)
 		flight.parallel().tween_property(self,"pitch",[0,0.90,0.85,0.85,0.87,1.14][index],1.1)
-		flight.parallel().tween_property(self,"yaw",atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index],1.1)
+		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,PI/2,-PI/2,0][index]
+		flight.parallel().tween_property(self,"yaw",wrapf(heading,-PI,PI),1.1)
 	flight.tween_callback(update_camera)
 
 func update_camera(target := Vector3.INF, angle := -1.0):
