@@ -291,6 +291,7 @@ func refresh(state, animate: bool):
 		docks.clear()
 		lines.clear()
 		pinions.clear()
+		sockets.clear()
 		lifts.clear()
 		stage = -1
 	if stage == -1: prepare()

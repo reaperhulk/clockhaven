@@ -132,6 +132,9 @@ func check_rewind():
 	game._process(0.04)
 	assert(s.rewinds==1 and s.suns==1 and s.work_factor()==expected)
 	assert(s.permanent()==3 and city.engaged==0 and city.mesh_offset==0)
+	assert(city.districts.sockets.size()==5)
+	for socket in city.districts.sockets:
+		assert(is_instance_valid(socket) and city.districts.is_ancestor_of(socket))
 	await capture("rewind-reset")
 	if output:
 		var a := Image.load_from_file(output.path_join("rewind-sealed.png"))
