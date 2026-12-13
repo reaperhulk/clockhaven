@@ -957,6 +957,7 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	camera.look_at(target)
 	view_sine = sin(angle)
 	for clock in island.clocks: clock.visibility(camera.basis.z,sun.shadow_enabled)
+	island.districts.overview_mode(automatic and zoom>=20 and not ledger)
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
 
 func update_light():

@@ -121,11 +121,13 @@ func check_full_stall():
 	assert(s.invest(5,3,2))
 	game._process(120)
 	assert(s.overloaded() and s.speed==0 and s.phase_index(8)==1)
+	check_bridges()
 	var still := {}
 	for node in game.island.find_children("*","Node3D",true,false):
 		if node.is_visible_in_tree(): still[node] = node.global_transform
 	for i in 13:
 		game._process(0.137)
+		check_bridges()
 		for node in still:
 			assert(node.global_transform.is_equal_approx(still[node]),str(node.get_path()))
 	s.shift(false)
@@ -241,6 +243,7 @@ func check_dock_trains():
 			var d = drives[id]
 			before[id] = [s.shafts[id-1],d.rod.basis.x,d.pinion.basis.z,d.rim.basis.z]
 		game._process(1.0/[30,60,144][frame%3])
+		check_bridges()
 		for id in drives:
 			var d = drives[id]
 			var prev: Array = before[id]
@@ -281,3 +284,21 @@ func check_recovery(s, view: int):
 		assert((s.speed>0)==plan.restart)
 		if s.speed>0: return
 	assert(false,"Could not restart connected loads")
+
+# The renderer must see the same joint poses during a stall, recovery,
+# clutch release and ratio change. Dummy rendering has no GPU readback.
+func check_bridges():
+	var map = game.island.districts
+	assert(map.batched_stage==map.stage and map.stage>0)
+	var count := 0
+	for batch in map.bridge_batches:
+		assert(batch.visible and batch.live.size()==batch.parts.size())
+		assert(batch.multimesh.visible_instance_count==batch.live.size())
+		for i in batch.live.size():
+			var part: MeshInstance3D = batch.live[i]
+			assert(not part.visible and part.mesh==batch.multimesh.mesh)
+			if DisplayServer.get_name()!="headless":
+				var pose: Transform3D = batch.global_transform*batch.multimesh.get_instance_transform(i)
+				assert(pose.is_equal_approx(part.global_transform))
+			count += 1
+	assert(count>=50)

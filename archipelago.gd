@@ -56,7 +56,24 @@ var lines := {}
 var branch := 0
 var sockets: Array[SocketGears] = []
 var deploying := {}
+const BridgeBatch = preload("res://bridge_batch.gd")
+var bridge_batches: Array[BridgeBatch.Draw] = []
+var overview := false
+var batched_stage := 0
 
+func overview_mode(value: bool):
+	overview = value
+	update_bridges()
+
+func update_bridges():
+	# Keep individual meshes during the telescoping stroke. The list
+	# of exposed bridges is stable between unlocks, even at a stall.
+	var next := stage if overview and stage>0 and (stage & CROWN) and deploying.is_empty() else 0
+	if batched_stage!=next:
+		batched_stage = next
+		for batch in bridge_batches: batch.enable(next!=0)
+	if next:
+		for batch in bridge_batches: batch.sync()
 
 static func unlocked(state) -> int:
 	var result := 0
@@ -154,6 +171,7 @@ func tick(motion, state, shafts: Array, turns: Array):
 		lines[i].head.rotation.y = pinions[i].rotation.y
 		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
 		if lines[i].visible: lines[i].tick(motion,turns[i-1],state.couplings[i-1],state.ordered_slot if i==state.order else 0)
+	update_bridges()
 	for item in spinners:
 		if not item[0].is_visible_in_tree(): continue
 		var spin_angle: float = shafts[item[3]-1] if item[3] else motion
@@ -314,6 +332,7 @@ func prepare():
 		line.hide()
 		dock.hide()
 		for leaf in hinges.slice(-2): leaf.hide()
+	if not Metal.full_castings: bridge_batches = BridgeBatch.prepare(self)
 	branch = 0
 	sky_lanes = joint(city.distribution,UP*(city.KEEL_Y-RACE_Y))
 	crown()
@@ -334,6 +353,8 @@ func refresh(state, animate: bool):
 		lines.clear()
 		pinions.clear()
 		sockets.clear()
+		bridge_batches.clear()
+		batched_stage = 0
 		lifts.clear()
 		drives.clear()
 		roof_pins.clear()

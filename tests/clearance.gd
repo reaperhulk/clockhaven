@@ -614,6 +614,8 @@ func run():
 	s.couplings.fill(1)
 	game.island.populate(s)
 	game._process(3)
+	# Probe the individual source triangles, including all deployed bridges.
+	game.island.districts.overview_mode(false)
 	check_stacks(game.island)
 	var mill: Node3D = game.island.sites[0]
 	var wheel := mill.find_child("MillWheel",true,false)
