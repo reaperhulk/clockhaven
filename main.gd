@@ -185,6 +185,8 @@ var focus := Vector3.ZERO
 var pitch := 0.68
 var flight: Tween
 var district_framed := false
+const OVERVIEW_PULL := 0.85
+var starter_flight := false
 var opening_origin := -1.0
 var opening_angle := 0.0
 const CRANK_SLOP := 3.0
@@ -370,15 +372,20 @@ func seat_motion(p: Vector2):
 		elif not state.can_seat(seating): chime(587,0.26)
 
 func bench_source() -> Vector3:
-	return Vector3(1.88,0.23,3.02) if state.starting() else Vector3(0,0.62,0.926)
+	return island.START_SPARE if state.starting() else Vector3(0,0.62,0.926)
 
 func mount_point(i: int) -> Vector3:
-	if state.starting(): return Vector3(-1.88,0.15,3.02)
+	if state.starting(): return island.START_SOCKET
 	if i==3 or (i in [0,1,2] and state.levels[i]): return socket_face(i)
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
+func starter_radius() -> float:
+	return maxf(26.0,0.45*800/zoom)
+
 func mount_at(p: Vector2) -> int:
+	if state.starting():
+		return 0 if p.distance_to(screen_point(island.START_SOCKET))<=starter_radius() else -1
 	var nearest := -1
 	var distance := maxf(38,1040/zoom)
 	for i in 4:
@@ -420,7 +427,7 @@ func abort_drag():
 	connected_drag = 0
 	placing = false
 	island.loose.hide()
-	island.spare.visible = state.starting()
+	island.spare.visible = not state.levels[0]
 	winding = false
 	winding_hub = 0
 	holding_knob = false
@@ -430,7 +437,24 @@ func update_drag(p: Vector2):
 	pointer = p
 	if placing:
 		var site := mount_at(p)
-		if site in [0,1,2] and state.levels[site]:
+		if state.starting():
+			# Capture gradually around the rim. The gear reaches the
+			# spindle at the boundary of the valid drop zone.
+			var gap := p.distance_to(screen_point(island.START_SOCKET))
+			var radius := starter_radius()
+			var offset := radius*(1.0-smoothstep(radius,3.0*radius,gap))
+			var weight := 1.0-offset/maxf(gap,radius)
+			island.loose.show()
+			# Keep the grabbed tooth under the pointer on pickup. Lift
+			# above the winding train and settle onto the receiving arbor.
+			var carry := smoothstep(0,1.5*radius,p.distance_to(start))
+			var pickup := screen_point(island.START_SPARE)-start
+			var projected := screen_point(island.START_SOCKET).lerp(p+pickup*(1-carry),weight)
+			var height := island.START_SOCKET.y+0.88*carry*smoothstep(radius,2.4*radius,gap)
+			var ray := camera.project_ray_origin(projected)
+			var direction := camera.project_ray_normal(projected)
+			island.loose.position = ray+direction*((height-ray.y)/direction.y)
+		elif site in [0,1,2] and state.levels[site]:
 			island.loose.visible = site!=2 and not (state.seated[site]>0 or state.workshop_order==site)
 			island.loose.position = island.roof_socket(site,state.levels[site])
 		elif site==3:
@@ -454,7 +478,7 @@ func overview() -> float:
 	if state.region_open(5): return 32.0 if ledger else 28.7
 	if state.region_open(3): return 27.0 if ledger else 21.2
 	if not state.levels[0] and not state.jobs.has(0): return 8.1
-	if not island.districts.stage: return 12.0 if not state.levels[1] else 13.7
+	if not island.districts.stage: return 13.35 if not state.levels[1] else 13.7
 	return 24.5 if ledger else (21.2 if state.levels[2] else 18.9)
 
 func fitting_skyport() -> bool:
@@ -486,6 +510,24 @@ func reset_view():
 # Normal travel still uses elapsed seconds. Interrupting either kind of
 # flight leaves the shaft and its deployment running independently.
 func follow_opening():
+	if starter_flight:
+		if not flight or not flight.is_valid():
+			starter_flight = false
+			return
+		# Follow the starter deck as it extends under the winding plate.
+		var next := clampf(state.progress(0)/island.STARTER_DEPLOYED,0,1)*OVERVIEW_PULL
+		if next<=opening_angle: return
+		flight.set_speed_scale(1)
+		flight.custom_step(next-opening_angle+(0.01 if next>=OVERVIEW_PULL else 0.0))
+		opening_angle = next
+		starter_flight = next<OVERVIEW_PULL and flight.is_running()
+		if starter_flight:
+			flight.set_speed_scale(0)
+			# Follow the descending plate, returning to the overview
+			# as the lift brings it back up to the winding train.
+			focus.y -= 0.98*pow(sin(PI*next/OVERVIEW_PULL),2)
+		update_camera()
+		return
 	if opening_origin<0 or not flight.is_running(): return
 	var angle := (state.output_angle-opening_origin)*Districts.CAM_RATIO
 	if angle<=opening_angle: return
@@ -501,6 +543,7 @@ func follow_opening():
 	update_camera()
 
 func stop_flight():
+	starter_flight = false
 	district_framed = false
 	opening_origin = -1
 	if connected_drag or placing or winding or turning_rim or seating>=0: abort_drag()
@@ -517,7 +560,7 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if hold > 0: flight.tween_interval(hold)
-	var pull := 0.55 if opening else 0.85
+	var pull := 0.55 if opening else OVERVIEW_PULL
 	# Keep the northern drive in view over the Bell tower.
 	var north := opening and index==5
 	var bearing := 0.0 if north else overview_yaw()
@@ -762,7 +805,7 @@ func _process(delta):
 		night = next
 		update_light()
 		backdrop.set_twilight(night)
-	if opening_origin<0 and flight and flight.is_running(): update_camera()
+	if not starter_flight and opening_origin<0 and flight and flight.is_running(): update_camera()
 	overlay.position.y = 6 if display.opened else 617
 	if automatic and (not is_equal_approx(zoom,overview()) or not focus.is_equal_approx(center_point())):
 		reset_view()
@@ -952,7 +995,12 @@ func act(action):
 			if action is int and state.buy(action):
 				island.populate(state,action)
 				chime(294+action*48,0.36)
-				if state.levels[action] == 0: fly_to(0)
+				if state.levels[action] == 0:
+					fly_to(0)
+					if action==0:
+						starter_flight = true
+						opening_angle = 0.0
+						flight.set_speed_scale(0)
 			elif action is int and state.jobs.has(action):
 				hud.notify("Turn the crank to charge the spring")
 				return

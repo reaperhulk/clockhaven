@@ -428,8 +428,8 @@ func world():
 				if s.available(i): can_plan = true
 				if s.available(i) and s.brass>=s.cost(i):
 					ready = true
-					if game.placing and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
-				if game.placing and game.mount_at(game.pointer)==i: continue
+					if game.placing and not s.starting() and game.mount_at(game.pointer)!=i: ring(game.screen_point(game.mount_point(i)),42,MINT)
+				if s.starting() or (game.placing and game.mount_at(game.pointer)==i): continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
 					# moving assembly clear while its progress is there.
@@ -495,7 +495,7 @@ func world():
 		help = "Select the Bell to rewind   •   T for a tour" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
 	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):
 		goal = "Fit the Gearmill"
-		help = "Drag the copper gear on the right into the left socket"
+		help = "Drag the spare copper gear into the toothed socket"
 	if live>=0:
 		var id: int = live
 		var rpm: float = s.lift_rpm(id)
@@ -533,6 +533,14 @@ func world():
 			help = "Turn the copper wheel on the Skyport roof to raise the airship"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
+		if s.starting():
+			var path := PackedVector2Array()
+			var center: Vector3 = game.mount_point(0)
+			for j in 65:
+				var a := TAU*j/64
+				path.append(game.screen_point(center+Vector3(cos(a),0,sin(a))*0.71))
+			draw_polyline(path,INK,5,true)
+			draw_polyline(path,MINT if mount==0 else GOLD,2,true)
 		if mount>=0:
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)
@@ -545,7 +553,11 @@ func world():
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4]),tint,2.0,6.0,true,true)
-			ring(game.screen_point(game.mount_point(mount)),51,tint)
+			if not s.starting():
+				ring(game.screen_point(game.mount_point(mount)),51,tint)
+		elif s.starting():
+			goal = "Fit the Gearmill"
+			help = "Move the gear into the gold ring"
 		else:
 			goal = "Choose a foundation"
 			help = "Hold over a site to preview its cost and production"

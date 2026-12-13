@@ -11,6 +11,8 @@ const RED = "cd4731"
 const UP = Vector3.UP
 var loose: Node3D
 var driver_castings: Array
+const START_SPARE := Vector3(1.88,0.20,3.02)
+const START_SOCKET := Vector3(-1.88,0.20,3.02)
 var spare: Node3D
 var handle: Node3D
 var handwheel: Node3D
@@ -146,7 +148,8 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := -1.0, ph
 	register_wheel(part,castings(r,teeth,h,tint,meshed,horizontal),r)
 	part.material_override = metal
 	wheel.add_child(part)
-	drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
+	if parent!=loose:
+		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
 func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false) -> ArrayMesh:
@@ -269,6 +272,10 @@ func path_point(a, y) -> Vector3:
 
 var bench: Node3D
 var deck: Node3D
+const STARTER_DEPLOYED := 0.34
+const LIFT_AXIS := Vector3(0,0,4.34-42*0.047)
+var lift_column: Node3D
+var winding_rail: Node3D
 var village: Node3D
 var wings: Node3D
 var upper: Node3D
@@ -401,6 +408,33 @@ func light_lamps(state):
 		var r := sqrt(minf(1,fill-i))
 		lamps.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(r,1,r)),lamp_center(i)))
 
+# The platform expands about the input pinion. The lower column meets
+# the underside of the retracting plate, then the rail above it.
+func build_winding_lift():
+	lift_column = group(self,LIFT_AXIS)
+	lift_column.set_meta("joint",true)
+	drum(lift_column,UP*0.06,0.41,0.12,BRONZE,-1,24)
+	drum(lift_column,UP*0.15,0.36,0.06,GOLD,-1,24)
+	drum(lift_column,UP*0.36,0.30,0.36,DARK,-1,24)
+	for i in 12:
+		var a := TAU*i/12
+		box(lift_column,ring_point(a,0.31,0.36),Vector3(0.06,0.36,0.03),GOLD).rotation.y = a
+	drum(lift_column,UP*0.57,0.36,0.06,GOLD,-1,24)
+	drum(lift_column,UP*0.76,0.22,0.32,BRONZE,-1,24)
+	drum(lift_column,UP*0.96,0.32,0.08,GOLD,-1,24)
+	Batch.bake_upright(lift_column)
+	winding_rail = group(self,LIFT_AXIS)
+	winding_rail.set_meta("joint",true)
+	for z in [-1.44,0.0,42*0.047]:
+		drum(winding_rail,Vector3(0,0.5,z),0.32,1.0,DARK,-1,24)
+		for h in [0.12,0.88]:
+			drum(winding_rail,Vector3(0,h,z),0.34,0.12,GOLD,-1,24)
+	for side in [-1,1]:
+		var length := (1.44 if side<0 else 42*0.047)
+		for x in [-0.12,0.12]:
+			box(winding_rail,Vector3(x,0.5,side*length/2),Vector3(0.11,0.56,length-0.54),BRONZE)
+	Batch.bake_upright(winding_rail)
+
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
@@ -421,6 +455,26 @@ func terrain():
 				clear = false
 				break
 		if clear: etching.bar(a,2.63,2.69,0.027,-0.01,0.03,EDGE)
+	# Matched compass roses flank the input gears.
+	for side in [-1,1]:
+		var rose := Metalwork.new(true)
+		var brass := Color("ad874c")
+		rose.ring(0,0.51,0.003,0.006,INK,48)
+		rose.ring(0.49,0.51,0.011,0.01,brass,48)
+		rose.ring(0.365,0.378,0.011,0.01,brass,48)
+		for j in 32:
+			var a := TAU*j/32
+			rose.bar(a,0.405 if j%4==0 else 0.442,0.475,0.018,0.011,0.01,brass)
+		for j in 8:
+			var a := TAU*j/8
+			var center := UP*0.015
+			var tip := center+rose.radial(a,0.34 if j%2==0 else 0.233)
+			var left := center+rose.radial(a-PI/8,0.102)
+			var right := center+rose.radial(a+PI/8,0.102)
+			var fold := center+rose.radial(a,0.093)+UP*0.038
+			rose.quad(center,fold,tip,left,brass)
+			rose.quad(center,right,tip,fold,COPPER.darkened(0.12))
+		rose.attach(bench,metal).position=Vector3(1.34*side,-0.019,-1.32)
 	etching.attach(bench,metal)
 	for side in [-1,1]:
 		var p := Vector3(1.88*side,0.01,0)
@@ -431,9 +485,30 @@ func terrain():
 		if side == 1:
 			spare = gear(bench,p+UP*0.19,0.46,16,false,0.0,0,COPPER)
 		else:
-			for j in 2:
-				box(bench,p+UP*0.13,Vector3(0.11,0.06,0.72),GOLD).rotation.y = PI*j/2
+			# Outline the actual loose gear with a narrow clearance at
+			# the tips. The arbor remains in place when the part seats.
+			var die := Metalwork.new(true)
+			var shoulder := Color("b68d59")
+			for j in 16:
+				var a := TAU*j/16
+				var pitch := TAU/16
+				var edges := [Vector2(-0.5,0.423),Vector2(-0.365,0.423),
+					Vector2(-0.188,0.54),Vector2(0.188,0.54),Vector2(0.365,0.423),Vector2(0.5,0.423)]
+				for k in 5:
+					var u: Vector2 = edges[k]
+					var v: Vector2 = edges[k+1]
+					var b := die.radial(a+pitch*u.x,u.y)
+					var c := die.radial(a+pitch*v.x,v.y)
+					var lift := UP*0.026
+					die.quad(b+lift,c+lift,c.normalized()*0.566+lift,b.normalized()*0.566+lift,shoulder)
+					die.quad(b,b+lift,c+lift,c,INK)
+					die.quad(b.normalized()*0.566+lift,c.normalized()*0.566+lift,c.normalized()*0.566,b.normalized()*0.566,INK)
+			die.ring(0.15,0.18,0.005,0.01,EDGE,32)
+			die.ring(0.282,0.296,0.005,0.01,BRASS,48)
+			die.attach(bench,metal).position=p+UP*0.095
+			drum(bench,p+UP*0.23,0.041,0.27,BRONZE,-1,8)
 	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE)
+	build_winding_lift()
 	build_lamps()
 	bench.set_meta("joint",true)
 	Batch.bake_upright(bench)
@@ -1082,6 +1157,8 @@ func sample_builds(state, shafts = null):
 		# The first part of a roof upgrade seats the new wheel. The
 		# existing walls stay where they are until the ratchet stops.
 		if id in [0,1,2] and state.levels[id]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
+		if id==0 and not state.levels[0]:
+			t = clampf((t-0.16)/0.84,0,1)
 		var fitting: bool = id in [1,2] and not state.levels[id]
 		rising[id].sample(clampf((t-0.24)/0.76,0,1) if fitting else t)
 		if fitting:
@@ -1101,23 +1178,39 @@ func sample_builds(state, shafts = null):
 			rising.erase(id)
 	# The larger plate rises under the winding bench before the walls move.
 	var first: bool = state.levels[0] == 0 and state.jobs.has(0)
-	var lift := smoothstep(0.0,0.34,state.progress(0)) if first else 1.0
-	spare.visible = state.starting() and not loose.visible
-	bench.visible = not state.levels[0] and (not first or lift < 0.97)
+	var lift := smoothstep(0.0,STARTER_DEPLOYED,state.progress(0)) if first else 1.0
+	spare.position.x = START_SOCKET.x-START_SPARE.x if first else 0.0
+	spare.visible = (state.starting() or first) and not loose.visible
+	var fold := smoothstep(0.14,0.52,lift) if first else 0.0
+	bench.visible = not state.levels[0] and fold<0.999
+	bench.scale = Vector3.ONE*maxf(0.001,1-fold)
+	bench.position.z = lerpf(3.02,LIFT_AXIS.z,fold)
 	if bench.visible: light_lamps(state)
 	deck.visible = first or state.levels[0] > 0
 	spring.visible = deck.visible
 	spring.scale.y = maxf(0.001,lift)
-	deck.position = Vector3(0,-1.1,3.02)*(1.0-lift)
-	deck.scale = Vector3.ONE*lerpf(0.42,1.0,lift)
-	bench.position.y = -smoothstep(0.28,0.73,lift) if first else 0.0
+	var deploy := smoothstep(0.0,0.14,lift)
+	deck.scale = Vector3.ONE*maxf(0.001,deploy*lerpf(0.42,1.0,lift))
+	bench.position.y = -0.25*fold
 	deck.rotation.y = -0.6*(1.0-lift)
+	deck.position = LIFT_AXIS-deck.basis*LIFT_AXIS
+	deck.position.y = lerpf(-1.0,-2.04,deploy)*(1-smoothstep(0.45,1,lift))
+	var sole := -0.25*fold*(1-smoothstep(0.72,0.89,lift))
+	winding_rail.visible = first and sole< -0.001
+	winding_rail.position.y = sole
+	winding_rail.scale.y = maxf(0.001,-sole)
+	var foot := deck.position.y+deck.scale.y*0.021
+	var span := sole-0.95*(1-fold)-foot
+	lift_column.visible = first and span>0.001
+	lift_column.position.y = foot
+	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
 	wings.visible = deck.visible and lift > 0.7
 	wings.position.y = -0.75*(1.0-smoothstep(0.7,1.0,lift))
 	sites[0].position = state.PLOTS[0]
 	if first:
-		sites[0].position = Vector3(-1.88,0,3.02).lerp(state.PLOTS[0],lift)
-		sites[0].position.y = deck.position.y
+		sites[0].position = deck.transform*state.PLOTS[0]
+		sites[0].scale = Vector3.ONE*0.74*deck.scale.x
+		sites[0].rotation.y = 0.32+deck.rotation.y
 	if not state.levels[1] and state.jobs.has(1):
 		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
 	tower_progress(state)
@@ -1135,9 +1228,9 @@ func sample_builds(state, shafts = null):
 		var ring: Node3D = cranks[id] if cranks.has(id) else carriage(id)
 		var t: float = state.progress(id) if state.assembling(id) else 0.0
 		var radius: float = RADII[id]
-		var height := smoothstep(0,0.19,t)*(1.0-smoothstep(0.75,1,t))
+		var height := smoothstep(0.18 if first and id==0 else 0.0,0.32 if first and id==0 else 0.19,t)*(1.0-smoothstep(0.75,1,t))
 		var dock: Node3D = districts.docks[id-3] if id>=4 else null
-		var size := dock.scale.x if dock else 1.0
+		var size := dock.scale.x if dock else (deck.scale.x if first and id==0 else 1.0)
 		ring.position = dock.position if dock else sites[id].position
 		# A fixed plane keeps the rim under the pointer as the posts extend.
 		var extension := 1.0-smoothstep(0.92,1,t) if id>=4 else 1.0
