@@ -96,6 +96,7 @@ func run():
 	for i in 6: game.act("wind")
 	drag(game.bench_source(),game.mount_point(0))
 	game._process(12)
+	assert(is_equal_approx(game.island.sites[0].rotation.y,game.island.MILL_YAW))
 	settle()
 	for level in range(1,5): await test_level(level)
 	site = 1

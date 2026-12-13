@@ -234,7 +234,7 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		pos += ring_point(angle,pitch*(next+teeth))
 		phase = mesh_phase(angle,phase,teeth,next)
 		speed = -speed*teeth/next
-		gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true)
+		flank_wheels.append(gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true))
 		teeth = next
 
 func spire(parent, p, h, r) -> Node3D:
@@ -272,12 +272,14 @@ func path_point(a, y) -> Vector3:
 
 var bench: Node3D
 var deck: Node3D
+const MILL_YAW := 0.32
 const STARTER_DEPLOYED := 0.34
 const LIFT_AXIS := Vector3(0,0,4.34-42*0.047)
 var lift_column: Node3D
 var winding_rail: Node3D
 var village: Node3D
 var wings: Node3D
+var flank_wheels: Array[Node3D] = []
 var upper: Node3D
 var roof: Node3D
 
@@ -1022,7 +1024,7 @@ func workshop(i, level, pos):
 	if i in [1,2]: plinth.name = "Plinth"
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
 	if i == 0: root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
-	root.rotation.y = 0.32 if i == 0 else -0.34
+	root.rotation.y = MILL_YAW if i == 0 else -0.34
 	var h = 1.18 + level*0.16
 	root.set_meta("span",h)
 	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
@@ -1173,7 +1175,10 @@ func sample_builds(state, shafts = null):
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
 		if t >= 1.0:
-			if id == 0: sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
+			if id == 0:
+				# A long frame can skip the last part of deck deployment.
+				sites[id].rotation.y = MILL_YAW
+				sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
 			seal_site(id)
 			rising.erase(id)
 	# The larger plate rises under the winding bench before the walls move.
@@ -1204,13 +1209,22 @@ func sample_builds(state, shafts = null):
 	lift_column.visible = first and span>0.001
 	lift_column.position.y = foot
 	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
-	wings.visible = deck.visible and lift > 0.7
-	wings.position.y = -0.75*(1.0-smoothstep(0.7,1.0,lift))
+	# The bearings travel with the lift. Expand each pair from its
+	# arbor once the plate is under it, working outwards from the crank.
+	var journals := smoothstep(0.17,0.23,state.progress(0)) if first else 1.0
+	wings.visible = deck.visible and journals>0.001
+	wings.scale.y = maxf(0.001,journals)
+	wings.position.y = deck.position.y
+	for j in flank_wheels.size():
+		var start := 0.18 if j%2==0 else 0.32
+		var span_radius := smoothstep(start,start+0.18,state.progress(0)) if first else 1.0
+		flank_wheels[j].visible = span_radius>0.001
+		flank_wheels[j].scale = Vector3.ONE*maxf(0.001,span_radius)
 	sites[0].position = state.PLOTS[0]
 	if first:
 		sites[0].position = deck.transform*state.PLOTS[0]
 		sites[0].scale = Vector3.ONE*0.74*deck.scale.x
-		sites[0].rotation.y = 0.32+deck.rotation.y
+		sites[0].rotation.y = MILL_YAW+deck.rotation.y
 	if not state.levels[1] and state.jobs.has(1):
 		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
 	tower_progress(state)

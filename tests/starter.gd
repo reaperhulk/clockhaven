@@ -22,6 +22,39 @@ func local_range(root_node: Node3D) -> Vector2:
 			span.y = maxf(span.y,v.y)
 	return span
 
+var previous := [0.0,0.0,0.0,0.0]
+var last_angles := []
+var last_steps := []
+
+func check_flanks(city):
+	var angles := [city.handwheel.rotation.y]
+	var steps := []
+	assert(city.flank_wheels.size()==4)
+	for i in 4:
+		var wheel: Node3D = city.flank_wheels[i]
+		var size := wheel.scale.x if wheel.is_visible_in_tree() else 0.0
+		assert(size>=previous[i]-0.0001 and size-previous[i]<0.08)
+		previous[i] = size
+		if i%2: assert(size<0.01 or previous[i-1]>0.8)
+		var driver: Node3D = city.flank_wheels[i-1] if i%2 else city.handwheel
+		var count := 16 if i%2 else 28
+		var delta := (wheel.global_position-driver.global_position).slide(Vector3.UP)
+		assert(absf(delta.length()-(count+16)*0.047)<0.0001)
+		var line := atan2(delta.x,delta.z)
+		var contact := (line-driver.rotation.y)*count+(line+PI-wheel.rotation.y)*16
+		assert(absf(wrapf(contact-PI,-PI,PI))<0.0001)
+		angles.append(wheel.rotation.y)
+	if last_angles:
+		for j in angles.size(): steps.append(angle_difference(last_angles[j],angles[j]))
+		for i in 4:
+			var ratio := -1.0 if i%2 else -28.0/16
+			var parent := i if i%2 else 0
+			assert(absf(steps[i+1]-ratio*steps[parent])<0.00001)
+			if last_steps:
+				assert(absf(steps[i+1]-last_steps[i+1]-ratio*(steps[parent]-last_steps[parent]))<0.00002)
+	last_angles = angles
+	last_steps = steps
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -71,8 +104,9 @@ func run():
 	var high := local_range(city.deck).y
 	var gap := INF
 	var bottom_px := 0.0
-	for i in (144 if path else 72):
+	for i in 144:
 		await sample(dest.lerp(Vector2(220,610),smoothstep(0,22,i)),false)
+		check_flanks(city)
 		for j in 48:
 			var a := TAU*j/48
 			var rim := Vector3(sin(a)*6.24,-0.88,cos(a)*6.24)
@@ -91,6 +125,7 @@ func run():
 			assert(city.spare.visible)
 			assert(city.spare.global_position.distance_to(city.bench.to_global(Vector3(-1.88,0.2,0)))<0.0001)
 	print("Bench bottom ",low," deck top ",high," gap ",gap)
+	for size in previous: assert(is_equal_approx(size,1.0))
 	assert(gap>0.01)
 	print("Lowest projected rim ",bottom_px," px")
 	assert(bottom_px<700)

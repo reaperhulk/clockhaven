@@ -117,7 +117,7 @@ godot --resolution 1280x800 --audio-driver Dummy --script tests/route.gd -- --re
 ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart Bell.mp4
 ```
 
-Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` to record the first placement and lift at 24 fps. The headless test also interrupts the camera from a second angle. It checks off-center pickup, cancellation, release, deck clearance, lift contact and foundation alignment.
+Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` to record the first placement and lift at 24 fps. The headless test also interrupts the camera from a second angle. It checks off-center pickup, cancellation, release, deck clearance, lift contact, foundation alignment and the phase, speed and acceleration of the four side gears.
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
 
