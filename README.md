@@ -55,7 +55,7 @@ One workshop or district plan can wait for funding, including offline. A new pla
 
 While saving, turn the turquoise grips on the district rim clockwise to raise up to 25% of the structure by hand. The local gear pair follows your hand. A ratchet holds your work through a reversal, cancellation, gear change or save. The motor takes over automatically at the full brass price. Hand work saves lift time without earning brass or charging the spring. You can also leave the plan to run on its own. Lifts already paid for in older saves keep their original travel and load. Waiting plans use the new prices.
 
-The gearbox drives the front 18-tooth pinion through an implied connection under the deck. The central 144-tooth ring turns once for every eight pinion turns, in the opposite direction. Each of the five bridge pinions makes eight turns per ring revolution. The vertical spindle and cap rotate while the bearing housing stays fixed. A cam advances half a radian per radian of output shaft travel, so a heavy load slows the bridge opening. The deck slides out, a beam extends across the far landing, and two gear pairs rise on its ends. The two horizontal drive shafts extend last.
+The gearbox drives the front 18-tooth pinion through a raised flat belt. Both pulleys have the same working radius. The model assumes no slip, so changing gear accelerates both shafts together. During the first Gearmill lift the pulleys rise and the two ends meet. The ring stays still until the belt closes at 56% of the lift. The central 144-tooth ring turns once for every eight pinion turns, in the opposite direction. Each of the five bridge pinions makes eight turns per ring revolution. The vertical spindle and cap rotate while the bearing housing stays fixed. A cam advances half a radian per radian of output shaft travel, so a heavy load slows the bridge opening. The deck slides out, a beam extends across the far landing, and two gear pairs rise on its ends. The two horizontal drive shafts extend last.
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
@@ -173,6 +173,15 @@ To record the Bell purchase, lift and first toll, run the pointer campaign up to
 export CAPTURE_DIR="$(mktemp -d)"
 godot --fixed-fps 24 --resolution 1280x800 --audio-driver Dummy --script tests/route.gd -- --record-bell &&
 ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart Bell.mp4
+```
+
+Run the belt inspection with a fresh save directory. It checks the first engagement and a mid-lift reload, then measures both moving turquoise marks in 30 rendered frames through two shifts and a wind. To record a seven-second close-up, use the second command and encode at 30 fps.
+
+```sh
+XDG_DATA_HOME=$(mktemp -d) godot --audio-driver Dummy --script tests/belt.gd
+export CAPTURE_DIR="$(mktemp -d)"
+XDG_DATA_HOME=$(mktemp -d) godot --audio-driver Dummy --script tests/belt.gd -- --record-belt
+ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart belt.mp4
 ```
 
 Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` to record the first placement and lift at 24 fps. The headless test also interrupts the camera from a second angle. It checks off-center pickup, cancellation, release, deck clearance, lift contact, foundation alignment and the phase, speed and acceleration of the four side gears.

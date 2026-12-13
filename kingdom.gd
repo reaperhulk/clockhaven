@@ -371,6 +371,16 @@ func changing_load(id: int) -> bool:
 func phase_index(id: int) -> int:
 	return int(changing_load(id) and jobs[id].handoff==0)
 
+const BELT_SEATED := 0.56
+
+# Until the first clutch closes, hold the race at its engagement phase.
+# Deriving remaining travel from the lift preserves it on save and reload.
+func race_input(extra := 0.0) -> float:
+	var travel := output_angle+extra
+	if not levels[0] and jobs.has(0):
+		travel += maxf(0,BELT_SEATED-progress(0))*jobs[0].angle
+	return -travel*trains[int(drive)][0].steps[Train.BELT]
+
 func progress(id: int) -> float:
 	if not jobs.has(id):
 		if id>=4 and prepared[id-4]>0:

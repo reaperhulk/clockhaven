@@ -22,8 +22,10 @@ var pawl_contact := -INF
 var kick := 0.0
 const GRIP := Vector3(0.735,0.25,0)
 var distribution: Node3D
+const OUTPUT_SEAT := 0.865
 var race_driver: Node3D
 var race_phase: float
+var belt := preload("res://race_belt.gd").new()
 var feeds := []
 var mounts := {}
 var districts := preload("res://archipelago.gd").new()
@@ -238,6 +240,11 @@ func gearbox(parent, origin):
 		set_root.set_meta("joint",true)
 		var driver := gear(set_root,input,0.04*teeth.x,teeth.x,false,0,0,COPPER,true)
 		var driven := gear(set_root,output,0.04*teeth.y,teeth.y,false,0,0,BRASS,true)
+		# The smaller speed wheel has a shorter hub. Fit a collar up
+		# to the same pulley seat, independent of the selected ratio.
+		var top := output.y+0.02+1.5*minf(0.15,0.04*teeth.y*0.21)
+		if top<OUTPUT_SEAT-0.00001:
+			drum(driven,UP*((top+OUTPUT_SEAT)/2-output.y),0.069,OUTPUT_SEAT-top,BRONZE,-1,12)
 		# These two shafts are animated by the clutch, not the scenery clock.
 		gears.resize(gears.size()-2)
 		pairs.append([set_root,driver,driven])
@@ -650,6 +657,8 @@ func terrain():
 	# A second pinion, keyed below the change gears, drives the
 	# central wheel without changing center distance on a shift.
 	var output := Vector3(0,0.39,4.34-42*0.047-1.44)
+	deck.add_child(belt)
+	belt.build(self,output.slide(UP)+UP*OUTPUT_SEAT,race_driver.position.slide(UP)+UP*districts.PIN_TOP)
 	var pitch := (output.z-core.z)/58.0
 	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
 	core_wheel = gear(socket,UP*0.20,40*pitch,40,false,0,0,COPPER,true)
@@ -668,7 +677,7 @@ func terrain():
 		for j in 2:
 			spire(village,Vector3(x*4.65,-0.1,-1.28+j*0.69),0.73+j*0.32,0.18)
 		for z in [0.5,2.25]:
-			var lamp := Vector3(x*1.18,0,z)
+			var lamp := Vector3(x*(1.25 if z>2 else 1.18),0,z)
 			drum(deck,lamp+UP*0.48,0.06,0.96,DARK)
 			drum(deck,lamp+UP*0.98,0.12,0.29,LIT,0.15,6)
 			drum(deck,lamp+UP*1.22,0.2,0.2,ROOF,0,6)
@@ -1776,7 +1785,11 @@ func tick(delta, state, rewind_travel := 0.0):
 	drive_takeoffs(state)
 	# Drive every pickup through the ring. Wrap only the rendered
 	# transforms, never the travel passed to a reduction or speedup.
-	var driver := -motion
+	var fitting: bool = not state.levels[0] and state.jobs.has(0)
+	var progress: float = state.progress(0) if fitting else 1.0
+	belt.fit(progress,STARTER_DEPLOYED)
+	var driver: float = state.race_input(correction*ratio+rewind_travel)
+	belt.turn(driver)
 	race_driver.rotation.y = fmod(race_phase+driver,TAU)
 	var race_angle: float = driver*Transmission.trains[0][0].steps[Train.RACE]
 	distribution.rotation.y = fmod(race_angle,TAU)

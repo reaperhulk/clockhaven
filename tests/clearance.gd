@@ -578,6 +578,59 @@ func check_forks(city):
 					assert(inner<hub and outer>bore,"Spoke detached from hub or rim")
 	print("Forks | 20 seated hubs, 10 return shafts, 10 selectors and 48 spoke spans")
 
+# In belt coordinates the entire moving loop lies in a capsule about
+# the Z axis. Bound each triangle against the straight span and both
+# pulley wraps, including the raised wheel flanges.
+func check_belt(city):
+	var belt = city.belt
+	var frame: Transform3D = belt.global_transform.affine_inverse()
+	var low: float = belt.HEIGHT-0.071
+	var high: float = belt.HEIGHT+0.123
+	var radius: float = belt.radius+belt.THICKNESS
+	var nearest := INF
+	var obstacle := ""
+	for item in city.find_children("*","MeshInstance3D",true,false):
+		if not item.is_visible_in_tree() or item.mesh is QuadMesh or belt.is_ancestor_of(item): continue
+		var local: Transform3D = frame*item.global_transform
+		var box: AABB = local*item.get_aabb()
+		if box.end.y<low or box.position.y>high or box.end.x< -1 or box.position.x>1: continue
+		var vertices: PackedVector3Array = local*item.mesh.get_faces()
+		for i in range(0,vertices.size(),3):
+			var poly := cut(cut(vertices.slice(i,i+3),low,false),high,true)
+			if poly.is_empty(): continue
+			# Rotate the slab so cut() clips along the pulley axis.
+			for j in poly.size():
+				var p := poly[j]
+				poly[j] = Vector3(p.x,p.z,p.y)
+			for k in 3:
+				var points := cut(poly,0,true) if k==0 else (cut(poly,belt.span,false) if k==2 else cut(cut(poly,0,false),belt.span,true))
+				if points.is_empty(): continue
+				for j in points.size():
+					var p := points[j]
+					points[j] = Vector3(p.x,0,p.y-clampf(p.y,0,belt.span))
+				var gap := bounds(points).x-radius
+				if gap<nearest:
+					nearest = gap
+					obstacle = str(item.get_path(),points)
+	print("Belt clearance ",nearest)
+	assert(is_finite(nearest) and nearest>0.05,obstacle)
+	for pair in city.pairs:
+		check_seat(pair[2].get_parent(),belt.drums[0])
+	check_seat(city.race_driver,belt.drums[1])
+	var handle: Node3D = city.handle
+	for part in handle.find_children("*","MeshInstance3D",true,false):
+		var box: AABB = frame*part.global_transform*part.get_aabb()
+		assert(box.end.y<low-0.10)
+
+func check_seat(shaft: Node3D, pulley: Node3D):
+	var seat := shaft.to_local(pulley.global_position)
+	assert(seat.slide(Vector3.UP).length()<0.00001)
+	var tip := -INF
+	for p in layer_points(shaft): tip = maxf(tip,p.y)
+	var foot := INF
+	for p in layer_points(pulley): foot = minf(foot,p.y)
+	assert(absf(tip-seat.y-foot)<0.00001,"Pulley seat gap %s"%(seat.y+foot-tip))
+
 func check_crank(city):
 	var handle: Node3D = city.handle
 	var reach := throw_radius(handle)
@@ -783,6 +836,7 @@ func run():
 	check_zodiac(game.island.districts.docks[5],game.island.districts.lifts[5][3][0])
 	check_dome(game.island.districts.docks[2])
 	check_crank(game.island)
+	check_belt(game.island)
 	check_barrel(game.island)
 	check_pickups(game.island)
 	check_deployment(game.island.districts)

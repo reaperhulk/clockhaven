@@ -8,12 +8,13 @@ const RACE_TEETH := 144
 const PINION_TEETH := 18
 const MOTOR := 0
 const OUTPUT := 1
-const RACE := 2
-const CENTER := 3
-const BRANCH := 4
-const DRUM := 5
-const IDLER := 6
-const COLLAR := 7
+const BELT := 2
+const RACE := 3
+const CENTER := 4
+const BRANCH := 5
+const DRUM := 6
+const IDLER := 7
+const COLLAR := 8
 const SITES := 3
 const ARBOR := COLLAR+2*SITES-1
 const JACK := ARBOR+SITES
@@ -74,7 +75,8 @@ static func build(fast: bool, slot: int):
 	var chain = load("res://drive_train.gd").new()
 	var primary: Vector2i = PAIRS[int(fast)]
 	chain.mesh(MOTOR,primary.x,primary.y)
-	chain.mesh(OUTPUT,PINION_TEETH,RACE_TEETH)
+	chain.connect_shaft(OUTPUT) # Open belt with equal pulley radii.
+	chain.mesh(BELT,PINION_TEETH,RACE_TEETH)
 	chain.mesh(OUTPUT,18,40)
 	chain.mesh(RACE,RACE_TEETH,PINION_TEETH)
 	var secondary: Vector2i = LOCAL[maxi(0,slot-1)]

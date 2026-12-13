@@ -551,7 +551,8 @@ func offer_driver() -> bool:
 	return false
 
 func bench_source() -> Vector3:
-	return island.START_SPARE if state.starting() else Vector3(0,0.62,0.926)
+	if state.starting(): return island.START_SPARE
+	return Vector3(0,island.belt.HEIGHT+0.123,0.926)
 
 func mount_point(i: int) -> Vector3:
 	if state.starting(): return island.START_SOCKET
