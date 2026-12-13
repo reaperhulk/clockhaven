@@ -1,6 +1,8 @@
-# Clockhaven 0.11.17 playtest
+# Clockhaven 0.11.18 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Inspect moving gears.** Zoom slowly from the complete kingdom to the copper gear on Starwatch. Try the same move at 1280 × 800 and at a Retina resolution. Do any teeth jump, sparkle or change direction as you zoom?
 
 **Recover a stalled lift.** During Tideforge’s waterwheel stage, try Speed and Overdrive with an empty spring. Which gear pair is connected? Use the arrow to restart by dragging a gear. If Cloudspire is also lifting, compare what happens when you press X or open its clutch. Can you identify which district is holding up the other?
 

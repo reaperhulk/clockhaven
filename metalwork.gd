@@ -86,14 +86,24 @@ static func half_width(teeth: int, pitch: float, radius: float) -> float:
 	var angle := acos(clampf(base/radius,0.0,1.0))
 	return (PI/2-0.035)/teeth + tan(pressure)-pressure - (tan(angle)-angle)
 
-func rim(r: float, teeth: int, h: float, color: Color, involute := false, compact := false):
+enum Detail { FULL, DISTANT, DIAL }
+
+func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail := Detail.FULL):
 	var unit := r/teeth
 	var last := radial(-0.5*TAU/teeth,r-2.5*unit)
 	var outline := []
 	if involute:
 		var flank := []
 		var base := r*cos(deg_to_rad(25.0))
-		var samples := [r-2.5*unit, r, r+2*unit] if compact else [r-2.5*unit, maxf(base,r-2.1*unit), r, r+unit, r+2*unit]
+		# Always sample the root, pitch circle and tip. Small pinions
+		# curve more sharply near the base circle and need a fourth
+		# point even at a pitch radius of 18 pixels.
+		var samples := [r-2.5*unit]
+		if detail==Detail.FULL or (detail==Detail.DISTANT and teeth<20):
+			samples.append(maxf(base,r-2.1*unit))
+		samples.append(r)
+		if detail==Detail.FULL: samples.append(r+unit)
+		samples.append(r+2*unit)
 		for radius in samples:
 			flank.append(Vector2(-half_width(teeth,r,radius), radius))
 		outline.append_array(flank)

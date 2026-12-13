@@ -939,12 +939,19 @@ func meridian_pitch(target: Vector3, angle: float) -> float:
 	# Retain vertical control even when the requested pitch is too low.
 	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
 
+# Respect the playable 16:10 rectangle in a letterboxed window. Keep
+# at least the design resolution for small screens, where a single
+# aliased tooth occupies a larger fraction of the image.
+func wheel_density() -> float:
+	var size := get_window().size
+	return maxf(800.0,minf(size.y,size.x*0.625))/zoom
+
 func update_camera(target := Vector3.INF, angle := -1.0):
 	if target == Vector3.INF:
 		target = focus
 		angle = meridian_pitch(target,pitch)
 	camera.size = zoom
-	island.wheel_detail(float(get_window().size.y)/zoom,island.force_fine)
+	island.wheel_detail(wheel_density(),island.force_fine)
 	update_light()
 	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*32
 	camera.look_at(target)
@@ -1140,7 +1147,7 @@ func rewind_step(delta: float):
 	hud.tick(delta)
 
 func _process(delta):
-	island.wheel_detail(float(get_window().size.y)/zoom,island.force_fine)
+	island.wheel_detail(wheel_density(),island.force_fine)
 	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
 	var next := move_toward(night,goal,delta*0.65)
 	if next != night:

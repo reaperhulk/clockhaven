@@ -39,6 +39,27 @@ func shot(title: String):
 		return
 	print("Castings ",title," | identical pixels | ",counts[title]," -> ",count)
 
+	if title in ["building","late","side","fork","roof-1","roof-2"]:
+		await compare_detail(title,frame,count)
+
+# Keep camera, gear phase and lighting fixed. Compare against the full
+# profile independently of the exact check for hidden surfaces above.
+func compare_detail(title: String, normal: Image, triangles: int):
+	var density: float = game.wheel_density()
+	game.island.wheel_detail(density,true)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var fine := root.get_texture().get_image()
+	var saved := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))-triangles
+	game.island.wheel_detail(density)
+	var close := title=="fork" or title.begins_with("roof-")
+	var diff := preload("res://benchmark.gd").pixel_difference(normal,fine)
+	print("Wheel detail ",title," | saved ",saved," | changed ",diff.changed," | strong ",diff.strong)
+	if saved<0 or (close and diff.changed>0) or diff.changed>diff.pixel_count*0.005 or diff.strong>diff.pixel_count*0.0005:
+		fine.save_png(output.path_join("fine-"+title+".png"))
+		printerr("Unexpected wheel detail change in ",title)
+		quit(1)
+
 func gallery():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true

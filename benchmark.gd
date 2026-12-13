@@ -79,7 +79,7 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 	var window: Window = game.get_tree().root
 	var original := window.msaa_3d
 	var modes := ["full","all_dials","fine_trim","no_roof_wheels","no_grain","no_sky","msaa_2x","no_msaa","hud_only"]
-	var reference := PackedByteArray()
+	var reference_image: Image
 	var runs := []
 	for sweep in 2:
 		for mode in modes:
@@ -95,7 +95,7 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			game.island.visible = mode!="hud_only"
 			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
 			var city = game.island
-			city.wheel_detail(float(window.size.y)/game.zoom,mode=="fine_trim")
+			city.wheel_detail(game.wheel_density(),mode=="fine_trim")
 			var samples := PackedFloat64Array()
 			var last := Time.get_ticks_usec()
 			for i in warmup+frames:
@@ -121,24 +121,30 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			if mode in ["full","all_dials","fine_trim","msaa_2x","no_msaa"]:
 				var image := window.get_texture().get_image()
 				image.convert(Image.FORMAT_RGBA8)
-				var pixels := image.get_data()
-				if reference.is_empty(): reference = pixels
-				row.matches_reference = pixels==reference
+				if not reference_image: reference_image = image
+				row.matches_reference = image.get_data()==reference_image.get_data()
 				if mode=="fine_trim":
-					var changed := 0
-					var strong := 0
-					for i in range(0,pixels.size(),4):
-						var peak := 0
-						for c in 3: peak = maxi(peak,absi(pixels[i+c]-reference[i+c]))
-						if peak: changed += 1
-						if peak>32: strong += 1
-					row.changed = changed
-					row.strong = strong
-					row.pixel_count = pixels.size()/4
+					row.merge(pixel_difference(image,reference_image))
 			runs.append(row)
 			print("profile ",JSON.stringify(row))
 		modes.reverse()
 	return {"frames":frames,"warmup":warmup,"runs":runs}
+
+static func pixel_difference(image: Image, reference: Image) -> Dictionary:
+	assert(image.get_size()==reference.get_size())
+	image.convert(Image.FORMAT_RGBA8)
+	reference.convert(Image.FORMAT_RGBA8)
+	var pixels := image.get_data()
+	var original := reference.get_data()
+	var changed := 0
+	var strong := 0
+	if pixels!=original:
+		for i in range(0,pixels.size(),4):
+			var peak := 0
+			for c in 3: peak = maxi(peak,absi(pixels[i+c]-original[i+c]))
+			if peak: changed += 1
+			if peak>32: strong += 1
+	return {"changed":changed,"strong":strong,"pixel_count":pixels.size()/4}
 
 # Stages are visited in order on the same running game.
 static func prepare_stage(game, stage: String):
