@@ -921,7 +921,17 @@ func belfry(frame: Node3D):
 
 # Each cam samples actual work. Detached lifts stay in place, and the
 # tour can run the same joints without spending brass or changing time.
+# The tower is built once. Its three lifts can stay parked while the
+# hands, pendulum, bell swing and socket continue to turn independently.
+var last_base := -1.0
+var last_clock := -1.0
+var last_bell := -1.0
+
 func raise_tower(base: float, clock: float, bell: float):
+	if base==last_base and clock==last_clock and bell==last_bell: return
+	last_base = base
+	last_clock = clock
+	last_bell = bell
 	var feet := smoothstep(0.0,0.15,base)
 	footings.visible = feet>0.001
 	footings.scale.y = maxf(0.001,feet)
@@ -1489,8 +1499,54 @@ func carriage(id: int) -> Node3D:
 	cranks[id] = root
 	return root
 
+func sample_opening(state, first: bool):
+	# The larger plate rises under the winding bench before the walls move.
+	var lift := smoothstep(0.0,STARTER_DEPLOYED,state.progress(0)) if first else 1.0
+	spare.position.x = START_SOCKET.x-START_SPARE.x if first else 0.0
+	spare.visible = (state.starting() or first) and not loose.visible
+	var fold := smoothstep(0.14,0.52,lift) if first else 0.0
+	bench.visible = not state.levels[0] and fold<0.999
+	bench.scale = Vector3.ONE*maxf(0.001,1-fold)
+	bench.position.z = lerpf(3.02,LIFT_AXIS.z,fold)
+	if bench.visible: light_lamps(state)
+	deck.visible = first or state.levels[0] > 0
+	spring.visible = deck.visible
+	spring.scale.y = maxf(0.001,lift)
+	var deploy := smoothstep(0.0,0.14,lift)
+	deck.scale = Vector3.ONE*maxf(0.001,deploy*lerpf(0.42,1.0,lift))
+	bench.position.y = -0.25*fold
+	deck.rotation.y = -0.6*(1.0-lift)
+	deck.position = LIFT_AXIS-deck.basis*LIFT_AXIS
+	deck.position.y = lerpf(-1.0,-2.04,deploy)*(1-smoothstep(0.45,1,lift))
+	var sole := -0.25*fold*(1-smoothstep(0.72,0.89,lift))
+	winding_rail.visible = first and sole< -0.001
+	winding_rail.position.y = sole
+	winding_rail.scale.y = maxf(0.001,-sole)
+	var foot := deck.position.y+deck.scale.y*0.021
+	var span := sole-0.95*(1-fold)-foot
+	lift_column.visible = first and span>0.001
+	lift_column.position.y = foot
+	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
+	# The bearings travel with the lift. Expand each pair from its
+	# arbor once the plate is under it, working outwards from the crank.
+	var journals := smoothstep(0.17,0.23,state.progress(0)) if first else 1.0
+	wings.visible = deck.visible and journals>0.001
+	wings.scale.y = maxf(0.001,journals)
+	wings.position.y = deck.position.y
+	for j in flank_wheels.size():
+		var start := 0.18 if j%2==0 else 0.32
+		var span_radius := smoothstep(start,start+0.18,state.progress(0)) if first else 1.0
+		flank_wheels[j].visible = span_radius>0.001
+		flank_wheels[j].scale = Vector3.ONE*maxf(0.001,span_radius)
+	sites[0].position = state.PLOTS[0]
+	if first:
+		sites[0].position = deck.transform*state.PLOTS[0]
+		sites[0].scale = Vector3.ONE*0.74*deck.scale.x
+		sites[0].rotation.y = MILL_YAW+deck.rotation.y
+
 func sample_builds(state, shafts = null):
-	if shafts==null: shafts = state.shafts
+	var sync: bool = shafts==null
+	if sync: shafts = state.shafts
 	for id in rising.keys():
 		var t: float = state.progress(id)
 		# The first part of a roof upgrade seats the new wheel. The
@@ -1538,50 +1594,10 @@ func sample_builds(state, shafts = null):
 				sites[id].scale = Vector3.ONE * minf(1.0,0.61+0.13*state.levels[0])
 			seal_site(id)
 			rising.erase(id)
-	# The larger plate rises under the winding bench before the walls move.
 	var first: bool = state.levels[0] == 0 and state.jobs.has(0)
-	var lift := smoothstep(0.0,STARTER_DEPLOYED,state.progress(0)) if first else 1.0
-	spare.position.x = START_SOCKET.x-START_SPARE.x if first else 0.0
-	spare.visible = (state.starting() or first) and not loose.visible
-	var fold := smoothstep(0.14,0.52,lift) if first else 0.0
-	bench.visible = not state.levels[0] and fold<0.999
-	bench.scale = Vector3.ONE*maxf(0.001,1-fold)
-	bench.position.z = lerpf(3.02,LIFT_AXIS.z,fold)
-	if bench.visible: light_lamps(state)
-	deck.visible = first or state.levels[0] > 0
-	spring.visible = deck.visible
-	spring.scale.y = maxf(0.001,lift)
-	var deploy := smoothstep(0.0,0.14,lift)
-	deck.scale = Vector3.ONE*maxf(0.001,deploy*lerpf(0.42,1.0,lift))
-	bench.position.y = -0.25*fold
-	deck.rotation.y = -0.6*(1.0-lift)
-	deck.position = LIFT_AXIS-deck.basis*LIFT_AXIS
-	deck.position.y = lerpf(-1.0,-2.04,deploy)*(1-smoothstep(0.45,1,lift))
-	var sole := -0.25*fold*(1-smoothstep(0.72,0.89,lift))
-	winding_rail.visible = first and sole< -0.001
-	winding_rail.position.y = sole
-	winding_rail.scale.y = maxf(0.001,-sole)
-	var foot := deck.position.y+deck.scale.y*0.021
-	var span := sole-0.95*(1-fold)-foot
-	lift_column.visible = first and span>0.001
-	lift_column.position.y = foot
-	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
-	# The bearings travel with the lift. Expand each pair from its
-	# arbor once the plate is under it, working outwards from the crank.
-	var journals := smoothstep(0.17,0.23,state.progress(0)) if first else 1.0
-	wings.visible = deck.visible and journals>0.001
-	wings.scale.y = maxf(0.001,journals)
-	wings.position.y = deck.position.y
-	for j in flank_wheels.size():
-		var start := 0.18 if j%2==0 else 0.32
-		var span_radius := smoothstep(start,start+0.18,state.progress(0)) if first else 1.0
-		flank_wheels[j].visible = span_radius>0.001
-		flank_wheels[j].scale = Vector3.ONE*maxf(0.001,span_radius)
-	sites[0].position = state.PLOTS[0]
-	if first:
-		sites[0].position = deck.transform*state.PLOTS[0]
-		sites[0].scale = Vector3.ONE*0.74*deck.scale.x
-		sites[0].rotation.y = MILL_YAW+deck.rotation.y
+	# A full sync also seats the plate after completion or save restore.
+	# During play only the opening lift changes the foundation.
+	if first or sync: sample_opening(state,first)
 	if not state.levels[1] and state.jobs.has(1):
 		village.position.y = -2.2*(1.0-smoothstep(0.33,0.94,state.progress(1)))
 	tower_progress(state)
