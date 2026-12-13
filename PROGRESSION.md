@@ -41,3 +41,16 @@ These isolated lifts start from rest with the spring empty. For each row, `tests
 | Tidal wheel | 30.57 | 26.52 |
 | Zodiac dial | 34.00 | 29.28 |
 | Eternal Sun | 43.57 | 37.88 |
+
+## Time versus production
+
+The main shaft earns brass per revolution. Overdrive can finish a light stage sooner while leaving fewer main shaft turns to fund the next lift. The gear badges show both consequences. The brass estimate counts gross production until the next load change or completion. It assumes no further input.
+
+The paired `stage_route` checks in `tests/campaign.gd` use the direct route, one initial turn over six seconds, assistance every five seconds and one-second steps. Both buy the next project immediately when funded. The quick route compares completion times on first fitting and at each load change.
+
+| Strategy | Initial winding | Saving | Construction | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Keep reduction | 0:06 | 6:15 | 8:00 | 14:21 |
+| Pick the shortest stage | 0:06 | 7:56 | 6:40 | 14:42 |
+
+On this route the shorter stages save 80 seconds of construction, but funding takes 101 seconds longer. Different orders, parallel lifts or another spring cadence change the tradeoff.

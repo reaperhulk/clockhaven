@@ -276,9 +276,17 @@ static func integrated_angle(t: float, initial: float, steady: float, tau: float
 func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
 
+class StageQuote:
+	var seconds := INF
+	var minted := 0.0
+
+func stage_seconds(region: int, slot: int) -> float:
+	return stage_quote(region,slot).seconds
+
 # Forecast the two alternatives on independent copies. For an unfunded
 # lift, quote construction time assuming a start now, excluding saving.
-func stage_seconds(region: int, slot: int) -> float:
+func stage_quote(region: int, slot: int) -> StageQuote:
+	var forecast := StageQuote.new()
 	var trial = get_script().new()
 	for key in SAVE_KEYS:
 		var value = get(key)
@@ -286,19 +294,20 @@ func stage_seconds(region: int, slot: int) -> float:
 		trial.set(key,value)
 	var id := region+3
 	if jobs.has(id):
-		trial.fit(region,slot)
+		if not trial.fit(region,slot): return forecast
 	else:
 		var price: int = PROJECT_COSTS[region-1][projects[region-1]]
 		trial.brass = maxf(brass,price)
-		if not trial.invest(region,projects[region-1],slot): return INF
-	return trial._integrate(28800.0,id)
+		if not trial.invest(region,projects[region-1],slot): return forecast
+	forecast.minted = trial._integrate(28800.0,id,forecast)
+	return forecast
 
 func advance(seconds: float) -> float:
 	return _integrate(seconds,-1)
 
-# Live advances return brass. A forecast stops at the selected lift's
-# next transition and returns elapsed time, including competing events.
-func _integrate(seconds: float, watch: int) -> float:
+# Return gross brass, including production spent by automatic purchases.
+# For a forecast stop at the selected lift's next transition.
+func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> float:
 	var elapsed := 0.0
 	# Solve J dw/dt = T_stall - (T_stall/w_free + b*r²) w between
 	# completions. Split at the exact shaft angle even for offline earnings.
@@ -341,16 +350,18 @@ func _integrate(seconds: float, watch: int) -> float:
 		reserve = maxf(0.0,reserve-dt)
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
-			if jobs[id].get("handoff",0.0)>0 and jobs[id].left<=jobs[id].handoff+1e-8:
-				if id==watch: return elapsed
+			var change: bool = jobs[id].get("handoff",0.0)>0 and jobs[id].left<=jobs[id].handoff+1e-8
+			if id==watch and (change or jobs[id].left<=1e-8):
+				estimate.seconds = elapsed
+				return made
+			if change:
 				jobs[id].drag = jobs[id].next_drag
 				jobs[id].handoff = 0.0
 			if jobs[id].left <= 0.00000001:
-				if id==watch: return elapsed
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1
 				jobs.erase(id)
-	return made if watch<0 else INF
+	return made
 
 func cost(i: int) -> int:
 	if i == 0 and levels[0] == 1: return 13

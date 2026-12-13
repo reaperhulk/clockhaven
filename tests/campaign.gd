@@ -178,7 +178,7 @@ func timing_tests():
 		var snapshot := []
 		for key in s.SAVE_KEYS: snapshot.append(s.get(key))
 		var before := var_to_bytes(snapshot)
-		var estimate := s.stage_seconds(1,slot)
+		var quote := s.stage_quote(1,slot)
 		var after := []
 		for key in s.SAVE_KEYS: after.append(s.get(key))
 		assert(before==var_to_bytes(after))
@@ -186,25 +186,70 @@ func timing_tests():
 		var elapsed := 0.0
 		var dt := 1.0/120
 		for phase in 2:
+			var gross := 0.0
 			assert(s.phase_index(4)==phase)
 			while s.jobs.has(4) and s.phase_index(4)==phase:
 				var angle: float = s.shafts[0]
 				var first := s.lift_rpm(4)
-				s.advance(dt)
+				gross += s.advance(dt)
 				var last := s.lift_rpm(4)
 				var measured: float = (s.shafts[0]-angle)*60/(TAU*dt)
 				assert(absf(measured-(first+last)*0.5)<0.1)
 				elapsed += dt
 				assert(elapsed<100)
-			assert(elapsed>=estimate-1e-7 and elapsed<=estimate+dt)
+			assert(elapsed>=quote.seconds-1e-7 and elapsed<=quote.seconds+dt)
+			assert(gross>=quote.minted-1e-6 and gross-quote.minted<=s.rate()*dt*1.01)
 			if phase==0:
 				assert(s.reserve==0 and not s.order)
-				estimate = s.stage_seconds(1,3-slot)
+				quote = s.stage_quote(1,3-slot)
 				assert(s.fit(1,3-slot))
 				elapsed = 0
 	print("PASS: stage forecasts within one 120 Hz tick through spring expiry, auto-funding and competing loads")
 
+# Choose consecutive projects on the same route with identical assistance.
+# Record saving time separately so an earlier finish for the current lift
+# cannot hide a longer wait for the next purchase.
+func stage_route(quick: bool):
+	var s := State.new()
+	var elapsed := 0
+	var saving := 0
+	var longest := 0
+	for i in 6:
+		s.wind()
+		s.advance(1)
+		elapsed += 1
+	for id in DIRECT:
+		var start := elapsed
+		var price: int = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
+		while s.brass<price:
+			if elapsed%5==0: s.wind()
+			s.advance(1)
+			elapsed += 1
+			assert(elapsed<1500)
+		longest = maxi(longest,elapsed-start)
+		saving += elapsed-start
+		var region: int = id-3
+		if id<4:
+			assert(s.buy(id))
+		else:
+			var low := s.stage_quote(region,1)
+			var high := s.stage_quote(region,2)
+			assert(low.minted>high.minted and high.minted>0)
+			assert(s.invest(region,s.projects[id-4],2 if quick and high.seconds<low.seconds else 1))
+		while s.jobs.has(id):
+			if elapsed%5==0: s.wind()
+			var phase := s.phase_index(id)
+			s.advance(1)
+			elapsed += 1
+			assert(elapsed<1500)
+			if quick and phase==0 and s.phase_index(id)==1:
+				assert(s.fit(region,1 if s.stage_seconds(region,1)<s.stage_seconds(region,2) else 2))
+	assert(s.complete(5))
+	print("Route %s | %ds total | %ds saving | longest wait %ds" % ["quick stages" if quick else "reduction",elapsed,saving,longest])
+
 func _initialize():
+	stage_route(false)
+	stage_route(true)
 	timing_tests()
 	cam_tests()
 	orders()

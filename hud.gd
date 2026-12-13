@@ -18,6 +18,7 @@ var last_reserve := 0.0
 var quote_age := INF
 var quote_key := []
 var quote := Vector2.ZERO
+var minted := Vector2.ZERO
 
 func notify(s):
 	message = s
@@ -102,16 +103,17 @@ func fittings(s, times: Vector2):
 			draw_dashed_line(source,tip,Color("ffdb8777"),2.0,7.0,true,true)
 		ring(tip,maxf(22,425/game.zoom),tint)
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
-		var center := tip+axis*(86.0+38.0*absf(axis.x))
+		var center := tip+axis*(94.0+30.0*absf(axis.x))
 		var x := center.x-71
-		var y := center.y-27
-		if x < 8 or x > 1130 or y < 106 or y > 650: continue
+		var y := clampf(center.y-36,106,631)
+		if x < 8 or x > 1130 or absf(center.y-y-36)>16: continue
 		draw_line(tip,center,tint,1.5,true)
-		panel(x,y,142,54,INK,tint,12)
+		panel(x,y,142,72,INK,tint,12)
 		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
 		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
+		label(x,y+60,"Mint %s brass" % amount(minted[i]),14,GOLD,false,142)
 
 func stages(s, region: int):
 	var id := region+3
@@ -136,7 +138,10 @@ func lift_times(s, region: int) -> Vector2:
 	var key := [region,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
-		quote = Vector2(s.stage_seconds(region,1),s.stage_seconds(region,2))
+		for i in 2:
+			var option = s.stage_quote(region,i+1)
+			quote[i] = option.seconds
+			minted[i] = roundf(option.minted)
 		quote_key = key
 		quote_age = 0
 	last_reserve = s.reserve
@@ -268,8 +273,10 @@ func world():
 				var saving: float = times[active-1]-times[2-active]
 				var scope := "This stage" if s.changing_load(k+4) else "This lift"
 				var hint := "Drag back to the hub to pause"
-				if saving>=0.3:
-					hint = "Drag to %s to save %.1f s" % ["Overdrive" if active==1 else "Reduction",saving]
+				var extra: float = minted[2-active]-minted[active-1]
+				if saving>=0.3 and absf(extra)>=1.0:
+					hint = "Drag to shift   •   %.1f s faster, %s %s brass" % [saving,
+						amount(absf(extra)),"more" if extra>0 else "less"]
 				help = scope+"   •   "+hint
 	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
