@@ -36,10 +36,7 @@ func build(map, dock: Node3D, region: int):
 	# Use the same tooth counts for shaft speeds and machined surfaces.
 	var driven := Train.INNER_DOCK if inner else Train.OUTER_DOCK
 	rim = map.spin(dock,UP*height,UP,State.drum_step(driven))
-	var ring := Metal.new(true)
-	ring.rim(pitch,teeth,FACE,c.BRASS,true)
-	ring.bar(0,pitch-3.5*unit,pitch-2.6*unit,0.14,FACE/2+0.004,0.008,Color("62fafa"))
-	ring.attach(rim,c.metal)
+	c.mount_race(rim,"inner" if inner else "outer",unit,cast_rim.bind(c))
 	# A thrust lip carries the narrow land below the roots. Its edge
 	# stops short of the pinion tip even with polygonal bore facets.
 	var seat := Metal.new(true)
@@ -69,3 +66,10 @@ func build(map, dock: Node3D, region: int):
 		c.drum(rod,Vector3.BACK*z,0.102,0.064,c.GOLD,-1,10).rotation.x = PI/2
 	c.box(rod,Vector3(0,0.07,(length-0.16)/2),Vector3(0.028,0.016,length-0.414),c.GOLD)
 	Batch.bake(rod)
+
+func cast_rim(detail: int, c) -> ArrayMesh:
+	var unit := pitch/teeth
+	var ring := Metal.new(true)
+	ring.rim(pitch,teeth,FACE,c.BRASS,true,detail)
+	ring.bar(0,pitch-3.5*unit,pitch-2.6*unit,0.14,FACE/2+0.004,0.008,Color("62fafa"))
+	return ring.bake()

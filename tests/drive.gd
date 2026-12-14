@@ -17,6 +17,20 @@ func check_rim(n: int, involute: bool, detail := Detail.FULL):
 	var m := Metal.new()
 	m.rim(n,n,0.15,Color.WHITE,involute,detail)
 	assert(m.indices.size()==3*n*(8+4*strips(n,detail) if involute else 28))
+	if involute:
+		var contacts := 0
+		var base := n*cos(deg_to_rad(25.0))
+		for i in m.vertices.size():
+			var normal: Vector3 = m.normals[i]
+			var point: Vector3 = m.vertices[i].slide(Vector3.UP)
+			var r := point.length()
+			if absf(normal.y)>0.5 or r<n-2.499 or r>n+1.999: continue
+			assert(normal.is_normalized())
+			assert(absf(point.cross(normal).length()-minf(r,base))<0.00004)
+			if absf(r-n)<0.0001:
+				assert(absf(point.normalized().dot(normal)-sin(deg_to_rad(25.0)))<0.00001)
+				contacts += 1
+		assert(contacts==n*4,"Each flank shares both pitch vertices")
 	var edges := {}
 	for i in range(0,m.indices.size(),3):
 		var a: Vector3 = m.vertices[m.indices[i]]
@@ -57,7 +71,7 @@ func _initialize():
 	assert(train.speeds[State.Train.TIDE_PIN]==0 and train.speeds[State.Train.DRUM]==drum)
 	train.clutch(State.Train.TIDE_CRANK,true)
 	assert(train.speeds[State.Train.TIDE_PIN]==drum)
-	for n in [12,15,16,18,20,24,28,32,36,38,40,48,52,60,64,72,144]:
+	for n in [12,15,16,18,20,24,28,32,36,38,40,44,48,52,60,64,72,144]:
 		check_seat(n,Detail.FULL,n*2)
 		check_seat(n,Detail.DISTANT,mini(n*2,32))
 		if n in [12,36,48]: check_seat(n,Detail.DIAL,14)
@@ -145,6 +159,8 @@ func check_clearance(pair: Vector2i, first: int, second: int):
 func check_error(n: int):
 	var fine := outline(n,Detail.FULL)
 	var distant := outline(n,Detail.DISTANT)
+	var race := n in [38,52,60,64,72,144]
+	var scale_px := Island.RACE_UNIT_PX if race else Island.SMALL_RADIUS/n
 	var worst := 0.0
 	for i in strips(n,Detail.FULL):
 		var p := fine[i]
@@ -152,5 +168,5 @@ func check_error(n: int):
 		for j in strips(n,Detail.DISTANT):
 			var q := Geometry2D.get_closest_point_to_segment(p,distant[j],distant[j+1])
 			distance = minf(distance,p.distance_to(q))
-		worst = maxf(worst,distance*Island.SMALL_RADIUS/n)
-	assert(worst<0.16,"Tooth shifts %.3f px on %d teeth" % [worst,n])
+		worst = maxf(worst,distance*scale_px)
+	assert(worst<(0.075 if race else 0.16),"Tooth shifts %.3f px on %d teeth" % [worst,n])

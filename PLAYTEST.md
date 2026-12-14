@@ -1,6 +1,8 @@
-# Clockhaven 0.11.34 playtest
+# Clockhaven 0.11.35 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Follow the belt.** Find the copper pinion beneath the belt pulley. Zoom slowly from the overview to where it meets the large gold ring. Do you see a flash, a jump in the teeth or a change in their timing? Try again with 4K shadows.
 
 **Light the Eternal Sun.** At 75%, try to finish the lift by hand. Can you find the next grip without looking at the footer? Reverse direction briefly and retrace the same arc. Does the spoke follow your hand once you pass the old mark?
 

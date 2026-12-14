@@ -207,6 +207,16 @@ func check_trim():
 			assert(pair[j].mesh==city.works_castings[j][detail])
 			assert(pair[j].mesh.get_aabb().is_equal_approx(city.works_castings[j][0].get_aabb()))
 		assert(pair[0].global_transform==pose)
+	var race: MeshInstance3D = city.distribution.get_child(0)
+	var cutoff: float = city.RACE_UNIT_PX/city.districts.PITCH
+	var initial := race.global_transform
+	city.wheel_detail(cutoff*0.999)
+	var distant := race.mesh
+	city.wheel_detail(cutoff*1.001)
+	assert(race.mesh.get_faces().size()-distant.get_faces().size()==36*city.districts.RACE_TEETH)
+	assert(race.mesh.get_aabb().is_equal_approx(distant.get_aabb()))
+	city.wheel_detail(cutoff*0.999)
+	assert(race.mesh==distant and race.global_transform==initial)
 	city.wheel_detail(original)
 
 func run():

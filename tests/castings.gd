@@ -41,7 +41,7 @@ func shot(title: String):
 
 	if title in ["building","late"]:
 		await compare_groups(title,frame,count)
-	if title in ["building","late","side","fork","journal","roof-1","roof-2"]:
+	if title in ["building","late","side","fork","journal","dock-1","dock-3","roof-1","roof-2"]:
 		await compare_detail(title,frame,count)
 
 # Compare the shipping renderer with one change at a time. Bridges are
@@ -72,7 +72,7 @@ func compare_detail(title: String, normal: Image, triangles: int):
 	var fine := root.get_texture().get_image()
 	var saved := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))-triangles
 	game.island.wheel_detail(density)
-	var close := title in ["fork","journal"] or title.begins_with("roof-")
+	var close := title in ["fork","journal","dock-1","dock-3"] or title.begins_with("roof-")
 	var diff := preload("res://benchmark.gd").pixel_difference(normal,fine)
 	print("Wheel detail ",title," | saved ",saved," | changed ",diff.changed," | strong ",diff.strong)
 	if saved<0 or (close and diff.changed>0) or diff.changed>diff.pixel_count*0.005 or diff.strong>diff.pixel_count*0.0005:

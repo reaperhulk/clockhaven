@@ -41,9 +41,10 @@ var force_fine := false
 # Clock faces can also simplify both layers as a single train.
 const SMALL_RADIUS := 18.0
 
-func register_wheel(part: MeshInstance3D, castings: Array, radius: float):
-	wheel_parts.append([part,castings,radius])
-	part.mesh = castings[int(not force_fine and pixel_scale>=0 and radius*pixel_scale<SMALL_RADIUS)]
+func register_wheel(part: MeshInstance3D, castings: Array, size: float, threshold := SMALL_RADIUS):
+	var density := threshold/size
+	wheel_parts.append([part,castings,density])
+	part.mesh = castings[int(not force_fine and pixel_scale>=0 and pixel_scale<density)]
 
 func wheel_detail(scale_px: float, fine := false):
 	if scale_px==pixel_scale and force_fine==fine: return
@@ -51,7 +52,7 @@ func wheel_detail(scale_px: float, fine := false):
 	force_fine = fine
 	for row in wheel_parts:
 		var part: MeshInstance3D = row[0]
-		var mesh: Mesh = row[1][int(not fine and row[2]*scale_px<SMALL_RADIUS)]
+		var mesh: Mesh = row[1][int(not fine and scale_px>=0 and scale_px<row[2])]
 		if row.size()>3:
 			# A zoom change can select the installed profile while the
 			# cam still owns the intermediate blend shape.
@@ -518,6 +519,31 @@ func build_winding_lift():
 
 const KEEL_Y := -2.14
 
+# The pitch radius of a large race can fill the screen while its
+# individual tooth flanks are still too small to resolve. Switch all
+# races with a given pitch together. The module is twice this unit.
+const RACE_UNIT_PX := 1.8
+
+func mount_race(parent: Node3D, style: StringName, unit: float, build: Callable):
+	var key := [style,unit]
+	if not wheel_meshes.has(key):
+		wheel_meshes[key] = [build.call(Metalwork.Detail.FULL),build.call(Metalwork.Detail.DISTANT)]
+	var part := MeshInstance3D.new()
+	part.material_override = metal
+	parent.add_child(part)
+	register_wheel(part,wheel_meshes[key],unit,RACE_UNIT_PX)
+
+func cast_distribution(detail: int) -> ArrayMesh:
+	var race := Metalwork.new(true)
+	var radius: float = districts.RACE_TEETH*districts.PITCH
+	race.rim(radius,districts.RACE_TEETH,districts.FACE,BRASS,true,detail)
+	# The 144-sided lining spans the 288-sided bore at its midpoints.
+	var lining: float = (radius-3.65*districts.PITCH)/cos(PI/144)
+	race.ring(5.08,lining,0,0.076,INK,144)
+	for i in 72:
+		race.bar(i*TAU/72,5.09,5.23,0.067,0.043,0.016,EDGE if i%6==0 else COPPER)
+	return race.bake()
+
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
@@ -646,15 +672,7 @@ func terrain():
 	Batch.bake_upright(handle)
 	distribution = group(deck,UP*districts.RACE_Y)
 	distribution.set_meta("joint",true)
-	var race := Metalwork.new(true)
-	var radius: float = districts.RACE_TEETH*districts.PITCH
-	race.rim(radius,districts.RACE_TEETH,districts.FACE,BRASS,true)
-	# The 144-sided lining spans the 288-sided bore at its midpoints.
-	var lining: float = (radius-3.65*districts.PITCH)/cos(PI/144)
-	race.ring(5.08,lining,0,0.076,INK,144)
-	for i in 72:
-		race.bar(i*TAU/72,5.09,5.23,0.067,0.043,0.016,EDGE if i%6==0 else COPPER)
-	race.attach(distribution,metal)
+	mount_race(distribution,"main",districts.PITCH,cast_distribution)
 	# The belt drives the front pinion above the plate.
 	race_driver = districts.pinion(self,deck,ring_point(azimuth,1))
 	race_phase = mesh_phase(azimuth,0,districts.RACE_TEETH,districts.PINION_TEETH)
@@ -1138,7 +1156,7 @@ func build_takeoff(site: int, pitch: float):
 		drum(bearing,UP*((tip+0.25)/2),0.053,0.25-tip,GOLD,-1,12)
 	gears.pop_back()
 	var ring := joint(base,end)
-	mount_casting(ring,cast_race(38*pitch,38,COPPER))
+	mount_race(ring,"workshop",pitch,func(detail): return cast_race(38*pitch,38,COPPER,detail))
 	var seat := Metalwork.new(true)
 	seat.ring(0.94 if site==0 else 1.31,1.42,0.297,0.052,INK,64)
 	seat.ring(1.42,1.435,0.297,0.052,BRASS,64)

@@ -522,8 +522,11 @@ func viaduct_drive(map, arches):
 
 	var wheel = map.spin(head,UP*0.06,UP,State.drum_step(Train.CAPSTAN))
 	wheel.name = "ViaductCapstan"
+	c.mount_race(wheel,"viaduct",unit,cast_capstan.bind(c,unit,teeth))
+
+func cast_capstan(detail: int, c, unit: float, teeth: int) -> ArrayMesh:
 	var m := Metal.new(true)
-	m.rim(unit*teeth,teeth,0.12,c.BRASS,true)
+	m.rim(unit*teeth,teeth,0.12,c.BRASS,true,detail)
 	m.ring(0.25,0.33,0,0.12,c.COPPER,32)
 	m.ring(0.265,0.303,0.069,0.018,c.EDGE,32)
 	for i in 8:
@@ -536,7 +539,7 @@ func viaduct_drive(map, arches):
 	m.ring(0,0.104,0.081,0.036,c.BRASS,24)
 	m.ring(0,0.083,0.1315,0.065,Color(ICE),24)
 	for v in range(first,m.vertices.size()): m.vertices[v].z += VIADUCT_ARM
-	m.attach(wheel,c.metal)
+	return m.bake()
 
 # Seat each arch between its two finished columns. The underside
 # descends from the lintel as the last section of the drum turns.
@@ -593,6 +596,15 @@ func dial_shaft(map, arches, pivot):
 	gear.bar(0,0.165,0.296,0.035,0.068,0.02,Color(ICE))
 	gear.attach(pin,c.metal)
 
+func cast_flange(detail: int, c) -> ArrayMesh:
+	var flange := Metal.new(true)
+	flange.rim(DIAL_PITCH,Train.DIAL_PAIR.y,0.2,c.BRASS,true,detail)
+	flange.ring(1.87,2.406,-0.062,0.106,c.COPPER,120)
+	flange.ring(2.14,2.405,0.0,0.11,c.BRASS,120)
+	flange.ring(2.21,2.32,0.061,0.012,c.INK)
+	for i in 60: flange.bar(i*TAU/60,2.225,2.305,0.037,0.073,0.012,c.EDGE)
+	return flange.bake()
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
@@ -616,12 +628,6 @@ func meridian(map,dock):
 	var zodiac := Metal.new(true)
 	# Keep pitch circles tangent throughout deployment. Only the
 	# interior enamel folds, the teeth rise at their final radius.
-	var flange := Metal.new(true)
-	flange.rim(DIAL_PITCH,Train.DIAL_PAIR.y,0.2,c.BRASS,true)
-	flange.ring(1.87,2.406,-0.062,0.106,c.COPPER,120)
-	flange.ring(2.14,2.405,0.0,0.11,c.BRASS,120)
-	flange.ring(2.21,2.32,0.061,0.012,c.INK)
-	for i in 60: flange.bar(i*TAU/60,2.225,2.305,0.037,0.073,0.012,c.EDGE)
 	zodiac.ring(1.75,2.06,-0.064,0.098,c.COPPER)
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
 	zodiac.ring(2.03,2.15,0.00,0.106,c.BRASS)
@@ -630,7 +636,7 @@ func meridian(map,dock):
 	zodiac.bar(0,1.36,2.0,0.062,0.135,0.07,c.EDGE)
 	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
 	zodiac.attach_folded(face,c.metal,pivot,1.93)
-	flange.attach(face,c.metal)
+	c.mount_race(face,"zodiac",DIAL_UNIT,cast_flange.bind(c))
 	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
 	var markings = map.spin(enamel,Vector3.ZERO,UP,rate)
 	markings.name = "ZodiacIndex"

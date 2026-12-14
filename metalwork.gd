@@ -1,5 +1,5 @@
 extends RefCounted
-## Bake flat-shaded metalwork into one indexed mesh per moving assembly.
+## Bake metalwork into one indexed mesh per moving assembly.
 ## Rings and toothed rims share a radial profile in the local XZ plane.
 
 var vertices := PackedVector3Array()
@@ -26,7 +26,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color):
 	indices.append_array(PackedInt32Array([k,k+1,k+2,k,k+2,k+3]))
 
 # Contiguous strips share the two vertices along the joint of each
-# planar cap. Keep independent wall normals along the tooth flanks.
+# planar cap. Separate end faces keep the machined edges sharp.
 var prev_top := -1
 var prev_bottom := -1
 
@@ -80,11 +80,26 @@ func ring(inner: float, outer: float, y: float, h: float, color: Color, count :=
 
 # Roll an involute off the base circle. A 25° pressure angle keeps the
 # smallest (12-tooth) pinion above the undercut limit for full-depth teeth.
+const PRESSURE_ANGLE := deg_to_rad(25.0)
+
 static func half_width(teeth: int, pitch: float, radius: float) -> float:
-	var pressure := deg_to_rad(25.0)
-	var base := pitch*cos(pressure)
+	var base := pitch*cos(PRESSURE_ANGLE)
 	var angle := acos(clampf(base/radius,0.0,1.0))
-	return (PI/2-0.035)/teeth + tan(pressure)-pressure - (tan(angle)-angle)
+	return (PI/2-0.035)/teeth + tan(PRESSURE_ANGLE)-PRESSURE_ANGLE - (tan(angle)-angle)
+
+# Each involute normal is tangent to the base circle. The section
+# below that circle extends radially down to the root. Share vertices
+# along a curved flank, keeping the crest and root corners sharp.
+func flank_edge(p: Vector3, up: Vector3, direction: float, color: Color) -> int:
+	var normal := radial(direction,1.0)
+	var k := vertices.size()
+	vertices.append(p+up)
+	vertices.append(p-up)
+	normals.append(normal)
+	normals.append(normal)
+	colors.append(color)
+	colors.append(color)
+	return k
 
 enum Detail { FULL, DISTANT, DIAL }
 
@@ -92,9 +107,10 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 	var unit := r/teeth
 	var last := radial(-0.5*TAU/teeth,r-2.5*unit)
 	var outline := []
+	var directions := PackedFloat64Array()
 	if involute:
 		var flank := []
-		var base := r*cos(deg_to_rad(25.0))
+		var base := r*cos(PRESSURE_ANGLE)
 		# Always sample the root, pitch circle and tip. Small pinions
 		# curve more sharply near the base circle and need a fourth
 		# point even at a pitch radius of 18 pixels.
@@ -110,6 +126,9 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 		flank.reverse()
 		for point in flank:
 			outline.append(Vector2(-point.x,point.y))
+		for point in outline:
+			var pressure := acos(minf(1.0,base/point.y))
+			directions.append(point.x+signf(point.x)*(PI/2-pressure))
 	else:
 		for step in [Vector2(-0.34,-2.5),Vector2(-0.16,1.87),Vector2(0.16,1.87),Vector2(0.34,-2.5)]:
 			outline.append(Vector2(step.x*TAU/teeth,r+step.y*unit))
@@ -126,6 +145,8 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 	var start := radial(-PI/teeth,bore)
 	var root := last
 	var left := start
+	var paint := color.darkened(0.18)
+	var tip := directions.size()/2
 	for i in teeth:
 		var angle := i*TAU/teeth
 		var mid := radial(angle,bore)
@@ -134,10 +155,19 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 			quad(left-up,mid-up,mid+up,left+up,color.darkened(0.28))
 			quad(mid-up,right-up,right+up,mid+up,color.darkened(0.28))
 		var face := PackedVector3Array([mid,left,last])
-		for point in outline:
+		var prior := -1
+		for j in outline.size():
+			var point: Vector2 = outline[j]
 			var next := radial(angle+point.x,point.y)
 			if i==teeth-1 and point==outline.back(): next = root
-			quad(last+up,next+up,next-up,last-up,color.darkened(0.18))
+			if involute and j>0 and j!=tip and j<directions.size():
+				if prior<0: prior = flank_edge(last,up,angle+directions[j-1],paint)
+				var edge := flank_edge(next,up,angle+directions[j],paint)
+				indices.append_array(PackedInt32Array([prior,edge,edge+1,prior,edge+1,prior+1]))
+				prior = edge
+			else:
+				quad(last+up,next+up,next-up,last-up,paint)
+				prior = -1
 			face.append(next)
 			last = next
 		face.append(right)
