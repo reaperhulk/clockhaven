@@ -68,6 +68,34 @@ func check_ward(s, ward: int, expected: float):
 	for part in game.streets.get_child(ward).get_children():
 		assert(is_equal_approx(part.material_override.get_shader_parameter("link_progress"),expected))
 
+# Freeze the camera and all moving parts. Only the Sunwheel street
+# changes. Compare actual rendered paving against both endpoints.
+func check_street_light():
+	if not output: return
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,1,0,0]
+	s.engage(4,s.LIFTS[0][0])
+	var frames := []
+	for fraction in [0.0,0.5,1.0]:
+		s.jobs[4].left = s.jobs[4].angle*(1.0-fraction)
+		game.streets.sync(s)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		frames.append(root.get_texture().get_image())
+	game.streets.sync(game.state)
+	var samples := 0
+	var dips := 0
+	for y in range(110,680):
+		for x in range(0,640):
+			var a: Color = frames[0].get_pixel(x,y)
+			var b: Color = frames[2].get_pixel(x,y)
+			if absf(b.b-b.r)<0.045 or absf(a.b-a.r)>0.01: continue
+			var mid: Color = frames[1].get_pixel(x,y)
+			samples += 1
+			if mid.get_luminance()+0.016<minf(a.get_luminance(),b.get_luminance()): dips += 1
+	print("Sunwheel street | ",samples," changed pixels, ",dips," below both endpoints")
+	assert(samples>250 and dips<samples*0.02)
+
 func check_kingdom():
 	var s = preload("res://kingdom.gd").new()
 	var layers = map.dormant.groups
@@ -122,6 +150,7 @@ func run():
 	for fraction in game.streets.progress: assert(fraction==0)
 	for layer in map.dormant.groups.values():
 		assert(layer.visible and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	await check_street_light()
 	check_kingdom()
 	await capture("sleep")
 	key(KEY_F1)

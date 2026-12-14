@@ -36,8 +36,16 @@ void fragment() {
 	}
 	float gray = (0.15+0.28*max(0.0,dot(NORMAL,normalize(vec3(-0.37,0.79,0.53)))))*(0.64+0.36*height);
 	gray *= 0.55+0.9*dot(COLOR.rgb,vec3(0.30,0.59,0.11));
-	ALBEDO = awake*(lantern ? vec3(0.) : finish);
-	EMISSION = mix(vec3(gray),light,awake);
+	// Compatibility combines lit pigment and emission in linear light.
+	// Weighting both in display space makes the midpoint go dark.
+	float pigment = awake;
+	float chalk = 1.0-awake;
+	if (OUTPUT_IS_SRGB && !lantern && awake>0.0 && awake<1.0) {
+		pigment = pow(pigment,1.0/2.2);
+		chalk = pow(chalk,1.0/2.2);
+	}
+	ALBEDO = lantern ? vec3(0.) : pigment*finish;
+	EMISSION = lantern ? mix(vec3(gray),light,awake) : vec3(chalk*gray);
 	ROUGHNESS = 0.73;
 	SPECULAR = 0.11*awake;
 }
