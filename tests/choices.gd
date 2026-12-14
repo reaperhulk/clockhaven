@@ -48,7 +48,7 @@ func compare():
 
 # A spring click can change the outcome without changing the instantaneous
 # torque. Check that the on-screen forecast updates on the very next frame.
-func check_boost():
+func check_boost(by_hand: bool):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -73,25 +73,45 @@ func check_boost():
 	assert(hud.winds[1]==1 and hud.lift_paths[0][1].stop_percent==11)
 	assert(hud.lift_paths[0][1].stop_capacity<s.holding(s.jobs[4].drag))
 	assert(hud.lift_paths[1][1].finish<60)
-	await photo("spring-limit")
-	var before: float = s.drum_capacity(1,2)
-	var press := InputEventKey.new()
-	press.pressed = true
-	press.keycode = KEY_SPACE
-	game._input(press)
+	if by_hand:
+		game._process(120)
+		assert(s.speed==0 and s.overloaded())
+		await photo("spring-stopped")
+		var line = game.island.districts.lines[1]
+		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+		var radius: Vector2 = Vector2(1,game.view_sine)*490/game.zoom
+		button(center+radius*Vector2.from_angle(-1.15),true)
+		assert(game.winding_hub==1)
+		move(center+radius*Vector2.from_angle(-1.15+s.CLICK*0.505))
+		game._process(1.0/60)
+		assert(s.overloaded() and hud.winding_hint(s).contains("50%"))
+		await photo("spring-grip")
+		var end := center+radius*Vector2.from_angle(-0.05)
+		move(end)
+		button(end,false)
+		assert(not game.winding_hub and s.reserve>0)
+	else:
+		await photo("spring-limit")
+		var before: float = s.drum_capacity(1,2)
+		var press := InputEventKey.new()
+		press.pressed = true
+		press.keycode = KEY_SPACE
+		game._input(press)
+		assert(s.drum_capacity(1,2)==before)
 	game._process(1.0/120)
 	hud.lift_times(s,1)
-	assert(s.drum_capacity(1,2)==before and hud.winds[1]==0)
+	assert(not s.overloaded() and hud.winds[1]==0)
 	var quoted: float = hud.lift_paths[0][1].finish
 	assert(is_finite(quoted) and hud.lift_paths[0][1].stop_percent==-1)
-	await photo("spring-cleared")
+	await photo("spring-restarted" if by_hand else "spring-cleared")
 	game._process(quoted+0.01)
 	assert(s.complete(1))
 	game.free()
 
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
-	await check_boost()
+	await check_boost(false)
+	await check_boost(true)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)

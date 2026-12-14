@@ -554,6 +554,10 @@ func load_preview(s, region: int, option: int) -> String:
 	var fmt := torque_format(capacity,need)
 	return "%s   •   %s N·m available   •   %s required" % [effect,fmt%capacity,fmt%need]
 
+func winding_hint(s) -> String:
+	if not s.accepts_wind(): return "Spring full"
+	return "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
+
 func stall_warning(s, region: int) -> Array:
 	var plan = s.recovery(region)
 	var target: int = plan.region
@@ -663,7 +667,8 @@ func stages(s, region: int):
 			color = GOLD
 			if winds[slot-1]>0:
 				var clicks: int = winds[slot-1]
-				note = "Wind once to avoid a stall   [Space]" if clicks==1 else "Wind %d times to avoid a stall   [Space]" % clicks
+				var action := "Wind once" if clicks==1 else "Wind %d times" % clicks
+				note = action+(" to restart" if s.overloaded() and s.speed==0 else " to avoid a stall")+"   [Space]"
 			elif next_stall[slot-1]:
 				note = "%s stalls   ·   needs %s" % [spec[5],load]
 			elif available>required:
@@ -1124,8 +1129,6 @@ func world():
 				help = action+"   •   Refit gears to resume"
 			if game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
-		if game.winding_hub:
-			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 	elif game.inspecting: help = "Tap copper to shift   •   Shift + drag to pan"
 	if s.overloaded():
 		var warning := stall_warning(s,game.region)
@@ -1133,6 +1136,10 @@ func world():
 		help = warning[1]
 	elif near_stall(s):
 		help = "Near stall   •   Press X for more torque and faster lifting"
+	# Keep the load in the title, but show the hand stroke while the player
+	# is already using the hub. A stall must not obscure the ratchet.
+	if game.winding_hub:
+		help = winding_hint(s)
 	if game.connected_drag:
 		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 		var docked: bool = game.pointer.distance_to(hub)<maxf(32,445/game.zoom)
