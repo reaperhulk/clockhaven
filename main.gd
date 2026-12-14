@@ -1710,7 +1710,7 @@ func _process(delta):
 	streets.sync(state)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:
-		north.visible = zoom>=17 or focus.z < -7.0
+		north.visible = view_sine>0.62 and (zoom>=17 or focus.z < -7.0)
 		if north.visible:
 			if north.sites.is_empty(): north.build(island)
 			north.sync(state)
