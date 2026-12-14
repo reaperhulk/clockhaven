@@ -20,7 +20,7 @@ with (folder / "pacing.csv").open() as stream:
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
         assert 0 <= roof <= travel
         if tool != -1:
-            assert policy != "Automatic" and job in {"Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5", "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery", "Celestial rings", "Eternal sun"}
+            assert policy != "Automatic" and job in {"Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5", "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1", "Floodgates", "Lift towers", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < wait and travel > 0
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -41,12 +41,12 @@ for key, stages in runs.items():
     delta = sum(b[2] + b[3] - a[2] - a[3] for a, b in zip(held, stages))
     assert abs(stages[-1][4] - held[-1][4] - delta) < 0.001
 assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
-for job in ("Power coupling", "Celestial rings", "Eternal sun"):
+for job in ("Floodgates", "Lift towers", "Power coupling", "Celestial rings", "Eternal sun"):
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
                for row in stages if row[0] == job]
     early = sum(row[9] >= 0 for row in samples)
     assert len(samples) == 27 and early > 0
-    if job in {"Power coupling", "Celestial rings"}:
+    if job in {"Floodgates", "Lift towers", "Power coupling", "Celestial rings"}:
         assert max(row[6] for row in samples) <= 15
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
 

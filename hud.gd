@@ -541,7 +541,7 @@ func dial_guide():
 		draw_colored_polygon(PackedVector2Array([tip+dir*8,tip-dir*6+dir.orthogonal()*6,tip-dir*6-dir.orthogonal()*6]),MINT)
 	# Distinguish the cage handle from the turquoise graduations
 	# sweeping past on all three inclined rings.
-	if game.indexed_drive():
+	if game.indexed_drive() or game.region==3:
 		draw_circle(arc[0],10,INK,false,5,true)
 		draw_circle(arc[0],10,MINT,false,2,true)
 	draw_circle(arc[0],6,INK,true,-1,true)
@@ -1172,7 +1172,7 @@ func project_summary(s, region: int) -> String:
 
 func tool_name(s, region: int) -> String:
 	if region==5: return "Zodiac dial"
-	if region==3: return "Paddles" if s.projects[2]==3 else "Axle grip"
+	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddles"][s.projects[2]]
 	if region==1: return "Windmill collar"
 	if region==2 and s.pinion_stage(): return "Copper gear"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
@@ -1469,7 +1469,8 @@ func world():
 			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
 			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
 			if s.tooling_price(s.order) and s.tool_ready(s.order):
-				help = "Visit "+s.REGIONS[s.order]+(" to join the axle" if s.order==3 and s.projects[2]==2 else " to turn the "+tool_name(s,s.order).to_lower())
+				if s.order==3 and not s.projects[2]: help = "Visit Tideforge to pull the gate handle"
+				else: help = "Visit "+s.REGIONS[s.order]+(" to join the axle" if s.order==3 and s.projects[2]==2 else " to turn the "+tool_name(s,s.order).to_lower())
 			elif s.hand_remaining(s.order)<=1e-7:
 				help = "Hand lift seated   •   Power starts when funded"
 		elif live<0 and not s.complete(5):
@@ -1544,6 +1545,8 @@ func world():
 					if s.brass<threshold and not game.rim_ready():
 						var part := tool_name(s,game.region)
 						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
+				if game.region==3 and s.projects[2]<2 and s.progress(6)>=s.TIDE_SEAT-1e-7:
+					help = "Gate seated   •   Pull again when funded" if s.projects[2]==0 else "Crank seated   •   Turn again when funded"
 			else:
 				goal = project_summary(s,game.region)
 				var extra := ""
@@ -1596,7 +1599,10 @@ func world():
 			elif game.axle_side: help = "Join the halves at 50% to engage the wheel"
 		elif game.gate_ready() and not game.connected_drag:
 			help = "Pull the blue handle along the rails to close the grates"
-			if game.gate_start>=0:
+			if s.order==3:
+				if game.gate_blocked(): help = "Orbit higher to see the blue gate handle"
+				else: help = "Pull the blue handle to 40% while saving"
+			elif game.gate_start>=0:
 				goal = job_status(6)+"   •   Gate drive"
 				help = "Pull along the rails to 60%   •   "+("Release to resume" if s.jobs[6].has("return_slot") or s.couplings[k] else "Refit gears to resume")
 			elif game.gate_blocked():
@@ -1664,6 +1670,7 @@ func world():
 				action = "Crank the lift"
 				mark = "crank"
 				help = "Turn either blue crank clockwise to raise the towers"
+				if s.order==3: help = "Turn a blue crank clockwise to 40% while saving"
 			elif s.quay_drive(game.region):
 				drive = "Quay"
 				action = "Turn the rail"
@@ -1706,7 +1713,8 @@ func world():
 				if s.ring_drive(game.region) and game.orbit_grip.least<=0:
 					help = "Clutch slipped   •   Release and drag the blue stud more slowly"
 			elif game.crank_blocked():
-				help = "Orbit higher to see the cranks   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
+				help = "Orbit higher to see the cranks"
+				if s.order!=3: help += "   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k] and s.order!=game.region:
 				help = action+"   •   Refit gears to resume"
 			if game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):

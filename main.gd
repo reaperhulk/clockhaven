@@ -581,7 +581,7 @@ func axle_at(p: Vector2) -> int:
 
 func gate_stop() -> float:
 	if region==2: return state.GLOBE_STOP
-	if axle_mode(): return state.tooling_stop(3)
+	if axle_mode() or (region==3 and state.order==3): return state.tooling_stop(3)
 	return state.PIER_STOP if region==1 else state.GATE_STOP
 
 func gate_pin(progress: float, side := 0) -> Vector3:
@@ -1844,7 +1844,7 @@ func _process(delta):
 	var unlock: int = state.next_tool_price(region)
 	if region==2 and unlock>0 and state.brass>=unlock: unlock = state.tooling_price(2)
 	var approaching: bool = unlock>0 and state.brass<unlock
-	state.advance(delta,turning_rim if turning_dial or axle_side or pulling_paddle else 0)
+	state.advance(delta,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0)
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)

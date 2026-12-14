@@ -1,4 +1,4 @@
-# Clockhaven 0.13.28 playtest
+# Clockhaven 0.13.29 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -101,6 +101,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 **Cloudspire winch.** Save enough brass to start the docks immediately. After the motor starts, turn the outside rim partway, stop, then let go. Can you tell which parts pause under your hand and which keep running?
 
 **Join the Tidal wheel.** Turn the rim to 25%. When you have 6,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? On Power coupling, let go after the first paid stroke. Can you tell when the paddles are ready again? Without moving the camera, follow the copper gear between the two towers as you pull. When does it start turning? Can you wind and switch gear pairs without moving the view?
+
+**Plan Tideforge before you can afford it.** After the rim stops, what does the mint tick on the savings bar mean? Can you find the next handle without reading the footer? Try keeping your grip as payment arrives. Does the lift stay under your hand?
 
 **Watch the waterwheel open.** At Tideforge, look between the two forks. When the axle halves meet, shift into Speed and fit Overdrive with the spring empty. If the wheel stalls, try Torque and Reduction. Can you tell what stopped and which change restarted the lift? Watch the teal mark on the axle as you turn the rim.
 

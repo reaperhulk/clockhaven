@@ -115,7 +115,9 @@ After you turn a planned district rim to 25%, **Power in** counts down to paymen
 
 A district project shows its price and the percentage increase in brass per output turn at your current upgrade levels. This excludes speed changes and future purchases. On powered projects with two stages the pair estimates name the current stage.
 
-At Tideforge, pull the blue handle along the Floodgate rails between 25% and 60% after funding. Follow the gold marker. The ratchet holds the last position when you back up. A quick swipe moves only as far as the governor allows, so keep holding to finish a fast pull. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
+At Tideforge, turn the construction rim to 25%. With 60% of the price saved, you can pull the Floodgates handle at 2,940 brass or turn a Lift towers crank at 4,110 brass. Each tool advances construction to 40% before payment. This costs no extra brass. Keep your grip through payment or pick up the tool again to continue.
+
+Pull the blue handle along the Floodgate rails up to 60% once funded. Follow the gold marker. The ratchet holds the last position when you back up. A quick swipe moves only as far as the governor allows, so keep holding to finish a fast pull. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
 
 Turn either blue crank clockwise from 25% to 55% of the Lift towers build. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
 

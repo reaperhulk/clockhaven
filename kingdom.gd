@@ -252,6 +252,7 @@ func tooling_price(region: int) -> int:
 	if region!=order: return 0
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
+	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
 	if region==3 and projects[2]==2: return PROJECT_COSTS[2][1]
 	# Use the midpoint of tower and wheel prices to spread the
 	# two paddle strokes across the wait for funding.
@@ -277,6 +278,7 @@ func turn_pinion(radians: float) -> float:
 
 func tooling_stop(region: int) -> float:
 	if region==5: return ZODIAC_SEAT
+	if region==3 and projects[2]<2: return TIDE_SEAT
 	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
@@ -311,7 +313,7 @@ func quay_drive(region: int) -> bool:
 func dial_remaining(region := 2) -> float:
 	if ring_drive(region):
 		return maxf(0,jobs[8].left-jobs[8].angle*(1-RING_STOP))
-	var price := 0 if region==3 else tooling_price(region)
+	var price := 0 if region==3 and projects[2]!=1 else tooling_price(region)
 	if price or finial_drive(region):
 		if brass<price: return 0
 		var id := region+3
@@ -375,6 +377,7 @@ func turn_sail(radians: float) -> float:
 const PIER_START := 0.16
 const PIER_GRIP := 0.31
 const PIER_STOP := 0.52
+const TIDE_SEAT := 0.40
 const GATE_STOP := 0.60
 
 func pier_remaining() -> float:
@@ -394,7 +397,7 @@ func axle_remaining() -> float:
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func tool_ready(region: int) -> bool:
-	return (region==2 and pinion_remaining()>1e-7) or (region==3 and (axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
+	return (region==2 and pinion_remaining()>1e-7) or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
 
 func slide_axle(target: float) -> float:
 	var remaining := axle_remaining()
@@ -414,12 +417,15 @@ func lift_globe(target: float) -> float:
 	return _hand_travel(2,(target-progress(5))*jobs[5].angle,globe_remaining())
 
 func gate_remaining() -> float:
-	if projects[2] or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
-	return maxf(0,jobs[6].left-jobs[6].angle*(1.0-GATE_STOP))
+	if projects[2] or progress(6)<HAND_LIMIT-1e-8: return 0
+	if jobs.has(6): return maxf(0,jobs[6].left-jobs[6].angle*(1.0-GATE_STOP))
+	if order!=3 or brass<tooling_price(3): return 0
+	return maxf(0,hand_stop(3)/HAND_LIMIT*(TIDE_SEAT-progress(6)))
 
 func pull_gate(progress_target: float) -> float:
 	if not is_finite(progress_target) or gate_remaining()<1e-7: return 0
-	return _hand_travel(3,(progress_target-progress(6))*jobs[6].angle,gate_remaining())
+	var angle: float = jobs[6].angle if jobs.has(6) else hand_stop(3)/HAND_LIMIT
+	return _hand_travel(3,(progress_target-progress(6))*angle,gate_remaining())
 
 const JOURNAL_STOP := 0.35
 const PADDLE_STOP := 0.5
