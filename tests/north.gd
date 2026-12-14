@@ -1,0 +1,80 @@
+extends SceneTree
+
+const State = preload("res://kingdom.gd")
+const N = State.North
+
+func run(route: Array, assisted := false):
+	var s := State.new()
+	assert(not N.start(s,0))
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings = [1,1,1,1,1]
+	assert(not N.start(s,1) and not N.start(s,9))
+	var elapsed := 0.0
+	for i in route:
+		var start := elapsed
+		for stage in 3:
+			s.advance(2)
+			elapsed += 2
+			s.governor = assisted and (s.north[3]==3 or s.north[4]==3)
+			assert(N.start(s,i) and not N.start(s,i))
+			if assisted: s.wind()
+			var bulk = s.simulation_copy()
+			bulk.advance(180)
+			for k in 720:
+				if assisted and k>0 and k%24==0: s.wind()
+				s.advance(0.25)
+				elapsed += 0.25
+				if s.north_site<0:
+					if assisted: break
+					var rest = s.simulation_copy()
+					rest.advance(180-(k+1)*0.25)
+					assert(absf(rest.brass-bulk.brass)<0.01)
+					assert(absf(rest.shafts[4]-bulk.shafts[4])<0.00001)
+					break
+			assert(s.north[i]==stage+1 and s.north_left==0)
+		print(N.NAMES[i]," ",elapsed-start," s, ",int(s.brass)," brass")
+	assert(s.stall_torque()==40 and s.north[9]==3 and not N.start(s,9))
+	print("Northreach ",elapsed," seconds")
+	s.rewind()
+	assert(not s.governor and s.north.count(0)==10 and not N.start(s,0))
+
+func check_governor():
+	var s := State.new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings = [1,1,1,1,2]
+	s.north = [3,3,3,3,0,1,0,0,0,0]
+	s.brass = 400000
+	s.governor = true
+	assert(N.start(s,5) and s.couplings[4]==1)
+	s.advance(180)
+	assert(s.couplings[4]==1 and s.north[5]==2)
+	s.north[4] = 3
+	assert(N.start(s,5) and s.couplings[4]==2)
+	var bulk = s.simulation_copy()
+	bulk.advance(90)
+	for i in 900: s.advance(0.1)
+	assert(s.couplings[4]==1 and s.north[5]==3)
+	assert(absf(s.brass-bulk.brass)<0.01 and absf(s.shafts[4]-bulk.shafts[4])<0.00001)
+	assert(N.start(s,6))
+	s.advance(0.5)
+	assert(s.north_left>0)
+	# Use a disposable save directory when exercising persistence.
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		var loaded := State.new()
+		loaded.restore()
+		assert(loaded.north==s.north and loaded.north_site==6 and loaded.governor)
+		assert(absf(loaded.north_left-s.north_left)<0.5)
+		loaded.advance(180)
+		assert(loaded.north[6]==1)
+
+
+func _initialize():
+	run([0,1,3,5,7,2,4,6,8,9])
+	run([0,2,4,6,8,1,3,5,7,9])
+	check_governor()
+	run([0,1,3,2,4,5,6,7,8,9],true)
+	print("PASS: Northreach")
+	quit()

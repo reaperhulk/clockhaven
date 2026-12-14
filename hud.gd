@@ -52,7 +52,7 @@ func target(p):
 	for id in hits:
 		if hits[id].has_point(p):
 			return id
-	if confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
+	if game.north.visible or confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
 	if p.y < 105 or p.y > 704 or (game.ledger and p.x >= 850): return null
 	for id in pins:
 		if pins[id].has_point(p): return id
@@ -1143,10 +1143,13 @@ func world():
 	if game.region and not s.complete(game.region):
 		times = lift_times(s,game.region)
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
+	panel(331,28,77,65,PANEL,MINT if s.complete(5) else EDGE,15,"kingdom")
+	label(331,55,"Map",18,GOLD,true,77)
+	label(331,79,"[K]",15,MINT,false,77)
 	cog(Vector2(56,60),20,GOLD)
 	label(90,60,"Clockhaven",32,WHITE,true)
 	var era: String = "Test "+game.elapsed() if game.playtest else "Era %d" % (s.rewinds+1)
-	label(91,83,era+"   •   "+s.REGIONS[game.region],15,FAINT)
+	label(91,83,"Explore the map   →" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
 	if s.starting():
@@ -1205,7 +1208,7 @@ func world():
 					var origin: Vector2 = game.screen_point(bell)
 					var foot: Vector2 = game.screen_point(s.PLOTS[3]+Vector3.UP*1.5)
 					var source := Geometry2D.get_closest_point_to_segment(mouse,foot,origin)
-					pin(bell,"Rewind","rewind",true,source,maxf(32,1150/game.zoom))
+					pin(bell,"New era","rewind",true,source,maxf(32,1150/game.zoom))
 				elif s.available(i):
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
@@ -1260,7 +1263,7 @@ func world():
 		goal = "%s   •   %s   •   %.1f rpm" % [s.REGIONS[game.region],["Idle","Reduction","Overdrive"][slot],rpm]
 		help = "Select the bridge to return   •   R for overview"
 	if not game.region and s.levels[3]:
-		help = "Select the Bell to rewind   •   T for a tour" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
+		help = "Open the map [K] to drive Northreach" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
 	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):
 		goal = "Fit the Gearmill"
 		help = "Drag the spare copper gear into the toothed socket"
@@ -1415,7 +1418,7 @@ func world():
 				var extra := ""
 				if k==0 and s.projects[k]==2: extra = "2× spring charge"
 				if k==2: extra = "+3 N·m drive"
-				if k==4 and s.projects[k]==3: extra = "Earn a sun on rewind"
+				if k==4 and s.projects[k]==3: extra = "Power Northreach"
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				help = verb+" by dragging a gear pair to the hub"
 				if extra: help = extra+"   •   "+help
@@ -1591,6 +1594,11 @@ func world():
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"
+	if s.north_site>=0:
+		var site: int = s.north_site
+		goal = "%s   •   %s   %d%%" % [s.North.NAMES[site],s.North.STAGES[s.north[site]],s.North.fraction(s,site)*100]
+		help = "Northreach   •   K to inspect the drive"
+		if s.north_left>0 and s.steady_speed(s.drive)==0: help = "Stalled   •   K to shift the northern gears"
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"
@@ -1658,6 +1666,39 @@ func controls_menu():
 	label(825,117,"?   or   F1   to toggle",16,FAINT,false,210)
 	panel(1041,87,86,44,PANEL,EDGE,13,"close")
 	label(1041,115,"Esc   ×",17,WHITE,false,86)
+	if game.north.visible:
+		control_section(155,175,"Kingdom map",[
+			["K   /   R","Return to Clockhaven"],
+			["Click an island","Inspect the machinery"],
+			["Scroll or pinch","Inspect or widen the view"],
+			["Esc","Zoom out or leave the map"],
+			["P   /   F3","Show frame times"],
+			["M","Toggle sound"]])
+		control_section(670,175,"Restore a beacon",[
+			["Eternal Sun","Unlock Dawn Gate"],
+			["Drag from a hub","Lay a train of gears"],
+			["Slide the pin right","Raise the towers"],
+			["Pull upward","Engage the beacon"],
+			["Space","Wind the spring"],
+			["Cancel plan","Stop waiting for brass"]])
+		control_section(155,423,"Transmission",[
+			["X","Switch Torque and Speed"],
+			["1   /   Reduction","Lift heavy loads"],
+			["2   /   Overdrive","Run light gears faster"],
+			["Rising chime","The counterweight is seated"],
+			["Falling chime","The lens adds weight"],
+			["A","Toggle the governor"]])
+		control_section(670,423,"Branch rewards",[
+			["West   /   Forge","More torque per beacon"],
+			["East   /   Mint","More brass per turn"],
+			["Foundry","Automatic downshifts"],
+			["Exchange","Automatic upshifts"],
+			["Both branches","Open the Crown"],
+			["Crown","Illuminate the polar sky"]])
+		panel(147,646,986,67,PANEL,EDGE,12)
+		label(147,673,"The governor checks the load at pickup and when it changes. You can still shift by hand.",17,WHITE,false,986)
+		label(147,698,"Every new connection draws power from the Eternal Sun. Rewind is optional.",16,MINT,false,986)
+		return
 	control_section(155,175,"Camera",[
 		["Drag empty space","Orbit around the pivot"],
 		["Shift + click","Set the pivot on a part"],
@@ -1680,7 +1721,7 @@ func controls_menu():
 		["0","Open the district clutch"],
 		["Chime rises / falls","Load gets lighter / heavier"]])
 	control_section(670,423,"View and sound",[
-		["T","Tour the kingdom"],
+		["T   /   K","Tour   /   Kingdom map"],
 		["←   /   →","Rotate the view"],
 		["+   /   −","Zoom around the pivot"],
 		["P   /   F3","Show frame times"],
@@ -1731,7 +1772,7 @@ func display_menu():
 		for title in game.splits:
 			label(946,y,title,16,WHITE)
 			label(1142,y,game.splits[title],16,MINT)
-			y += 36
+			y += 32
 		label(921,563,"%d assists   •   %d shifts" % [game.assists,game.shifts],15,FAINT,false,313)
 
 func label(x,y,s,px,color=WHITE,serif=false,width=-1):
@@ -1782,6 +1823,12 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if game.north.visible:
+		game.north.overlay(self)
+		if game.controls_open:
+			controls_menu()
+			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+		return
 	if game.tour_time >= 0:
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 		draw_rect(Rect2(0,0,1280,49),Color("070e15"))
@@ -1825,9 +1872,9 @@ func _draw():
 		hits.clear()
 		draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
 		panel(370,260,540,280,INK,GOLD,20)
-		label(370,322,"The Great Rewind",37,GOLD,true,540)
-		label(370,359,"Reset buildings and brass to start a new era.",18,WHITE,false,540)
-		var reward := "Finish Meridian first for faster lifts and +2 instead"
+		label(370,322,"Optional replay",37,GOLD,true,540)
+		label(370,359,"Reset the whole kingdom, including Northreach.",18,WHITE,false,540)
+		var reward := "No reset is needed to open Northreach."
 		if s.complete(5):
 			reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
 		label(370,384,reward,15,GOLD,false,540)

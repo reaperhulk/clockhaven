@@ -25,6 +25,11 @@ const PROJECT_COSTS = [
 ]
 var projects := [0,0,0,0,0]
 var suns := 0
+const North = preload("res://north.gd")
+var north := [0,0,0,0,0,0,0,0,0,0]
+var governor := false
+var north_site := -1
+var north_left := 0.0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
 # may spend elsewhere, replace the order or pull the shaft off at any time.
@@ -511,7 +516,8 @@ func next_goal() -> String:
 	if not complete(3) and not complete(4): return "Explore Tideforge or Cloudspire"
 	for i in range(3,6):
 		if not complete(i): return REGIONS[i]+"  •  "+PROJECTS[i-1][projects[i-1]]
-	return "Eternal sun lit   •   Rewind for +2 permanent"
+	if north[9]==3: return "Northreach restored   •   Polar sky lit"
+	return "Eternal Sun lit   •   Explore Northreach [K]"
 
 # Workshop IDs 0–3, then one independent hoist per district.
 # Each hoist adds viscous load until its drum has turned the required angle.
@@ -628,7 +634,8 @@ func multiplier(after := 0) -> float:
 	var trade: int = projects[3]+int(after==4)
 	var solar: int = projects[4]+int(after==5)
 	var guilds := (1.0+tide*0.12)*(1.0+trade*0.35)*(1.0+solar*0.5)
-	return permanent()*(1.0+0.15*(projects[0]+projects[1]+int(after==1 or after==2)))*guilds
+	var output := pow(1.25,North.bonus(self,2)) if north[0]==3 else 1.0
+	return output*permanent()*(1.0+0.15*(projects[0]+projects[1]+int(after==1 or after==2)))*guilds
 
 # Yield per full output turn is independent of the current gear and load.
 func yield_bonus(region: int) -> float:
@@ -655,7 +662,7 @@ const MILL_TORQUE := 2.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*3.0
+	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*3.0 + (4*North.bonus(self,1) if north[0]==3 else 0)
 
 func yield_per_turn() -> float:
 	var base := 0
@@ -688,6 +695,7 @@ func jack_torque() -> float:
 
 func gravity() -> float:
 	var weight := 0.0
+	if north_left>0: weight = North.force(self,north_site)*gearing(couplings[4])
 	if jobs.has(2) and levels[2]>0:
 		weight += trains[0][0].reflected_load(Train.ARBOR+2,jack_torque())
 	for id in jobs:
@@ -751,6 +759,7 @@ func recovery(view: int) -> Recovery:
 
 func drag() -> float:
 	var extra := 0.0
+	if north_left>0: extra += 3.0*gearing(couplings[4])**2
 	for id in jobs:
 		var resistance := damping(jobs[id].drag)
 		extra += resistance*local_ratio(id)**2
@@ -1033,6 +1042,7 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_to
 	var made := 0.0
 	var r := ratio(drive)
 	while seconds > 0:
+		if north_site>=0 and north_left==0: North.fund(self)
 		if planned_job()>=0 and brass >= order_price()-1e-7:
 			if watch==WATCH_FUNDING:
 				estimate.seconds = elapsed
@@ -1061,6 +1071,13 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_to
 		# Brass is minted by output angle, so funding is another exact
 		# event like reaching the end of a lift, even during offline play.
 		var value := yield_per_turn()/TAU
+		if north_site>=0:
+			if north_left>0 and couplings[4]:
+				var stop := North.change_at(self,north_site)
+				if north_left<=stop+1e-8: stop = 0
+				limit = minf(limit,(north_left-stop)/gearing(couplings[4]))
+			elif north_left==0 and value>0:
+				limit = minf(limit,(North.price(self,north_site)-brass)/value)
 		if planned_job()>=0 and value>0: limit = minf(limit,(order_price()-brass)/value)
 		# Like a lift, exhaustion is an angular stop on the same train.
 		# A stalled pawl can hold torque indefinitely without doing work.
@@ -1086,6 +1103,17 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_to
 				var path: Train = trains[int(drive)][couplings[i]]
 				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
+		if north_left>0:
+			var transition := North.change_at(self,north_site)
+			var crossing := north_left>transition+1e-8
+			north_left -= angle*gearing(couplings[4])
+			if north_left<=1e-8:
+				north[north_site] += 1
+				north_site = -1
+				north_left = 0
+			elif crossing and north_left<=transition+1e-8:
+				North.govern(self)
+		elif north_site>=0: North.fund(self)
 		elapsed += dt
 		seconds -= dt
 		if reserve>0:
@@ -1112,7 +1140,7 @@ func cost(i: int) -> int:
 	return roundi(COSTS[i] * pow(1.85, levels[i]))
 
 func available(i: int) -> bool:
-	return not jobs.has(i) and requirement(i).is_empty() and levels[i] < (1 if i == 3 else 5)
+	return north_site<0 and not jobs.has(i) and requirement(i).is_empty() and levels[i] < (1 if i == 3 else 5)
 
 func buy(i: int, hand_fitted := false) -> bool:
 	if not available(i) or brass < cost(i):
@@ -1135,6 +1163,10 @@ func rewind() -> void:
 		rewinds += 1
 		if complete(5): suns += 1
 		jobs.clear()
+		north.fill(0)
+		governor = false
+		north_site = -1
+		north_left = 0
 		cancel_order()
 		couplings.fill(0)
 		shafts.fill(0.0)
@@ -1156,7 +1188,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["governor","north","north_site","north_left","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 func save_game() -> Error:
 	var cfg := ConfigFile.new()
@@ -1189,6 +1221,9 @@ func restore() -> float:
 		# Preserve districts already restored by pre-0.4 saves.
 		projects = [3 if levels[0]>=3 or levels[2] else 0,3 if levels[1]>=3 or levels[3] else 0]
 	while projects.size() < 5: projects.append(0)
+	if north_site>=0 and not North.ready(self,north_site):
+		north_site = -1
+		north_left = 0
 	if not cfg.has_section_key("town","couplings"):
 		for i in projects.size():
 			if projects[i] or jobs.has(i+4): couplings[i] = 1

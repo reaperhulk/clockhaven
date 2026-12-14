@@ -2,7 +2,15 @@
 
 [![CI](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain)
 
-A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into an island city, power five sky districts and light the Eternal Sun.
+A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into an island city, power five sky districts and use the Eternal Sun to awaken Northreach.
+
+## Explore the kingdom
+
+Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern islands. Gray machinery is stationary. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
+
+Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a neighboring island, slide its center pin right, then pull up to raise the beacon. Each step needs brass and turns of the Meridian shaft. Use **1** for heavier loads and **2** for speed on lighter work. **X** changes the main drive.
+
+The western branch adds torque, the eastern branch increases brass per turn. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
 
 ## Download a build
 
@@ -16,7 +24,7 @@ CI runs on pushes, pull requests and manual dispatch. The Linux job tests gamepl
 
 ## Play
 
-For a fresh 15-minute run, choose **Display → Start a fresh playtest**. This temporary session leaves your regular kingdom intact. The clock starts on your first wind. Open Display to see milestone times before you quit. See the [playtest guide](PLAYTEST.md) for tasks and questions.
+For a fresh run, choose **Display → Start a fresh playtest**. This temporary session leaves your regular kingdom intact. The clock starts on your first wind. Open Display to see milestone times before you quit. See the [playtest guide](PLAYTEST.md) for tasks and questions.
 
 On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development builds are ad hoc signed and have no Apple notarization. If macOS blocks a build you trust, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway**. See [Apple’s instructions](https://support.apple.com/en-us/102445).
 
@@ -34,7 +42,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - **Display → Shadows** offers Off, Auto, 4K and 8K. Auto fades out the 2048-pixel shadow map in the overview. The two higher resolutions retain shadows across the whole kingdom and cost more GPU time and memory.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Choose **Edge smoothing** to request Off, 2× or 4× MSAA. The default is 4×. Drivers may use the same sample count for 2× and 4×. Smoothing applies to the 3D world and leaves text at native resolution. Both settings are saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
-- The Great Bell enables Rewind. Confirming clears current construction, brass and buildings. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead. Each sun also permanently reduces the number of turns required for future projects.
+- The Great Bell offers an optional new era. Confirming Rewind clears current construction, brass and buildings across both chapters, including Northreach and the governor. Every location is reachable in a single era. A normal rewind adds 0.5 to the permanent multiplier. Light the Eternal Sun first to earn 2.0 instead. Each sun also permanently reduces the number of turns required for future projects.
 
 The game saves every five seconds and after purchases. It grants up to eight hours of offline earnings. The save is `user://kingdom.cfg`, normally under `~/Library/Application Support/Godot/app_userdata/Clockhaven/` on macOS or `~/.local/share/godot/app_userdata/Clockhaven/` on Linux.
 
@@ -116,7 +124,7 @@ The windmill, observatory, tidal wheel, trade fleet, zodiac dial and Eternal Sun
 
 Finish Sunwheel and reach Brassworks level 2 to build the Skyport. This raises the tower base and opens Starwatch. When no purchase is planned, turn the Skyport’s copper roof wheel clockwise to lift the airship. A partial turn holds without spending brass. At the stop the motor engages if you have the price, or queues the purchase until you do. You can also drag the drive gear to the roof as with the other workshops. The 16-tooth handwheel turns a 24-tooth lifting nut on the mast. Each upgrade extends another threaded sleeve. Once a sleeve reaches its stop, it turns with the nut to drive the next screw. Restore Starwatch’s lanterns, observatory and orrery to raise the clock face. Reach Skyport level 3 to open the sky lanes. Drag the drive gear onto the enamel socket on top of the clock to restore the Great Bell. While saving up, turn the fitted gear clockwise for up to 16% of the work. With 1,725 brass saved or the Bell already funded, turn the outer brass ring clockwise from 16% to 40%. Follow the blue index as the enamel base rises. Canceling the plan keeps that progress. Once funded, pull the blue handle up to raise the belfry from 40% to 58%. Rewind resets both districts. Older saves get credit for districts already unlocked.
 
-The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of stall torque per project and improves yield. Cloudspire raises the trade multiplier by 0.35 per project. Complete both to reach **Meridian**, build its viaduct, align the celestial rings and light the Eternal Sun.
+The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of stall torque per project and improves yield. Cloudspire raises the trade multiplier by 0.35 per project. Complete both to reach **Meridian**, build its viaduct, align the celestial rings and use the Eternal Sun to awaken Northreach.
 
 At **Cloudspire**, the rotating shoulder on the 72-tooth dock gear carries the balloon rail through the deck. The 12-tooth pinion makes six turns per circuit of the fleet. Grab the moving rim during the first quarter of any paid lift. Turn clockwise to drive the local winch. The clutch opens on the first forward pull and restores the selected gear on release or at 25%. The winch slips above four radians per second, so use a steady turn.
 

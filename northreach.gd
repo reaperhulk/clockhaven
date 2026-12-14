@@ -1,0 +1,508 @@
+extends Node3D
+## A second chapter built on the underside of the Meridian arbor.
+## Equal modules give each chain a 32:16:16:16:16:32 train.
+const N = preload("res://north.gd")
+const Batch = preload("res://batch.gd")
+const Metal = preload("res://metalwork.gd")
+const UP = Vector3.UP
+var city
+var sites := []
+var source: Node3D
+var selected := 0
+var last_force := 0.0
+var held := -1
+var start := Vector2.ZERO
+var pointer := Vector2.ZERO
+var detail := false
+var dormant: Node3D
+var before := -1
+var hint := ""
+var hint_age := 0.0
+
+func wheel(parent, p, teeth: int, color: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = city.castings(teeth*0.05,teeth,0.15,color,true,true)[1]
+	m.material_override = city.metal
+	parent.add_child(m)
+	m.position = p
+	return m
+
+func build(c, baking := false):
+	city = c
+	source = wheel(self,N.SOURCE,32,c.BRASS)
+	var axle := Metal.new(true)
+	axle.ring(0,0.2,0.77,1.54,c.COPPER,16)
+	axle.ring(0.2,0.36,0.36,0.16,c.BRASS,16,Metal.SHAFT)
+	axle.attach(source,c.metal)
+	for i in N.NAMES.size():
+		make_site(i)
+	const Frozen = preload("res://dormant.gd")
+	if not baking and ResourceLoader.exists(Frozen.CACHE):
+		dormant = load(Frozen.CACHE).instantiate()
+		add_child(dormant)
+		for layer in dormant.get_children(): dormant.groups[str(layer.name)] = layer
+	else:
+		dormant = Frozen.new()
+		add_child(dormant)
+		dormant.build(self)
+
+func make_site(i: int):
+	var base = city.group(self,N.center(i))
+	var line := N.center(N.PARENT[i])-N.center(i)
+	var unit := line.normalized()
+	var tone: String = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"][i]
+	var bed = city.group(base,Vector3.ZERO)
+	city.drum(bed,-UP*1.34,1.48,0.88,"112236",2.98,32)
+	city.drum(bed,-UP*0.88,3.08,0.16,"91633a",3.08,48)
+	city.drum(bed,-UP*0.58,3.04,0.44,"18344a",3.04,48)
+	var relief := Metal.new(true)
+	for r in [1.84,2.70,2.95]:
+		relief.ring(r-0.043,r,-0.345,0.03,Color("9c804e"),48,Metal.SEATED)
+	for j in 32:
+		relief.bar(j*TAU/32,2.74,2.91,0.055,-0.335,0.05,city.STEEL)
+	relief.attach(bed,city.metal)
+	city.drum(bed,-UP*0.23,0.26,0.26,city.GOLD)
+	Batch.bake_upright(bed,city.metal)
+	var link = city.group(base,Vector3.ZERO)
+	var rail = city.group(link,Vector3.ZERO)
+	rail.rotation.y = atan2(unit.x,unit.z)
+	for side in [-1,1]:
+		city.box(rail,Vector3(side*0.39,-0.66,4.8),Vector3(0.13,0.32,3.7),city.GOLD)
+	city.box(rail,Vector3(0,-0.61,4.8),Vector3(0.69,0.18,3.65),city.DARK)
+	for d in [2.4,4.0,5.6,7.2]:
+		city.drum(rail,Vector3(0,-0.23,d),0.142,0.46,"99502a",-1,12)
+	Batch.bake_upright(rail)
+	var chain := []
+	for k in 4:
+		var pin := wheel(base,unit*(7.2-k*1.6),16,city.COPPER if k%2==0 else city.BRASS)
+		chain.append(pin)
+	var hub := wheel(base,Vector3.ZERO,32,city.BRASS)
+	var tower = city.group(base,Vector3.ZERO)
+	for j in 4:
+		# Open cardinal passages leave room for incoming and outgoing trains.
+		var a := (j+0.5)*TAU/4
+		var foot: Vector3 = city.ring_point(a,2.26)
+		var post = city.group(tower,foot)
+		post.rotation.y = a
+		var h := 1.22+0.37*((j+i)%3)
+		city.drum(post,UP*h/2,0.48,h,"274359" if i%2 else "674135",-1,8)
+		city.drum(post,UP*h,0.55,0.14,city.GOLD,-1,8)
+		if i in [1,3,5,7]:
+			# Furnace stacks and copper vent collars along the west drive.
+			city.drum(post,UP*(h+0.23),0.53,0.34,tone,0.32,8)
+			city.drum(post,UP*(h+0.62),0.32,0.46,"733423",0.24,8)
+			city.drum(post,UP*(h+0.89),0.32,0.09,city.GOLD,-1,8)
+			city.drum(post,UP*(h+0.94),0.22,0.024,city.LIT,-1,8)
+		else:
+			city.drum(post,UP*(h+0.44),0.58,0.76,tone,0.08,8)
+			city.drum(post,UP*(h+0.92),0.06,0.25,city.GOLD,-1,6)
+		for band in [0.09,0.33,0.87]:
+			city.drum(post,UP*h*band,0.50,0.052,city.GOLD,-1,8)
+		for k in 4:
+			var w = city.box(post,city.ring_point(k*PI/2+PI/8,0.447,h*0.62),Vector3(0.15,0.43,0.04),city.LIT)
+			w.rotation.y = k*PI/2+PI/8
+	Batch.bake_upright(tower)
+	tower.position.y = -0.36
+	var spindle = city.group(base,Vector3.ZERO)
+	var drum := Metal.new(true)
+	drum.ring(0,0.24,1.44,2.88,city.COPPER,16)
+	for j in 4:
+		drum.ring(0.24,0.35,0.52+j*0.7,0.11,city.BRASS,16,Metal.SHAFT)
+	drum.ring(0,1.22,2.96,0.16,city.BRASS,32)
+	drum.ring(0,1.12,3.1,0.12,Color(tone),32)
+	drum.attach(spindle,city.metal)
+	var beacon = city.group(base,UP*3.16)
+	var crown := Metal.new(true)
+	var rays := 6+2*(i%4)
+	crown.ring(0,0.24,0.35,0.7,city.BRASS,12)
+	crown.ring(0.89,1.04,0.78,0.18,city.BRASS,36)
+	for j in rays:
+		crown.bar(j*TAU/rays,0.19,1.38 if j%2 else 1.62,0.13,0.76,0.12,city.EDGE)
+	# A different instrument at each depth of the tree. Their bases
+	# are keyed to the wheel, including the tall final astrolabe.
+	var light: String = "54ebed" if i%2==0 else city.LIT
+	if i in [2,4,6,8]:
+		var size := 0.62+0.049*i
+		city.drum(beacon,UP*1.20,0.35,0.78,light,size,8)
+		city.drum(beacon,UP*1.63,size+0.035,0.09,city.GOLD,-1,8)
+		city.drum(beacon,UP*2.15,size,0.96,light,0.06,8)
+		for j in 8:
+			var a := TAU*j/8
+			var spar = city.box(beacon,city.ring_point(a,(size+0.06)/2,2.15),Vector3(0.05,Vector2(size-0.06,0.96).length(),0.06),city.GOLD)
+			spar.rotation = Vector3(-atan2(size-0.06,0.96),a,0)
+	elif i in [1,3,5,7]:
+		for j in 3:
+			crown.ring(0,0.83-j*0.16,0.89+j*0.29,0.14,city.COPPER,12)
+			city.drum(beacon,UP*(1.04+j*0.29),0.68-j*0.16,0.16,light,-1,12)
+		city.drum(beacon,UP*1.98,0.43,0.56,city.GOLD,0.12,8)
+	else:
+		city.drum(beacon,UP*1.22,0.22,0.8,city.GOLD,-1,12)
+		city.drum(beacon,UP*1.94,0.69,0.7,light,0.48,12)
+		city.drum(beacon,UP*2.63,0.48,0.68,city.GOLD,0.03,12)
+		for j in (3 if i==9 else 1):
+			var hoop := Metal.new()
+			var radius := 1.12+0.15*j
+			hoop.ring(radius-0.078,radius,0,0.092,city.BRASS if j!=1 else city.COPPER,48)
+			var ring := hoop.attach(beacon,city.metal)
+			ring.position.y = 1.92
+			ring.rotation = Vector3(PI/2,j*PI/3,0)
+	crown.attach(beacon,city.metal)
+	Batch.bake_upright(beacon,city.metal)
+	sites.append({"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
+
+func rise(part: Node3D, t: float):
+	part.visible = t>0
+	part.scale.y = maxf(0.001,t)
+
+func sync(s):
+	dormant.sync(s)
+	source.visible = s.complete(5)
+	source.rotation.y = fmod(s.shafts[4],TAU)
+	for i in sites.size():
+		var site: Dictionary = sites[i]
+		var parent: int = N.PARENT[i]
+		var build: float = s.north[i]+N.fraction(s,i)
+		var angle := source.rotation.y if parent<0 else float(sites[parent].hub.rotation.y)
+		var dir := N.center(i)-N.center(parent)
+		var bearing := atan2(dir.x,dir.z)
+		site.link.visible = build>0
+		site.bed.visible = build>=1
+		site.rail.scale.z = maxf(0.001,smoothstep(0,0.2,build))
+		site.rail.position = dir.normalized()*(-6.65*(1.0-site.rail.scale.z))
+		for k in 5:
+			var teeth := 32 if k==4 else 16
+			angle = city.mesh_phase(bearing,angle,32 if k==0 else 16,teeth)
+			var part: Node3D = site.hub if k==4 else site.chain[k]
+			part.rotation.y = fmod(angle,TAU)
+			rise(part,smoothstep(0.2+k*0.16,0.36+k*0.16,build))
+		rise(site.tower,smoothstep(1,2,build))
+		rise(site.spindle,smoothstep(1,2,build))
+		rise(site.beacon,smoothstep(2,3,build))
+		site.spindle.rotation.y = site.hub.rotation.y
+		site.beacon.rotation.y = site.hub.rotation.y
+
+func point(game, i: int) -> Vector2:
+	return game.screen_point(N.center(i)+UP*(5.9 if i<0 else 0.0))
+
+func grip_point(game, i: int) -> Vector2:
+	if i<0: return point(game,i)
+	var height: float = [0.0,0.0,3.16,4.3][game.state.north[i]]
+	return game.screen_point(N.center(i)+UP*height)
+
+func available(s) -> int:
+	if s.north_site>=0: return s.north_site
+	if N.ready(s,selected): return selected
+	for i in sites.size():
+		if N.ready(s,i): return i
+	return 9 if s.north[9]==3 else 0
+
+func frame(game, close: bool):
+	detail = close
+	held = -1
+	var pos := Vector3(0,0,-12)
+	if close:
+		pos = N.center(selected)+UP*2.0
+		if not game.state.north[selected]: pos = pos.lerp(N.center(N.PARENT[selected])+UP*2.0,0.5)
+	game.stop_flight()
+	game.flight = game.create_tween().set_parallel()
+	game.flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	game.flight.tween_property(game,"focus",pos,0.78)
+	var tilt := 0.99
+	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
+	game.flight.tween_property(game,"pitch",tilt,0.78)
+	game.flight.tween_property(game,"yaw",0.0,0.78)
+	game.flight.tween_property(game,"zoom",19.0 if close else 54.0,0.78)
+
+func enter(game):
+	game.abort_drag()
+	game.ledger = false
+	game.inspecting = false
+	game.region = 0
+	game.yaw = wrapf(game.yaw,-PI,PI)
+	show()
+	if sites.is_empty(): build(game.island)
+	selected = available(game.state)
+	before = game.state.north_site
+	sync(game.state)
+	frame(game,false)
+
+func tick(game, delta: float):
+	var s = game.state
+	hint_age -= delta
+	var load := N.force(s,s.north_site) if s.north_left>0 else 0.0
+	if last_force>0 and load>0 and load!=last_force:
+		game.play_sound(game.HEAVIER if load>last_force else game.LIGHTER)
+	last_force = load
+	if before>=0 and s.north_site<0:
+		game.play_sound(game.FINISH)
+		game.save()
+		game.record_splits()
+		hint = N.NAMES[before]+"   •   "+(N.BONUSES[before] if s.north[before]==3 else N.STAGES[s.north[before]-1]+" complete")
+		hint_age = 2
+		selected = available(s)
+		if before in [3,4] and s.north[before]==3:
+			hint += "   •   A for governor"
+			hint_age = 5
+		if detail and s.north[before]!=2: frame(game,s.north[before]<3)
+	before = s.north_site
+	sync(s)
+
+func site_at(game, p: Vector2) -> int:
+	var best := -1
+	var nearest: float = 3.3*800/game.zoom
+	for i in sites.size():
+		var a := point(game,i)
+		var b: Vector2 = game.screen_point(N.center(i)+UP*(game.state.north[i]*1.6))
+		var d: float = p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b) if a!=b else a)
+		if d<nearest:
+			nearest = d
+			best = i
+	return best
+
+func begin(game, i: int):
+	var s = game.state
+	if N.start(s,i):
+		var refocus := not detail or selected!=i
+		before = i
+		hint_age = 0
+		selected = i
+		game.play_sound(game.SEAT)
+		game.save()
+		if refocus: frame(game,true)
+	else:
+		hint = "Finish the current lift first"
+		hint_age = 2
+
+func action(game, id):
+	var s = game.state
+	match id:
+		"city":
+			hide()
+			game.act("home")
+		"wide": frame(game,not detail)
+		"ratio":
+			if s.complete(5):
+				s.couplings[4] = 1 if s.couplings[4]==2 else 2
+				game.play_sound(game.SHIFT)
+				game.save()
+		"auto":
+			if s.north[3]!=3 and s.north[4]!=3: return
+			s.governor = not s.governor
+			N.govern(s)
+			game.play_sound(game.SHIFT)
+			game.save()
+		"main":
+			if s.complete(5): game.act("shift")
+		"spring":
+			if s.complete(5): game.act("wind")
+		"cancel":
+			if s.north_site>=0 and s.north_left==0:
+				s.north_site = -1
+				before = -1
+				game.save()
+
+func input(game, event):
+	var s = game.state
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_K, KEY_R: action(game,"city")
+			KEY_ESCAPE: action(game,"wide" if detail else "city")
+			KEY_SPACE: action(game,"spring")
+			KEY_A: action(game,"auto")
+			KEY_M: game.act("mute")
+			KEY_X:
+				if s.complete(5): game.act("shift")
+			KEY_1,KEY_2:
+				if s.complete(5) and s.couplings[4]!=(1 if event.keycode==KEY_1 else 2): action(game,"ratio")
+		return
+	if game.flight and game.flight.is_running(): return
+	if event is InputEventMouseMotion:
+		pointer = event.position
+		return
+	var zoom_delta := 0.0
+	if event is InputEventPanGesture: zoom_delta = event.delta.y
+	if event is InputEventMagnifyGesture: zoom_delta = 1.0-event.factor
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP: zoom_delta = -1
+		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: zoom_delta = 1
+	if zoom_delta!=0 and held<0:
+		if zoom_delta<0 and not detail:
+			var i := site_at(game,event.position)
+			if i<0: action(game,"city")
+			else:
+				selected = i
+				frame(game,true)
+		elif zoom_delta>0 and detail: frame(game,false)
+		return
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	pointer = event.position
+	if event.pressed:
+		start = pointer
+		held = -1
+		for key in game.hud.hits:
+			if game.hud.hits[key].has_point(start): return
+		if s.north_site>=0: return
+		for i in sites.size():
+			if not N.ready(s,i): continue
+			var anchor := grip_point(game,i if s.north[i] else N.PARENT[i])
+			if start.distance_to(anchor)<maxf(41,2.8*800/game.zoom):
+				held = i
+				return
+	else:
+		var grip := held
+		held = -1
+		var target := site_at(game,pointer)
+		if start.distance_to(pointer)<9:
+			for key in game.hud.hits:
+				if game.hud.hits[key].has_point(start) and game.hud.hits[key].has_point(pointer):
+					action(game,key)
+					return
+			if target>=0:
+				selected = target
+				frame(game,true)
+			return
+		if grip<0: return
+		if s.north[grip]==0:
+			if N.ready(s,target) and N.PARENT[target]==N.PARENT[grip] and not s.north[target]: begin(game,target)
+		elif s.north[grip]==1:
+			if pointer.x-start.x>maxf(27,1.9*800/game.zoom): begin(game,grip)
+		elif start.y-pointer.y>maxf(26,1.9*800/game.zoom): begin(game,grip)
+
+func arrow(h, a: Vector2, b: Vector2):
+	var dir := (b-a).normalized()
+	var edge := dir.orthogonal()*7
+	h.draw_line(a,b,h.INK,7,true)
+	h.draw_dashed_line(a,b,h.MINT,3,8,true,true)
+	h.draw_colored_polygon(PackedVector2Array([b+dir*4,b-dir*10+edge,b-dir*10-edge]),h.MINT)
+	h.draw_circle(a,9,h.INK)
+	h.draw_circle(a,6,h.MINT)
+
+func overlay(h):
+	var game = h.game
+	var s = game.state
+	var live: int = s.north_site
+	var open: bool = s.complete(5)
+	var busy: bool = game.flight and game.flight.is_running()
+	if not busy:
+		for i in sites.size():
+			if detail and selected!=i: continue
+			var p := point(game,i)
+			var radius: float = 3.1*800/game.zoom
+			var y: float = p.y+radius*game.view_sine+5
+			var bright := N.ready(s,i)
+			var color: Color = h.MINT if bright else (h.GOLD if s.north[i]==3 else h.FAINT)
+			if not detail:
+				var tag := p.x
+				# Keep the Meridian shaft and all three northbound trains exposed.
+				if i in [5,6,9]:
+					tag += -68 if i==5 else (68 if i==6 else -66)
+					y -= 16
+				elif i==0:
+					tag -= 117
+					y += 37
+				h.panel(tag-60,y,120,27,h.INK,h.EDGE,12)
+				h.label(tag-60,y+19,N.NAMES[i],15,color,false,120)
+			if live==i and (s.north[i]>0 or s.north_left>0):
+				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
+			if live<0 and bright:
+				if not s.north[i]:
+					var a := grip_point(game,N.PARENT[i])
+					arrow(h,a,p+(a-p).normalized()*radius*0.58)
+				else:
+					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
+					var stop := grip_point(game,i)
+					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
+		if not detail and not open:
+			for j in range(1,6):
+				if s.region_open(j): continue
+				var p: Vector2 = game.screen_point(game.Districts.location(j))
+				h.panel(p.x-56,p.y+29,112,25,h.INK,h.EDGE,11)
+				h.label(p.x-56,p.y+47,s.REGIONS[j],14,h.FAINT,false,112)
+			if not s.levels[0]:
+				var center: Vector2 = game.screen_point(Vector3(0,0,3))
+				h.label(center.x-75,center.y+62,"You are here",15,h.MINT,false,150)
+		if held>=0:
+			h.draw_line(start,pointer,h.MINT,3,true)
+			h.draw_circle(pointer,12,h.GOLD,false,3,true)
+			h.cog(pointer,10,h.GOLD)
+	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
+	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
+	h.label(268,49,"CHAPTER  II" if open or detail else "NORTHREACH",14,h.GOLD)
+	h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
+	h.label(435,49,h.amount(s.brass)+" brass",19,h.GOLD,true)
+	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
+	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
+	h.label(895,60,"Kingdom" if detail else "Inspect",17,h.WHITE,false,156)
+	h.panel(1063,32,174,43,h.PANEL,h.EDGE,12,"city")
+	h.label(1063,60,"Clockhaven [K]",17,h.WHITE,false,174)
+	var i := selected if detail else available(s)
+	if not detail and held<0:
+		var hover := site_at(game,h.mouse)
+		if hover>=0: i = hover
+	if live>=0: i = live
+	var level: int = s.north[i]
+	var goal := "Light the Eternal Sun in Meridian"
+	var help := "Restore Clockhaven to drive the northern gears   •   Click an island to inspect it"
+	if open:
+		var slot: int = s.couplings[4]
+		var gear: float = s.gearing(slot)
+		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
+		var capacity: float = s.motor_torque()/s.ratio(s.drive)/gear if gear else 0.0
+		h.label(764,49,"%.1f rpm"%rpm,18,h.WHITE)
+		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
+		if s.north[3]==3 or s.north[4]==3:
+			var modes := "Both" if s.north[3]==3 and s.north[4]==3 else ("Reduction" if s.north[3]==3 else "Overdrive")
+			h.panel(590,33,160,43,h.PANEL,h.MINT if s.governor else h.EDGE,12,"auto")
+			h.label(590,51,"Governor [A]",14,h.WHITE,false,160)
+			h.label(590,69,modes if s.governor else "Off",14,h.MINT if s.governor else h.FAINT,false,160)
+		if N.ready(s,i):
+			var cost := N.price(s,i)
+			goal = "%s   •   %s   •   %s brass   •   %.0f N·m"%[N.NAMES[i],N.STAGES[level],h.amount(cost),N.force(s,i)]
+			help = ["Drag from the lit hub to a sleeping island","Slide the center pin right to engage the tower","Pull the center upward to raise the beacon"][level]
+			if live>=0 and s.north_left==0:
+				help = "Saving %s more brass   •   Starts automatically"%h.amount(cost-s.brass)
+			elif live>=0:
+				var fraction := N.fraction(s,i)
+				goal = "%s   •   %s   %d%%   •   %.0f N·m required"%[N.NAMES[i],N.STAGES[level],int(fraction*100),N.force(s,i)]
+				help = "Space to wind   •   X to shift   •   "+N.BONUSES[i]+" at full height"
+				var stop := N.change_at(s,i)
+				if stop>0 and s.north_left>stop+1e-8:
+					help = "Counterweight seats at 55%   •   Shift to Overdrive after the chime" if level==1 else "Lens engages at 50%   •   Switch to Reduction for the lift"
+					h.draw_rect(Rect2(374+530*(1-stop/N.work(s,i)),763,3,10),h.GOLD)
+				elif level==1 and stop>0 and slot==1:
+					help = "Counterweight seated   •   2 for Overdrive"
+				elif level==0 and slot==1:
+					help = "Light load   •   Press 2 for Overdrive to fit the gears faster"
+				if s.governor and stop>0 and s.north_left>stop+1e-8:
+					if level==1 and s.north[4]==3: help = "Governor checks for Overdrive at 55%"
+					if level==2 and s.north[3]==3: help = "Governor checks for Reduction at 50%"
+				if capacity<=N.force(s,i):
+					help = "Need more torque   •   "+("Press 1 for Reduction" if slot==2 else "Press X for Torque")
+				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
+				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
+			else: help += "   •   "+N.BONUSES[i]
+		else:
+			goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
+			help = "Light every other beacon first" if i==9 else "Restore "+N.NAMES[N.PARENT[i]]+" first"
+			if level==3: help = "Beacon lit   •   Return to the kingdom to choose the next connection"
+	if not open and (detail or site_at(game,h.mouse)>=0):
+		goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
+		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
+	if h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
+		goal = "Governor   •   Automatic shifts at load changes"
+		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
+	if s.north[9]==3:
+		goal = "Northreach restored   •   Ten beacons lit"
+		help = "The polar sky is awake   •   Clockhaven keeps running"
+	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
+	if open:
+		h.panel(40,718,180,49,h.PANEL,h.EDGE,12,"ratio")
+		h.label(40,749,"1   Reduction" if s.couplings[4]==1 else "2   Overdrive",17,h.WHITE,false,180)
+		h.panel(226,718,94,49,h.PANEL,h.EDGE,12,"main")
+		h.label(226,748,"Speed [X]" if s.drive else "Torque [X]",14,h.MINT,false,94)
+		var cancel: bool = live>=0 and s.north_left==0
+		h.panel(1050,718,187,49,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
+		h.label(1050,749,"Cancel plan" if cancel else "Wind   [Space]",17,h.WHITE,false,187)
+	h.label(321,731,hint if hint_age>0 else goal,21,h.GOLD,true,710)
+	h.label(321,756,help,16,h.FAINT,false,710)
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or site_at(game,h.mouse)>=0 else Input.CURSOR_ARROW))

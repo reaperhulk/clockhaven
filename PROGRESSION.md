@@ -1,6 +1,6 @@
 # Clockhaven progression review
 
-The first era targets roughly fifteen minutes of active play. That is a design target for this game. The comparisons below use the cost curves, generator efficiency and prestige concepts in Anthony Pecorella’s [The Math of Idle Games, Part I](https://blog.kongregate.com/the-math-of-idle-games-part-i/) and [Part III](https://blog.kongregate.com/the-math-of-idle-games-part-iii/).
+The opening through Meridian targets roughly fifteen minutes of active play. Northreach continues the same era. The comparisons below use the cost curves, generator efficiency and prestige concepts in Anthony Pecorella’s [The Math of Idle Games, Part I](https://blog.kongregate.com/the-math-of-idle-games-part-i/) and [Part III](https://blog.kongregate.com/the-math-of-idle-games-part-iii/).
 
 ## What earns, what limits and what persists
 
@@ -11,7 +11,7 @@ The first era targets roughly fifteen minutes of active play. That is a design t
 | Sunwheel | Fit a local ratio, turn the rim while saving and choose when to shift | Light terraces favor speed. The tower favors reduction and the sails favor overdrive on the direct route. Finishing the windmill doubles spring charge per stroke. |
 | Starwatch | Upgrade the Skyport or finish the orrery | Skyport levels increase output and load. Starwatch adds yield and unlocks the Bell with Skyport level three. |
 | Bell and branches | Rewind early, fund trade, add torque or run both branches | Cloudspire raises brass per turn. Tideforge adds 3 N·m per stage and a smaller yield bonus. Running lifts together increases reflected drag. |
-| Meridian | Complete four lifts and decide when to reset | A Bell reset earns +0.5 permanent production multiplier. Finishing Meridian earns +2 total and one sun. Future jobs require their base angle divided by the square root of (1 + 0.5 × suns). |
+| Meridian | Complete four lifts to drive Dawn Gate | A Bell reset earns +0.5 permanent production multiplier. Finishing Meridian earns +2 total and one sun. Future jobs require their base angle divided by the square root of (1 + 0.5 × suns). |
 
 Torque is instantaneous. The spring stores up to three revolutions of assisted input travel. A heavy load stretches that assistance over more time. A stall preserves the remaining charge. Only brass is spent. The live N·m reading during a lift is its load torque, while the Book shows output torque. A 24-to-16 pair turns the drum 1.5 times per shaft revolution and reflects 2.25 times its drag. The 16-to-24 pair reflects 4/9. Compare estimated completion times since the faster ratio can slow the motor more than it helps the drum.
 
@@ -162,3 +162,9 @@ export CAPTURE_DIR="$(mktemp -d)"
 godot --headless --script tests/branches.gd
 python3 tools/branches.py
 ```
+
+## Northreach
+
+The northern gear trains form the upgrade tree. Each western beacon adds 4 N·m and each eastern beacon multiplies brass yield by 1.25. Foundry and Exchange unlock automatic shifts as the counterweight seats or a lens engages. Restoring the Crown lights the polar sky. Rewind is an optional replay bonus and never a prerequisite.
+
+In `tests/north.gd` a completed Meridian starts from rest with zero brass, workshop levels 3/2/3/1 and two seconds per placement. Holding Reduction takes 829 seconds west first and 872.5 seconds east first. Alternating branches, enabling the governor and winding every six seconds during work takes 664 seconds. These simulations measure the additional chapter only. A player's existing savings, gearing, workshop levels and time spent exploring will change those times.

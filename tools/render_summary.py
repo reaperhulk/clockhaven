@@ -12,7 +12,12 @@ print(f"\n{data['renderer']} · {data['api']} · {data['resolution']} · "
       f"{data['frames']} frames after {data['warmup']} warmup frames per stage\n")
 print("| Kingdom | Median ms | p95 ms | Draw calls | Primitives | Casting vertices | Attribute bytes |")
 print("|---|---:|---:|---:|---:|---:|---:|")
-for name in ("start", "construction", "complete"):
+stages = ["start", "construction", "complete"]
+if "dawn_gate" in data["stages"]:
+    stages.append("dawn_gate")
+if "northreach" in data["stages"]:
+    stages.append("northreach")
+for name in stages:
     row = data["stages"][name]
     if not all(math.isfinite(value) and value > 0 for value in row.values()):
         raise ValueError(f"Invalid benchmark measurements for {name}")
@@ -26,7 +31,7 @@ print("\nWall-clock frame intervals on the hosted runner. Hardware and schedulin
 print("\n### Longest frame in each stage")
 print("\n| Stage | Frame | Total ms | Game update ms | Outside draw and update ms | Draw ms | Frames ≥2× median |")
 print("|---|---:|---:|---:|---:|---:|---:|")
-for stage in ("start", "construction", "complete"):
+for stage in stages:
     intervals = data["intervals_us"][stage]
     if len(intervals) != data["frames"]:
         raise ValueError(f"Incomplete frame trace for {stage}")
@@ -56,7 +61,7 @@ print("\nFrame numbers exclude warmup. Draw spans the rendering server’s pre-d
 print("\n### Where the slowest frames spent time")
 print("\n| Stage | Slowest 5% | Mean ms | Game update ms | Outside ms | Draw ms | Longest streak ≥2× median |")
 print("|---|---:|---:|---:|---:|---:|---:|")
-for stage in ("start", "construction", "complete"):
+for stage in stages:
     frames = data["intervals_us"][stage]
     slow = sorted(frames, key=lambda row: -row["total"])[:math.ceil(len(frames)*0.05)]
     columns = [mean(row[key] for row in slow)/1000 for key in ("total","update","outside","draw")]

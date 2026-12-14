@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled;
 global uniform float world_time;
+uniform float polar = 0.0;
 uniform float twilight = 0.0;
 uniform sampler2D curtains : repeat_enable, filter_linear;
 
@@ -16,6 +17,11 @@ void fragment() {
 		float glow = texture(curtains,uv).r;
 		vec3 northern = mix(vec3(0.028,0.039,0.126),vec3(0.11,0.065,0.158),p.y);
 		northern += glow * mix(vec3(0.008,0.36,0.34),vec3(0.25,0.11,0.42),smoothstep(0.12,0.58,p.x));
+		if (polar > 0.0) {
+			vec2 veil = vec2((1.0-p.x*1.55+world_time*0.021)/TAU,0.18+p.y*0.76);
+			float ribbon = texture(curtains,veil).r;
+			northern += polar*ribbon*mix(vec3(0.03,0.46,0.28),vec3(0.44,0.12,0.22),p.x);
+		}
 		ALBEDO = mix(blue,northern,twilight);
 	}
 }

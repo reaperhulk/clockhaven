@@ -6,8 +6,8 @@ var stars := MeshInstance3D.new()
 
 func _ready():
 	mesh = QuadMesh.new()
-	mesh.size = Vector2(68,42)
-	position.z = -55
+	mesh.size = Vector2(94,60)
+	position.z = -67
 	sky.shader = preload("res://dusk.gdshader")
 	sky.set_shader_parameter("curtains",curtain_texture())
 	material_override = sky

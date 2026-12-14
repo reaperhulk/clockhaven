@@ -3,3 +3,4 @@ builds/
 .DS_Store
 export_credentials.cfg
 __pycache__/
+/frozen.scn

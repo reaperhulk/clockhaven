@@ -1,6 +1,8 @@
-# Clockhaven 0.11.61 playtest
+# Clockhaven 0.12.0 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Before the first wind**, zoom out. How large does the kingdom feel? Can you find your starting gear and tell which parts are asleep?
 
 **Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
 
@@ -98,7 +100,9 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 
 5. **Take over a paid lift.** While the terraces rise, turn the turquoise ring around the bridge hub clockwise. Could you boost the lift without changing gears? What happened when you reversed direction? Before the roof spires reach 25%, drag the engaged gear back to the hub. Turn the rim clockwise, then reconnect the other pair. Could you tell which gears were moving and when you reached the hand stop?
 6. **Build the windmill.** Fit the rim before you can afford the tower. When the hand lift stops, how long until power takes over? Shift the main drive with **X**. What changed? Pull the unused gear pair to the hub and hold it there. What do you gain and give up if you release it? Move away and release. Did the current lift keep running? When does the load change? What tipped you off? Drag the engaged gear onto the other pair and hold it there. Which shaft is driving the lift? Release and watch the two clutches. Did you choose the shorter time or the higher brass yield? What were you saving for? Does the change in speed match what you expected? Pull the gear back to the hub, then reconnect. What else in the kingdom reacted?
-7. **Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
+7. **Before the first wind**, zoom out. How large does the kingdom feel? Can you find your starting gear and tell which parts are asleep?
+
+**Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
 
 **Lift the airship.** From a low side view, try dragging across the Brassworks to the Skyport bearing. Does the gear stay with your hand? If the roof blocks the socket, what do you see? Orbit until the roof wheel covers the pickup. Can you grab the gear and turn the wheel separately? Turn the Skyport roof wheel halfway, release and regrip. What holds still? Finish the turn. When do you pay for the lift? Zoom in on the mast. Which collar turns and which section rises? Switch between Speed and Torque during the lift. Can you see when the next screw takes over?
 8. **Crown the tower.** Watch the Observatory as its lanterns finish. Can you speed up the dome without dragging either gear pair? What happens when you let go halfway? When the view widens, try turning the teal roof toward the gold ring. Can you see which part of the tower you are driving? Disconnect Starwatch as the clock rises. Which parts stop? Reconnect in overdrive and watch the hands. Once the Bell unlocks, where would you drop the gear? If you still need brass, try turning the fitted gear. Once the gears engage, can you find a way to help the belfry rise? Stop halfway, drag down and resume. Where does your hand regain control? Can you see the bell swing before the camera moves?
@@ -114,3 +118,7 @@ Please capture the Display panel with your times. If motion catches or teeth app
 After recording your times, try **Rewind** in the temporary playtest. What do you expect to keep? When the new bench appears, do the crank and the first lift feel different?
 
 At your usual resolution, press **P** in the finished kingdom. Try **Display → Edge smoothing** at 4× and Off. Close the menu and let the graph fill for each. Do you see shimmering teeth or lose smooth motion? Include the resolution and the median and p95 frame times for each setting.
+
+**After Meridian**, find the first northern connection. When did the next gear start moving? Were you able to predict whether the next lift needed more torque or more speed?
+
+**Choose a branch.** Which reward drew you first? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.

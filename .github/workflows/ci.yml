@@ -40,6 +40,7 @@ jobs:
           godot --version
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
+          python3 tools/check_godot.py --expect "PASS: frozen kingdom" godot --headless --script tools/bake_dormant.gd
           # The order sweep only needs the simulator. Run it alongside the
           # rendered checks with independent Godot logs and save storage.
           CAPTURE_DIR="$RUNNER_TEMP/inspection" XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" python3 tools/check_godot.py --expect "PASS: 840" godot --headless --script tests/branches.gd &
@@ -72,6 +73,8 @@ jobs:
           CROSSING_FILM="$RUNNER_TEMP/inspection/crossing" xvfb-run -a python3 tools/check_godot.py --expect "PASS: carrying across" godot --audio-driver Dummy --script tests/crossing.gd
           STARTER_FILM="$RUNNER_TEMP/inspection/starter" xvfb-run -a python3 tools/check_godot.py --expect "PASS: starter placement" godot --audio-driver Dummy --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: visible winding train" godot --headless --script tests/starter_motion.gd -- "$RUNNER_TEMP/inspection/starter"
+          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/north-saves" python3 tools/check_godot.py --expect "PASS: Northreach" godot --headless --script tests/north.gd
+          NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar drive" godot --audio-driver Dummy --script tests/north_input.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd
           python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
@@ -223,7 +226,7 @@ jobs:
           ditto -x -k builds/Clockhaven-macOS-arm64.zip builds
           codesign --verify --deep --strict --verbose=2 builds/Clockhaven.app
           test "$(lipo -archs builds/Clockhaven.app/Contents/MacOS/Clockhaven)" = arm64
-      - name: Benchmark native launch and both kingdoms
+      - name: Benchmark native launch through Northreach
         run: |
           mkdir -p "$CAPTURE_DIR"
           sw_vers > "$CAPTURE_DIR/runner.txt"

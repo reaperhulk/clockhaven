@@ -2,6 +2,8 @@ extends Node3D
 
 var state := preload("res://kingdom.gd").new()
 var island := preload("res://island.gd").new()
+var polar := 0.0
+var north := preload("res://northreach.gd").new()
 var hud := preload("res://hud.gd").new()
 var camera := Camera3D.new()
 var yaw := 0.0
@@ -60,7 +62,7 @@ func record_splits():
 	if not playtest: return
 	var milestones := {"Gearmill":state.levels[0]>0,"Sunwheel":state.complete(1),
 		"Starwatch":state.complete(2),"Great Bell":state.levels[3]>0,
-		"Tideforge":state.complete(3),"Cloudspire":state.complete(4),"Eternal sun":state.complete(5)}
+		"Tideforge":state.complete(3),"Cloudspire":state.complete(4),"Eternal sun":state.complete(5),"Dawn Gate":state.north[0]==3,"Northreach":state.north[9]==3}
 	for title in milestones:
 		if milestones[title] and not splits.has(title):
 			splits[title] = elapsed()
@@ -73,12 +75,14 @@ func _ready():
 	var gain := 0.0 if benchmarking or playtest else state.restore()
 	add_child(island)
 	island.build(state)
+	north.hide()
+	add_child(north)
 	build_drive_guide()
 	reset_view()
 	if not benchmarking: display.setup(get_window())
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	# The star field sits 55 units from the camera. Keep depth
+	# The star field sits 67 units from the camera. Keep depth
 	# precision for tightly fitted moving parts across the kingdom.
 	camera.far = 72.0
 	update_camera()
@@ -998,6 +1002,7 @@ func release_map_pair(p: Vector2):
 	elif slot: fit_pair(id,slot)
 
 func abort_drag():
+	north.held = -1
 	if not region and connected_drag: moved = true
 	panning = false
 	hauling = false
@@ -1272,12 +1277,12 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	if hold > 0: flight.tween_interval(hold)
 	var pull := 0.55 if opening else OVERVIEW_PULL
 	# Keep the northern drive in view over the Bell tower.
-	var north := opening and index==5
-	var bearing := 0.0 if north else overview_yaw()
+	var northern := opening and index==5
+	var bearing := 0.0 if northern else overview_yaw()
 	if not reframe and (not index or opening):
 		flight.tween_property(self,"zoom",overview(),pull)
 		flight.parallel().tween_property(self,"focus",center_point(),pull)
-		flight.parallel().tween_property(self,"pitch",1.27 if north else overview_pitch(),pull)
+		flight.parallel().tween_property(self,"pitch",1.27 if northern else overview_pitch(),pull)
 		yaw = bearing+angle_difference(bearing,yaw)
 		flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:
@@ -1370,7 +1375,7 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	camera.look_at(target)
 	view_sine = sin(angle)
 	for clock in island.clocks: clock.visibility(camera.basis.z,sun.shadow_enabled)
-	island.districts.overview_mode(automatic and zoom>=20 and not ledger)
+	island.districts.overview_mode((automatic or north.visible) and zoom>=20 and not ledger)
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
 
 func update_light():
@@ -1469,6 +1474,9 @@ func pan(delta: Vector2):
 	update_camera()
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
+	if zoom>=32 and factor>1 and not ledger and not inspecting and not region:
+		north.enter(self)
+		return
 	stop_flight()
 	var old := zoom
 	zoom = clampf(zoom*factor,3.2,32.0)
@@ -1567,6 +1575,7 @@ func finish_builds(before: Array):
 		destination = 0
 		hud.notify("Tideforge and Cloudspire are open")
 	elif additions & Districts.CROWN: hud.notify("Sky lanes open")
+	if north.visible: destination = -1
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
 		fly_to(destination,1.15 if (region or bell_complete) and not opening else 0.0,opening)
@@ -1617,6 +1626,10 @@ func _process(delta):
 		pivot_time = maxf(0,pivot_time-delta)
 		orbit_hint = maxf(0,orbit_hint-delta)
 	island.wheel_detail(wheel_density(),island.force_fine)
+	var light := state.north.count(3)*0.06 + (0.4 if state.north[9]==3 else 0.0)
+	if polar!=light:
+		polar = move_toward(polar,light,delta*0.24)
+		backdrop.sky.set_shader_parameter("polar",polar)
 	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
 	var next := move_toward(night,goal,delta*0.65)
 	if next != night:
@@ -1685,6 +1698,13 @@ func _process(delta):
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
+	if north.visible: north.tick(self,delta)
+	elif north.before>=0 and state.north_site<0:
+		north.before = -1
+		record_splits()
+		play_sound(FINISH)
+		hud.notify("Northreach   •   Lift complete   [K]")
+		save()
 	if connected_drag and spare_pair:
 		var line = island.districts.lines[connected_drag]
 		var hub := screen_point(line.origin)
@@ -1779,6 +1799,9 @@ func act(action, hand_fitted := false):
 			fly_to(index)
 		return
 	match action:
+		"kingdom":
+			north.enter(self)
+			return
 		"controls":
 			abort_drag()
 			controls_open = true
@@ -1912,6 +1935,16 @@ func _input(event):
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
+	if north.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
+			act("controls")
+		elif controls_open:
+			if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE: act("close")
+			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+				if event.pressed: start = event.position
+				elif hud.target(start)=="close" and hud.target(event.position)=="close": act("close")
+		else: north.input(self,event)
+		return
 	if tour_time >= 0:
 		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
 			act("home")
@@ -1931,6 +1964,7 @@ func _input(event):
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
+			KEY_K: act("kingdom")
 			KEY_M:
 				if not event.meta_pressed and not event.ctrl_pressed:
 					act("mute")

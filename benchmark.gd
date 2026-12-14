@@ -47,7 +47,10 @@ static func measure(game, warmup := 30, frames := 120):
 		"stages": {},
 		"intervals_us": {},
 	}
-	for stage in ["start", "construction", "complete"]:
+	var stages := ["start", "construction", "complete"]
+	var profiling := "--profile-render" in OS.get_cmdline_user_args()
+	if profiling: stages.append_array(["dawn_gate", "northreach"])
+	for stage in stages:
 		prepare_stage(game,stage)
 		# Collect raw boundaries without sorting or writing during measurement.
 		# The gap before pre_draw includes the engine loop and any present
@@ -81,6 +84,9 @@ static func measure(game, warmup := 30, frames := 120):
 			"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		}
 		metrics.merge(geometry_counts(game.island))
+		if stage in ["dawn_gate", "northreach"]:
+			var additions := geometry_counts(game.north)
+			for key in additions: metrics[key] += additions[key]
 		report.stages[stage] = metrics
 		print(stage," ",JSON.stringify(metrics))
 		if output:
@@ -88,8 +94,8 @@ static func measure(game, warmup := 30, frames := 120):
 			if image.save_png(output.path_join(stage+".png")) != OK:
 				tree.quit(1)
 				return
-	if "--profile-render" in OS.get_cmdline_user_args():
-		report.profile = await profile(game,mini(30,frames),mini(10,warmup))
+		if profiling and stage=="complete":
+			report.profile = await profile(game,mini(30,frames),mini(10,warmup))
 	if output:
 		var file := FileAccess.open(output.path_join("render.json"),FileAccess.WRITE)
 		if not file:
@@ -208,3 +214,10 @@ static func prepare_stage(game, stage: String):
 		game.state.rewinds = 3
 		game.island.populate(game.state)
 		game._process(2.0)
+
+	if stage in ["dawn_gate", "northreach"]:
+		if stage=="northreach": game.state.north.fill(3)
+		game.north.enter(game)
+		game.flight.custom_step(2)
+		game.update_camera()
+		game._process(4.5)
