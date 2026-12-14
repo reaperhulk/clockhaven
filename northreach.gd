@@ -10,25 +10,34 @@ const UP = Vector3.UP
 var city
 var sites := []
 var source: Node3D
+const Instances = preload("res://bridge_batch.gd")
+var batches: Array[Instances.Draw] = []
+var grouped := false
+var installed := []
+var previous_build := []
+
 var selected := 0
 var last_force := 0.0
 var held := -1
 var start := Vector2.ZERO
 var pointer := Vector2.ZERO
 var detail := false
+var following := false
 var browsing := false
 var dormant: Node3D
 var before := -1
 var hint := ""
 var hint_age := 0.0
 
-func wheel(parent, p, teeth: int, color: Color) -> MeshInstance3D:
+func wheel(parent, p, teeth: int, color: Color) -> Node3D:
+	# Keep the joint visible and measurable even when the casting is
+	# submitted by a MultiMesh instead of its own MeshInstance.
+	var joint = city.group(parent,p)
 	var m := MeshInstance3D.new()
 	m.mesh = city.castings(teeth*0.05,teeth,0.15,color,true,true)[1]
 	m.material_override = city.metal
-	parent.add_child(m)
-	m.position = p
-	return m
+	joint.add_child(m)
+	return joint
 
 func build(c, baking := false):
 	city = c
@@ -39,6 +48,7 @@ func build(c, baking := false):
 	axle.attach(source,c.metal)
 	for i in N.NAMES.size():
 		make_site(i)
+		previous_build.append(-1.0)
 	const Frozen = preload("res://dormant.gd")
 	if not baking and ResourceLoader.exists(Frozen.CACHE):
 		dormant = load(Frozen.CACHE).instantiate()
@@ -48,6 +58,29 @@ func build(c, baking := false):
 		dormant = Frozen.new()
 		add_child(dormant)
 		dormant.build(self)
+	if not baking:
+		var groups := {}
+		for site in sites:
+			for joint in site.chain+[site.hub]:
+				var part: MeshInstance3D = joint.get_child(0)
+				if not groups.has(part.mesh): groups[part.mesh] = []
+				groups[part.mesh].append(part)
+			if site.tram:
+				for cart in site.tram.loads:
+					Instances.collect(groups,cart.get_child(0))
+		batches = Instances.assemble(self,groups)
+
+# Only the wide map sees every installed district. In a close-up,
+# preserve the renderer's ability to cull each drive independently.
+func submit(wide: bool, stages: Array):
+	if batches.is_empty(): return
+	if wide!=grouped or (wide and installed!=stages):
+		grouped = wide
+		installed = stages.duplicate()
+		for batch in batches: batch.enable(wide)
+	if wide:
+		for batch in batches: batch.sync()
+
 
 func make_site(i: int):
 	var base = city.group(self,N.center(i))
@@ -166,6 +199,8 @@ func sync(s):
 		var site: Dictionary = sites[i]
 		var parent: int = N.PARENT[i]
 		var build: float = s.north[i]+N.fraction(s,i)
+		if build==0 and previous_build[i]==0: continue
+		previous_build[i] = build
 		var angle: float = s.shafts[4] if parent<0 else sites[parent].phase
 		var dir := N.center(i)-N.center(parent)
 		var bearing := atan2(dir.x,dir.z)
@@ -191,6 +226,8 @@ func sync(s):
 		site.spindle.rotation.y = site.hub.rotation.y
 		site.tower.rotation.y = site.hub.rotation.y
 		site.beacon.rotation.y = site.hub.rotation.y
+	# A growing train may expose a new joint on any frame of the lift.
+	submit(browsing and not detail and s.north_left==0,s.north)
 
 func point(game, i: int) -> Vector2:
 	return game.screen_point(N.center(i)+UP*(5.9 if i<0 else 0.0))
@@ -207,13 +244,15 @@ func available(s) -> int:
 		if N.ready(s,i): return i
 	return 9 if s.north[9]==3 else 0
 
-func frame(game, close: bool):
+func frame(game, close: bool, cable := false):
+	following = cable and close
 	detail = close
 	held = -1
 	var pos := Vector3(-1,0,-13.65)
 	if close:
 		pos = N.center(selected)+UP*2.0
-		if not game.state.north[selected]: pos = pos.lerp(N.center(N.PARENT[selected])+UP*2.0,0.5)
+		if following: pos = pos.lerp(sites[selected].tram.follower.global_position+UP*1.5,0.5)
+		elif not game.state.north[selected]: pos = pos.lerp(N.center(N.PARENT[selected])+UP*2.0,0.5)
 		elif selected>0: pos += sites[selected].works.root.position*0.43
 	game.stop_flight()
 	game.flight = game.create_tween().set_parallel()
@@ -222,6 +261,7 @@ func frame(game, close: bool):
 	var first_link: bool = game.state.complete(5) and not game.state.north[0]
 	var tilt := 0.925 if first_link else 0.705
 	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
+	if following: tilt = 1.07
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",0.0,0.78)
 	game.flight.tween_property(game,"zoom",19.0 if close else (61.0 if first_link else 56.0),0.78)
@@ -276,6 +316,32 @@ func site_at(game, p: Vector2) -> int:
 			nearest = d
 			best = i
 	return best
+
+# A projecting terminal cap can overlap the workshop behind it.
+# Give that cap priority, then the workshop, then the cable rails.
+# A drag still uses site_at directly so a cable never intercepts a link.
+func pick(game, p: Vector2) -> Vector2i:
+	var site := site_at(game,p)
+	var scale_px: float = 800/game.zoom
+	for i in Tram.ROUTES:
+		if game.state.north[i]!=3: continue
+		var line: Tram = sites[i].tram
+		var end := line.follower.global_position
+		var cap: Vector2 = game.screen_point(end+UP*(line.height+0.4))
+		if cap.distance_to(p)<1.55*scale_px: return Vector2i(-1,i)
+		if site>=0: continue
+		var a: Vector2 = game.screen_point(line.driver.global_position)
+		var b: Vector2 = game.screen_point(end)
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p,b,cap))<2*scale_px: return Vector2i(-1,i)
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))<1.25*scale_px: return Vector2i(-1,i)
+	return Vector2i(site,-1)
+
+func inspect_at(game, p: Vector2) -> bool:
+	var hit := pick(game,p)
+	if hit==Vector2i(-1,-1): return false
+	selected = maxi(hit.x,hit.y)
+	frame(game,true,hit.y>=0)
+	return true
 
 func begin(game, i: int):
 	var s = game.state
@@ -346,11 +412,7 @@ func input(game, event):
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: zoom_delta = 1
 	if zoom_delta!=0 and held<0:
 		if zoom_delta<0 and not detail:
-			var i := site_at(game,event.position)
-			if i<0: action(game,"city")
-			else:
-				selected = i
-				frame(game,true)
+			if not inspect_at(game,event.position): action(game,"city")
 		elif zoom_delta>0 and detail: frame(game,false)
 		return
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
@@ -370,17 +432,15 @@ func input(game, event):
 	else:
 		var grip := held
 		held = -1
-		var target := site_at(game,pointer)
 		if start.distance_to(pointer)<9:
 			for key in game.hud.hits:
 				if game.hud.hits[key].has_point(start) and game.hud.hits[key].has_point(pointer):
 					action(game,key)
 					return
-			if target>=0:
-				selected = target
-				frame(game,true)
+			inspect_at(game,pointer)
 			return
 		if grip<0: return
+		var target := site_at(game,pointer)
 		if s.north[grip]==0:
 			if N.ready(s,target) and N.PARENT[target]==N.PARENT[grip] and not s.north[target]: begin(game,target)
 		elif s.north[grip]==1:
@@ -402,8 +462,10 @@ func overlay(h):
 	var live: int = s.north_site
 	var open: bool = s.complete(5)
 	var busy: bool = game.flight and game.flight.is_running()
+	var hit := pick(game,h.mouse)
+	var hovered := hit.x
+	var cable := hit.y
 	if not busy:
-		var hovered := site_at(game,h.mouse)
 		for i in sites.size():
 			if detail and selected!=i: continue
 			var p := point(game,i)
@@ -445,8 +507,8 @@ func overlay(h):
 	h.label(1063,60,"Clockhaven [K]",17,h.WHITE,false,174)
 	var i := selected if detail else available(s)
 	if not detail and held<0:
-		var hover := site_at(game,h.mouse)
-		if hover>=0: i = hover
+		if hovered>=0: i = hovered
+		elif cable>=0: i = cable
 	if live>=0: i = live
 	var level: int = s.north[i]
 	var goal := "Light the Eternal Sun in Meridian"
@@ -500,13 +562,21 @@ func overlay(h):
 					if N.PLAN[i][2]=="mint": action = "%.1f blanks/min"%(rpm_tool*N.PLAN[i][3])
 					if i==9: action = "Polar orrery"
 					help = "32 → %d teeth   •   %.1f rpm   •   %s"%[N.PLAN[i][1],rpm_tool,action]
-	if not open and (detail or site_at(game,h.mouse)>=0):
+				if (detail and following) or (not detail and cable==i):
+					var line: Tram = sites[i].tram
+					var rate := line.passes_per_minute(rpm)
+					goal = N.NAMES[i]+"   •   Cable dispatch"
+					help = "Cable stopped"
+					if rate>0:
+						help = "%.1f carriers/min   •   %.1f s per loop"%[rate,60*line.loads.size()/rate]
+					help += "   •   "+("Esc for kingdom" if detail else "Click to follow")
+	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
 	if h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
 		goal = "Governor   •   Automatic shifts at load changes"
 		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
-	if s.north[9]==3 and not detail and site_at(game,h.mouse)<0:
+	if s.north[9]==3 and not detail and hovered<0 and cable<0:
 		goal = "Northreach restored   •   Ten beacons lit"
 		help = "The polar sky is awake   •   Clockhaven keeps running"
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
@@ -520,4 +590,4 @@ func overlay(h):
 		h.label(1050,749,"Cancel plan" if cancel else "Wind   [Space]",17,h.WHITE,false,187)
 	h.label(321,731,hint if hint_age>0 else goal,21,h.GOLD,true,710)
 	h.label(321,756,help,16,h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or site_at(game,h.mouse)>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))

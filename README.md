@@ -13,6 +13,8 @@ Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a
 
 The western branch adds torque, the eastern branch increases brass per turn. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
 
+Click a running cable or its terminal to frame both pulleys. Compare the carrier count per minute and the loop time in each ratio. Press **Esc** to return to the map.
+
 ## Download a build
 
 Sign in to GitHub, open [CI runs on main](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain), choose a successful run for the commit you want, and scroll to **Artifacts**. Downloads expire after 7 days.

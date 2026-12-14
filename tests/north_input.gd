@@ -136,6 +136,29 @@ func run():
 		if i in [0,4,9]:
 			game._process(3)
 			await capture("wide%d"%i)
+			await compare_instances(i)
+	for i in map.Tram.ROUTES:
+		var line = map.sites[i].tram
+		var cap: Vector2 = game.screen_point(line.follower.global_position+Vector3.UP*line.height)
+		click(cap,true,false)
+		click(cap,false)
+		settle()
+		assert(map.following and map.selected==i,"Missed terminal %d"%i)
+		for pulley in [line.driver,line.follower]:
+			assert(Rect2(75,144,1130,490).has_point(game.screen_point(pulley.global_position)))
+		assert(is_zero_approx(line.passes_per_minute(0)))
+		# At the displayed rate, one interval advances a carrier to
+		# the next carrier's old position, even around a bend.
+		for rpm in [12.3,-24.6]:
+			var phase: float = map.sites[i].phase
+			var next: Vector3 = line.loads[1 if rpm>0 else -1].position
+			line.sync(phase+TAU*rpm/line.passes_per_minute(rpm),1)
+			assert(line.loads[0].position.distance_to(next)<0.00001)
+			line.sync(phase,1)
+		await capture("cable%d"%i)
+		key(KEY_ESCAPE)
+		settle()
+		assert(not map.detail and not map.following)
 	map.selected = 9
 	map.frame(game,true)
 	settle()
@@ -205,3 +228,37 @@ func survey():
 	s.shafts[4] = start
 	map.sync(s)
 	print("City survey | ",wheels.size()," wheels | minimum free gap ",gap," | ",strokes," crank poses | ",deliveries," cable loads")
+
+# Toggle only the submission path. The camera, world clock, movement,
+# labels and lighting are unchanged during this comparison.
+func compare_instances(stage: int):
+	var s = game.state
+	assert(map.grouped)
+	var visible := 0
+	for batch in map.batches:
+		visible += batch.multimesh.visible_instance_count
+	var expected := 0
+	for i in s.north.size():
+		if s.north[i]>=1: expected += 5
+		if s.north[i]>=3 and map.sites[i].tram: expected += 8
+	assert(visible==expected)
+	if not output: return
+	var reference: Image
+	var separate_calls := 0
+	var separate_faces := 0
+	for grouped in [false,true]:
+		map.submit(grouped,s.north)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var faces := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		if not grouped:
+			reference = image
+			separate_calls = calls
+			separate_faces = faces
+			continue
+		var diff = preload("res://benchmark.gd").pixel_difference(image,reference)
+		print("Northreach ",stage," | ",visible," instances | ",separate_calls," -> ",calls," draws | ",separate_faces," -> ",faces," primitives | ",diff)
+		assert(diff.changed==0)
+		assert(faces==separate_faces and calls<separate_calls)

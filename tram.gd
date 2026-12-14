@@ -21,6 +21,7 @@ var span: float
 var length: float
 var angle: float
 var town: int
+var height: float
 
 func build(c,base,id: int):
 	town = id
@@ -54,7 +55,7 @@ func build(c,base,id: int):
 			seg.rotation.y = a
 	# The terminal arcade straddles the moving cable and carries its dial.
 	var hall = c.group(fixed,Vector3.BACK*span)
-	var height := 4.05 if id<7 else 2.18
+	height = 4.05 if id<7 else 2.18
 	c.drum(hall,-UP*0.341,1.99,0.33,INK,-1,12)
 	c.drum(hall,-UP*0.161,1.91,0.03,GOLD,-1,12)
 	for j in 6:
@@ -88,6 +89,10 @@ func build(c,base,id: int):
 		c.box(cart,UP*0.215,Vector3(0.235,0.11,0.42),EDGE)
 		B.bake_upright(cart)
 		loads.append(cart)
+
+# Every carrier passes the terminal once per loop.
+func passes_per_minute(rpm: float) -> float:
+	return absf(rpm)*TAU*R*loads.size()/length
 
 func sample(d: float) -> Vector3:
 	if d<span: return Vector3(-R,0,d)

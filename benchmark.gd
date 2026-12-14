@@ -130,8 +130,8 @@ static func profile(game, frames: int, warmup: int) -> Dictionary:
 			# clock wheels too, with the same camera, time and antialiasing.
 			for clock in game.island.clocks:
 				clock.visibility(game.camera.basis.z,game.sun.shadow_enabled or mode=="all_dials")
-			game.backdrop.visible = mode not in ["no_sky","hud_only"]
-			game.island.visible = mode!="hud_only"
+			game.backdrop.visible = mode!="no_sky"
+			window.disable_3d = mode=="hud_only"
 			RenderingServer.global_shader_parameter_set("surface_detail",mode!="no_grain")
 			var city = game.island
 			city.districts.overview_mode(mode!="separate_bridges",mode=="grouped_repeats")

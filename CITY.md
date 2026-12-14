@@ -27,3 +27,5 @@ For a larger district, lay out the primary drive first. Keep the clearance surve
 CI bakes static blocks and the sleeping model with `godot --headless --script tools/bake_dormant.gd`. Run this again after changing the layout if either generated scene exists locally. Source runs can build both in memory. The map uses simplified working gears and switches the inspected tool to its detailed casting.
 
 Run `godot --headless -s tests/north_input.gd` for a full pointer campaign and drive survey. The survey checks tooth contact, unrelated wheel envelopes, pin travel and carrier paths through reversal and rest. It does not certify every building mesh. Use the rendered inspection captures for sight lines, overlap, lighting and overall scale.
+
+The overview groups identical gears and cable carriers into shared draws. Each shaft retains its own transform. During construction and close inspection, individual meshes allow the renderer to cull hidden parts. Set `NORTH_SHOTS` to a capture directory in a graphical run to compare both paths at one, five and ten beacons. The test checks pixel identity, triangle counts and draw calls at the same pose.
