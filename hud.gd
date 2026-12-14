@@ -452,14 +452,16 @@ func crank_guide(s):
 	var center: Vector2 = game.screen_point(handle.global_position+Vector3.UP*grip.y)
 	var radius: float = grip.x*800/game.zoom
 	var angle: float = game.island.crank_angle+game.yaw
-	if not game.winding and s.stroke==0 and s.crank_slack==0:
+	var slack: float = game.island.starter_slack(s)
+	if not game.winding and s.stroke==0 and slack==0:
 		if s.brass==0: clockwise_arrow(center,radius,angle)
 		return
 	# Mark the next payout on the actual projected handle orbit. During
 	# take-up both the contact and the payout stay fixed on the bench.
 	if radius<36: return
-	var contact: float = angle+s.crank_slack
-	var stop: float = contact+s.CLICK-s.stroke
+	var contact: float = angle+slack
+	var paid: float = game.island.starter_credit(s)
+	var stop: float = contact+s.CLICK*(game.island.starter_clicks(s)+1-paid)
 	var path := PackedVector2Array()
 	for i in 25:
 		var a := lerpf(angle,stop,i/24.0)
@@ -473,7 +475,7 @@ func crank_guide(s):
 	var arc := path.slice(first-1)
 	draw_polyline(arc,INK,5,true)
 	draw_polyline(arc,GOLD,2,true)
-	if s.crank_slack>0:
+	if slack>0:
 		var catch_point := center+Vector2(cos(contact),sin(contact)*game.view_sine)*radius
 		if catch_point.distance_to(path[0])>gap:
 			draw_line(arc[0],catch_point,FAINT,3,true)
@@ -1274,7 +1276,7 @@ func world():
 		var width: int = [96,74,109,86][i]
 		panel(x,37,width,46,INK,EDGE,16,["ledger","tour","controls","display"][i])
 		label(x,66,["Book [Tab]","Tour [T]","Controls [?]","Display"][i],15,WHITE,false,width)
-	if s.starting() and s.accepts_wind() and not game.inspecting and not game.region:
+	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.inspecting and not game.region:
 		crank_guide(s)
 	workshop_area = Rect2()
 	socket_area = Rect2()
@@ -1354,7 +1356,7 @@ func world():
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
 	var help := "Turn clockwise to light the lamps   •   Space completes a click" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
-	if s.starting() and s.accepts_wind() and s.crank_slack>0.0001:
+	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the central gear onto the mill roof   •   Turn it while saving"

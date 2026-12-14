@@ -740,8 +740,11 @@ func multiplier(after := 0) -> float:
 func yield_bonus(region: int) -> float:
 	return 100.0*(multiplier(region)/multiplier()-1.0)
 
+func starter_value() -> float:
+	return 2.0*permanent()
+
 func wind_value() -> float:
-	return 2.0*permanent() if starting() else 0.0
+	return starter_value() if starting() else 0.0
 
 # The 28-tooth winding wheel turns a 14-tooth input pinion. The compound
 # shaft carries one of two same-center-distance pairs to the output.

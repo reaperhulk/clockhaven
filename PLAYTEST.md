@@ -1,4 +1,4 @@
-# Clockhaven 0.13.33 playtest
+# Clockhaven 0.13.34 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -23,6 +23,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 ### Workshop controls and power
 
 **Try the ratchet.** Before the first mill, turn the knob clockwise a little, back it up a quarter of a tooth, then tap the hub. The handle should take up the slack while the wheel holds still. Watch for any backward jump.
+
+**Catch a moving handle.** Press Space three times quickly and grab the moving knob. Hold it still, back up slightly, then push forward through the next click and release. Does the knob stay under your pointer? Can you tell when the ratchet catches again?
 
 **Lower the bearing.** Plan the Brassworks early and turn the gear until the shaft reaches its stop. At 19 brass, can you spot the next grip without reading the prompt? Turn it partway, reverse, and release. Does the gear stay where you left it? Try the same motion at 150 brass on Skyport. Watch for a jump when the motor takes over.
 

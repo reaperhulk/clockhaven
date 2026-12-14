@@ -74,6 +74,75 @@ func check_taps(fps: int, suns: int):
 		last = angle
 	assert(city.crank_angle==s.crank and city.last_charge==1 and game.ratchet-start==count)
 
+func check_takeover(fps: int):
+	var s = preload("res://kingdom.gd").new()
+	s.muted = true
+	game.state = s
+	var city = game.island
+	city.crank_angle = 0
+	game._process(0)
+	var count: int = game.ratchet
+	for i in 3: game.act("wind")
+	game._process(1.0/fps)
+	var held: float = city.crank_angle
+	button(grip(held),true)
+	assert(game.winding)
+	game._process(0.35)
+	assert(city.crank_angle==held)
+	# Reverse across one whole pawl and a further quarter tooth. Only
+	# that final quarter needs taking up when the player changes direction.
+	var pitch: float = s.PAWL_PITCH
+	for pair in [[0.01,0.01],[-1.25*pitch,0.01],[-pitch,0.01],[0.0,pitch],[pitch,2*pitch]]:
+		var offset: float = pair[0]
+		var pos: float = held+offset
+		move(grip(pos))
+		game._process(1.0/fps)
+		assert(absf(city.crank_angle-pos)<0.00001)
+		var driven: float = held+pair[1]
+		assert(absf(angle_difference(-city.handwheel.rotation.y,driven))<0.00001)
+		assert(s.brass==6 and is_equal_approx(s.input_angle,TAU))
+		assert(game.ratchet-count==floori(driven/s.CLICK))
+	# Cross the last prepaid tooth and push another quarter click.
+	var end: float = city.tap_target+s.CLICK/4
+	move(grip(end-1.0))
+	button(grip(end),false)
+	game._process(0)
+	assert(not city.taps_pending() and is_equal_approx(s.stroke,s.CLICK/4))
+	assert(s.brass==6 and game.ratchet-count==3)
+	assert(is_equal_approx(city.last_charge,3.25/6.0))
+
+func check_early_fit():
+	game.act("home")
+	var s = preload("res://kingdom.gd").new()
+	s.muted = true
+	game.state = s
+	var city = game.island
+	city.crank_angle = 0
+	game._process(0)
+	var count: int = game.ratchet
+	for i in 6: game.act("wind")
+	var dt := 1.0/30
+	game._process(dt)
+	drag(game.bench_source(),game.mount_point(0))
+	assert(s.jobs.has(0) and city.taps_pending())
+	# Six clicks at 90 rpm plus the half-click braking allowance.
+	var stop := 6.5/9.0
+	var elapsed := dt
+	while elapsed+dt<stop:
+		game._process(dt)
+		elapsed += dt
+		assert(s.progress(0)==0.0 and s.speed==0.0)
+		assert(absf(angle_difference(-city.handwheel.rotation.y,city.crank_angle))<0.00001)
+		assert(absf(city.last_charge-city.crank_angle/TAU)<0.00001)
+	var reference = preload("res://kingdom.gd").new()
+	for i in 6: reference.wind()
+	assert(reference.buy(0))
+	reference.advance(elapsed+dt-stop)
+	game._process(dt)
+	assert(not city.taps_pending() and game.ratchet-count==6)
+	assert(s.speed>0 and absf(s.speed-reference.speed)<0.00001)
+	assert(absf(s.progress(0)-reference.progress(0))<0.00001)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -167,5 +236,7 @@ func run():
 	assert(game.state.brass==6)
 	for fps in [24,30,60,144]:
 		for suns in [0,1,4]: check_taps(fps,suns)
+		check_takeover(fps)
+	check_early_fit()
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()

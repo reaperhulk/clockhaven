@@ -520,32 +520,57 @@ func build_lamps():
 # constant-speed and constant-deceleration legs across frame boundaries.
 const TAP_SPEED := TAU*1.5
 
-func sample_taps(target: float, dt: float):
-	var left := target-crank_angle
-	if left<=0:
-		crank_angle = target
-		return
+var tap_target := -INF
+
+func taps_pending() -> bool:
+	return tap_target>crank_angle
+
+# Spend only the time needed to reach the last tap. The motor can take
+# the rest of this frame if the player has already fitted the mill.
+func sample_taps(dt: float) -> float:
+	var left := tap_target-crank_angle
 	var brake := Transmission.CLICK*0.5
 	var cruise := maxf(0,left-brake)/TAP_SPEED
 	if dt<cruise:
 		crank_angle += TAP_SPEED*dt
-		return
-	var remaining := maxf(0,sqrt(minf(left/brake,1.0))-(dt-cruise)*TAP_SPEED/(2*brake))
-	crank_angle = target-brake*remaining*remaining
+		return 0
+	var duration := cruise+sqrt(minf(left/brake,1.0))*2*brake/TAP_SPEED
+	var remaining := maxf(0,duration-dt)*TAP_SPEED/(2*brake)
+	crank_angle = tap_target-brake*remaining*remaining
+	return maxf(0,dt-duration)
+
+# A drag takes physical control of already booked travel. Backing up
+# passes free ratchet teeth without losing or gaining any shaft travel.
+func take_taps(state, travel: float) -> float:
+	var held := maxf(crank_angle,pawl_contact)
+	var next := crank_angle+travel
+	if next<held:
+		var skipped: float = floorf((held-next+0.00001)/state.PAWL_PITCH)*state.PAWL_PITCH
+		pawl_contact = held-skipped
+		tap_target -= skipped
+		state.crank -= skipped
+	crank_angle = minf(next,tap_target)
+	return maxf(0,next-tap_target)
+
+func starter_slack(state) -> float:
+	return maxf(0,pawl_contact-crank_angle) if taps_pending() else state.crank_slack
+
+func starter_clicks(state) -> int:
+	return floori(starter_credit(state)+0.00001)
 
 func starter_credit(state) -> float:
-	var owed := maxf(0,state.crank-maxf(crank_angle,pawl_contact))
-	var clicks: float = state.brass/state.wind_value()+state.stroke/state.CLICK
-	if not state.accepts_wind(): clicks = ceilf(state.cost(0)/state.wind_value())
+	var owed := maxf(0,tap_target-maxf(crank_angle,pawl_contact))
+	var clicks: float = state.brass/state.starter_value()+state.stroke/state.CLICK
+	if not state.starting() or not state.accepts_wind(): clicks = ceilf(state.cost(0)/state.starter_value())
 	return maxf(0,clicks-owed/state.CLICK)
 
 # The pawl holds forward travel when the handle reverses. Scale the
 # area of the next lens with partial credit, including later-era bonuses.
 func light_lamps(state):
 	var charge := 1.0
-	if state.starting():
+	if state.starting() or taps_pending():
 		var clicks := starter_credit(state)
-		var value: float = state.wind_value()
+		var value: float = state.starter_value()
 		var price: float = state.cost(0)
 		var paid := minf(price,floorf(clicks)*value)
 		charge = (paid+minf(price-paid,value)*fmod(clicks,1.0))/price
@@ -2031,16 +2056,17 @@ func tick(delta, state, rewind_travel := 0.0):
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
 	kick = move_toward(kick,0,absf(delta)*6)
-	if state.starting(): sample_taps(state.crank,absf(delta))
-	else: crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
+	if not taps_pending():
+		tap_target = -INF
+		crank_angle = state.crank if state.starting() else lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
 	if bench.visible: light_lamps(state)
 	handle.rotation.y = -fmod(crank_angle,TAU)
 	spring.sample(state,delta,absf(crank_angle-state.crank)>0.001)
 	# After a reverse drag the handle travels freely to the next tooth.
 	# Only the remaining part of a tap is still owed to the input shaft.
-	if crank_angle>=pawl_contact or not state.starting(): pawl_contact = -INF
+	if crank_angle>=pawl_contact or not taps_pending(): pawl_contact = -INF
 	var correction := 0.0
-	if state.starting(): correction = (maxf(crank_angle,pawl_contact)-state.crank)*2.0
+	if taps_pending(): correction = (maxf(crank_angle,pawl_contact)-tap_target)*2.0
 	var ratio := Transmission.ratio(state.drive)
 	var input: float = state.input_angle+correction+rewind_travel/ratio
 	motion = state.output_angle+correction*ratio+rewind_travel

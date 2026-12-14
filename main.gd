@@ -1608,6 +1608,12 @@ func drag_crank(p: Vector2):
 	var travel := previous.angle_to(v)
 	if absf(travel)>PI*0.5+0.0001 or is_zero_approx(travel): return
 	if playtest and started_at<0 and travel>0: started_at = Time.get_ticks_msec()
+	if island.taps_pending():
+		var prior := island.starter_clicks(state)
+		travel = island.take_taps(state,travel)
+		wind_feedback(island.starter_clicks(state)-prior)
+		if not island.taps_pending(): island.tap_target = -INF
+		if travel<=0: return
 	wind_feedback(state.turn_crank(travel))
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
@@ -1844,7 +1850,12 @@ func _process(delta):
 	var unlock: int = state.next_tool_price(region)
 	if region==2 and unlock>0 and state.brass>=unlock: unlock = state.tooling_price(2)
 	var approaching: bool = unlock>0 and state.brass<unlock
-	state.advance(delta,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0)
+	var motor_time: float = delta
+	if island.taps_pending():
+		var prior := island.starter_clicks(state)
+		motor_time = 0.0 if winding else island.sample_taps(delta)
+		wind_feedback(island.starter_clicks(state)-prior)
+	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0)
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)
@@ -1875,13 +1886,7 @@ func _process(delta):
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
-	# Key and tap strokes cross the pawl during playback. Pointer drags
-	# already moved crank_angle and sounded their clicks in drag_crank.
-	var tapping: bool = state.starting() and island.crank_angle<state.crank
-	var prior := floori(island.starter_credit(state)+0.00001) if tapping else 0
 	island.tick(delta,state)
-	if tapping:
-		wind_feedback(floori(island.starter_credit(state)+0.00001)-prior)
 	streets.sync(state)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:
@@ -2019,7 +2024,8 @@ func act(action, hand_fitted := false):
 			var contact: float = state.crank+slack
 			if state.wind():
 				if slack>0 and state.starting(): island.pawl_contact = contact
-				if not state.starting(): wind_feedback(1)
+				if state.starting(): island.tap_target = state.crank
+				else: wind_feedback(1)
 			return
 		"shift":
 			shifts += 1

@@ -36,7 +36,7 @@ On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development bu
 
 On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, import `project.godot` in Godot and press F5.
 
-- Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Six lamps along the front rim show progress toward the first mill. A partly lit lamp shows work held by the ratchet. Release partway or pull the handle back to regrip. The pawl catches every 30° on the return stroke. A shorter reversal leaves slack to take up before the next push counts. The ratchet holds both progress and slack across saves. Tap the crank or press **Space** to finish the current click. Queued taps play at up to 90 rpm and slow over the last 30°. The brass counter and ratchet sound follow the visible teeth. Saves record each tap immediately.
+- Turn the front crank clockwise. One full turn pays for the first Gearmill. Each 60° click fills a segment under the brass counter. Six lamps along the front rim show progress toward the first mill. A partly lit lamp shows work held by the ratchet. Release partway or pull the handle back to regrip. The pawl catches every 30° on the return stroke. A shorter reversal leaves slack to take up before the next push counts. The ratchet holds both progress and slack across saves. Tap the crank or press **Space** to finish the current click. Queued taps play at up to 90 rpm and slow over the last 30°. The brass counter and ratchet sound follow the visible teeth. Grabbing the moving knob pauses playback. Turn it to finish queued strokes by hand or release to let them finish. If you fit the Gearmill early, the motor waits for the last stroke. Saves record each tap immediately.
 - Drag the loose copper gear on the right into the left socket. After the bench unfolds, drag from the central output gear to a site to build or upgrade it. Follow the dotted line to the open socket and release to fit the gear and extend the shaft. **Tab** opens the book for prices, forecasts and direct purchases.
 - When you plan a workshop, **Power in** counts down to payment. **Finish in** includes that wait and the time to build. Compare keeping the current gear, winding once or shifting the main gear with **X**. Each row assumes you take that action now and then let the motor run. Mint highlights an action that saves at least 0.15 seconds. After payment, compare the finish times again. A gear that earned brass quickly may struggle under the new load.
 - Once the mill starts, the mainspring stores up to three input shaft revolutions. Each click winds half a revolution, rising to a full revolution after the Sunwheel windmill. The clutch slips with less than half a turn of space left. Partial strokes tighten the coil beneath the spokes. Each completed click adds to the gold **rev** reading. The spring adds 14% of stall torque while charged. A stopped shaft holds its charge even offline. If the shaft is barely moving in Speed, watch for a prompt to press **X** for Torque.
@@ -514,6 +514,14 @@ export CAPTURE_DIR="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy --script tests/crank_motion.gd
 godot --headless --script tests/crank_motion.gd -- --replay
 ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -pix_fmt yuv420p -crf 15 -movflags +faststart "$CAPTURE_DIR/crank.mp4"
+```
+
+To inspect the handoff between taps and a drag, record at 30 fps. This check measures knob drift under a stationary pointer, follows the enamel mark as another gear crosses the wheel and fits the mill during the last queued stroke.
+
+```sh
+export CAPTURE_DIR="$(mktemp -d)"
+godot --resolution 1280x800 --audio-driver Dummy --script tests/crank_handoff.gd --quit-after 150
+godot --headless --script tests/crank_handoff.gd --quit-after 150 -- --replay
 ```
 
 To reproduce the CI `powered` recording with the mill running, add `-- --powered` to the recording command and use `-- --powered --replay` for playback. The marker must now track half the input shaft angle even while the handle reverses. CI also saves empty and fully wound spring views with identical wheel poses, checks the visible change between them and measures ribbon length and spacing at 101 charge levels.
