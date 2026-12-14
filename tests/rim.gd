@@ -112,7 +112,7 @@ func paid_lift(gallery: String):
 	assert(s.progress(4)>s.HAND_LIMIT and s.turn_rim(1,TAU)==0)
 	game.free()
 
-func check_drive(line, slot: int, shaft: float, motor := 0):
+func check_bridge_plates(line, slot: int, shaft: float, motor := 0):
 	for j in 2:
 		assert((line.shafts[j].position.z==0)==(motor==j+1))
 		var gap: float = line.drums[j].global_position.distance_to(line.plates[j].global_position)
@@ -162,7 +162,7 @@ func run():
 			for j in range(1,10): move(point(initial+j*0.1))
 			button(point(initial+0.9),false)
 			game._process(0)
-			check_drive(line,1,start+0.9)
+			check_bridge_plates(line,1,start+0.9)
 			assert(absf(angle_difference(source,line.returns[0].rotation.z)+0.9)<0.0001)
 			assert(line.returns[1].rotation.z==idle)
 			assert(absf(s.prepared[k]-0.9)<0.0001)
@@ -172,13 +172,13 @@ func run():
 			var before: float = s.progress(id)
 			game.uncouple()
 			game._process(0)
-			check_drive(line,0,s.shafts[k])
+			check_bridge_plates(line,0,s.shafts[k])
 			assert(s.progress(id)==before and not s.order)
 			game.build_project(step,2)
 			button(point(initial),true)
 			for j in range(1,121): move(point(initial+j*0.1))
 			game._process(0)
-			check_drive(line,2,s.shafts[k])
+			check_bridge_plates(line,2,s.shafts[k])
 			assert(absf(angle_difference(idle,line.returns[1].rotation.z+s.shafts[k]-start-0.9))<0.0001)
 			assert(absf(s.progress(id)-s.HAND_LIMIT)<1e-7)
 			assert(s.turn_rim(region,TAU)==0 and not game.rim_ready())
@@ -215,7 +215,7 @@ func run():
 			move(point(initial+0.2))
 			button(point(initial+0.2),false)
 			assert(s.jobs.has(id) and s.prepared[k]==0 and not s.order)
-			check_drive(line,2,s.shafts[k],2)
+			check_bridge_plates(line,2,s.shafts[k],2)
 			assert(absf(s.progress(id)-s.HAND_LIMIT)<0.0001)
 			assert(absf(s.shafts[k]-saved)<0.0001 and s.brass<1)
 			assert(absf(wrapf(pin-line.wheels[1][0].rotation.y,-PI,PI))<0.0001)
