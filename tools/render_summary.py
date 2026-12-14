@@ -74,9 +74,14 @@ if "profile" in data:
     rows = profile["runs"]
     # Keep profiles from releases before the independent instance pass readable.
     labels = ["Full", "Separate bridge draws", "Draw hidden clock gears", "Full wheel detail", "Without roof wheels", "Without grain", "Without sky", "2× MSAA", "Without MSAA", "HUD only"]
-    if any(row["mode"] == "separate_repeats" for row in rows):
-        modes.insert(2, "separate_repeats")
-        labels.insert(2, "Separate clock, workshop and district draws")
+    # Before 0.11.29 the Full pass used instances. Keep signed differences
+    # consistent across the switch to individual draws in the shipping game.
+    grouping_default = any(row["mode"] == "separate_repeats" for row in rows)
+    alternate = "separate_repeats" if grouping_default else "grouped_repeats"
+    if any(row["mode"] == alternate for row in rows):
+        modes.insert(2, alternate)
+        label = "Separate" if grouping_default else "Grouped"
+        labels.insert(2, f"{label} clock, workshop and district draws")
     if [row["mode"] for row in rows] != modes + modes[::-1]:
         raise ValueError("Incomplete render comparison")
     for row in rows:
@@ -100,10 +105,10 @@ if "profile" in data:
         bridge_savings = separate["draw_calls"] - full["draw_calls"]
         if bridge_savings <= 0 or separate["primitives"] != full["primitives"] or not separate["matches_reference"]:
             raise ValueError("Bridge batching must save draws with identical geometry and pixels")
-        if "separate_repeats" in by_mode:
-            individual = by_mode["separate_repeats"]
-            extra_savings = individual["draw_calls"] - full["draw_calls"]
-            if extra_savings <= 0 or individual["primitives"] != full["primitives"] or not individual["matches_reference"]:
+        if alternate in by_mode:
+            other = by_mode[alternate]
+            extra_savings = (other["draw_calls"] - full["draw_calls"]) * (1 if grouping_default else -1)
+            if extra_savings <= 0 or other["primitives"] != full["primitives"] or not other["matches_reference"]:
                 raise ValueError("Grouping repeated parts must save draws with identical geometry and pixels")
         fine, bare = by_mode["fine_trim"], by_mode["no_roof_wheels"]
         trim_saved = fine["primitives"] - full["primitives"]
@@ -119,7 +124,7 @@ if "profile" in data:
         if saved <= 0:
             raise ValueError("No hidden clock geometry was removed")
     print(f"\nGrouping bridge parts saved {bridge_savings} draws with identical pixels in both passes.")
-    if "separate_repeats" in modes:
+    if alternate in modes:
         print(f"\nGrouping matching clock, workshop and district parts saved {extra_savings} additional draws with identical pixels in both passes.")
     print(f"\nSkipping hidden clock gears saved {saved:,} primitives with identical pixels in both passes.")
     print(f"\nDistant wheel geometry saved {trim_saved:,} primitives. {fine['changed']:,} pixels changed, "
@@ -130,11 +135,13 @@ if "profile" in data:
 
 if data.get("profile", {}).get("pairs") is not None:
     pairs = data["profile"]["pairs"]
-    if [row["mode"] for row in pairs] != ["full", "separate_repeats", "separate_repeats", "full"] * 3:
+    if [row["mode"] for row in pairs] != ["full", alternate, alternate, "full"] * 3:
         raise ValueError("Missing alternating instance comparisons")
     deltas, updates = [], []
     for i in range(0, len(pairs), 2):
-        grouped, separate = sorted(pairs[i:i+2], key=lambda row: row["mode"])
+        by_mode = {row["mode"]: row for row in pairs[i:i+2]}
+        grouped = by_mode["full" if grouping_default else alternate]
+        separate = by_mode[alternate if grouping_default else "full"]
         if grouped["primitives"] != separate["primitives"] or separate["draw_calls"] - grouped["draw_calls"] != extra_savings:
             raise ValueError("The paired benchmark changed geometry or draw counts")
         deltas.append(grouped["median_ms"] - separate["median_ms"])

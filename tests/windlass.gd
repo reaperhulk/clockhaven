@@ -5,6 +5,10 @@ var film := OS.get_environment("WINDLASS_FILM")
 var cursor
 var collar: Node3D
 var sails: Node3D
+var outlet: Node3D
+var post_drive: Node3D
+var axle: Node3D
+var mesh_error := 0.0
 var target: Vector2
 var frame := 0
 var worst := 0.0
@@ -20,12 +24,25 @@ func sample(p: Vector2, down: bool):
 	assert(absf(angle_difference(contact,PI))<0.0001)
 	assert(absf(angle_difference(pin.rotation.y,post.rotation.y+PI-PI/12))<0.00001)
 	assert(absf(angle_difference(collar.rotation.y,-s.shafts[0]/3))<0.0001)
+	if collar.is_visible_in_tree():
+		assert(outlet.is_visible_in_tree())
+		var axis := outlet.position-collar.position
+		var angle := atan2(axis.x,axis.z)
+		var phase := 36*(angle-collar.rotation.y)+12*(angle+PI-outlet.rotation.y)
+		mesh_error = maxf(mesh_error,absf(angle_difference(phase,PI)))
+		assert(mesh_error<0.0001)
+		assert(absf(axis.length()-game.island.districts.MILL_REACH)<0.00001)
+		if post_drive.is_visible_in_tree():
+			assert(absf(angle_difference(post_drive.rotation.y,s.shafts[0]))<0.00001)
+		if axle.is_visible_in_tree():
+			assert(absf(angle_difference(axle.rotation.y,-post_drive.rotation.y))<0.00001)
 	if game.dial_ready():
 		var key := Vector3.BACK.rotated(Vector3.UP,game.windlass_key()*TAU/6)*1.06
 		var marker: Vector2 = game.screen_point(collar.to_global(key+Vector3.UP*0.06))
 		worst = maxf(worst,marker.distance_to(game.dial_mark()))
 		assert(game.dial_mark(s.dial_remaining(1)/3).distance_to(target)<0.02)
 	if sails.is_visible_in_tree():
+		assert(axle.is_visible_in_tree() and axle.basis.is_equal_approx(sails.basis))
 		assert(absf(angle_difference(sails.rotation.y,-s.shafts[0]))<0.0001)
 	if film:
 		game.hud.mouse = p
@@ -97,6 +114,9 @@ func run():
 	assert(game.dial_ready() and not game.rim_ready())
 	collar = game.find_child("Windlass",true,false)
 	sails = game.find_child("Sails",true,false)
+	outlet = game.find_child("SailPinion",true,false)
+	post_drive = game.find_child("SailRiser",true,false)
+	axle = game.find_child("SailAxle",true,false)
 	check_clearance()
 	check_grip()
 	target = game.dial_mark(s.dial_remaining(1)/3)
@@ -128,10 +148,24 @@ func run():
 	for i in 12: await sample(p,false)
 	drag(line.origin,line.ports[1])
 	assert(s.couplings[0]==2)
+	var released := false
 	for i in 300:
 		await sample(game.screen_point(line.ports[1]),false)
+		if sails.is_visible_in_tree() and not released and s.progress(4)>0.75:
+			drag(line.ports[1],line.origin)
+			assert(s.couplings[0]==0)
+			var stopped: float = s.shafts[0]
+			var output: float = s.output_angle
+			var progress: float = s.progress(4)
+			for j in 24: await sample(game.screen_point(line.origin),false)
+			assert(s.shafts[0]==stopped and s.output_angle>output)
+			assert(s.progress(4)==progress)
+			drag(line.origin,line.ports[1])
+			assert(s.couplings[0]==2)
+			released = true
 		if s.complete(1): break
-	assert(sails.is_visible_in_tree())
+	assert(released and sails.is_visible_in_tree())
+	print("Rear windlass takeoff | peak tooth phase error ",mesh_error)
 	for i in 22: await sample(game.screen_point(line.ports[1]),false)
 	assert(s.complete(1))
 	print("PASS: Windlass | ring to collar to sails | peak key error ",worst," px | ",frame," frames")

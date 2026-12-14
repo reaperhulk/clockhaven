@@ -1,6 +1,8 @@
-# Clockhaven 0.11.28 playtest
+# Clockhaven 0.11.29 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
 
 **Follow Starwatch.** Zoom in as the orrery unfolds. Can you see where each wheel touches the inside of its ring? Before construction finishes, disconnect the Starwatch clutch, then reconnect it in overdrive. Do the planets and clock hands stop together and resume without jumping? Which ring is easiest to follow?
 

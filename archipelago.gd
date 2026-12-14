@@ -65,17 +65,22 @@ var bridge_batches: Array[BridgeBatch.Draw] = []
 var repeated: Array[BridgeBatch.Draw] = []
 var casting_groups := {}
 var overview := false
+# Only the comparison renderer builds the optional district instances.
+# Normal play avoids their surface scans and per-frame transform uploads.
+var compare_instances := "--profile-render" in OS.get_cmdline_user_args()
 var group_repeated := false
 var batched_stage := 0
 
-func overview_mode(value: bool, instances := value):
+func overview_mode(value: bool, instances := false):
 	overview = value
-	group_repeated = instances
 	update_bridges()
-	update_repeated()
+	if instances or group_repeated:
+		assert(compare_instances)
+		group_repeated = instances
+		update_repeated()
 
 func register_parts(parent: Node3D):
-	if Metal.full_castings: return
+	if not compare_instances or Metal.full_castings: return
 	for part in parent.get_children():
 		if part is MeshInstance3D: BridgeBatch.collect(casting_groups,part)
 
@@ -358,6 +363,7 @@ func prepare():
 		for leaf in hinges.slice(-2): leaf.hide()
 	if not Metal.full_castings:
 		bridge_batches = BridgeBatch.prepare(self)
+	if compare_instances and not Metal.full_castings:
 		# Only permanent joints qualify. Clock gears have view-dependent
 		# backface culling, so group just the housings and the hands.
 		for clock in city.clocks:
@@ -452,10 +458,12 @@ const DOME_Y := 1.994
 const DOME_GRIP := Vector3(0,2.17,1.19)
 const PAIR := State.Train.ROOF_TEETH
 
-func house(index: int) -> Vector3:
+func house(index: int, side: int) -> Vector3:
 	var angle := lerpf(BAY,TAU-BAY,float(index-1)/(HOUSES-1))
 	var p: Vector3 = city.ring_point(angle,1.62)
 	p.y = 0.44+0.15*(index%3)+maxf(0,-p.z)*0.56
+	# Step the ninth Sunwheel roof below the rear pinion and its bracket.
+	if side<0 and index==9: p.y -= 0.42
 	return p
 
 func platform(base, side, region):
@@ -467,7 +475,7 @@ func platform(base, side, region):
 	outer.drive_well(self,dock,region,paint)
 	dock = tier(base,region)
 	for i in range(1,HOUSES+1):
-		var p := house(i)
+		var p := house(i,side)
 		var h := p.y-TERRACE_Y
 		p.y = TERRACE_Y
 		var block = row(dock,p,i-1,HOUSES)
@@ -483,7 +491,7 @@ func platform(base, side, region):
 		city.drum(pendant,-UP*0.70,0.005,0.48,LIGHT if side<0 else AZURE,0.064,6)
 	dock = tier(base,region)
 	for i in range(1,HOUSES+1,2):
-		var p := house(i)
+		var p := house(i,side)
 		if side < 0:
 			var cap = row(dock,p,(i-1)>>1,8)
 			city.spire(cap,Vector3.ZERO,0.38+0.17*(i%3),0.18)
@@ -541,13 +549,11 @@ func roof_shaft(parent, pitch: float, top: float):
 			bearing.ring(0.16,0.18,band,0.032,city.BRASS,16)
 		bearing.attach(parent,city.metal).position = axis+UP*y
 
-func roof_pinion(parent, pitch: float, center: float, face: float):
+func roof_pinion(parent, pitch: float, center: float, face: float, angle := 0.0, speed := 1.0):
 	var r := pitch*State.Train.ROOF_RATIO
-	var wheel = joint(parent,Vector3(0,center,pitch+r))
-	wheel.name = "RoofPinion"
-	roof_pins[branch] = wheel
-	var phase: float = city.mesh_phase(0,0,PAIR.y,PAIR.x)
-	city.gears.append([wheel,1.0,phase,false,branch-1])
+	var wheel = joint(parent,city.ring_point(angle,pitch+r,center))
+	var phase: float = city.mesh_phase(angle,0,PAIR.y,PAIR.x)
+	city.gears.append([wheel,speed,phase,false,branch-1])
 	var m := Metal.new(true)
 	m.rim(r,PAIR.x,face,city.COPPER,true)
 	m.ring(0.59*r,0.71*r,0,face*0.8,city.BRASS,24)
@@ -557,11 +563,13 @@ func roof_pinion(parent, pitch: float, center: float, face: float):
 	m.ring(0,0.059,face/2+0.009,0.018,city.BRASS,6,Metal.SEATED)
 	m.bar(0,0.098,0.58*r,0.036,face*0.35+0.008,0.016,Color(AZURE))
 	m.attach(wheel,city.metal)
+	return wheel
 
 # A fixed spindle supports the orrery through the opening in the
 # rotating roof. The entire assembly telescopes with the same cam.
 func observatory(dock):
-	roof_pinion(dock,DOME_PITCH,DOME_Y,0.106)
+	roof_pins[branch] = roof_pinion(dock,DOME_PITCH,DOME_Y,0.106)
+	roof_pins[branch].name = "RoofPinion"
 	city.drum(dock,UP*2.085,0.396,0.30,SLATE,-1,24)
 	city.drum(dock,UP*2.28,0.445,0.09,GOLD,-1,32)
 	var seat := Metal.new(true)
@@ -592,13 +600,93 @@ const WINDLASS_ARM := 1.06
 const WINDLASS_FACE := 2.145
 const WINDLASS_KEYS := 6
 
+const MILL_REACH := MILL_PITCH*(1+State.Train.ROOF_RATIO)
+const MITER_HALF := 0.148
+const RISER_BASE := 2.138
+
+# The takeoff runs up the back of the cone. Its enclosed miter pair
+# turns the drive through 90 degrees into the horizontal sail shaft.
+func sail_drive(dock, seat, train, collar: int) -> float:
+	var output: int = train.mesh(collar,PAIR.y,PAIR.x)
+	var miter: int = train.mesh(output,16,16)
+	var angle: float = dock.rotation.y+PI
+	var pin = roof_pinion(seat,MILL_PITCH,0.035,0.07,angle,train.speeds[output])
+	pin.name = "SailPinion"
+	var support := Metal.new()
+	support.bar(angle,0.91,MILL_REACH,0.145,-0.083,0.092,city.BRONZE)
+	support.attach(seat,city.metal)
+	var foot: Vector3 = city.ring_point(angle,MILL_REACH)
+	city.drum(seat,foot-UP*0.0185,0.114,0.037,GOLD,-1,16)
+	var rear := Vector3.FORWARD*MILL_REACH
+	var rise = operation(dock,0,rear+UP*RISER_BASE,Vector3(1,0,1),0.50,1.0)
+	var post = spin(rise,Vector3.ZERO,UP,train.speeds[output])
+	post.name = "SailRiser"
+	var length := SAIL_HEIGHT-RISER_BASE-MITER_HALF
+	var shaft := Metal.new(true)
+	shaft.ring(0,0.061,length/2,length,city.COPPER,16)
+	shaft.bar(0,0.06,0.069,0.022,length/2,length-0.22,city.EDGE)
+	for h in [0.05,length-0.05]:
+		shaft.ring(0.061,0.091,h,0.094,city.BRASS,16,Metal.SHAFT)
+	shaft.attach(post,city.metal)
+	var housing := UP*(length+MITER_HALF)
+	city.box(rise,housing,Vector3.ONE*2*MITER_HALF,SLATE)
+	for side in [-1,1]:
+		city.drum(rise,housing+Vector3.RIGHT*side*(MITER_HALF+0.016),0.125,0.032,GOLD,-1,12).rotation.z = PI/2
+		city.drum(rise,housing+Vector3.RIGHT*side*(MITER_HALF+0.045),0.071,0.026,RED,-1,6).rotation.z = PI/2
+	var start := MITER_HALF-MILL_REACH
+	var drive = operation(dock,1,Vector3(0,SAIL_HEIGHT,start),Vector3(1,1,0),0.0,0.29)
+	drive.name = "SailShaft"
+	var bearing = city.group(drive,Vector3.ZERO)
+	bearing.basis = Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
+	var axle = spin(bearing,Vector3.ZERO,UP,train.speeds[miter])
+	axle.name = "SailAxle"
+	var rod := Metal.new()
+	var span := 0.97-start
+	rod.ring(0,0.092,span/2,span,city.BRONZE,16)
+	rod.bar(0,0.091,0.102,0.037,span/2,span-0.26,city.EDGE)
+	for y in [0.06,span-0.06]:
+		rod.ring(0.092,0.125,y,0.12,city.BRASS,16,Metal.SHAFT)
+	rod.attach(axle,city.metal)
+	return train.speeds[miter]
+
+# Leave a through bore even for the larger leading collar as the
+# horizontal shaft extends. The square outer bearing seats both cones.
+func sail_housing(tower):
+	var height := SAIL_HEIGHT-2.01
+	var depth := 0.17
+	var low := height-depth-1.285
+	var high := 2.535-height-depth
+	var taper := (0.74-0.035)/1.25
+	city.drum(tower,UP*(1.285+low/2),0.74,low,RED,0.74-taper*low,12)
+	city.drum(tower,UP*(2.535-high/2),0.035+taper*high,high,RED,0.035,12)
+	var box := Metal.new()
+	var corners := PackedVector3Array()
+	for i in 24:
+		var v := box.radial(i*TAU/24,depth)
+		corners.append(v*(depth/maxf(absf(v.x),absf(v.z))))
+	for i in 24:
+		box.strip(corners[i-1],corners[i],0.14,0,0.72,Color(TEAL))
+	for side in [-1,1]:
+		box.ring(0.14,0.168,side*0.385,0.05,city.BRASS,24)
+		for y in [-0.30,0.30]:
+			box.bar(side*PI/2,depth,depth+0.012,0.34,y,0.034,city.BRASS)
+		box.bar(side*PI/2,depth,depth+0.012,0.029,0,0.55,city.COPPER)
+		box.bar(side*PI/2,depth+0.012,depth+0.027,0.114,0,0.114,city.EDGE)
+	var mount: Node3D = joint(tower,UP*height)
+	mount.name = "SailJournal"
+	mount.rotation.x = PI/2
+	box.attach(mount,city.metal)
+
 func windmill(dock):
 	# The fixed pier ends at 2.05. Unfold the annulus vertically so
 	# its bore clears the tower, even during the first cam stroke.
 	var seat = operation(dock,0,UP*2.05,Vector3(1,0,1),0.0,0.5)
 	seat.rotation.y = -dock.rotation.y
-	roof_pinion(seat,MILL_PITCH,0.035,0.07)
-	var collar = spin(seat,UP*0.035,UP,State.trains[0][1].steps[State.Train.ROOF])
+	roof_pins[branch] = roof_pinion(seat,MILL_PITCH,0.035,0.07)
+	roof_pins[branch].name = "RoofPinion"
+	var train := State.Train.new()
+	var rim := train.mesh(State.Train.MOTOR,PAIR.x,PAIR.y)
+	var collar = spin(seat,UP*0.035,UP,train.speeds[rim])
 	collar.name = "Windlass"
 	var plate := Metal.new(true)
 	plate.rim(MILL_PITCH,PAIR.y,0.07,city.BRASS,true)
@@ -624,15 +712,13 @@ func windmill(dock):
 			city.box(beam,Vector3(0,0.76,0.55),Vector3(0.145,0.42,0.065),LIGHT).rotation.x = -0.17
 	for y in [0.10,0.44,1.04,1.36]:
 		city.drum(tower,UP*y,0.72-0.17*y,0.065,city.BRONZE,-1,24)
-	city.drum(tower,UP*1.91,0.74,1.25,RED,0.035,12)
-	city.drum(tower,UP*2.57,0.06,0.56,GOLD)
-	var drive = operation(dock,1,UP*SAIL_HEIGHT,Vector3(1,1,0),0.0,0.29)
-	drive.name = "SailShaft"
-	city.drum(drive,Vector3(0,0,0.49),0.125,0.96,GOLD).rotation.x = PI/2
+	sail_housing(tower)
+	city.drum(tower,UP*2.6925,0.06,0.315,GOLD)
+	var ratio := sail_drive(dock,seat,train,rim)
 	var hub = operation(dock,1,Vector3(0,SAIL_HEIGHT,1.03),Vector3(0,1,0),0.29,1.0)
 	glow(hub,UP*0.1,1.35,"ffab36")
 	hub.rotation.x = PI/2
-	var rotor = spin(hub,Vector3.ZERO,UP,-1.0)
+	var rotor = spin(hub,Vector3.ZERO,UP,ratio)
 	rotor.name = "Sails"
 	var sails := Metal.new()
 	sails.ring(0.39,0.51,0,0.12,city.BRASS,36)

@@ -44,20 +44,21 @@ func shot(title: String):
 	if title in ["building","late","side","fork","journal","roof-1","roof-2"]:
 		await compare_detail(title,frame,count)
 
-# Restore independent draws at the exact same pose, so clipping a bridge
-# or using another fork's clutch angle cannot masquerade as an optimization.
+# Compare the shipping renderer with one change at a time. Bridges are
+# grouped by default. District and clock parts are separate by default.
 func compare_groups(title: String, frame: Image, triangles: int):
 	var map = game.island.districts
 	assert(map.batched_stage==map.stage and not map.bridge_batches.is_empty())
 	var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	for bridges in [true,false]:
-		map.overview_mode(not bridges,bridges)
+		map.overview_mode(not bridges,not bridges)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
-		var separate := root.get_texture().get_image()
-		var saved := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))-calls
+		var alternate := root.get_texture().get_image()
+		var other := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var saved := other-calls if bridges else calls-other
 		assert(saved>0 and triangles==int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
-		assert(frame.get_data()==separate.get_data())
+		assert(frame.get_data()==alternate.get_data())
 		print("Bridge draws " if bridges else "Repeated draws ",title," | saved ",saved," | identical pixels and primitive count")
 	map.overview_mode(true)
 
@@ -82,6 +83,7 @@ func compare_detail(title: String, normal: Image, triangles: int):
 func gallery():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
+	game.island.districts.compare_instances = not Metal.full_castings
 	root.add_child(game)
 	game.set_process(false)
 	game.set_process_input(false)
@@ -136,6 +138,10 @@ func gallery():
 	game.pitch = 0.45
 	game.zoom = 5.7
 	await shot("starwatch")
+	game.focus = game.island.districts.docks[1].to_global(Vector3.UP*3.72)
+	game.yaw = -0.39
+	game.zoom = 6.8
+	await shot("sunwheel")
 	game.focus = game.island.districts.docks[5].to_global(Vector3.UP*2)
 	game.yaw = -1.3
 	game.pitch = 0.4

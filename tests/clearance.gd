@@ -657,7 +657,20 @@ func check_windmill(map):
 	var layer = map.lifts[1][2]
 	var rotor: Node3D = layer[0].find_child("Sails",true,false)
 	var shaft: Node3D = layer[0].find_child("SailShaft",true,false)
+	var axle: Node3D = shaft.find_child("SailAxle",true,false)
+	var pin: Node3D = layer[0].find_child("SailPinion",true,false)
+	var post: Node3D = layer[0].find_child("SailRiser",true,false)
+	var journal: Node3D = layer[0].find_child("SailJournal",true,false)
 	layer[1].sample(1.0)
+	var bore := INF
+	var sleeve := 0.0
+	var faces := layer_points(journal)
+	for j in range(0,faces.size(),3):
+		bore = minf(bore,bounds(faces.slice(j,j+3)).x)
+	for p in layer_points(axle): sleeve = maxf(sleeve,p.slide(Vector3.UP).length())
+	assert(bore-sleeve>0.01 and sleeve>0.12)
+	var cap := 0.0
+	for p in layer_points(pin): cap = maxf(cap,p.y)
 	var rear := INF
 	var tip := -INF
 	for v in layer_points(rotor): rear = minf(rear,v.y)
@@ -665,12 +678,21 @@ func check_windmill(map):
 	var poses := 0
 	for i in 201:
 		layer[1].sample(i/200.0)
+		if post.get_parent().visible:
+			assert(pin.to_global(Vector3.UP*cap).distance_to(post.global_position)<0.00001)
+		if shaft.visible:
+			# The leading sleeve is wider than the rod. Check its whole
+			# swept cylinder as it enters and exits the rooftop bearing.
+			var local := journal.global_transform.affine_inverse()*axle.global_transform
+			assert(local.origin.slide(Vector3.UP).length()<0.00001)
+			assert(local.basis.y.normalized().is_equal_approx(Vector3.UP))
+			assert(local.basis.x.length()*sleeve+0.01<bore)
 		if not rotor.get_parent().visible: continue
 		var contact := rotor.to_global(Vector3.UP*rear)
 		assert(shaft.visible and contact.distance_to(shaft.to_global(Vector3.BACK*tip))<0.0001)
 		poses += 1
 	assert(poses>=80)
-	print("Windmill | ",poses," seated rotor poses")
+	print("Windmill | ",poses," seated rotor poses | journal clearance ",bore-sleeve)
 
 func check_harbor(map):
 	var layers: Array = map.lifts[4]
@@ -821,6 +843,11 @@ func run():
 	game._process(3)
 	# Probe the individual source triangles, including all deployed bridges.
 	game.island.districts.overview_mode(false)
+	var sunwheel: Node3D = game.island.districts.docks[1]
+	var takeoff := sunwheel.find_child("SailPinion",true,false) as Node3D
+	var windlass := sunwheel.find_child("Windlass",true,false) as Node3D
+	var pin_gap := probe(sunwheel,takeoff,0.43,windlass)
+	assert(pin_gap>RADIAL_MARGIN and is_finite(pin_gap))
 	check_forks(game.island)
 	check_stacks(game.island)
 	var mill: Node3D = game.island.sites[0]

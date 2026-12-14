@@ -123,17 +123,19 @@ func run():
 	assert(absf(start_pin.signed_angle_to(dock.pinion.basis.z,Vector3.UP)-hand)<0.00001)
 	assert(absf(start_rim.signed_angle_to(dock.rim.basis.z,Vector3.UP)+hand*12/52)<0.00001)
 	check_lanes()
-	check_full_stall()
-	check_dock_trains()
+	for instances in [false,true]:
+		check_full_stall(instances)
+		check_dock_trains()
 	print("PASS: six live meshes | peak phase ",error," rad | stall, restart, clutch and worm reduction")
 	quit()
 
 # Sample every visible transform, including meshes outside the primary
 # train. A wall-clock animation on a remote rotor must fail this check.
-func check_full_stall():
+func check_full_stall(instances: bool):
 	game.free()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
+	game.island.districts.compare_instances = instances
 	root.add_child(game)
 	game.set_process(false)
 	var s = game.state
@@ -148,13 +150,16 @@ func check_full_stall():
 	assert(s.invest(5,3,2))
 	game._process(120)
 	assert(s.overloaded() and s.speed==0 and s.phase_index(8)==1)
-	check_bridges()
 	var map = game.island.districts
+	assert(not map.group_repeated and map.repeated.is_empty()!=instances)
+	assert(map.casting_groups.is_empty())
+	map.overview_mode(true,instances)
+	check_bridges()
 	map.overview_mode(false)
 	for batch in map.repeated:
 		assert(not batch.visible and batch.live.is_empty())
 		for part in batch.parts: assert(part.visible)
-	map.overview_mode(true)
+	map.overview_mode(true,instances)
 	check_bridges()
 	var still := {}
 	for node in game.island.find_children("*","Node3D",true,false):
@@ -333,7 +338,7 @@ func check_bridges():
 			assert(part.visible!=batch.visible)
 		assert(batch.visible==exposed)
 		if batch.visible: saved += batch.parts.size()-1
-	assert(saved>=30)
+	assert(saved>=30 if map.group_repeated else map.repeated.is_empty())
 	for batch in map.bridge_batches+map.repeated:
 		if not batch.visible and batch in map.repeated: continue
 		assert(batch.visible and batch.live.size()==batch.parts.size())
