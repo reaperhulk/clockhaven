@@ -317,9 +317,11 @@ func bridge_guide(hover):
 		id = int(hover.substr(5))
 	else:
 		for job in s.jobs:
-			if job>=4 and not s.couplings[job-4]:
+			if job<4: continue
+			if game.map_reduction(job-3):
 				id = job-3
 				break
+			if not id and not s.couplings[job-4]: id = job-3
 	if not id or game.island.districts.deploying.has(id): return
 	var line = game.island.districts.lines[id]
 	var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -331,6 +333,13 @@ func bridge_guide(hover):
 	for rect in pins.values():
 		if bounds.intersects(rect): return
 	var color := GOLD if s.jobs.has(id+3) and not s.couplings[id-1] else MINT
+	if game.map_reduction(id):
+		color = CORAL
+		if reduction_visible(id):
+			var pair := pair_outline(line,0)
+			draw_polyline(pair,INK,5,true)
+			var restarts: bool = s.drum_capacity(id,1)>s.holding(s.jobs[id+3].drag)
+			draw_polyline(pair,MINT if restarts else GOLD,2,true)
 	for quarter in 4:
 		var arc := PackedVector2Array()
 		for i in 17:
@@ -363,16 +372,23 @@ func map_advice(id: int, option: int) -> String:
 	var load := "Light load" if need==0 else (fmt%need)+" required"
 	return "%s to finish   •   %s N·m available   •   %s" % [map_forecast(i),fmt%capacity,load]
 
+func map_option(id: int, slot: int) -> int:
+	if game.spare_pair: return game.spare_pair
+	if game.map_reduction(id) and bridge_part(game.pointer,id)==2: return 2
+	return slot
+
 func map_connection(id: int, slot: int):
 	var line = game.island.districts.lines[id]
 	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 	var end: Vector2 = hub if slot and game.spare_pair else game.pointer
-	var candidate: int = game.spare_pair if game.spare_pair else slot
+	var candidate: int = map_option(id,slot)
 	var tint := CORAL if candidate and not is_finite(lift_paths[0][candidate-1].finish) else MINT
 	for i in 2:
 		var path := pair_outline(line,i)
 		draw_polyline(path,INK,4,true)
-		draw_polyline(path,tint if i+1==candidate else GOLD,2,true)
+		var color := GOLD
+		if game.map_reduction(id): color = MINT if is_finite(lift_paths[0][i].finish) else CORAL
+		draw_polyline(path,tint if i+1==candidate else color,2,true)
 	ring(hub,0.72*800/game.zoom+4,tint if slot else GOLD)
 	if game.start.distance_to(end)>4:
 		draw_line(game.start,end,INK,5,true)
@@ -706,6 +722,15 @@ func winding_hint(s) -> String:
 	if not s.accepts_wind(): return "Spring full"
 	return "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
 
+func reduction_visible(id: int) -> bool:
+	if game.inspecting or game.ledger: return false
+	var line = game.island.districts.lines[id]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	if not is_same(target(hub),"visit"+str(id)): return false
+	for point in pair_outline(line,0):
+		if not Rect2(0,105,1280,598).has_point(point): return false
+	return true
+
 func stall_warning(s, region: int) -> Array:
 	var plan = s.recovery(region)
 	var target: int = plan.region
@@ -715,6 +740,9 @@ func stall_warning(s, region: int) -> Array:
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
 	var action := "Drag Reduction to the hub  [1]"
+	if not region and game.map_reduction(target):
+		var hint := "Drag the coral hub to Reduction" if reduction_visible(target) else "R to find the stalled hub"
+		return [title,hint+("   •   X for Torque" if plan.main else "")]
 	if plan.main:
 		action = "Press X for Torque"
 	elif target!=region:
@@ -1325,10 +1353,11 @@ func world():
 		help = winding_hint(s)
 	if pulling:
 		var id: int = game.connected_drag
-		var option: int = game.spare_pair if game.spare_pair else drop
+		var option := map_option(id,drop)
 		help = map_advice(id,option)
 		goal = s.REGIONS[id]+"   •   "+("Choose a gear pair" if not option else PAIRS[option-1])
-		if drop: goal += "   •   Release to fit"
+		if option and option==s.couplings[id-1]: goal += "   •   Already fitted"
+		elif drop: goal += "   •   Release to fit"
 		elif option: goal += "   •   Drag to hub"
 	elif game.connected_drag and game.region:
 		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)

@@ -732,28 +732,39 @@ func haul(p: Vector2):
 		island.tower_progress(state)
 		if not state.raising_bell(): play_sound(LATCH)
 
-# In the overview only a paid, disconnected lift can accept a drag.
+# Only pick up a loaded transmission once the shaft actually stops.
+# A moving bridge still leaves the drag gesture free for orbiting.
+func map_reduction(id: int) -> bool:
+	return state.jobs.has(id+3) and state.couplings[id-1]==2 and state.speed==0 \
+		and state.overloaded() and state.holding(state.jobs[id+3].drag)>0 \
+		and not island.districts.deploying.has(id)
+
+func map_ready(id: int) -> bool:
+	return id>0 and state.jobs.has(id+3) and (not state.couplings[id-1] or map_reduction(id))
+
 # Keep the camera and the clutch still until the pointer reaches the
 # opposite end. A short tap retains the normal district visit.
 func map_pickup(hit, p: Vector2) -> bool:
 	if region or not (hit is String and hit.begins_with("visit")): return false
 	var id := int(hit.substr(5))
-	if not id or not state.jobs.has(id+3) or state.couplings[id-1]: return false
+	if not map_ready(id): return false
 	if island.districts.deploying.has(id) or hud.pins.get(hit,Rect2()).has_point(p): return false
 	var part := hud.bridge_part(p,id)
 	if part<0: return false
-	spare_pair = part
+	# Pulling from the engaged pair is like pulling from its hub.
+	spare_pair = 0 if part==state.couplings[id-1] else part
 	connected_drag = id
 	pointer = p
 	return true
 
 func map_drop(p: Vector2) -> int:
 	if region or not connected_drag or p.distance_to(start)<9: return 0
-	if not state.jobs.has(connected_drag+3) or state.couplings[connected_drag-1]: return 0
+	if not map_ready(connected_drag): return 0
 	if not Rect2(0,105,1280,599).has_point(p): return 0
 	var part := hud.bridge_part(p,connected_drag)
-	if spare_pair: return spare_pair if part==0 else 0
-	return maxi(0,part)
+	var slot := maxi(0,part)
+	if spare_pair: slot = spare_pair if part==0 else 0
+	return 0 if slot==state.couplings[connected_drag-1] else slot
 
 func release_map_pair(p: Vector2):
 	var id := connected_drag
@@ -1340,6 +1351,8 @@ func _process(delta):
 	var press_running: bool = state.levels[1]>0
 	state.advance(delta)
 	if pushing_roof and not state.can_push_roof(seating): abort_drag()
+	# A wind or main shift can restart the shaft during a preview.
+	if connected_drag and not region and not map_ready(connected_drag): abort_drag()
 	if press_running and not state.muted and not region and zoom<12:
 		var ratio: float = state.trains[0][0].speeds[island.Train.PRESS]
 		if island.press.strikes(previous_angle*ratio,state.output_angle*ratio,delta):

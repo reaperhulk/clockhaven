@@ -1,6 +1,8 @@
-# Clockhaven 0.11.44 playtest
+# Clockhaven 0.11.45 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Restart a stalled drum.** With the spring empty, try Speed and Overdrive for the Eternal Sun. Stay in Overview. When the drum stops, can you tell how much torque it lacks and find the gear pair that will restart it? Try cancelling the shift first. Does it feel like you are still in control of the lift?
 
 **Reconnect from the overview.** Open the clutch at Sunwheel, then press **R**. Drag the gold hub over both gear pairs and release over empty sky. Did the lift stay paused? Now reconnect without leaving the overview. Could you tell which pair would finish sooner? Did you ever move the camera when you meant to drag a gear?
 
