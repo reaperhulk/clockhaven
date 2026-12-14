@@ -21,17 +21,23 @@ func start(site):
 		2:
 			roots = [site.beacon]
 			if site.tram: roots.append(site.tram.root)
+	attach(roots)
+
+func attach(roots: Array):
 	for root in roots:
 		for mesh in root.find_children("*","MeshInstance3D",true,false):
 			mesh.material_overlay = finish
 			parts.append(mesh)
 
+func clear():
+	for part in parts: part.material_overlay = null
+	parts.clear()
+
 func sync(s, sites: Array):
 	var id: int = s.north_site if s.north_left>0 else -1
 	var level: int = s.north[id] if id>=0 else -1
 	if id!=site_id or level!=stage:
-		for part in parts: part.material_overlay = null
-		parts.clear()
+		clear()
 		site_id = id
 		stage = level
 		if id>=0: start(sites[id])

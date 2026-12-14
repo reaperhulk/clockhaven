@@ -93,4 +93,13 @@ func check_shutters(map, s, tip: float):
 				assert(footing.scale.x>=last and footing.scale.x-last<0.014)
 				last = footing.scale.x
 		assert(last==1.0 and plate.mesh.get_blend_shape_count()==0)
+	# Three concurrent lifts can be held at different heights.
+	for region in [1,2,4]:
+		var job: Dictionary = s.jobs[region+3]
+		job.left = job.angle*(1.0-region*0.2)
+	map.sample_builds(s)
+	for region in [1,2,4]:
+		var layer: Node3D = map.lifts[region][1][0]
+		var shade: float = map.finishes[layer].finish.get_shader_parameter("progress")
+		assert(is_equal_approx(shade,region*0.2))
 	print("Shutters | 1503 poses across Sunwheel, Starwatch and Cloudspire")

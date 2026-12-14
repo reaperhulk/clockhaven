@@ -109,6 +109,10 @@ func check_kingdom():
 	check_ward(s,0,1.0)
 	s.levels = [3,2,3,1]
 	s.brass = 1000000
+	var replica = preload("res://island.gd").new()
+	game.add_child(replica)
+	replica.build(s)
+	var districts = replica.districts
 	for region in range(1,6):
 		var id := region+3
 		assert(s.stage(region,1))
@@ -127,9 +131,26 @@ func check_kingdom():
 				var key := "lift%d-%d"%[region,k]
 				if layers.has(key): assert(layers[key].visible==(k>j))
 			assert(s.fit(region,1))
+			var job: Dictionary = s.jobs[id]
+			var saved_left: float = job.left
+			var layer: Node3D = districts.lifts[region][j][0]
+			for travel in [s.progress(id),0.5,0.92]:
+				job.left = job.angle*(1.0-travel)
+				districts.sample_builds(s)
+				var coat = districts.finishes[layer]
+				assert(not coat.parts.is_empty())
+				assert(is_equal_approx(coat.finish.get_shader_parameter("progress"),travel))
+				for mesh in layer.find_children("*","MeshInstance3D",true,false):
+					assert(mesh.material_overlay==coat.finish)
+			job.left = saved_left
 			s.advance(200)
+			districts.sample_builds(s)
+			assert(districts.finishes.is_empty())
+			for mesh in layer.find_children("*","MeshInstance3D",true,false):
+				assert(mesh.material_overlay==null)
 			assert(not s.jobs.has(id))
 			check_ward(s,region,1.0)
+	replica.free()
 	game.streets.sync(game.state)
 	map.dormant.sync(game.state)
 	print("Kingdom | 18 lifts, partial funding, clutch stops and street color")

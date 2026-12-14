@@ -19,6 +19,9 @@ const OUTER = [Vector3(-11.36,0.64,5.54),Vector3(11.36,0.64,5.54),Vector3(0,0.64
 const State = preload("res://kingdom.gd")
 const Assembly = preload("res://assembly.gd")
 var lifts := {}
+# Each active lift has its own shaft angle, including hand-driven work.
+const Restoration = preload("res://restoration.gd")
+var finishes := {}
 var drives := {}
 var roof_pins := {}
 var finial_key: Node3D
@@ -224,10 +227,21 @@ func sample_builds(state):
 		if region==5 and (count==4 or state.sun_lift(5)): outer.sample_sun(state.progress(8))
 		for j in lifts[region].size():
 			var part = lifts[region][j]
+			var layer: Node3D = part[0]
 			var building: bool = j == count and state.assembling(region+3)
-			part[0].visible = j < count or building
+			layer.visible = j < count or building
+			# Remove the overlay before batching can free its meshes.
+			if not building and finishes.has(layer):
+				finishes[layer].clear()
+				finishes.erase(layer)
 			if building:
-				part[1].sample(state.progress(region+3))
+				var travel: float = state.progress(region+3)
+				part[1].sample(travel)
+				if not finishes.has(layer):
+					var coat := Restoration.new()
+					coat.attach([layer])
+					finishes[layer] = coat
+				finishes[layer].finish.set_shader_parameter("progress",travel)
 			elif j < count and part[1]:
 				part[1].sample(1.0)
 				# Terrace roofs share the painted batch with their pendants.
@@ -418,6 +432,7 @@ func refresh(state, animate: bool):
 		sockets.clear()
 		bridge_batches.clear()
 		batched_stage = 0
+		finishes.clear()
 		lifts.clear()
 		drives.clear()
 		roof_pins.clear()
