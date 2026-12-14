@@ -4,6 +4,16 @@ var wheel: Node3D
 var pin: Node3D
 var socket: Node3D
 var lower: Node3D
+var film := OS.get_environment("VIADUCT_FILM")
+var cursor
+var frame := 0
+
+func capture(p: Vector2, down: bool):
+	if not film: return
+	cursor.show_at(p,down)
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.97)==OK)
+	frame += 1
 
 func check_mesh():
 	var angle: float = game.state.shafts[4]
@@ -16,11 +26,57 @@ func check_mesh():
 func handle() -> Vector2:
 	return game.screen_point(wheel.to_global(Vector3(0,0.164,0.65)))
 
+# All visible arches need two seated supports. In dock coordinates
+# both ends must lie on the corresponding radial pier faces.
+func check_bays(dock: Node3D, assembly):
+	var frame := dock.global_transform.affine_inverse()
+	var posts := []
+	var spans := []
+	for i in 16:
+		posts.append(dock.find_child("ViaductPier%d"%i,true,false))
+		spans.append(dock.find_child("ViaductArch%d"%i,true,false))
+	for step in 101:
+		assembly.sample(step/100.0)
+		for i in 16:
+			if not spans[i].visible: continue
+			for k in [i,(i+1)%16]:
+				assert(posts[k].visible and is_equal_approx(posts[k].scale.y,1))
+	for i in 16:
+		for part in [posts[i],spans[i]]:
+			var arch: bool = part==spans[i]
+			var mid := (i+float(arch)*0.5)*PI/8
+			var low := INF
+			var high := -INF
+			var peak := 0.0
+			var mesh: MeshInstance3D = part.get_child(0)
+			var buffers := mesh.mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = (frame*mesh.global_transform)*buffers[Mesh.ARRAY_VERTEX]
+			var indices: PackedInt32Array = buffers[Mesh.ARRAY_INDEX]
+			for j in range(0,indices.size(),3):
+				var triangle := [points[indices[j]],points[indices[j+1]],points[indices[j+2]]]
+				var bottom := minf(triangle[0].y,minf(triangle[1].y,triangle[2].y))
+				var top := maxf(triangle[0].y,maxf(triangle[1].y,triangle[2].y))
+				peak = maxf(peak,top)
+				# Ignore flared bases and capitals above and below the joint.
+				if not arch and (bottom>=1.28 or top<0.83): continue
+				for p in triangle:
+					var angle := angle_difference(mid,atan2(p.x,p.z))
+					low = minf(low,angle)
+					high = maxf(high,angle)
+			assert(absf(peak-(1.29 if arch else 1.535))<0.00001)
+			var half: float = PI/16-game.Outer.PIER_HALF if arch else game.Outer.PIER_HALF
+			assert(absf(low+half)<0.00001 and absf(high-half)<0.00001)
+	assembly.sample(0)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	if film:
+		DirAccess.make_dir_recursive_absolute(film)
+		cursor = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(cursor)
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,1]
@@ -39,11 +95,52 @@ func run():
 	pin = dock.find_child("ViaductPinion",true,false)
 	socket = dock.find_child("SocketWheel",true,false)
 	lower = dock.find_child("SocketPinion",true,false)
+	check_bays(dock,map.lifts[5][0][1])
+	var automatic = s.simulation_copy()
+	assert(automatic.invest(5,0,1))
+	automatic.advance(0.2)
+	assert(automatic.turn_dial(1,5)==0 and automatic.turn_rim(5,10,true)>0)
+	automatic.release_rim(5)
+	assert(automatic.couplings[4]==1 and automatic.turn_dial(1,5)==1)
+	s.brass = 0
 	drag(line.origin,line.ports[0])
-	assert(s.jobs.has(8) and s.turn_dial(1,5)==0)
-	for i in 300:
-		game._process(0.1)
-		if game.dial_ready(): break
+	assert(s.order==5 and s.turn_rim(5,8)==7.5)
+	s.brass = 19519
+	game._process(0)
+	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
+	s.brass = 19520
+	game._process(0)
+	assert(is_equal_approx(wheel.global_position.y,pin.global_position.y))
+	assert(is_equal_approx(wheel.global_basis.y.length(),dock.global_basis.y.length()))
+	var mark := handle()
+	for i in 12: await capture(mark,false)
+	button(mark,true)
+	assert(game.turning_dial)
+	var start_angle: float = s.shafts[4]
+	for i in 48:
+		game._process(1.0/30)
+		mark = game.dial_mark(minf(0.05,s.dial_remaining(5)/2))
+		move(mark)
+		game._process(0)
+		check_mesh()
+		assert(mark.distance_to(handle())<0.01)
+		if i==12:
+			var paid = s.simulation_copy()
+			paid.brass = paid.order_price()
+			paid.advance(0.2,5)
+			assert(paid.jobs.has(8) and paid.couplings[4]==0)
+			assert(is_equal_approx(paid.shafts[4],s.shafts[4]))
+			assert(is_equal_approx(paid.dial_remaining(5),s.dial_remaining(5)+6))
+			paid.release_rim(5)
+			assert(paid.couplings[4]==1)
+		await capture(mark,true)
+		if not game.dial_ready(): break
+	button(mark,false)
+	assert(s.order==5 and is_equal_approx(s.shafts[4]-start_angle,4.5))
+	assert(not game.dial_ready() and is_equal_approx(s.progress(8),0.4))
+	for i in 12: await capture(mark,false)
+	s.brass = s.order_price()
+	game._process(0.001)
 	assert(game.dial_ready() and not game.on_dial(game.dial_center()))
 	check_mesh()
 	await photo("winch")
@@ -74,7 +171,7 @@ func run():
 	var angle := 0.0
 	var peak := 0.0
 	for i in 270:
-		var dt: float = 1.0/[30.0,60.0,144.0][i%3]
+		var dt: float = 1.0/30 if film else 1.0/[30.0,60.0,144.0][i%3]
 		game._process(dt)
 		angle += dt*(-1.0 if i>=18 and i<28 else 1.0)
 		peak = maxf(peak,angle)
@@ -82,6 +179,7 @@ func run():
 		move(p)
 		game._process(0)
 		check_mesh()
+		if film and i%2==0: await capture(p,true)
 		if not game.dial_ready(): break
 		assert(s.couplings[4]==0)
 		assert(absf(s.shafts[4]-start-2*peak)<0.0001)
@@ -93,6 +191,12 @@ func run():
 	game._process(1)
 	assert(s.shafts[4]==paused)
 	drag(line.origin,line.ports[0])
+	if film:
+		# Sample the powered finish at 5x speed.
+		for i in 96:
+			game._process(5.0/30)
+			await capture(Vector2(990,560),false)
+			if s.projects[4]==1: break
 	game._process(60)
 	assert(s.projects[4]==1)
 	check_mesh()

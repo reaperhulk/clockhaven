@@ -83,7 +83,9 @@ The gearbox drives the front 18-tooth pinion through a raised flat belt. Both pu
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
-At Meridian, turn the outer rim to 25% while saving. The Zodiac lift also lets you take over the powered rim before 25%. Release to resume. With 31,050 brass for the Zodiac dial, 41,400 for the Celestial rings or 61,100 for the Eternal Sun, drag the blue mark on the Zodiac dial clockwise to the gold ring. The dial stops at 35% until payment. The threshold unlocks the grip without spending brass. If the lift is funded while you hold the dial, keep turning or release to pass control to the motor.
+At Meridian, turn the Viaduct rim to 25% to seat the winch. At 19,520 brass, turn the blue handle clockwise to raise the arches to 40%. The motor engages at 24,400 brass. You can keep turning to 60% or release to let the motor finish. The winch makes one revolution for every two turns of the local shaft.
+
+For the next three lifts, turn the outer rim to 25% while saving. The Zodiac lift also lets you take over the powered rim before 25%. Release to resume. With 31,050 brass for the Zodiac dial, 41,400 for the Celestial rings or 61,100 for the Eternal Sun, drag the blue mark on the Zodiac dial clockwise to the gold ring. The dial stops at 35% until payment. The threshold unlocks the grip without spending brass. If the lift is funded while you hold the dial, keep turning or release to pass control to the motor.
 
 After payment, finish seating the dial at 50% and let the motor lay the gold graduations. On later lifts the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
 
@@ -353,7 +355,7 @@ godot --resolution 1280x800 --audio-driver Dummy -s tests/sail_motion.gd -- --fa
 python3 tools/check_sails.py "$SAIL_FILM"
 ```
 
-Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/viaduct.gd` with an existing output directory to capture the Viaduct winch, assembled arches and Zodiac drive. The test checks the two stacked pinions, projected grip, drag rate limit, reversal, clutch return and 100 samples of the outer dial drive.
+Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/viaduct.gd` with an existing output directory to capture the Viaduct winch, assembled arches and Zodiac drive. Add `VIADUCT_FILM=/tmp/viaduct` for a pointer replay at 30 fps that skips the saving interval and shows the powered finish at 5× speed. The test checks the two stacked pinions, projected grip, drag rate limit, reversal, clutch return and 100 samples of the outer dial drive.
 
 Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/ring_grip.gd` to inspect the tilted ring. The test checks nine whole-pixel pickups from 48 views at 30, 60 and 120 Hz, then flicks past the speed limit and regrips. Append `-- --record` for a 24 fps image sequence.
 

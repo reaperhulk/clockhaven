@@ -1172,7 +1172,7 @@ func project_summary(s, region: int) -> String:
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
 
 func tool_name(s, region: int) -> String:
-	if region==5: return "Zodiac dial"
+	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddles"][s.projects[2]]
 	if s.sail_shaft_stage(region): return "Sail shaft"
 	if s.pinion_stage(region): return "Copper gear"
@@ -1693,6 +1693,7 @@ func world():
 				action = "Turn the winch"
 				mark = "blue handle"
 				help = "Turn the blue handle clockwise to raise the arches"
+				if s.order==5: help = "Turn the blue handle clockwise to 40%   •   More after payment"
 			elif game.region==5 and s.order==5:
 				drive = "Zodiac"
 				help = "Turn the Zodiac clockwise to 35%   •   More after payment"

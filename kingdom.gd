@@ -179,10 +179,10 @@ func hand_start(region: int) -> float:
 	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
 	return 0.0
 
-# Take over the powered rim at Cloudspire and while raising the Zodiac.
+# Take over the powered rim at Cloudspire and during the first two Meridian lifts.
 # Other drums have a second grip only after their cam changes.
 func powered_rim(region: int) -> bool:
-	return region==4 or (region==5 and projects[4]==1)
+	return region==4 or (region==5 and projects[4] in [0,1])
 
 func can_take_over(region: int) -> bool:
 	return jobs.has(region+3) and (powered_rim(region) or hand_start(region)>0)
@@ -225,7 +225,8 @@ const SPIRE_STOP := 0.45
 const CAGE_SEATED := 0.75
 const CAGE_STOP := 0.90
 const TOW_STOP := 0.60
-const VIADUCT_START := 0.40
+const VIADUCT_START := HAND_LIMIT
+const VIADUCT_SEAT := 0.40
 const VIADUCT_STOP := 0.60
 const RING_START := 0.65
 const RING_STOP := 0.80
@@ -253,6 +254,7 @@ const ZODIAC_SEAT := 0.35
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
+	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*3/4
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
@@ -304,7 +306,7 @@ func turn_pinion(radians: float, region := 2) -> float:
 	return _hand_travel(region,left if radians>=left-STOP_EPSILON else radians,left)
 
 func tooling_stop(region: int) -> float:
-	if region==5: return ZODIAC_SEAT
+	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
 	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return LIFTS[0][2][2]

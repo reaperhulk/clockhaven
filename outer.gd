@@ -525,13 +525,15 @@ func viaduct_drive(map, arches):
 	var reach: Vector3 = Vector3.BACK*map.PIN_DISTANCE
 	var unit: float = map.PIN_DISTANCE/(teeth+pair.y)
 	# A hollow bearing leaves room for the later celestial spindle.
-	var rise = map.operation(arches,0,UP*0.299,Vector3(1,0,1),0.08,0.24)
+	# Seat both shafts before their common gear plane starts to rise.
+	var seated := State.VIADUCT_START*0.6
+	var rise = map.operation(arches,0,UP*0.299,Vector3(1,0,1),0.04,seated)
 	var sleeve = map.spin(rise,Vector3.ZERO,UP,State.drum_step(Train.SOCKET))
 	var tube := Metal.new(true)
 	tube.ring(0.25,0.295,0.4455,0.891,c.INK,32)
 	for y in [0.032,0.815,0.87]: tube.ring(0.294,0.32,y,0.04,c.BRASS,32)
 	tube.attach(sleeve,c.metal)
-	var post = map.operation(arches,0,reach+UP*0.34316,Vector3(1,0,1),0.08,0.24)
+	var post = map.operation(arches,0,reach+UP*0.34316,Vector3(1,0,1),0.04,seated)
 	var speed := State.drum_step(Train.SOCKET_PIN)
 	var spindle = map.spin(post,Vector3.ZERO,UP,speed)
 	var shaft := Metal.new(true)
@@ -539,7 +541,7 @@ func viaduct_drive(map, arches):
 	for y in [0.023,0.784]: shaft.ring(0.044,0.069,y,0.044,c.BRASS,16)
 	shaft.attach(spindle,c.metal)
 
-	var head = map.operation(arches,0,UP*1.19,Vector3(1,0,1),0.24,State.VIADUCT_START)
+	var head = map.operation(arches,0,UP*1.19,Vector3(1,0,1),seated,State.VIADUCT_START)
 	var pin = map.joint(head,reach+UP*0.06)
 	pin.name = "ViaductPinion"
 	c.gears.append([pin,speed,c.mesh_phase(0,0,teeth,pair.y),false,4])
@@ -570,27 +572,67 @@ func cast_capstan(detail: int, c, unit: float, teeth: int) -> ArrayMesh:
 	for v in range(first,m.vertices.size()): m.vertices[v].z += VIADUCT_ARM
 	return m.bake()
 
-# Seat each arch between its two finished columns. The underside
-# descends from the lintel as the last section of the drum turns.
-func span(map, arches, i: int):
-	var a := (i+0.5)*PI/8
-	var start := 0.24+0.52*mini(15,i+1)/15
-	var anchor = map.city.ring_point(a,1.93*cos(PI/16),1.29)
-	var bridge = map.operation(arches,0,anchor,Vector3(1,0,1),start,start+0.24)
-	bridge.rotation.y = a
+# Each bay occupies the exact angular gap between two radial pier faces.
+# The underside unfolds from the lintel after both piers have seated.
+const PIER_HALF := 0.061
+const ARCH_HALF := PI/16-PIER_HALF
+const PIER_BASE := 0.085
+const LINTEL := 1.29
+
+func block(m: Metal, a: float, b: float, inner: float, outer: float,
+		top: float, left: float, right: float, paint: Color, covered := false):
+	var l := m.radial(a,1)
+	var r := m.radial(b,1)
+	var p := l*inner+UP*top
+	var q := r*inner+UP*top
+	var u := r*outer+UP*top
+	var v := l*outer+UP*top
+	var x := UP*(top-left)
+	var y := UP*(top-right)
+	m.quad(p,q,u,v,paint)
+	m.quad(v-x,u-y,q-y,p-x,paint.darkened(0.34))
+	m.quad(v,u,u-y,v-x,paint)
+	m.quad(q,p,p-x,q-y,paint.darkened(0.15))
+	if covered and not Metal.full_castings: return
+	m.quad(p,v,v-x,p-x,paint.darkened(0.2))
+	m.quad(u,q,q-y,u-y,paint.darkened(0.2))
+
+func pier(map, arches, i: int):
+	var start := 0.52*i/15
+	var post = map.operation(arches,0,UP*PIER_BASE,Vector3(1,0,1),start,start+0.24)
+	post.name = "ViaductPier%d"%i
+	post.rotation.y = i*PI/8
 	var m := Metal.new()
-	var depth := Vector3.BACK*0.16
-	for j in 10:
-		var x := (j-5)*0.066
-		var l := Vector3(x,0,-0.08)
-		var r := l+Vector3.RIGHT*0.066
-		var b := l-UP*(0.1+0.32*pow(x/0.3,2))
-		var d := r-UP*(0.1+0.32*pow(r.x/0.3,2))
-		var color := Color(LIGHT if j in [4,5] else GOLD)
-		m.quad(l,r,r+depth,l+depth,color)
-		m.quad(b,b+depth,d+depth,d,color)
-		m.quad(l,b,d,r,color)
-		m.quad(l+depth,r+depth,d+depth,b+depth,color)
+	var floor := 0.0
+	for layer in [[0.215,0.096,0.19,GOLD],[0.265,0.081,0.156,BLUE],
+			[LINTEL,PIER_HALF,0.115,NIGHT],[1.36,0.083,0.16,GOLD],
+			[1.444,0.073,0.137,BLUE],[1.495,0.10,0.20,GOLD]]:
+		var ceiling: float = layer[0]-PIER_BASE
+		block(m,-layer[1],layer[1],1.93-layer[2],1.93+layer[2],ceiling,floor,floor,Color(layer[3]))
+		floor = ceiling
+	# The light sits on the flat front face of the pier.
+	var front := 2.045*cos(PIER_HALF)
+	block(m,-0.032,0.032,front/cos(0.032),2.07,1.23-PIER_BASE,0.325-PIER_BASE,0.325-PIER_BASE,map.city.BRASS)
+	block(m,-0.02,0.02,2.07*cos(0.032)/cos(0.02),2.095,1.185-PIER_BASE,0.37-PIER_BASE,0.37-PIER_BASE,Color(ICE))
+	# The thrust pad meets the underside of the Zodiac at 1.535.
+	var first := m.vertices.size()
+	m.ring(0,0.166,1.505-PIER_BASE,0.02,map.city.INK,16)
+	m.ring(0.085,0.145,1.525-PIER_BASE,0.02,map.city.COPPER,16)
+	m.ring(0,0.057,1.524-PIER_BASE,0.018,map.city.EDGE,6)
+	for v in range(first,m.vertices.size()): m.vertices[v].z += 1.93
+	m.attach(post,map.city.metal)
+
+func span(map, arches, i: int):
+	var start := 0.24+0.52*mini(15,i+1)/15
+	var bridge = map.operation(arches,0,UP*LINTEL,Vector3(1,0,1),start,start+0.24)
+	bridge.name = "ViaductArch%d"%i
+	bridge.rotation.y = (i+0.5)*PI/8
+	var m := Metal.new()
+	for j in 9:
+		var l := (2.0*j-9)/9
+		var r := (2.0*j-7)/9
+		var paint: Color = map.city.COPPER if j%2 else Color(LIGHT if j==4 else GOLD)
+		block(m,l*ARCH_HALF,r*ARCH_HALF,1.84,2.02,0,-0.093-0.365*l*l,-0.093-0.365*r*r,paint,true)
 	m.attach(bridge,map.city.metal)
 
 const DIAL_UNIT := Dock.OUTER_AXIS/(Train.DIAL_PAIR.x+Train.DIAL_PAIR.y)
@@ -642,12 +684,7 @@ func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
 	for i in 16:
-		var p = c.ring_point(i*PI/8,1.93)
-		var t := 0.52*i/15
-		var col = map.operation(arches,0,p,Vector3(1,0,1),t,t+0.24)
-		c.drum(col,UP*0.76,0.19,1.46,NIGHT,0.11,8)
-		for y in [0.18,1.34,1.49]: c.drum(col,UP*y,0.24,0.09,GOLD,-1,8)
-		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
+		pier(map,arches,i)
 		span(map,arches,i)
 	viaduct_drive(map,arches)
 	var dial = map.tier(dock,5)
