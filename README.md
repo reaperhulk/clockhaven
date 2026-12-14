@@ -87,13 +87,13 @@ At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer 
 
 At Tideforge, turn the outer rim to 25%. With 6,850 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet.
 
-On Power coupling, use the same rim first. With 8,850 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
+On Power coupling, use the same rim first. With 7,850 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
 At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spoke clockwise along the guide to the gold ring. Each radian turns the Meridian drum twice as far. At 90% the clutch returns to its previous setting. The motor must finish ignition. If the lift stalls, pull the spare pair toward the bridge hub and compare available torque with the load before releasing. The bright front climbs through the core as the drum turns.
 
-During Tideforge’s power coupling lift, pull the teal paddles along the curved arrow between 25% and 50% once the lift is paid for. Turn the view toward the paddles if you’re looking down the axle. Each paddle turn drives the input shaft twice. Retracing a stroke holds the wheel. Release and grip a new blade to keep helping. The motor can finish the whole lift.
+During Tideforge’s power coupling lift, pull the teal paddles along the curved arrow between 25% and 50% once the lift is paid for. At 70%, pull again to slide the copper pinions into mesh. They start turning at 85%. The motor takes over at 90% if it was engaged. A fast flick slips, so use steady strokes. Turn the view toward the paddles if you’re looking down the axle. Each paddle turn drives the input shaft twice. Retracing a stroke holds the wheel. Release and grip a new blade to keep helping. The motor can finish the whole lift.
 
 At Meridian, the zodiac dial opens from its bearing track above the viaduct. A fifth of a revolution at the dial turns the input shaft once. The mechanism returns to power when you let go or reach 50%, unless you opened the clutch yourself. On both the Observatory and zodiac drives, reversing and retracing the same arc holds the lift until the pointer crosses the furthest angle reached.
 

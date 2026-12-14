@@ -129,5 +129,36 @@ func run():
 	assert(not game.paddle_ready() and s.progress(6)>0.5)
 	assert(s.pull_paddle(TAU)==0)
 	if film: trace.close()
+	# The wheel can't drive the sliding gears while they're being cast.
+	for tick in 480:
+		if game.paddle_ready(): break
+		game._process(1.0/24)
+	assert(game.paddle_ready() and s.sliding_pinions() and s.progress(6)<0.71)
+	button(a,true)
+	var before: float = s.shafts[2]
+	move(b)
+	var clipped: float = s.shafts[2]
+	assert(clipped>before and clipped-before<=0.28+1e-6)
+	game._process(1.0/24)
+	move(a)
+	move(b)
+	button(b,false)
+	assert(s.shafts[2]==clipped and s.couplings[2]==1)
+	var contact := false
+	for stroke in 3:
+		if not game.paddle_ready(): break
+		button(a,true)
+		assert(game.pulling_paddle)
+		for i in range(1,25):
+			game._process(1.0/24)
+			move(game.paddle_mark(-0.83+1.66*i/24))
+			if s.progress(6)>=s.PINION_CONTACT and not s.couplings[2]: contact = true
+			if not game.paddle_ready(): break
+		button(b,false)
+		assert(s.couplings[2]==1)
+	assert(contact and is_equal_approx(s.progress(6),s.COUPLING_STOP))
+	assert(not game.pulling_paddle and s.pull_paddle(1)==0)
+	game._process(30)
+	assert(s.complete(3))
 	print("PASS: paddle projection, 2:1 back-drive, reversal lock, release and stop")
 	quit()

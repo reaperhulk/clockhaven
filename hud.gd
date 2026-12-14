@@ -1591,6 +1591,14 @@ func world():
 				help = "Follow the arc to the gold ring"
 			elif not game.sail_ready(): help = "Orbit to face the sails to help by hand"
 			elif not s.couplings[0]: help = "Turn the blue tip   •   Refit gears to resume"
+		if game.region==3 and s.projects[2]==3 and s.jobs.has(6) and not game.connected_drag:
+			var work_done: float = s.progress(6)
+			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
+				help = "Orbit to face the teal paddles"
+			elif work_done>=s.PADDLE_STOP and work_done<s.PINION_SLIDE and s.couplings[k]:
+				help = "Casting gears   •   Pull the paddles again at 70%"
+			elif work_done>=s.COUPLING_STOP-1e-8 and s.couplings[k]:
+				help = "Gears meshed   •   Motor seating the coupling"
 		if game.paddle_ready() and not game.connected_drag:
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:
@@ -1598,6 +1606,10 @@ func world():
 				help = "Pull to seat the journals at 35%" if s.order==3 else "Release and pull again to reach 50%"
 			elif not s.couplings[k] and s.jobs.has(6):
 				help = "Pull the paddles   •   Refit gears to resume"
+			if s.sliding_pinions():
+				help = "Pull the paddles to mesh both copper gears"
+				if game.pulling_paddle:
+					help = "Keep pulling to mesh at 85%" if s.progress(6)<s.PINION_CONTACT else "Gears meshed   •   Pull to 90%"
 		if game.region in [1,2] and s.projects[k]==2 and s.jobs.has(k+4) and s.progress(k+4)<s.HAND_LIMIT:
 			if not game.connected_drag and not game.turning_rim and game.over_roof_pinion(mouse):
 				help = "Roof gear unlocks at 25%   •   Turn the outer rim first"

@@ -654,13 +654,20 @@ func drag_rim(p: Vector2):
 		var angle := clampf(paddle_angle(p),-1.35,1.35)
 		# Keep the high-water mark until release. Reversing and retracing
 		# the same pixels cannot pump the lift.
-		if angle>rim_angle and state.pull_paddle(angle-rim_angle)>0:
-			rim_angle = angle
+		if angle<=rim_angle: return
+		var step := minf(angle-rim_angle,rim_budget)
+		rim_angle = angle
+		var travel: float = state.pull_paddle(step)
+		if travel>0:
+			rim_budget = maxf(0,rim_budget-travel)
+			rim_spent = true
 			hud.timer = 0
 			hud.quote_age = INF
 			if not paddle_ready():
 				play_sound(LATCH)
-				if state.order==3: abort_drag()
+				moved = true
+				abort_drag()
+				save()
 		return
 	if turning_rim!=region: return
 	if pulling_sail:
@@ -1777,7 +1784,7 @@ func _process(delta):
 	# A held pinion may get fewer pointer updates than draws. Accrue
 	# only until the next push. An idle tick or a release cannot store
 	# an unlimited flick, and multiple packets still share one budget.
-	if turning_dial and state.ring_drive(region):
+	if pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
 	else:
 		if not turning_rim or rim_spent: rim_budget = 0

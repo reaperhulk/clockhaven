@@ -235,12 +235,15 @@ const FINIAL_STOP := 0.36
 # Meridian holds the dial here until the paid stroke can take over.
 const ZODIAC_SEAT := 0.35
 
-# The previous tier's price releases its tooling without spending brass.
+# Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
-	if region==3 and projects[2] in [2,3]: return PROJECT_COSTS[2][projects[2]-1]
+	if region==3 and projects[2]==2: return PROJECT_COSTS[2][1]
+	# Use the midpoint of tower and wheel prices to spread the
+	# two paddle strokes across the wait for funding.
+	if region==3 and projects[2]==3: return (PROJECT_COSTS[2][1]+PROJECT_COSTS[2][2])/2
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
@@ -408,10 +411,18 @@ func pull_gate(progress_target: float) -> float:
 
 const JOURNAL_STOP := 0.35
 const PADDLE_STOP := 0.5
+const PINION_SLIDE := 0.70
+const PINION_CONTACT := (1.0+PINION_SLIDE)/2
+const COUPLING_STOP := 0.90
+
+func sliding_pinions() -> bool:
+	return projects[2]==3 and jobs.has(6) and progress(6)>=PINION_SLIDE-1e-8
 
 func paddle_remaining() -> float:
 	if projects[2]!=3 or progress(6)<HAND_LIMIT-1e-8: return 0
-	if jobs.has(6): return maxf(0,jobs[6].left-jobs[6].angle*(1-PADDLE_STOP))
+	if jobs.has(6):
+		var stop := COUPLING_STOP if sliding_pinions() else PADDLE_STOP
+		return maxf(0,jobs[6].left-jobs[6].angle*(1-stop))
 	if order!=3 or brass<tooling_price(3): return 0
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(JOURNAL_STOP-progress(6)))
 

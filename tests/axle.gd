@@ -120,21 +120,24 @@ func run():
 	game._process(plan.times[0]+1)
 	settle()
 	assert(s.projects[2]==3 and is_equal_approx(game.pitch,0.85))
-	s.brass = 8849
+	s.brass = 7849
 	assert(s.stage(3,1) and s.turn_rim(3,10)>0)
 	assert(not game.paddle_ready() and s.pull_paddle(1)==0)
-	s.brass = 8850
+	s.brass = 7850
 	game._process(0)
 	assert(game.paddle_ready())
 	var start: Vector2 = game.paddle_mark(-0.83)
 	button(start,true)
 	assert(game.pulling_paddle)
-	move(game.paddle_mark(-0.5))
-	check_payment_paddle(s)
-	move(game.paddle_mark(0.83))
+	for i in range(1,26):
+		game._process(1.0/24)
+		var balance: float = s.brass
+		move(game.paddle_mark(-0.83+1.66*i/25))
+		assert(s.brass==balance)
+		if i==5: check_payment_paddle(s)
 	button(game.paddle_mark(0.83),false)
 	assert(not game.pulling_paddle and is_equal_approx(s.progress(6),s.JOURNAL_STOP))
-	assert(s.brass==8850 and s.pull_paddle(1)==0)
+	assert(s.brass>=7850 and s.pull_paddle(1)==0)
 	s.brass = s.order_price()
 	game._process(0.01)
 	assert(game.paddle_ready() and s.couplings[2]==1)

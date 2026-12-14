@@ -59,6 +59,12 @@ For Skyport levels three through five, the same half-price cue transfers control
 
 With a one-second response delay and a two-radian-per-second turn, the average longest pause fell from 8.28 to 7.58 seconds at level three (27 hand-only runs), 11.39 to 8.94 at level four (18 runs) and 20.44 to 13.78 at level five (9 runs). The mean time to the Eternal Sun across the 27 runs changed from 802.47 to 801.97 seconds.
 
+## Tideforge’s power coupling
+
+On the direct route with a two-second placement delay, the player finished the rim at 4.5 seconds and first pulled a paddle at 20.75 seconds. After the paid stroke there were another 17.25 seconds without input. The journal now unlocks at 7,850 brass, midway between the tower and wheel prices. Once both gears have formed at 70%, the paddles can slide the two pinions outward to 90%. At 85% the teeth overlap and the pinions begin turning.
+
+Across 27 simulated hand-only routes, the mean longest pause on this project fell from 17.0 to 10.9 seconds and the maximum fell from 17.25 to 14 seconds. The project still costs 11,950 brass and the motor can finish it unattended.
+
 ## When to offer the Zodiac dial
 
 The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At the cost of the preceding project, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.
