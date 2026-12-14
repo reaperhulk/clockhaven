@@ -152,7 +152,7 @@ const SEATED = Transmission.SEAT_LIMIT
 const RECESSED = Transmission.BEARING_STOP
 const LOCK_RADIUS := 0.86
 const LOCK_FACE := 0.168
-const COVERED := 0.25
+const COVERED := Transmission.CARRIAGE_START
 const LID_BOTTOM := 0.18
 const SEATED_Y := 0.28
 const SOCKET_FACE := SEATED_Y+0.46*0.21*1.13
@@ -1662,11 +1662,13 @@ static func post_height(id: int) -> float:
 var hoop_castings: Array[Mesh] = []
 var post_castings := []
 
+const HOOP_MARKS := 48
+
 func cast_hoop(district: bool) -> Mesh:
 	var hoop := Metalwork.new(true)
-	hoop.ring(0.975,1.0,0.0,0.044,BRASS,72)
-	for i in 48:
-		hoop.bar(i*TAU/48,0.964,1.031,0.028,0.021,0.032,EDGE)
+	hoop.ring(0.975,1.0,0.0,2*HOOP_HALF,BRASS,72)
+	for i in HOOP_MARKS:
+		hoop.bar(i*TAU/HOOP_MARKS,0.964,1.031,0.028,0.021,0.032,EDGE)
 	if district:
 		hoop.ring(0.975,1,-0.289,0.042,BRASS,72)
 		for i in 12:
@@ -1674,7 +1676,26 @@ func cast_hoop(district: bool) -> Mesh:
 			hoop.bar(i*TAU/12,0.963,1.027,0.078,0.036,0.033,Color("54ebed"))
 	return hoop.bake()
 
+# Stationary shoe on the outer band of the feed journal. The
+# thrust race supports the traveling hoop along its entire sweep.
+const SHOE_Y := 0.238
+const HOOP_HALF := 0.022
+var thrust_race: ArrayMesh
+
+func cast_thrust_race() -> ArrayMesh:
+	var m := Metalwork.new()
+	m.bar(0,1.46,1.57,0.128,0.374,2*(0.374-SHOE_Y),Color(BRONZE))
+	m.bar(0,1.45,1.58,0.15,0.32,0.046,BRASS)
+	m.bar(0,1.455,1.745,0.15,0.55,0.10,Color(DARK))
+	m.bar(0,1.48,1.735,0.166,0.61,0.056,BRASS)
+	m.ring(1.645,1.743,0.658,0.064,Color(BRONZE),72)
+	m.ring(1.668,1.731,0.696,0.024,Color(DARK),72)
+	for i in 24:
+		m.bar(i*TAU/24,1.727,1.75,0.063,0.658,0.038,EDGE)
+	return m.bake()
+
 func prepare_carriages():
+	thrust_race = cast_thrust_race()
 	hoop_castings.assign([cast_hoop(false),cast_hoop(true)])
 	var posts := Node3D.new()
 	for i in 4:
@@ -1702,6 +1723,15 @@ func carriage(id: int) -> Node3D:
 		piece.material_override = casting[1]
 		piece.cast_shadow = casting[2]
 		posts.add_child(piece)
+	if id in [1,2]:
+		var race := MeshInstance3D.new()
+		race.mesh = thrust_race
+		race.name = "ThrustRace"
+		race.material_override = metal
+		root.add_child(race)
+		race.top_level = true
+		var aim: Vector3 = Transmission.PLOTS[3]-Transmission.PLOTS[id]
+		race.rotation.y = atan2(aim.x,aim.z)
 	cranks[id] = root
 	return root
 
@@ -1749,6 +1779,13 @@ func sample_opening(state, first: bool):
 		sites[0].position = deck.transform*state.PLOTS[0]
 		sites[0].scale = Vector3.ONE*0.74*deck.scale.x
 		sites[0].rotation.y = MILL_YAW+deck.rotation.y
+
+func drive_carriage(state, id: int):
+	# Only the hoist advances when its one-way clutch overruns.
+	var turn: float = state.output_angle
+	if id in [1,2] and not state.levels[id]:
+		turn += state.jobs[id].get("roof_hand",0.0)
+	cranks[id].rotation.y = fmod(turn,TAU)
 
 func sample_builds(state, shafts = null):
 	var sync: bool = shafts==null
@@ -1829,9 +1866,15 @@ func sample_builds(state, shafts = null):
 		var posts := ring.get_node("Posts") as Node3D
 		posts.scale.y = maxf(0.001,height*post_height(id))
 		posts.visible = height>0.005
-		var turn: float = state.output_angle if id<4 else shafts[id-4]
-		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)
+		if id<4: drive_carriage(state,id)
+		else: ring.rotation.y = fmod(-shafts[id-4],TAU)
 		ring.visible = (dock.visible and extension>0.005) if dock else height>0.005
+		if id in [1,2]:
+			var race := ring.get_node("ThrustRace") as MeshInstance3D
+			var top: float = ring.position.y-sites[id].position.y-HOOP_HALF*ring.scale.y
+			var span := (top-SHOE_Y)/(0.73-HOOP_HALF-SHOE_Y)
+			race.scale.y = span
+			race.position = sites[id].position+UP*SHOE_Y*(1-span)
 
 func sync_sections(state):
 	walker_count = 1+state.levels[0]+state.levels[1]+state.levels[2]

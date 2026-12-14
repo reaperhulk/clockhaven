@@ -126,13 +126,25 @@ const ROOF_STOP := 0.5
 func can_push_roof(id: int) -> bool:
 	return id in [0,1,2] and levels[id] in [1,2,3,4] and jobs.has(id) and progress(id)<ROOF_STOP-1e-8
 
+# First builds have no roof drive until the walls are up. After the
+# shutter closes, the traveling ring can overrun its own feed shaft.
+const CARRIAGE_START := 0.25
+
+func can_push_carriage(id: int) -> bool:
+	if id not in [1,2] or levels[id] or not jobs.has(id): return false
+	var t := progress(id)
+	return t>=CARRIAGE_START and t<ROOF_STOP-1e-8
+
+func can_assist(id: int) -> bool:
+	return can_push_roof(id) or can_push_carriage(id)
+
 # Radians are stored with the job so regrips and reloads preserve the
 # split between hand travel and powered travel. Older saves omit the key.
 func roof_share(id: int) -> float:
 	return jobs[id].get("roof_hand",0.0)/jobs[id].angle if jobs.has(id) else 0.0
 
 func push_roof(id: int, target: float) -> float:
-	if not is_finite(target) or not can_push_roof(id): return 0
+	if not is_finite(target) or not can_assist(id): return 0
 	var job: Dictionary = jobs[id]
 	var left := maxf(job.angle*(1-ROOF_STOP),job.angle-target)
 	var lead: float = job.left-left
@@ -141,7 +153,7 @@ func push_roof(id: int, target: float) -> float:
 	job.roof_hand = job.get("roof_hand",0.0)+lead
 	# The Skyport screw reads cumulative job travel directly. Stacked
 	# workshop wheels instead retain their own offset from the shaft.
-	if id!=2:
+	if id!=2 and levels[id]:
 		var offsets: Array = mill_offsets if id==0 else works_offsets
 		offsets[levels[id]-1] += lead
 	return lead

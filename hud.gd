@@ -1283,6 +1283,9 @@ func world():
 			if game.band_ready():
 				var extent: Vector2 = Vector2(1,game.view_sine)*game.band_radius()+Vector2.ONE*16
 				socket_area = Rect2(game.band_center()-extent,extent*2)
+			elif s.can_push_carriage(live):
+				var extent: Vector2 = Vector2(1,game.view_sine)*game.carriage_radius(live)+Vector2.ONE*16
+				socket_area = Rect2(game.carriage_center(live)-extent,extent*2)
 			elif s.hand_socket(grip):
 				var center: Vector2 = game.screen_point(game.socket_face(grip))
 				var extent := Vector2(1,game.view_sine)*maxf(28,655/game.zoom)+Vector2.ONE*8
@@ -1376,7 +1379,22 @@ func world():
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		var hand: float = s.roof_share(id)
-		if s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
+		if s.can_push_carriage(id) and not game.region and not game.inspecting and not game.placing:
+			var center: Vector2 = game.carriage_center(id)
+			var radius: float = game.carriage_radius(id)
+			var arc := PackedVector2Array()
+			var angles: Vector2 = game.carriage_arc(id)
+			for i in 33:
+				var a := lerpf(angles.x,angles.y,i/32.0)
+				arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
+			var helping: bool = game.pushing_roof and game.roof_help_time>0
+			if radius>=32: draw_turn(arc,GOLD if helping else MINT)
+			help = "Push the rim along the arrow faster than the shaft"
+			if radius<32: help = "Zoom in to push the lifting ring"
+			elif game.pushing_roof:
+				goal = "%s   •   Hand %.0f rpm   •   Shaft %.0f rpm" % [job_status(id),game.roof_rate*60/TAU,rpm]
+				if helping: help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
+		elif s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
 			socket_guide(s,id)
 			help = "Turn the roof wheel clockwise faster than the shaft"
 			if id==2:
@@ -1422,7 +1440,7 @@ func world():
 		elif game.open_bearing(id):
 			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
 			elif s.brass<s.cost(id)*0.5: help = "Shaft seated   •   Outer ring unlocks at %d brass" % (s.cost(id)/2)
-			else: help = "Bearing seated   •   Power starts when funded"
+			else: help = "Bearing seated   •   Push the lifting ring after funding"
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
 			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)

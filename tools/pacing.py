@@ -50,6 +50,12 @@ for job in ("Power coupling", "Celestial rings", "Eternal sun"):
         assert max(row[6] for row in samples) <= 15
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
 
+for job in ("Brassworks 1", "Skyport 1"):
+    first = [row for key, stages in runs.items() if "|Hand only|" in key
+             for row in stages if row[0] == job]
+    assert len(first) == 27 and max(row[6] for row in first) <= 10
+    assert any(row[8] > 0 for row in first)
+
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 report = template.read_text().replace("VERSION", version).replace("DATA", payload)
 (folder / "pacing.html").write_text(report)

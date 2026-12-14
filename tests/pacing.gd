@@ -42,6 +42,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var last := placed
 		var rested := 0.0
 		var hand := 0.0
+		var carriage_due := INF
 		var pull := 0.0
 		var roof := 0.0
 		var ring_target := 0.0
@@ -49,6 +50,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
+			if s.can_push_carriage(id) and is_inf(carriage_due): carriage_due = now+1
 			var bearing := s.bearing_ready(id)
 			var follower := s.follower_ready()
 			var ring := s.bell_ring_ready()
@@ -150,7 +152,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.seat(id,DT*2)
 					active = true
 					continuing = true
-				elif policy!="No roof" and s.can_push_roof(id) and now>=funded+1:
+				elif policy!="No roof" and ((s.can_push_roof(id) and now>=funded+1) or (s.can_push_carriage(id) and now>=carriage_due)):
 					pushing = true
 					active = true
 					continuing = true
@@ -172,7 +174,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					var lead := s.push_roof(id,target)
 					roof += lead
 					hand += lead
-				continuing = s.can_push_roof(id)
+				continuing = s.can_assist(id)
 				last = now+DT
 			else:
 				s.advance(DT)

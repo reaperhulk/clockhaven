@@ -815,7 +815,27 @@ func on_band(p: Vector2) -> bool:
 		return ((Vector2.from_angle(nearest)*band_radius()-v)*Vector2(1,view_sine)).length()<13
 	return v.length()>band_radius()*0.5 and ((v.normalized()*band_radius()-v)*Vector2(1,view_sine)).length()<15
 
+func carriage_center(id: int) -> Vector2:
+	return screen_point(island.cranks[id].global_position)
+
+func carriage_radius(id: int) -> float:
+	return island.RADII[id]*800.0/zoom
+
+# Pick a real graduation whose complete stroke faces the camera.
+# The ring advances by the same radians the job has left to travel,
+# so this endpoint stays fixed through hand input and motor takeover.
+func carriage_arc(id: int) -> Vector2:
+	var job: Dictionary = state.jobs[id]
+	var left: float = job.left-job.angle*(1-state.ROOF_STOP)
+	var span: float = job.angle*(state.ROOF_STOP-state.CARRIAGE_START)
+	var stop: float = PI/2+yaw-island.cranks[id].rotation.y-left
+	var pitch_angle: float = TAU/island.HOOP_MARKS
+	stop -= roundf((stop-PI/2+span/2)/pitch_angle)*pitch_angle
+	return Vector2(stop+left,stop)
+
 func socket_vector(p: Vector2, id: int) -> Vector2:
+	if pushing_roof and state.can_push_carriage(id):
+		return (p-carriage_center(id))/Vector2(1,view_sine)
 	var center := band_center() if turning_band else screen_point(socket_face(id))
 	return (p-center)/Vector2(1.0,view_sine)
 
@@ -851,6 +871,12 @@ func roof_at(p: Vector2) -> int:
 	var nearest := -1
 	var best := INF
 	for id in 3:
+		if state.can_push_carriage(id):
+			var v := (p-carriage_center(id))/Vector2(1,view_sine)
+			var radius := carriage_radius(id)
+			if radius>=32 and v.length()>radius*0.6 and ((v.normalized()*radius-v)*Vector2(1,view_sine)).length()<=15:
+				return id
+			continue
 		if not state.can_push_roof(id): continue
 		var gap := socket_vector(p,id).length()
 		if gap<best and guide_hit(p,id):
@@ -913,7 +939,7 @@ func sample_roof_input(delta: float):
 	roof_budget = minf(window*ROOF_HAND_SPEED,roof_budget+delta*ROOF_HAND_SPEED)
 
 func seat_motion(p: Vector2):
-	if pushing_roof and not state.can_push_roof(seating): return
+	if pushing_roof and not state.can_assist(seating): return
 	var v := socket_vector(p,seating)
 	# Measure both ends relative to the roof at their own sample time.
 	# A pause lets the shaft move under the hand, so rebase the grip.
@@ -925,7 +951,7 @@ func seat_motion(p: Vector2):
 		roof_pointer = p
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
-	if turning_band and state.has_follower(seating): travel = -travel
+	if (turning_band and state.has_follower(seating)) or (pushing_roof and state.can_push_carriage(seating)): travel = -travel
 	if absf(travel)>PI/2+0.0001: return
 	travel -= ratchet_slack
 	ratchet_slack = maxf(0,-travel)
@@ -964,8 +990,11 @@ func seat_motion(p: Vector2):
 			roof_help_time = 0.12
 			hud.timer = 0
 			hud.quote_age = INF
-			island.drive_roofs(state)
-			if not state.can_push_roof(seating): play_sound(LATCH)
+			if not state.levels[seating]:
+				island.drive_carriage(state,seating)
+			else:
+				island.drive_roofs(state)
+			if not state.can_assist(seating): play_sound(LATCH)
 		return
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
@@ -1814,7 +1843,7 @@ func _process(delta):
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)
-	if pushing_roof and not state.can_push_roof(seating): abort_drag()
+	if pushing_roof and not state.can_assist(seating): abort_drag()
 	# A wind or main shift can restart the shaft during a preview.
 	if connected_drag and not region and not map_ready(connected_drag): abort_drag()
 	if press_running and not state.muted and not region and zoom<12:

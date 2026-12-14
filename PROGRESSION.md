@@ -47,6 +47,12 @@ The first Brassworks and Skyport shafts reach the socket at 16%. At half price a
 
 Across 27 hand-only simulations, the average longest pause on Brassworks fell from 19.08 to 14.83 seconds. The player reached the ring in all 27 runs. On Skyport the player reached it before payment in 13 runs and the average longest pause fell from 14.18 to 13.07 seconds across all 27. Mean time to the Eternal Sun changed from 803.56 to 802.78 seconds. These timings include a one-second response delay.
 
+## Driving the first lifting rings
+
+At 25% the shutter covers the bearing. A one-way clutch lets the outer ring run ahead of the motor until 50%. Only the excess angle advances the walls. The feed shaft, income and other buildings continue at motor speed. Each ring keeps its angular lead on release and reload.
+
+The pacing replay allows one second to react, then sweeps the rim at 4.5 radians per second. Across 27 hand-only routes the mean longest pause fell from 14.83 to 8.83 seconds for Brassworks and from 13.07 to 6.56 seconds for Skyport. The maximum pauses were 9.5 and 9.25 seconds respectively. Mean time to the Eternal Sun changed from 797.88 to 796.06 seconds.
+
 ## Back-driving the Brassworks
 
 Level two introduces the gold wheel as a follower. For levels three through five, half funding and a seated input unlock the gold wheel as a second grip. One counterclockwise radian on its 20 teeth drives 1.25 clockwise radians on the 16-tooth input. The new pair stops at 32%. The old pairs stay on the motor. When payment engages the new pair, its angular offset and the start of wall travel both reflect the work already done.

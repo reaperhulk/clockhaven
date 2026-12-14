@@ -127,6 +127,13 @@ func check_feed(id: int):
 		if shaft.visible and ring.visible:
 			var hoop := ring.get_child(0) as MeshInstance3D
 			var low := hoop.to_global(hoop.get_aabb().position).y
+			var race := ring.get_node("ThrustRace") as MeshInstance3D
+			var bounds := race.get_aabb()
+			assert(absf(race.to_global(bounds.end).y-low)<0.00001)
+			assert(absf(race.to_global(bounds.position).y-city.SHOE_Y)<0.00001)
+			var aim: Vector3 = (s.PLOTS[3]-s.PLOTS[id]).normalized()
+			assert(race.global_basis.z.dot(aim)>0.99999)
+			assert(top<city.SHOE_Y-0.01)
 			smallest = minf(smallest,low-top)
 			assert(low-top>0.01)
 			count += 1
