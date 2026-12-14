@@ -248,7 +248,9 @@ func turn_cage(cage: Node3D):
 	assert(game.on_dial_handle(pick))
 	var mark: Vector3 = Vector3.BACK*game.Outer.SOLAR_INDEX
 	assert(game.screen_point(cage.to_global(mark)).distance_to(pick)<0.01)
-	if pointer: pointer.show_at(pick,false)
+	if pointer:
+		pointer.show_at(pick,false)
+		assert(pointer.is_visible_in_tree())
 	await cage_photo("cage")
 	button(pick,true)
 	assert(game.turning_dial and s.couplings[4]==0)

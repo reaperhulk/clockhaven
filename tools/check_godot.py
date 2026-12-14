@@ -6,11 +6,12 @@ import sys
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--expect")
+parser.add_argument("--timeout", type=int, help="Allow extra time for frame-by-frame recordings")
 parser.add_argument("command", nargs=argparse.REMAINDER)
 args = parser.parse_args()
 try:
     result = subprocess.run(args.command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, timeout=240 if not args.expect else 150)
+                            text=True, timeout=args.timeout or (150 if args.expect else 240))
 except subprocess.TimeoutExpired as error:
     # An assertion can leave SceneTree running. Keep the failing probe and backtrace.
     if error.stdout:

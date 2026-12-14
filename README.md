@@ -294,7 +294,7 @@ The `map-` views check the completed landmarks. The inspection moves the pointer
 
 Run `XDG_DATA_HOME=$(mktemp -d) DOME_FILM=/tmp/dome godot --audio-driver Dummy -s tests/dome.gd` on Linux to record the 3∶1 roof drive and clutch handoff at 24 fps. The test writes a temporary save while the rim is held and checks that reloading restores motor power.
 
-Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the rim, cage and ignition strokes at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the CI stills. On a reverse drag the center of the image should hold still, then move again on the next forward step.
+Run `SUN_FILM=/tmp/sun python3 tools/check_godot.py --timeout 600 --expect "PASS: Sun core" godot --audio-driver Dummy -s tests/sun.gd` to capture the rim, cage and ignition strokes at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the CI stills. On a reverse drag the center of the image should hold still, then move again on the next forward step.
 
 Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 

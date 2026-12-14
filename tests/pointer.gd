@@ -4,6 +4,7 @@ extends Node2D
 var held := false
 
 func show_at(p: Vector2, down: bool):
+	show()
 	position = p
 	held = down
 	queue_redraw()
