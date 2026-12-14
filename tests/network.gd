@@ -71,6 +71,8 @@ func run():
 			contact(core,parts[1],40,teeth)
 			contact(parts[1],parts[2],teeth,38)
 	assert(s.drum_capacity(1,2)==4 and s.drum_capacity(1,1)==9)
+	assert(s.drum_capacity(1,2,false)==8 and s.drum_capacity(1,1,false)==18)
+	assert(s.drive and s.drum_capacity(1,0)==0)
 	assert(s.invest(1,2,2))
 	assert(s.drum_capacity(1,2)==4 and s.drum_capacity(1,1)==9)
 	game._process(4)
@@ -210,12 +212,16 @@ func check_loads():
 							recoveries += 1
 					for region in [1,2,3]:
 						for slot in [1,2]:
-							var trial = s.simulation_copy()
-							var capacity: float = s.drum_capacity(region,slot)
-							assert(trial.fit(region,slot))
-							trial.advance(0.025)
-							assert((trial.speed>0)==(capacity>s.holding(s.jobs[region+3].drag)))
-							checked += 1
+							for shifted in [false,true]:
+								var trial = s.simulation_copy()
+								var gear: bool = not fast if shifted else fast
+								var capacity: float = s.drum_capacity(region,slot,gear)
+								trial.shift(gear)
+								assert(trial.fit(region,slot))
+								assert(is_equal_approx(capacity,trial.drum_capacity(region,slot)))
+								trial.advance(0.025)
+								assert((trial.speed>0)==(capacity>s.holding(s.jobs[region+3].drag)))
+								checked += 1
 	print("Drum forecasts from rest ",checked)
 	assert(recoveries>0)
 	print("Stalled load combinations and views ",recoveries)

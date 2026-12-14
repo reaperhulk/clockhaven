@@ -61,12 +61,87 @@ func cycles(point: Vector2):
 	game.change_zoom(initial/game.zoom,point)
 	check_anchor(world,point)
 
+func click(point: Vector2, down: bool):
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.position = point
+	press.pressed = down
+	press.shift_pressed = down
+	game._input(press)
+
+func key(code: Key):
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	game._input(event)
+
+func check_pan():
+	var center: Vector2 = game.screen_point(game.focus)
+	var ray: Vector3 = game.focus
+	var delta := Vector2(79,45)
+	var old_zoom: float = game.zoom
+	var yaw: float = game.yaw
+	var money: float = game.state.brass
+	var point: Vector2 = game.screen_point(game.island.handle.to_global(game.island.GRIP))
+	var motion := InputEventMouseMotion.new()
+	motion.position = point+delta
+	motion.relative = delta
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	click(point,true)
+	assert(game.panning and not game.winding and not game.placing)
+	game._input(motion)
+	click(motion.position,false)
+	assert(not game.panning and not game.dragging)
+	assert(game.zoom==old_zoom and game.yaw==yaw and game.state.brass==money)
+	check_anchor(ray,center+delta)
+	motion.relative = -delta
+	motion.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	game._input(motion)
+	check_anchor(ray,center)
+	key(KEY_QUESTION)
+	assert(game.controls_open)
+	game._input(motion)
+	key(KEY_SPACE)
+	assert(game.state.brass==money)
+	check_anchor(ray,center)
+	key(KEY_ESCAPE)
+	assert(not game.controls_open)
+	key(KEY_F1)
+	key(KEY_SLASH)
+	assert(not game.controls_open)
+
+func check_pivot():
+	# A thin front surface on top of the real city. Reject the hidden
+	# shape in front and the back face behind the selected point.
+	var point := Vector2(727,422)
+	var pivot: Vector3 = game.camera.project_position(point,22)
+	var part := MeshInstance3D.new()
+	part.mesh = BoxMesh.new()
+	game.island.add_child(part)
+	part.global_transform = Transform3D(game.camera.basis,pivot-game.camera.basis.z*0.5)
+	var hidden := part.duplicate() as MeshInstance3D
+	game.island.add_child(hidden)
+	hidden.position += game.camera.basis.z*2
+	hidden.hide()
+	var money: float = game.state.brass
+	click(point,true)
+	click(point,false)
+	assert(game.focus.distance_to(pivot)<0.001,str(game.focus," expected ",pivot))
+	assert(game.state.brass==money and not game.placing)
+	var center: Vector2 = game.screen_point(game.focus)
+	for i in 16:
+		key(KEY_RIGHT)
+		check_anchor(pivot,center)
+	part.free()
+	hidden.free()
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
 	game._process(0)
+	check_pan()
 	cycles(Vector2(928,467))
 	game.act("ledger")
 	cycles(Vector2(296,512))
@@ -77,6 +152,7 @@ func run():
 	game._process(4)
 	game.act("home")
 	cycles(Vector2(947,317))
+	check_pivot()
 	for region in range(1,6):
 		game.fly_to(region)
 		game.flight.custom_step(7)
@@ -84,5 +160,5 @@ func run():
 		game.focus += Vector3(0.83,0.1,-0.26)
 		game.update_camera()
 		cycles(Vector2(928,467))
-	print("PASS: reversible pinch, trackpad, wheel, keyboard and button zoom, peak drift ",peak," px")
+	print("PASS: pivot, pan, help, reversible pinch, trackpad, wheel, keyboard and button zoom, peak drift ",peak," px")
 	quit()

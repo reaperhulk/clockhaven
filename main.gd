@@ -21,6 +21,9 @@ const REVEAL := 0.4
 var rewinding := 0.0
 var bezel := ColorRect.new()
 var dragging := false
+var panning := false
+var controls_open := false
+var pivot_time := 0.0
 var start := Vector2.ZERO
 var sounds := []
 var lift_audio := preload("res://lift_sound.gd").new()
@@ -268,7 +271,7 @@ func dial_scale_at(travel: float) -> float:
 func tow_mast() -> int:
 	if not state.jobs.has(7): return 0
 	var halfway: float = state.shafts[3]+state.dial_remaining(4)-state.jobs[7].angle*(state.TOW_STOP-state.TOW_START)*0.5
-	return posmod(roundi((yaw+halfway*state.FLEET_RATIO)*3/TAU),3)
+	return posmod(roundi((yaw+halfway*state.dial_ratio(4))*3/TAU),3)
 
 # Choose the key that crosses the front of the tower halfway through
 # this stroke. Its destination stays fixed as the motor turns.
@@ -726,6 +729,7 @@ func haul(p: Vector2):
 		if not state.raising_bell(): play_sound(LATCH)
 
 func abort_drag():
+	panning = false
 	hauling = false
 	if seating>=0: moved = true
 	seating = -1
@@ -1114,6 +1118,12 @@ func drag_crank(p: Vector2):
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
+func pan(delta: Vector2):
+	stop_flight()
+	focus -= (camera.basis.x*delta.x-camera.basis.y*delta.y)*zoom/800.0
+	pivot_time = 0.7
+	update_camera()
+
 func change_zoom(factor: float, point := Vector2(-1,-1)):
 	stop_flight()
 	var old := zoom
@@ -1241,6 +1251,7 @@ func rewind_step(delta: float):
 	hud.tick(delta)
 
 func _process(delta):
+	pivot_time = maxf(0,pivot_time-delta)
 	island.wheel_detail(wheel_density(),island.force_fine)
 	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
 	var next := move_toward(night,goal,delta*0.65)
@@ -1357,6 +1368,9 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0):
 func act(action, hand_fitted := false):
 	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
 		return
+	if controls_open:
+		if action=="close" or action=="controls": controls_open = false
+		return
 	if display.opened:
 		if action is String and action.begins_with("shadow"):
 			display.shadow_quality(int(action.substr(6)))
@@ -1387,6 +1401,10 @@ func act(action, hand_fitted := false):
 			fly_to(index)
 		return
 	match action:
+		"controls":
+			abort_drag()
+			controls_open = true
+			return
 		"display":
 			display.opened = true
 			return
@@ -1522,6 +1540,12 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
+		if not hud.confirm and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
+			act("controls")
+			return
+		if controls_open:
+			if event.keycode==KEY_ESCAPE: act("close")
+			return
 		# Moving the projection mid-stroke would count camera motion as work.
 		if (turning_rim or hauling or seating>=0) and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: return
 		if (turning_rim or hauling) and event.keycode in [KEY_0,KEY_1,KEY_2]: abort_drag()
@@ -1544,6 +1568,11 @@ func _input(event):
 				stop_flight()
 				yaw += PI/8 if event.keycode == KEY_RIGHT else -PI/8
 				update_camera()
+	if controls_open:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			if event.pressed: start = event.position
+			elif hud.target(start)=="close" and hud.target(event.position)=="close": act("close")
+		return
 	if hauling:
 		if event is InputEventMouseMotion: haul(event.position)
 		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
@@ -1573,15 +1602,30 @@ func _input(event):
 	if event is InputEventMouseMotion and (connected_drag or placing):
 		update_drag(event.position)
 		return
-	if event is InputEventMouseMotion and not blocked and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-		stop_flight()
-		focus -= (camera.basis.x*event.relative.x-camera.basis.y*event.relative.y)*zoom/800.0
-		update_camera()
+	if panning:
+		# Latch the modifier at press, even if Shift is released first.
+		if event is InputEventMouseMotion:
+			if moved or event.position.distance_to(start)>=4:
+				pan(event.relative if moved else event.position-start)
+				moved = true
+		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			panning = false
+			if not moved:
+				stop_flight()
+				focus = preload("res://orbit_pick.gd").new().pick(island,camera,event.position)
+				pivot_time = 1.1
+				update_camera()
+		return
+	if event is InputEventMouseMotion and not blocked and not dragging and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		pan(event.relative)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				start = event.position
 				moved = false
+				if event.shift_pressed and not blocked and start.y>105 and start.y<705 and (not ledger or start.x<850):
+					panning = true
+					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):

@@ -134,6 +134,7 @@ func run():
 	game._process(120)
 	assert(s.overloaded() and s.speed==0 and s.phase_index(8)==1)
 	assert(is_inf(s.compare_pairs(5).times.y))
+	assert(game.hud.torque_slot(s,5)==2)
 	await photo("stall")
 	var bridge = game.island.districts.lines[5]
 	var grip: Vector2 = game.screen_point(bridge.ports[0])
@@ -145,6 +146,7 @@ func run():
 	move(socket)
 	game._process(0.5)
 	assert(game.spare_pair==1 and s.couplings[4]==2 and s.shafts[4]==held)
+	assert(game.hud.torque_slot(s,5)==1)
 	await photo("restart-preview")
 	button(socket,false)
 	game._process(0.1)

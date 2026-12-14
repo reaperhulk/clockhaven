@@ -1,6 +1,10 @@
-# Clockhaven 0.11.35 playtest
+# Clockhaven 0.11.36 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Move the orbit pivot.** Open Controls with **?**. Shift-click the pulley above the belt, then orbit around it. Shift-drag across a gear and release Shift before releasing the mouse. Does the view move without winding or buying anything? Press **R** to return.
+
+**Read the Tower load.** At Sunwheel, try Speed and Overdrive with an empty spring before fitting the Windmill. Can you tell whether the Tower will start? Compare the X column with the Reduction row, then check what happens when you shift. If the numbers surprise you, capture the whole screen so the gear pair and spring charge are visible.
 
 **Follow the belt.** Find the copper pinion beneath the belt pulley. Zoom slowly from the overview to where it meets the large gold ring. Do you see a flash, a jump in the teeth or a change in their timing? Try again with 4K shadows.
 

@@ -374,6 +374,16 @@ func run():
 	assert(game.hud.world_hit(crown)=="rewind")
 	if output:
 		await check_pins()
+		for item in ["controls","close"]:
+			var press := InputEventMouseButton.new()
+			press.position = game.hud.hits[item].get_center()
+			press.button_index = MOUSE_BUTTON_LEFT
+			press.pressed = true
+			game._input(press)
+			press.pressed = false
+			game._input(press)
+			assert(game.controls_open==(item=="controls"))
+			if game.controls_open: await capture("controls")
 		game.display.window = root
 		game.act("display")
 		game.hud.queue_redraw()

@@ -151,7 +151,6 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 
 # After the plinth seats, the installed dial can back-drive the
 # local shaft. The Zodiac face can also be seated by hand.
-const FLEET_RATIO := 12.0/72
 const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
 const TOWER_STOP := 0.55
@@ -176,7 +175,7 @@ func dial_ratio(region: int) -> float:
 	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
 	if region==3: return TOWER_RATIO
 	if region==1: return WINDLASS_RATIO
-	if region==4: return FLEET_RATIO
+	if region==4: return absf(drum_step(Train.OUTER_DOCK))
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
@@ -555,13 +554,13 @@ func gravity() -> float:
 
 # Compare a proposed drum against the torque left after other lifts.
 # Subtract the current path before trying either replacement clutch.
-func drum_capacity(region: int, slot: int) -> float:
+func drum_capacity(region: int, slot: int, fast: bool = drive) -> float:
 	if slot==0: return 0.0
 	var others := gravity()
 	var id := region+3
 	if jobs.has(id): others -= holding(jobs[id].drag)*local_ratio(id)
-	var input := maxf(0,motor_torque()-others*ratio(drive))
-	return trains[int(drive)][slot].available(Train.DRUM,input)
+	var input := maxf(0,motor_torque()-others*ratio(fast))
+	return trains[int(fast)][slot].available(Train.DRUM,input)
 
 func overloaded() -> bool:
 	return not jobs.is_empty() and gravity()*ratio(drive)>=motor_torque() and gravity()>0

@@ -718,6 +718,56 @@ func check_windmill(map):
 	assert(poses>=80)
 	print("Windmill | ",poses," seated rotor poses | journal clearance ",bore-sleeve)
 
+# Sweep the entire moving shoulder past the stationary deck and
+# handrail posts, allowing only the thrust contact at the feet.
+func check_carrier(map):
+	var dock: Node3D = map.docks[4]
+	var gear: Node3D = map.drives[4].rim
+	var fleet: Node3D = map.lifts[4][3][0]
+	assert(fleet.get_parent()==gear and fleet.basis==Basis.IDENTITY)
+	var carrier: MeshInstance3D = gear.get_node("TowCarrier")
+	var deck := dock.global_transform.affine_inverse()
+	var points: PackedVector3Array = (deck*carrier.global_transform)*carrier.mesh.get_faces()
+	var base := INF
+	var top := -INF
+	var sections := {}
+	for point in points:
+		base = minf(base,point.y)
+		top = maxf(top,point.y)
+	# Separate the narrow keys, the broad shoulder and the uprights.
+	# Only vertical faces contribute depth to each swept annulus.
+	for i in range(0,points.size(),3):
+		var tri := points.slice(i,i+3)
+		var low := minf(tri[0].y,minf(tri[1].y,tri[2].y))
+		var high := maxf(tri[0].y,maxf(tri[1].y,tri[2].y))
+		if high-low<0.0001: continue
+		var band := Vector2(low,high)
+		var extent := bounds(tri)
+		var prev: Vector2 = sections.get(band,extent)
+		sections[band] = Vector2(minf(extent.x,prev.x),maxf(extent.y,prev.y))
+	assert(sections.size()>=4)
+	assert(absf(base-gear.position.y-map.drives[4].FACE/2)<0.0001)
+	var rail := INF
+	for point in layer_points(fleet):
+		rail = minf(rail,(deck*fleet.global_transform*point).y)
+	assert(absf(top-rail)<0.0001,str(top," rail at ",rail))
+	for part in dock.find_children("*","MeshInstance3D",true,false):
+		if gear.is_ancestor_of(part) or not part.is_visible_in_tree(): continue
+		var faces: PackedVector3Array = (deck*part.global_transform)*part.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var tri := faces.slice(i,i+3)
+			var low := minf(tri[0].y,minf(tri[1].y,tri[2].y))
+			var high := maxf(tri[0].y,maxf(tri[1].y,tri[2].y))
+			if high<base or low>top: continue
+			for band in sections:
+				if high<=band.x+0.0001 or low>=band.y-0.0001: continue
+				var poly := cut(cut(tri,band.y,true),band.x,false)
+				if poly.is_empty(): continue
+				var span := bounds(poly)
+				var envelope: Vector2 = sections[band]
+				assert(span.y<envelope.x or span.x>envelope.y,str("Tow carrier interference ",part.get_path(),poly))
+	print("Tow carrier | ",sections.size()," swept sections from dock gear to balloon rail")
+
 func check_harbor(map):
 	var layers: Array = map.lifts[4]
 	for layer in layers: layer[1].sample(1.0)
@@ -912,6 +962,7 @@ func run():
 		assert(is_finite(margin) and margin>0.03)
 		check_rim(game.island,region)
 		check_dock_drive(map,region)
+	check_carrier(map)
 	print("PASS: bridge shafts, hand rims, windmill sails and tidal paddles clear their surroundings")
 	quit()
 

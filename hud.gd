@@ -46,7 +46,7 @@ func target(p):
 	for id in hits:
 		if hits[id].has_point(p):
 			return id
-	if confirm or game.display.opened or game.tour_time >= 0: return null
+	if confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
 	if p.y < 105 or p.y > 704 or (game.ledger and p.x >= 850): return null
 	for id in pins:
 		if pins[id].has_point(p): return id
@@ -376,6 +376,7 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> R
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
 		var rect := Rect2(center-half,2*half)
 		if game.region==1 and game.dial_ready() and rect.grow(12).has_point(game.dial_mark()): continue
+		if torque_panel().intersects(rect): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect
 	return Rect2()
 
@@ -551,27 +552,69 @@ func stall_warning(s, region: int) -> Array:
 		action = "Drag the active pair to the hub  [0]"
 	return [title,action+(" to restart" if plan.restart else "   •   First step")]
 
+# Compare static loads at the same drum. Running load also includes
+# drag, so it cannot be compared to the breakaway threshold.
+func torque_panel() -> Rect2:
+	var s = game.state
+	var region: int = game.region
+	if not region or s.complete(region): return Rect2()
+	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
+	return Rect2(23,107,301,244 if stages else 127)
+
+func torque_slot(s, region: int) -> int:
+	if game.connected_drag and not game.releasing:
+		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
+		if option: return option
+	return s.ordered_slot if region==s.order else s.couplings[region-1]
+
 func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
-	if spec.size()<3 or (s.jobs.has(id) and not s.changing_load(id)): return
+	var area := torque_panel()
+	panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,EDGE,16)
+	var slot := torque_slot(s,region)
 	var current: int = s.phase_index(id)
-	var progress: float = s.progress(id) if s.assembling(id) else 0.0
-	panel(23,107,301,130,INK,EDGE,16)
-	var low: float = s.drum_capacity(region,1)
-	var high: float = s.drum_capacity(region,2)
-	label(23,222,"Reduction %.1f   •   Overdrive %.1f N·m" % [low,high],14,WHITE,false,301)
-	for j in 2:
-		var tint := MINT if j==current else FAINT
-		var required: float = s.holding(spec[1+2*j])
-		var weight := "Needs %.1f N·m" % required if required else "Light lift"
-		if required>0 and high<=required and j>=current: tint = GOLD
-		var y := 136+43*j
-		label(43,y,str(j+1)+"   "+spec[4+j],16,tint)
-		label(185,y,"Done" if j<current else weight,14,tint,false,131)
-		draw_rect(Rect2(43,y+10,260,4),EDGE)
-		var fraction := inverse_lerp(0.0,spec[2],progress) if j==0 else inverse_lerp(spec[2],1.0,progress)
-		draw_rect(Rect2(43,y+10,260*clampf(fraction,0,1),4),MINT)
+	var required: float = s.holding(spec[1+2*current])
+	if spec.size()>2:
+		var available: float = s.drum_capacity(region,slot)
+		var tint := MINT if available>required else CORAL
+		var status := "Enough torque" if available>required else "Too little torque"
+		var caption := "Available to start"
+		if not slot:
+			status = "Clutch open" if s.jobs.has(id) else "Choose a pair"
+			tint = FAINT
+		elif game.connected_drag and not game.releasing:
+			caption = "If fitted"
+		elif s.order==region:
+			caption = "Planned torque"
+		label(41,134,spec[4+current],18,WHITE)
+		label(174,134,status,15,tint,false,141)
+		label(41,157,caption,14,FAINT)
+		label(198,157,"Needed",14,FAINT)
+		label(41,181,"%.1f N·m" % available,21,tint)
+		label(198,181,"%.1f N·m" % required if required else "Light lift",21,WHITE)
+		var progress: float = s.progress(id) if s.assembling(id) else 0.0
+		var split: float = spec[2]
+		var fraction := inverse_lerp(0,split,progress) if current==0 else inverse_lerp(split,1,progress)
+		draw_rect(Rect2(41,191,265,4),EDGE)
+		draw_rect(Rect2(41,191,265*clampf(fraction,0,1),4),MINT)
+		var next: float = s.holding(spec[3])
+		var load := "%.1f N·m" % next if next else "light lift"
+		var warn := not current and slot>0 and available<=next and next>0
+		label(41,216,"Next   "+spec[5]+"   ·   "+load if not current else spec[4]+" complete",14,GOLD if warn else FAINT)
+	var top := area.end.y-106
+	label(41,top,"Torque (N·m)",14,FAINT)
+	label(157,top,"Now",14,WHITE,false,54)
+	label(213,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)
+	for i in 2:
+		var y := top+25+i*26
+		var active := slot==i+1
+		if active: panel(34,y-18,279,24,PANEL,EDGE,6)
+		label(41,y,PAIRS[i],15,WHITE if active else FAINT)
+		for shift in 2:
+			var capacity: float = s.drum_capacity(region,i+1,not s.drive if shift else s.drive)
+			label(235 if shift else 157,y,"%.1f"%capacity,15,MINT if capacity>required else CORAL,false,54)
+	label(23,top+88,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
@@ -632,6 +675,7 @@ func notice_area() -> Rect2:
 		var area := Rect2(pos,Vector2(410,40))
 		var margin := area.grow(6)
 		if socket_area.has_area() and margin.intersects(socket_area): continue
+		if torque_panel().intersects(margin): continue
 		if airship.has_area() and margin.intersects(airship): continue
 		if pins.values().any(func(rect): return margin.intersects(rect)): continue
 		return area
@@ -701,10 +745,11 @@ func world():
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
 	if not s.starting(): gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
-	for i in 3:
-		var x := 901+119*i
-		panel(x,37,112,46,INK,EDGE,18,["ledger","tour","display"][i])
-		label(x,66,["Book  [Tab]","Tour  [T]","Display"][i],16,WHITE,false,112)
+	for i in 4:
+		var x: int = [874,976,1056,1171][i]
+		var width: int = [96,74,109,86][i]
+		panel(x,37,width,46,INK,EDGE,16,["ledger","tour","controls","display"][i])
+		label(x,66,["Book [Tab]","Tour [T]","Controls [?]","Display"][i],15,WHITE,false,width)
 	if s.starting() and s.brass==0 and not game.winding and not game.inspecting:
 		crank_guide()
 	socket_area = Rect2()
@@ -792,8 +837,7 @@ func world():
 		var rpm: float = s.lift_rpm(id)
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
-		var torque: float = s.lift_torque(id)
-		goal = "%s   •   Live %.1f rpm   •   %.1f N·m" % [job_status(id),rpm,torque]
+		goal = "%s   •   Drum speed %.1f rpm" % [job_status(id),rpm] if id>=4 else "%s   •   %.1f rpm   •   Load %.1f N·m" % [job_status(id),rpm,s.lift_torque(id)]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		var hand: float = s.roof_share(id)
@@ -1000,7 +1044,7 @@ func world():
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
 		if game.winding_hub:
 			help = "Spring full" if not s.accepts_wind() else "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
-	elif game.inspecting: help = "Tap the copper gear to shift   •   Right-drag to pan"
+	elif game.inspecting: help = "Tap copper to shift   •   Shift + drag to pan"
 	if s.overloaded():
 		var warning := stall_warning(s,game.region)
 		goal = warning[0]
@@ -1029,6 +1073,9 @@ func world():
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"
+	if game.panning or (game.dragging and game.moved and not game.winding and not game.placing and not game.connected_drag):
+		goal = "Shift + click to set the orbit pivot"
+		help = "Shift + drag or right-drag to pan   •   R to reset"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
 	var options := [1,2]
@@ -1069,6 +1116,52 @@ func branch_status(i: int) -> String:
 func job_status(id: int) -> String:
 	var s = game.state
 	return "%s   %d%%" % [s.job_name(id),floori(s.progress(id)*100+0.000001)]
+
+func control_section(x: int, y: int, title: String, rows: Array):
+	label(x,y,title,24,GOLD,true)
+	draw_line(Vector2(x,y+12),Vector2(x+450,y+12),EDGE)
+	for i in rows.size():
+		var line := y+42+i*33
+		label(x,line,rows[i][0],16,MINT)
+		label(x+178,line,rows[i][1],16,WHITE)
+
+func controls_menu():
+	hits.clear()
+	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
+	panel(113,62,1054,676,INK,EDGE,24)
+	label(155,121,"Controls",38,WHITE,true)
+	label(825,117,"?   or   F1   to toggle",16,FAINT,false,210)
+	panel(1041,87,86,44,PANEL,EDGE,13,"close")
+	label(1041,115,"Esc   ×",17,WHITE,false,86)
+	control_section(155,175,"Camera",[
+		["Drag empty space","Orbit around the pivot"],
+		["Shift + click","Set the pivot on a part"],
+		["Shift + drag","Pan the view"],
+		["Right-drag","Pan with a mouse"],
+		["Scroll or pinch","Zoom at the pointer"],
+		["R   /   Overview","Return to the whole city"]])
+	control_section(670,175,"Wind and build",[
+		["Crank clockwise","Wind the spring"],
+		["Space","Wind one click"],
+		["Drag a loose gear","Fit it into a socket"],
+		["Drag from the drive","Build or upgrade a workshop"],
+		["Turn a marked wheel","Help a lift by hand"],
+		["Tab   /   Book","See upgrades and production"]])
+	control_section(155,443,"Transmission",[
+		["X","Switch Torque and Speed"],
+		["G","Inspect the gearbox"],
+		["1   /   Reduction","More torque at the drum"],
+		["2   /   Overdrive","More speed under light load"],
+		["0","Open the district clutch"]])
+	control_section(670,443,"View and display",[
+		["T","Tour the kingdom"],
+		["←   /   →","Rotate the view"],
+		["+   /   −","Zoom around the pivot"],
+		["P   /   F3","Show frame times"],
+		["F11","Toggle fullscreen"]])
+	panel(147,646,986,67,PANEL,EDGE,12)
+	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
+	label(147,698,"Drag a gear pair to the bridge hub to fit it. Drag the fitted pair back to the hub to disconnect.",16,MINT,false,986)
 
 func display_menu():
 	hits.clear()
@@ -1180,7 +1273,14 @@ func _draw():
 				draw_dashed_line(grip-Vector2(0,18),stop,MINT,2,5,true,true)
 				for side in [-1,1]:
 					draw_line(stop,stop+Vector2(side*6,6),MINT,2,true)
-	if game.display.opened:
+	if game.pivot_time>0 or game.panning:
+		var center: Vector2 = game.screen_point(game.focus)
+		for width in [4,2]:
+			draw_circle(center,9,INK if width==4 else MINT,false,width,true)
+		draw_circle(center,2,WHITE)
+	if game.controls_open:
+		controls_menu()
+	elif game.display.opened:
 		display_menu()
 	if confirm:
 		hits.clear()
@@ -1202,6 +1302,7 @@ func _draw():
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
+	if game.panning: cursor = Input.CURSOR_MOVE
 	Input.set_default_cursor_shape(cursor)
 
 func book(s):
@@ -1219,7 +1320,7 @@ func book(s):
 	label(697,64,"Sound off" if s.muted else "Sound on",16,FAINT,false,126)
 	panel(45,715,116,42,INK,EDGE,21,"home")
 	label(45,742,"Recenter",16,WHITE,false,116)
-	label(183,742,"Drag to orbit   •   Scroll to zoom",16,WHITE)
+	label(183,742,"Drag to orbit   •   Shift + drag to pan",16,WHITE)
 	label(496,742,s.next_goal(),15,GOLD,false,338)
 	if timer > 0:
 		panel(238,121,384,43,INK,GOLD,21)
@@ -1269,11 +1370,12 @@ func book(s):
 		else:
 			label(1107,y+43,"MAX" if full else "Locked",15,FAINT,false,110)
 	label(878,648,"Gearbox",25,WHITE,true)
-	label(987,646,"%.1f rpm    %.2f N·m" % [s.speed*s.ratio(s.drive)*60/TAU,s.torque()],16,GOLD,false,247)
+	label(987,646,"%.1f rpm    Load %.1f N·m" % [s.speed*s.ratio(s.drive)*60/TAU,s.torque()],16,GOLD,false,247)
 	for i in 2:
 		var selected: bool = s.drive == bool(i)
 		var x := 878+i*183
-		panel(x,659,172,68,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
+		panel(x,659,172,81,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
 		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
-		label(x,713,"%.2f / sec" % s.forecast(bool(i)),16,WHITE,false,172)
-	label(877,753,"Steady rates   •   X to shift",15,FAINT,false,356)
+		label(x,709,"%.1f N·m to start" % (s.motor_torque()/s.ratio(bool(i))),15,WHITE,false,172)
+		label(x,730,"%.2f brass/sec" % s.forecast(bool(i)),14,GOLD,false,172)
+	label(877,762,"Speed halves starting torque   •   X to shift",15,FAINT,false,356)

@@ -39,6 +39,7 @@ func build(map, dock: Node3D, region: int):
 	c.mount_race(rim,"inner" if inner else "outer",unit,cast_rim.bind(c))
 	# A thrust lip carries the narrow land below the roots. Its edge
 	# stops short of the pinion tip even with polygonal bore facets.
+	if region==4: tow_carrier(c)
 	var seat := Metal.new(true)
 	var bore := pitch-3.65*unit
 	var base := 1.86 if inner else 1.78
@@ -73,3 +74,21 @@ func cast_rim(detail: int, c) -> ArrayMesh:
 	ring.rim(pitch,teeth,FACE,c.BRASS,true,detail)
 	ring.bar(0,pitch-3.5*unit,pitch-2.6*unit,0.14,FACE/2+0.004,0.008,Color("62fafa"))
 	return ring.bake()
+
+# The thrust race below the gear carries the whole assembly. Stand
+# the lower keys on the narrow land between the bore and tooth roots.
+# The outside of the rotating shoulder runs under the fixed handrail.
+func tow_carrier(c):
+	var m := Metal.new(true)
+	var lift := -OUTER_Y
+	var base := OUTER_Y+FACE/2
+	for i in 24:
+		var a := TAU*(i+0.5)/24
+		m.bar(a,2.51,2.53,0.136,lift+(base-0.285)/2,-0.285-base,c.BRASS)
+	m.ring(2.365,2.625,lift-0.265,0.04,c.EDGE,72)
+	for i in 24:
+		var a := TAU*(i+0.5)/24
+		m.bar(a,2.39,2.49,0.102,lift-0.1075,0.275,c.COPPER)
+		m.bar(a,2.49,2.504,0.046,lift-0.1075,0.185,Color("62fafa") if i%8==0 else c.EDGE)
+	m.ring(2.37,2.5,lift+0.0575,0.055,c.BRASS,72)
+	m.attach(rim,c.metal).name = "TowCarrier"

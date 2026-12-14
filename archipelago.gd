@@ -278,7 +278,7 @@ func bearing_track(dock,region: int):
 	var track := Metal.new(true)
 	track.ring(radius-0.09,radius+0.035,0.205,0.066,Color(city.BRONZE),72)
 	track.ring(radius-0.06,radius+0.015,0.243,0.012,city.EDGE,72)
-	var foot := 0.045 if region<=2 else -0.135
+	var foot := 0.045 if region<=2 else (-0.245 if region==4 else -0.135)
 	# Leave an open bay for both incoming shafts below the track.
 	var facing := atan2(-dock.position.x,-dock.position.z)
 	for j in range(2,15):
@@ -322,10 +322,10 @@ func prepare():
 		docks[region] = dock
 		bearing_track(dock,region)
 		lifts[region] = []
-		if region <= 2: platform(dock,-1 if region == 1 else 1,region)
-		else: outer.build(self,dock,region)
 		drives[region] = preload("res://dock_drive.gd").new()
 		drives[region].build(self,dock,region)
+		if region <= 2: platform(dock,-1 if region == 1 else 1,region)
+		else: outer.build(self,dock,region)
 		# A keyed central wheel and three pinions are visible inside
 		# the first ring of houses. They retract before the tower rises.
 		var hub = joint(dock,UP*0.24)

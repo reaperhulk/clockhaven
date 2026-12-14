@@ -22,11 +22,12 @@ func build(map, dock, region):
 		if region!=5 and tier[0]>-0.7: continue
 		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
 	if region!=5: drive_well(map,dock,region,paint)
-	var rim := Metal.new(true)
-	rim.ring(2.34,2.42,0.0425,0.045,c.EDGE,96)
-	for i in 72:
-		rim.bar(i*TAU/72,2.418,2.54,0.054,0.046,0.052,c.EDGE)
-	rim.attach(dock,c.metal)
+	if region!=4:
+		var rim := Metal.new(true)
+		rim.ring(2.34,2.42,0.0425,0.045,c.EDGE,96)
+		for i in 72:
+			rim.bar(i*TAU/72,2.418,2.54,0.054,0.046,0.052,c.EDGE)
+		rim.attach(dock,c.metal)
 	for i in 24:
 		var p = c.ring_point(i*TAU/24,2.09,-0.82)
 		c.drum(dock,p,0.071,0.45,GOLD,-1,6)
@@ -49,14 +50,15 @@ func drive_well(map,dock,region: int,paint: String):
 	else:
 		seat.ring(0,1.32,-0.78,0.32,Color(NIGHT),48)
 		seat.ring(0,1.345,-0.6,0.04,Color(paint),48)
+		var shell := 2.34 if region==4 else 2.58
 		for j in 48:
 			var a := TAU*j/48
 			var b := TAU*(j+1)/48
-			seat.quad(c.ring_point(a,2.58,-0.245),c.ring_point(b,2.58,-0.245),
+			seat.quad(c.ring_point(a,shell,-0.245),c.ring_point(b,shell,-0.245),
 				c.ring_point(b,1.32,-0.94),c.ring_point(a,1.32,-0.94),Color(NIGHT))
 		seat.ring(BORE,1.395,-0.4125,0.335,Color(NIGHT),32)
-		seat.ring(BORE,2.62,-0.19,0.11,Color(GOLD),32)
-		seat.ring(BORE,2.56,-0.0575,0.155,Color(paint),32)
+		seat.ring(BORE,2.34 if region==4 else 2.62,-0.19,0.11,Color(GOLD),32)
+		seat.ring(BORE,2.32 if region==4 else 2.56,-0.0575,0.155,Color(paint),32)
 		seat.ring(BORE,2.28,0.0525,0.065,Color(NIGHT),32)
 	if region==3: seat.ring(BORE,1.36,0.089,0.008,c.BRASS,32)
 	var jack = map.joint(dock,-UP*0.58)
@@ -393,10 +395,13 @@ func harbor(map,dock):
 	for i in 3:
 		var berth = map.operation(silk,0,c.ring_point(PI/3+TAU*i/3,1.74,BERTH),Vector3.ZERO,0.15+i*0.15,0.7+i*0.15)
 		moored(map,berth,"c35a31",0.61)
-	var fleet = map.tier(dock,4)
+	# Key the rail to the dock gear. The rail and all three tow rods
+	# inherit one transform even when the hand back-drives the drum.
+	var gear: Node3D = map.drives[4].rim
+	var fleet = map.tier(gear,4)
+	fleet.position.y = -gear.position.y
 	# A rotating rail carries three telescoping rods. Each basket
 	# inflates from the top of its own rod after the heavy stroke.
-	map.spinners.append([fleet,UP,-State.FLEET_RATIO,map.branch])
 	var track = map.operation(fleet,0,UP*0.085,Vector3(1,0,1),0,0.2)
 	var rail := Metal.new(true)
 	rail.ring(2.36,2.50,0.032,0.064,c.BRASS,72)
