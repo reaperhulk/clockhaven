@@ -4,6 +4,8 @@ var rotor: Node3D
 var gears := []
 var dock: Node3D
 var upper_tips := {}
+var parked := {}
+var samples := Vector2i.ZERO
 
 var film := OS.get_environment("TIDAL_FILM")
 var running_only := "--running-only" in OS.get_cmdline_user_args()
@@ -12,8 +14,8 @@ var trace: FileAccess
 
 # Project two pitch circles onto the near faces. Output uses logical
 # screen coordinates so the optical check can sample any 16:10 capture.
-func start_trace():
-	trace = FileAccess.open(film.path_join("gears.csv"),FileAccess.WRITE)
+func start_trace(filename: String):
+	trace = FileAccess.open(film.path_join(filename),FileAccess.WRITE)
 	assert(trace)
 	for gear in gears:
 		var local := dock.to_local(gear.global_position)
@@ -51,17 +53,64 @@ func inspect(layer: Node3D):
 		var center := dock.to_local(gear.global_position)
 		var side := signf(center.x)
 		assert(tips.has(side))
-		assert(is_equal_approx(absf(center.x),2.24) and is_zero_approx(center.z))
-		if center.y<1.5: assert(center.distance_to(tips[side])<0.0001)
-		else: assert(center.distance_to(upper_tips[side])<0.0001)
+		var face: Vector3 = gear.get_child(0).global_basis.y.normalized()
+		assert(face.dot(dock.global_basis.x.normalized())*side>0.999)
+		assert(is_zero_approx(center.z))
+		if center.y>1.5:
+			assert(center.distance_to(upper_tips[side])<0.0001)
+			continue
+		assert(absf(tips[side].y-center.y)<0.0001)
+		assert(absf(center.x)>=2.0143 and absf(center.x)<=absf(tips[side].x)+0.0001)
+		# The journal carries the pinion while it slides out. Measure
+		# actual face contact, independently of the cam's timing.
+		var gap: float = absf(tips[side].x-center.x)-0.075-0.0378
+		if gap<=0.0001:
+			var axis := dock.to_local(gear.to_global(Vector3.BACK))-center
+			assert(is_equal_approx(axis.length(),1.0))
+			assert(absf(upper_tips[side].y-center.y-1.08)<0.0001)
 
 func motion():
 	var shaft: float = game.state.shafts[2]
 	assert(absf(wrapf(rotor.rotation.y+shaft/2,-PI,PI))<0.0001)
 	for gear in gears:
 		var upper: bool = dock.to_local(gear.global_position).y>1.5
+		if not upper and game.state.projects[2]==3 and game.state.jobs.has(6):
+			var x := absf(dock.to_local(gear.global_position).x)
+			if x<2.24-0.075-0.0378:
+				if not parked.has(gear): parked[gear] = gear.rotation.y
+				assert(absf(angle_difference(parked[gear],gear.rotation.y))<0.0001)
+				samples.x += 1
+				continue
+			samples.y += 1
 		var angle: float = -shaft/2 if upper else shaft+game.island.mesh_phase(-PI/2,0,24,12)
 		assert(absf(wrapf(gear.rotation.y-angle,-PI,PI))<0.0001)
+
+# Sample either side of the axial contact independently of the
+# playback frame rate. A parked tooth must enter its gap without a snap.
+func check_engagement(layer: Node3D):
+	var s = game.state
+	var job: Dictionary = s.jobs[6]
+	var before: float = s.shafts[2]
+	var left: float = job.left
+	for fraction in [0.6,0.8499,0.85,0.8501,0.99]:
+		job.left = job.angle*(1.0-fraction)
+		s.shafts[2] = before+left-job.left
+		game._process(0)
+		inspect(layer)
+		motion()
+		if fraction<0.85:
+			game.island.tick(0,s,0.25)
+			for follower in parked:
+				assert(absf(angle_difference(parked[follower],follower.rotation.y))<0.00001)
+			game.island.tick(0,s)
+		for follower in parked:
+			var change := angle_difference(parked[follower],follower.rotation.y)
+			if fraction<=0.85: assert(absf(change)<0.00001)
+			elif fraction<0.851: assert(absf(change-0.0001*job.angle)<0.00001)
+	job.left = left
+	s.shafts[2] = before
+	game._process(0)
+	samples = Vector2i.ZERO
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -123,6 +172,7 @@ func run():
 	settle()
 	drag(line.origin,line.ports[0])
 	assert(s.jobs.has(6))
+	check_engagement(coupling[0])
 	for i in 101:
 		coupling[1].sample(i*0.01)
 		inspect(coupling[0])
@@ -136,12 +186,24 @@ func run():
 		game.yaw = 1.64
 		game.pitch = 0.34
 		game.update_camera()
+	var waiting := running_only and "--engagement" in OS.get_cmdline_user_args()
 	for i in 240:
 		game._process(0.25)
 		motion()
 		await capture_coupling()
 		if s.complete(3): break
-	if film: start_trace()
+		if film and waiting and s.progress(6)>=0.70:
+			start_trace("waiting.csv")
+			for j in 24:
+				game._process(1.0/24)
+				motion()
+				assert(s.progress(6)<0.85)
+				trace.store_csv_line(PackedStringArray([frame,s.shafts[2]]))
+				await capture_coupling()
+			trace.close()
+			trace = null
+			waiting = false
+	if film: start_trace("gears.csv")
 	for i in 36:
 		game._process(1.0/24)
 		motion()
@@ -149,5 +211,7 @@ func run():
 		await capture_coupling()
 	if film: trace.close()
 	assert(s.complete(3))
+	assert(parked.size()==2 and samples.x>20 and samples.y>2)
+	print("Follower samples before and after contact ",samples)
 	print("PASS: Tidal rim, 2:1 paddle reduction and both supported gear pairs at 101 coupling poses")
 	quit()

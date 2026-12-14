@@ -26,12 +26,16 @@ def rpm(angle):
     return np.polyfit(np.arange(len(angle)) / 24, angle, 1)[0] * 30 / np.pi
 
 
-def check(folder):
-    with (folder / "gears.csv").open() as trace:
+def check(folder, waiting=False):
+    name = "waiting.csv" if waiting else "gears.csv"
+    count = 24 if waiting else 36
+    with (folder / name).open() as trace:
         circles = np.loadtxt(trace, delimiter=",", max_rows=2)
         samples = np.loadtxt(trace, delimiter=",")
-    if samples.shape != (36, 2) or not np.all(np.diff(samples[:, 0]) == 1):
-        sys.exit("Expected 36 consecutive running frames")
+    if samples.shape != (count, 2) or not np.all(np.diff(samples[:, 0]) == 1):
+        sys.exit(f"Expected {count} consecutive frames in {name}")
+    if not np.all(np.diff(samples[:, 1]) > 0):
+        sys.exit("The shaft must turn during the measurement")
     if sorted(circles[:, 0]) != [12, 24]:
         sys.exit("Missing one of the two pitch circles")
     images = np.stack([np.array(Image.open(folder / f"{int(i):03}.jpg"))
@@ -41,15 +45,22 @@ def check(folder):
     for circle in circles:
         teeth = int(circle[0])
         actual = track(images, circle)
-        expected = samples[:, 1] * (-.5 if teeth == 24 else 1)
+        ratio = -.5 if teeth == 24 else (0 if waiting else 1)
+        expected = samples[:, 1] * ratio
         residual = actual - expected
         peak = np.max(np.abs(np.degrees(residual - residual.mean())))
         print(f"{teeth} teeth | measured {rpm(actual):.2f} RPM | "
               f"predicted {rpm(expected):.2f} RPM | peak travel error {peak:.2f}°")
         if not (peak < 3 and abs(rpm(actual) - rpm(expected)) < .35):
             sys.exit("Gear speed inconsistent with shaft or tracking failed")
-    print("PASS: both rendered gears follow the 2:1 reduction")
+    if waiting:
+        print("PASS: pinion stays parked while paddle gear turns")
+    else:
+        print("PASS: both rendered gears follow the 2:1 reduction")
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]))
+    folder = Path(sys.argv[1])
+    if "--engagement" in sys.argv[2:]:
+        check(folder, waiting=True)
+    check(folder)

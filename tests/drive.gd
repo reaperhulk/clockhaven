@@ -29,8 +29,34 @@ func check_rim(n: int, involute: bool, detail := Detail.FULL):
 	for edge in edges:
 		assert(edges.has([edge[1],edge[0]]),"Open rim at "+str(edge))
 
+# Even an inscribed chord on a compact clock casting must cover
+# the bore. Only the buried wall can disappear in the shipping mesh.
+func check_seat(n: int, detail: int, segments: int):
+	var apothem := (n-3.5)*cos(PI/segments)
+	var m := Metal.new()
+	m.rim(n,n,0.15,Color.WHITE,true,detail,apothem)
+	var bore_vertices := 0
+	for point in m.vertices:
+		var r := point.slide(Vector3.UP).length()
+		if r>n-2.51: continue
+		assert(r<apothem and r>(n-3.5)*0.9)
+		bore_vertices += 1
+	assert(bore_vertices>=4*n)
+	assert(m.indices.size()==3*n*(4+4*strips(n,detail)))
+
 func _initialize():
-	for n in [12,15,16,18,20,24,28,32,36,38,40,48,52,72,144]:
+	var train = State.Train.build(false,1)
+	var drum: float = train.speeds[State.Train.DRUM]
+	assert(drum!=0 and train.speeds[State.Train.TIDE_PIN]==drum)
+	assert(train.speeds[State.Train.PADDLES]==-drum/2)
+	train.clutch(State.Train.TIDE_CRANK,false)
+	assert(train.speeds[State.Train.TIDE_PIN]==0 and train.speeds[State.Train.DRUM]==drum)
+	train.clutch(State.Train.TIDE_CRANK,true)
+	assert(train.speeds[State.Train.TIDE_PIN]==drum)
+	for n in [12,15,16,18,20,24,28,32,36,38,40,48,52,60,64,72,144]:
+		check_seat(n,Detail.FULL,n*2)
+		check_seat(n,Detail.DISTANT,mini(n*2,32))
+		if n in [12,36,48]: check_seat(n,Detail.DIAL,14)
 		check_rim(n,true)
 		check_rim(n,true,Detail.DISTANT)
 		if n in [12,36,48]: check_rim(n,true,Detail.DIAL)
@@ -38,7 +64,7 @@ func _initialize():
 		check_rim(n,false)
 	# For each external mesh a tooth center must meet a gap, even when
 	# direction changes and the line of centers is oblique.
-	for teeth in State.PAIRS + State.LOCAL + [Vector2i(12,24),Vector2i(16,24),Vector2i(144,18),Vector2i(32,12),Vector2i(18,40),Vector2i(40,15),Vector2i(15,38),Vector2i(40,12),Vector2i(12,38),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(16,20),Vector2i(12,18),Vector2i(12,52),Vector2i(12,72),Vector2i(12,36),Vector2i(12,48)]:
+	for teeth in State.PAIRS + State.LOCAL + [Vector2i(12,24),Vector2i(16,24),Vector2i(144,18),Vector2i(32,12),Vector2i(12,64),Vector2i(12,60),Vector2i(18,40),Vector2i(40,15),Vector2i(15,38),Vector2i(40,12),Vector2i(12,38),Vector2i(28,14), Vector2i(28,16), Vector2i(16,16),Vector2i(16,20),Vector2i(12,18),Vector2i(12,52),Vector2i(12,72),Vector2i(12,36),Vector2i(12,48)]:
 		# The small wheel crosses its pixel threshold first. Test
 		# independent detail levels on either side of every mesh.
 		for a in [Detail.FULL,Detail.DISTANT]:

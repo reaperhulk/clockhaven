@@ -256,14 +256,14 @@ Run `PADDLE_FILM=/tmp/paddle godot --audio-driver Dummy -s tests/paddle.gd` to r
 
 Run `CAPTURE_DIR=/tmp/bridge godot --audio-driver Dummy --script tests/bridge_motion.gd` for an eight-second close-up of the Sunwheel bridge at 30 fps. The copper pair drives for three seconds. Both clutches open for 1.5 seconds, then the brass pair takes over. CI runs the same sequence headless and compares the gear angles and return shafts with the motor on every frame.
 
-Run `TIDAL_FILM=/tmp/tide godot --audio-driver Dummy -s tests/tidal.gd` to inspect the two input shafts extending from the forks. The test checks the axle tips, 101 coupling poses, hand takeover and the counter-rotating 12- and 24-tooth gears. At 24 fps the lift plays at 6× and the last 36 frames show running speed.
+Run `TIDAL_FILM=/tmp/tide godot --audio-driver Dummy -s tests/tidal.gd` to inspect the two input shafts extending from the forks. The 24-tooth paddle gear turns with the axle. Its 12-tooth follower waits inboard until the tooth faces overlap at 85% of the coupling stroke. The test checks the axle tips, 101 coupling poses, hand takeover and angular continuity on both sides of engagement. At 24 fps the lift plays at 6× and the last 36 frames show running speed.
 
-To measure the two gears directly from the teeth in those last frames, use NumPy and Pillow. The tracker measures angular travel independently at each pitch circle. It checks the direction and speed against the district shaft. Use a 16∶10 window and a fresh folder. Omit `--running-only` to record the lift too.
+To measure the two gears directly from the teeth in those last frames, use NumPy and Pillow. The tracker measures angular travel independently at each pitch circle. It checks the direction and speed against the district shaft. Use a 16∶10 window and a fresh folder. With `--engagement`, the tracker also checks 24 frames of the parked pinion while the upper gear turns. Omit both flags to record the lift too.
 
 ```sh
 export TIDAL_FILM="$(mktemp -d)"
-python3 tools/check_godot.py --expect 'PASS:' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only
-python3 tools/check_tidal.py "$TIDAL_FILM"
+python3 tools/check_godot.py --expect 'PASS:' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
+python3 tools/check_tidal.py "$TIDAL_FILM" --engagement
 ```
 
 To check the workshop drive through a shift, record 84 frames from the Brassworks side. This check measures the four enamel marks on the central wheel, idler and roof pair. It requires NumPy and Pillow. The foundation ring is partly hidden behind the workshop. The mechanical test in `tests/network.gd` checks its mesh directly.

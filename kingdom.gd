@@ -153,7 +153,7 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 # local shaft. The Zodiac face can also be seated by hand.
 const FLEET_RATIO := 12.0/72
 const TOW_START := 0.35
-const TOWER_RATIO := 12.0/24.0
+const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
 const TOWER_STOP := 0.55
 const TOW_STOP := 0.60
 const VIADUCT_START := 0.40
@@ -202,7 +202,7 @@ func turn_dial(radians: float, region := 2) -> float:
 
 # Seat the journal first. Each paddle radian back-drives two input
 # radians before the coupling reaches its halfway detent.
-const PADDLE_RATIO := 12.0/24.0
+const PADDLE_RATIO := TOWER_RATIO
 
 const GATE_STOP := 0.60
 

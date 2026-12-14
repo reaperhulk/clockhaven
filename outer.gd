@@ -75,6 +75,11 @@ func drive_well(map,dock,region: int,paint: String):
 	seat.attach(dock,c.metal)
 
 const TIDE_AXIS := 0.55
+const TIDE_TEETH := Train.TIDE_PAIR.y
+const COUPLING_PITCH := 0.03
+const AXLE_TIP := 2.24
+const SLIDE_START := 0.70
+const MESH_START := (1.0+SLIDE_START)/2
 const CRANK_FACE := TIDE_AXIS+0.33
 const CRANK_ARM := 0.302
 const CRANK_Z := 1.64
@@ -116,12 +121,12 @@ func lift_towers(map,dock):
 			c.drum(stand,UP*(h-0.028),0.156,0.056,GOLD,-1,16)
 			var idler := absi(i)==1
 			var offset: Vector3 = bearing-driver
-			var phase: float = c.mesh_phase(atan2(offset.x,offset.z),0,24,24) if idler else 0.0
+			var phase: float = c.mesh_phase(atan2(offset.x,offset.z),0,TIDE_TEETH,TIDE_TEETH) if idler else 0.0
 			# Raise the axle from the top of its journal. Scaling about
 			# the final wheel center would leave a gap on the first frame.
 			var axis := bearing+UP*(TIDE_AXIS-journal)
-			var ratio := State.TOWER_RATIO if idler else -State.TOWER_RATIO
-			var wheel = c.gear(train,axis,radius,24,false,ratio,phase,c.COPPER if idler else c.BRASS,true)
+			var ratio := State.drum_step(Train.TIDE_CRANK+absi(i))
+			var wheel = c.gear(train,axis,radius,TIDE_TEETH,false,ratio,phase,c.COPPER if idler else c.BRASS,true)
 			wheel.name = "Tide_%d_%d"%[row,i]
 			c.gears.back().append(2)
 			if i==0:
@@ -211,7 +216,7 @@ func forge(map,dock):
 		c.drum(axle,-UP*side*0.39,0.18,0.14,NIGHT)
 	var drum = map.operation(stage,1,UP*1.99,Vector3(0,1,0))
 	drum.rotation.z = PI/2
-	var rotor = map.spin(drum,Vector3.ZERO,UP,-State.PADDLE_RATIO)
+	var rotor = map.spin(drum,Vector3.ZERO,UP,State.drum_step(Train.PADDLES))
 	rotor.name = "Paddles"
 	for side in [-1,1]:
 		var rim := Metal.new()
@@ -239,19 +244,28 @@ func forge(map,dock):
 		var journal = map.operation(coupling,0,Vector3(side*1.51,0.91,0),Vector3(1,0,1),0.0,0.35)
 		journal.rotation.z = PI/2
 		c.drum(journal,-UP*side*0.365,0.093,0.73,GOLD)
-		c.drum(journal,-UP*side*0.21,0.155,0.27,NIGHT)
-		c.drum(journal,-UP*side*0.35,0.162,0.06,GOLD)
-		c.drum(journal,-UP*side*0.52,0.11,0.055,BLUE)
-		var phase: float = c.mesh_phase(-PI/2,0,24,12)
+		c.drum(journal,-UP*side*0.19,0.155,0.23,NIGHT)
+		c.drum(journal,-UP*side*0.31,0.162,0.06,GOLD)
+		c.drum(journal,-UP*side*0.371,0.11,0.055,BLUE)
+		# Build the follower inboard, parked clear of the running gear.
+		# Halfway through the slide the two tooth faces first overlap.
+		var pair := Train.TIDE_PAIR
+		var travel: float = c.gear_height(pair.x*COUPLING_PITCH)+c.gear_height(pair.y*COUPLING_PITCH)
 		for lower in [false,true]:
-			var origin := Vector3(side*2.24,0.91 if lower else 1.99,0)
-			var carrier = map.operation(coupling,0,origin,Vector3(0,1,0),0.35,1.0)
+			var origin := Vector3(side*AXLE_TIP,0.91 if lower else 1.99,0)
+			var shift: Vector3 = Vector3.RIGHT*side*travel if lower else Vector3.ZERO
+			var carrier = map.operation(coupling,0,origin-shift,Vector3(0,1,0),0.35,SLIDE_START)
 			carrier.rotation.z = PI/2
-			if lower:
-				c.gear(carrier,Vector3.ZERO,0.36,12,false,1.0,phase,c.COPPER,true)
-			else:
-				c.gear(carrier,Vector3.ZERO,0.72,24,false,-12.0/24,0,c.BRASS,true)
+			if lower: carrier.set_meta("slide",[0.0,SLIDE_START,Vector3.ZERO,shift])
+			var teeth := pair.x if lower else pair.y
+			var phase: float = c.mesh_phase(-PI/2,0,pair.y,pair.x) if lower else 0.0
+			var speed := State.drum_step(Train.TIDE_PIN if lower else Train.PADDLES)
+			var wheel = c.gear(carrier,Vector3.ZERO,COUPLING_PITCH*teeth,teeth,false,speed,phase,c.COPPER if lower else c.BRASS,true)
 			c.gears.back().append(2)
+			if lower: c.gears.back().append([3,MESH_START])
+			# Face the enamel out on both banks without reversing the
+			# shaft. Local Z is the symmetry line of the index tooth.
+			if side>0: wheel.get_child(0).rotation.z = PI
 
 const BASKET_DROP := 1.37
 const GRIP_DROP := 0.235

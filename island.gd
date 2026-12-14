@@ -158,6 +158,9 @@ var pendulum: Node3D
 var rising := {}
 var workshop_lifts := {}
 
+static func gear_height(r: float) -> float:
+	return minf(0.15,r*0.21)
+
 func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false) -> Node3D:
 	var axle := group(parent,pos)
 	if upright:
@@ -165,7 +168,7 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 	var wheel := group(axle,Vector3.ZERO)
 	wheel.set_meta("joint",true)
 	gears.append([wheel,speed,phase,input_driven])
-	var h := minf(0.15,r*0.21)
+	var h := gear_height(r)
 	# Share the casting, never the joint. Repeated pinions and replacement
 	# workshops can reuse the same buffers for the life of this island.
 	var horizontal := axle.global_basis.y.normalized().is_equal_approx(UP)
@@ -182,14 +185,18 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	var segments := 14 if compact else (mini(teeth*2,32) if small else teeth*2)
 	var edge := r*(1.0-3.5/teeth)
 	var detail := Metalwork.Detail.DISTANT if small else Metalwork.Detail.FULL
-	m.rim(r,teeth,h,tint,meshed,Metalwork.Detail.DIAL if compact else detail)
-	m.ring(edge*0.9,edge,h*0.23,h,tint.darkened(0.15),segments)
+	# Carry the annular seat down to the sole of the tooth ring. A
+	# spoke now terminates inside solid metal over its full thickness.
+	m.rim(r,teeth,h,tint,meshed,Metalwork.Detail.DIAL if compact else detail,edge*cos(PI/segments))
+	# A visible rear face needs a shallow lip to avoid a depth tie.
+	var lip := 0.0 if horizontal else 0.02
+	m.ring(edge*0.9,edge,h*(0.115-lip*0.5),h*(1.23+lip),tint.darkened(0.15),segments)
 	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,segments,Metalwork.SEATED)
 	var spokes := 8 if teeth >= 24 else 5
 	for i in spokes:
 		var a := TAU*i/spokes
 		for side in [-1,1]:
-			m.bar(a,maxf(r*0.14,bore),edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true)
+			m.bar(a,maxf(r*0.14,bore),edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true,true)
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
 	if bore>0:
 		m.ring(bore,r*0.28,0,h*1.6,tint,24)
@@ -633,7 +640,9 @@ func terrain():
 	var race := Metalwork.new(true)
 	var radius: float = districts.RACE_TEETH*districts.PITCH
 	race.rim(radius,districts.RACE_TEETH,districts.FACE,BRASS,true)
-	race.ring(5.08,radius-3.65*districts.PITCH,0,0.076,INK,144)
+	# The 144-sided lining spans the 288-sided bore at its midpoints.
+	var lining: float = (radius-3.65*districts.PITCH)/cos(PI/144)
+	race.ring(5.08,lining,0,0.076,INK,144)
 	for i in 72:
 		race.bar(i*TAU/72,5.09,5.23,0.067,0.043,0.016,EDGE if i%6==0 else COPPER)
 	race.attach(distribution,metal)
@@ -1711,7 +1720,7 @@ func sample_builds(state, shafts = null):
 		var t: float = state.progress(id) if state.assembling(id) else 0.0
 		var radius: float = RADII[id]
 		var height := smoothstep(0.18 if first and id==0 else 0.0,0.32 if first and id==0 else 0.19,t)*(1.0-smoothstep(0.75,1,t))
-		if id==6 and state.projects[2]<=1: height *= 1-smoothstep(0.14,0.25,t)
+		if id==6 and state.projects[2]!=2: height *= 1-smoothstep(0.14,0.25,t)
 		var dock: Node3D = districts.docks[id-3] if id>=4 else null
 		var size := dock.scale.x if dock else (deck.scale.x if first and id==0 else 1.0)
 		ring.position = dock.position if dock else sites[id].position
@@ -1869,6 +1878,13 @@ func tick(delta, state, rewind_travel := 0.0):
 	for g in gears:
 		var angle: float = input if g[3] else motion
 		if g.size()>4: angle = shafts[g[4]]
+		# A sliding follower waits at its first meshing angle. Remaining
+		# shaft travel decreases by exactly the input angle, so no phase
+		# history is needed on reload, handoff or a long physics step.
+		if g.size()>5 and state.projects[g[4]]==g[5][0] and state.jobs.has(g[4]+4):
+			var job: Dictionary = state.jobs[g[4]+4]
+			var to_contact: float = job.left-job.angle*(1.0-g[5][1])
+			if to_contact>0: angle = state.shafts[g[4]]+to_contact
 		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
 	districts.update_sockets()
 	for clock in clocks: clock.turn(shafts[1])

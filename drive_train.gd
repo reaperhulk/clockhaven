@@ -38,6 +38,12 @@ const OUTER_DOCK := INNER_DOCK+1
 const DOCK_PIN := 12
 const DOCK_TEETH := Vector2i(52,72)
 const DIAL_PAIR := Vector2i(DOCK_PIN,60)
+const TIDE_CRANK := OUTER_DOCK+1
+const TIDE_IDLER := TIDE_CRANK+1
+const TIDE_END := TIDE_IDLER+1
+const PADDLES := TIDE_END+1
+const TIDE_PIN := PADDLES+1
+const TIDE_PAIR := Vector2i(12,24)
 const ROOF_TEETH := Vector2i(12,36)
 const ROOF_RATIO := float(ROOF_TEETH.x)/ROOF_TEETH.y
 const MILL_TEETH := Vector2i(12,24)
@@ -125,6 +131,13 @@ static func build(fast: bool, slot: int):
 	chain.mesh(DOCK_DRIVER,DIAL_PAIR.x,DIAL_PAIR.y)
 	chain.mesh(DOCK_DRIVER,DOCK_PIN,DOCK_TEETH.x)
 	chain.mesh(DOCK_DRIVER,DOCK_PIN,DOCK_TEETH.y)
+	# Both banks have the same 24-tooth idlers and end wheels.
+	# The paddle axle continues the tower reduction through the fork.
+	chain.mesh(DRUM,TIDE_PAIR.x,TIDE_PAIR.y)
+	chain.mesh(TIDE_CRANK,TIDE_PAIR.y,TIDE_PAIR.y)
+	chain.mesh(TIDE_IDLER,TIDE_PAIR.y,TIDE_PAIR.y)
+	chain.connect_shaft(TIDE_END)
+	chain.mesh(PADDLES,TIDE_PAIR.y,TIDE_PAIR.x)
 	return chain
 
 static func idler_teeth(site: int) -> int:

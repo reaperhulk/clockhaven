@@ -1,6 +1,8 @@
-# Clockhaven 0.11.30 playtest
+# Clockhaven 0.11.31 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Watch the Tideforge coupling.** Orbit to the side as you fit the final project. Follow the blue mark on the large brass gear while the small copper pinion slides along its shaft. When do you see it catch? Open the clutch before contact, refit it and check for a jump. Does the change in motion make the transfer of power clear?
 
 **Raise the Viaduct.** At Meridian, watch for the blue handle between 40% and 60%. Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
 

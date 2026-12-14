@@ -180,7 +180,7 @@ func fork_wheel(c, teeth: int, seat: float, paint: Color, detail: int) -> ArrayM
 	mesh.rim(pitch,teeth,TOOTH_HEIGHT,paint,true,detail)
 	mesh.ring(0,0.12,(seat+HUB_TOP)/2,HUB_TOP-seat,c.BRASS,16,Metal.SEATED)
 	for i in 6:
-		mesh.bar(i*TAU/6,0.10,bore+0.008,0.04,0,0.08,c.EDGE,0,true)
+		mesh.bar(i*TAU/6,0.10,bore+0.008,0.04,0,0.08,c.EDGE,0,true,true)
 	mesh.bar(0,0.13,bore-0.014,0.036,0.053,0.026,Color("62fafa"))
 	return mesh.bake()
 

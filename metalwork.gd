@@ -88,7 +88,7 @@ static func half_width(teeth: int, pitch: float, radius: float) -> float:
 
 enum Detail { FULL, DISTANT, DIAL }
 
-func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail := Detail.FULL):
+func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail := Detail.FULL, seat_apothem := 0.0):
 	var unit := r/teeth
 	var last := radial(-0.5*TAU/teeth,r-2.5*unit)
 	var outline := []
@@ -119,6 +119,10 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 	# centre, including radial steps whose endpoints share an angle.
 	var up := Vector3.UP*h*0.5
 	var bore := r-3.65*unit
+	# The seat spans both faces of the tooth ring. Fit the bore
+	# inside its narrowest chord, even on 14-sided clock inserts.
+	if seat_apothem>0: bore = minf(bore,seat_apothem-0.01*unit)
+	var wall := full_castings or seat_apothem==0
 	var start := radial(-PI/teeth,bore)
 	var root := last
 	var left := start
@@ -126,8 +130,9 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 		var angle := i*TAU/teeth
 		var mid := radial(angle,bore)
 		var right := start if i==teeth-1 else radial(angle+PI/teeth,bore)
-		quad(left-up,mid-up,mid+up,left+up,color.darkened(0.28))
-		quad(mid-up,right-up,right+up,mid+up,color.darkened(0.28))
+		if wall:
+			quad(left-up,mid-up,mid+up,left+up,color.darkened(0.28))
+			quad(mid-up,right-up,right+up,mid+up,color.darkened(0.28))
 		var face := PackedVector3Array([mid,left,last])
 		for point in outline:
 			var next := radial(angle+point.x,point.y)
@@ -153,7 +158,7 @@ func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color):
 		indices.append(k+i+step)
 		indices.append(k+i+1-step)
 
-func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0, recessed := false):
+func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0, recessed := false, seated_tip := false):
 	var side := radial(angle+PI/2,width/2)
 	var a := radial(angle,start)+Vector3.UP*(y+h/2)
 	var b := radial(angle,end)+Vector3.UP*(y+h/2)+radial(angle+PI/2,skew)
@@ -162,6 +167,7 @@ func bar(angle: float, start: float, end: float, width: float, y: float, h: floa
 	quad(corners[0],corners[1],corners[2],corners[3],color)
 	if not horizontal: quad(corners[3]-v,corners[2]-v,corners[1]-v,corners[0]-v,color)
 	for i in range(1 if recessed else 0,4):
+		if i==2 and seated_tip and not full_castings: continue
 		var p: Vector3 = corners[i]
 		var q: Vector3 = corners[(i+1)%4]
 		quad(p,q,q-v,p-v,color.darkened(0.25))
