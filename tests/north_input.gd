@@ -382,6 +382,9 @@ func run():
 	pull(map.point(game,-1),map.point(game,0))
 	assert(game.state.north_site==-1)
 	key(KEY_K)
+	settle()
+	assert(not map.browsing and is_equal_approx(game.zoom,17.0))
+	assert(is_equal_approx(map.dormant.reveal,held))
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,1]

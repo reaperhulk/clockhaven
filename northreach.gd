@@ -305,6 +305,7 @@ func frame(game, close: bool, cable := false):
 		game.flight.tween_method(dormant.set_reveal,dormant.reveal,1.0,0.78)
 
 func enter(game):
+	game.remember_view()
 	var initial: float = dormant.reveal if dormant and dormant.is_visible_in_tree() else 0.0
 	browsing = true
 	game.abort_drag()
@@ -428,11 +429,12 @@ func begin(game, i: int):
 func action(game, id):
 	var s = game.state
 	match id:
-		"city":
+		"city","home":
 			trace(-1,s.north)
 			browsing = false
-			hide()
-			game.act("home")
+			held = -1
+			if id=="home": game.act("home")
+			else: game.resume_view()
 		"wide": frame(game,not detail)
 		"reduction","overdrive":
 			var slot := 1 if id=="reduction" else 2
@@ -460,7 +462,8 @@ func input(game, event):
 	var s = game.state
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_K, KEY_R: action(game,"city")
+			KEY_K: action(game,"city")
+			KEY_R: action(game,"home")
 			KEY_ESCAPE: action(game,"wide" if detail else "city")
 			KEY_SPACE: action(game,"spring")
 			KEY_A: action(game,"auto")
@@ -599,7 +602,7 @@ func overlay(h):
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
 	h.label(895,60,"Kingdom" if detail else "Inspect",17,h.WHITE,false,156)
 	h.panel(1063,32,174,43,h.PANEL,h.EDGE,12,"city")
-	h.label(1063,60,"Clockhaven [K]",17,h.WHITE,false,174)
+	h.label(1063,60,"Back [K]",17,h.WHITE,false,174)
 	var i := selected if detail else available(s)
 	if not detail and held<0:
 		if hovered>=0: i = hovered

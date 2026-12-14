@@ -1880,7 +1880,7 @@ func controls_menu():
 	label(1041,115,"Esc   ×",17,WHITE,false,86)
 	if game.north.browsing:
 		control_section(155,175,"Kingdom map",[
-			["K   /   R","Return to Clockhaven"],
+			["K   /   R","Previous view   /   Overview"],
 			["Hover   /   Click","Trace drive   /   Inspect"],
 			["Scroll or pinch","Inspect or widen the view"],
 			["Esc","Zoom out or leave the map"],

@@ -176,6 +176,44 @@ func check_pivot():
 	part.free()
 	hidden.free()
 
+func check_map_return():
+	var district: int = game.region
+	var pivot: Vector3 = game.focus
+	var pose: Transform3D = game.camera.transform
+	var lens: float = game.zoom
+	key(KEY_K)
+	assert(game.north.browsing)
+	game.flight.custom_step(3)
+	game._process(0)
+	key(KEY_K)
+	game.flight.custom_step(0.18)
+	game._process(0)
+	assert(game.returning_from_map)
+	key(KEY_K)
+	game.flight.custom_step(3)
+	game._process(0)
+	key(KEY_K)
+	game.flight.custom_step(3)
+	game._process(0)
+	assert(not game.north.browsing and not game.returning_from_map)
+	assert(game.region==district and game.focus==pivot and is_equal_approx(game.zoom,lens))
+	assert(game.camera.transform.is_equal_approx(pose))
+	assert(not game.automatic)
+	key(KEY_K)
+	game.flight.custom_step(3)
+	game._process(0)
+	game.north.action(game,"city")
+	game.flight.custom_step(0.12)
+	game._process(0)
+	var wide: float = game.zoom
+	assert(wide>40.0)
+	game.change_zoom(0.97)
+	assert(is_equal_approx(game.zoom,wide*0.97))
+	var interrupted: Transform3D = game.camera.transform
+	game._process(0.2)
+	assert(not game.returning_from_map and not game.flight.is_running())
+	assert(game.camera.transform.is_equal_approx(interrupted))
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -202,5 +240,11 @@ func run():
 		game.focus += Vector3(0.83,0.1,-0.26)
 		game.update_camera()
 		cycles(Vector2(928,467))
+		key(KEY_RIGHT)
+		check_map_return()
+	key(KEY_K)
+	key(KEY_R)
+	assert(not game.north.browsing and game.automatic and game.region==0)
+	assert(game.focus==game.center_point())
 	print("PASS: pivot, pan, help, reversible pinch, trackpad, wheel, keyboard and button zoom, peak drift ",peak," px")
 	quit()

@@ -214,6 +214,8 @@ var focus := Vector3.ZERO
 var pitch := 0.68
 var view_sine := sin(pitch)
 var flight: Tween
+var map_origin := {}
+var returning_from_map := false
 var district_framed := false
 const OVERVIEW_PULL := 0.85
 var starter_flight := false
@@ -1395,7 +1397,35 @@ func follow_opening():
 		flight.set_speed_scale(0)
 	update_camera()
 
+func remember_view():
+	# Reopening mid-return must not replace the pivot with a point in transit.
+	if returning_from_map: return
+	map_origin = {"focus":focus,"zoom":zoom,"pitch":pitch,"yaw":yaw,
+		"region":region,"framed":district_framed,"auto":automatic,
+		"inspecting":inspecting,"ledger":ledger}
+
+func resume_view():
+	stop_flight()
+	region = map_origin.region
+	inspecting = map_origin.inspecting
+	ledger = map_origin.ledger
+	returning_from_map = true
+	flight = create_tween()
+	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# The kingdom may have expanded while the player was inspecting it.
+	if map_origin.auto:
+		visit_district(center_point(),overview(),overview_pitch(),overview_yaw())
+	else:
+		visit_district(map_origin.focus,map_origin.zoom,map_origin.pitch,map_origin.yaw)
+	flight.tween_callback(func():
+		automatic = map_origin.auto
+		district_framed = map_origin.framed
+		returning_from_map = false
+		update_camera()
+	)
+
 func stop_flight():
+	returning_from_map = false
 	orbit_hint = 0
 	pivot_time = 0
 	starter_flight = false
@@ -1666,7 +1696,9 @@ func change_zoom(factor: float, point := Vector2(-1,-1)):
 		return
 	stop_flight()
 	var old := zoom
-	zoom = clampf(zoom*factor,3.2,32.0)
+	# An interrupted map return can still be above the normal zoom limit.
+	# A small inward pinch should not jump all the way to that limit.
+	zoom = clampf(zoom*factor,3.2,maxf(old,32.0))
 	# Match the projection on both halves of a wheel or pinch gesture.
 	# Buttons keep the current focus. Overview explicitly recentres.
 	if point.x >= 0 and zoom != old:
