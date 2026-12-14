@@ -116,9 +116,12 @@ jobs:
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
           wait "$branches_pid"
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/branches.py
-      - name: Measure rendered sail travel and Tideforge engagement
+      - name: Measure central gear contact, sail travel and Tideforge engagement
         run: |
           python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/optical" -r tools/inspection-ci.txt
+          export RACE_FILM="$RUNNER_TEMP/inspection/race"
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: race motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/race_motion.gd
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_race.py "$RACE_FILM"
           for ratio in reduction fast; do
             export SAIL_FILM="$RUNNER_TEMP/inspection/sails-$ratio"
             xvfb-run -a python3 tools/check_godot.py --expect 'PASS: sail motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/sail_motion.gd -- "--$ratio"

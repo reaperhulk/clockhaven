@@ -228,6 +228,14 @@ godot --resolution 1280x800 --fixed-fps 24 --audio-driver Dummy -s tests/capstan
 python3 tools/check_capstans.py "$CAPTURE_DIR"
 ```
 
+To inspect the central belt drive through a spring boost and two shifts, run the following with NumPy and Pillow. The tracker samples the visible tooth faces at the pitch circles, measures how fast both patterns move and checks their alignment along the line between the axles. Each time the 18-tooth pinion turns, the 144-tooth ring should turn one eighth as far in the opposite direction. CI saves the 72 frames and shaft trace in the inspection artifact under `race`.
+
+```sh
+export RACE_FILM="$(mktemp -d)"
+godot --resolution 1280x800 --audio-driver Dummy -s tests/race_motion.gd
+python3 tools/check_race.py "$RACE_FILM"
+```
+
 To measure the Windmill through a spring boost and two main gear changes, run the following with NumPy and Pillow. The tracker samples the tilted blade plane using both screen projections of the fixed hub axes. It subtracts the stationary roof and measures rotation from the six repeating blades. CI checks phase and speed over five frame intervals in both ratios and saves the frames under `sails-reduction` and `sails-fast` in the inspection artifact.
 
 ```sh
