@@ -30,7 +30,7 @@ The bridge survey casts a ray down each axle to check the street below its suppo
 
 ## Restoring a district
 
-Unfunded parts use the baked gray model. After the first powered movement, the current stage switches to its full-size live assembly. A temporary gray finish recedes along the bridge, up the tower or out to the cable terminal. Its position depends on the fraction of shaft travel completed, so stalling freezes the finish and loading a save restores it. Completion removes the overlay. The gear train, tower and beacon engage in separate operations.
+Unfunded parts use the baked gray model. After the first powered movement, the current stage switches to its full-size live assembly. Color fades in across every part of that assembly at once. The street follows the gear train, the workshop follows the tower, and a cable terminal follows its beacon. The fade depends on the fraction of shaft travel completed, so a stall holds the current color and loading a save restores it. Completion removes the overlay. The gear train, tower and beacon engage in separate operations.
 
 ## Die timing
 

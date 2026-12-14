@@ -113,11 +113,11 @@ func run():
 				game._process(15)
 				var angle: float = s.shafts[4]
 				var light: float = game.streets.reaches[6]
-				var front: float = map.restoration.finishes[0].get_shader_parameter("progress")
+				var shade: float = map.restoration.finish.get_shader_parameter("progress")
 				game._process(4)
 				assert(s.shafts[4]==angle and s.north_left>0)
 				assert(game.streets.reaches[6]==light)
-				assert(map.restoration.finishes[0].get_shader_parameter("progress")==front)
+				assert(map.restoration.finish.get_shader_parameter("progress")==shade)
 				await capture("stall")
 				key(KEY_X)
 				key(KEY_1)
@@ -135,9 +135,14 @@ func run():
 					var active = map.restoration
 					assert(active.site_id==i and active.stage==j)
 					assert(not active.parts.is_empty())
+					var shade: float = active.finish.get_shader_parameter("progress")
+					assert(is_equal_approx(shade,N.fraction(s,i)))
+					if j==0:
+						for surface in game.streets.get_child(6+i).get_children():
+							assert(is_equal_approx(surface.material_override.get_shader_parameter("link_progress"),shade))
 					assert(not map.dormant.groups[["link","tower","beacon"][j]+str(i)].visible)
 					for part in active.parts:
-						assert(part.material_overlay!=null and part.is_visible_in_tree())
+						assert(part.material_overlay==active.finish and part.is_visible_in_tree())
 						assert(part.global_basis.get_scale().is_equal_approx(Vector3.ONE))
 				if k==5 and i in [0,1,2,9]: await capture("site%d-%d"%[i,j])
 				if s.north_site<0: break

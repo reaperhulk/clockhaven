@@ -28,12 +28,15 @@ func sync(s):
 		else:
 			var k := i-6
 			var turns: float = s.north[k]+N.fraction(s,k)
-			distance = minf(12,turns*5.0-2)
+			distance = lerpf(-2,12,minf(turns,1.0))
 		if i==reaches.size(): reaches.append(-100.0)
 		if reaches[i]==distance: continue
 		reaches[i] = distance
 		for part in get_child(i).get_children():
-			part.material_override.set_shader_parameter("reach",distance)
+			if i>=6:
+				part.material_override.set_shader_parameter("link_progress",(distance+2.0)/14.0)
+			else:
+				part.material_override.set_shader_parameter("reach",distance)
 
 # Cut one continuous city into service courts. Each bisector belongs to
 # two neighborhoods. Their setbacks leave narrow service channels.

@@ -1,4 +1,4 @@
-# Clockhaven 0.13.4 playtest
+# Clockhaven 0.13.5 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -121,7 +121,7 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **After Meridian**, find the first northern connection. When did the next gear start moving? Were you able to predict whether the next lift needed more torque or more speed?
 
-**Restore Dawn Gate.** Try Speed and Overdrive on the tower. Can you predict the stall and choose a ratio to restart it? Watch the color boundary while stalled and after shifting.
+**Restore Dawn Gate.** Try Speed and Overdrive on the tower. Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
 
 **Choose a branch.** Which reward drew you first? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 

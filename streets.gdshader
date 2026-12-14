@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode shadows_disabled, fog_disabled;
 uniform vec2 origin;
 uniform float reach = -2.0;
+uniform float link_progress = -1.0;
 uniform int bank = -1;
 uniform float reading;
 uniform bool lantern = false;
@@ -16,6 +17,7 @@ void vertex() {
 void fragment() {
 	float distance_to_drive = length(street.xz-origin);
 	float awake = smoothstep(distance_to_drive-0.65,distance_to_drive+0.65,reach);
+	if (link_progress >= 0.0) awake = smoothstep(0.0,1.0,link_progress);
 	float height = smoothstep(-3.4,0.9,street.y);
 	float occlusion = 0.76 + 0.24*height;
 	vec3 finish = COLOR.rgb*occlusion;
