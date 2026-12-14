@@ -6,6 +6,7 @@ uniform vec3 pigment : source_color = vec3(1.);
 uniform bool use_mesh_color = false;
 uniform bool painted_batch = false;
 uniform float polish = 0.32;
+uniform float saturation = 1.0;
 uniform float bounce = 0.0;
 varying vec3 local_point;
 
@@ -22,6 +23,7 @@ float grain(vec3 p) {
 void fragment() {
 	float finish = painted_batch ? (COLOR.a > 0.99 ? 0.79 : COLOR.a) : polish;
 	vec3 base = (use_mesh_color || painted_batch) ? COLOR.rgb : pigment;
+	base = mix(vec3(dot(base,vec3(0.299,0.587,0.114))),base,saturation);
 	// Fade unresolved tool marks before they shimmer during camera moves.
 	float footprint = length(fwidth(local_point));
 	float wear = 0.5;

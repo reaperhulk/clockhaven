@@ -167,6 +167,10 @@ var citadel: Node3D
 var pendulum: Node3D
 var rising := {}
 var workshop_lifts := {}
+const Finish = preload("res://workshop_finish.gd")
+var finishes := [Finish.new(),Finish.new(),Finish.new()]
+var dial_finish := Finish.new()
+var roof_finish := Finish.new()
 
 static func gear_height(r: float) -> float:
 	return minf(0.15,r*0.21)
@@ -1156,6 +1160,15 @@ func tower_progress(state):
 	var base: float = 1.0 if state.levels[2] else (state.progress(2) if state.jobs.has(2) else 0.0)
 	var clock: float = 1.0 if state.complete(2) else (state.progress(5) if state.projects[1]==2 and state.assembling(5) else 0.0)
 	var bell: float = 1.0 if state.levels[3] else state.bell_work()/state.bell_angle()
+	# The dial and roof can start under hand power before funding.
+	if clock>0 and clock<1:
+		if dial_finish.travel<0: dial_finish.attach([upper])
+		dial_finish.sample(clock)
+	elif dial_finish.travel>=0: dial_finish.clear()
+	if bell>0 and bell<1:
+		if roof_finish.travel<0: roof_finish.attach([roof],[yoke])
+		roof_finish.sample(bell)
+	elif roof_finish.travel>=0: roof_finish.clear()
 	raise_tower(base,clock,bell)
 	update_bell(state)
 
@@ -1792,6 +1805,9 @@ func sample_builds(state, shafts = null):
 	if sync: shafts = state.shafts
 	for id in rising.keys():
 		var t: float = state.progress(id)
+		if id<3 and finishes[id].travel>=0:
+			if t>=1: finishes[id].clear()
+			else: finishes[id].sample(t)
 		# The first part of a roof upgrade seats the new wheel. The
 		# existing walls stay where they are until the ratchet stops.
 		if id in [0,1,2] and state.levels[id]:
@@ -1888,6 +1904,28 @@ func refresh_plots(state):
 	for i in 4:
 		sites[i].visible = state.jobs.has(i) or state.levels[i] > 0 or (i > 0 and state.available(i))
 
+func start_finish(i: int, t: float):
+	var roots := [sites[i]]
+	var skip := []
+	# The plate carries all three branches. Leave later shafts and
+	# hand controls independent of the first mill lift.
+	if i==0:
+		roots.append(deck)
+		for other in [1,2]:
+			skip.append(takeoffs[other][0])
+			skip.append_array(mounts[other])
+	else:
+		roots.append(takeoffs[i][0])
+		if i==1: roots.append(village)
+		if i==2:
+			roots.append(citadel)
+			skip = [upper,roof,bell_ring,bell_insert]
+	for feed in feeds:
+		if i==0 and feed[2]!=0: skip.append(feed[0])
+		elif i!=0 and feed[2]==i: roots.append(feed[0])
+	finishes[i].attach(roots,skip)
+	finishes[i].sample(t)
+
 func populate(state, changed := -1):
 	motion = state.output_angle
 	if changed<0 or changed==2: prepare_workshops(state.jack_lead())
@@ -1898,6 +1936,7 @@ func populate(state, changed := -1):
 		if changed >= 0 and i != changed:
 			continue
 		if sites[i]:
+			if i<3: finishes[i].clear()
 			rising.erase(i)
 			workshop_lifts.erase(i)
 			sites[i].free()
@@ -1908,6 +1947,8 @@ func populate(state, changed := -1):
 			continue
 		workshop(i,state.levels[i]+int(state.jobs.has(i)),state.PLOTS[i])
 		if state.jobs.has(i):
+			if i<3 and not state.levels[i]:
+				start_finish(i,state.progress(i))
 			rising[i] = Assembly.new()
 			rising[i].workshop(sites[i],state.levels[i] > 0)
 		else:
