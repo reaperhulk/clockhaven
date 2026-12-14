@@ -52,6 +52,11 @@ func wheel_detail(scale_px: float, fine := false):
 	for row in wheel_parts:
 		var part: MeshInstance3D = row[0]
 		var mesh: Mesh = row[1][int(not fine and row[2]*scale_px<SMALL_RADIUS)]
+		if row.size()>3:
+			# A zoom change can select the installed profile while the
+			# cam still owns the intermediate blend shape.
+			row[3][1] = mesh
+			if part.mesh==row[3][2]: continue
 		if part.mesh!=mesh: part.mesh = mesh
 	for clock in clocks: clock.detail(scale_px,fine,SMALL_RADIUS)
 	if districts:
@@ -62,11 +67,11 @@ func wheel_detail(scale_px: float, fine := false):
 			if batch.multimesh.mesh!=batch.parts[0].mesh:
 				batch.multimesh.mesh = batch.parts[0].mesh
 
-func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool) -> Array:
-	var key := [r,teeth,h,tint,meshed,horizontal]
+func castings(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, bore := 0.0) -> Array:
+	var key := [r,teeth,h,tint,meshed,horizontal,bore]
 	if not wheel_meshes.has(key):
-		var full := cast_wheel(r,teeth,h,tint,meshed,horizontal)
-		var small := cast_wheel(r,teeth,h,tint,meshed,horizontal,true)
+		var full := cast_wheel(r,teeth,h,tint,meshed,horizontal,false,false,bore)
+		var small := cast_wheel(r,teeth,h,tint,meshed,horizontal,true,false,bore)
 		wheel_meshes[key] = [full,small]
 	return wheel_meshes[key]
 
@@ -161,7 +166,7 @@ var workshop_lifts := {}
 static func gear_height(r: float) -> float:
 	return minf(0.15,r*0.21)
 
-func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false) -> Node3D:
+func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false, bore := 0.0) -> Node3D:
 	var axle := group(parent,pos)
 	if upright:
 		axle.rotation.x = PI/2
@@ -173,10 +178,12 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 	# workshops can reuse the same buffers for the life of this island.
 	var horizontal := axle.global_basis.y.normalized().is_equal_approx(UP)
 	var part := MeshInstance3D.new()
-	register_wheel(part,castings(r,teeth,h,tint,meshed,horizontal),r)
+	register_wheel(part,castings(r,teeth,h,tint,meshed,horizontal,bore),r)
 	part.material_override = metal
 	wheel.add_child(part)
-	if parent!=loose:
+	if bore>0:
+		wheel_parts.back().append(Metalwork.fold_casting(part,parent,bore*1.12,bore))
+	elif parent!=loose:
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 

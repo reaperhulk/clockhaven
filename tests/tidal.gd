@@ -1,6 +1,7 @@
 extends "res://tests/rim.gd"
 ## Check the actual spindle tips and wheel centers throughout assembly.
 var rotor: Node3D
+var spindles := []
 var gears := []
 var dock: Node3D
 var upper_tips := {}
@@ -46,7 +47,7 @@ func inspect(layer: Node3D):
 		if is_equal_approx(absf(origin.x),1.51):
 			var shaft: MeshInstance3D = bearing.get_child(0)
 			var tip := dock.to_local(shaft.to_global(Vector3.DOWN*side*shaft.mesh.height*0.5))
-			assert(tip.x*side>=1.51-0.0001 and tip.x*side<=2.24+0.0001)
+			assert(tip.x*side>=1.51-0.0001 and tip.x*side<=2.30048+0.0001)
 			tips[side] = tip
 	for gear in gears:
 		if not gear.is_visible_in_tree(): continue
@@ -57,13 +58,13 @@ func inspect(layer: Node3D):
 		assert(face.dot(dock.global_basis.x.normalized())*side>0.999)
 		assert(is_zero_approx(center.z))
 		if center.y>1.5:
-			assert(center.distance_to(upper_tips[side])<0.0001)
+			assert((center+Vector3.RIGHT*side*0.12).distance_to(upper_tips[side])<0.0001)
 			continue
 		assert(absf(tips[side].y-center.y)<0.0001)
-		assert(absf(center.x)>=2.0143 and absf(center.x)<=absf(tips[side].x)+0.0001)
+		assert(absf(center.x)>=2.0143 and absf(center.x)+0.06048<=absf(tips[side].x)+0.0001)
 		# The journal carries the pinion while it slides out. Measure
 		# actual face contact, independently of the cam's timing.
-		var gap: float = absf(tips[side].x-center.x)-0.075-0.0378
+		var gap: float = absf(tips[side].x-center.x)-0.06048-0.075-0.0378
 		if gap<=0.0001:
 			var axis := dock.to_local(gear.to_global(Vector3.BACK))-center
 			assert(is_equal_approx(axis.length(),1.0))
@@ -72,6 +73,8 @@ func inspect(layer: Node3D):
 func motion():
 	var shaft: float = game.state.shafts[2]
 	assert(absf(wrapf(rotor.rotation.y+shaft/2,-PI,PI))<0.0001)
+	for spindle in spindles:
+		assert(spindle.global_basis.z.normalized().dot(rotor.global_basis.z.normalized())>0.999999)
 	for gear in gears:
 		var upper: bool = dock.to_local(gear.global_position).y>1.5
 		if not upper and game.state.projects[2]==3 and game.state.jobs.has(6):
@@ -112,6 +115,126 @@ func check_engagement(layer: Node3D):
 	game._process(0)
 	samples = Vector2i.ZERO
 
+func check_spindles(stage: Array):
+	var bore := INF
+	for node in stage[0].get_children():
+		if is_equal_approx(node.position.y,1.70):
+			var bush: MeshInstance3D = node.get_child(0)
+			var faces := bush.mesh.get_faces()
+			for i in faces.size():
+				var a := faces[i]
+				var b := faces[i-2 if i%3==2 else i+1]
+				bore = minf(bore,Geometry2D.get_closest_point_to_segment(Vector2.ZERO,
+					Vector2(a.x,a.z),Vector2(b.x,b.z)).length())
+		var spindle: Node3D = node.get_node_or_null("Spindle")
+		if spindle: spindles.append(spindle)
+	assert(spindles.size()==2 and bore<0.18)
+	# Every point passes through the bushing during extension.
+	for spindle in spindles:
+		var side := signf(dock.to_local(spindle.global_position).x)
+		var axis := dock.to_local(spindle.global_position)
+		assert(absf(axis.y-1.99)<0.00001 and absf(axis.z)<0.00001)
+		var inner := INF
+		var outer := -INF
+		var keys := 0
+		for part in spindle.get_children():
+			for p in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var r := Vector2(p.x,p.z).length()
+				assert(r<bore)
+				var tip := dock.to_local(spindle.to_global(p))
+				inner = minf(inner,side*tip.x)
+				if side*tip.x>outer:
+					outer = side*tip.x
+					upper_tips[side] = Vector3(tip.x,axis.y,axis.z)
+				if absf(r-0.17)<0.00001: keys += 1
+		assert(keys>=64 and absf(inner)<0.0001 and absf(outer-2.36)<0.0001)
+	# The deployed and folded profiles must share exactly the same
+	# two 32-sided seats. Check every vertex in both blend endpoints.
+	var seats := {}
+	for part in rotor.get_children():
+		var mesh: ArrayMesh = part.mesh
+		var open: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var closed: PackedVector3Array = mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+		for i in open.size():
+			var r := Vector2(open[i].x,open[i].z).length()
+			assert(r>=0.16999)
+			if r<0.17001:
+				assert(open[i].distance_to(closed[i])<0.00001)
+				seats[open[i].snapped(Vector3.ONE*0.0001)] = true
+			else:
+				assert(Vector2(closed[i].x,closed[i].z).length()>0.1799)
+	assert(seats.size()==128)
+
+func check_zoom(cam):
+	var city = game.island
+	var scale_px: float = city.pixel_scale
+	var fine: bool = city.force_fine
+	var distant := {}
+	for scale_factor in [10.0,160.0]:
+		cam.sample(0.525)
+		city.wheel_detail(scale_factor)
+		for gear in gears:
+			var part: MeshInstance3D = gear.get_child(0)
+			assert(part.mesh.get_blend_shape_count()==1)
+			assert(absf(part.get_blend_shape_value(0)-0.5)<0.0001)
+			assert(gear.get_parent().get_child_count()==1)
+		cam.sample(1.0)
+		for gear in gears:
+			var mesh: ArrayMesh = gear.get_child(0).mesh
+			assert(mesh.get_blend_shape_count()==0)
+			var upper: bool = dock.to_local(gear.global_position).y>1.5
+			var radius := INF
+			for p in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				radius = minf(radius,Vector2(p.x,p.z).length())
+			assert(absf(radius-(0.10 if upper else 0.052))<0.00001)
+			if not upper: assert(radius*cos(PI/24)>0.049)
+			if distant.has(gear):
+				assert(mesh.surface_get_array_len(0)>distant[gear])
+			else: distant[gear] = mesh.surface_get_array_len(0)
+	city.wheel_detail(scale_px,fine)
+
+# Optional 4x inspection reel, 24 frames per second. Drive the actual
+# cam through an overload and let the pawl hold until reduction engages.
+func film_wheel():
+	var s = game.state
+	game.automatic = false
+	game.hud.hide()
+	game.stop_flight()
+	game.focus = dock.to_global(Vector3(0,1.91,0))
+	game.zoom = 4.12
+	game.pitch = 0.30
+	for i in 1200:
+		if s.progress(6)>=0.26: break
+		game._process(1.0/24)
+	assert(s.progress(6)>=0.26)
+	var restart := -1
+	var tail := 0
+	var held := -1.0
+	for i in 400:
+		if s.progress(6)>0.50 and restart<0:
+			assert(s.fit(3,2))
+			s.shift(true)
+			restart = i+40
+			print("Overdrive frame ",i)
+		if i==restart:
+			assert(held>=0 and s.speed==0)
+			assert(s.fit(3,1))
+			s.shift(false)
+			print("Reduction frame ",i)
+		game._process(4.0/24)
+		if i<restart and s.speed==0:
+			if held<0: held = s.shafts[2]
+			assert(held==s.shafts[2])
+		var progress: float = s.progress(6) if s.projects[2]<3 else 1.0
+		game.yaw = lerpf(-0.31,1.16,smoothstep(0.27,1,progress))
+		game.update_camera()
+		await capture_coupling()
+		if s.projects[2]==3:
+			tail += 1
+			if tail==24: break
+	assert(tail==24)
+	print("PASS: waterwheel assembly, stall and restart")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -138,22 +261,34 @@ func run():
 	var line = map.lines[3]
 	drag(line.origin,line.ports[0])
 	assert(s.jobs.has(6) and not game.rim_ready())
+	if "--wheel" in OS.get_cmdline_user_args():
+		if film:
+			assert(DisplayServer.get_name()!="headless" and not running_only)
+			assert(DirAccess.make_dir_recursive_absolute(film)==OK)
+		await film_wheel()
+		quit()
+		return
 	for i in 1200:
 		game._process(1.0/24)
 		if game.rim_ready(): break
 	assert(s.phase_index(6)==1 and s.progress(6)<0.51)
-	# Both halves must meet before the paddles deploy.
-	for axle in map.lifts[3][2][0].get_children():
-		var root_pos := dock.to_local(axle.global_position)
-		if root_pos.y<1.9 or absf(root_pos.x)<1: continue
-		var side := signf(root_pos.x)
-		var inner: MeshInstance3D = axle.get_child(0)
-		var outer: MeshInstance3D = axle.get_child(1)
-		var tip := dock.to_local(inner.to_global(Vector3.UP*side*inner.mesh.height*0.5))
-		assert(tip.distance_to(Vector3.UP*1.99)<0.0001)
-		upper_tips[side] = dock.to_local(outer.to_global(Vector3.DOWN*side*outer.mesh.height*0.5))
-	assert(upper_tips.size()==2)
+	check_spindles(map.lifts[3][2])
+	# Overdrive at the waterwheel cam exceeds the unboosted motor.
+	assert(s.fit(3,2))
+	s.shift(true)
+	game._process(5)
+	assert(s.overloaded() and s.speed==0)
+	var stuck: float = s.progress(6)
+	var stop: float = s.shafts[2]
+	var pose := rotor.global_transform
+	game._process(2)
+	assert(s.progress(6)==stuck and s.shafts[2]==stop and pose==rotor.global_transform)
+	motion()
+	assert(s.fit(3,1))
+	s.shift(false)
 	game._process(1)
+	assert(s.progress(6)>stuck and s.shafts[2]>stop)
+	motion()
 	var angle := -0.25
 	button(point(angle),true)
 	assert(game.turning_rim==3)
@@ -173,6 +308,7 @@ func run():
 	drag(line.origin,line.ports[0])
 	assert(s.jobs.has(6))
 	check_engagement(coupling[0])
+	check_zoom(coupling[1])
 	for i in 101:
 		coupling[1].sample(i*0.01)
 		inspect(coupling[0])

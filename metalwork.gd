@@ -193,20 +193,31 @@ func attach(parent: Node3D, material: Material) -> MeshInstance3D:
 # Open an annular casting from a narrow seat without passing the teeth
 # through the center. Only the unfinished casting needs a blend shape.
 func attach_folded(parent: Node3D, material: Material, operation: Node3D, radius: float):
-	var part := attach(parent,material)
+	fold_casting(attach(parent,material),operation,radius)
+
+static func fold_casting(part: MeshInstance3D, operation: Node3D, radius: float, fixed_bore := 0.0) -> Array:
 	var installed := part.mesh
+	var arrays := installed.surface_get_arrays(0)
 	var casting := ArrayMesh.new()
 	casting.add_blend_shape("Folded")
 	casting.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
 	var shape := []
 	shape.resize(Mesh.ARRAY_MAX)
-	var folded := vertices.duplicate()
+	var folded: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i in folded.size():
 		var point := folded[i]
-		var scale := radius/Vector2(point.x,point.z).length()
+		var r := Vector2(point.x,point.z).length()
+		# Keep the keyed bore fixed. Leave room for chord sag on
+		# the wider, folded blades just outside the spindle.
+		if r<=fixed_bore+0.00001: continue
+		var scale := radius/r
 		folded[i] = Vector3(point.x*scale,point.y,point.z*scale)
 	shape[Mesh.ARRAY_VERTEX] = folded
-	shape[Mesh.ARRAY_NORMAL] = normals
-	casting.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,installed.surface_get_arrays(0),[shape])
+	shape[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
+	casting.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[shape])
 	part.mesh = casting
-	operation.set_meta("casting",[part,installed,casting])
+	var pieces: Array = operation.get_meta("casting",[])
+	var stroke := [part,installed,casting]
+	pieces.append(stroke)
+	operation.set_meta("casting",pieces)
+	return stroke

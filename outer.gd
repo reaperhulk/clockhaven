@@ -77,7 +77,9 @@ func drive_well(map,dock,region: int,paint: String):
 const TIDE_AXIS := 0.55
 const TIDE_TEETH := Train.TIDE_PAIR.y
 const COUPLING_PITCH := 0.03
-const AXLE_TIP := 2.24
+const GEAR_SEAT := 2.24
+const PADDLE_BORE := 0.10
+const PINION_BORE := 0.052
 const SLIDE_START := 0.70
 const MESH_START := (1.0+SLIDE_START)/2
 const CRANK_FACE := TIDE_AXIS+0.33
@@ -202,26 +204,42 @@ func forge(map,dock):
 			c.box(gate,Vector3(side*0.79,0.16,0),Vector3(0.052,0.02,0.6),ICE)
 	lift_towers(map,dock)
 	var stage = map.tier(dock,3)
+	var drive := State.drum_step(Train.PADDLES)
 	for side in [-1,1]:
-		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.60)
-		c.drum(fork,UP*0.93,0.23,1.86,NIGHT,0.14,10)
+		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.50)
+		c.drum(fork,UP*0.835,0.23,1.67,NIGHT,0.14,10)
 		for h in [0.14,0.62,1.68]:
 			c.drum(fork,UP*h,0.245-0.047*h,0.08,GOLD,-1,12)
-		c.drum(fork,UP*1.91,0.29,0.32,GOLD,-1,16).rotation.z = PI/2
+		var bearing = map.operation(stage,0,Vector3(side*1.51,1.70,0),Vector3(1,0,1),0.5,0.6)
+		var bush := Metal.new()
+		bush.ring(0.18,0.29,0,0.32,c.BRASS,24)
+		for end in [-1,1]:
+			bush.ring(0.18,0.248,end*0.175,0.03,c.INK,24)
+		var race := bush.attach(bearing,c.metal)
+		race.position.y = 0.29
+		race.rotation.z = PI/2
 		# The two spindle halves extend from the bearings and meet in the hub.
 		var axle = map.operation(stage,0,Vector3(side*1.51,1.99,0),Vector3(1,0,1),0.6,1.0)
 		axle.rotation.z = PI/2
-		c.drum(axle,UP*side*0.755,0.17,1.51,GOLD)
-		c.drum(axle,-UP*side*0.365,0.13,0.73,GOLD)
-		c.drum(axle,-UP*side*0.39,0.18,0.14,NIGHT)
-	var drum = map.operation(stage,1,UP*1.99,Vector3(0,1,0))
+		var spindle = map.spin(axle,Vector3.ZERO,UP,drive)
+		spindle.name = "Spindle"
+		var core = c.drum(spindle,UP*side*0.755,0.17,1.51,GOLD)
+		core.mesh.radial_segments = 32
+		var neck = c.drum(spindle,-UP*side*0.425,PADDLE_BORE,0.85,GOLD)
+		neck.mesh.radial_segments = 24
+		c.drum(spindle,-UP*side*0.39,0.158,0.14,NIGHT)
+		# The enamel index clears the bushing and both keyed hubs.
+		c.box(spindle,Vector3(0,side*1.18,0.171),Vector3(0.045,0.63,0.008),BLUE)
+		c.box(spindle,Vector3(0,-side*0.39,0.16),Vector3(0.05,0.12,0.018),ICE)
+		Batch.bake(spindle)
+	var drum = map.operation(stage,1,UP*1.99,Vector3.ONE)
 	drum.rotation.z = PI/2
-	var rotor = map.spin(drum,Vector3.ZERO,UP,State.drum_step(Train.PADDLES))
+	var rotor = map.spin(drum,Vector3.ZERO,UP,drive)
 	rotor.name = "Paddles"
 	for side in [-1,1]:
 		var rim := Metal.new()
 		rim.ring(1.34,1.51,side*0.73,0.105,c.BRASS)
-		rim.ring(0.19,0.38,side*0.73,0.14,c.COPPER)
+		rim.ring(0.17,0.38,side*0.73,0.14,c.COPPER,32,Metal.SHAFT)
 		for i in 16: rim.bar(TAU*i/16,0.2,1.45,0.1,side*0.73,0.1,c.BRASS)
 		rim.attach(rotor,c.metal)
 	for i in 16:
@@ -237,13 +255,19 @@ func forge(map,dock):
 			c.box(blade,Vector3(-0.028,0,0.094),Vector3(0.14,0.14,0.018),GOLD).rotation.z = PI/4
 			c.box(blade,Vector3(-0.028,0,0.109),Vector3(0.083,0.083,0.012),ICE if i==0 else NIGHT).rotation.z = PI/4
 	Batch.bake(rotor)
+	# Extend from the spindle surface. Scaling about the origin would
+	# bury the blades inside the axle for the first part of the stroke.
+	for part in rotor.get_children():
+		Metal.fold_casting(part,drum,0.18,0.17)
 	var coupling = map.tier(dock,3)
 	for side in [-1,1]:
 		# Grow the input journal out of the fork before seating either gear.
 		# A single expanding carrier would drag the lower pivot through air.
 		var journal = map.operation(coupling,0,Vector3(side*1.51,0.91,0),Vector3(1,0,1),0.0,0.35)
 		journal.rotation.z = PI/2
-		c.drum(journal,-UP*side*0.365,0.093,0.73,GOLD)
+		# The pinion runs freely and slides on this stationary journal.
+		var length: float = GEAR_SEAT-1.51+0.8*c.gear_height(COUPLING_PITCH*Train.TIDE_PAIR.x)
+		c.drum(journal,-UP*side*length/2,0.049,length,GOLD)
 		c.drum(journal,-UP*side*0.19,0.155,0.23,NIGHT)
 		c.drum(journal,-UP*side*0.31,0.162,0.06,GOLD)
 		c.drum(journal,-UP*side*0.371,0.11,0.055,BLUE)
@@ -252,15 +276,17 @@ func forge(map,dock):
 		var pair := Train.TIDE_PAIR
 		var travel: float = c.gear_height(pair.x*COUPLING_PITCH)+c.gear_height(pair.y*COUPLING_PITCH)
 		for lower in [false,true]:
-			var origin := Vector3(side*AXLE_TIP,0.91 if lower else 1.99,0)
+			var origin := Vector3(side*GEAR_SEAT,0.91 if lower else 1.99,0)
 			var shift: Vector3 = Vector3.RIGHT*side*travel if lower else Vector3.ZERO
-			var carrier = map.operation(coupling,0,origin-shift,Vector3(0,1,0),0.35,SLIDE_START)
+			var carrier = map.operation(coupling,0,origin-shift,Vector3.ONE,0.35,SLIDE_START)
 			carrier.rotation.z = PI/2
 			if lower: carrier.set_meta("slide",[0.0,SLIDE_START,Vector3.ZERO,shift])
 			var teeth := pair.x if lower else pair.y
 			var phase: float = c.mesh_phase(-PI/2,0,pair.y,pair.x) if lower else 0.0
 			var speed := State.drum_step(Train.TIDE_PIN if lower else Train.PADDLES)
-			var wheel = c.gear(carrier,Vector3.ZERO,COUPLING_PITCH*teeth,teeth,false,speed,phase,c.COPPER if lower else c.BRASS,true)
+			var bore := PINION_BORE if lower else PADDLE_BORE
+			var wheel = c.gear(carrier,Vector3.ZERO,COUPLING_PITCH*teeth,teeth,false,speed,phase,
+				c.COPPER if lower else c.BRASS,true,false,bore)
 			c.gears.back().append(2)
 			if lower: c.gears.back().append([3,MESH_START])
 			# Face the enamel out on both banks without reversing the

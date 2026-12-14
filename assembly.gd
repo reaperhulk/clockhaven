@@ -33,8 +33,7 @@ func sample(travel: float):
 		var t := clampf(inverse_lerp(step[1],step[2],travel),0,1) if step[6] else smoothstep(step[1],step[2],travel)
 		node.visible = t>0
 		node.scale = step[3]*step[4].lerp(Vector3.ONE,maxf(t,0.001))
-		if not step[5].is_empty():
-			var casting: Array = step[5]
+		for casting in step[5]:
 			var part: MeshInstance3D = casting[0]
 			if t>=1:
 				if part.mesh!=casting[1]: part.mesh = casting[1]
