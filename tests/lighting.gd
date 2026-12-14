@@ -58,6 +58,8 @@ func sky_frame(seconds: float) -> Image:
 
 func check_sky():
 	game.island.hide()
+	game.streets.hide()
+	game.north.hide()
 	var sky = game.backdrop
 	sky.set_twilight(0)
 	assert(not sky.stars.visible)
