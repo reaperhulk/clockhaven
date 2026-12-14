@@ -28,6 +28,10 @@ On the overview, hovering over a running workshop or terminal follows the same p
 
 The bridge survey casts a ray down each axle to check the street below its support. To check cable crossings, it projects the edges of each bridge into the cable plane and measures clearance from the entire swept path of the carriers. The test covers the bridges and loaded cables. Separate surveys check tooth contact and follower travel.
 
+## Restoring a district
+
+Unfunded parts use the baked gray model. After the first powered movement, the current stage switches to its full-size live assembly. A temporary gray finish recedes along the bridge, up the tower or out to the cable terminal. Its position depends on the fraction of shaft travel completed, so stalling freezes the finish and loading a save restores it. Completion removes the overlay. The gear train, tower and beacon engage in separate operations.
+
 ## Die timing
 
 Each cam has one low point per blank. The two followers sit half a turn apart. An even station count brings them down together. With an odd count, one die rises as the other lands. The table, blanks and cam share one shaft, so a stopped table holds both dies at their exact stroke positions. The counter reports blanks per minute. Each blank receives two strikes.

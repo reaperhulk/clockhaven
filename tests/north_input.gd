@@ -113,9 +113,11 @@ func run():
 				game._process(15)
 				var angle: float = s.shafts[4]
 				var light: float = game.streets.reaches[6]
+				var front: float = map.restoration.finishes[0].get_shader_parameter("progress")
 				game._process(4)
 				assert(s.shafts[4]==angle and s.north_left>0)
 				assert(game.streets.reaches[6]==light)
+				assert(map.restoration.finishes[0].get_shader_parameter("progress")==front)
 				await capture("stall")
 				key(KEY_X)
 				key(KEY_1)
@@ -129,14 +131,31 @@ func run():
 				game._process(1)
 				seconds += 1
 				check_meshes()
+				if s.north_left>0 and N.fraction(s,i)>0:
+					var active = map.restoration
+					assert(active.site_id==i and active.stage==j)
+					assert(not active.parts.is_empty())
+					assert(not map.dormant.groups[["link","tower","beacon"][j]+str(i)].visible)
+					for part in active.parts:
+						assert(part.material_overlay!=null and part.is_visible_in_tree())
+						assert(part.global_basis.get_scale().is_equal_approx(Vector3.ONE))
 				if k==5 and i in [0,1,2,9]: await capture("site%d-%d"%[i,j])
 				if s.north_site<0: break
 			assert(s.north[i]==j+1)
+			assert(map.restoration.parts.is_empty())
+			for part in map.sites[i].base.find_children("*","MeshInstance3D",true,false):
+				assert(part.material_overlay==null)
 			settle()
 		if i in [0,4,9]:
 			game._process(3)
 			await capture("wide%d"%i)
 			await compare_instances(i)
+	if output:
+		for id in ["overdrive","reduction"]:
+			var button: Vector2 = game.hud.hits[id].get_center()
+			click(button,true,false)
+			click(button,false)
+			assert(s.couplings[4]==(2 if id=="overdrive" else 1))
 	check_bridges()
 	for i in [7,8]:
 		game.hud.mouse = game.screen_point(map.sites[i].works.root.global_position+Vector3.UP)
@@ -161,9 +180,9 @@ func run():
 		for rpm in [12.3,-24.6]:
 			var phase: float = map.sites[i].phase
 			var next: Vector3 = line.loads[1 if rpm>0 else -1].position
-			line.sync(phase+TAU*rpm/line.passes_per_minute(rpm),1)
+			line.sync(phase+TAU*rpm/line.passes_per_minute(rpm),true)
 			assert(line.loads[0].position.distance_to(next)<0.00001)
-			line.sync(phase,1)
+			line.sync(phase,true)
 		await capture("cable%d"%i)
 		key(KEY_ESCAPE)
 		settle()
@@ -308,7 +327,7 @@ func survey_cam(work):
 		var bearing := PI/2+j*TAU/samples
 		# Drive the assembled train from its input shaft.
 		var shaft: float = work.angle-((bearing-PI)*work.teeth+PI)/32
-		work.sync(game.island,shaft,1.0)
+		work.sync(game.island,shaft,true)
 		for k in 2:
 			var die = work.dies[k]
 			var bottom: float = die.position.y

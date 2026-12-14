@@ -111,10 +111,9 @@ func sample(d: float) -> Vector3:
 	d -= span
 	return Vector3(R*cos(d/R),0,-R*sin(d/R))
 
-func sync(phase: float,t: float):
-	root.visible = t>0
+func sync(phase: float, engaged: bool):
+	root.visible = engaged
 	if not root.visible: return
-	root.scale.y = maxf(0.001,t)
 	driver.rotation.y = fmod(phase-angle,TAU)
 	follower.rotation.y = driver.rotation.y
 	for j in loads.size():

@@ -17,6 +17,7 @@ var route := PackedInt32Array()
 var trace_finish := ShaderMaterial.new()
 var installed := []
 var previous_build := []
+var restoration := preload("res://restoration.gd").new()
 
 var selected := 0
 var last_force := 0.0
@@ -216,12 +217,9 @@ func make_site(i: int):
 	Batch.bake_upright(beacon,city.metal)
 	sites.append({"height":height,"tram":tram,"works":works,"phase":0.0,"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
 
-func rise(part: Node3D, t: float):
-	part.visible = t>0
-	part.scale.y = maxf(0.001,t)
-
 func sync(s):
 	dormant.sync(s)
+	restoration.sync(s,sites)
 	source.visible = s.complete(5)
 	source.rotation.y = fmod(s.shafts[4],TAU)
 	for i in sites.size():
@@ -234,28 +232,26 @@ func sync(s):
 		var dir := N.center(i)-N.center(parent)
 		var bearing := atan2(dir.x,dir.z)
 		site.link.visible = build>0
-		site.bed.visible = build>=1
-		site.rail.scale.z = maxf(0.001,smoothstep(0,0.2,build))
-		site.rail.position = dir.normalized()*(-JOURNALS.back()*(1.0-site.rail.scale.z))
+		site.bed.visible = build>0
 		for k in 5:
 			var teeth := 32 if k==4 else 16
 			angle = city.mesh_phase(bearing,angle,32 if k==0 else 16,teeth)
 			var part: Node3D = site.hub if k==4 else site.chain[k]
 			part.rotation.y = fmod(angle,TAU)
-			rise(part,smoothstep(0.2+k*0.16,0.36+k*0.16,build))
+			part.visible = build>0
 		site.phase = angle
-		if site.tram: site.tram.sync(angle,smoothstep(2,3,build))
+		if site.tram: site.tram.sync(angle,build>2)
 		if site.works:
-			site.works.sync(city,angle,smoothstep(1,2,build))
+			site.works.sync(city,angle,build>1)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
-		rise(site.tower,smoothstep(1,2,build))
-		rise(site.spindle,smoothstep(1,2,build))
-		rise(site.beacon,smoothstep(2,3,build))
+		site.tower.visible = build>1
+		site.spindle.visible = build>1
+		site.beacon.visible = build>2
 		site.spindle.rotation.y = site.hub.rotation.y
 		site.tower.rotation.y = site.hub.rotation.y
 		site.beacon.rotation.y = site.hub.rotation.y
-	# A growing train may expose a new joint on any frame of the lift.
+	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
 func point(game, i: int) -> Vector2:
@@ -432,9 +428,10 @@ func action(game, id):
 			hide()
 			game.act("home")
 		"wide": frame(game,not detail)
-		"ratio":
-			if s.complete(5):
-				s.couplings[4] = 1 if s.couplings[4]==2 else 2
+		"reduction","overdrive":
+			var slot := 1 if id=="reduction" else 2
+			if s.complete(5) and s.couplings[4]!=slot:
+				s.couplings[4] = slot
 				game.play_sound(game.SHIFT)
 				game.save()
 		"auto":
@@ -464,8 +461,8 @@ func input(game, event):
 			KEY_M: game.act("mute")
 			KEY_X:
 				if s.complete(5): game.act("shift")
-			KEY_1,KEY_2:
-				if s.complete(5) and s.couplings[4]!=(1 if event.keycode==KEY_1 else 2): action(game,"ratio")
+			KEY_1: action(game,"reduction")
+			KEY_2: action(game,"overdrive")
 		return
 	if game.flight and game.flight.is_running(): return
 	if event is InputEventMouseMotion:
@@ -597,13 +594,13 @@ func overlay(h):
 		if N.ready(s,i):
 			var cost := N.price(s,i)
 			goal = "%s   •   %s   •   %s brass   •   %.0f N·m"%[N.NAMES[i],N.STAGES[level],h.amount(cost),N.force(s,i)]
-			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the workshop","Pull the center upward to raise the beacon"][level]
+			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the workshop","Pull the center upward to light the beacon"][level]
 			if live>=0 and s.north_left==0:
 				help = "Saving %s more brass   •   Starts automatically"%h.amount(cost-s.brass)
 			elif live>=0:
 				var fraction := N.fraction(s,i)
-				goal = "%s   •   %s   %d%%   •   %.0f N·m required"%[N.NAMES[i],N.STAGES[level],int(fraction*100),N.force(s,i)]
-				help = "Space to wind   •   X to shift   •   "+N.BONUSES[i]+" at full height"
+				goal = "%s   •   %s   %d%%   •   %s N·m required"%[N.NAMES[i],N.STAGES[level],int(fraction*100),String.num(N.force(s,i),2)]
+				help = "Space to wind   •   X to shift   •   "+N.BONUSES[i]+" when lit"
 				var stop := N.change_at(s,i)
 				if stop>0 and s.north_left>stop+1e-8:
 					help = "Counterweight seats at 55%   •   Shift to Overdrive after the chime" if level==1 else "Lens engages at 50%   •   Switch to Reduction for the lift"
@@ -653,13 +650,23 @@ func overlay(h):
 		help = "Hover over a workshop or cable to trace its drive"
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
 	if open:
-		h.panel(40,718,180,49,h.PANEL,h.EDGE,12,"ratio")
-		h.label(40,749,"1   Reduction" if s.couplings[4]==1 else "2   Overdrive",17,h.WHITE,false,180)
-		h.panel(226,718,94,49,h.PANEL,h.EDGE,12,"main")
-		h.label(226,748,"Speed [X]" if s.drive else "Torque [X]",14,h.MINT,false,94)
+		for slot in [1,2]:
+			var x: int = 34+139*(slot-1)
+			var chosen: bool = s.couplings[4]==slot
+			var preview := N.forecast(s,slot)
+			var speed := "%.1f rpm"%preview.y if preview.y>0 else "Stall"
+			var label := "1  Reduction" if slot==1 else "2  Overdrive"
+			h.panel(x,711,134,63,h.PANEL,h.MINT if chosen else h.EDGE,12,"reduction" if slot==1 else "overdrive")
+			h.label(x,736,label,16,h.MINT if chosen else h.WHITE,false,134)
+			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,1),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
+			if Rect2(x,711,134,63).has_point(h.mouse):
+				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,"%.1f rpm at this load"%preview.y if preview.y>0 else "Too heavy"]
+		h.panel(1039,711,92,63,h.PANEL,h.EDGE,12,"main")
+		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)
+		h.label(1039,760,"Shift [X]",13,h.FAINT,false,92)
 		var cancel: bool = live>=0 and s.north_left==0
-		h.panel(1050,718,187,49,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
-		h.label(1050,749,"Cancel plan" if cancel else "Wind   [Space]",17,h.WHITE,false,187)
+		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
+		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	h.label(321,731,hint if hint_age>0 else goal,21,h.GOLD,true,710)
 	h.label(321,756,help,16,h.FAINT,false,710)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))

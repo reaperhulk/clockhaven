@@ -74,6 +74,26 @@ static func fund(s):
 		s.north_left = work(s,i)
 		govern(s)
 
+# The governor and the two gear previews use the same loaded equilibrium.
+# Ignore the spring boost, which can run out before this cam is seated.
+# Return the shaft's torque limit and sustained rpm without shifting it.
+static func forecast(s, slot: int) -> Vector2:
+	var motor: float = s.stall_torque()
+	var r: float = s.ratio(s.drive)
+	var current: float = s.gearing(s.couplings[4])
+	var g: float = s.gearing(slot)
+	var load := line_drag(s) if s.north[0]==3 else 0.0
+	var weight := 0.0
+	if s.north_left>0:
+		load += 3.0
+		weight = force(s,s.north_site)
+	var other: float = s.gravity()-weight*current
+	var capacity := maxf(0,motor/r-other)/g
+	var drag: float = s.drag()+load*(g*g-current*current)
+	var drive := maxf(0,(capacity-weight)*g*r)
+	var speed: float = drive*r*g/(motor/s.FREE_SPEED+drag*r*r)
+	return Vector2(capacity,speed*60/TAU)
+
 # Select the faster steady shaft at a cam stop, using sustained motor
 # torque. A passing spring boost should not leave a lift stalled later.
 # Each bank unlocks one direction. Manual changes last to the next cam.
@@ -82,14 +102,8 @@ static func govern(s):
 	var old: int = s.couplings[4]
 	var best := old
 	var top := -1.0
-	var motor: float = s.stall_torque()
-	var load := line_drag(s) + 3.0
-	var base: float = s.drag()-load*s.gearing(old)**2
 	for slot in [old,3-old]:
-		var g: float = s.gearing(slot)
-		var r: float = s.ratio(s.drive)
-		var available: float = motor-force(s,s.north_site)*g*r
-		var speed: float = g*r*maxf(0,available)/(motor/s.FREE_SPEED+(base+load*g*g)*r*r)
+		var speed := forecast(s,slot).y
 		if speed>top:
 			top = speed
 			best = slot

@@ -1,5 +1,6 @@
 extends Node3D
 const CACHE := "res://frozen.scn"
+const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")
 ## Frozen layers use the final mesh positions and a single unlit finish.
 ## Only the live game owns motion, input, income, lights and shadows.
@@ -91,6 +92,8 @@ func sync(s):
 			var key := "lift%d-%d"%[i,j]
 			if groups.has(key): groups[key].visible = s.projects[i-1]<=j
 	for i in s.north.size():
-		groups["link%d"%i].visible = s.north[i]<1
-		groups["tower%d"%i].visible = s.north[i]<2
-		groups["beacon%d"%i].visible = s.north[i]<3
+		# Once the drive moves, only the live model owns this stage.
+		var stage: int = s.north[i]+int(N.fraction(s,i)>0)
+		groups["link%d"%i].visible = stage<1
+		groups["tower%d"%i].visible = stage<2
+		groups["beacon%d"%i].visible = stage<3

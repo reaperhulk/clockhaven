@@ -1677,7 +1677,7 @@ func controls_menu():
 		control_section(670,175,"Restore a beacon",[
 			["Eternal Sun","Unlock Dawn Gate"],
 			["Drag from a hub","Lay a train of gears"],
-			["Slide the pin right","Raise the towers"],
+			["Slide the pin right","Engage the workshop"],
 			["Pull upward","Engage the beacon"],
 			["Space","Wind the spring"],
 			["Cancel plan","Stop waiting for brass"]])
@@ -1696,8 +1696,8 @@ func controls_menu():
 			["Both branches","Open the Crown"],
 			["Crown","Illuminate the polar sky"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
-		label(147,673,"The governor checks the load at pickup and when it changes. You can still shift by hand.",17,WHITE,false,986)
-		label(147,698,"Every new connection draws power from the Eternal Sun. Rewind is optional.",16,MINT,false,986)
+		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
+		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)
 		return
 	control_section(155,175,"Camera",[
 		["Drag empty space","Orbit around the pivot"],

@@ -213,10 +213,9 @@ func orrery(c,gear):
 		var post = c.box(gear,c.ring_point(TAU*j/24,2.48,0.25),Vector3(0.089,0.34 if j%3 else 0.66,0.13),BRASS)
 		post.rotation.y = TAU*j/24
 
-func sync(city, shaft: float, fraction: float):
-	root.visible = fraction>0
+func sync(city, shaft: float, engaged: bool):
+	root.visible = engaged
 	if not root.visible: return
-	root.scale.y = maxf(0.001,fraction)
 	rotor.rotation.y = fmod(city.mesh_phase(angle,shaft,32,teeth)-angle,TAU)
 	if slide: slide.position.x = (cos(rotor.rotation.y) if radial else sin(rotor.rotation.y))*throw_radius
 	for j in dies.size():

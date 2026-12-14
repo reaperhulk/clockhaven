@@ -72,6 +72,7 @@ func check_governor():
 
 
 func _initialize():
+	check_previews()
 	check_workshops()
 	run([0,1,3,5,7,2,4,6,8,9])
 	run([0,2,4,6,8,1,3,5,7,9])
@@ -105,3 +106,40 @@ func check_workshops():
 	s.north[1] = 3
 	assert(s.stall_torque()==held+4)
 	print("PASS: workshop drag, torque and mint yield on both ratios")
+
+# Test both possible shifts without changing the source save. Put the
+# real integrator at each predicted equilibrium and let it run one tick.
+func check_previews():
+	var s := State.new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.reserve = s.CAPACITY
+	var tested := 0
+	var stalls := 0
+	for i in s.north.size():
+		s.north_site = i
+		for stage in 3:
+			s.north[i] = stage
+			for fraction in [0.25,0.75]:
+				s.north_left = N.work(s,i)*fraction
+				for fast in [true,false]:
+					s.drive = fast
+					for old in [1,2]:
+						s.couplings[4] = old
+						for slot in [1,2]:
+							var option := N.forecast(s,slot)
+							assert(s.reserve==s.CAPACITY and s.couplings[4]==old)
+							var trial = s.simulation_copy()
+							trial.couplings[4] = slot
+							trial.reserve = 0
+							var ratio: float = trial.ratio(fast)*trial.gearing(slot)
+							assert(is_equal_approx(option.x,trial.stall_torque()/ratio))
+							trial.speed = option.y*TAU/60/ratio
+							trial.advance(1.0/60)
+							assert(absf(trial.speed*ratio*60/TAU-option.y)<0.00001)
+							if option.y==0: stalls += 1
+							tested += 1
+		s.north[i] = 3
+	assert(stalls>0 and stalls<tested)
+	print("Gear previews | ",tested," equilibria | ",stalls," stalls")

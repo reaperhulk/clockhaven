@@ -9,7 +9,9 @@ Read [Building a working city](CITY.md) for the layout rules, machine types and 
 
 Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern districts. Gray machinery is stationary. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
 
-Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a neighboring district, slide its center pin right, then pull up to raise the beacon. Each step needs brass and turns of the Meridian shaft. Use **1** for heavier loads and **2** for speed on lighter work. **X** changes the main drive.
+Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a neighboring district, slide its center pin right, then pull up to light the beacon. Each step needs brass and turns of the Meridian shaft. Use **1** for heavier loads and **2** for speed on lighter work. **X** changes the main drive.
+
+The two gear selectors show maximum torque and steady rpm for the current load with the spring empty. The top gauge shows live rpm and includes any spring boost in its torque limit. If a gear shows **Stall**, its sustained torque cannot keep this load moving. Switch to the other ratio or use **X** for Torque.
 
 The western branch adds torque, the eastern branch increases brass per turn. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
 
