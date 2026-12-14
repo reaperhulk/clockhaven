@@ -732,7 +732,39 @@ func haul(p: Vector2):
 		island.tower_progress(state)
 		if not state.raising_bell(): play_sound(LATCH)
 
+# In the overview only a paid, disconnected lift can accept a drag.
+# Keep the camera and the clutch still until the pointer reaches the
+# opposite end. A short tap retains the normal district visit.
+func map_pickup(hit, p: Vector2) -> bool:
+	if region or not (hit is String and hit.begins_with("visit")): return false
+	var id := int(hit.substr(5))
+	if not id or not state.jobs.has(id+3) or state.couplings[id-1]: return false
+	if island.districts.deploying.has(id) or hud.pins.get(hit,Rect2()).has_point(p): return false
+	var part := hud.bridge_part(p,id)
+	if part<0: return false
+	spare_pair = part
+	connected_drag = id
+	pointer = p
+	return true
+
+func map_drop(p: Vector2) -> int:
+	if region or not connected_drag or p.distance_to(start)<9: return 0
+	if not state.jobs.has(connected_drag+3) or state.couplings[connected_drag-1]: return 0
+	if not Rect2(0,105,1280,599).has_point(p): return 0
+	var part := hud.bridge_part(p,connected_drag)
+	if spare_pair: return spare_pair if part==0 else 0
+	return maxi(0,part)
+
+func release_map_pair(p: Vector2):
+	var id := connected_drag
+	var tap := not moved and start.distance_to(p)<9
+	var slot := map_drop(p)
+	abort_drag()
+	if tap: fly_to(id)
+	elif slot: fit_pair(id,slot)
+
 func abort_drag():
+	if not region and connected_drag: moved = true
 	panning = false
 	hauling = false
 	if seating>=0: moved = true
@@ -763,6 +795,7 @@ func abort_drag():
 
 func update_drag(p: Vector2):
 	pointer = p
+	if connected_drag and not region and start.distance_to(p)>=9: moved = true
 	if placing:
 		var site := mount_at(p)
 		if state.starting():
@@ -1156,17 +1189,19 @@ func uncouple():
 		save()
 	elif region and state.uncouple(region):
 		play_sound(LATCH)
-		hud.notify("Clutch open   •   Turn the rim clockwise" if rim_ready() else "Lift paused   •   Load released")
+		hud.notify("Clutch open   •   Turn the rim clockwise" if rim_ready() else "Lift paused   •   Load released",region)
 		save()
+
+func fit_pair(id: int, slot: int):
+	if state.couplings[id-1]==slot or not state.fit(id,slot): return
+	hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
+	play_sound(SHIFT)
+	save()
 
 func build_project(step: int, slot := 1):
 	if not region or state.complete(region): return
 	if state.jobs.has(region+3):
-		if state.couplings[region-1]==slot: return
-		if state.fit(region,slot):
-			hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
-			play_sound(SHIFT)
-			save()
+		fit_pair(region,slot)
 		return
 	if not state.invest(region,step,slot):
 		var cost: int = state.PROJECT_COSTS[region-1][state.projects[region-1]]
@@ -1653,6 +1688,7 @@ func _input(event):
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
+					if map_pickup(hit,start): return
 					if hit is String and hit=="haul":
 						hauling = true
 						moved = true
@@ -1727,6 +1763,9 @@ func _input(event):
 				if winding_hub:
 					abort_drag()
 					save()
+					return
+				if connected_drag and not region:
+					release_map_pair(event.position)
 					return
 				if connected_drag:
 					var slot := port_at(event.position)

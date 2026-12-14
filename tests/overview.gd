@@ -20,6 +20,63 @@ func check_sightline(line):
 		var hit: Vector3 = picker.pick(game.island,game.camera,game.screen_point(point))
 		assert(hit.distance_to(point)<0.25,"Hidden bridge grip at %s, found %s"%[point,hit])
 
+func check_map_drag(id: int, line):
+	var s = game.state
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var pose: Transform3D = game.camera.transform
+	var held: float = s.progress(id+3)
+	var off := Vector2(78,180)
+	var gear_point: Vector2 = game.screen_point(line.ports[1])
+	# A camera gesture over the exact same pair must never select it.
+	var pan := InputEventMouseButton.new()
+	pan.button_index = MOUSE_BUTTON_LEFT
+	pan.shift_pressed = true
+	pan.pressed = true
+	pan.position = hub
+	game._input(pan)
+	move(gear_point)
+	assert(game.panning and not game.connected_drag)
+	button(gear_point,false)
+	assert(not game.region and not s.couplings[id-1])
+	game.act("home")
+	button(hub,true)
+	move(gear_point)
+	var key := InputEventKey.new()
+	key.keycode = KEY_ESCAPE
+	key.pressed = true
+	game._input(key)
+	button(gear_point,false)
+	assert(not game.region and not game.connected_drag and not s.couplings[id-1])
+	# Returning to the origin after a cancelled stroke is not a click.
+	button(hub,true)
+	move(off)
+	move(hub)
+	button(hub,false)
+	assert(not game.region and not game.connected_drag and not s.couplings[id-1])
+	for slot in [1,2]:
+		for k in 2:
+			var gear: Vector2 = game.screen_point(line.wheels[slot-1][k].global_position)
+			var a := gear if k==0 else hub
+			var b := hub if k==0 else gear
+			button(a,true)
+			assert(game.connected_drag==id and game.spare_pair==(slot if k==0 else 0))
+			move(b)
+			assert(game.map_drop(b)==slot)
+			if id==1 or id==5: await capture("preview-%d-%d-%d"%[id,slot,k])
+			assert(s.progress(id+3)==held and not s.couplings[id-1])
+			move(off)
+			button(off,false)
+			assert(not s.couplings[id-1] and not game.connected_drag)
+			button(a,true)
+			move(b)
+			var funds: float = s.brass
+			button(b,false)
+			assert(not game.region and not game.connected_drag and s.brass==funds)
+			assert(s.couplings[id-1]==slot and s.progress(id+3)==held)
+			assert(game.camera.transform==pose)
+			assert(s.uncouple(id))
+	print("Map drag ",s.REGIONS[id]," | four connections and cancellations")
+
 func check_bridge(id: int):
 	var s = game.state
 	s.muted = true
@@ -58,6 +115,8 @@ func check_bridge(id: int):
 	var held: float = s.progress(id+3)
 	game._process(0.4)
 	assert(s.progress(id+3)==held)
+	assert(game.hud.timer<=0)
+	await check_map_drag(id,line)
 	visit_part(id,line.origin+Vector3.UP*line.GRIP_Y)
 	var funds: float = s.brass
 	drag(line.origin,line.ports[0])
@@ -66,6 +125,46 @@ func check_bridge(id: int):
 	assert(s.progress(id+3)>held and game.hud.branch_status(id).begins_with("Lifting"))
 	print("Resumed ",s.REGIONS[id]," at ",held)
 
+func check_sun():
+	var s = game.state
+	s.jobs.clear()
+	s.projects[4] = 3
+	s.brass = 90000
+	s.shift(true)
+	s.reserve = 0
+	game.island.populate(s)
+	game.act("home")
+	assert(s.invest(5,3,2))
+	game.island.sync_sections(s)
+	game._process(1.0)
+	assert(s.uncouple(5))
+	var line = game.island.districts.lines[5]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var gear: Vector2 = game.screen_point(line.ports[1])
+	button(gear,true)
+	move(hub)
+	await capture("map-warning")
+	assert(game.map_drop(hub)==2)
+	var advice: String = game.hud.map_advice(5,2)
+	assert(advice.begins_with("Stall at") and advice.contains("Reduction finishes"))
+	var stop: int = game.hud.lift_paths[0][1].stop_percent
+	button(hub,false)
+	game._process(120)
+	assert(s.overloaded() and s.speed==0 and floori(100*s.progress(8))==stop)
+	assert(s.uncouple(5))
+	button(hub,true)
+	move(gear)
+	await capture("map-stalled")
+	assert(game.hud.map_advice(5,2).begins_with("Overloaded"))
+	gear = game.screen_point(line.ports[0])
+	move(gear)
+	await capture("map-restart")
+	assert(game.hud.map_advice(5,1).contains("to finish"))
+	button(gear,false)
+	game._process(120)
+	assert(s.complete(5))
+	print("Map warning | ",advice," | verified stall and recovery")
+
 func run():
 	for id in range(1,6):
 		game = preload("res://main.tscn").instantiate()
@@ -73,6 +172,7 @@ func run():
 		root.add_child(game)
 		game.set_process(false)
 		await check_bridge(id)
+		if id==5: await check_sun()
 		game.free()
 	print("PASS: overview visits through 20 gears and five hubs, plans, pauses and resumes")
 	quit()

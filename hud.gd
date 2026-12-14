@@ -34,12 +34,16 @@ var next_stall := [false,false]
 var lift_paths := [[],[]]
 var winds := [0,0]
 
-func notify(s):
+var notice_region := 0
+
+func notify(s, district := 0):
+	notice_region = district
 	message = s
 	timer = 2.2
 
 func tick(delta):
 	timer -= delta
+	if notice_region and notice_region!=game.region: timer = 0
 	quote_age += delta
 	mouse = get_global_mouse_position()
 	queue_redraw()
@@ -117,19 +121,31 @@ func world_hit(p):
 		var map = game.island.districts
 		for i in map.lines:
 			if map.deploying.has(i) or not s.region_open(i): continue
-			var line = map.lines[i]
-			if on_bridge_part(p,line.origin+Vector3.UP*line.GRIP_Y,0.72): return "visit"+str(i)
-			for j in 2:
-				for k in 2:
-					var wheel: Node3D = line.wheels[j][k]
-					if on_bridge_part(p,wheel.global_position,line.UNIT*(s.LOCAL[j][k]+2)):
-						return "visit"+str(i)
+			if bridge_part(p,i)>=0: return "visit"+str(i)
 	return null
 
-func on_bridge_part(p: Vector2, center: Vector3, radius: float) -> bool:
-	var offset: Vector2 = p-game.screen_point(center)
+# The same projection selects the gear on pickup, preview and release.
+# Resolve overlapping small targets by distance to their centres.
+func bridge_part(p: Vector2, id: int) -> int:
+	var line = game.island.districts.lines[id]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var result := -1
+	var nearest := INF
+	if on_bridge_part(p,hub,0.72):
+		result = 0
+		nearest = p.distance_squared_to(hub)
+	for j in 2:
+		for k in 2:
+			var center: Vector2 = game.screen_point(line.wheels[j][k].global_position)
+			var d := p.distance_squared_to(center)
+			if d<nearest and on_bridge_part(p,center,line.UNIT*(game.state.LOCAL[j][k]+2)):
+				nearest = d
+				result = j+1
+	return result
+
+func on_bridge_part(p: Vector2, center: Vector2, radius: float) -> bool:
 	var r: float = radius*800/game.zoom
-	return (offset/Vector2(maxf(10,r),maxf(10,r*game.view_sine))).length_squared()<=1
+	return ((p-center)/Vector2(maxf(10,r),maxf(10,r*game.view_sine))).length_squared()<=1
 
 # Resolve only conflicts. Free labels stay where their stems point.
 # For each blocking rectangle, try its four edges and keep the nearest
@@ -293,7 +309,7 @@ func ring(p: Vector2, radius: float, color: Color):
 # Connect the district name to its actual pickup in the overview.
 # A disconnected lift keeps its marker until the player finds it.
 func bridge_guide(hover):
-	if game.region or game.ledger or game.inspecting or game.placing or game.dragging or game.panning: return
+	if game.region or game.ledger or game.inspecting or game.placing or game.panning or (game.dragging and game.moved): return
 	if confirm or game.controls_open or game.display.opened or (game.flight and game.flight.is_running()): return
 	var s = game.state
 	var id := 0
@@ -322,6 +338,46 @@ func bridge_guide(hover):
 			arc.append(center+Vector2.from_angle(angle)*extent)
 		draw_polyline(arc,INK,5,true)
 		draw_polyline(arc,color,2.5,true)
+
+func map_forecast(i: int) -> String:
+	var path = lift_paths[0][i]
+	if not is_finite(path.finish): return "Stall at %d%%" % path.stop_percent
+	return duration_text(path.finish)
+
+func map_advice(id: int, option: int) -> String:
+	var s = game.state
+	if not option:
+		return "Reduction  %s   •   Overdrive  %s" % [map_forecast(0),map_forecast(1)]
+	var i := option-1
+	var need: float = s.holding(s.jobs[id+3].drag)
+	var capacity: float = s.drum_capacity(id,option)
+	var fmt := torque_format(capacity,need)
+	if not is_finite(lift_paths[0][i].finish):
+		if capacity<=need: return load_preview(s,id,option)
+		var other := 1-i
+		if is_finite(lift_paths[0][other].finish):
+			return "%s   •   %s finishes in %s" % [map_forecast(i),PAIRS[other],map_forecast(other)]
+		if is_finite(lift_paths[1][i].finish):
+			return map_forecast(i)+"   •   Press X before fitting"
+		return map_forecast(i)+"   •   Click the bridge to inspect the load"
+	var load := "Light load" if need==0 else (fmt%need)+" required"
+	return "%s to finish   •   %s N·m available   •   %s" % [map_forecast(i),fmt%capacity,load]
+
+func map_connection(id: int, slot: int):
+	var line = game.island.districts.lines[id]
+	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var end: Vector2 = hub if slot and game.spare_pair else game.pointer
+	var candidate: int = game.spare_pair if game.spare_pair else slot
+	var tint := CORAL if candidate and not is_finite(lift_paths[0][candidate-1].finish) else MINT
+	for i in 2:
+		var path := pair_outline(line,i)
+		draw_polyline(path,INK,4,true)
+		draw_polyline(path,tint if i+1==candidate else GOLD,2,true)
+	ring(hub,0.72*800/game.zoom+4,tint if slot else GOLD)
+	if game.start.distance_to(end)>4:
+		draw_line(game.start,end,INK,5,true)
+		draw_dashed_line(game.start,end,tint,2,6,true,true)
+		ring(end,7,tint)
 
 func crank_guide():
 	var handle = game.island.handle
@@ -897,6 +953,14 @@ func project_summary(s, region: int) -> String:
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
+	# Keep pins in place on a tap. Draw the guide below the status bars
+	# once a deliberate pull begins, even if the pointer leaves the map.
+	var pulling: bool = game.connected_drag and not game.region and game.moved
+	var drop := 0
+	if pulling:
+		lift_times(s,game.connected_drag)
+		drop = game.map_drop(game.pointer)
+		map_connection(game.connected_drag,drop)
 	var live: int = -1
 	if not s.jobs.is_empty():
 		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
@@ -942,7 +1006,7 @@ func world():
 		crank_guide()
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
-		if game.region == 0 and not game.placing:
+		if game.region == 0 and not game.placing and not pulling:
 			var grip: int = live if s.can_push_roof(live) else s.grip_site()
 			if s.hand_socket(grip):
 				var center: Vector2 = game.screen_point(game.socket_face(grip))
@@ -1077,7 +1141,7 @@ func world():
 	if not game.region and not game.inspecting and s.workshop_order<0 and not game.pushing_roof:
 		if live>=4 and not s.couplings[live-4]:
 			goal = job_status(live)+"   •   Clutch open"
-			help = "Select the "+s.REGIONS[live-3]+" bridge and refit a gear pair to resume"
+			help = "Drag a "+s.REGIONS[live-3]+" gear to the gold ring   •   Click to visit"
 		elif live<0 and s.order:
 			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
 			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
@@ -1259,7 +1323,14 @@ func world():
 	# is already using the hub. A stall must not obscure the ratchet.
 	if game.winding_hub:
 		help = winding_hint(s)
-	if game.connected_drag:
+	if pulling:
+		var id: int = game.connected_drag
+		var option: int = game.spare_pair if game.spare_pair else drop
+		help = map_advice(id,option)
+		goal = s.REGIONS[id]+"   •   "+("Choose a gear pair" if not option else PAIRS[option-1])
+		if drop: goal += "   •   Release to fit"
+		elif option: goal += "   •   Drag to hub"
+	elif game.connected_drag and game.region:
 		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 		var docked: bool = game.pointer.distance_to(hub)<maxf(32,445/game.zoom)
 		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
