@@ -58,7 +58,33 @@ func check_seat(n: int, detail: int, segments: int):
 	assert(bore_vertices>=4*n)
 	assert(m.indices.size()==3*n*(4+4*strips(n,detail)))
 
+# Compare every corner in submission order. The indexed version must
+# retain the exact geometry, lighting normals and pigment at each one.
+func check_shared_caps():
+	for n in [12,16,20,38,144]:
+		for detail in [Detail.FULL,Detail.DISTANT]:
+			var pieces := []
+			for reference in [true,false]:
+				Metal.full_castings = reference
+				var m := Metal.new()
+				m.ring(0,0.12,0.14,0.06,Color.ORANGE,n)
+				m.ring(0,0.15,0.19,0.04,Color.BLUE,n,Metal.SEATED)
+				m.rim(n,n,0.12,Color.GOLD,true,detail)
+				pieces.append(m)
+			var original: Metal = pieces[0]
+			var shared: Metal = pieces[1]
+			assert(original.vertices.size()-shared.vertices.size()==3*n+4*(n-1))
+			assert(shared.indices.size()==original.indices.size())
+			for i in shared.indices.size():
+				var a := original.indices[i]
+				var b := shared.indices[i]
+				assert(original.vertices[a]==shared.vertices[b])
+				assert(original.normals[a]==shared.normals[b])
+				assert(original.colors[a]==shared.colors[b])
+	print("Shared caps | identical indexed corners across 10 profiles")
+
 func _initialize():
+	check_shared_caps()
 	var train = State.Train.build(false,1)
 	var drum: float = train.speeds[State.Train.DRUM]
 	assert(drum!=0 and train.speeds[State.Train.TIDE_PIN]==drum)

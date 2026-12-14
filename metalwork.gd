@@ -75,8 +75,37 @@ func radial(a: float, r: float) -> Vector3:
 	return Vector3(sin(a)*r,0,cos(a)*r)
 
 func ring(inner: float, outer: float, y: float, h: float, color: Color, count := 64, buried := 0):
+	if inner==0 and not full_castings:
+		disk(outer,y,h,color,count,horizontal or (buried & SEATED)!=0)
+		return
 	for i in count:
 		strip(radial(TAU*i/count,outer),radial(TAU*(i+1)/count,outer),inner,y,h,color,buried)
+
+# A solid cap has a single centre. Preserve the triangle order and
+# separate side normals, including the last edge at the angular seam.
+func disk(radius: float, y: float, h: float, color: Color, count: int, open: bool):
+	var up := Vector3.UP*(y+h*0.5)
+	var low := Vector3.UP*(y-h*0.5)
+	var first := vertices.size()
+	for i in (1 if open else 2):
+		var offset := low if i else up
+		var normal := Vector3.DOWN if i else Vector3.UP
+		var tint := color.darkened(0.25) if i else color
+		for j in range(-1,count+1):
+			vertices.append(offset if j<0 else radial(TAU*j/count,radius)+offset)
+			normals.append(normal)
+			colors.append(tint)
+	var bottom := first+count+2
+	for i in count:
+		var a := first+1+i
+		var b := bottom+1+i
+		var p := vertices[a]
+		var q := vertices[a+1]
+		quad(p,q,Vector3(q.x,low.y,q.z),Vector3(p.x,low.y,p.z),color.darkened(0.18))
+		indices.append_array(PackedInt32Array([first,a+1,a]))
+		if not open: indices.append_array(PackedInt32Array([b,b+1,bottom]))
+	prev_top = -1
+	prev_bottom = -1
 
 # Roll an involute off the base circle. A 25° pressure angle keeps the
 # smallest (12-tooth) pinion above the undercut limit for full-depth teeth.
@@ -147,6 +176,8 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 	var left := start
 	var paint := color.darkened(0.18)
 	var tip := directions.size()/2
+	var upper := -1
+	var lower := -1
 	for i in teeth:
 		var angle := i*TAU/teeth
 		var mid := radial(angle,bore)
@@ -171,22 +202,31 @@ func rim(r: float, teeth: int, h: float, color: Color, involute := false, detail
 			face.append(next)
 			last = next
 		face.append(right)
-		tooth_cap(face,up,color)
-		if not horizontal: tooth_cap(face,-up,color.darkened(0.25))
+		upper = tooth_cap(face,up,color,upper)
+		if not horizontal: lower = tooth_cap(face,-up,color.darkened(0.25),lower)
 		left = right
 
-func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color):
+# The previous sector ends at the same root and bore as this one,
+# in reverse order. Keep these indices local to a single cap and rim.
+func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color, seam := -1) -> int:
 	var k := vertices.size()
 	var normal := offset.normalized()
-	for v in face:
-		vertices.append(v+offset)
+	for i in face.size():
+		if seam>=0 and (i==1 or i==2): continue
+		vertices.append(face[i]+offset)
 		normals.append(normal)
 		colors.append(color)
+	if seam>=0:
+		if offset.y>0:
+			indices.append_array(PackedInt32Array([k,seam-1,seam,k,k+1,seam-1]))
+		else:
+			indices.append_array(PackedInt32Array([k,seam,seam-1,k,seam-1,k+1]))
 	var step := 1 if offset.y>0 else 0
-	for i in range(1,face.size()-1):
+	for i in range(k+1,vertices.size()-1):
 		indices.append(k)
-		indices.append(k+i+step)
-		indices.append(k+i+1-step)
+		indices.append(i+step)
+		indices.append(i+1-step)
+	return -1 if full_castings else vertices.size()-1
 
 func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0, recessed := false, seated_tip := false):
 	var side := radial(angle+PI/2,width/2)
