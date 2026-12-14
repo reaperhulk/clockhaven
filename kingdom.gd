@@ -185,10 +185,13 @@ func lantern_drive(region: int) -> bool:
 # back-drive the lantern tops. Leave room to retract before the pier
 # starts at 38%. No deposit is deducted or refunded on a canceled plan.
 const FINIAL_STOP := 0.36
-# Sunwheel, Starwatch and Tideforge reuse the previous tier's tooling at its original price.
-# This is an availability threshold, not an additional purchase.
+# Meridian holds the dial here until the paid stroke can take over.
+const ZODIAC_SEAT := 0.35
+
+# The previous tier's price releases its tooling without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
+	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2] in [2,3]: return PROJECT_COSTS[2][projects[2]-1]
 	if region!=2 or projects[1] not in [1,2]: return 0
@@ -211,6 +214,7 @@ func turn_pinion(radians: float) -> float:
 	return _hand_travel(2,radians,pinion_remaining())
 
 func tooling_stop(region: int) -> float:
+	if region==5: return ZODIAC_SEAT
 	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP

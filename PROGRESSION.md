@@ -41,6 +41,14 @@ Between 40% and 58%, pull the handle above the dial to raise the belfry. The sha
 
 Reproduce with `tests/campaign.gd` and `tests/route.gd`. The scripts skip human reading time and camera travel. They measure selected strategies, not an optimal solution or a promised human completion time. The next useful human observations are whether the player can predict the effect of reconnecting a heavy load and whether a planned purchase feels safe to leave unattended.
 
+## When to offer the Zodiac dial
+
+The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At the cost of the preceding project, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.
+
+In the 27 hand-only runs in `tests/pacing.gd`, the longest interval without a player action on Celestial rings fell from 26 to 20.5 seconds. On Eternal Sun it fell from 22.25 to 12 seconds. Letting the player finish the whole dial stroke at 41,400 brass on both projects left a gap of 29.5 seconds on the rings. The intermediate stop leaves a second turn for after payment.
+
+Median time through Meridian changed from 798.25 to 797.5 seconds with hand assists. Automatic runs kept their original timings. These scripted routes assume immediate recognition of each available tool after a one-second reaction delay.
+
 ## What does a timely shift earn?
 
 These isolated lifts start from rest with the spring empty. For each row, `tests/campaign.gd` runs both fixed ratios and a third run that switches to the faster pair at the load change. All three use identical workshop levels and advance at 60 Hz. A player can earn a few seconds by attending to the machine while an unattended lift still finishes.

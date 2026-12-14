@@ -1,4 +1,4 @@
-# Clockhaven 0.13.13 playtest
+# Clockhaven 0.13.14 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -98,7 +98,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Raise the Viaduct.** At Meridian, watch for the blue handle between 40% and 60%. Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
 
-**Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. When power starts, use the Zodiac dial to help raise the spires. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
+**Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. At 61,100 brass, try the Zodiac dial. What do you expect at the 35% stop? Try the same grip after funding. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
 
 **Light the Eternal Sun.** At 75%, try to finish the lift by hand. Can you find the next grip without looking at the footer? Reverse direction briefly and retrace the same arc. Does the spoke follow your hand once you pass the old mark?
 

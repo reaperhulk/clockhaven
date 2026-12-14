@@ -31,7 +31,87 @@ func sample(p: Vector2, down: bool):
 	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
 	frame += 1
 
+# Cross the threshold, reverse on the ratchet and either reach the
+# unpaid stop or carry the same pointer through automatic engagement.
+func planned_dial(step: int, crossing: bool):
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,step]
+	game.island.populate(s)
+	game.fly_to(5)
+	settle()
+	var d = game.island.districts
+	dock = d.docks[5]
+	index = dock.find_child("ZodiacIndex",true,false)
+	face = dock.find_child("ZodiacFace",true,false)
+	var line = d.lines[5]
+	s.brass = 0
+	drag(line.origin,line.ports[0])
+	assert(s.order==5 and s.turn_rim(5,TAU*2)==9.5)
+	var price: int = s.tooling_price(5)
+	assert(price==(41400 if step==2 else 61100))
+	s.brass = price-1
+	game._process(0)
+	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
+	s.speed = s.steady_speed(s.drive)
+	game._process(0.01)
+	assert(s.brass>=price and game.dial_ready() and game.on_dial_handle(mark()))
+	var start: float = s.shafts[4]
+	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)/5)
+	var folder := OS.get_environment("DIAL_PLAN")
+	if folder and not crossing:
+		DirAccess.make_dir_recursive_absolute(folder)
+		game.hud.queue_redraw()
+		await photo(folder,step*10)
+	button(mark(),true)
+	assert(game.turning_dial and game.turning_rim==5)
+	for i in 26:
+		game._process(1.0/60)
+		# Reverse three steps. The pawl holds until the pointer catches up.
+		var angle := 0.04*(i+1 if i<6 else (11-i if i<9 else i-5))
+		move(game.dial_mark(angle-(s.shafts[4]-start)/5))
+		game._process(0)
+		var travel: float = s.shafts[4]-start
+		assert(absf(travel-minf(3.8,0.2*(i+1 if i<6 else maxi(6,i-5))))<0.0001)
+		assert(mark().distance_to(game.dial_mark())<0.01)
+		assert(absf(wrapf(index.rotation.y+s.shafts[4]/5,-PI,PI))<0.0001)
+		if crossing and i==11:
+			s.brass = s.order_price()
+			game._process(0.01)
+			assert(s.jobs.has(8) and not s.couplings[4] and game.turning_dial)
+			assert(is_equal_approx(s.shafts[4],start+travel))
+			button(mark(),false)
+			assert(s.couplings[4]==1 and not game.turning_dial)
+			game._process(0.25)
+			assert(s.shafts[4]>start+travel)
+			break
+		if not game.dial_ready():
+			assert(not game.turning_dial and goal.distance_to(mark())<0.01)
+			assert(s.order==5 and is_equal_approx(s.progress(8),s.ZODIAC_SEAT))
+			button(mark(),false)
+			game._process(0)
+			if folder:
+				game.hud.queue_redraw()
+				await photo(folder,step*10+1)
+			s.cancel_order()
+			assert(s.stage(5,2) and s.turn_dial(1,5)==0)
+			s.brass = s.order_price()
+			game._process(0.01)
+			assert(s.couplings[4]==2 and game.dial_ready())
+			assert(absf(s.progress(8)-s.ZODIAC_SEAT)<0.002)
+			break
+	assert(s.jobs.has(8))
+	game.free()
+
 func run():
+	for step in [2,3]:
+		for crossing in [false,true]:
+			await planned_dial(step,crossing)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)

@@ -20,7 +20,7 @@ with (folder / "pacing.csv").open() as stream:
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
         assert 0 <= roof <= travel
         if tool != -1:
-            assert policy != "Automatic" and job in {"Great Bell 1", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery"}
+            assert policy != "Automatic" and job in {"Great Bell 1", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < wait and travel > 0
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -41,6 +41,13 @@ for key, stages in runs.items():
     delta = sum(b[2] + b[3] - a[2] - a[3] for a, b in zip(held, stages))
     assert abs(stages[-1][4] - held[-1][4] - delta) < 0.001
 assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
+for job in ("Celestial rings", "Eternal sun"):
+    samples = [row for key, stages in runs.items() if "|Hand only|" in key
+               for row in stages if row[0] == job]
+    early = sum(row[9] >= 0 for row in samples)
+    assert len(samples) == 27 and early > 0
+    print(f"{job} | {early} early dial turns in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
+
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 report = template.read_text().replace("VERSION", version).replace("DATA", payload)
 (folder / "pacing.html").write_text(report)

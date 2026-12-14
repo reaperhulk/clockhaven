@@ -79,7 +79,9 @@ The gearbox drives the front 18-tooth pinion through a raised flat belt. Both pu
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
-Once the Eternal Sun is funded, watch for the blue mark on the Zodiac dial at 25%. Drag it clockwise toward the gold ring to raise the spires. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
+At Meridian, turn the outer rim to 25% while saving. With 41,400 brass for the Celestial rings or 61,100 for the Eternal Sun, drag the blue mark on the Zodiac dial clockwise to the gold ring. The dial stops at 35% until payment. The threshold unlocks the grip without spending brass. If the lift is funded while you hold the dial, keep turning or release to pass control to the motor.
+
+After payment, the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
 
 At Tideforge, turn the outer rim to 25%. With 6,850 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet.
 
@@ -91,7 +93,7 @@ At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spo
 
 During Tideforge’s power coupling lift, pull the teal paddles along the curved arrow between 25% and 50% once the lift is paid for. Turn the view toward the paddles if you’re looking down the axle. Each paddle turn drives the input shaft twice. Retracing a stroke holds the wheel. Release and grip a new blade to keep helping. The motor can finish the whole lift.
 
-At Meridian, the zodiac dial opens from its bearing track above the viaduct. After the Celestial rings reach 25% and are paid for, drag the dial clockwise toward the gold ring. A fifth of a revolution at the dial turns the input shaft once. The mechanism returns to power when you let go or reach 50%, unless you opened the clutch yourself. On both the Observatory and zodiac drives, reversing and retracing the same arc holds the lift until the pointer crosses the furthest angle reached.
+At Meridian, the zodiac dial opens from its bearing track above the viaduct. A fifth of a revolution at the dial turns the input shaft once. The mechanism returns to power when you let go or reach 50%, unless you opened the clutch yourself. On both the Observatory and zodiac drives, reversing and retracing the same arc holds the lift until the pointer crosses the furthest angle reached.
 
 When you plan a district lift, **Up to** estimates how much earlier it could finish if you turn the rim to 25% before payment. Once you start turning, **seconds saved** compares your current hand work with leaving the lift untouched. Both estimates assume you keep the selected gears and leave the motor running. Hand work shortens construction. The time needed to save the brass stays the same.
 

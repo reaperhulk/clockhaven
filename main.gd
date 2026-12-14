@@ -442,7 +442,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region)
+	return state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region) or (region==5 and state.tooling_price(5)>0)
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
