@@ -26,6 +26,23 @@ func deployed(layer: Node3D) -> bool:
 		if box.size.length()>0.35: return true
 	return false
 
+# A shaft stroke can slide a finished part without resizing it. Count
+# only visible movement and leave the scene at the player's hand stop.
+func sliding(assembly, fraction: float, restore: float) -> bool:
+	if assembly.slides.is_empty(): return false
+	assembly.sample(fraction-0.005)
+	var positions := {}
+	for sled in assembly.slides:
+		var part: Node3D = sled[0]
+		if part.is_visible_in_tree(): positions[part] = part.position
+	assembly.sample(fraction+0.005)
+	var moved := false
+	for part in positions:
+		if part.is_visible_in_tree() and part.position.distance_to(positions[part])>0.00001:
+			moved = true
+	assembly.sample(restore)
+	return moved
+
 func paid_lift(gallery: String):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -156,7 +173,8 @@ func run():
 			for j in 10:
 				var fraction := (j+0.5)/10.0
 				assert(strokes.any(func(op): return op[1]<=fraction and op[2]>=fraction) or
-					assembly.retracting.any(func(op): return op[1][0]<=fraction and op[1][1]>=fraction),
+					assembly.retracting.any(func(op): return op[1][0]<=fraction and op[1][1]>=fraction) or
+					sliding(assembly,fraction,s.progress(id)),
 					"Idle lift at %s in %s" % [fraction,s.PROJECTS[k][step]])
 			assert(deployed(layer),s.PROJECTS[k][step]+" invisible at hand stop")
 			if gallery:
