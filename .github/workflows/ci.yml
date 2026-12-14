@@ -72,6 +72,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/choices" xvfb-run -a python3 tools/check_godot.py --expect "PASS: clutch pickup" godot --audio-driver Dummy --script tests/choices.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/shafts" xvfb-run -a python3 tools/check_godot.py --expect "PASS: rendered shaft" godot --audio-driver Dummy --script tests/shaft_motion.gd
           BRANCH_SHOTS="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: parallel" godot --audio-driver Dummy --script tests/parallel.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/spring.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/clock.gd

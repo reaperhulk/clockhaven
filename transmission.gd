@@ -215,6 +215,24 @@ func fork_wheel(c, teeth: int, seat: float, paint: Color, detail: int) -> ArrayM
 	mesh.bar(0,0.13,bore-0.014,0.036,0.053,0.026,Color("62fafa"))
 	return mesh.bake()
 
+# One continuous raised stripe winds between the two collars. Each
+# edge sinks into the shaft, so no independent blocks float off it.
+func spiral(m: Metal, start: float, stop: float, paint: Color, steps: int):
+	var prev := PackedVector3Array()
+	for i in steps+1:
+		var t := float(i)/steps
+		var angle := PI-TAU*t
+		var row := PackedVector3Array()
+		for side in [-1,1]:
+			var ray := m.radial(angle+side*0.19,1.0)
+			for radius in [0.086,0.102]:
+				row.append(ray*radius+UP*lerpf(start,stop,t))
+		if i:
+			m.quad(prev[1],row[1],row[3],prev[3],paint)
+			m.quad(prev[0],row[0],row[1],prev[1],paint.darkened(0.23))
+			m.quad(prev[2],prev[3],row[3],row[2],paint.darkened(0.23))
+		prev = row
+
 # A splined tail slides inside the head bearing. The pressure plate
 # seats on the same tick as the ideal clutch in the simulation.
 func build_shaft(c, bearing: Vector3, slot: int, arm: Node3D):
@@ -223,28 +241,42 @@ func build_shaft(c, bearing: Vector3, slot: int, arm: Node3D):
 	frame.basis = Basis.looking_at(bearing-socket,UP,true)
 	var axle = c.group(frame,Vector3.ZERO)
 	shafts.append(axle)
-	var stop := socket.distance_to(bearing)-FACE
+	var stop := snappedf(socket.distance_to(bearing)-FACE,0.00001)
 	var start := 0.29
-	var z := Vector3.BACK
-	c.drum(axle,z*(stop+start)/2,0.092,stop-start,c.BRONZE,-1,12).rotation.x = PI/2
-	# A single helix gives a readable signed rotation even at a distance.
-	var paint := "f49552" if slot==1 else "ffda72"
-	var step := (stop-0.77)/10
-	for j in 10:
-		var p: Vector3 = c.ring_point(TAU*j/10,0.091)
-		c.box(axle,Vector3(p.x,p.z,0.63+(j+0.5)*step),Vector3(0.052,0.036,step*0.94),paint)
-	for at in [0.59,stop-0.116]:
-		c.drum(axle,z*at,0.118,0.044,c.GOLD,-1,12).rotation.x = PI/2
-	c.drum(axle,z*(stop-0.041),0.156,0.082,"65eeeb",-1,16).rotation.x = PI/2
-	Batch.bake(axle)
+	var paint := Color("f49552" if slot==1 else "ffda72")
 	var receiver = c.group(arm,bearing)
 	receiver.basis = frame.basis
 	var sleeve = c.group(receiver,Vector3.ZERO)
 	sleeves.append(sleeve)
-	c.drum(sleeve,-z*0.205,0.115,0.24,c.BRONZE,-1,12).rotation.x = PI/2
-	c.drum(sleeve,-z*(FACE-0.035),0.156,0.07,c.GOLD,-1,16).rotation.x = PI/2
-	c.box(sleeve,Vector3(0,0.115,-0.25),Vector3(0.035,0.018,0.13),paint)
-	Batch.bake(sleeve)
+	# Resolve the continuous spiral at close range. Both profiles retain
+	# the same lead, end planes and contact radius at every zoom.
+	var inputs := []
+	var sockets := []
+	for small in [false,true]:
+		var sides := 12 if small else 16
+		var spindle := Metal.new()
+		# End the shaft inside the pressure plate. Only the dark liner
+		# reaches the mating plane, even when the plate is retracted.
+		var tip := stop-0.04
+		spindle.ring(0,0.092,(tip+start)/2,tip-start,Color(c.BRONZE),12)
+		spiral(spindle,0.59,stop-0.116,paint,16 if small else 24)
+		for at in [0.59,stop-0.116]:
+			spindle.ring(0,0.118,at,0.044,c.BRASS,12)
+		spindle.ring(0,0.156,stop-0.048,0.068,Color("65eeeb"),sides)
+		spindle.ring(0,0.148,stop-0.008,0.016,c.INK,sides,Metal.SEATED)
+		var socket_mesh := Metal.new()
+		socket_mesh.ring(0,0.115,-0.21,0.25,Color(c.BRONZE),12)
+		socket_mesh.ring(0,0.156,0.043-FACE,0.058,c.BRASS,sides)
+		socket_mesh.ring(0,0.148,0.008-FACE,0.016,c.INK,sides)
+		socket_mesh.bar(0,0.11,0.125,0.035,-0.25,0.13,paint)
+		inputs.append(spindle.bake())
+		sockets.append(socket_mesh.bake())
+	for joint in [axle,sleeve]:
+		var mesh := MeshInstance3D.new()
+		c.register_wheel(mesh,inputs if joint==axle else sockets,0.156,8.0)
+		mesh.rotation.x = PI/2
+		mesh.material_override = c.metal
+		joint.add_child(mesh)
 
 # All three strokes use the same output cam. Sample absolute positions
 # so a restart or long frame cannot leave a joint between stages.

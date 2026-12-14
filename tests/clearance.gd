@@ -248,6 +248,24 @@ func rail_clearance(map, region: int):
 				hi = maxf(hi,v.x)
 			assert(hi < -0.445 or lo > 0.445,str("Bridge ",region," rail obstruction at ",slice," in ",part.get_path()))
 
+# Sum the actual triangles on the mating plane. A flush shaft cap
+# doubles part of this patch and flickers even with the clutch open.
+func check_contact_skin(root: Node3D, plane: float):
+	var area := 0.0
+	var radius := 0.0
+	for item in root.find_children("*","MeshInstance3D",true,false):
+		var faces: PackedVector3Array = item.transform*item.mesh.get_faces()
+		for i in range(0,faces.size(),3):
+			var a := faces[i]
+			var b := faces[i+1]
+			var c := faces[i+2]
+			if maxf(absf(a.z-plane),maxf(absf(b.z-plane),absf(c.z-plane)))>0.0001: continue
+			area += absf((b-a).cross(c-a).z)*0.5
+			for point in [a,b,c]:
+				radius = maxf(radius,Vector2(point.x,point.y).length())
+	var fill := area/(PI*radius*radius) if radius>0 else 0.0
+	assert(fill>0.93 and fill<=1.0001,str("Clutch contact coverage ",fill," on ",root.get_path()))
+
 # Test the swept cylinder, including the pressure plate's full stroke,
 # against both bridge leaves. Work in the fixed journal frame so a
 # closed clutch and an open one give identical clearance measurements.
@@ -270,6 +288,8 @@ func bridge_clearance(map, region: int) -> float:
 				contact = minf(contact,v.y)
 		# Batched vertices are quantized to a ten-thousandth.
 		assert(absf(contact-stop)<0.0001)
+		check_contact_skin(shaft,stop)
+		check_contact_skin(line.sleeves[j],-line.FACE)
 		var bearing: Vector3 = frame*(line.global_transform*line.bearings[j])
 		assert(absf(bearing.y-stop-line.FACE)<0.0001)
 		assert(Vector2(bearing.x,bearing.z).length()<0.00001)
@@ -957,12 +977,15 @@ func run():
 	for region in range(1,6):
 		check_key(game.island,region)
 		rail_clearance(map,region)
-		var margin := bridge_clearance(map,region)
-		print("Bridge ",region," clearance ",margin)
-		assert(is_finite(margin) and margin>0.03)
 		check_rim(game.island,region)
 		check_dock_drive(map,region)
 	check_carrier(map)
+	for density in [32.0,160.0]:
+		game.island.wheel_detail(density)
+		for region in range(1,6):
+			var margin := bridge_clearance(map,region)
+			print("Bridge ",region," clearance ",margin," at ",density," px/unit")
+			assert(is_finite(margin) and margin>0.03)
 	print("PASS: bridge shafts, hand rims, windmill sails and tidal paddles clear their surroundings")
 	quit()
 
