@@ -104,6 +104,7 @@ func check_zodiac(dock: Node3D, layer: Node3D):
 	var triangles := 0
 	var highest := 0.0
 	var feet := {}
+	var corridor := Vector2(INF,0)
 	var nearest := INF
 	for item in layer.get_children():
 		if not item is MeshInstance3D: continue
@@ -113,6 +114,11 @@ func check_zodiac(dock: Node3D, layer: Node3D):
 			# The core and its cage stay above the dial.
 			if minf(triangle[0].y,minf(triangle[1].y,triangle[2].y))>2.5: continue
 			triangles += 1
+			# During extension the eaves also pass between the viaduct
+			# capitals and the bearing track supports below the dial.
+			var sweep := bounds(triangle)
+			corridor.x = minf(corridor.x,sweep.x)
+			corridor.y = maxf(corridor.y,sweep.y)
 			for v in triangle:
 				highest = maxf(highest,v.y)
 				var index := posmod(roundi(atan2(v.x,v.z)*8/TAU),8)
@@ -121,6 +127,8 @@ func check_zodiac(dock: Node3D, layer: Node3D):
 			if not poly.is_empty(): nearest = minf(nearest,bounds(poly).x)
 	print("Zodiac lower face %.4f | spire tips %.4f | vertical margin %.4f" % [bottom,highest,bottom-highest])
 	assert(triangles>100 and outer>2.3 and highest>1.35)
+	print("Lantern sweep ",corridor," | track starts at 2.565")
+	assert(corridor.x>2.17+0.02 and corridor.y<2.565-0.02)
 	assert(feet.size()==8)
 	for foot in feet.values(): assert(absf(foot-0.072)<0.0001) # top of the brass ticks
 	assert(nearest>outer+0.025)

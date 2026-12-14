@@ -749,7 +749,7 @@ func meridian(map,dock):
 	# below the moving flange through every extension of the lift.
 	var lantern := spire_casting(c)
 	for i in 8:
-		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47,0.072),Vector3(1,0,1),0.08*i,0.44+0.08*i)
+		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.37,0.072),Vector3(1,0,1),0.08*i,0.44+0.08*i)
 		var casting := MeshInstance3D.new()
 		casting.mesh = lantern
 		casting.material_override = c.metal
