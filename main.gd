@@ -83,7 +83,7 @@ func _ready():
 		streets = Streets.new()
 		streets.build(island)
 	add_child(streets)
-	streets.sync(state)
+	streets.sync(state,island.districts)
 	north.hide()
 	add_child(north)
 	build_drive_guide()
@@ -1898,7 +1898,7 @@ func _process(delta):
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
-	streets.sync(state)
+	streets.sync(state,island.districts)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:
 		var reveal := 0.0 if region else smoothstep(14.0,20.0,zoom)*smoothstep(0.54,0.62,view_sine)

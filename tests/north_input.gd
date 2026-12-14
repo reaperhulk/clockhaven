@@ -64,6 +64,13 @@ func pull(a: Vector2,b: Vector2):
 func check_ward(s, ward: int, expected: float):
 	game.streets.sync(s)
 	map.dormant.sync(s)
+	if ward in range(1,6):
+		expected = lerpf(1.0/3.0,1.0,expected)
+		for j in s.PROJECTS[ward-1].size():
+			var key := "lift%d-%d"%[ward,j]
+			if map.dormant.groups.has(key):
+				var warmth = map.dormant.groups[key].get_instance_shader_parameter("warmth")
+				assert(is_equal_approx(warmth,smoothstep(0,1,expected)))
 	assert(is_equal_approx(game.streets.progress[ward],expected))
 	for part in game.streets.get_child(ward).get_children():
 		assert(is_equal_approx(part.material_override.get_shader_parameter("link_progress"),expected))
@@ -77,8 +84,10 @@ func check_street_light():
 	s.engage(4,s.LIFTS[0][0])
 	var frames := []
 	for fraction in [0.0,0.5,1.0]:
-		s.jobs[4].left = s.jobs[4].angle*(1.0-fraction)
-		game.streets.sync(s)
+		# At the midpoint the bridge is seated and the lift is 25% through.
+		s.jobs[4].left = s.jobs[4].angle*(1.0-maxf(0,(fraction*3-1)/2))
+		game.streets.sync(game.state if fraction==0 else s)
+		assert(is_equal_approx(game.streets.progress[1],fraction))
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		frames.append(root.get_texture().get_image())
@@ -95,6 +104,33 @@ func check_street_light():
 			if mid.get_luminance()+0.016<minf(a.get_luminance(),b.get_luminance()): dips += 1
 	print("Sunwheel street | ",samples," changed pixels, ",dips," below both endpoints")
 	assert(samples>250 and dips<samples*0.02)
+
+# Sample just the upper stories, leaving the street and the bridge cold.
+func check_skyline():
+	if not output: return
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,1,0,0]
+	s.engage(4,s.LIFTS[0][0])
+	var frames := []
+	for t in [0.0,0.5,1.0]:
+		s.jobs[4].left = s.jobs[4].angle*(1.0-maxf(0,(t*3-1)/2))
+		map.dormant.tint(game.state if t==0 else s,1,null)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		frames.append(root.get_texture().get_image())
+	map.dormant.sync(game.state)
+	var samples := 0
+	var uneven := 0
+	for y in range(110,680):
+		for x in range(640):
+			var a: Color = frames[0].get_pixel(x,y)
+			var b: Color = frames[2].get_pixel(x,y)
+			if a.s>0.02 or b.s<0.18: continue
+			var m: Color = frames[1].get_pixel(x,y)
+			samples += 1
+			if m.s<=a.s or m.s>=b.s: uneven += 1
+	print("Sunwheel skyline | ",samples," colored pixels, ",uneven," outside range")
+	assert(samples>100 and uneven<samples*0.02)
 
 # Hold everything except the preview still. A second pass over the same
 # hidden teeth would make the midpoint visibly too opaque.
@@ -210,7 +246,14 @@ func check_deployment_previews():
 			s.output_angle = origin+fraction*PI/2/ratio
 			replica.tick(0,s)
 			frozen.sync(s,docks)
+			game.streets.sync(s,docks)
 			for key in keys:
+				if key.begins_with("bridge"):
+					var region := int(key.trim_prefix("bridge"))
+					var turn := minf(1.0,fraction*PI/2/docks.DOCK_SEATED)/3.0
+					assert(is_equal_approx(game.streets.progress[region],turn))
+					var top = frozen.groups["lift%d-1"%region]
+					assert(is_equal_approx(top.get_instance_shader_parameter("warmth"),smoothstep(0,1,turn)))
 				assert(frozen.groups[key].visible==(fraction<1))
 				if fraction==0.5:
 					assert(is_equal_approx(frozen.fades[key].get_shader_parameter("opacity"),0.5))
@@ -323,6 +366,7 @@ func run():
 	for layer in map.dormant.groups.values():
 		assert(layer.visible and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	await check_street_light()
+	await check_skyline()
 	await check_preview()
 	check_preview_handoff()
 	check_workshop_previews()
@@ -389,6 +433,9 @@ func run():
 					var shade: float = active.travel
 					assert(is_equal_approx(shade,N.fraction(s,i)))
 					if j==0:
+						for prefix in ["beacon","tower"]:
+							var preview = map.dormant.groups[prefix+str(i)]
+							assert(is_equal_approx(preview.get_instance_shader_parameter("warmth"),smoothstep(0,1,shade)))
 						for surface in game.streets.get_child(6+i).get_children():
 							assert(is_equal_approx(surface.material_override.get_shader_parameter("link_progress"),shade))
 					assert(not map.dormant.groups[["link","tower","beacon"][j]+str(i)].visible)

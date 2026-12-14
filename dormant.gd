@@ -7,6 +7,9 @@ const District = preload("res://archipelago.gd")
 var chalk := ShaderMaterial.new()
 var groups := {}
 var sources := {}
+var pigments := {}
+var last_travel := {}
+const Streets = preload("res://streets.gd")
 
 func _init():
 	chalk.shader = preload("res://dormant.gdshader")
@@ -15,19 +18,34 @@ func collect(root: Node3D, key: String):
 	if not root.visible: return
 	key = sources.get(root,key)
 	if root is MeshInstance3D and root.mesh and not root.mesh is QuadMesh:
-		append(key,root.mesh,root.global_transform)
+		append(key,root.mesh,root.global_transform,root.material_override)
 	elif root is MultiMeshInstance3D and root.multimesh:
 		if root is District.SocketGears:
 			for wheel in root.wheels: append(key,wheel.get_child(0).mesh,wheel.global_transform)
 	for child in root.get_children():
 		if child is Node3D: collect(child,key)
 
-func append(key: String, mesh: Mesh, pose: Transform3D):
+func append(key: String, mesh: Mesh, pose: Transform3D, mat: Material = null):
 	if mesh.get_surface_count()==0: return
 	if not groups.has(key):
 		var batch := SurfaceTool.new()
 		batch.begin(Mesh.PRIMITIVE_TRIANGLES)
 		groups[key] = batch
+		pigments[key] = PackedColorArray()
+	# Preserve the real finishes, including previously merged castings.
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = pigments[key]
+	if arrays[Mesh.ARRAY_COLOR]!=null:
+		colors.append_array(arrays[Mesh.ARRAY_COLOR])
+	else:
+		var tint := Color.WHITE
+		if mat is StandardMaterial3D: tint = mat.albedo_color
+		elif mat is ShaderMaterial and mat.shader==preload("res://patina.gdshader"):
+			tint = mat.get_shader_parameter("pigment")
+		var flat := PackedColorArray()
+		flat.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		flat.fill(tint)
+		colors.append_array(flat)
 	groups[key].append_from(mesh,0,pose)
 
 func bake():
@@ -35,6 +53,8 @@ func bake():
 		var arrays: Array = groups[key].commit_to_arrays()
 		for slot in range(Mesh.ARRAY_TANGENT,Mesh.ARRAY_INDEX):
 			arrays[slot] = null
+		assert(pigments[key].size()==arrays[Mesh.ARRAY_VERTEX].size())
+		arrays[Mesh.ARRAY_COLOR] = pigments[key]
 		var model := ArrayMesh.new()
 		model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		var part := MeshInstance3D.new()
@@ -45,6 +65,7 @@ func bake():
 		add_child(part)
 		groups[key] = part
 	sources.clear()
+	pigments.clear()
 
 func build(map):
 	var full := preload("res://kingdom.gd").new()
@@ -147,8 +168,24 @@ func release_fraction(s, id: int) -> float:
 	# Faster eras may need less than a quarter turn.
 	return travel/minf(RELEASE,0.1*stroke)
 
+# The unbuilt stories pick up muted pigment from the working foundation.
+# Per-instance values survive both opacity passes and zoom material swaps.
+func tint(s, ward: int, docks):
+	var turn := Streets.travel(s,ward,docks)
+	if last_travel.get(ward,-1.0)==turn: return
+	last_travel[ward] = turn
+	var amount := smoothstep(0,1,turn)
+	var keys := []
+	if ward==0: keys = ["site1","site2","site3"]
+	elif ward<6:
+		for j in s.PROJECTS[ward-1].size(): keys.append("lift%d-%d"%[ward,j])
+	else: keys = ["tower%d"%(ward-6),"beacon%d"%(ward-6)]
+	for key in keys:
+		if groups.has(key): groups[key].set_instance_shader_parameter("warmth",amount)
+
 func sync(s, docks = null):
 	if groups.is_empty(): return
+	for ward in 6+s.north.size(): tint(s,ward,docks)
 	for i in 3:
 		var amount := 1.0 if s.levels[i] else release_fraction(s,i)
 		preview("site%d"%i,amount)

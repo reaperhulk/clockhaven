@@ -15,23 +15,32 @@ func display(index: int, value: float):
 		part.material_override.set_shader_parameter("reading",value)
 
 
-func sync(s):
+# Reserve the first third of the fade for the incoming drive.
+const DOCK_TRAVEL := 1.0/3.0
+static func travel(s, i: int, docks = null) -> float:
+	var fraction := 0.0
+	if i==0:
+		if s.levels[0]: fraction = 1.0
+		elif s.jobs.has(0): fraction = s.progress(0)
+	elif i<6:
+		if s.projects[i-1]: fraction = 1.0
+		elif s.region_open(i):
+			var approach := 1.0
+			if docks and docks.deploying.has(i):
+				approach = clampf(District.CAM_RATIO*(s.output_angle-docks.deploying[i])/District.DOCK_SEATED,0,1)
+			var lift: float = s.progress(i+3) if s.assembling(i+3) else 0.0
+			fraction = lerpf(DOCK_TRAVEL*approach,1.0,lift)
+	else:
+		var k := i-6
+		fraction = 1.0 if s.north[k] else N.fraction(s,k)
+	return fraction
+
+func sync(s, docks = null):
 	display(0,s.reserve/s.CAPACITY)
 	display(1,N.bonus(s,1)*0.25)
 	display(2,N.bonus(s,2)*0.25)
 	for i in get_child_count():
-		# The first lift engages the entire court. Later lifts add their
-		# own machinery. A planned but untouched drum has no travel.
-		var fraction := 0.0
-		if i==0:
-			if s.levels[0]: fraction = 1.0
-			elif s.jobs.has(0): fraction = s.progress(0)
-		elif i<6:
-			if s.projects[i-1]: fraction = 1.0
-			elif s.assembling(i+3): fraction = s.progress(i+3)
-		else:
-			var k := i-6
-			fraction = 1.0 if s.north[k] else N.fraction(s,k)
+		var fraction := travel(s,i,docks)
 		if i==progress.size(): progress.append(-1.0)
 		if progress[i]==fraction: continue
 		progress[i] = fraction
@@ -66,6 +75,65 @@ func court(anchors: Array, index: int) -> Array:
 func v(p: Vector2, y: float) -> Vector3:
 	return Vector3(p.x,y,p.y)
 
+# Architectural blocks occupy disjoint strips of each convex court.
+# Run a profile from the paving up its outer wall and across the roof.
+func gallery(m: Metal, c: Vector2, a: Vector2, b: Vector2, section: Array):
+	for i in range(1,section.size()):
+		var f = section[i-1]
+		var t = section[i]
+		var p := v(c.lerp(a,f[0]),f[1]-3.14)
+		var q := v(c.lerp(b,f[0]),f[1]-3.14)
+		var r := v(c.lerp(b,t[0]),t[1]-3.14)
+		var s := v(c.lerp(a,t[0]),t[1]-3.14)
+		m.quad(p,q,r,s,t[2])
+		if f[0]!=t[0]:
+			m.quad(v(Vector2(p.x,p.z),-3.14),p,s,v(Vector2(s.x,s.z),-3.14),Color("192931"))
+			m.quad(q,v(Vector2(q.x,q.z),-3.14),v(Vector2(r.x,r.z),-3.14),r,Color("192931"))
+
+func arcade(m: Metal, c: Vector2, a: Vector2, b: Vector2, id: int, edge: int):
+	var length := a.distance_to(b)
+	if length<0.7: return
+	var d := absf((a-c).cross((b-a).normalized()))
+	var ink := Color("102334")
+	var bronze := Color("996339")
+	var brass := Color("c79350")
+	var glow := Color("d88b3e")
+	var paint := Color("23606a") if id%2 else Color("754030")
+	var slate := Color("294352")
+	var n := maxi(1,roundi(0.61*length))
+	var inside := 1.24/d
+	for i in n:
+		var l := a.lerp(b,(i+0.03)/n)
+		var r := a.lerp(b,(i+0.97)/n)
+		if id in [3,4]:
+			# Leave a clear approach to the dial house and spring arc.
+			var pier := Vector2(signf(c.x)*7.78,7.22)
+			var bounds := PackedVector2Array([c.lerp(l,inside),c.lerp(l,0.68),c.lerp(r,0.68),c.lerp(r,inside)])
+			var blocked := Geometry2D.is_point_in_polygon(pier,bounds)
+			for j in bounds.size():
+				var closest := Geometry2D.get_closest_point_to_segment(pier,bounds[j-1],bounds[j])
+				if closest.distance_to(pier)<1.94 or absf(bounds[j].x)<7.0: blocked = true
+			if blocked: continue
+		var phase := (i+edge*3+id)%5
+		var h := 0.51+0.10*phase
+		var stop := 0.44+0.022*(phase%3)
+		if inside>=stop-0.04: continue
+		gallery(m,c,l,r,[[stop,0],[stop,h*0.24,ink],[stop,h*0.31,bronze],
+			[stop,h-0.20,slate],[stop,h-0.12,glow],[stop,h-0.05,ink],[stop,h,brass],
+			[stop-0.016,h,brass],[inside+0.014,h+0.23,paint],[inside,h+0.23,bronze],[inside,0,ink]])
+		gallery(m,c,l,r,[[0.68,0],[0.68,0.11,slate],[0.68,0.16,bronze],
+			[0.665,0.16,bronze],[0.61,0.29,slate],[0.61,0,ink]])
+		for side in [0.0,0.89]:
+			gallery(m,c,l.lerp(r,side),l.lerp(r,side+0.11),[[0.602,0],[0.602,0.048,bronze],[0.51,0.048,brass],[0.51,0,ink]])
+
+func seat(m: Metal, c: Vector2):
+	var first := m.vertices.size()
+	m.shell([[1.21,0.0],[1.21,0.16,Color("283945")],[1.15,0.22,Color("b67942")],
+		[1.09,0.88,Color("224653")],[1.09,0.94,Color("d19143")],[0.76,1.07,Color("29384a")],
+		[0.76,1.15,Color("81512a")],[0.4,1.15,Color("b47936")]],32)
+	m.disk(0.4,1.2275,0.155,Color("b78641"),32,true)
+	for i in range(first,m.vertices.size()): m.vertices[i] += v(c,-3.14)
+
 func masonry(city, block, anchors, id: int):
 	var center: Vector2 = anchors[id]
 	var shape := court(anchors,id)
@@ -78,9 +146,11 @@ func masonry(city, block, anchors, id: int):
 	var brass := Color("99733a")
 	var trim := Color("396470") if id%2==0 else Color("714036")
 	var seam := Color("102939")
+	if id in range(1,6): seat(m,center)
 	for j in shape.size():
 		var a: Vector2 = shape[j-1]
 		var b: Vector2 = shape[j]
+		if id in range(1,6): arcade(m,center,a,b,id,j)
 		# The upper plates leave the lower machinery and its pivots clear.
 		var layers := [[0.73,foot,seam],[0.88,foot+0.44,slate],[0.89,foot+0.54,bronze],
 			[0.93,top-0.76,slate],[0.96,top-0.6,bronze],[1.0,top-0.55,trim],
