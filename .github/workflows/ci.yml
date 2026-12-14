@@ -156,6 +156,9 @@ jobs:
             xvfb-run -a python3 tools/check_godot.py --expect 'PASS: sail motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/sail_motion.gd -- "--$ratio"
             PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_sails.py "$SAIL_FILM"
           done
+          export PADDLE_FILM="$RUNNER_TEMP/inspection/coupling"
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: coupling handoff' godot --resolution 1280x800 --audio-driver Dummy --script tests/coupling.gd
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_coupling.py "$PADDLE_FILM"
           export TIDAL_FILM="$RUNNER_TEMP/inspection/tidal"
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: Tidal rim' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_tidal.py "$TIDAL_FILM" --engagement

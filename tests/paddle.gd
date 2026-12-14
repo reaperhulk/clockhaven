@@ -73,6 +73,15 @@ func run():
 	var dock = map.docks[3]
 	var rotor = dock.find_child("Paddles",true,false)
 	var line = map.lines[3]
+	# Keep the full winding annulus and both selectors in the input area.
+	var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	for i in 32:
+		var angle := TAU*i/32
+		var p: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*0.73*800/game.zoom
+		assert(p.y>105 and p.y<705 and game.on_key(p))
+	for port in line.ports:
+		var y: float = game.screen_point(port).y
+		assert(y>125 and y<685)
 	drag(line.origin,line.ports[0])
 	assert(s.jobs.has(6) and not game.paddle_ready())
 	for i in 600:

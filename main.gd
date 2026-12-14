@@ -500,7 +500,7 @@ func on_sail(p: Vector2) -> bool:
 	return sail_ready() and p.distance_to(sail_mark())<=18
 
 func paddle_ready() -> bool:
-	return region==3 and state.paddle_remaining()>1e-7 and absf(camera.basis.z.x)<0.65
+	return region==3 and state.paddle_remaining()>1e-7 and absf(camera.basis.z.x)<0.80
 
 func paddle_mark(angle: float) -> Vector2:
 	var facing := Vector3(0,camera.basis.z.y,camera.basis.z.z).normalized()
@@ -1452,6 +1452,13 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 		if index==3 and state.projects[2]==2:
 			heading = bearing+angle_difference(bearing,0.45)
 			tilt = 1.27
+		if index==3 and state.projects[2]==3:
+			# Look down the spindle between the towers. The near bank
+			# stays below the paddle stroke and above the selector.
+			heading = bearing+angle_difference(bearing,1.5)
+			view = region_point(3).lerp(line.origin,0.30)
+			tilt = 0.68
+			size = 10.85
 		if not opening and not reframe:
 			visit_district(view,size,tilt,heading)
 		else:

@@ -270,6 +270,9 @@ func forge(map,dock):
 	for part in rotor.get_children():
 		Metal.fold_casting(part,drum,0.18,0.17)
 	var coupling = map.tier(dock,3)
+	# The outboard gear faces sit in the shadow of the towers.
+	var finish: ShaderMaterial = c.metal.duplicate()
+	finish.set_shader_parameter("bounce",0.65)
 	for side in [-1,1]:
 		# Grow the input journal out of the fork before seating either gear.
 		# A single expanding carrier would drag the lower pivot through air.
@@ -301,6 +304,7 @@ func forge(map,dock):
 			if lower: c.gears.back().append([3,MESH_START])
 			# Face the enamel out on both banks without reversing the
 			# shaft. Local Z is the symmetry line of the index tooth.
+			wheel.get_child(0).material_override = finish
 			if side>0: wheel.get_child(0).rotation.z = PI
 
 const BASKET_DROP := 1.37

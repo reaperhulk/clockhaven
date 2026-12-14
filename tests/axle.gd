@@ -119,7 +119,7 @@ func run():
 		assert(trial.turn_rim(3,1,true)>0)
 	game._process(plan.times[0]+1)
 	settle()
-	assert(s.projects[2]==3 and is_equal_approx(game.pitch,0.85))
+	assert(s.projects[2]==3 and is_equal_approx(game.pitch,0.68))
 	s.brass = 7849
 	assert(s.stage(3,1) and s.turn_rim(3,10)>0)
 	assert(not game.paddle_ready() and s.pull_paddle(1)==0)

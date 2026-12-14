@@ -6,6 +6,7 @@ uniform vec3 pigment : source_color = vec3(1.);
 uniform bool use_mesh_color = false;
 uniform bool painted_batch = false;
 uniform float polish = 0.32;
+uniform float bounce = 0.0;
 varying vec3 local_point;
 
 void vertex() {
@@ -34,6 +35,7 @@ void fragment() {
 		bands = sin(local_point.y*73.0+sin(local_point.z*9.0))*(1.0-smoothstep(0.018,0.05,footprint));
 	}
 	ALBEDO = base*(0.858 + 0.085*wear + 0.05*fleck + 0.023*bands);
+	EMISSION = ALBEDO*bounce;
 	ROUGHNESS = 0.60 - 0.23*finish + 0.06*wear;
 	SPECULAR = 0.12 + finish*0.31;
 	METALLIC = finish*0.25;
