@@ -1713,6 +1713,7 @@ func _process(delta):
 		north.visible = view_sine>0.62 and (zoom>=17 or focus.z < -7.0)
 		if north.visible:
 			if north.sites.is_empty(): north.build(island)
+			north.dormant.visible = not region and zoom>=17
 			north.sync(state)
 	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:

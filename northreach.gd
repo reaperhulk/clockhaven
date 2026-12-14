@@ -232,6 +232,7 @@ func enter(game):
 	game.yaw = wrapf(game.yaw,-PI,PI)
 	show()
 	if sites.is_empty(): build(game.island)
+	dormant.show()
 	selected = available(game.state)
 	before = game.state.north_site
 	sync(game.state)
