@@ -300,7 +300,73 @@ func check_upgrades():
 	assert(count==590)
 	print("PASS: ",count," steady workshop quotes, minimum Brassworks gain ",smallest)
 
+# Predict the complete lift, including the second cam, then replay it
+# without a forecast stop. The two jobs can reach their cams in the
+# same stroke. Their insertion order must not affect either outcome.
+func check_paths():
+	var checked := 0
+	var worst := 0.0
+	for reverse in [false,true]:
+		for charge in [0.0,0.55,2.0,7.0,12.0]:
+			for level in [3,4,5]:
+				for other in [1,2]:
+					var s := State.new()
+					s.levels = [level,3,3,1]
+					s.projects = [2,3,2,4,0]
+					s.brass = 1000000
+					s.drive = true
+					for site in ([1,3] if reverse else [3,1]):
+						assert(s.invest(site,2,other if site==1 else 2))
+					s.reserve = charge
+					var quote := s.compare_pairs(3)
+					assert(s.drive and s.reserve==charge and s.progress(6)==0 and s.couplings[2]==2)
+					for shift in 2:
+						for i in 2:
+							var forecast = quote.paths[shift][i]
+							var actual = s.simulation_copy()
+							if shift: actual.shift(false)
+							assert(actual.fit(3,i+1))
+							if is_finite(forecast.finish):
+								# Check the final instant after an uninterrupted run.
+								assert(forecast.stop_percent==-1)
+								var end: float = forecast.finish
+								actual.advance(end-0.01)
+								assert(actual.jobs.has(6))
+								actual.advance(0.02)
+								assert(not actual.jobs.has(6))
+								worst = maxf(worst,end)
+							else:
+								actual.advance(28800)
+								assert(actual.jobs.has(6) and actual.speed==0 and actual.overloaded())
+								assert(forecast.stop_percent==floori(actual.progress(6)*100+0.000001))
+							checked += 1
+	assert(worst>90)
+	print("Full lift forecasts ",checked," | longest moving lift ",worst," s")
+
+func check_wind_advice():
+	var s := State.new()
+	s.levels = [3,2,0,0]
+	s.projects[0] = 2
+	s.brass = 10000
+	s.drive = true
+	s.reserve = 0.55
+	assert(s.invest(1,2,2))
+	var quote := s.compare_pairs(1)
+	assert(quote.winds==[0,1] and quote.paths[0][1].stop_percent==11)
+	var resting = s.simulation_copy()
+	resting.advance(300)
+	assert(resting.speed==0 and resting.overloaded() and resting.reserve==0)
+	assert(floori(resting.progress(4)*100)==11)
+	assert(s.wind())
+	var finish: float = s.compare_pairs(1).paths[0][1].finish
+	assert(is_finite(finish))
+	s.advance(finish+0.01)
+	assert(s.complete(1))
+	print("PASS: one wind clears the projected 11% Tower stall")
+
 func _initialize():
+	check_paths()
+	check_wind_advice()
 	check_upgrades()
 	stage_route(false)
 	stage_route(true)

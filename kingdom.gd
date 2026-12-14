@@ -693,6 +693,9 @@ func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
 
 class StageQuote:
+	var finish := INF
+	var stop_percent := -1
+	var stop_capacity := 0.0
 	var seconds := INF
 	var minted := 0.0
 
@@ -748,28 +751,52 @@ class Comparison:
 	var common := Vector2.ZERO
 	var next_stall := [false,false]
 	var torque_time := Vector2(INF,INF)
+	# Current and shifted main gear, then Reduction and Overdrive.
+	var paths := [[],[]]
+	var winds := [0,0]
+
+# Carry the same trial through the handoff. A partially wound spring can
+# get a drum moving without storing enough work to finish the next cam.
+func lift_path(trial, id: int) -> StageQuote:
+	var path := StageQuote.new()
+	path.minted = trial._integrate(28800.0,id,path)
+	if not trial.jobs.has(id):
+		path.finish = path.seconds
+	elif is_finite(path.seconds):
+		var next := StageQuote.new()
+		trial._integrate(28800.0,id,next)
+		path.finish = path.seconds+next.seconds
+	if not is_finite(path.finish):
+		path.stop_percent = floori(trial.progress(id)*100+0.000001)
+		path.stop_capacity = trial.drum_capacity(id-3,trial.couplings[id-4])
+	return path
+
+# Only test charges a player can actually add. More clicks extend
+# assistance but do not raise the spring's peak torque.
+func winds_to_finish(region: int, slot: int) -> int:
+	var trial = stage_trial(region,slot)
+	var clicks := 0
+	while trial.wind():
+		clicks += 1
+		if trial.overloaded() and trial.speed==0: break
+		if is_finite(lift_path(trial.simulation_copy(),region+3).finish): return clicks
+	return 0
 
 func compare_pairs(region: int) -> Comparison:
 	var result := Comparison.new()
 	for i in 2:
 		var fork = stage_trial(region,i+1)
 		if not fork: continue
-		var id := region+3
-		var two_stages: bool = fork.changing_load(id) and fork.phase_index(id)==0
-		var option := StageQuote.new()
-		option.minted = fork._integrate(28800.0,id,option)
-		# The first cam may run under spring assist while the heavier
-		# second cam stalls after the reserve runs out.
-		if two_stages and is_finite(option.seconds):
-			var next := StageQuote.new()
-			fork._integrate(28800.0,id,next)
-			result.next_stall[i] = not is_finite(next.seconds)
-		if drive and not is_finite(option.seconds):
-			var slower_drive = stage_trial(region,i+1)
-			slower_drive.shift(false)
-			var alternate := StageQuote.new()
-			slower_drive._integrate(28800.0,id,alternate)
-			result.torque_time[i] = alternate.seconds
+		var alternate = fork.simulation_copy()
+		alternate.shift(not drive)
+		var option := lift_path(fork,region+3)
+		var shifted := lift_path(alternate,region+3)
+		result.paths[0].append(option)
+		result.paths[1].append(shifted)
+		result.next_stall[i] = is_finite(option.seconds) and not is_finite(option.finish)
+		if option.stop_percent>=0 and jobs.has(region+3) and couplings[region-1]==i+1:
+			result.winds[i] = winds_to_finish(region,i+1)
+		if drive and not is_finite(option.seconds): result.torque_time[i] = shifted.seconds
 		result.times[i] = option.seconds
 		result.totals[i] = option.minted
 	result.common = result.totals
@@ -844,16 +871,20 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 		seconds -= dt
 		if reserve>0:
 			reserve = 0.0 if angle>=spring_limit else (spring_limit-angle)/(r*CHARGE_ANGLE)
+		# Commit the entire shaft stroke before returning a forecast.
+		# Another lift can change cam or finish on the same stroke.
+		var reached := false
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(jobs[id])
-			if id==watch and (change or jobs[id].left<=1e-8):
-				estimate.seconds = elapsed
-				return made
-			if jobs[id].left <= 0.00000001:
+			if id==watch and (change or jobs[id].left<=1e-8): reached = true
+			if jobs[id].left<=1e-8:
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1
 				jobs.erase(id)
+		if reached:
+			estimate.seconds = elapsed
+			return made
 	return made
 
 func cost(i: int) -> int:

@@ -46,8 +46,52 @@ func compare():
 	print("Equal-time mint comparisons ",checked," | worst brass deviation ",worst)
 	assert(checked==72 and worst<0.02)
 
+# A spring click can change the outcome without changing the instantaneous
+# torque. Check that the on-screen forecast updates on the very next frame.
+func check_boost():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,0,0]
+	s.projects[0] = 2
+	s.brass = 1000
+	s.shift(true)
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	game.fly_to(1)
+	settle()
+	s.reserve = 0.55
+	assert(s.invest(1,2,2))
+	game.island.populate(s)
+	game._process(0.1)
+	var hud = game.hud
+	hud.lift_times(s,1)
+	assert(hud.winds[1]==1 and hud.lift_paths[0][1].stop_percent==11)
+	assert(hud.lift_paths[0][1].stop_capacity<s.holding(s.jobs[4].drag))
+	assert(hud.lift_paths[1][1].finish<60)
+	await photo("spring-limit")
+	var before: float = s.drum_capacity(1,2)
+	var press := InputEventKey.new()
+	press.pressed = true
+	press.keycode = KEY_SPACE
+	game._input(press)
+	game._process(1.0/120)
+	hud.lift_times(s,1)
+	assert(s.drum_capacity(1,2)==before and hud.winds[1]==0)
+	var quoted: float = hud.lift_paths[0][1].finish
+	assert(is_finite(quoted) and hud.lift_paths[0][1].stop_percent==-1)
+	await photo("spring-cleared")
+	game._process(quoted+0.01)
+	assert(s.complete(1))
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_boost()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)

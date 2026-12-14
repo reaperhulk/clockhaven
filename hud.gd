@@ -31,6 +31,8 @@ var minted := Vector2.ZERO
 var common := Vector2.ZERO
 var torque_time := Vector2(INF,INF)
 var next_stall := [false,false]
+var lift_paths := [[],[]]
+var winds := [0,0]
 
 func notify(s):
 	message = s
@@ -382,15 +384,30 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> R
 
 const PAIRS = ["Reduction","Overdrive"]
 
+# Show enough digits to distinguish a narrow torque surplus from a
+# stall. Near equilibrium a moving drum can turn below 0.05 RPM.
+static func torque_format(a: float, b: float) -> String:
+	if absf(a-b)<0.000001 or "%.1f"%a!="%.1f"%b: return "%.1f"
+	return "%.2f" if "%.2f"%a!="%.2f"%b else "%.3f"
+
+static func rpm_text(rpm: float) -> String:
+	if rpm>0 and rpm<0.005: return "<0.01 rpm"
+	return ("%.2f rpm" if rpm>0 and rpm<0.05 else "%.1f rpm") % rpm
+
+func duration_text(seconds: float) -> String:
+	if seconds<60: return "%.1f s" % seconds
+	return "%dm %02ds" % [floori(seconds/60),floori(seconds)%60]
+
 func tradeoff(slot: int) -> String:
 	var a := slot-1
 	var b := 1-a
-	if not is_finite(quote[a]): return "Not enough torque   •   This stage will stall"
+	var forecast = lift_paths[0][a]
+	if not is_finite(forecast.finish): return "Stalls at %d%%   •   Compare the other gears" % forecast.stop_percent
 	if not is_finite(quote[b]): return "Enough torque   •   The other pair stalls"
 	var gain := quote[b]-quote[a]
 	var extra := roundf(common[a]-common[b])
 	var duration := minf(quote.x,quote.y)
-	var speed := "Same time" if absf(gain)<0.05 else "%.1f s %s" % [absf(gain),"faster" if gain>0 else "slower"]
+	var speed := "Same time" if absf(gain)<0.05 else "%s %s" % [duration_text(absf(gain)),"faster" if gain>0 else "slower"]
 	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
 	return "%s   •   %s in %.1f s" % [speed,income,duration]
 
@@ -458,16 +475,16 @@ func fittings(s, times: Vector2):
 		if s.jobs.get(region+3,{}).get("return_slot",0)==i+1: action = "Resume"
 		if region==s.order: action = "Set" if selected==i+1 else "Swap"
 		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
-		if spec.size()>2 and not s.jobs.has(region+3) and region!=s.order:
+		if spec.size()>2 and not s.phase_index(region+3) and region!=s.order:
 			action = spec[4]
 		if stuck:
-			var status := "Will stall"
+			var status := "Stall at %d%%" % lift_paths[0][i].stop_percent
 			if current and s.overloaded(): status = "Stalled" if s.speed==0 else "Slowing"
 			label(x,y+41,status,14,CORAL,false,142)
 			var alternate := "Torque [X]  %.0f s" % ceilf(torque_time[i]) if is_finite(torque_time[i]) else "Reduce load"
 			label(x,y+60,alternate,13,WHITE,false,142)
 			continue
-		label(x,y+41,"%s  ·  %.1f s" % [action,times[i]],14,WHITE,false,142)
+		label(x,y+41,"%s  ·  %s" % [action,duration_text(times[i])],14,WHITE,false,142)
 		if next_stall[i]:
 			label(x,y+60,spec[5]+" stalls",14,GOLD,false,142)
 			continue
@@ -534,7 +551,8 @@ func load_preview(s, region: int, option: int) -> String:
 	var need: float = s.holding(s.jobs[region+3].drag)
 	var capacity: float = s.drum_capacity(region,option)
 	var effect := "Restarts" if capacity>need else "Overloaded"
-	return "%s   •   %.1f N·m available   •   %.1f required" % [effect,capacity,need]
+	var fmt := torque_format(capacity,need)
+	return "%s   •   %s N·m available   •   %s required" % [effect,fmt%capacity,fmt%need]
 
 func stall_warning(s, region: int) -> Array:
 	var plan = s.recovery(region)
@@ -542,7 +560,8 @@ func stall_warning(s, region: int) -> Array:
 	var status := "Stalled" if s.speed==0 else "Overloaded"
 	var need: float = s.holding(s.jobs[target+3].drag)
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
-	var title := "%s   •   %s drum   •   %.1f of %.1f N·m" % [status,s.REGIONS[target],available,need]
+	var fmt := torque_format(available,need)
+	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
 	var action := "Drag Reduction to the hub  [1]"
 	if plan.main:
 		action = "Press X for Torque"
@@ -559,13 +578,30 @@ func torque_panel() -> Rect2:
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
-	return Rect2(23,107,301,244 if stages else 127)
+	return Rect2(23,107,301,290 if stages else 173)
 
 func torque_slot(s, region: int) -> int:
 	if game.connected_drag and not game.releasing:
 		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
 		if option: return option
 	return s.ordered_slot if region==s.order else s.couplings[region-1]
+
+# Flag long but genuine motion separately from a stall. Recommend a
+# specific alternative only if it cuts the remaining time at least in half.
+func faster_path(slot: int, fast: bool) -> String:
+	if not slot: return ""
+	var full: float = lift_paths[0][slot-1].finish
+	if not is_finite(full) or full<90: return ""
+	var best := full*0.5
+	var advice := ""
+	for shift in 2:
+		for i in 2:
+			var seconds: float = lift_paths[shift][i].finish
+			if seconds>=best: continue
+			best = seconds
+			var main := "Speed" if fast!=bool(shift) else "Torque"
+			advice = "%s + %s   ·   %s" % [main,PAIRS[i],duration_text(best)]
+	return advice
 
 func stages(s, region: int):
 	var id := region+3
@@ -575,14 +611,30 @@ func stages(s, region: int):
 	var slot := torque_slot(s,region)
 	var current: int = s.phase_index(id)
 	var required: float = s.holding(spec[1+2*current])
+	var unfunded: bool = not s.jobs.has(id) and s.brass<s.PROJECT_COSTS[region-1][s.projects[region-1]]
 	if spec.size()>2:
 		var available: float = s.drum_capacity(region,slot)
 		var tint := MINT if available>required else CORAL
 		var status := "Enough torque" if available>required else "Too little torque"
+		var faster := faster_path(slot,s.drive)
+		if faster:
+			status = "Slow lift"
+			tint = GOLD
+		var stop := -1
+		if slot:
+			stop = lift_paths[0][slot-1].stop_percent
+			if stop>=0 and available>required:
+				status = "Stalls at %d%%" % stop
+				tint = GOLD
+			elif stop<0 and available<=required:
+				status = "Coasting"
+				tint = GOLD
 		var caption := "Available to start"
 		if not slot:
 			status = "Clutch open" if s.jobs.has(id) else "Choose a pair"
 			tint = FAINT
+		elif unfunded:
+			caption = "If funded now"
 		elif game.connected_drag and not game.releasing:
 			caption = "If fitted"
 		elif s.order==region:
@@ -591,30 +643,55 @@ func stages(s, region: int):
 		label(174,134,status,15,tint,false,141)
 		label(41,157,caption,14,FAINT)
 		label(198,157,"Needed",14,FAINT)
-		label(41,181,"%.1f N·m" % available,21,tint)
-		label(198,181,"%.1f N·m" % required if required else "Light lift",21,WHITE)
+		var fmt := torque_format(available,required)
+		label(41,181,fmt%available+" N·m",21,tint)
+		label(198,181,fmt%required+" N·m" if required else "Light lift",21,WHITE)
 		var progress: float = s.progress(id) if s.assembling(id) else 0.0
 		var split: float = spec[2]
-		var fraction := inverse_lerp(0,split,progress) if current==0 else inverse_lerp(split,1,progress)
+		# Match the whole-project percentage in the footer. The notch
+		# marks the load change and the amber trail ends at the stall.
 		draw_rect(Rect2(41,191,265,4),EDGE)
-		draw_rect(Rect2(41,191,265*clampf(fraction,0,1),4),MINT)
+		if stop>=0 and stop>100*progress:
+			draw_rect(Rect2(41,191,265*stop/100.0,4),GOLD)
+		draw_rect(Rect2(41,191,265*clampf(progress,0,1),4),MINT)
+		draw_rect(Rect2(40+265*split,188,2,10),WHITE)
 		var next: float = s.holding(spec[3])
 		var load := "%.1f N·m" % next if next else "light lift"
-		var warn := not current and slot>0 and available<=next and next>0
-		label(41,216,"Next   "+spec[5]+"   ·   "+load if not current else spec[4]+" complete",14,GOLD if warn else FAINT)
-	var top := area.end.y-106
-	label(41,top,"Torque (N·m)",14,FAINT)
-	label(157,top,"Now",14,WHITE,false,54)
-	label(213,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)
+		var note: String = "%d%%   %s   ·   %s" % [roundi(split*100),spec[5],load] if not current else spec[4]+" complete"
+		var color := FAINT
+		if slot and stop>=0:
+			color = GOLD
+			if winds[slot-1]>0:
+				var clicks: int = winds[slot-1]
+				note = "Wind once to avoid a stall   [Space]" if clicks==1 else "Wind %d times to avoid a stall   [Space]" % clicks
+			elif next_stall[slot-1]:
+				note = "%s stalls   ·   needs %s" % [spec[5],load]
+			elif available>required:
+				note = "At the stop   ·   %.1f N·m available" % lift_paths[0][slot-1].stop_capacity
+		elif faster:
+			color = GOLD
+			note = faster
+		label(41,216,note,14,color)
+	var top := area.end.y-152
+	label(41,top,"Drum",14,FAINT)
+	label(135,top,"Now",14,WHITE,false,84)
+	label(215,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)
 	for i in 2:
-		var y := top+25+i*26
+		var y := top+25+i*49
 		var active := slot==i+1
-		if active: panel(34,y-18,279,24,PANEL,EDGE,6)
+		if active: panel(34,y-18,279,45,PANEL,EDGE,6)
 		label(41,y,PAIRS[i],15,WHITE if active else FAINT)
+		label(41,y+19,"If funded" if unfunded else "To finish",13,FAINT)
 		for shift in 2:
 			var capacity: float = s.drum_capacity(region,i+1,not s.drive if shift else s.drive)
-			label(235 if shift else 157,y,"%.1f"%capacity,15,MINT if capacity>required else CORAL,false,54)
-	label(23,top+88,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
+			var forecast = lift_paths[shift][i]
+			var shortfall := not is_finite(forecast.finish)
+			var x := 218 if shift else 131
+			var color := CORAL if capacity<=required else (GOLD if shortfall else MINT)
+			label(x,y,torque_format(capacity,required)%capacity+" N·m",14,color,false,92)
+			var eta := "Stall %d%%" % forecast.stop_percent if shortfall else duration_text(forecast.finish)
+			label(x,y+19,eta,13,color if shortfall else WHITE,false,92)
+	label(23,top+134,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
@@ -628,6 +705,8 @@ func lift_times(s, region: int) -> Vector2:
 		minted = comparison.totals
 		common = comparison.common
 		next_stall = comparison.next_stall
+		lift_paths = comparison.paths
+		winds = comparison.winds
 		torque_time = comparison.torque_time
 		if region==s.order:
 			funding = Vector2(s.funding_seconds(s.drive),s.funding_seconds(not s.drive))
@@ -837,7 +916,10 @@ func world():
 		var rpm: float = s.lift_rpm(id)
 		var fast: bool = s.steady_speed(true)*2>s.steady_speed(false)
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
-		goal = "%s   •   Drum speed %.1f rpm" % [job_status(id),rpm] if id>=4 else "%s   •   %.1f rpm   •   Load %.1f N·m" % [job_status(id),rpm,s.lift_torque(id)]
+		if id>=4:
+			goal = "%s   •   Drum speed %s" % [job_status(id),rpm_text(rpm)]
+		else:
+			goal = "%s   •   %s   •   Load %.1f N·m" % [job_status(id),rpm_text(rpm),s.lift_torque(id)]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		var hand: float = s.roof_share(id)
@@ -1370,7 +1452,7 @@ func book(s):
 		else:
 			label(1107,y+43,"MAX" if full else "Locked",15,FAINT,false,110)
 	label(878,648,"Gearbox",25,WHITE,true)
-	label(987,646,"%.1f rpm    Load %.1f N·m" % [s.speed*s.ratio(s.drive)*60/TAU,s.torque()],16,GOLD,false,247)
+	label(987,646,"%s    Load %.1f N·m" % [rpm_text(s.speed*s.ratio(s.drive)*60/TAU),s.torque()],16,GOLD,false,247)
 	for i in 2:
 		var selected: bool = s.drive == bool(i)
 		var x := 878+i*183
