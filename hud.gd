@@ -1696,6 +1696,7 @@ func world():
 			elif game.region==5 and s.order==5:
 				drive = "Zodiac"
 				help = "Turn the Zodiac clockwise to 35%   •   More after payment"
+				if s.projects[4]==1: help = "Turn the blue mark clockwise to raise the dial to 35%"
 			elif s.ring_drive(game.region):
 				drive = "Outer ring"
 				action = "Turn the outer ring"

@@ -83,9 +83,9 @@ The gearbox drives the front 18-tooth pinion through a raised flat belt. Both pu
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
-At Meridian, turn the outer rim to 25% while saving. With 41,400 brass for the Celestial rings or 61,100 for the Eternal Sun, drag the blue mark on the Zodiac dial clockwise to the gold ring. The dial stops at 35% until payment. The threshold unlocks the grip without spending brass. If the lift is funded while you hold the dial, keep turning or release to pass control to the motor.
+At Meridian, turn the outer rim to 25% while saving. The Zodiac lift also lets you take over the powered rim before 25%. Release to resume. With 31,050 brass for the Zodiac dial, 41,400 for the Celestial rings or 61,100 for the Eternal Sun, drag the blue mark on the Zodiac dial clockwise to the gold ring. The dial stops at 35% until payment. The threshold unlocks the grip without spending brass. If the lift is funded while you hold the dial, keep turning or release to pass control to the motor.
 
-After payment, the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
+After payment, finish seating the dial at 50% and let the motor lay the gold graduations. On later lifts the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
 
 At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
 

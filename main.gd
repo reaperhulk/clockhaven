@@ -292,8 +292,9 @@ func dial_ready() -> bool:
 # Match the face casting's radial blend and the vertical lift cam.
 # Project the end of the stroke at its future height so it stays put.
 func dial_scale_at(travel: float) -> float:
-	if region!=5 or state.projects[4]!=1 or not state.jobs.has(8): return 1.0
-	var progress: float = state.progress(8)+travel/(state.ZODIAC_RATIO*state.jobs[8].angle)
+	if region!=5 or state.projects[4]!=1 or (state.order!=5 and not state.jobs.has(8)): return 1.0
+	var angle: float = state.jobs[8].angle if state.jobs.has(8) else state.hand_stop(5)/state.HAND_LIMIT
+	var progress: float = state.progress(8)+travel/(state.ZODIAC_RATIO*angle)
 	return smoothstep(0.0,state.DIAL_STOP,progress)
 
 # Pick the inlay or mast passing nearest the camera at mid-stroke.
@@ -380,8 +381,8 @@ func dial_axis(travel := 0.0, row := 0) -> Vector3:
 		p.z = Outer.CRANK_Z*row
 	return p
 
-func dial_center() -> Vector2:
-	return screen_point(island.districts.docks[region].to_global(dial_axis()))
+func dial_center(travel := 0.0) -> Vector2:
+	return screen_point(island.districts.docks[region].to_global(dial_axis(travel)))
 
 func dial_arm(travel := 0.0) -> float:
 	if state.finial_drive(region): return Districts.KEY_ARM
@@ -448,7 +449,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region) or (region==5 and state.tooling_price(5)>0)
+	return state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4]==1 or state.tooling_price(5)>0))
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -688,11 +689,20 @@ func drag_rim(p: Vector2):
 		ratchet_slack = 0.0
 		rim_valid = false
 		return
+	var prior := rim_angle
 	var delta := wrapf(v.angle()-rim_angle,-PI,PI)
 	# Keep the dial index under the pointer after a reversal. The
 	# player must cross the old angle before the ratchet advances.
 	rim_angle = v.angle()
 	if rim_valid and absf(delta)<PI*0.5:
+		# The Zodiac spindle rises during the turn. Solve the pointer
+		# angle around the new center, keeping reverse travel on the pawl.
+		if turning_dial and region==5 and state.projects[4]==1 and delta>ratchet_slack:
+			var limit: float = state.dial_remaining(5)*state.ZODIAC_RATIO
+			for i in 5:
+				var travel := clampf(delta-ratchet_slack,0,limit)
+				var next := (p-dial_center(travel))/Vector2(1,view_sine)
+				delta = wrapf(next.angle()-prior,-PI,PI)
 		delta -= ratchet_slack
 		ratchet_slack = maxf(0,-delta)
 		if delta<=0: return
@@ -704,7 +714,7 @@ func advance_rim(p: Vector2, delta: float):
 	# A powered winch limits the whole frame, even across regrips.
 	# Excess input slips away and cannot move a stationary handle.
 	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2]))
-	if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
+	if turning_pinion or governed or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
 		if turning_dial and state.quay_drive(region): ratio = state.dial_ratio(region)

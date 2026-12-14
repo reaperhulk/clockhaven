@@ -43,10 +43,47 @@ func run():
 	var map = game.island.districts
 	face = map.docks[5].find_child("ZodiacFace",true,false)
 	var line = map.lines[5]
+	var powered = s.simulation_copy()
+	powered.brass = 41400
+	assert(powered.invest(5,1,1))
+	powered.advance(1)
+	assert(powered.turn_rim(5,1,true)==1 and powered.couplings[4]==0)
+	powered.release_rim(5)
+	assert(powered.couplings[4]==1)
 	drag(line.origin,line.ports[0])
 	assert(s.order==5 and s.turn_rim(5,15)==7.75)
+	s.brass = 31049
 	game._process(0)
 	assert(not game.dial_ready())
+	s.brass = 31050
+	game._process(0)
+	assert(game.dial_ready())
+	target = game.dial_mark(s.dial_remaining(5)/5)
+	for i in 18: await sample(game.dial_mark(),false)
+	var grip: Vector2 = game.dial_mark()
+	button(grip,true)
+	assert(game.turning_dial)
+	var peak := 0.0
+	for i in 24:
+		grip = game.dial_mark(minf(0.032,s.dial_remaining(5)/5))
+		move(grip)
+		await sample(grip,true)
+		if i==6:
+			var paid = s.simulation_copy()
+			paid.brass = paid.order_price()
+			paid.advance(0.05,5)
+			assert(paid.jobs.has(8) and paid.couplings[4]==0)
+			assert(is_equal_approx(paid.progress(8),s.progress(8)))
+			assert(paid.turn_dial(0.04,5)>0 and is_equal_approx(paid.shafts[4]-s.shafts[4],0.2))
+			paid.release_rim(5)
+			assert(paid.couplings[4]==1)
+		peak = maxf(peak,grip.distance_to(game.dial_mark()))
+		if not game.dial_ready(): break
+	button(grip,false)
+	assert(peak<0.01)
+	print("Dial grip drift ",peak," px, work ",s.progress(8))
+	assert(is_equal_approx(s.progress(8),0.35) and not game.dial_ready())
+	for i in 12: await sample(grip,false)
 	s.brass = s.order_price()
 	game._process(0.01)
 	assert(game.dial_ready())
@@ -60,7 +97,7 @@ func run():
 	var angle := 0.0
 	for i in 80:
 		var delta := -0.035 if i in range(10,16) else 0.035
-		if i==28:
+		if i==21:
 			button(p,false)
 			assert(s.couplings[4]==1)
 			var released: float = s.shafts[4]
@@ -72,9 +109,10 @@ func run():
 			start = s.shafts[4]
 			angle = 0.0
 			high = 0.0
+		var last := high
 		angle += delta
 		high = maxf(high,angle)
-		p = game.dial_center()+game.dial_vector(p).rotated(delta)*Vector2(1,sin(game.pitch))
+		p = game.dial_center(high-last)+game.dial_vector(p).rotated(delta)*Vector2(1,sin(game.pitch))
 		move(p)
 		if not game.dial_ready(): break
 		await sample(p,true)

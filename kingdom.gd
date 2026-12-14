@@ -179,10 +179,13 @@ func hand_start(region: int) -> float:
 	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
 	return 0.0
 
-# Cloudspire's dock winch can be grabbed under power on every lift.
+# Take over the powered rim at Cloudspire and while raising the Zodiac.
 # Other drums have a second grip only after their cam changes.
+func powered_rim(region: int) -> bool:
+	return region==4 or (region==5 and projects[4]==1)
+
 func can_take_over(region: int) -> bool:
-	return jobs.has(region+3) and (region==4 or hand_start(region)>0)
+	return jobs.has(region+3) and (powered_rim(region) or hand_start(region)>0)
 
 # Count work already done under power against the current stroke.
 func hand_remaining(region: int, allow_takeover := false) -> float:
@@ -250,6 +253,7 @@ const ZODIAC_SEAT := 0.35
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
+	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*3/4
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
