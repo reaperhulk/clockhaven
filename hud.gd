@@ -59,6 +59,7 @@ func target(p):
 	return world_hit(p)
 
 func world_hit(p):
+	if game.on_band(p): return "band"
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
 	if not game.ledger and (game.on_sail(p) or game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
 	if game.on_socket(p): return "seat"
@@ -335,7 +336,7 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		# not summon labels. Follow the pointer all the way to either end.
 		var nearest := Geometry2D.get_closest_point_to_segment(mouse,source,rect.get_center())
 		if mouse.distance_to(nearest)>w*0.5 and not rect.grow(4).has_point(mouse): return
-	if lift:
+	if lift or (id=="cancel_plan" and game.band_ready()):
 		# A short pointer leaves the raised parts and moving hands exposed.
 		p = stem.move_toward(p,18)
 	var color := GOLD if ready else FAINT
@@ -1150,7 +1151,10 @@ func world():
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0 and not game.placing and not pulling:
 			var grip: int = live if s.can_push_roof(live) else s.grip_site()
-			if s.hand_socket(grip):
+			if game.band_ready():
+				var extent: Vector2 = Vector2(1,game.view_sine)*game.band_radius()+Vector2.ONE*16
+				socket_area = Rect2(game.band_center()-extent,extent*2)
+			elif s.hand_socket(grip):
 				var center: Vector2 = game.screen_point(game.socket_face(grip))
 				var extent := Vector2(1,game.view_sine)*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
@@ -1252,7 +1256,8 @@ func world():
 		elif hand>0 and not game.region and not game.inspecting:
 			help = "%.1f%% by hand   •   %s" % [100*hand,tip]
 		if id==3 and not game.region and not game.inspecting:
-			if s.progress(3)<0.4: help = "At 40%   •   Pull the blue handle up to raise the belfry"
+			if game.band_ready(): help = "Turn the outer ring clockwise to raise the base to 40%"
+			elif s.progress(3)<0.4: help = "At 40%   •   Pull the blue handle up to raise the belfry"
 			elif game.can_haul(): help = "Drag the blue handle up   •   The shaft takes over at 58%"
 			else: help = "Belfry seated   •   The shaft raises the roof"
 		draw_rect(Rect2(437,769,390,3),EDGE)
@@ -1262,7 +1267,11 @@ func world():
 		var id: int = s.workshop_order
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
 		help = "Starts when funded   •   0 to cancel"
-		if s.can_seat(id):
+		if id==3 and s.seated[3]>=s.seat_limit(3):
+			if game.band_ready(): help = "Lift %d%%   •   Turn the outer ring clockwise to 40%%" % hand_percent(id)
+			elif hand_percent(id)>=40: help = "Base seated   •   Lift the belfry after payment"
+			else: help = "Outer ring unlocks at %d brass" % (s.cost(3)/2)
+		elif s.can_seat(id):
 			var part: String = ["spindle","shaft","shaft","crown"][id]
 			if id==2 and s.levels[2]: part = "copper wheel"
 			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
@@ -1271,6 +1280,7 @@ func world():
 			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
+		if id==3 and hand_percent(3)<40: draw_rect(Rect2(630,766,4,9),MINT)
 	if not game.pushing_roof and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
 			var stop := roundi(100*s.SEAT_LIMIT)
@@ -1734,6 +1744,13 @@ func _draw():
 		book(s)
 	else:
 		world()
+		if game.band_ready():
+			var center: Vector2 = game.band_center()
+			var angle: float = PI/2+game.yaw-game.island.bell_ring.rotation.y
+			var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
+			draw_circle(grip,10,INK,false,5,true)
+			draw_circle(grip,10,MINT,false,2,true)
+			clockwise_arrow(center,game.band_radius(),angle)
 		if game.can_haul():
 			var grip: Vector2 = game.yoke_point(game.yoke_height())
 			var stop: Vector2 = game.yoke_point(1)
@@ -1769,7 +1786,7 @@ func _draw():
 	var hover = target(mouse)
 	bridge_guide(hover)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
-	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul"]: cursor = Input.CURSOR_DRAG
+	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	if game.panning: cursor = Input.CURSOR_MOVE

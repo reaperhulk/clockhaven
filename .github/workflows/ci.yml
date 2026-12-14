@@ -63,6 +63,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Windlass" godot --headless --script tests/windlass.gd
           python3 tools/check_godot.py --expect "PASS: Sail grip" godot --headless --script tests/sail_grip.gd
           python3 tools/check_godot.py --expect "PASS: Tidal axle" godot --headless --script tests/axle.gd
+          python3 tools/check_godot.py --expect "PASS: Bell ring" godot --headless --script tests/bell_ring.gd
           python3 tools/check_godot.py --expect "PASS: overlapping Skyport controls" godot --headless --script tests/overlap.gd
           for hz in 30 60 120; do
             python3 tools/check_godot.py --expect "PASS: orbit labels | $hz Hz" godot --headless --fixed-fps "$hz" --script tests/labels.gd

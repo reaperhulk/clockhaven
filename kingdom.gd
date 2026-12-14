@@ -538,6 +538,28 @@ func progress(id: int) -> float:
 const FRAME_START := 0.40
 const FRAME_END := 0.58
 
+# The outside ring shares the crown spindle until the belfry takes over.
+# A saved half-price balance releases it without making a second purchase.
+func bell_work() -> float:
+	if jobs.has(3): return jobs[3].angle-jobs[3].left
+	return seated[3]
+
+func bell_angle() -> float:
+	return jobs[3].angle if jobs.has(3) else WORK[3][0]*work_factor()
+
+func bell_ring_ready() -> bool:
+	if not jobs.has(3) and (workshop_order!=3 or brass<cost(3)*0.5): return false
+	var fraction := bell_work()/bell_angle()
+	return fraction>=SEAT_LIMIT-1e-8 and fraction<FRAME_START-1e-8
+
+func turn_bell_ring(target: float) -> float:
+	if not bell_ring_ready() or not is_finite(target): return 0
+	var lead := minf(target,bell_angle()*FRAME_START)-bell_work()
+	if lead<=1e-8: return 0
+	if jobs.has(3): jobs[3].left -= lead
+	else: seated[3] += lead
+	return lead
+
 static func frame_extension(bell: float) -> float:
 	return smoothstep(FRAME_START,FRAME_END,bell)
 

@@ -1,6 +1,8 @@
-# Clockhaven 0.11.56 playtest
+# Clockhaven 0.11.57 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Try raising the frame as payment arrives.
 
 **Join the Tidal wheel.** Turn the rim to 25%. When you have 6,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? On Power coupling, can you tell when the paddles are ready to help again?
 

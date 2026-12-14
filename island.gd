@@ -745,6 +745,9 @@ var galleries: Node3D
 var drum_wall: Node3D
 var cover: Node3D
 var bell_insert: Node3D
+var bell_ring: Node3D
+const BELL_RING_RADIUS := 1.43
+const BELL_RING_FACE := 0.085
 const CROWN_HEIGHT := 5.73
 const BELL_SEAT := CROWN_HEIGHT+0.16
 var faces := []
@@ -862,6 +865,15 @@ func tower(pos):
 	bell_insert = joint(cover,UP*0.16)
 	gear(bell_insert,Vector3.ZERO,0.46,16,false,0,0,COPPER)
 	Batch.bake_upright(bell_insert)
+	# Inside the corner turrets (1.58 - 0.106 * 1.1), outside the
+	# 1.40 register. The blue index sits on the same rotating carrier.
+	bell_ring = joint(cornice,UP*0.16)
+	var band := Metalwork.new(true)
+	band.ring(1.408,1.455,0.025,0.05,BRASS,96)
+	for i in range(1,48):
+		band.bar(i*TAU/48,1.412,1.45,0.038 if i%4 else 0.075,0.055,0.01,EDGE if i%4 else Color("56ebee"))
+	band.bar(0,1.41,1.452,0.22,0.0675,0.035,Color("56ebee"))
+	band.attach(bell_ring,metal)
 	upper = joint(galleries,UP*0.12)
 	drum_wall = joint(upper,Vector3.ZERO)
 	drum(drum_wall,UP*DIAL_SPAN/2,1.26,DIAL_SPAN,DARK,-1,12)
@@ -912,8 +924,21 @@ func tower(pos):
 	tiers.append(base)
 	drum(base,UP*0.166,1.39,0.332,ROOF,1.08,24)
 	drum(base,UP*0.028,1.40,0.056,GOLD,-1,24)
-	drum(base,UP*0.30,1.15,0.08,GOLD,-1,24)
-	Batch.bake_upright(base)
+	# The enamel and the brass share one level face, so the four
+	# feet can rotate onto the rim without passing through a relief.
+	var dial_base := Metalwork.new(true)
+	dial_base.ring(0,0.40,0.30,0.08,INK,48)
+	dial_base.ring(0.40,0.45,0.30,0.08,BRASS,48,Metalwork.INLAY)
+	for i in 48:
+		var a := TAU*i/48
+		var b := TAU*(i+1)/48
+		var color := BRASS if i%4==0 else (COPPER if i%2==0 else Color("075567"))
+		dial_base.strip(ring_point(a,0.83),ring_point(b,0.83),0.45,0.30,0.08,color,Metalwork.INLAY)
+	dial_base.ring(0.83,0.88,0.30,0.08,EDGE,48,Metalwork.INLAY)
+	dial_base.ring(0.88,1.10,0.30,0.08,INK,48,Metalwork.INLAY)
+	dial_base.ring(1.10,1.15,0.30,0.08,BRASS,48,Metalwork.SHAFT)
+	dial_base.attach(base,metal)
+	Batch.bake_upright(base,metal)
 	yoke = joint(roof,UP*BELL_TIERS[0])
 	drum(yoke,UP*0.044,0.39,0.088,COPPER,-1,24)
 	drum(yoke,UP*0.096,0.28,0.063,"54e3e2",-1,24)
@@ -1090,12 +1115,15 @@ func raise_tower(base: float, clock: float, bell: float):
 func update_bell(state):
 	var active: bool = state.jobs.has(3)
 	bell_insert.visible = active or state.workshop_order==3 or state.seated[3]>0
-	bell_insert.rotation.y = -(state.progress(3)*state.jobs[3].angle if active else state.seated[3])
+	var angle: float = state.bell_angle()
+	var work: float = angle if state.levels[3] else state.bell_work()
+	bell_insert.rotation.y = -work
+	bell_ring.rotation.y = -clampf(work-angle*state.SEAT_LIMIT,0,angle*(state.FRAME_START-state.SEAT_LIMIT))
 
 func tower_progress(state):
 	var base: float = 1.0 if state.levels[2] else (state.progress(2) if state.jobs.has(2) else 0.0)
 	var clock: float = 1.0 if state.complete(2) else (state.progress(5) if state.projects[1]==2 and state.assembling(5) else 0.0)
-	var bell: float = 1.0 if state.levels[3] else (state.progress(3) if state.jobs.has(3) else 0.0)
+	var bell: float = 1.0 if state.levels[3] else state.bell_work()/state.bell_angle()
 	raise_tower(base,clock,bell)
 	update_bell(state)
 
