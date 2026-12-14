@@ -331,8 +331,22 @@ func gold_test(level: int):
 	assert(s.levels[1]==level+1)
 	game.automatic = true
 
-func record_gold():
-	var capture := DisplayServer.get_name()!="headless"
+func gold_errors(image: Image, turn: float) -> Vector2:
+	var pair: Array = game.island.works_pairs[1]
+	var axis: float = game.island.sites[1].rotation.y+PI/2
+	var rest := axis+PI+(16*axis-PI)/20
+	var errors := Vector2.ZERO
+	for j in 2:
+		var r := 0.575 if j else 0.46
+		var face: Vector3 = pair[j].global_position+Vector3.UP*r*0.21*1.13
+		var angle := preload("res://tests/motion.gd").enamel_angle(game,image,face,r*0.52,r*0.81,true,true)
+		var expected := -rest-turn*16/20 if j else turn
+		errors[j] = absf(rad_to_deg(angle_difference(angle,expected))) if is_finite(angle) else INF
+	return errors
+
+func record_gold(replay: bool, sample: bool):
+	var capture := not replay and DisplayServer.get_name()!="headless"
+	if sample: assert(capture)
 	if capture: assert(output and DirAccess.make_dir_recursive_absolute(output)==OK)
 	var cursor = preload("res://tests/pointer.gd").new()
 	game.hud.add_child(cursor)
@@ -350,6 +364,9 @@ func record_gold():
 	game.yaw = 0
 	game.update_camera()
 	s.brass = s.cost(1)-s.rate()*4.3
+	var funded_at: float = s.output_angle+(s.cost(1)-s.brass)*TAU/s.yield_per_turn()
+	var pixels := Vector2.ZERO
+	var measured := 0
 	var src: Vector2 = game.screen_point(game.bench_source())
 	var dest: Vector2 = game.screen_point(game.mount_point(1))
 	var stop: float = game.follower_stop_angle()
@@ -375,12 +392,26 @@ func record_gold():
 			peak_error = maxf(peak_error,absf(expected-s.seated[1]))
 			assert(peak_error<0.0001)
 		if i>=15: check_stack(2,not s.jobs.has(1))
-		if not capture: continue
-		cursor.show_at(p,down)
-		game.hud.queue_redraw()
-		await RenderingServer.frame_post_draw
-		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),0.98)==OK)
+		# Include both sides of the clutch change and the older index
+		# crossing the gaps in the upper wheel at frames 107–111.
+		if sample and i not in [64,71,77,84,89,90,97,102,103,104,107,108,111,123,135,143]: continue
+		var path := output.path_join("%03d.jpg"%i)
+		if capture:
+			cursor.show_at(p,down)
+			game.hud.queue_redraw()
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_jpg(path,0.98)==OK)
+		if (replay or sample) and i>=64:
+			var image := Image.load_from_file(path)
+			measured += 1
+			assert(image and image.get_size()==Vector2i(1280,800))
+			var turn: float = s.seat_limit(1)+travel*smoothstep(64,90,i)*1.25+maxf(0,s.output_angle-funded_at)
+			var errors := gold_errors(image,turn)
+			assert(errors.x<3 and errors.y<3,"Enamel phase error %s degrees on frame %d"%[errors,i])
+			pixels = pixels.max(errors)
 	assert(s.jobs.has(1) and is_equal_approx(s.roof_share(1),s.FOLLOWER_STOP))
+	assert(measured==(16 if sample else 80 if replay else 0))
+	if measured: print("Peak copper and gold errors over ",measured," frames ",pixels," degrees")
 	print("PASS: 144 frames, gold wheel input peak error ",peak_error," rad")
 
 func run():
@@ -388,8 +419,10 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
-	if "--record-gold" in OS.get_cmdline_user_args():
-		await record_gold()
+	var replay := "--replay-gold" in OS.get_cmdline_user_args()
+	var sample := "--sample-gold" in OS.get_cmdline_user_args()
+	if replay or sample or "--record-gold" in OS.get_cmdline_user_args():
+		await record_gold(replay,sample)
 		quit()
 		return
 	if "--record-roof" in OS.get_cmdline_user_args():

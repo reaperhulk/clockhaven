@@ -6,12 +6,13 @@ static func marker_angle(game, frame: Image) -> float:
 	var face: Vector3 = game.Districts.location(1)+Vector3.UP*(0.24+0.704*0.21*1.13)
 	return enamel_angle(game,frame,face,0.4,0.61)
 
-static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer: float, bright := false) -> float:
+static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer: float, bright := false, stacked := false) -> float:
 	var center: Vector2 = game.screen_point(face)
 	var projection := Transform2D(game.screen_point(face+Vector3.RIGHT)-center,
 		game.screen_point(face+Vector3.BACK)-center,center)
 	var inverse := projection.affine_inverse()
 	var moment := Vector2.ZERO
+	var marks := PackedVector2Array()
 	var radius := ceili((outer+0.01)*maxf(projection.x.length(),projection.y.length()))
 	var crop := Rect2i(Vector2i(center)-Vector2i.ONE*radius,Vector2i.ONE*radius*2)
 	for y in range(crop.position.y,crop.end.y):
@@ -26,7 +27,19 @@ static func enamel_angle(game, frame: Image, face: Vector3, inner: float, outer:
 			# At overview scale the index is only a few pixels across.
 			# JPEG subsampling washes out chroma where copper borders it.
 			if bright: weight = maxf(0.0,minf(pixel.g-0.68,minf(pixel.g,pixel.b)-pixel.r-0.025)-blue)
-			moment += point*weight
+			if not stacked: moment += point*weight
+			elif weight>0: marks.append(point*weight)
+	# Older enamel marks can show through the upper spokes. Find the
+	# strongest angular cluster without consulting the predicted phase.
+	if stacked:
+		var strongest := 0.0
+		for pivot in marks:
+			var total := Vector2.ZERO
+			for mark in marks:
+				if absf(pivot.angle_to(mark))<0.14: total += mark
+			if total.length_squared()>strongest:
+				strongest = total.length_squared()
+				moment = total
 	if moment.is_zero_approx(): return INF
 	return -atan2(moment.x,moment.y)
 

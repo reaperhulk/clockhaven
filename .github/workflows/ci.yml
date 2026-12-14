@@ -200,7 +200,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/bench.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/mill.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 32 powered roof strokes" godot --audio-driver Dummy --script tests/roof_assist.gd
-          python3 tools/check_godot.py --expect "PASS: 144 frames" godot --headless --script tests/roof_assist.gd -- --record-gold
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/gold" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 144 frames" godot --audio-driver Dummy --script tests/roof_assist.gd -- --sample-gold
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: roof overrun | 18 frames" godot --audio-driver Dummy --script tests/roof_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/skyport.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/skyport-assist" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Skyport assist" godot --audio-driver Dummy --script tests/jack_assist.gd

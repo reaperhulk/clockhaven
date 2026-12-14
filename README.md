@@ -228,7 +228,7 @@ godot --audio-driver Dummy --script tests/roof_assist.gd -- --record-roof
 ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart roof.mp4
 ```
 
-For the six-second Brassworks handoff, use a fresh capture directory, replace `--record-roof` with `--record-gold` and encode at 24 fps. This checks tooth phase from placement through both directions of input and automatic payment.
+For the six-second Brassworks handoff, use a fresh capture directory, replace `--record-roof` with `--record-gold` and encode at 24 fps. This checks tooth phase from placement through both directions of input and automatic payment. Run `godot --headless --script tests/roof_assist.gd -- --replay-gold` with that same capture directory to measure the two enamel marks against the expected gear angles. CI renders and measures 16 frames around the reverse stroke and clutch engagement using `--sample-gold`. The detector separates the upper marks from those showing through the spokes of the stacked wheels.
 
 Run `godot --audio-driver Dummy --script tests/roof_motion.gd` on a display to measure the copper driver, gold follower and the gold part of the lift bar during a slow stroke, a fast stroke, release and a shift. For a three-second recording, add `-- --record` and set `CAPTURE_DIR` to an empty directory. Encode the 90 frames at 30 fps.
 
