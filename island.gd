@@ -515,12 +515,40 @@ func build_lamps():
 	bench.add_child(bank)
 	lens.free()
 
+# Tap commands commit immediately for saves. Play the remaining motion at
+# a bounded rate, braking to rest over the last half click. Integrate the
+# constant-speed and constant-deceleration legs across frame boundaries.
+const TAP_SPEED := TAU*1.5
+
+func sample_taps(target: float, dt: float):
+	var left := target-crank_angle
+	if left<=0:
+		crank_angle = target
+		return
+	var brake := Transmission.CLICK*0.5
+	var cruise := maxf(0,left-brake)/TAP_SPEED
+	if dt<cruise:
+		crank_angle += TAP_SPEED*dt
+		return
+	var remaining := maxf(0,sqrt(minf(left/brake,1.0))-(dt-cruise)*TAP_SPEED/(2*brake))
+	crank_angle = target-brake*remaining*remaining
+
+func starter_credit(state) -> float:
+	var owed := maxf(0,state.crank-maxf(crank_angle,pawl_contact))
+	var clicks: float = state.brass/state.wind_value()+state.stroke/state.CLICK
+	if not state.accepts_wind(): clicks = ceilf(state.cost(0)/state.wind_value())
+	return maxf(0,clicks-owed/state.CLICK)
+
 # The pawl holds forward travel when the handle reverses. Scale the
 # area of the next lens with partial credit, including later-era bonuses.
 func light_lamps(state):
 	var charge := 1.0
 	if state.starting():
-		charge = clampf((state.brass+state.wind_value()*state.stroke/state.CLICK)/state.cost(0),0,1)
+		var clicks := starter_credit(state)
+		var value: float = state.wind_value()
+		var price: float = state.cost(0)
+		var paid := minf(price,floorf(clicks)*value)
+		charge = (paid+minf(price-paid,value)*fmod(clicks,1.0))/price
 	if charge==last_charge: return
 	last_charge = charge
 	var fill := charge*lamps.instance_count
@@ -2000,11 +2028,12 @@ func build(state):
 	populate(state)
 
 func tick(delta, state, rewind_travel := 0.0):
-	if bench.visible: light_lamps(state)
 	time += delta
 	RenderingServer.global_shader_parameter_set("world_time",time)
 	kick = move_toward(kick,0,absf(delta)*6)
-	crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
+	if state.starting(): sample_taps(state.crank,absf(delta))
+	else: crank_angle = lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
+	if bench.visible: light_lamps(state)
 	handle.rotation.y = -fmod(crank_angle,TAU)
 	spring.sample(state,delta,absf(crank_angle-state.crank)>0.001)
 	# After a reverse drag the handle travels freely to the next tooth.

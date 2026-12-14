@@ -1875,7 +1875,13 @@ func _process(delta):
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
+	# Key and tap strokes cross the pawl during playback. Pointer drags
+	# already moved crank_angle and sounded their clicks in drag_crank.
+	var tapping: bool = state.starting() and island.crank_angle<state.crank
+	var prior := floori(island.starter_credit(state)+0.00001) if tapping else 0
 	island.tick(delta,state)
+	if tapping:
+		wind_feedback(floori(island.starter_credit(state)+0.00001)-prior)
 	streets.sync(state)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:
@@ -2013,7 +2019,7 @@ func act(action, hand_fitted := false):
 			var contact: float = state.crank+slack
 			if state.wind():
 				if slack>0 and state.starting(): island.pawl_contact = contact
-				wind_feedback(1)
+				if not state.starting(): wind_feedback(1)
 			return
 		"shift":
 			shifts += 1

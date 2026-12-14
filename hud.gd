@@ -1247,9 +1247,10 @@ func world():
 	cog(Vector2(453,60),18,GOLD)
 	if s.starting():
 		var winds := ceili(s.cost(0)/s.wind_value())
-		var credit: float = s.brass/s.wind_value()+s.stroke/s.CLICK if s.accepts_wind() else winds
+		var credit: float = game.island.starter_credit(s)
+		var paid: float = minf(s.brass,floorf(credit+0.00001)*s.wind_value())
 		var pitch := 157.0/winds
-		label(489,55,"%s / %d brass" % [amount(floorf(s.brass)),s.cost(0)],22,WHITE,true)
+		label(489,55,"%s / %d brass" % [amount(floorf(paid)),s.cost(0)],22,WHITE,true)
 		for i in winds:
 			var x := 490+pitch*i
 			var fill := clampf(credit-i,0,1)
@@ -1258,7 +1259,7 @@ func world():
 	else:
 		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
-	var winding_text: String = "+%s per wind" % amount(s.wind_value()) if s.starting() else "Wind spring"
+	var winding_text: String = "+%s per 60°" % amount(s.wind_value()) if s.starting() else "Wind spring"
 	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
 	label(691,55,winding_text,16,GOLD)
 	if not s.starting():
@@ -1352,7 +1353,7 @@ func world():
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
-	var help := "Turn the handle clockwise to light the lamps   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
+	var help := "Turn clockwise to light the lamps   •   Space completes a click" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and s.accepts_wind() and s.crank_slack>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.levels[0]==1 and not game.region:
@@ -1364,7 +1365,7 @@ func world():
 		help = "Select the bridge to return   •   R for overview"
 	if not game.region and s.levels[3]:
 		help = "Open the map [K] to drive Northreach" if s.complete(5) else "Tideforge adds torque   •   Cloudspire boosts trade"
-	elif not s.levels[0] and not s.jobs.has(0) and s.brass >= s.cost(0):
+	elif s.starting() and not s.accepts_wind() and game.island.crank_angle==s.crank:
 		goal = "Fit the Gearmill"
 		help = "Drag the spare copper gear into the toothed socket"
 	if live>=0:

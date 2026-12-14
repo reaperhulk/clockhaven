@@ -40,8 +40,39 @@ func check_return(taps: int, fps: int):
 		var angle: float = -city.handwheel.rotation.y
 		assert(angle>=previous-0.00002,"Ratchet drove the wheel backwards during take-up")
 		assert(absf(angle-maxf(forward,city.crank_angle))<0.00002)
+		assert(absf(city.last_charge-angle/TAU)<0.00002)
 		previous = angle
 	assert(is_equal_approx(previous,taps*s.CLICK))
+
+# Queue a complete opening revolution with no intervening render.
+# The model banks commands for saving, but the wheel, sound and lamps
+# should cross each ratchet tooth together at every display rate.
+func check_taps(fps: int, suns: int):
+	var s = preload("res://kingdom.gd").new()
+	s.suns = suns
+	s.muted = true
+	game.state = s
+	var city = game.island
+	city.crank_angle = 0
+	game._process(0)
+	var start: int = game.ratchet
+	var count := ceili(s.cost(0)/s.wind_value())
+	for i in count: game.act("wind")
+	assert(s.brass==s.cost(0) and game.ratchet==start)
+	var last := 0.0
+	for i in fps:
+		game._process(1.0/fps)
+		var angle: float = -city.handwheel.rotation.y
+		angle = last+angle_difference(last,angle)
+		assert(angle>=last-0.00001 and angle-last<=TAU*1.5/fps+0.00001)
+		assert(absf(angle-city.crank_angle)<0.00001)
+		var teeth := floori(angle/s.CLICK+0.00001)
+		assert(game.ratchet-start==teeth)
+		assert(absf(city.starter_credit(s)-angle/s.CLICK)<0.00001)
+		if not suns: assert(absf(city.last_charge-angle/TAU)<0.00001)
+		elif teeth<count: assert(city.last_charge<1)
+		last = angle
+	assert(city.crank_angle==s.crank and city.last_charge==1 and game.ratchet-start==count)
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -134,5 +165,7 @@ func run():
 	move(tap)
 	button(tap,false)
 	assert(game.state.brass==6)
+	for fps in [24,30,60,144]:
+		for suns in [0,1,4]: check_taps(fps,suns)
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()
