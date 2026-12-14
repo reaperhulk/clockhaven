@@ -250,30 +250,40 @@ func build_shaft(c, bearing: Vector3, slot: int, arm: Node3D):
 	sleeves.append(sleeve)
 	# Resolve the continuous spiral at close range. Both profiles retain
 	# the same lead, end planes and contact radius at every zoom.
-	var inputs := []
-	var sockets := []
-	for small in [false,true]:
-		var sides := 12 if small else 16
-		var spindle := Metal.new()
-		# End the shaft inside the pressure plate. Only the dark liner
-		# reaches the mating plane, even when the plate is retracted.
-		var tip := stop-0.04
-		spindle.ring(0,0.092,(tip+start)/2,tip-start,Color(c.BRONZE),12)
-		spiral(spindle,0.59,stop-0.116,paint,16 if small else 24)
-		for at in [0.59,stop-0.116]:
-			spindle.ring(0,0.118,at,0.044,c.BRASS,12)
-		spindle.ring(0,0.156,stop-0.048,0.068,Color("65eeeb"),sides)
-		spindle.ring(0,0.148,stop-0.008,0.016,c.INK,sides,Metal.SEATED)
-		var socket_mesh := Metal.new()
-		socket_mesh.ring(0,0.115,-0.21,0.25,Color(c.BRONZE),12)
-		socket_mesh.ring(0,0.156,0.043-FACE,0.058,c.BRASS,sides)
-		socket_mesh.ring(0,0.148,0.008-FACE,0.016,c.INK,sides)
-		socket_mesh.bar(0,0.11,0.125,0.035,-0.25,0.13,paint)
-		inputs.append(spindle.bake())
-		sockets.append(socket_mesh.bake())
+	# Keep references shared when zoom switches profiles inside a
+	# MultiMesh. Only the input depends on the span of this bridge.
+	var input_key := ["spindle",slot,stop]
+	var socket_key := ["sleeve",slot]
+	if not c.wheel_meshes.has(input_key):
+		var inputs := []
+		for small in [false,true]:
+			var sides := 12 if small else 16
+			var spindle := Metal.new()
+			# End the shaft inside the pressure plate. Only the dark liner
+			# reaches the mating plane, even when the plate is retracted.
+			var tip := stop-0.04
+			spindle.ring(0,0.092,(tip+start)/2,tip-start,Color(c.BRONZE),12)
+			spiral(spindle,0.59,stop-0.116,paint,16 if small else 24)
+			for at in [0.59,stop-0.116]:
+				spindle.ring(0,0.118,at,0.044,c.BRASS,12)
+			spindle.ring(0,0.156,stop-0.048,0.068,Color("65eeeb"),sides)
+			spindle.ring(0,0.148,stop-0.008,0.016,c.INK,sides,Metal.SEATED)
+			inputs.append(spindle.bake())
+		c.wheel_meshes[input_key] = inputs
+	if not c.wheel_meshes.has(socket_key):
+		var sockets := []
+		for sides in [16,12]:
+			var socket_mesh := Metal.new()
+			socket_mesh.ring(0,0.115,-0.21,0.25,Color(c.BRONZE),12)
+			socket_mesh.ring(0,0.156,0.043-FACE,0.058,c.BRASS,sides)
+			socket_mesh.ring(0,0.148,0.008-FACE,0.016,c.INK,sides)
+			socket_mesh.bar(0,0.11,0.125,0.035,-0.25,0.13,paint)
+			sockets.append(socket_mesh.bake())
+		c.wheel_meshes[socket_key] = sockets
 	for joint in [axle,sleeve]:
 		var mesh := MeshInstance3D.new()
-		c.register_wheel(mesh,inputs if joint==axle else sockets,0.156,8.0)
+		var key := input_key if joint==axle else socket_key
+		c.register_wheel(mesh,c.wheel_meshes[key],0.156,8.0)
 		mesh.rotation.x = PI/2
 		mesh.material_override = c.metal
 		joint.add_child(mesh)
