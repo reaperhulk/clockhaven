@@ -53,6 +53,12 @@ Level two introduces the gold wheel as a follower. For levels three through five
 
 Across the nine hand-only Trade simulations, mean longest pauses dropped from 7 to 5.5 seconds at level three, from 10 to 7.58 at level four and from 23.25 to 14.25 at level five. The simulated player waits one second to react and turns the gold wheel at two radians per second. The other two routes skip those upgrades.
 
+## Lifting the Skyport by hand
+
+For Skyport levels three through five, the same half-price cue transfers control to the 24-tooth lifting nut. The copper handwheel turns 1½ radians clockwise for each counterclockwise radian on gold. A full second stroke extends the screw by 0.064 world units, taking the upgrade from 16% to 32%. Payment starts the wall lift from the current height. It also hands control back to copper.
+
+With a one-second response delay and a two-radian-per-second turn, the average longest pause fell from 8.28 to 7.58 seconds at level three (27 hand-only runs), 11.39 to 8.94 at level four (18 runs) and 20.44 to 13.78 at level five (9 runs). The mean time to the Eternal Sun across the 27 runs changed from 802.47 to 801.97 seconds.
+
 ## When to offer the Zodiac dial
 
 The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At the cost of the preceding project, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.

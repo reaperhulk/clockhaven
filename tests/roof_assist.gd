@@ -369,13 +369,14 @@ func record_gold(replay: bool, sample: bool):
 	var measured := 0
 	var src: Vector2 = game.screen_point(game.bench_source())
 	var dest: Vector2 = game.screen_point(game.mount_point(1))
-	var stop: float = game.follower_stop_angle()
+	var stop := 0.0
 	var travel: float = (s.FOLLOWER_STOP/s.SEAT_LIMIT-1)*s.seat_limit(1)*s.FOLLOWER_RATIO
 	var peak_error := 0.0
 	for i in 144:
 		var p := src.lerp(dest,smoothstep(2,15,i))
 		if i>15: p = dest.lerp(grip(0),smoothstep(15,23,i))
 		if i>=23: p = grip(s.seat_limit(1)*smoothstep(23,48,i))
+		if i==50: stop = game.follower_stop_angle()
 		if i>49 and i<=90:
 			var a := stop+travel*(1.0-smoothstep(64,90,i))
 			var target: Vector2 = game.band_center()+Vector2.from_angle(a)*Vector2(1,game.view_sine)*game.band_radius()

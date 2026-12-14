@@ -20,7 +20,7 @@ with (folder / "pacing.csv").open() as stream:
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
         assert 0 <= roof <= travel
         if tool != -1:
-            assert policy != "Automatic" and job in {"Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5", "Skyport 1", "Great Bell 1", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery", "Celestial rings", "Eternal sun"}
+            assert policy != "Automatic" and job in {"Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5", "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < wait and travel > 0
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0

@@ -228,6 +228,7 @@ var pointer := Vector2.ZERO
 var holding_knob := false
 var placing := false
 var hidden_drive := MeshInstance3D.new()
+var hidden_nut := MeshInstance3D.new()
 var rest_point := Vector2.ZERO
 var rest_time := 0.0
 var rest_site := -1
@@ -730,51 +731,67 @@ func socket_face(id: int) -> Vector3:
 
 func band_site() -> int:
 	if turning_band: return seating
-	if state.follower_ready(): return 1
+	if state.follower_ready(): return state.workshop_order
 	return state.workshop_order if state.bearing_ready(state.workshop_order) else 3
 
-func follower_grip(id: int) -> bool:
-	return id==1 and state.levels[1]>=2
-
 func follower_wheel() -> MeshInstance3D:
+	if band_site()==2: return island.jack_nut
 	return island.works_pairs[state.levels[1]-1][1]
+
+func follower_radius(id: int) -> float:
+	return island.WORKS_PITCH*(state.Train.JACK_TEETH.y if id==2 else state.WORKS_TEETH.y)
 
 func band_center() -> Vector2:
 	var id := band_site()
-	if follower_grip(id):
-		var radius := island.WORKS_PITCH*state.WORKS_TEETH.y
+	if state.has_follower(id):
+		var radius := follower_radius(id)
 		return screen_point(follower_wheel().global_position+Vector3.UP*radius*0.21*1.13)
 	if id!=3: return screen_point(state.PLOTS[id]+Vector3.UP*island.LOCK_FACE)
 	return screen_point(island.bell_ring.global_position+Vector3.UP*island.BELL_RING_FACE)
 
 func band_radius() -> float:
 	var id := band_site()
-	if follower_grip(id): return maxf(36,0.91*800/zoom)
+	if state.has_follower(id):
+		var radius := sky_grip().x if id==2 else 0.91
+		return maxf(36,radius*800/zoom)
 	if id!=3: return island.LOCK_RADIUS*800/zoom
 	return island.BELL_RING_RADIUS*800/zoom
 
-# Put the reverse stroke outside the pair. Its end stays fixed so the
-# grip follows a tooth as the player closes the remaining angle.
+# Radius and screen angle for an arc on the exposed side of the jack.
+# As copper swings in front, widen the arc around both wheels. Finish
+# the blend before the angle wraps so the handle never flips sides.
+func sky_grip() -> Vector2:
+	var away: Vector3 = island.jack_nut.global_position-island.jack_driver.global_position
+	var delta := wrapf(yaw-atan2(away.x,away.z),-PI,PI)
+	var front := smoothstep(1.2,2.9,absf(delta))
+	var side := delta-clampf(delta,-1.58,1.58)
+	return Vector2(1.12+0.77*front,PI/2+side*(1-front))
+
+# Center the entire stroke once. As the player turns the gear only
+# the starting handle moves, keeping it under the pointer.
 func follower_stop_angle() -> float:
+	var id := band_site()
+	var stroke := (state.FOLLOWER_STOP/state.SEAT_LIMIT-1)*state.seat_limit(id)*state.follower_ratio(id)
+	if id==2: return sky_grip().y-stroke/2
 	var pair: Array = island.works_pairs[state.levels[1]-1]
 	var away: Vector3 = pair[1].global_position-pair[0].global_position
-	var stroke := (state.FOLLOWER_STOP/state.SEAT_LIMIT-1)*state.seat_limit(1)*state.FOLLOWER_RATIO
 	return PI/2+yaw-atan2(away.x,away.z)-stroke/2
 
 func band_ready() -> bool:
 	if region or ledger or inspecting or placing or (flight and flight.is_running()): return false
 	var id := band_site()
-	if follower_grip(id): return state.follower_ready()
+	if state.has_follower(id): return state.follower_ready()
 	return state.bell_ring_ready() if id==3 else state.bearing_ready(id)
 
 func on_band(p: Vector2) -> bool:
 	if not band_ready(): return false
 	var v := (p-band_center())/Vector2(1,view_sine)
-	if follower_grip(band_site()):
+	if state.has_follower(band_site()):
 		if v.length()<95/zoom: return false
-		if v.length()<=island.WORKS_PITCH*(state.WORKS_TEETH.y+2)*800/zoom: return true
-		var gap := wrapf(v.angle()-follower_stop_angle(),-PI,PI)
-		var nearest := follower_stop_angle()+clampf(gap,0,state.follower_remaining())
+		if v.length()<=(follower_radius(band_site())+2*island.WORKS_PITCH)*800/zoom: return true
+		var stop := follower_stop_angle()
+		var gap := wrapf(v.angle()-stop,-PI,PI)
+		var nearest := stop+clampf(gap,0,state.follower_remaining())
 		return ((Vector2.from_angle(nearest)*band_radius()-v)*Vector2(1,view_sine)).length()<13
 	return v.length()>band_radius()*0.5 and ((v.normalized()*band_radius()-v)*Vector2(1,view_sine)).length()<15
 
@@ -888,7 +905,7 @@ func seat_motion(p: Vector2):
 		roof_pointer = p
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
-	if turning_band and follower_grip(seating): travel = -travel
+	if turning_band and state.has_follower(seating): travel = -travel
 	if absf(travel)>PI/2+0.0001: return
 	travel -= ratchet_slack
 	ratchet_slack = maxf(0,-travel)
@@ -896,9 +913,10 @@ func seat_motion(p: Vector2):
 	if turning_band:
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
-		if follower_grip(seating):
+		if state.has_follower(seating):
 			if state.turn_follower(step)>0:
-				island.drive_works(state)
+				if seating==2: island.drive_jack(state)
+				else: island.drive_works(state)
 				hud.timer = 0
 				if not state.follower_ready(): play_sound(LATCH)
 			return
@@ -1206,11 +1224,28 @@ func build_drive_guide():
 	hidden_drive.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hidden_drive.hide()
 	add_child(hidden_drive)
+	# The lifting screw is directly under the airship. Trace only the
+	# parts hidden by its cabin or another building, preserving the bore.
+	var nut := preload("res://metalwork.gd").new(true)
+	var teeth: int = state.Train.JACK_TEETH.y
+	var radius: float = island.WORKS_PITCH*teeth
+	nut.rim(radius,teeth,0.012,Color.WHITE,true)
+	nut.ring(island.Skyport.BORE,radius*0.28,0,0.012,Color.WHITE,teeth)
+	for i in 8:
+		nut.bar(i*TAU/8,radius*0.28,radius*0.86,0.048,0,0.012,Color.WHITE)
+	hidden_nut.mesh = nut.bake()
+	hidden_nut.material_override = guide
+	hidden_nut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hidden_nut.hide()
+	add_child(hidden_nut)
 
 # In an orthographic view this offset leaves screen coordinates
 # unchanged. Clear the gear's own depth so only intervening buildings
 # reveal the mint silhouette. The guide follows the fitted arbor.
 func reveal_drive():
+	hidden_nut.visible = state.workshop_order==2 and state.follower_ready() and band_ready()
+	if hidden_nut.visible:
+		hidden_nut.global_transform = island.jack_nut.global_transform.translated(camera.basis.z*1.15)
 	var part: Node3D = null
 	if placing and island.loose.visible and not state.starting():
 		part = island.loose

@@ -1116,7 +1116,10 @@ func socket_guide(s, id: int):
 	draw_turn(arc,GOLD if powered and game.pushing_roof and game.roof_help_time>0 else MINT)
 
 func draw_turn(arc: PackedVector2Array, tint: Color):
-	if arc[0].distance_to(arc[-1])<3: return
+	if arc[0].distance_to(arc[-1])<3:
+		draw_circle(arc[0],6,INK)
+		draw_circle(arc[0],4,tint)
+		return
 	draw_polyline(arc,INK,8,true)
 	draw_polyline(arc,tint,4,true)
 	var tip := arc[-1]
@@ -1410,9 +1413,10 @@ func world():
 			if id==2 and s.levels[2]: part = "copper wheel"
 			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
 			if id==1 and s.levels[1]: help = "Lift %d%%   •   Turn copper clockwise   •   16 → 20 teeth" % hand_percent(id)
-		elif game.follower_grip(id):
-			goal = "Brassworks   •   %d%%   •   %d / %d brass" % [hand_percent(id),floori(s.brass),s.cost(id)]
-			if s.follower_ready(): help = "Turn gold counterclockwise to 32%   •   20 → 16 teeth"
+		elif s.has_follower(id):
+			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
+			if s.follower_ready():
+				help = "Turn gold counterclockwise to 32%%   •   %d → 16 teeth" % (24 if id==2 else 20)
 			elif hand_percent(id)>=32: help = "Gears set   •   Power starts when funded"
 			else: help = "Copper seated   •   Gold unlocks at %d brass" % ceili(s.cost(id)*0.5)
 		elif game.open_bearing(id):
@@ -1424,7 +1428,7 @@ func world():
 			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-		if (game.follower_grip(id) and hand_percent(id)<32) or (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
+		if (s.has_follower(id) and hand_percent(id)<32) or (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
 			draw_rect(Rect2(630,766,4,9),MINT)
 	if not game.pushing_roof and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
@@ -1964,13 +1968,20 @@ func _draw():
 		if game.band_ready():
 			var center: Vector2 = game.band_center()
 			var id: int = game.band_site()
-			if game.follower_grip(id):
+			if s.has_follower(id):
 				var arc := PackedVector2Array()
 				var stop: float = game.follower_stop_angle()
 				var travel: float = s.follower_remaining()
+				var radius: float = game.band_radius()
 				for j in 33:
 					var a := stop+travel*(1.0-j/32.0)
-					arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
+					arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
+				if id==2:
+					var rim: Vector2 = center+(arc[0]-center)*(game.follower_radius(id)*800/game.zoom)/radius
+					draw_line(rim,arc[0],INK,4,true)
+					draw_line(rim,arc[0],MINT,1.5,true)
+					draw_circle(rim,4,INK)
+					draw_circle(rim,2.5,MINT)
 				draw_turn(arc,MINT)
 			else:
 				var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]

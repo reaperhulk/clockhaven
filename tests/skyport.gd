@@ -221,6 +221,129 @@ func check_stall():
 	assert(is_equal_approx(s.lift_torque(2),0.8+4.8*s.lift_rpm(2)*TAU/60))
 	check_lift(s.progress(2))
 
+func nut_arc(angle: float) -> Vector2:
+	return game.band_center()+Vector2.from_angle(angle)*Vector2(1,game.view_sine)*game.band_radius()
+
+func setup_jack(level: int):
+	game.state = State.new()
+	var s = game.state
+	s.muted = true
+	s.levels = [3,5,level,0]
+	s.projects[0] = 3
+	game.island.populate(s)
+	game.act("home")
+	game._process(2)
+	settle()
+	game.automatic = false
+	s.brass = 0
+	assert(s.plan_workshop(2))
+	s.seat(2,s.seat_limit(2))
+	var price := ceili(s.cost(2)*0.5)
+	s.brass = price-0.1
+	assert(not s.follower_ready() and s.turn_follower(0.5)==0)
+	s.brass = price
+	game._process(0)
+	assert(game.band_ready() and game.band_site()==2)
+
+func check_nut_views(level: int):
+	var city = game.island
+	var s = game.state
+	var hidden := 0
+	var min_dist := INF
+	# Trace the rendered arc back to the plane of the nut. Check
+	# obstructions and clearance to the input across three elevations.
+	for n in 72:
+		game.pitch = [0.48,0.68,1.05][n/24]
+		game.yaw = TAU*(n%24)/24
+		game.zoom = 7.5
+		game.focus = Vector3(3.03,4.06,-3.54)
+		game.update_camera()
+		var stop: float = game.follower_stop_angle()
+		var nut: Vector3 = city.jack_nut.global_position
+		for i in 13:
+			var a: float = stop+i*s.follower_remaining()/12
+			var p := nut_arc(a)
+			assert(game.on_band(p))
+			var ray: Vector3 = game.camera.project_ray_origin(p)
+			var point := Plane(Vector3.UP,nut.y+0.69*0.21*1.13).intersects_ray(ray,-game.camera.basis.z) as Vector3
+			min_dist = minf(min_dist,(point-city.jack_driver.global_position).slide(Vector3.UP).length())
+			if preload("res://tests/inspection.gd").obscured(city,ray,point):
+				print("blocked ",n," ",i," ",game.yaw," ",game.pitch," ",point)
+				hidden+=1
+	print("Skyport ",level," hidden ",hidden," minimum spacing ",min_dist)
+	assert(hidden==0 and min_dist>0.55)
+
+func lift_nut(level: int):
+	setup_jack(level)
+	var city = game.island
+	var s = game.state
+	assert(game.hud.target(nut_arc(game.follower_stop_angle()+s.follower_remaining()))=="band")
+	await photo("jack-home-"+str(level))
+	check_nut_views(level)
+	if level==3:
+		for tilt in [1.4,0.28]:
+			game.pitch = tilt
+			game.yaw = 1.04
+			game.update_camera()
+			game._process(0)
+			assert(game.hidden_nut.visible)
+			assert(game.hidden_nut.global_position.distance_to(city.jack_nut.global_position)>1)
+			assert(game.screen_point(game.hidden_nut.global_position).distance_to(game.screen_point(city.jack_nut.global_position))<0.01)
+			await photo("jack-tilt-"+str(tilt))
+			assert(game.hud.target(nut_arc(game.follower_stop_angle()+s.follower_remaining()))=="band")
+	game.pitch = [0,0,0.70,1.05,0.77][level]
+	game.yaw = [0,0,-0.42,1.04,0.36][level]
+	game.zoom = 7.5
+	game.focus = Vector3(3.03,4.06,-3.54)
+	game.update_camera()
+	game._process(0)
+	await photo("jack-start-"+str(level))
+	var stop: float = game.follower_stop_angle()
+	var span: float = s.follower_remaining()
+	var angle := stop+span
+	var p := nut_arc(angle)
+	assert(game.hud.target(p)=="band")
+	button(p,true)
+	assert(game.seating==2 and game.turning_band)
+	var before: float = city.ship.global_position.y
+	for i in range(1,13):
+		game._process(1.0/60)
+		p = nut_arc(angle-i*0.05)
+		move(p)
+		assert(nut_arc(stop+s.follower_remaining()).distance_to(p)<0.01)
+		assert(absf(s.seated[2]-s.seat_limit(2)-i*0.075)<0.00002)
+		check_lift(level-1+s.seated[2]/16)
+		assert(absf(city.ship.global_position.y-before-i*0.05*city.jack_lead/TAU)<0.00001)
+	var held: float = s.seated[2]
+	move(nut_arc(angle-0.42))
+	move(p)
+	button(p,false)
+	assert(absf(held-s.seated[2])<0.00001)
+	game.uncouple()
+	assert(not game.band_ready() and s.plan_workshop(2))
+	game._process(0)
+	button(p,true)
+	assert(game.turning_band)
+	if level==4:
+		for j in range(1,26):
+			game._process(1.0/60)
+			p = nut_arc(angle-0.60-(span-0.60)*j/25)
+			move(p)
+		assert(not game.band_ready() and is_equal_approx(s.seated[2],s.FOLLOWER_STOP*16))
+		await photo("jack-stop")
+	var hand: float = s.seated[2]
+	var base: Vector3 = city.ship.global_position
+	s.brass = s.cost(2)-0.00001
+	game._process(0.001)
+	assert(s.jobs.has(2) and not game.turning_band and game.seating==-1 and not game.pushing_roof)
+	assert(not game.hidden_nut.visible)
+	assert(city.ship.global_position.distance_to(base)<0.0002)
+	assert(absf(s.roof_share(2)*16-hand)<0.00001)
+	check_lift(level-1+s.progress(2))
+	button(p,false)
+	game._process(30)
+	assert(s.levels[2]==level+1)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -265,5 +388,6 @@ func run():
 			s.jobs[2].left = s.jobs[2].angle*(1-j/100.0)
 			game.island.drive_jack(s)
 			check_lift(level-1+j/100.0)
+	for level in [2,3,4]: await lift_nut(level)
 	print("PASS: four Skyport lifts, 16:24 engagement, continuous mast height and hold")
 	quit()

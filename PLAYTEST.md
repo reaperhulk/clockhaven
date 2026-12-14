@@ -1,4 +1,4 @@
-# Clockhaven 0.13.16 playtest
+# Clockhaven 0.13.17 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -39,6 +39,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 **Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a sapphire mark around the pulleys. Does the change in speed feel connected to the building work?
 
 **Follow the belt.** Find the copper pinion beneath the belt pulley. Zoom slowly from the overview to where it meets the large gold ring. Do you see a flash, a jump in the teeth or a change in their timing? Try again with 4K shadows.
+
+**Turn the mast nut.** Plan Skyport level three early. Turn copper to its stop, then wait for half the price. Can you tell which gear the mint line leads to? Orbit overhead and back. Does the grip remain easy to follow? Turn it slowly and watch how far the gondola rises before payment.
 
 **Lift the airship.** Start a Skyport upgrade. After payment, catch the copper wheel and try a slow turn, then a faster one. Can you tell when you’re helping? Do the two speed readings match what you see? Release halfway through your turn and watch the gondola for a jump.
 

@@ -54,15 +54,24 @@ const FOLLOWER_STOP := 0.32
 
 # The upper pair is free until payment. The gold wheel back-drives
 # the copper input. Store all hand travel in input radians.
+func has_follower(id: int) -> bool:
+	return id in [1,2] and levels[id]>=2
+
+func follower_ratio(id: int) -> float:
+	return absf(trains[0][0].steps[Train.JACK]) if id==2 else FOLLOWER_RATIO
+
 func follower_ready() -> bool:
-	return workshop_order==1 and levels[1]>=2 and brass>=ceili(cost(1)*0.5) and seated[1]>=seat_limit(1) and follower_remaining()>1e-8
+	var id := workshop_order
+	return has_follower(id) and brass>=ceili(cost(id)*0.5) and seated[id]>=seat_limit(id) and follower_remaining()>1e-8
 
 func follower_remaining() -> float:
-	return maxf(0,WORK[1][0]*work_factor()*FOLLOWER_STOP-seated[1])*FOLLOWER_RATIO
+	var id := workshop_order
+	if not has_follower(id): return 0
+	return maxf(0,WORK[id][0]*work_factor()*FOLLOWER_STOP-seated[id])*follower_ratio(id)
 
 func turn_follower(radians: float) -> float:
 	if not follower_ready() or not is_finite(radians) or radians<=0: return 0
-	return _advance_socket(1,radians/FOLLOWER_RATIO,FOLLOWER_STOP)
+	return _advance_socket(workshop_order,radians/follower_ratio(workshop_order),FOLLOWER_STOP)
 
 # After the feed reaches the socket lip a locking ring drives the same
 # spindle down into its well. The second grip costs no extra brass.
@@ -1233,7 +1242,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = hand_fitted or workshop_order==i or seated[i]>0
 		if i in [0,1,2] and levels[i]: jobs[i].roof_hand = seated[i]
-		if i==1 and levels[1] and seated[i]>seat_limit(i):
+		if has_follower(i) and seated[i]>seat_limit(i):
 			jobs[i].wall_start = seated[i]/jobs[i].angle
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0
