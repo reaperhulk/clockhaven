@@ -44,6 +44,19 @@ var mill_offsets := [0.0,0.0,0.0,0.0]
 var seated := [0.0,0.0,0.0,0.0]
 var feed_phase := [0.0,0.0,0.0,0.0]
 const SEAT_LIMIT := 0.16
+const BEARING_STOP := 0.22
+
+# After the feed reaches the socket lip a locking ring drives the same
+# spindle down into its well. The second grip costs no extra brass.
+func bearing_ready(id: int) -> bool:
+	if id not in [1,2] or workshop_order!=id or levels[id] or brass<cost(id)*0.5: return false
+	return seated[id]>=seat_limit(id) and seated[id]<WORK[id][0]*work_factor()*BEARING_STOP-1e-8
+
+func turn_bearing(id: int, radians: float) -> float:
+	if not bearing_ready(id) or not is_finite(radians) or radians<=0: return 0
+	var travel := minf(radians,WORK[id][0]*work_factor()*BEARING_STOP-seated[id])
+	seated[id] += travel
+	return travel
 
 func planned_job() -> int:
 	return order+3 if order else workshop_order

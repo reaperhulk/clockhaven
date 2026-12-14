@@ -53,6 +53,7 @@ func check_feed(id: int):
 	# bore vertices. A radius measured at the vertices alone is optimistic.
 	var journal: MeshInstance3D = city.mounts[id][2]
 	var bore := INF
+	var journal_inner := INF
 	var faces := journal.mesh.get_faces()
 	for i in faces.size():
 		var v := faces[i]
@@ -60,8 +61,29 @@ func check_feed(id: int):
 		var chord := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,Vector2(v.x,v.z),Vector2(w.x,w.z))
 		bore = minf(bore,chord.length())
 		var offset: Vector3 = journal.to_global(v)-s.PLOTS[id]
+		journal_inner = minf(journal_inner,offset.dot((city.Transmission.PLOTS[3]-s.PLOTS[id]).normalized()))
 		assert(offset.y<city.LID_BOTTOM or offset.slide(Vector3.UP).length()>city.WELL_RADIUS)
 	assert(bore>radius+0.004)
+	# Measure the swept bed radius against the inner chords of the lock.
+	var bed: Node3D = city.mounts[id][0]
+	var lock: Node3D = city.mounts[id][3]
+	var swept := 0.0
+	for item in bed.find_children("*","MeshInstance3D",true,false):
+		for v in (bed.global_transform.affine_inverse()*item.global_transform)*item.mesh.get_faces():
+			swept = maxf(swept,Vector2(v.x,v.z).length())
+	var inside := INF
+	var highest := 0.0
+	for item in lock.find_children("*","MeshInstance3D",true,false):
+		var profile: PackedVector3Array = (lock.global_transform.affine_inverse()*item.global_transform)*item.mesh.get_faces()
+		for i in profile.size():
+			var v := profile[i]
+			var w := profile[i+1 if i%3!=2 else i-2]
+			var chord := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,Vector2(v.x,v.z),Vector2(w.x,w.z))
+			inside = minf(inside,chord.length())
+			highest = maxf(highest,v.y)
+			assert(Vector2(v.x,v.z).length()<minf(journal_inner,city.BEARING_RADIUS)-0.01)
+	assert(swept>0.64 and inside>swept+0.004)
+	assert(is_equal_approx(highest,city.LOCK_FACE) and highest<city.LID_BOTTOM-0.01)
 	var insert: Node3D = city.mounts[id][1]
 	var peak := 0.0
 	for item in insert.find_children("*","MeshInstance3D",true,false):

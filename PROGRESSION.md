@@ -41,6 +41,12 @@ Between 40% and 58%, pull the handle above the dial to raise the belfry. The sha
 
 Reproduce with `tests/campaign.gd` and `tests/route.gd`. The scripts skip human reading time and camera travel. They measure selected strategies, not an optimal solution or a promised human completion time. The next useful human observations are whether the player can predict the effect of reconnecting a heavy load and whether a planned purchase feels safe to leave unattended.
 
+## Lowering the first workshop bearings
+
+The first Brassworks and Skyport shafts reach the socket at 16%. At half price a second grip opens on the outer ring. Each radian of ring travel contributes one radian of spindle travel up to 22%. No brass changes hands until the whole purchase is funded. The same motion introduces the Bell ring.
+
+Across 27 hand-only simulations, the average longest pause on Brassworks fell from 19.08 to 14.83 seconds. The player reached the ring in all 27 runs. On Skyport the player reached it before payment in 13 runs and the average longest pause fell from 14.18 to 13.07 seconds across all 27. Mean time to the Eternal Sun changed from 803.56 to 802.78 seconds. These timings include a one-second response delay.
+
 ## When to offer the Zodiac dial
 
 The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At the cost of the preceding project, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.

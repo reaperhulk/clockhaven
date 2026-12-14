@@ -1408,11 +1408,17 @@ func world():
 			if id==2 and s.levels[2]: part = "copper wheel"
 			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
 			if id==1 and s.levels[1]: help = "Lift %d%%   •   Turn copper clockwise   •   16 → 20 teeth" % hand_percent(id)
+		elif game.open_bearing(id):
+			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
+			elif s.brass<s.cost(id)*0.5: help = "Shaft seated   •   Outer ring unlocks at %d brass" % (s.cost(id)/2)
+			else: help = "Bearing seated   •   Power starts when funded"
+			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
 			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-		if id==3 and hand_percent(3)<40: draw_rect(Rect2(630,766,4,9),MINT)
+		if (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
+			draw_rect(Rect2(630,766,4,9),MINT)
 	if not game.pushing_roof and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
 			var stop := roundi(100*s.SEAT_LIMIT)
@@ -1950,11 +1956,23 @@ func _draw():
 		world()
 		if game.band_ready():
 			var center: Vector2 = game.band_center()
-			var angle: float = PI/2+game.yaw-game.island.bell_ring.rotation.y
+			var id: int = game.band_site()
+			var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]
+			var angle: float = PI/2+game.yaw-ring.rotation.y
 			var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
 			draw_circle(grip,10,INK,false,5,true)
 			draw_circle(grip,10,MINT,false,2,true)
-			clockwise_arrow(center,game.band_radius(),angle)
+			if id==3: clockwise_arrow(center,game.band_radius(),angle)
+			else:
+				var stop: float = PI/2+game.yaw+s.seat_limit(id)*(s.BEARING_STOP/s.SEAT_LIMIT-1)
+				var arc := PackedVector2Array()
+				for j in 17:
+					var a := lerpf(angle,stop,j/16.0)
+					arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
+				if grip.distance_to(arc[-1])>15:
+					draw_polyline(arc,MINT,2,true)
+					draw_circle(arc[-1],6,INK)
+					draw_circle(arc[-1],6,GOLD,false,2,true)
 		if game.can_haul():
 			var grip: Vector2 = game.yoke_point(game.yoke_height())
 			var stop: Vector2 = game.yoke_point(1)

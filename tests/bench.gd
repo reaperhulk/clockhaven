@@ -163,6 +163,72 @@ func fit_workshop(id: int):
 	game._process(60)
 	assert(s.levels[id]==1 and s.jobs.is_empty())
 
+func lock_mark(id: int, advance := 0.0) -> Vector2:
+	var city = game.island
+	var ring: Node3D = city.mounts[id][3]
+	return game.screen_point(ring.to_global(Vector3(0,city.LOCK_FACE,city.LOCK_RADIUS).rotated(Vector3.UP,-advance)))
+
+func lock_test(id: int):
+	var s = game.state
+	var city = game.island
+	var bed: Node3D = city.mounts[id][0]
+	var ring: Node3D = city.mounts[id][3]
+	var half: float = s.cost(id)*0.5
+	s.brass = half-1
+	game._process(0)
+	assert(not game.band_ready() and s.turn_bearing(id,1)==0)
+	s.brass = half
+	game._process(0)
+	assert(game.band_ready() and game.band_site()==id)
+	await photo("lock-"+s.NAMES[id])
+	assert(game.hud.target(lock_mark(id))=="band")
+	button(lock_mark(id),true)
+	assert(game.turning_band and game.seating==id)
+	var start: float = s.seated[id]
+	var scale_y := bed.scale.y
+	for i in 7:
+		game._process(1.0/60)
+		var point := lock_mark(id,0.05)
+		move(point)
+		assert(lock_mark(id).distance_to(point)<0.01)
+		assert(is_equal_approx(s.seated[id],start+0.05*(i+1)))
+		check_phase(id)
+		assert(bed.scale.y<scale_y)
+		scale_y = bed.scale.y
+	var held: float = s.seated[id]
+	move(lock_mark(id,-0.2))
+	move(lock_mark(id))
+	assert(is_equal_approx(held,s.seated[id]))
+	await photo("lower-"+s.NAMES[id])
+	button(lock_mark(id),false)
+	game.uncouple()
+	assert(not game.band_ready() and s.seated[id]==held)
+	assert(s.plan_workshop(id))
+	game._process(0)
+	assert(game.on_band(lock_mark(id)))
+	button(lock_mark(id),true)
+	if id==1:
+		for i in 12:
+			game._process(1.0/60)
+			move(lock_mark(id,0.05))
+			if not s.bearing_ready(id): break
+		assert(not game.band_ready())
+		assert(is_equal_approx(s.seated[id],s.WORK[id][0]*s.BEARING_STOP))
+		await photo("locked-"+s.NAMES[id])
+	var before: float = s.seated[id]
+	var height := bed.scale.y
+	var angle := ring.rotation.y
+	s.brass = s.cost(id)-0.00001
+	game._process(0.001)
+	assert(s.jobs.has(id) and not game.turning_band and game.seating==-1)
+	assert(absf(s.progress(id)*s.jobs[id].angle-before)<0.004)
+	assert(absf(bed.scale.y-height)<0.005 and absf(ring.rotation.y-angle)<0.004)
+	check_phase(id)
+	button(lock_mark(id),false)
+	game._process(60)
+	assert(s.levels[id]==1 and not ring.visible)
+
+
 func run():
 	plans()
 	game = preload("res://main.tscn").instantiate()
@@ -201,5 +267,18 @@ func run():
 	game.yaw = -0.35
 	game.update_camera()
 	await fit_workshop(2)
-	print("PASS: workshop plans, both hand-fitted shafts, cancellation and automatic purchase")
+	for id in [1,2]:
+		s.levels = [2,0,0,0] if id==1 else [3,2,0,0]
+		s.projects = [0,0,0,0,0] if id==1 else [3,0,0,0,0]
+		s.brass = 0
+		game.island.populate(s)
+		game.act("home")
+		game._process(2)
+		game.automatic = false
+		game.yaw = 0.0 if id==1 else -0.35
+		game.update_camera()
+		assert(s.plan_workshop(id))
+		s.seat(id,s.seat_limit(id))
+		await lock_test(id)
+	print("PASS: workshop plans, both hand-fitted shafts and locking rings, cancellation and automatic purchase")
 	quit()

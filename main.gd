@@ -728,14 +728,23 @@ func socket_face(id: int) -> Vector3:
 	if id==3: height += island.BELL_SEAT-island.SEATED_Y
 	return state.PLOTS[id]+Vector3.UP*height
 
+func band_site() -> int:
+	if turning_band: return seating
+	return state.workshop_order if state.bearing_ready(state.workshop_order) else 3
+
 func band_center() -> Vector2:
+	var id := band_site()
+	if id!=3: return screen_point(state.PLOTS[id]+Vector3.UP*island.LOCK_FACE)
 	return screen_point(island.bell_ring.global_position+Vector3.UP*island.BELL_RING_FACE)
 
 func band_radius() -> float:
+	if band_site()!=3: return island.LOCK_RADIUS*800/zoom
 	return island.BELL_RING_RADIUS*800/zoom
 
 func band_ready() -> bool:
-	return not region and not ledger and not inspecting and not placing and state.bell_ring_ready() and not (flight and flight.is_running())
+	if region or ledger or inspecting or placing or (flight and flight.is_running()): return false
+	var id := band_site()
+	return state.bell_ring_ready() if id==3 else state.bearing_ready(id)
 
 func on_band(p: Vector2) -> bool:
 	if not band_ready(): return false
@@ -743,7 +752,7 @@ func on_band(p: Vector2) -> bool:
 	return v.length()>band_radius()*0.5 and ((v.normalized()*band_radius()-v)*Vector2(1,view_sine)).length()<15
 
 func socket_vector(p: Vector2, id: int) -> Vector2:
-	var center := band_center() if turning_band and id==3 else screen_point(socket_face(id))
+	var center := band_center() if turning_band else screen_point(socket_face(id))
 	return (p-center)/Vector2(1.0,view_sine)
 
 func guide_radius() -> float:
@@ -804,7 +813,7 @@ func grip_roof(id: int, p: Vector2):
 func sample_roof_input(delta: float):
 	# A running Bell can pass a resting hand. Keep at most one input
 	# window of motor travel to catch up after the player pauses.
-	if turning_band and state.jobs.has(3):
+	if turning_band and seating==3 and state.jobs.has(3):
 		var travel := state.speed*state.ratio(state.drive)*state.local_ratio(3)
 		band_target = maxf(band_target,state.bell_work()-travel*maxf(0,ROOF_SAMPLE_WINDOW-delta))
 	# All mouse events delivered in one frame use the same starting
@@ -859,6 +868,13 @@ func seat_motion(p: Vector2):
 	if turning_band:
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
+		if seating!=3:
+			if state.turn_bearing(seating,step)>0:
+				island.update_bearings(state)
+				island.drive_feeds(state)
+				hud.timer = 0
+				if not state.bearing_ready(seating): play_sound(LATCH)
+			return
 		band_target += step
 		if state.turn_bell_ring(band_target)>0:
 			island.tower_progress(state)
@@ -1716,7 +1732,7 @@ func _process(delta):
 		if carrying and state.can_push_roof(planned):
 			var center := screen_point(socket_face(planned))
 			grip_roof(planned,center+wheel_sample*Vector2(1,view_sine))
-		elif seating>=0 and not pushing_roof and not turning_band:
+		elif seating>=0 and not pushing_roof and not (turning_band and seating==3):
 			abort_drag()
 		if state.jobs.has(planned):
 			hud.notify("Funded   •   "+state.job_name(planned)+" engaged")
@@ -2099,10 +2115,10 @@ func _input(event):
 						grip_roof(roof_at(start),start)
 						return
 					if hit is String and hit=="band":
+						seating = band_site()
 						turning_band = true
-						seating = 3
-						band_target = state.bell_work()
-						wheel_sample = socket_vector(start,3)
+						if seating==3: band_target = state.bell_work()
+						wheel_sample = socket_vector(start,seating)
 						dragging = false
 						return
 					if hit is String and hit=="seat":

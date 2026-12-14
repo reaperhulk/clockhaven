@@ -148,7 +148,10 @@ const BEARING_RADIUS := 1.14
 const FEED_INSET := 0.86
 const PLINTH_HEIGHT := 0.22
 const WELL_RADIUS := 1.20
-const RECESSED := 0.22
+const SEATED = Transmission.SEAT_LIMIT
+const RECESSED = Transmission.BEARING_STOP
+const LOCK_RADIUS := 0.86
+const LOCK_FACE := 0.168
 const COVERED := 0.25
 const LID_BOTTOM := 0.18
 const SEATED_Y := 0.28
@@ -370,14 +373,21 @@ func add_feed(source: Vector3, end: Vector3, site: int, delay: float):
 func make_bearing(i: int, center: Vector3):
 	var bed := group(deck,center)
 	bed.set_meta("joint",true)
-	drum(bed,UP*0.065,BEARING_RADIUS,0.13,BRONZE,-1,24)
-	drum(bed,UP*0.14,1.05,0.06,DARK,-1,32)
+	# The center retracts inside the annulus. Leave the engraved ring
+	# on its journal below the underside of the closing shutter.
+	drum(bed,UP*0.065,0.646,0.13,BRONZE,-1,32)
+	drum(bed,UP*0.15,0.63,0.04,DARK,-1,32)
+	var lip := Metalwork.new(true)
+	lip.ring(0.57,0.64,0.18,0.099,BRASS)
+	lip.attach(bed,metal)
+	var lock := joint(deck,center)
 	var m := Metalwork.new(true)
-	m.ring(0.57,0.64,0.18,0.099,BRASS)
-	m.ring(0.96,1.02,0.16,0.07,EDGE)
+	m.ring(0.66,1.08,0.073,0.104,Color(BRONZE))
+	m.ring(0.67,1.05,0.14,0.03,Color(DARK))
+	m.ring(0.96,1.02,0.161,0.012,EDGE)
 	for j in 32:
-		m.bar(j*TAU/32,0.7 if j%4==0 else 0.82,0.94,0.04,0.18,0.036,BRASS)
-	m.attach(bed,metal)
+		m.bar(j*TAU/32,0.7 if j%4==0 else 0.82,0.94,0.12 if j==0 else 0.04,0.1615,0.013,Color("54ebed") if j==0 else BRASS)
+	m.attach(lock,metal)
 	drum(bed,UP*0.21,0.057,0.12,GOLD,-1,12)
 	Batch.bake_upright(bed)
 	var insert := group(bed,UP*SEATED_Y)
@@ -403,15 +413,37 @@ func make_bearing(i: int, center: Vector3):
 	journal.set_meta("joint",true)
 	journal.position = center+aim*1.33+UP*FEED_Y
 	journal.basis = Basis.looking_at(aim,UP,true)*Basis(Vector3.RIGHT,PI/2)
-	mounts[i] = [bed,insert,journal]
+	mounts[i] = [bed,insert,journal,lock]
+
+func sample_collar(id: int, t: float):
+	var collar := sites[id].get_node_or_null("SocketCollar") as MeshInstance3D
+	if t>SEATED and t<COVERED:
+		if not collar:
+			var rim := Metalwork.new(true)
+			rim.ring(WELL_RADIUS,1.43,PLINTH_HEIGHT/2,PLINTH_HEIGHT,Color(BRONZE),12)
+			collar = rim.attach(sites[id],metal)
+			collar.name = "SocketCollar"
+			var shutter := Metalwork.new()
+			shutter.ring(0.001,WELL_RADIUS,(LID_BOTTOM+PLINTH_HEIGHT)/2,PLINTH_HEIGHT-LID_BOTTOM,Color(BRONZE),12)
+			shutter.attach_folded(collar,metal,collar,WELL_RADIUS)
+		collar.scale.y = maxf(0.001,smoothstep(SEATED,RECESSED,t))
+		var lid := collar.get_child(0) as MeshInstance3D
+		lid.visible = t>RECESSED
+		if lid.visible: lid.set_blend_shape_value(0,1.0-smoothstep(RECESSED,COVERED,t))
+	elif collar:
+		collar.free()
 
 func update_bearings(state):
 	for i in mounts:
 		var bed: Node3D = mounts[i][0]
 		var insert: Node3D = mounts[i][1]
 		var active: bool = state.jobs.has(i) and not state.levels[i]
-		var t: float = state.progress(i) if active else 0
+		var t: float = state.progress(i) if active else state.seated[i]/state.seat_limit(i)*state.SEAT_LIMIT
+		var lock: Node3D = mounts[i][3]
+		sample_collar(i,t if not state.levels[i] else 0.0)
 		bed.visible = not state.levels[i] and (state.available(i) or active) and t<COVERED
+		lock.visible = bed.visible
+		lock.rotation.y = -maxf(0.0,t-state.SEAT_LIMIT)*state.seat_limit(i)/state.SEAT_LIMIT
 		mounts[i][2].visible = bed.visible or active or state.levels[i]>0
 		if not bed.visible: continue
 		# Telescope the bearing into the well. Keep the working face
@@ -1734,7 +1766,6 @@ func sample_builds(state, shafts = null):
 			if state.levels[0]: fit_mill_face(span-0.16*(1-smoothstep(0,1,t)))
 			else: fit_mill_face(span,t)
 		if id in [1,2]:
-			var collar := sites[id].get_node_or_null("SocketCollar") as MeshInstance3D
 			if fitting:
 				# Replace the closed cover with the solid plinth once the
 				# assembly underneath is completely out of sight.
@@ -1743,21 +1774,6 @@ func sample_builds(state, shafts = null):
 				base.scale = Vector3.ONE
 				base.position.y = PLINTH_HEIGHT/2
 				base.rotation.y = 0
-			if fitting and t>=state.SEAT_LIMIT and t<COVERED:
-				if not collar:
-					var rim := Metalwork.new(true)
-					rim.ring(WELL_RADIUS,1.43,PLINTH_HEIGHT/2,PLINTH_HEIGHT,Color(BRONZE),12)
-					collar = rim.attach(sites[id],metal)
-					collar.name = "SocketCollar"
-					var shutter := Metalwork.new()
-					shutter.ring(0.001,WELL_RADIUS,(LID_BOTTOM+PLINTH_HEIGHT)/2,PLINTH_HEIGHT-LID_BOTTOM,Color(BRONZE),12)
-					shutter.attach_folded(collar,metal,collar,WELL_RADIUS)
-				collar.scale.y = maxf(0.001,smoothstep(state.SEAT_LIMIT,RECESSED,t))
-				var lid := collar.get_child(0) as MeshInstance3D
-				lid.visible = t>RECESSED
-				if lid.visible: lid.set_blend_shape_value(0,1.0-smoothstep(RECESSED,COVERED,t))
-			elif collar:
-				collar.free()
 		if id == 0 and state.jobs.has(0) and state.levels[0] in [1,2]:
 			sites[0].scale = Vector3.ONE*(0.61+0.13*(state.levels[0]+smoothstep(0,1,t)))
 		if t >= 1.0:
