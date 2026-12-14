@@ -119,7 +119,7 @@ python3 tools/check_mix.py "$capture/lift.avi"
 
 ## Inspection and pacing
 
-[Progression notes](PROGRESSION.md) cover the resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. It saves the same camera poses for review in the **inspection** artifact. To repeat on a graphical display with the imported project, run
+[Progression notes](PROGRESSION.md) cover the resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. After publishing the game downloads, CI allows up to three minutes to upload the camera poses as the **inspection** artifact. A failed upload leaves the gameplay tests and native verification mandatory. To repeat on a graphical display with the imported project, run
 
 ```sh
 CAPTURE_DIR=/tmp/clockhaven-inspection python3 tools/check_godot.py --expect 'PASS:' godot --audio-driver Dummy --script tests/inspection.gd

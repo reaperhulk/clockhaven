@@ -2,7 +2,7 @@
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
-**Follow Starwatch.** Zoom in as the orrery unfolds. Can you see where each wheel touches the inside of its ring? Disconnect the Starwatch clutch, then reconnect it in overdrive. Do the planets and clock hands stop together and resume without jumping? Which ring is easiest to follow?
+**Follow Starwatch.** Zoom in as the orrery unfolds. Can you see where each wheel touches the inside of its ring? Before construction finishes, disconnect the Starwatch clutch, then reconnect it in overdrive. Do the planets and clock hands stop together and resume without jumping? Which ring is easiest to follow?
 
 **Trace the Bell drive.** As Skyport raises the tower, find the blue steel gears on the shaft beside the Gearmill. Switch ratios with **X**. Can you follow the two matching rings and the slower crown? While the clock is lifting, open the Starwatch clutch. Do the hands and lift stop while the main shaft still turns?
 

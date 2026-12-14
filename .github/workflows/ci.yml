@@ -115,14 +115,21 @@ jobs:
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
           wait "$branches_pid"
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/branches.py
-      - name: Publish camera checks
-        if: always()
+      - name: Export and verify ad hoc signed Apple silicon app
+        run: |
+          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
+          python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
+          unzip -tq builds/Clockhaven-macOS-arm64.zip
+          python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip
+      - name: Publish Apple silicon ZIP
+        id: mac
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: inspection
-          path: ${{ runner.temp }}/inspection/
-          if-no-files-found: warn
+          path: builds/Clockhaven-macOS-arm64.zip
+          archive: false
+          if-no-files-found: error
           retention-days: 7
+
       - name: Export, smoke-test and package Linux
         run: |
           mkdir -p builds
@@ -135,20 +142,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: builds/Clockhaven-Linux-x86_64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-      - name: Export and verify ad hoc signed Apple silicon app
-        run: |
-          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
-          python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
-          unzip -tq builds/Clockhaven-macOS-arm64.zip
-          python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip
-      - name: Publish Apple silicon ZIP
-        id: mac
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          path: builds/Clockhaven-macOS-arm64.zip
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -165,6 +158,20 @@ jobs:
             echo
             echo 'Both ZIPs expire after 7 days. Sign in to GitHub to download.'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish camera checks
+        # The tests above are required. Keep a slow diagnostics transfer
+        # from exhausting the job timeout or skipping native verification.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: inspection
+          compression-level: 0
+          path: ${{ runner.temp }}/inspection/
+          if-no-files-found: warn
+          retention-days: 7
 
   benchmark:
     name: Apple silicon release benchmark
