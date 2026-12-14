@@ -1259,7 +1259,9 @@ func world():
 		elif live<0 and s.order:
 			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
 			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
-			if s.hand_remaining(s.order)<=1e-7:
+			if s.tooling_price(s.order) and s.dial_remaining(s.order)>1e-7:
+				help = "Visit Starwatch to turn the "+("lantern key" if s.projects[1]==1 else "teal roof")
+			elif s.hand_remaining(s.order)<=1e-7:
 				help = "Hand lift seated   •   Power starts when funded"
 		elif live<0 and not s.complete(5):
 			for district in range(1,6):
@@ -1322,6 +1324,13 @@ func world():
 					help = "%d / %d brass   •   %s   •   [0] Cancel" % [floori(s.brass),price,plan_tip(s)]
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
+				var threshold: int = s.tooling_price(game.region)
+				if threshold and work<roundi(100*s.tooling_stop()):
+					var tick := 437+390.0*threshold/price
+					draw_rect(Rect2(tick-2,766,4,9),MINT)
+					if s.brass<threshold and not game.rim_ready():
+						var part := "Lantern key" if s.projects[1]==1 else "Teal roof"
+						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
 			else:
 				goal = project_summary(s,game.region)
 				var extra := ""
@@ -1390,6 +1399,11 @@ func world():
 				action = "Turn the collar"
 				mark = "blue key"
 				help = "Turn the teal collar clockwise to finish the tower"
+			elif s.finial_drive(game.region):
+				drive = "Lantern key"
+				action = "Turn the key"
+				mark = "key"
+				help = "Turn the key clockwise to raise the lantern tops"
 			elif s.lantern_drive(game.region):
 				drive = "Lantern"
 				action = "Turn the center gear"
@@ -1427,7 +1441,7 @@ func world():
 				help = "Bring the "+mark+" to the gold ring"
 			elif game.crank_blocked():
 				help = "Orbit higher to see the cranks   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
-			elif not s.couplings[k]:
+			elif not s.couplings[k] and s.order!=game.region:
 				help = action+"   •   Refit gears to resume"
 			if game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"

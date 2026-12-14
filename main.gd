@@ -294,6 +294,7 @@ func lantern_index() -> Vector3:
 	return island.wheel_index(teeth*Districts.SOCKET_PITCH,teeth)
 
 func dial_height(travel := 0.0) -> float:
+	if state.finial_drive(region): return Districts.TERRACE_Y+Districts.KEY_FACE
 	if state.lantern_drive(region): return Districts.SOCKET_Y+lantern_index().y
 	if state.solar_cage(region): return Outer.SOLAR_CENTER
 	if viaduct(): return Outer.VIADUCT_FACE
@@ -352,6 +353,7 @@ func dial_center() -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(dial_axis()))
 
 func dial_arm(travel := 0.0) -> float:
+	if state.finial_drive(region): return Districts.KEY_ARM
 	if state.lantern_drive(region): return lantern_index().z
 	if state.solar_cage(region): return Outer.SOLAR_INDEX
 	if viaduct(): return Outer.VIADUCT_ARM
@@ -404,7 +406,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.sun_lift(region) or state.lantern_drive(region)
+	return state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region)
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -416,6 +418,7 @@ func on_dial_handle(p: Vector2) -> bool:
 func on_dial(p: Vector2) -> bool:
 	if not dial_ready(): return false
 	if region==3: return crank_at(p)!=0
+	if state.finial_drive(region): return on_dial_handle(p)
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
@@ -1418,7 +1421,12 @@ func _process(delta):
 	var shaft: float = state.shafts[region-1] if region else 0.0
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
-	state.advance(delta)
+	var unlock: int = state.tooling_price(region)
+	var approaching: bool = unlock>0 and state.brass<unlock
+	state.advance(delta,turning_rim if turning_dial else 0)
+	if approaching and state.order==region and dial_ready():
+		play_sound(LATCH,-5)
+		hud.notify("Lantern key ready" if state.projects[1]==1 else "Orrery roof ready",region)
 	if pushing_roof and not state.can_push_roof(seating): abort_drag()
 	# A wind or main shift can restart the shaft during a preview.
 	if connected_drag and not region and not map_ready(connected_drag): abort_drag()
@@ -1432,6 +1440,7 @@ func _process(delta):
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)
+		if planned==5 and turning_dial and turning_rim==2 and not dial_ready(): abort_drag()
 		if carrying and state.can_push_roof(planned):
 			var center := screen_point(socket_face(planned))
 			grip_roof(planned,center+wheel_sample*Vector2(1,view_sine))

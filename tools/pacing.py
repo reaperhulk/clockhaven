@@ -17,8 +17,11 @@ with (folder / "pacing.csv").open() as stream:
     for route, policy, delay, job, *numbers, gears, shifted in reader:
         key = "|".join([route, policy, str(int(float(delay))), gears])
         stages = runs.setdefault(key, [])
-        start, wait, lift, end, travel, gap, roof = map(float, numbers)
+        start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
         assert 0 <= roof <= travel
+        if tool != -1:
+            assert policy != "Automatic" and job in {"Observatory", "Orrery"}
+            assert 0 <= tool < wait and travel > 0
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks")):
             assert roof == 0
         assert start >= (stages[-1][4] if stages else 6)
@@ -26,7 +29,7 @@ with (folder / "pacing.csv").open() as stream:
         assert abs(start + wait + lift - end) < 0.001 and gap <= wait + lift <= 80
         assert gears in {"Hold", "Lift", "Next"} and shifted in {"0", "1"}
         assert gears != "Hold" or shifted == "0"
-        stages.append([html.escape(job), start, wait, lift, end, travel, gap, int(shifted), roof])
+        stages.append([html.escape(job), start, wait, lift, end, travel, gap, int(shifted), roof, tool])
 
 assert len(runs) == 108
 for key, stages in runs.items():

@@ -21,6 +21,7 @@ const Assembly = preload("res://assembly.gd")
 var lifts := {}
 var drives := {}
 var roof_pins := {}
+var finial_key: Node3D
 var docks := {}
 var outer := preload("res://outer.gd").new()
 var hinges := []
@@ -40,6 +41,7 @@ const RACE_Y := -0.083
 const SOCKET_PAIR = State.Train.SOCKET_TEETH
 const SOCKET_PITCH := 0.022
 const SOCKET_Y := 0.24
+const SOCKET_TRAVEL := 0.43
 const PIN_DISTANCE := (SOCKET_PAIR.x+SOCKET_PAIR.y)*SOCKET_PITCH
 # The axle on each gear extends 0.12 + 1.5 face thicknesses below its center.
 const HUB_DROP := 0.12+1.5*SOCKET_PAIR.x*SOCKET_PITCH*0.21
@@ -211,6 +213,12 @@ func tick(race_angle: float, state, shafts: Array, turns: Array):
 		item[0].quaternion = Quaternion(item[1],fmod(spin_angle*item[2],TAU))
 
 func sample_builds(state):
+	# This spindle stays keyed to the buried socket through both
+	# strokes. Lower it completely before the pier spreads over the lid.
+	var work: float = state.progress(5) if state.projects[1]==1 and state.assembling(5) else 0.0
+	var extension := smoothstep(0.16,State.HAND_LIMIT,work)*(1-smoothstep(State.FINIAL_STOP,0.38,work))
+	finial_key.visible = extension>0
+	finial_key.scale.y = maxf(0.001,extension)
 	for region in docks:
 		var count: int = state.projects[region-1]
 		if region==5 and (count==4 or state.sun_lift(5)): outer.sample_sun(state.progress(8))
@@ -232,7 +240,7 @@ func sample_builds(state):
 		var lift := 1.0 if count>stage_index else 0.0
 		if count==stage_index and state.assembling(region+3):
 			lift = state.progress(region+3)
-		socket.position.y = SOCKET_Y-0.43*smoothstep(0,0.12 if tidal else 0.075,lift)
+		socket.position.y = SOCKET_Y-SOCKET_TRAVEL*smoothstep(0,0.12 if tidal else 0.075,lift)
 		var jack: Node3D = docks[region].get_node("Jack")
 		jack.scale.y = socket.position.y-jack.position.y-HUB_DROP
 		# The grate remains open. Solid shutters completely occlude the
@@ -437,6 +445,29 @@ static func location(region: int) -> Vector3:
 	if region >= 3: return OUTER[region-3]
 	return ANCHOR * Vector3(-1 if region==1 else 1,1,1)
 
+# The key rises through the shutter after the socket retracts.
+const KEY_ARM := 0.88
+const KEY_FACE := 0.32
+
+func make_finial_key(lid):
+	finial_key = spin(lid,Vector3.ZERO,UP,State.drum_step(State.Train.SOCKET))
+	finial_key.name = "FinialKey"
+	var m := Metal.new(true)
+	m.ring(0,0.104,0.06,0.12,city.COPPER,24)
+	m.ring(0,0.162,0.15,0.06,city.BRASS,24)
+	m.ring(0,0.093,0.197,0.034,city.INK,16)
+	m.bar(0,0.14,KEY_ARM,0.098,0.15,0.056,city.BRASS)
+	m.bar(0,0.26,0.78,0.038,0.186,0.016,city.INK)
+	m.bar(PI,0.13,0.46,0.16,0.15,0.056,city.COPPER)
+	m.attach(finial_key,city.metal)
+	var handle := Metal.new(true)
+	handle.ring(0,0.117,0.15,0.074,city.COPPER,16)
+	handle.ring(0,0.068,0.212,0.05,city.INK,16)
+	handle.ring(0,0.101,0.27,0.066,Color(AZURE),16)
+	handle.ring(0,0.076,0.3115,0.017,city.EDGE,16)
+	handle.attach(finial_key,city.metal).position = Vector3.BACK*KEY_ARM
+	Batch.bake_upright(finial_key)
+
 # Collapse the leaves against the inside of the bore. The shaft and
 # shutter use absolute travel, even on the Observatory's split cam.
 func shutter(layer: Node3D, region: int):
@@ -455,8 +486,17 @@ func shutter(layer: Node3D, region: int):
 		lid.strip(lid.radial(a,1.19),lid.radial(b,1.19),1.16,-0.012,0.024,city.BRASS,Metal.SHAFT)
 		lid.strip(lid.radial(a,outer.BORE),lid.radial(b,outer.BORE),1.19,-0.012,0.024,tone,Metal.SHAFT)
 	lid.attach_folded(root,city.metal,root,outer.BORE)
-	var plug = operation(layer,0,UP*(y-0.024),Vector3(0,1,0),0.15/split,0.16/split)
-	city.drum(plug,UP*0.012,0.055,0.024,SLATE,-1,32)
+	if region==2:
+		# Link the top of the recessed socket axle to the key. A round
+		# journal fits the 0.055 bore with a small running clearance.
+		var axle_top: float = SOCKET_Y-SOCKET_TRAVEL+0.02+1.5*city.gear_height(SOCKET_PAIR.x*SOCKET_PITCH)
+		var shaft = operation(layer,0,UP*axle_top,Vector3(0,1,0),0.15/split,0.16/split)
+		shaft.name = "KeyJournal"
+		city.drum(shaft,UP*(y-axle_top)/2,0.053,y-axle_top,SLATE,-1,32)
+		make_finial_key(root)
+	else:
+		var plug = operation(layer,0,UP*(y-0.024),Vector3(0,1,0),0.15/split,0.16/split)
+		city.drum(plug,UP*0.012,0.055,0.024,SLATE,-1,32)
 
 # Leave a clear bay for the drive pillar on the near edge of the terrace.
 const HOUSES := 15

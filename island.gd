@@ -1753,7 +1753,7 @@ func sample_builds(state, shafts = null):
 		var radius: float = RADII[id]
 		var height := smoothstep(0.18 if first and id==0 else 0.0,0.32 if first and id==0 else 0.19,t)*(1.0-smoothstep(0.75,1,t))
 		# Clear the center before a hand stroke moves inside the rim.
-		if (id==6 and state.projects[2]!=2) or (id==5 and state.projects[1]==0):
+		if (id==6 and state.projects[2]!=2) or id==5:
 			height *= 1-smoothstep(0.14,0.25,t)
 		var dock: Node3D = districts.docks[id-3] if id>=4 else null
 		var size := dock.scale.x if dock else (deck.scale.x if first and id==0 else 1.0)

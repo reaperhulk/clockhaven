@@ -78,7 +78,9 @@ Two striped shafts carry power across the bridge. Each spiral runs once around t
 
 On Starwatch’s Lantern Row, turn the outer rim to 25% while saving. Once funded, turn the brass center gear clockwise to raise the lanterns. Its blue mark follows the pointer. The three copper pinions turn in the opposite direction. Release to restore the previous clutch setting, or keep turning until the 50% stop. The motor can also finish the lift on its own.
 
-Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. A 12-tooth pinion on the minute shaft drives the blue 36-tooth wheel at six o’clock. Its second pinion has 12 teeth and drives the gold 48-tooth hour wheel in front. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
+For the Observatory and Orrery, fit the rim to 25% and watch the mint notch on the brass bar. At 2,160 brass, turn the Observatory’s center key clockwise to raise the lantern tops to 36%. The key sinks into the shutter as the motor takes over. The Orrery’s roof opens for hand fitting at 3,290 brass. Neither action spends brass. If the project reaches its full price while you’re still dragging, release to engage the motor.
+
+Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. When the Orrery’s roof is ready, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. A 12-tooth pinion on the minute shaft drives the blue 36-tooth wheel at six o’clock. Its second pinion has 12 teeth and drives the gold 48-tooth hour wheel in front. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
 
 After you turn a planned district rim to 25%, **Power in** counts down to payment. **Finish** on each gear pair includes both that wait and every remaining stage. You can drag the spare pair to the hub to change your plan without losing the hand work. The footer suggests a single gear change if it prevents a stall or saves at least one second overall. It also warns when a faster purchase delays completion. The bridge ring can wind the spring while you save.
 
@@ -282,6 +284,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `STARWATCH_FILM=/tmp/starwatch godot --audio-driver Dummy -s tests/starwatch.gd` to record both early grips at 30 fps. The test also checks the key through 501 poses and holds both tools across payment.
 
 Run `LANTERN_FILM=/tmp/lantern godot --audio-driver Dummy -s tests/lantern.gd` to capture a Starwatch stroke at 30 fps, followed by stills of the finished row and the Observatory. The test tracks the inlay over 216 views, checks all three pinion phases and verifies the ratchet and clutch.
 

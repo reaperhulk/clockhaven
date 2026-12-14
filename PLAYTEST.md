@@ -1,6 +1,8 @@
-# Clockhaven 0.11.51 playtest
+# Clockhaven 0.11.52 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 
 **Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Once funded, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
 

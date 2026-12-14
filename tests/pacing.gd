@@ -44,6 +44,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var hand := 0.0
 		var pull := 0.0
 		var roof := 0.0
+		var first_tool := -1.0
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
@@ -87,6 +88,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				elif id in [4,5,6,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
 					# Turn the collar, roof, mast or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
+					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					var rate := 2.0 if s.lantern_drive(region) else 1.0
 					hand += s.turn_dial(DT*rate,region)/s.dial_ratio(region)
 					active = true
@@ -136,7 +138,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,gears,int(shifted)])
+		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted)])
 	assert(s.complete(5))
 	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 
@@ -146,7 +148,7 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","Gearing","Shifted"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First Starwatch tool during funding","Gearing","Shifted"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Wind every 6s"]:

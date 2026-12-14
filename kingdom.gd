@@ -171,6 +171,22 @@ static func drum_step(node: int) -> float:
 func lantern_drive(region: int) -> bool:
 	return region==2 and projects[1]==0 and jobs.has(5)
 
+# Once the row's worth of brass is on hand, the center key can
+# back-drive the lantern tops. Leave room to retract before the pier
+# starts at 38%. No deposit is deducted or refunded on a canceled plan.
+const FINIAL_STOP := 0.36
+# Starwatch reuses the previous tier's tooling at its original price.
+# This is an availability threshold, not an additional purchase.
+func tooling_price(region: int) -> int:
+	if region!=2 or order!=2 or projects[1] not in [1,2]: return 0
+	return PROJECT_COSTS[1][projects[1]-1]
+
+func tooling_stop() -> float:
+	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
+
+func finial_drive(region: int) -> bool:
+	return region==2 and projects[1]==1 and (order==2 or jobs.has(5))
+
 func sun_lift(region: int) -> bool:
 	return region==5 and projects[4]==3 and jobs.has(8)
 
@@ -180,7 +196,7 @@ func solar_cage(region: int) -> bool:
 	return sun_lift(region) and progress(8)>=CAGE_SEATED-1e-8
 
 func dial_ratio(region: int) -> float:
-	if lantern_drive(region): return absf(drum_step(Train.SOCKET))
+	if lantern_drive(region) or finial_drive(region): return absf(drum_step(Train.SOCKET))
 	if solar_cage(region): return absf(drum_step(Train.SOLAR_SPINDLE))
 	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
 	if region==3: return TOWER_RATIO
@@ -189,6 +205,13 @@ func dial_ratio(region: int) -> float:
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
+	var price := tooling_price(region)
+	if price or finial_drive(region):
+		if brass<price: return 0
+		var work := progress(5)
+		if work<HAND_LIMIT-1e-8 or work>=tooling_stop(): return 0
+		var angle: float = jobs[5].angle if jobs.has(5) else hand_stop(2)/HAND_LIMIT
+		return angle*(tooling_stop()-work)
 	# Once the cage reaches full size, its equator can back-drive the
 	# spindle. Leave the final ignition stroke to the loaded motor.
 	if sun_lift(region):
@@ -889,12 +912,12 @@ func compare_pairs(region: int) -> Comparison:
 		if trial: result.common[slower] = trial.advance(first)
 	return result
 
-func advance(seconds: float) -> float:
-	return _integrate(seconds,-1)
+func advance(seconds: float, held_dial := 0) -> float:
+	return _integrate(seconds,-1,null,held_dial)
 
 # Return gross brass, including production spent by automatic purchases.
 # For a forecast stop at the selected lift's next transition.
-func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> float:
+func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_dial := 0) -> float:
 	var elapsed := 0.0
 	# Solve J dw/dt = T_stall - (T_stall/w_free + b*r²) w between
 	# completions. Split at the exact shaft angle even for offline earnings.
@@ -908,7 +931,12 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null) -> floa
 			brass = maxf(brass,order_price())
 			if workshop_order>=0:
 				if not buy(workshop_order): cancel_order()
-			elif not invest(order,projects[order-1],ordered_slot): cancel_order()
+			else:
+				var site := order
+				if not invest(site,projects[site-1],ordered_slot): cancel_order()
+				# Open the clutch at the exact payment angle. Even a long
+				# frame cannot pull a held mark out from under the pointer.
+				elif held_dial==site and dial_remaining(site)>1e-7: grip_rim(site)
 		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
 		var steady := (motor_torque()-gravity()*r)/resistance
 		# A pawl holds the load once the flywheel has spent its energy.
