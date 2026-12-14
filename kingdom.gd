@@ -576,6 +576,11 @@ func region_open(region: int) -> bool:
 		5: return complete(3) and complete(4)
 	return false
 
+# The sky carrier uses slot zero in the deployment save. Other slots
+# correspond to the bridges that connect their respective districts.
+func deployment_ready(slot: int) -> bool:
+	return levels[2]>=3 if slot==0 else region_open(slot)
+
 func requirement(i: int) -> String:
 	if levels[i]:
 		return ""
@@ -1156,9 +1161,17 @@ func compare_pairs(region: int) -> Comparison:
 func advance(seconds: float, held_tool := 0) -> float:
 	return _integrate(seconds,-1,null,held_tool)
 
+# A long absence can span multiple unlocks. Record each new cam origin
+# at the same angular stop that changes the load, before advancing again.
+func advance_offline(seconds: float) -> float:
+	var waiting := {}
+	for slot in range(6):
+		if not deployment_ready(slot): waiting[slot] = true
+	return _integrate(seconds,-1,null,0,waiting)
+
 # Return gross brass, including production spent by automatic purchases.
 # For a forecast stop at the selected lift's next transition.
-func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_tool := 0) -> float:
+func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_tool := 0, waiting = null) -> float:
 	var elapsed := 0.0
 	# Solve J dw/dt = T_stall - (T_stall/w_free + b*r²) w between
 	# completions. Split at the exact shaft angle even for offline earnings.
@@ -1252,6 +1265,11 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_to
 				if id < 4: levels[id] += 1
 				else: projects[id-4] += 1
 				jobs.erase(id)
+				if waiting:
+					for slot in waiting.keys():
+						if deployment_ready(slot):
+							saved_deployments[slot] = output_angle
+							waiting.erase(slot)
 		if reached:
 			estimate.seconds = elapsed
 			return made
@@ -1382,4 +1400,4 @@ func restore() -> float:
 	# before applying any offline production.
 	for region in range(1,6): release_rim(region)
 	var now := Time.get_unix_time_from_system()
-	return advance(clampf(now - cfg.get_value("town","time",now),0,28800))
+	return advance_offline(clampf(now - cfg.get_value("town","time",now),0,28800))

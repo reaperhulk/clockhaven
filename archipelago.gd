@@ -113,7 +113,7 @@ static func unlocked(state) -> int:
 		result |= WEST
 	if state.region_open(2):
 		result |= EAST
-	if state.levels[2] >= 3:
+	if state.deployment_ready(0):
 		result |= CROWN
 	for region in range(3,6):
 		if state.region_open(region): result |= 1 << region
