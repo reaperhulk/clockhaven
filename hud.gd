@@ -477,7 +477,7 @@ func dial_guide():
 		draw_colored_polygon(PackedVector2Array([tip+dir*8,tip-dir*6+dir.orthogonal()*6,tip-dir*6-dir.orthogonal()*6]),MINT)
 	# Distinguish the cage handle from the turquoise graduations
 	# sweeping past on all three inclined rings.
-	if s.sun_lift(game.region):
+	if game.indexed_drive():
 		draw_circle(arc[0],10,INK,false,5,true)
 		draw_circle(arc[0],10,MINT,false,2,true)
 	draw_circle(arc[0],6,INK,true,-1,true)
@@ -1390,6 +1390,10 @@ func world():
 				action = "Turn the collar"
 				mark = "blue key"
 				help = "Turn the teal collar clockwise to finish the tower"
+			elif s.lantern_drive(game.region):
+				drive = "Lantern"
+				action = "Turn the center gear"
+				help = "Turn the center gear clockwise   •   Motor resumes at 50%"
 			elif game.region==3:
 				drive = "Tower"
 				action = "Crank the lift"

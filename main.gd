@@ -289,7 +289,12 @@ func windlass_key() -> int:
 	var middle: float = (finish-span*0.5)*state.WINDLASS_RATIO
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
 
+func lantern_index() -> Vector3:
+	var teeth := Districts.SOCKET_PAIR.x
+	return island.wheel_index(teeth*Districts.SOCKET_PITCH,teeth)
+
 func dial_height(travel := 0.0) -> float:
+	if state.lantern_drive(region): return Districts.SOCKET_Y+lantern_index().y
 	if state.solar_cage(region): return Outer.SOLAR_CENTER
 	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
@@ -347,6 +352,7 @@ func dial_center() -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(dial_axis()))
 
 func dial_arm(travel := 0.0) -> float:
+	if state.lantern_drive(region): return lantern_index().z
 	if state.solar_cage(region): return Outer.SOLAR_INDEX
 	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
@@ -397,8 +403,12 @@ func crank_at(p: Vector2) -> int:
 		if p.distance_to(dial_mark(0,row))<=18 and crank_clear(row): return row
 	return 0
 
+func indexed_drive() -> bool:
+	return state.sun_lift(region) or state.lantern_drive(region)
+
 func on_dial_handle(p: Vector2) -> bool:
-	if not dial_ready() or (region not in [1,3,4] and not viaduct() and not state.sun_lift(region)): return false
+	if not dial_ready(): return false
+	if region not in [1,3,4] and not viaduct() and not indexed_drive(): return false
 	if region==3: return crank_at(p)!=0
 	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
 	return p.distance_to(dial_mark())<=radius
@@ -409,6 +419,7 @@ func on_dial(p: Vector2) -> bool:
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
+	if state.lantern_drive(region): return distance>radius*0.32 and distance<radius*1.4
 	if state.solar_cage(region): return absf(distance-radius*0.87)<maxf(13.0,radius*0.21)
 	if region==1: return distance>radius*0.65 and distance<radius*1.13+8
 	if region==5: return distance>radius*0.62 and distance<radius*1.25
@@ -510,7 +521,8 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		if turning_pinion or (turning_dial and (viaduct() or state.sun_lift(region))) or (region==4 and not turning_dial and state.can_take_over(region)):
+		var governed := turning_dial and (viaduct() or indexed_drive())
+		if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
 			rim_spent = true
@@ -525,7 +537,7 @@ func drag_rim(p: Vector2):
 				play_sound(LATCH)
 			# A held Zodiac drag must never pick up the cage when it
 			# becomes available on the other spindle later in the lift.
-			if turning_dial and state.sun_lift(region) and not dial_ready():
+			if turning_dial and indexed_drive() and not dial_ready():
 				moved = true
 				abort_drag()
 				save()

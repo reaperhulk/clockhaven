@@ -76,6 +76,8 @@ At Meridian, the zodiac dial opens from its bearing track above the viaduct. Aft
 
 Two striped shafts carry power across the bridge. Each spiral runs once around the shaft between its collars. When a clutch opens, the spiral keeps turning with the drive and the gear on the other side of the gap stops receiving power. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. Look between the large wheels and the district for two short copper sleeves. Only the selected sleeve closes against its drum. When you turn a planned lift by hand, both motor inputs open and the rim drives the selected pair backwards through that sleeve. The other drum face spins with the rim across a visible gap. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
+On Starwatch’s Lantern Row, turn the outer rim to 25% while saving. Once funded, turn the brass center gear clockwise to raise the lanterns. Its blue mark follows the pointer. The three copper pinions turn in the opposite direction. Release to restore the previous clutch setting, or keep turning until the 50% stop. The motor can also finish the lift on its own.
+
 Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. During the paid Orrery lift, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. A 12-tooth pinion on the minute shaft drives the blue 36-tooth wheel at six o’clock. Its second pinion has 12 teeth and drives the gold 48-tooth hour wheel in front. Opening the Starwatch clutch pauses both the dial gears and hands. The last pair you fit sets the clock’s running speed when the Orrery is complete.
 
 After you turn a planned district rim to 25%, **Power in** counts down to payment. **Finish** on each gear pair includes both that wait and every remaining stage. You can drag the spare pair to the hub to change your plan without losing the hand work. The footer suggests a single gear change if it prevents a stall or saves at least one second overall. It also warns when a faster purchase delays completion. The bridge ring can wind the spring while you save.
@@ -280,6 +282,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `LANTERN_FILM=/tmp/lantern godot --audio-driver Dummy -s tests/lantern.gd` to capture a Starwatch stroke at 30 fps, followed by stills of the finished row and the Observatory. The test tracks the inlay over 216 views, checks all three pinion phases and verifies the ratchet and clutch.
 
 Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s tests/zodiac.gd` for a hand turn at Meridian. Run `python3 tools/check_zodiac.py /tmp/zodiac` with NumPy and Pillow to recover the dial’s travel from its twelve long gold ticks. The test also checks both expanding castings at 101 poses. Set `SPIRE_PROBE` to an output folder to record the later spire stroke at 30 fps, including reversal and powered takeover. The clearance suite compares the three spinning bands against the triangles of their fixed supports through a full turn.
 

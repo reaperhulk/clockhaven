@@ -74,6 +74,18 @@ func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Colo
 func radial(a: float, r: float) -> Vector3:
 	return Vector3(sin(a)*r,0,cos(a)*r)
 
+# Consecutive radius, height and finish samples on an open shell.
+# Join the courses edge to edge so the glass has no metal behind it.
+func shell(profile: Array, sides := 8):
+	for j in sides:
+		var a := radial(TAU*j/sides,1)
+		var b := radial(TAU*(j+1)/sides,1)
+		for k in range(1,profile.size()):
+			var lo: Array = profile[k-1]
+			var hi: Array = profile[k]
+			quad(a*lo[0]+Vector3.UP*lo[1],a*hi[0]+Vector3.UP*hi[1],
+				b*hi[0]+Vector3.UP*hi[1],b*lo[0]+Vector3.UP*lo[1],hi[2])
+
 func ring(inner: float, outer: float, y: float, h: float, color: Color, count := 64, buried := 0):
 	if inner==0 and not full_castings:
 		disk(outer,y,h,color,count,horizontal or (buried & SEATED)!=0)

@@ -189,6 +189,10 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
+# Turquoise inlay on the leading spoke, measured at the face.
+static func wheel_index(r: float, teeth: int) -> Vector3:
+	return Vector3(0,gear_height(r)*(0.97+0.32/2),r*(1.0-3.5/teeth)*(0.69+0.94)/2)
+
 func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
 	var segments := 14 if compact else (mini(teeth*2,32) if small else teeth*2)
@@ -1748,7 +1752,9 @@ func sample_builds(state, shafts = null):
 		var t: float = state.progress(id) if state.assembling(id) else 0.0
 		var radius: float = RADII[id]
 		var height := smoothstep(0.18 if first and id==0 else 0.0,0.32 if first and id==0 else 0.19,t)*(1.0-smoothstep(0.75,1,t))
-		if id==6 and state.projects[2]!=2: height *= 1-smoothstep(0.14,0.25,t)
+		# Clear the center before a hand stroke moves inside the rim.
+		if (id==6 and state.projects[2]!=2) or (id==5 and state.projects[1]==0):
+			height *= 1-smoothstep(0.14,0.25,t)
 		var dock: Node3D = districts.docks[id-3] if id>=4 else null
 		var size := dock.scale.x if dock else (deck.scale.x if first and id==0 else 1.0)
 		ring.position = dock.position if dock else sites[id].position

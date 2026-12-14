@@ -1,6 +1,8 @@
-# Clockhaven 0.11.50 playtest
+# Clockhaven 0.11.51 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Once funded, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
 
 **Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. When power starts, use the Zodiac dial to help raise the spires. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
 

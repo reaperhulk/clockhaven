@@ -168,6 +168,9 @@ static func drum_step(node: int) -> float:
 	var path: Train = trains[0][1]
 	return path.speeds[node]/path.speeds[Train.DRUM]
 
+func lantern_drive(region: int) -> bool:
+	return region==2 and projects[1]==0 and jobs.has(5)
+
 func sun_lift(region: int) -> bool:
 	return region==5 and projects[4]==3 and jobs.has(8)
 
@@ -177,6 +180,7 @@ func solar_cage(region: int) -> bool:
 	return sun_lift(region) and progress(8)>=CAGE_SEATED-1e-8
 
 func dial_ratio(region: int) -> float:
+	if lantern_drive(region): return absf(drum_step(Train.SOCKET))
 	if solar_cage(region): return absf(drum_step(Train.SOLAR_SPINDLE))
 	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
 	if region==3: return TOWER_RATIO
@@ -207,7 +211,7 @@ func dial_remaining(region := 2) -> float:
 		if projects[3]!=3 or phase_index(7)!=1: return 0
 		return maxf(0,jobs[7].left-jobs[7].angle*(1.0-TOW_STOP))
 	if region not in [2,5]: return 0
-	if projects[region-1]!=2 and not (region==5 and projects[4]==1): return 0
+	if projects[region-1]!=2 and not (region==5 and projects[4]==1) and not lantern_drive(region): return 0
 	var id := region+3
 	if not jobs.has(id) or progress(id)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))

@@ -765,12 +765,6 @@ func spire_casting(c) -> ArrayMesh:
 		[0.131,0.78,c.BRASS],[0.131,1.015,Color(LIGHT)],
 		[0.172,1.04,c.BRASS],[0.172,1.075,c.EDGE],
 		[0.035,1.315,Color(BLUE)],[0.035,1.34,c.EDGE]]
-	for j in 8:
-		var a := m.radial(TAU*j/8,1)
-		var b := m.radial(TAU*(j+1)/8,1)
-		for k in range(1,profile.size()):
-			var lo: Array = profile[k-1]
-			var hi: Array = profile[k]
-			m.quad(a*lo[0]+UP*lo[1],a*hi[0]+UP*hi[1],b*hi[0]+UP*hi[1],b*lo[0]+UP*lo[1],hi[2])
+	m.shell(profile)
 	m.ring(0,0.035,1.37,0.06,c.EDGE,8)
 	return m.bake()

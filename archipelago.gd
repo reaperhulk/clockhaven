@@ -39,6 +39,7 @@ var city: Node3D
 const RACE_Y := -0.083
 const SOCKET_PAIR = State.Train.SOCKET_TEETH
 const SOCKET_PITCH := 0.022
+const SOCKET_Y := 0.24
 const PIN_DISTANCE := (SOCKET_PAIR.x+SOCKET_PAIR.y)*SOCKET_PITCH
 # The axle on each gear extends 0.12 + 1.5 face thicknesses below its center.
 const HUB_DROP := 0.12+1.5*SOCKET_PAIR.x*SOCKET_PITCH*0.21
@@ -231,7 +232,7 @@ func sample_builds(state):
 		var lift := 1.0 if count>stage_index else 0.0
 		if count==stage_index and state.assembling(region+3):
 			lift = state.progress(region+3)
-		socket.position.y = 0.24-0.43*smoothstep(0,0.12 if tidal else 0.075,lift)
+		socket.position.y = SOCKET_Y-0.43*smoothstep(0,0.12 if tidal else 0.075,lift)
 		var jack: Node3D = docks[region].get_node("Jack")
 		jack.scale.y = socket.position.y-jack.position.y-HUB_DROP
 		# The grate remains open. Solid shutters completely occlude the
@@ -328,7 +329,7 @@ func prepare():
 		else: outer.build(self,dock,region)
 		# A keyed central wheel and three pinions are visible inside
 		# the first ring of houses. They retract before the tower rises.
-		var hub = joint(dock,UP*0.24)
+		var hub = joint(dock,UP*SOCKET_Y)
 		hub.name = "Socket"
 		if region!=5:
 			for i in 3:
@@ -474,6 +475,57 @@ func house(index: int, side: int) -> Vector3:
 	if side<0 and index==9: p.y -= 0.42
 	return p
 
+const LANTERN_SEAT := 0.42
+
+# The house supports a glazed cupola. Its flat brass button is the
+# mounting face for the later Observatory finial.
+func lantern_roof(parent, h: float, index: int):
+	var m := Metal.new(true)
+	m.shell([[0.224,0.0],[0.267,0.035,city.BRASS],[0.267,0.062,city.EDGE],
+		[0.173,0.18,Color(TEAL)],[0.175,0.204,city.BRASS],
+		[0.148,0.216,city.INK],[0.148,0.322,Color(LIGHT)],
+		[0.177,0.336,city.EDGE],[0.107,0.39,Color(TEAL)]])
+	m.disk(0.107,0.405,0.03,city.EDGE,8,true)
+	for i in m.vertices.size(): m.vertices[i] += UP*h
+	# Both faces share this mesh with the roof. Inlay the windows
+	# into the facade to leave the socket and the outer rim clear.
+	var wall := Color("6a4740")
+	var levels := maxi(1,roundi(h/0.46))
+	for side in [-1,1]:
+		var x := Vector3.RIGHT*float(side)
+		var z := Vector3.BACK*float(side)
+		var edge := x*0.235-z*0.26
+		m.quad(edge,edge+z*0.52,edge+UP*h+z*0.52,edge+UP*h,wall)
+		for level in levels:
+			var base := z*0.26+UP*(h*level/levels)
+			var floor_h := h/levels
+			var sill := base+UP*(floor_h*0.2)
+			var lintel := base+UP*(floor_h*0.8)
+			var band := base+UP*(floor_h-0.032)
+			var top := base+UP*floor_h
+			var half := x*0.235
+			m.quad(base-half,sill-half,sill+half,base+half,wall)
+			m.quad(lintel-half,band-half,band+half,lintel+half,wall)
+			m.quad(band-half,top-half,top+half,band+half,city.BRASS)
+			var cuts := [-0.235,-0.16,-0.075,0.075,0.16,0.235]
+			for j in 5:
+				var a := x*float(cuts[j])
+				var b := x*float(cuts[j+1])
+				m.quad(sill+a,lintel+a,lintel+b,sill+b,Color(LIGHT) if j%2 else wall)
+	var corners := [Vector3(-0.235,h,-0.26),Vector3(0.235,h,-0.26),Vector3(0.235,h,0.26),Vector3(-0.235,h,0.26)]
+	m.quad(corners[0],corners[1],corners[2],corners[3],city.INK)
+	var roof := m.attach(parent,city.metal)
+	roof.name = "Cupola%d"%index
+
+func lantern_spire(parent, index: int):
+	var rise := 0.09+0.17*(index%3)
+	var m := Metal.new(true)
+	m.shell([[0.096,0.0],[0.078,rise,city.INK],[0.126,rise+0.035,city.BRASS],
+		[0.126,rise+0.146,Color(AZURE)],[0.149,rise+0.17,city.EDGE],
+		[0.026,rise+0.37,Color(TEAL)]])
+	m.disk(0.026,rise+0.39,0.04,city.EDGE,8,true)
+	m.attach(parent,city.metal).name = "Finial%d"%index
+
 func platform(base, side, region):
 	var dock = base
 	var paint := RED if side < 0 else TEAL
@@ -488,6 +540,9 @@ func platform(base, side, region):
 		p.y = TERRACE_Y
 		var block = row(dock,p,i-1,HOUSES)
 		block.rotation.y = atan2(p.x,p.z)
+		if side>0:
+			lantern_roof(block,h,i)
+			continue
 		city.box(block,UP*h/2,Vector3(0.47,h,0.52),"6a4740")
 		city.drum(block,UP*(h+0.235),0.34,0.47,paint,0.07,4).rotation.y = PI/4
 		for x in [-0.124,0.124]:
@@ -504,9 +559,8 @@ func platform(base, side, region):
 			var cap = row(dock,p,(i-1)>>1,8)
 			city.spire(cap,Vector3.ZERO,0.38+0.17*(i%3),0.18)
 		else:
-			var lantern = operation(dock,0,p,Vector3(1,0,1),i*0.035,0.46+i*0.035)
-			city.spire(lantern,Vector3.ZERO,0.38+0.17*(i%3),0.18)
-			city.drum(lantern,UP*(0.56+0.17*(i%3)),0.165,0.11,AZURE,-1,8)
+			var lantern = operation(dock,0,p+UP*LANTERN_SEAT,Vector3(1,0,1),i*0.035,0.46+i*0.035)
+			lantern_spire(lantern,i)
 	if side>0:
 		# Lay the roof out on the deck as the last lanterns seat.
 		# The spindle starts rising just before the high-load cam.
