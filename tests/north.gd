@@ -72,9 +72,36 @@ func check_governor():
 
 
 func _initialize():
+	check_workshops()
 	run([0,1,3,5,7,2,4,6,8,9])
 	run([0,2,4,6,8,1,3,5,7,9])
 	check_governor()
 	run([0,1,3,2,4,5,6,7,8,9],true)
 	print("PASS: Northreach")
 	quit()
+
+func check_workshops():
+	var s := State.new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.north[0] = 3
+	var baseline := s.yield_per_turn()
+	var idle := s.drag()
+	s.north[2] = 2
+	var installed := s.drag()-idle
+	assert(installed>0 and s.yield_per_turn()==baseline)
+	s.north[2] = 3
+	var slow := s.yield_per_turn()-baseline
+	assert(is_equal_approx(slow,baseline*0.25))
+	s.couplings[4] = 2
+	var shift := s.gearing(2)/s.gearing(1)
+	assert(is_equal_approx(s.drag()-idle,installed*shift**2))
+	assert(is_equal_approx(s.yield_per_turn()-baseline,slow*shift))
+	assert(s.rate()==0)
+	s.advance(120)
+	assert(s.rate()>0)
+	var held := s.stall_torque()
+	s.north[1] = 3
+	assert(s.stall_torque()==held+4)
+	print("PASS: workshop drag, torque and mint yield on both ratios")

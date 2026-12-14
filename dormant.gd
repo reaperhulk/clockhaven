@@ -54,6 +54,8 @@ func build(map):
 	map.sync(full)
 	for i in map.sites.size():
 		var site = map.sites[i]
+		if site.tram: sources[site.tram.root] = "beacon%d"%i
+		if site.works: sources[site.works.root] = "tower%d"%i
 		sources[site.tower] = "tower%d"%i
 		sources[site.spindle] = "tower%d"%i
 		sources[site.beacon] = "beacon%d"%i

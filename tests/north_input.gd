@@ -140,8 +140,68 @@ func run():
 	map.frame(game,true)
 	settle()
 	await capture("crown")
+	survey()
 	assert(s.north.count(3)==10)
 	for reach in game.streets.reaches: assert(reach>=12)
 	for layer in map.dormant.groups.values(): assert(not layer.visible)
 	print("PASS: polar drive | ",contacts," contacts, peak phase error ",worst," rad, ",seconds," active and funding seconds (excludes deliberate stall)")
 	quit()
+
+# Check the actual scene graph with the entire drive awake. Sweep both
+# directions through the phase wrap and a complete stop between motions.
+func survey():
+	var s = game.state
+	var wheels := [[map.source,32]]
+	var joints := {}
+	for site in map.sites:
+		var i: int = map.sites.find(site)
+		var previous: Node3D = map.source if i==0 else map.sites[N.PARENT[i]].hub
+		for part in site.chain+[site.hub]:
+			joints[[previous,part]] = true
+			wheels.append([part,32 if part==site.hub else 16])
+			previous = part
+		if site.works:
+			wheels.append([site.works.rotor,site.works.teeth])
+			joints[[site.hub,site.works.rotor]] = true
+	var gap := INF
+	for j in wheels.size():
+		for k in j:
+			var a = wheels[k]
+			var b = wheels[j]
+			var room: float = a[0].global_position.distance_to(b[0].global_position)-(a[1]+b[1])*0.05
+			if joints.has([a[0],b[0]]): assert(absf(room)<0.00001)
+			else: gap = minf(gap,room-0.2)
+	assert(gap>0.0)
+	var start: float = s.shafts[4]
+	var strokes := 0
+	var deliveries := 0
+	var poses := {}
+	for j in 363:
+		var travel := (j if j<=180 else maxi(0,361-j))*TAU/83.0
+		s.shafts[4] = start + travel
+		map.sync(s)
+		for i in range(1,map.sites.size()):
+			var site = map.sites[i]
+			var work = site.works
+			var bearing: float = work.angle
+			var a: float = site.hub.rotation.y
+			var b: float = work.rotor.rotation.y + bearing
+			var error := absf(wrapf((bearing-a)*32+(bearing+PI-b)*work.teeth,0,TAU)-PI)
+			assert(error<0.0002)
+			if work.slide:
+				var pin: Vector3 = work.slide.to_local(work.pin.global_position)
+				assert(absf(pin.x)<0.00002 and absf(pin.z)<=work.throw_radius+0.00002)
+				strokes += 1
+			if site.tram:
+				var line = site.tram
+				assert(absf(wrapf(line.follower.rotation.y+line.angle-a,-PI,PI))<0.00001)
+				for load in line.loads:
+					var p: Vector3 = load.position
+					var axis := Vector3(0,0,clampf(p.z,0,line.span))
+					assert(absf(p.distance_to(axis)-line.R)<0.00001)
+					if j in [181,362]: assert(poses[load]==p)
+					poses[load] = p
+					deliveries += 1
+	s.shafts[4] = start
+	map.sync(s)
+	print("City survey | ",wheels.size()," wheels | minimum free gap ",gap," | ",strokes," crank poses | ",deliveries," cable loads")

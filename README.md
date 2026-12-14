@@ -5,6 +5,7 @@
 A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into an island city, power five sky districts and use the Eternal Sun to awaken Northreach.
 
 ## Explore the kingdom
+Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks.
 
 Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern districts. Gray machinery is stationary. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
 

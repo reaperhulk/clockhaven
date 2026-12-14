@@ -1,14 +1,24 @@
 extends Node3D
-## A single staggered stone lattice under the whole city. Property follows
-## the nearest drive, while streets follow the actual edges of the train.
+## The nearest powered arbor owns the masonry and its brass service path.
 const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")
 const Batch = preload("res://batch.gd")
 const CACHE = "res://streets.scn"
-const R = 0.91
+const Metal = preload("res://metalwork.gd")
 var reaches := []
+var meters := [-1.0,-1.0,-1.0]
+const BANKS = [0,11,12]
+func display(index: int, value: float):
+	if meters[index]==value: return
+	meters[index] = value
+	for part in get_child(BANKS[index]).get_children():
+		part.material_override.set_shader_parameter("reading",value)
+
 
 func sync(s):
+	display(0,s.reserve/s.CAPACITY)
+	display(1,N.bonus(s,1)*0.25)
+	display(2,N.bonus(s,2)*0.25)
 	for i in get_child_count():
 		var distance := -2.0
 		if i==0:
@@ -25,79 +35,154 @@ func sync(s):
 		for part in get_child(i).get_children():
 			part.material_override.set_shader_parameter("reach",distance)
 
+# Cut one continuous city into service courts. Each bisector belongs to
+# two neighborhoods. Their setbacks leave narrow service channels.
+func court(anchors: Array, index: int) -> Array:
+	var a: Vector2 = anchors[index]
+	# One coastline, cut only by service channels. Each court stays convex.
+	var cell := [Vector2(-26,-10),Vector2(-25,-21),Vector2(-25,-34),Vector2(-21,-37),
+		Vector2(-10,-38),Vector2(3,-38),Vector2(13,-36),Vector2(18,-32),Vector2(23,-19),
+		Vector2(25,-7),Vector2(22,1),Vector2(16,8),Vector2(12,11),Vector2(5,12),
+		Vector2(-6,12),Vector2(-14,10),Vector2(-19,6),Vector2(-24,1),Vector2(-26,-5)]
+	for j in anchors.size():
+		if j==index: continue
+		var delta: Vector2 = anchors[j]-a
+		var normal := delta.normalized()
+		var limit := delta.length()*0.5-0.14
+		var result := []
+		for k in cell.size():
+			var p: Vector2 = cell[k-1]
+			var q: Vector2 = cell[k]
+			var d := normal.dot(p-a)-limit
+			var e := normal.dot(q-a)-limit
+			if (d<0)!=(e<0): result.append(p.lerp(q,d/(d-e)))
+			if e<0: result.append(q)
+		cell = result
+	return cell
+
+func v(p: Vector2, y: float) -> Vector3:
+	return Vector3(p.x,y,p.y)
+
+func masonry(city, block, anchors, id: int):
+	var center: Vector2 = anchors[id]
+	var shape := court(anchors,id)
+	var top := -3.14 if id<6 else -2.45
+	var foot := top-2.35-0.46*(id%3)
+	var m := Metal.new()
+	var slate := Color("1d3441")
+	var face := Color("163746") if id%2==0 else Color("20343f")
+	var bronze := Color("533c2b")
+	var brass := Color("99733a")
+	var trim := Color("396470") if id%2==0 else Color("714036")
+	var seam := Color("102939")
+	for j in shape.size():
+		var a: Vector2 = shape[j-1]
+		var b: Vector2 = shape[j]
+		# The upper plates leave the lower machinery and its pivots clear.
+		var layers := [[0.73,foot,seam],[0.88,foot+0.44,slate],[0.89,foot+0.54,bronze],
+			[0.93,top-0.76,slate],[0.96,top-0.6,bronze],[1.0,top-0.55,trim],
+			[1.0,top-0.4,trim],[1.0,top-0.34,brass],[1.0,top-0.27,slate],
+			[0.947,top-0.27,face],[0.933,top-0.27,bronze],[0.927,top-0.48,seam],
+			[0.82,top-0.48,seam],[0.805,top-0.29,bronze],[0.771,top-0.21,trim],
+			[0.768,top-0.05,trim],[0.75,top,bronze],[0.723,top,slate],
+			[0.716,top,bronze],[0.0,top,face]]
+		for k in range(1,layers.size()):
+			var l = layers[k-1]
+			var h = layers[k]
+			m.quad(v(center.lerp(a,l[0]),l[1]),v(center.lerp(b,l[0]),l[1]),
+				v(center.lerp(b,h[0]),h[1]),v(center.lerp(a,h[0]),h[1]),h[2])
+		var length := a.distance_to(b)
+		var slots := floori(length/0.69)
+		for idx in slots:
+			var mark := a.lerp(b,(idx+0.5)/slots)
+			var d := center.distance_to(mark)
+			var bar = city.box(block,v(center.lerp(mark,0.868),top-0.31),Vector3(0.13,0.115,d*0.148),"3c454e" if idx%4 else "84633a")
+			bar.rotation.y = atan2(mark.x-center.x,mark.y-center.y)
+		var bays := floori(length/0.88)
+		var angle := atan2(b.x-a.x,b.y-a.y)
+		for k in bays:
+			var p := center.lerp(a.lerp(b,(k+0.5)/bays),0.944)
+			var pier = city.group(block,v(p,foot+0.44))
+			pier.rotation.y = angle
+			var h := top-foot-0.96
+			city.box(pier,Vector3.UP*h*0.5,Vector3(0.36,h,0.26),"243a47")
+			city.box(pier,Vector3.UP*(h-0.16),Vector3(0.43,0.13,0.34),"ba8245")
+			city.box(pier,Vector3.UP*(h*0.44),Vector3(0.375,h*0.57,0.094),"b26d33")
+	m.attach(block,city.metal)
+
+# Sector dials are part of the embankment. Their active segments show
+# spring storage in front and the two banks' installed capacity at the rear.
+func gauge(city, block, origin: Vector3, r: float, start: float, sweep: float, n: int, bank: int):
+	var floor = city.group(block,origin)
+	for j in n:
+		var a := start+sweep*j/n
+		var b := start+sweep*(j+1)/n
+		var angle := (a+b)*0.5
+		var t := Vector3(sin(angle),0,cos(angle))
+		var delta := absf(b-a)
+		var thick := 1.78 if bank else 0.95
+		var y := 0.55 if bank else 0.99
+		var rib = city.group(floor,r*t)
+		rib.rotation.y = angle
+		city.box(rib,Vector3.UP*y*0.5,Vector3((r-0.55)*delta,y,thick),"183448")
+		for side in [-1,1]:
+			var offset: float = side*(thick/2-0.08)
+			city.box(rib,Vector3(0,y,offset),Vector3((r+offset)*delta,0.074,0.15),"ba874e")
+		var width := delta*r
+		city.box(rib,Vector3.UP*(y+0.046),Vector3(width*0.54,0.082,thick*0.51),"244a57")
+		if j%5==0:
+			city.box(rib,Vector3.UP*(y+0.112),Vector3(width*0.33,0.05,thick*0.67),city.GOLD)
+		if not bank:
+			if j%3==0: city.box(rib,Vector3(0,0.49,0.49),Vector3(0.098,0.97,0.14),"c67931")
+			city.box(rib,Vector3.UP*(y+0.162),Vector3(width*0.61,0.041,thick*0.48),city.LIT)
+		if bank and j%6==3:
+			var h := 1.2+2.6*pow(sin(PI*(j+0.5)/n),2)
+			city.drum(rib,Vector3.UP*(y+h/2),0.52,h,"593020" if bank==1 else "1a4855",-1,10)
+			for f in [0.2,0.65,0.97]:
+				city.drum(rib,Vector3.UP*(y+h*f),0.56,0.089,"d59c5a",-1,10)
+			city.drum(rib,Vector3.UP*(y+h+0.22),0.54,0.44,"a65c39" if bank==1 else "1a6772",0.23,10)
+			city.drum(rib,Vector3.UP*(y+h+0.51),0.19,0.14,city.GOLD,-1,10)
+			for side in [-1,1]:
+				city.box(rib,Vector3(0,y+h*0.55,side*0.515),Vector3(0.165,h*0.65,0.078),city.LIT)
+
+# Two vertical dial houses terminate the winding gallery. The light scale
+# reads the same fraction of spring travel as the horizontal inlay.
+func indicator(city,block,side: float):
+	var pier = city.group(block,Vector3(7.78*side,-3.14,7.22))
+	pier.rotation.y = side*0.2
+	city.box(pier,Vector3.UP*0.46,Vector3(2.8,0.92,1.91),"15334a")
+	city.box(pier,Vector3.UP*0.95,Vector3(2.9,0.12,2.01),"bd813c")
+	city.box(pier,Vector3.UP*1.88,Vector3(2.46,1.74,1.58),"1f5060")
+	for x in [-1,1]:
+		city.box(pier,Vector3(x*1.22,2.07,0),Vector3(0.27,2.11,1.77),"804628")
+		city.box(pier,Vector3(x*1.22,2.07,0.892),Vector3(0.087,1.76,0.06),"e5ae58")
+		city.drum(pier,Vector3(x*1.22,3.48,0),0.28,0.71,"286275",0.04,8)
+	var dial = city.group(pier,Vector3(0,2.48,0.69))
+	dial.rotation.x = PI/2-0.34
+	city.drum(dial,Vector3.ZERO,1.2,0.44,"af7438",-1,36)
+	city.drum(dial,Vector3.UP*0.24,1.09,0.04,"142733",-1,36)
+	city.drum(dial,Vector3.UP*0.33,0.2,0.11,"cc9140",-1,12)
+	for i in 13:
+		var a := PI+lerpf(1.98,-1.98,i/12.0)
+		var tick = city.box(dial,city.ring_point(a,0.888,0.28),Vector3(0.092 if i%3 else 0.14,0.035,0.202),city.LIT)
+		tick.rotation.y = a
+	city.box(pier,Vector3.UP*2.97,Vector3(2.65,0.21,1.67),"174757")
+	for i in 5:
+		city.box(pier,Vector3.UP*(3.15+i*0.13),Vector3(2.15-i*0.28,0.13,1.52-i*0.13),"246275" if i%2 else "1b485b")
+	city.drum(pier,Vector3.UP*3.98,0.21,0.49,"e4a34b",0.045,8)
+
 func build(city):
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 84531
 	var anchors := [Vector2.ZERO]
 	for i in range(1,6):
 		var a := District.location(i)
 		anchors.append(Vector2(a.x,a.z))
-	for i in 10:
+	for i in N.NAMES.size():
 		var a := N.center(i)
 		anchors.append(Vector2(a.x,a.z))
-	for i in anchors.size(): city.group(self,Vector3.ZERO).name = "Ward%d"%i
-	for row in range(-29,10):
-		for col in range(-19,19):
-			var p := Vector2((col+0.5*posmod(row,2))*sqrt(3.0),row*1.5)*R
-			var id := 0
-			var near := p.length()
-			var street := INF
-			var south := INF
-			for i in range(1,anchors.size()):
-				var d: float = p.distance_to(anchors[i])
-				if d<near:
-					near = d
-					id = i
-				var other: int = N.PARENT[i-6]+6 if i>=6 else 0
-				var gap := p.distance_to(Geometry2D.get_closest_point_to_segment(p,anchors[i],anchors[other]))
-				if i>=6: street = minf(street,gap)
-				else: south = minf(south,gap)
-			var bank := 5.85+0.92*sin(p.x*0.82+p.y*0.24)+0.65*cos(p.y*0.78)+rng.randf_range(-0.67,0.67)
-			var inner := Vector2((p.x+0.7)/17.4,(p.y+11)/19.3).length()
-			var ridge := Vector2((p.x+9.0)/11.2,(p.y+19.0)/11.8).length()
-			if near>bank and minf(inner,ridge)>1 and minf(south,street)>3.6: continue
-			# The inactive foundation sits below the rising workshop deck.
-			if p.length()<5.6: id = 0
-			var block = get_child(id)
-			var north := id>=6
-			var span := street<1.77
-			var top := -2.31 if north else -3.17
-			var occupied := near<3.26 or south<1.6 or p.length()<7.1
-			for j in range(1,6):
-				if p.distance_to(anchors[j])<3.94: occupied = true
-			if not occupied and not span:
-				top += rng.randf_range(0.07,0.49) if north else rng.randf_range(0.26,1.28)
-			var depth := rng.randf_range(0.65,2.38)+top+3.2
-			var foot := Vector3(p.x,top,p.y)
-			city.drum(block,foot-Vector3.UP*(depth/2+0.12),R*0.69,depth,"193342" if rng.randf()<0.6 else "284355",R*0.994,6)
-			city.drum(block,foot-Vector3.UP*0.06,R*0.99,0.12,"354756" if rng.randf()<0.23 else "2c4352",-1,6)
-			if occupied or span or rng.randf()<0.11: continue
-			city.drum(block,foot+Vector3.UP*0.048,0.755,0.096,"a27547",-1,6)
-			foot.y += 0.096
-			var pad = city.group(block,foot)
-			pad.rotation.y = snappedf(atan2(p.x,p.y+11),PI/6)
-			var h := rng.randf_range(0.95,2.97)+(0.0 if north else 1.42)
-			if p.y>5 and absf(p.x)<7.0: h = minf(h,1.26)
-			var roof: String = ["1c6b74","21516d","913922","a55229","266573"][rng.randi_range(0,4)]
-			var wall: String = ["723828","284358","495056","61382c"][rng.randi_range(0,3)]
-			if rng.randf()<0.27:
-				city.drum(pad,Vector3.UP*h/2,0.52,h,wall,-1,8)
-				city.drum(pad,Vector3.UP*(h-0.27),0.535,0.18,city.LIT,-1,8)
-				city.drum(pad,Vector3.UP*(h*0.33),0.546,0.084,"b78a53",-1,8)
-				city.drum(pad,Vector3.UP*h,0.59,0.13,city.GOLD,-1,8)
-				city.drum(pad,Vector3.UP*(h+0.57),0.62,1.02,roof,0.07,8)
-				city.drum(pad,Vector3.UP*(h+1.18),0.068,0.22,city.GOLD,-1,6)
-			else:
-				city.box(pad,Vector3.UP*h/2,Vector3(0.89,h,0.99),wall)
-				city.box(pad,Vector3.UP*(h-0.52),Vector3(0.94,0.069,1.025),"c18d53")
-				city.box(pad,Vector3.UP*h,Vector3(0.98,0.092,1.08),"c88b44")
-				var peak = city.drum(pad,Vector3.UP*(h+0.34),0.752,0.586,roof,0.23,4)
-				peak.rotation.y = PI/4
-				for sign_x in [-1,1]:
-					city.box(pad,Vector3(sign_x*0.206,h-0.27,0),Vector3(0.14,0.24,1.008),city.LIT)
-					city.box(pad,Vector3(0,h-0.27,sign_x*0.226),Vector3(0.905,0.24,0.14),city.LIT)
-				if h>1.67:
-					city.box(pad,Vector3(0,h+0.76,0),Vector3(0.22,0.31,0.24),wall)
+	for i in anchors.size():
+		var block = city.group(self,Vector3.ZERO)
+		block.name = "Ward%d"%i
+		masonry(city,block,anchors,i)
 	# Foundation ring, below the lowest point of the workshop keel.
 	var foundation := get_child(0)
 	for j in 96:
@@ -110,12 +195,17 @@ func build(city):
 			city.drum(foundation,city.ring_point(angle,4.59,-2.58),0.084,0.10,"eaa84c",-1,8)
 	for ring in [[4.93,-2.84,0.43,"344352"],[4.76,-2.60,0.06,"bd804a"],[4.43,-2.55,0.04,"1b3244"]]:
 		city.drum(foundation,Vector3.UP*ring[1],ring[0],ring[2],ring[3],-1,96)
+	for side in [-1,1]: indicator(city,foundation,side)
+	gauge(city,foundation,Vector3(0,-3.14,0),10.3,-0.685,1.37,41,0)
+	gauge(city,get_child(11),Vector3(-10,-2.45,-30),6.1,PI-0.48,1.33,25,1)
+	gauge(city,get_child(12),Vector3(13.0,-2.45,-24.2),5.55,0.78,1.76,25,2)
 	for ward in get_children():
-		Batch.bake_upright(ward)
+		Batch.bake_upright(ward,city.metal)
 		for part in ward.get_children():
 			var finish := ShaderMaterial.new()
 			finish.shader = preload("res://streets.gdshader")
 			finish.set_shader_parameter("origin",anchors[ward.get_index()])
+			finish.set_shader_parameter("bank",BANKS.find(ward.get_index()))
 			finish.set_shader_parameter("lantern",part.material_override is StandardMaterial3D)
 			part.material_override = finish
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

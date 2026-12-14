@@ -2,6 +2,8 @@ extends Node3D
 ## A second chapter built on the underside of the Meridian arbor.
 ## Equal modules give each chain a 32:16:16:16:16:32 train.
 const N = preload("res://north.gd")
+const Tram = preload("res://tram.gd")
+const Works = preload("res://works.gd")
 const Batch = preload("res://batch.gd")
 const Metal = preload("res://metalwork.gd")
 const UP = Vector3.UP
@@ -54,7 +56,13 @@ func make_site(i: int):
 	var tone: String = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"][i]
 	var bed = city.group(base,Vector3.ZERO)
 	# Only the shaft bearing is round. The masonry continues into the street.
-	city.drum(bed,-UP*0.85,1.9,0.98,"18344a",1.82,16)
+	var tram: Tram
+	if i in Tram.ROUTES:
+		tram = Tram.new()
+		tram.build(city,base,i)
+		city.drum(bed,-UP*0.794,0.24,0.804,"18344a",-1,16)
+	else:
+		city.drum(bed,-UP*0.773,1.83,0.836,"18344a",1.8,16)
 	city.drum(bed,-UP*0.35,1.81,0.04,"a46c39",-1,32)
 	city.drum(bed,-UP*0.23,0.26,0.26,city.GOLD)
 	Batch.bake_upright(bed,city.metal)
@@ -75,53 +83,39 @@ func make_site(i: int):
 		chain.append(pin)
 	var hub := wheel(base,Vector3.ZERO,32,city.BRASS)
 	var tower = city.group(base,Vector3.ZERO)
-	# Place stacks in the widest gaps between actual gear corridors.
-	var exits := [atan2(unit.x,unit.z)]
-	for child in N.PARENT.size():
-		if N.PARENT[child]==i:
-			var v := N.center(child)-N.center(i)
-			exits.append(atan2(v.x,v.z))
-	exits.sort()
-	var angles := []
-	for j in exits.size():
-		var span: float = fposmod(exits[(j+1)%exits.size()]-exits[j],TAU)
-		if exits.size()==1: span = TAU
-		if span>1.43: angles.append(exits[j]+span/2)
-		if span>3.7: angles.append(exits[j]+span/2-1.05)
-	for j in angles.size():
-		var a: float = angles[j]
-		var foot: Vector3 = city.ring_point(a,2.36)
-		city.drum(tower,foot-UP*0.34,0.58,0.68,"24394a",-1,8)
-		var post = city.group(tower,foot)
-		post.rotation.y = a
-		var h := 1.08+0.53*((j+i)%4)
-		city.drum(post,UP*h/2,0.48,h,"274359" if i%2 else "674135",-1,8)
-		city.drum(post,UP*h,0.55,0.14,city.GOLD,-1,8)
-		if i in [1,3,5,7]:
-			# Furnace stacks and copper vent collars along the west drive.
-			city.drum(post,UP*(h+0.23),0.53,0.34,tone,0.32,8)
-			city.drum(post,UP*(h+0.62),0.32,0.46,"733423",0.24,8)
-			city.drum(post,UP*(h+0.89),0.32,0.09,city.GOLD,-1,8)
-			city.drum(post,UP*(h+0.94),0.22,0.024,city.LIT,-1,8)
-		else:
-			city.drum(post,UP*(h+0.44),0.58,0.76,tone,0.08,8)
-			city.drum(post,UP*(h+0.92),0.06,0.25,city.GOLD,-1,6)
-		for band in [0.09,0.33,0.87]:
-			city.drum(post,UP*h*band,0.50,0.052,city.GOLD,-1,8)
-		for k in 4:
-			var w = city.box(post,city.ring_point(k*PI/2+PI/8,0.447,h*0.62),Vector3(0.15,0.43,0.04),city.LIT)
-			w.rotation.y = k*PI/2+PI/8
-	Batch.bake_upright(tower)
-	tower.position.y = -0.36
+	var works: Works
+	if i>0:
+		works = Works.new()
+		works.build(self,base,i)
+	# A keyed lantern surrounds the moving shaft. An open cage
+	# leaves the toothed rim visible and the inspection ports open.
+	var height: float = [3.16,2.76,3.78,4.71,4.94,3.55,3.34,2.43,2.46,6.74][i]
+	var sides := 8 if i%2 else 12
+	var shell := Metal.new(true)
+	var casing := Color("194859") if i%2==0 else Color("70331f")
+	var edge := Color("ca8e4d")
+	var r := 0.87 if i in [7,8] else (1.22 if i==9 else 1.05)
+	shell.ring(0.24,r,0.54,0.12,edge,sides)
+	shell.ring(0.42,r*0.92,0.76,0.34,casing,sides)
+	shell.ring(0.24,r+0.05,height-0.61,0.16,edge,sides)
+	shell.ring(0.41,r,height-0.47,0.12,Color(tone),sides)
+	for j in sides:
+		var a := TAU*j/sides
+		shell.bar(a,r-0.21,r,0.16,(height+0.24)/2,height-1.58,casing)
+		shell.bar(a,r-0.06,r+0.045,0.067,(height+0.24)/2,height-1.58,edge)
+	if height>4.0:
+		shell.ring(0.72,r+0.034,height*0.62,0.135,edge,sides)
+		shell.ring(0.72,r,height*0.62-0.21,0.275,Color(tone),sides)
+	shell.attach(tower,city.metal)
 	var spindle = city.group(base,Vector3.ZERO)
 	var drum := Metal.new(true)
-	drum.ring(0,0.24,1.44,2.88,city.COPPER,16)
+	drum.ring(0,0.24,(height-0.28)/2,height-0.28,city.COPPER,16)
 	for j in 4:
-		drum.ring(0.24,0.35,0.52+j*0.7,0.11,city.BRASS,16,Metal.SHAFT)
-	drum.ring(0,1.22,2.96,0.16,city.BRASS,32)
-	drum.ring(0,1.12,3.1,0.12,Color(tone),32)
+		drum.ring(0.24,0.35,0.43+j*(height-1.48)/3,0.11,city.BRASS,16,Metal.SHAFT)
+	drum.ring(0,1.22,height-0.20,0.16,city.BRASS,32)
+	drum.ring(0,1.12,height-0.06,0.12,Color(tone),32)
 	drum.attach(spindle,city.metal)
-	var beacon = city.group(base,UP*3.16)
+	var beacon = city.group(base,UP*height)
 	var crown := Metal.new(true)
 	var rays := 6+2*(i%4)
 	crown.ring(0,0.24,0.35,0.7,city.BRASS,12)
@@ -158,7 +152,7 @@ func make_site(i: int):
 			ring.rotation = Vector3(PI/2,j*PI/3,0)
 	crown.attach(beacon,city.metal)
 	Batch.bake_upright(beacon,city.metal)
-	sites.append({"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
+	sites.append({"height":height,"tram":tram,"works":works,"phase":0.0,"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
 
 func rise(part: Node3D, t: float):
 	part.visible = t>0
@@ -172,7 +166,7 @@ func sync(s):
 		var site: Dictionary = sites[i]
 		var parent: int = N.PARENT[i]
 		var build: float = s.north[i]+N.fraction(s,i)
-		var angle := source.rotation.y if parent<0 else float(sites[parent].hub.rotation.y)
+		var angle: float = s.shafts[4] if parent<0 else sites[parent].phase
 		var dir := N.center(i)-N.center(parent)
 		var bearing := atan2(dir.x,dir.z)
 		site.link.visible = build>0
@@ -185,10 +179,17 @@ func sync(s):
 			var part: Node3D = site.hub if k==4 else site.chain[k]
 			part.rotation.y = fmod(angle,TAU)
 			rise(part,smoothstep(0.2+k*0.16,0.36+k*0.16,build))
+		site.phase = angle
+		if site.tram: site.tram.sync(angle,smoothstep(2,3,build))
+		if site.works:
+			site.works.sync(city,angle,smoothstep(1,2,build))
+			var lod := 0 if detail and i==selected else 1
+			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		rise(site.tower,smoothstep(1,2,build))
 		rise(site.spindle,smoothstep(1,2,build))
 		rise(site.beacon,smoothstep(2,3,build))
 		site.spindle.rotation.y = site.hub.rotation.y
+		site.tower.rotation.y = site.hub.rotation.y
 		site.beacon.rotation.y = site.hub.rotation.y
 
 func point(game, i: int) -> Vector2:
@@ -196,7 +197,7 @@ func point(game, i: int) -> Vector2:
 
 func grip_point(game, i: int) -> Vector2:
 	if i<0: return point(game,i)
-	var height: float = [0.0,0.0,3.16,4.3][game.state.north[i]]
+	var height: float = [0.0,0.0,sites[i].height,sites[i].height+1.14][game.state.north[i]]
 	return game.screen_point(N.center(i)+UP*height)
 
 func available(s) -> int:
@@ -213,15 +214,17 @@ func frame(game, close: bool):
 	if close:
 		pos = N.center(selected)+UP*2.0
 		if not game.state.north[selected]: pos = pos.lerp(N.center(N.PARENT[selected])+UP*2.0,0.5)
+		elif selected>0: pos += sites[selected].works.root.position*0.43
 	game.stop_flight()
 	game.flight = game.create_tween().set_parallel()
 	game.flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	game.flight.tween_property(game,"focus",pos,0.78)
-	var tilt := 0.78
+	var first_link: bool = game.state.complete(5) and not game.state.north[0]
+	var tilt := 0.925 if first_link else 0.705
 	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",0.0,0.78)
-	game.flight.tween_property(game,"zoom",19.0 if close else 56.0,0.78)
+	game.flight.tween_property(game,"zoom",19.0 if close else (61.0 if first_link else 56.0),0.78)
 
 func enter(game):
 	browsing = true
@@ -266,6 +269,9 @@ func site_at(game, p: Vector2) -> int:
 		var a := point(game,i)
 		var b: Vector2 = game.screen_point(N.center(i)+UP*(game.state.north[i]*1.6))
 		var d: float = p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b) if a!=b else a)
+		var hall = sites[i].works
+		if hall and (game.state.north[i]>=1 or not game.state.complete(5)):
+			d = minf(d,p.distance_to(game.screen_point(hall.root.global_position+UP)))
 		if d<nearest:
 			nearest = d
 			best = i
@@ -406,8 +412,9 @@ func overlay(h):
 			var bright := N.ready(s,i)
 			var color: Color = h.MINT if bright else (h.GOLD if s.north[i]==3 else h.FAINT)
 			if not detail and (bright or hovered==i):
-				h.panel(p.x-56,y,112,25,h.INK,h.EDGE,10)
-				h.label(p.x-56,y+18,N.NAMES[i],15,color,false,112)
+				var tag := p.x-92 if i==0 else p.x
+				h.panel(tag-56,y,112,25,h.INK,h.EDGE,10)
+				h.label(tag-56,y+18,N.NAMES[i],15,color,false,112)
 			if live==i and (s.north[i]>0 or s.north_left>0):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
 			if live<0 and bright:
@@ -459,7 +466,7 @@ func overlay(h):
 		if N.ready(s,i):
 			var cost := N.price(s,i)
 			goal = "%s   •   %s   •   %s brass   •   %.0f N·m"%[N.NAMES[i],N.STAGES[level],h.amount(cost),N.force(s,i)]
-			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the tower","Pull the center upward to raise the beacon"][level]
+			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the workshop","Pull the center upward to raise the beacon"][level]
 			if live>=0 and s.north_left==0:
 				help = "Saving %s more brass   •   Starts automatically"%h.amount(cost-s.brass)
 			elif live>=0:
@@ -485,14 +492,21 @@ func overlay(h):
 		else:
 			goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
 			help = "Light every other beacon first" if i==9 else "Restore "+N.NAMES[N.PARENT[i]]+" first"
-			if level==3: help = "Beacon lit   •   Return to the kingdom to choose the next connection"
+			if level==3:
+				help = "Beacon lit   •   Return to the kingdom to choose the next connection"
+				if i>0:
+					var rpm_tool: float = rpm*N.tool_ratio(i)
+					var action := "%.1f press cycles/min"%rpm_tool
+					if N.PLAN[i][2]=="mint": action = "%.1f blanks/min"%(rpm_tool*N.PLAN[i][3])
+					if i==9: action = "Polar orrery"
+					help = "32 → %d teeth   •   %.1f rpm   •   %s"%[N.PLAN[i][1],rpm_tool,action]
 	if not open and (detail or site_at(game,h.mouse)>=0):
 		goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
 	if h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
 		goal = "Governor   •   Automatic shifts at load changes"
 		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
-	if s.north[9]==3:
+	if s.north[9]==3 and not detail and site_at(game,h.mouse)<0:
 		goal = "Northreach restored   •   Ten beacons lit"
 		help = "The polar sky is awake   •   Clockhaven keeps running"
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)

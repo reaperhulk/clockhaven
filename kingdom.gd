@@ -634,10 +634,10 @@ func multiplier(after := 0) -> float:
 	var trade: int = projects[3]+int(after==4)
 	var solar: int = projects[4]+int(after==5)
 	var guilds := (1.0+tide*0.12)*(1.0+trade*0.35)*(1.0+solar*0.5)
-	var output := pow(1.25,North.bonus(self,2)) if north[0]==3 else 1.0
+	var output := North.trade(self) if north[0]==3 else 1.0
 	return output*permanent()*(1.0+0.15*(projects[0]+projects[1]+int(after==1 or after==2)))*guilds
 
-# Yield per full output turn is independent of the current gear and load.
+# Trade in Northreach also counts the turns delivered to its coin tables.
 func yield_bonus(region: int) -> float:
 	return 100.0*(multiplier(region)/multiplier()-1.0)
 
@@ -759,6 +759,7 @@ func recovery(view: int) -> Recovery:
 
 func drag() -> float:
 	var extra := 0.0
+	if north[0]==3: extra += North.line_drag(self)*gearing(couplings[4])**2
 	if north_left>0: extra += 3.0*gearing(couplings[4])**2
 	for id in jobs:
 		var resistance := damping(jobs[id].drag)

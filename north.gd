@@ -5,10 +5,18 @@ const NAMES = ["Dawn Gate","Forge","Mint","Foundry","Exchange","Quarry","Harbor"
 const PARENT = [-1,0,0,1,2,1,2,3,4,0]
 # Each street can turn freely at its arbor. Its pitch length stays fixed.
 const BEARINGS = [-166,-104,86,-24,54,-147,149,-29,20,164]
+# Direction, teeth, function and number of tool stations.
+const PLAN = [
+	[], [-85,40,"press",2], [-20,32,"mint",6],
+	[-115,40,"press",3], [104,32,"mint",8],
+	[-68,48,"press",4], [-117,40,"mint",5],
+	[64,40,"press",2], [91,40,"mint",9], [-105,56,"orrery",12]
+]
+
 const SOURCE = Vector3(0,-1.25,-12.64)
 const STEP = 9.6
 const STAGES = ["Link","Tower","Beacon"]
-const BONUSES = ["Open both paths","+4 N·m","+25% brass","+4 N·m · Auto Reduction","+25% brass · Auto Overdrive","+4 N·m","+25% brass","+4 N·m","+25% brass","Light the polar sky"]
+const BONUSES = ["Open both paths","+4 N·m","+25% base trade","+4 N·m · Auto Reduction","+25% base trade · Auto Overdrive","+4 N·m","+25% base trade","+4 N·m","+25% base trade","Light the polar sky"]
 const WORK = [18.0,24.0,22.0]
 const COST = [22000,35000,44000]
 
@@ -75,12 +83,13 @@ static func govern(s):
 	var best := old
 	var top := -1.0
 	var motor: float = s.stall_torque()
-	var base: float = s.drag()-3*s.gearing(old)**2
+	var load := line_drag(s) + 3.0
+	var base: float = s.drag()-load*s.gearing(old)**2
 	for slot in [old,3-old]:
 		var g: float = s.gearing(slot)
 		var r: float = s.ratio(s.drive)
 		var available: float = motor-force(s,s.north_site)*g*r
-		var speed: float = g*r*maxf(0,available)/(motor/s.FREE_SPEED+(base+3*g*g)*r*r)
+		var speed: float = g*r*maxf(0,available)/(motor/s.FREE_SPEED+(base+load*g*g)*r*r)
 		if speed>top:
 			top = speed
 			best = slot
@@ -91,3 +100,21 @@ static func bonus(s, first: int) -> int:
 	for i in range(first,9,2):
 		if s.north[i]==3: count += 1
 	return count
+
+# Bearing friction and the working heads are downstream of Meridian.
+# The same tooth count drives the artwork, inspection panel and load.
+static func tool_ratio(i: int) -> float:
+	return 32.0/PLAN[i][1]
+
+static func line_drag(s) -> float:
+	var total := 0.0
+	for i in range(1,PLAN.size()):
+		if s.north[i]>=2:
+			total += (0.045+0.011*PLAN[i][3])*tool_ratio(i)**2
+	return total
+
+# Each station produces a fixed fraction of its normal output per pass.
+# Calibrate the existing 25% district yield at the reduced shaft speed.
+static func trade(s) -> float:
+	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
+	return 1.0+(pow(1.25,bonus(s,2))-1.0)*weight

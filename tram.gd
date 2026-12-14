@@ -1,0 +1,111 @@
+extends RefCounted
+## Equal sheaves. The first shares its key with the hub, the second drives
+## a remote dispatch tower. Travel is arc length, including both bends.
+const N = preload("res://north.gd")
+const B = preload("res://batch.gd")
+const UP = Vector3.UP
+const R = 0.95
+const GOLD = "dc9740"
+const INK = "152b42"
+const EDGE = "f8cd76"
+const RED = "943725"
+const SEA = "166478"
+const ROUTES = {3:Vector2(-5.8,-12.6),4:Vector2(5.4,-12.3),
+	7:Vector2(-20.8,0.6),8:Vector2(17.6,2.16)}
+var root: Node3D
+var fixed: Node3D
+var driver: Node3D
+var follower: Node3D
+var loads := []
+var span: float
+var length: float
+var angle: float
+var town: int
+
+func build(c,base,id: int):
+	town = id
+	var p: Vector2 = ROUTES[id]
+	var line := Vector3(p.x,N.SOURCE.y,p.y)-N.center(id)
+	angle = atan2(line.x,line.z)
+	span = line.length()
+	length = span*2+TAU*R
+	root = c.group(base,-UP*0.683)
+	root.rotation.y = angle
+	fixed = c.group(root,Vector3.ZERO)
+	driver = c.group(root,Vector3.ZERO)
+	follower = c.group(root,Vector3.BACK*span)
+	var color := RED if id%2 else SEA
+	for rotor in [driver,follower]:
+		c.drum(rotor,UP*0.05,R-0.046,0.18,INK,-1,36)
+		c.drum(rotor,-UP*0.055,R+0.075,0.03,GOLD,-1,36)
+		for j in 8:
+			var spoke = c.box(rotor,c.ring_point(j*PI/4,0.48,0.16),Vector3(0.067,0.04,0.67),GOLD)
+			spoke.rotation.y = j*PI/4
+		c.drum(rotor,UP*0.24,0.15,0.32,GOLD,-1,12)
+	for side in [-1,1]:
+		c.box(fixed,Vector3(side*R,0,span/2),Vector3(0.094,0.16,span),GOLD)
+		c.box(fixed,Vector3(side*R,-0.16,span/2),Vector3(0.32,0.15,span),INK)
+		for j in floori(span):
+			c.box(fixed,Vector3(side*R,-0.35,j+0.5),Vector3(0.16,0.28,0.22),"925a35")
+	for end in 2:
+		for j in 24:
+			var a := (j+0.5)*PI/24-PI/2+(1-end)*PI
+			var seg = c.box(fixed,c.ring_point(a,R,0)+Vector3.BACK*span*end,Vector3(0.129,0.16,0.094),GOLD)
+			seg.rotation.y = a
+	# The terminal arcade straddles the moving cable and carries its dial.
+	var hall = c.group(fixed,Vector3.BACK*span)
+	var height := 4.05 if id<7 else 2.18
+	c.drum(hall,-UP*0.341,1.99,0.33,INK,-1,12)
+	c.drum(hall,-UP*0.161,1.91,0.03,GOLD,-1,12)
+	for j in 6:
+		var a := (j-2.5)*PI/4.8
+		var pier = c.group(hall,c.ring_point(a,1.59,-0.145))
+		pier.rotation.y = a
+		c.box(pier,UP*height/2,Vector3(0.34,height,0.33),color)
+		for y in [0.16,height-0.25]:
+			c.box(pier,UP*y,Vector3(0.46,0.19,0.45),GOLD)
+		c.box(pier,UP*(height*0.53),Vector3(0.12,height*0.56,0.35),EDGE)
+	var gallery := preload("res://metalwork.gd").new()
+	gallery.ring(1.29,1.88,height-0.08,0.17,c.BRASS,32)
+	gallery.ring(1.34,1.82,height+0.11,0.21,Color(color),32)
+	gallery.ring(1.27,1.87,height+0.26,0.09,c.BRASS,32)
+	gallery.attach(hall,c.metal)
+	c.drum(follower,UP*height*0.5,0.127,height,EDGE,-1,12)
+	for y in [0.77,height-0.64,height+0.36]:
+		c.drum(follower,UP*y,0.40,0.13,GOLD,-1,12)
+	c.drum(follower,UP*(height+0.52),1.15,0.20,INK,-1,24)
+	c.drum(follower,UP*(height+0.67),1.14,0.10,GOLD,-1,24)
+	c.drum(follower,UP*(height+0.82),1.09,0.20,color,0.40,12)
+	for j in 6:
+		c.drum(follower,c.ring_point(j*TAU/6,0.8,height+0.91),0.093,0.14,c.LIT,-1,8)
+	c.drum(follower,UP*(height+1.39),0.33,1.03,EDGE,0.025,8)
+	B.bake_upright(fixed,c.metal)
+	B.bake_upright(driver)
+	B.bake_upright(follower)
+	for j in 8:
+		var cart = c.group(root,Vector3.ZERO)
+		c.box(cart,UP*0.121,Vector3(0.31,0.08,0.57),color)
+		c.box(cart,UP*0.215,Vector3(0.235,0.11,0.42),EDGE)
+		B.bake_upright(cart)
+		loads.append(cart)
+
+func sample(d: float) -> Vector3:
+	if d<span: return Vector3(-R,0,d)
+	d -= span
+	if d<PI*R: return Vector3(-R*cos(d/R),0,span+R*sin(d/R))
+	d -= PI*R
+	if d<span: return Vector3(R,0,span-d)
+	d -= span
+	return Vector3(R*cos(d/R),0,-R*sin(d/R))
+
+func sync(phase: float,t: float):
+	root.visible = t>0
+	if not root.visible: return
+	root.scale.y = maxf(0.001,t)
+	driver.rotation.y = fmod(phase-angle,TAU)
+	follower.rotation.y = driver.rotation.y
+	for j in loads.size():
+		var d := fposmod((phase-angle)*R+length*j/loads.size(),length)
+		loads[j].position = sample(d)
+		var path: Vector3 = sample(fposmod(d+0.001,length))-loads[j].position
+		loads[j].rotation.y = atan2(path.x,path.z)
