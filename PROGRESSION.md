@@ -47,6 +47,12 @@ The first Brassworks and Skyport shafts reach the socket at 16%. At half price a
 
 Across 27 hand-only simulations, the average longest pause on Brassworks fell from 19.08 to 14.83 seconds. The player reached the ring in all 27 runs. On Skyport the player reached it before payment in 13 runs and the average longest pause fell from 14.18 to 13.07 seconds across all 27. Mean time to the Eternal Sun changed from 803.56 to 802.78 seconds. These timings include a one-second response delay.
 
+## Back-driving the Brassworks
+
+Level two introduces the gold wheel as a follower. For levels three through five, half funding and a seated input unlock the gold wheel as a second grip. One counterclockwise radian on its 20 teeth drives 1.25 clockwise radians on the 16-tooth input. The new pair stops at 32%. The old pairs stay on the motor. When payment engages the new pair, its angular offset and the start of wall travel both reflect the work already done.
+
+Across the nine hand-only Trade simulations, mean longest pauses dropped from 7 to 5.5 seconds at level three, from 10 to 7.58 at level four and from 23.25 to 14.25 at level five. The simulated player waits one second to react and turns the gold wheel at two radians per second. The other two routes skip those upgrades.
+
 ## When to offer the Zodiac dial
 
 The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At the cost of the preceding project, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.

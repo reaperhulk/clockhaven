@@ -1113,9 +1113,11 @@ func socket_guide(s, id: int):
 	for j in 33:
 		var a: float = start+sweep*j/32.0
 		arc.append(c+Vector2(cos(a),sin(a)*game.view_sine)*r)
+	draw_turn(arc,GOLD if powered and game.pushing_roof and game.roof_help_time>0 else MINT)
+
+func draw_turn(arc: PackedVector2Array, tint: Color):
 	if arc[0].distance_to(arc[-1])<3: return
 	draw_polyline(arc,INK,8,true)
-	var tint := GOLD if powered and game.pushing_roof and game.roof_help_time>0 else MINT
 	draw_polyline(arc,tint,4,true)
 	var tip := arc[-1]
 	var back := (arc[-3]-tip).normalized()*14
@@ -1408,6 +1410,11 @@ func world():
 			if id==2 and s.levels[2]: part = "copper wheel"
 			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
 			if id==1 and s.levels[1]: help = "Lift %d%%   •   Turn copper clockwise   •   16 → 20 teeth" % hand_percent(id)
+		elif game.follower_grip(id):
+			goal = "Brassworks   •   %d%%   •   %d / %d brass" % [hand_percent(id),floori(s.brass),s.cost(id)]
+			if s.follower_ready(): help = "Turn gold counterclockwise to 32%   •   20 → 16 teeth"
+			elif hand_percent(id)>=32: help = "Gears set   •   Power starts when funded"
+			else: help = "Copper seated   •   Gold unlocks at %d brass" % ceili(s.cost(id)*0.5)
 		elif game.open_bearing(id):
 			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
 			elif s.brass<s.cost(id)*0.5: help = "Shaft seated   •   Outer ring unlocks at %d brass" % (s.cost(id)/2)
@@ -1417,7 +1424,7 @@ func world():
 			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-		if (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
+		if (game.follower_grip(id) and hand_percent(id)<32) or (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
 			draw_rect(Rect2(630,766,4,9),MINT)
 	if not game.pushing_roof and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
@@ -1957,22 +1964,31 @@ func _draw():
 		if game.band_ready():
 			var center: Vector2 = game.band_center()
 			var id: int = game.band_site()
-			var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]
-			var angle: float = PI/2+game.yaw-ring.rotation.y
-			var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
-			draw_circle(grip,10,INK,false,5,true)
-			draw_circle(grip,10,MINT,false,2,true)
-			if id==3: clockwise_arrow(center,game.band_radius(),angle)
-			else:
-				var stop: float = PI/2+game.yaw+s.seat_limit(id)*(s.BEARING_STOP/s.SEAT_LIMIT-1)
+			if game.follower_grip(id):
 				var arc := PackedVector2Array()
-				for j in 17:
-					var a := lerpf(angle,stop,j/16.0)
+				var stop: float = game.follower_stop_angle()
+				var travel: float = s.follower_remaining()
+				for j in 33:
+					var a := stop+travel*(1.0-j/32.0)
 					arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
-				if grip.distance_to(arc[-1])>15:
-					draw_polyline(arc,MINT,2,true)
-					draw_circle(arc[-1],6,INK)
-					draw_circle(arc[-1],6,GOLD,false,2,true)
+				draw_turn(arc,MINT)
+			else:
+				var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]
+				var angle: float = PI/2+game.yaw-ring.rotation.y
+				var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
+				draw_circle(grip,10,INK,false,5,true)
+				draw_circle(grip,10,MINT,false,2,true)
+				if id==3: clockwise_arrow(center,game.band_radius(),angle)
+				else:
+					var stop: float = PI/2+game.yaw+s.seat_limit(id)*(s.BEARING_STOP/s.SEAT_LIMIT-1)
+					var arc := PackedVector2Array()
+					for j in 17:
+						var a := lerpf(angle,stop,j/16.0)
+						arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
+					if grip.distance_to(arc[-1])>15:
+						draw_polyline(arc,MINT,2,true)
+						draw_circle(arc[-1],6,INK)
+						draw_circle(arc[-1],6,GOLD,false,2,true)
 		if game.can_haul():
 			var grip: Vector2 = game.yoke_point(game.yoke_height())
 			var stop: Vector2 = game.yoke_point(1)

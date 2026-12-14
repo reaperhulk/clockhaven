@@ -252,11 +252,146 @@ func opening():
 	assert(absf(time-87.5)<1.0)
 	game.act("home")
 
+func gold_mark(advance := 0.0) -> Vector2:
+	var wheel: Node3D = game.follower_wheel()
+	return game.screen_point(wheel.to_global(Vector3(0,0.575*0.21*1.13,0.575*0.67).rotated(Vector3.UP,advance)))
+
+func gold_test(level: int):
+	site = 1
+	game.state = State.new()
+	var s = game.state
+	s.muted = true
+	s.levels = [3,level,0,0]
+	if level==3: s.suns = 2
+	game.island.populate(s)
+	game.act("home")
+	settle()
+	game._process(0.3)
+	game.automatic = false
+	game.yaw = [0,0,0.0,0.7,-0.45][level]
+	game.update_camera()
+	drag(game.bench_source(),game.mount_point(1))
+	assert(s.workshop_order==1)
+	var half := ceili(s.cost(1)*0.5)
+	s.brass = half
+	assert(not s.follower_ready() and s.turn_follower(1)==0)
+	s.seat(1,s.seat_limit(1))
+	s.brass = half-0.01
+	assert(not s.follower_ready())
+	s.brass = half
+	game._process(0)
+	assert(game.band_ready() and s.turn_follower(-1)==0 and s.turn_follower(NAN)==0)
+	await photo("gold-"+str(level))
+	var handle: Vector2 = game.band_center()+Vector2.from_angle(game.follower_stop_angle()+s.follower_remaining())*Vector2(1,game.view_sine)*game.band_radius()
+	assert(game.hud.target(handle)=="band")
+	var point := gold_mark()
+	assert(game.hud.target(point)=="band")
+	button(point,true)
+	assert(game.turning_band and game.seating==1)
+	var start: float = s.seated[1]
+	# Project an absolute arc from the initial pose, independent of
+	# wheel motion. Never feed last frame's rounding back into input.
+	var pose: Transform3D = game.follower_wheel().global_transform
+	for i in 8:
+		game._process(1.0/60)
+		point = game.screen_point(pose*Vector3(0,0.575*0.21*1.13,0.575*0.67).rotated(Vector3.UP,0.05*(i+1)))
+		move(point)
+		assert(gold_mark().distance_to(point)<0.01)
+		assert(absf(s.seated[1]-start-(i+1)*0.05*20/16)<0.00001)
+		check_stack(level,true)
+	var held: float = s.seated[1]
+	move(gold_mark(-0.2))
+	move(point)
+	assert(absf(s.seated[1]-held)<0.00001)
+	held = s.seated[1]
+	button(point,false)
+	game.uncouple()
+	assert(not s.follower_ready() and s.seated[1]==held)
+	assert(s.plan_workshop(1))
+	game._process(0)
+	button(gold_mark(),true)
+	assert(game.turning_band)
+	if level==4:
+		for i in 40:
+			game._process(1.0/60)
+			move(gold_mark(0.05))
+			if not s.follower_ready(): break
+		assert(is_equal_approx(s.seated[1],s.WORK[1][0]*s.FOLLOWER_STOP))
+		await photo("gold-stop")
+	var before: float = s.seated[1]
+	point = gold_mark()
+	s.brass = s.cost(1)-0.00001
+	game._process(0.001)
+	assert(s.jobs.has(1) and not game.turning_band and not game.pushing_roof and game.seating==-1)
+	assert(gold_mark().distance_to(point)<0.2)
+	assert(absf(lead()-before)<0.004 and is_equal_approx(s.roof_share(1)*s.jobs[1].angle,before))
+	button(point,false)
+	check_stack(level,false)
+	game._process(30)
+	assert(s.levels[1]==level+1)
+	game.automatic = true
+
+func record_gold():
+	var capture := DisplayServer.get_name()!="headless"
+	if capture: assert(output and DirAccess.make_dir_recursive_absolute(output)==OK)
+	var cursor = preload("res://tests/pointer.gd").new()
+	game.hud.add_child(cursor)
+	site = 1
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,0,0]
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.automatic = false
+	game.pitch = 0.82
+	game.zoom = 7.5
+	game.focus = Vector3(1.7,1.9,0.96)
+	game.yaw = 0
+	game.update_camera()
+	s.brass = s.cost(1)-s.rate()*4.3
+	var src: Vector2 = game.screen_point(game.bench_source())
+	var dest: Vector2 = game.screen_point(game.mount_point(1))
+	var stop: float = game.follower_stop_angle()
+	var travel: float = (s.FOLLOWER_STOP/s.SEAT_LIMIT-1)*s.seat_limit(1)*s.FOLLOWER_RATIO
+	var peak_error := 0.0
+	for i in 144:
+		var p := src.lerp(dest,smoothstep(2,15,i))
+		if i>15: p = dest.lerp(grip(0),smoothstep(15,23,i))
+		if i>=23: p = grip(s.seat_limit(1)*smoothstep(23,48,i))
+		if i>49 and i<=90:
+			var a := stop+travel*(1.0-smoothstep(64,90,i))
+			var target: Vector2 = game.band_center()+Vector2.from_angle(a)*Vector2(1,game.view_sine)*game.band_radius()
+			p = p.lerp(target,smoothstep(49,63,i))
+		if i>=91: p = cursor.position.lerp(Vector2(1160,620),smoothstep(91,109,i))
+		if i in [2,23,64]: button(p,true)
+		var down := i in range(2,16) or i in range(23,50) or i in range(64,92)
+		if down: move(p)
+		if i in [15,49,91]: button(p,false)
+		game._process(1.0/24)
+		if i==49: assert(s.follower_ready())
+		if i in range(64,91):
+			var expected: float = s.seat_limit(1)+travel*smoothstep(64,90,i)/s.FOLLOWER_RATIO
+			peak_error = maxf(peak_error,absf(expected-s.seated[1]))
+			assert(peak_error<0.0001)
+		if i>=15: check_stack(2,not s.jobs.has(1))
+		if not capture: continue
+		cursor.show_at(p,down)
+		game.hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),0.98)==OK)
+	assert(s.jobs.has(1) and is_equal_approx(s.roof_share(1),s.FOLLOWER_STOP))
+	print("PASS: 144 frames, gold wheel input peak error ",peak_error," rad")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	if "--record-gold" in OS.get_cmdline_user_args():
+		await record_gold()
+		quit()
+		return
 	if "--record-roof" in OS.get_cmdline_user_args():
 		await record()
 		quit()
@@ -272,7 +407,8 @@ func run():
 				stroke(level,hz,hz/30)
 			stroke(level,120,1)
 			stop(level)
+	for level in range(2,5): await gold_test(level)
 	print("Roof stroke peak deviation ",peak," rad")
 	assert(peak<0.00002 and trials==32)
-	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff and gear phase")
+	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff, gear phase and three gold wheel back-drives")
 	quit()

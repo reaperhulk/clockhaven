@@ -43,8 +43,26 @@ var works_offsets := [0.0,0.0,0.0,0.0]
 var mill_offsets := [0.0,0.0,0.0,0.0]
 var seated := [0.0,0.0,0.0,0.0]
 var feed_phase := [0.0,0.0,0.0,0.0]
+# Screen projection and accumulated pointer angles lose a few microradians.
+# A stroke ending on the guide must reach the same stop as an overshoot.
+const STOP_EPSILON := 0.00002
 const SEAT_LIMIT := 0.16
 const BEARING_STOP := 0.22
+const WORKS_TEETH := Vector2i(16,20)
+const FOLLOWER_RATIO := float(WORKS_TEETH.x)/WORKS_TEETH.y
+const FOLLOWER_STOP := 0.32
+
+# The upper pair is free until payment. The gold wheel back-drives
+# the copper input. Store all hand travel in input radians.
+func follower_ready() -> bool:
+	return workshop_order==1 and levels[1]>=2 and brass>=ceili(cost(1)*0.5) and seated[1]>=seat_limit(1) and follower_remaining()>1e-8
+
+func follower_remaining() -> float:
+	return maxf(0,WORK[1][0]*work_factor()*FOLLOWER_STOP-seated[1])*FOLLOWER_RATIO
+
+func turn_follower(radians: float) -> float:
+	if not follower_ready() or not is_finite(radians) or radians<=0: return 0
+	return _advance_socket(1,radians/FOLLOWER_RATIO,FOLLOWER_STOP)
 
 # After the feed reaches the socket lip a locking ring drives the same
 # spindle down into its well. The second grip costs no extra brass.
@@ -54,9 +72,7 @@ func bearing_ready(id: int) -> bool:
 
 func turn_bearing(id: int, radians: float) -> float:
 	if not bearing_ready(id) or not is_finite(radians) or radians<=0: return 0
-	var travel := minf(radians,WORK[id][0]*work_factor()*BEARING_STOP-seated[id])
-	seated[id] += travel
-	return travel
+	return _advance_socket(id,radians,BEARING_STOP)
 
 func planned_job() -> int:
 	return order+3 if order else workshop_order
@@ -84,8 +100,12 @@ func can_seat(id: int) -> bool:
 
 func seat(id: int, radians: float) -> float:
 	if not can_seat(id) or not is_finite(radians) or radians<=0: return 0
+	return _advance_socket(id,radians,SEAT_LIMIT)
+
+func _advance_socket(id: int, radians: float, fraction: float) -> float:
 	var prev: float = seated[id]
-	seated[id] = minf(seat_limit(id),prev+radians)
+	var stop: float = WORK[id][0]*work_factor()*fraction
+	seated[id] = stop if prev+radians>=stop-STOP_EPSILON else prev+radians
 	return seated[id]-prev
 
 
@@ -1213,6 +1233,8 @@ func buy(i: int, hand_fitted := false) -> bool:
 		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = hand_fitted or workshop_order==i or seated[i]>0
 		if i in [0,1,2] and levels[i]: jobs[i].roof_hand = seated[i]
+		if i==1 and levels[1] and seated[i]>seat_limit(i):
+			jobs[i].wall_start = seated[i]/jobs[i].angle
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0
 	if workshop_order==i: cancel_order()

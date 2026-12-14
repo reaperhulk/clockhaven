@@ -1185,8 +1185,9 @@ var spindle_axle: Node3D
 var mill_wheels := []
 
 # Brassworks has two parallel shafts with pitch radii in a 16:20 ratio.
-const WORKS_PITCH := 0.46/16
-const WORKS_DISTANCE := WORKS_PITCH*(16+20)
+const WORKS_TEETH = Transmission.WORKS_TEETH
+const WORKS_PITCH := 0.46/WORKS_TEETH.x
+const WORKS_DISTANCE := WORKS_PITCH*(WORKS_TEETH.x+WORKS_TEETH.y)
 var press := preload("res://brass_press.gd").new()
 var works_carrier: Node3D
 var works_axles := []
@@ -1272,7 +1273,7 @@ func build_works(root: Node3D, h: float):
 		var pair := []
 		for j in 2:
 			var wheel := MeshInstance3D.new()
-			register_wheel(wheel,works_castings[j],WORKS_PITCH*(16 if j==0 else 20))
+			register_wheel(wheel,works_castings[j],WORKS_PITCH*WORKS_TEETH[j])
 			wheel.material_override = metal
 			wheel.position = Vector3(WORKS_DISTANCE*(j-0.5),0.17+i*MILL_STEP,0)
 			works_carrier.add_child(wheel)
@@ -1298,7 +1299,7 @@ func drive_works(state):
 		# follower before wrapping so a driver revolution advances 4/5 turn.
 		var driver: float = -turn-sites[1].rotation.y
 		pair[0].rotation.y = fmod(driver,TAU)
-		pair[1].rotation.y = fmod(mesh_phase(PI/2,driver,16,20),TAU)
+		pair[1].rotation.y = fmod(mesh_phase(PI/2,driver,WORKS_TEETH.x,WORKS_TEETH.y),TAU)
 
 # A 16-tooth handwheel drives a 24-tooth lifting nut. The clutch
 # opens between upgrades and the screw holds the last finished height.
@@ -1333,9 +1334,9 @@ func prepare_workshops(lead: float):
 			var radius: float = n*MILL_UNIT
 			mill_castings[n] = castings(radius,n,0.092,COPPER if n==Train.MILL_TEETH.x else BRASS,true,false)
 	if works_castings.is_empty():
-		for n in [16,20]:
+		for n in [WORKS_TEETH.x,WORKS_TEETH.y]:
 			var radius: float = WORKS_PITCH*n
-			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==16 else BRASS,true,true))
+			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==WORKS_TEETH.x else BRASS,true,true))
 		for x in FLUES: flue_meshes[x] = cast_flue(x)
 	if jack_castings.is_empty():
 		var n := Train.JACK_TEETH.y
@@ -1756,7 +1757,9 @@ func sample_builds(state, shafts = null):
 		var t: float = state.progress(id)
 		# The first part of a roof upgrade seats the new wheel. The
 		# existing walls stay where they are until the ratchet stops.
-		if id in [0,1,2] and state.levels[id]: t = maxf(0,(t-state.SEAT_LIMIT)/(1-state.SEAT_LIMIT))
+		if id in [0,1,2] and state.levels[id]:
+			var start: float = state.jobs[id].get("wall_start",state.SEAT_LIMIT) if state.jobs.has(id) else state.SEAT_LIMIT
+			t = maxf(0,(t-start)/(1-start))
 		if id==0 and not state.levels[0]:
 			t = clampf((t-0.16)/0.84,0,1)
 		var fitting: bool = id in [1,2] and not state.levels[id]
