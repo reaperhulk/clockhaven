@@ -166,7 +166,7 @@ func check_workshops():
 						for action in 3:
 							var live = s.simulation_copy()
 							var row := rows[action]
-							if action==1 and not live.wind():
+							if action==1 and not live.queue_wind():
 								assert(row==Vector2(-1,-1))
 								limit += 1
 								continue

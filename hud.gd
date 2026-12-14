@@ -1077,7 +1077,7 @@ func stages(s, region: int):
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
-	var key := [region,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -1191,7 +1191,7 @@ func workshop_forecast(s, id: int):
 		if rect.intersects(margin): return
 	if game.can_haul() and margin.grow(26).has_point(game.yoke_point(game.yoke_height())): return
 	workshop_area = area
-	var key := [id,planned,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
+	var key := [id,planned,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
 		workshop_rows = s.workshop_times(id)
@@ -1262,11 +1262,13 @@ func world():
 		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
 	var winding_text: String = "+%s per 60°" % amount(s.wind_value()) if s.starting() else "Wind spring"
+	if s.queued_winds>0: winding_text = "Winding…"
 	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
 	label(691,55,winding_text,16,GOLD)
 	if not s.starting():
 		if s.reserve>0: label(763,55,"+%d%% torque" % roundi(s.BOOST*100),14,MINT)
 		draw_rect(Rect2(691,61,137,3),EDGE)
+		draw_rect(Rect2(691,61,137*game.island.spring.charge,3),GOLD)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
 	if not s.starting(): gear_text += "   ·   X"

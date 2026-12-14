@@ -157,7 +157,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					pushing = true
 					active = true
 					continuing = true
-				elif policy=="Wind every 6s" and now>=spring and s.wind():
+				elif policy=="Wind every 6s" and now>=spring and s.queue_wind():
 					active = true
 					spring = now+6
 				if active:

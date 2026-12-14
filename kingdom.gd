@@ -514,6 +514,9 @@ const CAPACITY = 12.0
 const BOOST = 0.14
 var reserve := 0.0
 const CLICK := TAU/6
+const TAP_SPEED := TAU*1.5
+var queued_winds := 0
+var wind_ticks := 0
 # The pawl catches twice per charging click. A short return takes up
 # slack on the next pull, even across pointer releases or saved games.
 const PAWL_PITCH := CLICK/2.0
@@ -900,6 +903,13 @@ func shift(fast: bool):
 	speed *= (FLYWHEEL + ROTOR*old*next)/(FLYWHEEL + ROTOR*next*next)
 	drive = fast
 
+# Reserve room for each requested stroke, never an unlimited backlog.
+# Torque becomes available only when the handle reaches the detent.
+func queue_wind() -> bool:
+	if starting() or reserve+queued_winds*winding_charge()>CAPACITY-2.0: return false
+	queued_winds += 1
+	return true
+
 func accepts_wind() -> bool:
 	return brass<cost(0) if starting() else reserve<=CAPACITY-2.0
 
@@ -930,6 +940,7 @@ func turn_crank(radians: float) -> int:
 			brass = minf(cost(0),brass+wind_value())
 		else:
 			reserve = minf(CAPACITY,reserve+winding_charge())
+			queued_winds = maxi(0,queued_winds-1) if accepts_wind() else 0
 	return clicks
 
 func wind() -> bool:
@@ -988,7 +999,7 @@ func workshop_times(id: int) -> Array[Vector2]:
 	if id<0 or id>=4 or (workshop_order!=id and not jobs.has(id)): return rows
 	for action in 3:
 		var trial = simulation_copy()
-		if action==1 and not trial.wind():
+		if action==1 and not trial.queue_wind():
 			rows.append(Vector2(-1,-1))
 			continue
 		if action==2: trial.shift(not drive)
@@ -1096,9 +1107,8 @@ func lift_path(trial, id: int, compare_change := false, follow := false) -> Stag
 func winds_to_finish(region: int, slot: int) -> int:
 	var trial = stage_trial(region,slot)
 	var clicks := 0
-	while trial.wind():
+	while trial.queue_wind():
 		clicks += 1
-		if trial.overloaded() and trial.speed==0: break
 		if is_finite(lift_path(trial.simulation_copy(),region+3).finish): return clicks
 	return 0
 
@@ -1167,7 +1177,8 @@ func compare_pairs(region: int) -> Comparison:
 		if trial: result.common[slower] = trial.advance(first)
 	return result
 
-func advance(seconds: float, held_tool := 0) -> float:
+func advance(seconds: float, held_tool := 0, holding_crank := false) -> float:
+	if holding_crank: return _integrate_motor(seconds,-1,null,held_tool)
 	return _integrate(seconds,-1,null,held_tool)
 
 # A long absence can span multiple unlocks. Record each new cam origin
@@ -1181,6 +1192,33 @@ func advance_offline(seconds: float) -> float:
 # Return gross brass, including production spent by automatic purchases.
 # For a forecast stop at the selected lift's next transition.
 func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_tool := 0, waiting = null) -> float:
+	# A click can restart a stalled motor. Spend time up to the tooth
+	# on the old load, then integrate the rest with the charged spring.
+	var made := 0.0
+	var elapsed := 0.0
+	while queued_winds>0 and seconds>0:
+		if not accepts_wind() or starting():
+			queued_winds = 0
+			break
+		var travel := crank_slack+CLICK-stroke
+		if travel<=0:
+			queued_winds = 0
+			break
+		var dt := minf(seconds,travel/TAP_SPEED)
+		made += _integrate_motor(dt,watch,estimate,held_tool,waiting)
+		if estimate and is_finite(estimate.seconds):
+			turn_crank(minf(travel,estimate.seconds*TAP_SPEED))
+			estimate.seconds += elapsed
+			return made
+		wind_ticks += turn_crank(minf(travel,dt*TAP_SPEED))
+		seconds -= dt
+		elapsed += dt
+	if seconds>0:
+		made += _integrate_motor(seconds,watch,estimate,held_tool,waiting)
+		if estimate: estimate.seconds += elapsed
+	return made
+
+func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, held_tool := 0, waiting = null) -> float:
 	var elapsed := 0.0
 	# Solve J dw/dt = T_stall - (T_stall/w_free + b*r²) w between
 	# completions. Split at the exact shaft angle even for offline earnings.
@@ -1332,6 +1370,7 @@ func rewind() -> void:
 		crank = 0
 		stroke = 0
 		reserve = 0
+		queued_winds = 0
 		brass = 0
 		levels.fill(0)
 		projects.fill(0)
@@ -1340,7 +1379,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["governor","north","north_site","north_left","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["governor","north","north_site","north_left","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -1374,6 +1413,7 @@ func restore() -> float:
 		return 0
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	queued_winds = clampi(queued_winds,0,6)
 	saved_deployments.clear()
 	var starts = cfg.get_value("town","deployments",{})
 	if starts is Dictionary:

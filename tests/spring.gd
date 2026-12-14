@@ -50,7 +50,9 @@ func run():
 	game.island.crank_angle = s.crank
 	game._process(0)
 	assert(is_equal_approx(coil.charge,1.0/12) and s.motor_torque()==base)
-	for i in 6: game.act("wind")
+	# Compare the ribbon at fixed motor angle. Real-time inputs are
+	# exercised separately below with the motor free to discharge.
+	for i in 6: assert(s.wind())
 	game._process(0)
 	assert(coil.charge==1 and not s.wind() and s.motor_torque()==base*(1+s.BOOST))
 	# Six clicks return the handle to its starting pose. Hold every
@@ -82,6 +84,19 @@ func run():
 		assert(absf(coil.charge-remaining)<1e-8)
 		assert((s.motor_torque()>base)==(remaining>0))
 	assert(coil.charge==0)
+	var fired: int = game.ratchet
+	for i in 40: game.act("wind")
+	assert(s.queued_winds==6 and s.reserve==0)
+	game._process(0.1)
+	assert(game.ratchet==fired and s.motor_torque()==base)
+	assert(is_equal_approx(coil.charge,0.15))
+	for i in 40:
+		game._process(1.0/60)
+		assert(absf(game.island.crank_angle-s.crank)<0.00001)
+		var stored: float = s.reserve+s.stroke/s.CLICK*s.winding_charge()
+		assert(absf(coil.charge-stored/s.CAPACITY)<0.00001)
+	assert(game.ratchet==fired+6 and s.queued_winds==0)
+	s.advance(120)
 	# A charged spring can just move the waterwheel in overdrive.
 	# Adding the trade fleet stops even a fully wound motor.
 	s.levels = [3,2,3,1]

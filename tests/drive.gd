@@ -83,7 +83,56 @@ func check_shared_caps():
 				assert(original.colors[a]==shared.colors[b])
 	print("Shared caps | identical indexed corners across 10 profiles")
 
+# Compare a burst of taps with advancing to each physical click by hand.
+# Include slack, a partly wound tooth and both spring gear ratios.
+func check_powered_taps():
+	for restored in [false,true]:
+		var s = State.new()
+		s.levels = [3,2,1,0]
+		if restored: s.projects[0] = 3
+		s.turn_crank(0.37)
+		s.turn_crank(-0.19)
+		var reference = s.simulation_copy()
+		var count := 3 if restored else 6
+		for i in count:
+			assert(s.queue_wind())
+			var travel: float = reference.crank_slack+reference.CLICK-reference.stroke
+			reference.advance(travel/reference.TAP_SPEED)
+			assert(reference.turn_crank(travel)==1)
+		assert(not s.queue_wind() and s.reserve==0)
+		var duration: float = (count*s.CLICK+0.19-0.37)/s.TAP_SPEED
+		reference.advance(1.0-duration)
+		for fps in [1,24,30,60,144]:
+			var trial = s.simulation_copy()
+			for frame in fps: trial.advance(1.0/fps)
+			assert(trial.wind_ticks==count and not trial.queued_winds)
+			for key in ["input_angle","output_angle","speed","reserve","crank","brass"]:
+				assert(absf(trial.get(key)-reference.get(key))<0.000001,"%s at %d Hz"%[key,fps])
+		s.advance(0.25,0,true)
+		assert(s.queued_winds==count and s.stroke==0.37 and s.reserve==0)
+		assert(s.turn_crank(s.crank_slack+s.CLICK-s.stroke)==1)
+		assert(s.queued_winds==count-1 and s.reserve==s.winding_charge())
+	# A tap still moves the handle with the motor stalled. The restart
+	# must occur on the click even when one update straddles that instant.
+	var stalled = State.new()
+	stalled.levels = [3,2,3,1]
+	stalled.projects = [3,3,2,3,0]
+	stalled.brass = 100000
+	assert(stalled.invest(3,2,2))
+	stalled.shift(true)
+	stalled.advance(120)
+	assert(stalled.overloaded() and stalled.speed==0 and stalled.queue_wind())
+	var resumed = stalled.simulation_copy()
+	stalled.advance(0.1)
+	assert(stalled.overloaded() and stalled.reserve==0 and stalled.speed==0)
+	stalled.advance(0.9)
+	resumed.advance_offline(1)
+	assert(stalled.speed>0 and is_equal_approx(resumed.speed,stalled.speed))
+	assert(is_equal_approx(resumed.reserve,stalled.reserve))
+	assert(is_equal_approx(resumed.output_angle,stalled.output_angle))
+
 func _initialize():
+	check_powered_taps()
 	check_shared_caps()
 	var train = State.Train.build(false,1)
 	var drum: float = train.speeds[State.Train.DRUM]

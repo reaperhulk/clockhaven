@@ -1855,7 +1855,9 @@ func _process(delta):
 		var prior := island.starter_clicks(state)
 		motor_time = 0.0 if winding else island.sample_taps(delta)
 		wind_feedback(island.starter_clicks(state)-prior)
-	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0)
+	var ticks := state.wind_ticks
+	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding)
+	wind_feedback(state.wind_ticks-ticks)
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)
@@ -2020,12 +2022,14 @@ func act(action, hand_fitted := false):
 			return
 		"wind":
 			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
+			if not state.starting():
+				state.queue_wind()
+				return
 			var slack: float = state.crank_slack
 			var contact: float = state.crank+slack
 			if state.wind():
-				if slack>0 and state.starting(): island.pawl_contact = contact
-				if state.starting(): island.tap_target = state.crank
-				else: wind_feedback(1)
+				if slack>0: island.pawl_contact = contact
+				island.tap_target = state.crank
 			return
 		"shift":
 			shifts += 1

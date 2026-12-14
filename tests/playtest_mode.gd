@@ -20,6 +20,23 @@ func run():
 	assert(resumed.turn_crank(0.4)==0 and is_equal_approx(resumed.stroke,0.65))
 	assert(resumed.turn_crank(state.CLICK-0.65)==1 and resumed.brass==2)
 	assert(resumed.stroke==0)
+	# Freeze the offline clock to verify the exact saved position first.
+	resumed.levels[0] = 1
+	assert(resumed.queue_wind() and resumed.queue_wind())
+	resumed.advance(0.04)
+	assert(resumed.save_game()==OK)
+	var frozen := ConfigFile.new()
+	assert(frozen.load(resumed.SAVE)==OK)
+	frozen.set_value("town","time",Time.get_unix_time_from_system()+60)
+	assert(frozen.save(resumed.SAVE)==OK)
+	var pending = preload("res://kingdom.gd").new()
+	pending.restore()
+	assert(pending.queued_winds==2 and pending.reserve==0)
+	assert(is_equal_approx(pending.stroke,resumed.stroke))
+	resumed.advance(1)
+	pending.advance_offline(1)
+	assert(pending.queued_winds==0 and is_equal_approx(pending.reserve,resumed.reserve))
+	assert(is_equal_approx(pending.input_angle,resumed.input_angle))
 	state.levels = [3,2,3,1]
 	state.brass = 5500.0
 	state.muted = true

@@ -1,4 +1,4 @@
-# Clockhaven 0.13.34 playtest
+# Clockhaven 0.13.35 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -32,7 +32,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Check the first fitting.** Drag the first wheel onto the Gearmill, Brassworks and Skyport. Does releasing it feel as responsive as fitting the next upgrade? Watch for a pause when the last piece locks in.
 
-**Spring load.** Wind the spring once after starting the mill. Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?
+**Spring load.** After starting the mill, press Space several times and grab the crank mid-turn. Does the gauge make it clear which part of the stroke is already powering the shaft? Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?
 
 **Overtake the shaft.** On the second Gearmill, wait for the motor to start. Turn the copper roof gear slowly, then speed up until the arrow turns gold. Can you tell when your hand starts adding work? Does the motor take over smoothly at 50%?
 

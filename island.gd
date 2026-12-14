@@ -518,7 +518,7 @@ func build_lamps():
 # Tap commands commit immediately for saves. Play the remaining motion at
 # a bounded rate, braking to rest over the last half click. Integrate the
 # constant-speed and constant-deceleration legs across frame boundaries.
-const TAP_SPEED := TAU*1.5
+const TAP_SPEED := Transmission.TAP_SPEED
 
 var tap_target := -INF
 
@@ -2058,10 +2058,10 @@ func tick(delta, state, rewind_travel := 0.0):
 	kick = move_toward(kick,0,absf(delta)*6)
 	if not taps_pending():
 		tap_target = -INF
-		crank_angle = state.crank if state.starting() else lerpf(crank_angle,state.crank,1.0-exp(-17*absf(delta)))
+		crank_angle = state.crank
 	if bench.visible: light_lamps(state)
 	handle.rotation.y = -fmod(crank_angle,TAU)
-	spring.sample(state,delta,absf(crank_angle-state.crank)>0.001)
+	spring.sample(state)
 	# After a reverse drag the handle travels freely to the next tooth.
 	# Only the remaining part of a tap is still owed to the input shaft.
 	if crank_angle>=pawl_contact or not taps_pending(): pawl_contact = -INF
