@@ -78,6 +78,67 @@ func check_turn(source: int):
 	print(s.REGIONS[source]," to Meridian | yaw %.1f degrees" % rad_to_deg(turn))
 	assert(turn<PI/6)
 
+# A visit used to spend 1.27 seconds pulling back to the very same
+# overview and waiting there. Measure visible travel before settling.
+func check_visits(hz: int):
+	var dt := 1.0/hz
+	var longest := 0.0
+	var response := 0.0
+	var worst := 0.0
+	for id in range(1,6):
+		game.act("home")
+		var target: Vector3 = game.region_point(id)
+		var start: Vector2 = game.screen_point(target)
+		var previous := start
+		var distance := 0.0
+		var elapsed := 0.0
+		var latency := 0.0
+		game.act("visit"+str(id))
+		var trip: Tween = game.flight
+		while game.flight.is_running():
+			if elapsed==dt:
+				game.act("visit"+str(id))
+				assert(game.flight==trip)
+			game.flight.custom_step(dt)
+			game._process(0)
+			var p: Vector2 = game.screen_point(target)
+			elapsed += dt
+			if latency==0 and p.distance_to(start)>1: latency = elapsed
+			distance += previous.distance_to(p)
+			previous = p
+			assert(elapsed<1.1)
+		assert(latency>0 and latency<=0.09)
+		response = maxf(response,latency)
+		longest = maxf(longest,elapsed)
+		worst = maxf(worst,distance/start.distance_to(previous))
+		var pose: Transform3D = game.camera.transform
+		game.act("visit"+str(id))
+		assert(game.flight==trip and not game.flight.is_running())
+		assert(game.camera.transform.is_equal_approx(pose))
+	print("District visits | %d Hz | response %.3f s | longest %.3f s | path ratio %.3f" % [hz,response,longest,worst])
+	assert(worst<1.4)
+	for id in [3,4,3,5]:
+		var yaw: float = game.yaw
+		var travel := 0.0
+		game.act("visit"+str(id))
+		while game.flight.is_running():
+			var prior: float = game.yaw
+			game.flight.custom_step(dt)
+			travel += absf(angle_difference(prior,game.yaw))
+		assert(absf(travel-absf(angle_difference(yaw,game.yaw)))<0.0001)
+	# A zoom during the approach must release the camera immediately.
+	game.act("visit3")
+	game.flight.custom_step(0.23)
+	game._process(0)
+	game.change_zoom(0.9)
+	var interrupted: Transform3D = game.camera.transform
+	game._process(0.2)
+	assert(not game.flight.is_running() and game.camera.transform.is_equal_approx(interrupted))
+	game.act("visit3")
+	assert(game.flight.is_running())
+	game.flight.custom_step(3)
+	assert(game.district_framed and not game.flight.is_running())
+
 func check_landing(levels: Array, projects: Array, finish_mill := false):
 	game.state.levels = levels
 	game.state.projects = projects
@@ -170,6 +231,7 @@ func run():
 		assert(game.camera.transform.is_equal_approx(pose))
 	check_turn(3)
 	check_turn(4)
+	for hz in [30,60,144]: check_visits(hz)
 	check_landing([5,5,5,1],[3,3,4,4,4])
 	print("PASS: tour landings, opening sight lines, shaft-driven camera arrival and interrupted flights")
 	quit()

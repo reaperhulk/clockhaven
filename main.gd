@@ -1005,6 +1005,34 @@ func stop_flight():
 		flight.kill()
 	automatic = false
 
+# Manual district visits start from the player's current camera. Scale
+# the remaining distance with the lens to keep the destination moving
+# into frame as the view closes in. Long trips arc over the central tower.
+func visit_district(view: Vector3, size: float, tilt: float, heading: float):
+	var origin := focus
+	var lens := zoom
+	var elevation := pitch
+	var turn := angle_difference(yaw,heading)
+	# Arrive at a canonical yaw even after several manual revolutions.
+	# A later Orrery reframe can then use its small local offset.
+	var bearing := heading-turn
+	var distance := origin.distance_to(view)
+	var span := maxf(distance,absf(lens-size)*0.6)
+	var duration := clampf(0.42+span*0.032+absf(turn)*0.14,0.42,1.6)
+	var lift := smoothstep(0.45,1.65,distance/lens)
+	var extra := lift*maxf(0,overview()-maxf(lens,size))*0.72
+	var average := (lens+size)*0.5+extra*2.0/3.0
+	flight.tween_method(func(t: float):
+		var arc := 4*t*(1-t)
+		zoom = lerpf(lens,size,t)+arc*extra
+		pitch = lerpf(elevation,tilt,t)+arc*lift*0.15
+		yaw = lerpf(bearing,heading,t)
+		# Integrate the visible height so the camera covers more ground
+		# while pulled back and decelerates during the close approach.
+		var progress := t*(lerpf(lens,size,t*0.5)+2*extra*t*(1-2*t/3))/average
+		focus = view if t>=1 else origin.lerp(view,progress)
+	,0.0,1.0,duration)
+
 func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	if index: ledger = false
 	stop_flight()
@@ -1018,7 +1046,7 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	# Keep the northern drive in view over the Bell tower.
 	var north := opening and index==5
 	var bearing := 0.0 if north else overview_yaw()
-	if not reframe:
+	if not reframe and (not index or opening):
 		flight.tween_property(self,"zoom",overview(),pull)
 		flight.parallel().tween_property(self,"focus",center_point(),pull)
 		flight.parallel().tween_property(self,"pitch",1.27 if north else overview_pitch(),pull)
@@ -1046,17 +1074,20 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			flight.parallel().tween_property(self,"pitch",1.15,sweep)
 			flight.parallel().tween_property(self,"yaw",heading,sweep)
 			flight.tween_interval(dwell)
-		elif not reframe:
-			flight.tween_interval(0.42)
 		# Frame both ends of the Starwatch drive when the Orrery opens.
 		var clock_view: bool = index==2 and state.projects[1]==2
 		if clock_view:
 			view = view.lerp(state.PLOTS[3]+Vector3.UP*3.0,0.25)
 			heading -= 0.25
-		flight.tween_property(self,"focus",view,approach)
-		flight.parallel().tween_property(self,"zoom",13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index],approach)
-		flight.parallel().tween_property(self,"pitch",0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index],approach)
-		flight.parallel().tween_property(self,"yaw",heading,approach)
+		var size: float = 13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index]
+		var tilt: float = 0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index]
+		if not opening and not reframe:
+			visit_district(view,size,tilt,heading)
+		else:
+			flight.tween_property(self,"focus",view,approach)
+			flight.parallel().tween_property(self,"zoom",size,approach)
+			flight.parallel().tween_property(self,"pitch",tilt,approach)
+			flight.parallel().tween_property(self,"yaw",heading,approach)
 	flight.tween_callback(update_camera)
 
 # Lift the line of sight over foreground buildings at Meridian. Blend
@@ -1464,6 +1495,9 @@ func act(action, hand_fitted := false):
 	if action is String and action.begins_with("visit"):
 		var index := int(action.substr(5))
 		if state.region_open(index):
+			# A second tap must not restart the trip or hide the gear guides.
+			# Manual changes clear district_framed, allowing a recenter.
+			if index==region and district_framed and not ledger: return
 			ledger = false
 			fly_to(index)
 		return

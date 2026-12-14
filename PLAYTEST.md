@@ -1,6 +1,8 @@
-# Clockhaven 0.11.46 playtest
+# Clockhaven 0.11.47 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Visit the islands.** Click a bridge from Overview, then switch directly between Tideforge and Cloudspire. Interrupt a trip with the scroll wheel or a pinch. Click the same district to recenter. Did you lose sight of where you were going? Was there enough time to see how the bridge connects to the main drive?
 
 **Restart a stalled drum.** With the spring empty, try Speed and Overdrive for the Eternal Sun. Stay in Overview. When the drum stops, can you tell how much torque it lacks and find the gear pair that will restart it? Try cancelling the shift first. Does it feel like you are still in control of the lift?
 
