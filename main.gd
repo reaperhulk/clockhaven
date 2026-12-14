@@ -117,6 +117,8 @@ func _ready():
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
 	camera.add_child(backdrop)
+	# Start at the restored light level. Later unlocks still fade in.
+	update_sky(INF)
 	for i in 6:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
@@ -1789,13 +1791,7 @@ func rewind_step(delta: float):
 		hud.notify("Era %d   •   ×%s production   •   %d%% lift travel" % [state.rewinds+1,hud.amount(state.permanent()),roundi(100*state.work_factor())])
 	hud.tick(delta)
 
-func _process(delta):
-	if orbiting():
-		orbit_feedback()
-	else:
-		pivot_time = maxf(0,pivot_time-delta)
-		orbit_hint = maxf(0,orbit_hint-delta)
-	island.wheel_detail(wheel_density(),island.force_fine)
+func update_sky(delta: float):
 	var light := state.north.count(3)*0.06 + (0.4 if state.north[9]==3 else 0.0)
 	if polar!=light:
 		polar = move_toward(polar,light,delta*0.24)
@@ -1806,6 +1802,15 @@ func _process(delta):
 		night = next
 		update_light()
 		backdrop.set_twilight(night)
+
+func _process(delta):
+	if orbiting():
+		orbit_feedback()
+	else:
+		pivot_time = maxf(0,pivot_time-delta)
+		orbit_hint = maxf(0,orbit_hint-delta)
+	island.wheel_detail(wheel_density(),island.force_fine)
+	update_sky(delta)
 	if not starter_flight and opening_origin<0 and flight and flight.is_running(): update_camera()
 	overlay.position.y = 6 if display.opened else 617
 	if automatic and (not is_equal_approx(zoom,overview()) or not focus.is_equal_approx(center_point())):

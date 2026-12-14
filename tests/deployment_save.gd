@@ -47,6 +47,7 @@ func run():
 	reload_after(28800)
 	map = game.island.districts
 	assert(map.deploying.has(2) and game.state.speed==0)
+	assert(game.night==0.58 and game.backdrop.stars.visible)
 	assert(map.lines[2].head.global_transform.is_equal_approx(before))
 	assert(is_equal_approx(map.bridge_finishes[2].travel,shade))
 	assert(game.state.fit(1,1))
@@ -71,6 +72,7 @@ func run():
 	reload_after(-1000)
 	map = game.island.districts
 	assert(map.sky_lanes.transform.is_equal_approx(lane))
+	assert(game.night==1.0)
 	for id in [3,4]:
 		assert(is_equal_approx(map.bridge_finishes[id].travel,1.4*map.CAM_RATIO/map.DOCK_SEATED))
 	var start: float = game.state.output_angle
