@@ -695,6 +695,9 @@ func lift_rpm(id: int) -> float:
 class StageQuote:
 	var finish := INF
 	var change_finish := INF
+	var followup := ""
+	var ready := INF
+	var change_ready := INF
 	var stop_percent := -1
 	var stop_capacity := 0.0
 	var seconds := INF
@@ -756,10 +759,32 @@ class Comparison:
 	var paths := [[],[]]
 	var winds := [0,0]
 
+# After a solo two-stage lift, follow the district to its next
+# project or the next unlock. Never replace an existing player order.
+func followup_job(region: int) -> int:
+	if not complete(region): return region+3
+	if region==1 and not levels[2]:
+		return 1 if levels[1]<2 else 2
+	if region==4:
+		return 8 if complete(3) else 6
+	return -1
+
+# Consume only a finished simulation fork. Stop before spending
+# anything, including when the next purchase is already affordable.
+func wait_for_purchase(id: int) -> float:
+	if id<4:
+		if brass>=cost(id): return 0
+		if not plan_workshop(id): return INF
+	elif not stage(id-3,1): return INF
+	var estimate := StageQuote.new()
+	_integrate(28800.0,WATCH_FUNDING,estimate)
+	return estimate.seconds
+
 # Carry the same trial through the handoff. A partially wound spring can
 # get a drum moving without storing enough work to finish the next cam.
-func lift_path(trial, id: int, compare_change := false) -> StageQuote:
+func lift_path(trial, id: int, compare_change := false, follow := false) -> StageQuote:
 	var path := StageQuote.new()
+	var change
 	path.minted = trial._integrate(28800.0,id,path)
 	if not trial.jobs.has(id):
 		path.finish = path.seconds
@@ -767,7 +792,7 @@ func lift_path(trial, id: int, compare_change := false) -> StageQuote:
 		# Compare changing the pair at the chime with staying in gear.
 		# Keep the momentum, spring and other lifts at the same instant.
 		if compare_change:
-			var change = trial.simulation_copy()
+			change = trial.simulation_copy()
 			if change.fit(id-3,3-change.couplings[id-4]):
 				var after := StageQuote.new()
 				change._integrate(28800.0,id,after)
@@ -775,6 +800,13 @@ func lift_path(trial, id: int, compare_change := false) -> StageQuote:
 		var next := StageQuote.new()
 		trial._integrate(28800.0,id,next)
 		path.finish = path.seconds+next.seconds
+	if follow and is_finite(path.finish):
+		var job: int = trial.followup_job(id-3)
+		if job>=0:
+			path.followup = trial.job_name(job)
+			path.ready = path.finish+trial.wait_for_purchase(job)
+			if is_finite(path.change_finish):
+				path.change_ready = path.change_finish+change.wait_for_purchase(job)
 	if not is_finite(path.finish):
 		path.stop_percent = floori(trial.progress(id)*100+0.000001)
 		path.stop_capacity = trial.drum_capacity(id-3,trial.couplings[id-4])
@@ -793,13 +825,14 @@ func winds_to_finish(region: int, slot: int) -> int:
 
 func compare_pairs(region: int) -> Comparison:
 	var result := Comparison.new()
+	var solo: bool = changing_load(region+3) and jobs.size()==1 and planned_job()<0 and couplings[region-1]!=0
 	for i in 2:
 		var fork = stage_trial(region,i+1)
 		if not fork: continue
 		var alternate = fork.simulation_copy()
 		alternate.shift(not drive)
 		var engaged: bool = jobs.has(region+3) and couplings[region-1]==i+1
-		var option := lift_path(fork,region+3,engaged)
+		var option := lift_path(fork,region+3,engaged,solo and (engaged or phase_index(region+3)==1))
 		var shifted := lift_path(alternate,region+3)
 		result.paths[0].append(option)
 		result.paths[1].append(shifted)

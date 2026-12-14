@@ -14,16 +14,24 @@ runs = {}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
     next(reader)
-    for route, policy, delay, job, *numbers in reader:
-        key = "|".join([route, policy, str(int(float(delay)))])
+    for route, policy, delay, job, *numbers, gears, shifted in reader:
+        key = "|".join([route, policy, str(int(float(delay))), gears])
         stages = runs.setdefault(key, [])
         start, wait, lift, end, travel, gap = map(float, numbers)
         assert start >= (stages[-1][4] if stages else 6)
         assert min(wait, lift, travel, gap) >= 0
         assert abs(start + wait + lift - end) < 0.001 and gap <= wait + lift <= 80
-        stages.append([html.escape(job), start, wait, lift, end, travel, gap])
+        assert gears in {"Hold", "Lift", "Next"} and shifted in {"0", "1"}
+        assert gears != "Hold" or shifted == "0"
+        stages.append([html.escape(job), start, wait, lift, end, travel, gap, int(shifted)])
 
-assert len(runs) == 27
+assert len(runs) == 81
+for key, stages in runs.items():
+    held = runs[key.rsplit("|", 1)[0] + "|Hold"]
+    assert [row[0] for row in held] == [row[0] for row in stages]
+    # Every difference in elapsed time must be accounted for by saving or lifting.
+    delta = sum(b[2] + b[3] - a[2] - a[3] for a, b in zip(held, stages))
+    assert abs(stages[-1][4] - held[-1][4] - delta) < 0.001
 assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 report = template.read_text().replace("VERSION", version).replace("DATA", payload)

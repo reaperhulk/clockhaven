@@ -434,6 +434,24 @@ func shift_cue(s, region: int) -> String:
 	var benefit := "avoids stall" if not is_finite(saving) else "saves "+duration_text(saving)
 	return "%s   ·   %s [%d] %s" % [when,PAIRS[other-1],other,benefit]
 
+# Compare the instant the next purchase is both unlocked and affordable.
+# Don't repeat the lift saving if neither route has to wait for brass.
+func purchase_gain(s, region: int) -> float:
+	var active: int = s.couplings[region-1]
+	if not active or lift_paths[0].is_empty(): return NAN
+	var path = lift_paths[0][active-1]
+	var other = lift_paths[0][2-active]
+	var now: bool = s.phase_index(region+3)==1
+	var ready: float = other.ready if now else path.change_ready
+	var finish: float = other.finish if now else path.change_finish
+	if not is_finite(path.ready) or not is_finite(ready): return NAN
+	if path.ready==path.finish and ready==finish: return NAN
+	return path.ready-ready
+
+func purchase_cue(project: String, gain: float) -> String:
+	if absf(gain)<0.05: return project+" ready at the same time"
+	return "%s ready %s %s" % [project,duration_text(absf(gain)),"sooner" if gain>0 else "later"]
+
 func significant(slot: int) -> bool:
 	var saving := quote[2-slot]-quote[slot-1]
 	return is_finite(quote[slot-1]) and (not is_finite(quote[2-slot]) or (saving>=2.0 and saving>=quote[2-slot]*0.1))
@@ -606,7 +624,7 @@ func torque_panel() -> Rect2:
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	var height := 290 if stages else 173
-	if stages and shift_cue(s,region): height += 30
+	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
 	return Rect2(23,107,301,height)
 
 func torque_slot(s, region: int) -> int:
@@ -705,9 +723,14 @@ func stages(s, region: int):
 	var cue := shift_cue(s,region)
 	var top := area.end.y-152
 	if cue:
-		top -= 30
-		panel(34,top+142,279,27,PANEL,EDGE,7)
+		var gain := purchase_gain(s,region)
+		var extra := 50 if is_finite(gain) else 30
+		top -= extra
+		panel(34,top+142,279,extra-3,PANEL,EDGE,7)
 		label(34,top+161,cue,14,MINT,false,279)
+		if is_finite(gain):
+			var purchase := purchase_cue(lift_paths[0][slot-1].followup,gain)
+			label(34,top+181,purchase,14,GOLD if gain<=-0.05 else FAINT,false,279)
 	label(41,top,"Drum",14,FAINT)
 	label(135,top,"Now",14,WHITE,false,84)
 	label(215,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)

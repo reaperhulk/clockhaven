@@ -85,7 +85,7 @@ The third route builds the Brassworks and upgrades it once early, takes the Gear
 
 ## Timed placement and hand travel
 
-Open `pacing.html` in the CI inspection artifact to compare 27 runs by route, placement delay and assistance. To regenerate the report locally, run these commands from the project root.
+Open `pacing.html` in the CI inspection artifact to compare 81 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
 
 ```sh
 export CAPTURE_DIR=/tmp/clockhaven-pacing
@@ -93,9 +93,13 @@ godot --headless --script tests/pacing.gd
 python3 tools/pacing.py
 ```
 
-The simulation advances in quarter seconds, places one project at a time and holds Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
+The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-The direct route takes 16:50 on motor power, 14:24 with hand fitting and 13:28 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+Each of the 27 scenarios runs three times. **Hold Reduction** never shifts. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
+
+With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
+
+With Reduction held, the direct route takes 16:50 on motor power, 14:24 with hand fitting and 13:28 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |

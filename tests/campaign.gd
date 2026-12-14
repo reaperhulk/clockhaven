@@ -323,6 +323,7 @@ func check_paths():
 						assert(s.invest(site,2,other if site==1 else 2))
 					s.reserve = charge
 					var quote := s.compare_pairs(3)
+					assert(quote.paths[0][1].followup.is_empty())
 					assert(s.drive and s.reserve==charge and s.progress(6)==0 and s.couplings[2]==2)
 					for shift in 2:
 						for i in 2:
@@ -346,6 +347,61 @@ func check_paths():
 							checked += 1
 	assert(worst>90)
 	print("Full lift forecasts ",checked," | longest moving lift ",worst," s")
+
+# Replay to the actual purchase threshold, including the production
+# increase from completing the district. No extra winds or other orders.
+func check_followup():
+	var checked := 0
+	for pair in [[1,2],[2,1],[3,2],[4,3],[5,1],[5,3]]:
+		var region: int = pair[0]
+		var step: int = pair[1]
+		for extra in [0,100,100000]:
+			var s := State.new()
+			s.levels = [3,2,0,0] if region==1 else ([3,2,1,0] if region==2 else [3,2,3,1])
+			s.projects = [3,3,4,4,0] if region==5 else [0,0,0,0,0]
+			s.projects[region-1] = step
+			s.brass = s.PROJECT_COSTS[region-1][step]+extra
+			var slot := 1 if s.hoist_speed(region,1)>s.hoist_speed(region,2) else 2
+			assert(s.invest(region,step,slot))
+			var p = s.compare_pairs(region).paths[0][slot-1]
+			assert(s.brass==extra and s.planned_job()==-1 and s.progress(region+3)==0)
+			if region==5 and step==3:
+				assert(p.followup.is_empty() and is_inf(p.ready))
+				continue
+			if region==1:
+				assert(p.followup=="Skyport" and p.change_finish<p.finish)
+				assert((p.change_ready>p.ready)==(extra==0))
+			for change in [false,true]:
+				var actual = s.simulation_copy()
+				var ready: float = p.change_ready if change else p.ready
+				var end: float = p.change_finish if change else p.finish
+				assert(is_finite(ready) and ready>=end)
+				actual.advance(p.seconds)
+				assert(actual.phase_index(region+3)==1)
+				if change: assert(actual.fit(region,3-slot))
+				actual.advance(end-p.seconds+0.0001)
+				assert(not actual.jobs.has(region+3),str(pair," ",extra," ",change," ",actual.jobs))
+				var id: int = actual.followup_job(region)
+				assert(actual.job_name(id)==p.followup)
+				var cost: float = actual.cost(id) if id<4 else actual.PROJECT_COSTS[id-4][actual.projects[id-4]]
+				if ready>end:
+					actual.advance(ready-end-0.001)
+					assert(actual.brass<cost)
+					actual.advance(0.002)
+				assert(actual.brass>=cost)
+				checked += 1
+	# A pending workshop can spend the next brass before this lift ends.
+	# Do not propose another purchase or touch the existing order.
+	var busy := State.new()
+	busy.levels = [3,2,0,0]
+	busy.projects[0] = 2
+	busy.brass = busy.PROJECT_COSTS[0][2]
+	assert(busy.invest(1,2,1) and busy.plan_workshop(0))
+	var planned = busy.compare_pairs(1).paths[0][0]
+	assert(planned.followup.is_empty() and is_inf(planned.ready))
+	assert(busy.planned_job()==0 and busy.jobs.size()==1 and busy.brass==0)
+	assert(checked==30)
+	print("PASS: ",checked," next purchases with timed shifts and fixed gearing")
 
 func check_wind_advice():
 	var s := State.new()
@@ -371,6 +427,7 @@ func check_wind_advice():
 func _initialize():
 	check_paths()
 	check_wind_advice()
+	check_followup()
 	check_upgrades()
 	stage_route(false)
 	stage_route(true)

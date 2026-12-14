@@ -18,34 +18,46 @@ i{display:block;background:#e2ac5e}i+i{background:#49c9b6}
 b{font-weight:500;color:#6be6d0}b:first-child,.peak{color:#edbd76}
 aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Georgia;color:#fff1d6}
 @media(max-width:620px){main{padding:24px 4%}label,.summary div{flex-basis:130px}.summary div{padding:10px}td:nth-child(2){width:24%}td:first-child{width:32%}td,th{font-size:12px}}
+#impact{padding:14px 16px;margin:18px 0;border-left:3px solid #67d3c4;background:#0c2534}
+.shift{display:block;color:#74e2cd;font-size:12px}
 </style><main>
 <header>CLOCKHAVEN &nbsp; / &nbsp; VERSION &nbsp; / &nbsp; SIMULATION</header>
 <h1>Where does the first era slow down?</h1>
-<p>Compare 27 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, a way to help the machinery and a pause between placements.</p>
+<p>Compare 81 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Each comparison changes only the rule for shifting gears.</p>
 <section class=controls>
 <label>Route<select id=route><option>Direct</option><option>Trade</option><option>Early mill</option></select></label>
 <label>Assistance<select id=policy><option value=Automatic>Motor only</option><option selected value="Hand only">Hand fitting</option><option value="Wind every 6s">Fit and wind</option></select></label>
 <label>Placement delay<select id=delay><option value=1>1 second</option><option selected value=2>2 seconds</option><option value=4>4 seconds</option></select></label>
+<label>Gearing<select id=gears><option value=Hold>Hold Reduction</option><option selected value=Lift>Shorten the lift</option><option value=Next>Protect next purchase</option></select></label>
 </section>
 <section aria-live=polite id=stats class=summary></section>
 <p id=description></p>
+<div id=impact aria-live=polite></div>
 <small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; Each tick spans 20 seconds. The gap is the longest stretch without simulated input after placement.</small>
 <table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
 <aside><h2>How to read these runs</h2>
 <p>All runs start from zero with six winding clicks over six seconds. Each project finishes before the next placement. Placement time doubles on a site change, including the first purchase. The finish column includes these pauses. The duration bars start at placement.</p>
 <p>Hand fitting starts one second after planning when possible. The player turns a shaft or rim at two radians per second until funding or the hand stop, then returns one second into the Observatory dome, Tidal wheel and Sun core stages. When the mechanism allows, the player turns the Windmill collar, Observatory roof, fleet mast or zodiac dial at one radian per second. The Windmill collar engages after funding at 25% and releases at 40%. During power coupling, each one-second paddle stroke covers 1.66 radians with half a second to regrip. The winding option also tops up the spring by one click every six seconds when available. Some actions can delay the next click.</p>
-<p>These scenarios keep the main drive at 1∶1 and district lifts in reduction. They omit parallel work, gear shifts, mistakes and exploration. A gap can include time spent watching construction or deciding what to do next. A long gap suggests a place to observe during a playtest.</p>
+<p>Each lift starts in Reduction with the main drive at 1∶1. Hold Reduction leaves it there. Shorten the lift switches to Overdrive when it saves at least two seconds after a load change. Protect next purchase skips that shift if it would delay the follow-up shown in the game. Both wait one second, finish any hand stroke and spend a quarter second shifting. The player makes a single decision per load change. The estimates assume no further input while the replay continues with the selected assistance.</p>
+<p>These scenarios omit parallel work, mistakes and exploration. A gap can include time spent watching construction or deciding what to do next. A long gap suggests a place to observe during a playtest.</p>
 </aside></main><script>
 const runs=DATA, el=id=>document.getElementById(id);
-const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+(t%1?String(t%1).slice(1):'');
 function render(){
- const r=el('route').value,p=el('policy').value,d=el('delay').value, stages=runs[[r,p,d].join('|')];
+ const r=el('route').value,p=el('policy').value,d=el('delay').value, g=el('gears').value, stages=runs[[r,p,d,g].join('|')];
  const end=stages.at(-1)[4], gap=stages.reduce((a,b)=>a[6]>=b[6]?a:b), funding=stages.reduce((a,b)=>a+b[2],0);
- const baseline=runs[[r,'Automatic',d].join('|')].at(-1)[4];
+ const baseline=runs[[r,'Automatic',d,g].join('|')].at(-1)[4];
+ const held=runs[[r,p,d,'Hold'].join('|')];
+ const seconds=t=>Number(Math.abs(t).toFixed(2))+' s';
+ const change=(t,plus,minus)=>t===0?'unchanged':seconds(t)+' '+(t>0?plus:minus);
+ const lift=stages.reduce((t,b,i)=>t+b[3]-held[i][3],0);
+ const total=end-held.at(-1)[4], shifts=stages.filter(a=>a[7]).length;
+ el('impact').textContent=g==='Hold'?'Baseline run. Select another gearing rule to compare funding and construction times with this run.':
+   shifts+' shift'+(shifts===1?'':'s')+' compared with holding Reduction. Lifting time '+change(lift,'longer','shorter')+'. Funding time '+change(total-lift,'longer','shorter')+'. First era '+change(total,'longer','shorter')+'.';
  const card=(label,n,note)=>'<div>'+label+'<strong>'+n+'</strong>'+note+'</div>';
  el('stats').innerHTML=card('First era',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Longest gap',gap[6].toFixed(1)+' s',gap[0]);
  el('description').textContent=({Direct:'Build the Bell with the minimum Skyport levels, then start with Tideforge.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
- el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle])=>'<tr><td>'+name+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting"><i style="width:'+wait*1.25+'%"></i><i style="width:'+build*1.25+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
+ el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted])=>'<tr><td>'+name+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting"><i style="width:'+wait*1.25+'%"></i><i style="width:'+build*1.25+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
 }
 document.querySelectorAll('select').forEach(x=>x.addEventListener('change',render));render()
 </script></html>

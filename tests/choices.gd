@@ -119,7 +119,7 @@ func check_shift_cue():
 	s.muted = true
 	s.levels = [3,2,0,0]
 	s.projects[0] = 2
-	s.brass = 1000
+	s.brass = s.PROJECT_COSTS[0][2]
 	game.island.populate(s)
 	game.act("home")
 	game._process(4)
@@ -133,12 +133,15 @@ func check_shift_cue():
 	var cue: String = hud.shift_cue(s,1)
 	print("Cued shift ",cue)
 	assert(cue.begins_with("At 40%") and cue.contains("Overdrive [2] saves "))
+	assert(hud.purchase_gain(s,1)<-1)
+	assert(hud.purchase_cue(hud.lift_paths[0][0].followup,hud.purchase_gain(s,1)).begins_with("Skyport ready "))
 	var path = hud.lift_paths[0][0]
 	game._process(path.seconds-2)
 	await photo("shift-coming")
 	game._process(2.001)
 	hud.lift_times(s,1)
 	assert(s.phase_index(4) and hud.shift_cue(s,1).begins_with("Now"))
+	assert(hud.purchase_gain(s,1)<-1)
 	await photo("shift-ready")
 	var bridge = game.island.districts.lines[1]
 	var hub: Vector2 = game.screen_point(bridge.origin)

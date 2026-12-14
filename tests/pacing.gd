@@ -1,5 +1,5 @@
 extends SceneTree
-## Serial purchases in reduction. Budget time for placement, hand
+## Serial purchases starting in Reduction. Budget time for placement, hand
 ## travel and reacting to a cam change. No free instant fitting.
 const Start = preload("res://tests/campaign.gd")
 const Kingdom = preload("res://kingdom.gd")
@@ -7,7 +7,9 @@ const Mill = preload("res://tests/strategies.gd")
 const DT := 0.25
 var file: FileAccess
 
-func replay(route: Array, name: String, policy: String, delay: float):
+const GEARS = ["Hold","Lift","Next"]
+
+func replay(route: Array, name: String, policy: String, delay: float, gears: String):
 	var s := Kingdom.new()
 	var now := 0.0
 	for j in 6:
@@ -34,6 +36,8 @@ func replay(route: Array, name: String, policy: String, delay: float):
 		else:
 			assert(s.buy(id) if id<4 else s.invest(region,s.projects[id-4]))
 		var reaction := 0.0
+		var shift_due := INF
+		var shifted := false
 		var continuing := false
 		var last := placed
 		var rested := 0.0
@@ -42,7 +46,22 @@ func replay(route: Array, name: String, policy: String, delay: float):
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
-			if (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
+			var phase := s.phase_index(id)
+			# Give the player one second to react. Finish a hand stroke
+			# before touching the clutch, and spend this tick on the shift.
+			var shifting := false
+			if now>=shift_due and s.couplings[id-4] and not continuing:
+				shift_due = INF
+				var options = s.compare_pairs(region).paths[0]
+				var saving: float = options[0].finish-options[1].finish
+				var later: bool = options[1].ready>options[0].ready
+				if saving>=2 and (gears=="Lift" or not later):
+					assert(s.fit(region,2))
+					shifted = true
+					shifting = true
+					rested = maxf(rested,now-last)
+					last = now
+			if not shifting and (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
 				continuing = false
 				var active := false
 				if id==6 and s.gate_remaining()>0.0001 and now>=reaction:
@@ -87,9 +106,10 @@ func replay(route: Array, name: String, policy: String, delay: float):
 			var paddle_before := s.paddle_remaining()
 			var gate := s.gate_remaining()
 			var lift := s.raising_bell()
-			var phase := s.phase_index(id)
 			s.advance(DT)
 			now += DT
+			if gears!="Hold" and phase==0 and s.phase_index(id)==1:
+				shift_due = now+1
 			if (gate==0 and s.gate_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
@@ -97,9 +117,9 @@ func replay(route: Array, name: String, policy: String, delay: float):
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested])
+		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,gears,int(shifted)])
 	assert(s.complete(5))
-	print(name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
+	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 
 func _initialize():
 	var folder := OS.get_environment("CAPTURE_DIR")
@@ -107,12 +127,13 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input"])
-	for delay in [1.0,2.0,4.0]:
-		for policy in ["Automatic","Hand only","Wind every 6s"]:
-			replay(Start.DIRECT,"Direct",policy,delay)
-			replay(Start.TRADE,"Trade",policy,delay)
-			replay(Mill.MILL_FIRST,"Early mill",policy,delay)
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Gearing","Shifted"])
+	for gears in GEARS:
+		for delay in [1.0,2.0,4.0]:
+			for policy in ["Automatic","Hand only","Wind every 6s"]:
+				replay(Start.DIRECT,"Direct",policy,delay,gears)
+				replay(Start.TRADE,"Trade",policy,delay,gears)
+				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 27 timed routes through the Eternal Sun")
+	print("PASS: 81 timed routes through the Eternal Sun")
 	quit()

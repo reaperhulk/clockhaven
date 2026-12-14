@@ -1,6 +1,8 @@
-# Clockhaven 0.11.39 playtest
+# Clockhaven 0.11.40 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Choose between time and brass.** With Brassworks at level two, plan the Windmill in Reduction before you have the full price. Once the motor takes over, compare the time saved on the sails with the Skyport estimate. Would you still shift if the Skyport starts later? Is it clear what each time measures?
 
 **Catch the Windmill shift.** Start the Tower in Torque with Reduction. Watch the tip under the gear table while the tower rises. When the load changes, drag the suggested gear pair to the hub. Could you tell when to shift while using the teal collar? Did the time saved justify giving up some brass?
 
