@@ -1289,18 +1289,20 @@ func controls_menu():
 		["Drag from the drive","Build or upgrade a workshop"],
 		["Turn a marked wheel","Help a lift by hand"],
 		["Tab   /   Book","See upgrades and production"]])
-	control_section(155,443,"Transmission",[
+	control_section(155,423,"Transmission",[
 		["X","Switch Torque and Speed"],
 		["G","Inspect the gearbox"],
 		["1   /   Reduction","More torque at the drum"],
 		["2   /   Overdrive","More speed under light load"],
-		["0","Open the district clutch"]])
-	control_section(670,443,"View and display",[
+		["0","Open the district clutch"],
+		["Chime rises / falls","Load gets lighter / heavier"]])
+	control_section(670,423,"View and sound",[
 		["T","Tour the kingdom"],
 		["←   /   →","Rotate the view"],
 		["+   /   −","Zoom around the pivot"],
 		["P   /   F3","Show frame times"],
-		["F11","Toggle fullscreen"]])
+		["F11","Toggle fullscreen"],
+		["M","Toggle sound"]])
 	panel(147,646,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	label(147,698,"Drag a gear pair to the bridge hub to fit it. Drag the fitted pair back to the hub to disconnect.",16,MINT,false,986)

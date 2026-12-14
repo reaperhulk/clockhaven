@@ -75,3 +75,12 @@ strike = hit(.32, 0, [(165,.64,.049),(347,.41,.032),(717,.27,.021),
                       (2190,.18,.012),(3642,.055,.008)],.24,.0006)
 strike += hit(.32, .011, [(116,.42,.063),(235,.26,.057),(912,.10,.029)],.08,.002)
 write("press", strike, .135)
+
+# A cam lifts or drops a pair of tuned bars. Keep the interval distinct
+# from the open fifth of the project completion bell.
+for name, notes in [("lighter", (392,494)), ("heavier", (494,392))]:
+    bars = hit(.68, 0, [(156,.35,.045),(298,.2,.025)], .09)
+    for onset, hz in zip((.008,.148), notes):
+        bars += hit(.68, onset, [(hz,.64,.105),(hz*2.01,.19,.062),
+                                (hz*3.94,.085,.032)], .035,.003)
+    write(name, bars, .135)

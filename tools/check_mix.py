@@ -6,16 +6,31 @@ import sys
 import numpy as np
 
 
-def check(path):
+def check_cam(signal):
+    # Each four-second scene crosses its cam 1.5 seconds in. Isolate
+    # the two strikes in the actual mix, including the moving pallets.
+    for frame, notes in [(45, (392, 494)), (165, (494, 392))]:
+        for offset, hz in zip((0, 5), notes):
+            start = (frame + offset) * 1600
+            window = signal[start:start+4800]
+            spectrum = abs(np.fft.rfft(window * np.hanning(len(window)), 48000))
+            measured = np.argmax(spectrum)
+            assert abs(measured-hz) <= 4 and spectrum[hz] > 15, (frame, hz, measured)
+    print("PASS: lighter and heavier chimes in the motor mix at both load changes")
+
+
+def check(path, cam=False):
     pcm = subprocess.check_output([
         "ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0",
         "-ar", "48000", "-ac", "2", "-f", "f32le", "-",
     ])
     signal = np.frombuffer(pcm, dtype="<f4")
     frames = len(signal) // 3200
-    assert frames >= 360, f"Short recording at {frames} frames"
+    assert frames >= (240 if cam else 360), f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if cam:
+        return check_cam(signal[::2])
     for first, end in [(0, 21), (65, 82), (176, 218)]:
         assert peak[first:end].max() < 0.0001, f"Unexpected audio at {first}:{end}"
     # The mixer can start one video frame before the corresponding draw.
@@ -35,4 +50,4 @@ def check(path):
 
 
 if __name__ == "__main__":
-    check(sys.argv[1])
+    check(sys.argv[1], "--cam" in sys.argv)

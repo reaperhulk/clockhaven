@@ -1,6 +1,8 @@
-# Clockhaven 0.11.40 playtest
+# Clockhaven 0.11.41 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Listen for the load change.** Turn the Windmill pinion until the sails take over. Later, let the motor raise the Observatory dome. Can you tell which load got heavier without looking at the gear table? Is the chime distinct from the click when you shift? Use **M** to compare with sound off.
 
 **Choose between time and brass.** With Brassworks at level two, plan the Windmill in Reduction before you have the full price. Once the motor takes over, compare the time saved on the sails with the Skyport estimate. Would you still shift if the Skyport starts later? Is it clear what each time measures?
 

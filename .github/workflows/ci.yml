@@ -50,6 +50,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: 240 frames" godot --headless --script tests/bridge_motion.gd
           python3 tools/check_godot.py --expect "PASS: 720 press poses" godot --headless --script tests/press.gd
           python3 tools/check_godot.py --expect "PASS: lift audio" godot --headless --script tests/foley.gd
+          python3 tools/check_godot.py --expect "PASS: cam sounds" godot --headless --script tests/cam_sound.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/shadows" XDG_DATA_HOME="$RUNNER_TEMP/shadow-saves" xvfb-run -a python3 tools/check_godot.py --expect "PASS: shadow levels" godot --audio-driver Dummy --script tests/shadows.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/crank.gd
           python3 tools/check_godot.py --expect "PASS: starter placement" godot --headless --script tests/starter.gd

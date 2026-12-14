@@ -32,6 +32,8 @@ const SEAT = preload("res://audio/seat.wav")
 const PRESS_HIT = preload("res://audio/press.wav")
 const SHIFT = preload("res://audio/shift.wav")
 const LATCH = preload("res://audio/latch.wav")
+const LIGHTER = preload("res://audio/lighter.wav")
+const HEAVIER = preload("res://audio/heavier.wav")
 const FINISH = preload("res://audio/finish.wav")
 const BELL = preload("res://audio/bell.wav")
 var ratchet := 0
@@ -100,7 +102,7 @@ func _ready():
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
 	camera.add_child(backdrop)
-	for i in 5:
+	for i in 6:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)
@@ -508,12 +510,14 @@ func drag_rim(p: Vector2):
 			rim_budget -= delta
 			rim_spent = true
 		if turning_pinion: delta *= state.dial_ratio(region)
+		var load := pending_load()
 		var moved_by: float = state.turn_dial(delta,region) if turning_dial else state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			if turning_dial: rim_angle = dial_vector(p).angle()
 			hud.timer = 0
 			hud.quote_age = INF
-			if not (dial_ready() if turning_dial else rim_ready()): play_sound(LATCH)
+			if not sound_load_change(load) and not (dial_ready() if turning_dial else rim_ready()):
+				play_sound(LATCH)
 	rim_valid = true
 
 
@@ -1158,6 +1162,7 @@ func uncouple():
 func build_project(step: int, slot := 1):
 	if not region or state.complete(region): return
 	if state.jobs.has(region+3):
+		if state.couplings[region-1]==slot: return
 		if state.fit(region,slot):
 			hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
 			play_sound(SHIFT)
@@ -1176,6 +1181,19 @@ func build_project(step: int, slot := 1):
 	hud.notify(state.job_name(region+3)+" engaged")
 	play_sound(SEAT)
 	save()
+
+# Hand travel can trip the cam between motor updates. Compare the same
+# physical change on either path, so revisiting a lift stays quiet.
+func pending_load() -> float:
+	var id := region+3
+	if region and state.changing_load(id) and state.phase_index(id)==0:
+		return state.jobs[id].drag
+	return -1.0
+
+func sound_load_change(before: float) -> bool:
+	if before<0 or state.phase_index(region+3)!=1: return false
+	play_sound(LIGHTER if state.jobs[region+3].drag<before else HEAVIER)
+	return true
 
 func sound_bell():
 	play_sound(BELL)
@@ -1281,7 +1299,7 @@ func _process(delta):
 	# A partial fitting may become powered in the middle of a stroke.
 	# Keep the pointer on it unless the player already hit the hand stop.
 	var carrying := seating in [0,1] and seating==planned and state.can_seat(seating)
-	var phase := state.phase_index(region+3)
+	var load := pending_load()
 	var shaft: float = state.shafts[region-1] if region else 0.0
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
@@ -1293,8 +1311,7 @@ func _process(delta):
 			sound_press((state.output_angle-previous_angle)*ratio/delta)
 	var hit := lift_audio.sample(state,region,shaft,delta)
 	if hit: play_sound(hit,lift_audio.gain)
-	if region and phase==0 and state.phase_index(region+3)==1:
-		play_sound(SHIFT)
+	sound_load_change(load)
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)
@@ -1357,7 +1374,9 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	# Keep bell decay separate from the ratchet. Bound simultaneous
 	# short impacts so repeated winds never swamp the mechanism.
 	var slot := 4 if sample==BELL else 3
-	if sample!=BELL and sample!=FINISH:
+	if sample==LIGHTER or sample==HEAVIER:
+		slot = 5
+	elif sample!=BELL and sample!=FINISH:
 		slot = voice
 		voice = (voice+1)%3
 	var sound: AudioStreamPlayer = sounds[slot]
@@ -1432,7 +1451,8 @@ func act(action, hand_fitted := false):
 			hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
 			play_sound(SHIFT)
 		"drive","hand":
-			if state.drive != (action == "drive"): shifts += 1
+			if state.drive == (action == "drive"): return
+			shifts += 1
 			state.shift(action == "drive")
 			play_sound(SHIFT)
 		"mute":
@@ -1552,6 +1572,10 @@ func _input(event):
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
+			KEY_M:
+				if not event.meta_pressed and not event.ctrl_pressed:
+					act("mute")
+					hud.notify("Sound off" if state.muted else "Sound on")
 			KEY_SPACE: act("wind")
 			KEY_0: uncouple()
 			KEY_1, KEY_2:
