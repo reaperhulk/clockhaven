@@ -315,5 +315,28 @@ func play():
 	dock.restore()
 	assert(dock.levels[2]==2 and dock.seated[2]==0 and dock.planned_job()<0)
 	assert(is_equal_approx(dock.feed_phase[2],0.74))
+	# A shortened stroke can round just below the 16% stop in the
+	# saved array. Keep the next grip and the paid wall cam intact.
+	for site in [1,2]:
+		for suns in [0,1,7,42]:
+			for fraction in [0.0,0.4,1.0]:
+				var order = preload("res://kingdom.gd").new()
+				order.levels = [3,3,3,0]
+				order.suns = suns
+				order.brass = ceili(order.cost(site)*0.5)
+				assert(order.plan_workshop(site))
+				order.seat(site,order.seat_limit(site))
+				order.turn_follower(fraction*order.follower_remaining())
+				assert(order.save_game()==OK)
+				loaded.restore()
+				assert(not loaded.can_seat(site) and loaded.follower_ready()==(fraction<1))
+				assert(is_equal_approx(loaded.seated[site],order.seated[site]))
+				var eta: Vector2 = loaded.workshop_times(site)[0]
+				loaded.advance(eta.x+0.01)
+				assert(loaded.jobs.has(site) and loaded.save_game()==OK)
+				restored.restore()
+				assert(is_equal_approx(restored.jobs[site].get("wall_start",0.16),0.16+fraction*0.16))
+				restored.advance(eta.y-eta.x+0.1)
+				assert(restored.levels[site]==4)
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

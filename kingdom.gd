@@ -1327,6 +1327,11 @@ func restore() -> float:
 		for i in shafts.size():
 			var slot: int = maxi(1,couplings[i])
 			turns[i][slot-1] = shafts[i]/gearing(slot)
+	# ConfigFile rounds array entries to decimal text. Restore the
+	# exact detent before checking grips or advancing offline funding.
+	for i in seated.size():
+		if seated[i]>0 and absf(seated[i]-seat_limit(i))<1e-9:
+			seated[i] = seat_limit(i)
 	# Autosaves can happen mid-drag. Loading counts as releasing the rim
 	# before applying any offline production.
 	for region in range(1,6): release_rim(region)
