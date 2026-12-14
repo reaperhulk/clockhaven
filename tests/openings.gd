@@ -221,6 +221,31 @@ func check_bridge_color():
 	assert(map.bridge_finishes.is_empty() and map.deploying.is_empty())
 	for part in saved: assert(saved[part]==part.material_override)
 
+func check_district_zoom():
+	game.act("home")
+	game.change_zoom(20.0/game.zoom)
+	game._process(0)
+	var frozen = game.north.dormant
+	assert(frozen.is_visible_in_tree() and frozen.reveal==1.0)
+	game.fly_to(1)
+	game._process(0)
+	assert(frozen.is_visible_in_tree() and frozen.reveal==1.0)
+	var previous := 1.0
+	while game.flight.is_running():
+		game.flight.custom_step(1.0/60)
+		game._process(0)
+		var amount: float = frozen.reveal if frozen.is_visible_in_tree() else 0.0
+		assert(amount<=previous and previous-amount<0.12)
+		previous = amount
+	assert(previous==0.0)
+	game.change_zoom(17.0/game.zoom)
+	game._process(0)
+	assert(game.region==1 and frozen.is_visible_in_tree() and is_equal_approx(frozen.reveal,0.5))
+	game.change_zoom(999)
+	game._process(0)
+	game.change_zoom(1.1)
+	assert(game.north.browsing and game.region==0 and frozen.reveal==1.0)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -266,5 +291,6 @@ func run():
 	for hz in [30,60,144]: check_visits(hz)
 	check_landing([5,5,5,1],[3,3,4,4,4])
 	check_bridge_color()
+	check_district_zoom()
 	print("PASS: tour landings, opening sight lines, shaft-driven camera arrival and interrupted flights")
 	quit()

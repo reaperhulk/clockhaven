@@ -1661,7 +1661,7 @@ func pan(delta: Vector2):
 	update_camera()
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
-	if zoom>=32 and factor>1 and not ledger and not inspecting and not region:
+	if zoom>=32 and factor>1 and not ledger and not inspecting:
 		north.enter(self)
 		return
 	stop_flight()
@@ -1901,7 +1901,9 @@ func _process(delta):
 	streets.sync(state,island.districts)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:
-		var reveal := 0.0 if region else smoothstep(14.0,20.0,zoom)*smoothstep(0.54,0.62,view_sine)
+		# Picking a destination changes region before the camera moves.
+		# Keep the skyline tied to the lens, clearing the widest dock (Meridian).
+		var reveal := smoothstep(14.6,19.4,zoom)*smoothstep(0.54,0.62,view_sine)
 		north.visible = reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
 		if north.visible:
 			if north.sites.is_empty(): north.build(island)
