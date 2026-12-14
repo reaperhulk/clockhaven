@@ -93,7 +93,7 @@ godot --headless --script tests/pacing.gd
 python3 tools/pacing.py
 ```
 
-The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill or Brassworks upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:15.75 through the Eternal Sun.
+The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill or Brassworks upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:12.75 through the Eternal Sun.
 
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
@@ -101,7 +101,7 @@ Each of the 36 scenarios runs three times. **Hold Reduction** never shifts. **Sh
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 
-With Reduction held, the direct route takes 16:50 on motor power, 14:14.5 with hand fitting and roof assists and 13:19.75 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:50 on motor power, 14:11.5 with hand fitting and roof assists and 13:17 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -113,8 +113,8 @@ With Reduction held, the direct route takes 16:50 on motor power, 14:14.5 with h
 | Great Bell 1 | 35.25 | 22.5 |
 | Floodgates | 39.25 | 14.75 |
 | Lift towers | 41.25 | 17.75 |
-| Tidal wheel | 56.0 | 23.75 |
-| Power coupling | 51.25 | 21.25 |
+| Tidal wheel | 56.0 | 15.0 |
+| Power coupling | 51.25 | 17.25 |
 | Sky docks | 20.5 | 15.5 |
 | Mooring masts | 22.0 | 16.5 |
 | Silk balloons | 24.75 | 18.5 |
@@ -137,7 +137,9 @@ Once the Windmill reaches 25% and the balance reaches 340 brass, the collar can 
 
 On Lantern Row the 32-tooth socket back-drives the drum at 1:1 from 25% to 50% after funding. This cuts the direct route’s longest pause on that lift from 28.5 to 14.5 seconds. The lift finishes two seconds sooner but leaves less brass for the Observatory. Its funding takes 1.5 seconds longer, leaving a net saving of half a second.
 
-At 25%, the Observatory and Orrery can reuse the previous project’s tool once the brass balance covers that project’s price. The Observatory key drives the drum 1:1 to 36% and the Orrery roof drives it 3:1 to 50%. Neither takes a deposit. The first strokes start 12.5 and 23.25 seconds into saving respectively. This reduces the longest gaps from 27.5 to 13.75 seconds on the Observatory and from 25 to 21.5 seconds on the Orrery. The earlier finish increases the Bell gap from 20 to 22.5 seconds. The longest remaining gap is 23.75 seconds on Tidal wheel.
+At 25%, the Observatory and Orrery can reuse the previous project’s tool once the brass balance covers that project’s price. The Observatory key drives the drum 1:1 to 36% and the Orrery roof drives it 3:1 to 50%. Neither takes a deposit. The first strokes start 12.5 and 23.25 seconds into saving respectively. This reduces the longest gaps from 27.5 to 13.75 seconds on the Observatory and from 25 to 21.5 seconds on the Orrery. The earlier finish increases the Bell gap from 20 to 22.5 seconds. The Bell now has the longest gap on this route.
+
+On Tidal wheel, sliding either spindle at 17.5 percentage points per second seats both halves and changes the load at 50%. The first slide starts 13.5 seconds into saving and shortens the longest gap from 23.75 to 15 seconds. In isolation that moved a 26.75-second wait to Power coupling. The wheel now lets players drive the journals to 35% while saving, then turn the paddles again after payment to reach 50%. This splits the wait and reduces the coupling gap to 17.25 seconds.
 
 ## When should the second district start?
 

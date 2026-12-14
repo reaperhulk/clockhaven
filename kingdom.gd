@@ -175,15 +175,17 @@ func lantern_drive(region: int) -> bool:
 # back-drive the lantern tops. Leave room to retract before the pier
 # starts at 38%. No deposit is deducted or refunded on a canceled plan.
 const FINIAL_STOP := 0.36
-# Sunwheel and Starwatch reuse the previous tier's tooling at its original price.
+# Sunwheel, Starwatch and Tideforge reuse the previous tier's tooling at its original price.
 # This is an availability threshold, not an additional purchase.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
+	if region==3 and projects[2] in [2,3]: return PROJECT_COSTS[2][projects[2]-1]
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
 func tooling_stop(region: int) -> float:
+	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
@@ -208,7 +210,7 @@ func dial_ratio(region: int) -> float:
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
-	var price := tooling_price(region)
+	var price := 0 if region==3 else tooling_price(region)
 	if price or finial_drive(region):
 		if brass<price: return 0
 		var id := region+3
@@ -279,6 +281,23 @@ func raise_pier(target: float) -> float:
 	if not is_finite(target) or pier_remaining()<1e-7: return 0
 	return _hand_travel(1,(target-progress(4))*jobs[4].angle,pier_remaining())
 
+func axle_remaining() -> float:
+	if projects[2]!=2 or progress(6)<HAND_LIMIT-1e-8: return 0
+	if jobs.has(6):
+		var stop: float = jobs[6].get("handoff",0.0)
+		return maxf(0,jobs[6].left-stop) if stop>0 else 0.0
+	if order!=3 or brass<tooling_price(3): return 0
+	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
+
+func tool_ready(region: int) -> bool:
+	return (region==3 and (axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
+
+func slide_axle(target: float) -> float:
+	var remaining := axle_remaining()
+	if not is_finite(target) or remaining<=1e-7: return 0
+	var angle: float = jobs[6].angle if jobs.has(6) else hand_stop(3)/HAND_LIMIT
+	return _hand_travel(3,(target-progress(6))*angle,remaining)
+
 func gate_remaining() -> float:
 	if projects[2] or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[6].left-jobs[6].angle*(1.0-GATE_STOP))
@@ -287,9 +306,14 @@ func pull_gate(progress_target: float) -> float:
 	if not is_finite(progress_target) or gate_remaining()<1e-7: return 0
 	return _hand_travel(3,(progress_target-progress(6))*jobs[6].angle,gate_remaining())
 
+const JOURNAL_STOP := 0.35
+const PADDLE_STOP := 0.5
+
 func paddle_remaining() -> float:
-	if projects[2]!=3 or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
-	return maxf(0,jobs[6].left-jobs[6].angle*0.5)
+	if projects[2]!=3 or progress(6)<HAND_LIMIT-1e-8: return 0
+	if jobs.has(6): return maxf(0,jobs[6].left-jobs[6].angle*(1-PADDLE_STOP))
+	if order!=3 or brass<tooling_price(3): return 0
+	return maxf(0,hand_stop(3)/HAND_LIMIT*(JOURNAL_STOP-progress(6)))
 
 func pull_paddle(radians: float) -> float:
 	if radians<=0 or not is_finite(radians): return 0
@@ -489,9 +513,9 @@ func changing_load(id: int) -> bool:
 	return jobs.has(id) and jobs[id].has("handoff")
 
 func phase_index(id: int) -> int:
-	# Seating the tower by hand leaves only the sail load at payment.
-	if id==4 and projects[0]==2 and not jobs.has(4) and prepared[0]>0:
-		return int(progress(4)>=tooling_stop(1)-1e-10)
+	# Hand seating can reach the second cam before payment.
+	if id in [4,6] and projects[id-4]==2 and not jobs.has(id) and prepared[id-4]>0:
+		return int(progress(id)>=tooling_stop(id-3)-1e-10)
 	return int(changing_load(id) and jobs[id].handoff==0)
 
 const BELT_SEATED := 0.56
@@ -945,12 +969,12 @@ func compare_pairs(region: int) -> Comparison:
 		if trial: result.common[slower] = trial.advance(first)
 	return result
 
-func advance(seconds: float, held_dial := 0) -> float:
-	return _integrate(seconds,-1,null,held_dial)
+func advance(seconds: float, held_tool := 0) -> float:
+	return _integrate(seconds,-1,null,held_tool)
 
 # Return gross brass, including production spent by automatic purchases.
 # For a forecast stop at the selected lift's next transition.
-func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_dial := 0) -> float:
+func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_tool := 0) -> float:
 	var elapsed := 0.0
 	# Solve J dw/dt = T_stall - (T_stall/w_free + b*r²) w between
 	# completions. Split at the exact shaft angle even for offline earnings.
@@ -969,7 +993,7 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_di
 				if not invest(site,projects[site-1],ordered_slot): cancel_order()
 				# Open the clutch at the exact payment angle. Even a long
 				# frame cannot pull a held mark out from under the pointer.
-				elif held_dial==site and dial_remaining(site)>1e-7: grip_rim(site)
+				elif held_tool==site and tool_ready(site): grip_rim(site)
 		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
 		var steady := (motor_torque()-gravity()*r)/resistance
 		# A pawl holds the load once the flywheel has spent its energy.

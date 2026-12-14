@@ -757,23 +757,32 @@ func fittings(s, times: Vector2):
 			recovery_guide(line,selected if plan.release else 1)
 	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
-		var start: Vector2 = game.gate_mark(s.progress(game.region+3))
 		var end: Vector2 = game.gate_mark(game.gate_stop())
-		var axis := start.direction_to(end)
-		draw_circle(start,14,INK,false,5,true)
-		draw_circle(start,14,MINT,false,2,true)
-		if start.distance_to(end)>28:
-			draw_dashed_line(start+axis*15,end,INK,5,6,true,true)
-			draw_dashed_line(start+axis*15,end,MINT,2,6,true,true)
-			draw_circle(end,7,INK,true,-1,true)
-			draw_circle(end,6,GOLD,false,2.5,true)
-		else:
-			# At shallow pitch the target can sit inside the grip.
-			var tip := start+axis*25
+		if game.axle_mode():
 			for side in [-1,1]:
-				var wing: Vector2 = tip-axis*6+axis.orthogonal()*side*5
-				draw_line(tip,wing,INK,5,true)
-				draw_line(tip,wing,GOLD,2,true)
+				if not game.axle_clear(side): continue
+				var tip: Vector2 = game.gate_mark(s.progress(6),side)
+				stroke_guide(tip,end)
+				if tip.distance_to(end)<28: break
+		else:
+			stroke_guide(game.gate_mark(s.progress(game.region+3)),end)
+
+func stroke_guide(start: Vector2,end: Vector2):
+	var axis := start.direction_to(end)
+	draw_circle(start,14,INK,false,5,true)
+	draw_circle(start,14,MINT,false,2,true)
+	if start.distance_to(end)>28:
+		draw_dashed_line(start+axis*15,end,INK,5,6,true,true)
+		draw_dashed_line(start+axis*15,end,MINT,2,6,true,true)
+		draw_circle(end,7,INK,true,-1,true)
+		draw_circle(end,6,GOLD,false,2.5,true)
+	else:
+		# At shallow pitch the target can sit inside the grip.
+		var tip := start+axis*25
+		for side in [-1,1]:
+			var wing: Vector2 = tip-axis*6+axis.orthogonal()*side*5
+			draw_line(tip,wing,INK,5,true)
+			draw_line(tip,wing,GOLD,2,true)
 
 # Only suggest a shift if it more than doubles output shaft speed.
 func near_stall(s) -> bool:
@@ -1079,6 +1088,7 @@ func project_summary(s, region: int) -> String:
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
 
 func tool_name(s, region: int) -> String:
+	if region==3: return "Paddles" if s.projects[2]==3 else "Axle grip"
 	if region==1: return "Windmill collar"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
@@ -1281,8 +1291,8 @@ func world():
 		elif live<0 and s.order:
 			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
 			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
-			if s.tooling_price(s.order) and s.dial_remaining(s.order)>1e-7:
-				help = "Visit "+s.REGIONS[s.order]+" to turn the "+tool_name(s,s.order).to_lower()
+			if s.tooling_price(s.order) and s.tool_ready(s.order):
+				help = "Visit "+s.REGIONS[s.order]+(" to join the axle" if s.order==3 and s.projects[2]==2 else " to turn the "+tool_name(s,s.order).to_lower())
 			elif s.hand_remaining(s.order)<=1e-7:
 				help = "Hand lift seated   •   Power starts when funded"
 		elif live<0 and not s.complete(5):
@@ -1394,6 +1404,10 @@ func world():
 				goal = job_status(4)+"   •   Tower lift"
 				help = "Lift to 52%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
 			elif game.gate_blocked(): help = "Orbit higher to see the tower crown"
+		elif game.gate_ready() and not game.connected_drag and game.axle_mode():
+			help = "Slide a blue axle end toward the gold ring"
+			if game.gate_blocked(): help = "Orbit higher to see both axle ends"
+			elif game.axle_side: help = "Join the halves at 50% to engage the wheel"
 		elif game.gate_ready() and not game.connected_drag:
 			help = "Pull the blue handle along the rails to close the grates"
 			if game.gate_start>=0:
@@ -1413,8 +1427,8 @@ func world():
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:
 				goal = job_status(6)+"   •   Paddle drive"
-				help = "Release and pull again to reach 50%"
-			elif not s.couplings[k]:
+				help = "Pull to seat the journals at 35%" if s.order==3 else "Release and pull again to reach 50%"
+			elif not s.couplings[k] and s.jobs.has(6):
 				help = "Pull the paddles   •   Refit gears to resume"
 		if game.region in [1,2] and s.projects[k]==2 and s.jobs.has(k+4) and s.progress(k+4)<s.HAND_LIMIT:
 			if not game.connected_drag and not game.turning_rim and game.over_roof_pinion(mouse):
@@ -1598,7 +1612,7 @@ func controls_menu():
 		["Space","Wind one click"],
 		["Drag a loose gear","Fit it into a socket"],
 		["Drag from the drive","Build or upgrade a workshop"],
-		["Turn a marked wheel","Help a lift by hand"],
+		["Drag a mint grip","Follow the arrow or gold ring"],
 		["Tab   /   Book","See upgrades and production"]])
 	control_section(155,423,"Transmission",[
 		["X","Switch Torque and Speed"],

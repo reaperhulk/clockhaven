@@ -479,6 +479,7 @@ func on_paddle(p: Vector2) -> bool:
 	var axis := screen_point(dock.to_global(PADDLE_CENTER+Vector3.RIGHT*0.72))-screen_point(dock.to_global(PADDLE_CENTER))
 	return absf(angle)<1.35 and p.distance_to(paddle_mark(angle))<=axis.length()+3
 
+var axle_side := 0
 var gate_start := -1.0
 var gate_axis := Vector2.ZERO
 var gate_target := 0.0
@@ -490,28 +491,72 @@ func follow_gate():
 	if gate_start<0 or gate_budget<=0 or not gate_ready(): return
 	var progress: float = state.progress(region+3)
 	var target := minf(gate_target,progress+gate_budget)
-	var travel := state.raise_pier(target) if region==1 else state.pull_gate(target)
+	var load := pending_load()
+	var travel: float
+	if region==1: travel = state.raise_pier(target)
+	elif axle_side: travel = state.slide_axle(target)
+	else: travel = state.pull_gate(target)
 	if travel>0:
 		gate_budget -= state.progress(region+3)-progress
 		hud.timer = 0
 		hud.quote_age = INF
-		if not gate_ready(): play_sound(LATCH)
+		if not gate_ready() and not sound_load_change(load): play_sound(LATCH)
+
+func axle_mode() -> bool:
+	return region==3 and state.projects[2]==2
+
+func axle_clear(side: int) -> bool:
+	if axle_side: return side==axle_side
+	if absf(camera.basis.z.x)>0.8: return false
+	var tip := gate_pin(state.progress(6),side)
+	var hub := gate_pin(gate_stop(),side)
+	# Sweep the entire stroke against both rows, including the front
+	# towers that rise after the last crank stroke. Allow for the grip.
+	var dock: Node3D = island.districts.docks[3]
+	var origin := dock.to_local(tip)
+	var ray := dock.global_basis.inverse()*camera.basis.z
+	for row in [-1,1]:
+		for column in [-1,1]:
+			var tower := Vector3(column*Outer.TOWER_X,0,row*Outer.TOWER_Z)
+			var box := AABB(tower-Vector3(0.65,0,0.65),Vector3(1.3,3.4,1.3))
+			box.position.x += minf(0,origin.x)
+			box.size.x += absf(origin.x)
+			if box.intersects_ray(origin,ray)!=null: return false
+	for i in 5:
+		if not tide_clear(tip.lerp(hub,i*0.25),false): return false
+	return true
+
+func axle_at(p: Vector2) -> int:
+	var closest := 22.0
+	var grip := 0
+	for side in [-1,1]:
+		var distance := p.distance_to(gate_mark(state.progress(6),side))
+		if distance<closest and axle_clear(side):
+			closest = distance
+			grip = side
+	return grip
 
 func gate_stop() -> float:
+	if axle_mode(): return state.tooling_stop(3)
 	return state.PIER_STOP if region==1 else state.GATE_STOP
 
-func gate_pin(progress: float) -> Vector3:
+func gate_pin(progress: float, side := 0) -> Vector3:
+	if axle_mode():
+		var extension := smoothstep(Outer.SPINDLE_CAM,1,progress/gate_stop())
+		var x := 1.51*(side if side else axle_side)*(1-extension)
+		return island.districts.docks[3].to_global(Vector3(x,1.99,0))
 	if region==1:
 		var height := lerpf(Districts.TERRACE_Y,2.05,smoothstep(state.PIER_START,1,progress))
 		return island.districts.docks[1].to_global(Vector3.UP*height)
 	var fraction := inverse_lerp(state.HAND_LIMIT,Outer.GATE_END,progress)
 	return island.districts.docks[3].to_global(Outer.GATE_ORIGIN+Outer.GATE_GRIP+fraction*Outer.GATE_TRAVEL)
 
-func gate_mark(progress: float) -> Vector2:
-	return screen_point(gate_pin(progress))
+func gate_mark(progress: float, side := 0) -> Vector2:
+	return screen_point(gate_pin(progress,side))
 
 func gate_blocked() -> bool:
 	if gate_start>=0: return false
+	if axle_mode(): return not (axle_clear(-1) or axle_clear(1))
 	if region==1:
 		var dock: Node3D = island.districts.docks[1]
 		var ray := camera.basis.z
@@ -531,21 +576,24 @@ func gate_blocked() -> bool:
 	return false
 
 func gate_ready() -> bool:
-	return (region==1 and state.pier_remaining()>1e-7) or (region==3 and state.gate_remaining()>1e-7)
+	return (region==1 and state.pier_remaining()>1e-7) or (region==3 and (state.gate_remaining()>1e-7 or state.axle_remaining()>1e-7))
 
 func on_gate(p: Vector2) -> bool:
+	if axle_mode(): return gate_ready() and axle_at(p)!=0
 	return gate_ready() and not gate_blocked() and p.distance_to(gate_mark(state.progress(region+3)))<22
 
 func drag_rim(p: Vector2):
 	if gate_start>=0:
 		var fraction := (p-start).dot(gate_axis)
-		if region==1:
-			# Undo the smoothstep cam so the crown follows the pointer.
-			var a := smoothstep(state.PIER_START,1,gate_start)
-			var b := smoothstep(state.PIER_START,1,state.PIER_STOP)
+		if region==1 or axle_side:
+			# Invert the extension cam to follow linear pointer travel.
+			var first := state.PIER_START if region==1 else Outer.SPINDLE_CAM*gate_stop()
+			var last := 1.0 if region==1 else gate_stop()
+			var a := smoothstep(first,last,gate_start)
+			var b := smoothstep(first,last,gate_stop())
 			var t := clampf(lerpf(a,b,fraction),0,1)
-			gate_target = lerpf(state.PIER_START,1,0.5-sin(asin(1-2*t)/3))
-			if gate_target>state.PIER_STOP-0.00001: gate_target = state.PIER_STOP
+			gate_target = lerpf(first,last,0.5-sin(asin(1-2*t)/3))
+			if fraction>=0.99998 or gate_target>gate_stop()-0.00001: gate_target = gate_stop()
 		else:
 			gate_target = gate_start+fraction*(Outer.GATE_END-gate_start)
 		follow_gate()
@@ -559,7 +607,9 @@ func drag_rim(p: Vector2):
 			rim_angle = angle
 			hud.timer = 0
 			hud.quote_age = INF
-			if not paddle_ready(): play_sound(LATCH)
+			if not paddle_ready():
+				play_sound(LATCH)
+				if state.order==3: abort_drag()
 		return
 	if turning_rim!=region: return
 	if pulling_sail:
@@ -893,6 +943,7 @@ func abort_drag():
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	gate_start = -1
+	axle_side = 0
 	turning_dial = false
 	turning_pinion = false
 	crank_row = 0
@@ -1198,6 +1249,9 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			heading = bearing+angle_difference(bearing,0.67)
 			size = 12.2
 			tilt = 0.60
+		if index==3 and state.projects[2]==2:
+			heading = bearing+angle_difference(bearing,0.12)
+			tilt = 1.27
 		if not opening and not reframe:
 			visit_district(view,size,tilt,heading)
 		else:
@@ -1422,7 +1476,7 @@ func finish_builds(before: Array):
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
 		fly_to(destination,1.15 if (region or bell_complete) and not opening else 0.0,opening)
-	elif district_framed and region in [1,2] and before.has(region+3) and not state.jobs.has(region+3) and state.projects[region-1]==2 and tour_time<0 and not hud.confirm:
+	elif district_framed and region in [1,2,3] and before.has(region+3) and not state.jobs.has(region+3) and (state.projects[region-1]==2 or (region==3 and state.projects[2]==3)) and tour_time<0 and not hud.confirm:
 		fly_to(region,0,false,true)
 	if bell_complete or (before.has(8) and state.complete(5)):
 		island.toll_age = 0
@@ -1499,8 +1553,8 @@ func _process(delta):
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.tooling_price(region)
 	var approaching: bool = unlock>0 and state.brass<unlock
-	state.advance(delta,turning_rim if turning_dial else 0)
-	if approaching and state.order==region and dial_ready():
+	state.advance(delta,turning_rim if turning_dial or axle_side or pulling_paddle else 0)
+	if approaching and state.order==region and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)
 	if pushing_roof and not state.can_push_roof(seating): abort_drag()
@@ -1887,10 +1941,11 @@ func _input(event):
 						if on_gate(start):
 							gate_start = state.progress(region+3)
 							gate_target = gate_start
-							var end := state.PIER_STOP if region==1 else Outer.GATE_END
+							if axle_mode(): axle_side = axle_at(start)
+							var end := gate_stop() if region==1 or axle_side else Outer.GATE_END
 							var span := gate_mark(end)-gate_mark(gate_start)
 							gate_axis = span/maxf(0.000001,span.length_squared())
-							if region==1: state.grip_rim(region)
+							if region==1 or axle_side: state.grip_rim(region)
 							turning_rim = region
 							dragging = false
 							return

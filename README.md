@@ -66,6 +66,10 @@ If the lift starts immediately, pull the engaged pair back to the hub (**0**) be
 
 Once the Eternal Sun is funded, watch for the blue mark on the Zodiac dial at 25%. Drag it clockwise toward the gold ring to raise the spires. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
 
+At Tideforge, turn the outer rim to 25%. With 6,850 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet.
+
+On Power coupling, use the same rim first. With 8,850 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
+
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
 At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spoke clockwise along the guide to the gold ring. Each radian turns the Meridian drum twice as far. At 90% the clutch returns to its previous setting. The motor must finish ignition. If the lift stalls, pull the spare pair toward the bridge hub and compare available torque with the load before releasing. The bright front climbs through the core as the drum turns.
@@ -308,6 +312,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `AXLE_FILM=/tmp/axle godot --audio-driver Dummy -s tests/axle.gd` to record both axle grips at 30 fps. The test checks 216 camera poses, tracks both spindle ends and verifies payment during axle and paddle strokes.
 
 Run `SAIL_GRIP_FILM=/tmp/sail-grip godot --audio-driver Dummy -s tests/sail_grip.gd` to capture the two Windmill grips at 30 fps. The replay advances the idle stretch between strokes. It checks the tower load change before payment, both funding forecasts and the projected position of the moving blade tip.
 

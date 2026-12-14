@@ -1,6 +1,8 @@
-# Clockhaven 0.11.55 playtest
+# Clockhaven 0.11.56 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Join the Tidal wheel.** Turn the rim to 25%. When you have 6,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? On Power coupling, can you tell when the paddles are ready to help again?
 
 **Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
 

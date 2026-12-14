@@ -161,6 +161,8 @@ const GATE_END := State.HAND_LIMIT+5*PANEL_TIME
 const GATE_TRAVEL := Vector3.BACK*5*PANEL_PITCH
 const GATE_PARK := Vector3.BACK*2.29
 
+const SPINDLE_CAM := 0.28
+
 func forge(map,dock):
 	var c = map.city
 	var floor_node = map.tier(dock,3)
@@ -208,11 +210,11 @@ func forge(map,dock):
 	var stage = map.tier(dock,3)
 	var drive := State.drum_step(Train.PADDLES)
 	for side in [-1,1]:
-		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.50)
+		var fork = map.operation(stage,0,Vector3(side*1.51,0.08,0),Vector3(1,0,1),0.0,0.20)
 		c.drum(fork,UP*0.835,0.23,1.67,NIGHT,0.14,10)
 		for h in [0.14,0.62,1.68]:
 			c.drum(fork,UP*h,0.245-0.047*h,0.08,GOLD,-1,12)
-		var bearing = map.operation(stage,0,Vector3(side*1.51,1.70,0),Vector3(1,0,1),0.5,0.6)
+		var bearing = map.operation(stage,0,Vector3(side*1.51,1.70,0),Vector3(1,0,1),0.20,SPINDLE_CAM)
 		var bush := Metal.new()
 		bush.ring(0.18,0.29,0,0.32,c.BRASS,24)
 		for end in [-1,1]:
@@ -221,11 +223,17 @@ func forge(map,dock):
 		race.position.y = 0.29
 		race.rotation.z = PI/2
 		# The two spindle halves extend from the bearings and meet in the hub.
-		var axle = map.operation(stage,0,Vector3(side*1.51,1.99,0),Vector3(1,0,1),0.6,1.0)
+		var axle = map.operation(stage,0,Vector3(side*1.51,1.99,0),Vector3(1,0,1),SPINDLE_CAM,1.0)
 		axle.rotation.z = PI/2
 		var spindle = map.spin(axle,Vector3.ZERO,UP,drive)
 		spindle.name = "Spindle"
-		var core = c.drum(spindle,UP*side*0.755,0.17,1.51,GOLD)
+		var core = c.drum(spindle,UP*side*0.635,0.17,1.27,GOLD)
+		var tip = c.drum(spindle,UP*side*1.39,0.17,0.24,ICE)
+		tip.mesh.radial_segments = 32
+		core.mesh.cap_top = side<0
+		core.mesh.cap_bottom = side>0
+		tip.mesh.cap_top = side>0
+		tip.mesh.cap_bottom = side<0
 		core.mesh.radial_segments = 32
 		var neck = c.drum(spindle,-UP*side*0.425,PADDLE_BORE,0.85,GOLD)
 		neck.mesh.radial_segments = 24
@@ -265,7 +273,7 @@ func forge(map,dock):
 	for side in [-1,1]:
 		# Grow the input journal out of the fork before seating either gear.
 		# A single expanding carrier would drag the lower pivot through air.
-		var journal = map.operation(coupling,0,Vector3(side*1.51,0.91,0),Vector3(1,0,1),0.0,0.35)
+		var journal = map.operation(coupling,0,Vector3(side*1.51,0.91,0),Vector3(1,0,1),0.0,State.JOURNAL_STOP)
 		journal.rotation.z = PI/2
 		# The pinion runs freely and slides on this stationary journal.
 		var length: float = GEAR_SEAT-1.51+0.8*c.gear_height(COUPLING_PITCH*Train.TIDE_PAIR.x)
@@ -280,7 +288,7 @@ func forge(map,dock):
 		for lower in [false,true]:
 			var origin := Vector3(side*GEAR_SEAT,0.91 if lower else 1.99,0)
 			var shift: Vector3 = Vector3.RIGHT*side*travel if lower else Vector3.ZERO
-			var carrier = map.operation(coupling,0,origin-shift,Vector3.ONE,0.35,SLIDE_START)
+			var carrier = map.operation(coupling,0,origin-shift,Vector3.ONE,State.JOURNAL_STOP,SLIDE_START)
 			carrier.rotation.z = PI/2
 			if lower: carrier.set_meta("slide",[0.0,SLIDE_START,Vector3.ZERO,shift])
 			var teeth := pair.x if lower else pair.y
