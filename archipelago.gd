@@ -862,7 +862,7 @@ func sail_housing(tower):
 	box.attach(mount,city.metal)
 
 var sail_hub: Node3D
-const SAIL_CAM := 0.29
+const SAIL_CAM := State.SAIL_CAM
 const SAIL_TIP := Vector3(0,0.155,1.83)
 
 func windmill(dock):

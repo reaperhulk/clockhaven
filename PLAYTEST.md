@@ -1,4 +1,4 @@
-# Clockhaven 0.13.35 playtest
+# Clockhaven 0.13.36 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -67,6 +67,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 **Raise the Sunwheel tower.** During Roof spires, can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
 
 **Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
+
+**Extend the sail shaft.** Seat the Windmill foundation early. Can you spot the first gear you can turn at 175 brass? At 340, switch to the collar. Which turns faster and by how much? At 440, return to the copper gear. Can you see where the shaft ends and what still needs power?
 
 **Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
 

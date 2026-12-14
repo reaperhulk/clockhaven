@@ -260,21 +260,44 @@ func tooling_price(region: int) -> int:
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
-# The small input is usable with the Lantern Row tooling before the
-# larger roof grip is ready. Both turn the same drum, never two balances.
-func pinion_stage() -> bool:
-	return order==2 and projects[1]==2 and brass<tooling_price(2) and prepared[1]<hand_stop(2)*FINIAL_STOP/HAND_LIMIT-1e-7
+# Both roof trains expose the 12-tooth input after the foundation seats.
+# The smaller stroke uses the same saved drum travel as the 36-tooth rim.
+const WINDLASS_SEAT := 0.32
+# The second stroke extends the horizontal axle to the back of the
+# folded sail hub. The motor still unfolds the spars after payment.
+const SAIL_CAM := 0.29
+const TOWER_CAM := 0.4
+const SAIL_SEAT := TOWER_CAM+(1.0-TOWER_CAM)*SAIL_CAM
+
+func sail_shaft_stage(region: int) -> bool:
+	return region==1 and order==1 and projects[0]==2 and phase_index(4)==1
+
+func pinion_price(region: int) -> int:
+	if sail_shaft_stage(region): return (PROJECT_COSTS[0][1]+PROJECT_COSTS[0][2])/2
+	return PROJECT_COSTS[region-1][0]
+
+func pinion_stop(region: int) -> float:
+	if sail_shaft_stage(region): return SAIL_SEAT
+	return WINDLASS_SEAT if region==1 else FINIAL_STOP
+
+func pinion_stage(region := 2) -> bool:
+	if region not in [1,2] or order!=region or projects[region-1]!=2: return false
+	if not sail_shaft_stage(region) and brass>=tooling_price(region): return false
+	return prepared[region-1]<hand_stop(region)*pinion_stop(region)/HAND_LIMIT-1e-7
 
 func next_tool_price(region: int) -> int:
-	return PROJECT_COSTS[1][0] if region==2 and pinion_stage() else tooling_price(region)
+	return pinion_price(region) if pinion_stage(region) else tooling_price(region)
 
-func pinion_remaining() -> float:
-	if not pinion_stage() or brass<PROJECT_COSTS[1][0] or progress(5)<HAND_LIMIT-1e-8: return 0
-	return maxf(0,hand_stop(2)*FINIAL_STOP/HAND_LIMIT-prepared[1])
+func pinion_remaining(region := 2) -> float:
+	if not pinion_stage(region) or brass<pinion_price(region): return 0
+	var stop := hand_stop(region)
+	if prepared[region-1]<stop-1e-7: return 0
+	return maxf(0,stop*pinion_stop(region)/HAND_LIMIT-prepared[region-1])
 
-func turn_pinion(radians: float) -> float:
+func turn_pinion(radians: float, region := 2) -> float:
 	if not is_finite(radians) or radians<=0: return 0
-	return _hand_travel(2,radians,pinion_remaining())
+	var left := pinion_remaining(region)
+	return _hand_travel(region,left if radians>=left-STOP_EPSILON else radians,left)
 
 func tooling_stop(region: int) -> float:
 	if region==5: return ZODIAC_SEAT
@@ -397,7 +420,7 @@ func axle_remaining() -> float:
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func tool_ready(region: int) -> bool:
-	return (region==2 and pinion_remaining()>1e-7) or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
+	return pinion_remaining(region)>1e-7 or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
 
 func slide_axle(target: float) -> float:
 	var remaining := axle_remaining()
@@ -629,7 +652,7 @@ const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
 # handoff, final resistance and the two named operations. Resistance
 # averaged over angle preserves the work budget of the original lift.
 const LIFTS = [
-	[[16,2.0],[19,3.0],[22,22.0,0.4,2.0,"Tower","Sails"]],[[19,2.0],[22,2.0,0.5,24.0,"Lanterns","Dome"],[26,6.0]],
+	[[16,2.0],[19,3.0],[22,22.0,TOWER_CAM,2.0,"Tower","Sails"]],[[19,2.0],[22,2.0,0.5,24.0,"Lanterns","Dome"],[26,6.0]],
 	[[19,4.0],[23,6.0],[26,2.0,0.5,34.0,"Axle","Waterwheel"],[30,8.0]],[[23,1.0],[24,2.0],[27,2.0],[32,18.0,TOW_START,2.0,"Masts","Balloons"]],
 	[[30,5.0],[31,42.0,0.5,2.0,"Dial","Inlay"],[38,7.0],[38,2.0,0.5,48.0,"Spires","Sun core"]]
 ]

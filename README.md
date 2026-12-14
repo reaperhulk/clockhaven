@@ -125,7 +125,13 @@ When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at t
 
 During Roof spires at Sunwheel, pull the blue center of the sunburst upward between 31% and 52%. This raises the tower and turns its shaft through the selected gear pair. Let go to return control to the motor. A disconnected pair stays disconnected.
 
-At Sunwheel, fit the Windmill and use the outer rim to seat its foundation. At 25%, turn the teal collar clockwise once you have 340 brass or the project is funded. The mint notch on the brass bar marks this threshold. The game spends the full 540 brass once, at payment. The 36-tooth collar turns once for every three revolutions of the local shaft. Reverse to feel the ratchet, release to return control to the connected motor, or reach the gold ring to shift the load to the sails at 40%. If you disconnected the drive, refit a pair to resume.
+At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 25%. The mint notch on the brass bar marks the next tool. While saving, you can do three more things by hand.
+
+- At 175 brass, turn the small copper gear counterclockwise to raise the tower to 32%.
+- At 340 brass, turn the teal collar clockwise to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
+- At 440 brass, turn the copper gear again to extend the sail shaft to the hub.
+
+The tools share your progress. The game spends 540 brass once, when the motor takes over any unfinished work. If you disconnected the drive, refit a pair to resume.
 
 The camera lowers to face the Windmill after Roof spires unless you’ve moved it yourself. Once the sail shaft engages, follow the blue blade tip clockwise along the expanding arc from 71.5% to 89%. The two roof gear pairs cancel each other’s reductions and the miter gears drive the horizontal axle at drum speed. The motor finishes the last 11%. If the disc appears edge-on, orbit to face the sails.
 
@@ -307,7 +313,7 @@ The tool launches the older version, the newer version twice, then the older ver
 
 The casting test also isolates a Bell dial and checks the front, edge, oblique rear and back against the original solid rings. The plate and concentric brass bands enclose the ivory chapter ring. Only its exposed surface and the exposed faces of the minute marks need to render.
 
-Run `godot --headless --fixed-fps 60 -s tests/placement.gd` to verify 54 reward estimates and carry gears to four workshop sites across 96 camera poses. Run `godot --headless -s tests/windlass.gd` to check the Windmill collar, clearance, reversal and powered sail handoff. Use `WINDLASS_FILM=/tmp/windlass godot --fixed-fps 30 --audio-driver Dummy -s tests/windlass.gd` for a frame sequence.
+Run `godot --headless --fixed-fps 60 -s tests/placement.gd` to verify 54 reward estimates and carry gears to four workshop sites across 96 camera poses. Run `godot --headless -s tests/windlass.gd` to check the Windmill collar, clearance, reversal and powered sail handoff. Use `WINDLASS_FILM=/tmp/windlass godot --fixed-fps 30 --audio-driver Dummy -s tests/windlass.gd` for a frame sequence. Use `WINDLASS_FILM=/tmp/windmill godot --audio-driver Dummy -s tests/sail_shaft.gd` to replay both copper gear strokes and the collar turn with the saving intervals skipped.
 
 Run `godot --headless -s tests/overlap.gd` to line up the Skyport handwheel with the pickup at all four lift levels. A press in the center lifts the gear. Grabbing the outer teeth turns the roof wheel even if the pointer then crosses the pickup.
 

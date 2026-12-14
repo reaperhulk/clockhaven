@@ -500,9 +500,8 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float):
 # Follow the enamel stripe on the 12-tooth input in the opposite
 # direction from the roof. The end stays fixed through a partial turn.
 func pinion_guide(s):
-	var pin: Node3D = game.island.districts.roof_pins[2]
 	var path := PackedVector2Array()
-	var remaining: float = s.pinion_remaining()
+	var remaining: float = s.pinion_remaining(game.region)
 	if not game.turning_pinion:
 		var center: Vector2 = game.pinion_center()
 		var radius: float = game.pinion_radius()+13
@@ -518,7 +517,7 @@ func pinion_guide(s):
 		path.clear()
 	for i in 25:
 		var offset := Vector3.BACK.rotated(Vector3.UP,remaining*i/24.0)*0.29
-		path.append(game.screen_point(pin.to_global(offset+Vector3.UP*0.053)))
+		path.append(game.pinion_center(offset))
 	draw_polyline(path,INK,6,true)
 	draw_polyline(path,MINT,2,true)
 	draw_circle(path[-1],6,INK)
@@ -1175,8 +1174,9 @@ func project_summary(s, region: int) -> String:
 func tool_name(s, region: int) -> String:
 	if region==5: return "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddles"][s.projects[2]]
+	if s.sail_shaft_stage(region): return "Sail shaft"
+	if s.pinion_stage(region): return "Copper gear"
 	if region==1: return "Windmill collar"
-	if region==2 and s.pinion_stage(): return "Copper gear"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
 # Hide the comparison when the player pans a target under it.
@@ -1544,7 +1544,7 @@ func world():
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
 				var threshold: int = s.next_tool_price(game.region)
-				if threshold and work<roundi(100*s.tooling_stop(game.region)):
+				if threshold and (s.pinion_stage(game.region) or work<roundi(100*s.tooling_stop(game.region))):
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
@@ -1648,9 +1648,11 @@ func world():
 			else:
 				help = "Ignition needs power   •   Drag a gear pair to the hub"
 		if game.early_pinion() and not game.connected_drag:
-			help = "Turn the copper gear counterclockwise to 36%"
+			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
+			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
 			if game.camera.basis.z.z<0: help = "Orbit to the front to reach the copper gear"
-			elif game.turning_pinion: help = "Three turns of copper drive one turn of the roof"
+			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
+			elif game.turning_pinion: help = "Three turns of copper drive one turn of the "+("collar" if game.region==1 else "roof")
 		if game.dial_ready() and not game.connected_drag:
 			var drive := "Clock"
 			var action := "Turn the teal roof"

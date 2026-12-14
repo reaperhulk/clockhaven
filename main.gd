@@ -413,17 +413,16 @@ func pinion_radius() -> float:
 	var pitch := Districts.MILL_PITCH if region==1 else Districts.DOME_PITCH
 	return pitch*state.dial_ratio(region)*800.0/zoom
 
-func pinion_center() -> Vector2:
+func pinion_center(offset := Vector3.ZERO) -> Vector2:
 	var wheel: Node3D = island.districts.roof_pins[region]
-	var top := wheel.to_global(Vector3.UP*(0.035 if region==1 else 0.053))
-	return screen_point(top)
+	return screen_point(wheel.to_global(offset+Vector3.UP*(0.035 if region==1 else 0.053)))
 
 func pinion_vector(p: Vector2) -> Vector2:
 	# The small wheel turns counterclockwise as the roof turns clockwise.
 	return (p-pinion_center())/Vector2(1.0,-view_sine)
 
 func early_pinion() -> bool:
-	return region==2 and state.pinion_remaining()>1e-7
+	return state.pinion_remaining(region)>1e-7
 
 func on_roof_pinion(p: Vector2) -> bool:
 	if early_pinion(): return over_roof_pinion(p)
@@ -720,7 +719,7 @@ func advance_rim(p: Vector2, delta: float):
 		# A screen-space round trip can leave a subpixel remainder.
 		var left: float = state.sail_remaining()
 		moved_by = state.turn_sail(left if absf(left-delta)<0.00001 else delta)
-	elif priming: moved_by = state.turn_pinion(delta)
+	elif priming: moved_by = state.turn_pinion(delta,region)
 	elif turning_dial:
 		# Projecting the exact stop through the camera can leave a
 		# subpixel gap. Seat it before waiting for another event.
@@ -1848,7 +1847,7 @@ func _process(delta):
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.next_tool_price(region)
-	if region==2 and unlock>0 and state.brass>=unlock: unlock = state.tooling_price(2)
+	if region in [1,2] and unlock>0 and state.brass>=unlock: unlock = state.tooling_price(region)
 	var approaching: bool = unlock>0 and state.brass<unlock
 	var motor_time: float = delta
 	if island.taps_pending():
