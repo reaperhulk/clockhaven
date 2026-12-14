@@ -1250,7 +1250,7 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			size = 12.2
 			tilt = 0.60
 		if index==3 and state.projects[2]==2:
-			heading = bearing+angle_difference(bearing,0.12)
+			heading = bearing+angle_difference(bearing,0.45)
 			tilt = 1.27
 		if not opening and not reframe:
 			visit_district(view,size,tilt,heading)
