@@ -1,8 +1,10 @@
-# Clockhaven 0.13.5 playtest
+# Clockhaven 0.13.6 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
 **Before the first wind**, zoom out. How large does the kingdom feel? Can you find your starting gear and tell which parts are asleep?
+
+**Try a short stroke.** Grab the handle, turn halfway to the gold dot and release. Reverse slightly and resume clockwise. Can you see when the ratchet catches and when the next two brass will arrive?
 
 **Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
 

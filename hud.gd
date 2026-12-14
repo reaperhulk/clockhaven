@@ -439,13 +439,40 @@ func map_connection(id: int, slot: int):
 		draw_dashed_line(game.start,end,tint,2,6,true,true)
 		ring(end,7,tint)
 
-func crank_guide():
+func crank_guide(s):
 	var handle = game.island.handle
 	var grip: Vector3 = game.island.GRIP
 	var center: Vector2 = game.screen_point(handle.global_position+Vector3.UP*grip.y)
 	var radius: float = grip.x*800/game.zoom
 	var angle: float = game.island.crank_angle+game.yaw
-	clockwise_arrow(center,radius,angle)
+	if not game.winding and s.stroke==0 and s.crank_slack==0:
+		if s.brass==0: clockwise_arrow(center,radius,angle)
+		return
+	# Mark the next payout on the actual projected handle orbit. During
+	# take-up both the contact and the payout stay fixed on the bench.
+	if radius<36: return
+	var contact: float = angle+s.crank_slack
+	var stop: float = contact+s.CLICK-s.stroke
+	var path := PackedVector2Array()
+	for i in 25:
+		var a := lerpf(angle,stop,i/24.0)
+		var p := center+Vector2(cos(a),sin(a)*game.view_sine)*radius
+		if not Rect2(12,116,1256,580).has_point(p): return
+		path.append(p)
+	var gap := radius*0.21+5
+	if path[0].distance_to(path[-1])<=gap: return
+	var first := 1
+	while path[first].distance_to(path[0])<gap-4: first += 1
+	var arc := path.slice(first-1)
+	draw_polyline(arc,INK,5,true)
+	draw_polyline(arc,GOLD,2,true)
+	if s.crank_slack>0:
+		var catch_point := center+Vector2(cos(contact),sin(contact)*game.view_sine)*radius
+		if catch_point.distance_to(path[0])>gap:
+			draw_line(arc[0],catch_point,FAINT,3,true)
+			ring(catch_point,3,WHITE)
+	draw_circle(path[-1],6,INK,true,-1,true)
+	draw_circle(path[-1],3.5,GOLD,true,-1,true)
 
 func clockwise_arrow(center: Vector2, radius: float, angle: float):
 	var arc := PackedVector2Array()
@@ -1180,8 +1207,8 @@ func world():
 		var width: int = [96,74,109,86][i]
 		panel(x,37,width,46,INK,EDGE,16,["ledger","tour","controls","display"][i])
 		label(x,66,["Book [Tab]","Tour [T]","Controls [?]","Display"][i],15,WHITE,false,width)
-	if s.starting() and s.brass==0 and not game.winding and not game.inspecting:
-		crank_guide()
+	if s.starting() and s.accepts_wind() and not game.inspecting and not game.region:
+		crank_guide(s)
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0 and not game.placing and not pulling:
@@ -1255,6 +1282,8 @@ func world():
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	var goal: String = s.next_goal()
 	var help := "Turn the handle clockwise to light the lamps   •   Space to wind" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
+	if s.starting() and s.accepts_wind() and s.crank_slack>0.0001:
+		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the central gear onto the mill roof   •   Turn it while saving"
 	if game.region and s.complete(game.region):

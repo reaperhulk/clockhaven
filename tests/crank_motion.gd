@@ -66,6 +66,16 @@ func run():
 		if not image:
 			quit(1)
 			return
+		# Forward travel, release and a one-tooth return must all point
+		# to the same first payout. Check the rendered gold lens and rim.
+		if not powered and i in [4,12,16,22,34,36,41]:
+			var mark := Vector2i(grip(PI/3))
+			var lens := image.get_pixelv(mark)
+			var edge := image.get_pixelv(mark+Vector2i(0,5))
+			if lens.r<0.85 or lens.g<0.65 or lens.b<0.28 or edge.r>0.55:
+				printerr("Lost next wind marker at ",i," ",mark," ",lens," ",edge)
+				quit(1)
+				return
 		if not powered and i in [0,16,36,95]:
 			# A return stroke must leave the first lamp lit even though
 			# the knob returns to its starting point and no brass is due.
@@ -96,7 +106,7 @@ func run():
 		var spent: float = game.state.input_angle-first_click
 		assert(absf(spent+game.state.reserve*TAU/4-3*TAU)<1e-7)
 		assert(is_equal_approx(game.island.spring.charge,game.state.reserve/game.state.CAPACITY))
-	if peak>4 or (not powered and game.state.brass!=12):
+	if peak>4 or (not powered and (peak>1.5 or game.state.brass!=12)):
 		quit(1)
 		return
 	print("PASS: handwheel held through release and reversal, peak error ",peak," degrees")

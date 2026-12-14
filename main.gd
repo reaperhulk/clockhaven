@@ -1434,6 +1434,12 @@ func wind_feedback(clicks: int):
 		last_click = now
 	ratchet += clicks
 
+# A knob grab drives the ratchet from the first sample. Keep the tap
+# tolerance on the broad wheel face and ignore stationary mouse events.
+func crank_dragged(p: Vector2) -> bool:
+	if moved: return true
+	return p!=start if holding_knob else p.distance_to(start)>=CRANK_SLOP
+
 func drag_crank(p: Vector2):
 	var v := wheel_vector(p)
 	var previous := wheel_sample
@@ -2154,7 +2160,7 @@ func _input(event):
 				winding = dragging and hit is String and hit == "wind" and wheel_vector(start).length() < 1100/zoom
 				wheel_sample = wheel_vector(start)
 			else:
-				if winding and (moved or start.distance_to(event.position)>=CRANK_SLOP):
+				if winding and crank_dragged(event.position):
 					drag_crank(event.position)
 					moved = true
 				if winding_hub:
@@ -2207,7 +2213,7 @@ func _input(event):
 	elif not blocked and event is InputEventMouseMotion and dragging:
 		if not winding:
 			camera_motion(event.position)
-		elif moved or event.position.distance_to(start)>=CRANK_SLOP:
+		elif crank_dragged(event.position):
 			moved = true
 			drag_crank(event.position)
 	elif not blocked and not dragging and event is InputEventMagnifyGesture and event.factor > 0:

@@ -51,8 +51,23 @@ func run():
 	var s = game.state
 	s.muted = true
 	game._process(0)
-	var half: float = s.CLICK/2
+	# A subpixel return stroke with no motion event used to award a
+	# whole forward click on release. Take up the slack one sample at a time.
+	var tiny := 0.006
+	assert(grip(0).distance_to(grip(-tiny))<1)
 	button(grip(0),true)
+	button(grip(-tiny),false)
+	check_alignment(-tiny,0)
+	assert(s.brass==0 and is_equal_approx(s.crank_slack,tiny))
+	button(grip(-tiny),true)
+	move(grip(0))
+	check_alignment(0,0)
+	move(grip(tiny))
+	check_alignment(tiny,tiny)
+	button(grip(tiny),false)
+	assert(s.brass==0)
+	var half: float = s.CLICK/2
+	button(grip(tiny),true)
 	assert(game.holding_knob and game.winding)
 	move(grip(half))
 	check_alignment(half,half)
@@ -112,5 +127,12 @@ func run():
 	assert(s.turn_crank(-TAU)==0 and s.brass==0)
 	for fps in [30,60,120]:
 		for taps in [1,2]: check_return(taps,fps)
+	# A true stationary tap still drives exactly one click.
+	var tap := grip(game.island.crank_angle)
+	button(tap,true)
+	assert(game.holding_knob)
+	move(tap)
+	button(tap,false)
+	assert(game.state.brass==6)
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()
