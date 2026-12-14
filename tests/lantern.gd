@@ -81,6 +81,17 @@ func run():
 	drag(line.origin,line.ports[0])
 	assert(s.order==2 and s.turn_rim(2,10)==4.75)
 	assert(not game.dial_ready() and s.turn_dial(1,2)==0)
+	var plan = s.simulation_copy()
+	plan.brass = 1727
+	assert(plan.turn_dial(1,2)==0)
+	plan.brass = 1728
+	assert(is_equal_approx(plan.turn_dial(TAU,2),2.85))
+	assert(plan.brass==1728 and is_equal_approx(plan.progress(5),0.4))
+	plan.brass = plan.order_price()
+	plan.advance(DT,2)
+	assert(is_equal_approx(plan.dial_remaining(2),1.9))
+	plan.release_rim(2)
+	assert(plan.couplings[1]==1)
 	s.brass = s.order_price()
 	for i in 18: await sample()
 	assert(game.dial_ready() and game.on_dial_handle(pick()))

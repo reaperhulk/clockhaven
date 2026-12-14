@@ -10,6 +10,17 @@ folder = Path(os.environ["CAPTURE_DIR"])
 template = Path(__file__).with_suffix(".html")
 config = (template.parent.parent / "project.godot").read_text()
 version = re.search(r'^config/version="([\d.]+)"', config, re.M).group(1)
+# Each tracked lift must show a hand stroke before funding in at least
+# one route. Other jobs also support early tools without a gap target.
+tracked = (
+    "Terraces", "Roof spires", "Lantern row", "Floodgates", "Lift towers",
+    "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
+)
+early_tools = set(tracked) | {
+    "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
+    "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
+    "Tidal wheel", "Windmill", "Observatory", "Orrery",
+}
 runs = {}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
@@ -20,7 +31,7 @@ with (folder / "pacing.csv").open() as stream:
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
         assert 0 <= roof <= travel
         if tool != -1:
-            assert policy != "Automatic" and job in {"Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5", "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1", "Floodgates", "Lift towers", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun"}
+            assert policy != "Automatic" and job in early_tools
             assert 0 <= tool < wait and travel > 0
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -41,14 +52,14 @@ for key, stages in runs.items():
     delta = sum(b[2] + b[3] - a[2] - a[3] for a, b in zip(held, stages))
     assert abs(stages[-1][4] - held[-1][4] - delta) < 0.001
 assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
-for job in ("Floodgates", "Lift towers", "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun"):
+for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
                for row in stages if row[0] == job]
     early = sum(row[9] >= 0 for row in samples)
     assert len(samples) == 27 and early > 0
-    if job == "Zodiac dial":
+    if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job in {"Floodgates", "Lift towers", "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings"}:
+    if job != "Eternal sun":
         assert max(row[6] for row in samples) <= 15
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
 

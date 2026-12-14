@@ -79,6 +79,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					active = true
 					continuing = true
 				elif id==4 and s.pier_remaining()>0.0001 and now>=reaction:
+					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					hand += s.raise_pier(s.progress(4)+DT*0.175)
 					active = true
 					continuing = true
@@ -139,7 +140,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					# Turn the collar, roof, mast or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
-					var rate := 2.0 if s.lantern_drive(region) else 1.0
+					var rate := 2.0 if s.socket_drive(region) else 1.0
 					if s.quay_drive(region): rate = 3.0*s.dial_ratio(region)
 					var ratio := s.dial_ratio(region)
 					hand += s.turn_dial(DT*rate,region)/ratio

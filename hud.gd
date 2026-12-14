@@ -534,6 +534,27 @@ func dial_guide():
 	var arc := PackedVector2Array()
 	for i in 33:
 		arc.append(game.dial_mark(travel*i/32.0))
+	if s.socket_drive(game.region):
+		# Keep the enamel itself visible. A second cyan arc over this
+		# small wheel conceals the moving spoke and its true angle.
+		var path := PackedVector2Array()
+		for p in arc:
+			if p.distance_to(arc[0])>=13: path.append(p)
+		if path.size()>1:
+			draw_polyline(path,INK,5,true)
+			draw_polyline(path,WHITE,2,true)
+			if path.size()>12:
+				var mid := path.size()/2
+				var tip := path[mid]
+				var dir := path[mid-1].direction_to(tip)
+				var wing := dir.orthogonal()*4
+				draw_colored_polygon(PackedVector2Array([tip+dir*5,tip-dir*4+wing,tip-dir*4-wing]),WHITE)
+		draw_circle(arc[0],10,INK,false,5,true)
+		draw_circle(arc[0],10,WHITE,false,2,true)
+		if arc[0].distance_to(arc[-1])>16:
+			draw_circle(arc[-1],8,INK,true,-1,true)
+			draw_circle(arc[-1],6,GOLD,false,2.5,true)
+		return
 	draw_polyline(arc,INK,6,true)
 	draw_polyline(arc,MINT,2.5,true)
 	if arc[0].distance_to(arc[-1])>42:
@@ -843,7 +864,13 @@ func fittings(s, times: Vector2):
 				stroke_guide(tip,end)
 				if tip.distance_to(end)<28: break
 		else:
-			stroke_guide(game.gate_mark(s.progress(game.region+3)),end)
+			var grip: Vector2 = game.gate_mark(s.progress(game.region+3))
+			stroke_guide(grip,end)
+			# The crown is still gaining color. Keep its pickup visible
+			# against the pale sunburst until the lift reaches its stop.
+			if game.region==1 and game.gate_start<0:
+				draw_circle(grip,8,INK,true,-1,true)
+				draw_circle(grip,6,Color("51c9ff"),true,-1,true)
 
 func stroke_guide(start: Vector2,end: Vector2):
 	var axis := start.direction_to(end)
@@ -1172,11 +1199,12 @@ func project_summary(s, region: int) -> String:
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
 
 func tool_name(s, region: int) -> String:
+	if s.socket_drive(region): return "Center gear"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddles"][s.projects[2]]
 	if s.sail_shaft_stage(region): return "Sail shaft"
 	if s.pinion_stage(region): return "Copper gear"
-	if region==1: return "Windmill collar"
+	if region==1: return "Blue crown" if s.projects[0]==1 else "Windmill collar"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
 # Hide the comparison when the player pans a target under it.
@@ -1474,7 +1502,8 @@ func world():
 			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
 			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
 			if s.tooling_price(s.order) and s.tool_ready(s.order):
-				if s.order==3 and not s.projects[2]: help = "Visit Tideforge to pull the gate handle"
+				if s.order==1 and s.projects[0]==1: help = "Visit Sunwheel to lift the blue crown"
+				elif s.order==3 and not s.projects[2]: help = "Visit Tideforge to pull the gate handle"
 				else: help = "Visit "+s.REGIONS[s.order]+(" to join the axle" if s.order==3 and s.projects[2]==2 else " to turn the "+tool_name(s,s.order).to_lower())
 			elif s.hand_remaining(s.order)<=1e-7:
 				help = "Hand lift seated   •   Power starts when funded"
@@ -1550,6 +1579,8 @@ func world():
 					if s.brass<threshold and not game.rim_ready():
 						var part := tool_name(s,game.region)
 						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
+				if s.socket_drive(game.region) and work>=roundi(100*s.SOCKET_SEAT):
+					help = "Center gear seated   •   Turn again when funded   •   [0] Cancel"
 				if game.region==3 and s.projects[2]<2 and s.progress(6)>=s.TIDE_SEAT-1e-7:
 					help = "Gate seated   •   Pull again when funded" if s.projects[2]==0 else "Crank seated   •   Turn again when funded"
 			else:
@@ -1589,10 +1620,12 @@ func world():
 				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
 		if game.gate_ready() and not game.connected_drag and game.region==1:
 			help = "Pull the blue crown up to raise the tower"
-			if game.gate_start>=0:
+			if game.gate_blocked(): help = "Orbit higher to see the tower crown"
+			elif s.order==1:
+				help = "Pull the blue crown up to 52% while saving"
+			elif game.gate_start>=0:
 				goal = job_status(4)+"   •   Tower lift"
 				help = "Lift to 52%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
-			elif game.gate_blocked(): help = "Orbit higher to see the tower crown"
 		elif game.gate_ready() and not game.connected_drag and game.region==2:
 			help = "Pull the blue globe up to raise the rings"
 			if game.gate_blocked(): help = "Lower the camera to lift the globe"
@@ -1658,7 +1691,12 @@ func world():
 			var action := "Turn the teal roof"
 			var mark := "blue mark"
 			help = "Turn the teal roof clockwise to raise the clock"
-			if game.region==1:
+			if s.socket_drive(game.region):
+				drive = "Terrace" if game.region==1 else "Lantern"
+				action = "Turn the center gear"
+				help = "Turn the center gear clockwise   •   Motor resumes at 50%"
+				if s.order==game.region: help = "Turn the center gear clockwise to 40% while saving"
+			elif game.region==1:
 				drive = "Tower"
 				action = "Turn the collar"
 				mark = "blue key"
@@ -1668,10 +1706,6 @@ func world():
 				action = "Turn the key"
 				mark = "key"
 				help = "Turn the key clockwise to raise the lantern tops"
-			elif s.lantern_drive(game.region):
-				drive = "Lantern"
-				action = "Turn the center gear"
-				help = "Turn the center gear clockwise   •   Motor resumes at 50%"
 			elif game.region==3:
 				drive = "Tower"
 				action = "Crank the lift"

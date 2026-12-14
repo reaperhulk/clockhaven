@@ -240,6 +240,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/lantern.gd
           python3 tools/check_godot.py --expect "PASS: Starwatch" godot --headless --script tests/starwatch.gd
           python3 tools/check_godot.py --expect "PASS: Sunwheel pier" godot --headless --script tests/pier.gd
+          python3 tools/check_godot.py --expect "PASS: Terraces" godot --headless --script tests/terraces.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/orrery.gd
           python3 tools/check_godot.py --expect "PASS: Star globe" godot --headless --script tests/star_globe.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Viaduct" godot --audio-driver Dummy --script tests/viaduct.gd

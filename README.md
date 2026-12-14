@@ -107,7 +107,7 @@ When you plan a district lift, **Up to** estimates how much earlier it could fin
 
 Two striped shafts carry power across the bridge. Each spiral runs once around the shaft between its collars. When a clutch opens, the spiral keeps turning with the drive and the gear on the other side of the gap stops receiving power. Each turquoise pressure plate meets a gold sleeve when the corresponding gear pair engages. Look between the large wheels and the district for two short copper sleeves. Only the selected sleeve closes against its drum. When you turn a planned lift by hand, both motor inputs open and the rim drives the selected pair backwards through that sleeve. The other drum face spins with the rim across a visible gap. A dashed guide previews your drag. The gear changes when you release on the target. If the current lift finishes during a shift, the drag ends and the next project waits for a fresh gesture.
 
-On Starwatch’s Lantern Row, turn the outer rim to 25% while saving. Once funded, turn the brass center gear clockwise to raise the lanterns. Its blue mark follows the pointer. The three copper pinions turn in the opposite direction. Release to restore the previous clutch setting, or keep turning until the 50% stop. The motor can also finish the lift on its own.
+On Sunwheel’s Terraces and Starwatch’s Lantern Row, turn the outer rim to 25%. At 140 brass for Terraces or 1,728 for Lantern Row, turn the brass center gear clockwise to raise the first buildings to 40%. When the full price is paid, continue the same turn to 50%. Its blue mark follows the pointer. The three copper pinions turn in the opposite direction. Release to restore the previous clutch setting, or keep turning until the 50% stop. The motor can also finish the lift on its own.
 
 For the Observatory and Orrery, fit the rim to 25% and watch the mint notch on the brass bar. At 2,160 brass, turn the Observatory’s center key clockwise to raise the lantern tops to 36%. The key sinks into the shutter as the motor takes over. On the Orrery, the same balance unlocks the small copper gear on the front of the tower. Follow the mint arrow counterclockwise to 36%. At 3,290 brass you can turn the teal roof to 50%. These grips cost no extra brass. If the project reaches its full price while you’re still dragging, release to engage the motor.
 
@@ -125,7 +125,7 @@ Turn either blue crank clockwise from 25% to 55% of the Lift towers build. Each 
 
 When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at the top of the front shaft. From the front half of the district, drag it counterclockwise. Three turns advance the teal ring one turn clockwise. The ratchet holds when you reverse. Release to restore the clutch you started with. Starwatch’s blue handle passes above the small gear as the dome turns.
 
-During Roof spires at Sunwheel, pull the blue center of the sunburst upward between 31% and 52%. This raises the tower and turns its shaft through the selected gear pair. Let go to return control to the motor. A disconnected pair stays disconnected.
+During Roof spires at Sunwheel, seat the rim at 25%. With 255 brass saved, pull the blue center of the sunburst upward to 52%. This raises the tower and turns its shaft through the selected gear pair. Let go to return control to the motor. A disconnected pair stays disconnected.
 
 At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 25%. The mint notch on the brass bar marks the next tool. While saving, you can do three more things by hand.
 
@@ -434,6 +434,8 @@ The `map-` views check the completed landmarks. The inspection moves the pointer
 Run `XDG_DATA_HOME=$(mktemp -d) DOME_FILM=/tmp/dome godot --audio-driver Dummy -s tests/dome.gd` on Linux to record the 3∶1 roof drive and clutch handoff at 24 fps. The test writes a temporary save while the rim is held and checks that reloading restores motor power.
 
 Run `SUN_FILM=/tmp/sun python3 tools/check_godot.py --timeout 600 --expect "PASS: Sun core" godot --audio-driver Dummy -s tests/sun.gd` to capture the rim, cage and ignition strokes at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the CI stills. On a reverse drag the center of the image should hold still, then move again on the next forward step.
+
+Run `TERRACE_FILM=/tmp/steps godot --audio-driver Dummy -s tests/terraces.gd` to record the gear and crown crossing payment at 30 fps. The replay skips saving intervals and the motor finish between lifts.
 
 Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 

@@ -1,4 +1,4 @@
-# Clockhaven 0.13.38 playtest
+# Clockhaven 0.13.39 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -64,7 +64,9 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Trace power across the Sunwheel bridge.** Look down at the two short copper sleeves on the district side. Drag the spare gear toward the hub, pause, then release. Can you tell which pair drives the drum before and after release? Pull the active gear back to the hub early in a lift and turn the rim. Which wheels move with your hand?
 
-**Raise the Sunwheel tower.** During Roof spires, can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
+**Raise the Terraces.** Turn the outer rim to 25%. At 140 brass, can you spot which gear to turn next? Keep turning as the motor engages. Does the blue mark stay under your pointer?
+
+**Raise the Sunwheel tower.** During Roof spires, seat the rim and wait for 255 brass. Can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
 
 **Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
 
@@ -82,7 +84,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Choose between time and brass.** With Brassworks at level two, plan the Windmill in Reduction before you have the full price. Once the motor takes over, compare the time saved on the sails with the Skyport estimate. Would you still shift if the Skyport starts later? Is it clear what each time measures?
 
-**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Once funded, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
+**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. At 1,728 brass, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
 
 **Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 

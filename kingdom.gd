@@ -241,8 +241,8 @@ static func drum_step(node: int) -> float:
 	var path: Train = trains[0][1]
 	return path.speeds[node]/path.speeds[Train.DRUM]
 
-func lantern_drive(region: int) -> bool:
-	return region==2 and projects[1]==0 and jobs.has(5)
+func socket_drive(region: int) -> bool:
+	return region in [1,2] and projects[region-1]==0 and (order==region or jobs.has(region+3))
 
 # Once the row's worth of brass is on hand, the center key can
 # back-drive the lantern tops. Leave room to retract before the pier
@@ -254,9 +254,11 @@ const ZODIAC_SEAT := 0.35
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
+	if socket_drive(region): return PROJECT_COSTS[region-1][0]*4/5
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*3/4
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
+	if region==1 and projects[0]==1: return PROJECT_COSTS[0][1]*3/4
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
 	if region==3 and projects[2]==2: return PROJECT_COSTS[2][1]
@@ -305,11 +307,14 @@ func turn_pinion(radians: float, region := 2) -> float:
 	var left := pinion_remaining(region)
 	return _hand_travel(region,left if radians>=left-STOP_EPSILON else radians,left)
 
+const SOCKET_SEAT := 0.40
+
 func tooling_stop(region: int) -> float:
+	if socket_drive(region): return SOCKET_SEAT
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
 	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
-	if region==1: return LIFTS[0][2][2]
+	if region==1: return PIER_STOP if projects[0]==1 else LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
 func finial_drive(region: int) -> bool:
@@ -328,7 +333,7 @@ func ring_drive(region: int) -> bool:
 
 func dial_ratio(region: int) -> float:
 	if ring_drive(region): return RING_RATIO
-	if lantern_drive(region) or finial_drive(region): return absf(drum_step(Train.SOCKET))
+	if socket_drive(region) or finial_drive(region): return absf(drum_step(Train.SOCKET))
 	if solar_cage(region): return absf(drum_step(Train.SOLAR_SPINDLE))
 	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
 	if region==3: return TOWER_RATIO
@@ -340,6 +345,7 @@ func quay_drive(region: int) -> bool:
 	return region==4 and projects[3]<3 and jobs.has(7)
 
 func dial_remaining(region := 2) -> float:
+	if region==1 and projects[0]==1: return 0
 	if ring_drive(region):
 		return maxf(0,jobs[8].left-jobs[8].angle*(1-RING_STOP))
 	var price := 0 if region==3 and projects[2]!=1 else tooling_price(region)
@@ -351,6 +357,10 @@ func dial_remaining(region := 2) -> float:
 		if work<HAND_LIMIT-1e-8 or work>=stop: return 0
 		var angle: float = jobs[id].angle if jobs.has(id) else hand_stop(region)/HAND_LIMIT
 		return angle*(stop-work)
+	if socket_drive(region):
+		var id := region+3
+		if progress(id)<HAND_LIMIT-1e-8: return 0
+		return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
 	# Once the cage reaches full size, its equator can back-drive the
 	# spindle. Leave the final ignition stroke to the loaded motor.
 	if sun_lift(region):
@@ -376,7 +386,7 @@ func dial_remaining(region := 2) -> float:
 		if projects[3]!=3 or phase_index(7)!=1: return 0
 		return maxf(0,jobs[7].left-jobs[7].angle*(1.0-TOW_STOP))
 	if region not in [2,5]: return 0
-	if projects[region-1]!=2 and not (region==5 and projects[4]==1) and not lantern_drive(region): return 0
+	if projects[region-1]!=2 and not (region==5 and projects[4]==1): return 0
 	var id := region+3
 	if not jobs.has(id) or progress(id)<HAND_LIMIT-1e-8: return 0
 	return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
@@ -404,18 +414,21 @@ func turn_sail(radians: float) -> float:
 	return _hand_travel(1,radians,sail_remaining())
 
 const PIER_START := 0.16
-const PIER_GRIP := 0.31
+const PIER_GRIP := HAND_LIMIT
 const PIER_STOP := 0.52
 const TIDE_SEAT := 0.40
 const GATE_STOP := 0.60
 
 func pier_remaining() -> float:
-	if projects[0]!=1 or not jobs.has(4) or progress(4)<PIER_GRIP: return 0
-	return maxf(0,jobs[4].left-jobs[4].angle*(1.0-PIER_STOP))
+	if projects[0]!=1 or progress(4)<PIER_GRIP-1e-8: return 0
+	if jobs.has(4): return maxf(0,jobs[4].left-jobs[4].angle*(1.0-PIER_STOP))
+	if order!=1 or brass<tooling_price(1): return 0
+	return maxf(0,hand_stop(1)/HAND_LIMIT*(PIER_STOP-progress(4)))
 
 func raise_pier(target: float) -> float:
 	if not is_finite(target) or pier_remaining()<1e-7: return 0
-	return _hand_travel(1,(target-progress(4))*jobs[4].angle,pier_remaining())
+	var angle: float = jobs[4].angle if jobs.has(4) else hand_stop(1)/HAND_LIMIT
+	return _hand_travel(1,(target-progress(4))*angle,pier_remaining())
 
 func axle_remaining() -> float:
 	if projects[2]!=2 or progress(6)<HAND_LIMIT-1e-8: return 0
@@ -426,7 +439,7 @@ func axle_remaining() -> float:
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func tool_ready(region: int) -> bool:
-	return pinion_remaining(region)>1e-7 or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
+	return pinion_remaining(region)>1e-7 or (region==1 and pier_remaining()>1e-7) or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
 
 func slide_axle(target: float) -> float:
 	var remaining := axle_remaining()

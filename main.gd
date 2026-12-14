@@ -320,13 +320,13 @@ func windlass_key() -> int:
 	var middle: float = (finish-span*0.5)*state.WINDLASS_RATIO
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
 
-func lantern_index() -> Vector3:
+func socket_index() -> Vector3:
 	var teeth := Districts.SOCKET_PAIR.x
 	return island.wheel_index(teeth*Districts.SOCKET_PITCH,teeth)
 
 func dial_height(travel := 0.0) -> float:
 	if state.finial_drive(region): return Districts.TERRACE_Y+Districts.KEY_FACE
-	if state.lantern_drive(region): return Districts.SOCKET_Y+lantern_index().y
+	if state.socket_drive(region): return Districts.SOCKET_Y+socket_index().y
 	if state.solar_cage(region): return Outer.SOLAR_CENTER
 	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
@@ -386,7 +386,7 @@ func dial_center(travel := 0.0) -> Vector2:
 
 func dial_arm(travel := 0.0) -> float:
 	if state.finial_drive(region): return Districts.KEY_ARM
-	if state.lantern_drive(region): return lantern_index().z
+	if state.socket_drive(region): return socket_index().z
 	if state.solar_cage(region): return Outer.SOLAR_INDEX
 	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
@@ -404,7 +404,7 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 		orbit_grip.prepare(self)
 		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
-	if region==1: angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
+	if region==1 and not state.socket_drive(region): angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if state.quay_drive(region): angle+=quay_key()*TAU/Outer.Dock.QUAY_KEYS
 	elif region==4: angle+=tow_mast()*TAU/3
 	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
@@ -449,7 +449,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4]==1 or state.tooling_price(5)>0))
+	return state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.socket_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4]==1 or state.tooling_price(5)>0))
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -465,7 +465,7 @@ func on_dial(p: Vector2) -> bool:
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
-	if state.lantern_drive(region): return distance>radius*0.32 and distance<radius*1.4
+	if state.socket_drive(region): return distance>radius*0.32 and distance<radius*1.4
 	if state.solar_cage(region): return absf(distance-radius*0.87)<maxf(13.0,radius*0.21)
 	if region==1: return distance>radius*0.65 and distance<radius*1.13+8
 	if region==5: return distance>radius*0.62 and distance<radius*1.25
@@ -1482,6 +1482,11 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			heading -= 0.25
 		var size: float = 13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index]
 		var tilt: float = 0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index]
+		# Keep the vertical crown drag clear of its target ring. Restore
+		# the higher view once the completed city surrounds the hub.
+		if index==1 and state.projects[0]<2:
+			size = 11.3
+			tilt = 0.83
 		# Look across the inclined sail plane while retaining the fork,
 		# both gear labels and the wind-up hub in the same frame.
 		if index==1 and state.projects[0]==2:
