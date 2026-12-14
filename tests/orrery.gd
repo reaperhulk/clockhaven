@@ -11,10 +11,56 @@ var handle: Vector3
 func near(actual: float, expected: float):
 	assert(absf(wrapf(actual-expected,-PI,PI))<0.00005)
 
+var bands := []
+var contacts := 0
+var worst_slip := 0.0
+
+# Derive both working radii from rendered vertices rather than the
+# transmission settings. Ignore the planet and raised face markings.
+func inspect_tracks(dock):
+	for i in 3:
+		var band: Node3D = dock.find_child("Orbit%d"%i,true,false)
+		var wheel: Node3D = dock.find_child("OrbitWheel%d"%i,true,false)
+		var tire := 0.0
+		var track := INF
+		for v in wheel.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			tire = maxf(tire,Vector2(v.x,v.z).length())
+		for v in band.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if v.y<0: track = minf(track,Vector2(v.x,v.z).length())
+		assert(track>0.8 and track<1.5 and tire>0.07)
+		assert(absf(tire+wheel.position.length()-track)<0.00001)
+		bands.append([band,wheel,track,tire])
+
+func check_tracks(shaft: float):
+	for i in 3:
+		var band: Node3D = bands[i][0]
+		var wheel: Node3D = bands[i][1]
+		if not band.is_visible_in_tree(): continue
+		assert(wheel.is_visible_in_tree())
+		var axis := band.global_basis.y.normalized()
+		assert(axis.distance_to(wheel.global_basis.y.normalized())<0.00001)
+		var delta := band.global_position-wheel.global_position
+		assert(absf(axis.dot(delta))<0.00001)
+		assert(absf(delta.length()-band.global_basis.x.length()*(bands[i][2]-bands[i][3]))<0.00001)
+		# Compare absolute phase modulo one revolution, then restore
+		# the expected turn count to compare tangential travel.
+		var expected: float = shaft*[-0.5,1.0/3.0,-0.25][i]
+		var drive: float = shaft*[-5,4,-4][i]
+		var offset := angle_difference(expected,band.rotation.y)
+		var spin := angle_difference(drive,wheel.rotation.y)
+		near(offset,0)
+		near(spin,0)
+		var slip := absf((expected+offset)*bands[i][2]-(drive+spin)*bands[i][3])
+		worst_slip = maxf(worst_slip,slip)
+		assert(slip<0.0001)
+		contacts += 1
+
 func check_motion():
 	var s = game.state
 	var shaft: float = s.shafts[1]
 	var dock: Node3D = game.island.districts.docks[2]
+	if bands.is_empty(): inspect_tracks(dock)
+	check_tracks(shaft)
 	var pin := dock.find_child("RoofPinion",true,false) as Node3D
 	var post := dock.find_child("RoofArbor",true,false) as Node3D
 	assert(absf(angle_difference(post.rotation.y,s.shafts[1]))<0.00001)
@@ -127,6 +173,13 @@ func run():
 	game._process(60)
 	assert(s.complete(2))
 	check_motion()
+	for rate in [30,60,144]:
+		for step in rate:
+			if step==rate/2: s.shift(not s.drive)
+			game._process(1.0/rate)
+			check_motion()
+	assert(contacts>822)
+	print("Starwatch internal rollers | ",contacts," contacts | peak travel error ",worst_slip)
 	print("PASS: Orrery | roof index, hand stop, 3:1 shaft, four clock faces, reversal, pause and overdrive")
 	game.free()
 	quit()

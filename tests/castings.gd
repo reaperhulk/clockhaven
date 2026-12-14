@@ -131,6 +131,11 @@ func gallery():
 	game.yaw = 1.3
 	game.focus = Vector3(0,3,0)
 	await shot("bell")
+	game.focus = game.find_child("Orbit0",true,false).global_position-Vector3.UP*0.66
+	game.yaw = -0.58
+	game.pitch = 0.45
+	game.zoom = 5.7
+	await shot("starwatch")
 	game.focus = game.island.districts.docks[5].to_global(Vector3.UP*2)
 	game.yaw = -1.3
 	game.pitch = 0.4

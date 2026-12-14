@@ -53,6 +53,11 @@ func roller(parent: int, driver: float, driven: float) -> int:
 	assert(driver>0 and driven>0)
 	return connect_shaft(parent,-driver/driven)
 
+# At an internal contact the two radii point in the same direction.
+func inner_roller(parent: int, tire: float, track: float) -> int:
+	assert(tire>0 and track>tire)
+	return connect_shaft(parent,tire/track)
+
 func worm(parent: int, starts: int, teeth: int, handedness := 1) -> int:
 	assert(starts>0 and teeth>0 and absi(handedness)==1)
 	return connect_shaft(parent,handedness*float(starts)/teeth)

@@ -77,12 +77,50 @@ func shell(rotor: Node3D) -> Vector2:
 	assert(bounds.x<bounds.y)
 	return bounds
 
+# Each arm passes between the inclined orbits. Bound all rotating
+# vertices by a swept tube and each fixed carrier by a capsule. Include
+# the sample spacing in the capsule radius to cover the entire segment.
+func check_carriers(axes: Array):
+	var margin := INF
+	for i in 3:
+		var axis: Node3D = axes[i]
+		var rotor: Node3D = axis.get_child(0)
+		var r := 0.88+0.29*i
+		for mesh in rotor.get_children():
+			for v in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var p: Vector3 = mesh.transform*v
+				assert(Vector2(p.slide(Vector3.UP).length()-r,p.y).length()<0.15)
+		var arm: Node3D = axis.get_child(1)
+		var wheel: Node3D = arm.find_child("OrbitWheel%d"%i,true,false)
+		var a := Vector3(0,-0.098,0.54)
+		var b := wheel.position-Vector3.UP*0.098
+		for mesh in arm.get_children():
+			if not mesh is MeshInstance3D: continue
+			for v in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var p: Vector3 = mesh.transform*v
+				assert(p.distance_to(Geometry3D.get_closest_point_to_segment(p,a,b))<0.06)
+		var tire := shell(wheel).y
+		assert(tire<0.11)
+		var basis := axis.basis*arm.basis
+		for k in 101:
+			var center: Vector3 = basis*(wheel.position if k==100 else a.lerp(b,k/99.0))
+			var radius := tire if k==100 else 0.06+a.distance_to(b)/198.0
+			assert(center.slide(Vector3.UP).length()>0.14+radius)
+			for j in 3:
+				if i==j: continue
+				var local: Vector3 = axes[j].basis.inverse()*center
+				var gap := Vector2(local.slide(Vector3.UP).length()-(0.88+0.29*j),local.y).length()
+				margin = minf(margin,gap-radius-0.15)
+	print("Starwatch carriers | swept orbit clearance >= ",margin)
+	assert(margin>0.05)
+
 func check_orrery():
 	var frame: Node3D = game.find_child("Armillary",true,false)
 	var outer := 0.0
 	var spindle := 0.0
 	var pivot: Vector3
 	var orbits := 0
+	var axes := []
 	for part in frame.get_children():
 		if part is MeshInstance3D:
 			for vertex in part.mesh.get_faces():
@@ -107,8 +145,10 @@ func check_orrery():
 			print("Starwatch orbit ",band," | spindle gap >= ",radial-spindle)
 			assert(radial>spindle+0.03)
 			outer = band.y
+			axes.append(part)
 			orbits += 1
 	assert(orbits==3 and spindle>0.13)
+	check_carriers(axes)
 
 func check_clearance(cage: Node3D) -> float:
 	var lifts = game.island.districts.lifts[5]

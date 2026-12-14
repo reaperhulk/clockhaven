@@ -214,6 +214,8 @@ Run `godot --headless -s tests/crossing.gd` to sweep 610 camera paths across the
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
 
+Starwatch drives three inclined rings through rollers pressed against their inside edges. The enclosed gearing in the globe turns the rollers at −5, +4 and −4 revolutions per drum turn. Their running radii are 1/10, 1/12 and 1/16 of the respective tracks. That gives the inner, middle and outer rings −1/2, +1/3 and −1/4 of a turn. Each ring passes twelve divisions per drum turn. The model assumes rigid shafts and rolling contact without slip. The orrery test measures both radii from the meshes and compares travel at 30, 60 and 144 Hz. The Sun test checks clearance between the support arms and the swept paths of the other rings and their jewels.
+
 Run `godot --headless -s tests/capstans.gd` to check the lift train from 7,776 views and verify phase, speed and acceleration across shifts and disconnection. For a rendered check, capture a two-crank stroke at 24 fps. The tracker uses NumPy and Pillow to measure the eight spokes on each front copper gear. It compares their angles to the shaft over the 160 frames after the bearings seat.
 
 ```sh

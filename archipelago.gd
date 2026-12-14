@@ -663,6 +663,61 @@ func windmill(dock):
 				sails.quad(pair[0],pair[1],pair[1]-h,pair[0]-h,tint.darkened(0.25))
 	sails.attach(rotor,city.metal)
 
+# Three enclosed compound outputs leave the central globe. The tires
+# run inside the bands, so a band turns in the same sense as its wheel.
+const ORBIT_MARKS := [24,36,48]
+const ORBIT_REACH := [5.2,0.4,0.0]
+const ORBIT_TIRES := [10,12,16]
+
+func orbit_drive(axis: Node3D, i: int, track: float):
+	var train := State.Train.new()
+	var input := train.mesh(State.Train.MOTOR,[60,48,48][i],12)
+	if i==1: input = train.mesh(input,12,12)
+	var tire: float = track/ORBIT_TIRES[i]
+	var output := train.inner_roller(input,tire,track)
+	var rotor = spin(axis,Vector3.ZERO,UP,train.speeds[output])
+	rotor.name = "Orbit%d"%i
+	# Offset each radial arm behind the wheel. The arm passes through
+	# the open part of the smaller orbits for the entire revolution.
+	var arm = joint(axis,Vector3.ZERO)
+	arm.rotation.y = ORBIT_REACH[i]
+	var reach := track-tire
+	var carrier := Metal.new()
+	carrier.bar(0,0.54,reach,0.042,-0.098,0.052,city.COPPER)
+	carrier.bar(0,0.565,reach-0.041,0.017,-0.067,0.010,city.EDGE)
+	carrier.attach(arm,city.metal)
+	var bearing = city.group(arm,Vector3.BACK*reach)
+	city.drum(bearing,-UP*0.098,0.041,0.068,SLATE,-1,16)
+	city.drum(bearing,-UP*0.058,0.038,0.012,GOLD,-1,16)
+	Batch.bake(arm,false,city.metal)
+	var wheel = spin(arm,Vector3.BACK*reach,UP,train.speeds[input])
+	wheel.name = "OrbitWheel%d"%i
+	var m := Metal.new()
+	m.ring(0,0.016,-0.002,0.10,city.BRASS,12)
+	m.ring(0.016,tire-0.015,0,0.068,city.COPPER,24,Metal.SHAFT)
+	m.ring(tire-0.015,tire,0,0.058,city.INK,24,Metal.SHAFT)
+	for side in [-1,1]:
+		m.bar(0,0.016,tire-0.016,0.017,side*0.038,0.008,Color(AZURE))
+	m.attach(wheel,city.metal)
+	return rotor
+
+# A flush gilt stripe shares the top face with the enamel. Keep both
+# sides of every tilted band visible even from below the equator.
+func orbit_band(m: Metal, r: float, lacquer: Color):
+	var top := UP*0.0435
+	var stripe := -1
+	for i in 96:
+		var a := m.radial(TAU*i/96,1.0)
+		var b := m.radial(TAU*(i+1)/96,1.0)
+		var inside := r-0.058
+		var edge := r+0.039
+		var rim := r+0.058
+		m.quad(a*rim+top,b*rim+top,b*rim-top,a*rim-top,lacquer.darkened(0.18))
+		m.quad(a*inside-top,b*inside-top,b*inside+top,a*inside+top,lacquer.darkened(0.28))
+		m.prev_bottom = m.cap(a*rim-top,b*rim-top,b*inside-top,a*inside-top,-UP,lacquer.darkened(0.25),m.prev_bottom)
+		m.prev_top = m.cap(a*inside+top,b*inside+top,b*edge+top,a*edge+top,UP,lacquer,m.prev_top)
+		stripe = m.cap(a*edge+top,b*edge+top,b*rim+top,a*rim+top,UP,city.BRASS,stripe)
+
 func orrery(dock):
 	# Raise the plinth first. The orbits and spindle expand from the
 	# same socket so no ring has to pass through a deployed shaft.
@@ -676,32 +731,45 @@ func orrery(dock):
 	for y in [0.08,0.84,1.01]:
 		city.drum(frame,UP*y,0.14,0.055,SLATE,-1,16)
 	var globe = city.group(frame,pivot)
-	glow(globe,Vector3.ZERO,4.2,AZURE)
+	glow(globe,Vector3.ZERO,3.6,AZURE,0.0)
 	var core := SphereMesh.new()
 	core.radial_segments = 32
 	core.rings = 15
 	core.height = 1.0
-	# A distant planet can occupy fewer than ten pixels across.
-	# Keep a shared high-resolution sphere for the globe and close views.
-	var small := SphereMesh.new()
-	small.height = 1.0
-	small.radial_segments = 16
-	small.rings = 7
-	city.part(globe,core,Vector3.ZERO,AZURE).scale = Vector3.ONE*1.12
+	# Cabochons sit on the face, clear of the continuous running surface.
+	var jewel := SphereMesh.new()
+	jewel.is_hemisphere = true
+	jewel.radius = 0.077
+	jewel.height = 0.077
+	jewel.radial_segments = 16
+	jewel.rings = 6
+	var enamel := ShaderMaterial.new()
+	enamel.shader = preload("res://celestial.gdshader")
+	var sphere := MeshInstance3D.new()
+	sphere.mesh = core
+	globe.add_child(sphere)
+	sphere.material_override = enamel
+	sphere.scale = Vector3.ONE*1.12
 	for i in 3:
 		var axis = city.group(frame,pivot)
 		axis.rotation.x = [0.21,1.15,-0.86][i]
 		axis.rotation.z = [0.0,0.7,1.12][i]
-		var rotor = spin(axis,Vector3.ZERO,UP,[-12.0/24,12.0/36,-12.0/48][i])
-		var m := Metal.new()
 		var r := 0.88+0.29*i
-		m.ring(r-0.058,r+0.058,0,0.087,city.BRASS)
-		for j in 24:
-			m.bar(TAU*j/24,r-0.14,r,0.05,0.03,0.04,city.EDGE)
+		var rotor = orbit_drive(axis,i,r-0.058)
+		var m := Metal.new()
+		var lacquer: Color = [Color("13646e"),Color("98363d"),Color("233759")][i]
+		orbit_band(m,r,lacquer)
+		var marks: int = ORBIT_MARKS[i]
+		for j in marks:
+			if j==marks/4: continue
+			var major := j%(marks/12)==0
+			m.bar(TAU*j/marks,r-0.05 if major else r,r+0.039,0.043 if major else 0.024,
+				0.052,0.017,city.EDGE if major else city.BRASS)
+		var start := m.vertices.size()
+		m.ring(0,0.038,0.0535,0.020,city.COPPER,16)
+		for v in range(start,m.vertices.size()): m.vertices[v].x += r
 		m.attach(rotor,city.metal)
-		var planet = city.part(rotor,core,Vector3(r,0,0),LIGHT)
-		planet.scale = Vector3.ONE*0.20
-		city.register_wheel(planet,[core,small],0.10)
+		city.part(rotor,jewel,Vector3(r,0.0635,0),["ff8f45","8fe6e4","ffda82"][i])
 
 static func bridge_ends(center: Vector3) -> PackedVector3Array:
 	var direction := Vector3(center.x,0,center.z).normalized()
