@@ -4,7 +4,12 @@ const Train = preload("res://drive_train.gd")
 const Metal = preload("res://metalwork.gd")
 const GOLD := Color("ffda7b")
 const BLUE := Color("0d283e")
-const REAR := 0.27
+# The inner bezel surrounds both gear planes. Its crest is just
+# above the hour wheel hub and stays below the sweep of the hands.
+const LIP_TOP := 0.244
+const LIP_BASE := 0.08
+const BACK_LIMIT := 0.05
+const FRONT_LIMIT := 0.006
 const EPOCH := TAU*(10.0+10.0/60.0)
 var wheels := []
 var parts: Array[MeshInstance3D] = []
@@ -133,15 +138,15 @@ func detail(scale_px: float, fine: bool, small_radius: float):
 		if parts[i].mesh!=mesh: parts[i].mesh = mesh
 
 func visibility(view: Vector3, shadows: bool):
-	# Orthographic projection onto the opaque backing plate. The pinions
-	# sweep radius 0.62 and project from at most 0.139 above the plate.
-	# At a rear cosine of 0.27 their footprint is inside the 1.15 disc.
-	# Preserve shadow casters in close views, and keep updating all phases.
+	# At grazing angles each plane disappears behind the bezel before
+	# the opaque dial would mask it. Keep all shadow casters and never
+	# interrupt the train, including when only the front pair is visible.
 	var facing := view.dot(dial.global_basis.y.normalized())
 	var open := not shadows and facing>0.001
 	if front_only!=open:
 		front_only = open
 		if compact:
 			for i in parts.size(): parts[i].mesh = variants[i][2+int(front_only)]
-	var shown := shadows or facing>-REAR
-	for wheel in wheels: wheel.visible = shown
+	for i in wheels.size():
+		var limit := BACK_LIMIT if is_equal_approx(wheels[i].position.y,BACK) else FRONT_LIMIT
+		wheels[i].visible = shadows or facing>limit

@@ -1,6 +1,8 @@
-# Clockhaven 0.11.38 playtest
+# Clockhaven 0.11.39 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Catch the Windmill shift.** Start the Tower in Torque with Reduction. Watch the tip under the gear table while the tower rises. When the load changes, drag the suggested gear pair to the hub. Could you tell when to shift while using the teal collar? Did the time saved justify giving up some brass?
 
 **Move the orbit pivot.** Open Controls with **?**. Shift-click the pulley above the belt, then orbit around it. Shift-drag across a gear and release Shift before releasing the mouse. Does the view move without winding or buying anything? Press **R** to return.
 

@@ -411,6 +411,29 @@ func tradeoff(slot: int) -> String:
 	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
 	return "%s   •   %s in %.1f s" % [speed,income,duration]
 
+# The gear badges assume an immediate shift. Keep a timed shift
+# separate, including when a hand grip takes over the footer.
+func shift_cue(s, region: int) -> String:
+	var id := region+3
+	var active: int = s.couplings[region-1]
+	if not active or not s.changing_load(id) or game.connected_drag or lift_paths[0].is_empty(): return ""
+	var path = lift_paths[0][active-1]
+	var other := 3-active
+	var now: float = lift_paths[0][other-1].finish
+	var when := "Now"
+	var target := now
+	if s.phase_index(id)==0:
+		target = path.change_finish
+		if target>=now: return ""
+		var split: float = s.LIFTS[region-1][s.projects[region-1]][2]
+		when = "At %d%%" % roundi(split*100)
+	elif not is_finite(path.finish):
+		return "" # Recovery guidance has priority on a stalled drum.
+	var saving: float = path.finish-target
+	if not is_finite(target) or saving<2: return ""
+	var benefit := "avoids stall" if not is_finite(saving) else "saves "+duration_text(saving)
+	return "%s   ·   %s [%d] %s" % [when,PAIRS[other-1],other,benefit]
+
 func significant(slot: int) -> bool:
 	var saving := quote[2-slot]-quote[slot-1]
 	return is_finite(quote[slot-1]) and (not is_finite(quote[2-slot]) or (saving>=2.0 and saving>=quote[2-slot]*0.1))
@@ -582,7 +605,9 @@ func torque_panel() -> Rect2:
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
-	return Rect2(23,107,301,290 if stages else 173)
+	var height := 290 if stages else 173
+	if stages and shift_cue(s,region): height += 30
+	return Rect2(23,107,301,height)
 
 func torque_slot(s, region: int) -> int:
 	if game.connected_drag and not game.releasing:
@@ -677,7 +702,12 @@ func stages(s, region: int):
 			color = GOLD
 			note = faster
 		label(41,216,note,14,color)
+	var cue := shift_cue(s,region)
 	var top := area.end.y-152
+	if cue:
+		top -= 30
+		panel(34,top+142,279,27,PANEL,EDGE,7)
+		label(34,top+161,cue,14,MINT,false,279)
 	label(41,top,"Drum",14,FAINT)
 	label(135,top,"Now",14,WHITE,false,84)
 	label(215,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)

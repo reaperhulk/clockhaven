@@ -108,8 +108,58 @@ func check_boost(by_hand: bool):
 	assert(s.complete(1))
 	game.free()
 
+# Reach the load change, follow the cue using a real spare-pair drag,
+# and verify that the quoted finishing instant survives the handoff.
+func check_shift_cue():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,0,0]
+	s.projects[0] = 2
+	s.brass = 1000
+	game.island.populate(s)
+	game.act("home")
+	game._process(4)
+	game.fly_to(1)
+	settle()
+	assert(s.invest(1,2,1))
+	game.island.sync_sections(s)
+	game._process(1)
+	var hud = game.hud
+	hud.lift_times(s,1)
+	var cue: String = hud.shift_cue(s,1)
+	print("Cued shift ",cue)
+	assert(cue.begins_with("At 40%") and cue.contains("Overdrive [2] saves "))
+	var path = hud.lift_paths[0][0]
+	game._process(path.seconds-2)
+	await photo("shift-coming")
+	game._process(2.001)
+	hud.lift_times(s,1)
+	assert(s.phase_index(4) and hud.shift_cue(s,1).begins_with("Now"))
+	await photo("shift-ready")
+	var bridge = game.island.districts.lines[1]
+	var hub: Vector2 = game.screen_point(bridge.origin)
+	button(game.screen_point(bridge.ports[1]),true)
+	move(hub)
+	assert(game.spare_pair==2 and s.couplings[0]==1)
+	button(hub,false)
+	assert(s.couplings[0]==2)
+	game._process(0.01)
+	hud.lift_times(s,1)
+	assert(hud.shift_cue(s,1).is_empty())
+	await photo("shift-done")
+	game._process(path.change_finish-path.seconds-0.03)
+	assert(s.jobs.has(4))
+	game._process(0.04)
+	assert(s.complete(1))
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_shift_cue()
 	await check_boost(false)
 	await check_boost(true)
 	game = preload("res://main.tscn").instantiate()

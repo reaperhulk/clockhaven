@@ -86,6 +86,7 @@ func dial_castings(r: float, teeth: int, h: float, tint: Color) -> Array:
 			cast_wheel(r,teeth,h,tint,true,true,true,true)]
 	return wheel_meshes[key]
 
+const ClockFace = preload("res://clock_face.gd")
 var clocks := []
 var walkers := []
 var walker_count := 0
@@ -879,14 +880,14 @@ func tower(pos):
 		bezel.ring(1.03,1.14,0.1,0.11,BRASS)
 		bezel.ring(0.98,1.04,0.16,0.05,COPPER)
 		bezel.ring(0.68,0.98,0.13,0.06,Color("ffe2a5"))
-		bezel.ring(0.64,0.7,0.18,0.09,EDGE)
+		bezel.ring(0.64,0.7,(ClockFace.LIP_BASE+ClockFace.LIP_TOP)/2,ClockFace.LIP_TOP-ClockFace.LIP_BASE,EDGE)
 		for j in 60:
 			var a := TAU*j/60
 			bezel.bar(a,0.74 if j%5==0 else 0.88,0.96,0.071 if j%5==0 else 0.025,0.18,0.04,INK)
 			if j%2 == 0:
 				bezel.bar(a,1.07,1.18,0.088,0.19,0.07,EDGE)
 		bezel.attach(dial,metal)
-		var clock := preload("res://clock_face.gd").new()
+		var clock := ClockFace.new()
 		# Clock gears and hands follow Starwatch even when the rest of
 		# the kingdom keeps running behind its open clutch.
 		clock.build(self,dial)

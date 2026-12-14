@@ -53,12 +53,18 @@ func clearance(clock):
 	assert(is_equal_approx(clock.wheels[4].position.distance_to(clock.wheels[5].position),0.34))
 	print("Motion works | layer gap ",layer_gap," | spindle gap ",hub_gap)
 	assert(top+0.03<clock.hour.position.y+hour.position.y)
-	# Even at the most oblique culled angle the complete gear silhouette
-	# must fall inside the inscribed circle of the 48-sided backing.
-	var slope := tan(acos(clock.REAR))
-	var margin := 1.15*cos(PI/48)-reach-(top-0.09)*slope
-	assert(margin>0.02)
-	print("Clock | hand gap ",gap," | backing margin ",margin)
+	# Every projected ray crosses the continuous inner ring at radius
+	# 0.66 or enters the solid backing first. The inner ring extends
+	# into the backing, with no gap underneath it.
+	assert(reach<0.64*cos(PI/64) and 0.66<0.7*cos(PI/64))
+	assert(clock.LIP_BASE<0.09 and 0.66<1.15*cos(PI/48))
+	for layer in [[back_top,clock.BACK_LIMIT],[top,clock.FRONT_LIMIT]]:
+		var slope := tan(asin(layer[1]))
+		var margin: float = clock.LIP_TOP-layer[0]-(0.66+reach)*slope
+		assert(margin>0.005)
+		print("Dial lip clearance ",margin)
+	assert(clock.LIP_TOP+0.025<clock.hour.position.y+hour.position.y)
+	print("Clock | hand gap ",gap)
 
 # A shadow toggle may add back caps, but cannot change a side wall
 # or a tooth. Compare the submitted triangles, even at subpixel sizes.
@@ -98,6 +104,34 @@ func check_detail(city, clock):
 	clock.visibility(-front,true)
 	for wheel in clock.wheels: assert(wheel.visible)
 
+# Compare an exposed edge, both sides of each visibility threshold
+# and an oblique rear pose against the complete train at the same time.
+func compare_edges(clock):
+	game.display.shadows = 0
+	var peak := 0
+	for cosine in [-0.19,0.0,clock.FRONT_LIMIT-0.0001,clock.FRONT_LIMIT+0.0001,
+			clock.BACK_LIMIT-0.0001,clock.BACK_LIMIT+0.0001]:
+		game.yaw = acos(cosine/cos(game.pitch))
+		game.update_camera()
+		assert(not game.sun.shadow_enabled)
+		assert(clock.wheels[0].visible==(cosine>clock.BACK_LIMIT))
+		assert(clock.wheels[-1].visible==(cosine>clock.FRONT_LIMIT))
+		if not output: continue
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		var reduced := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		for dial in game.island.clocks: dial.visibility(game.camera.basis.z,true)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var full := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		assert(full>reduced)
+		peak = maxi(peak,full-reduced)
+		var reference := root.get_texture().get_image()
+		assert(frame.get_data()==reference.get_data(),str("Clock edge changed at ",cosine))
+	if output: print("Dial edge | six pixel matches | peak triangles skipped ",peak)
+	game.display.shadows = 1
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -127,6 +161,7 @@ func run():
 	await capture("bell-face")
 	for clock in city.clocks:
 		for wheel in clock.wheels: assert(wheel.is_visible_in_tree())
+	await compare_edges(front)
 	game.zoom = 28.7
 	game.pitch = 0.68
 	var hidden := 0
@@ -149,7 +184,7 @@ func run():
 			var sun = clock.wheels[0]
 			if not sun.visible:
 				hidden += 1
-				assert(game.camera.basis.z.dot(clock.dial.global_basis.y.normalized())<=-clock.REAR)
+				assert(game.camera.basis.z.dot(clock.dial.global_basis.y.normalized())<=clock.BACK_LIMIT)
 			near(sun.rotation.y,-s.shafts[1]/3.0)
 			for j in 3:
 				var satellite = clock.wheels[j+1]
@@ -161,7 +196,7 @@ func run():
 			near(pin.rotation.y,clock.wheels[1].rotation.y)
 			near((PI-pin.rotation.y)*12-output_gear.rotation.y*48,PI)
 			near(output_gear.rotation.y-clock.offsets[5],-s.shafts[1]/36.0)
-	assert(hidden>72)
+	assert(hidden>=144)
 	game.zoom = 3.2
 	game.pitch = 0.28
 	game.yaw = 1.12

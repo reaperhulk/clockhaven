@@ -113,6 +113,7 @@ func staged_lift(region: int, step: int, mode: int) -> float:
 	var first := 1 if s.hoist_speed(region,1)>s.hoist_speed(region,2) else 2
 	var id := region+3
 	assert(s.invest(region,step,mode if mode else first))
+	var forecast = s.compare_pairs(region).paths[0][first-1]
 	var ticks := 0
 	var changed := false
 	while s.jobs.has(id):
@@ -130,6 +131,9 @@ func staged_lift(region: int, step: int, mode: int) -> float:
 				assert(s.fit(region,3-first))
 				assert(s.shafts[region-1]==angle and s.brass==balance)
 	assert(changed)
+	if not mode:
+		print("Chime ",region,"/",step," from ",first," saves ",forecast.finish-forecast.change_finish," error ",absf(float(ticks)/60-forecast.change_finish))
+		assert(absf(float(ticks)/60-forecast.change_finish)<0.05)
 	return float(ticks)/60
 
 func cam_tests():

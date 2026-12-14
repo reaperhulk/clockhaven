@@ -694,6 +694,7 @@ func lift_rpm(id: int) -> float:
 
 class StageQuote:
 	var finish := INF
+	var change_finish := INF
 	var stop_percent := -1
 	var stop_capacity := 0.0
 	var seconds := INF
@@ -757,12 +758,20 @@ class Comparison:
 
 # Carry the same trial through the handoff. A partially wound spring can
 # get a drum moving without storing enough work to finish the next cam.
-func lift_path(trial, id: int) -> StageQuote:
+func lift_path(trial, id: int, compare_change := false) -> StageQuote:
 	var path := StageQuote.new()
 	path.minted = trial._integrate(28800.0,id,path)
 	if not trial.jobs.has(id):
 		path.finish = path.seconds
 	elif is_finite(path.seconds):
+		# Compare changing the pair at the chime with staying in gear.
+		# Keep the momentum, spring and other lifts at the same instant.
+		if compare_change:
+			var change = trial.simulation_copy()
+			if change.fit(id-3,3-change.couplings[id-4]):
+				var after := StageQuote.new()
+				change._integrate(28800.0,id,after)
+				path.change_finish = path.seconds+after.seconds
 		var next := StageQuote.new()
 		trial._integrate(28800.0,id,next)
 		path.finish = path.seconds+next.seconds
@@ -789,12 +798,13 @@ func compare_pairs(region: int) -> Comparison:
 		if not fork: continue
 		var alternate = fork.simulation_copy()
 		alternate.shift(not drive)
-		var option := lift_path(fork,region+3)
+		var engaged: bool = jobs.has(region+3) and couplings[region-1]==i+1
+		var option := lift_path(fork,region+3,engaged)
 		var shifted := lift_path(alternate,region+3)
 		result.paths[0].append(option)
 		result.paths[1].append(shifted)
 		result.next_stall[i] = is_finite(option.seconds) and not is_finite(option.finish)
-		if option.stop_percent>=0 and jobs.has(region+3) and couplings[region-1]==i+1:
+		if option.stop_percent>=0 and engaged:
 			result.winds[i] = winds_to_finish(region,i+1)
 		if drive and not is_finite(option.seconds): result.torque_time[i] = shifted.seconds
 		result.times[i] = option.seconds
