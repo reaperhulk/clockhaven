@@ -1669,7 +1669,7 @@ func controls_menu():
 	if game.north.browsing:
 		control_section(155,175,"Kingdom map",[
 			["K   /   R","Return to Clockhaven"],
-			["Click a hub or cable","Inspect its machinery"],
+			["Hover   /   Click","Trace drive   /   Inspect"],
 			["Scroll or pinch","Inspect or widen the view"],
 			["Esc","Zoom out or leave the map"],
 			["P   /   F3","Show frame times"],

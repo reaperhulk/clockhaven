@@ -10,7 +10,7 @@ varying vec3 street;
 void vertex() {
 	street = VERTEX;
 	// Recess foreground scenery when sighting along the workshop deck.
-	float low = 1.0-smoothstep(0.38,0.74,VIEW_MATRIX[1].z);
+	float low = 1.0-smoothstep(0.38,0.62,VIEW_MATRIX[1].z);
 	MODELVIEW_MATRIX[3].z -= low*19.0;
 }
 void fragment() {

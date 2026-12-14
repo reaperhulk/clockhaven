@@ -46,8 +46,15 @@ func build(c,base,id: int):
 	for side in [-1,1]:
 		c.box(fixed,Vector3(side*R,0,span/2),Vector3(0.094,0.16,span),GOLD)
 		c.box(fixed,Vector3(side*R,-0.16,span/2),Vector3(0.32,0.15,span),INK)
-		for j in floori(span):
-			c.box(fixed,Vector3(side*R,-0.35,j+0.5),Vector3(0.16,0.28,0.22),"925a35")
+		# A raised track crosses from the high courts down to the quay.
+		# Seat piers below even the recessed gutters between blocks.
+		var bays := floori(span/1.4)
+		for j in range(1,bays-1):
+			var d := span*j/bays
+			c.box(fixed,Vector3(side*R,-0.98,d),Vector3(0.195,1.5,0.27),INK)
+			c.box(fixed,Vector3(side*R,-0.35,d),Vector3(0.309,0.18,0.39),color)
+			c.box(fixed,Vector3(side*R,-0.46,d),Vector3(0.316,0.05,0.42),GOLD)
+			c.box(fixed,Vector3(side*(R+0.095),-0.82,d),Vector3(0.038,0.67,0.095),GOLD)
 	for end in 2:
 		for j in 24:
 			var a := (j+0.5)*PI/24-PI/2+(1-end)*PI
@@ -56,6 +63,7 @@ func build(c,base,id: int):
 	# The terminal arcade straddles the moving cable and carries its dial.
 	var hall = c.group(fixed,Vector3.BACK*span)
 	height = 4.05 if id<7 else 2.18
+	c.drum(hall,-UP*1.11,1.58,1.21,INK,1.87,12)
 	c.drum(hall,-UP*0.341,1.99,0.33,INK,-1,12)
 	c.drum(hall,-UP*0.161,1.91,0.03,GOLD,-1,12)
 	for j in 6:

@@ -137,6 +137,15 @@ func run():
 			game._process(3)
 			await capture("wide%d"%i)
 			await compare_instances(i)
+	check_bridges()
+	for i in [7,8]:
+		game.hud.mouse = game.screen_point(map.sites[i].works.root.global_position+Vector3.UP)
+		await capture("route%d"%i)
+		if output:
+			assert(map.route==PackedInt32Array([0,1,3,7] if i==7 else [0,2,4,8]))
+			for j in map.sites.size():
+				assert((map.sites[j].rail.get_child(0).material_override==map.trace_finish)==(j in map.route))
+	game.hud.mouse = Vector2.ZERO
 	for i in map.Tram.ROUTES:
 		var line = map.sites[i].tram
 		var cap: Vector2 = game.screen_point(line.follower.global_position+Vector3.UP*line.height)
@@ -319,3 +328,65 @@ func survey_cam(work):
 			worst_gap = maxf(gap,worst_gap)
 	assert(stamps==[work.stations,work.stations])
 	print("Coin table | ",samples*2," contacts | ",stamps," strikes | peak gap ",worst_gap)
+
+
+# In plan view, each cart stays inside a capsule swept between the
+# sheaves. Check every bridge edge against that full envelope, including
+# the first corner of the Exchange where line and deck converge.
+func check_bridges():
+	var margin := INF
+	var supports := 0
+	var streets := []
+	for ward in game.streets.get_children():
+		for part in ward.get_children():
+			streets.append([part.global_transform*part.mesh.get_aabb(),part.global_transform*part.mesh.get_faces()])
+	for i in map.sites.size():
+		var site = map.sites[i]
+		var rail: Node3D = site.rail
+		var mesh: MeshInstance3D = rail.get_child(0)
+		var faces := mesh.mesh.get_faces()
+		# A taller upstream beacon can obscure the center of the span.
+		var picked := false
+		for z in [4.8,4.0,5.6,3.2,6.4]:
+			var point: Vector2 = game.screen_point(rail.to_global(Vector3.BACK*z))
+			if map.pick(game,point).x==i: picked = true
+		assert(picked,"Cannot inspect bridge %d"%i)
+		for joint in site.chain:
+			var axle := rail.to_local(joint.global_position)
+			var deck := false
+			var bottom := INF
+			for vertex in faces:
+				if absf(vertex.z-axle.z)>0.2: continue
+				bottom = minf(bottom,vertex.y)
+				if absf(vertex.x)<0.1 and vertex.y>=-0.12: deck = true
+			var under := false
+			var start: Vector3 = joint.global_position
+			for block in streets:
+				if not block[0].intersects_segment(start,start+Vector3.DOWN*3): continue
+				var pavement: PackedVector3Array = block[1]
+				for k in range(0,pavement.size(),3):
+					var hit = Geometry3D.ray_intersects_triangle(start,Vector3.DOWN,pavement[k],pavement[k+1],pavement[k+2])
+					if hit!=null and hit.y>=start.y+bottom:
+						under = true
+						break
+				if under: break
+			assert(deck and under,"No seat below bridge %d at %s"%[i,axle])
+			supports += 1
+		for j in map.Tram.ROUTES:
+			var line = map.sites[j].tram
+			var pose: Transform3D = line.root.global_transform.affine_inverse()*mesh.global_transform
+			var end: Vector3 = Vector3.BACK*line.span
+			var bound: AABB = line.loads[0].get_child(0).mesh.get_aabb()
+			var sweep := Vector2(line.R+bound.end.x,bound.end.z).length()
+			for k in range(0,faces.size(),3):
+				var a: Vector3 = pose*faces[k+2]
+				a.y = 0
+				for t in 3:
+					var b: Vector3 = pose*faces[k+t]
+					b.y = 0
+					if a!=b:
+						var points := Geometry3D.get_closest_points_between_segments(a,b,Vector3.ZERO,end)
+						margin = minf(margin,points[0].distance_to(points[1])-sweep)
+					a = b
+	assert(margin>0.02,"Carrier clearance %f"%margin)
+	print("Viaducts | ",supports," piers | minimum cable clearance ",margin)

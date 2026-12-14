@@ -13,6 +13,8 @@ var source: Node3D
 const Instances = preload("res://bridge_batch.gd")
 var batches: Array[Instances.Draw] = []
 var grouped := false
+var route := PackedInt32Array()
+var trace_finish := ShaderMaterial.new()
 var installed := []
 var previous_build := []
 
@@ -41,6 +43,7 @@ func wheel(parent, p, teeth: int, color: Color) -> Node3D:
 
 func build(c, baking := false):
 	city = c
+	trace_finish.shader = preload("res://route.gdshader")
 	source = wheel(self,N.SOURCE,32,c.BRASS)
 	var axle := Metal.new(true)
 	axle.ring(0,0.2,0.77,1.54,c.COPPER,16)
@@ -82,6 +85,39 @@ func submit(wide: bool, stages: Array):
 		for batch in batches: batch.sync()
 
 
+# The four idlers share a viaduct. Each journal sits on a transverse
+# pier. The recessed ends of the parapets leave space for passing carts.
+const JOURNALS := [2.4,4.0,5.6,7.2]
+func viaduct(rail: Node3D, i: int, enamel: String):
+	var stone := "203949"
+	var ochre := "ad6736"
+	var trim := "eca957"
+	var mid := N.STEP*0.5
+	city.box(rail,Vector3(0,-0.62,mid),Vector3(1.94,0.26,5.28),stone)
+	for d in JOURNALS:
+		# The Meridian quay lies 0.69 below the northern courts.
+		var depth := 2.42 if i==0 and d>mid else 1.73
+		city.box(rail,Vector3(0,-(depth+0.75)*0.5,d),Vector3(1.99,depth-0.75,0.34),stone)
+		city.drum(rail,Vector3(0,-0.315,d),0.142,0.35,ochre,-1,12)
+		city.drum(rail,Vector3(0,-0.42,d),0.35,0.14,"142535",-1,16)
+		city.drum(rail,Vector3(0,-0.316,d),0.27,0.068,trim,-1,16)
+		city.drum(rail,Vector3(0,-0.125,d),0.093,0.04,trim,-1,12)
+	for side in [-1,1]:
+		var x: float = side
+		city.box(rail,Vector3(x,-0.567,mid),Vector3(0.18,0.404,5.06),ochre)
+		city.box(rail,Vector3(x,-0.359,mid),Vector3(0.235,0.072,5.06),trim)
+		city.box(rail,Vector3(x,-0.267,mid),Vector3(0.184,0.112,5.06),enamel)
+		for d in JOURNALS:
+			city.box(rail,Vector3(x,-0.668,d),Vector3(0.225,0.94,0.204),enamel)
+			city.box(rail,Vector3(x,-0.178,d),Vector3(0.254,0.074,0.24),trim)
+			city.box(rail,Vector3(x*1.099,-0.842,d),Vector3(0.051,0.48,0.085),trim)
+		for j in 3:
+			var center: float = JOURNALS[j]+0.8
+			for end in [-1,1]:
+				var brace = city.box(rail,Vector3(x*0.93,-0.895,center+end*0.415),Vector3(0.109,0.122,0.77),ochre)
+				brace.rotation.x = end*0.57
+	Batch.bake_upright(rail,city.metal)
+
 func make_site(i: int):
 	var base = city.group(self,N.center(i))
 	var line := N.center(N.PARENT[i])-N.center(i)
@@ -102,17 +138,10 @@ func make_site(i: int):
 	var link = city.group(base,Vector3.ZERO)
 	var rail = city.group(link,Vector3.ZERO)
 	rail.rotation.y = atan2(unit.x,unit.z)
-	for side in [-1,1]:
-		city.box(rail,Vector3(side*0.96,-0.51,4.8),Vector3(0.12,0.37,5.68),city.GOLD)
-		for t in 9:
-			city.box(rail,Vector3(side*0.96,-0.73,2.25+t*0.63),Vector3(0.19,0.64,0.18),"98623a")
-	city.box(rail,Vector3(0,-0.61,4.8),Vector3(1.83,0.25,6.05),city.DARK)
-	for d in [2.4,4.0,5.6,7.2]:
-		city.drum(rail,Vector3(0,-0.23,d),0.142,0.46,"99502a",-1,12)
-	Batch.bake_upright(rail)
+	viaduct(rail,i,tone)
 	var chain := []
 	for k in 4:
-		var pin := wheel(base,unit*(7.2-k*1.6),16,city.COPPER if k%2==0 else city.BRASS)
+		var pin := wheel(base,unit*JOURNALS[3-k],16,city.COPPER if k%2==0 else city.BRASS)
 		chain.append(pin)
 	var hub := wheel(base,Vector3.ZERO,32,city.BRASS)
 	var tower = city.group(base,Vector3.ZERO)
@@ -207,7 +236,7 @@ func sync(s):
 		site.link.visible = build>0
 		site.bed.visible = build>=1
 		site.rail.scale.z = maxf(0.001,smoothstep(0,0.2,build))
-		site.rail.position = dir.normalized()*(-6.65*(1.0-site.rail.scale.z))
+		site.rail.position = dir.normalized()*(-JOURNALS.back()*(1.0-site.rail.scale.z))
 		for k in 5:
 			var teeth := 32 if k==4 else 16
 			angle = city.mesh_phase(bearing,angle,32 if k==0 else 16,teeth)
@@ -313,9 +342,9 @@ func tick(game, delta: float):
 	before = s.north_site
 	sync(s)
 
-func site_at(game, p: Vector2) -> int:
+func site_at(game, p: Vector2, radius := 3.3) -> int:
 	var best := -1
-	var nearest: float = 3.3*800/game.zoom
+	var nearest: float = radius*800/game.zoom
 	for i in sites.size():
 		var a := point(game,i)
 		var b: Vector2 = game.screen_point(N.center(i)+UP*(game.state.north[i]*1.6))
@@ -332,7 +361,7 @@ func site_at(game, p: Vector2) -> int:
 # Give that cap priority, then the workshop, then the cable rails.
 # A drag still uses site_at directly so a cable never intercepts a link.
 func pick(game, p: Vector2) -> Vector2i:
-	var site := site_at(game,p)
+	var site := site_at(game,p,2.0)
 	var scale_px: float = 800/game.zoom
 	for i in Tram.ROUTES:
 		if game.state.north[i]!=3: continue
@@ -345,7 +374,33 @@ func pick(game, p: Vector2) -> Vector2i:
 		var b: Vector2 = game.screen_point(end)
 		if p.distance_to(Geometry2D.get_closest_point_to_segment(p,b,cap))<2*scale_px: return Vector2i(-1,i)
 		if p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))<1.25*scale_px: return Vector2i(-1,i)
+	if site<0 and not detail:
+		for i in sites.size():
+			if not game.state.north[i]: continue
+			var a: Vector2 = game.screen_point(sites[i].chain[0].global_position)
+			var b: Vector2 = game.screen_point(sites[i].chain[3].global_position)
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))<1.1*scale_px:
+				return Vector2i(i,-1)
 	return Vector2i(site,-1)
+
+# Trace only installed links. The drive tree also determines which
+# gears receive motion, so a neighboring branch cannot light by proximity.
+func trace(target: int, stages: Array):
+	if target>=0 and not stages[target]: target = -1
+	if target==(-1 if route.is_empty() else route[-1]): return
+	for id in route:
+		sites[id].rail.get_child(0).material_override = Batch.painted
+	route.clear()
+	while target>=0 and stages[target]:
+		route.append(target)
+		sites[target].rail.get_child(0).material_override = trace_finish
+		target = N.PARENT[target]
+	route.reverse()
+
+func route_names() -> String:
+	var names := PackedStringArray(["Meridian"])
+	for i in route: names.append(N.NAMES[i])
+	return " → ".join(names)
 
 func inspect_at(game, p: Vector2) -> bool:
 	var hit := pick(game,p)
@@ -372,6 +427,7 @@ func action(game, id):
 	var s = game.state
 	match id:
 		"city":
+			trace(-1,s.north)
 			browsing = false
 			hide()
 			game.act("home")
@@ -476,6 +532,8 @@ func overlay(h):
 	var hit := pick(game,h.mouse)
 	var hovered := hit.x
 	var cable := hit.y
+	var overview: bool = not busy and not detail and held<0 and not game.controls_open
+	trace(maxi(hovered,cable) if overview else -1,s.north)
 	if not busy:
 		for i in sites.size():
 			if detail and selected!=i: continue
@@ -581,6 +639,9 @@ func overlay(h):
 					if rate>0:
 						help = "%.1f carriers/min   •   %.1f s per loop"%[rate,60*line.loads.size()/rate]
 					help += "   •   "+("Esc for kingdom" if detail else "Click to follow")
+	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
+		goal = route_names()
+		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
@@ -589,7 +650,7 @@ func overlay(h):
 		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
 	if s.north[9]==3 and not detail and hovered<0 and cable<0:
 		goal = "Northreach restored   •   Ten beacons lit"
-		help = "The polar sky is awake   •   Clockhaven keeps running"
+		help = "Hover over a workshop or cable to trace its drive"
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
 	if open:
 		h.panel(40,718,180,49,h.PANEL,h.EDGE,12,"ratio")

@@ -20,6 +20,14 @@ Clockhaven grows from the winding bench. Meridian carries that motion north to a
 | Foundry, Exchange, Kiln, Vault | Cable terminal | The far tower turns with the near sheave. During a stall both stop. |
 | Crown | Polar instrument | A 32-tooth output drives a 56-tooth table. The rings share its axis. |
 
+## Drive routes and crossings
+
+Four journal centers in each bridge locate both the pinions and their piers. The landing at Meridian extends to the lower quay. Beams stop short of each hub so cable carriers can clear the corner at the Exchange.
+
+On the overview, hovering over a running workshop or terminal follows the same parent links used to compute the shaft phase. The selected route reuses the bridge meshes. Only the parapets light up, leaving the moving teeth visible.
+
+The bridge survey casts a ray down each axle to check the street below its support. To check cable crossings, it projects the edges of each bridge into the cable plane and measures clearance from the entire swept path of the carriers. The test covers the bridges and loaded cables. Separate surveys check tooth contact and follower travel.
+
 ## Die timing
 
 Each cam has one low point per blank. The two followers sit half a turn apart. An even station count brings them down together. With an odd count, one die rises as the other lands. The table, blanks and cam share one shaft, so a stopped table holds both dies at their exact stroke positions. The counter reports blanks per minute. Each blank receives two strikes.
