@@ -94,7 +94,9 @@ When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at t
 
 During Roof spires at Sunwheel, pull the blue center of the sunburst upward between 31% and 52%. This raises the tower and turns its shaft through the selected gear pair. Let go to return control to the motor. A disconnected pair stays disconnected.
 
-At Sunwheel, fit the Windmill and use the outer rim to seat its foundation. Once the tower is funded and at least 25% built, turn the teal collar clockwise. Its 36 teeth turn once for every three revolutions of the local shaft. Reverse to feel the ratchet, release to return control to the connected motor, or reach the gold ring to shift the load to the sails at 40%. If you disconnected the drive, refit a pair to resume.
+At Sunwheel, fit the Windmill and use the outer rim to seat its foundation. At 25%, turn the teal collar clockwise once you have 340 brass or the project is funded. The mint notch on the brass bar marks this threshold. The game spends the full 540 brass once, at payment. The 36-tooth collar turns once for every three revolutions of the local shaft. Reverse to feel the ratchet, release to return control to the connected motor, or reach the gold ring to shift the load to the sails at 40%. If you disconnected the drive, refit a pair to resume.
+
+The camera lowers to face the Windmill after Roof spires unless you’ve moved it yourself. Once the sail shaft engages, follow the blue blade tip clockwise along the expanding arc from 71.5% to 89%. The two roof gear pairs cancel each other’s reductions and the miter gears drive the horizontal axle at drum speed. The motor finishes the last 11%. If the disc appears edge-on, orbit to face the sails.
 
 The rear 12-tooth pinion restores the collar’s speed to one revolution per local shaft turn. Its upright shaft ends in an enclosed 1:1 miter pair. Follow the horizontal shaft through the teal roof bearing to the sail hub. Disconnecting Sunwheel during the lift stops this entire path while the main drive keeps running.
 
@@ -306,6 +308,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `SAIL_GRIP_FILM=/tmp/sail-grip godot --audio-driver Dummy -s tests/sail_grip.gd` to capture the two Windmill grips at 30 fps. The replay advances the idle stretch between strokes. It checks the tower load change before payment, both funding forecasts and the projected position of the moving blade tip.
 
 Run `PIER_FILM=/tmp/pier godot --audio-driver Dummy -s tests/pier.gd` to record the Sunwheel tower pull at 30 fps. The replay tracks the rendered crown, shaft and selected gear pair through a reverse motion and powered return.
 

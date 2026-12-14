@@ -175,13 +175,16 @@ func lantern_drive(region: int) -> bool:
 # back-drive the lantern tops. Leave room to retract before the pier
 # starts at 38%. No deposit is deducted or refunded on a canceled plan.
 const FINIAL_STOP := 0.36
-# Starwatch reuses the previous tier's tooling at its original price.
+# Sunwheel and Starwatch reuse the previous tier's tooling at its original price.
 # This is an availability threshold, not an additional purchase.
 func tooling_price(region: int) -> int:
-	if region!=2 or order!=2 or projects[1] not in [1,2]: return 0
+	if region!=order: return 0
+	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
+	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
-func tooling_stop() -> float:
+func tooling_stop(region: int) -> float:
+	if region==1: return LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
 func finial_drive(region: int) -> bool:
@@ -208,10 +211,12 @@ func dial_remaining(region := 2) -> float:
 	var price := tooling_price(region)
 	if price or finial_drive(region):
 		if brass<price: return 0
-		var work := progress(5)
-		if work<HAND_LIMIT-1e-8 or work>=tooling_stop(): return 0
-		var angle: float = jobs[5].angle if jobs.has(5) else hand_stop(2)/HAND_LIMIT
-		return angle*(tooling_stop()-work)
+		var id := region+3
+		var work := progress(id)
+		var stop := tooling_stop(region)
+		if work<HAND_LIMIT-1e-8 or work>=stop: return 0
+		var angle: float = jobs[id].angle if jobs.has(id) else hand_stop(region)/HAND_LIMIT
+		return angle*(stop-work)
 	# Once the cage reaches full size, its equator can back-drive the
 	# spindle. Leave the final ignition stroke to the loaded motor.
 	if sun_lift(region):
@@ -247,6 +252,19 @@ func turn_dial(radians: float, region := 2) -> float:
 # Seat the journal first. Each paddle radian back-drives two input
 # radians before the coupling reaches its halfway detent.
 const PADDLE_RATIO := TOWER_RATIO
+
+# After the miter shaft seats, a sail can drive the same drum back
+# through the equal miter gears and the reciprocal roof reductions.
+const SAIL_START := 0.715
+const SAIL_STOP := 0.89
+
+func sail_remaining() -> float:
+	if projects[0]!=2 or not jobs.has(4) or progress(4)<SAIL_START: return 0
+	return maxf(0,jobs[4].left-jobs[4].angle*(1.0-SAIL_STOP))
+
+func turn_sail(radians: float) -> float:
+	if not is_finite(radians): return 0
+	return _hand_travel(1,radians,sail_remaining())
 
 const PIER_START := 0.16
 const PIER_GRIP := 0.31
@@ -368,7 +386,7 @@ func local_ratio(id: int) -> float:
 func hoist_speed(region: int, slot: int) -> float:
 	var id := region+3
 	var g := gearing(slot)
-	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1]
+	var load_factor: float = jobs[id].drag if jobs.has(id) else LIFTS[region-1][projects[region-1]][1+2*phase_index(id)]
 	var load := drag()+damping(load_factor)*g*g
 	var weight := gravity()+holding(load_factor)*g
 	if jobs.has(id):
@@ -471,6 +489,9 @@ func changing_load(id: int) -> bool:
 	return jobs.has(id) and jobs[id].has("handoff")
 
 func phase_index(id: int) -> int:
+	# Seating the tower by hand leaves only the sail load at payment.
+	if id==4 and projects[0]==2 and not jobs.has(4) and prepared[0]>0:
+		return int(progress(4)>=tooling_stop(1)-1e-10)
 	return int(changing_load(id) and jobs[id].handoff==0)
 
 const BELT_SEATED := 0.56
@@ -522,6 +543,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	brass -= price
 	engage(region+3,LIFTS[index][step])
 	jobs[region+3].left -= prepared[index]
+	change_cam(jobs[region+3])
 	prepared[index] = 0.0
 	return true
 

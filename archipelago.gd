@@ -778,7 +778,7 @@ func sail_drive(dock, seat, train, collar: int) -> float:
 		city.drum(rise,housing+Vector3.RIGHT*side*(MITER_HALF+0.016),0.125,0.032,GOLD,-1,12).rotation.z = PI/2
 		city.drum(rise,housing+Vector3.RIGHT*side*(MITER_HALF+0.045),0.071,0.026,RED,-1,6).rotation.z = PI/2
 	var start := MITER_HALF-MILL_REACH
-	var drive = operation(dock,1,Vector3(0,SAIL_HEIGHT,start),Vector3(1,1,0),0.0,0.29)
+	var drive = operation(dock,1,Vector3(0,SAIL_HEIGHT,start),Vector3(1,1,0),0.0,SAIL_CAM)
 	drive.name = "SailShaft"
 	var bearing = city.group(drive,Vector3.ZERO)
 	bearing.basis = Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
@@ -821,6 +821,10 @@ func sail_housing(tower):
 	mount.rotation.x = PI/2
 	box.attach(mount,city.metal)
 
+var sail_hub: Node3D
+const SAIL_CAM := 0.29
+const SAIL_TIP := Vector3(0,0.155,1.83)
+
 func windmill(dock):
 	# The fixed pier ends at 2.05. Unfold the annulus vertically so
 	# its bore clears the tower, even during the first cam stroke.
@@ -859,7 +863,8 @@ func windmill(dock):
 	sail_housing(tower)
 	city.drum(tower,UP*2.6925,0.06,0.315,GOLD)
 	var ratio := sail_drive(dock,seat,train,rim)
-	var hub = operation(dock,1,Vector3(0,SAIL_HEIGHT,1.03),Vector3(0,1,0),0.29,1.0)
+	var hub = operation(dock,1,Vector3(0,SAIL_HEIGHT,1.03),Vector3(0,1,0),SAIL_CAM,1.0)
+	sail_hub = hub
 	glow(hub,UP*0.1,1.35,"ffab36")
 	hub.rotation.x = PI/2
 	var rotor = spin(hub,Vector3.ZERO,UP,ratio)
@@ -891,6 +896,7 @@ func windmill(dock):
 			sails.quad(v-h,tip-h,edge-h,u-h,tint.darkened(0.25))
 			for pair in [[u,edge],[edge,tip],[tip,v]]:
 				sails.quad(pair[0],pair[1],pair[1]-h,pair[0]-h,tint.darkened(0.25))
+	sails.bar(0,SAIL_TIP.z-0.114,SAIL_TIP.z+0.114,0.085,SAIL_TIP.y-0.015,0.03,Color(AZURE))
 	sails.attach(rotor,city.metal)
 
 # Three enclosed compound outputs leave the central globe. The tires

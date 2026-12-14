@@ -67,7 +67,11 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if not shifting and (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
 				continuing = false
 				var active := false
-				if id==4 and s.pier_remaining()>0.0001 and now>=reaction:
+				if id==4 and s.sail_remaining()>0.0001 and now>=reaction:
+					hand += s.turn_sail(DT*2.0)
+					active = true
+					continuing = true
+				elif id==4 and s.pier_remaining()>0.0001 and now>=reaction:
 					hand += s.raise_pier(s.progress(4)+DT*0.175)
 					active = true
 					continuing = true
@@ -117,7 +121,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					last = now
 			var dial_before := s.dial_remaining(region)
 			var paddle_before := s.paddle_remaining()
-			var gate := s.gate_remaining()+s.pier_remaining()
+			var gate := s.gate_remaining()+s.pier_remaining()+s.sail_remaining()
 			var lift := s.raising_bell()
 			if pushing:
 				# Follow the projected 60 Hz grip. Only the lead over motor
@@ -133,9 +137,9 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			else:
 				s.advance(DT)
 			now += DT
-			if gears!="Hold" and phase==0 and s.phase_index(id)==1:
+			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
-			if (gate==0 and s.gate_remaining()+s.pier_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
+			if (gate==0 and s.gate_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:
@@ -152,7 +156,7 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First Starwatch tool during funding","Gearing","Shifted"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Wind every 6s"]:

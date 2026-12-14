@@ -1,6 +1,8 @@
-# Clockhaven 0.11.54 playtest
+# Clockhaven 0.11.55 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
 
 **Raise the Sunwheel tower.** During Roof spires, can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
 

@@ -60,7 +60,7 @@ func target(p):
 
 func world_hit(p):
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
-	if not game.ledger and (game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
+	if not game.ledger and (game.on_sail(p) or game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.roof_at(p)>=0: return "roof"
 	if game.on_key(p): return "wind"
@@ -485,6 +485,22 @@ func dial_guide():
 	draw_circle(arc[-1],8,INK,true,-1,true)
 	draw_circle(arc[-1],6,GOLD,false,2.5,true)
 
+func sail_guide():
+	var remaining: float = game.state.sail_remaining()
+	var arc := PackedVector2Array()
+	for i in 41: arc.append(game.sail_mark(remaining*i/40.0))
+	draw_polyline(arc,INK,5,true)
+	draw_polyline(arc,MINT,2,true)
+	draw_circle(arc[0],10,INK,false,5,true)
+	draw_circle(arc[0],10,MINT,false,2,true)
+	draw_circle(arc[-1],8,INK,true,-1,true)
+	draw_circle(arc[-1],6,GOLD,false,2.5,true)
+	if remaining>0.75:
+		var tip := arc[14]
+		var tangent := (tip-arc[13]).normalized()
+		var wing := tangent.orthogonal()*5
+		draw_colored_polygon(PackedVector2Array([tip+tangent*7,tip-tangent*5+wing,tip-tangent*5-wing]),MINT)
+
 func paddle_guide():
 	var path := PackedVector2Array()
 	for i in 25:
@@ -544,6 +560,7 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> R
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
 		var rect := Rect2(center-half,2*half)
 		if game.region==1 and game.dial_ready() and rect.grow(12).has_point(game.dial_mark()): continue
+		if game.sail_ready() and rect.grow(18).has_point(game.sail_mark()): continue
 		if torque_panel().intersects(rect): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect
 	return Rect2()
@@ -659,6 +676,7 @@ func fittings(s, times: Vector2):
 		hub.append(source+Vector2(cos(a),sin(a)*game.view_sine)*(350/game.zoom+pulse))
 	draw_polyline(hub,INK,4,true)
 	draw_polyline(hub,GOLD,2,true)
+	if game.sail_ready() and not game.connected_drag: sail_guide()
 	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
@@ -1060,6 +1078,10 @@ func project_summary(s, region: int) -> String:
 	return "%s   •   %d brass   •   +%.1f%% brass/turn" % [
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
 
+func tool_name(s, region: int) -> String:
+	if region==1: return "Windmill collar"
+	return "Lantern key" if s.projects[1]==1 else "Teal roof"
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -1260,7 +1282,7 @@ func world():
 			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
 			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
 			if s.tooling_price(s.order) and s.dial_remaining(s.order)>1e-7:
-				help = "Visit Starwatch to turn the "+("lantern key" if s.projects[1]==1 else "teal roof")
+				help = "Visit "+s.REGIONS[s.order]+" to turn the "+tool_name(s,s.order).to_lower()
 			elif s.hand_remaining(s.order)<=1e-7:
 				help = "Hand lift seated   •   Power starts when funded"
 		elif live<0 and not s.complete(5):
@@ -1325,11 +1347,11 @@ func world():
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
 				var threshold: int = s.tooling_price(game.region)
-				if threshold and work<roundi(100*s.tooling_stop()):
+				if threshold and work<roundi(100*s.tooling_stop(game.region)):
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
-						var part := "Lantern key" if s.projects[1]==1 else "Teal roof"
+						var part := tool_name(s,game.region)
 						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
 			else:
 				goal = project_summary(s,game.region)
@@ -1380,6 +1402,13 @@ func world():
 			elif game.gate_blocked():
 				help = "Orbit higher to see the gate   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k]: help = "Pull the gate   •   Refit gears to resume"
+		if game.region==1 and s.sail_remaining()>1e-7 and not game.connected_drag:
+			help = "Turn the blue sail tip clockwise to spread the sails"
+			if game.pulling_sail:
+				goal = job_status(4)+"   •   Sail drive"
+				help = "Follow the arc to the gold ring"
+			elif not game.sail_ready(): help = "Orbit to face the sails to help by hand"
+			elif not s.couplings[0]: help = "Turn the blue tip   •   Refit gears to resume"
 		if game.paddle_ready() and not game.connected_drag:
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:

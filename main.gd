@@ -283,9 +283,10 @@ func tow_mast() -> int:
 # Choose the key that crosses the front of the tower halfway through
 # this stroke. Its destination stays fixed as the motor turns.
 func windlass_key() -> int:
-	if not state.jobs.has(4): return 0
+	if not state.jobs.has(4) and not state.tooling_price(1): return 0
 	var finish: float = state.shafts[0]+state.dial_remaining(1)
-	var span: float = state.jobs[4].angle*(state.LIFTS[0][2][2]-state.HAND_LIMIT)
+	var angle: float = state.jobs[4].angle if state.jobs.has(4) else state.hand_stop(1)/state.HAND_LIMIT
+	var span: float = angle*(state.tooling_stop(1)-state.HAND_LIMIT)
 	var middle: float = (finish-span*0.5)*state.WINDLASS_RATIO
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
 
@@ -433,6 +434,31 @@ func on_dial(p: Vector2) -> bool:
 const PADDLE_CENTER := Vector3(0,1.99,0)
 const PADDLE_RADIUS := 1.45
 
+var pulling_sail := false
+
+func sail_ready() -> bool:
+	if region!=1 or state.sail_remaining()<=1e-7: return false
+	var hub: Node3D = island.districts.sail_hub
+	return hub.is_visible_in_tree() and hub.global_basis.y.normalized().dot(camera.basis.z)>0.26
+
+# Project the two axes of the inclined rotor. Work in the unscaled
+# plane so the tip can extend along the arc as the hand turns it.
+func sail_plane() -> Transform2D:
+	var hub: Node3D = island.districts.sail_hub
+	var origin := hub.to_global(Vector3.UP*Districts.SAIL_TIP.y)
+	var center := screen_point(origin)
+	return Transform2D(screen_point(origin+hub.global_basis.z.normalized())-center,
+		screen_point(origin-hub.global_basis.x.normalized())-center,center)
+
+func sail_mark(travel := 0.0) -> Vector2:
+	var work: float = state.progress(4)+travel/state.jobs[4].angle
+	var split: float = state.LIFTS[0][2][2]
+	var radius := Districts.SAIL_TIP.z*smoothstep(lerpf(split,1,Districts.SAIL_CAM),1,work)
+	return sail_plane()*(Vector2.from_angle(state.shafts[0]+travel)*radius)
+
+func on_sail(p: Vector2) -> bool:
+	return sail_ready() and p.distance_to(sail_mark())<=18
+
 func paddle_ready() -> bool:
 	return region==3 and state.paddle_remaining()>1e-7 and absf(camera.basis.z.x)<0.65
 
@@ -535,9 +561,15 @@ func drag_rim(p: Vector2):
 			hud.quote_age = INF
 			if not paddle_ready(): play_sound(LATCH)
 		return
-	if turning_rim!=region or not (dial_ready() if turning_dial else rim_ready()): return
+	if turning_rim!=region: return
+	if pulling_sail:
+		if not sail_ready(): return
+	elif not (dial_ready() if turning_dial else rim_ready()): return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
 	var minimum := dial_radius()*0.3 if turning_dial else rim_radius()*0.45
+	if pulling_sail:
+		v = sail_plane().affine_inverse()*p
+		minimum = 0.16
 	if turning_pinion: minimum = pinion_radius()*0.23
 	if v.length()<minimum:
 		ratchet_slack = 0.0
@@ -553,23 +585,30 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		var governed := turning_dial and (viaduct() or indexed_drive())
+		var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region==1))
 		if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
 			rim_spent = true
 		if turning_pinion: delta *= state.dial_ratio(region)
 		var load := pending_load()
-		var moved_by: float = state.turn_dial(delta,region) if turning_dial else state.turn_rim(region,delta,rim_takeover)
+		var moved_by: float
+		if pulling_sail:
+			# A screen-space round trip can leave a subpixel remainder.
+			var left: float = state.sail_remaining()
+			moved_by = state.turn_sail(left if absf(left-delta)<0.00001 else delta)
+		elif turning_dial: moved_by = state.turn_dial(delta,region)
+		else: moved_by = state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			if turning_dial: rim_angle = dial_vector(p).angle()
 			hud.timer = 0
 			hud.quote_age = INF
-			if not sound_load_change(load) and not (dial_ready() if turning_dial else rim_ready()):
+			var ready := sail_ready() if pulling_sail else (dial_ready() if turning_dial else rim_ready())
+			if not sound_load_change(load) and not ready:
 				play_sound(LATCH)
 			# A held Zodiac drag must never pick up the cage when it
 			# becomes available on the other spindle later in the lift.
-			if turning_dial and indexed_drive() and not dial_ready():
+			if not ready and (pulling_sail or (turning_dial and indexed_drive())):
 				moved = true
 				abort_drag()
 				save()
@@ -859,6 +898,7 @@ func abort_drag():
 	crank_row = 0
 	ratchet_slack = 0.0
 	pulling_paddle = false
+	pulling_sail = false
 	releasing = false
 	spare_pair = 0
 	connected_drag = 0
@@ -1151,6 +1191,13 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			heading -= 0.25
 		var size: float = 13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index]
 		var tilt: float = 0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index]
+		# Look across the inclined sail plane while retaining the fork,
+		# both gear labels and the wind-up hub in the same frame.
+		if index==1 and state.projects[0]==2:
+			view += Vector3.UP*0.45
+			heading = bearing+angle_difference(bearing,0.67)
+			size = 12.2
+			tilt = 0.60
 		if not opening and not reframe:
 			visit_district(view,size,tilt,heading)
 		else:
@@ -1375,8 +1422,8 @@ func finish_builds(before: Array):
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
 		fly_to(destination,1.15 if (region or bell_complete) and not opening else 0.0,opening)
-	elif district_framed and region==2 and before.has(5) and not state.jobs.has(5) and state.projects[1]==2 and tour_time<0 and not hud.confirm:
-		fly_to(2,0,false,true)
+	elif district_framed and region in [1,2] and before.has(region+3) and not state.jobs.has(region+3) and state.projects[region-1]==2 and tour_time<0 and not hud.confirm:
+		fly_to(region,0,false,true)
 	if bell_complete or (before.has(8) and state.complete(5)):
 		island.toll_age = 0
 	else:
@@ -1455,7 +1502,7 @@ func _process(delta):
 	state.advance(delta,turning_rim if turning_dial else 0)
 	if approaching and state.order==region and dial_ready():
 		play_sound(LATCH,-5)
-		hud.notify("Lantern key ready" if state.projects[1]==1 else "Orrery roof ready",region)
+		hud.notify(hud.tool_name(state,region)+" ready",region)
 	if pushing_roof and not state.can_push_roof(seating): abort_drag()
 	# A wind or main shift can restart the shaft during a preview.
 	if connected_drag and not region and not map_ready(connected_drag): abort_drag()
@@ -1469,7 +1516,7 @@ func _process(delta):
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)
-		if planned==5 and turning_dial and turning_rim==2 and not dial_ready(): abort_drag()
+		if turning_dial and planned==turning_rim+3 and not dial_ready(): abort_drag()
 		if carrying and state.can_push_roof(planned):
 			var center := screen_point(socket_face(planned))
 			grip_roof(planned,center+wheel_sample*Vector2(1,view_sine))
@@ -1829,6 +1876,14 @@ func _input(event):
 						return
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
+						if on_sail(start):
+							pulling_sail = true
+							turning_rim = region
+							state.grip_rim(region)
+							rim_angle = (sail_plane().affine_inverse()*start).angle()
+							rim_valid = true
+							dragging = false
+							return
 						if on_gate(start):
 							gate_start = state.progress(region+3)
 							gate_target = gate_start

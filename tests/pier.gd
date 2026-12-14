@@ -85,5 +85,16 @@ func run():
 	button(p,false)
 	for j in 24: await sample(p.lerp(Vector2(765,410),j/24.0))
 	assert(s.progress(4)>s.PIER_STOP and s.raise_pier(1)==0)
+	# Completing Roof spires only lowers the automatic camera. Replaying
+	# the completion notice after a manual zoom must leave the lens alone.
+	game._process(30)
+	settle()
+	assert(s.projects[0]==2 and game.district_framed and is_equal_approx(game.pitch,0.6))
+	game.change_zoom(0.85)
+	var view: Transform3D = game.camera.transform
+	var lens: float = game.zoom
+	game.finish_builds([4])
+	settle()
+	assert(not game.district_framed and game.zoom==lens and game.camera.transform==view)
 	print("PASS: Sunwheel pier | crown error ",peak," px, reverse, fork and powered return")
 	quit()
