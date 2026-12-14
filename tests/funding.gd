@@ -71,6 +71,7 @@ func _initialize():
 						worst = maxf(worst,absf(t-eta))
 						assert(worst<1.0/60+0.00001)
 						trials += 1
+	check_workshops()
 	check_plans()
 	print("PASS: ",trials," funding forecasts, peak error ",worst," s")
 	quit()
@@ -122,3 +123,79 @@ func check_plans():
 							finishes += 1
 	assert(stalls>0 and finishes+stalls==144)
 	print("PASS: planned lifts | ",finishes," finishes and ",stalls," stalls")
+
+# Cross payment and finish in small real simulation ticks. Include an
+# expiring spring, seated teeth, competing lifts, shifts and stalled loads.
+func check_workshops():
+	var tested := 0
+	var blocked := 0
+	var limit := 0
+	var peak := 0.0
+	for id in 4:
+		for paid in [false,true]:
+			for load in [false,true]:
+				for fast in [false,true]:
+					for charge in [0.0,2.0,12.0]:
+						var s := State.new()
+						s.levels = [3,2,3,0]
+						s.projects = [3,3,0,0,0]
+						s.drive = fast
+						s.speed = 0.5
+						if load and id==3:
+							# The Bell can share the drive with a Skyport upgrade
+							# before either outer district opens.
+							s.engage(2,s.WORK[2])
+						elif load:
+							# A changing cam can stop the input during the quote.
+							s.levels[3] = 1
+							s.engage(6,s.LIFTS[2][2])
+							s.projects[2] = 2
+							s.couplings[2] = 2
+							s.jobs[6].left = s.jobs[6].angle*0.52
+						s.reserve = charge
+						s.brass = s.cost(id)*0.65
+						assert(s.plan_workshop(id))
+						s.seat(id,s.seat_limit(id)*0.7)
+						if paid:
+							s.brass = s.cost(id)
+							assert(s.buy(id))
+						var before := var_to_bytes([s.brass,s.seated,s.workshop_order,s.drive,s.jobs,s.reserve,s.speed,s.shafts])
+						var rows := s.workshop_times(id)
+						assert(before==var_to_bytes([s.brass,s.seated,s.workshop_order,s.drive,s.jobs,s.reserve,s.speed,s.shafts]))
+						for action in 3:
+							var live = s.simulation_copy()
+							var row := rows[action]
+							if action==1 and not live.wind():
+								assert(row==Vector2(-1,-1))
+								limit += 1
+								continue
+							if action==2: live.shift(not live.drive)
+							var elapsed := 0.0
+							var power := 0.0 if paid else INF
+							for boundary in [row.x,row.y]:
+								if not is_finite(boundary):
+									live.advance(28800)
+									break
+								var jump := maxf(0,boundary-elapsed-0.2)
+								live.advance(jump)
+								elapsed += jump
+								assert(live.levels[id]==s.levels[id])
+								if jump>0 and boundary==row.x: assert(not live.jobs.has(id))
+								while elapsed<=boundary+0.05:
+									if live.levels[id]>s.levels[id]: break
+									if boundary==row.x and live.jobs.has(id): break
+									live.advance(1.0/60)
+									elapsed += 1.0/60
+									if live.jobs.has(id) and not is_finite(power): power = elapsed
+							if is_finite(row.x): peak = maxf(peak,absf(power-row.x))
+							else: assert(is_inf(power))
+							if is_finite(row.y):
+								assert(live.levels[id]==s.levels[id]+1)
+								peak = maxf(peak,absf(elapsed-row.y))
+							else:
+								assert(live.speed==0 and live.overloaded() and live.levels[id]==s.levels[id])
+								blocked += 1
+							assert(peak<1.0/60+0.0001)
+							tested += 1
+	assert(tested==256 and blocked>0 and limit==32)
+	print("Workshop estimates | ",tested," timings | ",blocked," stalls | ",limit," full springs | peak ",peak," s")

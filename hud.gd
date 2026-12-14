@@ -24,6 +24,11 @@ var timer := 0.0
 var mouse := Vector2.ZERO
 var funding := Vector2.ZERO
 var last_reserve := 0.0
+var workshop_area := Rect2()
+var workshop_age := INF
+var workshop_key := []
+var workshop_rows: Array[Vector2] = []
+var workshop_charge := 0.0
 var quote_age := INF
 var quote_key := []
 var quote := Vector2.ZERO
@@ -45,6 +50,7 @@ func tick(delta):
 	timer -= delta
 	if notice_region and notice_region!=game.region: timer = 0
 	quote_age += delta
+	workshop_age += delta
 	mouse = get_global_mouse_position()
 	queue_redraw()
 
@@ -1115,7 +1121,7 @@ func notice_area() -> Rect2:
 		var area := Rect2(pos,Vector2(410,40))
 		var margin := area.grow(6)
 		if socket_area.has_area() and margin.intersects(socket_area): continue
-		if torque_panel().intersects(margin): continue
+		if torque_panel().intersects(margin) or workshop_area.intersects(margin): continue
 		if airship.has_area() and margin.intersects(airship): continue
 		if pins.values().any(func(rect): return margin.intersects(rect)): continue
 		return area
@@ -1151,6 +1157,47 @@ func tool_name(s, region: int) -> String:
 	if region==1: return "Windmill collar"
 	if region==2 and s.pinion_stage(): return "Copper gear"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
+
+# Hide the comparison when the player pans a target under it.
+func workshop_forecast(s, id: int):
+	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
+	var planned: bool = s.workshop_order==id
+	var area := Rect2(23,107,301 if planned else 218,132)
+	var margin := area.grow(8)
+	for rect in controls:
+		if rect.intersects(margin): return
+	for rect in pins.values():
+		if rect.intersects(margin): return
+	if game.can_haul() and margin.grow(26).has_point(game.yoke_point(game.yoke_height())): return
+	workshop_area = area
+	var key := [id,planned,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
+		s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
+	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
+		workshop_rows = s.workshop_times(id)
+		workshop_key = key
+		workshop_age = 0
+	workshop_charge = s.reserve
+	panel(23,107,area.size.x,132,INK,EDGE,16)
+	label(39,134,s.NAMES[id],17,GOLD,true)
+	if planned: label(151,134,"Power in",14,FAINT,false,83)
+	var end := 234 if planned else 151
+	label(end,134,"Finish in",14,FAINT,false,83)
+	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
+	var actions := ["Keep gear","Wind once","Torque  [X]" if s.drive else "Speed  [X]"]
+	var best := 0
+	for j in [1,2]:
+		if workshop_rows[j].y>=0 and workshop_rows[j].y<workshop_rows[best].y: best = j
+	if best and workshop_rows[0].y-workshop_rows[best].y<0.15: best = 0
+	for j in 3:
+		var y := 168+j*27
+		var row := workshop_rows[j]
+		var tint := MINT if j==best and best!=0 else WHITE
+		label(39,y,actions[j],15,tint if row.y>=0 else FAINT)
+		if row.y<0:
+			label(end,y,"At limit",14,FAINT,false,83)
+			continue
+		if planned: label(151,y,duration_text(row.x) if is_finite(row.x) else "Stall",14,FAINT,false,83)
+		label(end,y,duration_text(row.y) if is_finite(row.y) else "Stall",15,tint if is_finite(row.y) else CORAL,false,83)
 
 func world():
 	var s = game.state
@@ -1209,6 +1256,7 @@ func world():
 		label(x,66,["Book [Tab]","Tour [T]","Controls [?]","Display"][i],15,WHITE,false,width)
 	if s.starting() and s.accepts_wind() and not game.inspecting and not game.region:
 		crank_guide(s)
+	workshop_area = Rect2()
 	socket_area = Rect2()
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0 and not game.placing and not pulling:
@@ -1260,6 +1308,7 @@ func world():
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0)
+			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)

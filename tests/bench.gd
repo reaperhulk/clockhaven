@@ -75,7 +75,11 @@ func fit_workshop(id: int):
 	check_grips(id)
 	await photo("fit-"+s.NAMES[id])
 	if output:
+		assert(game.hud.workshop_area.has_area())
+		assert(game.hud.workshop_rows[0].x>0)
+		assert(game.hud.workshop_rows[0].y>game.hud.workshop_rows[0].x)
 		for rect in game.hud.pins.values():
+			assert(not game.hud.workshop_area.intersects(rect))
 			assert(not game.hud.socket_area.intersects(rect))
 	var angle := 2.84
 	button(at(id,angle),true)
@@ -142,6 +146,11 @@ func fit_workshop(id: int):
 		game._process(1.0/60)
 		check_phase(id)
 		assert(absf((s.output_angle-motor)+(insert.rotation.y-turn))<0.0001)
+	await photo("powered-"+s.NAMES[id])
+	if output:
+		assert(game.hud.workshop_area.has_area())
+		assert(game.hud.workshop_rows[0].x==0 and game.hud.workshop_rows[0].y>0)
+		assert(not game.hud.workshop_area.intersects(game.hud.socket_area))
 	var base := city.sites[id].get_node("Plinth") as Node3D
 	var last := base.position.y
 	while s.progress(id)<0.3:

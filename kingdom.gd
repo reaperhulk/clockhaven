@@ -887,6 +887,27 @@ func funding_seconds(fast: bool) -> float:
 	trial._integrate(28800.0,WATCH_FUNDING,estimate)
 	return estimate.seconds
 
+# Each row compares one action taken now. Watch the actual payment
+# and lift stops on the same trajectory, including any other active load.
+func workshop_times(id: int) -> Array[Vector2]:
+	var rows: Array[Vector2] = []
+	if id<0 or id>=4 or (workshop_order!=id and not jobs.has(id)): return rows
+	for action in 3:
+		var trial = simulation_copy()
+		if action==1 and not trial.wind():
+			rows.append(Vector2(-1,-1))
+			continue
+		if action==2: trial.shift(not drive)
+		var payment := 0.0
+		if workshop_order==id:
+			var pending := StageQuote.new()
+			trial._integrate(28800.0,WATCH_FUNDING,pending)
+			payment = pending.seconds
+		var lift := StageQuote.new()
+		if is_finite(payment): trial._integrate(28800.0,id,lift)
+		rows.append(Vector2(payment,payment+lift.seconds))
+	return rows
+
 # Forecast the two alternatives on independent copies. For an unfunded
 # lift, quote construction time assuming a start now, excluding saving.
 func stage_trial(region: int, slot: int):
