@@ -336,7 +336,7 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		# not summon labels. Follow the pointer all the way to either end.
 		var nearest := Geometry2D.get_closest_point_to_segment(mouse,source,rect.get_center())
 		if mouse.distance_to(nearest)>w*0.5 and not rect.grow(4).has_point(mouse): return
-	if lift or (id=="cancel_plan" and game.band_ready()):
+	if lift or (id is String and id=="cancel_plan" and game.band_ready()):
 		# A short pointer leaves the raised parts and moving hands exposed.
 		p = stem.move_toward(p,18)
 	var color := GOLD if ready else FAINT
