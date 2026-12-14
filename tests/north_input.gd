@@ -96,6 +96,66 @@ func check_street_light():
 	print("Sunwheel street | ",samples," changed pixels, ",dips," below both endpoints")
 	assert(samples>250 and dips<samples*0.02)
 
+# Hold everything except the preview still. A second pass over the same
+# hidden teeth would make the midpoint visibly too opaque.
+func check_preview():
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,1,0,0]
+	var key := "lift1-0"
+	var frames := []
+	for angle in [-1.0,0.0,PI/4,PI/2]:
+		if angle==0: s.engage(4,s.LIFTS[0][0])
+		if angle>=0: s.jobs[4].left = s.jobs[4].angle-angle
+		map.dormant.sync(s)
+		assert(map.dormant.groups[key].visible==(angle<PI/2))
+		if output:
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			frames.append(root.get_texture().get_image())
+	map.dormant.sync(game.state)
+	assert(map.dormant.fades.is_empty())
+	if not output: return
+	var samples := 0
+	var pops := 0
+	var uneven := 0
+	for y in range(110,680):
+		for x in range(0,640):
+			var a: float = frames[0].get_pixel(x,y).get_luminance()
+			var b: float = frames[3].get_pixel(x,y).get_luminance()
+			if absf(a-b)<0.06: continue
+			samples += 1
+			if absf(frames[1].get_pixel(x,y).get_luminance()-a)>0.01: pops += 1
+			var mid: float = frames[2].get_pixel(x,y).get_luminance()
+			if absf(mid-0.5*(a+b))>0.15*absf(a-b)+0.006: uneven += 1
+	print("Preview | ",samples," pixels, ",pops," jumps, ",uneven," uneven")
+	assert(samples>40 and pops==0 and uneven<samples*0.1)
+
+func check_preview_handoff():
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,1,0,0]
+	s.brass = 10000
+	for era in [0,100]:
+		s.suns = era
+		var stroke := minf(PI/2,s.hand_stop(1)*0.4)
+		assert(s.stage(1,1))
+		assert(s.turn_rim(1,stroke/2)>0)
+		map.dormant.sync(s)
+		var paint: ShaderMaterial = map.dormant.fades["lift1-0"]
+		assert(is_equal_approx(paint.get_shader_parameter("opacity"),0.5))
+		assert(s.invest(1,0))
+		assert(s.uncouple(1))
+		s.advance(3)
+		map.dormant.sync(s)
+		assert(map.dormant.fades["lift1-0"]==paint)
+		assert(is_equal_approx(paint.get_shader_parameter("opacity"),0.5))
+		assert(s.fit(1,1))
+		s.advance(100)
+		map.dormant.sync(s)
+		assert(map.dormant.fades.is_empty())
+		assert(not map.dormant.groups["lift1-0"].visible)
+		s.projects[0] = 0
+	map.dormant.sync(game.state)
+
 func check_kingdom():
 	var s = preload("res://kingdom.gd").new()
 	var layers = map.dormant.groups
@@ -129,7 +189,7 @@ func check_kingdom():
 			check_ward(s,region,0.125 if j==0 else 1.0)
 			for k in s.PROJECTS[region-1].size():
 				var key := "lift%d-%d"%[region,k]
-				if layers.has(key): assert(layers[key].visible==(k>j))
+				if layers.has(key): assert(layers[key].visible==(k>j or (k==j and s.progress(id)==0)))
 			assert(s.fit(region,1))
 			var job: Dictionary = s.jobs[id]
 			var saved_left: float = job.left
@@ -172,6 +232,8 @@ func run():
 	for layer in map.dormant.groups.values():
 		assert(layer.visible and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	await check_street_light()
+	await check_preview()
+	check_preview_handoff()
 	check_kingdom()
 	await capture("sleep")
 	key(KEY_F1)

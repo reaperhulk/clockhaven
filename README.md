@@ -7,7 +7,7 @@ A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into 
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks.
 
-Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern districts. A district’s first lift brings its street and rising machinery into color together. Each subsequent lift colors just the new parts. Disconnect the clutch and the color holds until you move the shaft again. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
+Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern districts. On the map, each gray preview stays in place until its shaft moves and fades away over the first quarter turn or 10% of the lift, whichever comes first. A district’s first lift brings its street and rising machinery into color together. Each subsequent lift colors just the new parts. Disconnect the clutch and the color holds until you move the shaft again. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
 
 Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a neighboring district, slide its center pin right, then pull up to light the beacon. Each step needs brass and turns of the Meridian shaft. Use **1** for heavier loads and **2** for speed on lighter work. **X** changes the main drive.
 

@@ -83,6 +83,30 @@ func build(map):
 	replica.free()
 	bake()
 
+# A short stroke retires the full-height model as the lift unfolds.
+# Base it on actual hoist rotation so long jobs do not linger in preview.
+const RELEASE := PI/2
+var fades := {}
+
+func preview(key: String, fraction: float):
+	var layer: MeshInstance3D = groups[key]
+	layer.visible = fraction<1.0
+	if fraction<=0 or fraction>=1.0:
+		if fades.has(key):
+			layer.material_override = chalk
+			fades.erase(key)
+		return
+	if not fades.has(key):
+		var depth := ShaderMaterial.new()
+		depth.shader = preload("res://lift_preview.gdshader")
+		depth.render_priority = 10
+		var paint := depth.duplicate() as ShaderMaterial
+		paint.render_priority = 11
+		depth.next_pass = paint
+		layer.material_override = depth
+		fades[key] = paint
+	fades[key].set_shader_parameter("opacity",1.0-smoothstep(0,1,fraction))
+
 func sync(s):
 	if groups.is_empty(): return
 	groups.plate.visible = not s.levels[0] and not s.jobs.has(0)
@@ -90,10 +114,21 @@ func sync(s):
 		groups["site%d"%i].visible = not s.levels[i] and not s.jobs.has(i)
 	for i in range(1,6):
 		groups["bridge%d"%i].visible = not s.region_open(i)
-		var live: int = s.projects[i-1]+int(s.assembling(i+3))
+		var live: int = s.projects[i-1]
+		var release := 0.0
+		if s.assembling(i+3):
+			var travel: float = s.prepared[i-1]
+			if s.jobs.has(i+3):
+				var job: Dictionary = s.jobs[i+3]
+				travel = job.angle-job.left
+			# Faster eras may need less than a quarter turn.
+			release = maxf(travel/RELEASE,s.progress(i+3)*10.0)
 		for j in s.PROJECTS[i-1].size():
 			var key := "lift%d-%d"%[i,j]
-			if groups.has(key): groups[key].visible = live<=j
+			if not groups.has(key): continue
+			if j==live: preview(key,release)
+			elif fades.has(key): preview(key,1.0 if j<live else 0.0)
+			else: groups[key].visible = j>live
 	for i in s.north.size():
 		# Once the drive moves, only the live model owns this stage.
 		var stage: int = s.north[i]+int(N.fraction(s,i)>0)
