@@ -127,7 +127,9 @@ func run():
 	var paint = preload("res://batch.gd").painted
 	var collar_colors := PackedColorArray()
 	for part in face.get_children():
-		if part.material_override==paint:
+		if map.finishes[fleet].originals.get(part)==paint:
+			assert(part.material_override==map.finishes[fleet].paints[paint])
+			assert(is_equal_approx(part.material_override.get_shader_parameter("saturation"),smoothstep(0,1,s.progress(7))))
 			collar_colors = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	assert(collar_colors.size()>0)
 	for i in 120:
