@@ -61,12 +61,12 @@ func cycles(point: Vector2):
 	game.change_zoom(initial/game.zoom,point)
 	check_anchor(world,point)
 
-func click(point: Vector2, down: bool):
+func click(point: Vector2, down: bool, shift := true):
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.position = point
 	press.pressed = down
-	press.shift_pressed = down
+	press.shift_pressed = down and shift
 	game._input(press)
 
 func key(code: Key):
@@ -74,6 +74,46 @@ func key(code: Key):
 	event.keycode = code
 	event.pressed = true
 	game._input(event)
+
+# A sparse trackpad can deliver only mouse-down and mouse-up. A high
+# rate mouse crosses the click threshold in many smaller steps.
+func check_camera_samples():
+	var p := Vector2(127,290)
+	var span := Vector2(62,27)
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var focus: Vector3 = game.focus
+	var center: Vector2 = game.screen_point(focus)
+	for shift in [false,true]:
+		for count in [1,4,64]:
+			click(p,true,shift)
+			for i in range(1,count):
+				var move := InputEventMouseMotion.new()
+				move.position = p+span*i/count
+				move.relative = span/count
+				move.button_mask = MOUSE_BUTTON_MASK_LEFT
+				game._input(move)
+			click(p+span,false)
+			assert(not game.panning and not game.dragging and not game.pivot_learned)
+			if shift:
+				assert(game.yaw==yaw and game.pitch==pitch)
+				check_anchor(focus,center+span)
+			else:
+				assert(absf(game.yaw-yaw+span.x*0.008)<0.00001)
+				assert(absf(game.pitch-pitch-span.y*0.004)<0.00001)
+				assert(game.orbit_hint>3 and game.pivot_time>0)
+				check_anchor(focus,center)
+			game.focus = focus
+			game.yaw = yaw
+			game.pitch = pitch
+			game.update_camera()
+	key(KEY_RIGHT)
+	game._process(1)
+	assert(game.orbit_hint>0 and game.pivot_time==0)
+	game._process(3)
+	assert(game.orbit_hint==0)
+	key(KEY_LEFT)
+	assert(not game.pivot_area(Vector2(520,80)) and game.pivot_area(p))
 
 func check_pan():
 	var center: Vector2 = game.screen_point(game.focus)
@@ -131,6 +171,7 @@ func check_pivot():
 	var center: Vector2 = game.screen_point(game.focus)
 	for i in 16:
 		key(KEY_RIGHT)
+		assert(game.pivot_learned and game.orbit_hint==0 and game.pivot_time>0)
 		check_anchor(pivot,center)
 	part.free()
 	hidden.free()
@@ -141,6 +182,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	game._process(0)
+	check_camera_samples()
 	check_pan()
 	cycles(Vector2(928,467))
 	game.act("ledger")

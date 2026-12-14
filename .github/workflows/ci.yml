@@ -73,6 +73,7 @@ jobs:
           STARTER_FILM="$RUNNER_TEMP/inspection/starter" xvfb-run -a python3 tools/check_godot.py --expect "PASS: starter placement" godot --audio-driver Dummy --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: visible winding train" godot --headless --script tests/starter_motion.gd -- "$RUNNER_TEMP/inspection/starter"
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd
+          python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/choices" xvfb-run -a python3 tools/check_godot.py --expect "PASS: clutch pickup" godot --audio-driver Dummy --script tests/choices.gd

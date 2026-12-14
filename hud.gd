@@ -1591,9 +1591,11 @@ func world():
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"
-	if game.panning or (game.dragging and game.moved and not game.winding and not game.placing and not game.connected_drag):
+	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"
+	elif game.orbit_hint>0 and not game.dragging:
+		help = "Shift + click a part to orbit around it   •   Shift + drag to pan"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
 	var options := [1,2]
@@ -1768,6 +1770,11 @@ func cog(p,r,color):
 	draw_circle(p,r*0.8,color,true,-1,true)
 	draw_circle(p,r*0.34,INK,true,-1,true)
 
+func aiming_pivot() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT) and game.pivot_area(mouse) and not (
+		confirm or game.controls_open or game.display.opened or game.dragging or
+		game.turning_rim or game.hauling or game.seating>=0 or game.placing or game.connected_drag)
+
 func _draw():
 	prior_pins = pins
 	if absf(last_pitch-asin(game.view_sine))>0.12: prior_pins = {}
@@ -1805,7 +1812,7 @@ func _draw():
 				draw_dashed_line(grip-Vector2(0,18),stop,MINT,2,5,true,true)
 				for side in [-1,1]:
 					draw_line(stop,stop+Vector2(side*6,6),MINT,2,true)
-	if game.pivot_time>0 or game.panning:
+	if game.pivot_time>0 or game.panning or aiming_pivot():
 		var center: Vector2 = game.screen_point(game.focus)
 		for width in [4,2]:
 			draw_circle(center,9,INK if width==4 else MINT,false,width,true)
@@ -1835,7 +1842,8 @@ func _draw():
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
-	if game.panning: cursor = Input.CURSOR_MOVE
+	if aiming_pivot(): cursor = Input.CURSOR_CROSS
+	if game.panning: cursor = Input.CURSOR_MOVE if game.moved else Input.CURSOR_CROSS
 	Input.set_default_cursor_shape(cursor)
 
 func book(s):

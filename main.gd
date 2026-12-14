@@ -24,6 +24,8 @@ var dragging := false
 var panning := false
 var controls_open := false
 var pivot_time := 0.0
+var orbit_hint := 0.0
+var pivot_learned := false
 var start := Vector2.ZERO
 var sounds := []
 var lift_audio := preload("res://lift_sound.gd").new()
@@ -1221,6 +1223,8 @@ func follow_opening():
 	update_camera()
 
 func stop_flight():
+	orbit_hint = 0
+	pivot_time = 0
 	starter_flight = false
 	district_framed = false
 	opening_origin = -1
@@ -1431,6 +1435,33 @@ func drag_crank(p: Vector2):
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
+func pivot_area(point: Vector2) -> bool:
+	return point.y>105 and point.y<705 and (not ledger or point.x<850)
+
+func orbiting() -> bool:
+	return dragging and moved and not winding and not placing and not connected_drag
+
+func orbit_feedback():
+	pivot_time = 0.85
+	if not pivot_learned: orbit_hint = 3.5
+
+# Sample the final position on release too. Some trackpads coalesce
+# the last motion into mouse-up, even across the drag threshold.
+func camera_motion(point: Vector2):
+	if not moved and point.distance_to(start)<(4 if panning else 9): return
+	var delta := point-pointer
+	if delta==Vector2.ZERO: return
+	pointer = point
+	moved = true
+	if panning:
+		pan(delta)
+	else:
+		stop_flight()
+		orbit_feedback()
+		yaw -= delta.x*0.008
+		pitch = clampf(pitch+delta.y*0.004,0.28,1.4)
+		update_camera()
+
 func pan(delta: Vector2):
 	stop_flight()
 	focus -= (camera.basis.x*delta.x-camera.basis.y*delta.y)*zoom/800.0
@@ -1580,7 +1611,11 @@ func rewind_step(delta: float):
 	hud.tick(delta)
 
 func _process(delta):
-	pivot_time = maxf(0,pivot_time-delta)
+	if orbiting():
+		orbit_feedback()
+	else:
+		pivot_time = maxf(0,pivot_time-delta)
+		orbit_hint = maxf(0,orbit_hint-delta)
 	island.wheel_detail(wheel_density(),island.force_fine)
 	var goal := 0.0 if not island.districts.stage else (1.0 if state.levels[3] else 0.58)
 	var next := move_toward(night,goal,delta*0.65)
@@ -1915,6 +1950,7 @@ func _input(event):
 			KEY_LEFT, KEY_RIGHT:
 				stop_flight()
 				yaw += PI/8 if event.keycode == KEY_RIGHT else -PI/8
+				orbit_feedback()
 				update_camera()
 	if controls_open:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
@@ -1953,12 +1989,12 @@ func _input(event):
 	if panning:
 		# Latch the modifier at press, even if Shift is released first.
 		if event is InputEventMouseMotion:
-			if moved or event.position.distance_to(start)>=4:
-				pan(event.relative if moved else event.position-start)
-				moved = true
+			camera_motion(event.position)
 		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			camera_motion(event.position)
 			panning = false
 			if not moved:
+				pivot_learned = true
 				stop_flight()
 				focus = preload("res://orbit_pick.gd").new().pick(island,camera,event.position)
 				pivot_time = 1.1
@@ -1970,8 +2006,11 @@ func _input(event):
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				start = event.position
+				pointer = start
 				moved = false
-				if event.shift_pressed and not blocked and start.y>105 and start.y<705 and (not ledger or start.x<850):
+				orbit_hint = 0
+				pivot_time = 0
+				if event.shift_pressed and not blocked and pivot_area(start):
 					panning = true
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
@@ -2101,6 +2140,7 @@ func _input(event):
 						return
 					hud.notify("Drag the gear onto a foundation")
 					return
+				if dragging and not winding: camera_motion(event.position)
 				abort_drag()
 				if not moved and event.position.distance_to(start) < 9:
 					var hit = hud.target(event.position)
@@ -2113,15 +2153,12 @@ func _input(event):
 		elif event.pressed and not blocked and not dragging and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 			change_zoom(pow(1.13,direction*(event.factor if event.factor else 1.0)),event.position)
-	elif not blocked and event is InputEventMouseMotion and dragging and (moved or event.position.distance_to(start) >= (CRANK_SLOP if winding else 9.0)):
-		moved = true
-		if winding:
+	elif not blocked and event is InputEventMouseMotion and dragging:
+		if not winding:
+			camera_motion(event.position)
+		elif moved or event.position.distance_to(start)>=CRANK_SLOP:
+			moved = true
 			drag_crank(event.position)
-		else:
-			stop_flight()
-			yaw -= event.relative.x*0.008
-			pitch = clampf(pitch+event.relative.y*0.004,0.28,1.4)
-			update_camera()
 	elif not blocked and not dragging and event is InputEventMagnifyGesture and event.factor > 0:
 		change_zoom(1.0/event.factor,event.position)
 	elif not blocked and not dragging and event is InputEventPanGesture:

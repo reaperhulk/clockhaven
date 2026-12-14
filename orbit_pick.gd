@@ -1,6 +1,8 @@
 extends RefCounted
 ## Pick an orbit pivot only on Shift-click. Test the visible castings
 ## directly so the moving kingdom needs no extra collision bodies.
+const Bridge = preload("res://bridge_batch.gd")
+const District = preload("res://archipelago.gd")
 
 var origin: Vector3
 var end: Vector3
@@ -16,6 +18,13 @@ func visit(node: Node):
 	if node is Node3D and not node.visible: return
 	if node is MeshInstance3D and node.mesh and not node.mesh is QuadMesh:
 		probe(node.mesh,node.global_transform,node)
+	elif node is Bridge.Draw:
+		# The original joints are hidden when batched. Use the same live
+		# transforms as the renderer without reading instances back from
+		# the GPU (the headless renderer does not retain them).
+		for part in node.live: probe(node.multimesh.mesh,part.global_transform)
+	elif node is District.SocketGears:
+		for wheel in node.wheels: probe(node.multimesh.mesh,wheel.global_transform)
 	elif node is MultiMeshInstance3D and node.multimesh:
 		var group: MultiMesh = node.multimesh
 		var count := group.visible_instance_count

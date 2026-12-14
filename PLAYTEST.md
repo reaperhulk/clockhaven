@@ -1,4 +1,4 @@
-# Clockhaven 0.11.60 playtest
+# Clockhaven 0.11.61 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -36,7 +36,7 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 
 **Catch the Windmill shift.** Start the Tower in Torque with Reduction. Watch the tip under the gear table while the tower rises. When the load changes, drag the suggested gear pair to the hub. Could you tell when to shift while using the teal collar? Did the time saved justify giving up some brass?
 
-**Move the orbit pivot.** Open Controls with **?**. Shift-click the pulley above the belt, then orbit around it. Shift-drag across a gear and release Shift before releasing the mouse. Does the view move without winding or buying anything? Press **R** to return.
+**Move the orbit pivot.** Before winding, drag empty space, then let go. Can you work out how to orbit around the crank handle without opening Controls? Hold Shift and check whether you can tell where the current pivot is. Shift-click the handle and orbit around it. Shift-drag across a gear and release Shift before releasing the mouse. Does the view move without winding or buying anything? Press **R** to return.
 
 **Read the Tower load.** At Sunwheel, try Speed and Overdrive with an empty spring before fitting the Windmill. Can you tell whether the Tower will start? Compare the X column with the Reduction row, then check what happens when you shift. If the numbers surprise you, capture the whole screen so the gear pair and spring charge are visible.
 

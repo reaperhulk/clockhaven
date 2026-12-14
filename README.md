@@ -30,7 +30,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - Press **G** to inspect the gearbox. Select the copper gear or press **X** to switch between Speed and Torque. Try Speed with the first Gearmill and Torque under heavy load. Compare predicted steady rates in the book.
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Open **Controls** or press **?** or **F1** for the camera, building and transmission controls. Press **Esc** to close the guide. Production continues while you read.
-- **Shift + click** a part to center the camera on that point. Drag empty space to orbit. **Shift + drag** or **right-drag** to pan, even over a gear. Scroll or pinch to zoom around the pointer. The zoom buttons and **+ / −** keep the current focus. Press **R** to return to the overview.
+- **Shift + click** a part to center the camera on that point. Drag empty space to orbit around the mint circle. Hold **Shift** over the city to preview the current pivot and switch to a crosshair. **Shift + drag** or **right-drag** to pan, even over a gear. Scroll or pinch to zoom around the pointer. The zoom buttons and **+ / −** keep the current focus. Press **R** to return to the overview.
 - **Display → Shadows** offers Off, Auto, 4K and 8K. Auto fades out the 2048-pixel shadow map in the overview. The two higher resolutions retain shadows across the whole kingdom and cost more GPU time and memory.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Choose **Edge smoothing** to request Off, 2× or 4× MSAA. The default is 4×. Drivers may use the same sample count for 2× and 4×. Smoothing applies to the 3D world and leaves text at native resolution. Both settings are saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
@@ -270,6 +270,8 @@ Run `godot --headless --fixed-fps 60 -s tests/placement.gd` to verify 54 reward 
 Run `godot --headless -s tests/overlap.gd` to line up the Skyport handwheel with the pickup at all four lift levels. A press in the center lifts the gear. Grabbing the outer teeth turns the roof wheel even if the pointer then crosses the pickup.
 
 Run `godot --headless -s tests/crossing.gd` to sweep 610 camera paths across the two workshop approaches. Run `CROSSING_FILM=/tmp/crossing godot --audio-driver Dummy -s tests/crossing.gd` to capture a 30 fps drag across the Brassworks. The eight pairs of guide screenshots compare a fixed camera with and without the mint silhouette. It should only appear where a building hides the part.
+
+Run `CAMERA_FILM=/tmp/camera godot --audio-driver Dummy -s tests/camera_guide.gd` to record a captioned demonstration of orbiting, setting the pivot on the crank and panning at 24 fps. The same gestures run in CI without a display.
 
 Run `GLOBE_FILM=/tmp/globe godot --audio-driver Dummy -s tests/star_globe.gd` to capture the copper gear, roof and rising globe at 24 fps. The recording skips the waits between grips. The headless run also checks the speed limit across a burst of pointer events.
 
