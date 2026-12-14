@@ -154,6 +154,7 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
 const TOWER_STOP := 0.55
+const SPIRE_STOP := 0.45
 const CAGE_SEATED := 0.75
 const CAGE_STOP := 0.90
 const TOW_STOP := 0.60
@@ -167,8 +168,13 @@ static func drum_step(node: int) -> float:
 	var path: Train = trains[0][1]
 	return path.speeds[node]/path.speeds[Train.DRUM]
 
-func solar_cage(region: int) -> bool:
+func sun_lift(region: int) -> bool:
 	return region==5 and projects[4]==3 and jobs.has(8)
+
+# The installed Zodiac remains accessible while the spires rise.
+# The cage has a different spindle and only accepts a grip at full size.
+func solar_cage(region: int) -> bool:
+	return sun_lift(region) and progress(8)>=CAGE_SEATED-1e-8
 
 func dial_ratio(region: int) -> float:
 	if solar_cage(region): return absf(drum_step(Train.SOLAR_SPINDLE))
@@ -181,9 +187,10 @@ func dial_ratio(region: int) -> float:
 func dial_remaining(region := 2) -> float:
 	# Once the cage reaches full size, its equator can back-drive the
 	# spindle. Leave the final ignition stroke to the loaded motor.
-	if solar_cage(region):
-		if progress(8)<CAGE_SEATED-1e-8: return 0.0
-		return maxf(0,jobs[8].left-jobs[8].angle*(1.0-CAGE_STOP))
+	if sun_lift(region):
+		if progress(8)<HAND_LIMIT-1e-8: return 0
+		var stop := CAGE_STOP if solar_cage(region) else SPIRE_STOP
+		return maxf(0,jobs[8].left-jobs[8].angle*(1-stop))
 	if region==5 and projects[4]==0:
 		if not jobs.has(8) or progress(8)<VIADUCT_START-1e-8: return 0
 		return maxf(0,jobs[8].left-jobs[8].angle*(1.0-VIADUCT_STOP))

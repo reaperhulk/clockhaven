@@ -93,7 +93,7 @@ godot --headless --script tests/pacing.gd
 python3 tools/pacing.py
 ```
 
-The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill or Brassworks upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:24 through the Eternal Sun.
+The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill or Brassworks upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:19.25 through the Eternal Sun.
 
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
@@ -101,7 +101,7 @@ Each of the 36 scenarios runs three times. **Hold Reduction** never shifts. **Sh
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 
-With Reduction held, the direct route takes 16:50 on motor power, 14:22.75 with hand fitting and roof assists and 13:27 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:50 on motor power, 14:18 with hand fitting and roof assists and 13:23 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -121,7 +121,7 @@ With Reduction held, the direct route takes 16:50 on motor power, 14:22.75 with 
 | Viaduct | 30.0 | 12.0 |
 | Zodiac dial | 59.5 | 16.75 |
 | Celestial rings | 55.75 | 20.0 |
-| Eternal sun | 76.0 | 30.0 |
+| Eternal sun | 76.0 | 21.25 |
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
 
@@ -129,7 +129,7 @@ At 40% the Viaduct winch seats on the exposed socket. Its 32-tooth wheel drives 
 
 The blue spoke lets players back-drive the seated cage from 75% to 90%. At one radian per second, that stroke saves about ten seconds on the direct route. The last 10% needs motor torque. An overloaded drive leaves the core partially lit until shaft travel resumes.
 
-The longest gap with hand fitting is still 30 seconds at the Eternal Sun, including the wait for funding before the second hand stroke. Check whether players find that interval satisfying to watch and whether they understand when they can take the next stroke.
+Once funded, the Eternal Sun accepts a Zodiac stroke from 25% to 45%. Each radian back-drives the drum five radians. The motor carries the last 5% of the spires to the load change. On the direct route this reduced the longest gap during this project from 30 to 21.25 seconds and saved 4.75 seconds overall. The longest remaining gap is 28.5 seconds on Lantern row.
 
 ## When should the second district start?
 

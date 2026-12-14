@@ -398,7 +398,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func on_dial_handle(p: Vector2) -> bool:
-	if not dial_ready() or (region not in [1,3,4] and not viaduct() and not state.solar_cage(region)): return false
+	if not dial_ready() or (region not in [1,3,4] and not viaduct() and not state.sun_lift(region)): return false
 	if region==3: return crank_at(p)!=0
 	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
 	return p.distance_to(dial_mark())<=radius
@@ -510,7 +510,7 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		if turning_pinion or (turning_dial and (viaduct() or state.solar_cage(region))) or (region==4 and not turning_dial and state.can_take_over(region)):
+		if turning_pinion or (turning_dial and (viaduct() or state.sun_lift(region))) or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
 			rim_spent = true
@@ -523,6 +523,13 @@ func drag_rim(p: Vector2):
 			hud.quote_age = INF
 			if not sound_load_change(load) and not (dial_ready() if turning_dial else rim_ready()):
 				play_sound(LATCH)
+			# A held Zodiac drag must never pick up the cage when it
+			# becomes available on the other spindle later in the lift.
+			if turning_dial and state.sun_lift(region) and not dial_ready():
+				moved = true
+				abort_drag()
+				save()
+				return
 	rim_valid = true
 
 

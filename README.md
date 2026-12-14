@@ -64,6 +64,8 @@ The gearbox drives the front 18-tooth pinion through a raised flat belt. Both pu
 
 If the lift starts immediately, pull the engaged pair back to the hub (**0**) before 25%. The clutch opens and you can turn the rim clockwise. The gold marker on the turquoise arrow shows how close the lift is to the hand stop. Powered and manual travel count toward the same stop. Fit either pair to resume. A paid lift stays disconnected until you reconnect it.
 
+Once the Eternal Sun is funded, watch for the blue mark on the Zodiac dial at 25%. Drag it clockwise toward the gold ring to raise the spires. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
+
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
 At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spoke clockwise along the guide to the gold ring. Each radian turns the Meridian drum twice as far. At 90% the clutch returns to its previous setting. The motor must finish ignition. If the lift stalls, pull the spare pair toward the bridge hub and compare available torque with the load before releasing. The bright front climbs through the core as the drum turns.
@@ -279,7 +281,7 @@ godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
 
-Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s tests/zodiac.gd` for a hand turn at Meridian. Run `python3 tools/check_zodiac.py /tmp/zodiac` with NumPy and Pillow to recover the dial’s travel from its twelve long gold ticks. The test also checks both expanding castings at 101 poses. The clearance suite compares the three spinning bands against the triangles of their fixed supports through a full turn.
+Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s tests/zodiac.gd` for a hand turn at Meridian. Run `python3 tools/check_zodiac.py /tmp/zodiac` with NumPy and Pillow to recover the dial’s travel from its twelve long gold ticks. The test also checks both expanding castings at 101 poses. Set `SPIRE_PROBE` to an output folder to record the later spire stroke at 30 fps, including reversal and powered takeover. The clearance suite compares the three spinning bands against the triangles of their fixed supports through a full turn.
 
 Run `PADDLE_FILM=/tmp/paddle godot --audio-driver Dummy -s tests/paddle.gd` to record a player pulling the powered wheel. The test checks the grab position across camera angles and zoom levels, then follows a point on the rotating drum during the stroke. Run `python3 tools/check_paddles.py /tmp/paddle` with NumPy and Pillow to measure blade travel from the rendered frames and compare it with the pointer and shaft.
 

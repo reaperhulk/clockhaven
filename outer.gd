@@ -745,6 +745,32 @@ func meridian(map,dock):
 		rib.ring(0.905,SOLAR_RADIUS,0,0.048,c.COPPER,64)
 		rib.attach(cage,c.metal).basis = Basis(UP,i*PI/3)*Basis(Vector3.RIGHT,PI/2)
 	Batch.bake(cage)
+	# Each lantern seats on one of the 72 brass ticks. Keep its peak
+	# below the moving flange through every extension of the lift.
+	var lantern := spire_casting(c)
 	for i in 8:
-		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47),Vector3(1,0,1),0.08*i,0.44+0.08*i)
-		c.spire(spire,Vector3.ZERO,1.035,0.14)
+		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47,0.072),Vector3(1,0,1),0.08*i,0.44+0.08*i)
+		var casting := MeshInstance3D.new()
+		casting.mesh = lantern
+		casting.material_override = c.metal
+		spire.add_child(casting)
+
+# One shared shell. Glass and brass meet at the bezel instead of
+# stacking a second cylinder over the wall.
+func spire_casting(c) -> ArrayMesh:
+	var m := Metal.new(true)
+	var profile := [
+		[0.155,0.0],[0.155,0.095,c.BRASS],[0.112,0.14,c.EDGE],
+		[0.092,0.65,c.INK],[0.151,0.71,c.BRASS],[0.151,0.76,c.EDGE],
+		[0.131,0.78,c.BRASS],[0.131,1.015,Color(LIGHT)],
+		[0.172,1.04,c.BRASS],[0.172,1.075,c.EDGE],
+		[0.035,1.315,Color(BLUE)],[0.035,1.34,c.EDGE]]
+	for j in 8:
+		var a := m.radial(TAU*j/8,1)
+		var b := m.radial(TAU*(j+1)/8,1)
+		for k in range(1,profile.size()):
+			var lo: Array = profile[k-1]
+			var hi: Array = profile[k]
+			m.quad(a*lo[0]+UP*lo[1],a*hi[0]+UP*hi[1],b*hi[0]+UP*hi[1],b*lo[0]+UP*lo[1],hi[2])
+	m.ring(0,0.035,1.37,0.06,c.EDGE,8)
+	return m.bake()

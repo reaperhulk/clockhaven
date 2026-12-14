@@ -1,6 +1,8 @@
-# Clockhaven 0.11.49 playtest
+# Clockhaven 0.11.50 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. When power starts, use the Zodiac dial to help raise the spires. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
 
 **Overtake the shaft.** On the second Gearmill, wait for the motor to start. Turn the copper roof gear slowly, then speed up until the arrow turns gold. Can you tell when your hand starts adding work? Does the motor take over smoothly at 50%?
 

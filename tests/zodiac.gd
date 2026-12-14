@@ -112,5 +112,69 @@ func run():
 	drag(line.origin,line.ports[1])
 	game._process(80)
 	assert(s.projects[4]==3 and s.couplings[4]==2)
+	await spires(line)
 	print("PASS: Zodiac | 101 deployment poses, projected 5:1 drive, ratchet, restart, pause and overdrive")
 	quit()
+
+func spires(line):
+	var s = game.state
+	s.brass = 0
+	drag(line.origin,line.ports[0])
+	assert(s.order==5 and s.turn_rim(5,12)==9.5)
+	game._process(0)
+	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
+	s.brass = s.order_price()
+	game._process(0.01)
+	assert(game.dial_ready() and not s.solar_cage(5))
+	var folder := OS.get_environment("SPIRE_PROBE")
+	if folder: DirAccess.make_dir_recursive_absolute(folder)
+	for i in 18:
+		game._process(1.0/30)
+		await photo(folder,i)
+	var start: float = s.shafts[4]
+	var other: float = s.turns[4][1]
+	var fork: float = s.turns[4][0]
+	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)/5)
+	var pick := mark()
+	assert(game.on_dial_handle(pick))
+	button(pick,true)
+	assert(game.turning_dial and not s.couplings[4])
+	var angle := 0.0
+	var peak := 0.0
+	var next := 18
+	for i in 56:
+		game._process(1.0/30)
+		await photo(folder,next)
+		next += 1
+		peak = maxf(peak,mark().distance_to(game.dial_mark()))
+		assert(goal.distance_to(game.dial_mark(s.dial_remaining(5)/5))<0.01)
+		angle += -0.04 if i>=9 and i<14 else 0.04
+		move(game.dial_mark(angle-(s.shafts[4]-start)/5))
+		if not game.dial_ready(): break
+		var travel: float = s.shafts[4]-start
+		assert(absf(travel-0.2*(i+1 if i<9 else maxi(9,i-9)))<0.0001)
+		assert(s.turns[4][1]==other and not s.couplings[4])
+		assert(absf(s.turns[4][0]-fork-travel/s.gearing(1))<0.0001)
+	assert(not game.turning_dial and not game.turning_rim)
+	assert(peak<0.01 and is_equal_approx(s.progress(8),s.SPIRE_STOP))
+	assert(s.couplings[4]==1 and s.turn_dial(1,5)==0 and not game.rim_ready())
+	game._process(0)
+	assert(goal.distance_to(mark())<0.01)
+	for i in 240:
+		if s.phase_index(8)==1: break
+		game._process(1.0/30)
+		if i<22: await photo(folder,next+i)
+	assert(game.rim_ready() and not game.dial_ready())
+	assert(s.turn_rim(5,20,true)>0)
+	game._process(0)
+	assert(game.dial_ready() and s.solar_cage(5))
+	var at_cage: float = s.shafts[4]
+	move(game.dial_mark(0.1))
+	button(game.dial_mark(0.1),false)
+	assert(s.shafts[4]==at_cage and s.couplings[4]==1)
+	print("Sun spires | peak grip error ",peak," px")
+
+func photo(folder: String, number: int):
+	if not folder: return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(folder.path_join("%03d.png"%number))==OK)
