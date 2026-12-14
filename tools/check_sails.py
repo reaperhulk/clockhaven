@@ -6,8 +6,8 @@ import numpy as np
 from PIL import Image
 
 root = Path(sys.argv[1])
-rows = np.loadtxt(root / "sails.csv", delimiter=",", usecols=range(7))
-if rows.shape != (78, 7) or not np.array_equal(rows[:, 0], np.arange(78)) or not np.isfinite(rows).all():
+rows = np.loadtxt(root / "sails.csv", delimiter=",", usecols=range(9))
+if rows.shape != (78, 9) or not np.array_equal(rows[:, 0], np.arange(78)) or not np.isfinite(rows).all():
     sys.exit("Missing sail samples")
 
 # Sample an annulus in the tilted plane of the rotor. The camera stays
@@ -15,10 +15,12 @@ if rows.shape != (78, 7) or not np.array_equal(rows[:, 0], np.arange(78)) or not
 angle = np.arange(1080)*np.pi/540
 radius = np.linspace(1.09, 1.83, 60)[:, None]
 samples = []
-for n, shaft, cx, cy, dx, dy, slot in rows:
+for n, shaft, cx, cy, xx, xy, yx, yy, slot in rows:
     with Image.open(root / f"{int(n):03}.jpg") as image:
-        x = (cx + dx*radius*np.cos(angle)).astype(int)
-        y = (cy + dy*radius*np.sin(angle)).astype(int)
+        if xx*yy-xy*yx <= 0:
+            sys.exit("Degenerate or back-facing sail projection")
+        x = (cx + radius*(xx*np.cos(angle) + yx*np.sin(angle))).astype(int)
+        y = (cy + radius*(xy*np.cos(angle) + yy*np.sin(angle))).astype(int)
         if min(x.min(), y.min()) < 0 or x.max() >= image.width or y.max() >= image.height:
             sys.exit("Blade sampling ring outside frame")
         samples.append(np.asarray(image)[y, x, 1])
