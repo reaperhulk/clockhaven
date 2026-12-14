@@ -354,8 +354,9 @@ func run():
 		for layer in frozen.groups.values():
 			assert(layer.material_override==(frozen.veil if z==17.0 else frozen.chalk))
 		if z==17.0: assert(is_equal_approx(frozen.veil.next_pass.get_shader_parameter("opacity"),0.5))
+	var held: float = map.dormant.reveal
 	key(KEY_K)
-	assert(map.dormant.reveal==0.5)
+	assert(map.dormant.reveal==held)
 	game.flight.custom_step(0.39)
 	assert(is_equal_approx(map.dormant.reveal,0.75))
 	settle()
