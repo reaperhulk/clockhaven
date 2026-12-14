@@ -189,7 +189,9 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	# spoke now terminates inside solid metal over its full thickness.
 	m.rim(r,teeth,h,tint,meshed,Metalwork.Detail.DIAL if compact else detail,edge*cos(PI/segments))
 	# A visible rear face needs a shallow lip to avoid a depth tie.
-	var lip := 0.0 if horizontal else 0.02
+	# Compact dial variants must retain the same lip when the camera
+	# turns away or shadow casting restores the rear caps.
+	var lip := 0.02 if compact or not horizontal else 0.0
 	m.ring(edge*0.9,edge,h*(0.115-lip*0.5),h*(1.23+lip),tint.darkened(0.15),segments)
 	m.ring(edge*0.93,edge*0.98,h*0.8,h*0.2,EDGE,segments,Metalwork.SEATED)
 	var spokes := 8 if teeth >= 24 else 5

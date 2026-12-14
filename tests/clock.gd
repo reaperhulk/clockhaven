@@ -60,6 +60,22 @@ func clearance(clock):
 	assert(margin>0.02)
 	print("Clock | hand gap ",gap," | backing margin ",margin)
 
+# A shadow toggle may add back caps, but cannot change a side wall
+# or a tooth. Compare the submitted triangles, even at subpixel sizes.
+func check_caps(clock):
+	for meshes in clock.variants:
+		var closed: PackedVector3Array = meshes[2].get_faces()
+		var exposed := PackedVector3Array()
+		for i in range(0,closed.size(),3):
+			var a := closed[i]
+			var b := closed[i+1]
+			var c := closed[i+2]
+			if a.y==b.y and a.y==c.y and (c-a).cross(b-a).y<0: continue
+			exposed.append(a)
+			exposed.append(b)
+			exposed.append(c)
+		assert(meshes[3].get_faces()==exposed,"Clock detail moved a visible surface")
+
 # The two coupled layers always change detail together. Shadows
 # need the closed mesh even if all rear caps face away from us.
 func check_detail(city, clock):
@@ -98,6 +114,7 @@ func run():
 	game._process(0)
 	assert(city.clocks.size()==4)
 	var front = city.clocks[0]
+	check_caps(front)
 	check_detail(city,front)
 	clearance(front)
 	near(front.minute.rotation.y,PI-TAU/6)
