@@ -3,8 +3,9 @@ extends RefCounted
 # Count authored ArrayMesh vertices once per visible instance, outside
 # the timed loop. This measures geometry before camera culling and does
 # not depend on the number of shadow passes or the GPU vertex cache.
-static func casting_vertices(city: Node3D) -> int:
+static func geometry_counts(city: Node3D) -> Dictionary:
 	var total := 0
+	var attributes := 0
 	for part in city.find_children("*","GeometryInstance3D",true,false):
 		if not part.is_visible_in_tree(): continue
 		var mesh: Mesh
@@ -17,8 +18,13 @@ static func casting_vertices(city: Node3D) -> int:
 			if count<0: count = part.multimesh.instance_count
 		if mesh is ArrayMesh:
 			for surface in mesh.get_surface_count():
-				total += count*mesh.surface_get_array_len(surface)
-	return total
+				var size: int = mesh.surface_get_array_len(surface)
+				var format: int = mesh.surface_get_format(surface)
+				total += count*size
+				# Separate stream for color, texture coordinates and custom
+				# channels. Excludes positions, normals, tangents and indices.
+				attributes += count*size*RenderingServer.mesh_surface_get_format_attribute_stride(format,size)
+	return {"casting_vertices":total,"attribute_bytes":attributes}
 
 # Same workload in editor tests and the native release executable.
 static func measure(game, warmup := 30, frames := 120):
@@ -69,12 +75,12 @@ static func measure(game, warmup := 30, frames := 120):
 		for row in trace: samples.append(row.total/1000.0)
 		samples.sort()
 		var metrics := {
-			"casting_vertices": casting_vertices(game.island),
 			"median_ms": (samples[(frames-1)/2]+samples[frames/2])/2,
 			"p95_ms": samples[ceili(frames*0.95)-1],
 			"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 			"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		}
+		metrics.merge(geometry_counts(game.island))
 		report.stages[stage] = metrics
 		print(stage," ",JSON.stringify(metrics))
 		if output:

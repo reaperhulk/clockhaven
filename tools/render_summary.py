@@ -10,8 +10,8 @@ data = json.loads((folder / "render.json").read_text())
 print("### Apple silicon release benchmark")
 print(f"\n{data['renderer']} · {data['api']} · {data['resolution']} · "
       f"{data['frames']} frames after {data['warmup']} warmup frames per stage\n")
-print("| Kingdom | Median ms | p95 ms | Draw calls | Primitives | Casting vertices |")
-print("|---|---:|---:|---:|---:|---:|")
+print("| Kingdom | Median ms | p95 ms | Draw calls | Primitives | Casting vertices | Attribute bytes |")
+print("|---|---:|---:|---:|---:|---:|---:|")
 for name in ("start", "construction", "complete"):
     row = data["stages"][name]
     if not all(math.isfinite(value) and value > 0 for value in row.values()):
@@ -19,8 +19,8 @@ for name in ("start", "construction", "complete"):
     if (folder / f"{name}.png").stat().st_size < 10000:
         raise ValueError(f"Empty screenshot for {name}")
     print(f"| {name} | {row['median_ms']:.2f} | {row['p95_ms']:.2f} | "
-          f"{row['draw_calls']} | {row['primitives']} | {row.get('casting_vertices', '—')} |")
-print("\nCasting vertices count each visible ArrayMesh instance before camera culling.")
+          f"{row['draw_calls']} | {row['primitives']} | {row.get('casting_vertices', '—')} | {row.get('attribute_bytes', '—')} |")
+print("\nGeometry counts include each visible ArrayMesh instance before camera culling. Attribute bytes cover color, UVs and custom channels.")
 print("\nWall-clock frame intervals on the hosted runner. Hardware and scheduling vary.")
 
 print("\n### Longest frame in each stage")

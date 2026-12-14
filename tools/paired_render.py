@@ -44,7 +44,9 @@ def run(args):
     for stage in ("start", "construction", "complete"):
         rows = [report["stages"][stage] for report in reports]
         print(stage)
-        for metric in ("draw_calls", "primitives", "casting_vertices", "median_ms", "p95_ms"):
+        for metric in ("draw_calls", "primitives", "casting_vertices", "attribute_bytes", "median_ms", "p95_ms"):
+            if not all(metric in row for row in rows):
+                continue
             a, b, c, d = (row[metric] for row in rows)
             first, second = b - a, c - d
             print(f"  {metric:18} {a:g} -> {b:g} | {d:g} -> {c:g} | "

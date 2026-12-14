@@ -22,6 +22,11 @@ static func bake(root: Node3D, upright := false, metal: ShaderMaterial = null):
 			var arrays: Array = batches[material].commit_to_arrays()
 			assert(arrays[Mesh.ARRAY_VERTEX].size() == pigments.size())
 			arrays[Mesh.ARRAY_COLOR] = pigments
+			# Patina samples local position. Primitive meshes supply UVs
+			# and tangent frames for mapping textures we never use here.
+			# Limit this to the painted batch so animated belts retain UVs.
+			arrays[Mesh.ARRAY_TEX_UV] = null
+			arrays[Mesh.ARRAY_TANGENT] = null
 			if upright: skip_bottoms(arrays)
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)

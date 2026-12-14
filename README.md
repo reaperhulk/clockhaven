@@ -438,7 +438,7 @@ mkdir -p measurements
 CAPTURE_DIR="$PWD/measurements" ./Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark
 ```
 
-The `casting_vertices` field counts ArrayMesh vertices once per visible island instance before camera culling. It measures geometry independently of shadow passes, GPU caching and frame timing. The drive test compares the position, normal and color of every triangle corner on shared disk and gear caps against the original construction.
+The `casting_vertices` field counts ArrayMesh vertices once per visible island instance before camera culling. The `attribute_bytes` field uses Godot’s surface stride to count the color, texture coordinate and custom data for those vertices. It excludes positions, normals, tangents and indices. Shared meshes count once per instance, so this measures the geometry submitted before culling. Actual GPU memory usage and frame time depend on the renderer. Painted metal uses four color bytes per vertex. Belts keep both texture coordinate sets for motion. The drive test compares the position, normal and color of every triangle corner on shared disk and gear caps against the original construction.
 
 The `intervals_us` section of `render.json` stores every measured frame in order, excluding warmup. Its three parts add up to the wall-clock interval in microseconds. The `update` field measures the explicit game update. The `draw` field spans Godot’s pre-draw and post-draw signals. The `outside` field covers the remaining engine and benchmark work, including possible waits for presentation. These timings cannot isolate GPU execution. The CI summary identifies the longest frame in each stage and counts frames at least twice as slow as the median.
 

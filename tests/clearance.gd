@@ -166,6 +166,17 @@ func probe(dock,rotor, min_radius := 1.0, mate: Node3D = null) -> float:
 # Count submitted geometry after static batching. Include every visible
 # metalwork surface, even small bearings deep inside the mechanism.
 func check_metal(city):
+	var painted_vertices := 0
+	for item in city.find_children("*","MeshInstance3D",true,false):
+		if item.material_override!=preload("res://batch.gd").painted: continue
+		var format: int = item.mesh.surface_get_format(0)
+		assert(format & Mesh.ARRAY_FORMAT_COLOR)
+		assert(not (format & (Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2)))
+		var size: int = item.mesh.surface_get_array_len(0)
+		assert(RenderingServer.mesh_surface_get_format_attribute_stride(format,size)==4)
+		painted_vertices += size
+	assert(painted_vertices>0)
+	print("Painted batches | ",painted_vertices," vertices with four color bytes each")
 	var vertices := 0
 	var unique := {}
 	var resident := 0
