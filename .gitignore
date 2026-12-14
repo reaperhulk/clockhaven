@@ -4,3 +4,4 @@ builds/
 export_credentials.cfg
 __pycache__/
 /frozen.scn
+/streets.scn

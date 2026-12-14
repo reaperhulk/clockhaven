@@ -3,8 +3,8 @@ extends RefCounted
 ## arbors. The Crown's latch needs every outlying beacon, not a reset.
 const NAMES = ["Dawn Gate","Forge","Mint","Foundry","Exchange","Quarry","Harbor","Kiln","Vault","Crown"]
 const PARENT = [-1,0,0,1,2,1,2,3,4,0]
-const GRID = [Vector2i(0,-1),Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-2,-1),Vector2i(2,-1),
-	Vector2i(-1,-2),Vector2i(1,-2),Vector2i(-3,-1),Vector2i(3,-1),Vector2i(0,-2)]
+# Each street can turn freely at its arbor. Its pitch length stays fixed.
+const BEARINGS = [-166,-104,86,-24,54,-147,149,-29,20,164]
 const SOURCE = Vector3(0,-1.25,-12.64)
 const STEP = 9.6
 const STAGES = ["Link","Tower","Beacon"]
@@ -13,7 +13,12 @@ const WORK = [18.0,24.0,22.0]
 const COST = [22000,35000,44000]
 
 static func center(i: int) -> Vector3:
-	return SOURCE if i<0 else SOURCE+Vector3(GRID[i].x,0,GRID[i].y)*STEP
+	var pos := SOURCE
+	while i>=0:
+		var a := deg_to_rad(BEARINGS[i])
+		pos += Vector3(sin(a),0,cos(a))*STEP
+		i = PARENT[i]
+	return pos
 
 static func ready(s, i: int) -> bool:
 	if i<0 or i>=NAMES.size() or not s.complete(5) or s.north[i]>=3: return false

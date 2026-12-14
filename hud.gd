@@ -52,7 +52,7 @@ func target(p):
 	for id in hits:
 		if hits[id].has_point(p):
 			return id
-	if game.north.visible or confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
+	if game.north.browsing or confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
 	if p.y < 105 or p.y > 704 or (game.ledger and p.x >= 850): return null
 	for id in pins:
 		if pins[id].has_point(p): return id
@@ -1666,10 +1666,10 @@ func controls_menu():
 	label(825,117,"?   or   F1   to toggle",16,FAINT,false,210)
 	panel(1041,87,86,44,PANEL,EDGE,13,"close")
 	label(1041,115,"Esc   ×",17,WHITE,false,86)
-	if game.north.visible:
+	if game.north.browsing:
 		control_section(155,175,"Kingdom map",[
 			["K   /   R","Return to Clockhaven"],
-			["Click an island","Inspect the machinery"],
+			["Click a district","Inspect the machinery"],
 			["Scroll or pinch","Inspect or widen the view"],
 			["Esc","Zoom out or leave the map"],
 			["P   /   F3","Show frame times"],
@@ -1823,7 +1823,7 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
-	if game.north.visible:
+	if game.north.browsing:
 		game.north.overlay(self)
 		if game.controls_open:
 			controls_menu()

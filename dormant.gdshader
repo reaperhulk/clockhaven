@@ -4,7 +4,7 @@ render_mode unshaded, shadows_disabled, fog_disabled;
 // A frozen model behind the working train. Orthographic projection keeps
 // every inactive tooth in register while the live surfaces win depth tests.
 void vertex() {
-	MODELVIEW_MATRIX[3].z -= 13.0;
+	MODELVIEW_MATRIX[3].z -= 0.18;
 }
 
 void fragment() {

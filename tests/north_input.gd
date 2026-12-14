@@ -2,6 +2,8 @@ extends "res://tests/zoom.gd"
 
 const N = preload("res://north.gd")
 var map
+var last_angles := {}
+var last_source := 0.0
 var contacts := 0
 var worst := 0.0
 var seconds := 0
@@ -43,9 +45,12 @@ func check_meshes():
 		if s.north[i]>0:
 			var sign_y := -1 if i==0 else 1
 			if i>0 and N.PARENT[i]!=0: sign_y = -1 if N.PARENT[i] in [1,2] else 1
-			# Independent speed check across the three gear reversals.
-			var phase: float = s.shafts[4]*sign_y
-			assert(absf(sin((a.rotation.y-phase)*32))<0.0001)
+			# Bearings contribute a constant phase. Compare angular travel.
+			if last_angles.has(i):
+				var travel: float = (s.shafts[4]-last_source)*sign_y
+				assert(absf(wrapf(a.rotation.y-last_angles[i]-travel,-PI,PI))<0.0001)
+			last_angles[i] = a.rotation.y
+	last_source = s.shafts[4]
 
 func pull(a: Vector2,b: Vector2):
 	click(a,true,false)
@@ -69,6 +74,7 @@ func run():
 	settle()
 	assert(map.visible)
 	assert(map.dormant.groups.plate.visible)
+	for reach in game.streets.reaches: assert(reach<0)
 	for layer in map.dormant.groups.values():
 		assert(layer.visible and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	await capture("sleep")
@@ -106,8 +112,10 @@ func run():
 				key(KEY_X)
 				game._process(15)
 				var angle: float = s.shafts[4]
+				var light: float = game.streets.reaches[6]
 				game._process(4)
 				assert(s.shafts[4]==angle and s.north_left>0)
+				assert(game.streets.reaches[6]==light)
 				await capture("stall")
 				key(KEY_X)
 				key(KEY_1)
@@ -133,6 +141,7 @@ func run():
 	settle()
 	await capture("crown")
 	assert(s.north.count(3)==10)
+	for reach in game.streets.reaches: assert(reach>=12)
 	for layer in map.dormant.groups.values(): assert(not layer.visible)
 	print("PASS: polar drive | ",contacts," contacts, peak phase error ",worst," rad, ",seconds," active and funding seconds (excludes deliberate stall)")
 	quit()

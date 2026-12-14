@@ -4,6 +4,8 @@ var state := preload("res://kingdom.gd").new()
 var island := preload("res://island.gd").new()
 var polar := 0.0
 var north := preload("res://northreach.gd").new()
+const Streets = preload("res://streets.gd")
+var streets: Node3D
 var hud := preload("res://hud.gd").new()
 var camera := Camera3D.new()
 var yaw := 0.0
@@ -75,6 +77,13 @@ func _ready():
 	var gain := 0.0 if benchmarking or playtest else state.restore()
 	add_child(island)
 	island.build(state)
+	if not has_meta("bake") and ResourceLoader.exists(Streets.CACHE):
+		streets = load(Streets.CACHE).instantiate()
+	else:
+		streets = Streets.new()
+		streets.build(island)
+	add_child(streets)
+	streets.sync(state)
 	north.hide()
 	add_child(north)
 	build_drive_guide()
@@ -1375,7 +1384,7 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	camera.look_at(target)
 	view_sine = sin(angle)
 	for clock in island.clocks: clock.visibility(camera.basis.z,sun.shadow_enabled)
-	island.districts.overview_mode((automatic or north.visible) and zoom>=20 and not ledger)
+	island.districts.overview_mode((automatic or north.browsing) and zoom>=20 and not ledger)
 	camera.h_offset = zoom*0.255 if ledger and tour_time < 0 else 0.0
 
 func update_light():
@@ -1575,7 +1584,7 @@ func finish_builds(before: Array):
 		destination = 0
 		hud.notify("Tideforge and Cloudspire are open")
 	elif additions & Districts.CROWN: hud.notify("Sky lanes open")
-	if north.visible: destination = -1
+	if north.browsing: destination = -1
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
 		fly_to(destination,1.15 if (region or bell_complete) and not opening else 0.0,opening)
@@ -1698,7 +1707,14 @@ func _process(delta):
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
 	island.tick(delta,state)
-	if north.visible: north.tick(self,delta)
+	streets.sync(state)
+	# Leave the northern streets in place when backing out of the map.
+	if not north.browsing:
+		north.visible = zoom>=17 or focus.z < -7.0
+		if north.visible:
+			if north.sites.is_empty(): north.build(island)
+			north.sync(state)
+	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:
 		north.before = -1
 		record_splits()
@@ -1935,7 +1951,7 @@ func _input(event):
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
-	if north.visible:
+	if north.browsing:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
 			act("controls")
 		elif controls_open:

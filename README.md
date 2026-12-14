@@ -6,9 +6,9 @@ A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into 
 
 ## Explore the kingdom
 
-Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern islands. Gray machinery is stationary. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
+Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping districts and inspect northern districts. Gray machinery is stationary. Follow the colored gears to trace the working drive. Press **K** to return to Clockhaven or **F1** for controls.
 
-Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a neighboring island, slide its center pin right, then pull up to raise the beacon. Each step needs brass and turns of the Meridian shaft. Use **1** for heavier loads and **2** for speed on lighter work. **X** changes the main drive.
+Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a neighboring district, slide its center pin right, then pull up to raise the beacon. Each step needs brass and turns of the Meridian shaft. Use **1** for heavier loads and **2** for speed on lighter work. **X** changes the main drive.
 
 The western branch adds torque, the eastern branch increases brass per turn. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
 
@@ -400,6 +400,7 @@ Install Godot 4.6.3, its matching official export templates, and Python 3.9 or n
 ```sh
 python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
 godot --headless --import
+godot --headless --script tools/bake_dormant.gd
 godot --headless --export-release macOS
 python3 tools/verify_mac.py builds/Clockhaven.zip
 godot --headless --export-release Linux

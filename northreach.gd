@@ -14,6 +14,7 @@ var held := -1
 var start := Vector2.ZERO
 var pointer := Vector2.ZERO
 var detail := false
+var browsing := false
 var dormant: Node3D
 var before := -1
 var hint := ""
@@ -52,23 +53,19 @@ func make_site(i: int):
 	var unit := line.normalized()
 	var tone: String = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"][i]
 	var bed = city.group(base,Vector3.ZERO)
-	city.drum(bed,-UP*1.34,1.48,0.88,"112236",2.98,32)
-	city.drum(bed,-UP*0.88,3.08,0.16,"91633a",3.08,48)
-	city.drum(bed,-UP*0.58,3.04,0.44,"18344a",3.04,48)
-	var relief := Metal.new(true)
-	for r in [1.84,2.70,2.95]:
-		relief.ring(r-0.043,r,-0.345,0.03,Color("9c804e"),48,Metal.SEATED)
-	for j in 32:
-		relief.bar(j*TAU/32,2.74,2.91,0.055,-0.335,0.05,city.STEEL)
-	relief.attach(bed,city.metal)
+	# Only the shaft bearing is round. The masonry continues into the street.
+	city.drum(bed,-UP*0.85,1.9,0.98,"18344a",1.82,16)
+	city.drum(bed,-UP*0.35,1.81,0.04,"a46c39",-1,32)
 	city.drum(bed,-UP*0.23,0.26,0.26,city.GOLD)
 	Batch.bake_upright(bed,city.metal)
 	var link = city.group(base,Vector3.ZERO)
 	var rail = city.group(link,Vector3.ZERO)
 	rail.rotation.y = atan2(unit.x,unit.z)
 	for side in [-1,1]:
-		city.box(rail,Vector3(side*0.39,-0.66,4.8),Vector3(0.13,0.32,3.7),city.GOLD)
-	city.box(rail,Vector3(0,-0.61,4.8),Vector3(0.69,0.18,3.65),city.DARK)
+		city.box(rail,Vector3(side*0.96,-0.51,4.8),Vector3(0.12,0.37,5.68),city.GOLD)
+		for t in 9:
+			city.box(rail,Vector3(side*0.96,-0.73,2.25+t*0.63),Vector3(0.19,0.64,0.18),"98623a")
+	city.box(rail,Vector3(0,-0.61,4.8),Vector3(1.83,0.25,6.05),city.DARK)
 	for d in [2.4,4.0,5.6,7.2]:
 		city.drum(rail,Vector3(0,-0.23,d),0.142,0.46,"99502a",-1,12)
 	Batch.bake_upright(rail)
@@ -78,13 +75,26 @@ func make_site(i: int):
 		chain.append(pin)
 	var hub := wheel(base,Vector3.ZERO,32,city.BRASS)
 	var tower = city.group(base,Vector3.ZERO)
-	for j in 4:
-		# Open cardinal passages leave room for incoming and outgoing trains.
-		var a := (j+0.5)*TAU/4
-		var foot: Vector3 = city.ring_point(a,2.26)
+	# Place stacks in the widest gaps between actual gear corridors.
+	var exits := [atan2(unit.x,unit.z)]
+	for child in N.PARENT.size():
+		if N.PARENT[child]==i:
+			var v := N.center(child)-N.center(i)
+			exits.append(atan2(v.x,v.z))
+	exits.sort()
+	var angles := []
+	for j in exits.size():
+		var span: float = fposmod(exits[(j+1)%exits.size()]-exits[j],TAU)
+		if exits.size()==1: span = TAU
+		if span>1.43: angles.append(exits[j]+span/2)
+		if span>3.7: angles.append(exits[j]+span/2-1.05)
+	for j in angles.size():
+		var a: float = angles[j]
+		var foot: Vector3 = city.ring_point(a,2.36)
+		city.drum(tower,foot-UP*0.34,0.58,0.68,"24394a",-1,8)
 		var post = city.group(tower,foot)
 		post.rotation.y = a
-		var h := 1.22+0.37*((j+i)%3)
+		var h := 1.08+0.53*((j+i)%4)
 		city.drum(post,UP*h/2,0.48,h,"274359" if i%2 else "674135",-1,8)
 		city.drum(post,UP*h,0.55,0.14,city.GOLD,-1,8)
 		if i in [1,3,5,7]:
@@ -199,7 +209,7 @@ func available(s) -> int:
 func frame(game, close: bool):
 	detail = close
 	held = -1
-	var pos := Vector3(0,0,-12)
+	var pos := Vector3(-1,0,-13.65)
 	if close:
 		pos = N.center(selected)+UP*2.0
 		if not game.state.north[selected]: pos = pos.lerp(N.center(N.PARENT[selected])+UP*2.0,0.5)
@@ -207,13 +217,14 @@ func frame(game, close: bool):
 	game.flight = game.create_tween().set_parallel()
 	game.flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	game.flight.tween_property(game,"focus",pos,0.78)
-	var tilt := 0.99
+	var tilt := 0.78
 	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",0.0,0.78)
-	game.flight.tween_property(game,"zoom",19.0 if close else 54.0,0.78)
+	game.flight.tween_property(game,"zoom",19.0 if close else 56.0,0.78)
 
 func enter(game):
+	browsing = true
 	game.abort_drag()
 	game.ledger = false
 	game.inspecting = false
@@ -277,6 +288,7 @@ func action(game, id):
 	var s = game.state
 	match id:
 		"city":
+			browsing = false
 			hide()
 			game.act("home")
 		"wide": frame(game,not detail)
@@ -384,6 +396,7 @@ func overlay(h):
 	var open: bool = s.complete(5)
 	var busy: bool = game.flight and game.flight.is_running()
 	if not busy:
+		var hovered := site_at(game,h.mouse)
 		for i in sites.size():
 			if detail and selected!=i: continue
 			var p := point(game,i)
@@ -391,17 +404,9 @@ func overlay(h):
 			var y: float = p.y+radius*game.view_sine+5
 			var bright := N.ready(s,i)
 			var color: Color = h.MINT if bright else (h.GOLD if s.north[i]==3 else h.FAINT)
-			if not detail:
-				var tag := p.x
-				# Keep the Meridian shaft and all three northbound trains exposed.
-				if i in [5,6,9]:
-					tag += -68 if i==5 else (68 if i==6 else -66)
-					y -= 16
-				elif i==0:
-					tag -= 117
-					y += 37
-				h.panel(tag-60,y,120,27,h.INK,h.EDGE,12)
-				h.label(tag-60,y+19,N.NAMES[i],15,color,false,120)
+			if not detail and (bright or hovered==i):
+				h.panel(p.x-56,y,112,25,h.INK,h.EDGE,10)
+				h.label(p.x-56,y+18,N.NAMES[i],15,color,false,112)
 			if live==i and (s.north[i]>0 or s.north_left>0):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
 			if live<0 and bright:
@@ -413,11 +418,6 @@ func overlay(h):
 					var stop := grip_point(game,i)
 					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
 		if not detail and not open:
-			for j in range(1,6):
-				if s.region_open(j): continue
-				var p: Vector2 = game.screen_point(game.Districts.location(j))
-				h.panel(p.x-56,p.y+29,112,25,h.INK,h.EDGE,11)
-				h.label(p.x-56,p.y+47,s.REGIONS[j],14,h.FAINT,false,112)
 			if not s.levels[0]:
 				var center: Vector2 = game.screen_point(Vector3(0,0,3))
 				h.label(center.x-75,center.y+62,"You are here",15,h.MINT,false,150)
@@ -442,7 +442,7 @@ func overlay(h):
 	if live>=0: i = live
 	var level: int = s.north[i]
 	var goal := "Light the Eternal Sun in Meridian"
-	var help := "Restore Clockhaven to drive the northern gears   •   Click an island to inspect it"
+	var help := "Restore Clockhaven to drive the northern gears   •   Click a district to inspect it"
 	if open:
 		var slot: int = s.couplings[4]
 		var gear: float = s.gearing(slot)
@@ -458,7 +458,7 @@ func overlay(h):
 		if N.ready(s,i):
 			var cost := N.price(s,i)
 			goal = "%s   •   %s   •   %s brass   •   %.0f N·m"%[N.NAMES[i],N.STAGES[level],h.amount(cost),N.force(s,i)]
-			help = ["Drag from the lit hub to a sleeping island","Slide the center pin right to engage the tower","Pull the center upward to raise the beacon"][level]
+			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the tower","Pull the center upward to raise the beacon"][level]
 			if live>=0 and s.north_left==0:
 				help = "Saving %s more brass   •   Starts automatically"%h.amount(cost-s.brass)
 			elif live>=0:

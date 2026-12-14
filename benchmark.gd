@@ -84,8 +84,8 @@ static func measure(game, warmup := 30, frames := 120):
 			"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 		}
 		metrics.merge(geometry_counts(game.island))
-		if stage in ["dawn_gate", "northreach"]:
-			var additions := geometry_counts(game.north)
+		for layer in [game.streets,game.north]:
+			var additions := geometry_counts(layer)
 			for key in additions: metrics[key] += additions[key]
 		report.stages[stage] = metrics
 		print(stage," ",JSON.stringify(metrics))
