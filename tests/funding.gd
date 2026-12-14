@@ -73,6 +73,7 @@ func _initialize():
 						trials += 1
 	check_workshops()
 	check_plans()
+	check_rim_savings()
 	print("PASS: ",trials," funding forecasts, peak error ",worst," s")
 	quit()
 
@@ -199,3 +200,51 @@ func check_workshops():
 							tested += 1
 	assert(tested==256 and blocked>0 and limit==32)
 	print("Workshop estimates | ",tested," timings | ",blocked," stalls | ",limit," full springs | peak ",peak," s")
+
+# Compare two real queues to the displayed gain. Pay midway through a
+# winding charge or after it runs out, with either pair and main ratio.
+func check_rim_savings():
+	var count := 0
+	var stalls := 0
+	var worst := 0.0
+	for region in range(1,6):
+		for step in State.PROJECTS[region-1].size():
+			for slot in [1,2]:
+				for fast in [false,true]:
+					var s := State.new()
+					s.levels = [3,2,3,1]
+					s.projects = [3,3,4,4,0]
+					s.projects[region-1] = step
+					s.drive = fast
+					s.reserve = s.CAPACITY if slot==1 else 0.0
+					s.speed = 0.2
+					assert(s.stage(region,slot))
+					s.brass = s.order_price()*(0.98 if fast else 0.55)
+					var base := s.compare_plan()
+					var unassisted: float = base.times[slot-1]
+					for fraction in [0.5,1.0]:
+						var live = s.simulation_copy()
+						var travel: float = live.hand_stop(region)*fraction
+						assert(is_equal_approx(live.turn_rim(region,travel),travel))
+						var plan = live.compare_plan()
+						assert(is_equal_approx(live.prepared[region-1],travel))
+						assert(plan.funding==base.funding)
+						if fraction==1.0: assert(plan.rim_gain==base.rim_gain)
+						var finish: float = plan.paths[0][slot-1].finish
+						if not is_finite(finish):
+							assert(plan.rim_gain==0.0)
+							live.advance(28800)
+							assert(live.overloaded())
+							stalls += 1
+						elif is_finite(unassisted):
+							var expected: float = unassisted-plan.rim_gain
+							worst = maxf(worst,absf(finish-expected))
+							live.advance(expected-0.002)
+							assert(live.jobs.has(region+3))
+							live.advance(0.004)
+							assert(live.projects[region-1]==step+1)
+						else:
+							assert(is_inf(plan.rim_gain))
+						count += 1
+	assert(count==144 and stalls>0 and worst<0.001)
+	print("Rim forecasts | ",count," plans | ",stalls," stalls | peak error ",worst," s")

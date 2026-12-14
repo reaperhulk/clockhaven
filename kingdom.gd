@@ -933,6 +933,7 @@ func stage_quote(region: int, slot: int) -> StageQuote:
 # Sample the slower train again at the instant the faster one reaches
 # its cam. Comparing final totals rewards a pair just for taking longer.
 class Comparison:
+	var rim_gain := 0.0
 	var funding := Vector2(INF,INF)
 	var times := Vector2(INF,INF)
 	var totals := Vector2.ZERO
@@ -1031,6 +1032,18 @@ func compare_plan() -> Comparison:
 			if not shift_main:
 				result.times[i] = path.finish
 				result.next_stall[i] = is_finite(path.seconds) and not is_finite(path.finish)
+		# While saving, the hand drives an isolated fork. The motor
+		# reaches payment in the same state with or without that work.
+		if not shift_main and is_finite(wait.seconds):
+			var held: bool = paid.prepared[order-1]>0
+			var current: float = result.paths[0][ordered_slot-1].finish
+			if held: paid.prepared[order-1] = 0.0
+			else: paid.turn_rim(order,paid.hand_remaining(order))
+			var alternative = paid.stage_trial(order,ordered_slot)
+			var other: float = wait.seconds+lift_path(alternative,order+3).finish
+			var assisted := current if held else other
+			var unassisted := other if held else current
+			if is_finite(assisted): result.rim_gain = maxf(0,unassisted-assisted)
 	return result
 
 func compare_pairs(region: int) -> Comparison:

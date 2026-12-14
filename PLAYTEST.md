@@ -1,4 +1,4 @@
-# Clockhaven 0.13.12 playtest
+# Clockhaven 0.13.13 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -6,7 +6,7 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 1. **Wind the first gear.** Turn the handle halfway to the gold dot, reverse slightly and resume. When does the wheel catch? Can you tell how much work you kept?
 2. **Plan the Brassworks.** Fit the gear before you have 38 brass. Compare **Power in** and **Finish in**. Predict what **X** will do, press it, and check again after payment. Would you keep that gear once the lift begins? Try one wind.
-3. **Watch Sunwheel wake up.** Open the map with **K** during the first lift. Can you tell which street the shaft powers and how much work remains? Return with **K**.
+3. **Watch Sunwheel wake up.** Open the map with **K** during the first lift. Can you tell which street the shaft powers and how much work remains? Return with **K**. While saving for the Windmill, turn the rim halfway to the stop and release. What do you think the seconds saved refer to?
 4. **Follow a moving part.** Pick a gear, shaft or sail and trace it back toward the center. Where, if anywhere, do you lose the connection?
 5. **Try the Cloudspire rail** if you reach it. At 50% on Sky docks, turn the highlighted grip halfway, reverse, then release. What starts moving again?
 

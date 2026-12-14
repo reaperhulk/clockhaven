@@ -23,6 +23,7 @@ var message := ""
 var timer := 0.0
 var mouse := Vector2.ZERO
 var funding := Vector2.ZERO
+var rim_gain := 0.0
 var last_reserve := 0.0
 var workshop_area := Rect2()
 var workshop_age := INF
@@ -665,6 +666,17 @@ func plan_tip(s) -> String:
 		if shift-now>=1.0: return gear+" delays finish "+duration_text(shift-now)
 	return "Wind the hub clockwise" if s.accepts_wind() else "Spring full"
 
+func rim_benefit(held: bool) -> String:
+	if is_inf(rim_gain): return "Stall avoided" if held else "Avoid a stall"
+	if rim_gain<0.1: return ""
+	return duration_text(rim_gain)+" saved" if held else "Up to "+duration_text(rim_gain)+" sooner"
+
+func rim_tip(held: bool) -> String:
+	var tip := "Turn rim clockwise to 25%"
+	var benefit := rim_benefit(held)
+	if benefit: tip += "   •   "+benefit
+	return tip+"   •   [0] Cancel"
+
 func tradeoff(slot: int) -> String:
 	var a := slot-1
 	var b := 1-a
@@ -1063,7 +1075,7 @@ func stages(s, region: int):
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
-	var key := [region,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -1076,6 +1088,7 @@ func lift_times(s, region: int) -> Vector2:
 		winds = comparison.winds
 		torque_time = comparison.torque_time
 		funding = comparison.funding
+		rim_gain = comparison.rim_gain
 		quote_key = key
 		quote_age = 0
 	last_reserve = s.reserve
@@ -1478,9 +1491,13 @@ func world():
 				var work := floori(100*s.prepared[k]/s.hand_stop(game.region)*s.HAND_LIMIT+0.000001)
 				goal = "%s   •   %d%% built   •   %d / %d brass" % [
 					s.PROJECTS[k][s.projects[k]],work,floori(s.brass),price]
-				help = ("Turn the rim clockwise to build up to 25%" if game.rim_ready() else "Hand lift seated   •   Power starts when funded")+"   •   0 to cancel"
+				help = rim_tip(s.prepared[k]>0) if game.rim_ready() else "Hand lift seated   •   Power starts when funded   •   0 to cancel"
 				if not game.rim_ready() and is_finite(funding.x):
 					goal = "%s   •   %d%% built   •   Power in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,funding.x]
+					var benefit := rim_benefit(true)
+					if benefit:
+						var summary := "%s   •   %d%%   •   %s   •   Power in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,benefit,funding.x]
+						if ThemeDB.fallback_font.get_string_size(summary,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=475: goal = summary
 					help = "%d / %d brass   •   %s   •   [0] Cancel" % [floori(s.brass),price,plan_tip(s)]
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
