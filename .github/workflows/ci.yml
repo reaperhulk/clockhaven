@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: Test and build
+    name: Package macOS and Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -91,13 +91,38 @@ jobs:
             echo 'Both ZIPs expire after 7 days. Sign in to GitHub to download.'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run mechanical and gameplay tests
+  test:
+    name: Test (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [mechanics, input, map, workshops, motion, progression]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/godot-downloads
+          key: godot-editor-${{ hashFiles('tools/install_godot.sh') }}
+      - name: Install verified Godot editor
+        run: bash tools/install_godot.sh --editor-only
+      - name: Import and bake the kingdom
         run: |
+          godot --version
+          python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
-          # The order sweep only needs the simulator. Run it alongside the
-          # rendered checks with independent Godot logs and save storage.
-          CAPTURE_DIR="$RUNNER_TEMP/inspection" XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" python3 tools/check_godot.py --expect "PASS: 840" godot --headless --script tests/branches.gd &
-          branches_pid=$!
+          python3 tools/check_godot.py --expect "PASS: frozen kingdom" godot --headless --script tools/bake_dormant.gd
+      - name: Isolate test saves and captures
+        run: |
+          mkdir -p "$RUNNER_TEMP/inspection"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/test-saves" >> "$GITHUB_ENV"
+
+      - name: Gear trains, sound and control geometry
+        if: matrix.suite == 'mechanics'
+        run: |
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: six live meshes" godot --audio-driver Dummy --script tests/network.gd
           XDG_DATA_HOME="$RUNNER_TEMP/belt-saves" xvfb-run -a python3 tools/check_godot.py --expect "30 rendered frames" godot --audio-driver Dummy --script tests/belt.gd
@@ -119,6 +144,25 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Tidal axle" godot --headless --script tests/axle.gd
           python3 tools/check_godot.py --expect "PASS: Bell ring" godot --headless --script tests/bell_ring.gd
           python3 tools/check_godot.py --expect "PASS: overlapping Skyport controls" godot --headless --script tests/overlap.gd
+      - name: Measure central gear contact, sail travel and Tideforge engagement
+        if: matrix.suite == 'mechanics'
+        run: |
+          python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/optical" -r tools/inspection-ci.txt
+          export RACE_FILM="$RUNNER_TEMP/inspection/race"
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: race motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/race_motion.gd
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_race.py "$RACE_FILM"
+          for ratio in reduction fast; do
+            export SAIL_FILM="$RUNNER_TEMP/inspection/sails-$ratio"
+            xvfb-run -a python3 tools/check_godot.py --expect 'PASS: sail motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/sail_motion.gd -- "--$ratio"
+            PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_sails.py "$SAIL_FILM"
+          done
+          export TIDAL_FILM="$RUNNER_TEMP/inspection/tidal"
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: Tidal rim' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_tidal.py "$TIDAL_FILM" --engagement
+
+      - name: Placement, pickup and crank motion
+        if: matrix.suite == 'input'
+        run: |
           for hz in 30 60 120; do
             python3 tools/check_godot.py --expect "PASS: orbit labels | $hz Hz" godot --headless --fixed-fps "$hz" --script tests/labels.gd
           done
@@ -126,6 +170,12 @@ jobs:
           CROSSING_FILM="$RUNNER_TEMP/inspection/crossing" xvfb-run -a python3 tools/check_godot.py --expect "PASS: carrying across" godot --audio-driver Dummy --script tests/crossing.gd
           STARTER_FILM="$RUNNER_TEMP/inspection/starter" xvfb-run -a python3 tools/check_godot.py --expect "PASS: starter placement" godot --audio-driver Dummy --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: visible winding train" godot --headless --script tests/starter_motion.gd -- "$RUNNER_TEMP/inspection/starter"
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered
+
+      - name: Northreach, camera and navigation
+        if: matrix.suite == 'map'
+        run: |
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/north-saves" python3 tools/check_godot.py --expect "PASS: Northreach" godot --headless --script tests/north.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar drive" godot --audio-driver Dummy --script tests/north_input.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd
@@ -137,6 +187,13 @@ jobs:
           BRANCH_SHOTS="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: parallel" godot --audio-driver Dummy --script tests/parallel.gd
           mkdir -p "$RUNNER_TEMP/inspection/overview"
           BRANCH_SHOTS="$RUNNER_TEMP/inspection/overview" xvfb-run -a python3 tools/check_godot.py --expect "PASS: overview visits" godot --audio-driver Dummy --script tests/overview.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/openings.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tour.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tower.gd
+
+      - name: Lighting, roof drives and castings
+        if: matrix.suite == 'workshops'
+        run: |
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/spring.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/clock.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/lighting.gd
@@ -149,14 +206,19 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd -- --reference
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd
+
+      - name: Bench, Brassworks and winders
+        if: matrix.suite == 'motion'
+        run: |
           CAPTURE_DIR="$RUNNER_TEMP/inspection/bench" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/bench_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/works" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/works_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/winder" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder_motion.gd
-          CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
-          CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered
-          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/openings.gd
-          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tour.gd
-          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/tower.gd
+
+      - name: Campaign, forecasts and district controls
+        if: matrix.suite == 'progression'
+        run: |
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" python3 tools/check_godot.py --expect "PASS: 840" godot --headless --script tests/branches.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/branches.py
           python3 tools/check_godot.py --expect "PASS: 72 funding forecasts" godot --headless --script tests/funding.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/strategies.gd
@@ -183,31 +245,14 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
-          wait "$branches_pid"
-          CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/branches.py
-      - name: Measure central gear contact, sail travel and Tideforge engagement
-        run: |
-          python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/optical" -r tools/inspection-ci.txt
-          export RACE_FILM="$RUNNER_TEMP/inspection/race"
-          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: race motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/race_motion.gd
-          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_race.py "$RACE_FILM"
-          for ratio in reduction fast; do
-            export SAIL_FILM="$RUNNER_TEMP/inspection/sails-$ratio"
-            xvfb-run -a python3 tools/check_godot.py --expect 'PASS: sail motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/sail_motion.gd -- "--$ratio"
-            PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_sails.py "$SAIL_FILM"
-          done
-          export TIDAL_FILM="$RUNNER_TEMP/inspection/tidal"
-          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: Tidal rim' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
-          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_tidal.py "$TIDAL_FILM" --engagement
       - name: Publish camera checks
-        # The tests above are required. Keep a slow diagnostics transfer
-        # from exhausting the job timeout or skipping native verification.
+        # Diagnostics are optional. All test steps remain mandatory.
         if: ${{ !cancelled() }}
         timeout-minutes: 3
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: inspection
+          name: inspection-${{ matrix.suite }}
           compression-level: 0
           path: ${{ runner.temp }}/inspection/
           if-no-files-found: warn
@@ -216,7 +261,7 @@ jobs:
   benchmark:
     if: github.event_name == 'workflow_dispatch' && inputs.macos_benchmark
     name: Apple silicon release benchmark
-    needs: build
+    needs: [build, test]
     runs-on: macos-15
     timeout-minutes: 10
     env:

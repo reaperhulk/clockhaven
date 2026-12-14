@@ -76,7 +76,7 @@ The heavy cams take 19% of the nominal resistance as a constant holding torque i
 
 ## Combined assists
 
-Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 24 rows in the CI inspection artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
+Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 24 rows in the `inspection-progression` artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
 
 The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 11:53 with 50 shifts and 29 hand fittings, compared with 15:48 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
 
@@ -85,7 +85,7 @@ The third route builds the Brassworks and upgrades it once early, takes the Gear
 
 ## Timed placement and hand travel
 
-Open `pacing.html` in the CI inspection artifact to compare 108 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
+Open `pacing.html` in the `inspection-progression` artifact to compare 108 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
 
 ```sh
 export CAPTURE_DIR=/tmp/clockhaven-pacing
@@ -153,7 +153,7 @@ On Tidal wheel, sliding either spindle at 17.5 percentage points per second seat
 
 Watch the two district tabs after the Bell opens. You can travel to a second district while the first lift runs. Fit its gears to share power immediately or plan a lift while saving brass. Both loads slow the common shaft. Disengage a gear to pause that lift and free up power for the other one.
 
-Open `branches.html` in the CI inspection artifact to compare 70 ways of ordering four Tideforge and four Cloudspire lifts. Each row pairs a serial run with one that can switch districts after funding. Placement takes two seconds at the same site and four on a switch, including travel. Only the two districts use the selected pair. Both must finish before Meridian. The simulation includes six starting winds and no later help. It samples decisions and overlap every quarter second.
+Open `branches.html` in the `inspection-progression` artifact to compare 70 ways of ordering four Tideforge and four Cloudspire lifts. Each row pairs a serial run with one that can switch districts after funding. Placement takes two seconds at the same site and four on a switch, including travel. Only the two districts use the selected pair. Both must finish before Meridian. The simulation includes six starting winds and no later help. It samples decisions and overlap every quarter second.
 
 With the trade route and reduction, alternating from Cloudspire saved 59 seconds over the same serial order. It beat the fastest serial order for those settings by 41.5 seconds. In overdrive, the fastest trade order saved no time through overlap. Brass availability and reflected drag both matter. This sweep holds each drive ratio fixed and excludes other strategies such as shifting at a load change.
 
