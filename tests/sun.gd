@@ -233,6 +233,55 @@ func check_orbit():
 	game.focus = before
 	game.update_camera()
 
+func cage_photo(name: String):
+	if not gallery: return
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(gallery.path_join("sun-"+name+".png"))==OK)
+
+func turn_cage(cage: Node3D):
+	var s = game.state
+	assert(game.dial_ready() and not game.rim_ready())
+	var pick: Vector2 = game.dial_mark()
+	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)*0.5)
+	assert(Rect2(0,105,1280,599).has_point(pick))
+	assert(game.on_dial_handle(pick))
+	var mark: Vector3 = Vector3.BACK*game.Outer.SOLAR_INDEX
+	assert(game.screen_point(cage.to_global(mark)).distance_to(pick)<0.01)
+	if pointer: pointer.show_at(pick,false)
+	await cage_photo("cage")
+	button(pick,true)
+	assert(game.turning_dial and s.couplings[4]==0)
+	var start: float = s.shafts[4]
+	var fork: float = s.turns[4][0]
+	var idle: float = s.turns[4][1]
+	var t := 0.0
+	var peak := 0.0
+	for i in 80:
+		t += -0.06 if i>=8 and i<13 else 0.06
+		var p: Vector2 = game.dial_mark(t-(s.shafts[4]-start)*0.5)
+		move(p)
+		if pointer: pointer.show_at(p,true)
+		if not game.dial_ready(): break
+		game._process(DT)
+		var travel: float = s.shafts[4]-start
+		assert(absf(travel-0.12*(i+1 if i<8 else maxi(8,i-9)))<0.0001)
+		assert(absf(s.turns[4][0]-fork-travel/s.gearing(1))<0.0001)
+		assert(s.turns[4][1]==idle and not s.couplings[4])
+		assert(game.dial_mark(s.dial_remaining(5)*0.5).distance_to(goal)<0.01)
+		if i<8 or i>=17:
+			peak = maxf(peak,p.distance_to(game.screen_point(cage.to_global(mark))))
+		if i==25: await cage_photo("grip")
+		await sample(cage)
+	assert(peak<0.01 and is_equal_approx(s.progress(8),s.CAGE_STOP))
+	assert(s.couplings[4]==1 and s.turn_dial(TAU,5)==0)
+	button(game.dial_mark(),false)
+	if pointer: pointer.hide()
+	game._process(0)
+	assert(game.island.districts.outer.ignition<0.00001)
+	await cage_photo("ignition")
+	print("Sun cage peak projected error ",peak," px")
+
 func run():
 	if film: DirAccess.make_dir_recursive_absolute(film)
 	game = preload("res://main.tscn").instantiate()
@@ -317,8 +366,48 @@ func run():
 	for i in 30:
 		game._process(DT)
 		await sample(cage)
+	await turn_cage(cage)
+	# Exercise the powered tail in real time. Keep the stall and
+	# recovery in the recording so the preview can be checked by eye.
+	# Even a fully seated cage cannot ignite the Sun on a stalled fork.
+	assert(s.fit(5,2))
+	s.shift(true)
+	for i in 24:
+		game._process(DT)
+		await sample(cage)
+	assert(s.overloaded() and s.speed==0)
+	var held: float = game.island.districts.outer.ignition
+	assert(held<0.10)
+	await cage_photo("blocked")
+	await gesture(cage,start_port,game.screen_point(line.ports[0]),false)
+	button(game.screen_point(line.ports[0]),true)
+	for i in 18:
+		var p: Vector2 = game.screen_point(line.ports[0]).lerp(hub,smoothstep(0,13,i))
+		move(p)
+		if pointer: pointer.show_at(p,true)
+		game._process(DT)
+		await sample(cage)
+	assert(game.island.districts.outer.ignition==held)
+	button(hub,false)
+	if pointer: pointer.hide()
+	assert(s.couplings[4]==1)
+	game.act("shift")
+	assert(not s.drive)
+	var seconds: float = s.stage_seconds(5,1)
+	assert(seconds<remaining*0.5)
+	var lit := false
+	for i in 360:
+		game._process(DT)
+		await sample(cage)
+		if not lit and game.island.districts.outer.ignition>=0.58:
+			assert(game.island.districts.outer.ignition<0.61)
+			lit = true
+			await cage_photo("lighting")
+		if s.complete(5): break
+	assert(lit)
 	film = ""
-	game._process(remaining)
+	await cage_photo("lit")
+	assert(game.island.districts.outer.ignition==1.0)
 	assert(s.complete(5))
 	await sample(cage)
 	print("PASS: Sun core | cage radius %.3f | reduction %.2f s before, %.2f s after hand lift"%[envelope,estimate,remaining])

@@ -439,7 +439,18 @@ func compass(c, pedestal):
 	tile.attach(pedestal,c.metal)
 
 const SOLAR_RADIUS := 0.949
-const SOLAR_RATIO := -12.0/24.0
+const SOLAR_CENTER := 4.01
+const SOLAR_INDEX := 1.18
+var plasma: ShaderMaterial
+var ignition := -1.0
+
+# The final pawl is motor-only. Store no timer or extra save state.
+func sample_sun(progress: float):
+	var t := clampf(inverse_lerp(State.CAGE_STOP,1.0,progress),0,1)
+	if ignition==t: return
+	ignition = t
+	plasma.set_shader_parameter("ignition",t)
+
 
 # The pedestal houses a right-angle drive. Each wheel runs on the smooth
 # lacquer track, clear of the projecting graduations and jewel settings.
@@ -642,7 +653,7 @@ func meridian(map,dock):
 	cradle.name = "MeridianCradle"
 	# The central shaft and the polar socket are keyed to the same
 	# reduction. Tilt the outer band clear of the spindle at its nadir.
-	var spindle = map.spin(rising,Vector3.ZERO,UP,SOLAR_RATIO)
+	var spindle = map.spin(rising,Vector3.ZERO,UP,State.drum_step(Train.SOLAR_SPINDLE))
 	spindle.name = "SolarSpindle"
 	var stem := Metal.new(true)
 	var height := 2.325-SOLAR_RADIUS
@@ -691,21 +702,22 @@ func meridian(map,dock):
 		trim.attach(band,c.metal)
 		Batch.bake(band)
 	var sun = map.tier(dock,5)
-	var core = map.operation(sun,1,UP*4.01,Vector3.ZERO)
+	var core = map.operation(sun,1,UP*SOLAR_CENTER,Vector3.ZERO)
 	var ball := SphereMesh.new()
 	ball.radial_segments = 32
 	ball.rings = 17
 	var star = c.part(core,ball,Vector3.ZERO,LIGHT)
 	star.scale = Vector3(1.79,0.895,1.79)
-	var plasma := ShaderMaterial.new()
+	ignition = -1.0
+	plasma = ShaderMaterial.new()
 	plasma.shader = preload("res://solar.gdshader")
 	star.material_override = plasma
 	map.glow(core,Vector3.ZERO,6.8,"ffb939",0.0)
 	# The equatorial cage turns once per two output revolutions. The
 	# turquoise index makes a full revolution distinct from one spoke.
-	var frame = map.operation(sun,1,UP*4.01,Vector3.ZERO,0.0,0.5)
+	var frame = map.operation(sun,1,UP*SOLAR_CENTER,Vector3.ZERO,0.0,0.5)
 	for part in [frame,core]: part.set_meta("anchor",[frame,UP*SOLAR_RADIUS])
-	var cage = map.spin(frame,Vector3.ZERO,UP,SOLAR_RATIO)
+	var cage = map.spin(frame,Vector3.ZERO,UP,State.drum_step(Train.SOLAR_SPINDLE))
 	cage.name = "SolarCage"
 	var corona := Metal.new()
 	corona.ring(0,0.107,-SOLAR_RADIUS+0.021,0.042,c.BRASS,16)
@@ -715,7 +727,7 @@ func meridian(map,dock):
 		corona.ring(0.9,0.988,side*0.07,0.024,c.BRASS)
 		corona.ring(0.19,0.31,side*0.908,0.056,c.COPPER,32)
 	for i in 12:
-		corona.bar(i*PI/6,0.984,1.23 if i%3==0 else 1.12,0.085,0,0.09,Color(ICE) if i==0 else c.EDGE)
+		corona.bar(i*PI/6,0.984,SOLAR_INDEX+0.05 if i%3==0 else 1.12,0.085,0,0.09,Color(ICE) if i==0 else c.EDGE)
 	corona.attach(cage,c.metal)
 	for i in 3:
 		var rib := Metal.new()

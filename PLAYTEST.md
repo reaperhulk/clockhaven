@@ -1,6 +1,10 @@
-# Clockhaven 0.11.33 playtest
+# Clockhaven 0.11.34 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Light the Eternal Sun.** At 75%, try to finish the lift by hand. Can you find the next grip without looking at the footer? Reverse direction briefly and retrace the same arc. Does the spoke follow your hand once you pass the old mark?
+
+**Restart ignition.** With the spring empty, try Speed and Overdrive during the last 10%. If the core stops lighting, pull the spare pair toward the hub and hold it there. Can you predict whether releasing it will restart the lift? What did you look at first?
 
 **Watch the waterwheel open.** At Tideforge, look between the two forks. When the axle halves meet, shift into Speed and fit Overdrive with the spring empty. If the wheel stalls, try Torque and Reduction. Can you tell what stopped and which change restarted the lift? Watch the teal mark on the axle as you turn the rim.
 

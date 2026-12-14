@@ -63,6 +63,8 @@ If the lift starts immediately, pull the engaged pair back to the hub (**0**) be
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
+At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spoke clockwise along the guide to the gold ring. Each radian turns the Meridian drum twice as far. At 90% the clutch returns to its previous setting. The motor must finish ignition. If the lift stalls, pull the spare pair toward the bridge hub and compare available torque with the load before releasing. The bright front climbs through the core as the drum turns.
+
 During Tideforge’s power coupling lift, pull the teal paddles along the curved arrow between 25% and 50% once the lift is paid for. Turn the view toward the paddles if you’re looking down the axle. Each paddle turn drives the input shaft twice. Retracing a stroke holds the wheel. Release and grip a new blade to keep helping. The motor can finish the whole lift.
 
 At Meridian, the zodiac dial opens from its bearing track above the viaduct. After the Celestial rings reach 25% and are paid for, drag the dial clockwise toward the gold ring. A fifth of a revolution at the dial turns the input shaft once. The mechanism returns to power when you let go or reach 50%, unless you opened the clutch yourself. On both the Observatory and zodiac drives, reversing and retracing the same arc holds the lift until the pointer crosses the furthest angle reached.
@@ -292,7 +294,7 @@ The `map-` views check the completed landmarks. The inspection moves the pointer
 
 Run `XDG_DATA_HOME=$(mktemp -d) DOME_FILM=/tmp/dome godot --audio-driver Dummy -s tests/dome.gd` on Linux to record the 3∶1 roof drive and clutch handoff at 24 fps. The test writes a temporary save while the rim is held and checks that reloading restores motor power.
 
-Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the second hand lift at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the four CI images. On a reverse drag the center of the image should hold still, then move again on the next forward step.
+Run `SUN_FILM=/tmp/sun godot --audio-driver Dummy -s tests/sun.gd` to capture the rim, cage and ignition strokes at 24 fps. The pointer turns gold while held. The test checks the cage phase against shaft travel, the hand stop and remaining lift time. It also measures the gaps between moving bands in Starwatch and Meridian using the actual triangles. Set `SUN_PROBE` to a folder to reproduce the CI stills. On a reverse drag the center of the image should hold still, then move again on the next forward step.
 
 Each `rim-` image shows a different project after the player turns it to the hand stop. The test requires visible project geometry at 25% and checks the Sunwheel terrace marker against the angle turned by hand.
 

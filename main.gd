@@ -280,6 +280,7 @@ func windlass_key() -> int:
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
 
 func dial_height(travel := 0.0) -> float:
+	if state.solar_cage(region): return Outer.SOLAR_CENTER
 	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
@@ -336,6 +337,7 @@ func dial_center() -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(dial_axis()))
 
 func dial_arm(travel := 0.0) -> float:
+	if state.solar_cage(region): return Outer.SOLAR_INDEX
 	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
 	if region==1: return Districts.WINDLASS_ARM
@@ -386,7 +388,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func on_dial_handle(p: Vector2) -> bool:
-	if not dial_ready() or (region not in [1,3,4] and not viaduct()): return false
+	if not dial_ready() or (region not in [1,3,4] and not viaduct() and not state.solar_cage(region)): return false
 	if region==3: return crank_at(p)!=0
 	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
 	return p.distance_to(dial_mark())<=radius
@@ -397,6 +399,7 @@ func on_dial(p: Vector2) -> bool:
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
+	if state.solar_cage(region): return absf(distance-radius*0.87)<maxf(13.0,radius*0.21)
 	if region==1: return distance>radius*0.65 and distance<radius*1.13+8
 	if region==5: return distance>radius*0.62 and distance<radius*1.25
 	return distance>radius*0.33 and distance<radius+10.0
@@ -497,7 +500,7 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		if turning_pinion or (turning_dial and viaduct()) or (region==4 and not turning_dial and state.can_take_over(region)):
+		if turning_pinion or (turning_dial and (viaduct() or state.solar_cage(region))) or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
 			rim_spent = true

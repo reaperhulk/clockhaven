@@ -155,6 +155,8 @@ const FLEET_RATIO := 12.0/72
 const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
 const TOWER_STOP := 0.55
+const CAGE_SEATED := 0.75
+const CAGE_STOP := 0.90
 const TOW_STOP := 0.60
 const VIADUCT_START := 0.40
 const VIADUCT_STOP := 0.60
@@ -166,7 +168,11 @@ static func drum_step(node: int) -> float:
 	var path: Train = trains[0][1]
 	return path.speeds[node]/path.speeds[Train.DRUM]
 
+func solar_cage(region: int) -> bool:
+	return region==5 and projects[4]==3 and jobs.has(8)
+
 func dial_ratio(region: int) -> float:
+	if solar_cage(region): return absf(drum_step(Train.SOLAR_SPINDLE))
 	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
 	if region==3: return TOWER_RATIO
 	if region==1: return WINDLASS_RATIO
@@ -174,6 +180,11 @@ func dial_ratio(region: int) -> float:
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
+	# Once the cage reaches full size, its equator can back-drive the
+	# spindle. Leave the final ignition stroke to the loaded motor.
+	if solar_cage(region):
+		if progress(8)<CAGE_SEATED-1e-8: return 0.0
+		return maxf(0,jobs[8].left-jobs[8].angle*(1.0-CAGE_STOP))
 	if region==5 and projects[4]==0:
 		if not jobs.has(8) or progress(8)<VIADUCT_START-1e-8: return 0
 		return maxf(0,jobs[8].left-jobs[8].angle*(1.0-VIADUCT_STOP))

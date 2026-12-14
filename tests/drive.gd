@@ -49,6 +49,10 @@ func _initialize():
 	var drum: float = train.speeds[State.Train.DRUM]
 	assert(drum!=0 and train.speeds[State.Train.TIDE_PIN]==drum)
 	assert(train.speeds[State.Train.PADDLES]==-drum/2)
+	assert(train.speeds[State.Train.SOLAR_SPINDLE]==-drum/2)
+	train.clutch(State.Train.DRUM,false)
+	assert(train.speeds[State.Train.SOLAR_SPINDLE]==0)
+	train.clutch(State.Train.DRUM,true)
 	train.clutch(State.Train.TIDE_CRANK,false)
 	assert(train.speeds[State.Train.TIDE_PIN]==0 and train.speeds[State.Train.DRUM]==drum)
 	train.clutch(State.Train.TIDE_CRANK,true)

@@ -307,6 +307,11 @@ func dial_guide():
 		var tip := arc[16]
 		var dir := (tip-arc[15]).normalized()
 		draw_colored_polygon(PackedVector2Array([tip+dir*8,tip-dir*6+dir.orthogonal()*6,tip-dir*6-dir.orthogonal()*6]),MINT)
+	# Distinguish the cage handle from the turquoise graduations
+	# sweeping past on all three inclined rings.
+	if s.solar_cage(game.region):
+		draw_circle(arc[0],10,INK,false,5,true)
+		draw_circle(arc[0],10,MINT,false,2,true)
 	draw_circle(arc[0],6,INK,true,-1,true)
 	draw_circle(arc[0],4,MINT,true,-1,true)
 	draw_circle(arc[-1],8,INK,true,-1,true)
@@ -465,6 +470,9 @@ func fittings(s, times: Vector2):
 		if next_stall[i]:
 			label(x,y+60,spec[5]+" stalls",14,GOLD,false,142)
 			continue
+		if s.overloaded() and engaged:
+			label(x,y+60,"%.1f N·m available" % s.drum_capacity(region,i+1),13,MINT,false,142)
+			continue
 		var rate := minted[i]/maxf(times[i],0.000001)
 		var rate_text: String = amount(roundf(rate)) if rate>=100 else "%.1f" % rate
 		label(x,y+60,"≈ %s brass/s" % rate_text,14,GOLD,false,142)
@@ -518,6 +526,14 @@ func recovery_guide(line, slot: int):
 		draw_circle(start,11,color,false,width,true)
 		draw_line(tail,tip,color,width,true)
 		draw_polyline(head,color,width,true)
+
+# Use the torque remaining after every other engaged drum. A forecast
+# can include a later stall, so keep the claim specific to breakaway.
+func load_preview(s, region: int, option: int) -> String:
+	var need: float = s.holding(s.jobs[region+3].drag)
+	var capacity: float = s.drum_capacity(region,option)
+	var effect := "Restarts" if capacity>need else "Overloaded"
+	return "%s   •   %.1f N·m available   •   %.1f required" % [effect,capacity,need]
 
 func stall_warning(s, region: int) -> Array:
 	var plan = s.recovery(region)
@@ -934,6 +950,11 @@ func world():
 		if game.region in [1,2] and s.projects[k]==2 and s.jobs.has(k+4) and s.progress(k+4)<s.HAND_LIMIT:
 			if not game.connected_drag and not game.turning_rim and game.over_roof_pinion(mouse):
 				help = "Roof gear unlocks at 25%   •   Turn the outer rim first"
+		if s.solar_cage(game.region) and s.progress(8)>=s.CAGE_STOP-1e-8 and not game.connected_drag:
+			if s.couplings[k]:
+				help = "Ignition   •   The motor is lighting the core"
+			else:
+				help = "Ignition needs power   •   Drag a gear pair to the hub"
 		if game.dial_ready() and not game.connected_drag:
 			var drive := "Clock"
 			var action := "Turn the teal roof"
@@ -959,6 +980,11 @@ func world():
 				action = "Turn the winch"
 				mark = "blue handle"
 				help = "Turn the blue handle clockwise to raise the arches"
+			elif s.solar_cage(game.region):
+				drive = "Sun cage"
+				action = "Turn the cage"
+				mark = "blue spoke"
+				help = "Turn the Sun cage clockwise to 90%   •   Power lights the core"
 			elif game.region==5:
 				drive = "Zodiac"
 				action = "Turn the dial"
@@ -998,6 +1024,8 @@ func world():
 				action += "  ·  %d brass" % price
 			goal = PAIRS[option-1]+"   •   "+action
 			help = tradeoff(option)
+			if s.overloaded() and s.jobs.has(game.region+3) and not (game.releasing and option==s.couplings[game.region-1]):
+				help = load_preview(s,game.region,option)
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"

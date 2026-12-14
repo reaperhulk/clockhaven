@@ -212,6 +212,7 @@ func tick(race_angle: float, state, shafts: Array, turns: Array):
 func sample_builds(state):
 	for region in docks:
 		var count: int = state.projects[region-1]
+		if region==5 and (count==4 or state.solar_cage(5)): outer.sample_sun(state.progress(8))
 		for j in lifts[region].size():
 			var part = lifts[region][j]
 			var building: bool = j == count and state.assembling(region+3)

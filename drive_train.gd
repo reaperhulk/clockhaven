@@ -43,6 +43,8 @@ const TIDE_IDLER := TIDE_CRANK+1
 const TIDE_END := TIDE_IDLER+1
 const PADDLES := TIDE_END+1
 const TIDE_PIN := PADDLES+1
+const SOLAR_SPINDLE := TIDE_PIN+1
+const SOLAR_PAIR := Vector2i(12,24)
 const TIDE_PAIR := Vector2i(12,24)
 const ROOF_TEETH := Vector2i(12,36)
 const ROOF_RATIO := float(ROOF_TEETH.x)/ROOF_TEETH.y
@@ -138,6 +140,7 @@ static func build(fast: bool, slot: int):
 	chain.mesh(TIDE_IDLER,TIDE_PAIR.y,TIDE_PAIR.y)
 	chain.connect_shaft(TIDE_END)
 	chain.mesh(PADDLES,TIDE_PAIR.y,TIDE_PAIR.x)
+	chain.mesh(DRUM,SOLAR_PAIR.x,SOLAR_PAIR.y)
 	return chain
 
 static func idler_teeth(site: int) -> int:

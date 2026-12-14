@@ -95,7 +95,7 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and holds Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-The direct route takes 16:50 on motor power, 14:34 with hand fitting and 13:36 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+The direct route takes 16:50 on motor power, 14:24 with hand fitting and 13:28 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -121,7 +121,9 @@ On this route the player can afford the first three Cloudspire projects as soon 
 
 At 40% the Viaduct winch seats on the exposed socket. Its 32-tooth wheel drives a 12-tooth shaft and a 64-tooth winch. Turning the handle back-drives two drum radians per radian until the clutch returns at 60%. With the same two-second reaction delay the direct route’s Viaduct gap fell from 28.25 to 12 seconds. The next dial gap increased from 15.25 to 16.75 seconds because funding starts from a different balance.
 
-The longest gap with hand fitting is 30 seconds at the Eternal Sun. Check whether players find that interval satisfying to watch and whether they understand when they can take the next stroke.
+The blue spoke lets players back-drive the seated cage from 75% to 90%. At one radian per second, that stroke saves about ten seconds on the direct route. The last 10% needs motor torque. An overloaded drive leaves the core partially lit until shaft travel resumes.
+
+The longest gap with hand fitting is still 30 seconds at the Eternal Sun, including the wait for funding before the second hand stroke. Check whether players find that interval satisfying to watch and whether they understand when they can take the next stroke.
 
 ## When should the second district start?
 
