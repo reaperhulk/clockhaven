@@ -1365,7 +1365,6 @@ func prepare_workshops(lead: float):
 
 func build_jack(root: Node3D, h: float):
 	var yoke := group(root,UP*(h+1.49))
-	yoke.set_meta("jack",true)
 	var base := joint(yoke,Vector3.ZERO)
 	var offset := ring_point(JACK_AXIS,20*WORKS_PITCH)
 	box(base,UP*0.045,Vector3(0.32,0.12,1.40),BRONZE).rotation.y = JACK_AXIS
@@ -1410,7 +1409,10 @@ func build_jack(root: Node3D, h: float):
 			drum(ship,Vector3(x,-1.22,side*0.347),0.093,0.010,DARK,-1,16).rotation.x = PI/2
 			drum(ship,Vector3(x,-1.22,side*0.3585),0.064,0.013,LIT,-1,12).rotation.x = PI/2
 	Batch.bake(ship)
-	mount_casting(ship,envelope_mesh)
+	# Expand vertically from the tips of the four suspension posts.
+	var silk := group(ship,UP*-0.834)
+	yoke.set_meta("jack",silk)
+	mount_casting(group(silk,UP*0.834),envelope_mesh)
 
 func drive_jack(state):
 	if not is_instance_valid(ship): return

@@ -9,6 +9,7 @@ var strokes := []
 var slides := []
 var anchored := []
 var retracting := []
+var silk: Node3D
 
 # Each extent is in local coordinates. A drum telescopes vertically,
 # a shaft extends along its axis, and a rotor unfolds in its own plane.
@@ -28,6 +29,8 @@ func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, inst
 	parts.append([node,node.position,node.rotation.y,start,end,drop,twist,node.scale,installed])
 
 func sample(travel: float):
+	# The folded envelope rides up with the cabin before taking air.
+	if silk: silk.scale.y = lerpf(0.10,1.0,smoothstep(0.78,0.92,travel))
 	for step in strokes:
 		var node: Node3D = step[0]
 		var t := clampf(inverse_lerp(step[1],step[2],travel),0,1) if step[6] else smoothstep(step[1],step[2],travel)
@@ -83,8 +86,6 @@ func workshop_part(node: Node3D):
 		stroke(node,0.54,0.72,Vector3(1,1,0))
 	elif node.has_meta("chimney"):
 		stroke(node,0.78,0.98,Vector3(1,0,1))
-	elif node.has_meta("jack"):
-		stroke(node,0.84,1.0,Vector3.ZERO)
 	elif node.has_meta("cap"):
 		stroke(node,0.84,0.95,Vector3.ZERO)
 	elif node.has_meta("foot"):
@@ -97,10 +98,12 @@ func workshop_part(node: Node3D):
 		stroke(node,0.74,0.90,Vector3.ZERO)
 
 func workshop(root: Node3D, upgrade: bool):
+	var launch: Node3D
 	for node in root.get_children():
 		if node.has_meta("mill") or node.name=="Plinth": continue
 		if not upgrade:
-			workshop_part(node)
+			if node.has_meta("jack"): launch = node
+			else: workshop_part(node)
 		# Installed walls extend from their feet, the windows travel
 		# half a level, and the complete roof rides the same cam.
 		elif node.has_meta("rise"):
@@ -111,3 +114,11 @@ func workshop(root: Node3D, upgrade: bool):
 			add(node,0,1,0.08,0,true)
 		elif node.position.y>=1.4 and not node.has_meta("joint"):
 			add(node,0,1,0.16,0,true)
+	if launch:
+		# Seat all three eaves before the jack opens. Reserve the last
+		# part of the stroke for inflation and a view of the filled hull.
+		for step in strokes:
+			step[1] *= 0.80
+			step[2] *= 0.80
+		stroke(launch,0.67,0.81,Vector3.ZERO)
+		silk = launch.get_meta("jack")

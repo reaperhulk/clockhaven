@@ -344,6 +344,38 @@ func lift_nut(level: int):
 	game._process(30)
 	assert(s.levels[2]==level+1)
 
+func first_launch():
+	var s = game.state
+	var city = game.island
+	s.levels = [3,2,0,0]
+	s.projects[0] = 3
+	s.engage(2,s.WORK[2])
+	city.populate(s)
+	var silk: Node3D = city.rising[2].silk
+	var previous := 0.0
+	var filled := 0
+	for i in range(750,1000):
+		s.jobs[2].left = s.jobs[2].angle*(1-i*0.001)
+		city.sample_builds(s)
+		if not city.ship.is_visible_in_tree(): continue
+		var height := silk.global_basis.y.length()
+		assert(height>=previous-0.00001 and height-previous<0.02)
+		assert(silk.position.is_equal_approx(Vector3.DOWN*0.834))
+		if i==890:
+			var halfway := silk.global_transform
+			city.populate(s)
+			silk = city.rising[2].silk
+			assert(halfway.is_equal_approx(silk.global_transform))
+		previous = height
+		if is_equal_approx(height,1.0): filled += 1
+	assert(filled>=55)
+	var pose := silk.global_transform
+	s.jobs.erase(2)
+	s.levels[2] = 1
+	city.sample_builds(s)
+	assert(pose.is_equal_approx(silk.global_transform))
+	check_lift(0)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -354,6 +386,7 @@ func run():
 	var s = game.state
 	s.muted = true
 	var city = game.island
+	first_launch()
 	var sleeves: Array = city.mast_meshes.duplicate()
 	var nut: Array = city.jack_castings.duplicate()
 	var balloon: Mesh = city.envelope_mesh
