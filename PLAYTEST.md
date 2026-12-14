@@ -1,8 +1,8 @@
-# Clockhaven 0.13.7 playtest
+# Clockhaven 0.13.8 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
-**Before the first wind**, zoom out. How large does the kingdom feel? Can you find your starting gear and tell which parts are asleep?
+**Before the first wind**, zoom out. Can you find your next objective and tell which parts are asleep? Open the map again during the first Sunwheel lift. Does the street color track the progress shown above it?
 
 **Try a short stroke.** Grab the handle, turn halfway to the gold dot and release. Reverse slightly and resume clockwise. Can you see when the ratchet catches and when the next two brass will arrive?
 
@@ -104,7 +104,7 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 
 5. **Take over a paid lift.** While the terraces rise, turn the turquoise ring around the bridge hub clockwise. Could you boost the lift without changing gears? What happened when you reversed direction? Before the roof spires reach 25%, drag the engaged gear back to the hub. Turn the rim clockwise, then reconnect the other pair. Could you tell which gears were moving and when you reached the hand stop?
 6. **Build the windmill.** Fit the rim before you can afford the tower. When the hand lift stops, how long until power takes over? Shift the main drive with **X**. What changed? Pull the unused gear pair to the hub and hold it there. What do you gain and give up if you release it? Move away and release. Did the current lift keep running? When does the load change? What tipped you off? Drag the engaged gear onto the other pair and hold it there. Which shaft is driving the lift? Release and watch the two clutches. Did you choose the shorter time or the higher brass yield? What were you saving for? Does the change in speed match what you expected? Pull the gear back to the hub, then reconnect. What else in the kingdom reacted?
-7. **Before the first wind**, zoom out. How large does the kingdom feel? Can you find your starting gear and tell which parts are asleep?
+7. **Before the first wind**, zoom out. Can you find your next objective and tell which parts are asleep? Open the map again during the first Sunwheel lift. Does the street color track the progress shown above it?
 
 **Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
 

@@ -74,7 +74,9 @@ func build(map):
 		for j in docks.lifts[i].size():
 			sources[docks.lifts[i][j][0]] = "lift%d-%d"%[i,j]
 	for i in 4: sources[replica.sites[i]] = "site%d"%i
-	sources[replica.citadel] = "site3"
+	# The tower rises with the Skyport. Only the sky lanes wait
+	# for the Great Bell to engage.
+	sources[replica.citadel] = "site2"
 	sources[replica.village] = "site1"
 	sources[docks.sky_lanes] = "site3"
 	collect(replica,"plate")
@@ -83,14 +85,15 @@ func build(map):
 
 func sync(s):
 	if groups.is_empty(): return
-	groups.plate.visible = not s.levels[0]
+	groups.plate.visible = not s.levels[0] and not s.jobs.has(0)
 	for i in 4:
-		groups["site%d"%i].visible = not s.levels[i]
+		groups["site%d"%i].visible = not s.levels[i] and not s.jobs.has(i)
 	for i in range(1,6):
 		groups["bridge%d"%i].visible = not s.region_open(i)
+		var live: int = s.projects[i-1]+int(s.assembling(i+3))
 		for j in s.PROJECTS[i-1].size():
 			var key := "lift%d-%d"%[i,j]
-			if groups.has(key): groups[key].visible = s.projects[i-1]<=j
+			if groups.has(key): groups[key].visible = live<=j
 	for i in s.north.size():
 		# Once the drive moves, only the live model owns this stage.
 		var stage: int = s.north[i]+int(N.fraction(s,i)>0)

@@ -5,7 +5,7 @@ const District = preload("res://archipelago.gd")
 const Batch = preload("res://batch.gd")
 const CACHE = "res://streets.scn"
 const Metal = preload("res://metalwork.gd")
-var reaches := []
+var progress := []
 var meters := [-1.0,-1.0,-1.0]
 const BANKS = [0,11,12]
 func display(index: int, value: float):
@@ -20,23 +20,23 @@ func sync(s):
 	display(1,N.bonus(s,1)*0.25)
 	display(2,N.bonus(s,2)*0.25)
 	for i in get_child_count():
-		var distance := -2.0
+		# The first lift engages the entire court. Later lifts add their
+		# own machinery. A planned but untouched drum has no travel.
+		var fraction := 0.0
 		if i==0:
-			if s.levels[0]>0: distance = 12
+			if s.levels[0]: fraction = 1.0
+			elif s.jobs.has(0): fraction = s.progress(0)
 		elif i<6:
-			if s.region_open(i): distance = 2.0+10.0*s.projects[i-1]/s.PROJECTS[i-1].size()
+			if s.projects[i-1]: fraction = 1.0
+			elif s.assembling(i+3): fraction = s.progress(i+3)
 		else:
 			var k := i-6
-			var turns: float = s.north[k]+N.fraction(s,k)
-			distance = lerpf(-2,12,minf(turns,1.0))
-		if i==reaches.size(): reaches.append(-100.0)
-		if reaches[i]==distance: continue
-		reaches[i] = distance
+			fraction = 1.0 if s.north[k] else N.fraction(s,k)
+		if i==progress.size(): progress.append(-1.0)
+		if progress[i]==fraction: continue
+		progress[i] = fraction
 		for part in get_child(i).get_children():
-			if i>=6:
-				part.material_override.set_shader_parameter("link_progress",(distance+2.0)/14.0)
-			else:
-				part.material_override.set_shader_parameter("reach",distance)
+			part.material_override.set_shader_parameter("link_progress",fraction)
 
 # Cut one continuous city into service courts. Each bisector belongs to
 # two neighborhoods. Their setbacks leave narrow service channels.
@@ -207,7 +207,6 @@ func build(city):
 		for part in ward.get_children():
 			var finish := ShaderMaterial.new()
 			finish.shader = preload("res://streets.gdshader")
-			finish.set_shader_parameter("origin",anchors[ward.get_index()])
 			finish.set_shader_parameter("bank",BANKS.find(ward.get_index()))
 			finish.set_shader_parameter("lantern",part.material_override is StandardMaterial3D)
 			part.material_override = finish

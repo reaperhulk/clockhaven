@@ -30,7 +30,9 @@ The bridge survey casts a ray down each axle to check the street below its suppo
 
 ## Restoring a district
 
-Unfunded parts use the baked gray model. After the first powered movement, the current stage switches to its full-size live assembly. Color fades in across every part of that assembly at once. The street follows the gear train, the workshop follows the tower, and a cable terminal follows its beacon. The fade depends on the fraction of shaft travel completed, so a stall holds the current color and loading a save restores it. Completion removes the overlay. The gear train, tower and beacon engage in separate operations.
+In Clockhaven, the first Gearmill powers the central street. The first lift in each district restores the entire surrounding street in proportion to its shaft travel. Turning the drum by hand counts, even before payment. Opening the clutch holds the color. Later lifts add machinery to the restored street. Each live lift replaces its gray preview as assembly starts.
+
+In Northreach, unfunded parts use the baked gray model. After the first powered movement, the current stage switches to its full-size live assembly. Color fades in across every part of that assembly at once. The street follows the gear train, the workshop follows the tower, and a cable terminal follows its beacon. The fade depends on the fraction of shaft travel completed, so a stall holds the current color and loading a save restores it. Completion removes the overlay. The gear train, tower and beacon engage in separate operations.
 
 ## Die timing
 

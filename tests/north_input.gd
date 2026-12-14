@@ -61,6 +61,51 @@ func pull(a: Vector2,b: Vector2):
 		game._input(p)
 	click(b,false)
 
+func check_ward(s, ward: int, expected: float):
+	game.streets.sync(s)
+	map.dormant.sync(s)
+	assert(is_equal_approx(game.streets.progress[ward],expected))
+	for part in game.streets.get_child(ward).get_children():
+		assert(is_equal_approx(part.material_override.get_shader_parameter("link_progress"),expected))
+
+func check_kingdom():
+	var s = preload("res://kingdom.gd").new()
+	var layers = map.dormant.groups
+	for i in 6: s.wind()
+	assert(s.buy(0))
+	s.advance(1.0)
+	assert(s.progress(0)>0 and s.progress(0)<1)
+	check_ward(s,0,s.progress(0))
+	assert(not layers.plate.visible and not layers.site0.visible)
+	s.advance(100)
+	check_ward(s,0,1.0)
+	s.levels = [3,2,3,1]
+	s.brass = 1000000
+	for region in range(1,6):
+		var id := region+3
+		assert(s.stage(region,1))
+		check_ward(s,region,0.0)
+		assert(not layers["bridge%d"%region].visible)
+		assert(s.turn_rim(region,s.hand_stop(region)*0.5)>0)
+		check_ward(s,region,0.125)
+		s.cancel_order()
+		check_ward(s,region,0.125)
+		for j in s.PROJECTS[region-1].size():
+			assert(s.invest(region,j))
+			assert(s.uncouple(region))
+			s.advance(2.0)
+			check_ward(s,region,0.125 if j==0 else 1.0)
+			for k in s.PROJECTS[region-1].size():
+				var key := "lift%d-%d"%[region,k]
+				if layers.has(key): assert(layers[key].visible==(k>j))
+			assert(s.fit(region,1))
+			s.advance(200)
+			assert(not s.jobs.has(id))
+			check_ward(s,region,1.0)
+	game.streets.sync(game.state)
+	map.dormant.sync(game.state)
+	print("Kingdom | 18 lifts, partial funding, clutch stops and street color")
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -74,9 +119,10 @@ func run():
 	settle()
 	assert(map.visible)
 	assert(map.dormant.groups.plate.visible)
-	for reach in game.streets.reaches: assert(reach<0)
+	for fraction in game.streets.progress: assert(fraction==0)
 	for layer in map.dormant.groups.values():
 		assert(layer.visible and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check_kingdom()
 	await capture("sleep")
 	key(KEY_F1)
 	assert(game.controls_open)
@@ -112,11 +158,11 @@ func run():
 				key(KEY_X)
 				game._process(15)
 				var angle: float = s.shafts[4]
-				var light: float = game.streets.reaches[6]
+				var light: float = game.streets.progress[6]
 				var shade: float = map.restoration.finish.get_shader_parameter("progress")
 				game._process(4)
 				assert(s.shafts[4]==angle and s.north_left>0)
-				assert(game.streets.reaches[6]==light)
+				assert(game.streets.progress[6]==light)
 				assert(map.restoration.finish.get_shader_parameter("progress")==shade)
 				await capture("stall")
 				key(KEY_X)
@@ -210,7 +256,7 @@ func run():
 	await capture("crown")
 	survey()
 	assert(s.north.count(3)==10)
-	for reach in game.streets.reaches: assert(reach>=12)
+	for fraction in game.streets.progress: assert(fraction==1)
 	for layer in map.dormant.groups.values(): assert(not layer.visible)
 	print("PASS: polar drive | ",contacts," contacts, peak phase error ",worst," rad, ",seconds," active and funding seconds (excludes deliberate stall)")
 	quit()

@@ -563,8 +563,31 @@ func overlay(h):
 			h.cog(pointer,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
-	h.label(268,49,"CHAPTER  II" if open or detail else "NORTHREACH",14,h.GOLD)
-	h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
+	if open or detail:
+		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
+		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
+	else:
+		var completed := 0
+		for district in range(1,6):
+			if s.complete(district): completed += 1
+		h.label(268,49,"CHAPTER  I",14,h.GOLD)
+		h.label(268,71,"%d / 5 districts"%completed,15,h.FAINT)
+		var lines := PackedStringArray()
+		for id in s.jobs:
+			var paused: bool = id>=4 and not s.couplings[id-4]
+			lines.append(h.job_status(id)+("   Paused" if paused else ""))
+		if lines.is_empty():
+			h.label(578,47,"NEXT",13,h.GOLD,false,306)
+			var next: String = s.next_goal()
+			if s.starting() and not s.accepts_wind(): next = "Fit the Gearmill"
+			h.label(578,70,next,15,h.WHITE,false,306)
+		elif lines.size()==1:
+			h.label(578,47,lines[0],16,h.WHITE,false,306)
+			h.draw_rect(Rect2(624,63,214,5),h.EDGE)
+			h.draw_rect(Rect2(624,63,214*s.progress(s.jobs.keys()[0]),5),h.MINT)
+		else:
+			h.label(578,48,lines[0],15,h.WHITE,false,306)
+			h.label(578,70,lines[1] if lines.size()==2 else "%d other lifts"%(lines.size()-1),15,h.FAINT,false,306)
 	h.label(435,49,h.amount(s.brass)+" brass",19,h.GOLD,true)
 	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
