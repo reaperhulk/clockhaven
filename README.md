@@ -235,7 +235,27 @@ Replay that recording with `godot --headless -s tests/starter_motion.gd -- /tmp/
 
 Run `godot --headless -s tests/feed_fit.gd` for eight Brassworks and Skyport drops. The test checks for capture by neighboring roofs, alignment on release and clearance through the journal, moving rim and closing workshop cover.
 
+To compare two imported project directories on the same display, install Pillow and run the following from the newer checkout. Choose a fresh output directory.
+
+```sh
+python3 tools/paired_render.py ../previous-clockhaven . /tmp/clockhaven-pair --exact
+```
+
+The tool launches the older version, the newer version twice, then the older version again. It checks renderer, resolution, VSync and sample counts, saves screenshots and frame traces, and reports timing differences alongside the change between the two baseline runs. A timing change smaller than the baseline variation needs further measurements. Omit `--exact` for deliberate visual changes. Repeated baseline images must still match.
+
+The casting test also isolates a Bell dial and checks the front, edge, oblique rear and back against the original solid rings. The plate and concentric brass bands enclose the ivory chapter ring. Only its exposed surface and the exposed faces of the minute marks need to render.
+
 Run `godot --headless --fixed-fps 60 -s tests/labels.gd` to orbit three workshop layouts at nine elevations in both directions. Repeat at 30 and 120 fps to check price movement, stationary labels, pointer targets and clearance around the selector, crank and loose gear.
+
+To compare two imported project directories on the same display, install Pillow and run the following from the newer checkout. Choose a fresh output directory.
+
+```sh
+python3 tools/paired_render.py ../previous-clockhaven . /tmp/clockhaven-pair --exact
+```
+
+The tool launches the older version, the newer version twice, then the older version again. It checks renderer, resolution, VSync and sample counts, saves screenshots and frame traces, and reports timing differences alongside the change between the two baseline runs. A timing change smaller than the baseline variation needs further measurements. Omit `--exact` for deliberate visual changes. Repeated baseline images must still match.
+
+The casting test also isolates a Bell dial and checks the front, edge, oblique rear and back against the original solid rings. The plate and concentric brass bands enclose the ivory chapter ring. Only its exposed surface and the exposed faces of the minute marks need to render.
 
 Run `godot --headless --fixed-fps 60 -s tests/placement.gd` to verify 54 reward estimates and carry gears to four workshop sites across 96 camera poses. Run `godot --headless -s tests/windlass.gd` to check the Windmill collar, clearance, reversal and powered sail handoff. Use `WINDLASS_FILM=/tmp/windlass godot --fixed-fps 30 --audio-driver Dummy -s tests/windlass.gd` for a frame sequence.
 
@@ -384,6 +404,16 @@ To compare rendering on the same Linux host, run the following with a graphical 
 ```sh
 XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/render.gd
 ```
+
+To compare two imported project directories on the same display, install Pillow and run the following from the newer checkout. Choose a fresh output directory.
+
+```sh
+python3 tools/paired_render.py ../previous-clockhaven . /tmp/clockhaven-pair --exact
+```
+
+The tool launches the older version, the newer version twice, then the older version again. It checks renderer, resolution, VSync and sample counts, saves screenshots and frame traces, and reports timing differences alongside the change between the two baseline runs. A timing change smaller than the baseline variation needs further measurements. Omit `--exact` for deliberate visual changes. Repeated baseline images must still match.
+
+The casting test also isolates a Bell dial and checks the front, edge, oblique rear and back against the original solid rings. The plate and concentric brass bands enclose the ivory chapter ring. Only its exposed surface and the exposed faces of the minute marks need to render.
 
 Run `godot --headless --fixed-fps 120 --script tests/update_cost.gd` to isolate the gameplay update on the same three scenes. Each scene runs 100 warmup ticks and 600 timed ticks at 120 Hz with audio muted. Set `CAPTURE_DIR` to an existing directory for raw microseconds in `updates_us.json`. These timings exclude rendering, HUD drawing and engine work outside the callback.
 

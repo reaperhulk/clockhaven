@@ -54,13 +54,16 @@ func cap(a: Vector3,b: Vector3,c: Vector3,d: Vector3,normal: Vector3,color: Colo
 # Omit only faces fully buried in a mating solid.
 const SEATED := 1
 const SHAFT := 2
+# A flush inlay between solid borders exposes only its front.
+const OUTER_WALL := 4
+const INLAY := SEATED | SHAFT | OUTER_WALL
 
 func strip(p: Vector3, q: Vector3, inner: float, y: float, h: float, color: Color, buried := 0):
 	var a := p.normalized()*inner
 	var b := q.normalized()*inner
 	var top := Vector3.UP*(y+h*0.5)
 	var low := Vector3.UP*(y-h*0.5)
-	quad(p+top,q+top,q+low,p+low,color.darkened(0.18))
+	if not (buried & OUTER_WALL): quad(p+top,q+top,q+low,p+low,color.darkened(0.18))
 	if inner>0 and a.is_equal_approx(b):
 		# The root and base of an involute may share an angle. Only
 		# the outside wall has area on that radial step.
@@ -240,14 +243,14 @@ func tooth_cap(face: PackedVector3Array, offset: Vector3, color: Color, seam := 
 		indices.append(i+1-step)
 	return -1 if full_castings else vertices.size()-1
 
-func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0, recessed := false, seated_tip := false):
+func bar(angle: float, start: float, end: float, width: float, y: float, h: float, color: Color, skew := 0.0, recessed := false, seated_tip := false, seated_base := false):
 	var side := radial(angle+PI/2,width/2)
 	var a := radial(angle,start)+Vector3.UP*(y+h/2)
 	var b := radial(angle,end)+Vector3.UP*(y+h/2)+radial(angle+PI/2,skew)
 	var v := Vector3.UP*h
 	var corners := [a-side,a+side,b+side,b-side]
 	quad(corners[0],corners[1],corners[2],corners[3],color)
-	if not horizontal: quad(corners[3]-v,corners[2]-v,corners[1]-v,corners[0]-v,color)
+	if not horizontal and (not seated_base or full_castings): quad(corners[3]-v,corners[2]-v,corners[1]-v,corners[0]-v,color)
 	for i in range(1 if recessed else 0,4):
 		if i==2 and seated_tip and not full_castings: continue
 		var p: Vector3 = corners[i]

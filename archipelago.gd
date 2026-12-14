@@ -230,7 +230,9 @@ func sample_builds(state):
 				part[1].sample(state.progress(region+3))
 			elif j < count and part[1]:
 				part[1].sample(1.0)
-				Batch.bake_upright(part[0],city.metal if j==1 and region in [1,2,4] else null)
+				# Terrace roofs share the painted batch with their pendants.
+				var combine: bool = (j<=1 and region in [1,2]) or (j==1 and region==4)
+				Batch.bake_upright(part[0],city.metal if combine else null)
 				part[1] = null
 		var socket = docks[region].get_node("Socket")
 		# Meridian leaves the drive exposed beneath the viaduct.

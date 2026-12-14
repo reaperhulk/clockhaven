@@ -881,13 +881,18 @@ func tower(pos):
 		dial.rotation.x = PI/2
 		drum(dial,Vector3.ZERO,1.15,0.18,DARK,-1,48)
 		var bezel := Metalwork.new()
-		bezel.ring(1.03,1.14,0.1,0.11,BRASS)
-		bezel.ring(0.98,1.04,0.16,0.05,COPPER)
-		bezel.ring(0.68,0.98,0.13,0.06,Color("ffe2a5"))
-		bezel.ring(0.64,0.7,(ClockFace.LIP_BASE+ClockFace.LIP_TOP)/2,ClockFace.LIP_TOP-ClockFace.LIP_BASE,EDGE)
+		# The plate extends out to 1.15 and up to 0.09. It covers
+		# the backs of the outer band and the inner lip. The two
+		# bands seal the ivory chapter ring and its ticks from behind.
+		var seated := 0 if Metalwork.full_castings else Metalwork.SEATED
+		bezel.ring(1.03,1.14,0.1,0.11,BRASS,64,seated)
+		bezel.ring(0.98,1.04,0.16,0.05,COPPER,64,seated)
+		var ivory := 0 if Metalwork.full_castings else Metalwork.INLAY
+		bezel.ring(0.68,0.98,0.13,0.06,Color("ffe2a5"),64,ivory)
+		bezel.ring(0.64,0.7,(ClockFace.LIP_BASE+ClockFace.LIP_TOP)/2,ClockFace.LIP_TOP-ClockFace.LIP_BASE,EDGE,64,seated)
 		for j in 60:
 			var a := TAU*j/60
-			bezel.bar(a,0.74 if j%5==0 else 0.88,0.96,0.071 if j%5==0 else 0.025,0.18,0.04,INK)
+			bezel.bar(a,0.74 if j%5==0 else 0.88,0.96,0.071 if j%5==0 else 0.025,0.18,0.04,INK,0,false,false,true)
 			if j%2 == 0:
 				bezel.bar(a,1.07,1.18,0.088,0.19,0.07,EDGE)
 		bezel.attach(dial,metal)

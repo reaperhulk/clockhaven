@@ -163,6 +163,22 @@ func gallery():
 		game.pitch = 0.52
 		game.zoom = 3.6
 		await shot("roof-%d"%id)
+	# Isolate a single face so the adjacent dial and tower cannot
+	# hide a gap between the backing plate and the chapter ring.
+	var face: Node3D = game.island.faces[0]
+	for part in game.island.find_children("*","GeometryInstance3D",true,false):
+		if not face.is_ancestor_of(part): part.hide()
+	game.focus = game.island.clocks[0].dial.global_position
+	game.pitch = 0.28
+	game.zoom = 3.2
+	game.yaw = 0
+	await shot("chapter")
+	game.yaw = 1.52
+	await shot("chapter-edge")
+	game.yaw = 1.73
+	await shot("chapter-rear")
+	game.yaw = PI
+	await shot("chapter-back")
 	game.free()
 
 func run():
