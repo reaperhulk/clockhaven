@@ -1,6 +1,8 @@
-# Clockhaven 0.11.48 playtest
+# Clockhaven 0.11.49 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Overtake the shaft.** On the second Gearmill, wait for the motor to start. Turn the copper roof gear slowly, then speed up until the arrow turns gold. Can you tell when your hand starts adding work? Does the motor take over smoothly at 50%?
 
 **Plan a lift.** Fit Reduction on an unfunded district project and turn the rim to 25%. Compare **Power in** with the finish times on the gears. Try the other pair and press **X**. Which combination finishes first? Can you tell whether either pair will stall before you spend the brass?
 

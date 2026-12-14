@@ -43,6 +43,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var rested := 0.0
 		var hand := 0.0
 		var pull := 0.0
+		var roof := 0.0
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
@@ -50,6 +51,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			# Give the player one second to react. Finish a hand stroke
 			# before touching the clutch, and spend this tick on the shift.
 			var shifting := false
+			var pushing := false
 			if now>=shift_due and s.couplings[id-4] and not continuing:
 				shift_due = INF
 				var options = s.compare_pairs(region).paths[0]
@@ -96,6 +98,10 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.seat(id,DT*2)
 					active = true
 					continuing = true
+				elif policy!="No roof" and s.can_push_roof(id) and now>=funded+1:
+					pushing = true
+					active = true
+					continuing = true
 				elif policy=="Wind every 6s" and now>=spring and s.wind():
 					active = true
 					spring = now+6
@@ -106,7 +112,19 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			var paddle_before := s.paddle_remaining()
 			var gate := s.gate_remaining()
 			var lift := s.raising_bell()
-			s.advance(DT)
+			if pushing:
+				# Follow the projected 60 Hz grip. Only the lead over motor
+				# travel advances the roof, up to its half-height stop.
+				for sample in 15:
+					var target: float = s.jobs[id].angle-s.jobs[id].left+4.5/60.0
+					s.advance(1.0/60)
+					var lead := s.push_roof(id,target)
+					roof += lead
+					hand += lead
+				continuing = s.can_push_roof(id)
+				last = now+DT
+			else:
+				s.advance(DT)
 			now += DT
 			if gears!="Hold" and phase==0 and s.phase_index(id)==1:
 				shift_due = now+1
@@ -117,7 +135,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,gears,int(shifted)])
+		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,gears,int(shifted)])
 	assert(s.complete(5))
 	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 
@@ -127,13 +145,13 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Gearing","Shifted"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","Gearing","Shifted"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
-			for policy in ["Automatic","Hand only","Wind every 6s"]:
+			for policy in ["Automatic","No roof","Hand only","Wind every 6s"]:
 				replay(Start.DIRECT,"Direct",policy,delay,gears)
 				replay(Start.TRADE,"Trade",policy,delay,gears)
 				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 81 timed routes through the Eternal Sun")
+	print("PASS: 108 timed routes through the Eternal Sun")
 	quit()

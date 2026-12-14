@@ -225,6 +225,11 @@ var roof_budget := 0.0
 var roof_idle := 0.0
 var roof_pushed := false
 var roof_pointer := Vector2.ZERO
+# Display the accepted forward stroke separately from actual lead.
+var roof_motion := 0.0
+var roof_interval := 0.0
+var roof_rate := 0.0
+var roof_help_time := 0.0
 const ROOF_HAND_SPEED := 6.0
 const ROOF_SAMPLE_WINDOW := 1.0/15
 var turning_rim := 0
@@ -573,6 +578,10 @@ func roof_at(p: Vector2) -> int:
 func grip_roof(id: int, p: Vector2):
 	seating = id
 	pushing_roof = true
+	roof_motion = 0
+	roof_interval = 0
+	roof_rate = 0
+	roof_help_time = 0
 	roof_idle = 0.0
 	roof_pushed = false
 	roof_target = state.jobs[id].angle-state.jobs[id].left
@@ -584,6 +593,14 @@ func sample_roof_input(delta: float):
 	# All mouse events delivered in one frame use the same starting
 	# angle. Catch up to the motor just once, after the full stroke.
 	if pushing_roof:
+		# Average over multiple pointer packets so a 30 Hz mouse on a
+		# 120 Hz display doesn't alternate between zero and fourfold RPM.
+		roof_interval += delta
+		if roof_interval>=0.1-1e-8:
+			roof_rate = minf(ROOF_HAND_SPEED,roof_motion/roof_interval)
+			roof_motion = 0
+			roof_interval = 0
+		roof_help_time = maxf(0,roof_help_time-delta)
 		var job: Dictionary = state.jobs[seating]
 		if roof_pushed:
 			roof_target = job.angle-job.left
@@ -621,9 +638,11 @@ func seat_motion(p: Vector2):
 		roof_pushed = true
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
+		roof_motion += step
 		roof_target += step
 		var advance: float = state.push_roof(seating,roof_target)
 		if advance>0:
+			roof_help_time = 0.12
 			hud.timer = 0
 			hud.quote_age = INF
 			island.drive_roofs(state)

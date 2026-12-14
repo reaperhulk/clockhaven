@@ -46,6 +46,8 @@ func stroke(level: int, hz: int, stride: int):
 		var offsets: Array = s.mill_offsets if site==0 else s.works_offsets
 		for k in level-1: assert(old[k]==offsets[k])
 	assert(lead()>start+s.output_angle-shaft+1.0)
+	assert(game.roof_help_time>0)
+	assert(absf(game.roof_rate-5.0)<0.45)
 	var held := lead()
 	move(grip(2.1))
 	move(grip(2.45))
@@ -143,6 +145,8 @@ func check_funding():
 		game._process(1.0/60)
 		move(grip(i*0.002))
 		assert(s.roof_share(site)==hand and absf(lead()-s.output_angle-phase)<0.00001)
+		assert(game.roof_help_time==0)
+	assert(absf(game.roof_rate-0.12)<0.01)
 	button(grip(0.06),false)
 
 # Replay a 600 ms drag with frame lengths in 120 Hz ticks. Split the
@@ -201,6 +205,53 @@ func record():
 			assert(frame.save_jpg(output.path_join("%03d.jpg"%(i+90*id)),0.987)==OK)
 	print("PASS: 180 powered roof frames")
 
+# Starting from zero brass, use the same delays as the direct pacing
+# scenario. These are actual pickups, including a return from Sunwheel.
+func opening():
+	var s = game.state
+	s.muted = true
+	var time := 0.0
+	for i in 6:
+		press(Vector3(0,0.24,4.34),"wind")
+		game._process(1)
+		time += 1
+	var prior := -1
+	for id in [0,0,1,0,1]:
+		site = id
+		var delay := 2 if prior==id else 4
+		prior = id
+		game._process(delay)
+		time += delay
+		if game.region: game.act("home")
+		var placed := time
+		drag(game.bench_source(),game.mount_point(id))
+		assert(s.planned_job()==id or s.jobs.has(id))
+		var funded := time if s.jobs.has(id) else -1.0
+		var held := false
+		var angle := 0.0
+		var assisted := false
+		while s.jobs.has(id) or s.planned_job()==id:
+			if s.jobs.has(id) and funded<0: funded = time
+			var active: bool = time>=placed+0.9999 and s.can_seat(id)
+			if funded>=0 and time>=funded+0.9999: active = s.can_push_roof(id)
+			if active!=held:
+				if active: angle = 0
+				button(grip(angle),active)
+				held = active
+				if active: assert(game.seating==id)
+			var dt := 1.0/60 if held else 1.0/15
+			game._process(dt)
+			time += dt
+			if held:
+				angle += dt*(4.5 if game.pushing_roof else 2.0)
+				move(grip(angle))
+				if game.pushing_roof and game.roof_help_time>0: assisted = true
+			assert(time<120)
+		assert(assisted==(s.levels[id]>1))
+	print("Opening with powered roofs | five purchases in %.3f s" % time)
+	assert(absf(time-87.5)<1.0)
+	game.act("home")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -210,6 +261,7 @@ func run():
 		await record()
 		quit()
 		return
+	opening()
 	for id in 2:
 		site = id
 		check_packets()

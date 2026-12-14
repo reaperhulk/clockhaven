@@ -23,10 +23,10 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 </style><main>
 <header>CLOCKHAVEN &nbsp; / &nbsp; VERSION &nbsp; / &nbsp; SIMULATION</header>
 <h1>Where does the first era slow down?</h1>
-<p>Compare 81 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Each comparison changes only the rule for shifting gears.</p>
+<p>Compare 108 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, then compare hand fitting, roof assists and gear changes.</p>
 <section class=controls>
 <label>Route<select id=route><option>Direct</option><option>Trade</option><option>Early mill</option></select></label>
-<label>Assistance<select id=policy><option value=Automatic>Motor only</option><option selected value="Hand only">Hand fitting</option><option value="Wind every 6s">Fit and wind</option></select></label>
+<label>Assistance<select id=policy><option value=Automatic>Motor only</option><option value="No roof">Fit without roof assists</option><option selected value="Hand only">Fit and assist roofs</option><option value="Wind every 6s">Fit, assist and wind</option></select></label>
 <label>Placement delay<select id=delay><option value=1>1 second</option><option selected value=2>2 seconds</option><option value=4>4 seconds</option></select></label>
 <label>Gearing<select id=gears><option value=Hold>Hold Reduction</option><option selected value=Lift>Shorten the lift</option><option value=Next>Protect next purchase</option></select></label>
 </section>
@@ -37,7 +37,7 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 <table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
 <aside><h2>How to read these runs</h2>
 <p>All runs start from zero with six winding clicks over six seconds. Each project finishes before the next placement. Placement time doubles on a site change, including the first purchase. The finish column includes these pauses. The duration bars start at placement.</p>
-<p>Hand fitting starts one second after planning when possible. The player turns a shaft or rim at two radians per second until funding or the hand stop, then returns one second into the Observatory dome, Tidal wheel and Sun core stages. When the mechanism allows, the player turns the Windmill collar, Observatory roof, fleet mast or zodiac dial at one radian per second. The Windmill collar engages after funding at 25% and releases at 40%. During power coupling, each one-second paddle stroke covers 1.66 radians with half a second to regrip. The winding option also tops up the spring by one click every six seconds when available. Some actions can delay the next click.</p>
+<p>Hand fitting starts one second after planning when possible. With roof assists enabled, the player takes hold one second after payment and turns at 4.5 radians per second until 50%. Only movement ahead of the motor counts. The player turns a shaft or rim at two radians per second until funding or the hand stop, then returns one second into the Observatory dome, Tidal wheel and Sun core stages. When the mechanism allows, the player turns the Windmill collar, Observatory roof, fleet mast or zodiac dial at one radian per second. The Windmill collar engages after funding at 25% and releases at 40%. During power coupling, each one-second paddle stroke covers 1.66 radians with half a second to regrip. The winding option also tops up the spring by one click every six seconds when available. Some actions can delay the next click.</p>
 <p>Each lift starts in Reduction with the main drive at 1∶1. Hold Reduction leaves it there. Shorten the lift switches to Overdrive when it saves at least two seconds after a load change. Protect next purchase skips that shift if it would delay the follow-up shown in the game. Both wait one second, finish any hand stroke and spend a quarter second shifting. The player makes a single decision per load change. The estimates assume no further input while the replay continues with the selected assistance.</p>
 <p>These scenarios omit parallel work, mistakes and exploration. A gap can include time spent watching construction or deciding what to do next. A long gap suggests a place to observe during a playtest.</p>
 </aside></main><script>
@@ -57,7 +57,14 @@ function render(){
  const card=(label,n,note)=>'<div>'+label+'<strong>'+n+'</strong>'+note+'</div>';
  el('stats').innerHTML=card('First era',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Longest gap',gap[6].toFixed(1)+' s',gap[0]);
  el('description').textContent=({Direct:'Build the Bell with the minimum Skyport levels, then start with Tideforge.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
- el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted])=>'<tr><td>'+name+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting"><i style="width:'+wait*1.25+'%"></i><i style="width:'+build*1.25+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
+ if(p==='Hand only'||p==='No roof'){
+   const roof=runs[[r,'Hand only',d,g].join('|')], plain=runs[[r,'No roof',d,g].join('|')];
+   const assisted=roof.filter(row=>row[8]>0).length;
+   const powered=roof.reduce((sum,row,i)=>sum+(row[8]>0?row[3]-plain[i][3]:0),0);
+   const saving=roof.reduce((sum,row,i)=>sum+row[2]-plain[i][2],0);
+   el('description').textContent+=' Roof assists affect '+assisted+' upgrades. Their lifting time is '+change(powered,'longer','shorter')+'. Across the full run, funding time is '+change(saving,'longer','shorter')+' and the first era is '+change(roof.at(-1)[4]-plain.at(-1)[4],'longer','shorter')+'.';
+ }
+ el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted,lead])=>'<tr><td>'+name+(lead?'<span class=shift>Roof assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting"><i style="width:'+wait*1.25+'%"></i><i style="width:'+build*1.25+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
 }
 document.querySelectorAll('select').forEach(x=>x.addEventListener('change',render));render()
 </script></html>

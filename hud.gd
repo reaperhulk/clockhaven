@@ -1010,12 +1010,13 @@ func socket_guide(s, id: int):
 		arc.append(c+Vector2(cos(a),sin(a)*game.view_sine)*r)
 	if arc[0].distance_to(arc[-1])<3: return
 	draw_polyline(arc,INK,8,true)
-	draw_polyline(arc,MINT,4,true)
+	var tint := GOLD if powered and game.pushing_roof and game.roof_help_time>0 else MINT
+	draw_polyline(arc,tint,4,true)
 	var tip := arc[-1]
 	var back := (arc[-3]-tip).normalized()*14
-	draw_colored_polygon(PackedVector2Array([tip,tip+back.rotated(0.52),tip+back.rotated(-0.52)]),MINT)
+	draw_colored_polygon(PackedVector2Array([tip,tip+back.rotated(0.52),tip+back.rotated(-0.52)]),tint)
 	draw_circle(arc[0],8,INK)
-	draw_circle(arc[0],6,MINT)
+	draw_circle(arc[0],6,tint)
 
 # Keep transient news out of the player's current targets. In particular,
 # returning from Starwatch puts the crown price in the usual message slot.
@@ -1209,11 +1210,13 @@ func world():
 		var hand: float = s.roof_share(id)
 		if s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
 			socket_guide(s,id)
-			help = "Turn the roof wheel clockwise to help until 50%"
+			help = "Turn the roof wheel clockwise faster than the shaft"
 			if game.pushing_roof:
-				goal = "%s   •   +%.1f%% by hand" % [job_status(id),100*hand]
-				help = "Turn faster than the shaft   •   Motor takes over at 50%"
-			if hand>0: help = "Your share in gold   •   Turn clockwise until 50%"
+				goal = "%s   •   Hand %.0f rpm   •   Shaft %.0f rpm" % [job_status(id),game.roof_rate*60/TAU,rpm]
+				if game.roof_help_time>0:
+					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
+				else:
+					help = "Turn clockwise faster than the shaft to help"
 		elif hand>0 and not game.region and not game.inspecting:
 			help = "%.1f%% by hand   •   %s" % [100*hand,tip]
 		if id==3 and not game.region and not game.inspecting:
