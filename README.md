@@ -236,6 +236,8 @@ godot --resolution 1280x800 --audio-driver Dummy -s tests/sail_motion.gd -- --fa
 python3 tools/check_sails.py "$SAIL_FILM"
 ```
 
+Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/viaduct.gd` with an existing output directory to capture the Viaduct winch, assembled arches and Zodiac drive. The test checks the two stacked pinions, projected grip, drag rate limit, reversal, clutch return and 100 samples of the outer dial drive.
+
 Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
 
 Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit and checks the painted collars after assembly.

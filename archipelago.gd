@@ -37,11 +37,12 @@ const HULL_BASE := -0.045
 var spinners := []
 var city: Node3D
 const RACE_Y := -0.083
+const SOCKET_PAIR = State.Train.SOCKET_TEETH
 const SOCKET_PITCH := 0.022
-const PIN_DISTANCE := 44*SOCKET_PITCH
+const PIN_DISTANCE := (SOCKET_PAIR.x+SOCKET_PAIR.y)*SOCKET_PITCH
 # The axle on each gear extends 0.12 + 1.5 face thicknesses below its center.
-const HUB_DROP := 0.12+1.5*32*SOCKET_PITCH*0.21
-const PIN_DROP := 0.12+1.5*12*SOCKET_PITCH*0.21
+const HUB_DROP := 0.12+1.5*SOCKET_PAIR.x*SOCKET_PITCH*0.21
+const PIN_DROP := 0.12+1.5*SOCKET_PAIR.y*SOCKET_PITCH*0.21
 const FACE := 0.094
 # Start the face just inside the race so even the first thin section
 # has a mating flank. The underside of the hub stays on the journal.
@@ -331,13 +332,17 @@ func prepare():
 				var end = city.ring_point(i*TAU/3,PIN_DISTANCE,-(HUB_DROP+PIN_DROP)/2)
 				city.drum(hub,end,0.024,HUB_DROP-PIN_DROP,GOLD)
 		var pitch := SOCKET_PITCH
-		city.gear(hub,Vector3.ZERO,32*pitch,32,false,-1,0,city.BRASS,true)
+		var socket_speed := State.drum_step(State.Train.SOCKET)
+		var pin_speed := State.drum_step(State.Train.SOCKET_PIN)
+		var center_wheel = city.gear(hub,Vector3.ZERO,SOCKET_PAIR.x*pitch,SOCKET_PAIR.x,false,socket_speed,0,city.BRASS,true)
+		center_wheel.name = "SocketWheel"
 		city.gears.back().append(region-1)
 		var wheels: Array[Node3D] = []
 		for k in 3:
 			var azimuth := k*TAU/3
-			var phase: float = city.mesh_phase(azimuth,0,32,12)
-			var pin = city.gear(hub,city.ring_point(azimuth,PIN_DISTANCE),12*pitch,12,false,32.0/12,phase,city.COPPER,true)
+			var phase: float = city.mesh_phase(azimuth,0,SOCKET_PAIR.x,SOCKET_PAIR.y)
+			var pin = city.gear(hub,city.ring_point(azimuth,PIN_DISTANCE),SOCKET_PAIR.y*pitch,SOCKET_PAIR.y,false,pin_speed,phase,city.COPPER,true)
+			if k==0: pin.name = "SocketPinion"
 			city.gears.back().append(region-1)
 			wheels.append(pin)
 		if not Metal.full_castings:

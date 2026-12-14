@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Dock = preload("res://dock_drive.gd")
+const Train = preload("res://drive_train.gd")
 const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
 const Batch = preload("res://batch.gd")
@@ -23,7 +25,7 @@ func build(map, dock, region):
 	var rim := Metal.new(true)
 	rim.ring(2.34,2.42,0.0425,0.045,c.EDGE,96)
 	for i in 72:
-		rim.bar(i*TAU/72,2.418,2.54,0.054,0.0425,0.045,c.EDGE)
+		rim.bar(i*TAU/72,2.418,2.54,0.054,0.046,0.052,c.EDGE)
 	rim.attach(dock,c.metal)
 	for i in 24:
 		var p = c.ring_point(i*TAU/24,2.09,-0.82)
@@ -433,33 +435,153 @@ func track_drive(map, rising, axis: Node3D, index: int, track: float, divisions:
 	m.attach(wheel,c.metal)
 	return train.speeds[output]
 
+const VIADUCT_ARM := 0.65
+const VIADUCT_FACE := 1.414
+
+func viaduct_drive(map, arches):
+	var c = map.city
+	var pair := State.Train.SOCKET_TEETH
+	var teeth := State.Train.WINCH_TEETH
+	var reach: Vector3 = Vector3.BACK*map.PIN_DISTANCE
+	var unit: float = map.PIN_DISTANCE/(teeth+pair.y)
+	# A hollow bearing leaves room for the later celestial spindle.
+	var rise = map.operation(arches,0,UP*0.299,Vector3(1,0,1),0.08,0.24)
+	var sleeve = map.spin(rise,Vector3.ZERO,UP,State.drum_step(Train.SOCKET))
+	var tube := Metal.new(true)
+	tube.ring(0.25,0.295,0.4455,0.891,c.INK,32)
+	for y in [0.032,0.815,0.87]: tube.ring(0.294,0.32,y,0.04,c.BRASS,32)
+	tube.attach(sleeve,c.metal)
+	var post = map.operation(arches,0,reach+UP*0.34316,Vector3(1,0,1),0.08,0.24)
+	var speed := State.drum_step(Train.SOCKET_PIN)
+	var spindle = map.spin(post,Vector3.ZERO,UP,speed)
+	var shaft := Metal.new(true)
+	shaft.ring(0,0.045,0.42342,0.84684,c.COPPER,12)
+	for y in [0.023,0.784]: shaft.ring(0.044,0.069,y,0.044,c.BRASS,16)
+	shaft.attach(spindle,c.metal)
+
+	var head = map.operation(arches,0,UP*1.19,Vector3(1,0,1),0.24,State.VIADUCT_START)
+	var pin = map.joint(head,reach+UP*0.06)
+	pin.name = "ViaductPinion"
+	c.gears.append([pin,speed,c.mesh_phase(0,0,teeth,pair.y),false,4])
+	var input := Metal.new(true)
+	input.rim(unit*pair.y,pair.y,0.12,c.COPPER,true)
+	input.ring(0,unit*(pair.y-3.5),0,0.118,c.BRASS,24)
+	input.ring(0,0.054,0.072,0.026,c.INK,8)
+	input.attach(pin,c.metal)
+
+	var wheel = map.spin(head,UP*0.06,UP,State.drum_step(Train.CAPSTAN))
+	wheel.name = "ViaductCapstan"
+	var m := Metal.new(true)
+	m.rim(unit*teeth,teeth,0.12,c.BRASS,true)
+	m.ring(0.25,0.33,0,0.12,c.COPPER,32)
+	m.ring(0.265,0.303,0.069,0.018,c.EDGE,32)
+	for i in 8:
+		m.bar(i*PI/4,0.32,0.61,0.07,0,0.095,c.BRASS)
+		m.bar(i*PI/4,0.602,0.712,0.035,0.071,0.022,c.EDGE)
+	m.ring(0.59,unit*(teeth-3.5),0,0.116,c.INK)
+	m.ring(0.603,0.71,0.06,0.008,Color(BLUE))
+	m.ring(0.72,0.742,0.064,0.012,c.EDGE)
+	var first := m.vertices.size()
+	m.ring(0,0.104,0.081,0.036,c.BRASS,24)
+	m.ring(0,0.083,0.1315,0.065,Color(ICE),24)
+	for v in range(first,m.vertices.size()): m.vertices[v].z += VIADUCT_ARM
+	m.attach(wheel,c.metal)
+
+# Seat each arch between its two finished columns. The underside
+# descends from the lintel as the last section of the drum turns.
+func span(map, arches, i: int):
+	var a := (i+0.5)*PI/8
+	var start := 0.24+0.52*mini(15,i+1)/15
+	var anchor = map.city.ring_point(a,1.93*cos(PI/16),1.29)
+	var bridge = map.operation(arches,0,anchor,Vector3(1,0,1),start,start+0.24)
+	bridge.rotation.y = a
+	var m := Metal.new()
+	var depth := Vector3.BACK*0.16
+	for j in 10:
+		var x := (j-5)*0.066
+		var l := Vector3(x,0,-0.08)
+		var r := l+Vector3.RIGHT*0.066
+		var b := l-UP*(0.1+0.32*pow(x/0.3,2))
+		var d := r-UP*(0.1+0.32*pow(r.x/0.3,2))
+		var color := Color(LIGHT if j in [4,5] else GOLD)
+		m.quad(l,r,r+depth,l+depth,color)
+		m.quad(b,b+depth,d+depth,d,color)
+		m.quad(l,b,d,r,color)
+		m.quad(l+depth,r+depth,d+depth,b+depth,color)
+	m.attach(bridge,map.city.metal)
+
+const DIAL_UNIT := Dock.OUTER_AXIS/(Train.DIAL_PAIR.x+Train.DIAL_PAIR.y)
+const DIAL_PITCH := DIAL_UNIT*Train.DIAL_PAIR.y
+
+# Continue the dock's outboard shaft above the deck. Both pinions
+# share an axis. The upper pair has a larger module than the lower.
+func dial_shaft(map, arches, pivot):
+	var c = map.city
+	var a: float = Dock.DIRECTIONS[4]
+	var axis: Vector3 = c.ring_point(a,Dock.OUTER_AXIS)
+	var seat := Dock.OUTER_Y+0.02+1.5*Dock.OUTER_UNIT*Dock.PIN*0.21
+	var rise = map.operation(arches,0,axis+UP*seat,Vector3(1,0,1),0.65,1.0)
+	var speed := State.drum_step(Train.DOCK_DRIVER)
+	var shaft = map.spin(rise,Vector3.ZERO,UP,speed)
+	var h := 1.535-seat
+	var stem := Metal.new(true)
+	stem.ring(0,0.079,h/2,h,c.INK,16)
+	for y in [0.04,0.17,h-0.19,h-0.04]: stem.ring(0.078,0.115,y,0.072,c.BRASS,16)
+	stem.bar(0,0.076,0.085,0.04,h/2,h-0.38,c.COPPER)
+	stem.attach(shaft,c.metal)
+	var pair := Train.DIAL_PAIR
+	var pin = map.joint(pivot,axis+UP*0.115)
+	pin.name = "ZodiacPinion"
+	c.gears.append([pin,speed,c.mesh_phase(a,0,pair.y,pair.x),false,4])
+	var gear := Metal.new(true)
+	gear.rim(pair.x*DIAL_UNIT,pair.x,0.2,c.COPPER,true)
+	gear.ring(0.306,0.362,0,0.18,c.BRASS,24)
+	for i in 6: gear.bar(i*PI/3,0.12,0.32,0.052,0,0.116,c.COPPER)
+	gear.ring(0,0.147,0,0.23,c.BRASS,24)
+	gear.ring(0,0.08,0.128,0.026,c.INK,8)
+	gear.bar(0,0.165,0.296,0.035,0.068,0.02,Color(ICE))
+	gear.attach(pin,c.metal)
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
 	for i in 16:
 		var p = c.ring_point(i*PI/8,1.93)
-		var col = map.row(arches,p,i,16)
+		var t := 0.52*i/15
+		var col = map.operation(arches,0,p,Vector3(1,0,1),t,t+0.24)
 		c.drum(col,UP*0.76,0.19,1.46,NIGHT,0.11,8)
 		for y in [0.18,1.34,1.49]: c.drum(col,UP*y,0.24,0.09,GOLD,-1,8)
 		c.drum(col,UP*0.8,0.067,0.94,ICE,-1,6).position += p.normalized()*0.16
+		span(map,arches,i)
+	viaduct_drive(map,arches)
 	var dial = map.tier(dock,5)
 	# Grow the race up from the column bearings. The shoulder joins
 	# the enamel face to the bore of the rotating toothed rim.
 	var pivot = map.operation(dial,0,UP*1.535,Vector3(1,0,1))
-	var face = map.spin(pivot,UP*0.115,UP,-State.ZODIAC_RATIO)
+	dial_shaft(map,arches,pivot)
+	var rate := State.drum_step(Train.ZODIAC)
+	var face = map.spin(pivot,UP*0.115,UP,rate)
 	face.name = "ZodiacFace"
 	var zodiac := Metal.new(true)
-	zodiac.rim(2.31,60,0.2,c.BRASS)
-	zodiac.ring(1.75,2.06,-0.0675,0.095,c.COPPER)
+	# Keep pitch circles tangent throughout deployment. Only the
+	# interior enamel folds, the teeth rise at their final radius.
+	var flange := Metal.new(true)
+	flange.rim(DIAL_PITCH,Train.DIAL_PAIR.y,0.2,c.BRASS,true)
+	flange.ring(1.87,2.406,-0.062,0.106,c.COPPER,120)
+	flange.ring(2.14,2.405,0.0,0.11,c.BRASS,120)
+	flange.ring(2.21,2.32,0.061,0.012,c.INK)
+	for i in 60: flange.bar(i*TAU/60,2.225,2.305,0.037,0.073,0.012,c.EDGE)
+	zodiac.ring(1.75,2.06,-0.064,0.098,c.COPPER)
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
-	zodiac.ring(2.03,2.19,0.00,0.11,c.BRASS)
+	zodiac.ring(2.03,2.15,0.00,0.106,c.BRASS)
 	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
 	# Seat the index on the growing face before the remaining inlay.
 	zodiac.bar(0,1.36,2.0,0.062,0.135,0.07,c.EDGE)
 	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
 	zodiac.attach_folded(face,c.metal,pivot,1.93)
+	flange.attach(face,c.metal)
 	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
-	var markings = map.spin(enamel,Vector3.ZERO,UP,-State.ZODIAC_RATIO)
+	var markings = map.spin(enamel,Vector3.ZERO,UP,rate)
 	markings.name = "ZodiacIndex"
 	var inlay := Metal.new(true)
 	for i in range(1,72):
@@ -562,4 +684,4 @@ func meridian(map,dock):
 	Batch.bake(cage)
 	for i in 8:
 		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.47),Vector3(1,0,1),0.08*i,0.44+0.08*i)
-		c.spire(spire,Vector3.ZERO,1.22,0.14)
+		c.spire(spire,Vector3.ZERO,1.035,0.14)

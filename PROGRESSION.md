@@ -95,7 +95,7 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and holds Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim at two radians per second and turns the smaller roof or dial at one radian per second. The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-The direct route takes 16:50 on motor power, 14:35 with hand fitting and 13:37 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+The direct route takes 16:50 on motor power, 14:34 with hand fitting and 13:36 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -112,12 +112,14 @@ The direct route takes 16:50 on motor power, 14:35 with hand fitting and 13:37 w
 | Mooring masts | 22.0 | 16.5 |
 | Silk balloons | 24.75 | 18.5 |
 | Trade fleet | 33.75 | 11.75 |
-| Viaduct | 30.0 | 28.25 |
-| Zodiac dial | 59.5 | 15.25 |
+| Viaduct | 30.0 | 12.0 |
+| Zodiac dial | 59.5 | 16.75 |
 | Celestial rings | 55.75 | 20.0 |
 | Eternal sun | 76.0 | 30.0 |
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
+
+At 40% the Viaduct winch seats on the exposed socket. Its 32-tooth wheel drives a 12-tooth shaft and a 64-tooth winch. Turning the handle back-drives two drum radians per radian until the clutch returns at 60%. With the same two-second reaction delay the direct route’s Viaduct gap fell from 28.25 to 12 seconds. The next dial gap increased from 15.25 to 16.75 seconds because funding starts from a different balance.
 
 The longest gap with hand fitting is 30 seconds at the Eternal Sun. Check whether players find that interval satisfying to watch and whether they understand when they can take the next stroke.
 

@@ -102,6 +102,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: graduation counts" godot --headless --script tests/bands.gd
           XDG_DATA_HOME="$RUNNER_TEMP/dome-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/dome.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/orrery.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Viaduct" godot --audio-driver Dummy --script tests/viaduct.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zodiac.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/seat_dial.gd
           python3 tools/check_godot.py --expect "PASS: trade mast" godot --headless --script tests/tow.gd

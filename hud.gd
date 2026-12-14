@@ -954,6 +954,11 @@ func world():
 				action = "Tow the mast"
 				mark = "mast"
 				help = "Tow the teal mast clockwise to launch the balloons"
+			elif game.viaduct():
+				drive = "Viaduct"
+				action = "Turn the winch"
+				mark = "blue handle"
+				help = "Turn the blue handle clockwise to raise the arches"
 			elif game.region==5:
 				drive = "Zodiac"
 				action = "Turn the dial"

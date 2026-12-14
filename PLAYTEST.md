@@ -1,6 +1,8 @@
-# Clockhaven 0.11.29 playtest
+# Clockhaven 0.11.30 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Raise the Viaduct.** At Meridian, watch for the blue handle between 40% and 60%. Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
 
 **Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
 

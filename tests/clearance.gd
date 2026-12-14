@@ -115,7 +115,7 @@ func check_zodiac(dock: Node3D, layer: Node3D):
 			for v in triangle: highest = maxf(highest,v.y)
 			var poly := cut(triangle,bottom-0.025,false)
 			if not poly.is_empty(): nearest = minf(nearest,bounds(poly).x)
-	print("Zodiac lower face %.4f | spire tips %.4f | radial margin %.4f" % [bottom,highest,nearest-outer])
+	print("Zodiac lower face %.4f | spire tips %.4f | vertical margin %.4f" % [bottom,highest,bottom-highest])
 	assert(triangles>100 and outer>2.3 and highest>1.35)
 	assert(nearest>outer+0.025)
 
@@ -183,7 +183,7 @@ func check_rim(city, region: int):
 	var carriage = city.carriage(region+3)
 	carriage.position = dock.position+Vector3.UP*city.RIM_Y
 	carriage.scale = Vector3(radius,1,radius)
-	carriage.get_node("Posts").scale.y = 2.35
+	carriage.get_node("Posts").scale.y = city.post_height(region+3)
 	var bands := []
 	for mesh in carriage.find_children("*","MeshInstance3D",true,false):
 		var faces: PackedVector3Array = (frame*mesh.global_transform)*mesh.mesh.get_faces()

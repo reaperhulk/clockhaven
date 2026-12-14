@@ -1541,6 +1541,11 @@ const Assembly = preload("res://assembly.gd")
 const RADII = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.82]
 const RIM_Y = 0.56
 
+static func post_height(id: int) -> float:
+	# The Meridian carriage passes under the outboard dial pinion.
+	if id==8: return 0.89
+	return 1.54 if id<3 else 2.35
+
 # Build both kinds of lift rim before the first wind. Only the mesh
 # resources are shared. Simultaneous lifts need independent transforms.
 var hoop_castings: Array[Mesh] = []
@@ -1723,7 +1728,7 @@ func sample_builds(state, shafts = null):
 			ring.position.y += 0.05+0.24*height
 		ring.scale = Vector3(radius,maxf(0.001,extension),radius)*size
 		var posts := ring.get_node("Posts") as Node3D
-		posts.scale.y = maxf(0.001,height*(1.54 if id<3 else 2.35))
+		posts.scale.y = maxf(0.001,height*post_height(id))
 		posts.visible = height>0.005
 		var turn: float = state.output_angle if id<4 else shafts[id-4]
 		ring.rotation.y = fmod(turn if id<4 else -turn,TAU)

@@ -132,8 +132,13 @@ func hand_remaining(region: int, allow_takeover := false) -> float:
 	var stop := maxf(job.angle*(1-hand_start(region)-HAND_LIMIT),job.get("handoff",0.0))
 	return maxf(0,job.left-stop)
 
-# A temporary grip opens an engaged clutch only on positive travel.
+# A dial grip opens its clutch on contact. Rims wait for positive travel.
 # Explicitly opening the clutch still leaves it open after release.
+func grip_rim(region: int):
+	if not jobs.has(region+3) or not couplings[region-1]: return
+	jobs[region+3].return_slot = couplings[region-1]
+	uncouple(region)
+
 func release_rim(region: int):
 	var job: Dictionary = jobs.get(region+3,{})
 	if not job.has("return_slot"): return
@@ -151,15 +156,27 @@ const TOW_START := 0.35
 const TOWER_RATIO := 12.0/24.0
 const TOWER_STOP := 0.55
 const TOW_STOP := 0.60
-const ZODIAC_RATIO := 12.0/60.0
+const VIADUCT_START := 0.40
+const VIADUCT_STOP := 0.60
+const ZODIAC_RATIO := float(Train.DIAL_PAIR.x)/Train.DIAL_PAIR.y
+
+# The local drum angle includes coast and hand travel with the fork
+# disconnected. Normalize the engaged path to that measured input.
+static func drum_step(node: int) -> float:
+	var path: Train = trains[0][1]
+	return path.speeds[node]/path.speeds[Train.DRUM]
 
 func dial_ratio(region: int) -> float:
+	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
 	if region==3: return TOWER_RATIO
 	if region==1: return WINDLASS_RATIO
 	if region==4: return FLEET_RATIO
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func dial_remaining(region := 2) -> float:
+	if region==5 and projects[4]==0:
+		if not jobs.has(8) or progress(8)<VIADUCT_START-1e-8: return 0
+		return maxf(0,jobs[8].left-jobs[8].angle*(1.0-VIADUCT_STOP))
 	# Once the outer rim has seated the foundation, the collar can
 	# finish the heavy tower stroke. Never drive through the cam change.
 	if region==1:
@@ -214,9 +231,7 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 		prepared[k] += travel
 	else:
 		var job: Dictionary = jobs[region+3]
-		if couplings[k]:
-			job.return_slot = couplings[k]
-			uncouple(region)
+		grip_rim(region)
 		job.left -= travel
 		# A manual stroke can reach the cam boundary between physics
 		# frames. Set the new load before another quote or save.

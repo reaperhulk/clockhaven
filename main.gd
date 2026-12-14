@@ -250,6 +250,9 @@ func rim_ready() -> bool:
 func on_rim(p: Vector2) -> bool:
 	return rim_ready() and rim_radius()>30 and absf(rim_vector(p).length()-rim_radius())<=maxf(18.0,rim_radius()*0.13)
 
+func viaduct() -> bool:
+	return region==5 and state.projects[4]==0
+
 func dial_ready() -> bool:
 	return state.dial_remaining(region)>1e-7
 
@@ -277,6 +280,7 @@ func windlass_key() -> int:
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
 
 func dial_height(travel := 0.0) -> float:
+	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
 	if region==4: return island.districts.outer.mast_height(tow_mast())-island.districts.outer.GRIP_DROP
@@ -332,6 +336,7 @@ func dial_center() -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(dial_axis()))
 
 func dial_arm(travel := 0.0) -> float:
+	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
 	if region==1: return Districts.WINDLASS_ARM
 	if region==4: return 2.43
@@ -381,7 +386,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func on_dial_handle(p: Vector2) -> bool:
-	if region not in [1,3,4] or not dial_ready(): return false
+	if not dial_ready() or (region not in [1,3,4] and not viaduct()): return false
 	if region==3: return crank_at(p)!=0
 	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
 	return p.distance_to(dial_mark())<=radius
@@ -492,7 +497,7 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		if turning_pinion or (region==4 and not turning_dial and state.can_take_over(region)):
+		if turning_pinion or (turning_dial and viaduct()) or (region==4 and not turning_dial and state.can_take_over(region)):
 			delta = minf(delta,rim_budget)
 			rim_budget -= delta
 			rim_spent = true
@@ -1617,6 +1622,7 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
+							if dial: state.grip_rim(region)
 							turning_dial = dial
 							turning_pinion = pin
 							if region==3 and dial: crank_row = crank_at(start)
