@@ -209,6 +209,11 @@ func open_lanes(stroke: float):
 		vessel.scale.y = maxf(0.001,launch)
 		vessel.position.y = RAIL_Y+RAIL_HEIGHT/2+(SHOE-HULL_BASE)*vessel.scale.y
 
+func deployment_origins() -> Dictionary:
+	var starts := deploying.duplicate()
+	if unfolding: starts[0] = lane_origin
+	return starts
+
 func deploy(motion: float):
 	if unfolding: open_lanes(motion-lane_origin)
 	for i in deploying.keys(): extend(i,CAM_RATIO*(motion-deploying[i]))
@@ -455,6 +460,8 @@ func refresh(state, animate: bool):
 		drives.clear()
 		roof_pins.clear()
 		stage = -1
+	# Rebuild from the post-offline output angle. No camera flight on load.
+	var saved: Dictionary = state.saved_deployments if stage<0 else {}
 	if stage == -1: prepare()
 	if stage != next:
 		for region in range(1,6):
@@ -467,12 +474,13 @@ func refresh(state, animate: bool):
 			line.base.show()
 			var leaves := hinges.slice(2*region-2,2*region)
 			for leaf in leaves: leaf.show()
-			if animate:
-				deploying[region] = state.output_angle
-				extend(region,0)
+			if animate or saved.has(region):
+				deploying[region] = saved.get(region,state.output_angle)
+				extend(region,CAM_RATIO*(state.output_angle-deploying[region]))
 		if next & CROWN and (stage<0 or not (stage & CROWN)):
-			lane_origin = state.output_angle
-			open_lanes(0 if animate else LANE_STROKE)
+			lane_origin = saved.get(0,state.output_angle)
+			open_lanes(state.output_angle-lane_origin if animate or saved.has(0) else LANE_STROKE)
+		saved.clear()
 		stage = next
 	sample_builds(state)
 

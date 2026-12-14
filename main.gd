@@ -1908,7 +1908,7 @@ func save():
 	countdown = 5.0
 	if benchmarking or playtest:
 		return
-	if state.save_game() != OK:
+	if state.save_game(island.districts.deployment_origins()) != OK:
 		hud.notify("Save failed. Check disk space.")
 
 func _notification(what):
@@ -1958,7 +1958,7 @@ func act(action, hand_fitted := false):
 			overlay.reset_history()
 			return
 		if action is String and action == "playtest":
-			if not playtest and state.save_game() != OK:
+			if not playtest and state.save_game(island.districts.deployment_origins()) != OK:
 				display.opened = false
 				hud.notify("Could not save your kingdom")
 				return

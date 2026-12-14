@@ -251,6 +251,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/pacing.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/deployment-saves" python3 tools/check_godot.py --expect "PASS: deployment" godot --headless --script tests/deployment_save.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
       - name: Publish camera checks
         # Diagnostics are optional. All test steps remain mandatory.

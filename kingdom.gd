@@ -1315,10 +1315,15 @@ func rewind() -> void:
 
 const SAVE_KEYS = ["governor","north","north_site","north_left","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
-func save_game() -> Error:
+# In-flight bridge cams and the sky carrier use the same output shaft.
+# These visual start angles have no effect on production forecasts.
+var saved_deployments := {}
+
+func save_game(deployments := {}) -> Error:
 	var cfg := ConfigFile.new()
 	for key in SAVE_KEYS:
 		cfg.set_value("town",key,get(key))
+	if not deployments.is_empty(): cfg.set_value("town","deployments",deployments)
 	cfg.set_value("town","time",Time.get_unix_time_from_system())
 	# ConfigFile.save can report OK on a short buffered write. Verify
 	# the closed file before letting it replace the player's last save.
@@ -1342,6 +1347,13 @@ func restore() -> float:
 		return 0
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	saved_deployments.clear()
+	var starts = cfg.get_value("town","deployments",{})
+	if starts is Dictionary:
+		for id in range(6):
+			var angle = starts.get(id)
+			if (angle is float or angle is int) and angle>=0 and angle<=output_angle:
+				saved_deployments[id] = angle
 	if not cfg.has_section_key("town","projects"):
 		# Preserve districts already restored by pre-0.4 saves.
 		projects = [3 if levels[0]>=3 or levels[2] else 0,3 if levels[1]>=3 or levels[3] else 0]
