@@ -20,7 +20,6 @@ const State = preload("res://kingdom.gd")
 const Assembly = preload("res://assembly.gd")
 var lifts := {}
 # Each active lift has its own shaft angle, including hand-driven work.
-const Restoration = preload("res://restoration.gd")
 var finishes := {}
 var drives := {}
 var roof_pins := {}
@@ -69,7 +68,7 @@ var branch := 0
 var sockets: Array[SocketGears] = []
 var deploying := {}
 var bridge_finishes := {}
-const Finish = preload("res://workshop_finish.gd")
+const Finish = preload("res://section_finish.gd")
 const BridgeBatch = preload("res://bridge_batch.gd")
 var bridge_batches: Array[BridgeBatch.Draw] = []
 var repeated: Array[BridgeBatch.Draw] = []
@@ -252,7 +251,7 @@ func sample_builds(state):
 			var layer: Node3D = part[0]
 			var building: bool = j == count and state.assembling(region+3)
 			layer.visible = j < count or building
-			# Remove the overlay before batching can free its meshes.
+			# Restore shared materials before batching can free its meshes.
 			if not building and finishes.has(layer):
 				finishes[layer].clear()
 				finishes.erase(layer)
@@ -260,10 +259,10 @@ func sample_builds(state):
 				var travel: float = state.progress(region+3)
 				part[1].sample(travel)
 				if not finishes.has(layer):
-					var coat := Restoration.new()
+					var coat := Finish.new()
 					coat.attach([layer])
 					finishes[layer] = coat
-				finishes[layer].finish.set_shader_parameter("progress",travel)
+				finishes[layer].sample(travel)
 			elif j < count and part[1]:
 				part[1].sample(1.0)
 				# Terrace roofs share the painted batch with their pendants.

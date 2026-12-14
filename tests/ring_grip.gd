@@ -56,8 +56,8 @@ func run():
 	var ring: Node3D = d.celestial_axis.get_child(0)
 	while s.progress(8)<State.RING_START: game._process(0.02)
 	var coat = d.finishes[d.lifts[5][2][0]]
-	assert(coat.parts.size()>3)
-	for mesh in coat.parts: assert(mesh.material_overlay==coat.finish)
+	assert(coat.originals.size()>3)
+	for mesh in coat.originals: assert(mesh.material_overlay==null and mesh.material_override==coat.paints[coat.originals[mesh]])
 	var yaw: float = game.yaw
 	var pitch: float = game.pitch
 	for j in 3:
@@ -133,7 +133,7 @@ func run():
 		p = game.dial_mark(span/frames)
 		move(p)
 		game._process(0)
-		assert(is_equal_approx(coat.finish.get_shader_parameter("progress"),s.progress(8)))
+		assert(is_equal_approx(coat.travel,s.progress(8)))
 		error = maxf(error,p.distance_to(game.screen_point(ring.to_global(stud))))
 		cursor.show_at(p,game.turning_dial)
 		await record_frame()

@@ -5,6 +5,8 @@ render_mode unshaded;
 // core is batched into the deck and the mesh origin moves.
 uniform float ignition : hint_range(0.,1.) = 1.;
 
+uniform float saturation = 1.0;
+
 void fragment() {
 	float limb = clamp(dot(NORMAL, VIEW), 0., 1.);
 	vec3 light = mix(vec3(1.,.38,.075),vec3(1.,.93,.56),smoothstep(0.,.92,limb));
@@ -19,4 +21,5 @@ void fragment() {
 	vec3 ember = mix(vec3(.30,.055,.026),vec3(.95,.32,.075),limb);
 	ember += vec3(.18,.105,.018)*smoothstep(.35,.94,bands);
 	ALBEDO = mix(ember,light+vec3(.0,.039,.06)*bands,heat);
+	ALBEDO = mix(vec3(dot(ALBEDO,vec3(0.299,0.587,0.114))),ALBEDO,saturation);
 }

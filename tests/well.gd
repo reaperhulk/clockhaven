@@ -100,6 +100,6 @@ func check_shutters(map, s, tip: float):
 	map.sample_builds(s)
 	for region in [1,2,4]:
 		var layer: Node3D = map.lifts[region][1][0]
-		var shade: float = map.finishes[layer].finish.get_shader_parameter("progress")
+		var shade: float = map.finishes[layer].travel
 		assert(is_equal_approx(shade,region*0.2))
 	print("Shutters | 1503 poses across Sunwheel, Starwatch and Cloudspire")

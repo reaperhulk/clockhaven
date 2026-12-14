@@ -375,6 +375,8 @@ Run `LANTERN_FILM=/tmp/lantern godot --audio-driver Dummy -s tests/lantern.gd` t
 
 Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s tests/zodiac.gd` for a hand turn at Meridian. Run `python3 tools/check_zodiac.py /tmp/zodiac` with NumPy and Pillow to recover the dial’s travel from its twelve long gold ticks. The test also checks both expanding castings at 101 poses. Set `SPIRE_PROBE` to an output folder to record the later spire stroke at 30 fps, including reversal and powered takeover. The clearance suite compares the three spinning bands against the triangles of their fixed supports through a full turn.
 
+Run `godot --audio-driver Dummy -s tests/district_color.gd` to compare each of the 18 district lifts at 40% and 80% travel with its fully colored materials at the same pose. The test checks saturation, draw calls and submitted primitives. Set `CAPTURE_DIR` to an existing directory to keep all 36 views.
+
 Run `godot --audio-driver Dummy -s tests/workshop_color.gd` to compare five half-built sections with the same geometry at full saturation. Set `CAPTURE_DIR` to an existing directory to save each midpoint.
 
 Run `CAPTURE_DIR=/tmp/hoist godot --audio-driver Dummy -s tests/carriage.gd -- --record` with an existing capture directory to record the two workshop ring strokes at 30 fps. The test compares visible rim rotation against hand and motor travel and checks reloading, reversal and release.

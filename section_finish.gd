@@ -15,7 +15,11 @@ func attach(roots: Array, excluded: Array = []):
 		if not part is GeometryInstance3D: continue
 		var mat: Material = part.material_override
 		if not mat: continue
-		if not paints.has(mat): paints[mat] = mat.duplicate()
+		if not paints.has(mat):
+			# The Sun has a unique live material. Its ignition parameter
+			# keeps advancing while the cage is still gaining color.
+			var live: bool = mat is ShaderMaterial and mat.shader==preload("res://solar.gdshader")
+			paints[mat] = mat if live else mat.duplicate()
 		originals[part] = mat
 		part.material_override = paints[mat]
 
@@ -33,8 +37,11 @@ func sample(t: float):
 			paint.emission_energy_multiplier = mat.emission_energy_multiplier*amount
 
 func clear():
+	for mat in paints:
+		if paints[mat]==mat: mat.set_shader_parameter("saturation",1.0)
 	for part in originals:
-		part.material_override = originals[part]
+		var mat: Material = originals[part]
+		if part.material_override==paints[mat]: part.material_override = mat
 	originals.clear()
 	paints.clear()
 	travel = -1.0

@@ -167,7 +167,7 @@ var citadel: Node3D
 var pendulum: Node3D
 var rising := {}
 var workshop_lifts := {}
-const Finish = preload("res://workshop_finish.gd")
+const Finish = preload("res://section_finish.gd")
 var finishes := [Finish.new(),Finish.new(),Finish.new()]
 var dial_finish := Finish.new()
 var roof_finish := Finish.new()

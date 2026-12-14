@@ -264,10 +264,10 @@ func check_kingdom():
 				job.left = job.angle*(1.0-travel)
 				districts.sample_builds(s)
 				var coat = districts.finishes[layer]
-				assert(not coat.parts.is_empty())
-				assert(is_equal_approx(coat.finish.get_shader_parameter("progress"),travel))
+				assert(not coat.originals.is_empty())
+				assert(is_equal_approx(coat.travel,travel))
 				for mesh in layer.find_children("*","MeshInstance3D",true,false):
-					assert(mesh.material_overlay==coat.finish)
+					assert(mesh.material_overlay==null and mesh.material_override==coat.paints[coat.originals[mesh]])
 			job.left = saved_left
 			s.advance(200)
 			districts.sample_builds(s)
@@ -339,11 +339,11 @@ func run():
 				game._process(15)
 				var angle: float = s.shafts[4]
 				var light: float = game.streets.progress[6]
-				var shade: float = map.restoration.finish.get_shader_parameter("progress")
+				var shade: float = map.restoration.travel
 				game._process(4)
 				assert(s.shafts[4]==angle and s.north_left>0)
 				assert(game.streets.progress[6]==light)
-				assert(map.restoration.finish.get_shader_parameter("progress")==shade)
+				assert(map.restoration.travel==shade)
 				await capture("stall")
 				key(KEY_X)
 				key(KEY_1)
@@ -360,20 +360,23 @@ func run():
 				if s.north_left>0 and N.fraction(s,i)>0:
 					var active = map.restoration
 					assert(active.site_id==i and active.stage==j)
-					assert(not active.parts.is_empty())
-					var shade: float = active.finish.get_shader_parameter("progress")
+					assert(not active.originals.is_empty())
+					var shade: float = active.travel
 					assert(is_equal_approx(shade,N.fraction(s,i)))
 					if j==0:
 						for surface in game.streets.get_child(6+i).get_children():
 							assert(is_equal_approx(surface.material_override.get_shader_parameter("link_progress"),shade))
 					assert(not map.dormant.groups[["link","tower","beacon"][j]+str(i)].visible)
-					for part in active.parts:
-						assert(part.material_overlay==active.finish and part.is_visible_in_tree())
+					for part in active.originals:
+						assert(part.material_overlay==null and part.is_visible_in_tree())
+						assert(part.material_override==active.paints[active.originals[part]])
+						if part.material_override is ShaderMaterial:
+							assert(is_equal_approx(part.material_override.get_shader_parameter("saturation"),smoothstep(0,1,shade)))
 						assert(part.global_basis.get_scale().is_equal_approx(Vector3.ONE))
 				if k==5 and i in [0,1,2,9]: await capture("site%d-%d"%[i,j])
 				if s.north_site<0: break
 			assert(s.north[i]==j+1)
-			assert(map.restoration.parts.is_empty())
+			assert(map.restoration.originals.is_empty())
 			for part in map.sites[i].base.find_children("*","MeshInstance3D",true,false):
 				assert(part.material_overlay==null)
 			settle()
