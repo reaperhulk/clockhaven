@@ -159,6 +159,8 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 
 # After the plinth seats, the installed dial can back-drive the
 # local shaft. The Zodiac face can also be seated by hand.
+const QUAY_START := 0.50
+const QUAY_STOP := 0.75
 const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
 const TOWER_STOP := 0.55
@@ -233,6 +235,9 @@ func dial_ratio(region: int) -> float:
 	if region==4: return absf(drum_step(Train.OUTER_DOCK))
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
+func quay_drive(region: int) -> bool:
+	return region==4 and projects[3]<3 and jobs.has(7)
+
 func dial_remaining(region := 2) -> float:
 	var price := 0 if region==3 else tooling_price(region)
 	if price or finial_drive(region):
@@ -262,6 +267,9 @@ func dial_remaining(region := 2) -> float:
 		if projects[2]!=1 or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0
 		return maxf(0,jobs[6].left-jobs[6].angle*(1.0-TOWER_STOP))
 	if region==4:
+		if quay_drive(region):
+			if progress(7)<QUAY_START-1e-8: return 0
+			return maxf(0,jobs[7].left-jobs[7].angle*(1.0-QUAY_STOP))
 		if projects[3]!=3 or phase_index(7)!=1: return 0
 		return maxf(0,jobs[7].left-jobs[7].angle*(1.0-TOW_STOP))
 	if region not in [2,5]: return 0

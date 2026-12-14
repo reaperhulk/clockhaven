@@ -1,4 +1,4 @@
-# Clockhaven 0.13.6 playtest
+# Clockhaven 0.13.7 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -11,6 +11,8 @@ Open **Display → Start a fresh playtest**. The clock starts on your first wind
 **Lift the airship.** Start a Skyport upgrade. After payment, catch the copper wheel and try a slow turn, then a faster one. Can you tell when you’re helping? Do the two speed readings match what you see? Release halfway through your turn and watch the gondola for a jump.
 
 **Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Try raising the frame as payment arrives.
+
+**Work the Cloudspire rail.** On Sky docks, Mooring masts or Silk balloons, watch the outer rail at 50%. Drag the highlighted grip halfway, reverse, then release. Does it feel like the motor picks up where you stopped? Can you complete the next stroke using the gold ring alone?
 
 **Join the Tidal wheel.** Turn the rim to 25%. When you have 6,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? On Power coupling, can you tell when the paddles are ready to help again?
 

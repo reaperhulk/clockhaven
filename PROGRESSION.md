@@ -101,7 +101,7 @@ Each of the 36 scenarios runs three times. **Hold Reduction** never shifts. **Sh
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 
-With Reduction held, the direct route takes 16:50 on motor power, 14:01 with hand fitting and roof assists and 13:08.25 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:50 on motor power, 13:57.5 with hand fitting and roof assists and 13:05.25 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -117,16 +117,16 @@ With Reduction held, the direct route takes 16:50 on motor power, 14:01 with han
 | Lift towers | 41.25 | 17.75 |
 | Tidal wheel | 56.0 | 15.0 |
 | Power coupling | 51.25 | 17.25 |
-| Sky docks | 20.5 | 15.5 |
-| Mooring masts | 22.0 | 16.5 |
-| Silk balloons | 24.75 | 18.5 |
+| Sky docks | 20.5 | 6.25 |
+| Mooring masts | 22.0 | 6.5 |
+| Silk balloons | 24.75 | 8.0 |
 | Trade fleet | 33.75 | 11.75 |
-| Viaduct | 30.0 | 12.0 |
+| Viaduct | 30.0 | 13.75 |
 | Zodiac dial | 59.5 | 16.75 |
 | Celestial rings | 55.75 | 20.0 |
 | Eternal sun | 76.0 | 21.25 |
 
-On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
+On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. From 50% to 75% on these three lifts, turning the inlaid rail back-drives the local drum. The replay turns the rail at 0.5 radians per second, driving the drum at 3 radians per second. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
 
 At 40% the Viaduct winch seats on the exposed socket. Its 32-tooth wheel drives a 12-tooth shaft and a 64-tooth winch. Turning the handle back-drives two drum radians per radian until the clutch returns at 60%. With the same two-second reaction delay the direct route’s Viaduct gap fell from 28.25 to 12 seconds. The next dial gap increased from 15.25 to 16.75 seconds because funding starts from a different balance.
 

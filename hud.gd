@@ -1550,6 +1550,11 @@ func world():
 				action = "Crank the lift"
 				mark = "crank"
 				help = "Turn either blue crank clockwise to raise the towers"
+			elif s.quay_drive(game.region):
+				drive = "Quay"
+				action = "Turn the rail"
+				mark = "teal grip"
+				help = "Turn the teal grip clockwise   •   Motor resumes at 75%"
 			elif game.region==4:
 				drive = "Fleet"
 				action = "Tow the mast"

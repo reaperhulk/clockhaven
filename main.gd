@@ -292,8 +292,14 @@ func dial_scale_at(travel: float) -> float:
 	var progress: float = state.progress(8)+travel/(state.ZODIAC_RATIO*state.jobs[8].angle)
 	return smoothstep(0.0,state.DIAL_STOP,progress)
 
-# Select the mast whose path passes closest to the player. The shaft
-# angle at launch is constant across pauses and changes of ratio.
+# Pick the inlay or mast passing nearest the camera at mid-stroke.
+# The shaft angle at the stop stays constant through pauses and shifts.
+func quay_key() -> int:
+	var final_angle: float = state.shafts[3]+state.dial_remaining(4)
+	var half: float = state.jobs[7].angle*(state.QUAY_STOP-state.QUAY_START)*0.5
+	var sector := TAU/Outer.Dock.QUAY_KEYS
+	return posmod(roundi((yaw+(final_angle-half)*state.dial_ratio(4))/sector),Outer.Dock.QUAY_KEYS)
+
 func tow_mast() -> int:
 	if not state.jobs.has(7): return 0
 	var halfway: float = state.shafts[3]+state.dial_remaining(4)-state.jobs[7].angle*(state.TOW_STOP-state.TOW_START)*0.5
@@ -320,6 +326,7 @@ func dial_height(travel := 0.0) -> float:
 	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
+	if state.quay_drive(region): return Outer.Dock.QUAY_FACE
 	if region==4: return island.districts.outer.mast_height(tow_mast())-island.districts.outer.GRIP_DROP
 	return 1.535+0.325*dial_scale_at(travel) if region==5 else Districts.DOME_GRIP.y
 
@@ -379,6 +386,7 @@ func dial_arm(travel := 0.0) -> float:
 	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
 	if region==1: return Districts.WINDLASS_ARM
+	if state.quay_drive(region): return Outer.Dock.QUAY_ARM
 	if region==4: return 2.43
 	# The folded corners of the 0.16-wide index lie on a 1.93 radius.
 	return lerpf(1.9283,1.91,dial_scale_at(travel)) if region==5 else Districts.DOME_GRIP.z
@@ -389,7 +397,8 @@ func dial_radius() -> float:
 func dial_mark(travel := 0.0, row := 0) -> Vector2:
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
 	if region==1: angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
-	if region==4: angle+=tow_mast()*TAU/3
+	if state.quay_drive(region): angle+=quay_key()*TAU/Outer.Dock.QUAY_KEYS
+	elif region==4: angle+=tow_mast()*TAU/3
 	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
 	return screen_point(island.districts.docks[region].to_global(dial_axis(travel,row)+arm))
 
@@ -433,7 +442,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region)
+	return state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region)
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -676,6 +685,7 @@ func drag_rim(p: Vector2):
 		if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
 			# Share a shaft-speed limit between both Orrery grips.
 			var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
+			if turning_dial and state.quay_drive(region): ratio = state.dial_ratio(region)
 			delta = minf(delta,rim_budget*ratio)
 			rim_budget = maxf(0,rim_budget-delta/ratio)
 			rim_spent = true
@@ -688,7 +698,11 @@ func drag_rim(p: Vector2):
 			var left: float = state.sail_remaining()
 			moved_by = state.turn_sail(left if absf(left-delta)<0.00001 else delta)
 		elif priming: moved_by = state.turn_pinion(delta)
-		elif turning_dial: moved_by = state.turn_dial(delta,region)
+		elif turning_dial:
+			# Projecting the exact stop through the camera can leave a
+			# subpixel gap. Seat it before waiting for another event.
+			var left: float = state.dial_remaining(region)*state.dial_ratio(region)
+			moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region)
 		else: moved_by = state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
 			if turning_dial: rim_angle = dial_vector(p).angle()
