@@ -739,8 +739,8 @@ func fittings(s, times: Vector2):
 			recovery_guide(line,selected if plan.release else 1)
 	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
-		var start: Vector2 = game.gate_mark(s.progress(6))
-		var end: Vector2 = game.gate_mark(s.GATE_STOP)
+		var start: Vector2 = game.gate_mark(s.progress(game.region+3))
+		var end: Vector2 = game.gate_mark(game.gate_stop())
 		var axis := start.direction_to(end)
 		draw_circle(start,14,INK,false,5,true)
 		draw_circle(start,14,MINT,false,2,true)
@@ -1366,7 +1366,13 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
-		if game.gate_ready() and not game.connected_drag:
+		if game.gate_ready() and not game.connected_drag and game.region==1:
+			help = "Pull the blue crown up to raise the tower"
+			if game.gate_start>=0:
+				goal = job_status(4)+"   •   Tower lift"
+				help = "Lift to 52%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
+			elif game.gate_blocked(): help = "Orbit higher to see the tower crown"
+		elif game.gate_ready() and not game.connected_drag:
 			help = "Pull the blue handle along the rails to close the grates"
 			if game.gate_start>=0:
 				goal = job_status(6)+"   •   Gate drive"

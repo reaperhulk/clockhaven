@@ -1,6 +1,8 @@
-# Clockhaven 0.11.52 playtest
+# Clockhaven 0.11.53 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Raise the Sunwheel tower.** During Roof spires, can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
 
 **Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 

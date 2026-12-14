@@ -516,6 +516,32 @@ func house(index: int, side: int) -> Vector3:
 	return p
 
 const LANTERN_SEAT := 0.42
+const STEEPLE_SEAT := 0.31
+
+static func steeple_height(index: int) -> float:
+	return 0.92+0.17*(index%3)
+
+func steeple(parent, index: int):
+	var h := steeple_height(index)-STEEPLE_SEAT
+	var m := Metal.new(true)
+	m.shell([[0.124,0.0],[0.124,0.046,city.BRASS],[0.109,0.056,city.EDGE],
+		[0.109,h-0.51,city.INK],[0.144,h-0.48,city.BRASS],
+		[0.144,h-0.38,Color(LIGHT)],[0.198,h-0.35,city.EDGE],
+		[0.198,h-0.32,city.BRASS],[0.04,h-0.068,Color(city.ROOF)],
+		[0.024,h-0.048,city.EDGE]])
+	m.disk(0.024,h-0.024,0.048,city.BRASS,8,true)
+	m.attach(parent,city.metal).name = "Steeple%d"%index
+
+func sun_roof(parent, h: float, index: int):
+	var m := Metal.new(true)
+	m.shell([[0.23,0.0],[0.268,0.032,city.BRASS],[0.268,0.064,city.EDGE],
+		[0.18,0.216,Color(RED)],[0.18,0.236,city.COPPER],
+		[0.14,0.278,Color(RED)]])
+	m.disk(0.14,0.294,0.032,city.BRASS,8,true)
+	if not index%2:
+		m.shell([[0.13,STEEPLE_SEAT],[0.025,0.445,Color(RED)]])
+		m.disk(0.025,0.4575,0.025,city.EDGE,8,true)
+	facade(m,parent,h,"SunRoof%d"%index)
 
 # The house supports a glazed cupola. Its flat brass button is the
 # mounting face for the later Observatory finial.
@@ -526,6 +552,9 @@ func lantern_roof(parent, h: float, index: int):
 		[0.148,0.216,city.INK],[0.148,0.322,Color(LIGHT)],
 		[0.177,0.336,city.EDGE],[0.107,0.39,Color(TEAL)]])
 	m.disk(0.107,0.405,0.03,city.EDGE,8,true)
+	facade(m,parent,h,"Cupola%d"%index)
+
+func facade(m, parent, h: float, label: String):
 	for i in m.vertices.size(): m.vertices[i] += UP*h
 	# Both faces share this mesh with the roof. Inlay the windows
 	# into the facade to leave the socket and the outer rim clear.
@@ -554,8 +583,7 @@ func lantern_roof(parent, h: float, index: int):
 				m.quad(sill+a,lintel+a,lintel+b,sill+b,Color(LIGHT) if j%2 else wall)
 	var corners := [Vector3(-0.235,h,-0.26),Vector3(0.235,h,-0.26),Vector3(0.235,h,0.26),Vector3(-0.235,h,0.26)]
 	m.quad(corners[0],corners[1],corners[2],corners[3],city.INK)
-	var roof := m.attach(parent,city.metal)
-	roof.name = "Cupola%d"%index
+	m.attach(parent,city.metal).name = label
 
 func lantern_spire(parent, index: int):
 	var rise := 0.09+0.17*(index%3)
@@ -583,10 +611,7 @@ func platform(base, side, region):
 		if side>0:
 			lantern_roof(block,h,i)
 			continue
-		city.box(block,UP*h/2,Vector3(0.47,h,0.52),"6a4740")
-		city.drum(block,UP*(h+0.235),0.34,0.47,paint,0.07,4).rotation.y = PI/4
-		for x in [-0.124,0.124]:
-			city.box(block,Vector3(x,h-0.23,0.269),Vector3(0.069,0.21,0.02),LIGHT)
+		sun_roof(block,h,i)
 
 	for i in 8:
 		var pendant = row(dock,city.ring_point(i*PI/4,2.005,-0.58),i,8)
@@ -596,8 +621,8 @@ func platform(base, side, region):
 	for i in range(1,HOUSES+1,2):
 		var p := house(i,side)
 		if side < 0:
-			var cap = row(dock,p,(i-1)>>1,8)
-			city.spire(cap,Vector3.ZERO,0.38+0.17*(i%3),0.18)
+			var cap = row(dock,p+UP*STEEPLE_SEAT,(i-1)>>1,8)
+			steeple(cap,i)
 		else:
 			var lantern = operation(dock,0,p+UP*LANTERN_SEAT,Vector3(1,0,1),i*0.035,0.46+i*0.035)
 			lantern_spire(lantern,i)
@@ -612,10 +637,25 @@ func platform(base, side, region):
 		# The winding socket has to retract before the central pier rises.
 		var deck = operation(dock,0,UP*0.095,Vector3(0,1,0),0.16,0.30)
 		deck.name = "Footing"
-		dock = operation(deck,0,Vector3.ZERO,Vector3(1,0,1),0.16,1.0)
+		dock = operation(deck,0,Vector3.ZERO,Vector3(1,0,1),State.PIER_START,1.0)
 	dock = city.group(dock,-UP*0.095)
-	city.drum(dock,UP*1.015,0.98,1.84,SLATE,0.68,10)
-	for y in ([1.25,1.83] if side>0 else [1.25,1.83,2.0]):
+	var pier_top := 1.95 if side<0 else 1.935
+	var pier = city.drum(dock,UP*((TERRACE_Y+pier_top)/2),0.98,pier_top-TERRACE_Y,SLATE,0.68,10)
+	pier.name = "PierBody"
+	if side<0:
+		var crown := Metal.new(true)
+		# Leave the rays flush with the rim so the mill can seat on top.
+		crown.ring(0.835,0.95,2.0,0.1,city.BRASS,32)
+		crown.ring(0.345,0.835,1.988,0.076,Color(TEAL),32)
+		for i in 32:
+			var long_ray := i%2==0
+			crown.bar(i*TAU/32,0.38 if long_ray else 0.60,0.80,
+				0.045 if long_ray else 0.025,2.038,0.024,city.EDGE if long_ray else city.COPPER)
+		crown.ring(0.27,0.345,2.0,0.1,city.EDGE,32)
+		crown.ring(0.18,0.27,2.0,0.1,city.INK,32)
+		crown.disk(0.18,2.0,0.1,Color(AZURE),32,true)
+		crown.attach(dock,city.metal).name = "PierCrown"
+	for y in [1.25,1.83]:
 		city.drum(dock,UP*y,0.95,0.1,GOLD,-1,10)
 	for i in 10:
 		var p: Vector3 = city.ring_point(i*TAU/10,0.77,1.54)
@@ -754,7 +794,7 @@ func sail_drive(dock, seat, train, collar: int) -> float:
 # Leave a through bore even for the larger leading collar as the
 # horizontal shaft extends. The square outer bearing seats both cones.
 func sail_housing(tower):
-	var height := SAIL_HEIGHT-2.01
+	var height := SAIL_HEIGHT-2.05
 	var depth := 0.17
 	var low := height-depth-1.285
 	var high := 2.535-height-depth
@@ -804,7 +844,7 @@ func windmill(dock):
 		else:
 			plate.bar(angle,0.92,0.98,0.026,0.0475,0.025,city.BRASS)
 	plate.attach(collar,city.metal)
-	var tower = operation(dock,0,UP*2.01,Vector3(1,0,1))
+	var tower = operation(dock,0,UP*2.05,Vector3(1,0,1))
 	city.drum(tower,UP*0.72,0.68,1.44,"d4a86b",0.43,16)
 	for i in 12:
 		var beam = city.group(tower,Vector3.ZERO)

@@ -67,7 +67,11 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if not shifting and (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
 				continuing = false
 				var active := false
-				if id==6 and s.gate_remaining()>0.0001 and now>=reaction:
+				if id==4 and s.pier_remaining()>0.0001 and now>=reaction:
+					hand += s.raise_pier(s.progress(4)+DT*0.175)
+					active = true
+					continuing = true
+				elif id==6 and s.gate_remaining()>0.0001 and now>=reaction:
 					hand += s.pull_gate(s.progress(6)+DT*0.175)
 					active = true
 					continuing = true
@@ -113,7 +117,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					last = now
 			var dial_before := s.dial_remaining(region)
 			var paddle_before := s.paddle_remaining()
-			var gate := s.gate_remaining()
+			var gate := s.gate_remaining()+s.pier_remaining()
 			var lift := s.raising_bell()
 			if pushing:
 				# Follow the projected 60 Hz grip. Only the lead over motor
@@ -131,7 +135,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			now += DT
 			if gears!="Hold" and phase==0 and s.phase_index(id)==1:
 				shift_due = now+1
-			if (gate==0 and s.gate_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
+			if (gate==0 and s.gate_remaining()+s.pier_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:

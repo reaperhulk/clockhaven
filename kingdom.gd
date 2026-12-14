@@ -248,7 +248,18 @@ func turn_dial(radians: float, region := 2) -> float:
 # radians before the coupling reaches its halfway detent.
 const PADDLE_RATIO := TOWER_RATIO
 
+const PIER_START := 0.16
+const PIER_GRIP := 0.31
+const PIER_STOP := 0.52
 const GATE_STOP := 0.60
+
+func pier_remaining() -> float:
+	if projects[0]!=1 or not jobs.has(4) or progress(4)<PIER_GRIP: return 0
+	return maxf(0,jobs[4].left-jobs[4].angle*(1.0-PIER_STOP))
+
+func raise_pier(target: float) -> float:
+	if not is_finite(target) or pier_remaining()<1e-7: return 0
+	return _hand_travel(1,(target-progress(4))*jobs[4].angle,pier_remaining())
 
 func gate_remaining() -> float:
 	if projects[2] or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0

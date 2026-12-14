@@ -462,14 +462,22 @@ var gate_budget := 0.0
 # A quick flick cannot spin the whole fork a revolution in one frame.
 func follow_gate():
 	if gate_start<0 or gate_budget<=0 or not gate_ready(): return
-	var progress: float = state.progress(6)
-	if state.pull_gate(minf(gate_target,progress+gate_budget))>0:
-		gate_budget -= state.progress(6)-progress
+	var progress: float = state.progress(region+3)
+	var target := minf(gate_target,progress+gate_budget)
+	var travel := state.raise_pier(target) if region==1 else state.pull_gate(target)
+	if travel>0:
+		gate_budget -= state.progress(region+3)-progress
 		hud.timer = 0
 		hud.quote_age = INF
 		if not gate_ready(): play_sound(LATCH)
 
+func gate_stop() -> float:
+	return state.PIER_STOP if region==1 else state.GATE_STOP
+
 func gate_pin(progress: float) -> Vector3:
+	if region==1:
+		var height := lerpf(Districts.TERRACE_Y,2.05,smoothstep(state.PIER_START,1,progress))
+		return island.districts.docks[1].to_global(Vector3.UP*height)
 	var fraction := inverse_lerp(state.HAND_LIMIT,Outer.GATE_END,progress)
 	return island.districts.docks[3].to_global(Outer.GATE_ORIGIN+Outer.GATE_GRIP+fraction*Outer.GATE_TRAVEL)
 
@@ -478,6 +486,18 @@ func gate_mark(progress: float) -> Vector2:
 
 func gate_blocked() -> bool:
 	if gate_start>=0: return false
+	if region==1:
+		var dock: Node3D = island.districts.docks[1]
+		var ray := camera.basis.z
+		var eye := Vector2(ray.x,ray.z).normalized()
+		var height := dock.to_local(gate_pin(state.progress(4))).y
+		for i in range(1,Districts.HOUSES+1):
+			var house: Vector3 = island.districts.house(i,-1)
+			var offset := Vector2(house.x,house.z)
+			if offset.dot(eye)<=0 or absf(offset.cross(eye))>0.4: continue
+			var top := house.y+(Districts.steeple_height(i) if i%2 else 0.47)
+			if height+1.28*tan(pitch)<top: return true
+		return false
 	var start := gate_pin(state.progress(6))
 	var finish := gate_pin(state.GATE_STOP)
 	for i in 5:
@@ -485,14 +505,23 @@ func gate_blocked() -> bool:
 	return false
 
 func gate_ready() -> bool:
-	return region==3 and state.gate_remaining()>1e-7
+	return (region==1 and state.pier_remaining()>1e-7) or (region==3 and state.gate_remaining()>1e-7)
 
 func on_gate(p: Vector2) -> bool:
-	return gate_ready() and not gate_blocked() and p.distance_to(gate_mark(state.progress(6)))<22
+	return gate_ready() and not gate_blocked() and p.distance_to(gate_mark(state.progress(region+3)))<22
 
 func drag_rim(p: Vector2):
 	if gate_start>=0:
-		gate_target = gate_start+(p-start).dot(gate_axis)
+		var fraction := (p-start).dot(gate_axis)
+		if region==1:
+			# Undo the smoothstep cam so the crown follows the pointer.
+			var a := smoothstep(state.PIER_START,1,gate_start)
+			var b := smoothstep(state.PIER_START,1,state.PIER_STOP)
+			var t := clampf(lerpf(a,b,fraction),0,1)
+			gate_target = lerpf(state.PIER_START,1,0.5-sin(asin(1-2*t)/3))
+			if gate_target>state.PIER_STOP-0.00001: gate_target = state.PIER_STOP
+		else:
+			gate_target = gate_start+fraction*(Outer.GATE_END-gate_start)
 		follow_gate()
 		return
 	if pulling_paddle:
@@ -1801,11 +1830,13 @@ func _input(event):
 					if region and not state.complete(region):
 						var hub := screen_point(island.districts.lines[region].origin)
 						if on_gate(start):
-							gate_start = state.progress(6)
+							gate_start = state.progress(region+3)
 							gate_target = gate_start
-							var span := gate_mark(Outer.GATE_END)-gate_mark(state.HAND_LIMIT)
-							gate_axis = (Outer.GATE_END-state.HAND_LIMIT)*span/span.length_squared()
-							turning_rim = 3
+							var end := state.PIER_STOP if region==1 else Outer.GATE_END
+							var span := gate_mark(end)-gate_mark(gate_start)
+							gate_axis = span/maxf(0.000001,span.length_squared())
+							if region==1: state.grip_rim(region)
+							turning_rim = region
 							dragging = false
 							return
 						var handle := on_dial_handle(start)

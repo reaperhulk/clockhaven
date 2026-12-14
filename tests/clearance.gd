@@ -1065,7 +1065,7 @@ func check_roof_lift(map, id: int):
 	var rim := dock.find_child("Windlass" if id==1 else "Dome",true,false) as Node3D
 	var layers: Array = map.lifts[id]
 	for layer in layers: layer[1].sample(1.0)
-	if id==2: check_lantern_seats(layers)
+	check_roof_seats(layers,id)
 	var reach := 0.0
 	var bottom := INF
 	for v in layer_points(pin):
@@ -1109,11 +1109,11 @@ func check_roof_lift(map, id: int):
 
 # The second lift must start exactly on the first lift's finished roofs.
 # Check the mounting polygons themselves, including their narrowest span.
-func check_lantern_seats(layers):
+func check_roof_seats(layers, id: int):
 	var margin := INF
 	for i in range(1,16,2):
-		var roof: MeshInstance3D = layers[0][0].find_child("Cupola%d"%i,true,false)
-		var cap: MeshInstance3D = layers[1][0].find_child("Finial%d"%i,true,false)
+		var roof: MeshInstance3D = layers[0][0].find_child(("SunRoof%d" if id==1 else "Cupola%d")%i,true,false)
+		var cap: MeshInstance3D = layers[1][0].find_child(("Steeple%d" if id==1 else "Finial%d")%i,true,false)
 		var pose := roof.global_transform.affine_inverse()*cap.global_transform
 		var seat := roof.get_aabb().end.y
 		var radius := 0.0
@@ -1126,4 +1126,4 @@ func check_lantern_seats(layers):
 				margin = minf(margin,radius*cos(PI/8)-Vector2(v.x,v.z).length())
 		assert(absf(foot-seat)<0.0001)
 	assert(is_finite(margin) and margin>0.002)
-	print("Starwatch | 8 seated finials | minimum radial margin ",margin)
+	print("District ",id," | 8 seated finials | minimum radial margin ",margin)

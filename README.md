@@ -92,6 +92,8 @@ Turn either blue crank clockwise from 25% to 55% of the Lift towers build. Each 
 
 When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at the top of the front shaft. From the front half of the district, drag it counterclockwise. Three turns advance the teal ring one turn clockwise. The ratchet holds when you reverse. Release to restore the clutch you started with. Starwatch’s blue handle passes above the small gear as the dome turns.
 
+During Roof spires at Sunwheel, pull the blue center of the sunburst upward between 31% and 52%. This raises the tower and turns its shaft through the selected gear pair. Let go to return control to the motor. A disconnected pair stays disconnected.
+
 At Sunwheel, fit the Windmill and use the outer rim to seat its foundation. Once the tower is funded and at least 25% built, turn the teal collar clockwise. Its 36 teeth turn once for every three revolutions of the local shaft. Reverse to feel the ratchet, release to return control to the connected motor, or reach the gold ring to shift the load to the sails at 40%. If you disconnected the drive, refit a pair to resume.
 
 The rear 12-tooth pinion restores the collar’s speed to one revolution per local shaft turn. Its upright shaft ends in an enclosed 1:1 miter pair. Follow the horizontal shaft through the teal roof bearing to the sail hub. Disconnecting Sunwheel during the lift stops this entire path while the main drive keeps running.
@@ -284,6 +286,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `PIER_FILM=/tmp/pier godot --audio-driver Dummy -s tests/pier.gd` to record the Sunwheel tower pull at 30 fps. The replay tracks the rendered crown, shaft and selected gear pair through a reverse motion and powered return.
 
 Run `STARWATCH_FILM=/tmp/starwatch godot --audio-driver Dummy -s tests/starwatch.gd` to record both early grips at 30 fps. The test also checks the key through 501 poses and holds both tools across payment.
 
