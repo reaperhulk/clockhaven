@@ -75,4 +75,87 @@ func run():
 	assert(seen>=405*hz,"Prices disappeared")
 	assert(peak<maxf(26,2100.0/hz),"Sudden price jump of %f pixels" % peak)
 	print("PASS: orbit labels | ",hz," Hz | ",seen," prices | largest step ",peak," px")
+	if hz==60: await check_lifts()
 	quit()
+
+# A label can clear the controls but still hide the part being built.
+# Measure actual castings separately from the projected HUD bounds.
+var views := 0
+var shown := 0
+var eligible := 0
+
+func check_castings(id: int, step: int):
+	var map = game.island.districts
+	var center: Vector3 = map.location(id)
+	var radius := 0.0
+	var top := 0.0
+	for part in map.lifts[id][step][0].find_children("*","MeshInstance3D",true,false):
+		if part.mesh is QuadMesh or not part.is_visible_in_tree(): continue
+		var transform: Transform3D = part.global_transform
+		for i in part.mesh.get_surface_count():
+			for vertex in part.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+				var p: Vector3 = transform*vertex-center
+				top = maxf(top,p.y)
+				radius = maxf(radius,Vector2(p.x,p.z).length())
+	assert(radius>0 and radius<=game.hud.LIFT_RADIUS[id-1],str([id,step,radius]))
+	assert(top<=game.hud.LIFT_TOP[id-1][step],str([id,step,top]))
+
+func inspect_view(id: int, home: bool):
+	var hud = game.hud
+	game.update_camera()
+	hud.queue_redraw()
+	await process_frame
+	var key := "visit"+str(id)
+	var bounds: Rect2 = hud.lift_bounds(id).grow(-4)
+	var center: Vector3 = game.Districts.location(id)
+	center.y += 0.74+game.state.projects[id-1]*0.77
+	if Rect2(10,156,1260,539).has_point(game.screen_point(center)): eligible += 1
+	if home: assert(hud.pins.has(key),"Missing label on return "+str(id))
+	for pin in hud.pins.values():
+		assert(not pin.intersects(bounds),str([id,pin,bounds]))
+	var rect: Rect2 = hud.pins.get(key,Rect2())
+	if rect.has_area():
+		assert(is_same(hud.target(rect.get_center()),key))
+		shown += 1
+	views += 1
+
+func check_lifts():
+	game.free()
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	for frame in 3: await process_frame
+	s.brass = 1000000
+	for id in range(1,6):
+		s.levels = [[3,1,0,0],[3,2,1,0],[3,2,3,1],[3,2,3,1],[3,2,3,1]][id-1]
+		s.projects = [[0,0,0,0,0],[3,0,0,0,0],[3,3,0,0,0],[3,3,0,0,0],[3,3,4,4,0]][id-1]
+		for step in s.PROJECTS[id-1].size():
+			s.projects[id-1] = step
+			assert(s.invest(id,step))
+			s.jobs[id+3].left *= 0.001
+			game.island.populate(s)
+			game.act("home")
+			game._process(0)
+			game.hud.mouse = Vector2.ZERO
+			game.hud.pins.clear()
+			check_castings(id,step)
+			await inspect_view(id,true)
+			game.dragging = true
+			game.moved = true
+			game.hud.queue_redraw()
+			await process_frame
+			assert(not game.hud.pins.has("visit"+str(id)))
+			game.dragging = false
+			game.moved = false
+			for angle in [0.35,0.82,1.23]:
+				game.pitch = angle
+				game.hud.pins.clear()
+				for yaw in range(-180,180,2):
+					game.yaw = deg_to_rad(yaw)
+					await inspect_view(id,false)
+			s.jobs.clear()
+	assert(shown>=eligible*0.98)
+	print("PASS: lift labels | ",views," views | ",shown," of ",eligible)

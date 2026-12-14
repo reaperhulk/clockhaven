@@ -948,7 +948,7 @@ func center_point() -> Vector3:
 	if fitting_skyport(): return Vector3(0,0.2,-1.55)
 	if state.region_open(5): return Vector3(0,1.38,-1.95)
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
-	return Vector3(0,1.95,0) if state.levels[2] else Vector3(0,0.2,0)
+	return Vector3(0,1.95,0) if state.region_open(1) else Vector3(0,0.2,0)
 
 func region_point(index: int) -> Vector3:
 	return Districts.location(index) + Vector3.UP*(1.38 if index<=2 else 2.0)

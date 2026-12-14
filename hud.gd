@@ -156,6 +156,21 @@ func pin_clear(rect: Rect2, blockers: Array[Rect2]) -> bool:
 		if rect.intersects(other): return false
 	return true
 
+# Full swept height of each tier, including all earlier tiers. Reserve
+# the whole stroke so rotating sails and rising spires never chase a pin.
+const LIFT_TOP := [[2.2,2.6,6.3],[2.2,2.6,5.8],[0.5,4.3,4.3,4.3],
+	[0.7,2.3,5.7,5.7],[1.6,1.9,6.4,6.4]]
+const LIFT_RADIUS := [2.3,2.3,2.6,2.9,3.7]
+
+func lift_bounds(id: int) -> Rect2:
+	var center: Vector3 = game.Districts.location(id)
+	var height: float = LIFT_TOP[id-1][game.state.projects[id-1]]
+	var top: Vector2 = game.screen_point(center+Vector3.UP*height)
+	var base: Vector2 = game.screen_point(center)
+	var radius: float = LIFT_RADIUS[id-1]*800/game.zoom
+	var extent := Vector2(radius,radius*game.view_sine)
+	return Rect2(top-extent,base-top+2*extent).grow(9)
+
 func reserve_controls():
 	controls.clear()
 	if socket_area.has_area(): controls.append(socket_area.grow(14))
@@ -169,6 +184,19 @@ func reserve_controls():
 		var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
 		var shift_radius: float = 625/game.zoom+4
 		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
+		for job in game.state.jobs:
+			if job<4: continue
+			var id: int = job-3
+			controls.append(lift_bounds(id))
+			var line = game.island.districts.lines[id]
+			var clutch: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+			var grip: float = 0.72*800/game.zoom+10
+			controls.append(Rect2(clutch-Vector2.ONE*grip,Vector2.ONE*grip*2))
+			for i in 2:
+				var path := pair_outline(line,i)
+				var pair := Rect2(path[0],Vector2.ZERO)
+				for p in path: pair = pair.expand(p)
+				controls.append(pair.grow(5))
 
 # Sample a ring of possible steps, preferring the one closest to the goal.
 # The fallback is already clear when escaping a closing gap.
@@ -184,8 +212,16 @@ func pin_detour(old: Rect2, fallback: Rect2, goal: Vector2, radius: float,
 			limit = distance
 	return best
 
-func place_pin(rect: Rect2, id, anchor: Vector2) -> Rect2:
+func place_pin(rect: Rect2, id, anchor: Vector2, lift: int) -> Rect2:
 	var avoid: Array[Rect2] = controls.duplicate()
+	# Leave the neighbouring district's skyline clear when finding a
+	# home for the progress label between the two rows of islands.
+	if lift:
+		for i in range(1,6):
+			if not game.state.complete(i): continue
+			var base: Vector2 = game.screen_point(game.Districts.location(i))
+			var top: Vector2 = game.screen_point(game.Districts.location(i)+Vector3.UP*LIFT_TOP[i-1][-1])
+			avoid.append(Rect2(top,base-top).grow(1.6*800/game.zoom))
 	for other in pins.values(): avoid.append(other.grow(6))
 	var goal := rect.position
 	var old: Rect2 = prior_pins.get(id,rect)
@@ -266,7 +302,7 @@ func nearest_edge(rect: Rect2, old: Rect2, goal: Vector2, tracking: bool, dt: fl
 							best = corner
 	return best
 
-func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false):
+func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
 	if p.x < 10 or p.x > 1270 or p.y < 156 or p.y > 695: return
@@ -285,9 +321,13 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		stem = rect.get_center()-Vector2(side*w/2,0)
 		p.x += side*gap*0.42
 	if radius>0 and not prior_pins.has(id) and mouse.distance_to(source)>radius: return
-	var fitted := place_pin(rect,id,anchor)
+	if lift in [3,4]:
+		# On the near bank the open sky is below the platform.
+		var below := lift_bounds(lift).end.y+10
+		if below+rect.size.y<=704: rect.position.y = below
+	var fitted := place_pin(rect,id,anchor,lift)
 	if not fitted.has_area(): return
-	if fitted!=rect:
+	if fitted!=rect or lift:
 		rect = fitted
 		stem = p.clamp(rect.position+Vector2(10,3),rect.end-Vector2(10,3))
 	if radius>0 and mouse.distance_to(source)>radius:
@@ -295,6 +335,9 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		# not summon labels. Follow the pointer all the way to either end.
 		var nearest := Geometry2D.get_closest_point_to_segment(mouse,source,rect.get_center())
 		if mouse.distance_to(nearest)>w*0.5 and not rect.grow(4).has_point(mouse): return
+	if lift:
+		# A short pointer leaves the raised parts and moving hands exposed.
+		p = stem.move_toward(p,18)
 	var color := GOLD if ready else FAINT
 	draw_line(p,stem,color,2,true)
 	draw_circle(p,4,color)
@@ -1074,10 +1117,12 @@ func world():
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,i==2 and s.levels[2]>0)
 			for i in range(1,6):
 				if s.region_open(i):
+					if s.jobs.has(i+3) and (game.panning or (game.dragging and game.moved and not game.winding)):
+						continue
 					var anchor: Vector3 = game.region_point(i)
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
-						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0)
+						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0)
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
