@@ -1482,11 +1482,6 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			heading -= 0.25
 		var size: float = 13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index]
 		var tilt: float = 0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index]
-		# Keep the vertical crown drag clear of its target ring. Restore
-		# the higher view once the completed city surrounds the hub.
-		if index==1 and state.projects[0]<2:
-			size = 11.5
-			tilt = 0.93
 		# Look across the inclined sail plane while retaining the fork,
 		# both gear labels and the wind-up hub in the same frame.
 		if index==1 and state.projects[0]==2:

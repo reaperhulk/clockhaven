@@ -874,11 +874,14 @@ func fittings(s, times: Vector2):
 
 func stroke_guide(start: Vector2,end: Vector2):
 	var axis := start.direction_to(end)
-	draw_circle(start,14,INK,false,5,true)
-	draw_circle(start,14,MINT,false,2,true)
-	if start.distance_to(end)>28:
-		draw_dashed_line(start+axis*15,end,INK,5,6,true,true)
-		draw_dashed_line(start+axis*15,end,MINT,2,6,true,true)
+	# The crown has a shorter projected stroke. Leave space between
+	# the two outlines without moving the targets off the mechanism.
+	var radius := 10 if game.region==1 else 14
+	draw_circle(start,radius,INK,false,5,true)
+	draw_circle(start,radius,MINT,false,2,true)
+	if start.distance_to(end)>(20 if game.region==1 else 28):
+		draw_dashed_line(start+axis*(radius+1),end,INK,5,6,true,true)
+		draw_dashed_line(start+axis*(radius+1),end,MINT,2,6,true,true)
 		draw_circle(end,7,INK,true,-1,true)
 		draw_circle(end,6,GOLD,false,2.5,true)
 	else:

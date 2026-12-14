@@ -86,7 +86,7 @@ func run():
 	assert(not game.gate_ready() and s.raise_pier(0.5)==0)
 	s.brass = 255
 	p = game.gate_mark(0.25)
-	assert(p.distance_to(game.gate_mark(0.52))>28)
+	assert(p.distance_to(game.gate_mark(0.52))>20)
 	for i in 14: await sample(p)
 	assert(game.on_gate(p) and not game.dial_ready() and not wheel.is_visible_in_tree())
 	button(p,true)
