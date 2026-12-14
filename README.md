@@ -17,13 +17,14 @@ On the kingdom map, hover over an installed gear train, workshop or cable termin
 
 ## Download a build
 
-Sign in to GitHub, open [CI runs on main](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain), choose a successful run for the commit you want, and scroll to **Artifacts**. Downloads expire after 7 days.
+Sign in to GitHub, open [CI runs on main](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain), choose a run for the commit you want, and scroll to **Artifacts**. Downloads expire after 7 days.
 
 - **Clockhaven-macOS-arm64.zip** contains the Apple silicon app.
 - **Clockhaven-Linux-x86_64.zip** contains the standalone Linux executable.
-- **macOS-render-results** contains screenshots of all three stages, runner information and timings in `render.json`.
 
-CI runs on pushes, pull requests and manual dispatch. The Linux job tests gameplay and mechanics, launches the Linux export under Xvfb and checks the Mac bundle. An Apple silicon runner downloads that same bundle, verifies it with `codesign` and `lipo`, and launches the release executable. The run summary compares median and p95 frame times, draw calls and primitive counts for the opening, two simultaneous construction projects and the fully upgraded kingdom. Timing changes are informational because hosted runner hardware and contention vary.
+Linux publishes the ZIPs as soon as the exports pass their package checks, including ARM64 and ad hoc signature hashes for macOS and a launch test for Linux. You can download a build while gameplay and rendering tests continue. Check the final CI result before relying on it.
+
+For native verification, select **Actions → CI → Run workflow** and check **Verify and benchmark the app on Apple silicon**. The Mac job downloads the same ZIP, runs `codesign` and `lipo`, launches the game and uploads screenshots and timings as **macOS-render-results**. The hosted GPU is virtualized. Use **P** in the game to measure frame times on your own Mac.
 
 ## Play
 

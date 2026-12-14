@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos_benchmark:
+        description: Verify and benchmark the app on Apple silicon
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,12 +40,60 @@ jobs:
           key: godot-linux-${{ hashFiles('tools/install_godot.sh') }}
       - name: Install verified Godot editor and export templates
         run: bash tools/install_godot.sh
-      - name: Import and run mechanical and gameplay tests
+      - name: Import and bake the kingdom
         run: |
           godot --version
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           python3 tools/check_godot.py --expect "PASS: frozen kingdom" godot --headless --script tools/bake_dormant.gd
+
+      - name: Export and verify ad hoc signed Apple silicon app
+        run: |
+          mkdir -p builds
+          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
+          python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
+          unzip -tq builds/Clockhaven-macOS-arm64.zip
+          python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip
+      - name: Publish Apple silicon ZIP
+        id: mac
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: builds/Clockhaven-macOS-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Export, smoke-test and package Linux
+        run: |
+          python3 tools/check_godot.py godot --headless --export-release Linux
+          xvfb-run -a python3 tools/check_godot.py builds/Clockhaven.x86_64 --audio-driver Dummy --quit-after 12
+          zip -j builds/Clockhaven-Linux-x86_64.zip builds/Clockhaven.x86_64
+          unzip -tq builds/Clockhaven-Linux-x86_64.zip
+      - name: Publish Linux ZIP
+        id: linux
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: builds/Clockhaven-Linux-x86_64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Link downloads in run summary
+        env:
+          MAC_URL: ${{ steps.mac.outputs.artifact-url }}
+          LINUX_URL: ${{ steps.linux.outputs.artifact-url }}
+        run: |
+          {
+            echo "### Download Clockhaven"
+            echo
+            echo "[macOS (Apple silicon)]($MAC_URL) · [Linux (x86-64)]($LINUX_URL)"
+            echo
+            echo 'Both ZIPs expire after 7 days. Sign in to GitHub to download.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run mechanical and gameplay tests
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           # The order sweep only needs the simulator. Run it alongside the
           # rendered checks with independent Godot logs and save storage.
           CAPTURE_DIR="$RUNNER_TEMP/inspection" XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" python3 tools/check_godot.py --expect "PASS: 840" godot --headless --script tests/branches.gd &
@@ -146,50 +199,6 @@ jobs:
           export TIDAL_FILM="$RUNNER_TEMP/inspection/tidal"
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: Tidal rim' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_tidal.py "$TIDAL_FILM" --engagement
-      - name: Export and verify ad hoc signed Apple silicon app
-        run: |
-          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
-          python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
-          unzip -tq builds/Clockhaven-macOS-arm64.zip
-          python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip
-      - name: Publish Apple silicon ZIP
-        id: mac
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          path: builds/Clockhaven-macOS-arm64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Export, smoke-test and package Linux
-        run: |
-          mkdir -p builds
-          python3 tools/check_godot.py godot --headless --export-release Linux
-          xvfb-run -a python3 tools/check_godot.py builds/Clockhaven.x86_64 --audio-driver Dummy --quit-after 12
-          zip -j builds/Clockhaven-Linux-x86_64.zip builds/Clockhaven.x86_64
-          unzip -tq builds/Clockhaven-Linux-x86_64.zip
-      - name: Publish Linux ZIP
-        id: linux
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          path: builds/Clockhaven-Linux-x86_64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Link downloads in run summary
-        env:
-          MAC_URL: ${{ steps.mac.outputs.artifact-url }}
-          LINUX_URL: ${{ steps.linux.outputs.artifact-url }}
-        run: |
-          {
-            echo "### Download Clockhaven"
-            echo
-            echo "[macOS (Apple silicon)]($MAC_URL) · [Linux (x86-64)]($LINUX_URL)"
-            echo
-            echo 'Both ZIPs expire after 7 days. Sign in to GitHub to download.'
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Publish camera checks
         # The tests above are required. Keep a slow diagnostics transfer
         # from exhausting the job timeout or skipping native verification.
@@ -205,6 +214,7 @@ jobs:
           retention-days: 7
 
   benchmark:
+    if: github.event_name == 'workflow_dispatch' && inputs.macos_benchmark
     name: Apple silicon release benchmark
     needs: build
     runs-on: macos-15
