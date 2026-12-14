@@ -1,6 +1,8 @@
-# Clockhaven 0.11.31 playtest
+# Clockhaven 0.11.32 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Trace power across the Sunwheel bridge.** Look down at the two short copper sleeves on the district side. Drag the spare gear toward the hub, pause, then release. Can you tell which pair drives the drum before and after release? Pull the active gear back to the hub early in a lift and turn the rim. Which wheels move with your hand?
 
 **Watch the Tideforge coupling.** Orbit to the side as you fit the final project. Follow the blue mark on the large brass gear while the small copper pinion slides along its shaft. When do you see it catch? Open the clutch before contact, refit it and check for a jump. Does the change in motion make the transfer of power clear?
 

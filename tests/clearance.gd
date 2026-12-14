@@ -495,19 +495,43 @@ func check_lamps(city):
 	print("Starter wheel to lamp clearance ",gap)
 	assert(radius>1.4 and gap>RADIAL_MARGIN)
 
-# Transform the fixed castings into shaft space and shoot along the
-# axis from the middle of the tube toward each stationary bearing.
-func check_return_shaft(tube: Node3D, pad: Node3D):
-	var low := INF
-	var high := -INF
+func shaft_span(node: Node3D, frame: Transform3D, stub_end := -INF) -> Vector2:
+	var span := Vector2(INF,-INF)
 	var radius := 0.0
-	for part in tube.get_children():
-		for p in part.transform*part.mesh.get_faces():
-			low = minf(low,p.z)
-			high = maxf(high,p.z)
-			radius = maxf(radius,Vector2(p.x,p.y).length())
-	assert(high-low>0.4 and radius>0.14)
-	var inverse := tube.global_transform.affine_inverse()
+	for part in node.get_children():
+		if not part is MeshInstance3D: continue
+		var faces: PackedVector3Array = (frame*part.global_transform)*part.mesh.get_faces()
+		for i in faces.size():
+			var p := faces[i]
+			span.x = minf(span.x,p.z)
+			span.y = maxf(span.y,p.z)
+			var r := Vector2(p.x,p.y)
+			radius = maxf(radius,r.length())
+			if p.z<=stub_end:
+				var q := faces[i-2 if i%3==2 else i+1]
+				# Check the flats of the polygonal bore as well as the vertices.
+				assert(Geometry2D.get_closest_point_to_segment(Vector2.ZERO,r,Vector2(q.x,q.y)).length()>0.082)
+	assert(radius>0.13 and radius<0.164)
+	return span
+
+func check_return_shaft(line, j: int, pad: Node3D):
+	var tube: Node3D = line.returns[j]
+	var inverse := tube.get_parent_node_3d().global_transform.affine_inverse()
+	var stub := shaft_span(tube,inverse)
+	var hub := shaft_span(line.drums[j],inverse)
+	var plate: Node3D = line.plates[j]
+	var original := plate.position.z
+	for step in 11:
+		var gap: float = line.RETURN_GAP*step/10.0
+		plate.position.z = line.RETURN_FACE-line.RETURN_START-gap
+		var sleeve := shaft_span(plate,inverse,stub.y)
+		assert(sleeve.x<stub.y and sleeve.x>stub.x+0.044)
+		assert(absf(hub.x-sleeve.y-gap)<0.0001)
+	plate.position.z = original
+	# Shoot along the common axis toward each stationary journal.
+	var low := stub.x
+	var high := hub.y
+	assert(high-low>0.4)
 	for side in [-1,1]:
 		var end := low if side<0 else high
 		var start := Vector3(0.031,0.06,(low+high)/2)
@@ -530,7 +554,7 @@ func check_forks(city):
 		var line = map.lines[id]
 		for j in 2:
 			var pad: Node3D = line.positioners[j].get_parent()
-			check_return_shaft(line.returns[j],pad)
+			check_return_shaft(line,j,pad)
 			for k in 2:
 				var joint: Node3D = line.wheels[j][k]
 				var wheel: MeshInstance3D = joint.get_child(0)

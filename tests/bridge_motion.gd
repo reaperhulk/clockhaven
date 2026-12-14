@@ -28,6 +28,9 @@ func run():
 		for k in 2: center += line.wheels[j][k].global_position/4
 	assert(s.invest(1,2,1))
 	game.island.sync_sections(s)
+	var rod: Node3D = line.returns[0].get_parent()
+	var side := atan2(rod.global_basis.x.x,rod.global_basis.x.z)
+	center = center*0.5+(line.drums[0].global_position+line.drums[1].global_position)*0.25
 	var peak := 0.0
 	for i in 240:
 		if i==90: assert(s.uncouple(1))
@@ -35,23 +38,28 @@ func run():
 		var slot := 1 if i<90 else (0 if i<135 else 2)
 		var old := []
 		for j in 2:
-			old.append([line.wheels[j][0].rotation.y,line.wheels[j][1].rotation.y,line.returns[j].rotation.z])
+			old.append([line.wheels[j][0].rotation.y,line.wheels[j][1].rotation.y,line.returns[j].rotation.z,line.drums[j].rotation.z])
 		var motor: float = s.output_angle
 		game._process(1.0/30)
 		for j in 2:
 			var a := angle_difference(old[j][0],line.wheels[j][0].rotation.y)
 			var b := angle_difference(old[j][1],line.wheels[j][1].rotation.y)
 			var shaft := angle_difference(old[j][2],line.returns[j].rotation.z)
+			var drum := angle_difference(old[j][3],line.drums[j].rotation.z)
+			var gap: float = line.drums[j].global_position.distance_to(line.plates[j].global_position)
+			assert(absf(gap-(0.0 if s.output_slot(1)==j+1 else line.RETURN_GAP))<0.00001)
+			if gap<0.00001: assert(absf(drum-shaft)<0.000002)
+			if not slot: assert(drum==0)
 			assert(absf(b-shaft)<0.000002)
 			if slot!=j+1: assert(a==0 and b==0 and shaft==0)
 			else:
 				assert(absf(a)>0.0001 and absf(a-(s.output_angle-motor))<0.000002)
 				peak = maxf(peak,absf(a*s.LOCAL[j].x+b*s.LOCAL[j].y))
-		var t := smoothstep(12,155,i)
+		var t := smoothstep(4,231,i)
 		game.focus = center
-		game.zoom = 3.2
-		game.pitch = lerpf(0.28,1.04,t)
-		game.yaw = 2*PI/3+0.28*smoothstep(4,231,i)
+		game.zoom = 3.55
+		game.pitch = lerpf(0.84,1.01,t)
+		game.yaw = side+lerpf(0.18,-0.16,t)
 		game.update_camera()
 		if output:
 			await RenderingServer.frame_post_draw

@@ -87,11 +87,15 @@ func run():
 		move(left.lerp(hub,0.38))
 		game._process(0)
 		var halfway: float = line.shafts[0].position.z
+		var gap: float = line.drums[0].global_position.distance_to(line.plates[0].global_position)
+		assert(gap>0.018 and gap<line.RETURN_GAP)
 		assert(halfway>-line.GAP and halfway<-0.035)
 		var still: float = line.wheels[0][0].rotation.y
 		if site==1: await photo("grab")
 		move(hub)
 		game._process(0)
+		var almost: float = line.drums[0].global_position.distance_to(line.plates[0].global_position)
+		assert(almost<gap and almost>0.0179)
 		assert(line.shafts[0].position.z>halfway and line.shafts[0].position.z<0)
 		assert(line.wheels[0][0].rotation.y==still)
 		if site==1: await photo("price")

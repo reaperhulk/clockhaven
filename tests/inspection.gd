@@ -50,15 +50,17 @@ func check_race():
 		var contact: float = (a-city.distribution.rotation.y)*144+(a+PI-pin.rotation.y)*18
 		assert(absf(wrapf(contact-PI,-PI,PI))<0.0002,"Ring gear out of phase")
 
-func check_motion(region: int, slot: int, dt: float):
+func check_motion(region: int, slot: int, hand: int, dt: float):
 	var s = game.state
 	var line = game.island.districts.lines[region]
 	var before: float = s.output_angle
 	var start: float = s.shafts[region-1]
 	var axles := []
 	var returns := []
+	var drums := []
 	for j in 2:
 		axles.append(line.shafts[j].global_basis.x)
+		drums.append(line.drums[j].global_basis.x)
 		returns.append(line.returns[j].global_basis.x)
 	var driver := []
 	var driven := []
@@ -82,6 +84,9 @@ func check_motion(region: int, slot: int, dt: float):
 		var output: Basis = line.returns[j].global_basis
 		near(axles[j].signed_angle_to(axle.x,axle.z),travel)
 		near(returns[j].signed_angle_to(output.x,output.z),-delta*s.gearing(j+1))
+		var hub: Basis = line.drums[j].global_basis
+		near(drums[j].signed_angle_to(hub.x,hub.z),-travel*s.gearing(slot))
+		near(line.drums[j].global_position.distance_to(line.plates[j].global_position),0 if hand==j+1 else line.RETURN_GAP)
 		near(line.sleeves[j].rotation.z,pair[0].rotation.y)
 		near(line.shafts[j].position.z,0.0 if slot==j+1 else -line.GAP)
 		near(pair[0].rotation.y-driver[j],delta)
@@ -289,7 +294,9 @@ func run():
 	game.build_project(0,1)
 	game._process(0.01)
 	var step := 0
+	var hand := 1
 	for slot in [1,2,0,1,2]:
+		if slot: hand = slot
 		if slot: game.build_project(0,slot)
 		else: game.uncouple()
 		s.shift(slot==2)
@@ -302,7 +309,7 @@ func run():
 		for j in 36:
 			var dt: float = [1.0/30,1.0/60,1.0/144][j%3]
 			var rpm: float = s.lift_rpm(4)
-			check_motion(1,slot,dt)
+			check_motion(1,slot,hand,dt)
 			duration += dt
 			expected += 0.5*(rpm+s.lift_rpm(4))*dt
 		if step>=3 and output:

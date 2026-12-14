@@ -1,6 +1,6 @@
 extends Node3D
-## The bridge carries two live shafts. A friction clutch on each
-## input isolates the idle pair, including during hand operation.
+## The bridge carries two live shafts. Friction clutches at
+## both ends isolate the idle pair, including during hand operation.
 const Batch = preload("res://batch.gd")
 const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
@@ -20,7 +20,13 @@ var feet: Array[Vector3] = []
 var shafts: Array[Node3D] = []
 var sleeves: Array[Node3D] = []
 var wheels := []
+const RETURN_START := 0.59
+const RETURN_STOP := 1.04
+const RETURN_FACE := 0.835
+const RETURN_GAP := 0.07
+var plates := []
 var returns := []
+var drums := []
 var bearings := []
 var positioners := []
 var axis: Vector3
@@ -125,24 +131,13 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		c.drum(saddle,shoe+UP*0.21,0.09,0.051,"54ebed",-1,6)
 		# Terminate the moving tube on flat journal faces. Running the
 		# last collar through the round shoe let it poke through its lid.
-		var start := 0.59
-		var stop := 1.04
-		for z in [start-0.09,stop+0.09]:
+		for z in [RETURN_START-0.09,RETURN_STOP+0.09]:
 			c.drum(saddle,Vector3(0,0,z),0.17,0.18,c.DARK,-1,16).rotation.x = PI/2
 		var coupling = c.group(pad,-UP*0.36)
 		coupling.set_meta("joint",true)
 		var rod = c.group(coupling,Vector3.ZERO)
 		rod.basis = Basis.looking_at(reach,UP,true)
-		var tube = c.group(rod,Vector3.ZERO)
-		returns.append(tube)
-		var mid := (start+stop)/2
-		c.drum(tube,Vector3(0,0,mid),0.126,stop-start,c.BRONZE,-1,12).rotation.x = PI/2
-		for z in [start+0.055,stop-0.055]:
-			c.drum(tube,Vector3(0,0,z),0.146,0.076,c.GOLD,-1,12).rotation.x = PI/2
-		for j in 4:
-			var p: Vector3 = c.ring_point(TAU*j/4,0.125)
-			c.box(tube,Vector3(p.x,p.z,mid),Vector3(0.041,0.041,stop-start-0.19),c.GOLD)
-		Batch.bake(tube)
+		build_return(c,rod)
 		c.drum(pad,axis*0.12-UP*0.677,0.19,0.29,c.DARK,-1,16)
 		c.drum(pad,axis*0.12-UP*0.851,0.21,0.058,c.BRONZE,-1,16)
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
@@ -170,6 +165,42 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		pair.append(c.mesh_phase(atan2(line.x,line.z),0.0,teeth.x,teeth.y))
 		wheels.append(pair)
 		Batch.bake_upright(pad)
+
+# Each input pair has its own friction plate. The opposite plates
+# are keyed to the common drum. Separate journals let one pair stand
+# still while the other drives the district without a phase jump.
+func build_return(c, rod: Node3D):
+	var input = c.group(rod,Vector3.BACK*RETURN_START)
+	returns.append(input)
+	var stub := Metal.new()
+	stub.ring(0,0.082,0.078,0.156,c.COPPER,12)
+	stub.ring(0.081,0.132,0.023,0.042,c.BRASS,12)
+	stub.attach(input,c.metal).rotation.x = PI/2
+
+	# Retract the rigid plate on a hollow sleeve. Its bore still
+	# overlaps the stub with the clutch fully extended.
+	var slide = c.group(input,Vector3.ZERO)
+	plates.append(slide)
+	var sleeve := Metal.new()
+	sleeve.ring(0.086,0.116,-0.0925,0.055,c.COPPER,12)
+	friction_face(sleeve,c,1,c.COPPER)
+	sleeve.attach(slide,c.metal).rotation.x = PI/2
+
+	var output = c.group(rod,Vector3.BACK*RETURN_FACE)
+	drums.append(output)
+	var hub := Metal.new()
+	var length := RETURN_STOP-RETURN_FACE
+	hub.ring(0,0.103,(length+0.065)/2,length-0.065,c.BRASS,12)
+	hub.ring(0.102,0.132,length-0.022,0.04,c.COPPER,12)
+	friction_face(hub,c,-1,c.BRASS)
+	hub.attach(output,c.metal).rotation.x = PI/2
+
+func friction_face(m: Metal, c, direction: int, paint: Color):
+	var bore := 0.086 if direction>0 else 0.0
+	m.ring(bore,0.155,-direction*0.04,0.05,paint,16)
+	m.ring(0,0.149,-direction*0.0075,0.015,c.INK,16)
+	for k in 4:
+		m.bar(k*PI/2,0.15,0.162,0.044,-direction*0.04,0.049,Color("54ebed") if not k else c.EDGE)
 
 # Both journals support a solid rotating hub, even with the selector
 # withdrawn. End the spokes inside the rim land, below the tooth roots.
@@ -236,14 +267,19 @@ func approach(slot: int, fraction: float):
 	var plate: Node3D = shafts[slot-1]
 	if plate.position.z<0:
 		plate.position.z = lerpf(-GAP,-0.035,clampf(fraction,0,1))
+	var slide: Node3D = plates[slot-1]
+	if slide.position.z<RETURN_FACE-RETURN_START:
+		slide.position.z = RETURN_FACE-RETURN_START-lerpf(RETURN_GAP,0.018,clampf(fraction,0,1))
 
-func tick(angle: float, turns: Array, selected: int, planned := 0):
+func tick(angle: float, turns: Array, input: int, output: int, drum: float):
 	for j in 2:
 		var theta: float = turns[j]*State.gearing(j+1)
 		wheels[j][0].rotation.y = fmod(turns[j],TAU)
 		wheels[j][1].rotation.y = fmod(wheels[j][2]-theta,TAU)
 		returns[j].rotation.z = fmod(-theta,TAU)
-		positioners[j].visible = (planned if planned else selected) == j+1
+		drums[j].rotation.z = fmod(-drum,TAU)
+		plates[j].position.z = RETURN_FACE-RETURN_START-(0.0 if output==j+1 else RETURN_GAP)
+		positioners[j].visible = output==j+1
 		sleeves[j].rotation.z = wheels[j][0].rotation.y
 		shafts[j].rotation.z = fmod(angle,TAU)
-		shafts[j].position.z = 0.0 if not planned and selected==j+1 else -GAP
+		shafts[j].position.z = 0.0 if input==j+1 else -GAP

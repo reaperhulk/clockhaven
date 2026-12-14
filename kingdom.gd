@@ -222,11 +222,19 @@ func pull_paddle(radians: float) -> float:
 	if radians<=0 or not is_finite(radians): return 0
 	return _hand_travel(3,radians/PADDLE_RATIO,paddle_remaining())*PADDLE_RATIO
 
+# Opening the motor clutch leaves one output linked to the drum
+# for hand winding. An unfunded plan can select that fork as well.
+func output_slot(region: int) -> int:
+	if order==region: return ordered_slot
+	var slot: int = couplings[region-1]
+	if slot or not jobs.has(region+3): return slot
+	return jobs[region+3].get("hand_slot",1)
+
 func _hand_travel(region: int, radians: float, remaining: float) -> float:
 	var travel := minf(remaining,radians)
 	if travel<=1e-7: return 0
 	var k := region-1
-	var slot := ordered_slot
+	var slot := output_slot(region)
 	if order==region:
 		prepared[k] += travel
 	else:
@@ -236,7 +244,6 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 		# A manual stroke can reach the cam boundary between physics
 		# frames. Set the new load before another quote or save.
 		change_cam(job)
-		slot = job.get("hand_slot",1)
 	# The hand input back-drives only this fork. The motor stays isolated.
 	shafts[k] += travel
 	turns[k][slot-1] += travel/gearing(slot)

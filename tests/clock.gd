@@ -205,6 +205,7 @@ func check_rewind():
 			for j in 2:
 				var angle: float = turns[k][j]+(travel if s.couplings[k]==j+1 else 0.0)
 				near(line.wheels[j][0].rotation.y,angle)
+				near(line.drums[j].rotation.z,-original[k]-travel*s.gearing(s.couplings[k]))
 				near(line.returns[j].rotation.z,-angle*s.gearing(j+1))
 		var star: float = original[1]+travel*s.gearing(s.couplings[1])
 		for dial in city.clocks:
