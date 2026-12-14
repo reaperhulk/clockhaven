@@ -218,7 +218,7 @@ func make_site(i: int):
 	sites.append({"height":height,"tram":tram,"works":works,"phase":0.0,"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
 
 func sync(s):
-	dormant.sync(s)
+	dormant.sync(s,city.districts)
 	restoration.sync(s,sites)
 	source.visible = s.complete(5)
 	source.rotation.y = fmod(s.shafts[4],TAU)

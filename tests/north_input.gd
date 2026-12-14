@@ -156,17 +156,83 @@ func check_preview_handoff():
 		s.projects[0] = 0
 	map.dormant.sync(game.state)
 
+func check_workshop_previews():
+	var frozen = map.dormant
+	for id in [1,2]:
+		var key := "site%d"%id
+		var s = preload("res://kingdom.gd").new()
+		s.levels = [3,2,3,0]
+		s.levels[id] = 0
+		s.projects = [3,3,0,0,0]
+		s.brass = 0
+		assert(s.plan_workshop(id))
+		frozen.sync(s)
+		assert(frozen.groups[key].visible and not frozen.fades.has(key))
+		var stroke := minf(PI/2,0.1*s.WORK[id][0])
+		assert(s.seat(id,stroke/2)>0)
+		s.cancel_order()
+		frozen.sync(s)
+		var paint: ShaderMaterial = frozen.fades[key]
+		assert(is_equal_approx(paint.get_shader_parameter("opacity"),0.5))
+		s.brass = s.cost(id)
+		assert(s.buy(id))
+		frozen.sync(s)
+		assert(frozen.fades[key]==paint)
+		assert(is_equal_approx(paint.get_shader_parameter("opacity"),0.5))
+		s.jobs[id].left = s.jobs[id].angle-stroke*1.01
+		frozen.sync(s)
+		assert(not frozen.groups[key].visible and frozen.fades.is_empty())
+	frozen.sync(game.state)
+
+func check_deployment_previews():
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,2,2,0]
+	s.projects = [3,3,0,0,0]
+	var replica = preload("res://island.gd").new()
+	game.add_child(replica)
+	replica.build(s)
+	var docks = replica.districts
+	var frozen = map.dormant
+	for id in [2,3]:
+		var keys := ["site3"] if id==2 else ["bridge3","bridge4"]
+		frozen.sync(s,docks)
+		for key in keys: assert(frozen.groups[key].visible)
+		s.levels[id] += 1
+		docks.refresh(s,true)
+		var origin: float = s.output_angle
+		var ratio: float = 1.0 if id==2 else docks.CAM_RATIO
+		for fraction in [0.0,0.5,0.5,1.1,3.0]:
+			s.output_angle = origin+fraction*PI/2/ratio
+			replica.tick(0,s)
+			frozen.sync(s,docks)
+			for key in keys:
+				assert(frozen.groups[key].visible==(fraction<1))
+				if fraction==0.5:
+					assert(is_equal_approx(frozen.fades[key].get_shader_parameter("opacity"),0.5))
+				else: assert(not frozen.fades.has(key))
+		assert(not frozen.groups.site3.visible)
+	replica.free()
+	frozen.sync(game.state)
+
 func check_kingdom():
 	var s = preload("res://kingdom.gd").new()
 	var layers = map.dormant.groups
 	for i in 6: s.wind()
 	assert(s.buy(0))
+	check_ward(s,0,0.0)
+	assert(layers.plate.visible and layers.site0.visible)
 	s.advance(1.0)
 	assert(s.progress(0)>0 and s.progress(0)<1)
 	check_ward(s,0,s.progress(0))
-	assert(not layers.plate.visible and not layers.site0.visible)
+	var alpha := 1.0-smoothstep(0,0.1,s.progress(0))
+	assert(alpha>0 and alpha<1)
+	for key in ["plate","site0"]:
+		assert(layers[key].visible)
+		assert(is_equal_approx(map.dormant.fades[key].get_shader_parameter("opacity"),alpha))
 	s.advance(100)
 	check_ward(s,0,1.0)
+	assert(not layers.plate.visible and not layers.site0.visible)
+	assert(map.dormant.fades.is_empty())
 	s.levels = [3,2,3,1]
 	s.brass = 1000000
 	var replica = preload("res://island.gd").new()
@@ -234,6 +300,8 @@ func run():
 	await check_street_light()
 	await check_preview()
 	check_preview_handoff()
+	check_workshop_previews()
+	check_deployment_previews()
 	check_kingdom()
 	await capture("sleep")
 	key(KEY_F1)

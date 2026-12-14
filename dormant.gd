@@ -74,8 +74,8 @@ func build(map):
 		for j in docks.lifts[i].size():
 			sources[docks.lifts[i][j][0]] = "lift%d-%d"%[i,j]
 	for i in 4: sources[replica.sites[i]] = "site%d"%i
-	# The tower rises with the Skyport. Only the sky lanes wait
-	# for the Great Bell to engage.
+	# The Bell rides inside the citadel. The fourth site is an empty
+	# carriage datum, so its baked layer contains only the sky lanes.
 	sources[replica.citadel] = "site2"
 	sources[replica.village] = "site1"
 	sources[docks.sky_lanes] = "site3"
@@ -107,22 +107,45 @@ func preview(key: String, fraction: float):
 		fades[key] = paint
 	fades[key].set_shader_parameter("opacity",1.0-smoothstep(0,1,fraction))
 
-func sync(s):
+# Hand fitting and motor travel use the same output radians. Continue
+# from the held angle across cancellation, funding and save restoration.
+func release_fraction(s, id: int) -> float:
+	var travel: float
+	var stroke: float
+	if s.jobs.has(id):
+		var job: Dictionary = s.jobs[id]
+		stroke = job.angle
+		travel = stroke-job.left
+	elif id<4:
+		travel = s.seated[id]
+		if travel<=0: return 0.0
+		stroke = s.seat_limit(id)/s.SEAT_LIMIT
+	else:
+		travel = s.prepared[id-4]
+		if travel<=0: return 0.0
+		stroke = s.hand_stop(id-3)/s.HAND_LIMIT
+	# Faster eras may need less than a quarter turn.
+	return travel/minf(RELEASE,0.1*stroke)
+
+func sync(s, docks = null):
 	if groups.is_empty(): return
-	groups.plate.visible = not s.levels[0] and not s.jobs.has(0)
-	for i in 4:
-		groups["site%d"%i].visible = not s.levels[i] and not s.jobs.has(i)
+	for i in 3:
+		var amount := 1.0 if s.levels[i] else release_fraction(s,i)
+		preview("site%d"%i,amount)
+		if i==0: preview("plate",amount)
+	# These deployments begin after the workshop finishes. Follow the
+	# actual carrier and bridge cams, including a pause under load.
+	var lanes := 1.0 if s.levels[2]>=3 else 0.0
+	if docks and docks.unfolding:
+		lanes = (s.output_angle-docks.lane_origin)/RELEASE
+	preview("site3",lanes)
 	for i in range(1,6):
-		groups["bridge%d"%i].visible = not s.region_open(i)
+		var bridge := 1.0 if s.region_open(i) else 0.0
+		if docks and docks.deploying.has(i):
+			bridge = District.CAM_RATIO*(s.output_angle-docks.deploying[i])/RELEASE
+		preview("bridge%d"%i,bridge)
 		var live: int = s.projects[i-1]
-		var release := 0.0
-		if s.assembling(i+3):
-			var travel: float = s.prepared[i-1]
-			if s.jobs.has(i+3):
-				var job: Dictionary = s.jobs[i+3]
-				travel = job.angle-job.left
-			# Faster eras may need less than a quarter turn.
-			release = maxf(travel/RELEASE,s.progress(i+3)*10.0)
+		var release := release_fraction(s,i+3) if live<s.PROJECTS[i-1].size() else 1.0
 		for j in s.PROJECTS[i-1].size():
 			var key := "lift%d-%d"%[i,j]
 			if not groups.has(key): continue
