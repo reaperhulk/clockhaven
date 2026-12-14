@@ -68,6 +68,8 @@ var lines := {}
 var branch := 0
 var sockets: Array[SocketGears] = []
 var deploying := {}
+var bridge_finishes := {}
+const Finish = preload("res://workshop_finish.gd")
 const BridgeBatch = preload("res://bridge_batch.gd")
 var bridge_batches: Array[BridgeBatch.Draw] = []
 var repeated: Array[BridgeBatch.Draw] = []
@@ -176,7 +178,21 @@ func extend(region: int, travel_angle: float):
 	dock.visible = rise>0
 	dock.scale = Vector3.ONE*maxf(0.001,rise)
 	dock.position = line.cradle.lerp(location(region),rise)
-	if travel_angle>=DOCK_SEATED: deploying.erase(region)
+	if travel_angle>=DOCK_SEATED:
+		if bridge_finishes.has(region):
+			bridge_finishes[region].clear()
+			bridge_finishes.erase(region)
+		deploying.erase(region)
+	elif deploying.has(region):
+		# One cam powers the entire crossing. The hand grip stays bright
+		# and district lifts keep their own independent finishes.
+		if not bridge_finishes.has(region):
+			var coat := Finish.new()
+			var skip := [line.winder]
+			for layer in lifts[region]: skip.append(layer[0])
+			coat.attach([pin,line.base,line,dock]+leaves,skip)
+			bridge_finishes[region] = coat
+		bridge_finishes[region].sample(travel_angle/DOCK_SEATED)
 
 # The carrier is keyed directly to the race. A half-turn of the output
 # unfolds it below the keel, then the lift locks at full extension.
@@ -422,6 +438,7 @@ func refresh(state, animate: bool):
 		repeated.clear()
 		for child in get_children(): child.free()
 		deploying.clear()
+		bridge_finishes.clear()
 		spinners.clear()
 		hinges.clear()
 		sky_lanes.free()

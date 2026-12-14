@@ -189,6 +189,38 @@ func record_pickup():
 	assert(map.deploying.is_empty())
 	print("PASS: 192 pickup frames")
 
+# Exercise all five crossings together. A stopped drive must hold the
+# exact tint, and a large final step must return the original materials.
+func check_bridge_color():
+	var map = game.island.districts
+	var start: float = game.state.output_angle
+	var saved := {}
+	for i in range(1,6):
+		map.deploying[i] = start
+		var line = map.lines[i]
+		var parts := [map.pinions[i],line.head,map.hinges[2*i-2],line.arms[0],map.drives[i].rim]
+		for node in parts:
+			var part = node.find_children("*","MeshInstance3D",true,false).front()
+			saved[part] = part.material_override
+	map.deploy(start+map.DOCK_SEATED*0.5/map.CAM_RATIO)
+	for i in range(1,6):
+		var coat = map.bridge_finishes[i]
+		assert(is_equal_approx(coat.travel,0.5))
+		for part in coat.originals:
+			assert(not map.lines[i].winder.is_ancestor_of(part))
+			for layer in map.lifts[i]: assert(not layer[0].is_ancestor_of(part))
+		for socket in map.sockets:
+			if map.docks[i].is_ancestor_of(socket): assert(coat.originals.has(socket))
+	for part in saved:
+		assert(saved[part]!=part.material_override)
+		if part.material_override is ShaderMaterial:
+			assert(is_equal_approx(part.material_override.get_shader_parameter("saturation"),0.5))
+	map.deploy(start+map.DOCK_SEATED*0.5/map.CAM_RATIO)
+	for coat in map.bridge_finishes.values(): assert(is_equal_approx(coat.travel,0.5))
+	map.deploy(start+map.DOCK_SEATED*2/map.CAM_RATIO)
+	assert(map.bridge_finishes.is_empty() and map.deploying.is_empty())
+	for part in saved: assert(saved[part]==part.material_override)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -233,5 +265,6 @@ func run():
 	check_turn(4)
 	for hz in [30,60,144]: check_visits(hz)
 	check_landing([5,5,5,1],[3,3,4,4,4])
+	check_bridge_color()
 	print("PASS: tour landings, opening sight lines, shaft-driven camera arrival and interrupted flights")
 	quit()

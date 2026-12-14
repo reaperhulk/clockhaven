@@ -6,14 +6,18 @@ var paints := {}
 var travel := -1.0
 
 func attach(roots: Array, excluded: Array = []):
-	for root in roots:
-		for part in root.find_children("*","MeshInstance3D",true,false):
-			if excluded.any(func(node): return node==part or node.is_ancestor_of(part)): continue
-			var mat: Material = part.material_override
-			if not mat: continue
-			if not paints.has(mat): paints[mat] = mat.duplicate()
-			originals[part] = mat
-			part.material_override = paints[mat]
+	# Skip whole dormant districts before walking their individual castings.
+	var pending := roots.duplicate()
+	while not pending.is_empty():
+		var part: Node = pending.pop_back()
+		if part in excluded: continue
+		if part.get_child_count(): pending.append_array(part.get_children())
+		if not part is GeometryInstance3D: continue
+		var mat: Material = part.material_override
+		if not mat: continue
+		if not paints.has(mat): paints[mat] = mat.duplicate()
+		originals[part] = mat
+		part.material_override = paints[mat]
 
 func sample(t: float):
 	if travel == t: return
