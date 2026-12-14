@@ -954,19 +954,24 @@ func orbit_band(m: Metal, r: float, lacquer: Color):
 		m.prev_top = m.cap(a*inside+top,b*inside+top,b*edge+top,a*edge+top,UP,lacquer,m.prev_top)
 		stripe = m.cap(a*edge+top,b*edge+top,b*rim+top,a*rim+top,UP,city.BRASS,stripe)
 
+const GLOBE_FOOT := 2.565
+const GLOBE_RISE := 1.61
+const GLOBE_START := 0.22
+
 func orrery(dock):
 	# Raise the plinth first. The orbits and spindle expand from the
 	# same socket so no ring has to pass through a deployed shaft.
 	var foot = operation(dock,0,UP*2.325,Vector3(1,0,1),0,0.22)
 	city.drum(foot,UP*0.09,0.36,0.18,SLATE,0.235,24)
 	city.drum(foot,UP*0.21,0.26,0.06,GOLD,-1,24)
-	var frame = operation(dock,0,UP*2.565,Vector3.ZERO,0.22,1)
+	var frame = operation(dock,0,UP*GLOBE_FOOT,Vector3.ZERO,GLOBE_START,1)
 	frame.name = "Armillary"
-	var pivot := UP*1.61
+	var pivot := UP*GLOBE_RISE
 	city.drum(frame,UP*0.55,0.09,1.1,GOLD)
 	for y in [0.08,0.84,1.01]:
 		city.drum(frame,UP*y,0.14,0.055,SLATE,-1,16)
 	var globe = city.group(frame,pivot)
+	globe.name = "StarGlobe"
 	glow(globe,Vector3.ZERO,3.6,AZURE,0.0)
 	var core := SphereMesh.new()
 	core.radial_segments = 32

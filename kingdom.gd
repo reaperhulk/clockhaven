@@ -187,6 +187,22 @@ func tooling_price(region: int) -> int:
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
+# The small input is usable with the Lantern Row tooling before the
+# larger roof grip is ready. Both turn the same drum, never two balances.
+func pinion_stage() -> bool:
+	return order==2 and projects[1]==2 and brass<tooling_price(2) and prepared[1]<hand_stop(2)*FINIAL_STOP/HAND_LIMIT-1e-7
+
+func next_tool_price(region: int) -> int:
+	return PROJECT_COSTS[1][0] if region==2 and pinion_stage() else tooling_price(region)
+
+func pinion_remaining() -> float:
+	if not pinion_stage() or brass<PROJECT_COSTS[1][0] or progress(5)<HAND_LIMIT-1e-8: return 0
+	return maxf(0,hand_stop(2)*FINIAL_STOP/HAND_LIMIT-prepared[1])
+
+func turn_pinion(radians: float) -> float:
+	if not is_finite(radians) or radians<=0: return 0
+	return _hand_travel(2,radians,pinion_remaining())
+
 func tooling_stop(region: int) -> float:
 	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return LIFTS[0][2][2]
@@ -293,13 +309,24 @@ func axle_remaining() -> float:
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func tool_ready(region: int) -> bool:
-	return (region==3 and (axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
+	return (region==2 and pinion_remaining()>1e-7) or (region==3 and (axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
 
 func slide_axle(target: float) -> float:
 	var remaining := axle_remaining()
 	if not is_finite(target) or remaining<=1e-7: return 0
 	var angle: float = jobs[6].angle if jobs.has(6) else hand_stop(3)/HAND_LIMIT
 	return _hand_travel(3,(target-progress(6))*angle,remaining)
+
+const GLOBE_GRIP := 0.55
+const GLOBE_STOP := 0.75
+
+func globe_remaining() -> float:
+	if projects[1]!=2 or not jobs.has(5) or progress(5)<GLOBE_GRIP: return 0
+	return maxf(0,jobs[5].left-jobs[5].angle*(1-GLOBE_STOP))
+
+func lift_globe(target: float) -> float:
+	if not is_finite(target) or globe_remaining()<=1e-7: return 0
+	return _hand_travel(2,(target-progress(5))*jobs[5].angle,globe_remaining())
 
 func gate_remaining() -> float:
 	if projects[2] or not jobs.has(6) or progress(6)<HAND_LIMIT-1e-8: return 0

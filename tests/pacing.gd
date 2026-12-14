@@ -78,6 +78,10 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.raise_pier(s.progress(4)+DT*0.175)
 					active = true
 					continuing = true
+				elif id==5 and s.globe_remaining()>0.0001 and now>=reaction:
+					hand += s.lift_globe(s.progress(5)+DT*0.175)
+					active = true
+					continuing = true
 				elif id==6 and s.axle_remaining()>0.0001 and now>=reaction:
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					hand += s.slide_axle(s.progress(6)+DT*0.175)
@@ -111,6 +115,11 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 						reaction = now+DT+0.5
 					active = true
 					continuing = true
+				elif id==5 and s.pinion_remaining()>0.0001 and now>=reaction:
+					if first_tool<0: first_tool = now-placed
+					hand += s.turn_pinion(2*DT)
+					active = true
+					continuing = true
 				elif id in [4,5,6,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
 					# Turn the collar, roof, mast or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
@@ -137,9 +146,9 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				if active:
 					rested = maxf(rested,now-last)
 					last = now
-			var dial_before := s.dial_remaining(region)
+			var dial_before := s.dial_remaining(region)+s.pinion_remaining()
 			var paddle_before := s.paddle_remaining()
-			var gate := s.gate_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()
+			var gate := s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()
 			if pushing:
 				# Follow the projected 60 Hz grip. Only the lead over motor
 				# travel advances the roof, up to its half-height stop.
@@ -156,7 +165,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			now += DT
 			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
-			if (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
+			if (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)+s.pinion_remaining()>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
 		if rested>longest:

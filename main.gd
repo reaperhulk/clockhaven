@@ -382,13 +382,20 @@ func pinion_radius() -> float:
 	var pitch := Districts.MILL_PITCH if region==1 else Districts.DOME_PITCH
 	return pitch*state.dial_ratio(region)*800.0/zoom
 
-func pinion_vector(p: Vector2) -> Vector2:
+func pinion_center() -> Vector2:
 	var wheel: Node3D = island.districts.roof_pins[region]
 	var top := wheel.to_global(Vector3.UP*(0.035 if region==1 else 0.053))
+	return screen_point(top)
+
+func pinion_vector(p: Vector2) -> Vector2:
 	# The small wheel turns counterclockwise as the roof turns clockwise.
-	return (p-screen_point(top))/Vector2(1.0,-view_sine)
+	return (p-pinion_center())/Vector2(1.0,-view_sine)
+
+func early_pinion() -> bool:
+	return region==2 and state.pinion_remaining()>1e-7
 
 func on_roof_pinion(p: Vector2) -> bool:
+	if early_pinion(): return over_roof_pinion(p)
 	return region in [1,2] and dial_ready() and p.distance_to(dial_mark())>=10 and over_roof_pinion(p)
 
 func over_roof_pinion(p: Vector2) -> bool:
@@ -498,6 +505,7 @@ func follow_gate():
 	var load := pending_load()
 	var travel: float
 	if region==1: travel = state.raise_pier(target)
+	elif region==2: travel = state.lift_globe(target)
 	elif axle_side: travel = state.slide_axle(target)
 	else: travel = state.pull_gate(target)
 	if travel>0:
@@ -541,10 +549,14 @@ func axle_at(p: Vector2) -> int:
 	return grip
 
 func gate_stop() -> float:
+	if region==2: return state.GLOBE_STOP
 	if axle_mode(): return state.tooling_stop(3)
 	return state.PIER_STOP if region==1 else state.GATE_STOP
 
 func gate_pin(progress: float, side := 0) -> Vector3:
+	if region==2:
+		var rise := Districts.GLOBE_RISE*smoothstep(Districts.GLOBE_START,1,progress)
+		return island.districts.docks[2].to_global(Vector3.UP*(Districts.GLOBE_FOOT+rise))
 	if axle_mode():
 		var extension := smoothstep(Outer.SPINDLE_CAM,1,progress/gate_stop())
 		var x := 1.51*(side if side else axle_side)*(1-extension)
@@ -560,6 +572,9 @@ func gate_mark(progress: float, side := 0) -> Vector2:
 
 func gate_blocked() -> bool:
 	if gate_start>=0: return false
+	if region==2:
+		# The projected vertical stroke vanishes when viewed from above.
+		return pitch>1.2
 	if axle_mode(): return not (axle_clear(-1) or axle_clear(1))
 	if region==1:
 		var dock: Node3D = island.districts.docks[1]
@@ -580,7 +595,9 @@ func gate_blocked() -> bool:
 	return false
 
 func gate_ready() -> bool:
-	return (region==1 and state.pier_remaining()>1e-7) or (region==3 and (state.gate_remaining()>1e-7 or state.axle_remaining()>1e-7))
+	if region==1: return state.pier_remaining()>1e-7
+	if region==2: return state.globe_remaining()>1e-7
+	return region==3 and (state.gate_remaining()>1e-7 or state.axle_remaining()>1e-7)
 
 func on_gate(p: Vector2) -> bool:
 	if axle_mode(): return gate_ready() and axle_at(p)!=0
@@ -589,10 +606,11 @@ func on_gate(p: Vector2) -> bool:
 func drag_rim(p: Vector2):
 	if gate_start>=0:
 		var fraction := (p-start).dot(gate_axis)
-		if region==1 or axle_side:
+		if region in [1,2] or axle_side:
 			# Invert the extension cam to follow linear pointer travel.
-			var first := state.PIER_START if region==1 else Outer.SPINDLE_CAM*gate_stop()
-			var last := 1.0 if region==1 else gate_stop()
+			var first := state.PIER_START if region==1 else Districts.GLOBE_START
+			if axle_side: first = Outer.SPINDLE_CAM*gate_stop()
+			var last := gate_stop() if axle_side else 1.0
 			var a := smoothstep(first,last,gate_start)
 			var b := smoothstep(first,last,gate_stop())
 			var t := clampf(lerpf(a,b,fraction),0,1)
@@ -618,7 +636,7 @@ func drag_rim(p: Vector2):
 	if turning_rim!=region: return
 	if pulling_sail:
 		if not sail_ready(): return
-	elif not (dial_ready() if turning_dial else rim_ready()): return
+	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
 	var minimum := dial_radius()*0.3 if turning_dial else rim_radius()*0.45
 	if pulling_sail:
@@ -639,18 +657,22 @@ func drag_rim(p: Vector2):
 		if delta<=0: return
 		# A powered winch limits the whole frame, even across regrips.
 		# Excess input slips away and cannot move a stationary handle.
-		var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region==1))
+		var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2]))
 		if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
-			delta = minf(delta,rim_budget)
-			rim_budget -= delta
+			# Share a shaft-speed limit between both Orrery grips.
+			var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
+			delta = minf(delta,rim_budget*ratio)
+			rim_budget = maxf(0,rim_budget-delta/ratio)
 			rim_spent = true
-		if turning_pinion: delta *= state.dial_ratio(region)
+		var priming := turning_pinion and early_pinion()
+		if turning_pinion and not priming: delta *= state.dial_ratio(region)
 		var load := pending_load()
 		var moved_by: float
 		if pulling_sail:
 			# A screen-space round trip can leave a subpixel remainder.
 			var left: float = state.sail_remaining()
 			moved_by = state.turn_sail(left if absf(left-delta)<0.00001 else delta)
+		elif priming: moved_by = state.turn_pinion(delta)
 		elif turning_dial: moved_by = state.turn_dial(delta,region)
 		else: moved_by = state.turn_rim(region,delta,rim_takeover)
 		if moved_by>0:
@@ -658,11 +680,12 @@ func drag_rim(p: Vector2):
 			hud.timer = 0
 			hud.quote_age = INF
 			var ready := sail_ready() if pulling_sail else (dial_ready() if turning_dial else rim_ready())
+			if priming: ready = early_pinion()
 			if not sound_load_change(load) and not ready:
 				play_sound(LATCH)
 			# A held Zodiac drag must never pick up the cage when it
 			# becomes available on the other spindle later in the lift.
-			if not ready and (pulling_sail or (turning_dial and indexed_drive())):
+			if not ready and (priming or pulling_sail or (turning_dial and indexed_drive())):
 				moved = true
 				abort_drag()
 				save()
@@ -1574,13 +1597,14 @@ func _process(delta):
 		rewind_step(delta)
 		return
 	follow_gate()
-	gate_budget = minf(0.018,delta*0.55)
+	gate_budget = minf(0.009,delta*0.2) if region==2 else minf(0.018,delta*0.55)
 	sample_roof_input(delta)
 	# A held pinion may get fewer pointer updates than draws. Accrue
 	# only until the next push. An idle tick or a release cannot store
 	# an unlimited flick, and multiple packets still share one budget.
 	if not turning_rim or rim_spent: rim_budget = 0
-	rim_budget = minf(0.14,rim_budget+delta*4.0)
+	var rate := 4.2 if region==2 and state.projects[1]==2 else 4.0
+	rim_budget = minf(0.14,rim_budget+delta*rate)
 	rim_spent = false
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
@@ -1591,10 +1615,11 @@ func _process(delta):
 	var shaft: float = state.shafts[region-1] if region else 0.0
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
-	var unlock: int = state.tooling_price(region)
+	var unlock: int = state.next_tool_price(region)
+	if region==2 and unlock>0 and state.brass>=unlock: unlock = state.tooling_price(2)
 	var approaching: bool = unlock>0 and state.brass<unlock
 	state.advance(delta,turning_rim if turning_dial or axle_side or pulling_paddle else 0)
-	if approaching and state.order==region and state.tool_ready(region):
+	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)
 	if pushing_roof and not state.can_push_roof(seating): abort_drag()
@@ -1989,10 +2014,10 @@ func _input(event):
 							gate_start = state.progress(region+3)
 							gate_target = gate_start
 							if axle_mode(): axle_side = axle_at(start)
-							var end := gate_stop() if region==1 or axle_side else Outer.GATE_END
+							var end := gate_stop() if region in [1,2] or axle_side else Outer.GATE_END
 							var span := gate_mark(end)-gate_mark(gate_start)
 							gate_axis = span/maxf(0.000001,span.length_squared())
-							if region==1 or axle_side: state.grip_rim(region)
+							if region in [1,2] or axle_side: state.grip_rim(region)
 							turning_rim = region
 							dragging = false
 							return

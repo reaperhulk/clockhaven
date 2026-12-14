@@ -461,6 +461,35 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float):
 	draw_polyline(arc,MINT,4,true)
 	draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*5+edge,tip-tangent*5-edge]),MINT)
 
+# Follow the enamel stripe on the 12-tooth input in the opposite
+# direction from the roof. The end stays fixed through a partial turn.
+func pinion_guide(s):
+	var pin: Node3D = game.island.districts.roof_pins[2]
+	var path := PackedVector2Array()
+	var remaining: float = s.pinion_remaining()
+	if not game.turning_pinion:
+		var center: Vector2 = game.pinion_center()
+		var radius: float = game.pinion_radius()+13
+		for i in 21:
+			var a := 2.75-i*0.108
+			path.append(center+Vector2(cos(a)*radius,sin(a)*(radius*game.view_sine+7)))
+		var tip := path[-1]
+		var tangent := (tip-path[-2]).normalized()
+		var edge := tangent.orthogonal()*5
+		draw_polyline(path,INK,7,true)
+		draw_polyline(path,MINT,3,true)
+		draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*4+edge,tip-tangent*4-edge]),MINT)
+		path.clear()
+	for i in 25:
+		var offset := Vector3.BACK.rotated(Vector3.UP,remaining*i/24.0)*0.29
+		path.append(game.screen_point(pin.to_global(offset+Vector3.UP*0.053)))
+	draw_polyline(path,INK,6,true)
+	draw_polyline(path,MINT,2,true)
+	draw_circle(path[-1],6,INK)
+	draw_circle(path[-1],5,GOLD,false,2,true)
+	draw_circle(path[0],6,INK)
+	draw_circle(path[0],4,MINT)
+
 # Follow the rising index all the way to the final height of its seat.
 # Motor travel advances the index by exactly the same amount it takes
 # out of the remaining arc, keeping the target fixed as the roof turns.
@@ -756,7 +785,9 @@ func fittings(s, times: Vector2):
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
 			recovery_guide(line,selected if plan.release else 1)
-	if game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
+	if game.early_pinion() and not game.connected_drag and game.camera.basis.z.z>=0:
+		pinion_guide(s)
+	elif game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
 		var end: Vector2 = game.gate_mark(game.gate_stop())
 		if game.axle_mode():
@@ -1091,6 +1122,7 @@ func project_summary(s, region: int) -> String:
 func tool_name(s, region: int) -> String:
 	if region==3: return "Paddles" if s.projects[2]==3 else "Axle grip"
 	if region==1: return "Windmill collar"
+	if region==2 and s.pinion_stage(): return "Copper gear"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
 func world():
@@ -1371,7 +1403,7 @@ func world():
 					help = "%d / %d brass   •   %s   •   [0] Cancel" % [floori(s.brass),price,plan_tip(s)]
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
-				var threshold: int = s.tooling_price(game.region)
+				var threshold: int = s.next_tool_price(game.region)
 				if threshold and work<roundi(100*s.tooling_stop(game.region)):
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
@@ -1419,6 +1451,11 @@ func world():
 				goal = job_status(4)+"   •   Tower lift"
 				help = "Lift to 52%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
 			elif game.gate_blocked(): help = "Orbit higher to see the tower crown"
+		elif game.gate_ready() and not game.connected_drag and game.region==2:
+			help = "Pull the blue globe up to raise the rings"
+			if game.gate_blocked(): help = "Lower the camera to lift the globe"
+			elif game.gate_start>=0:
+				help = "Lift to 75%   •   "+("Release to resume" if s.jobs[5].has("return_slot") else "Refit gears to resume")
 		elif game.gate_ready() and not game.connected_drag and game.axle_mode():
 			help = "Slide a blue axle end toward the gold ring"
 			if game.gate_blocked(): help = "Orbit higher to see both axle ends"
@@ -1453,6 +1490,10 @@ func world():
 				help = "Ignition   •   The motor is lighting the core"
 			else:
 				help = "Ignition needs power   •   Drag a gear pair to the hub"
+		if game.early_pinion() and not game.connected_drag:
+			help = "Turn the copper gear counterclockwise to 36%"
+			if game.camera.basis.z.z<0: help = "Orbit to the front to reach the copper gear"
+			elif game.turning_pinion: help = "Three turns of copper drive one turn of the roof"
 		if game.dial_ready() and not game.connected_drag:
 			var drive := "Clock"
 			var action := "Turn the teal roof"
