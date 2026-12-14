@@ -1026,10 +1026,10 @@ func socket_guide(s, id: int):
 	var last: float = s.jobs[id].angle*s.ROOF_STOP if powered else s.seat_limit(id)
 	var start: float = PI/2+game.yaw+first
 	var sweep := minf(5.4,last-first)
-	if id==1 and s.levels[1]:
+	if id in [1,2] and s.levels[id]:
 		# Keep the guide on the free side of the copper input. The gold
 		# follower needs its full face visible through every camera orbit.
-		var pair: Array = game.island.works_pairs[s.levels[1]-1]
+		var pair: Array = [game.island.jack_driver,game.island.jack_nut] if id==2 else game.island.works_pairs[s.levels[1]-1]
 		var away: Vector3 = pair[0].global_position-pair[1].global_position
 		sweep = minf(2.7,sweep)
 		start = PI/2+game.yaw-atan2(away.x,away.z)-sweep/2
@@ -1247,8 +1247,13 @@ func world():
 		if s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
 			socket_guide(s,id)
 			help = "Turn the roof wheel clockwise faster than the shaft"
+			if id==2:
+				help = "Turn copper clockwise   •   16 → 24 teeth   •   Help to 50%"
 			if game.pushing_roof:
 				goal = "%s   •   Hand %.0f rpm   •   Shaft %.0f rpm" % [job_status(id),game.roof_rate*60/TAU,rpm]
+				if id==2:
+					var nut_rpm: float = absf(s.trains[0][0].steps[s.Train.JACK])*game.roof_wheel_rpm
+					goal = "%s   •   Copper %.1f rpm   •   Nut %.1f rpm" % [job_status(id),game.roof_wheel_rpm,nut_rpm]
 				if game.roof_help_time>0:
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
 				else:

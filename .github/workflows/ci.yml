@@ -88,6 +88,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: 32 powered roof strokes" godot --headless --script tests/roof_assist.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: roof overrun | 18 frames" godot --audio-driver Dummy --script tests/roof_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/skyport.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/skyport-assist" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Skyport assist" godot --audio-driver Dummy --script tests/jack_assist.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd -- --reference
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd

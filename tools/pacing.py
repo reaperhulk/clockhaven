@@ -22,7 +22,7 @@ with (folder / "pacing.csv").open() as stream:
         if tool != -1:
             assert policy != "Automatic" and job in {"Great Bell 1", "Power coupling", "Tidal wheel", "Windmill", "Observatory", "Orrery"}
             assert 0 <= tool < wait and travel > 0
-        if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks")):
+        if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
         assert start >= (stages[-1][4] if stages else 6)
         assert min(wait, lift, travel, gap) >= 0

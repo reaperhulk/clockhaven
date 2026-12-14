@@ -145,6 +145,49 @@ func direct_grip(funded: bool):
 		drag(game.bench_source(),game.mount_point(2))
 		assert(s.workshop_order==2)
 
+func check_handoff(level: int):
+	var s = game.state
+	s.jobs.clear()
+	s.cancel_order()
+	s.levels[2] = level
+	s.brass = 0
+	game.island.populate(s)
+	game.act("home")
+	game._process(0.2)
+	assert(s.plan_workshop(2))
+	button(grip(0),true)
+	move(grip(0.56))
+	assert(is_equal_approx(s.seated[2],0.56))
+	s.brass = s.cost(2)-0.00001
+	game._process(0.001)
+	assert(game.pushing_roof and game.seating==2)
+	var mill: Array = s.mill_offsets.duplicate()
+	var works: Array = s.works_offsets.duplicate()
+	var feed: Array = s.feed_phase.duplicate()
+	var phase: float = s.progress(2)*16-s.output_angle
+	var share: float = s.roof_share(2)
+	# Slow input must yield to the shaft, including across the first
+	# sample after funding. A reversal can't add travel on the way back.
+	for i in range(1,16):
+		game._process(1.0/30)
+		move(grip(0.56+i*0.002))
+		assert(s.roof_share(2)==share)
+		assert(absf(s.progress(2)*16-s.output_angle-phase)<0.00001)
+		check_lift(level-1+s.progress(2))
+	move(grip(0.39))
+	move(grip(0.59))
+	assert(s.roof_share(2)==share)
+	for i in range(1,12):
+		game._process(1.0/30)
+		move(grip(0.59+i*0.14))
+		check_lift(level-1+s.progress(2))
+	button(grip(2.13),false)
+	assert(s.roof_share(2)>share and not game.pushing_roof)
+	assert(mill==s.mill_offsets and works==s.works_offsets and feed==s.feed_phase)
+	s.shift(not s.drive)
+	game._process(0.5)
+	check_lift(level-1+s.progress(2))
+
 func check_stall():
 	var s = game.state
 	var city = game.island
@@ -202,6 +245,7 @@ func run():
 	for level in range(1,5): await lift(level)
 	await direct_grip(false)
 	await direct_grip(true)
+	for level in range(1,5): check_handoff(level)
 	check_stall()
 	s.jobs.clear()
 	assert(city.mast_meshes==sleeves and city.jack_castings==nut and city.envelope_mesh==balloon)

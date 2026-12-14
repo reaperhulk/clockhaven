@@ -1353,12 +1353,16 @@ func build_jack(root: Node3D, h: float):
 	for x in [-0.75,0.75]:
 		for z in [-0.29,0.29]:
 			box(ship,Vector3(x,-0.927,z),Vector3(0.042,0.186,0.042),GOLD)
-	box(ship,UP*-1.21,Vector3(1.5,0.38,0.66),BRONZE)
-	box(ship,UP*-1.05,Vector3(1.56,0.06,0.71),GOLD)
+	# Seat the railing above the cabin, with the keel on the screw.
+	box(ship,UP*-1.38,Vector3(1.50,0.04,0.66),GOLD)
+	box(ship,UP*-1.23,Vector3(1.50,0.26,0.66),BRONZE)
+	box(ship,UP*-1.075,Vector3(1.52,0.05,0.68),DARK)
+	box(ship,UP*-1.035,Vector3(1.56,0.03,0.71),GOLD)
 	for side in [-1,1]:
 		for x in [-0.44,0,0.44]:
-			drum(ship,Vector3(x,-1.22,side*0.338),0.106,0.026,DARK,-1,12).rotation.x = PI/2
-			drum(ship,Vector3(x,-1.22,side*0.355),0.064,0.02,LIT,-1,12).rotation.x = PI/2
+			drum(ship,Vector3(x,-1.22,side*0.336),0.115,0.012,GOLD,-1,16).rotation.x = PI/2
+			drum(ship,Vector3(x,-1.22,side*0.347),0.093,0.010,DARK,-1,16).rotation.x = PI/2
+			drum(ship,Vector3(x,-1.22,side*0.3585),0.064,0.013,LIT,-1,12).rotation.x = PI/2
 	Batch.bake(ship)
 	mount_casting(ship,envelope_mesh)
 

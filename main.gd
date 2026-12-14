@@ -231,6 +231,8 @@ var roof_pointer := Vector2.ZERO
 var roof_motion := 0.0
 var roof_interval := 0.0
 var roof_rate := 0.0
+var roof_previous_work := 0.0
+var roof_wheel_rpm := 0.0
 var roof_help_time := 0.0
 const ROOF_HAND_SPEED := 6.0
 const ROOF_SAMPLE_WINDOW := 1.0/15
@@ -719,11 +721,11 @@ func on_socket(p: Vector2) -> bool:
 	return true
 
 func roof_at(p: Vector2) -> int:
-	if region or inspecting or ledger or placing or not (state.jobs.has(0) or state.jobs.has(1)): return -1
+	if region or inspecting or ledger or placing or not (state.jobs.has(0) or state.jobs.has(1) or state.jobs.has(2)): return -1
 	if p.distance_to(screen_point(bench_source()))<maxf(24,410/zoom) or on_knob(p): return -1
 	var nearest := -1
 	var best := INF
-	for id in 2:
+	for id in 3:
 		if not state.can_push_roof(id): continue
 		var gap := socket_vector(p,id).length()
 		if gap<best and guide_hit(p,id):
@@ -741,6 +743,8 @@ func grip_roof(id: int, p: Vector2):
 	roof_idle = 0.0
 	roof_pushed = false
 	roof_target = state.jobs[id].angle-state.jobs[id].left
+	roof_previous_work = roof_target
+	roof_wheel_rpm = state.lift_rpm(id)
 	roof_pointer = p
 	wheel_sample = socket_vector(p,id)
 	dragging = false
@@ -756,13 +760,18 @@ func sample_roof_input(delta: float):
 	if pushing_roof:
 		# Average over multiple pointer packets so a 30 Hz mouse on a
 		# 120 Hz display doesn't alternate between zero and fourfold RPM.
+		var job: Dictionary = state.jobs[seating]
 		roof_interval += delta
 		if roof_interval>=0.1-1e-8:
 			roof_rate = minf(ROOF_HAND_SPEED,roof_motion/roof_interval)
+			# The screw follows the faster input. Sample the actual travel
+			# so a slow hand or a stalled shaft cannot inflate the dial.
+			var work: float = job.angle-job.left
+			roof_wheel_rpm = (work-roof_previous_work)*60/(TAU*roof_interval)
+			roof_previous_work = work
 			roof_motion = 0
 			roof_interval = 0
 		roof_help_time = maxf(0,roof_help_time-delta)
-		var job: Dictionary = state.jobs[seating]
 		if roof_pushed:
 			roof_target = job.angle-job.left
 			roof_pushed = false
@@ -1577,7 +1586,7 @@ func _process(delta):
 	var planned := state.planned_job()
 	# A partial fitting may become powered in the middle of a stroke.
 	# Keep the pointer on it unless the player already hit the hand stop.
-	var carrying := seating in [0,1] and seating==planned and state.can_seat(seating)
+	var carrying := seating in [0,1,2] and seating==planned and state.can_seat(seating)
 	var load := pending_load()
 	var shaft: float = state.shafts[region-1] if region else 0.0
 	var previous_angle := state.output_angle

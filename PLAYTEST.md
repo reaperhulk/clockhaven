@@ -1,6 +1,8 @@
-# Clockhaven 0.11.57 playtest
+# Clockhaven 0.11.58 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Lift the airship.** Start a Skyport upgrade. After payment, catch the copper wheel and try a slow turn, then a faster one. Can you tell when you’re helping? Do the two speed readings match what you see? Release halfway through your turn and watch the gondola for a jump.
 
 **Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Try raising the frame as payment arrives.
 

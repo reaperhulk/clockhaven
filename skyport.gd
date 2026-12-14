@@ -40,6 +40,26 @@ static func point(t: float, angle: float, raise_by: float) -> Vector3:
 	var radius := 0.0 if absf(t)==PI/2 else (0.98+raise_by)*cos(t)
 	return Vector3((1.9+raise_by)*sin(t),radius*cos(angle),radius*sin(angle))
 
+# Four adjoining silk panels share the center of a compass rose.
+# Split each panel along the rays so the stitching follows the cloth
+# and has no second surface fighting it at a distance.
+static func compass(m, panel: Array, center: int, color: Color):
+	var o: Vector3 = panel[center]
+	var x: Vector3 = panel[(center+1)%4]
+	var corner: Vector3 = panel[(center+2)%4]
+	var y: Vector3 = panel[(center+3)%4]
+	var a := o.lerp(x,0.84)
+	var b := o.lerp(y,0.84)
+	var inside := o.lerp(corner,0.19)
+	var edge := o.lerp(corner,0.31)
+	var ax := o.lerp(x,0.96)
+	var by := o.lerp(y,0.96)
+	m.quad(o,a,inside,b,Color("ffe195") if center%2 else GOLD)
+	m.quad(a,ax,edge,inside,Color("742423"))
+	m.quad(inside,edge,by,b,Color("742423"))
+	m.quad(ax,x,corner,edge,color)
+	m.quad(edge,corner,y,by,color)
+
 static func envelope() -> ArrayMesh:
 	var m := Metalwork.new()
 	var ribs := [-1.56,-1.18,-0.75,0.0,0.75,1.18,1.56]
@@ -76,7 +96,12 @@ static func envelope() -> ArrayMesh:
 			var q := point(u,a,r)
 			var v := point(u,b,r)
 			var w := point(t,b,l)
-			if i==0 or i==sections.size()-2:
+			var upper := j in [4,5,26,27]
+			if band in [3,4] and upper:
+				var first := j in [4,26]
+				var center := (2 if first else 1) if band==3 else (3 if first else 0)
+				compass(m,[p,q,v,w],center,color)
+			elif i==0 or i==sections.size()-2:
 				m.cap(w,p,q,v,Vector3.LEFT if i==0 else Vector3.RIGHT,color,-1)
 			else:
 				m.quad(p,q,v,w,color)

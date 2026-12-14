@@ -77,7 +77,7 @@ func seat(id: int, radians: float) -> float:
 const ROOF_STOP := 0.5
 
 func can_push_roof(id: int) -> bool:
-	return id in [0,1] and levels[id] in [1,2,3,4] and jobs.has(id) and progress(id)<ROOF_STOP-1e-8
+	return id in [0,1,2] and levels[id] in [1,2,3,4] and jobs.has(id) and progress(id)<ROOF_STOP-1e-8
 
 # Radians are stored with the job so regrips and reloads preserve the
 # split between hand travel and powered travel. Older saves omit the key.
@@ -92,8 +92,11 @@ func push_roof(id: int, target: float) -> float:
 	if lead<=1e-8: return 0
 	job.left = left
 	job.roof_hand = job.get("roof_hand",0.0)+lead
-	var offsets: Array = mill_offsets if id==0 else works_offsets
-	offsets[levels[id]-1] += lead
+	# The Skyport screw reads cumulative job travel directly. Stacked
+	# workshop wheels instead retain their own offset from the shaft.
+	if id!=2:
+		var offsets: Array = mill_offsets if id==0 else works_offsets
+		offsets[levels[id]-1] += lead
 	return lead
 
 # The outer drum can be turned by hand before the clutch engages.
@@ -1094,7 +1097,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 		elif i==1 and levels[1]: works_offsets[levels[1]-1] = seated[1]-output_angle
 		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = hand_fitted or workshop_order==i or seated[i]>0
-		if i in [0,1] and levels[i]: jobs[i].roof_hand = seated[i]
+		if i in [0,1,2] and levels[i]: jobs[i].roof_hand = seated[i]
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0
 	if workshop_order==i: cancel_order()
