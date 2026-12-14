@@ -882,10 +882,10 @@ var moved := false
 
 func overview_yaw() -> float:
 	# Reveal the northern bridge to the left of the Bell tower.
-	return -0.39 if state.region_open(5) else 0.0
+	return -0.60 if state.region_open(5) else 0.0
 
 func overview() -> float:
-	if state.region_open(5): return 32.0 if ledger else 28.7
+	if state.region_open(5): return 32.0 if ledger else 30.0
 	if state.region_open(3): return 27.0 if ledger else 21.2
 	if not state.levels[0] and not state.jobs.has(0): return 8.1
 	if not island.districts.stage: return 13.35 if not state.levels[1] else 13.7
@@ -902,7 +902,7 @@ func overview_pitch() -> float:
 
 func center_point() -> Vector3:
 	if fitting_skyport(): return Vector3(0,0.2,-1.55)
-	if state.region_open(5): return Vector3(0,2.25,-1.95)
+	if state.region_open(5): return Vector3(0,1.38,-1.95)
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
 	return Vector3(0,1.95,0) if state.levels[2] else Vector3(0,0.2,0)
 

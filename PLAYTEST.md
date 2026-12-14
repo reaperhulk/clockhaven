@@ -1,6 +1,8 @@
-# Clockhaven 0.11.42 playtest
+# Clockhaven 0.11.43 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Find a paused lift.** At Sunwheel, drag the fitted gear back to the hub. Press **R** and move the pointer over the district name. Can you find the open clutch and resume the lift using only the machinery? Did you expect to pay again?
 
 **Listen for the load change.** Turn the Windmill pinion until the sails take over. Later, let the motor raise the Observatory dome. Can you tell which load got heavier without looking at the gear table? Is the chime distinct from the click when you shift? Use **M** to compare with sound off.
 

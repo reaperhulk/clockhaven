@@ -111,7 +111,25 @@ func world_hit(p):
 		if (s.levels[0] or s.jobs.has(0)) and p.distance_to(center) < 1010/game.zoom:
 			if i == 3 and s.levels[3]: return "rewind"
 			return i
+	# The bridge deck is lower than the clutch and the two gear pairs.
+	# Fill the gaps above it without displacing existing workshop picks.
+	if not game.region and not game.ledger:
+		var map = game.island.districts
+		for i in map.lines:
+			if map.deploying.has(i) or not s.region_open(i): continue
+			var line = map.lines[i]
+			if on_bridge_part(p,line.origin+Vector3.UP*line.GRIP_Y,0.72): return "visit"+str(i)
+			for j in 2:
+				for k in 2:
+					var wheel: Node3D = line.wheels[j][k]
+					if on_bridge_part(p,wheel.global_position,line.UNIT*(s.LOCAL[j][k]+2)):
+						return "visit"+str(i)
 	return null
+
+func on_bridge_part(p: Vector2, center: Vector3, radius: float) -> bool:
+	var offset: Vector2 = p-game.screen_point(center)
+	var r: float = radius*800/game.zoom
+	return (offset/Vector2(maxf(10,r),maxf(10,r*game.view_sine))).length_squared()<=1
 
 # Resolve only conflicts. Free labels stay where their stems point.
 # For each blocking rectangle, try its four edges and keep the nearest
@@ -271,6 +289,39 @@ func ring(p: Vector2, radius: float, color: Color):
 	if p.y<105 or p.y>697: return
 	draw_arc(p,radius,0,TAU,56,Color("061528b3"),5,true)
 	draw_arc(p,radius,0,TAU,56,color,2,true)
+
+# Connect the district name to its actual pickup in the overview.
+# A disconnected lift keeps its marker until the player finds it.
+func bridge_guide(hover):
+	if game.region or game.ledger or game.inspecting or game.placing or game.dragging or game.panning: return
+	if confirm or game.controls_open or game.display.opened or (game.flight and game.flight.is_running()): return
+	var s = game.state
+	var id := 0
+	if hover is String and hover.begins_with("visit"):
+		id = int(hover.substr(5))
+	else:
+		for job in s.jobs:
+			if job>=4 and not s.couplings[job-4]:
+				id = job-3
+				break
+	if not id or game.island.districts.deploying.has(id): return
+	var line = game.island.districts.lines[id]
+	var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	if not is_same(target(center),"visit"+str(id)): return
+	var radius: float = 0.72*800/game.zoom
+	var extent := Vector2(radius,radius*game.view_sine)+Vector2(5,6)
+	var bounds := Rect2(center-extent,extent*2).grow(3)
+	if not Rect2(0,105,1280,598).encloses(bounds): return
+	for rect in pins.values():
+		if bounds.intersects(rect): return
+	var color := GOLD if s.jobs.has(id+3) and not s.couplings[id-1] else MINT
+	for quarter in 4:
+		var arc := PackedVector2Array()
+		for i in 17:
+			var angle := quarter*PI/2+0.16+(PI/2-0.32)*i/16
+			arc.append(center+Vector2.from_angle(angle)*extent)
+		draw_polyline(arc,INK,5,true)
+		draw_polyline(arc,color,2.5,true)
 
 func crank_guide():
 	var handle = game.island.handle
@@ -926,7 +977,7 @@ func world():
 						if s.can_seat(i): socket_guide(s,i)
 					else:
 						var occupied: bool = live>=0 or s.workshop_order>=0
-						var hover: bool = occupied and s.levels[i]>0
+						var hover: bool = (occupied or s.region_open(5)) and s.levels[i]>0
 						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i),
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,i==2 and s.levels[2]>0)
 			for i in range(1,6):
@@ -1023,6 +1074,21 @@ func world():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
 		elif s.levels[2]<3 and s.jobs.is_empty():
 			help = "Turn the copper wheel on the Skyport roof to raise the airship"
+	if not game.region and not game.inspecting and s.workshop_order<0 and not game.pushing_roof:
+		if live>=4 and not s.couplings[live-4]:
+			goal = job_status(live)+"   •   Clutch open"
+			help = "Select the "+s.REGIONS[live-3]+" bridge and refit a gear pair to resume"
+		elif live<0 and s.order:
+			goal = "%s   •   %d / %d brass" % [s.job_name(s.order+3),floori(s.brass),s.order_price()]
+			help = "Select the "+s.REGIONS[s.order]+" bridge to help by hand"
+			if s.hand_remaining(s.order)<=1e-7:
+				help = "Hand lift seated   •   Power starts when funded"
+		elif live<0 and not s.complete(5):
+			for district in range(1,6):
+				if not s.region_open(district) or s.complete(district): continue
+				help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
+				if district==3 and not s.complete(4): help = "Select either outer bridge to fit a gear pair"
+				break
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
 		for i in 4:
@@ -1228,15 +1294,20 @@ func world():
 		var x := 884+width*j
 		var open: bool = s.region_open(i)
 		panel(x,724,width-8,41,PANEL, MINT if game.region==i else EDGE,13,"visit"+str(i) if open else null)
-		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()] if open else "   ·   Locked"
-		if options.size()==2 and open and s.region_open(3) and not s.complete(i):
+		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()]
+		if not open:
+			label(x,742,s.REGIONS[i],15,FAINT,false,width-8)
+			label(x,759,"Gearmill 3 + Brassworks" if i==1 else "Build the Skyport",13,FAINT,false,width-8)
+		elif not s.complete(i):
 			label(x,742,s.REGIONS[i]+count,15,WHITE,false,width-8)
 			var status := branch_status(i)
+			if options.size()==3 and not s.jobs.has(i+3):
+				status = "Planned" if s.order==i else "%s brass" % amount(s.PROJECT_COSTS[i-1][s.projects[i-1]])
 			var tint := GOLD if s.order==i or (s.jobs.has(i+3) and not s.couplings[i-1]) else MINT
 			if s.couplings[i-1] and s.jobs.has(i+3) and s.overloaded(): tint = CORAL
 			label(x,759,status,13,tint,false,width-8)
 		else:
-			label(x,750,s.REGIONS[i]+(count if options.size()==2 else ""),15,WHITE if open else FAINT,false,width-8)
+			label(x,750,s.REGIONS[i]+(count if options.size()==2 else ""),15,WHITE,false,width-8)
 
 # Surface the second hoist while the player is still working on the first.
 func branch_status(i: int) -> String:
@@ -1250,7 +1321,7 @@ func branch_status(i: int) -> String:
 	if s.order==i: return "Planned  ·  %d left" % maxi(0,ceili(price-s.brass))
 	var ready: bool = s.brass>=price
 	var other := 7-i # Tideforge (3) and Cloudspire (4) share the main drive.
-	if s.jobs.has(other+3) and s.couplings[other-1] and game.region!=i:
+	if i in [3,4] and s.jobs.has(other+3) and s.couplings[other-1] and game.region!=i:
 		if ready: return "Build in parallel"
 		if s.planned_job()<0: return "Plan in parallel"
 	return ("Fit" if ready else ("Replan" if s.planned_job()>=0 else "Plan"))+"  ·  %d brass" % price
@@ -1442,6 +1513,7 @@ func _draw():
 		label(415,482,"Keep playing",18,WHITE,false,210)
 		label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
+	bridge_guide(hover)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
