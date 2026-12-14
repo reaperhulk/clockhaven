@@ -1652,6 +1652,11 @@ func world():
 			elif game.region==5 and s.order==5:
 				drive = "Zodiac"
 				help = "Turn the Zodiac clockwise to 35%   •   More after payment"
+			elif s.ring_drive(game.region):
+				drive = "Outer ring"
+				action = "Turn the outer ring"
+				mark = "blue stud"
+				help = "Guide the blue stud along the arc to raise the rings to 80%"
 			elif s.sun_lift(game.region) and not s.solar_cage(game.region):
 				drive = "Spires"
 				action = "Turn the Zodiac"

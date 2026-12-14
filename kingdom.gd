@@ -212,6 +212,11 @@ const CAGE_STOP := 0.90
 const TOW_STOP := 0.60
 const VIADUCT_START := 0.40
 const VIADUCT_STOP := 0.60
+const RING_START := 0.65
+const RING_STOP := 0.80
+const RING_MARKS := 36
+const MARKS_PER_TURN := 12.0
+const RING_RATIO := MARKS_PER_TURN/RING_MARKS
 const ZODIAC_RATIO := float(Train.DIAL_PAIR.x)/Train.DIAL_PAIR.y
 
 # The local drum angle includes coast and hand travel with the fork
@@ -272,7 +277,11 @@ func sun_lift(region: int) -> bool:
 func solar_cage(region: int) -> bool:
 	return sun_lift(region) and progress(8)>=CAGE_SEATED-1e-8
 
+func ring_drive(region: int) -> bool:
+	return region==5 and projects[4]==2 and jobs.has(8) and progress(8)>=RING_START-1e-8
+
 func dial_ratio(region: int) -> float:
+	if ring_drive(region): return RING_RATIO
 	if lantern_drive(region) or finial_drive(region): return absf(drum_step(Train.SOCKET))
 	if solar_cage(region): return absf(drum_step(Train.SOLAR_SPINDLE))
 	if region==5 and projects[4]==0: return absf(drum_step(Train.CAPSTAN))
@@ -285,6 +294,8 @@ func quay_drive(region: int) -> bool:
 	return region==4 and projects[3]<3 and jobs.has(7)
 
 func dial_remaining(region := 2) -> float:
+	if ring_drive(region):
+		return maxf(0,jobs[8].left-jobs[8].angle*(1-RING_STOP))
 	var price := 0 if region==3 else tooling_price(region)
 	if price or finial_drive(region):
 		if brass<price: return 0

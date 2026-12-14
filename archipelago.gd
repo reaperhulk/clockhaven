@@ -26,6 +26,7 @@ var drives := {}
 var roof_pins := {}
 var finial_key: Node3D
 var docks := {}
+var celestial_axis: Node3D
 var outer := preload("res://outer.gd").new()
 var hinges := []
 var fleet: Array[Node3D] = []

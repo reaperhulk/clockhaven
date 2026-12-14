@@ -475,7 +475,7 @@ func track_drive(map, rising, axis: Node3D, index: int, track: float, divisions:
 	# The middle pedestal reverses its input.
 	var train := State.Train.new()
 	var drive := train.connect_shaft(State.Train.MOTOR,[4.0,-6.0,9.0][index])
-	var tire := 12.0*track/(divisions*absf(train.speeds[drive]))
+	var tire := State.MARKS_PER_TURN*track/(divisions*absf(train.speeds[drive]))
 	var output := train.roller(drive,tire,track)
 	var center := UP*2.325+down*(track+tire)
 	var bearing := center-n*0.113
@@ -618,6 +618,9 @@ func cast_flange(detail: int, c) -> ArrayMesh:
 	for i in 60: flange.bar(i*TAU/60,2.225,2.305,0.037,0.073,0.012,c.EDGE)
 	return flange.bake()
 
+const RING_CAM := 0.09
+const RING_RADIUS := 2.07
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
@@ -667,7 +670,7 @@ func meridian(map,dock):
 	for i in 24:
 		var marker = c.box(pedestal,c.ring_point(i*TAU/24,1.14,1.251),Vector3(0.035,0.02,0.048),GOLD)
 		marker.rotation.y = i*TAU/24
-	var rising = map.operation(rings,0,UP*1.685,Vector3.ZERO,0.09,1.0)
+	var rising = map.operation(rings,0,UP*1.685,Vector3.ZERO,RING_CAM,1.0)
 	var cradle = map.joint(rising,UP*2.325)
 	cradle.name = "MeridianCradle"
 	# The central shaft and the polar socket are keyed to the same
@@ -685,8 +688,9 @@ func meridian(map,dock):
 		var axis = c.group(cradle,Vector3.ZERO)
 		axis.rotation.x = [0.7,1.09,1.38][i]
 		axis.rotation.z = -0.65+i*0.73
-		var divisions: int = [60,48,36][i]
-		var radius := 1.45+0.31*i
+		if i==2: map.celestial_axis = axis
+		var divisions: int = [60,48,State.RING_MARKS][i]
+		var radius := RING_RADIUS-0.31*(2-i)
 		var ratio := track_drive(map,rising,axis,i,radius+0.11,divisions)
 		var band = map.spin(axis,Vector3.ZERO,UP,ratio)
 		var trim := Metal.new()

@@ -83,6 +83,8 @@ At Meridian, turn the outer rim to 25% while saving. With 41,400 brass for the C
 
 After payment, the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
 
+At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
+
 At Tideforge, turn the outer rim to 25%. With 6,850 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet.
 
 On Power coupling, use the same rim first. With 8,850 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.

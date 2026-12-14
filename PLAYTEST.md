@@ -1,4 +1,4 @@
-# Clockhaven 0.13.17 playtest
+# Clockhaven 0.13.18 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -103,6 +103,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 **Recover a stalled lift.** During Tideforge’s waterwheel stage, try Speed and Overdrive with an empty spring. Which gear pair is connected? Use the arrow to restart by dragging a gear. If Cloudspire is also lifting, compare what happens when you press X or open its clutch. Can you identify which district is holding up the other?
 
 **Raise the Viaduct.** At Meridian, watch for the blue handle between 40% and 60%. Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
+
+**Raise the Celestial rings.** After the Zodiac dial releases, can you find another way to help? Try letting go halfway along the tilted arc. Which gear takes over? Does the highlighted stud stay under your pointer as the ring rises?
 
 **Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. At 61,100 brass, try the Zodiac dial. What do you expect at the 35% stop? Try the same grip after funding. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
 

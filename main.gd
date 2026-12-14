@@ -257,6 +257,7 @@ var rim_takeover := false
 var rim_budget := 0.0
 var rim_spent := false
 var turning_dial := false
+var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
 var ratchet_slack := 0.0
@@ -396,6 +397,9 @@ func dial_radius() -> float:
 	return dial_arm()*island.districts.docks[region].scale.x*800.0/zoom
 
 func dial_mark(travel := 0.0, row := 0) -> Vector2:
+	if state.ring_drive(region):
+		orbit_grip.prepare(self)
+		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
 	if region==1: angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if state.quay_drive(region): angle+=quay_key()*TAU/Outer.Dock.QUAY_KEYS
@@ -443,7 +447,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region) or (region==5 and state.tooling_price(5)>0)
+	return state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.lantern_drive(region) or state.finial_drive(region) or (region==5 and state.tooling_price(5)>0)
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -455,7 +459,7 @@ func on_dial_handle(p: Vector2) -> bool:
 func on_dial(p: Vector2) -> bool:
 	if not dial_ready(): return false
 	if region==3: return crank_at(p)!=0
-	if state.finial_drive(region): return on_dial_handle(p)
+	if state.finial_drive(region) or state.ring_drive(region): return on_dial_handle(p)
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
@@ -662,6 +666,10 @@ func drag_rim(p: Vector2):
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
+	if turning_dial and state.ring_drive(region):
+		var step := orbit_grip.pull(p)
+		if step>0: advance_rim(p,step)
+		return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
 	var minimum := dial_radius()*0.3 if turning_dial else rim_radius()*0.45
 	if pulling_sail:
@@ -680,46 +688,51 @@ func drag_rim(p: Vector2):
 		delta -= ratchet_slack
 		ratchet_slack = maxf(0,-delta)
 		if delta<=0: return
-		# A powered winch limits the whole frame, even across regrips.
-		# Excess input slips away and cannot move a stationary handle.
-		var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2]))
-		if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
-			# Share a shaft-speed limit between both Orrery grips.
-			var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
-			if turning_dial and state.quay_drive(region): ratio = state.dial_ratio(region)
-			delta = minf(delta,rim_budget*ratio)
-			rim_budget = maxf(0,rim_budget-delta/ratio)
-			rim_spent = true
-		var priming := turning_pinion and early_pinion()
-		if turning_pinion and not priming: delta *= state.dial_ratio(region)
-		var load := pending_load()
-		var moved_by: float
-		if pulling_sail:
-			# A screen-space round trip can leave a subpixel remainder.
-			var left: float = state.sail_remaining()
-			moved_by = state.turn_sail(left if absf(left-delta)<0.00001 else delta)
-		elif priming: moved_by = state.turn_pinion(delta)
-		elif turning_dial:
-			# Projecting the exact stop through the camera can leave a
-			# subpixel gap. Seat it before waiting for another event.
-			var left: float = state.dial_remaining(region)*state.dial_ratio(region)
-			moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region)
-		else: moved_by = state.turn_rim(region,delta,rim_takeover)
-		if moved_by>0:
-			if turning_dial: rim_angle = dial_vector(p).angle()
-			hud.timer = 0
-			hud.quote_age = INF
-			var ready := sail_ready() if pulling_sail else (dial_ready() if turning_dial else rim_ready())
-			if priming: ready = early_pinion()
-			if not sound_load_change(load) and not ready:
-				play_sound(LATCH)
-			# A held Zodiac drag must never pick up the cage when it
-			# becomes available on the other spindle later in the lift.
-			if not ready and (priming or pulling_sail or (turning_dial and indexed_drive())):
-				moved = true
-				abort_drag()
-				save()
-				return
+		advance_rim(p,delta)
+	else:
+		rim_valid = true
+
+func advance_rim(p: Vector2, delta: float):
+	# A powered winch limits the whole frame, even across regrips.
+	# Excess input slips away and cannot move a stationary handle.
+	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2]))
+	if turning_pinion or governed or (region==4 and not turning_dial and state.can_take_over(region)):
+		# Share a shaft-speed limit between both Orrery grips.
+		var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
+		if turning_dial and state.quay_drive(region): ratio = state.dial_ratio(region)
+		delta = minf(delta,rim_budget*ratio)
+		rim_budget = maxf(0,rim_budget-delta/ratio)
+		rim_spent = true
+	var priming := turning_pinion and early_pinion()
+	if turning_pinion and not priming: delta *= state.dial_ratio(region)
+	var load := pending_load()
+	var moved_by: float
+	if pulling_sail:
+		# A screen-space round trip can leave a subpixel remainder.
+		var left: float = state.sail_remaining()
+		moved_by = state.turn_sail(left if absf(left-delta)<0.00001 else delta)
+	elif priming: moved_by = state.turn_pinion(delta)
+	elif turning_dial:
+		# Projecting the exact stop through the camera can leave a
+		# subpixel gap. Seat it before waiting for another event.
+		var left: float = state.dial_remaining(region)*state.dial_ratio(region)
+		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region)
+	else: moved_by = state.turn_rim(region,delta,rim_takeover)
+	if moved_by>0:
+		if turning_dial: rim_angle = dial_vector(p).angle()
+		hud.timer = 0
+		hud.quote_age = INF
+		var ready := sail_ready() if pulling_sail else (dial_ready() if turning_dial else rim_ready())
+		if priming: ready = early_pinion()
+		if not sound_load_change(load) and not ready:
+			play_sound(LATCH)
+		# A held Zodiac drag must never pick up the cage when it
+		# becomes available on the other spindle later in the lift.
+		if not ready and (priming or pulling_sail or (turning_dial and indexed_drive())):
+			moved = true
+			abort_drag()
+			save()
+			return
 	rim_valid = true
 
 
@@ -2231,6 +2244,8 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
+							if dial and state.ring_drive(region):
+								orbit_grip.press(start,state.dial_remaining(5)*state.RING_RATIO)
 							if dial: state.grip_rim(region)
 							turning_dial = dial
 							turning_pinion = pin

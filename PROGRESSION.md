@@ -65,6 +65,8 @@ The installed dial gives players a second stroke while saving for the Celestial 
 
 In the 27 hand-only runs in `tests/pacing.gd`, the longest interval without a player action on Celestial rings fell from 26 to 20.5 seconds. On Eternal Sun it fell from 22.25 to 12 seconds. Letting the player finish the whole dial stroke at 41,400 brass on both projects left a gap of 29.5 seconds on the rings. The intermediate stop leaves a second turn for after payment.
 
+The outer ring now offers a third stroke between 65% and 80%. Twelve of its 36 markings pass the bearing per drum revolution. The same 27 simulations reduced the mean longest pause on this lift from 20 to 10.5 seconds and the worst from 20.5 to 14 seconds. The mean time to the Eternal Sun fell by 1.4 seconds to 13 minutes 21 seconds. The simulation assumes the player notices the new grip and follows it at one radian per second.
+
 Median time through Meridian changed from 798.25 to 797.5 seconds with hand assists. Automatic runs kept their original timings. These scripted routes assume immediate recognition of each available tool after a one-second reaction delay.
 
 ## What does a timely shift earn?

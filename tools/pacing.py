@@ -46,6 +46,8 @@ for job in ("Celestial rings", "Eternal sun"):
                for row in stages if row[0] == job]
     early = sum(row[9] >= 0 for row in samples)
     assert len(samples) == 27 and early > 0
+    if job == "Celestial rings":
+        assert max(row[6] for row in samples) <= 15
     print(f"{job} | {early} early dial turns in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
