@@ -87,25 +87,45 @@ func build(map):
 # Base it on actual hoist rotation so long jobs do not linger in preview.
 const RELEASE := PI/2
 var fades := {}
+var reveal := 1.0
+var veil: ShaderMaterial
+
+func transparent_finish() -> ShaderMaterial:
+	var depth := ShaderMaterial.new()
+	depth.shader = preload("res://lift_preview.gdshader")
+	depth.render_priority = 10
+	var paint := depth.duplicate() as ShaderMaterial
+	paint.render_priority = 11
+	depth.next_pass = paint
+	return depth
+
+# Share one depth and color pair across the skyline while zooming.
+# Retiring lifts have their own opacity, updated by sync immediately after.
+func set_reveal(amount: float):
+	if reveal==amount: return
+	var swap := (reveal==1.0)!=(amount==1.0)
+	reveal = amount
+	if reveal<1.0:
+		if not veil: veil = transparent_finish()
+		veil.next_pass.set_shader_parameter("opacity",reveal)
+	if swap:
+		for key in groups:
+			if not fades.has(key):
+				groups[key].material_override = chalk if reveal==1.0 else veil
 
 func preview(key: String, fraction: float):
 	var layer: MeshInstance3D = groups[key]
 	layer.visible = fraction<1.0
 	if fraction<=0 or fraction>=1.0:
 		if fades.has(key):
-			layer.material_override = chalk
+			layer.material_override = chalk if reveal==1.0 else veil
 			fades.erase(key)
 		return
 	if not fades.has(key):
-		var depth := ShaderMaterial.new()
-		depth.shader = preload("res://lift_preview.gdshader")
-		depth.render_priority = 10
-		var paint := depth.duplicate() as ShaderMaterial
-		paint.render_priority = 11
-		depth.next_pass = paint
+		var depth := transparent_finish()
 		layer.material_override = depth
-		fades[key] = paint
-	fades[key].set_shader_parameter("opacity",1.0-smoothstep(0,1,fraction))
+		fades[key] = depth.next_pass
+	fades[key].set_shader_parameter("opacity",reveal*(1.0-smoothstep(0,1,fraction)))
 
 # Hand fitting and motor travel use the same output radians. Continue
 # from the held angle across cancellation, funding and save restoration.

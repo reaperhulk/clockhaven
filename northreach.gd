@@ -301,8 +301,11 @@ func frame(game, close: bool, cable := false):
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",yaw,0.78)
 	game.flight.tween_property(game,"zoom",size,0.78)
+	if dormant.reveal<1.0:
+		game.flight.tween_method(dormant.set_reveal,dormant.reveal,1.0,0.78)
 
 func enter(game):
+	var initial: float = dormant.reveal if dormant and dormant.is_visible_in_tree() else 0.0
 	browsing = true
 	game.abort_drag()
 	game.ledger = false
@@ -311,6 +314,7 @@ func enter(game):
 	game.yaw = wrapf(game.yaw,-PI,PI)
 	show()
 	if sites.is_empty(): build(game.island)
+	dormant.set_reveal(initial)
 	dormant.show()
 	selected = available(game.state)
 	before = game.state.north_site
@@ -319,6 +323,8 @@ func enter(game):
 
 func tick(game, delta: float):
 	var s = game.state
+	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
+		dormant.set_reveal(1.0)
 	hint_age -= delta
 	var load := N.force(s,s.north_site) if s.north_left>0 else 0.0
 	if last_force>0 and load>0 and load!=last_force:

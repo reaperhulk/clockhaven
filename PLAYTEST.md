@@ -1,4 +1,4 @@
-# Clockhaven 0.13.31 playtest
+# Clockhaven 0.13.32 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 

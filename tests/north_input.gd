@@ -142,6 +142,11 @@ func check_preview_handoff():
 		map.dormant.sync(s)
 		var paint: ShaderMaterial = map.dormant.fades["lift1-0"]
 		assert(is_equal_approx(paint.get_shader_parameter("opacity"),0.5))
+		map.dormant.set_reveal(0.5)
+		map.dormant.sync(s)
+		assert(is_equal_approx(paint.get_shader_parameter("opacity"),0.25))
+		assert(map.dormant.groups["lift1-0"].material_override.next_pass==paint)
+		map.dormant.set_reveal(1.0)
 		assert(s.invest(1,0))
 		assert(s.uncouple(1))
 		s.advance(3)
@@ -290,8 +295,28 @@ func run():
 	game._process(0)
 	await capture("opening")
 	map = game.north
+	# Retrace the zoom through the old pop-in boundary, then open the
+	# map from a half-visible city without resetting its opacity.
+	game.automatic = false
+	for z in [14.0,17.0,20.0,17.0]:
+		game.zoom = z
+		game.update_camera()
+		game._process(0)
+		if z==14.0:
+			assert(not map.visible)
+			continue
+		var frozen = map.dormant
+		assert(frozen.is_visible_in_tree())
+		assert(is_equal_approx(frozen.reveal,0.5 if z==17.0 else 1.0))
+		for layer in frozen.groups.values():
+			assert(layer.material_override==(frozen.veil if z==17.0 else frozen.chalk))
+		if z==17.0: assert(is_equal_approx(frozen.veil.next_pass.get_shader_parameter("opacity"),0.5))
 	key(KEY_K)
+	assert(map.dormant.reveal==0.5)
+	game.flight.custom_step(0.39)
+	assert(is_equal_approx(map.dormant.reveal,0.75))
 	settle()
+	assert(map.dormant.reveal==1.0)
 	assert(map.visible)
 	assert(map.dormant.groups.plate.visible)
 	for fraction in game.streets.progress: assert(fraction==0)
