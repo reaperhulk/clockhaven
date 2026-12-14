@@ -1,131 +1,126 @@
 # Clockhaven 0.13.9 playtest
 
-Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
-**Before the first wind**, zoom out. Can you find your next objective and tell which parts are asleep? Open the map again during the first Sunwheel lift. Does the street color track the progress shown above it?
+## One timed run
 
-**Try a short stroke.** Grab the handle, turn halfway to the gold dot and release. Reverse slightly and resume clockwise. Can you see when the ratchet catches and when the next two brass will arrive?
+1. **Wind the first gear.** Turn the handle halfway to the gold dot, reverse slightly and resume. When does the wheel catch? Can you tell how much work you kept?
+2. **Plan the Brassworks.** Fit the gear before you have 38 brass. Compare **Power in** and **Finish in**. Predict what **X** will do, press it, and check again after payment. Would you keep that gear once the lift begins? Try one wind.
+3. **Watch Sunwheel wake up.** Open the map with **K** during the first lift. Can you tell which street the shaft powers and how much work remains? Return with **K**.
+4. **Follow a moving part.** Pick a gear, shaft or sail and trace it back toward the center. Where, if anywhere, do you lose the connection?
+5. **Try the Cloudspire rail** if you reach it. At 50% on Sky docks, turn the highlighted grip halfway, reverse, then release. What starts moving again?
 
-**Plan the Brassworks.** Fit the gear before you have 38 brass. Compare **Power in** with **Finish in**, then press **X**. When construction begins, would you keep the same gear? Try one wind and see if the result matches your prediction.
+## What to share
 
-**Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
+- Capture **Display** with the split times before you quit. Which task felt most like building? When did you first find yourself waiting?
+- What did you expect the highlighted workshop time to mean? Did it change how you used the crank or the gears?
+- For a hitch, overlap or slipping tooth, include the location, camera angle and a screenshot if possible. **P** shows frame times.
 
-**Lift the airship.** Start a Skyport upgrade. After payment, catch the copper wheel and try a slow turn, then a faster one. Can you tell when you’re helping? Do the two speed readings match what you see? Release halfway through your turn and watch the gondola for a jump.
+## Optional checks
 
-**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Try raising the frame as payment arrives.
+Choose one area for a separate run. The timed run above is enough for general feedback.
 
-**Work the Cloudspire rail.** On Sky docks, Mooring masts or Silk balloons, watch the outer rail at 50%. Drag the highlighted grip halfway, reverse, then release. Does it feel like the motor picks up where you stopped? Can you complete the next stroke using the gold ring alone?
-
-**Join the Tidal wheel.** Turn the rim to 25%. When you have 6,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? On Power coupling, can you tell when the paddles are ready to help again?
-
-**Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
-
-**Raise the Sunwheel tower.** During Roof spires, can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
-
-**Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
-
-**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Once funded, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
-
-**Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. When power starts, use the Zodiac dial to help raise the spires. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
-
-**Overtake the shaft.** On the second Gearmill, wait for the motor to start. Turn the copper roof gear slowly, then speed up until the arrow turns gold. Can you tell when your hand starts adding work? Does the motor take over smoothly at 50%?
-
-**Plan a lift.** Fit Reduction on an unfunded district project and turn the rim to 25%. Compare **Power in** with the finish times on the gears. Try the other pair and press **X**. Which combination finishes first? Can you tell whether either pair will stall before you spend the brass?
-
-**Visit the islands.** Click a bridge from Overview, then switch directly between Tideforge and Cloudspire. Interrupt a trip with the scroll wheel or a pinch. Click the same district to recenter. Did you lose sight of where you were going? Was there enough time to see how the bridge connects to the main drive?
-
-**Restart a stalled drum.** With the spring empty, try Speed and Overdrive for the Eternal Sun. Stay in Overview. When the drum stops, can you tell how much torque it lacks and find the gear pair that will restart it? Try cancelling the shift first. Does it feel like you are still in control of the lift?
-
-**Reconnect from the overview.** Open the clutch at Sunwheel, then press **R**. Drag the gold hub over both gear pairs and release over empty sky. Did the lift stay paused? Now reconnect without leaving the overview. Could you tell which pair would finish sooner? Did you ever move the camera when you meant to drag a gear?
-
-**Listen for the load change.** Turn the Windmill pinion until the sails take over. Later, let the motor raise the Observatory dome. Can you tell which load got heavier without looking at the gear table? Is the chime distinct from the click when you shift? Use **M** to compare with sound off.
-
-**Choose between time and brass.** With Brassworks at level two, plan the Windmill in Reduction before you have the full price. Once the motor takes over, compare the time saved on the sails with the Skyport estimate. Would you still shift if the Skyport starts later? Is it clear what each time measures?
-
-**Catch the Windmill shift.** Start the Tower in Torque with Reduction. Watch the tip under the gear table while the tower rises. When the load changes, drag the suggested gear pair to the hub. Could you tell when to shift while using the teal collar? Did the time saved justify giving up some brass?
-
-**Move the orbit pivot.** Before winding, drag empty space, then let go. Can you work out how to orbit around the crank handle without opening Controls? Hold Shift and check whether you can tell where the current pivot is. Shift-click the handle and orbit around it. Shift-drag across a gear and release Shift before releasing the mouse. Does the view move without winding or buying anything? Press **R** to return.
-
-**Read the Tower load.** At Sunwheel, try Speed and Overdrive with an empty spring before fitting the Windmill. Can you tell whether the Tower will start? Compare the X column with the Reduction row, then check what happens when you shift. If the numbers surprise you, capture the whole screen so the gear pair and spring charge are visible.
-
-**Try a partial wind.** With the Tower running in Speed and Overdrive, watch the amber line and tap Space once. Does the panel make it clear why more spring charge can change the finish time while the starting torque stays the same?
-
-**Follow the belt.** Find the copper pinion beneath the belt pulley. Zoom slowly from the overview to where it meets the large gold ring. Do you see a flash, a jump in the teeth or a change in their timing? Try again with 4K shadows.
-
-**Light the Eternal Sun.** At 75%, try to finish the lift by hand. Can you find the next grip without looking at the footer? Reverse direction briefly and retrace the same arc. Does the spoke follow your hand once you pass the old mark?
-
-**Restart ignition.** With the spring empty, try Speed and Overdrive during the last 10%. If the core stops lighting, pull the spare pair toward the hub and hold it there. Can you predict whether releasing it will restart the lift? What did you look at first?
-
-**Watch the waterwheel open.** At Tideforge, look between the two forks. When the axle halves meet, shift into Speed and fit Overdrive with the spring empty. If the wheel stalls, try Torque and Reduction. Can you tell what stopped and which change restarted the lift? Watch the teal mark on the axle as you turn the rim.
-
-**Trace power across the Sunwheel bridge.** Look down at the two short copper sleeves on the district side. Drag the spare gear toward the hub, pause, then release. Can you tell which pair drives the drum before and after release? Pull the active gear back to the hub early in a lift and turn the rim. Which wheels move with your hand?
-
-**Watch the Tideforge coupling.** Orbit to the side as you fit the final project. Follow the blue mark on the large brass gear while the small copper pinion slides along its shaft. When do you see it catch? Open the clutch before contact, refit it and check for a jump. Does the change in motion make the transfer of power clear?
-
-**Raise the Viaduct.** At Meridian, watch for the blue handle between 40% and 60%. Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
-
-**Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
-
-**Follow Starwatch.** Zoom in as the orrery unfolds. Can you see where each wheel touches the inside of its ring? Before construction finishes, disconnect the Starwatch clutch, then reconnect it in overdrive. Do the planets and clock hands stop together and resume without jumping? Which ring is easiest to follow?
-
-**Trace the Bell drive.** As Skyport raises the tower, find the blue steel gears on the shaft beside the Gearmill. Switch ratios with **X**. Can you follow the two matching rings and the slower crown? While the clock is lifting, open the Starwatch clutch. Do the hands and lift stop while the main shaft still turns?
-
-**Check overview transitions.** With 4K shadows enabled, zoom in on the Bell hands and the Tideforge gears. Return to Overview while the drive is moving. Does anything jump, disappear or double up?
-
-**Help the motor.** Start a Gearmill upgrade. Turn the new roof wheel clockwise, first slowly, then faster. Does the percentage you added by hand match what you felt? Release and regrip before halfway. Does the gold section hold still when you let go and grow again when you overtake the shaft? On the Brassworks, can you tell which wheel to turn and when the motor takes over?
-
-**Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a sapphire mark around the pulleys. Does the change in speed feel connected to the building work?
-
-**Watch Sunwheel open.** Follow the copper pinion on the rim. Can you trace the motion from the ring through the spindle to the shafts? Watch where the two gear pairs rise beside the bridge. Does anything pass through the walkway?
+### Workshop controls and power
 
 **Try the ratchet.** Before the first mill, turn the knob clockwise a little, back it up a quarter of a tooth, then tap the hub. The handle should take up the slack while the wheel holds still. Watch for any backward jump.
 
 **Check the first fitting.** Drag the first wheel onto the Gearmill, Brassworks and Skyport. Does releasing it feel as responsive as fitting the next upgrade? Watch for a pause when the last piece locks in.
 
-**Inspect the bridge clutch.** Zoom in from the side. Look at the spokes on the larger wheel and the bearing under the smaller one. Do the hubs stay seated when you swap ratios? Return to Overview while a district is lifting, then zoom back toward the same gear pair. Does the moving wheel stay in phase through the camera change? Does its neighbor stay still?
-
-**Inspect moving gears.** Zoom slowly from the complete kingdom to the copper gear on Starwatch. Try the same move at 1280 × 800 and at a Retina resolution. Do any teeth jump, sparkle or change direction as you zoom?
-
-**Recover a stalled lift.** During Tideforge’s waterwheel stage, try Speed and Overdrive with an empty spring. Which gear pair is connected? Use the arrow to restart by dragging a gear. If Cloudspire is also lifting, compare what happens when you press X or open its clutch. Can you identify which district is holding up the other?
-
 **Spring load.** Wind the spring once after starting the mill. Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?
 
-**Roof drives.** At 25% of the Windmill or Orrery lift, face the copper shaft at the front of the district. Try pulling its small gear counterclockwise, reverse a little, then let go. Can you tell which part the motor picks up again? Compare the effort with turning the large teal ring clockwise. Which would you reach for first?
+**Overtake the shaft.** On the second Gearmill, wait for the motor to start. Turn the copper roof gear slowly, then speed up until the arrow turns gold. Can you tell when your hand starts adding work? Does the motor take over smoothly at 50%?
 
-**District drives.** Before the first Sunwheel lift reaches 25%, press **0** to disconnect. Orbit low and find the copper pinion below the platform. Turn the construction rim clockwise. Which parts move? Reconnect the motor and compare the larger ring under Tideforge later.
+**Help the motor.** Start a Gearmill upgrade. Turn the new roof wheel clockwise, first slowly, then faster. Does the percentage you added by hand match what you felt? Release and regrip before halfway. Does the gold section hold still when you let go and grow again when you overtake the shaft? On the Brassworks, can you tell which wheel to turn and when the motor takes over?
+
+**Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a sapphire mark around the pulleys. Does the change in speed feel connected to the building work?
+
+**Follow the belt.** Find the copper pinion beneath the belt pulley. Zoom slowly from the overview to where it meets the large gold ring. Do you see a flash, a jump in the teeth or a change in their timing? Try again with 4K shadows.
+
+**Lift the airship.** Start a Skyport upgrade. After payment, catch the copper wheel and try a slow turn, then a faster one. Can you tell when you’re helping? Do the two speed readings match what you see? Release halfway through your turn and watch the gondola for a jump.
+
+**Trace the Bell drive.** As Skyport raises the tower, find the blue steel gears on the shaft beside the Gearmill. Switch ratios with **X**. Can you follow the two matching rings and the slower crown? While the clock is lifting, open the Starwatch clutch. Do the hands and lift stop while the main shaft still turns?
+
+**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Try raising the frame as payment arrives.
 
 **Sky lanes.** As Skyport reaches level 3, orbit low and watch the ships unfold beneath the deck. Switch between Speed and Torque. Can you trace what carries the ships around the city?
 
+### Sunwheel and Starwatch
+
+**Watch Sunwheel open.** Follow the copper pinion on the rim. Can you trace the motion from the ring through the spindle to the shafts? Watch where the two gear pairs rise beside the bridge. Does anything pass through the walkway?
+
+**Trace power across the Sunwheel bridge.** Look down at the two short copper sleeves on the district side. Drag the spare gear toward the hub, pause, then release. Can you tell which pair drives the drum before and after release? Pull the active gear back to the hub early in a lift and turn the rim. Which wheels move with your hand?
+
+**Raise the Sunwheel tower.** During Roof spires, can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
+
+**Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
+
+**Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
 
 **Windmill load test.** With Gearmill level 3, select Speed and let any winding boost expire. Compare the torque required for the tower with the two drum readings. Fit Overdrive. What happens to the rest of the city? Switch to Reduction. Listen for the clutch and watch the tower lift. Which gear would you use for the sails?
-1. **Feel the crank.** Turn halfway to the first click, release, then pull the knob back. Try several short back-and-forth strokes, then a longer one. When does the ratchet catch? What stays lit on the plate? Can you tell how much work you kept without looking at the brass counter? Finish a clockwise turn. Does the wheel follow your hand? Where would you put the loose wheel? Try grabbing it by the rim. Miss the socket once, then seat it. When does the wheel feel attached? Can you follow the winding gears as the larger deck opens?
-2. **Fit a shaft.** Watch the Gearmill assemble. Can you follow the vertical shaft to the front gears? Press X and follow both turquoise marks. Which one moves faster? Orbit until the mill hides the loose gear. Can you still find and grab it? As the buildings pass each other, can you tell which price goes with which workshop? Pick up the gear. Which sockets can you afford? Which can you plan? Drag the central gear over the mill wall and pause. Which socket lights up? Move away, then drop on the wall before you can afford level two. Turn the new wheel, release it and pick it up again. When does it start moving by itself? Once the mill finishes, fit the Brassworks early. Turn its gear halfway along the guide, then reverse. Compare the mill and Brassworks upgrade previews. What do you expect the extra torque to change? What progress stuck? When did you pay? Watch the shaft and the copper gear as the cover closes. Can you tell what the shaft connects to? Look at the front press. Can you tell when the die reaches the anvil by sound alone? Does a shift change the rhythm when you expect it to? Fit a second gear to the Brassworks before you have 104 brass. Which wheel turns faster? Can you see what the gold wheel does when you release the copper one?
-3. **Try to break the economy.** Use the same rapid input that worked last time. Zoom in on the front wheel after the mill starts. Can you tell when the spring fills or empties? What does the green percentage change? Does winding still feel useful?
-4. **Follow the power.** Watch the first bridge open. Shift with **X** while it extends. Did the camera keep pace with the mechanism? Can you trace the drive from the front pinion to Sunwheel? Where do you lose sight of it? Fit a gear before you can afford the terraces. Pinch in and back out over a bridge gear. Did the gear stay under the pointer? Try moving the turquoise rim. Which way did you turn it? What changed as you turned? Was it clear when the motor took over and when you paid?
-   At the Windmill, what will you gain for 540 brass? Seat the rim while saving. When the tower starts rising under power, try turning the teal collar, reversing and releasing it. Can you tell when the sails take over? Did you find yourself waiting with nothing useful to do?
 
-5. **Take over a paid lift.** While the terraces rise, turn the turquoise ring around the bridge hub clockwise. Could you boost the lift without changing gears? What happened when you reversed direction? Before the roof spires reach 25%, drag the engaged gear back to the hub. Turn the rim clockwise, then reconnect the other pair. Could you tell which gears were moving and when you reached the hand stop?
-6. **Build the windmill.** Fit the rim before you can afford the tower. When the hand lift stops, how long until power takes over? Shift the main drive with **X**. What changed? Pull the unused gear pair to the hub and hold it there. What do you gain and give up if you release it? Move away and release. Did the current lift keep running? When does the load change? What tipped you off? Drag the engaged gear onto the other pair and hold it there. Which shaft is driving the lift? Release and watch the two clutches. Did you choose the shorter time or the higher brass yield? What were you saving for? Does the change in speed match what you expected? Pull the gear back to the hub, then reconnect. What else in the kingdom reacted?
-7. **Before the first wind**, zoom out. Can you find your next objective and tell which parts are asleep? Open the map again during the first Sunwheel lift. Does the street color track the progress shown above it?
+**Read the Tower load.** At Sunwheel, try Speed and Overdrive with an empty spring before fitting the Windmill. Can you tell whether the Tower will start? Compare the X column with the Reduction row, then check what happens when you shift. If the numbers surprise you, capture the whole screen so the gear pair and spring charge are visible.
 
-**Plan the Brassworks.** Fit the gear before you have 38 brass. Compare **Power in** with **Finish in**, then press **X**. When construction begins, would you keep the same gear? Try one wind and see if the result matches your prediction.
+**Try a partial wind.** With the Tower running in Speed and Overdrive, watch the amber line and tap Space once. Does the panel make it clear why more spring charge can change the finish time while the starting torque stays the same?
+
+**Catch the Windmill shift.** Start the Tower in Torque with Reduction. Watch the tip under the gear table while the tower rises. When the load changes, drag the suggested gear pair to the hub. Could you tell when to shift while using the teal collar? Did the time saved justify giving up some brass?
+
+**Choose between time and brass.** With Brassworks at level two, plan the Windmill in Reduction before you have the full price. Once the motor takes over, compare the time saved on the sails with the Skyport estimate. Would you still shift if the Skyport starts later? Is it clear what each time measures?
+
+**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Once funded, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
+
+**Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 
 **Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
 
-**Lift the airship.** From a low side view, try dragging across the Brassworks to the Skyport bearing. Does the gear stay with your hand? If the roof blocks the socket, what do you see? Orbit until the roof wheel covers the pickup. Can you grab the gear and turn the wheel separately? Turn the Skyport roof wheel halfway, release and regrip. What holds still? Finish the turn. When do you pay for the lift? Zoom in on the mast. Which collar turns and which section rises? Switch between Speed and Torque during the lift. Can you see when the next screw takes over?
-8. **Crown the tower.** Watch the Observatory as its lanterns finish. Can you speed up the dome without dragging either gear pair? What happens when you let go halfway? When the view widens, try turning the teal roof toward the gold ring. Can you see which part of the tower you are driving? Disconnect Starwatch as the clock rises. Which parts stop? Reconnect in overdrive and watch the hands. Once the Bell unlocks, where would you drop the gear? If you still need brass, try turning the fitted gear. Once the gears engage, can you find a way to help the belfry rise? Stop halfway, drag down and resume. Where does your hand regain control? Can you see the bell swing before the camera moves?
+**Follow Starwatch.** Zoom in as the orrery unfolds. Can you see where each wheel touches the inside of its ring? Before construction finishes, disconnect the Starwatch clutch, then reconnect it in overdrive. Do the planets and clock hands stop together and resume without jumping? Which ring is easiest to follow?
+
+### Clutches, stalls and the outer districts
+
+**Plan a lift.** Fit Reduction on an unfunded district project and turn the rim to 25%. Compare **Power in** with the finish times on the gears. Try the other pair and press **X**. Which combination finishes first? Can you tell whether either pair will stall before you spend the brass?
+
+**Inspect the bridge clutch.** Zoom in from the side. Look at the spokes on the larger wheel and the bearing under the smaller one. Do the hubs stay seated when you swap ratios? Return to Overview while a district is lifting, then zoom back toward the same gear pair. Does the moving wheel stay in phase through the camera change? Does its neighbor stay still?
+
+**Reconnect from the overview.** Open the clutch at Sunwheel, then press **R**. Drag the gold hub over both gear pairs and release over empty sky. Did the lift stay paused? Now reconnect without leaving the overview. Could you tell which pair would finish sooner? Did you ever move the camera when you meant to drag a gear?
+
+**District drives.** Before the first Sunwheel lift reaches 25%, press **0** to disconnect. Orbit low and find the copper pinion below the platform. Turn the construction rim clockwise. Which parts move? Reconnect the motor and compare the larger ring under Tideforge later.
+
+**Roof drives.** At 25% of the Windmill or Orrery lift, face the copper shaft at the front of the district. Try pulling its small gear counterclockwise, reverse a little, then let go. Can you tell which part the motor picks up again? Compare the effort with turning the large teal ring clockwise. Which would you reach for first?
+
 **Cloudspire winch.** Save enough brass to start the docks immediately. After the motor starts, turn the outside rim partway, stop, then let go. Can you tell which parts pause under your hand and which keep running?
 
-9. **Drive Tideforge.** Can you trace the drive as the rails extend and the grates close? Try pulling the gate halfway, reversing, then letting go. Which part stays put and when does the motor resume? Before the floodgates finish, what can you do in Cloudspire? Can you tell which lift is still running after you disconnect one? As the lift towers start to rise, can you find both cranks? Pull one clockwise, reverse a little and let go. Try finishing the stroke on the other crank. Can you see when the motor resumes? When the axle meets in the middle, try turning the rim. Let go and watch the paddles. During the power coupling lift, can you use the paddles themselves? Try a short stroke, pull back and let go. Does the wheel move the way you expect? Orbit to the side. Where does the small copper gear get its support? What changes speed when you switch pairs?
-10. **Launch the Trade Fleet.** When the masts extend, try towing the highlighted one. Release it halfway and switch gear pairs. Can you pick it up again? What tells you when the balloons take over?
-11. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? Zoom in on the rollers beneath the three rings. Orbit low past the airship and back. Does the camera keep the roller visible without fighting your drag? Can you tell which one reverses direction? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? Listen for the clicks as you retrace the stroke. Try Speed and Overdrive together on the heavy Sun lift, then fit Reduction. Can you hear when the shaft stalls and starts moving again? How do you finish the lift? Watch the bottom of the Sun cage as you turn. Does it stay connected to the shaft as it opens?
-12. **Stop at the Eternal Sun or 15 minutes.** Which part felt most like building? Where did it become repetitive? How far did you get?
+**Join the Tidal wheel.** Turn the rim to 25%. When you have 6,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? On Power coupling, can you tell when the paddles are ready to help again?
 
-Please capture the Display panel with your times. If motion catches or teeth appear to slip, include the location and camera angle. **P** toggles frame timings. Your answers and measurements stay local until you share them.
+**Watch the waterwheel open.** At Tideforge, look between the two forks. When the axle halves meet, shift into Speed and fit Overdrive with the spring empty. If the wheel stalls, try Torque and Reduction. Can you tell what stopped and which change restarted the lift? Watch the teal mark on the axle as you turn the rim.
 
-After recording your times, try **Rewind** in the temporary playtest. What do you expect to keep? When the new bench appears, do the crank and the first lift feel different?
+**Watch the Tideforge coupling.** Orbit to the side as you fit the final project. Follow the blue mark on the large brass gear while the small copper pinion slides along its shaft. When do you see it catch? Open the clutch before contact, refit it and check for a jump. Does the change in motion make the transfer of power clear?
+
+**Recover a stalled lift.** During Tideforge’s waterwheel stage, try Speed and Overdrive with an empty spring. Which gear pair is connected? Use the arrow to restart by dragging a gear. If Cloudspire is also lifting, compare what happens when you press X or open its clutch. Can you identify which district is holding up the other?
+
+**Raise the Viaduct.** At Meridian, watch for the blue handle between 40% and 60%. Hold it still, turn it clockwise, reverse briefly and let go. Does the winch stay under your finger or cursor? Can you follow the copper gear from below the deck to the edge of the Zodiac dial? Which part of the build still feels like waiting?
+
+**Raise the Sun spires.** Plan the Eternal Sun with Reduction and turn the rim while saving. When power starts, use the Zodiac dial to help raise the spires. Can you find the next grip when the spires seat? Does the blue spoke on the Sun cage feel different from the dial?
+
+**Light the Eternal Sun.** At 75%, try to finish the lift by hand. Can you find the next grip without looking at the footer? Reverse direction briefly and retrace the same arc. Does the spoke follow your hand once you pass the old mark?
+
+**Restart a stalled drum.** With the spring empty, try Speed and Overdrive for the Eternal Sun. Stay in Overview. When the drum stops, can you tell how much torque it lacks and find the gear pair that will restart it? Try cancelling the shift first. Does it feel like you are still in control of the lift?
+
+**Restart ignition.** With the spring empty, try Speed and Overdrive during the last 10%. If the core stops lighting, pull the spare pair toward the hub and hold it there. Can you predict whether releasing it will restart the lift? What did you look at first?
+
+### Camera, performance and sound
+
+**Move the orbit pivot.** Before winding, drag empty space, then let go. Can you work out how to orbit around the crank handle without opening Controls? Hold Shift and check whether you can tell where the current pivot is. Shift-click the handle and orbit around it. Shift-drag across a gear and release Shift before releasing the mouse. Does the view move without winding or buying anything? Press **R** to return.
+
+**Visit the islands.** Click a bridge from Overview, then switch directly between Tideforge and Cloudspire. Interrupt a trip with the scroll wheel or a pinch. Click the same district to recenter. Did you lose sight of where you were going? Was there enough time to see how the bridge connects to the main drive?
+
+**Check overview transitions.** With 4K shadows enabled, zoom in on the Bell hands and the Tideforge gears. Return to Overview while the drive is moving. Does anything jump, disappear or double up?
+
+**Inspect moving gears.** Zoom slowly from the complete kingdom to the copper gear on Starwatch. Try the same move at 1280 × 800 and at a Retina resolution. Do any teeth jump, sparkle or change direction as you zoom?
+
+**Listen for the load change.** Turn the Windmill pinion until the sails take over. Later, let the motor raise the Observatory dome. Can you tell which load got heavier without looking at the gear table? Is the chime distinct from the click when you shift? Use **M** to compare with sound off.
 
 At your usual resolution, press **P** in the finished kingdom. Try **Display → Edge smoothing** at 4× and Off. Close the menu and let the graph fill for each. Do you see shimmering teeth or lose smooth motion? Include the resolution and the median and p95 frame times for each setting.
+
+### Northreach and the next era
 
 **After Meridian**, find the first northern connection. When did the next gear start moving? Were you able to predict whether the next lift needed more torque or more speed?
 
@@ -134,3 +129,20 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 **Choose a branch.** Which reward drew you first? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
 **Read the city.** Before hovering, point to a workshop that adds torque and one that earns brass. What gave it away? Can you trace the Vault drive back to Meridian? Hover over the workshop to check your route. Which sections are shared with Harbor? Click a cable terminal. Can you trace the carriers back to their drive? Shift from Reduction to Overdrive. How many carriers pass the terminal in ten seconds, and does that match the indicated rate? Inspect the Mint and Harbor. Which pair of dies strikes together and which alternates? Follow one die for ten seconds in each ratio. Does the change match the blanks per minute on the panel?
+
+After recording your times, try **Rewind** in the temporary playtest. What do you expect to keep? When the new bench appears, do the crank and the first lift feel different?
+
+### Detailed walkthrough
+
+1. **Feel the crank.** Turn halfway to the first click, release, then pull the knob back. Try several short back-and-forth strokes, then a longer one. When does the ratchet catch? What stays lit on the plate? Can you tell how much work you kept without looking at the brass counter? Finish a clockwise turn. Does the wheel follow your hand? Where would you put the loose wheel? Try grabbing it by the rim. Miss the socket once, then seat it. When does the wheel feel attached? Can you follow the winding gears as the larger deck opens?
+2. **Fit a shaft.** Watch the Gearmill assemble. Can you follow the vertical shaft to the front gears? Press X and follow both turquoise marks. Which one moves faster? Orbit until the mill hides the loose gear. Can you still find and grab it? As the buildings pass each other, can you tell which price goes with which workshop? Pick up the gear. Which sockets can you afford? Which can you plan? Drag the central gear over the mill wall and pause. Which socket lights up? Move away, then drop on the wall before you can afford level two. Turn the new wheel, release it and pick it up again. When does it start moving by itself? Once the mill finishes, fit the Brassworks early. Turn its gear halfway along the guide, then reverse. Compare the mill and Brassworks upgrade previews. What do you expect the extra torque to change? What progress stuck? When did you pay? Watch the shaft and the copper gear as the cover closes. Can you tell what the shaft connects to? Look at the front press. Can you tell when the die reaches the anvil by sound alone? Does a shift change the rhythm when you expect it to? Fit a second gear to the Brassworks before you have 104 brass. Which wheel turns faster? Can you see what the gold wheel does when you release the copper one?
+3. **Try to break the economy.** Use the same rapid input that worked last time. Zoom in on the front wheel after the mill starts. Can you tell when the spring fills or empties? What does the green percentage change? Does winding still feel useful?
+4. **Follow the power.** Watch the first bridge open. Shift with **X** while it extends. Did the camera keep pace with the mechanism? Can you trace the drive from the front pinion to Sunwheel? Where do you lose sight of it? Fit a gear before you can afford the terraces. Pinch in and back out over a bridge gear. Did the gear stay under the pointer? Try moving the turquoise rim. Which way did you turn it? What changed as you turned? Was it clear when the motor took over and when you paid?
+   At the Windmill, what will you gain for 540 brass? Seat the rim while saving. When the tower starts rising under power, try turning the teal collar, reversing and releasing it. Can you tell when the sails take over? Did you find yourself waiting with nothing useful to do?
+5. **Take over a paid lift.** While the terraces rise, turn the turquoise ring around the bridge hub clockwise. Could you boost the lift without changing gears? What happened when you reversed direction? Before the roof spires reach 25%, drag the engaged gear back to the hub. Turn the rim clockwise, then reconnect the other pair. Could you tell which gears were moving and when you reached the hand stop?
+6. **Build the windmill.** Fit the rim before you can afford the tower. When the hand lift stops, how long until power takes over? Shift the main drive with **X**. What changed? Pull the unused gear pair to the hub and hold it there. What do you gain and give up if you release it? Move away and release. Did the current lift keep running? When does the load change? What tipped you off? Drag the engaged gear onto the other pair and hold it there. Which shaft is driving the lift? Release and watch the two clutches. Did you choose the shorter time or the higher brass yield? What were you saving for? Does the change in speed match what you expected? Pull the gear back to the hub, then reconnect. What else in the kingdom reacted?
+7. **Lift the airship.** From a low side view, try dragging across the Brassworks to the Skyport bearing. Does the gear stay with your hand? If the roof blocks the socket, what do you see? Orbit until the roof wheel covers the pickup. Can you grab the gear and turn the wheel separately? Turn the Skyport roof wheel halfway, release and regrip. What holds still? Finish the turn. When do you pay for the lift? Zoom in on the mast. Which collar turns and which section rises? Switch between Speed and Torque during the lift. Can you see when the next screw takes over?
+8. **Crown the tower.** Watch the Observatory as its lanterns finish. Can you speed up the dome without dragging either gear pair? What happens when you let go halfway? When the view widens, try turning the teal roof toward the gold ring. Can you see which part of the tower you are driving? Disconnect Starwatch as the clock rises. Which parts stop? Reconnect in overdrive and watch the hands. Once the Bell unlocks, where would you drop the gear? If you still need brass, try turning the fitted gear. Once the gears engage, can you find a way to help the belfry rise? Stop halfway, drag down and resume. Where does your hand regain control? Can you see the bell swing before the camera moves?
+9. **Drive Tideforge.** Can you trace the drive as the rails extend and the grates close? Try pulling the gate halfway, reversing, then letting go. Which part stays put and when does the motor resume? Before the floodgates finish, what can you do in Cloudspire? Can you tell which lift is still running after you disconnect one? As the lift towers start to rise, can you find both cranks? Pull one clockwise, reverse a little and let go. Try finishing the stroke on the other crank. Can you see when the motor resumes? When the axle meets in the middle, try turning the rim. Let go and watch the paddles. During the power coupling lift, can you use the paddles themselves? Try a short stroke, pull back and let go. Does the wheel move the way you expect? Orbit to the side. Where does the small copper gear get its support? What changes speed when you switch pairs?
+10. **Launch the Trade Fleet.** When the masts extend, try towing the highlighted one. Release it halfway and switch gear pairs. Can you pick it up again? What tells you when the balloons take over?
+11. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? Zoom in on the rollers beneath the three rings. Orbit low past the airship and back. Does the camera keep the roller visible without fighting your drag? Can you tell which one reverses direction? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? Listen for the clicks as you retrace the stroke. Try Speed and Overdrive together on the heavy Sun lift, then fit Reduction. Can you hear when the shaft stalls and starts moving again? How do you finish the lift? Watch the bottom of the Sun cage as you turn. Does it stay connected to the shaft as it opens?
