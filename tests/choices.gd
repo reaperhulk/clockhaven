@@ -160,8 +160,56 @@ func check_shift_cue():
 	assert(s.complete(1))
 	game.free()
 
+# A faster purchase can make the total wait much worse. Change
+# the planned gears through real drags, without losing hand work.
+func check_plan():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,3]
+	s.muted = true
+	s.brass = 34600
+	s.speed = s.steady_speed(false)
+	game.island.populate(s)
+	game.fly_to(5)
+	settle()
+	var line = game.island.districts.lines[5]
+	var hud = game.hud
+	drag(line.origin,line.ports[0])
+	assert(s.order==5 and s.ordered_slot==1)
+	var seated: float = s.turn_rim(5,40)
+	game.island.sample_builds(s)
+	hud.lift_times(s,5)
+	assert(hud.funding.y<hud.funding.x and hud.plan_tip(s).begins_with("Speed delays"))
+	assert(hud.lift_paths[1][0].finish>hud.lift_paths[0][0].finish+45)
+	await photo("plan-delay")
+	game.act("shift")
+	drag(line.ports[1],line.origin)
+	hud.lift_times(s,5)
+	assert(s.ordered_slot==2 and hud.next_stall[1])
+	assert(hud.plan_tip(s)=="Reduction [1] avoids stall")
+	await photo("plan-stall")
+	drag(line.ports[0],line.origin)
+	hud.lift_times(s,5)
+	assert(s.ordered_slot==1 and s.prepared[4]==seated and s.brass==34600)
+	assert(hud.plan_tip(s).begins_with("X for Torque"))
+	game.act("shift")
+	hud.lift_times(s,5)
+	var eta: float = hud.lift_paths[0][0].finish
+	var elapsed: float = hud.funding.x+0.1
+	game._process(elapsed)
+	hud.lift_times(s,5)
+	assert(not s.order and s.jobs.has(8) and s.couplings[4]==1)
+	assert(absf(game.state.progress(8)-0.25)<0.01)
+	assert(absf(eta-hud.lift_paths[0][0].finish-elapsed)<0.001)
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_plan()
 	await check_shift_cue()
 	await check_boost(false)
 	await check_boost(true)

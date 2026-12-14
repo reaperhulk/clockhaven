@@ -693,6 +693,7 @@ func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
 
 class StageQuote:
+	var start_torque := 0.0
 	var finish := INF
 	var change_finish := INF
 	var followup := ""
@@ -750,6 +751,7 @@ func stage_quote(region: int, slot: int) -> StageQuote:
 # Sample the slower train again at the instant the faster one reaches
 # its cam. Comparing final totals rewards a pair just for taking longer.
 class Comparison:
+	var funding := Vector2(INF,INF)
 	var times := Vector2(INF,INF)
 	var totals := Vector2.ZERO
 	var common := Vector2.ZERO
@@ -822,6 +824,32 @@ func winds_to_finish(region: int, slot: int) -> int:
 		if trial.overloaded() and trial.speed==0: break
 		if is_finite(lift_path(trial.simulation_copy(),region+3).finish): return clicks
 	return 0
+
+# Both local gear pairs wait on the same disconnected fork. Advance
+# each main gear to payment once, then split there. In particular the
+# spring can run out or another load can finish before the motor engages.
+func compare_plan() -> Comparison:
+	assert(order>0)
+	var result := Comparison.new()
+	for shift_main in 2:
+		var paid = simulation_copy()
+		if shift_main: paid.shift(not drive)
+		var wait := StageQuote.new()
+		paid._integrate(28800.0,WATCH_FUNDING,wait)
+		result.funding[shift_main] = wait.seconds
+		for i in 2:
+			var path := StageQuote.new()
+			if is_finite(wait.seconds):
+				var trial = paid.stage_trial(order,i+1)
+				var available: float = trial.drum_capacity(order,i+1)
+				path = lift_path(trial,order+3)
+				path.start_torque = available
+				path.finish += wait.seconds
+			result.paths[shift_main].append(path)
+			if not shift_main:
+				result.times[i] = path.finish
+				result.next_stall[i] = is_finite(path.seconds) and not is_finite(path.finish)
+	return result
 
 func compare_pairs(region: int) -> Comparison:
 	var result := Comparison.new()

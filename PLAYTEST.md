@@ -1,6 +1,8 @@
-# Clockhaven 0.11.47 playtest
+# Clockhaven 0.11.48 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
+
+**Plan a lift.** Fit Reduction on an unfunded district project and turn the rim to 25%. Compare **Power in** with the finish times on the gears. Try the other pair and press **X**. Which combination finishes first? Can you tell whether either pair will stall before you spend the brass?
 
 **Visit the islands.** Click a bridge from Overview, then switch directly between Tideforge and Cloudspire. Interrupt a trip with the scroll wheel or a pinch. Click the same district to recenter. Did you lose sight of where you were going? Was there enough time to see how the bridge connects to the main drive?
 
