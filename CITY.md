@@ -16,9 +16,15 @@ Clockhaven grows from the winding bench. Meridian carries that motion north to a
 | --- | --- | --- |
 | Forge, Foundry | Radial press | The rotating crank drives the slotted slide toward the cylinder bank. |
 | Quarry, Kiln | Opposed press | A common slide drives both banks. The larger Quarry wheel runs slower. |
-| Mint, Exchange, Harbor, Vault | Coin table | Blanks pass under fixed dies. Inspect the workshop to compare blanks per minute at two ratios. |
+| Mint, Exchange, Harbor, Vault | Coin table | Two guided dies follow a face cam on the coin table. Each blank passes under both tools once per revolution. |
 | Foundry, Exchange, Kiln, Vault | Cable terminal | The far tower turns with the near sheave. During a stall both stop. |
 | Crown | Polar instrument | A 32-tooth output drives a 56-tooth table. The rings share its axis. |
+
+## Die timing
+
+Each cam has one low point per blank. The two followers sit half a turn apart. An even station count brings them down together. With an odd count, one die rises as the other lands. The table, blanks and cam share one shaft, so a stopped table holds both dies at their exact stroke positions. The counter reports blanks per minute. Each blank receives two strikes.
+
+Each follower rides on the triangular facets of the cam. In the pointer test, rays cast onto the baked vertices measure the clearance at both tips throughout a revolution. The test also checks that each die reaches the blank surface once per station and only when centered.
 
 ## Extending the system
 

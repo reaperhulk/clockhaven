@@ -49,7 +49,7 @@ func build(map, site: Node3D, i: int):
 		orrery(c,load_node)
 	else:
 		mint(c,load_node,PLAN[i][3])
-	B.bake_upright(frame)
+	B.bake_upright(frame,c.metal)
 	B.bake_upright(load_node,c.metal)
 
 func press(c, gear, count: int):
@@ -91,6 +91,69 @@ func press(c, gear, count: int):
 			c.box(bank,Vector3(0,1.83,z),Vector3(0.9,0.34,0.18),BRASS)
 	B.bake_upright(slide)
 
+# Both dies strike each blank in turn. A single face cam keyed to the
+# table lifts both dies. Odd station counts alternate the strokes.
+const BLANK_TOP := 0.9985
+const STROKE := 0.32
+const SECTIONS := 20
+const TRACK := 2.27
+var dies: Array[Node3D] = []
+var stations := 0
+var profile := PackedFloat64Array()
+var track_scale := Vector2.ONE
+
+func face_cam(c, gear, r: float):
+	var cam := preload("res://metalwork.gd").new()
+	var pitch := r*0.63
+	var inner := pitch-0.115
+	var outer := pitch+0.115
+	var base := TRACK-0.13
+	for j in SECTIONS+1:
+		profile.append(STROKE*(0.5-0.5*cos(TAU*j/SECTIONS)))
+	var n := stations*SECTIONS
+	track_scale = Vector2(pitch/outer,pitch/inner)/sin(TAU/n)
+	for j in n:
+		var a: Vector3 = c.ring_point(j*TAU/n,1)
+		var b: Vector3 = c.ring_point((j+1)*TAU/n,1)
+		var u := UP*(TRACK+profile[j%SECTIONS])
+		var v := UP*(TRACK+profile[j%SECTIONS+1])
+		cam.quad(a*inner+u,b*inner+v,b*outer+v,a*outer+u,c.BRASS)
+		cam.quad(a*outer+u,b*outer+v,b*outer+UP*base,a*outer+UP*base,c.COPPER)
+		cam.quad(a*inner+UP*base,b*inner+UP*base,b*inner+v,a*inner+u,c.COPPER)
+	cam.attach(gear,c.metal)
+	c.drum(gear,UP*(base-0.06),outer+0.04,0.12,"1d6679",-1,36)
+	c.drum(gear,UP*1.51,0.22,1.24,BRASS,-1,12)
+	c.drum(gear,UP*2.49,0.265,0.7,STEEL,-1,12)
+	c.drum(gear,UP*2.91,0.32,0.14,BRASS,-1,12)
+	c.drum(gear,UP*3.18,0.29,0.4,"54ebed",0.055,8)
+
+# A sloping sector is two triangles with a diagonal from inner A to
+# outer B. On one triangle the outer B vertex supplies the rise. On
+# the other only inner A is low. Use perpendicular distances to the
+# radial edges to get those barycentric weights at the follower tip.
+func lift_at(angle_on_cam: float) -> float:
+	var piece := TAU/(stations*SECTIONS)
+	var t := fposmod(angle_on_cam/piece,SECTIONS)
+	var j := mini(floori(t),SECTIONS-1)
+	var a := sin(piece*(t-j))
+	var b := sin(piece*(1.0-t+j))
+	var fraction := maxf(a*track_scale.x,1.0-b*track_scale.y)
+	return lerpf(profile[j],profile[j+1],clampf(fraction,0,1))
+
+func striker(c,side: int,r: float):
+	var head = c.group(root,Vector3(side*r,BLANK_TOP,0))
+	dies.append(head)
+	var tip := -side*r*0.37
+	var h := TRACK-BLANK_TOP
+	c.drum(head,UP*0.064,0.153,0.128,BRASS,-1,16)
+	c.drum(head,UP*(h+0.39)*0.5,0.099,h+0.17,STEEL,-1,12)
+	# Point contact with the cam, with a steep enough flank to clear
+	# the track even at the fastest part of the nine-station lift.
+	c.drum(head,Vector3(tip,h+0.137,0),0,0.274,BRASS,0.086,10)
+	c.box(head,Vector3(tip/2,h+0.35,0),Vector3(absf(tip)+0.23,0.152,0.22),BRASS)
+	c.drum(head,UP*(h+0.495),0.146,0.14,"ffcd73",-1,10)
+	B.bake_upright(head)
+
 func mint(c, gear, count: int):
 	# A revolving coin table passes the planchets between fixed dies.
 	var r := radius*0.72
@@ -106,17 +169,32 @@ func mint(c, gear, count: int):
 		var p: Vector3 = c.ring_point(TAU*j/count,r)
 		c.drum(gear,p+UP*0.914,0.235,0.04,SHADE,-1,10)
 		c.drum(gear,p+UP*0.966,0.174,0.065,"ffe6a2",-1,12)
-	c.drum(gear,UP*1.27,0.22,0.75,BRASS,-1,12)
-	c.drum(gear,UP*1.82,0.31,0.35,"54ebed",0.05,8)
+	stations = count
+	face_cam(c,gear,r)
 	for side in [-1,1]:
+		striker(c,side,r)
 		var leg = c.group(frame,Vector3(side*(radius+0.56),-1.2,0))
 		c.box(leg,UP*0.30,Vector3(1.02,0.60,1.35),SHADE)
-		c.box(leg,UP*1.41,Vector3(0.69,1.62,1.12),"1c5968")
+		c.box(leg,UP*1.59,Vector3(0.69,1.98,1.12),"1c5968")
+		for y in [0.71,2.47]:
+			c.box(leg,UP*y,Vector3(0.78,0.1,1.17),BRASS)
+		for face in [-1,1]:
+			c.box(leg,Vector3(0,1.59,face*0.57),Vector3(0.37,1.43,0.05),SHADE)
+			for rib in [-1,1]:
+				c.box(leg,Vector3(rib*0.09,1.59,face*0.605),Vector3(0.048,1.19,0.039),BRASS)
 		for z in [-0.46,0.46]:
-			c.box(leg,Vector3(0,1.92,z),Vector3(0.76,2.74,0.115),BRASS)
-		c.box(leg,Vector3(-side*0.59,2.73,0),Vector3(1.9,0.34,0.83),STEEL)
-		c.drum(leg,Vector3(-side*(radius+0.56-r),2.43,0),0.23,0.26,BRASS,-1,12)
-		c.drum(leg,UP*3.05,0.62,0.28,"207182",0.49,8)
+			c.box(leg,Vector3(0,1.76,z),Vector3(0.76,2.32,0.115),BRASS)
+		# Paired rails leave a clear bore through the crosshead.
+		var span: float = radius+0.56-r
+		for z in [-0.237,0.237]:
+			c.box(leg,Vector3(-side*span/2,2.93,z),Vector3(span+0.4,0.24,0.185),STEEL)
+		var guide := preload("res://metalwork.gd").new()
+		guide.ring(0.119,0.245,1.73,0.34,c.BRASS,16)
+		guide.attach(frame,c.metal).position.x = side*r
+		c.box(leg,UP*2.654,Vector3(0.8,0.148,1.15),STEEL)
+		c.box(leg,UP*2.785,Vector3(0.85,0.115,1.2),BRASS)
+		c.drum(leg,UP*2.98,0.55,0.275,"207182",0.49,8)
+		c.drum(leg,UP*3.155,0.58,0.075,BRASS,-1,8)
 		c.drum(leg,UP*3.67,0.56,0.96,"214e6c",0.07,8)
 		c.drum(leg,UP*4.23,0.092,0.25,BRASS,-1,8)
 
@@ -141,3 +219,7 @@ func sync(city, shaft: float, fraction: float):
 	root.scale.y = maxf(0.001,fraction)
 	rotor.rotation.y = fmod(city.mesh_phase(angle,shaft,32,teeth)-angle,TAU)
 	if slide: slide.position.x = (cos(rotor.rotation.y) if radial else sin(rotor.rotation.y))*throw_radius
+	for j in dies.size():
+		var die := dies[j]
+		var bearing := -PI/2 if j==0 else PI/2
+		die.position.y = BLANK_TOP+lift_at(bearing-rotor.rotation.y)

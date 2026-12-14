@@ -1,4 +1,4 @@
-# Clockhaven 0.13.1 playtest
+# Clockhaven 0.13.2 playtest
 
 Open **Display → Start a fresh playtest**. The clock starts on your first wind. The test is temporary. Open Display for the split times before exiting.
 
@@ -123,4 +123,4 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Choose a branch.** Which reward drew you first? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
-**Read the city.** Before hovering, point to a workshop that adds torque and one that earns brass. What gave it away? Click a cable terminal. Can you trace the carriers back to their drive? Shift from Reduction to Overdrive. How many carriers pass the terminal in ten seconds, and does that match the indicated rate? Compare a mint in Reduction and Overdrive. Does the change in blanks per minute match what you see on the table?
+**Read the city.** Before hovering, point to a workshop that adds torque and one that earns brass. What gave it away? Click a cable terminal. Can you trace the carriers back to their drive? Shift from Reduction to Overdrive. How many carriers pass the terminal in ten seconds, and does that match the indicated rate? Inspect the Mint and Harbor. Which pair of dies strikes together and which alternates? Follow one die for ten seconds in each ratio. Does the change match the blanks per minute on the panel?

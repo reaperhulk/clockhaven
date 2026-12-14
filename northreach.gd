@@ -257,14 +257,25 @@ func frame(game, close: bool, cable := false):
 	game.stop_flight()
 	game.flight = game.create_tween().set_parallel()
 	game.flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	game.flight.tween_property(game,"focus",pos,0.78)
 	var first_link: bool = game.state.complete(5) and not game.state.north[0]
 	var tilt := 0.925 if first_link else 0.705
 	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
 	if following: tilt = 1.07
+	var size := 19.0 if close else (61.0 if first_link else 56.0)
+	var yaw := 0.0
+	# Once all three tasks are done, frame the driven tool. Leave the
+	# full approach and the pin in view while work is still possible.
+	if close and not following and selected>0 and selected<9 and game.state.north[selected]==3:
+		var work: Works = sites[selected].works
+		pos = work.root.global_position + UP*1.28
+		size = 9.6 if work.stations else 12.0
+		tilt = 0.97 if work.radial or selected==2 else 0.83
+		# Local sight lines clear the neighboring beacons and cable heads.
+		yaw = work.angle + [0.0,1.47,0.31,1.42,0.12,0.1,-0.23,0.0,-0.25][selected]
+	game.flight.tween_property(game,"focus",pos,0.78)
 	game.flight.tween_property(game,"pitch",tilt,0.78)
-	game.flight.tween_property(game,"yaw",0.0,0.78)
-	game.flight.tween_property(game,"zoom",19.0 if close else (61.0 if first_link else 56.0),0.78)
+	game.flight.tween_property(game,"yaw",yaw,0.78)
+	game.flight.tween_property(game,"zoom",size,0.78)
 
 func enter(game):
 	browsing = true

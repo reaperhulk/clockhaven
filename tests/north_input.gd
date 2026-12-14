@@ -159,6 +159,18 @@ func run():
 		key(KEY_ESCAPE)
 		settle()
 		assert(not map.detail and not map.following)
+	for i in range(1,9):
+		var work = map.sites[i].works
+		var point: Vector2 = game.screen_point(work.root.global_position+Vector3.UP)
+		click(point,true,false)
+		click(point,false)
+		settle()
+		assert(map.selected==i and map.detail and not map.following,"Wrong view for "+N.NAMES[i])
+		for die in work.dies:
+			assert(Rect2(80,140,1120,480).has_point(game.screen_point(die.global_position)))
+		await capture("work%d"%i)
+		key(KEY_ESCAPE)
+		settle()
 	map.selected = 9
 	map.frame(game,true)
 	settle()
@@ -195,6 +207,8 @@ func survey():
 			if joints.has([a[0],b[0]]): assert(absf(room)<0.00001)
 			else: gap = minf(gap,room-0.2)
 	assert(gap>0.0)
+	for site in map.sites:
+		if site.works and site.works.stations: survey_cam(site.works)
 	var start: float = s.shafts[4]
 	var strokes := 0
 	var deliveries := 0
@@ -262,3 +276,46 @@ func compare_instances(stage: int):
 		print("Northreach ",stage," | ",visible," instances | ",separate_calls," -> ",calls," draws | ",separate_faces," -> ",faces," primitives | ",diff)
 		assert(diff.changed==0)
 		assert(faces==separate_faces and calls<separate_calls)
+
+# Cast onto the baked track. The die can touch the face of a blank
+# only when that blank's center is under the tool.
+func survey_cam(work):
+	var cam = work.rotor.get_child(1).get_child(0)
+	# Mesh.get_faces() rounds through the physics triangle cache.
+	# Read the renderer's indexed vertex stream at full precision.
+	var arrays: Array = cam.mesh.surface_get_arrays(0)
+	var faces := PackedVector3Array()
+	for index in arrays[Mesh.ARRAY_INDEX]: faces.append(arrays[Mesh.ARRAY_VERTEX][index])
+	var surface := PackedVector3Array()
+	for j in range(0,faces.size(),3):
+		if minf(faces[j].y,minf(faces[j+1].y,faces[j+2].y))<work.TRACK-0.0001: continue
+		if Vector2(faces[j].x,faces[j].z).length()<0.4: continue
+		surface.append_array(faces.slice(j,j+3))
+	assert(surface.size()==work.stations*work.SECTIONS*6)
+	var worst_gap := 0.0
+	var stamps := [0,0]
+	var samples: int = work.stations*32
+	for j in samples:
+		var bearing := PI/2+j*TAU/samples
+		# Drive the assembled train from its input shaft.
+		var shaft: float = work.angle-((bearing-PI)*work.teeth+PI)/32
+		work.sync(game.island,shaft,1.0)
+		for k in 2:
+			var die = work.dies[k]
+			var bottom: float = die.position.y
+			assert(bottom>=work.BLANK_TOP-0.000001)
+			if absf(bottom-work.BLANK_TOP)<0.000001:
+				stamps[k]+=1
+				var v: Vector3 = work.rotor.to_local(die.global_position)
+				assert(absf(wrapf(atan2(v.x,v.z)*work.stations,-PI,PI))<0.0001)
+			var tip: Vector3 = work.rotor.to_local(die.to_global(Vector3(-die.position.x*0.37,work.TRACK-work.BLANK_TOP,0)))
+			var gap := INF
+			for p in range(0,surface.size(),3):
+				var hit = Geometry3D.ray_intersects_triangle(tip+Vector3.UP,Vector3.DOWN,surface[p],surface[p+1],surface[p+2])
+				if hit!=null:
+					gap = absf(hit.y-tip.y)
+					break
+			assert(gap<0.00003,"Follower gap %f at %d"%[gap,j])
+			worst_gap = maxf(gap,worst_gap)
+	assert(stamps==[work.stations,work.stations])
+	print("Coin table | ",samples*2," contacts | ",stamps," strikes | peak gap ",worst_gap)
