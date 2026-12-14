@@ -620,6 +620,7 @@ func cast_flange(detail: int, c) -> ArrayMesh:
 
 const RING_CAM := 0.09
 const RING_RADIUS := 2.07
+const OUTER_STUDS := 12
 
 func meridian(map,dock):
 	var c = map.city
@@ -716,8 +717,9 @@ func meridian(map,dock):
 			var tip := radius-(0.102 if major else 0.047)
 			var width := 0.066 if major else 0.032
 			trim.bar(TAU*j/divisions,tip,radius+0.096,width,0,0.159,c.EDGE if major else c.BRASS)
-		for j in 4:
-			var mount: Vector3 = c.ring_point(j*PI/2,radius)
+		var studs := OUTER_STUDS if i==2 else 4
+		for j in studs:
+			var mount: Vector3 = c.ring_point(j*TAU/studs,radius)
 			var first := trim.vertices.size()
 			trim.ring(0.072,0.105,0,0.19,c.BRASS,8,Metal.SHAFT)
 			for v in range(first,trim.vertices.size()): trim.vertices[v] += mount

@@ -1777,9 +1777,12 @@ func _process(delta):
 	# A held pinion may get fewer pointer updates than draws. Accrue
 	# only until the next push. An idle tick or a release cannot store
 	# an unlimited flick, and multiple packets still share one budget.
-	if not turning_rim or rim_spent: rim_budget = 0
-	var rate := 4.2 if region==2 and state.projects[1]==2 else 4.0
-	rim_budget = minf(0.14,rim_budget+delta*rate)
+	if turning_dial and state.ring_drive(region):
+		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
+	else:
+		if not turning_rim or rim_spent: rim_budget = 0
+		var rate := 4.2 if region==2 and state.projects[1]==2 else 4.0
+		rim_budget = minf(0.14,rim_budget+delta*rate)
 	rim_spent = false
 	var before := state.jobs.keys()
 	var planned := state.planned_job()

@@ -1673,6 +1673,8 @@ func world():
 			if game.turning_dial:
 				goal = job_status(k+4)+"   •   "+drive+" drive"
 				help = "Bring the "+mark+" to the gold ring"
+				if s.ring_drive(game.region) and game.orbit_grip.least<=0:
+					help = "Clutch slipped   •   Release and drag the blue stud more slowly"
 			elif game.crank_blocked():
 				help = "Orbit higher to see the cranks   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k] and s.order!=game.region:

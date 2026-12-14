@@ -11,6 +11,7 @@ var finish := 0.0
 var radians := 0.0
 var key := 0
 var offset := Vector2.ZERO
+var initial := 0.0
 var least := 0.0
 var pose := Transform3D.IDENTITY
 var size := 0.0
@@ -42,9 +43,9 @@ func prepare(game):
 	var best := -INF
 	var span := radians*(State.RING_STOP-State.RING_START)
 	var chosen := 0
-	for k in 4:
+	for k in Outer.OUTER_STUDS:
 		key = k
-		var a := finish+span*0.5+k*PI/2
+		var a := finish+span*0.5+k*TAU/Outer.OUTER_STUDS
 		var front := (basis.x*sin(a)+basis.z*cos(a)).normalized().dot(pose.basis.z)
 		var score := INF
 		var samples := PackedVector2Array()
@@ -53,40 +54,53 @@ func prepare(game):
 			for j in i:
 				score = minf(score,p.distance_to(samples[j])/(i-j))
 			samples.append(p)
-		score *= 1.0+0.55*front
+		score *= 1.0+0.25*front
 		if score>best:
 			best = score
 			chosen = k
 	key = chosen
 
 func point(left: float) -> Vector2:
-	var a := finish+left+key*PI/2
+	var a := finish+left+key*TAU/Outer.OUTER_STUDS
 	var scale := smoothstep(Outer.RING_CAM,1.0,State.RING_STOP-left/radians)
 	return base+(rise+x*sin(a)+z*cos(a))*scale
 
 func press(p: Vector2, left: float):
 	offset = p-point(left)
+	initial = left
 	least = left
+
+# A player can grab anywhere on the stud, then aim at the center
+# of the fixed stop. Taper the pickup offset along the entire stroke.
+func pointer_at(left: float) -> Vector2:
+	return point(left)+offset*(left/initial)
+
+# One pixel can exceed a single 120 Hz frame on a foreshortened
+# band. Carry at most 5 ms of unused motion after a push. The normal
+# four radians per second and single-flick ceiling still apply.
+func refill(budget: float, spent: bool, delta: float) -> float:
+	return minf(0.14,(minf(budget,0.02) if spent else budget)+delta*4.0)
 
 func pull(p: Vector2) -> float:
 	# Search the unspent arc, then refine the closest point with its
 	# local tangent. Consume overspeed motion even when the clutch slips.
-	if least<=0: return 0
-	var target := p-offset
+	if least<=0 or p==pointer_at(initial): return 0
 	var at := least
-	var distance := target.distance_squared_to(point(at))
+	var distance := p.distance_squared_to(pointer_at(at))
 	for i in 24:
 		var sample := least*i/24
-		var d := target.distance_squared_to(point(sample))
+		var d := p.distance_squared_to(pointer_at(sample))
 		if d<distance:
 			distance = d
 			at = sample
 	for i in 3:
-		var tangent := (point(at+0.001)-point(at-0.001))*500
+		var tangent := (pointer_at(at+0.001)-pointer_at(at-0.001))*500
 		if tangent.length_squared()<0.0001: return 0
-		at = clampf(at+(target-point(at)).dot(tangent)/tangent.length_squared(),0,least)
-	if point(at).distance_squared_to(target)>28*28: return 0
-	if at<0.00001: at = 0
+		at = clampf(at+(p-pointer_at(at)).dot(tangent)/tangent.length_squared(),0,least)
+	if pointer_at(at).distance_squared_to(p)>28*28: return 0
+	# A whole-pixel mouse can miss the center by half a pixel per
+	# axis. Require proximity along the arc as well as on screen.
+	if at<0.00001 or (at<0.04 and p.distance_squared_to(point(0))<=0.5): at = 0
 	var travel := least-at
 	least = at
 	return travel

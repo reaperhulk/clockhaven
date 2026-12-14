@@ -1,5 +1,6 @@
 extends "res://tests/bench.gd"
 
+const Outer = preload("res://outer.gd")
 var recording := "--record" in OS.get_cmdline_user_args()
 var frame_number := 0
 
@@ -9,6 +10,31 @@ func record_frame():
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%frame_number),0.98)==OK)
 	frame_number += 1
+
+# Aim integer mouse positions at the center of the gold stop from
+# eight off-center pickups and one centered pickup. Exercise the same
+# input budget as a real stroke without advancing the city 172k times.
+func pixel_strokes(mark: Vector2, span: float):
+	var grip = game.orbit_grip
+	for hz in [30,60,120]:
+		var frames := ceili(span*hz)
+		for j in 9:
+			var offset := Vector2.ZERO if j==8 else Vector2.from_angle(j*PI/4)*9
+			var press := (mark+offset).round()
+			grip.press(press,span)
+			assert(grip.pull(press)==0)
+			var budget := 0.0
+			var left := span
+			var spent := false
+			for f in range(1,frames+1):
+				var t := float(f)/frames
+				var p: Vector2 = grip.point(span*(1-t))+(press-mark)*(1-t)
+				budget = grip.refill(budget,spent,1.0/hz)
+				var step: float = grip.pull(p.round())
+				spent = step>0
+				left -= minf(step,budget)
+				budget = maxf(0,budget-step)
+			assert(absf(left)<0.00001,"missed stop at %d Hz, pickup %d, remaining %f"%[hz,j,left])
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -40,9 +66,10 @@ func run():
 			game.yaw = i*TAU/16
 			game.update_camera()
 			var mark: Vector2 = game.dial_mark()
-			var grip := Vector3.BACK.rotated(Vector3.UP,game.orbit_grip.key*PI/2)*preload("res://outer.gd").RING_RADIUS
+			var grip := Vector3.BACK.rotated(Vector3.UP,game.orbit_grip.key*TAU/Outer.OUTER_STUDS)*Outer.RING_RADIUS
 			assert(mark.distance_to(game.screen_point(ring.to_global(grip)))<0.01)
 			var left: float = s.dial_remaining(5)*State.RING_RATIO
+			pixel_strokes(mark,left)
 			game.orbit_grip.press(mark,left)
 			for step in range(1,21):
 				assert(absf(game.orbit_grip.pull(game.dial_mark(left*step/20))-left/20)<0.001)
@@ -50,7 +77,23 @@ func run():
 	game.yaw = yaw
 	game.update_camera()
 	assert(s.uncouple(5))
+	print("1296 pixel strokes reached the stop at 30, 60 and 120 Hz")
 	var p: Vector2 = game.dial_mark()
+	# A flick to the end cannot bank work for a stationary mouse.
+	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)*State.RING_RATIO)
+	var before: float = s.shafts[4]
+	button(p,true)
+	game._process(1.0/24)
+	move(goal)
+	var slipped: float = s.shafts[4]
+	assert(slipped>before and slipped-before<=0.14/State.RING_RATIO+1e-6)
+	assert(game.turning_dial and game.orbit_grip.least==0)
+	game._process(1.0/24)
+	await photo("ring-slip")
+	move(goal)
+	button(goal,false)
+	assert(s.shafts[4]==slipped and not s.couplings[4])
+	p = game.dial_mark()
 	button(p,true)
 	game._process(1.0/24)
 	var previous: float = s.shafts[4]
@@ -64,7 +107,7 @@ func run():
 	var stop: Vector2 = game.dial_mark(span)
 	var gear := 2
 	var shaft: float = s.shafts[4]
-	var stud := Vector3.BACK.rotated(Vector3.UP,game.orbit_grip.key*PI/2)*preload("res://outer.gd").RING_RADIUS
+	var stud := Vector3.BACK.rotated(Vector3.UP,game.orbit_grip.key*TAU/Outer.OUTER_STUDS)*Outer.RING_RADIUS
 	var cursor = preload("res://tests/pointer.gd").new()
 	game.hud.add_child(cursor)
 	cursor.show_at(p,false)
