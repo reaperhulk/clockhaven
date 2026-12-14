@@ -54,6 +54,12 @@ func run():
 		for step in s.PROJECTS[region-1].size():
 			assert(s.invest(region,step))
 			var layer: Node3D = districts.lifts[region][step][0]
+			# Count the moving layer alone, independent of shadow quality,
+			# renderer and how much of the neighboring city is visible.
+			if region==3 and step<2:
+				var pieces := layer.find_children("*","MeshInstance3D",true,false).size()
+				print("Tideforge lift ",step," | ",pieces," mesh instances")
+				assert(pieces>0 and pieces<=[24,56][step],"Check rigid gate and tower batches")
 			for t in [0.4,0.8]:
 				s.jobs[id].left = s.jobs[id].angle*(1-t)
 				game._process(0)

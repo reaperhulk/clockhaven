@@ -123,6 +123,7 @@ func lift_towers(map,dock):
 			c.drum(stand,UP*h/2,0.204,h,NIGHT,0.14,16)
 			c.drum(stand,UP*0.032,0.209,0.064,GOLD,-1,16)
 			c.drum(stand,UP*(h-0.028),0.156,0.056,GOLD,-1,16)
+			Batch.bake_upright(stand)
 			var idler := absi(i)==1
 			var offset: Vector3 = bearing-driver
 			var phase: float = c.mesh_phase(atan2(offset.x,offset.z),0,TIDE_TEETH,TIDE_TEETH) if idler else 0.0
@@ -138,11 +139,16 @@ func lift_towers(map,dock):
 			map.register_parts(wheel)
 			if absi(i)==2:
 				c.drum(train,axis+UP*0.141,0.226,0.026,GOLD,-1,16)
+	# Share the casting while each tower keeps its own cam and pivot.
+	var prototype: Node3D
 	for side in [-1,1]:
 		for row in [-1,1]:
 			var n: int = int(row>0)*2+int(side<0)
 			var start := 0.25+n*0.15
 			var keep = map.operation(towers,0,Vector3(side*TOWER_X,TIDE_AXIS+0.154,row*TOWER_Z),Vector3(1,0,1),start,start+0.30)
+			if prototype:
+				for part in prototype.get_children(): keep.add_child(part.duplicate())
+				continue
 			c.drum(keep,UP*0.26,0.302,0.52,NIGHT,0.375,8)
 			c.drum(keep,UP*1.28,0.375,1.52,NIGHT,0.33,8)
 			for flute in 8:
@@ -150,6 +156,8 @@ func lift_towers(map,dock):
 			for h in [0.055,0.56,1.82,2.04]: c.drum(keep,UP*h,0.335 if h<0.1 else 0.411,0.1,GOLD,-1,8)
 			for i in 8: c.drum(keep,c.ring_point(i*PI/4,0.371,1.18),0.047,0.85,ICE,-1,6)
 			c.spire(keep,UP*2.09,0.43,0.33)
+			Batch.bake_upright(keep)
+			prototype = keep
 
 # Five grates feed over the well. The shuttle returns to a parking
 # stop behind the front bearings before the tower axles can rise.
@@ -175,6 +183,7 @@ func forge(map,dock):
 		c.box(rails,Vector3(side*1.11,0.345,1.57),Vector3(0.102,0.01,3.14),NIGHT)
 		for k in 28:
 			c.box(rails,Vector3(side*1.11,0.352,0.065+k*0.111),Vector3(0.087,0.014,0.049),GOLD)
+	Batch.bake_upright(rails)
 	var shuttle = map.operation(floor_node,0,GATE_ORIGIN,Vector3(1,0,1),0.22,State.HAND_LIMIT)
 	shuttle.name = "Sluice"
 	shuttle.set_meta("slide",[State.HAND_LIMIT,GATE_END,GATE_TRAVEL,GATE_PARK])
@@ -183,6 +192,8 @@ func forge(map,dock):
 		c.box(shuttle,Vector3(0,0.095,0.06*side),Vector3(2.09,0.015,0.034),GOLD)
 		c.box(shuttle,Vector3(0.97*side,0.054,0),Vector3(0.13,0.127,0.20),GOLD)
 		c.box(shuttle,Vector3(0.97*side,0.128,0),Vector3(0.085,0.026,0.12),ICE)
+	# The grip retracts independently. Bake the carriage before mounting it.
+	Batch.bake_upright(shuttle)
 	var pull = map.operation(shuttle,0,UP*0.092,Vector3(1,0,1),0.22,0.25)
 	pull.set_meta("retract",[GATE_END,1.0])
 	c.drum(pull,UP*0.033,0.174,0.066,GOLD,-1,24)
@@ -206,6 +217,7 @@ func forge(map,dock):
 		for side in [-1,1]:
 			if not j: c.box(gate,Vector3(side*1.11,0.235,0),Vector3(0.13,0.17,0.6),GOLD)
 			c.box(gate,Vector3(side*0.79,0.16,0),Vector3(0.052,0.02,0.6),ICE)
+		Batch.bake_upright(gate)
 	lift_towers(map,dock)
 	var stage = map.tier(dock,3)
 	var drive := State.drum_step(Train.PADDLES)
