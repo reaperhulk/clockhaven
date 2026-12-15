@@ -589,6 +589,10 @@ func house(index: int, side: int) -> Vector3:
 	p.y = 0.44+0.15*(index%3)+maxf(0,-p.z)*0.56
 	# Step the ninth Sunwheel roof below the rear pinion and its bracket.
 	if side<0 and index==9: p.y -= 0.42
+	# Keep the back row below the shallowest sightline from the
+	# rotating roof keys. Move the socket and its finial together.
+	if side>0 and index%2:
+		p.y = minf(p.y,DOME_GRIP.y+0.04-LANTERN_SEAT-lantern_rise(index)-0.41)
 	return p
 
 const LANTERN_SEAT := 0.42
@@ -661,8 +665,11 @@ func facade(m, parent, h: float, label: String):
 	m.quad(corners[0],corners[1],corners[2],corners[3],city.INK)
 	m.attach(parent,city.metal).name = label
 
+static func lantern_rise(index: int) -> float:
+	return 0.09+0.17*(index%3)
+
 func lantern_spire(parent, index: int):
-	var rise := 0.09+0.17*(index%3)
+	var rise := lantern_rise(index)
 	var m := Metal.new(true)
 	m.shell([[0.096,0.0],[0.078,rise,city.INK],[0.126,rise+0.035,city.BRASS],
 		[0.126,rise+0.146,Color(AZURE)],[0.149,rise+0.17,city.EDGE],

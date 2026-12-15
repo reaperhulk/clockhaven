@@ -7,6 +7,30 @@ var roof: Node3D
 var frame := 0
 var target: Vector2
 var handle: Vector3
+var keys := PackedFloat64Array()
+
+# Check the physical face under the cursor throughout one full stroke.
+# Releasing and picking up again at the same heading must use the same key.
+func survey_keys():
+	if film: return
+	var old := Vector2(game.yaw,game.pitch)
+	var eye := preload("res://orbit_pick.gd").new()
+	for yaw in range(-180,180,5):
+		game.yaw = deg_to_rad(yaw)
+		var key: float = game.dome_key()
+		var index := (yaw+180)/5
+		if index==keys.size(): keys.append(key)
+		assert(is_equal_approx(keys[index],key))
+		var tip := roof.to_global(handle.rotated(Vector3.UP,key))
+		for pitch in [0.28,0.40,0.65,1.1]:
+			game.pitch = pitch
+			game.update_camera()
+			var p: Vector2 = game.dial_mark()
+			var hit := eye.pick(game.island.districts.docks[2],game.camera,p)
+			assert(eye.found and hit.distance_to(tip)<0.01, "Roof key hidden at %s, %s, %s"%[yaw,pitch,game.state.progress(5)])
+	game.yaw = old.x
+	game.pitch = old.y
+	game.update_camera()
 
 func near(actual: float, expected: float):
 	assert(absf(wrapf(actual-expected,-PI,PI))<0.00005)
@@ -73,7 +97,8 @@ func check_motion():
 		near(dial.hour.rotation.y,PI-(dial.EPOCH+shaft/3.0)/12)
 		near(dial.wheels[0].rotation.y,-shaft/3.0)
 	if game.region!=2: return
-	var mark: Vector2 = game.screen_point(roof.to_global(handle))
+	var grip := handle.rotated(Vector3.UP,game.dome_key()) if s.projects[1]==2 else handle
+	var mark: Vector2 = game.screen_point(roof.to_global(grip))
 	assert(mark.distance_to(game.dial_mark())<0.02)
 	if game.dial_ready():
 		assert(game.on_dial(mark))
@@ -132,6 +157,7 @@ func run():
 	game._process(0.01)
 	assert(game.dial_ready() and not game.rim_ready())
 	target = game.dial_mark(s.dial_remaining()/3.0)
+	survey_keys()
 	for i in 22: await sample(game.dial_mark(),false)
 	var start: Vector2 = game.dial_mark()
 	button(start,true)
@@ -152,6 +178,7 @@ func run():
 			assert(game.dial_mark().distance_to(target)<0.02 and s.couplings[1]==1)
 			break
 		await sample(p,true)
+		if i in [14,38,48,58,68]: survey_keys()
 		if i>=19 and i<39: assert(is_equal_approx(before,s.shafts[1]))
 		assert(s.couplings[1]==0)
 		near(s.shafts[1]-shaft,0.12*(i+1-clampi(i-18,0,20)))

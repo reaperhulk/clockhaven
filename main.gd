@@ -383,7 +383,12 @@ func socket_index() -> Vector3:
 # Select the nearest key at mid-stroke. Motor travel and the
 # remaining angle cancel, so a regrip selects the same physical key.
 func dome_key() -> float:
-	var span: float = state.jobs[5].angle*(state.DOME_STOP-state.DOME_START)
+	var span: float
+	if state.projects[1]==2:
+		var angle: float = state.jobs[5].angle if state.jobs.has(5) else state.hand_stop(2)/state.HAND_LIMIT
+		span = angle*(state.DIAL_STOP-state.HAND_LIMIT)
+	else:
+		span = state.jobs[5].angle*(state.DOME_STOP-state.DOME_START)
 	var mid: float = (state.shafts[1]+state.dial_remaining(2)-span/2)*state.DOME_RATIO
 	return roundf((yaw+mid)*Districts.DOME_KEYS/TAU)*TAU/Districts.DOME_KEYS
 
@@ -477,7 +482,7 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 		orbit_grip.prepare(self)
 		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
-	if state.dome_drive(region): angle += dome_key()
+	if state.dome_drive(region) or (region==2 and state.projects[1]==2): angle += dome_key()
 	if region==1 and not state.socket_drive(region): angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if state.quay_drive(region): angle+=(quay_key()+quay_offset())*TAU/Outer.Dock.QUAY_KEYS
 	elif region==4: angle+=tow_mast()*TAU/3
