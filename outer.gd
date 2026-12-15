@@ -734,6 +734,20 @@ func zodiac_hours(inlay, c):
 			inlay.quad(edge[j],edge[k],edge[k]-top,edge[j]-top,field.darkened(0.25))
 
 
+func cast_dial_face(c) -> ArrayMesh:
+	var zodiac := Metal.new(true)
+	# Keep pitch circles tangent throughout deployment. Only the
+	# interior enamel folds, the teeth rise at their final radius.
+	zodiac.ring(1.75,2.06,-0.064,0.098,c.COPPER)
+	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
+	zodiac.ring(2.03,2.15,0.00,0.106,c.BRASS)
+	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
+	zodiac.ring(1.255,1.285,0.11,0.02,c.EDGE,72)
+	# Seat the index on the growing face before the remaining inlay.
+	zodiac.bar(0,1.36,2.0,0.062,0.135,0.07,c.EDGE)
+	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
+	return zodiac.bake()
+
 func cast_index(c) -> ArrayMesh:
 	var inlay := Metal.new(true)
 	for i in range(1,72):
@@ -792,18 +806,10 @@ func meridian(map,dock):
 	var rate := State.drum_step(Train.ZODIAC)
 	var face = map.spin(pivot,UP*0.115,UP,rate)
 	face.name = "ZodiacFace"
-	var zodiac := Metal.new(true)
-	# Keep pitch circles tangent throughout deployment. Only the
-	# interior enamel folds, the teeth rise at their final radius.
-	zodiac.ring(1.75,2.06,-0.064,0.098,c.COPPER)
-	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
-	zodiac.ring(2.03,2.15,0.00,0.106,c.BRASS)
-	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
-	zodiac.ring(1.255,1.285,0.11,0.02,c.EDGE,72)
-	# Seat the index on the growing face before the remaining inlay.
-	zodiac.bar(0,1.36,2.0,0.062,0.135,0.07,c.EDGE)
-	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
-	zodiac.attach_folded(face,c.metal,pivot,1.93)
+	# Load the face before its index in both paths. Mixing a live face
+	# with a preloaded index swaps the order of depth ties at the seam.
+	var plate: MeshInstance3D = c.mount_casting(face,c.Library.lookup("part_zodiac_face",cast_dial_face.bind(c)))
+	Metal.fold_casting(plate,pivot,1.93)
 	c.mount_race(face,"zodiac",DIAL_UNIT,cast_flange.bind(c))
 	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
 	var markings = map.spin(enamel,Vector3.ZERO,UP,rate)

@@ -48,6 +48,10 @@ The probe takes a gallery name and zero-based pixel coordinates from the top lef
 
 At 1280 × 800 on Mesa llvmpipe, the old rib and bore hits were 31.033892 and 31.033890 units from the ray origin. The new slide has 0.003 units of running clearance. The bore hit moved to 31.050182. Across these 28 poses, the two storage modes differed at 1,084 pixels in 0.13.156 and zero in 0.13.157. The Dawn Gate and counterweight tests measure the clearance from indexed render buffers along each guide.
 
+## Dial face in 0.13.168
+
+The opening pack now holds 105 profiles. The Zodiac face and index load in the same order as the procedural build so edge samples at their seam resolve consistently. Both keep their original independent folding strokes. The northern pack still holds 93 profiles. The timing table below predates this extra face.
+
 ## Loading the northern drive in 0.13.167
 
 The bake records the profiles requested while building the opening scene. Only those 104 meshes go into the city resource. The other 93 load alongside the dormant skyline on Godot worker threads. Node creation, materials and joint registration still run on the main thread. A jump straight to the map waits for unfinished requests. Closing the game collects outstanding requests, too.

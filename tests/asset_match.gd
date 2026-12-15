@@ -55,7 +55,7 @@ func run():
 			for field in ["glass_color","glass_first"]:
 				assert(generated.get_meta(field)==stored.get_meta(field),key)
 		if key.begins_with("part_"): parts += 1
-	assert(lamps==19 and parts==85 and Library.inventory.size()>parts)
+	assert(lamps==19 and parts==86 and Library.inventory.size()>parts)
 	print("PASS: casting buffers match | ",parts," fixed parts, ",lamps," glass batches, ",Library.inventory.size()," meshes")
 	quit()
 
