@@ -184,7 +184,7 @@ The central wheel drives each 38-tooth workshop collar through a 15-tooth idler 
 
 The mechanism uses original sampled impacts and bells. Rebuild the WAVs with `python3 tools/foley.py` and NumPy. During district construction the focused shaft sounds alternating pallet impacts at twelve positions per turn. Powered motion plays more quietly than a hand stroke. Fast gestures can skip clicks within 80 ms of the previous hit. A suspended load seats once when the motor stalls.
 
-Inspect a lit Mint, Exchange, Harbor or Vault to hear the dies. Each blank passes two dies per turn. On a table with even spacing and an even number of blanks the two sides land together. Odd counts alternate. The displayed brass per second is the difference that one table makes at the current shaft speed. It already contributes to total income. The simulation credits continuous shaft travel, including between strikes.
+Inspect a lit Mint, Exchange, Harbor or Vault to hear the dies. Each blank passes two dies per turn. On a table with even spacing and an even number of blanks the two sides land together. Odd counts alternate. Each table receives a share of trade income proportional to the blanks it stamps. Multiply its blanks per minute by the displayed brass per blank and divide by 60 to check its brass per second. The top bar includes these amounts once, along with base city production. The simulation credits continuous shaft travel, including between strikes.
 
 CI replays the lift and checks sound events headlessly. To inspect the mixed waveform, run the following with a graphical display, FFmpeg and NumPy. Godot's movie writer needs a rendering device. The replay turns Meridian by hand, retraces a stroke, stalls and shifts back into motion.
 

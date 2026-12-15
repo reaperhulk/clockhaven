@@ -25,6 +25,35 @@ func check_cycle(table, fps: int, direction: int):
 	assert(hits==[table.stations,table.stations if table.stations%2 else 0])
 	assert(table.strike_since(origin)==-1)
 
+func check_trade(s):
+	var trial = s.simulation_copy()
+	trial.north.fill(0)
+	trial.north[0] = 3
+	var base: float = trial.rate()
+	assert(base>0)
+	for slot in [1,2]:
+		trial.couplings[4] = slot
+		for mask in 16:
+			var total := 0.0
+			var blanks := 0.0
+			for k in 4:
+				var i := 2*(k+1)
+				trial.north[i] = 3 if mask & (1<<k) else 2
+				if trial.north[i]==3: blanks += [6.0,8.0,4.0,7.2][k]
+			assert(is_equal_approx(N.throughput(trial),blanks))
+			for i in [2,4,6,8]:
+				var income := N.table_income(trial,i)
+				if trial.north[i]==2: assert(income==0)
+				else:
+					var work = map.sites[i].works
+					var expected: float = work.stations*32.0/work.teeth
+					assert(is_equal_approx(income*blanks,(trial.rate()-base)*expected))
+				total += income
+			assert(absf(total+base-trial.rate())<1e-6)
+			if slot==1 and mask==1: assert(is_equal_approx(trial.rate()/base,1.25))
+	trial.speed = 0.0
+	assert(N.table_income(trial,2)==0)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -41,15 +70,11 @@ func run():
 	map = game.north
 	map.enter(game)
 	settle()
+	check_trade(s)
 	for i in [2,4,6,8]:
 		var table = map.sites[i].works
 		for fps in [24,30,60,144]:
 			for direction in [-1,1]: check_cycle(table,fps,direction)
-		for slot in [1,2]:
-			s.couplings[4] = slot
-			var less = s.simulation_copy()
-			less.north[i] = 2
-			assert(absf(N.table_income(s)-(s.rate()-less.rate()))<1e-6)
 		s.couplings[4] = 1
 		if recording and i in [4,6]: continue
 		map.selected = i
@@ -85,7 +110,7 @@ func run():
 		settle()
 		for j in 60: game._process(1.0/30)
 		assert(game.voice==voice)
-	print("PASS: coin dies and marginal yield")
+	print("PASS: coin dies and 32 trade combinations")
 	game.free()
 	await process_frame
 	await create_timer(0.4).timeout

@@ -747,9 +747,12 @@ func overlay(h):
 					var rpm_tool: float = rpm*N.tool_ratio(i)
 					var action := "%.1f press cycles/min"%rpm_tool
 					if N.PLAN[i][2]=="mint":
-						action = "%.1f blanks/min"%(rpm_tool*N.PLAN[i][3])
+						var passes := rpm*N.blanks(i)
+						action = "%.1f blanks/min"%passes
 						if detail and not following:
-							goal = "%s   •   +%s brass/s at this speed"%[N.NAMES[i],h.amount(N.table_income(s))]
+							var income := N.table_income(s,i)
+							goal = "%s   •   %s brass/s from this table"%[N.NAMES[i],h.amount(income)]
+							if passes>0: action += "   •   %s brass/blank"%h.amount(60*income/passes)
 					if i==9: action = "Polar orrery"
 					help = "32 → %d teeth   •   %.1f rpm   •   %s"%[N.PLAN[i][1],rpm_tool,action]
 				if (detail and following) or (not detail and cable==i):

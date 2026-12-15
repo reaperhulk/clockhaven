@@ -11,18 +11,24 @@ func run(route: Array, assisted := false):
 	s.couplings = [1,1,1,1,1]
 	assert(not N.start(s,1) and not N.start(s,9))
 	var elapsed := 0.0
+	var funded := 0
+	var waiting := 0.0
+	var spent := 0.0
 	for i in route:
 		var start := elapsed
 		for stage in 3:
 			s.advance(2)
 			elapsed += 2
 			s.governor = assisted and (s.north[3]==3 or s.north[4]==3)
+			spent += N.price(s,i)
 			assert(N.start(s,i) and not N.start(s,i))
+			if s.north_left>0: funded += 1
 			if assisted: s.wind()
 			var bulk = s.simulation_copy()
 			bulk.advance(180)
 			for k in 720:
 				if assisted and k>0 and k%24==0: s.wind()
+				if s.north_left==0: waiting += 0.25
 				s.advance(0.25)
 				elapsed += 0.25
 				if s.north_site<0:
@@ -36,6 +42,7 @@ func run(route: Array, assisted := false):
 		print(N.NAMES[i]," ",elapsed-start," s, ",int(s.brass)," brass")
 	assert(s.stall_torque()==40 and s.north[9]==3 and not N.start(s,9))
 	print("Northreach ",elapsed," seconds")
+	print("Trade audit | ",funded,"/30 paid immediately | funding wait ≤ ",waiting," s | spent ",spent," | surplus ",int(s.brass))
 	s.rewind()
 	assert(not s.governor and s.north.count(0)==10 and s.north_seats.is_empty() and not N.start(s,0))
 

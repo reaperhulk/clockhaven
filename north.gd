@@ -16,7 +16,6 @@ const PLAN = [
 const SOURCE = Vector3(0,-1.25,-12.64)
 const STEP = 9.6
 const STAGES = ["Link","Tower","Beacon"]
-const BONUSES = ["Open both paths","+4 N·m at motor","+25% base trade","+4 N·m at motor · Auto Reduction","+25% base trade · Auto Overdrive","+4 N·m at motor","+25% base trade","+4 N·m at motor","+25% base trade","Light the polar sky"]
 const WORK = [18.0,24.0,22.0]
 const COST = [22000,35000,44000]
 
@@ -155,28 +154,43 @@ static func line_drag(s) -> float:
 			total += (0.045+0.011*PLAN[i][3])*tool_ratio(i)**2
 	return total
 
-# Each station produces a fixed fraction of its normal output per pass.
-# Calibrate the existing 25% district yield at the reduced shaft speed.
-static func trade(s, extra_tables := 0) -> float:
+# One blank per station per table revolution. Paired dies work on
+# opposite faces and do not double output. Only lit beacons ship brass.
+static func blanks(i: int) -> float:
+	return PLAN[i][3]*tool_ratio(i)
+
+static func throughput(s) -> float:
+	var total := 0.0
+	for i in range(2,9,2):
+		if s.north[i]==3: total += blanks(i)
+	return total
+
+# Six blanks per hub turn (the Mint) earn 25% in Reduction. Run the
+# trade premium through the coupling once, just like the table shafts.
+static func trade(s, extra_blanks := 0.0) -> float:
 	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,bonus(s,2)+extra_tables)-1.0)*weight
+	return 1.0+(pow(1.25,(throughput(s)+extra_blanks)/6.0)-1.0)*weight
 
 # Show what the beacon will change at the current ratio. Use brass per
 # turn because extra bearing drag can change the steady rotation rate.
 static func reward(s, i: int) -> String:
-	if i<=0 or i>=9 or not s.couplings[4]: return BONUSES[i]
+	if i==0: return "Open both paths"
+	if i==9: return "Light the polar sky"
 	var unlock := ""
 	if i==3: unlock = " + Auto Reduction"
 	if i==4: unlock = " + Auto Overdrive"
+	if not s.couplings[4]:
+		if i%2: return "+4 N·m at motor"+unlock
+		return String.num(blanks(i),1)+" blanks/hub turn"+unlock
 	if i%2:
 		var ratio: float = s.ratio(s.drive)*s.gearing(s.couplings[4])
 		return "+%.1f N·m at hub"%(BEACON_TORQUE/ratio)+unlock
-	var offset := -1 if s.north[i]==3 else 0
-	var gain := 100*(trade(s,offset+1)/trade(s,offset)-1)
+	var offset := -blanks(i) if s.north[i]==3 else 0.0
+	var gain := 100*(trade(s,offset+blanks(i))/trade(s,offset)-1)
 	return "+%.1f%% brass/turn"%gain+unlock
 
-# Compare the live rate with the same shaft running without one
-# table's multiplier. This is a marginal rate, not a separate payout.
-static func table_income(s) -> float:
-	if not bonus(s,2): return 0.0
-	return s.rate()*(1.0-trade(s,-1)/trade(s))
+# Each shipped blank has equal value. Split only the trade premium
+# across the running tables so every brass piece is counted once.
+static func table_income(s, i: int) -> float:
+	if i<=0 or i>=9 or s.north[i]!=3 or PLAN[i][2]!="mint": return 0.0
+	return s.rate()*(1.0-1.0/trade(s))*blanks(i)/throughput(s)
