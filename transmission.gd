@@ -88,7 +88,7 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 	c.box(tie,Vector3.ZERO,Vector3(0.24,0.10,2.54),c.GOLD)
 	Batch.bake_upright(tie)
 	if not c.wheel_meshes.has("selector"):
-		c.wheel_meshes["selector"] = [selector(c,false),selector(c,true)]
+		c.wheel_meshes["selector"] = [selector(c,false),selector(c,true),selector(c,true,true),selector(c,false,true)]
 	selector_castings = c.wheel_meshes["selector"]
 	for slot in [1,2]:
 		var target := ends[1]+UP*0.76+tangent*(-1.05 if slot==1 else 1.05)
@@ -193,15 +193,24 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 
 # The return clutch can stay closed for hand work with the input
 # disconnected. Both positions bear on the same rotating hub lip.
-func selector(c, powered: bool) -> ArrayMesh:
+func selector(c, powered: bool, rolling := false) -> ArrayMesh:
 	var cap := Metal.new(true)
 	cap.ring(0,0.108,(HUB_TOP+0.112)/2,0.112-HUB_TOP,c.BRASS,16,Metal.SEATED)
 	if powered:
-		cap.ring(0,0.097,0.152,0.08,Color("54ebed"),16,Metal.SEATED)
-		cap.ring(0,0.065,0.1965,0.009,c.INK,16,Metal.SEATED)
+		# A marked die turns with the driven hub. The gold collar
+		# identifies the roller when the light cam engages its feed.
+		var enamel := Color("ffe27c") if rolling else Color("54ebed")
+		cap.ring(0,0.097,0.152,0.08,enamel,16,Metal.SEATED)
+		cap.ring(0,0.076,0.1965,0.009,c.INK,16,Metal.SEATED)
+		cap.ring(0,0.028,0.2055,0.009,enamel,12,Metal.SEATED)
+		for j in 3:
+			cap.bar(j*TAU/3,0.032,0.07 if j==0 else 0.055,0.022,0.2055,0.009,enamel,0,false,false,true)
 	else:
 		cap.ring(0,0.097,0.118,0.012,c.INK,16,Metal.SEATED)
 		cap.ring(0,0.073,0.132,0.016,Color("ffab29"),16,Metal.SEATED)
+		if rolling:
+			cap.ring(0.038,0.07,0.144,0.008,Color("ffe27c"),16,Metal.SEATED)
+			cap.bar(0,0,0.032,0.022,0.144,0.008,c.INK,0,false,false,true)
 	return cap.bake()
 
 # Each input pair has its own friction plate. The opposite plates
@@ -360,7 +369,7 @@ func approach(slot: int, fraction: float):
 	if slide.position.z<RETURN_FACE-RETURN_START:
 		slide.position.z = RETURN_FACE-RETURN_START-lerpf(RETURN_GAP,0.018,clampf(fraction,0,1))
 
-func tick(angle: float, turns: Array, input: int, output: int, drum: float):
+func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling := false):
 	for j in 2:
 		var theta: float = turns[j]*State.gearing(j+1)
 		wheels[j][0].rotation.y = fmod(turns[j],TAU)
@@ -371,7 +380,10 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float):
 		var pin := positioners[j]
 		pin.visible = output==j+1
 		if pin.visible:
-			var casting: ArrayMesh = selector_castings[int(input==output)]
+			pin.rotation.y = wheels[j][1].rotation.y
+			var index := int(input==output)
+			if rolling and j==1: index = 3-index
+			var casting: ArrayMesh = selector_castings[index]
 			if pin.mesh!=casting: pin.mesh = casting
 		sleeves[j].rotation.z = wheels[j][0].rotation.y
 		shafts[j].rotation.z = fmod(angle,TAU)

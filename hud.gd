@@ -1467,7 +1467,14 @@ func stages(s, region: int):
 			label(x,y,torque_format(capacity,required)%capacity+" N·m",14,color,false,92)
 			var eta := "Stall %d%%" % forecast.stop_percent if shortfall else duration_text(forecast.finish)
 			label(x,y+19,eta,13,color if shortfall else WHITE,false,92)
-	label(23,top+134,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
+	if s.roller_stage(region):
+		var roller := "%s   ·   Overdrive earns 2× brass" % spec[5]
+		if s.roller_engaged(region): roller = "Roller on   ·   2× brass per turn"
+		elif s.roller_ready(region) and s.output_slot(region)==2:
+			roller = "Hand roller   ·   %s brass / turn" % amount(s.roller_batch())
+		label(23,top+134,roller,14,GOLD,false,301)
+	else:
+		label(23,top+134,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
@@ -1771,7 +1778,10 @@ func world():
 			draw_rect(Rect2(x,72,(pitch-4)*fill,5),MINT if fill==1 else GOLD)
 	else:
 		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
-		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
+		var rolling: bool = s.roller_region()!=0
+		var rate_text := "+%s / sec" % amount(s.rate())
+		if rolling: rate_text += "   ·   2×"
+		label(489,80,rate_text,15,GOLD if rolling else MINT)
 	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
 	if s.starting() and not s.accepts_wind(): winding_text = "Fully wound"
 	elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))

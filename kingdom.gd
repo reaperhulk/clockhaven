@@ -579,6 +579,11 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 	else:
 		var job: Dictionary = jobs[region+3]
 		grip_rim(region)
+		# The hand still drives the output fork. Only material past the
+		# cam reaches the roller, even on a stroke crossing the handoff.
+		if slot==2 and roller_stage(region):
+			var stamped := travel if job.handoff==0 else maxf(0,travel-(job.left-job.handoff))
+			brass += stamped*roller_batch()/TAU
 		job.left -= travel
 		# A manual stroke can reach the cam boundary between physics
 		# frames. Set the new load before another quote or save.
@@ -945,11 +950,37 @@ func stall_torque() -> float:
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
 	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
 
-func yield_per_turn(after := 0) -> float:
+# The light return cam feeds blanks to the 16-tooth Overdrive output.
+# With the input clutch open only actual hand travel stamps brass.
+func roller_stage(region: int) -> bool:
+	var id := region+3
+	return changing_load(id) and jobs[id].get("next_drag",INF)<18
+
+func roller_ready(region: int) -> bool:
+	return roller_stage(region) and jobs[region+3].handoff==0
+
+func roller_engaged(region: int) -> bool:
+	return couplings[region-1]==2 and roller_ready(region)
+
+func roller_region() -> int:
+	for id in jobs:
+		if id>=4 and roller_engaged(id-3): return id-3
+	return 0
+
+func main_batch(after := 0) -> float:
 	var base := 0
 	for i in levels.size():
 		base += levels[i] * YIELDS[i]
 	return base*multiplier(after)*TAU/FREE_SPEED
+
+const ROLLER_YIELD := 2.0/3.0
+func roller_batch() -> float:
+	return main_batch()*ROLLER_YIELD
+
+func yield_per_turn(after := 0) -> float:
+	# The 24:16 pair produces one extra batch per main shaft turn.
+	var batch := main_batch(after)
+	return batch*(1.0+gearing(2)*ROLLER_YIELD) if roller_region() else batch
 
 # Viscous workshop load in N m s/rad. More machines add bearings, while
 # higher grades share some of the existing line shaft.
@@ -1508,7 +1539,7 @@ func can_fund_in_parallel(region: int) -> bool:
 	var price: float = PROJECT_COSTS[region-1][projects[region-1]]
 	# A set cam changes the remaining output turns and may stall the
 	# second stage. Follow both loads instead of extrapolating this ratio.
-	if cam_slot(active):
+	if cam_slot(active) or (roller_stage(active) and couplings[id-4]==2):
 		var trial = simulation_copy()
 		var lift := lift_path(trial,id)
 		return is_finite(lift.finish) and trial.brass>price+1e-7

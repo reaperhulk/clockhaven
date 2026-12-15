@@ -140,6 +140,15 @@ for baseline, alternative in (("Automatic", "Hand only"), ("Hand only", "Wind ev
     if alternative == "Payment clutch":
         assert min(gains) >= 0 and median(gains) >= 15
 
+# A faster cam should carry its saving through subsequent purchases.
+# Include hand work, winding and the same placement delays on both paths.
+for strategy in ("Lift", "Next"):
+    savings = [runs[key.rsplit("|", 1)[0] + "|Hold"][-1][4] - stages[-1][4]
+               for key, stages in runs.items() if key.endswith("|" + strategy)]
+    assert len(savings) == 126 and min(savings) >= 0 and median(savings) >= 8
+    print(f"{strategy} vs Reduction | {len(savings)} paired routes, "
+          f"{min(savings)} to {max(savings)} s saved, median {median(savings)} s")
+
 # Replay both thresholds with matching routes, reaction times and ratios.
 def totals(stages):
     return [stages[-1][4], *(sum(row[i] for row in stages) for i in (10, 11, 12))]

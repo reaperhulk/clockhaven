@@ -103,19 +103,20 @@ These isolated lifts start from rest with the spring empty. For each row, `tests
 
 ## Time versus production
 
-The main shaft earns brass per revolution. Overdrive can finish a light stage sooner while leaving fewer main shaft turns to fund the next lift. The badges show the time and mean brass rate until the next load change or completion. The drag preview compares both gear pairs over the shorter of those times. It includes brass spent by automatic orders and assumes no further input.
+The main shaft earns brass per revolution. During the lighter second stages of the Windmill, Trade fleet and Zodiac dial, the Overdrive output stamps two thirds of a main shaft batch per roller revolution. Its 24-to-16 ratio adds one batch per main shaft revolution. If the player takes over, the motor continues earning at the regular rate. Only actual forward travel on the isolated output earns the extra brass. The badges show the time and mean brass rate until the next load change or completion. The drag preview compares both gear pairs over the shorter of those times. It includes brass spent by automatic orders and assumes no further input.
 
 The footer calls out a quicker local ratio when it saves at least two seconds and 10% of the current stage time. A pair that will stall at the next load change gets a warning instead. These thresholds affect hints only. Both pairs stay available. Run `godot --headless -s tests/choices.gd` to check both main ratios and both local pairs on every district project against 60 Hz simulation.
 
-The three `stage_route` checks in `tests/campaign.gd` use the direct route, one initial turn over six seconds, assistance every five seconds and one-second steps. All buy the next project immediately when funded. The quick route compares completion times on first fitting and at each load change.
+The four `stage_route` checks in `tests/campaign.gd` use the direct route, one initial turn over six seconds, assistance every five seconds and one-second steps. All buy the next project immediately when funded. The quick route compares completion times on first fitting and at each load change.
 
 | Strategy | Initial winding | Saving | Construction | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Keep reduction | 0:06 | 4:46 | 10:15 | 15:07 |
-| Pick the shortest stage | 0:06 | 6:57 | 8:21 | 15:24 |
-| Reduction with hand work while saving and at the Sun core | 0:06 | 6:05 | 7:40 | 13:51 |
+| Keep reduction | 0:06 | 4:43 | 10:14 | 15:03 |
+| Pick the shortest stage | 0:06 | 6:43 | 8:20 | 15:09 |
+| Timed shifts | 0:06 | 6:44 | 8:18 | 15:08 |
+| Reduction with hand work while saving and at the Sun core | 0:06 | 6:01 | 7:42 | 13:49 |
 
-The faster ratios save 114 seconds of construction. Funding takes 131 seconds longer because the motor turns fewer times during each build. The hand route assumes immediate turning to the stop on every unfunded plan.
+The faster ratios save 114 seconds of construction. Funding takes 120 seconds longer because the motor turns fewer times during each build. The hand route assumes immediate turning to the stop on every unfunded plan.
 
 ## Suspended loads
 
@@ -142,21 +143,21 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill, Brassworks or Skyport upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 13:37.25 through the Eternal Sun on the direct route with Reduction held.
 
-The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. In the original 54 matched pairs without a payment clutch, the upgrade changes Windmill completion by between 3.5 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 34.25–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
+The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 63 matched pairs the upgrade can move the Windmill from 3.5 seconds earlier to 3.75 seconds later and the Skyport from 6.5 seconds earlier to 1.25 seconds later. The Eternal Sun lights 34.75–66.5 seconds earlier. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
 
 After adding the Observatory footing stroke, 51 of 54 hand-assisted runs had a shorter maximum pause on that lift. The other three runs were unchanged. The median longest pause fell from 13.75 to 7.25 seconds and the worst from 15 to 8.75. The next lift starts with less brass. Adjusting the Orrery grips kept its longest pause within one second of the previous results on every route. On the direct route the gap increased from 10.25 to 11 seconds.
 
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-**Workshop advice** and **Small gains** both prioritize hand fitting and powered assists. When free, they queue up to six clicks or shift the main gear if the forecast saves at least one second or 0.15 seconds respectively. Both recover from a predicted stall whenever possible. They keep the main gear between workshops and return to Torque when entering a district. Counts exclude the six startup clicks. Across 54 matched pairs, raising the cutoff reduced median winding sessions from 19.5 to nine, clicks from 49 to 30 and main shifts from six to two. The Eternal Sun lit 1–11.5 seconds later, with a median paired delay of 4.375 seconds.
+**Workshop advice** and **Small gains** both prioritize hand fitting and powered assists. When free, they queue up to six clicks or shift the main gear if the forecast saves at least one second or 0.15 seconds respectively. Both recover from a predicted stall whenever possible. They keep the main gear between workshops and return to Torque when entering a district. Counts exclude the six startup clicks. Across 54 matched pairs, raising the cutoff reduced median winding sessions from 18.5 to 8.5, clicks from 49 to 29 and main shifts from six to two. The Eternal Sun lit 1–11.5 seconds later, with a median paired delay of 4.25 seconds.
 
-**Payment clutch** compares the same route, hand assists, local shifts and placement delay. The player takes one second to react to a district order, then uses one tick to set the main clutch if the torque panel offers it. The main gear shifts twice per activation. Across 54 comparisons with hand assists alone, the Sun lit 0–28.25 seconds earlier, with a median saving of 20.75 seconds. The clutch engaged in 45 runs. A shorter funding window can cut a hand stroke short, so the offer requires five seconds left at Speed and a predicted saving of at least one second. The forecast assumes no further hand work.
+**Payment clutch** compares the same route, hand assists, local shifts and placement delay. The player takes one second to react to a district order, then uses one tick to set the main clutch if the torque panel offers it. The main gear shifts twice per activation. Across 54 comparisons with hand assists alone, the Sun lit 0–27.5 seconds earlier, with a median saving of 20 seconds. The clutch engaged in 45 runs. A shorter funding window can cut a hand stroke short, so the offer requires five seconds left at Speed and a predicted saving of at least one second. The forecast assumes no further hand work.
 
 Each of the 126 scenarios runs three times. **Hold Reduction** never shifts the local gear. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
 
-With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
+Compared with holding Reduction, shifting after the cam lightens brings the Eternal Sun forward by 10–20 seconds across all 126 matched runs, with a median gain of 11.75 seconds. With two-second placement delays and no further assistance after startup, the direct route saves 17.5 seconds on construction and spends 3.5 more seconds saving. The trade route saves 20.5 seconds on construction and spends half a second more saving.
 
-With Reduction held, the direct route takes 16:48.25 on motor power, 13:31 with hand fitting and roof assists and 12:43.25 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:48.25 on motor power, 13:30.75 with hand fitting and roof assists and 12:43 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -190,7 +191,7 @@ The blue spoke lets players back-drive the seated cage from 75% to 90%. At one r
 Once funded, the Eternal Sun accepts a Zodiac stroke from 25% to 45%. Each radian back-drives the drum five radians. The motor carries the last 5% of the spires to the load change. On the direct route this reduced the longest gap during this project from 30 to 21.25 seconds and saved 4.75 seconds overall.
 At 31% on Roof spires, the tower crown clears the footing. The player can lift it to 52% by hand. The simulation allows a one-second reaction and a pull at 17.5 percentage points per second. This cuts the longest gap from 26 to 15.5 seconds. The Windmill starts sooner, leaving less brass on hand.
 
-Once the Windmill reaches 25% and the balance reaches 340 brass, the collar can seat the tower at 40%. A seated tower needs only the lighter sail load at payment. If the load changes before funding, the simulated player waits until one second after payment to consider switching pairs. The sail tip can turn the drum from 71.5% to 89% at two radians per second. On the direct route, the two strokes cut the longest pause from 24.5 to 18.5 seconds. Switching to Overdrive shortens the gap to 12.75 seconds and completes the Windmill 2.5 seconds sooner, but Skyport 1 finishes a second later.
+Once the Windmill reaches 25% and the balance reaches 340 brass, the collar can seat the tower at 40%. A seated tower needs only the lighter sail load at payment. If the load changes before funding, the simulated player waits until one second after payment to consider switching pairs. The sail tip can turn the drum from 71.5% to 89% at two radians per second. On the direct hand-assisted route with a two-second placement delay, switching to Overdrive completes the Windmill 1.75 seconds sooner and Skyport 1 finishes 1.5 seconds earlier.
 
 On Lantern Row the 32-tooth socket back-drives the drum at 1:1 from 25% to 50% after funding. This cuts the direct route’s longest pause on that lift from 28.5 to 14.5 seconds. The lift finishes two seconds sooner but leaves less brass for the Observatory. Its funding takes 1.5 seconds longer, leaving a net saving of half a second.
 

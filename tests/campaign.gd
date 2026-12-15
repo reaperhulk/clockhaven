@@ -445,7 +445,7 @@ func check_followup():
 				continue
 			if region==1:
 				assert(p.followup=="Skyport" and p.change_finish<p.finish)
-				assert((p.change_ready>p.ready)==(extra==0))
+				assert(p.change_ready<p.ready-2.0)
 			for change in [false,true]:
 				var actual = s.simulation_copy()
 				var ready: float = p.change_ready if change else p.ready
@@ -499,7 +499,59 @@ func check_wind_advice():
 	assert(s.complete(1))
 	print("PASS: one wind clears the projected 11% Tower stall")
 
+func check_roller():
+	for pair in [[1,2],[4,3],[5,1]]:
+		var site: int = pair[0]
+		var step: int = pair[1]
+		var s := State.new()
+		s.levels = [3,2,3,1]
+		s.projects = [3,3,4,4,0]
+		s.projects[site-1] = step
+		s.brass = s.PROJECT_COSTS[site-1][step]
+		assert(s.invest(site,step,1) and s.toggle_cam(site))
+		var batch := s.yield_per_turn()
+		var path = s.compare_pairs(site).paths[0][0]
+		var offline = s.simulation_copy()
+		assert(not s.roller_region())
+		s.advance(path.seconds+0.01)
+		assert(s.roller_region()==site and is_equal_approx(s.yield_per_turn(),batch*2))
+		var before: float = s.shafts[site-1]
+		var cash := s.brass
+		s.advance(0.5)
+		var delta: float = s.shafts[site-1]-before
+		assert(is_equal_approx(s.brass-cash,delta*batch*4/(3*TAU)))
+		offline.advance_offline(path.seconds+0.51)
+		assert(is_equal_approx(offline.brass,s.brass))
+		s.grip_rim(site)
+		assert(s.roller_region()==0 and s.yield_per_turn()==batch)
+		before = s.shafts[site-1]
+		s.advance(0.5)
+		assert(s.shafts[site-1]==before)
+		s.release_rim(site)
+		while s.jobs.has(site+3):
+			var moved := 0.0
+			cash = s.brass
+			before = s.shafts[site-1]
+			if site==1: moved = s.turn_sail(100)
+			elif site==5: moved = s.turn_pinion(100,site)
+			else: moved = s.turn_dial(100,site)
+			if moved>0:
+				delta = s.shafts[site-1]-before
+				assert(is_equal_approx(s.brass-cash,delta*batch*2/(3*TAU)))
+				cash = s.brass
+				if site==1: assert(s.turn_sail(100)==0)
+				elif site==5: assert(s.turn_pinion(100,site)==0)
+				else: assert(s.turn_dial(100,site)==0)
+				assert(s.brass==cash)
+				break
+			s.advance(0.05)
+		assert(s.jobs.has(site+3))
+		s.advance(60)
+		assert(not s.roller_region() and not s.jobs.has(site+3))
+	print("PASS: three rollers under motor and hand drive, cam timing, clutch and offline brass")
+
 func _initialize():
+	check_roller()
 	check_paths()
 	check_wind_advice()
 	check_followup()

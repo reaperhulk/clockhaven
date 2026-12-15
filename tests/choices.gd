@@ -133,7 +133,7 @@ func check_shift_cue(scheduled := false):
 	var cue: String = hud.shift_cue(s,1)
 	print("Cued shift ",cue)
 	assert(cue.begins_with("At 40%") and cue.contains("Overdrive [C] saves "))
-	assert(hud.purchase_gain(s,1)<-1)
+	assert(hud.purchase_gain(s,1)>1)
 	assert(hud.purchase_cue(hud.lift_paths[0][0].followup,hud.purchase_gain(s,1)).begins_with("Skyport ready "))
 	var path = hud.lift_paths[0][0]
 	game._process(path.seconds-2)
@@ -144,7 +144,7 @@ func check_shift_cue(scheduled := false):
 	assert(s.cam_slot(1)==2 and s.couplings[0]==1)
 	hud.lift_times(s,1)
 	assert(hud.shift_cue(s,1).contains("Overdrive at 40%"))
-	assert(hud.purchase_gain(s,1)<-1)
+	assert(hud.purchase_gain(s,1)>1)
 	await photo("shift-set")
 	if scheduled:
 		var pinion: Node3D = game.island.districts.drives[1].pinion
@@ -156,10 +156,39 @@ func check_shift_cue(scheduled := false):
 			var angle := axis.signed_angle_to(pinion.basis.z,Vector3.UP)
 			worst = maxf(worst,absf(angle-(s.shafts[0]-before)))
 			if frame==56: assert(s.couplings[0]==1)
-			if frame==61: assert(s.couplings[0]==2)
+			if frame>=61:
+				assert(s.roller_engaged(1))
+				var drive = game.island.districts.lines[1]
+				var die = drive.positioners[1]
+				assert(die.visible and die.mesh==drive.selector_castings[2])
+				assert(die.basis.is_equal_approx(drive.wheels[1][1].basis))
 		assert(not s.cam_slot(1) and worst<0.00001)
 		print("Timed shift | peak pinion step error ",worst," rad")
 		await photo("shift-fired")
+		# Inspect the same die through powered travel, a hand stroke
+		# and the return to the motor. Zoom into the actual bridge.
+		var fork = game.island.districts.lines[1]
+		var cap = fork.positioners[1]
+		game.stop_flight()
+		game.focus = cap.global_position
+		game.pitch = 1.06
+		game.zoom = 3.2
+		game.update_camera()
+		for j in 300:
+			if s.sail_remaining()>0: break
+			game._process(1.0/30)
+		assert(s.sail_remaining()>0)
+		await photo("roller")
+		var cash: float = s.brass
+		var stroke: float = s.turn_sail(0.45)
+		game._process(0)
+		assert(cap.mesh==fork.selector_castings[3])
+		assert(cap.basis.is_equal_approx(fork.wheels[1][1].basis))
+		assert(is_equal_approx(s.brass-cash,s.roller_batch()*stroke/TAU))
+		await photo("roller-hand")
+		s.release_rim(1)
+		game._process(0)
+		assert(cap.mesh==fork.selector_castings[2])
 		game.free()
 		return
 	var key := InputEventKey.new()
@@ -175,7 +204,7 @@ func check_shift_cue(scheduled := false):
 	game._process(2.001)
 	hud.lift_times(s,1)
 	assert(s.phase_index(4) and hud.shift_cue(s,1).begins_with("Now"))
-	assert(hud.purchase_gain(s,1)<-1)
+	assert(hud.purchase_gain(s,1)>1)
 	await photo("shift-ready")
 	var bridge = game.island.districts.lines[1]
 	var hub: Vector2 = game.screen_point(bridge.origin)
