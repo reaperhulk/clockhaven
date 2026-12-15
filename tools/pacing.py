@@ -15,6 +15,7 @@ version = re.search(r'^config/version="([\d.]+)"', config, re.M).group(1)
 # one route. Other jobs also support early tools without a gap target.
 quay = ("Sky docks", "Mooring masts", "Silk balloons", "Trade fleet")
 tracked = quay + (
+    "Brassworks 2",
     "Terraces", "Roof spires", "Lantern row", "Observatory", "Orrery", "Floodgates", "Lift towers", "Tidal wheel",
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
@@ -88,7 +89,9 @@ for job in tracked:
         repeated = sum(row[13] >= 0 for row in samples)
         assert repeated > 0
         print(f"{job} | {repeated} second grips in {len(samples)} runs")
-    if job == "Observatory":
+    if job == "Brassworks 2":
+        check_gaps(job, 8)
+    elif job == "Observatory":
         check_gaps(job, 9)
         assert median(row[6] for row in samples) <= 8
     elif job == "Zodiac dial":
@@ -139,7 +142,7 @@ payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", 
 tools = {
     **dict.fromkeys(quay, "Quay rail"),
     **dict.fromkeys(("Brassworks 1", "Skyport 1"), "Bearing ring"),
-    **{f"Brassworks {i}": "Gold wheel" for i in range(3, 6)},
+    **{f"Brassworks {i}": "Gold wheel" for i in range(2, 6)},
     **{f"Skyport {i}": "Lifting nut" for i in range(3, 6)},
     "Great Bell 1": "Bell ring", "Power coupling": "Paddles", "Tidal wheel": "Axle",
     "Terraces": "Center gear", "Roof spires": "Blue crown", "Lantern row": "Center gear",
