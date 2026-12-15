@@ -10,6 +10,10 @@ const LIT = "ffdb73"
 const RED = "cd4731"
 const UP = Vector3.UP
 var loose: Node3D
+var loose_wheel: Array
+var loose_castings: Array
+var roof_mate: MeshInstance3D
+var folded_mate: Mesh
 var driver_castings: Array
 const START_SPARE := Vector3(1.88,0.20,3.02)
 const START_SOCKET := Vector3(-1.88,0.20,3.02)
@@ -1337,6 +1341,14 @@ func build_works(root: Node3D, h: float):
 	box(yoke,Vector3(0,0.045,0.245),Vector3(0.36,0.09,0.47),BRONZE)
 	box(yoke,Vector3(0,0.045,0.56),Vector3(WORKS_DISTANCE,0.09,0.16),GOLD)
 	works_carrier = joint(yoke,Vector3(0,0.14,0.56))
+	roof_mate = MeshInstance3D.new()
+	roof_mate.material_override = metal
+	roof_mate.hide()
+	works_carrier.add_child(roof_mate)
+	if not folded_mate:
+		roof_mate.mesh = works_castings[1][0]
+		folded_mate = Metalwork.fold_casting(roof_mate,roof_mate,0.056,ROOF_BORE)[2]
+		roof_mate.remove_meta("casting")
 	works_axles.clear()
 	works_pairs.clear()
 	for j in 2:
@@ -1353,6 +1365,29 @@ func build_works(root: Node3D, h: float):
 			works_carrier.add_child(wheel)
 			pair.append(wheel)
 		works_pairs.append(pair)
+
+# Preview the exact shaft phase of a newly fitted, unturned pair.
+# Only the empty socket unfolds. No saved wheel or joint is moved.
+func preview_roof(level: int, travel: float, mill := false):
+	var shapes: Array = works_castings[0] if travel>0 else (driver_castings if mill else loose_castings)
+	if not is_same(loose_wheel[1],shapes):
+		loose_wheel[1] = shapes
+		loose_wheel[0].mesh = shapes[int(not force_fine and pixel_scale>=0 and pixel_scale<loose_wheel[2])]
+	if not is_instance_valid(roof_mate): return
+	roof_mate.visible = travel>0.001
+	if not roof_mate.visible: return
+	var mate: MeshInstance3D = works_pairs[level-1][1]
+	if travel>=1:
+		if roof_mate.mesh!=mate.mesh: roof_mate.mesh = mate.mesh
+	else:
+		if roof_mate.mesh!=folded_mate: roof_mate.mesh = folded_mate
+		roof_mate.set_blend_shape_value(0,1-travel)
+	roof_mate.rotation.y = works_phase(-sites[1].rotation.y)
+	roof_mate.position = mate.position+Vector3.UP*mate.mesh.get_aabb().position.y*(1-travel)
+	roof_mate.scale.y = travel
+
+func works_phase(driver: float) -> float:
+	return fmod(mesh_phase(PI/2,driver,WORKS_TEETH.x,WORKS_TEETH.y),TAU)
 
 # A quarter-turn can leave a partly raised spindle. The same stroke
 # continues under power, including after restoring a workshop job.
@@ -1383,7 +1418,7 @@ func drive_works(state):
 		# follower before wrapping so a driver revolution advances 4/5 turn.
 		var driver: float = -turn-sites[1].rotation.y
 		pair[0].rotation.y = fmod(driver,TAU)
-		pair[1].rotation.y = fmod(mesh_phase(PI/2,driver,WORKS_TEETH.x,WORKS_TEETH.y),TAU)
+		pair[1].rotation.y = works_phase(driver)
 
 # A 16-tooth handwheel drives a 24-tooth lifting nut. The clutch
 # opens between upgrades and the screw holds the last finished height.
@@ -2119,6 +2154,8 @@ func build(state):
 	loose = group(self,Vector3.ZERO)
 	loose.set_meta("joint",true)
 	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
+	loose_wheel = wheel_parts.back()
+	loose_castings = loose_wheel[1]
 	driver_castings = castings(0.46,16,0.46*0.21,COPPER,false,true,ROOF_BORE)
 	loose.hide()
 	Batch.bake_upright(self)

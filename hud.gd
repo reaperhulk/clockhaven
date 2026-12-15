@@ -1218,7 +1218,16 @@ func placement_outline(id: int) -> PackedVector2Array:
 	var radius: float = (1.06 if game.open_bearing(id) else 0.71)*800/game.zoom
 	var axes := Vector2(1,game.view_sine)*radius if id!=3 else Vector2.ONE*51
 	var path := PackedVector2Array()
-	for j in 65: path.append(center+Vector2.from_angle(j*TAU/64)*axes)
+	# Leave the contact teeth and enamel mark visible as the follower opens.
+	var bearing := 0.0
+	var gap := 0.0
+	if id==1 and is_instance_valid(game.island.roof_mate) and game.island.roof_mate.is_visible_in_tree():
+		var mate: MeshInstance3D = game.island.roof_mate
+		bearing = ((game.screen_point(mate.global_position)-center)/axes).angle()
+		gap = 0.98*smoothstep(0.28,0.85,mate.scale.y)
+	for j in 65:
+		var angle := bearing+gap+j*(TAU-2*gap)/64
+		path.append(center+Vector2.from_angle(angle)*axes)
 	return path
 
 func project_summary(s, region: int) -> String:

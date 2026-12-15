@@ -1204,6 +1204,7 @@ func abort_drag():
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
 	connected_drag = 0
+	if placing: island.preview_roof(0,0)
 	placing = false
 	rest_time = 0.0
 	rest_site = -1
@@ -1238,6 +1239,7 @@ func update_drag(p: Vector2):
 			var direction := camera.project_ray_normal(projected)
 			island.loose.position = ray+direction*((height-ray.y)/direction.y)
 		elif site==3:
+			island.preview_roof(0,0)
 			island.loose.visible = not island.bell_insert.is_visible_in_tree()
 			island.loose.position = state.PLOTS[3]+Vector3.UP*island.BELL_SEAT
 		else:
@@ -1253,6 +1255,19 @@ func carry_gear(site: int, p: Vector2, delta: float):
 	var free := camera.project_position(projected,23.0)
 	var roof: bool = site in [0,1,2] and state.levels[site]>0
 	var occupied: bool = site>=0 and (state.seated[site]>0 or state.workshop_order==site or (site==2 and roof))
+	# Open the gold follower on approach to either the roof or its
+	# projected wall. Use the same hit radius as mount_at on release.
+	var approach := 0.0
+	if state.levels[1] and state.available(1) and state.seated[1]==0 and state.workshop_order!=1:
+		var dest := screen_point(mount_point(1))
+		var wall := screen_point(state.PLOTS[1]+Vector3.UP*1.1)
+		var line := Geometry2D.get_closest_point_to_segment(p,wall,dest)
+		var source := Geometry2D.get_closest_point_to_segment(start,wall,dest)
+		var reach := clampf(start.distance_to(source),radius+1,4*radius)
+		approach = 1-smoothstep(radius,reach,p.distance_to(line))
+		approach *= smoothstep(0,CRANK_SLOP,travel)
+		if site>=0 and site!=1: approach = 0.0
+	island.preview_roof(state.levels[1],approach,roof and site==0)
 	var pose := free
 	for i in [1,2]:
 		if not open_bearing(i) or not state.available(i): continue
@@ -1292,7 +1307,21 @@ func carry_gear(site: int, p: Vector2, delta: float):
 		rest_mix = smoothstep(0.12,0.30,rest_time)
 	else:
 		rest_mix = move_toward(rest_mix,0,delta*9.0)
-	island.loose.position = pose.lerp(rest_target,rest_mix)
+	pose = pose.lerp(rest_target,rest_mix)
+	if roof and site in [0,1] and not occupied:
+		# Lower along the arbor for the last part of the stroke. Keep
+		# the faces apart while the driver is still moving sideways.
+		var target := mount_point(site)
+		var gap := pose.distance_to(target)
+		if gap<0.45:
+			var entry := target+Vector3.UP*gap
+			pose = entry.lerp(pose,smoothstep(0.17,0.45,gap))
+		if gap>0.17:
+			# A low orbit can put the teeth or the taller central boss in
+			# the approach path. Slide toward the eye on the same pixel.
+			var clearance := lerpf(0.155,0.21,smoothstep(0.20,0.45,gap))
+			pose += camera.basis.z*(maxf(0,target.y+clearance-pose.y)/view_sine)
+	island.loose.position = pose
 	island.loose.visible = not occupied or (roof and island.loose.position.distance_to(mount_point(site))>0.01)
 
 func build_drive_guide():

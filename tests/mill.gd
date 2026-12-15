@@ -53,12 +53,68 @@ func check_bore(wheel: MeshInstance3D):
 	print("Bore ",radius)
 	assert(radius>=game.island.ROOF_SHAFT and radius-game.island.ROOF_SHAFT<0.0001)
 
+# Sweep the last part of the drop from both sides, including grazing
+# angles. Tooth faces may share a plane only after the bores line up.
+func check_pair_entry(level: int):
+	var city = game.island
+	var target: Vector3 = game.mount_point(1)
+	var count := 0
+	var aligned := 0
+	var least := INF
+	for pitch in [0.28,0.68,1.05,1.30]:
+		for j in 12:
+			game.yaw = TAU*j/12
+			game.pitch = pitch
+			game.update_camera()
+			var dest: Vector2 = game.screen_point(target)
+			game.start = game.screen_point(game.bench_source())
+			game.placing = true
+			for side in 8:
+				for i in range(36,76):
+					game.update_drag(dest+Vector2.from_angle(side*PI/4)*i*0.2)
+					if not city.roof_mate.visible or city.roof_mate.scale.y<1: continue
+					var delta: Vector3 = city.loose.position-target
+					if delta.slide(Vector3.UP).length()<0.00001:
+						aligned += 1
+						continue
+					var d: Vector3 = city.loose.position-city.roof_mate.global_position
+					if d.slide(Vector3.UP).length()>1.151: continue
+					least = minf(least,d.y)
+					assert(d.y>0.15)
+					count += 1
+			game.abort_drag()
+			assert(not city.roof_mate.visible)
+	assert(count>100 and aligned>100)
+	print("Brassworks level ",level," | ",count," lateral poses | minimum height ",least)
+	game.act("home")
+	# Retracing a drag must fold the same geometry back onto its foot.
+	var source: Vector2 = game.screen_point(game.bench_source())
+	var end: Vector2 = game.screen_point(target)
+	var sizes := []
+	var base: float = city.works_pairs[level-1][1].mesh.get_aabb().position.y
+	button(source,true)
+	for i in 121:
+		var step := mini(i,120-i)
+		move(source.lerp(end,step/60.0))
+		var mate: MeshInstance3D = city.roof_mate
+		var size := mate.scale.y if mate.visible else 0.0
+		if i<=60: sizes.append(size)
+		else: assert(is_equal_approx(size,sizes[step]))
+		if not mate.visible: continue
+		var sole: float = mate.position.y+size*base
+		assert(absf(sole-city.works_pairs[level-1][1].position.y-base)<0.00001)
+	assert(sizes.front()==0 and sizes.back()==1)
+	assert(sizes.filter(func(x): return x>0 and x<1).size()>5)
+	button(source,false)
+	assert(not city.roof_mate.visible and game.state.workshop_order<0)
+
 func test_level(level: int):
 	var s = game.state
 	var city = game.island
 	s.brass = 0
 	game.act("home")
 	game._process(0)
+	if site==1 and level in [1,4]: check_pair_entry(level)
 	var initial: float = 0.12+(level-1)*city.MILL_STEP
 	check_spindles(initial)
 	await photo(s.NAMES[site]+"-ready-"+str(level))
@@ -75,7 +131,18 @@ func test_level(level: int):
 	move(dest)
 	assert(game.mount_at(dest)==site and city.loose.visible)
 	var preview: Vector3 = city.loose.global_position
+	assert(city.loose_wheel[0].mesh==driver.mesh)
+	var follower := Transform3D.IDENTITY
+	if site==1:
+		assert(city.roof_mate.is_visible_in_tree())
+		assert(city.roof_mate.mesh==city.works_pairs[level-1][1].mesh)
+		follower = city.roof_mate.global_transform
+		game._process(0.1)
+		assert(follower.is_equal_approx(city.roof_mate.global_transform))
 	button(dest,false)
+	if site==1:
+		assert(not city.roof_mate.visible)
+		assert(follower.is_equal_approx(city.works_pairs[level-1][1].global_transform))
 	assert(s.workshop_order==site and s.can_seat(site))
 	check_spindles(initial)
 	assert(preview.distance_to(driver.global_position)<0.0001)

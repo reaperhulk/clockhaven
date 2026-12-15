@@ -55,8 +55,11 @@ func run():
 			cursor.queue_redraw()
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_jpg(file,0.98)==OK)
-		if i>=23:
-			var pair: Array = game.island.works_pairs[0]
+		if i>=13:
+			var pair: Array = game.island.works_pairs[0].duplicate()
+			if i<16:
+				pair[1] = game.island.roof_mate
+				assert(pair[1].is_visible_in_tree() and pair[1].scale.y==1.0)
 			var image := Image.load_from_file(file)
 			if not image or image.get_size()!=Vector2i(1280,800):
 				printerr("Missing or wrong-sized frame ",i)
