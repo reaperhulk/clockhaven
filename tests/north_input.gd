@@ -71,6 +71,9 @@ func check_ward(s, ward: int, expected: float):
 			if map.dormant.groups.has(key):
 				var warmth = map.dormant.groups[key].get_instance_shader_parameter("warmth")
 				assert(is_equal_approx(warmth,smoothstep(0,1,expected)))
+	if ward==5:
+		var link = map.dormant.groups.link0
+		assert(is_equal_approx(link.get_instance_shader_parameter("upstream"),smoothstep(0,1,expected)))
 	assert(is_equal_approx(game.streets.progress[ward],expected))
 	for part in game.streets.get_child(ward).get_children():
 		assert(is_equal_approx(part.material_override.get_shader_parameter("link_progress"),expected))
@@ -608,6 +611,10 @@ func run():
 					for surface in game.streets.get_child(6+i).get_children():
 						assert(is_equal_approx(surface.material_override.get_shader_parameter("stages"),j+shade))
 					if j==0:
+						for child in range(1,N.PARENT.size()):
+							if N.PARENT[child]==i:
+								var next_link = map.dormant.groups["link%d"%child]
+								assert(is_equal_approx(next_link.get_instance_shader_parameter("upstream"),smoothstep(0,1,shade)))
 						for prefix in ["beacon","tower"]:
 							var preview = map.dormant.groups[prefix+str(i)]
 							assert(is_equal_approx(preview.get_instance_shader_parameter("warmth"),smoothstep(0,1,shade)))

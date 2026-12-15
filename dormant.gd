@@ -202,6 +202,14 @@ func tint(s, ward: int, docks):
 	if last_travel.get(ward,-1.0)==turn: return
 	last_travel[ward] = turn
 	var amount := smoothstep(0,1,turn)
+	# The shaft feeding each link brings light onto its still-gray gears.
+	# Ease out the static shadows before the live mesh takes their place.
+	if ward==5:
+		groups["link0"].set_instance_shader_parameter("upstream",amount)
+	elif ward>=6:
+		for i in range(1,N.PARENT.size()):
+			if N.PARENT[i]==ward-6:
+				groups["link%d"%i].set_instance_shader_parameter("upstream",amount)
 	var keys := []
 	if ward==0: keys = ["site1","site2","site3"]
 	elif ward<6:
