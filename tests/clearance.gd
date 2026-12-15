@@ -836,6 +836,32 @@ func check_miter(post: Node3D, driven: Node3D):
 	print("Miter | 128 phases per tooth | projected clearance ",low," to ",high)
 	assert(low>0.0001 and high<0.008)
 
+func check_press(press):
+	check_miter(press.riser,press.cross)
+	var stem: MeshInstance3D = press.stem
+	var half: float = stem.mesh.height/2
+	var foot: Vector3 = press.frame.to_local(stem.to_global(Vector3.DOWN*half))
+	assert(absf(foot.y-press.BED)<0.00001)
+	var bevel: MeshInstance3D = press.riser.get_child(0)
+	var neck: float = bevel.mesh.get_aabb().position.y*bevel.scale.y
+	assert(stem.to_global(Vector3.UP*half).distance_to(press.riser.to_global(Vector3.UP*neck))<0.00001)
+	var radius := 0.0
+	var rear := INF
+	var output := -INF
+	var crank_back := INF
+	for p in layer_points(press.riser):
+		radius = maxf(radius,p.slide(Vector3.UP).length())
+	for p in layer_points(press.cross):
+		rear = minf(rear,p.y)
+		output = maxf(output,p.y)
+	for p in layer_points(press.crank): crank_back = minf(crank_back,p.z)
+	var apex: Vector3 = press.riser.global_position
+	var wall_gap: float = press.frame.get_parent().to_local(apex).z-press.WALL+rear
+	var crank_gap: float = press.crank.to_global(Vector3.BACK*crank_back).distance_to(apex)-radius
+	print("Press | wall clearance ",wall_gap," | crank clearance ",crank_gap)
+	assert(wall_gap>0.01 and crank_gap>0.001)
+	assert(press.crank.to_global(Vector3.BACK*crank_back).distance_to(press.cross.to_global(Vector3.UP*output))<0.00001)
+
 # Once visible, the rotor's rear bearing must stay on the end of
 # the shaft through every stage of radial expansion.
 func check_windmill(map):
@@ -1138,6 +1164,7 @@ func run():
 	check_sky_gallery(game)
 	check_forks(game.island)
 	check_stacks(game.island)
+	check_press(game.island.press)
 	var mill: Node3D = game.island.sites[0]
 	var wheel := mill.find_child("MillWheel",true,false)
 	var pinion := mill.find_child("MillPinion",true,false)

@@ -83,7 +83,9 @@ func workshop_part(node: Node3D):
 		stroke(node,start,start+0.12,Vector3.ZERO)
 		anchored.append([node,node.position,node,Vector3.UP*node.mesh.height/2])
 	elif node.has_meta("press"):
-		stroke(node,0.54,0.72,Vector3(1,1,0))
+		# Keep both pitch cones circular as they grow from the sill.
+		stroke(node,0.54,0.72,Vector3.ZERO)
+		anchored.append([node,node.position,node,node.get_meta("press")])
 	elif node.has_meta("chimney"):
 		stroke(node,0.78,0.98,Vector3(1,0,1))
 	elif node.has_meta("cap"):

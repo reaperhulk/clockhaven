@@ -123,7 +123,7 @@ static func build(fast: bool, slot: int):
 	chain.mesh(ARBOR+2,JACK_TEETH.x,JACK_TEETH.y)
 	chain.mesh(ARBOR,MITER_TEETH,MITER_TEETH) # 1:1 miter gears
 	chain.mesh(MILL_PINION,MILL_TEETH.x,MILL_TEETH.y)
-	chain.mesh(ARBOR+1,16,16) # cross shaft behind the press
+	chain.mesh(ARBOR+1,MITER_TEETH,MITER_TEETH) # cross shaft behind the press
 	chain.mesh(DRUM,ROOF_TEETH.x,ROOF_TEETH.y)
 	for pair in TOWER_PAIRS: chain.mesh(IDLER,pair.x,pair.y)
 	assert(chain.steps.size()==SOCKET)

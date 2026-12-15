@@ -38,7 +38,7 @@ func check_geometry():
 	assert(absf(bed-0.68)<0.00001)
 	for i in 720:
 		var angle := TAU*i/720
-		press.sample(angle)
+		press.sample(angle,-angle)
 		var local: Vector3 = press.ram.transform.affine_inverse()*press.crank.transform*pin
 		assert(absf(local.y)<0.001 and absf(local.x)+0.048<0.242)
 		var gap: float = press.ram.position.y+ram_bottom-bed
@@ -51,6 +51,8 @@ func run():
 		DirAccess.make_dir_recursive_absolute(folder)
 		trace = FileAccess.open(folder.path_join("press.csv"),FileAccess.WRITE)
 		trace.store_line("frame,x,y,impact")
+	var orbit := "--miter" in OS.get_cmdline_user_args()
+	if orbit: assert(folder and DisplayServer.get_name()!="headless")
 	var record := "--record" in OS.get_cmdline_user_args()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -85,10 +87,19 @@ func run():
 		game.pitch = 0.43-0.28*view
 		game.zoom = 4.85-3.04*view
 		game.yaw = -0.96+0.93*smoothstep(0,400,i)
+		if orbit:
+			var pan := smoothstep(48,155,i)
+			game.focus = (press.riser.global_position-Vector3.UP*0.15).lerp(press.frame.to_global(Vector3(0,1.10,0.26)),pan)
+			game.pitch = lerpf(0.32,0.13,pan)
+			game.zoom = lerpf(1.22,1.45,pan)
+			game.yaw = press.frame.get_parent().rotation.y+lerpf(1.30,0.02,pan)
 		game.update_camera()
 		var before: float = s.output_angle
 		var slot_id: int = game.voice
 		game._process(DT)
+		assert(absf(angle_difference(press.riser.rotation.y,-s.output_angle))<0.00001)
+		assert(absf(angle_difference(press.cross.rotation.y,s.output_angle))<0.00001)
+		assert(absf(angle_difference(press.crank.rotation.z,press.cross.rotation.y))<0.00001)
 		var crossing := floori(s.output_angle/TAU)>floori(before/TAU)
 		assert(absf(press.ram.position.y-(1.21-0.18*cos(s.output_angle)))<0.000001)
 		assert((game.voice!=slot_id)==crossing)
@@ -103,6 +114,9 @@ func run():
 			var expected := Vector3(0.18*sin(s.output_angle),1.21-0.18*cos(s.output_angle),0.406)
 			var point: Vector2 = game.screen_point(press.frame.to_global(expected))
 			trace.store_line("%d,%.4f,%.4f,%d"%[i,point.x,point.y,int(crossing)])
+		if orbit and i<210:
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_jpg(folder.path_join("%03d.jpg"%i),0.98)==OK)
 		if record: await process_frame
 	assert(strikes>=3 and still>=35)
 	var voice: int = game.voice

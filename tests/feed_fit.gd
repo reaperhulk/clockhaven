@@ -118,7 +118,16 @@ func check_feed(id: int):
 				var half: float = part.scale.y*part.mesh.height/2
 				assert(part.position.y-half>=height)
 				roof_top = maxf(roof_top,part.position.y+half)
-		if id==1 and city.press.frame.visible: assert(height>1.63)
+		if id==1 and city.press.frame.visible:
+			assert(height>1.63)
+			var press = city.press
+			var mount: Transform3D = press.frame.transform
+			var anchor: Vector3 = mount*(Vector3.UP*press.BASE)
+			assert(absf(anchor.y-press.BASE)<0.00001)
+			assert(mount.basis.get_scale().is_equal_approx(Vector3.ONE*press.frame.scale.y))
+			assert(press.riser.global_position.distance_to(press.cross.global_position)<0.00001)
+			var center: Vector3 = press.frame.to_local(press.riser.global_position)
+			assert(absf((mount*(center-Vector3.BACK*press.POST)).z-press.WALL)<0.00001)
 		var yoke: Node3D = city.works_carrier.get_parent() if id==1 else city.jack_nut.get_parent().get_parent()
 		if yoke.visible:
 			assert(absf(roof_top-yoke.position.y)<0.00001)
