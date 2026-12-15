@@ -3,6 +3,7 @@ extends Node3D
 var state := preload("res://kingdom.gd").new()
 var island := preload("res://island.gd").new()
 var polar := 0.0
+var carillon := preload("res://carillon.gd").new()
 var north := preload("res://northreach.gd").new()
 const Streets = preload("res://streets.gd")
 var streets: Node3D
@@ -2132,7 +2133,7 @@ func finish_builds(before: Array):
 		destination = 0
 		hud.notify("Great Bell restored")
 	elif additions & Districts.CROWN: hud.notify("Skyport  •  Sky lanes unlocked")
-	if north.browsing: destination = -1
+	if north.browsing or carillon.open: destination = -1
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
 		fly_to(destination,1.15 if (region or bell_complete) and not opening else 0.0,opening)
@@ -2341,6 +2342,7 @@ func _process(delta):
 	countdown -= delta
 	if countdown < 0:
 		save()
+	if carillon.open: carillon.tick(self)
 	hud.tick(delta)
 
 func save():
@@ -2429,6 +2431,9 @@ func act(action, hand_fitted := false):
 		"sun":
 			if state.complete(5): north.enter(self,state.north[0]<3)
 			return
+		"carillon":
+			carillon.enter(self)
+			return
 		"kingdom":
 			north.enter(self)
 			return
@@ -2474,6 +2479,7 @@ func act(action, hand_fitted := false):
 			lift_audio.reset()
 			state.muted = not state.muted
 			for sound in sounds: sound.stop()
+			for player in carillon.voices: player.stop()
 			play_sound(LATCH)
 		"focus_roof":
 			focus_roof()
@@ -2571,6 +2577,9 @@ func _input(event):
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
+	if carillon.open:
+		carillon.input(self,event)
+		return
 	if north.browsing:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
 			act("controls")
@@ -2605,6 +2614,7 @@ func _input(event):
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
 			KEY_K: act("kingdom")
+			KEY_B: act("carillon")
 			KEY_M:
 				if not event.meta_pressed and not event.ctrl_pressed:
 					act("mute")

@@ -66,7 +66,7 @@ func target(p):
 	for id in hits:
 		if hits[id].has_point(p):
 			return id
-	if game.north.browsing or confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
+	if game.carillon.open or game.north.browsing or confirm or game.controls_open or game.display.opened or game.tour_time >= 0: return null
 	if p.y < 105 or p.y > 704 or (game.ledger and p.x >= 850): return null
 	for id in pins:
 		if pins[id].has_point(p): return id
@@ -126,6 +126,8 @@ func world_hit(p):
 	if not game.region and not game.inspecting and not game.ledger and s.levels[3]:
 		var strike: Vector3 = game.island.great_bell.global_position-Vector3.UP*0.7
 		if p.distance_to(game.screen_point(strike)) < 520/game.zoom: return "rewind"
+		for clock in game.island.clocks:
+			if clock.dial.global_basis.y.normalized().dot(game.camera.basis.z)>0.5 and p.distance_to(game.screen_point(clock.dial.global_position))<530/game.zoom: return "carillon"
 	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
 		if p.distance_to(game.screen_point(game.bench_source()))<=game.pickup_radius():
 			return "driver"
@@ -1731,14 +1733,15 @@ func world():
 	var connecting: bool = game.bridge_connecting()
 	if game.region and not s.complete(game.region):
 		times = lift_times(s,game.region)
-	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
+	panel(23,24,301,73,Color("0b2030ee"),EDGE,20,"carillon" if s.levels[3] else null)
 	panel(331,28,77,65,PANEL,MINT if s.complete(5) else EDGE,15,"kingdom")
 	label(331,55,"Map",18,GOLD,true,77)
 	label(331,79,"[K]",15,MINT,false,77)
 	cog(Vector2(56,60),20,GOLD)
 	label(90,60,"Clockhaven",32,WHITE,true)
 	var era: String = "Test "+game.elapsed() if game.playtest else "Era %d" % (s.rewinds+1)
-	label(91,83,"Explore the map   →" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
+	if s.levels[3]: label(91,83,"Carillon   [B]    •    %d / 6" % s.chimes.count(4),15,GOLD)
+	else: label(91,83,"Explore the map   →" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
 	var starter: bool = s.starting() or game.island.taps_pending()
@@ -2572,7 +2575,7 @@ func controls_menu():
 		["0","Open the district clutch"],
 		["Chime rises / falls","Load gets lighter / heavier"]])
 	control_section(670,423,"View and sound",[
-		["T   /   K","Tour   /   Kingdom map"],
+		["T   /   K   /   B","Tour   /   Map   /   Carillon"],
 		["←   /   →","Rotate the view"],
 		["+   /   −","Zoom around the pivot"],
 		["P   /   F3","Show frame times"],
@@ -2684,6 +2687,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if game.carillon.open:
+		game.carillon.overlay(self)
+		return
 	if game.north.browsing:
 		game.north.overlay(self)
 		if game.controls_open:
@@ -2766,7 +2772,7 @@ func _draw():
 		if s.complete(5):
 			reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
 		label(370,384,reward,15,GOLD,false,540)
-		label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+(2.0 if s.complete(5) else 0.5))],19,MINT,false,540)
+		label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain())],19,MINT,false,540)
 		panel(415,448,210,54,PANEL,EDGE,12,"no")
 		panel(655,448,210,54,GOLD,WHITE,12,"yes")
 		label(415,482,"Keep playing",18,WHITE,false,210)

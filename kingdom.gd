@@ -8,6 +8,8 @@ const SAVE = "user://kingdom.cfg"
 var brass := 0.0
 var levels := [0, 0, 0, 0]
 var rewinds := 0
+var chimes := [0,0,0,0,0,0]
+var banked_tunes := 0
 var drive := false
 var muted := false
 
@@ -697,7 +699,10 @@ func complete(region: int) -> bool:
 	return projects[region-1] == PROJECTS[region-1].size()
 
 func permanent() -> float:
-	return 1.0 + rewinds*0.5 + suns*1.5
+	return 1.0 + rewinds*0.5 + suns*1.5 + banked_tunes*0.1
+
+func rewind_gain() -> float:
+	return (2.0 if complete(5) else 0.5)+chimes.count(4)*0.1
 
 func region_open(region: int) -> bool:
 	match region:
@@ -1762,6 +1767,8 @@ func buy(i: int, hand_fitted := false) -> bool:
 func rewind() -> void:
 	if levels[3]:
 		rewinds += 1
+		banked_tunes += chimes.count(4)
+		chimes.fill(0)
 		if complete(5): suns += 1
 		jobs.clear()
 		north.fill(0)
@@ -1792,7 +1799,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -1825,6 +1832,8 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	if cfg.load(SAVE) != OK:
 		return 0
 	north_weights = 0
+	chimes.fill(0)
+	banked_tunes = 0
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
 	# Older saves recorded the output stroke but not the initial
