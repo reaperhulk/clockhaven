@@ -134,6 +134,7 @@ func _ready():
 	add_child(bezel)
 	add_child(overlay)
 	hud.game = self
+	resume_starter_view()
 	if run_benchmark:
 		set_process(false)
 		set_process_input(false)
@@ -1426,6 +1427,31 @@ func reset_view():
 	yaw = overview_yaw()
 	region = 0
 
+func begin_starter_view():
+	fly_to(0)
+	starter_flight = true
+	opening_angle = 0.0
+	flight.set_speed_scale(0)
+	# Store the start of the move, so offline turns can advance the
+	# camera on the same cam as an uninterrupted lift.
+	state.jobs[0].camera_origin = [focus,Vector3(zoom,pitch,yaw)]
+
+func resume_starter_view():
+	if state.levels[0] or not state.jobs.has(0): return
+	var origin = state.jobs[0].get("camera_origin")
+	if not origin is Array or origin.size()!=2: return
+	if not origin[0] is Vector3 or not origin[1] is Vector3: return
+	if state.progress(0)>=island.STARTER_DEPLOYED: return
+	var view: Vector3 = origin[1]
+	if not view.is_finite() or not origin[0].is_finite() or view.x<=0: return
+	focus = origin[0]
+	zoom = view.x
+	pitch = view.y
+	yaw = view.z
+	begin_starter_view()
+	update_camera()
+	follow_opening()
+
 # A new bridge carries the camera on the same cam as the mechanism.
 # Normal travel still uses elapsed seconds. Interrupting either kind of
 # flight leaves the shaft and its deployment running independently.
@@ -1525,6 +1551,7 @@ func stop_flight():
 	returning_from_map = false
 	orbit_hint = 0
 	pivot_time = 0
+	if starter_flight and state.jobs.has(0): state.jobs[0].erase("camera_origin")
 	starter_flight = false
 	district_framed = false
 	opening_origin = -1
@@ -2297,11 +2324,8 @@ func act(action, hand_fitted := false):
 				island.populate(state,action)
 				play_sound(SEAT)
 				if state.levels[action] == 0:
-					fly_to(0)
-					if action==0:
-						starter_flight = true
-						opening_angle = 0.0
-						flight.set_speed_scale(0)
+					if action==0: begin_starter_view()
+					else: fly_to(0)
 			elif action is int and state.jobs.has(action):
 				hud.notify("Turn the crank to charge the spring")
 				return

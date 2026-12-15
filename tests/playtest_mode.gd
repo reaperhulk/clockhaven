@@ -56,12 +56,66 @@ func check_gaps(game):
 	game._process(0)
 	assert(not game.gaps.activity.is_empty())
 
+func opening_scene(state):
+	var game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	game.state = state
+	root.add_child(game)
+	game.set_process(false)
+	game._process(0)
+	return game
+
+func check_opening_resume():
+	var s = preload("res://kingdom.gd").new()
+	s.muted = true
+	var game = opening_scene(s)
+	for i in 6: game.act("wind")
+	game._process(1)
+	# Fit from a custom camera, then shift partway down the cam.
+	game.change_zoom(0.85)
+	game.yaw = 0.46
+	game.update_camera()
+	game.act(0)
+	game._process(0.45)
+	game.act("shift")
+	game._process(0.12)
+	assert(game.starter_flight and s.progress(0)>0)
+	assert(s.save_game()==OK)
+	var cfg := ConfigFile.new()
+	assert(cfg.load(s.SAVE)==OK)
+	var stamp: float = cfg.get_value("town","time")
+	var elapsed := 0.0
+	for away in [0.0,0.25,1.75,4.0]:
+		game._process(away-elapsed)
+		elapsed = away
+		var restored = preload("res://kingdom.gd").new()
+		restored.restore(stamp+away)
+		var resumed = opening_scene(restored)
+		assert(resumed.starter_flight==game.starter_flight)
+		assert(resumed.starter_flight==(away<4))
+		assert(absf(resumed.zoom-game.zoom)<0.00001)
+		assert(resumed.camera.global_transform.is_equal_approx(game.camera.global_transform))
+		assert(resumed.island.deck.global_transform.is_equal_approx(game.island.deck.global_transform))
+		assert(absf(resumed.island.motion-game.island.motion)<0.00001)
+		for i in 4:
+			var wheel = resumed.island.flank_wheels[i]
+			var reference = game.island.flank_wheels[i]
+			assert(wheel.is_visible_in_tree()==reference.is_visible_in_tree())
+			if wheel.is_visible_in_tree(): assert(wheel.global_transform.is_equal_approx(reference.global_transform))
+		if not away:
+			resumed.change_zoom(0.9)
+			assert(not resumed.starter_flight and not restored.jobs[0].has("camera_origin"))
+		resumed.free()
+	game.free()
+	print("Opening | camera and shaft match at reload and after offline travel")
+
 func run():
 	var state = preload("res://kingdom.gd").new()
 	if FileAccess.file_exists(state.SAVE) or FileAccess.file_exists("user://display.cfg"):
 		printerr("Use a fresh XDG_DATA_HOME for this test.")
 		quit(1)
 		return
+	check_opening_resume()
 	# A partial turn is held even when quitting between ratchet clicks.
 	assert(state.turn_crank(0.65)==0)
 	assert(state.turn_crank(-0.4)==0)
