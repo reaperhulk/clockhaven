@@ -1,21 +1,56 @@
 """Compare generated and prebuilt castings in independent, interleaved runs."""
+import argparse
 import json
-import statistics
+from pathlib import Path
+from statistics import median
 import subprocess
-import sys
 
-modes = ["GENERATE", "LIBRARY", "INDIVIDUAL"]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("runs", nargs="?", type=int, default=8)
+parser.add_argument("--opening", action="store_true", help="Time the first 180 updates with skyline preparation")
+parser.add_argument("--json", type=Path, help="Write all samples for further analysis")
+args = parser.parse_args()
+if args.runs < 1:
+    parser.error("runs must be positive")
+
+modes = ["GENERATE", "WHEELS", "LIBRARY", "INDIVIDUAL"]
 samples = {k: [] for k in modes}
-for n in range(int(sys.argv[1]) if len(sys.argv)>1 else 5):
+for n in range(args.runs):
+    counts = {}
     for mode in modes:
-        log = subprocess.check_output(["godot","--headless","-s","tests/asset_cost.gd","--",mode],text=True)
-        record = json.loads(log.split("COST "+mode+" ")[1].splitlines()[0])
-        if mode != "GENERATE" and (record["map"]["generated"] or not record["map"]["hits"]):
-            raise RuntimeError("Incomplete cache. Bake with -- --compare first.")
+        command = ["godot", "--headless", "--max-fps", "60", "-s", "tests/asset_cost.gd", "--", mode]
+        if args.opening:
+            command.append("--opening")
+        log = subprocess.check_output(command, text=True, stderr=subprocess.STDOUT, timeout=45)
+        if "ERROR:" in log or f"COST {mode} " not in log:
+            raise RuntimeError(log)
+        record = json.loads(log.split(f"COST {mode} ")[1].splitlines()[0])
+        for stage, row in record.items():
+            hits, made = row["hits"], row["generated"]
+            if counts.setdefault(stage, hits + made) != hits + made:
+                raise RuntimeError(f"{mode} requested different castings at {stage}")
+            if mode == "GENERATE":
+                valid = made > 0 and not hits
+            elif mode == "WHEELS":
+                valid = hits > 0 and made == row["parts"] > 0
+            else:
+                valid = hits > 0 and not made
+            if not valid:
+                raise RuntimeError(f"{mode} at {stage}: {row}. Bake with -- --compare first.")
         samples[mode].append(record)
     modes.append(modes.pop(0))
+
+if args.json:
+    args.json.write_text(json.dumps(samples, indent=2) + "\n")
 for mode, records in samples.items():
     print(mode)
     for stage, row in records[0].items():
-        values = [sample[stage]["ms"] for sample in records]
-        print(f"{stage:10s} {statistics.median(values):7.2f} ms  {row['MiB']:6.2f} MiB  {row['hits']} hits / {row['generated']} generated")
+        def middle(key):
+            return median(sample[stage][key] for sample in records)
+
+        if stage == "opening":
+            print(f"180 ticks   median {middle('median')/1000:.2f} ms  p95 {middle('p95')/1000:.2f} ms  "
+                  f"peak {middle('peak')/1000:.2f} ms  skyline {middle('prep')/1000:.2f} ms total, ready frame {middle('ready'):g}")
+        else:
+            print(f"{stage:10s} {middle('ms'):7.2f} ms  {middle('MiB'):6.2f} MiB  "
+                  f"{row['hits']} hits / {row['generated']} generated")

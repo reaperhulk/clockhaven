@@ -14,7 +14,7 @@ func plate(name: String):
 	await RenderingServer.frame_post_draw
 	var frame := root.get_texture().get_image()
 	assert(frame.save_png(folder.path_join(name+".png"))==OK)
-	if OS.get_cmdline_user_args():
+	if OS.get_cmdline_user_args() and not "--quick" in OS.get_cmdline_user_args():
 		var samples := PackedFloat64Array()
 		for i in 12:
 			var start := Time.get_ticks_usec()

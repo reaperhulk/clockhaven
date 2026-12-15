@@ -468,7 +468,7 @@ func harbor(map,dock):
 
 # A flush compass rose shares its vertices with the surrounding enamel.
 # The ring supports can travel across it without snagging a raised trim.
-func compass(c, pedestal):
+func compass(c) -> ArrayMesh:
 	var tile := Metal.new(true)
 	var top := UP*1.241
 	for i in 48:
@@ -482,7 +482,7 @@ func compass(c, pedestal):
 		tile.cap(top+a*0.952,top+b*0.952,top+b*0.981,top+a*0.981,UP,c.BRASS,-1)
 		tile.cap(top+a*0.981,top+b*0.981,top+b*1.166,top+a*1.166,UP,Color(NIGHT),-1)
 		tile.quad(top+a*1.166,top+b*1.166,top+b*1.166-UP*0.08,top+a*1.166-UP*0.08,Color(NIGHT))
-	tile.attach(pedestal,c.metal)
+	return tile.bake()
 
 const SOLAR_RADIUS := 0.949
 const SOLAR_CENTER := 4.01
@@ -614,11 +614,14 @@ func block(m: Metal, a: float, b: float, inner: float, outer: float,
 	m.quad(p,v,v-x,p-x,paint.darkened(0.2))
 	m.quad(u,q,q-y,u-y,paint.darkened(0.2))
 
-func pier(map, arches, i: int):
+func pier(map, arches, i: int, shape: ArrayMesh):
 	var start := 0.52*i/15
 	var post = map.operation(arches,0,UP*PIER_BASE,Vector3(1,0,1),start,start+0.24)
 	post.name = "ViaductPier%d"%i
 	post.rotation.y = i*PI/8
+	map.city.mount_casting(post,shape)
+
+func cast_pier(c) -> ArrayMesh:
 	var m := Metal.new()
 	var floor := 0.0
 	for layer in [[0.215,0.096,0.19,GOLD],[0.265,0.081,0.156,BLUE],
@@ -629,28 +632,31 @@ func pier(map, arches, i: int):
 		floor = ceiling
 	# The light sits on the flat front face of the pier.
 	var front := 2.045*cos(PIER_HALF)
-	block(m,-0.032,0.032,front/cos(0.032),2.07,1.23-PIER_BASE,0.325-PIER_BASE,0.325-PIER_BASE,map.city.BRASS)
+	block(m,-0.032,0.032,front/cos(0.032),2.07,1.23-PIER_BASE,0.325-PIER_BASE,0.325-PIER_BASE,c.BRASS)
 	block(m,-0.02,0.02,2.07*cos(0.032)/cos(0.02),2.095,1.185-PIER_BASE,0.37-PIER_BASE,0.37-PIER_BASE,Color(ICE))
 	# The thrust pad meets the underside of the Zodiac at 1.535.
 	var first := m.vertices.size()
-	m.ring(0,0.166,1.505-PIER_BASE,0.02,map.city.INK,16)
-	m.ring(0.085,0.145,1.525-PIER_BASE,0.02,map.city.COPPER,16)
-	m.ring(0,0.057,1.524-PIER_BASE,0.018,map.city.EDGE,6)
+	m.ring(0,0.166,1.505-PIER_BASE,0.02,c.INK,16)
+	m.ring(0.085,0.145,1.525-PIER_BASE,0.02,c.COPPER,16)
+	m.ring(0,0.057,1.524-PIER_BASE,0.018,c.EDGE,6)
 	for v in range(first,m.vertices.size()): m.vertices[v].z += 1.93
-	m.attach(post,map.city.metal)
+	return m.bake()
 
-func span(map, arches, i: int):
+func span(map, arches, i: int, shape: ArrayMesh):
 	var start := 0.24+0.52*mini(15,i+1)/15
 	var bridge = map.operation(arches,0,UP*LINTEL,Vector3(1,0,1),start,start+0.24)
 	bridge.name = "ViaductArch%d"%i
 	bridge.rotation.y = (i+0.5)*PI/8
+	map.city.mount_casting(bridge,shape)
+
+func cast_span(c) -> ArrayMesh:
 	var m := Metal.new()
 	for j in 9:
 		var l := (2.0*j-9)/9
 		var r := (2.0*j-7)/9
-		var paint: Color = map.city.COPPER if j%2 else Color(LIGHT if j==4 else GOLD)
+		var paint: Color = c.COPPER if j%2 else Color(LIGHT if j==4 else GOLD)
 		block(m,l*ARCH_HALF,r*ARCH_HALF,1.84,2.02,0,-0.093-0.365*l*l,-0.093-0.365*r*r,paint,true)
-	m.attach(bridge,map.city.metal)
+	return m.bake()
 
 const DIAL_UNIT := Dock.OUTER_AXIS/(Train.DIAL_PAIR.x+Train.DIAL_PAIR.y)
 const DIAL_PITCH := DIAL_UNIT*Train.DIAL_PAIR.y
@@ -728,12 +734,55 @@ func zodiac_hours(inlay, c):
 			inlay.quad(edge[j],edge[k],edge[k]-top,edge[j]-top,field.darkened(0.25))
 
 
+func cast_index(c) -> ArrayMesh:
+	var inlay := Metal.new(true)
+	for i in range(1,72):
+		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.035,0.07,c.EDGE)
+	zodiac_hours(inlay,c)
+	return inlay.bake()
+
+func cast_band(c, i: int, radius: float, divisions: int) -> ArrayMesh:
+	var trim := Metal.new()
+	# Twelve graduations pass the bearing per shaft revolution.
+	var lacquer: Color = [Color("922e35"),Color("027680"),Color("183e68")][i]
+	# The edge strips meet the lacquer flush. Use the wall itself
+	# for the inlay to keep only one surface at each depth.
+	for k in 96:
+		var p := trim.radial(k*TAU/96,radius+0.11)
+		var q := trim.radial((k+1)*TAU/96,radius+0.11)
+		var a := p.normalized()*radius
+		var b := q.normalized()*radius
+		var rim := UP*0.066
+		var lip := UP*0.038
+		trim.quad(p+rim,q+rim,q+lip,p+lip,c.EDGE)
+		trim.quad(p+lip,q+lip,q-lip,p-lip,lacquer)
+		trim.quad(p-lip,q-lip,q-rim,p-rim,c.EDGE)
+		trim.quad(a-rim,b-rim,b+rim,a+rim,c.BRASS.darkened(0.28))
+		trim.prev_top = trim.cap(a+rim,b+rim,q+rim,p+rim,UP,c.BRASS,trim.prev_top)
+		trim.prev_bottom = trim.cap(p-rim,q-rim,b-rim,a-rim,-UP,c.BRASS.darkened(0.25),trim.prev_bottom)
+	for j in divisions:
+		var major := j%(divisions/12)==0
+		var tip := radius-(0.102 if major else 0.047)
+		var width := 0.066 if major else 0.032
+		trim.bar(TAU*j/divisions,tip,radius+0.096,width,0,0.159,c.EDGE if major else c.BRASS)
+	var studs := OUTER_STUDS if i==2 else 4
+	for j in studs:
+		var mount: Vector3 = c.ring_point(j*TAU/studs,radius)
+		var first := trim.vertices.size()
+		trim.ring(0.072,0.105,0,0.19,c.BRASS,8,Metal.SHAFT)
+		for v in range(first,trim.vertices.size()): trim.vertices[v] += mount
+	return trim.bake()
+
 func meridian(map,dock):
 	var c = map.city
 	var arches = map.tier(dock,5)
+	# The masonry repeats around the dial. Only the cam and orientation
+	# are per bay, even when running without exported resources.
+	var post: ArrayMesh = c.Library.lookup("part_viaduct_pier",cast_pier.bind(c))
+	var vault: ArrayMesh = c.Library.lookup("part_viaduct_span",cast_span.bind(c))
 	for i in 16:
-		pier(map,arches,i)
-		span(map,arches,i)
+		pier(map,arches,i,post)
+		span(map,arches,i,vault)
 	viaduct_drive(map,arches)
 	var dial = map.tier(dock,5)
 	# Grow the race up from the column bearings. The shoulder joins
@@ -759,18 +808,15 @@ func meridian(map,dock):
 	var enamel = map.operation(dial,1,UP*1.75,Vector3(1,0,1))
 	var markings = map.spin(enamel,Vector3.ZERO,UP,rate)
 	markings.name = "ZodiacIndex"
-	var inlay := Metal.new(true)
-	for i in range(1,72):
-		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.035,0.07,c.EDGE)
-	zodiac_hours(inlay,c)
-	inlay.attach_folded(markings,c.metal,enamel,1.91)
+	var index: MeshInstance3D = c.mount_casting(markings,c.Library.lookup("part_zodiac_index",cast_index.bind(c)))
+	Metal.fold_casting(index,enamel,1.91)
 	var rings = map.tier(dock,5)
 	# Fixed bearing surrounds the output shaft inside the open dial.
 	var pedestal = map.operation(rings,0,UP*0.444,Vector3(1,0,1),0.0,0.09)
 	c.drum(pedestal,UP*0.54,0.108,1.08,NIGHT,0.19,16)
 	for y in [0.04,0.24,0.83,0.99]: c.drum(pedestal,UP*y,0.14+y*0.08,0.075,GOLD,-1,16)
 	c.drum(pedestal,UP*1.086,1.17,0.15,GOLD,-1,48)
-	compass(c,pedestal)
+	c.mount_casting(pedestal,c.Library.lookup("part_compass",compass.bind(c)))
 	for i in 24:
 		var marker = c.box(pedestal,c.ring_point(i*TAU/24,1.14,1.251),Vector3(0.035,0.02,0.048),GOLD)
 		marker.rotation.y = i*TAU/24
@@ -797,37 +843,12 @@ func meridian(map,dock):
 		var radius := RING_RADIUS-0.31*(2-i)
 		var ratio := track_drive(map,rising,axis,i,radius+0.11,divisions)
 		var band = map.spin(axis,Vector3.ZERO,UP,ratio)
-		var trim := Metal.new()
-		# Twelve graduations pass the bearing per shaft revolution.
-		var lacquer: Color = [Color("922e35"),Color("027680"),Color("183e68")][i]
-		# The edge strips meet the lacquer flush. Use the wall itself
-		# for the inlay to keep only one surface at each depth.
-		for k in 96:
-			var p := trim.radial(k*TAU/96,radius+0.11)
-			var q := trim.radial((k+1)*TAU/96,radius+0.11)
-			var a := p.normalized()*radius
-			var b := q.normalized()*radius
-			var rim := UP*0.066
-			var lip := UP*0.038
-			trim.quad(p+rim,q+rim,q+lip,p+lip,c.EDGE)
-			trim.quad(p+lip,q+lip,q-lip,p-lip,lacquer)
-			trim.quad(p-lip,q-lip,q-rim,p-rim,c.EDGE)
-			trim.quad(a-rim,b-rim,b+rim,a+rim,c.BRASS.darkened(0.28))
-			trim.prev_top = trim.cap(a+rim,b+rim,q+rim,p+rim,UP,c.BRASS,trim.prev_top)
-			trim.prev_bottom = trim.cap(p-rim,q-rim,b-rim,a-rim,-UP,c.BRASS.darkened(0.25),trim.prev_bottom)
-		for j in divisions:
-			var major := j%(divisions/12)==0
-			var tip := radius-(0.102 if major else 0.047)
-			var width := 0.066 if major else 0.032
-			trim.bar(TAU*j/divisions,tip,radius+0.096,width,0,0.159,c.EDGE if major else c.BRASS)
 		var studs := OUTER_STUDS if i==2 else 4
 		for j in studs:
 			var mount: Vector3 = c.ring_point(j*TAU/studs,radius)
-			var first := trim.vertices.size()
-			trim.ring(0.072,0.105,0,0.19,c.BRASS,8,Metal.SHAFT)
-			for v in range(first,trim.vertices.size()): trim.vertices[v] += mount
 			c.drum(band,mount,0.072,0.21,ICE,-1,8)
-		trim.attach(band,c.metal)
+		var make := cast_band.bind(c,i,radius,divisions)
+		c.mount_casting(band,c.Library.lookup("part_celestial_%d"%i,make))
 		Batch.bake(band)
 	var sun = map.tier(dock,5)
 	var core = map.operation(sun,1,UP*SOLAR_CENTER,Vector3.ZERO)
@@ -864,7 +885,7 @@ func meridian(map,dock):
 	Batch.bake(cage)
 	# Each lantern seats on one of the 72 brass ticks. Keep its peak
 	# below the moving flange through every extension of the lift.
-	var lantern := spire_casting(c)
+	var lantern: ArrayMesh = c.Library.lookup("part_solar_lantern",spire_casting.bind(c))
 	for i in 8:
 		var spire = map.operation(sun,0,c.ring_point(PI*i/4,2.37,0.072),Vector3(1,0,1),0.08*i,0.44+0.08*i)
 		var casting := MeshInstance3D.new()

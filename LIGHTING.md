@@ -20,15 +20,45 @@ Use the export instructions in README for the ordinary bake. The pinned lighting
 godot --headless --import
 godot --headless -s tools/bake_dormant.gd -- --compare
 python3 tools/sky_bake.py
-python3 tools/asset_cost.py 5
-for mode in GENERATE LIBRARY INDIVIDUAL; do
+godot --headless -s tests/asset_match.gd
+python3 tools/asset_cost.py 8 --json /tmp/clockhaven-stages.json
+python3 tools/asset_cost.py 8 --opening --json /tmp/clockhaven-opening.json
+for mode in GENERATE WHEELS LIBRARY INDIVIDUAL; do
   CAPTURE_DIR="/tmp/clockhaven-$mode" godot --audio-driver Dummy -s tests/gallery.gd -- "$mode"
 done
 ```
 
 The headless test rotates run order in fresh processes. Open measures scene instantiation through the first update. The remaining columns measure the next scripted transition or 180 updates. Memory is Godot's tracked static allocation above baseline, excluding GPU memory. These timings exclude executable startup and shader warm-up. The gallery uses real draws at six fixed poses. The benchmark in the packaged game measures moving frames.
 
-The ordinary bake writes individual ArrayMesh resources. The optional packed comparison library is `wheel_cache/wheels.res`. Keep comparison builds out of release exports. After changing the wheel generator, rebake the assets. A new profile with no matching asset falls back to procedural construction. The raw full-geometry reference in the casting tests always bypasses the cache.
+The ordinary bake writes individual ArrayMesh resources. The optional packed comparison library is `wheel_cache/wheels.res`. Keep comparison builds out of release exports. After changing a casting generator, rebake the assets. A new profile with no matching asset falls back to procedural construction. The raw full-geometry reference in the casting tests always bypasses the cache.
+
+## Meridian and northern castings in 0.13.155
+
+The 16 Viaduct piers share one mesh and the 16 arches share another. The cams still raise each bay separately. The other six Meridian assets are the Zodiac inlay, compass rose, three graduated rings and solar lantern. The ten northern viaducts and four tram stations use their own painted meshes. These 22 compressed resources total 301,184 bytes. The bake still runs the same geometry builders as a development checkout with no assets.
+
+The scene graph stays live. The drive connects shafts, restores angles from the save, folds the index, moves the carriers and switches wheel detail with the camera. The fixed geometry can be shared without sharing those transforms. CI compares the generated and saved mesh buffers directly. For quick visual checks, append `--quick` after the gallery mode to omit the render timing loop.
+
+Linux headless, Godot 4.6.3, eight fresh processes per strategy in rotating order. Times are medians in milliseconds. Every strategy shares the repeated bays. The generated case still uses the common baked streets, sky and dormant city. The district jump includes a synchronous first wide zoom.
+
+| Casting source | Open | Opening MiB | First Gearmill | Districts | 180 late updates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generate | 556.48 | 30.79 | 3.22 | 217.56 | 112.36 |
+| Wheels only | 406.89 | 30.73 | 3.32 | 190.25 | 109.45 |
+| Packed library | 333.40 | 33.20 | 3.20 | 141.21 | 110.42 |
+| Individual assets | 364.21 | 31.01 | 3.26 | 152.62 | 112.00 |
+
+The separate `--opening` test runs 180 updates at a target of 60 Hz and explicitly prepares the skyline as the interactive game does. It times the main thread inside each update, excluding frame pacing and rendering. The JSON stores update times and cumulative preparation time in microseconds. The reported p95 and peak are medians of per-process statistics.
+
+| Casting source | Open ms | Median update ms | p95 update ms | Peak update ms | Skyline preparation ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generate | 576.67 | 0.78 | 7.46 | 16.03 | 174.38 |
+| Wheels only | 362.12 | 0.77 | 5.59 | 24.64 | 117.52 |
+| Packed library | 367.19 | 0.76 | 4.25 | 17.26 | 88.59 |
+| Individual assets | 365.22 | 0.76 | 4.23 | 10.90 | 92.38 |
+
+All four strategies finished the skyline near update 41. Individual assets remain the default. The packed library's opening advantage did not repeat in the second set of eight launches and it allocated another 2.19 MiB up front. The broader library helped the first wide zoom and preparation work. Late updates showed little change. These Linux software tests cannot predict Metal frame times.
+
+The generated, individual and packed modes produced identical pixels and draw counts at all six gallery poses on Linux Mesa. Comparing against the previous build, five poses were identical. The Brassworks view differed at 855 pixels by at most one level per 8-bit channel.
 
 ## First measurements
 
@@ -42,7 +72,7 @@ Linux headless, Godot 4.6.3, five interleaved runs per mode with the burnished p
 
 The shipping choice is individual loading. It removed all 110 generator calls on this route. The 180-update results are close enough that a steady frame rate improvement is unproven. The app package still needs to load non-wheel assemblies and create scene nodes.
 
-The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application alternates between generated wheels and individual meshes in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.
+The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application rotates through generated geometry, stored wheels and all individual meshes in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.
 
 ## First wide zoom
 

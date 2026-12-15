@@ -87,6 +87,8 @@ func _ready():
 		benchmarking = true
 		if "--generate-wheels" in OS.get_cmdline_user_args():
 			island.Library.mode = island.Library.Mode.GENERATE
+		elif "--generate-parts" in OS.get_cmdline_user_args():
+			island.Library.mode = island.Library.Mode.WHEELS
 	island.strike.connect(sound_bell)
 	playtest = get_tree().get_meta("playtest",false)
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
@@ -94,11 +96,6 @@ func _ready():
 	var gain := 0.0 if benchmarking or playtest else state.restore()
 	add_child(island)
 	island.build(state)
-	if "--verify-castings" in OS.get_cmdline_user_args():
-		if island.Library.hits>0 and island.Library.misses==0:
-			print("PASS: shipped castings ",island.Library.hits)
-		else:
-			push_error("Missing shipped castings: ",island.Library.misses)
 	if not has_meta("bake") and ResourceLoader.exists(Streets.CACHE):
 		streets = load(Streets.CACHE).instantiate()
 	else:
@@ -108,6 +105,13 @@ func _ready():
 	streets.sync(state,island.districts)
 	north.hide()
 	add_child(north)
+	if "--verify-castings" in OS.get_cmdline_user_args():
+		# Visit the normally deferred rail and tram castings during the export smoke test.
+		north.build(island)
+		if island.Library.hits>0 and island.Library.misses==0:
+			print("PASS: shipped castings ",island.Library.hits)
+		else:
+			push_error("Missing shipped castings: ",island.Library.misses)
 	build_drive_guide()
 	reset_view()
 	if not benchmarking: display.setup(get_window())

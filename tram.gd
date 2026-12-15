@@ -43,26 +43,46 @@ func build(c,base,id: int):
 			var spoke = c.box(rotor,c.ring_point(j*PI/4,0.48,0.16),Vector3(0.067,0.04,0.67),GOLD)
 			spoke.rotation.y = j*PI/4
 		c.drum(rotor,UP*0.24,0.15,0.32,GOLD,-1,12)
+	height = 4.05 if id<7 else 2.18
+	c.mount_structure(fixed,"tram_%d"%id,build_station.bind(c,color))
+	c.drum(follower,UP*height*0.5,0.127,height,EDGE,-1,12)
+	for y in [0.77,height-0.64,height+0.36]:
+		c.drum(follower,UP*y,0.40,0.13,GOLD,-1,12)
+	c.drum(follower,UP*(height+0.52),1.15,0.20,INK,-1,24)
+	c.drum(follower,UP*(height+0.67),1.14,0.10,GOLD,-1,24)
+	c.drum(follower,UP*(height+0.82),1.09,0.20,color,0.40,12)
+	for j in 6:
+		c.drum(follower,c.ring_point(j*TAU/6,0.8,height+0.91),0.093,0.14,c.LIT,-1,8)
+	c.drum(follower,UP*(height+1.39),0.33,1.03,EDGE,0.025,8)
+	B.bake_upright(driver)
+	B.bake_upright(follower)
+	for j in 8:
+		var cart = c.group(root,Vector3.ZERO)
+		c.box(cart,UP*0.121,Vector3(0.31,0.08,0.57),color)
+		c.box(cart,UP*0.215,Vector3(0.235,0.11,0.42),EDGE)
+		B.bake_upright(cart)
+		loads.append(cart)
+
+func build_station(platform: Node3D, c, color: String):
 	for side in [-1,1]:
-		c.box(fixed,Vector3(side*R,0,span/2),Vector3(0.094,0.16,span),GOLD)
-		c.box(fixed,Vector3(side*R,-0.16,span/2),Vector3(0.32,0.15,span),INK)
+		c.box(platform,Vector3(side*R,0,span/2),Vector3(0.094,0.16,span),GOLD)
+		c.box(platform,Vector3(side*R,-0.16,span/2),Vector3(0.32,0.15,span),INK)
 		# A raised track crosses from the high courts down to the quay.
 		# Seat piers below even the recessed gutters between blocks.
 		var bays := floori(span/1.4)
 		for j in range(1,bays-1):
 			var d := span*j/bays
-			c.box(fixed,Vector3(side*R,-0.98,d),Vector3(0.195,1.5,0.27),INK)
-			c.box(fixed,Vector3(side*R,-0.35,d),Vector3(0.309,0.18,0.39),color)
-			c.box(fixed,Vector3(side*R,-0.46,d),Vector3(0.316,0.05,0.42),GOLD)
-			c.box(fixed,Vector3(side*(R+0.095),-0.82,d),Vector3(0.038,0.67,0.095),GOLD)
+			c.box(platform,Vector3(side*R,-0.98,d),Vector3(0.195,1.5,0.27),INK)
+			c.box(platform,Vector3(side*R,-0.35,d),Vector3(0.309,0.18,0.39),color)
+			c.box(platform,Vector3(side*R,-0.46,d),Vector3(0.316,0.05,0.42),GOLD)
+			c.box(platform,Vector3(side*(R+0.095),-0.82,d),Vector3(0.038,0.67,0.095),GOLD)
 	for end in 2:
 		for j in 24:
 			var a := (j+0.5)*PI/24-PI/2+(1-end)*PI
-			var seg = c.box(fixed,c.ring_point(a,R,0)+Vector3.BACK*span*end,Vector3(0.129,0.16,0.094),GOLD)
+			var seg = c.box(platform,c.ring_point(a,R,0)+Vector3.BACK*span*end,Vector3(0.129,0.16,0.094),GOLD)
 			seg.rotation.y = a
 	# The terminal arcade straddles the moving cable and carries its dial.
-	var hall = c.group(fixed,Vector3.BACK*span)
-	height = 4.05 if id<7 else 2.18
+	var hall = c.group(platform,Vector3.BACK*span)
 	c.drum(hall,-UP*1.11,1.58,1.21,INK,1.87,12)
 	c.drum(hall,-UP*0.341,1.99,0.33,INK,-1,12)
 	c.drum(hall,-UP*0.161,1.91,0.03,GOLD,-1,12)
@@ -79,24 +99,6 @@ func build(c,base,id: int):
 	gallery.ring(1.34,1.82,height+0.11,0.21,Color(color),32)
 	gallery.ring(1.27,1.87,height+0.26,0.09,c.BRASS,32)
 	gallery.attach(hall,c.metal)
-	c.drum(follower,UP*height*0.5,0.127,height,EDGE,-1,12)
-	for y in [0.77,height-0.64,height+0.36]:
-		c.drum(follower,UP*y,0.40,0.13,GOLD,-1,12)
-	c.drum(follower,UP*(height+0.52),1.15,0.20,INK,-1,24)
-	c.drum(follower,UP*(height+0.67),1.14,0.10,GOLD,-1,24)
-	c.drum(follower,UP*(height+0.82),1.09,0.20,color,0.40,12)
-	for j in 6:
-		c.drum(follower,c.ring_point(j*TAU/6,0.8,height+0.91),0.093,0.14,c.LIT,-1,8)
-	c.drum(follower,UP*(height+1.39),0.33,1.03,EDGE,0.025,8)
-	B.bake_upright(fixed,c.metal)
-	B.bake_upright(driver)
-	B.bake_upright(follower)
-	for j in 8:
-		var cart = c.group(root,Vector3.ZERO)
-		c.box(cart,UP*0.121,Vector3(0.31,0.08,0.57),color)
-		c.box(cart,UP*0.215,Vector3(0.235,0.11,0.42),EDGE)
-		B.bake_upright(cart)
-		loads.append(cart)
 
 # Every carrier passes the terminal once per loop.
 func passes_per_minute(rpm: float) -> float:

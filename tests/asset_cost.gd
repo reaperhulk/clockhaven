@@ -12,7 +12,7 @@ func _initialize():
 func measure(stage: String):
 	var now := Time.get_ticks_usec()
 	result[stage] = {"ms":(now-clock)*0.001,"MiB":(OS.get_static_memory_usage()-memory)/1048576.0,
-		"hits":Library.hits,"generated":Library.misses}
+		"hits":Library.hits,"generated":Library.misses,"parts":Library.part_requests}
 	clock = now
 
 func run():
@@ -27,6 +27,29 @@ func run():
 	game.state.muted = true
 	game._process(0.01)
 	measure("open")
+	if "--opening" in OS.get_cmdline_user_args():
+		# Headless benchmarks normally skip background preparation.
+		# Run the same step after each simulated tick, excluding sleep.
+		var ticks := PackedInt64Array()
+		var ready := 0
+		var prep := 0
+		for frame in 180:
+			await process_frame
+			var start := Time.get_ticks_usec()
+			game._process(1.0/60)
+			if not game.north.dormant:
+				var before := Time.get_ticks_usec()
+				game.north.prepare_step(game.island)
+				prep += Time.get_ticks_usec()-before
+			ticks.append(Time.get_ticks_usec()-start)
+			if not ready and game.north.dormant: ready = frame+1
+		assert(ready>0 and not game.north.visible)
+		ticks.sort()
+		result["opening"] = {"prep":prep,"median":(ticks[89]+ticks[90])*0.5,"p95":ticks[170],"peak":ticks[-1],
+			"ready":ready,"hits":Library.hits,"generated":Library.misses,"parts":Library.part_requests}
+		print("COST ",mode," ",JSON.stringify(result))
+		quit()
+		return
 	game.state.levels = [1,0,0,0]
 	game.island.populate(game.state,0)
 	measure("mill")

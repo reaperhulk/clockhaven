@@ -1578,11 +1578,32 @@ var jack_castings := []
 var mast_meshes: Array[Mesh] = []
 var envelope_mesh: Mesh
 
-func mount_casting(parent: Node3D, mesh: Mesh):
+func mount_casting(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
 	part.material_override = metal
 	parent.add_child(part)
+	return part
+
+# These stationary structures reduce to one upright painted batch.
+# The full-detail reference may use several materials, so keep that
+# original construction path independent of the asset library.
+func mount_structure(parent: Node3D, key: String, build_parts: Callable):
+	if Metalwork.full_castings:
+		build_parts.call(parent)
+		Batch.bake_upright(parent,metal)
+		return
+	var mesh := Library.lookup("part_"+key,cast_structure.bind(build_parts))
+	mount_casting(parent,mesh).material_override = Batch.painted
+
+func cast_structure(build_parts: Callable) -> ArrayMesh:
+	var holder := Node3D.new()
+	build_parts.call(holder)
+	Batch.bake_upright(holder,metal)
+	assert(holder.get_child_count()==1 and holder.get_child(0).material_override==Batch.painted)
+	var shape: ArrayMesh = holder.get_child(0).mesh
+	holder.free()
+	return shape
 
 # Prepare immutable geometry during world setup, before the first drag.
 # Rewinding changes screw travel per revolution, but keeps the same nut.

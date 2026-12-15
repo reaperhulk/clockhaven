@@ -213,6 +213,7 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/dock-saves" python3 tools/check_godot.py --expect "PASS: Starwatch platform" godot --headless --script tests/dock_handoff.gd
           python3 tools/check_godot.py --expect "PASS: skyline preparation" godot --headless --script tests/skyline_load.gd
+          python3 tools/check_godot.py --expect "PASS: casting buffers match" godot --headless --script tests/asset_match.gd
           XDG_DATA_HOME="$RUNNER_TEMP/working-saves" python3 tools/check_godot.py --expect "PASS: working rim" godot --headless --script tests/working_view.gd
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/north-saves" python3 tools/check_godot.py --expect "PASS: Northreach" godot --headless --script tests/north.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar drive" godot --audio-driver Dummy --script tests/north_input.gd

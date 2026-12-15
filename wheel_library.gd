@@ -3,14 +3,18 @@ extends RefCounted
 ## and drive joint. Missing profiles fall back to the same parametric tools.
 const DIR := "res://wheel_cache/"
 const PATH := DIR+"wheels.res"
-enum Mode { GENERATE, LIBRARY, INDIVIDUAL, RECORD }
+# WHEELS is the previous wheel-only baseline for the asset comparison.
+enum Mode { GENERATE, LIBRARY, INDIVIDUAL, RECORD, WHEELS }
 static var mode := Mode.INDIVIDUAL
 static var inventory := {}
 static var opened := false
 static var hits := 0
 static var misses := 0
+static var part_requests := 0
 
 static func lookup(key: String, make: Callable) -> ArrayMesh:
+	var part := key.begins_with("part_")
+	if part: part_requests += 1
 	if mode==Mode.GENERATE or preload("res://metalwork.gd").full_castings:
 		misses += 1
 		return make.call()
@@ -21,7 +25,7 @@ static func lookup(key: String, make: Callable) -> ArrayMesh:
 	if inventory.has(key):
 		hits += 1
 		return inventory[key]
-	if mode==Mode.INDIVIDUAL:
+	if mode==Mode.INDIVIDUAL or (mode==Mode.WHEELS and not part):
 		var path := DIR+key+".res"
 		if ResourceLoader.exists(path):
 			hits += 1

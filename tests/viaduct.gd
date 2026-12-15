@@ -35,6 +35,11 @@ func check_bays(dock: Node3D, assembly):
 	for i in 16:
 		posts.append(dock.find_child("ViaductPier%d"%i,true,false))
 		spans.append(dock.find_child("ViaductArch%d"%i,true,false))
+	# All bays share just two immutable meshes. Each moving operation
+	# still has its own node and a different start on the lift cam.
+	for i in range(1,16):
+		assert(posts[i]!=posts[0] and posts[i].get_child(0).mesh==posts[0].get_child(0).mesh)
+		assert(spans[i]!=spans[0] and spans[i].get_child(0).mesh==spans[0].get_child(0).mesh)
 	for step in 101:
 		assembly.sample(step/100.0)
 		for i in 16:

@@ -203,7 +203,6 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 			for end in [-1,1]:
 				var brace = city.box(rail,Vector3(x*0.93,-0.895,center+end*0.415),Vector3(0.109,0.122,0.77),ochre)
 				brace.rotation.x = end*0.57
-	Batch.bake_upright(rail,city.metal)
 
 const ENAMEL = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"]
 
@@ -226,7 +225,7 @@ func foundation(i: int) -> Dictionary:
 	var link = city.group(base,Vector3.ZERO)
 	var rail = city.group(link,Vector3.ZERO)
 	rail.rotation.y = atan2(unit.x,unit.z)
-	viaduct(rail,i,tone)
+	city.mount_structure(rail,"rail_%d"%i,viaduct.bind(i,tone))
 	var chain := []
 	for k in 4:
 		var pin := wheel(base,unit*JOURNALS[3-k],16,city.COPPER if k%2==0 else city.BRASS)
