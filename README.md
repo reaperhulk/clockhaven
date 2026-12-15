@@ -95,7 +95,7 @@ At Meridian, turn the Viaduct rim to 25% to seat the winch. At 19,520 brass, tur
 
 For the next three lifts, turn the outer rim to 25% while saving. The Zodiac lift also lets you take over the powered rim before 25%. Release to resume. With 28,980 brass for the Zodiac dial, 41,400 for the Celestial rings or 61,100 for the Eternal Sun, drag the blue mark on the Zodiac dial clockwise to the gold ring. The dial stops at 35% until payment. The threshold unlocks the grip without spending brass. If the lift is funded while you hold the dial, keep turning or release to pass control to the motor.
 
-After payment, finish seating the dial at 50% and let the motor lay the gold graduations. On later lifts the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
+After payment, finish seating the dial at 50%. The motor begins laying the gold marks. Between 63% and 81%, you can turn the small copper gear counterclockwise to help set the twelve enamel stars. Its twelve teeth drive the sixty-tooth dial clockwise. Reach the gold ring or release to hand the work back to the motor if it was engaged. On later lifts the Zodiac dial can raise the Celestial rings to 50% or the Eternal Sun’s spires to 45%. The dial drives the drum five times as far. At 45% the dial releases and the motor seats the spires if the clutch was engaged.
 
 At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
 
@@ -383,7 +383,7 @@ Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/viaduct.gd` w
 
 Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/ring_grip.gd` to inspect the tilted ring. The test checks nine whole-pixel pickups from 48 views at 30, 60 and 120 Hz, then flicks past the speed limit and regrips. Append `-- --record` for a 24 fps image sequence.
 
-Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
+Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay. The test checks the raised pinion stripe against the visible mesh and mouse input across 1,152 camera and shaft poses. It follows the gold target through a reversal and measures the dial and pinion angles through handoff.
 
 Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit, checks the shaft limit across regrips at 30, 60 and 120 Hz and checks the painted collars after assembly. `godot --headless -s tests/tow_view.gd` checks sight lines to the moving grips and clearance from the gear labels across 5,040 camera and shaft poses, including all three early quay lifts. Run `QUAY_PLAN=/tmp/quay godot --audio-driver Dummy -s tests/moor.gd` to capture each planned handoff. The test samples the gold ring in the rendered image when the moving grip is less than ten pixels from the stop.
 

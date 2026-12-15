@@ -73,6 +73,8 @@ Across 36 hand-only routes the wheel’s longest pause fell from 15 to 9 seconds
 
 ## When to offer the Zodiac dial
 
+The 12-tooth copper gear can help with the Zodiac inlay between 63% and 81% of the lift. Across 36 simulated hand-only routes, this reduced the longest gap on the dial from 14.75 to 10.25 seconds. At two radians per second the extra stroke saved two seconds with Reduction held. Routes that shifted into Overdrive saved at most a quarter second. The motor can finish the entire inlay unattended.
+
 The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At the cost of the preceding project, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.
 
 In the 27 hand-only runs in `tests/pacing.gd`, the longest interval without a player action on Celestial rings fell from 26 to 20.5 seconds. On Eternal Sun it fell from 22.25 to 12 seconds. Letting the player finish the whole dial stroke at 41,400 brass on both projects left a gap of 29.5 seconds on the rings. The intermediate stop leaves a second turn for after payment.

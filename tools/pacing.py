@@ -60,7 +60,9 @@ for job in tracked:
     assert len(samples) == 36 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job in quay or job == "Tidal wheel":
+    if job == "Zodiac dial":
+        assert max(row[6] for row in samples) <= 11
+    elif job in quay or job == "Tidal wheel":
         assert max(row[6] for row in samples) <= 10
     elif job != "Eternal sun":
         assert max(row[6] for row in samples) <= 15

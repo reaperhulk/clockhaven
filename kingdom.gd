@@ -265,6 +265,8 @@ func socket_drive(region: int) -> bool:
 const FINIAL_STOP := 0.36
 # Meridian holds the dial here until the paid stroke can take over.
 const ZODIAC_SEAT := 0.35
+const INLAY_START := 0.63
+const INLAY_STOP := 0.81
 
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
@@ -310,7 +312,13 @@ func pinion_stage(region := 2) -> bool:
 func next_tool_price(region: int) -> int:
 	return pinion_price(region) if pinion_stage(region) else tooling_price(region)
 
+func inlay_stage(region: int) -> bool:
+	return region==5 and projects[4]==1 and phase_index(8)==1
+
 func pinion_remaining(region := 2) -> float:
+	# The copper input shares the dock driver, one turn per drum turn.
+	if inlay_stage(region) and progress(8)>=INLAY_START-1e-8:
+		return maxf(0,jobs[8].left-jobs[8].angle*(1-INLAY_STOP))
 	if not pinion_stage(region) or brass<pinion_price(region): return 0
 	var stop := hand_stop(region)
 	if prepared[region-1]<stop-1e-7: return 0

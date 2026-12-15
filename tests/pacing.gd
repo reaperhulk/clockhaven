@@ -131,8 +131,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 						reaction = now+DT+0.5
 					active = true
 					continuing = true
-				elif id in [4,5] and s.pinion_remaining(region)>0.0001 and now>=reaction:
-					if first_tool<0: first_tool = now-placed
+				elif id in [4,5,8] and s.pinion_remaining(region)>0.0001 and now>=reaction:
+					if s.order==region and first_tool<0: first_tool = now-placed
 					hand += s.turn_pinion(2*DT,region)
 					active = true
 					continuing = true

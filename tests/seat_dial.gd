@@ -124,5 +124,73 @@ func run():
 	button(p,false)
 	for i in 24: await sample(p,false)
 	assert(not game.turning_dial and s.progress(8)>0.5)
+	await check_inlay(s,map.roof_pins[5],p)
 	print("PASS: rising dial | fixed target, 5:1 back-drive, reversal, inlay handoff | ",frame," frames")
 	quit()
+
+func stripe(pin: Node3D, angle := 0.0) -> Vector2:
+	var bar := Vector3.BACK.rotated(Vector3.UP,angle)*0.333+Vector3.UP*0.14
+	return game.screen_point(pin.to_global(bar))
+
+func check_inlay(s, pin: Node3D, p: Vector2):
+	assert(not game.early_pinion() and s.turn_pinion(1,5)==0)
+	for i in 120:
+		await sample(p.lerp(stripe(pin),smoothstep(0,32,i)),false)
+		if game.early_pinion(): break
+	assert(game.early_pinion() and not game.dial_ready())
+	var pose := Vector2(game.yaw,game.pitch)
+	var eye := preload("res://orbit_pick.gd").new()
+	var saved: float = s.shafts[4]
+	for sector in 12:
+		s.shafts[4] = saved+TAU*sector/12
+		game._process(0)
+		for pitch in [0.28,0.6,1.14,1.4]:
+			game.pitch = pitch
+			for i in 24:
+				game.yaw = i*TAU/24
+				game.update_camera()
+				var tip := stripe(pin)
+				eye.found = false
+				# Probe off the top face's shared triangle edge.
+				var enamel := pin.to_global(Vector3(0.012,0.14,0.333))
+				var hit := eye.pick(game.island,game.camera,game.screen_point(enamel))
+				assert(eye.found and hit.distance_to(enamel)<0.005)
+				assert(game.hud.target(tip)=="rim")
+				button(tip,true)
+				assert(game.turning_pinion and not s.couplings[4])
+				button(tip,false)
+				assert(s.couplings[4]==1)
+	s.shafts[4] = saved
+	game._process(0)
+	game.yaw = pose.x
+	game.pitch = pose.y
+	game.update_camera()
+	var end := stripe(pin,s.pinion_remaining(5))
+	for i in 12: await sample(stripe(pin),false)
+	assert(end.distance_to(stripe(pin,s.pinion_remaining(5)))<0.01)
+	p = stripe(pin)
+	button(p,true)
+	var start: float = s.shafts[4]
+	var rotor := pin.rotation.y
+	var dial := face.rotation.y
+	var high := 0.0
+	var angle := 0.0
+	for i in 110:
+		angle += -0.08 if i in range(7,12) else 0.08
+		high = maxf(high,angle)
+		var delta: float = minf(angle-(s.shafts[4]-start),s.pinion_remaining(5))
+		p = stripe(pin,delta)
+		var brass: float = s.brass
+		move(p)
+		assert(s.brass==brass)
+		if not game.turning_pinion: break
+		await sample(p,true)
+		assert(not s.couplings[4] and absf(s.shafts[4]-start-high)<0.0001)
+		assert(absf(angle_difference(rotor+high,pin.rotation.y))<0.0001)
+		assert(absf(angle_difference(dial-high/5,face.rotation.y))<0.0001)
+		assert(end.distance_to(stripe(pin,s.pinion_remaining(5)))<0.01)
+	assert(s.couplings[4]==1 and is_equal_approx(s.progress(8),0.81))
+	button(p,false)
+	for i in 24: await sample(p+Vector2(i,i),false)
+	assert(s.progress(8)>0.81 and s.turn_pinion(1,5)==0)
+	print("Inlay | 1152 pickups, reversal, 5:1 reduction and motor return")

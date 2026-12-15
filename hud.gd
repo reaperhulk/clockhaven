@@ -556,8 +556,9 @@ func pinion_guide(s):
 		draw_polyline(path,MINT,3,true)
 		draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*4+edge,tip-tangent*4-edge]),MINT)
 		path.clear()
+	var arm: float = game.Outer.INLAY_INDEX.z if game.region==5 else 0.29
 	for i in 25:
-		var offset := Vector3.BACK.rotated(Vector3.UP,remaining*i/24.0)*0.29
+		var offset := Vector3.BACK.rotated(Vector3.UP,remaining*i/24.0)*arm
 		path.append(game.pinion_center(offset))
 	draw_polyline(path,INK,6,true)
 	draw_polyline(path,MINT,2,true)
@@ -1060,7 +1061,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
 			recovery_guide(line,selected if plan.release else 1)
-	if game.early_pinion() and not game.connected_drag and game.camera.basis.z.z>=0:
+	if game.early_pinion() and not game.connected_drag and (game.region==5 or game.camera.basis.z.z>=0):
 		pinion_guide(s)
 	elif game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
@@ -2034,7 +2035,15 @@ func world():
 				help = "Ignition   •   The motor is lighting the core"
 			else:
 				help = "Ignition needs power   •   Drag a gear pair to the hub"
-		if game.early_pinion() and not game.connected_drag:
+		if s.inlay_stage(game.region) and not game.connected_drag:
+			if game.early_pinion():
+				help = "Turn the copper gear counterclockwise to lay the gold marks"
+				if game.turning_pinion:
+					goal = job_status(8)+"   •   12 → 60 teeth"
+					help = "Bring the blue stripe to the gold ring   •   5:1 reduction"
+			elif s.couplings[k]:
+				help = "Inlay   •   Copper gear unlocks at 63%" if s.progress(8)<s.INLAY_START else "Motor seating the last gold marks"
+		elif game.early_pinion() and not game.connected_drag:
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
 			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
 			if game.camera.basis.z.z<0: help = "Orbit to the front to reach the copper gear"

@@ -649,6 +649,7 @@ func span(map, arches, i: int):
 
 const DIAL_UNIT := Dock.OUTER_AXIS/(Train.DIAL_PAIR.x+Train.DIAL_PAIR.y)
 const DIAL_PITCH := DIAL_UNIT*Train.DIAL_PAIR.y
+const INLAY_INDEX := Vector3(0,0.14,0.333)
 
 # Continue the dock's outboard shaft above the deck. Both pinions
 # share an axis. The upper pair has a larger module than the lower.
@@ -669,6 +670,7 @@ func dial_shaft(map, arches, pivot):
 	var pair := Train.DIAL_PAIR
 	var pin = map.joint(pivot,axis+UP*0.115)
 	pin.name = "ZodiacPinion"
+	map.roof_pins[5] = pin
 	c.gears.append([pin,speed,c.mesh_phase(a,0,pair.y,pair.x),false,4])
 	var gear := Metal.new(true)
 	gear.rim(pair.x*DIAL_UNIT,pair.x,0.2,c.COPPER,true)
@@ -677,6 +679,9 @@ func dial_shaft(map, arches, pivot):
 	gear.ring(0,0.147,0,0.23,c.BRASS,24)
 	gear.ring(0,0.08,0.128,0.026,c.INK,8)
 	gear.bar(0,0.165,0.296,0.035,0.068,0.02,Color(ICE))
+	# Raise the end of the stripe above the spokes and teeth. Its base
+	# sits on the brass land, entirely inside the pinion root circle.
+	gear.bar(0,INLAY_INDEX.z-0.022,INLAY_INDEX.z+0.022,0.092,INLAY_INDEX.y-0.025,0.05,Color(ICE))
 	gear.attach(pin,c.metal)
 
 func cast_flange(detail: int, c) -> ArrayMesh:
@@ -691,6 +696,32 @@ func cast_flange(detail: int, c) -> ArrayMesh:
 const RING_CAM := 0.09
 const RING_RADIUS := 2.07
 const OUTER_STUDS := 12
+
+# Cut a compass star into each of the twelve bays between the long
+# hour marks. Tile each face edge to edge so the folded inlay shares
+# one surface and the rays cannot fight the enamel at grazing angles.
+func zodiac_hours(inlay, c):
+	for hour in 12:
+		var a := TAU*(hour+0.5)/12
+		var field := Color("116675") if hour%3==0 else Color("23445e")
+		var top := UP*0.025
+		var center: Vector3 = top+inlay.radial(a,1.50)
+		var edge := []
+		var rays := []
+		for j in 16:
+			var phase := TAU*j/16
+			var ray := 0.92 if j%4==0 else (0.50 if j%2==0 else 0.26)
+			var da := 0.173*sin(phase)
+			var dr := 0.19*cos(phase)
+			edge.append(top+inlay.radial(a+da,1.50+dr))
+			rays.append(top+inlay.radial(a+da*ray,1.50+dr*ray))
+		for j in 16:
+			var k := (j+1)%16
+			var tint: Color = c.EDGE if j%2 else c.BRASS
+			inlay.cap(center,center,rays[k],rays[j],UP,tint,-1)
+			inlay.cap(rays[j],rays[k],edge[k],edge[j],UP,field,-1)
+			inlay.quad(edge[j],edge[k],edge[k]-top,edge[j]-top,field.darkened(0.25))
+
 
 func meridian(map,dock):
 	var c = map.city
@@ -714,6 +745,7 @@ func meridian(map,dock):
 	zodiac.ring(1.22,2.05,0.04,0.12,c.INK)
 	zodiac.ring(2.03,2.15,0.00,0.106,c.BRASS)
 	zodiac.ring(2.07,2.135,0.064,0.018,c.EDGE)
+	zodiac.ring(1.255,1.285,0.11,0.02,c.EDGE,72)
 	# Seat the index on the growing face before the remaining inlay.
 	zodiac.bar(0,1.36,2.0,0.062,0.135,0.07,c.EDGE)
 	zodiac.bar(0,1.82,2.0,0.16,0.19,0.04,Color(ICE))
@@ -725,6 +757,7 @@ func meridian(map,dock):
 	var inlay := Metal.new(true)
 	for i in range(1,72):
 		inlay.bar(i*TAU/72,1.36 if i%6==0 else 1.74,2,0.062,0.035,0.07,c.EDGE)
+	zodiac_hours(inlay,c)
 	inlay.attach_folded(markings,c.metal,enamel,1.91)
 	var rings = map.tier(dock,5)
 	# Fixed bearing surrounds the output shaft inside the open dial.

@@ -436,12 +436,14 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 	return screen_point(island.districts.docks[region].to_global(dial_axis(travel,row)+arm))
 
 func pinion_radius() -> float:
+	if region==5: return Outer.DIAL_UNIT*state.Train.DIAL_PAIR.x*800.0/zoom
 	var pitch := Districts.MILL_PITCH if region==1 else Districts.DOME_PITCH
 	return pitch*state.dial_ratio(region)*800.0/zoom
 
 func pinion_center(offset := Vector3.ZERO) -> Vector2:
 	var wheel: Node3D = island.districts.roof_pins[region]
-	return screen_point(wheel.to_global(offset+Vector3.UP*(0.035 if region==1 else 0.053)))
+	var height := Outer.INLAY_INDEX.y if region==5 else (0.035 if region==1 else 0.053)
+	return screen_point(wheel.to_global(offset+Vector3.UP*height))
 
 func pinion_vector(p: Vector2) -> Vector2:
 	# The small wheel turns counterclockwise as the roof turns clockwise.
@@ -455,11 +457,11 @@ func on_roof_pinion(p: Vector2) -> bool:
 	return region in [1,2] and dial_ready() and p.distance_to(dial_mark())>=10 and over_roof_pinion(p)
 
 func over_roof_pinion(p: Vector2) -> bool:
-	if region not in [1,2]: return false
+	if region not in [1,2,5]: return false
 	var wheel: Node3D = island.districts.roof_pins[region]
 	if not wheel.is_visible_in_tree(): return false
 	# Leave the far side of the tower to the main dial and the camera.
-	if camera.basis.z.z<0: return false
+	if region!=5 and camera.basis.z.z<0: return false
 	var r := pinion_vector(p).length()/pinion_radius()
 	return r>0.23 and r<1.1
 
@@ -763,7 +765,7 @@ func drag_rim(p: Vector2):
 	if rim_valid and absf(delta)<PI*0.5:
 		# The Zodiac spindle rises during the turn. Solve the pointer
 		# angle around the new center, keeping reverse travel on the pawl.
-		if turning_dial and region==5 and state.projects[4]==1 and delta>ratchet_slack:
+		if turning_dial and not turning_pinion and region==5 and state.projects[4]==1 and delta>ratchet_slack:
 			var limit: float = state.dial_remaining(5)*state.ZODIAC_RATIO
 			for i in 5:
 				var travel := clampf(delta-ratchet_slack,0,limit)
