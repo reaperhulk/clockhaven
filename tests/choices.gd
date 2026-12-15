@@ -263,11 +263,49 @@ func check_next_purchase():
 						assert(live.invest(site,step+1,1))
 						checked += 1
 		s.projects[site-1] = s.PROJECTS[site-1].size()
+	# Finish the Orrery with a low or upgraded Skyport, and couple
+	# Tideforge before or after Cloudspire. Revisit a queued pair too.
+	for route in [[2,1,0,2],[2,3,0,3],[3,3,0,7],[3,3,4,8]]:
+		var site: int = route[0]
+		var id: int = route[3]
+		var step: int = s.PROJECTS[site-1].size()-1
+		game.region = site
+		game.connected_drag = site
+		for fast in [false,true]:
+			for funding in 4:
+				s = preload("res://kingdom.gd").new()
+				game.state = s
+				s.levels = [3,2,route[1],int(site==3)]
+				s.projects = [3,step,0,0,0] if site==2 else [3,3,step,route[2],0]
+				s.drive = fast
+				s.brass = s.PROJECT_COSTS[site-1][step]*(1.0 if funding in [0,3] else 0.3)
+				if funding==2: assert(s.stage(site,1))
+				if funding==3:
+					assert(s.invest(site,step,1))
+					s.advance(3)
+				game.hud.lift_times(s,site)
+				for i in 2:
+					var live = s.simulation_copy()
+					if funding==3: assert(live.fit(site,i+1))
+					elif funding: assert(live.stage(site,i+1))
+					else: assert(live.invest(site,step,i+1))
+					var path = game.hud.lift_paths[0][i]
+					assert(path.followup==live.job_name(id) and is_finite(path.ready))
+					var tip: String = game.hud.tradeoff(i+1)
+					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+					if path.ready>path.finish: assert(tip.contains(path.followup+" ready"),tip)
+					var cost: int = live.cost(id) if id<4 else live.PROJECT_COSTS[id-4][0]
+					live.advance(path.ready-0.001)
+					assert(not live.complete(site) or live.brass<cost)
+					live.advance(0.002)
+					assert(live.complete(site))
+					assert(live.buy(id) if id<4 else live.invest(id-3,0))
+					checked += 1
 	game.state = original
 	game.region = 0
 	game.connected_drag = 0
 	print("Next purchase forecasts ",checked," | widest cue ",widest," px")
-	assert(checked==80 and widest<=480)
+	assert(checked==144 and widest<=480)
 
 # A faster purchase can make the total wait much worse. Change
 # the planned gears through real drags, without losing hand work.
@@ -364,8 +402,38 @@ func check_plan():
 	assert(absf(eta-hud.lift_paths[0][0].finish-elapsed)<0.001)
 	game.free()
 
+func check_crossing():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,0]
+	s.projects = [3,2,0,0,0]
+	s.brass = s.PROJECT_COSTS[1][2]
+	game.island.populate(s)
+	game.fly_to(2)
+	settle()
+	game._process(0.1)
+	var line = game.island.districts.lines[2]
+	var hub: Vector2 = game.screen_point(line.origin)
+	button(hub,true)
+	for i in 2:
+		move(game.screen_point(line.ports[i]))
+		game._process(0)
+		assert(game.connected_drag==2)
+		game.hud.lift_times(s,2)
+		var tip: String = game.hud.tradeoff(i+1)
+		assert(tip.contains("Great Bell ready") and tip.ends_with("later" if i else "sooner"))
+		print("Orrery ",tip)
+		await photo("orrery-pair-"+str(i+1))
+	game.abort_drag()
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_crossing()
 	await check_plan()
 	await check_shift_cue()
 	await check_shift_cue(true)

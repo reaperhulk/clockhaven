@@ -1021,11 +1021,11 @@ func tradeoff(slot: int) -> String:
 	if forecast.overlap: return overlap_tip(lift_paths[0],a)
 	var other = lift_paths[0][b]
 	var next := ""
-	if not game.state.jobs.has(game.region+3) and is_finite(forecast.ready) and is_finite(other.ready) and (forecast.ready>forecast.finish or other.ready>other.finish):
+	if not game.state.changing_load(game.region+3) and is_finite(forecast.ready) and is_finite(other.ready) and (forecast.ready>forecast.finish or other.ready>other.finish):
 		next = purchase_cue(forecast.followup,other.ready-forecast.ready)
 	if game.region and game.state.waiting_for_brass(game.region):
 		if not is_finite(funding.x): return "Drive stalled   •   Release another load to fund"
-		if game.region!=game.state.order and is_finite(forecast.finish):
+		if (not next.is_empty() or game.region!=game.state.order) and is_finite(forecast.finish):
 			return "Wait %s   •   Lift %s   •   %s" % [duration_text(funding.x),duration_text(maxf(0,forecast.finish-funding.x)),next if next else time_difference(quote[b]-quote[a])]
 		var result := "finish in "+duration_text(forecast.finish) if is_finite(forecast.finish) else "stall at %d%%" % forecast.stop_percent
 		return "Power in %s   •   %s" % [duration_text(funding.x),result]

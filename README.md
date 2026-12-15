@@ -168,6 +168,8 @@ The rear 12-tooth pinion restores the collar’s speed to one revolution per loc
 
 **Watch the gold roller.** Switch to Overdrive for the Windmill sails, Trade fleet balloons or Zodiac inlay. The marked cap on the small output gear turns gold. Each revolution of this gear stamps two thirds of a normal batch of brass. The 24-tooth driver spins the 16-tooth roller one and a half turns per revolution, doubling brass per main shaft turn. Follow the hand grip to keep stamping when the clutch opens. A stopped roller pays nothing. The bonus ends when the lift finishes.
 
+**Follow the brass across districts.** Drag either gear pair over the hub to compare when you can afford the next project. For a single-stage lift, you can repeat this while saving or building. The Orrery looks ahead to the next required Skyport upgrade or the Great Bell. The Power coupling looks ahead to Cloudspire or, if that branch is complete, the Meridian Viaduct.
+
 **Check the next purchase.** The second line shows how much sooner or later you can start the named project if you shift, compared with staying in gear. For example, the Windmill roller can bring the Skyport forward even when you spend fewer turns on the sails. The estimate includes production after the lift completes and assumes you buy the named project next. It disappears if both routes can already pay on completion, if you queue a different purchase or if several lifts share the drive.
 
 A partly wound spring can start the Tower and run out before the sails take over. The white notch marks the load change. An amber line ends where the drum would stop. Wind as indicated, or choose a pair with a finish time. **Slow lift** means another combination could at least halve a wait of 90 seconds or more.

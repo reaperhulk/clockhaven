@@ -1439,8 +1439,11 @@ func followup_job(region: int) -> int:
 	if not complete(region): return region+3
 	if region==1 and not levels[2]:
 		return 1 if levels[1]<2 else 2
-	if region==4:
-		return 8 if complete(3) else 6
+	if region==2 and not levels[3]:
+		return 2 if levels[2]<3 else 3
+	if region in [3,4]:
+		var other := 7-region
+		return 8 if complete(other) else other+3
 	return -1
 
 # Consume only a finished simulation fork. Stop before spending
@@ -1574,11 +1577,12 @@ func can_fund_in_parallel(region: int) -> bool:
 # A drop before payment replaces any other plan. Preview that exact
 # handoff, including the spring and live loads when the brass arrives.
 func compare_drop(region: int, show_next := false) -> Comparison:
-	if order==region: return compare_plan()
 	# Compare consecutive purchases only for a simple lift with no
 	# competing work. Two-stage cams have their own shift advice.
 	var step: int = projects[region-1]
-	var follow: bool = show_next and jobs.is_empty() and planned_job()<0 and step+1<PROJECTS[region-1].size() and LIFTS[region-1][step].size()==2
+	var solo := jobs.is_empty() or (jobs.size()==1 and jobs.has(region+3))
+	var follow: bool = show_next and solo and (planned_job()<0 or order==region) and LIFTS[region-1][step].size()==2
+	if order==region: return compare_plan(false,follow)
 	var result: Comparison
 	if waiting_for_brass(region):
 		var trial = simulation_copy()

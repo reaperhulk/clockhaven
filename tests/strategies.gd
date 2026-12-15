@@ -6,6 +6,14 @@ const State = preload("res://kingdom.gd")
 # A high-torque route found by sweeping the workshop level caps. Buy
 # Brassworks 2 early and stop at Skyport 4 before turning to Starwatch.
 const MILL_FIRST = [0,0,1,1,0,0,0,4,4,4,2,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
+# Each branch goes straight to Sunwheel as soon as the bridge opens.
+# On the torque routes the press upgrade is deferred until Skyport.
+const OPENINGS = {
+	"Press twice": [0,0,1,1,4,4,4],
+	"Press then mill": [0,0,1,0,4,4,4,1],
+	"Mill then press": [0,0,0,1,4,4,4,1],
+}
+var stages: FileAccess
 var report: FileAccess
 var campaign_report: FileAccess
 const North = State.North
@@ -23,6 +31,11 @@ func simulate(route: Array, name: String, mode: int, pause: int):
 		s.advance(1)
 		elapsed += 1
 	for id in route:
+		var start := elapsed
+		var saved := waiting
+		var work := building
+		var title := s.job_name(id)
+		if id<4: title += " "+str(s.levels[id]+1)
 		var delay := pause if last==id else pause*2
 		last = id
 		s.advance(delay)
@@ -57,6 +70,8 @@ func simulate(route: Array, name: String, mode: int, pause: int):
 			elapsed += 1
 			assert(elapsed<2000)
 			if paid and not s.jobs.has(id): break
+		if stages:
+			stages.store_csv_line(PackedStringArray([name,mode,pause,title,delay,waiting-saved,building-work,elapsed-start,elapsed]))
 	assert(s.complete(5))
 	var strategy: String = ["Unassisted","Hand and spring","Also shift main","Also shift local"][mode]
 	var row := PackedStringArray([name,strategy,pause,elapsed,waiting,building,shifts,strokes])
@@ -65,7 +80,7 @@ func simulate(route: Array, name: String, mode: int, pause: int):
 
 	# Carry the actual wallet, speed, phase and spring through Meridian.
 	# Compare identical starts with and without discretionary purchases.
-	if pause==2 and mode<=1:
+	if pause==2 and mode<=1 and not OPENINGS.has(name):
 		var standard := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,0)
 		for policy in [1,2,3]:
 			var invested := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,policy)
@@ -107,6 +122,9 @@ func _initialize():
 		campaign_report = FileAccess.open(output.path_join("campaign.csv"),FileAccess.WRITE)
 		assert(campaign_report)
 		campaign_report.store_csv_line(["Route","Strategy","Seconds to Sun","Brass at Sun","Policy","Counterweights","Northreach seconds","Funding wait upper bound (s)","Total seconds","Final brass"])
+		stages = FileAccess.open(output.path_join("stages.csv"),FileAccess.WRITE)
+		assert(stages)
+		stages.store_csv_line(["Route","Assistance (0-3)","Pause setting","Project","Decision seconds","Saving seconds","Construction seconds","Stage seconds","Elapsed seconds"])
 		report = FileAccess.open(output.path_join("strategies.csv"),FileAccess.WRITE)
 		assert(report)
 		report.store_csv_line(["Route","Strategy","Pause seconds (double on site change)","Total seconds","Saving seconds","Construction seconds","Shifts","Hand fittings"])
@@ -115,7 +133,10 @@ func _initialize():
 			simulate(Campaign.DIRECT,"Direct",mode,pause)
 			simulate(Campaign.TRADE,"Trade",mode,pause)
 			simulate(MILL_FIRST,"Mill 5 Works 2 Skyport 4",mode,pause)
+			for name in OPENINGS:
+				simulate(OPENINGS[name]+Campaign.DIRECT.slice(8),name,mode,pause)
+	if stages: stages.close()
 	if report: report.close()
 	if campaign_report: campaign_report.close()
-	print("PASS: twenty-four first eras and twenty-four continuous campaigns")
+	print("PASS: forty-eight first eras and twenty-four continuous campaigns")
 	quit()

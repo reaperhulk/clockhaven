@@ -124,7 +124,11 @@ The heavy cams take 19% of the nominal resistance as a constant holding torque i
 
 ## Combined assists
 
-Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 24 rows in the `inspection-progression` artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
+Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless --script tests/strategies.gd` to reproduce the 48 rows in the `inspection-progression` artifact's `strategies.csv`. The script runs each route with instant decisions and with a two-second delay between purchases, doubled when changing sites. Those delays and the first six seconds of winding are included in the total separately from saving and construction.
+
+Three routes take the first available Sunwheel bridge. Press twice upgrades Brassworks before leaving. Press then mill and Mill then press both defer Brassworks 2 until the Windmill is complete. With hand fitting, spring assistance and two-second pauses, they took 898, 878 and 880 seconds respectively. These are simulated runs. The original three routes continue through Northreach for the counterweight comparison.
+
+The accompanying `stages.csv` records each purchase separately with decision, saving and construction times. Saving and construction can include hand work. Use these columns to locate long stretches to play through. They do not measure player inactivity. The assistance column uses 0 through 3 in the order below.
 
 The first strategy gives no help after startup. Each subsequent strategy adds to the previous one. First, plan unfunded purchases, turn each available hand fitting to its stop immediately and wind every three seconds during saving and construction. Next, select the main ratio with the higher steady brass rate. Finally, also select the faster local hoist each second. Shifts and hand strokes take no time in this model. The most aggressive trade run completes in 11:53 with 50 shifts and 29 hand fittings, compared with 15:48 unassisted. These timings give a way to check how much the mechanics reward active play. A human run includes time for aiming, dragging and reading the machinery.
 
