@@ -3,24 +3,31 @@ extends "res://tests/crank.gd"
 ## first-fit guides with the HUD live, including its projected pins.
 
 var film := OS.get_environment("OPENING_FILM")
+var mix := "--mix" in OS.get_cmdline_user_args()
+var recording := mix or not film.is_empty()
 var pointer
 var frame := 0
 const DT := 1.0/24
 
 func record(p: Vector2, held: bool):
 	game._process(DT)
-	if not film: return
+	if not recording: return
 	pointer.show_at(p,held)
+	if mix:
+		await process_frame
+		frame += 1
+		return
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
 	frame += 1
 
 func approach(p: Vector2):
-	if not film: return
+	if not recording: return
 	var from: Vector2 = pointer.position
 	for i in 24: await record(from.lerp(p,smoothstep(3,22,i)),false)
 
 func capture(name: String):
+	if mix: return
 	var folder := OS.get_environment("CAPTURE_DIR")
 	if not folder: return
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -72,7 +79,7 @@ func place(id: int):
 		await record(p,true)
 	assert(game.mount_at(end)==id)
 	button(end,false)
-	if film: await approach(Vector2(194,612))
+	if recording: await approach(Vector2(194,612))
 	assert(game.state.jobs.has(id) or game.state.planned_job()==id)
 	assert(game.hud.first_fit_path().is_empty())
 
@@ -88,10 +95,10 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	var s = game.state
-	s.muted = true
+	s.muted = not mix
 	game._process(0.1)
-	if film:
-		DirAccess.make_dir_recursive_absolute(film)
+	if recording:
+		if not mix: DirAccess.make_dir_recursive_absolute(film)
 		pointer = preload("res://tests/pointer.gd").new()
 		game.hud.add_child(pointer)
 		pointer.position = Vector2(250,620)
@@ -108,7 +115,7 @@ func run():
 			await record(p,true)
 		button(grip(start+s.CLICK),false)
 		assert(s.brass==(click+1)*2)
-		if film:
+		if recording:
 			for j in 3: await record(grip(start+s.CLICK),false)
 		if click==1: await capture("02-regrip")
 	check_projection()
@@ -122,7 +129,7 @@ func run():
 	await place(0)
 	assert(s.workshop_order==0)
 	await capture("05-plan")
-	if film:
+	if recording:
 		for j in 20: await record(pointer.position,false)
 		print("PASS: opening film through first upgrade plan")
 		quit()

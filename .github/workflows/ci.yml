@@ -186,6 +186,9 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: workshop ratchet' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/workshop.png" --script tests/workshop_sound.gd
           cp "$RUNNER_TEMP/sound/workshop.wav" "$RUNNER_TEMP/inspection/workshop.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/workshop.wav" --workshop
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: opening film' godot --disable-render-loop --fixed-fps 24 --write-movie "$RUNNER_TEMP/sound/opening.png" --script tests/first_minute.gd -- --mix
+          cp "$RUNNER_TEMP/sound/opening.wav" "$RUNNER_TEMP/inspection/opening.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/opening.wav" --opening
 
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'

@@ -34,6 +34,14 @@ var pivot_learned := false
 var start := Vector2.ZERO
 var sounds := []
 var lift_audio := preload("res://lift_sound.gd").new()
+const STARTER_NOTES = [
+	preload("res://audio/starter0.wav"),
+	preload("res://audio/starter1.wav"),
+	preload("res://audio/starter2.wav"),
+	preload("res://audio/starter3.wav"),
+	preload("res://audio/starter4.wav"),
+	preload("res://audio/starter5.wav"),
+]
 const PAWLS = [preload("res://audio/pawl0.wav"),preload("res://audio/pawl1.wav"),preload("res://audio/pawl2.wav")]
 const SEAT = preload("res://audio/seat.wav")
 const PRESS_HIT = preload("res://audio/press.wav")
@@ -44,7 +52,7 @@ const HEAVIER = preload("res://audio/heavier.wav")
 const FINISH = preload("res://audio/finish.wav")
 const BELL = preload("res://audio/bell.wav")
 var ratchet := 0
-var last_click := -100
+var pawl_cooldown := 0.0
 var voice := 0
 
 var overlay := preload("res://performance_overlay.gd").new()
@@ -1920,14 +1928,19 @@ func wheel_vector(p: Vector2) -> Vector2:
 	var center := screen_point(hub)
 	return (p-center)/Vector2(1.0,view_sine)
 
-func wind_feedback(clicks: int):
+func wind_feedback(clicks: int, starter := false):
 	if not clicks: return
 	if not state.jobs.is_empty(): assists += clicks
 	island.kick = 4
-	var now := Time.get_ticks_msec()
-	if now-last_click>=60:
-		play_sound(PAWLS[ratchet%3])
-		last_click = now
+	# Follow the visible pawl, including taps that have been paid in
+	# advance. Always resolve the final note even on a fast stroke.
+	var note := -1
+	if starter:
+		var fraction: float = island.starter_clicks(state)*state.starter_value()/state.cost(0)
+		note = clampi(floori(fraction*6+0.00001)-1,0,5)
+	if pawl_cooldown<=0 or note==5:
+		play_sound(STARTER_NOTES[note] if starter else PAWLS[ratchet%3])
+		pawl_cooldown = 0.06
 	ratchet += clicks
 
 # A knob grab drives the ratchet from the first sample. Keep the tap
@@ -1954,10 +1967,10 @@ func drag_crank(p: Vector2):
 	if island.taps_pending():
 		var prior := island.starter_clicks(state)
 		travel = island.take_taps(state,travel)
-		wind_feedback(island.starter_clicks(state)-prior)
+		wind_feedback(island.starter_clicks(state)-prior,true)
 		if not island.taps_pending(): island.tap_target = -INF
 		if travel<=0: return
-	wind_feedback(state.turn_crank(travel))
+	wind_feedback(state.turn_crank(travel),state.starting())
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
@@ -2224,6 +2237,7 @@ func audible_workshop() -> int:
 	return id if get_viewport().get_visible_rect().has_point(point) else -1
 
 func _process(delta):
+	pawl_cooldown = maxf(0,pawl_cooldown-delta)
 	if playtest and started_at>=0:
 		var hidden := not test_focused or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
 		gaps.sample(Time.get_ticks_msec()-started_at,"" if hidden else gaps.context(state))
@@ -2267,7 +2281,7 @@ func _process(delta):
 	if island.taps_pending():
 		var prior := island.starter_clicks(state)
 		motor_time = 0.0 if winding else island.sample_taps(delta)
-		wind_feedback(island.starter_clicks(state)-prior)
+		wind_feedback(island.starter_clicks(state)-prior,true)
 	var ticks := state.wind_ticks
 	var watching_dome: bool = region==2 and state.projects[1]==1 and before.has(5) and tour_time<0 and cos(yaw)<0.85
 	var prior_pitch := dome_pitch(focus,pitch) if watching_dome else pitch

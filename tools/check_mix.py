@@ -72,7 +72,28 @@ def check_workshop(signal):
     print("PASS: eight workshop contacts, quiet retrace, powered handoff and mute")
 
 
-def check(path, cam=False, mint_log=None, workshop=False):
+def check_opening(signal):
+    # Opening film is 24 fps. The mixer gets input one frame before draw.
+    assert len(signal) >= 405*2000
+    peak = np.abs(signal[:405*2000].reshape(-1, 2000)).max(axis=1)
+    onsets = np.flatnonzero((peak > .015) & (peak > 2*np.roll(peak, 1)))
+    hand = onsets[onsets < 150]
+    assert len(hand) == 6 and np.max(abs(hand-np.arange(35,111,15))) <= 2, hand
+    for frame, hz in zip(hand, [392, 440, 494, 587, 659, 784]):
+        tail = signal[(frame+1)*2000:(frame+5)*2000]
+        pitch = np.argmax(abs(np.fft.rfft(tail, 48000)))
+        assert abs(pitch-hz) <= 3, (frame, pitch, hz)
+    motor = onsets[(onsets >= 170) & (onsets < 313)]
+    expected = [181,194,206,218,229,241,252,263,274,285,296,307]
+    assert len(motor) == 12 and np.max(abs(motor-expected)) <= 2, motor
+    assert peak[motor].max() < .5*peak[hand].min()
+    seat = peak[155:162].max()
+    assert seat > 1.6*peak[hand].max(), "Gear placement lost in starter sounds"
+    assert peak[313:320].max() > .12 and peak[358:364].max() > .10
+    print("PASS: six starter pitches, gear placement, twelve motor ticks, completion and order")
+
+
+def check(path, cam=False, mint_log=None, workshop=False, opening=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -90,6 +111,8 @@ def check(path, cam=False, mint_log=None, workshop=False):
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if opening:
+        return check_opening(signal[::2])
     if workshop:
         return check_workshop(signal[::2])
     if mint_log:
@@ -116,4 +139,4 @@ def check(path, cam=False, mint_log=None, workshop=False):
 
 if __name__ == "__main__":
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
-          "--workshop" in sys.argv)
+          "--workshop" in sys.argv, "--opening" in sys.argv)

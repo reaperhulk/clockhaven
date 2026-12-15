@@ -104,3 +104,15 @@ for i, tune in enumerate((1., .948)):
     block = hit(.185, .006+i*.002, [(207,.44,.030),(324*tune,.26,.033),
                                     (512,.14,.019),(1120,.08,.014)],.08,.0014)
     write("workshop"+str(i), tongue+block, .078)
+
+# Six sprung tongues on the starter ring. Keep the pawl transient and
+# let the last tongue sustain into the pause before fitting the gear.
+for i, hz in enumerate((392, 440, 494, 587, 659, 784)):
+    with wave.open(str(ROOT / f"pawl{i%3}.wav"), "rb") as sample:
+        pawl = np.frombuffer(sample.readframes(sample.getnframes()), "<i2") / 32768
+    decay = .165 if i == 5 else .081
+    ring = hit(5*decay, .014, [(hz, .8, decay), (hz*2.012,.21,.046),
+                               (hz*3.85,.085,.023)], .018, .004)
+    ring *= .052 / np.max(abs(ring))
+    ring[:len(pawl)] += pawl
+    write(f"starter{i}", ring, .105)
