@@ -205,10 +205,11 @@ func check_trim():
 	var original: float = city.pixel_scale
 	var pair: Array = city.works_pairs[0]
 	var pose: Transform3D = pair[0].global_transform
-	for density in [800.0/28,1600.0/28,800.0/8,800.0/28]:
+	for density in [800.0/56,800.0/28,1600.0/28,800.0/8,800.0/28,800.0/56]:
 		city.wheel_detail(density)
 		for j in 2:
-			var detail := int(density<30)
+			var radius: float = city.WORKS_PITCH*city.WORKS_TEETH[j]
+			var detail := int(density*radius<city.SMALL_RADIUS)
 			assert(pair[j].mesh==city.works_castings[j][detail])
 			assert(pair[j].mesh.get_aabb().is_equal_approx(city.works_castings[j][0].get_aabb()))
 		assert(pair[0].global_transform==pose)

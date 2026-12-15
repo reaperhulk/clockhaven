@@ -454,6 +454,19 @@ func check_quay_seat(line, dock: Node3D):
 					crown = maxf(crown,delta.y)
 	assert(absf(foot)<0.0001 and absf(crown)<0.0001,"Quay seat %f / %f"%[foot,crown])
 
+func check_shoe(line, j: int, beam: AABB):
+	var pad: Node3D = line.positioners[j].get_parent()
+	var rim := {}
+	for part in pad.get_children():
+		if not part is MeshInstance3D: continue
+		for p in part.global_transform*part.mesh.get_faces():
+			if absf(p.y-line.feet[j].y)>0.00001 or p.distance_to(line.feet[j])>0.22: continue
+			var at: Vector3 = line.tie.to_local(p)
+			assert(absf(at.y-beam.end.y)<0.00001)
+			assert(absf(at.x)<beam.end.x and absf(at.z)<beam.end.z)
+			rim[p] = true
+	assert(rim.size()>=10)
+
 func check_deployment(map):
 	for region in range(1,6):
 		var line = map.lines[region]
@@ -479,6 +492,7 @@ func check_deployment(map):
 					if arm.visible:
 						assert(line.tie.scale.is_equal_approx(Vector3.ONE))
 						var foot: Vector3 = arm.to_global(line.feet[j])
+						if angle==3.22: check_shoe(line,j,beam_box)
 						assert(foot.distance_to(line.feet[j])<0.00001 and absf(foot.y-beam.y)<0.0001)
 					if line.shafts[j].visible:
 						assert(arm.scale.is_equal_approx(Vector3.ONE))

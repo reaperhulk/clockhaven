@@ -159,7 +159,9 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 		rod.basis = Basis.looking_at(reach,UP,true)
 		build_return(c,rod)
 		c.drum(pad,axis*0.12-UP*0.677,0.19,0.29,c.DARK,-1,16)
-		c.drum(pad,axis*0.12-UP*0.851,0.21,0.058,c.BRONZE,-1,16)
+		# Seat the shoe inside the 0.24-wide crossbeam. Flare toward
+		# the housing above, keeping the entire contact face supported.
+		c.drum(pad,axis*0.12-UP*0.851,0.118,0.058,c.BRONZE,0.21,16)
 		# Stop inside the 24-sided trim's apothem, including at the
 		# corners of the coarser 16-sided housing.
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.54,16)
