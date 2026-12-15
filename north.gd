@@ -16,7 +16,7 @@ const PLAN = [
 const SOURCE = Vector3(0,-1.25,-12.64)
 const STEP = 9.6
 const STAGES = ["Link","Tower","Beacon"]
-const BONUSES = ["Open both paths","+4 N·m","+25% base trade","+4 N·m · Auto Reduction","+25% base trade · Auto Overdrive","+4 N·m","+25% base trade","+4 N·m","+25% base trade","Light the polar sky"]
+const BONUSES = ["Open both paths","+4 N·m at motor","+25% base trade","+4 N·m at motor · Auto Reduction","+25% base trade · Auto Overdrive","+4 N·m at motor","+25% base trade","+4 N·m at motor","+25% base trade","Light the polar sky"]
 const WORK = [18.0,24.0,22.0]
 const COST = [22000,35000,44000]
 
@@ -135,6 +135,8 @@ static func govern(s):
 			best = slot
 	s.couplings[4] = best if s.north[best+2]==3 else old
 
+const BEACON_TORQUE := 4.0
+
 static func bonus(s, first: int) -> int:
 	var count := 0
 	for i in range(first,9,2):
@@ -155,6 +157,20 @@ static func line_drag(s) -> float:
 
 # Each station produces a fixed fraction of its normal output per pass.
 # Calibrate the existing 25% district yield at the reduced shaft speed.
-static func trade(s) -> float:
+static func trade(s, extra_tables := 0) -> float:
 	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,bonus(s,2))-1.0)*weight
+	return 1.0+(pow(1.25,bonus(s,2)+extra_tables)-1.0)*weight
+
+# Show what the beacon will change at the current ratio. Use brass per
+# turn because extra bearing drag can change the steady rotation rate.
+static func reward(s, i: int) -> String:
+	if i<=0 or i>=9 or not s.couplings[4]: return BONUSES[i]
+	var unlock := ""
+	if i==3: unlock = " + Auto Reduction"
+	if i==4: unlock = " + Auto Overdrive"
+	if i%2:
+		var ratio: float = s.ratio(s.drive)*s.gearing(s.couplings[4])
+		return "+%.1f N·m at hub"%(BEACON_TORQUE/ratio)+unlock
+	var offset := -1 if s.north[i]==3 else 0
+	var gain := 100*(trade(s,offset+1)/trade(s,offset)-1)
+	return "+%.1f%% brass/turn"%gain+unlock

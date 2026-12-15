@@ -13,7 +13,7 @@ Light the Eternal Sun in Meridian to power Dawn Gate. Drag from the lit hub to a
 
 The two gear selectors show maximum torque and steady rpm for the current load with the spring empty. The top gauge shows live rpm and includes any spring boost in its torque limit. If a gear shows **Stall**, its sustained torque cannot keep this load moving. Switch to the other ratio or use **X** for Torque.
 
-The western branch adds torque, the eastern branch increases brass per turn. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
+Drag from Dawn Gate toward Forge or Mint to preview the link cost and beacon reward. Release on the highlighted hub to commit or away from both to cancel. Forge adds 4 N·m at the motor. The preview converts that gain to hub torque at your current ratio. Mint increases brass per turn, with a larger boost in Overdrive. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
 
 On the kingdom map, hover over an installed gear train, workshop or cable terminal. The teal edges trace the route back to Meridian. Click a running cable or its terminal to frame both pulleys. Compare the carrier count per minute and the loop time in each ratio. Press **Esc** to return to the map.
 

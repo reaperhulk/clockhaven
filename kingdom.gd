@@ -823,7 +823,7 @@ const MILL_TORQUE := 2.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*3.0 + (4*North.bonus(self,1) if north[0]==3 else 0)
+	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*3.0 + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
 
 func yield_per_turn() -> float:
 	var base := 0

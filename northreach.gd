@@ -376,7 +376,7 @@ func tick(game, delta: float):
 		game.play_sound(game.FINISH)
 		game.save()
 		game.record_splits()
-		hint = N.NAMES[before]+"   •   "+(N.BONUSES[before] if s.north[before]==3 else N.STAGES[s.north[before]-1]+" complete")
+		hint = N.NAMES[before]+"   •   "+(N.reward(s,before) if s.north[before]==3 else N.STAGES[s.north[before]-1]+" complete")
 		hint_age = 2
 		selected = available(s)
 		if before in [3,4] and s.north[before]==3:
@@ -501,6 +501,15 @@ func action(game, id):
 				before = -1
 				game.save()
 
+# Both ends of a fork share the same handle. Resolve the destination
+# from the pointer on every preview and again on mouse-up.
+func link_target(game, grip: int, p: Vector2) -> int:
+	var s = game.state
+	if grip<0 or s.north[grip] or s.north_site>=0: return -1
+	var target := site_at(game,p)
+	if not N.ready(s,target) or s.north[target]: return -1
+	return target if N.PARENT[target]==N.PARENT[grip] else -1
+
 func input(game, event):
 	var s = game.state
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -561,9 +570,9 @@ func input(game, event):
 			inspect_at(game,pointer)
 			return
 		if grip<0: return
-		var target := site_at(game,pointer)
 		if s.north[grip]==0:
-			if N.ready(s,target) and N.PARENT[target]==N.PARENT[grip] and not s.north[target]: begin(game,target)
+			var target := link_target(game,grip,pointer)
+			if target>=0: begin(game,target)
 		elif s.north[grip]==1:
 			if pointer.x-start.x>maxf(27,1.9*800/game.zoom): begin(game,grip)
 		elif start.y-pointer.y>maxf(26,1.9*800/game.zoom): begin(game,grip)
@@ -587,14 +596,21 @@ func overlay(h):
 	var hovered := hit.x
 	var cable := hit.y
 	var overview: bool = not busy and not detail and held<0 and not game.controls_open
-	trace(maxi(hovered,cable) if overview else -1,s.north)
+	var aiming: bool = held>=0 and not s.north[held]
+	var target := link_target(game,held,pointer)
+	var tracing := maxi(hovered,cable) if overview else -1
+	if aiming and not detail: tracing = N.PARENT[held]
+	trace(tracing,s.north)
 	if not busy:
 		for i in sites.size():
-			if detail and selected!=i: continue
+			if detail and selected!=i and target!=i: continue
 			var p := point(game,i)
 			var radius: float = 3.1*800/game.zoom
 			var y: float = p.y+radius*game.view_sine+5
 			var bright := N.ready(s,i)
+			if aiming:
+				if not bright or s.north[i] or N.PARENT[i]!=N.PARENT[held]: continue
+				if target>=0 and i!=target: continue
 			var color: Color = h.MINT if bright else (h.GOLD if s.north[i]==3 else h.FAINT)
 			if not detail and (bright or hovered==i):
 				var tag := p.x-92 if i==0 else p.x
@@ -602,7 +618,9 @@ func overlay(h):
 				h.label(tag-56,y+18,N.NAMES[i],15,color,false,112)
 			if live==i and (s.north[i]>0 or s.north_left>0) and not assist.available(game):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
-			if live<0 and bright:
+			if target==i:
+				h.draw_arc(p,radius,-PI/2,TAU-PI/2,56,h.MINT,3,true)
+			elif live<0 and bright:
 				if not s.north[i]:
 					var a := grip_point(game,N.PARENT[i])
 					arrow(h,a,p+(a-p).normalized()*radius*0.58)
@@ -616,9 +634,10 @@ func overlay(h):
 				var center: Vector2 = game.screen_point(Vector3(0,0,3))
 				h.label(center.x-75,center.y+62,"You are here",15,h.MINT,false,150)
 		if held>=0:
-			h.draw_line(start,pointer,h.MINT,3,true)
-			h.draw_circle(pointer,12,h.GOLD,false,3,true)
-			h.cog(pointer,10,h.GOLD)
+			var valid := not aiming or target>=0
+			h.draw_line(start,pointer,h.MINT if valid else h.FAINT,3,true)
+			h.draw_circle(pointer,12,h.GOLD if valid else h.FAINT,false,3,true)
+			if valid: h.cog(pointer,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
 	if open or detail:
@@ -656,6 +675,7 @@ func overlay(h):
 	if not detail and held<0:
 		if hovered>=0: i = hovered
 		elif cable>=0: i = cable
+	if held>=0: i = target if target>=0 else held
 	if live>=0: i = live
 	var level: int = s.north[i]
 	var goal := "Light the Eternal Sun in Meridian"
@@ -681,7 +701,7 @@ func overlay(h):
 			elif live>=0:
 				var fraction := N.fraction(s,i)
 				goal = "%s   •   %s   %d%%   •   %s N·m required"%[N.NAMES[i],N.STAGES[level],int(fraction*100),String.num(N.force(s,i),2)]
-				help = "Space to wind   •   X to shift   •   "+N.BONUSES[i]+" when lit"
+				help = "Space winds   •   X shifts   •   "+N.reward(s,i)+" when lit"
 				var stop := N.change_at(s,i)
 				if stop>0 and s.north_left>stop+1e-8:
 					help = "Counterweight seats at 55%   •   Shift to Overdrive after the chime" if level==1 else "Lens engages at 50%   •   Switch to Reduction for the lift"
@@ -704,9 +724,9 @@ func overlay(h):
 					help = "Need more torque   •   "+("Press 1 for Reduction" if slot==2 else "Press X for Torque")
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
 				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
-			else: help += "   •   "+N.BONUSES[i]
+			else: help += "   •   "+N.reward(s,i)
 		else:
-			goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
+			goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 			help = "Light every other beacon first" if i==9 else "Restore "+N.NAMES[N.PARENT[i]]+" first"
 			if level==3:
 				help = "Beacon lit   •   Return to the kingdom to choose the next connection"
@@ -727,8 +747,23 @@ func overlay(h):
 	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
 		goal = route_names()
 		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
+	if open and live<0 and not busy:
+		var fork: bool = s.north[0]==3 and not s.north[1] and not s.north[2]
+		if target>=0:
+			var cost := N.price(s,target)
+			goal = "%s   →   %s   •   %s brass   •   %.0f N·m"%["Meridian" if target==0 else N.NAMES[N.PARENT[target]],N.NAMES[target],h.amount(cost),N.force(s,target)]
+			var verb := "Release to link" if s.brass>=cost else "Release to save up"
+			help = verb+"   •   Beacon reward   "+N.reward(s,target)
+		elif fork and ((aiming and N.PARENT[held]==0) or (overview and hovered<=0 and cable<0)):
+			goal = "Forge   "+N.reward(s,1)+"      •      Mint   "+N.reward(s,2)
+			help = "Drag from Dawn Gate to either district   •   Light its beacon for the reward"
+		elif aiming:
+			goal = "Drag to the marked district"
+			help = "Release outside a target to cancel"
+		elif N.ready(s,i) and not level:
+			help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Beacon reward   "+N.reward(s,i)
 	if not open and (detail or hovered>=0):
-		goal = N.NAMES[i]+"   •   "+N.BONUSES[i]
+		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
 	if h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
 		goal = "Governor   •   Automatic shifts at load changes"
@@ -755,6 +790,6 @@ func overlay(h):
 		var cancel: bool = live>=0 and s.north_left==0
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
-	h.label(321,731,hint if hint_age>0 else goal,21,h.GOLD,true,710)
+	h.label(321,731,hint if hint_age>0 and held<0 else goal,21,h.GOLD,true,710)
 	h.label(321,756,help,16,h.FAINT,false,710)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
