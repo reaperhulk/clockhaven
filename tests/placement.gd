@@ -157,6 +157,39 @@ func windmill_choice():
 			s.levels[0] -= 1
 	assert(s.stage(1,1) and not game.hud.mill_option(s,1))
 
+# Check the actual rounded guide pixels. Where projected rims cross,
+# another site can win only if its spindle is at least as close.
+func check_rims():
+	var s = game.state
+	var samples := 0
+	var overlaps := 0
+	for stage in 3:
+		s.levels = [[2,0,0,0],[3,2,0,0],[4,3,3,0]][stage]
+		s.projects = [[0,0,0,0,0],[3,0,0,0,0],[3,3,0,0,0]][stage]
+		game.island.populate(s)
+		game.act("home")
+		game._process(0)
+		game.automatic = false
+		for pitch in [0.35,0.51,0.82,1.09]:
+			for yaw in range(-180,180,15):
+				game.pitch = pitch
+				game.yaw = deg_to_rad(yaw)
+				game.update_camera()
+				for id in 4:
+					if not s.available(id): continue
+					var center: Vector2 = game.screen_point(game.mount_point(id))
+					for point in game.hud.placement_outline(id).slice(0,64):
+						var pixel: Vector2 = point.round()
+						var site: int = game.mount_at(pixel)
+						assert(site>=0)
+						if site!=id:
+							var other: Vector2 = game.screen_point(game.mount_point(site))
+							assert(pixel.distance_to(other)<=pixel.distance_to(center))
+							overlaps += 1
+						samples += 1
+	assert(samples==55296 and overlaps>0)
+	print("Workshop rims | ",samples," pixels | ",overlaps," closer shafts")
+
 func run():
 	root.disable_3d = true
 	game = preload("res://main.tscn").instantiate()
@@ -170,13 +203,8 @@ func run():
 	windmill_choice()
 	var s = game.state
 	s.muted = true
-	s.levels = [4,3,3,0]
-	s.projects = [3,3,0,0,0]
 	s.brass = 300
-	game.island.populate(s)
-	game.act("home")
-	game._process(0)
-	game.automatic = false
+	check_rims()
 	game.hud.mouse = Vector2.ZERO
 	var frames := 0
 	for pitch in [0.35,0.51,0.82,1.09]:

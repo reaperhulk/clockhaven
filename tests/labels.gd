@@ -19,7 +19,7 @@ func check_frame():
 		var rect: Rect2 = pins[id]
 		assert(Rect2(10,105,1260,599).encloses(rect))
 		assert(is_same(game.hud.target(rect.get_center()),id))
-		assert(not rect.grow(maxf(24,410/game.zoom)).has_point(source))
+		assert(not rect.grow(game.pickup_radius()).has_point(source))
 		assert(not rect.grow(maxf(10,145/game.zoom)).intersects(Rect2(hub-arm,2*arm)))
 		assert(not rect.grow(625/game.zoom).has_point(selector))
 		for other in pins:

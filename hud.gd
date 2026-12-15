@@ -1438,9 +1438,7 @@ func hub_in_view() -> bool:
 # The Bell accepts the gear on a vertical face, shown as a circular cue.
 func placement_outline(id: int) -> PackedVector2Array:
 	var center: Vector2 = game.screen_point(game.mount_point(id))
-	var radius: float = (1.06 if game.open_bearing(id) else 0.71)*800/game.zoom
-	var axes := Vector2(1,game.view_sine)*radius if id!=3 else Vector2.ONE*51
-	if game.state.starting(): axes = game.starter_axes()
+	var axes: Vector2 = game.placement_axes(id)
 	var path := PackedVector2Array()
 	# Leave the contact teeth and enamel mark visible as the follower opens.
 	var bearing := 0.0
@@ -1712,13 +1710,11 @@ func world():
 			roof_button()
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
+				ring(pickup,game.pickup_radius()-1,MINT)
 				if s.starting():
-					ring(pickup,game.pickup_radius()-1,MINT)
 					var path := placement_outline(0)
 					draw_polyline(path,INK,5,true)
 					draw_polyline(path,GOLD,2,true)
-				else:
-					ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
 					ring(pickup,game.pickup_core(),MINT)
 		elif game.region and not connecting and not s.complete(game.region):
@@ -1887,7 +1883,12 @@ func world():
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
-		for i in 4:
+		# Draw the selected rim last where two guides intersect.
+		var sites: Array[int] = [0,1,2,3]
+		if mount>=0:
+			sites.remove_at(mount)
+			sites.append(mount)
+		for i in sites:
 			if not s.available(i): continue
 			if s.starting() and i!=0: continue
 			var ready: bool = s.brass>=s.cost(i)

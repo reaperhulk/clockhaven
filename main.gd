@@ -972,7 +972,7 @@ func on_socket(p: Vector2) -> bool:
 
 func roof_at(p: Vector2) -> int:
 	if region or inspecting or ledger or placing or not (state.jobs.has(0) or state.jobs.has(1) or state.jobs.has(2)): return -1
-	if p.distance_to(screen_point(bench_source()))<maxf(24,410/zoom) or on_knob(p): return -1
+	if p.distance_to(screen_point(bench_source()))<=pickup_radius() or on_knob(p): return -1
 	var nearest := -1
 	var best := INF
 	for id in 3:
@@ -1132,19 +1132,24 @@ func mount_point(i: int) -> Vector3:
 
 # Both the live quote and release use the same projected sockets.
 func pickup_radius() -> float:
-	return maxf(24,495/zoom)+1 if state.starting() else maxf(24,410/zoom)
+	return maxf(24,495/zoom)+1
 
 func starter_radius() -> float:
 	return maxf(26,0.71*800/zoom)
 
-func starter_axes() -> Vector2:
-	var radius := starter_radius()
-	return Vector2(radius,maxf(26,radius*view_sine))
+func bell_radius() -> float:
+	return maxf(38,1040/zoom)
+
+func placement_axes(id: int) -> Vector2:
+	if id==3: return Vector2.ONE*minf(bell_radius(),51)
+	# Frame the incoming pinion inside the wider bearing housing.
+	var axes := Vector2(1,view_sine)*(0.71*800/zoom)
+	return axes.max(Vector2(26,26)) if state.starting() else axes
 
 # Include the line itself and allow for whole-pixel rounding.
 func starter_gap(p: Vector2) -> float:
 	var delta := p-screen_point(island.START_SOCKET)
-	return (delta/(starter_axes()+Vector2.ONE)).length()
+	return (delta/(placement_axes(0)+Vector2.ONE)).length()
 
 
 func open_bearing(id: int) -> bool:
@@ -1153,8 +1158,15 @@ func open_bearing(id: int) -> bool:
 func bearing_radius() -> float:
 	return maxf(26.0,0.56*800/zoom)
 
-# The same attraction curve guides both the starter wheel and the two
-# workshop pinions. At the edge of the drop zone, the bores coincide.
+# Retain the circular touch target at shallow angles. Along the long
+# axis the painted rim can extend beyond it. Include rounded pixels.
+func drop_radius(id: int, offset: Vector2) -> float:
+	if id==3: return bell_radius()+1
+	if offset.is_zero_approx(): return bearing_radius()
+	var axes := placement_axes(id)+Vector2.ONE
+	return maxf(bearing_radius(),offset.length()/(offset/axes).length())
+
+# At the edge of the magnetic zone, the bores coincide.
 func socket_weight(gap: float, radius: float) -> float:
 	var offset := radius*(1.0-smoothstep(radius,3.0*radius,gap))
 	return 1.0-offset/maxf(gap,radius)
@@ -1172,7 +1184,7 @@ func mount_at(p: Vector2) -> int:
 		if not state.available(i): continue
 		var target := screen_point(mount_point(i))
 		var gap := p.distance_to(target)
-		var radius := maxf(38,1040/zoom) if i==3 else bearing_radius()
+		var radius := drop_radius(i,p-target)
 		if gap<=radius and gap<distance:
 			nearest = i
 			distance = gap
@@ -1373,7 +1385,7 @@ func carry_gear(site: int, p: Vector2, delta: float):
 		var gap := p.distance_to(center)
 		# Fade the pull sooner when a roof projects across the bed.
 		# Keep the full drop radius, even in a shallow view.
-		var reach := radius
+		var reach := drop_radius(i,p-center)
 		for j in 3:
 			if j!=i and state.available(j):
 				reach = minf(reach,center.distance_to(screen_point(mount_point(j)))/4)
