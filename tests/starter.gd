@@ -27,6 +27,36 @@ var last_angles := []
 var last_steps := []
 var last_contacts := [0,0,0,0]
 
+# Locate the actual bottom of each baked spindle and the plate below
+# it. A journal must keep that seat throughout the deck's deployment.
+var feet := []
+func check_seats(city):
+	var clearance := INF
+	for wheel in city.flank_wheels:
+		var axis: Vector3 = wheel.get_parent().position.slide(Vector3.UP)
+		var foot := INF
+		var shoulder := -INF
+		for part in city.wings.get_children():
+			if not part is MeshInstance3D: continue
+			for vertex in part.transform*part.mesh.get_faces():
+				var r: float = vertex.slide(Vector3.UP).distance_to(axis)
+				if r<0.08: foot = minf(foot,vertex.y)
+				if r>0.08 and r<0.25: shoulder = maxf(shoulder,vertex.y)
+		var seat := -INF
+		var ray := axis+Vector3(0.007,0.06,0.013)
+		for part in city.deck.get_children():
+			if not part is MeshInstance3D: continue
+			var faces: PackedVector3Array = part.transform*part.mesh.get_faces()
+			for j in range(0,faces.size(),3):
+				var hit = Geometry3D.ray_intersects_triangle(ray,Vector3.DOWN,faces[j],faces[j+1],faces[j+2])
+				if hit!=null: seat = maxf(seat,hit.y)
+		assert(is_finite(foot) and foot<=seat and shoulder>seat)
+		var bottom: float = wheel.get_parent().position.y+wheel.get_child(0).mesh.get_aabb().position.y
+		clearance = minf(clearance,bottom-shoulder)
+		feet.append([axis+Vector3.UP*foot,axis+Vector3.UP*seat])
+	assert(clearance>=0.007)
+	print("Winding train | four seated shafts | minimum hub clearance ",clearance)
+
 func check_flanks(city):
 	var angles := [city.handwheel.rotation.y]
 	var steps := []
@@ -41,14 +71,21 @@ func check_flanks(city):
 		var driver: Node3D = city.flank_wheels[i-1] if i%2 else city.handwheel
 		var count := 16 if i%2 else 28
 		var delta := (wheel.global_position-driver.global_position).slide(Vector3.UP)
-		assert(absf(delta.length()-(count+16)*0.047)<0.0001)
+		var seated: bool = city.wings.global_transform.is_equal_approx(Transform3D.IDENTITY)
+		if seated: assert(absf(delta.length()-(count+16)*0.047)<0.0001)
+		if city.wings.visible:
+			var foot: Vector3 = city.wings.to_global(feet[i][0])
+			var seat: Vector3 = city.deck.to_global(feet[i][1])
+			assert(foot.slide(Vector3.UP).distance_to(seat.slide(Vector3.UP))<0.00001)
+			assert(foot.y<=seat.y+0.00001)
 		var line := atan2(delta.x,delta.z)
 		var contact := (line-driver.rotation.y)*count+(line+PI-wheel.rotation.y)*16
 		var gap := absf(wheel.global_position.y-driver.global_position.y)
 		var edge := 0.075*(wheel.global_basis.y.length()+driver.global_basis.y.length())
-		var reach := (count+2)*0.047*driver.global_basis.x.length()+18*0.047*size
-		var overlaps := reach>=delta.length() and gap<edge-0.000001
+		var reach := (count+2)*0.047*driver.global_basis.x.length()+18*0.047*wheel.global_basis.x.length()
+		var overlaps := size>0 and reach>=delta.length() and gap<edge-0.000001
 		if overlaps:
+			assert(seated,str(i," ",city.deck.transform," gap ",gap," size ",size))
 			assert(size>0.99999)
 			assert(absf(wrapf(contact-PI,-PI,PI))<0.0001)
 		contacts.append(last_contacts[i]+1 if overlaps else 0)
@@ -67,20 +104,22 @@ func check_flanks(city):
 	last_angles = angles
 	last_steps = steps
 
-func check_pickup(city):
+func check_pickup(city, mode: int):
 	var s = preload("res://kingdom.gd").new()
 	s.brass = 12
 	s.input_angle = 12.345
 	assert(s.buy(0))
 	var span: float = s.jobs[0].angle/s.local_ratio(0)
-	var output := 0.18
+	s.shift(mode==1)
+	var output := 0.15*s.ratio(s.drive)
 	previous.fill(0.0)
 	last_contacts.fill(0)
 	last_angles = []
 	last_steps = []
-	for i in range(1800,5601):
+	var end := 5000 if mode==1 else 5600
+	for i in range(1500,end+1):
 		var t := i/10000.0
-		if i>1800: output += s.ratio(s.drive)/10000.0
+		if i>1500: output += s.ratio(s.drive)/10000.0
 		s.jobs[0].left = s.jobs[0].angle*(1-output)
 		s.input_angle = s.jobs[0].wing_origin+t*span
 		city.sample_opening(s,true)
@@ -90,7 +129,7 @@ func check_pickup(city):
 		if i==5000:
 			assert(is_equal_approx(city.flank_finish.travel,1.0))
 			for wheel in city.flank_wheels: assert(absf(wheel.position.y)<0.00001)
-		if i in [3050,4120]:
+		if mode==2 and i in [3050,4120]:
 			s.shift(not s.drive)
 			var save := ConfigFile.new()
 			save.set_value("town","jobs",s.jobs)
@@ -99,7 +138,7 @@ func check_pickup(city):
 			s.jobs = loaded.get_value("town","jobs")
 			city.turn_flanks(s,s.input_angle,true)
 			check_flanks(city)
-	for n in last_contacts: assert(n>900)
+	for n in last_contacts: assert(n>end-4700)
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -146,6 +185,7 @@ func run():
 	button(dest,false)
 	assert(s.jobs.has(0) and city.spare.is_visible_in_tree() and not city.loose.visible)
 	assert(city.spare.global_position.distance_to(old)<0.0001)
+	check_seats(city)
 	var low := local_range(city.bench).x
 	var high := local_range(city.deck).y
 	var gap := INF
@@ -179,7 +219,7 @@ func run():
 	assert(not city.bench.visible)
 	assert(peak<22.0)
 	if not path:
-		check_pickup(city)
+		for mode in 3: check_pickup(city,mode)
 		game.free()
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true

@@ -300,6 +300,11 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		pos += ring_point(angle,pitch*(next+teeth))
 		phase = mesh_phase(angle,phase,teeth,next)
 		speed = -speed*teeth/next
+		# Flanged bearing from the backing plate to just below the hub.
+		var base: Vector3 = pos.slide(UP)
+		drum(parent,base-UP*(JOURNAL_DEPTH/2),0.228,JOURNAL_DEPTH,BRONZE,0.175,16)
+		drum(parent,base+UP*0.013,0.181,0.026,INK,-1,16)
+		drum(parent,base+UP*0.029,0.142,0.006,GOLD,-1,16)
 		flank_wheels.append(gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true))
 		flank_drives.append(gears.pop_back())
 		teeth = next
@@ -352,6 +357,7 @@ var flank_drives := []
 var flank_finish := Finish.new()
 const PICKUP := [0.36,0.46]
 const TOOTH_HEIGHT := 0.15
+const JOURNAL_DEPTH := 0.185
 var upper: Node3D
 var roof: Node3D
 
@@ -1925,10 +1931,12 @@ func sample_opening(state, first: bool):
 	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
 	# Lift the journals with the deck. The sliding pinions themselves
 	# are keyed to input travel, independent of output gear changes.
-	var journals := smoothstep(0.17,0.23,state.progress(0)) if first else 1.0
+	var journals := smoothstep(0.15,0.21,state.progress(0)) if first else 1.0
 	wings.visible = deck.visible and journals>0.001
-	wings.scale.y = maxf(0.001,journals)
-	wings.position.y = deck.position.y
+	# Follow the moving plate while retaining independent finish materials.
+	# Extend each journal from its foot in the backing plate.
+	var lift_scale := maxf(0.001,journals)
+	wings.transform = deck.transform*Transform3D(Basis.from_scale(Vector3(1,lift_scale,1)),Vector3.DOWN*JOURNAL_DEPTH*(1-lift_scale))
 	sites[0].position = state.PLOTS[0]
 	if first:
 		sites[0].position = deck.transform*state.PLOTS[0]
@@ -1957,7 +1965,8 @@ func turn_flanks(state, input: float, fitting: bool):
 		var contact: float = PICKUP[j%2]
 		var angle := input
 		if seating:
-			var size := smoothstep(contact-0.17,contact-0.018,stroke)
+			# Clear the crank tips while the rising deck is still yawed.
+			var size := smoothstep(contact-0.153,contact-0.002,stroke)
 			wheel.visible = size>0.001
 			wheel.scale = Vector3.ONE*maxf(0.001,size)
 			if stroke<contact:
