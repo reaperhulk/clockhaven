@@ -3,6 +3,59 @@ extends SceneTree
 func _initialize():
 	call_deferred("run")
 
+func check_gaps(game):
+	var s = preload("res://kingdom.gd").new()
+	var gaps = game.gaps
+	s.levels = [2,0,0,0]
+	assert(s.plan_workshop(1))
+	gaps.sample(0,gaps.context(s))
+	gaps.interrupt(9999)
+	assert(gaps.first.is_empty())
+	gaps.sample(12000,gaps.context(s))
+	gaps.sample(22000,gaps.context(s))
+	assert(gaps.first=="Saving for Brassworks 1" and gaps.first_at==12000)
+	s.brass = 38
+	assert(s.buy(1))
+	gaps.sample(24000,gaps.context(s))
+	gaps.sample(39000,"")
+	gaps.sample(85000,"")
+	var report: String = gaps.report(game)
+	assert(report.contains("First gap at 00:12"))
+	assert(report.contains("12.0 s  Saving for Brassworks 1"))
+	assert(report.contains("15.0 s  Building Brassworks 1"))
+	assert(report.find("15.0 s")<report.find("12.0 s"))
+	assert(gaps.longest.size()==2)
+	s.levels = [3,2,3,1]
+	s.jobs.clear()
+	s.projects = [3,3,0,0,0]
+	s.brass = 5000
+	assert(s.invest(3,0) and s.uncouple(3))
+	assert(s.stage(4,1))
+	assert(gaps.context(s)=="Saving for Sky docks + Disconnected Floodgates")
+	s.cancel_order()
+	s.jobs.clear()
+	s.projects = [3,3,4,4,4]
+	s.north_site = 0
+	assert(gaps.context(s)=="Saving for Dawn Gate Link")
+	s.north_left = 2.0
+	s.couplings[4] = 1
+	assert(gaps.context(s)=="Building Dawn Gate Link")
+	game.gaps = preload("res://playtest_gaps.gd").new()
+	game._process(0)
+	var move := InputEventMouseMotion.new()
+	game._input(move)
+	assert(not game.gaps.activity.is_empty())
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	game._input(move)
+	assert(game.gaps.activity.is_empty())
+	game._process(0)
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	game._process(0)
+	assert(game.gaps.activity.is_empty())
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	game._process(0)
+	assert(not game.gaps.activity.is_empty())
+
 func run():
 	var state = preload("res://kingdom.gd").new()
 	if FileAccess.file_exists(state.SAVE) or FileAccess.file_exists("user://display.cfg"):
@@ -79,9 +132,12 @@ func run():
 	game.act(0)
 	game._process(9.0)
 	game.save()
+	check_gaps(game)
 	assert(game.splits.has("Gearmill") and game.state.levels[0] == 1)
 	assert(FileAccess.get_file_as_bytes(state.SAVE) == saved)
 	game.act("display")
+	game._process(0)
+	assert(game.gaps.activity.is_empty())
 	game.act("playtest")
 	await scene_changed
 	var restored = current_scene.state

@@ -1,20 +1,24 @@
-# Clockhaven 0.13.51 playtest
+# Clockhaven playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
 ## One timed run
 
 1. **Wind the first gear.** Turn the handle halfway to the gold dot, reverse slightly and resume. When does the wheel catch? Can you tell how much work you kept?
-2. **Plan the Brassworks.** Fit the gear before you have 38 brass. Compare **Power in** and **Finish in**. Predict what **X** will do, press it, and check again after payment. Would you keep that gear once the lift begins? Try one wind. Which parts of the city change color together? Can you still pick out the ring you can turn?
+2. **Choose the next workshop.** At Gearmill level 2, which site would you choose first and why? Drag the gear there before you have the full price. Compare **Power in** and **Finish in**. Predict what **X** will do, press it, and check again after payment. Would you keep that gear once the lift begins? Try one wind. Which parts of the city change color together? Can you still pick out the ring you can turn?
 3. **Watch Sunwheel wake up.** Open the map with **K** during the first lift. Which buildings look powered? Can you tell the difference between a future story and one you have built? Disconnect the clutch and watch the street and roofs. Return with **K**. Is the same gear still under your pointer? While saving for the Windmill, turn the rim halfway to the stop and release. What do you think the seconds saved refer to?
 4. **Follow a moving part.** Pick a gear, shaft or sail and trace it back toward the center. Where, if anywhere, do you lose the connection?
 5. **Try the Cloudspire rail** if you reach it. At 50% on Sky docks, turn the highlighted grip halfway, reverse, then release. What starts moving again?
 
 ## What to share
 
-- Capture **Display** with the split times before you quit. Which task felt most like building? When did you first find yourself waiting?
+- Before you quit, use **Display → Copy playtest results** and paste the text into your feedback. Which task felt most like building? When did you first find yourself waiting?
 - What did you expect the highlighted workshop time to mean? Did it change how you used the crank or the gears?
 - For a hitch, overlap or slipping tooth, include the location, camera angle and a screenshot if possible. **P** shows frame times.
+
+The report includes the first gap of at least 10 seconds and the longest such gap for each activity. Watching a lift can count. Tell us which pauses were interesting and which felt like waiting. Clicks, drags, gestures, key presses and changes of activity end a gap. Hovering alone does not. The Display and Controls menus, rewind confirmation, tours, and time outside the app are excluded from gaps. The overall timer keeps running.
+
+The game keeps this summary in memory for the test. It does not save keys or pointer positions. Copying puts text on your clipboard. Nothing is uploaded.
 
 ## Optional checks
 

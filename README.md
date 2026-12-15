@@ -32,7 +32,7 @@ For native verification, select **Actions → CI → Run workflow** and check **
 
 ## Play
 
-For a fresh run, choose **Display → Start a fresh playtest**. This temporary session leaves your regular kingdom intact. The clock starts on your first wind. Open Display to see milestone times before you quit. See the [playtest guide](PLAYTEST.md) for tasks and questions.
+For a fresh run, choose **Display → Start a fresh playtest**. This temporary session leaves your regular kingdom intact. The clock starts on your first wind. Use **Display → Copy playtest results** before you quit to copy milestone times and input gaps of 10 seconds or longer. The report stays local until you share it. See the [playtest guide](PLAYTEST.md) for tasks and questions.
 
 On an Apple silicon Mac, unzip the build and open Clockhaven.app. Development builds are ad hoc signed and have no Apple notarization. If macOS blocks a build you trust, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway**. See [Apple’s instructions](https://support.apple.com/en-us/102445).
 

@@ -2092,7 +2092,7 @@ func display_menu():
 	panel(538,686,202,46,GOLD,GOLD,15,"close")
 	label(538,715,"Done",17,INK,false,202)
 	if game.playtest:
-		panel(921,169,313,432,INK,EDGE,22)
+		panel(921,169,313,558,INK,EDGE,22)
 		label(921,222,"Playtest   "+game.elapsed(),24,GOLD,true,313)
 		var y := 263
 		for title in game.splits:
@@ -2100,6 +2100,16 @@ func display_menu():
 			label(1142,y,game.splits[title],16,MINT)
 			y += 32
 		label(921,563,"%d assists   •   %d shifts" % [game.assists,game.shifts],15,FAINT,false,313)
+		var gaps = game.gaps
+		var text: String = "No gaps of 10s yet" if gaps.first.is_empty() else "First input gap   %02d:%02d" % [gaps.first_at/60000,(gaps.first_at/1000)%60]
+		label(921,596,text,16,WHITE,false,313)
+		var detail: String = gaps.first if gaps.first else "Includes time watching the machine"
+		var font := ThemeDB.fallback_font
+		while font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>275:
+			detail = detail.left(-2)+"…"
+		label(921,620,detail,14,FAINT,false,313)
+		panel(945,646,265,49,PANEL,MINT,13,"copy_test")
+		label(945,677,"Copied" if Time.get_ticks_msec()<gaps.copied_until else "Copy playtest results",17,MINT,false,265)
 
 func label(x,y,s,px,color=WHITE,serif=false,width=-1):
 	var font: Font = TITLE if serif else ThemeDB.fallback_font

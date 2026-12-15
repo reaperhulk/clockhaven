@@ -52,6 +52,8 @@ var benchmarking := false
 var playtest := false
 var started_at := -1
 var splits := {}
+var gaps := preload("res://playtest_gaps.gd").new()
+var test_focused := true
 var assists := 0
 var shifts := 0
 
@@ -1983,6 +1985,9 @@ func update_sky(delta: float):
 		backdrop.set_twilight(night)
 
 func _process(delta):
+	if playtest and started_at>=0:
+		var hidden := not test_focused or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
+		gaps.sample(Time.get_ticks_msec()-started_at,"" if hidden else gaps.context(state))
 	if orbiting():
 		orbit_feedback()
 	else:
@@ -2108,6 +2113,9 @@ func save():
 		hud.notify("Save failed. Check disk space.")
 
 func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
+		test_focused = what==NOTIFICATION_APPLICATION_FOCUS_IN
+		if playtest and started_at>=0: gaps.interrupt(Time.get_ticks_msec()-started_at)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready(): abort_drag()
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		save()
@@ -2144,6 +2152,10 @@ func act(action, hand_fitted := false):
 		if action=="close" or action=="controls": controls_open = false
 		return
 	if display.opened:
+		if playtest and action=="copy_test":
+			DisplayServer.clipboard_set(gaps.report(self))
+			gaps.copied_until = Time.get_ticks_msec()+1800
+			return
 		if action is String and action.begins_with("shadow"):
 			display.shadow_quality(int(action.substr(6)))
 			update_camera()
@@ -2306,6 +2318,9 @@ func act(action, hand_fitted := false):
 	save()
 
 func _input(event):
+	if playtest and started_at>=0:
+		if event is InputEventMouseButton or event is InputEventGesture or (event is InputEventKey and not event.echo) or (event is InputEventMouseMotion and event.button_mask):
+			gaps.interrupt(Time.get_ticks_msec()-started_at)
 	if rewinding>0: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_F3, KEY_P]:
