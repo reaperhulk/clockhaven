@@ -1039,7 +1039,16 @@ func lift_torque(id: int) -> float:
 func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
 
+# Elapsed seconds to finish the running job alone, that job with
+# another attached, and both jobs if we wait before attaching.
+class Overlap:
+	var project: String
+	var alone: float
+	var together: float
+	var serial: float
+
 class StageQuote:
+	var overlap: Overlap
 	var funding_target := INF
 	var start_torque := 0.0
 	var finish := INF
@@ -1256,10 +1265,36 @@ func compare_drop(region: int, show_next := false) -> Comparison:
 	# competing work. Two-stage cams have their own shift advice.
 	var step: int = projects[region-1]
 	var follow: bool = show_next and jobs.is_empty() and planned_job()<0 and step+1<PROJECTS[region-1].size() and LIFTS[region-1][step].size()==2
+	var result: Comparison
 	if waiting_for_brass(region):
 		var trial = simulation_copy()
-		if trial.stage(region,1): return trial.compare_plan(true,follow)
-	return compare_pairs(region,follow)
+		if trial.stage(region,1): result = trial.compare_plan(true,follow)
+	if not result: result = compare_pairs(region,follow)
+	if show_next and region in [3,4] and jobs.size()==1 and planned_job()<0:
+		compare_overlap(region,result)
+	return result
+
+# Compare committing now against fitting the same pair at the instant
+# the first lift finishes. Both paths carry the spring, cams and inertia.
+func compare_overlap(region: int, result: Comparison):
+	var active := 7-region
+	var id := active+3
+	if not jobs.has(id) or not couplings[active-1]: return
+	var solo = simulation_copy()
+	var alone := lift_path(solo,id).finish
+	if not is_finite(alone): return
+	var saving := waiting_for_brass(region)
+	if saving and result.funding.x>=alone: return
+	for i in 2:
+		var path: StageQuote = result.paths[0][i]
+		var parallel = simulation_copy() if saving else stage_trial(region,i+1)
+		if saving: parallel.stage(region,i+1)
+		var effect := Overlap.new()
+		effect.project = job_name(id)
+		effect.alone = alone
+		effect.together = lift_path(parallel,id).finish
+		effect.serial = alone+lift_path(solo.stage_trial(region,i+1),region+3).finish
+		path.overlap = effect
 
 func compare_pairs(region: int, follow := false) -> Comparison:
 	var result := Comparison.new()

@@ -756,10 +756,33 @@ func time_difference(gain: float) -> String:
 	if not is_finite(gain): return "Other pair stalls"
 	return "Same time" if absf(gain)<0.05 else "%s %s" % [duration_text(absf(gain)),"faster" if gain>0 else "slower"]
 
+func overlap_tip(paths: Array, i: int) -> String:
+	var path = paths[i]
+	var effect = path.overlap
+	var other = paths[1-i]
+	var alternative: float = maxf(other.finish,other.overlap.together)
+	var finish := maxf(effect.together,path.finish)
+	if not is_finite(finish):
+		var risk: String = effect.project+" would stall" if not is_finite(effect.together) else "New lift stalls at %d%%" % path.stop_percent
+		if is_finite(effect.serial): return risk+"   •   Wait for the first lift"
+		if is_finite(alternative): return risk+"   •   Fit "+PAIRS[1-i]+" instead"
+		return risk+"   •   Check torque"
+	var delay: float = effect.together-effect.alone
+	var first := "%s %s %s" % [effect.project,duration_text(absf(delay)),"later" if delay>0 else "sooner"]
+	if absf(delay)<0.05: first = effect.project+" unchanged"
+	var gain: float = effect.serial-finish
+	var total := "Same total time"
+	if finish-alternative>maxf(30,finish*0.25):
+		total = "%s saves %s" % [PAIRS[1-i],duration_text(finish-alternative)]
+	elif not is_finite(gain): total = "Waiting would stall"
+	elif absf(gain)>=0.05: total = "Both done %s %s" % [duration_text(absf(gain)),"sooner" if gain>0 else "later"]
+	return first+"   •   "+total
+
 func tradeoff(slot: int) -> String:
 	var a := slot-1
 	var b := 1-a
 	var forecast = lift_paths[0][a]
+	if forecast.overlap: return overlap_tip(lift_paths[0],a)
 	var other = lift_paths[0][b]
 	var next := ""
 	if not game.state.jobs.has(game.region+3) and is_finite(forecast.ready) and is_finite(other.ready) and (forecast.ready>forecast.finish or other.ready>other.finish):
@@ -1587,6 +1610,7 @@ func world():
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
 	district_tabs(s)
 	var goal: String = s.next_goal()
+	var help_tint := FAINT
 	var help := "Turn clockwise to light the lamps   •   Space completes a click" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
@@ -2025,6 +2049,9 @@ func world():
 				action += "  ·  %d brass" % price
 			goal = PAIRS[option-1]+"   •   "+action
 			help = tradeoff(option)
+			var preview = lift_paths[0][option-1]
+			if not is_finite(preview.finish) or (preview.overlap and not is_finite(preview.overlap.together)):
+				help_tint = CORAL
 			if s.overloaded() and s.jobs.has(game.region+3) and not (game.releasing and option==s.couplings[game.region-1]):
 				help = load_preview(s,game.region,option)
 		else:
@@ -2059,7 +2086,7 @@ func world():
 			goal = "Winding the Gearmill"
 			help = "You can fit the spare copper gear now"
 	label(393,740,goal,17,GOLD,false,475)
-	label(391,762,help,14,FAINT,false,480)
+	label(391,762,help,14,help_tint,false,480)
 
 # Compare the permanent mechanical gain in the current main ratio.
 # The spring can expire before payment, so keep its temporary boost out.

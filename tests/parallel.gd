@@ -53,6 +53,73 @@ func check_rewards():
 	assert(cases==80 and widest<=480)
 	print("Branch rewards ",cases," | widest cue ",widest," px")
 
+# Cross the completion boundary on the real queue. Include every pair
+# of district cams, either direction of travel and both local ratios.
+func check_overlap():
+	var checked := 0
+	var stalls := 0
+	var widest := 0.0
+	for region in [3,4]:
+		var active: int = 7-region
+		for step in 16:
+			for mode in 8:
+				var s = game.state.simulation_copy()
+				s.projects[2] = step%4
+				s.projects[3] = step>>2
+				s.shift(bool(mode&1))
+				s.brass = 100000
+				assert(s.invest(active,s.projects[active-1],1+((mode>>1)&1)))
+				s.advance(0.5)
+				var price: int = s.PROJECT_COSTS[region-1][s.projects[region-1]]
+				s.brass = price
+				if mode&4:
+					s.reserve = s.CAPACITY
+					s.brass -= 120
+				var forecast = s.compare_drop(region,true)
+				assert(not s.order and s.jobs.size()==1)
+				for i in 2:
+					var path = forecast.paths[0][i]
+					var effect = path.overlap
+					if not effect: continue
+					var tip: String = game.hud.overlap_tip(forecast.paths[0],i)
+					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+					var live = s.simulation_copy()
+					if mode&4: assert(live.stage(region,i+1))
+					else: assert(live.invest(region,s.projects[region-1],i+1))
+					var added = live.simulation_copy()
+					if is_finite(path.finish):
+						added.advance(path.finish-0.001)
+						assert(added.jobs.has(region+3))
+						added.advance(0.002)
+						assert(added.projects[region-1]==s.projects[region-1]+1)
+					else:
+						added.advance(28800)
+						assert(added.jobs.has(region+3) and added.overloaded())
+					if is_finite(effect.together):
+						live.advance(effect.together-0.001)
+						assert(live.jobs.has(active+3))
+						live.advance(0.002)
+						assert(not live.jobs.has(active+3))
+					else:
+						live.advance(28800)
+						assert(live.jobs.has(active+3) and live.overloaded() and tip.contains("stall"))
+						stalls += 1
+					var serial = s.simulation_copy()
+					serial.advance(effect.alone+0.00001)
+					assert(serial.jobs.is_empty())
+					assert(serial.invest(region,s.projects[region-1],i+1))
+					if is_finite(effect.serial):
+						serial.advance(effect.serial-effect.alone-0.001)
+						assert(serial.jobs.has(region+3))
+						serial.advance(0.002)
+						assert(serial.jobs.is_empty())
+					else:
+						serial.advance(28800)
+						assert(serial.overloaded())
+					checked += 1
+	print("Shared motor forecasts ",checked," | stalls ",stalls," | widest ",widest)
+	assert(checked==504 and stalls==10 and widest<=480)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -68,6 +135,7 @@ func run():
 	game.act("home")
 	game._process(4)
 	check_rewards()
+	check_overlap()
 	await capture("fork",Vector2.ZERO)
 	var footer := PackedByteArray()
 	for site in [3,4]:
@@ -96,7 +164,19 @@ func run():
 	assert(game.hud.branch_status(4)=="Plan in parallel")
 	await capture("offer")
 	visit(4)
-	drag(lines[4].origin,lines[4].ports[0])
+	# If payment would miss the first lift there is no competing load.
+	s.brass = 0
+	for path in s.compare_drop(4,true).paths[0]: assert(not path.overlap)
+	s.brass = funds
+	var hub: Vector2 = game.screen_point(lines[4].origin)
+	var grip: Vector2 = game.screen_point(lines[4].ports[0])
+	button(grip,true)
+	move(hub)
+	await capture("overlap")
+	game.hud.lift_times(s,4)
+	assert(game.hud.tradeoff(1).contains("Floodgates"))
+	assert(s.jobs.size()==1 and s.order==0)
+	button(hub,false)
 	assert(s.order==4 and game.hud.branch_status(4).begins_with("Planned"))
 	await capture("planned")
 	s.brass = s.order_price()
@@ -129,7 +209,21 @@ func heavy_pair():
 	s.brass = 150000
 	s.speed = 0
 	s.shift(true)
-	assert(s.invest(3,2,2) and s.invest(4,3,2))
+	assert(s.invest(4,3,2))
+	game.island.populate(s)
+	game.fly_to(3)
+	settle()
+	game._process(0)
+	var fork = game.island.districts.lines[3]
+	var destination: Vector2 = game.screen_point(fork.origin)
+	button(game.screen_point(fork.ports[1]),true)
+	move(destination)
+	await capture("overlap-stall")
+	game.hud.lift_times(s,3)
+	assert(game.hud.tradeoff(2)=="Trade fleet would stall   •   Fit Reduction instead")
+	assert(s.jobs.size()==1)
+	button(destination,false)
+	assert(s.jobs.has(6) and s.couplings[2]==2)
 	s.jobs[6].left = s.jobs[6].handoff
 	assert(s.change_cam(s.jobs[6]))
 	game.island.populate(s)
