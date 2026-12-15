@@ -48,6 +48,29 @@ The probe takes a gallery name and zero-based pixel coordinates from the top lef
 
 At 1280 × 800 on Mesa llvmpipe, the old rib and bore hits were 31.033892 and 31.033890 units from the ray origin. The new slide has 0.003 units of running clearance. The bore hit moved to 31.050182. Across these 28 poses, the two storage modes differed at 1,084 pixels in 0.13.156 and zero in 0.13.157. The Dawn Gate and counterweight tests measure the clearance from indexed render buffers along each guide.
 
+## Stopped shafts in 0.13.165
+
+Clockhaven groups gears by their drive when it builds or replaces a workshop. A stopped district with no active lift keeps its last exact shaft angle. During a lift, a sliding follower can reach the teeth while the shaft is held, so the game still samples those jobs. The four clocks share the Starwatch shaft. The clock hands update on every change in that shaft, including hand work and visual rewind.
+
+To compare with a previous version, bake both checkouts with the same Godot engine. Run the following from the candidate checkout.
+
+```sh
+python3 tools/drive_cost.py /path/to/baked-baseline --runs 12 --json /tmp/clockhaven-drive.json
+```
+
+The harness alternates launch order and runs the same fixture in each project. Each launch covers 240 updates per stage at a fixed 1/60 second simulation step. It times the main game update without sleeping or rendering. It samples gear angles, clock hands and spinner quaternions outside the timed section and rejects a changed trace. Compare on one platform with the same engine and architecture because hashes use exact float values. CI also verifies clock and gear phase after a rewind and a full district replacement.
+
+Twelve Linux headless launches per version on Godot 4.6.3 matched all 133,920 sampled values per run. Times are medians across launches, in microseconds. The clutch sequence includes a pause, a different gear pair and a main transmission shift.
+
+| Stage | 0.13.164 median | 0.13.165 median | 0.13.164 p95 | 0.13.165 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Stopped starter | 109.0 | 66.0 | 211.5 | 107.5 |
+| Winding | 108.8 | 64.8 | 225.0 | 101.0 |
+| Clutch sequence | 447.8 | 416.0 | 615.0 | 599.0 |
+| Completed city | 376.0 | 369.0 | 530.5 | 536.0 |
+
+The completed city keeps all its drives running and showed little change. All 24 reference views matched pixel for pixel on Linux Mesa. These fixed-step timings exclude skyline preparation and do not predict GPU frame times.
+
 ## Northern machinery in 0.13.164
 
 The bake adds 34 resources (206,571 bytes compressed). Ten beacons, two foundation types, tram sheaves and cars, mint dies, press assemblies and the Crown orrery now load rigid castings. The press slider and pin still move independently. A tram line shares a car body across eight separate transforms. Nineteen resources include a second mesh for glowing glass. Its color, draw order and disabled shadows survive the round trip. CI compares both meshes and checks that only compatible parts share geometry.

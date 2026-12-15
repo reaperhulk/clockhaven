@@ -36,6 +36,10 @@ var mounts := {}
 var districts := preload("res://archipelago.gd").new()
 var materials := {}
 var gears := []
+var central_gears := []
+var dock_gears := [[],[],[],[],[]]
+var last_shaft := PackedFloat64Array()
+var clock_shaft := INF
 var wheel_meshes := {}
 var wheel_parts := []
 var pixel_scale := -1.0
@@ -2358,6 +2362,16 @@ func populate(state, changed := -1):
 		else:
 			seal_site(i)
 	sync_sections(state)
+	# Regroup after replacements, even when the number of gears and
+	# the restored shaft angles have not changed.
+	central_gears.clear()
+	for group in dock_gears: group.clear()
+	for gear in gears:
+		if gear.size()>4: dock_gears[gear[4]].append(gear)
+		else: central_gears.append(gear)
+	last_shaft.resize(dock_gears.size())
+	last_shaft.fill(INF)
+	clock_shaft = INF
 	# Restored jobs must already be in phase before the first tick.
 	turn_gears(state,state.input_angle,state.shafts)
 	if walkers.is_empty():
@@ -2406,17 +2420,22 @@ func build(state):
 	populate(state)
 
 func turn_gears(state, input: float, shafts: Array):
-	for g in gears:
-		var angle: float = input if g[3] else motion
-		if g.size()>4: angle = shafts[g[4]]
-		# A sliding follower waits at its first meshing angle. Remaining
-		# shaft travel decreases by exactly the input angle, so no phase
-		# history is needed on reload, handoff or a long physics step.
-		if g.size()>5 and state.projects[g[4]]==g[5][0] and state.jobs.has(g[4]+4):
-			var job: Dictionary = state.jobs[g[4]+4]
-			var to_contact: float = job.left-job.angle*(1.0-g[5][1])
-			if to_contact>0: angle = state.shafts[g[4]]+to_contact
-		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
+	for g in central_gears:
+		var angle: float = input*0.5 if g[3] else motion
+		g[0].rotation.y = fmod(angle*g[1]+g[2],TAU)
+	for i in dock_gears.size():
+		var shaft: float = shafts[i]
+		# The sliding follower has its own stop before tooth contact.
+		# A held shaft can still have a job handoff or a new cam angle.
+		var job = state.jobs.get(i+4)
+		if not job and shaft==last_shaft[i]: continue
+		last_shaft[i] = INF if job else shaft
+		for g in dock_gears[i]:
+			var angle := shaft
+			if g.size()>5 and job and state.projects[i]==g[5][0]:
+				var to_contact: float = job.left-job.angle*(1.0-g[5][1])
+				if to_contact>0: angle = state.shafts[i]+to_contact
+			g[0].rotation.y = fmod(angle*g[1]+g[2],TAU)
 
 func tick(delta, state, rewind_travel := 0.0):
 	time += delta
@@ -2474,7 +2493,9 @@ func tick(delta, state, rewind_travel := 0.0):
 	turn_flanks(state,input,fitting)
 	turn_gears(state,input,shafts)
 	districts.update_sockets()
-	for clock in clocks: clock.turn(shafts[1])
+	if clock_shaft!=shafts[1]:
+		clock_shaft = shafts[1]
+		for clock in clocks: clock.turn(clock_shaft)
 	if districts.group_repeated: districts.update_repeated()
 	# Fill free track slots without teleporting workers already on patrol.
 	patrol += delta*0.145

@@ -239,6 +239,9 @@ func deploy(motion: float):
 	for i in deploying.keys(): extend(i,CAM_RATIO*(motion-deploying[i]))
 
 func tick(race_angle: float, state, shafts: Array, turns: Array):
+	# The starter has no exposed pickup or district spinner. Refresh
+	# sets the stage before the first tick of bridge deployment.
+	if stage==0: return
 	# The 144-tooth race steps back up to each 18-tooth pickup. The
 	# right-angle drive reverses sign into the horizontal shaft frame.
 	var pickup: float = race_angle*State.trains[0][0].steps[State.Train.BRANCH]
