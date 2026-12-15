@@ -300,7 +300,7 @@ func tooling_price(region: int) -> int:
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
-	if region==1 and projects[0]==1: return PROJECT_COSTS[0][1]*3/4
+	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
 	if region==3 and projects[2]==2: return 5850
@@ -365,7 +365,7 @@ func tooling_stop(region: int) -> float:
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
 	if region==3: return CARRIER_STOP if projects[2]==3 else LIFTS[2][2][2]
-	if region==1: return PIER_STOP if projects[0]==1 else LIFTS[0][2][2]
+	if region==1: return PIER_SEAT if projects[0]==1 else LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
 static func dome_rise(work: float) -> float:
@@ -476,7 +476,11 @@ func turn_sail(radians: float) -> float:
 
 const PIER_START := 0.16
 const PIER_GRIP := HAND_LIMIT
-const PIER_STOP := 0.52
+# The first pawl seats on the savings stroke. Payment frees the
+# same grip for a second pull while the motor takes up the load.
+const PIER_PRICE := 220
+const PIER_SEAT := 0.52
+const PIER_STOP := 0.72
 const TIDE_SEAT := 0.40
 const GATE_STOP := 0.60
 
@@ -484,7 +488,7 @@ func pier_remaining() -> float:
 	if projects[0]!=1 or progress(4)<PIER_GRIP-1e-8: return 0
 	if jobs.has(4): return maxf(0,jobs[4].left-jobs[4].angle*(1.0-PIER_STOP))
 	if order!=1 or brass<tooling_price(1): return 0
-	return maxf(0,hand_stop(1)/HAND_LIMIT*(PIER_STOP-progress(4)))
+	return maxf(0,hand_stop(1)/HAND_LIMIT*(PIER_SEAT-progress(4)))
 
 func raise_pier(target: float) -> float:
 	if not is_finite(target) or pier_remaining()<1e-7: return 0

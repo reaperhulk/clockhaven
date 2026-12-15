@@ -654,7 +654,11 @@ func follow_gate():
 		gate_budget -= state.progress(region+3)-progress
 		hud.timer = 0
 		hud.quote_age = INF
-		if not gate_ready() and not sound_load_change(load): play_sound(LATCH)
+		if not gate_ready():
+			if not sound_load_change(load): play_sound(LATCH)
+			# A completed savings stroke must not disengage the motor
+			# at payment if the player is still holding the button.
+			if region==1 and state.order==1: abort_drag()
 
 func axle_mode() -> bool:
 	return region==3 and state.projects[2]==2
@@ -689,6 +693,12 @@ func axle_at(p: Vector2) -> int:
 			closest = distance
 			grip = side
 	return grip
+
+# Use one pointer travel scale through payment. Only the visible
+# stop moves when the motor frees the second part of the stroke.
+func gate_limit() -> float:
+	if region==1 and state.order==1: return state.PIER_SEAT
+	return gate_stop()
 
 func gate_stop() -> float:
 	if region==2: return state.GLOBE_STOP
@@ -757,7 +767,7 @@ func drag_rim(p: Vector2):
 			var b := smoothstep(first,last,gate_stop())
 			var t := clampf(lerpf(a,b,fraction),0,1)
 			gate_target = lerpf(first,last,0.5-sin(asin(1-2*t)/3))
-			if fraction>=0.99998 or gate_target>gate_stop()-0.00001: gate_target = gate_stop()
+			if fraction>=0.99998 or gate_target>gate_limit()-0.00001: gate_target = gate_limit()
 		else:
 			gate_target = gate_start+fraction*(Outer.GATE_END-gate_start)
 		follow_gate()

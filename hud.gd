@@ -1279,7 +1279,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		pinion_guide(s)
 	elif game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
-		var end: Vector2 = game.gate_mark(game.gate_stop())
+		var end: Vector2 = game.gate_mark(game.gate_limit())
 		if game.axle_mode():
 			for side in [-1,1]:
 				if not game.axle_clear(side): continue
@@ -2281,6 +2281,8 @@ func world():
 					help = "Rail seated   •   Motor starts when funded   •   [0] Cancel"
 				if s.socket_drive(game.region) and work>=roundi(100*s.SOCKET_SEAT):
 					help = "Center gear seated   •   Turn again when funded   •   [0] Cancel"
+				if game.region==1 and s.projects[0]==1 and s.progress(4)>=s.PIER_SEAT-1e-7:
+					help = "Crown seated   •   Pull again when funded   •   [0] Cancel"
 				if game.region==3 and s.projects[2]<2 and s.progress(6)>=s.TIDE_SEAT-1e-7:
 					help = "Gate seated   •   Pull again when funded" if s.projects[2]==0 else "Crank seated   •   Turn again when funded"
 			else:
@@ -2325,13 +2327,13 @@ func world():
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
 		if game.gate_ready() and not game.connected_drag and game.region==1:
-			help = "Pull the blue crown up to raise the tower"
+			help = "Pull the blue crown up to 72% to help the motor"
 			if game.gate_blocked(): help = "Orbit higher to see the tower crown"
 			elif s.order==1:
 				help = "Pull the blue crown up to 52% while saving"
 			elif game.gate_start>=0:
 				goal = job_status(4)+"   •   Tower lift"
-				help = "Lift to 52%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
+				help = "Lift to 72%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
 		elif game.gate_ready() and not game.connected_drag and game.region==2:
 			help = "Pull the blue globe up to raise the rings"
 			if game.gate_blocked(): help = "Lower the camera to lift the globe"

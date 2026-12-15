@@ -71,7 +71,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Raise the Terraces.** Turn the outer rim to 25%. At 140 brass, can you spot which gear to turn next? Keep turning as the motor engages. Does the blue mark stay under your pointer?
 
-**Raise the Sunwheel tower.** During Roof spires, seat the rim and wait for 255 brass. Can you tell whether to turn or pull the sunburst? Let go partway up, then try to catch it again. Does the handoff to the motor feel continuous?
+**Raise the Sunwheel tower.** During Roof spires, seat the rim and watch the blue crown at 220 brass. Can you tell how to move it? Stop at 52% and let power engage. Is it clear that you can catch the moving crown again? Pull partway toward 72% and release. Does the shaft resume without jumping or stalling?
 
 **Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
 
