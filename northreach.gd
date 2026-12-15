@@ -722,6 +722,7 @@ func overlay(h):
 	if held>=0: i = target if target>=0 else held
 	if live>=0: i = live
 	var level: int = s.north[i]
+	var recovery := N.recovery(s)
 	var goal := "Light the Eternal Sun in Meridian"
 	var help := "Restore Clockhaven to drive the northern gears   •   Click a district to inspect it"
 	if open:
@@ -730,7 +731,7 @@ func overlay(h):
 		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
 		var capacity: float = s.motor_torque()/s.ratio(s.drive)/gear if gear else 0.0
 		h.label(764,49,"%.1f rpm"%rpm,18,h.WHITE)
-		h.label(764,71,"%.1f N·m motor"%capacity,15,h.MINT)
+		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:
 			var modes := "Both" if s.north[3]==3 and s.north[4]==3 else ("Reduction" if s.north[3]==3 else "Overdrive")
 			h.panel(590,33,160,43,h.PANEL,h.MINT if s.governor else h.EDGE,12,"auto")
@@ -769,8 +770,6 @@ func overlay(h):
 						if assist.slack>0.08: help = "Turn clockwise to catch the pawl again"
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
-				if capacity<=N.force(s,i):
-					help = "Need more than %s N·m   •   "%String.num(N.force(s,i),2)+("Press 1 for Reduction" if slot==2 else "Press X for Torque")
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
 				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
 			else: help += "   •   "+N.reward(s,i)
@@ -820,7 +819,7 @@ func overlay(h):
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
-	if h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
+	if recovery==N.Shift.NONE and h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
 		goal = "Governor   •   Automatic shifts at load changes"
 		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
 	if s.north[9]==3 and not detail and hovered<0 and cable<0:
@@ -834,14 +833,17 @@ func overlay(h):
 			var preview := N.forecast(s,slot)
 			var speed := "%.1f rpm"%preview.y if preview.y>0 else "Stall"
 			var label := "1  Reduction" if slot==1 else "2  Overdrive"
-			h.panel(x,711,134,63,h.PANEL,h.MINT if chosen else h.EDGE,12,"reduction" if slot==1 else "overdrive")
-			h.label(x,736,label,16,h.MINT if chosen else h.WHITE,false,134)
+			var recommend: bool = slot==1 and recovery==N.Shift.REDUCTION
+			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
+			h.panel(x,711,134,63,h.PANEL,edge,12,"reduction" if slot==1 else "overdrive")
+			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
 			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,1),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
 			if Rect2(x,711,134,63).has_point(h.mouse):
 				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,"%.1f rpm at this load"%preview.y if preview.y>0 else "Too heavy"]
-		h.panel(1039,711,92,63,h.PANEL,h.EDGE,12,"main")
+		var torque := recovery in [N.Shift.TORQUE,N.Shift.BOTH]
+		h.panel(1039,711,92,63,h.PANEL,h.GOLD if torque else h.EDGE,12,"main")
 		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)
-		h.label(1039,760,"Shift [X]",13,h.FAINT,false,92)
+		h.label(1039,760,"Shift [X]",13,h.GOLD if torque else h.FAINT,false,92)
 		var cancel: bool = live>=0 and s.north_left==0
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
@@ -849,8 +851,9 @@ func overlay(h):
 	if detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
 		draw_lift_choice(h,i)
 	else:
-		h.label(321,731,hint if hint_age>0 and held<0 else goal,21,h.GOLD,true,710)
-		h.label(321,756,help,16,h.FAINT,false,710)
+		var warning := recovery!=N.Shift.NONE
+		h.label(321,731,hint if hint_age>0 and held<0 and not warning else goal,21,h.GOLD,true,710)
+		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
 # Only the open tower needs forecasts. Refresh the motor estimate at

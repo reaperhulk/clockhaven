@@ -17,7 +17,12 @@ func context(s) -> String:
 		var site: int = s.north_site
 		var stage: String = s.North.NAMES[site]+" "+s.North.STAGES[s.north[site]]
 		if s.north_left<=0: return "Saving for "+stage
-		return ("Building " if s.couplings[4] else "Disconnected ")+stage
+		if not s.couplings[4]: return "Disconnected "+stage
+		if s.North.stalled(s):
+			var main := "Speed" if s.drive else "Torque"
+			var local := "Reduction" if s.couplings[4]==1 else "Overdrive"
+			return "Stalled %s (%s + %s)" % [stage,main,local]
+		return "Building "+stage
 	var order: int = s.planned_job()
 	if order>=0: parts.append("Saving for "+task(s,order))
 	if not s.jobs.is_empty():

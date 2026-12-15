@@ -117,6 +117,7 @@ func check_alignment():
 	assert(absf(s.north_left-offline.north_left)<1e-7)
 
 func _initialize():
+	check_restarts()
 	check_alignment()
 	check_previews()
 	check_workshops()
@@ -190,3 +191,49 @@ func check_previews():
 		s.north[i] = 3
 	assert(stalls>0 and stalls<tested)
 	print("Gear previews | ",tested," equilibria | ",stalls," stalls")
+
+# Take the eastern route before installing any of the western presses.
+# The Vault needs both shifts in Speed + Overdrive. Test every earlier
+# cam too, including equality at the torque limit and spring expiry.
+func check_restarts():
+	var s := State.new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.brass = 10000000
+	var counts := [0,0,0,0]
+	var gaps = preload("res://playtest_gaps.gd").new()
+	for i in [0,2,4,8,6,1,3,7,5,9]:
+		for stage in 3:
+			assert(N.start(s,i))
+			for fraction in [0.75,0.25]:
+				s.north_left = N.work(s,i)*fraction
+				for fast in [false,true]:
+					s.drive = fast
+					for slot in [1,2]:
+						s.couplings[4] = slot
+						var plan := N.recovery(s)
+						counts[plan] += 1
+						var stopped := plan!=N.Shift.NONE
+						assert(stopped==(s.steady_speed(fast)==0))
+						assert(gaps.context(s).begins_with("Stalled")==stopped)
+						var trial = s.simulation_copy()
+						if plan==N.Shift.BOTH:
+							assert(trial.steady_speed(false)==0)
+							assert(N.forecast(trial,1).y==0)
+							assert(N.advice(trial).ends_with("X for Torque, then 1 for Reduction"))
+							trial.shift(false)
+							assert(N.recovery(trial)==N.Shift.REDUCTION)
+						if plan in [N.Shift.BOTH,N.Shift.REDUCTION]: trial.couplings[4] = 1
+						if plan in [N.Shift.BOTH,N.Shift.TORQUE]: trial.shift(false)
+						trial.advance(0.5)
+						assert(trial.north_left<s.north_left and N.recovery(trial)==N.Shift.NONE)
+						trial = s.simulation_copy()
+						trial.reserve = trial.CAPACITY
+						assert(N.recovery(trial)==plan)
+						assert(N.stalled(trial)==(trial.steady_speed(fast)==0))
+			s.north[i] += 1
+			s.north_site = -1
+			s.north_left = 0
+	assert(counts.min()>0)
+	print("Northern recovery | no change, reduction, torque, both ",counts)

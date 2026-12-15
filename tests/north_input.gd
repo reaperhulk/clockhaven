@@ -496,9 +496,12 @@ func run():
 				assert(s.shafts[4]==angle and s.north_left>0)
 				assert(game.streets.progress[6]==light)
 				assert(map.restoration.travel==shade)
+				assert(N.advice(s)=="Stalled   •   1 for Reduction")
 				await capture("stall")
-				key(KEY_X)
 				key(KEY_1)
+				game._process(0.25)
+				assert(s.shafts[4]>angle and N.advice(s).is_empty())
+				key(KEY_X)
 			if i==5 and j==0:
 				key(KEY_A)
 				assert(s.governor)

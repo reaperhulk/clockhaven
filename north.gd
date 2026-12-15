@@ -137,6 +137,32 @@ static func forecast(s, slot: int) -> Vector2:
 	var speed: float = drive*r*g/(motor/s.FREE_SPEED+drag*r*r)
 	return Vector2(capacity,speed*60/TAU)
 
+# Northern lifts own the motor exclusively. The temporary spring can
+# keep a marginal gear moving, so recommend ratios that hold without it.
+enum Shift { NONE, REDUCTION, TORQUE, BOTH }
+
+static func recovery(s) -> Shift:
+	if s.north_left<=0: return Shift.NONE
+	var slot: int = s.couplings[4]
+	var motor: float = s.stall_torque()
+	var load := force(s,s.north_site)
+	if slot and motor>load*s.ratio(s.drive)*s.gearing(slot): return Shift.NONE
+	if slot!=1 and motor>load*s.ratio(s.drive)*s.gearing(1): return Shift.REDUCTION
+	if slot and s.drive and motor>load*s.ratio(false)*s.gearing(slot): return Shift.TORQUE
+	return Shift.BOTH
+
+static func stalled(s) -> bool:
+	return s.north_left>0 and s.speed<0.001 and s.gravity()*s.ratio(s.drive)>=s.motor_torque()
+
+static func advice(s) -> String:
+	var shift := recovery(s)
+	if shift==Shift.NONE: return ""
+	var action: String = ["","1 for Reduction","X for Torque","X for Torque, then 1 for Reduction"][shift]
+	if not s.couplings[4]: return "Disconnected   •   "+action
+	if stalled(s): return "Stalled   •   "+action
+	if s.steady_speed(s.drive)>0: return "On spring boost   •   "+action+" for steady power"
+	return "Slowing to a stop   •   "+action
+
 # Select the faster steady shaft at a cam stop, using sustained motor
 # torque. A passing spring boost should not leave a lift stalled later.
 # Each bank unlocks one direction. Manual changes last to the next cam.
