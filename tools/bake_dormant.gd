@@ -5,6 +5,10 @@ func _initialize():
 
 func run():
 	const Library = preload("res://wheel_library.gd")
+	const NightSky = preload("res://sky.gd")
+	if ResourceSaver.save(NightSky.generate(),NightSky.CACHE,ResourceSaver.FLAG_COMPRESS)!=OK:
+		quit(1)
+		return
 	Library.mode = Library.Mode.RECORD
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true

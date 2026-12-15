@@ -49,3 +49,9 @@ The optional Apple silicon release benchmark also runs `tools/native_assets.py` 
 When the game starts close to the bench, Godot requests the frozen skyline on a worker. The main thread prepares the hidden northern mechanisms one piece per frame. Opening the map early finishes the remaining work synchronously, so a player never sees partially registered gears. This brings forward the memory cost of the northern scene. An immediate map jump can still incur the full setup cost.
 
 Run `godot --headless -s tests/skyline_load.gd` after baking. It reports peak time spent on a preparation step and measures map entry before, during and after preparation. It verifies all 50 hub and idler transforms against a direct jump. The normal asset comparison disables preparation to keep the cost of building the districts in the same measurement across runs.
+
+## Night sky
+
+The same build step that bakes the city writes `night_sky.res`. This stores one 4096 × 96 single-channel aurora period and an indexed mesh for 440 stars. Time, twilight and the second polar ribbon remain live. A checkout without the asset uses the same generator at launch. The packaged smoke test checks that Godot loaded the resource.
+
+On Linux with Godot 4.6.3, six alternating measurements gave median times of 88.9 ms to generate the two resources and 1.43 ms to load them with resource reuse disabled. These timings cover CPU preparation with a warm file cache and exclude the texture upload. The compressed file takes 264 KiB. The lighting test checks the star mesh counts, compares the rendered result to the generator, and tests motion across the aurora wrap.

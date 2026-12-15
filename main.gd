@@ -139,6 +139,8 @@ func _ready():
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 48
 	camera.add_child(backdrop)
+	if "--verify-castings" in OS.get_cmdline_user_args() and not backdrop.baked:
+		push_error("Missing baked night sky")
 	# Start at the restored light level. Later unlocks still fade in.
 	update_sky(INF)
 	for i in 6:

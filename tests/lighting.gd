@@ -69,6 +69,22 @@ func check_sky():
 	sky.set_twilight(1)
 	assert(sky.stars.visible)
 	var stars := await sky_frame(0)
+	# Compare the shipped sky against its source with the clock held still.
+	# A checkout without the bake still exercises the procedural path.
+	if ResourceLoader.exists(sky.CACHE):
+		assert(sky.baked)
+		var field: ArrayMesh = sky.stars.mesh
+		assert(field.surface_get_array_len(0)==440*4)
+		assert(field.surface_get_array_index_len(0)==440*6)
+		var texture: Texture2D = sky.sky.get_shader_parameter("curtains")
+		var source = sky.generate()
+		sky.sky.set_shader_parameter("curtains",ImageTexture.create_from_image(source.get_meta("curtains")))
+		sky.stars.mesh = source.get_meta("stars")
+		var generated := await sky_frame(0)
+		assert(stars.get_data()==generated.get_data())
+		sky.stars.mesh = field
+		sky.sky.set_shader_parameter("curtains",texture)
+		print("PASS: baked aurora and indexed stars match generated sky")
 	sky.stars.hide()
 	var base := await sky_frame(0)
 	var sparkle := base.compute_image_metrics(stars,false)
