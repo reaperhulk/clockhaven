@@ -2188,6 +2188,31 @@ func pair_target(hub: Vector2) -> Vector2:
 	var inset := clampf(350/zoom+10,38,120)
 	return hub.clamp(Vector2(inset,106+inset),Vector2(1280-inset,704-inset))
 
+func preview_clutch(delta: float):
+	if region and (releasing or spare_pair): follow_pair(delta)
+	if releasing: return
+	var line = island.districts.lines[connected_drag]
+	var origin := start+pair_shift
+	if spare_pair:
+		var hub := screen_point(line.origin if region else line.origin+Vector3.UP*line.GRIP_Y)
+		line.approach(spare_pair,1.0-pointer.distance_to(hub)/maxf(origin.distance_to(hub),1.0))
+		return
+	# Either wheel is a valid destination. Prefer an actual drop target
+	# over a shorter projected stroke on the other fork.
+	var target := port_at(pointer) if region else map_drop(pointer)
+	var slot := 0
+	var pull := 0.0
+	for j in 2:
+		if target and target!=j+1: continue
+		var first := screen_point(line.wheels[j][0].global_position)
+		var last := screen_point(line.wheels[j][1].global_position)
+		var tip := Geometry2D.get_closest_point_to_segment(pointer,first,last)
+		var reach := 1.0-pointer.distance_to(tip)/maxf(origin.distance_to(tip),1.0)
+		if reach>pull:
+			slot = j+1
+			pull = reach
+	if slot: line.approach(slot,pull)
+
 # A pair can still be picked up when the bridge hub is under a HUD bar.
 # Nudge only after a deliberate pull toward that edge. Keep the grip
 # tethered to its casting as the camera moves under the pointer.
@@ -2512,6 +2537,8 @@ func _process(delta):
 	if funded:
 		if planned<4: island.populate(state,planned)
 		elif state.jobs.has(planned): island.sync_sections(state)
+	# Pose the sliding faces before the overview copies their transforms.
+	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
 	streets.sync(state,island.districts)
 	# Leave the northern streets in place when backing out of the map.
@@ -2537,12 +2564,6 @@ func _process(delta):
 		play_sound(FINISH)
 		hud.notify("Northreach   •   Lift complete   [K]")
 		save()
-	if connected_drag and region and (releasing or spare_pair): follow_pair(delta)
-	if connected_drag and spare_pair:
-		var line = island.districts.lines[connected_drag]
-		var hub := screen_point(line.origin)
-		var span := maxf((start+pair_shift).distance_to(hub),1.0)
-		line.approach(spare_pair,1.0-pointer.distance_to(hub)/span)
 	if placing and not state.starting():
 		var site := mount_at(pointer)
 		if site!=3: carry_gear(site,pointer,delta)

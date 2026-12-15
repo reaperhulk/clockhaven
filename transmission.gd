@@ -18,6 +18,7 @@ const FACE := 0.39
 var tie: Node3D
 var arms: Array[Node3D] = []
 var feet: Array[Vector3] = []
+var preview := Vector2.ZERO
 var shafts: Array[Node3D] = []
 var sleeves: Array[Node3D] = []
 var wheels := []
@@ -364,12 +365,7 @@ func extend(angle: float):
 # The hand can take up the play in an open clutch. Only a committed
 # coupling may bring the faces together or drive the output wheel.
 func approach(slot: int, fraction: float):
-	var plate: Node3D = shafts[slot-1]
-	if plate.position.z<0:
-		plate.position.z = lerpf(-GAP,-0.035,clampf(fraction,0,1))
-	var slide: Node3D = plates[slot-1]
-	if slide.position.z<RETURN_FACE-RETURN_START:
-		slide.position.z = RETURN_FACE-RETURN_START-lerpf(RETURN_GAP,0.018,clampf(fraction,0,1))
+	preview[slot-1] = clampf(fraction,0,1)
 
 func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling := false):
 	for j in 2:
@@ -378,7 +374,7 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float, roll
 		wheels[j][1].rotation.y = fmod(wheels[j][2]-theta,TAU)
 		returns[j].rotation.z = fmod(-theta,TAU)
 		drums[j].rotation.z = fmod(-drum,TAU)
-		plates[j].position.z = RETURN_FACE-RETURN_START-(0.0 if output==j+1 else RETURN_GAP)
+		plates[j].position.z = RETURN_FACE-RETURN_START-(0.0 if output==j+1 else lerpf(RETURN_GAP,0.018,preview[j]))
 		var pin := positioners[j]
 		pin.visible = output==j+1
 		if pin.visible:
@@ -389,4 +385,5 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float, roll
 			if pin.mesh!=casting: pin.mesh = casting
 		sleeves[j].rotation.z = wheels[j][0].rotation.y
 		shafts[j].rotation.z = fmod(angle,TAU)
-		shafts[j].position.z = 0.0 if input==j+1 else -GAP
+		shafts[j].position.z = 0.0 if input==j+1 else -lerpf(GAP,0.035,preview[j])
+	preview = Vector2.ZERO

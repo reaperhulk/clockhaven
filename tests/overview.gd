@@ -62,10 +62,27 @@ func check_map_drag(id: int, line):
 			assert(game.connected_drag==id and game.spare_pair==(slot if k==0 else 0))
 			move(b)
 			assert(game.map_drop(b)==slot)
+			game._process(0)
+			assert(is_equal_approx(line.shafts[slot-1].position.z,-0.035))
+			assert(is_equal_approx(line.shafts[2-slot].position.z,-line.GAP))
+			var gap: float = line.drums[slot-1].global_position.distance_to(line.plates[slot-1].global_position)
+			assert(absf(gap-(0.0 if s.output_slot(id)==slot else 0.018))<0.00001)
+			var map = game.island.districts
+			if map.batched_stage and DisplayServer.get_name()!="headless":
+				var checked := 0
+				for batch in map.bridge_batches:
+					for n in batch.live.size():
+						var part = batch.live[n]
+						if line.shafts[slot-1].is_ancestor_of(part) or line.plates[slot-1].is_ancestor_of(part):
+							assert(batch.multimesh.get_instance_transform(n).is_equal_approx(part.global_transform))
+							checked += 1
+				assert(checked>0)
 			if id==1 or id==5: await capture("preview-%d-%d-%d"%[id,slot,k])
 			assert(s.progress(id+3)==held and not s.couplings[id-1])
 			move(off)
 			button(off,false)
+			game._process(0)
+			assert(is_equal_approx(line.shafts[slot-1].position.z,-line.GAP))
 			assert(not s.couplings[id-1] and not game.connected_drag)
 			button(a,true)
 			move(b)

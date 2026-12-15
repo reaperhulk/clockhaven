@@ -431,6 +431,29 @@ func check_crossing():
 	game.abort_drag()
 	game.free()
 
+func check_hub_pull(line, hub: Vector2):
+	for j in 2:
+		for k in 2:
+			var tip: Vector2 = game.screen_point(line.wheels[j][k].global_position)
+			button(hub,true)
+			assert(game.connected_drag==game.region and not game.spare_pair)
+			var angle: float = line.wheels[j][0].rotation.y
+			var gaps := []
+			for i in 33:
+				move(hub.lerp(tip,1.0-absf(i-16)/16))
+				game._process(0)
+				var gap: float = -line.shafts[j].position.z
+				var back: float = line.drums[j].global_position.distance_to(line.plates[j].global_position)
+				assert(gap>0 and back>0 and line.wheels[j][0].rotation.y==angle)
+				assert(is_equal_approx(line.shafts[1-j].position.z,-line.GAP))
+				if i>0 and i<=16: assert(gap<=gaps.back()+0.00001)
+				if i==16: assert(is_equal_approx(gap,0.035) and absf(back-0.018)<0.00001)
+				if i>16: assert(is_equal_approx(gap,gaps[32-i]))
+				gaps.append(gap)
+			game.abort_drag()
+			button(hub,false)
+			assert(not game.state.jobs.has(game.region+3))
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
 	await check_crossing()
@@ -467,6 +490,7 @@ func run():
 		var right: Vector2 = game.screen_point(line.ports[1])
 		var funds: float = s.brass
 		assert(game.hud.world_hit(left)=="pair" and game.hud.world_hit(right)=="pair")
+		check_hub_pull(line,hub)
 		button(left,true)
 		assert(game.spare_pair==1)
 		button(left,false)
