@@ -327,6 +327,9 @@ static func mast_height(i: int) -> float:
 	return 3.81+i*0.52-BASKET_DROP*0.55
 const PIER := 2.26
 const QUAY_RADIUS := 1.75
+const RAIL_FACE := 0.161
+const RAIL_ARM := 2.43
+const RAIL_OFFSET := 0.25
 
 # A single skin shares the edges of each fabric panel and brass rib.
 # Stop at the necks so every quad has area and all four lines meet silk.
@@ -429,11 +432,18 @@ func harbor(map,dock):
 	var track = map.operation(fleet,0,UP*0.085,Vector3(1,0,1),0,0.2)
 	var rail := Metal.new(true)
 	rail.ring(2.36,2.50,0.032,0.064,c.BRASS,72)
-	rail.ring(2.40,2.46,0.070,0.012,c.INK,72)
+	# The lower inlays are now covered. Carry the grips to the exposed
+	# face and offset them a quarter sector to clear the three mast feet.
+	var stride := 72/Dock.QUAY_KEYS
+	var first := roundi(stride*RAIL_OFFSET)-1
+	for j in 72:
+		var pigment: Color = Color("62fafa") if posmod(j-first,stride)<2 else c.INK
+		rail.strip(rail.radial(TAU*j/72,2.46),rail.radial(TAU*(j+1)/72,2.46),
+			2.40,RAIL_FACE-Dock.QUAY_FACE-0.006,0.012,pigment)
 	rail.attach(track,c.metal)
 	for i in 3:
-		var pos = c.ring_point(TAU*i/3,2.43,0.161)
-		var span := mast_height(i)-0.161
+		var pos = c.ring_point(TAU*i/3,RAIL_ARM,RAIL_FACE)
+		var span := mast_height(i)-RAIL_FACE
 		var rod = map.operation(fleet,0,pos,Vector3(1,0,1),0.2+i*0.08,0.84+i*0.08)
 		# Bake the rigid rod and collars around the center of the handle.
 		var grip = c.group(rod,UP*(span-GRIP_DROP))
@@ -446,7 +456,7 @@ func harbor(map,dock):
 		c.drum(grip,top-UP*0.385,0.11,0.05,PLUM,0.15,12)
 		c.drum(grip,top-UP*0.425,0.062,0.03,GOLD,0.11,12)
 		Batch.bake_upright(grip)
-		var berth = map.operation(fleet,1,pos+UP*span,Vector3.ZERO,i*0.28,0.44+i*0.28)
+		var berth = map.operation(fleet,1,pos+UP*span,Vector3.ZERO,i*State.INFLATE_STEP,State.INFLATE_SPAN+i*State.INFLATE_STEP)
 		moored(map,berth,PLUM if i%2 else BLUE,0.55)
 
 # A flush compass rose shares its vertices with the surrounding enamel.

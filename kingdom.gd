@@ -226,6 +226,11 @@ const SPIRE_STOP := 0.45
 const CAGE_SEATED := 0.75
 const CAGE_STOP := 0.90
 const TOW_STOP := 0.60
+# The dock can be back-driven again between the first two full baskets.
+const INFLATE_SPAN := 0.44
+const INFLATE_STEP := (1.0-INFLATE_SPAN)/2
+const RAIL_START := TOW_START+(1-TOW_START)*INFLATE_SPAN
+const RAIL_STOP := RAIL_START+(1-TOW_START)*INFLATE_STEP
 const VIADUCT_START := HAND_LIMIT
 const VIADUCT_SEAT := 0.40
 const VIADUCT_STOP := 0.60
@@ -346,7 +351,7 @@ func dial_ratio(region: int) -> float:
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func quay_drive(region: int) -> bool:
-	return region==4 and (order==4 or (projects[3]<3 and jobs.has(7)))
+	return region==4 and (order==4 or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
 
 func dial_remaining(region := 2) -> float:
 	if region==1 and projects[0]==1: return 0
@@ -385,9 +390,11 @@ func dial_remaining(region := 2) -> float:
 		return maxf(0,jobs[6].left-jobs[6].angle*(1.0-TOWER_STOP))
 	if region==4:
 		if quay_drive(region):
+			if projects[3]==3:
+				return maxf(0,jobs[7].left-jobs[7].angle*(1.0-RAIL_STOP))
 			if progress(7)<QUAY_START-1e-8: return 0
 			return maxf(0,jobs[7].left-jobs[7].angle*(1.0-QUAY_STOP))
-		if projects[3]!=3 or phase_index(7)!=1: return 0
+		if not jobs.has(7) or projects[3]!=3 or phase_index(7)!=1: return 0
 		return maxf(0,jobs[7].left-jobs[7].angle*(1.0-TOW_STOP))
 	if region not in [2,5]: return 0
 	if projects[region-1]!=2 and not (region==5 and projects[4]==1): return 0

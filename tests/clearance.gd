@@ -813,6 +813,32 @@ func check_carrier(map):
 				assert(span.y<envelope.x or span.x>envelope.y,str("Tow carrier interference ",part.get_path(),poly))
 	print("Tow carrier | ",sections.size()," swept sections from dock gear to balloon rail")
 
+# All six handles must land on exposed enamel. Find the actual colored
+# edges in the mesh rather than comparing two copies of the HUD formula.
+func check_rail(fleet, motion):
+	const State = preload("res://kingdom.gd")
+	var track: Node3D = fleet.get_child(0)
+	var model: MeshInstance3D = track.get_child(0)
+	var arrays := model.mesh.surface_get_arrays(0)
+	var edges := PackedVector3Array()
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var tint: Color = arrays[Mesh.ARRAY_COLOR][i]
+		if tint.g<0.96 or tint.r>0.41: continue
+		var p: Vector3 = track.transform*model.transform*arrays[Mesh.ARRAY_VERTEX][i]
+		if absf(p.y-0.161)<0.0001: edges.append(p)
+	for i in 6:
+		for radius in [2.40,2.46]:
+			var p: Vector3 = Vector3.BACK.rotated(Vector3.UP,(i+0.25)*TAU/6)*radius+Vector3.UP*0.161
+			var found := false
+			for edge in edges:
+				if edge.distance_to(p)<0.0001: found = true
+			assert(found,"Rail marker misses its inlay")
+	for i in 2:
+		motion.sample([State.RAIL_START,State.RAIL_STOP][i])
+		assert(fleet.get_child(2+i*2).scale.is_equal_approx(Vector3.ONE))
+		assert(fleet.get_child(4+i*2).scale.y<0.99)
+	motion.sample(1.0)
+
 func check_harbor(map):
 	var layers: Array = map.lifts[4]
 	for layer in layers: layer[1].sample(1.0)
@@ -823,6 +849,7 @@ func check_harbor(map):
 			assert(Vector2(v.x,1.75+v.z).length()<2.33)
 	var fixed = layers[2][0]
 	var fleet = layers[3][0]
+	check_rail(fleet,layers[3][1])
 	var anchors := {}
 	for i in 4:
 		var berth: Node3D = fixed.get_child(i)

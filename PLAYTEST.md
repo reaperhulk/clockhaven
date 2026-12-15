@@ -1,4 +1,4 @@
-# Clockhaven 0.13.44 playtest
+# Clockhaven 0.13.45 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -105,6 +105,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 **District drives.** Before the first Sunwheel lift reaches 25%, press **0** to disconnect. Orbit low and find the copper pinion below the platform. Turn the construction rim clockwise. Which parts move? Reconnect the motor and compare the larger ring under Tideforge later.
 
 **Roof drives.** At 25% of the Windmill or Orrery lift, face the copper shaft at the front of the district. Try pulling its small gear counterclockwise, reverse a little, then let go. Can you tell which part the motor picks up again? Compare the effort with turning the large teal ring clockwise. Which would you reach for first?
+
+**Launch the Trade fleet.** Keep Reduction engaged. Tow the teal mast until the grip releases and watch the first balloon. Where do you reach next? Does the change from mast to rail feel natural?
 
 **Cloudspire winch.** Plan the docks before you can afford them. Turn the rim to 25%. Can you tell when the teal grip becomes usable, and whether turning it spends brass? After the motor starts, turn the outside rim partway, stop, then let go. Can you tell which parts pause under your hand and which keep running?
 

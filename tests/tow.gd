@@ -9,7 +9,7 @@ var face: Node3D
 
 func sample(p: Vector2, held: bool):
 	game._process(1.0/24)
-	if game.dial_ready():
+	if game.dial_ready() and not game.state.quay_drive(4):
 		var s = game.state
 		var mark: Vector2 = game.screen_point(face.global_position)
 		assert(mark.distance_to(game.dial_mark())<0.01)
@@ -43,6 +43,41 @@ func check_pickup(s):
 	game.pitch = pitch
 	game.update_camera()
 	assert(s.couplings[3]==1)
+
+func launch(s, map):
+	# Keep the original grip down through the gap. The next handle must
+	# wait for a fresh press, even when the player is still dragging.
+	assert(not game.turning_dial)
+	for j in 100:
+		if game.dial_ready(): break
+		await sample(target,true)
+		move(target)
+		assert(not game.turning_dial and s.couplings[3]==2)
+	button(target,false)
+	assert(s.quay_drive(4) and game.dial_ready())
+	var gear: Node3D = map.drives[4].rim
+	var index: int = game.quay_key()
+	var local := Vector3.BACK.rotated(Vector3.UP,(index+0.25)*TAU/6)*2.43+Vector3.UP*(0.161-gear.position.y)
+	var finish: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
+	var p: Vector2 = game.dial_mark()
+	assert(game.hud.target(p)=="rim")
+	button(p,true)
+	assert(game.turning_dial and s.couplings[3]==0)
+	var start: float = s.shafts[3]
+	for j in 75:
+		await sample(p,true)
+		assert(game.quay_key()==index)
+		assert(game.screen_point(gear.to_global(local)).distance_to(game.dial_mark())<0.01)
+		assert(finish.distance_to(game.dial_mark(s.dial_remaining(4)/6))<0.01)
+		p = game.dial_mark(minf(s.dial_remaining(4),0.125)/6)
+		move(p)
+		if not game.dial_ready(): break
+		assert(absf(s.shafts[3]-start-0.125*(j+1))<0.0001)
+	assert(is_equal_approx(s.progress(7),0.818))
+	assert(p.distance_to(finish)<0.01 and not game.turning_dial and s.couplings[3]==2)
+	button(p,false)
+	for j in 12: await sample(p,false)
+	assert(s.progress(7)>s.RAIL_STOP and not game.dial_ready())
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -119,9 +154,7 @@ func run():
 	assert(s.phase_index(7)==1 and s.jobs[7].drag==2)
 	assert(s.couplings[3]==2 and is_equal_approx(s.progress(7),0.6))
 	assert(game.dial_mark().distance_to(target)<0.01)
-	button(p,false)
-	for i in 24: await sample(p,false)
-	assert(not game.turning_dial and s.progress(7)>0.6)
+	await launch(s,map)
 	# On completion the already painted rods join the finished fleet.
 	var fleet = map.lifts[4][3][0]
 	var paint = preload("res://batch.gd").painted

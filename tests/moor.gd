@@ -97,6 +97,8 @@ func planned_rail(hz: int):
 		var rail: Node3D = game.island.districts.drives[4].rim
 		var key: int = game.quay_key()
 		var local := Vector3.BACK.rotated(Vector3.UP,key*TAU/6)*2.435+Vector3.UP*(0.085-rail.position.y)
+		if step==3:
+			local = Vector3.BACK.rotated(Vector3.UP,(key+0.25)*TAU/6)*2.43+Vector3.UP*(0.161-rail.position.y)
 		var target: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
 		var start: float = s.shafts[3]
 		var fork: float = s.turns[3][slot-1]
@@ -131,6 +133,7 @@ func planned_rail(hz: int):
 			assert(is_equal_approx(s.progress(7),stop))
 			assert(is_equal_approx(s.shafts[3]-start,(s.turns[3][slot-1]-fork)*s.gearing(slot)))
 			s.cancel_order()
+			assert(not game.dial_ready() and s.turn_dial(1.0,4)==0)
 			assert(s.stage(4,slot) and is_equal_approx(s.progress(7),stop))
 			s.brass = price
 			var paid = s.simulation_copy()

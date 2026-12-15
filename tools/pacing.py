@@ -61,8 +61,7 @@ for job in tracked:
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
     if job in quay:
-        # The fleet leaves the last 40% to the motor with the gear held.
-        assert max(row[6] for row in samples) <= (15.5 if job == "Trade fleet" else 10)
+        assert max(row[6] for row in samples) <= 10
     elif job != "Eternal sun":
         assert max(row[6] for row in samples) <= 15
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")

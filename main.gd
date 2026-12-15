@@ -304,15 +304,20 @@ func dial_scale_at(travel: float) -> float:
 
 # Pick the inlay or mast passing nearest the camera at mid-stroke.
 # The shaft angle at the stop stays constant through pauses and shifts.
+func quay_offset() -> float:
+	return Outer.RAIL_OFFSET if state.projects[3]==3 else 0.0
+
 func quay_key() -> int:
 	var final_angle: float = state.shafts[3]+state.dial_remaining(4)
 	var half: float
 	if state.order==4:
 		half = state.hand_stop(4)/state.HAND_LIMIT*(state.tooling_stop(4)-state.HAND_LIMIT)*0.5
+	elif state.projects[3]==3:
+		half = state.jobs[7].angle*(state.RAIL_STOP-state.RAIL_START)*0.5
 	else:
 		half = state.jobs[7].angle*(state.QUAY_STOP-state.QUAY_START)*0.5
 	var sector := TAU/Outer.Dock.QUAY_KEYS
-	return posmod(roundi((yaw+(final_angle-half)*state.dial_ratio(4))/sector),Outer.Dock.QUAY_KEYS)
+	return posmod(roundi((yaw+(final_angle-half)*state.dial_ratio(4))/sector-quay_offset()),Outer.Dock.QUAY_KEYS)
 
 func tow_mast() -> int:
 	if not state.jobs.has(7): return 0
@@ -340,7 +345,7 @@ func dial_height(travel := 0.0) -> float:
 	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
-	if state.quay_drive(region): return Outer.Dock.QUAY_FACE
+	if state.quay_drive(region): return Outer.RAIL_FACE if state.projects[3]==3 else Outer.Dock.QUAY_FACE
 	if region==4: return island.districts.outer.mast_height(tow_mast())-island.districts.outer.GRIP_DROP
 	return 1.535+0.325*dial_scale_at(travel) if region==5 else Districts.DOME_GRIP.y
 
@@ -400,8 +405,8 @@ func dial_arm(travel := 0.0) -> float:
 	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
 	if region==1: return Districts.WINDLASS_ARM
-	if state.quay_drive(region): return Outer.Dock.QUAY_ARM
-	if region==4: return 2.43
+	if state.quay_drive(region): return Outer.RAIL_ARM if state.projects[3]==3 else Outer.Dock.QUAY_ARM
+	if region==4: return Outer.RAIL_ARM
 	# The folded corners of the 0.16-wide index lie on a 1.93 radius.
 	return lerpf(1.9283,1.91,dial_scale_at(travel)) if region==5 else Districts.DOME_GRIP.z
 
@@ -414,7 +419,7 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
 	if region==1 and not state.socket_drive(region): angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
-	if state.quay_drive(region): angle+=quay_key()*TAU/Outer.Dock.QUAY_KEYS
+	if state.quay_drive(region): angle+=(quay_key()+quay_offset())*TAU/Outer.Dock.QUAY_KEYS
 	elif region==4: angle+=tow_mast()*TAU/3
 	var arm := Vector3.BACK.rotated(Vector3.UP,angle)*dial_arm(travel)
 	return screen_point(island.districts.docks[region].to_global(dial_axis(travel,row)+arm))
@@ -755,7 +760,7 @@ func advance_rim(p: Vector2, delta: float):
 			play_sound(LATCH)
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
-		if not ready and (priming or pulling_sail or (turning_dial and indexed_drive())):
+		if not ready and (priming or pulling_sail or (turning_dial and (indexed_drive() or region==4))):
 			moved = true
 			abort_drag()
 			save()

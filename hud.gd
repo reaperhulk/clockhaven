@@ -1701,6 +1701,9 @@ func world():
 			if game.camera.basis.z.z<0: help = "Orbit to the front to reach the copper gear"
 			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
 			elif game.turning_pinion: help = "Three turns of copper drive one turn of the "+("collar" if game.region==1 else "roof")
+		if game.region==4 and s.projects[3]==3 and s.jobs.has(7) and s.couplings[3] and not game.connected_drag:
+			if s.progress(7)>=s.RAIL_STOP-1e-8: help = "Motor launching the last balloon"
+			elif s.progress(7)>=s.TOW_STOP-1e-8 and not game.dial_ready(): help = "First balloon filling   •   Watch for the teal rail"
 		if game.dial_ready() and not game.connected_drag:
 			var drive := "Clock"
 			var action := "Turn the teal roof"
@@ -1732,6 +1735,7 @@ func world():
 				action = "Turn the rail"
 				mark = "teal grip"
 				help = "Turn the teal grip clockwise   •   Motor resumes at 75%"
+				if s.projects[3]==3: help = "Turn the teal rail clockwise to launch the second balloon"
 				if s.order==4:
 					help = "Turn the teal grip clockwise to %d%% while saving" % roundi(s.tooling_stop(4)*100)
 			elif game.region==4:
