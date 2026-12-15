@@ -420,7 +420,7 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 		# not summon labels. Follow the pointer all the way to either end.
 		var nearest := Geometry2D.get_closest_point_to_segment(mouse,source,rect.get_center())
 		if mouse.distance_to(nearest)>w*0.5 and not rect.grow(4).has_point(mouse): return
-	if lift or (id is String and id=="cancel_plan" and game.band_ready()):
+	if lift or (id is String and id=="cancel_plan" and (game.band_ready() or game.state.workshop_order==3)):
 		# A short pointer leaves the raised parts and moving hands exposed.
 		p = stem.move_toward(p,18)
 	var color := GOLD if ready else FAINT
@@ -1728,7 +1728,7 @@ func roof_button():
 
 func update_workshop_times(s, id: int):
 	var planned: bool = s.workshop_order==id
-	var target: int = s.workshop_grip_price(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
+	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
 	var slots: int = s.wind_slots()
 	var key := [id,planned,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
@@ -1760,9 +1760,10 @@ func mark_selector() -> bool:
 
 func workshop_wait(s, id: int, draw_guide := false) -> String:
 	update_workshop_times(s,id)
-	var target: int = s.workshop_grip_price(id)
+	var target: int = s.next_workshop_grip(id)
 	var waiting: bool = s.brass<target
 	var part := ("Gold wheel" if s.has_follower(id) else "Outer ring") if waiting else "Power"
+	if waiting and id==3 and target==s.yoke_price(): part = "Blue handle"
 	var eta: float = grip_wait if waiting else workshop_rows[0].x
 	var next := part+" in "+duration_text(maxf(0.1,eta)) if is_finite(eta) else "Drive stalled"
 	var best := best_workshop_action
@@ -1962,6 +1963,11 @@ func world():
 				var center: Vector2 = game.screen_point(game.socket_face(grip))
 				var extent := Vector2(1,game.view_sine)*maxf(28,655/game.zoom)+Vector2.ONE*8
 				socket_area = Rect2(center-extent,extent*2)
+			# Reserve the entire pull even while the handle is waiting
+			# for funding. A player can resume anywhere along this path.
+			if s.workshop_order==3 or s.raising_bell():
+				var path := Rect2(game.yoke_point(0),Vector2.ZERO).expand(game.yoke_point(1)).grow(24)
+				socket_area = socket_area.merge(path) if socket_area.has_area() else path
 			reserve_controls()
 			for i in 4:
 				if s.starting(): continue
@@ -1987,7 +1993,8 @@ func world():
 						h = 0.6
 					if i==3: h = game.island.BELL_SEAT+0.6
 					if i==s.workshop_order:
-						pin(pos+Vector3.UP*h,"Planned  ·  Cancel","cancel_plan",true,Vector2.ZERO,0,i==2 and s.levels[2]>0)
+						var title := "Bell  ·  Cancel" if i==3 else "Planned  ·  Cancel"
+						pin(pos+Vector3.UP*h,title,"cancel_plan",true,Vector2.ZERO,0,i==3 or (i==2 and s.levels[2]>0))
 						if s.can_seat(i): socket_guide(s,i)
 					else:
 						var occupied: bool = live>=0 or s.workshop_order>=0
@@ -2097,9 +2104,10 @@ func world():
 		elif hand>0 and not game.region and not game.inspecting:
 			help = "%.1f%% by hand   •   %s" % [100*hand,tip]
 		if id==3 and not game.region and not game.inspecting:
-			if game.band_ready(): help = "Turn the outer ring clockwise to raise the base to 40%"
+			if game.band_ready() and s.cap_ready(): help = "Turn the outer ring clockwise to raise the roof to 76%"
+			elif game.band_ready(): help = "Turn the outer ring clockwise to raise the base to 40%"
 			elif s.progress(3)<0.4: help = "At 40%   •   Pull the blue handle up to raise the belfry"
-			elif game.can_haul(): help = "Drag the blue handle up   •   The shaft takes over at 58%"
+			elif game.can_haul(): help = "Pull the blue handle up to 58%   •   Then turn the ring"
 			else: help = "Belfry seated   •   The shaft raises the roof"
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
@@ -2109,7 +2117,9 @@ func world():
 		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
 		help = "Starts when funded   •   0 to cancel"
 		if id==3 and s.seated[3]>=s.seat_limit(3):
-			if game.band_ready(): help = "Lift %d%%   •   Turn the outer ring clockwise to 40%%" % hand_percent(id)
+			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
+			if game.band_ready(): help = "Turn the outer ring clockwise to 40%"
+			elif game.can_haul(): help = "Pull the blue handle up to 50% while saving"
 			else: help = workshop_wait(s,id,true)
 		elif s.can_seat(id):
 			var part: String = ["spindle","shaft","shaft","crown"][id]
@@ -2130,9 +2140,12 @@ func world():
 			help = workshop_wait(s,id,true)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-		if (s.has_follower(id) and hand_percent(id)<32) or (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
+		if id==3:
+			var target: int = s.next_workshop_grip(id)
+			if target: draw_rect(Rect2(435+390.0*target/s.cost(id),766,4,9),MINT)
+		elif (s.has_follower(id) and hand_percent(id)<32) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
 			draw_rect(Rect2(630,766,4,9),MINT)
-	if not game.pushing_roof and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
+	if not game.pushing_roof and not game.hauling and game.seating in [-1,2] and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
 			var stop := roundi(100*s.SEAT_LIMIT)
 			var action := "pay" if s.brass>=s.cost(2) else "queue"
@@ -2902,6 +2915,9 @@ func _draw():
 			else:
 				var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]
 				var angle: float = PI/2+game.yaw-ring.rotation.y
+				# The raised cage hides the far side. Any point on the ring
+				# can drive the roof, so show a fixed stroke on the near arc.
+				if id==3 and s.cap_ready(): angle = PI/3
 				var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
 				draw_circle(grip,10,INK,false,5,true)
 				draw_circle(grip,10,MINT,false,2,true)
@@ -2918,7 +2934,7 @@ func _draw():
 						draw_circle(arc[-1],6,GOLD,false,2,true)
 		if game.can_haul():
 			var grip: Vector2 = game.yoke_point(game.yoke_height())
-			var stop: Vector2 = game.yoke_point(1)
+			var stop: Vector2 = game.yoke_point(s.frame_extension(s.yoke_stop()))
 			draw_circle(grip,18,MINT,false,2.0,true)
 			if stop.y<grip.y-24:
 				draw_dashed_line(grip-Vector2(0,18),stop,MINT,2,5,true,true)

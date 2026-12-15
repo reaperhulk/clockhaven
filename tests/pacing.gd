@@ -99,6 +99,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			var bearing := s.bearing_ready(id)
 			var follower := s.follower_ready()
 			var ring := s.bell_ring_ready()
+			if not ring: ring_target = 0.0
 			var lift := s.raising_bell()
 			var phase := s.phase_index(id)
 			# Give the player one second to react. Finish a hand stroke
@@ -169,7 +170,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					active = true
 					continuing = true
 				elif id==3 and s.raising_bell() and now>=reaction:
-					hand += s.raise_yoke(s.frame_extension(s.progress(3))+DT)
+					hand += s.raise_yoke(s.frame_extension(s.bell_fraction())+DT)
 					active = true
 					continuing = true
 				elif id==6 and s.paddle_remaining()>0.0001 and now>=reaction:

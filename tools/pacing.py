@@ -80,6 +80,7 @@ def check_gaps(job, limit):
             assert gap <= cap, (key, job, gap, cap)
 
 
+check_gaps("Great Bell 1", 9)
 for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
                for row in stages if row[0] == job]

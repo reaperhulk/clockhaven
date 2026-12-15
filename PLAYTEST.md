@@ -59,7 +59,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Trace the Bell drive.** As Skyport raises the tower, find the blue steel gears on the shaft beside the Gearmill. Switch ratios with **X**. Can you follow the two matching rings and the slower crown? While the clock is lifting, open the Starwatch clutch. Do the hands and lift stop while the main shaft still turns?
 
-**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Try raising the frame as payment arrives.
+**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Hold the handle past its stop until payment arrives. Does the lift continue smoothly? Can you find a way to help the roof rise?
 
 **Sky lanes.** As Skyport reaches level 3, orbit low and watch the ships unfold beneath the deck. Switch between Speed and Torque. Can you trace what carries the ships around the city?
 
@@ -115,7 +115,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Cloudspire winch.** Plan the docks before you can afford them. Turn the rim to 25%. Can you tell when the teal grip becomes usable, and whether turning it spends brass? After the motor starts, turn the outside rim partway, stop, then let go. Can you tell which parts pause under your hand and which keep running?
 
-**Join the Tidal wheel.** Turn the rim to 25%. When you have 5,900 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? At 80%, pull the paddles as the wheel grows. Does the blade stay under your pointer? Is it clear when the motor takes over? On Power coupling, let go after the first paid stroke. Can you tell when the paddles are ready again? Without moving the camera, follow the copper gear between the two towers as you pull. When does it start turning? Can you wind and switch gear pairs without moving the view?
+**Join the Tidal wheel.** Turn the rim to 25%. When you have 5,850 brass saved, try one blue end, reverse and finish from the other side. Could you see where the halves would meet? Did the change in required torque make sense? At 80%, pull the paddles as the wheel grows. Does the blade stay under your pointer? Is it clear when the motor takes over? On Power coupling, let go after the first paid stroke. Can you tell when the paddles are ready again? Without moving the camera, follow the copper gear between the two towers as you pull. When does it start turning? Can you wind and switch gear pairs without moving the view?
 
 **Plan Tideforge before you can afford it.** After the rim stops, what does the mint tick on the savings bar mean? Can you find the next handle without reading the footer? Try keeping your grip as payment arrives. Does the lift stay under your hand?
 

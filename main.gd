@@ -276,6 +276,7 @@ var rest_lift := 0.0
 var seating := -1
 var turning_band := false
 var band_target := 0.0
+var cap_grip := false
 var pushing_roof := false
 var roof_target := 0.0
 var roof_budget := 0.0
@@ -1126,6 +1127,8 @@ func seat_motion(p: Vector2):
 				hud.timer = 0
 				if not state.bearing_ready(seating): play_sound(LATCH)
 			return
+		# A held base stroke cannot wind the roof during the yoke lift.
+		if cap_grip!=state.cap_ready(): return
 		band_target += step
 		if state.turn_bell_ring(band_target)>0:
 			island.tower_progress(state)
@@ -1276,13 +1279,14 @@ func port_at(p: Vector2) -> int:
 
 var hauling := false
 var haul_start := 0.0
+var haul_limit := 1.0
 var haul_span := 0.0
 
 func yoke_point(height: float) -> Vector2:
 	return screen_point(island.yoke_center(height))
 
 func yoke_height() -> float:
-	return state.frame_extension(state.progress(3))
+	return state.frame_extension(state.bell_fraction())
 
 func can_haul() -> bool:
 	return state.raising_bell() and not region and not ledger and not inspecting and not placing and not (flight and flight.is_running())
@@ -1290,7 +1294,13 @@ func can_haul() -> bool:
 func haul(p: Vector2):
 	# Freeze the scale at pickup so a window resize cannot add travel.
 	lift_audio.begin_grip(state,3)
-	if state.raise_yoke(haul_start+(start.y-p.y)/haul_span)>0:
+	# Keep the first detent when the pointer overshoots it, even if
+	# payment happens before the button comes up.
+	var height := haul_start+(start.y-p.y)/haul_span
+	if state.workshop_order==3 and height>=haul_limit:
+		haul_start = haul_limit
+		start.y = p.y
+	if state.raise_yoke(height)>0:
 		island.tower_progress(state)
 		if not state.raising_bell(): play_sound(LATCH)
 
@@ -2798,6 +2808,7 @@ func _input(event):
 						moved = true
 						dragging = false
 						haul_start = yoke_height()
+						haul_limit = state.frame_extension(state.yoke_stop())
 						haul_span = maxf(1,yoke_point(0).y-yoke_point(1).y)
 						return
 					if hit is String and hit=="roof":
@@ -2806,7 +2817,9 @@ func _input(event):
 					if hit is String and hit=="band":
 						seating = band_site()
 						turning_band = true
-						if seating==3: band_target = state.bell_work()
+						if seating==3:
+							cap_grip = state.cap_ready()
+							band_target = state.bell_work()
 						wheel_sample = socket_vector(start,seating)
 						dragging = false
 						return

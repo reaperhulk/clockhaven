@@ -42,7 +42,7 @@ One cancellable plan buys a workshop, upgrade or district lift when the full pri
 
 The Great Bell costs 3,450 brass. The pointer route with `--fit-bell` allows three seconds to return from Starwatch, then places the drive gear with 2,849 brass and turns the crown through its stop before automatic funding. Players who save longer can still pay immediately.
 
-Between 40% and 58%, pull the handle above the dial to raise the belfry. The shaft keeps driving the lift. The hand sets a minimum height, so a stationary pointer earns nothing and retracing a stroke cannot double the travel. The handoff leaves the roof and finial to the motor. This gesture spends no brass and adds no power to other shafts.
+At 2,760 brass the blue handle can raise the belfry from 40% to 50%. Full funding engages the shaft and releases the handle up to 58%. The hand sets a minimum height, so a stationary pointer earns nothing and retracing a stroke cannot double the travel. From 58% to 76%, the outer ring engages again to raise the roof. The motor finishes the finial. This gesture spends no brass and adds no power to other shafts.
 
 Reproduce with `tests/campaign.gd` and `tests/route.gd`. The scripts skip human reading time and camera travel. They measure selected strategies, not an optimal solution or a promised human completion time. The next useful human observations are whether the player can predict the effect of reconnecting a heavy load and whether a planned purchase feels safe to leave unattended.
 
@@ -72,7 +72,7 @@ With a one-second response delay and a two-radian-per-second turn, the average l
 
 ## Tideforge’s wheel and power coupling
 
-The Tidal wheel axle opens at 5,900 brass. The player can turn the rim from 50% to 75%, then pull the spreading blades from 80% to 92%. The motor finishes the rim. The next project opens its journal grip at 5,500 brass and the carrier stroke at 8,700. The pinions start sliding at 70% of the lift and mesh at 85%. Both projects still cost 8,850 and 11,950 brass respectively.
+The Tidal wheel axle opens at 5,850 brass. The player can turn the rim from 50% to 75%, then pull the spreading blades from 80% to 92%. The motor finishes the rim. The next project opens its journal grip at 5,500 brass and the carrier stroke at 8,700. The pinions start sliding at 70% of the lift and mesh at 85%. Both projects still cost 8,850 and 11,950 brass respectively.
 
 Across 36 hand-only routes the wheel’s longest pause fell from 15 to 9 seconds. The earlier finish leaves less time to save for the coupling. Its longest pause rose from 14 to 14.25 seconds. The direct route with two seconds for placement and the next purchase protected finished the wheel 5.5 seconds sooner and the coupling four seconds sooner. These timings assume a one-second response delay before pulling the new blades.
 
@@ -134,6 +134,10 @@ The first strategy gives no help after startup. Each subsequent strategy adds to
 
 
 The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. See the latest strategy trace for timings under the current load model.
+
+## Great Bell timing in 0.13.152
+
+Across 54 matched hand-assisted runs, the longest pause during the Bell fell from 14.75 to 8.25 seconds. The median longest pause fell from 13.125 to 7.25 seconds. Earlier completion increased the worst Tidal wheel pause to 10.25 seconds. Opening its axle at 5,850 brass restored the ten-second limit. Median time to the Eternal Sun was 13:19.5 with hand assistance and 16:39.75 on motor power alone.
 
 ## Time to the next tool
 

@@ -1273,7 +1273,9 @@ func update_bell(state):
 	var angle: float = state.bell_angle()
 	var work: float = angle if state.levels[3] else state.bell_work()
 	bell_insert.rotation.y = -work
-	bell_ring.rotation.y = -clampf(work-angle*state.SEAT_LIMIT,0,angle*(state.FRAME_START-state.SEAT_LIMIT))
+	var base := clampf(work-angle*state.SEAT_LIMIT,0,angle*(state.FRAME_START-state.SEAT_LIMIT))
+	var cap := clampf(work-angle*state.FRAME_END,0,angle*(state.CAP_END-state.FRAME_END))
+	bell_ring.rotation.y = -fmod(base+cap,TAU)
 
 func tower_progress(state):
 	var base: float = 1.0 if state.levels[2] else (state.progress(2) if state.jobs.has(2) else 0.0)

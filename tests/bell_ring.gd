@@ -22,6 +22,9 @@ func sample(p: Vector2, down := false):
 		assert(peak<0.01)
 	if film:
 		await RenderingServer.frame_post_draw
+		if s.workshop_order==3 and s.bell_fraction()>=s.FRAME_START-1e-8:
+			var cancel: Rect2 = game.hud.pins["cancel_plan"]
+			assert(not cancel.grow(20).has_point(game.yoke_point(game.yoke_height())))
 		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.98)==OK)
 		frame += 1
 
@@ -71,7 +74,7 @@ func run():
 	assert(game.band_ready())
 	var trial = s.simulation_copy()
 	trial.brass = 0
-	trial.advance(3.8)
+	trial.advance(6.6)
 	s.brass = s.cost(3)-trial.brass
 	assert(game.band_ready())
 	# All ring vertices clear the 1.4 register and the four turrets.
@@ -98,10 +101,40 @@ func run():
 	button(p,false)
 	assert(not game.band_ready() and s.workshop_order==3 and not s.jobs.has(3))
 	assert(is_equal_approx(s.seated[3],s.bell_angle()*s.FRAME_START))
+	trial = s.simulation_copy()
+	trial.brass = 2759
+	assert(not trial.raising_bell() and trial.raise_yoke(1)==0)
+	trial.brass += 1
+	assert(trial.raising_bell() and trial.raise_yoke(NAN)==0)
 	var height: float = city.tiers[0].scale.y
 	assert(height>0.9999)
 	for i in 24: await sample(p.lerp(game.yoke_point(0),smoothstep(0,23,i)))
-	assert(s.raising_bell())
+	assert(s.raising_bell() and s.workshop_order==3)
+	p = game.yoke_point(0)
+	button(p,true)
+	assert(game.hauling)
+	var release: Vector2 = game.yoke_point(s.frame_extension(s.FRAME_SEAT))+Vector2.UP*14
+	for i in 24:
+		p = game.yoke_point(0).lerp(release,smoothstep(0,23,i))
+		move(p)
+		await sample(p,true)
+		if i==9:
+			button(p,false)
+			p = game.yoke_point(game.yoke_height())
+			button(p,true)
+			assert(game.hauling)
+	assert(is_equal_approx(s.bell_fraction(),0.5) and not game.can_haul() and not game.band_ready())
+	trial = s.simulation_copy()
+	trial.cancel_order()
+	assert(trial.plan_workshop(3) and is_equal_approx(trial.bell_fraction(),0.5))
+	for i in 60:
+		await sample(p,true)
+		if s.jobs.has(3): break
+	assert(s.jobs.has(3) and game.can_haul())
+	var funded: float = s.bell_work()
+	button(p,false)
+	assert(s.bell_work()==funded)
+	for i in 9: await sample(p.lerp(game.yoke_point(game.yoke_height()),smoothstep(0,8,i)))
 	p = game.yoke_point(game.yoke_height())
 	button(p,true)
 	assert(game.hauling)
@@ -112,6 +145,22 @@ func run():
 		await sample(p,true)
 	button(p,false)
 	assert(s.progress(3)>=s.FRAME_END)
+	assert(game.band_ready() and s.cap_ready())
+	var angle: float = -PI/6-game.yaw
+	for i in 15: await sample(p.lerp(marker(angle),smoothstep(0,14,i)))
+	button(marker(angle),true)
+	assert(game.turning_band)
+	var previous: float = s.bell_work()
+	for i in range(1,46):
+		p = marker(angle+i*0.10)
+		move(p)
+		await sample(p,true)
+		var roof: float = s.bell_angle()*(minf(s.CAP_END,s.bell_fraction())-s.FRAME_END)
+		assert(absf(angle_difference(-city.bell_ring.rotation.y,stop+roof))<0.00001)
+		if i==10: assert(s.bell_work()>previous+0.98)
+		if not s.cap_ready(): break
+	button(p,false)
+	assert(not game.band_ready() and s.progress(3)>=s.CAP_END-1e-8)
 	for i in 12: await sample(p+Vector2(i*4,0))
 	# Replay with the grip held through payment and a long pause.
 	game.state = paid

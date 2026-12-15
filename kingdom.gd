@@ -72,6 +72,11 @@ func workshop_grip_price(id: int) -> int:
 	if id==3 or (id in [1,2] and not levels[id]): return cost(id)/2
 	return 0
 
+func next_workshop_grip(id: int) -> int:
+	if id==3 and bell_fraction()>=FRAME_START-1e-8:
+		return yoke_price() if bell_fraction()<FRAME_SEAT-1e-8 else 0
+	return workshop_grip_price(id)
+
 func follower_ready() -> bool:
 	var id := workshop_order
 	return has_follower(id) and brass>=workshop_grip_price(id) and seated[id]>=seat_limit(id) and follower_remaining()>1e-8
@@ -298,7 +303,7 @@ func tooling_price(region: int) -> int:
 	if region==1 and projects[0]==1: return PROJECT_COSTS[0][1]*3/4
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
-	if region==3 and projects[2]==2: return PROJECT_COSTS[2][2]*2/3
+	if region==3 and projects[2]==2: return 5850
 	if region==3 and projects[2]==3:
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
 	if region==2 and projects[1]==1: return KEY_PRICE
@@ -855,6 +860,17 @@ func progress(id: int) -> float:
 
 const FRAME_START := 0.40
 const FRAME_END := 0.58
+const CAP_END := 0.76
+const FRAME_SEAT := 0.50
+
+func bell_fraction() -> float:
+	return bell_work()/bell_angle()
+
+func yoke_price() -> int:
+	return cost(3)*4/5
+
+func yoke_stop() -> float:
+	return FRAME_END if jobs.has(3) else FRAME_SEAT
 
 # The outside ring shares the crown spindle until the belfry takes over.
 # A saved half-price balance releases it without making a second purchase.
@@ -865,14 +881,22 @@ func bell_work() -> float:
 func bell_angle() -> float:
 	return jobs[3].angle if jobs.has(3) else WORK[3][0]*work_factor()
 
+# The outer ring is clutched out while the cage rises. On the
+# second stroke it raises the roof until the flagstaff takes over.
+func cap_ready() -> bool:
+	if not jobs.has(3): return false
+	var fraction := bell_fraction()
+	return fraction>=FRAME_END-1e-8 and fraction<CAP_END-1e-8
+
 func bell_ring_ready() -> bool:
+	if cap_ready(): return true
 	if not jobs.has(3) and (workshop_order!=3 or brass<workshop_grip_price(3)): return false
 	var fraction := bell_work()/bell_angle()
 	return fraction>=SEAT_LIMIT-1e-8 and fraction<FRAME_START-1e-8
 
 func turn_bell_ring(target: float) -> float:
 	if not bell_ring_ready() or not is_finite(target): return 0
-	var lead := minf(target,bell_angle()*FRAME_START)-bell_work()
+	var lead := minf(target,bell_angle()*(CAP_END if cap_ready() else FRAME_START))-bell_work()
 	if lead<=1e-8: return 0
 	if jobs.has(3): jobs[3].left -= lead
 	else: seated[3] += lead
@@ -882,15 +906,19 @@ static func frame_extension(bell: float) -> float:
 	return smoothstep(FRAME_START,FRAME_END,bell)
 
 func raising_bell() -> bool:
-	return jobs.has(3) and progress(3)>=FRAME_START and progress(3)<FRAME_END-1e-8
+	if not jobs.has(3) and (workshop_order!=3 or brass<yoke_price()): return false
+	var fraction := bell_fraction()
+	return fraction>=FRAME_START-1e-8 and fraction<yoke_stop()-1e-8
 
 func raise_yoke(height: float) -> float:
 	if not raising_bell() or not is_finite(height) or height<=0: return 0
 	# Convert absolute extension back through the cam. Powered travel
 	# and any earlier stroke already count towards the requested height.
 	var fraction := 0.5-sin(asin(1-2*minf(1,height))/3)
-	var work := maxf(0, jobs[3].angle*(lerpf(FRAME_START,FRAME_END,fraction)-progress(3)))
-	jobs[3].left -= work
+	var target := minf(yoke_stop(),lerpf(FRAME_START,FRAME_END,fraction))
+	var work := maxf(0,bell_angle()*target-bell_work())
+	if jobs.has(3): jobs[3].left -= work
+	else: seated[3] += work
 	return work
 
 func job_name(id: int) -> String:

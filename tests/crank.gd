@@ -323,7 +323,7 @@ func check_powered_grip():
 		game._process(0)
 		var hud = game.hud
 		var tip: String = hud.workshop_wait(s,id)
-		assert(tip.begins_with("Power in"))
+		assert(tip.begins_with("Blue handle in" if id==3 else "Power in"))
 		assert(hud.workshop_clicks==(6 if id==1 else 3))
 		if id<3: assert(tip.contains("Space ×%d" % hud.workshop_clicks))
 		var forecast: Vector2 = hud.workshop_rows[1]

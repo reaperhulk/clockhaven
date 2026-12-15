@@ -109,6 +109,10 @@ func fit_bell():
 	assert(s.can_seat(3) and city.bell_insert.is_visible_in_tree())
 	await photo("bell-planned")
 	check_notice("cancel_plan")
+	if output:
+		var label_rect: Rect2 = game.hud.pins["cancel_plan"]
+		for i in 11:
+			assert(not label_rect.grow(20).has_point(game.yoke_point(i/10.0)))
 	for j in 16:
 		assert(game.hud.target(point_on_crown(j*TAU/16))=="seat")
 	button(point_on_crown(0),true)
