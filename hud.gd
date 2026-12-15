@@ -2098,6 +2098,11 @@ func world():
 				action = "Turn the collar"
 				mark = "blue key"
 				help = "Turn the teal collar clockwise to finish the tower"
+			elif s.dome_drive(game.region):
+				drive = "Dome"
+				action = "Turn the roof"
+				mark = "roof key"
+				help = "Turn the marked roof key clockwise   •   Motor resumes at 94%"
 			elif s.finial_drive(game.region):
 				drive = "Lantern key"
 				action = "Turn the key"

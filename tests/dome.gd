@@ -27,9 +27,10 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
-	if film:
+	var key_film := OS.get_environment("DOME_KEY_FILM")
+	if film or key_film:
 		assert(DisplayServer.get_name()!="headless")
-		DirAccess.make_dir_recursive_absolute(film)
+		DirAccess.make_dir_recursive_absolute(key_film if key_film else film)
 		cursor = preload("res://tests/pointer.gd").new()
 		game.hud.add_child(cursor)
 	var s = game.state
@@ -108,6 +109,73 @@ func run():
 	button(point(angle),false)
 	assert(s.progress(5)>0.75 and not game.turning_rim)
 	for i in 22: await sample(point(angle),false)
+	if key_film: film = key_film
+	for i in 1500:
+		if game.dial_ready(): break
+		if s.progress(5)>0.83: await sample(point(angle),false)
+		else: game._process(DT)
+	assert(game.dial_ready() and s.dome_drive(2))
+	var tip: Vector3 = game.Districts.DOME_GRIP
+	var base_yaw: float = game.yaw
+	var base_pitch: float = game.pitch
+	var saved: float = s.shafts[1]
+	var eye := preload("res://orbit_pick.gd").new()
+	var blocked := 0
+	for sector in 12:
+		s.shafts[1] = saved+sector*TAU/12
+		game._process(0)
+		for j in 24:
+			game.yaw = j*TAU/24
+			for tilt in [0.28,0.68,1.09,1.4]:
+				game.pitch = tilt
+				game.update_camera()
+				var key := tip.rotated(Vector3.UP,game.dome_key())
+				var point_on_roof: Vector2 = game.screen_point(roof.to_global(key))
+				assert(point_on_roof.distance_to(game.dial_mark())<0.01,str([point_on_roof,game.dial_mark()]))
+				eye.found = false
+				var surface: Vector3 = roof.to_global((tip+Vector3.RIGHT*0.01).rotated(Vector3.UP,game.dome_key()))
+				var hit := eye.pick(game.island,game.camera,game.screen_point(surface))
+				if not eye.found or hit.distance_to(surface)>0.005: blocked += 1
+				button(point_on_roof,true)
+				assert(game.turning_dial and not game.turning_pinion and not s.couplings[1])
+				button(point_on_roof,false)
+				assert(s.couplings[1]==2)
+	print("Dome grip | 1152 pickups, blocked ",blocked)
+	assert(blocked==0)
+	s.shafts[1] = saved
+	game._process(0)
+	game.yaw = base_yaw
+	game.pitch = base_pitch
+	game.update_camera()
+	for i in 18: await sample(point(angle).lerp(game.dial_mark(),smoothstep(0,14,i)),false)
+	var target: Vector2 = game.dial_mark(s.dial_remaining()/3)
+	var pick: Vector2 = game.dial_mark()
+	var shaft: float = s.shafts[1]
+	button(pick,true)
+	assert(game.turning_dial and not s.couplings[1])
+	for i in 60:
+		var delta := minf(0.035,s.dial_remaining()/3)
+		pick = game.dial_mark(delta)
+		var prior: float = s.shafts[1]
+		move(pick)
+		assert(absf(s.shafts[1]-prior-3*delta)<0.0001,str([delta,s.shafts[1]-prior]))
+		if not game.dial_ready(): break
+		await sample(pick,true)
+		assert(target.distance_to(game.dial_mark(s.dial_remaining()/3))<0.01)
+		var key := tip.rotated(Vector3.UP,game.dome_key())
+		assert(pick.distance_to(game.screen_point(roof.to_global(key)))<0.01)
+		if i==5:
+			var hold: float = s.shafts[1]
+			for j in 6:
+				var back: Vector2 = game.dial_mark(-0.08)
+				move(back)
+				await sample(back,true)
+			move(pick)
+			assert(absf(hold-s.shafts[1])<0.0001)
+	assert(is_equal_approx(s.progress(5),s.DOME_STOP) and s.couplings[1]==2)
+	assert(not game.turning_dial and s.shafts[1]>shaft)
+	button(pick,false)
+	for i in 30: await sample(pick,false)
 	game._process(remaining)
 	assert(s.projects[1]==2)
 	assert(roof.basis.z.distance_to(Vector3.BACK.rotated(Vector3.UP,-s.shafts[1]/3))<0.0001)

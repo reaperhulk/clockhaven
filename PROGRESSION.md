@@ -72,7 +72,7 @@ With a one-second response delay and a two-radian-per-second turn, the average l
 
 ## Tideforge’s wheel and power coupling
 
-The Tidal wheel axle opens at 5,900 brass. The player can turn the rim from 50% to 75%, then pull the spreading blades from 80% to 92%. The motor finishes the rim. The next project opens its journal grip at 7,409 brass. The pinions start sliding at 70% of the lift and mesh at 85%. Both projects still cost 8,850 and 11,950 brass respectively.
+The Tidal wheel axle opens at 5,900 brass. The player can turn the rim from 50% to 75%, then pull the spreading blades from 80% to 92%. The motor finishes the rim. The next project opens its journal grip at 7,290 brass. The pinions start sliding at 70% of the lift and mesh at 85%. Both projects still cost 8,850 and 11,950 brass respectively.
 
 Across 36 hand-only routes the wheel’s longest pause fell from 15 to 9 seconds. The earlier finish leaves less time to save for the coupling. Its longest pause rose from 14 to 14.25 seconds. The direct route with two seconds for placement and the next purchase protected finished the wheel 5.5 seconds sooner and the coupling four seconds sooner. These timings assume a one-second response delay before pulling the new blades.
 
@@ -142,9 +142,9 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill, Brassworks or Skyport upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:06.25 through the Eternal Sun.
 
-The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 36 matched pairs, the upgrade changes Windmill completion by between 3.25 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 35–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
+The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 36 matched pairs, the upgrade changes Windmill completion by between 3.25 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 34–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
 
-The lower-torque route exposes longer pauses. In hand-assisted runs with no extra winding, the longest stretches without input reach 10.5 seconds on Skyport 1, 15.25 on Power coupling and 16 on the Observatory. The last pause comes after the dome grip releases at 75%. The report checks those limits separately and keeps the previous limits on the other routes.
+The lower-torque route exposes longer pauses. In hand-assisted runs with no extra winding, the longest stretches without input reach 10.5 seconds on Skyport 1, 14.75 on Power coupling and 15 on the Observatory. The last stretch on the Observatory comes between the lantern tops and the powered rim. Across the 54 hand-assisted runs the new roof stroke reduces mean Observatory time from 41.36 to 37.61 seconds. Moving the coupling grip from 7,409 to 7,290 brass reduces the worst pause by 0.5 seconds and increases the average longest pause from 12.71 to 12.89 seconds. Total time spent on the coupling stays the same.
 
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
@@ -152,30 +152,30 @@ Each of the 72 scenarios runs three times. **Hold Reduction** never shifts. **Sh
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 
-With Reduction held, the direct route takes 16:50 on motor power, 13:57.5 with hand fitting and roof assists and 13:05.25 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:48.25 on motor power, 13:31.5 with hand fitting and roof assists and 12:44 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
-| Roof spires | 31.25 | 15.5 |
-| Windmill | 51.25 | 18.5 |
-| Skyport 2 | 24.25 | 8.0 |
-| Skyport 3 | 25.5 | 9.75 |
-| Lantern row | 36.0 | 16.0 |
+| Roof spires | 31.25 | 12.0 |
+| Windmill | 51.25 | 10.5 |
+| Skyport 2 | 24.25 | 8.25 |
+| Skyport 3 | 25.5 | 8.5 |
+| Lantern row | 36.0 | 11.0 |
 | Observatory | 57.0 | 13.75 |
-| Orrery | 54.0 | 10.25 |
-| Great Bell 1 | 35.25 | 13.5 |
-| Floodgates | 39.25 | 17.0 |
-| Lift towers | 41.25 | 17.75 |
-| Tidal wheel | 56.0 | 15.0 |
-| Power coupling | 51.25 | 17.25 |
+| Orrery | 53.75 | 10.25 |
+| Great Bell 1 | 35.5 | 13.5 |
+| Floodgates | 39.25 | 10.25 |
+| Lift towers | 41.25 | 13.25 |
+| Tidal wheel | 56.0 | 9.0 |
+| Power coupling | 51.25 | 13.75 |
 | Sky docks | 20.5 | 6.25 |
 | Mooring masts | 22.0 | 6.5 |
-| Silk balloons | 24.75 | 8.0 |
-| Trade fleet | 33.75 | 11.75 |
-| Viaduct | 30.0 | 13.75 |
-| Zodiac dial | 59.5 | 16.75 |
-| Celestial rings | 55.75 | 20.0 |
-| Eternal sun | 76.0 | 21.25 |
+| Silk balloons | 24.75 | 6.25 |
+| Trade fleet | 33.75 | 5.5 |
+| Viaduct | 30.0 | 12.0 |
+| Zodiac dial | 59.5 | 9.5 |
+| Celestial rings | 55.75 | 11.5 |
+| Eternal sun | 76.0 | 11.75 |
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. From 50% to 75% on these three lifts, turning the inlaid rail back-drives the local drum. The replay turns the rail at 0.5 radians per second, driving the drum at 3 radians per second. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
 

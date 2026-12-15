@@ -563,6 +563,9 @@ func shutter(layer: Node3D, region: int):
 const HOUSES := 15
 const BAY := 0.54
 const MILL_PITCH := 1.12
+const DOME_KEYS := 4
+const DOME_BASE := 0.095
+const DOME_RISE := -0.24
 const DOME_PITCH := 1.035
 const DOME_Y := 1.994
 const DOME_GRIP := Vector3(0,2.17,1.19)
@@ -696,9 +699,9 @@ func platform(base, side, region):
 	if side>0:
 		# Lay the roof out on the deck as the last lanterns seat.
 		# The spindle starts rising just before the high-load cam.
-		var deck = operation(dock,0,UP*0.095,Vector3(0,1,0),0.76,1.0)
+		var deck = operation(dock,0,UP*DOME_BASE,Vector3(0,1,0),0.76,1.0)
 		deck.name = "Footing"
-		var rise = operation(deck,1,Vector3.ZERO,Vector3(1,0,1),-0.24)
+		var rise = operation(deck,1,Vector3.ZERO,Vector3(1,0,1),DOME_RISE)
 		dock = rise
 	else:
 		# The winding socket has to retract before the central pier rises.
@@ -798,10 +801,13 @@ func observatory(dock):
 			dial.bar(j*TAU/12,outer-0.115,outer-0.02,0.102 if j==0 else 0.046,
 				y+0.061,0.024,Color(AZURE) if j==0 else city.EDGE)
 	dial.ring(0.48,0.547,0.267,0.032,city.BRASS,36)
-	# A raised crank clears the passing pinion and ends at the input mark.
-	dial.bar(0,0.862,0.925,0.085,0.103,0.060,city.BRASS)
-	dial.bar(0,0.862,1.13,0.085,0.148,0.03,city.BRASS)
-	dial.bar(0,1.13,1.25,0.12,0.154,0.044,Color(AZURE))
+	# Each key clears the passing pinion. A quarter turn between
+	# keys keeps one whole lifting stroke on the near side.
+	for i in DOME_KEYS:
+		var angle := i*TAU/DOME_KEYS
+		dial.bar(angle,0.862,0.925,0.085,0.103,0.060,city.BRASS)
+		dial.bar(angle,0.862,1.13,0.085,0.148,0.03,city.BRASS)
+		dial.bar(angle,1.13,1.25,0.12,0.154,0.044,Color(AZURE) if i==0 else city.EDGE)
 	dial.attach(roof,city.metal).position.y = DOME_Y
 
 const SAIL_HEIGHT := 4.17

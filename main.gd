@@ -272,6 +272,8 @@ var rim_spent := false
 var turning_dial := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
+var dome_offset := 0.0
+var dome_limit := 0.0
 var crank_row := 0
 var ratchet_slack := 0.0
 var tow_slip := 0.0
@@ -349,7 +351,19 @@ func socket_index() -> Vector3:
 	var teeth := Districts.SOCKET_PAIR.x
 	return island.wheel_index(teeth*Districts.SOCKET_PITCH,teeth)
 
+# Select the nearest key at mid-stroke. Motor travel and the
+# remaining angle cancel, so a regrip selects the same physical key.
+func dome_key() -> float:
+	var span: float = state.jobs[5].angle*(state.DOME_STOP-state.DOME_START)
+	var mid: float = (state.shafts[1]+state.dial_remaining(2)-span/2)*state.DOME_RATIO
+	return roundf((yaw+mid)*Districts.DOME_KEYS/TAU)*TAU/Districts.DOME_KEYS
+
 func dial_height(travel := 0.0) -> float:
+	if state.dome_drive(region):
+		var progress: float = state.progress(5)+travel/(state.jobs[5].angle*state.DOME_RATIO)
+		var cam: float = state.LIFTS[1][1][2]
+		var rise := smoothstep(lerpf(cam,1,Districts.DOME_RISE),1,progress)
+		return lerpf(Districts.DOME_BASE,Districts.DOME_GRIP.y,rise)
 	if state.finial_drive(region): return Districts.TERRACE_Y+Districts.KEY_FACE
 	if state.socket_drive(region): return Districts.SOCKET_Y+socket_index().y
 	if state.solar_cage(region): return Outer.SOLAR_CENTER
@@ -429,6 +443,7 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 		orbit_grip.prepare(self)
 		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
+	if state.dome_drive(region): angle += dome_key()
 	if region==1 and not state.socket_drive(region): angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if state.quay_drive(region): angle+=(quay_key()+quay_offset())*TAU/Outer.Dock.QUAY_KEYS
 	elif region==4: angle+=tow_mast()*TAU/3
@@ -453,6 +468,7 @@ func early_pinion() -> bool:
 	return state.pinion_remaining(region)>1e-7
 
 func on_roof_pinion(p: Vector2) -> bool:
+	if state.dome_drive(region): return false
 	if early_pinion(): return over_roof_pinion(p)
 	return region in [1,2] and dial_ready() and p.distance_to(dial_mark())>=10 and over_roof_pinion(p)
 
@@ -476,7 +492,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.socket_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4]==1 or state.tooling_price(5)>0))
+	return state.dome_drive(region) or state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.socket_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4]==1 or state.tooling_price(5)>0))
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -488,7 +504,7 @@ func on_dial_handle(p: Vector2) -> bool:
 func on_dial(p: Vector2) -> bool:
 	if not dial_ready(): return false
 	if region==3: return crank_at(p)!=0
-	if state.finial_drive(region) or state.ring_drive(region): return on_dial_handle(p)
+	if state.dome_drive(region) or state.finial_drive(region) or state.ring_drive(region): return on_dial_handle(p)
 	if region==4: return p.distance_to(dial_mark())<=maxf(26.0,200/zoom)
 	var radius := dial_radius()
 	var distance := dial_vector(p).length()
@@ -743,6 +759,17 @@ func drag_rim(p: Vector2):
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
+	# The rising spindle changes screen Y. On the near arc X alone
+	# gives a unique angle, even with the camera close to the deck.
+	if turning_dial and state.dome_drive(region):
+		var x := clampf((p.x-dome_offset-dial_center().x)/dial_radius(),-1,1)
+		# Consume each pointer arc only once, even if the governor slips.
+		var angle := asin(x)
+		if angle<dome_limit:
+			var step := dome_limit-angle
+			dome_limit = angle
+			advance_rim(p,step)
+		return
 	if turning_dial and state.ring_drive(region):
 		var step := orbit_grip.pull(p)
 		if step>0: advance_rim(p,step)
@@ -784,7 +811,7 @@ func advance_rim(p: Vector2, delta: float):
 	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,4]))
 	if turning_pinion or governed or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
-		var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
+		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
 		# The mast and both rails share the same reduced dock shaft.
 		if turning_dial and region==4:
 			ratio = state.dial_ratio(region)
@@ -1746,6 +1773,16 @@ func clear_foreground(target: Vector3, angle: float, top: Vector3, radius: float
 	var elevation := atan2(offset.y+0.9,distance-radius)
 	return lerpf(angle,maxf(angle,elevation),blend)
 
+# The raised lanterns and Skyport can cover the near edge from
+# behind. Ease above them between the rim release and key pickup.
+func dome_pitch(target: Vector3, angle: float) -> float:
+	if region!=2 or state.projects[1]!=1 or not state.jobs.has(5): return angle
+	var progress: float = state.progress(5)
+	var blend := smoothstep(0.75,state.DOME_START,progress)*(1-smoothstep(state.DOME_STOP,1,progress))
+	blend *= 1-smoothstep(3,6,target.distance_to(region_point(2)))
+	blend *= 1-smoothstep(0.30,0.85,cos(yaw))
+	return lerpf(angle,maxf(angle,1.09+0.22*(angle-0.28)),blend)
+
 func cloudspire_pitch(target: Vector3, angle: float) -> float:
 	var anchor := Districts.location(4)
 	var blend := 1.0-smoothstep(4.5,7.0,target.distance_to(anchor))
@@ -1776,7 +1813,7 @@ func wheel_density() -> float:
 func update_camera(target := Vector3.INF, angle := -1.0):
 	if target == Vector3.INF:
 		target = focus
-		angle = cloudspire_pitch(target,meridian_pitch(target,pitch))
+		angle = dome_pitch(target,cloudspire_pitch(target,meridian_pitch(target,pitch)))
 	camera.size = zoom
 	island.wheel_detail(wheel_density(),island.force_fine)
 	update_light()
@@ -2136,7 +2173,11 @@ func _process(delta):
 		motor_time = 0.0 if winding else island.sample_taps(delta)
 		wind_feedback(island.starter_clicks(state)-prior)
 	var ticks := state.wind_ticks
+	var watching_dome: bool = region==2 and state.projects[1]==1 and before.has(5) and tour_time<0 and cos(yaw)<0.85
+	var prior_pitch := dome_pitch(focus,pitch) if watching_dome else pitch
 	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding,north.assist.consume(self))
+	if watching_dome and prior_pitch!=dome_pitch(focus,pitch):
+		update_camera()
 	wind_feedback(state.wind_ticks-ticks)
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
@@ -2613,6 +2654,9 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
+							if dial and state.dome_drive(region):
+								dome_offset = start.x-dial_mark().x
+								dome_limit = angle_difference(yaw,dome_key()-state.shafts[1]*state.DOME_RATIO)
 							if dial and state.ring_drive(region):
 								orbit_grip.press(start,state.dial_remaining(5)*state.RING_RATIO)
 							if dial: state.grip_rim(region)

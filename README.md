@@ -102,9 +102,11 @@ At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer 
 
 At Tideforge, turn the outer rim to 25%. With 5,900 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80% pull the teal paddles along the arrow to help up to 92%. The motor seats the last section. This stroke is optional.
 
-On Power coupling, use the same rim first. With 7,409 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
+On Power coupling, use the same rim first. With 7,290 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
+
+At 84% of the Observatory, turn the marked roof key clockwise toward the gold ring. The 36-tooth roof turns the 12-tooth pinion three times as far. The motor resumes at 94% if you left the gears connected. From behind the spires, the camera rises between grips and lowers again as the dome seats. To record this stroke, run `DOME_KEY_FILM=/tmp/roof godot --audio-driver Dummy --fixed-fps 24 -s tests/dome.gd` with a fresh `XDG_DATA_HOME`.
 
 At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spoke clockwise along the guide to the gold ring. Each radian turns the Meridian drum twice as far. At 90% the clutch returns to its previous setting. The motor must finish ignition. If the lift stalls, pull the spare pair toward the bridge hub and compare available torque with the load before releasing. The bright front climbs through the core as the drum turns.
 

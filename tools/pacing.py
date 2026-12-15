@@ -58,7 +58,7 @@ assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
 # The optional level-two motor carries more drag per unit of torque.
 # Keep the original limits on all other routes.
 def check_gaps(job, limit):
-    slow = {"Skyport 1": 10.5, "Power coupling": 15.25, "Observatory": 16}
+    slow = {"Skyport 1": 10.5}
     for key, stages in runs.items():
         if "|Hand only|" in key:
             cap = slow.get(job, limit) if key.startswith("Second press|") else limit

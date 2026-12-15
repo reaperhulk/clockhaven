@@ -173,6 +173,8 @@ func push_roof(id: int, target: float) -> float:
 const HAND_LIMIT := 0.25
 const Train = preload("res://drive_train.gd")
 const WINDLASS_RATIO := Train.ROOF_RATIO
+const DOME_START := 0.84
+const DOME_STOP := 0.94
 const DOME_RATIO := Train.ROOF_RATIO
 const DIAL_STOP := 0.5
 var prepared := [0.0,0.0,0.0,0.0,0.0]
@@ -280,7 +282,7 @@ func tooling_price(region: int) -> int:
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
 	if region==3 and projects[2]==2: return PROJECT_COSTS[2][2]*2/3
-	if region==3 and projects[2]==3: return PROJECT_COSTS[2][3]*62/100
+	if region==3 and projects[2]==3: return ceili(PROJECT_COSTS[2][3]*0.61)
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
@@ -341,8 +343,11 @@ func tooling_stop(region: int) -> float:
 	if region==1: return PIER_STOP if projects[0]==1 else LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
+func dome_drive(region: int) -> bool:
+	return region==2 and projects[1]==1 and jobs.has(5) and progress(5)>=DOME_START-1e-8
+
 func finial_drive(region: int) -> bool:
-	return region==2 and projects[1]==1 and (order==2 or jobs.has(5))
+	return region==2 and projects[1]==1 and (order==2 or jobs.has(5)) and not dome_drive(region)
 
 func sun_lift(region: int) -> bool:
 	return region==5 and projects[4]==3 and jobs.has(8)
@@ -369,6 +374,8 @@ func quay_drive(region: int) -> bool:
 	return region==4 and (order==4 or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
 
 func dial_remaining(region := 2) -> float:
+	if dome_drive(region):
+		return maxf(0,jobs[5].left-jobs[5].angle*(1-DOME_STOP))
 	if region==1 and projects[0]==1: return 0
 	if ring_drive(region):
 		return maxf(0,jobs[8].left-jobs[8].angle*(1-RING_STOP))
