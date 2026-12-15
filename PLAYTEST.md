@@ -95,7 +95,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 
-**Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
+**Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Orbit low until the roof key overlaps a gear pair. Can you turn the roof without swapping gears? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.
 
 **Follow Starwatch.** Zoom in as the orrery unfolds. Can you see where each wheel touches the inside of its ring? Before construction finishes, disconnect the Starwatch clutch, then reconnect it in overdrive. Do the planets and clock hands stop together and resume without jumping? Which ring is easiest to follow?
 

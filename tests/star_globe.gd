@@ -43,6 +43,7 @@ func run():
 	assert(not game.early_pinion() and s.turn_pinion(1)==0)
 	s.brass = 1950
 	assert(game.early_pinion() and not game.dial_ready() and s.turn_dial(1)==0)
+	if not film: survey_drive("pinion",pin,copper)
 	var p := copper()
 	for i in 10: await sample(p,false)
 	assert(game.on_roof_pinion(p) and game.hud.target(p)=="rim")
@@ -74,6 +75,7 @@ func run():
 		if s.brass>=3150: break
 		game._process(0.1)
 	assert(game.dial_ready())
+	if not film: survey_drive("roof",pin,copper)
 	target = game.dial_mark(s.dial_remaining()/3)
 	first = p
 	for i in 14:
@@ -106,6 +108,7 @@ func run():
 		p = first.lerp(globe(),smoothstep(0,40,i))
 		await sample(p,false)
 	assert(game.gate_ready() and game.on_gate(globe()))
+	if not film: survey_drive("globe",pin,copper)
 	p = globe()
 	button(p,true)
 	assert(game.gate_start>0 and not s.couplings[1])

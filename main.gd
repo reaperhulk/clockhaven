@@ -511,6 +511,14 @@ func on_roof_pinion(p: Vector2) -> bool:
 func pinion_clear() -> bool:
 	var eye := camera.basis.z
 	if region==5 or eye.z>=0: return true
+	if region==2:
+		# Bound the dome and the partially raised globe while copper
+		# is available. Test the entire wheel along the viewing ray.
+		var reach := Districts.DOME_PITCH*(1+state.Train.ROOF_RATIO)
+		var hub := Vector2(0,reach)
+		var end := hub+Vector2(eye.x,eye.z)*(1.5/eye.y)
+		var clearance := 0.66+Districts.DOME_PITCH*state.Train.ROOF_RATIO*1.1
+		return Geometry2D.get_closest_point_to_segment(Vector2.ZERO,hub,end).length()>clearance
 	if region!=1: return false
 	var radius := Districts.MILL_PITCH*state.Train.ROOF_RATIO*1.1
 	var center := Vector2(0,Districts.MILL_REACH)
@@ -550,7 +558,7 @@ func indexed_drive() -> bool:
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
-	if region not in [1,3,4] and not viaduct() and not indexed_drive(): return false
+	if region not in [1,2,3,4] and not viaduct() and not indexed_drive(): return false
 	if region==3: return crank_at(p)!=0
 	var radius := minf(12,dial_radius()*0.3) if region==1 else 14.0
 	return p.distance_to(dial_mark())<=radius
@@ -1941,7 +1949,7 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 		# Frame both ends of the Starwatch drive when the Orrery opens.
 		var clock_view: bool = index==2 and state.projects[1]==2
 		if clock_view:
-			view = view.lerp(state.PLOTS[3]+Vector3.UP*3.0,0.25)
+			view = view.lerp(state.PLOTS[3]+Vector3.UP*3.0,0.10)
 			heading -= 0.25
 		var size: float = 13.0 if clock_view else [0,12.9,10.2,10.4,11.8,14.6][index]
 		var tilt: float = 0.65 if clock_view else [0,1.05,0.85,0.85,0.87,1.14][index]

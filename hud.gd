@@ -894,7 +894,10 @@ func fitting_path() -> PackedVector2Array:
 	if game.region==1 and game.sail_ready():
 		var remaining: float = game.state.sail_remaining()
 		for i in 41: path.append(game.sail_mark(remaining*i/40.0))
-	elif game.region in [1,4] and game.dial_ready():
+	elif game.region in [1,2] and game.gate_ready() and not game.gate_blocked():
+		var start: float = game.state.progress(game.region+3)
+		for i in 17: path.append(game.gate_mark(lerpf(start,game.gate_limit(),i/16.0)))
+	elif game.region in [1,2,4] and game.dial_ready():
 		var travel: float = game.state.dial_remaining(game.region)*game.state.dial_ratio(game.region)
 		for i in 17: path.append(game.dial_mark(travel*i/16))
 	return path
@@ -913,15 +916,15 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 	# On steep orbits the outer label can hit the footer while both
 	# sides cover the tow stroke. Try diagonals clear of the same outline.
 	var directions := [axis,side,-side]
-	if game.region in [1,4]:
+	if game.region in [1,2,4]:
 		for angle in [PI/6,-PI/6,PI/3,-PI/3]:
 			directions.append(axis.rotated(angle))
 	var pin := Rect2()
-	if game.region==1 and (game.early_pinion() or (game.dial_ready() and game.state.projects[0]==2)) and game.pinion_clear():
+	if game.region in [1,2] and game.state.projects[game.region-1]==2 and (game.early_pinion() or game.dial_ready()) and game.pinion_clear():
 		# Copper can also turn the collar. Protect the full projected
 		# wheel and its arrow regardless of the selected tooth.
 		var radius: float = game.pinion_radius()
-		var size := Vector2(radius+14,radius*game.view_sine+21)
+		var size := Vector2(radius+19,radius*game.view_sine+22)
 		pin = Rect2(game.pinion_center()-size,2*size)
 	for direction: Vector2 in directions:
 		var reach := 0.0
