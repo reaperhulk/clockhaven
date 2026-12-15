@@ -46,6 +46,8 @@ jobs:
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           python3 tools/check_godot.py --expect "PASS: frozen kingdom" godot --headless --script tools/bake_dormant.gd
+          python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/bake" -r tools/bake-ci.txt
+          PYTHONPATH="$RUNNER_TEMP/bake" python3.12 tools/sky_bake.py
 
       - name: Export and verify ad hoc signed Apple silicon app
         run: |
@@ -66,7 +68,7 @@ jobs:
       - name: Export, smoke-test and package Linux
         run: |
           python3 tools/check_godot.py godot --headless --export-release Linux
-          xvfb-run -a python3 tools/check_godot.py builds/Clockhaven.x86_64 --audio-driver Dummy --quit-after 12
+          xvfb-run -a python3 tools/check_godot.py --expect "PASS: shipped castings" builds/Clockhaven.x86_64 --audio-driver Dummy --quit-after 12 -- --verify-castings
           zip -j builds/Clockhaven-Linux-x86_64.zip builds/Clockhaven.x86_64
           unzip -tq builds/Clockhaven-Linux-x86_64.zip
       - name: Publish Linux ZIP
@@ -115,6 +117,8 @@ jobs:
           python3 tools/check_godot.py godot --headless --import
           export XDG_DATA_HOME="$RUNNER_TEMP/test-saves"
           python3 tools/check_godot.py --expect "PASS: frozen kingdom" godot --headless --script tools/bake_dormant.gd
+          python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/bake" -r tools/bake-ci.txt
+          PYTHONPATH="$RUNNER_TEMP/bake" python3.12 tools/sky_bake.py
       - name: Isolate test saves and captures
         run: |
           mkdir -p "$RUNNER_TEMP/inspection"

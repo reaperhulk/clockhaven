@@ -4,6 +4,8 @@ func _initialize():
 	call_deferred("run")
 
 func run():
+	const Library = preload("res://wheel_library.gd")
+	Library.mode = Library.Mode.RECORD
 	var game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	game.set_meta("bake",true)
@@ -23,6 +25,9 @@ func run():
 	var layers: Node = game.north.dormant
 	for layer in layers.get_children(): layer.owner = layers
 	if scene.pack(layers)!=OK or ResourceSaver.save(scene,layers.CACHE,ResourceSaver.FLAG_COMPRESS)!=OK:
+		quit(1)
+		return
+	if Library.write("--compare" in OS.get_cmdline_user_args())!=OK:
 		quit(1)
 		return
 	print("PASS: frozen kingdom ",layers.get_child_count()," layers")

@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Clockhaven"
-config/version="0.13.136"
+config/version="0.13.137"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
 [display]
@@ -25,4 +25,12 @@ world_time={
 surface_detail={
 "type": "bool",
 "value": true
+}
+studio_light={
+"type": "sampler2D",
+"value": "res://studio.png"
+}
+lamp_light={
+"type": "sampler2D",
+"value": "res://lamps.png"
 }

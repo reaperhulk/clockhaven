@@ -88,6 +88,11 @@ func _ready():
 	var gain := 0.0 if benchmarking or playtest else state.restore()
 	add_child(island)
 	island.build(state)
+	if "--verify-castings" in OS.get_cmdline_user_args():
+		if island.Library.hits>0 and island.Library.misses==0:
+			print("PASS: shipped castings ",island.Library.hits)
+		else:
+			push_error("Missing shipped castings: ",island.Library.misses)
 	if not has_meta("bake") and ResourceLoader.exists(Streets.CACHE):
 		streets = load(Streets.CACHE).instantiate()
 	else:

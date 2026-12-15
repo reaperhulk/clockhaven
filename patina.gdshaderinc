@@ -1,4 +1,13 @@
 global uniform bool surface_detail;
+global uniform sampler2D studio_light : filter_linear, repeat_disable;
+global uniform sampler2D lamp_light : filter_linear_mipmap, repeat_disable;
+uniform bool deck_light = false;
+
+// Octahedral reflection lookup. The four soft panels are convolved offline.
+vec2 studio_uv(vec3 r) {
+	r /= dot(abs(r),vec3(1.));
+	return 0.5+0.5*(r.z<0.0 ? (1.0-abs(r.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xy)) : r.xy);
+}
 
 // Local coordinates keep the grain attached to the moving and rotating parts.
 uniform vec3 pigment : source_color = vec3(1.);
@@ -53,9 +62,20 @@ void fragment() {
 	}
 	ALBEDO = base*(0.858 + 0.085*wear + 0.05*fleck + 0.023*bands);
 	EMISSION = ALBEDO*bounce;
-	ROUGHNESS = 0.60 - 0.23*finish + 0.06*wear;
+	vec3 reflected = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+	vec3 softbox = texture(studio_light,studio_uv(reflected)).rgb;
+	float metal = smoothstep(0.30,0.78,finish);
+	float grazing = 1.0-max(0.,dot(NORMAL,VIEW));
+	vec3 conductor = mix(ALBEDO,vec3(1.),0.12+0.45*grazing*grazing);
+	EMISSION += softbox*conductor*metal*(0.34+0.16*wear);
+	if (deck_light && abs(local_point.y-0.021)<0.0005) {
+		vec3 pool = texture(lamp_light,local_point.xz/10.24+0.5).rgb;
+		ALBEDO = mix(ALBEDO,vec3(.72,.43,.16),pool.b*.82)*(1.0-pool.g*.64);
+		EMISSION += vec3(.37,.21,.048)*pool.r*(1.0-pool.g);
+	}
+	ROUGHNESS = 0.59 - 0.27*finish + 0.06*wear;
 	SPECULAR = 0.12 + finish*0.31;
-	METALLIC = finish*0.25;
+	METALLIC = finish*0.57;
 #ifdef RESTORING
 	if (lamp) {
 		ALBEDO = base;

@@ -1,5 +1,6 @@
 extends Node3D
 
+const Library = preload("res://wheel_library.gd")
 const Batch = preload("res://batch.gd")
 const GOLD = "d69b4d"
 const BRONZE = "ac572e"
@@ -205,6 +206,10 @@ static func wheel_index(r: float, teeth: int) -> Vector3:
 	return Vector3(0,gear_height(r)*(0.97+0.32/2),r*(1.0-3.5/teeth)*(0.69+0.94)/2)
 
 func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0) -> ArrayMesh:
+	var key := "wheel_%d_%d_%d_%s_%d%d%d%d_%d"%[teeth,roundi(r*1e6),roundi(h*1e6),tint.to_html(),int(meshed),int(horizontal),int(small),int(compact),roundi(bore*1e6)]
+	return Library.lookup(key,make_wheel.bind(r,teeth,h,tint,meshed,horizontal,small,compact,bore))
+
+func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
 	var segments := 14 if compact else (mini(teeth*2,32) if small else teeth*2)
 	var edge := r*(1.0-3.5/teeth)
@@ -237,7 +242,35 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	# A single enamel index makes the true rotation readable even
 	# when identical spokes advance by a full period between frames.
 	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
+	burnish(m,r,teeth,h)
 	return m.bake()
+
+# Model the rolled lip in the shading normals only. Preserve the involute,
+# bearing and axial clearances exactly. Bake the dark root and recessed
+# spoke ends into the existing pigments, including the distant profiles.
+static func burnish(m: Metalwork, r: float, teeth: int, h: float):
+	var unit := r/teeth
+	for i in m.vertices.size():
+		var p := m.vertices[i]
+		var n := m.normals[i]
+		var radial := Vector3(p.x,0,p.z)
+		var d := radial.length()
+		var ridge := smoothstep(r-2.5*unit,r+1.8*unit,d)
+		var color := m.colors[i]
+		if color.g>color.r: continue # Keep the enamel timing index distinct.
+		var exposure := 1.0
+		if absf(n.y)<0.01:
+			var lip := clampf(p.y/h,-0.5,0.5)
+			m.normals[i] = (n+UP*(lip*0.50)).normalized()
+			exposure = (0.82+0.32*lip)*lerpf(0.82,1.08,ridge)
+		elif n.y>0.99 and d>0.0:
+			if d>r-3.6*unit and p.y<=0.51*h:
+				m.normals[i] = (n+radial/d*lerpf(-0.065,0.17,ridge)).normalized()
+				exposure = lerpf(0.73,1.09,ridge)
+			else:
+				m.normals[i] = (n+radial/d*0.085).normalized()
+				if absf(p.y-0.4*h)<0.0001: exposure = lerpf(0.63,0.96,smoothstep(0.12,0.55,d/r))
+		m.colors[i] = Color(color.r*exposure,color.g*exposure,color.b*exposure,color.a)
 
 const Transmission = preload("res://kingdom.gd")
 var pairs := []
@@ -641,7 +674,8 @@ const RACE_UNIT_PX := 1.8
 func mount_race(parent: Node3D, style: StringName, unit: float, build: Callable):
 	var key := [style,unit]
 	if not wheel_meshes.has(key):
-		wheel_meshes[key] = [build.call(Metalwork.Detail.FULL),build.call(Metalwork.Detail.DISTANT)]
+		var id := "race_%s_%d_"%[style,roundi(unit*1e6)]
+		wheel_meshes[key] = [Library.lookup(id+"near",build.bind(Metalwork.Detail.FULL)),Library.lookup(id+"far",build.bind(Metalwork.Detail.DISTANT))]
 	var part := MeshInstance3D.new()
 	part.material_override = metal
 	parent.add_child(part)
@@ -843,6 +877,10 @@ func terrain():
 			box(deck,p-brace*0.5-UP*0.06,Vector3(0.084,0.072,0.42),GOLD).rotation.y=a
 
 	Batch.bake_upright(deck)
+	for part in deck.get_children():
+		if part is MeshInstance3D and part.material_override==metal:
+			part.material_override = metal.duplicate()
+			part.material_override.set_shader_parameter("deck_light",true)
 	Batch.bake_upright(village)
 	Batch.bake_upright(wings)
 

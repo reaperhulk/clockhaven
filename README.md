@@ -5,7 +5,7 @@
 A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into an island city, power five sky districts and use the Eternal Sun to awaken Northreach.
 
 ## Explore the kingdom
-Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks.
+Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
 
 Open **Map** with **K** or zoom out past the city. From the first wind you can see the sleeping city and inspect the northern districts. As you zoom out, the surrounding skyline fades in. The sleeping roofs in your chosen district stay out of the way so you can turn the rim. Press **R** or **K** to see the full skyline. At maximum distance, zoom out once more to open the map. Tilt toward the horizon to clear it from the working view. A gray workshop or district lift fades from the map as its shaft starts turning. The preview clears after a quarter turn or 10% of the lift, whichever comes first. In Sunwheel and Starwatch the gray spires fade with their terrace roofs. The windmill and orrery fade with their central piers. Later lifts fit the working parts. Each bridge gains color from pickup to dock as the main shaft turns its deployment cam. The gray platform stays under the skyline until the powered platform rises into place. The winding grip stays bright. Sky lanes follow their own deployment gear. The first Gearmill brings color to the main plate. The Brassworks powers the village and the Skyport raises the tower base. Watch the shafts, gears, walls and lamps gain color together as each lift advances. Hand controls stay bright through the lift. Watch the whole district warm up as the bridge opens and the first lift turns. Its streets and foundations regain full color. The upper stories take on muted brass, copper and enamel tones until you build them. In Northreach the first gear train starts the same transition. After funding, each new line or geared workshop waits for the next matching tooth on the 32-tooth drive. The map shows the remaining angle, up to 11.25°. Watch the first pinion on the bridge or the wheel under the workshop. It waits above the turning teeth, then slides down its shaft over the next tooth of travel. A beacon can engage immediately through its clutch. The towers and beacons keep their street tint when they start moving, then gain polished metal and lamplight with each turn. Disconnect the clutch and the color holds until you move the shaft again. Follow the colored gears to trace the working drive. Press **K** to return to your previous pivot and zoom, **R** for the city overview or **F1** for controls.
 
@@ -512,12 +512,14 @@ For numerical checks alone, omit the environment variable and add `--headless`. 
 
 ## Export from Linux
 
-Install Godot 4.6.3, its matching official export templates, and Python 3.9 or newer. From the repository root run
+Install Godot 4.6.3, its matching official export templates, and a Python 3.12 virtual environment. From the repository root run
 
 ```sh
 python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
 godot --headless --import
 godot --headless --script tools/bake_dormant.gd
+python3 -m pip install --require-hashes -r tools/bake-ci.txt
+python3 tools/sky_bake.py
 godot --headless --export-release macOS
 python3 tools/verify_mac.py builds/Clockhaven.zip
 godot --headless --export-release Linux
