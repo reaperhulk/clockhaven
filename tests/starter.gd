@@ -140,6 +140,45 @@ func check_pickup(city, mode: int):
 			check_flanks(city)
 	for n in last_contacts: assert(n>end-4700)
 
+# Sample the drawn outlines with integer cursor positions. The gear
+# must clear both shafts before any sideways movement, in either direction.
+func check_drop(city):
+	var lens := Vector3(game.zoom,game.pitch,game.yaw)
+	var samples := 0
+	var clear: float = 0.375+0.8*city.gear_height(0.46)
+	for zoom in [6.5,8.1,11.0]:
+		game.zoom = zoom
+		for tilt in [0.28,0.86,1.4]:
+			game.pitch = tilt
+			game.update_camera()
+			var source: Vector2 = game.screen_point(city.START_SPARE)
+			var socket: Vector2 = game.screen_point(city.START_SOCKET)
+			var ring: PackedVector2Array = game.hud.placement_outline(0)
+			for j in 64:
+				var at: Vector2 = (source+Vector2.from_angle(j*TAU/64)*(game.pickup_radius()-1)).round()
+				assert(game.hud.target(at)=="driver")
+				button(at,true)
+				assert(game.placing and city.loose.position.distance_to(city.START_SPARE)<0.0001)
+				var drop := ring[j].round()
+				assert(game.mount_at(drop)==0)
+				for step in 49:
+					move(at.lerp(drop,step/48.0))
+					var pose: Vector3 = city.loose.position
+					if pose.y<clear:
+						assert(minf((pose-city.START_SPARE).slide(Vector3.UP).length(),(pose-city.START_SOCKET).slide(Vector3.UP).length())<0.0001)
+				assert(city.loose.position.distance_to(city.START_SOCKET)<0.0001)
+				var outside := drop+socket.direction_to(drop)*4
+				move(outside)
+				assert(game.mount_at(outside)==-1)
+				button(outside,false)
+				assert(game.state.starting() and game.state.brass==12)
+				samples += 1
+	game.zoom = lens.x
+	game.pitch = lens.y
+	game.yaw = lens.z
+	game.update_camera()
+	print("Starter | ",samples," perimeter pulls, seats and cancellations")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -155,6 +194,7 @@ func run():
 	game._process(0)
 	for i in 6: game.act("wind")
 	game._process(1)
+	check_drop(city)
 	var start: Vector2 = game.screen_point(city.spare.global_position)
 	var end: Vector2 = game.screen_point(game.mount_point(0))
 	assert(game.mount_at(end)==0 and game.mount_at(start)==-1)
@@ -177,6 +217,8 @@ func run():
 		move(p)
 		var center: Vector2 = game.screen_point(city.loose.global_position)
 		peak = maxf(peak,center.distance_to(last))
+		# Keep the cursor inside the pitch circle at mid-crossing.
+		if i in [19,20]: assert(center.distance_to(p)<0.46*800/game.zoom)
 		last = center
 		await sample(p,true)
 		assert(not city.spare.is_visible_in_tree() and city.loose.is_visible_in_tree())

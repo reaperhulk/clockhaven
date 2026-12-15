@@ -122,14 +122,14 @@ func world_hit(p):
 		var strike: Vector3 = game.island.great_bell.global_position-Vector3.UP*0.7
 		if p.distance_to(game.screen_point(strike)) < 520/game.zoom: return "rewind"
 	if not game.region and not game.inspecting and not game.ledger and (not s.starting() or s.brass>=s.cost(0)):
-		if p.distance_to(game.screen_point(game.bench_source()))<maxf(24,410/game.zoom):
+		if p.distance_to(game.screen_point(game.bench_source()))<=game.pickup_radius():
 			return "driver"
 	if game.on_knob(p) or game.wheel_vector(p).length() < 1100/game.zoom:
 		return "wind"
 	if on_selector(p): return "shift"
 	if not s.levels[0] and not s.jobs.has(0):
 		if p.distance_to(game.screen_point(Vector3(-1.88,0.15,3.02))) < 600/game.zoom: return 0
-		if p.distance_to(game.screen_point(Vector3(1.88,0.15,3.02))) < 600/game.zoom: return "shift"
+		if s.brass<s.cost(0) and p.distance_to(game.screen_point(Vector3(1.88,0.15,3.02))) < 600/game.zoom: return "shift"
 	if game.inspecting: return null
 	for i in range(1,6):
 		if not s.region_open(i): continue
@@ -1440,6 +1440,7 @@ func placement_outline(id: int) -> PackedVector2Array:
 	var center: Vector2 = game.screen_point(game.mount_point(id))
 	var radius: float = (1.06 if game.open_bearing(id) else 0.71)*800/game.zoom
 	var axes := Vector2(1,game.view_sine)*radius if id!=3 else Vector2.ONE*51
+	if game.state.starting(): axes = game.starter_axes()
 	var path := PackedVector2Array()
 	# Leave the contact teeth and enamel mark visible as the follower opens.
 	var bearing := 0.0
@@ -1711,7 +1712,13 @@ func world():
 			roof_button()
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
-				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
+				if s.starting():
+					ring(pickup,game.pickup_radius()-1,MINT)
+					var path := placement_outline(0)
+					draw_polyline(path,INK,5,true)
+					draw_polyline(path,GOLD,2,true)
+				else:
+					ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
 					ring(pickup,game.pickup_core(),MINT)
 		elif game.region and not connecting and not s.complete(game.region):

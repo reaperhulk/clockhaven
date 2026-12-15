@@ -706,7 +706,8 @@ func terrain():
 		for j in 10:
 			drum(bench,p+ring_point(j*TAU/10,0.62,0.12),0.035,0.045,GOLD,-1,6)
 		if side == 1:
-			spare = gear(bench,p+UP*0.19,0.46,16,false,0.0,0,COPPER)
+			spare = gear(bench,p+UP*0.19,0.46,16,false,0.0,0,COPPER,false,false,ROOF_BORE)
+			drum(bench,p+UP*0.23,0.041,0.27,BRONZE,-1,8)
 		else:
 			# Outline the actual loose gear with a narrow clearance at
 			# the tips. The arbor remains in place when the part seats.

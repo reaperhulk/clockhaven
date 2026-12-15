@@ -1131,8 +1131,21 @@ func mount_point(i: int) -> Vector3:
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
+func pickup_radius() -> float:
+	return maxf(24,495/zoom)+1 if state.starting() else maxf(24,410/zoom)
+
 func starter_radius() -> float:
-	return maxf(26.0,0.45*800/zoom)
+	return maxf(26,0.71*800/zoom)
+
+func starter_axes() -> Vector2:
+	var radius := starter_radius()
+	return Vector2(radius,maxf(26,radius*view_sine))
+
+# Include the line itself and allow for whole-pixel rounding.
+func starter_gap(p: Vector2) -> float:
+	var delta := p-screen_point(island.START_SOCKET)
+	return (delta/(starter_axes()+Vector2.ONE)).length()
+
 
 func open_bearing(id: int) -> bool:
 	return id in [1,2] and not state.levels[id]
@@ -1148,7 +1161,7 @@ func socket_weight(gap: float, radius: float) -> float:
 
 func mount_at(p: Vector2) -> int:
 	if state.starting():
-		return 0 if p.distance_to(screen_point(island.START_SOCKET))<=starter_radius() else -1
+		return 0 if starter_gap(p)<=1 else -1
 	# A projected wall can run straight across another workshop's
 	# bearing. Give a direct hit on the hardware first refusal.
 	var nearest := -1
@@ -1296,27 +1309,45 @@ func abort_drag():
 	holding_knob = false
 	dragging = false
 
+# Lift the bore clear before sliding, then center it over the
+# receiving arbor before lowering. Reversing traces the same path.
+func carry_starter(p: Vector2):
+	var origin := island.START_SPARE
+	var socket := island.START_SOCKET
+	var gap := starter_gap(p)
+	var travel := p.distance_to(start)/starter_radius()
+	island.loose.show()
+	if travel==0:
+		island.loose.position = origin
+		return
+	if gap<=1:
+		island.loose.position = socket
+		return
+	var lift := minf(smoothstep(0,0.74,travel),smoothstep(1,1.74,gap))
+	# Subtract each spindle's clearance zone from the drag. Blending
+	# the offsets with a slight bias toward the grab point delays magnetic capture.
+	var center := screen_point(socket)
+	var away := maxf(0,travel-0.32)
+	var approach := maxf(0,gap-1.32)
+	var from := screen_point(origin)+(p-start)*(away/travel)
+	var to := center+(p-center)*(approach/gap)
+	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.35))
+	var ray := camera.project_ray_origin(projected)
+	var direction := camera.project_ray_normal(projected)
+	# While clear of the arbors, project onto the raised plane to
+	# keep the teeth under the pointer even at shallow viewing angles.
+	var follow := smoothstep(0,1.8,minf(away,approach))
+	var height := 0.72*lift
+	var plane := ray+direction*((origin.y+height*follow-ray.y)/direction.y)
+	island.loose.position = plane+Vector3.UP*(height*(1-follow))
+
 func update_drag(p: Vector2):
 	pointer = p
 	if connected_drag and not region and start.distance_to(p)>=9: moved = true
 	if placing:
 		var site := mount_at(p)
 		if state.starting():
-			# Capture gradually around the rim. The gear reaches the
-			# spindle at the boundary of the valid drop zone.
-			var gap := p.distance_to(screen_point(island.START_SOCKET))
-			var radius := starter_radius()
-			var weight := socket_weight(gap,radius)
-			island.loose.show()
-			# Keep the grabbed tooth under the pointer on pickup. Lift
-			# above the winding train and settle onto the receiving arbor.
-			var carry := smoothstep(0,1.5*radius,p.distance_to(start))
-			var pickup := screen_point(island.START_SPARE)-start
-			var projected := screen_point(island.START_SOCKET).lerp(p+pickup*(1-carry),weight)
-			var height := island.START_SOCKET.y+0.88*carry*smoothstep(radius,2.4*radius,gap)
-			var ray := camera.project_ray_origin(projected)
-			var direction := camera.project_ray_normal(projected)
-			island.loose.position = ray+direction*((height-ray.y)/direction.y)
+			carry_starter(p)
 		elif site==3:
 			island.preview_roof(0,0)
 			island.loose.visible = not island.bell_insert.is_visible_in_tree()
@@ -2679,9 +2710,11 @@ func _input(event):
 							connected_drag = region
 							update_drag(start)
 							return
-					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<maxf(24,410/zoom):
+					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
 						placing = true
-						if state.starting(): island.spare.hide()
+						if state.starting():
+							island.spare.hide()
+							island.preview_roof(0,0,true)
 						island.loose.show()
 						update_drag(start)
 						return
