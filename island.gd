@@ -2312,6 +2312,8 @@ func populate(state, changed := -1):
 		else:
 			seal_site(i)
 	sync_sections(state)
+	# Restored jobs must already be in phase before the first tick.
+	turn_gears(state,state.input_angle,state.shafts)
 	if walkers.is_empty():
 		var bot := group(self,Vector3.ZERO)
 		drum(bot,UP*0.23,0.15,0.34,ROOF,0.19,8)
@@ -2356,6 +2358,19 @@ func build(state):
 	prepare_carriages()
 	add_child(districts)
 	populate(state)
+
+func turn_gears(state, input: float, shafts: Array):
+	for g in gears:
+		var angle: float = input if g[3] else motion
+		if g.size()>4: angle = shafts[g[4]]
+		# A sliding follower waits at its first meshing angle. Remaining
+		# shaft travel decreases by exactly the input angle, so no phase
+		# history is needed on reload, handoff or a long physics step.
+		if g.size()>5 and state.projects[g[4]]==g[5][0] and state.jobs.has(g[4]+4):
+			var job: Dictionary = state.jobs[g[4]+4]
+			var to_contact: float = job.left-job.angle*(1.0-g[5][1])
+			if to_contact>0: angle = state.shafts[g[4]]+to_contact
+		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
 
 func tick(delta, state, rewind_travel := 0.0):
 	time += delta
@@ -2411,17 +2426,7 @@ func tick(delta, state, rewind_travel := 0.0):
 	else: drive_roofs(state)
 	districts.tick(race_angle,state,shafts,turns)
 	turn_flanks(state,input,fitting)
-	for g in gears:
-		var angle: float = input if g[3] else motion
-		if g.size()>4: angle = shafts[g[4]]
-		# A sliding follower waits at its first meshing angle. Remaining
-		# shaft travel decreases by exactly the input angle, so no phase
-		# history is needed on reload, handoff or a long physics step.
-		if g.size()>5 and state.projects[g[4]]==g[5][0] and state.jobs.has(g[4]+4):
-			var job: Dictionary = state.jobs[g[4]+4]
-			var to_contact: float = job.left-job.angle*(1.0-g[5][1])
-			if to_contact>0: angle = state.shafts[g[4]]+to_contact
-		g[0].rotation.y = fmod(angle*g[1]*(0.5 if g[3] else 1.0)+g[2],TAU)
+	turn_gears(state,input,shafts)
 	districts.update_sockets()
 	for clock in clocks: clock.turn(shafts[1])
 	if districts.group_repeated: districts.update_repeated()
