@@ -257,6 +257,54 @@ func check_pixel_turns():
 	button(center+2*(grip(0.84*PI)-center),false)
 	check_alignment(0,0)
 
+# Repeat a partial stroke at three funding stops. The click stays put
+# through the reverse stroke, including on the wider city camera.
+func check_powered_grip():
+	for id in [1,2,3]:
+		var s = preload("res://kingdom.gd").new()
+		s.muted = true
+		s.levels = [[2,0,0,0],[3,2,0,0],[3,2,3,0]][id-1]
+		s.projects = [[0,0,0,0,0],[3,0,0,0,0],[3,3,0,0,0]][id-1]
+		game.state = s
+		s.brass = s.workshop_grip_price(id)
+		assert(s.plan_workshop(id))
+		s.seat(id,100)
+		if id==3: s.turn_bell_ring(100)
+		else: s.turn_bearing(id,100)
+		s.shift(true)
+		s.speed = s.steady_speed(true)
+		game.island.populate(s)
+		game.act("home")
+		game._process(0)
+		var hud = game.hud
+		var tip: String = hud.workshop_wait(s,id)
+		assert(tip.begins_with("Power in"))
+		assert(hud.workshop_clicks==(6 if id==1 else 3))
+		if id<3: assert(tip.contains("Space ×%d" % hud.workshop_clicks))
+		var forecast: Vector2 = hud.workshop_rows[1]
+		var queued = s.simulation_copy()
+		for i in hud.workshop_clicks: assert(queued.queue_wind())
+		queued.advance(forecast.x-0.002)
+		assert(queued.workshop_order==id)
+		queued.advance(0.004)
+		assert(queued.jobs.has(id))
+		queued.advance(forecast.y-forecast.x)
+		assert(queued.levels[id]==1)
+		button(grip(0),true)
+		assert(game.winding and game.holding_knob)
+		move(grip(deg_to_rad(15)))
+		assert(hud.winding_hint(s).contains("25% complete") and hud.click_degrees(s)==45)
+		move(grip(deg_to_rad(5)))
+		assert(hud.winding_hint(s).contains("slack") and hud.click_degrees(s)==55)
+		move(grip(deg_to_rad(59)))
+		assert(s.reserve==0)
+		move(grip(deg_to_rad(61)))
+		button(grip(deg_to_rad(61)),false)
+		assert(s.reserve==s.winding_charge() and hud.click_degrees(s)==59)
+		s.reserve = s.CAPACITY
+		assert(hud.winding_hint(s)=="Spring full")
+	print("Powered crank | three workshop stops, travel including slack and queued payment")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -356,5 +404,6 @@ func run():
 		check_tap_shifts(fps)
 	check_early_fit()
 	await check_book()
+	check_powered_grip()
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()

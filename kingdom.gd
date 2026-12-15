@@ -1018,8 +1018,12 @@ func shift(fast: bool, pending_input := 0.0):
 
 # Reserve room for each requested stroke, never an unlimited backlog.
 # Torque becomes available only when the handle reaches the detent.
+func wind_slots() -> int:
+	if starting(): return 0
+	return maxi(0,1+floori((CAPACITY-2.0-reserve)/winding_charge())-queued_winds)
+
 func queue_wind() -> bool:
-	if starting() or reserve+queued_winds*winding_charge()>CAPACITY-2.0: return false
+	if not wind_slots(): return false
 	queued_winds += 1
 	return true
 
@@ -1056,9 +1060,13 @@ func turn_crank(radians: float) -> int:
 			queued_winds = maxi(0,queued_winds-1) if accepts_wind() else 0
 	return clicks
 
+# Clockwise handle travel includes the free return to the pawl.
+func next_click_travel() -> float:
+	return crank_slack+CLICK-stroke
+
 func wind() -> bool:
 	if not accepts_wind(): return false
-	return turn_crank(crank_slack+CLICK-stroke)>0
+	return turn_crank(next_click_travel())>0
 
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
@@ -1206,14 +1214,18 @@ func funding_seconds(fast: bool, target := INF) -> float:
 
 # Each row compares one action taken now. Watch the actual payment
 # and lift stops on the same trajectory, including any other active load.
-func workshop_times(id: int) -> Array[Vector2]:
+func workshop_times(id: int, clicks := 1) -> Array[Vector2]:
 	var rows: Array[Vector2] = []
 	if id<0 or id>=4 or (workshop_order!=id and not jobs.has(id)): return rows
 	for action in 3:
 		var trial = simulation_copy()
-		if action==1 and not trial.queue_wind():
-			rows.append(Vector2(-1,-1))
-			continue
+		if action==1:
+			if clicks<1 or clicks>trial.wind_slots():
+				rows.append(Vector2(-1,-1))
+				continue
+			# Play the extra clicks at the actual tap rate, after any
+			# existing queue and the unfinished part of the first stroke.
+			trial.queued_winds += clicks
 		if action==2: trial.shift(not drive)
 		var payment := 0.0
 		if workshop_order==id:
@@ -1466,7 +1478,7 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_to
 		if not accepts_wind() or starting():
 			queued_winds = 0
 			break
-		var travel := crank_slack+CLICK-stroke
+		var travel := next_click_travel()
 		if travel<=0:
 			queued_winds = 0
 			break

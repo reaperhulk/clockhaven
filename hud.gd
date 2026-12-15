@@ -30,6 +30,7 @@ var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
 var workshop_charge := 0.0
+var workshop_clicks := 0
 var grip_wait := INF
 var best_workshop_action := 0
 var quote_age := INF
@@ -503,15 +504,17 @@ func crank_guide(s):
 	var radius: float = grip.x*800/game.zoom
 	var angle: float = game.island.crank_angle+game.yaw
 	var slack: float = game.island.starter_slack(s)
-	if not game.winding and s.stroke==0 and slack==0:
+	if s.starting() and not game.winding and s.stroke==0 and slack==0:
 		if s.brass==0: clockwise_arrow(center,radius,angle)
 		return
 	# Mark the next payout on the actual projected handle orbit. During
 	# take-up both the contact and the payout stay fixed on the bench.
-	if radius<36: return
+	if radius<24: return
 	var contact: float = angle+slack
-	var paid: float = game.island.starter_credit(s)
-	var stop: float = contact+s.CLICK*(game.island.starter_clicks(s)+1-paid)
+	var stop: float = angle+s.next_click_travel()
+	if s.starting():
+		var paid: float = game.island.starter_credit(s)
+		stop = contact+s.CLICK*(game.island.starter_clicks(s)+1-paid)
 	var path := PackedVector2Array()
 	for i in 25:
 		var a := lerpf(angle,stop,i/24.0)
@@ -1147,7 +1150,14 @@ func load_preview(s, region: int, option: int) -> String:
 
 func winding_hint(s) -> String:
 	if not s.accepts_wind(): return "Spring full"
-	return "Clockwise to wind   •   %d%% to next click" % floori(100*s.stroke/s.CLICK)
+	var degrees := click_degrees(s)
+	var progress := mini(99,roundi(100*s.stroke/s.CLICK))
+	var charge := minf(s.winding_charge(),s.CAPACITY-s.reserve)
+	var detail := "Take up slack" if s.crank_slack>0.0001 else "Click %d%% complete" % progress
+	return "%s   •   %d° clockwise for +%.2f rev" % [detail,degrees,charge*s.CHARGE_ANGLE/TAU]
+
+func click_degrees(s) -> int:
+	return maxi(1,ceili(rad_to_deg(s.next_click_travel())-0.001))
 
 func reduction_visible(id: int) -> bool:
 	if game.inspecting or game.ledger: return false
@@ -1488,10 +1498,12 @@ func roof_button():
 func update_workshop_times(s, id: int):
 	var planned: bool = s.workshop_order==id
 	var target: int = s.workshop_grip_price(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
-	var key := [id,planned,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
+	var slots: int = s.wind_slots()
+	var key := [id,planned,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
-		workshop_rows = s.workshop_times(id)
+		workshop_clicks = slots
+		workshop_rows = s.workshop_times(id,slots)
 		grip_wait = s.funding_seconds(s.drive,float(target)) if s.brass<target else INF
 		workshop_key = key
 		workshop_age = 0
@@ -1527,8 +1539,13 @@ func workshop_wait(s, id: int, draw_guide := false) -> String:
 	var next := part+" in "+duration_text(maxf(0.1,eta)) if is_finite(eta) else "Drive stalled"
 	var best := best_workshop_action
 	if best:
-		var action := "Space to wind" if best==1 else ("X for Torque" if s.drive else "X for Speed")
+		var action := "Space ×%d" % workshop_clicks if best==1 else ("X for Torque" if s.drive else "X for Speed")
 		var gain := workshop_rows[0].y-workshop_rows[best].y
+		if draw_guide and best==1 and gain>=0.5 and not game.winding and not game.placing:
+			var knob: Vector2 = game.screen_point(game.island.handle.to_global(game.island.GRIP))
+			if is_same(target(knob),"wind") and not workshop_area.has_point(knob):
+				crank_guide(s)
+				action = "Wind %d clicks" % workshop_clicks if workshop_clicks>1 else "Tap crank"
 		if draw_guide and best==2 and gain>=0.5 and mark_selector():
 			action = "Tap copper or X for "+("Torque" if s.drive else "Speed")
 		if not is_finite(gain): return next+"   •   "+action+" avoids a stall"
@@ -1556,7 +1573,8 @@ func workshop_forecast(s, id: int):
 	var end := 234 if planned else 151
 	label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
-	var actions := ["Keep gear","Wind  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
+	var wind := "Wind ×%d" % workshop_clicks if workshop_clicks else "Wind"
+	var actions := ["Keep gear",wind+"  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
 	for j in 3:
 		var y := 168+j*27
 		var row := workshop_rows[j]
@@ -1579,7 +1597,7 @@ func starter_payout(s) -> float:
 
 func stroke_tip(s) -> String:
 	if s.crank_slack>0.0001 or s.stroke>0.0001:
-		var degrees := maxi(1,ceili(rad_to_deg(s.crank_slack+s.CLICK-s.stroke)-0.0001))
+		var degrees := click_degrees(s)
 		var tip := "%d° clockwise for +%s brass" % [degrees,amount(starter_payout(s))]
 		if s.crank_slack>0.0001: return "Ratchet held   •   "+tip
 		return tip+"   •   Space to finish"
@@ -1810,7 +1828,6 @@ func world():
 		help = "Starts when funded   •   0 to cancel"
 		if id==3 and s.seated[3]>=s.seat_limit(3):
 			if game.band_ready(): help = "Lift %d%%   •   Turn the outer ring clockwise to 40%%" % hand_percent(id)
-			elif hand_percent(id)>=40: help = "Base seated   •   Lift the belfry after payment"
 			else: help = workshop_wait(s,id,true)
 		elif s.can_seat(id):
 			var part: String = ["spindle","shaft","shaft","crown"][id]
@@ -1824,8 +1841,7 @@ func world():
 			else: help = workshop_wait(s,id,true)
 		elif game.open_bearing(id):
 			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
-			elif s.brass<s.workshop_grip_price(id): help = workshop_wait(s,id,true)
-			else: help = "Bearing seated   •   Push the lifting ring after funding"
+			else: help = workshop_wait(s,id,true)
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
@@ -2188,8 +2204,9 @@ func world():
 		help = "Near stall   •   Press X for more torque and faster lifting"
 	# Keep the load in the title, but show the hand stroke while the player
 	# is already using the hub. A stall must not obscure the ratchet.
-	if game.winding_hub:
+	if game.winding and not starter:
 		help = winding_hint(s)
+		if not game.winding_hub and s.accepts_wind(): crank_guide(s)
 	if pulling:
 		var id: int = game.connected_drag
 		var option := map_option(id,drop)

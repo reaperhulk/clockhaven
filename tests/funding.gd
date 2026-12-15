@@ -73,6 +73,7 @@ func _initialize():
 						trials += 1
 	check_grip_times()
 	check_workshops()
+	check_workshops(true)
 	check_plans()
 	check_rim_savings()
 	print("PASS: ",trials," funding forecasts, peak error ",worst," s")
@@ -136,7 +137,7 @@ func check_plans():
 
 # Cross payment and finish in small real simulation ticks. Include an
 # expiring spring, seated teeth, competing lifts, shifts and stalled loads.
-func check_workshops():
+func check_workshops(fill := false):
 	var tested := 0
 	var blocked := 0
 	var limit := 0
@@ -169,16 +170,24 @@ func check_workshops():
 						if paid:
 							s.brass = s.cost(id)
 							assert(s.buy(id))
-						var before := var_to_bytes([s.brass,s.seated,s.workshop_order,s.drive,s.jobs,s.reserve,s.speed,s.shafts])
-						var rows := s.workshop_times(id)
-						assert(before==var_to_bytes([s.brass,s.seated,s.workshop_order,s.drive,s.jobs,s.reserve,s.speed,s.shafts]))
+						if fill and charge<s.CAPACITY:
+							s.turn_crank(s.CLICK*0.35)
+							s.turn_crank(-s.CLICK*0.10)
+							if fast: assert(s.queue_wind())
+						var clicks := s.wind_slots() if fill else 1
+						var before := var_to_bytes([s.brass,s.seated,s.workshop_order,s.drive,s.jobs,s.reserve,s.speed,s.shafts,s.queued_winds,s.crank])
+						var rows := s.workshop_times(id,clicks)
+						assert(before==var_to_bytes([s.brass,s.seated,s.workshop_order,s.drive,s.jobs,s.reserve,s.speed,s.shafts,s.queued_winds,s.crank]))
 						for action in 3:
 							var live = s.simulation_copy()
 							var row := rows[action]
-							if action==1 and not live.queue_wind():
+							if action==1 and not live.wind_slots():
 								assert(row==Vector2(-1,-1))
 								limit += 1
 								continue
+							if action==1:
+								for i in clicks: assert(live.queue_wind())
+								if fill: assert(not live.queue_wind())
 							if action==2: live.shift(not live.drive)
 							var elapsed := 0.0
 							var power := 0.0 if paid else INF
