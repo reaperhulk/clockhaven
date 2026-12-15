@@ -80,8 +80,8 @@ func build(c, baking := false):
 	const Frozen = preload("res://dormant.gd")
 	if not baking and ResourceLoader.exists(Frozen.CACHE):
 		dormant = load(Frozen.CACHE).instantiate()
-		# Old local bakes place the bridge inside the rotating tow cage.
-		if not dormant.has_meta("quay_landing"):
+		# Keep the frozen and powered bridge geometry in sync.
+		if dormant.get_meta("geometry_version",0)!=Frozen.CACHE_VERSION:
 			dormant.free()
 			dormant = null
 	if dormant:

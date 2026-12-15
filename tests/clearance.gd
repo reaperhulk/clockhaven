@@ -447,7 +447,7 @@ func check_quay_seat(line, dock: Node3D):
 		for part in node.get_children():
 			if not part is MeshInstance3D: continue
 			for v in part.global_transform*part.mesh.get_faces():
-				var delta: Vector3 = v-line.cradle
+				var delta: Vector3 = v-line.dock_anchor
 				if node==dock and delta.slide(Vector3.UP).length()<0.13*dock.scale.x:
 					foot = minf(foot,delta.y)
 				elif node==pad and delta.slide(Vector3.UP).length()<0.125:
@@ -489,7 +489,7 @@ func check_deployment(map):
 					check_quay_seat(line,dock)
 				else:
 					var edge := 2.1 if region<3 else 2.62
-					assert(dock.position.distance_to(line.cradle)<=edge*dock.scale.x)
+					assert(dock.position.distance_to(line.dock_anchor)<=edge*dock.scale.x)
 			for leaf in map.hinges.slice(2*region-2,2*region):
 				if not leaf.visible: continue
 				assert(line.base.scale.is_equal_approx(Vector3.ONE))
@@ -849,6 +849,7 @@ func check_carrier(map):
 				var span := bounds(poly)
 				var envelope: Vector2 = sections[band]
 				assert(span.y<envelope.x or span.x>envelope.y,str("Tow carrier interference ",part.get_path(),poly))
+	sweep_landing(map,4,dock,sections,"tow cage")
 	print("Tow carrier | ",sections.size()," swept sections from dock gear to balloon rail")
 
 # All six handles must land on exposed enamel. Find the actual colored
@@ -1086,6 +1087,10 @@ func check_dock_drive(map, region: int):
 	var drive = map.drives[region]
 	var gap := probe(dock,drive.pinion,0.43,drive.rim)
 	assert(gap>RADIAL_MARGIN and is_finite(gap))
+	var bridge: Node3D = map.lines[region]
+	assert(probe(bridge,drive.pinion,0.43)>RADIAL_MARGIN)
+	var fixtures := dock.find_children("*","MeshInstance3D",true,false)
+	fixtures.append_array(bridge.find_children("*","MeshInstance3D",true,false))
 	var frame: Transform3D = drive.rim.global_transform.affine_inverse()
 	var inner := INF
 	var outer := 0.0
@@ -1096,7 +1101,7 @@ func check_dock_drive(map, region: int):
 		outer = maxf(outer,r)
 	inner *= cos(PI/(2*drive.teeth))
 	var seated := false
-	for item in dock.find_children("*","MeshInstance3D",true,false):
+	for item in fixtures:
 		if drive.rim.is_ancestor_of(item) or drive.pinion.is_ancestor_of(item): continue
 		if not item.is_visible_in_tree() or item.mesh is QuadMesh: continue
 		var points: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
@@ -1117,7 +1122,7 @@ func check_dock_drive(map, region: int):
 	assert(absf(Vector2(end.x,end.z).length()-drive.DROP)<0.00001)
 	var start_contact := false
 	var end_contact := false
-	for item in dock.find_children("*","MeshInstance3D",true,false):
+	for item in fixtures:
 		if drive.rod.is_ancestor_of(item) or not item.is_visible_in_tree() or item.mesh is QuadMesh: continue
 		var box: AABB = radial*item.global_transform*item.get_aabb()
 		if not box.intersects(AABB(Vector3(-0.11,0,-0.11),Vector3(0.22,end.y,0.22))): continue
@@ -1131,6 +1136,48 @@ func check_dock_drive(map, region: int):
 			var poly := cut(cut(tri,end.y-0.195,true),0.035,false)
 			if not poly.is_empty(): assert(bounds(poly).x>0.105,str(region," shaft interference ",poly))
 	assert(start_contact and end_contact)
+	var race := {Vector2(-half,half+0.008):Vector2(inner,outer)}
+	sweep_landing(map,region,drive.rim,race,"race")
+	var pin: MeshInstance3D = drive.pinion.get_child(0)
+	var radius := 0.0
+	var slab := Vector2(INF,-INF)
+	for v in pin.transform*pin.mesh.get_faces():
+		radius = maxf(radius,Vector2(v.x,v.z).length())
+		slab.x = minf(slab.x,v.y)
+		slab.y = maxf(slab.y,v.y)
+	sweep_landing(map,region,drive.pinion,{slab:Vector2(0,radius)},"pinion")
+
+# Each cam pose sweeps the full angular range, independent of the gear's
+# initial phase. Keep the bridge fixed and transform into the growing part.
+func sweep_landing(map, region: int, rotor: Node3D, sections: Dictionary, label: String):
+	var parts := []
+	for item in map.lines[region].find_children("*","MeshInstance3D",true,false):
+		if item.is_visible_in_tree():
+			parts.append([item.global_transform*item.mesh.get_faces(),item.global_transform*item.get_aabb()])
+	assert(not parts.is_empty() and not sections.is_empty())
+	var hits := []
+	for j in range(1,81):
+		map.extend(region,lerpf(map.DOCK_RISE,map.DOCK_SEATED,j/80.0))
+		var frame := rotor.global_transform.affine_inverse()
+		for band in sections:
+			if intersects_landing(parts,frame,band,sections[band]):
+				hits.append(j)
+				break
+	print("Landing ",region," ",label," | 80 poses | interference ",hits)
+	assert(hits.is_empty())
+
+func intersects_landing(parts: Array, frame: Transform3D, band: Vector2, radii: Vector2) -> bool:
+	var r := radii.y
+	var volume := AABB(Vector3(-r,band.x,-r),Vector3(2*r,band.y-band.x,2*r))
+	for item in parts:
+		if not volume.intersects(frame*item[1]): continue
+		var points: PackedVector3Array = frame*item[0]
+		for i in range(0,points.size(),3):
+			var poly := cut(cut(points.slice(i,i+3),band.y,true),band.x,false)
+			if poly.is_empty(): continue
+			var span := bounds(poly)
+			if span.y>=radii.x and span.x<=r: return true
+	return false
 
 # Both roof trains telescope out of the near bay. Check the entire
 # corridor occupied by the pinion from the first radial stroke onward.

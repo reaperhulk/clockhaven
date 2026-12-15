@@ -41,8 +41,10 @@ const GRIP_RADIUS := 0.63
 const GRIP_Y := 0.115
 var phase := 0.0
 var cradle: Vector3
+var dock_anchor: Vector3
 
-func build(c, ends: PackedVector3Array, pin_top: float):
+func build(c, ends: PackedVector3Array, pin_top: float, region: int):
+	var inner := region<=2
 	origin = ends[0]+UP*0.76
 	axis = (ends[1]-ends[0]).normalized()
 	var tangent := axis.cross(UP).normalized()
@@ -113,12 +115,15 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		var reach := axis*1.39-tangent*(-0.41 if slot==1 else 0.41)
 		# A split cast saddle ties the output to the rim. Leave the
 		# shaft visible between its two journal boxes.
-		var saddle = c.group(pad,-UP*0.36)
+		# The 52-tooth inner races run higher than the outer races.
+		# Raise the entire return assembly, leaving the landing fixed.
+		var drop := 0.28 if inner else 0.36
+		var saddle = c.group(pad,-UP*drop)
 		saddle.basis = Basis.looking_at(reach,UP,true)
 		for side in [-1,1]:
 			c.box(saddle,Vector3(side*0.21,-0.11,0.84),Vector3(0.072,0.11,1.11),c.BRONZE)
 			c.box(saddle,Vector3(side*0.21,-0.04,0.84),Vector3(0.055,0.035,1.11),c.GOLD)
-		var shoe := Vector3(0,0.036,1.34)
+		var shoe := Vector3(0,drop-0.324,1.34)
 		# The first half of the casting carries the crossbar joining
 		# the output journals. The district unfolds from its midpoint.
 		if slot==1:
@@ -130,7 +135,16 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 			c.box(bar,Vector3.ZERO,Vector3(0.18,0.104,2*half),c.DARK)
 			c.box(bar,UP*0.052,Vector3(0.11,0.032,2*half),c.GOLD)
 			c.drum(bar,UP*0.022,0.188,0.126,c.BRONZE,-1,16)
-			c.drum(bar,UP*(CROWN_HEIGHT-0.013),0.118,0.026,c.GOLD,-1,12)
+			# Open the dock from an exposed edge, so even the smallest
+			# growing race stays outside the stationary casting.
+			if region==4:
+				c.box(bar,UP*(CROWN_HEIGHT-0.013),Vector3(0.376,0.026,0.16),c.GOLD)
+				dock_anchor = cradle+UP*CROWN_HEIGHT+axis*0.188
+			else:
+				c.drum(bar,UP*(CROWN_HEIGHT-0.013),0.118,0.026,c.GOLD,-1,12)
+				var depth := 0.128 if inner else 0.226
+				c.drum(bar,-UP*depth/2,0.115,depth,c.BRONZE,-1,16)
+				dock_anchor = cradle-UP*depth+axis*0.11
 		c.drum(saddle,shoe,0.253,0.24,c.DARK,-1,16)
 		c.drum(saddle,shoe+UP*0.12,0.269,0.061,c.GOLD,-1,16)
 		c.drum(saddle,shoe+UP*0.169,0.16,0.052,c.BRONZE,-1,8)
@@ -139,7 +153,7 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		# last collar through the round shoe let it poke through its lid.
 		for z in [RETURN_START-0.09,RETURN_STOP+0.09]:
 			c.drum(saddle,Vector3(0,0,z),0.17,0.18,c.DARK,-1,16).rotation.x = PI/2
-		var coupling = c.group(pad,-UP*0.36)
+		var coupling = c.group(pad,-UP*drop)
 		coupling.set_meta("joint",true)
 		var rod = c.group(coupling,Vector3.ZERO)
 		rod.basis = Basis.looking_at(reach,UP,true)

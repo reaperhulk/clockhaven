@@ -1,4 +1,5 @@
 extends Node3D
+const CACHE_VERSION := 2
 const CACHE := "res://frozen.scn"
 const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")
@@ -68,7 +69,7 @@ func bake():
 	pigments.clear()
 
 func build(map):
-	set_meta("quay_landing",true)
+	set_meta("geometry_version",CACHE_VERSION)
 	var full := preload("res://kingdom.gd").new()
 	full.levels = [5,5,5,1]
 	full.projects = [3,3,4,4,4]

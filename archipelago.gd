@@ -180,7 +180,7 @@ func extend(region: int, travel_angle: float):
 	var rise := smoothstep(DOCK_RISE,DOCK_SEATED,travel_angle)
 	dock.visible = rise>0
 	dock.scale = Vector3.ONE*maxf(0.001,rise)
-	dock.position = line.cradle.lerp(location(region),rise)
+	dock.position = line.dock_anchor.lerp(location(region),dock.scale.x)
 	if travel_angle>=DOCK_SEATED:
 		if bridge_finishes.has(region):
 			bridge_finishes[region].clear()
@@ -424,7 +424,7 @@ func prepare():
 		var line = preload("res://transmission.gd").new()
 		lines[region] = line
 		add_child(line)
-		line.build(city,bridge_ends(center),PIN_TOP)
+		line.build(city,bridge_ends(center),PIN_TOP,region)
 		if region==4:
 			# Seat the stationary track on the bridge's crown, outside
 			# the rotating brass shoulder. Grow the dock from this joint.
