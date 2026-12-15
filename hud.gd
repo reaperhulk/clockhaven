@@ -752,10 +752,8 @@ func dial_guide():
 	draw_circle(arc[-1],8,INK,true,-1,true)
 	draw_circle(arc[-1],6,GOLD,false,2.5,true)
 
-func sail_guide():
+func sail_guide(arc: PackedVector2Array):
 	var remaining: float = game.state.sail_remaining()
-	var arc := PackedVector2Array()
-	for i in 41: arc.append(game.sail_mark(remaining*i/40.0))
 	draw_polyline(arc,INK,5,true)
 	draw_polyline(arc,MINT,2,true)
 	draw_circle(arc[0],10,INK,false,5,true)
@@ -891,10 +889,13 @@ func pair_outline(line, i: int) -> PackedVector2Array:
 	return Geometry2D.convex_hull(points)
 
 # Reserve the whole remaining stroke while placing the gear labels.
-func tow_path() -> PackedVector2Array:
+func fitting_path() -> PackedVector2Array:
 	var path := PackedVector2Array()
-	if game.region==4 and game.dial_ready():
-		var travel: float = game.state.dial_remaining(4)*game.state.dial_ratio(4)
+	if game.region==1 and game.sail_ready():
+		var remaining: float = game.state.sail_remaining()
+		for i in 41: path.append(game.sail_mark(remaining*i/40.0))
+	elif game.region in [1,4] and game.dial_ready():
+		var travel: float = game.state.dial_remaining(game.region)*game.state.dial_ratio(game.region)
 		for i in 17: path.append(game.dial_mark(travel*i/16))
 	return path
 
@@ -904,7 +905,7 @@ func crosses_stroke(rect: Rect2, path: PackedVector2Array) -> bool:
 		if margin.has_point(point): return true
 	return false
 
-func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stroke := tow_path()) -> Rect2:
+func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stroke := fitting_path()) -> Rect2:
 	var half := Vector2(71,36)
 	var source: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 	var side := axis.orthogonal()
@@ -912,17 +913,23 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 	# On steep orbits the outer label can hit the footer while both
 	# sides cover the tow stroke. Try diagonals clear of the same outline.
 	var directions := [axis,side,-side]
-	if game.region==4:
+	if game.region in [1,4]:
 		for angle in [PI/6,-PI/6,PI/3,-PI/3]:
 			directions.append(axis.rotated(angle))
+	var pin := Rect2()
+	if game.region==1 and (game.early_pinion() or (game.dial_ready() and game.state.projects[0]==2)) and game.pinion_clear():
+		# Copper can also turn the collar. Protect the full projected
+		# wheel and its arrow regardless of the selected tooth.
+		var radius: float = game.pinion_radius()
+		var size := Vector2(radius+14,radius*game.view_sine+21)
+		pin = Rect2(game.pinion_center()-size,2*size)
 	for direction: Vector2 in directions:
 		var reach := 0.0
 		for p in outline: reach = maxf(reach,direction.dot(p-tip))
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
 		var rect := Rect2(center-half,2*half)
-		if game.region==1 and game.dial_ready() and rect.grow(12).has_point(game.dial_mark()): continue
+		if pin.has_area() and rect.intersects(pin): continue
 		if crosses_stroke(rect,stroke): continue
-		if game.sail_ready() and rect.grow(18).has_point(game.sail_mark()): continue
 		if torque_panel().intersects(rect): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect
 	return Rect2()
@@ -1164,7 +1171,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	draw_polyline(hub,INK,4,true)
 	var teach := first_pair(s)
 	draw_polyline(hub,MINT if teach else GOLD,3 if teach else 2,true)
-	if game.sail_ready() and not game.connected_drag: sail_guide()
+	if game.sail_ready() and not game.connected_drag: sail_guide(stroke)
 	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle and not stroke.is_empty(): arc_guide(stroke)
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
@@ -1275,7 +1282,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
 			recovery_guide(line,selected if plan.release else 1)
-	if game.early_pinion() and not game.connected_drag and (game.region==5 or game.camera.basis.z.z>=0):
+	if game.early_pinion() and not game.connected_drag and game.pinion_clear():
 		pinion_guide(s)
 	elif game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
 	if game.gate_ready() and not game.connected_drag and not game.gate_blocked():
@@ -2034,7 +2041,7 @@ func world():
 		elif not game.region and game.placing:
 			preview_workshop(s)
 		elif game.region and not connecting and not s.complete(game.region):
-			stroke = paddle_path() if game.paddle_ready() else tow_path()
+			stroke = paddle_path() if game.paddle_ready() else fitting_path()
 			fittings(s,times,stroke)
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
@@ -2429,7 +2436,7 @@ func world():
 		elif game.early_pinion() and not game.connected_drag:
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
 			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
-			if game.camera.basis.z.z<0: help = "Orbit to the front to reach the copper gear"
+			if not game.pinion_clear(): help = "Orbit to the front to reach the copper gear"
 			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
 			elif game.turning_pinion: help = "Three turns of copper drive one turn of the "+("collar" if game.region==1 else "roof")
 		if game.region==4 and s.projects[3]==3 and s.jobs.has(7) and s.couplings[3] and not game.connected_drag:

@@ -506,12 +506,32 @@ func on_roof_pinion(p: Vector2) -> bool:
 	if early_pinion(): return over_roof_pinion(p)
 	return region in [1,2] and dial_ready() and p.distance_to(dial_mark())>=10 and over_roof_pinion(p)
 
+# Reserve the full copper pickup disk for the duration of a stroke.
+# The tower and axle can still be rising while the player turns it.
+func pinion_clear() -> bool:
+	var eye := camera.basis.z
+	if region==5 or eye.z>=0: return true
+	if region!=1: return false
+	var radius := Districts.MILL_PITCH*state.Train.ROOF_RATIO*1.1
+	var center := Vector2(0,Districts.MILL_REACH)
+	var rise := Districts.MILL_CAP-Districts.MILL_FACE
+	var top := center+Vector2(eye.x,eye.z)*(rise/eye.y)
+	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,center,top).length()<Districts.MILL_HOUSING_RADIUS+radius:
+		return false
+	# The spindle projects beyond the roof toward the front-right.
+	# Test its full length, even when it is only partly extended.
+	var map = island.districts
+	var nose: Vector3 = map.docks[1].to_local(map.sail_hub.global_position)
+	var rear := Vector3.UP*Districts.SAIL_HEIGHT-nose.slide(Vector3.UP).normalized()*Districts.MILL_REACH
+	var pickup := Vector3(0,Districts.MILL_SEAT+Districts.MILL_FACE,Districts.MILL_REACH)
+	var nearest := Geometry3D.get_closest_points_between_segments(pickup,pickup+eye*(rise/eye.y),rear,nose)
+	return nearest[0].distance_to(nearest[1])>radius+Districts.SLEEVE_RADIUS
+
 func over_roof_pinion(p: Vector2) -> bool:
 	if region not in [1,2,5]: return false
 	var wheel: Node3D = island.districts.roof_pins[region]
 	if not wheel.is_visible_in_tree(): return false
-	# Leave the far side of the tower to the main dial and the camera.
-	if region!=5 and camera.basis.z.z<0: return false
+	if not pinion_clear(): return false
 	var r := pinion_vector(p).length()/pinion_radius()
 	return r>0.23 and r<1.1
 

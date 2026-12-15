@@ -828,6 +828,10 @@ const WINDLASS_FACE := 2.145
 const WINDLASS_KEYS := 6
 
 const MILL_REACH := MILL_PITCH*(1+State.Train.ROOF_RATIO)
+const MILL_HOUSING_RADIUS := 0.74
+const MILL_SEAT := 2.05
+const MILL_FACE := 0.07
+const MILL_CAP := 2.85
 const MITER_HALF := 0.148
 const MITER_TEETH := State.Train.MITER_TEETH
 const RISER_BASE := 2.138
@@ -887,8 +891,8 @@ func sail_housing(tower):
 	var depth := 0.17
 	var low := height-depth-1.285
 	var high := 2.535-height-depth
-	var taper := (0.74-0.035)/1.25
-	city.drum(tower,UP*(1.285+low/2),0.74,low,RED,0.74-taper*low,12)
+	var taper := (MILL_HOUSING_RADIUS-0.035)/1.25
+	city.drum(tower,UP*(1.285+low/2),MILL_HOUSING_RADIUS,low,RED,MILL_HOUSING_RADIUS-taper*low,12)
 	city.drum(tower,UP*(2.535-high/2),0.035+taper*high,high,RED,0.035,12)
 	var box := Metal.new()
 	var corners := PackedVector3Array()
@@ -919,9 +923,9 @@ const SAIL_TIP := Vector3(0,0.155,1.83)
 func windmill(dock):
 	# The fixed pier ends at 2.05. Unfold the annulus vertically so
 	# its bore clears the tower, even during the first cam stroke.
-	var seat = operation(dock,0,UP*2.05,Vector3(1,0,1),0.0,0.5)
+	var seat = operation(dock,0,UP*MILL_SEAT,Vector3(1,0,1),0.0,0.5)
 	seat.rotation.y = -dock.rotation.y
-	roof_pins[branch] = roof_pinion(seat,MILL_PITCH,0.035,0.07)
+	roof_pins[branch] = roof_pinion(seat,MILL_PITCH,MILL_FACE/2,MILL_FACE)
 	roof_pins[branch].name = "RoofPinion"
 	var train := State.Train.new()
 	var rim := train.mesh(State.Train.MOTOR,PAIR.x,PAIR.y)
@@ -941,7 +945,7 @@ func windmill(dock):
 		else:
 			plate.bar(angle,0.92,0.98,0.026,0.0475,0.025,city.BRASS)
 	plate.attach(collar,city.metal)
-	var tower = operation(dock,0,UP*2.05,Vector3(1,0,1))
+	var tower = operation(dock,0,UP*MILL_SEAT,Vector3(1,0,1))
 	city.drum(tower,UP*0.72,0.68,1.44,"d4a86b",0.43,16)
 	for i in 12:
 		var beam = city.group(tower,Vector3.ZERO)
@@ -952,7 +956,7 @@ func windmill(dock):
 	for y in [0.10,0.44,1.04,1.36]:
 		city.drum(tower,UP*y,0.72-0.17*y,0.065,city.BRONZE,-1,24)
 	sail_housing(tower)
-	city.drum(tower,UP*2.6925,0.06,0.315,GOLD)
+	city.drum(tower,UP*(MILL_CAP-0.315/2),0.06,0.315,GOLD)
 	var ratio := sail_drive(dock,seat,train,rim)
 	# Extrude the retaining cap from the sleeve face. Its full depth
 	# seats before the player can take the grip on the extending spar.

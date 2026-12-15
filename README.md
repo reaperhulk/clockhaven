@@ -156,7 +156,7 @@ At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 2
 - At 320 brass, turn the teal collar clockwise to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
 - At 430 brass, turn the copper gear again to extend the sail shaft to the hub.
 
-The tools share your progress. The game spends 540 brass once, when the motor takes over any unfinished work. If you disconnected the drive, refit a pair to resume.
+You can turn the copper gear from a rear angle when the whole grip clears the tower and sail shaft. If the guide disappears, orbit toward the front. The tools share your progress. The game spends 540 brass once, when the motor takes over any unfinished work. If you disconnected the drive, refit a pair to resume.
 
 The camera lowers to face the Windmill after Roof spires unless you’ve moved it yourself. Once the sail shaft engages, follow the blue blade tip clockwise along the expanding arc from 71.5% to 89%. The two roof gear pairs cancel each other’s reductions and the miter gears drive the horizontal axle at drum speed. The motor finishes the last 11%. If the disc appears edge-on, orbit to face the sails.
 

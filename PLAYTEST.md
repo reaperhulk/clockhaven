@@ -77,6 +77,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Extend the sail shaft.** Seat the Windmill foundation early. Can you spot the first gear you can turn at 210 brass? At 320, switch to the collar. Which turns faster and by how much? At 430, return to the copper gear. Can you see where the shaft ends and what still needs power? When the motor starts, try to catch the sail. Did you see the blue tip in time to reach it?
 
+**Orbit the Windmill.** While the copper gear is ready, lower the camera and orbit around the tower. Can you follow the marked tooth without a ratio label covering it? Try turning it from the rear quarter. When the tower hides the wheel, does the orbit hint help you find a clear view?
+
 **Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
 
 **Windmill load test.** With Gearmill level 3, select Speed and let any winding boost expire. Compare the torque required for the tower with the two drum readings. Fit Overdrive. What happens to the rest of the city? Switch to Reduction. Listen for the clutch and watch the tower lift. Which gear would you use for the sails?

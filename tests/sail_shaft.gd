@@ -11,6 +11,7 @@ func mark(travel := 0.0) -> Vector2:
 func turn_copper():
 	var s = game.state
 	assert(game.early_pinion() and not game.dial_ready())
+	survey("pinion")
 	var end := mark(s.pinion_remaining(1))
 	var p := mark()
 	for i in 12: await sample(p,false)
@@ -87,6 +88,7 @@ func run():
 	s.brass = 320
 	target = game.dial_mark(s.dial_remaining(1)/3)
 	for i in 12: await sample(game.dial_mark(),false)
+	survey("collar")
 	var p: Vector2 = game.dial_mark()
 	button(p,true)
 	for i in 26:
@@ -115,6 +117,7 @@ func run():
 		if game.sail_ready(): break
 		await sample(p,false)
 	assert(game.sail_ready())
+	survey("sail")
 	for i in 18: await sample(game.sail_mark(),false)
 	p = game.sail_mark()
 	assert(game.on_sail(p) and game.hud.target(p)=="rim")
@@ -135,3 +138,64 @@ func run():
 	assert(s.complete(1))
 	print("PASS: Windmill shaft | peak grip error ",drift," px | mesh ",mesh_error," rad")
 	quit()
+
+# Exercise the projected controls and both ratio labels together.
+# Freeze the motor while testing each pickup, then resume the stroke.
+func survey(kind: String):
+	if film: return
+	var old := Vector3(game.pitch,game.yaw,game.zoom)
+	var s = game.state
+	var h = game.hud
+	var line = game.island.districts.lines[1]
+	var eye := preload("res://orbit_pick.gd").new()
+	var tested := 0
+	var rear := 0
+	for zoom in [old.z,11.0,16.0,22.0]:
+		game.zoom = zoom
+		for pitch in [0.30,0.40,0.60,0.82,1.1,1.35]:
+			game.pitch = pitch
+			for yaw in range(-180,180,5):
+				game.yaw = deg_to_rad(yaw)
+				game.update_camera()
+				if kind=="sail" and not game.sail_ready(): continue
+				if kind=="pinion" and not game.pinion_clear():
+					assert(not game.on_roof_pinion(mark()))
+					continue
+				var path := PackedVector2Array()
+				for i in 17:
+					var t := i/16.0
+					match kind:
+						"pinion": path.append(mark(t*s.pinion_remaining(1)))
+						"collar": path.append(game.dial_mark(t*s.dial_remaining(1)/3))
+						"sail": path.append(game.sail_mark(t*s.sail_remaining()))
+				var p := path[0]
+				assert(h.target(p)=="rim" and not h.torque_panel().grow(14).has_point(p))
+				var prior := Rect2()
+				for j in 2:
+					var tip: Vector2 = game.screen_point(line.ports[j])
+					var axis: Vector2 = (tip-game.screen_point(line.ports[1-j])).normalized()
+					var badge: Rect2 = h.fitting_rect(tip,axis,h.pair_outline(line,j))
+					assert(badge.has_area() and not badge.intersects(prior))
+					for point in path: assert(not badge.grow(14).has_point(point))
+					prior = badge
+				if kind=="pinion" and game.camera.basis.z.z<0:
+					rear += 1
+					if zoom==old.z:
+						# No nearer tower surface may hide the guided tooth.
+						var point := pinion.to_global(Vector3.BACK*0.29+Vector3.UP*0.035)
+						var hit := eye.pick(game.island.districts.docks[1],game.camera,p)
+						assert(eye.found and absf((hit-point).dot(game.camera.basis.z))<0.03)
+				button(p,true)
+				match kind:
+					"pinion": assert(game.turning_pinion)
+					"collar": assert(game.turning_dial and not game.turning_pinion)
+					"sail": assert(game.pulling_sail)
+				button(p,false)
+				tested += 1
+	if kind=="pinion": assert(rear>=320 and tested>=1160)
+	assert(tested>500)
+	print("Windmill ",kind," | ",tested," pickups",(" | %d rear views"%rear) if rear else "")
+	game.pitch = old.x
+	game.yaw = old.y
+	game.zoom = old.z
+	game.update_camera()
