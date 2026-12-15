@@ -2221,13 +2221,13 @@ func act(action, hand_fitted := false):
 			return
 		"shift":
 			shifts += 1
-			state.shift(not state.drive)
+			state.shift(not state.drive,island.pending_input())
 			hud.notify("Speed   2:1" if state.drive else "Torque   1:1")
 			play_sound(SHIFT)
 		"drive","hand":
 			if state.drive == (action == "drive"): return
 			shifts += 1
-			state.shift(action == "drive")
+			state.shift(action == "drive",island.pending_input())
 			play_sound(SHIFT)
 		"mute":
 			lift_audio.reset()

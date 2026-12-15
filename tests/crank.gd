@@ -74,6 +74,51 @@ func check_taps(fps: int, suns: int):
 		last = angle
 	assert(city.crank_angle==s.crank and city.last_charge==1 and game.ratchet-start==count)
 
+# Change gear during take-up, cruise and braking. Compare the actual
+# output shaft against the forward handle travel at each selected ratio.
+func check_tap_shifts(fps: int):
+	var s = preload("res://kingdom.gd").new()
+	s.muted = true
+	game.state = s
+	var city = game.island
+	city.crank_angle = 0
+	game._process(0)
+	if not game.inspecting: game.act("inspect")
+	var slack: float = s.PAWL_PITCH*0.8
+	s.turn_crank(-slack)
+	game._process(0)
+	for j in 6: game.act("wind")
+	var output := 0.0
+	var forward := 0.0
+	var peak := 0.0
+	var changes := 0
+	for frame in fps:
+		if frame in [0,roundi(fps*0.16),roundi(fps*0.35),roundi(fps*0.67)]:
+			assert(city.taps_pending())
+			game.act(["drive","shift","shift","hand"][changes])
+			changes += 1
+			game._process(0)
+			assert(absf(city.motion-output)<0.00001)
+			assert(s.drive==(changes%2==1))
+			var area: Rect2 = game.hud.notice_area()
+			assert(area.has_area())
+			for wheel in city.pairs[int(s.drive)].slice(1):
+				assert(not area.grow(800/game.zoom).has_point(game.screen_point(wheel.global_position)))
+		var before: float = city.motion
+		game._process(1.0/fps)
+		var travel := maxf(0,city.crank_angle)
+		output += (travel-forward)*2*s.ratio(s.drive)
+		assert(city.motion>=before-1e-8 and absf(city.motion-output)<0.00001)
+		var pair: Array = city.pairs[int(s.drive)]
+		var teeth: Vector2i = s.PAIRS[int(s.drive)]
+		var phase: float = (PI-pair[1].rotation.y)*teeth.x+(TAU-pair[2].rotation.y)*teeth.y
+		peak = maxf(peak,absf(wrapf(phase-PI,-PI,PI)))
+		forward = travel
+	assert(peak<0.0001 and changes==4 and not city.taps_pending())
+	assert(is_equal_approx(output,s.output_angle) and s.brass==s.cost(0))
+	game.act("home")
+	print("Queued shifts | ",fps," fps | peak tooth phase error ",peak," rad")
+
 func check_takeover(fps: int):
 	var s = preload("res://kingdom.gd").new()
 	s.muted = true
@@ -237,6 +282,7 @@ func run():
 	for fps in [24,30,60,144]:
 		for suns in [0,1,4]: check_taps(fps,suns)
 		check_takeover(fps)
+		check_tap_shifts(fps)
 	check_early_fit()
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()

@@ -971,12 +971,15 @@ func gain(i: int) -> float:
 func rate() -> float:
 	return yield_per_turn()*speed*ratio(drive)/TAU
 
-func shift(fast: bool):
+func shift(fast: bool, pending_input := 0.0):
 	if fast == drive:
 		return
 	# Inelastic clutch engagement conserves generalized angular momentum.
 	var old := ratio(drive)
 	var next := ratio(fast)
+	# The saved output includes queued starter strokes. Only the
+	# unplayed input travels through the newly selected gear pair.
+	output_angle += pending_input*(next-old)
 	speed *= (FLYWHEEL + ROTOR*old*next)/(FLYWHEEL + ROTOR*next*next)
 	drive = fast
 

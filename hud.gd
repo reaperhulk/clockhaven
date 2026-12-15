@@ -1194,6 +1194,14 @@ func draw_turn(arc: PackedVector2Array, tint: Color):
 # Keep transient news out of the player's current targets. In particular,
 # returning from Starwatch puts the crown price in the usual message slot.
 func notice_area() -> Rect2:
+	var gearbox := Rect2()
+	if game.inspecting:
+		var pair: Array = game.island.pairs[int(game.state.drive)]
+		gearbox = Rect2(game.screen_point(pair[1].global_position),Vector2.ZERO)
+		gearbox = gearbox.expand(game.screen_point(pair[2].global_position))
+		gearbox = gearbox.expand(game.screen_point(game.island.handwheel.global_position))
+		# Include the starter wheel's tooth tips at any camera angle.
+		gearbox = gearbox.grow(800*1.45/game.zoom)
 	var airship := Rect2()
 	if game.state.levels[2] and not game.region:
 		var extent: Vector2 = Vector2(1600,1170)/game.zoom
@@ -1204,6 +1212,7 @@ func notice_area() -> Rect2:
 		if socket_area.has_area() and margin.intersects(socket_area): continue
 		if torque_panel().intersects(margin) or workshop_area.intersects(margin): continue
 		if airship.has_area() and margin.intersects(airship): continue
+		if gearbox.has_area() and margin.intersects(gearbox): continue
 		if pins.values().any(func(rect): return margin.intersects(rect)): continue
 		return area
 	return Rect2()

@@ -561,6 +561,11 @@ func take_taps(state, travel: float) -> float:
 	crank_angle = minf(next,tap_target)
 	return maxf(0,next-tap_target)
 
+# Starter taps are credited on input. The rendered pawl can still be
+# taking up slack, which never counts as shaft rotation.
+func pending_input() -> float:
+	return 2.0*maxf(0,tap_target-maxf(crank_angle,pawl_contact))
+
 func starter_slack(state) -> float:
 	return maxf(0,pawl_contact-crank_angle) if taps_pending() else state.crank_slack
 
@@ -568,7 +573,7 @@ func starter_clicks(state) -> int:
 	return floori(starter_credit(state)+0.00001)
 
 func starter_credit(state) -> float:
-	var owed := maxf(0,tap_target-maxf(crank_angle,pawl_contact))
+	var owed := pending_input()*0.5
 	var clicks: float = state.brass/state.starter_value()+state.stroke/state.CLICK
 	if not state.starting() or not state.accepts_wind(): clicks = ceilf(state.cost(0)/state.starter_value())
 	return maxf(0,clicks-owed/state.CLICK)
@@ -2181,8 +2186,7 @@ func tick(delta, state, rewind_travel := 0.0):
 	# After a reverse drag the handle travels freely to the next tooth.
 	# Only the remaining part of a tap is still owed to the input shaft.
 	if crank_angle>=pawl_contact or not taps_pending(): pawl_contact = -INF
-	var correction := 0.0
-	if taps_pending(): correction = (maxf(crank_angle,pawl_contact)-tap_target)*2.0
+	var correction := -pending_input()
 	var ratio := Transmission.ratio(state.drive)
 	var input: float = state.input_angle+correction+rewind_travel/ratio
 	motion = state.output_angle+correction*ratio+rewind_travel
