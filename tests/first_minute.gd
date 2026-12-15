@@ -1,0 +1,137 @@
+extends "res://tests/crank.gd"
+## Play the opening entirely by dragging the marked objects. Use the
+## first-fit guides with the HUD live, including its projected pins.
+
+var film := OS.get_environment("OPENING_FILM")
+var pointer
+var frame := 0
+const DT := 1.0/24
+
+func record(p: Vector2, held: bool):
+	game._process(DT)
+	if not film: return
+	pointer.show_at(p,held)
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
+	frame += 1
+
+func approach(p: Vector2):
+	if not film: return
+	var from: Vector2 = pointer.position
+	for i in 24: await record(from.lerp(p,smoothstep(3,22,i)),false)
+
+func capture(name: String):
+	var folder := OS.get_environment("CAPTURE_DIR")
+	if not folder: return
+	DirAccess.make_dir_recursive_absolute(folder)
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(folder.path_join(name+".png"))==OK)
+
+func check_projection():
+	var visible := 0
+	for yaw in 16:
+		game.yaw = yaw*TAU/16
+		for pitch in [0.28,0.7,1.3]:
+			game.pitch = pitch
+			for size in [4.0,8.1,13.35,28.0]:
+				game.zoom = size
+				game.update_camera()
+				var path: PackedVector2Array = game.hud.first_fit_path()
+				if path.is_empty(): continue
+				var start: Vector2 = game.screen_point(game.bench_source())
+				var end: Vector2 = game.screen_point(game.mount_point(0))
+				assert(start.direction_to(end).dot(path[0].direction_to(path[1]))>0.999)
+				assert(start.distance_to(path[0])>game.pickup_radius())
+				# The wall below a roof also accepts a drop. Measure the
+				# visible socket itself, independent of that larger hit area.
+				assert(((path[1]-end)/game.placement_axes(0)).length()>1)
+				assert(path[0].distance_to(path[1])>=29)
+				visible += 1
+	assert(visible>30 and visible<192)
+	game.reset_view()
+	game.update_camera()
+
+func place(id: int):
+	var start: Vector2 = game.screen_point(game.bench_source())
+	var end: Vector2 = game.screen_point(game.mount_point(id))
+	var guide: PackedVector2Array = game.hud.first_fit_path()
+	if game.state.levels[0]<2:
+		assert(guide.size()==2)
+		assert(start.distance_to(guide[0])>game.pickup_radius())
+		assert(((guide[1]-end)/game.placement_axes(0)).length()>1)
+		assert(start.direction_to(end).dot(guide[0].direction_to(guide[1]))>0.999)
+	else: assert(guide.is_empty())
+	assert(game.hud.target(start)=="driver")
+	await approach(start)
+	button(start,true)
+	assert(game.placing and game.hud.first_fit_path().is_empty())
+	for j in range(1,21):
+		var p := start.lerp(end,smoothstep(0,20,j))
+		move(p)
+		await record(p,true)
+	assert(game.mount_at(end)==id)
+	button(end,false)
+	if film: await approach(Vector2(194,612))
+	assert(game.state.jobs.has(id) or game.state.planned_job()==id)
+	assert(game.hud.first_fit_path().is_empty())
+
+func wait_for_level(id: int, level: int):
+	for j in 1200:
+		await record(Vector2(194,612),false)
+		if game.state.levels[id]>=level: return
+	assert(false,"Opening stalled")
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	game._process(0.1)
+	if film:
+		DirAccess.make_dir_recursive_absolute(film)
+		pointer = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(pointer)
+		pointer.position = Vector2(250,620)
+		await approach(grip(0))
+	await capture("01-crank")
+	for click in 6:
+		var start: float = click*s.CLICK
+		assert(game.hud.first_fit_path().is_empty())
+		button(grip(start),true)
+		assert(game.winding and game.holding_knob)
+		for step in range(1,13):
+			var p := grip(start+s.CLICK*step/12.0)
+			move(p)
+			await record(p,true)
+		button(grip(start+s.CLICK),false)
+		assert(s.brass==(click+1)*2)
+		if film:
+			for j in 3: await record(grip(start+s.CLICK),false)
+		if click==1: await capture("02-regrip")
+	check_projection()
+	await capture("03-socket")
+	await place(0)
+	await wait_for_level(0,1)
+	game._process(0.1)
+	assert(s.rate()>0 and s.brass<s.cost(0))
+	check_projection()
+	await capture("04-roof")
+	await place(0)
+	assert(s.workshop_order==0)
+	await capture("05-plan")
+	if film:
+		for j in 20: await record(pointer.position,false)
+		print("PASS: opening film through first upgrade plan")
+		quit()
+		return
+	await wait_for_level(0,2)
+	game._process(0.1)
+	await capture("06-choice")
+	await place(1)
+	await wait_for_level(1,1)
+	await capture("07-brassworks")
+	print("PASS: first minute | six crank grips, first socket, roof plan and Brassworks")
+	quit()

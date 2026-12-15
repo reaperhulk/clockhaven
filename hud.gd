@@ -535,7 +535,7 @@ func crank_guide(s):
 	var angle: float = game.island.crank_angle+game.yaw
 	var slack: float = game.island.starter_slack(s)
 	if s.starting() and not game.winding and s.stroke==0 and slack==0:
-		if s.brass==0: clockwise_arrow(center,radius,angle)
+		if not game.island.taps_pending(): starter_arrow(center,radius,angle)
 		return
 	# Mark the next payout on the actual projected handle orbit. During
 	# take-up both the contact and the payout stay fixed on the bench.
@@ -566,19 +566,74 @@ func crank_guide(s):
 	draw_circle(path[-1],6,INK,true,-1,true)
 	draw_circle(path[-1],3.5,GOLD,true,-1,true)
 
-func clockwise_arrow(center: Vector2, radius: float, angle: float):
+func starter_arrow(center: Vector2, radius: float, angle: float):
+	if radius<30 or game.dragging or game.ledger: return
+	var grip := center+Vector2(cos(angle),sin(angle)*game.view_sine)*radius
+	if not Rect2(20,126,1240,558).has_point(grip): return
+	var pulse := 0.5+0.5*sin(game.island.time*3.2)
+	var circle := clampf(radius*0.22,10,22)+pulse*3
+	# Keep the ivory halo distinct from the cyan wheel index.
+	ring(grip,circle,WHITE)
+	clockwise_arrow(center,radius,angle,true)
+
+func clockwise_arrow(center: Vector2, radius: float, angle: float, starter := false):
 	var arc := PackedVector2Array()
-	for i in 19:
-		var a := angle+0.34+i*0.044
+	for i in (27 if starter else 19):
+		var a := angle+(0.42+i*0.048 if starter else 0.34+i*0.044)
 		var p := center+Vector2(cos(a),sin(a)*game.view_sine)*radius
 		if not Rect2(12,116,1256,580).has_point(p): return
 		arc.append(p)
 	var tip := arc[-1]
 	var tangent := (tip-arc[-2]).normalized()
-	var edge := tangent.orthogonal()*6
-	draw_polyline(arc,INK,8,true)
+	var edge := tangent.orthogonal()*(8 if starter else 6)
+	draw_polyline(arc,INK,9 if starter else 8,true)
 	draw_polyline(arc,MINT,4,true)
-	draw_colored_polygon(PackedVector2Array([tip+tangent*8,tip-tangent*5+edge,tip-tangent*5-edge]),MINT)
+	var head := PackedVector2Array([tip+tangent*(10 if starter else 8),tip-tangent*5+edge,tip-tangent*5-edge])
+	draw_colored_polygon(head,MINT)
+	if starter:
+		head.append(head[0])
+		draw_polyline(head,INK,2,true)
+
+# Point from the pickup rim to the real socket, leaving both gear faces
+# clear. The first two fits teach installation and then planning.
+func first_fit_path() -> PackedVector2Array:
+	var s = game.state
+	if s.levels[0]>1 or game.dragging or game.island.taps_pending() or not game.offer_driver(): return []
+	if not s.jobs.is_empty() or s.planned_job()>=0: return []
+	var start: Vector2 = game.screen_point(game.bench_source())
+	var end: Vector2 = game.screen_point(game.mount_point(0))
+	var safe := Rect2(16,120,1248,569)
+	if not safe.has_point(start) or not safe.has_point(end): return []
+	var axis := start.direction_to(end)
+	var gap: float = game.drop_radius(0,axis)
+	if start.distance_to(end)<game.pickup_radius()+gap+44: return []
+	return [start+axis*(game.pickup_radius()+6),end-axis*(gap+8)]
+
+func first_fit_guide():
+	var path := first_fit_path()
+	if path.is_empty(): return
+	var a := path[0]
+	var b := path[1]
+	var direction := a.direction_to(b)
+	var normal := direction.orthogonal()
+	draw_line(a,b,INK,6,true)
+	draw_dashed_line(a,b,MINT,2,6,true,true)
+	var t := fposmod(game.island.time,2.0)
+	var tip := (a+direction*10).lerp(b,smoothstep(0,1.55,t))
+	var fade := smoothstep(0,0.18,t)*(1.0-smoothstep(1.8,2.0,t))
+	var arrow := PackedVector2Array([tip-10*direction+normal*6,tip,tip-10*direction-normal*6])
+	draw_polyline(arrow,Color(INK,fade),8,true)
+	draw_polyline(arrow,Color(MINT,fade),4,true)
+	if not game.state.starting():
+		socket_outline(placement_outline(0),false,game.state.brass>=game.state.cost(0))
+
+func socket_outline(path: PackedVector2Array, selected: bool, ready: bool):
+	draw_polyline(path,INK,5,true)
+	if selected or ready:
+		draw_polyline(path,MINT if selected else GOLD,2,true)
+	else:
+		for segment in range(0,64,4):
+			draw_line(path[segment],path[segment+2],FAINT,2,true)
 
 # Follow the enamel stripe on the 12-tooth input in the opposite
 # direction from the roof. The end stays fixed through a partial turn.
@@ -1732,7 +1787,7 @@ func stroke_tip(s) -> String:
 		var tip := "%d° clockwise for +%s brass" % [degrees,amount(starter_payout(s))]
 		if s.crank_slack>0.0001: return "Ratchet held   •   "+tip
 		return tip+"   •   Space to finish"
-	return "Turn clockwise to light the lamps   •   Space completes a click"
+	return "Drag the gold handle clockwise   •   Space winds one click"
 
 func world():
 	var stroke := PackedVector2Array()
@@ -1864,6 +1919,7 @@ func world():
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,game.pickup_radius()-1,MINT)
+				first_fit_guide()
 				if s.starting():
 					var path := placement_outline(0)
 					draw_polyline(path,INK,5,true)
@@ -2052,12 +2108,7 @@ func world():
 				var rim: float = 800/game.zoom
 				if pin.distance_to(gear)>1.35*rim:
 					draw_dashed_line(pin+along*0.75*rim,gear-along*0.54*rim,MINT,2.0,5.0,true,true)
-			draw_polyline(path,INK,5,true)
-			if mount==i or ready:
-				draw_polyline(path,MINT if mount==i else GOLD,2,true)
-			else:
-				for segment in range(0,64,4):
-					draw_line(path[segment],path[segment+2],FAINT,2,true)
+			socket_outline(path,mount==i,ready)
 		if mount>=0:
 			var price: int = s.cost(mount)
 			var gain: float = s.gain(mount)

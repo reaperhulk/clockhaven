@@ -197,6 +197,7 @@ jobs:
           CROSSING_FILM="$RUNNER_TEMP/inspection/crossing" xvfb-run -a python3 tools/check_godot.py --expect "PASS: carrying across" godot --audio-driver Dummy --script tests/crossing.gd
           STARTER_FILM="$RUNNER_TEMP/inspection/starter" xvfb-run -a python3 tools/check_godot.py --expect "PASS: starter placement" godot --audio-driver Dummy --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: visible winding train" godot --headless --script tests/starter_motion.gd -- "$RUNNER_TEMP/inspection/starter"
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/opening" xvfb-run -a python3 tools/check_godot.py --expect "PASS: first minute" godot --audio-driver Dummy --script tests/first_minute.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered
 
