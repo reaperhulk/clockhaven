@@ -2549,7 +2549,10 @@ func _process(delta):
 		var shown := north.visible and north.dormant!=null and north.dormant.visible
 		var wide := reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
 		# Cancelling a map flight must not block the return on the same load.
-		if wide and not north.dormant and not benchmarking: north.request_skyline()
+		# Headless save/reload tools rebuild whole scenes without rendering
+		# a frame. Keep automatic loading synchronous there.
+		var stream := not north.dormant and not benchmarking and DisplayServer.get_name()!="headless"
+		if wide and stream: north.request_skyline()
 		north.visible = wide and not north.waiting()
 		if north.visible:
 			if not north.dormant: north.build(island)
@@ -2558,7 +2561,7 @@ func _process(delta):
 				north.dormant.focus_lifts(region,delta if shown else north.dormant.CUTAWAY_TIME)
 				north.dormant.set_reveal(reveal)
 			north.sync(state)
-		elif not north.dormant and not benchmarking and DisplayServer.get_name()!="headless":
+		elif stream:
 			north.prepare_step(island)
 	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:
