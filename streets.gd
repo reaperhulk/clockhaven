@@ -6,6 +6,7 @@ const Batch = preload("res://batch.gd")
 const CACHE = "res://streets.scn"
 const Metal = preload("res://metalwork.gd")
 var progress := []
+var dial := []
 var meters := [-1.0,-1.0,-1.0]
 const BANKS = [0,11,12]
 func display(index: int, value: float):
@@ -35,10 +36,37 @@ static func travel(s, i: int, docks = null) -> float:
 		fraction = 1.0 if s.north[k] else N.fraction(s,k)
 	return fraction
 
+# Register each engraved bed against the same spindle and table as
+# Northreach. Set this at load time so existing street bakes still work.
+func register_beds():
+	for i in N.NAMES.size():
+		var p := N.center(i)
+		var axis := (N.center(N.PARENT[i])-p).normalized()
+		var offset := N.table_offset(i) if i>0 else Vector3.ZERO
+		var radius := N.table_radius(i) if i>0 else 0.0
+		for part in get_child(6+i).get_children():
+			var mat: ShaderMaterial = part.material_override
+			mat.set_shader_parameter("bed",Vector4(p.x,p.z,axis.x,axis.z))
+			mat.set_shader_parameter("work_table",Vector3(offset.x,offset.z,radius))
+		dial.append(-1.0)
+
 func sync(s, docks = null):
+	if dial.is_empty(): register_beds()
+	for i in N.NAMES.size():
+		var steps: float = s.north[i]+N.fraction(s,i)
+		if dial[i]==steps: continue
+		dial[i] = steps
+		for part in get_child(6+i).get_children():
+			part.material_override.set_shader_parameter("stages",steps)
 	display(0,s.reserve/s.CAPACITY)
-	display(1,N.bonus(s,1)*0.25)
-	display(2,N.bonus(s,2)*0.25)
+	# Warm the next bank lamp while the beacon seats. The economic
+	# bonus still arrives only after the last turn.
+	for bank in [1,2]:
+		var units := float(N.bonus(s,bank))
+		var i: int = s.north_site
+		if i>=1 and i<=8 and i%2==bank%2 and s.north[i]==2:
+			units += smoothstep(0.8,1.0,N.fraction(s,i))
+		display(bank,units*0.25)
 	for i in get_child_count():
 		var fraction := travel(s,i,docks)
 		if i==progress.size(): progress.append(-1.0)

@@ -27,6 +27,14 @@ static func center(i: int) -> Vector3:
 		i = PARENT[i]
 	return pos
 
+# Keep each tool table and the engraving on its foundation concentric.
+static func table_radius(i: int) -> float:
+	return PLAN[i][1]*0.05
+
+static func table_offset(i: int) -> Vector3:
+	var angle := deg_to_rad(PLAN[i][0])
+	return Vector3(sin(angle),0,cos(angle))*(1.6+table_radius(i))
+
 static func ready(s, i: int) -> bool:
 	if i<0 or i>=NAMES.size() or not s.complete(5) or s.north[i]>=3: return false
 	if i==9:

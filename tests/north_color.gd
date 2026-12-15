@@ -11,6 +11,44 @@ func difference(a: Image,b: Image) -> float:
 			total += absf(delta.r)+absf(delta.g)+absf(delta.b)
 	return total
 
+# Inspect the casting without the machinery masking the rear divisions.
+# Sample the projected centers independently of the shader's angle math.
+func check_dial(s):
+	var trial = s.simulation_copy()
+	var map = game.north
+	map.hide()
+	var origin := North.center(0)
+	origin.y = -2.45
+	game.zoom = 7.0
+	game.update_camera(origin,1.31)
+	var back := deg_to_rad(North.BEARINGS[0])
+	var cost := Vector2i.ZERO
+	var previous := PackedFloat32Array()
+	previous.resize(36)
+	for divisions in [0,6,12,18,24,30,36]:
+		trial.north[0] = divisions/12
+		trial.north_site = 0 if divisions%12 else -1
+		trial.north_left = 0.5*North.work(trial,0) if divisions%12 else 0.0
+		game.streets.sync(trial)
+		var image: Image = await snapshot()
+		if output: assert(image.save_png(output.path_join("dial-%02d.png"%divisions))==OK)
+		if not divisions: cost = counts()
+		assert(cost==counts())
+		var lit := 0
+		for i in 36:
+			var angle := back-TAU*(i+0.5)/36.0
+			var point: Vector2 = game.screen_point(origin+Vector3(sin(angle),0,cos(angle))*2.52)
+			var color := image.get_pixelv(Vector2i(point))
+			if color.r>0.6: lit += 1
+			assert((color.r>0.6)==(i<divisions),str([i,divisions,color]))
+			if i>=divisions-6 and i<divisions:
+				assert(color.r>previous[i]+0.18)
+			previous[i] = color.r
+		assert(lit==divisions)
+	game.streets.sync(s)
+	map.show()
+	print("Northreach dial | 36 marks at 7 positions | draws and primitives ",cost)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -28,6 +66,7 @@ func run():
 	map.enter(game)
 	game.flight.custom_step(2)
 	game.automatic = false
+	await check_dial(s)
 	s.brass = 500000
 	s.north[0] = 3
 	map.selected = 1
@@ -56,6 +95,7 @@ func run():
 			elif t>0:
 				s.north_left = stroke*(1-t)
 			map.sync(s)
+			game.streets.sync(s)
 			var image: Image = await snapshot()
 			if output: assert(image.save_png(output.path_join("forge-%d-%d.png"%[j,images.size()]))==OK)
 			images.append(image)
@@ -90,6 +130,7 @@ func record_tower(map,s,film: String):
 		s.advance(0.25)
 		game.island.tick(0.25,s)
 		map.sync(s)
+		game.streets.sync(s)
 		await RenderingServer.frame_post_draw
 		var frame := root.get_texture().get_image()
 		assert(frame.save_jpg(film.path_join("%03d.jpg"%i),0.97)==OK)

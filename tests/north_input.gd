@@ -475,6 +475,22 @@ func check_pickups():
 	map.sync(game.state)
 	print("Northreach | ",count," sliding wheels | minimum parked clearance ",smallest)
 
+# Check registration against the actual built transforms, including
+# the cached street scene. A rotated or off-center engraving fails here.
+func check_beds():
+	for i in map.sites.size():
+		var site = map.sites[i]
+		var p: Vector3 = site.base.global_position
+		var axis: Vector3 = site.rail.global_basis.z
+		var mat: ShaderMaterial = game.streets.get_child(6+i).get_child(0).material_override
+		var bed: Vector4 = mat.get_shader_parameter("bed")
+		assert(bed.is_equal_approx(Vector4(p.x,p.z,axis.x,axis.z)))
+		var table: Vector3 = mat.get_shader_parameter("work_table")
+		if site.works:
+			var offset: Vector3 = site.works.root.position
+			assert(table.is_equal_approx(Vector3(offset.x,offset.z,site.works.radius)))
+		else: assert(table==Vector3.ZERO)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -512,6 +528,7 @@ func run():
 	for fraction in game.streets.progress: assert(fraction==0)
 	for layer in map.dormant.groups.values():
 		assert(layer.visible and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check_beds()
 	await check_street_light()
 	await check_skyline()
 	await check_preview()
@@ -588,6 +605,8 @@ func run():
 					assert(not active.originals.is_empty())
 					var shade: float = active.travel
 					assert(is_equal_approx(shade,N.fraction(s,i)))
+					for surface in game.streets.get_child(6+i).get_children():
+						assert(is_equal_approx(surface.material_override.get_shader_parameter("stages"),j+shade))
 					if j==0:
 						for prefix in ["beacon","tower"]:
 							var preview = map.dormant.groups[prefix+str(i)]

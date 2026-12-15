@@ -28,8 +28,8 @@ func build(map, site: Node3D, i: int):
 	angle = deg_to_rad(PLAN[i][0])
 	teeth = PLAN[i][1]
 	role = PLAN[i][2]
-	radius = teeth*0.05
-	root = c.group(site,c.ring_point(angle,1.6+radius))
+	radius = N.table_radius(i)
+	root = c.group(site,N.table_offset(i))
 	root.rotation.y = angle
 	frame = c.group(root,Vector3.ZERO)
 	c.drum(frame,-UP*0.73,radius+0.06,0.86,SHADE,radius-0.12,16)
