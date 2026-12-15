@@ -66,6 +66,24 @@ func quay(hz: int, slot: int):
 		await sample(p,false)
 	assert(s.progress(7)>0.75)
 
+# Verify the actual gold outline even when the white grip is on top
+# of it. The stop stays fixed through the last few pixels of hand travel.
+func check_stop(target: Vector2, file: String):
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	assert(image.save_png(file)==OK)
+	var visible := 0
+	var gold: Color = game.hud.GOLD
+	for i in 24:
+		var p := Vector2i(target+Vector2.from_angle(i*TAU/24)*6)
+		var color := image.get_pixelv(p)
+		if Vector3(color.r,color.g,color.b).distance_to(Vector3(gold.r,gold.g,gold.b))<0.15:
+			visible += 1
+	print("Gold stop ",visible,"/24 at ",game.dial_mark().distance_to(target)," px")
+	assert(visible>=18)
+
 # Seat the same rail before funding. The fourth stroke ends at the
 # trade cam, where the mast takes over only after the bill is paid.
 func planned_rail(hz: int):
@@ -111,11 +129,15 @@ func planned_rail(hz: int):
 			assert(root.get_texture().get_image().save_png(folder.path_join("rail%d.png"%step))==OK)
 		button(p,true)
 		assert(game.turning_dial)
+		var checked_stop := false
 		for j in hz*2:
 			game._process(dt)
 			assert(game.quay_key()==key)
 			assert(game.screen_point(rail.to_global(local)).distance_to(game.dial_mark())<0.01)
 			assert(target.distance_to(game.dial_mark(s.dial_remaining(4)/6))<0.01)
+			if folder and hz==60 and not checked_stop and game.dial_mark().distance_to(target)<10:
+				await check_stop(target,folder.path_join("stop%d.png"%step))
+				checked_stop = true
 			var brass: float = s.brass
 			p = game.dial_mark(minf(3*dt,s.dial_remaining(4))/6)
 			move(p)
@@ -126,6 +148,7 @@ func planned_rail(hz: int):
 				assert(not game.turning_dial and s.couplings[3]==slot)
 				break
 			if not game.dial_ready(): break
+		if folder and hz==60: assert(checked_stop)
 		button(p,false)
 		if hz!=120:
 			assert(not game.turning_dial and not game.dial_ready())

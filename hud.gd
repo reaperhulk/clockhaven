@@ -580,7 +580,7 @@ func dial_guide():
 		# the handoff from Cloudspire's mast to the smaller rail inlay.
 		var path := PackedVector2Array()
 		for p in arc:
-			if p.distance_to(arc[0])>=13: path.append(p)
+			if p.distance_to(arc[0])>=13 and p.distance_to(arc[-1])>=6: path.append(p)
 		if path.size()>1:
 			draw_polyline(path,INK,5,true)
 			draw_polyline(path,WHITE,2,true)
@@ -592,9 +592,10 @@ func dial_guide():
 				draw_colored_polygon(PackedVector2Array([tip+dir*5,tip-dir*4+wing,tip-dir*4-wing]),WHITE)
 		draw_circle(arc[0],10,INK,false,5,true)
 		draw_circle(arc[0],10,WHITE,false,2,true)
-		if arc[0].distance_to(arc[-1])>16:
-			draw_circle(arc[-1],8,INK,true,-1,true)
-			draw_circle(arc[-1],6,GOLD,false,2.5,true)
+		# The winch can pause a fraction of a turn before the stop.
+		# Nest the target inside the grip and leave the enamel visible.
+		draw_circle(arc[-1],6,INK,false,5,true)
+		draw_circle(arc[-1],6,GOLD,false,2.5,true)
 		return
 	draw_polyline(arc,INK,6,true)
 	draw_polyline(arc,MINT,2.5,true)
