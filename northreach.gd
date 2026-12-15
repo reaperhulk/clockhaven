@@ -61,7 +61,7 @@ func wheel(parent, p, teeth: int, color: Color) -> Node3D:
 	# submitted by a MultiMesh instead of its own MeshInstance.
 	var joint = city.group(parent,p)
 	var m := MeshInstance3D.new()
-	m.mesh = city.castings(teeth*0.05,teeth,0.15,color,true,true)[1]
+	m.mesh = city.castings(teeth*0.05,teeth,N.FACE,color,true,true)[1]
 	m.material_override = city.metal
 	joint.add_child(m)
 	return joint
@@ -80,6 +80,11 @@ func build(c, baking := false):
 	const Frozen = preload("res://dormant.gd")
 	if not baking and ResourceLoader.exists(Frozen.CACHE):
 		dormant = load(Frozen.CACHE).instantiate()
+		# Old local bakes leave the parked gears in the live tooth plane.
+		if not dormant.has_meta("parked_inputs"):
+			dormant.free()
+			dormant = null
+	if dormant:
 		add_child(dormant)
 		for layer in dormant.get_children(): dormant.groups[str(layer.name)] = layer
 	else:
@@ -127,6 +132,9 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 		city.drum(rail,Vector3(0,-0.42,d),0.35,0.14,"142535",-1,16)
 		city.drum(rail,Vector3(0,-0.316,d),0.27,0.068,trim,-1,16)
 		city.drum(rail,Vector3(0,-0.125,d),0.093,0.04,trim,-1,12)
+		if d==JOURNALS.back():
+			# Extended journal keeps the sliding input pinion captive.
+			city.drum(rail,Vector3(0,0.015,d),0.05,0.25,ochre,-1,12)
 	for side in [-1,1]:
 		var x: float = side
 		city.box(rail,Vector3(x,-0.567,mid),Vector3(0.18,0.404,5.06),ochre)
@@ -264,6 +272,7 @@ func sync(s):
 		angle -= s.north_seats.get(parent*3,0.0)+s.north_seats.get(key,0.0)
 		var dir := N.center(i)-N.center(parent)
 		var bearing := atan2(dir.x,dir.z)
+		site.chain[0].get_child(0).position.y = N.pickup_height(s,i,0)
 		site.link.visible = build>0
 		site.bed.visible = build>0
 		for k in 5:
@@ -279,6 +288,7 @@ func sync(s):
 		var beacon: float = angle+s.north_seats.get(key+2,0.0)
 		if site.tram: site.tram.sync(beacon,build>2)
 		if site.works:
+			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]

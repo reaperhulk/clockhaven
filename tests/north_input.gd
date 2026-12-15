@@ -406,6 +406,75 @@ func check_seating():
 	map.sync(game.state)
 	print("Northreach | 120 gear and clutch starts")
 
+# Inspect actual tooth tips in the combined sleeping mesh as well as
+# the moving casting. Pitch circles alone miss axial interference.
+func tooth_faces(mesh: MeshInstance3D, center: Vector3, teeth: int) -> Vector2:
+	var heights := Vector2(INF,-INF)
+	var tips := 0
+	var vertices: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var pose := mesh.global_transform
+	for vertex in vertices:
+		var p: Vector3 = pose*vertex-center
+		if absf(Vector2(p.x,p.z).length()-(teeth+2)*0.05)>0.00002: continue
+		if absf(p.y)>0.3: continue
+		tips += 1
+		heights.x = minf(heights.x,p.y)
+		heights.y = maxf(heights.y,p.y)
+	assert(tips>=4*teeth)
+	assert(absf(heights.y-heights.x-N.FACE)<0.00002)
+	return heights
+
+func check_pickups():
+	var s = game.state.simulation_copy()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.brass = 100000000
+	var smallest := INF
+	var count := 0
+	for i in map.sites.size():
+		var site = map.sites[i]
+		for stage in (1 if i==0 else 2):
+			s.north.fill(3)
+			s.north[i] = stage
+			s.north_seats.clear()
+			s.north_site = -1
+			s.north_left = 0
+			s.shafts[4] = 10.5*N.PITCH
+			assert(N.start(s,i))
+			map.sync(s)
+			var driver: Node3D = map.source if i==0 else map.sites[N.PARENT[i]].hub
+			if stage: driver = site.hub
+			var gear: MeshInstance3D = site.works.wheel if stage else site.chain[0].get_child(0)
+			var teeth: int = site.works.teeth if stage else 16
+			var center := gear.get_parent_node_3d().global_position
+			var layer: MeshInstance3D = map.dormant.groups[("tower%d" if stage else "link%d")%i]
+			assert(layer.visible and not gear.is_visible_in_tree())
+			var parked := tooth_faces(layer,center,teeth)
+			var drive := tooth_faces(driver.get_child(0),driver.global_position,32)
+			smallest = minf(smallest,parked.x-drive.y)
+			var previous := parked.x
+			var axis := center-driver.global_position
+			var bearing := atan2(axis.x,axis.z)
+			var stroke := N.work(s,i)
+			for tick in range(1,33):
+				var travel := tick*N.PITCH/32
+				s.shafts[4] = 11*N.PITCH+travel
+				s.north_left = stroke-travel
+				map.sync(s)
+				assert(not layer.visible and gear.is_visible_in_tree())
+				var live := tooth_faces(gear,center,teeth)
+				assert(live.x<previous and live.x<drive.y and live.x>=drive.x-0.00001)
+				var turn := gear.global_basis.get_euler().y
+				var phase := (bearing-driver.rotation.y)*32+(bearing+PI-turn)*teeth
+				assert(absf(wrapf(phase,0,TAU)-PI)<0.0002)
+				previous = live.x
+			assert(absf(previous-drive.x)<0.00001)
+			count += 1
+	assert(count==19 and smallest>0.0019)
+	map.sync(game.state)
+	print("Northreach | ",count," sliding wheels | minimum parked clearance ",smallest)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -451,6 +520,7 @@ func run():
 	check_deployment_previews()
 	check_kingdom()
 	check_seating()
+	check_pickups()
 	await capture("sleep")
 	key(KEY_F1)
 	assert(game.controls_open)

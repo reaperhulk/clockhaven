@@ -35,8 +35,11 @@ func build(map, site: Node3D, i: int):
 	c.drum(frame,-UP*0.73,radius+0.06,0.86,SHADE,radius-0.12,16)
 	c.drum(frame,-UP*0.245,radius-0.16,0.11,STEEL,-1,32)
 	c.drum(frame,-UP*0.155,0.21,0.11,BRASS,-1,12)
+	# Keep the parked wheel supported through its bore. Only the
+	# toothed casting slides, so dies and yoke stay on their guides.
+	c.drum(frame,UP*0.015,radius*0.06,0.25,STEEL,-1,12)
 	rotor = c.group(root,Vector3.ZERO)
-	meshes = c.castings(radius,teeth,0.15,c.COPPER,true,true)
+	meshes = c.castings(radius,teeth,N.FACE,c.COPPER,true,true)
 	wheel = MeshInstance3D.new()
 	wheel.mesh = meshes[1]
 	wheel.material_override = c.metal

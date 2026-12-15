@@ -68,6 +68,7 @@ func bake():
 	pigments.clear()
 
 func build(map):
+	set_meta("parked_inputs",true)
 	var full := preload("res://kingdom.gd").new()
 	full.levels = [5,5,5,1]
 	full.projects = [3,3,4,4,4]
@@ -83,7 +84,14 @@ func build(map):
 		sources[site.tower] = "tower%d"%i
 		sources[site.spindle] = "tower%d"%i
 		sources[site.beacon] = "beacon%d"%i
+		# The live link and the next workshop can be at different
+		# stages. Park each independent input above its driving wheel.
+		var pinion: MeshInstance3D = site.chain[0].get_child(0)
+		pinion.position.y = N.PARK
+		if site.works: site.works.wheel.position.y = N.PARK
 		collect(site.base,"link%d"%i)
+		pinion.position.y = 0
+		if site.works: site.works.wheel.position.y = 0
 	map.collar.position.y = map.UPPER
 	var replica := preload("res://island.gd").new()
 	add_child(replica)

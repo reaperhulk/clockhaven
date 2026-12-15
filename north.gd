@@ -95,6 +95,19 @@ static func start(s, i: int, counterweight := false) -> bool:
 # automatic funding during offline travel. Zero preserves older saves.
 const PITCH := TAU/32
 
+# Sleep above the live tooth faces. The clutch takes its first bite
+# at the matching phase, then slides home over one input tooth.
+const FACE := 0.15
+const PARK := FACE+0.002
+const BITE := FACE-0.002
+
+static func pickup_height(s, i: int, stage: int) -> float:
+	if s.north[i]>stage: return 0.0
+	if s.north[i]<stage or s.north_site!=i or s.north_left<=0: return PARK
+	var travel: float = work(s,i)-s.north_left
+	if travel<=0: return PARK
+	return BITE*(1.0-smoothstep(0,PITCH,travel))
+
 static func seat(s, i: int) -> float:
 	var stage: int = s.north[i]
 	var direction := -1.0
