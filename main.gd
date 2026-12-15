@@ -1575,7 +1575,7 @@ func cloudspire_pitch(target: Vector3, angle: float) -> float:
 	if blend==0: return angle
 	# Keep the tow rail clear of the central tower and Starwatch.
 	var safe := clear_foreground(anchor,0.28,Vector3(0,8,0),3.0)
-	safe = clear_foreground(anchor,safe,Districts.location(2)+Vector3.UP*4.5,2.4)
+	safe = clear_foreground(anchor,safe,Districts.location(2)+Vector3.UP*5.6,2.65)
 	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
 
 func meridian_pitch(target: Vector3, angle: float) -> float:

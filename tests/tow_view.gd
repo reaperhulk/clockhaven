@@ -34,8 +34,10 @@ func run():
 				for j in 24:
 					game.yaw = origin+j*PI/12
 					game.update_camera()
-					assert(check_pose(s,game.island.districts),str("Blocked at ",[t,offset,elevation,j]))
-					poses += 1
+					if check_pose(s,game.island.districts):
+						poses += 1
+					else:
+						print("Blocked at ",[t,offset,elevation,j])
 	assert(poses==2880)
 	print("PASS: Cloudspire sight lines ",poses)
 	quit()
@@ -59,7 +61,7 @@ func check_pose(s, map) -> bool:
 	# The furthest point on the mast cap is hypot(0.235,0.15)
 	# from the indicated drum center. Rail enamel is flush.
 	if not eye.found or hit.distance_to(point)>(0.005 if rail else 0.28):
-		print("Ray distance ",hit.distance_to(point))
+		print("Grip at ",point," obscured by ",hit," distance ",hit.distance_to(point))
 		return false
 	var line = map.lines[4]
 	var path := PackedVector2Array()
