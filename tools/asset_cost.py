@@ -5,15 +5,20 @@ from pathlib import Path
 from statistics import median
 import subprocess
 
+strategies = ["GENERATE", "WHEELS", "LIBRARY", "INDIVIDUAL", "STAGED"]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("runs", nargs="?", type=int, default=8)
 parser.add_argument("--opening", action="store_true", help="Time the first 180 updates with skyline preparation")
 parser.add_argument("--json", type=Path, help="Write all samples for further analysis")
+parser.add_argument("--modes", choices=strategies, nargs="+", default=strategies,
+                    help="Rotate only the selected mesh sources")
 args = parser.parse_args()
+if len(set(args.modes)) != len(args.modes):
+    parser.error("each mode must be unique")
 if args.runs < 1:
     parser.error("runs must be positive")
 
-modes = ["GENERATE", "WHEELS", "LIBRARY", "INDIVIDUAL"]
+modes = args.modes
 samples = {k: [] for k in modes}
 for n in range(args.runs):
     counts = {}

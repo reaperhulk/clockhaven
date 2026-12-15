@@ -88,7 +88,7 @@ func _ready():
 		if "--generate-wheels" in OS.get_cmdline_user_args():
 			island.Library.mode = island.Library.Mode.GENERATE
 		elif "--generate-parts" in OS.get_cmdline_user_args():
-			island.Library.mode = island.Library.Mode.WHEELS
+			island.Library.mode = island.Library.Mode.PACKED_WHEELS
 	island.strike.connect(sound_bell)
 	playtest = get_tree().get_meta("playtest",false)
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()

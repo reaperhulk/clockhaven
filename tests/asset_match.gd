@@ -13,7 +13,14 @@ func run():
 	game.set_meta("bake",true)
 	root.add_child(game)
 	game.set_process(false)
+	var profiles: Dictionary = load(Library.CITY).get_meta("profiles")
+	assert(profiles.size()==Library.inventory.size())
+	for key in Library.inventory: assert(profiles.has(key),key)
+	var later: Dictionary = load(Library.NORTH).get_meta("profiles")
+	for key in later: assert(not profiles.has(key),key)
+	profiles.merge(later)
 	game.north.build(game.island,true)
+	assert(profiles.size()==Library.inventory.size())
 	# Equal wheel sizes share the frame. Different striking schedules
 	# require distinct face cams and independently driven joints.
 	var sites = game.north.sites
@@ -39,7 +46,7 @@ func run():
 	var lamps := 0
 	for key in Library.inventory:
 		var generated: ArrayMesh = Library.inventory[key]
-		var stored: ArrayMesh = load(Library.DIR+key+".res")
+		var stored: ArrayMesh = profiles[key]
 		compare_mesh(generated,stored,key)
 		assert(generated.has_meta("glass")==stored.has_meta("glass"),key)
 		if generated.has_meta("glass"):

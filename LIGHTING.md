@@ -14,7 +14,7 @@ Clockhaven ships Godot 4.6.3 Compatibility. [Godot 4.8](https://godotengine.org/
 
 ## Reproduce the comparison
 
-Use the export instructions in README for the ordinary bake. The pinned lighting packages target Linux x86-64 and CPython 3.12. They run only on the build host. To compare storage strategies, generate an extra packed library in a development checkout.
+Use the export instructions in README for the ordinary bake. The pinned lighting packages target Linux x86-64 and CPython 3.12. They run only on the build host. To compare storage strategies, generate the individual meshes and an extra packed library in a development checkout.
 
 ```sh
 godot --headless --import
@@ -23,30 +23,46 @@ python3 tools/sky_bake.py
 godot --headless -s tests/asset_match.gd
 python3 tools/asset_cost.py 8 --json /tmp/clockhaven-stages.json
 python3 tools/asset_cost.py 8 --opening --json /tmp/clockhaven-opening.json
-for mode in GENERATE WHEELS LIBRARY INDIVIDUAL; do
+for mode in GENERATE WHEELS LIBRARY INDIVIDUAL STAGED; do
   CAPTURE_DIR="/tmp/clockhaven-$mode" godot --audio-driver Dummy -s tests/gallery.gd -- "$mode"
 done
 ```
 
 The headless test rotates run order in fresh processes. Open measures scene instantiation through the first update. The remaining columns measure the next scripted transition or 180 updates. Memory is Godot's tracked static allocation above baseline, excluding GPU memory. These timings exclude executable startup and shader warm-up. The gallery uses real draws at six fixed poses. The benchmark in the packaged game measures moving frames.
 
-The ordinary bake writes individual ArrayMesh resources. The optional packed comparison library is `wheel_cache/wheels.res`. Keep comparison builds out of release exports. After changing a casting generator, rebake the assets. A new profile with no matching asset falls back to procedural construction. The raw full-geometry reference in the casting tests always bypasses the cache.
+The ordinary bake writes two compressed resources, `city_castings.res` and `north_castings.res`. The comparison bake also writes individual meshes and `wheel_cache/wheels.res`. Release exports exclude the comparison directory. After changing a casting generator, rebake the assets. A new profile with no matching asset falls back to procedural construction. The raw full-geometry reference in the casting tests always bypasses the cache.
 
 ## Finding overlapping faces
 
 The collar gallery freezes the mechanism, shows the optional lifts and samples nine slides at three heights and camera angles. It also includes the distant Crown view where the Dawn Gate slide first showed a draw-order discrepancy. After baking, run both modes on the same renderer.
 
 ```sh
-for mode in GENERATE INDIVIDUAL; do
+for mode in GENERATE STAGED; do
   CAPTURE_DIR="/tmp/lifts-$mode" godot --audio-driver Dummy -s tests/gallery.gd -- "$mode" --quick --collars
 done
-python3 tools/compare_gallery.py --exact /tmp/lifts-GENERATE /tmp/lifts-INDIVIDUAL
-godot --audio-driver Dummy -s tests/gallery.gd -- INDIVIDUAL --collars --probe=tower-Crown,1253,591
+python3 tools/compare_gallery.py --exact /tmp/lifts-GENERATE /tmp/lifts-STAGED
+godot --audio-driver Dummy -s tests/gallery.gd -- STAGED --collars --probe=tower-Crown,1253,591
 ```
 
 The probe takes a gallery name and zero-based pixel coordinates from the top left. It prints candidate hits in depth order with distance, resource, node path, surface, triangle index and mesh-local position. It tests visible MeshInstance3D nodes with triangle ArrayMeshes, including backfaces. It skips primitive meshes, MultiMeshes, shader deformation and the depth test. Use the results to locate suspect geometry.
 
 At 1280 × 800 on Mesa llvmpipe, the old rib and bore hits were 31.033892 and 31.033890 units from the ray origin. The new slide has 0.003 units of running clearance. The bore hit moved to 31.050182. Across these 28 poses, the two storage modes differed at 1,084 pixels in 0.13.156 and zero in 0.13.157. The Dawn Gate and counterweight tests measure the clearance from indexed render buffers along each guide.
+
+## Loading the northern drive in 0.13.167
+
+The bake records the profiles requested while building the opening scene. Only those 104 meshes go into the city resource. The other 93 load alongside the dormant skyline on Godot worker threads. Node creation, materials and joint registration still run on the main thread. A jump straight to the map waits for unfinished requests. Closing the game collects outstanding requests, too.
+
+Eight interleaved Linux headless launches per mode on Godot 4.6.3 gave these medians. Repeat this subset with `python3 tools/asset_cost.py 8 --opening --modes INDIVIDUAL STAGED LIBRARY` after the comparison bake. Preparation sums main-thread time inside `prepare_step` across the first 180 updates. Each p95 and peak is calculated within a launch before taking the median across launches.
+
+| Mesh source | Setup ms | Opening MiB | Preparation ms | Update p95 ms | Peak ms | Ready update |
+|---|---:|---:|---:|---:|---:|---:|
+| Individual | 351.07 | 31.02 | 29.87 | 1.56 | 7.13 | 40 |
+| Single pack | 327.41 | 35.01 | 10.76 | 0.86 | 9.95 | 40 |
+| Two packs, threaded | 325.64 | 31.02 | 9.38 | 0.83 | 7.90 | 41 |
+
+The two packs cut main-thread preparation by 69% at the same tracked opening memory as individual files. The second resource still takes memory once loaded. The peak update did not improve and the skyline was ready one update later. These timings exclude drawing and GPU uploads.
+
+Run `godot --headless -s tests/skyline_load.gd` after baking to test immediate entry, shutdown during loading, early entry, partial construction and a fully prepared map. The test resets the profile cache for each path and compares gear transforms to immediate entry.
 
 ## Stopped shafts in 0.13.165
 
@@ -150,9 +166,9 @@ Linux headless, Godot 4.6.3, five interleaved runs per mode with the burnished p
 | Packed library | 437.68 | 31.89 | 3.20 | 174.82 | 112.40 |
 | Individual assets | 424.86 | 30.61 | 3.27 | 173.69 | 108.98 |
 
-The shipping choice is individual loading. It removed all 110 generator calls on this route. The 180-update results are close enough that a steady frame rate improvement is unproven. The app package still needs to load non-wheel assemblies and create scene nodes.
+The original release used individual loading. It removed all 110 generator calls on this route. The 180-update results are close enough that a steady frame rate improvement is unproven. The app package still needs to load non-wheel assemblies and create scene nodes.
 
-The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application rotates through generated geometry, stored wheels and all individual meshes in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.
+The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application rotates through generated geometry, stored wheels with generated parts and the shipping assets in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.
 
 ## First wide zoom
 

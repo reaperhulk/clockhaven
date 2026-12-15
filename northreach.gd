@@ -78,6 +78,7 @@ func wheel(parent, p, teeth: int, color: Color) -> Node3D:
 const Frozen = preload("res://dormant.gd")
 var pending := {}
 var loading := false
+var loading_castings := false
 var missing_cache := false
 var skyline: PackedScene
 
@@ -90,22 +91,27 @@ func prepare_step(c):
 			missing_cache = true
 			return
 		loading = ResourceLoader.load_threaded_request(Frozen.CACHE,"PackedScene")==OK
-		if loading: return
+		if loading:
+			if Library.needs_north():
+				loading_castings = ResourceLoader.load_threaded_request(Library.NORTH)==OK
+			return
 	if loading:
 		if ResourceLoader.load_threaded_get_status(Frozen.CACHE)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+		if loading_castings and ResourceLoader.load_threaded_get_status(Library.NORTH)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
 		collect_skyline()
 	if not source: begin_drive(c)
 	elif sites.size()<N.NAMES.size(): advance_site()
 	else: build(c)
 
 func collect_skyline():
+	if loading_castings:
+		Library.receive_north(ResourceLoader.load_threaded_get(Library.NORTH))
+		loading_castings = false
 	skyline = ResourceLoader.load_threaded_get(Frozen.CACHE)
 	loading = false
 
 func _exit_tree():
-	if loading:
-		ResourceLoader.load_threaded_get(Frozen.CACHE)
-		loading = false
+	if loading: collect_skyline()
 
 func begin_drive(c):
 	city = c

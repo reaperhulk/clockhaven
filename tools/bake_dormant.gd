@@ -15,6 +15,7 @@ func run():
 	game.set_meta("bake",true)
 	root.add_child(game)
 	game.set_process(false)
+	var city := Library.inventory.duplicate()
 	game.north.show()
 	game.north.build(game.island,true)
 	var lots := PackedScene.new()
@@ -31,7 +32,7 @@ func run():
 	if scene.pack(layers)!=OK or ResourceSaver.save(scene,layers.CACHE,ResourceSaver.FLAG_COMPRESS)!=OK:
 		quit(1)
 		return
-	if Library.write("--compare" in OS.get_cmdline_user_args())!=OK:
+	if Library.write(city,"--compare" in OS.get_cmdline_user_args())!=OK:
 		quit(1)
 		return
 	print("PASS: frozen kingdom ",layers.get_child_count()," layers")
