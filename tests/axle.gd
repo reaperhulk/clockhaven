@@ -120,24 +120,42 @@ func run():
 	game._process(plan.times[0]+1)
 	settle()
 	assert(s.projects[2]==3 and is_equal_approx(game.pitch,0.68))
-	s.brass = 7289
-	assert(s.stage(3,1) and s.turn_rim(3,10)>0)
-	assert(not game.paddle_ready() and s.pull_paddle(1)==0)
-	s.brass = 7290
-	game._process(0)
-	assert(game.paddle_ready())
-	var start: Vector2 = game.paddle_mark(-0.83)
-	button(start,true)
-	assert(game.pulling_paddle)
-	for i in range(1,26):
-		game._process(1.0/24)
-		var balance: float = s.brass
-		move(game.paddle_mark(-0.83+1.66*i/25))
-		assert(s.brass==balance)
-		if i==5: check_payment_paddle(s)
-	button(game.paddle_mark(0.83),false)
-	assert(not game.pulling_paddle and is_equal_approx(s.progress(6),s.JOURNAL_STOP))
-	assert(s.brass>=7290 and s.pull_paddle(1)==0)
+	s.brass = 0
+	assert(s.stage(3,1) and s.next_tool_price(3)==5500)
+	assert(s.turn_rim(3,10)>0)
+	var late = s.simulation_copy()
+	late.brass = s.CARRIER_PRICE
+	assert(late.pull_paddle(TAU)>0 and is_equal_approx(late.progress(6),s.CARRIER_STOP))
+	for stop in [s.JOURNAL_STOP,s.CARRIER_STOP]:
+		var price: int = s.next_tool_price(3)
+		assert(price==(5500 if stop==s.JOURNAL_STOP else 8700))
+		s.brass = price-1
+		game._process(0)
+		assert(not game.paddle_ready() and s.pull_paddle(1)==0)
+		await snapshot("wait",stop)
+		s.brass += 1
+		game._process(0)
+		assert(game.paddle_ready())
+		await snapshot("ready",stop)
+		var path: PackedVector2Array = game.hud.paddle_path()
+		assert(path.size()==25 and game.hud.target(path[0])=="rim")
+		button(path[0],true)
+		assert(game.pulling_paddle)
+		for i in range(1,path.size()):
+			game._process(1.0/24)
+			var balance: float = s.brass
+			move(path[i])
+			assert(s.brass==balance)
+			if i==5: check_payment_paddle(s)
+		button(path[-1],false)
+		assert(not game.pulling_paddle and is_equal_approx(s.progress(6),stop))
+		assert(s.pull_paddle(1)==0)
+		var held: float = s.shafts[2]
+		s.cancel_order()
+		assert(s.stage(3,1) and is_equal_approx(s.progress(6),stop) and s.shafts[2]==held)
+		game._process(0)
+		await snapshot("held",stop)
+	assert(is_equal_approx(s.shafts[2],late.shafts[2]))
 	s.brass = s.order_price()
 	game._process(0.01)
 	assert(game.paddle_ready() and s.couplings[2]==1)
@@ -152,3 +170,10 @@ func check_payment_paddle(s):
 	assert(trial.jobs.has(6) and not trial.couplings[2] and trial.shafts[2]==angle)
 	assert(trial.pull_paddle(TAU)>0 and trial.couplings[2]==1)
 	assert(is_equal_approx(trial.progress(6),trial.PADDLE_STOP))
+
+func snapshot(label: String, stop: float):
+	var folder := OS.get_environment("PADDLE_STILLS")
+	if not folder: return
+	await RenderingServer.frame_post_draw
+	var path := folder.path_join("%s-%d.png" % [label,roundi(100*stop)])
+	assert(root.get_texture().get_image().save_png(path)==OK)

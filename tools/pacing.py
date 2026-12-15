@@ -83,6 +83,9 @@ for job in tracked:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
     if job == "Zodiac dial":
         assert max(row[6] for row in samples) <= 11
+    elif job == "Power coupling":
+        assert median(row[6] for row in samples) <= 10
+        check_gaps(job, 10.5)
     elif job in quay or job == "Tidal wheel":
         assert max(row[6] for row in samples) <= 10
     elif job != "Eternal sun":

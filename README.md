@@ -102,7 +102,7 @@ At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer 
 
 At Tideforge, turn the outer rim to 25%. With 5,900 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80% pull the teal paddles along the arrow to help up to 92%. The motor seats the last section. This stroke is optional.
 
-On Power coupling, use the same rim first. With 7,290 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
+On Power coupling, use the same rim first. At 5,500 brass, pull the teal paddles along the arrow to seat the journals at 35%. At 8,700 brass, pull again to raise the gear carriers to 45%. Both strokes are optional and leave your savings intact. The motor starts at 11,950 brass. You can help it to 50% with another pull.
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 

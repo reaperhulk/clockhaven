@@ -660,8 +660,13 @@ func paddle_path() -> PackedVector2Array:
 	var across: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER+Vector3.RIGHT*0.56))-center
 	var arc := PackedVector2Array()
 	var pickup := -minf(0.83,game.paddle_limit()*0.75)
+	var span := 0.83-pickup
+	if game.state.order==3:
+		# Show a little overrun so a rounded pointer can seat the pawl.
+		span = clampf(game.state.paddle_remaining()*game.state.PADDLE_RATIO+0.03,0.55,span)
+		pickup = -span/2
 	for i in 25:
-		var travel := i*(0.83-pickup)/24
+		var travel := i*span/24
 		arc.append(game.paddle_mark(pickup+travel,travel))
 	var best := PackedVector2Array()
 	# A sideways shift stays on the same blade and preserves its angle.
@@ -1472,7 +1477,7 @@ func tool_name(s, region: int) -> String:
 	if region==4: return "Quay rail"
 	if s.socket_drive(region): return "Center gear"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
-	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddles"][s.projects[2]]
+	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
 	if s.sail_shaft_stage(region): return "Sail shaft"
 	if s.pinion_stage(region): return "Copper gear"
 	if region==1: return "Blue crown" if s.projects[0]==1 else "Windmill collar"
@@ -2052,10 +2057,15 @@ func world():
 			elif s.couplings[k] and not s.overloaded():
 				if wheel>=s.BLADE_STOP-1e-8: help = "Paddles spread   •   Motor seating the rim"
 				elif wheel>=0.75-1e-8: help = "Blades unfolding   •   Pull the paddles at 80%"
-		if game.region==3 and s.projects[2]==3 and s.jobs.has(6) and not game.connected_drag:
-			var work_done: float = s.progress(6)
+		if game.region==3 and s.projects[2]==3 and (s.order==3 or s.jobs.has(6)) and not game.connected_drag:
+			var work_done: float = s.progress(6) if s.jobs.has(6) or s.prepared[2]>0 else 0.0
 			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
 				help = "Orbit to face the teal paddles"
+			elif s.order==3:
+				if work_done>=s.CARRIER_STOP-1e-8:
+					help = "Gear carriers raised   •   Pull again when funded"
+				elif work_done>=s.JOURNAL_STOP-1e-8:
+					help = "Journals seated   •   Pull again at %d brass" % s.CARRIER_PRICE
 			elif work_done>=s.PADDLE_STOP and work_done<s.PINION_SLIDE and s.couplings[k]:
 				help = "Casting gears   •   Pull the paddles again at 70%"
 			elif work_done>=s.COUPLING_STOP-1e-8 and s.couplings[k]:
@@ -2064,8 +2074,12 @@ func world():
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:
 				goal = job_status(6)+"   •   Paddle drive"
-				help = "Pull to seat the journals at 35%" if s.order==3 else "Release and pull again to reach 50%"
-			elif not s.couplings[k] and s.jobs.has(6):
+				help = "Release and pull again to reach 50%"
+			if s.order==3:
+				help = "Pull the paddles to seat the journals at 35%"
+				if s.journals_seated():
+					help = "Pull the paddles to raise the carriers to 45%"
+			elif not game.pulling_paddle and not s.couplings[k] and s.jobs.has(6):
 				help = "Pull the paddles   •   Refit gears to resume"
 			if game.axle_mode():
 				help = "Pull the teal paddles to spread the wheel to 92%"

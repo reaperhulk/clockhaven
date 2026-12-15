@@ -283,7 +283,8 @@ func tooling_price(region: int) -> int:
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
 	if region==3 and projects[2]==2: return PROJECT_COSTS[2][2]*2/3
-	if region==3 and projects[2]==3: return ceili(PROJECT_COSTS[2][3]*0.61)
+	if region==3 and projects[2]==3:
+		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
@@ -340,7 +341,7 @@ func tooling_stop(region: int) -> float:
 	if socket_drive(region): return SOCKET_SEAT
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
-	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
+	if region==3: return CARRIER_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return PIER_STOP if projects[0]==1 else LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
@@ -507,12 +508,20 @@ func pull_gate(progress_target: float) -> float:
 	return _hand_travel(3,(progress_target-progress(6))*angle,gate_remaining())
 
 const JOURNAL_STOP := 0.35
+# Split the wait after the rim into three roughly equal stretches.
+# Round the two milestones to prices players can read at a glance.
+const JOURNAL_PRICE := roundi(PROJECT_COSTS[2][3]*0.46/50)*50
+const CARRIER_PRICE := roundi(PROJECT_COSTS[2][3]*0.73/50)*50
+const CARRIER_STOP := 0.45
 const BLADE_START := 0.80
 const BLADE_STOP := 0.92
 const PADDLE_STOP := 0.5
 const PINION_SLIDE := 0.70
 const PINION_CONTACT := (1.0+PINION_SLIDE)/2
 const COUPLING_STOP := 0.90
+
+func journals_seated() -> bool:
+	return prepared[2]>0 and progress(6)>=JOURNAL_STOP-1e-8
 
 func sliding_pinions() -> bool:
 	return projects[2]==3 and jobs.has(6) and progress(6)>=PINION_SLIDE-1e-8
@@ -525,7 +534,10 @@ func paddle_remaining() -> float:
 		var stop := COUPLING_STOP if sliding_pinions() else PADDLE_STOP
 		return maxf(0,jobs[6].left-jobs[6].angle*(1-stop))
 	if order!=3 or brass<tooling_price(3): return 0
-	return maxf(0,hand_stop(3)/HAND_LIMIT*(JOURNAL_STOP-progress(6)))
+	# Both strokes share a shaft. A late start can cross the journal
+	# stop in one pull if the carriers are already affordable.
+	var limit := CARRIER_STOP if brass>=CARRIER_PRICE else JOURNAL_STOP
+	return maxf(0,hand_stop(3)/HAND_LIMIT*(limit-progress(6)))
 
 func pull_paddle(radians: float) -> float:
 	if radians<=0 or not is_finite(radians): return 0
