@@ -1061,6 +1061,7 @@ func seat_motion(p: Vector2):
 	travel -= ratchet_slack
 	ratchet_slack = maxf(0,-travel)
 	if travel<=0: return
+	lift_audio.begin_grip(state,seating)
 	if turning_band:
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
@@ -1233,6 +1234,7 @@ func can_haul() -> bool:
 
 func haul(p: Vector2):
 	# Freeze the scale at pickup so a window resize cannot add travel.
+	lift_audio.begin_grip(state,3)
 	if state.raise_yoke(haul_start+(start.y-p.y)/haul_span)>0:
 		island.tower_progress(state)
 		if not state.raising_bell(): play_sound(LATCH)
@@ -2170,6 +2172,22 @@ func refill_rim(delta: float):
 		rim_budget = minf(0.14,rim_budget+delta*rate)
 	rim_spent = false
 
+func audible_workshop() -> int:
+	if region or state.muted or ledger or inspecting or north.browsing or tour_time>=0: return -1
+	if hauling: return 3
+	if lift_audio.grip>=0: return lift_audio.grip
+	var id := seating
+	if id<0:
+		for site in state.jobs:
+			if site<4:
+				id = site
+				break
+	if id<0: id = state.workshop_order
+	if id<0: return -1
+	if roof_focused or seating>=0: return id
+	var point := screen_point(state.PLOTS[id]+Vector3.UP*0.5)
+	return id if get_viewport().get_visible_rect().has_point(point) else -1
+
 func _process(delta):
 	if playtest and started_at>=0:
 		var hidden := not test_focused or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
@@ -2202,7 +2220,9 @@ func _process(delta):
 	# Keep the pointer on it unless the player already hit the hand stop.
 	var carrying := seating in [0,1,2] and seating==planned and state.can_seat(seating)
 	var load := pending_load()
+	var workshop := audible_workshop()
 	var shaft: float = state.shafts[region-1] if region else 0.0
+	if workshop>=0: shaft = lift_audio.workshop_angle(state,workshop)
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.next_tool_price(region)
@@ -2230,7 +2250,7 @@ func _process(delta):
 		var ratio: float = state.trains[0][0].speeds[island.Train.PRESS]
 		if island.press.strikes(previous_angle*ratio,state.output_angle*ratio,delta):
 			sound_press((state.output_angle-previous_angle)*ratio/delta)
-	var hit := lift_audio.sample(state,region,shaft,delta)
+	var hit := lift_audio.sample(state,region,shaft,delta) if region else lift_audio.workshop(state,workshop,shaft,delta)
 	if hit: play_sound(hit,lift_audio.gain)
 	sound_load_change(load)
 	var funded := planned>=0 and state.planned_job()<0

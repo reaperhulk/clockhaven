@@ -95,3 +95,12 @@ for i, tune in enumerate((1., .974)):
                            (1877*tune,.07,.042),(1891*tune,.045,.039)], .10,.001)
     tap += hit(.22, .014+i*.001, [(870,.12,.009),(3100,.06,.007)], .15,.00045)
     write("die"+str(i), tap, .082)
+
+# Workshop ratchet. Two slightly different steel tongues excite the
+# same hollow wooden housing. Felt damps the high modes within 10 ms.
+for i, tune in enumerate((1., .948)):
+    tongue = hit(.185, 0, [(824*tune,.28,.009),(1703*tune,.14,.006),
+                           (3128*tune,.05,.004)],.25,.00065)
+    block = hit(.185, .006+i*.002, [(207,.44,.030),(324*tune,.26,.033),
+                                    (512,.14,.019),(1120,.08,.014)],.08,.0014)
+    write("workshop"+str(i), tongue+block, .078)

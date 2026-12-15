@@ -180,6 +180,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/lift.wav" "$RUNNER_TEMP/inspection/lift.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
 
+      - name: Measure workshop clicks against roof wheel travel
+        if: matrix.suite == 'mechanics'
+        run: |
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: workshop ratchet' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/workshop.png" --script tests/workshop_sound.gd
+          cp "$RUNNER_TEMP/sound/workshop.wav" "$RUNNER_TEMP/inspection/workshop.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/workshop.wav" --workshop
+
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'
         run: |

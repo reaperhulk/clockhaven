@@ -49,7 +49,30 @@ def check_tables(signal, log):
     print(f"PASS: {len(events)} coin impacts within {max(errors):.2f} frames of contact")
 
 
-def check(path, cam=False, mint_log=None):
+def check_workshop(signal):
+    # Every second tooth of the 16-tooth roof input. The grip reverses
+    # after the first hit, payment occurs at frame 90, mute at 185.
+    for start, stop in [(0, 23), (35, 64), (76, 86), (191, 209)]:
+        assert np.max(abs(signal[1600*start:1600*stop])) < .0001, (start, stop)
+    gains = []
+    for index, frame in enumerate([27, 68, 99, 114, 130, 145, 162, 181]):
+        sample = Path(__file__).resolve().parents[1] / "audio" / f"workshop{1-index%2}.wav"
+        with wave.open(str(sample)) as stream:
+            assert stream.getparams()[:3] == (1, 2, 32000)
+            raw = np.frombuffer(stream.readframes(1000), dtype="<i2") / 32768
+        # Resample to 48 kHz. Differencing removes the low shift tail
+        # that would mask a quiet mechanical contact at frame 145.
+        ref = np.diff(np.interp(np.arange(1440)*2/3, np.arange(len(raw)), raw))
+        window = np.diff(signal[frame*1600-2000:frame*1600+3200])
+        score = np.correlate(window, ref) / np.dot(ref, ref)
+        assert abs(score.argmax()-2000) <= 1600, f"Late or early contact at {frame}"
+        assert score.max() > .20, f"Missing workshop strike at {frame}"
+        gains.append(score.max())
+    assert max(gains[2:]) < min(gains[:2])*.6, "Motor masks hand strokes"
+    print("PASS: eight workshop contacts, quiet retrace, powered handoff and mute")
+
+
+def check(path, cam=False, mint_log=None, workshop=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -63,9 +86,12 @@ def check(path, cam=False, mint_log=None):
         ])
         signal = np.frombuffer(pcm, dtype="<f4")
     frames = len(signal) // 3200
-    assert frames >= (240 if cam else 360), f"Short recording at {frames} frames"
+    minimum = 210 if workshop else (240 if cam else 360)
+    assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if workshop:
+        return check_workshop(signal[::2])
     if mint_log:
         return check_tables(signal[::2], mint_log)
     if cam:
@@ -89,4 +115,5 @@ def check(path, cam=False, mint_log=None):
 
 
 if __name__ == "__main__":
-    check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None)
+    check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
+          "--workshop" in sys.argv)
