@@ -628,8 +628,17 @@ func fit(region: int, slot: int) -> bool:
 func starting() -> bool:
 	return not levels[0] and not jobs.has(0)
 
+func spring_multiplier() -> float:
+	return 1.0+BOOST if reserve > 0 else 1.0
+
 func motor_torque() -> float:
-	return stall_torque()*(1.0+BOOST if reserve > 0 else 1.0)
+	return stall_torque()*spring_multiplier()
+
+func shaft_capacity(fast: bool) -> float:
+	return motor_torque()/ratio(fast)
+
+func mill_shaft_gain() -> float:
+	return MILL_TORQUE*spring_multiplier()/ratio(drive)
 
 
 func complete(region: int) -> bool:

@@ -729,7 +729,7 @@ func overlay(h):
 		var slot: int = s.couplings[4]
 		var gear: float = s.gearing(slot)
 		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
-		var capacity: float = s.motor_torque()/s.ratio(s.drive)/gear if gear else 0.0
+		var capacity: float = s.shaft_capacity(s.drive)/gear if gear else 0.0
 		h.label(764,49,"%.1f rpm"%rpm,18,h.WHITE)
 		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:

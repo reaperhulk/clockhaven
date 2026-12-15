@@ -68,6 +68,31 @@ func sunwheel_routes():
 	assert(times[[0,false]]-times[[1,false]]>0.5)
 	assert(times[[1,true]]-times[[0,true]]>0.5)
 
+# Gearmill upgrades increase motor torque, but the reward shown by the
+# pin, drag and book is measured at the selected main shaft.
+func check_shaft_rewards():
+	var s := State.new()
+	s.levels = [2,0,0,0]
+	for fast in [false,true]:
+		s.shift(fast)
+		for boosted in [false,true]:
+			s.reserve = s.CAPACITY if boosted else 0.0
+			var before := s.shaft_capacity(fast)
+			var tip: String = game.hud.choice_tip(s)
+			var reward: String = game.hud.mill_reward(s)
+			assert(game.hud.workshop_pin(s,0).contains(reward))
+			assert(ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
+			assert(ThemeDB.fallback_font.get_string_size(reward,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=98)
+			assert(tip.contains(game.hud.amount(before)+" N·m"))
+			s.shift(not fast)
+			assert(tip.contains("("+game.hud.amount(s.motor_torque()/s.ratio(s.drive))+" N·m)"))
+			s.shift(fast)
+			s.levels[0] += 1
+			var actual := s.motor_torque()/s.ratio(fast)-before
+			assert(reward=="+%s N·m"%game.hud.amount(actual))
+			s.levels[0] -= 1
+			print(tip," | mill ",reward)
+
 func run():
 	root.disable_3d = true
 	game = preload("res://main.tscn").instantiate()
@@ -75,6 +100,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	rewards()
+	check_shaft_rewards()
 	sunwheel_routes()
 	var s = game.state
 	s.muted = true

@@ -312,11 +312,18 @@ func nearest_edge(rect: Rect2, old: Rect2, goal: Vector2, tracking: bool, dt: fl
 							best = corner
 	return best
 
+func mill_reward(s) -> String:
+	return "+%s N·m" % amount(s.mill_shaft_gain())
+
+func choice_tip(s) -> String:
+	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
+		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
+
 func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i in [0,1] and s.sunwheel_choice():
 		title += "  ·  +%s/s" % amount(s.gain(i))
-		if i==0: title += "  ·  +%d N·m max" % s.MILL_TORQUE
+		if i==0: title += "  ·  "+mill_reward(s)+" max"
 	return title
 
 func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0):
@@ -1478,7 +1485,7 @@ func world():
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.sunwheel_choice() and not game.region:
-		help = "Drag to either first   •   X shifts to %s and updates income" % ("Torque" if s.drive else "Speed")
+		help = choice_tip(s)
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the central gear onto the mill roof   •   Turn it while saving"
 	if game.region and s.complete(game.region):
@@ -1633,7 +1640,7 @@ func world():
 			goal = "%s   •   %d brass   •   %+.2f / sec" % [s.NAMES[mount],price,gain]
 			if mount==2 and s.levels[2]: goal = "Airship lift   •   %d brass   •   +%s/s" % [price,amount(gain)]
 			if mount==0 and s.levels[0]:
-				goal = "Gearmill   •   %d brass   •   +%s/s   •   +%d N·m max" % [price,amount(gain),s.MILL_TORQUE]
+				goal = "Gearmill   •   %d brass   •   +%s/s   •   %s max" % [price,amount(gain),mill_reward(s)]
 			help = "Release to fit   •   Move away to cancel" if price<=s.brass else ("Replace plan" if s.planned_job()>=0 and s.workshop_order!=mount else "Release to plan")+"   •   %d more brass" % ceili(price-s.brass)
 			var tint := MINT if price<=s.brass else GOLD
 			if mount in [1,2] and not s.levels[mount]:
@@ -2297,7 +2304,7 @@ func book(s):
 		panel(877,y,356,74,PANEL if not locked else Color("102937"),GOLD if ready else EDGE,12,i if ready else null)
 		label(893,y+30,s.NAMES[i],22,FAINT if locked else WHITE,true)
 		if i==0 and level and not full:
-			label(1006,y+29,"+%d N·m max" % s.MILL_TORQUE,14,GOLD)
+			label(1006,y+29,mill_reward(s),14,GOLD)
 		if s.jobs.has(i):
 			label(893,y+55,"Assembling   %d%%" % floori(s.progress(i)*100),15,MINT)
 			draw_line(Vector2(892,y+69),Vector2(892+325*s.progress(i),y+69),MINT,2)
@@ -2328,6 +2335,6 @@ func book(s):
 		var x := 878+i*183
 		panel(x,659,172,81,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
 		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
-		label(x,709,"%.1f N·m to start" % (s.motor_torque()/s.ratio(bool(i))),15,WHITE,false,172)
+		label(x,709,"%s N·m to start" % amount(s.shaft_capacity(bool(i))),15,WHITE,false,172)
 		label(x,730,"%.2f brass/sec" % s.forecast(bool(i)),14,GOLD,false,172)
 	label(877,762,"Speed halves starting torque   •   X to shift",15,FAINT,false,356)
