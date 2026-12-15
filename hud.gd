@@ -534,9 +534,9 @@ func dial_guide():
 	var arc := PackedVector2Array()
 	for i in 33:
 		arc.append(game.dial_mark(travel*i/32.0))
-	if s.socket_drive(game.region):
-		# Keep the enamel itself visible. A second cyan arc over this
-		# small wheel conceals the moving spoke and its true angle.
+	if s.socket_drive(game.region) or game.region==4:
+		# Leave the enamel visible inside the marker, including through
+		# the handoff from Cloudspire's mast to the smaller rail inlay.
 		var path := PackedVector2Array()
 		for p in arc:
 			if p.distance_to(arc[0])>=13: path.append(p)
@@ -1790,7 +1790,9 @@ func world():
 			if game.turning_dial:
 				goal = job_status(k+4)+"   •   "+drive+" drive"
 				help = "Bring the "+mark+" to the gold ring"
-				if s.ring_drive(game.region) and game.orbit_grip.least<=0:
+				if game.region==4 and game.tow_slip*game.dial_radius()>14:
+					help = "Clutch slipped   •   Release and pull the grip more slowly"
+				elif s.ring_drive(game.region) and game.orbit_grip.least<=0:
 					help = "Clutch slipped   •   Release and drag the blue stud more slowly"
 			elif game.crank_blocked():
 				help = "Orbit higher to see the cranks"

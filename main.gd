@@ -268,6 +268,7 @@ var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
 var ratchet_slack := 0.0
+var tow_slip := 0.0
 var pulling_paddle := false
 var rim_angle := 0.0
 var rim_valid := false
@@ -730,11 +731,17 @@ func drag_rim(p: Vector2):
 func advance_rim(p: Vector2, delta: float):
 	# A powered winch limits the whole frame, even across regrips.
 	# Excess input slips away and cannot move a stationary handle.
-	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2]))
+	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,4]))
 	if turning_pinion or governed or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and state.projects[1]==2 and turning_dial and not turning_pinion else 1.0
-		if turning_dial and state.quay_drive(region): ratio = state.dial_ratio(region)
+		# The mast and both rails share the same reduced dock shaft.
+		if turning_dial and region==4:
+			ratio = state.dial_ratio(region)
+			# Count only lost travel up to the stop, never a reversal
+			# or the overshoot of a successful stroke.
+			var requested := minf(delta,state.dial_remaining(region)*ratio)
+			tow_slip += maxf(0,requested-rim_budget*ratio)
 		delta = minf(delta,rim_budget*ratio)
 		rim_budget = maxf(0,rim_budget-delta/ratio)
 		rim_spent = true
@@ -1186,6 +1193,7 @@ func abort_drag():
 	turning_pinion = false
 	crank_row = 0
 	ratchet_slack = 0.0
+	tow_slip = 0.0
 	pulling_paddle = false
 	pulling_sail = false
 	releasing = false

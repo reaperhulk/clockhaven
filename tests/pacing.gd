@@ -137,11 +137,11 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					active = true
 					continuing = true
 				elif id in [4,5,6,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
-					# Turn the collar, roof, mast or zodiac dial at one radian per second.
+					# Turn the collar, roof or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					var rate := 2.0 if s.socket_drive(region) else 1.0
-					if s.quay_drive(region): rate = 3.0*s.dial_ratio(region)
+					if region==4: rate = 3.0*s.dial_ratio(region)
 					var ratio := s.dial_ratio(region)
 					hand += s.turn_dial(DT*rate,region)/ratio
 					active = true

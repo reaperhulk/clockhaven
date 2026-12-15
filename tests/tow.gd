@@ -14,6 +14,7 @@ func sample(p: Vector2, held: bool):
 		var mark: Vector2 = game.screen_point(face.global_position)
 		assert(mark.distance_to(game.dial_mark())<0.01)
 		assert(target.distance_to(game.dial_mark(s.dial_remaining(4)/6))<0.01)
+	assert(game.tow_slip<0.0001)
 	if film:
 		cursor.show_at(p,held)
 		await RenderingServer.frame_post_draw
@@ -69,7 +70,8 @@ func launch(s, map):
 		assert(game.quay_key()==index)
 		assert(game.screen_point(gear.to_global(local)).distance_to(game.dial_mark())<0.01)
 		assert(finish.distance_to(game.dial_mark(s.dial_remaining(4)/6))<0.01)
-		p = game.dial_mark(minf(s.dial_remaining(4),0.125)/6)
+		var next: float = 0.125*(j+1)-(s.shafts[3]-start)
+		p = game.dial_mark(minf(s.dial_remaining(4),next)/6)
 		move(p)
 		if not game.dial_ready(): break
 		assert(absf(s.shafts[3]-start-0.125*(j+1))<0.0001)
@@ -108,6 +110,22 @@ func run():
 		if game.dial_ready():break
 	assert(game.dial_ready())
 	check_pickup(s)
+	# A flick, extra motion packets and a regrip cannot bypass the
+	# shared shaft limit. Check before any simulation time elapses.
+	for hz in [30,60,120]:
+		game._process(1.0/hz)
+		var before: float = s.shafts[3]
+		var motor: float = s.input_angle
+		var brass: float = s.brass
+		for press in 2:
+			button(game.dial_mark(),true)
+			assert(game.turning_dial)
+			for packet in 8: move(game.dial_mark(0.08*(packet+1)))
+			assert(game.tow_slip*game.dial_radius()>14)
+			button(game.dial_mark(),false)
+			assert(game.tow_slip==0)
+		assert(absf(s.shafts[3]-before-4.0/hz)<0.00001)
+		assert(s.input_angle==motor and s.brass==brass)
 	face = map.lifts[4][3][0].get_child(game.tow_mast()*2+1).get_node("TowGrip")
 	target = game.dial_mark(s.dial_remaining(4)/6)
 	for i in 12: await sample(game.dial_mark(),false)
@@ -125,8 +143,9 @@ func run():
 	var start: float = s.shafts[3]
 	var high := 0.0
 	var angle := 0.0
-	for i in 80:
-		var delta := -0.035 if i in range(10,16) else 0.035
+	var origin: Vector2 = game.dial_vector(p)
+	for i in 100:
+		var delta := (-1.0 if i in range(10,16) else 1.0)/48
 		if i==28:
 			var shift := InputEventKey.new()
 			shift.keycode = KEY_2
@@ -141,11 +160,12 @@ func run():
 			button(p,true)
 			assert(game.turning_dial)
 			start = s.shafts[3]
+			origin = game.dial_vector(p)
 			angle = 0.0
 			high = 0.0
 		angle += delta
 		high = maxf(high,angle)
-		p = game.dial_center()+game.dial_vector(p).rotated(delta)*Vector2(1,sin(game.pitch))
+		p = game.dial_center()+origin.rotated(angle)*Vector2(1,game.view_sine)
 		move(p)
 		if not game.dial_ready(): break
 		await sample(p,true)

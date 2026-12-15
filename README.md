@@ -158,7 +158,7 @@ At **Cloudspire**, the rotating shoulder on the 72-tooth dock gear carries the b
 
 While saving for a Cloudspire project, fit the pair and turn the rim to 25%. Once you have three quarters of the brass, drag the teal grip clockwise along the quay rail. It seats the first three lifts at 40% and the Trade fleet at 35%, where the lighter balloon load takes over. The brass stays available until the full price is reached. Cancel and replan to keep the work.
 
-For the **Trade fleet**, tow the marked mast clockwise from 35% to 60%. When the first balloon fills, take the teal rail between the mast feet and pull again until the second balloon fills. The drive launches the last balloon. Either stroke is optional. You can also shift to Overdrive as the masts seat.
+For the **Trade fleet**, tow the marked mast clockwise from 35% to 60%. When the first balloon fills, take the teal rail between the mast feet and pull again until the second balloon fills. The drive launches the last balloon. The mast and the rail turn on the same 6:1 reduction. If the clutch slips, release and pick up the marked grip again. Either stroke is optional. You can also shift to Overdrive as the masts seat.
 
 Meridian’s inner, middle and outer rings carry 60, 48 and 36 divisions. Each advances twelve divisions per local shaft turn, with the middle ring running in the opposite direction. The Sun cage turns once for every two turns of the shaft. The cage opens from the top of the central spindle as the core grows inside it.
 
@@ -366,7 +366,7 @@ Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/ring_grip.gd`
 
 Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
 
-Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit and checks the painted collars after assembly. `godot --headless -s tests/tow_view.gd` checks sight lines to the moving grips and clearance from the gear labels across 2,880 camera and shaft poses.
+Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit, checks the shaft limit across regrips at 30, 60 and 120 Hz and checks the painted collars after assembly. `godot --headless -s tests/tow_view.gd` checks sight lines to the moving grips and clearance from the gear labels across 2,880 camera and shaft poses.
 
 The well viewer compares the enamel marks of four drives with the angles predicted from their shafts. It fits speeds over seven frames and checks how each gear slows under load. It requires Python 3, NumPy and Pillow. Open `inspection.html` in the capture directory. Append `-- --full` to the Godot command for the complete assembly shots.
 
