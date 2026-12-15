@@ -878,8 +878,8 @@ func bridge_percent(s, id: int) -> int:
 	var travel: float = (s.output_angle-origin)*game.Districts.CAM_RATIO
 	return clampi(floori(100*travel/game.Districts.DOCK_SEATED),0,99)
 
-func bridge_title(s) -> String:
-	return "Connecting "+s.REGIONS[game.region]+"   •   %d%%" % bridge_percent(s,game.region)
+func bridge_title(s, id: int = game.region) -> String:
+	return "Connecting "+s.REGIONS[id]+"   •   %d%%" % bridge_percent(s,id)
 
 func first_pair(s) -> bool:
 	return game.region==1 and s.projects[0]==0 and not s.jobs.has(4) and s.planned_job()<0
@@ -1793,11 +1793,15 @@ func world():
 		elif live<0 and not s.complete(5):
 			for district in range(1,6):
 				if not s.region_open(district) or s.complete(district): continue
-				help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
 				if district in [3,4]:
 					var choice := branch_preview(s,target(mouse))
 					goal = choice[0]
 					help = choice[1]
+				elif game.island.districts.deploying.has(district):
+					goal = bridge_title(s,district)
+					help = "Select the bridge to watch   •   Fit gears at 100%"
+				else:
+					help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
 				break
 	if game.roof_focused and live<0 and s.planned_job()<0:
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
@@ -2150,7 +2154,12 @@ func branch_preview(s, hover) -> Array:
 	if s.complete(3) or s.complete(4):
 		site = 4 if s.complete(3) else 3
 	if not site:
-		return ["Choose a bridge   •   Restore both for Meridian",
+		var title := "Choose a bridge   •   Restore both for Meridian"
+		var docks = game.island.districts
+		if docks.deploying.has(3) and docks.deploying.has(4):
+			var progress := mini(bridge_percent(s,3),bridge_percent(s,4))
+			title = "Connecting both bridges   •   %d%%" % progress
+		return [title,
 			"Tideforge  +%s N·m motor   •   Cloudspire  +%.1f%% brass/turn" % [amount(s.TIDE_TORQUE),s.yield_bonus(4)]]
 	var price: int = s.PROJECT_COSTS[site-1][s.projects[site-1]]
 	var goal := "%s   •   %s   •   %d brass" % [s.REGIONS[site],s.job_name(site+3),price]

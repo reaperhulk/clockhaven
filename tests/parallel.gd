@@ -127,13 +127,45 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.muted = true
-	s.levels = [3,2,3,1]
+	s.levels = [3,2,3,0]
 	s.projects = [3,3,0,0,0]
 	s.couplings = [1,1,0,0,0]
 	s.brass = 8500
 	game.island.populate(s)
 	game.act("home")
 	game._process(4)
+	# The Bell starts both cams. Finishing the camera move or waiting
+	# for the announcement to expire cannot seat either bridge.
+	s.levels[3] = 1
+	game.finish_builds([3])
+	settle()
+	var docks = game.island.districts
+	var origin: float = s.output_angle
+	assert(game.hud.message=="Great Bell restored")
+	for percent in [0,50,99,100]:
+		s.output_angle = origin+docks.DOCK_SEATED*(percent+0.001)/(100*docks.CAM_RATIO)
+		game._process(0)
+		var preview: Array = game.hud.branch_preview(s,null)
+		if percent<100:
+			assert(preview[0].ends_with("%d%%" % percent))
+			assert(preview[1].contains("N·m") and preview[1].contains("brass/turn"))
+			if percent==50:
+				game.hud.tick(3)
+				await capture("crossings",Vector2.ZERO)
+				assert(game.hud.branch_preview(s,null)==preview)
+				for site in [3,4]:
+					visit(site)
+					assert(game.bridge_connecting())
+					var cash: float = s.brass
+					var key := InputEventKey.new()
+					key.keycode = KEY_1
+					key.pressed = true
+					game._input(key)
+					assert(s.brass==cash and s.jobs.is_empty() and not s.order)
+				game.act("home")
+				settle()
+		else:
+			assert(preview[0].begins_with("Choose a bridge"))
 	check_rewards()
 	check_overlap()
 	await capture("fork",Vector2.ZERO)

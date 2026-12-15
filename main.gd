@@ -1980,8 +1980,8 @@ func finish_builds(before: Array):
 	elif additions & 32: destination = 5
 	elif additions & 24:
 		destination = 0
-		hud.notify("Tideforge and Cloudspire are open")
-	elif additions & Districts.CROWN: hud.notify("Sky lanes open")
+		hud.notify("Great Bell restored")
+	elif additions & Districts.CROWN: hud.notify("Skyport  •  Sky lanes unlocked")
 	if north.browsing: destination = -1
 	if destination >= 0 and tour_time < 0 and not hud.confirm:
 		var opening := destination>0 and island.districts.deploying.has(destination)
