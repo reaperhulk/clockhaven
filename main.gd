@@ -2572,7 +2572,11 @@ func _input(event):
 			return
 		# Moving the projection mid-stroke would count camera motion as work.
 		if (turning_rim or hauling or seating>=0) and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]: return
-		if (turning_rim or hauling) and event.keycode in [KEY_0,KEY_1,KEY_2]: abort_drag()
+		# A keyboard choice supersedes a held pair. Its later mouse-up
+		# must not fit the old pair back onto the running motor.
+		if (turning_rim or hauling or (region and connected_drag)) and event.keycode in [KEY_0,KEY_1,KEY_2]:
+			abort_drag()
+			moved = true
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:

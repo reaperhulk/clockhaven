@@ -1115,6 +1115,7 @@ class Overlap:
 	var alone: float
 	var together: float
 	var serial: float
+	var torque_finish := INF
 
 class StageQuote:
 	var north_shift := North.Shift.NONE
@@ -1462,6 +1463,7 @@ func compare_overlap(region: int, result: Comparison):
 	if not is_finite(alone): return
 	var saving := waiting_for_brass(region)
 	if saving and result.funding.x>=alone: return
+	var stalled := false
 	for i in 2:
 		var path: StageQuote = result.paths[0][i]
 		var parallel = simulation_copy() if saving else stage_trial(region,i+1)
@@ -1472,6 +1474,18 @@ func compare_overlap(region: int, result: Comparison):
 		effect.together = lift_path(parallel,id).finish
 		effect.serial = alone+lift_path(solo.stage_trial(region,i+1),region+3).finish
 		path.overlap = effect
+		if not is_finite(path.finish) or not is_finite(effect.together): stalled = true
+	# Only simulate a main downshift when one of the drops would stall.
+	# The other row already times the new lift. Also follow the original
+	# load through its final cam, even if the new lift finishes first.
+	if not drive or not stalled: return
+	for i in 2:
+		var trial = simulation_copy()
+		trial.shift(false)
+		if saving: trial.stage(region,i+1)
+		else: trial.invest(region,projects[region-1],i+1)
+		var first := lift_path(trial,id).finish
+		result.paths[0][i].overlap.torque_finish = maxf(first,result.paths[1][i].finish)
 
 func compare_pairs(region: int, follow := false) -> Comparison:
 	var result := Comparison.new()

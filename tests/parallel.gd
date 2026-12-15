@@ -104,6 +104,15 @@ func check_overlap():
 					if not effect: continue
 					var tip: String = game.hud.overlap_tip(forecast.paths[0],i)
 					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+					if is_finite(effect.torque_finish):
+						var shifted = s.simulation_copy()
+						shifted.shift(false)
+						if mode&4: assert(shifted.stage(region,i+1))
+						else: assert(shifted.invest(region,s.projects[region-1],i+1))
+						shifted.advance(effect.torque_finish-0.001)
+						assert(not shifted.jobs.is_empty())
+						shifted.advance(0.002)
+						assert(shifted.jobs.is_empty() and not shifted.order)
 					var live = s.simulation_copy()
 					if mode&4: assert(live.stage(region,i+1))
 					else: assert(live.invest(region,s.projects[region-1],i+1))
@@ -268,9 +277,7 @@ func run():
 	print("PASS: parallel navigation, planning, funding, pause and restart")
 	quit()
 
-# At the Waterwheel cam both lifts are just too heavy for either
-# local downshift alone. Free one load and the spare pair suffices.
-func heavy_pair():
+func hold_heavy_pair() -> Vector2:
 	var s = game.state
 	s.jobs.clear()
 	s.projects = [3,3,2,3,0]
@@ -286,9 +293,20 @@ func heavy_pair():
 	var destination: Vector2 = game.screen_point(fork.origin)
 	button(game.screen_point(fork.ports[1]),true)
 	move(destination)
+	assert(game.connected_drag==3)
+	return destination
+
+# At the Waterwheel cam both lifts are just too heavy for either
+# local downshift alone. Free one load and the spare pair suffices.
+func heavy_pair():
+	var s = game.state
+	var destination := hold_heavy_pair()
 	await capture("overlap-stall")
 	game.hud.lift_times(s,3)
-	assert(game.hud.tradeoff(2)=="Trade fleet would stall   •   Fit Reduction instead")
+	var warning: String = game.hud.tradeoff(2)
+	print("Loaded pair guide ",warning)
+	assert(warning.begins_with("Trade fleet would stall   •   X Torque → 1 Reduction"))
+	var predicted: float = game.hud.lift_paths[0][0].overlap.torque_finish
 	assert(s.jobs.size()==1)
 	button(destination,false)
 	assert(s.jobs.has(6) and s.couplings[2]==2)
@@ -345,3 +363,24 @@ func heavy_pair():
 	assert(s.couplings[2]==1 and s.shafts[3]==held and s.speed>0)
 	assert(game.hud.branch_status(3).begins_with("Lifting"))
 	await capture("restarted")
+	# Repeat the original approach, this time acting on the warning.
+	destination = hold_heavy_pair()
+	assert(game.connected_drag==3)
+	game._input(key)
+	assert(not s.drive and game.connected_drag==3)
+	await capture("shifted-preview")
+	key.keycode = KEY_1
+	game._input(key)
+	assert(not game.connected_drag and s.couplings[2]==1)
+	button(destination,false)
+	assert(s.couplings[2]==1 and s.jobs.size()==2)
+	await capture("avoided")
+	game.hud.lift_times(s,3)
+	var tip: String = game.hud.tradeoff(2)
+	print("Loaded stage comparison ",tip)
+	assert(tip.contains("slower") and tip.ends_with("faster"))
+	assert(not game.hud.significant(2) and game.hud.significant(1))
+	s.advance(predicted-0.001)
+	assert(not s.jobs.is_empty())
+	s.advance(0.002)
+	assert(s.jobs.is_empty())

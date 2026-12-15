@@ -876,8 +876,12 @@ func overlap_tip(paths: Array, i: int) -> String:
 	var finish := maxf(effect.together,path.finish)
 	if not is_finite(finish):
 		var risk: String = effect.project+" would stall" if not is_finite(effect.together) else "New lift stalls at %d%%" % path.stop_percent
+		var best := i if effect.torque_finish<=other.overlap.torque_finish else 1-i
+		var torque: float = paths[best].overlap.torque_finish
+		if torque+1.0<minf(effect.serial,alternative):
+			return "%s   •   X Torque → %d %s   •   Both %s" % [risk,best+1,PAIRS[best],duration_text(torque)]
+		if is_finite(alternative) and alternative<=effect.serial: return risk+"   •   Fit "+PAIRS[1-i]+" instead"
 		if is_finite(effect.serial): return risk+"   •   Wait for the first lift"
-		if is_finite(alternative): return risk+"   •   Fit "+PAIRS[1-i]+" instead"
 		return risk+"   •   Check torque"
 	var delay: float = effect.together-effect.alone
 	var first := "%s %s %s" % [effect.project,duration_text(absf(delay)),"later" if delay>0 else "sooner"]
@@ -885,7 +889,7 @@ func overlap_tip(paths: Array, i: int) -> String:
 	var gain: float = effect.serial-finish
 	var total := "Same total time"
 	if finish-alternative>maxf(30,finish*0.25):
-		total = "%s saves %s" % [PAIRS[1-i],duration_text(finish-alternative)]
+		total = "%s [%d] saves %s" % [PAIRS[1-i],2-i,duration_text(finish-alternative)]
 	elif not is_finite(gain): total = "Waiting would stall"
 	elif absf(gain)>=0.05: total = "Both done %s %s" % [duration_text(absf(gain)),"sooner" if gain>0 else "later"]
 	return first+"   •   "+total
@@ -906,7 +910,9 @@ func tradeoff(slot: int) -> String:
 		var result := "finish in "+duration_text(forecast.finish) if is_finite(forecast.finish) else "stall at %d%%" % forecast.stop_percent
 		return "Power in %s   •   %s" % [duration_text(funding.x),result]
 	if not is_finite(forecast.finish): return "Stalls at %d%%   •   Compare the other gears" % forecast.stop_percent
-	if not is_finite(quote[b]): return "Enough torque   •   The other pair stalls"
+	if not is_finite(other.finish): return "Enough torque   •   The other pair stalls"
+	if forecast.finish>forecast.seconds or other.finish>other.seconds:
+		return "Lift %s   •   First stage %s" % [time_difference(other.finish-forecast.finish),time_difference(other.seconds-forecast.seconds)]
 	var extra := roundf(common[a]-common[b])
 	var duration := minf(quote.x,quote.y)
 	var speed := time_difference(quote[b]-quote[a])
@@ -956,8 +962,10 @@ func purchase_cue(project: String, gain: float) -> String:
 	return "%s ready %s %s" % [project,duration_text(absf(gain)),"sooner" if gain>0 else "later"]
 
 func significant(slot: int) -> bool:
-	var saving := quote[2-slot]-quote[slot-1]
-	return is_finite(quote[slot-1]) and (not is_finite(quote[2-slot]) or (saving>=2.0 and saving>=quote[2-slot]*0.1))
+	# A fast first cam can leave the loaded second cam crawling.
+	var candidate: float = lift_paths[0][slot-1].finish
+	var current: float = lift_paths[0][2-slot].finish
+	return is_finite(candidate) and (not is_finite(current) or current-candidate>=maxf(2.0,current*0.1))
 
 # Keep the caption stable through the short fork and shaft strokes.
 func bridge_percent(s, id: int) -> int:
@@ -2033,6 +2041,9 @@ func world():
 				var other := 3-active
 				if significant(other) and not next_stall[other-1] and not game.on_key(mouse):
 					help = PAIRS[other-1]+"   •   "+tradeoff(other)
+				elif times[other-1]<times[active-1] and significant(active) and not next_stall[other-1]:
+					var saving: float = lift_paths[0][other-1].finish-lift_paths[0][active-1].finish
+					help = "Keep %s   •   Full lift finishes %s sooner" % [PAIRS[active-1],duration_text(saving)]
 				elif next_stall[active-1] and not next_stall[other-1] and is_finite(times[other-1]):
 					help = "Fit "+PAIRS[other-1]+" before the next stage to avoid a stall"
 				elif s.accepts_wind():

@@ -220,7 +220,7 @@ python3 tools/check_mix.py "$capture/mint.avi" --mint "$capture/mint.log"
 
 ## Running two lifts
 
-Once the Great Bell opens Tideforge and Cloudspire, watch the other district tab while the first lift runs. **Build in parallel** means you can pay now. **Plan in parallel** means the remaining shaft turns should pay for the second lift before the first finishes. **Need … brass** shows the shortfall when the two lifts would miss each other. You can still plan ahead and fit parts by hand. Drag a gear pair to preview how much the extra load would slow the first lift. A heavy load can stall both.
+Once the Great Bell opens Tideforge and Cloudspire, watch the other district tab while the first lift runs. **Build in parallel** means you can pay now. **Plan in parallel** means the remaining shaft turns should pay for the second lift before the first finishes. **Need … brass** shows the shortfall when the two lifts would miss each other. You can still plan ahead and fit parts by hand. Drag a gear pair to preview how much the extra load would slow the first lift. A heavy load can stall both. If you see **X Torque → 1 Reduction**, keep holding the pair and press **X**, then **1**. The number key commits the choice and releasing the mouse keeps it. The displayed time covers both lifts. Gear suggestions account for the entire lift, including any heavier second stage.
 
 ## Inspection and pacing
 
