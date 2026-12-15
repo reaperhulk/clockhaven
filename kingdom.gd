@@ -1048,6 +1048,7 @@ class Overlap:
 	var serial: float
 
 class StageQuote:
+	var north_shift := North.Shift.NONE
 	var overlap: Overlap
 	var funding_target := INF
 	var start_torque := 0.0
@@ -1086,6 +1087,18 @@ func tower_quote(site: int, weighted: bool) -> StageQuote:
 		var beacon := StageQuote.new()
 		trial._integrate(28800.0,WATCH_NORTH,beacon)
 		quote.finish = quote.seconds+beacon.seconds
+	# Read the drum after any governor changes, including a shift at
+	# the lens pickup. The player's current slot may differ by then.
+	quote.north_shift = North.recovery(trial)
+	return quote
+
+func beacon_quote(site: int) -> StageQuote:
+	var quote := StageQuote.new()
+	if north[site]!=2: return quote
+	var trial = simulation_copy()
+	if North.start(trial,site):
+		trial._integrate(28800.0,WATCH_NORTH,quote)
+		quote.north_shift = North.recovery(trial)
 	return quote
 
 # Stop at the exact payment angle, including queued winds.

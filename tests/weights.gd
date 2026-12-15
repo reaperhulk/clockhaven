@@ -18,6 +18,14 @@ func compare(s, i: int):
 	assert(weighted.north[i]==2 and ordinary.north[i]==1)
 	print(N.NAMES[i]," weighted lift ",snappedf(time,0.05)," s, standard ",int(100*N.fraction(ordinary,i)),"%")
 
+func recover(s, i: int, shift: N.Shift):
+	assert(shift!=N.Shift.NONE and N.recovery(s)==shift)
+	var stage: int = s.north[i]
+	if shift in [N.Shift.TORQUE,N.Shift.BOTH]: s.shift(false)
+	if shift in [N.Shift.REDUCTION,N.Shift.BOTH]: s.couplings[4] = 1
+	s.advance(180)
+	assert(s.north[i]==stage+1)
+
 func check_forecasts(s):
 	var count := 0
 	var stalls := 0
@@ -48,6 +56,7 @@ func check_forecasts(s):
 						if is_inf(eta):
 							original.advance(300)
 							assert(original.speed==0 and original.north[i]==1)
+							recover(original,i,quote.north_shift)
 							stalls += 1
 							continue
 						var elapsed := 0.0
@@ -60,11 +69,16 @@ func check_forecasts(s):
 						var immediate = trial.simulation_copy()
 						assert(N.start(immediate,i,weighted))
 						immediate.advance(eta+1e-7)
+						var beacon = immediate.beacon_quote(i)
+						assert(beacon.north_shift==quote.north_shift)
 						assert(N.start(immediate,i))
 						if is_inf(quote.finish):
 							immediate.advance(300)
 							assert(immediate.speed==0 and immediate.north[i]==2)
+							recover(immediate,i,quote.north_shift)
 						else:
+							assert(quote.north_shift==N.Shift.NONE)
+							assert(absf(eta+beacon.seconds-quote.finish)<0.001)
 							immediate.advance(quote.finish-eta-0.001)
 							assert(immediate.north[i]==2)
 							immediate.advance(0.002)
@@ -187,8 +201,41 @@ func run():
 		await capture("site%d"%i)
 		game._process(100)
 		assert(s.north[i]==2)
+	await check_lens_controls(s)
 	print("PASS: brass counterweights")
 	quit()
+
+func check_lens_controls(s):
+	s.north = [3,0,3,0,3,0,0,0,2,0]
+	s.north_weights = 0
+	s.governor = false
+	s.drive = true
+	s.couplings[4] = 2
+	map.selected = 8
+	map.hint_age = 0
+	map.frame(game,true)
+	settle()
+	assert(map.beacon_tip(game.hud,8).contains(N.ACTIONS[N.Shift.BOTH]))
+	await capture("vault-both")
+	key(KEY_X)
+	assert(map.beacon_tip(game.hud,8).contains(N.ACTIONS[N.Shift.REDUCTION]))
+	await capture("vault-reduction")
+	key(KEY_1)
+	assert(map.beacon_tip(game.hud,8).contains("Lit in"))
+	await capture("vault-powered")
+	# Exchange can shift up at beacon engagement. Without Foundry,
+	# the governor cannot shift back down to carry the heavy lens.
+	key(KEY_A)
+	assert(map.beacon_tip(game.hud,8).contains(N.ACTIONS[N.Shift.REDUCTION]))
+	assert(map.beacon_hint.contains("automatic upshift"))
+	await capture("vault-auto")
+	assert(N.start(s,8))
+	assert(s.couplings[4]==2)
+	s.advance(180)
+	assert(N.stalled(s))
+	key(KEY_1)
+	s.advance(180)
+	assert(s.north[8]==3)
 
 func record_lift(s):
 	s.north[1] = 3

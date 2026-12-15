@@ -120,6 +120,7 @@ func check_lenses():
 	var cases := 0
 	var combined := 0
 	var automatic := 0
+	var predictions := [0,0,0,0]
 	for west in [false,true]:
 		var s := State.new()
 		s.levels = [3,2,3,1]
@@ -136,7 +137,16 @@ func check_lenses():
 							trial.drive = fast
 							trial.couplings[4] = slot
 							trial.governor = auto and (s.north[3]==3 or s.north[4]==3)
+							var quote = trial.beacon_quote(i)
+							predictions[quote.north_shift] += 1
 							assert(N.start(trial,i))
+							var unshifted = trial.simulation_copy()
+							unshifted.advance(180)
+							if is_inf(quote.seconds):
+								assert(unshifted.north[i]==2 and N.stalled(unshifted))
+								assert(quote.north_shift==N.recovery(unshifted))
+							else:
+								assert(quote.north_shift==N.Shift.NONE and unshifted.north[i]==3)
 							var tip := N.lens_advice(trial,i)
 							if tip.contains("then"): combined += 1
 							if tip.contains("Governor"): automatic += 1
@@ -155,6 +165,8 @@ func check_lenses():
 							cases += 1
 			s.north[i] = 3
 	assert(combined>0 and automatic>0)
+	assert(predictions.min()>0)
+	print("Lens forecasts | no shift, reduction, torque, both ",predictions)
 	print("Lens pickups | ",cases," lifts | ",combined," double shifts | ",automatic," automatic reductions")
 
 func _initialize():

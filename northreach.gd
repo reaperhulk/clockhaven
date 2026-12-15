@@ -723,6 +723,7 @@ func overlay(h):
 	if live>=0: i = live
 	var level: int = s.north[i]
 	var recovery := N.recovery(s)
+	var suggested := recovery
 	var goal := "Light the Eternal Sun in Meridian"
 	var help := "Restore Clockhaven to drive the northern gears   •   Click a district to inspect it"
 	if open:
@@ -771,6 +772,11 @@ func overlay(h):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
 				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
+			elif level==2 and detail:
+				if i>=3:
+					goal = "%s   •   Beacon   •   %s brass   •   %.0f → %s N·m at 50%%"%[N.NAMES[i],h.amount(cost),N.force(s,i),String.num(N.lens_load(i),2)]
+				help = beacon_tip(h,i)
+				if not s.governor: suggested = beacon_shift
 			else: help += "   •   "+N.reward(s,i)
 		else:
 			goal = N.NAMES[i]+"   •   "+N.reward(s,i)
@@ -832,14 +838,14 @@ func overlay(h):
 			var preview := N.forecast(s,slot)
 			var speed := "%.1f rpm"%preview.y if preview.y>0 else "Stall"
 			var label := "1  Reduction" if slot==1 else "2  Overdrive"
-			var recommend: bool = slot==1 and recovery==N.Shift.REDUCTION
+			var recommend: bool = slot==1 and suggested==N.Shift.REDUCTION
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
 			h.panel(x,711,134,63,h.PANEL,edge,12,"reduction" if slot==1 else "overdrive")
 			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
 			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,1),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
 			if Rect2(x,711,134,63).has_point(h.mouse):
 				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,"%.1f rpm at this load"%preview.y if preview.y>0 else "Too heavy"]
-		var torque := recovery in [N.Shift.TORQUE,N.Shift.BOTH]
+		var torque := suggested in [N.Shift.TORQUE,N.Shift.BOTH]
 		h.panel(1039,711,92,63,h.PANEL,h.GOLD if torque else h.EDGE,12,"main")
 		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)
 		h.label(1039,760,"Shift [X]",13,h.GOLD if torque else h.FAINT,false,92)
@@ -861,6 +867,27 @@ var quote_age := 0.0
 var quote_key := []
 var lift_eta := Vector2(INF,INF)
 var light_eta := Vector2(INF,INF)
+var lift_shifts := [N.Shift.NONE,N.Shift.NONE]
+var beacon_hint := ""
+var beacon_shift := N.Shift.NONE
+
+func beacon_tip(h, i: int) -> String:
+	var s = h.game.state
+	var key := [i,2,s.drive,s.couplings[4],s.governor,s.brass>=N.price(s,i),s.queued_winds,s.reserve>0]
+	if quote_age<=0 or quote_key!=key:
+		var quote = s.beacon_quote(i)
+		beacon_hint = "Pull up   •   "+N.reward(s,i)
+		beacon_shift = quote.north_shift
+		if beacon_shift!=N.Shift.NONE:
+			var when := "Before the lens" if not s.governor else "Once the gears engage"
+			if s.governor and s.couplings[4]==1 and beacon_shift in [N.Shift.REDUCTION,N.Shift.BOTH]:
+				when = "After the automatic upshift"
+			beacon_hint = "Pull up   •   "+when+"   •   "+N.ACTIONS[beacon_shift]
+		elif is_finite(quote.seconds):
+			beacon_hint += "   •   Lit in "+h.duration_text(quote.seconds)
+		quote_key = key
+		quote_age = 0.25
+	return beacon_hint
 
 func draw_lift_choice(h, i: int):
 	var game = h.game
@@ -868,12 +895,13 @@ func draw_lift_choice(h, i: int):
 	var base := N.price(s,i)
 	var total := base+N.weight_cost(i)
 	var paid: bool = s.brass>=total
-	var key := [i,s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
+	var key := [i,1,s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
 	if quote_age<=0 or quote_key!=key:
 		for option in 2:
 			var quote = s.tower_quote(i,option==1)
 			lift_eta[option] = quote.seconds
 			light_eta[option] = quote.finish
+			lift_shifts[option] = quote.north_shift
 		quote_key = key
 		quote_age = 0.25
 	var left: bool = held==i and weight_pull(game,i)
@@ -883,15 +911,19 @@ func draw_lift_choice(h, i: int):
 		var balance: float = s.brass-(total if left else base)
 		if balance<0:
 			tip = "Need %s more brass   •   Slide right for standard"%h.amount(-balance) if left else "Release to save up   •   %s brass short"%h.amount(-balance)
-		elif right and is_inf(lift_eta.x):
-			tip = "Will stall   •   %s brass left   •   Center to cancel"%h.amount(balance)
+		elif lift_shifts[int(left)]!=N.Shift.NONE:
+			var stop := "Lift stalls" if is_inf(lift_eta[int(left)]) else "Lens at 50%"
+			tip = "%s   •   %s   •   %s brass left   •   Center to cancel"%[stop,N.ACTIONS[lift_shifts[int(left)]],h.amount(balance)]
 		else:
 			tip = "Release to fit   •   %s brass left   •   Center to cancel"%h.amount(balance)
+	elif is_inf(lift_eta.x) and lift_shifts[0]!=N.Shift.NONE:
+		tip = "Standard lift   •   "+N.ACTIONS[lift_shifts[0]]
+		if paid and is_finite(lift_eta.y): tip += "   •   Or slide left"
+	elif is_inf(light_eta.x) and is_inf(light_eta.y) and lift_shifts[0]!=N.Shift.NONE:
+		tip = N.NAMES[i]+"   •   Beacon lens at 50%   •   "+N.ACTIONS[lift_shifts[0]]
 	elif paid and is_finite(lift_eta.y):
 		var gain := light_eta.x-light_eta.y
-		if not is_finite(lift_eta.x): tip = N.NAMES[i]+"   •   Standard needs more torque   •   Try Reduction or slide left"
-		elif is_inf(light_eta.y) and is_inf(light_eta.x): tip = N.NAMES[i]+"   •   Shift before the beacon picks up its load"
-		elif absf(gain)>0.5:
+		if absf(gain)>0.5:
 			var direction := "left" if gain>0 else "right"
 			var effect := "avoid a stall" if is_inf(gain) else "light the beacon %s sooner"%h.duration_text(absf(gain))
 			tip = "%s   •   Slide %s to %s"%[N.NAMES[i],direction,effect]
