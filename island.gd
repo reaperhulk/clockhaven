@@ -923,10 +923,10 @@ func tower_mesh(parent: Node3D, height: float, tint: Color):
 	pin.add_child(wheel)
 	tower_pins.append(pin)
 	tower_rings.append(ring)
-	tower_offsets.append(mesh_phase(atan2(-axis.x,-axis.z),takeoffs[0][3],pair.x,pair.y))
+	tower_offsets.append(mesh_phase(atan2(-axis.x,-axis.z),takeoffs[0].idler_phase,pair.x,pair.y))
 
 func drive_tower(train: Train):
-	var angle: float = takeoffs[0][3]+motion*train.speeds[Train.IDLER]
+	var angle: float = takeoffs[0].idler_phase+motion*train.speeds[Train.IDLER]
 	tower_axle.rotation.y = fmod(angle,TAU)
 	for i in tower_pins.size():
 		tower_pins[i].rotation.y = tower_axle.rotation.y
@@ -945,7 +945,7 @@ func tower(pos):
 	drum(platform,UP*0.17,1.87,0.34,DARK,-1,24)
 	drum(platform,UP*0.36,1.72,0.09,GOLD,-1,24)
 	drum(platform,UP*0.48,1.58,0.18,BRONZE,-1,24)
-	var idler: Node3D = takeoffs[0][1]
+	var idler: Node3D = takeoffs[0].idler
 	var axis := (idler.global_position-citadel.global_position).slide(UP)
 	tower_axle = joint(platform,axis)
 	var shaft := Metalwork.new(true)
@@ -1290,13 +1290,45 @@ func roof_socket(id: int, level: int) -> Vector3:
 
 const Train = preload("res://drive_train.gd")
 var core_wheel: Node3D
-var takeoffs := []
+class Takeoff:
+	var assembly: Node3D
+	var wheels: Node3D
+	var post: MeshInstance3D
+	var support: MeshInstance3D
+	var idler: Node3D
+	var ring: Node3D
+	var idler_phase: float
+	var ring_phase: float
+	var travel := -1.0
+
+var takeoffs: Array[Takeoff] = []
+
+# Both supports rise from fixed seats. Once the gears unfold about
+# their shared pitch plane, their undersides push the sleeves down.
+const TAKEOFF_Y := 0.39
+const POST_SOLE := 0.0195
+const POST_TOP := 0.27
+const RACE_TOP := 0.323
+
+func takeoff_post(base: Node3D, middle: Vector3, pitch_radius: float) -> MeshInstance3D:
+	var post := Metalwork.new(true)
+	# Leave radial clearance for the octagonal journal inside the sleeve.
+	var bore := (pitch_radius*0.089+0.002)/cos(PI/12)
+	post.shell([
+		[0.154,0.0,BRASS],[0.154,0.025,BRASS],[0.132,0.035,COPPER],
+		[0.132,0.058,INK],[0.118,0.064,BRASS],[0.106,0.191,COPPER],
+		[0.113,0.201,BRASS],[0.113,0.221,INK],[0.122,0.225,BRASS],
+		[0.122,POST_TOP-POST_SOLE,BRASS],[bore,POST_TOP-POST_SOLE,EDGE],
+		[bore,0.0,INK]],12)
+	var part := post.attach(base,metal)
+	part.position = middle.slide(UP)+UP*POST_SOLE
+	return part
 
 # Solve the intersection of two pitch circles. Both center distances
 # are constrained, so one idler can mesh directly with both neighbours.
 func build_takeoff(site: int, pitch: float):
-	var center: Vector3 = Transmission.PLOTS[3]+UP*0.39
-	var end: Vector3 = Transmission.PLOTS[site]+UP*0.39
+	var center: Vector3 = Transmission.PLOTS[3]+UP*TAKEOFF_Y
+	var end: Vector3 = Transmission.PLOTS[site]+UP*TAKEOFF_Y
 	var n := Train.idler_teeth(site)
 	var axis := (end-center).normalized()
 	var distance := center.distance_to(end)
@@ -1305,10 +1337,10 @@ func build_takeoff(site: int, pitch: float):
 	var along := (distance*distance+a*a-b*b)/(2*distance)
 	var side := sqrt(a*a-along*along)
 	var middle := center+axis*along+axis.cross(UP)*side*(-1 if site==1 else 1)
-	var base := joint(deck,Vector3.ZERO)
+	var assembly := joint(deck,Vector3.ZERO)
+	var post := takeoff_post(assembly,middle,n*pitch)
+	var base := group(assembly,Vector3.ZERO)
 	var bearing := group(base,middle)
-	drum(bearing,-UP*0.256,0.139,0.229,BRONZE,0.11,12)
-	drum(bearing,-UP*0.14,0.113,0.04,GOLD,-1,12)
 	var idler := gear(bearing,Vector3.ZERO,n*pitch,n,false,0,0,BRASS,true)
 	if site==0:
 		# Continue the idler journal to the underside of the tower.
@@ -1321,27 +1353,54 @@ func build_takeoff(site: int, pitch: float):
 	seat.ring(0.94 if site==0 else 1.31,1.42,0.297,0.052,INK,64)
 	seat.ring(1.42,1.435,0.297,0.052,BRASS,64)
 	if site==0: seat.ring(0.94,1.26,0.217,0.108,Color(BRONZE),48)
-	seat.attach(base,metal).position = end.slide(UP)
+	var support := seat.attach(assembly,metal)
+	support.position = end.slide(UP)
 	var primary := atan2(middle.x-center.x,middle.z-center.z)
 	var secondary := atan2(end.x-middle.x,end.z-middle.z)
 	var phase := mesh_phase(primary,mesh_phase(PI,0,18,40),40,n)
-	takeoffs.append([base,idler,ring,phase,mesh_phase(secondary,phase,n,38)])
+	var branch := Takeoff.new()
+	branch.assembly = assembly
+	branch.wheels = base
+	branch.post = post
+	branch.support = support
+	branch.idler = idler
+	branch.ring = ring
+	branch.idler_phase = phase
+	branch.ring_phase = mesh_phase(secondary,phase,n,38)
+	takeoffs.append(branch)
+
+func fit_takeoff(branch: Takeoff, site: int, travel: float):
+	if travel==branch.travel: return
+	branch.travel = travel
+	# The two covered sockets open later than the first Gearmill.
+	var start := 0.31 if site==0 else 0.385
+	var raised := smoothstep(start,start+0.035,travel)
+	branch.assembly.visible = raised>0.0001
+	if not branch.assembly.visible: return
+	var fitted := smoothstep(start+0.035,0.53,travel)
+	var wheels: Node3D = branch.wheels
+	wheels.visible = fitted>0.0001
+	wheels.scale.y = maxf(fitted,0.0001)
+	wheels.position.y = TAKEOFF_Y*(1.0-fitted)
+	var post: MeshInstance3D = branch.post
+	var support: MeshInstance3D = branch.support
+	var sole := 0.163 if site==0 else 0.271
+	post.scale.y = raised*(1+(TAKEOFF_Y-POST_TOP)*(1-fitted)/(POST_TOP-POST_SOLE))
+	support.scale.y = raised*(1+(TAKEOFF_Y-RACE_TOP)*(1-fitted)/(RACE_TOP-sole))
+	support.position.y = sole*(1-support.scale.y)
 
 func drive_takeoffs(state):
 	var train: Train = Transmission.trains[0][0]
 	core_wheel.rotation.y = fmod(mesh_phase(PI,0,18,40)+motion*train.speeds[Train.CENTER],TAU)
 	for i in takeoffs.size():
-		var row: Array = takeoffs[i]
-		var fitted: float = 1.0 if state.levels[i] else (smoothstep(0.34,0.53,state.progress(i)) if state.jobs.has(i) else 0.0)
-		row[0].visible = fitted>0.0001
-		if not row[0].visible: continue
-		# Extend the casting vertically at fixed pitch and phase.
-		row[0].scale.y = fitted
-		row[0].position.y = 0.39*(1.0-fitted)
+		var branch := takeoffs[i]
+		var travel: float = 1.0 if state.levels[i] else (state.progress(i) if state.jobs.has(i) else 0.0)
+		fit_takeoff(branch,i,travel)
+		if not branch.wheels.visible or not branch.assembly.visible: continue
 		var index := Train.IDLER+i*2
-		row[1].rotation.y = fmod(row[3]+motion*train.speeds[index],TAU)
-		row[2].rotation.y = fmod(row[4]+motion*train.speeds[index+1],TAU)
-	if takeoffs[0][0].visible: drive_tower(train)
+		branch.idler.rotation.y = fmod(branch.idler_phase+motion*train.speeds[index],TAU)
+		branch.ring.rotation.y = fmod(branch.ring_phase+motion*train.speeds[index+1],TAU)
+		if i==0: drive_tower(train)
 
 func build_works(root: Node3D, h: float):
 	# Keep the yoke on the moving crown. Both pinions clear the chimneys
@@ -2095,10 +2154,10 @@ func start_finish(i: int, t: float):
 	if i==0:
 		roots.append(deck)
 		for other in [1,2]:
-			skip.append(takeoffs[other][0])
+			skip.append(takeoffs[other].assembly)
 			skip.append_array(mounts[other])
 	else:
-		roots.append(takeoffs[i][0])
+		roots.append(takeoffs[i].assembly)
 		if i==1: roots.append(village)
 		if i==2:
 			roots.append(citadel)

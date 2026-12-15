@@ -11,6 +11,56 @@ func contact(first: Node3D, second: Node3D, a: int, b: int):
 	error = maxf(error,absf(angle_difference(PI,phase)))
 	assert(error<0.0001)
 
+# Sample the two supports from their first movement through fully
+# seated gears. A final-pose contact check misses a floating journal.
+func check_takeoffs(city, s):
+	var trial = s.simulation_copy()
+	var saved: float = city.motion
+	var poses := 0
+	for site in 3:
+		var branch = city.takeoffs[site]
+		var teeth := Train.idler_teeth(site)
+		var journal: MeshInstance3D = branch.idler.get_parent().get_child(1)
+		var ring: MeshInstance3D = branch.ring.get_child(0)
+		var bore := INF
+		for v in branch.post.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			bore = minf(bore,Vector2(v.x,v.z).length())
+		assert(bore*cos(PI/12)>journal.mesh.top_radius+0.0019)
+		trial.levels[site] = 0
+		trial.jobs[site] = {"angle":10.0,"left":10.0}
+		var rising := false
+		var engaged := false
+		for j in range(280,561):
+			var t := j/1000.0
+			trial.jobs[site].left = 10.0*(1-t)
+			city.motion = saved+10.0*t
+			city.drive_takeoffs(trial)
+			if not branch.assembly.visible: continue
+			var post: AABB = branch.post.global_transform*branch.post.get_aabb()
+			var support: AABB = branch.support.global_transform*branch.support.get_aabb()
+			assert(absf(post.position.y-0.0195)<0.00001)
+			assert(absf(support.position.y-(0.163 if site==0 else 0.271))<0.00001)
+			if not branch.wheels.visible:
+				assert(not engaged)
+				rising = true
+				continue
+			assert(rising)
+			engaged = true
+			var shaft: AABB = journal.global_transform*journal.get_aabb()
+			assert(shaft.position.y>=post.position.y and shaft.position.y<post.end.y)
+			assert(shaft.end.y>post.end.y)
+			var race: AABB = ring.global_transform*ring.get_aabb()
+			assert(race.position.y>support.end.y and race.position.y-support.end.y<0.0071)
+			contact(city.core_wheel,branch.idler,40,teeth)
+			contact(branch.idler,branch.ring,teeth,38)
+			poses += 1
+		assert(engaged)
+		trial.jobs.erase(site)
+		trial.levels[site] = s.levels[site]
+	city.motion = saved
+	city.drive_takeoffs(s)
+	print("Workshop bearings | ",poses," supported mesh poses")
+
 func run():
 	check_loads()
 	var train: Train = Train.build(true,1)
@@ -60,16 +110,17 @@ func run():
 	s.projects[0] = 2
 	game.island.populate(s)
 	game._process(1)
+	check_takeoffs(game.island,s)
 	var core: Node3D = game.island.core_wheel
 	for i in 480:
 		if i==120: s.shift(true)
 		if i==240: s.wind()
 		game._process(1.0/60)
 		for site in 3:
-			var parts: Array = game.island.takeoffs[site]
+			var parts = game.island.takeoffs[site]
 			var teeth := 12 if site==2 else 15
-			contact(core,parts[1],40,teeth)
-			contact(parts[1],parts[2],teeth,38)
+			contact(core,parts.idler,40,teeth)
+			contact(parts.idler,parts.ring,teeth,38)
 	assert(s.drum_capacity(1,2)==4 and s.drum_capacity(1,1)==9)
 	assert(s.drum_capacity(1,2,false)==8 and s.drum_capacity(1,1,false)==18)
 	assert(s.drive and s.drum_capacity(1,0)==0)

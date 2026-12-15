@@ -22,7 +22,7 @@ func check_castings(city):
 			assert(bins.size()==teeth)
 
 func check_drive(city):
-	var idler: Node3D = city.takeoffs[0][1]
+	var idler: Node3D = city.takeoffs[0].idler
 	var shaft: Node3D = city.tower_axle
 	assert(idler.is_visible_in_tree() and shaft.is_visible_in_tree())
 	assert(shaft.global_position.distance_to(idler.global_position+Vector3.UP*0.25)<0.00001)

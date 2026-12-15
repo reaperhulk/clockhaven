@@ -442,7 +442,7 @@ func prepare():
 			register_parts(clock.dial.get_parent())
 			register_parts(clock.minute)
 			register_parts(clock.hour)
-		for row in city.takeoffs: register_parts(row[2])
+		for branch in city.takeoffs: register_parts(branch.ring)
 		repeated = BridgeBatch.assemble(self,casting_groups)
 		casting_groups.clear()
 	branch = 0

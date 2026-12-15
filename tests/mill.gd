@@ -217,7 +217,7 @@ func check_opening():
 		assert(seat.distance_to(city.mill_face.to_global(Vector3.BACK*city.MILL_SEAT))<0.00001)
 		assert(city.mill_face.scale.is_equal_approx(Vector3.ONE*city.mill_face.scale.x))
 		seen += 1
-		assert(city.mill_shaft.visible and city.takeoffs[0][0].visible)
+		assert(city.mill_shaft.visible and city.takeoffs[0].wheels.is_visible_in_tree())
 		var span := pinion.global_position.distance_to(wheel.global_position)
 		var scale: float = city.mill_face.global_basis.x.length()
 		assert(absf(span-0.828*scale)<0.00001)

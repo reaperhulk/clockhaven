@@ -329,8 +329,8 @@ func bridge_clearance(map, region: int) -> float:
 # Check the whole swept annulus. Individual tooth contacts with the
 # specified neighbours are covered by the phase and flank tests.
 func workshop_clearance(city, site: int, idler: bool):
-	var row: Array = city.takeoffs[site]
-	var target: Node3D = row[1] if idler else row[2]
+	var row = city.takeoffs[site]
+	var target: Node3D = row.idler if idler else row.ring
 	var pivot := target.global_position
 	var inner := 0.074 if idler else 1.37
 	var outer := (14 if site==2 else 17)*2.326/58 if idler else 40*2.326/58
@@ -340,7 +340,7 @@ func workshop_clearance(city, site: int, idler: bool):
 	var gap := INF
 	for part in city.find_children("*","MeshInstance3D",true,false):
 		if not part.is_visible_in_tree() or part.mesh is QuadMesh: continue
-		if row[1].is_ancestor_of(part) or row[2].is_ancestor_of(part): continue
+		if row.idler.is_ancestor_of(part) or row.ring.is_ancestor_of(part): continue
 		if idler and city.core_wheel.is_ancestor_of(part): continue
 		var box: AABB = part.global_transform*part.get_aabb()
 		if not box.intersects(sweep): continue
