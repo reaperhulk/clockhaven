@@ -752,15 +752,14 @@ func overlay(h):
 					if level==1:
 						help = "Load eases at 55%   •   "+("Shift to Overdrive after the chime" if slot==1 else "Overdrive engaged")
 					else:
-						help = "Lens engages at 50%   •   "+("Switch to Reduction for the lift" if slot==2 else "Reduction engaged")
+						help = N.lens_advice(s,i)
 					h.draw_rect(Rect2(374+530*(1-stop/N.work(s,i)),763,3,10),h.GOLD)
 				elif level==1 and stop>0 and slot==1:
 					help = ("Counterweight seated" if N.balanced(s,i) else "Load eased")+"   •   2 for Overdrive"
 				elif level==0 and slot==1:
 					help = "Light load   •   Press 2 for Overdrive to fit the gears faster"
-				if s.governor and stop>0 and s.north_left>stop+1e-8:
-					if level==1 and s.north[4]==3: help = "Governor checks for Overdrive at 55%"
-					if level==2 and s.north[3]==3: help = "Governor checks for Reduction at 50%"
+				if s.governor and level==1 and s.north[4]==3 and stop>0 and s.north_left>stop+1e-8:
+					help = "Governor checks for Overdrive at 55%"
 				if level==1 and N.balanced(s,i) and fraction<0.55:
 					help = "Counterweight descends to 55%   •   "+("2 for Overdrive" if slot==1 else "Overdrive engaged")
 				if assist.available(game):

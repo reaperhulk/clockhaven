@@ -66,10 +66,13 @@ static func weight_cost(i: int) -> int:
 static func balanced(s, i: int) -> bool:
 	return (s.north_weights & (1<<i))!=0
 
+static func lens_load(i: int) -> float:
+	return 17.0+i*0.65
+
 static func force(s, i: int) -> float:
 	# Suspended tower counterweights make the second stroke a torque test.
 	if s.north_site==i and s.north_left>0 and s.north_left<=change_at(s,i)+1e-8:
-		return 2.0 if s.north[i]==1 else 17.0+i*0.65
+		return 2.0 if s.north[i]==1 else lens_load(i)
 	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
 	return [1.0,15.0+i,6.0][s.north[i]]
 
@@ -120,7 +123,7 @@ static func fund(s):
 # The governor and the two gear previews use the same loaded equilibrium.
 # Ignore the spring boost, which can run out before this cam is seated.
 # Return the shaft's torque limit and sustained rpm without shifting it.
-static func forecast(s, slot: int) -> Vector2:
+static func forecast(s, slot: int, next_load := -1.0) -> Vector2:
 	var motor: float = s.stall_torque()
 	var r: float = s.ratio(s.drive)
 	var current: float = s.gearing(s.couplings[4])
@@ -131,6 +134,7 @@ static func forecast(s, slot: int) -> Vector2:
 		load += 3.0
 		weight = force(s,s.north_site)
 	var other: float = s.gravity()-weight*current
+	if next_load>=0: weight = next_load
 	var capacity := maxf(0,motor/r-other)/g
 	var drag: float = s.drag()+load*(g*g-current*current)
 	var drive := maxf(0,(capacity-weight)*g*r)
@@ -143,9 +147,11 @@ enum Shift { NONE, REDUCTION, TORQUE, BOTH }
 
 static func recovery(s) -> Shift:
 	if s.north_left<=0: return Shift.NONE
+	return required_shift(s,force(s,s.north_site))
+
+static func required_shift(s, load: float) -> Shift:
 	var slot: int = s.couplings[4]
 	var motor: float = s.stall_torque()
-	var load := force(s,s.north_site)
 	if slot and motor>load*s.ratio(s.drive)*s.gearing(slot): return Shift.NONE
 	if slot!=1 and motor>load*s.ratio(s.drive)*s.gearing(1): return Shift.REDUCTION
 	if slot and s.drive and motor>load*s.ratio(false)*s.gearing(slot): return Shift.TORQUE
@@ -154,10 +160,23 @@ static func recovery(s) -> Shift:
 static func stalled(s) -> bool:
 	return s.north_left>0 and s.speed<0.001 and s.gravity()*s.ratio(s.drive)>=s.motor_torque()
 
+const ACTIONS = ["","1 for Reduction","X for Torque","X for Torque, then 1 for Reduction"]
+
+# The governor operates the drum only. A light first stroke can mask
+# a main drive that lacks the torque to pick up the lens at halfway.
+static func lens_advice(s, i: int) -> String:
+	var load := lens_load(i)
+	var shift := required_shift(s,load)
+	var action: String = ACTIONS[shift]
+	if shift==Shift.NONE: action = "Current gears can lift it"
+	if s.governor and s.couplings[4]==2 and governor_slot(s,load)==1:
+		action = "Governor shifts to Reduction"
+	return "Lens at 50%   •   "+String.num(load,2)+" N·m   •   "+action
+
 static func advice(s) -> String:
 	var shift := recovery(s)
 	if shift==Shift.NONE: return ""
-	var action: String = ["","1 for Reduction","X for Torque","X for Torque, then 1 for Reduction"][shift]
+	var action: String = ACTIONS[shift]
 	if not s.couplings[4]: return "Disconnected   •   "+action
 	if stalled(s): return "Stalled   •   "+action
 	if s.steady_speed(s.drive)>0: return "On spring boost   •   "+action+" for steady power"
@@ -168,15 +187,18 @@ static func advice(s) -> String:
 # Each bank unlocks one direction. Manual changes last to the next cam.
 static func govern(s):
 	if not s.governor or s.north_left<=0: return
+	s.couplings[4] = governor_slot(s)
+
+static func governor_slot(s, next_load := -1.0) -> int:
 	var old: int = s.couplings[4]
 	var best := old
 	var top := -1.0
 	for slot in [old,3-old]:
-		var speed := forecast(s,slot).y
+		var speed := forecast(s,slot,next_load).y
 		if speed>top:
 			top = speed
 			best = slot
-	s.couplings[4] = best if s.north[best+2]==3 else old
+	return best if s.north[best+2]==3 else old
 
 const BEACON_TORQUE := 4.0
 

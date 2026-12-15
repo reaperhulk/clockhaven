@@ -116,7 +116,49 @@ func check_alignment():
 	assert(absf(N.fraction(s,0)*N.work(s,0)-(s.shafts[4]-stop))<1e-7)
 	assert(absf(s.north_left-offline.north_left)<1e-7)
 
+func check_lenses():
+	var cases := 0
+	var combined := 0
+	var automatic := 0
+	for west in [false,true]:
+		var s := State.new()
+		s.levels = [3,2,3,1]
+		s.projects = [3,3,4,4,4]
+		s.couplings.fill(1)
+		s.brass = 10000000
+		for i in ([0,1,3,5,7,2,4,6,8,9] if west else [0,2,4,8,6,1,3,7,5,9]):
+			s.north[i] = 2
+			if i>=3:
+				for fast in [false,true]:
+					for slot in [1,2]:
+						for auto in [false,true]:
+							var trial = s.simulation_copy()
+							trial.drive = fast
+							trial.couplings[4] = slot
+							trial.governor = auto and (s.north[3]==3 or s.north[4]==3)
+							assert(N.start(trial,i))
+							var tip := N.lens_advice(trial,i)
+							if tip.contains("then"): combined += 1
+							if tip.contains("Governor"): automatic += 1
+							if tip.contains("X for Torque"): trial.shift(false)
+							if tip.contains("1 for Reduction"): trial.couplings[4] = 1
+							var handoff := N.change_at(trial,i)
+							while trial.north_left>handoff+1e-8:
+								var before: float = trial.north_left
+								trial.advance(0.25)
+								assert(trial.north_left<before)
+							assert(is_equal_approx(N.force(trial,i),N.lens_load(i)))
+							if tip.contains("Governor"): assert(trial.couplings[4]==1)
+							assert(trial.steady_speed(trial.drive)>0,tip)
+							trial.advance(180)
+							assert(trial.north[i]==3)
+							cases += 1
+			s.north[i] = 3
+	assert(combined>0 and automatic>0)
+	print("Lens pickups | ",cases," lifts | ",combined," double shifts | ",automatic," automatic reductions")
+
 func _initialize():
+	check_lenses()
 	check_restarts()
 	check_alignment()
 	check_previews()
