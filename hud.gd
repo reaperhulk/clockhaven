@@ -2386,8 +2386,8 @@ func branch_status(i: int) -> String:
 	var ready: bool = s.brass>=price
 	var other := 7-i # Tideforge (3) and Cloudspire (4) share the main drive.
 	if i in [3,4] and s.jobs.has(other+3) and s.couplings[other-1] and game.region!=i:
-		if ready: return "Build in parallel"
-		if s.planned_job()<0: return "Plan in parallel"
+		if s.can_fund_in_parallel(i): return "Build in parallel" if ready else "Plan in parallel"
+		if not ready and s.planned_job()<0: return "Need %d brass" % ceili(price-s.brass)
 	return ("Fit" if ready else ("Replan" if s.planned_job()>=0 else "Plan"))+"  ·  %d brass" % price
 
 func job_status(id: int) -> String:

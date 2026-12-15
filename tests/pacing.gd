@@ -9,7 +9,14 @@ var file: FileAccess
 
 const GEARS = ["Hold","Lift","Next"]
 
-func replay(route: Array, name: String, policy: String, delay: float, gears: String):
+class Timing:
+	var bell := 0.0
+	var fork := 0.0
+	var concurrent := 0.0
+	var hand := 0.0
+	var sun := 0.0
+
+func replay(route: Array, name: String, policy: String, delay: float, gears: String, overlap := false) -> Timing:
 	var s := Kingdom.new()
 	var now := 0.0
 	for j in 6:
@@ -22,13 +29,29 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 	var spring := 0.0
 	var advice := policy in ["Workshop advice","Small gains"]
 	var cutoff := 0.15 if policy=="Small gains" else Kingdom.WORKSHOP_SAVING
+	var timing := Timing.new()
+	var remaining := 8
 	for id in route:
+		var branch: bool = id in [6,7]
+		if branch:
+			if remaining==8: timing.bell = now
+			remaining -= 1
 		var job := s.job_name(id)
 		if id<4: job += " "+str(s.levels[id]+1)
 		var approach := delay if previous==id else delay*2
 		previous = id
-		s.advance(approach)
-		now += approach
+		# Only the foreground site receives input. Let the other motor
+		# run during travel, then wait for the destination's previous lift.
+		if not overlap:
+			s.advance(approach)
+			now += approach
+			approach = 0
+		while approach>0 or s.jobs.has(id):
+			assert(now<2000)
+			if s.jobs.size()==2: timing.concurrent += DT
+			s.advance(DT)
+			now += DT
+			approach -= DT
 		var placed := now
 		var region: int = id-3
 		var price: float = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
@@ -62,6 +85,14 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
+			# A plan is a single shared slot. Leave only after payment,
+			# release any manual drive and let the clutch take over.
+			if overlap and branch and remaining and funded>=0 and now>=placed+2 and not continuing:
+				s.release_rim(region)
+				break
+			if s.jobs.size()==2:
+				assert(overlap and branch and s.jobs.has(6) and s.jobs.has(7))
+				timing.concurrent += DT
 			if s.can_push_carriage(id) and is_inf(carriage_due): carriage_due = now+1
 			var bearing := s.bearing_ready(id)
 			var follower := s.follower_ready()
@@ -219,14 +250,25 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				reaction = now+1
 			if (not follower and s.follower_ready()) or (not bearing and s.bearing_ready(id)) or (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)+s.pinion_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
+		if branch:
+			timing.hand += hand
+			if not remaining:
+				while not s.jobs.is_empty():
+					assert(now<2000)
+					s.advance(DT)
+					now += DT
+				timing.fork = now-timing.bell
 		rested = maxf(rested,now-last)
 		if rested>longest:
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool])
+		if file: file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool])
 	assert(s.complete(5))
-	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
+	if file: print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
+	assert(not remaining and s.jobs.is_empty() and s.planned_job()<0)
+	timing.sun = now
+	return timing
 
 func _initialize():
 	var mill_opening := Start.DIRECT.duplicate()

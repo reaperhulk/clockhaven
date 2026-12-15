@@ -1417,6 +1417,23 @@ func compare_plan(preview := false, follow := false) -> Comparison:
 func waiting_for_brass(region: int) -> bool:
 	return region==order or (not jobs.has(region+3) and brass<PROJECT_COSTS[region-1][projects[region-1]])
 
+# Forecast the second drum before offering parallel work in the footer.
+# With one powered load the remaining angle fixes the brass at completion,
+# independent of rpm. A heavy cam can stall before reaching that angle.
+func can_fund_in_parallel(region: int) -> bool:
+	if region not in [3,4] or complete(region) or jobs.size()!=1 or planned_job()>=0: return false
+	var active := 7-region
+	var id := active+3
+	if not jobs.has(id) or not couplings[id-4]: return false
+	var job: Dictionary = jobs[id]
+	var price: float = PROJECT_COSTS[region-1][projects[region-1]]
+	var balance: float = brass+job.left/local_ratio(id)*yield_per_turn()/TAU
+	if balance<=price+1e-7: return false
+	var peak := maxf(holding(job.drag),holding(job.get("next_drag",0)))
+	if peak*local_ratio(id)*ratio(drive)>=stall_torque():
+		return is_finite(lift_path(simulation_copy(),id).finish)
+	return true
+
 # A drop before payment replaces any other plan. Preview that exact
 # handoff, including the spring and live loads when the brass arrives.
 func compare_drop(region: int, show_next := false) -> Comparison:

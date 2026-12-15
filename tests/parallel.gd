@@ -96,6 +96,7 @@ func check_overlap():
 					s.reserve = s.CAPACITY
 					s.brass -= 120
 				var forecast = s.compare_drop(region,true)
+				assert(s.can_fund_in_parallel(region)==(forecast.paths[0][0].overlap!=null))
 				assert(not s.order and s.jobs.size()==1)
 				for i in 2:
 					var path = forecast.paths[0][i]
@@ -216,6 +217,20 @@ func run():
 	s.brass = funds
 	assert(game.hud.branch_status(4)=="Plan in parallel")
 	await capture("offer")
+	# At equality payment and completion share one tooth. No overlap.
+	var cutoff: float = s.PROJECT_COSTS[3][0]-s.jobs[6].left/s.local_ratio(6)*s.yield_per_turn()/TAU
+	assert(cutoff>0)
+	for offset in [-1,0,1]:
+		s.brass = cutoff+offset
+		assert(game.hud.branch_status(4).ends_with("parallel")==(offset>0))
+		var trial = s.simulation_copy()
+		assert(trial.stage(4,1))
+		trial.advance(trial.funding_seconds(trial.drive)+0.00001)
+		assert(trial.jobs.has(7) and trial.jobs.has(6)==(offset>0))
+	s.brass = 0
+	assert(game.hud.branch_status(4)=="Need 5150 brass")
+	await capture("later")
+	s.brass = funds
 	visit(4)
 	# If payment would miss the first lift there is no competing load.
 	s.brass = 0

@@ -218,7 +218,13 @@ godot --fixed-fps 30 --write-movie "$capture/mint.avi" --script tests/mint.gd --
 python3 tools/check_mix.py "$capture/mint.avi" --mint "$capture/mint.log"
 ```
 
+## Running two lifts
+
+Once the Great Bell opens Tideforge and Cloudspire, watch the other district tab while the first lift runs. **Build in parallel** means you can pay now. **Plan in parallel** means the remaining shaft turns should pay for the second lift before the first finishes. **Need … brass** shows the shortfall when the two lifts would miss each other. You can still plan ahead and fit parts by hand. Drag a gear pair to preview how much the extra load would slow the first lift. A heavy load can stall both.
+
 ## Inspection and pacing
+
+Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_fork.gd` to generate `active-fork.csv`. Each row compares two runs that alternate between the two districts. One waits for each lift to finish. The other leaves after payment and at least two seconds at the site, finishing the current hand stroke first. Only the foreground site receives input. The report measures elapsed seconds through the Eternal Sun, time from the Bell until both districts finish, and quarter-second samples with two funded lifts. Travel and planning can overlap even when funding prevents simultaneous lifting.
 
 [Progression notes](PROGRESSION.md) cover the resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. Six Linux suites run alongside packaging. Each uploads its own inspection artifact for seven days. A failed test fails the run while the other suites continue. Diagnostic transfers are optional.
 
