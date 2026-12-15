@@ -11,7 +11,9 @@ var target: Vector2
 var trace: FileAccess
 
 func mark() -> Vector2:
-	return game.screen_point(index.to_global(Vector3(0,0.11,1.91)))
+	var hour: int = game.spire_hour()
+	var tick := Vector3(0,0.07 if hour else 0.11,1.91).rotated(Vector3.UP,hour*TAU/12)
+	return game.screen_point(index.to_global(tick))
 
 func sample(p: Vector2, down: bool):
 	game._process(1.0/24)
@@ -31,9 +33,7 @@ func sample(p: Vector2, down: bool):
 	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.96)==OK)
 	frame += 1
 
-# Cross the threshold, reverse on the ratchet and either reach the
-# unpaid stop or carry the same pointer through automatic engagement.
-func planned_dial(step: int, crossing: bool):
+func plan(step: int):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -53,6 +53,51 @@ func planned_dial(step: int, crossing: bool):
 	s.brass = 0
 	drag(line.origin,line.ports[0])
 	assert(s.order==5 and s.turn_rim(5,TAU*2)==9.5)
+
+# Sweep the actual raised bands, carrier and spires. Cast from just
+# above the tick to avoid counting its own enamel as an obstruction.
+func check_spire_views():
+	plan(3)
+	var s = game.state
+	s.brass = 70000
+	var hours := []
+	var blocked := 0
+	for step in 9:
+		game._process(0)
+		var faces := PackedVector3Array()
+		for mesh in dock.find_children("*","MeshInstance3D",true,false):
+			if not mesh.is_visible_in_tree() or mesh.mesh is QuadMesh: continue
+			faces.append_array(mesh.global_transform*mesh.mesh.get_faces())
+		var hull := TriangleMesh.new()
+		assert(hull.create_from_faces(faces))
+		for j in 24:
+			game.yaw = j*TAU/24
+			var hour: int = game.spire_hour()
+			if step==0: hours.append(hour)
+			assert(hour==hours[j])
+			var point := Vector3(0,0.07 if hour else 0.11,1.91).rotated(Vector3.UP,hour*TAU/12)
+			var tick := index.to_global(point)
+			var original := index.to_global(Vector3(0,0.11,1.91))
+			for pitch in [0.28,0.5,0.85,1.3]:
+				game.pitch = pitch
+				game.update_camera()
+				var dir: Vector3 = game.camera.basis.z
+				if hull.intersect_ray(original+dir*0.002,dir): blocked += 1
+				assert(not hull.intersect_ray(tick+dir*0.002,dir))
+				assert(game.screen_point(tick).distance_to(game.dial_mark())<0.01)
+				if step<8:
+					assert(game.on_dial_handle(game.screen_point(tick).round()))
+					assert(game.hud.fitting_path().size()==17)
+		if step<8: assert(is_equal_approx(s.turn_dial(0.19,5),0.19))
+	assert(blocked>0 and is_equal_approx(s.progress(8),s.SPIRE_STOP))
+	print("Spire grip | 864 clear views | fixed index hidden in ",blocked)
+	game.free()
+
+# Cross the threshold, reverse on the ratchet and either reach the
+# unpaid stop or carry the same pointer through automatic engagement.
+func planned_dial(step: int, crossing: bool):
+	plan(step)
+	var s = game.state
 	var price: int = s.tooling_price(5)
 	assert(price==(41400 if step==2 else 50000))
 	s.brass = price-1
@@ -61,6 +106,7 @@ func planned_dial(step: int, crossing: bool):
 	s.speed = s.steady_speed(s.drive)
 	game._process(0.01)
 	assert(s.brass>=price and game.dial_ready() and game.on_dial_handle(mark()))
+	var hour: int = game.spire_hour()
 	var start: float = s.shafts[4]
 	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)/5)
 	var folder := OS.get_environment("DIAL_PLAN")
@@ -84,6 +130,7 @@ func planned_dial(step: int, crossing: bool):
 			s.brass = s.order_price()
 			game._process(0.01)
 			assert(s.jobs.has(8) and not s.couplings[4] and game.turning_dial)
+			assert(hour==game.spire_hour())
 			assert(is_equal_approx(s.shafts[4],start+travel))
 			button(mark(),false)
 			assert(s.couplings[4]==1 and not game.turning_dial)
@@ -131,6 +178,7 @@ func planned_dial(step: int, crossing: bool):
 	game.free()
 
 func run():
+	check_spire_views()
 	for step in [2,3]:
 		for crossing in [false,true]:
 			await planned_dial(step,crossing)

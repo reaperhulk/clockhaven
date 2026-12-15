@@ -392,6 +392,16 @@ func dome_key() -> float:
 	var mid: float = (state.shafts[1]+state.dial_remaining(2)-span/2)*state.DOME_RATIO
 	return roundf((yaw+mid)*Districts.DOME_KEYS/TAU)*TAU/Districts.DOME_KEYS
 
+# Keep one brass hour division facing the camera through both spire
+# strokes. Remove completed drum travel before projecting the midpoint
+# so payment, a pause or a gear change cannot move the pickup.
+func spire_hour() -> int:
+	if region!=5 or state.projects[4]!=3 or state.solar_cage(5): return 0
+	var angle: float = state.jobs[8].angle if state.jobs.has(8) else state.hand_stop(5)/state.HAND_LIMIT
+	var mid: float = (state.HAND_LIMIT+state.SPIRE_STOP)*0.5
+	var drum: float = state.shafts[4]+(mid-state.progress(8))*angle
+	return posmod(roundi((yaw+drum*state.ZODIAC_RATIO)*12/TAU),12)
+
 func dial_height(travel := 0.0) -> float:
 	if state.dome_drive(region):
 		var progress: float = state.progress(5)+travel/(state.jobs[5].angle*state.DOME_RATIO)
@@ -400,6 +410,7 @@ func dial_height(travel := 0.0) -> float:
 	if state.finial_drive(region): return Districts.TERRACE_Y+Districts.KEY_FACE
 	if state.socket_drive(region): return Districts.SOCKET_Y+socket_index().y
 	if state.solar_cage(region): return Outer.SOLAR_CENTER
+	if region==5 and spire_hour(): return 1.82 # Brass ticks sit 0.04 below the blue index.
 	if viaduct(): return Outer.VIADUCT_FACE
 	if region==3: return Outer.CRANK_FACE
 	if region==1: return Districts.WINDLASS_FACE
@@ -483,6 +494,7 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
 	if state.dome_drive(region) or (region==2 and state.projects[1]==2): angle += dome_key()
+	if region==5: angle += spire_hour()*TAU/12
 	if region==1 and not state.socket_drive(region): angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if state.quay_drive(region): angle+=(quay_key()+quay_offset())*TAU/Outer.Dock.QUAY_KEYS
 	elif region==4: angle+=tow_mast()*TAU/3
