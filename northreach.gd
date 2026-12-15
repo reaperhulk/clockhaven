@@ -229,6 +229,10 @@ func sync(s):
 		if build==0 and previous_build[i]==0: continue
 		previous_build[i] = build
 		var angle: float = s.shafts[4] if parent<0 else sites[parent].phase
+		# Keep the sleeping casting at its baked angle. Remove the
+		# parent's whole-tooth offset before applying this branch's own.
+		var key := i*3
+		angle -= s.north_seats.get(parent*3,0.0)+s.north_seats.get(key,0.0)
 		var dir := N.center(i)-N.center(parent)
 		var bearing := atan2(dir.x,dir.z)
 		site.link.visible = build>0
@@ -240,17 +244,21 @@ func sync(s):
 			part.rotation.y = fmod(angle,TAU)
 			part.visible = build>0
 		site.phase = angle
-		if site.tram: site.tram.sync(angle,build>2)
+		# A sleeve can clamp at any angle. The press and mint mesh
+		# directly with the hub, so they can only index by whole teeth.
+		var sleeve: float = s.north_seats.get(key+1,0.0)
+		var beacon: float = angle+s.north_seats.get(key+2,0.0)
+		if site.tram: site.tram.sync(beacon,build>2)
 		if site.works:
-			site.works.sync(city,angle,build>1)
+			site.works.sync(city,angle+sleeve,build>1)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		site.tower.visible = build>1
 		site.spindle.visible = build>1
 		site.beacon.visible = build>2
-		site.spindle.rotation.y = site.hub.rotation.y
-		site.tower.rotation.y = site.hub.rotation.y
-		site.beacon.rotation.y = site.hub.rotation.y
+		site.spindle.rotation.y = fmod(angle+sleeve,TAU)
+		site.tower.rotation.y = site.spindle.rotation.y
+		site.beacon.rotation.y = fmod(beacon,TAU)
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -644,6 +652,8 @@ func overlay(h):
 				if s.governor and stop>0 and s.north_left>stop+1e-8:
 					if level==1 and s.north[4]==3: help = "Governor checks for Overdrive at 55%"
 					if level==2 and s.north[3]==3: help = "Governor checks for Reduction at 50%"
+				if s.north_left>N.work(s,i):
+					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				if capacity<=N.force(s,i):
 					help = "Need more torque   •   "+("Press 1 for Reduction" if slot==2 else "Press X for Torque")
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)

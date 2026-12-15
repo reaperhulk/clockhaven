@@ -329,6 +329,54 @@ func check_kingdom():
 	map.dormant.sync(game.state)
 	print("Kingdom | 18 lifts, partial funding, clutch stops and street color")
 
+# Audit the exact tooth approach, including the 40/48/56-tooth tools
+# and cable loads whose position cannot be reconstructed from one turn.
+func check_seating():
+	var s = game.state.simulation_copy()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.north.fill(3)
+	s.shafts[4] = 0
+	s.brass = 100000000
+	map.sync(s)
+	var reference := {}
+	var stages := []
+	for site in map.sites:
+		var link: Array = site.chain+[site.hub]
+		var tower := [site.tower,site.spindle]
+		var beacon := [site.beacon]
+		if site.works: tower.append(site.works.rotor)
+		if site.tram: beacon += site.tram.loads+[site.tram.driver,site.tram.follower]
+		for group in [link,tower,beacon]:
+			stages.append(group)
+			for part in group: reference[part] = part.transform
+	for fraction in [0.0,0.0001,0.48,0.9999]:
+		s.north.fill(0)
+		s.north_seats.clear()
+		for key in stages.size():
+			var i := key/3
+			s.shafts[4] = (key*173+fraction)*N.PITCH
+			assert(N.start(s,i))
+			var stroke := N.work(s,i)
+			var wait_angle: float = s.north_left-stroke
+			var geared: bool = key%3==0 or (key%3==1 and i>0)
+			var expected: float = N.PITCH*(1.0-fraction) if geared and fraction>0 else 0.0
+			assert(absf(wait_angle-expected)<1e-9)
+			map.sync(s)
+			for part in stages[key]: assert(not part.is_visible_in_tree())
+			s.shafts[4] += wait_angle+1e-8
+			s.north_left = stroke-1e-8
+			map.sync(s)
+			for part in stages[key]:
+				assert(part.is_visible_in_tree())
+				assert(part.transform.is_equal_approx(reference[part]),str("Engagement ",key," ",part.get_path()))
+			s.north[i] += 1
+			s.north_left = 0
+			s.north_site = -1
+	map.sync(game.state)
+	print("Northreach | 120 gear and clutch starts")
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -373,6 +421,7 @@ func run():
 	check_workshop_previews()
 	check_deployment_previews()
 	check_kingdom()
+	check_seating()
 	await capture("sleep")
 	key(KEY_F1)
 	assert(game.controls_open)
@@ -488,7 +537,7 @@ func run():
 		# At the displayed rate, one interval advances a carrier to
 		# the next carrier's old position, even around a bend.
 		for rpm in [12.3,-24.6]:
-			var phase: float = map.sites[i].phase
+			var phase: float = map.sites[i].phase+s.north_seats.get(i*3+2,0.0)
 			var next: Vector3 = line.loads[1 if rpm>0 else -1].position
 			line.sync(phase+TAU*rpm/line.passes_per_minute(rpm),true)
 			assert(line.loads[0].position.distance_to(next)<0.00001)
@@ -569,7 +618,9 @@ func survey():
 				strokes += 1
 			if site.tram:
 				var line = site.tram
-				assert(absf(wrapf(line.follower.rotation.y+line.angle-a,-PI,PI))<0.00001)
+				var pulley: float = a+s.north_seats.get(i*3+2,0.0)
+				assert(absf(wrapf(line.follower.rotation.y+line.angle-pulley,-PI,PI))<0.00001)
+				assert(absf(wrapf(line.driver.rotation.y+line.angle-site.beacon.rotation.y,-PI,PI))<0.00001)
 				for load in line.loads:
 					var p: Vector3 = load.position
 					var axis := Vector3(0,0,clampf(p.z,0,line.span))

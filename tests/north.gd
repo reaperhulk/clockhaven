@@ -37,7 +37,7 @@ func run(route: Array, assisted := false):
 	assert(s.stall_torque()==40 and s.north[9]==3 and not N.start(s,9))
 	print("Northreach ",elapsed," seconds")
 	s.rewind()
-	assert(not s.governor and s.north.count(0)==10 and not N.start(s,0))
+	assert(not s.governor and s.north.count(0)==10 and s.north_seats.is_empty() and not N.start(s,0))
 
 func check_governor():
 	var s := State.new()
@@ -71,7 +71,42 @@ func check_governor():
 		assert(loaded.north[6]==1)
 
 
+func check_alignment():
+	var s := State.new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.shafts[4] = 1.003
+	assert(N.start(s,0) and s.north_left==0 and s.north_seats.is_empty())
+	# An unfunded order owns no tooth. Use the position at payment.
+	s.shafts[4] = 1.19
+	s.brass = N.price(s,0)
+	N.fund(s)
+	var stop: float = 7*N.PITCH
+	assert(absf(s.north_seats[0]-stop)<1e-9)
+	var before := s.north_left
+	s.advance(0.001)
+	assert(s.north_left<before and N.fraction(s,0)==0.0)
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		var cfg := ConfigFile.new()
+		assert(cfg.load(State.SAVE)==OK)
+		cfg.set_value("town","time",Time.get_unix_time_from_system()+120)
+		assert(cfg.save(State.SAVE)==OK)
+		var loaded := State.new()
+		loaded.restore()
+		assert(absf(loaded.north_seats[0]-stop)<1e-8 and N.fraction(loaded,0)==0.0)
+		assert(is_equal_approx(loaded.north_left,s.north_left))
+		s = loaded
+	var offline = s.simulation_copy()
+	offline.advance_offline(2)
+	for i in 120: s.advance(1.0/60)
+	assert(N.fraction(s,0)>0)
+	assert(absf(N.fraction(s,0)*N.work(s,0)-(s.shafts[4]-stop))<1e-7)
+	assert(absf(s.north_left-offline.north_left)<1e-7)
+
 func _initialize():
+	check_alignment()
 	check_previews()
 	check_workshops()
 	run([0,1,3,5,7,2,4,6,8,9])

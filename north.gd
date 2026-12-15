@@ -43,7 +43,7 @@ static func work(s, i: int) -> float:
 	return WORK[s.north[i]]*(0.65 if i==0 else (1.35 if i==9 else 1.0))
 
 static func fraction(s, i: int) -> float:
-	return 1.0-s.north_left/work(s,i) if s.north_site==i and s.north_left>0 else 0.0
+	return maxf(0,1.0-s.north_left/work(s,i)) if s.north_site==i and s.north_left>0 else 0.0
 
 # Dawn Gate teaches the three strokes separately. The counterweight at
 # the next towers seats partway up, unloading the line for Overdrive.
@@ -66,12 +66,35 @@ static func start(s, i: int) -> bool:
 	fund(s)
 	return true
 
+# Each run of five meshes reverses its parent and ends at 1:1.
+# Record local offsets only when paid work actually engages, including
+# automatic funding during offline travel. Zero preserves older saves.
+const PITCH := TAU/32
+
+static func seat(s, i: int) -> float:
+	var stage: int = s.north[i]
+	var direction := -1.0
+	var parent: int = PARENT[i]
+	while parent>=0:
+		direction = -direction
+		parent = PARENT[parent]
+	# Wait for the next matching tooth. A bare sleeve or beacon has
+	# no toothed input and can clamp at the current shaft angle.
+	var shaft: float = s.shafts[4]
+	var engage := shaft
+	if stage==0 or (stage==1 and i!=0):
+		engage = ceil(shaft/PITCH-1e-10)*PITCH
+	var key := i*3
+	var prior: float = s.north_seats.get(key,0.0) if stage>0 else 0.0
+	s.north_seats[key+stage] = -direction*engage-prior
+	return maxf(0,engage-shaft)
+
 static func fund(s):
 	var i: int = s.north_site
 	var cost := price(s,i)
 	if s.brass>=cost-1e-7:
 		s.brass = maxf(0,s.brass-cost)
-		s.north_left = work(s,i)
+		s.north_left = work(s,i)+seat(s,i)
 		govern(s)
 
 # The governor and the two gear previews use the same loaded equilibrium.

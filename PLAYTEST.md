@@ -1,4 +1,4 @@
-# Clockhaven 0.13.49 playtest
+# Clockhaven 0.13.50 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -153,6 +153,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 **Restore Dawn Gate.** Try Speed and Overdrive on the tower. Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
 
 **Choose a branch.** Which reward drew you first? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
+
+**Start the Forge.** Watch the large wheel and press before and after you slide the pin. Do the teeth engage cleanly? Does the short wait make sense?
 
 **Read the city.** Before hovering, point to a workshop that adds torque and one that earns brass. What gave it away? Can you trace the Vault drive back to Meridian? Hover over the workshop to check your route. Which sections are shared with Harbor? Click a cable terminal. Can you trace the carriers back to their drive? Shift from Reduction to Overdrive. How many carriers pass the terminal in ten seconds, and does that match the indicated rate? Inspect the Mint and Harbor. Which pair of dies strikes together and which alternates? Follow one die for ten seconds in each ratio. Does the change match the blanks per minute on the panel?
 

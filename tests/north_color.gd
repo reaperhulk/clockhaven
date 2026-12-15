@@ -1,5 +1,5 @@
 extends "res://tests/district_color.gd"
-## Freeze the camera and drive at the baked pose. Compare the first
+## Freeze the camera and drive away from the baked pose. Compare the first
 ## moving frame with the preview, then check the rest of the color ramp.
 const North = preload("res://north.gd")
 
@@ -28,7 +28,7 @@ func run():
 	map.enter(game)
 	game.flight.custom_step(2)
 	game.automatic = false
-	s.shafts[4] = 0
+	s.brass = 500000
 	s.north[0] = 3
 	map.selected = 1
 	for j in 3:
@@ -38,6 +38,15 @@ func run():
 		map.frame(game,true)
 		game.flight.custom_step(2)
 		game.update_camera()
+		# Let the upstream shaft reach the engagement angle before
+		# comparing frames so already powered gears stay in register.
+		s.shafts[4] = [1.73,25.68,53.12][j]
+		assert(North.start(s,1))
+		var stroke := North.work(s,1)
+		var wait_angle: float = s.north_left-stroke
+		assert(wait_angle>=0 and wait_angle<=North.PITCH)
+		s.shafts[4] += wait_angle
+		s.north_left = stroke
 		var images := []
 		for t in [-1.0,0.0001,0.5,0.9999,1.0]:
 			if t==1.0:
@@ -45,8 +54,7 @@ func run():
 				s.north_left = 0
 				s.north[1] += 1
 			elif t>0:
-				s.north_site = 1
-				s.north_left = North.work(s,1)*(1-t)
+				s.north_left = stroke*(1-t)
 			map.sync(s)
 			var image: Image = await snapshot()
 			if output: assert(image.save_png(output.path_join("forge-%d-%d.png"%[j,images.size()]))==OK)
@@ -68,6 +76,8 @@ func run():
 func record_tower(map,s,film: String):
 	DirAccess.make_dir_recursive_absolute(film)
 	s.north[1] = 1
+	s.north_seats.erase(4)
+	s.north_seats.erase(5)
 	s.brass = 100000
 	s.couplings[4] = 1
 	map.frame(game,true)
