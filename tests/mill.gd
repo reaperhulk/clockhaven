@@ -231,6 +231,33 @@ func check_opening():
 		assert(absf(wrapf(phase-PI,-PI,PI))<0.0001)
 	assert(seen>=60 and game.state.levels[0]==1)
 
+func check_selector():
+	game.act("home")
+	settle()
+	var city = game.island
+	for fast in [false,true]:
+		assert(game.state.drive==fast)
+		var gear: Node3D = city.pairs[int(fast)][1]
+		var r := 0.96 if fast else 0.72
+		var face: Vector3 = gear.global_position+Vector3.UP*city.gear_height(r)*0.5
+		for pitch in [0.4,0.84,1.25]:
+			game.pitch = pitch
+			for yaw in 8:
+				game.yaw = yaw*TAU/8
+				game.update_camera()
+				for tooth in 24:
+					var p: Vector2 = game.screen_point(face+city.ring_point(TAU*tooth/24,r,0))
+					assert(game.hud.on_selector(p))
+					assert(game.hud.world_hit(p)!=null)
+				assert(not game.hud.on_selector(game.screen_point(face)+Vector2.RIGHT*1.2*800/game.zoom))
+		game.act("home")
+		settle()
+		var point: Vector2 = game.screen_point(face)+Vector2.RIGHT*r*800/game.zoom
+		assert(game.hud.target(point)=="shift")
+		button(point,true)
+		button(point,false)
+		assert(game.state.drive!=fast)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -245,6 +272,7 @@ func run():
 	game._process(5)
 	assert(is_equal_approx(game.island.sites[0].rotation.y,game.island.MILL_YAW))
 	settle()
+	check_selector()
 	for level in range(1,5): await test_level(level)
 	site = 1
 	s.levels[1] = 1

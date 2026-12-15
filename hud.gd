@@ -67,6 +67,25 @@ func target(p):
 		if pins[id].has_point(p): return id
 	return world_hit(p)
 
+func selector_center() -> Vector2:
+	return game.screen_point(game.island.pairs[int(game.state.drive)][1].global_position)
+
+func selector_pitch() -> float:
+	return game.state.PAIRS[int(game.state.drive)].x*0.04
+
+func selector_radius() -> float:
+	# One addendum beyond the pitch circle on the active input wheel.
+	return (selector_pitch()+0.08)*800/game.zoom
+
+func on_selector(p: Vector2) -> bool:
+	var delta := (p-selector_center()).abs()
+	# Keep the forgiving hub target when the face is nearly edge-on.
+	if delta.length()<625/game.zoom: return true
+	var radius := selector_radius()
+	var half_height: float = game.island.gear_height(selector_pitch())*400/game.zoom
+	delta.y = maxf(0,delta.y-half_height*sqrt(maxf(0,1-game.view_sine*game.view_sine)))/game.view_sine
+	return delta.length_squared()<=radius*radius
+
 func world_hit(p):
 	if game.on_band(p): return "band"
 	if game.can_haul() and p.distance_to(game.yoke_point(game.yoke_height()))<=25: return "haul"
@@ -100,8 +119,7 @@ func world_hit(p):
 			return "driver"
 	if game.on_knob(p) or game.wheel_vector(p).length() < 1100/game.zoom:
 		return "wind"
-	var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
-	if p.distance_to(selector) < 625/game.zoom: return "shift"
+	if on_selector(p): return "shift"
 	if not s.levels[0] and not s.jobs.has(0):
 		if p.distance_to(game.screen_point(Vector3(-1.88,0.15,3.02))) < 600/game.zoom: return 0
 		if p.distance_to(game.screen_point(Vector3(1.88,0.15,3.02))) < 600/game.zoom: return "shift"
@@ -191,8 +209,8 @@ func reserve_controls():
 		var hub: Vector2 = game.screen_point(game.island.handle.global_position+Vector3.UP*game.island.GRIP.y)
 		var extent: Vector2 = Vector2(1,game.view_sine)*game.island.GRIP.x*800.0/float(game.zoom)+Vector2.ONE*maxf(17,155/game.zoom)
 		controls.append(Rect2(hub-extent,extent*2))
-		var selector: Vector2 = game.screen_point(Vector3(0,0.62,2.366))
-		var shift_radius: float = 625/game.zoom+4
+		var selector := selector_center()
+		var shift_radius: float = selector_radius()+4
 		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
 		for job in game.state.jobs:
 			if job<4: continue
@@ -1410,6 +1428,21 @@ func update_workshop_times(s, id: int):
 
 # The next available grip and the fastest finish are different events.
 # Keep the countdown visible when a pin obscures the comparison table.
+func mark_selector() -> bool:
+	var center := selector_center()
+	var radius := selector_radius()+5
+	var bounds := Rect2(center-Vector2.ONE*radius,Vector2.ONE*2*radius)
+	if not Rect2(0,105,1280,599).encloses(bounds) or workshop_area.intersects(bounds): return false
+	if game.ledger or target(center)!="shift": return false
+	for side in [0.0,PI]:
+		var arc := PackedVector2Array()
+		for j in 21:
+			var a: float = side+0.07*(j-10)
+			arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
+		draw_polyline(arc,INK,6,true)
+		draw_polyline(arc,MINT,2.5,true)
+	return true
+
 func workshop_wait(s, id: int) -> String:
 	update_workshop_times(s,id)
 	var target: int = s.workshop_grip_price(id)
@@ -1421,6 +1454,8 @@ func workshop_wait(s, id: int) -> String:
 	if best:
 		var action := "Space to wind" if best==1 else ("X for Torque" if s.drive else "X for Speed")
 		var gain := workshop_rows[0].y-workshop_rows[best].y
+		if best==2 and gain>=0.5 and mark_selector():
+			action = "Tap copper or X for "+("Torque" if s.drive else "Speed")
 		if not is_finite(gain): return next+"   •   "+action+" avoids a stall"
 		if gain>=0.5: return next+"  •  "+action+"  •  Finish "+duration_text(gain)+" sooner"
 	if not is_finite(eta): return "Drive stalled   •   Reduce the load"
