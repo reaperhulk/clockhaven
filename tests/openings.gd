@@ -42,6 +42,52 @@ func check_view(region: int):
 			assert(pose.is_equal_approx(game.camera.transform))
 	assert(not game.flight.is_running())
 
+# Start from the lens used before the unlock. Starting from the new
+# overview masks a brief skyline flash during the first crossing.
+func check_bench_sweep(region: int):
+	var map = game.island.districts
+	var s = game.state
+	for roof in [-1,0,1]:
+		game.act("home")
+		if roof>=0:
+			game.focus = game.socket_face(roof)
+			game.zoom = 4.4
+			game.pitch = 1.05
+			game.yaw = game.island.sites[roof].rotation.y
+		elif region==1:
+			game.focus = Vector3.UP*0.2
+			game.zoom = 13.7
+		else:
+			game.focus = Vector3(0,0.2,-1.55)
+			game.pitch = 1.09
+			game.zoom = 18.9
+		game.update_camera()
+		var start: float = s.output_angle
+		map.deploying[region] = start
+		map.extend(region,0)
+		game.fly_to(region,0,true)
+		var initial: float = game.zoom
+		var previous: float = game.yaw
+		var peak := 0.0
+		var widest := initial
+		for tick in range(1,156):
+			s.output_angle = start+tick*0.01/map.CAM_RATIO
+			game._process(0)
+			var rate := absf(angle_difference(previous,game.yaw))/0.01
+			peak = maxf(peak,rate)
+			previous = game.yaw
+			widest = maxf(widest,game.zoom)
+			if tick>=56:
+				var head: Vector2 = game.screen_point(map.lines[region].head.global_position)
+				assert(Rect2(55,145,1170,535).has_point(head),"Bridge %d roof %d tick %d head %s"%[region,roof,tick,head])
+			if initial<=14.6: assert(not game.north.dormant.is_visible_in_tree())
+		assert(widest<=maxf(initial,14.6))
+		if roof<0: assert(peak<1.1,"Sudden turn on the way to "+s.REGIONS[region])
+		print(s.REGIONS[region]," | roof ",roof," | peak yaw ",peak," rad/cam rad | widest ",widest)
+		s.output_angle = start+map.DOCK_SEATED/map.CAM_RATIO+0.001
+		game._process(0)
+		assert(not game.flight.is_running())
+
 func check_arrival(region: int, fast: bool, shift: bool):
 	var s = game.state
 	var map = game.island.districts
@@ -279,6 +325,7 @@ func run():
 				s.projects = [3,3,4,4,0]
 		game.island.populate(s)
 		game._process(4)
+		if region in [1,2]: check_bench_sweep(region)
 		await check_view(region)
 		check_arrival(region,false,false)
 		check_arrival(region,true,false)

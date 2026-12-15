@@ -222,6 +222,7 @@ var roof_focused := false
 var returning_from_map := false
 var district_framed := false
 const OVERVIEW_PULL := 0.85
+const SKYLINE_START := 14.6
 var starter_flight := false
 var opening_origin := -1.0
 var opening_angle := 0.0
@@ -1601,7 +1602,8 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 	# Keep the northern drive in view over the Bell tower.
 	var northern := opening and index==5
 	var bearing := 0.0 if northern else overview_yaw()
-	if not reframe and (not index or opening):
+	var bench_crossing := opening and index in [1,2]
+	if not reframe and (not index or opening) and not bench_crossing:
 		flight.tween_property(self,"zoom",overview(),pull)
 		flight.parallel().tween_property(self,"focus",center_point(),pull)
 		flight.parallel().tween_property(self,"pitch",1.27 if northern else overview_pitch(),pull)
@@ -1621,11 +1623,27 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 			flight.set_speed_scale(0)
 			# Durations on this path are cam radians. Hold on the fork
 			# until the shaft starts carrying the camera onto the dock.
-			var sweep := 1.55-pull
+			var pickup := 1.55
+			var sweep := pickup if bench_crossing else pickup-pull
 			var dwell := 0.30
-			approach = Districts.DOCK_SEATED-pull-sweep-dwell
-			flight.tween_property(self,"focus",line.origin.lerp(line.cradle,0.35),sweep)
-			flight.parallel().tween_property(self,"zoom",9.5,sweep)
+			approach = Districts.DOCK_SEATED-pickup-dwell
+			var fork: Vector3 = line.origin.lerp(line.cradle,0.35)
+			if bench_crossing:
+				# Spread the turn across the entire pickup. An overview
+				# detour here briefly flashes the sleeping skyline.
+				yaw = heading+angle_difference(heading,yaw)
+			flight.tween_property(self,"focus",fork,sweep)
+			if bench_crossing:
+				# Give long trips from a roof enough room to show the
+				# pickup as it rises, without pulling beyond the skyline.
+				var lens := zoom
+				var span := focus.distance_to(fork)/lens
+				var extra := maxf(0,SKYLINE_START-maxf(lens,9.5))*smoothstep(0.45,1.5,span)
+				flight.parallel().tween_method(func(t: float):
+					zoom = lerpf(lens,9.5,t)+4*t*(1-t)*extra
+				,0.0,1.0,sweep)
+			else:
+				flight.parallel().tween_property(self,"zoom",9.5,sweep)
 			flight.parallel().tween_property(self,"pitch",1.15,sweep)
 			flight.parallel().tween_property(self,"yaw",heading,sweep)
 			flight.tween_interval(dwell)
@@ -2103,7 +2121,7 @@ func _process(delta):
 	if not north.browsing:
 		# Picking a destination changes region before the camera moves.
 		# Keep the skyline tied to the lens, clearing the widest dock (Meridian).
-		var reveal := smoothstep(14.6,19.4,zoom)*smoothstep(0.54,0.62,view_sine)
+		var reveal := smoothstep(SKYLINE_START,19.4,zoom)*smoothstep(0.54,0.62,view_sine)
 		north.visible = reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
 		if north.visible:
 			if north.sites.is_empty(): north.build(island)
