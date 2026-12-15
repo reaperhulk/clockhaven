@@ -1210,6 +1210,7 @@ func project_summary(s, region: int) -> String:
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
 
 func tool_name(s, region: int) -> String:
+	if region==4: return "Quay rail"
 	if s.socket_drive(region): return "Center gear"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddles"][s.projects[2]]
@@ -1590,6 +1591,8 @@ func world():
 					if s.brass<threshold and not game.rim_ready():
 						var part := tool_name(s,game.region)
 						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
+				if game.region==4 and work>=roundi(100*s.tooling_stop(4)):
+					help = "Rail seated   •   Motor starts when funded   •   [0] Cancel"
 				if s.socket_drive(game.region) and work>=roundi(100*s.SOCKET_SEAT):
 					help = "Center gear seated   •   Turn again when funded   •   [0] Cancel"
 				if game.region==3 and s.projects[2]<2 and s.progress(6)>=s.TIDE_SEAT-1e-7:
@@ -1729,6 +1732,8 @@ func world():
 				action = "Turn the rail"
 				mark = "teal grip"
 				help = "Turn the teal grip clockwise   •   Motor resumes at 75%"
+				if s.order==4:
+					help = "Turn the teal grip clockwise to %d%% while saving" % roundi(s.tooling_stop(4)*100)
 			elif game.region==4:
 				drive = "Fleet"
 				action = "Tow the mast"

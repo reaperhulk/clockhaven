@@ -216,6 +216,7 @@ func turn_rim(region: int, radians: float, allow_takeover := false) -> float:
 
 # After the plinth seats, the installed dial can back-drive the
 # local shaft. The Zodiac face can also be seated by hand.
+const QUAY_SEAT := 0.40
 const QUAY_START := 0.50
 const QUAY_STOP := 0.75
 const TOW_START := 0.35
@@ -254,6 +255,7 @@ const ZODIAC_SEAT := 0.35
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
+	if region==4: return ceili(PROJECT_COSTS[3][projects[3]]*0.75)
 	if socket_drive(region): return PROJECT_COSTS[region-1][0]*4/5
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*3/4
@@ -310,6 +312,8 @@ func turn_pinion(radians: float, region := 2) -> float:
 const SOCKET_SEAT := 0.40
 
 func tooling_stop(region: int) -> float:
+	# The fourth lift changes load exactly when the masts seat.
+	if region==4: return TOW_START if projects[3]==3 else QUAY_SEAT
 	if socket_drive(region): return SOCKET_SEAT
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
@@ -342,7 +346,7 @@ func dial_ratio(region: int) -> float:
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
 func quay_drive(region: int) -> bool:
-	return region==4 and projects[3]<3 and jobs.has(7)
+	return region==4 and (order==4 or (projects[3]<3 and jobs.has(7)))
 
 func dial_remaining(region := 2) -> float:
 	if region==1 and projects[0]==1: return 0
@@ -694,6 +698,8 @@ func changing_load(id: int) -> bool:
 
 func phase_index(id: int) -> int:
 	# Hand seating can reach the second cam before payment.
+	if id==7 and projects[3]==3 and not jobs.has(7) and prepared[3]>0:
+		return int(progress(7)>=TOW_START-1e-10)
 	if id in [4,6] and projects[id-4]==2 and not jobs.has(id) and prepared[id-4]>0:
 		return int(progress(id)>=tooling_stop(id-3)-1e-10)
 	return int(changing_load(id) and jobs[id].handoff==0)

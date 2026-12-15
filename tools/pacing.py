@@ -12,7 +12,8 @@ config = (template.parent.parent / "project.godot").read_text()
 version = re.search(r'^config/version="([\d.]+)"', config, re.M).group(1)
 # Each tracked lift must show a hand stroke before funding in at least
 # one route. Other jobs also support early tools without a gap target.
-tracked = (
+quay = ("Sky docks", "Mooring masts", "Silk balloons", "Trade fleet")
+tracked = quay + (
     "Terraces", "Roof spires", "Lantern row", "Floodgates", "Lift towers",
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
@@ -59,7 +60,10 @@ for job in tracked:
     assert len(samples) == 27 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job != "Eternal sun":
+    if job in quay:
+        # The fleet leaves the last 40% to the motor with the gear held.
+        assert max(row[6] for row in samples) <= (15.5 if job == "Trade fleet" else 10)
+    elif job != "Eternal sun":
         assert max(row[6] for row in samples) <= 15
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
 
@@ -70,5 +74,17 @@ for job in ("Brassworks 1", "Skyport 1"):
     assert any(row[8] > 0 for row in first)
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
-report = template.read_text().replace("VERSION", version).replace("DATA", payload)
+tools = {
+    **dict.fromkeys(quay, "Quay rail"),
+    **dict.fromkeys(("Brassworks 1", "Skyport 1"), "Bearing ring"),
+    **{f"Brassworks {i}": "Gold wheel" for i in range(3, 6)},
+    **{f"Skyport {i}": "Lifting nut" for i in range(3, 6)},
+    "Great Bell 1": "Bell ring", "Power coupling": "Paddles", "Tidal wheel": "Axle",
+    "Terraces": "Center gear", "Roof spires": "Blue crown", "Lantern row": "Center gear",
+    "Floodgates": "Gate handle", "Lift towers": "Lift crank", "Viaduct": "Winch",
+    "Windmill": "Windmill collar", "Observatory": "Lantern key", "Orrery": "Orrery drive",
+    "Zodiac dial": "Zodiac dial", "Celestial rings": "Zodiac dial", "Eternal sun": "Zodiac dial",
+}
+assert tools.keys() == early_tools
+report = template.read_text().replace("VERSION", version).replace("TOOLS", json.dumps(tools)).replace("DATA", payload)
 (folder / "pacing.html").write_text(report)

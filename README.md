@@ -156,6 +156,8 @@ The Bell also opens **Tideforge** and **Cloudspire**. Tideforge adds 3 N·m of s
 
 At **Cloudspire**, the rotating shoulder on the 72-tooth dock gear carries the balloon rail through the deck. The 12-tooth pinion makes six turns per circuit of the fleet. Grab the moving rim during the first quarter of any paid lift. Turn clockwise to drive the local winch. The clutch opens on the first forward pull and restores the selected gear on release or at 25%. The winch slips above four radians per second, so use a steady turn.
 
+While saving for a Cloudspire project, fit the pair and turn the rim to 25%. Once you have three quarters of the brass, drag the teal grip clockwise along the quay rail. It seats the first three lifts at 40% and the Trade fleet at 35%, where the lighter balloon load takes over. The brass stays available until the full price is reached. Cancel and replan to keep the work.
+
 Meridian’s inner, middle and outer rings carry 60, 48 and 36 divisions. Each advances twelve divisions per local shaft turn, with the middle ring running in the opposite direction. The Sun cage turns once for every two turns of the shaft. The cage opens from the top of the central spindle as the core grows inside it.
 
 ## When a lift stops

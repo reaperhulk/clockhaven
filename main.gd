@@ -306,7 +306,11 @@ func dial_scale_at(travel: float) -> float:
 # The shaft angle at the stop stays constant through pauses and shifts.
 func quay_key() -> int:
 	var final_angle: float = state.shafts[3]+state.dial_remaining(4)
-	var half: float = state.jobs[7].angle*(state.QUAY_STOP-state.QUAY_START)*0.5
+	var half: float
+	if state.order==4:
+		half = state.hand_stop(4)/state.HAND_LIMIT*(state.tooling_stop(4)-state.HAND_LIMIT)*0.5
+	else:
+		half = state.jobs[7].angle*(state.QUAY_STOP-state.QUAY_START)*0.5
 	var sector := TAU/Outer.Dock.QUAY_KEYS
 	return posmod(roundi((yaw+(final_angle-half)*state.dial_ratio(4))/sector),Outer.Dock.QUAY_KEYS)
 

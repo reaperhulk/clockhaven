@@ -66,8 +66,87 @@ func quay(hz: int, slot: int):
 		await sample(p,false)
 	assert(s.progress(7)>0.75)
 
+# Seat the same rail before funding. The fourth stroke ends at the
+# trade cam, where the mast takes over only after the bill is paid.
+func planned_rail(hz: int):
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,0,0,0]
+	game.island.populate(s)
+	game._process(2)
+	var dt := 1.0/hz
+	var folder := OS.get_environment("QUAY_PLAN")
+	if folder: DirAccess.make_dir_recursive_absolute(folder)
+	for step in 4:
+		game.fly_to(4)
+		settle()
+		var slot := 1+step%2
+		assert(s.stage(4,slot))
+		var price: int = s.order_price()
+		s.brass = s.tooling_price(4)-1
+		assert(s.turn_rim(4,100)>0 and not game.dial_ready())
+		s.brass += 1
+		game.island.sync_sections(s)
+		game._process(0)
+		assert(game.dial_ready())
+		var rail: Node3D = game.island.districts.drives[4].rim
+		var key: int = game.quay_key()
+		var local := Vector3.BACK.rotated(Vector3.UP,key*TAU/6)*2.435+Vector3.UP*(0.085-rail.position.y)
+		var target: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
+		var start: float = s.shafts[3]
+		var fork: float = s.turns[3][slot-1]
+		var p: Vector2 = game.dial_mark()
+		assert(game.hud.target(p)=="rim")
+		if folder and hz==60:
+			game.hud.queue_redraw()
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(folder.path_join("rail%d.png"%step))==OK)
+		button(p,true)
+		assert(game.turning_dial)
+		for j in hz*2:
+			game._process(dt)
+			assert(game.quay_key()==key)
+			assert(game.screen_point(rail.to_global(local)).distance_to(game.dial_mark())<0.01)
+			assert(target.distance_to(game.dial_mark(s.dial_remaining(4)/6))<0.01)
+			var brass: float = s.brass
+			p = game.dial_mark(minf(3*dt,s.dial_remaining(4))/6)
+			move(p)
+			assert(s.brass==brass)
+			if hz==120 and j==15:
+				s.brass = price
+				game._process(dt)
+				assert(not game.turning_dial and s.couplings[3]==slot)
+				break
+			if not game.dial_ready(): break
+		button(p,false)
+		if hz!=120:
+			assert(not game.turning_dial and not game.dial_ready())
+			var stop := 0.35 if step==3 else 0.4
+			assert(is_equal_approx(s.progress(7),stop))
+			assert(is_equal_approx(s.shafts[3]-start,(s.turns[3][slot-1]-fork)*s.gearing(slot)))
+			s.cancel_order()
+			assert(s.stage(4,slot) and is_equal_approx(s.progress(7),stop))
+			s.brass = price
+			var paid = s.simulation_copy()
+			assert(paid.invest(4,step,slot) and paid.brass==0)
+			paid.advance(dt)
+			game._process(dt)
+			assert(s.jobs.has(7) and s.progress(7)>=stop)
+			assert(is_equal_approx(s.brass,paid.brass) and is_equal_approx(s.shafts[3],paid.shafts[3]))
+			assert(s.phase_index(7)==int(step==3))
+		game._process(100)
+		assert(s.projects[3]==step+1)
+	game.free()
+
 func run():
 	for hz in [30,60,120]:
+		await planned_rail(hz)
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true
 		root.add_child(game)
@@ -128,5 +207,5 @@ func run():
 			assert(s.projects[3]==step+1)
 		cursor = null
 		game.free()
-	print("PASS: twelve Cloudspire takeovers")
+	print("PASS: twelve Cloudspire takeovers and twelve rail plans")
 	quit()
