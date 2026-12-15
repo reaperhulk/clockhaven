@@ -131,6 +131,46 @@ static func half_width(teeth: int, pitch: float, radius: float) -> float:
 	var angle := acos(clampf(base/radius,0.0,1.0))
 	return (PI/2-0.035)/teeth + tan(PRESSURE_ANGLE)-PRESSURE_ANGLE - (tan(angle)-angle)
 
+# Spherical involute of a straight bevel gear. Roll a great circle off
+# the base cone. Scale the same direction onto both ends of the face.
+static func cone_roll(polar: float, base: float) -> float:
+	var t := acos(clampf(cos(polar)/cos(base),-1,1))
+	return t/sin(base)-atan2(sin(t),sin(base)*cos(t))
+
+# Both shafts point away from the apex along local -Y. Pitch cones
+# bisect a right angle. The ring of teeth seats on a 0.10 radius boss.
+func miter(teeth: int, phase: float, color: Color):
+	var pitch := PI/4
+	var base := asin(sin(pitch)*cos(PRESSURE_ANGLE))
+	var module := 2*sin(pitch)/teeth
+	var half := (PI/2-0.035)/teeth+cone_roll(pitch,base)
+	var profile: Array[Vector2] = []
+	for polar in [pitch-1.25*module,base,lerpf(base,pitch,0.45),pitch,pitch+0.5*module,pitch+module]:
+		var width := half-cone_roll(polar,base)
+		if polar<base: width += 0.002
+		profile.append(Vector2(-width,polar))
+	for j in range(profile.size()-1,-1,-1):
+		profile.append(Vector2(-profile[j].x,profile[j].y))
+	var previous := profile[-1]
+	var a := phase+previous.x-TAU/teeth
+	var v := radial(a,sin(previous.y))-Vector3.UP*cos(previous.y)
+	var foot := radial(a,0.10)
+	for i in teeth:
+		for point in profile:
+			a = phase+i*TAU/teeth+point.x
+			var w := radial(a,sin(point.y))-Vector3.UP*cos(point.y)
+			var next := radial(a,0.10)
+			var shade := color.lightened(0.26) if point.y==previous.y and point.y>pitch else color
+			quad(v*0.22,w*0.22,w*0.36,v*0.36,shade)
+			quad(foot-Vector3.UP*0.18,next-Vector3.UP*0.18,w*0.22,v*0.22,color)
+			quad(next-Vector3.UP*0.30,foot-Vector3.UP*0.30,v*0.36,w*0.36,color.darkened(0.15))
+			# Share the exact angular cuts with the end plates. A
+			# uniform cylinder leaves slivers of sky between chords.
+			strip(foot,next,0,-0.24,0.12,color.darkened(0.2),OUTER_WALL)
+			foot = next
+			previous = point
+			v = w
+
 # Each involute normal is tangent to the base circle. The section
 # below that circle extends radially down to the root. Share vertices
 # along a curved flank, keeping the crest and root corners sharp.

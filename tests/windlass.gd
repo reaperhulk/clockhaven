@@ -34,6 +34,10 @@ func sample(p: Vector2, down: bool):
 		assert(absf(axis.length()-game.island.districts.MILL_REACH)<0.00001)
 		if post_drive.is_visible_in_tree():
 			assert(absf(angle_difference(post_drive.rotation.y,s.shafts[0]))<0.00001)
+			var miter: Node3D = dock.find_child("SailMiter",true,false)
+			assert(miter.is_visible_in_tree())
+			assert(absf(angle_difference(miter.rotation.y,-post_drive.rotation.y))<0.00001)
+			assert(miter.global_position.distance_to(post_drive.get_child(0).global_position)<0.00001)
 		if axle.is_visible_in_tree():
 			assert(absf(angle_difference(axle.rotation.y,-post_drive.rotation.y))<0.00001)
 	if game.dial_ready():

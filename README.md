@@ -410,6 +410,8 @@ godot --resolution 1280x800 --audio-driver Dummy -s tests/sail_motion.gd -- --fa
 python3 tools/check_sails.py "$SAIL_FILM"
 ```
 
+Run `SAIL_FILM=/tmp/miter godot --audio-driver Dummy -s tests/sail_motion.gd -- --miter --turn --fast` for six angles and a 30 fps orbit of the Windmill’s 16-tooth miter pair. The two 45° pitch cones meet behind the vertical shaft. The horizontal spindle crosses their common apex and passes through the tower to the sails. The test records the vertical shaft, driven gear, axle and rotor angles during winding and two shifts. The clearance test projects the tooth flanks onto a shared plane and checks 128 phases across one pitch.
+
 Run `SAIL_FILM=/tmp/deploy godot --audio-driver Dummy -s tests/sail_motion.gd -- --assemble` to record the powered Windmill build at 24 fps. The camera stays fixed on the bearing from the hand-seated collar through the last blade stroke. The fixture starts one brass short of payment and uses local Overdrive. Each row of `deployment.csv` gives the frame number, build fraction and shaft angle in radians. The clearance test checks the back of the hub against the sleeve throughout extension. The grip test projects the blue tip from the moving mesh.
 
 Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/viaduct.gd` with an existing output directory to capture the Viaduct winch, assembled arches and Zodiac drive. Add `VIADUCT_FILM=/tmp/viaduct` for a pointer replay at 30 fps that skips the saving interval and shows the powered finish at 5× speed. The test checks the two stacked pinions, projected grip, drag rate limit, reversal, clutch return and 100 samples of the outer dial drive.

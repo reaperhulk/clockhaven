@@ -769,6 +769,52 @@ func layer_points(node: Node3D) -> PackedVector3Array:
 		points.append_array((frame*item.global_transform)*item.mesh.get_faces())
 	return points
 
+# The flank edges of a straight bevel gear are rays from one apex.
+# Intersect both sets of rays with the same plane to test the whole
+# conical face, including the heel and toe of each tooth.
+func bevel_rays(joint: Node3D) -> Array[Vector3]:
+	var part: MeshInstance3D = joint.get_child(0)
+	var rays: Array[Vector3] = []
+	for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if absf(v.length()-0.36)<0.00001 and v.y<0 and not rays.has(v):
+			rays.append(v)
+	rays.sort_custom(func(a,b): return atan2(a.x,a.z)<atan2(b.x,b.z))
+	assert(rays.size()==16*12)
+	return rays
+
+func bevel_edges(rays: Array[Vector3], rotation: Basis) -> Array[Vector2]:
+	var edges: Array[Vector2] = []
+	var previous := rotation*rays[-1].normalized()
+	for ray in rays:
+		var point := rotation*ray.normalized()
+		if -point.y-point.z>1.05 and -previous.y-previous.z>1.05:
+			for v in [previous,point]:
+				edges.append(Vector2(v.x,(v.y-v.z)/sqrt(2))/(-v.y-v.z))
+		previous = point
+	return edges
+
+func check_miter(post: Node3D, driven: Node3D):
+	var input := bevel_rays(post)
+	var output := bevel_rays(driven)
+	var low := INF
+	var high := 0.0
+	var bearing := driven.get_parent_node_3d()
+	assert(post.get_child(0).global_position.distance_to(driven.global_position)<0.00001)
+	for step in 128:
+		var angle := TAU*step/(128*16)
+		var a := bevel_edges(input,Basis(Vector3.UP,angle))
+		var b := bevel_edges(output,bearing.basis*Basis(Vector3.UP,-angle))
+		var gap := INF
+		for i in range(0,a.size(),2):
+			for j in range(0,b.size(),2):
+				if absf(a[i].x-b[j].x)>0.25: continue
+				var pair := Geometry2D.get_closest_points_between_segments(a[i],a[i+1],b[j],b[j+1])
+				gap = minf(gap,pair[0].distance_to(pair[1]))
+		low = minf(low,gap)
+		high = maxf(high,gap)
+	print("Miter | 128 phases per tooth | projected clearance ",low," to ",high)
+	assert(low>0.0001 and high<0.008)
+
 # Once visible, the rotor's rear bearing must stay on the end of
 # the shaft through every stage of radial expansion.
 func check_windmill(map):
@@ -780,6 +826,7 @@ func check_windmill(map):
 	var post: Node3D = layer[0].find_child("SailRiser",true,false)
 	var journal: Node3D = layer[0].find_child("SailJournal",true,false)
 	layer[1].sample(1.0)
+	check_miter(post,layer[0].find_child("SailMiter",true,false))
 	var bore := INF
 	var sleeve := 0.0
 	var faces := layer_points(journal)

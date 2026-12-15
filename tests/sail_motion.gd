@@ -22,11 +22,18 @@ func run():
 	var dock = game.island.districts.docks[1]
 	# The tower is yawed within the dock. Project from the fixed hub,
 	# independent of the rotating joint whose motion we are measuring.
-	var bearing: Node3D = dock.find_child("Sails",true,false).get_parent()
+	var rotor: Node3D = dock.find_child("Sails",true,false)
+	var bearing: Node3D = rotor.get_parent()
+	if "--miter" in OS.get_cmdline_user_args():
+		await miter_views(dock,path)
+		return
 	if assemble:
 		await deployment(s,dock,path)
 		return
 	var trace := FileAccess.open(path.path_join("sails.csv"),FileAccess.WRITE)
+	var post: Node3D = dock.find_child("SailRiser",true,false)
+	var miter: Node3D = dock.find_child("SailMiter",true,false)
+	var axle: Node3D = dock.find_child("SailAxle",true,false)
 	var pivot := bearing.to_global(Vector3.UP*0.115)
 	game.automatic=false
 	game.focus=pivot
@@ -39,6 +46,7 @@ func run():
 		if i==31: game.act("shift")
 		if i==57: game.act("shift")
 		game._process(1.0/30)
+		check_miter_phase(s.shafts[0],post,miter,axle,rotor)
 		var center=game.screen_point(pivot)
 		var x=game.screen_point(pivot+bearing.global_basis.x)-center
 		var y=game.screen_point(pivot+bearing.global_basis.z)-center
@@ -75,3 +83,53 @@ func deployment(s, dock: Node3D, path: String):
 	assert(s.complete(1))
 	print("PASS: sail deployment captured")
 	quit()
+
+func miter_views(dock: Node3D, path: String):
+	game.automatic = false
+	var miter: Node3D = dock.find_child("SailMiter",true,false)
+	game.focus = miter.global_position
+	game.zoom = 2.1
+	game.pitch = 0.38
+	for angle in [180,135,90,225,270,300]:
+		game.yaw = miter.get_parent().get_parent().global_rotation.y+deg_to_rad(angle)
+		game.update_camera()
+		game._process(1.0/30)
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(path.path_join(str(angle)+".png"))==OK)
+	if "--turn" in OS.get_cmdline_user_args():
+		await turn_miter(dock,miter,path)
+	print("PASS: miter views")
+	quit()
+
+func check_miter_phase(angle: float, post: Node3D, miter: Node3D, axle: Node3D, rotor: Node3D):
+	assert(absf(angle_difference(angle,post.rotation.y))<0.00001)
+	for node in [miter,axle,rotor]:
+		assert(absf(angle_difference(-angle,node.rotation.y))<0.00001)
+
+func turn_miter(dock: Node3D, miter: Node3D, path: String):
+	var post: Node3D = dock.find_child("SailRiser",true,false)
+	var axle: Node3D = dock.find_child("SailAxle",true,false)
+	var rotor: Node3D = dock.find_child("Sails",true,false)
+	var initial: float = game.state.shafts[0]
+	var heading := miter.get_parent_node_3d().get_parent_node_3d().global_rotation.y
+	var trace := FileAccess.open(path.path_join("miter.csv"),FileAccess.WRITE)
+	trace.store_csv_line(["frame","shaft_rad","riser_rad","miter_rad","axle_rad","rotor_rad"])
+	for frame in 216:
+		if frame==40: game.act("wind")
+		if frame==94 or frame==170: game.act("shift")
+		game._process(1.0/30)
+		var angle: float = game.state.shafts[0]
+		check_miter_phase(angle,post,miter,axle,rotor)
+		trace.store_csv_line([frame,angle,post.rotation.y,miter.rotation.y,axle.rotation.y,rotor.rotation.y])
+		var pan := smoothstep(0,200,frame)
+		var back := smoothstep(125,215,frame)
+		game.pitch = lerpf(0.31,0.28,pan)
+		game.yaw = heading+deg_to_rad(lerpf(301,242,pan))
+		game.zoom = lerpf(1.35,5.6,back)
+		game.focus = miter.global_position.lerp(rotor.global_position,0.72*back)
+		game.update_camera()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(path.path_join("turn-%03d.jpg"%frame),0.97)==OK)
+	trace.close()
+	assert(game.state.shafts[0]-initial>TAU)
+	print("Miter revolutions ",(game.state.shafts[0]-initial)/TAU)

@@ -829,13 +829,43 @@ const WINDLASS_KEYS := 6
 
 const MILL_REACH := MILL_PITCH*(1+State.Train.ROOF_RATIO)
 const MITER_HALF := 0.148
+const MITER_TEETH := 16
 const RISER_BASE := 2.138
 
-# The takeoff runs up the back of the cone. Its enclosed miter pair
-# turns the drive through 90 degrees into the horizontal sail shaft.
+func miter_casting(vertical: bool) -> ArrayMesh:
+	var wheel := Metal.new()
+	wheel.miter(MITER_TEETH,0.0 if vertical else PI/MITER_TEETH,city.BRASS if vertical else city.COPPER)
+	if vertical:
+		wheel.ring(0,0.085,-0.172,0.016,city.INK,24)
+		wheel.ring(0,0.042,-0.156,0.016,city.EDGE,6)
+		wheel.bar(PI,0.047,0.079,0.026,-0.159,0.01,Color(AZURE))
+		var length := SAIL_HEIGHT-RISER_BASE-0.30
+		var mid := -0.30-length/2
+		wheel.ring(0,0.061,mid,length,city.COPPER,16)
+		wheel.bar(0,0.061,0.069,0.022,mid,length-0.22,city.EDGE)
+		for h in [-0.35,-0.30-length+0.05]:
+			wheel.ring(0.061,0.091,h,0.094,city.BRASS,16,Metal.SHAFT)
+	else:
+		wheel.ring(0,0.062,(MITER_HALF-0.18)/2,MITER_HALF+0.18,city.BRASS,16)
+		wheel.ring(0.062,0.092,MITER_HALF-0.036,0.072,city.COPPER,16)
+		wheel.ring(0,0.084,-0.312,0.024,city.INK,24)
+		wheel.ring(0,0.054,-0.338,0.028,city.EDGE,6)
+		wheel.bar(0,0.057,0.08,0.024,-0.33,0.012,Color(AZURE))
+	return wheel.bake()
+
+func mount_miter(node: Node3D, vertical: bool, offset: Vector3):
+	var part := MeshInstance3D.new()
+	var key := "miter_riser" if vertical else "miter_sail"
+	part.mesh = city.Library.lookup(key,miter_casting.bind(vertical))
+	part.material_override = city.metal
+	node.add_child(part)
+	part.position = offset
+
+# The outgoing spindle crosses the apex. Both gears contact on the
+# rear side of the post, reversing rotation into the sail shaft.
 func sail_drive(dock, seat, train, collar: int) -> float:
 	var output: int = train.mesh(collar,PAIR.y,PAIR.x)
-	var miter: int = train.mesh(output,16,16)
+	var miter: int = train.mesh(output,MITER_TEETH,MITER_TEETH)
 	var angle: float = dock.rotation.y+PI
 	var pin = roof_pinion(seat,MILL_PITCH,0.035,0.07,angle,train.speeds[output])
 	pin.name = "SailPinion"
@@ -848,18 +878,13 @@ func sail_drive(dock, seat, train, collar: int) -> float:
 	var rise = operation(dock,0,rear+UP*RISER_BASE,Vector3(1,0,1),0.50,1.0)
 	var post = spin(rise,Vector3.ZERO,UP,train.speeds[output])
 	post.name = "SailRiser"
-	var length := SAIL_HEIGHT-RISER_BASE-MITER_HALF
-	var shaft := Metal.new(true)
-	shaft.ring(0,0.061,length/2,length,city.COPPER,16)
-	shaft.bar(0,0.06,0.069,0.022,length/2,length-0.22,city.EDGE)
-	for h in [0.05,length-0.05]:
-		shaft.ring(0.061,0.091,h,0.094,city.BRASS,16,Metal.SHAFT)
-	shaft.attach(post,city.metal)
-	var housing := UP*(length+MITER_HALF)
-	city.box(rise,housing,Vector3.ONE*2*MITER_HALF,SLATE)
-	for side in [-1,1]:
-		city.drum(rise,housing+Vector3.RIGHT*side*(MITER_HALF+0.016),0.125,0.032,GOLD,-1,12).rotation.z = PI/2
-		city.drum(rise,housing+Vector3.RIGHT*side*(MITER_HALF+0.045),0.071,0.026,RED,-1,6).rotation.z = PI/2
+	var apex := UP*(SAIL_HEIGHT-RISER_BASE)
+	mount_miter(post,true,apex)
+	var cross_shaft = city.group(rise,apex)
+	cross_shaft.basis = Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
+	var driven = spin(cross_shaft,Vector3.ZERO,UP,train.speeds[miter])
+	driven.name = "SailMiter"
+	mount_miter(driven,false,Vector3.ZERO)
 	var start := MITER_HALF-MILL_REACH
 	var drive = operation(dock,1,Vector3(0,SAIL_HEIGHT,start),Vector3(1,1,0),0.0,SAIL_CAM)
 	drive.name = "SailShaft"
