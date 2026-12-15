@@ -140,6 +140,56 @@ func check_pickup(city, mode: int):
 			check_flanks(city)
 	for n in last_contacts: assert(n>end-4700)
 
+# At the shallowest pitch the two arbors project just 26 pixels apart
+# in the map view. Check both rims as well as a central grab. Test in
+# world space so a jump along the view ray cannot hide behind the cursor.
+func check_short_throws(city):
+	var lens := Vector3(game.zoom,game.pitch,game.yaw)
+	var peak := 0.0
+	var gap := INF
+	var samples := 0
+	var bottom := local_range(city.spare).x
+	var movement: Node3D = city.handwheel.get_parent().get_parent()
+	var highest := local_range(movement).y+movement.global_position.y
+	assert(highest>0.8)
+	var shaft: Vector3 = city.pairs[0][1].global_position.slide(Vector3.UP)
+	for zoom in [6.5,8.1,11,16,24,32]:
+		game.zoom = zoom
+		for tilt in [0.28,0.55,0.86,1.4]:
+			game.pitch = tilt
+			for bearing in 24:
+				game.yaw = TAU*bearing/24
+				game.update_camera()
+				var source: Vector2 = game.screen_point(city.START_SPARE)
+				var socket: Vector2 = game.screen_point(city.START_SOCKET)
+				var reach: float = game.pickup_radius()-1
+				for offset in [-reach,0.0,reach]:
+					game.start = (source+source.direction_to(socket)*offset).round()
+					assert(game.mount_at(game.start)==-1)
+					var last: Vector3 = city.START_SPARE
+					for k in 101:
+						game.carry_starter(game.start.lerp(socket,k/100.0))
+						var pos: Vector3 = city.loose.position
+						assert(pos.is_finite())
+						peak = maxf(peak,pos.distance_to(last))
+						last = pos
+						var flat := pos.slide(Vector3.UP)
+						if flat.distance_to(shaft)<0.62:
+							gap = minf(gap,pos.y+bottom-highest)
+						if pos.y+bottom<0.375:
+							assert(minf(flat.distance_to(city.START_SPARE.slide(Vector3.UP)),
+								flat.distance_to(city.START_SOCKET.slide(Vector3.UP)))<0.0001)
+						samples += 1
+					assert(last.is_equal_approx(city.START_SOCKET))
+	print("Starter travel | ",samples," poses | longest step ",peak," | gap above train ",gap)
+	assert(peak<0.20 and is_finite(gap) and gap>0.02)
+	game.start = Vector2.ZERO
+	city.loose.hide()
+	game.zoom = lens.x
+	game.pitch = lens.y
+	game.yaw = lens.z
+	game.update_camera()
+
 # Sample the drawn outlines with integer cursor positions. The gear
 # must clear both shafts before any sideways movement, in either direction.
 func check_drop(city):
@@ -195,6 +245,7 @@ func run():
 	for i in 6: game.act("wind")
 	game._process(1)
 	check_drop(city)
+	if not path: check_short_throws(city)
 	var start: Vector2 = game.screen_point(city.spare.global_position)
 	var end: Vector2 = game.screen_point(game.mount_point(0))
 	assert(game.mount_at(end)==0 and game.mount_at(start)==-1)

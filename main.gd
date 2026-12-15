@@ -1174,8 +1174,12 @@ func mount_point(i: int) -> Vector3:
 	return state.PLOTS[i]+Vector3.UP*(1.6 if state.levels[i] else 0.26)
 
 # Both the live quote and release use the same projected sockets.
+func starter_target_limit() -> float:
+	return 0.30*screen_point(island.START_SPARE).distance_to(screen_point(island.START_SOCKET))
+
 func pickup_radius() -> float:
-	return maxf(24,495/zoom)+1
+	var radius := maxf(24,495/zoom)+1
+	return minf(radius,starter_target_limit()) if state.starting() else radius
 
 func starter_radius() -> float:
 	return maxf(26,0.71*800/zoom)
@@ -1187,7 +1191,11 @@ func placement_axes(id: int) -> Vector2:
 	if id==3: return Vector2.ONE*minf(bell_radius(),51)
 	# Frame the incoming pinion inside the wider bearing housing.
 	var axes := Vector2(1,view_sine)*(0.71*800/zoom)
-	return axes.max(Vector2(26,26)) if state.starting() else axes
+	if not state.starting(): return axes
+	# At shallow angles the two arbors can be closer than the usual
+	# minimum touch diameters. Leave room to lift and cross between them.
+	var limit := starter_target_limit()-1.0
+	return axes.max(Vector2(26,26)).min(Vector2(limit,limit))
 
 # Include the line itself and allow for whole-pixel rounding.
 func starter_gap(p: Vector2) -> float:
@@ -1370,8 +1378,11 @@ func abort_drag():
 func carry_starter(p: Vector2):
 	var origin := island.START_SPARE
 	var socket := island.START_SOCKET
-	var gap := starter_gap(p)
-	var travel := p.distance_to(start)/starter_radius()
+	var center := screen_point(socket)
+	var axes := placement_axes(0)+Vector2.ONE
+	var gap := ((p-center)/axes).length()
+	var radius := starter_radius()
+	var travel := p.distance_to(start)/radius
 	island.loose.show()
 	if travel==0:
 		island.loose.position = origin
@@ -1379,21 +1390,25 @@ func carry_starter(p: Vector2):
 	if gap<=1:
 		island.loose.position = socket
 		return
-	var lift := minf(smoothstep(0,0.74,travel),smoothstep(1,1.74,gap))
-	# Subtract each spindle's clearance zone from the drag. Blending
-	# the offsets with a slight bias toward the grab point delays magnetic capture.
-	var center := screen_point(socket)
-	var away := maxf(0,travel-0.32)
-	var approach := maxf(0,gap-1.32)
+	# Scale both clearance zones to fit the free screen distance from
+	# the actual grab to the socket edge. Leave most of it for sliding.
+	var room := start.distance_to(center)-maxf(axes.x,axes.y)
+	var scale := clampf(room/(radius*2.8),0.01,1.0)
+	var edge := 0.32*scale
+	var distance := p.distance_to(center)/radius
+	var left := distance*(1.0-1.0/gap)
+	var lift := smoothstep(0,0.67*scale,minf(travel,left))
+	var away := maxf(0,travel-edge)
+	var approach := maxf(0,left-edge)
 	var from := screen_point(origin)+(p-start)*(away/travel)
-	var to := center+(p-center)*(approach/gap)
+	var to := center+(p-center)*(approach/distance)
 	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.35))
+	var follow := smoothstep(0,1.8,minf(away,approach))
 	var ray := camera.project_ray_origin(projected)
 	var direction := camera.project_ray_normal(projected)
-	# While clear of the arbors, project onto the raised plane to
-	# keep the teeth under the pointer even at shallow viewing angles.
-	var follow := smoothstep(0,1.8,minf(away,approach))
-	var height := 0.72*lift
+	# The upper shaft ends at 0.865. At full travel the gear underside
+	# clears it by 0.028, even when the pointer crosses the shaft center.
+	var height := 0.77*lift
 	var plane := ray+direction*((origin.y+height*follow-ray.y)/direction.y)
 	island.loose.position = plane+Vector3.UP*(height*(1-follow))
 
