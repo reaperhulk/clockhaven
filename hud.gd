@@ -92,9 +92,16 @@ func world_hit(p):
 	if not game.ledger and (game.on_sail(p) or game.on_gate(p) or game.on_dial_handle(p) or game.on_roof_pinion(p)): return "rim"
 	if game.on_socket(p): return "seat"
 	if game.roof_at(p)>=0: return "roof"
+	var connecting: bool = game.bridge_connecting()
+	if connecting and not game.ledger and not game.inspecting:
+		var rising = game.island.districts.lines[game.region]
+		if rising.base.visible and p.distance_to(game.screen_point(rising.head.global_position))<maxf(33,610/game.zoom):
+			return "connecting"
+		var slot: int = game.port_at(p)
+		if slot and rising.arms[slot-1].visible: return "connecting"
 	if game.on_key(p): return "wind"
 	var s = game.state
-	if game.region and not s.complete(game.region):
+	if game.region and not connecting and not s.complete(game.region):
 		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
 			return "hub"
 		var slot: int = game.port_at(p)
@@ -866,9 +873,13 @@ func significant(slot: int) -> bool:
 	return is_finite(quote[slot-1]) and (not is_finite(quote[2-slot]) or (saving>=2.0 and saving>=quote[2-slot]*0.1))
 
 # Keep the caption stable through the short fork and shaft strokes.
+func bridge_percent(s, id: int) -> int:
+	var origin: float = game.island.districts.deploying[id]
+	var travel: float = (s.output_angle-origin)*game.Districts.CAM_RATIO
+	return clampi(floori(100*travel/game.Districts.DOCK_SEATED),0,99)
+
 func bridge_title(s) -> String:
-	var percent := floori(100*game.opening_angle/game.Districts.DOCK_SEATED)
-	return "Connecting "+s.REGIONS[game.region]+"   •   %d%%" % percent
+	return "Connecting "+s.REGIONS[game.region]+"   •   %d%%" % bridge_percent(s,game.region)
 
 func first_pair(s) -> bool:
 	return game.region==1 and s.projects[0]==0 and not s.jobs.has(4) and s.planned_job()<0
@@ -1525,6 +1536,7 @@ func world():
 	if not s.jobs.is_empty():
 		live = game.region+3 if game.region and s.jobs.has(game.region+3) else s.jobs.keys()[0]
 	if game.pushing_roof: live = game.seating
+	var connecting: bool = game.bridge_connecting()
 	if game.region and not s.complete(game.region):
 		times = lift_times(s,game.region)
 	panel(23,24,301,73,Color("0b2030ee"),EDGE,20)
@@ -1636,9 +1648,9 @@ func world():
 				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
 				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
 					ring(pickup,game.pickup_core(),MINT)
-		elif game.region and not s.complete(game.region):
+		elif game.region and not connecting and not s.complete(game.region):
 			fittings(s,times)
-	if game.region and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
+	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
 	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
@@ -2118,9 +2130,9 @@ func world():
 		help = "Shift + drag or right-drag to pan   •   R to reset"
 	elif game.orbit_hint>0 and not game.dragging:
 		help = "Shift + click a part to orbit around it   •   Shift + drag to pan"
-	if game.opening_origin>=0 and not s.overloaded() and not s.jobs.has(game.region+3) and s.order!=game.region:
+	if connecting and not s.overloaded() and not s.jobs.has(game.region+3) and s.order!=game.region:
 		goal = bridge_title(s)
-		help = "Main shaft   %.1f rpm   •   X to shift" % (s.speed*s.ratio(s.drive)*60/TAU)
+		help = "Fit gears at 100%%   •   Shaft %.1f rpm   •   X to shift" % (s.speed*s.ratio(s.drive)*60/TAU)
 	if game.island.taps_pending() and not game.placing and not game.inspecting:
 		if s.jobs.has(0):
 			goal = "Gearmill fitted"
@@ -2163,7 +2175,9 @@ func district_tabs(s):
 		elif not s.complete(i):
 			label(x,742,s.REGIONS[i]+count,15,WHITE,false,width-8)
 			var status := branch_status(i)
-			if options.size()==3 and not s.jobs.has(i+3):
+			if game.island.districts.deploying.has(i):
+				status = "Bridge %d%%" % bridge_percent(s,i)
+			elif options.size()==3 and not s.jobs.has(i+3):
 				status = "Planned" if s.order==i else "%s brass" % amount(s.PROJECT_COSTS[i-1][s.projects[i-1]])
 			var tint := GOLD if s.order==i or (s.jobs.has(i+3) and not s.couplings[i-1]) else MINT
 			if s.couplings[i-1] and s.jobs.has(i+3) and s.overloaded(): tint = CORAL
@@ -2466,6 +2480,7 @@ func _draw():
 	var hover = target(mouse)
 	bridge_guide(hover)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
+	if is_same(hover,"connecting"): cursor = Input.CURSOR_ARROW
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
 	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP

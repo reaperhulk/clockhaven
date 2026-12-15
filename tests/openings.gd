@@ -88,6 +88,65 @@ func check_bench_sweep(region: int):
 		game._process(0)
 		assert(not game.flight.is_running())
 
+func bridge_button(point: Vector2, down: bool):
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = point
+	event.pressed = down
+	game._input(event)
+
+func check_early_grip(id: int):
+	var docks = game.island.districts
+	var line = docks.lines[id]
+	var s = game.state
+	start_bridge(id)
+	var origin: float = s.output_angle
+	s.output_angle = origin+1.9/docks.CAM_RATIO
+	game._process(0)
+	var hub: Vector2 = game.screen_point(line.origin)
+	var gear: Vector2 = game.screen_point(line.ports[0])
+	var pose: Transform3D = game.camera.transform
+	bridge_button(hub,true)
+	var drag := InputEventMouseMotion.new()
+	drag.position = gear
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	game._input(drag)
+	bridge_button(gear,false)
+	assert(game.flight.is_running() and game.camera.transform==pose)
+	# An intentional zoom releases the guided view, not the clutch.
+	game.change_zoom(1.1)
+	game._process(0)
+	assert(not game.flight.is_running() and game.bridge_connecting())
+	assert(game.hud.bridge_title(s).ends_with("59%"))
+	await capture("connecting-"+str(id))
+	hub = game.screen_point(line.origin)
+	gear = game.screen_point(line.ports[0])
+	var cost: int = s.PROJECT_COSTS[id-1][0]
+	for cash in [0,cost]:
+		s.brass = cash
+		for code in [KEY_1,KEY_2]:
+			var key := InputEventKey.new()
+			key.keycode = code
+			key.pressed = true
+			game._input(key)
+		for from in [hub,gear]:
+			bridge_button(from,true)
+			assert(not game.connected_drag and not game.dragging)
+			bridge_button(gear if from==hub else hub,false)
+		assert(s.brass==cash and s.jobs.is_empty() and not s.order and not s.couplings[id-1])
+	# A press begun during deployment cannot buy a lift on release.
+	bridge_button(hub,true)
+	s.output_angle = origin+(docks.DOCK_SEATED+0.01)/docks.CAM_RATIO
+	game._process(0)
+	bridge_button(gear,false)
+	assert(not game.bridge_connecting() and s.brass==cost and s.jobs.is_empty())
+	s.brass = 0
+	bridge_button(hub,true)
+	assert(game.connected_drag==id)
+	bridge_button(gear,false)
+	assert(s.order==id)
+	game.uncouple()
+
 func check_arrival(region: int, fast: bool, shift: bool):
 	var s = game.state
 	var map = game.island.districts
@@ -327,6 +386,7 @@ func run():
 		game._process(4)
 		if region in [1,2]: check_bench_sweep(region)
 		await check_view(region)
+		await check_early_grip(region)
 		check_arrival(region,false,false)
 		check_arrival(region,true,false)
 		check_arrival(region,false,true)

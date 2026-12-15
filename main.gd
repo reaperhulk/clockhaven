@@ -1107,6 +1107,11 @@ func mount_at(p: Vector2) -> int:
 				wall_gap = d
 	return nearest if nearest>=0 else wall
 
+# The deployment cam keeps turning if the player leaves the guided
+# camera. Use the physical crossing for both key and pointer input.
+func bridge_connecting() -> bool:
+	return region>0 and island.districts.deploying.has(region)
+
 func port_at(p: Vector2) -> int:
 	var line = island.districts.lines[region]
 	var nearest := 0
@@ -1115,7 +1120,7 @@ func port_at(p: Vector2) -> int:
 	var distance := INF
 	for j in 2:
 		for k in 2:
-			var d: float = screen_point(line.wheels[j][k].position).distance_to(p)
+			var d: float = screen_point(line.wheels[j][k].global_position).distance_to(p)
 			if d < distance and d < maxf(30.0,520.0/zoom):
 				nearest = j+1
 				distance = d
@@ -1760,7 +1765,7 @@ func key_vector(p: Vector2) -> Vector2:
 	return (p-center)/Vector2(1.0,view_sine)
 
 func on_key(p: Vector2) -> bool:
-	if not region or ledger or inspecting or state.complete(region): return false
+	if not region or ledger or inspecting or state.complete(region) or bridge_connecting(): return false
 	var radius := key_vector(p).length()*zoom/800
 	return radius>=0.48 and radius<=0.74
 
@@ -2416,7 +2421,8 @@ func _input(event):
 			KEY_SPACE: act("wind")
 			KEY_0: uncouple()
 			KEY_1, KEY_2:
-				if region and not ledger: build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
+				if region and not ledger and not bridge_connecting():
+					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X: act("shift")
 			KEY_ESCAPE: act("no" if hud.confirm else "home")
 			KEY_T: act("tour")
@@ -2494,6 +2500,11 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"connecting"):
+					# Consume this stroke even if the dock seats before release.
+					dragging = false
+					moved = true
+					return
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
 					if map_pickup(hit,start): return
 					if hit is String and hit=="haul":
@@ -2518,7 +2529,7 @@ func _input(event):
 						wheel_sample = socket_vector(start,seating)
 						dragging = false
 						return
-					if region and not state.complete(region):
+					if region and not state.complete(region) and not bridge_connecting():
 						var hub := screen_point(island.districts.lines[region].origin)
 						if on_sail(start):
 							pulling_sail = true
