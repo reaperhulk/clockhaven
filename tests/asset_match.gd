@@ -24,16 +24,37 @@ func run():
 		assert(a.rotor!=b.rotor and a.stations!=b.stations)
 		assert(a.rotor.get_child(1).get_child(0).mesh!=b.rotor.get_child(1).get_child(0).mesh)
 	assert(sites[1].weight!=sites[3].weight and sites[1].weight.mesh==sites[3].weight.mesh)
+	# Shared castings must not couple the motion of separate mechanisms.
+	var line = sites[3].tram
+	assert(line.loads[0]!=line.loads[1])
+	assert(line.loads[0].get_child(0).mesh==line.loads[1].get_child(0).mesh)
+	assert(line.driver.get_child(0).mesh==sites[4].tram.driver.get_child(0).mesh)
+	assert(line.follower.get_child(0).mesh!=sites[4].tram.follower.get_child(0).mesh)
+	var a = sites[1].works
+	var b = sites[3].works
+	assert(a.slide!=b.slide and a.slide.get_child(0).mesh==b.slide.get_child(0).mesh)
+	assert(a.frame.get_child(0).mesh!=b.frame.get_child(0).mesh)
+	assert(a.slide.get_child(0).mesh!=sites[7].works.slide.get_child(0).mesh)
 	var parts := 0
+	var lamps := 0
 	for key in Library.inventory:
 		var generated: ArrayMesh = Library.inventory[key]
 		var stored: ArrayMesh = load(Library.DIR+key+".res")
-		assert(stored and generated!=stored,key)
-		assert(stored.get_surface_count()==generated.get_surface_count(),key)
-		for i in generated.get_surface_count():
-			assert(stored.surface_get_primitive_type(i)==generated.surface_get_primitive_type(i),key)
-			assert(stored.surface_get_arrays(i)==generated.surface_get_arrays(i),key)
+		compare_mesh(generated,stored,key)
+		assert(generated.has_meta("glass")==stored.has_meta("glass"),key)
+		if generated.has_meta("glass"):
+			lamps += 1
+			compare_mesh(generated.get_meta("glass"),stored.get_meta("glass"),key)
+			for field in ["glass_color","glass_first"]:
+				assert(generated.get_meta(field)==stored.get_meta(field),key)
 		if key.begins_with("part_"): parts += 1
-	assert(parts==51 and Library.inventory.size()>parts)
-	print("PASS: casting buffers match | ",parts," fixed parts, ",Library.inventory.size()," meshes")
+	assert(lamps==19 and parts==85 and Library.inventory.size()>parts)
+	print("PASS: casting buffers match | ",parts," fixed parts, ",lamps," glass batches, ",Library.inventory.size()," meshes")
 	quit()
+
+func compare_mesh(generated: ArrayMesh, stored: ArrayMesh, key: String):
+	assert(stored and generated!=stored,key)
+	assert(stored.get_surface_count()==generated.get_surface_count(),key)
+	for i in generated.get_surface_count():
+		assert(stored.surface_get_primitive_type(i)==generated.surface_get_primitive_type(i),key)
+		assert(stored.surface_get_arrays(i)==generated.surface_get_arrays(i),key)

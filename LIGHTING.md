@@ -48,11 +48,28 @@ The probe takes a gallery name and zero-based pixel coordinates from the top lef
 
 At 1280 × 800 on Mesa llvmpipe, the old rib and bore hits were 31.033892 and 31.033890 units from the ray origin. The new slide has 0.003 units of running clearance. The bore hit moved to 31.050182. Across these 28 poses, the two storage modes differed at 1,084 pixels in 0.13.156 and zero in 0.13.157. The Dawn Gate and counterweight tests measure the clearance from indexed render buffers along each guide.
 
+## Northern machinery in 0.13.164
+
+The bake adds 34 resources (206,571 bytes compressed). Ten beacons, two foundation types, tram sheaves and cars, mint dies, press assemblies and the Crown orrery now load rigid castings. The press slider and pin still move independently. A tram line shares a car body across eight separate transforms. Nineteen resources include a second mesh for glowing glass. Its color, draw order and disabled shadows survive the round trip. CI compares both meshes and checks that only compatible parts share geometry.
+
+To inspect the nine production halls and their towers, append `--quick --north` after the gallery mode. With identical camera angles and gear phases on Linux Mesa llvmpipe, all 24 poses matched 0.13.163 pixel for pixel with unchanged draw counts.
+
+Ten launches per version in alternating order, Godot 4.6.3 on Linux headless, individual files, 60 Hz. Each entry is the median in milliseconds. Preparation sums the main-thread steps while the skyline is hidden. The slowest step is the largest individual preparation cost per run. The two update columns cover the first 180 updates including preparation and excluding sleep and rendering.
+
+| Version | Skyline preparation | Slowest step | Update p95 | Slowest update |
+| --- | ---: | ---: | ---: | ---: |
+| 0.13.163 | 71.21 | 7.06 | 3.66 | 15.48 |
+| 0.13.164 | 31.85 | 2.19 | 1.98 | 9.80 |
+
+The opening benchmark also records `opening.worst` for each launch. The one-based frame number and step identify when the peak occurred. The `update` and `prepare` fields split its wall time in microseconds. A step of `ready` means the skyline was complete before the update began.
+
+Initial scene setup still requests the same 106 resources. It measured 336.20 ms and 365.60 ms respectively in the opening runs. In 16 further alternating launches per build using the stage benchmark, setup measured 361.77 ms and 360.72 ms. The setup difference did not repeat. The scripted district jump, which includes northern machinery, dropped from 128.81 ms to 94.44 ms.
+
 ## Northreach mint and tower assets in 0.13.156
 
 The bake now writes 29 more resources (243,029 bytes compressed). Four coin tables use separate cams because the number of strikes per revolution differs. The mint frames share two sizes. Each tower has its own shell and spindle. Nine travelling collars share three meshes. Every joint retains its own transform. The live cam sampler still uses the same triangle profile as the cast face. A loaded table skips mesh generation and still computes its follower heights.
 
-The opening benchmark records the duration of each preparation step under `opening.steps` in microseconds. The console shows median totals and the median of the slowest step per run, in milliseconds. A step includes the work associated with that part of the scene, including instantiation. Timing excludes worker CPU time and rendering. For close inspection append `--quick --north` after the gallery mode. This adds ten hall and tower views. Across all 16 poses on Mesa llvmpipe, 19 pixels changed by at most one channel level compared with 0.13.155. CI also compares the full mesh arrays and checks frame sharing and independent cams.
+The opening benchmark records the duration of each preparation step under `opening.steps` in microseconds. The console shows median totals and the median of the slowest step per run, in milliseconds. A step includes the work associated with that part of the scene, including instantiation. Timing excludes worker CPU time and rendering. For close inspection append `--quick --north` after the gallery mode. In 0.13.156 this added ten hall and tower views. Across all 16 poses on Mesa llvmpipe, 19 pixels changed by at most one channel level compared with 0.13.155. CI also compares the full mesh arrays and checks frame sharing and independent cams.
 
 Eight alternating Linux headless launches per build, Godot 4.6.3 at 60 Hz. Each column reports the median in ms. The mint and tower columns cover four and ten steps respectively, both included in skyline preparation.
 

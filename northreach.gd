@@ -215,6 +215,14 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 
 const ENAMEL = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"]
 
+func cast_bed(bed: Node3D, tram: bool):
+	if tram:
+		city.drum(bed,-UP*0.794,0.24,0.804,"18344a",-1,16)
+	else:
+		city.drum(bed,-UP*0.773,1.83,0.836,"18344a",1.8,16)
+	city.drum(bed,-UP*0.35,1.81,0.04,"a46c39",-1,32)
+	city.drum(bed,-UP*0.23,0.26,0.26,city.GOLD)
+
 func foundation(i: int) -> Dictionary:
 	var base = city.group(self,N.center(i))
 	var line := N.center(N.PARENT[i])-N.center(i)
@@ -225,12 +233,7 @@ func foundation(i: int) -> Dictionary:
 	var tram: Tram
 	if i in Tram.ROUTES:
 		tram = Tram.new()
-		city.drum(bed,-UP*0.794,0.24,0.804,"18344a",-1,16)
-	else:
-		city.drum(bed,-UP*0.773,1.83,0.836,"18344a",1.8,16)
-	city.drum(bed,-UP*0.35,1.81,0.04,"a46c39",-1,32)
-	city.drum(bed,-UP*0.23,0.26,0.26,city.GOLD)
-	Batch.bake_upright(bed,city.metal)
+	city.mount_structure(bed,"bed_tram" if tram else "bed_tower",cast_bed.bind(tram!=null))
 	var link = city.group(base,Vector3.ZERO)
 	var rail = city.group(link,Vector3.ZERO)
 	rail.rotation.y = atan2(unit.x,unit.z)
@@ -289,6 +292,10 @@ func finish_site(i: int, site: Dictionary):
 	var spindle = city.group(base,Vector3.ZERO)
 	city.mount_casting(spindle,Library.lookup("part_spindle_%d"%i,cast_spindle.bind(i,height)))
 	var beacon = city.group(base,UP*height)
+	city.mount_structure(beacon,"beacon_%d"%i,cast_beacon.bind(i))
+	site.merge({"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
+
+func cast_beacon(beacon: Node3D, i: int):
 	var crown := Metal.new(true)
 	var rays := 6+2*(i%4)
 	crown.ring(0,0.24,0.35,0.7,city.BRASS,12)
@@ -324,8 +331,6 @@ func finish_site(i: int, site: Dictionary):
 			ring.position.y = 1.92
 			ring.rotation = Vector3(PI/2,j*PI/3,0)
 	crown.attach(beacon,city.metal)
-	Batch.bake_upright(beacon,city.metal)
-	site.merge({"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
 
 func sync(s):
 	dormant.sync(s,city.districts)

@@ -45,13 +45,14 @@ func run():
 		var ready := 0
 		var prep := 0
 		var steps := {}
+		var worst := {}
 		for frame in 180:
 			await process_frame
-			var step := "" if game.north.dormant else next_step(game.north)
+			var step := "ready" if game.north.dormant else next_step(game.north)
 			var start := Time.get_ticks_usec()
 			game._process(1.0/60)
+			var before := Time.get_ticks_usec()
 			if not game.north.dormant:
-				var before := Time.get_ticks_usec()
 				game.north.prepare_step(game.island)
 				var end := Time.get_ticks_usec()
 				prep += end-before
@@ -59,11 +60,14 @@ func run():
 				if not steps.has(step): steps[step] = []
 				steps[step].append(end-before)
 			else:
-				ticks.append(Time.get_ticks_usec()-start)
+				ticks.append(before-start)
+			if ticks[-1]>worst.get("us",-1):
+				worst = {"frame":frame+1,"us":ticks[-1],"step":step,"update":before-start,
+					"prepare":ticks[-1]-(before-start)}
 			if not ready and game.north.dormant: ready = frame+1
 		assert(ready>0 and not game.north.visible)
 		ticks.sort()
-		result["opening"] = {"steps":steps,"prep":prep,"median":(ticks[89]+ticks[90])*0.5,"p95":ticks[170],"peak":ticks[-1],
+		result["opening"] = {"steps":steps,"worst":worst,"prep":prep,"median":(ticks[89]+ticks[90])*0.5,"p95":ticks[170],"peak":ticks[-1],
 			"ready":ready,"hits":Library.hits,"generated":Library.misses,"parts":Library.part_requests}
 		print("COST ",mode," ",JSON.stringify(result))
 		quit()

@@ -109,8 +109,7 @@ func group(parent, pos) -> Node3D:
 	node.position = pos
 	return node
 
-func part(parent, mesh, pos, color) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
+func finish_for(color) -> Material:
 	if not materials.has(color):
 		if color in [LIT,"54ebed"]:
 			var lamp := StandardMaterial3D.new()
@@ -124,8 +123,12 @@ func part(parent, mesh, pos, color) -> MeshInstance3D:
 			mat.set_shader_parameter("pigment",Color(color))
 			mat.set_shader_parameter("polish",0.85 if color in [GOLD,BRONZE] else 0.24)
 			materials[color] = mat
+	return materials[color]
+
+func part(parent, mesh, pos, color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
 	node.mesh = mesh
-	node.material_override = materials[color]
+	node.material_override = finish_for(color)
 	parent.add_child(node)
 	node.position = pos
 	return node
@@ -1585,7 +1588,8 @@ func mount_casting(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
 	parent.add_child(part)
 	return part
 
-# These stationary structures reduce to one upright painted batch.
+# Each rigid upright assembly has a painted batch and may carry a
+# separate emissive batch. Keep the glass out of the shadow pass.
 # The full-detail reference may use several materials, so keep that
 # original construction path independent of the asset library.
 func mount_structure(parent: Node3D, key: String, build_parts: Callable):
@@ -1594,14 +1598,29 @@ func mount_structure(parent: Node3D, key: String, build_parts: Callable):
 		Batch.bake_upright(parent,metal)
 		return
 	var mesh := Library.lookup("part_"+key,cast_structure.bind(build_parts))
-	mount_casting(parent,mesh).material_override = Batch.painted
+	var body := mount_casting(parent,mesh)
+	body.material_override = Batch.painted
+	if mesh.has_meta("glass"):
+		var glass := mount_casting(parent,mesh.get_meta("glass"))
+		glass.material_override = finish_for(mesh.get_meta("glass_color"))
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mesh.get_meta("glass_first"): parent.move_child(glass,body.get_index())
 
 func cast_structure(build_parts: Callable) -> ArrayMesh:
 	var holder := Node3D.new()
 	build_parts.call(holder)
 	Batch.bake_upright(holder,metal)
-	assert(holder.get_child_count()==1 and holder.get_child(0).material_override==Batch.painted)
-	var shape: ArrayMesh = holder.get_child(0).mesh
+	assert(holder.get_child_count() in [1,2])
+	var glass_first: bool = holder.get_child(0).material_override!=Batch.painted
+	var body := holder.get_child(1 if glass_first else 0) as MeshInstance3D
+	assert(body.material_override==Batch.painted)
+	var shape := body.mesh as ArrayMesh
+	if holder.get_child_count()==2:
+		var glass := holder.get_child(0 if glass_first else 1) as MeshInstance3D
+		assert(glass.material_override is StandardMaterial3D and glass.material_override.emission_enabled)
+		shape.set_meta("glass",glass.mesh)
+		shape.set_meta("glass_color",materials.find_key(glass.material_override))
+		shape.set_meta("glass_first",glass_first)
 	holder.free()
 	return shape
 

@@ -1,7 +1,6 @@
 extends RefCounted
 ## Each production hall is laid out in its own arbor coordinates.
 ## Positive Z is away from its power source. X is cross-feed travel.
-const B = preload("res://batch.gd")
 const N = preload("res://north.gd")
 const UP = Vector3.UP
 const BRASS = "d99644"
@@ -42,14 +41,11 @@ func build(map, site: Node3D, i: int):
 	if role=="mint":
 		mint(c,load_node,PLAN[i][3])
 		return
-	footing(frame,c)
-	c.drum(load_node,UP*0.18,0.22,0.20,BRASS,-1,16)
 	if role=="press":
-		press(c,load_node,PLAN[i][3])
+		press(c,load_node,i)
 	else:
-		orrery(c,load_node)
-	B.bake_upright(frame,c.metal)
-	B.bake_upright(load_node,c.metal)
+		c.mount_structure(frame,"orrery_base",footing.bind(c))
+		c.mount_structure(load_node,"orrery_table",orrery.bind(c))
 
 func footing(stand: Node3D, c):
 	c.drum(stand,-UP*0.73,radius+0.06,0.86,SHADE,radius-0.12,16)
@@ -59,25 +55,38 @@ func footing(stand: Node3D, c):
 	# toothed casting slides, so dies and yoke stay on their guides.
 	c.drum(stand,UP*0.015,radius*0.06,0.25,STEEL,-1,12)
 
-func press(c, gear, count: int):
-	# A Scotch yoke. The pin rides along the open slot, driving a ram
-	# between two opposed banks of cylinders. The frame is stationary.
+func press(c, gear, i: int):
+	# The crank pin rides in the Scotch yoke. Keep both joints live
+	# even when the arm and cylinder banks load from the cache.
 	throw_radius = radius*0.42
-	c.box(gear,Vector3(0,0.35,throw_radius/2),Vector3(0.29,0.14,throw_radius+0.32),BRASS)
+	c.mount_structure(gear,"press_arm_%d"%teeth,crank_arm.bind(c))
 	pin = c.group(rotor,Vector3(0,0,throw_radius))
 	c.drum(pin,UP*0.63,0.117,0.42,BRASS,-1,12)
 	c.drum(pin,UP*0.89,0.196,0.1,"ffe291",-1,12)
-	var guides = c.group(frame,Vector3.ZERO)
 	var axis = c.group(root,Vector3.ZERO)
 	if radial:
-		guides.rotation.y = -PI/2
 		axis.rotation.y = -PI/2
 	slide = c.group(axis,UP*0.62)
+	c.mount_structure(slide,"press_slide_%d_%d"%[teeth,int(radial)],yoke.bind(c))
+	c.mount_structure(frame,"press_frame_%d"%i,cylinders.bind(c,PLAN[i][3]))
+
+func crank_arm(gear: Node3D, c):
+	c.drum(gear,UP*0.18,0.22,0.20,BRASS,-1,16)
+	c.box(gear,Vector3(0,0.35,throw_radius/2),Vector3(0.29,0.14,throw_radius+0.32),BRASS)
+
+func yoke(slide_body: Node3D, c):
 	for side in [-1,1]:
-		c.box(slide,Vector3(side*0.205,0,0),Vector3(0.15,0.15,2*throw_radius+0.56),STEEL)
-		c.box(slide,Vector3(0,0,side*(throw_radius+0.20)),Vector3(0.26,0.15,0.16),BRASS)
+		c.box(slide_body,Vector3(side*0.205,0,0),Vector3(0.15,0.15,2*throw_radius+0.56),STEEL)
+		c.box(slide_body,Vector3(0,0,side*(throw_radius+0.20)),Vector3(0.26,0.15,0.16),BRASS)
 		if radial and side<0: continue
-		c.box(slide,Vector3(side*1.95,0,0),Vector3(3.34,0.13,0.17),BRASS)
+		c.box(slide_body,Vector3(side*1.95,0,0),Vector3(3.34,0.13,0.17),BRASS)
+
+func cylinders(stand: Node3D, c, count: int):
+	footing(stand,c)
+	var guides = c.group(stand,Vector3.ZERO)
+	if radial: guides.rotation.y = -PI/2
+	for side in [-1,1]:
+		if radial and side<0: continue
 		var bank = c.group(guides,Vector3(side*2.98,-1.2,0))
 		c.box(bank,UP*0.18,Vector3(1.17,0.36,count*0.87+0.2),SHADE)
 		c.box(bank,UP*0.39,Vector3(1.22,0.06,count*0.87+0.28),BRASS)
@@ -96,7 +105,6 @@ func press(c, gear, count: int):
 			c.drum(bank,p+UP*(height+0.17),0.36,0.34,SHADE,0.23,8)
 		for z in [-0.305,0.305]:
 			c.box(bank,Vector3(0,1.83,z),Vector3(0.9,0.34,0.18),BRASS)
-	B.bake_upright(slide)
 
 # Both dies strike each blank in turn. A single face cam keyed to the
 # table lifts both dies. Odd station counts alternate the strokes.
@@ -163,7 +171,9 @@ func lift_at(angle_on_cam: float) -> float:
 func striker(c,side: int,r: float):
 	var head = c.group(root,Vector3(side*r,BLANK_TOP,0))
 	dies.append(head)
-	var tip := -side*r*0.37
+	c.mount_structure(head,"mint_die_%d_%d"%[teeth,side],cast_die.bind(c,-side*r*0.37))
+
+func cast_die(head: Node3D, c, tip: float):
 	var h := TRACK-BLANK_TOP
 	c.drum(head,UP*0.064,0.153,0.128,BRASS,-1,16)
 	c.drum(head,UP*(h+0.39)*0.5,0.099,h+0.17,STEEL,-1,12)
@@ -172,7 +182,6 @@ func striker(c,side: int,r: float):
 	c.drum(head,Vector3(tip,h+0.137,0),0,0.274,BRASS,0.086,10)
 	c.box(head,Vector3(tip/2,h+0.35,0),Vector3(absf(tip)+0.23,0.152,0.22),BRASS)
 	c.drum(head,UP*(h+0.495),0.146,0.14,"ffcd73",-1,10)
-	B.bake_upright(head)
 
 func coin_table(gear: Node3D, c, r: float, inner: float, outer: float):
 	var count := stations
@@ -219,7 +228,8 @@ func mint_frame(stand: Node3D, c, r: float):
 		c.drum(leg,UP*3.67,0.56,0.96,"214e6c",0.07,8)
 		c.drum(leg,UP*4.23,0.092,0.25,BRASS,-1,8)
 
-func orrery(c,gear):
+func orrery(gear: Node3D, c):
+	c.drum(gear,UP*0.18,0.22,0.20,BRASS,-1,16)
 	for j in 3:
 		var r := 1.55+0.24*j
 		var band := preload("res://metalwork.gd").new()

@@ -2,7 +2,6 @@ extends RefCounted
 ## Equal sheaves. The first shares its key with the hub, the second drives
 ## a remote dispatch tower. Travel is arc length, including both bends.
 const N = preload("res://north.gd")
-const B = preload("res://batch.gd")
 const UP = Vector3.UP
 const R = 0.95
 const GOLD = "dc9740"
@@ -36,15 +35,29 @@ func build(c,base,id: int):
 	driver = c.group(root,Vector3.ZERO)
 	follower = c.group(root,Vector3.BACK*span)
 	var color := RED if id%2 else SEA
-	for rotor in [driver,follower]:
-		c.drum(rotor,UP*0.05,R-0.046,0.18,INK,-1,36)
-		c.drum(rotor,-UP*0.055,R+0.075,0.03,GOLD,-1,36)
-		for j in 8:
-			var spoke = c.box(rotor,c.ring_point(j*PI/4,0.48,0.16),Vector3(0.067,0.04,0.67),GOLD)
-			spoke.rotation.y = j*PI/4
-		c.drum(rotor,UP*0.24,0.15,0.32,GOLD,-1,12)
 	height = 4.05 if id<7 else 2.18
 	c.mount_structure(fixed,"tram_%d"%id,build_station.bind(c,color))
+	c.mount_structure(driver,"tram_driver",sheave.bind(c))
+	c.mount_structure(follower,"tram_return_%d"%id,return_tower.bind(c,color))
+	for j in 8:
+		var cart = c.group(root,Vector3.ZERO)
+		c.mount_structure(cart,"tram_cart_"+color,carriage.bind(c,color))
+		loads.append(cart)
+
+func carriage(cart: Node3D, c, color: String):
+	c.box(cart,UP*0.121,Vector3(0.31,0.08,0.57),color)
+	c.box(cart,UP*0.215,Vector3(0.235,0.11,0.42),EDGE)
+
+func sheave(rotor: Node3D, c):
+	c.drum(rotor,UP*0.05,R-0.046,0.18,INK,-1,36)
+	c.drum(rotor,-UP*0.055,R+0.075,0.03,GOLD,-1,36)
+	for j in 8:
+		var spoke = c.box(rotor,c.ring_point(j*PI/4,0.48,0.16),Vector3(0.067,0.04,0.67),GOLD)
+		spoke.rotation.y = j*PI/4
+	c.drum(rotor,UP*0.24,0.15,0.32,GOLD,-1,12)
+
+func return_tower(follower: Node3D, c, color: String):
+	sheave(follower,c)
 	c.drum(follower,UP*height*0.5,0.127,height,EDGE,-1,12)
 	for y in [0.77,height-0.64,height+0.36]:
 		c.drum(follower,UP*y,0.40,0.13,GOLD,-1,12)
@@ -54,14 +67,6 @@ func build(c,base,id: int):
 	for j in 6:
 		c.drum(follower,c.ring_point(j*TAU/6,0.8,height+0.91),0.093,0.14,c.LIT,-1,8)
 	c.drum(follower,UP*(height+1.39),0.33,1.03,EDGE,0.025,8)
-	B.bake_upright(driver)
-	B.bake_upright(follower)
-	for j in 8:
-		var cart = c.group(root,Vector3.ZERO)
-		c.box(cart,UP*0.121,Vector3(0.31,0.08,0.57),color)
-		c.box(cart,UP*0.215,Vector3(0.235,0.11,0.42),EDGE)
-		B.bake_upright(cart)
-		loads.append(cart)
 
 func build_station(platform: Node3D, c, color: String):
 	for side in [-1,1]:

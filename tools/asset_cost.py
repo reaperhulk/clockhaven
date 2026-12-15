@@ -51,6 +51,10 @@ for mode, records in samples.items():
         if stage == "opening":
             print(f"180 ticks   median {middle('median')/1000:.2f} ms  p95 {middle('p95')/1000:.2f} ms  "
                   f"peak {middle('peak')/1000:.2f} ms  skyline {middle('prep')/1000:.2f} ms total, ready frame {middle('ready'):g}")
+            worst = [sample[stage]["worst"] for sample in records]
+            print("  peak ticks (frame, step, update ms, preparation ms)")
+            for tick in worst:
+                print(f"  {tick['frame']:3}  {tick['step']:10}  {tick['update']/1000:6.2f}  {tick['prepare']/1000:6.2f}")
             for kind in sorted(row["steps"]):
                 times = [sample[stage]["steps"][kind] for sample in records]
                 print(f"  {kind:10s} {median(map(sum, times))/1000:6.2f} ms total  "

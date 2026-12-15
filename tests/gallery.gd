@@ -81,7 +81,7 @@ func run():
 		var map = game.north
 		game.stop_flight()
 		game.automatic = false
-		for i in [2,4,6,8,9]:
+		for i in range(1,map.sites.size()):
 			var site: Dictionary = map.sites[i]
 			game.focus = site.works.root.global_position+Vector3.UP*1.1
 			game.zoom = 6.3
