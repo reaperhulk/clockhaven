@@ -8,8 +8,9 @@ func visit(i: int):
 	settle()
 	assert(game.region==i)
 
-func capture(title: String):
+func capture(title: String, cursor := Vector2.INF):
 	game._process(0)
+	if cursor.is_finite(): game.hud.mouse = cursor
 	game.hud.queue_redraw()
 	await process_frame
 	await process_frame
@@ -17,6 +18,40 @@ func capture(title: String):
 	if folder:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(folder.path_join(title+".png"))==OK)
+
+func check_rewards():
+	var hud = game.hud
+	var cases := 0
+	var widest := 0.0
+	for tide in 5:
+		for trade in 5:
+			for fast in [false,true]:
+				for site in [3,4]:
+					var trial = game.state.simulation_copy()
+					trial.projects[2] = tide
+					trial.projects[3] = trade
+					if trial.complete(site): continue
+					trial.shift(fast)
+					trial.reserve = trial.CAPACITY
+					var step: int = trial.projects[site-1]
+					var label: Array = hud.branch_preview(trial,"visit"+str(site))
+					assert(trial.projects[site-1]==step and trial.reserve==trial.CAPACITY)
+					assert(label[0].contains(trial.job_name(site+3)))
+					assert(label[0].ends_with("%d brass"%trial.PROJECT_COSTS[site-1][step]))
+					assert(ThemeDB.fallback_font.get_string_size(label[0],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=475)
+					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(label[1],HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+					if trial.complete(7-site): assert(hud.branch_preview(trial,null)==label)
+					trial.reserve = 0.0
+					var torque: float = trial.shaft_capacity(fast)
+					var income: float = trial.yield_per_turn()
+					trial.projects[site-1] += 1
+					var capacity: String = hud.amount(torque)
+					if site==3: capacity += " → "+hud.amount(trial.shaft_capacity(fast))
+					assert(label[1].contains(capacity+" N·m"))
+					assert(label[1].ends_with("%s → %s brass/turn" % [hud.amount(roundf(income)),hud.amount(roundf(trial.yield_per_turn()))]))
+					cases += 1
+	assert(cases==80 and widest<=480)
+	print("Branch rewards ",cases," | widest cue ",widest," px")
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -32,7 +67,23 @@ func run():
 	game.island.populate(s)
 	game.act("home")
 	game._process(4)
-	await capture("fork")
+	check_rewards()
+	await capture("fork",Vector2.ZERO)
+	var footer := PackedByteArray()
+	for site in [3,4]:
+		var target := "visit"+str(site)
+		game.hud.mouse = game.hud.hits[target].get_center()
+		assert(game.hud.target(game.hud.mouse)==target)
+		await capture("reward"+str(site),game.hud.mouse)
+		if OS.get_environment("BRANCH_SHOTS"):
+			var pixels := root.get_texture().get_image().get_region(Rect2i(395,724,470,41)).get_data()
+			assert(pixels!=footer,"Both bridges showed the same project")
+			footer = pixels
+			var pin: Vector2 = game.hud.pins[target].get_center()
+			assert(game.hud.target(pin)==target)
+			await capture("pin-reward"+str(site),pin)
+			assert(root.get_texture().get_image().get_region(Rect2i(395,724,470,41)).get_data()==footer)
+	game.hud.mouse = Vector2.ZERO
 	var lines = game.island.districts.lines
 	visit(3)
 	s.brass = 8500

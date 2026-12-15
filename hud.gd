@@ -1585,6 +1585,7 @@ func world():
 		var w := 45 if i<2 else 115
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
 		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
+	district_tabs(s)
 	var goal: String = s.next_goal()
 	var help := "Turn clockwise to light the lamps   •   Space completes a click" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and game.island.starter_slack(s)>0.0001:
@@ -1714,7 +1715,10 @@ func world():
 			for district in range(1,6):
 				if not s.region_open(district) or s.complete(district): continue
 				help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
-				if district==3 and not s.complete(4): help = "Select either outer bridge to fit a gear pair"
+				if district in [3,4]:
+					var choice := branch_preview(s,target(mouse))
+					goal = choice[0]
+					help = choice[1]
 				break
 	if game.roof_focused and live<0 and s.planned_job()<0:
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
@@ -1795,7 +1799,7 @@ func world():
 				goal = project_summary(s,game.region)
 				var extra := ""
 				if k==0 and s.projects[k]==2: extra = "2× spring charge"
-				if k==2: extra = "+3 N·m drive"
+				if k==2: extra = "+%s N·m motor" % amount(s.TIDE_TORQUE)
 				if k==4 and s.projects[k]==3: extra = "Power Northreach"
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				help = verb+" by dragging a gear pair to the hub"
@@ -2056,6 +2060,24 @@ func world():
 			help = "You can fit the spare copper gear now"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
+
+# Compare the permanent mechanical gain in the current main ratio.
+# The spring can expire before payment, so keep its temporary boost out.
+func branch_preview(s, hover) -> Array:
+	var site := 3 if is_same(hover,"visit3") else (4 if is_same(hover,"visit4") else 0)
+	if s.complete(3) or s.complete(4):
+		site = 4 if s.complete(3) else 3
+	if not site:
+		return ["Choose a bridge   •   Restore both for Meridian",
+			"Tideforge  +%s N·m motor   •   Cloudspire  +%.1f%% brass/turn" % [amount(s.TIDE_TORQUE),s.yield_bonus(4)]]
+	var price: int = s.PROJECT_COSTS[site-1][s.projects[site-1]]
+	var goal := "%s   •   %s   •   %d brass" % [s.REGIONS[site],s.job_name(site+3),price]
+	var before: float = s.stall_torque()/s.ratio(s.drive)
+	var after: float = before+(s.TIDE_TORQUE/s.ratio(s.drive) if site==3 else 0.0)
+	var capacity := "Base shaft %s → %s N·m" % [amount(before),amount(after)] if site==3 else "Base shaft %s N·m" % amount(before)
+	return [goal,"%s   •   %s → %s brass/turn" % [capacity,amount(roundf(s.yield_per_turn())),amount(roundf(s.yield_per_turn(site)))]]
+
+func district_tabs(s):
 	var options := [1,2]
 	if s.region_open(3): options = [3,4,5] if s.region_open(5) else [3,4]
 	var width := 352.0/options.size()

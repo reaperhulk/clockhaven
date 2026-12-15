@@ -840,17 +840,18 @@ static func ratio(fast: bool) -> float:
 	return -trains[int(fast)][0].speeds[Train.OUTPUT]
 
 const MILL_TORQUE := 2.0
+const TIDE_TORQUE := 3.0
 
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*3.0 + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
+	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
 
-func yield_per_turn() -> float:
+func yield_per_turn(after := 0) -> float:
 	var base := 0
 	for i in levels.size():
 		base += levels[i] * YIELDS[i]
-	return base*multiplier()*TAU/FREE_SPEED
+	return base*multiplier(after)*TAU/FREE_SPEED
 
 # Viscous workshop load in N m s/rad. More machines add bearings, while
 # higher grades share some of the existing line shaft.
