@@ -94,6 +94,43 @@ func check_map_drag(id: int, line):
 			assert(s.uncouple(id))
 	print("Map drag ",s.REGIONS[id]," | four connections and cancellations")
 
+# Inspect a first-era hoist directly from the wide kingdom map. The
+# camera may change but the flight must never fit a pair or spend brass.
+func visit_lift(id: int, status: String, tag: bool):
+	var s = game.state
+	var map = game.north
+	var funds: float = s.brass
+	var progress: float = s.progress(id+3)
+	var slot: int = s.couplings[id-1]
+	game.act("kingdom")
+	settle()
+	game.update_camera()
+	game._process(0)
+	assert(map.browsing and map.dormant and not map.detail)
+	var center: Vector2 = game.screen_point(game.region_point(id))
+	var box: Rect2 = map.lift_tag(center)
+	assert(map.lift_at(game,center)==id and map.lift_at(game,box.get_center())==id)
+	assert(Rect2(0,90,1280,606).encloses(box))
+	for i in 10: assert(not map.lift_at(game,map.point(game,i)))
+	var info: Array = map.lift_hint(game.hud,id)
+	assert(info[0].contains("brass" if status=="Planned" else status) and info[1].contains(s.REGIONS[id]))
+	if status=="rpm":
+		assert(info[0].contains(game.hud.rpm_text(s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU)))
+		assert(info[0].contains("Load %.1f N·m"%s.lift_torque(id+3)))
+	if status=="Stalled":
+		assert(info[0].contains("available") and info[0].contains("needed") and info[1].contains("Reduction"))
+	var p := box.get_center() if tag else center
+	if id==5 or (id==1 and status=="rpm"): await capture("kingdom-"+status,p)
+	button(p,true)
+	button(p,false)
+	settle()
+	assert(not map.browsing and game.region==id and game.district_framed)
+	assert(s.brass==funds and s.progress(id+3)==progress and s.couplings[id-1]==slot)
+	game.act("home")
+	game._process(0)
+	await process_frame
+	await process_frame
+
 func check_bridge(id: int):
 	var s = game.state
 	s.muted = true
@@ -120,6 +157,7 @@ func check_bridge(id: int):
 	game.act("home")
 	await capture("plan"+str(id))
 	assert(game.hud.branch_status(id).begins_with("Planned"))
+	await visit_lift(id,"Planned",true)
 	s.brass = s.order_price()
 	game._process(1.0)
 	assert(s.jobs.has(id+3) and s.order==0)
@@ -133,6 +171,7 @@ func check_bridge(id: int):
 	game._process(0.4)
 	assert(s.progress(id+3)==held)
 	assert(game.hud.timer<=0)
+	await visit_lift(id,"Paused",false)
 	await check_map_drag(id,line)
 	visit_part(id,line.origin+Vector3.UP*line.GRIP_Y)
 	var funds: float = s.brass
@@ -140,6 +179,7 @@ func check_bridge(id: int):
 	assert(s.couplings[id-1]==1 and s.brass==funds)
 	game._process(0.5)
 	assert(s.progress(id+3)>held and game.hud.branch_status(id).begins_with("Lifting"))
+	await visit_lift(id,"rpm",true)
 	print("Resumed ",s.REGIONS[id]," at ",held)
 
 func check_sun():
@@ -174,6 +214,7 @@ func check_sun():
 	move(Vector2(82,180))
 	await capture("map-stop")
 	assert(game.hud.stall_warning(s,0)[1].contains("coral hub"))
+	await visit_lift(5,"Stalled",false)
 	button(hub,true)
 	move(gear)
 	await capture("map-stalled")

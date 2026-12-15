@@ -647,7 +647,78 @@ func route_names() -> String:
 	for i in route: names.append(N.NAMES[i])
 	return " → ".join(names)
 
+# The first era's lifts sit south of Northreach. Pick the machinery
+# and its caption from the same projection, even in a parallel build.
+const LIFT_RADIUS := 43.0
+
+func lift_tag(p: Vector2) -> Rect2:
+	# Above the Meridian dial lies the Dawn Gate preview.
+	return Rect2(p.x-93,p.y+48,186,33)
+
+func lift_at(game, p: Vector2) -> int:
+	var s = game.state
+	if detail or s.complete(5): return 0
+	for region in range(1,6):
+		if s.order!=region and not s.jobs.has(region+3): continue
+		var center: Vector2 = game.screen_point(game.region_point(region))
+		if p.distance_to(center)<=LIFT_RADIUS or lift_tag(center).has_point(p): return region
+	return 0
+
+func lift_hint(h, region: int) -> Array:
+	var s = h.game.state
+	var id := region+3
+	var visit: String = "Select "+s.REGIONS[region]
+	if s.order==region:
+		var left := maxi(0,ceili(s.order_price()-s.brass))
+		return ["%s   •   %d brass left to pay" % [s.job_name(id),left],visit+" to inspect the planned lift"]
+	if not s.couplings[region-1]:
+		return [h.job_status(id)+"   •   Paused",visit+", then fit a gear pair to resume"]
+	if s.overloaded():
+		var target: int = s.recovery(region).region
+		if target:
+			var warning: Array = h.stall_warning(s,target)
+			return [warning[0],"Select "+s.REGIONS[target]+"   •   "+warning[1]]
+	var running := "%s   •   %s   •   Load %.1f N·m" % [h.job_status(id),h.rpm_text(s.lift_rpm(id)),s.lift_torque(id)]
+	return [running,visit+" to inspect the drive"]
+
+func draw_lifts(h, hover: int) -> int:
+	var game = h.game
+	var s = game.state
+	var focus := 0
+	for region in range(1,6):
+		var id := region+3
+		var planned: bool = s.order==region
+		if not planned and not s.jobs.has(id): continue
+		var p: Vector2 = game.screen_point(game.region_point(region))
+		var box := lift_tag(p)
+		var status: String = h.rpm_text(s.lift_rpm(id)) if not planned else "Planned"
+		var tint: Color = h.GOLD if planned else h.MINT
+		if not planned and not s.couplings[region-1]:
+			focus = region
+			status = "Paused"
+			tint = h.GOLD
+		elif not planned and s.overloaded():
+			status = "Stalled" if s.speed==0 else "Slowing"
+			tint = h.CORAL
+		if not focus: focus = region
+		var edge: Color = h.WHITE if hover==region else tint
+		h.draw_arc(p,LIFT_RADIUS,0,TAU,64,h.INK,6,true)
+		h.draw_arc(p,LIFT_RADIUS,0,TAU,64,edge,1.5,true)
+		var progress: float = s.progress(id) if s.assembling(id) else 0.0
+		if progress>0: h.draw_arc(p,LIFT_RADIUS,-PI/2,TAU*progress-PI/2,64,tint,4,true)
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL if hover==region else h.INK,edge,13)
+		h.label(box.position.x,box.position.y+22,s.REGIONS[region]+"  ·  "+status,15,tint,false,box.size.x)
+	if hover: return hover
+	if s.overloaded(): return s.recovery(0).region
+	return focus
+
 func inspect_at(game, p: Vector2) -> bool:
+	var region := lift_at(game,p)
+	if region:
+		trace(-1,game.state.north)
+		browsing = false
+		game.fly_to(region)
+		return true
 	var hit := pick(game,p)
 	if hit==Vector2i(-1,-1): return false
 	selected = maxi(hit.x,hit.y)
@@ -810,7 +881,8 @@ func overlay(h):
 	var live: int = s.north_site
 	var open: bool = s.complete(5)
 	var busy: bool = not dormant or (game.flight and game.flight.is_running())
-	var hit := pick(game,h.mouse) if dormant else Vector2i(-1,-1)
+	var lift := lift_at(game,h.mouse) if not busy else 0
+	var hit := pick(game,h.mouse) if dormant and not lift else Vector2i(-1,-1)
 	var hovered := hit.x
 	var cable := hit.y
 	var overview: bool = not busy and not detail and held<0 and not game.controls_open
@@ -892,7 +964,10 @@ func overlay(h):
 		elif lines.size()==1:
 			h.label(578,47,lines[0],16,h.WHITE,false,306)
 			h.draw_rect(Rect2(624,63,214,5),h.EDGE)
-			h.draw_rect(Rect2(624,63,214*s.progress(s.jobs.keys()[0]),5),h.MINT)
+			var bar: Color = h.CORAL if s.overloaded() else h.MINT
+			var job: int = s.jobs.keys()[0]
+			if job>=4 and not s.couplings[job-4]: bar = h.GOLD
+			h.draw_rect(Rect2(624,63,214*s.progress(job),5),bar)
 		else:
 			h.label(578,48,lines[0],15,h.WHITE,false,306)
 			h.label(578,70,lines[1] if lines.size()==2 else "%d other lifts"%(lines.size()-1),15,h.FAINT,false,306)
@@ -999,6 +1074,12 @@ func overlay(h):
 		help = "Release outside a target to cancel"
 	elif open and live<0 and not level and N.ready(s,i):
 		help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   "+N.reward(s,i)
+	if not open and not detail and not busy:
+		var focus := draw_lifts(h,lift)
+		if focus and hovered<0:
+			var info := lift_hint(h,focus)
+			goal = info[0]
+			help = info[1]
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
@@ -1045,7 +1126,7 @@ func overlay(h):
 		var warning := recovery!=N.Shift.NONE
 		h.label(321,731,hint if hint_age>0 and held<0 and not warning else goal,21,h.GOLD,true,710)
 		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or lift or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

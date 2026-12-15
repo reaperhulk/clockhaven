@@ -1413,6 +1413,8 @@ func stall_warning(s, region: int) -> Array:
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
+	if game.north.browsing:
+		title = "%s   •   %s N·m available   •   %s N·m needed" % [status,fmt%available,fmt%need]
 	var action := "Drag Reduction to the hub  [1]"
 	if not region and game.map_reduction(target):
 		var hint := "Drag the coral hub to Reduction" if reduction_visible(target) else "R to find the stalled hub"
@@ -2764,6 +2766,32 @@ func controls_menu():
 			["Esc","Zoom out or leave the map"],
 			["P   /   F3","Show frame times"],
 			["M","Toggle sound"]])
+		if not game.state.complete(5):
+			control_section(670,175,"Find a lift",[
+				["Ring around a lift","Click to visit the drive"],
+				["Bright arc","Construction progress"],
+				["Mint","The motor is connected"],
+				["Gold","Planned or paused"],
+				["Coral","Overloaded or stalled"],
+				["Hover a ring","See load or payment details"]])
+			control_section(155,423,"At the district",[
+				["Drag hub to gears","Fit a gear pair"],
+				["Drag gears to hub","Fit or disconnect a pair"],
+				["Turn the gold rim","Raise the first section"],
+				["1   /   Reduction","More torque at the drum"],
+				["2   /   Overdrive","Faster with a light load"],
+				["X","Shift the main drive"]])
+			control_section(670,423,"Reading the drive",[
+				["rpm","Turns per minute"],
+				["N·m","Torque at the drum"],
+				["Load","Torque used while turning"],
+				["Available","Torque to start from rest"],
+				["Needed","Torque to lift from rest"],
+				["Paused","The clutch is open"]])
+			panel(147,646,986,67,PANEL,EDGE,12)
+			label(147,673,"If the drive stalls, select the marked district and follow the shift advice.",17,WHITE,false,986)
+			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
+			return
 		control_section(670,175,"Restore a beacon",[
 			["Eternal Sun","Unlock Dawn Gate"],
 			["Drag from a hub","Lay a train of gears"],
