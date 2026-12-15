@@ -25,10 +25,12 @@ func local_range(root_node: Node3D) -> Vector2:
 var previous := [0.0,0.0,0.0,0.0]
 var last_angles := []
 var last_steps := []
+var last_contacts := [0,0,0,0]
 
 func check_flanks(city):
 	var angles := [city.handwheel.rotation.y]
 	var steps := []
+	var contacts := []
 	assert(city.flank_wheels.size()==4)
 	for i in 4:
 		var wheel: Node3D = city.flank_wheels[i]
@@ -42,18 +44,62 @@ func check_flanks(city):
 		assert(absf(delta.length()-(count+16)*0.047)<0.0001)
 		var line := atan2(delta.x,delta.z)
 		var contact := (line-driver.rotation.y)*count+(line+PI-wheel.rotation.y)*16
-		assert(absf(wrapf(contact-PI,-PI,PI))<0.0001)
+		var gap := absf(wheel.global_position.y-driver.global_position.y)
+		var edge := 0.075*(wheel.global_basis.y.length()+driver.global_basis.y.length())
+		var reach := (count+2)*0.047*driver.global_basis.x.length()+18*0.047*size
+		var overlaps := reach>=delta.length() and gap<edge-0.000001
+		if overlaps:
+			assert(size>0.99999)
+			assert(absf(wrapf(contact-PI,-PI,PI))<0.0001)
+		contacts.append(last_contacts[i]+1 if overlaps else 0)
 		angles.append(wheel.rotation.y)
 	if last_angles:
 		for j in angles.size(): steps.append(angle_difference(last_angles[j],angles[j]))
 		for i in 4:
 			var ratio := -1.0 if i%2 else -28.0/16
 			var parent := i if i%2 else 0
-			assert(absf(steps[i+1]-ratio*steps[parent])<0.00001)
-			if last_steps:
+			if contacts[i]==0:
+				assert(absf(steps[i+1])<0.00001)
+			if contacts[i]>=2: assert(absf(steps[i+1]-ratio*steps[parent])<0.00001)
+			if contacts[i]>=3:
 				assert(absf(steps[i+1]-last_steps[i+1]-ratio*(steps[parent]-last_steps[parent]))<0.00002)
+	last_contacts = contacts
 	last_angles = angles
 	last_steps = steps
+
+func check_pickup(city):
+	var s = preload("res://kingdom.gd").new()
+	s.brass = 12
+	s.input_angle = 12.345
+	assert(s.buy(0))
+	var span: float = s.jobs[0].angle/s.local_ratio(0)
+	var output := 0.18
+	previous.fill(0.0)
+	last_contacts.fill(0)
+	last_angles = []
+	last_steps = []
+	for i in range(1800,5601):
+		var t := i/10000.0
+		if i>1800: output += s.ratio(s.drive)/10000.0
+		s.jobs[0].left = s.jobs[0].angle*(1-output)
+		s.input_angle = s.jobs[0].wing_origin+t*span
+		city.sample_opening(s,true)
+		city.handwheel.rotation.y = -fmod(s.input_angle/2,TAU)
+		city.turn_flanks(s,s.input_angle,true)
+		check_flanks(city)
+		if i==5000:
+			assert(is_equal_approx(city.flank_finish.travel,1.0))
+			for wheel in city.flank_wheels: assert(absf(wheel.position.y)<0.00001)
+		if i in [3050,4120]:
+			s.shift(not s.drive)
+			var save := ConfigFile.new()
+			save.set_value("town","jobs",s.jobs)
+			var loaded := ConfigFile.new()
+			assert(loaded.parse(save.encode_to_text())==OK)
+			s.jobs = loaded.get_value("town","jobs")
+			city.turn_flanks(s,s.input_angle,true)
+			check_flanks(city)
+	for n in last_contacts: assert(n>900)
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -125,6 +171,7 @@ func run():
 			assert(city.spare.visible)
 			assert(city.spare.global_position.distance_to(city.bench.to_global(Vector3(-1.88,0.2,0)))<0.0001)
 	print("Bench bottom ",low," deck top ",high," gap ",gap)
+	for n in last_contacts: assert(n>50)
 	for size in previous: assert(is_equal_approx(size,1.0))
 	assert(gap>0.01)
 	print("Lowest projected rim ",bottom_px," px")
@@ -132,6 +179,7 @@ func run():
 	assert(not city.bench.visible)
 	assert(peak<22.0)
 	if not path:
+		check_pickup(city)
 		game.free()
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true

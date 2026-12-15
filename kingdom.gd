@@ -1420,6 +1420,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 		return false
 	brass -= cost(i)
 	engage(i,WORK[i])
+	if i==0 and not levels[0]: jobs[i].wing_origin = input_angle
 	if hand_socket(i):
 		if i==0: mill_offsets[levels[0]-1] = seated[0]-output_angle
 		elif i==1 and levels[1]: works_offsets[levels[1]-1] = seated[1]-output_angle
@@ -1501,6 +1502,10 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	north_weights = 0
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	# Older saves recorded the output stroke but not the initial
+	# crank angle. Reconstruct once so a later shift cannot move it.
+	if not levels[0] and jobs.has(0) and not jobs[0].has("wing_origin"):
+		jobs[0].wing_origin = input_angle-progress(0)*jobs[0].angle/local_ratio(0)
 	queued_winds = clampi(queued_winds,0,6)
 	saved_deployments.clear()
 	var starts = cfg.get_value("town","deployments",{})

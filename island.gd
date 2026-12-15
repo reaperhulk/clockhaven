@@ -297,6 +297,7 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		phase = mesh_phase(angle,phase,teeth,next)
 		speed = -speed*teeth/next
 		flank_wheels.append(gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true))
+		flank_drives.append(gears.pop_back())
 		teeth = next
 
 func spire(parent, p, h, r) -> Node3D:
@@ -343,6 +344,10 @@ var winding_rail: Node3D
 var village: Node3D
 var wings: Node3D
 var flank_wheels: Array[Node3D] = []
+var flank_drives := []
+var flank_finish := Finish.new()
+const PICKUP := [0.36,0.46]
+const TOOTH_HEIGHT := 0.15
 var upper: Node3D
 var roof: Node3D
 
@@ -1840,22 +1845,49 @@ func sample_opening(state, first: bool):
 	lift_column.visible = first and span>0.001
 	lift_column.position.y = foot
 	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
-	# The bearings travel with the lift. Expand each pair from its
-	# arbor once the plate is under it, working outwards from the crank.
+	# Lift the journals with the deck. The sliding pinions themselves
+	# are keyed to input travel, independent of output gear changes.
 	var journals := smoothstep(0.17,0.23,state.progress(0)) if first else 1.0
 	wings.visible = deck.visible and journals>0.001
 	wings.scale.y = maxf(0.001,journals)
 	wings.position.y = deck.position.y
-	for j in flank_wheels.size():
-		var start := 0.18 if j%2==0 else 0.32
-		var span_radius := smoothstep(start,start+0.18,state.progress(0)) if first else 1.0
-		flank_wheels[j].visible = span_radius>0.001
-		flank_wheels[j].scale = Vector3.ONE*maxf(0.001,span_radius)
 	sites[0].position = state.PLOTS[0]
 	if first:
 		sites[0].position = deck.transform*state.PLOTS[0]
 		sites[0].scale = Vector3.ONE*0.74*deck.scale.x
 		sites[0].rotation.y = MILL_YAW+deck.rotation.y
+
+# The incoming wheel waits above the rotating teeth at its meshing
+# angle. After first face contact the input carries it down the shaft.
+func turn_flanks(state, input: float, fitting: bool):
+	var stroke := 1.0
+	var span := 0.0
+	var seating := fitting or not flank_finish.originals.is_empty()
+	if fitting:
+		var job: Dictionary = state.jobs[0]
+		span = job.angle/state.local_ratio(0)
+		stroke = (input-job.wing_origin)/span if job.has("wing_origin") else state.progress(0)
+		if flank_finish.originals.is_empty():
+			flank_finish.attach([wings])
+			flank_finish.paints[metal].shader = preload("res://seating.gdshader")
+		flank_finish.sample(clampf(inverse_lerp(PICKUP[0],0.50,stroke),0,1))
+	elif seating:
+		flank_finish.clear()
+	for j in flank_drives.size():
+		var drive: Array = flank_drives[j]
+		var wheel: Node3D = drive[0]
+		var contact: float = PICKUP[j%2]
+		var angle := input
+		if seating:
+			var size := smoothstep(contact-0.17,contact-0.018,stroke)
+			wheel.visible = size>0.001
+			wheel.scale = Vector3.ONE*maxf(0.001,size)
+			if stroke<contact:
+				angle += span*(contact-stroke)
+				wheel.position.y = TOOTH_HEIGHT+0.045*smoothstep(0,0.06,contact-stroke)
+			else:
+				wheel.position.y = TOOTH_HEIGHT*(1-smoothstep(contact,contact+0.04,stroke))
+		wheel.rotation.y = fmod(angle*drive[1]*0.5+drive[2],TAU)
 
 func drive_carriage(state, id: int):
 	# Only the hoist advances when its one-way clutch overruns.
@@ -2115,6 +2147,7 @@ func tick(delta, state, rewind_travel := 0.0):
 	if deploying or not state.jobs.is_empty() or state.order: sample_builds(state,shafts)
 	else: drive_roofs(state)
 	districts.tick(race_angle,state,shafts,turns)
+	turn_flanks(state,input,fitting)
 	for g in gears:
 		var angle: float = input if g[3] else motion
 		if g.size()>4: angle = shafts[g[4]]

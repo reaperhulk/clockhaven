@@ -32,7 +32,12 @@ void fragment() {
 #ifdef RESTORING
 	vec3 sleeping = chalk_finish(NORMAL,base,starting_warmth);
 #else
-	base = mix(vec3(dot(base,vec3(0.299,0.587,0.114))),base,saturation);
+	float tint = saturation;
+#ifdef TIMING_INDEX
+	// The cyan spoke remains a fixed reference during engagement.
+	if (base.g > base.r + 0.25 && base.b > base.r + 0.25) tint = 1.0;
+#endif
+	base = mix(vec3(dot(base,vec3(0.299,0.587,0.114))),base,tint);
 #endif
 	// Fade unresolved tool marks before they shimmer during camera moves.
 	float footprint = length(fwidth(local_point));

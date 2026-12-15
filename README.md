@@ -298,7 +298,7 @@ XDG_DATA_HOME=$(mktemp -d) godot --audio-driver Dummy --script tests/belt.gd -- 
 ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart belt.mp4
 ```
 
-Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` to record the first placement and lift at 24 fps. The headless test also interrupts the camera from a second angle. It checks off-center pickup, cancellation, release, deck clearance, lift contact, foundation alignment and the phase, speed and acceleration of the four side gears.
+Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` to record the first placement and lift at 24 fps. The headless test also interrupts the camera from a second angle. It checks off-center pickup, cancellation, release, deck clearance, lift contact, foundation alignment and the phase, speed and acceleration of the four side gears. A separate sweep checks 3,801 positions with two gear changes and a save round trip at each shift. The pinions wait above the moving teeth until contact. Both sides regain color together from first contact through final seating, with the cyan timing marks visible throughout.
 
 Replay that recording with `godot --headless -s tests/starter_motion.gd -- /tmp/starter`. The checker measures the five cyan marks at full wheel size. Each mark needs 50 readings, a 95th percentile error at or below 2° and a peak at or below 3°. Append `--delay` to simulate a one-frame delay, which should fail. The checker accepts both JPEG captures and numbered PNGs decoded from the video, starting with frame 000 at 1280×800.
 
