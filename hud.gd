@@ -30,6 +30,9 @@ var workshop_area := Rect2()
 var branch_age := INF
 var branch_key := []
 var branch_tip := ""
+var preview_age := INF
+var preview_key := []
+var preview_rows: Array[Vector2] = []
 var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
@@ -60,6 +63,7 @@ func tick(delta):
 	branch_age += delta
 	quote_age += delta
 	workshop_age += delta
+	preview_age += delta
 	mouse = get_global_mouse_position()
 	queue_redraw()
 
@@ -1753,6 +1757,51 @@ func workshop_wait(s, id: int, draw_guide := false) -> String:
 	if waiting: return next+"   •   Unlocks at %d brass" % target
 	return next+"   •   Starts automatically   •   0 to cancel"
 
+func preview_space(area: Rect2) -> bool:
+	var margin := area.grow(8)
+	for rect in controls:
+		if rect.intersects(margin): return false
+	for rect in pins.values():
+		if rect.intersects(margin): return false
+	for i in 2:
+		if margin.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(i))): return false
+	return not game.placing or not margin.grow(game.pickup_radius()).has_point(game.pointer)
+
+func preview_workshop(s):
+	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
+	if not game.placing and (game.dragging or game.panning): return
+	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
+	if not id is int or id not in [0,1] or not s.available(id): return
+	if game.placing: reserve_controls()
+	var area := Rect2(929,107,328,141)
+	if not preview_space(area):
+		area.position.x = 23
+		if not preview_space(area): return
+	var key := [id,s.levels[0],s.levels[1],s.drive,s.seated[id],s.queued_winds,s.motor_torque(),s.brass>=s.cost(id)]
+	if preview_age>=0.1 or key!=preview_key:
+		preview_rows = s.workshop_preview(id)
+		preview_age = 0
+		preview_key = key
+	if preview_rows.is_empty(): return
+	workshop_area = area
+	var x := area.position.x
+	panel(x,107,328,141,INK,EDGE,16)
+	label(x+15,133,"%s %d  ·  %d brass" % [s.NAMES[id],s.levels[id]+1,s.cost(id)],17,GOLD,true)
+	if not game.placing: label(x+223,133,"Shift  [X]",14,MINT,false,94)
+	label(x+15,158,"Drive",14,FAINT)
+	label(x+79,158,"Max N·m",14,FAINT,false,74)
+	label(x+153,158,"Funds in",14,FAINT,false,80)
+	label(x+233,158,"Finish in",14,FAINT,false,82)
+	draw_line(Vector2(x+13,167),Vector2(x+315,167),EDGE,1)
+	for j in 2:
+		var y := 193+j*30
+		var row := preview_rows[j]
+		label(x+15,y,"Speed" if j else "Torque",15,GOLD if j==int(s.drive) else WHITE)
+		label(x+79,y,"%.1f" % s.shaft_capacity(bool(j)),15,WHITE,false,74)
+		label(x+153,y,"Now" if row.x==0 else (duration_text(row.x) if is_finite(row.x) else "Stall"),15,WHITE,false,80)
+		var best := row.y+1.0<=preview_rows[1-j].y
+		label(x+233,y,duration_text(row.y) if is_finite(row.y) else "Stall",15,(MINT if best else WHITE) if is_finite(row.y) else CORAL,false,82)
+
 # Hide the comparison when the player pans a target under it.
 func workshop_forecast(s, id: int):
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
@@ -1927,6 +1976,7 @@ func world():
 					anchor.y = game.Districts.location(i).y+0.74 + s.projects[i-1]*0.77
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0)
+			preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()
 			if game.offer_driver():
@@ -1939,6 +1989,8 @@ func world():
 					draw_polyline(path,GOLD,2,true)
 				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
 					ring(pickup,game.pickup_core(),MINT)
+		elif not game.region and game.placing:
+			preview_workshop(s)
 		elif game.region and not connecting and not s.complete(game.region):
 			stroke = paddle_path() if game.paddle_ready() else tow_path()
 			fittings(s,times,stroke)

@@ -1362,14 +1362,28 @@ func workshop_times(id: int, clicks := 1) -> Array[Vector2]:
 			# existing queue and the unfinished part of the first stroke.
 			trial.queued_winds += clicks
 		if action==2: trial.shift(not drive)
-		var payment := 0.0
-		if workshop_order==id:
-			var pending := StageQuote.new()
-			trial._integrate(28800.0,WATCH_FUNDING,pending)
-			payment = pending.seconds
-		var lift := StageQuote.new()
-		if is_finite(payment): trial._integrate(28800.0,id,lift)
-		rows.append(Vector2(payment,payment+lift.seconds))
+		rows.append(trial.workshop_elapsed(id))
+	return rows
+
+# Consume a private simulation fork through both stops.
+func workshop_elapsed(id: int) -> Vector2:
+	var payment := 0.0
+	if workshop_order==id:
+		var pending := StageQuote.new()
+		_integrate(28800.0,WATCH_FUNDING,pending)
+		payment = pending.seconds
+	var lift := StageQuote.new()
+	if is_finite(payment): _integrate(28800.0,id,lift)
+	return Vector2(payment,payment+lift.seconds)
+
+func workshop_preview(id: int) -> Array[Vector2]:
+	var rows: Array[Vector2] = []
+	if id<0 or id>=4 or not levels[0] or planned_job()>=0 or not jobs.is_empty() or not available(id): return rows
+	for fast in [false,true]:
+		var trial = simulation_copy()
+		trial.shift(fast)
+		if not trial.buy(id,true) and not trial.plan_workshop(id): return []
+		rows.append(trial.workshop_elapsed(id))
 	return rows
 
 # Keep every quote visible, but reserve prompts for gains large enough

@@ -25,6 +25,41 @@ func rewards():
 
 # Play the opening in both orders. Compare the idle pins with settled
 # production after payment and construction, without another wind.
+func check_previews():
+	var count := 0
+	var worst := 0.0
+	for levels in [[1,0,0,0],[2,0,0,0],[2,1,0,0]]:
+		for id in 2:
+			var s := State.new()
+			s.levels = levels.duplicate()
+			if not s.available(id): continue
+			for drive in [false,true]:
+				s.shift(drive)
+				for charge in [0.0,0.5,State.CAPACITY]:
+					s.reserve = charge
+					for paid in [false,true]:
+						s.brass = s.cost(id) if paid else 0
+						var rows := s.workshop_preview(id)
+						assert(s.drive==drive and s.reserve==charge and s.levels==levels)
+						assert(s.jobs.is_empty() and s.planned_job()<0 and s.brass==(s.cost(id) if paid else 0))
+						for gear in 2:
+							var actual = s.simulation_copy()
+							actual.shift(bool(gear))
+							if paid: assert(actual.buy(id,true))
+							else: assert(actual.plan_workshop(id))
+							var funded := 0.0
+							var elapsed := 0.0
+							while elapsed<90 and actual.levels[id]==levels[id]:
+								actual.advance(0.02)
+								elapsed += 0.02
+								if actual.planned_job()>=0: funded = elapsed
+							assert(actual.levels[id]>levels[id])
+							var error := maxf(absf(rows[gear].x-funded),absf(rows[gear].y-elapsed))
+							assert(error<0.05,"%s %s %s %s" % [levels,rows[gear],funded,elapsed])
+							worst = maxf(worst,error)
+							count += 1
+	print("PASS: workshop previews | %d purchases | worst error %.4f s" % [count,worst])
+
 func sunwheel_routes():
 	var times := {}
 	for first in [0,1]:
@@ -198,6 +233,7 @@ func run():
 	game.set_process(false)
 	rewards()
 	check_shaft_rewards()
+	check_previews()
 	sunwheel_routes()
 	workshop_payback()
 	windmill_choice()

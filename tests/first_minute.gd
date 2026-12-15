@@ -78,6 +78,9 @@ func place(id: int):
 		move(p)
 		await record(p,true)
 	assert(game.mount_at(end)==id)
+	if id==1 and OS.get_environment("CAPTURE_DIR"):
+		await capture("06-drop")
+		assert(game.hud.workshop_area.has_area() and not game.hud.workshop_area.has_point(end))
 	button(end,false)
 	if recording: await approach(Vector2(194,612))
 	assert(game.state.jobs.has(id) or game.state.planned_job()==id)
@@ -137,6 +140,12 @@ func run():
 	await wait_for_level(0,2)
 	game._process(0.1)
 	await capture("06-choice")
+	if OS.get_environment("CAPTURE_DIR"):
+		game.hud.mouse = game.hud.pins[0].get_center()
+		await capture("06-hover")
+		assert(game.hud.workshop_area.has_area())
+		for rect in game.hud.pins.values(): assert(not game.hud.workshop_area.intersects(rect))
+		game.hud.mouse = Vector2.ZERO
 	await place(1)
 	await wait_for_level(1,1)
 	await capture("07-brassworks")
