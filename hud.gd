@@ -1235,6 +1235,23 @@ func tool_name(s, region: int) -> String:
 	if region==1: return "Blue crown" if s.projects[0]==1 else "Windmill collar"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
+func roof_button():
+	var back: bool = game.roof_focused
+	if not back and game.roof_subject()<0: return
+	# Keep the same screen position if the forecast has to yield to
+	# a district pin. Try another slot only if the button itself overlaps.
+	var blockers := controls.duplicate()
+	blockers.append_array(pins.values())
+	if workshop_area.has_area(): blockers.append(workshop_area)
+	for y in [248,107,300]:
+		var area := Rect2(23,y,176,42)
+		var margin := area.grow(6)
+		if blockers.any(func(rect): return rect.intersects(margin)): continue
+		panel(23,y,176,42,PANEL,EDGE,12,"focus_roof")
+		label(23,y+27,"Previous view  [F]" if back else "Focus roof  [F]",16,MINT,false,176)
+		workshop_area = workshop_area.merge(area) if workshop_area.has_area() else area
+		break
+
 # Hide the comparison when the player pans a target under it.
 func workshop_forecast(s, id: int):
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
@@ -1392,6 +1409,7 @@ func world():
 					pin(anchor,job_status(i+3) if s.jobs.has(i+3) else (s.REGIONS[i]+"  ·  Planned" if s.order==i else s.REGIONS[i]),"visit"+str(i),true,
 						game.screen_point(game.region_point(i)),1700/game.zoom if s.complete(i) else 0.0,false,i if s.jobs.has(i+3) else 0)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
+			roof_button()
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,maxf(23,495/game.zoom)+sin(game.island.time*4)*2,MINT)
@@ -1962,8 +1980,8 @@ func controls_menu():
 	control_section(155,175,"Camera",[
 		["Drag empty space","Orbit around the pivot"],
 		["Shift + click","Set the pivot on a part"],
-		["Shift + drag","Pan the view"],
-		["Right-drag","Pan with a mouse"],
+		["Shift + drag","Pan, or use right-drag"],
+		["F","Focus roof / previous view"],
 		["Scroll or pinch","Zoom at the pointer"],
 		["R   /   Overview","Return to the whole city"]])
 	control_section(670,175,"Wind and build",[

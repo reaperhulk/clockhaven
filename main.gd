@@ -215,6 +215,7 @@ var pitch := 0.68
 var view_sine := sin(pitch)
 var flight: Tween
 var map_origin := {}
+var roof_focused := false
 var returning_from_map := false
 var district_framed := false
 const OVERVIEW_PULL := 0.85
@@ -1427,7 +1428,10 @@ func follow_opening():
 func remember_view():
 	# Reopening mid-return must not replace the pivot with a point in transit.
 	if returning_from_map: return
-	map_origin = {"focus":focus,"zoom":zoom,"pitch":pitch,"yaw":yaw,
+	map_origin = current_view()
+
+func current_view() -> Dictionary:
+	return {"focus":focus,"zoom":zoom,"pitch":pitch,"yaw":yaw,
 		"region":region,"framed":district_framed,"auto":automatic,
 		"inspecting":inspecting,"ledger":ledger}
 
@@ -1451,7 +1455,36 @@ func resume_view():
 		update_camera()
 	)
 
+# Prefer the same plan the workshop forecast names. Hold the pivot
+# still once the trip ends so an advancing lift cannot turn the cursor.
+func roof_subject() -> int:
+	if region or ledger or inspecting or north.browsing or tour_time>=0: return -1
+	var id: int = state.workshop_order
+	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
+	return id if id in [0,1] and state.levels[id]>0 else -1
+
+func focus_roof():
+	if dragging or panning or winding or placing or connected_drag or seating>=0 or turning_rim or hauling: return
+	if region or ledger or inspecting or (flight and flight.is_running()): return
+	if roof_focused:
+		resume_view()
+		return
+	var id := roof_subject()
+	if id<0: return
+	remember_view()
+	stop_flight()
+	roof_focused = true
+	var target := socket_face(id)
+	if id==1:
+		var pair: Array = island.works_pairs[state.levels[id]-1]
+		target += (pair[1].global_position-pair[0].global_position)*0.5
+	flight = create_tween()
+	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	visit_district(target,4.4,1.05,island.sites[id].rotation.y)
+	flight.tween_callback(update_camera)
+
 func stop_flight():
+	roof_focused = false
 	returning_from_map = false
 	orbit_hint = 0
 	pivot_time = 0
@@ -2154,6 +2187,9 @@ func act(action, hand_fitted := false):
 			state.muted = not state.muted
 			for sound in sounds: sound.stop()
 			play_sound(LATCH)
+		"focus_roof":
+			focus_roof()
+			return
 		"inspect":
 			if inspecting:
 				act("home")
@@ -2289,6 +2325,7 @@ func _input(event):
 			KEY_ESCAPE: act("no" if hud.confirm else "home")
 			KEY_T: act("tour")
 			KEY_G: act("inspect")
+			KEY_F: act("focus_roof")
 			KEY_R: act("home")
 			KEY_TAB: act("ledger")
 			KEY_MINUS, KEY_KP_SUBTRACT: change_zoom(1.2)

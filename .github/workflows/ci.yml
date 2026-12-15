@@ -191,6 +191,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Dawn Gate assist" godot --headless --script tests/dawn_assist.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/zoom.gd
           python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
+          xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop roof focus" godot --audio-driver Dummy --script tests/roof_view.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/choices" xvfb-run -a python3 tools/check_godot.py --expect "PASS: clutch pickup" godot --audio-driver Dummy --script tests/choices.gd
