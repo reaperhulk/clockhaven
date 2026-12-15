@@ -7,9 +7,12 @@ const District = preload("res://archipelago.gd")
 var origin: Vector3
 var end: Vector3
 var found := false
+var offset: Vector3
 
 func pick(root: Node3D, camera: Camera3D, point: Vector2) -> Vector3:
+	found = false
 	origin = camera.project_ray_origin(point)
+	offset = camera.global_basis.x*(camera.size/800.0*0.01)
 	end = origin+camera.project_ray_normal(point)*camera.far
 	visit(root)
 	return end if found else camera.project_position(point,32)
@@ -55,6 +58,12 @@ func probe(mesh: Mesh, pose: Transform3D, part: MeshInstance3D = null):
 		surface = mesh.generate_triangle_mesh()
 	if not surface: return
 	var hit := surface.intersect_segment(a,b)
-	if hit:
-		end = pose*hit.position
+	# A ray exactly on a shared triangle edge can miss both faces.
+	# Probe a hundredth of a pixel beside it, only up to the nearest
+	# hit so a deeper surface can never replace the visible one.
+	var step := inverse.basis*offset
+	var limit: Vector3 = hit.position if hit else b
+	var adjacent := surface.intersect_segment(a+step,limit+step)
+	if adjacent or hit:
+		end = pose*(adjacent.position-step if adjacent else hit.position)
 		found = true

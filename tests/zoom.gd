@@ -53,7 +53,7 @@ func cycles(point: Vector2):
 
 	# Clamp the camera size first, then use the applied change for the anchor.
 	game.change_zoom(0.001,point)
-	assert(is_equal_approx(game.zoom,3.2))
+	assert(is_equal_approx(game.zoom,1.45))
 	check_anchor(world,point)
 	game.change_zoom(999,point)
 	assert(is_equal_approx(game.zoom,32))
@@ -214,6 +214,47 @@ func check_map_return():
 	assert(not game.returning_from_map and not game.flight.is_running())
 	assert(game.camera.transform.is_equal_approx(interrupted))
 
+func check_closeup():
+	var press = game.island.press
+	game.stop_flight()
+	game.focus = press.frame.to_global(Vector3(0,1.1,0.25))
+	game.yaw = game.island.sites[1].rotation.y
+	game.pitch = 0.33
+	game.zoom = 4.85
+	game.update_camera()
+	var pin: Vector3 = press.crank.to_global(Vector3(0,-press.THROW,0.406))
+	var point: Vector2 = game.screen_point(pin)
+	click(point,true)
+	click(point,false)
+	assert(game.focus.distance_to(pin)<0.001)
+	var center: Vector2 = game.screen_point(pin)
+	for i in 18:
+		if i%2:
+			var gesture := InputEventMagnifyGesture.new()
+			gesture.position = center
+			gesture.factor = 1.16
+			game._input(gesture)
+		else:
+			var wheel := InputEventMouseButton.new()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+			wheel.pressed = true
+			wheel.position = center
+			game._input(wheel)
+		check_anchor(pin,center)
+	assert(is_equal_approx(game.zoom,1.45))
+	key(KEY_RIGHT)
+	check_anchor(pin,center)
+	assert(game.state.complete(5) and not game.hud.sun_guide(game.state))
+	var folder := OS.get_environment("CLOSEUP_DIR")
+	if folder:
+		DirAccess.make_dir_recursive_absolute(folder)
+		game.pivot_time = 0
+		game.hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(folder.path_join("close.png"))==OK)
+	key(KEY_R)
+	assert(game.automatic and game.zoom==game.overview())
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -233,6 +274,7 @@ func run():
 	game.act("home")
 	cycles(Vector2(947,317))
 	check_pivot()
+	await check_closeup()
 	for region in range(1,6):
 		game.fly_to(region)
 		game.flight.custom_step(7)

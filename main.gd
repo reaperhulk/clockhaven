@@ -2079,6 +2079,9 @@ func pan(delta: Vector2):
 	pivot_time = 0.7
 	shift_focus(delta)
 
+# Frame a workshop drive between the two HUD bars at full magnification.
+const CLOSE_ZOOM := 1.45
+
 func change_zoom(factor: float, point := Vector2(-1,-1)):
 	if zoom>=32 and factor>1 and not ledger and not inspecting:
 		north.enter(self)
@@ -2087,7 +2090,7 @@ func change_zoom(factor: float, point := Vector2(-1,-1)):
 	var old := zoom
 	# An interrupted map return can still be above the normal zoom limit.
 	# A small inward pinch should not jump all the way to that limit.
-	zoom = clampf(zoom*factor,3.2,maxf(old,32.0))
+	zoom = clampf(zoom*factor,CLOSE_ZOOM,maxf(old,32.0))
 	# Match the projection on both halves of a wheel or pinch gesture.
 	# Buttons keep the current focus. Overview explicitly recentres.
 	if point.x >= 0 and zoom != old:

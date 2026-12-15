@@ -57,7 +57,7 @@ On Linux x86-64, unzip and run `./Clockhaven.x86_64`. To play from source, impor
 - Press **T** or select **Tour** for a close-up of the gear train and the rising city. The tour reflects your current restorations. Production continues during the flyover. Click or press any key to return.
 - Open **Controls** or press **?** or **F1** for the camera, building and transmission controls. Press **Esc** to close the guide. Production continues while you read.
 - Select **Focus roof [F]** during a planned or powered Gearmill or Brassworks upgrade for a closer view of the active gears. Press **F** again to return to your previous view. Finish your stroke before switching views. Panning, orbiting or zooming takes manual control and cancels the return shortcut.
-- **Shift + click** a part to center the camera on that point. Drag empty space to orbit around the mint circle. Hold **Shift** over the city to preview the current pivot and switch to a crosshair. **Shift + drag** or **right-drag** to pan, even over a gear. Scroll or pinch to zoom around the pointer. The zoom buttons and **+ / −** keep the current focus. Press **R** to return to the overview.
+- **Shift + click** a part to center the camera on that point. Drag empty space to orbit around the mint circle. Hold **Shift** over the city to preview the current pivot and switch to a crosshair. **Shift + drag** or **right-drag** to pan, even over a gear. Scroll or pinch to zoom around the pointer. For a close look at the Brassworks, Shift + click its turquoise crank pin near the bottom of the stroke, then zoom in over the pin. The zoom buttons and **+ / −** keep the current focus. Press **R** to return to the overview.
 - **Display → Shadows** offers Off, Auto, 4K and 8K. Auto fades out the 2048-pixel shadow map in the overview. The two higher resolutions retain shadows across the whole kingdom and cost more GPU time and memory.
 - Open **Display** for window sizes from 960×600 to 3200×2000 or press **F11** for fullscreen. Sizes that exceed the available desktop are disabled. The world renders at the window’s pixel resolution with Retina support. The interface scales with the window. Choose **Edge smoothing** to request Off, 2× or 4× MSAA. The default is 4×. Drivers may use the same sample count for 2× and 4×. Smoothing applies to the 3D world and leaves text at native resolution. Both settings are saved in `user://display.cfg`.
 - Construction draws power until the winch completes its required turns. Wind the crank or press **Space** to help. You can run several sites together. Each adds load and slows the others. The building starts earning when it locks into place.
@@ -301,7 +301,7 @@ The mill test follows four mill upgrades and four Brassworks gear pairs from han
 
 Run `CAPTURE_DIR=/tmp/press-drive godot --audio-driver Dummy -s tests/press.gd -- --miter` to capture a seven-second orbit from the shaft to the anvil at 30 fps.
 
-For an optical and sound check, record the front press at 1280×800. These commands exercise two shifts, an overload and a restart. The Python check follows the pin and measures the impact sounds against the crank angle.
+For an optical and sound check, record the front press at 1280×800. These commands exercise two shifts, an overload and a restart. The Python check follows the pin, checks that the bronze anvil and gold die remain visible, and measures the impact sounds against the crank angle. The headless test checks the line of sight to both faces on each frame using the same picking code as Shift + click.
 
 ```sh
 capture=$(mktemp -d)

@@ -50,7 +50,7 @@ func run():
 	if folder:
 		DirAccess.make_dir_recursive_absolute(folder)
 		trace = FileAccess.open(folder.path_join("press.csv"),FileAccess.WRITE)
-		trace.store_line("frame,x,y,impact")
+		trace.store_line("frame,x,y,impact,anvil_x,anvil_y,die_x,die_y")
 	var orbit := "--miter" in OS.get_cmdline_user_args()
 	if orbit: assert(folder and DisplayServer.get_name()!="headless")
 	var record := "--record" in OS.get_cmdline_user_args()
@@ -83,15 +83,15 @@ func run():
 		if i==260: assert(s.uncouple(1))
 		if i==336: game.act("shift")
 		var view := smoothstep(0,98,i)*(1-smoothstep(344,419,i))
-		game.focus = press.frame.to_global(Vector3(0,1.83-0.82*view,0.23))
-		game.pitch = 0.43-0.28*view
-		game.zoom = 4.85-3.04*view
+		game.focus = press.frame.to_global(Vector3(0,1.83-0.75*view,0.23))
+		game.pitch = 0.43-0.10*view
+		game.zoom = lerpf(4.85,game.CLOSE_ZOOM,view)
 		game.yaw = -0.96+0.93*smoothstep(0,400,i)
 		if orbit:
 			var pan := smoothstep(48,155,i)
 			game.focus = (press.riser.global_position-Vector3.UP*0.15).lerp(press.frame.to_global(Vector3(0,1.10,0.26)),pan)
-			game.pitch = lerpf(0.32,0.13,pan)
-			game.zoom = lerpf(1.22,1.45,pan)
+			game.pitch = lerpf(0.32,0.33,pan)
+			game.zoom = game.CLOSE_ZOOM
 			game.yaw = press.frame.get_parent().rotation.y+lerpf(1.30,0.02,pan)
 		game.update_camera()
 		var before: float = s.output_angle
@@ -110,10 +110,20 @@ func run():
 		if s.speed==0:
 			assert(s.overloaded())
 			still += 1
+		var expected := Vector3(0.18*sin(s.output_angle),1.21-0.18*cos(s.output_angle),0.406)
+		# The foreground belt can hide just the anvil. Check both faces
+		# along the player's actual Shift-click ray, including at impact.
+		var bed: Vector3 = press.frame.to_global(Vector3(0,press.BED-0.03,0.40))
+		var die: Vector3 = press.frame.to_global(Vector3(0,expected.y-press.DIE+0.0375,0.386))
+		if not orbit:
+			for face in [bed,die]:
+				var hit := preload("res://orbit_pick.gd").new().pick(game.island,game.camera,game.screen_point(face))
+				assert(hit.distance_to(face)<0.001,"Press occluded at frame %d, hit %s, expected %s"%[i,hit,face])
 		if trace:
-			var expected := Vector3(0.18*sin(s.output_angle),1.21-0.18*cos(s.output_angle),0.406)
 			var point: Vector2 = game.screen_point(press.frame.to_global(expected))
-			trace.store_line("%d,%.4f,%.4f,%d"%[i,point.x,point.y,int(crossing)])
+			var anvil: Vector2 = game.screen_point(bed)
+			var tool: Vector2 = game.screen_point(die)
+			trace.store_line("%d,%.4f,%.4f,%d,%.4f,%.4f,%.4f,%.4f"%[i,point.x,point.y,int(crossing),anvil.x,anvil.y,tool.x,tool.y])
 		if orbit and i<210:
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_jpg(folder.path_join("%03d.jpg"%i),0.98)==OK)

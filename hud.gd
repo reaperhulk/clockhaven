@@ -436,7 +436,9 @@ func sun_guide(s) -> bool:
 	if game.panning or game.dragging or (game.flight and game.flight.is_running()): return false
 	var center: Vector2 = game.sun_point()
 	var radius := sun_radius()+5
-	if not Rect2(0,105,1280,599).grow(-radius).has_point(center) or not is_same(target(center),"sun"): return false
+	var area := Rect2(0,105,1280,599)
+	if radius*2>=area.size.y: return false
+	if not area.grow(-radius).has_point(center) or not is_same(target(center),"sun"): return false
 	var hit = target(mouse)
 	var hover := is_same(hit,"sun")
 	if not hover and s.North.resume_site(s)<0: return false
