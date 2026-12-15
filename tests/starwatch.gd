@@ -7,6 +7,7 @@ var frame := 0
 var peak := 0.0
 var tool: Node3D
 var tip: Vector3
+var cursor
 
 func mark() -> Vector2:
 	return game.screen_point(tool.to_global(tip))
@@ -61,6 +62,83 @@ func check_funding(s):
 	paid.advance(0.1)
 	assert(paid.shafts[1]>start)
 
+func check_footing_payment(path: PackedVector2Array):
+	var original = game.state
+	var trial = original.simulation_copy()
+	game.state = trial
+	button(path[0].round(),true)
+	assert(game.turning_rim==2)
+	for i in range(1,21):
+		game._process(DT)
+		move(path[i].round())
+	assert(trial.progress(5)>0.40 and trial.progress(5)<0.45)
+	trial.brass = trial.order_price()-0.1
+	game._process(DT)
+	assert(not game.turning_rim and trial.jobs.has(5) and trial.couplings[1]==1)
+	var angle: float = trial.shafts[1]
+	move(path[-1])
+	button(path[-1],false)
+	assert(trial.shafts[1]==angle)
+	game.state = original
+	game.hud.timer = 0
+	game._process(DT)
+
+func footing():
+	var s = game.state
+	var deck: Node3D = game.island.districts.lifts[2][1][0].get_node("Footing")
+	assert(s.footing_stage(2) and s.next_tool_price(2)==2650)
+	s.brass = s.FOOTING_PRICE-1
+	assert(not game.rim_ready() and s.turn_rim(2,1)==0)
+	await sample()
+	assert(game.rim_ready() and game.hud.message=="Outer rim ready")
+	assert(not game.dial_ready() and s.turn_dial(1,2)==0)
+	var path: PackedVector2Array = game.hud.footing_arc()
+	assert(path.size()==49)
+	check_footing_payment(path)
+	var a := path[0]
+	assert(game.hud.target(a)=="rim")
+	button(a,true)
+	assert(game.turning_rim==2 and not game.turning_dial)
+	var initial: float = s.shafts[1]
+	var fork: float = s.turns[1][0]
+	var p := a
+	for i in range(1,path.size()):
+		p = path[i]
+		var before: float = s.brass
+		move(p)
+		if cursor: cursor.show_at(p,true)
+		assert(s.brass==before)
+		await sample()
+		var travel: float = s.shafts[1]-initial
+		assert(absf(travel-i*3.08/48)<0.0001)
+		assert(absf(s.turns[1][0]-fork-travel/s.gearing(1))<0.0001)
+		assert(not (tool.visible and deck.visible))
+		if i<48:
+			var remaining: PackedVector2Array = game.hud.footing_arc()
+			assert(remaining.size()==49 and remaining[0].distance_to(p)<0.01)
+			assert(remaining[-1].distance_to(path[-1])<0.01)
+		if i==20:
+			var copy = s.simulation_copy()
+			copy.cancel_order()
+			assert(copy.turn_rim(2,1)==0 and copy.stage(2,2))
+			assert(copy.progress(5)==s.progress(5) and copy.turn_rim(2,TAU)>0)
+			copy.brass = copy.order_price()
+			copy.advance(DT)
+			assert(copy.phase_index(5)==1 and copy.couplings[1]==2)
+	button(p,false)
+	if cursor: cursor.hide()
+	assert(not game.turning_rim and not game.rim_ready() and is_equal_approx(s.progress(5),0.5))
+	assert(s.phase_index(5)==1)
+	for fast in [false,true]:
+		var trial = s.simulation_copy()
+		trial.shift(fast)
+		for slot in [1,2]:
+			var paid = trial.stage_trial(2,slot)
+			assert(is_equal_approx(trial.hoist_speed(2,slot),paid.hoist_speed(2,slot)))
+			assert((trial.hoist_speed(2,slot)==0)==(fast and slot==2))
+	assert(not tool.visible and deck.visible and is_equal_approx(deck.scale.x,1))
+	for i in 12: await sample()
+
 func stroke(step: int):
 	var s = game.state
 	var map = game.island.districts
@@ -97,7 +175,9 @@ func stroke(step: int):
 	for i in 85:
 		var initial: float = s.shafts[1]-start
 		angle += -0.045 if i>=12 and i<17 else 0.045
-		move(game.dial_mark(angle-initial*ratio))
+		var at: Vector2 = game.dial_mark(angle-initial*ratio)
+		move(at)
+		if cursor: cursor.show_at(at,true)
 		if not game.dial_ready(): break
 		await sample()
 		var travel: float = s.shafts[1]-start
@@ -110,13 +190,17 @@ func stroke(step: int):
 			assert(copy.turn_dial(1,2)==0 and copy.stage(2,2))
 			assert(copy.progress(5)==s.progress(5) and copy.dial_remaining(2)==s.dial_remaining(2))
 	button(goal,false)
+	if cursor: cursor.hide()
 	assert(s.order==2 and is_equal_approx(s.progress(5),s.tooling_stop(2)))
 	for i in 12: await sample()
 	assert(goal.distance_to(mark())<0.01 and s.turn_dial(1,2)==0)
+	if step==1: await footing()
+	var stop: float = s.progress(5)
 	s.brass = s.order_price()-0.1
 	game._process(DT)
 	assert(s.jobs.has(5) and s.couplings[1]==1 and not game.dial_ready())
-	assert(s.progress(5)>=s.tooling_stop(2) and s.progress(5)<s.tooling_stop(2)+0.005)
+	assert(s.progress(5)>=stop and s.progress(5)<stop+0.005)
+	if step==1: assert(s.phase_index(5)==1 and game.rim_ready())
 	game._process(100)
 	settle()
 	assert(s.projects[1]==step+1)
@@ -126,7 +210,10 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
-	if film: DirAccess.make_dir_recursive_absolute(film)
+	if film:
+		DirAccess.make_dir_recursive_absolute(film)
+		cursor = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(cursor)
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,0]

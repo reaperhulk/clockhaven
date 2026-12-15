@@ -202,7 +202,11 @@ func can_take_over(region: int) -> bool:
 # Count work already done under power against the current stroke.
 func hand_remaining(region: int, allow_takeover := false) -> float:
 	if region<1 or region>projects.size(): return 0
-	if order==region: return maxf(0,hand_stop(region)-prepared[region-1])
+	if order==region:
+		var stop := hand_stop(region)
+		if footing_stage(region) and brass>=FOOTING_PRICE:
+			stop *= LIFTS[1][1][2]/HAND_LIMIT
+		return maxf(0,stop-prepared[region-1])
 	if not jobs.has(region+3): return 0
 	if couplings[region-1] and not (allow_takeover and can_take_over(region)): return 0
 	var job: Dictionary = jobs[region+3]
@@ -262,10 +266,18 @@ static func drum_step(node: int) -> float:
 func socket_drive(region: int) -> bool:
 	return region in [1,2] and projects[region-1]==0 and (order==region or jobs.has(region+3))
 
-# Once the row's worth of brass is on hand, the center key can
+# With just over half the price saved, the center key can
 # back-drive the lantern tops. Leave room to retract before the pier
 # starts at 38%. No deposit is deducted or refunded on a canceled plan.
 const FINIAL_STOP := 0.36
+const KEY_PRICE := roundi(PROJECT_COSTS[1][1]*0.55/50)*50
+const FOOTING_PRICE := roundi(PROJECT_COSTS[1][1]*0.80/50)*50
+
+# The center key must seat before the outer rim can lower it into the
+# shutter and spread the deck. The paid dome stroke has its own pawl.
+func footing_stage(region: int) -> bool:
+	return region==2 and order==2 and projects[1]==1 and prepared[1]>0 and progress(5)>=FINIAL_STOP-1e-8
+
 # Meridian holds the dial here until the paid stroke can take over.
 const ZODIAC_SEAT := 0.35
 const INLAY_START := 0.63
@@ -285,8 +297,8 @@ func tooling_price(region: int) -> int:
 	if region==3 and projects[2]==2: return PROJECT_COSTS[2][2]*2/3
 	if region==3 and projects[2]==3:
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
-	if region!=2 or projects[1] not in [1,2]: return 0
-	return PROJECT_COSTS[1][projects[1]-1]
+	if region==2 and projects[1]==1: return KEY_PRICE
+	return roundi(PROJECT_COSTS[1][2]*0.78/50)*50 if region==2 and projects[1]==2 else 0
 
 # Both roof trains expose the 12-tooth input after the foundation seats.
 # The smaller stroke uses the same saved drum travel as the 36-tooth rim.
@@ -301,6 +313,7 @@ func sail_shaft_stage(region: int) -> bool:
 	return region==1 and order==1 and projects[0]==2 and phase_index(4)==1
 
 func pinion_price(region: int) -> int:
+	if region==2: return roundi(PROJECT_COSTS[1][2]*0.48/50)*50
 	if sail_shaft_stage(region): return (PROJECT_COSTS[0][1]+PROJECT_COSTS[0][2])/2
 	return PROJECT_COSTS[region-1][0]
 
@@ -314,6 +327,7 @@ func pinion_stage(region := 2) -> bool:
 	return prepared[region-1]<hand_stop(region)*pinion_stop(region)/HAND_LIMIT-1e-7
 
 func next_tool_price(region: int) -> int:
+	if footing_stage(region): return FOOTING_PRICE
 	return pinion_price(region) if pinion_stage(region) else tooling_price(region)
 
 func inlay_stage(region: int) -> bool:
@@ -477,6 +491,7 @@ func axle_remaining() -> float:
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func tool_ready(region: int) -> bool:
+	if footing_stage(region): return hand_remaining(region)>1e-7
 	return pinion_remaining(region)>1e-7 or (region==1 and pier_remaining()>1e-7) or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
 
 func slide_axle(target: float) -> float:
@@ -760,6 +775,8 @@ func changing_load(id: int) -> bool:
 
 func phase_index(id: int) -> int:
 	# Hand seating can reach the second cam before payment.
+	if id==5 and projects[1]==1 and not jobs.has(5) and prepared[1]>0:
+		return int(progress(5)>=LIFTS[1][1][2]-1e-10)
 	if id==7 and projects[3]==3 and not jobs.has(7) and prepared[3]>0:
 		return int(progress(7)>=TOW_START-1e-10)
 	if id in [4,6] and projects[id-4]==2 and not jobs.has(id) and prepared[id-4]>0:

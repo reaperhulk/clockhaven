@@ -689,7 +689,7 @@ func paddle_path() -> PackedVector2Array:
 	if best.size()<5 or best[0].distance_to(best[-1])<28: best.clear()
 	return best
 
-func paddle_guide(path: PackedVector2Array):
+func arc_guide(path: PackedVector2Array):
 	var end := path[-1]
 	var tangent := (end-path[-2]).normalized()
 	var crossbar := tangent.orthogonal()*7
@@ -699,7 +699,35 @@ func paddle_guide(path: PackedVector2Array):
 	draw_circle(path[0],5,MINT,true,-1,true)
 	draw_colored_polygon(PackedVector2Array([end+tangent*9,end-tangent*6+crossbar,end-tangent*6-crossbar]),MINT)
 
+# The footing takes just under half a revolution. Keep the end of the
+# guide fixed and advance the pickup by the delivered shaft angle.
+func footing_arc() -> PackedVector2Array:
+	var s = game.state
+	var center: Vector2 = game.rim_center()
+	var radius: float = game.rim_radius()+10
+	var source: Vector2 = game.screen_point(game.island.districts.lines[2].origin)
+	var side := PI if source.x>center.x else 0.0
+	var span: float = s.hand_stop(2)/s.HAND_LIMIT*(s.LIFTS[1][1][2]-s.FINIAL_STOP)
+	var left: float = s.hand_remaining(2)
+	var path := PackedVector2Array()
+	var panel := torque_panel().grow(10)
+	for i in 49:
+		var angle := side+span*0.5-left*(1.0-i/48.0)
+		var p := center+Vector2(cos(angle),sin(angle)*game.view_sine)*radius
+		# At close zoom the full sweep may no longer fit. Fall back
+		# to the short direction arrow in that case.
+		if not Rect2(15,120,1250,565).has_point(p) or panel.has_point(p): return PackedVector2Array()
+		path.append(p)
+	if target(path[0])!="rim": return PackedVector2Array()
+	return path
+
 func rim_guide():
+	if game.state.footing_stage(game.region):
+		var path := footing_arc()
+		if not path.is_empty():
+			arc_guide(path)
+			draw_arc(path[-1],10,0,TAU,32,GOLD,2,true)
+			return
 	var center: Vector2 = game.rim_center()
 	var radius: float = game.rim_radius()
 	var arc := PackedVector2Array()
@@ -716,6 +744,8 @@ func rim_guide():
 	var s = game.state
 	var id: int = game.region+3
 	var fraction: float = (s.progress(id)-s.hand_start(game.region))/s.HAND_LIMIT if s.assembling(id) else 0.0
+	if s.footing_stage(game.region):
+		fraction = inverse_lerp(s.FINIAL_STOP,s.LIFTS[1][1][2],s.progress(id))
 	var angle := side-0.5+1.08*clampf(fraction,0,1)
 	var marker := center+Vector2(cos(angle),sin(angle)*game.view_sine)*(radius+14)
 	draw_circle(marker,6,INK,true,-1,true)
@@ -990,7 +1020,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var teach := first_pair(s)
 	draw_polyline(hub,MINT if teach else GOLD,3 if teach else 2,true)
 	if game.sail_ready() and not game.connected_drag: sail_guide()
-	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle and not stroke.is_empty(): paddle_guide(stroke)
+	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle and not stroke.is_empty(): arc_guide(stroke)
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -1478,6 +1508,7 @@ func tool_name(s, region: int) -> String:
 	if s.socket_drive(region): return "Center gear"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
+	if s.footing_stage(region): return "Outer rim"
 	if s.sail_shaft_stage(region): return "Sail shaft"
 	if s.pinion_stage(region): return "Copper gear"
 	if region==1: return "Blue crown" if s.projects[0]==1 else "Windmill collar"
@@ -1965,12 +1996,17 @@ func world():
 				draw_rect(Rect2(437,769,390,3),EDGE)
 				draw_rect(Rect2(437,769,390*minf(1.0,s.brass/price),3),GOLD)
 				var threshold: int = s.next_tool_price(game.region)
-				if threshold and (s.pinion_stage(game.region) or work<roundi(100*s.tooling_stop(game.region))):
+				var footing: bool = s.footing_stage(game.region)
+				var tool_stop: float = s.LIFTS[1][1][2] if footing else s.tooling_stop(game.region)
+				if threshold and (s.pinion_stage(game.region) or work<roundi(100*tool_stop)):
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
 						var part := tool_name(s,game.region)
 						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
+				if footing:
+					if game.rim_ready(): help = "Turn outer rim clockwise to 50%   •   Raise the footing"
+					elif work>=50: help = "Footing seated   •   Turn the rim again when funded"
 				if game.region==4 and work>=roundi(100*s.tooling_stop(4)):
 					help = "Rail seated   •   Motor starts when funded   •   [0] Cancel"
 				if s.socket_drive(game.region) and work>=roundi(100*s.SOCKET_SEAT):

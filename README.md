@@ -120,7 +120,9 @@ Two striped shafts carry power across the bridge. Each spiral runs once around t
 
 On Sunwheel’s Terraces and Starwatch’s Lantern Row, turn the outer rim to 25%. At 140 brass for Terraces or 1,728 for Lantern Row, turn the brass center gear clockwise to raise the first buildings to 40%. When the full price is paid, continue the same turn to 50%. Its blue mark follows the pointer. The three copper pinions turn in the opposite direction. Release to restore the previous clutch setting, or keep turning until the 50% stop. The motor can also finish the lift on its own.
 
-For the Observatory and Orrery, fit the rim to 25% and watch the mint notch on the brass bar. At 2,160 brass, turn the Observatory’s center key clockwise to raise the lantern tops to 36%. The key sinks into the shutter as the motor takes over. On the Orrery, the same balance unlocks the small copper gear on the front of the tower. Follow the mint arrow counterclockwise to 36%. At 3,290 brass you can turn the teal roof to 50%. These grips cost no extra brass. If the project reaches its full price while you’re still dragging, release to engage the motor.
+For the Observatory and Orrery, fit the rim to 25% and watch the mint notch on the brass bar. At 1,800 brass, turn the Observatory’s center key clockwise to raise the lantern tops to 36%. At 2,650 brass, follow the outer rim clockwise to the gold ring. The key retracts before the footing opens to 50%. If you zoom in too far to see the full arc, follow the short arrow. At 3,290 brass, the motor takes over. Grab the rim again to help lift the dome.
+
+On the Orrery, 1,950 brass unlocks the small copper gear on the front of the tower. Follow the mint arrow counterclockwise to 36%. At 3,150 brass you can turn the teal roof to 50%. These grips cost no extra brass. If the project reaches its full price while you’re still dragging, release to engage the motor.
 
 Once the Observatory is complete, the camera widens to show the clock and the roof together unless you have moved the camera yourself. When the Orrery’s roof is ready, turn the teal roof clockwise between 25% and 50%. The gold ring marks the stop. A third of a revolution on the roof drives a full turn of the Starwatch shaft. The clock’s minute hand follows the roof at the same speed, and the hour hand takes twelve times as long. A 12-tooth pinion on the minute shaft drives the blue 36-tooth wheel at six o’clock. Its second pinion has 12 teeth and drives the gold 48-tooth hour wheel in front. Between 55% and 75%, pull the blue globe upward to raise the rings. Release to reconnect the motor. Opening the Starwatch clutch pauses both the dial gears and hands until you turn the shaft by hand or reconnect it. The last pair you fit sets the clock’s running speed when the Orrery is complete.
 
@@ -410,7 +412,7 @@ Run `SAIL_GRIP_FILM=/tmp/sail-grip godot --audio-driver Dummy -s tests/sail_grip
 
 Run `PIER_FILM=/tmp/pier godot --audio-driver Dummy -s tests/pier.gd` to record the Sunwheel tower pull at 30 fps. The replay tracks the rendered crown, shaft and selected gear pair through a reverse motion and powered return.
 
-Run `STARWATCH_FILM=/tmp/starwatch godot --audio-driver Dummy -s tests/starwatch.gd` to record both early grips at 30 fps. The test also checks the key through 501 poses and holds both tools across payment.
+Run `STARWATCH_FILM=/tmp/starwatch godot --audio-driver Dummy -s tests/starwatch.gd` to record the early Starwatch grips at 30 fps. The test checks 501 key poses, tracks the moving rim guide, verifies all four gear combinations at the footing and checks payment during a pull.
 
 Run `LANTERN_FILM=/tmp/lantern godot --audio-driver Dummy -s tests/lantern.gd` to capture a Starwatch stroke at 30 fps, followed by stills of the finished row and the Observatory. The test tracks the inlay over 216 views, checks all three pinion phases and verifies the ratchet and clutch.
 

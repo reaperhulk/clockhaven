@@ -802,7 +802,7 @@ func advance_rim(p: Vector2, delta: float):
 	# A powered winch limits the whole frame, even across regrips.
 	# Excess input slips away and cannot move a stationary handle.
 	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,4]))
-	if turning_pinion or governed or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
+	if turning_pinion or governed or state.footing_stage(region) or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
 		# The mast and both rails share the same reduced dock shaft.
@@ -829,7 +829,13 @@ func advance_rim(p: Vector2, delta: float):
 		# subpixel gap. Seat it before waiting for another event.
 		var left: float = state.dial_remaining(region)*state.dial_ratio(region)
 		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region)
-	else: moved_by = state.turn_rim(region,delta,rim_takeover)
+	else:
+		if state.footing_stage(region):
+			var left: float = state.hand_remaining(region)
+			# Two rounded cursor positions can miss the stop by a pixel.
+			var tolerance := minf(0.02,1.5/maxf(1,rim_radius()*view_sine))
+			if delta>0 and absf(left-delta)<tolerance: delta = left
+		moved_by = state.turn_rim(region,delta,rim_takeover)
 	if moved_by>0:
 		if turning_dial: rim_angle = dial_vector(p).angle()
 		hud.timer = 0
@@ -840,7 +846,7 @@ func advance_rim(p: Vector2, delta: float):
 			play_sound(LATCH)
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
-		if not ready and (priming or pulling_sail or (turning_dial and (indexed_drive() or region==4))):
+		if not ready and (priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or region==4))):
 			moved = true
 			abort_drag()
 			save()
@@ -2226,7 +2232,7 @@ func _process(delta):
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.next_tool_price(region)
-	if region in [1,2] and unlock>0 and state.brass>=unlock: unlock = state.tooling_price(region)
+	if unlock>0 and state.brass>=unlock and state.pinion_stage(region): unlock = state.tooling_price(region)
 	var approaching: bool = unlock>0 and state.brass<unlock
 	var motor_time: float = delta
 	if island.taps_pending():
@@ -2257,6 +2263,10 @@ func _process(delta):
 	if funded:
 		before.append(planned)
 		if turning_dial and planned==turning_rim+3 and not dial_ready(): abort_drag()
+		# The paid dome stroke needs a fresh grip, even if payment
+		# happened while the player was still raising the footing.
+		if planned==5 and turning_rim==2 and not turning_dial and state.projects[1]==1:
+			abort_drag()
 		if carrying and state.can_push_roof(planned):
 			var center := screen_point(socket_face(planned))
 			grip_roof(planned,center+wheel_sample*Vector2(1,view_sine))

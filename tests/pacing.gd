@@ -57,6 +57,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var roof := 0.0
 		var ring_target := 0.0
 		var first_tool := -1.0
+		var second_tool := -1.0
+		var pinion_used := false
 		while s.jobs.has(id) or s.planned_job()==id:
 			assert(now<2000)
 			if funded<0 and s.jobs.has(id): funded = now
@@ -132,6 +134,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					continuing = true
 				elif id==6 and s.paddle_remaining()>0.0001 and now>=reaction:
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
+					if s.order==3 and s.projects[2]==3 and s.journals_seated() and second_tool<0: second_tool = now-placed
 					var travel := s.pull_paddle(1.66*DT)
 					hand += travel/s.PADDLE_RATIO
 					pull += travel
@@ -143,6 +146,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					continuing = true
 				elif id in [4,5,8] and s.pinion_remaining(region)>0.0001 and now>=reaction:
 					if s.order==region and first_tool<0: first_tool = now-placed
+					pinion_used = true
 					hand += s.turn_pinion(2*DT,region)
 					active = true
 					continuing = true
@@ -150,6 +154,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					# Turn the collar, roof or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
+					if id==5 and s.order==2 and s.projects[1]==2 and pinion_used and second_tool<0: second_tool = now-placed
 					var rate := 2.0 if s.socket_drive(region) else 1.0
 					if region==4: rate = 3.0*s.dial_ratio(region)
 					var ratio := s.dial_ratio(region)
@@ -157,6 +162,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					active = true
 					continuing = true
 				elif id>=4 and s.hand_remaining(region,true)>0.0001 and now>=reaction:
+					if s.footing_stage(region) and second_tool<0: second_tool = now-placed
 					hand += s.turn_rim(region,DT*2,true)
 					active = true
 					continuing = true
@@ -188,6 +194,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				if active:
 					rested = maxf(rested,now-last)
 					last = now
+			var footing := s.footing_stage(region) and s.hand_remaining(region)>0.0001
 			var dial_before := s.dial_remaining(region)+s.pinion_remaining(region)
 			var paddle_before := s.paddle_remaining()
 			var gate := s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()
@@ -207,6 +214,9 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			now += DT
 			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
+			# Allow a fresh grip when either the footing or the paid dome opens.
+			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):
+				reaction = now+1
 			if (not follower and s.follower_ready()) or (not bearing and s.bearing_ready(id)) or (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)+s.pinion_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		rested = maxf(rested,now-last)
@@ -214,7 +224,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes])
+		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool])
 	assert(s.complete(5))
 	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 
@@ -231,7 +241,7 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Wind every 6s","Workshop advice","Small gains"]:

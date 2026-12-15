@@ -37,11 +37,11 @@ func run():
 	roof = dock.find_child("Dome",true,false)
 	sphere = dock.find_child("StarGlobe",true,false)
 	handle = game.Districts.DOME_GRIP
-	s.brass = 2159
+	s.brass = 1949
 	assert(s.stage(2,1) and s.turn_rim(2,8)==6.5)
 	game._process(0)
 	assert(not game.early_pinion() and s.turn_pinion(1)==0)
-	s.brass = 2160
+	s.brass = 1950
 	assert(game.early_pinion() and not game.dial_ready() and s.turn_dial(1)==0)
 	var p := copper()
 	for i in 10: await sample(p,false)
@@ -63,7 +63,7 @@ func run():
 			copy.cancel_order()
 			assert(copy.turn_pinion(1)==0 and copy.stage(2,2))
 			assert(copy.progress(5)==s.progress(5))
-			copy.brass = 3290
+			copy.brass = 3150
 			assert(copy.turn_pinion(1)==0 and copy.turn_dial(1)>0)
 	button(p,false)
 	assert(peak<0.01 and first.distance_to(p)>12)
@@ -71,7 +71,7 @@ func run():
 	for i in 10: await sample(p,false)
 	# Cut only the saving intervals. Sample drivetrain motion throughout.
 	for i in 300:
-		if s.brass>=3290: break
+		if s.brass>=3150: break
 		game._process(0.1)
 	assert(game.dial_ready())
 	target = game.dial_mark(s.dial_remaining()/3)

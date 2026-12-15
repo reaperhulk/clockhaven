@@ -15,19 +15,19 @@ version = re.search(r'^config/version="([\d.]+)"', config, re.M).group(1)
 # one route. Other jobs also support early tools without a gap target.
 quay = ("Sky docks", "Mooring masts", "Silk balloons", "Trade fleet")
 tracked = quay + (
-    "Terraces", "Roof spires", "Lantern row", "Floodgates", "Lift towers", "Tidal wheel",
+    "Terraces", "Roof spires", "Lantern row", "Observatory", "Orrery", "Floodgates", "Lift towers", "Tidal wheel",
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
 early_tools = set(tracked) | {
     "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
     "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
-    "Windmill", "Observatory", "Orrery",
+    "Windmill",
 }
 runs = {}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
     next(reader)
-    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes in reader:
+    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes, second in reader:
         key = "|".join([route, policy, str(int(float(delay))), gears])
         stages = runs.setdefault(key, [])
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
@@ -35,6 +35,10 @@ with (folder / "pacing.csv").open() as stream:
         if tool != -1:
             assert policy != "Automatic" and job in early_tools
             assert 0 <= tool < wait and travel > 0
+        second = float(second)
+        if second != -1:
+            assert job in {"Observatory", "Orrery", "Power coupling"}
+            assert 0 <= tool < second < wait
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
         assert start >= (stages[-1][4] if stages else 6)
@@ -48,7 +52,7 @@ with (folder / "pacing.csv").open() as stream:
             assert changes == 0 and clicks == actions
             assert not clicks or policy == "Wind every 6s"
         stages.append([html.escape(job), start, wait, lift, end, travel, gap,
-                       int(shifted), roof, tool, clicks, actions, changes])
+                       int(shifted), roof, tool, clicks, actions, changes, second])
 
 assert len(runs) == 324
 for key, stages in runs.items():
@@ -73,7 +77,6 @@ def check_gaps(job, limit):
             assert gap <= cap, (key, job, gap, cap)
 
 
-check_gaps("Observatory", 15)
 for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
                for row in stages if row[0] == job]
@@ -81,7 +84,14 @@ for job in tracked:
     assert len(samples) == 54 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job == "Zodiac dial":
+    if job in {"Observatory", "Orrery", "Power coupling"}:
+        repeated = sum(row[13] >= 0 for row in samples)
+        assert repeated > 0
+        print(f"{job} | {repeated} second grips in {len(samples)} runs")
+    if job == "Observatory":
+        check_gaps(job, 9)
+        assert median(row[6] for row in samples) <= 8
+    elif job == "Zodiac dial":
         assert max(row[6] for row in samples) <= 11
     elif job == "Power coupling":
         assert median(row[6] for row in samples) <= 10

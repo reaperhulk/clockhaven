@@ -140,21 +140,21 @@ godot --headless --script tests/pacing.gd
 python3 tools/pacing.py
 ```
 
-The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill, Brassworks or Skyport upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:06.25 through the Eternal Sun.
+The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill, Brassworks or Skyport upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 13:37.25 through the Eternal Sun on the direct route with Reduction held.
 
-The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 54 matched pairs, the upgrade changes Windmill completion by between 3.5 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 34–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
+The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 54 matched pairs, the upgrade changes Windmill completion by between 3.5 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 34.25–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
 
-The lower-torque route exposes longer pauses. In hand-assisted runs with no extra winding, the longest stretches without input reach 10.5 seconds on Skyport 1, 10.5 on Power coupling and 15 on the Observatory. The last stretch on the Observatory comes between the lantern tops and the powered rim. Across the 54 hand-assisted runs the new roof stroke reduces mean Observatory time from 41.36 to 37.61 seconds. Splitting the coupling stroke across two savings milestones reduced the median longest pause from 13.75 to 10 seconds. Of 54 matched hand-assisted runs, 45 improved and nine were unchanged. The direct route with two-second placements still reached the Eternal Sun at 13:31.5 in Reduction.
+After adding the Observatory footing stroke, 51 of 54 hand-assisted runs had a shorter maximum pause on that lift. The other three runs were unchanged. The median longest pause fell from 13.75 to 7.25 seconds and the worst from 15 to 8.75. The next lift starts with less brass. Adjusting the Orrery grips kept its longest pause within one second of the previous results on every route. On the direct route the gap increased from 10.25 to 11 seconds.
 
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-**Workshop advice** and **Small gains** both prioritize hand fitting and powered assists. When free, they queue up to six clicks or shift the main gear if the forecast saves at least one second or 0.15 seconds respectively. Both recover from a predicted stall whenever possible. They keep the main gear between workshops and return to Torque when entering a district. Counts exclude the six startup clicks. Across 54 matched pairs, raising the cutoff reduced median winding sessions from 20 to nine, clicks from 50 to 30 and main shifts from six to two. The Eternal Sun lit 2.5–11.5 seconds later, with a median delay of five seconds.
+**Workshop advice** and **Small gains** both prioritize hand fitting and powered assists. When free, they queue up to six clicks or shift the main gear if the forecast saves at least one second or 0.15 seconds respectively. Both recover from a predicted stall whenever possible. They keep the main gear between workshops and return to Torque when entering a district. Counts exclude the six startup clicks. Across 54 matched pairs, raising the cutoff reduced median winding sessions from 19.5 to nine, clicks from 49 to 30 and main shifts from six to two. The Eternal Sun lit 3–11.5 seconds later, with a median delay of five seconds.
 
 Each of the 108 scenarios runs three times. **Hold Reduction** never shifts the local gear. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 
-With Reduction held, the direct route takes 16:48.25 on motor power, 13:31.5 with hand fitting and roof assists and 12:43.75 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:48.25 on motor power, 13:31 with hand fitting and roof assists and 12:43.25 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -163,12 +163,12 @@ With Reduction held, the direct route takes 16:48.25 on motor power, 13:31.5 wit
 | Skyport 2 | 24.25 | 8.25 |
 | Skyport 3 | 25.5 | 8.5 |
 | Lantern row | 36.0 | 11.0 |
-| Observatory | 57.0 | 13.75 |
-| Orrery | 53.75 | 10.25 |
-| Great Bell 1 | 35.5 | 13.5 |
+| Observatory | 57.0 | 7.25 |
+| Orrery | 53.75 | 11.0 |
+| Great Bell 1 | 35.5 | 13.75 |
 | Floodgates | 39.25 | 10.25 |
 | Lift towers | 41.25 | 13.25 |
-| Tidal wheel | 56.0 | 9.0 |
+| Tidal wheel | 56.0 | 9.25 |
 | Power coupling | 51.25 | 10.0 |
 | Sky docks | 20.5 | 6.25 |
 | Mooring masts | 22.0 | 6.5 |
@@ -192,9 +192,9 @@ Once the Windmill reaches 25% and the balance reaches 340 brass, the collar can 
 
 On Lantern Row the 32-tooth socket back-drives the drum at 1:1 from 25% to 50% after funding. This cuts the direct route’s longest pause on that lift from 28.5 to 14.5 seconds. The lift finishes two seconds sooner but leaves less brass for the Observatory. Its funding takes 1.5 seconds longer, leaving a net saving of half a second.
 
-After seating the rim at 25%, the player can reuse the Lantern Row tools at 2,160 brass. The Observatory key and the Orrery’s copper gear both drive the drum 1:1 to 36%. The first strokes start 12.5 and 11.75 seconds into saving respectively. At 3,290 brass, the Orrery’s roof gives three turns of the shaft per turn of the roof up to 50%. Both grips share a 4.2 rad/s shaft limit and a 0.14 radian frame limit.
+After seating the Observatory rim at 25%, turn the center key at 1,800 brass to raise the lantern tops to 36%. At 2,650 brass the outer rim can lower the key and raise the footing to 50%. On the first run this takes 3.08 radians of shaft travel. The gold ring stays fixed as the guide shortens. The load display switches to the dome as soon as the footing seats. Payment during a pull releases the rim and starts the motor. The powered stroke to 75% needs a fresh grip.
 
-After payment the player can lift the globe from 55% to 75%. The simulation raises it at 17.5 percentage points per second. With both new grips the longest Orrery gap falls from 21.5 to 10.25 seconds. Arriving at the Bell earlier stretches its gap by one second.
+At the Orrery, turn the copper gear at 1,950 brass to reach 36%. At 3,150 brass the roof gives three turns of the shaft per turn of the roof up to 50%. Both grips share a 4.2 rad/s shaft limit and a 0.14 radian frame limit. After payment the player can lift the globe from 55% to 75%. The simulation raises it at 17.5 percentage points per second.
 
 Once the crown is seated at 16% and the player has saved half the Bell price, the outside ring can raise the base to 40%. This costs no extra brass. Each radian of ring travel drives the spindle one radian. After funding only the lead over motor travel counts. At two radians per second, the direct route starts this stroke 5.25 seconds after planning, reducing the Bell gap to 13.5 seconds. Floodgates now has a 17-second gap. The longest remaining gap is 21.25 seconds at the Eternal Sun.
 
