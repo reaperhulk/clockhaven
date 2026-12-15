@@ -97,8 +97,13 @@ func check_plans():
 				assert(s.stage(region,1))
 				s.brass = s.order_price()*(0.97 if charged else 0.4)
 				s.turn_rim(region,1.5 if charged else 30.0)
+				s.cancel_order()
+				var preview = s.compare_drop(region)
+				assert(not s.order and not s.ordered_slot and s.jobs.is_empty())
+				assert(s.stage(region,1))
 				var before := var_to_bytes([s.order,s.brass,s.speed,s.drive,s.reserve,s.prepared,s.jobs,s.shafts])
 				var options := s.compare_plan()
+				assert(preview.funding==options.funding and preview.times==options.times)
 				assert(before==var_to_bytes([s.order,s.brass,s.speed,s.drive,s.reserve,s.prepared,s.jobs,s.shafts]))
 				for main in 2:
 					for i in 2:
@@ -106,6 +111,9 @@ func check_plans():
 						live.shift(not s.drive if main else s.drive)
 						assert(live.stage(region,i+1))
 						var path = options.paths[main][i]
+						var proposed = preview.paths[main][i]
+						assert(proposed.finish==path.finish and proposed.stop_percent==path.stop_percent)
+						assert(proposed.start_torque==path.start_torque and proposed.minted==path.minted)
 						var wait: float = options.funding[main]
 						live.advance(wait-0.001)
 						assert(live.order==region)

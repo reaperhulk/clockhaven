@@ -178,7 +178,12 @@ func check_plan():
 	settle()
 	var line = game.island.districts.lines[5]
 	var hud = game.hud
+	var preview: Vector2 = hud.lift_times(s,5)
+	var tip: String = hud.tradeoff(1)
+	assert(tip.begins_with("Wait ") and tip.contains("Lift "))
+	assert(ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
 	drag(line.origin,line.ports[0])
+	assert(hud.lift_times(s,5)==preview)
 	assert(s.order==5 and s.ordered_slot==1)
 	hud.lift_times(s,5)
 	var potential: float = hud.rim_gain

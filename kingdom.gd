@@ -1208,7 +1208,7 @@ func winds_to_finish(region: int, slot: int) -> int:
 # Both local gear pairs wait on the same disconnected fork. Advance
 # each main gear to payment once, then split there. In particular the
 # spring can run out or another load can finish before the motor engages.
-func compare_plan() -> Comparison:
+func compare_plan(preview := false) -> Comparison:
 	assert(order>0)
 	var result := Comparison.new()
 	for shift_main in 2:
@@ -1231,7 +1231,7 @@ func compare_plan() -> Comparison:
 				result.next_stall[i] = is_finite(path.seconds) and not is_finite(path.finish)
 		# While saving, the hand drives an isolated fork. The motor
 		# reaches payment in the same state with or without that work.
-		if not shift_main and is_finite(wait.seconds):
+		if not shift_main and not preview and is_finite(wait.seconds):
 			var held: bool = paid.prepared[order-1]>0
 			var current: float = result.paths[0][ordered_slot-1].finish
 			if held: paid.prepared[order-1] = 0.0
@@ -1242,6 +1242,18 @@ func compare_plan() -> Comparison:
 			var unassisted := other if held else current
 			if is_finite(assisted): result.rim_gain = maxf(0,unassisted-assisted)
 	return result
+
+func waiting_for_brass(region: int) -> bool:
+	return region==order or (not jobs.has(region+3) and brass<PROJECT_COSTS[region-1][projects[region-1]])
+
+# A drop before payment replaces any other plan. Preview that exact
+# handoff, including the spring and live loads when the brass arrives.
+func compare_drop(region: int) -> Comparison:
+	if order==region: return compare_plan()
+	if waiting_for_brass(region):
+		var trial = simulation_copy()
+		if trial.stage(region,1): return trial.compare_plan(true)
+	return compare_pairs(region)
 
 func compare_pairs(region: int) -> Comparison:
 	var result := Comparison.new()
