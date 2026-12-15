@@ -110,7 +110,56 @@ func paid_lift(gallery: String):
 	game._process(0.4)
 	drag(line.ports[0],line.origin)
 	assert(s.progress(4)>s.HAND_LIMIT and s.turn_rim(1,TAU)==0)
+	await check_hidden_hub(line,gallery)
 	game.free()
+
+func check_hidden_hub(line, gallery: String):
+	var s = game.state
+	for hz in [30,60,144]:
+		var attached: bool = s.couplings[0]!=0
+		var hidden := Vector2(640,750)
+		game.pan(hidden-game.screen_point(line.origin))
+		var grip: Vector2 = game.screen_point(line.ports[0])
+		print("Hidden hub grip ",grip," at ",hz)
+		assert(not game.hud.hub_in_view() and game.pivot_area(grip))
+		button(grip,true)
+		assert(game.connected_drag==1 and game.releasing==attached)
+		var focus: Vector3 = game.focus
+		move(grip+Vector2(1,1))
+		game._process(0.02)
+		assert(game.focus==focus)
+		var arrow: Vector2 = game.pair_target(hidden)
+		move(arrow)
+		if gallery and hz==60:
+			game.hud.queue_redraw()
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(gallery.path_join("bridge-arrow.png"))==OK)
+		var previous := Vector2.ZERO
+		for frame in hz/2:
+			game._process(1.0/hz)
+			assert(game.pair_shift.distance_to(previous)<640.0/hz)
+			previous = game.pair_shift
+			assert(game.connected_drag==1 and game.releasing==attached)
+			assert(game.screen_point(line.ports[0]).distance_to(grip+game.pair_shift)<0.01)
+		var hub: Vector2 = game.screen_point(line.origin)
+		assert(game.hud.hub_in_view() and hub.distance_to(arrow)<0.01)
+		assert((s.couplings[0]!=0)==attached)
+		var cash: float = s.brass
+		button(arrow,false)
+		assert(s.couplings[0]==(0 if attached else 1))
+		assert(game.pair_shift==Vector2.ZERO and game.pair_pan==Vector2.ZERO)
+		assert(s.brass==cash)
+	# Cancelling in mid-pan leaves the new framing and the coupling intact.
+	game.pan(Vector2(640,750)-game.screen_point(line.origin))
+	button(game.screen_point(line.ports[0]),true)
+	move(Vector2(640,686))
+	game._process(0.1)
+	assert(game.pair_progress>0 and game.pair_progress<1)
+	var pivot: Vector3 = game.focus
+	button(Vector2(830,480),false)
+	game._process(0.3)
+	assert(game.focus==pivot and s.couplings[0]==1 and not game.connected_drag)
 
 func check_bridge_plates(line, slot: int, shaft: float, motor := 0):
 	for j in 2:

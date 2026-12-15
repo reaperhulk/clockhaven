@@ -228,6 +228,9 @@ var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var releasing := false
 var spare_pair := 0
+var pair_pan := Vector2.ZERO
+var pair_progress := 0.0
+var pair_shift := Vector2.ZERO
 var pointer := Vector2.ZERO
 var holding_knob := false
 var placing := false
@@ -1174,6 +1177,9 @@ func abort_drag():
 	pulling_paddle = false
 	pulling_sail = false
 	releasing = false
+	pair_pan = Vector2.ZERO
+	pair_progress = 0.0
+	pair_shift = Vector2.ZERO
 	spare_pair = 0
 	connected_drag = 0
 	placing = false
@@ -1684,11 +1690,39 @@ func camera_motion(point: Vector2):
 		pitch = clampf(pitch+delta.y*0.004,0.28,1.4)
 		update_camera()
 
+# The marker and the final drop share a point, including at the corners.
+func pair_target(hub: Vector2) -> Vector2:
+	var inset := clampf(350/zoom+10,38,120)
+	return hub.clamp(Vector2(inset,106+inset),Vector2(1280-inset,704-inset))
+
+# A pair can still be picked up when the bridge hub is under a HUD bar.
+# Nudge only after a deliberate pull toward that edge. Keep the grip
+# tethered to its casting as the camera moves under the pointer.
+func follow_pair(delta: float):
+	var hub := screen_point(island.districts.lines[region].origin)
+	if pair_progress>=1.0: return
+	if pair_pan==Vector2.ZERO:
+		if hud.hub_in_view(): return
+		if (pointer-start).dot(start.direction_to(hub))<12: return
+		var edge := pointer-pointer.clamp(Vector2(55,166),Vector2(1225,644))
+		var target := pair_target(hub)
+		if pointer.distance_to(target)>32 and edge.dot(start.direction_to(hub))<=0: return
+		pair_pan = target-hub
+		district_framed = false
+	var duration := maxf(0.28,pair_pan.length()/780.0)
+	pair_progress = minf(1.0,pair_progress+delta/duration)
+	var shift := pair_pan*smoothstep(0,1,pair_progress)
+	shift_focus(shift-pair_shift)
+	pair_shift = shift
+
+func shift_focus(delta: Vector2):
+	focus -= (camera.basis.x*delta.x-camera.basis.y*delta.y)*zoom/800.0
+	update_camera()
+
 func pan(delta: Vector2):
 	stop_flight()
-	focus -= (camera.basis.x*delta.x-camera.basis.y*delta.y)*zoom/800.0
 	pivot_time = 0.7
-	update_camera()
+	shift_focus(delta)
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
 	if zoom>=32 and factor>1 and not ledger and not inspecting:
@@ -1949,10 +1983,11 @@ func _process(delta):
 		play_sound(FINISH)
 		hud.notify("Northreach   •   Lift complete   [K]")
 		save()
+	if connected_drag and region and (releasing or spare_pair): follow_pair(delta)
 	if connected_drag and spare_pair:
 		var line = island.districts.lines[connected_drag]
 		var hub := screen_point(line.origin)
-		var span := maxf(start.distance_to(hub),1.0)
+		var span := maxf((start+pair_shift).distance_to(hub),1.0)
 		line.approach(spare_pair,1.0-pointer.distance_to(hub)/span)
 	if placing and not state.starting():
 		var site := mount_at(pointer)

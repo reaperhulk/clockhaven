@@ -1,4 +1,4 @@
-# Clockhaven 0.13.42 playtest
+# Clockhaven 0.13.43 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -97,6 +97,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 **Plan a lift.** Fit Reduction on an unfunded district project and turn the rim to 25%. Compare **Power in** with the finish times on the gears. Try the other pair and press **X**. Which combination finishes first? Can you tell whether either pair will stall before you spend the brass?
 
 **Inspect the bridge clutch.** Zoom in from the side. Look at the spokes on the larger wheel and the bearing under the smaller one. Do the hubs stay seated when you swap ratios? Return to Overview while a district is lifting, then zoom back toward the same gear pair. Does the moving wheel stay in phase through the camera change? Does its neighbor stay still?
+
+**Refit from a close-up.** Zoom in until the hub slips below the status bar. Pick up a gear pair and drag toward the gold arrow. Does the camera move far enough? Try releasing over empty space, then on the hub.
 
 **Reconnect from the overview.** Open the clutch at Sunwheel, then press **R**. Drag the gold hub over both gear pairs and release over empty sky. Did the lift stay paused? Now reconnect without leaving the overview. Could you tell which pair would finish sooner? Did you ever move the camera when you meant to drag a gear?
 

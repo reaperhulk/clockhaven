@@ -782,7 +782,7 @@ func fittings(s, times: Vector2):
 	var candidate: int = game.spare_pair if game.spare_pair else (game.port_at(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
 		# The idle pressure plate follows the pull. Torque transfers on release.
-		var start: Vector2 = game.start if game.releasing or game.spare_pair else source
+		var start: Vector2 = game.start+game.pair_shift if game.releasing or game.spare_pair else source
 		var end: Vector2 = game.pointer
 		if game.releasing or game.spare_pair:
 			var docked: bool = end.distance_to(source)<maxf(32,445/game.zoom)
@@ -1180,6 +1180,14 @@ func notice_area() -> Rect2:
 func hand_percent(id: int) -> int:
 	var s = game.state
 	return floori(100*s.SEAT_LIMIT*s.seated[id]/s.seat_limit(id)+0.000001)
+
+func pair_in_view() -> bool:
+	var line = game.island.districts.lines[game.region]
+	var panel_rect := torque_panel()
+	for port in line.ports:
+		var p: Vector2 = game.screen_point(port)
+		if Rect2(8,106,1264,598).has_point(p) and not panel_rect.has_point(p): return true
+	return false
 
 func hub_in_view() -> bool:
 	var origin: Vector3 = game.island.districts.lines[game.region].origin
@@ -1614,6 +1622,7 @@ func world():
 		# A close-up of the rim can put the hub under the status bar.
 		if not game.connected_drag and s.order!=game.region and not (game.flight and game.flight.is_running()) and not hub_in_view():
 			help = "Zoom out or right-drag to bring the bridge hub into view"
+			if pair_in_view(): help = "Drag a gear pair toward the edge to reveal the hub"
 			if game.rim_ready(): help = "Turn the rim to %d%%   •   Zoom out to reach the hub" % stop
 		if s.can_take_over(game.region) and game.rim_ready() and not game.connected_drag:
 			if s.couplings[k]:
@@ -1788,9 +1797,13 @@ func world():
 		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 		var docked: bool = game.pointer.distance_to(hub)<maxf(32,445/game.zoom)
 		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
+		var fitted: int = s.ordered_slot if s.order==game.region else s.couplings[game.region-1]
 		if game.releasing and docked:
 			goal = "Release to cancel plan" if s.order==game.region else "Release to open clutch"
 			help = "Move away from the hub to keep the connection"
+		elif game.releasing and (not option or option==fitted):
+			goal = "Drag to hub to cancel plan" if s.order==game.region else "Drag to hub to open clutch"
+			help = "Release over empty space to keep the connection"
 		elif option:
 			var action := "Drag to hub" if game.spare_pair and not docked else "Release to fit"
 			if not s.jobs.has(game.region+3):
@@ -1806,6 +1819,14 @@ func world():
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"
+		if (game.releasing or game.spare_pair) and not hub_in_view():
+			var tip: Vector2 = game.pair_target(hub)
+			var dir := tip.direction_to(hub)
+			var wing := dir.orthogonal()*7
+			draw_circle(tip,16,INK)
+			draw_arc(tip,16,0,TAU,32,GOLD,2,true)
+			draw_colored_polygon(PackedVector2Array([tip+dir*10,tip-dir*5+wing,tip-dir*5-wing]),GOLD)
+			help = "Drag toward the gold arrow to bring the hub into view"
 	if s.north_site>=0:
 		var site: int = s.north_site
 		goal = "%s   •   %s   %d%%" % [s.North.NAMES[site],s.North.STAGES[s.north[site]],s.North.fraction(s,site)*100]
