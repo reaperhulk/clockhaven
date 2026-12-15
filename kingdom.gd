@@ -956,8 +956,18 @@ func torque() -> float:
 	if speed==0: return minf(gravity(),motor_torque()/ratio(drive))
 	return gravity()+drag()*speed*ratio(drive)
 
+func equilibrium_speed(fast: bool, base: float, boost: float) -> float:
+	var r := ratio(fast)
+	return maxf(0,base*boost-gravity()*r) / (base/FREE_SPEED + drag()*r**2)
+
 func steady_speed(fast: bool) -> float:
-	return maxf(0,motor_torque()-gravity()*ratio(fast)) / (stall_torque()/FREE_SPEED + drag()*ratio(fast)**2)
+	return equilibrium_speed(fast,stall_torque(),spring_multiplier())
+
+# At the Bell fork both lifts leave bearing drag unchanged. Tideforge
+# changes the motor curve as well as the value of each output turn.
+func branch_rate(site := 0) -> float:
+	var base := stall_torque() + (TIDE_TORQUE if site==3 else 0.0)
+	return yield_per_turn(site)*equilibrium_speed(drive,base,1.0)*ratio(drive)/TAU
 
 func forecast(fast: bool) -> float:
 	return yield_per_turn()*steady_speed(fast)*ratio(fast)/TAU

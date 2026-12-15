@@ -19,7 +19,7 @@ func capture(title: String, cursor := Vector2.INF):
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(folder.path_join(title+".png"))==OK)
 
-func check_rewards():
+func check_rewards(maxed := false):
 	var hud = game.hud
 	var cases := 0
 	var widest := 0.0
@@ -28,6 +28,10 @@ func check_rewards():
 			for fast in [false,true]:
 				for site in [3,4]:
 					var trial = game.state.simulation_copy()
+					if maxed:
+						trial.levels = [5,5,5,1]
+						trial.rewinds = 48
+						trial.suns = 38
 					trial.projects[2] = tide
 					trial.projects[3] = trade
 					if trial.complete(site): continue
@@ -35,6 +39,8 @@ func check_rewards():
 					trial.reserve = trial.CAPACITY
 					var step: int = trial.projects[site-1]
 					var label: Array = hud.branch_preview(trial,"visit"+str(site))
+					var both: Array = hud.branch_preview(trial,null)
+					var predicted: float = trial.branch_rate(site)
 					assert(trial.projects[site-1]==step and trial.reserve==trial.CAPACITY)
 					assert(label[0].contains(trial.job_name(site+3)))
 					assert(label[0].ends_with("%d brass"%trial.PROJECT_COSTS[site-1][step]))
@@ -44,11 +50,25 @@ func check_rewards():
 					trial.reserve = 0.0
 					var torque: float = trial.shaft_capacity(fast)
 					var income: float = trial.yield_per_turn()
+					var rate: float = trial.forecast(fast)
+					assert(is_equal_approx(rate,trial.branch_rate()))
 					trial.projects[site-1] += 1
+					assert(is_equal_approx(predicted,trial.forecast(fast)))
+					var gain := "+"+str(hud.amount(roundf(trial.forecast(fast)-rate)))
+					assert(label[1].ends_with(gain+"/s"))
+					if not trial.complete(7-site):
+						assert(both[1].contains(trial.REGIONS[site]+" "+gain))
+						assert(ThemeDB.fallback_font.get_string_size(both[1],HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
 					var capacity: String = hud.amount(torque)
 					if site==3: capacity += " → "+hud.amount(trial.shaft_capacity(fast))
 					assert(label[1].contains(capacity+" N·m"))
-					assert(label[1].ends_with("%s → %s brass/turn" % [hud.amount(roundf(income)),hud.amount(roundf(trial.yield_per_turn()))]))
+					assert(label[1].contains("%s → %s brass/turn" % [hud.amount(roundf(income)),hud.amount(roundf(trial.yield_per_turn()))]))
+					# Compare the quote to brass actually delivered once the
+					# shaft settles after the new project changes the load.
+					trial.advance(60.0)
+					var start: float = trial.brass
+					trial.advance(10.0)
+					assert(is_equal_approx(predicted,(trial.brass-start)/10.0))
 					cases += 1
 	assert(cases==80 and widest<=480)
 	print("Branch rewards ",cases," | widest cue ",widest," px")
@@ -148,7 +168,7 @@ func run():
 		var preview: Array = game.hud.branch_preview(s,null)
 		if percent<100:
 			assert(preview[0].ends_with("%d%%" % percent))
-			assert(preview[1].contains("N·m") and preview[1].contains("brass/turn"))
+			assert(preview[1].contains("N·m") and preview[1].contains("Steady brass/s"))
 			if percent==50:
 				game.hud.tick(3)
 				await capture("crossings",Vector2.ZERO)
@@ -167,6 +187,7 @@ func run():
 		else:
 			assert(preview[0].begins_with("Choose a bridge"))
 	check_rewards()
+	check_rewards(true)
 	check_overlap()
 	await capture("fork",Vector2.ZERO)
 	var footer := PackedByteArray()
