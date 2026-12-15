@@ -1074,6 +1074,7 @@ func orbit_band(m: Metal, r: float, lacquer: Color):
 		m.prev_top = m.cap(a*inside+top,b*inside+top,b*edge+top,a*edge+top,UP,lacquer,m.prev_top)
 		stripe = m.cap(a*edge+top,b*edge+top,b*rim+top,a*rim+top,UP,city.BRASS,stripe)
 
+const GLOBE_RADIUS := 0.56
 const GLOBE_FOOT := 2.565
 const GLOBE_RISE := 1.61
 const GLOBE_START := 0.22
@@ -1110,7 +1111,7 @@ func orrery(dock):
 	sphere.mesh = core
 	globe.add_child(sphere)
 	sphere.material_override = enamel
-	sphere.scale = Vector3.ONE*1.12
+	sphere.scale = Vector3.ONE*(2*GLOBE_RADIUS)
 	for i in 3:
 		var axis = city.group(frame,pivot)
 		axis.rotation.x = [0.21,1.15,-0.86][i]

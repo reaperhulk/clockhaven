@@ -12,6 +12,51 @@ func copper(travel := 0.0) -> Vector2:
 func globe() -> Vector2:
 	return game.screen_point(sphere.global_position)
 
+# Use the rendered sphere as the reference for the full pickup disk.
+func survey_edges():
+	var focus: Vector3 = game.focus
+	var old := Vector3(game.pitch,game.yaw,game.zoom)
+	var mesh: MeshInstance3D
+	for child in sphere.get_children():
+		if child is MeshInstance3D and child.mesh is SphereMesh:
+			mesh = child
+			break
+	assert(mesh!=null)
+	game.focus = sphere.global_position
+	var count := 0
+	for zoom in [game.CLOSE_ZOOM,3.0,6.0,13.0,22.0]:
+		game.zoom = zoom
+		for pitch in [0.28,0.65,1.19]:
+			game.pitch = pitch
+			for yaw in range(-180,180,15):
+				game.yaw = deg_to_rad(yaw)
+				game.update_camera()
+				var radius: float = mesh.mesh.radius*mesh.global_basis.x.length()*800/zoom
+				assert(absf(radius-game.globe_radius(game.state.progress(5)))<0.01)
+				for i in 8:
+					var axis := Vector2.RIGHT.rotated(i*TAU/8)
+					var offset := axis*(radius-1)
+					var p := globe()+offset
+					assert(not game.on_gate(globe()+axis*maxf(23,radius+4)))
+					assert(game.hud.target(p)=="rim")
+					button(p,true)
+					assert(game.gate_start>=0 and game.globe_offset().distance_to(offset)<0.01)
+					if not i:
+						game.yaw += 0.1
+						game.update_camera()
+						assert(game.globe_offset().distance_to(offset)<0.01)
+						game.yaw = deg_to_rad(yaw)
+						game.update_camera()
+					button(p,false)
+					assert(game.gate_start<0 and game.globe_offset()==Vector2.ZERO)
+					count+=1
+	print("Globe edge pickups ",count)
+	game.focus = focus
+	game.pitch = old.x
+	game.yaw = old.y
+	game.zoom = old.z
+	game.update_camera()
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -108,17 +153,24 @@ func run():
 		p = first.lerp(globe(),smoothstep(0,40,i))
 		await sample(p,false)
 	assert(game.gate_ready() and game.on_gate(globe()))
-	if not film: survey_drive("globe",pin,copper)
-	p = globe()
+	var offset := Vector2.ZERO
+	if not film:
+		survey_drive("globe",pin,copper)
+		survey_edges()
+		game.zoom = 3.0
+		game.focus = sphere.global_position
+		game.update_camera()
+		offset = Vector2(39,-22)
+	p = globe()+offset
 	button(p,true)
 	assert(game.gate_start>0 and not s.couplings[1])
 	first = p
-	target = game.gate_mark(s.GLOBE_STOP)
+	target = game.gate_mark(s.GLOBE_STOP)+offset
 	for i in 36:
 		p = first.lerp(target,smoothstep(0,35,i))
 		move(p)
 		await sample(p,true)
-		if i<35: peak = maxf(peak,p.distance_to(globe()))
+		if i<35: peak = maxf(peak,p.distance_to(globe()+game.globe_offset()))
 	button(p,false)
 	assert(not game.gate_ready() and s.couplings[1]==1 and s.progress(5)>=0.75)
 	assert(s.lift_globe(1)==0 and peak<0.01)

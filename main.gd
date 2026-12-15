@@ -667,6 +667,7 @@ func on_paddle(p: Vector2) -> bool:
 
 var axle_side := 0
 var gate_start := -1.0
+var globe_grip := Vector2.ZERO
 var gate_axis := Vector2.ZERO
 var gate_target := 0.0
 var gate_budget := 0.0
@@ -784,9 +785,20 @@ func gate_ready() -> bool:
 	if region==2: return state.globe_remaining()>1e-7
 	return region==3 and (state.gate_remaining()>1e-7 or state.axle_remaining()>1e-7)
 
+func globe_radius(progress: float) -> float:
+	return Districts.GLOBE_RADIUS*smoothstep(Districts.GLOBE_START,1,progress)*800/zoom
+
+# The cam moves the globe center vertically. Keep the same pixel offset
+# through the stroke, even as the sphere expands around the pickup.
+func globe_offset() -> Vector2:
+	return globe_grip if gate_start>=0 else Vector2.ZERO
+
 func on_gate(p: Vector2) -> bool:
 	if axle_mode(): return gate_ready() and axle_at(p)!=0
-	return gate_ready() and not gate_blocked() and p.distance_to(gate_mark(state.progress(region+3)))<22
+	if not gate_ready() or gate_blocked(): return false
+	var progress: float = state.progress(region+3)
+	var radius := maxf(22,globe_radius(progress)+3) if region==2 else 22.0
+	return p.distance_to(gate_mark(progress))<radius
 
 func drag_rim(p: Vector2):
 	if gate_start>=0:
@@ -2952,6 +2964,7 @@ func _input(event):
 						if on_gate(start):
 							gate_start = state.progress(region+3)
 							gate_target = gate_start
+							if region==2: globe_grip = start-gate_mark(gate_start)
 							if axle_mode(): axle_side = axle_at(start)
 							var end := gate_stop() if region in [1,2] or axle_side else Outer.GATE_END
 							var span := gate_mark(end)-gate_mark(gate_start)

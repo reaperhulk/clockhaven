@@ -904,6 +904,9 @@ func fitting_path() -> PackedVector2Array:
 
 func crosses_stroke(rect: Rect2, path: PackedVector2Array) -> bool:
 	var margin := rect.grow(18)
+	if game.region==2 and game.gate_ready() and not game.gate_blocked():
+		# Leave room for a pickup anywhere on the visible sphere.
+		margin = rect.grow(maxf(24,game.globe_radius(game.state.progress(5))+10))
 	for point in path:
 		if margin.has_point(point): return true
 	return false
@@ -1298,12 +1301,34 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 				if tip.distance_to(end)<28: break
 		else:
 			var grip: Vector2 = game.gate_mark(s.progress(game.region+3))
-			stroke_guide(grip,end)
+			if game.region==2: globe_guide(grip,end)
+			else: stroke_guide(grip,end)
 			# The crown is still gaining color. Keep its pickup visible
 			# against the pale sunburst until the lift reaches its stop.
 			if game.region==1 and game.gate_start<0:
 				draw_circle(grip,8,INK,true,-1,true)
 				draw_circle(grip,6,Color("51c9ff"),true,-1,true)
+
+func globe_guide(center: Vector2,stop: Vector2):
+	var radius := maxf(13,game.globe_radius(game.state.progress(5))+3)
+	# Broken arcs distinguish the pickup from the three solid tracks.
+	for i in 4:
+		var angle := i*PI/2
+		for width in [5,2]:
+			draw_arc(center,radius,angle+0.28,angle+PI/2-0.28,24,INK if width==5 else MINT,width,true)
+	var offset: Vector2 = game.globe_offset()
+	var point := center+offset
+	var goal := stop+offset
+	var left := point.distance_to(goal)
+	if game.gate_start>=0:
+		draw_circle(point,4,INK,true,-1,true)
+		draw_circle(point,2,MINT,true,-1,true)
+	if left>18:
+		var stem := point+Vector2.UP*8
+		draw_dashed_line(stem,goal+Vector2.DOWN*7,INK,4,5,true,true)
+		draw_dashed_line(stem,goal+Vector2.DOWN*7,MINT,2,5,true,true)
+	draw_circle(goal,6,INK,false,5,true)
+	draw_circle(goal,6,GOLD,false,2,true)
 
 func stroke_guide(start: Vector2,end: Vector2):
 	var axis := start.direction_to(end)
