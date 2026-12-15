@@ -240,7 +240,8 @@ const QUAY_START := 0.50
 const QUAY_STOP := 0.75
 const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
-const TOWER_STOP := 0.55
+# Let the hand start the third tower, then power the final pair.
+const TOWER_STOP := 0.60
 const SPIRE_STOP := 0.45
 const CAGE_SEATED := 0.75
 const CAGE_STOP := 0.90
@@ -290,7 +291,7 @@ const INLAY_STOP := 0.81
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
 	if region==4: return ceili(PROJECT_COSTS[3][projects[3]]*0.75)
-	if socket_drive(region): return PROJECT_COSTS[region-1][0]*4/5
+	if socket_drive(region): return PROJECT_COSTS[0][0]*4/5 if region==1 else PROJECT_COSTS[1][0]*5/8
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]

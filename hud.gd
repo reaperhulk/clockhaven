@@ -39,6 +39,7 @@ var workshop_rows: Array[Vector2] = []
 var workshop_charge := 0.0
 var workshop_clicks := 0
 var grip_wait := INF
+var tool_wait := INF
 var best_workshop_action := 0
 var quote_age := INF
 var quote_key := []
@@ -1566,7 +1567,11 @@ func stages(s, region: int):
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
 	var show_next: bool = game.connected_drag==region
-	var key := [region,show_next,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	# A second grip may unlock while the price and selected gear
+	# stay the same. Invalidate as soon as the next target changes.
+	var target: int = s.next_tool_price(region) if s.order==region else 0
+	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
+	var key := [region,show_next,target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -1579,6 +1584,7 @@ func lift_times(s, region: int) -> Vector2:
 		winds = comparison.winds
 		torque_time = comparison.torque_time
 		funding = comparison.funding
+		tool_wait = s.funding_seconds(s.drive,float(target)) if target else INF
 		rim_gain = comparison.rim_gain
 		payment_gain = comparison.payment_gain
 		quote_key = key
@@ -1686,6 +1692,11 @@ func project_summary(s, region: int) -> String:
 	var step: int = s.projects[k]
 	return "%s   •   %d brass   •   +%.1f%% brass/turn" % [
 		s.PROJECTS[k][step],s.PROJECT_COSTS[k][step],s.yield_bonus(region)]
+
+func tool_hint(s, region: int, price: int) -> String:
+	var part := tool_name(s,region)
+	if not is_finite(tool_wait): return "%s at %d brass   •   Drive stalled" % [part,price]
+	return "%s in %s   •   %d / %d brass" % [part,duration_text(maxf(0.1,tool_wait)),floori(s.brass),price]
 
 func tool_name(s, region: int) -> String:
 	if region==4: return "Quay rail"
@@ -2240,8 +2251,7 @@ func world():
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
-						var part := tool_name(s,game.region)
-						help = "%s unlocks at %d brass   •   %d saved" % [part,threshold,floori(s.brass)]
+						help = tool_hint(s,game.region,threshold)
 				if footing:
 					if game.rim_ready(): help = "Turn outer rim clockwise to 50%   •   Raise the footing"
 					elif work>=50: help = "Footing seated   •   Turn the rim again when funded"
@@ -2424,7 +2434,7 @@ func world():
 				drive = "Tower"
 				action = "Crank the lift"
 				mark = "crank"
-				help = "Turn either blue crank clockwise to raise the towers"
+				help = "Turn either blue crank clockwise   •   Motor resumes at %d%%" % roundi(s.TOWER_STOP*100)
 				if s.order==3: help = "Turn a blue crank clockwise to 40% while saving"
 			elif s.quay_drive(game.region):
 				drive = "Quay"

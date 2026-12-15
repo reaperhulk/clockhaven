@@ -411,15 +411,21 @@ func tide_clear(grip: Vector3, towers: bool) -> bool:
 	var depth := offset.dot(along)/along.length_squared()
 	if depth>0 and (offset-depth*along).length()<2.27 and grip.y+ray.y*depth<center.y+9.95:
 		return false
-	# The rear towers rise first. They can overlap a crank when
-	# viewed side-on, or across the deck at shallow pitch.
+	# Sample the same four lift cams as the model. A growing tower
+	# can hide the nearer handle before the crank hands off to power.
 	if towers:
-		for side in [-1,1]:
-			var tower := dock.to_global(Vector3(Outer.TOWER_X*side,4.12,-Outer.TOWER_Z))
-			offset = Vector2(tower.x-grip.x,tower.z-grip.z)
-			depth = offset.dot(along)/along.length_squared()
-			if depth>0 and (offset-depth*along).length()<0.75 and grip.y+ray.y*depth<tower.y+0.3:
-				return false
+		var progress: float = state.progress(6)
+		for row in [-1,1]:
+			for side in [-1,1]:
+				var start := Outer.tower_start(side,row)
+				if progress<=start: continue
+				var rise := smoothstep(start,start+Outer.TOWER_TRAVEL,progress)
+				var height := Outer.TIDE_AXIS+0.154+3.53*rise
+				var tower := dock.to_global(Vector3(Outer.TOWER_X*side,height,Outer.TOWER_Z*row))
+				offset = Vector2(tower.x-grip.x,tower.z-grip.z)
+				depth = offset.dot(along)/along.length_squared()
+				if depth>0 and (offset-depth*along).length()<0.75 and grip.y+ray.y*depth<tower.y+0.3:
+					return false
 	# Use the swept disc so the guide never flickers between passing blades.
 	if ray.z < -0.001:
 		var mill: Node3D = island.districts.docks[1]

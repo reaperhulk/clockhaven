@@ -135,6 +135,22 @@ The first strategy gives no help after startup. Each subsequent strategy adds to
 
 The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. See the latest strategy trace for timings under the current load model.
 
+## Time to the next tool
+
+In 0.13.151 the district footer forecasts the next hand stroke alongside the time to motor power. Both use the current gearing, load, spring and pending winds. Saving enough for the next grip leaves all brass available for the full purchase.
+
+The table compares the longest time without input across 54 matched hand-assisted runs per project. Each set covers six routes, three placement delays and three gear strategies. Times are simulated seconds.
+
+| Project | Previous maximum | Current maximum | Change |
+| --- | ---: | ---: | --- |
+| Lantern row | 14.50 | 11.00 | Center gear unlocks at 1,350 of 2,160 brass |
+| Lift towers | 14.25 | 12.50 | Either crank can carry the paid lift to 60% |
+| Tidal wheel | 9.50 | 10.00 | Earlier tower completion leaves less time to save for the axle |
+
+The 70% crank stop left an eleven-second gap on the following wheel. Moving the Roof spires grip to 210 brass increased its maximum pause from 13.25 to 17.25 seconds after the grip. The crown still opens at 255.
+
+Across the full 378 matched simulations the median change in time to the Eternal Sun was half a second faster. With hand assistance and no additional winding the median was 13 minutes 21.5 seconds. Motor-only runs had a median of 16 minutes 39.75 seconds. These timings exclude time spent learning the controls and exploring the city.
+
 ## Timed placement and hand travel
 
 Open `pacing.html` in the `inspection-progression` artifact to compare 378 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.

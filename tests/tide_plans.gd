@@ -21,6 +21,10 @@ func check_grip(step: int, slot: int):
 	assert(s.stage(3,slot))
 	s.turn_rim(3,100)
 	assert(is_equal_approx(s.progress(6),0.25))
+	if slot==1:
+		s.brass = s.tooling_price(3)*0.65
+		game._process(0)
+		await photo("tide-countdown-"+str(step))
 	s.brass = s.tooling_price(3)-1
 	game._process(0)
 	assert(not s.tool_ready(3))

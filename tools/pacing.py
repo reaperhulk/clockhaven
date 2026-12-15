@@ -93,6 +93,10 @@ for job in tracked:
         print(f"{job} | {repeated} second grips in {len(samples)} runs")
     if job == "Brassworks 2":
         check_gaps(job, 8)
+    elif job == "Lantern row":
+        check_gaps(job, 11)
+    elif job == "Lift towers":
+        check_gaps(job, 12.5)
     elif job == "Observatory":
         check_gaps(job, 9)
         assert median(row[6] for row in samples) <= 8

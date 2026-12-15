@@ -107,6 +107,12 @@ func capstan(c, wheel):
 	for i in range(first,crank.vertices.size()): crank.vertices[i].z += CRANK_ARM
 	crank.attach(wheel,c.metal)
 
+static func tower_start(side: int, row: int) -> float:
+	var n := int(row>0)*2+int(side<0)
+	return State.HAND_LIMIT+n*0.15
+
+const TOWER_TRAVEL := 0.30
+
 func lift_towers(map,dock):
 	var c = map.city
 	var towers = map.tier(dock,3)
@@ -145,9 +151,8 @@ func lift_towers(map,dock):
 	var prototype: Node3D
 	for side in [-1,1]:
 		for row in [-1,1]:
-			var n: int = int(row>0)*2+int(side<0)
-			var start := 0.25+n*0.15
-			var keep = map.operation(towers,0,Vector3(side*TOWER_X,TIDE_AXIS+0.154,row*TOWER_Z),Vector3(1,0,1),start,start+0.30)
+			var start := tower_start(side,row)
+			var keep = map.operation(towers,0,Vector3(side*TOWER_X,TIDE_AXIS+0.154,row*TOWER_Z),Vector3(1,0,1),start,start+TOWER_TRAVEL)
 			if prototype:
 				for part in prototype.get_children(): keep.add_child(part.duplicate())
 				continue

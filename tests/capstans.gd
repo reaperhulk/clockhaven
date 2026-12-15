@@ -50,7 +50,7 @@ func check_picks():
 	var error := 0.0
 	for step in 6:
 		s.shafts[2] = step*TAU/3
-		for prog in [0.26,0.38,0.51]:
+		for prog in [0.26,0.38,0.51,0.57,0.599]:
 			s.jobs[6].left = s.jobs[6].angle*(1-prog)
 			game._process(0)
 			check_mesh()
@@ -81,8 +81,8 @@ func check_picks():
 							button(pin,false)
 						else:
 							assert(not game.crank_at(pin))
-	assert(error<0.001 and views==7776 and hints<views*0.05)
 	print("Cranks | ",views," views, ",hints," orbit hints, ",hits," pickups, peak error ",error," px")
+	assert(error<0.001 and views==12960 and hints<views*0.05)
 
 func check_strokes():
 	var s = game.state
@@ -102,13 +102,14 @@ func check_strokes():
 		# pointer from the last rendered pose would accumulate rounding.
 		var center: Vector2 = game.dial_center()
 		var radius: Vector2 = game.dial_vector(at)
-		for j in 29:
+		var steps := ceili((s.TOWER_STOP-s.HAND_LIMIT)*s.jobs[6].angle/0.24)
+		for j in steps:
 			var p := center+radius.rotated(0.12*(j+1))*Vector2(1,sin(game.pitch))
 			move(p)
 			if j==0: assert(s.brass==cash and s.output_angle==motor)
 			game._process(1.0/60)
 			check_mesh()
-			if j<28:
+			if j<steps-1:
 				assert(s.couplings[2]==0 and game.crank_row==row)
 				assert(game.dial_mark().distance_to(p)<0.002)
 				assert(absf(s.shafts[2]-initial-0.24*(j+1))<0.0001)
@@ -118,7 +119,7 @@ func check_strokes():
 				move(p)
 				assert(is_equal_approx(old,s.progress(6)))
 		button(game.dial_mark(),false)
-		assert(s.progress(6)>=0.55 and s.progress(6)<0.56 and s.couplings[2]==1)
+		assert(s.progress(6)>=s.TOWER_STOP and s.progress(6)<s.TOWER_STOP+0.01 and s.couplings[2]==1)
 		assert(not game.crank_row and not game.dial_ready())
 
 func check_motion():

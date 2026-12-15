@@ -82,11 +82,11 @@ func run():
 	assert(s.order==2 and s.turn_rim(2,10)==4.75)
 	assert(not game.dial_ready() and s.turn_dial(1,2)==0)
 	var plan = s.simulation_copy()
-	plan.brass = 1727
+	plan.brass = 1349
 	assert(plan.turn_dial(1,2)==0)
-	plan.brass = 1728
+	plan.brass = 1350
 	assert(is_equal_approx(plan.turn_dial(TAU,2),2.85))
-	assert(plan.brass==1728 and is_equal_approx(plan.progress(5),0.4))
+	assert(plan.brass==1350 and is_equal_approx(plan.progress(5),0.4))
 	plan.brass = plan.order_price()
 	plan.advance(DT,2)
 	assert(is_equal_approx(plan.dial_remaining(2),1.9))

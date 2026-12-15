@@ -34,8 +34,8 @@ func run():
 	game._process(0.01)
 	var dock = game.island.districts.docks[3]
 	game.automatic = false
-	game.zoom = 7.8
-	game.pitch = 0.9
+	game.zoom = 6.6
+	game.pitch = 1.04
 	game.focus = dock.to_global(Vector3.UP*0.92)
 	game.update_camera()
 	DirAccess.make_dir_recursive_absolute(output)
@@ -54,7 +54,7 @@ func run():
 		p = game.dial_mark(0,row)
 		button(p,true)
 		assert(game.crank_row==row and game.turning_dial)
-		for j in (36 if row==1 else 64):
+		for j in (36 if row==1 else 104):
 			var delta := 0.043
 			if row==1 and j>=21 and j<26: delta = -0.043
 			p = game.dial_mark(delta) if j==0 else game.dial_center()+(game.dial_vector(p).rotated(delta)*Vector2(1,sin(game.pitch)))
@@ -67,7 +67,7 @@ func run():
 		for j in 20:
 			p = p.lerp(game.dial_mark(0,-1) if row==1 else Vector2(1000,480),smoothstep(0,19,j))
 			await frame(p)
-	assert(s.progress(6)>0.55)
+	assert(s.progress(6)>s.TOWER_STOP)
 	for j in 40: await frame(p)
 	trace.close()
 	print("PASS: two cranks, frame ",n)

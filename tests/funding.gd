@@ -72,6 +72,7 @@ func _initialize():
 						assert(worst<1.0/60+0.00001)
 						trials += 1
 	check_grip_times()
+	check_district_tools()
 	check_advice()
 	check_workshops()
 	check_workshops(true)
@@ -323,3 +324,43 @@ func check_grip_times():
 					count += 1
 	hud.free()
 	print("Grip forecasts ",count," | widest hint ",peak_width," px")
+
+# Use the actual next grip as the oracle, including phase changes that
+# occur before payment while the player is still on the district screen.
+func check_district_tools():
+	var hud := preload("res://hud.gd").new()
+	hud.game = {"connected_drag":0}
+	var count := 0
+	var widest := 0.0
+	for region in range(1,6):
+		for step in State.PROJECTS[region-1].size():
+			for fast in [false,true]:
+				for slot in [1,2]:
+					var s := State.new()
+					s.levels = [3,2,3,1]
+					s.projects = [3,3,4,4,0]
+					s.projects[region-1] = step
+					s.speed = 0.2
+					s.drive = fast
+					assert(s.stage(region,slot))
+					assert(s.turn_rim(region,100)>0)
+					if slot==2: assert(s.queue_wind())
+					var price := s.next_tool_price(region)
+					assert(price>0 and price<s.order_price())
+					s.brass = price*0.31
+					hud.quote_age = INF
+					hud.lift_times(s,region)
+					var hint := hud.tool_hint(s,region,price)
+					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+					var wait: float = hud.tool_wait
+					assert(wait>0 and wait<hud.funding.x,hint)
+					s.advance(wait-0.001)
+					assert(not s.tool_ready(region),hint)
+					s.advance(0.002)
+					assert(s.tool_ready(region) and s.order==region,hint)
+					hud.lift_times(s,region)
+					assert(is_inf(hud.tool_wait))
+					count += 1
+	assert(count==72 and widest<480)
+	print("District tool forecasts ",count," | widest hint ",widest," px")
+	hud.free()

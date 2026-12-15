@@ -7,8 +7,8 @@ from PIL import Image
 
 root = Path(sys.argv[1])
 data = np.loadtxt(root / "lift.csv", skiprows=1, delimiter=",")
-if data.shape != (204, 7) or not np.array_equal(data[:, 0], np.arange(204)) or not np.isfinite(data).all():
-    sys.exit("Expected 204 complete frames at 24 Hz")
+if data.shape != (218, 7) or not np.array_equal(data[:, 0], np.arange(218)) or not np.isfinite(data).all():
+    sys.exit("Expected 218 complete frames at 24 Hz")
 
 # The wheel rims deploy vertically. Begin when the player takes the
 # handle and all ten wheels are seated in the same horizontal plane.
@@ -21,12 +21,15 @@ a = yaw[0]
 theta = np.arange(720)*np.pi/360
 pitch = np.hypot(0.82, 0.26)/2
 height = pitch*0.21
+edge = pitch*(1-3.5/24)
 samples = {}
 for side in [-1, 1]:
     dx, dz = 0.82*side, 1.38-1.64
     cx = x[0]+scale*(dx*np.cos(a)-dz*np.sin(a))
     # Project each band at its own height above the 0.55 axle plane.
-    for count, face, inner, outer in [(8, 0.4, 0.15, 0.31), (24, 0.5, pitch*0.93, pitch*1.05)]:
+    for count, face, inner, outer in [(8, 0.4, 0.15, 0.31),
+                                      ("tip", 1.1, edge*0.90, edge*0.98),
+                                      (24, 0.5, pitch*0.93, pitch*1.05)]:
         r = scale*np.linspace(inner, outer, 16)[:, None]
         cy = y[0]+scale*((dx*np.sin(a)+dz*np.cos(a))*s+(0.88-0.55-height*face)*np.sqrt(1-s*s))
         samples[side, count] = ((cx+r*np.sin(theta)).astype(int), (cy+s*r*np.cos(theta)).astype(int))
@@ -47,6 +50,10 @@ for side in [-1, 1]:
     expected = shaft/2+2*direction-np.pi/24-a
     for count in (8, 24):
         signal = np.array(signals[side, count])
+        if count == 8:
+            # Each copper spoke ends in a dark inlay. Contrast the two
+            # surfaces to reject light from the gate through the gaps.
+            signal -= np.array(signals[side, "tip"])
         observed = np.unwrap(np.angle(signal @ np.exp(count*1j*theta)))/count
         delta = observed-expected
         residual = np.angle(np.exp(count*1j*delta))/count
