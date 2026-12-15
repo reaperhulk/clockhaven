@@ -1251,6 +1251,9 @@ func quarter(parent, seed_id: int):
 			box(district,p+Vector3(0,h-0.16,0.23),Vector3(0.09,0.17,0.025),LIT)
 
 const MILL_STEP := 0.30
+const ROOF_SHAFT := 0.046
+# The 24-sided bore must clear the axle at every relative phase.
+const ROOF_BORE := 0.04648
 var spindle: Node3D
 var spindle_axle: Node3D
 var mill_wheels := []
@@ -1339,7 +1342,7 @@ func build_works(root: Node3D, h: float):
 	for j in 2:
 		var x := WORKS_DISTANCE*(j-0.5)
 		drum(yoke,Vector3(x,0.07,0.56),0.17,0.14,BRONZE)
-		works_axles.append(drum(works_carrier,Vector3(x,0,0),0.046,1.0,GOLD,-1,12))
+		works_axles.append(drum(works_carrier,Vector3(x,0,0),ROOF_SHAFT,1.0,GOLD,-1,12))
 	for i in 4:
 		var pair := []
 		for j in 2:
@@ -1351,13 +1354,23 @@ func build_works(root: Node3D, h: float):
 			pair.append(wheel)
 		works_pairs.append(pair)
 
+# A quarter-turn can leave a partly raised spindle. The same stroke
+# continues under power, including after restoring a workshop job.
+func roof_height(state, id: int) -> float:
+	var level: int = state.levels[id]
+	if not level: return 0.12
+	var turn := 0.0
+	if state.jobs.has(id): turn = state.progress(id)/state.SEAT_LIMIT
+	elif state.seated[id]>0: turn = state.seated[id]/state.seat_limit(id)
+	return 0.12+(level-1+smoothstep(0,1,turn))*MILL_STEP
+
 func drive_works(state):
 	if not is_instance_valid(works_carrier): return
 	press.sample(motion*Transmission.trains[0][0].speeds[Train.PRESS])
 	var level: int = state.levels[1]
 	var pending: bool = state.workshop_order==1 or state.seated[1]>0
 	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(1) or pending))
-	var height := 0.12+count*MILL_STEP
+	var height := roof_height(state,1)
 	for axle in works_axles:
 		axle.position.y = height/2
 		axle.scale.y = height
@@ -1407,7 +1420,7 @@ func prepare_workshops(lead: float):
 	if works_castings.is_empty():
 		for n in [WORKS_TEETH.x,WORKS_TEETH.y]:
 			var radius: float = WORKS_PITCH*n
-			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==WORKS_TEETH.x else BRASS,true,true))
+			works_castings.append(castings(radius,n,radius*0.21,COPPER if n==WORKS_TEETH.x else BRASS,true,true,ROOF_BORE))
 		for x in FLUES: flue_meshes[x] = cast_flue(x)
 	if jack_castings.is_empty():
 		var n := Train.JACK_TEETH.y
@@ -1594,7 +1607,7 @@ func build_spindle(root: Node3D, h: float):
 	drum(carrier,Vector3.ZERO,0.26,0.21,GOLD)
 	spindle = joint(carrier,UP*0.105)
 	spindle.rotation.y = -root.rotation.y
-	spindle_axle = drum(spindle,UP*0.08,0.046,1.0,BRONZE,-1,12)
+	spindle_axle = drum(spindle,UP*0.08,ROOF_SHAFT,1.0,BRONZE,-1,12)
 	mill_wheels.clear()
 	for j in 4:
 		var wheel := MeshInstance3D.new()
@@ -1607,11 +1620,11 @@ func build_spindle(root: Node3D, h: float):
 func drive_mill(state):
 	if not is_instance_valid(spindle): return
 	var level: int = state.levels[0]
-	spindle.visible = level>0
+	spindle.visible = level>0 or state.jobs.has(0)
 	spindle.scale = Vector3.ONE/sites[0].scale.x
 	var pending: bool = state.workshop_order==0 or state.seated[0]>0
 	var count := maxi(0,level-1)+int(level>0 and (state.jobs.has(0) or pending))
-	var height := 0.12+count*MILL_STEP
+	var height := roof_height(state,0)
 	spindle_axle.position.y = height/2
 	spindle_axle.scale.y = height
 	for i in 4:
@@ -2106,7 +2119,7 @@ func build(state):
 	loose = group(self,Vector3.ZERO)
 	loose.set_meta("joint",true)
 	gear(loose,Vector3.ZERO,0.46,16,false,0.0,0.0,COPPER)
-	driver_castings = castings(0.46,16,0.46*0.21,COPPER,false,true)
+	driver_castings = castings(0.46,16,0.46*0.21,COPPER,false,true,ROOF_BORE)
 	loose.hide()
 	Batch.bake_upright(self)
 	add_child(spring)

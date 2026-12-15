@@ -5,9 +5,19 @@ var site := 0
 func grip(angle: float) -> Vector2:
 	return game.screen_point(game.socket_face(site)+Vector3.BACK.rotated(Vector3.UP,-angle)*0.44)
 
+func check_spindles(height: float):
+	var city = game.island
+	var axles: Array = [city.spindle_axle] if site==0 else city.works_axles
+	for axle in axles:
+		var half: float = axle.mesh.height*axle.scale.y/2
+		assert(absf(axle.position.y-half)<0.00001)
+		assert(absf(axle.position.y+half-height)<0.00001)
+
 func check_stack(count: int, pending: bool):
 	var city = game.island
 	var s = game.state
+	var fraction: float = s.seated[site]/s.seat_limit(site) if pending else (s.progress(site)/s.SEAT_LIMIT if s.jobs.has(site) else 1.0)
+	check_spindles(0.12+city.MILL_STEP*(count-1+smoothstep(0,1,fraction)))
 	for i in 4:
 		var wheel: MeshInstance3D = city.mill_wheels[i] if site==0 else city.works_pairs[i][0]
 		assert(wheel.is_visible_in_tree()==(i<count))
@@ -30,14 +40,32 @@ func check_stack(count: int, pending: bool):
 		assert(bounds.size.y+0.03<city.MILL_STEP)
 		assert(bounds.position.y+wheel.position.y>0.04)
 
+func check_bore(wheel: MeshInstance3D):
+	# Check the innermost edge for a full turn relative to the axle.
+	var radius := INF
+	var points := wheel.mesh.get_faces()
+	for i in range(0,points.size(),3):
+		for j in 3:
+			var a := points[i+j].slide(Vector3.UP)
+			var b := points[i+(j+1)%3].slide(Vector3.UP)
+			var nearest := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,a,b)
+			radius = minf(radius,nearest.length())
+	print("Bore ",radius)
+	assert(radius>=game.island.ROOF_SHAFT and radius-game.island.ROOF_SHAFT<0.0001)
+
 func test_level(level: int):
 	var s = game.state
 	var city = game.island
 	s.brass = 0
 	game.act("home")
 	game._process(0)
+	var initial: float = 0.12+(level-1)*city.MILL_STEP
+	check_spindles(initial)
 	await photo(s.NAMES[site]+"-ready-"+str(level))
 	var driver: MeshInstance3D = city.mill_wheels[level-1] if site==0 else city.works_pairs[level-1][0]
+	if level==1:
+		check_bore(driver)
+		if site==1: check_bore(city.works_pairs[0][1])
 	var src: Vector2 = game.screen_point(game.bench_source())
 	var dest: Vector2 = game.screen_point(game.mount_point(site))
 	button(src,true)
@@ -49,13 +77,17 @@ func test_level(level: int):
 	var preview: Vector3 = city.loose.global_position
 	button(dest,false)
 	assert(s.workshop_order==site and s.can_seat(site))
+	check_spindles(initial)
 	assert(preview.distance_to(driver.global_position)<0.0001)
 	await photo(s.NAMES[site]+"-planned-"+str(level))
 	for j in 16:
 		assert(game.hud.target(grip(TAU*j/16))=="seat")
 	button(grip(0),true)
 	move(grip(0.65))
+	var partial: float = initial+city.MILL_STEP*smoothstep(0,s.seat_limit(site),0.65)
+	check_spindles(partial)
 	move(grip(0.4))
+	check_spindles(partial)
 	button(grip(0.4),false)
 	assert(is_equal_approx(s.seated[site],0.65))
 	game.uncouple()
@@ -109,6 +141,9 @@ func check_opening():
 		if city.mill_box.visible:
 			var top: Vector3 = city.mill_shaft.to_global(Vector3.UP)
 			assert(top.distance_to(city.mill_box.to_global(Vector3.BACK*1.01))<0.00001)
+		if game.state.progress(0)>0.97:
+			assert(city.spindle_axle.is_visible_in_tree())
+			check_spindles(0.12)
 		if not city.mill_face.visible: continue
 		assert(city.mill_box.visible and city.mill_box.scale.y==1.0)
 		var seat: Vector3 = city.mill_box.to_global(Vector3(0,0.18,city.MILL_SEAT))

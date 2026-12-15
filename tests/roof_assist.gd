@@ -128,14 +128,23 @@ func check_funding():
 	button(grip(0),true)
 	move(grip(0.4))
 	assert(is_equal_approx(s.seated[site],0.4))
+	check_stack(s.levels[site],true)
+	var before: float = game.island.roof_height(s,site)
 	s.brass = s.cost(site)-0.00001
 	game._process(0.001)
 	assert(game.pushing_roof and game.seating==site and absf(lead()-0.4)<0.004)
+	check_stack(s.levels[site],false)
+	assert(absf(game.island.roof_height(s,site)-before)<0.002)
 	move(grip(0.54))
 	assert(absf(lead()-0.54)<0.004)
 	button(grip(0.54),false)
 	check_stack(s.levels[site],false)
 	var hand: float = s.roof_share(site)
+	# Rebuild the roof from saved job data while only partly seated.
+	var height: float = game.island.roof_height(s,site)
+	game.island.populate(s.simulation_copy(),site)
+	check_spindles(height)
+	check_stack(s.levels[site],false)
 	assert(absf(hand*s.jobs[site].angle-0.54)<0.004)
 	# A slower hand should not add its motion on top of the motor.
 	game._process(0.2)
