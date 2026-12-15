@@ -793,6 +793,33 @@ func significant(slot: int) -> bool:
 	var saving := quote[2-slot]-quote[slot-1]
 	return is_finite(quote[slot-1]) and (not is_finite(quote[2-slot]) or (saving>=2.0 and saving>=quote[2-slot]*0.1))
 
+# Keep the caption stable through the short fork and shaft strokes.
+func bridge_title(s) -> String:
+	var percent := floori(100*game.opening_angle/game.Districts.DOCK_SEATED)
+	return "Connecting "+s.REGIONS[game.region]+"   •   %d%%" % percent
+
+func first_pair(s) -> bool:
+	return game.region==1 and s.projects[0]==0 and not s.jobs.has(4) and s.planned_job()<0
+
+# Leave the teeth and the hub face clear. In a shallow view the two
+# outlines can overlap, in which case there is no room for an arrow.
+func first_pair_arrow(start: Vector2, outline: PackedVector2Array, end: Vector2, hub: PackedVector2Array):
+	var segment := PackedVector2Array([start,end])
+	var a := Geometry2D.intersect_polyline_with_polygon(segment,outline)
+	var b := Geometry2D.intersect_polyline_with_polygon(segment,hub)
+	if a.is_empty() or b.is_empty(): return
+	var axis := start.direction_to(end)
+	var tail: Vector2 = a[0][-1]+axis*4
+	var tip: Vector2 = b[0][0]-axis*5
+	if (tip-tail).dot(axis)<15: return
+	var safe := Rect2(12,114,1256,579)
+	if not safe.has_point(tail) or not safe.has_point(tip): return
+	var head := PackedVector2Array([tip-axis*10+axis.orthogonal()*6,tip,tip-axis*10-axis.orthogonal()*6])
+	for width in [7,3]:
+		var color := INK if width==7 else MINT
+		draw_line(tail,tip,color,width,true)
+		draw_polyline(head,color,width,true)
+
 func fittings(s, times: Vector2):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
@@ -804,7 +831,8 @@ func fittings(s, times: Vector2):
 		var a := TAU*i/48
 		hub.append(source+Vector2(cos(a),sin(a)*game.view_sine)*(350/game.zoom+pulse))
 	draw_polyline(hub,INK,4,true)
-	draw_polyline(hub,GOLD,2,true)
+	var teach := first_pair(s)
+	draw_polyline(hub,MINT if teach else GOLD,3 if teach else 2,true)
 	if game.sail_ready() and not game.connected_drag: sail_guide()
 	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
@@ -835,7 +863,9 @@ func fittings(s, times: Vector2):
 		var current: bool = s.jobs.has(region+3) and selected==i+1
 		if stuck: tint = CORAL
 		var outline := pair_outline(line,i)
-		if not game.connected_drag and not selected:
+		if teach and not game.connected_drag:
+			first_pair_arrow(tip,outline,source,hub)
+		elif not game.connected_drag and not selected:
 			draw_dashed_line(source,game.screen_point(line.wheels[i][0].position),Color("ffdb8777"),2.0,7.0,true,true)
 		draw_polyline(outline,INK,4,true)
 		draw_polyline(outline,tint,3 if current and stuck else 2,true)
@@ -858,6 +888,7 @@ func fittings(s, times: Vector2):
 			continue
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
+		if teach: action = "Lift"
 		if s.jobs.get(region+3,{}).get("return_slot",0)==i+1: action = "Resume"
 		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 		if spec.size()>2 and not s.phase_index(region+3):
@@ -1716,6 +1747,8 @@ func world():
 				if k==4 and s.projects[k]==3: extra = "Power Northreach"
 				var verb := "Fit" if s.brass>=price else ("Replace plan" if s.planned_job()>=0 else "Plan")
 				help = verb+" by dragging a gear pair to the hub"
+				if first_pair(s):
+					help = "Drag either pair to the teal hub to "+("build" if s.brass>=price else "plan while saving")
 				if extra: help = extra+"   •   "+help
 		else:
 			if not s.couplings[k]:
@@ -1959,6 +1992,9 @@ func world():
 		help = "Shift + drag or right-drag to pan   •   R to reset"
 	elif game.orbit_hint>0 and not game.dragging:
 		help = "Shift + click a part to orbit around it   •   Shift + drag to pan"
+	if game.opening_origin>=0 and not s.overloaded() and not s.jobs.has(game.region+3) and s.order!=game.region:
+		goal = bridge_title(s)
+		help = "Main shaft   %.1f rpm   •   X to shift" % (s.speed*s.ratio(s.drive)*60/TAU)
 	if game.island.taps_pending() and not game.placing and not game.inspecting:
 		if s.jobs.has(0):
 			goal = "Gearmill fitted"

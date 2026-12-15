@@ -26,6 +26,11 @@ func check_view(region: int):
 	for angle in samples:
 		game.state.output_angle = start+angle/map.CAM_RATIO
 		game._process(0)
+		if map.deploying.has(region):
+			var title: String = game.hud.bridge_title(game.state)
+			assert(title.ends_with("%d%%" % (100*angle/map.DOCK_SEATED)))
+			assert(title.contains(game.state.REGIONS[region]))
+			assert(ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=475)
 		var p: Vector3 = map.lines[region].head.global_position
 		var ray: Vector3 = game.camera.basis.z
 		assert(Rect2(55,145,1170,535).has_point(game.screen_point(p)))

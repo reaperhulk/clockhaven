@@ -193,7 +193,21 @@ func run():
 		var line = game.island.districts.lines[region]
 		for step in s.PROJECTS[k].size():
 			s.brass = 0
-			game.build_project(step,1)
+			if region==1 and step==0:
+				if gallery:
+					game.hud.queue_redraw()
+					await RenderingServer.frame_post_draw
+					await RenderingServer.frame_post_draw
+					assert(root.get_texture().get_image().save_png(gallery.path_join("first-pair.png"))==OK)
+				for slot in [2,1]:
+					assert(game.hud.first_pair(s))
+					drag(line.ports[slot-1],line.origin)
+					assert(s.order==1 and s.ordered_slot==slot and not game.hud.first_pair(s))
+					if slot==2:
+						drag(line.ports[1],line.origin)
+						assert(s.order==0)
+			else:
+				game.build_project(step,1)
 			game._process(0)
 			var source: float = line.returns[0].rotation.z
 			var idle: float = line.returns[1].rotation.z
