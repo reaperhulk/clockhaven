@@ -660,7 +660,7 @@ func permanent() -> float:
 func region_open(region: int) -> bool:
 	match region:
 		0: return true
-		1: return (levels[0] >= 3 and levels[1] > 0) or levels[2] > 0 or projects[0]>0
+		1: return (levels[1] > 0 and (levels[0] >= 3 or levels[1] >= 2)) or levels[2] > 0 or projects[0]>0
 		2: return levels[2] > 0 or projects[1]>0
 		3,4: return levels[3] > 0
 		5: return complete(3) and complete(4)
@@ -686,14 +686,14 @@ func requirement(i: int) -> String:
 	return ""
 
 func sunwheel_choice() -> bool:
-	return levels[0]==2 and levels[1]==0 and jobs.is_empty() and planned_job()<0
+	return levels[0]==2 and not region_open(1) and jobs.is_empty() and planned_job()<0
 
 func next_goal() -> String:
 	if not levels[0]: return "Wind for your first Gearmill"
 	if levels[0] < 2: return "Upgrade the Gearmill to Lv. 2"
-	if sunwheel_choice(): return "Sunwheel needs Gearmill Lv. 3 and Brassworks"
+	if sunwheel_choice() and not levels[1]: return "Sunwheel needs Brassworks   •   Choose what to fit first"
 	if not levels[1]: return "Build the Brassworks"
-	if not region_open(1): return "Gearmill Lv. 3 opens Sunwheel"
+	if not region_open(1): return "Sunwheel   •   Gearmill 3 or Brassworks 2"
 	if projects[0] < 3: return "Sunwheel  •  "+PROJECTS[0][projects[0]]
 	if levels[1] < 2: return "Upgrade the Brassworks to Lv. 2"
 	if not levels[2]: return "Skyport opens Starwatch"

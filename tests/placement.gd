@@ -50,7 +50,16 @@ func sunwheel_routes():
 				s.advance(0.05)
 				seconds += 0.05
 				if s.jobs.is_empty() and s.planned_job()<0: break
-			assert(not s.region_open(1) and not s.sunwheel_choice())
+			assert(not s.region_open(1) and s.sunwheel_choice()==(first==1))
+			if first==1:
+				assert(s.next_goal().contains("Gearmill 3 or Brassworks 2"))
+				assert(game.hud.choice_tip(s).contains("Either opens"))
+				var press = s.simulation_copy()
+				assert(press.plan_workshop(1))
+				assert(not press.region_open(1) and not press.stage(1,1))
+				press.advance(60)
+				assert(press.levels==[2,2,0,0] and press.region_open(1))
+				assert(press.stage(1,1) and not press.region_open(2))
 			assert(pin.contains("+%s/s"%game.hud.amount(s.forecast(fast)-income)))
 			assert(s.stall_torque()-torque==(s.MILL_TORQUE if first==0 else 0.0))
 			if s.brass>=s.cost(1-first): assert(s.buy(1-first))

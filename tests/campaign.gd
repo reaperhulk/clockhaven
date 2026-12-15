@@ -289,10 +289,10 @@ func check_upgrades():
 	var smallest := INF
 	for mill in range(1,6):
 		for works in range(6 if mill>=2 else 1):
-			for sky in range(6 if mill>=3 and works>=2 else 1):
+			for sky in range(6 if works>=2 else 1):
 				for bell in range(2 if sky>=3 else 1):
 					s.levels = [mill,works,sky,bell]
-					s.projects = [3 if mill>=3 and works else 0,3 if sky else 0,0,0,0]
+					s.projects = [3 if works>=2 or (mill>=3 and works) else 0,3 if sky else 0,0,0,0]
 					for fast in [false,true]:
 						s.drive = fast
 						for id in 4:
@@ -301,7 +301,7 @@ func check_upgrades():
 							assert(gain>0,"Lost output at %s upgrading %s, fast=%s" % [s.levels,s.NAMES[id],fast])
 							if id==1: smallest = minf(smallest,gain)
 							count += 1
-	assert(count==590)
+	assert(count==782,str(count))
 	print("PASS: ",count," steady workshop quotes, minimum Brassworks gain ",smallest)
 
 # Predict the complete lift, including the second cam, then replay it

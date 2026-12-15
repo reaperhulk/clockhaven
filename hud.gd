@@ -341,6 +341,7 @@ func mill_reward(s) -> String:
 	return "+%s N·m" % amount(s.mill_shaft_gain())
 
 func choice_tip(s) -> String:
+	if s.levels[1]: return "Either opens the bridge   •   More torque or more brass per turn"
 	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
 		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
 
@@ -2262,7 +2263,8 @@ func district_tabs(s):
 		var count := "   %d/%d" % [s.projects[i-1],s.PROJECTS[i-1].size()]
 		if not open:
 			label(x,742,s.REGIONS[i],15,FAINT,false,width-8)
-			label(x,759,"Gearmill 3 + Brassworks" if i==1 else "Build the Skyport",13,FAINT,false,width-8)
+			var need := "Mill 3 or Brassworks 2" if s.levels[1] else "Build Brassworks"
+			label(x,759,need if i==1 else "Build the Skyport",13,FAINT,false,width-8)
 		elif not s.complete(i):
 			label(x,742,s.REGIONS[i]+count,15,WHITE,false,width-8)
 			var status := branch_status(i)

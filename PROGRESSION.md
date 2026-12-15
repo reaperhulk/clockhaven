@@ -17,9 +17,11 @@ Torque is instantaneous. The spring stores up to three revolutions of assisted i
 
 ## Workshop returns
 
-At Gearmill level two in Torque, the next mill costs 27 and recovers its price in 27.3 seconds of steady production. The first Brassworks costs 38 and pays back in 8.7 seconds. A shorter payback can still mean reaching Sunwheel later. In Speed, buying the cheaper mill first opens the bridge in 25.40 seconds versus 26.95 seconds for Brassworks first in the scripted opening. Both are required. The hover estimate divides the price by the added brass per second with the spring empty and the current ratio held. The placement test measures the extra production over that interval on two independent drives after they settle.
+At Gearmill level two in Torque, the next mill costs 27 and recovers its price in 27.3 seconds of steady production. The first Brassworks costs 38 and pays back in 8.7 seconds. A shorter payback can still mean reaching Sunwheel later. In Speed, buying the cheaper mill first opens the bridge in 25.40 seconds versus 26.95 seconds for Brassworks first in the scripted opening. Those two timings use Gearmill 3 and Brassworks 1. The hover estimate divides the price by the added brass per second with the spring empty and the current ratio held. The placement test measures the extra production over that interval on two independent drives after they settle.
 
-The first Brassworks roof pair establishes two parallel shafts. Levels three through five reuse those bearings. Each adds 0.16 to the load coefficient before division by the free speed. At the old value of 0.85, the added drag outweighed the extra production in 93 of 590 steady-rate purchase checks. The campaign test covers both main ratios, all legal workshop levels and a fixed district configuration for each combination. It checks the gain after construction with no spring or active lift. A purchase can still take time to pay for itself.
+The second route uses Gearmill 2 and Brassworks 2. With Torque selected and no spring boost, going from 2/1 to 2/2 adds 3.75 brass per second for 104 brass. Going to 3/1 instead adds 1.02 brass per second and 2 N·m for 27 brass. Each route opens Sunwheel. The second press also satisfies Skyport’s workshop requirement. Running lighter on torque makes heavy lifts take longer. The optional third mill can be fitted later.
+
+The first Brassworks roof pair establishes two parallel shafts. Levels three through five reuse those bearings. Each adds 0.16 to the load coefficient before division by the free speed. At the old value of 0.85, the added drag outweighed the extra production in 93 of 590 steady-rate purchase checks. The campaign test now covers 782 quotes across both main ratios, all legal workshop levels and a fixed district configuration for each combination. It checks the gain after construction with no spring or active lift. A purchase can still take time to pay for itself.
 
 Each mill upgrade adds 2 N·m of stall torque. The preview shows the extra capacity beside the estimated change in steady brass production. Actual operating torque depends on speed and load.
 
@@ -29,15 +31,16 @@ One cancellable plan buys a workshop, upgrade or district lift when the full pri
 
 | Scripted fresh run | Duration |
 | --- | --- |
-| Direct | 16:13 |
-| Extra workshop investment, Cloudspire first | 15:23 |
-| No assistance after starting | 16:45 |
-| Regular spring assistance | 14:48 |
-| Continuous winding at 5 Hz / 60 Hz | 14:30 / 14:28 |
-| Pointer route with disconnections | 16:30 |
-| Pointer route with a two-second Bell fitting | 16:25 |
+| Direct | 16:11 |
+| Extra workshop investment, Cloudspire first | 15:21 |
+| No assistance after starting | 16:43 |
+| Regular spring assistance | 14:46 |
+| Continuous winding at 5 Hz / 60 Hz | 14:28 / 14:26 |
+| Pointer route with disconnections | 16:25 |
+| Pointer route with disconnections and no third mill (`--second-press`) | 17:37 |
+| Pointer route with a two-second Bell fitting | 16:20 |
 
-The Great Bell costs 3,450 brass. The pointer route with `--fit-bell` allows three seconds to return from Starwatch, then places the drive gear with 2,850 brass and turns the crown through its stop before automatic funding. Players who save longer can still pay immediately.
+The Great Bell costs 3,450 brass. The pointer route with `--fit-bell` allows three seconds to return from Starwatch, then places the drive gear with 2,849 brass and turns the crown through its stop before automatic funding. Players who save longer can still pay immediately.
 
 Between 40% and 58%, pull the handle above the dial to raise the belfry. The shaft keeps driving the lift. The hand sets a minimum height, so a stationary pointer earns nothing and retracing a stroke cannot double the travel. The handoff leaves the roof and finial to the motor. This gesture spends no brass and adds no power to other shafts.
 

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Exercise the projected world geometry independent of floating labels.
 var game
+var route := preload("res://tests/campaign.gd").DIRECT.duplicate()
 var elapsed := 0
 var purchases := [[],[]]
 var completions := [[],[]]
@@ -22,7 +23,7 @@ func report_purchases():
 		var samples: Array = purchases[i]
 		var n := samples.size()
 		var expected := 0
-		for id in preload("res://tests/campaign.gd").DIRECT:
+		for id in route:
 			if int(id>=4)==i: expected += 1
 		assert(n==expected)
 		samples.sort()
@@ -129,6 +130,10 @@ func lift_bell():
 	print("Bell | frame lifted in one second, roof under power")
 
 func run():
+	var press_route := "--second-press" in OS.get_cmdline_user_args()
+	if press_route:
+		assert(route[3]==0)
+		route.remove_at(3) # Leave the Gearmill at level two for the entire era.
 	var fit := "--fit-bell" in OS.get_cmdline_user_args()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -139,7 +144,7 @@ func run():
 	for j in 6:
 		press(Vector3(0,0.24,4.34),"wind")
 		advance()
-	for id in preload("res://tests/campaign.gd").DIRECT:
+	for id in route:
 		settle()
 		if id < 4 and game.region:
 			var bridge = game.Districts.bridge_ends(game.Districts.location(game.region))
@@ -158,6 +163,8 @@ func run():
 			if elapsed%5 == 0: game.act("wind")
 			advance()
 		if id >= 4:
+			if press_route and id==4:
+				assert(s.levels==[2,2,0,0] and s.region_open(1))
 			var line = game.island.districts.lines[id-3]
 			drag(line.origin,line.ports[1])
 			assert(s.couplings[id-4]==2)
