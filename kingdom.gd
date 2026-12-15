@@ -57,7 +57,7 @@ const FOLLOWER_STOP := 0.32
 # The upper pair is free until payment. The gold wheel back-drives
 # the copper input. Store all hand travel in input radians.
 func has_follower(id: int) -> bool:
-	return id in [1,2] and levels[id]>=2
+	return (id==1 and levels[1]>=1) or (id==2 and levels[2]>=2)
 
 func follower_ratio(id: int) -> float:
 	return absf(trains[0][0].steps[Train.JACK]) if id==2 else FOLLOWER_RATIO

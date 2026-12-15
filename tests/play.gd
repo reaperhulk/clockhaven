@@ -317,11 +317,13 @@ func play():
 	assert(is_equal_approx(dock.feed_phase[2],0.74))
 	# A shortened stroke can round just below the 16% stop in the
 	# saved array. Keep the next grip and the paid wall cam intact.
-	for site in [1,2]:
+	for upgrade in [[1,1],[1,3],[2,3]]:
+		var site: int = upgrade[0]
 		for suns in [0,1,7,42]:
 			for fraction in [0.0,0.4,1.0]:
 				var order = preload("res://kingdom.gd").new()
 				order.levels = [3,3,3,0]
+				order.levels[site] = upgrade[1]
 				order.suns = suns
 				order.brass = ceili(order.cost(site)*0.5)
 				assert(order.plan_workshop(site))
@@ -333,7 +335,7 @@ func play():
 				assert(cfg.load(order.SAVE)==OK)
 				var saved_at: float = cfg.get_value("town","time")
 				loaded.restore(saved_at)
-				if site==1 and suns==42 and fraction==0.0:
+				if site==1 and upgrade[1]==3 and suns==42 and fraction==0.0:
 					var delayed = preload("res://kingdom.gd").new()
 					delayed.restore(saved_at+0.25)
 					assert(delayed.jobs.has(site) and not delayed.follower_ready())
@@ -346,6 +348,6 @@ func play():
 				restored.restore(cfg.get_value("town","time"))
 				assert(is_equal_approx(restored.jobs[site].get("wall_start",0.16),0.16+fraction*0.16))
 				restored.advance(eta.y-eta.x+0.1)
-				assert(restored.levels[site]==4)
+				assert(restored.levels[site]==upgrade[1]+1)
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

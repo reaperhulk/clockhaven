@@ -293,6 +293,10 @@ func gold_test(level: int):
 	await photo("gold-"+str(level))
 	var handle: Vector2 = game.band_center()+Vector2.from_angle(game.follower_stop_angle()+s.follower_remaining())*Vector2(1,game.view_sine)*game.band_radius()
 	assert(game.hud.target(handle)=="band")
+	var stem: PackedVector2Array = game.follower_handle()
+	assert(handle.distance_to(stem[1])<0.001)
+	for step in 21:
+		assert(game.hud.target(stem[0].lerp(stem[1],step/20.0))=="band")
 	var point := gold_mark()
 	assert(game.hud.target(point)=="band")
 	button(point,true)
@@ -341,7 +345,7 @@ func gold_test(level: int):
 	game.automatic = true
 
 func gold_errors(image: Image, turn: float) -> Vector2:
-	var pair: Array = game.island.works_pairs[1]
+	var pair: Array = game.island.works_pairs[game.state.levels[1]-1]
 	var axis: float = game.island.sites[1].rotation.y+PI/2
 	var rest := axis+PI+(16*axis-PI)/20
 	var errors := Vector2.ZERO
@@ -362,7 +366,8 @@ func record_gold(replay: bool, sample: bool):
 	site = 1
 	var s = game.state
 	s.muted = true
-	s.levels = [3,2,0,0]
+	var level := 1 if "--first-pair" in OS.get_cmdline_user_args() else 2
+	s.levels = [3,level,0,0]
 	game.island.populate(s)
 	game.act("home")
 	game._process(3)
@@ -401,7 +406,7 @@ func record_gold(replay: bool, sample: bool):
 			var expected: float = s.seat_limit(1)+travel*smoothstep(64,90,i)/s.FOLLOWER_RATIO
 			peak_error = maxf(peak_error,absf(expected-s.seated[1]))
 			assert(peak_error<0.0001)
-		if i>=15: check_stack(2,not s.jobs.has(1))
+		if i>=15: check_stack(level,not s.jobs.has(1))
 		# Include both sides of the clutch change and the older index
 		# crossing the gaps in the upper wheel at frames 107–111.
 		if sample and i not in [64,71,77,84,89,90,97,102,103,104,107,108,111,123,135,143]: continue
@@ -450,8 +455,8 @@ func run():
 				stroke(level,hz,hz/30)
 			stroke(level,120,1)
 			stop(level)
-	for level in range(2,5): await gold_test(level)
+	for level in range(1,5): await gold_test(level)
 	print("Roof stroke peak deviation ",peak," rad")
 	assert(peak<0.00002 and trials==32)
-	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff, gear phase and three gold wheel back-drives")
+	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff, gear phase and four gold wheel back-drives")
 	quit()

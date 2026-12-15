@@ -2651,12 +2651,11 @@ func _draw():
 				for j in 33:
 					var a := stop+travel*(1.0-j/32.0)
 					arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
-				if id==2:
-					var rim: Vector2 = center+(arc[0]-center)*(game.follower_radius(id)*800/game.zoom)/radius
-					draw_line(rim,arc[0],INK,4,true)
-					draw_line(rim,arc[0],MINT,1.5,true)
-					draw_circle(rim,4,INK)
-					draw_circle(rim,2.5,MINT)
+				var handle: PackedVector2Array = game.follower_handle()
+				draw_line(handle[0],handle[1],INK,4,true)
+				draw_line(handle[0],handle[1],MINT,1.5,true)
+				draw_circle(handle[0],4,INK)
+				draw_circle(handle[0],2.5,MINT)
 				draw_turn(arc,MINT)
 			else:
 				var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]

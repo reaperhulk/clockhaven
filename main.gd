@@ -914,12 +914,22 @@ func band_ready() -> bool:
 	if state.has_follower(id): return state.follower_ready()
 	return state.bell_ring_ready() if id==3 else state.bearing_ready(id)
 
+# The mint handle rotates with the wheel. Its visible stem must accept
+# the same drag as either endpoint, even when zoomed in.
+func follower_handle() -> PackedVector2Array:
+	var angle := follower_stop_angle()+state.follower_remaining()
+	var radial := Vector2(cos(angle),sin(angle)*view_sine)
+	var center := band_center()
+	return PackedVector2Array([center+radial*follower_radius(band_site())*800/zoom,center+radial*band_radius()])
+
 func on_band(p: Vector2) -> bool:
 	if not band_ready(): return false
 	var v := (p-band_center())/Vector2(1,view_sine)
 	if state.has_follower(band_site()):
 		if v.length()<95/zoom: return false
 		if v.length()<=(follower_radius(band_site())+2*island.WORKS_PITCH)*800/zoom: return true
+		var handle := follower_handle()
+		if Geometry2D.get_closest_point_to_segment(p,handle[0],handle[1]).distance_to(p)<7: return true
 		var stop := follower_stop_angle()
 		var gap := wrapf(v.angle()-stop,-PI,PI)
 		var nearest := stop+clampf(gap,0,state.follower_remaining())
