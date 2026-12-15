@@ -1,5 +1,5 @@
 extends RefCounted
-## A tilted ring grows around a rising center. Parameterize the projected
+## A ring or roof key rotates around a rising center. Trace the projected
 ## curve by radians left to the stop, so the goal stays fixed as it turns.
 const State = preload("res://kingdom.gd")
 const Outer = preload("res://outer.gd")
@@ -13,9 +13,24 @@ var key := 0
 var offset := Vector2.ZERO
 var initial := 0.0
 var least := 0.0
+var straight_pull := false
 var pose := Transform3D.IDENTITY
 var size := 0.0
 var source := 0
+
+# Unlike the expanding ring, the dome only rises. Preserve the
+# projected radius throughout the stroke and lift its pivot separately.
+func prepare_dome(game):
+	source = 0
+	var s = game.state
+	var dock: Node3D = game.island.districts.docks[2]
+	var anchor := dock.to_global(Vector3.UP*game.Districts.DOME_BASE)
+	base = game.screen_point(anchor)
+	rise = game.screen_point(dock.to_global(Vector3.UP*game.Districts.DOME_GRIP.y))-base
+	x = game.screen_point(anchor+dock.global_basis.x*game.Districts.DOME_GRIP.z)-base
+	z = game.screen_point(anchor+dock.global_basis.z*game.Districts.DOME_GRIP.z)-base
+	finish = game.dome_key()-(s.shafts[1]+s.dial_remaining(2))*State.DOME_RATIO
+	radians = s.jobs[5].angle*State.DOME_RATIO
 
 func prepare(game):
 	var s = game.state
@@ -61,6 +76,9 @@ func prepare(game):
 	key = chosen
 
 func point(left: float) -> Vector2:
+	if not source:
+		var height := State.dome_rise(State.DOME_STOP-left/radians)
+		return base+rise*height+x*sin(finish+left)+z*cos(finish+left)
 	var a := finish+left+key*TAU/Outer.OUTER_STUDS
 	var scale := smoothstep(Outer.RING_CAM,1.0,State.RING_STOP-left/radians)
 	return base+(rise+x*sin(a)+z*cos(a))*scale
@@ -69,6 +87,7 @@ func press(p: Vector2, left: float):
 	offset = p-point(left)
 	initial = left
 	least = left
+	straight_pull = false
 
 # A player can grab anywhere on the stud, then aim at the center
 # of the fixed stop. Taper the pickup offset along the entire stroke.
@@ -97,7 +116,21 @@ func pull(p: Vector2) -> float:
 		var tangent := (pointer_at(at+0.001)-pointer_at(at-0.001))*500
 		if tangent.length_squared()<0.0001: return 0
 		at = clampf(at+(p-pointer_at(at)).dot(tangent)/tangent.length_squared(),0,least)
-	if pointer_at(at).distance_squared_to(p)>28*28: return 0
+	# A straight drag can cover the last few degrees too quickly
+	# where the rising roof turns away. Accept the chord if it is
+	# a closer fit than the arc, outside pixel rounding tolerance.
+	var error := pointer_at(at).distance_squared_to(p)
+	if not source and (error>0.5 or straight_pull):
+		var end := point(0)
+		var chord := pointer_at(initial)-end
+		if chord.length_squared()>1:
+			var t := clampf((p-end).dot(chord)/chord.length_squared(),0,least/initial)
+			var straight := (end+chord*t).distance_squared_to(p)
+			if straight<error or (straight_pull and straight<=0.5):
+				straight_pull = straight<=0.5
+				at = initial*t
+				error = straight
+	if error>28*28: return 0
 	# A whole-pixel mouse can miss the center by half a pixel per
 	# axis. Require proximity along the arc as well as on screen.
 	if at<0.00001 or (at<0.04 and p.distance_squared_to(point(0))<=0.5): at = 0

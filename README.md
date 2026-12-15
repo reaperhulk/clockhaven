@@ -106,7 +106,7 @@ On Power coupling, use the same rim first. With 7,290 brass saved, pull the padd
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
-At 84% of the Observatory, turn the marked roof key clockwise toward the gold ring. The 36-tooth roof turns the 12-tooth pinion three times as far. The motor resumes at 94% if you left the gears connected. From behind the spires, the camera rises between grips and lowers again as the dome seats. To record this stroke, run `DOME_KEY_FILM=/tmp/roof godot --audio-driver Dummy --fixed-fps 24 -s tests/dome.gd` with a fresh `XDG_DATA_HOME`.
+At 84% of the Observatory, grab the marked roof key and drag it clockwise along the guide or straight to the gold ring. If you flick too quickly and the clutch slips, release and grab the key again. The 36-tooth roof turns the 12-tooth pinion three times as far. The motor resumes at 94% if you left the gears connected. From behind the spires, the camera rises between grips and lowers again as the dome seats. To record this stroke, run `DOME_KEY_FILM=/tmp/roof godot --audio-driver Dummy --fixed-fps 24 -s tests/dome.gd` with a fresh `XDG_DATA_HOME`.
 
 At 75% of the Eternal Sun, the cage reaches its full diameter. Drag the blue spoke clockwise along the guide to the gold ring. Each radian turns the Meridian drum twice as far. At 90% the clutch returns to its previous setting. The motor must finish ignition. If the lift stalls, pull the spare pair toward the bridge hub and compare available torque with the load before releasing. The bright front climbs through the core as the drum turns.
 
@@ -467,6 +467,8 @@ The `tour-` views sample the workshop reveal. The test tracks the feed shafts, e
 The `opening-` images show Sunwheel, Starwatch and Meridian at the same two cam angles. The test traces sight lines to the drive head at eleven positions on each path. It checks that the camera arrives on the same frame as the dock in both main ratios and through a mid-flight shift. Zooming during the flight takes control of the camera and leaves the bridge running.
 
 The `map-` views check the completed landmarks. The inspection moves the pointer from each building to its label, verifies that both the label and the matching footer control work, and moves away to check dismissal.
+
+Run `godot --headless --script tests/dome_input.gd` to replay 3,240 integer pointer strokes. Each starts at the center or one of eight offsets and follows the arc or a straight line at 30, 60, 90, 120 or 144 Hz. The test covers 12 camera headings and three tilt settings. It checks the four-radians-per-second shaft limit, repeated inputs, stationary holds and release. Set `DOME_INPUT_FILM=/tmp/regrip` and replace `--headless` with `--audio-driver Dummy --fixed-fps 30` to record a flick followed by an off-center pickup.
 
 Run `XDG_DATA_HOME=$(mktemp -d) DOME_FILM=/tmp/dome godot --audio-driver Dummy -s tests/dome.gd` on Linux to record the 3∶1 roof drive and clutch handoff at 24 fps. The test writes a temporary save while the rim is held and checks that reloading restores motor power.
 

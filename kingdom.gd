@@ -173,6 +173,7 @@ func push_roof(id: int, target: float) -> float:
 const HAND_LIMIT := 0.25
 const Train = preload("res://drive_train.gd")
 const WINDLASS_RATIO := Train.ROOF_RATIO
+const DOME_CAM := -0.24
 const DOME_START := 0.84
 const DOME_STOP := 0.94
 const DOME_RATIO := Train.ROOF_RATIO
@@ -342,6 +343,9 @@ func tooling_stop(region: int) -> float:
 	if region==3: return JOURNAL_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return PIER_STOP if projects[0]==1 else LIFTS[0][2][2]
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
+
+static func dome_rise(work: float) -> float:
+	return smoothstep(lerpf(LIFTS[1][1][2],1,DOME_CAM),1,work)
 
 func dome_drive(region: int) -> bool:
 	return region==2 and projects[1]==1 and jobs.has(5) and progress(5)>=DOME_START-1e-8

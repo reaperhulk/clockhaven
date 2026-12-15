@@ -258,6 +258,7 @@ jobs:
           SUN_PROBE="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/sun.gd
           python3 tools/check_godot.py --expect "PASS: graduation counts" godot --headless --script tests/bands.gd
           XDG_DATA_HOME="$RUNNER_TEMP/dome-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/dome.gd
+          python3 tools/check_godot.py --expect "PASS: Dome input" godot --headless --script tests/dome_input.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/lantern.gd
           python3 tools/check_godot.py --expect "PASS: Starwatch" godot --headless --script tests/starwatch.gd
           python3 tools/check_godot.py --expect "PASS: Sunwheel pier" godot --headless --script tests/pier.gd

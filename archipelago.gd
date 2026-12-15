@@ -565,7 +565,6 @@ const BAY := 0.54
 const MILL_PITCH := 1.12
 const DOME_KEYS := 4
 const DOME_BASE := 0.095
-const DOME_RISE := -0.24
 const DOME_PITCH := 1.035
 const DOME_Y := 1.994
 const DOME_GRIP := Vector3(0,2.17,1.19)
@@ -701,7 +700,7 @@ func platform(base, side, region):
 		# The spindle starts rising just before the high-load cam.
 		var deck = operation(dock,0,UP*DOME_BASE,Vector3(0,1,0),0.76,1.0)
 		deck.name = "Footing"
-		var rise = operation(deck,1,Vector3.ZERO,Vector3(1,0,1),DOME_RISE)
+		var rise = operation(deck,1,Vector3.ZERO,Vector3(1,0,1),State.DOME_CAM)
 		dock = rise
 	else:
 		# The winding socket has to retract before the central pier rises.

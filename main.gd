@@ -272,8 +272,6 @@ var rim_spent := false
 var turning_dial := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
-var dome_offset := 0.0
-var dome_limit := 0.0
 var crank_row := 0
 var ratchet_slack := 0.0
 var tow_slip := 0.0
@@ -361,8 +359,7 @@ func dome_key() -> float:
 func dial_height(travel := 0.0) -> float:
 	if state.dome_drive(region):
 		var progress: float = state.progress(5)+travel/(state.jobs[5].angle*state.DOME_RATIO)
-		var cam: float = state.LIFTS[1][1][2]
-		var rise := smoothstep(lerpf(cam,1,Districts.DOME_RISE),1,progress)
+		var rise: float = state.dome_rise(progress)
 		return lerpf(Districts.DOME_BASE,Districts.DOME_GRIP.y,rise)
 	if state.finial_drive(region): return Districts.TERRACE_Y+Districts.KEY_FACE
 	if state.socket_drive(region): return Districts.SOCKET_Y+socket_index().y
@@ -759,20 +756,16 @@ func drag_rim(p: Vector2):
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
-	# The rising spindle changes screen Y. On the near arc X alone
-	# gives a unique angle, even with the camera close to the deck.
-	if turning_dial and state.dome_drive(region):
-		var x := clampf((p.x-dome_offset-dial_center().x)/dial_radius(),-1,1)
-		# Consume each pointer arc only once, even if the governor slips.
-		var angle := asin(x)
-		if angle<dome_limit:
-			var step := dome_limit-angle
-			dome_limit = angle
-			advance_rim(p,step)
-		return
-	if turning_dial and state.ring_drive(region):
+	if turning_dial and (state.ring_drive(region) or state.dome_drive(region)):
 		var step := orbit_grip.pull(p)
-		if step>0: advance_rim(p,step)
+		if step>0:
+			if state.dome_drive(region):
+				# Integer pointer samples can straddle a frame budget.
+				# Recover at most one small rounding error on a new
+				# forward sample, still within the same shaft-speed cap.
+				var left: float = state.dial_remaining(2)*state.DOME_RATIO
+				step = minf(step+0.015,left-orbit_grip.least)
+			advance_rim(p,step)
 		return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
 	var minimum := dial_radius()*0.3 if turning_dial else rim_radius()*0.45
@@ -2123,6 +2116,17 @@ func update_sky(delta: float):
 		update_light()
 		backdrop.set_twilight(night)
 
+func refill_rim(delta: float):
+	if turning_dial and state.dome_drive(region):
+		rim_budget = minf(0.14,rim_budget+delta*4.0)
+	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
+		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
+	else:
+		if not turning_rim or rim_spent: rim_budget = 0
+		var rate := 4.2 if region==2 and state.projects[1]==2 else 4.0
+		rim_budget = minf(0.14,rim_budget+delta*rate)
+	rim_spent = false
+
 func _process(delta):
 	if playtest and started_at>=0:
 		var hidden := not test_focused or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
@@ -2148,13 +2152,7 @@ func _process(delta):
 	# A held pinion may get fewer pointer updates than draws. Accrue
 	# only until the next push. An idle tick or a release cannot store
 	# an unlimited flick, and multiple packets still share one budget.
-	if pulling_paddle or (turning_dial and state.ring_drive(region)):
-		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
-	else:
-		if not turning_rim or rim_spent: rim_budget = 0
-		var rate := 4.2 if region==2 and state.projects[1]==2 else 4.0
-		rim_budget = minf(0.14,rim_budget+delta*rate)
-	rim_spent = false
+	refill_rim(delta)
 	var before := state.jobs.keys()
 	var planned := state.planned_job()
 	# A partial fitting may become powered in the middle of a stroke.
@@ -2655,9 +2653,9 @@ func _input(event):
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
 							if dial and state.dome_drive(region):
-								dome_offset = start.x-dial_mark().x
-								dome_limit = angle_difference(yaw,dome_key()-state.shafts[1]*state.DOME_RATIO)
-							if dial and state.ring_drive(region):
+								orbit_grip.prepare_dome(self)
+								orbit_grip.press(start,state.dial_remaining(2)*state.DOME_RATIO)
+							elif dial and state.ring_drive(region):
 								orbit_grip.press(start,state.dial_remaining(5)*state.RING_RATIO)
 							if dial: state.grip_rim(region)
 							turning_dial = dial
