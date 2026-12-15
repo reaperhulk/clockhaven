@@ -35,8 +35,9 @@ func check_districts(s):
 			var seed = s.simulation_copy()
 			seed.drive = fast
 			seed.couplings[4] = slot
+			map.update_fork(seed)
 			for i in [1,2]:
-				assert(font.get_string_size(map.fork_reward(seed,i),HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<710)
+				assert(font.get_string_size(map.fork_reward(game.hud,seed,i),HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<710)
 			for i in N.NAMES.size():
 				for mode in ["funded","saving","governor"]:
 					var trial = seed.simulation_copy()
@@ -97,6 +98,54 @@ func check_districts(s):
 	print("Four gear comparisons | median ",samples[cases/2]," us | p95 ",samples[int(cases*0.95)]," us")
 	print("District previews | ",cases," cases | ",stops," stalls | peak time error ",worst)
 
+# Compare forecasts to normal game ticks with no intervening shifts.
+func check_orders(s):
+	var stops := 0
+	var worst := 0.0
+	var times := PackedInt64Array()
+	for fast in [false,true]:
+		for slot in [1,2]:
+			for cash in [0,38500,300000]:
+				var seed = s.simulation_copy()
+				seed.drive = fast
+				seed.couplings[4] = slot
+				seed.brass = cash
+				if not cash: assert(seed.queue_wind())
+				var before = seed.simulation_copy()
+				map.quote_age = 0
+				var start := Time.get_ticks_usec()
+				map.update_fork(seed)
+				times.append(Time.get_ticks_usec()-start)
+				for key in seed.SAVE_KEYS: assert(seed.get(key)==before.get(key))
+				for first in [1,2]:
+					var q = map.fork_routes[first-1]
+					var trial = seed.simulation_copy()
+					var elapsed := 0.0
+					for i in [first,3-first]:
+						for stage in 3:
+							assert(N.start(trial,i))
+							for tick in 18000:
+								trial.advance(1.0/24)
+								elapsed += 1.0/24
+								if trial.north_site<0 or N.stalled(trial): break
+							if trial.north_site>=0:
+								assert(q.stalled_site==i and q.stalled_stage==stage and is_inf(q.finish))
+								stops += 1
+								break
+						if trial.north_site>=0: break
+					if trial.north_site<0:
+						worst = maxf(worst,absf(elapsed-q.finish))
+						# Between inputs the motor runs unloaded until the next
+						# frame. Allow the same second per district as above.
+						assert(absf(elapsed-q.finish)<2.0)
+						assert(absf(trial.brass-q.balance)<trial.yield_per_turn()*0.05)
+				if not fast and slot==1:
+					assert(map.fork_routes[0].finish<map.fork_routes[1].finish)
+					assert(map.fork_routes[0].balance<map.fork_routes[1].balance)
+	assert(stops>0 and stops<24)
+	times.sort()
+	print("24 beacon orders | ",stops," stalls | peak time error ",worst," | median pair ",times[6]," us")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -114,12 +163,20 @@ func run():
 	game._process(0)
 	map = game.north
 	check_districts(s)
+	check_orders(s)
 	map.enter(game)
 	map.frame(game,false)
 	settle()
 	var start: Vector2 = map.grip_point(game,0)
 	game.hud.mouse = start
 	await capture("fork")
+	if output:
+		key(KEY_2)
+		await capture("fork-stall")
+		assert(map.fork_routes[0].stalled_site==1 and map.fork_routes[1].stalled_site==2)
+		key(KEY_1)
+		await capture("fork-restored")
+		assert(is_finite(map.fork_routes[0].finish))
 	var cash: float = s.brass
 	var footer: PackedByteArray
 	click(start,true,false)

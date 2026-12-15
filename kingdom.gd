@@ -1246,6 +1246,7 @@ class DistrictQuote:
 	var total := 0
 	var finish := INF
 	var balance := 0.0
+	var stalled_site := -1
 	var stalled_stage := -1
 	var shift := North.Shift.NONE
 	var reward := ""
@@ -1256,25 +1257,32 @@ class DistrictQuote:
 # Compare a whole district before committing its first link. Subsequent
 # stages are requested immediately, without discretionary counterweights.
 func district_quote(site: int, fast: bool = drive, slot: int = couplings[4]) -> DistrictQuote:
+	return northern_route([site],fast,slot)
+
+# Run each leg on the same copy so the first beacon's torque, income,
+# new drag and remaining spring all carry into the next connection.
+func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) -> DistrictQuote:
 	var quote := DistrictQuote.new()
-	if not North.ready(self,site) or north[site]!=0: return quote
 	var trial = simulation_copy()
 	trial.shift(fast)
 	trial.couplings[4] = slot
-	for stage in North.STAGES.size(): quote.total += North.stage_price(site,stage)
 	var duration := 0.0
-	for stage in North.STAGES.size():
-		if not North.start(trial,site): return quote
-		var step := StageQuote.new()
-		trial._integrate(28800.0,WATCH_NORTH,step)
-		if not is_finite(step.seconds):
-			quote.stalled_stage = stage
-			quote.shift = North.recovery(trial)
-			return quote
-		duration += step.seconds
+	for site in sites:
+		if not North.ready(trial,site) or trial.north[site]!=0: return quote
+		for stage in North.STAGES.size(): quote.total += North.stage_price(site,stage)
+		for stage in North.STAGES.size():
+			if not North.start(trial,site): return quote
+			var step := StageQuote.new()
+			trial._integrate(28800.0,WATCH_NORTH,step)
+			if not is_finite(step.seconds):
+				quote.stalled_site = site
+				quote.stalled_stage = stage
+				quote.shift = North.recovery(trial)
+				return quote
+			duration += step.seconds
 	quote.finish = duration
 	quote.balance = trial.brass
-	quote.reward = North.reward(trial,site)
+	quote.reward = North.reward(trial,sites[-1])
 	return quote
 
 # Only suggest a change the player can make before releasing the

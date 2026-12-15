@@ -382,6 +382,7 @@ func enter(game, close := false):
 	game.remember_view()
 	var initial: float = dormant.reveal if dormant and dormant.is_visible_in_tree() else 0.0
 	browsing = true
+	quote_age = 0
 	game.abort_drag()
 	game.ledger = false
 	game.inspecting = false
@@ -659,6 +660,7 @@ func overlay(h):
 	var tracing := maxi(hovered,cable) if overview else -1
 	if aiming and not detail: tracing = N.PARENT[held]
 	trace(tracing,s.north)
+	var fork: bool = open and live<0 and not busy and s.north[0]==3 and not s.north[1] and not s.north[2]
 	if not busy:
 		for i in sites.size():
 			if detail and selected!=i and target!=i: continue
@@ -670,6 +672,7 @@ func overlay(h):
 				if not bright or s.north[i] or N.PARENT[i]!=N.PARENT[held]: continue
 				if target>=0 and i!=target: continue
 			var color: Color = h.MINT if bright else (h.GOLD if s.north[i]==3 else h.FAINT)
+			if fork and i==1: color = h.GOLD
 			if not detail and (bright or hovered==i):
 				var tag := p.x-92 if i==0 else p.x
 				h.panel(tag-56,y,112,25,h.INK,h.EDGE,10)
@@ -677,14 +680,14 @@ func overlay(h):
 			if not detail and live==i and (s.north[i]>0 or s.north_left>0):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
 			if target==i:
-				h.draw_arc(p,radius,-PI/2,TAU-PI/2,56,h.MINT,3,true)
+				h.draw_arc(p,radius,-PI/2,TAU-PI/2,56,color,3,true)
 			elif live<0 and bright:
 				if not s.north[i]:
 					var a := grip_point(game,N.PARENT[i])
 					if i==0 and detail:
 						h.sun_marks(a,h.sun_radius()+5,h.MINT)
 						h.sun_marks(p,radius,h.MINT)
-					arrow(h,a,p+(a-p).normalized()*radius*0.58)
+					arrow(h,a,p+(a-p).normalized()*radius*0.58,color)
 				else:
 					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
 					var stop := grip_point(game,i)
@@ -699,7 +702,7 @@ func overlay(h):
 				h.label(center.x-75,center.y+62,"You are here",15,h.MINT,false,150)
 		if held>=0:
 			var valid := not aiming or target>=0
-			h.draw_line(start,pointer,h.MINT if valid else h.FAINT,3,true)
+			h.draw_line(start,pointer,(h.GOLD if fork and target==1 else h.MINT) if valid else h.FAINT,3,true)
 			h.draw_circle(pointer,12,h.GOLD if valid else h.FAINT,false,3,true)
 			if valid: h.cog(pointer,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
@@ -826,7 +829,6 @@ func overlay(h):
 	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
 		goal = route_names()
 		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
-	var fork: bool = open and live<0 and not busy and s.north[0]==3 and not s.north[1] and not s.north[2]
 	var show_fork: bool = fork and ((aiming and N.PARENT[held]==0) or (overview and hovered<=0 and cable<0))
 	if aiming and target<0:
 		goal = "Drag to the marked district"
@@ -869,9 +871,10 @@ func overlay(h):
 	if preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
 		draw_link_choice(h,i,aiming)
 	elif show_fork and not governor_hover and (aiming or hint_age<=0):
-		h.label(321,724,"Drag from Dawn Gate to compare links",18,h.WHITE,true,710)
-		h.label(321,747,fork_reward(s,1),16,h.GOLD,false,710)
-		h.label(321,770,fork_reward(s,2),16,h.MINT,false,710)
+		update_fork(s)
+		h.label(321,724,"Drag from Dawn Gate   •   Both beacons at current gearing",18,h.WHITE,true,710)
+		h.label(321,747,fork_reward(h,s,1),16,h.GOLD,false,710)
+		h.label(321,770,fork_reward(h,s,2),16,h.MINT,false,710)
 	elif detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
 		draw_lift_choice(h,i)
 	else:
@@ -886,8 +889,22 @@ var district_preview
 var quote_age := 0.0
 var quote_key := []
 
-func fork_reward(s, i: int) -> String:
-	return N.NAMES[i]+" beacon   •   "+N.reward(s,i)
+var fork_routes := []
+
+func update_fork(s):
+	var key := ["fork",s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
+	if quote_age>0 and quote_key==key: return
+	fork_routes = [s.northern_route([1,2]),s.northern_route([2,1])]
+	quote_key = key
+	quote_age = 0.25
+
+func fork_reward(h, s, i: int) -> String:
+	var q = fork_routes[i-1]
+	var line: String = N.NAMES[i]+" first   •   "+N.reward(s,i)
+	if is_finite(q.finish):
+		return line+"   •   ~"+h.duration_text(q.finish)+"   •   "+h.amount(q.balance)+" brass left"
+	if q.stalled_stage<0: return line+"   •   Finish current job first"
+	return line+"   •   "+N.NAMES[q.stalled_site]+" "+N.STAGES[q.stalled_stage].to_lower()+" stalls"
 
 func link_summary(h, q, i: int, s) -> String:
 	var line := "All 3 steps   •   %s brass total"%h.amount(q.total)
