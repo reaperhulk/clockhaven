@@ -245,6 +245,7 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/color-saves" CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop color" godot --audio-driver Dummy --script tests/workshop_color.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/bench.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/mill.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/mill-saves" CAPTURE_DIR="$RUNNER_TEMP/inspection/mill-face" xvfb-run -a python3 tools/check_godot.py --timeout 300 --expect "PASS: 216 Gearmill frames" godot --audio-driver Dummy --script tests/mill_face.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 32 powered roof strokes" godot --audio-driver Dummy --script tests/roof_assist.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/gold" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 144 frames" godot --audio-driver Dummy --script tests/roof_assist.gd -- --sample-gold
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: roof overrun | 18 frames" godot --audio-driver Dummy --script tests/roof_motion.gd

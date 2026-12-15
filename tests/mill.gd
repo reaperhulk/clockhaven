@@ -14,6 +14,7 @@ func check_spindles(height: float):
 		assert(absf(axle.position.y+half-height)<0.00001)
 
 func check_stack(count: int, pending: bool):
+	check_miter()
 	var city = game.island
 	var s = game.state
 	var fraction: float = s.seated[site]/s.seat_limit(site) if pending else (s.progress(site)/s.SEAT_LIMIT if s.jobs.has(site) else 1.0)
@@ -185,6 +186,24 @@ func test_level(level: int):
 	assert(s.levels[site]==level+1)
 	await photo(s.NAMES[site]+"-built-"+str(level))
 
+func check_miter():
+	var city = game.island
+	if not city.mill_box.visible: return
+	var vertical: Node3D = city.mill_box.find_child("MillRiser",true,false)
+	var driven: Node3D = city.mill_box.find_child("MillCross",true,false)
+	var phase: float = game.state.output_angle
+	assert(absf(angle_difference(vertical.rotation.y,-phase))<0.00001)
+	assert(absf(angle_difference(driven.rotation.y,phase))<0.00001)
+	assert(vertical.global_position.distance_to(driven.global_position)<0.00001)
+	assert(absf(vertical.global_basis.y.normalized().dot(driven.global_basis.y.normalized()))<0.00001)
+	var foot: Vector3 = city.mill_shaft.to_global(Vector3.UP)
+	assert(foot.distance_to(vertical.to_global(Vector3.DOWN*city.MILL_RISE))<0.00001)
+	if not city.mill_face.visible: return
+	var pin: Node3D = city.mill_face.find_child("MillPinion",true,false)
+	var inlet := pin.to_global(Vector3.UP*(city.MILL_SEAT-city.MILL_Z))
+	assert(inlet.distance_to(driven.to_global(Vector3.UP*(city.MILL_SEAT-city.MILL_POST)))<0.00001)
+	assert(pin.global_basis.y.normalized().dot(driven.global_basis.y.normalized())>0.9999)
+
 func check_opening():
 	var city = game.island
 	var mill: Node3D = city.sites[0]
@@ -205,9 +224,7 @@ func check_opening():
 			if node.has_meta("tier"):
 				roof_bottom = minf(roof_bottom,node.position.y-node.mesh.height*node.scale.y/2)
 		assert(roof_bottom>=wall_top)
-		if city.mill_box.visible:
-			var top: Vector3 = city.mill_shaft.to_global(Vector3.UP)
-			assert(top.distance_to(city.mill_box.to_global(Vector3.BACK*1.01))<0.00001)
+		check_miter()
 		if game.state.progress(0)>0.97:
 			assert(city.spindle_axle.is_visible_in_tree())
 			check_spindles(0.12)

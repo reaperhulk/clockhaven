@@ -41,6 +41,34 @@ func film_assembly():
 	assert(n==120 and s.levels[0]==1)
 	print("PASS: Gearmill housing and wheel assembly at 24 fps")
 
+func inspect_drive():
+	var city = game.island
+	for i in 6: game.act("wind")
+	drag(game.bench_source(),game.mount_point(0))
+	game.hud.hide()
+	for i in 400:
+		if game.state.progress(0)>=0.66: break
+		game._process(1.0/24)
+	assert(not game.state.levels[0] and game.state.jobs.has(0))
+	game.automatic = false
+	var origin: Vector3 = city.sites[0].to_global(Vector3(city.MILL_X,city.mill_face.position.y,city.MILL_POST))
+	var pinion: Node3D = city.mill_face.find_child("MillPinion",true,false)
+	var wheel: Node3D = city.mill_face.find_child("MillWheel",true,false)
+	for frame in 192:
+		if frame==81 or frame==156: game.act("shift")
+		if frame==119: game.act("wind")
+		game._process(1.0/24)
+		var pan := smoothstep(90,183,frame)
+		game.pitch = lerpf(0.55,0.19,pan)
+		game.yaw = city.MILL_YAW+lerpf(1.35,0.06,pan)
+		game.zoom = lerpf(0.90,1.62,pan)
+		game.focus = origin.lerp(wheel.global_position.lerp(pinion.global_position,0.32),pan)
+		game.update_camera()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%frame),0.98)==OK)
+	assert(game.state.levels[0]==1)
+	print("PASS: Gearmill miter drive")
+
 func run():
 	var replay := "--replay" in OS.get_cmdline_user_args()
 	if not output or (not replay and DisplayServer.get_name()=="headless"):
@@ -56,6 +84,10 @@ func run():
 	s.muted = true
 	if "--assembly" in OS.get_cmdline_user_args():
 		await film_assembly()
+		quit()
+		return
+	if "--miter" in OS.get_cmdline_user_args():
+		await inspect_drive()
 		quit()
 		return
 	s.levels[0] = 1

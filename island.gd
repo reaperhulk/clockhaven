@@ -209,7 +209,7 @@ func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	var key := "wheel_%d_%d_%d_%s_%d%d%d%d_%d"%[teeth,roundi(r*1e6),roundi(h*1e6),tint.to_html(),int(meshed),int(horizontal),int(small),int(compact),roundi(bore*1e6)]
 	return Library.lookup(key,make_wheel.bind(r,teeth,h,tint,meshed,horizontal,small,compact,bore))
 
-func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0) -> ArrayMesh:
+func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0, mill := false) -> ArrayMesh:
 	var m := Metalwork.new(horizontal)
 	var segments := 14 if compact else (mini(teeth*2,32) if small else teeth*2)
 	var edge := r*(1.0-3.5/teeth)
@@ -243,6 +243,12 @@ func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 	# when identical spokes advance by a full period between frames.
 	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
 	burnish(m,r,teeth,h)
+	if mill:
+		# Machine the shaft with the wheel. Keep the enamel line keyed
+		# to the face on both sides of the stationary bearing.
+		var length := 1.45-MILL_SEAT
+		m.ring(0,r*0.089,MILL_SEAT-MILL_Z+length/2,length,Color(BRONZE),8)
+		m.bar(0,0,r*0.075,0.009,1.453-MILL_Z,0.006,EDGE)
 	return m.bake()
 
 # Model the rolled lip in the shading normals only. Preserve the involute,
@@ -1575,15 +1581,22 @@ func mount_casting(parent: Node3D, mesh: Mesh):
 # Prepare immutable geometry during world setup, before the first drag.
 # Rewinding changes screw travel per revolution, but keeps the same nut.
 var mill_castings := {}
+var mill_miters: Array[ArrayMesh] = []
 var flue_meshes := {}
 const FLUES := [-0.64,0.51]
 const JACK_HUB_HALF := Train.JACK_TEETH.y*WORKS_PITCH*0.21*0.8
 
 func prepare_workshops(lead: float):
 	if mill_castings.is_empty():
+		mill_miters.append(Library.lookup("mill_riser",miter_casting.bind(true,MILL_RISE/MILL_BEVEL_SCALE)))
+		mill_miters.append(Library.lookup("mill_cross",miter_casting.bind(false,(MILL_SEAT-MILL_POST)/MILL_BEVEL_SCALE)))
 		for n in [Train.MILL_TEETH.x,Train.MILL_TEETH.y]:
 			var radius: float = n*MILL_UNIT
-			mill_castings[n] = castings(radius,n,0.092,COPPER if n==Train.MILL_TEETH.x else BRASS,true,false)
+			var tint := COPPER if n==Train.MILL_TEETH.x else BRASS
+			mill_castings[n] = []
+			for small in [false,true]:
+				var make := make_wheel.bind(radius,n,0.092,tint,true,false,small,false,0.0,true)
+				mill_castings[n].append(Library.lookup("mill_%d_%d" % [n,int(small)],make))
 	if works_castings.is_empty():
 		for n in [WORKS_TEETH.x,WORKS_TEETH.y]:
 			var radius: float = WORKS_PITCH*n
@@ -1688,13 +1701,41 @@ func drive_roofs(state):
 func mill_socket(level: int) -> Vector3:
 	return spindle.global_position+UP*(0.16+(level-1)*MILL_STEP)
 
-# Local +Z points out of the mill. The bevel box at the top of the
+func miter_casting(vertical: bool, reach: float) -> ArrayMesh:
+	var wheel := Metalwork.new()
+	wheel.miter(Train.MITER_TEETH,0.0 if vertical else PI/Train.MITER_TEETH,BRASS if vertical else COPPER)
+	if vertical:
+		wheel.ring(0,0.085,-0.172,0.016,INK,24)
+		wheel.ring(0,0.042,-0.156,0.016,EDGE,6)
+		wheel.bar(PI,0.047,0.079,0.026,-0.159,0.01,Color("54ebed"))
+		var length := reach-0.30
+		var mid := -0.30-length/2
+		if length<0.22:
+			wheel.ring(0,0.095,mid,length,BRASS,16)
+		else:
+			wheel.ring(0,0.061,mid,length,COPPER,16)
+			wheel.bar(0,0.061,0.069,0.022,mid,length-0.22,EDGE)
+			for h in [-0.35,-0.30-length+0.05]:
+				wheel.ring(0.061,0.091,h,0.094,BRASS,16,Metalwork.SHAFT)
+	else:
+		wheel.ring(0,0.062,(reach-0.18)/2,reach+0.18,BRASS,16)
+		wheel.ring(0.062,0.092,reach-0.036,0.072,COPPER,16)
+		wheel.ring(0,0.084,-0.312,0.024,INK,24)
+		wheel.ring(0,0.054,-0.338,0.028,EDGE,6)
+		wheel.bar(0,0.057,0.08,0.024,-0.33,0.012,Color("54ebed"))
+	return wheel.bake()
+
+# Local +Z points out of the mill. The miter pair at the top of the
 # vertical shaft drives a 12-tooth pinion under the 24-tooth flywheel.
 const MILL_UNIT := 0.023
 const MILL_DROP := 0.54
 const MILL_X := 0.45
 const MILL_Z := 1.32
-const MILL_SEAT := 1.105
+const MILL_POST := 1.01
+const MILL_RISE := 0.18
+const MILL_SEAT := 1.15
+const MILL_BEVEL_SCALE := 0.5
+const MILL_FOOT := 0.472
 var mill_face: Node3D
 var mill_box: Node3D
 var mill_shaft: Node3D
@@ -1707,27 +1748,38 @@ func build_mill_face(root: Node3D, h: float):
 	var bearing := atan2(dx,MILL_DROP)
 	mill_face = joint(root,Vector3(MILL_X,h-0.38,0))
 	mill_face.set_meta("mill",true)
-	mill_shaft = joint(root,Vector3(MILL_X,0.30,1.01))
+	mill_shaft = joint(root,Vector3(MILL_X,MILL_FOOT,MILL_POST))
 	mill_shaft.set_meta("mill",true)
-	var foot := group(root,Vector3(MILL_X,0.30,1.01))
+	var foot := group(root,Vector3(MILL_X,0.30,MILL_POST))
 	foot.set_meta("foot",true)
-	drum(foot,UP*0.075,0.126,0.15,BRONZE,0.103,12)
+	drum(foot,UP*0.07,0.126,0.14,BRONZE,0.103,12)
 	drum(foot,UP*0.156,0.114,0.032,GOLD)
 	var stem := Metalwork.new(true)
 	for i in 12:
 		stem.strip(stem.radial(TAU*i/12,0.062),stem.radial(TAU*(i+1)/12,0.062),0,0.5,1.0,EDGE if i==0 else COPPER)
 	stem.attach(mill_shaft,metal)
 	gears.append([mill_shaft,train.speeds[Train.ARBOR],0.0,false])
-	# A foot on the plinth and a right-angle box on the moving eave.
+	# Share the vertical arbor and pinion speeds. The bevel phase is
+	# cut into the casting. The spur pair has its own keyed offset.
 	mill_box = joint(root,Vector3(MILL_X,h-0.56,0))
 	mill_box.set_meta("mill",true)
-	box(mill_box,Vector3(0,0.18,0.96),Vector3(0.31,0.30,0.29),ROOF)
-	drum(mill_box,Vector3(0,0.02,1.01),0.092,0.04,GOLD)
-	Batch.bake_upright(mill_box)
+	var apex := Vector3(0,MILL_RISE,MILL_POST)
+	for i in 2:
+		var mount := group(mill_box,apex)
+		if i: mount.rotation.x = PI/2
+		var gear_node := joint(mount,Vector3.ZERO)
+		gear_node.name = "MillCross" if i else "MillRiser"
+		var part := MeshInstance3D.new()
+		part.mesh = mill_miters[i]
+		part.material_override = metal
+		part.scale = Vector3.ONE*MILL_BEVEL_SCALE
+		gear_node.add_child(part)
+		gears.append([gear_node,train.speeds[Train.MILL_PINION if i else Train.ARBOR],0.0,false])
 	# A fixed bridge holds the two bearings together beyond the housing.
 	# Stop at the bearing rims so neither end cuts through the journals.
-	var bridge := box(mill_face,Vector3(-dx/2,MILL_DROP/2,MILL_SEAT+0.04),
-		Vector3(0.14,distance-0.18,0.08),ROOF)
+	var flat := PI/12
+	var bridge := box(mill_face,Vector3(-dx/2,MILL_DROP/2,MILL_SEAT+0.02),
+		Vector3(2*0.115*sin(flat),distance-2*0.115*cos(flat),0.04),ROOF)
 	bridge.rotation.z = bearing
 	for driver in [true,false]:
 		var n := teeth.x if driver else teeth.y
@@ -1744,20 +1796,22 @@ func build_mill_face(root: Node3D, h: float):
 		register_wheel(part,mill_castings[n],r)
 		part.material_override = metal
 		rotor.add_child(part)
-		var back := MILL_SEAT
-		drum(pivot,UP*((back+1.19)/2-MILL_Z),0.115,1.19-back,BRONZE)
-		drum(pivot,UP*(1.21-MILL_Z),0.124,0.04,GOLD)
-		drum(pivot,UP*(1.34-MILL_Z),r*0.089,0.22,BRONZE,-1,8)
-	Batch.bake_upright(mill_face)
+		var bearing_ring := Metalwork.new()
+		var bore := r*0.089+0.007
+		bearing_ring.ring(bore,0.115,(MILL_SEAT+1.19)/2-MILL_Z,1.19-MILL_SEAT,Color(BRONZE),12)
+		bearing_ring.ring(bore,0.124,1.21-MILL_Z,0.04,Color(GOLD),24)
+		bearing_ring.attach(pivot,metal).rotation.y = bearing+flat
+	Batch.bake_upright(mill_face,metal)
 
 func fit_mill_face(height: float, progress := 1.0):
-	# Seat the input shaft, then extend the housing from its lower
-	# collar. Keep the collar full width as the gears unfold above it.
+	# Keep the two pitch cones circular as they unfold about the post.
+	# Once both are seated the spur gears can extend from the output.
 	var stem := smoothstep(0.66,0.74,progress)
 	var housing := smoothstep(0.74,0.80,progress)
 	mill_box.position.y = height-0.56
 	mill_box.visible = housing>0
-	mill_box.scale.y = maxf(0.001,housing)
+	mill_box.scale = Vector3.ONE*maxf(0.001,housing)
+	mill_box.position.z = MILL_POST*(1-mill_box.scale.z)
 	var face := smoothstep(0.80,0.96,progress)
 	mill_face.position = Vector3(MILL_X,height-0.38,MILL_SEAT*(1-maxf(face,0.001)))
 	mill_face.visible = face>0.0
@@ -1765,7 +1819,7 @@ func fit_mill_face(height: float, progress := 1.0):
 	# preserves the pitch ratio and never sweeps through the roof.
 	mill_face.scale = Vector3.ONE*maxf(face,0.001)
 	mill_shaft.visible = stem>0.0
-	mill_shaft.scale.y = maxf(0.001,stem*(mill_box.position.y-0.30))
+	mill_shaft.scale.y = maxf(0.001,stem*(mill_box.position.y-MILL_FOOT))
 
 func build_spindle(root: Node3D, h: float):
 	# The carrier follows both the construction cam and the tour eaves.

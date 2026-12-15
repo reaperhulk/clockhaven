@@ -49,6 +49,7 @@ const SOLAR_PAIR := Vector2i(12,24)
 const TIDE_PAIR := Vector2i(12,24)
 const ROOF_TEETH := Vector2i(12,36)
 const ROOF_RATIO := float(ROOF_TEETH.x)/ROOF_TEETH.y
+const MITER_TEETH := 16
 const MILL_TEETH := Vector2i(12,24)
 const JACK_TEETH := Vector2i(16,24)
 
@@ -120,7 +121,7 @@ static func build(fast: bool, slot: int):
 	# and roof arbor share this shaft through independent clutches.
 	for site in SITES: chain.mesh(COLLAR+2*site,COLLAR_TEETH,18)
 	chain.mesh(ARBOR+2,JACK_TEETH.x,JACK_TEETH.y)
-	chain.mesh(ARBOR,16,16) # 1:1 bevel box
+	chain.mesh(ARBOR,MITER_TEETH,MITER_TEETH) # 1:1 miter gears
 	chain.mesh(MILL_PINION,MILL_TEETH.x,MILL_TEETH.y)
 	chain.mesh(ARBOR+1,16,16) # cross shaft behind the press
 	chain.mesh(DRUM,ROOF_TEETH.x,ROOF_TEETH.y)

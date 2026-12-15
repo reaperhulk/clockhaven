@@ -829,34 +829,13 @@ const WINDLASS_KEYS := 6
 
 const MILL_REACH := MILL_PITCH*(1+State.Train.ROOF_RATIO)
 const MITER_HALF := 0.148
-const MITER_TEETH := 16
+const MITER_TEETH := State.Train.MITER_TEETH
 const RISER_BASE := 2.138
-
-func miter_casting(vertical: bool) -> ArrayMesh:
-	var wheel := Metal.new()
-	wheel.miter(MITER_TEETH,0.0 if vertical else PI/MITER_TEETH,city.BRASS if vertical else city.COPPER)
-	if vertical:
-		wheel.ring(0,0.085,-0.172,0.016,city.INK,24)
-		wheel.ring(0,0.042,-0.156,0.016,city.EDGE,6)
-		wheel.bar(PI,0.047,0.079,0.026,-0.159,0.01,Color(AZURE))
-		var length := SAIL_HEIGHT-RISER_BASE-0.30
-		var mid := -0.30-length/2
-		wheel.ring(0,0.061,mid,length,city.COPPER,16)
-		wheel.bar(0,0.061,0.069,0.022,mid,length-0.22,city.EDGE)
-		for h in [-0.35,-0.30-length+0.05]:
-			wheel.ring(0.061,0.091,h,0.094,city.BRASS,16,Metal.SHAFT)
-	else:
-		wheel.ring(0,0.062,(MITER_HALF-0.18)/2,MITER_HALF+0.18,city.BRASS,16)
-		wheel.ring(0.062,0.092,MITER_HALF-0.036,0.072,city.COPPER,16)
-		wheel.ring(0,0.084,-0.312,0.024,city.INK,24)
-		wheel.ring(0,0.054,-0.338,0.028,city.EDGE,6)
-		wheel.bar(0,0.057,0.08,0.024,-0.33,0.012,Color(AZURE))
-	return wheel.bake()
 
 func mount_miter(node: Node3D, vertical: bool, offset: Vector3):
 	var part := MeshInstance3D.new()
 	var key := "miter_riser" if vertical else "miter_sail"
-	part.mesh = city.Library.lookup(key,miter_casting.bind(vertical))
+	part.mesh = city.Library.lookup(key,city.miter_casting.bind(vertical,SAIL_HEIGHT-RISER_BASE if vertical else MITER_HALF))
 	part.material_override = city.metal
 	node.add_child(part)
 	part.position = offset

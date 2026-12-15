@@ -133,15 +133,28 @@ func check_zodiac(dock: Node3D, layer: Node3D):
 	for foot in feet.values(): assert(absf(foot-0.072)<0.0001) # top of the brass ticks
 	assert(nearest>outer+0.025)
 
-func probe(dock,rotor, min_radius := 1.0, mate: Node3D = null) -> float:
+func probe(dock,rotor, min_radius := 1.0, mate: Node3D = null, shaft := 0.0) -> float:
 	var outer := 0.0
 	var height := 0.0
 	var bottom := 0.0
+	# The Gearmill spindle extends beyond the wheel through a close-fit
+	# journal. Probe its entire span separately from the broad tooth disc.
+	var rear := INF
+	var front := -INF
+	var shaft_gap := INF
 	var frame: Transform3D = rotor.global_transform.affine_inverse()
 	for item in rotor.find_children("*","MeshInstance3D",true,false):
 		if item.mesh is QuadMesh: continue
-		for point in (frame*item.global_transform)*item.mesh.get_faces():
-			outer = maxf(outer,Vector2(point.x,point.z).length())
+		# get_faces() welds vertices on a 0.0001 grid. Read the cast
+		# spindle directly so a rounded edge cannot widen the tooth slab.
+		var points: PackedVector3Array = item.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if shaft>0 else item.mesh.get_faces()
+		for point in (frame*item.global_transform)*points:
+			var radius := Vector2(point.x,point.z).length()
+			if shaft>0 and radius<=shaft+0.00001:
+				rear = minf(rear,point.y)
+				front = maxf(front,point.y)
+				continue
+			outer = maxf(outer,radius)
 			height = maxf(height,point.y)
 			bottom = minf(bottom,point.y)
 	var clearance := INF
@@ -151,13 +164,21 @@ func probe(dock,rotor, min_radius := 1.0, mate: Node3D = null) -> float:
 		if not item.is_visible_in_tree() or rotor.is_ancestor_of(item) or item.mesh is QuadMesh: continue
 		var vertices: PackedVector3Array = (frame*item.global_transform)*item.mesh.get_faces()
 		for i in range(0,vertices.size(),3):
-			var poly := cut(cut(vertices.slice(i,i+3),height+AXIAL_MARGIN,true),bottom-AXIAL_MARGIN,false)
+			var triangle := vertices.slice(i,i+3)
+			if shaft>0:
+				# Permit end contact with the drive at the rear plane.
+				var section := cut(cut(triangle,front,true),rear+0.00001,false)
+				if not section.is_empty(): shaft_gap = minf(shaft_gap,bounds(section).x-shaft)
+			var poly := cut(cut(triangle,height+AXIAL_MARGIN,true),bottom-AXIAL_MARGIN,false)
 			if poly.is_empty(): continue
 			var span := bounds(poly)
 			if span.y<BEARING_RADIUS: continue
 			if span.x-outer<clearance:
 				clearance = span.x-outer
 				obstacle = str(item.get_path()," ",poly)
+	if shaft>0:
+		print(rotor.name," spindle clearance ",shaft_gap)
+		assert(rear< -0.16 and front>0.13 and shaft_gap>0.003 and shaft_gap<0.008)
 	print(rotor.name," radius %.4f | clearance %.4f" % [outer,clearance])
 	if clearance<RADIAL_MARGIN: printerr("Interference at ",obstacle)
 	assert(outer>min_radius and height>0)
@@ -776,7 +797,7 @@ func bevel_rays(joint: Node3D) -> Array[Vector3]:
 	var part: MeshInstance3D = joint.get_child(0)
 	var rays: Array[Vector3] = []
 	for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		if absf(v.length()-0.36)<0.00001 and v.y<0 and not rays.has(v):
+		if absf(v.length()-0.36)<0.00001 and v.y<0 and v.y> -0.32 and not rays.has(v):
 			rays.append(v)
 	rays.sort_custom(func(a,b): return atan2(a.x,a.z)<atan2(b.x,b.z))
 	assert(rays.size()==16*12)
@@ -1121,10 +1142,19 @@ func run():
 	var wheel := mill.find_child("MillWheel",true,false)
 	var pinion := mill.find_child("MillPinion",true,false)
 	assert(wheel and pinion)
+	var riser: Node3D = mill.find_child("MillRiser",true,false)
+	var cross: Node3D = mill.find_child("MillCross",true,false)
+	check_miter(riser,cross)
+	var rear := INF
+	var radial := 0.0
+	for v in layer_points(cross): rear = minf(rear,v.y)
+	for v in layer_points(riser): radial = maxf(radial,v.slide(Vector3.UP).length())
+	assert(game.island.MILL_POST+rear>0.815)
+	assert(game.island.MILL_POST+radial<game.island.MILL_SEAT)
 	for t in [0.0,0.5,1.0]:
 		game.island.lift_workshop(0,t)
 		for pair in [[wheel,pinion,0.59],[pinion,wheel,0.32]]:
-			var gap := probe(mill,pair[0],pair[2],pair[1])
+			var gap := probe(mill,pair[0],pair[2],pair[1],(24 if pair[0]==wheel else 12)*game.island.MILL_UNIT*0.089)
 			assert(gap>RADIAL_MARGIN and is_finite(gap))
 	check_cradle(game.island.districts.lifts[5][2][0])
 	check_zodiac(game.island.districts.docks[5],game.island.districts.lifts[5][3][0])
