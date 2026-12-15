@@ -3,9 +3,12 @@ extends "res://tests/windlass.gd"
 const Map = preload("res://archipelago.gd")
 var tip := Vector3.ZERO
 var error := 0.0
+var folded_tip := Vector3.ZERO
 
 func blade() -> Vector2:
-	return game.screen_point(sails.to_global(tip))
+	var part: MeshInstance3D = sails.get_child(0)
+	var weight := part.get_blend_shape_value(0) if part.get_blend_shape_count() else 0.0
+	return game.screen_point(sails.to_global(tip.lerp(folded_tip,weight)))
 
 func check_payment(s):
 	var copy = s.simulation_copy()
@@ -44,8 +47,14 @@ func run():
 	post_drive = game.find_child("SailRiser",true,false)
 	axle = game.find_child("SailAxle",true,false)
 	var top := []
-	for v in sails.get_child(0).mesh.get_faces():
-		if v.z>1.7 and absf(v.y-0.155)<0.00001 and not top.has(v): top.append(v)
+	var mesh: ArrayMesh = sails.get_child(0).mesh
+	var installed: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var folded: PackedVector3Array = mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+	for j in installed.size():
+		var v := installed[j]
+		if v.z>1.7 and absf(v.y-0.155)<0.00001 and not top.has(v):
+			top.append(v)
+			folded_tip += folded[j]/4
 	assert(top.size()==4)
 	for v in top: tip += v/4
 	assert(tip.is_equal_approx(Map.SAIL_TIP))

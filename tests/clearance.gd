@@ -793,6 +793,16 @@ func check_windmill(map):
 	var tip := -INF
 	for v in layer_points(rotor): rear = minf(rear,v.y)
 	for v in layer_points(shaft): tip = maxf(tip,v.z)
+	# Sample actual vertices of the sleeve-facing disk. Contact of
+	# the two center points alone would allow a pin-sized bearing.
+	var face: MeshInstance3D = rotor.get_child(0)
+	var full: PackedVector3Array = face.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var edge := []
+	for j in full.size():
+		if is_equal_approx(full[j].y,rear) and is_equal_approx(full[j].slide(Vector3.UP).length(),0.19):
+			edge.append(j)
+	assert(edge.size()>=24)
+	var cover := INF
 	var poses := 0
 	for i in 201:
 		layer[1].sample(i/200.0)
@@ -808,8 +818,18 @@ func check_windmill(map):
 		if not rotor.get_parent().visible: continue
 		var contact := rotor.to_global(Vector3.UP*rear)
 		assert(shaft.visible and contact.distance_to(shaft.to_global(Vector3.BACK*tip))<0.0001)
+		var weight := 0.0
+		var folded := full
+		if face.get_blend_shape_count():
+			weight = face.get_blend_shape_value(0)
+			folded = face.mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+		for j in edge:
+			var vertex := full[j].lerp(folded[j],weight)
+			var radius := contact.distance_to(rotor.to_global(vertex))
+			cover = minf(cover,radius*cos(PI/24)-sleeve)
 		poses += 1
-	assert(poses>=80)
+	assert(poses>=80 and cover>0 and face.get_blend_shape_count()==0)
+	print("Windmill | minimum hub overlap beyond shaft ",cover)
 	print("Windmill | ",poses," seated rotor poses | journal clearance ",bore-sleeve)
 
 # Sweep the entire moving shoulder past the stationary deck and

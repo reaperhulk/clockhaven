@@ -562,8 +562,7 @@ func sail_plane() -> Transform2D:
 
 func sail_mark(travel := 0.0) -> Vector2:
 	var work: float = state.progress(4)+travel/state.jobs[4].angle
-	var split: float = state.LIFTS[0][2][2]
-	var radius := Districts.SAIL_TIP.z*smoothstep(lerpf(split,1,Districts.SAIL_CAM),1,work)
+	var radius := lerpf(Districts.SAIL_ROOT,Districts.SAIL_TIP.z,smoothstep(state.SAIL_SEAT,1,work))
 	return sail_plane()*(Vector2.from_angle(state.shafts[0]+travel)*radius)
 
 func on_sail(p: Vector2) -> bool:

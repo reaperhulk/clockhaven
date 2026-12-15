@@ -872,7 +872,7 @@ func sail_drive(dock, seat, train, collar: int) -> float:
 	rod.ring(0,0.092,span/2,span,city.BRONZE,16)
 	rod.bar(0,0.091,0.102,0.037,span/2,span-0.26,city.EDGE)
 	for y in [0.06,span-0.06]:
-		rod.ring(0.092,0.125,y,0.12,city.BRASS,16,Metal.SHAFT)
+		rod.ring(0.092,SLEEVE_RADIUS,y,0.12,city.BRASS,16,Metal.SHAFT)
 	rod.attach(axle,city.metal)
 	return train.speeds[miter]
 
@@ -906,6 +906,10 @@ func sail_housing(tower):
 
 var sail_hub: Node3D
 const SAIL_CAM := State.SAIL_CAM
+const SLEEVE_RADIUS := 0.125
+# The 24-sided hub must cover the 16-sided sleeve even at mid-chord.
+const FOLDED_HUB := 0.127
+const SAIL_ROOT := 0.13
 const SAIL_TIP := Vector3(0,0.155,1.83)
 
 func windmill(dock):
@@ -946,7 +950,10 @@ func windmill(dock):
 	sail_housing(tower)
 	city.drum(tower,UP*2.6925,0.06,0.315,GOLD)
 	var ratio := sail_drive(dock,seat,train,rim)
-	var hub = operation(dock,1,Vector3(0,SAIL_HEIGHT,1.03),Vector3(0,1,0),SAIL_CAM,1.0)
+	# Extrude the retaining cap from the sleeve face. Its full depth
+	# seats before the player can take the grip on the extending spar.
+	var nose = operation(dock,1,Vector3(0,SAIL_HEIGHT,0.97),Vector3(1,1,0),SAIL_CAM,0.45)
+	var hub = operation(nose,1,Vector3.BACK*0.06,Vector3.ONE,SAIL_CAM,1.0)
 	sail_hub = hub
 	glow(hub,UP*0.1,1.35,"ffab36")
 	hub.rotation.x = PI/2
@@ -957,11 +964,20 @@ func windmill(dock):
 	sails.ring(0.51,0.53,0,0.12,city.COPPER,36)
 	# The spars sit on the forward face of both hub and ring. A
 	# stepped retaining cap clamps them without crossing the rim.
+	var rim_end := sails.vertices.size()
 	sails.ring(0,0.19,0,0.12,city.COPPER,24)
 	sails.ring(0,0.23,0.1475,0.045,city.COPPER,24,Metal.SEATED)
 	sails.ring(0.149,0.197,0.178,0.016,city.EDGE,24,Metal.SEATED)
 	sails.ring(0,0.14,0.18,0.02,city.INK,24,Metal.SEATED)
 	sails.ring(0,0.092,0.203,0.026,city.BRASS,6,Metal.SEATED)
+	# Keep the rear disk wider than the shaft through the whole stroke.
+	# Fold the outer ring around it. Each blade packs along its own
+	# axis so all eight slats retain their gaps as they telescope.
+	var folded := sails.vertices.duplicate()
+	for j in folded.size():
+		var v := folded[j]
+		var scale := SAIL_ROOT/v.slide(UP).length() if j<rim_end else FOLDED_HUB/0.19
+		folded[j] = Vector3(v.x*scale,v.y,v.z*scale)
 	for i in 6:
 		var a := i*TAU/6
 		sails.bar(a,0.10,1.96,0.085,0.0925,0.065,city.BRASS)
@@ -979,8 +995,14 @@ func windmill(dock):
 			sails.quad(v-h,tip-h,edge-h,u-h,tint.darkened(0.25))
 			for pair in [[u,edge],[edge,tip],[tip,v]]:
 				sails.quad(pair[0],pair[1],pair[1]-h,pair[0]-h,tint.darkened(0.25))
+		for j in range(folded.size(),sails.vertices.size()):
+			var v := sails.vertices[j]
+			var reach := 0.10*FOLDED_HUB/0.19 if v.dot(axis)<0.15 else SAIL_ROOT
+			folded.append(axis*reach+UP*v.y)
 	sails.bar(0,SAIL_TIP.z-0.114,SAIL_TIP.z+0.114,0.085,SAIL_TIP.y-0.015,0.03,Color(AZURE))
-	sails.attach(rotor,city.metal)
+	for j in range(folded.size(),sails.vertices.size()):
+		folded.append(Vector3(0,sails.vertices[j].y,SAIL_ROOT))
+	Metal.attach_stroke(sails.attach(rotor,city.metal),hub,folded)
 
 # Three enclosed compound outputs leave the central globe. The tires
 # run inside the bands, so a band turns in the same sense as its wheel.

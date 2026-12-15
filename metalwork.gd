@@ -283,11 +283,6 @@ func attach_folded(parent: Node3D, material: Material, operation: Node3D, radius
 static func fold_casting(part: MeshInstance3D, operation: Node3D, radius: float, fixed_bore := 0.0) -> Array:
 	var installed := part.mesh
 	var arrays := installed.surface_get_arrays(0)
-	var casting := ArrayMesh.new()
-	casting.add_blend_shape("Folded")
-	casting.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
-	var shape := []
-	shape.resize(Mesh.ARRAY_MAX)
 	var folded: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i in folded.size():
 		var point := folded[i]
@@ -297,6 +292,16 @@ static func fold_casting(part: MeshInstance3D, operation: Node3D, radius: float,
 		if r<=fixed_bore+0.00001: continue
 		var scale := radius/r
 		folded[i] = Vector3(point.x*scale,point.y,point.z*scale)
+	return attach_stroke(part,operation,folded,arrays)
+
+static func attach_stroke(part: MeshInstance3D, operation: Node3D, folded: PackedVector3Array, arrays := []) -> Array:
+	var installed := part.mesh
+	if arrays.is_empty(): arrays = installed.surface_get_arrays(0)
+	var casting := ArrayMesh.new()
+	casting.add_blend_shape("Folded")
+	casting.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var shape := []
+	shape.resize(Mesh.ARRAY_MAX)
 	shape[Mesh.ARRAY_VERTEX] = folded
 	shape[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
 	casting.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[shape])
