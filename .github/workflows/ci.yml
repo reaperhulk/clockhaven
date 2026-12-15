@@ -167,6 +167,16 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: Tidal rim' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_tidal.py "$TIDAL_FILM" --engagement
 
+      - name: Check the lift soundtrack
+        if: matrix.suite == 'mechanics'
+        run: |
+          # Godot writes the uncompressed stereo mix next to its PNG sequence.
+          # Keep only the WAV in the seven-day inspection artifact.
+          mkdir -p "$RUNNER_TEMP/sound"
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: lift audio' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/lift.png" --script tests/foley.gd -- --record
+          cp "$RUNNER_TEMP/sound/lift.wav" "$RUNNER_TEMP/inspection/lift.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
+
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'
         run: |

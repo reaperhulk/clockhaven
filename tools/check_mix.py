@@ -3,6 +3,7 @@ import math
 from pathlib import Path
 import subprocess
 import sys
+import wave
 
 import numpy as np
 
@@ -49,11 +50,18 @@ def check_tables(signal, log):
 
 
 def check(path, cam=False, mint_log=None):
-    pcm = subprocess.check_output([
-        "ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0",
-        "-ar", "48000", "-ac", "2", "-f", "f32le", "-",
-    ])
-    signal = np.frombuffer(pcm, dtype="<f4")
+    if Path(path).suffix == ".wav":
+        # Godot's PNG writer stores the stereo mix alongside the frames.
+        with wave.open(str(path), "rb") as stream:
+            assert stream.getparams()[:3] == (2, 4, 48000), stream.getparams()
+            pcm = stream.readframes(stream.getnframes())
+        signal = np.frombuffer(pcm, dtype="<i4").astype(np.float32) / 2**31
+    else:
+        pcm = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0",
+            "-ar", "48000", "-ac", "2", "-f", "f32le", "-",
+        ])
+        signal = np.frombuffer(pcm, dtype="<f4")
     frames = len(signal) // 3200
     assert frames >= (240 if cam else 360), f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)

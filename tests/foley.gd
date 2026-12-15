@@ -29,8 +29,38 @@ func check_rates():
 		s.muted = false
 		assert(listener.sample(s,0,0,0.1)==null)
 
+# Include low refresh rates where frame intervals straddle the 80 ms
+# limiter, and faster pulls that cross two or more detents in a frame.
+func check_cadence():
+	var s = preload("res://kingdom.gd").new()
+	s.order = 1
+	s.muted = false
+	var cases := 0
+	for fps in [24,30,60,90,120,144]:
+		for hz in [4,9,11,12,15,20,25,30]:
+			var listener := Sound.new()
+			var stride := ceili(hz*Sound.MIN_INTERVAL)
+			var next := 1
+			s.shafts[0] = 0.125*Sound.NOTCH
+			assert(not listener.sample(s,1,s.shafts[0],0.0))
+			for i in 10*fps:
+				var before: float = s.shafts[0]
+				var manual: bool = i<5*fps
+				s.shafts[0] = (0.125+(i+1)*hz/float(fps))*Sound.NOTCH
+				var hit := listener.sample(s,1,s.shafts[0] if manual else before,1.0/fps)
+				if s.shafts[0]<next*Sound.NOTCH:
+					assert(not hit)
+					continue
+				assert(hit==Sound.PALLETS[next%2])
+				assert(listener.gain==(-1.0 if manual else -6.0)+(2.0 if next%6==0 else 0.0))
+				next += stride
+			assert(next>hz*10)
+			cases += 1
+	print("Pallet cadence ",cases," traces at 24–144 fps")
+
 func run():
 	check_rates()
+	check_cadence()
 	recording = "--record" in OS.get_cmdline_user_args()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
