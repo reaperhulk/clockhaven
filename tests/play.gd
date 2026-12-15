@@ -328,13 +328,22 @@ func play():
 				order.seat(site,order.seat_limit(site))
 				order.turn_follower(fraction*order.follower_remaining())
 				assert(order.save_game()==OK)
-				loaded.restore()
+				# At 42 suns the order can fund in 211 ms. Inspect the
+				# saved grip before applying any offline shaft travel.
+				assert(cfg.load(order.SAVE)==OK)
+				var saved_at: float = cfg.get_value("town","time")
+				loaded.restore(saved_at)
+				if site==1 and suns==42 and fraction==0.0:
+					var delayed = preload("res://kingdom.gd").new()
+					delayed.restore(saved_at+0.25)
+					assert(delayed.jobs.has(site) and not delayed.follower_ready())
 				assert(not loaded.can_seat(site) and loaded.follower_ready()==(fraction<1))
 				assert(is_equal_approx(loaded.seated[site],order.seated[site]))
 				var eta: Vector2 = loaded.workshop_times(site)[0]
 				loaded.advance(eta.x+0.01)
 				assert(loaded.jobs.has(site) and loaded.save_game()==OK)
-				restored.restore()
+				assert(cfg.load(loaded.SAVE)==OK)
+				restored.restore(cfg.get_value("town","time"))
 				assert(is_equal_approx(restored.jobs[site].get("wall_start",0.16),0.16+fraction*0.16))
 				restored.advance(eta.y-eta.x+0.1)
 				assert(restored.levels[site]==4)

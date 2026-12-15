@@ -1481,7 +1481,7 @@ static func commit_save(expected: PackedByteArray) -> Error:
 		return ERR_FILE_CANT_WRITE
 	return DirAccess.rename_absolute(pending,SAVE)
 
-func restore() -> float:
+func restore(now := Time.get_unix_time_from_system()) -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) != OK:
 		return 0
@@ -1522,5 +1522,4 @@ func restore() -> float:
 	# Autosaves can happen mid-drag. Loading counts as releasing the rim
 	# before applying any offline production.
 	for region in range(1,6): release_rim(region)
-	var now := Time.get_unix_time_from_system()
 	return advance_offline(clampf(now - cfg.get_value("town","time",now),0,28800))
