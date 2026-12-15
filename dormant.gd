@@ -87,6 +87,7 @@ func build(map):
 	map.collar.position.y = map.UPPER
 	var replica := preload("res://island.gd").new()
 	add_child(replica)
+	replica.districts.preview_build = true
 	replica.build(full)
 	replica.wheel_detail(15)
 	replica.tick(0,full)
@@ -98,6 +99,9 @@ func build(map):
 			sources[part] = label
 		for j in docks.lifts[i].size():
 			sources[docks.lifts[i][j][0]] = "lift%d-%d"%[i,j]
+	# The windmill and orrery need their piers beneath them.
+	for i in [1,2]:
+		sources[docks.lifts[i][2][0]] = "lift%d-1"%i
 	for i in 4: sources[replica.sites[i]] = "site%d"%i
 	# The Bell rides inside the citadel. The fourth site is an empty
 	# carriage datum, so its baked layer contains only the sky lanes.

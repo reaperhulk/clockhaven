@@ -655,6 +655,8 @@ func lantern_spire(parent, index: int):
 	m.disk(0.026,rise+0.39,0.04,city.EDGE,8,true)
 	m.attach(parent,city.metal).name = "Finial%d"%index
 
+var preview_build := false
+
 func platform(base, side, region):
 	var dock = base
 	var paint := RED if side < 0 else TEAL
@@ -678,14 +680,18 @@ func platform(base, side, region):
 		var pendant = row(dock,city.ring_point(i*PI/4,2.005,-0.58),i,8)
 		city.drum(pendant,-UP*0.23,0.065,0.46,GOLD,-1,6)
 		city.drum(pendant,-UP*0.70,0.005,0.48,LIGHT if side<0 else AZURE,0.064,6)
+	# On the sleeping map each spire fades with its terrace roof.
+	# In play the second lift installs it on the finished roof.
+	var terrace = dock
 	dock = tier(base,region)
+	var caps = terrace if preview_build else dock
 	for i in range(1,HOUSES+1,2):
 		var p := house(i,side)
 		if side < 0:
-			var cap = row(dock,p+UP*STEEPLE_SEAT,(i-1)>>1,8)
+			var cap = row(caps,p+UP*STEEPLE_SEAT,(i-1)>>1,8)
 			steeple(cap,i)
 		else:
-			var lantern = operation(dock,0,p+UP*LANTERN_SEAT,Vector3(1,0,1),i*0.035,0.46+i*0.035)
+			var lantern = operation(caps,0,p+UP*LANTERN_SEAT,Vector3(1,0,1),i*0.035,0.46+i*0.035)
 			lantern_spire(lantern,i)
 	if side>0:
 		# Lay the roof out on the deck as the last lanterns seat.

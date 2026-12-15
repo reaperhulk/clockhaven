@@ -269,7 +269,29 @@ func check_deployment_previews():
 	replica.free()
 	frozen.sync(game.state)
 
+# The frozen terrace must contain every spire tip, and the pier must
+# contain its skyline. Neither may stay suspended as its support fades.
+func check_roof_previews():
+	var layers = map.dormant.groups
+	var docks = game.island.districts
+	for region in [1,2]:
+		var side := -1 if region==1 else 1
+		var center: Vector3 = docks.location(region)
+		var terrace: Mesh = layers["lift%d-0"%region].mesh
+		var vertices: PackedVector3Array = terrace.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for index in range(1,docks.HOUSES+1,2):
+			var seat: Vector3 = center+docks.house(index,side)
+			var height: float = docks.steeple_height(index)
+			var tip := -INF
+			for v in vertices:
+				if (v-seat).slide(Vector3.UP).length_squared()<0.01: tip = maxf(tip,v.y)
+			assert(absf(tip-seat.y-height)<0.001)
+		assert(layers["lift%d-1"%region].mesh.get_aabb().end.y>center.y+3.5)
+		assert(not layers.has("lift%d-2"%region))
+	print("Sleeping terraces | 16 spire tips and two supported crowns")
+
 func check_kingdom():
+	check_roof_previews()
 	var s = preload("res://kingdom.gd").new()
 	var layers = map.dormant.groups
 	for i in 6: s.wind()
