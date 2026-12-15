@@ -125,6 +125,7 @@ jobs:
         run: |
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/drive.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: six live meshes" godot --audio-driver Dummy --script tests/network.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: sky lanes" godot --audio-driver Dummy --script tests/lanes.gd
           XDG_DATA_HOME="$RUNNER_TEMP/belt-saves" xvfb-run -a python3 tools/check_godot.py --expect "30 rendered frames" godot --audio-driver Dummy --script tests/belt.gd
           python3 tools/check_godot.py --expect "PASS: 240 frames" godot --headless --script tests/bridge_motion.gd
           python3 tools/check_godot.py --expect "PASS: 720 press poses" godot --headless --script tests/press.gd

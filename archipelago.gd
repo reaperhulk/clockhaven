@@ -32,6 +32,7 @@ var fleet: Array[Node3D] = []
 var sky_lanes: Node3D
 var lane_origin := 0.0
 var unfolding := false
+var lane_finish: Finish
 const LANE_STROKE := PI
 const LANE_RADIUS := 8.36
 const RAIL_Y := -0.81
@@ -193,10 +194,26 @@ func extend(region: int, travel_angle: float):
 			bridge_finishes[region] = coat
 		bridge_finishes[region].sample(travel_angle/DOCK_SEATED)
 
+static func lane_color_travel(stroke: float) -> float:
+	var turn := clampf(stroke/LANE_STROKE,0,1)
+	return turn*turn
+
 # The carrier is keyed directly to the race. A half-turn of the output
 # unfolds it below the keel, then the lift locks at full extension.
 func open_lanes(stroke: float):
 	unfolding = stroke<LANE_STROKE
+	# The rails, keel and hulls all ride the same carrier. Use output
+	# angle so a stopped train holds its tint, including after a reload.
+	if unfolding:
+		if not lane_finish:
+			lane_finish = Finish.new()
+			lane_finish.attach([sky_lanes])
+		# The first part of the stroke is mostly hidden beneath the
+		# deck. Keep more of the color change for the exposed rail.
+		lane_finish.sample(lane_color_travel(stroke))
+	elif lane_finish:
+		lane_finish.clear()
+		lane_finish = null
 	var radius := smoothstep(0,LANE_STROKE*0.8,stroke)
 	var depth := smoothstep(0,LANE_STROKE,stroke)
 	sky_lanes.scale = Vector3(maxf(0.001,radius),maxf(0.001,depth),maxf(0.001,radius))
@@ -445,6 +462,7 @@ func refresh(state, animate: bool):
 		bridge_finishes.clear()
 		spinners.clear()
 		hinges.clear()
+		lane_finish = null
 		sky_lanes.free()
 		unfolding = false
 		fleet.clear()

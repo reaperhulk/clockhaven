@@ -237,6 +237,9 @@ func check_lanes():
 	map.refresh(s,true)
 	assert(map.unfolding and map.sky_lanes.get_parent()==city.distribution)
 	var origin: float = s.output_angle
+	var originals: Dictionary = map.lane_finish.originals.duplicate()
+	for part in map.sky_lanes.find_children("*","MeshInstance3D",true,false):
+		assert(originals.has(part))
 	var bounds := AABB()
 	for part in map.fleet[0].get_children():
 		if part is MeshInstance3D and not part.mesh is QuadMesh:
@@ -250,6 +253,13 @@ func check_lanes():
 		var pose := boat.global_transform
 		city.tick(3.0,s)
 		assert(boat.global_transform.is_equal_approx(pose))
+		if i<100:
+			assert(is_equal_approx(map.lane_finish.travel,i*i/10000.0))
+			for part in originals:
+				var paint = part.material_override
+				assert(paint!=originals[part])
+				if paint is ShaderMaterial:
+					assert(is_equal_approx(paint.get_shader_parameter("saturation"),smoothstep(0,10000,i*i)))
 		if not boat.visible: continue
 		var bottom: Vector3 = boat.to_global(Vector3.UP*bounds.position.y)
 		var top: Vector3 = boat.to_global(Vector3.UP*bounds.end.y)
@@ -257,6 +267,8 @@ func check_lanes():
 		assert(absf(bottom.y-rail.y)<0.00001)
 		if top.y>city.KEEL_Y:
 			assert(bottom.slide(Vector3.UP).length()+bounds.position.z>6.3)
+	assert(not map.lane_finish)
+	for part in originals: assert(part.material_override==originals[part])
 	assert(not map.unfolding and map.sky_lanes.scale.is_equal_approx(Vector3.ONE))
 	for i in 361:
 		s.output_angle = origin+TAU*8*i/360.0
