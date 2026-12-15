@@ -85,7 +85,6 @@ func check_takeoffs(city, s):
 	print("Workshop bearings | ",poses," supported mesh poses")
 
 func run():
-	check_loads()
 	var train: Train = Train.build(true,1)
 	assert(is_equal_approx(train.speeds[Train.MILL_WHEEL],-1.0))
 	assert(is_equal_approx(train.available(Train.MILL_WHEEL,3),3))
@@ -126,6 +125,7 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	check_loads()
 	var s = game.state
 	s.levels = [3,2,1,0]
 	s.muted = true
@@ -266,6 +266,9 @@ func check_full_stall(instances: bool):
 func check_loads():
 	var checked := 0
 	var recoveries := 0
+	var saved = game.state
+	var forecasts := 0
+	var multiple := 0
 	for fast in [false,true]:
 		for a in 3:
 			for b in 3:
@@ -289,6 +292,25 @@ func check_loads():
 						assert(is_finite(options.torque_time.x))
 						assert(not s.recovery(3).restart)
 					if s.overloaded():
+						game.state = s
+						for region in [1,2,3]:
+							var slot: int = s.couplings[region-1]
+							if not slot: continue
+							var hint: Array = game.north.lift_hint(game.hud,region)
+							assert(hint[0].contains(s.REGIONS[region]))
+							if not fast: continue
+							var quote: Array = game.north.stall_hint(game.hud,region,true)
+							var trial = s.simulation_copy()
+							trial.shift(false)
+							var need: float = trial.holding(trial.jobs[region+3].drag)
+							var supply: float = trial.drum_capacity(region,slot)
+							var amount: String = game.hud.torque_format(supply,need)%supply
+							assert(quote[1].contains(amount+" N·m"))
+							trial.advance(1.0/120)
+							assert(quote[1].contains("restarts")==(trial.speed>0))
+							assert(quote[1].contains("first step")==(trial.speed==0))
+							if trial.speed==0: multiple += 1
+							forecasts += 1
 						for view in 4:
 							check_recovery(s.simulation_copy(),view)
 							recoveries += 1
@@ -304,6 +326,9 @@ func check_loads():
 								trial.advance(0.025)
 								assert((trial.speed>0)==(capacity>s.holding(s.jobs[region+3].drag)))
 								checked += 1
+	game.state = saved
+	assert(multiple>0 and forecasts>multiple)
+	print("Map shift forecasts ",forecasts," | further adjustments ",multiple)
 	print("Drum forecasts from rest ",checked)
 	assert(recoveries>0)
 	print("Stalled load combinations and views ",recoveries)

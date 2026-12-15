@@ -1413,8 +1413,6 @@ func stall_warning(s, region: int) -> Array:
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
-	if game.north.browsing:
-		title = "%s   •   %s N·m available   •   %s N·m needed" % [status,fmt%available,fmt%need]
 	var action := "Drag Reduction to the hub  [1]"
 	if not region and game.map_reduction(target):
 		var hint := "Drag the coral hub to Reduction" if reduction_visible(target) else "R to find the stalled hub"
@@ -2789,7 +2787,7 @@ func controls_menu():
 				["Needed","Torque to lift from rest"],
 				["Paused","The clutch is open"]])
 			panel(147,646,986,67,PANEL,EDGE,12)
-			label(147,673,"If the drive stalls, select the marked district and follow the shift advice.",17,WHITE,false,986)
+			label(147,673,"When stalled, click the marked gear for Torque or visit a district to change its gear pair.",17,WHITE,false,986)
 			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
 			return
 		control_section(670,175,"Restore a beacon",[

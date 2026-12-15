@@ -383,6 +383,53 @@ func hold_heavy_pair() -> Vector2:
 
 # At the Waterwheel cam both lifts are just too heavy for either
 # local downshift alone. Free one load and the spare pair suffices.
+func shared_shift():
+	var s = game.state
+	var map = game.north
+	var funds: float = s.brass
+	var slots: Array = s.couplings.duplicate()
+	var shafts: Array = s.shafts.duplicate()
+	map.enter(game)
+	settle()
+	game.update_camera()
+	var hub: Vector2 = game.hud.selector_center()
+	var tag: Rect2 = map.selector_tag(hub)
+	assert(map.torque_pick(game.hud,hub) and map.torque_pick(game.hud,tag.get_center()))
+	for id in [3,4]:
+		var p: Vector2 = game.screen_point(game.region_point(id))
+		assert(not tag.intersects(map.lift_tag(p)) and not map.lift_at(game,hub))
+		assert(not map.torque_pick(game.hud,p))
+		var info: Array = map.lift_hint(game.hud,id)
+		assert(info[0].contains(s.REGIONS[id]))
+		assert(info[0].contains("%.1f N·m available"%s.drum_capacity(id,2)))
+		assert(info[0].contains("%.1f needed"%s.holding(s.jobs[id+3].drag)))
+		assert(info[1].contains("%.1f N·m restarts"%s.drum_capacity(id,2,false)))
+		await capture("shared-stop-"+str(id),p)
+	button(hub,true)
+	move(hub+Vector2(35,0))
+	move(hub)
+	button(hub,false)
+	assert(s.drive and s.overloaded())
+	for p in [hub,tag.get_center()]:
+		button(p,true)
+		assert(s.drive and s.overloaded())
+		button(p,false)
+		assert(not s.drive and not s.overloaded() and not map.torque_pick(game.hud,hub))
+		assert(s.couplings==slots and s.brass==funds and s.shafts==shafts)
+		var trial = s.simulation_copy()
+		trial.advance(0.1)
+		assert(trial.speed>0 and trial.progress(6)>s.progress(6) and trial.progress(7)>s.progress(7))
+		var key := InputEventKey.new()
+		key.keycode = KEY_X
+		key.pressed = true
+		game._input(key)
+		assert(s.drive and s.overloaded())
+	assert(map.browsing)
+	map.action(game,"city")
+	settle()
+	game._process(0)
+	assert(game.region==3 and not map.browsing)
+
 func heavy_pair():
 	var s = game.state
 	var destination := hold_heavy_pair()
@@ -407,6 +454,7 @@ func heavy_pair():
 		var plan = s.recovery(region)
 		assert(plan.main and plan.restart)
 	await capture("both-stalled")
+	await shared_shift()
 	var times = s.compare_pairs(3)
 	assert(is_inf(times.times.x) and is_inf(times.times.y))
 	var key := InputEventKey.new()
