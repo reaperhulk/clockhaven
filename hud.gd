@@ -2235,8 +2235,8 @@ func controls_menu():
 			["East   /   Mint","More brass per turn"],
 			["Foundry","Automatic downshifts"],
 			["Exchange","Automatic upshifts"],
-			["Pin left after Mint","Fit a counterweight"],
-			["Both branches","Open the Crown"]])
+			["Pin left after Mint","Balance a western tower"],
+			["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)

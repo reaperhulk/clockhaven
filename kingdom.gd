@@ -1077,9 +1077,10 @@ const WATCH_NORTH := -3
 
 # Both times start now. Request the beacon the moment the tower seats
 # so spending on a faster lift can still delay the light through funding.
-func tower_quote(site: int, weighted: bool) -> StageQuote:
+func lift_quote(site: int, weighted: bool) -> StageQuote:
 	var quote := StageQuote.new()
-	if not North.can_balance(self,site): return quote
+	if weighted and not North.can_balance(self,site): return quote
+	if north[site] not in [1,2]: return quote
 	var trial = simulation_copy()
 	# A counterweight must be bought outright. Forecast waiting without
 	# placing an order, then use the resulting speed, phase and spring.
@@ -1096,7 +1097,9 @@ func tower_quote(site: int, weighted: bool) -> StageQuote:
 	if not North.start(trial,site,weighted): return quote
 	trial._integrate(28800.0,WATCH_NORTH,quote)
 	quote.seconds += quote.ready
-	if is_finite(quote.seconds) and North.start(trial,site):
+	if north[site]==2:
+		quote.finish = quote.seconds
+	elif is_finite(quote.seconds) and North.start(trial,site):
 		var beacon := StageQuote.new()
 		trial._integrate(28800.0,WATCH_NORTH,beacon)
 		quote.finish = quote.seconds+beacon.seconds
@@ -1106,13 +1109,7 @@ func tower_quote(site: int, weighted: bool) -> StageQuote:
 	return quote
 
 func beacon_quote(site: int) -> StageQuote:
-	var quote := StageQuote.new()
-	if north[site]!=2: return quote
-	var trial = simulation_copy()
-	if North.start(trial,site):
-		trial._integrate(28800.0,WATCH_NORTH,quote)
-		quote.north_shift = North.recovery(trial)
-	return quote
+	return lift_quote(site,false) if north[site]==2 else StageQuote.new()
 
 # Stop at the exact payment angle, including queued winds.
 const WATCH_FUNDING := -2

@@ -56,12 +56,16 @@ static func change_at(s,i: int) -> float:
 	return 0.0
 
 const BALANCED_LOAD := 5.0
+const BALANCED_LENS := 9.0
 
 static func can_balance(s, i: int) -> bool:
-	return i>0 and i%2==1 and s.north_site<0 and ready(s,i) and s.north[2]==3 and s.north[i]==1
+	if i<=0 or s.north_site>=0 or not ready(s,i): return false
+	if i%2: return s.north[2]==3 and s.north[i]==1
+	return i>=4 and s.north[1]==3 and s.north[i]==2
 
 static func weight_cost(i: int) -> int:
 	var tier := i/2
+	if i%2==0: return 12000*tier*tier
 	return 30000+6000*tier*tier
 
 static func balanced(s, i: int) -> bool:
@@ -70,10 +74,13 @@ static func balanced(s, i: int) -> bool:
 static func lens_load(i: int) -> float:
 	return 17.0+i*0.65
 
+static func pickup_load(s, i: int) -> float:
+	return BALANCED_LENS if i%2==0 and balanced(s,i) else lens_load(i)
+
 static func force(s, i: int) -> float:
 	# Suspended tower counterweights make the second stroke a torque test.
 	if s.north_site==i and s.north_left>0 and s.north_left<=change_at(s,i)+1e-8:
-		return 2.0 if s.north[i]==1 else lens_load(i)
+		return 2.0 if s.north[i]==1 else pickup_load(s,i)
 	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
 	return [1.0,15.0+i,6.0][s.north[i]]
 
@@ -179,7 +186,7 @@ const ACTIONS = ["","1 for Reduction","X for Torque","X for Torque, then 1 for R
 # The governor operates the drum only. A light first stroke can mask
 # a main drive that lacks the torque to pick up the lens at halfway.
 static func lens_advice(s, i: int) -> String:
-	var load := lens_load(i)
+	var load := pickup_load(s,i)
 	var shift := required_shift(s,load)
 	var action: String = ACTIONS[shift]
 	if shift==Shift.NONE: action = "Current gears can lift it"
@@ -256,7 +263,7 @@ static func trade(s, extra_blanks := 0.0) -> float:
 static func reward(s, i: int) -> String:
 	if i==0: return "Open both paths"
 	if i==9: return "Light the polar sky"
-	var unlock := ""
+	var unlock := " + Lens weights" if i==1 else (" + Tower weights" if i==2 else "")
 	if i==3: unlock = " + Auto Reduction"
 	if i==4: unlock = " + Auto Overdrive"
 	if not s.couplings[4]:

@@ -45,7 +45,7 @@ func check_forecasts(s):
 					if mode in ["wind","close"]: trial.queue_wind()
 					for weighted in [false,true]:
 						var original = trial.simulation_copy()
-						var quote = trial.tower_quote(i,weighted)
+						var quote = trial.lift_quote(i,weighted)
 						var eta: float = quote.seconds
 						for name in trial.SAVE_KEYS:
 							assert(trial.get(name)==original.get(name))
@@ -123,13 +123,14 @@ func run():
 		trial.north.fill(3)
 		trial.north[i] = 1
 		compare(trial,i)
+	for i in [1,3,4,5,6,7,8,9]:
 		var site = map.sites[i]
 		var ring: MeshInstance3D = site.weight
 		var bounds := ring.get_aabb()
 		assert(map.LOWER+bounds.position.y>0.93)
 		assert(site.height-0.87+bounds.end.y<site.height-0.69)
-		# Every third bore face is tangent to one of the eight ribs.
-		var rail := (0.87 if i==7 else (1.22 if i==9 else 1.05))+0.045
+		# Each of the eight or twelve ribs meets a flat of the bore.
+		var rail := (0.87 if i in [7,8] else (1.22 if i==9 else 1.05))+0.045
 		var nearest := INF
 		for vertex in ring.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			var v: Vector3 = ring.basis*vertex
@@ -152,9 +153,9 @@ func run():
 	assert(s.north_site==-1 and s.brass==price)
 	await capture("choice")
 	if output:
-		assert(absf(map.lift_eta.x-s.tower_quote(1,false).seconds)<0.001)
-		assert(absf(map.lift_eta.y-s.tower_quote(1,true).seconds)<0.001)
-		assert(absf(map.light_eta.y-s.tower_quote(1,true).finish)<0.001)
+		assert(absf(map.lift_eta.x-s.lift_quote(1,false).seconds)<0.001)
+		assert(absf(map.lift_eta.y-s.lift_quote(1,true).seconds)<0.001)
+		assert(absf(map.light_eta.y-s.lift_quote(1,true).finish)<0.001)
 		key(KEY_2)
 		await capture("stall-choice")
 		assert(is_inf(map.lift_eta.x) and is_finite(map.lift_eta.y))
@@ -220,6 +221,7 @@ func run():
 		game._process(100)
 		assert(s.north[i]==2)
 	await check_lens_controls(s)
+	await check_lens_weights(s)
 	print("PASS: brass counterweights")
 	quit()
 
@@ -255,6 +257,59 @@ func check_lens_controls(s):
 	s.advance(180)
 	assert(s.north[8]==3)
 
+func check_lens_weights(s):
+	for i in [4,6,8]:
+		s.north = [3,0,3,0,3,0,0,0,0,0]
+		s.north[i] = 2
+		s.north_weights = 0
+		s.governor = false
+		s.drive = false
+		s.couplings[4] = 2
+		s.brass = 1000000
+		assert(not N.start(s,i,true))
+		s.north[1] = 3
+		map.selected = i
+		map.hint_age = 0
+		map.frame(game,true)
+		settle()
+		var pin: Vector2 = map.grip_point(game,i)
+		var total := N.price(s,i)+N.weight_cost(i)
+		s.brass = total-1
+		pull(pin,pin-Vector2(118,0))
+		assert(s.north_site==-1 and s.brass==total-1 and not N.balanced(s,i))
+		map.hint_age = 0
+		var saving = s.lift_quote(i,true)
+		assert(saving.ready>0 and is_finite(saving.finish))
+		s.brass = total
+		var quote = s.lift_quote(i,true)
+		assert(is_finite(quote.seconds) and is_inf(s.beacon_quote(i).seconds))
+		await capture("lens-choice%d"%i)
+		pull(pin,pin-Vector2(118,0))
+		assert(N.balanced(s,i) and s.brass==0 and N.force(s,i)==6)
+		settle()
+		var site = map.sites[i]
+		assert(map.restoration.originals.has(site.weight))
+		var bulk = s.simulation_copy()
+		bulk.advance_offline(quote.seconds)
+		var frames := 0
+		var seen := false
+		while s.north[i]==2 and frames<600:
+			game._process(0.1)
+			frames += 1
+			if s.north[i]==3: break
+			var fraction := N.fraction(s,i)
+			assert(site.weight.is_visible_in_tree())
+			var drop := maxf(0,2*fraction-1)
+			assert(absf(site.weight.position.y-lerpf(site.height-0.87,map.LOWER,drop))<0.00001)
+			assert(N.force(s,i)==(6 if fraction<0.5 else N.BALANCED_LENS))
+			if drop>0.4 and not seen:
+				seen = true
+				await capture("lens-drop%d"%i)
+		assert(seen and s.north[i]==3 and bulk.north[i]==3)
+		assert(absf(frames*0.1-quote.seconds)<0.11)
+		assert(is_equal_approx(site.weight.position.y,map.LOWER))
+		settle()
+
 func record_lift(s):
 	s.north[1] = 3
 	s.north[3] = 1
@@ -278,7 +333,7 @@ func record_lift(s):
 			move.button_mask = MOUSE_BUTTON_MASK_LEFT
 			game._input(move)
 		if j==155:
-			eta = s.tower_quote(3,true).seconds
+			eta = s.lift_quote(3,true).seconds
 			assert(absf(map.lift_eta.y-eta)<0.25)
 			click(p,false,false)
 		if j<156: cursor.show_at(p,j>=27 and j<155)

@@ -204,7 +204,7 @@ func make_site(i: int):
 	shell.attach(tower,city.metal)
 	var weight: MeshInstance3D
 	if i==0: collar = fit_collar(tower,r+0.045)
-	elif i%2:
+	elif i!=2:
 		weight = fit_collar(tower,r+0.045)
 		weight.hide()
 	var spindle = city.group(base,Vector3.ZERO)
@@ -296,7 +296,9 @@ func sync(s):
 		if site.weight:
 			site.weight.visible = N.balanced(s,i)
 			if site.weight.visible:
-				var drop := clampf((build-1)/0.55,0,1)
+				# West lifts unload at 55%. East weights only travel
+				# while the drum is carrying the lens, from 50% to 100%.
+				var drop := clampf((build-1)/0.55 if i%2 else (build-2.5)*2,0,1)
 				site.weight.position.y = lerpf(site.height-0.87,LOWER,drop)
 		site.tower.visible = build>1
 		site.spindle.visible = build>1
@@ -350,10 +352,14 @@ func frame(game, close: bool, cable := false):
 		yaw = atan2(line.x,line.z)-PI/2
 		tilt = 1.02
 		size = 11.8
-	if close and game.state.north_site==selected and game.state.north[selected]==1 and N.balanced(game.state,selected):
+	if close and game.state.north_site==selected and game.state.north[selected]==(1 if selected%2 else 2) and N.balanced(game.state,selected):
 		var site: Dictionary = sites[selected]
 		pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
 		yaw = wrapf(site.works.angle+PI/2,-PI,PI)
+		# Keep the lens clear of the next beacon and the cable terminal.
+		if selected==4: yaw += 0.49
+		if selected==6: yaw -= 0.27
+		if selected==8: yaw += 0.68
 		tilt = 0.64
 		size = maxf(9.4,site.height*1.7+3.2)
 	# Once all three tasks are done, frame the driven tool. Leave the
@@ -614,12 +620,11 @@ func input(game, event):
 		if s.north[grip]==0:
 			var target := link_target(game,grip,pointer)
 			if target>=0: begin(game,target)
-		elif s.north[grip]==1:
-			if standard_pull(game): begin(game,grip)
-			elif weight_pull(game,grip): begin(game,grip,true)
-		elif start.y-pointer.y>maxf(26,1.9*800/game.zoom): begin(game,grip)
+		elif weight_pull(game,grip): begin(game,grip,true)
+		elif standard_pull(game,grip): begin(game,grip)
 
-func standard_pull(game) -> bool:
+func standard_pull(game, i: int) -> bool:
+	if game.state.north[i]==2: return start.y-pointer.y>maxf(26,1.9*800/game.zoom)
 	return pointer.x-start.x>maxf(27,1.9*800/game.zoom)
 
 func weight_pull(game, i: int) -> bool:
@@ -681,7 +686,7 @@ func overlay(h):
 					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
 					if detail and N.can_balance(s,i):
 						var paid: bool = s.brass>=N.price(s,i)+N.weight_cost(i)
-						arrow(h,stop,stop-dir*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
+						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
 		if not detail and not open:
 			if not s.levels[0]:
@@ -782,7 +787,7 @@ func overlay(h):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
 				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
-			elif level==2 and detail:
+			elif level==2 and detail and not N.can_balance(s,i):
 				if i>=3:
 					goal = "%s   •   Beacon   •   %s brass   •   %.0f → %s N·m at 50%%"%[N.NAMES[i],h.amount(cost),N.force(s,i),String.num(N.lens_load(i),2)]
 				help = beacon_tip(h,i)
@@ -906,10 +911,12 @@ func draw_lift_choice(h, i: int):
 	var base := N.price(s,i)
 	var total := base+N.weight_cost(i)
 	var paid: bool = s.brass>=total
-	var key := [i,1,s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
+	var lens: bool = s.north[i]==2
+	var standard := "Pull up" if lens else "Slide right"
+	var key := [i,s.north[i],s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
 	if quote_age<=0 or quote_key!=key:
 		for option in 2:
-			var quote = s.tower_quote(i,option==1)
+			var quote = s.lift_quote(i,option==1)
 			if option: weight_wait = quote.ready
 			lift_eta[option] = quote.seconds
 			light_eta[option] = quote.finish
@@ -917,16 +924,16 @@ func draw_lift_choice(h, i: int):
 		quote_key = key
 		quote_age = 0.25
 	var left: bool = held==i and weight_pull(game,i)
-	var right: bool = held==i and standard_pull(game)
+	var ordinary: bool = held==i and not left and standard_pull(game,i)
 	var tip: String = N.NAMES[i]+"   •   Slide the pin to choose a lift"
-	if left or right:
+	if left or ordinary:
 		var balance: float = s.brass-(total if left else base)
 		if left and balance<0 and is_finite(weight_wait):
 			tip = "Hold left for %s more brass   •   Release when gold   •   Center to cancel"%h.amount(-balance)
 		elif balance<0:
-			tip = "Need %s more brass   •   Slide right for standard"%h.amount(-balance) if left else "Release to save up   •   %s brass short"%h.amount(-balance)
+			tip = "Need %s more brass   •   %s for standard"%[h.amount(-balance),standard] if left else "Release to save up   •   %s brass short"%h.amount(-balance)
 		elif lift_shifts[int(left)]!=N.Shift.NONE:
-			var stop := "Lift stalls" if is_inf(lift_eta[int(left)]) else "Lens at 50%"
+			var stop := "Lift stalls" if not lens and is_inf(lift_eta[int(left)]) else "Lens at 50%"
 			tip = "%s   •   %s   •   %s brass left   •   Center to cancel"%[stop,N.ACTIONS[lift_shifts[int(left)]],h.amount(balance)]
 		else:
 			tip = "Release to fit   •   %s brass left   •   Center to cancel"%h.amount(balance)
@@ -936,44 +943,47 @@ func draw_lift_choice(h, i: int):
 			var effect := "avoid a stall" if is_inf(gain) else "light the beacon %s sooner"%h.duration_text(gain)
 			tip = "Wait %s, then slide left to %s"%[h.duration_text(maxf(0.1,weight_wait)),effect]
 		elif gain < -0.5:
-			tip = "Slide right now to light the beacon %s sooner"%h.duration_text(-gain)
+			tip = standard+" now to light the beacon %s sooner"%h.duration_text(-gain)
 		else:
-			tip = "Similar beacon times   •   Slide right to keep the brass"
+			tip = "Similar beacon times   •   "+standard+" to keep the brass"
 	elif is_inf(lift_eta.x) and lift_shifts[0]!=N.Shift.NONE:
-		tip = "Standard lift   •   "+N.ACTIONS[lift_shifts[0]]
+		tip = ("Standard lens at 50%   •   " if lens else "Standard lift   •   ")+N.ACTIONS[lift_shifts[0]]
 		if paid and is_finite(lift_eta.y): tip += "   •   Or slide left"
 	elif is_inf(light_eta.x) and is_inf(light_eta.y) and lift_shifts[0]!=N.Shift.NONE:
 		tip = N.NAMES[i]+"   •   Beacon lens at 50%   •   "+N.ACTIONS[lift_shifts[0]]
 	elif paid and is_finite(lift_eta.y):
 		var gain := light_eta.x-light_eta.y
 		if absf(gain)>0.5:
-			var direction := "left" if gain>0 else "right"
+			var direction := "Slide left" if gain>0 else standard
 			var effect := "avoid a stall" if is_inf(gain) else "light the beacon %s sooner"%h.duration_text(absf(gain))
-			tip = "%s   •   Slide %s to %s"%[N.NAMES[i],direction,effect]
-		else: tip = N.NAMES[i]+"   •   Similar beacon times   •   Slide right to keep the brass"
+			tip = "%s   •   %s to %s"%[N.NAMES[i],direction,effect]
+		else: tip = N.NAMES[i]+"   •   Similar beacon times   •   "+standard+" to keep the brass"
 	h.label(321,720,tip,15,h.WHITE,false,710)
 	h.draw_line(Vector2(676,730),Vector2(676,774),h.EDGE,2)
 	for weighted in [true,false]:
 		var x := 324 if weighted else 681
 		var cost := total if weighted else base
 		var tint: Color = h.GOLD if weighted else h.MINT
-		var pending: bool = left if weighted else right
+		var pending: bool = left if weighted else ordinary
 		if weighted and not paid: tint = h.FAINT
 		if pending: h.draw_rect(Rect2(x+12,727,320,48),h.PANEL)
 		var title := "← Counterweight   %s brass" if weighted else "Standard   %s brass →"
+		if lens: title = "← Lens weight   %s brass" if weighted else "Standard   %s brass ↑"
 		h.label(x,746,title%h.amount(cost),17,tint,true,345)
 		var seconds := lift_eta.y if weighted else lift_eta.x
-		var duration: String = "Stall" if not is_finite(seconds) else h.duration_text(seconds)
-		if weighted and not paid: duration = "%s short"%h.amount(total-s.brass)
+		var light := light_eta.y if weighted else light_eta.x
+		var result: String = "Lit in "+h.duration_text(light) if is_finite(light) else "Beacon stalls"
 		var load := N.BALANCED_LOAD if weighted else N.force(s,i)
-		var line := "%.0f N·m   •   %s"%[load,duration]
-		if is_finite(seconds):
-			var light := light_eta.y if weighted else light_eta.x
-			var beacon: String = "Lit in "+h.duration_text(light) if is_finite(light) else "Beacon stalls"
-			line = "%.0f N·m   •   Lift in %s   •   %s"%[load,h.duration_text(seconds),beacon]
-		if weighted and not paid and is_finite(weight_wait):
-			var finish: String = "Lit in "+h.duration_text(light_eta.y) if is_finite(light_eta.y) else ("Lift stalls" if is_inf(seconds) else "Beacon stalls")
-			line = "%.0f N·m   •   Ready in %s   •   %s"%[load,h.duration_text(maxf(0.1,weight_wait)),finish]
-		if is_inf(seconds) and (not weighted or paid):
-			line = "Stall   •   Need more than %.0f N·m"%load
+		if lens: load = N.BALANCED_LENS if weighted else N.lens_load(i)
+		var force_text := ("6 → " if lens else "")+String.num(load,2)+" N·m"
+		var line := force_text+"   •   "+result
+		if weighted and not paid:
+			if is_finite(weight_wait):
+				if not lens and is_inf(seconds): result = "Lift stalls"
+				line = "%s   •   Wait %s   •   %s"%[force_text,h.duration_text(maxf(0.1,weight_wait)),result]
+			else: line = "%s   •   %s short"%[force_text,h.amount(total-s.brass)]
+		elif not lens:
+			if is_finite(seconds):
+				line = "%s   •   Lift in %s   •   %s"%[force_text,h.duration_text(seconds),result]
+			else: line = "Stall   •   Need more than %.0f N·m"%load
 		h.label(x,769,line,16,h.WHITE if pending else h.FAINT,false,345)

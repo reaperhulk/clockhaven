@@ -66,11 +66,12 @@ func simulate(route: Array, name: String, mode: int, pause: int):
 	# Carry the actual wallet, speed, phase and spring through Meridian.
 	# Compare identical starts with and without discretionary purchases.
 	if pause==2 and mode<=1:
-		var standard := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,false)
-		var invested := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,true)
-		assert(invested<standard,"Counterweights failed to help "+name+" / "+strategy)
+		var standard := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,0)
+		for policy in [1,2,3]:
+			var invested := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,policy)
+			assert(invested<standard,"Counterweights failed to help "+name+" / "+strategy)
 
-func reach_crown(s: State, route: String, strategy: String, first: int, assisted: bool, invest: bool) -> float:
+func reach_crown(s: State, route: String, strategy: String, first: int, assisted: bool, policy: int) -> float:
 	var elapsed := 0.0
 	var wallet := int(s.brass)
 	var waiting := 0.0
@@ -81,7 +82,8 @@ func reach_crown(s: State, route: String, strategy: String, first: int, assisted
 			s.advance(2)
 			elapsed += 2
 			s.governor = assisted and (s.north[3]==3 or s.north[4]==3)
-			var buy := invest and North.can_balance(s,i) and s.brass>=North.price(s,i)+North.weight_cost(i)
+			var budget := 1 if stage==1 else 2
+			var buy := (policy & budget)!=0 and North.can_balance(s,i) and s.brass>=North.price(s,i)+North.weight_cost(i)
 			if buy: rings.append(North.NAMES[i])
 			assert(North.start(s,i,buy))
 			for tick in 720:
@@ -92,8 +94,8 @@ func reach_crown(s: State, route: String, strategy: String, first: int, assisted
 				if s.north_site<0: break
 			assert(s.north[i]==stage+1)
 	assert(s.north[9]==3)
-	if invest: assert(not rings.is_empty())
-	var row := PackedStringArray([route,strategy,first,wallet," / ".join(rings) if invest else "Standard",elapsed,waiting,first+elapsed,int(s.brass)])
+	if policy: assert(not rings.is_empty())
+	var row := PackedStringArray([route,strategy,first,wallet,["Standard","Towers","Lenses","Both"][policy]," / ".join(rings),elapsed,waiting,first+elapsed,int(s.brass)])
 	print("Crown | ",", ".join(row))
 	if campaign_report: campaign_report.store_csv_line(row)
 	return elapsed
@@ -104,7 +106,7 @@ func _initialize():
 		DirAccess.make_dir_recursive_absolute(output)
 		campaign_report = FileAccess.open(output.path_join("campaign.csv"),FileAccess.WRITE)
 		assert(campaign_report)
-		campaign_report.store_csv_line(["Route","Strategy","Seconds to Sun","Brass at Sun","Counterweights","Northreach seconds","Funding wait upper bound (s)","Total seconds","Final brass"])
+		campaign_report.store_csv_line(["Route","Strategy","Seconds to Sun","Brass at Sun","Policy","Counterweights","Northreach seconds","Funding wait upper bound (s)","Total seconds","Final brass"])
 		report = FileAccess.open(output.path_join("strategies.csv"),FileAccess.WRITE)
 		assert(report)
 		report.store_csv_line(["Route","Strategy","Pause seconds (double on site change)","Total seconds","Saving seconds","Construction seconds","Shifts","Hand fittings"])
@@ -115,5 +117,5 @@ func _initialize():
 			simulate(MILL_FIRST,"Mill 5 Works 2 Skyport 4",mode,pause)
 	if report: report.close()
 	if campaign_report: campaign_report.close()
-	print("PASS: twenty-four first eras and twelve continuous campaigns")
+	print("PASS: twenty-four first eras and twenty-four continuous campaigns")
 	quit()

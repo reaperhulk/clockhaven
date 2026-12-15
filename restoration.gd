@@ -15,6 +15,7 @@ func start(site, weighted: bool):
 		2:
 			roots = [site.beacon]
 			if site.tram: roots.append(site.tram.root)
+			if weighted and site_id%2==0: roots.append(site.weight)
 	attach(roots,[site.weight] if site.weight and not weighted else [])
 
 # The street has already warmed both upper stories before they move.
