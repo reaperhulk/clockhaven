@@ -41,6 +41,16 @@ func check_key(region: int):
 		assert(Rect2(0,105,1280,599).has_point(p))
 		var pt := world_grip(line,TAU*i/24)
 		assert(not preload("res://tests/inspection.gd").obscured(game.island,pt+ray*24,pt+ray*0.01))
+	button(grip(line,0).round(),true)
+	for j in range(1,4): move(grip(line,j*TAU/4).round())
+	button(grip(line,0).round(),false)
+	game._process(0)
+	assert(is_equal_approx(s.crank,TAU) and s.reserve==s.CAPACITY)
+	assert(s.output_angle==motor and s.brass==cash and line.head.rotation.y==start)
+	s.crank = 0
+	s.stroke = 0
+	s.reserve = 0
+	game._process(0)
 	var angle := 2.85
 	button(grip(line,angle),true)
 	assert(game.winding_hub==region and not game.connected_drag)

@@ -1467,6 +1467,14 @@ func visible_brass(s) -> float:
 func starter_payout(s) -> float:
 	return minf(s.starter_value(),maxf(0,s.cost(0)-s.brass))
 
+func stroke_tip(s) -> String:
+	if s.crank_slack>0.0001 or s.stroke>0.0001:
+		var degrees := maxi(1,ceili(rad_to_deg(s.crank_slack+s.CLICK-s.stroke)-0.0001))
+		var tip := "%d° clockwise for +%s brass" % [degrees,amount(starter_payout(s))]
+		if s.crank_slack>0.0001: return "Ratchet held   •   "+tip
+		return tip+"   •   Space to finish"
+	return "Turn clockwise to light the lamps   •   Space completes a click"
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -1611,8 +1619,8 @@ func world():
 	district_tabs(s)
 	var goal: String = s.next_goal()
 	var help_tint := FAINT
-	var help := "Turn clockwise to light the lamps   •   Space completes a click" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
-	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and game.island.starter_slack(s)>0.0001:
+	var help := stroke_tip(s) if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
+	if s.starting() and game.island.taps_pending() and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.sunwheel_choice() and not game.region:
 		help = choice_tip(s)

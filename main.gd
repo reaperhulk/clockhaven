@@ -1776,9 +1776,13 @@ func drag_crank(p: Vector2):
 	# A chord crossing the hub has no reliable direction. Reject the
 	# jump even when the device did not send a sample inside the hub.
 	if previous.is_equal_approx(v): return
-	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,previous,v).length()<250/zoom: return
+	# Pixel rounding can put a quarter turn just past 90 degrees.
+	# Scale the exclusion zone with the orbit so dragging far outside
+	# the wheel cannot turn an almost diametrical jump into a stroke.
+	var clearance := maxf(250/zoom,0.42*maxf(previous.length(),v.length()))
+	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,previous,v).length()<clearance: return
 	var travel := previous.angle_to(v)
-	if absf(travel)>PI*0.5+0.0001 or is_zero_approx(travel): return
+	if is_zero_approx(travel): return
 	if playtest and started_at<0 and travel>0: started_at = Time.get_ticks_msec()
 	if island.taps_pending():
 		var prior := island.starter_clicks(state)

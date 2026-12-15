@@ -32,6 +32,7 @@ func check_return(taps: int, fps: int):
 	button(grip(forward-reverse),false)
 	check_alignment(forward-reverse,forward)
 	assert(is_equal_approx(s.crank_slack,reverse))
+	assert(game.hud.stroke_tip(s).contains("60° clockwise"))
 	for i in taps: press(Vector3(0,0.24,4.34),"wind")
 	assert(s.brass==taps*2)
 	var previous := forward
@@ -219,11 +220,49 @@ func check_book():
 	assert(s.progress(0)>0 and game.hud.visible_brass(s)==0)
 	print("Book | 8 earned, 4 queued, prepaid lift starts on last click")
 
+# Integer pointer coordinates can turn a physical quarter turn into
+# slightly more than 90 degrees. Include the last sample on release.
+func check_pixel_turns():
+	var original = game.state
+	var yaw: float = game.yaw
+	var city = game.island
+	game.act("home")
+	game._process(2)
+	for frames in [3,4,15,60]:
+		for view in 16:
+			var s = preload("res://kingdom.gd").new()
+			s.muted = true
+			game.state = s
+			city.crank_angle = 0
+			game.yaw = TAU*view/16
+			game._process(0)
+			game.update_camera()
+			var start: int = game.ratchet
+			button(grip(0).round(),true)
+			for i in range(1,frames):
+				move(grip(TAU*i/frames).round())
+				game._process(1.0/60)
+				assert(absf(s.crank-TAU*i/frames)<0.025)
+			button(grip(0).round(),false)
+			check_alignment(TAU,TAU)
+			assert(s.brass==12 and game.ratchet-start==6)
+	game.state = original
+	city.crank_angle = 0
+	game.yaw = yaw
+	game._process(0)
+	game.update_camera()
+	var center: Vector2 = game.screen_point(city.handle.global_position+Vector3.UP*city.GRIP.y)
+	button(grip(0),true)
+	move(center+2*(grip(0)-center))
+	button(center+2*(grip(0.84*PI)-center),false)
+	check_alignment(0,0)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	check_pixel_turns()
 	var s = game.state
 	s.muted = true
 	game._process(0)
@@ -250,6 +289,7 @@ func run():
 	button(grip(half),false)
 	game._process(2)
 	check_alignment(half,half)
+	assert(game.hud.stroke_tip(s).contains("30° clockwise for +2 brass"))
 	assert(s.brass==0)
 	# Regrab and reverse, then finish the first click with just a
 	# release event, as on a device coalescing fast pointer samples.
