@@ -43,6 +43,7 @@ func run():
 		game.hud.add_child(cursor)
 	var src: Vector2 = game.screen_point(game.bench_source())
 	var dst: Vector2 = game.screen_point(game.mount_point(2))
+	if path: await film_hold(src,src.lerp(dst,0.62))
 	var last := src
 	var crossed := false
 	for i in 8: await sample(src,false)
@@ -55,6 +56,7 @@ func run():
 		await sample(p,true)
 		var point: Vector2 = game.screen_point(game.island.loose.global_position)
 		assert(not game.offer_driver())
+		assert(not game.island.roof_mate.visible)
 		assert(game.hidden_drive.visible and game.screen_point(game.hidden_drive.global_position).distance_to(point)<0.01)
 		peak = maxf(peak,point.distance_to(last))
 		last = point
@@ -68,9 +70,27 @@ func run():
 	if path: await check_visibility()
 	else:
 		check_wall(src,dst)
+		check_passes(src,dst)
 		sweep(2)
 	print("PASS: carrying across the Brassworks")
 	quit()
+
+func film_hold(src: Vector2, wall: Vector2):
+	for i in 6: await sample(src,false)
+	button(src,true)
+	for i in 25:
+		var p := src.lerp(wall,i/24.0)
+		move(p)
+		await sample(p,true)
+	assert(not game.island.roof_mate.visible)
+	for i in 18: await sample(wall,true)
+	assert(game.island.roof_mate.visible and game.island.roof_mate.scale.y==1)
+	for i in range(1,25):
+		var p := wall.lerp(src,i/24.0)
+		move(p)
+		await sample(p,true)
+	button(src,false)
+	assert(not game.island.roof_mate.visible and game.state.workshop_order<0)
 
 # Crossing the wall, pausing to preview, and releasing immediately
 # should all work without requiring a long press to commit.
@@ -97,6 +117,48 @@ func check_wall(src: Vector2, dst: Vector2):
 		button(wall,false)
 		assert(s.workshop_order==1 and not game.placing)
 		game.uncouple()
+
+# The same path should pass over the wall without opening the follower.
+# A deliberate pause seats it. Pulling back must withdraw both pieces.
+func check_passes(src: Vector2, dst: Vector2):
+	var wall := src.lerp(dst,0.62)
+	var mate: MeshInstance3D = game.island.roof_mate
+	var minimum := INF
+	var maximum := 0.0
+	for hz in [30,60,120]:
+		var dt: float = 1.0/hz
+		for duration in [1,2,4]:
+			var samples: int = duration*hz
+			button(src,true)
+			for j in samples+1:
+				move(src.lerp(dst,float(j)/samples))
+				game._process(dt)
+				assert(not mate.visible)
+			game.abort_drag()
+		button(src,true)
+		move(wall)
+		var last := 0.0
+		var opened := 0.0
+		for i in hz/2:
+			game._process(dt)
+			var height := mate.scale.y if mate.visible else 0.0
+			assert(height>=last and height-last<0.30)
+			if height>0 and not opened: opened = (i+1)*dt
+			last = height
+		assert(last==1 and opened>=0.12 and opened<=0.12+dt+0.005)
+		minimum = minf(minimum,opened)
+		maximum = maxf(maximum,opened)
+		move(src)
+		for i in hz/4:
+			game._process(dt)
+			var height := mate.scale.y if mate.visible else 0.0
+			assert(height<=last and last-height<0.28)
+			if not i: assert(height>0.90)
+			last = height
+		assert(not mate.visible)
+		button(src,false)
+		assert(not game.placing and game.state.workshop_order<0)
+	print("Nine flyovers | wall preview begins ",minimum," to ",maximum," s")
 
 # Sweep at a fixed state so every drag sees identical workshop geometry.
 func sweep(id: int):

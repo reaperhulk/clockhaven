@@ -241,7 +241,8 @@ var rest_point := Vector2.ZERO
 var rest_time := 0.0
 var rest_site := -1
 var rest_target := Vector3.ZERO
-var rest_mix := 0.0
+var rest_roof := -1
+var rest_lift := 0.0
 var seating := -1
 var turning_band := false
 var band_target := 0.0
@@ -1208,7 +1209,8 @@ func abort_drag():
 	placing = false
 	rest_time = 0.0
 	rest_site = -1
-	rest_mix = 0.0
+	rest_roof = -1
+	rest_lift = 0.0
 	hidden_drive.hide()
 	island.loose.hide()
 	island.spare.visible = not state.levels[0]
@@ -1255,19 +1257,6 @@ func carry_gear(site: int, p: Vector2, delta: float):
 	var free := camera.project_position(projected,23.0)
 	var roof: bool = site in [0,1,2] and state.levels[site]>0
 	var occupied: bool = site>=0 and (state.seated[site]>0 or state.workshop_order==site or (site==2 and roof))
-	# Open the gold follower on approach to either the roof or its
-	# projected wall. Use the same hit radius as mount_at on release.
-	var approach := 0.0
-	if state.levels[1] and state.available(1) and state.seated[1]==0 and state.workshop_order!=1:
-		var dest := screen_point(mount_point(1))
-		var wall := screen_point(state.PLOTS[1]+Vector3.UP*1.1)
-		var line := Geometry2D.get_closest_point_to_segment(p,wall,dest)
-		var source := Geometry2D.get_closest_point_to_segment(start,wall,dest)
-		var reach := clampf(start.distance_to(source),radius+1,4*radius)
-		approach = 1-smoothstep(radius,reach,p.distance_to(line))
-		approach *= smoothstep(0,CRANK_SLOP,travel)
-		if site>=0 and site!=1: approach = 0.0
-	island.preview_roof(state.levels[1],approach,roof and site==0)
 	var pose := free
 	for i in [1,2]:
 		if not open_bearing(i) or not state.available(i): continue
@@ -1303,10 +1292,27 @@ func carry_gear(site: int, p: Vector2, delta: float):
 		rest_time = 0.0
 	rest_time += delta
 	if roof and travel>5 and rest_time>0.12:
+		if rest_roof!=site: rest_lift = 0.0
 		rest_target = mount_point(site)
-		rest_mix = smoothstep(0.12,0.30,rest_time)
+		rest_roof = site
+		rest_lift = minf(rest_lift+minf(delta,rest_time-0.12),0.18)
 	else:
-		rest_mix = move_toward(rest_mix,0,delta*9.0)
+		rest_lift = move_toward(rest_lift,0,delta)
+	var rest_mix := smoothstep(0,0.18,rest_lift)
+	# A wall is also a valid drop, but a drag heading for the Skyport
+	# can cross it. Open the follower only at the shaft or on a hold.
+	var approach := 0.0
+	if state.levels[1] and state.available(1) and state.seated[1]==0 and state.workshop_order!=1:
+		var dest := screen_point(mount_point(1))
+		# Foreshorten the approach on the roof plane, keeping the
+		# full circular drop target in screen space.
+		var offset := p-dest
+		var edge := (offset-offset.limit_length(radius))/Vector2(1,view_sine)
+		var reach := clampf(start.distance_to(dest)-radius,1,3*radius)
+		if site==1 or site<0:
+			approach = (1-smoothstep(0,reach,edge.length()))*smoothstep(0,CRANK_SLOP,travel)
+		if rest_roof==1: approach = maxf(approach,rest_mix)
+	island.preview_roof(state.levels[1],approach,roof and site==0)
 	pose = pose.lerp(rest_target,rest_mix)
 	if roof and site in [0,1] and not occupied:
 		# Lower along the arbor for the last part of the stroke. Keep
