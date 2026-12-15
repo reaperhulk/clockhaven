@@ -5,6 +5,9 @@ var originals := {}
 var paints := {}
 var travel := -1.0
 
+func copy_material(mat: Material) -> Material:
+	return mat.duplicate()
+
 func attach(roots: Array, excluded: Array = []):
 	# Skip whole dormant districts before walking their individual castings.
 	var pending := roots.duplicate()
@@ -19,7 +22,7 @@ func attach(roots: Array, excluded: Array = []):
 			# The Sun has a unique live material. Its ignition parameter
 			# keeps advancing while the cage is still gaining color.
 			var live: bool = mat is ShaderMaterial and mat.shader==preload("res://solar.gdshader")
-			paints[mat] = mat if live else mat.duplicate()
+			paints[mat] = mat if live else copy_material(mat)
 		originals[part] = mat
 		part.material_override = paints[mat]
 

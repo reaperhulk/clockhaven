@@ -17,6 +17,24 @@ func start(site):
 			if site.tram: roots.append(site.tram.root)
 	attach(roots)
 
+# The street has already warmed both upper stories before they move.
+# Start each opaque casting at the same pigment as its sleeping mesh.
+func copy_material(mat: Material) -> Material:
+	var paint: ShaderMaterial
+	if mat is StandardMaterial3D and mat.emission_enabled:
+		paint = ShaderMaterial.new()
+		paint.shader = preload("res://restoring.gdshader")
+		paint.set_shader_parameter("pigment",mat.albedo_color)
+		paint.set_shader_parameter("lamp",true)
+		paint.set_shader_parameter("glow",mat.emission*mat.emission_energy_multiplier)
+	elif mat is ShaderMaterial and mat.shader==preload("res://patina.gdshader"):
+		paint = mat.duplicate()
+		paint.shader = preload("res://restoring.gdshader")
+	else:
+		return super.copy_material(mat)
+	paint.set_shader_parameter("starting_warmth",0.0 if stage==0 else 1.0)
+	return paint
+
 func sync(s, sites: Array):
 	var id: int = s.north_site if s.north_left>0 else -1
 	var level: int = s.north[id] if id>=0 else -1

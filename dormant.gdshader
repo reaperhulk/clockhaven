@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "res://chalk.gdshaderinc"
+instance uniform float warmth : instance_index(0) = 0.0;
 render_mode unshaded, shadows_disabled, fog_disabled;
 
 // A frozen model behind the working train. Orthographic projection keeps
