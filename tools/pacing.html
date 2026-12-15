@@ -13,19 +13,21 @@ table{width:100%;text-align:right;border-collapse:collapse;font-size:14px}
 th{color:#9dbac1;font-weight:500;font-size:12px;padding:12px 0}
 td{border-top:1px solid #183542;padding:8px 0}tr:hover{background:#143240}
 td:first-child,th:first-child{text-align:left;width:23%}td:nth-child(2){width:45%;padding-right:12px}
-.tool{position:absolute;width:3px;height:100%;background:#fff;box-shadow:0 0 0 1px #0b3042}.track{position:relative;display:flex;height:10px;background:repeating-linear-gradient(90deg,#284452 0 1px,transparent 1px 25%);border-radius:2px;overflow:hidden}
+.tool{position:absolute;width:3px;height:100%;background:#fff;box-shadow:0 0 0 1px #0b3042}.track{position:relative;display:flex;height:10px;background:repeating-linear-gradient(90deg,#284452 0 1px,transparent 1px 16.66667%);border-radius:2px;overflow:hidden}
 i{display:block;background:#e2ac5e}i+i{background:#49c9b6}
 b{font-weight:500;color:#6be6d0}b:first-child,.peak{color:#edbd76}
 aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Georgia;color:#fff1d6}
-@media(max-width:620px){main{padding:24px 4%}label,.summary div{flex-basis:130px}.summary div{padding:10px}td:nth-child(2){width:24%}td:first-child{width:32%}td,th{font-size:12px}}
+@media(max-width:620px){.controls label{min-width:0;flex-basis:42%}.controls label:first-child,.controls label:nth-child(2){flex-basis:100%}main{padding:24px 4%}label,.summary div{flex-basis:130px}.summary div{padding:10px}td:nth-child(2){width:24%}td:first-child{width:32%}td,th{font-size:12px}}
+#fork td,#fork th{width:auto;padding:7px 4px}#fork .chosen{color:#75e3cc;background:#10313c}
+#fork caption{text-align:left;color:#fff1d6;font:21px Georgia;margin:14px 0 8px}
 #impact{padding:14px 16px;margin:18px 0;border-left:3px solid #67d3c4;background:#0c2534}
 .shift{display:block;color:#74e2cd;font-size:12px}
 </style><main>
 <header>CLOCKHAVEN &nbsp; / &nbsp; VERSION &nbsp; / &nbsp; SIMULATION</header>
 <h1>Where does the first era slow down?</h1>
-<p>Compare 144 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, then compare hand fitting, roof assists and gear changes.</p>
+<p>Compare 216 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, then compare hand fitting, roof assists and gear changes.</p>
 <section class=controls>
-<label>Route<select id=route><option>Direct</option><option>Mill before Works</option><option>Trade</option><option>Early mill</option></select></label>
+<label>Route<select id=route><option>Direct</option><option>Mill before Works</option><option>Second press</option><option>Mill before Windmill</option><option>Trade</option><option>Early mill</option></select></label>
 <label>Assistance<select id=policy><option value=Automatic>Motor only</option><option value="No roof">Fit without powered assists</option><option selected value="Hand only">Fit and assist powered lifts</option><option value="Wind every 6s">Fit, assist and wind</option></select></label>
 <label>Placement delay<select id=delay><option value=1>1 second</option><option selected value=2>2 seconds</option><option value=4>4 seconds</option></select></label>
 <label>Gearing<select id=gears><option value=Hold>Hold Reduction</option><option selected value=Lift>Shorten the lift</option><option value=Next>Protect next purchase</option></select></label>
@@ -33,8 +35,12 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 <section aria-live=polite id=stats class=summary></section>
 <p id=description></p>
 <p id=opening></p>
+<table id=fork><caption>When does the Gearmill upgrade pay off?</caption>
+<thead><tr><th>Route</th><th>Windmill</th><th>Skyport</th><th>Bell</th><th>Sun</th></tr></thead>
+<tbody id=milestones></tbody></table>
+<p id=payoff></p>
 <div id=impact aria-live=polite></div>
-<small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; A white line marks the first use of a bearing ring, the Brassworks gold wheel, the Skyport lifting nut, the Bell ring, a Tideforge gate, crank, axle or paddle grip, the Windmill collar, a Starwatch tool, the Cloudspire rail or the Zodiac dial while saving. Each grid interval spans 20 seconds. The gap is the longest stretch without simulated input after placement.</small>
+<small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; A white line marks the first use of a bearing ring, the Brassworks gold wheel, the Skyport lifting nut, the Bell ring, a Tideforge gate, crank, axle or paddle grip, the Windmill collar, a Starwatch tool, the Cloudspire rail or the Zodiac dial while saving. Each grid interval spans 15 seconds. The gap is the longest stretch without simulated input after placement.</small>
 <table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
 <aside><h2>How to read these runs</h2>
 <p>All runs start from zero with six winding clicks over six seconds. Each project finishes before the next placement. Placement time doubles on a site change, including the first purchase. The finish column includes these pauses. The duration bars start at placement.</p>
@@ -56,9 +62,14 @@ function render(){
  const total=end-held.at(-1)[4], shifts=stages.filter(a=>a[7]).length;
  el('impact').textContent=g==='Hold'?'Baseline run. Select another gearing rule to compare funding and construction times with this run.':
    shifts+' shift'+(shifts===1?'':'s')+' compared with holding Reduction. Lifting time '+change(lift,'longer','shorter')+'. Funding time '+change(total-lift,'longer','shorter')+'. First era '+change(total,'longer','shorter')+'.';
+ const fork=['Direct','Second press','Mill before Windmill'];
+ const paths=fork.map(name=>runs[[name,p,d,g].join('|')]);
+ const times=paths.map(path=>['Windmill','Skyport 1','Great Bell 1','Eternal sun'].map(job=>path.find(row=>row[0]===job)[4]));
+ el('milestones').innerHTML=fork.map((name,i)=>'<tr class="'+(name===r?'chosen':'')+'"><td>'+name+'</td>'+times[i].map(t=>'<td>'+clock(t)+'</td>').join('')+'</tr>').join('');
+ el('payoff').textContent='Both press routes build Brassworks 2 first. Adding Gearmill 3 after the spires brings the Eternal Sun '+change(times[2][3]-times[1][3],'later','earlier')+' than staying at level 2. Times include placement and saving.';
  const card=(label,n,note)=>'<div>'+label+'<strong>'+n+'</strong>'+note+'</div>';
  el('stats').innerHTML=card('First era',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Longest gap',gap[6].toFixed(1)+' s',gap[0]);
- el('description').textContent=({Direct:'Build Brassworks before Gearmill level three, then take the shortest path to the Bell and start Tideforge.', 'Mill before Works':'Finish Gearmill level three before Brassworks, then follow the Direct route.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
+ el('description').textContent=({Direct:'Build Brassworks before Gearmill level three, then take the shortest path to the Bell and start Tideforge.', 'Mill before Works':'Finish Gearmill level three before Brassworks, then follow the Direct route.','Second press':'Open Sunwheel with Brassworks 2 and keep Gearmill 2 through Meridian.', 'Mill before Windmill':'Open Sunwheel with Brassworks 2, then fit Gearmill 3 after Roof spires.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
  const alternate=r==='Direct'?'Mill before Works':'Direct';
  el('opening').textContent='';
  if(r==='Direct'||r==='Mill before Works'){
@@ -75,7 +86,7 @@ function render(){
    const saving=roof.reduce((sum,row,i)=>sum+row[2]-plain[i][2],0);
    el('description').textContent+=' Powered assists affect '+assisted+' lifts. Their lifting time is '+change(powered,'longer','shorter')+'. Across the full run, funding time is '+change(saving,'longer','shorter')+' and the first era is '+change(roof.at(-1)[4]-plain.at(-1)[4],'longer','shorter')+'.';
  }
- el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted,lead,tool])=>'<tr><td>'+name+(tool>=0?'<span class=shift>'+(tools[name])+' at '+seconds(tool)+'</span>':'')+(lead?'<span class=shift>'+(name==='Brassworks 1'||name==='Skyport 1'?'Ring':'Roof')+' assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting">'+(tool>=0?'<span class=tool style="left:'+tool*1.25+'%"></span>':'')+'<i style="width:'+wait*1.25+'%"></i><i style="width:'+build*1.25+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
+ el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted,lead,tool])=>'<tr><td>'+name+(tool>=0?'<span class=shift>'+(tools[name])+' at '+seconds(tool)+'</span>':'')+(lead?'<span class=shift>'+(name==='Brassworks 1'||name==='Skyport 1'?'Ring':'Roof')+' assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting">'+(tool>=0?'<span class=tool style="left:'+tool*100/90+'%"></span>':'')+'<i style="width:'+wait*100/90+'%"></i><i style="width:'+build*100/90+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
 }
 document.querySelectorAll('select').forEach(x=>x.addEventListener('change',render));render()
 </script></html>

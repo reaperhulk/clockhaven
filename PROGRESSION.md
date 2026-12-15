@@ -132,7 +132,7 @@ The third route builds the Brassworks and upgrades it once early, takes the Gear
 
 ## Timed placement and hand travel
 
-Open `pacing.html` in the `inspection-progression` artifact to compare 108 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
+Open `pacing.html` in the `inspection-progression` artifact to compare 216 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
 
 ```sh
 export CAPTURE_DIR=/tmp/clockhaven-pacing
@@ -142,9 +142,13 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill, Brassworks or Skyport upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:06.25 through the Eternal Sun.
 
+The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 36 matched pairs, the upgrade changes Windmill completion by between 3.25 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 35–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
+
+The lower-torque route exposes longer pauses. In hand-assisted runs with no extra winding, the longest stretches without input reach 10.5 seconds on Skyport 1, 15.25 on Power coupling and 16 on the Observatory. The last pause comes after the dome grip releases at 75%. The report checks those limits separately and keeps the previous limits on the other routes.
+
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-Each of the 36 scenarios runs three times. **Hold Reduction** never shifts. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
+Each of the 72 scenarios runs three times. **Hold Reduction** never shifts. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 

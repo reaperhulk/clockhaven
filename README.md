@@ -136,6 +136,8 @@ When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at t
 
 During Roof spires at Sunwheel, seat the rim at 25%. With 255 brass saved, pull the blue center of the sunburst upward to 52%. This raises the tower and turns its shaft through the selected gear pair. Let go to return control to the motor. A disconnected pair stays disconnected.
 
+If the second press opened Sunwheel and the Gearmill is still at level 2, check the drum panel before fitting the Windmill. It shows how Gearmill 3 would change available torque in Reduction under the current main gear and spring charge. Press **R** to return to the workshops if you want the upgrade.
+
 At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 25%. The mint notch on the brass bar marks the next tool. While saving, you can do three more things by hand.
 
 - At 175 brass, turn the small copper gear counterclockwise to raise the tower to 32%.

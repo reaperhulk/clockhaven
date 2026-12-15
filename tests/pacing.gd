@@ -198,6 +198,10 @@ func _initialize():
 	var mill_opening := Start.DIRECT.duplicate()
 	mill_opening[2] = 0
 	mill_opening[3] = 1
+	var press := Start.DIRECT.duplicate()
+	press.remove_at(3)
+	var return_mill := press.duplicate()
+	return_mill.insert(6,0)
 	var folder := OS.get_environment("CAPTURE_DIR")
 	assert(folder)
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -209,8 +213,10 @@ func _initialize():
 			for policy in ["Automatic","No roof","Hand only","Wind every 6s"]:
 				replay(Start.DIRECT,"Direct",policy,delay,gears)
 				replay(mill_opening,"Mill before Works",policy,delay,gears)
+				replay(press,"Second press",policy,delay,gears)
+				replay(return_mill,"Mill before Windmill",policy,delay,gears)
 				replay(Start.TRADE,"Trade",policy,delay,gears)
 				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 144 timed routes through the Eternal Sun")
+	print("PASS: 216 timed routes through the Eternal Sun")
 	quit()

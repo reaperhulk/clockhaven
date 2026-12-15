@@ -1180,12 +1180,23 @@ func stall_warning(s, region: int) -> Array:
 
 # Compare static loads at the same drum. Running load also includes
 # drag, so it cannot be compared to the breakaway threshold.
+# At the windmill the second press can leave a level-two motor
+# driving the first heavy cam. Quote the same drum as the table.
+func mill_option(s, region: int) -> bool:
+	return region==1 and s.projects[0]==2 and s.levels[0]==2 and s.jobs.is_empty() and s.planned_job()<0
+
+func mill_drum_tip(s) -> String:
+	var before: float = s.drum_capacity(1,1)
+	var after: float = before+s.mill_shaft_gain()/s.gearing(1)
+	return "Reduction   %.1f → %.1f N·m" % [before,after]
+
 func torque_panel() -> Rect2:
 	var s = game.state
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	var height := 290 if stages else 173
+	if mill_option(s,region): height += 50
 	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
 	return Rect2(23,107,301,height)
 
@@ -1285,6 +1296,11 @@ func stages(s, region: int):
 		label(41,216,note,14,color)
 	var cue := shift_cue(s,region)
 	var top := area.end.y-152
+	if mill_option(s,region):
+		top -= 50
+		panel(34,top+142,279,47,PANEL,EDGE,7)
+		label(34,top+161,"Gearmill 3   ·   %d brass   ·   Overview [R]" % s.cost(0),14,GOLD,false,279)
+		label(34,top+181,mill_drum_tip(s),14,MINT,false,279)
 	if cue:
 		var gain := purchase_gain(s,region)
 		var extra := 50 if is_finite(gain) else 30

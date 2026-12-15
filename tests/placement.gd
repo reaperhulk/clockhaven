@@ -140,6 +140,23 @@ func workshop_payback():
 				count += 1
 	print(count," workshop paybacks verified against settled production")
 
+func windmill_choice():
+	var s := State.new()
+	s.levels = [2,2,0,0]
+	s.projects[0] = 2
+	assert(game.hud.mill_option(s,1) and not game.hud.mill_option(s,2))
+	for fast in [false,true]:
+		s.shift(fast)
+		for charge in [0.0,s.CAPACITY]:
+			s.reserve = charge
+			var before := s.drum_capacity(1,1)
+			var line: String = game.hud.mill_drum_tip(s)
+			s.levels[0] += 1
+			assert(not game.hud.mill_option(s,1))
+			assert(line.contains("%.1f → %.1f N·m"%[before,s.drum_capacity(1,1)]),line)
+			s.levels[0] -= 1
+	assert(s.stage(1,1) and not game.hud.mill_option(s,1))
+
 func run():
 	root.disable_3d = true
 	game = preload("res://main.tscn").instantiate()
@@ -150,6 +167,7 @@ func run():
 	check_shaft_rewards()
 	sunwheel_routes()
 	workshop_payback()
+	windmill_choice()
 	var s = game.state
 	s.muted = true
 	s.levels = [4,3,3,0]

@@ -38,12 +38,12 @@ with (folder / "pacing.csv").open() as stream:
             assert roof == 0
         assert start >= (stages[-1][4] if stages else 6)
         assert min(wait, lift, travel, gap) >= 0
-        assert abs(start + wait + lift - end) < 0.001 and gap <= wait + lift <= 80
+        assert abs(start + wait + lift - end) < 0.001 and gap <= wait + lift <= (83 if route == "Second press" and job == "Eternal sun" else 80)
         assert gears in {"Hold", "Lift", "Next"} and shifted in {"0", "1"}
         assert gears != "Hold" or shifted == "0"
         stages.append([html.escape(job), start, wait, lift, end, travel, gap, int(shifted), roof, tool])
 
-assert len(runs) == 144
+assert len(runs) == 216
 for key, stages in runs.items():
     if "|Hand only|" in key:
         assert sum(bool(row[8]) for row in stages) >= 3
@@ -53,11 +53,25 @@ for key, stages in runs.items():
     delta = sum(b[2] + b[3] - a[2] - a[3] for a, b in zip(held, stages))
     assert abs(stages[-1][4] - held[-1][4] - delta) < 0.001
 assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
+
+
+# The optional level-two motor carries more drag per unit of torque.
+# Keep the original limits on all other routes.
+def check_gaps(job, limit):
+    slow = {"Skyport 1": 10.5, "Power coupling": 15.25, "Observatory": 16}
+    for key, stages in runs.items():
+        if "|Hand only|" in key:
+            cap = slow.get(job, limit) if key.startswith("Second press|") else limit
+            gap = next(row[6] for row in stages if row[0] == job)
+            assert gap <= cap, (key, job, gap, cap)
+
+
+check_gaps("Observatory", 15)
 for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
                for row in stages if row[0] == job]
     early = sum(row[9] >= 0 for row in samples)
-    assert len(samples) == 36 and early > 0
+    assert len(samples) == 54 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
     if job == "Zodiac dial":
@@ -65,14 +79,27 @@ for job in tracked:
     elif job in quay or job == "Tidal wheel":
         assert max(row[6] for row in samples) <= 10
     elif job != "Eternal sun":
-        assert max(row[6] for row in samples) <= 15
+        check_gaps(job, 15)
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")
 
 for job in ("Brassworks 1", "Skyport 1"):
     first = [row for key, stages in runs.items() if "|Hand only|" in key
              for row in stages if row[0] == job]
-    assert len(first) == 36 and max(row[6] for row in first) <= 10
+    assert len(first) == 54
+    check_gaps(job, 10)
     assert any(row[8] > 0 for row in first)
+
+# Revisit the mill after the spires with precisely the same opening.
+savings = []
+for key, stages in runs.items():
+    if not key.startswith("Second press|"):
+        continue
+    upgrade = runs[key.replace("Second press|", "Mill before Windmill|")]
+    assert stages[:6] == upgrade[:6] and stages[5][0] == "Roof spires"
+    assert upgrade[6][0] == "Gearmill 3" and stages[6][0] == "Windmill"
+    savings.append(stages[-1][4] - upgrade[-1][4])
+assert len(savings) == 36 and min(savings) > 0
+print(f"Mill before Windmill saves {min(savings)} to {max(savings)} s through Meridian")
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 tools = {
