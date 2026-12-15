@@ -1208,7 +1208,7 @@ func winds_to_finish(region: int, slot: int) -> int:
 # Both local gear pairs wait on the same disconnected fork. Advance
 # each main gear to payment once, then split there. In particular the
 # spring can run out or another load can finish before the motor engages.
-func compare_plan(preview := false) -> Comparison:
+func compare_plan(preview := false, follow := false) -> Comparison:
 	assert(order>0)
 	var result := Comparison.new()
 	for shift_main in 2:
@@ -1222,7 +1222,8 @@ func compare_plan(preview := false) -> Comparison:
 			if is_finite(wait.seconds):
 				var trial = paid.stage_trial(order,i+1)
 				var available: float = trial.drum_capacity(order,i+1)
-				path = lift_path(trial,order+3)
+				path = lift_path(trial,order+3,false,follow and not shift_main)
+				path.ready += wait.seconds
 				path.start_torque = available
 				path.finish += wait.seconds
 			result.paths[shift_main].append(path)
@@ -1248,14 +1249,18 @@ func waiting_for_brass(region: int) -> bool:
 
 # A drop before payment replaces any other plan. Preview that exact
 # handoff, including the spring and live loads when the brass arrives.
-func compare_drop(region: int) -> Comparison:
+func compare_drop(region: int, show_next := false) -> Comparison:
 	if order==region: return compare_plan()
+	# Compare consecutive purchases only for a simple lift with no
+	# competing work. Two-stage cams have their own shift advice.
+	var step: int = projects[region-1]
+	var follow: bool = show_next and jobs.is_empty() and planned_job()<0 and step+1<PROJECTS[region-1].size() and LIFTS[region-1][step].size()==2
 	if waiting_for_brass(region):
 		var trial = simulation_copy()
-		if trial.stage(region,1): return trial.compare_plan(true)
-	return compare_pairs(region)
+		if trial.stage(region,1): return trial.compare_plan(true,follow)
+	return compare_pairs(region,follow)
 
-func compare_pairs(region: int) -> Comparison:
+func compare_pairs(region: int, follow := false) -> Comparison:
 	var result := Comparison.new()
 	var solo: bool = changing_load(region+3) and jobs.size()==1 and planned_job()<0 and couplings[region-1]!=0
 	for i in 2:
@@ -1264,7 +1269,7 @@ func compare_pairs(region: int) -> Comparison:
 		var alternate = fork.simulation_copy()
 		alternate.shift(not drive)
 		var engaged: bool = jobs.has(region+3) and couplings[region-1]==i+1
-		var option := lift_path(fork,region+3,engaged,solo and (engaged or phase_index(region+3)==1))
+		var option := lift_path(fork,region+3,engaged,follow or (solo and (engaged or phase_index(region+3)==1)))
 		var shifted := lift_path(alternate,region+3)
 		result.paths[0].append(option)
 		result.paths[1].append(shifted)

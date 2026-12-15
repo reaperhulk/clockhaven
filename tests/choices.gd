@@ -160,6 +160,52 @@ func check_shift_cue():
 	assert(s.complete(1))
 	game.free()
 
+# Time both gear choices until the following purchase is possible.
+# The quicker lift can leave the next project waiting longer for brass.
+func check_next_purchase():
+	var checked := 0
+	var widest := 0.0
+	var original = game.state
+	var s = preload("res://kingdom.gd").new()
+	game.state = s
+	for site in range(1,6):
+		s.levels = [[3,1,0,0],[3,2,1,0],[3,2,3,1],[3,2,3,1],[3,2,3,1]][site-1]
+		game.region = site
+		game.connected_drag = site
+		for step in s.PROJECTS[site-1].size()-1:
+			if s.LIFTS[site-1][step].size()!=2: continue
+			s.projects[site-1] = step
+			for fast in [false,true]:
+				s.drive = fast
+				for funded in [false,true]:
+					s.reserve = s.CAPACITY if funded else 0.0
+					s.speed = s.steady_speed(false)
+					var price: int = s.PROJECT_COSTS[site-1][step]
+					var target: int = s.PROJECT_COSTS[site-1][step+1]
+					s.brass = price if funded else price*0.3
+					game.hud.lift_times(s,site)
+					for i in 2:
+						var live = s.simulation_copy()
+						if funded: assert(live.invest(site,step,i+1))
+						else: assert(live.stage(site,i+1))
+						var path = game.hud.lift_paths[0][i]
+						assert(path.followup==s.PROJECTS[site-1][step+1] and is_finite(path.ready))
+						var tip: String = game.hud.tradeoff(i+1)
+						widest = maxf(widest,ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+						if site==1 and not step and not fast and not funded:
+							assert(tip.contains("Roof spires ready") and tip.ends_with("later" if i else "sooner"))
+						live.advance(path.ready-0.001)
+						assert(live.projects[site-1]==step or live.brass<target)
+						live.advance(0.002)
+						assert(live.invest(site,step+1,1))
+						checked += 1
+		s.projects[site-1] = s.PROJECTS[site-1].size()
+	game.state = original
+	game.region = 0
+	game.connected_drag = 0
+	print("Next purchase forecasts ",checked," | widest cue ",widest," px")
+	assert(checked==80 and widest<=480)
+
 # A faster purchase can make the total wait much worse. Change
 # the planned gears through real drags, without losing hand work.
 func check_plan():
@@ -235,6 +281,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	compare()
+	check_next_purchase()
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,1]

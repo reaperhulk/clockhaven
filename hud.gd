@@ -739,10 +739,14 @@ func tradeoff(slot: int) -> String:
 	var a := slot-1
 	var b := 1-a
 	var forecast = lift_paths[0][a]
+	var other = lift_paths[0][b]
+	var next := ""
+	if not game.state.jobs.has(game.region+3) and is_finite(forecast.ready) and is_finite(other.ready) and (forecast.ready>forecast.finish or other.ready>other.finish):
+		next = purchase_cue(forecast.followup,other.ready-forecast.ready)
 	if game.region and game.state.waiting_for_brass(game.region):
 		if not is_finite(funding.x): return "Drive stalled   •   Release another load to fund"
 		if game.region!=game.state.order and is_finite(forecast.finish):
-			return "Wait %s   •   Lift %s   •   %s" % [duration_text(funding.x),duration_text(maxf(0,forecast.finish-funding.x)),time_difference(quote[b]-quote[a])]
+			return "Wait %s   •   Lift %s   •   %s" % [duration_text(funding.x),duration_text(maxf(0,forecast.finish-funding.x)),next if next else time_difference(quote[b]-quote[a])]
 		var result := "finish in "+duration_text(forecast.finish) if is_finite(forecast.finish) else "stall at %d%%" % forecast.stop_percent
 		return "Power in %s   •   %s" % [duration_text(funding.x),result]
 	if not is_finite(forecast.finish): return "Stalls at %d%%   •   Compare the other gears" % forecast.stop_percent
@@ -750,6 +754,7 @@ func tradeoff(slot: int) -> String:
 	var extra := roundf(common[a]-common[b])
 	var duration := minf(quote.x,quote.y)
 	var speed := time_difference(quote[b]-quote[a])
+	if next: return "%s   •   %s" % [speed,next]
 	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
 	return "%s   •   %s in %.1f s" % [speed,income,duration]
 
@@ -1179,11 +1184,12 @@ func stages(s, region: int):
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
-	var key := [region,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var show_next: bool = game.connected_drag==region
+	var key := [region,show_next,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
-		var comparison = s.compare_drop(region)
+		var comparison = s.compare_drop(region,show_next)
 		quote = comparison.times
 		minted = comparison.totals
 		common = comparison.common
