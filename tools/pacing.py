@@ -43,7 +43,7 @@ with (folder / "pacing.csv").open() as stream:
         assert gears != "Hold" or shifted == "0"
         stages.append([html.escape(job), start, wait, lift, end, travel, gap, int(shifted), roof, tool])
 
-assert len(runs) == 108
+assert len(runs) == 144
 for key, stages in runs.items():
     if "|Hand only|" in key:
         assert sum(bool(row[8]) for row in stages) >= 3
@@ -57,7 +57,7 @@ for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
                for row in stages if row[0] == job]
     early = sum(row[9] >= 0 for row in samples)
-    assert len(samples) == 27 and early > 0
+    assert len(samples) == 36 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
     if job in quay:
@@ -69,7 +69,7 @@ for job in tracked:
 for job in ("Brassworks 1", "Skyport 1"):
     first = [row for key, stages in runs.items() if "|Hand only|" in key
              for row in stages if row[0] == job]
-    assert len(first) == 27 and max(row[6] for row in first) <= 10
+    assert len(first) == 36 and max(row[6] for row in first) <= 10
     assert any(row[8] > 0 for row in first)
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")

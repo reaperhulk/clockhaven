@@ -23,15 +23,16 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 </style><main>
 <header>CLOCKHAVEN &nbsp; / &nbsp; VERSION &nbsp; / &nbsp; SIMULATION</header>
 <h1>Where does the first era slow down?</h1>
-<p>Compare 108 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, then compare hand fitting, roof assists and gear changes.</p>
+<p>Compare 144 runs through the Eternal Sun. Each uses the game’s economy and shaft simulation. Choose a route, then compare hand fitting, roof assists and gear changes.</p>
 <section class=controls>
-<label>Route<select id=route><option>Direct</option><option>Trade</option><option>Early mill</option></select></label>
+<label>Route<select id=route><option>Direct</option><option>Mill before Works</option><option>Trade</option><option>Early mill</option></select></label>
 <label>Assistance<select id=policy><option value=Automatic>Motor only</option><option value="No roof">Fit without powered assists</option><option selected value="Hand only">Fit and assist powered lifts</option><option value="Wind every 6s">Fit, assist and wind</option></select></label>
 <label>Placement delay<select id=delay><option value=1>1 second</option><option selected value=2>2 seconds</option><option value=4>4 seconds</option></select></label>
 <label>Gearing<select id=gears><option value=Hold>Hold Reduction</option><option selected value=Lift>Shorten the lift</option><option value=Next>Protect next purchase</option></select></label>
 </section>
 <section aria-live=polite id=stats class=summary></section>
 <p id=description></p>
+<p id=opening></p>
 <div id=impact aria-live=polite></div>
 <small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; A white line marks the first use of a bearing ring, the Brassworks gold wheel, the Skyport lifting nut, the Bell ring, a Tideforge gate, crank, axle or paddle grip, the Windmill collar, a Starwatch tool, the Cloudspire rail or the Zodiac dial while saving. Each grid interval spans 20 seconds. The gap is the longest stretch without simulated input after placement.</small>
 <table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
@@ -57,7 +58,16 @@ function render(){
    shifts+' shift'+(shifts===1?'':'s')+' compared with holding Reduction. Lifting time '+change(lift,'longer','shorter')+'. Funding time '+change(total-lift,'longer','shorter')+'. First era '+change(total,'longer','shorter')+'.';
  const card=(label,n,note)=>'<div>'+label+'<strong>'+n+'</strong>'+note+'</div>';
  el('stats').innerHTML=card('First era',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Longest gap',gap[6].toFixed(1)+' s',gap[0]);
- el('description').textContent=({Direct:'Build the Bell with the minimum Skyport levels, then start with Tideforge.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
+ el('description').textContent=({Direct:'Build Brassworks before Gearmill level three, then take the shortest path to the Bell and start Tideforge.', 'Mill before Works':'Finish Gearmill level three before Brassworks, then follow the Direct route.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
+ const alternate=r==='Direct'?'Mill before Works':'Direct';
+ el('opening').textContent='';
+ if(r==='Direct'||r==='Mill before Works'){
+   const other=runs[[alternate,p,d,g].join('|')];
+   const split=path=>Math.max(...path.filter(row=>['Gearmill 3','Brassworks 1'].includes(row[0])).map(row=>row[4]));
+   el('opening').textContent='Sunwheel opens at '+clock(split(stages))+'. Compared with '+alternate+
+     ', the unlock is '+change(split(stages)-split(other),'later','earlier')+
+     ' and the first era is '+change(end-other.at(-1)[4],'longer','shorter')+'.';
+ }
  if(p==='Hand only'||p==='No roof'){
    const roof=runs[[r,'Hand only',d,g].join('|')], plain=runs[[r,'No roof',d,g].join('|')];
    const assisted=roof.filter(row=>row[8]>0).length;

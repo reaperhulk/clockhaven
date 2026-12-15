@@ -26,6 +26,7 @@ func rewards():
 # Play the opening in both orders. Compare the idle pins with settled
 # production after payment and construction, without another wind.
 func sunwheel_routes():
+	var times := {}
 	for first in [0,1]:
 		for fast in [false,true]:
 			var s := State.new()
@@ -59,7 +60,13 @@ func sunwheel_routes():
 				seconds += 0.05
 				if s.region_open(1): break
 			assert(s.region_open(1))
+			times[[first,fast]] = seconds
 			print(pin," first | speed ",fast," | Sunwheel in %.2f s"%seconds)
+
+	# Keep both orders competitive. Torque favors the press while
+	# Speed lets the cheaper mill bring its torque online earlier.
+	assert(times[[0,false]]-times[[1,false]]>0.5)
+	assert(times[[1,true]]-times[[0,true]]>0.5)
 
 func run():
 	root.disable_3d = true

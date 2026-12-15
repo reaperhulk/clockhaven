@@ -52,10 +52,10 @@ func run():
 	assert(powered.couplings[4]==1)
 	drag(line.origin,line.ports[0])
 	assert(s.order==5 and s.turn_rim(5,15)==7.75)
-	s.brass = 31049
+	s.brass = 28979
 	game._process(0)
 	assert(not game.dial_ready())
-	s.brass = 31050
+	s.brass = 28980
 	game._process(0)
 	assert(game.dial_ready())
 	target = game.dial_mark(s.dial_remaining(5)/5)

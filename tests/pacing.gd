@@ -195,6 +195,9 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 
 func _initialize():
+	var mill_opening := Start.DIRECT.duplicate()
+	mill_opening[2] = 0
+	mill_opening[3] = 1
 	var folder := OS.get_environment("CAPTURE_DIR")
 	assert(folder)
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -205,8 +208,9 @@ func _initialize():
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Wind every 6s"]:
 				replay(Start.DIRECT,"Direct",policy,delay,gears)
+				replay(mill_opening,"Mill before Works",policy,delay,gears)
 				replay(Start.TRADE,"Trade",policy,delay,gears)
 				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 108 timed routes through the Eternal Sun")
+	print("PASS: 144 timed routes through the Eternal Sun")
 	quit()

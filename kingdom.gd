@@ -272,7 +272,7 @@ func tooling_price(region: int) -> int:
 	if region==4: return ceili(PROJECT_COSTS[3][projects[3]]*0.75)
 	if socket_drive(region): return PROJECT_COSTS[region-1][0]*4/5
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
-	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*3/4
+	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==1: return PROJECT_COSTS[0][1]*3/4
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
@@ -1424,6 +1424,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 
 func cost(i: int) -> int:
 	if i == 0 and levels[0] == 1: return 13
+	if i == 0 and levels[0] == 2: return 27
 	if i == 1 and not levels[1]: return 38
 	return roundi(COSTS[i] * pow(1.85, levels[i]))
 
