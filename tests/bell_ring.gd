@@ -166,7 +166,7 @@ func run():
 	p = game.yoke_point(0)
 	button(p,true)
 	assert(game.hauling)
-	var release: Vector2 = game.yoke_point(s.frame_extension(s.FRAME_SEAT))+Vector2.UP*14
+	var release: Vector2 = game.haul_point(s.frame_extension(s.FRAME_SEAT))+Vector2.UP*14
 	for i in 24:
 		p = game.yoke_point(0).lerp(release,smoothstep(0,23,i))
 		move(p)
@@ -193,7 +193,7 @@ func run():
 	assert(game.hauling)
 	var from := p
 	for i in 30:
-		p = from.lerp(game.yoke_point(1)+Vector2.UP,smoothstep(0,29,i))
+		p = from.lerp(game.haul_point(1)+Vector2.UP,smoothstep(0,29,i))
 		move(p)
 		await sample(p,true)
 	button(p,false)

@@ -1331,12 +1331,25 @@ var hauling := false
 var haul_start := 0.0
 var haul_limit := 1.0
 var haul_span := 0.0
+var haul_origin := Vector2.ZERO
+const MIN_HAUL_SPAN := 80.0
 
 func yoke_point(height: float) -> Vector2:
 	return screen_point(island.yoke_center(height))
 
 func yoke_height() -> float:
 	return state.frame_extension(state.bell_fraction())
+
+# At a steep pitch the final lift can project to just three pixels.
+# Attach an extended pull to the casting only when necessary. The
+# pickup always starts on the actual handle, including after a regrip.
+func yoke_span() -> float:
+	return maxf(MIN_HAUL_SPAN,yoke_point(0).y-yoke_point(1).y)
+
+func haul_point(height: float) -> Vector2:
+	if hauling: return haul_origin+Vector2.UP*(height*haul_span)
+	var current := yoke_height()
+	return yoke_point(current)+Vector2.UP*((height-current)*yoke_span())
 
 func can_haul() -> bool:
 	return state.raising_bell() and not region and not ledger and not inspecting and not placing and not (flight and flight.is_running())
@@ -2859,7 +2872,8 @@ func _input(event):
 						dragging = false
 						haul_start = yoke_height()
 						haul_limit = state.frame_extension(state.yoke_stop())
-						haul_span = maxf(1,yoke_point(0).y-yoke_point(1).y)
+						haul_span = yoke_span()
+						haul_origin = yoke_point(haul_start)+Vector2.DOWN*(haul_start*haul_span)
 						return
 					if hit is String and hit=="roof":
 						grip_roof(roof_at(start),start)

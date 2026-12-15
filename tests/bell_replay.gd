@@ -40,7 +40,7 @@ func record(scene):
 				grip = game.screen_point(game.island.yoke.global_position)
 				pointer = pointer.lerp(grip,smoothstep(pickup-24,pickup,i))
 			elif i<=pickup+24:
-				pointer = grip.lerp(game.yoke_point(1)+Vector2.UP,smoothstep(pickup,pickup+24,i))
+				pointer = grip.lerp(game.haul_point(1)+Vector2.UP,smoothstep(pickup,pickup+24,i))
 			else:
 				pointer = pointer.lerp(Vector2(925,530),smoothstep(pickup+24,pickup+44,i))
 		if i in [42,72,84,132] or (pickup>=0 and i in [pickup,pickup+24]):

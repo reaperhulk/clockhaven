@@ -1975,7 +1975,7 @@ func world():
 			# Reserve the entire pull even while the handle is waiting
 			# for funding. A player can resume anywhere along this path.
 			if s.workshop_order==3 or s.raising_bell():
-				var path := Rect2(game.yoke_point(0),Vector2.ZERO).expand(game.yoke_point(1)).grow(24)
+				var path := Rect2(game.yoke_point(0),Vector2.ZERO).expand(game.haul_point(1)).grow(24)
 				socket_area = socket_area.merge(path) if socket_area.has_area() else path
 			reserve_controls()
 			for i in 4:
@@ -2939,13 +2939,23 @@ func _draw():
 							draw_circle(arc[-1],6,INK)
 							draw_circle(arc[-1],6,GOLD,false,2,true)
 		if game.can_haul():
-			var grip: Vector2 = game.yoke_point(game.yoke_height())
-			var stop: Vector2 = game.yoke_point(s.frame_extension(s.yoke_stop()))
-			draw_circle(grip,18,MINT,false,2.0,true)
-			if stop.y<grip.y-24:
-				draw_dashed_line(grip-Vector2(0,18),stop,MINT,2,5,true,true)
-				for side in [-1,1]:
-					draw_line(stop,stop+Vector2(side*6,6),MINT,2,true)
+			var height: float = game.yoke_height()
+			var anchor: Vector2 = game.yoke_point(height)
+			var grip: Vector2 = game.haul_point(height)
+			var stop: Vector2 = game.haul_point(s.frame_extension(s.yoke_stop()))
+			if grip.distance_to(anchor)>6:
+				draw_line(anchor,grip,INK,6,true)
+				draw_line(anchor,grip,GOLD,2,true)
+				draw_circle(anchor,5,INK)
+				draw_circle(anchor,3,GOLD)
+			draw_circle(grip,18,INK,false,5,true)
+			draw_circle(grip,18,MINT,false,2,true)
+			if stop.y<grip.y-24 and stop.y>=112:
+				for color in [INK,MINT]:
+					var width := 5 if color==INK else 2
+					draw_dashed_line(grip-Vector2(0,18),stop,color,width,5,true,true)
+					for side in [-1,1]:
+						draw_line(stop,stop+Vector2(side*6,6),color,width,true)
 	if game.pivot_time>0 or game.panning or aiming_pivot():
 		var center: Vector2 = game.screen_point(game.focus)
 		for width in [4,2]:

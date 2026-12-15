@@ -21,6 +21,33 @@ func check_castings(city):
 					bins[posmod(roundi(atan2(point.x,point.z)*teeth/TAU),teeth)] = true
 			assert(bins.size()==teeth)
 
+func check_plates(city):
+	# Sweep shaft work both ways. A full-width disc on the first
+	# visible frame would jump from zero to one in a single step.
+	var cover: Node3D = city.cover
+	var width := 1.0
+	for j in 61:
+		city.raise_tower(1,1,0.16+j*0.001)
+		var next := cover.scale.x if cover.visible else 0.0
+		assert(next<=width+0.00001 and width-next<0.026)
+		width = next
+	assert(width<0.002)
+	for i in [0,2]:
+		var start: float = 0.22+0.18*i
+		var plate: Node3D = city.tiers[i]
+		var prior := 0.0
+		for j in 181:
+			city.raise_tower(1,1,start+j*0.001)
+			var spread := plate.scale.x if plate.visible else 0.0
+			assert(spread>=prior-0.00001 and spread-prior<0.014)
+			assert(is_equal_approx(plate.scale.z,plate.scale.x))
+			prior = spread
+		assert(is_equal_approx(prior,1.0))
+		city.raise_tower(1,1,start+0.06)
+		assert(is_equal_approx(plate.scale.x,0.5))
+		city.raise_tower(1,1,start)
+		assert(not plate.visible)
+
 func check_drive(city):
 	var idler: Node3D = city.takeoffs[0].idler
 	var shaft: Node3D = city.tower_axle
@@ -179,6 +206,7 @@ func run():
 	city.populate(s)
 	game.act("home")
 	game._process(2)
+	check_plates(city)
 	for j in 101:
 		var t := j/100.0
 		check_stack(t,0,0)

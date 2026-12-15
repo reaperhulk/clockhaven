@@ -86,6 +86,51 @@ func check_rewind(city):
 			assert(target=="rewind")
 	assert(seen==216)
 
+func check_short_pulls(s, city):
+	var focus: Vector3 = game.focus
+	var zoom: float = game.zoom
+	var pitch: float = game.pitch
+	var yaw: float = game.yaw
+	var shortest := INF
+	var count := 0
+	for z in [8,14,20,32]:
+		game.zoom = z
+		for t in [0.35,0.68,1.09,1.4]:
+			game.pitch = t
+			for degrees in range(0,360,15):
+				game.yaw = deg_to_rad(degrees)
+				s.jobs[3].left = s.jobs[3].angle*0.5
+				game._process(0)
+				game.focus = city.yoke.global_position
+				game.update_camera()
+				var grip: Vector2 = game.screen_point(city.yoke.global_position)
+				var stop: Vector2 = game.haul_point(1)
+				shortest = minf(shortest,grip.y-stop.y)
+				if grip.y-game.yoke_point(1).y>=34:
+					assert(stop.distance_to(game.yoke_point(1))<0.001)
+				button(grip,true)
+				assert(game.hauling)
+				var nudge := grip+Vector2.UP*4
+				move(nudge)
+				assert(game.haul_point(game.yoke_height()).distance_to(nudge)<0.001)
+				assert(s.progress(3)>0.5 and s.progress(3)<0.507)
+				move(grip)
+				button(nudge,false)
+				var pickup: Vector2 = game.screen_point(city.yoke.global_position)
+				assert(game.haul_point(game.yoke_height()).distance_to(pickup)<0.001)
+				button(pickup,true)
+				assert(game.hauling)
+				button(game.haul_point(1)+Vector2.UP,false)
+				assert(is_equal_approx(s.progress(3),s.FRAME_END))
+				count += 1
+	assert(shortest>33 and count==384)
+	print("Belfry | ",count," short pulls and regrips, shortest paid pull ",shortest," px")
+	game.focus = focus
+	game.zoom = zoom
+	game.pitch = pitch
+	game.yaw = yaw
+	game.update_camera()
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -116,7 +161,7 @@ func run():
 				s.jobs[3].left = s.jobs[3].angle*(1-prog)
 				game._process(0.001)
 				var grip: Vector2 = game.yoke_point(game.yoke_height())
-				var top: Vector2 = game.yoke_point(1)
+				var top: Vector2 = game.haul_point(1)
 				assert(grip.y>105 and grip.y<705 and top.y>105)
 				assert(grip.distance_to(game.screen_point(city.yoke.global_position))<0.001)
 				count += 1
@@ -126,7 +171,10 @@ func run():
 				assert(game.hauling)
 				var part := grip.lerp(top,0.53)
 				move(part)
-				assert(game.yoke_point(game.yoke_height()).distance_to(part)<0.001)
+				assert(game.haul_point(game.yoke_height()).distance_to(part)<0.001)
+				var actual: Vector2 = game.screen_point(city.yoke.global_position)
+				assert(actual.distance_to(game.yoke_point(game.yoke_height()))<0.001)
+				assert(actual.y>=part.y-0.001 and actual.y<grip.y)
 				var before: float = s.progress(3)
 				move(grip)
 				move(part)
@@ -136,13 +184,14 @@ func run():
 				assert(cash==s.brass and motor==s.output_angle)
 				assert(s.raise_yoke(1)==0)
 	assert(count==864)
+	check_short_pulls(s,city)
 	# The motor can overtake a stationary hand. Replay of that stroke
 	# must not earn the difference again, even across a save.
 	s.jobs[3].left = s.jobs[3].angle*0.55
 	game._process(0)
 	var pickup: Vector2 = game.yoke_point(game.yoke_height())
 	button(pickup,true)
-	var halfway: Vector2 = game.yoke_point(0.5)
+	var halfway: Vector2 = game.haul_point(0.5)
 	move(halfway)
 	assert(is_equal_approx(s.progress(3),0.49))
 	assert(s.raise_yoke(NAN)==0 and s.raise_yoke(INF)==0)

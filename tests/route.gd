@@ -119,7 +119,7 @@ func lift_bell():
 	for i in range(1,25):
 		var event := InputEventMouseMotion.new()
 		event.button_mask = MOUSE_BUTTON_MASK_LEFT
-		event.position = source.lerp(game.yoke_point(1)+Vector2.UP, smoothstep(0,24,i))
+		event.position = source.lerp(game.haul_point(1)+Vector2.UP, smoothstep(0,24,i))
 		game._input(event)
 		click.position = event.position
 		game._process(1.0/24)

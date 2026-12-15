@@ -1247,13 +1247,16 @@ func raise_tower(base: float, clock: float, bell: float):
 	# The register rides up with the cornice. The fitted gear
 	# turns in its socket until the first roof tier takes over.
 	cover.visible = bell<0.22
-	cover.scale.y = maxf(0.001,1.0-smoothstep(0.16,0.22,bell))
+	cover.scale = Vector3.ONE*maxf(0.001,1.0-smoothstep(0.16,0.22,bell))
 	roof.visible = bell>0.22
 	for i in 3:
 		var start := 0.22+i*0.18
 		var amount := smoothstep(start,start+0.18,bell)
 		tiers[i].visible = amount>0.001
-		tiers[i].scale.y = maxf(0.001,amount)
+		# Spread each plate from the arbor before its final rise. The
+		# four cage feet stay on the bearing circle throughout the pull.
+		var spread := 1.0 if i==1 else maxf(0.001,smoothstep(start,start+0.12,bell))
+		tiers[i].scale = Vector3(spread,maxf(0.001,amount),spread)
 		tiers[i].rotation.y = (PI/2 if i==1 else 0.0)+(1.0-amount)*PI/6
 	# The cage telescopes vertically. Build the casting uniformly so
 	# even a paused half-lift shows the full curve of the sound bow.
