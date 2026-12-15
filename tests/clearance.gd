@@ -621,6 +621,21 @@ func check_forks(city):
 					var pin: MeshInstance3D = line.positioners[j]
 					var base := (local*pin.global_transform*pin.get_aabb().position).y
 					assert(absf(base-wheel.get_aabb().end.y)<0.00001)
+					# Check the actual contact circle through a full turn.
+					# The recessed bolt must clear the stationary selector.
+					var faces := wheel.mesh.get_faces()
+					for step in 32:
+						var axis := Vector3.BACK.rotated(Vector3.UP,TAU*(step+0.23)/32)
+						for radius in [0.103,0.031]:
+							var probe := axis*float(radius)
+							var surface := -INF
+							for i in range(0,faces.size(),3):
+								var hit = Geometry3D.segment_intersects_triangle(probe+Vector3.UP,probe,
+									faces[i],faces[i+1],faces[i+2])
+								if hit!=null: surface = maxf(surface,hit.y)
+							assert(is_finite(surface))
+							if radius>0.1: assert(absf(surface-base)<0.00001)
+							else: assert(surface<base-0.002)
 	# The five bridges share four castings. Test each spoke on both
 	# profiles. Its upper edge must pass inside the bore at both ends.
 	for slot in [1,2]:
@@ -633,7 +648,7 @@ func check_forks(city):
 				for p in vertices:
 					var r := Vector2(p.x,p.z).length()
 					if is_equal_approx(p.y,0.0525): bore = minf(bore,r)
-					if is_equal_approx(p.y,0.0775): hub = maxf(hub,r)
+					if is_equal_approx(p.y,preload("res://transmission.gd").SHOULDER): hub = maxf(hub,r)
 					if is_equal_approx(p.y,0.04): ends.append(p)
 				assert(hub>0 and is_finite(bore))
 				for i in 6:

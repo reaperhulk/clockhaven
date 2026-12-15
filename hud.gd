@@ -835,6 +835,17 @@ func lift_income(brass: float, seconds: float) -> String:
 	var rate_text: String = amount(roundf(rate)) if rate>=100 else "%.1f" % rate
 	return "≈ %s brass/s" % rate_text
 
+# Clip the guide against every gear face, even when a low camera angle
+# projects one fork onto the other. Keep the actual drop target intact.
+func guide_spans(start: Vector2, end: Vector2, faces: Array) -> Array:
+	var spans := [PackedVector2Array([start,end])]
+	for face in faces:
+		var outside := []
+		for span in spans:
+			outside.append_array(Geometry2D.clip_polyline_with_polygon(span,face))
+		spans = outside
+	return spans
+
 func fittings(s, times: Vector2):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
@@ -854,6 +865,7 @@ func fittings(s, times: Vector2):
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 		clockwise_arrow(center,0.74*800/game.zoom+7,-1.76)
+	var outlines := [pair_outline(line,0),pair_outline(line,1),hub]
 	var candidate: int = game.spare_pair if game.spare_pair else (game.port_at(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
 		# The idle pressure plate follows the pull. Torque transfers on release.
@@ -865,8 +877,9 @@ func fittings(s, times: Vector2):
 			draw_circle(source,30,MINT if docked else GOLD,false,3,true)
 			if docked: end = source
 		if start.distance_to(end)>4:
-			draw_line(start,end,INK,6,true)
-			draw_dashed_line(start,end,MINT,3,7,true,true)
+			for span in guide_spans(start,end,outlines):
+				draw_line(span[0],span[-1],INK,6,true)
+				draw_dashed_line(span[0],span[-1],MINT,3,7,true,true)
 			ring(end,8,MINT)
 			if game.spare_pair:
 				draw_circle(end,16,INK,false,7,true)
@@ -877,11 +890,12 @@ func fittings(s, times: Vector2):
 		var stuck := not is_finite(times[i])
 		var current: bool = s.jobs.has(region+3) and selected==i+1
 		if stuck: tint = CORAL
-		var outline := pair_outline(line,i)
+		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
 		elif not game.connected_drag and not selected:
-			draw_dashed_line(source,game.screen_point(line.wheels[i][0].position),Color("ffdb8777"),2.0,7.0,true,true)
+			for span in guide_spans(source,game.screen_point(line.wheels[i][0].position),outlines):
+				draw_dashed_line(span[0],span[-1],Color("ffdb8777"),2.0,7.0,true,true)
 		draw_polyline(outline,INK,4,true)
 		draw_polyline(outline,tint,3 if current and stuck else 2,true)
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()

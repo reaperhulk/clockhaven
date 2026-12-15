@@ -9,6 +9,7 @@ const PAD_TOP = -0.0795
 const TOOTH_HEIGHT = 0.105
 const INPUT_TOP := -0.05
 const HUB_TOP := 0.0775
+const SHOULDER := HUB_TOP-0.023
 const UNIT := 0.019
 var origin: Vector3
 var ports: Array[Vector3] = []
@@ -143,7 +144,13 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
 		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
 		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
-		var pin = c.drum(pad,UP*((HUB_TOP+0.201)/2),0.11,0.201-HUB_TOP,"54ebed",-1,12)
+		# The fixed selector sits against the revolving hub. Keep its
+		# brass lands concentric so the cap has no false timing marks.
+		var selector := Metal.new(true)
+		selector.ring(0,0.108,(HUB_TOP+0.112)/2,0.112-HUB_TOP,c.BRASS,16,Metal.SEATED)
+		selector.ring(0,0.097,0.152,0.08,Color("54ebed"),16,Metal.SEATED)
+		selector.ring(0,0.065,0.1965,0.009,c.INK,16,Metal.SEATED)
+		var pin := selector.attach(pad,c.metal)
 		pin.set_meta("joint",true)
 		positioners.append(pin)
 		var teeth: Vector2i = State.LOCAL[slot-1]
@@ -209,7 +216,16 @@ func fork_wheel(c, teeth: int, seat: float, paint: Color, detail: int) -> ArrayM
 	var pitch := UNIT*teeth
 	var bore := pitch-3.65*UNIT
 	mesh.rim(pitch,teeth,TOOTH_HEIGHT,paint,true,detail)
-	mesh.ring(0,0.12,(seat+HUB_TOP)/2,HUB_TOP-seat,c.BRASS,16,Metal.SEATED)
+	mesh.ring(0,0.12,(seat+SHOULDER)/2,SHOULDER-seat,c.BRASS,16,Metal.SEATED)
+	mesh.ring(0,0.094,SHOULDER+0.006,0.012,c.INK,16,Metal.SEATED)
+	var bolt_height := 0.008 if seat==PAD_TOP else 0.011
+	mesh.ring(0,0.064,SHOULDER+0.012+bolt_height*0.5,bolt_height,c.EDGE,6,Metal.SEATED)
+	if seat==PAD_TOP:
+		# The selector bears on this lip while the bolt turns inside.
+		mesh.ring(0.098,0.12,SHOULDER+0.0115,0.023,c.BRASS,16,Metal.SEATED)
+	# Retain the bright rim across zoom levels. Even its narrowest
+	# chord stays outside the bore, with the edge below the roots.
+	mesh.ring(bore+0.0025,pitch-2.64*UNIT,TOOTH_HEIGHT/2+0.005,0.01,c.EDGE,26 if teeth==16 else 32,Metal.SEATED)
 	for i in 6:
 		mesh.bar(i*TAU/6,0.10,bore+0.008,0.04,0,0.08,c.EDGE,0,true,true)
 	mesh.bar(0,0.13,bore-0.014,0.036,0.053,0.026,Color("62fafa"))

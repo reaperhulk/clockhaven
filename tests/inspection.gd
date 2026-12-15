@@ -130,6 +130,11 @@ func check_fittings(line):
 				var center: Vector2 = game.screen_point(line.wheels[j][k].position)
 				assert(game.port_at(center)==j+1)
 				assert(Geometry2D.is_point_in_polygon(center,outline))
+				var target: Vector2 = game.screen_point(line.origin)
+				var spans: Array = game.hud.guide_spans(center,target,[outline])
+				assert(spans.size()==1 and spans[0][0].distance_to(center)>5)
+				assert(spans[0][-1].distance_to(target)<0.1)
+				assert(not Geometry2D.is_point_in_polygon(spans[0][0].lerp(target,0.05),outline))
 	game.zoom = old_zoom
 	game.focus = old_focus
 	game.update_camera()
