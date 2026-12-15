@@ -110,7 +110,7 @@ func check_boost(by_hand: bool):
 
 # Reach the load change, follow the cue using a real spare-pair drag,
 # and verify that the quoted finishing instant survives the handoff.
-func check_shift_cue():
+func check_shift_cue(scheduled := false):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -132,12 +132,46 @@ func check_shift_cue():
 	hud.lift_times(s,1)
 	var cue: String = hud.shift_cue(s,1)
 	print("Cued shift ",cue)
-	assert(cue.begins_with("At 40%") and cue.contains("Overdrive [2] saves "))
+	assert(cue.begins_with("At 40%") and cue.contains("Overdrive [C] saves "))
 	assert(hud.purchase_gain(s,1)<-1)
 	assert(hud.purchase_cue(hud.lift_paths[0][0].followup,hud.purchase_gain(s,1)).begins_with("Skyport ready "))
 	var path = hud.lift_paths[0][0]
 	game._process(path.seconds-2)
 	await photo("shift-coming")
+	var spare: Vector2 = game.screen_point(game.island.districts.lines[1].ports[1])
+	button(spare,true)
+	button(spare,false)
+	assert(s.cam_slot(1)==2 and s.couplings[0]==1)
+	hud.lift_times(s,1)
+	assert(hud.shift_cue(s,1).contains("Overdrive at 40%"))
+	assert(hud.purchase_gain(s,1)<-1)
+	await photo("shift-set")
+	if scheduled:
+		var pinion: Node3D = game.island.districts.drives[1].pinion
+		var worst := 0.0
+		for frame in 75:
+			var before: float = s.shafts[0]
+			var axis := pinion.basis.z
+			game._process(1.0/30)
+			var angle := axis.signed_angle_to(pinion.basis.z,Vector3.UP)
+			worst = maxf(worst,absf(angle-(s.shafts[0]-before)))
+			if frame==56: assert(s.couplings[0]==1)
+			if frame==61: assert(s.couplings[0]==2)
+		assert(not s.cam_slot(1) and worst<0.00001)
+		print("Timed shift | peak pinion step error ",worst," rad")
+		await photo("shift-fired")
+		game.free()
+		return
+	var key := InputEventKey.new()
+	key.keycode = KEY_C
+	key.pressed = true
+	game._input(key)
+	assert(not s.cam_slot(1) and s.couplings[0]==1)
+	game._input(key)
+	assert(s.cam_slot(1)==2)
+	button(spare,true)
+	button(spare,false)
+	assert(not s.cam_slot(1))
 	game._process(2.001)
 	hud.lift_times(s,1)
 	assert(s.phase_index(4) and hud.shift_cue(s,1).begins_with("Now"))
@@ -274,6 +308,7 @@ func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
 	await check_plan()
 	await check_shift_cue()
+	await check_shift_cue(true)
 	await check_boost(false)
 	await check_boost(true)
 	game = preload("res://main.tscn").instantiate()
@@ -358,7 +393,16 @@ func run():
 	print("Meridian ",forecast.times," next stall ",forecast.next_stall)
 	assert(is_finite(forecast.times.y) and forecast.next_stall==[false,true])
 	await photo("warning")
-	assert(s.invest(5,3,2))
+	assert(s.invest(5,3,1))
+	game.island.sync_sections(s)
+	game._process(0.01)
+	var active = s.compare_pairs(5).paths[0][0]
+	assert(is_finite(active.finish) and is_inf(active.change_finish))
+	await photo("cam-risk")
+	game.set_cam()
+	assert(s.cam_slot(5)==2 and s.compare_pairs(5).next_stall[0])
+	await photo("cam-risk-set")
+	assert(s.fit(5,2) and not s.cam_slot(5))
 	game.island.sync_sections(s)
 	game._process(120)
 	assert(s.overloaded() and s.speed==0 and s.phase_index(8)==1)

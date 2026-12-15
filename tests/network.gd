@@ -280,7 +280,7 @@ func check_loads():
 						var job: Dictionary = s.jobs[region+3]
 						if region>1:
 							job.left = job.handoff
-							assert(s.change_cam(job))
+							assert(s.change_cam(region+3))
 					s.couplings = [a,b,c,0,0]
 					if fast and a==2 and b==2 and c==2:
 						# Main Torque alone still stalls all three in overdrive.

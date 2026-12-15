@@ -114,6 +114,7 @@ func staged_lift(region: int, step: int, mode: int) -> float:
 	var id := region+3
 	assert(s.invest(region,step,mode if mode else first))
 	var forecast = s.compare_pairs(region).paths[0][first-1]
+	if not mode: check_cam(s,region,first,forecast)
 	var ticks := 0
 	var changed := false
 	while s.jobs.has(id):
@@ -136,7 +137,78 @@ func staged_lift(region: int, step: int, mode: int) -> float:
 		assert(absf(float(ticks)/60-forecast.change_finish)<0.05)
 	return float(ticks)/60
 
+# Compare a scheduled shift to manually selecting the new pair at the
+# exact cam angle. A single offline stroke must split at the same tooth.
+func check_cam(s, region: int, first: int, path):
+	var k := region-1
+	var id := region+3
+	var trial = s.simulation_copy()
+	var next := 3-first
+	assert(trial.toggle_cam(region) and trial.cam_slot(region)==next)
+	var armed = trial.compare_pairs(region).paths[0][first-1]
+	assert(absf(armed.finish-path.change_finish)<0.00001)
+	assert(absf(armed.change_finish-path.finish)<0.00001)
+	var manual = s.simulation_copy()
+	manual.advance(path.seconds+1e-8)
+	assert(manual.fit(region,next))
+	manual.advance(0.125)
+	var offline = trial.simulation_copy()
+	offline.advance_offline(path.seconds+0.125)
+	trial.advance(path.seconds-0.001)
+	assert(trial.couplings[k]==first and trial.cam_slot(region)==next)
+	trial.advance(0.126)
+	for actual in [trial,offline]:
+		assert(actual.couplings[k]==next and not actual.cam_slot(region))
+		assert(not actual.toggle_cam(region))
+		assert(absf(actual.brass-manual.brass)<0.0001)
+		assert(absf(actual.speed-manual.speed)<0.000001)
+		assert(absf(actual.shafts[k]-manual.shafts[k])<0.000001)
+		for i in 2: assert(absf(actual.turns[k][i]-manual.turns[k][i])<0.000001)
+		actual.advance(path.change_finish-path.seconds-0.126)
+		assert(actual.jobs.has(id))
+		actual.advance(0.002)
+		assert(not actual.jobs.has(id))
+	var held = s.simulation_copy()
+	assert(held.toggle_cam(region))
+	held.grip_rim(region)
+	assert(absf(held.compare_pairs(region).paths[0][first-1].finish-path.change_finish)<0.00001)
+	var stroke: float = held.jobs[id].left-held.jobs[id].handoff
+	held._hand_travel(region,stroke,stroke)
+	assert(held.couplings[k]==next and held.cam_slot(region)==0)
+	assert(held.turns[k][next-1]==s.turns[k][next-1])
+	assert(absf(held.shafts[k]-s.shafts[k]-stroke)<0.000001)
+	for manual_action in [0,1,2]:
+		var reset = s.simulation_copy()
+		assert(reset.toggle_cam(region))
+		if manual_action==0: assert(reset.uncouple(region))
+		if manual_action==1: assert(reset.fit(region,next))
+		if manual_action==2: assert(reset.toggle_cam(region))
+		assert(not reset.cam_slot(region))
+
+# The remaining lift mints fewer pieces when the drum speeds up.
+# Cross the funding boundary of the neighboring trade fleet by one brass.
+func check_cam_budget():
+	var s := State.new()
+	s.levels = [2,2,3,1]
+	s.projects = [3,3,2,3,0]
+	s.brass = s.PROJECT_COSTS[2][2]
+	assert(s.invest(3,2,1) and s.toggle_cam(3))
+	var live = s.simulation_copy()
+	var end: float = live.compare_pairs(3).paths[0][0].finish
+	assert(is_finite(end))
+	live.advance(end)
+	var shortfall: float = s.PROJECT_COSTS[3][3]-live.brass
+	assert(shortfall>1)
+	s.brass = shortfall-1
+	assert(not s.can_fund_in_parallel(4))
+	s.brass += 2
+	assert(s.can_fund_in_parallel(4))
+	assert(s.stage(4,1))
+	s.advance(end-0.0001)
+	assert(s.jobs.has(6) and s.jobs.has(7))
+
 func cam_tests():
+	check_cam_budget()
 	for pair in [[1,2],[2,1],[3,2],[4,3],[5,1],[5,3]]:
 		var fixed := minf(staged_lift(pair[0],pair[1],1),staged_lift(pair[0],pair[1],2))
 		var active := staged_lift(pair[0],pair[1],0)
@@ -220,7 +292,7 @@ func timing_tests():
 # Choose consecutive projects on the same route with identical assistance.
 # Record saving time separately so an earlier finish for the current lift
 # cannot hide a longer wait for the next purchase.
-func stage_route(quick: bool, manual := false):
+func stage_route(quick: bool, manual := false, scheduled := false):
 	var s := State.new()
 	var elapsed := 0
 	var saving := 0
@@ -261,6 +333,9 @@ func stage_route(quick: bool, manual := false):
 			var high := s.stage_quote(region,2)
 			assert(low.minted>high.minted and high.minted>0)
 			assert(s.invest(region,s.projects[id-4],2 if quick and high.seconds<low.seconds else 1))
+		if scheduled and s.can_set_cam(region):
+			var path = s.compare_pairs(region).paths[0][s.couplings[region-1]-1]
+			if path.change_finish<path.finish: assert(s.toggle_cam(region))
 		while s.jobs.has(id):
 			if elapsed%5==0: s.wind()
 			var phase := s.phase_index(id)
@@ -275,11 +350,11 @@ func stage_route(quick: bool, manual := false):
 					elapsed += 1
 				assert(is_equal_approx(s.progress(id),0.75))
 				assert(s.fit(region,1))
-			if quick and phase==0 and s.phase_index(id)==1:
+			if quick and not scheduled and phase==0 and s.phase_index(id)==1:
 				assert(s.fit(region,1 if s.stage_seconds(region,1)<s.stage_seconds(region,2) else 2))
 	assert(s.complete(5))
 	if not quick and not manual: print("Saving seconds by project ",JSON.stringify(waiting))
-	print("Route %s | %ds total | %ds saving | longest wait %ds at %s" % ["hand lift" if manual else ("quick stages" if quick else "reduction"),elapsed,saving,longest,longest_name])
+	print("Route %s | %ds total | %ds saving | longest wait %ds at %s" % ["timed shifts" if scheduled else "hand lift" if manual else ("quick stages" if quick else "reduction"),elapsed,saving,longest,longest_name])
 
 # Audit purchase quotes at every workshop level with either main pair.
 # No temporary load or spring boost can mask a loss in steady production.
@@ -431,6 +506,7 @@ func _initialize():
 	check_upgrades()
 	stage_route(false)
 	stage_route(true)
+	stage_route(true,false,true)
 	stage_route(false,true)
 	timing_tests()
 	cam_tests()

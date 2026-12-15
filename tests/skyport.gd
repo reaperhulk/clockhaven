@@ -200,7 +200,7 @@ func check_stall():
 	s.shift(true)
 	assert(s.invest(2,1,2))
 	s.jobs[5].left = s.jobs[5].handoff
-	assert(s.change_cam(s.jobs[5]) and not s.overloaded())
+	assert(s.change_cam(5) and not s.overloaded())
 	var dome: float = s.gravity()
 	assert(s.buy(2) and s.overloaded())
 	assert(is_equal_approx(s.gravity()-dome,32.0*0.4/16))

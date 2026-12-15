@@ -964,6 +964,9 @@ func shift_cue(s, region: int) -> String:
 	var now: float = lift_paths[0][other-1].finish
 	var when := "Now"
 	var target := now
+	if s.cam_slot(region):
+		var percent := roundi(100*s.LIFTS[region-1][s.projects[region-1]][2])
+		return "%s at %d%%   ·   C cancels" % [PAIRS[other-1],percent]
 	if s.phase_index(id)==0:
 		target = path.change_finish
 		if target>=now: return ""
@@ -974,7 +977,8 @@ func shift_cue(s, region: int) -> String:
 	var saving: float = path.finish-target
 	if not is_finite(target) or saving<2: return ""
 	var benefit := "avoids stall" if not is_finite(saving) else "saves "+duration_text(saving)
-	return "%s   ·   %s [%d] %s" % [when,PAIRS[other-1],other,benefit]
+	var key := "C" if s.phase_index(id)==0 else str(other)
+	return "%s   ·   %s [%s] %s" % [when,PAIRS[other-1],key,benefit]
 
 # Compare the instant the next purchase is both unlocked and affordable.
 # Don't repeat the lift saving if neither route has to wait for brass.
@@ -988,7 +992,8 @@ func purchase_gain(s, region: int) -> float:
 	var finish: float = other.finish if now else path.change_finish
 	if not is_finite(path.ready) or not is_finite(ready): return NAN
 	if path.ready==path.finish and ready==finish: return NAN
-	return path.ready-ready
+	# Once armed the simulated alternative is cancelling the shift.
+	return ready-path.ready if s.cam_slot(region) else path.ready-ready
 
 func purchase_cue(project: String, gain: float) -> String:
 	if absf(gain)<0.05: return project+" ready at the same time"
@@ -1088,9 +1093,16 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
+		var timed: bool = s.can_set_cam(region) and selected!=i+1 and not game.connected_drag
+		var armed: bool = timed and s.cam_slot(region)==i+1
+		var risk := false
+		if timed:
+			var path = lift_paths[0][selected-1]
+			risk = not is_finite(path.finish if armed else path.change_finish)
+		if armed: tint = CORAL if risk else MINT
 		var stuck := not is_finite(times[i])
 		var current: bool = s.jobs.has(region+3) and selected==i+1
-		if stuck: tint = CORAL
+		if stuck and not armed: tint = CORAL
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -1108,7 +1120,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var edge := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([tip,endpoint]),outline)
 		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
 		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12)
-		label(x,y+21,["1   Reduction","2   Overdrive"][i],14,tint,false,142)
+		var title: String = ["1   Reduction","2   Overdrive"][i]
+		if armed: title = PAIRS[i]+"   ✓"
+		label(x,y+21,title,14,tint,false,142)
 		if s.waiting_for_brass(region):
 			var path = lift_paths[0][i]
 			var result := "Finish  "+duration_text(path.finish) if is_finite(path.finish) else "Stall at %d%%" % path.stop_percent
@@ -1129,6 +1143,18 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
 		if spec.size()>2 and not s.phase_index(region+3):
 			action = spec[4]
+		if timed:
+			var percent := roundi(100*spec[2])
+			var prompt := "Tap to shift at %d%%" % percent
+			if risk: prompt = "Timed shift stalls"
+			if armed: prompt = "Tap to cancel"
+			var now := "Now · "+duration_text(times[i]) if not stuck else "Now · Stall"
+			if next_stall[i]: now = "Now · Stall %d%%" % lift_paths[0][i].stop_percent
+			if armed: now = "Timed shift stalls" if risk else "Shifts at %d%%" % percent
+			var alert: bool = risk if armed else stuck or next_stall[i]
+			label(x,y+41,now,14,CORAL if alert else WHITE,false,142)
+			label(x,y+60,prompt,14,MINT if armed else (CORAL if risk else GOLD),false,142)
+			continue
 		if stuck:
 			var status := "Stall at %d%%" % lift_paths[0][i].stop_percent
 			if current and s.overloaded(): status = "Stalled" if s.speed==0 else "Slowing"
@@ -1138,7 +1164,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			continue
 		label(x,y+41,"%s  ·  %s" % [action,duration_text(times[i])],14,WHITE,false,142)
 		if next_stall[i]:
-			label(x,y+60,spec[5]+" stalls",14,GOLD,false,142)
+			var warning := "Shift stalls" if current and s.cam_slot(region) else str(spec[5])+" stalls"
+			label(x,y+60,warning,14,GOLD,false,142)
 			continue
 		if s.overloaded() and engaged:
 			label(x,y+60,"%.1f N·m available" % s.drum_capacity(region,i+1),13,MINT,false,142)
@@ -1360,6 +1387,10 @@ func stages(s, region: int):
 			draw_rect(Rect2(41,191,265*stop/100.0,4),GOLD)
 		draw_rect(Rect2(41,191,265*clampf(progress,0,1),4),MINT)
 		draw_rect(Rect2(40+265*split,188,2,10),WHITE)
+		if s.cam_slot(region):
+			var notch := Vector2(41+265*split,193)
+			draw_circle(notch,6,INK)
+			draw_circle(notch,4,MINT)
 		var next: float = s.holding(spec[3])
 		var load := "%.1f N·m" % next if next else "light lift"
 		var note: String = "%d%%   %s   ·   %s" % [roundi(split*100),spec[5],load] if not current else spec[4]+" complete"
@@ -1392,7 +1423,8 @@ func stages(s, region: int):
 		var extra := 50 if is_finite(gain) else 30
 		top -= extra
 		panel(34,top+142,279,extra-3,PANEL,EDGE,7)
-		label(34,top+161,cue,14,MINT,false,279)
+		var warning: bool = s.cam_slot(region)!=0 and not is_finite(lift_paths[0][slot-1].finish)
+		label(34,top+161,cue,14,CORAL if warning else MINT,false,279)
 		if is_finite(gain):
 			var purchase := purchase_cue(lift_paths[0][slot-1].followup,gain)
 			label(34,top+181,purchase,14,GOLD if gain<=-0.05 else FAINT,false,279)
@@ -1404,7 +1436,10 @@ func stages(s, region: int):
 		var active := slot==i+1
 		if active: panel(34,y-18,279,45,PANEL,EDGE,6)
 		label(41,y,PAIRS[i],15,WHITE if active else FAINT)
-		label(41,y+19,"Incl. wait" if waiting else "To finish",13,FAINT)
+		var timing := "Incl. wait" if waiting else "To finish"
+		var queued: int = s.cam_slot(region)
+		if queued and s.couplings[region-1]==i+1: timing = "With %d → %d" % [i+1,queued]
+		label(41,y+19,timing,13,FAINT)
 		for shift in 2:
 			var forecast = lift_paths[shift][i]
 			var shortfall := not is_finite(forecast.finish)
@@ -1424,7 +1459,7 @@ func stages(s, region: int):
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
 func lift_times(s, region: int) -> Vector2:
 	var show_next: bool = game.connected_drag==region
-	var key := [region,show_next,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
@@ -2545,7 +2580,7 @@ func controls_menu():
 		["M","Toggle sound"]])
 	panel(147,646,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
-	label(147,698,"Drag a gear pair to the bridge hub to fit it. Drag the fitted pair back to the hub to disconnect.",16,MINT,false,986)
+	label(147,698,"Drag a pair to the hub to fit or release it. Tap the spare pair or press C to set or cancel a shift at the chime.",16,MINT,false,986)
 
 func display_menu():
 	hits.clear()

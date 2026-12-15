@@ -2057,6 +2057,13 @@ func uncouple():
 		hud.notify("Clutch open   •   Turn the rim clockwise" if rim_ready() else "Lift paused   •   Load released",region)
 		save()
 
+func set_cam():
+	if not state.toggle_cam(region): return
+	var slot: int = state.cam_slot(region)
+	hud.notify(["Timed shift cancelled","Reduction at the chime","Overdrive at the chime"][slot],region)
+	play_sound(LATCH)
+	save()
+
 func fit_pair(id: int, slot: int):
 	if state.couplings[id-1]==slot or not state.fit(id,slot): return
 	hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
@@ -2604,6 +2611,8 @@ func _input(event):
 					hud.notify("Sound off" if state.muted else "Sound on")
 			KEY_SPACE: act("wind")
 			KEY_0: uncouple()
+			KEY_C:
+				if region and not ledger and not turning_rim and not connected_drag and not bridge_connecting(): set_cam()
 			KEY_1, KEY_2:
 				if region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
@@ -2807,6 +2816,7 @@ func _input(event):
 					var tap: bool = event.position.distance_to(start) < 8
 					abort_drag()
 					if detach and not tap: uncouple()
+					elif tap and spare and spare==slot and state.can_set_cam(region): set_cam()
 					elif tap and start.distance_to(hub)>30 and (slot==0 or hud.world_hit(start)=="visit0"): fly_to(0)
 					elif tap: hud.notify("Drag between the gear pair and the glowing hub")
 					elif spare:

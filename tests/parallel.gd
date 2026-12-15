@@ -380,7 +380,7 @@ func heavy_pair():
 	button(destination,false)
 	assert(s.jobs.has(6) and s.couplings[2]==2)
 	s.jobs[6].left = s.jobs[6].handoff
-	assert(s.change_cam(s.jobs[6]))
+	assert(s.change_cam(6))
 	game.island.populate(s)
 	game.fly_to(3)
 	settle()

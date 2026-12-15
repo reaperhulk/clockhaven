@@ -579,7 +579,7 @@ func _hand_travel(region: int, radians: float, remaining: float) -> float:
 		job.left -= travel
 		# A manual stroke can reach the cam boundary between physics
 		# frames. Set the new load before another quote or save.
-		change_cam(job)
+		change_cam(region+3)
 	# The hand input back-drives only this fork. The motor stays isolated.
 	shafts[k] += travel
 	turns[k][slot-1] += travel/gearing(slot)
@@ -663,6 +663,7 @@ func hoist_speed(region: int, slot: int) -> float:
 
 func uncouple(region: int) -> bool:
 	if not jobs.has(region+3) or not couplings[region-1]: return false
+	if not jobs[region+3].has("return_slot"): jobs[region+3].erase("cam_slot")
 	jobs[region+3].hand_slot = couplings[region-1]
 	couplings[region-1] = 0
 	return true
@@ -670,6 +671,9 @@ func uncouple(region: int) -> bool:
 func fit(region: int, slot: int) -> bool:
 	if region < 1 or not region_open(region) or slot not in [1,2] or complete(region):
 		return false
+	if jobs.has(region+3):
+		jobs[region+3].erase("return_slot")
+		if cam_slot(region)==slot: jobs[region+3].erase("cam_slot")
 	couplings[region-1] = slot
 	return true
 
@@ -764,10 +768,32 @@ func engage(id: int, spec: Array):
 		jobs[id].handoff = travel*(1.0-spec[2])
 		jobs[id].next_drag = spec[3]
 
-func change_cam(job: Dictionary) -> bool:
+# One shift per two-stage lift. Store the selected fork with the job so
+# restoring or replaying a forecast uses the same physical handoff.
+func cam_slot(region: int) -> int:
+	if not jobs.has(region+3): return 0
+	return jobs[region+3].get("cam_slot",0)
+
+func can_set_cam(region: int) -> bool:
+	return region>=1 and region<=5 and couplings[region-1]!=0 and changing_load(region+3) and phase_index(region+3)==0
+
+func toggle_cam(region: int) -> bool:
+	if not can_set_cam(region): return false
+	var job: Dictionary = jobs[region+3]
+	if not job.erase("cam_slot"): job.cam_slot = 3-couplings[region-1]
+	return true
+
+func change_cam(id: int) -> bool:
+	var job: Dictionary = jobs[id]
 	if job.get("handoff",0.0)<=0 or job.left>job.handoff+1e-8: return false
 	job.drag = job.next_drag
 	job.handoff = 0.0
+	if job.has("cam_slot"):
+		# A hand stroke still owns the drum until release. Change the
+		# return fork without adding any angle to the new gear pair.
+		if job.has("return_slot"): job.return_slot = job.cam_slot
+		else: couplings[id-4] = job.cam_slot
+		job.erase("cam_slot")
 	return true
 
 func changing_load(id: int) -> bool:
@@ -854,7 +880,7 @@ func invest(region: int, step: int, slot := 1) -> bool:
 	brass -= price
 	engage(region+3,LIFTS[index][step])
 	jobs[region+3].left -= prepared[index]
-	change_cam(jobs[region+3])
+	change_cam(region+3)
 	prepared[index] = 0.0
 	return true
 
@@ -1446,6 +1472,12 @@ func can_fund_in_parallel(region: int) -> bool:
 	if not jobs.has(id) or not couplings[id-4]: return false
 	var job: Dictionary = jobs[id]
 	var price: float = PROJECT_COSTS[region-1][projects[region-1]]
+	# A set cam changes the remaining output turns and may stall the
+	# second stage. Follow both loads instead of extrapolating this ratio.
+	if cam_slot(active):
+		var trial = simulation_copy()
+		var lift := lift_path(trial,id)
+		return is_finite(lift.finish) and trial.brass>price+1e-7
 	var balance: float = brass+job.left/local_ratio(id)*yield_per_turn()/TAU
 	if balance<=price+1e-7: return false
 	var peak := maxf(holding(job.drag),holding(job.get("next_drag",0)))
@@ -1683,7 +1715,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var reached := watch==WATCH_NORTH and north_site<0
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
-			var change := change_cam(jobs[id])
+			var change := change_cam(id)
 			if id==watch and (change or jobs[id].left<=1e-8): reached = true
 			if jobs[id].left<=1e-8:
 				if id < 4: levels[id] += 1

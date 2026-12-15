@@ -36,7 +36,7 @@ func run():
 	assert(s.invest(3,2))
 	var job = s.jobs[6]
 	job.left = job.angle*0.22
-	s.change_cam(job)
+	s.change_cam(6)
 	s.shafts[2] += job.angle*0.78
 	game._process(0)
 	assert(not game.paddle_ready() and s.pull_paddle(0.1)==0)

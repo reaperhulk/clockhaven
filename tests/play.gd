@@ -349,5 +349,20 @@ func play():
 				assert(is_equal_approx(restored.jobs[site].get("wall_start",0.16),0.16+fraction*0.16))
 				restored.advance(eta.y-eta.x+0.1)
 				assert(restored.levels[site]==upgrade[1]+1)
+	# A scheduled shift survives a save on either side of the cam.
+	var tower := preload("res://kingdom.gd").new()
+	tower.levels = [3,2,0,0]
+	tower.projects[0] = 2
+	tower.brass = 540
+	assert(tower.invest(1,2) and tower.toggle_cam(1))
+	var split := tower.stage_seconds(1,1)
+	assert(tower.save_game()==OK and cfg.load(tower.SAVE)==OK)
+	var at: float = cfg.get_value("town","time")+split
+	loaded.restore(at-0.05)
+	assert(loaded.cam_slot(1)==2 and loaded.couplings[0]==1)
+	restored.restore(at+0.05)
+	assert(not restored.cam_slot(1) and restored.couplings[0]==2)
+	loaded.advance(0.1)
+	assert(absf(loaded.shafts[0]-restored.shafts[0])<0.00001)
 	print("PASS: performance overlay, winding, unlocks, production, saves, offline cap, tour, rewind")
 	quit()

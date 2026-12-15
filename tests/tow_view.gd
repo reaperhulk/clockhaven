@@ -38,7 +38,7 @@ func check_views(s, samples: Array, offsets: Array) -> int:
 	var poses := 0
 	for t in samples:
 		s.jobs[7].left = s.jobs[7].angle*(1-t)
-		s.change_cam(s.jobs[7])
+		s.change_cam(7)
 		for offset in offsets:
 			s.shafts[3] = held+s.jobs[7].angle*t+offset*6
 			game._process(0)
