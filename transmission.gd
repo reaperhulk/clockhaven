@@ -29,7 +29,8 @@ var plates := []
 var returns := []
 var drums := []
 var bearings := []
-var positioners := []
+var positioners: Array[MeshInstance3D] = []
+var selector_castings: Array
 var axis: Vector3
 var base: Node3D
 var housing: Node3D
@@ -83,6 +84,9 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 	tie.basis = Basis.looking_at(tangent,UP,true)
 	c.box(tie,Vector3.ZERO,Vector3(0.24,0.10,2.54),c.GOLD)
 	Batch.bake_upright(tie)
+	if not c.wheel_meshes.has("selector"):
+		c.wheel_meshes["selector"] = [selector(c,false),selector(c,true)]
+	selector_castings = c.wheel_meshes["selector"]
 	for slot in [1,2]:
 		var target := ends[1]+UP*0.76+tangent*(-1.05 if slot==1 else 1.05)
 		ports.append(target)
@@ -144,13 +148,10 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
 		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
 		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
-		# The fixed selector sits against the revolving hub. Keep its
-		# brass lands concentric so the cap has no false timing marks.
-		var selector := Metal.new(true)
-		selector.ring(0,0.108,(HUB_TOP+0.112)/2,0.112-HUB_TOP,c.BRASS,16,Metal.SEATED)
-		selector.ring(0,0.097,0.152,0.08,Color("54ebed"),16,Metal.SEATED)
-		selector.ring(0,0.065,0.1965,0.009,c.INK,16,Metal.SEATED)
-		var pin := selector.attach(pad,c.metal)
+		var pin := MeshInstance3D.new()
+		pin.mesh = selector_castings[0]
+		pin.material_override = c.metal
+		pad.add_child(pin)
 		pin.set_meta("joint",true)
 		positioners.append(pin)
 		var teeth: Vector2i = State.LOCAL[slot-1]
@@ -172,6 +173,19 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		pair.append(c.mesh_phase(atan2(line.x,line.z),0.0,teeth.x,teeth.y))
 		wheels.append(pair)
 		Batch.bake_upright(pad)
+
+# The return clutch can stay closed for hand work with the input
+# disconnected. Both positions bear on the same rotating hub lip.
+func selector(c, powered: bool) -> ArrayMesh:
+	var cap := Metal.new(true)
+	cap.ring(0,0.108,(HUB_TOP+0.112)/2,0.112-HUB_TOP,c.BRASS,16,Metal.SEATED)
+	if powered:
+		cap.ring(0,0.097,0.152,0.08,Color("54ebed"),16,Metal.SEATED)
+		cap.ring(0,0.065,0.1965,0.009,c.INK,16,Metal.SEATED)
+	else:
+		cap.ring(0,0.097,0.118,0.012,c.INK,16,Metal.SEATED)
+		cap.ring(0,0.073,0.132,0.016,Color("ffab29"),16,Metal.SEATED)
+	return cap.bake()
 
 # Each input pair has its own friction plate. The opposite plates
 # are keyed to the common drum. Separate journals let one pair stand
@@ -337,7 +351,11 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float):
 		returns[j].rotation.z = fmod(-theta,TAU)
 		drums[j].rotation.z = fmod(-drum,TAU)
 		plates[j].position.z = RETURN_FACE-RETURN_START-(0.0 if output==j+1 else RETURN_GAP)
-		positioners[j].visible = output==j+1
+		var pin := positioners[j]
+		pin.visible = output==j+1
+		if pin.visible:
+			var casting: ArrayMesh = selector_castings[int(input==output)]
+			if pin.mesh!=casting: pin.mesh = casting
 		sleeves[j].rotation.z = wheels[j][0].rotation.y
 		shafts[j].rotation.z = fmod(angle,TAU)
 		shafts[j].position.z = 0.0 if input==j+1 else -GAP

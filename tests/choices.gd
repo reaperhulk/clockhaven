@@ -365,6 +365,28 @@ func run():
 	assert(is_inf(s.compare_pairs(5).times.y))
 	assert(game.hud.torque_slot(s,5)==2)
 	await photo("stall")
+	game.uncouple()
+	game._process(0.1)
+	game.hud.lift_times(s,5)
+	var hint: String = game.hud.resume_tip(s,0)
+	assert(hint.begins_with("Drag Reduction to the hub   •   X for Torque saves "))
+	assert(ThemeDB.fallback_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
+	var finishes := []
+	for fast in [true,false]:
+		var trial = s.simulation_copy()
+		trial.shift(fast)
+		assert(trial.fit(5,1))
+		var finish: float = game.hud.lift_paths[int(not fast)][0].finish
+		trial.advance(finish-0.001)
+		assert(trial.jobs.has(8))
+		trial.advance(0.002)
+		assert(trial.complete(5))
+		finishes.append(finish)
+	assert(hint.ends_with(game.hud.duration_text(finishes[0]-finishes[1])))
+	await photo("paused-stall")
+	game.fit_pair(5,2)
+	game._process(12)
+	assert(s.overloaded() and s.speed==0)
 	var bridge = game.island.districts.lines[5]
 	var grip: Vector2 = game.screen_point(bridge.ports[0])
 	var socket: Vector2 = game.screen_point(bridge.origin)

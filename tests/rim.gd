@@ -164,6 +164,11 @@ func check_hidden_hub(line, gallery: String):
 func check_bridge_plates(line, slot: int, shaft: float, motor := 0):
 	for j in 2:
 		assert((line.shafts[j].position.z==0)==(motor==j+1))
+		var pin: MeshInstance3D = line.positioners[j]
+		assert(pin.visible==(slot==j+1))
+		if pin.visible:
+			assert(pin.mesh==line.selector_castings[int(motor==slot)])
+			assert((pin.get_aabb().end.y>0.17)==(motor==slot))
 		var gap: float = line.drums[j].global_position.distance_to(line.plates[j].global_position)
 		assert(absf(gap-(0.0 if j+1==slot else line.RETURN_GAP))<0.00001)
 		assert(absf(angle_difference(line.drums[j].rotation.z,-shaft))<0.00001)

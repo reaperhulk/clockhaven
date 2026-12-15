@@ -49,6 +49,11 @@ func run():
 			var gap: float = line.drums[j].global_position.distance_to(line.plates[j].global_position)
 			assert(absf(gap-(0.0 if s.output_slot(1)==j+1 else line.RETURN_GAP))<0.00001)
 			if gap<0.00001: assert(absf(drum-shaft)<0.000002)
+			var pin: MeshInstance3D = line.positioners[j]
+			assert(pin.visible==(gap<0.00001))
+			if pin.visible:
+				assert(pin.mesh==line.selector_castings[int(slot!=0)])
+				assert(is_equal_approx(pin.get_aabb().position.y,line.HUB_TOP))
 			if not slot: assert(drum==0)
 			assert(absf(b-shaft)<0.000002)
 			if slot!=j+1: assert(a==0 and b==0 and shaft==0)

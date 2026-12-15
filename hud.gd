@@ -699,6 +699,27 @@ func duration_text(seconds: float) -> String:
 	if seconds<60: return "%.1f s" % seconds
 	return "%dm %02ds" % [floori(seconds/60),floori(seconds)%60]
 
+# Pausing removes the load, so the motor can be running even when
+# reconnecting the previous pair would immediately stall it again.
+func resume_tip(s, stop: int) -> String:
+	for shift in 2:
+		var reduction := is_finite(lift_paths[shift][0].finish)
+		var overdrive := is_finite(lift_paths[shift][1].finish)
+		if not reduction and not overdrive: continue
+		var pair := 0 if reduction else 1
+		var gear := "Torque" if s.drive else "Speed"
+		if shift:
+			return "X for %s   •   Fit %s [%d] to resume" % [gear,PAIRS[pair],pair+1]
+		if reduction!=overdrive:
+			var fit := "Drag %s to the hub" % PAIRS[pair]
+			var finish: float = lift_paths[0][pair].finish
+			var gain: float = finish-lift_paths[1][pair].finish
+			if gain>=maxf(2,finish*0.1):
+				return "%s   •   X for %s saves %s" % [fit,gear,duration_text(gain)]
+			return "%s   •   %s stalls" % [fit,PAIRS[1-pair]]
+		return "Turn rim to %d%%   •   Drag a pair to the hub to resume" % stop if game.rim_ready() else "Drag either gear pair to the hub to resume"
+	return "Both pairs stall   •   Release another load before refitting"
+
 # Compare the same endpoint for every option, even when a quicker
 # purchase means a slower lift. Suggest a single action where possible.
 func plan_tip(s) -> String:
@@ -922,6 +943,7 @@ func fittings(s, times: Vector2):
 			continue
 		var engaged: bool = s.jobs.has(region+3) and selected!=0
 		var action := ("Stay" if selected==i+1 else "Shift") if engaged else "Fit"
+		if s.jobs.has(region+3) and not selected and not s.jobs[region+3].has("return_slot"): action = "Resume"
 		if teach: action = "Lift"
 		if s.jobs.get(region+3,{}).get("return_slot",0)==i+1: action = "Resume"
 		var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
@@ -1782,8 +1804,8 @@ func world():
 				if extra: help = extra+"   •   "+help
 		else:
 			if not s.couplings[k]:
-				goal = job_status(k+4)+"   •   Clutch open"
-				help = "Turn rim clockwise to %d%%   •   Refit to resume" % stop if game.rim_ready() else "Drag from the hub to restart"
+				goal = job_status(k+4)+"   •   Motor disconnected"
+				help = resume_tip(s,stop)
 			else:
 				var active: int = s.couplings[k]
 				var other := 3-active
