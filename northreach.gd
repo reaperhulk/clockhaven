@@ -25,20 +25,22 @@ const LOWER := 1.10
 const UPPER := 2.29
 var collar: MeshInstance3D
 
-func fit_collar(tower: Node3D, rail: float):
+func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 	var band := Metal.new(true)
 	const FACETS := 24
 	var bore := rail/cos(PI/FACETS)
+	var rim := rail+0.205
 	var gold: Color = city.BRASS
 	band.shell([
-		[bore,-0.15,gold],[1.24,-0.15,gold],[1.30,-0.10,gold],
-		[1.30,-0.06,gold],[1.26,-0.045,city.COPPER],
-		[1.26,0.045,Color("164359")],[1.30,0.06,city.COPPER],
-		[1.30,0.10,gold],[1.24,0.15,gold],[bore,0.15,gold],
+		[bore,-0.15,gold],[rim-0.06,-0.15,gold],[rim,-0.10,gold],
+		[rim,-0.06,gold],[rim-0.04,-0.045,city.COPPER],
+		[rim-0.04,0.045,Color("164359")],[rim,0.06,city.COPPER],
+		[rim,0.10,gold],[rim-0.06,0.15,gold],[bore,0.15,gold],
 		[bore,-0.15,city.COPPER]],FACETS)
-	collar = band.attach(tower,city.metal)
-	collar.rotation.y = PI/FACETS
-	collar.position.y = LOWER
+	var ring := band.attach(tower,city.metal)
+	ring.rotation.y = PI/FACETS
+	ring.position.y = LOWER
+	return ring
 
 var assist := preload("res://dawn_assist.gd").new()
 var selected := 0
@@ -192,7 +194,11 @@ func make_site(i: int):
 		shell.ring(0.72,r+0.034,height*0.62,0.135,edge,sides)
 		shell.ring(0.72,r,height*0.62-0.21,0.275,Color(tone),sides)
 	shell.attach(tower,city.metal)
-	if i==0: fit_collar(tower,r+0.045)
+	var weight: MeshInstance3D
+	if i==0: collar = fit_collar(tower,r+0.045)
+	elif i%2:
+		weight = fit_collar(tower,r+0.045)
+		weight.hide()
 	var spindle = city.group(base,Vector3.ZERO)
 	var drum := Metal.new(true)
 	drum.ring(0,0.24,(height-0.28)/2,height-0.28,city.COPPER,16)
@@ -238,7 +244,7 @@ func make_site(i: int):
 			ring.rotation = Vector3(PI/2,j*PI/3,0)
 	crown.attach(beacon,city.metal)
 	Batch.bake_upright(beacon,city.metal)
-	sites.append({"height":height,"tram":tram,"works":works,"phase":0.0,"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
+	sites.append({"weight":weight,"height":height,"tram":tram,"works":works,"phase":0.0,"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
 
 func sync(s):
 	dormant.sync(s,city.districts)
@@ -277,6 +283,11 @@ func sync(s):
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		if i==0: collar.position.y = lerpf(LOWER,UPPER,clampf(build-1,0,1))
+		if site.weight:
+			site.weight.visible = N.balanced(s,i)
+			if site.weight.visible:
+				var drop := clampf((build-1)/0.55,0,1)
+				site.weight.position.y = lerpf(site.height-0.87,LOWER,drop)
 		site.tower.visible = build>1
 		site.spindle.visible = build>1
 		site.beacon.visible = build>2
@@ -329,6 +340,12 @@ func frame(game, close: bool, cable := false):
 		yaw = atan2(line.x,line.z)-PI/2
 		tilt = 1.02
 		size = 11.8
+	if close and game.state.north_site==selected and game.state.north[selected]==1 and N.balanced(game.state,selected):
+		var site: Dictionary = sites[selected]
+		pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
+		yaw = wrapf(site.works.angle+PI/2,-PI,PI)
+		tilt = 0.64
+		size = maxf(9.4,site.height*1.7+3.2)
 	# Once all three tasks are done, frame the driven tool. Leave the
 	# full approach and the pin in view while work is still possible.
 	if close and not following and selected>0 and selected<9 and game.state.north[selected]==3:
@@ -385,7 +402,7 @@ func tick(game, delta: float):
 			hint += "   •   A for governor"
 			hint_age = 5
 		assist.release()
-		if detail and (before==0 or s.north[before]!=2): frame(game,s.north[before]<3)
+		if detail and (before==0 or N.balanced(s,before) or s.north[before]!=2): frame(game,s.north[before]<3)
 	before = s.north_site
 	var table: Works
 	var listening: bool = not s.muted and not game.controls_open and delta>0 and delta<=0.15
@@ -467,18 +484,18 @@ func inspect_at(game, p: Vector2) -> bool:
 	frame(game,true,hit.y>=0)
 	return true
 
-func begin(game, i: int):
+func begin(game, i: int, counterweight := false):
 	var s = game.state
-	if N.start(s,i):
+	if N.start(s,i,counterweight):
 		var refocus := not detail or selected!=i
 		before = i
 		hint_age = 0
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		if refocus or (i==0 and s.north[0]==1): frame(game,true)
+		if counterweight or refocus or (i==0 and s.north[0]==1): frame(game,true)
 	else:
-		hint = "Finish the current lift first"
+		hint = "Not enough brass for the counterweight" if counterweight else "Finish the current lift first"
 		hint_age = 2
 
 func action(game, id):
@@ -588,16 +605,23 @@ func input(game, event):
 			if target>=0: begin(game,target)
 		elif s.north[grip]==1:
 			if pointer.x-start.x>maxf(27,1.9*800/game.zoom): begin(game,grip)
+			elif weight_pull(game,grip): begin(game,grip,true)
 		elif start.y-pointer.y>maxf(26,1.9*800/game.zoom): begin(game,grip)
 
-func arrow(h, a: Vector2, b: Vector2):
+func weight_pull(game, i: int) -> bool:
+	if not detail or selected!=i or not N.can_balance(game.state,i): return false
+	var travel := start-pointer
+	return travel.x>maxf(27,1.9*800/game.zoom) and absf(travel.y)<travel.x
+
+func arrow(h, a: Vector2, b: Vector2, tint := Color.TRANSPARENT):
+	if tint==Color.TRANSPARENT: tint = h.MINT
 	var dir := (b-a).normalized()
 	var edge := dir.orthogonal()*7
 	h.draw_line(a,b,h.INK,7,true)
-	h.draw_dashed_line(a,b,h.MINT,3,8,true,true)
-	h.draw_colored_polygon(PackedVector2Array([b+dir*4,b-dir*10+edge,b-dir*10-edge]),h.MINT)
+	h.draw_dashed_line(a,b,tint,3,8,true,true)
+	h.draw_colored_polygon(PackedVector2Array([b+dir*4,b-dir*10+edge,b-dir*10-edge]),tint)
 	h.draw_circle(a,9,h.INK)
-	h.draw_circle(a,6,h.MINT)
+	h.draw_circle(a,6,tint)
 
 func overlay(h):
 	var game = h.game
@@ -641,6 +665,9 @@ func overlay(h):
 					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
 					var stop := grip_point(game,i)
 					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
+					if detail and N.can_balance(s,i):
+						var paid: bool = s.brass>=N.price(s,i)+N.weight_cost(i)
+						arrow(h,stop,stop-dir*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
 		if not detail and not open:
 			if not s.levels[0]:
@@ -717,15 +744,20 @@ func overlay(h):
 				help = "Space winds   •   X shifts   •   "+N.reward(s,i)+" when lit"
 				var stop := N.change_at(s,i)
 				if stop>0 and s.north_left>stop+1e-8:
-					help = "Counterweight seats at 55%   •   Shift to Overdrive after the chime" if level==1 else "Lens engages at 50%   •   Switch to Reduction for the lift"
+					if level==1:
+						help = "Load eases at 55%   •   "+("Shift to Overdrive after the chime" if slot==1 else "Overdrive engaged")
+					else:
+						help = "Lens engages at 50%   •   "+("Switch to Reduction for the lift" if slot==2 else "Reduction engaged")
 					h.draw_rect(Rect2(374+530*(1-stop/N.work(s,i)),763,3,10),h.GOLD)
 				elif level==1 and stop>0 and slot==1:
-					help = "Counterweight seated   •   2 for Overdrive"
+					help = ("Counterweight seated" if N.balanced(s,i) else "Load eased")+"   •   2 for Overdrive"
 				elif level==0 and slot==1:
 					help = "Light load   •   Press 2 for Overdrive to fit the gears faster"
 				if s.governor and stop>0 and s.north_left>stop+1e-8:
 					if level==1 and s.north[4]==3: help = "Governor checks for Overdrive at 55%"
 					if level==2 and s.north[3]==3: help = "Governor checks for Reduction at 50%"
+				if level==1 and N.balanced(s,i) and fraction<0.55:
+					help = "Counterweight descends to 55%   •   "+("2 for Overdrive" if slot==1 else "Overdrive engaged")
 				if assist.available(game):
 					help = "Turn the copper gear clockwise to help lift the tower"
 					if assist.held:
@@ -781,6 +813,12 @@ func overlay(h):
 			help = "Release outside a target to cancel"
 		elif N.ready(s,i) and not level:
 			help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Beacon reward   "+N.reward(s,i)
+	if detail and selected==i and N.can_balance(s,i):
+		var total := N.price(s,i)+N.weight_cost(i)
+		help = "Right for standard   •   Left with counterweight   %s brass total   •   5 N·m"%h.amount(total)
+		if held==i and weight_pull(game,i):
+			goal = "%s   •   Counterweight   •   %s brass   •   5 N·m"%[N.NAMES[i],h.amount(total)]
+			help = "Release to fit   •   Return to center to cancel" if s.brass>=total else "Need %s more brass   •   Slide right for standard"%h.amount(total-s.brass)
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"

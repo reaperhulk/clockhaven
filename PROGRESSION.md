@@ -207,12 +207,13 @@ python3 tools/branches.py
 
 The northern gear trains form the upgrade tree. Each western beacon adds 4 N·m. Eastern tables ship blanks once their beacons are lit. For each hub revolution the Mint ships 6 blanks, Exchange 8, Harbor 4 and Vault 7.2 on average. Harbor and Vault use a 32-to-40 reduction. With B blanks per revolution across all lit tables, Reduction multiplies base production by `1.25^(B/6)`. Overdrive scales the additional trade income in proportion to Meridian turns. The reflected load of each installed machine grows with the square of its speed ratio. Foundry and Exchange unlock automatic shifts as the counterweight seats or a lens engages. Restoring the Crown lights the polar sky. Rewind is an optional replay bonus and never a prerequisite.
 
-In `tests/north.gd` a completed Meridian starts from rest with zero brass, workshop levels 3/2/3/1 and two seconds per placement. Each route spends 1,956,700 brass. The test samples funding at quarter-second intervals and rounds each wait up.
+In `tests/north.gd` a completed Meridian starts from rest with zero brass, workshop levels 3/2/3/1 and two seconds per placement. Base construction costs 1,956,700 brass. Optional counterweights cost 80,000 at Forge and increase by 30,000 per tier to 200,000 at the Crown. Buying all five adds 700,000 brass and saves 37.25 seconds in Reduction. The test samples funding at quarter-second intervals and rounds each wait up.
 
 | Route | Duration | Paid immediately | Funding wait, upper bound | Brass left |
 | --- | ---: | ---: | ---: | ---: |
 | West first, Reduction | 834.5 s | 21/30 | 80.75 s | 347,601 |
 | East first, Reduction | 882 s | 27/30 | 12.5 s | 1,089,710 |
+| East first, Reduction with all five counterweights | 844.75 s | 27/30 | 12.5 s | 390,056 |
 | Mixed, governor and winding every six seconds | 632.25 s | 26/30 | 13.75 s | 253,819 |
 
 The east route spends less time saving. Lower early torque makes the lifts take longer. These simulations measure the additional chapter only. A player's existing savings, gearing, workshop levels and time spent exploring will change those times.

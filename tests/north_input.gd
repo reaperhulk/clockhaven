@@ -453,6 +453,7 @@ func run():
 			var b: Vector2 = a+Vector2(112,0) if j==1 else a+Vector2(0,-112)
 			if not j: b = map.point(game,i)
 			pull(a,b)
+			assert(s.north_weights==0)
 			assert(s.north_site==i,"Failed to engage %d step %d from %s to %s" % [i,j,a,b])
 			settle()
 			if i==0 and j==1:

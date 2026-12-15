@@ -4,7 +4,7 @@ const N = preload("res://north.gd")
 var site_id := -1
 var stage := -1
 
-func start(site):
+func start(site, weighted: bool):
 	var roots := []
 	match stage:
 		0:
@@ -15,7 +15,7 @@ func start(site):
 		2:
 			roots = [site.beacon]
 			if site.tram: roots.append(site.tram.root)
-	attach(roots)
+	attach(roots,[site.weight] if site.weight and not weighted else [])
 
 # The street has already warmed both upper stories before they move.
 # Start each opaque casting at the same pigment as its sleeping mesh.
@@ -42,5 +42,5 @@ func sync(s, sites: Array):
 		clear()
 		site_id = id
 		stage = level
-		if id>=0: start(sites[id])
+		if id>=0: start(sites[id],N.balanced(s,id))
 	if id>=0: sample(N.fraction(s,id))

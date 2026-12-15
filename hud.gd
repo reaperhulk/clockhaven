@@ -1945,7 +1945,7 @@ func controls_menu():
 			["X","Switch Torque and Speed"],
 			["1   /   Reduction","Lift heavy loads"],
 			["2   /   Overdrive","Run light gears faster"],
-			["Rising chime","The counterweight is seated"],
+			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
 		control_section(670,423,"Branch rewards",[
@@ -1953,8 +1953,8 @@ func controls_menu():
 			["East   /   Mint","More brass per turn"],
 			["Foundry","Automatic downshifts"],
 			["Exchange","Automatic upshifts"],
-			["Both branches","Open the Crown"],
-			["Crown","Illuminate the polar sky"]])
+			["Pin left after Mint","Fit a counterweight"],
+			["Both branches","Open the Crown"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)

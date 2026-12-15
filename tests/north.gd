@@ -3,7 +3,7 @@ extends SceneTree
 const State = preload("res://kingdom.gd")
 const N = State.North
 
-func run(route: Array, assisted := false):
+func run(route: Array, assisted := false, invest := false):
 	var s := State.new()
 	assert(not N.start(s,0))
 	s.levels = [3,2,3,1]
@@ -20,8 +20,9 @@ func run(route: Array, assisted := false):
 			s.advance(2)
 			elapsed += 2
 			s.governor = assisted and (s.north[3]==3 or s.north[4]==3)
-			spent += N.price(s,i)
-			assert(N.start(s,i) and not N.start(s,i))
+			var weight := invest and N.can_balance(s,i) and s.brass>=N.price(s,i)+N.weight_cost(i)
+			spent += N.price(s,i)+(N.weight_cost(i) if weight else 0)
+			assert(N.start(s,i,weight) and not N.start(s,i))
 			if s.north_left>0: funded += 1
 			if assisted: s.wind()
 			var bulk = s.simulation_copy()
@@ -43,7 +44,10 @@ func run(route: Array, assisted := false):
 	assert(s.stall_torque()==40 and s.north[9]==3 and not N.start(s,9))
 	print("Northreach ",elapsed," seconds")
 	print("Trade audit | ",funded,"/30 paid immediately | funding wait ≤ ",waiting," s | spent ",spent," | surplus ",int(s.brass))
+	if invest:
+		for i in [1,3,5,7,9]: assert(N.balanced(s,i))
 	s.rewind()
+	assert(s.north_weights==0)
 	assert(not s.governor and s.north.count(0)==10 and s.north_seats.is_empty() and not N.start(s,0))
 
 func check_governor():
@@ -118,6 +122,7 @@ func _initialize():
 	check_workshops()
 	run([0,1,3,5,7,2,4,6,8,9])
 	run([0,2,4,6,8,1,3,5,7,9])
+	run([0,2,4,6,8,1,3,5,7,9],false,true)
 	check_governor()
 	run([0,1,3,2,4,5,6,7,8,9],true)
 	print("PASS: Northreach")

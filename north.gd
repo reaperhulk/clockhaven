@@ -55,14 +55,32 @@ static func change_at(s,i: int) -> float:
 	if i>=3 and s.north[i]==2: return work(s,i)*0.5
 	return 0.0
 
+const BALANCED_LOAD := 5.0
+
+static func can_balance(s, i: int) -> bool:
+	return i>0 and i%2==1 and s.north_site<0 and ready(s,i) and s.north[2]==3 and s.north[i]==1
+
+static func weight_cost(i: int) -> int:
+	return 80000+30000*(i/2)
+
+static func balanced(s, i: int) -> bool:
+	return (s.north_weights & (1<<i))!=0
+
 static func force(s, i: int) -> float:
 	# Suspended tower counterweights make the second stroke a torque test.
 	if s.north_site==i and s.north_left>0 and s.north_left<=change_at(s,i)+1e-8:
 		return 2.0 if s.north[i]==1 else 17.0+i*0.65
+	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
 	return [1.0,15.0+i,6.0][s.north[i]]
 
-static func start(s, i: int) -> bool:
+static func start(s, i: int, counterweight := false) -> bool:
 	if not ready(s,i) or s.north_site>=0 or not s.jobs.is_empty() or s.planned_job()>=0: return false
+	# Extras never create an order. A failed purchase leaves the
+	# standard stroke available and the governor untouched.
+	if counterweight:
+		if not can_balance(s,i) or s.brass<price(s,i)+weight_cost(i): return false
+		s.brass -= weight_cost(i)
+		s.north_weights |= 1<<i
 	s.north_site = i
 	if not s.couplings[4]: s.couplings[4] = 1
 	fund(s)

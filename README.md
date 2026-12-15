@@ -15,6 +15,8 @@ The two gear selectors show maximum torque and steady rpm for the current load w
 
 Drag from Dawn Gate toward Forge or Mint to preview the link cost and beacon reward. Release on the highlighted hub to commit or away from both to cancel. Forge adds 4 N·m at the motor. The preview converts that gain to hub torque at your current ratio. Mint increases brass per turn, with a larger boost in Overdrive. Foundry and Exchange unlock automatic downshifts and upshifts respectively. Toggle the governor with **A**. Light all nine beacons to drive the Crown.
 
+After lighting the Mint, inspect a linked western tower or the Crown before starting its lift. Slide the pin right for the ordinary lift. Slide left to include a brass counterweight. The left price includes the tower. Release over the center to cancel. You need the full cost on hand for the counterweight. It lowers the initial load to 5 N·m until it seats at 55%, when the load drops to 2 N·m. Try **2** for Overdrive and watch the brass ring descend.
+
 On the kingdom map, hover over an installed gear train, workshop or cable terminal. The teal edges trace the route back to Meridian. Click a running cable or its terminal to frame both pulleys. Compare the carrier count per minute and the loop time in each ratio. Press **Esc** to return to the map.
 
 ## Download a build

@@ -1,0 +1,160 @@
+extends "res://tests/north_input.gd"
+
+func compare(s, i: int):
+	var ordinary = s.simulation_copy()
+	var weighted = s.simulation_copy()
+	var before: float = weighted.brass
+	assert(N.start(ordinary,i))
+	assert(N.start(weighted,i,true))
+	assert(ordinary.brass-weighted.brass==N.weight_cost(i))
+	assert(ordinary.shafts==weighted.shafts and ordinary.speed==weighted.speed)
+	assert(N.force(weighted,i)==5 and N.force(ordinary,i)==15+i)
+	assert(not N.start(weighted,i,true) and before-weighted.brass==N.price(s,i)+N.weight_cost(i))
+	var time := 0.0
+	while weighted.north_left>0 and time<90:
+		weighted.advance(0.05)
+		ordinary.advance(0.05)
+		time += 0.05
+	assert(weighted.north[i]==2 and ordinary.north[i]==1)
+	print(N.NAMES[i]," weighted lift ",snappedf(time,0.05)," s, standard ",int(100*N.fraction(ordinary,i)),"%")
+
+func run():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	s.north[0] = 3
+	s.north[1] = 1
+	s.brass = 999999
+	assert(not N.start(s,1,true))
+	s.north[2] = 3
+	game.island.populate(s)
+	game._process(4)
+	map = game.north
+	map.enter(game)
+	map.selected = 1
+	map.frame(game,true)
+	settle()
+	if "--record" in OS.get_cmdline_user_args():
+		await record_lift(s)
+		return
+	for i in [1,3,5,7,9]:
+		var trial = s.simulation_copy()
+		trial.north.fill(3)
+		trial.north[i] = 1
+		compare(trial,i)
+		var site = map.sites[i]
+		var ring: MeshInstance3D = site.weight
+		var bounds := ring.get_aabb()
+		assert(map.LOWER+bounds.position.y>0.93)
+		assert(site.height-0.87+bounds.end.y<site.height-0.69)
+		# Every third bore face is tangent to one of the eight ribs.
+		var rail := (0.87 if i==7 else (1.22 if i==9 else 1.05))+0.045
+		var nearest := INF
+		for vertex in ring.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var v: Vector3 = ring.basis*vertex
+			var ray := snappedf(atan2(v.x,v.z),TAU/24)
+			var face := Vector2(v.z,v.x).rotated(-ray)
+			nearest = minf(nearest,face.x)
+			if absf(face.x-rail)<1e-5: assert(absf(face.y)>0.0335)
+		assert(absf(nearest-rail)<1e-5)
+		assert(not ring.visible)
+	var price := N.price(s,1)+N.weight_cost(1)
+	var pin: Vector2 = map.grip_point(game,1)
+	var end := pin-Vector2(114,0)
+	s.brass = price-1
+	pull(pin,end)
+	assert(s.north_site==-1 and s.north_weights==0 and s.brass==price-1)
+	game._process(3)
+	s.brass = price
+	pull(pin,pin-Vector2(15,0))
+	pull(pin,pin-Vector2(100,130))
+	assert(s.north_site==-1 and s.brass==price)
+	await capture("choice")
+	click(pin,true,false)
+	var event := InputEventMouseMotion.new()
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	event.position = end
+	game._input(event)
+	assert(map.weight_pull(game,1))
+	await capture("held")
+	click(end,false,false)
+	assert(s.brass==0 and N.balanced(s,1) and s.north_site==1)
+	settle()
+	var ring: MeshInstance3D = map.sites[1].weight
+	for j in 3:
+		game._process(2)
+		assert(ring.is_visible_in_tree())
+		assert(map.restoration.originals.has(ring))
+		var drop := minf(N.fraction(s,1)/0.55,1)
+		assert(absf(ring.position.y-lerpf(map.sites[1].height-0.87,map.LOWER,drop))<1e-5)
+		await capture("lift%d"%j)
+	assert(s.save_game()==OK)
+	var restored = s.simulation_copy()
+	restored.north_weights = 0
+	restored.restore(0.0)
+	assert(N.balanced(restored,1))
+	restored.advance_offline(9)
+	for j in 270: game._process(1.0/30)
+	assert(absf(restored.north_left-s.north_left)<1e-5)
+	game._process(70)
+	assert(s.north[1]==2 and is_equal_approx(ring.position.y,map.LOWER))
+	settle()
+	await capture("seated")
+	for i in [3,5,7,9]:
+		s.north.fill(3)
+		s.north[i] = 1
+		s.brass = 1000000
+		map.begin(game,i,true)
+		settle()
+		game._process(5)
+		var site = map.sites[i]
+		assert(site.weight.is_visible_in_tree())
+		var p: Vector2 = game.screen_point(site.weight.global_position)
+		assert(Rect2(180,170,920,440).has_point(p))
+		await capture("site%d"%i)
+		game._process(100)
+		assert(s.north[i]==2)
+	print("PASS: brass counterweights")
+	quit()
+
+func record_lift(s):
+	s.north[1] = 3
+	s.north[3] = 1
+	s.brass = 305000
+	s.muted = false
+	map.selected = 3
+	map.frame(game,true)
+	settle()
+	var cursor = preload("res://tests/pointer.gd").new()
+	game.hud.add_child(cursor)
+	var pin: Vector2 = map.grip_point(game,3)
+	var tail := 0
+	for j in 650:
+		var p := pin-Vector2(110,0)*smoothstep(27,46,j)
+		if j==27: click(pin,true,false)
+		if j>=27 and j<74:
+			var move := InputEventMouseMotion.new()
+			move.position = p
+			move.button_mask = MOUSE_BUTTON_MASK_LEFT
+			game._input(move)
+		if j==74: click(p,false,false)
+		if j<75: cursor.show_at(p,j>=27 and j<74)
+		else: cursor.hide()
+		if j==120: key(KEY_2)
+		game._process(1.0/24)
+		await process_frame
+		if s.north[3]==2:
+			tail += 1
+			if tail==52: break
+	assert(tail==52 and N.balanced(s,3))
+	print("PASS: filmed Foundry")
+	game.free()
+	await process_frame
+	await create_timer(0.4).timeout
+	quit()
