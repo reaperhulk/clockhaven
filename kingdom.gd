@@ -1233,9 +1233,20 @@ func compare_pairs(region: int) -> Comparison:
 		if trial: result.common[slower] = trial.advance(first)
 	return result
 
-func advance(seconds: float, held_tool := 0, holding_crank := false) -> float:
-	if holding_crank: return _integrate_motor(seconds,-1,null,held_tool)
-	return _integrate(seconds,-1,null,held_tool)
+# The third idler at Dawn Gate has 16 teeth to the hub's 32.
+# A hand can add 3 N·m there, over no more than the arc actually
+# dragged. Split that angular stop in the same solver as the spring.
+const HAND_TORQUE := 3.0
+var hand_arc := 0.0
+var hand_work := 0.0
+
+func advance(seconds: float, held_tool := 0, holding_crank := false, dawn_turn := 0.0) -> float:
+	hand_work = 0.0
+	if North.can_push(self) and is_finite(dawn_turn) and seconds>0:
+		hand_arc = clampf(dawn_turn,0,minf(0.18,seconds*5.0))/2
+	var made := _integrate_motor(seconds,-1,null,held_tool) if holding_crank else _integrate(seconds,-1,null,held_tool)
+	hand_arc = 0.0
+	return made
 
 # A long absence can span multiple unlocks. Record each new cam origin
 # at the same angular stop that changes the load, before advancing again.
@@ -1296,7 +1307,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				# frame cannot pull a held mark out from under the pointer.
 				elif held_tool==site and tool_ready(site): grip_rim(site)
 		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
-		var steady := (motor_torque()-gravity()*r)/resistance
+		var push := hand_arc>1e-8 and North.can_push(self)
+		var extra := 2*HAND_TORQUE*gearing(couplings[4]) if push else 0.0
+		var steady := (motor_torque()+(extra-gravity())*r)/resistance
 		# A pawl holds the load once the flywheel has spent its energy.
 		# Integrate only up to zero speed, never through it into reverse.
 		if steady<=0 and speed<=1e-10:
@@ -1312,6 +1325,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var value := yield_per_turn()/TAU
 		if north_site>=0:
 			if north_left>0 and couplings[4]:
+				if push: limit = minf(limit,hand_arc/gearing(couplings[4]))
 				var stop := North.change_at(self,north_site)
 				if north_left<=stop+1e-8: stop = 0
 				limit = minf(limit,(north_left-stop)/gearing(couplings[4]))
@@ -1342,6 +1356,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var path: Train = trains[int(drive)][couplings[i]]
 				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
+		if push:
+			hand_arc = maxf(0,hand_arc-angle*gearing(couplings[4]))
+			hand_work += extra*angle
 		if north_left>0:
 			var transition := North.change_at(self,north_site)
 			var crossing := north_left>transition+1e-8

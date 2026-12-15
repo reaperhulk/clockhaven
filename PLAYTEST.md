@@ -1,4 +1,4 @@
-# Clockhaven 0.13.50 playtest
+# Clockhaven 0.13.51 playtest
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
@@ -150,7 +150,7 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **After Meridian**, find the first northern connection. When did the next gear start moving? Were you able to predict whether the next lift needed more torque or more speed?
 
-**Restore Dawn Gate.** Try Speed and Overdrive on the tower. Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
+**Restore Dawn Gate.** Turn the marked copper gear clockwise, pause, then reverse. When does your hand add torque? Can you feel the motor take over? Try Speed and Overdrive on the tower. Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
 
 **Choose a branch.** Which reward drew you first? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 

@@ -19,6 +19,7 @@ var installed := []
 var previous_build := []
 var restoration := preload("res://restoration.gd").new()
 
+var assist := preload("res://dawn_assist.gd").new()
 var selected := 0
 var last_force := 0.0
 var held := -1
@@ -278,6 +279,7 @@ func available(s) -> int:
 	return 9 if s.north[9]==3 else 0
 
 func frame(game, close: bool, cable := false):
+	assist.release()
 	following = cable and close
 	detail = close
 	held = -1
@@ -296,6 +298,14 @@ func frame(game, close: bool, cable := false):
 	if following: tilt = 1.07
 	var size := 19.0 if close else (61.0 if first_link else 56.0)
 	var yaw := 0.0
+	if close and selected==0 and game.state.north_site==0 and game.state.north[0]==1:
+		# Look across the incoming train so the upstream crown and the
+		# sleeping beacon both clear the hand's sweep.
+		var line := N.SOURCE-N.center(0)
+		pos = N.center(0)+line*0.32+UP*1.1
+		yaw = atan2(line.x,line.z)-PI/2
+		tilt = 1.02
+		size = 11.8
 	# Once all three tasks are done, frame the driven tool. Leave the
 	# full approach and the pin in view while work is still possible.
 	if close and not following and selected>0 and selected<9 and game.state.north[selected]==3:
@@ -349,7 +359,8 @@ func tick(game, delta: float):
 		if before in [3,4] and s.north[before]==3:
 			hint += "   •   A for governor"
 			hint_age = 5
-		if detail and s.north[before]!=2: frame(game,s.north[before]<3)
+		assist.release()
+		if detail and (before==0 or s.north[before]!=2): frame(game,s.north[before]<3)
 	before = s.north_site
 	sync(s)
 
@@ -429,13 +440,14 @@ func begin(game, i: int):
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		if refocus: frame(game,true)
+		if refocus or (i==0 and s.north[0]==1): frame(game,true)
 	else:
 		hint = "Finish the current lift first"
 		hint_age = 2
 
 func action(game, id):
 	var s = game.state
+	assist.release()
 	match id:
 		"city","home":
 			trace(-1,s.north)
@@ -484,6 +496,7 @@ func input(game, event):
 	if game.flight and game.flight.is_running(): return
 	if event is InputEventMouseMotion:
 		pointer = event.position
+		if assist.held: assist.move(game,pointer)
 		return
 	var zoom_delta := 0.0
 	if event is InputEventPanGesture: zoom_delta = event.delta.y
@@ -491,7 +504,7 @@ func input(game, event):
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP: zoom_delta = -1
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: zoom_delta = 1
-	if zoom_delta!=0 and held<0:
+	if zoom_delta!=0 and held<0 and not assist.held:
 		if zoom_delta<0 and not detail:
 			if not inspect_at(game,event.position): action(game,"city")
 		elif zoom_delta>0 and detail: frame(game,false)
@@ -503,6 +516,7 @@ func input(game, event):
 		held = -1
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
+		if assist.press(game,start): return
 		if s.north_site>=0: return
 		for i in sites.size():
 			if not N.ready(s,i): continue
@@ -511,6 +525,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if assist.held:
+			assist.release()
+			return
 		var grip := held
 		held = -1
 		if start.distance_to(pointer)<9:
@@ -560,7 +577,7 @@ func overlay(h):
 				var tag := p.x-92 if i==0 else p.x
 				h.panel(tag-56,y,112,25,h.INK,h.EDGE,10)
 				h.label(tag-56,y+18,N.NAMES[i],15,color,false,112)
-			if live==i and (s.north[i]>0 or s.north_left>0):
+			if live==i and (s.north[i]>0 or s.north_left>0) and not assist.available(game):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
 			if live<0 and bright:
 				if not s.north[i]:
@@ -570,6 +587,7 @@ func overlay(h):
 					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
 					var stop := grip_point(game,i)
 					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
+		if assist.available(game): assist.guide(h)
 		if not detail and not open:
 			if not s.levels[0]:
 				var center: Vector2 = game.screen_point(Vector3(0,0,3))
@@ -625,7 +643,7 @@ func overlay(h):
 		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
 		var capacity: float = s.motor_torque()/s.ratio(s.drive)/gear if gear else 0.0
 		h.label(764,49,"%.1f rpm"%rpm,18,h.WHITE)
-		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
+		h.label(764,71,"%.1f N·m motor"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:
 			var modes := "Both" if s.north[3]==3 and s.north[4]==3 else ("Reduction" if s.north[3]==3 else "Overdrive")
 			h.panel(590,33,160,43,h.PANEL,h.MINT if s.governor else h.EDGE,12,"auto")
@@ -652,6 +670,11 @@ func overlay(h):
 				if s.governor and stop>0 and s.north_left>stop+1e-8:
 					if level==1 and s.north[4]==3: help = "Governor checks for Overdrive at 55%"
 					if level==2 and s.north[3]==3: help = "Governor checks for Reduction at 50%"
+				if assist.available(game):
+					help = "Turn the copper gear clockwise to help lift the tower"
+					if assist.held:
+						help = "Keep turning clockwise   •   Up to +6 N·m at the hub"
+						if assist.slack>0.08: help = "Turn clockwise to catch the pawl again"
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				if capacity<=N.force(s,i):
@@ -711,4 +734,4 @@ func overlay(h):
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	h.label(321,731,hint if hint_age>0 else goal,21,h.GOLD,true,710)
 	h.label(321,756,help,16,h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))

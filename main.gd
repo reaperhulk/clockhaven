@@ -1178,6 +1178,7 @@ func release_map_pair(p: Vector2):
 
 func abort_drag():
 	north.held = -1
+	north.assist.release()
 	if not region and connected_drag: moved = true
 	panning = false
 	hauling = false
@@ -1960,7 +1961,7 @@ func _process(delta):
 		motor_time = 0.0 if winding else island.sample_taps(delta)
 		wind_feedback(island.starter_clicks(state)-prior)
 	var ticks := state.wind_ticks
-	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding)
+	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding,north.assist.consume(self))
 	wind_feedback(state.wind_ticks-ticks)
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)

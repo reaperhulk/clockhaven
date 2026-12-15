@@ -35,6 +35,9 @@ static func ready(s, i: int) -> bool:
 			if s.north[j]<3: return false
 	return i==0 or s.north[PARENT[i]]==3
 
+static func can_push(s) -> bool:
+	return s.north_site==0 and s.north[0]==1 and s.north_left>0 and s.couplings[4]!=0
+
 static func price(s, i: int) -> int:
 	var tier := 0 if i==0 else (5 if i==9 else (i+1)/2)
 	return roundi(COST[s.north[i]]*pow(1.27,tier)/100)*100

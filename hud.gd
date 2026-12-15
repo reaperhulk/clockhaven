@@ -1939,8 +1939,8 @@ func controls_menu():
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],
 			["Pull upward","Engage the beacon"],
-			["Space","Wind the spring"],
-			["Cancel plan","Stop waiting for brass"]])
+			["Dawn Gate lift","Turn copper clockwise to help"],
+			["Space","Wind the spring"]])
 		control_section(155,423,"Transmission",[
 			["X","Switch Torque and Speed"],
 			["1   /   Reduction","Lift heavy loads"],
