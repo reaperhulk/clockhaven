@@ -80,22 +80,20 @@ func check_cam(mode: String):
 	for frame in 12: game._process(1.0/30)
 	assert(bars.stream==null)
 	if mode=="motor" and not recording:
-		game.last_click = Time.get_ticks_msec()
 		slot = game.voice
 		var start: int = game.ratchet
 		for i in 40: game.act("wind")
 		var count: int = s.queued_winds
 		assert(count==int(s.CAPACITY/s.winding_charge()))
 		assert(game.ratchet==start and s.reserve==0 and game.voice==slot)
-		game.last_click -= 100
 		game._process(0.1)
 		assert(game.ratchet==start and game.voice==slot)
 		game._process(0.02)
 		assert(game.ratchet==start+1 and game.voice!=slot)
-		game.last_click = Time.get_ticks_msec()
 		slot = game.voice
+		# A slow frame crosses multiple detents but plays one impact.
 		game._process(0.6)
-		assert(game.ratchet==start+count and not s.accepts_wind() and game.voice==slot)
-		game.last_click -= 100
+		assert(game.ratchet==start+count and not s.accepts_wind() and game.voice==(slot+1)%3)
+		slot = game.voice
 		game.act("wind")
 		assert(s.queued_winds==0 and slot==game.voice)
