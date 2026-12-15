@@ -1443,7 +1443,7 @@ func mark_selector() -> bool:
 		draw_polyline(arc,MINT,2.5,true)
 	return true
 
-func workshop_wait(s, id: int) -> String:
+func workshop_wait(s, id: int, draw_guide := false) -> String:
 	update_workshop_times(s,id)
 	var target: int = s.workshop_grip_price(id)
 	var waiting: bool = s.brass<target
@@ -1454,7 +1454,7 @@ func workshop_wait(s, id: int) -> String:
 	if best:
 		var action := "Space to wind" if best==1 else ("X for Torque" if s.drive else "X for Speed")
 		var gain := workshop_rows[0].y-workshop_rows[best].y
-		if best==2 and gain>=0.5 and mark_selector():
+		if draw_guide and best==2 and gain>=0.5 and mark_selector():
 			action = "Tap copper or X for "+("Torque" if s.drive else "Speed")
 		if not is_finite(gain): return next+"   •   "+action+" avoids a stall"
 		if gain>=0.5: return next+"  •  "+action+"  •  Finish "+duration_text(gain)+" sooner"
@@ -1729,7 +1729,7 @@ func world():
 		if id==3 and s.seated[3]>=s.seat_limit(3):
 			if game.band_ready(): help = "Lift %d%%   •   Turn the outer ring clockwise to 40%%" % hand_percent(id)
 			elif hand_percent(id)>=40: help = "Base seated   •   Lift the belfry after payment"
-			else: help = workshop_wait(s,id)
+			else: help = workshop_wait(s,id,true)
 		elif s.can_seat(id):
 			var part: String = ["spindle","shaft","shaft","crown"][id]
 			if id==2 and s.levels[2]: part = "copper wheel"
@@ -1739,15 +1739,15 @@ func world():
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 			if s.follower_ready():
 				help = "Turn gold counterclockwise to 32%%   •   %d → 16 teeth" % (24 if id==2 else 20)
-			else: help = workshop_wait(s,id)
+			else: help = workshop_wait(s,id,true)
 		elif game.open_bearing(id):
 			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
-			elif s.brass<s.workshop_grip_price(id): help = workshop_wait(s,id)
+			elif s.brass<s.workshop_grip_price(id): help = workshop_wait(s,id,true)
 			else: help = "Bearing seated   •   Push the lifting ring after funding"
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
-			help = workshop_wait(s,id)
+			help = workshop_wait(s,id,true)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
 		if (s.has_follower(id) and hand_percent(id)<32) or (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
