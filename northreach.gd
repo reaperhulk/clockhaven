@@ -84,21 +84,27 @@ var skyline: PackedScene
 
 # Only the packed mesh data loads on a worker. Scene nodes, joint
 # registration and material sharing stay on the main thread.
+func request_skyline():
+	if loading or source or missing_cache: return
+	if not ResourceLoader.exists(Frozen.CACHE):
+		missing_cache = true
+		return
+	loading = ResourceLoader.load_threaded_request(Frozen.CACHE,"PackedScene")==OK
+	if loading and Library.needs_north():
+		loading_castings = ResourceLoader.load_threaded_request(Library.NORTH)==OK
+
+func waiting() -> bool:
+	if not loading: return false
+	if ResourceLoader.load_threaded_get_status(Frozen.CACHE)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return true
+	return loading_castings and ResourceLoader.load_threaded_get_status(Library.NORTH)==ResourceLoader.THREAD_LOAD_IN_PROGRESS
+
 func prepare_step(c):
 	if dormant or visible or missing_cache: return
 	if not source and not loading:
-		if not ResourceLoader.exists(Frozen.CACHE):
-			missing_cache = true
-			return
-		loading = ResourceLoader.load_threaded_request(Frozen.CACHE,"PackedScene")==OK
-		if loading:
-			if Library.needs_north():
-				loading_castings = ResourceLoader.load_threaded_request(Library.NORTH)==OK
-			return
-	if loading:
-		if ResourceLoader.load_threaded_get_status(Frozen.CACHE)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
-		if loading_castings and ResourceLoader.load_threaded_get_status(Library.NORTH)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
-		collect_skyline()
+		request_skyline()
+		if missing_cache or loading: return
+	if waiting(): return
+	if loading: collect_skyline()
 	if not source: begin_drive(c)
 	elif sites.size()<N.NAMES.size(): advance_site()
 	else: build(c)
@@ -404,7 +410,7 @@ func grip_point(game, i: int) -> Vector2:
 func available(s) -> int:
 	if s.north_site>=0: return s.north_site
 	if N.ready(s,selected): return selected
-	for i in sites.size():
+	for i in N.NAMES.size():
 		if N.ready(s,i): return i
 	return 9 if s.north[9]==3 else 0
 
@@ -459,10 +465,16 @@ func frame(game, close: bool, cable := false):
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",yaw,0.78)
 	game.flight.tween_property(game,"zoom",size,0.78)
-	if dormant.reveal<1.0:
-		game.flight.tween_method(dormant.set_reveal,dormant.reveal,1.0,0.78)
+	if not dormant or dormant.reveal<1.0:
+		game.flight.tween_method(reveal_map,dormant.reveal if dormant else 0.0,1.0,0.78)
 
-func enter(game, close := false):
+func reveal_map(amount: float):
+	if dormant: dormant.set_reveal(amount)
+
+func open_map(game):
+	enter(game,false,true)
+
+func enter(game, close := false, stream := false):
 	game.remember_view()
 	var initial: float = dormant.reveal if dormant and dormant.is_visible_in_tree() else 0.0
 	browsing = true
@@ -472,19 +484,33 @@ func enter(game, close := false):
 	game.inspecting = false
 	game.region = 0
 	game.yaw = wrapf(game.yaw,-PI,PI)
-	show()
+	before = game.state.north_site
+	# The wide flight uses a fixed destination. Start it while the two
+	# resources load. Close inspections need the actual workshop joints.
+	if stream and not close and not dormant:
+		request_skyline()
+		if loading:
+			frame(game,false)
+			return
+	finish_entry(game,initial,close)
+	frame(game,close)
+
+func finish_entry(game, initial: float, close: bool):
 	if not dormant: build(game.island)
 	dormant.set_reveal(initial)
 	dormant.show()
 	selected = N.resume_site(game.state) if close else available(game.state)
 	if selected<0: selected = available(game.state)
-	before = game.state.north_site
+	# Batch membership depends on each joint being visible in the tree.
+	show()
 	sync(game.state)
-	frame(game,close)
 
 const DIES = [preload("res://audio/die0.wav"),preload("res://audio/die1.wav")]
 
 func tick(game, delta: float):
+	if not dormant:
+		if waiting(): return
+		finish_entry(game,0.0,false)
 	dormant.focus_lifts(0,delta)
 	var s = game.state
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
@@ -700,7 +726,12 @@ func input(game, event):
 			KEY_1: action(game,"reduction")
 			KEY_2: action(game,"overdrive")
 		return
-	if game.flight and game.flight.is_running(): return
+	if not dormant or (game.flight and game.flight.is_running()):
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			if event.pressed: start = event.position
+			elif game.hud.target(start)=="city" and game.hud.target(event.position)=="city":
+				action(game,"city")
+		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
 		if assist.held: assist.move(game,pointer)
@@ -778,8 +809,8 @@ func overlay(h):
 	var s = game.state
 	var live: int = s.north_site
 	var open: bool = s.complete(5)
-	var busy: bool = game.flight and game.flight.is_running()
-	var hit := pick(game,h.mouse)
+	var busy: bool = not dormant or (game.flight and game.flight.is_running())
+	var hit := pick(game,h.mouse) if dormant else Vector2i(-1,-1)
 	var hovered := hit.x
 	var cable := hit.y
 	var overview: bool = not busy and not detail and held<0 and not game.controls_open

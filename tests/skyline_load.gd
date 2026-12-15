@@ -5,9 +5,58 @@ const Library = preload("res://wheel_library.gd")
 func _initialize():
 	call_deferred("run")
 
+func key(game, code: Key):
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	game._input(event)
+
+func fly(game, timing: String):
+	var north = game.north
+	var start: Transform3D = game.camera.transform
+	var lens: float = game.zoom
+	var clock := Time.get_ticks_usec()
+	key(game,KEY_K)
+	var cost := Time.get_ticks_usec()-clock
+	assert(north.browsing and north.loading and not north.dormant and not north.visible)
+	assert(game.flight.is_running())
+	game.flight.custom_step(0.08)
+	assert(game.zoom>lens)
+	if timing=="retry" or timing=="back":
+		if timing=="back":
+			game.hud.hits.city = Rect2(1063,32,174,43)
+			for down in [true,false]:
+				var click := InputEventMouseButton.new()
+				click.button_index = MOUSE_BUTTON_LEFT
+				click.position = game.hud.hits.city.get_center()
+				click.pressed = down
+				game._input(click)
+		else:
+			key(game,KEY_ESCAPE)
+		assert(not north.browsing and north.loading)
+		game.flight.custom_step(3)
+		game._process(0)
+		assert(game.camera.transform.is_equal_approx(start))
+		key(game,KEY_K)
+		assert(north.browsing and north.loading)
+	var peak := 0
+	var frames := 0
+	while not north.dormant and frames<1000:
+		await process_frame
+		var tick := Time.get_ticks_usec()
+		game._process(1.0/60)
+		peak = maxi(peak,Time.get_ticks_usec()-tick)
+		frames += 1
+	assert(north.dormant and north.visible and north.sites.size()==10)
+	if game.flight and game.flight.is_running(): game.flight.custom_step(3)
+	game.update_camera()
+	game._process(0)
+	assert(north.dormant.reveal==1.0 and is_equal_approx(game.zoom,56.0))
+	print("Map flight | ",timing," | input us ",cost," | peak update us ",peak," | frames ",frames)
+
 func run():
 	var reference := []
-	for timing in ["cold","exit","loading","partial","ready"]:
+	for timing in ["cold","exit","loading","partial","ready","flight","retry","back"]:
 		# Exercise both threaded requests on every run, including teardown.
 		Library.inventory = {}
 		Library.opened = false
@@ -27,10 +76,11 @@ func run():
 			assert(Library.north_loaded)
 			await process_frame
 			continue
+		var flying: bool = timing in ["flight","retry","back"]
 		var peak := 0
 		var frames := 0
 		while frames<1000:
-			if north.dormant or timing=="cold": break
+			if north.dormant or timing=="cold" or flying: break
 			if timing=="loading" and north.loading: break
 			if timing=="partial" and north.sites.size()==3 and not north.pending.is_empty(): break
 			var before: int = north.sites.size()
@@ -45,7 +95,10 @@ func run():
 		if timing=="partial": assert(north.sites.size()==3 and not north.pending.is_empty())
 		if timing=="ready": assert(north.dormant and not north.loading)
 		var start := Time.get_ticks_usec()
-		north.enter(game)
+		if flying:
+			await fly(game,timing)
+		else:
+			north.enter(game)
 		var elapsed := Time.get_ticks_usec()-start
 		assert(north.dormant and not north.loading and north.sites.size()==10)
 		assert(not north.loading_castings and Library.north_loaded and not Library.misses)
@@ -62,7 +115,7 @@ func run():
 			for gear in site.chain: snapshot.append(gear.transform)
 		if timing=="cold": reference = snapshot
 		assert(snapshot==reference)
-		print(timing," preparation frames ",frames," peak us ",peak," map entry us ",elapsed)
+		if not flying: print(timing," preparation frames ",frames," peak us ",peak," map entry us ",elapsed)
 		game.free()
 		await process_frame
 	print("PASS: skyline preparation")

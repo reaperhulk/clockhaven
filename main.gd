@@ -2247,7 +2247,7 @@ const CLOSE_ZOOM := 1.45
 
 func change_zoom(factor: float, point := Vector2(-1,-1)):
 	if zoom>=32 and factor>1 and not ledger and not inspecting:
-		north.enter(self)
+		north.open_map(self)
 		return
 	stop_flight()
 	var old := zoom
@@ -2547,7 +2547,10 @@ func _process(delta):
 		# Keep the skyline tied to the lens, clearing the widest dock (Meridian).
 		var reveal := smoothstep(SKYLINE_START,19.4,zoom)*smoothstep(0.54,0.62,view_sine)
 		var shown := north.visible and north.dormant!=null and north.dormant.visible
-		north.visible = reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
+		var wide := reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
+		# Cancelling a map flight must not block the return on the same load.
+		if wide and not north.dormant and not benchmarking: north.request_skyline()
+		north.visible = wide and not north.waiting()
 		if north.visible:
 			if not north.dormant: north.build(island)
 			north.dormant.visible = reveal>0
@@ -2671,7 +2674,7 @@ func act(action, hand_fitted := false):
 			carillon.enter(self)
 			return
 		"kingdom":
-			north.enter(self)
+			north.open_map(self)
 			return
 		"controls":
 			abort_drag()

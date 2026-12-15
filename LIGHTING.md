@@ -176,9 +176,11 @@ The optional Apple silicon release benchmark also runs `tools/native_assets.py` 
 
 ## First wide zoom
 
-When the game starts close to the bench, Godot requests the frozen skyline on a worker. The main thread prepares the hidden northern mechanisms one piece per frame. Opening the map early finishes the remaining work synchronously, so a player never sees partially registered gears. This brings forward the memory cost of the northern scene. An immediate map jump can still incur the full setup cost.
+Godot requests the frozen skyline and the northern casting pack on workers. When the camera stays at the bench, the main thread prepares the hidden mechanisms one piece per frame. Opening the kingdom map with K, the Map button or a wide zoom starts the camera immediately. The game polls both requests during the flight, then finishes registering any remaining joints before showing the northern scene. Back and Escape can return to the previous pivot even during loading. Direct close inspections that need workshop coordinates still finish loading synchronously.
 
-Run `godot --headless -s tests/skyline_load.gd` after baking. It reports peak time spent on a preparation step and measures map entry before, during and after preparation. It verifies all 50 hub and idler transforms against a direct jump. The normal asset comparison disables preparation to keep the cost of building the districts in the same measurement across runs.
+After baking, run `godot --headless --max-fps 60 -s tests/skyline_load.gd`. It compares 50 hub and idler transforms against a direct jump. For flight tests, the input measurement covers just the key event. Peak update time includes the main-thread work to finish and reveal the map, excluding worker time, drawing and GPU uploads. The frame count reports updates until the scene is ready, independent of the 0.78 second camera flight.
+
+Across six Linux runs on Godot 4.6.3, synchronous entry took a median 51.52 ms. The K handler returned in 0.19 ms with streaming. Preparing the scene took five to seven updates, with a median peak update of 4.84 ms. These are CPU tests with the profile cache reset between cases. The release still has to upload and draw the meshes.
 
 ## Night sky
 
