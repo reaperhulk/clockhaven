@@ -287,10 +287,14 @@ const FOOTING_PRICE := roundi(PROJECT_COSTS[1][1]*0.80/50)*50
 func footing_stage(region: int) -> bool:
 	return region==2 and order==2 and projects[1]==1 and prepared[1]>0 and progress(5)>=FINIAL_STOP-1e-8
 
-# Meridian holds the dial here until the paid stroke can take over.
+# The last lift has a second stop on the same 5:1 dial. Use actual
+# shaft travel so a saved or cancelled order retains its position.
 const ZODIAC_SEAT := 0.35
 const INLAY_START := 0.63
 const INLAY_STOP := 0.81
+
+func spire_stage(region: int) -> bool:
+	return region==5 and order==5 and projects[4]==3 and progress(8)>=ZODIAC_SEAT-1e-8
 
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
@@ -299,7 +303,8 @@ func tooling_price(region: int) -> int:
 	if socket_drive(region): return PROJECT_COSTS[0][0]*4/5 if region==1 else PROJECT_COSTS[1][0]*5/8
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
-	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
+	if region==5 and projects[4]==2: return PROJECT_COSTS[4][1]
+	if region==5 and projects[4]==3: return 70000 if spire_stage(region) else 50000
 	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return COLLAR_PRICE
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
@@ -366,6 +371,7 @@ func tooling_stop(region: int) -> float:
 	# The fourth lift changes load exactly when the masts seat.
 	if region==4: return TOW_START if projects[3]==3 else QUAY_SEAT
 	if socket_drive(region): return SOCKET_SEAT
+	if spire_stage(region): return SPIRE_STOP
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
 	if region==3: return CARRIER_STOP if projects[2]==3 else LIFTS[2][2][2]

@@ -1745,6 +1745,7 @@ func tool_hint(s, region: int, price: int) -> String:
 func tool_name(s, region: int) -> String:
 	if region==4: return "Quay rail"
 	if s.socket_drive(region): return "Center gear"
+	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
 	if s.footing_stage(region): return "Outer rim"
@@ -2309,6 +2310,8 @@ func world():
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
 						help = tool_hint(s,game.region,threshold)
+				if s.spire_stage(game.region) and s.progress(8)>=s.SPIRE_STOP-1e-8:
+					help = "Spires raised   •   Motor seats them at 86,500 brass   •   [0] Cancel"
 				if footing:
 					if game.rim_ready(): help = "Turn outer rim clockwise to 50%   •   Raise the footing"
 					elif work>=50: help = "Footing seated   •   Turn the rim again when funded"
@@ -2524,6 +2527,9 @@ func world():
 				drive = "Zodiac"
 				help = "Turn the Zodiac clockwise to 35%   •   More after payment"
 				if s.projects[4]==1: help = "Turn the blue mark clockwise to raise the dial to 35%"
+				if s.projects[4]==3:
+					help = "Turn the Zodiac to 35%   •   Lift again at 70,000 brass" if s.brass<70000 else "Turn the Zodiac clockwise to raise the spires to 45%"
+					if s.spire_stage(5): help = "Turn the Zodiac clockwise to raise the spires to 45%"
 			elif s.ring_drive(game.region):
 				drive = "Outer ring"
 				action = "Turn the outer ring"

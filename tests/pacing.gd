@@ -204,6 +204,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					# Turn the collar, roof or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
+					if id==8 and s.spire_stage(region) and second_tool<0: second_tool = now-placed
 					if id==5 and s.order==2 and s.projects[1]==2 and pinion_used and second_tool<0: second_tool = now-placed
 					var rate := 2.0 if s.socket_drive(region) else 1.0
 					if region==4: rate = 3.0*s.dial_ratio(region)

@@ -54,7 +54,7 @@ func planned_dial(step: int, crossing: bool):
 	drag(line.origin,line.ports[0])
 	assert(s.order==5 and s.turn_rim(5,TAU*2)==9.5)
 	var price: int = s.tooling_price(5)
-	assert(price==(41400 if step==2 else 61100))
+	assert(price==(41400 if step==2 else 50000))
 	s.brass = price-1
 	game._process(0)
 	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
@@ -100,10 +100,32 @@ func planned_dial(step: int, crossing: bool):
 				await photo(folder,step*10+1)
 			s.cancel_order()
 			assert(s.stage(5,2) and s.turn_dial(1,5)==0)
+			if step==3:
+				assert(s.spire_stage(5) and s.tooling_price(5)==70000)
+				s.brass = 69999
+				game._process(0)
+				assert(not game.dial_ready() and s.turn_dial(1,5)==0)
+				s.brass = 70000
+				game._process(0)
+				assert(game.dial_ready() and game.on_dial_handle(mark()))
+				await photo(folder,32)
+				var before: float = s.shafts[4]
+				var stop: Vector2 = game.dial_mark(s.dial_remaining(5)/5)
+				button(mark(),true)
+				for tick in 20:
+					game._process(1.0/60)
+					move(game.dial_mark(0.04))
+					game._process(0)
+					if not game.turning_dial: break
+				button(mark(),false)
+				assert(not game.dial_ready() and s.order==5 and s.brass>=70000)
+				assert(is_equal_approx(s.progress(8),s.SPIRE_STOP))
+				assert(is_equal_approx(s.shafts[4]-before,3.8) and stop.distance_to(mark())<0.01)
+				await photo(folder,33)
 			s.brass = s.order_price()
 			game._process(0.01)
-			assert(s.couplings[4]==2 and game.dial_ready())
-			assert(absf(s.progress(8)-s.ZODIAC_SEAT)<0.002)
+			assert(s.couplings[4]==2 and game.dial_ready()==(step==2))
+			assert(absf(s.progress(8)-(s.SPIRE_STOP if step==3 else s.ZODIAC_SEAT))<0.002)
 			break
 	assert(s.jobs.has(8))
 	game.free()
