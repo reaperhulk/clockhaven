@@ -2352,12 +2352,14 @@ func _process(delta):
 		var shown := north.visible and north.dormant!=null and north.dormant.visible
 		north.visible = reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
 		if north.visible:
-			if north.sites.is_empty(): north.build(island)
+			if not north.dormant: north.build(island)
 			north.dormant.visible = reveal>0
 			if reveal>0:
 				north.dormant.focus_lifts(region,delta if shown else north.dormant.CUTAWAY_TIME)
 				north.dormant.set_reveal(reveal)
 			north.sync(state)
+		elif not north.dormant and not benchmarking and DisplayServer.get_name()!="headless":
+			north.prepare_step(island)
 	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:
 		north.before = -1

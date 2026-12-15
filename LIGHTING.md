@@ -43,3 +43,9 @@ Linux headless, Godot 4.6.3, five interleaved runs per mode with the burnished p
 The shipping choice is individual loading. It removed all 110 generator calls on this route. The 180-update results are close enough that a steady frame rate improvement is unproven. The app package still needs to load non-wheel assemblies and create scene nodes.
 
 The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application alternates between generated wheels and individual meshes in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.
+
+## First wide zoom
+
+When the game starts close to the bench, Godot requests the frozen skyline on a worker. The main thread prepares the hidden northern mechanisms one piece per frame. Opening the map early finishes the remaining work synchronously, so a player never sees partially registered gears. This brings forward the memory cost of the northern scene. An immediate map jump can still incur the full setup cost.
+
+Run `godot --headless -s tests/skyline_load.gd` after baking. It reports peak time spent on a preparation step and measures map entry before, during and after preparation. It verifies all 50 hub and idler transforms against a direct jump. The normal asset comparison disables preparation to keep the cost of building the districts in the same measurement across runs.

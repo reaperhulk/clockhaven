@@ -66,7 +66,39 @@ func wheel(parent, p, teeth: int, color: Color) -> Node3D:
 	joint.add_child(m)
 	return joint
 
-func build(c, baking := false):
+const Frozen = preload("res://dormant.gd")
+var pending := {}
+var loading := false
+var missing_cache := false
+var skyline: PackedScene
+
+# Only the packed mesh data loads on a worker. Scene nodes, joint
+# registration and material sharing stay on the main thread.
+func prepare_step(c):
+	if dormant or visible or missing_cache: return
+	if not source and not loading:
+		if not ResourceLoader.exists(Frozen.CACHE):
+			missing_cache = true
+			return
+		loading = ResourceLoader.load_threaded_request(Frozen.CACHE,"PackedScene")==OK
+		if loading: return
+	if loading:
+		if ResourceLoader.load_threaded_get_status(Frozen.CACHE)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+		collect_skyline()
+	if not source: begin_drive(c)
+	elif sites.size()<N.NAMES.size(): advance_site()
+	else: build(c)
+
+func collect_skyline():
+	skyline = ResourceLoader.load_threaded_get(Frozen.CACHE)
+	loading = false
+
+func _exit_tree():
+	if loading:
+		ResourceLoader.load_threaded_get(Frozen.CACHE)
+		loading = false
+
+func begin_drive(c):
 	city = c
 	trace_finish.shader = preload("res://route.gdshader")
 	source = wheel(self,N.SOURCE,32,c.BRASS)
@@ -74,12 +106,34 @@ func build(c, baking := false):
 	axle.ring(0,0.2,0.77,1.54,c.COPPER,16)
 	axle.ring(0.2,0.36,0.36,0.16,c.BRASS,16,Metal.SHAFT)
 	axle.attach(source,c.metal)
-	for i in N.NAMES.size():
-		make_site(i)
+
+# Keep an incomplete site private. A map jump drains the same steps
+# synchronously before exposing the northern train to sync().
+func advance_site():
+	var i := sites.size()
+	if pending.is_empty():
+		pending = foundation(i)
+	elif pending.tram and not pending.tram.root:
+		pending.tram.build(city,pending.base,i)
+	elif pending.works and not pending.works.root:
+		pending.works.build(self,pending.base,i)
+	else:
+		finish_site(i,pending)
+		sites.append(pending)
 		previous_build.append(-1.0)
-	const Frozen = preload("res://dormant.gd")
-	if not baking and ResourceLoader.exists(Frozen.CACHE):
-		dormant = load(Frozen.CACHE).instantiate()
+		pending = {}
+
+# A direct jump to the map can interrupt preparation at any point.
+func build(c, baking := false):
+	if dormant: return
+	if loading: collect_skyline()
+	if not source: begin_drive(c)
+	while sites.size()<N.NAMES.size(): advance_site()
+	if not skyline and not baking and ResourceLoader.exists(Frozen.CACHE):
+		skyline = load(Frozen.CACHE)
+	if skyline:
+		dormant = skyline.instantiate()
+		skyline = null
 		# Keep the frozen and powered bridge geometry in sync.
 		if dormant.get_meta("geometry_version",0)!=Frozen.CACHE_VERSION:
 			dormant.free()
@@ -151,17 +205,18 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 				brace.rotation.x = end*0.57
 	Batch.bake_upright(rail,city.metal)
 
-func make_site(i: int):
+const ENAMEL = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"]
+
+func foundation(i: int) -> Dictionary:
 	var base = city.group(self,N.center(i))
 	var line := N.center(N.PARENT[i])-N.center(i)
 	var unit := line.normalized()
-	var tone: String = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"][i]
+	var tone: String = ENAMEL[i]
 	var bed = city.group(base,Vector3.ZERO)
 	# Only the shaft bearing is round. The masonry continues into the street.
 	var tram: Tram
 	if i in Tram.ROUTES:
 		tram = Tram.new()
-		tram.build(city,base,i)
 		city.drum(bed,-UP*0.794,0.24,0.804,"18344a",-1,16)
 	else:
 		city.drum(bed,-UP*0.773,1.83,0.836,"18344a",1.8,16)
@@ -178,10 +233,13 @@ func make_site(i: int):
 		chain.append(pin)
 	var hub := wheel(base,Vector3.ZERO,32,city.BRASS)
 	var tower = city.group(base,Vector3.ZERO)
-	var works: Works
-	if i>0:
-		works = Works.new()
-		works.build(self,base,i)
+	return {"tram":tram,"works":Works.new() if i>0 else null,"phase":0.0,"base":base,
+		"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower}
+
+func finish_site(i: int, site: Dictionary):
+	var tower: Node3D = site.tower
+	var base: Node3D = site.base
+	var tone: String = ENAMEL[i]
 	# A keyed lantern surrounds the moving shaft. An open cage
 	# leaves the toothed rim visible and the inspection ports open.
 	var height: float = [3.16,2.76,3.78,4.71,4.94,3.55,3.34,2.43,2.46,6.74][i]
@@ -252,7 +310,7 @@ func make_site(i: int):
 			ring.rotation = Vector3(PI/2,j*PI/3,0)
 	crown.attach(beacon,city.metal)
 	Batch.bake_upright(beacon,city.metal)
-	sites.append({"weight":weight,"height":height,"tram":tram,"works":works,"phase":0.0,"base":base,"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower,"spindle":spindle,"beacon":beacon})
+	site.merge({"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
 
 func sync(s):
 	dormant.sync(s,city.districts)
@@ -389,7 +447,7 @@ func enter(game, close := false):
 	game.region = 0
 	game.yaw = wrapf(game.yaw,-PI,PI)
 	show()
-	if sites.is_empty(): build(game.island)
+	if not dormant: build(game.island)
 	dormant.set_reveal(initial)
 	dormant.show()
 	selected = N.resume_site(game.state) if close else available(game.state)
