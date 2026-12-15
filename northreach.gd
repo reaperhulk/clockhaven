@@ -27,10 +27,13 @@ const UPPER := 2.29
 var collar: MeshInstance3D
 
 const FACETS := 24
+# Flat-on-flat contact made the slide and rail compete for the same
+# depth samples. Allow running clearance on every guide face.
+const SLIDE_GAP := 0.003
 
 func cast_collar(rail: float) -> ArrayMesh:
 	var band := Metal.new(true)
-	var bore := rail/cos(PI/FACETS)
+	var bore := (rail+SLIDE_GAP)/cos(PI/FACETS)
 	var rim := rail+0.205
 	var gold: Color = city.BRASS
 	band.shell([
@@ -42,7 +45,7 @@ func cast_collar(rail: float) -> ArrayMesh:
 	return band.bake()
 
 func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
-	var mesh := Library.lookup("part_collar_%d"%roundi(rail*1000),cast_collar.bind(rail))
+	var mesh := Library.lookup("part_collar_%d"%roundi((rail+SLIDE_GAP)*1000),cast_collar.bind(rail))
 	var ring: MeshInstance3D = city.mount_casting(tower,mesh)
 	ring.rotation.y = PI/FACETS
 	ring.position.y = LOWER

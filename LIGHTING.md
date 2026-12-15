@@ -32,6 +32,22 @@ The headless test rotates run order in fresh processes. Open measures scene inst
 
 The ordinary bake writes individual ArrayMesh resources. The optional packed comparison library is `wheel_cache/wheels.res`. Keep comparison builds out of release exports. After changing a casting generator, rebake the assets. A new profile with no matching asset falls back to procedural construction. The raw full-geometry reference in the casting tests always bypasses the cache.
 
+## Finding overlapping faces
+
+The collar gallery freezes the mechanism, shows the optional lifts and samples nine slides at three heights and camera angles. It also includes the distant Crown view where the Dawn Gate slide first showed a draw-order discrepancy. After baking, run both modes on the same renderer.
+
+```sh
+for mode in GENERATE INDIVIDUAL; do
+  CAPTURE_DIR="/tmp/lifts-$mode" godot --audio-driver Dummy -s tests/gallery.gd -- "$mode" --quick --collars
+done
+python3 tools/compare_gallery.py --exact /tmp/lifts-GENERATE /tmp/lifts-INDIVIDUAL
+godot --audio-driver Dummy -s tests/gallery.gd -- INDIVIDUAL --collars --probe=tower-Crown,1253,591
+```
+
+The probe takes a gallery name and zero-based pixel coordinates from the top left. It prints candidate hits in depth order with distance, resource, node path, surface, triangle index and mesh-local position. It tests visible MeshInstance3D nodes with triangle ArrayMeshes, including backfaces. It skips primitive meshes, MultiMeshes, shader deformation and the depth test. Use the results to locate suspect geometry.
+
+At 1280 × 800 on Mesa llvmpipe, the old rib and bore hits were 31.033892 and 31.033890 units from the ray origin. The new slide has 0.003 units of running clearance. The bore hit moved to 31.050182. Across these 28 poses, the two storage modes differed at 1,084 pixels in 0.13.156 and zero in 0.13.157. The Dawn Gate and counterweight tests measure the clearance from indexed render buffers along each guide.
+
 ## Northreach mint and tower assets in 0.13.156
 
 The bake now writes 29 more resources (243,029 bytes compressed). Four coin tables use separate cams because the number of strikes per revolution differs. The mint frames share two sizes. Each tower has its own shell and spindle. Nine travelling collars share three meshes. Every joint retains its own transform. The live cam sampler still uses the same triangle profile as the cast face. A loaded table skips mesh generation and still computes its follower heights.

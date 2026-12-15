@@ -23,6 +23,44 @@ func capture(title: String):
 	var image := root.get_texture().get_image()
 	assert(image.save_png(output.path_join(title+".png"))==OK)
 
+# The slides translate without rotating, so a single cross-section
+# checks the fit over the whole stroke. Measure the actual shell and
+# collar vertices in the local frame of each guide.
+func check_slide(site: Dictionary, band: MeshInstance3D, rails: int):
+	assert(band.get_parent()==site.tower)
+	var shell: MeshInstance3D = site.tower.get_child(0)
+	var bounds := band.get_aabb()
+	var low: float = map.LOWER+bounds.position.y
+	var high: float = (map.UPPER if band==map.collar else site.height-0.87)+bounds.end.y
+	# The ribs extend past the stops into the end caps. Include every
+	# triangle crossing the swept volume even if both ends lie outside.
+	var arrays := shell.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var faces: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var cage := PackedVector3Array()
+	for k in range(0,faces.size(),3):
+		var a := shell.transform*vertices[faces[k]]
+		var b := shell.transform*vertices[faces[k+1]]
+		var c := shell.transform*vertices[faces[k+2]]
+		if maxf(a.y,maxf(b.y,c.y))<low or minf(a.y,minf(b.y,c.y))>high: continue
+		cage.append_array(PackedVector3Array([a,b,c]))
+	var slide = band.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for j in rails:
+		var angle := TAU*j/rails
+		var reach := 0.0
+		for v in cage:
+			reach = maxf(reach,v.rotated(Vector3.UP,-angle).z)
+		var bore := INF
+		var half_width := 0.0
+		for vertex in slide:
+			var v: Vector3 = (band.basis*vertex).rotated(Vector3.UP,-angle)
+			if absf(atan2(v.x,v.z))>PI/24+0.0001: continue
+			if v.z<bore:
+				bore = v.z
+				half_width = absf(v.x)
+		assert(half_width>0.0335)
+		assert(absf(bore-reach-0.003)<0.00001,"Rail %d clearance %f"%[j,bore-reach])
+
 func check_meshes():
 	var s = game.state
 	for i in map.sites.size():

@@ -55,17 +55,7 @@ func check_collar():
 	var box := band.get_aabb()
 	# The lower casting ends at 0.93. The upper starts at 2.47.
 	assert(map.LOWER+box.position.y>0.93 and map.UPPER+box.end.y<2.47)
-	# Each rib ends at radius 1.095. Its entire 0.067-wide tip
-	# must fit against the flat face of the bore, even at the corners.
-	var bore := INF
-	var half_face := 0.0
-	for vertex in band.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		var p: Vector3 = band.basis*vertex
-		var v := Vector2(p.z,p.x).rotated(-snappedf(atan2(p.x,p.z),TAU/12))
-		if v.x<bore:
-			bore = v.x
-			half_face = absf(v.y)
-	assert(absf(bore-1.095)<0.00001 and half_face>0.0335)
+	check_slide(map.sites[0],band,12)
 
 func run():
 	open_gate()

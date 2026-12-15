@@ -129,16 +129,7 @@ func run():
 		var bounds := ring.get_aabb()
 		assert(map.LOWER+bounds.position.y>0.93)
 		assert(site.height-0.87+bounds.end.y<site.height-0.69)
-		# Each of the eight or twelve ribs meets a flat of the bore.
-		var rail := (0.87 if i in [7,8] else (1.22 if i==9 else 1.05))+0.045
-		var nearest := INF
-		for vertex in ring.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			var v: Vector3 = ring.basis*vertex
-			var ray := snappedf(atan2(v.x,v.z),TAU/24)
-			var face := Vector2(v.z,v.x).rotated(-ray)
-			nearest = minf(nearest,face.x)
-			if absf(face.x-rail)<1e-5: assert(absf(face.y)>0.0335)
-		assert(absf(nearest-rail)<1e-5)
+		check_slide(site,ring,8 if i%2 else 12)
 		assert(not ring.visible)
 	var price := N.price(s,1)+N.weight_cost(1)
 	var pin: Vector2 = map.grip_point(game,1)
