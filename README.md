@@ -260,7 +260,7 @@ For the six-second Brassworks handoff, use a fresh capture directory, replace `-
 
 Run `godot --audio-driver Dummy --script tests/roof_motion.gd` on a display to measure the copper driver, gold follower and the gold part of the lift bar during a slow stroke, a fast stroke, release and a shift. For a three-second recording, add `-- --record` and set `CAPTURE_DIR` to an empty directory. Encode the 90 frames at 30 fps.
 
-Run `godot --headless -s tests/roof_wait.gd` to play through the first upgrade on earned brass, follow the recommended action and check both payment and completion within one frame. Set `ROOF_VIEW_FILM` to a fresh directory and replace `--headless` with `--audio-driver Dummy --fixed-fps 24` to record the test.
+Run `godot --headless -s tests/roof_wait.gd` to play through the first upgrade on earned brass, follow the recommended action and check payment and completion within one frame, then return to the drive and fit the Brassworks. Set `ROOF_VIEW_FILM` to a fresh directory and replace `--headless` with `--audio-driver Dummy --fixed-fps 24` to record the test.
 
 Run `godot --audio-driver Dummy -s tests/roof_view.gd` to exercise the focus button, grip, funding and return flight on both workshops. Set `ROOF_VIEW_FILM` to a fresh directory and add `--fixed-fps 24` to record both trips. The recording uses scripted brass to show the change to motor power during each visit.
 

@@ -1586,6 +1586,8 @@ func world():
 				help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
 				if district==3 and not s.complete(4): help = "Select either outer bridge to fit a gear pair"
 				break
+	if game.roof_focused and live<0 and s.planned_job()<0:
+		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
 		for i in 4:
