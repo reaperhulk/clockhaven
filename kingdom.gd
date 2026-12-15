@@ -1081,8 +1081,21 @@ func tower_quote(site: int, weighted: bool) -> StageQuote:
 	var quote := StageQuote.new()
 	if not North.can_balance(self,site): return quote
 	var trial = simulation_copy()
+	# A counterweight must be bought outright. Forecast waiting without
+	# placing an order, then use the resulting speed, phase and spring.
+	quote.ready = 0.0
+	if weighted:
+		var total := North.price(self,site)+North.weight_cost(site)
+		if brass<total:
+			var wait := StageQuote.new()
+			wait.funding_target = total
+			trial._integrate(28800.0,WATCH_FUNDING,wait)
+			quote.ready = wait.seconds
+			if not is_finite(wait.seconds): return quote
+			trial.brass = total
 	if not North.start(trial,site,weighted): return quote
 	trial._integrate(28800.0,WATCH_NORTH,quote)
+	quote.seconds += quote.ready
 	if is_finite(quote.seconds) and North.start(trial,site):
 		var beacon := StageQuote.new()
 		trial._integrate(28800.0,WATCH_NORTH,beacon)
@@ -1400,9 +1413,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 	var r := ratio(drive)
 	while seconds > 0:
 		if north_site>=0 and north_left==0: North.fund(self)
-		var price := float(order_price())
+		var price := float(order_price()) if planned_job()>=0 else INF
 		if watch==WATCH_FUNDING: price = minf(price,estimate.funding_target)
-		if planned_job()>=0 and brass >= price-1e-7:
+		if brass >= price-1e-7:
 			if watch==WATCH_FUNDING:
 				estimate.seconds = elapsed
 				return made
@@ -1440,7 +1453,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				limit = minf(limit,(north_left-stop)/gearing(couplings[4]))
 			elif north_left==0 and value>0:
 				limit = minf(limit,(North.price(self,north_site)-brass)/value)
-		if planned_job()>=0 and value>0: limit = minf(limit,(price-brass)/value)
+		if is_finite(price) and value>0: limit = minf(limit,(price-brass)/value)
 		# Like a lift, exhaustion is an angular stop on the same train.
 		# A stalled pawl can hold torque indefinitely without doing work.
 		var spring_limit := reserve*CHARGE_ANGLE*r if reserve>0 else INF

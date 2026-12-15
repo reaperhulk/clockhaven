@@ -875,6 +875,7 @@ func overlay(h):
 # most four times a second. Always read the wallet and gesture live.
 var quote_age := 0.0
 var quote_key := []
+var weight_wait := INF
 var lift_eta := Vector2(INF,INF)
 var light_eta := Vector2(INF,INF)
 var lift_shifts := [N.Shift.NONE,N.Shift.NONE]
@@ -909,6 +910,7 @@ func draw_lift_choice(h, i: int):
 	if quote_age<=0 or quote_key!=key:
 		for option in 2:
 			var quote = s.tower_quote(i,option==1)
+			if option: weight_wait = quote.ready
 			lift_eta[option] = quote.seconds
 			light_eta[option] = quote.finish
 			lift_shifts[option] = quote.north_shift
@@ -919,13 +921,24 @@ func draw_lift_choice(h, i: int):
 	var tip: String = N.NAMES[i]+"   •   Slide the pin to choose a lift"
 	if left or right:
 		var balance: float = s.brass-(total if left else base)
-		if balance<0:
+		if left and balance<0 and is_finite(weight_wait):
+			tip = "Hold left for %s more brass   •   Release when gold   •   Center to cancel"%h.amount(-balance)
+		elif balance<0:
 			tip = "Need %s more brass   •   Slide right for standard"%h.amount(-balance) if left else "Release to save up   •   %s brass short"%h.amount(-balance)
 		elif lift_shifts[int(left)]!=N.Shift.NONE:
 			var stop := "Lift stalls" if is_inf(lift_eta[int(left)]) else "Lens at 50%"
 			tip = "%s   •   %s   •   %s brass left   •   Center to cancel"%[stop,N.ACTIONS[lift_shifts[int(left)]],h.amount(balance)]
 		else:
 			tip = "Release to fit   •   %s brass left   •   Center to cancel"%h.amount(balance)
+	elif not paid and is_finite(weight_wait) and is_finite(light_eta.y):
+		var gain := light_eta.x-light_eta.y
+		if gain>0.5:
+			var effect := "avoid a stall" if is_inf(gain) else "light the beacon %s sooner"%h.duration_text(gain)
+			tip = "Wait %s, then slide left to %s"%[h.duration_text(maxf(0.1,weight_wait)),effect]
+		elif gain < -0.5:
+			tip = "Slide right now to light the beacon %s sooner"%h.duration_text(-gain)
+		else:
+			tip = "Similar beacon times   •   Slide right to keep the brass"
 	elif is_inf(lift_eta.x) and lift_shifts[0]!=N.Shift.NONE:
 		tip = "Standard lift   •   "+N.ACTIONS[lift_shifts[0]]
 		if paid and is_finite(lift_eta.y): tip += "   •   Or slide left"
@@ -958,6 +971,9 @@ func draw_lift_choice(h, i: int):
 			var light := light_eta.y if weighted else light_eta.x
 			var beacon: String = "Lit in "+h.duration_text(light) if is_finite(light) else "Beacon stalls"
 			line = "%.0f N·m   •   Lift in %s   •   %s"%[load,h.duration_text(seconds),beacon]
+		if weighted and not paid and is_finite(weight_wait):
+			var finish: String = "Lit in "+h.duration_text(light_eta.y) if is_finite(light_eta.y) else ("Lift stalls" if is_inf(seconds) else "Beacon stalls")
+			line = "%.0f N·m   •   Ready in %s   •   %s"%[load,h.duration_text(maxf(0.1,weight_wait)),finish]
 		if is_inf(seconds) and (not weighted or paid):
 			line = "Stall   •   Need more than %.0f N·m"%load
 		h.label(x,769,line,16,h.WHITE if pending else h.FAINT,false,345)

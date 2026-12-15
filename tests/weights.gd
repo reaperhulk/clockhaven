@@ -33,7 +33,7 @@ func check_forecasts(s):
 	for i in [1,3,5,7,9]:
 		for fast in [false,true]:
 			for slot in [1,2]:
-				for mode in ["steady","wind","auto","saving"]:
+				for mode in ["steady","wind","auto","saving","close"]:
 					var trial = s.simulation_copy()
 					trial.north.fill(3)
 					trial.north[i] = 1
@@ -41,16 +41,21 @@ func check_forecasts(s):
 					trial.shift(fast)
 					trial.governor = mode=="auto"
 					trial.brass = 0 if mode=="saving" else 1000000
-					if mode=="wind": trial.queue_wind()
+					if mode=="close": trial.brass = N.price(trial,i)+N.weight_cost(i)-100
+					if mode in ["wind","close"]: trial.queue_wind()
 					for weighted in [false,true]:
 						var original = trial.simulation_copy()
 						var quote = trial.tower_quote(i,weighted)
 						var eta: float = quote.seconds
 						for name in trial.SAVE_KEYS:
 							assert(trial.get(name)==original.get(name))
-						if weighted and mode=="saving":
-							assert(is_inf(eta))
-							continue
+						if weighted and mode in ["saving","close"]:
+							assert(not N.start(original,i,true))
+							assert(is_finite(quote.ready) and quote.ready>0)
+							original.advance(quote.ready-0.00001)
+							assert(not N.start(original,i,true))
+							original.advance(0.000011)
+							eta -= quote.ready
 						assert(N.start(original,i,weighted))
 						count += 1
 						if is_inf(eta):
@@ -67,6 +72,7 @@ func check_forecasts(s):
 						assert(elapsed>=eta-0.00001 and elapsed<=eta+1.0/24+0.00001)
 						worst = maxf(worst,absf(elapsed-eta))
 						var immediate = trial.simulation_copy()
+						if weighted: immediate.advance(quote.ready+0.000001)
 						assert(N.start(immediate,i,weighted))
 						immediate.advance(eta+1e-7)
 						var beacon = immediate.beacon_quote(i)
@@ -78,8 +84,8 @@ func check_forecasts(s):
 							recover(immediate,i,quote.north_shift)
 						else:
 							assert(quote.north_shift==N.Shift.NONE)
-							assert(absf(eta+beacon.seconds-quote.finish)<0.001)
-							immediate.advance(quote.finish-eta-0.001)
+							assert(absf(quote.seconds+beacon.seconds-quote.finish)<0.001)
+							immediate.advance(quote.finish-quote.seconds-0.001)
 							assert(immediate.north[i]==2)
 							immediate.advance(0.002)
 							assert(immediate.north[i]==3)
@@ -155,14 +161,26 @@ func run():
 		key(KEY_1)
 		s.brass = 0
 		await capture("short-choice")
-		assert(is_finite(map.lift_eta.x) and is_inf(map.lift_eta.y))
-		s.brass = price
+		assert(is_finite(map.lift_eta.x) and is_finite(map.lift_eta.y))
+		assert(map.weight_wait>0 and map.light_eta.y>map.light_eta.x)
+		s.brass = price-1000
+		map.quote_age = 0
+		await capture("near-choice")
+		assert(map.weight_wait>0 and map.light_eta.y<map.light_eta.x)
 	click(pin,true,false)
 	var event := InputEventMouseMotion.new()
 	event.button_mask = MOUSE_BUTTON_MASK_LEFT
 	event.position = end
 	game._input(event)
 	assert(map.weight_pull(game,1))
+	if output:
+		await capture("holding-short")
+		s.advance(map.weight_wait+0.000001)
+		assert(s.brass>=price and s.north_site==-1 and not N.balanced(s,1))
+		# Crossing the price must refresh the preview even within its cache interval.
+		await capture("holding-ready")
+		assert(map.weight_wait==0 and map.weight_pull(game,1))
+		s.brass = price
 	await capture("held")
 	click(end,false,false)
 	assert(s.brass==0 and N.balanced(s,1) and s.north_site==1)
