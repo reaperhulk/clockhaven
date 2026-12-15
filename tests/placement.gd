@@ -23,6 +23,44 @@ func rewards():
 	assert(widest<=475)
 	print("54 project rewards | widest title ",widest," px")
 
+# Play the opening in both orders. Compare the idle pins with settled
+# production after payment and construction, without another wind.
+func sunwheel_routes():
+	for first in [0,1]:
+		for fast in [false,true]:
+			var s := State.new()
+			for j in 6: assert(s.wind())
+			for j in 2:
+				if j==0: assert(s.buy(0))
+				else: assert(s.plan_workshop(0))
+				for tick in 600:
+					s.advance(0.05)
+					if s.levels[0]==j+1: break
+			assert(s.sunwheel_choice() and not s.region_open(1))
+			s.shift(fast)
+			var income := s.forecast(fast)
+			var torque := s.stall_torque()
+			var pin: String = game.hud.workshop_pin(s,first)
+			assert(pin.contains(str(s.cost(first))))
+			assert(pin.contains("N·m")==(first==0))
+			assert(s.plan_workshop(first) and not s.sunwheel_choice())
+			var seconds := 0.0
+			for tick in 1200:
+				s.advance(0.05)
+				seconds += 0.05
+				if s.jobs.is_empty() and s.planned_job()<0: break
+			assert(not s.region_open(1) and not s.sunwheel_choice())
+			assert(pin.contains("+%s/s"%game.hud.amount(s.forecast(fast)-income)))
+			assert(s.stall_torque()-torque==(s.MILL_TORQUE if first==0 else 0.0))
+			if s.brass>=s.cost(1-first): assert(s.buy(1-first))
+			else: assert(s.plan_workshop(1-first))
+			for tick in 1200:
+				s.advance(0.05)
+				seconds += 0.05
+				if s.region_open(1): break
+			assert(s.region_open(1))
+			print(pin," first | speed ",fast," | Sunwheel in %.2f s"%seconds)
+
 func run():
 	root.disable_3d = true
 	game = preload("res://main.tscn").instantiate()
@@ -30,6 +68,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	rewards()
+	sunwheel_routes()
 	var s = game.state
 	s.muted = true
 	s.levels = [4,3,3,0]

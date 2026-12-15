@@ -312,6 +312,13 @@ func nearest_edge(rect: Rect2, old: Rect2, goal: Vector2, tracking: bool, dt: fl
 							best = corner
 	return best
 
+func workshop_pin(s, i: int) -> String:
+	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
+	if i in [0,1] and s.sunwheel_choice():
+		title += "  ·  +%s/s" % amount(s.gain(i))
+		if i==0: title += "  ·  +%d N·m max" % s.MILL_TORQUE
+	return title
+
 func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO, radius := 0.0, outboard := false, lift := 0):
 	var p: Vector2 = game.screen_point(world)
 	var w := maxf(112,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+29)
@@ -1434,7 +1441,7 @@ func world():
 					else:
 						var occupied: bool = live>=0 or s.workshop_order>=0
 						var hover: bool = (occupied or s.region_open(5)) and s.levels[i]>0
-						pin(pos+Vector3.UP*h,"%s  ·  %d" % [s.NAMES[i],s.cost(i)],i,s.brass>=s.cost(i),
+						pin(pos+Vector3.UP*h,workshop_pin(s,i),i,s.brass>=s.cost(i),
 							game.screen_point(game.mount_point(i)),maxf(32,1500/game.zoom) if hover else 0.0,i==2 and s.levels[2]>0)
 			for i in range(1,6):
 				if s.region_open(i):
@@ -1470,6 +1477,8 @@ func world():
 	var help := "Turn clockwise to light the lamps   •   Space completes a click" if s.starting() else "Drag the drive gear onto a site   •   Fit early to plan"
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and game.island.starter_slack(s)>0.0001:
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
+	if s.sunwheel_choice() and not game.region:
+		help = "Drag to either first   •   X shifts to %s and updates income" % ("Torque" if s.drive else "Speed")
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the central gear onto the mill roof   •   Turn it while saving"
 	if game.region and s.complete(game.region):
@@ -1635,6 +1644,7 @@ func world():
 			help = "Move the gear into the gold ring"
 		else:
 			goal = "Choose a foundation"
+			if s.sunwheel_choice(): goal = "Gearmill for torque   •   Brassworks for income"
 			help = "Gold to build   •   Dashed to plan   •   Hold over a site for cost"
 	if game.region and not s.complete(game.region):
 		var k: int = game.region-1

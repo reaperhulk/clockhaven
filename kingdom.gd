@@ -666,9 +666,13 @@ func requirement(i: int) -> String:
 			if levels[2] < 3: return "Skyport Lv. 3"
 	return ""
 
+func sunwheel_choice() -> bool:
+	return levels[0]==2 and levels[1]==0 and jobs.is_empty() and planned_job()<0
+
 func next_goal() -> String:
 	if not levels[0]: return "Wind for your first Gearmill"
 	if levels[0] < 2: return "Upgrade the Gearmill to Lv. 2"
+	if sunwheel_choice(): return "Sunwheel needs Gearmill Lv. 3 and Brassworks"
 	if not levels[1]: return "Build the Brassworks"
 	if not region_open(1): return "Gearmill Lv. 3 opens Sunwheel"
 	if projects[0] < 3: return "Sunwheel  •  "+PROJECTS[0][projects[0]]
