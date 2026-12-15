@@ -433,6 +433,7 @@ Run `godot --headless -s tests/dawn_assist.gd` for assisted versus automatic acc
 Run `godot --audio-driver Dummy -s tests/north_color.gd` to measure the Forge’s change in color as the map hands each stage to the moving mechanism. The test also uncovers the Dawn Gate plate and samples all 36 projected marks at seven positions, including a half-built link. It checks for extra draw calls and triangles as the dial fills. Each Forge stage begins at a different drive angle. The test holds the shaft at engagement to isolate the material change. The northern input test also checks 120 gear and clutch starts against their resting poses. Set `FORGE_FILM=/tmp/forge` for a second pass with 0.25 seconds of motor travel per frame.
 
 Run `godot --audio-driver Dummy -s tests/lanes.gd` to compare the sky lanes at half and three-quarter extension with the finished pigments. Set `SKY_FILM=/tmp/lanes` to capture 97 frames from below the deck at equal shaft angles.
+Set `FERRY_FILM=/tmp/ferries` to capture a four-second tracking shot at 30 fps. The test follows both ferries through shifts into speed and back to torque, checking each step against the 18-tooth pinion driving the 144-tooth race.
 
 Run `godot --audio-driver Dummy -s tests/workshop_color.gd` to compare five half-built sections with the same geometry at full saturation. Set `CAPTURE_DIR` to an existing directory to save each midpoint.
 

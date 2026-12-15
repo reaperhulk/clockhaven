@@ -352,6 +352,18 @@ func check_lanes():
 	assert(not map.lane_finish)
 	for part in originals: assert(part.material_override==originals[part])
 	assert(not map.unfolding and map.sky_lanes.scale.is_equal_approx(Vector3.ONE))
+	# Sample the actual rail and spoke meshes under each mounting shoe.
+	for vessel in map.fleet:
+		var highest := -INF
+		for part in map.sky_lanes.get_children():
+			if not part is MeshInstance3D: continue
+			var local: Transform3D = vessel.transform.affine_inverse()*part.transform
+			for surface in part.mesh.get_surface_count():
+				for vertex in part.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+					var v: Vector3 = local*vertex
+					if absf(v.x)<=0.31 and absf(v.z)<=0.17:
+						highest = maxf(highest,v.y)
+		assert(absf(highest-bounds.position.y)<0.00001,str(highest))
 	for i in 361:
 		s.output_angle = origin+TAU*8*i/360.0
 		city.tick(0,s)

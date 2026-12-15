@@ -35,7 +35,8 @@ var unfolding := false
 var lane_finish: Finish
 const LANE_STROKE := PI
 const LANE_RADIUS := 8.36
-const RAIL_Y := -0.81
+# 0.23 units between the keel and the uppermost foundation ribs.
+const RAIL_Y := -0.158
 const RAIL_HEIGHT := 0.06
 const SHOE := 0.08
 const HULL_BASE := -0.045
@@ -460,7 +461,6 @@ func prepare():
 		casting_groups.clear()
 	branch = 0
 	sky_lanes = joint(city.distribution,UP*(city.KEEL_Y-RACE_Y))
-	crown()
 	lanes()
 	sky_lanes.hide()
 
@@ -1142,23 +1142,16 @@ func bridge(center: Vector3, base: Node3D):
 			city.box(leaf,Vector3(0,0.076,(j+0.5)*span/6),Vector3(0.69,0.085,span/8),city.BRONZE)
 		Batch.bake(leaf)
 
-func crown():
-	var cage = joint(sky_lanes,-UP*0.15)
-	for i in 16:
-		var a := TAU*(i+0.5)/16
-		var p: Vector3 = city.ring_point(a,4.21)
-		var root = city.group(cage,p)
-		root.rotation.y = a
-		city.drum(root,-UP*0.78,0.06,1.80,GOLD,-1,6)
-		city.drum(root,-UP*1.72,0.145,0.08,GOLD,0.06,6)
-		city.drum(root,-UP*1.985,0.006,0.45,AZURE,0.138,6)
-	city.drum(cage,-UP*0.62,2.83,1.54,SLATE,4.4,24)
-	city.drum(cage,-UP*1.43,2.92,0.11,GOLD,-1,24)
-	city.drum(cage,-UP*2.2,0.33,1.46,TEAL,2.84,24)
-	city.drum(cage,-UP*2.9,0.38,0.14,GOLD,-1,16)
-	city.drum(cage,-UP*3.26,0.01,0.64,AZURE,0.19,8)
-	Batch.bake_upright(cage)
-	glow(cage,-UP*3.23,3.1,AZURE)
+# A shallow turntable rides below the main race. Cast the bronze
+# outriggers and the two rail profiles with it in one rotating mesh.
+func turntable(band: Metal):
+	# The keel covers the top. Sweep a single stepped profile instead
+	# of stacking closed cylinders with hidden interior faces.
+	band.shell([[4.35,-0.196],[4.35,-0.14,city.COPPER],
+		[4.43,-0.14,city.BRASS],[4.43,-0.116,city.BRASS],
+		[4.39,-0.116,city.EDGE],[4.39,0,Color(SLATE)]],48)
+	for i in 8:
+		band.bar(TAU*i/8,4.374,4.408,0.15,-0.065,0.056,Color(AZURE))
 
 func glow(parent, p, size, color, offset := 0.58):
 	var mesh := QuadMesh.new()
@@ -1179,13 +1172,15 @@ func glow(parent, p, size, color, offset := 0.58):
 # their shoes flush with the upper face of the double brass rail.
 func lanes():
 	var band := Metal.new(true)
+	turntable(band)
 	for side in [-1,1]:
 		var r: float = LANE_RADIUS+side*0.11
 		band.ring(r-0.032,r+0.032,RAIL_Y,RAIL_HEIGHT,city.BRASS,160)
 	for i in 96:
 		var angle := TAU*i/96
 		if i%12==0:
-			band.bar(angle,3.43,LANE_RADIUS-0.142,0.128,RAIL_Y,0.048,city.COPPER)
+			band.bar(angle,4.32,LANE_RADIUS-0.14,0.128,RAIL_Y,0.048,city.COPPER)
+			band.bar(angle,4.438,LANE_RADIUS-0.20,0.046,RAIL_Y+0.033,0.018,city.BRASS)
 			band.bar(angle,LANE_RADIUS-0.078,LANE_RADIUS+0.078,0.128,RAIL_Y,0.048,city.COPPER)
 		else:
 			band.bar(angle,LANE_RADIUS-0.29,LANE_RADIUS-0.142,0.04,RAIL_Y,0.043,city.EDGE)
@@ -1196,15 +1191,40 @@ func lanes():
 		vessel.rotation.y = angle
 		fleet.append(vessel)
 		city.box(vessel,UP*(HULL_BASE-SHOE/2),Vector3(0.62,SHOE,0.34),SLATE)
-		city.drum(vessel,UP*0.11,0.28,0.31,RED,0.42,8).scale.x = 1.9
-		city.drum(vessel,UP*0.3,0.43,0.08,GOLD,-1,8).scale.x = 1.9
-		city.drum(vessel,UP*0.375,0.224,0.07,SLATE,-1,8)
-		city.drum(vessel,UP*0.555,0.159,0.29,LIGHT,-1,8)
-		for side in [-1,1]:
-			city.box(vessel,Vector3(side*0.164,0.555,0),Vector3(0.041,0.29,0.05),GOLD)
-		city.drum(vessel,UP*0.715,0.246,0.03,GOLD,-1,8)
-		city.drum(vessel,UP*0.865,0.3,0.27,TEAL,0,6)
-		city.drum(vessel,Vector3(-0.48,0.7675,0),0.057,0.855,GOLD,-1,6)
-		city.box(vessel,Vector3(-0.749,0.99,0),Vector3(0.44,0.22,0.055),RED)
+		lantern_ferry(vessel,i)
 		Batch.bake_upright(vessel)
-		glow(vessel,UP*0.65,1.82,"ff9f33")
+		glow(vessel,UP*0.57,1.32,"ff9f33")
+
+# Different enamels make it easy to follow one carrier through a turn.
+# All of the trim rides on the hull and bakes into its existing draw.
+func lantern_ferry(vessel, index: int):
+	var paint := RED if index==0 else TEAL
+	city.drum(vessel,UP*0.11,0.28,0.31,paint,0.42,12).scale.x = 1.9
+	city.drum(vessel,UP*0.3,0.43,0.08,GOLD,-1,12).scale.x = 1.9
+	city.drum(vessel,UP*0.35,0.397,0.02,SLATE,-1,12).scale.x = 1.9
+	# Brass stanchions support an oval handrail just inside the gunwale.
+	for j in 12:
+		var a := TAU*j/12
+		var b := TAU*(j+1)/12
+		var u: Vector3 = city.ring_point(a,0.362,0.46)*Vector3(1.9,1,1)
+		var v: Vector3 = city.ring_point(b,0.362,0.46)*Vector3(1.9,1,1)
+		city.box(vessel,u-UP*0.05,Vector3(0.025,0.12,0.025),GOLD)
+		var rail = city.box(vessel,(u+v)/2,Vector3(0.024,0.026,u.distance_to(v)+0.012),"f7c772")
+		rail.rotation.y = atan2(v.x-u.x,v.z-u.z)
+	city.drum(vessel,UP*0.395,0.235,0.07,GOLD,-1,12)
+	city.drum(vessel,UP*0.565,0.186,0.27,LIGHT,-1,8)
+	for j in 8:
+		var a := TAU*j/8
+		var frame = city.box(vessel,city.ring_point(a,0.186,0.565),Vector3(0.032,0.27,0.036),SLATE)
+		frame.rotation.y = a
+	city.drum(vessel,UP*0.72,0.263,0.04,GOLD,-1,12)
+	city.drum(vessel,UP*0.844,0.26,0.208,TEAL if index==0 else RED,0.064,12)
+	city.drum(vessel,UP*0.97,0.074,0.044,GOLD,-1,8)
+	city.drum(vessel,UP*1.037,0.041,0.09,GOLD,0,8)
+	for x in [-0.48,0.48]:
+		city.drum(vessel,Vector3(x,0.401,0),0.092,0.082,GOLD,-1,8)
+		city.drum(vessel,Vector3(x,0.455,0),0.073,0.026,paint,-1,8)
+	city.drum(vessel,Vector3(-0.48,0.83,0),0.035,0.724,GOLD,-1,8)
+	city.drum(vessel,Vector3(-0.48,1.21,0),0.052,0.036,GOLD,-1,8)
+	city.box(vessel,Vector3(-0.692,1.024,0),Vector3(0.37,0.198,0.038),paint)
+	city.box(vessel,Vector3(-0.60,1.024,0),Vector3(0.044,0.204,0.044),GOLD)

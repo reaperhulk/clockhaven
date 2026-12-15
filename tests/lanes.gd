@@ -38,5 +38,40 @@ func run():
 			var frame := root.get_texture().get_image()
 			assert(frame.save_jpg(film.path_join("%03d.jpg"%i),0.98)==OK)
 	assert(not map.unfolding and not map.lane_finish)
+	await check_ferries(map,s)
 	print("PASS: sky lanes restore color without extra draws")
 	quit()
+
+# Follow the actual race through two gear changes. The carrier must
+# advance with the output even while the flywheel is accelerating.
+func check_ferries(map, s):
+	var film := OS.get_environment("FERRY_FILM")
+	if film: assert(DirAccess.make_dir_recursive_absolute(film)==OK)
+	var worst := 0.0
+	var ratio: float = float(map.PINION_TEETH)/map.RACE_TEETH
+	s.output_angle = (TAU-0.68)/ratio
+	game.stop_flight()
+	game._process(0)
+	for i in 120:
+		if i==38: s.shift(true)
+		if i==77: s.shift(false)
+		var prior: float = s.output_angle
+		var start: Vector3 = map.fleet[0].global_position.slide(Vector3.UP)
+		game._process(1.0/30)
+		var position: Vector3 = map.fleet[0].global_position.slide(Vector3.UP)
+		var mate: Vector3 = map.fleet[1].global_position.slide(Vector3.UP)
+		var travel: float = (s.output_angle-prior)*ratio
+		assert(travel>0 and (position+mate).length()<0.00001)
+		worst = maxf(worst,absf(start.signed_angle_to(position,Vector3.UP)-travel))
+		if film:
+			var t := smoothstep(0,119,i)
+			game.focus = position+Vector3.DOWN*1.66
+			game.pitch = lerpf(0.78,1.04,t)
+			game.yaw = atan2(position.x,position.z)+lerpf(0.47,-0.33,t)
+			game.zoom = lerpf(3.4,5.3,t)
+			game.update_camera()
+			await RenderingServer.frame_post_draw
+			var frame := root.get_texture().get_image()
+			assert(frame.save_jpg(film.path_join("%03d.jpg"%i),0.99)==OK)
+	print("Ferries | peak step error ",worst," rad")
+	assert(worst<0.000002)

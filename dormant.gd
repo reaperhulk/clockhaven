@@ -1,5 +1,5 @@
 extends Node3D
-const CACHE_VERSION := 2
+const CACHE_VERSION := 3
 const CACHE := "res://frozen.scn"
 const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")

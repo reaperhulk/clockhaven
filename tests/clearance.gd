@@ -1033,6 +1033,7 @@ func run():
 	var windlass := sunwheel.find_child("Windlass",true,false) as Node3D
 	var pin_gap := probe(sunwheel,takeoff,0.43,windlass)
 	assert(pin_gap>RADIAL_MARGIN and is_finite(pin_gap))
+	check_sky_gallery(game)
 	check_forks(game.island)
 	check_stacks(game.island)
 	var mill: Node3D = game.island.sites[0]
@@ -1079,6 +1080,45 @@ func run():
 			assert(is_finite(margin) and margin>0.03)
 	print("PASS: bridge shafts, hand rims, windmill sails and tidal paddles clear their surroundings")
 	quit()
+
+# Find the underside of the carrier, including the shoes. Both the
+# radius and depth grow monotonically, so the final lower cylinder
+# includes every intermediate position, independent of phase.
+func check_sky_gallery(game):
+	var map = game.island.districts
+	var lanes: Node3D = map.sky_lanes
+	assert(lanes.is_visible_in_tree() and lanes.scale.is_equal_approx(Vector3.ONE))
+	var floor_y := INF
+	var outer := 0.0
+	var roof_y := -INF
+	for part in lanes.find_children("*","MeshInstance3D",true,false):
+		if part.mesh is QuadMesh: continue
+		for p in part.global_transform*part.mesh.get_faces():
+			outer = maxf(outer,p.slide(Vector3.UP).length())
+			floor_y = minf(floor_y,p.y)
+			roof_y = maxf(roof_y,p.y)
+	assert(outer>map.LANE_RADIUS+0.4 and floor_y<game.island.KEEL_Y)
+	var nearest := INF
+	for ward in game.streets.get_children():
+		for part in ward.get_children():
+			var faces: PackedVector3Array = part.global_transform*part.mesh.get_faces()
+			for i in range(0,faces.size(),3):
+				var poly := cut(faces.slice(i,i+3),floor_y-0.02,false)
+				if not poly.is_empty(): nearest = minf(nearest,bounds(poly).x)
+	print("Gallery | floor ",floor_y," | hull radius ",outer," | nearest street ",nearest)
+	assert(nearest>outer+0.03 and is_finite(nearest))
+	# Masts extend only after the shoes have passed outside the
+	# main deck. Check the bridges, gearboxes and outlying plinths.
+	var band := Vector2(floor_y-0.02,roof_y+0.02)
+	var sweep := Vector2(6.3,outer+0.03)
+	for root_node in [map,game.island.deck]:
+		var parts := []
+		for item in root_node.find_children("*","MeshInstance3D",true,false):
+			if lanes.is_ancestor_of(item) or not item.is_visible_in_tree() or item.mesh is QuadMesh: continue
+			var box: AABB = item.global_transform*item.get_aabb()
+			if box.position.y>band.y or box.end.y<band.x: continue
+			parts.append([item.global_transform*item.mesh.get_faces(),box])
+		assert(not intersects_landing(parts,Transform3D.IDENTITY,band,sweep),"Sky lane obstruction in "+str(root_node.get_path()))
 
 # Sweep the actual dock castings against the fixed foundation and lift
 # hardware. The mating pair is covered separately by the involute tests.
