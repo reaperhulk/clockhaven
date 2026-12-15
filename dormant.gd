@@ -93,7 +93,8 @@ func build(map):
 	var docks = replica.districts
 	for i in range(1,6):
 		var label := "bridge%d"%i
-		for part in [docks.docks[i],docks.lines[i],docks.lines[i].base,docks.pinions[i],docks.hinges[2*i-2],docks.hinges[2*i-1]]:
+		sources[docks.docks[i]] = "dock%d"%i
+		for part in [docks.lines[i],docks.lines[i].base,docks.pinions[i],docks.hinges[2*i-2],docks.hinges[2*i-1]]:
 			sources[part] = label
 		for j in docks.lifts[i].size():
 			sources[docks.lifts[i][j][0]] = "lift%d-%d"%[i,j]
@@ -181,6 +182,7 @@ func tint(s, ward: int, docks):
 	var keys := []
 	if ward==0: keys = ["site1","site2","site3"]
 	elif ward<6:
+		keys.append("dock%d"%ward)
 		for j in s.PROJECTS[ward-1].size(): keys.append("lift%d-%d"%[ward,j])
 	else: keys = ["tower%d"%(ward-6),"beacon%d"%(ward-6)]
 	for key in keys:
@@ -200,10 +202,15 @@ func sync(s, docks = null):
 		lanes = (s.output_angle-docks.lane_origin)/RELEASE
 	preview("site3",lanes)
 	for i in range(1,6):
-		var bridge := 1.0 if s.region_open(i) else 0.0
+		var cam: float = District.DOCK_SEATED if s.region_open(i) else 0.0
 		if docks and docks.deploying.has(i):
-			bridge = District.CAM_RATIO*(s.output_angle-docks.deploying[i])/RELEASE
-		preview("bridge%d"%i,bridge)
+			cam = District.CAM_RATIO*(s.output_angle-docks.deploying[i])
+		preview("bridge%d"%i,cam/RELEASE)
+		# Keep the sleeping skyline supported until the live platform
+		# rises beneath it. Older local bakes have a single bridge mesh.
+		var dock := "dock%d"%i
+		if groups.has(dock):
+			preview(dock,inverse_lerp(District.DOCK_RISE,District.DOCK_SEATED,cam))
 		var live: int = s.projects[i-1]
 		var release := release_fraction(s,i+3) if live<s.PROJECTS[i-1].size() else 1.0
 		for j in s.PROJECTS[i-1].size():

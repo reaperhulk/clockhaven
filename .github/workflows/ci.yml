@@ -183,6 +183,7 @@ jobs:
       - name: Northreach, camera and navigation
         if: matrix.suite == 'map'
         run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/dock-saves" python3 tools/check_godot.py --expect "PASS: Starwatch platform" godot --headless --script tests/dock_handoff.gd
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/north-saves" python3 tools/check_godot.py --expect "PASS: Northreach" godot --headless --script tests/north.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar drive" godot --audio-driver Dummy --script tests/north_input.gd
           XDG_DATA_HOME="$RUNNER_TEMP/weights-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: brass counterweights" godot --audio-driver Dummy --script tests/weights.gd

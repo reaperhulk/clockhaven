@@ -242,7 +242,8 @@ func check_deployment_previews():
 		docks.refresh(s,true)
 		var origin: float = s.output_angle
 		var ratio: float = 1.0 if id==2 else docks.CAM_RATIO
-		for fraction in [0.0,0.5,0.5,1.1,3.0]:
+		var halfway: float = (docks.DOCK_RISE+docks.DOCK_SEATED)/PI
+		for fraction in [0.0,0.5,0.5,1.1,halfway,halfway,3.0]:
 			s.output_angle = origin+fraction*PI/2/ratio
 			replica.tick(0,s)
 			frozen.sync(s,docks)
@@ -252,6 +253,12 @@ func check_deployment_previews():
 					var region := int(key.trim_prefix("bridge"))
 					var turn := minf(1.0,fraction*PI/2/docks.DOCK_SEATED)/3.0
 					assert(is_equal_approx(game.streets.progress[region],turn))
+					var dock := "dock%d"%region
+					assert(frozen.groups[dock].visible==(fraction<3.0))
+					if fraction==halfway:
+						assert(is_equal_approx(docks.docks[region].scale.x,0.5))
+						assert(is_equal_approx(frozen.fades[dock].get_shader_parameter("opacity"),0.5))
+					else: assert(not frozen.fades.has(dock))
 					var top = frozen.groups["lift%d-1"%region]
 					assert(is_equal_approx(top.get_instance_shader_parameter("warmth"),smoothstep(0,1,turn)))
 				assert(frozen.groups[key].visible==(fraction<1))
@@ -291,7 +298,7 @@ func check_kingdom():
 		var id := region+3
 		assert(s.stage(region,1))
 		check_ward(s,region,0.0)
-		assert(not layers["bridge%d"%region].visible)
+		assert(not layers["bridge%d"%region].visible and not layers["dock%d"%region].visible)
 		assert(s.turn_rim(region,s.hand_stop(region)*0.5)>0)
 		check_ward(s,region,0.125)
 		s.cancel_order()

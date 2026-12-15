@@ -61,6 +61,7 @@ const PINION_TEETH := State.Train.PINION_TEETH
 const HUB_DISTANCE := 6.04
 const APRON := 0.87
 const CAM_RATIO := 0.5
+const DOCK_RISE := 2.12
 const DOCK_SEATED := 3.22
 const PITCH := HUB_DISTANCE/(RACE_TEETH+PINION_TEETH)
 var pinions := {}
@@ -174,7 +175,7 @@ func extend(region: int, travel_angle: float):
 	leaves[1].position = ends[0].lerp(ends[1],u)
 	line.extend(travel_angle)
 	var dock = docks[region]
-	var rise := smoothstep(2.12,DOCK_SEATED,travel_angle)
+	var rise := smoothstep(DOCK_RISE,DOCK_SEATED,travel_angle)
 	dock.visible = rise>0
 	dock.scale = Vector3.ONE*maxf(0.001,rise)
 	dock.position = line.cradle.lerp(location(region),rise)
