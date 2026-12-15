@@ -62,9 +62,16 @@ func has_follower(id: int) -> bool:
 func follower_ratio(id: int) -> float:
 	return absf(trains[0][0].steps[Train.JACK]) if id==2 else FOLLOWER_RATIO
 
+# Gold followers require a whole brass piece. The first bearing
+# collars and the Bell ring unlock at exactly half the price.
+func workshop_grip_price(id: int) -> int:
+	if has_follower(id): return ceili(cost(id)*0.5)
+	if id==3 or (id in [1,2] and not levels[id]): return cost(id)/2
+	return 0
+
 func follower_ready() -> bool:
 	var id := workshop_order
-	return has_follower(id) and brass>=ceili(cost(id)*0.5) and seated[id]>=seat_limit(id) and follower_remaining()>1e-8
+	return has_follower(id) and brass>=workshop_grip_price(id) and seated[id]>=seat_limit(id) and follower_remaining()>1e-8
 
 func follower_remaining() -> float:
 	var id := workshop_order
@@ -78,7 +85,7 @@ func turn_follower(radians: float) -> float:
 # After the feed reaches the socket lip a locking ring drives the same
 # spindle down into its well. The second grip costs no extra brass.
 func bearing_ready(id: int) -> bool:
-	if id not in [1,2] or workshop_order!=id or levels[id] or brass<cost(id)*0.5: return false
+	if id not in [1,2] or workshop_order!=id or levels[id] or brass<workshop_grip_price(id): return false
 	return seated[id]>=seat_limit(id) and seated[id]<WORK[id][0]*work_factor()*BEARING_STOP-1e-8
 
 func turn_bearing(id: int, radians: float) -> float:
@@ -743,7 +750,7 @@ func bell_angle() -> float:
 	return jobs[3].angle if jobs.has(3) else WORK[3][0]*work_factor()
 
 func bell_ring_ready() -> bool:
-	if not jobs.has(3) and (workshop_order!=3 or brass<cost(3)*0.5): return false
+	if not jobs.has(3) and (workshop_order!=3 or brass<workshop_grip_price(3)): return false
 	var fraction := bell_work()/bell_angle()
 	return fraction>=SEAT_LIMIT-1e-8 and fraction<FRAME_START-1e-8
 
@@ -1016,6 +1023,7 @@ func lift_rpm(id: int) -> float:
 	return speed*ratio(drive)*local_ratio(id)*60/TAU
 
 class StageQuote:
+	var funding_target := INF
 	var start_torque := 0.0
 	var finish := INF
 	var change_finish := INF
@@ -1052,11 +1060,12 @@ func tower_seconds(site: int, weighted: bool) -> float:
 
 # Stop at the exact payment angle, including queued winds.
 const WATCH_FUNDING := -2
-func funding_seconds(fast: bool) -> float:
+func funding_seconds(fast: bool, target := INF) -> float:
 	if planned_job()<0: return INF
 	var trial = simulation_copy()
 	trial.shift(fast)
 	var estimate := StageQuote.new()
+	estimate.funding_target = target
 	trial._integrate(28800.0,WATCH_FUNDING,estimate)
 	return estimate.seconds
 
@@ -1305,7 +1314,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 	var r := ratio(drive)
 	while seconds > 0:
 		if north_site>=0 and north_left==0: North.fund(self)
-		if planned_job()>=0 and brass >= order_price()-1e-7:
+		var price := float(order_price())
+		if watch==WATCH_FUNDING: price = minf(price,estimate.funding_target)
+		if planned_job()>=0 and brass >= price-1e-7:
 			if watch==WATCH_FUNDING:
 				estimate.seconds = elapsed
 				return made
@@ -1343,7 +1354,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				limit = minf(limit,(north_left-stop)/gearing(couplings[4]))
 			elif north_left==0 and value>0:
 				limit = minf(limit,(North.price(self,north_site)-brass)/value)
-		if planned_job()>=0 and value>0: limit = minf(limit,(order_price()-brass)/value)
+		if planned_job()>=0 and value>0: limit = minf(limit,(price-brass)/value)
 		# Like a lift, exhaustion is an angular stop on the same train.
 		# A stalled pawl can hold torque indefinitely without doing work.
 		var spring_limit := reserve*CHARGE_ANGLE*r if reserve>0 else INF

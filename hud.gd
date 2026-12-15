@@ -30,6 +30,8 @@ var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
 var workshop_charge := 0.0
+var grip_wait := INF
+var best_workshop_action := 0
 var quote_age := INF
 var quote_key := []
 var quote := Vector2.ZERO
@@ -1252,6 +1254,41 @@ func roof_button():
 		workshop_area = workshop_area.merge(area) if workshop_area.has_area() else area
 		break
 
+func update_workshop_times(s, id: int):
+	var planned: bool = s.workshop_order==id
+	var target: int = s.workshop_grip_price(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
+	var key := [id,planned,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
+		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
+	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
+		workshop_rows = s.workshop_times(id)
+		grip_wait = s.funding_seconds(s.drive,float(target)) if s.brass<target else INF
+		workshop_key = key
+		workshop_age = 0
+		var best := 0
+		for j in [1,2]:
+			if workshop_rows[j].y>=0 and workshop_rows[j].y<workshop_rows[best].y: best = j
+		best_workshop_action = best if best and workshop_rows[0].y-workshop_rows[best].y>=0.15 else 0
+	workshop_charge = s.reserve
+
+# The next available grip and the fastest finish are different events.
+# Keep the countdown visible when a pin obscures the comparison table.
+func workshop_wait(s, id: int) -> String:
+	update_workshop_times(s,id)
+	var target: int = s.workshop_grip_price(id)
+	var waiting: bool = s.brass<target
+	var part := ("Gold wheel" if s.has_follower(id) else "Outer ring") if waiting else "Power"
+	var eta: float = grip_wait if waiting else workshop_rows[0].x
+	var next := part+" in "+duration_text(maxf(0.1,eta)) if is_finite(eta) else "Drive stalled"
+	var best := best_workshop_action
+	if best:
+		var action := "Space to wind" if best==1 else ("X for Torque" if s.drive else "X for Speed")
+		var gain := workshop_rows[0].y-workshop_rows[best].y
+		if not is_finite(gain): return next+"   •   "+action+" avoids a stall"
+		if gain>=0.5: return next+"  •  "+action+"  •  Finish "+duration_text(gain)+" sooner"
+	if not is_finite(eta): return "Drive stalled   •   Reduce the load"
+	if waiting: return next+"   •   Unlocks at %d brass" % target
+	return next+"   •   Starts automatically   •   0 to cancel"
+
 # Hide the comparison when the player pans a target under it.
 func workshop_forecast(s, id: int):
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
@@ -1264,28 +1301,18 @@ func workshop_forecast(s, id: int):
 		if rect.intersects(margin): return
 	if game.can_haul() and margin.grow(26).has_point(game.yoke_point(game.yoke_height())): return
 	workshop_area = area
-	var key := [id,planned,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
-		s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
-	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
-		workshop_rows = s.workshop_times(id)
-		workshop_key = key
-		workshop_age = 0
-	workshop_charge = s.reserve
+	update_workshop_times(s,id)
 	panel(23,107,area.size.x,132,INK,EDGE,16)
 	label(39,134,s.NAMES[id],17,GOLD,true)
 	if planned: label(151,134,"Power in",14,FAINT,false,83)
 	var end := 234 if planned else 151
 	label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
-	var actions := ["Keep gear","Wind once","Torque  [X]" if s.drive else "Speed  [X]"]
-	var best := 0
-	for j in [1,2]:
-		if workshop_rows[j].y>=0 and workshop_rows[j].y<workshop_rows[best].y: best = j
-	if best and workshop_rows[0].y-workshop_rows[best].y<0.15: best = 0
+	var actions := ["Keep gear","Wind  [Space]","Torque  [X]" if s.drive else "Speed  [X]"]
 	for j in 3:
 		var y := 168+j*27
 		var row := workshop_rows[j]
-		var tint := MINT if j==best and best!=0 else WHITE
+		var tint := MINT if j==best_workshop_action and j!=0 else WHITE
 		label(39,y,actions[j],15,tint if row.y>=0 else FAINT)
 		if row.y<0:
 			label(end,y,"At limit",14,FAINT,false,83)
@@ -1504,7 +1531,7 @@ func world():
 		if id==3 and s.seated[3]>=s.seat_limit(3):
 			if game.band_ready(): help = "Lift %d%%   •   Turn the outer ring clockwise to 40%%" % hand_percent(id)
 			elif hand_percent(id)>=40: help = "Base seated   •   Lift the belfry after payment"
-			else: help = "Outer ring unlocks at %d brass" % (s.cost(3)/2)
+			else: help = workshop_wait(s,id)
 		elif s.can_seat(id):
 			var part: String = ["spindle","shaft","shaft","crown"][id]
 			if id==2 and s.levels[2]: part = "copper wheel"
@@ -1514,15 +1541,15 @@ func world():
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 			if s.follower_ready():
 				help = "Turn gold counterclockwise to 32%%   •   %d → 16 teeth" % (24 if id==2 else 20)
-			elif hand_percent(id)>=32: help = "Gears set   •   Power starts when funded"
-			else: help = "Copper seated   •   Gold unlocks at %d brass" % ceili(s.cost(id)*0.5)
+			else: help = workshop_wait(s,id)
 		elif game.open_bearing(id):
 			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
-			elif s.brass<s.cost(id)*0.5: help = "Shaft seated   •   Outer ring unlocks at %d brass" % (s.cost(id)/2)
+			elif s.brass<s.workshop_grip_price(id): help = workshop_wait(s,id)
 			else: help = "Bearing seated   •   Push the lifting ring after funding"
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
-			help = "Lift held at %d%%   •   Starts when funded   •   0 to cancel" % hand_percent(id)
+			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
+			help = workshop_wait(s,id)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
 		if (s.has_follower(id) and hand_percent(id)<32) or (id==3 and hand_percent(id)<40) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):

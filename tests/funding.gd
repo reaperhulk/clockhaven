@@ -71,6 +71,7 @@ func _initialize():
 						worst = maxf(worst,absf(t-eta))
 						assert(worst<1.0/60+0.00001)
 						trials += 1
+	check_grip_times()
 	check_workshops()
 	check_plans()
 	check_rim_savings()
@@ -248,3 +249,47 @@ func check_rim_savings():
 						count += 1
 	assert(count==144 and stalls>0 and worst<0.001)
 	print("Rim forecasts | ",count," plans | ",stalls," stalls | peak error ",worst," s")
+
+func ready(s, id: int) -> bool:
+	if id==3: return s.bell_ring_ready()
+	return s.follower_ready() if s.levels[id] else s.bearing_ready(id)
+
+func check_grip_times():
+	var hud := preload("res://hud.gd").new()
+	var count := 0
+	var peak_width := 0.0
+	for spec in [[0,1],[1,0],[1,1],[1,2],[1,3],[1,4],[2,0],[2,1],[2,2],[2,3],[2,4],[3,0]]:
+		for fast in [false,true]:
+			for clicks in [0,1,3]:
+				for load in [false,true]:
+					var id: int = spec[0]
+					var s := State.new()
+					s.levels = [3,3,3,0]
+					s.levels[id] = spec[1]
+					s.projects = [3,3,0,0,0]
+					s.speed = 0.3
+					s.drive = fast
+					if load: s.engage(0 if id else 1,s.WORK[0 if id else 1])
+					assert(s.plan_workshop(id))
+					s.seat(id,s.seat_limit(id))
+					for i in clicks: assert(s.queue_wind())
+					var target := s.workshop_grip_price(id)
+					s.brass = 0.31*(target if target else s.cost(id))
+					var before := var_to_bytes([s.jobs,s.seated,s.brass,s.speed,s.queued_winds])
+					hud.workshop_age = INF
+					var hint := hud.workshop_wait(s,id)
+					var width := ThemeDB.fallback_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+					peak_width = maxf(peak_width,width)
+					assert(width<480,hint)
+					assert(before==var_to_bytes([s.jobs,s.seated,s.brass,s.speed,s.queued_winds]))
+					assert(hint.begins_with(("Gold wheel" if s.has_follower(id) else "Outer ring") if target else "Power"))
+					if not target: continue
+					var t: float = hud.grip_wait
+					assert(t>0 and t<hud.workshop_rows[0].x)
+					s.advance(t-0.001)
+					assert(not ready(s,id))
+					s.advance(0.002)
+					assert(ready(s,id) and s.workshop_order==id)
+					count += 1
+	hud.free()
+	print("Grip forecasts ",count," | widest hint ",peak_width," px")

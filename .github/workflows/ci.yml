@@ -236,6 +236,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" python3 tools/check_godot.py --expect "PASS: 840" godot --headless --script tests/branches.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/branches.py
           python3 tools/check_godot.py --expect "PASS: 72 funding forecasts" godot --headless --script tests/funding.gd
+          python3 tools/check_godot.py --expect "PASS: first roof advice" godot --headless --script tests/roof_wait.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/campaign.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/strategies.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/route.gd
