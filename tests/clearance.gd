@@ -437,6 +437,23 @@ func check_pickups(city):
 	assert(peak<0.0001)
 	print("Pickup seating | six journals, 505 lift poses | peak gap ",peak)
 
+# The underside is culled in upright batches. Use the lower edges
+# of the hanger walls and the actual top of the fixed bronze crown.
+func check_quay_seat(line, dock: Node3D):
+	var foot := INF
+	var crown := -INF
+	var pad: Node3D = line.positioners[0].get_parent()
+	for node in [dock,pad]:
+		for part in node.get_children():
+			if not part is MeshInstance3D: continue
+			for v in part.global_transform*part.mesh.get_faces():
+				var delta: Vector3 = v-line.cradle
+				if node==dock and delta.slide(Vector3.UP).length()<0.13*dock.scale.x:
+					foot = minf(foot,delta.y)
+				elif node==pad and delta.slide(Vector3.UP).length()<0.125:
+					crown = maxf(crown,delta.y)
+	assert(absf(foot)<0.0001 and absf(crown)<0.0001,"Quay seat %f / %f"%[foot,crown])
+
 func check_deployment(map):
 	for region in range(1,6):
 		var line = map.lines[region]
@@ -468,8 +485,11 @@ func check_deployment(map):
 				if angle<=2.1: rail_clearance(map,region)
 			if dock.visible:
 				for shaft in line.shafts: assert(shaft.scale.is_equal_approx(Vector3.ONE))
-				var edge := 2.1 if region<3 else 2.62
-				assert(dock.position.distance_to(line.cradle)<=edge*dock.scale.x)
+				if region==4:
+					check_quay_seat(line,dock)
+				else:
+					var edge := 2.1 if region<3 else 2.62
+					assert(dock.position.distance_to(line.cradle)<=edge*dock.scale.x)
 			for leaf in map.hinges.slice(2*region-2,2*region):
 				if not leaf.visible: continue
 				assert(line.base.scale.is_equal_approx(Vector3.ONE))
@@ -811,7 +831,10 @@ func check_carrier(map):
 	for point in layer_points(fleet):
 		rail = minf(rail,(deck*fleet.global_transform*point).y)
 	assert(absf(top-rail)<0.0001,str(top," rail at ",rail))
-	for part in dock.find_children("*","MeshInstance3D",true,false):
+	var bridge: Node3D = map.lines[4]
+	var fixtures := dock.find_children("*","MeshInstance3D",true,false)
+	fixtures.append_array(bridge.find_children("*","MeshInstance3D",true,false))
+	for part in fixtures:
 		if gear.is_ancestor_of(part) or not part.is_visible_in_tree(): continue
 		var faces: PackedVector3Array = (deck*part.global_transform)*part.mesh.get_faces()
 		for i in range(0,faces.size(),3):

@@ -25,6 +25,7 @@ const RETURN_START := 0.59
 const RETURN_STOP := 1.04
 const RETURN_FACE := 0.835
 const RETURN_GAP := 0.07
+const CROWN_HEIGHT := 0.108
 var plates := []
 var returns := []
 var drums := []
@@ -129,7 +130,7 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 			c.box(bar,Vector3.ZERO,Vector3(0.18,0.104,2*half),c.DARK)
 			c.box(bar,UP*0.052,Vector3(0.11,0.032,2*half),c.GOLD)
 			c.drum(bar,UP*0.022,0.188,0.126,c.BRONZE,-1,16)
-			c.drum(bar,UP*0.095,0.118,0.026,c.GOLD,-1,12)
+			c.drum(bar,UP*(CROWN_HEIGHT-0.013),0.118,0.026,c.GOLD,-1,12)
 		c.drum(saddle,shoe,0.253,0.24,c.DARK,-1,16)
 		c.drum(saddle,shoe+UP*0.12,0.269,0.061,c.GOLD,-1,16)
 		c.drum(saddle,shoe+UP*0.169,0.16,0.052,c.BRONZE,-1,8)
@@ -145,7 +146,9 @@ func build(c, ends: PackedVector3Array, pin_top: float):
 		build_return(c,rod)
 		c.drum(pad,axis*0.12-UP*0.677,0.19,0.29,c.DARK,-1,16)
 		c.drum(pad,axis*0.12-UP*0.851,0.21,0.058,c.BRONZE,-1,16)
-		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.55,16)
+		# Stop inside the 24-sided trim's apothem, including at the
+		# corners of the coarser 16-sided housing.
+		c.drum(pad,-UP*0.342,0.47,0.38,c.DARK,0.54,16)
 		c.drum(pad,-UP*0.14,0.55,0.058,c.GOLD,-1,24)
 		c.drum(pad,UP*(PAD_TOP-0.0205),0.51,0.041,c.DARK,-1,24)
 		var pin := MeshInstance3D.new()

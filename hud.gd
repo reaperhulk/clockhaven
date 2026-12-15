@@ -783,7 +783,13 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 	var source: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 	var side := axis.orthogonal()
 	if side.dot(tip-source)<0: side = -side
-	for direction: Vector2 in [axis,side,-side]:
+	# On steep orbits the outer label can hit the footer while both
+	# sides cover the tow stroke. Try diagonals clear of the same outline.
+	var directions := [axis,side,-side]
+	if game.region==4:
+		for angle in [PI/6,-PI/6,PI/3,-PI/3]:
+			directions.append(axis.rotated(angle))
+	for direction: Vector2 in directions:
 		var reach := 0.0
 		for p in outline: reach = maxf(reach,direction.dot(p-tip))
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)

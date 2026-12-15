@@ -70,5 +70,43 @@ func run():
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),0.984)==OK)
 	assert(peak<0.00003)
+	check_outer(game)
 	print("PASS: 240 frames, peak phase step error ",peak)
 	quit()
+
+# Follow both sides of the new landing, including a free motor with
+# both clutches open. Compare rendered joint steps against tooth counts.
+func check_outer(game):
+	var s = game.state
+	var map = game.island.districts
+	assert(s.invest(3,2,1) and s.invest(4,0,2))
+	game.island.sync_sections(s)
+	var peak := 0.0
+	for frame in 180:
+		if frame==40: s.shift(true)
+		if frame==70: assert(s.uncouple(3) and s.uncouple(4))
+		if frame==100: assert(s.fit(3,2) and s.fit(4,1))
+		if frame==130: s.shift(false)
+		var before := {}
+		for i in [3,4]:
+			var drive = map.drives[i]
+			before[i] = [drive.rod.rotation.z,drive.pinion.rotation.y,drive.rim.rotation.y]
+		var start: float = s.output_angle
+		game._process(1.0/60)
+		var travel: float = s.output_angle-start
+		assert(travel>0)
+		for i in [3,4]:
+			var drive = map.drives[i]
+			var slot: int = s.couplings[i-1]
+			var drum := 0.0
+			if slot:
+				var teeth: Vector2i = s.LOCAL[slot-1]
+				drum = travel*teeth.x/teeth.y
+			var rod := angle_difference(before[i][0],drive.rod.rotation.z)
+			var pin := angle_difference(before[i][1],drive.pinion.rotation.y)
+			var rim := angle_difference(before[i][2],drive.rim.rotation.y)
+			peak = maxf(peak,maxf(absf(rod+drum),absf(pin-drum)))
+			peak = maxf(peak,absf(rim+drum*drive.PIN/drive.teeth))
+			if not slot: assert(rod==0 and pin==0 and rim==0)
+	print("Outer bridge | 360 joint samples | peak step error ",peak)
+	assert(peak<0.000002)

@@ -80,8 +80,8 @@ func build(c, baking := false):
 	const Frozen = preload("res://dormant.gd")
 	if not baking and ResourceLoader.exists(Frozen.CACHE):
 		dormant = load(Frozen.CACHE).instantiate()
-		# Old local bakes leave the parked gears in the live tooth plane.
-		if not dormant.has_meta("parked_inputs"):
+		# Old local bakes place the bridge inside the rotating tow cage.
+		if not dormant.has_meta("quay_landing"):
 			dormant.free()
 			dormant = null
 	if dormant:

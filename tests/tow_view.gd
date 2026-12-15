@@ -93,11 +93,16 @@ func check_pose(s, map) -> bool:
 			print("Offscreen ",sample)
 			return false
 		path.append(sample)
+	var previous := Rect2()
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
 		var rect: Rect2 = game.hud.fitting_rect(tip,axis,game.hud.pair_outline(line,i))
 		if not rect.has_area(): return false
+		if previous.has_area() and previous.grow(3).intersects(rect):
+			print("Pair label collision ",previous," ",rect)
+			return false
+		previous = rect
 		for sample in path:
 			if rect.grow(14).has_point(sample): return false
 	return true

@@ -60,6 +60,8 @@ const RACE_TEETH := State.Train.RACE_TEETH
 const PINION_TEETH := State.Train.PINION_TEETH
 const HUB_DISTANCE := 6.04
 const APRON := 0.87
+# Cloudspire's tow cage turns past the bridge through the full deck height.
+const QUAY_SETBACK := 4.18
 const CAM_RATIO := 0.5
 const DOCK_RISE := 2.12
 const DOCK_SEATED := 3.22
@@ -419,11 +421,22 @@ func prepare():
 		Batch.bake_upright(hub)
 		if region in [1,2,4]: shutter(lifts[region][1][0],region)
 		configure_lifts(region)
-		Batch.bake_upright(dock,city.metal)
 		var line = preload("res://transmission.gd").new()
 		lines[region] = line
 		add_child(line)
 		line.build(city,bridge_ends(center),PIN_TOP)
+		if region==4:
+			# Seat the stationary track on the bridge's crown, outside
+			# the rotating brass shoulder. Grow the dock from this joint.
+			line.cradle += UP*line.CROWN_HEIGHT
+			var foot: Vector3 = line.cradle-center
+			var facing := atan2(foot.x,foot.z)
+			var r := foot.slide(UP).length()
+			var hanger := Metal.new(true)
+			hanger.bar(facing,2.655,r+0.08,0.15,(foot.y+0.036+0.172)/2,0.172-foot.y-0.036,city.BRONZE)
+			hanger.bar(facing,2.67,r+0.09,0.17,foot.y+0.018,0.036,city.BRASS)
+			hanger.attach(dock,city.metal)
+		Batch.bake_upright(dock,city.metal)
 		bridge(center,line.base)
 		line.base.hide()
 		var direction: Vector3 = center.slide(UP).normalized()
@@ -1085,7 +1098,9 @@ func orrery(dock):
 static func bridge_ends(center: Vector3) -> PackedVector3Array:
 	var direction := Vector3(center.x,0,center.z).normalized()
 	var a := direction*HUB_DISTANCE+UP*0.14
-	var b := center-direction*(3.79 if center.length()>12 else 3.26)-UP*0.50
+	var setback := 3.79 if center.length()>12 else 3.26
+	if center==OUTER[1]: setback = QUAY_SETBACK
+	var b := center-direction*setback-UP*0.50
 	return PackedVector3Array([a,b])
 
 func bridge(center: Vector3, base: Node3D):
