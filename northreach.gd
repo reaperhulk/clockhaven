@@ -709,7 +709,7 @@ func overlay(h):
 		else:
 			h.label(578,48,lines[0],15,h.WHITE,false,306)
 			h.label(578,70,lines[1] if lines.size()==2 else "%d other lifts"%(lines.size()-1),15,h.FAINT,false,306)
-	h.label(435,49,h.amount(s.brass)+" brass",19,h.GOLD,true)
+	h.label(435,49,h.amount(h.visible_brass(s))+" brass",19,h.GOLD,true)
 	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
 	h.label(895,60,"Kingdom" if detail else "Inspect",17,h.WHITE,false,156)

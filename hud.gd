@@ -1352,6 +1352,15 @@ func workshop_forecast(s, id: int):
 		if planned: label(151,y,duration_text(row.x) if is_finite(row.x) else "Stall",14,FAINT,false,83)
 		label(end,y,duration_text(row.y) if is_finite(row.y) else "Stall",15,tint if is_finite(row.y) else CORAL,false,83)
 
+# Commands are saved immediately. Display the click the player sees,
+# even when the starter gear is already fitted against the last tap.
+func visible_brass(s) -> float:
+	if not game.island.taps_pending(): return s.brass
+	return minf(s.cost(0),game.island.starter_clicks(s)*s.starter_value())
+
+func starter_payout(s) -> float:
+	return minf(s.starter_value(),maxf(0,s.cost(0)-s.brass))
+
 func world():
 	var s = game.state
 	var times := Vector2.ZERO
@@ -1379,10 +1388,11 @@ func world():
 	label(91,83,"Explore the map   →" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
-	if s.starting():
-		var winds := ceili(s.cost(0)/s.wind_value())
+	var starter: bool = s.starting() or game.island.taps_pending()
+	if starter:
+		var winds := ceili(s.cost(0)/s.starter_value())
 		var credit: float = game.island.starter_credit(s)
-		var paid: float = minf(s.brass,floorf(credit+0.00001)*s.wind_value())
+		var paid := visible_brass(s)
 		var pitch := 157.0/winds
 		label(489,55,"%s / %d brass" % [amount(floorf(paid)),s.cost(0)],22,WHITE,true)
 		for i in winds:
@@ -1393,17 +1403,20 @@ func world():
 	else:
 		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
 		label(489,80,"+%s / sec" % amount(s.rate()),15,MINT)
-	var winding_text: String = "+%s per 60°" % amount(s.wind_value()) if s.starting() else "Wind spring"
+	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
+	if s.starting() and not s.accepts_wind(): winding_text = "Fully wound"
+	elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))
+	if game.island.taps_pending(): winding_text = "Winding…"
 	if s.queued_winds>0: winding_text = "Winding…"
 	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
 	label(691,55,winding_text,16,GOLD)
-	if not s.starting():
+	if not starter:
 		if s.reserve>0: label(763,55,"+%d%% torque" % roundi(s.BOOST*100),14,MINT)
 		draw_rect(Rect2(691,61,137,3),EDGE)
 		draw_rect(Rect2(691,61,137*game.island.spring.charge,3),GOLD)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
-	if not s.starting(): gear_text += "   ·   X"
+	if not starter: gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
 	for i in 4:
 		var x: int = [874,976,1056,1171][i]
@@ -1946,6 +1959,13 @@ func world():
 		help = "Shift + drag or right-drag to pan   •   R to reset"
 	elif game.orbit_hint>0 and not game.dragging:
 		help = "Shift + click a part to orbit around it   •   Shift + drag to pan"
+	if game.island.taps_pending() and not game.placing and not game.inspecting:
+		if s.jobs.has(0):
+			goal = "Gearmill fitted"
+			help = "The lift starts on the last click"
+		elif not s.accepts_wind():
+			goal = "Winding the Gearmill"
+			help = "You can fit the spare copper gear now"
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,FAINT,false,480)
 	var options := [1,2]
@@ -2289,19 +2309,34 @@ func book(s):
 	panel(45,715,116,42,INK,EDGE,21,"home")
 	label(45,742,"Recenter",16,WHITE,false,116)
 	label(183,742,"Drag to orbit   •   Shift + drag to pan",16,WHITE)
-	label(496,742,s.next_goal(),15,GOLD,false,338)
+	var objective: String = s.next_goal()
+	if not s.levels[0]:
+		if s.jobs.has(0): objective = "Gearmill fitted" if game.island.taps_pending() else job_status(0)
+		elif not s.accepts_wind(): objective = "Fit the Gearmill"
+	label(496,742,objective,15,GOLD,false,338)
 	if timer > 0:
 		panel(238,121,384,43,INK,GOLD,21)
 		label(238,149,message,18,GOLD,false,384)
 	panel(854,24,402,752,INK,EDGE,23)
 	cog(Vector2(904,80),22,GOLD)
 	label(943,62,"B R A S S",14,GOLD)
-	label(942,108,int(s.brass),46,WHITE,true)
-	label(1094,91,"+"+amount(s.rate())+" / sec",18,MINT,false,137)
+	var paid := visible_brass(s)
+	var winding: bool = game.island.taps_pending()
+	var fitted: bool = winding and s.jobs.has(0)
+	var incoming: float = (s.cost(0) if fitted else s.brass)-paid
+	label(942,108,int(paid),46,WHITE,true)
+	var rate: String = "+%s queued" % amount(incoming) if winding else "+"+amount(s.rate())+" / sec"
+	label(1094,91,rate,18,MINT,false,137)
 	var dy := int(game.island.kick)
-	panel(877,133+dy,356,65, GOLD,WHITE,13,"wind")
-	label(877,174+dy,"Wind   +"+amount(s.wind_value()) if s.starting() else "Wind the spring",28,INK,true,356)
-	label(877,223,"Click the front gear or press Space",15,FAINT,false,356)
+	if (s.starting() and not s.accepts_wind()) or fitted:
+		panel(877,133+dy,356,65,PANEL,EDGE,13)
+		label(877,174+dy,"Winding…" if winding else "Fully wound",26,GOLD,true,356)
+		label(877,223,"The lift starts on the last click" if fitted else "Select the Gearmill below to fit the gear",15,FAINT,false,356)
+	else:
+		panel(877,133+dy,356,65,GOLD,WHITE,13,"wind")
+		var payout := starter_payout(s)
+		label(877,174+dy,"Wind   +"+amount(payout) if s.starting() else "Wind the spring",28,INK,true,356)
+		label(877,223,"Click the front gear or press Space",15,FAINT,false,356)
 	label(878,267,"Restoration",28,WHITE,true)
 	label(1143,265,"%d / 4" % (4-s.levels.count(0)),17,GOLD,false,90)
 	for i in 4:
@@ -2315,7 +2350,7 @@ func book(s):
 		if i==0 and level and not full:
 			label(1006,y+29,mill_reward(s),14,GOLD)
 		if s.jobs.has(i):
-			label(893,y+55,"Assembling   %d%%" % floori(s.progress(i)*100),15,MINT)
+			label(893,y+55,"Fitted   •   Winding…" if fitted else "Assembling   %d%%" % floori(s.progress(i)*100),15,MINT)
 			draw_line(Vector2(892,y+69),Vector2(892+325*s.progress(i),y+69),MINT,2)
 			continue
 		if i==s.workshop_order:
@@ -2334,7 +2369,7 @@ func book(s):
 			panel(1106,y+15,112,44,GOLD if ready else INK,EDGE,9)
 			cog(Vector2(1127,y+37),10,Color("965028") if ready else GOLD)
 			label(1141,y+43,s.cost(i),18,INK if ready else GOLD,false,69)
-			draw_line(Vector2(892,y+69),Vector2(892+325*minf(1,s.brass/s.cost(i)),y+69),GOLD,2)
+			draw_line(Vector2(892,y+69),Vector2(892+325*minf(1,paid/s.cost(i)),y+69),GOLD,2)
 		else:
 			label(1107,y+43,"MAX" if full else "Locked",15,FAINT,false,110)
 	label(878,648,"Gearbox",25,WHITE,true)

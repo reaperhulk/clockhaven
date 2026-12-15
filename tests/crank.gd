@@ -68,6 +68,7 @@ func check_taps(fps: int, suns: int):
 		assert(absf(angle-city.crank_angle)<0.00001)
 		var teeth := floori(angle/s.CLICK+0.00001)
 		assert(game.ratchet-start==teeth)
+		assert(game.hud.visible_brass(s)==minf(s.cost(0),teeth*s.starter_value()))
 		assert(absf(city.starter_credit(s)-angle/s.CLICK)<0.00001)
 		if not suns: assert(absf(city.last_charge-angle/TAU)<0.00001)
 		elif teeth<count: assert(city.last_charge<1)
@@ -177,6 +178,7 @@ func check_early_fit():
 		game._process(dt)
 		elapsed += dt
 		assert(s.progress(0)==0.0 and s.speed==0.0)
+		assert(game.hud.visible_brass(s)==(game.ratchet-count)*s.starter_value())
 		assert(absf(angle_difference(-city.handwheel.rotation.y,city.crank_angle))<0.00001)
 		assert(absf(city.last_charge-city.crank_angle/TAU)<0.00001)
 	var reference = preload("res://kingdom.gd").new()
@@ -187,6 +189,35 @@ func check_early_fit():
 	assert(not city.taps_pending() and game.ratchet-count==6)
 	assert(s.speed>0 and absf(s.speed-reference.speed)<0.00001)
 	assert(absf(s.progress(0)-reference.progress(0))<0.00001)
+
+func check_book():
+	var s = preload("res://kingdom.gd").new()
+	s.rewinds = 3
+	s.suns = 1
+	s.muted = true
+	game.state = s
+	game.island.crank_angle = 0
+	game.act("home")
+	game._process(0)
+	game.act("ledger")
+	# Cap the final payout when the era multiplier leaves a partial click.
+	assert(game.hud.starter_payout(s)==8)
+	game.act("wind")
+	assert(game.hud.starter_payout(s)==4)
+	game.act("wind")
+	game._process(0.13)
+	assert(game.hud.visible_brass(s)==8 and s.brass==12)
+	game.hud.queue_redraw()
+	await process_frame
+	await process_frame
+	assert(not game.hud.hits.has("wind") and game.hud.hits.has(0))
+	var point: Vector2 = game.hud.hits[0].get_center()
+	button(point,true)
+	button(point,false)
+	assert(s.jobs.has(0) and s.progress(0)==0 and game.hud.visible_brass(s)==8)
+	game._process(0.2)
+	assert(s.progress(0)>0 and game.hud.visible_brass(s)==0)
+	print("Book | 8 earned, 4 queued, prepaid lift starts on last click")
 
 func run():
 	game = preload("res://main.tscn").instantiate()
@@ -284,5 +315,6 @@ func run():
 		check_takeover(fps)
 		check_tap_shifts(fps)
 	check_early_fit()
+	await check_book()
 	print("PASS: crank alignment, partial strokes, reversal, coalesced release and hub crossings")
 	quit()
