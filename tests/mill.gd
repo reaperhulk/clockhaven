@@ -106,7 +106,14 @@ func check_opening():
 			if node.has_meta("tier"):
 				roof_bottom = minf(roof_bottom,node.position.y-node.mesh.height*node.scale.y/2)
 		assert(roof_bottom>=wall_top)
+		if city.mill_box.visible:
+			var top: Vector3 = city.mill_shaft.to_global(Vector3.UP)
+			assert(top.distance_to(city.mill_box.to_global(Vector3.BACK*1.01))<0.00001)
 		if not city.mill_face.visible: continue
+		assert(city.mill_box.visible and city.mill_box.scale.y==1.0)
+		var seat: Vector3 = city.mill_box.to_global(Vector3(0,0.18,city.MILL_SEAT))
+		assert(seat.distance_to(city.mill_face.to_global(Vector3.BACK*city.MILL_SEAT))<0.00001)
+		assert(city.mill_face.scale.is_equal_approx(Vector3.ONE*city.mill_face.scale.x))
 		seen += 1
 		assert(city.mill_shaft.visible and city.takeoffs[0][0].visible)
 		var span := pinion.global_position.distance_to(wheel.global_position)
@@ -114,8 +121,12 @@ func check_opening():
 		assert(absf(span-0.828*scale)<0.00001)
 		var axis := pinion.global_basis.y.normalized()
 		assert(axis.dot(wheel.global_basis.y.normalized())>0.9999)
-		var end: Vector3 = city.mill_shaft.to_global(Vector3.UP)
-		assert(end.distance_to(city.mill_face.to_global(Vector3(0,-0.18,1.01)))<0.00001)
+		assert(absf(angle_difference(wheel.rotation.y,-game.state.output_angle/2))<0.00001)
+		# Avoid dividing world-space rounding error by the unfolding scale.
+		var delta: Vector3 = wheel.get_parent().transform.affine_inverse()*pinion.get_parent().position
+		var bearing := atan2(delta.x,delta.z)
+		var phase := 24*(bearing-wheel.rotation.y)+12*(bearing+PI-pinion.rotation.y)
+		assert(absf(wrapf(phase-PI,-PI,PI))<0.0001)
 	assert(seen>=60 and game.state.levels[0]==1)
 
 func run():

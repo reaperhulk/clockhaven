@@ -1514,7 +1514,9 @@ const MILL_UNIT := 0.023
 const MILL_DROP := 0.54
 const MILL_X := 0.45
 const MILL_Z := 1.32
+const MILL_SEAT := 1.105
 var mill_face: Node3D
+var mill_box: Node3D
 var mill_shaft: Node3D
 
 func build_mill_face(root: Node3D, h: float):
@@ -1537,8 +1539,16 @@ func build_mill_face(root: Node3D, h: float):
 	stem.attach(mill_shaft,metal)
 	gears.append([mill_shaft,train.speeds[Train.ARBOR],0.0,false])
 	# A foot on the plinth and a right-angle box on the moving eave.
-	box(mill_face,Vector3(0,0,0.96),Vector3(0.31,0.30,0.29),ROOF)
-	drum(mill_face,Vector3(0,-0.16,1.01),0.092,0.04,GOLD)
+	mill_box = joint(root,Vector3(MILL_X,h-0.56,0))
+	mill_box.set_meta("mill",true)
+	box(mill_box,Vector3(0,0.18,0.96),Vector3(0.31,0.30,0.29),ROOF)
+	drum(mill_box,Vector3(0,0.02,1.01),0.092,0.04,GOLD)
+	Batch.bake_upright(mill_box)
+	# A fixed bridge holds the two bearings together beyond the housing.
+	# Stop at the bearing rims so neither end cuts through the journals.
+	var bridge := box(mill_face,Vector3(-dx/2,MILL_DROP/2,MILL_SEAT+0.04),
+		Vector3(0.14,distance-0.18,0.08),ROOF)
+	bridge.rotation.z = bearing
 	for driver in [true,false]:
 		var n := teeth.x if driver else teeth.y
 		var r := n*MILL_UNIT
@@ -1554,22 +1564,28 @@ func build_mill_face(root: Node3D, h: float):
 		register_wheel(part,mill_castings[n],r)
 		part.material_override = metal
 		rotor.add_child(part)
-		var back := 1.105 if driver else 0.815
+		var back := MILL_SEAT
 		drum(pivot,UP*((back+1.19)/2-MILL_Z),0.115,1.19-back,BRONZE)
 		drum(pivot,UP*(1.21-MILL_Z),0.124,0.04,GOLD)
 		drum(pivot,UP*(1.34-MILL_Z),r*0.089,0.22,BRONZE,-1,8)
 	Batch.bake_upright(mill_face)
 
 func fit_mill_face(height: float, progress := 1.0):
-	var stem := smoothstep(0.66,0.80,progress)
+	# Seat the input shaft, then extend the housing from its lower
+	# collar. Keep the collar full width as the gears unfold above it.
+	var stem := smoothstep(0.66,0.74,progress)
+	var housing := smoothstep(0.74,0.80,progress)
+	mill_box.position.y = height-0.56
+	mill_box.visible = housing>0
+	mill_box.scale.y = maxf(0.001,housing)
 	var face := smoothstep(0.80,0.96,progress)
-	mill_face.position.y = height-0.38
+	mill_face.position = Vector3(MILL_X,height-0.38,MILL_SEAT*(1-maxf(face,0.001)))
 	mill_face.visible = face>0.0
 	# Open both wheels in their common plane about the bearing. This
 	# preserves the pitch ratio and never sweeps through the roof.
-	mill_face.scale = Vector3(maxf(face,0.001),maxf(face,0.001),1.0)
+	mill_face.scale = Vector3.ONE*maxf(face,0.001)
 	mill_shaft.visible = stem>0.0
-	mill_shaft.scale.y = maxf(0.001,stem*(mill_face.position.y-0.30-0.18*mill_face.scale.y))
+	mill_shaft.scale.y = maxf(0.001,stem*(mill_box.position.y-0.30))
 
 func build_spindle(root: Node3D, h: float):
 	# The carrier follows both the construction cam and the tour eaves.
@@ -1630,7 +1646,16 @@ func workshop(i, level, pos):
 		wall.rotation.y = side*PI/2
 		if side%2==0: wall.position.z = -cos(wall.rotation.y)*0.11
 		for x in [-0.38,0.38]:
-			if i==0 and side==0 and x>0: continue
+			if i==0 and side==0:
+				if x>0: continue
+				# A low row of furnace lights leaves a dark backplate
+				# behind the enamel index at every workshop height.
+				wall.position.y -= 0.40
+				box(wall,Vector3(x,0,0.94),Vector3(0.60,0.32,0.09),DARK)
+				for pane in [-0.16,0.0,0.16]:
+					box(wall,Vector3(x+pane,0,1),Vector3(0.097,0.19,0.05),LIT)
+				box(wall,Vector3(x,-0.16,0.96),Vector3(0.64,0.04,0.13),GOLD)
+				continue
 			if i==1 and side==0:
 				box(wall,Vector3(signf(x)*0.62,0,0.94),Vector3(0.25,0.77,0.09),DARK)
 				box(wall,Vector3(signf(x)*0.62,0,1),Vector3(0.136,0.61,0.05),LIT)

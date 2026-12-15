@@ -19,6 +19,28 @@ func mark(image: Image, rotor: Node3D, teeth: int) -> float:
 				total += direction
 	return total.angle() if total.length()>3 else INF
 
+func film_assembly():
+	for i in 6: game.act("wind")
+	drag(game.bench_source(),game.mount_point(0))
+	game.hud.hide()
+	var s = game.state
+	var city = game.island
+	var n := 0
+	for i in 400:
+		game._process(1.0/24)
+		if s.progress(0)<0.40: continue
+		var closeup := smoothstep(0.65,0.96,s.progress(0))
+		game.focus = city.sites[0].to_global(Vector3(0,1.28,0.60+0.51*closeup))
+		game.yaw = lerpf(1.12,0.58,smoothstep(0,106,n))
+		game.zoom = lerpf(3.5,2.0,closeup)
+		game.update_camera(game.focus,lerpf(0.38,0.16,closeup))
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%n),0.98)==OK)
+		n += 1
+		if s.levels[0] and n>=120: break
+	assert(n==120 and s.levels[0]==1)
+	print("PASS: Gearmill housing and wheel assembly at 24 fps")
+
 func run():
 	var replay := "--replay" in OS.get_cmdline_user_args()
 	if not output or (not replay and DisplayServer.get_name()=="headless"):
@@ -32,6 +54,10 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.muted = true
+	if "--assembly" in OS.get_cmdline_user_args():
+		await film_assembly()
+		quit()
+		return
 	s.levels[0] = 1
 	var city = game.island
 	city.populate(s)
