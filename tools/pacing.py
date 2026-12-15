@@ -14,13 +14,13 @@ version = re.search(r'^config/version="([\d.]+)"', config, re.M).group(1)
 # one route. Other jobs also support early tools without a gap target.
 quay = ("Sky docks", "Mooring masts", "Silk balloons", "Trade fleet")
 tracked = quay + (
-    "Terraces", "Roof spires", "Lantern row", "Floodgates", "Lift towers",
+    "Terraces", "Roof spires", "Lantern row", "Floodgates", "Lift towers", "Tidal wheel",
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
 early_tools = set(tracked) | {
     "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
     "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
-    "Tidal wheel", "Windmill", "Observatory", "Orrery",
+    "Windmill", "Observatory", "Orrery",
 }
 runs = {}
 with (folder / "pacing.csv").open() as stream:
@@ -60,7 +60,7 @@ for job in tracked:
     assert len(samples) == 36 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job in quay:
+    if job in quay or job == "Tidal wheel":
         assert max(row[6] for row in samples) <= 10
     elif job != "Eternal sun":
         assert max(row[6] for row in samples) <= 15

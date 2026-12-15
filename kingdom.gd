@@ -277,10 +277,8 @@ func tooling_price(region: int) -> int:
 	if region==1 and projects[0]==1: return PROJECT_COSTS[0][1]*3/4
 	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
-	if region==3 and projects[2]==2: return PROJECT_COSTS[2][1]
-	# Use the midpoint of tower and wheel prices to spread the
-	# two paddle strokes across the wait for funding.
-	if region==3 and projects[2]==3: return (PROJECT_COSTS[2][1]+PROJECT_COSTS[2][2])/2
+	if region==3 and projects[2]==2: return PROJECT_COSTS[2][2]*2/3
+	if region==3 and projects[2]==3: return PROJECT_COSTS[2][3]*62/100
 	if region!=2 or projects[1] not in [1,2]: return 0
 	return PROJECT_COSTS[1][projects[1]-1]
 
@@ -490,6 +488,8 @@ func pull_gate(progress_target: float) -> float:
 	return _hand_travel(3,(progress_target-progress(6))*angle,gate_remaining())
 
 const JOURNAL_STOP := 0.35
+const BLADE_START := 0.80
+const BLADE_STOP := 0.92
 const PADDLE_STOP := 0.5
 const PINION_SLIDE := 0.70
 const PINION_CONTACT := (1.0+PINION_SLIDE)/2
@@ -499,6 +499,8 @@ func sliding_pinions() -> bool:
 	return projects[2]==3 and jobs.has(6) and progress(6)>=PINION_SLIDE-1e-8
 
 func paddle_remaining() -> float:
+	if projects[2]==2 and jobs.has(6) and phase_index(6)==1 and progress(6)>=BLADE_START-1e-8:
+		return maxf(0,jobs[6].left-jobs[6].angle*(1-BLADE_STOP))
 	if projects[2]!=3 or progress(6)<HAND_LIMIT-1e-8: return 0
 	if jobs.has(6):
 		var stop := COUPLING_STOP if sliding_pinions() else PADDLE_STOP

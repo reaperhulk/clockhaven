@@ -499,7 +499,9 @@ func on_dial(p: Vector2) -> bool:
 # The orthographic silhouette is a strip parallel to the axle. The
 # perpendicular distance is R sin(theta) on the visible half cylinder.
 const PADDLE_CENTER := Vector3(0,1.99,0)
-const PADDLE_RADIUS := 1.45
+const PADDLE_RADIUS := Outer.BLADE_RADIUS
+var blade_start := 0.0
+var blade_work := 0.0
 
 var pulling_sail := false
 
@@ -529,9 +531,25 @@ func on_sail(p: Vector2) -> bool:
 func paddle_ready() -> bool:
 	return region==3 and state.paddle_remaining()>1e-7 and absf(camera.basis.z.x)<0.80
 
-func paddle_mark(angle: float) -> Vector2:
+# The casting unfolds radially around a fixed spindle. The leading
+# edge follows the same cam as the blend shape in the assembly.
+func blade_radius(work: float) -> float:
+	return lerpf(Outer.FOLDED_RADIUS,PADDLE_RADIUS,smoothstep(state.LIFTS[2][2][2],1.0,work))
+
+# R sin(angle) must increase throughout a pull. After many rewinds,
+# the cam opens faster. Bound the negative arc by the maximum slope
+# of the radial cam (under 4 units per lift) at a radius of at least 1.
+func paddle_limit() -> float:
+	if not axle_mode(): return 1.35
+	return atan(state.jobs[6].angle*state.PADDLE_RATIO/4.0)
+
+func paddle_mark(angle: float, travel := 0.0) -> Vector2:
+	var radius := PADDLE_RADIUS
+	if state.projects[2]==2 and state.jobs.has(6):
+		var work: float = state.progress(6)+travel/(state.jobs[6].angle*state.PADDLE_RATIO)
+		radius = blade_radius(minf(work,state.BLADE_STOP))
 	var facing := Vector3(0,camera.basis.z.y,camera.basis.z.z).normalized()
-	var local := PADDLE_CENTER+facing.rotated(Vector3.RIGHT,angle)*PADDLE_RADIUS
+	var local := PADDLE_CENTER+facing.rotated(Vector3.RIGHT,angle)*radius
 	return screen_point(island.districts.docks[3].to_global(local))
 
 func paddle_angle(p: Vector2) -> float:
@@ -539,12 +557,29 @@ func paddle_angle(p: Vector2) -> float:
 	var extent := paddle_mark(PI/2)-paddle_mark(-PI/2)
 	return asin(clampf(2.0*(p-center).dot(extent)/extent.length_squared(),-1,1))
 
+# Project onto the tangent to remove any offset along the blade. Solve
+# against the pickup pose so a stationary pointer never pumps the wheel.
+func blade_angle(p: Vector2) -> float:
+	var tangent := (paddle_mark(PI/2)-paddle_mark(-PI/2)).normalized()
+	var motion := (p-start).dot(tangent)*zoom/800
+	if motion<=0: return blade_start
+	var distance := blade_radius(blade_work)*sin(blade_start)+motion
+	var span: float = state.jobs[6].angle*state.PADDLE_RATIO
+	var lo := blade_start
+	var hi := minf(1.35,lo+(state.BLADE_STOP-blade_work)*span)
+	for i in 22:
+		var mid := (lo+hi)*0.5
+		var radius := blade_radius(blade_work+(mid-blade_start)/span)
+		if sin(mid)*radius<distance: lo = mid
+		else: hi = mid
+	return hi
+
 func on_paddle(p: Vector2) -> bool:
 	if not paddle_ready(): return false
 	var angle := paddle_angle(p)
 	var dock: Node3D = island.districts.docks[3]
 	var axis := screen_point(dock.to_global(PADDLE_CENTER+Vector3.RIGHT*0.72))-screen_point(dock.to_global(PADDLE_CENTER))
-	return absf(angle)<1.35 and p.distance_to(paddle_mark(angle))<=axis.length()+3
+	return angle>-paddle_limit() and angle<1.35 and p.distance_to(paddle_mark(angle))<=axis.length()+3
 
 var axle_side := 0
 var gate_start := -1.0
@@ -678,14 +713,17 @@ func drag_rim(p: Vector2):
 		return
 	if pulling_paddle:
 		if not paddle_ready(): return
-		var angle := clampf(paddle_angle(p),-1.35,1.35)
+		var angle := blade_angle(p) if axle_mode() else clampf(paddle_angle(p),-1.35,1.35)
 		# Keep the high-water mark until release. Reversing and retracing
 		# the same pixels cannot pump the lift.
 		if angle<=rim_angle: return
 		# Measure only the motion lost at the clutch, up to the cam stop.
-		var requested := minf(angle-rim_angle,state.paddle_remaining()*state.PADDLE_RATIO)
+		var left: float = state.paddle_remaining()*state.PADDLE_RATIO
+		var requested := minf(angle-rim_angle,left)
 		paddle_slip += maxf(0,requested-rim_budget)
 		var step := minf(requested,rim_budget)
+		# Projecting the exact stop can leave a subpixel remainder.
+		if step>0 and left-step<0.00001: step = left
 		rim_angle = angle
 		var travel: float = state.pull_paddle(step)
 		if travel>0:
@@ -2583,6 +2621,10 @@ func _input(event):
 							turning_rim = region
 							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
+							if paddle and axle_mode():
+								blade_start = rim_angle
+								blade_work = state.progress(6)
+								state.grip_rim(3)
 							rim_valid = true
 							dragging = false
 							return

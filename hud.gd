@@ -646,7 +646,10 @@ func paddle_path() -> PackedVector2Array:
 	var center: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER))
 	var across: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER+Vector3.RIGHT*0.56))-center
 	var arc := PackedVector2Array()
-	for i in 25: arc.append(game.paddle_mark(-0.83+i*1.66/24))
+	var pickup := -minf(0.83,game.paddle_limit()*0.75)
+	for i in 25:
+		var travel := i*(0.83-pickup)/24
+		arc.append(game.paddle_mark(pickup+travel,travel))
 	var best := PackedVector2Array()
 	# A sideways shift stays on the same blade and preserves its angle.
 	for offset in [Vector2.ZERO,across,-across]:
@@ -1989,6 +1992,13 @@ func world():
 				help = "Follow the arc to the gold ring"
 			elif not game.sail_ready(): help = "Orbit to face the sails to help by hand"
 			elif not s.couplings[0]: help = "Turn the blue tip   •   Refit gears to resume"
+		if game.axle_mode() and s.jobs.has(6) and not game.connected_drag:
+			var wheel: float = s.progress(6)
+			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
+				help = "Orbit to face the teal paddles"
+			elif s.couplings[k] and not s.overloaded():
+				if wheel>=s.BLADE_STOP-1e-8: help = "Paddles spread   •   Motor seating the rim"
+				elif wheel>=0.75-1e-8: help = "Blades unfolding   •   Pull the paddles at 80%"
 		if game.region==3 and s.projects[2]==3 and s.jobs.has(6) and not game.connected_drag:
 			var work_done: float = s.progress(6)
 			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
@@ -2004,6 +2014,10 @@ func world():
 				help = "Pull to seat the journals at 35%" if s.order==3 else "Release and pull again to reach 50%"
 			elif not s.couplings[k] and s.jobs.has(6):
 				help = "Pull the paddles   •   Refit gears to resume"
+			if game.axle_mode():
+				help = "Pull the teal paddles to spread the wheel to 92%"
+				if not s.couplings[k] and not s.jobs[6].has("return_slot"):
+					help = "Pull to 92%   •   Refit gears to finish the wheel"
 			if s.sliding_pinions():
 				help = "Pull the paddles to mesh both copper gears"
 				if game.pulling_paddle:

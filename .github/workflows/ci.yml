@@ -145,6 +145,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Windlass" godot --headless --script tests/windlass.gd
           python3 tools/check_godot.py --expect "PASS: Sail grip" godot --headless --script tests/sail_grip.gd
           python3 tools/check_godot.py --expect "PASS: Windmill shaft" godot --headless --script tests/sail_shaft.gd
+          python3 tools/check_godot.py --expect "PASS: unfolding paddles" godot --headless --script tests/blades.gd
           python3 tools/check_godot.py --expect "PASS: Tidal axle" godot --headless --script tests/axle.gd
           python3 tools/check_godot.py --expect "PASS: Bell ring" godot --headless --script tests/bell_ring.gd
           python3 tools/check_godot.py --expect "PASS: overlapping Skyport controls" godot --headless --script tests/overlap.gd

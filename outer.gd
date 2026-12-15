@@ -81,6 +81,8 @@ const TIDE_TEETH := Train.TIDE_PAIR.y
 const COUPLING_PITCH := 0.03
 const GEAR_SEAT := 2.24
 const PADDLE_BORE := 0.10
+const BLADE_RADIUS := 1.45
+const FOLDED_RADIUS := 0.18
 const PINION_BORE := 0.052
 const SLIDE_START := State.PINION_SLIDE
 const MESH_START := State.PINION_CONTACT
@@ -265,7 +267,7 @@ func forge(map,dock):
 		for i in 16: rim.bar(TAU*i/16,0.2,1.45,0.1,side*0.73,0.1,c.BRASS)
 		rim.attach(rotor,c.metal)
 	for i in 16:
-		var blade = c.group(rotor,c.ring_point(TAU*i/16,1.45))
+		var blade = c.group(rotor,c.ring_point(TAU*i/16,BLADE_RADIUS))
 		blade.rotation.y = TAU*i/16+0.24
 		c.box(blade,Vector3.ZERO,Vector3(0.34,1.4,0.17),BLUE)
 		c.box(blade,Vector3(0.14,0,0.09),Vector3(0.062,1.48,0.053),GOLD)
@@ -280,7 +282,7 @@ func forge(map,dock):
 	# Extend from the spindle surface. Scaling about the origin would
 	# bury the blades inside the axle for the first part of the stroke.
 	for part in rotor.get_children():
-		Metal.fold_casting(part,drum,0.18,0.17)
+		Metal.fold_casting(part,drum,FOLDED_RADIUS,0.17)
 	var coupling = map.tier(dock,3)
 	# The outboard gear faces sit in the shadow of the towers.
 	var finish: ShaderMaterial = c.metal.duplicate()

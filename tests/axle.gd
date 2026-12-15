@@ -59,11 +59,11 @@ func run():
 	assert(tips.size()==2)
 	cursor = preload("res://tests/pointer.gd").new()
 	game.hud.add_child(cursor)
-	s.brass = 6849
+	s.brass = 5899
 	assert(s.stage(3,1) and s.turn_rim(3,8)>0)
 	game._process(0)
 	assert(not game.gate_ready() and s.slide_axle(1)==0)
-	s.brass = 6850
+	s.brass = 5900
 	assert(game.gate_ready() and not game.gate_blocked())
 	var pose := Vector2(game.yaw,game.pitch)
 	for pitch in [0.35,0.85,1.30]:
@@ -120,10 +120,10 @@ func run():
 	game._process(plan.times[0]+1)
 	settle()
 	assert(s.projects[2]==3 and is_equal_approx(game.pitch,0.68))
-	s.brass = 7849
+	s.brass = 7408
 	assert(s.stage(3,1) and s.turn_rim(3,10)>0)
 	assert(not game.paddle_ready() and s.pull_paddle(1)==0)
-	s.brass = 7850
+	s.brass = 7409
 	game._process(0)
 	assert(game.paddle_ready())
 	var start: Vector2 = game.paddle_mark(-0.83)
@@ -137,7 +137,7 @@ func run():
 		if i==5: check_payment_paddle(s)
 	button(game.paddle_mark(0.83),false)
 	assert(not game.pulling_paddle and is_equal_approx(s.progress(6),s.JOURNAL_STOP))
-	assert(s.brass>=7850 and s.pull_paddle(1)==0)
+	assert(s.brass>=7409 and s.pull_paddle(1)==0)
 	s.brass = s.order_price()
 	game._process(0.01)
 	assert(game.paddle_ready() and s.couplings[2]==1)

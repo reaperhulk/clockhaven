@@ -99,9 +99,9 @@ After payment, finish seating the dial at 50% and let the motor lay the gold gra
 
 At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
 
-At Tideforge, turn the outer rim to 25%. With 6,850 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet.
+At Tideforge, turn the outer rim to 25%. With 5,900 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80% pull the teal paddles along the arrow to help up to 92%. The motor seats the last section. This stroke is optional.
 
-On Power coupling, use the same rim first. With 7,850 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
+On Power coupling, use the same rim first. With 7,409 brass saved, pull the paddles to seat the journals at 35%. After payment the paddles can help to 50%. Both early grips leave your savings intact.
 
 When the Observatory lanterns, Tidal wheel axle or Eternal Sun spires lock at 50%, you can take hold of the moving rim directly. Turn clockwise to help raise the dome, paddles or core. The motor disconnects on the first forward movement and reconnects when you release or reach 75%. Pulling the pair to the hub yourself still leaves the clutch open. You can also leave the whole lift to the motor.
 
@@ -394,6 +394,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `BLADE_FILM=/tmp/blades godot --audio-driver Dummy -s tests/blades.gd` for a 30 fps recording of the expanding Tidal wheel. The headless test also checks flicks, reversal and regrips at 30, 60 and 144 Hz with zero, eight and 64 restored suns.
 
 Run `AXLE_FILM=/tmp/axle godot --audio-driver Dummy -s tests/axle.gd` to record both axle grips at 30 fps. The test checks 216 camera poses, tracks both spindle ends and verifies payment during axle and paddle strokes.
 
