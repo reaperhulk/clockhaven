@@ -2287,11 +2287,14 @@ func _process(delta):
 		# Picking a destination changes region before the camera moves.
 		# Keep the skyline tied to the lens, clearing the widest dock (Meridian).
 		var reveal := smoothstep(SKYLINE_START,19.4,zoom)*smoothstep(0.54,0.62,view_sine)
+		var shown := north.visible and north.dormant!=null and north.dormant.visible
 		north.visible = reveal>0 or (view_sine>0.62 and (zoom>=17 or focus.z < -7.0))
 		if north.visible:
 			if north.sites.is_empty(): north.build(island)
 			north.dormant.visible = reveal>0
-			if reveal>0: north.dormant.set_reveal(reveal)
+			if reveal>0:
+				north.dormant.focus_lifts(region,delta if shown else north.dormant.CUTAWAY_TIME)
+				north.dormant.set_reveal(reveal)
 			north.sync(state)
 	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:

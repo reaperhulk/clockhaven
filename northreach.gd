@@ -399,6 +399,7 @@ func enter(game):
 const DIES = [preload("res://audio/die0.wav"),preload("res://audio/die1.wav")]
 
 func tick(game, delta: float):
+	dormant.focus_lifts(0,delta)
 	var s = game.state
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
 		dormant.set_reveal(1.0)

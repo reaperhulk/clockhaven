@@ -150,10 +150,20 @@ func set_reveal(amount: float):
 			if not fades.has(key):
 				groups[key].material_override = chalk if reveal==1.0 else veil
 
-func preview(key: String, fraction: float):
+# The camera can cross a sleeping roof on its way to a working rim.
+# Cut away only the focused lifts. Keep the shaft-driven handoff independent.
+const CUTAWAY_TIME := 0.32
+var cutaways := [0.0,0.0,0.0,0.0,0.0]
+
+func focus_lifts(region: int, delta: float):
+	for i in cutaways.size():
+		var target := 1.0 if region==i+1 else 0.0
+		cutaways[i] = move_toward(cutaways[i],target,delta/CUTAWAY_TIME)
+
+func preview(key: String, fraction: float, cutaway := 0.0):
 	var layer: MeshInstance3D = groups[key]
-	layer.visible = fraction<1.0
-	if fraction<=0 or fraction>=1.0:
+	layer.visible = fraction<1.0 and cutaway<1.0
+	if not layer.visible or (fraction<=0 and cutaway<=0):
 		if fades.has(key):
 			layer.material_override = chalk if reveal==1.0 else veil
 			fades.erase(key)
@@ -162,7 +172,7 @@ func preview(key: String, fraction: float):
 		var depth := transparent_finish()
 		layer.material_override = depth
 		fades[key] = depth.next_pass
-	fades[key].set_shader_parameter("opacity",reveal*(1.0-smoothstep(0,1,fraction)))
+	fades[key].set_shader_parameter("opacity",reveal*(1.0-smoothstep(0,1,fraction))*(1.0-smoothstep(0,1,cutaway)))
 
 # Hand fitting and motor travel use the same output radians. Continue
 # from the held angle across cancellation, funding and save restoration.
@@ -228,9 +238,8 @@ func sync(s, docks = null):
 		for j in s.PROJECTS[i-1].size():
 			var key := "lift%d-%d"%[i,j]
 			if not groups.has(key): continue
-			if j==live: preview(key,release)
-			elif fades.has(key): preview(key,1.0 if j<live else 0.0)
-			else: groups[key].visible = j>live
+			if j<live: preview(key,1.0)
+			else: preview(key,release if j==live else 0.0,cutaways[i-1])
 	for i in s.north.size():
 		# Once the drive moves, only the live model owns this stage.
 		var stage: int = s.north[i]+int(N.fraction(s,i)>0)
