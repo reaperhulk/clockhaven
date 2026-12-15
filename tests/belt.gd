@@ -15,6 +15,7 @@ func check_opening():
 	assert(s.buy(0))
 	city.populate(s)
 	game._process(0)
+	var reads := 0
 	var initial: float = city.distribution.rotation.y
 	var saved := false
 	var stepped := false
@@ -26,6 +27,17 @@ func check_opening():
 			s.shift(true)
 			stepped = true
 		game._process(1.0/30)
+		var belt = city.belt
+		var progress: float = s.progress(0)
+		var paint: ShaderMaterial = belt.band.material_override
+		assert(is_equal_approx(paint.get_shader_parameter("remaining"),1.0-smoothstep(0.46,belt.SEATED,progress)))
+		assert(is_equal_approx(paint.get_shader_parameter("turn"),fmod(s.race_input(),TAU)/TAU))
+		if s.jobs.has(0) and progress>=0.60+0.03*reads and DisplayServer.get_name()!="headless":
+			frame_belt()
+			await RenderingServer.frame_post_draw
+			var image := root.get_texture().get_image()
+			for side in [-1,1]: check_mark(image,side)
+			reads += 1
 		var step := angle_difference(previous,city.distribution.rotation.y)
 		assert(absf(8*step-maxf(0,s.output_angle-before-left))<0.00001)
 		if s.progress(0)<city.belt.SEATED:
@@ -42,6 +54,8 @@ func check_opening():
 				city.tick(0,restored)
 				assert(is_equal_approx(initial,city.distribution.rotation.y))
 				saved = true
+	if DisplayServer.get_name()!="headless": assert(reads>=10)
+	print("Powered belt frames before mill completion ",reads)
 	assert(saved and stepped and city.belt.band.visible)
 	assert(absf(angle_difference(initial,city.distribution.rotation.y))>0.1)
 
@@ -94,6 +108,17 @@ func record():
 		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),0.987)==OK)
 	print("PASS: 210 belt frames at 30 fps")
 
+func frame_belt():
+	var belt = game.island.belt
+	game.stop_flight()
+	game.hud.hide()
+	game.automatic = false
+	game.focus = belt.to_global(Vector3(0,belt.HEIGHT,belt.span/2))
+	game.zoom = 4.6
+	game.pitch = 1.1
+	game.yaw = belt.rotation.y+PI/2
+	game.update_camera()
+
 func run():
 	if FileAccess.file_exists(State.SAVE):
 		printerr("Use a fresh XDG_DATA_HOME for this test.")
@@ -108,16 +133,10 @@ func run():
 		await record()
 		quit()
 		return
-	check_opening()
+	await check_opening()
 	var city = game.island
 	var belt = city.belt
-	game.hud.hide()
-	game.automatic = false
-	game.focus = belt.to_global(Vector3(0,belt.HEIGHT,belt.span/2))
-	game.zoom = 4.6
-	game.pitch = 1.1
-	game.yaw = belt.rotation.y+PI/2
-	game.update_camera()
+	frame_belt()
 	var frames := 0
 	for i in 120:
 		if i==36: game.state.shift(false)

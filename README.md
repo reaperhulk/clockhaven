@@ -294,7 +294,7 @@ godot --fixed-fps 24 --resolution 1280x800 --audio-driver Dummy --script tests/r
 ffmpeg -framerate 24 -i "$CAPTURE_DIR/%03d.jpg" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart Bell.mp4
 ```
 
-Run the belt inspection with a fresh save directory. It checks the first engagement and a mid-lift reload, then measures both moving sapphire marks in 30 rendered frames through two shifts and a wind. To record a seven-second close-up, use the second command and encode at 30 fps.
+Run the belt inspection with a fresh save directory. It checks belt extension and phase on the visible material through engagement and a mid-lift reload. It tracks both sapphire marks during construction and for 30 rendered frames after completion through two shifts and a wind. To record a seven-second close-up, use the second command and encode at 30 fps.
 
 ```sh
 XDG_DATA_HOME=$(mktemp -d) godot --audio-driver Dummy --script tests/belt.gd

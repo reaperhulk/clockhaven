@@ -19,9 +19,10 @@ func attach(roots: Array, excluded: Array = []):
 		var mat: Material = part.material_override
 		if not mat: continue
 		if not paints.has(mat):
-			# The Sun has a unique live material. Its ignition parameter
-			# keeps advancing while the cage is still gaining color.
-			var live: bool = mat is ShaderMaterial and mat.shader==preload("res://solar.gdshader")
+			# These unique materials receive live updates during a lift.
+			# A duplicate would freeze the belt or the Sun at pickup.
+			var live: bool = mat is ShaderMaterial and mat.shader in [
+				preload("res://solar.gdshader"),preload("res://race_belt.gdshader")]
 			paints[mat] = mat if live else copy_material(mat)
 		originals[part] = mat
 		part.material_override = paints[mat]
