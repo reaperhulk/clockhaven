@@ -93,6 +93,44 @@ func check_shaft_rewards():
 			s.levels[0] -= 1
 			print(tip," | mill ",reward)
 
+# Compare the estimate with two real shafts after construction. Give
+# both time to settle, then measure the extra brass over one payback.
+func workshop_payback():
+	var count := 0
+	for levels in [[2,0,0,0],[3,2,0,0],[4,4,3,0],[4,4,4,1]]:
+		for fast in [false,true]:
+			for site in 4:
+				var base := State.new()
+				var built := State.new()
+				for s in [base,built]:
+					s.levels = levels.duplicate()
+					if levels[1]>=2: s.projects[0] = 3
+					if levels[2]>=3: s.projects[1] = 3
+					if levels[3]: s.projects = [3,3,4,4,4]
+					s.shift(fast)
+					s.brass = 5000
+				if not built.available(site): continue
+				var price := built.cost(site)
+				var gain := built.gain(site)
+				assert(gain>0)
+				var seconds := price/gain
+				built.reserve = built.CAPACITY
+				var lines: Array = game.hud.workshop_return(built,site)
+				assert(lines[1].contains(game.hud.duration_text(seconds)))
+				assert(is_equal_approx(built.gain(site),gain))
+				assert(built.reserve==built.CAPACITY and built.levels==levels)
+				for j in 2:
+					assert(ThemeDB.fallback_font.get_string_size(lines[j],HORIZONTAL_ALIGNMENT_LEFT,-1,17 if not j else 14).x<=475,lines[j])
+				assert(built.buy(site))
+				for s in [base,built]:
+					s.advance(120.0)
+					assert(s.jobs.is_empty() and not s.reserve)
+					s.brass = 0
+					s.advance(seconds)
+				assert(is_equal_approx(built.brass-base.brass,float(price)))
+				count += 1
+	print(count," workshop paybacks verified against settled production")
+
 func run():
 	root.disable_3d = true
 	game = preload("res://main.tscn").instantiate()
@@ -102,6 +140,7 @@ func run():
 	rewards()
 	check_shaft_rewards()
 	sunwheel_routes()
+	workshop_payback()
 	var s = game.state
 	s.muted = true
 	s.levels = [4,3,3,0]

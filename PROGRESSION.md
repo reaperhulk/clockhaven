@@ -17,6 +17,8 @@ Torque is instantaneous. The spring stores up to three revolutions of assisted i
 
 ## Workshop returns
 
+At Gearmill level two in Torque, the next mill costs 27 and recovers its price in 27.3 seconds of steady production. The first Brassworks costs 38 and pays back in 8.7 seconds. A shorter payback can still mean reaching Sunwheel later. In Speed, buying the cheaper mill first opens the bridge in 25.40 seconds versus 26.95 seconds for Brassworks first in the scripted opening. Both are required. The hover estimate divides the price by the added brass per second with the spring empty and the current ratio held. The placement test measures the extra production over that interval on two independent drives after they settle.
+
 The first Brassworks roof pair establishes two parallel shafts. Levels three through five reuse those bearings. Each adds 0.16 to the load coefficient before division by the free speed. At the old value of 0.85, the added drag outweighed the extra production in 93 of 590 steady-rate purchase checks. The campaign test covers both main ratios, all legal workshop levels and a fixed district configuration for each combination. It checks the gain after construction with no spring or active lift. A purchase can still take time to pay for itself.
 
 Each mill upgrade adds 2 N·m of stall torque. The preview shows the extra capacity beside the estimated change in steady brass production. Actual operating torque depends on speed and load.

@@ -982,10 +982,11 @@ func branch_rate(site := 0) -> float:
 func forecast(fast: bool) -> float:
 	return yield_per_turn()*steady_speed(fast)*ratio(fast)/TAU
 
+# Quote workshop income at the current load without temporary spring power.
 func gain(i: int) -> float:
-	var before := forecast(drive)
+	var before := branch_rate()
 	levels[i] += 1
-	var result := forecast(drive)-before
+	var result := branch_rate()-before
 	levels[i] -= 1
 	return result
 

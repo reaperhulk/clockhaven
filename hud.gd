@@ -344,6 +344,14 @@ func choice_tip(s) -> String:
 	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
 		amount(s.shaft_capacity(s.drive)), "Torque" if s.drive else "Speed", amount(s.shaft_capacity(not s.drive))]
 
+func workshop_return(s, i: int) -> Array:
+	var gain: float = s.gain(i)
+	var price: int = s.cost(i)
+	if gain<=0: return [s.NAMES[i],"No extra income at this load"]
+	var title := "%s   •   %d brass   •   +%s/s" % [s.NAMES[i],price,amount(gain)]
+	if i==0: title += "   •   "+mill_reward(s)+" max"
+	return [title,"Payback after construction   •   %s without winding" % duration_text(price/gain)]
+
 func workshop_pin(s, i: int) -> String:
 	var title := "%s  ·  %d" % [s.NAMES[i],s.cost(i)]
 	if i in [0,1] and s.sunwheel_choice():
@@ -1845,6 +1853,12 @@ func world():
 				else:
 					help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
 				break
+		if s.levels[0] and s.jobs.is_empty() and not s.order and not game.dragging and not game.ledger:
+			var site = target(mouse)
+			if site is int and site in [0,1,2,3] and s.available(site):
+				var preview := workshop_return(s,site)
+				goal = preview[0]
+				help = preview[1]
 	if game.roof_focused and live<0 and s.planned_job()<0:
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
 	if game.placing:
