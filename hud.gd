@@ -598,12 +598,21 @@ func starter_arrow(center: Vector2, radius: float, angle: float, travel: float):
 	ring(grip,circle,WHITE)
 	clockwise_arrow(center,radius,angle,travel)
 
-func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0):
+func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0, bell := false):
 	var starter := travel>0
 	var arc := PackedVector2Array()
+	# A fixed angular gap can hide the entire arrow at close zoom.
+	var gap := 0.34
+	if bell:
+		var tangent_scale := Vector2(sin(angle),cos(angle)*game.view_sine).length()
+		gap = minf(gap,26/(radius*tangent_scale))
 	for i in (27 if starter else 19):
-		var a := angle+(lerpf(0.42,travel,i/26.0) if starter else 0.34+i*0.044)
+		var a := angle+(lerpf(0.42,travel,i/26.0) if starter else gap+i*0.044)
 		var p := center+Vector2(cos(a),sin(a)*game.view_sine)*radius
+		if bell and (not game.BAND_VIEW.has_point(p) or game.ship_covers_index(a)):
+			if arc.size()<4: return
+			arc.resize(arc.size()-1)
+			break
 		if not Rect2(12,116,1256,580).has_point(p): return
 		arc.append(p)
 	# Leave the exact click position exposed. The dot stays in place
@@ -2913,25 +2922,22 @@ func _draw():
 				draw_circle(handle[0],2.5,MINT)
 				draw_turn(arc,MINT)
 			else:
-				var ring: Node3D = game.island.bell_ring if id==3 else game.island.mounts[id][3]
-				var angle: float = PI/2+game.yaw-ring.rotation.y
-				# The raised cage hides the far side. Any point on the ring
-				# can drive the roof, so show a fixed stroke on the near arc.
-				if id==3 and s.cap_ready(): angle = PI/3
-				var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
-				draw_circle(grip,10,INK,false,5,true)
-				draw_circle(grip,10,MINT,false,2,true)
-				if id==3: clockwise_arrow(center,game.band_radius(),angle)
-				else:
-					var stop: float = PI/2+game.yaw+s.seat_limit(id)*(s.BEARING_STOP/s.SEAT_LIMIT-1)
-					var arc := PackedVector2Array()
-					for j in 17:
-						var a := lerpf(angle,stop,j/16.0)
-						arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
-					if grip.distance_to(arc[-1])>15:
-						draw_polyline(arc,MINT,2,true)
-						draw_circle(arc[-1],6,INK)
-						draw_circle(arc[-1],6,GOLD,false,2,true)
+				var angle: float = game.band_grip_angle(center,game.band_radius())
+				if is_finite(angle):
+					var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
+					draw_circle(grip,10,INK,false,5,true)
+					draw_circle(grip,10,MINT,false,2,true)
+					if id==3: clockwise_arrow(center,game.band_radius(),angle,0,true)
+					else:
+						var stop: float = PI/2+game.yaw+s.seat_limit(id)*(s.BEARING_STOP/s.SEAT_LIMIT-1)
+						var arc := PackedVector2Array()
+						for j in 17:
+							var a := lerpf(angle,stop,j/16.0)
+							arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
+						if grip.distance_to(arc[-1])>15:
+							draw_polyline(arc,MINT,2,true)
+							draw_circle(arc[-1],6,INK)
+							draw_circle(arc[-1],6,GOLD,false,2,true)
 		if game.can_haul():
 			var grip: Vector2 = game.yoke_point(game.yoke_height())
 			var stop: Vector2 = game.yoke_point(s.frame_extension(s.yoke_stop()))

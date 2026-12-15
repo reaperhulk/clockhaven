@@ -954,9 +954,53 @@ func follower_handle() -> PackedVector2Array:
 	var center := band_center()
 	return PackedVector2Array([center+radial*follower_radius(band_site())*800/zoom,center+radial*band_radius()])
 
+# The Bell has twelve enamel indices. Keep the large one under the
+# pointer until it leaves the playfield, then offer another visible
+# index with room for a clockwise stroke. The raised cage obscures the
+# back of the ring, so start the roof gesture on the near arc.
+const BAND_VIEW := Rect2(24,130,1232,550)
+
+# Trace from the actual index towards the orthographic camera. In
+# ship coordinates the silk envelope is an ellipsoid above a box.
+func ship_covers_index(angle: float) -> bool:
+	if not is_instance_valid(island.ship) or not island.ship.is_visible_in_tree(): return false
+	var offset := Vector3.BACK.rotated(Vector3.UP,PI/2+yaw-angle)*island.BELL_RING_RADIUS
+	var origin: Vector3 = island.ship.to_local(island.bell_ring.global_position+offset+Vector3.UP*island.BELL_RING_FACE)
+	var ray: Vector3 = island.ship.global_basis.inverse()*camera.basis.z
+	if origin.dot(ray)>2: return false
+	const CABIN := AABB(Vector3(-0.8,-1.41,-0.38),Vector3(1.6,0.58,0.76))
+	if CABIN.intersects_ray(origin,ray)!=null: return true
+	const RADII := Vector3(1.92,1,1)
+	var axis := (ray/RADII).normalized()
+	var p := origin/RADII
+	return (p-axis*minf(0,p.dot(axis))).length_squared()<=1
+
+func band_grip_angle(center: Vector2, radius: float) -> float:
+	var id := band_site()
+	if id!=3: return PI/2+yaw-island.mounts[id][3].rotation.y
+	var roof := state.cap_ready()
+	var primary: float = PI/3 if roof else PI/2+yaw-island.bell_ring.rotation.y
+	var axes := Vector2(1,view_sine)*radius
+	var fallback := INF
+	var best := -1
+	for j in 12:
+		var angle := primary-j*TAU/12
+		if not BAND_VIEW.has_point(center+Vector2.from_angle(angle)*axes): continue
+		var rank := 0
+		if not ship_covers_index(angle) and (not roof or sin(angle)>=0):
+			if j==0: return primary
+			rank = 1
+			if BAND_VIEW.has_point(center+Vector2.from_angle(angle+0.7)*axes) and BAND_VIEW.has_point(center+Vector2.from_angle(angle+1.14)*axes):
+				return angle
+		if rank>best:
+			best = rank
+			fallback = angle
+	return fallback
+
 func on_band(p: Vector2) -> bool:
 	if not band_ready(): return false
-	var v := (p-band_center())/Vector2(1,view_sine)
+	var center := band_center()
+	var v := (p-center)/Vector2(1,view_sine)
 	if state.has_follower(band_site()):
 		if v.length()<95/zoom: return false
 		if v.length()<=(follower_radius(band_site())+2*island.WORKS_PITCH)*800/zoom: return true
@@ -966,7 +1010,13 @@ func on_band(p: Vector2) -> bool:
 		var gap := wrapf(v.angle()-stop,-PI,PI)
 		var nearest := stop+clampf(gap,0,state.follower_remaining())
 		return ((Vector2.from_angle(nearest)*band_radius()-v)*Vector2(1,view_sine)).length()<13
-	return v.length()>band_radius()*0.5 and ((v.normalized()*band_radius()-v)*Vector2(1,view_sine)).length()<15
+	var radius := band_radius()
+	if v.length()>radius*0.5 and ((v.normalized()*radius-v)*Vector2(1,view_sine)).length()<15: return true
+	# On a foreshortened ellipse a radial test misses the edges of
+	# the circular handle. Test its outline directly in screen pixels.
+	if absf(p.x-center.x)>radius+13 or absf(p.y-center.y)>radius*view_sine+13: return false
+	var angle := band_grip_angle(center,radius)
+	return is_finite(angle) and p.distance_to(center+Vector2.from_angle(angle)*Vector2(1,view_sine)*radius)<=13
 
 func carriage_center(id: int) -> Vector2:
 	return screen_point(island.cranks[id].global_position)

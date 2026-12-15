@@ -59,7 +59,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Trace the Bell drive.** As Skyport raises the tower, find the blue steel gears on the shaft beside the Gearmill. Switch ratios with **X**. Can you follow the two matching rings and the slower crown? While the clock is lifting, open the Starwatch clutch. Do the hands and lift stop while the main shaft still turns?
 
-**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. At 40%, what do you expect to happen next? Hold the handle past its stop until payment arrives. Does the lift continue smoothly? Can you find a way to help the roof rise?
+**Raise the Great Bell.** Fit the crown while saving and turn it to its stop. Can you find the second grip without opening the controls? Follow the blue index around the outside, pause and reverse. Zoom in until part of the ring leaves the screen. Can you pick up the next mark without adjusting the camera? At 40%, what do you expect to happen next? Hold the handle past its stop until payment arrives. Does the lift continue smoothly? Can you find a way to help the roof rise?
 
 **Sky lanes.** As Skyport reaches level 3, orbit low and watch the ships unfold beneath the deck. Switch between Speed and Torque. Can you trace what carries the ships around the city?
 

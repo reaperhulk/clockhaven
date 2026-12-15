@@ -10,6 +10,58 @@ func marker(a: float) -> Vector2:
 	var offset: Vector3 = Vector3.BACK.rotated(Vector3.UP,-a)*city.BELL_RING_RADIUS
 	return game.screen_point(city.bell_ring.global_position+offset+Vector3.UP*city.BELL_RING_FACE)
 
+# Compare against the projected enamel marks, independently of the
+# ellipse used for picking. Include low pitches and off-center closeups.
+func check_indices():
+	var zoom: float = game.zoom
+	var yaw: float = game.yaw
+	var views := 0
+	var alternate := 0
+	var error := 0.0
+	var hidden := 0
+	for z in [3,4,6,8,14,20,32]:
+		game.zoom = z
+		for pitch in [0.35,0.68,1.09,1.4]:
+			for offset in [Vector3.ZERO,Vector3.UP*1.25,Vector3.DOWN*1.6,Vector3.BACK*1.7]:
+				for degrees in range(0,360,5):
+					game.yaw = deg_to_rad(degrees)
+					game.update_camera(game.island.bell_ring.global_position+offset,pitch)
+					var center: Vector2 = game.band_center()
+					var radius: float = game.band_radius()
+					if z==8 and offset==Vector3.ZERO:
+						# Half a revolution puts the primary behind the airship
+						# from the eastern approach. Another mark stays clear.
+						game.island.bell_ring.rotation.y = -PI
+						if game.ship_covers_index(PI*1.5+game.yaw):
+							hidden += 1
+							var visible: float = game.band_grip_angle(center,radius)
+							assert(is_finite(visible) and not game.ship_covers_index(visible))
+						game.island.bell_ring.rotation.y = 0
+					var angle: float = game.band_grip_angle(center,radius)
+					if not is_finite(angle):
+						for j in 12: assert(not game.BAND_VIEW.has_point(marker(j*TAU/12)))
+						continue
+					var grip := center+Vector2.from_angle(angle)*radius*Vector2(1,game.view_sine)
+					assert(game.BAND_VIEW.has_point(grip))
+					var miss := grip.distance_to(marker(0))
+					if game.BAND_VIEW.has_point(marker(0)) and not game.ship_covers_index(PI/2+game.yaw):
+						assert(miss<0.001)
+					else:
+						alternate += 1
+						for j in range(1,12): miss = minf(miss,grip.distance_to(marker(j*TAU/12)))
+					if game.ship_covers_index(angle):
+						for j in 12:
+							if game.BAND_VIEW.has_point(marker(j*TAU/12)):
+								assert(game.ship_covers_index(PI/2+game.yaw+j*TAU/12))
+					error = maxf(error,miss)
+					for j in 16: assert(game.on_band(grip+Vector2.from_angle(j*TAU/16)*10))
+					views += 1
+	assert(error<0.001 and views>7900 and alternate>500 and hidden>0)
+	print("Bell guide | ",views," views, ",alternate," alternate marks, ",hidden," airship overlaps, peak error ",error," px")
+	game.zoom = zoom
+	game.yaw = yaw
+	game.update_camera()
+
 func sample(p: Vector2, down := false):
 	game.hud.mouse = p
 	cursor.show_at(p,down)
@@ -82,6 +134,7 @@ func run():
 		for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			var r := Vector2(v.x,v.z).length()
 			assert(r>1.4 and r<1.58-0.106*1.1)
+	if not film: check_indices()
 	var p := marker(0)
 	for i in 12: await sample(p)
 	assert(game.hud.target(p)=="band")
