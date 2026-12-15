@@ -274,7 +274,7 @@ var rim_valid := false
 
 func rim_center() -> Vector2:
 	var dock: Node3D = island.districts.docks[region]
-	return screen_point(dock.position+Vector3.UP*island.RIM_Y*dock.scale.x)
+	return screen_point(dock.position+Vector3.UP*island.rim_height(region+3)*dock.scale.x)
 
 func rim_radius() -> float:
 	return island.RADII[region+3]*island.districts.docks[region].scale.x*800.0/zoom
@@ -322,7 +322,10 @@ func quay_key() -> int:
 func tow_mast() -> int:
 	if not state.jobs.has(7): return 0
 	var halfway: float = state.shafts[3]+state.dial_remaining(4)-state.jobs[7].angle*(state.TOW_STOP-state.TOW_START)*0.5
-	return posmod(roundi((yaw+halfway*state.dial_ratio(4))*3/TAU),3)
+	# In a steep view the first balloon grows over its grip.
+	var angle: float = yaw+halfway*state.dial_ratio(4)
+	if view_sine>sin(1.1): return 1 if sin(angle)>0 else 2
+	return posmod(roundi(angle*3/TAU),3)
 
 # Choose the key that crosses the front of the tower halfway through
 # this stroke. Its destination stays fixed as the motor turns.
@@ -1500,7 +1503,7 @@ func fly_to(index: int, hold := 0.0, opening := false, reframe := false):
 		flight.parallel().tween_property(self,"yaw",bearing,pull)
 	if index:
 		var line = island.districts.lines[index]
-		var view: Vector3 = region_point(index).lerp(line.origin,0.29)
+		var view: Vector3 = region_point(index).lerp(line.origin,0.26 if index==4 else 0.29)
 		# Keep Tideforge on the left and Cloudspire on the right as on
 		# the map. Either district can be the starting view for Meridian.
 		var heading: float = atan2(-line.axis.x,-line.axis.z)+[0,0,PI/2,-PI/2,PI/2,0][index]
@@ -1566,6 +1569,15 @@ func clear_foreground(target: Vector3, angle: float, top: Vector3, radius: float
 	var elevation := atan2(offset.y+0.9,distance-radius)
 	return lerpf(angle,maxf(angle,elevation),blend)
 
+func cloudspire_pitch(target: Vector3, angle: float) -> float:
+	var anchor := Districts.location(4)
+	var blend := 1.0-smoothstep(4.5,7.0,target.distance_to(anchor))
+	if blend==0: return angle
+	# Keep the tow rail clear of the central tower and Starwatch.
+	var safe := clear_foreground(anchor,0.28,Vector3(0,8,0),3.0)
+	safe = clear_foreground(anchor,safe,Districts.location(2)+Vector3.UP*4.5,2.4)
+	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
+
 func meridian_pitch(target: Vector3, angle: float) -> float:
 	if not state.levels[3] or not is_instance_valid(island.ship): return angle
 	var blend := 1.0-smoothstep(4.5,7.0,target.distance_to(region_point(5)))
@@ -1587,7 +1599,7 @@ func wheel_density() -> float:
 func update_camera(target := Vector3.INF, angle := -1.0):
 	if target == Vector3.INF:
 		target = focus
-		angle = meridian_pitch(target,pitch)
+		angle = cloudspire_pitch(target,meridian_pitch(target,pitch))
 	camera.size = zoom
 	island.wheel_detail(wheel_density(),island.force_fine)
 	update_light()

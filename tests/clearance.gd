@@ -206,7 +206,7 @@ func check_rim(city, region: int):
 	var frame: Transform3D = dock.global_transform.affine_inverse()
 	var radius: float = city.RADII[region+3]
 	var carriage = city.carriage(region+3)
-	carriage.position = dock.position+Vector3.UP*city.RIM_Y
+	carriage.position = dock.position+Vector3.UP*city.rim_height(region+3)
 	carriage.scale = Vector3(radius,1,radius)
 	carriage.get_node("Posts").scale.y = city.post_height(region+3)
 	var bands := []
@@ -825,10 +825,10 @@ func check_rail(fleet, motion):
 		var tint: Color = arrays[Mesh.ARRAY_COLOR][i]
 		if tint.g<0.96 or tint.r>0.41: continue
 		var p: Vector3 = track.transform*model.transform*arrays[Mesh.ARRAY_VERTEX][i]
-		if absf(p.y-0.161)<0.0001: edges.append(p)
+		if absf(p.y-0.411)<0.0001: edges.append(p)
 	for i in 6:
 		for radius in [2.40,2.46]:
-			var p: Vector3 = Vector3.BACK.rotated(Vector3.UP,(i+0.25)*TAU/6)*radius+Vector3.UP*0.161
+			var p: Vector3 = Vector3.BACK.rotated(Vector3.UP,(i+0.25)*TAU/6)*radius+Vector3.UP*0.411
 			var found := false
 			for edge in edges:
 				if edge.distance_to(p)<0.0001: found = true

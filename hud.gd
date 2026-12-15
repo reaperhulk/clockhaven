@@ -635,17 +635,33 @@ func pair_outline(line, i: int) -> PackedVector2Array:
 			points.append(center+Vector2.from_angle(TAU*j/24)*size)
 	return Geometry2D.convex_hull(points)
 
+# Reserve the whole remaining stroke while placing the gear labels.
+func tow_path() -> PackedVector2Array:
+	var path := PackedVector2Array()
+	if game.region==4 and game.dial_ready():
+		var travel: float = game.state.dial_remaining(4)*game.state.dial_ratio(4)
+		for i in 17: path.append(game.dial_mark(travel*i/16))
+	return path
+
+func crosses_tow(rect: Rect2, path: PackedVector2Array) -> bool:
+	var margin := rect.grow(18)
+	for point in path:
+		if margin.has_point(point): return true
+	return false
+
 func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> Rect2:
 	var half := Vector2(71,36)
 	var source: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 	var side := axis.orthogonal()
 	if side.dot(tip-source)<0: side = -side
+	var stroke := tow_path()
 	for direction: Vector2 in [axis,side,-side]:
 		var reach := 0.0
 		for p in outline: reach = maxf(reach,direction.dot(p-tip))
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
 		var rect := Rect2(center-half,2*half)
 		if game.region==1 and game.dial_ready() and rect.grow(12).has_point(game.dial_mark()): continue
+		if crosses_tow(rect,stroke): continue
 		if game.sail_ready() and rect.grow(18).has_point(game.sail_mark()): continue
 		if torque_panel().intersects(rect): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect

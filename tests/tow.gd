@@ -57,7 +57,7 @@ func launch(s, map):
 	assert(s.quay_drive(4) and game.dial_ready())
 	var gear: Node3D = map.drives[4].rim
 	var index: int = game.quay_key()
-	var local := Vector3.BACK.rotated(Vector3.UP,(index+0.25)*TAU/6)*2.43+Vector3.UP*(0.161-gear.position.y)
+	var local := Vector3.BACK.rotated(Vector3.UP,(index+0.25)*TAU/6)*2.43+Vector3.UP*(0.411-gear.position.y)
 	var finish: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
 	var p: Vector2 = game.dial_mark()
 	assert(game.hud.target(p)=="rim")

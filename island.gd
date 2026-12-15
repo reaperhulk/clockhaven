@@ -1718,29 +1718,38 @@ const Assembly = preload("res://assembly.gd")
 # A traveling carriage runs around each live foundation. Its angular
 # position follows the crankshaft, while its telescoping uprights show work.
 const RADII = [1.72,1.72,1.72,2.14,2.17,2.17,2.72,2.72,2.82]
-const RIM_Y = 0.56
+const RIM_SEAT := 0.25
+
+# Keep the bearing above the bridge. A shallow hoop leaves the
+# Cloudspire rail visible from the lowest orbit.
+static func rim_depth(id: int) -> float:
+	return 0.0775 if id==7 else 0.31
+
+static func rim_height(id: int) -> float:
+	return RIM_SEAT+rim_depth(id)
 
 static func post_height(id: int) -> float:
 	# The Meridian carriage passes under the outboard dial pinion.
 	if id==8: return 0.89
 	return 1.54 if id<3 else 2.35
 
-# Build both kinds of lift rim before the first wind. Only the mesh
+# Build all lift rims before the first wind. Only the mesh
 # resources are shared. Simultaneous lifts need independent transforms.
 var hoop_castings: Array[Mesh] = []
 var post_castings := []
 
 const HOOP_MARKS := 48
 
-func cast_hoop(district: bool) -> Mesh:
+func cast_hoop(id: int) -> Mesh:
 	var hoop := Metalwork.new(true)
 	hoop.ring(0.975,1.0,0.0,2*HOOP_HALF,BRASS,72)
 	for i in HOOP_MARKS:
 		hoop.bar(i*TAU/HOOP_MARKS,0.964,1.031,0.028,0.021,0.032,EDGE)
-	if district:
-		hoop.ring(0.975,1,-0.289,0.042,BRASS,72)
+	if id>=4:
+		var depth := rim_depth(id)
+		hoop.ring(0.975,1,0.021-depth,0.042,BRASS,72)
 		for i in 12:
-			hoop.bar(i*TAU/12,0.978,1,0.04,-0.145,0.246,Color(BRONZE))
+			hoop.bar(i*TAU/12,0.978,1,0.04,0.01-depth/2,depth-0.064,Color(BRONZE))
 			hoop.bar(i*TAU/12,0.963,1.027,0.078,0.036,0.033,Color("54ebed"))
 	return hoop.bake()
 
@@ -1764,7 +1773,7 @@ func cast_thrust_race() -> ArrayMesh:
 
 func prepare_carriages():
 	thrust_race = cast_thrust_race()
-	hoop_castings.assign([cast_hoop(false),cast_hoop(true)])
+	hoop_castings.assign([cast_hoop(0),cast_hoop(4),cast_hoop(7)])
 	var posts := Node3D.new()
 	for i in 4:
 		var p := ring_point(PI/4+i*PI/2,1.0)
@@ -1780,7 +1789,7 @@ func prepare_carriages():
 func carriage(id: int) -> Node3D:
 	var root := group(self,Vector3.ZERO)
 	var rim := MeshInstance3D.new()
-	rim.mesh = hoop_castings[int(id>=4)]
+	rim.mesh = hoop_castings[2 if id==7 else int(id>=4)]
 	rim.material_override = metal
 	root.add_child(rim)
 	var posts := group(root,Vector3.ZERO)
@@ -1917,7 +1926,7 @@ func sample_builds(state, shafts = null):
 		var radius: float = RADII[id]
 		var height := smoothstep(0.18 if first and id==0 else 0.0,0.32 if first and id==0 else 0.19,t)*(1.0-smoothstep(0.75,1,t))
 		# Clear the center before a hand stroke moves inside the rim.
-		if (id==6 and state.projects[2]!=2) or id==5 or (id==4 and state.projects[0]==1):
+		if id==7 or (id==6 and state.projects[2]!=2) or id==5 or (id==4 and state.projects[0]==1):
 			height *= 1-smoothstep(0.14,0.25,t)
 		var dock: Node3D = districts.docks[id-3] if id>=4 else null
 		var size := dock.scale.x if dock else (deck.scale.x if first and id==0 else 1.0)
@@ -1925,7 +1934,7 @@ func sample_builds(state, shafts = null):
 		# A fixed plane keeps the rim under the pointer as the posts extend.
 		var extension := 1.0-smoothstep(0.92,1,t) if id>=4 else 1.0
 		if dock:
-			ring.position.y += lerpf(0.25,RIM_Y,extension)*size
+			ring.position.y += lerpf(RIM_SEAT,rim_height(id),extension)*size
 		elif id<3:
 			# Retract the posts above the turning shaft. Even at the
 			# bottom of the stroke the rim must clear its brass collars.

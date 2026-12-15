@@ -13,7 +13,7 @@ const OUTER := Train.DOCK_TEETH.y
 const OUTER_UNIT := OUTER_PITCH/OUTER
 const OUTER_AXIS := OUTER_UNIT*(OUTER+PIN)
 const QUAY_KEYS := 6
-const QUAY_FACE := 0.085
+const QUAY_FACE := 0.335
 const QUAY_ARM := 2.435
 const OUTER_Y := -0.48
 const FACE := 0.14
@@ -91,8 +91,8 @@ func tow_carrier(c):
 	m.ring(2.365,2.625,lift-0.265,0.04,c.EDGE,72)
 	for i in 24:
 		var a := TAU*(i+0.5)/24
-		m.bar(a,2.39,2.49,0.102,lift-0.1075,0.275,c.COPPER)
-		m.bar(a,2.49,2.504,0.046,lift-0.1075,0.185,Color("62fafa") if i%8==0 else c.EDGE)
+		m.bar(a,2.39,2.49,0.102,lift+0.0175,0.525,c.COPPER)
+		m.bar(a,2.49,2.504,0.046,lift+0.0175,0.435,Color("62fafa") if i%8==0 else c.EDGE)
 	# Inlay the face itself. The fleet rail seats flush against this
 	# surface later, so a raised handle would foul the rail.
 	for i in 72:

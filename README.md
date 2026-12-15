@@ -366,7 +366,7 @@ Run `CAPTURE_DIR=/tmp/meridian godot --audio-driver Dummy -s tests/ring_grip.gd`
 
 Run `SEAT_FILM=/tmp/seat godot --audio-driver Dummy -s tests/seat_dial.gd` to inspect a manual handoff from the rising Zodiac dial to the inlay.
 
-Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit and checks the painted collars after assembly.
+Run `TOW_FILM=/tmp/fleet godot --audio-driver Dummy -s tests/tow.gd` to record a clockwise pull, reversal, shift into overdrive and regrip at Cloudspire. The test probes 8,640 mast positions across the camera orbit and checks the painted collars after assembly. `godot --headless -s tests/tow_view.gd` checks sight lines to the moving grips and clearance from the gear labels across 2,880 camera and shaft poses.
 
 The well viewer compares the enamel marks of four drives with the angles predicted from their shafts. It fits speeds over seven frames and checks how each gear slows under load. It requires Python 3, NumPy and Pillow. Open `inspection.html` in the capture directory. Append `-- --full` to the Godot command for the complete assembly shots.
 

@@ -22,7 +22,7 @@ func quay(hz: int, slot: int):
 	assert(game.dial_ready() and s.progress(7)>=0.5)
 	var gear: Node3D = game.island.districts.drives[4].rim
 	var key: int = game.quay_key()
-	var local := Vector3.BACK.rotated(Vector3.UP,key*TAU/6)*2.435+Vector3.UP*(0.085-gear.position.y)
+	var local := Vector3.BACK.rotated(Vector3.UP,key*TAU/6)*2.435+Vector3.UP*(0.335-gear.position.y)
 	var target: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
 	for i in 6:
 		game._process(dt)
@@ -96,9 +96,9 @@ func planned_rail(hz: int):
 		assert(game.dial_ready())
 		var rail: Node3D = game.island.districts.drives[4].rim
 		var key: int = game.quay_key()
-		var local := Vector3.BACK.rotated(Vector3.UP,key*TAU/6)*2.435+Vector3.UP*(0.085-rail.position.y)
+		var local := Vector3.BACK.rotated(Vector3.UP,key*TAU/6)*2.435+Vector3.UP*(0.335-rail.position.y)
 		if step==3:
-			local = Vector3.BACK.rotated(Vector3.UP,(key+0.25)*TAU/6)*2.43+Vector3.UP*(0.161-rail.position.y)
+			local = Vector3.BACK.rotated(Vector3.UP,(key+0.25)*TAU/6)*2.43+Vector3.UP*(0.411-rail.position.y)
 		var target: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
 		var start: float = s.shafts[3]
 		var fork: float = s.turns[3][slot-1]

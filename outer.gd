@@ -327,7 +327,7 @@ static func mast_height(i: int) -> float:
 	return 3.81+i*0.52-BASKET_DROP*0.55
 const PIER := 2.26
 const QUAY_RADIUS := 1.75
-const RAIL_FACE := 0.161
+const RAIL_FACE := Dock.QUAY_FACE+0.076
 const RAIL_ARM := 2.43
 const RAIL_OFFSET := 0.25
 
@@ -429,7 +429,7 @@ func harbor(map,dock):
 	fleet.position.y = -gear.position.y
 	# A rotating rail carries three telescoping rods. Each basket
 	# inflates from the top of its own rod after the heavy stroke.
-	var track = map.operation(fleet,0,UP*0.085,Vector3(1,0,1),0,0.2)
+	var track = map.operation(fleet,0,UP*Dock.QUAY_FACE,Vector3(1,0,1),0,0.2)
 	var rail := Metal.new(true)
 	rail.ring(2.36,2.50,0.032,0.064,c.BRASS,72)
 	# The lower inlays are now covered. Carry the grips to the exposed

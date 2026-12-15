@@ -248,6 +248,7 @@ jobs:
           DIAL_PLAN="$RUNNER_TEMP/inspection/zodiac" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Zodiac" godot --audio-driver Dummy --script tests/zodiac.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/seat_dial.gd
           python3 tools/check_godot.py --expect "PASS: trade mast" godot --headless --script tests/tow.gd
+          python3 tools/check_godot.py --expect "PASS: Cloudspire sight lines" godot --headless --script tests/tow_view.gd
           QUAY_PLAN="$RUNNER_TEMP/inspection/quay" xvfb-run -a python3 tools/check_godot.py --expect "PASS: twelve Cloudspire takeovers" godot --audio-driver Dummy --script tests/moor.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/tidal.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/well.gd
