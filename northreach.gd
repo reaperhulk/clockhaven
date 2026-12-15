@@ -616,7 +616,7 @@ func overlay(h):
 				var tag := p.x-92 if i==0 else p.x
 				h.panel(tag-56,y,112,25,h.INK,h.EDGE,10)
 				h.label(tag-56,y+18,N.NAMES[i],15,color,false,112)
-			if live==i and (s.north[i]>0 or s.north_left>0) and not assist.available(game):
+			if not detail and live==i and (s.north[i]>0 or s.north_left>0):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
 			if target==i:
 				h.draw_arc(p,radius,-PI/2,TAU-PI/2,56,h.MINT,3,true)

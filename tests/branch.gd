@@ -70,5 +70,18 @@ func run():
 	drag_to(map.point(game,1))
 	click(map.point(game,2),false,false)
 	assert(s.north_site==2 and s.brass==cash-N.price(s,2))
+	if output:
+		settle()
+		game._process(3.0)
+		assert(s.north_site==2 and N.fraction(s,2)>0.05)
+		await capture("mint-link")
+		# At a fixed pose a close-up should leave the full working
+		# area clear. The stage bar lives below it in the footer.
+		var viewport := Rect2i(0,100,1280,580)
+		var with_hud := root.get_texture().get_image().get_region(viewport)
+		game.hud.hide()
+		await RenderingServer.frame_post_draw
+		var bare := root.get_texture().get_image().get_region(viewport)
+		assert(with_hud.get_data()==bare.get_data(),"HUD obscures the moving train")
 	print("PASS: branch selection and 32 beacon forecasts")
 	quit()
