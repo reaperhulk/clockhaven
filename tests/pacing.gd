@@ -81,6 +81,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var pull := 0.0
 		var roof := 0.0
 		var ring_target := 0.0
+		var grips := {}
 		var first_tool := -1.0
 		var second_tool := -1.0
 		var pinion_used := false
@@ -128,11 +129,14 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				continuing = false
 				var active := false
 				if id==4 and s.sail_remaining()>0.0001 and now>=reaction:
+					if not grips.has("Sail tip"): grips["Sail tip"] = now-placed
 					hand += s.turn_sail(DT*2.0)
 					active = true
 					continuing = true
 				elif id==4 and s.pier_remaining()>0.0001 and now>=reaction:
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
+					var crown := "Crown" if s.order==region else "Powered crown"
+					if not grips.has(crown): grips[crown] = now-placed
 					hand += s.raise_pier(s.progress(4)+DT*0.175)
 					active = true
 					continuing = true
@@ -187,11 +191,16 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					continuing = true
 				elif id in [4,5,8] and s.pinion_remaining(region)>0.0001 and now>=reaction:
 					if s.order==region and first_tool<0: first_tool = now-placed
+					if id==4:
+						var part := "Sail shaft" if s.sail_shaft_stage(region) else "Copper gear"
+						if not grips.has(part): grips[part] = now-placed
 					pinion_used = true
 					hand += s.turn_pinion(2*DT,region)
 					active = true
 					continuing = true
 				elif id in [4,5,6,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
+					if id==4 and s.projects[0]==2 and not grips.has("Collar"):
+						grips["Collar"] = now-placed
 					# Turn the collar, roof or zodiac dial at one radian per second.
 					# Report equivalent shaft work with the rim strokes.
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
@@ -273,7 +282,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		if file: file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool])
+		if file: file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool,JSON.stringify(grips) if grips else ""])
 	assert(s.complete(5))
 	if file: print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 	assert(not remaining and s.jobs.is_empty() and s.planned_job()<0)
@@ -294,7 +303,7 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding","Sunwheel grips"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Payment clutch","Wind every 6s","Workshop advice","Small gains"]:

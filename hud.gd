@@ -1713,9 +1713,9 @@ func tool_name(s, region: int) -> String:
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
 	if s.footing_stage(region): return "Outer rim"
-	if s.sail_shaft_stage(region): return "Sail shaft"
+	if s.sail_shaft_stage(region): return "Copper gear for shaft"
 	if s.pinion_stage(region): return "Copper gear"
-	if region==1: return "Blue crown" if s.projects[0]==1 else "Windmill collar"
+	if region==1: return "Blue crown" if s.projects[0]==1 else "Teal collar"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
 func roof_button():
@@ -2281,6 +2281,8 @@ func world():
 					help = "Rail seated   •   Motor starts when funded   •   [0] Cancel"
 				if s.socket_drive(game.region) and work>=roundi(100*s.SOCKET_SEAT):
 					help = "Center gear seated   •   Turn again when funded   •   [0] Cancel"
+				if s.sail_shaft_stage(game.region) and s.progress(4)>=s.SAIL_SEAT-1e-7:
+					help = "Shaft seated   •   Watch for the blue sail tip after power starts"
 				if game.region==1 and s.projects[0]==1 and s.progress(4)>=s.PIER_SEAT-1e-7:
 					help = "Crown seated   •   Pull again when funded   •   [0] Cancel"
 				if game.region==3 and s.projects[2]<2 and s.progress(6)>=s.TIDE_SEAT-1e-7:
@@ -2354,6 +2356,10 @@ func world():
 			elif game.gate_blocked():
 				help = "Orbit higher to see the gate   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k]: help = "Pull the gate   •   Refit gears to resume"
+		if game.region==1 and s.projects[0]==2 and s.jobs.has(4) and s.couplings[0] and not game.connected_drag:
+			var lift: float = s.progress(4)
+			if lift>=s.SAIL_STOP: help = "Sails spread   •   Motor locking the hub"
+			elif lift>=s.SAIL_SEAT and lift<s.SAIL_START: help = "Watch the blue sail tip   •   Turn clockwise at 71.5%"
 		if game.region==1 and s.sail_remaining()>1e-7 and not game.connected_drag:
 			help = "Turn the blue sail tip clockwise to spread the sails"
 			if game.pulling_sail:

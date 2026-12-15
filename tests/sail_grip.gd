@@ -58,11 +58,11 @@ func run():
 	assert(top.size()==4)
 	for v in top: tip += v/4
 	assert(tip.is_equal_approx(Map.SAIL_TIP))
-	s.brass = 337
+	s.brass = 317
 	assert(s.stage(1,1) and s.turn_rim(1,6)==5.5)
 	assert(not game.dial_ready() and s.turn_dial(1,1)==0)
 	game._process(0)
-	s.brass = 340
+	s.brass = 320
 	target = game.dial_mark(s.dial_remaining(1)/3)
 	for i in 10: await sample(game.dial_mark(),false)
 	assert(game.dial_ready())

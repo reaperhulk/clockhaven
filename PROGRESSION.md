@@ -135,6 +135,14 @@ The first strategy gives no help after startup. Each subsequent strategy adds to
 
 The third route builds the Brassworks and upgrades it once early, takes the Gearmill to level five and stops at Skyport level four before Starwatch. It restores Tideforge first. See the latest strategy trace for timings under the current load model.
 
+## Windmill timing in 0.13.159
+
+After the outer rim seats, the three hand tools unlock at 210, 320 and 430 brass. This puts 110 brass between each tool and between the shaft and the 540 brass purchase. The first grip moved 35 brass later. The collar moved 20 brass earlier and the shaft moved 10 brass earlier. If the player is already able to turn the collar they can skip the first copper stroke.
+
+Across 54 hand-assisted routes, the median longest stretch without Windmill input fell from 10.375 to 7 seconds and the worst fell from 11.75 to 9.75 seconds. Median completion stayed at 176 seconds from the start of the run. Across all 378 routes the time to the Eternal Sun moved by at most half a second. All 54 motor-only traces were unchanged.
+
+The pacing report records when each Sunwheel tool first moves, including the powered crown and sail tip. A run that starts the tower with the collar gets a collar marker instead of a copper gear marker. Run `WINDLASS_FILM=/tmp/shaft godot --audio-driver Dummy -s tests/sail_shaft.gd` to capture the pointer moving from copper to collar and back, followed by the sail pickup and powered finish. The recording skips the saving intervals.
+
 ## Sunwheel crown in 0.13.158
 
 The 340 brass price and lift load stay fixed. At 220 brass the blue crown can lift the pier from 25% to 52%. Once funded, the motor finishes automatically. The player can catch the moving crown and pull to 72%. A stroke already underway can cross the payment threshold without changing its on-screen scale.
@@ -223,7 +231,7 @@ The blue spoke lets players back-drive the seated cage from 75% to 90%. At one r
 Once funded, the Eternal Sun accepts a Zodiac stroke from 25% to 45%. Each radian back-drives the drum five radians. The motor carries the last 5% of the spires to the load change. On the direct route this reduced the longest gap during this project from 30 to 21.25 seconds and saved 4.75 seconds overall.
 In the earlier single-pull design, at 31% on Roof spires, the tower crown clears the footing. The player can lift it to 52% by hand. The simulation allows a one-second reaction and a pull at 17.5 percentage points per second. This cuts the longest gap from 26 to 15.5 seconds. The Windmill starts sooner, leaving less brass on hand.
 
-Once the Windmill reaches 25% and the balance reaches 340 brass, the collar can seat the tower at 40%. A seated tower needs only the lighter sail load at payment. If the load changes before funding, the simulated player waits until one second after payment to consider switching pairs. The sail tip can turn the drum from 71.5% to 89% at two radians per second. On the direct hand-assisted route with a two-second placement delay, switching to Overdrive completes the Windmill 1.75 seconds sooner and Skyport 1 finishes 1.5 seconds earlier.
+Once the Windmill reaches 25% and the balance reaches 320 brass, the collar can seat the tower at 40%. A seated tower needs only the lighter sail load at payment. If the load changes before funding, the simulated player waits until one second after payment to consider switching pairs. The sail tip can turn the drum from 71.5% to 89% at two radians per second. On the direct hand-assisted route with a two-second placement delay, switching to Overdrive completes the Windmill 1.75 seconds sooner and Skyport 1 finishes 1.5 seconds earlier.
 
 On Lantern Row the 32-tooth socket back-drives the drum at 1:1 from 25% to 50% after funding. This cuts the direct route’s longest pause on that lift from 28.5 to 14.5 seconds. The lift finishes two seconds sooner but leaves less brass for the Observatory. Its funding takes 1.5 seconds longer, leaving a net saving of half a second.
 

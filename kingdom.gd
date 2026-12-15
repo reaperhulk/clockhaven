@@ -301,7 +301,7 @@ func tooling_price(region: int) -> int:
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
 	if region==5 and projects[4] in [2,3]: return PROJECT_COSTS[4][projects[4]-1]
 	if region==1 and projects[0]==1: return PIER_PRICE
-	if region==1 and projects[0]==2: return PROJECT_COSTS[0][1]
+	if region==1 and projects[0]==2: return COLLAR_PRICE
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
 	if region==3 and projects[2]==2: return 5850
 	if region==3 and projects[2]==3:
@@ -311,6 +311,10 @@ func tooling_price(region: int) -> int:
 
 # Both roof trains expose the 12-tooth input after the foundation seats.
 # The smaller stroke uses the same saved drum travel as the 36-tooth rim.
+# Space the three Sunwheel tools and motor pickup 110 brass apart.
+# The rim is available as soon as the player places the gears.
+const COLLAR_PRICE := 320
+const WINDMILL_STEP := 110
 const WINDLASS_SEAT := 0.32
 # The second stroke extends the horizontal axle to the back of the
 # folded sail hub. The motor still unfolds the spars after payment.
@@ -323,7 +327,7 @@ func sail_shaft_stage(region: int) -> bool:
 
 func pinion_price(region: int) -> int:
 	if region==2: return roundi(PROJECT_COSTS[1][2]*0.48/50)*50
-	if sail_shaft_stage(region): return (PROJECT_COSTS[0][1]+PROJECT_COSTS[0][2])/2
+	if region==1: return COLLAR_PRICE+WINDMILL_STEP if sail_shaft_stage(region) else COLLAR_PRICE-WINDMILL_STEP
 	return PROJECT_COSTS[region-1][0]
 
 func pinion_stop(region: int) -> float:

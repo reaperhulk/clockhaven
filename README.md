@@ -152,9 +152,9 @@ If the second press opened Sunwheel and the Gearmill is still at level 2, check 
 
 At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 25%. The mint notch on the brass bar marks the next tool. While saving, you can do three more things by hand.
 
-- At 175 brass, turn the small copper gear counterclockwise to raise the tower to 32%.
-- At 340 brass, turn the teal collar clockwise to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
-- At 440 brass, turn the copper gear again to extend the sail shaft to the hub.
+- At 210 brass, turn the small copper gear counterclockwise to raise the tower to 32%.
+- At 320 brass, turn the teal collar clockwise to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
+- At 430 brass, turn the copper gear again to extend the sail shaft to the hub.
 
 The tools share your progress. The game spends 540 brass once, when the motor takes over any unfinished work. If you disconnected the drive, refit a pair to resume.
 

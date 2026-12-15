@@ -16,19 +16,18 @@ version = re.search(r'^config/version="([\d.]+)"', config, re.M).group(1)
 quay = ("Sky docks", "Mooring masts", "Silk balloons", "Trade fleet")
 tracked = quay + (
     "Brassworks 2",
-    "Terraces", "Roof spires", "Lantern row", "Observatory", "Orrery", "Floodgates", "Lift towers", "Tidal wheel",
+    "Terraces", "Roof spires", "Windmill", "Lantern row", "Observatory", "Orrery", "Floodgates", "Lift towers", "Tidal wheel",
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
 early_tools = set(tracked) | {
     "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
     "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
-    "Windmill",
 }
 runs = {}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
     next(reader)
-    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes, second in reader:
+    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes, second, recorded in reader:
         key = "|".join([route, policy, str(int(float(delay))), gears])
         stages = runs.setdefault(key, [])
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
@@ -54,8 +53,19 @@ with (folder / "pacing.csv").open() as stream:
         elif policy not in {"Workshop advice", "Small gains"}:
             assert changes == 0 and clicks == actions
             assert not clicks or policy == "Wind every 6s"
+        grips = json.loads(recorded or "{}")
+        if grips:
+            assert policy != "Automatic" and job in {"Roof spires", "Windmill"}
+            names = ["Crown", "Powered crown"] if job == "Roof spires" else [
+                "Copper gear", "Collar", "Sail shaft", "Sail tip"]
+            at = -1
+            for part, when in sorted(grips.items(), key=lambda item: item[1]):
+                assert part in names and at < when < wait + lift
+                if part != "Collar":  # The collar can be turned before or after payment.
+                    assert (part in {"Powered crown", "Sail tip"}) == (when >= wait)
+                at = when
         stages.append([html.escape(job), start, wait, lift, end, travel, gap,
-                       int(shifted), roof, tool, clicks, actions, changes, second])
+                       int(shifted), roof, tool, clicks, actions, changes, second, grips])
 
 assert len(runs) == 378
 for key, stages in runs.items():
@@ -98,7 +108,9 @@ for job in tracked:
         check_gaps(job, 9.5)
         assert median(row[6] for row in samples) <= 8
     elif job == "Windmill":
-        check_gaps(job, 12)
+        check_gaps(job, 10)
+        assert median(row[6] for row in samples) <= 8
+        assert any(len(row[14]) == 4 for row in samples)
     elif job == "Lantern row":
         check_gaps(job, 11)
     elif job == "Lift towers":

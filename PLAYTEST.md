@@ -75,7 +75,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
 
-**Extend the sail shaft.** Seat the Windmill foundation early. Can you spot the first gear you can turn at 175 brass? At 340, switch to the collar. Which turns faster and by how much? At 440, return to the copper gear. Can you see where the shaft ends and what still needs power?
+**Extend the sail shaft.** Seat the Windmill foundation early. Can you spot the first gear you can turn at 210 brass? At 320, switch to the collar. Which turns faster and by how much? At 430, return to the copper gear. Can you see where the shaft ends and what still needs power? When the motor starts, try to catch the sail. Did you see the blue tip in time to reach it?
 
 **Trace the Windmill.** Turn the teal collar and watch the small copper gear behind the tower. When the sails start to unfold, pull the clutch back to center. Does the whole drive stop together? Reconnect it and check the shaft where it enters the roof. Can you follow the path to the sails?
 

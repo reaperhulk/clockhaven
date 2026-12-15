@@ -73,6 +73,7 @@ func _initialize():
 						trials += 1
 	check_grip_times()
 	check_district_tools()
+	check_windmill_tools()
 	check_advice()
 	check_workshops()
 	check_workshops(true)
@@ -363,4 +364,34 @@ func check_district_tools():
 					count += 1
 	assert(count==72 and widest<480)
 	print("District tool forecasts ",count," | widest hint ",widest," px")
+	hud.free()
+
+# Follow a single fitting without resetting the forecast cache. The
+# second copper grip acts on the shaft after the collar seats.
+func check_windmill_tools():
+	var hud := preload("res://hud.gd").new()
+	hud.game = {"connected_drag":0}
+	for slot in [1,2]:
+		for fast in [false,true]:
+			var s := State.new()
+			s.levels = [3,2,0,0]
+			s.projects[0] = 2
+			s.drive = fast
+			assert(s.stage(1,slot) and s.turn_rim(1,100)>0)
+			for i in 3:
+				var price := s.next_tool_price(1)
+				assert(price==[210,320,430][i])
+				assert(hud.tool_name(s,1)==["Copper gear","Teal collar","Copper gear for shaft"][i])
+				hud.lift_times(s,1)
+				var wait: float = hud.tool_wait
+				assert(wait>0 and wait<hud.funding.x)
+				s.advance(wait-0.001)
+				assert(not s.tool_ready(1))
+				s.advance(0.002)
+				assert(s.tool_ready(1))
+				if i==1: assert(s.turn_dial(100,1)>0)
+				else: assert(s.turn_pinion(100,1)>0)
+				assert(not s.tool_ready(1))
+			assert(is_equal_approx(s.progress(4),s.SAIL_SEAT))
+			assert(s.order_price()==540 and int(s.brass)==430)
 	hud.free()

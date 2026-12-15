@@ -77,14 +77,14 @@ func run():
 	post_drive = dock.find_child("SailRiser",true,false)
 	axle = dock.find_child("SailAxle",true,false)
 	pinion = dock.find_child("RoofPinion",true,false)
-	s.brass = 174
+	s.brass = 209
 	assert(s.stage(1,1) and s.turn_rim(1,6)==5.5)
 	game._process(0)
-	assert(not game.early_pinion() and s.next_tool_price(1)==175)
-	s.brass = 175
+	assert(not game.early_pinion() and s.next_tool_price(1)==210)
+	s.brass = 210
 	await turn_copper()
-	assert(is_equal_approx(s.progress(4),0.32) and s.next_tool_price(1)==340)
-	s.brass = 340
+	assert(is_equal_approx(s.progress(4),0.32) and s.next_tool_price(1)==320)
+	s.brass = 320
 	target = game.dial_mark(s.dial_remaining(1)/3)
 	for i in 12: await sample(game.dial_mark(),false)
 	var p: Vector2 = game.dial_mark()
@@ -95,9 +95,9 @@ func run():
 		await sample(p,true)
 		if not game.dial_ready(): break
 	button(p,false)
-	assert(is_equal_approx(s.progress(4),0.4) and s.next_tool_price(1)==440)
+	assert(is_equal_approx(s.progress(4),0.4) and s.next_tool_price(1)==430)
 	assert(not game.early_pinion() and not axle.is_visible_in_tree())
-	s.brass = 440
+	s.brass = 430
 	await turn_copper()
 	assert(is_equal_approx(s.progress(4),s.SAIL_SEAT) and s.phase_index(4)==1)
 	assert(axle.is_visible_in_tree() and not sails.is_visible_in_tree())
@@ -109,5 +109,29 @@ func run():
 	assert(s.shafts[0]>=angle and s.shafts[0]-angle<0.01)
 	for i in 32: await sample(Vector2(952,480),false)
 	assert(sails.is_visible_in_tree())
+	# Continue with the same camera and phase. The player must be
+	# able to catch the extending blade after seating the shaft.
+	for i in 150:
+		if game.sail_ready(): break
+		await sample(p,false)
+	assert(game.sail_ready())
+	for i in 18: await sample(game.sail_mark(),false)
+	p = game.sail_mark()
+	assert(game.on_sail(p) and game.hud.target(p)=="rim")
+	button(p,true)
+	assert(game.pulling_sail and not s.couplings[0])
+	for i in 80:
+		p = game.sail_mark(minf(0.067,s.sail_remaining()))
+		move(p)
+		if not game.pulling_sail: break
+		await sample(p,true)
+		drift = maxf(drift,p.distance_to(game.sail_mark()))
+	assert(drift<0.01 and is_equal_approx(s.progress(4),s.SAIL_STOP))
+	button(p,false)
+	assert(s.couplings[0]==1)
+	for i in 120:
+		await sample(p,false)
+		if s.complete(1): break
+	assert(s.complete(1))
 	print("PASS: Windmill shaft | peak grip error ",drift," px | mesh ",mesh_error," rad")
 	quit()

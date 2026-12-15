@@ -47,7 +47,7 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 <tbody id=milestones></tbody></table>
 <p id=payoff></p>
 <div id=impact aria-live=polite></div>
-<small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; A white line marks the first use of a bearing ring, the Brassworks gold wheel, the Skyport lifting nut, the Bell ring, a Tideforge gate, crank, axle or paddle grip, the Windmill collar, a Starwatch tool, the Cloudspire rail or the Zodiac dial while saving. A violet line marks a second grip on the Observatory, Orrery or Power coupling. Each grid interval spans 15 seconds. The gap is the longest stretch without simulated input after placement.</small>
+<small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; Markers show when an assisted stroke starts. Sunwheel lists the actual grips used on the tower and Windmill, including those after payment. Other lifts show the first tool used while saving and selected second grips. Each grid interval spans 15 seconds. The gap is the longest stretch without simulated input after placement.</small>
 <table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
 <aside><h2>How to read these runs</h2>
 <p>All runs start from zero with six winding clicks over six seconds. Each project finishes before the next placement. Placement time doubles on a site change, including the first purchase. The finish column includes these pauses. The duration bars start at placement.</p>
@@ -112,7 +112,15 @@ function render(){
    const saving=roof.reduce((sum,row,i)=>sum+row[2]-plain[i][2],0);
    el('description').textContent+=' Powered assists affect '+assisted+' lifts. Their lifting time is '+change(powered,'longer','shorter')+'. Across the full run, funding time is '+change(saving,'longer','shorter')+' and the run is '+change(roof.at(-1)[4]-plain.at(-1)[4],'longer','shorter')+'.';
  }
- el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted,lead,tool,clicks,actions,changes,second])=>'<tr><td>'+name+(tool>=0?'<span class=shift>'+(tools[name])+' at '+seconds(tool)+'</span>':'')+(second>=0?'<span class=shift style="color:#cebaff">'+secondGrip[name]+' at '+seconds(second)+'</span>':'')+(lead?'<span class=shift>'+(name==='Brassworks 1'||name==='Skyport 1'?'Ring':'Roof')+' assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(actions?'<span class=shift>Winds '+actions+' · Clicks '+clicks+'</span>':'')+(changes?'<span class=shift>Main shifts '+changes+'</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting">'+(tool>=0?'<span class=tool style="left:'+tool*100/90+'%"></span>':'')+(second>=0?'<span class=tool style="background:#8564f7;left:'+second*100/90+'%"></span>':'')+'<i style="width:'+wait*100/90+'%"></i><i style="width:'+build*100/90+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>').join('')
+ const colors=['#fff','#cebaff','#ffbd71','#9ddaff'];
+ el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted,lead,tool,clicks,actions,changes,second,grips])=>{
+   const events=Object.entries(grips).sort((a,b)=>a[1]-b[1]);
+   if(!events.length && tool>=0)events.push([tools[name],tool]);
+   if(second>=0)events.push([secondGrip[name],second]);
+   const labels=events.map(([part,t],i)=>'<span class=shift style="color:'+colors[i]+'">'+part+' at '+seconds(t)+'</span>').join('');
+   const marks=events.map(([part,t],i)=>'<span class=tool title="'+part+' at '+seconds(t)+'" style="background:'+colors[i]+';left:'+t*100/90+'%"></span>').join('');
+   return '<tr><td>'+name+labels+(lead?'<span class=shift>'+(name==='Brassworks 1'||name==='Skyport 1'?'Ring':'Roof')+' assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(actions?'<span class=shift>Winds '+actions+' · Clicks '+clicks+'</span>':'')+(changes?'<span class=shift>Main shifts '+changes+'</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting">'+marks+'<i style="width:'+wait*100/90+'%"></i><i style="width:'+build*100/90+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>';
+ }).join('')
 }
 document.querySelectorAll('select').forEach(x=>x.addEventListener('change',render));render()
 </script></html>
