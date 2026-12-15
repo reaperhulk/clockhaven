@@ -68,7 +68,7 @@ func run():
 			return
 		# The marker holds during backlash. Once the pawl clears a full
 		# 30-degree tooth the remaining half-click starts at the new stop.
-		if not powered and i in [4,12,16,22,34,36,41]:
+		if not powered and i in [0,3,4,12,16,22,34,36,41]:
 			var stop := PI/3 if i<36 else PI/6
 			assert(absf(angle_difference(game.island.crank_angle+game.state.next_click_travel(),stop))<0.0001)
 			var mark := Vector2i(grip(stop))

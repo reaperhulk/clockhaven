@@ -535,7 +535,7 @@ func crank_guide(s):
 	var angle: float = game.island.crank_angle+game.yaw
 	var slack: float = game.island.starter_slack(s)
 	if s.starting() and not game.winding and s.stroke==0 and slack==0:
-		if not game.island.taps_pending(): starter_arrow(center,radius,angle)
+		if not game.island.taps_pending(): starter_arrow(center,radius,angle,s.CLICK)
 		return
 	# Mark the next payout on the actual projected handle orbit. During
 	# take-up both the contact and the payout stay fixed on the bench.
@@ -563,10 +563,13 @@ func crank_guide(s):
 		if catch_point.distance_to(path[0])>gap:
 			draw_line(arc[0],catch_point,FAINT,3,true)
 			ring(catch_point,3,WHITE)
-	draw_circle(path[-1],6,INK,true,-1,true)
-	draw_circle(path[-1],3.5,GOLD,true,-1,true)
+	click_marker(path[-1])
 
-func starter_arrow(center: Vector2, radius: float, angle: float):
+func click_marker(stop: Vector2):
+	draw_circle(stop,6,INK,true,-1,true)
+	draw_circle(stop,game.CLICK_DOT,GOLD,true,-1,true)
+
+func starter_arrow(center: Vector2, radius: float, angle: float, travel: float):
 	if radius<30 or game.dragging or game.ledger: return
 	var grip := center+Vector2(cos(angle),sin(angle)*game.view_sine)*radius
 	if not Rect2(20,126,1240,558).has_point(grip): return
@@ -574,15 +577,24 @@ func starter_arrow(center: Vector2, radius: float, angle: float):
 	var circle := clampf(radius*0.22,10,22)+pulse*3
 	# Keep the ivory halo distinct from the cyan wheel index.
 	ring(grip,circle,WHITE)
-	clockwise_arrow(center,radius,angle,true)
+	clockwise_arrow(center,radius,angle,travel)
 
-func clockwise_arrow(center: Vector2, radius: float, angle: float, starter := false):
+func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0):
+	var starter := travel>0
 	var arc := PackedVector2Array()
 	for i in (27 if starter else 19):
-		var a := angle+(0.42+i*0.048 if starter else 0.34+i*0.044)
+		var a := angle+(lerpf(0.42,travel,i/26.0) if starter else 0.34+i*0.044)
 		var p := center+Vector2(cos(a),sin(a)*game.view_sine)*radius
 		if not Rect2(12,116,1256,580).has_point(p): return
 		arc.append(p)
+	# Leave the exact click position exposed. The dot stays in place
+	# when the player picks up the handle and the arrow becomes a track.
+	var stop := arc[-1]
+	if starter:
+		while arc.size()>1 and stop.distance_to(arc[-1])<18: arc.resize(arc.size()-1)
+		if arc.size()<2:
+			click_marker(stop)
+			return
 	var tip := arc[-1]
 	var tangent := (tip-arc[-2]).normalized()
 	var edge := tangent.orthogonal()*(8 if starter else 6)
@@ -593,6 +605,7 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float, starter := fa
 	if starter:
 		head.append(head[0])
 		draw_polyline(head,INK,2,true)
+		click_marker(stop)
 
 # Point from the pickup rim to the real socket, leaving both gear faces
 # clear. The first two fits teach installation and then planning.
@@ -1787,7 +1800,7 @@ func stroke_tip(s) -> String:
 		var tip := "%d° clockwise for +%s brass" % [degrees,amount(starter_payout(s))]
 		if s.crank_slack>0.0001: return "Ratchet held   •   "+tip
 		return tip+"   •   Space to finish"
-	return "Drag the gold handle clockwise   •   Space winds one click"
+	return "Drag clockwise to the gold dot   •   Space winds one click"
 
 func world():
 	var stroke := PackedVector2Array()

@@ -293,7 +293,8 @@ func cast_race(radius: float, teeth: int, tint: Color, detail := Metalwork.Detai
 func gearbox(parent, origin):
 	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
 	var fixed := mesh_phase(PI,0,28,14)
-	gear(parent,idler,14*0.047,14,false,2.0,fixed,STEEL,true,true)
+	# Expose the lower contact against the blue plate below the copper driver.
+	gear(parent,idler,14*0.047,14,false,2.0,fixed,Color("bedce4"),true,true)
 	var input := idler+UP*0.46
 	var output := input+Vector3.FORWARD*1.44
 	drum(parent,idler+UP*0.23,0.095,0.52,GOLD)

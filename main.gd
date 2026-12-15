@@ -1991,6 +1991,19 @@ func drag_crank(p: Vector2):
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
+# The mouse lands on pixels, but a payout is measured in radians.
+# Seat only the last fraction of a forward stroke on the marked stop.
+const CLICK_DOT := 3.5
+func seat_starter(p: Vector2):
+	if not holding_knob or winding_hub or not state.starting() or not state.accepts_wind(): return
+	if island.taps_pending() or state.crank_slack>0: return
+	var travel: float = state.next_click_travel()
+	if travel>deg_to_rad(2.0): return
+	var target: Vector3 = island.handle.global_position+island.GRIP.rotated(Vector3.UP,-(state.crank+travel))
+	if p.distance_to(screen_point(target))>CLICK_DOT: return
+	wind_feedback(state.turn_crank(travel),true)
+	island.crank_angle = state.crank
+
 func pivot_area(point: Vector2) -> bool:
 	return point.y>105 and point.y<705 and (not ledger or point.x<850)
 
@@ -2856,6 +2869,7 @@ func _input(event):
 			else:
 				if winding and crank_dragged(event.position):
 					drag_crank(event.position)
+					seat_starter(event.position)
 					moved = true
 				if winding_hub:
 					abort_drag()

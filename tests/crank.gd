@@ -246,6 +246,51 @@ func check_pixel_turns():
 			button(grip(0).round(),false)
 			check_alignment(TAU,TAU)
 			assert(s.brass==12 and game.ratchet-start==6)
+	var elevation: float = game.pitch
+	for view in 12:
+		for pitch in [0.6,0.86,1.2]:
+			var s = preload("res://kingdom.gd").new()
+			game.state = s
+			s.muted = true
+			city.crank_angle = 0
+			game.yaw = TAU*view/12
+			game.pitch = pitch
+			game._process(0)
+			game.update_camera()
+			var ticks: int = game.ratchet
+			for click in range(1,7):
+				var angle: float = s.crank
+				var turn: float = s.next_click_travel()
+				button(grip(angle).round(),true)
+				assert(game.holding_knob)
+				move(grip(angle+turn*0.5).round())
+				button(grip(angle+turn).round(),false)
+				assert(s.brass==2*click and game.ratchet==ticks+click)
+				assert(is_equal_approx(s.input_angle,2*s.CLICK*click+2*s.stroke))
+				assert(absf(s.crank-s.CLICK*click)<0.025)
+				game._process(0)
+	# A near miss outside the marker or a reversal inside it must
+	# preserve the fractional stroke without awarding any brass.
+	for trial in ["short","outside","reverse"]:
+		var s = preload("res://kingdom.gd").new()
+		game.state = s
+		s.muted = true
+		game.yaw = 0
+		game.pitch = 0.86
+		city.crank_angle = 0
+		game._process(0)
+		game.update_camera()
+		button(grip(0),true)
+		var angle := deg_to_rad(57 if trial=="short" else 59)
+		var end := grip(angle)
+		if trial=="outside":
+			var center: Vector2 = game.screen_point(city.handle.global_position+Vector3.UP*city.GRIP.y)
+			end += (end-center).normalized()*7
+		if trial=="reverse": move(grip(deg_to_rad(59.5)))
+		button(end,false)
+		assert(s.brass==0 and s.stroke>0 and absf(s.crank-angle)<0.00001)
+	print("PASS: 216 rounded releases at six winding stops")
+	game.pitch = elevation
 	game.state = original
 	city.crank_angle = 0
 	game.yaw = yaw
