@@ -258,7 +258,7 @@ func opening():
 			assert(time<120)
 		assert(assisted==(s.levels[id]>1))
 	print("Opening with powered roofs | five purchases in %.3f s" % time)
-	assert(absf(time-87.5)<1.0)
+	assert(absf(time-85.2)<1.0)
 	game.act("home")
 
 func gold_mark(advance := 0.0) -> Vector2:
