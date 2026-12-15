@@ -1038,8 +1038,19 @@ func simulation_copy():
 		trial.set(key,value)
 	return trial
 
-# Stop at the instant the order becomes affordable. Use the same
-# expiring spring, changing loads and clutch momentum as live play.
+const WATCH_NORTH := -3
+
+# Return elapsed time to tower completion, including any standard
+# funding wait. The premium stroke is only available for cash on hand.
+func tower_seconds(site: int, weighted: bool) -> float:
+	if not North.can_balance(self,site): return INF
+	var trial = simulation_copy()
+	if not North.start(trial,site,weighted): return INF
+	var estimate := StageQuote.new()
+	trial._integrate(28800.0,WATCH_NORTH,estimate)
+	return estimate.seconds
+
+# Stop at the exact payment angle, including queued winds.
 const WATCH_FUNDING := -2
 func funding_seconds(fast: bool) -> float:
 	if planned_job()<0: return INF
@@ -1377,7 +1388,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			reserve = 0.0 if angle>=spring_limit else (spring_limit-angle)/(r*CHARGE_ANGLE)
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
-		var reached := false
+		var reached := watch==WATCH_NORTH and north_site<0
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(jobs[id])

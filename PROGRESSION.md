@@ -216,4 +216,6 @@ In `tests/north.gd` a completed Meridian starts from rest with zero brass, works
 | East first, Reduction with all five counterweights | 844.75 s | 27/30 | 12.5 s | 390,056 |
 | Mixed, governor and winding every six seconds | 632.25 s | 26/30 | 13.75 s | 253,819 |
 
+The counterweight comparison runs two copies of the motor simulation until the tower seats. It includes the next tooth engagement, queued winds, spring exhaustion, load changes, governor decisions and any wait for a standard order. The game refreshes the estimate every quarter second and immediately on changes to gearing or affordability. The balance comes directly from the current wallet. The regression test compares these estimates against 24 Hz play across 140 cases, including stalls.
+
 The east route spends less time saving. Lower early torque makes the lifts take longer. These simulations measure the additional chapter only. A player's existing savings, gearing, workshop levels and time spent exploring will change those times.

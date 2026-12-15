@@ -18,6 +18,47 @@ func compare(s, i: int):
 	assert(weighted.north[i]==2 and ordinary.north[i]==1)
 	print(N.NAMES[i]," weighted lift ",snappedf(time,0.05)," s, standard ",int(100*N.fraction(ordinary,i)),"%")
 
+func check_forecasts(s):
+	var count := 0
+	var stalls := 0
+	var worst := 0.0
+	for i in [1,3,5,7,9]:
+		for fast in [false,true]:
+			for slot in [1,2]:
+				for mode in ["steady","wind","auto","saving"]:
+					var trial = s.simulation_copy()
+					trial.north.fill(3)
+					trial.north[i] = 1
+					trial.couplings[4] = slot
+					trial.shift(fast)
+					trial.governor = mode=="auto"
+					trial.brass = 0 if mode=="saving" else 1000000
+					if mode=="wind": trial.queue_wind()
+					for weighted in [false,true]:
+						var original = trial.simulation_copy()
+						var eta: float = trial.tower_seconds(i,weighted)
+						for name in trial.SAVE_KEYS:
+							assert(trial.get(name)==original.get(name))
+						if weighted and mode=="saving":
+							assert(is_inf(eta))
+							continue
+						assert(N.start(original,i,weighted))
+						count += 1
+						if is_inf(eta):
+							original.advance(300)
+							assert(original.speed==0 and original.north[i]==1)
+							stalls += 1
+							continue
+						var elapsed := 0.0
+						while original.north[i]==1 and elapsed<eta+0.1:
+							original.advance(1.0/24)
+							elapsed += 1.0/24
+						assert(original.north[i]==2)
+						assert(elapsed>=eta-0.00001 and elapsed<=eta+1.0/24+0.00001)
+						worst = maxf(worst,absf(elapsed-eta))
+	assert(stalls>0)
+	print("Tower forecasts | ",count," cases | ",stalls," stalls | worst error ",worst," s")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -43,6 +84,7 @@ func run():
 	if "--record" in OS.get_cmdline_user_args():
 		await record_lift(s)
 		return
+	check_forecasts(s)
 	for i in [1,3,5,7,9]:
 		var trial = s.simulation_copy()
 		trial.north.fill(3)
@@ -76,6 +118,17 @@ func run():
 	pull(pin,pin-Vector2(100,130))
 	assert(s.north_site==-1 and s.brass==price)
 	await capture("choice")
+	if output:
+		assert(absf(map.lift_eta.x-s.tower_seconds(1,false))<0.001)
+		assert(absf(map.lift_eta.y-s.tower_seconds(1,true))<0.001)
+		key(KEY_2)
+		await capture("stall-choice")
+		assert(is_inf(map.lift_eta.x) and is_finite(map.lift_eta.y))
+		key(KEY_1)
+		s.brass = 0
+		await capture("short-choice")
+		assert(is_finite(map.lift_eta.x) and is_inf(map.lift_eta.y))
+		s.brass = price
 	click(pin,true,false)
 	var event := InputEventMouseMotion.new()
 	event.button_mask = MOUSE_BUTTON_MASK_LEFT
@@ -135,21 +188,26 @@ func record_lift(s):
 	game.hud.add_child(cursor)
 	var pin: Vector2 = map.grip_point(game,3)
 	var tail := 0
-	for j in 650:
-		var p := pin-Vector2(110,0)*smoothstep(27,46,j)
+	var eta := INF
+	for j in 800:
+		var p := pin+Vector2(110,0)*(smoothstep(27,46,j)-2*smoothstep(93,123,j))
+		if j==60: key(KEY_2)
 		if j==27: click(pin,true,false)
-		if j>=27 and j<74:
+		if j>=27 and j<155:
 			var move := InputEventMouseMotion.new()
 			move.position = p
 			move.button_mask = MOUSE_BUTTON_MASK_LEFT
 			game._input(move)
-		if j==74: click(p,false,false)
-		if j<75: cursor.show_at(p,j>=27 and j<74)
+		if j==155:
+			eta = s.tower_seconds(3,true)
+			assert(absf(map.lift_eta.y-eta)<0.25)
+			click(p,false,false)
+		if j<156: cursor.show_at(p,j>=27 and j<155)
 		else: cursor.hide()
-		if j==120: key(KEY_2)
 		game._process(1.0/24)
 		await process_frame
 		if s.north[3]==2:
+			if not tail: assert(absf((j-154)/24.0-eta)<1.0/24)
 			tail += 1
 			if tail==52: break
 	assert(tail==52 and N.balanced(s,3))

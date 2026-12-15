@@ -387,6 +387,7 @@ func tick(game, delta: float):
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
 		dormant.set_reveal(1.0)
 	hint_age -= delta
+	quote_age -= delta
 	var load := N.force(s,s.north_site) if s.north_left>0 else 0.0
 	if last_force>0 and load>0 and load!=last_force:
 		game.play_sound(game.HEAVIER if load>last_force else game.LIGHTER)
@@ -604,9 +605,12 @@ func input(game, event):
 			var target := link_target(game,grip,pointer)
 			if target>=0: begin(game,target)
 		elif s.north[grip]==1:
-			if pointer.x-start.x>maxf(27,1.9*800/game.zoom): begin(game,grip)
+			if standard_pull(game): begin(game,grip)
 			elif weight_pull(game,grip): begin(game,grip,true)
 		elif start.y-pointer.y>maxf(26,1.9*800/game.zoom): begin(game,grip)
+
+func standard_pull(game) -> bool:
+	return pointer.x-start.x>maxf(27,1.9*800/game.zoom)
 
 func weight_pull(game, i: int) -> bool:
 	if not detail or selected!=i or not N.can_balance(game.state,i): return false
@@ -766,7 +770,7 @@ func overlay(h):
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				if capacity<=N.force(s,i):
-					help = "Need more torque   •   "+("Press 1 for Reduction" if slot==2 else "Press X for Torque")
+					help = "Need more than %s N·m   •   "%String.num(N.force(s,i),2)+("Press 1 for Reduction" if slot==2 else "Press X for Torque")
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
 				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
 			else: help += "   •   "+N.reward(s,i)
@@ -813,12 +817,6 @@ func overlay(h):
 			help = "Release outside a target to cancel"
 		elif N.ready(s,i) and not level:
 			help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Beacon reward   "+N.reward(s,i)
-	if detail and selected==i and N.can_balance(s,i):
-		var total := N.price(s,i)+N.weight_cost(i)
-		help = "Right for standard   •   Left with counterweight   %s brass total   •   5 N·m"%h.amount(total)
-		if held==i and weight_pull(game,i):
-			goal = "%s   •   Counterweight   •   %s brass   •   5 N·m"%[N.NAMES[i],h.amount(total)]
-			help = "Release to fit   •   Return to center to cancel" if s.brass>=total else "Need %s more brass   •   Slide right for standard"%h.amount(total-s.brass)
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
@@ -847,6 +845,64 @@ func overlay(h):
 		var cancel: bool = live>=0 and s.north_left==0
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
-	h.label(321,731,hint if hint_age>0 and held<0 else goal,21,h.GOLD,true,710)
-	h.label(321,756,help,16,h.FAINT,false,710)
+	var governor_hover: bool = h.hits.has("auto") and h.hits.auto.has_point(h.mouse)
+	if detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
+		draw_lift_choice(h,i)
+	else:
+		h.label(321,731,hint if hint_age>0 and held<0 else goal,21,h.GOLD,true,710)
+		h.label(321,756,help,16,h.FAINT,false,710)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+
+# Only the open tower needs forecasts. Refresh the motor estimate at
+# most four times a second. Always read the wallet and gesture live.
+var quote_age := 0.0
+var quote_key := []
+var lift_eta := Vector2(INF,INF)
+
+func draw_lift_choice(h, i: int):
+	var game = h.game
+	var s = game.state
+	var base := N.price(s,i)
+	var total := base+N.weight_cost(i)
+	var paid: bool = s.brass>=total
+	var key := [i,s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
+	if quote_age<=0 or quote_key!=key:
+		lift_eta.x = s.tower_seconds(i,false)
+		lift_eta.y = s.tower_seconds(i,true) if paid else INF
+		quote_key = key
+		quote_age = 0.25
+	var left: bool = held==i and weight_pull(game,i)
+	var right: bool = held==i and standard_pull(game)
+	var tip: String = N.NAMES[i]+"   •   Slide the pin to choose a lift"
+	if left or right:
+		var balance: float = s.brass-(total if left else base)
+		if balance<0:
+			tip = "Need %s more brass   •   Slide right for standard"%h.amount(-balance) if left else "Release to save up   •   %s brass short"%h.amount(-balance)
+		elif right and is_inf(lift_eta.x):
+			tip = "Will stall   •   %s brass left   •   Center to cancel"%h.amount(balance)
+		else:
+			tip = "Release to fit   •   %s brass left   •   Center to cancel"%h.amount(balance)
+	elif paid and is_finite(lift_eta.y):
+		var gain := lift_eta.x-lift_eta.y
+		if not is_finite(lift_eta.x): tip = N.NAMES[i]+"   •   Standard needs more torque   •   Try Reduction or slide left"
+		elif gain>0.5: tip = "%s   •   Slide left to save about %d s"%[N.NAMES[i],roundi(gain)]
+	h.label(321,720,tip,15,h.WHITE,false,710)
+	h.draw_line(Vector2(676,730),Vector2(676,774),h.EDGE,2)
+	for weighted in [true,false]:
+		var x := 324 if weighted else 681
+		var cost := total if weighted else base
+		var tint: Color = h.GOLD if weighted else h.MINT
+		var pending: bool = left if weighted else right
+		if weighted and not paid: tint = h.FAINT
+		if pending: h.draw_rect(Rect2(x+12,727,320,48),h.PANEL)
+		var title := "← Counterweight   %s brass" if weighted else "Standard   %s brass →"
+		h.label(x,746,title%h.amount(cost),17,tint,true,345)
+		var seconds := lift_eta.y if weighted else lift_eta.x
+		var duration: String = "Stall" if not is_finite(seconds) else h.duration_text(seconds)
+		if weighted and not paid: duration = "%s short"%h.amount(total-s.brass)
+		elif not weighted and s.brass<base and is_finite(seconds): duration += " incl. saving"
+		var load := N.BALANCED_LOAD if weighted else N.force(s,i)
+		var line := "%.0f N·m   •   %s"%[load,duration]
+		if is_inf(seconds) and (not weighted or paid):
+			line = "Stall   •   Need more than %.0f N·m"%load
+		h.label(x,769,line,16,h.WHITE if pending else h.FAINT,false,345)
