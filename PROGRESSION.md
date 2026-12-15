@@ -132,7 +132,7 @@ The third route builds the Brassworks and upgrades it once early, takes the Gear
 
 ## Timed placement and hand travel
 
-Open `pacing.html` in the `inspection-progression` artifact to compare 216 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
+Open `pacing.html` in the `inspection-progression` artifact to compare 324 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
 
 ```sh
 export CAPTURE_DIR=/tmp/clockhaven-pacing
@@ -142,13 +142,15 @@ python3 tools/pacing.py
 
 The simulation advances in quarter seconds, places one project at a time and starts each project in Reduction. A two-second placement delay doubles on site changes. The player starts helping after a one-second reaction time, turns the rim or Lantern Row’s direct-drive socket at two radians per second and turns the Observatory key, roof or dial at one radian per second. The powered roof variant returns one second after the motor engages on a Gearmill, Brassworks or Skyport upgrade. It samples the grip at 60 Hz and applies only the extra travel above the shaft speed, stopping at 50%. At 4.5 radians per second the first five purchases finish at 87.50 seconds. A separate pointer replay made the same purchases at 87.22 seconds. The comparison without roof assists takes 89.25 seconds through the same five purchases and 14:06.25 through the Eternal Sun.
 
-The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 36 matched pairs, the upgrade changes Windmill completion by between 3.25 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 34–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
+The **Second press** and **Mill before Windmill** routes match through Roof spires. The former keeps Gearmill 2. The latter returns to the bench for Gearmill 3, then starts the Windmill. Across 54 matched pairs, the upgrade changes Windmill completion by between 3.5 seconds earlier and 0.75 seconds later. It brings Skyport forward by 1.75–6.5 seconds and the Eternal Sun by 34–67 seconds. These simulations include the placement delay for changing sites. They omit camera flights and time spent reading the interface.
 
 The lower-torque route exposes longer pauses. In hand-assisted runs with no extra winding, the longest stretches without input reach 10.5 seconds on Skyport 1, 14.75 on Power coupling and 15 on the Observatory. The last stretch on the Observatory comes between the lantern tops and the powered rim. Across the 54 hand-assisted runs the new roof stroke reduces mean Observatory time from 41.36 to 37.61 seconds. Moving the coupling grip from 7,409 to 7,290 brass reduces the worst pause by 0.5 seconds and increases the average longest pause from 12.71 to 12.89 seconds. Total time spent on the coupling stays the same.
 
 The Tideforge model allows half a second to regrip the paddle after each one-second stroke.
 
-Each of the 72 scenarios runs three times. **Hold Reduction** never shifts. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
+**Workshop advice** and **Small gains** both prioritize hand fitting and powered assists. When free, they queue up to six clicks or shift the main gear if the forecast saves at least one second or 0.15 seconds respectively. Both recover from a predicted stall whenever possible. They keep the main gear between workshops and return to Torque when entering a district. Counts exclude the six startup clicks. Across 54 matched pairs, raising the cutoff reduced median winding sessions from 20 to nine, clicks from 50 to 30 and main shifts from six to two. The Eternal Sun lit 2.5–11.5 seconds later, with a median delay of five seconds.
+
+Each of the 108 scenarios runs three times. **Hold Reduction** never shifts the local gear. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
 
 With two-second placement delays and no winding or hand assistance after startup, the direct route cuts 17.25 seconds of construction by shifting. Saving brass takes 17 seconds longer. The trade route cuts 20.5 seconds of construction and needs only two extra seconds of saving. These comparisons include later stages. A local saving can disappear before the next purchase.
 

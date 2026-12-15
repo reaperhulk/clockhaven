@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+from statistics import median
 
 folder = Path(os.environ["CAPTURE_DIR"])
 template = Path(__file__).with_suffix(".html")
@@ -26,7 +27,7 @@ runs = {}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
     next(reader)
-    for route, policy, delay, job, *numbers, gears, shifted in reader:
+    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes in reader:
         key = "|".join([route, policy, str(int(float(delay))), gears])
         stages = runs.setdefault(key, [])
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
@@ -41,9 +42,15 @@ with (folder / "pacing.csv").open() as stream:
         assert abs(start + wait + lift - end) < 0.001 and gap <= wait + lift <= (83 if route == "Second press" and job == "Eternal sun" else 80)
         assert gears in {"Hold", "Lift", "Next"} and shifted in {"0", "1"}
         assert gears != "Hold" or shifted == "0"
-        stages.append([html.escape(job), start, wait, lift, end, travel, gap, int(shifted), roof, tool])
+        clicks, actions, changes = map(int, (clicks, actions, changes))
+        assert 0 <= actions <= clicks <= 6*actions and changes >= 0
+        if policy not in {"Workshop advice", "Small gains"}:
+            assert changes == 0 and clicks == actions
+            assert not clicks or policy == "Wind every 6s"
+        stages.append([html.escape(job), start, wait, lift, end, travel, gap,
+                       int(shifted), roof, tool, clicks, actions, changes])
 
-assert len(runs) == 216
+assert len(runs) == 324
 for key, stages in runs.items():
     if "|Hand only|" in key:
         assert sum(bool(row[8]) for row in stages) >= 3
@@ -98,8 +105,22 @@ for key, stages in runs.items():
     assert stages[:6] == upgrade[:6] and stages[5][0] == "Roof spires"
     assert upgrade[6][0] == "Gearmill 3" and stages[6][0] == "Windmill"
     savings.append(stages[-1][4] - upgrade[-1][4])
-assert len(savings) == 36 and min(savings) > 0
+assert len(savings) == 54 and min(savings) > 0
 print(f"Mill before Windmill saves {min(savings)} to {max(savings)} s through Meridian")
+
+# Replay both thresholds with matching routes, reaction times and ratios.
+def totals(stages):
+    return [stages[-1][4], *(sum(row[i] for row in stages) for i in (10, 11, 12))]
+
+
+pairs = [(totals(stages), totals(runs[key.replace("|Workshop advice|", "|Small gains|")]))
+         for key, stages in runs.items() if "|Workshop advice|" in key]
+assert len(pairs) == 54
+for i, label in enumerate(["seconds", "clicks", "wind actions", "main shifts"]):
+    current, old = zip(*[(a[i], b[i]) for a, b in pairs])
+    print(f"{label} | median {median(current)} vs {median(old)} with small gains")
+assert all(a[2] < b[2] for a, b in pairs)
+assert max(a[0]-b[0] for a, b in pairs) <= 15
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 tools = {

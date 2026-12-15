@@ -72,6 +72,7 @@ func _initialize():
 						assert(worst<1.0/60+0.00001)
 						trials += 1
 	check_grip_times()
+	check_advice()
 	check_workshops()
 	check_workshops(true)
 	check_plans()
@@ -137,6 +138,18 @@ func check_plans():
 
 # Cross payment and finish in small real simulation ticks. Include an
 # expiring spring, seated teeth, competing lifts, shifts and stalled loads.
+func check_advice():
+	var rows: Array[Vector2] = [Vector2(8,18),Vector2(7,17.01),Vector2(9,17.1)]
+	assert(State.workshop_advice(rows)==0)
+	assert(State.workshop_advice(rows,0.15)==1)
+	rows[1].y = 17
+	assert(State.workshop_advice(rows)==1)
+	rows[1] = Vector2(-1,-1)
+	rows[0].y = INF
+	assert(State.workshop_advice(rows)==2)
+	rows[2].y = INF
+	assert(State.workshop_advice(rows)==0)
+
 func check_workshops(fill := false):
 	var tested := 0
 	var blocked := 0

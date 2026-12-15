@@ -20,6 +20,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 	var longest := 0.0
 	var peak := ""
 	var spring := 0.0
+	var advice := policy in ["Workshop advice","Small gains"]
+	var cutoff := 0.15 if policy=="Small gains" else Kingdom.WORKSHOP_SAVING
 	for id in route:
 		var job := s.job_name(id)
 		if id<4: job += " "+str(s.levels[id]+1)
@@ -31,6 +33,14 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var region: int = id-3
 		var price: float = s.cost(id) if id<4 else s.PROJECT_COSTS[id-4][s.projects[id-4]]
 		var funded := now if price<=s.brass else -1.0
+		# Restore Torque at the district entrance so workshops can be
+		# compared without changing the district gearing strategy.
+		var changes := 0
+		var bursts := 0
+		var clicks := 0
+		if id>=4 and s.drive:
+			s.shift(false)
+			changes += 1
 		if funded<0:
 			assert(s.plan_workshop(id) if id<4 else s.stage(region,1))
 		else:
@@ -158,9 +168,23 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					pushing = true
 					active = true
 					continuing = true
+				elif advice and id<4:
+					var slots := s.wind_slots()
+					var action := Kingdom.workshop_advice(s.workshop_times(id,slots),cutoff)
+					if action==1:
+						for i in slots: assert(s.queue_wind())
+						bursts += 1
+						clicks += slots
+						active = true
+					elif action==2:
+						s.shift(not s.drive)
+						changes += 1
+						active = true
 				elif policy=="Wind every 6s" and now>=spring and s.queue_wind():
 					active = true
 					spring = now+6
+					bursts += 1
+					clicks += 1
 				if active:
 					rested = maxf(rested,now-last)
 					last = now
@@ -190,7 +214,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted)])
+		file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes])
 	assert(s.complete(5))
 	print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 
@@ -207,10 +231,10 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
-			for policy in ["Automatic","No roof","Hand only","Wind every 6s"]:
+			for policy in ["Automatic","No roof","Hand only","Wind every 6s","Workshop advice","Small gains"]:
 				replay(Start.DIRECT,"Direct",policy,delay,gears)
 				replay(mill_opening,"Mill before Works",policy,delay,gears)
 				replay(press,"Second press",policy,delay,gears)
@@ -218,5 +242,5 @@ func _initialize():
 				replay(Start.TRADE,"Trade",policy,delay,gears)
 				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 216 timed routes through the Eternal Sun")
+	print("PASS: 324 timed routes through the Eternal Sun")
 	quit()

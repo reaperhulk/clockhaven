@@ -1237,6 +1237,16 @@ func workshop_times(id: int, clicks := 1) -> Array[Vector2]:
 		rows.append(Vector2(payment,payment+lift.seconds))
 	return rows
 
+# Keep every quote visible, but reserve prompts for gains large enough
+# to justify interrupting a hand stroke. A finite finish beats a stall.
+const WORKSHOP_SAVING := 1.0
+
+static func workshop_advice(rows: Array[Vector2], saving := WORKSHOP_SAVING) -> int:
+	var best := 0
+	for j in [1,2]:
+		if rows[j].y>=0 and rows[j].y<rows[best].y: best = j
+	return best if best and rows[0].y-rows[best].y>=saving else 0
+
 # Forecast the two alternatives on independent copies. For an unfunded
 # lift, quote construction time assuming a start now, excluding saving.
 func stage_trial(region: int, slot: int):

@@ -1507,10 +1507,7 @@ func update_workshop_times(s, id: int):
 		grip_wait = s.funding_seconds(s.drive,float(target)) if s.brass<target else INF
 		workshop_key = key
 		workshop_age = 0
-		var best := 0
-		for j in [1,2]:
-			if workshop_rows[j].y>=0 and workshop_rows[j].y<workshop_rows[best].y: best = j
-		best_workshop_action = best if best and workshop_rows[0].y-workshop_rows[best].y>=0.15 else 0
+		best_workshop_action = s.workshop_advice(workshop_rows)
 	workshop_charge = s.reserve
 
 # The next available grip and the fastest finish are different events.
@@ -1541,15 +1538,15 @@ func workshop_wait(s, id: int, draw_guide := false) -> String:
 	if best:
 		var action := "Space ×%d" % workshop_clicks if best==1 else ("X for Torque" if s.drive else "X for Speed")
 		var gain := workshop_rows[0].y-workshop_rows[best].y
-		if draw_guide and best==1 and gain>=0.5 and not game.winding and not game.placing:
+		if draw_guide and best==1 and not game.winding and not game.placing:
 			var knob: Vector2 = game.screen_point(game.island.handle.to_global(game.island.GRIP))
 			if is_same(target(knob),"wind") and not workshop_area.has_point(knob):
 				crank_guide(s)
 				action = "Wind %d clicks" % workshop_clicks if workshop_clicks>1 else "Tap crank"
-		if draw_guide and best==2 and gain>=0.5 and mark_selector():
+		if draw_guide and best==2 and mark_selector():
 			action = "Tap copper or X for "+("Torque" if s.drive else "Speed")
 		if not is_finite(gain): return next+"   •   "+action+" avoids a stall"
-		if gain>=0.5: return next+"  •  "+action+"  •  Finish "+duration_text(gain)+" sooner"
+		return next+"  •  "+action+"  •  Finish "+duration_text(gain)+" sooner"
 	if not is_finite(eta): return "Drive stalled   •   Reduce the load"
 	if waiting: return next+"   •   Unlocks at %d brass" % target
 	return next+"   •   Starts automatically   •   0 to cancel"
