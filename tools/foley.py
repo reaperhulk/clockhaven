@@ -84,3 +84,14 @@ for name, notes in [("lighter", (392,494)), ("heavier", (494,392))]:
         bars += hit(.68, onset, [(hz,.64,.105),(hz*2.01,.19,.062),
                                 (hz*3.94,.085,.032)], .035,.003)
     write(name, bars, .135)
+
+# Coin die and its felt-lined block. The two sides of an odd table
+# alternate. Even tables land both dies together, using one voice.
+for i, tune in enumerate((1., .974)):
+    tap = hit(.22, 0, [(237*tune,.32,.016),(565*tune,.18,.008),
+                       (1230*tune,.18,.011),(2570*tune,.12,.009),
+                       (4115*tune,.07,.006)], .55, .00035)
+    tap += hit(.22, .004, [(141,.27,.029),(319,.12,.018),
+                           (1877*tune,.07,.042),(1891*tune,.045,.039)], .10,.001)
+    tap += hit(.22, .014+i*.001, [(870,.12,.009),(3100,.06,.007)], .15,.00045)
+    write("die"+str(i), tap, .082)

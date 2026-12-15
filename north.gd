@@ -174,3 +174,9 @@ static func reward(s, i: int) -> String:
 	var offset := -1 if s.north[i]==3 else 0
 	var gain := 100*(trade(s,offset+1)/trade(s,offset)-1)
 	return "+%.1f%% brass/turn"%gain+unlock
+
+# Compare the live rate with the same shaft running without one
+# table's multiplier. This is a marginal rate, not a separate payout.
+static func table_income(s) -> float:
+	if not bonus(s,2): return 0.0
+	return s.rate()*(1.0-trade(s,-1)/trade(s))

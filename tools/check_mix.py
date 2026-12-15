@@ -1,5 +1,6 @@
 """Check the PCM mix of the 30 Hz lift replay, before lossy encoding."""
 import math
+from pathlib import Path
 import subprocess
 import sys
 
@@ -19,7 +20,35 @@ def check_cam(signal):
     print("PASS: lighter and heavier chimes in the motor mix at both load changes")
 
 
-def check(path, cam=False):
+def check_tables(signal, log):
+    # Match the die waveform even when the shifter lands in the same
+    # frame. Godot mixes the sound slightly before drawing the contact.
+    events = []
+    for line in Path(log).read_text().splitlines():
+        if line.startswith("Strike "):
+            site, frame, side = map(int, line.split()[1:])
+            events.append((frame + (180 if site == 8 else 0), side))
+    assert len(events) == 40 and sum(side for _, side in events) == 14
+    errors = []
+    for face in range(2):
+        sample = Path(__file__).resolve().parents[1] / "audio" / f"die{face}.wav"
+        raw = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", sample, "-ar", "48000",
+            "-ac", "1", "-f", "f32le", "-",
+        ])
+        ref = np.frombuffer(raw, dtype="<f4")[:1600]
+        for frame, side in events:
+            if side != face:
+                continue
+            window = signal[(frame-2)*1600:(frame+2)*1600]
+            score = np.correlate(window, ref) / np.dot(ref, ref)
+            assert score.max() > .15, (frame, face, score.max())
+            errors.append(abs(score.argmax()/1600 - 2))
+    assert max(errors) <= 1.5, max(errors)
+    print(f"PASS: {len(events)} coin impacts within {max(errors):.2f} frames of contact")
+
+
+def check(path, cam=False, mint_log=None):
     pcm = subprocess.check_output([
         "ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0",
         "-ar", "48000", "-ac", "2", "-f", "f32le", "-",
@@ -29,6 +58,8 @@ def check(path, cam=False):
     assert frames >= (240 if cam else 360), f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if mint_log:
+        return check_tables(signal[::2], mint_log)
     if cam:
         return check_cam(signal[::2])
     for first, end in [(0, 21), (65, 82), (176, 218)]:
@@ -50,4 +81,4 @@ def check(path, cam=False):
 
 
 if __name__ == "__main__":
-    check(sys.argv[1], "--cam" in sys.argv)
+    check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None)

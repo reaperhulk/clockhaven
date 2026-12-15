@@ -213,10 +213,26 @@ func orrery(c,gear):
 		var post = c.box(gear,c.ring_point(TAU*j/24,2.48,0.25),Vector3(0.089,0.34 if j%3 else 0.66,0.13),BRASS)
 		post.rotation.y = TAU*j/24
 
+# Preserve full turns for contact sampling. Node rotations alone wrap at
+# the seam, and the neighboring mints can turn in opposite directions.
+var rotor_angle := 0.0
+
+func strike_since(previous: float) -> int:
+	if not stations or previous==rotor_angle: return -1
+	# Both tools share a contact time for even station counts. With
+	# odd counts the opposite die falls halfway between successive hits.
+	var faces := 1 if stations%2==0 else 2
+	var scale := stations*faces/TAU
+	var sign_turn := 1.0 if rotor_angle>previous else -1.0
+	var from := floori((previous-PI/2)*scale*sign_turn+1e-9)
+	var to := floori((rotor_angle-PI/2)*scale*sign_turn+1e-9)
+	return posmod(to,faces) if to==from+1 else -1
+
 func sync(city, shaft: float, engaged: bool):
 	root.visible = engaged
 	if not root.visible: return
-	rotor.rotation.y = fmod(city.mesh_phase(angle,shaft,32,teeth)-angle,TAU)
+	rotor_angle = city.mesh_phase(angle,shaft,32,teeth)-angle
+	rotor.rotation.y = fmod(rotor_angle,TAU)
 	if slide: slide.position.x = (cos(rotor.rotation.y) if radial else sin(rotor.rotation.y))*throw_radius
 	for j in dies.size():
 		var die := dies[j]

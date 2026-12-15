@@ -363,6 +363,8 @@ func enter(game):
 	sync(game.state)
 	frame(game,false)
 
+const DIES = [preload("res://audio/die0.wav"),preload("res://audio/die1.wav")]
+
 func tick(game, delta: float):
 	var s = game.state
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
@@ -385,7 +387,18 @@ func tick(game, delta: float):
 		assist.release()
 		if detail and (before==0 or s.north[before]!=2): frame(game,s.north[before]<3)
 	before = s.north_site
+	var table: Works
+	var listening: bool = not s.muted and not game.controls_open and delta>0 and delta<=0.15
+	if listening and detail and not following and selected>0 and s.north[selected]==3:
+		if N.PLAN[selected][2]=="mint" and not (game.flight and game.flight.is_running()):
+			table = sites[selected].works
+	var origin := table.rotor_angle if table else 0.0
 	sync(s)
+	if table:
+		var face := table.strike_since(origin)
+		if face>=0:
+			var speed := absf(table.rotor_angle-origin)/delta
+			game.play_sound(DIES[face],linear_to_db(clampf(speed/2.0,0.2,1.0)))
 
 func site_at(game, p: Vector2, radius := 3.3) -> int:
 	var best := -1
@@ -733,7 +746,10 @@ func overlay(h):
 				if i>0:
 					var rpm_tool: float = rpm*N.tool_ratio(i)
 					var action := "%.1f press cycles/min"%rpm_tool
-					if N.PLAN[i][2]=="mint": action = "%.1f blanks/min"%(rpm_tool*N.PLAN[i][3])
+					if N.PLAN[i][2]=="mint":
+						action = "%.1f blanks/min"%(rpm_tool*N.PLAN[i][3])
+						if detail and not following:
+							goal = "%s   •   +%s brass/s at this speed"%[N.NAMES[i],h.amount(N.table_income(s))]
 					if i==9: action = "Polar orrery"
 					help = "32 → %d teeth   •   %.1f rpm   •   %s"%[N.PLAN[i][1],rpm_tool,action]
 				if (detail and following) or (not detail and cable==i):
