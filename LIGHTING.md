@@ -32,6 +32,30 @@ The headless test rotates run order in fresh processes. Open measures scene inst
 
 The ordinary bake writes individual ArrayMesh resources. The optional packed comparison library is `wheel_cache/wheels.res`. Keep comparison builds out of release exports. After changing a casting generator, rebake the assets. A new profile with no matching asset falls back to procedural construction. The raw full-geometry reference in the casting tests always bypasses the cache.
 
+## Northreach mint and tower assets in 0.13.156
+
+The bake now writes 29 more resources (243,029 bytes compressed). Four coin tables use separate cams because the number of strikes per revolution differs. The mint frames share two sizes. Each tower has its own shell and spindle. Nine travelling collars share three meshes. Every joint retains its own transform. The live cam sampler still uses the same triangle profile as the cast face. A loaded table skips mesh generation and still computes its follower heights.
+
+The opening benchmark records the duration of each preparation step under `opening.steps` in microseconds. The console shows median totals and the median of the slowest step per run, in milliseconds. A step includes the work associated with that part of the scene, including instantiation. Timing excludes worker CPU time and rendering. For close inspection append `--quick --north` after the gallery mode. This adds ten hall and tower views. Across all 16 poses on Mesa llvmpipe, 19 pixels changed by at most one channel level compared with 0.13.155. CI also compares the full mesh arrays and checks frame sharing and independent cams.
+
+Eight alternating Linux headless launches per build, Godot 4.6.3 at 60 Hz. Each column reports the median in ms. The mint and tower columns cover four and ten steps respectively, both included in skyline preparation.
+
+| Version | Four mints | Ten towers | Skyline preparation | Update p95 | Slowest update |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.13.155 | 25.59 | 30.20 | 102.94 | 4.66 | 27.05 |
+| 0.13.156 | 6.06 | 23.26 | 76.54 | 3.72 | 13.09 |
+
+Scene setup through the first update loads the same 106 resources in both versions. The opening sample measured 351.29 ms and 406.14 ms respectively. In 16 additional alternating launches per version using the stage benchmark, setup took 363.92 ms and 348.97 ms, so the direction of that difference did not reproduce. The synchronous district jump fell from 150.94 ms to 123.09 ms.
+
+Four rotating runs per storage strategy on 0.13.156 gave the following medians. Individual loading remains the default. The packed library uses an extra 3.16 MiB of tracked memory at open for a small advantage during background preparation. These CPU timings do not measure GPU rendering.
+
+| Casting source | Setup ms | Opening MiB | Skyline preparation ms | Update p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Generate | 558.07 | 30.79 | 171.53 | 6.63 |
+| Wheels only | 378.89 | 30.73 | 133.91 | 5.79 |
+| Packed library | 377.75 | 34.17 | 63.39 | 3.08 |
+| Individual assets | 356.51 | 31.01 | 66.87 | 3.19 |
+
 ## Meridian and northern castings in 0.13.155
 
 The 16 Viaduct piers share one mesh and the 16 arches share another. The cams still raise each bay separately. The other six Meridian assets are the Zodiac inlay, compass rose, three graduated rings and solar lantern. The ten northern viaducts and four tram stations use their own painted meshes. These 22 compressed resources total 301,184 bytes. The bake still runs the same geometry builders as a development checkout with no assets.

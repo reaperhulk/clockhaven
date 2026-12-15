@@ -61,5 +61,21 @@ func run():
 	await plate("sun")
 	Bench.prepare_stage(game,"northreach")
 	await plate("north")
+	if "--north" in OS.get_cmdline_user_args():
+		var map = game.north
+		game.stop_flight()
+		game.automatic = false
+		for i in [2,4,6,8,9]:
+			var site: Dictionary = map.sites[i]
+			game.focus = site.works.root.global_position+Vector3.UP*1.1
+			game.zoom = 6.3
+			game.pitch = 0.55
+			game.yaw = site.works.angle+0.23
+			game._process(0.21)
+			await plate("hall-"+map.N.NAMES[i])
+			game.focus = site.tower.global_position+Vector3.UP*site.height*0.6
+			game.zoom = site.height+4.0
+			game._process(0.21)
+			await plate("tower-"+map.N.NAMES[i])
 	print("PASS: gallery")
 	quit()

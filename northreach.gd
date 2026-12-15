@@ -1,6 +1,7 @@
 extends Node3D
 ## A second chapter built on the underside of the Meridian arbor.
 ## Equal modules give each chain a 32:16:16:16:16:32 train.
+const Library = preload("res://wheel_library.gd")
 const N = preload("res://north.gd")
 const Tram = preload("res://tram.gd")
 const Works = preload("res://works.gd")
@@ -25,9 +26,10 @@ const LOWER := 1.10
 const UPPER := 2.29
 var collar: MeshInstance3D
 
-func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
+const FACETS := 24
+
+func cast_collar(rail: float) -> ArrayMesh:
 	var band := Metal.new(true)
-	const FACETS := 24
 	var bore := rail/cos(PI/FACETS)
 	var rim := rail+0.205
 	var gold: Color = city.BRASS
@@ -37,7 +39,11 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 		[rim-0.04,0.045,Color("164359")],[rim,0.06,city.COPPER],
 		[rim,0.10,gold],[rim-0.06,0.15,gold],[bore,0.15,gold],
 		[bore,-0.15,city.COPPER]],FACETS)
-	var ring := band.attach(tower,city.metal)
+	return band.bake()
+
+func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
+	var mesh := Library.lookup("part_collar_%d"%roundi(rail*1000),cast_collar.bind(rail))
+	var ring: MeshInstance3D = city.mount_casting(tower,mesh)
 	ring.rotation.y = PI/FACETS
 	ring.position.y = LOWER
 	return ring
@@ -235,18 +241,12 @@ func foundation(i: int) -> Dictionary:
 	return {"tram":tram,"works":Works.new() if i>0 else null,"phase":0.0,"base":base,
 		"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower}
 
-func finish_site(i: int, site: Dictionary):
-	var tower: Node3D = site.tower
-	var base: Node3D = site.base
+func cast_shell(i: int, height: float, r: float) -> ArrayMesh:
 	var tone: String = ENAMEL[i]
-	# A keyed lantern surrounds the moving shaft. An open cage
-	# leaves the toothed rim visible and the inspection ports open.
-	var height: float = [3.16,2.76,3.78,4.71,4.94,3.55,3.34,2.43,2.46,6.74][i]
 	var sides := 8 if i%2 else 12
 	var shell := Metal.new(true)
 	var casing := Color("194859") if i%2==0 else Color("70331f")
 	var edge := Color("ca8e4d")
-	var r := 0.87 if i in [7,8] else (1.22 if i==9 else 1.05)
 	shell.ring(0.24,r,0.54,0.12,edge,sides)
 	shell.ring(0.42,r*0.92,0.76,0.34,casing,sides)
 	shell.ring(0.24,r+0.05,height-0.61,0.16,edge,sides)
@@ -258,20 +258,33 @@ func finish_site(i: int, site: Dictionary):
 	if height>4.0:
 		shell.ring(0.72,r+0.034,height*0.62,0.135,edge,sides)
 		shell.ring(0.72,r,height*0.62-0.21,0.275,Color(tone),sides)
-	shell.attach(tower,city.metal)
-	var weight: MeshInstance3D
-	if i==0: collar = fit_collar(tower,r+0.045)
-	elif i!=2:
-		weight = fit_collar(tower,r+0.045)
-		weight.hide()
-	var spindle = city.group(base,Vector3.ZERO)
+	return shell.bake()
+
+func cast_spindle(i: int, height: float) -> ArrayMesh:
+	var tone: String = ENAMEL[i]
 	var drum := Metal.new(true)
 	drum.ring(0,0.24,(height-0.28)/2,height-0.28,city.COPPER,16)
 	for j in 4:
 		drum.ring(0.24,0.35,0.43+j*(height-1.48)/3,0.11,city.BRASS,16,Metal.SHAFT)
 	drum.ring(0,1.22,height-0.20,0.16,city.BRASS,32)
 	drum.ring(0,1.12,height-0.06,0.12,Color(tone),32)
-	drum.attach(spindle,city.metal)
+	return drum.bake()
+
+func finish_site(i: int, site: Dictionary):
+	var tower: Node3D = site.tower
+	var base: Node3D = site.base
+	# A keyed lantern surrounds the moving shaft. An open cage
+	# leaves the toothed rim visible and the inspection ports open.
+	var height: float = [3.16,2.76,3.78,4.71,4.94,3.55,3.34,2.43,2.46,6.74][i]
+	var r := 0.87 if i in [7,8] else (1.22 if i==9 else 1.05)
+	city.mount_casting(tower,Library.lookup("part_tower_%d"%i,cast_shell.bind(i,height,r)))
+	var weight: MeshInstance3D
+	if i==0: collar = fit_collar(tower,r+0.045)
+	elif i!=2:
+		weight = fit_collar(tower,r+0.045)
+		weight.hide()
+	var spindle = city.group(base,Vector3.ZERO)
+	city.mount_casting(spindle,Library.lookup("part_spindle_%d"%i,cast_spindle.bind(i,height)))
 	var beacon = city.group(base,UP*height)
 	var crown := Metal.new(true)
 	var rays := 6+2*(i%4)

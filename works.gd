@@ -32,12 +32,6 @@ func build(map, site: Node3D, i: int):
 	root = c.group(site,N.table_offset(i))
 	root.rotation.y = angle
 	frame = c.group(root,Vector3.ZERO)
-	c.drum(frame,-UP*0.73,radius+0.06,0.86,SHADE,radius-0.12,16)
-	c.drum(frame,-UP*0.245,radius-0.16,0.11,STEEL,-1,32)
-	c.drum(frame,-UP*0.155,0.21,0.11,BRASS,-1,12)
-	# Keep the parked wheel supported through its bore. Only the
-	# toothed casting slides, so dies and yoke stay on their guides.
-	c.drum(frame,UP*0.015,radius*0.06,0.25,STEEL,-1,12)
 	rotor = c.group(root,Vector3.ZERO)
 	meshes = c.castings(radius,teeth,N.FACE,c.COPPER,true,true)
 	wheel = MeshInstance3D.new()
@@ -45,15 +39,25 @@ func build(map, site: Node3D, i: int):
 	wheel.material_override = c.metal
 	rotor.add_child(wheel)
 	var load_node = c.group(rotor,Vector3.ZERO)
+	if role=="mint":
+		mint(c,load_node,PLAN[i][3])
+		return
+	footing(frame,c)
 	c.drum(load_node,UP*0.18,0.22,0.20,BRASS,-1,16)
 	if role=="press":
 		press(c,load_node,PLAN[i][3])
-	elif role=="orrery":
-		orrery(c,load_node)
 	else:
-		mint(c,load_node,PLAN[i][3])
+		orrery(c,load_node)
 	B.bake_upright(frame,c.metal)
 	B.bake_upright(load_node,c.metal)
+
+func footing(stand: Node3D, c):
+	c.drum(stand,-UP*0.73,radius+0.06,0.86,SHADE,radius-0.12,16)
+	c.drum(stand,-UP*0.245,radius-0.16,0.11,STEEL,-1,32)
+	c.drum(stand,-UP*0.155,0.21,0.11,BRASS,-1,12)
+	# Keep the parked wheel supported through its bore. Only the
+	# toothed casting slides, so dies and yoke stay on their guides.
+	c.drum(stand,UP*0.015,radius*0.06,0.25,STEEL,-1,12)
 
 func press(c, gear, count: int):
 	# A Scotch yoke. The pin rides along the open slot, driving a ram
@@ -105,16 +109,30 @@ var stations := 0
 var profile := PackedFloat64Array()
 var track_scale := Vector2.ONE
 
-func face_cam(c, gear, r: float):
-	var cam := preload("res://metalwork.gd").new()
+# Contact sampling needs the cam dimensions even if the mesh is loaded.
+func mint(c, gear, count: int):
+	stations = count
+	var r := radius*0.72
 	var pitch := r*0.63
 	var inner := pitch-0.115
 	var outer := pitch+0.115
-	var base := TRACK-0.13
 	for j in SECTIONS+1:
 		profile.append(STROKE*(0.5-0.5*cos(TAU*j/SECTIONS)))
 	var n := stations*SECTIONS
 	track_scale = Vector2(pitch/outer,pitch/inner)/sin(TAU/n)
+	# Halls with the same wheel size share their fixed supports. The
+	# table mesh also depends on the station count and the cam profile.
+	c.mount_structure(frame,"mint_frame_%d"%teeth,mint_frame.bind(c,r))
+	c.mount_structure(gear,"mint_table_%d_%d"%[teeth,count],coin_table.bind(c,r,inner,outer))
+	var lamp = c.drum(gear,UP*3.18,0.29,0.4,"54ebed",0.055,8)
+	lamp.mesh.cap_bottom = c.Metalwork.full_castings
+	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for side in [-1,1]: striker(c,side,r)
+
+func face_cam(c, gear, inner: float, outer: float):
+	var cam := preload("res://metalwork.gd").new()
+	var base := TRACK-0.13
+	var n := stations*SECTIONS
 	for j in n:
 		var a: Vector3 = c.ring_point(j*TAU/n,1)
 		var b: Vector3 = c.ring_point((j+1)*TAU/n,1)
@@ -128,7 +146,6 @@ func face_cam(c, gear, r: float):
 	c.drum(gear,UP*1.51,0.22,1.24,BRASS,-1,12)
 	c.drum(gear,UP*2.49,0.265,0.7,STEEL,-1,12)
 	c.drum(gear,UP*2.91,0.32,0.14,BRASS,-1,12)
-	c.drum(gear,UP*3.18,0.29,0.4,"54ebed",0.055,8)
 
 # A sloping sector is two triangles with a diagonal from inner A to
 # outer B. On one triangle the outer B vertex supplies the rise. On
@@ -157,9 +174,9 @@ func striker(c,side: int,r: float):
 	c.drum(head,UP*(h+0.495),0.146,0.14,"ffcd73",-1,10)
 	B.bake_upright(head)
 
-func mint(c, gear, count: int):
-	# A revolving coin table passes the planchets between fixed dies.
-	var r := radius*0.72
+func coin_table(gear: Node3D, c, r: float, inner: float, outer: float):
+	var count := stations
+	c.drum(gear,UP*0.18,0.22,0.20,BRASS,-1,16)
 	c.drum(gear,UP*0.49,0.19,0.46,BRASS,-1,12)
 	c.drum(gear,UP*0.78,r+0.27,0.14,"165362",-1,32)
 	c.drum(gear,UP*0.883,r+0.28,0.022,"17405a",-1,32)
@@ -172,11 +189,12 @@ func mint(c, gear, count: int):
 		var p: Vector3 = c.ring_point(TAU*j/count,r)
 		c.drum(gear,p+UP*0.914,0.235,0.04,SHADE,-1,10)
 		c.drum(gear,p+UP*0.966,0.174,0.065,"ffe6a2",-1,12)
-	stations = count
-	face_cam(c,gear,r)
+	face_cam(c,gear,inner,outer)
+
+func mint_frame(stand: Node3D, c, r: float):
+	footing(stand,c)
 	for side in [-1,1]:
-		striker(c,side,r)
-		var leg = c.group(frame,Vector3(side*(radius+0.56),-1.2,0))
+		var leg = c.group(stand,Vector3(side*(radius+0.56),-1.2,0))
 		c.box(leg,UP*0.30,Vector3(1.02,0.60,1.35),SHADE)
 		c.box(leg,UP*1.59,Vector3(0.69,1.98,1.12),"1c5968")
 		for y in [0.71,2.47]:
@@ -193,7 +211,7 @@ func mint(c, gear, count: int):
 			c.box(leg,Vector3(-side*span/2,2.93,z),Vector3(span+0.4,0.24,0.185),STEEL)
 		var guide := preload("res://metalwork.gd").new()
 		guide.ring(0.119,0.245,1.73,0.34,c.BRASS,16)
-		guide.attach(frame,c.metal).position.x = side*r
+		guide.attach(stand,c.metal).position.x = side*r
 		c.box(leg,UP*2.654,Vector3(0.8,0.148,1.15),STEEL)
 		c.box(leg,UP*2.785,Vector3(0.85,0.115,1.2),BRASS)
 		c.drum(leg,UP*2.98,0.55,0.275,"207182",0.49,8)
