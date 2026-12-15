@@ -15,6 +15,7 @@ class Timing:
 	var concurrent := 0.0
 	var hand := 0.0
 	var sun := 0.0
+	var at_sun: RefCounted
 
 func replay(route: Array, name: String, policy: String, delay: float, gears: String, overlap := false) -> Timing:
 	var s := Kingdom.new()
@@ -268,6 +269,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 	if file: print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 	assert(not remaining and s.jobs.is_empty() and s.planned_job()<0)
 	timing.sun = now
+	timing.at_sun = s
 	return timing
 
 func _initialize():

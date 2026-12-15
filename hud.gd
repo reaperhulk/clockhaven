@@ -136,6 +136,8 @@ func world_hit(p):
 		if p.distance_to(game.screen_point(Vector3(-1.88,0.15,3.02))) < 600/game.zoom: return 0
 		if s.brass<s.cost(0) and p.distance_to(game.screen_point(Vector3(1.88,0.15,3.02))) < 600/game.zoom: return "shift"
 	if game.inspecting: return null
+	if s.complete(5) and game.region in [0,5] and not game.ledger and p.distance_to(game.sun_point())<=sun_radius():
+		return "sun"
 	for i in range(1,6):
 		if not s.region_open(i): continue
 		var land: Vector3 = game.region_point(i)
@@ -406,6 +408,27 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 	draw_circle(p,4,color)
 	panel(rect.position.x,rect.position.y,w,36,INK,color,17,id,true)
 	label(rect.position.x,rect.position.y+24,title,15,color,false,w)
+
+func sun_radius() -> float:
+	return maxf(21,game.Outer.SOLAR_RADIUS*800/game.zoom)
+
+func sun_guide(s) -> bool:
+	if not s.complete(5) or game.region not in [0,5] or game.ledger or game.inspecting or game.placing: return false
+	if game.panning or game.dragging or (game.flight and game.flight.is_running()): return false
+	var center: Vector2 = game.sun_point()
+	var radius := sun_radius()+5
+	if not Rect2(0,105,1280,599).grow(-radius).has_point(center) or not is_same(target(center),"sun"): return false
+	var hit = target(mouse)
+	var hover := is_same(hit,"sun")
+	if s.north[0]==3 and not hover: return false
+	sun_marks(center,radius,WHITE if hover else MINT)
+	return not hit is int
+
+func sun_marks(center: Vector2, radius: float, color: Color):
+	for i in 4:
+		var a := PI/4+i*PI/2
+		draw_arc(center,radius,a-0.31,a+0.31,12,INK,6,true)
+		draw_arc(center,radius,a-0.31,a+0.31,12,color,3,true)
 
 func ring(p: Vector2, radius: float, color: Color):
 	if p.y<105 or p.y>697: return
@@ -2320,10 +2343,17 @@ func world():
 			draw_arc(tip,16,0,TAU,32,GOLD,2,true)
 			draw_colored_polygon(PackedVector2Array([tip+dir*10,tip-dir*5+wing,tip-dir*5-wing]),GOLD)
 			help = "Drag toward the gold arrow to bring the hub into view"
+	var sun_visible := sun_guide(s)
+	if sun_visible and live<0 and s.planned_job()<0:
+		if s.north[0]<3:
+			goal = "Dawn Gate   •   "+["Connect the drive","Raise the tower","Light the beacon"][s.north[0]]
+			help = "Select the Sun to continue   •   K for the full map"
+		else:
+			help = "Select the Sun to open Northreach"
 	if s.north_site>=0:
 		var site: int = s.north_site
 		goal = "%s   •   %s   %d%%" % [s.North.NAMES[site],s.North.STAGES[s.north[site]],s.North.fraction(s,site)*100]
-		help = "Northreach   •   K to inspect the drive"
+		help = "Select the Sun to inspect Dawn Gate   •   K for map" if sun_visible and site==0 else "Northreach   •   K to inspect the drive"
 		if s.north_left>0 and s.steady_speed(s.drive)==0: help = "Stalled   •   K to shift the northern gears"
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"

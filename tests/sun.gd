@@ -284,6 +284,58 @@ func turn_cage(cage: Node3D):
 	await cage_photo("ignition")
 	print("Sun cage peak projected error ",peak," px")
 
+# Follow the working Sun into the first northern link, including the
+# return trip. Opening the view alone must not place a paid order.
+func check_gate():
+	var s = game.state
+	var map = game.north
+	settle()
+	game.update_camera()
+	game._process(0)
+	game.hud.mouse = Vector2.ZERO
+	await cage_photo("city")
+	var source: Vector2 = game.sun_point()
+	assert(game.region==0 and game.hud.target(source)=="sun")
+	var balance: float = s.brass
+	button(source,true)
+	button(source,false)
+	assert(map.browsing and map.detail and map.selected==0)
+	assert(s.brass==balance and s.north_site<0)
+	var previous := source
+	for i in 24:
+		game.flight.custom_step(0.78/24)
+		game.update_camera()
+		game._process(0.78/24)
+		var next: Vector2 = game.sun_point()
+		assert(Rect2(42,130,1196,526).has_point(next))
+		assert(next.distance_to(previous)<42,str([i,previous,next]))
+		previous = next
+		if gallery and i in [5,11,17]:
+			# Do not count renderer time in the manually stepped flight.
+			game.flight.set_speed_scale(0)
+			await cage_photo("flight-%02d"%i)
+			game.flight.set_speed_scale(1)
+	settle()
+	game.update_camera()
+	game._process(0)
+	await cage_photo("dawn")
+	var grip: Vector2 = map.grip_point(game,-1)
+	var gate: Vector2 = map.point(game,0)
+	assert(grip.is_equal_approx(game.sun_point()))
+	assert(grip.distance_to(gate)>250 and grip.y<695 and gate.y>105)
+	button(grip,true)
+	assert(map.held==0)
+	move(gate)
+	await cage_photo("join")
+	button(gate,false)
+	assert(s.north_site==0)
+	map.action(game,"city")
+	settle()
+	game.update_camera()
+	game._process(0)
+	assert(not map.browsing and game.sun_point().distance_to(source)<0.1)
+	assert(s.north_site==0)
+
 func run():
 	if film: DirAccess.make_dir_recursive_absolute(film)
 	game = preload("res://main.tscn").instantiate()
@@ -302,6 +354,7 @@ func run():
 	game._process(4)
 	game.fly_to(5)
 	settle()
+	assert(not is_same(game.hud.target(game.sun_point()),"sun"))
 	check_orbit()
 	game._process(0.01)
 	var line = game.island.districts.lines[5]
@@ -412,6 +465,7 @@ func run():
 	assert(game.island.districts.outer.ignition==1.0)
 	assert(s.complete(5))
 	await sample(cage)
+	await check_gate()
 	print("PASS: Sun core | cage radius %.3f | reduction %.2f s before, %.2f s after hand lift"%[envelope,estimate,remaining])
 	game.free()
 	quit()

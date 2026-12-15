@@ -1552,6 +1552,10 @@ func center_point() -> Vector3:
 	if not state.levels[0] and not state.jobs.has(0): return Vector3(0,0.1,3.1)
 	return Vector3(0,1.95,0) if state.region_open(1) else Vector3(0,0.2,0)
 
+# The northern drive starts at the same visible core in both views.
+func sun_point() -> Vector2:
+	return screen_point(Districts.location(5)+Vector3.UP*Outer.SOLAR_CENTER)
+
 func region_point(index: int) -> Vector3:
 	return Districts.location(index) + Vector3.UP*(1.38 if index<=2 else 2.0)
 
@@ -2415,6 +2419,9 @@ func act(action, hand_fitted := false):
 			fly_to(index)
 		return
 	match action:
+		"sun":
+			if state.complete(5): north.enter(self,state.north[0]<3)
+			return
 		"kingdom":
 			north.enter(self)
 			return

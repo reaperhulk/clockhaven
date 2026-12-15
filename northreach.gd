@@ -310,7 +310,7 @@ func sync(s):
 	submit(browsing and not detail and s.north_left==0,s.north)
 
 func point(game, i: int) -> Vector2:
-	return game.screen_point(N.center(i)+UP*(5.9 if i<0 else 0.0))
+	return game.sun_point() if i<0 else game.screen_point(N.center(i))
 
 func grip_point(game, i: int) -> Vector2:
 	if i<0: return point(game,i)
@@ -378,7 +378,7 @@ func frame(game, close: bool, cable := false):
 	if dormant.reveal<1.0:
 		game.flight.tween_method(dormant.set_reveal,dormant.reveal,1.0,0.78)
 
-func enter(game):
+func enter(game, close := false):
 	game.remember_view()
 	var initial: float = dormant.reveal if dormant and dormant.is_visible_in_tree() else 0.0
 	browsing = true
@@ -394,7 +394,7 @@ func enter(game):
 	selected = available(game.state)
 	before = game.state.north_site
 	sync(game.state)
-	frame(game,false)
+	frame(game,close)
 
 const DIES = [preload("res://audio/die0.wav"),preload("res://audio/die1.wav")]
 
@@ -680,6 +680,9 @@ func overlay(h):
 			elif live<0 and bright:
 				if not s.north[i]:
 					var a := grip_point(game,N.PARENT[i])
+					if i==0 and detail:
+						h.sun_marks(a,h.sun_radius()+5,h.MINT)
+						h.sun_marks(p,radius,h.MINT)
 					arrow(h,a,p+(a-p).normalized()*radius*0.58)
 				else:
 					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
@@ -911,7 +914,7 @@ func draw_link_choice(h, i: int, aiming: bool):
 		quote_key = key
 		quote_age = 0.25
 	var q = district_preview
-	var source_name: String = "Meridian" if i==0 else N.NAMES[N.PARENT[i]]
+	var source_name: String = "the Sun" if i==0 else N.NAMES[N.PARENT[i]]
 	var action := "Drag from "+source_name+" to link for"
 	if aiming: action = "Release to pay" if paid else "Release to save up"
 	var headline := "%s   •   %s %s brass   •   %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.force(s,i)]
