@@ -23,6 +23,7 @@ var message := ""
 var timer := 0.0
 var mouse := Vector2.ZERO
 var funding := Vector2.ZERO
+var payment_gain := 0.0
 var rim_gain := 0.0
 var last_reserve := 0.0
 var workshop_area := Rect2()
@@ -1305,12 +1306,16 @@ func mill_drum_tip(s) -> String:
 	var after: float = before+s.mill_shaft_gain()/s.gearing(1)
 	return "Reduction   %.1f → %.1f N·m" % [before,after]
 
+func payment_offer(s, region: int) -> bool:
+	return region>0 and s.order==region and (s.payment_shift or (not s.drive and s.jobs.is_empty() and payment_gain>=1.0))
+
 func torque_panel() -> Rect2:
 	var s = game.state
 	var region: int = game.region
 	if not region or s.complete(region): return Rect2()
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	var height := 290 if stages else 173
+	if payment_offer(s,region): height += 52
 	if mill_option(s,region): height += 50
 	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
 	return Rect2(23,107,301,height)
@@ -1415,6 +1420,13 @@ func stages(s, region: int):
 		label(41,216,note,14,color)
 	var cue := shift_cue(s,region)
 	var top := area.end.y-152
+	if payment_offer(s,region):
+		top -= 52
+		var armed: bool = s.payment_shift
+		panel(34,top+142,279,48,PANEL,MINT if armed else GOLD,7,"payment")
+		label(34,top+161,"Speed now   →   Torque at payment",14,MINT if armed else GOLD,false,279)
+		var line := "Armed   ·   Cancel [C]" if armed else "Set [C]   ·   Finish "+duration_text(payment_gain)+" sooner"
+		label(34,top+181,line,14,WHITE,false,279)
 	if mill_option(s,region):
 		top -= 50
 		panel(34,top+142,279,47,PANEL,EDGE,7)
@@ -1431,7 +1443,7 @@ func stages(s, region: int):
 			var purchase := purchase_cue(lift_paths[0][slot-1].followup,gain)
 			label(34,top+181,purchase,14,GOLD if gain<=-0.05 else FAINT,false,279)
 	label(41,top,"Drum",14,FAINT)
-	label(135,top,"Now",14,WHITE,false,84)
+	label(135,top,"At start" if s.payment_shift and s.order==region else "Now",14,WHITE,false,84)
 	label(215,top,"X → "+("Torque" if s.drive else "Speed"),14,GOLD,false,99)
 	for i in 2:
 		var y := top+25+i*49
@@ -1462,7 +1474,7 @@ func stages(s, region: int):
 func lift_times(s, region: int) -> Vector2:
 	var show_next: bool = game.connected_drag==region
 	var key := [region,show_next,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
-		s.order,s.workshop_order,s.ordered_slot,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
+		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		var comparison = s.compare_drop(region,show_next)
@@ -1475,6 +1487,7 @@ func lift_times(s, region: int) -> Vector2:
 		torque_time = comparison.torque_time
 		funding = comparison.funding
 		rim_gain = comparison.rim_gain
+		payment_gain = comparison.payment_gain
 		quote_key = key
 		quote_age = 0
 	last_reserve = s.reserve
@@ -2583,7 +2596,7 @@ func controls_menu():
 		["M","Toggle sound"]])
 	panel(147,646,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
-	label(147,698,"Drag a pair to the hub to fit or release it. Tap the spare pair or press C to set or cancel a shift at the chime.",16,MINT,false,986)
+	label(147,698,"C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now.",16,MINT,false,986)
 
 func display_menu():
 	hits.clear()

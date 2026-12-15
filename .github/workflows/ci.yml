@@ -286,7 +286,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/tidal.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/well.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/paddle.gd
-          CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/pacing.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --timeout 240 --expect "PASS:" godot --headless --script tests/pacing.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS: 72 paired" godot --headless --script tests/active_fork.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd

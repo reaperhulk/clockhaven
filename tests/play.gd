@@ -253,6 +253,19 @@ func play():
 	assert(loaded.rewinds == 1 and loaded.levels == [0,0,0,0])
 	# Save a staged input under the same isolated user directory as the
 	# rest of this test. Restore both before and after offline funding.
+	var timed = preload("res://kingdom.gd").new()
+	timed.levels = [3,2,0,0]
+	assert(timed.stage(1,1) and timed.toggle_payment(1))
+	assert(timed.save_game()==OK)
+	loaded.restore()
+	assert(loaded.payment_shift and loaded.drive and loaded.order==1)
+	loaded.cancel_order()
+	assert(not loaded.payment_shift and not loaded.drive)
+	assert(cfg.load(timed.SAVE)==OK)
+	cfg.set_value("town","time",Time.get_unix_time_from_system()-60)
+	assert(cfg.save(timed.SAVE)==OK)
+	loaded.restore()
+	assert(not loaded.payment_shift and not loaded.drive and loaded.projects[0]==1)
 	var planned = preload("res://kingdom.gd").new()
 	planned.levels[0] = 1
 	assert(planned.plan_workshop(0))

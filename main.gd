@@ -2059,6 +2059,13 @@ func uncouple():
 		save()
 
 func set_cam():
+	if region and state.order==region:
+		hud.lift_times(state,region)
+		if hud.payment_offer(state,region) and state.toggle_payment(region):
+			shifts += 1
+			play_sound(SHIFT)
+			save()
+		return
 	if not state.toggle_cam(region): return
 	var slot: int = state.cam_slot(region)
 	hud.notify(["Timed shift cancelled","Reduction at the chime","Overdrive at the chime"][slot],region)
@@ -2264,7 +2271,11 @@ func _process(delta):
 	var ticks := state.wind_ticks
 	var watching_dome: bool = region==2 and state.projects[1]==1 and before.has(5) and tour_time<0 and cos(yaw)<0.85
 	var prior_pitch := dome_pitch(focus,pitch) if watching_dome else pitch
+	var payment: bool = state.payment_shift
 	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding,north.assist.consume(self))
+	if payment and not state.drive:
+		shifts += 1
+		play_sound(SHIFT)
 	if watching_dome and prior_pitch!=dome_pitch(focus,pitch):
 		update_camera()
 	wind_feedback(state.wind_ticks-ticks)
@@ -2430,6 +2441,9 @@ func act(action, hand_fitted := false):
 	match action:
 		"sun":
 			if state.complete(5): north.enter(self,state.north[0]<3)
+			return
+		"payment":
+			set_cam()
 			return
 		"carillon":
 			carillon.enter(self)

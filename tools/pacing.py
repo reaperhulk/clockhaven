@@ -49,13 +49,15 @@ with (folder / "pacing.csv").open() as stream:
         assert gears != "Hold" or shifted == "0"
         clicks, actions, changes = map(int, (clicks, actions, changes))
         assert 0 <= actions <= clicks <= 6*actions and changes >= 0
-        if policy not in {"Workshop advice", "Small gains"}:
+        if policy == "Payment clutch":
+            assert changes in (0, 2) and not clicks
+        elif policy not in {"Workshop advice", "Small gains"}:
             assert changes == 0 and clicks == actions
             assert not clicks or policy == "Wind every 6s"
         stages.append([html.escape(job), start, wait, lift, end, travel, gap,
                        int(shifted), roof, tool, clicks, actions, changes, second])
 
-assert len(runs) == 324
+assert len(runs) == 378
 for key, stages in runs.items():
     if "|Hand only|" in key:
         assert sum(bool(row[8]) for row in stages) >= 3
@@ -121,8 +123,22 @@ for key, stages in runs.items():
     assert stages[:6] == upgrade[:6] and stages[5][0] == "Roof spires"
     assert upgrade[6][0] == "Gearmill 3" and stages[6][0] == "Windmill"
     savings.append(stages[-1][4] - upgrade[-1][4])
-assert len(savings) == 54 and min(savings) > 0
+assert len(savings) == 63 and min(savings) > 0
 print(f"Mill before Windmill saves {min(savings)} to {max(savings)} s through Meridian")
+
+# Measure effects within the same route, reaction delay and gearing.
+for baseline, alternative in (("Automatic", "Hand only"), ("Hand only", "Wind every 6s"),
+                              ("Hand only", "Payment clutch"), ("Workshop advice", "Small gains")):
+    gains = []
+    for key, stages in runs.items():
+        if f"|{baseline}|" not in key:
+            continue
+        other = runs[key.replace(f"|{baseline}|", f"|{alternative}|")]
+        gains.append(stages[-1][4] - other[-1][4])
+    assert len(gains) == 54
+    print(f"{baseline} to {alternative} | paired savings {min(gains)} to {max(gains)} s, median {median(gains)} s")
+    if alternative == "Payment clutch":
+        assert min(gains) >= 0 and median(gains) >= 15
 
 # Replay both thresholds with matching routes, reaction times and ratios.
 def totals(stages):

@@ -39,6 +39,7 @@ var north_weights := 0
 # may spend elsewhere, replace the order or pull the shaft off at any time.
 var order := 0
 var ordered_slot := 0
+var payment_shift := false
 # The bench and the district clutches share one automatic purchase.
 var workshop_order := -1
 # Once the clutch engages, each added roof wheel keeps the angle at
@@ -600,12 +601,28 @@ func order_price() -> int:
 func stage(region: int, slot: int) -> bool:
 	if region < 1 or region > 5 or not region_open(region) or complete(region): return false
 	if jobs.has(region+3) or slot not in [1,2]: return false
+	if order!=region and payment_shift: shift(false)
 	workshop_order = -1
 	order = region
 	ordered_slot = slot
 	return true
 
+# A one-shot main clutch on the brass counter. The local drum pair
+# stays fitted. A manual main shift overrides the catch.
+func toggle_payment(region: int) -> bool:
+	if not region or order!=region: return false
+	if payment_shift:
+		payment_shift = false
+		shift(false)
+		return true
+	if drive or not jobs.is_empty(): return false
+	shift(true)
+	payment_shift = true
+	return true
+
 func cancel_order():
+	if payment_shift: shift(false)
+	payment_shift = false
 	workshop_order = -1
 	order = 0
 	ordered_slot = 0
@@ -1085,6 +1102,7 @@ func rate() -> float:
 func shift(fast: bool, pending_input := 0.0):
 	if fast == drive:
 		return
+	payment_shift = false
 	# Inelastic clutch engagement conserves generalized angular momentum.
 	var old := ratio(drive)
 	var next := ratio(fast)
@@ -1337,7 +1355,7 @@ func stage_trial(region: int, slot: int):
 		var price: int = PROJECT_COSTS[region-1][projects[region-1]]
 		# An unfunded drop replaces the old plan. A paid drop leaves
 		# another district's queued order free to load the motor.
-		if brass<price: trial.cancel_order()
+		if brass<price and trial.order!=region: trial.cancel_order()
 		trial.brass = maxf(brass,price)
 		if not trial.invest(region,projects[region-1],slot): return null
 	return trial
@@ -1352,6 +1370,7 @@ func stage_quote(region: int, slot: int) -> StageQuote:
 # its cam. Comparing final totals rewards a pair just for taking longer.
 class Comparison:
 	var rim_gain := 0.0
+	var payment_gain := 0.0
 	var funding := Vector2(INF,INF)
 	var times := Vector2(INF,INF)
 	var totals := Vector2.ZERO
@@ -1437,6 +1456,16 @@ func compare_plan(preview := false, follow := false) -> Comparison:
 		var wait := StageQuote.new()
 		paid._integrate(28800.0,WATCH_FUNDING,wait)
 		result.funding[shift_main] = wait.seconds
+		# Reuse the Speed payment state to compare a return to Torque
+		# with holding the current ratio. Both include spring decay.
+		if shift_main and not preview and not drive and jobs.is_empty() and is_finite(wait.seconds) and wait.seconds>=5.0:
+			# Leave enough time to finish an opening hand stroke.
+			var clutch = paid.simulation_copy()
+			clutch.payment_shift = true
+			var fork = clutch.stage_trial(order,ordered_slot)
+			var finish := wait.seconds+lift_path(fork,order+3).finish
+			var held: float = result.paths[0][ordered_slot-1].finish
+			if is_finite(finish) and is_finite(held): result.payment_gain = held-finish
 		for i in 2:
 			var path := StageQuote.new()
 			if is_finite(wait.seconds):
@@ -1644,6 +1673,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				# Open the clutch at the exact payment angle. Even a long
 				# frame cannot pull a held mark out from under the pointer.
 				elif held_tool==site and tool_ready(site): grip_rim(site)
+				r = ratio(drive)
 			# The order is consumed. Its old price must never limit the next
 			# stroke, even if the balance still covers another purchase.
 			price = INF
@@ -1799,7 +1829,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["payment_shift","chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -1834,6 +1864,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	north_weights = 0
 	chimes.fill(0)
 	banked_tunes = 0
+	payment_shift = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
 	# Older saves recorded the output stroke but not the initial

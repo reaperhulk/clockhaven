@@ -69,6 +69,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			assert(s.plan_workshop(id) if id<4 else s.stage(region,1))
 		else:
 			assert(s.buy(id) if id<4 else s.invest(region,s.projects[id-4]))
+		var check_payment: bool = policy=="Payment clutch" and id>=4 and funded<0
 		var reaction := 0.0
 		var shift_due := INF
 		var shifted := false
@@ -104,6 +105,13 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			# before touching the clutch, and spend this tick on the shift.
 			var shifting := false
 			var pushing := false
+			if check_payment and now>=placed+1:
+				check_payment = false
+				if s.order==region and s.compare_plan().payment_gain>=1.0:
+					assert(s.toggle_payment(region))
+					changes += 2
+					shifting = true
+					last = now
 			if now>=shift_due and s.couplings[id-4] and not continuing:
 				shift_due = INF
 				var options = s.compare_pairs(region).paths[0]
@@ -288,7 +296,7 @@ func _initialize():
 	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
-			for policy in ["Automatic","No roof","Hand only","Wind every 6s","Workshop advice","Small gains"]:
+			for policy in ["Automatic","No roof","Hand only","Payment clutch","Wind every 6s","Workshop advice","Small gains"]:
 				replay(Start.DIRECT,"Direct",policy,delay,gears)
 				replay(mill_opening,"Mill before Works",policy,delay,gears)
 				replay(press,"Second press",policy,delay,gears)
@@ -296,5 +304,5 @@ func _initialize():
 				replay(Start.TRADE,"Trade",policy,delay,gears)
 				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 324 timed routes through the Eternal Sun")
+	print("PASS: 378 timed routes through the Eternal Sun")
 	quit()
