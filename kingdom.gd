@@ -1013,6 +1013,24 @@ func equilibrium_speed(fast: bool, base: float, boost: float) -> float:
 func steady_speed(fast: bool) -> float:
 	return equilibrium_speed(fast,stall_torque(),spring_multiplier())
 
+# Time one purchase on each bridge in sequence. Keep the main gear,
+# use Reduction at both drums and carry the first reward into the second.
+func branch_time(first: int) -> float:
+	if first not in [3,4] or not region_open(3) or complete(3) or complete(4): return INF
+	if not jobs.is_empty() or planned_job()>=0: return INF
+	var trial = simulation_copy()
+	var elapsed := 0.0
+	for site in [first,7-first]:
+		var id: int = site+3
+		var wait: float = trial.wait_for_purchase(id)
+		if not is_finite(wait): return INF
+		trial.brass = maxf(trial.brass,trial.order_price())
+		if not trial.invest(site,trial.projects[site-1],1): return INF
+		var lift := lift_path(trial,id)
+		if not is_finite(lift.finish): return INF
+		elapsed += wait+lift.finish
+	return elapsed
+
 # At the Bell fork both lifts leave bearing drag unchanged. Tideforge
 # changes the motor curve as well as the value of each output turn.
 func branch_rate(site := 0) -> float:
@@ -1589,6 +1607,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				# Open the clutch at the exact payment angle. Even a long
 				# frame cannot pull a held mark out from under the pointer.
 				elif held_tool==site and tool_ready(site): grip_rim(site)
+			# The order is consumed. Its old price must never limit the next
+			# stroke, even if the balance still covers another purchase.
+			price = INF
 		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
 		var push := hand_arc>1e-8 and North.can_push(self)
 		var extra := 2*HAND_TORQUE*gearing(couplings[4]) if push else 0.0

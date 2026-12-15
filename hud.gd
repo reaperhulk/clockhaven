@@ -26,6 +26,9 @@ var funding := Vector2.ZERO
 var rim_gain := 0.0
 var last_reserve := 0.0
 var workshop_area := Rect2()
+var branch_age := INF
+var branch_key := []
+var branch_tip := ""
 var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
@@ -53,6 +56,7 @@ func notify(s, district := 0):
 func tick(delta):
 	timer -= delta
 	if notice_region and notice_region!=game.region: timer = 0
+	branch_age += delta
 	quote_age += delta
 	workshop_age += delta
 	mouse = get_global_mouse_position()
@@ -2339,6 +2343,25 @@ func world():
 	label(393,740,goal,17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
+# Compare just the next lift on each side, excluding hand assistance.
+func branch_sequence(s) -> String:
+	var key := [s.projects[2],s.projects[3],s.drive,s.queued_winds,s.rewinds,s.levels.duplicate()]
+	if branch_age<0.1 and branch_key==key: return branch_tip
+	branch_key = key
+	branch_age = 0
+	var tide: float = s.branch_time(3)
+	var trade: float = s.branch_time(4)
+	branch_tip = "Choose a bridge   •   Restore both for Meridian"
+	if is_finite(tide) and is_finite(trade):
+		var gain := absf(tide-trade)
+		if gain>=1:
+			branch_tip = "One each in Reduction   •   %s first saves %ds" % [s.REGIONS[3 if tide<trade else 4],roundi(gain)]
+	elif is_finite(tide) or is_finite(trade):
+		branch_tip = "One each in Reduction   •   %s first avoids a stall" % s.REGIONS[3 if tide<trade else 4]
+	elif s.drive:
+		branch_tip = "Both orders stall in Reduction   •   X for Torque"
+	return branch_tip
+
 # Compare the permanent mechanical gain in the current main ratio.
 # The spring can expire before payment, so keep its temporary boost out.
 func branch_preview(s, hover) -> Array:
@@ -2352,6 +2375,8 @@ func branch_preview(s, hover) -> Array:
 		if docks.deploying.has(3) and docks.deploying.has(4):
 			var progress := mini(bridge_percent(s,3),bridge_percent(s,4))
 			title = "Connecting both bridges   •   %d%%" % progress
+		elif not docks.deploying.has(3) and not docks.deploying.has(4) and s.jobs.is_empty() and s.planned_job()<0:
+			title = branch_sequence(s)
 		return [title,
 			"Steady brass/s    Tideforge +%s (+%s N·m)   •   Cloudspire +%s" % [
 				amount(roundf(s.branch_rate(3)-rate)),amount(s.TIDE_TORQUE),amount(roundf(s.branch_rate(4)-rate))]]

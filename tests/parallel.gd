@@ -150,6 +150,67 @@ func check_overlap():
 	print("Shared motor forecasts ",checked," | stalls ",stalls," | widest ",widest)
 	assert(checked==504 and stalls==10 and widest<=480)
 
+# Find the actual first completion on the purchase queue, then start
+# the second order at that instant and straddle the forecast by 1 ms.
+func check_sequence(s, first: int, eta: float):
+	var live = s.simulation_copy()
+	assert(live.stage(first,1))
+	# An already funded order must not reuse its price as a negative
+	# angular stop, even when enough remains to buy the same lift again.
+	if s.brass>=2*s.PROJECT_COSTS[first-1][s.projects[first-1]]:
+		var paid = live.simulation_copy()
+		paid.advance(0.001)
+		assert(paid.output_angle>=s.output_angle)
+		assert(paid.brass>=s.brass-live.order_price())
+	var low := 0.0
+	var high := 600.0
+	for step in 30:
+		var mid := (low+high)/2
+		var probe = live.simulation_copy()
+		probe.advance(mid)
+		if probe.projects[first-1]==s.projects[first-1]: low = mid
+		else: high = mid
+	live.advance(high)
+	if live.jobs.has(first+3):
+		assert(is_inf(eta) and live.overloaded())
+		return
+	assert(live.stage(7-first,1))
+	live.advance(eta-high-0.001 if is_finite(eta) else 600.0)
+	assert(live.jobs.has(10-first))
+	if is_finite(eta):
+		live.advance(0.002)
+		assert(live.jobs.is_empty() and not live.order)
+	else: assert(live.overloaded())
+
+func check_sequences():
+	var cases := 0
+	var widest := 0.0
+	var choices := {}
+	for t in 4:
+		for c in 4:
+			for fast in [false,true]:
+				for cash in [0,9200,40000]:
+					var s = game.state.simulation_copy()
+					s.projects[2] = t
+					s.projects[3] = c
+					s.brass = cash
+					s.shift(fast)
+					if cash==40000: assert(s.queue_wind())
+					game.hud.branch_age = INF
+					var title: String = game.hud.branch_sequence(s)
+					widest = maxf(widest,ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
+					for first in [3,4]:
+						var eta: float = s.branch_time(first)
+						assert(s.brass==cash and not s.order and s.jobs.is_empty())
+						assert(s.projects[2]==t and s.projects[3]==c)
+						if title.contains(s.REGIONS[first]+" first"):
+							assert(eta<s.branch_time(7-first))
+							choices[first] = true
+						check_sequence(s,first,eta)
+						cases += 1
+	print("Bridge sequences ",cases," | widest ",widest)
+	assert(cases==192 and choices.size()==2 and widest<=475)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -195,10 +256,18 @@ func run():
 				game.act("home")
 				settle()
 		else:
-			assert(preview[0].begins_with("Choose a bridge"))
+			assert(preview[0].contains("Tideforge first"))
+	check_sequences()
 	check_rewards()
 	check_rewards(true)
 	check_overlap()
+	var balance: float = s.brass
+	s.brass = 0
+	game.hud.tick(0.11)
+	await capture("trade-first",Vector2.ZERO)
+	assert(game.hud.branch_preview(s,null)[0].contains("Cloudspire first"))
+	s.brass = balance
+	game.hud.tick(0.11)
 	await capture("fork",Vector2.ZERO)
 	var footer := PackedByteArray()
 	for site in [3,4]:
