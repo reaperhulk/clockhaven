@@ -452,10 +452,50 @@ func site_at(game, p: Vector2, radius := 3.3) -> int:
 			best = i
 	return best
 
+# The overview is a fixed projection. Keep names in its two margins,
+# level with the plate even when the tower extends above that plate.
+func site_tag(game, i: int) -> Rect2:
+	var p := point(game,i)
+	var center := Vector2(204 if i%2 else 1076,p.y)
+	if i==0:
+		center = grip_point(game,i)+Vector2.UP*43
+		if game.state.north[i]==2: center.x -= 88
+	elif i==9:
+		center = p+Vector2(128,-78)
+	elif game.state.north[i]==1:
+		center.y += 24
+	return Rect2((center-Vector2(56,14)).round(),Vector2(112,28))
+
+func gate_source(s) -> bool:
+	return s.north_site<0 and s.north[0]==3 and not s.north[1] and not s.north[2]
+
+func tag_at(game, p: Vector2) -> int:
+	if detail or not game.state.complete(5): return -1
+	for i in sites.size():
+		if not N.ready(game.state,i) and not (i==0 and gate_source(game.state)): continue
+		if site_tag(game,i).has_point(p): return i
+	return -1
+
+func draw_tag(h, i: int, color: Color, focus_tag: bool):
+	var box := site_tag(h.game,i)
+	var p := grip_point(h.game,i) if i==0 else point(h.game,i)
+	var edge := p.clamp(box.position,box.end)
+	var mark := p+p.direction_to(edge)*(15 if i==0 else 36)
+	if i>0 and i<9 and h.game.state.north[i]==1:
+		mark = p+Vector2(-26 if i%2 else 26,24)
+	h.draw_line(edge,mark,h.INK,4,true)
+	h.draw_line(edge,mark,color,1.5,true)
+	h.draw_circle(mark,5,h.INK,true,-1,true)
+	h.draw_circle(mark,3,color,true,-1,true)
+	h.panel(box.position.x,box.position.y,112,28,h.INK,color if focus_tag else h.EDGE,10)
+	h.label(box.position.x,box.position.y+19,N.NAMES[i],15,color,false,112)
+
 # A projecting terminal cap can overlap the workshop behind it.
 # Give that cap priority, then the workshop, then the cable rails.
-# A drag still uses site_at directly so a cable never intercepts a link.
+# Links use the visible name or the plate so a cable never intercepts a drop.
 func pick(game, p: Vector2) -> Vector2i:
+	var tag := tag_at(game,p)
+	if tag>=0: return Vector2i(tag,-1)
 	var site := site_at(game,p,2.0)
 	var scale_px: float = 800/game.zoom
 	for i in Tram.ROUTES:
@@ -556,7 +596,8 @@ func action(game, id):
 func link_target(game, grip: int, p: Vector2) -> int:
 	var s = game.state
 	if grip<0 or s.north[grip] or s.north_site>=0: return -1
-	var target := site_at(game,p)
+	var target := tag_at(game,p)
+	if target<0: target = site_at(game,p)
 	if not N.ready(s,target) or s.north[target]: return -1
 	return target if N.PARENT[target]==N.PARENT[grip] else -1
 
@@ -600,6 +641,9 @@ func input(game, event):
 			if game.hud.hits[key].has_point(start): return
 		if assist.press(game,start): return
 		if s.north_site>=0: return
+		if gate_source(s) and tag_at(game,start)==0:
+			held = 1
+			return
 		for i in sites.size():
 			if not N.ready(s,i): continue
 			var anchor := grip_point(game,i if s.north[i] else N.PARENT[i])
@@ -660,23 +704,21 @@ func overlay(h):
 	var tracing := maxi(hovered,cable) if overview else -1
 	if aiming and not detail: tracing = N.PARENT[held]
 	trace(tracing,s.north)
-	var fork: bool = open and live<0 and not busy and s.north[0]==3 and not s.north[1] and not s.north[2]
+	var fork: bool = open and not busy and gate_source(s)
 	if not busy:
 		for i in sites.size():
 			if detail and selected!=i and target!=i: continue
 			var p := point(game,i)
 			var radius: float = 3.1*800/game.zoom
-			var y: float = p.y+radius*game.view_sine+5
 			var bright := N.ready(s,i)
-			if aiming:
-				if not bright or s.north[i] or N.PARENT[i]!=N.PARENT[held]: continue
-				if target>=0 and i!=target: continue
 			var color: Color = h.MINT if bright else (h.GOLD if s.north[i]==3 else h.FAINT)
 			if fork and i==1: color = h.GOLD
-			if not detail and (bright or hovered==i):
-				var tag := p.x-92 if i==0 else p.x
-				h.panel(tag-56,y,112,25,h.INK,h.EDGE,10)
-				h.label(tag-56,y+18,N.NAMES[i],15,color,false,112)
+			if aiming and fork and i==0 and not detail:
+				draw_tag(h,i,color,false)
+			if aiming and (not bright or s.north[i] or N.PARENT[i]!=N.PARENT[held]): continue
+			if not detail and (bright or (fork and i==0) or (hovered==i and not open)):
+				draw_tag(h,i,color,hovered==i or target==i)
+			if aiming and target>=0 and i!=target: continue
 			if not detail and live==i and (s.north[i]>0 or s.north_left>0):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
 			if target==i:
@@ -702,9 +744,16 @@ func overlay(h):
 				h.label(center.x-75,center.y+62,"You are here",15,h.MINT,false,150)
 		if held>=0:
 			var valid := not aiming or target>=0
-			h.draw_line(start,pointer,(h.GOLD if fork and target==1 else h.MINT) if valid else h.FAINT,3,true)
-			h.draw_circle(pointer,12,h.GOLD if valid else h.FAINT,false,3,true)
-			if valid: h.cog(pointer,10,h.GOLD)
+			# A name is a larger drop target. Keep the actual connection
+			# between arbors and leave the lettering clear of the cog.
+			var origin := grip_point(game,N.PARENT[held]) if aiming else start
+			var snap := target>=0 and tag_at(game,pointer)==target
+			var tip := point(game,target) if snap else pointer
+			var tint: Color = h.GOLD if fork and target==1 else h.MINT
+			h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
+			if aiming: h.draw_circle(origin,6,tint,true,-1,true)
+			h.draw_circle(tip,12,h.GOLD if valid else h.FAINT,false,3,true)
+			if valid: h.cog(tip,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
 	if open or detail:

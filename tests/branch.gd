@@ -146,6 +146,36 @@ func check_orders(s):
 	times.sort()
 	print("24 beacon orders | ",stops," stalls | peak time error ",worst," | median pair ",times[6]," us")
 
+func check_tags(s):
+	var original: Array = s.north.duplicate()
+	var count := 0
+	s.north.fill(0)
+	for i in 10:
+		for stage in 3:
+			s.north[i] = stage
+			var tags: Array[Rect2] = []
+			for id in 10:
+				if not N.ready(s,id) and not (id==0 and map.gate_source(s)): continue
+				var tag: Rect2 = map.site_tag(game,id)
+				assert(Rect2(0,100,1280,595).encloses(tag))
+				for other in tags: assert(not tag.grow(6).intersects(other))
+				tags.append(tag)
+				assert(map.pick(game,tag.get_center()).x==id)
+				for j in 10:
+					if not N.ready(s,j): continue
+					var grip: Vector2 = map.grip_point(game,j if s.north[j] else N.PARENT[j])
+					assert(not tag.grow(12).has_point(grip))
+					if not s.north[j]:
+						var end: Vector2 = map.point(game,j)
+						for k in 101: assert(not tag.grow(8).has_point(grip.lerp(end,k*0.01)),str([i,stage,id,j]))
+			if not stage:
+				var target: Vector2 = map.site_tag(game,i).get_center()
+				assert(map.link_target(game,i,target)==i)
+			count += 1
+		s.north[i] = 3
+	s.north = original
+	print("Northreach tags clear active handles and links in ",count," stages")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -162,11 +192,12 @@ func run():
 	game.island.populate(s)
 	game._process(0)
 	map = game.north
-	check_districts(s)
-	check_orders(s)
 	map.enter(game)
 	map.frame(game,false)
 	settle()
+	check_tags(s)
+	check_districts(s)
+	check_orders(s)
 	var start: Vector2 = map.grip_point(game,0)
 	game.hud.mouse = start
 	await capture("fork")
@@ -178,6 +209,14 @@ func run():
 		await capture("fork-restored")
 		assert(is_finite(map.fork_routes[0].finish))
 	var cash: float = s.brass
+	var gate: Vector2 = map.site_tag(game,0).get_center()
+	var mint: Vector2 = map.site_tag(game,2).get_center()
+	click(gate,true,false)
+	drag_to(mint)
+	assert(map.held==1 and map.link_target(game,map.held,mint)==2)
+	await capture("label-drag")
+	click(Vector2(40,200),false,false)
+	assert(map.held==-1 and s.north_site==-1 and s.brass==cash)
 	var footer: PackedByteArray
 	click(start,true,false)
 	for i in [1,2,9]:
@@ -211,10 +250,21 @@ func run():
 				assert(map.held>=0 and s.north_site==-1 and s.brass==cash)
 	click(map.point(game,9),false,false)
 	assert(s.north_site==-1 and s.brass==cash and map.held==-1)
+	# Click a name to inspect without buying. Settle the camera without
+	# advancing production so the balance check detects any spending.
+	click(mint,true,false)
+	click(mint,false,false)
+	assert(map.selected==2 and map.detail and s.north_site==-1 and s.brass==cash)
+	game.flight.custom_step(3)
+	game.update_camera()
+	key(KEY_ESCAPE)
+	game.flight.custom_step(3)
+	game.update_camera()
+	assert(not map.detail)
 	# Commit the other branch even though the first handle is Forge.
 	click(start,true,false)
 	drag_to(map.point(game,1))
-	click(map.point(game,2),false,false)
+	click(mint if output else map.point(game,2),false,false)
 	assert(s.north_site==2 and s.brass==cash-N.price(s,2))
 	if output:
 		settle()
