@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://chalk.gdshaderinc"
 render_mode shadows_disabled, fog_disabled;
 uniform float link_progress = 0.0;
 uniform int bank = -1;
@@ -92,7 +93,7 @@ void fragment() {
 		light = mix(vec3(.11,.17,.22),bank==1 ? vec3(1.,.43,.13) : vec3(.21,1.,.96),power);
 		if (bank>0) awake = max(awake,power);
 	}
-	float gray = (0.15+0.28*max(0.0,dot(NORMAL,normalize(vec3(-0.37,0.79,0.53)))))*(0.64+0.36*height);
+	float gray = (0.15+0.28*chalk_light(NORMAL,VIEW_MATRIX))*(0.64+0.36*height);
 	float value = dot(surface,vec3(0.30,0.59,0.11));
 	gray *= engraved ? .30+2.05*value : .55+.9*value;
 	// Compatibility combines lit pigment and emission in linear light.

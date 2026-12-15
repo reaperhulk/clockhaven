@@ -46,6 +46,7 @@ func run():
 	assert(not game.sun.visible and not game.sun.shadow_enabled and game.map_light.visible)
 	print("PASS: continuous lighting across both zoom thresholds")
 	await check_sky()
+	await check_sun_direction()
 	quit()
 
 # The aurora repeats once per TAU / 0.012 seconds. Test an interval
@@ -85,3 +86,27 @@ func check_sky():
 	assert(seam.max<=5 and seam.mean<0.15)
 	assert(drift.max<=2 and drift.mean<0.01)
 	print("PASS: daylight gradient, starlight and continuous aurora wrap")
+
+# Sample the same vertical facade from equal and opposite bearings.
+# The Fresnel term is identical and the sunlight must stay fixed.
+func check_sun_direction():
+	var face := MeshInstance3D.new()
+	face.mesh = QuadMesh.new()
+	game.add_child(face)
+	game.camera.size = 2.0
+	for shader in [preload("res://dormant.gdshader"),preload("res://lift_preview.gdshader"),
+		preload("res://streets.gdshader"),preload("res://restoring.gdshader")]:
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("opacity",1.0)
+		material.set_shader_parameter("saturation",0.0)
+		face.material_override = material
+		var values := []
+		for side in [-1,1]:
+			game.camera.position = Vector3(side*8,10,8)
+			game.camera.look_at(Vector3.ZERO)
+			var frame := await sky_frame(0)
+			values.append(frame.get_pixelv(frame.get_size()/2).r8)
+		print(shader.resource_path," facade ",values)
+		assert(values.min()>5 and values.max()-values.min()<=2)
+	print("PASS: constant sunlight while orbiting")

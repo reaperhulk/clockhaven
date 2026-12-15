@@ -10,5 +10,5 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = chalk_finish(NORMAL,COLOR.rgb,warmth)*mix(0.49+0.74*COLOR.a,1.0,warmth);
+	ALBEDO = chalk_finish(NORMAL,VIEW_MATRIX,COLOR.rgb,warmth)*mix(0.49+0.74*COLOR.a,1.0,warmth);
 }

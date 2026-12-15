@@ -39,7 +39,7 @@ void fragment() {
 	float finish = painted_batch ? (COLOR.a > 0.99 ? 0.79 : COLOR.a) : polish;
 	vec3 base = (use_mesh_color || painted_batch) ? COLOR.rgb : pigment;
 #ifdef RESTORING
-	vec3 sleeping = chalk_finish(NORMAL,base,starting_warmth);
+	vec3 sleeping = chalk_finish(NORMAL,VIEW_MATRIX,base,starting_warmth);
 #else
 	float tint = saturation;
 #ifdef TIMING_INDEX
