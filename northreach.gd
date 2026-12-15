@@ -821,21 +821,13 @@ func overlay(h):
 	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
 		goal = route_names()
 		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
-	if open and live<0 and not busy:
-		var fork: bool = s.north[0]==3 and not s.north[1] and not s.north[2]
-		if target>=0:
-			var cost := N.price(s,target)
-			goal = "%s   →   %s   •   %s brass   •   %.0f N·m"%["Meridian" if target==0 else N.NAMES[N.PARENT[target]],N.NAMES[target],h.amount(cost),N.force(s,target)]
-			var verb := "Release to link" if s.brass>=cost else "Release to save up"
-			help = verb+"   •   Beacon reward   "+N.reward(s,target)
-		elif fork and ((aiming and N.PARENT[held]==0) or (overview and hovered<=0 and cable<0)):
-			goal = "Forge   "+N.reward(s,1)+"      •      Mint   "+N.reward(s,2)
-			help = "Drag from Dawn Gate to either district   •   Light its beacon for the reward"
-		elif aiming:
-			goal = "Drag to the marked district"
-			help = "Release outside a target to cancel"
-		elif N.ready(s,i) and not level:
-			help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Beacon reward   "+N.reward(s,i)
+	var fork: bool = open and live<0 and not busy and s.north[0]==3 and not s.north[1] and not s.north[2]
+	var show_fork: bool = fork and ((aiming and N.PARENT[held]==0) or (overview and hovered<=0 and cable<0))
+	if aiming and target<0:
+		goal = "Drag to the marked district"
+		help = "Release outside a target to cancel"
+	elif open and live<0 and not level and N.ready(s,i):
+		help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   "+N.reward(s,i)
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
@@ -868,7 +860,14 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var governor_hover: bool = h.hits.has("auto") and h.hits.auto.has_point(h.mouse)
-	if detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
+	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
+	if preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
+		draw_link_choice(h,i,aiming)
+	elif show_fork and not governor_hover and (aiming or hint_age<=0):
+		h.label(321,724,"Drag from Dawn Gate to compare links",18,h.WHITE,true,710)
+		h.label(321,747,fork_reward(s,1),16,h.GOLD,false,710)
+		h.label(321,770,fork_reward(s,2),16,h.MINT,false,710)
+	elif detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
 		draw_lift_choice(h,i)
 	else:
 		var warning := recovery!=N.Shift.NONE
@@ -876,10 +875,55 @@ func overlay(h):
 		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
-# Only the open tower needs forecasts. Refresh the motor estimate at
-# most four times a second. Always read the wallet and gesture live.
+# Refresh the visible forecast four times per second and immediately
+# when its target, funding status, gears or governor change.
+var district_preview
 var quote_age := 0.0
 var quote_key := []
+
+func fork_reward(s, i: int) -> String:
+	return N.NAMES[i]+" beacon   •   "+N.reward(s,i)
+
+func link_summary(h, q, i: int, s) -> String:
+	var line := "All 3 steps   •   %s brass total"%h.amount(q.total)
+	if is_finite(q.finish):
+		line += "   •   Lit in "+h.duration_text(q.finish)
+		if not q.slot: return line+"   •   %s left"%h.amount(q.balance)
+	elif q.stalled_stage>=0:
+		var stop: String = "Lens" if q.stalled_stage==2 and i>=3 else N.STAGES[q.stalled_stage]
+		line += "   •   "+stop+" stalls"
+		if not q.slot: return line+"   •   "+N.ACTIONS[q.shift]
+	if q.slot:
+		var keys := PackedStringArray()
+		if q.speed_gear!=s.drive: keys.append("X")
+		if q.slot!=s.couplings[4]: keys.append(str(q.slot))
+		line += "   •   %s → %s"%[" then ".join(keys),h.duration_text(q.alternative)]
+	return line
+
+func draw_link_choice(h, i: int, aiming: bool):
+	var s = h.game.state
+	var cost := N.price(s,i)
+	var paid: bool = s.brass>=cost
+	var key := [i,0,s.drive,s.couplings[4],s.governor,paid,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
+	if quote_age<=0 or quote_key!=key:
+		district_preview = s.district_options(i)
+		quote_key = key
+		quote_age = 0.25
+	var q = district_preview
+	var source_name: String = "Meridian" if i==0 else N.NAMES[N.PARENT[i]]
+	var action := "Drag from "+source_name+" to link for"
+	if aiming: action = "Release to pay" if paid else "Release to save up"
+	var headline := "%s   •   %s %s brass   •   %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.force(s,i)]
+	var summary := link_summary(h,q,i,s)
+	var reward: String = q.reward if q.reward else N.reward(s,i)
+	var caption := "After shifting" if q.slot and not is_finite(q.finish) else "Beacon reward"
+	var color: Color = h.MINT if is_finite(q.finish) else h.GOLD
+	if not is_finite(q.finish) and q.stalled_stage<0:
+		headline = N.NAMES[i]+"   •   Finish the current job first"
+	h.label(321,722,headline,18,h.GOLD,true,710)
+	h.label(321,746,summary,16,color,false,710)
+	h.label(321,771,caption+"   •   "+reward,16,h.WHITE,false,710)
+
 var weight_wait := INF
 var lift_eta := Vector2(INF,INF)
 var light_eta := Vector2(INF,INF)

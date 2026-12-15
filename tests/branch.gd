@@ -24,6 +24,79 @@ func check_rewards(s):
 				assert(N.reward(trial,i)==preview)
 				assert(preview.contains("Auto")== (i in [3,4]))
 
+func check_districts(s):
+	var cases := 0
+	var stops := 0
+	var worst := 0.0
+	var samples := PackedInt64Array()
+	var font := ThemeDB.fallback_font
+	for fast in [false,true]:
+		for slot in [1,2]:
+			var seed = s.simulation_copy()
+			seed.drive = fast
+			seed.couplings[4] = slot
+			for i in [1,2]:
+				assert(font.get_string_size(map.fork_reward(seed,i),HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<710)
+			for i in N.NAMES.size():
+				for mode in ["funded","saving","governor"]:
+					var trial = seed.simulation_copy()
+					# Install only the ancestors of this site, or every
+					# other beacon when testing the governor and Crown.
+					trial.north.fill(0)
+					var parent: int = N.PARENT[i]
+					while parent>=0:
+						trial.north[parent] = 3
+						parent = N.PARENT[parent]
+					if i==9 or mode=="governor":
+						trial.north.fill(3)
+						trial.north[i] = 0
+					trial.governor = mode=="governor"
+					trial.brass = 0 if mode=="saving" else 1000000
+					trial.advance(0.6)
+					if mode=="saving": assert(trial.queue_wind())
+					var before = trial.simulation_copy()
+					var started := Time.get_ticks_usec()
+					var quote = trial.district_options(i)
+					samples.append(Time.get_ticks_usec()-started)
+					var line: String = map.link_summary(game.hud,quote,i,trial)
+					assert(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<710,line)
+					if quote.slot:
+						var shifted = before.simulation_copy()
+						shifted.shift(quote.speed_gear)
+						shifted.couplings[4] = quote.slot
+						var alternative = shifted.district_quote(i)
+						assert(is_equal_approx(quote.alternative,alternative.finish))
+						assert(quote.alternative+2<quote.finish)
+						if is_inf(quote.finish): assert(quote.reward==alternative.reward)
+					for key in trial.SAVE_KEYS: assert(trial.get(key)==before.get(key))
+					var elapsed := 0.0
+					var spent := 0
+					for stage in 3:
+						spent += N.price(trial,i)
+						assert(N.start(trial,i))
+						for tick in 18000:
+							trial.advance(1.0/24)
+							elapsed += 1.0/24
+							if trial.north_site<0 or N.stalled(trial): break
+						if trial.north_site>=0:
+							assert(quote.stalled_stage==stage and is_inf(quote.finish))
+							assert(quote.shift!=N.Shift.NONE and N.recovery(trial)==quote.shift)
+							stops += 1
+							break
+					if trial.north[i]==3:
+						assert(quote.stalled_stage==-1 and quote.total==spent)
+						assert(quote.reward==N.reward(trial,i))
+						# Frame-quantized input can miss the next matching
+						# tooth. Forecast and playback should agree to a second.
+						assert(absf(quote.finish-elapsed)<1.0)
+						assert(absf(quote.balance-trial.brass)<trial.yield_per_turn()*0.35)
+						worst = maxf(worst,absf(quote.finish-elapsed))
+					cases += 1
+	assert(stops>0 and stops<cases)
+	samples.sort()
+	print("Four gear comparisons | median ",samples[cases/2]," us | p95 ",samples[int(cases*0.95)]," us")
+	print("District previews | ",cases," cases | ",stops," stalls | peak time error ",worst)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -40,6 +113,7 @@ func run():
 	game.island.populate(s)
 	game._process(0)
 	map = game.north
+	check_districts(s)
 	map.enter(game)
 	map.frame(game,false)
 	settle()
@@ -63,6 +137,21 @@ func run():
 			var pixels := image.get_region(area).get_data()
 			if i==2: assert(pixels!=footer,"Mint still has the Forge prompt")
 			footer = pixels
+			if i==2:
+				key(KEY_X)
+				await capture("slow")
+				var advice = map.district_preview
+				assert(advice.finish>200 and not advice.speed_gear and advice.slot==1)
+				key(KEY_2)
+				await capture("stalled")
+				assert(map.district_preview.stalled_stage==1)
+				var shifted_reward: String = map.district_preview.reward
+				key(KEY_X)
+				key(KEY_1)
+				await capture("recovered")
+				assert(absf(advice.alternative-map.district_preview.finish)<0.01)
+				assert(shifted_reward==map.district_preview.reward)
+				assert(map.held>=0 and s.north_site==-1 and s.brass==cash)
 	click(map.point(game,9),false,false)
 	assert(s.north_site==-1 and s.brass==cash and map.held==-1)
 	# Commit the other branch even though the first handle is Forge.

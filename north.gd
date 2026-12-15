@@ -38,8 +38,11 @@ static func can_push(s) -> bool:
 	return s.north_site==0 and s.north[0]==1 and s.north_left>0 and s.couplings[4]!=0
 
 static func price(s, i: int) -> int:
+	return stage_price(i,s.north[i])
+
+static func stage_price(i: int, stage: int) -> int:
 	var tier := 0 if i==0 else (5 if i==9 else (i+1)/2)
-	return roundi(COST[s.north[i]]*pow(1.27,tier)/100)*100
+	return roundi(COST[stage]*pow(1.27,tier)/100)*100
 
 static func work(s, i: int) -> float:
 	return WORK[s.north[i]]*(0.65 if i==0 else (1.35 if i==9 else 1.0))

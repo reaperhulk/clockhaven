@@ -1075,6 +1075,56 @@ func simulation_copy():
 
 const WATCH_NORTH := -3
 
+class DistrictQuote:
+	var total := 0
+	var finish := INF
+	var balance := 0.0
+	var stalled_stage := -1
+	var shift := North.Shift.NONE
+	var reward := ""
+	var alternative := INF
+	var speed_gear := false
+	var slot := 0
+
+# Compare a whole district before committing its first link. Subsequent
+# stages are requested immediately, without discretionary counterweights.
+func district_quote(site: int, fast: bool = drive, slot: int = couplings[4]) -> DistrictQuote:
+	var quote := DistrictQuote.new()
+	if not North.ready(self,site) or north[site]!=0: return quote
+	var trial = simulation_copy()
+	trial.shift(fast)
+	trial.couplings[4] = slot
+	for stage in North.STAGES.size(): quote.total += North.stage_price(site,stage)
+	var duration := 0.0
+	for stage in North.STAGES.size():
+		if not North.start(trial,site): return quote
+		var step := StageQuote.new()
+		trial._integrate(28800.0,WATCH_NORTH,step)
+		if not is_finite(step.seconds):
+			quote.stalled_stage = stage
+			quote.shift = North.recovery(trial)
+			return quote
+		duration += step.seconds
+	quote.finish = duration
+	quote.balance = trial.brass
+	quote.reward = North.reward(trial,site)
+	return quote
+
+# Only suggest a change the player can make before releasing the
+# link. Once engaged the governor still controls its usual cam stops.
+func district_options(site: int) -> DistrictQuote:
+	var current := district_quote(site)
+	for fast in [drive,not drive]:
+		for slot in [1,2]:
+			if fast==drive and slot==couplings[4]: continue
+			var option := district_quote(site,fast,slot)
+			if option.finish+2.0<current.finish and option.finish<current.alternative:
+				if not is_finite(current.finish): current.reward = option.reward
+				current.alternative = option.finish
+				current.speed_gear = fast
+				current.slot = slot
+	return current
+
 # Both times start now. Request the beacon the moment the tower seats
 # so spending on a faster lift can still delay the light through funding.
 func lift_quote(site: int, weighted: bool) -> StageQuote:
