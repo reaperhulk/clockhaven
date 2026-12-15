@@ -61,7 +61,8 @@ static func can_balance(s, i: int) -> bool:
 	return i>0 and i%2==1 and s.north_site<0 and ready(s,i) and s.north[2]==3 and s.north[i]==1
 
 static func weight_cost(i: int) -> int:
-	return 80000+30000*(i/2)
+	var tier := i/2
+	return 30000+6000*tier*tier
 
 static func balanced(s, i: int) -> bool:
 	return (s.north_weights & (1<<i))!=0

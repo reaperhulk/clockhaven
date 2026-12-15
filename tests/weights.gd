@@ -36,7 +36,8 @@ func check_forecasts(s):
 					if mode=="wind": trial.queue_wind()
 					for weighted in [false,true]:
 						var original = trial.simulation_copy()
-						var eta: float = trial.tower_seconds(i,weighted)
+						var quote = trial.tower_quote(i,weighted)
+						var eta: float = quote.seconds
 						for name in trial.SAVE_KEYS:
 							assert(trial.get(name)==original.get(name))
 						if weighted and mode=="saving":
@@ -56,6 +57,18 @@ func check_forecasts(s):
 						assert(original.north[i]==2)
 						assert(elapsed>=eta-0.00001 and elapsed<=eta+1.0/24+0.00001)
 						worst = maxf(worst,absf(elapsed-eta))
+						var immediate = trial.simulation_copy()
+						assert(N.start(immediate,i,weighted))
+						immediate.advance(eta+1e-7)
+						assert(N.start(immediate,i))
+						if is_inf(quote.finish):
+							immediate.advance(300)
+							assert(immediate.speed==0 and immediate.north[i]==2)
+						else:
+							immediate.advance(quote.finish-eta-0.001)
+							assert(immediate.north[i]==2)
+							immediate.advance(0.002)
+							assert(immediate.north[i]==3)
 	assert(stalls>0)
 	print("Tower forecasts | ",count," cases | ",stalls," stalls | worst error ",worst," s")
 
@@ -119,8 +132,9 @@ func run():
 	assert(s.north_site==-1 and s.brass==price)
 	await capture("choice")
 	if output:
-		assert(absf(map.lift_eta.x-s.tower_seconds(1,false))<0.001)
-		assert(absf(map.lift_eta.y-s.tower_seconds(1,true))<0.001)
+		assert(absf(map.lift_eta.x-s.tower_quote(1,false).seconds)<0.001)
+		assert(absf(map.lift_eta.y-s.tower_quote(1,true).seconds)<0.001)
+		assert(absf(map.light_eta.y-s.tower_quote(1,true).finish)<0.001)
 		key(KEY_2)
 		await capture("stall-choice")
 		assert(is_inf(map.lift_eta.x) and is_finite(map.lift_eta.y))
@@ -199,7 +213,7 @@ func record_lift(s):
 			move.button_mask = MOUSE_BUTTON_MASK_LEFT
 			game._input(move)
 		if j==155:
-			eta = s.tower_seconds(3,true)
+			eta = s.tower_quote(3,true).seconds
 			assert(absf(map.lift_eta.y-eta)<0.25)
 			click(p,false,false)
 		if j<156: cursor.show_at(p,j>=27 and j<155)

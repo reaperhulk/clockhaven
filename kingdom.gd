@@ -1074,15 +1074,19 @@ func simulation_copy():
 
 const WATCH_NORTH := -3
 
-# Return elapsed time to tower completion, including any standard
-# funding wait. The premium stroke is only available for cash on hand.
-func tower_seconds(site: int, weighted: bool) -> float:
-	if not North.can_balance(self,site): return INF
+# Both times start now. Request the beacon the moment the tower seats
+# so spending on a faster lift can still delay the light through funding.
+func tower_quote(site: int, weighted: bool) -> StageQuote:
+	var quote := StageQuote.new()
+	if not North.can_balance(self,site): return quote
 	var trial = simulation_copy()
-	if not North.start(trial,site,weighted): return INF
-	var estimate := StageQuote.new()
-	trial._integrate(28800.0,WATCH_NORTH,estimate)
-	return estimate.seconds
+	if not North.start(trial,site,weighted): return quote
+	trial._integrate(28800.0,WATCH_NORTH,quote)
+	if is_finite(quote.seconds) and North.start(trial,site):
+		var beacon := StageQuote.new()
+		trial._integrate(28800.0,WATCH_NORTH,beacon)
+		quote.finish = quote.seconds+beacon.seconds
+	return quote
 
 # Stop at the exact payment angle, including queued winds.
 const WATCH_FUNDING := -2

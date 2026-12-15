@@ -7,6 +7,8 @@ const State = preload("res://kingdom.gd")
 # Brassworks 2 early and stop at Skyport 4 before turning to Starwatch.
 const MILL_FIRST = [0,0,1,1,0,0,0,4,4,4,2,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 var report: FileAccess
+var campaign_report: FileAccess
+const North = State.North
 
 func simulate(route: Array, name: String, mode: int, pause: int):
 	var s := State.new()
@@ -61,10 +63,48 @@ func simulate(route: Array, name: String, mode: int, pause: int):
 	print(", ".join(row))
 	if report: report.store_csv_line(row)
 
+	# Carry the actual wallet, speed, phase and spring through Meridian.
+	# Compare identical starts with and without discretionary purchases.
+	if pause==2 and mode<=1:
+		var standard := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,false)
+		var invested := reach_crown(s.simulation_copy(),name,strategy,elapsed,mode==1,true)
+		assert(invested<standard,"Counterweights failed to help "+name+" / "+strategy)
+
+func reach_crown(s: State, route: String, strategy: String, first: int, assisted: bool, invest: bool) -> float:
+	var elapsed := 0.0
+	var wallet := int(s.brass)
+	var waiting := 0.0
+	var rings := PackedStringArray()
+	# Restore both branches before tackling the outer towers.
+	for i in [0,1,3,2,4,5,6,7,8,9]:
+		for stage in 3:
+			s.advance(2)
+			elapsed += 2
+			s.governor = assisted and (s.north[3]==3 or s.north[4]==3)
+			var buy := invest and North.can_balance(s,i) and s.brass>=North.price(s,i)+North.weight_cost(i)
+			if buy: rings.append(North.NAMES[i])
+			assert(North.start(s,i,buy))
+			for tick in 720:
+				if assisted and tick%24==0: s.wind()
+				if s.north_left==0: waiting += 0.25
+				s.advance(0.25)
+				elapsed += 0.25
+				if s.north_site<0: break
+			assert(s.north[i]==stage+1)
+	assert(s.north[9]==3)
+	if invest: assert(not rings.is_empty())
+	var row := PackedStringArray([route,strategy,first,wallet," / ".join(rings) if invest else "Standard",elapsed,waiting,first+elapsed,int(s.brass)])
+	print("Crown | ",", ".join(row))
+	if campaign_report: campaign_report.store_csv_line(row)
+	return elapsed
+
 func _initialize():
 	var output := OS.get_environment("CAPTURE_DIR")
 	if output:
 		DirAccess.make_dir_recursive_absolute(output)
+		campaign_report = FileAccess.open(output.path_join("campaign.csv"),FileAccess.WRITE)
+		assert(campaign_report)
+		campaign_report.store_csv_line(["Route","Strategy","Seconds to Sun","Brass at Sun","Counterweights","Northreach seconds","Funding wait upper bound (s)","Total seconds","Final brass"])
 		report = FileAccess.open(output.path_join("strategies.csv"),FileAccess.WRITE)
 		assert(report)
 		report.store_csv_line(["Route","Strategy","Pause seconds (double on site change)","Total seconds","Saving seconds","Construction seconds","Shifts","Hand fittings"])
@@ -74,5 +114,6 @@ func _initialize():
 			simulate(Campaign.TRADE,"Trade",mode,pause)
 			simulate(MILL_FIRST,"Mill 5 Works 2 Skyport 4",mode,pause)
 	if report: report.close()
-	print("PASS: twenty-four first eras with combined assists and decision delays")
+	if campaign_report: campaign_report.close()
+	print("PASS: twenty-four first eras and twelve continuous campaigns")
 	quit()

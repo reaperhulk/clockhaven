@@ -860,6 +860,7 @@ func overlay(h):
 var quote_age := 0.0
 var quote_key := []
 var lift_eta := Vector2(INF,INF)
+var light_eta := Vector2(INF,INF)
 
 func draw_lift_choice(h, i: int):
 	var game = h.game
@@ -869,8 +870,10 @@ func draw_lift_choice(h, i: int):
 	var paid: bool = s.brass>=total
 	var key := [i,s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
 	if quote_age<=0 or quote_key!=key:
-		lift_eta.x = s.tower_seconds(i,false)
-		lift_eta.y = s.tower_seconds(i,true) if paid else INF
+		for option in 2:
+			var quote = s.tower_quote(i,option==1)
+			lift_eta[option] = quote.seconds
+			light_eta[option] = quote.finish
 		quote_key = key
 		quote_age = 0.25
 	var left: bool = held==i and weight_pull(game,i)
@@ -885,9 +888,14 @@ func draw_lift_choice(h, i: int):
 		else:
 			tip = "Release to fit   •   %s brass left   •   Center to cancel"%h.amount(balance)
 	elif paid and is_finite(lift_eta.y):
-		var gain := lift_eta.x-lift_eta.y
+		var gain := light_eta.x-light_eta.y
 		if not is_finite(lift_eta.x): tip = N.NAMES[i]+"   •   Standard needs more torque   •   Try Reduction or slide left"
-		elif gain>0.5: tip = "%s   •   Slide left to save about %d s"%[N.NAMES[i],roundi(gain)]
+		elif is_inf(light_eta.y) and is_inf(light_eta.x): tip = N.NAMES[i]+"   •   Shift before the beacon picks up its load"
+		elif absf(gain)>0.5:
+			var direction := "left" if gain>0 else "right"
+			var effect := "avoid a stall" if is_inf(gain) else "light the beacon %s sooner"%h.duration_text(absf(gain))
+			tip = "%s   •   Slide %s to %s"%[N.NAMES[i],direction,effect]
+		else: tip = N.NAMES[i]+"   •   Similar beacon times   •   Slide right to keep the brass"
 	h.label(321,720,tip,15,h.WHITE,false,710)
 	h.draw_line(Vector2(676,730),Vector2(676,774),h.EDGE,2)
 	for weighted in [true,false]:
@@ -902,9 +910,12 @@ func draw_lift_choice(h, i: int):
 		var seconds := lift_eta.y if weighted else lift_eta.x
 		var duration: String = "Stall" if not is_finite(seconds) else h.duration_text(seconds)
 		if weighted and not paid: duration = "%s short"%h.amount(total-s.brass)
-		elif not weighted and s.brass<base and is_finite(seconds): duration += " incl. saving"
 		var load := N.BALANCED_LOAD if weighted else N.force(s,i)
 		var line := "%.0f N·m   •   %s"%[load,duration]
+		if is_finite(seconds):
+			var light := light_eta.y if weighted else light_eta.x
+			var beacon: String = "Lit in "+h.duration_text(light) if is_finite(light) else "Beacon stalls"
+			line = "%.0f N·m   •   Lift in %s   •   %s"%[load,h.duration_text(seconds),beacon]
 		if is_inf(seconds) and (not weighted or paid):
 			line = "Stall   •   Need more than %.0f N·m"%load
 		h.label(x,769,line,16,h.WHITE if pending else h.FAINT,false,345)
