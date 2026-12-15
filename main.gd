@@ -276,6 +276,7 @@ var crank_row := 0
 var ratchet_slack := 0.0
 var tow_slip := 0.0
 var pulling_paddle := false
+var paddle_slip := 0.0
 var rim_angle := 0.0
 var rim_valid := false
 
@@ -681,7 +682,10 @@ func drag_rim(p: Vector2):
 		# Keep the high-water mark until release. Reversing and retracing
 		# the same pixels cannot pump the lift.
 		if angle<=rim_angle: return
-		var step := minf(angle-rim_angle,rim_budget)
+		# Measure only the motion lost at the clutch, up to the cam stop.
+		var requested := minf(angle-rim_angle,state.paddle_remaining()*state.PADDLE_RATIO)
+		paddle_slip += maxf(0,requested-rim_budget)
+		var step := minf(requested,rim_budget)
 		rim_angle = angle
 		var travel: float = state.pull_paddle(step)
 		if travel>0:
@@ -1112,6 +1116,9 @@ func mount_at(p: Vector2) -> int:
 func bridge_connecting() -> bool:
 	return region>0 and island.districts.deploying.has(region)
 
+func port_radius() -> float:
+	return maxf(30.0,520.0/zoom)
+
 func port_at(p: Vector2) -> int:
 	var line = island.districts.lines[region]
 	var nearest := 0
@@ -1121,7 +1128,7 @@ func port_at(p: Vector2) -> int:
 	for j in 2:
 		for k in 2:
 			var d: float = screen_point(line.wheels[j][k].global_position).distance_to(p)
-			if d < distance and d < maxf(30.0,520.0/zoom):
+			if d < distance and d < port_radius():
 				nearest = j+1
 				distance = d
 	return nearest
@@ -1206,6 +1213,7 @@ func abort_drag():
 	crank_row = 0
 	ratchet_slack = 0.0
 	tow_slip = 0.0
+	paddle_slip = 0.0
 	pulling_paddle = false
 	pulling_sail = false
 	releasing = false

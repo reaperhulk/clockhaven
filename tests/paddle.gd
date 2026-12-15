@@ -48,6 +48,44 @@ func check_views(dock: Node3D):
 	game.zoom = pose.z
 	game.update_camera()
 
+# Exercise _input as well as the cylinder projection. The gear pair or
+# winding ring must never claim the colored start of a suggested pull.
+func check_pickups(dock: Node3D):
+	var focus: Vector3 = game.focus
+	var pose := Vector3(game.yaw,game.pitch,game.zoom)
+	game.focus = dock.to_global(game.PADDLE_CENTER)
+	var shown := 0
+	var blocked := 0
+	var missed := 0
+	for heading in 36:
+		for tilt in [0.28,0.48,0.72,0.92,1.21,1.4]:
+			for size in [7.0,12.0,18.0,26.0]:
+				game.yaw = heading*PI/18
+				game.pitch = tilt
+				game.zoom = size
+				game.update_camera()
+				if not game.paddle_ready(): continue
+				var path: PackedVector2Array = game.hud.paddle_path()
+				if path.is_empty():
+					blocked += 1
+					continue
+				shown += 1
+				for i in 9:
+					var offset := Vector2.ZERO if not i else Vector2.from_angle(i*PI/4)
+					var p: Vector2 = path[0]+offset*5
+					button(p,true)
+					if not game.pulling_paddle or game.hud.target(p)!="rim":
+						missed += 1
+						if missed<5: print("Miss ",heading," ",tilt," ",size," ",offset," ",game.hud.target(p))
+					game.abort_drag()
+	game.focus = focus
+	game.yaw = pose.x
+	game.pitch = pose.y
+	game.zoom = pose.z
+	game.update_camera()
+	print("Paddle views ",shown," clear, ",blocked," blocked, ",missed," misses")
+	assert(shown>=750 and missed==0)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -90,6 +128,7 @@ func run():
 	print("Grip at ",s.progress(6)," yaw ",game.yaw," pitch ",game.pitch)
 	assert(game.paddle_ready())
 	check_views(dock)
+	check_pickups(dock)
 	var a: Vector2 = game.paddle_mark(-0.83)
 	var b: Vector2 = game.paddle_mark(0.83)
 	print("Pull from ",a," to ",b)
@@ -124,6 +163,7 @@ func run():
 				assert(is_equal_approx(s.progress(6),0.5) and s.couplings[2]==1)
 				break
 			await sample(p,true)
+			assert(game.paddle_slip<0.0001)
 			assert(absf(s.shafts[2]-initial-2*angle)<0.0001)
 			assert(s.couplings[2]==0)
 			assert(game.screen_point(rotor.to_global(grip)).distance_to(p)<0.01)
@@ -147,11 +187,13 @@ func run():
 	var before: float = s.shafts[2]
 	move(b)
 	var clipped: float = s.shafts[2]
+	assert(game.paddle_slip>1.5)
 	assert(clipped>before and clipped-before<=0.28+1e-6)
 	game._process(1.0/24)
 	move(a)
 	move(b)
 	button(b,false)
+	assert(game.paddle_slip==0)
 	assert(s.shafts[2]==clipped and s.couplings[2]==1)
 	var contact := false
 	for stroke in 3:

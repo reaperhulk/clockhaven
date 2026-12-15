@@ -628,10 +628,46 @@ func sail_guide():
 		var wing := tangent.orthogonal()*5
 		draw_colored_polygon(PackedVector2Array([tip+tangent*7,tip-tangent*5+wing,tip-tangent*5-wing]),MINT)
 
-func paddle_guide():
-	var path := PackedVector2Array()
-	for i in 25:
-		path.append(game.paddle_mark(-0.83+i*1.66/24))
+# The bridge gears can project across the paddle wheel. Keep the longest
+# continuous pull clear of their hit areas, including the pickup disc.
+func paddle_path() -> PackedVector2Array:
+	var line = game.island.districts.lines[3]
+	var hub: Vector2 = game.screen_point(line.origin)
+	var crank: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var panel_area := torque_panel().grow(10)
+	var blockers := PackedVector2Array([hub,crank])
+	var radii := PackedFloat32Array([43,0.74*800/game.zoom+10])
+	for pair in 2:
+		for gear in 2:
+			blockers.append(game.screen_point(line.wheels[pair][gear].global_position))
+			radii.append(game.port_radius()+10)
+	var dock: Node3D = game.island.districts.docks[3]
+	var center: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER))
+	var across: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER+Vector3.RIGHT*0.56))-center
+	var arc := PackedVector2Array()
+	for i in 25: arc.append(game.paddle_mark(-0.83+i*1.66/24))
+	var best := PackedVector2Array()
+	# A sideways shift stays on the same blade and preserves its angle.
+	for offset in [Vector2.ZERO,across,-across]:
+		var path := PackedVector2Array()
+		for point in arc:
+			var p: Vector2 = point+offset
+			var clear := Rect2(12,117,1256,575).has_point(p) and not panel_area.has_point(p)
+			for j in blockers.size():
+				if p.distance_to(blockers[j])<radii[j]:
+					clear = false
+					break
+			if clear:
+				path.append(p)
+			else:
+				if path.size()>best.size(): best = path
+				path = PackedVector2Array()
+		if path.size()>best.size(): best = path
+		if best.size()==arc.size(): break
+	if best.size()<5 or best[0].distance_to(best[-1])<28: best.clear()
+	return best
+
+func paddle_guide(path: PackedVector2Array):
 	var end := path[-1]
 	var tangent := (end-path[-2]).normalized()
 	var crossbar := tangent.orthogonal()*7
@@ -684,25 +720,24 @@ func tow_path() -> PackedVector2Array:
 		for i in 17: path.append(game.dial_mark(travel*i/16))
 	return path
 
-func crosses_tow(rect: Rect2, path: PackedVector2Array) -> bool:
+func crosses_stroke(rect: Rect2, path: PackedVector2Array) -> bool:
 	var margin := rect.grow(18)
 	for point in path:
 		if margin.has_point(point): return true
 	return false
 
-func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array) -> Rect2:
+func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stroke := tow_path()) -> Rect2:
 	var half := Vector2(71,36)
 	var source: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
 	var side := axis.orthogonal()
 	if side.dot(tip-source)<0: side = -side
-	var stroke := tow_path()
 	for direction: Vector2 in [axis,side,-side]:
 		var reach := 0.0
 		for p in outline: reach = maxf(reach,direction.dot(p-tip))
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
 		var rect := Rect2(center-half,2*half)
 		if game.region==1 and game.dial_ready() and rect.grow(12).has_point(game.dial_mark()): continue
-		if crosses_tow(rect,stroke): continue
+		if crosses_stroke(rect,stroke): continue
 		if game.sail_ready() and rect.grow(18).has_point(game.sail_mark()): continue
 		if torque_panel().intersects(rect): continue
 		if Rect2(8,106,1264,597).encloses(rect): return rect
@@ -919,7 +954,7 @@ func guide_spans(start: Vector2, end: Vector2, faces: Array) -> Array:
 		spans = outside
 	return spans
 
-func fittings(s, times: Vector2):
+func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var region: int = game.region
 	var line = game.island.districts.lines[region]
 	var source: Vector2 = game.screen_point(line.origin)
@@ -933,7 +968,7 @@ func fittings(s, times: Vector2):
 	var teach := first_pair(s)
 	draw_polyline(hub,MINT if teach else GOLD,3 if teach else 2,true)
 	if game.sail_ready() and not game.connected_drag: sail_guide()
-	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle: paddle_guide()
+	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle and not stroke.is_empty(): paddle_guide(stroke)
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -972,7 +1007,7 @@ func fittings(s, times: Vector2):
 		draw_polyline(outline,INK,4,true)
 		draw_polyline(outline,tint,3 if current and stuck else 2,true)
 		var axis: Vector2 = (tip-game.screen_point(line.ports[1-i])).normalized()
-		var rect := fitting_rect(tip,axis,outline)
+		var rect := fitting_rect(tip,axis,outline,stroke)
 		if not rect.has_area(): continue
 		var x := rect.position.x
 		var y := rect.position.y
@@ -1522,6 +1557,7 @@ func stroke_tip(s) -> String:
 	return "Turn clockwise to light the lamps   •   Space completes a click"
 
 func world():
+	var stroke := PackedVector2Array()
 	var s = game.state
 	var times := Vector2.ZERO
 	# Keep pins in place on a tap. Draw the guide below the status bars
@@ -1649,7 +1685,8 @@ func world():
 				if s.workshop_order<0 and s.grip_site()==2 and game.socket_contains(pickup,2):
 					ring(pickup,game.pickup_core(),MINT)
 		elif game.region and not connecting and not s.complete(game.region):
-			fittings(s,times)
+			stroke = paddle_path() if game.paddle_ready() else tow_path()
+			fittings(s,times,stroke)
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
 	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
@@ -1970,6 +2007,10 @@ func world():
 				help = "Pull the paddles to mesh both copper gears"
 				if game.pulling_paddle:
 					help = "Keep pulling to mesh at 85%" if s.progress(6)<s.PINION_CONTACT else "Gears meshed   •   Pull to 90%"
+			if game.pulling_paddle and game.paddle_slip*game.PADDLE_RADIUS*800/game.zoom>14:
+				help = "Clutch slipped   •   Release and pull the paddles more slowly"
+			elif not game.pulling_paddle and stroke.is_empty() and not (game.flight and game.flight.is_running()):
+				help = "Orbit or zoom in to uncover the paddles"
 		if game.region in [1,2] and s.projects[k]==2 and s.jobs.has(k+4) and s.progress(k+4)<s.HAND_LIMIT:
 			if not game.connected_drag and not game.turning_rim and game.over_roof_pinion(mouse):
 				help = "Roof gear unlocks at 25%   •   Turn the outer rim first"
