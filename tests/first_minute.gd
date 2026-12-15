@@ -80,6 +80,15 @@ func place(id: int):
 	assert(game.mount_at(end)==id)
 	if id==1 and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")
+		var shift := InputEventKey.new()
+		shift.keycode = KEY_X
+		shift.pressed = true
+		var cash: float = game.state.brass
+		game._input(shift)
+		assert(not game.state.drive and game.placing and game.mount_at(end)==id)
+		assert(game.state.brass==cash and game.state.planned_job()<0)
+		game._process(DT)
+		await capture("06-shift")
 		assert(game.hud.workshop_area.has_area() and not game.hud.workshop_area.has_point(end))
 	button(end,false)
 	if recording: await approach(Vector2(194,612))
@@ -145,6 +154,14 @@ func run():
 		await capture("06-hover")
 		assert(game.hud.workshop_area.has_area())
 		for rect in game.hud.pins.values(): assert(not game.hud.workshop_area.intersects(rect))
+		var selector: Vector2 = game.hud.selector_center()
+		assert(is_same(game.hud.target(selector),"shift"))
+		game.hud.mouse = selector
+		await capture("06-selector")
+		button(selector,true)
+		button(selector,false)
+		assert(s.drive and not game.placing)
+		game._process(DT)
 		game.hud.mouse = Vector2.ZERO
 	await place(1)
 	await wait_for_level(1,1)

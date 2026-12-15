@@ -121,6 +121,18 @@ func check_shaft_rewards():
 		s.shift(fast)
 		for boosted in [false,true]:
 			s.reserve = s.CAPACITY if boosted else 0.0
+			var comparison: String = game.hud.selector_tip(s)[1]
+			assert(ThemeDB.fallback_font.get_string_size(comparison,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
+			if not boosted:
+				var speeds := []
+				for gear in [fast,not fast]:
+					var trial = s.simulation_copy()
+					trial.shift(gear)
+					trial.advance(15)
+					var start: float = trial.output_angle
+					trial.advance(1)
+					speeds.append(game.hud.rpm_text(absf(trial.output_angle-start)*60/TAU))
+				assert(comparison.contains("%s → %s" % speeds),comparison+" vs "+str(speeds))
 			var before := s.shaft_capacity(fast)
 			var tip: String = game.hud.choice_tip(s)
 			var reward: String = game.hud.mill_reward(s)

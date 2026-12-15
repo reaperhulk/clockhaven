@@ -354,6 +354,18 @@ func nearest_edge(rect: Rect2, old: Rect2, goal: Vector2, tracking: bool, dt: fl
 func mill_reward(s) -> String:
 	return "+%s N·m" % amount(s.mill_shaft_gain())
 
+# Compare the two equilibria at the same load and spring charge.
+# The live shaft may still be accelerating toward the selected speed.
+func selector_tip(s) -> Array[String]:
+	var rpm := []
+	var limits := []
+	for fast in [s.drive,not s.drive]:
+		rpm.append(rpm_text(s.steady_speed(fast)*s.ratio(fast)*60/TAU))
+		limits.append(amount(s.shaft_capacity(fast)))
+	var next := "Torque" if s.drive else "Speed"
+	return ["Click to shift to %s   •   X" % next,
+		"Steady %s → %s    •    Max %s → %s N·m" % [rpm[0],rpm[1],limits[0],limits[1]]]
+
 func choice_tip(s) -> String:
 	if s.levels[1]: return "Either opens the bridge   •   More torque or more brass per turn"
 	return "Drag to either   •   Shaft max %s N·m   •   X for %s (%s N·m)" % [
@@ -1723,7 +1735,7 @@ func mark_selector() -> bool:
 	var radius := selector_radius()+5
 	var bounds := Rect2(center-Vector2.ONE*radius,Vector2.ONE*2*radius)
 	if not Rect2(0,105,1280,599).encloses(bounds) or workshop_area.intersects(bounds): return false
-	if game.ledger or target(center)!="shift": return false
+	if game.ledger or not is_same(target(center),"shift"): return false
 	for side in [0.0,PI]:
 		var arc := PackedVector2Array()
 		for j in 21:
@@ -1787,7 +1799,8 @@ func preview_workshop(s):
 	var x := area.position.x
 	panel(x,107,328,141,INK,EDGE,16)
 	label(x+15,133,"%s %d  ·  %d brass" % [s.NAMES[id],s.levels[id]+1,s.cost(id)],17,GOLD,true)
-	if not game.placing: label(x+223,133,"Shift  [X]",14,MINT,false,94)
+	label(x+223,133,"Shift  [X]",14,MINT,false,94)
+	if not game.placing: mark_selector()
 	label(x+15,158,"Drive",14,FAINT)
 	label(x+79,158,"Max N·m",14,FAINT,false,74)
 	label(x+153,158,"Funds in",14,FAINT,false,80)
@@ -2147,6 +2160,11 @@ func world():
 				break
 		if s.levels[0] and s.jobs.is_empty() and not s.order and not game.dragging and not game.ledger:
 			var site = target(mouse)
+			if is_same(site,"shift") and s.planned_job()<0 and not game.panning and not game.placing and not game.roof_focused:
+				var tip := selector_tip(s)
+				goal = tip[0]
+				help = tip[1]
+				mark_selector()
 			if site is int and site in [0,1,2,3] and s.available(site):
 				var preview := workshop_return(s,site)
 				goal = preview[0]
