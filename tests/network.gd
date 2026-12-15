@@ -11,6 +11,28 @@ func contact(first: Node3D, second: Node3D, a: int, b: int):
 	error = maxf(error,absf(angle_difference(PI,phase)))
 	assert(error<0.0001)
 
+# Read the two outer corners of every engraved division from the
+# baked support. The cyan zero points to the actual idler journal.
+func check_register(branch):
+	var arrays: Array = branch.support.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var direction: Vector3 = branch.support.to_local(branch.idler.global_position)
+	var zero := atan2(direction.x,direction.z)
+	var marks := {}
+	for i in vertices.size():
+		var v := vertices[i]
+		if absf(v.y-0.323)>0.0001 or absf(Vector2(v.x,v.z).length()-1.354)>0.0001: continue
+		if colors[i].g<0.5: continue
+		var phase := angle_difference(zero,atan2(v.x,v.z))*38/TAU
+		var tick := posmod(roundi(phase),38)
+		assert((colors[i].b>0.8)==(tick==0))
+		if not marks.has(tick): marks[tick] = []
+		marks[tick].append(phase-roundf(phase))
+	assert(marks.size()==38)
+	for pair in marks.values():
+		assert(pair.size()==2 and absf(pair[0]+pair[1])<0.0001)
+
 # Sample the two supports from their first movement through fully
 # seated gears. A final-pose contact check misses a floating journal.
 func check_takeoffs(city, s):
@@ -19,6 +41,7 @@ func check_takeoffs(city, s):
 	var poses := 0
 	for site in 3:
 		var branch = city.takeoffs[site]
+		check_register(branch)
 		var teeth := Train.idler_teeth(site)
 		var journal: MeshInstance3D = branch.idler.get_parent().get_child(1)
 		var ring: MeshInstance3D = branch.ring.get_child(0)
@@ -112,7 +135,10 @@ func run():
 	game._process(1)
 	check_takeoffs(game.island,s)
 	var core: Node3D = game.island.core_wheel
+	var prior := []
+	for branch in game.island.takeoffs: prior.append(branch.ring.rotation.y)
 	for i in 480:
+		var output: float = s.output_angle
 		if i==120: s.shift(true)
 		if i==240: s.wind()
 		game._process(1.0/60)
@@ -121,6 +147,11 @@ func run():
 			var teeth := 12 if site==2 else 15
 			contact(core,parts.idler,40,teeth)
 			contact(parts.idler,parts.ring,teeth,38)
+			# One fixed graduation passes per output pinion tooth.
+			var travel := angle_difference(prior[site],parts.ring.rotation.y)
+			assert(absf(38*travel-18*(s.output_angle-output))<0.0001)
+			prior[site] = parts.ring.rotation.y
+	print("114 fixed divisions | 1,440 collar steps across shift and wind")
 	assert(s.drum_capacity(1,2)==4 and s.drum_capacity(1,1)==9)
 	assert(s.drum_capacity(1,2,false)==8 and s.drum_capacity(1,1,false)==18)
 	assert(s.drive and s.drum_capacity(1,0)==0)

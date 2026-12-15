@@ -1325,6 +1325,29 @@ func takeoff_post(base: Node3D, middle: Vector3, pitch_radius: float) -> MeshIns
 	part.position = middle.slide(UP)+UP*POST_SOLE
 	return part
 
+# A fixed register inside the moving copper race. One division per
+# tooth, with the enamel index on the line of centres to the idler.
+# Split the cap into adjoining strips so the inlay stays flush at
+# every height of the extending sleeve.
+func workshop_register(seat: Metalwork, index: float, mill: bool):
+	var step := TAU/Train.COLLAR_TEETH
+	var blue := Color("136071")
+	for j in Train.COLLAR_TEETH:
+		var a := index+j*step
+		var width := 0.18 if j==0 else (0.11 if j%2==0 else 0.065)
+		var edges := [a-step*0.5,a-step*width,a+step*width,a+step*0.5]
+		for k in 3:
+			var u := seat.radial(edges[k],1)
+			var v := seat.radial(edges[k+1],1)
+			var mark := k==1
+			var tint := Color("58eee1") if j==0 else (EDGE if j%2==0 else BRASS)
+			seat.strip(u*1.194,v*1.194,0.94 if mill else 1.07,0.297,0.052,
+				BRASS if mark and j%2==0 else blue,Metalwork.OUTER_WALL)
+			seat.strip(u*1.218,v*1.218,1.194,0.297,0.052,BRASS,Metalwork.INLAY)
+			seat.strip(u*1.354,v*1.354,1.218,0.297,0.052,tint if mark else INK,Metalwork.INLAY)
+			seat.strip(u*1.42,v*1.42,1.354,0.297,0.052,INK,Metalwork.INLAY)
+			seat.strip(u*1.435,v*1.435,1.42,0.297,0.052,BRASS,Metalwork.SHAFT)
+
 # Solve the intersection of two pitch circles. Both center distances
 # are constrained, so one idler can mesh directly with both neighbours.
 func build_takeoff(site: int, pitch: float):
@@ -1334,7 +1357,7 @@ func build_takeoff(site: int, pitch: float):
 	var axis := (end-center).normalized()
 	var distance := center.distance_to(end)
 	var a := (40+n)*pitch
-	var b := (38+n)*pitch
+	var b := (Train.COLLAR_TEETH+n)*pitch
 	var along := (distance*distance+a*a-b*b)/(2*distance)
 	var side := sqrt(a*a-along*along)
 	var middle := center+axis*along+axis.cross(UP)*side*(-1 if site==1 else 1)
@@ -1349,10 +1372,9 @@ func build_takeoff(site: int, pitch: float):
 		drum(bearing,UP*((tip+0.25)/2),0.053,0.25-tip,GOLD,-1,12)
 	gears.pop_back()
 	var ring := joint(base,end)
-	mount_race(ring,"workshop",pitch,func(detail): return cast_race(38*pitch,38,COPPER,detail))
+	mount_race(ring,"workshop",pitch,func(detail): return cast_race(Train.COLLAR_TEETH*pitch,Train.COLLAR_TEETH,COPPER,detail))
 	var seat := Metalwork.new(true)
-	seat.ring(0.94 if site==0 else 1.31,1.42,0.297,0.052,INK,64)
-	seat.ring(1.42,1.435,0.297,0.052,BRASS,64)
+	workshop_register(seat,atan2(middle.x-end.x,middle.z-end.z),site==0)
 	if site==0: seat.ring(0.94,1.26,0.217,0.108,Color(BRONZE),48)
 	var support := seat.attach(assembly,metal)
 	support.position = end.slide(UP)
@@ -1367,7 +1389,7 @@ func build_takeoff(site: int, pitch: float):
 	branch.idler = idler
 	branch.ring = ring
 	branch.idler_phase = phase
-	branch.ring_phase = mesh_phase(secondary,phase,n,38)
+	branch.ring_phase = mesh_phase(secondary,phase,n,Train.COLLAR_TEETH)
 	takeoffs.append(branch)
 
 func fit_takeoff(branch: Takeoff, site: int, travel: float):

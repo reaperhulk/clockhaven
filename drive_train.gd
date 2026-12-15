@@ -15,6 +15,7 @@ const BRANCH := 5
 const DRUM := 6
 const IDLER := 7
 const COLLAR := 8
+const COLLAR_TEETH := 38
 const SITES := 3
 const ARBOR := COLLAR+2*SITES-1
 const JACK := ARBOR+SITES
@@ -114,10 +115,10 @@ static func build(fast: bool, slot: int):
 	for site in SITES:
 		var teeth := idler_teeth(site)
 		var bearing: int = chain.mesh(CENTER,40,teeth)
-		chain.mesh(bearing,teeth,38)
+		chain.mesh(bearing,teeth,COLLAR_TEETH)
 	# Inside each plinth the rim turns an 18-tooth takeoff. The hoist
 	# and roof arbor share this shaft through independent clutches.
-	for site in SITES: chain.mesh(COLLAR+2*site,38,18)
+	for site in SITES: chain.mesh(COLLAR+2*site,COLLAR_TEETH,18)
 	chain.mesh(ARBOR+2,JACK_TEETH.x,JACK_TEETH.y)
 	chain.mesh(ARBOR,16,16) # 1:1 bevel box
 	chain.mesh(MILL_PINION,MILL_TEETH.x,MILL_TEETH.y)

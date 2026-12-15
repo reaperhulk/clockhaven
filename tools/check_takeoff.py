@@ -1,4 +1,4 @@
-"""Measure four cyan indexes in the fixed 1280 × 800 Brassworks camera."""
+"""Measure four cyan indexes, the copper race and its fixed scale in the fixed 1280 × 800 Brassworks camera."""
 
 from pathlib import Path
 import sys
@@ -39,6 +39,31 @@ def track(x, y, z, r, lo, hi):
     return angle
 
 
+def graduation_probe(height, inner, outer, channel):
+    # The workshop hides parts of the race. Accumulate the 38th harmonic
+    # of the visible copper teeth or fixed brass lines around its axis.
+    center = [640, 400] + basis @ (np.array([3.56, height, 0.94]) - [1.8, 0.76, -0.15])
+    x, y = center.astype(int)
+    j, i = np.mgrid[y - 260 : y + 260, x - 260 : x + 260]
+    a, b = np.linalg.inv(basis[:, ::2]) @ np.array(
+        [i.ravel() + 0.5 - center[0], j.ravel() + 0.5 - center[1]]
+    )
+    r = np.hypot(a, b)
+    mask = (r > inner) & (r < outer)
+    phase = np.exp(38j * np.arctan2(a[mask], b[mask]))
+    j, i = j.ravel()[mask], i.ravel()[mask]
+
+    def sample(frame):
+        # Red minus green separates copper from the deck. Green minus
+        # blue isolates gold on the navy scale.
+        weights = np.maximum(0, frame[j, i, channel] - frame[j, i, channel + 1])
+        signal = (phase * weights).sum()
+        assert abs(signal) > 0.08 * weights.sum(), "Lost the 38 divisions"
+        return np.angle(signal)
+
+    return sample
+
+
 # Center, idler and roof marker heights measured from the cast faces.
 probes = [
     track(0, 0.39 + 0.15 * 1.13, -1.4, 40 * 2.326 / 58, 0.57, 0.89),
@@ -47,9 +72,13 @@ probes = [
     track(3.861123, 3.3 + 0.575 * 0.21 * 1.13, 1.640522, 0.575, 0.52, 0.81),
 ]
 assert len(turn) == 84
+teeth = graduation_probe(0.45, 1.54, 1.59, 0)
+marks = graduation_probe(0.323, 1.273, 1.341, 1)
+race = []
 angles = []
 for i in range(len(turn)):
     frame = np.asarray(Image.open(path / f"{i:03}.jpg"), dtype=float)
+    race.append([teeth(frame), marks(frame)])
     angles.append([probe(frame) for probe in probes])
 for name, samples, ratio in zip(
     ["Center", "Idler", "Roof driver", "Roof follower"],
@@ -66,3 +95,15 @@ for name, samples, ratio in zip(
     assert abs(fit[0] - ratio) < 0.005, f"Wrong gear ratio for {name}"
     assert abs(err).max() < 1.5, f"Phase drift on {name}"
 print("PASS: 336 visible marker samples")
+
+# Unwrap only when the pinion travels less than half a tooth per frame.
+assert np.max(np.abs(np.diff(turn))) * 18 < np.pi
+for name, samples, ratio in zip(["Race", "Scale"], np.array(race).T, [18 / 38, 0]):
+    angle = np.unwrap(samples) / 38
+    err = np.degrees(angle - turn * ratio)
+    phase = np.max(np.abs(err - err.mean()))
+    step = np.max(np.abs(np.diff(err)))
+    change = np.max(np.abs(np.diff(err, 2)))
+    print(f"{name} peak errors in degrees: phase {phase:.3f}, step {step:.3f}, change {change:.3f}")
+    assert phase < 0.5 and step < 0.6 and change < 1.0, f"{name} slipped during shift"
+print("PASS: 84 frames of copper teeth and fixed graduations")

@@ -156,6 +156,8 @@ jobs:
           export RACE_FILM="$RUNNER_TEMP/inspection/race"
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: race motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/race_motion.gd
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_race.py "$RACE_FILM"
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/takeoff" xvfb-run -a python3 tools/check_godot.py --expect 'PASS: 84 frames recorded' godot --resolution 1280x800 --audio-driver Dummy --script tests/takeoff_capture.gd
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_takeoff.py "$RUNNER_TEMP/inspection/takeoff"
           for ratio in reduction fast; do
             export SAIL_FILM="$RUNNER_TEMP/inspection/sails-$ratio"
             xvfb-run -a python3 tools/check_godot.py --expect 'PASS: sail motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/sail_motion.gd -- "--$ratio"
