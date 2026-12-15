@@ -423,7 +423,7 @@ func sun_guide(s) -> bool:
 	if not Rect2(0,105,1280,599).grow(-radius).has_point(center) or not is_same(target(center),"sun"): return false
 	var hit = target(mouse)
 	var hover := is_same(hit,"sun")
-	if s.north[0]==3 and not hover: return false
+	if not hover and s.North.resume_site(s)<0: return false
 	sun_marks(center,radius,WHITE if hover else MINT)
 	return not hit is int
 
@@ -2457,16 +2457,18 @@ func world():
 			help = "Drag toward the gold arrow to bring the hub into view"
 	var sun_visible := sun_guide(s)
 	if sun_visible and live<0 and s.planned_job()<0:
-		if s.north[0]<3:
-			goal = "Dawn Gate   •   "+["Connect the drive","Raise the tower","Light the beacon"][s.north[0]]
-			help = "Select the Sun to continue   •   K for the full map"
-		else:
-			help = "Select the Sun to open Northreach"
+		goal = s.North.objective(s)
+		help = "Select the Sun to continue   •   K for the full map" if s.North.resume_site(s)>=0 else "Select the Sun to open Northreach"
 	if s.north_site>=0:
 		var site: int = s.north_site
-		goal = "%s   •   %s   %d%%" % [s.North.NAMES[site],s.North.STAGES[s.north[site]],s.North.fraction(s,site)*100]
-		help = "Select the Sun to inspect Dawn Gate   •   K for map" if sun_visible and site==0 else "Northreach   •   K to inspect the drive"
-		if s.north_left>0 and s.steady_speed(s.drive)==0: help = "Stalled   •   K to shift the northern gears"
+		goal = "%s   •   %s"%[s.North.NAMES[site],s.North.STAGES[s.north[site]]]
+		help = "Select the Sun to inspect "+s.North.NAMES[site]+"   •   K for map" if sun_visible else "Northreach   •   K to inspect the drive"
+		if s.north_left==0:
+			goal += "   •   Saving %s more brass"%amount(ceili(s.North.price(s,site)-s.brass))
+			help = "Starts automatically   •   "+("Select the Sun to inspect" if sun_visible else "K to inspect the drive")
+		else:
+			goal += "   %d%%"%(s.North.fraction(s,site)*100)
+			if s.steady_speed(s.drive)==0: help = "Stalled   •   K to shift the northern gears"
 	if game.panning or game.orbiting() or aiming_pivot():
 		goal = "Shift + click to set the orbit pivot"
 		help = "Shift + drag or right-drag to pan   •   R to reset"

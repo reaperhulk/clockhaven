@@ -2454,7 +2454,7 @@ func act(action, hand_fitted := false):
 		return
 	match action:
 		"sun":
-			if state.complete(5): north.enter(self,state.north[0]<3)
+			if state.complete(5): north.enter(self,state.North.resume_site(state)>=0)
 			return
 		"payment":
 			set_cam()

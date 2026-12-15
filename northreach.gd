@@ -391,7 +391,8 @@ func enter(game, close := false):
 	if sites.is_empty(): build(game.island)
 	dormant.set_reveal(initial)
 	dormant.show()
-	selected = available(game.state)
+	selected = N.resume_site(game.state) if close else available(game.state)
+	if selected<0: selected = available(game.state)
 	before = game.state.north_site
 	sync(game.state)
 	frame(game,close)

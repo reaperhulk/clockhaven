@@ -772,8 +772,7 @@ func next_goal() -> String:
 	if not complete(3) and not complete(4): return "Explore Tideforge or Cloudspire"
 	for i in range(3,6):
 		if not complete(i): return REGIONS[i]+"  •  "+PROJECTS[i-1][projects[i-1]]
-	if north[9]==3: return "Northreach restored   •   Polar sky lit"
-	return "Eternal Sun lit   •   Explore Northreach [K]"
+	return North.objective(self)
 
 # Workshop IDs 0–3, then one independent hoist per district.
 # Each hoist adds viscous load until its drum has turned the required angle.

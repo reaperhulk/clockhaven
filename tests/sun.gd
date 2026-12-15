@@ -336,6 +336,60 @@ func check_gate():
 	assert(not map.browsing and game.sun_point().distance_to(source)<0.1)
 	assert(s.north_site==0)
 
+func check_resume():
+	var s = game.state
+	var map = game.north
+	s.north_site = -1
+	s.north_left = 0
+	s.north[0] = 3
+	assert(s.next_goal().contains("Forge or Mint"))
+	game.act("sun")
+	settle()
+	assert(map.browsing and not map.detail)
+	map.action(game,"city")
+	settle()
+	s.north[1] = 1
+	s.north[2] = 2
+	assert(s.next_goal().contains("Mint"))
+	s.brass = 123
+	assert(s.North.start(s,1) and s.north_left==0)
+	assert(s.North.resume_site(s)==1)
+	for stage in ["saving","building","resume"]:
+		game.update_camera()
+		game._process(0)
+		game.hud.mouse = Vector2.ZERO
+		await cage_photo("north-"+stage)
+		var source: Vector2 = game.sun_point()
+		var balance: float = s.brass
+		button(source,true)
+		button(source,false)
+		settle()
+		game.update_camera()
+		game._process(0)
+		assert(map.browsing and map.detail and map.selected==(2 if stage=="resume" else 1))
+		assert(s.brass==balance)
+		await cage_photo("north-"+stage+"-detail")
+		map.action(game,"city")
+		settle()
+		if stage=="saving":
+			s.brass = s.North.price(s,1)
+			game._process(0.1)
+			assert(s.north_left>0)
+			game._process(3.0)
+			assert(s.North.fraction(s,1)>0.01)
+		elif stage=="building":
+			s.north_site = -1
+			s.north_left = 0
+			s.north[1] = 3
+	s.north[2] = 3
+	assert(s.next_goal().contains("3 of 9"))
+	s.north.fill(3)
+	for level in 3:
+		s.north[9] = level
+		assert(s.North.resume_site(s)==9 and s.next_goal().contains("Crown"))
+	s.north[9] = 3
+	assert(s.North.resume_site(s)==-1 and s.next_goal().contains("Polar sky"))
+
 func run():
 	if film: DirAccess.make_dir_recursive_absolute(film)
 	game = preload("res://main.tscn").instantiate()
@@ -466,6 +520,7 @@ func run():
 	assert(s.complete(5))
 	await sample(cage)
 	await check_gate()
+	await check_resume()
 	print("PASS: Sun core | cage radius %.3f | reduction %.2f s before, %.2f s after hand lift"%[envelope,estimate,remaining])
 	game.free()
 	quit()

@@ -42,6 +42,24 @@ static func ready(s, i: int) -> bool:
 			if s.north[j]<3: return false
 	return i==0 or s.north[PARENT[i]]==3
 
+# The Sun resumes paid work or an unfinished connection. When the
+# player has several new paths to choose from, show the full map.
+static func resume_site(s) -> int:
+	if s.north_site>=0: return s.north_site
+	if s.north[0]<3: return 0
+	for stage in [2,1]:
+		var i: int = s.north.find(stage)
+		if i>=0: return i
+	return 9 if ready(s,9) else -1
+
+static func objective(s) -> String:
+	if s.north[9]==3: return "Northreach restored   •   Polar sky lit"
+	var site := resume_site(s)
+	if site>=0:
+		return NAMES[site]+"   •   "+["Connect the drive","Raise the tower","Light the beacon"][s.north[site]]
+	if s.north.count(3)==1: return "Dawn Gate lit   •   Forge or Mint"
+	return "Northreach   •   %d of 9 beacons toward the Crown"%s.north.count(3)
+
 static func can_push(s) -> bool:
 	return s.north_site==0 and s.north[0]==1 and s.north_left>0 and s.couplings[4]!=0
 
