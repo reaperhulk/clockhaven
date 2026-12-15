@@ -19,6 +19,27 @@ var installed := []
 var previous_build := []
 var restoration := preload("res://restoration.gd").new()
 
+# Dawn Gate's travelling collar rides the twelve brass ribs. The lift
+# consumes a fixed number of hub radians, so travel also fixes its lead.
+const LOWER := 1.10
+const UPPER := 2.29
+var collar: MeshInstance3D
+
+func fit_collar(tower: Node3D, rail: float):
+	var band := Metal.new(true)
+	const FACETS := 24
+	var bore := rail/cos(PI/FACETS)
+	var gold: Color = city.BRASS
+	band.shell([
+		[bore,-0.15,gold],[1.24,-0.15,gold],[1.30,-0.10,gold],
+		[1.30,-0.06,gold],[1.26,-0.045,city.COPPER],
+		[1.26,0.045,Color("164359")],[1.30,0.06,city.COPPER],
+		[1.30,0.10,gold],[1.24,0.15,gold],[bore,0.15,gold],
+		[bore,-0.15,city.COPPER]],FACETS)
+	collar = band.attach(tower,city.metal)
+	collar.rotation.y = PI/FACETS
+	collar.position.y = LOWER
+
 var assist := preload("res://dawn_assist.gd").new()
 var selected := 0
 var last_force := 0.0
@@ -171,6 +192,7 @@ func make_site(i: int):
 		shell.ring(0.72,r+0.034,height*0.62,0.135,edge,sides)
 		shell.ring(0.72,r,height*0.62-0.21,0.275,Color(tone),sides)
 	shell.attach(tower,city.metal)
+	if i==0: fit_collar(tower,r+0.045)
 	var spindle = city.group(base,Vector3.ZERO)
 	var drum := Metal.new(true)
 	drum.ring(0,0.24,(height-0.28)/2,height-0.28,city.COPPER,16)
@@ -254,6 +276,7 @@ func sync(s):
 			site.works.sync(city,angle+sleeve,build>1)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
+		if i==0: collar.position.y = lerpf(LOWER,UPPER,clampf(build-1,0,1))
 		site.tower.visible = build>1
 		site.spindle.visible = build>1
 		site.beacon.visible = build>2

@@ -49,8 +49,27 @@ func open_gate():
 		cursor = preload("res://tests/pointer.gd").new()
 		game.hud.add_child(cursor)
 
+func check_collar():
+	var band: MeshInstance3D = map.collar
+	assert(band.get_parent()==map.sites[0].tower)
+	var box := band.get_aabb()
+	# The lower casting ends at 0.93. The upper starts at 2.47.
+	assert(map.LOWER+box.position.y>0.93 and map.UPPER+box.end.y<2.47)
+	# Each rib ends at radius 1.095. Its entire 0.067-wide tip
+	# must fit against the flat face of the bore, even at the corners.
+	var bore := INF
+	var half_face := 0.0
+	for vertex in band.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var p: Vector3 = band.basis*vertex
+		var v := Vector2(p.z,p.x).rotated(-snappedf(atan2(p.x,p.z),TAU/12))
+		if v.x<bore:
+			bore = v.x
+			half_face = absf(v.y)
+	assert(absf(bore-1.095)<0.00001 and half_face>0.0335)
+
 func run():
 	open_gate()
+	check_collar()
 	var s = game.state
 	var grip := point_at(-2.6)
 	var off := point_at(-2.6+PI)
@@ -64,6 +83,8 @@ func run():
 	click(grip,true,false)
 	assert(map.assist.held)
 	var initial_speed: float = s.speed
+	var lift_start: float = map.collar.position.y
+	var lead: float = (map.UPPER-map.LOWER)/N.work(s,0)
 	var first: float = s.shafts[4]
 	var base = s.simulation_copy()
 	var energy := 0.0
@@ -75,6 +96,7 @@ func run():
 		move_to(p)
 		game._process(1.0/30)
 		var travel: float = s.shafts[4]-shaft
+		assert(absf(map.collar.position.y-lift_start-lead*(s.shafts[4]-first))<0.00001)
 		assert(absf(angle_difference(a,gear.rotation.y)+travel*2)<0.00001)
 		assert(absf(angle_difference(b,hub.rotation.y)+travel)<0.00001)
 		assert(s.hand_work>0 and s.hand_work<=0.065*s.HAND_TORQUE+0.0001)
@@ -143,10 +165,11 @@ func run():
 	game._process(3)
 	assert(s.speed==0 and s.north_site==0)
 	click(grip,true,false)
+	var stalled: float = map.collar.position.y
 	for i in 24:
 		move_to(point_at(3.25+0.1*(i+1)))
 		game._process(1.0/30)
-		assert(s.speed==0 and s.hand_work==0)
+		assert(s.speed==0 and s.hand_work==0 and map.collar.position.y==stalled)
 	key(KEY_1)
 	assert(not map.assist.held)
 	game._process(0.2)
@@ -154,6 +177,7 @@ func run():
 	click(grip,true,false)
 	assert(map.assist.held)
 	game._process(180)
+	assert(is_equal_approx(map.collar.position.y,map.UPPER))
 	assert(s.north[0]==2 and not map.assist.held)
 	settle()
 	assert(not map.assist.available(game))

@@ -74,6 +74,8 @@ func build(map):
 	full.couplings.fill(1)
 	full.north.fill(3)
 	map.sync(full)
+	# The sleeping tower waits at the lower stop.
+	map.collar.position.y = map.LOWER
 	for i in map.sites.size():
 		var site = map.sites[i]
 		if site.tram: sources[site.tram.root] = "beacon%d"%i
@@ -82,6 +84,7 @@ func build(map):
 		sources[site.spindle] = "tower%d"%i
 		sources[site.beacon] = "beacon%d"%i
 		collect(site.base,"link%d"%i)
+	map.collar.position.y = map.UPPER
 	var replica := preload("res://island.gd").new()
 	add_child(replica)
 	replica.build(full)
