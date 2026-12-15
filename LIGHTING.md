@@ -41,3 +41,5 @@ Linux headless, Godot 4.6.3, five interleaved runs per mode with the burnished p
 | Individual assets | 424.86 | 30.61 | 3.27 | 173.69 | 108.98 |
 
 The shipping choice is individual loading. It removed all 110 generator calls on this route. The 180-update results are close enough that a steady frame rate improvement is unproven. The app package still needs to load non-wheel assemblies and create scene nodes.
+
+The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application alternates between generated wheels and individual meshes in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.

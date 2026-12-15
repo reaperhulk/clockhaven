@@ -44,7 +44,7 @@ var force_fine := false
 # Orthographic pitch radius in pixels at the selected detail density.
 # Keep the full tooth root, pitch and tip positions at every scale.
 # Clock faces can also simplify both layers as a single train.
-const SMALL_RADIUS := 18.0
+const SMALL_RADIUS := 14.0
 
 func register_wheel(part: MeshInstance3D, castings: Array, size: float, threshold := SMALL_RADIUS):
 	var density := threshold/size
@@ -669,7 +669,7 @@ const KEEL_Y := -2.14
 # The pitch radius of a large race can fill the screen while its
 # individual tooth flanks are still too small to resolve. Switch all
 # races with a given pitch together. The module is twice this unit.
-const RACE_UNIT_PX := 1.8
+const RACE_UNIT_PX := 1.4
 
 func mount_race(parent: Node3D, style: StringName, unit: float, build: Callable):
 	var key := [style,unit]

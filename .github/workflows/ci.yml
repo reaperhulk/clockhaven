@@ -339,6 +339,7 @@ jobs:
       - name: Benchmark native launch through Northreach
         run: |
           mkdir -p "$CAPTURE_DIR"
+          python3 tools/native_assets.py builds/Clockhaven.app/Contents/MacOS/Clockhaven | tee -a "$GITHUB_STEP_SUMMARY"
           sw_vers > "$CAPTURE_DIR/runner.txt"
           sysctl -n machdep.cpu.brand_string >> "$CAPTURE_DIR/runner.txt"
           python3 tools/check_godot.py --timeout 300 --expect 'PASS: render' builds/Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark --profile-render

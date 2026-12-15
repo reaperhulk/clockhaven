@@ -81,6 +81,12 @@ func record_splits():
 			splits[title] = elapsed()
 
 func _ready():
+	var started := Time.get_ticks_usec()
+	var asset_trial := "--asset-trial" in OS.get_cmdline_user_args()
+	if asset_trial:
+		benchmarking = true
+		if "--generate-wheels" in OS.get_cmdline_user_args():
+			island.Library.mode = island.Library.Mode.GENERATE
 	island.strike.connect(sound_bell)
 	playtest = get_tree().get_meta("playtest",false)
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
@@ -149,6 +155,10 @@ func _ready():
 	add_child(overlay)
 	hud.game = self
 	resume_starter_view()
+	if asset_trial:
+		print("CASTINGS ",JSON.stringify({"ready_us":Time.get_ticks_usec()-started,
+			"static_bytes":OS.get_static_memory_usage(),"assets":island.Library.hits,
+			"generated":island.Library.misses}))
 	if run_benchmark:
 		set_process(false)
 		set_process_input(false)

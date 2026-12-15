@@ -66,10 +66,12 @@ func run():
 		if not image:
 			quit(1)
 			return
-		# Forward travel, release and a one-tooth return must all point
-		# to the same first payout. Check the rendered gold lens and rim.
+		# The marker holds during backlash. Once the pawl clears a full
+		# 30-degree tooth the remaining half-click starts at the new stop.
 		if not powered and i in [4,12,16,22,34,36,41]:
-			var mark := Vector2i(grip(PI/3))
+			var stop := PI/3 if i<36 else PI/6
+			assert(absf(angle_difference(game.island.crank_angle+game.state.next_click_travel(),stop))<0.0001)
+			var mark := Vector2i(grip(stop))
 			var lens := image.get_pixelv(mark)
 			var edge := image.get_pixelv(mark+Vector2i(0,5))
 			if lens.r<0.85 or lens.g<0.65 or lens.b<0.28 or edge.r>0.55:
