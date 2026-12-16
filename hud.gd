@@ -2437,6 +2437,9 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
+		if game.region==3 and s.projects[2]==1 and s.jobs.has(6) and not game.connected_drag:
+			if s.couplings[k] and s.lift_rpm(6)>0 and s.progress(6)>=s.TOWER_STOP:
+				help = "Motor raising the last two towers" if s.progress(6)<0.85 else "Motor raising the last tower"
 		if game.gate_ready() and not game.connected_drag and game.region==1:
 			help = "Pull the blue crown up to 72% to help the motor"
 			if game.gate_blocked(): help = "Orbit higher to see the tower crown"
@@ -2579,6 +2582,7 @@ func world():
 				mark = "crank"
 				help = "Turn either blue crank clockwise   •   Motor resumes at %d%%" % roundi(s.TOWER_STOP*100)
 				if s.order==3: help = "Turn a blue crank clockwise to 40% while saving"
+				elif not s.couplings[k]: help = "Turn either blue crank clockwise   •   Refit gears to resume"
 			elif s.quay_drive(game.region):
 				drive = "Quay"
 				action = "Turn the rail"
@@ -2629,7 +2633,7 @@ func world():
 				if game.ellipse_grip and not s.solar_cage(game.region): help = "Follow the arc to the gold ring"
 				if winch_first_arc():
 					help = "Follow the blue handle through the gold ring to the next arc"
-				elif game.region==4 and game.tow_slip*game.dial_radius()>14:
+				elif game.region in [3,4] and game.dial_slip*game.dial_radius()>14:
 					help = "Clutch slipped   •   Release and pull the grip more slowly"
 				elif game.ellipse_grip and game.orbit_grip.least<=0 and not s.solar_cage(game.region):
 					help = "Clutch slipped   •   Release and turn the dial more slowly"

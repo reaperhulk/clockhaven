@@ -309,7 +309,7 @@ var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
 var ratchet_slack := 0.0
-var tow_slip := 0.0
+var dial_slip := 0.0
 var pulling_paddle := false
 var paddle_slip := 0.0
 var rim_angle := 0.0
@@ -425,7 +425,10 @@ func dial_height(travel := 0.0) -> float:
 
 func crank_clear(row: int) -> bool:
 	var dock: Node3D = island.districts.docks[3]
-	var grip := dock.to_global(Vector3(0,Outer.CRANK_FACE,Outer.CRANK_Z*row))
+	# Test the raised pin itself. At the end of the stroke the tower
+	# can hide the bearing while leaving the handle in clear view.
+	var arm := Vector3.BACK.rotated(Vector3.UP,-state.shafts[2]*state.TOWER_RATIO)*Outer.CRANK_ARM
+	var grip := dock.to_global(Vector3(0,Outer.CRANK_FACE,Outer.CRANK_Z*row)+arm)
 	return tide_clear(grip,true)
 
 func tide_clear(grip: Vector3, towers: bool) -> bool:
@@ -450,7 +453,7 @@ func tide_clear(grip: Vector3, towers: bool) -> bool:
 				var tower := dock.to_global(Vector3(Outer.TOWER_X*side,height,Outer.TOWER_Z*row))
 				offset = Vector2(tower.x-grip.x,tower.z-grip.z)
 				depth = offset.dot(along)/along.length_squared()
-				if depth>0 and (offset-depth*along).length()<0.75 and grip.y+ray.y*depth<tower.y+0.3:
+				if depth>0 and (offset-depth*along).length()<0.53 and grip.y+ray.y*depth<tower.y+0.3:
 					return false
 	# Use the swept disc so the guide never flickers between passing blades.
 	if ray.z < -0.001:
@@ -912,17 +915,17 @@ func drag_rim(p: Vector2):
 func advance_rim(p: Vector2, delta: float):
 	# A powered winch limits the whole frame, even across regrips.
 	# Excess input slips away and cannot move a stationary handle.
-	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,4]))
+	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,3,4]))
 	if turning_pinion or governed or state.footing_stage(region) or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
-		# The mast and both rails share the same reduced dock shaft.
-		if turning_dial and region==4:
+		# Both Lift handles share one reduced shaft, as do the mast and rails.
+		if turning_dial and region in [3,4]:
 			ratio = state.dial_ratio(region)
 			# Count only lost travel up to the stop, never a reversal
 			# or the overshoot of a successful stroke.
 			var requested := minf(delta,state.dial_remaining(region)*ratio)
-			tow_slip += maxf(0,requested-rim_budget*ratio)
+			dial_slip += maxf(0,requested-rim_budget*ratio)
 		delta = minf(delta,rim_budget*ratio)
 		rim_budget = maxf(0,rim_budget-delta/ratio)
 		rim_spent = true
@@ -957,7 +960,7 @@ func advance_rim(p: Vector2, delta: float):
 			play_sound(LATCH)
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
-		if not ready and (priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region==4))):
+		if not ready and (priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
 			moved = true
 			abort_drag()
 			save()
@@ -1537,7 +1540,7 @@ func abort_drag():
 	turning_pinion = false
 	crank_row = 0
 	ratchet_slack = 0.0
-	tow_slip = 0.0
+	dial_slip = 0.0
 	paddle_slip = 0.0
 	pulling_paddle = false
 	pulling_sail = false
@@ -2518,7 +2521,7 @@ func update_sky(delta: float):
 		backdrop.set_twilight(night)
 
 func refill_rim(delta: float):
-	if turning_dial and (ellipse_grip or state.dome_drive(region)):
+	if turning_dial and (region==3 or ellipse_grip or state.dome_drive(region)):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)

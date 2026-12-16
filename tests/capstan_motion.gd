@@ -54,7 +54,7 @@ func run():
 		p = game.dial_mark(0,row)
 		button(p,true)
 		assert(game.crank_row==row and game.turning_dial)
-		for j in (36 if row==1 else 104):
+		for j in (36 if row==1 else 140):
 			var delta := 0.043
 			if row==1 and j>=21 and j<26: delta = -0.043
 			p = game.dial_mark(delta) if j==0 else game.dial_center()+(game.dial_vector(p).rotated(delta)*Vector2(1,sin(game.pitch)))

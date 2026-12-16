@@ -245,8 +245,8 @@ const QUAY_START := 0.50
 const QUAY_STOP := 0.75
 const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
-# Let the hand start the third tower, then power the final pair.
-const TOWER_STOP := 0.60
+# Hand off when the second tower tops out and the fourth starts.
+const TOWER_STOP := 0.70
 const SPIRE_STOP := 0.45
 const CAGE_SEATED := 0.75
 const CAGE_STOP := 0.90
@@ -820,7 +820,7 @@ const WORK = [[10,1.1],[13,3.2],[16,4.8],[24,7.2]]
 # averaged over angle preserves the work budget of the original lift.
 const LIFTS = [
 	[[16,2.0],[19,3.0],[22,22.0,TOWER_CAM,2.0,"Tower","Sails"]],[[19,2.0],[22,2.0,0.5,24.0,"Lanterns","Dome"],[26,6.0]],
-	[[19,4.0],[23,6.0],[26,2.0,0.5,34.0,"Axle","Waterwheel"],[30,8.0]],[[23,1.0],[24,2.0],[27,2.0],[32,18.0,TOW_START,2.0,"Masts","Balloons"]],
+	[[19,4.0],[25,6.0],[26,2.0,0.5,34.0,"Axle","Waterwheel"],[30,8.0]],[[23,1.0],[24,2.0],[27,2.0],[32,18.0,TOW_START,2.0,"Masts","Balloons"]],
 	[[30,5.0],[31,42.0,0.5,2.0,"Dial","Inlay"],[38,7.0],[38,2.0,0.5,48.0,"Spires","Sun core"]]
 ]
 

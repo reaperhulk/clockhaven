@@ -7,8 +7,8 @@ from PIL import Image
 
 root = Path(sys.argv[1])
 data = np.loadtxt(root / "lift.csv", skiprows=1, delimiter=",")
-if data.shape != (218, 7) or not np.array_equal(data[:, 0], np.arange(218)) or not np.isfinite(data).all():
-    sys.exit("Expected 218 complete frames at 24 Hz")
+if data.shape != (256, 7) or not np.array_equal(data[:, 0], np.arange(256)) or not np.isfinite(data).all():
+    sys.exit("Expected 256 complete frames at 24 Hz")
 
 # The wheel rims deploy vertically. Begin when the player takes the
 # handle and all ten wheels are seated in the same horizontal plane.

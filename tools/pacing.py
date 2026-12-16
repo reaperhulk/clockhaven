@@ -129,7 +129,7 @@ for job in tracked:
     elif job == "Lantern row":
         check_gaps(job, 11)
     elif job == "Lift towers":
-        check_gaps(job, 12.5)
+        check_gaps(job, 11.5)
     elif job == "Observatory":
         check_gaps(job, 9)
         assert median(row[6] for row in samples) <= 8

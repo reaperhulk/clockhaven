@@ -14,7 +14,7 @@ func sample(p: Vector2, held: bool):
 		var mark: Vector2 = game.screen_point(face.global_position)
 		assert(mark.distance_to(game.dial_mark())<0.01)
 		assert(target.distance_to(game.dial_mark(s.dial_remaining(4)/6))<0.01)
-	assert(game.tow_slip<0.0001)
+	assert(game.dial_slip<0.0001)
 	if film:
 		cursor.show_at(p,held)
 		await RenderingServer.frame_post_draw
@@ -121,9 +121,9 @@ func run():
 			button(game.dial_mark(),true)
 			assert(game.turning_dial)
 			for packet in 8: move(game.dial_mark(0.08*(packet+1)))
-			assert(game.tow_slip*game.dial_radius()>14)
+			assert(game.dial_slip*game.dial_radius()>14)
 			button(game.dial_mark(),false)
-			assert(game.tow_slip==0)
+			assert(game.dial_slip==0)
 		assert(absf(s.shafts[3]-before-4.0/hz)<0.00001)
 		assert(s.input_angle==motor and s.brass==brass)
 	face = map.lifts[4][3][0].get_child(game.tow_mast()*2+1).get_node("TowGrip")

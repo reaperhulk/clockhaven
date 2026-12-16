@@ -157,7 +157,13 @@ Median time to the Eternal Sun changed from 799.5 to 798.75 seconds on those rou
 
 Across 54 matched hand-assisted runs, the longest pause during the Bell fell from 14.75 to 8.25 seconds. The median longest pause fell from 13.125 to 7.25 seconds. Earlier completion increased the worst Tidal wheel pause to 10.25 seconds. Opening its axle at 5,850 brass restored the ten-second limit. Median time to the Eternal Sun was 13:19.5 with hand assistance and 16:39.75 on motor power alone.
 
-## Time to the next tool
+## Tideforge handoff in 0.13.202
+
+Both cranks share a four-radian-per-second shaft limit. Each handle travels half as fast. Once funded, the crank can raise the second tower to its full height at 70%. The last tower starts at that same instant.
+
+Extending the stroke alone brought some players to the Tidal wheel too early, leaving up to 10.75 seconds without input. Increasing the Lift travel from 23 to 25 shaft radians brought the worst Tidal wheel gap back to 9.75 seconds. Across 54 hand-assisted runs the longest Lift gap fell from 12.5 to 11.5 seconds. On the direct motor-only route the Lift takes 2.5 seconds longer, and the whole run takes one second longer.
+
+## Time to the next tool in 0.13.151
 
 In 0.13.151 the district footer forecasts the next hand stroke alongside the time to motor power. Both use the current gearing, load, spring and pending winds. Saving enough for the next grip leaves all brass available for the full purchase.
 
@@ -199,7 +205,7 @@ Each of the 126 scenarios runs three times. **Hold Reduction** never shifts the 
 
 Compared with holding Reduction, shifting after the cam lightens brings the Eternal Sun forward by 10–20 seconds across all 126 matched runs, with a median gain of 11.75 seconds. With two-second placement delays and no further assistance after startup, the direct route saves 17.5 seconds on construction and spends 3.5 more seconds saving. The trade route saves 20.5 seconds on construction and spends half a second more saving.
 
-With Reduction held, the direct route takes 16:47 on motor power, 13:23.75 with hand fitting and roof assists and 12:36 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:48 on motor power, 13:23.5 with hand fitting and roof assists and 12:36 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -212,8 +218,8 @@ With Reduction held, the direct route takes 16:47 on motor power, 13:23.75 with 
 | Orrery | 53.75 | 11.0 |
 | Great Bell 1 | 35.5 | 13.75 |
 | Floodgates | 39.25 | 10.25 |
-| Lift towers | 41.25 | 13.25 |
-| Tidal wheel | 56.0 | 9.25 |
+| Lift towers | 43.75 | 10.5 |
+| Tidal wheel | 54.25 | 9.25 |
 | Power coupling | 51.25 | 10.0 |
 | Sky docks | 20.5 | 6.25 |
 | Mooring masts | 22.0 | 6.5 |

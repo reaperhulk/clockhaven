@@ -144,7 +144,7 @@ At Tideforge, turn the construction rim to 25%. With 60% of the price saved, you
 
 Pull the blue handle along the Floodgate rails up to 60% once funded. Follow the gold marker. The ratchet holds the last position when you back up. A quick swipe moves only as far as the governor allows, so keep holding to finish a fast pull. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
 
-Turn either blue crank clockwise from 25% to 60% of the Lift towers build. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
+Turn either blue crank clockwise from 25% to 70% of the Lift towers build. When the second tower reaches full height, the motor finishes the last two. If the clutch slips, release and turn more slowly. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
 
 When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at the top of the front shaft. From the front half of the district, drag it counterclockwise. Three turns advance the teal ring one turn clockwise. The ratchet holds when you reverse. Release to restore the clutch you started with. Starwatch’s blue handle passes above the small gear as the dome turns.
 
