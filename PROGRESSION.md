@@ -203,32 +203,11 @@ The Tideforge model allows half a second to regrip the paddle after each one-sec
 
 Each of the 126 scenarios runs three times. **Hold Reduction** never shifts the local gear. **Shorten the lift** switches to Overdrive when it saves at least two seconds after a load change. **Protect next purchase** also checks that the shift would not delay the named follow-up. Both shift strategies wait one second, finish any hand stroke and spend one tick shifting. They do not optimize future purchases.
 
-Compared with holding Reduction, shifting after the cam lightens brings the Eternal Sun forward by 10–20 seconds across all 126 matched runs, with a median gain of 11.75 seconds. With two-second placement delays and no further assistance after startup, the direct route saves 17.5 seconds on construction and spends 3.5 more seconds saving. The trade route saves 20.5 seconds on construction and spends half a second more saving.
+Compared with holding Reduction, shifting after the cam lightens brings the Eternal Sun forward by 10.25–20 seconds across all 126 matched runs, with a median gain of 12 seconds. With two-second placement delays and no further assistance after startup, the direct route saves 17.5 seconds on construction and spends 3.5 more seconds saving. The trade route saves 20.5 seconds on construction and spends half a second more saving.
 
-With Reduction held, the direct route takes 16:48 on motor power, 13:23.5 with hand fitting and roof assists and 12:36 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+Open `opening.md` in the same artifact for the latest direct-route times and the longest gap on each lift. The table also appears in the CI summary. It uses two seconds for placement and four when switching sites. It measures each gap from the end of an effective stroke to the next action or completion.
 
-| Project | Motor only | Hand fitting |
-| --- | ---: | ---: |
-| Roof spires | 31.25 | 12.0 |
-| Windmill | 51.25 | 10.5 |
-| Skyport 2 | 24.25 | 8.25 |
-| Skyport 3 | 25.5 | 8.5 |
-| Lantern row | 36.0 | 11.0 |
-| Observatory | 57.0 | 7.25 |
-| Orrery | 53.75 | 11.0 |
-| Great Bell 1 | 35.5 | 13.75 |
-| Floodgates | 39.25 | 10.25 |
-| Lift towers | 43.75 | 10.5 |
-| Tidal wheel | 54.25 | 9.25 |
-| Power coupling | 51.25 | 10.0 |
-| Sky docks | 20.5 | 6.25 |
-| Mooring masts | 22.0 | 6.5 |
-| Silk balloons | 24.75 | 6.25 |
-| Trade fleet | 33.75 | 5.5 |
-| Viaduct | 30.0 | 7.25 |
-| Zodiac dial | 58.5 | 9.5 |
-| Celestial rings | 55.5 | 8.0 |
-| Eternal sun | 76.0 | 9.25 |
+In 0.13.217 the direct route with Reduction held took 16:48 on motor power, 13:23.5 with hand fitting and roof assists and 12:36 with additional winding every six seconds. With hand fitting, the longest gap was 10.75 seconds on the Orrery, between turning the copper gear and lifting the roof. These simulated timings exclude time spent learning controls or adjusting the camera.
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. From 50% to 75% on these three lifts, turning the inlaid rail back-drives the local drum. The replay turns the rail at 0.5 radians per second, driving the drum at 3 radians per second. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
 

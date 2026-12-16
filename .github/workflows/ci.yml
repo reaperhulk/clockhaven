@@ -261,6 +261,7 @@ jobs:
           CLOSEUP_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: pivot" godot --audio-driver Dummy --script tests/zoom.gd
           python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop roof focus" godot --audio-driver Dummy --script tests/roof_view.gd
+          COPPER_SHOTS="$RUNNER_TEMP/inspection/copper" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: copper focus" godot --audio-driver Dummy --script tests/copper_focus.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/mill-lock" xvfb-run -a python3 tools/check_godot.py --expect "PASS: mill lock" godot --audio-driver Dummy --script tests/mill_lock.gd
           PAIR_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/pair-saves" CAPTURE_DIR="$RUNNER_TEMP/inspection/final-pairs" xvfb-run -a python3 tools/check_godot.py --expect "PASS: final pairs" godot --audio-driver Dummy --script tests/final_pair.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
@@ -341,6 +342,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --timeout 240 --expect "PASS:" godot --headless --script tests/pacing.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS: 72 paired" godot --headless --script tests/active_fork.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
+          cat "$RUNNER_TEMP/inspection/opening.md" >> "$GITHUB_STEP_SUMMARY"
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
           XDG_DATA_HOME="$RUNNER_TEMP/deployment-saves" python3 tools/check_godot.py --expect "PASS: deployment" godot --headless --script tests/deployment_save.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd

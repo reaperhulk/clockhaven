@@ -233,3 +233,29 @@ tools = {
 assert tools.keys() == early_tools
 report = template.read_text().replace("VERSION", version).replace("TOOLS", json.dumps(tools)).replace("DATA", payload)
 (folder / "pacing.html").write_text(report)
+
+
+# Keep the player-facing comparison on the same route and placement
+# delay. Count gaps between effective strokes, including the final coast.
+def clock(seconds):
+    minutes, remainder = divmod(seconds, 60)
+    return f"{int(minutes)}:{remainder:05.2f}".rstrip("0").rstrip(".")
+
+
+summary = [
+    f"### Opening through Meridian · {version}",
+    "",
+    "Direct route with Reduction held. Placement takes two seconds, or four on a site change. "
+    "Gaps measure time without effective input inside a project. Travel between sites is excluded from gaps.",
+    "",
+    "| Assistance | Finish | Longest gap | Project | Gap starts after placement |",
+    "| --- | ---: | ---: | --- | ---: |",
+]
+for policy in ("Automatic", "Hand only", "Payment clutch", "Wind every 6s", "Workshop advice"):
+    stages = runs[f"Direct|{policy}|2|Hold"]
+    peak = max(stages, key=lambda row: row[17])
+    summary.append(f"| {policy} | {clock(stages[-1][4])} | {peak[17]:g} s | {peak[0]} | {peak[18]:g} s |")
+summary.extend(["", "| Project | Motor only gap | Hand fitting gap |", "| --- | ---: | ---: |"])
+for motor, hand in zip(runs["Direct|Automatic|2|Hold"], runs["Direct|Hand only|2|Hold"]):
+    summary.append(f"| {motor[0]} | {motor[17]:g} s | {hand[17]:g} s |")
+(folder / "opening.md").write_text("\n".join(summary) + "\n")

@@ -1977,17 +1977,29 @@ func roof_subject() -> int:
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
 	return id if id in [0,1,2] and state.levels[id]>0 else -1
 
+func copper_subject() -> bool:
+	return region in [1,2] and not (ledger or inspecting or north.browsing or tour_time>=0) and early_pinion()
+
 func focus_roof():
 	if dragging or panning or winding or placing or connected_drag or seating>=0 or turning_rim or hauling: return
-	if region or ledger or inspecting or (flight and flight.is_running()): return
+	if ledger or inspecting or (flight and flight.is_running()): return
 	if roof_focused:
 		resume_view()
 		return
 	var id := roof_subject()
-	if id<0: return
+	if id<0 and not copper_subject(): return
 	remember_view()
 	stop_flight()
 	roof_focused = true
+	if region:
+		# Copper sits on the front of the roof. Keep the mating wheel
+		# in frame and leave the camera still when the clutch changes.
+		var pin: Node3D = island.districts.roof_pins[region]
+		flight = create_tween()
+		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		visit_district(pin.global_position+Vector3.FORWARD*.74,4.2,1.02,.24)
+		flight.tween_callback(update_camera)
+		return
 	var target := socket_face(id)
 	if id==1:
 		var pair: Array = island.works_pairs[state.levels[id]-1]

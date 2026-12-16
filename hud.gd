@@ -1840,18 +1840,26 @@ func tool_name(s, region: int) -> String:
 
 func roof_button():
 	var back: bool = game.roof_focused
-	if not back and game.roof_subject()<0: return
+	if not back and game.roof_subject()<0 and not game.copper_subject(): return
 	# Keep the same screen position if the forecast has to yield to
 	# a district pin. Try another slot only if the button itself overlaps.
 	var blockers := controls.duplicate()
 	blockers.append_array(pins.values())
 	if workshop_area.has_area(): blockers.append(workshop_area)
-	for y in [248,107,300]:
+	var slots := [248,107,300]
+	var title := "Focus roof  [F]"
+	if game.region:
+		title = "Focus copper  [F]"
+		slots = [torque_panel().end.y+10,640]
+		if game.early_pinion() and game.pinion_clear():
+			var r: float = game.pinion_radius()*1.2
+			blockers.append(Rect2(game.pinion_center()-Vector2.ONE*r,Vector2.ONE*r*2))
+	for y in slots:
 		var area := Rect2(23,y,176,42)
 		var margin := area.grow(6)
 		if blockers.any(func(rect): return rect.intersects(margin)): continue
 		panel(23,y,176,42,PANEL,EDGE,12,"focus_roof")
-		label(23,y+27,"Previous view  [F]" if back else "Focus roof  [F]",16,MINT,false,176)
+		label(23,y+27,"Previous view  [F]" if back else title,16,MINT,false,176)
 		workshop_area = workshop_area.merge(area) if workshop_area.has_area() else area
 		break
 
@@ -2184,6 +2192,7 @@ func world():
 			fittings(s,times,stroke)
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
+		if game.region in [1,2]: roof_button()
 	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
 		if area.has_area():
@@ -2596,7 +2605,7 @@ func world():
 		elif game.early_pinion() and not game.connected_drag:
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
 			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
-			if not game.pinion_clear(): help = "Orbit to the front to reach the copper gear"
+			if not game.pinion_clear(): help = "F to bring the copper gear into view"
 			elif s.cradle_stage(game.region):
 				help = "Turn the copper gear counterclockwise to raise the cradle to 45%"
 				if game.turning_pinion:
