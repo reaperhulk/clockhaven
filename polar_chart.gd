@@ -21,6 +21,9 @@ const CLOSE := [[5,0,2,5],[5,1],[5,0],[5,2]]
 var armed_chart := -1
 var transfer := -1
 var elapsed := 0.
+var chosen := -1
+var pressed_slot := -1
+var was_ready := false
 var held := -1
 var count := 0
 var last := Vector2.ZERO
@@ -35,6 +38,7 @@ func tick(game, delta: float):
 	var s = game.state
 	flash = maxf(0.,flash-delta/FADE)
 	if not visible(game.north,s):
+		if s.north[9]!=3: chosen = -1
 		armed_chart = -1
 		transfer = -1
 		flash = 0.
@@ -80,6 +84,7 @@ func reading(s, lights: int) -> String:
 	return "%d / 6 stars lit   •   Orrery %.1f rpm   •   32 → 56 teeth   •   %.2f s per pin"%[lights,rpm,60./(rpm*Works.POSTS)]
 
 func cancel():
+	pressed_slot = -1
 	held = -1
 	count = 0
 
@@ -105,7 +110,7 @@ func active(s) -> int:
 		var town: int = ROUTES[i]
 		if not s.delivered(town) or lit(s,i)==6: continue
 		if s.freight[town].has("first_star"): return i
-		if ready<0: ready = i
+		if ready<0 or chosen==i: ready = i
 	return ready
 
 func globe(game) -> Vector2:
@@ -117,7 +122,24 @@ func can_start(game, p: Vector2) -> bool:
 	var i := active(s)
 	return i>=0 and not s.freight[ROUTES[i]].has("first_star") and p.distance_to(globe(game))<=58.
 
+func slot(i: int) -> Rect2:
+	return Rect2(869+192*(i%2),108+150*(i/2),182,138)
+
+func slot_at(game, p: Vector2) -> int:
+	var s = game.state
+	if held>=0 or transfer>=0 or not visible(game.north,s): return -1
+	var current := active(s)
+	if current>=0 and s.freight[ROUTES[current]].has("first_star"): return -1
+	for i in 4:
+		if slot(i).has_point(p) and lit(s,i)<6: return i
+	return -1
+
 func press(game, p: Vector2) -> bool:
+	pressed_slot = slot_at(game,p)
+	if pressed_slot>=0:
+		last = p
+		was_ready = game.state.delivered(ROUTES[pressed_slot])
+		return true
 	if not can_start(game,p): return false
 	held = active(game.state)
 	count = 0
@@ -125,6 +147,7 @@ func press(game, p: Vector2) -> bool:
 	return true
 
 func move(game, p: Vector2):
+	if pressed_slot>=0 and last.distance_to(p)>=9: pressed_slot = -1
 	if held<0: return
 	# Sweep the whole pointer segment, including coalesced trackpad events.
 	while count<6:
@@ -137,6 +160,18 @@ func move(game, p: Vector2):
 	last = p
 
 func release(game, p: Vector2):
+	if pressed_slot>=0:
+		var i := pressed_slot
+		cancel()
+		var town: int = ROUTES[i]
+		if last.distance_to(p)>=9 or slot_at(game,p)!=i: return
+		if was_ready!=game.state.delivered(town): return
+		chosen = i
+		if not was_ready:
+			game.north.selected = town
+			game.north.hint_age = 0
+			game.north.frame(game,true,true)
+		return
 	move(game,p)
 	if count==6:
 		var s = game.state
@@ -172,29 +207,62 @@ func pattern(h, i: int, origin: Vector2, scale: float, bright: int):
 			h.draw_circle(points[j],6,INK,true,-1,true)
 			h.draw_circle(points[j],5,color,false,1.5,true)
 
-func gallery(h, close: bool):
+func gallery(h, close: bool, hover := -1):
+	var s = h.game.state
+	var current := active(s)
 	for i in 4:
-		if lit(h.game.state,i)!=6: continue
-		var p := Vector2(106 if i%2==0 else 1174,225+240*(i/2))
-		if close: p = Vector2(930+193*(i%2),179+134*(i/2))
-		if close and i==transfer:
+		var done := lit(s,i)==6
+		if not close:
+			if done: pattern(h,i,Vector2(106 if i%2==0 else 1174,225+240*(i/2)),.41,6)
+			continue
+		var box := slot(i)
+		var p := box.get_center()-Vector2(0,17)
+		if i==transfer:
 			var travel := smoothstep(.4,1.25,elapsed)
 			pattern(h,i,Vector2(445,245).lerp(p,travel),lerpf(1.,.41,travel),6)
-		else: pattern(h,i,p,.41,6)
+		elif done: pattern(h,i,p,.41,6)
+		else:
+			var town: int = ROUTES[i]
+			var color: Color = TINT[i]
+			var status: String = N.NAMES[town]
+			if s.delivered(town): status = "Selected" if current==i else "Ready"
+			elif s.freight.has(town): status = "En route"
+			var edge := Color(color,1. if hover==i or current==i else .32)
+			h.panel(box.position.x,box.position.y,box.size.x,box.size.y,Color(INK,.82),edge,14)
+			pattern(h,i,p,.38,0)
+			h.label(box.position.x,box.end.y-14,TITLES[i].trim_prefix("The ")+" · "+status,16,color,false,box.size.x)
+
+func chart_title(i: int) -> String:
+	return TITLES[i]+"   •   "+N.NAMES[ROUTES[i]]+"   •   "+GIFTS[i]+" at rewind"
+
+func preview(game, i: int) -> Array:
+	var s = game.state
+	var town: int = ROUTES[i]
+	var title := chart_title(i)
+	if not s.delivered(town):
+		var info := "Follow the cart" if s.freight.has(town) else "Drag Load to Deliver for %d brass"%game.north.sites[town].tram.fare()
+		return [title,"Visit the "+N.NAMES[town]+" cable   •   "+info]
+	return [title,"Select this chart, then drag from the blue globe through the stars"]
 
 func overlay(h) -> Array:
+	var hover := slot_at(h.game,h.mouse)
+	var tip := draw_sky(h,hover)
+	if hover>=0 and hover!=active(h.game.state): return preview(h.game,hover)
+	return tip
+
+func draw_sky(h, hover: int) -> Array:
 	var game = h.game
 	var s = game.state
 	var i := active(s)
-	gallery(h,true)
+	gallery(h,true,hover)
 	if transfer>=0:
 		if flash>0: draw_signal(h,transfer,6)
 		return [TITLES[transfer]+"   •   Six stars lit","At rewind   •   "+GIFTS[transfer]]
 	if i<0:
 		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Choose a constellation at the Bell to guide your next era"]
-		return ["Crown   •   %d / 4 constellations"%complete(s),"Esc for the map   •   Deliver a parcel to unlock a star chart"]
+		return ["Crown   •   %d / 4 constellations"%complete(s),"Select a constellation to visit its freight cable"]
 	var town: int = ROUTES[i]
-	var title: String = TITLES[i]+"   •   "+N.NAMES[town]+"   •   "+GIFTS[i]+" at rewind"
+	var title := chart_title(i)
 	var powered: bool = s.freight[town].has("first_star")
 	var bright := lit(s,i) if powered else count
 	var source := globe(game)

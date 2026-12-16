@@ -55,15 +55,44 @@ func run():
 	Bench.prepare_stage(game,"northreach")
 	var chart = map.chart
 	s.brass = 200000
-	for town in chart.ROUTES: assert(map.sites[town].tram.dispatch(s))
-	game._process(40)
-	assert(s.deliveries()==4)
+	settle()
 	await capture("unlock")
 	var crown: Vector2 = map.site_tag(game,9).get_center()
-	click(crown,true,false)
-	click(crown,false,false)
+	pull(crown,crown)
 	settle()
 	assert(chart.visible(map,s))
+	await capture("atlas")
+	for i in 4:
+		var town: int = chart.ROUTES[i]
+		var pos: Vector2 = chart.slot(i).get_center()
+		var funds: float = s.brass
+		pull(pos,pos+Vector2(30,0))
+		assert(chart.visible(map,s))
+		pull(pos,pos)
+		assert(map.following and map.selected==town and s.brass==funds)
+		settle()
+		assert(map.freight_neighbor(s)==9)
+		await capture("cable%d"%town)
+		funds = s.brass
+		pull(map.freight_point(game,town,false),map.freight_point(game,town,true))
+		assert(s.freight.has(town) and s.brass==funds-map.sites[town].tram.fare())
+		var sign: Vector2 = map.freight_sign(game,9).get_center()
+		pull(sign,sign)
+		settle()
+		assert(chart.visible(map,s) and chart.chosen==i)
+		if i==3:
+			await capture("shipping")
+			click(pos,true,false)
+			assert(chart.pressed_slot==i)
+			game._process(40)
+			click(pos,false,false)
+			assert(chart.visible(map,s) and chart.pressed_slot<0)
+	assert(s.deliveries()==4 and chart.active(s)==3)
+	await capture("choice")
+	for i in [2,1,0,3]:
+		var pos: Vector2 = chart.slot(i).get_center()
+		pull(pos,pos)
+		assert(chart.active(s)==i)
 	var work = map.sites[9].works
 	check_index(work)
 	print("Globe at ",chart.globe(game))
@@ -74,7 +103,8 @@ func run():
 	await capture("controls")
 	key(KEY_ESCAPE)
 	assert(not game.controls_open)
-	for i in 4:
+	var completed := 0
+	for i in [3,0,1,2]:
 		assert(chart.active(s)==i)
 		var source: Vector2 = chart.globe(game)
 		var path: Array = chart.PATHS[i]
@@ -94,6 +124,10 @@ func run():
 		click(path[-1],false,false)
 		var trip: Dictionary = s.freight[chart.ROUTES[i]]
 		assert(trip.has("first_star") and chart.held<0)
+		var other: Vector2 = chart.slot((i+1)%4).get_center()
+		assert(chart.slot_at(game,other)==-1)
+		pull(other,other)
+		assert(chart.active(s)==i)
 		var paused = s.simulation_copy()
 		paused.couplings[4] = 0
 		paused.advance(120)
@@ -138,7 +172,8 @@ func run():
 					restored.restore(0)
 					assert(chart.lit(restored,i)==3)
 			if lights==6: break
-		assert(seen==6 and chart.complete(s)==i+1)
+		completed += 1
+		assert(seen==6 and chart.complete(s)==completed)
 		assert(chart.transfer==i and not chart.can_start(game,source))
 		game._process(1.3)
 	await capture("complete")

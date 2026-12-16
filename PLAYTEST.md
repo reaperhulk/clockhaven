@@ -171,6 +171,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Catch the beacon rim.** Hold its front edge while it rises. Can you tell when to turn without looking at the footer? Try turning early, then moving in the indicated direction without letting go. When does the shaft speed change?
 
+**Choose a guide.** Once all ten beacons are lit, find the chart that grants extra lifting tackle. Can you tell which cable to visit and when you will be charged? Bring back a second chart and try tracing the Key first. Which guide would you choose for the next era, and why?
+
 **Choose a branch.** Drag from Dawn Gate toward Forge, then across to Mint without releasing. Which reward drew you first? Did switching ratios affect your choice? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
 **Time a double stroke.** At the Forge, drag the gold crank pin onto one valve. When its ring turns teal, follow the arrow to the other valve and release. How could you tell that both valves were ready? Try a late release at the Quarry. Did the feedback help you adjust your timing?

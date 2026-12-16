@@ -193,6 +193,7 @@ func check_track(s, town: int):
 	var trip: Dictionary = s.freight[town]
 	var cart: Node3D = line.loads[trip.cart]
 	var sign: Rect2 = map.freight_sign(game,N.SUPPLIES[town])
+	var crown_sign: Rect2 = map.freight_sign(game,9)
 	var collisions := 0
 	var positions := 0
 	var previous := 0.
@@ -213,7 +214,8 @@ func check_track(s, town: int):
 		assert(absf(previous-rise)<.16)
 		previous = rise
 		var label: Rect2 = map.freight_tag(p)
-		if label.intersects(sign) or sign.grow(16).has_point(p): collisions += 1
+		for box in [sign,crown_sign]:
+			if label.intersects(box) or box.grow(16).has_point(p): collisions += 1
 		assert(label.position.y>90 and label.end.y<697,str(town," ",label))
 	s.shafts[4] = shaft
 	map.sync(s)

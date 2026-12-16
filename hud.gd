@@ -3202,7 +3202,7 @@ func controls_menu():
 			return
 		if game.north.chart.visible(game.north,game.state):
 			control_section(670,175,"Polar sky",[
-				["Gold parcel","Inspect a freight terminal"],
+				["Constellation","Visit a cable or select a chart"],
 				["Load → Deliver","Send a chart to the Crown"],
 				["Blue globe","Hold to start tracing"],
 				["Bright ring","Drag to the next star"],
@@ -3215,7 +3215,7 @@ func controls_menu():
 				["Cart → Visit","Reserve a lift with its weight"],
 				["X then 2","Speed and Overdrive for returns"],
 				["Return → Home","At 26 rpm recover half the fare"],
-				["Visit","Inspect the supplied lift"]])
+				["Visit","Inspect the lift or Crown"]])
 		elif game.north.workshop_shipping(game.state):
 			control_section(670,175,"Workshop freight",[
 				["Gold parcel","Click to inspect the cable"],
