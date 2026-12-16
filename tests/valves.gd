@@ -40,6 +40,7 @@ func check_press(i: int, hz: int):
 	var work = map.sites[i].works
 	assert(work.heads*work.banks.size()==N.valves(i))
 	check_view(work,i)
+	await check_pairs(i,hz)
 	var pin: Vector2 = map.primer.pin(game,work)
 	var target: Vector2 = game.screen_point(work.valve_tip(0))
 	s.couplings[4] = 0
@@ -216,6 +217,8 @@ func record_forge():
 	var pause := 15
 	var stroke := 0
 	var selected := 0
+	var pair := "--pair" in OS.get_cmdline_user_args()
+	var sweep := false
 	for tick in 24*16:
 		var pin: Vector2 = map.primer.pin(game,work)
 		if selected==2:
@@ -230,18 +233,23 @@ func record_forge():
 				stroke = 0
 		else:
 			stroke += 1
-			var target: Vector2 = game.screen_point(work.valve_tip(selected))
-			p = p.move_toward(target,17.)
+			if pair and map.primer.anchor==0 and work.compression(0)>.85: sweep = true
+			var target: Vector2 = game.screen_point(work.valve_tip(1 if sweep else selected))
+			p = p.move_toward(target,9. if sweep else 17.)
 			move_to(p)
-			if stroke>14 and p.distance_to(target)<6 and work.compression(0)>.91:
+			if (sweep or not pair) and stroke>14 and p.distance_to(target)<6 and work.compression(0)>.91:
+				if pair: assert(map.primer.neighbor(game,1))
 				click(p,false,false)
-				selected += 1
+				selected += 2 if sweep else 1
 				assert(N.primed(s,1)==selected)
 				pause = 22
 		game._process(1./24)
 		await sample(p)
 	assert(s.stall_torque()==28.5)
 	assert(map.workshop_links(s)==PackedInt32Array([3,5]))
+	if pair:
+		print("PASS: paired Forge replay ",frame," frames")
+		return
 	# Catch the pin while it is still moving. Compare both destinations
 	# before releasing and follow the flight into the driven bridge.
 	var funds: float = s.brass
@@ -273,3 +281,68 @@ func record_forge():
 		await sample(p)
 	assert(map.selected==3 and map.assist.available(game))
 	print("PASS: Forge valve replay ",frame," frames")
+
+func check_pairs(i: int, hz: int):
+	var saved = game.state
+	var work = map.sites[i].works
+	var primer = map.primer
+	if i==1:
+		key(KEY_F1)
+		await capture("valve-controls")
+		key(KEY_ESCAPE)
+	for bank in work.banks.size():
+		for reverse in [false,true]:
+			var s = saved.simulation_copy()
+			game.state = s
+			var j: int = bank*work.heads
+			var other := j+1
+			if reverse:
+				j += 1
+				other -= 1
+			map.sync(s)
+			for step in 16*hz:
+				if work.compression(bank)<.45: break
+				game._process(1./hz)
+			click(primer.pin(game,work),true,false)
+			assert(primer.down)
+			for step in 16*hz:
+				move_to(game.screen_point(work.valve_tip(j)))
+				game._process(1./hz)
+				if primer.anchor==j: break
+			assert(primer.anchor==j and primer.neighbor(game,other))
+			assert(not primer.neighbor(game,j+2))
+			if bank: assert(not primer.neighbor(game,bank*work.heads-1))
+			if not reverse: await capture("%s-bank%d"%[N.NAMES[i],bank])
+			var before: float = s.stall_torque()
+			var a: Vector2 = game.screen_point(work.valve_tip(j))
+			var b: Vector2 = game.screen_point(work.valve_tip(other))
+			var frames := maxi(4,hz/4)
+			for step in frames:
+				move_to(a.lerp(b,(step+1.)/frames))
+				if reverse and step==1: key(KEY_2)
+				game._process(1./hz)
+			assert(primer.neighbor(game,other) and s.stall_torque()==before)
+			if not reverse: await capture("%s-pair%d"%[N.NAMES[i],bank])
+			click(game.screen_point(work.valve_tip(other)),false,false)
+			assert(N.primed(s,i)==2 and s.stall_torque()==before+.5)
+			assert(not primer.down and primer.anchor<0)
+			print("pair ",i," ",bank," ",hz," Hz reverse ",reverse)
+			if reverse: continue
+			# A release just past the trailing edge must award neither valve.
+			s.primed = saved.primed
+			click(primer.pin(game,work),true,false)
+			move_to(game.screen_point(work.valve_tip(j)))
+			for k in hz*12:
+				game._process(1./hz)
+				if primer.anchor==j: break
+			assert(primer.anchor==j)
+			move_to(game.screen_point(work.valve_tip(other)))
+			for k in hz*12:
+				game._process(1./hz)
+				if work.compression(bank)<.76: break
+			assert(primer.anchor<0)
+			click(game.screen_point(work.valve_tip(other)),false,false)
+			assert(s.primed==saved.primed and primer.message.begins_with("Compression ended"))
+	game.state = saved
+	map.primer.reset()
+	map.sync(saved)

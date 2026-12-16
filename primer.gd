@@ -6,6 +6,9 @@ const OPEN := .78
 const MIN_TRAVEL := .16
 const GRIP := 28.
 var down := false
+# The first valve stays under pressure only for this compression stroke.
+var anchor := -1
+var close_angle := 0.
 var origin := 0.
 var message := ""
 var timer := 0.
@@ -22,10 +25,33 @@ func reset():
 
 func cancel():
 	down = false
+	anchor = -1
 
 func tick(game, delta: float):
 	timer = maxf(0.,timer-delta)
-	if down and not active(game): reset()
+	if not down: return
+	if not active(game):
+		reset()
+		return
+	var i: int = game.north.selected
+	var work = game.north.sites[i].works
+	var j := target(game,game.north.pointer)
+	if anchor>=0:
+		if in_stroke(game,anchor if j<0 else j): return
+		anchor = -1
+	if j>=0 and ready(game,j):
+		anchor = j
+		close_angle = work.rotor_angle-N.direction_at(i)*closing(work,j/work.heads,i)
+
+func in_stroke(game,j: int) -> bool:
+	if anchor<0 or j<0 or absi(j-anchor)>1: return false
+	var i: int = game.north.selected
+	var work = game.north.sites[i].works
+	return j/work.heads==anchor/work.heads and ready(game,anchor) and (work.rotor_angle-close_angle)*N.direction_at(i)>=-1e-8
+
+func neighbor(game,j: int) -> bool:
+	var i: int = game.north.selected
+	return j!=anchor and j>=0 and j<N.valves(i) and not game.state.primed&N.valve_bit(i,j) and in_stroke(game,j)
 
 func pin(game, work) -> Vector2:
 	return game.screen_point(work.pin.to_global(Vector3.UP*.94))
@@ -38,6 +64,7 @@ func hit(game, p: Vector2) -> bool:
 func press(game, p: Vector2) -> bool:
 	if not hit(game,p): return false
 	down = true
+	anchor = -1
 	timer = 0.
 	origin = game.north.sites[game.north.selected].works.rotor_angle
 	return true
@@ -57,27 +84,48 @@ func ready(game, j: int) -> bool:
 
 # Compression is a cosine around the outward end of the slide.
 # Predict the leading edge in the actual direction of this press.
-func remaining(work, bank: int, i: int) -> float:
+func phase(work, bank: int, i: int) -> float:
 	var center := 0. if work.radial else signf(work.banks[bank].position.x)*PI/2
+	return (work.rotor_angle-center)*N.direction_at(i)
+
+func closing(work, bank: int, i: int) -> float:
+	var half := acos(2.*OPEN-1.)
+	return clampf(wrapf(phase(work,bank,i),-PI,PI)+half,0.,2.*half)
+
+func remaining(work, bank: int, i: int) -> float:
 	var half := acos(2.*OPEN-1.)
 	var lead := maxf(0.,MIN_TRAVEL-absf(work.rotor_angle-origin))
-	var angle_left := fposmod((work.rotor_angle-center)*N.direction_at(i)-lead+PI,TAU)-PI
+	var angle_left := fposmod(phase(work,bank,i)-lead+PI,TAU)-PI
 	if absf(angle_left)<=half: return lead
 	return lead+fposmod(angle_left-half,TAU)
 
 func release(game, p: Vector2):
 	if not down: return
-	down = false
-	if not active(game): return
+	if not active(game):
+		cancel()
+		return
 	var j := target(game,p)
+	var extra := anchor if neighbor(game,j) else -1
+	cancel()
 	timer = 1.4
 	if j<0:
 		message = "Drag the crank pin to an unprimed valve"
 	elif not ready(game,j):
-		message = "Missed compression   •   Hold over the valve until the ring turns teal"
+		var work = game.north.sites[game.north.selected].works
+		if not game.state.couplings[4] or game.state.speed<=0:
+			message = "Press stopped   •   Check the drive before trying again"
+		elif absf(work.rotor_angle-origin)<MIN_TRAVEL:
+			message = "Released too soon   •   Let the crank turn until the ring is teal"
+		elif wrapf(phase(work,j/work.heads,game.north.selected),-PI,PI)<0:
+			message = "Compression ended   •   Release before the teal arc runs out"
+		else:
+			message = "Still compressing   •   Hold until the ring turns teal"
 	else:
 		game.state.primed |= N.valve_bit(game.north.selected,j)
 		message = "Valve primed   •   +%.2f N·m at the motor until rewind"%N.VALVE_TORQUE
+		if extra>=0:
+			game.state.primed |= N.valve_bit(game.north.selected,extra)
+			message = "Two valves primed   •   +%.2f N·m at the motor until rewind"%(2*N.VALVE_TORQUE)
 		game.play_sound(game.LATCH,-4.)
 		game.save()
 
@@ -94,17 +142,24 @@ func footer(h, links := false):
 		if s.couplings[4]: line += " → +%.2f N·m at hub"%(count*N.valve_gain(s))
 	elif s.couplings[4]: line += "   •   +%.3f N·m at hub per valve"%N.valve_gain(s)
 	var tip := "Drag the gold crank pin to a valve   •   +%.2f N·m at motor"%N.VALVE_TORQUE
-	if links: tip = "All valves primed   •   Drag the crank pin to a district to lay a bridge"
-	elif count==N.valves(i): tip = "All valves primed   •   Torque boost lasts until rewind"
+	if links:
+		tip = "All valves primed   •   Drag the crank pin to a district to lay a bridge"
+		if timer>0: tip = message
+	elif count==N.valves(i): tip = message if timer>0 else "All valves primed   •   Torque boost lasts until rewind"
 	elif not s.couplings[4]: tip = "Press 1 to connect the drive"
 	elif timer>0: tip = message
 	elif down:
 		var j := target(game,game.north.pointer)
 		tip = "Hold over a valve   •   Release when its ring turns teal"
+		if anchor>=0 and j<0 and (neighbor(game,anchor-1) or neighbor(game,anchor+1)): tip = "Sweep to the neighboring ring before the teal arc runs out"
 		if j>=0:
 			var work = game.north.sites[i].works
 			tip = "Hold here until the ring turns teal"
-			if ready(game,j): tip = "Release now   •   Compression stroke"
+			if neighbor(game,j): tip = "Release for two valves   •   +%.2f N·m at motor"%(2*N.VALVE_TORQUE)
+			elif ready(game,j):
+				tip = "Release now   •   Compression stroke"
+				if j==anchor and (neighbor(game,j-1) or neighbor(game,j+1)):
+					tip = "Release for one   •   Sweep to a linked ring for two"
 			elif speed>0:
 				var wait := remaining(work,j/work.heads,i)*60/TAU/speed
 				tip = "Hold here   •   Release on teal in ~%.1f s"%maxf(.1,wait)
@@ -121,8 +176,23 @@ func draw(h):
 	var focus := target(game,map.pointer) if down else -1
 	if down:
 		var end: Vector2 = game.screen_point(work.valve_tip(focus)) if focus>=0 else map.pointer
-		h.draw_line(crank,end,h.INK,7,true)
-		h.draw_line(crank,end,h.GOLD,3,true)
+		var link := neighbor(game,focus)
+		var pivot: Vector2 = game.screen_point(work.valve_tip(anchor)) if anchor>=0 and (focus<0 or link) else end
+		h.draw_line(crank,pivot,h.INK,7,true)
+		h.draw_line(crank,pivot,h.GOLD,3,true)
+		if pivot!=end:
+			h.draw_line(pivot,end,h.INK,7,true)
+			h.draw_line(pivot,end,h.MINT if link else h.GOLD,3,true)
+		if focus==anchor and anchor>=0:
+			for j in [anchor-1,anchor+1]:
+				if not neighbor(game,j): continue
+				var next: Vector2 = game.screen_point(work.valve_tip(j))
+				var dir := end.direction_to(next)
+				var tip := next-dir*24
+				var wing := dir.orthogonal()*6
+				h.draw_line(end+dir*27,tip,h.INK,8,true)
+				h.draw_line(end+dir*27,tip,h.MINT,3,true)
+				h.draw_colored_polygon(PackedVector2Array([tip,tip-dir*9-wing,tip-dir*9+wing]),h.MINT)
 	if N.primed(game.state,i)<N.valves(i):
 		h.draw_circle(crank,22,h.INK,false,7,true)
 		h.draw_circle(crank,22,h.GOLD,false,3,true)
@@ -132,8 +202,12 @@ func draw(h):
 			h.draw_circle(p,11,h.INK,true,-1,true)
 			h.draw_polyline(PackedVector2Array([p+Vector2(-6,0),p+Vector2(-2,5),p+Vector2(6,-5)]),h.MINT,3,true)
 			continue
-		var r := 27. if j==focus else 23.
+		var r := 27. if j==focus or j==anchor else 23.
 		var load: float = work.compression(j/work.heads)
 		var live := ready(game,j) if down else load>=OPEN
 		h.draw_circle(p,r,h.INK,false,8,true)
 		h.draw_arc(p,r,-PI/2,-PI/2+TAU*(1. if live else load),36,h.MINT if live else h.GOLD,4,true)
+		if live and down and (j==focus or j==anchor):
+			var fraction := closing(work,j/work.heads,i)/(2.*acos(2.*OPEN-1.))
+			h.draw_circle(p,r-7,h.INK,false,5,true)
+			h.draw_arc(p,r-7,-PI/2,-PI/2+TAU*fraction,40,h.MINT,3,true)

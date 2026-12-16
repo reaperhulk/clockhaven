@@ -3224,6 +3224,14 @@ func controls_menu():
 				["Empty gold ring","Hold here for the next blank"],
 				["1   /   Reduction","Slow the table"],
 				["Teal dot","Station finished until rewind"]])
+		elif game.north.detail and game.north.selected in [1,3,5,7] and game.state.north[game.north.selected]==3:
+			control_section(670,175,"Press valves",[
+				["Gold crank pin","Drag to an unprimed valve"],
+				["Teal ring","Release to prime one valve"],
+				["Teal link","Sweep to the next valve"],
+				["Inner arc","Release before it runs out"],
+				["Check mark","Valve primed until rewind"],
+				["1   /   Reduction","Slow the press"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],
 			["Tower pin","Right to lift, down to pick gears"],
