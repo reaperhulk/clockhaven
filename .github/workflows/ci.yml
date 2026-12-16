@@ -169,6 +169,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: starter placement" godot --headless --script tests/starter.gd
           python3 tools/check_godot.py --expect "PASS: bearing approach" godot --headless --script tests/feed_fit.gd
           python3 tools/check_godot.py --expect "PASS: placement | 6528" godot --headless --fixed-fps 60 --script tests/placement.gd
+          python3 tools/check_godot.py --expect "PASS: first minute | mill first" godot --headless --script tests/first_minute.gd -- --mill-first
           XDG_DATA_HOME="$RUNNER_TEMP/bell-saves" BELL_TEST_SAVES=1 python3 tools/check_godot.py --expect "PASS: belfry" godot --headless --script tests/belfry.gd
           XDG_DATA_HOME="$RUNNER_TEMP/gate-saves" python3 tools/check_godot.py --expect "PASS: floodgate visibility" godot --headless --script tests/floodgates.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Tideforge early grips" godot --audio-driver Dummy --script tests/tide_plans.gd

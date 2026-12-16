@@ -708,17 +708,19 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0
 # clear. The first two fits teach installation and then planning.
 func first_fit_path(carry := false) -> PackedVector2Array:
 	var s = game.state
-	if s.levels[0]>1 or game.island.taps_pending(): return []
+	var partner: int = s.sunwheel_partner()
+	if (s.levels[0]>1 and partner<0) or game.island.taps_pending(): return []
+	var id := maxi(0,partner)
 	if carry:
 		if not game.placing or not game.island.loose.visible or game.mount_at(game.pointer)>=0: return []
 	elif game.dragging or not game.offer_driver(): return []
-	if not s.jobs.is_empty() or s.planned_job()>=0: return []
+	if (not s.jobs.is_empty() and partner<0) or s.planned_job()>=0: return []
 	var start: Vector2 = game.screen_point(game.island.loose.global_position if carry else game.bench_source())
-	var end: Vector2 = game.screen_point(game.mount_point(0))
+	var end: Vector2 = game.screen_point(game.mount_point(id))
 	var safe := Rect2(16,120,1248,569)
 	if not safe.has_point(start) or not safe.has_point(end): return []
 	var axis := start.direction_to(end)
-	var gap: float = game.drop_radius(0,axis)
+	var gap: float = game.drop_radius(id,axis)
 	# At a low angle the pickup target shrinks to clear the socket,
 	# but the copper wheel in hand keeps its full tooth radius.
 	var rim: float = maxf(24,495/game.zoom) if carry else game.pickup_radius()
@@ -746,7 +748,8 @@ func first_fit_guide(carry := false):
 	draw_polyline(arrow,Color(INK,fade),8,true)
 	draw_polyline(arrow,Color(MINT,fade),4,true)
 	if not carry and not game.state.starting():
-		socket_outline(placement_outline(0),false,game.state.brass>=game.state.cost(0))
+		var id := maxi(0,game.state.sunwheel_partner())
+		socket_outline(placement_outline(id),false,game.state.brass>=game.state.cost(id))
 
 func socket_outline(path: PackedVector2Array, selected: bool, ready: bool):
 	draw_polyline(path,INK,5,true)
@@ -2605,6 +2608,9 @@ func world():
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
 		if hand>0: draw_rect(Rect2(437,769,390*hand,3),GOLD)
+		var partner: int = s.sunwheel_partner()
+		if partner>=0 and game.offer_driver() and not game.dragging and not game.roof_focused:
+			help = "Drag the center gear to %s during this lift" % s.NAMES[partner]
 	if planning:
 		var id: int = s.workshop_order
 		var stop := grip_stop(s,id)
@@ -2732,6 +2738,10 @@ func world():
 			if mount in [1,2] and not s.levels[mount]:
 				var feed = game.island.feeds[mount]
 				draw_dashed_line(game.screen_point(feed[0].global_position),game.screen_point(feed[4].move_toward(feed[5],game.island.BEARING_RADIUS-game.island.FEED_INSET)),tint,2.0,6.0,true,true)
+		elif s.sunwheel_partner()>=0:
+			var other: int = s.sunwheel_partner()
+			goal = "Fit %s next   •   %d brass"%[s.NAMES[other],s.cost(other)]
+			help = "Drop to build" if s.brass>=s.cost(other) else "Drop to plan   •   Turn the spindle while saving"
 		elif s.starting():
 			goal = "Fit the Gearmill"
 			help = "Move the gear into the gold ring"

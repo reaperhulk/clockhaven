@@ -1565,6 +1565,7 @@ func seat_motion(p: Vector2):
 
 func offer_driver() -> bool:
 	if region or placing or inspecting or ledger or tour_time>=0 or (flight and flight.is_running()): return false
+	if state.sunwheel_partner()>=0: return true
 	var plan := not state.starting() and state.planned_job()<0 and state.jobs.is_empty()
 	for i in 4:
 		if state.available(i) and (plan or state.brass>=state.cost(i)): return true

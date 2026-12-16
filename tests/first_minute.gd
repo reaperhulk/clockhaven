@@ -195,7 +195,24 @@ func run():
 		assert(s.drive and not game.placing)
 		game._process(DT)
 		game.hud.mouse = Vector2.ZERO
+	if "--mill-first" in OS.get_cmdline_user_args():
+		await place(0)
+		await early_fit(0)
+		var source: Vector2 = game.screen_point(game.bench_source())
+		var dest: Vector2 = game.screen_point(game.mount_point(1))
+		button(source,true)
+		move(dest)
+		button(dest,false)
+		assert(s.workshop_order==1 and s.seated[1]>0)
+		await wait_for_level(0,3)
+		await wait_for_level(1,1)
+		assert(s.region_open(1) and s.seated[1]==0)
+		await capture("12-open")
+		print("PASS: first minute | mill first")
+		quit()
+		return
 	await place(1)
+	await early_fit(1)
 	await wait_for_level(1,1)
 	await capture("07-brassworks")
 	if OS.get_environment("CAPTURE_DIR"): await compare_routes(2)
@@ -220,3 +237,63 @@ func compare_routes(count: int):
 	hud.mouse = Vector2.ZERO
 	hud.queue_redraw()
 	await RenderingServer.frame_post_draw
+
+func early_fit(first: int):
+	var second := 1-first
+	var s = game.state
+	for j in 1000:
+		if s.jobs.has(first): break
+		assert(s.sunwheel_partner()<0)
+		game._process(DT)
+	assert(s.sunwheel_partner()==second and game.offer_driver())
+	for i in 24: game._process(DT)
+	var source: Vector2 = game.screen_point(game.bench_source())
+	var dest: Vector2 = game.screen_point(game.mount_point(second))
+	var path: PackedVector2Array = game.hud.first_fit_path()
+	assert(path.size()==2 and path[0].direction_to(path[1]).dot(source.direction_to(dest))>.999)
+	await capture("08-handoff")
+	button(source,true)
+	assert(game.placing)
+	for i in range(1,17):
+		move(source.lerp(dest,i/16.))
+		game._process(DT)
+		if i==4: await capture("09-cross")
+	button(dest,false)
+	assert(s.workshop_order==second and s.jobs.has(first) and not game.offer_driver())
+	game._process(DT)
+	await capture("10-fitted")
+	var center: Vector2 = game.screen_point(game.socket_face(second))
+	var radius: Vector2 = Vector2(1,game.view_sine)*game.guide_radius()*.65
+	var grip := center+Vector2.RIGHT*radius
+	button(grip,true)
+	assert(game.seating==second)
+	for j in range(1,11):
+		grip = center+Vector2.from_angle(j*.09)*radius
+		move(grip)
+		game._process(DT)
+	button(grip,false)
+	var seated: float = s.seated[second]
+	print("Sunwheel handoff | seated ",seated," during ",s.NAMES[first]," at ",s.progress(first))
+	assert(seated>0 and s.jobs.has(first))
+	await capture("11-turn")
+	if OS.get_environment("CAPTURE_DIR"):
+		var cancel: Vector2 = game.hud.pins["cancel_plan"].get_center()
+		button(cancel,true)
+		button(cancel,false)
+	else: game.uncouple()
+	assert(s.workshop_order<0 and s.seated[second]==seated and s.sunwheel_partner()==second)
+
+	# Refit after cancellation. Both trials start at the same shaft
+	# angle and balance. Only the retained spindle work differs.
+	var fitted = s.simulation_copy()
+	var idle = s.simulation_copy()
+	idle.seated[second] = 0.
+	assert(fitted.plan_workshop(second) and idle.plan_workshop(second))
+	var lead := 0.
+	for i in 4500:
+		if idle.region_open(1): break
+		if fitted.region_open(1): lead += .01
+		fitted.advance(.01)
+		idle.advance(.01)
+	assert(idle.region_open(1) and fitted.region_open(1) and lead>0)
+	print("Retained work opened Sunwheel %.2f s sooner"%lead)

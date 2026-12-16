@@ -986,6 +986,14 @@ func requirement(i: int) -> String:
 			if levels[2] < 3: return "Skyport Lv. 3"
 	return ""
 
+# Once the first workshop has taken payment, its partner can use
+# the vacant order slot even while the motor is raising the first.
+func sunwheel_partner() -> int:
+	if levels[0]!=2 or levels[1] or jobs.size()!=1 or planned_job()>=0: return -1
+	if jobs.has(0) and available(1): return 1
+	if jobs.has(1) and available(0): return 0
+	return -1
+
 func sunwheel_choice() -> bool:
 	return levels[0]==2 and not region_open(1) and jobs.is_empty() and planned_job()<0
 
