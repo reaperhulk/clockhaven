@@ -31,6 +31,7 @@ func run():
 		assert(a.rotor!=b.rotor and a.stations!=b.stations)
 		assert(a.rotor.get_child(1).get_child(0).mesh!=b.rotor.get_child(1).get_child(0).mesh)
 	assert(sites[1].slider!=sites[3].slider and sites[1].slider.get_child(0).mesh==sites[3].slider.get_child(0).mesh)
+	assert(sites[0].rim!=sites[3].rim and sites[0].rim.mesh==sites[3].rim.mesh)
 	assert(sites[1].weight!=sites[3].weight and sites[1].weight.mesh==sites[3].weight.mesh)
 	# Shared castings must not couple the motion of separate mechanisms.
 	var line = sites[3].tram

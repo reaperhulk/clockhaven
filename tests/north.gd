@@ -171,6 +171,7 @@ func check_lenses():
 
 func _initialize():
 	check_relays()
+	check_relays(true)
 	check_lenses()
 	check_restarts()
 	check_alignment()
@@ -295,10 +296,11 @@ func check_restarts():
 
 # Approach the relay at equilibrium, then compare the fully loaded
 # trajectory with one large offline tick and three interactive rates.
-func check_relays():
+func check_relays(early_rim := false):
 	var cases := 0
 	var peak := 0.
-	for i in N.NAMES.size():
+	var sites := 3 if early_rim else N.NAMES.size()
+	for i in sites:
 		for fast in [false,true]:
 			for slot in [1,2]:
 				var s := State.new()
@@ -306,18 +308,19 @@ func check_relays():
 				s.projects = [3,3,4,4,4]
 				s.couplings = [1,1,1,1,slot]
 				s.north.fill(3)
-				s.north[i] = 0
+				s.north[i] = 2 if early_rim else 0
 				s.drive = fast
 				s.brass = 1000000
 				assert(N.start(s,i))
 				var ratio := s.ratio(fast)*s.gearing(slot)
 				var before := s.steady_speed(fast)
 				var span := .1*before*ratio
-				var travel := N.relay_angle(i)-span
+				var pickup := N.work(s,i)*.25 if early_rim else N.relay_angle(i)
+				var travel := pickup-span
 				s.shafts[4] = travel
-				s.north_left = N.link_work(i)-travel
+				s.north_left = N.work(s,i)-travel
 				s.speed = before
-				assert(N.force(s,i)==1. and not N.engaged(s,i))
+				assert(N.force(s,i)==(3. if early_rim else 1.) and not N.engaged(s,i))
 				var offline = s.simulation_copy()
 				offline.advance_offline(.6)
 				for hz in [30,60,120]:
@@ -325,8 +328,8 @@ func check_relays():
 					for k in hz/10:
 						assert(not N.engaged(step,i))
 						step.advance(1./hz)
-					assert(N.engaged(step,i) and N.force(step,i)==4.)
-					assert(absf(step.shafts[4]-N.relay_angle(i))<1e-8)
+					assert(N.engaged(step,i) and N.force(step,i)==(6. if early_rim else 4.))
+					assert(absf(step.shafts[4]-pickup)<1e-8)
 					assert(absf(step.speed-before)<1e-8)
 					var after: float = step.steady_speed(fast)
 					assert(after>0 and after<before)
@@ -338,5 +341,5 @@ func check_relays():
 					peak = maxf(peak,absf(step.shafts[4]-offline.shafts[4]))
 					assert(absf(step.brass-offline.brass)<.001)
 					cases += 1
-	assert(peak<1e-7 and cases==120)
-	print("PASS: relay loads | ",cases," trajectories | peak shaft drift ",peak)
+	assert(peak<1e-7 and cases==sites*12)
+	print("PASS: ", "early rim loads" if early_rim else "relay loads"," | ",cases," trajectories | peak shaft drift ",peak)

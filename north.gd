@@ -64,7 +64,7 @@ static func can_push(s) -> bool:
 	var i: int = s.north_site
 	if i<0 or s.north_left<=0 or not s.couplings[4]: return false
 	if s.north[i]==0: return link_travel(s,i)>=PITCH
-	return s.north[i]==1 or (i>=3 and s.north[i]==2 and s.north_left<=change_at(s,i)+1e-8)
+	return s.north[i]==1 or (s.north[i]==2 and engaged(s,i))
 
 static func price(s, i: int) -> int:
 	return stage_price(i,s.north[i])
@@ -85,13 +85,17 @@ static func work(s, i: int) -> float:
 static func fraction(s, i: int) -> float:
 	return maxf(0,1.0-s.north_left/work(s,i)) if s.north_site==i and s.north_left>0 else 0.0
 
+# A shorter first stroke teaches the handwheel before the heavier lenses.
+static func rim_fraction(i: int) -> float:
+	return .25 if i<3 else .5
+
 # Dawn Gate teaches the three strokes separately. The counterweight at
 # the next towers seats partway up, unloading the line for Overdrive.
 # At the outer islands the beacon picks up its lens midway instead.
 static func change_at(s,i: int) -> float:
 	if s.north[i]==0: return work(s,i)-relay_angle(i)
 	if i>0 and s.north[i]==1: return work(s,i)*0.45
-	if i>=3 and s.north[i]==2: return work(s,i)*0.5
+	if s.north[i]==2: return work(s,i)*(1.-rim_fraction(i))
 	return 0.0
 
 const BALANCED_LOAD := 5.0
@@ -127,7 +131,7 @@ static func balanced(s, i: int) -> bool:
 	return (s.north_weights & (1<<i))!=0
 
 static func lens_load(i: int) -> float:
-	return 17.0+i*0.65
+	return 6. if i<3 else 17.0+i*0.65
 
 static func pickup_load(s, i: int) -> float:
 	return BALANCED_LENS if i%2==0 and balanced(s,i) else lens_load(i)
@@ -157,7 +161,7 @@ static func force(s, i: int) -> float:
 		if s.north[i]==0: return HUB_LOAD
 		return 2.0 if s.north[i]==1 else pickup_load(s,i)
 	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
-	return [PAIR_LOAD,15.0+i,6.0][s.north[i]]
+	return [PAIR_LOAD,15.0+i,3. if i<3 else 6.][s.north[i]]
 
 static func start(s, i: int, counterweight := false) -> bool:
 	if not ready(s,i) or s.north_site>=0 or not s.jobs.is_empty() or s.planned_job()>=0: return false
@@ -276,6 +280,7 @@ const ACTIONS = ["","1 for Reduction","X for Torque","X for Torque, then 1 for R
 # a main drive that lacks the torque to pick up the lens at halfway.
 static func lens_advice(s, i: int) -> String:
 	var load := pickup_load(s,i)
+	if i<3: return "At 25%%   •   Rim engages at %.0f N·m   •   Trace the arrow to help"%load
 	var shift := required_shift(s,load)
 	var action: String = ACTIONS[shift]
 	if shift==Shift.NONE: action = "Current gears can lift it"

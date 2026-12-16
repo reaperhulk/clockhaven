@@ -294,3 +294,9 @@ Where both options are available, the lift comparison assumes you fit the weight
 The first two 16-tooth wheels run at twice the speed of the 32-tooth drive. Each bearing takes 0.25 N·m, so the pair costs 1 N·m at the drive. After one shaft turn (two at Crown), a second pair and the hub’s 2 N·m seating cam bring the load to 4 N·m. Drag scales with the square of the speed ratio, so the first pair accounts for 8/17 of the full bridge drag. The motor, governor and forecasts use the same pickup angle. Speed stays continuous at contact while acceleration changes.
 
 Across 24 automated campaigns this added 2.5 to 4.75 seconds to Northreach. The opening chapter uses its own machinery and timing.
+
+### Learning the handwheel
+
+Dawn Gate, Forge and Mint start their beacons under 3 N·m. After a quarter of the shaft travel the handwheel seats, the load reaches 6 N·m and the player can help. Dawn Gate teaches a clockwise stroke. Forge and Mint reverse the direction through their incoming gears. The player can let go between strokes without losing the lift.
+
+The seven outer beacons engage at halfway under heavier loads. All ten handwheels use the same 1:1 drive and 6 N·m hand torque limit. The motor integrates through each pickup at its exact shaft angle, including offline progress. The on-screen finish estimate assumes no future hand strokes.

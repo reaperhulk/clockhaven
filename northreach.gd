@@ -337,11 +337,9 @@ func finish_site(i: int, site: Dictionary):
 	var spindle = city.group(base,Vector3.ZERO)
 	city.mount_casting(spindle,Library.lookup("part_spindle_%d"%i,cast_spindle.bind(i,height)))
 	var beacon = city.group(base,UP*height)
-	city.mount_structure(beacon,("lens_%d" if i>=3 else "beacon_%d")%i,cast_beacon.bind(i))
-	var rim: MeshInstance3D
-	if i>=3:
-		rim = city.mount_casting(beacon,Library.lookup("part_lens_rim",cast_lens_rim))
-		rim.rotation.y = PI/RIM_FACETS
+	city.mount_structure(beacon,"lens_%d"%i,cast_beacon.bind(i))
+	var rim: MeshInstance3D = city.mount_casting(beacon,Library.lookup("part_lens_rim",cast_lens_rim))
+	rim.rotation.y = PI/RIM_FACETS
 	site.rim = rim
 	site.merge({"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
 
@@ -374,8 +372,8 @@ func cast_beacon(beacon: Node3D, i: int):
 	crown.ring(0,0.24,0.35,0.7,city.BRASS,12)
 	crown.ring(0.89,1.04,0.78,0.18,city.BRASS,36)
 	for j in rays:
-		crown.bar(j*TAU/rays,0.19,1.38 if j%2 else (1.56 if i>=3 else 1.62),0.13,0.76,0.12,city.EDGE)
-		if i>=3 and j%2==0:
+		crown.bar(j*TAU/rays,0.19,1.38 if j%2 else 1.56,0.13,0.76,0.12,city.EDGE)
+		if j%2==0:
 			crown.bar(j*TAU/rays,1.41,RAIL,.092,.41,.58,city.COPPER)
 			crown.bar(j*TAU/rays,1.39,1.62,.13,.08,.08,city.BRASS)
 	# A different instrument at each depth of the tree. Their bases
@@ -479,8 +477,7 @@ func sync(s):
 		site.spindle.rotation.y = fmod(angle+sleeve,TAU)
 		site.tower.rotation.y = site.spindle.rotation.y
 		site.beacon.rotation.y = fmod(beacon,TAU)
-		if site.rim:
-			site.rim.position.y = lerpf(RIM_LOW,RIM_HIGH,clampf((build-2)*2,0,1))
+		site.rim.position.y = lerpf(RIM_LOW,RIM_HIGH,clampf((build-2)/N.rim_fraction(i),0,1))
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -560,17 +557,18 @@ func frame(game, close: bool, cable := false):
 			yaw = wrapf(yaw,-PI,PI)
 			# Look over the Quarry housing to expose the last brass idler.
 			if selected==5: tilt = 1.16
-	if close and game.state.north_site==selected and selected>=3 and game.state.north[selected]==2:
+	if close and game.state.north_site==selected and game.state.north[selected]==2:
 		var site: Dictionary = sites[selected]
-		pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
-		yaw = wrapf(site.works.angle+PI/2,-PI,PI)
+		if site.works: yaw = wrapf(site.works.angle+PI/2,-PI,PI)
 		# Keep the lens clear of the next beacon and the cable terminal.
 		if selected==4: yaw += 0.49
 		if selected==6: yaw -= 0.27
 		if selected==8: yaw += 0.68
-		tilt = 0.64
-		size = maxf(9.4,site.height*1.7+3.2)
-		if not N.balanced(game.state,selected):
+		if selected>=3 and N.balanced(game.state,selected):
+			pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
+			tilt = 0.64
+			size = maxf(9.4,site.height*1.7+3.2)
+		else:
 			pos = N.center(selected)+UP*(site.height+.48)
 			tilt = .72
 			size = 7.8
@@ -1052,13 +1050,12 @@ func inspect_at(game, p: Vector2) -> bool:
 func begin(game, i: int, counterweight := false):
 	var s = game.state
 	if N.start(s,i,counterweight):
-		var refocus := not detail or selected!=i
 		before = i
 		hint_age = 0
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		if refocus or s.north[i]<=1 or (i>=3 and s.north[i]==2): frame(game,true)
+		frame(game,true)
 	else:
 		hint = "Not enough brass for the counterweight" if counterweight else "Finish the current lift first"
 		hint_age = 2
@@ -1584,6 +1581,7 @@ func overlay(h):
 				if assist.available(game):
 					var turn := assist.instruction(game)
 					help = turn+"   •   Up to +6 N·m at the hub"
+					if level==2 and i<3: help = turn+"   •   Release and repeat for up to +6 N·m"
 					if level==0:
 						var relay := N.relay_angle(i)
 						var remaining := relay-N.link_travel(s,i)
@@ -1604,8 +1602,7 @@ func overlay(h):
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
 				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
 			elif level==2 and detail and not N.can_balance(s,i):
-				if i>=3:
-					goal = "%s   •   Beacon   •   %s brass   •   %.0f → %s N·m at 50%%"%[N.NAMES[i],h.amount(cost),N.force(s,i),String.num(N.lens_load(i),2)]
+				goal = "%s   •   Beacon   •   %s brass   •   %.0f → %s N·m at %d%%"%[N.NAMES[i],h.amount(cost),N.force(s,i),String.num(N.lens_load(i),2),100*N.rim_fraction(i)]
 				help = beacon_tip(h,i)
 				if not s.governor: suggested = beacon_shift
 			else: help += "   •   "+N.reward(s,i)

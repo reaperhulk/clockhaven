@@ -25,7 +25,7 @@ func inspect_lens(i: int, weight := false):
 	s.north.fill(3)
 	s.north[9] = 0
 	s.north[i] = 2
-	for town in range(7,9):
+	for town in range(1,9):
 		if s.north[N.PARENT[town]]<3: s.north[town] = 0
 	s.north_weights = 0
 	s.brass = 1000000
@@ -39,13 +39,14 @@ func inspect_lens(i: int, weight := false):
 	clearance(rim,3+i%4)
 	assert(rim.is_visible_in_tree() and map.restoration.originals.has(rim))
 	assert(not map.assist.available(game))
+	var pickup := .25 if i<3 else .50
 	for step in 300:
-		if N.fraction(s,i)>.48: break
+		if N.fraction(s,i)>pickup-.02: break
 		game._process(.05)
-		assert(absf(rim.position.y-lerpf(map.RIM_LOW,map.RIM_HIGH,2*N.fraction(s,i)))<.00001)
-	assert(not N.can_push(s) and N.force(s,i)==6.)
+		assert(absf(rim.position.y-lerpf(map.RIM_LOW,map.RIM_HIGH,N.fraction(s,i)/pickup))<.00001)
+	assert(not N.can_push(s) and N.force(s,i)==(3. if i<3 else 6.))
 	assert(not map.assist.press(game,game.screen_point(rim_contact(rim,PI/2))))
-	if i==3 or i==8: await capture(name+"-approach")
+	if i<=3 or i==8: await capture(name+"-approach")
 	var early = s.simulation_copy()
 	var passive = s.simulation_copy()
 	early.advance(.04,0,false,.1)
@@ -58,7 +59,7 @@ func inspect_lens(i: int, weight := false):
 	assert(is_equal_approx(rim.position.y,map.RIM_HIGH))
 	assert(not map.assist.can_grip(game,map.assist.center(game)))
 	await capture(name)
-	var clockwise := i<=6
+	var clockwise := i==0 or (i>=3 and i<=6)
 	var a := .46 if clockwise else PI-.46
 	var sign_y := -1 if clockwise else 1
 	for j in 11:
@@ -131,9 +132,61 @@ func run():
 	open_gate()
 	game._process(90)
 	settle()
-	for i in range(3,10):
+	if film:
+		await record_dawn()
+		quit()
+		return
+	for i in 10:
 		await inspect_lens(i)
-		if not i%2: await inspect_lens(i,true)
+		if i>=4 and not i%2: await inspect_lens(i,true)
 	await rescue()
-	print("PASS: seven lens rims and three counterweights")
+	print("PASS: ten lens rims and three counterweights")
 	quit()
+
+# Record two independent strokes through the normal pointer path.
+# The rim follows the actual shaft, even if the pointer outruns it.
+func record_dawn():
+	var s = game.state
+	assert(s.north[0]==2)
+	map.selected = 0
+	map.frame(game,true)
+	settle()
+	var start: Vector2 = map.grip_point(game,0)
+	var p := start
+	for tick in 20:
+		if tick==6: click(start,true,false)
+		p = start+Vector2.UP*140*smoothstep(6.,19.,tick)
+		if tick>=6: move_to(p)
+		game._process(1./24)
+		await sample(p)
+	click(p,false,false)
+	assert(s.north_site==0 and not N.can_push(s))
+	var rim: Node3D = map.sites[0].rim
+	var released := p
+	for tick in 180:
+		if map.assist.available(game): break
+		game._process(1./24)
+		p = released.lerp(game.screen_point(rim_contact(rim,.46)),smoothstep(10.,31.,tick))
+		await sample(p)
+	assert(map.assist.available(game) and N.force(s,0)==6.)
+	for stroke in 2:
+		for step in 12:
+			game._process(1./24)
+			await sample(p)
+		click(p,true,false)
+		assert(map.assist.held)
+		for step in 24:
+			p = game.screen_point(rim_contact(rim,.46+(PI-.92)*(step+1)/24))
+			move_to(p)
+			game._process(1./24)
+			assert(s.hand_work>0 and s.hand_work<=6.*(PI-.92)/24+.00001)
+			await sample(p)
+		click(p,false,false)
+		var end := p
+		for step in 12:
+			p = end.lerp(game.screen_point(rim_contact(rim,.46)),smoothstep(0.,11.,step))
+			move_to(p)
+			game._process(1./24)
+			assert(s.hand_work==0.)
+			await sample(p)
+	print("PASS: Dawn rim ",frame," frames")
