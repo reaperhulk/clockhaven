@@ -3216,6 +3216,14 @@ func controls_menu():
 				["X then 2","Speed and Overdrive for returns"],
 				["Return → Home","At 26 rpm recover half the fare"],
 				["Visit","Inspect the supplied lift"]])
+		elif game.north.detail and game.north.selected in [2,4,6,8] and game.state.north[game.north.selected]==3:
+			control_section(670,175,"Coin table",[
+				["Gold circle","Hold the moving blank"],
+				["Teal arc","Follow it to the end"],
+				["Keep holding","Sweep back to the next blank"],
+				["Empty gold ring","Hold here for the next blank"],
+				["1   /   Reduction","Slow the table"],
+				["Teal dot","Station finished until rewind"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],
 			["Tower pin","Right to lift, down to pick gears"],

@@ -1810,6 +1810,8 @@ func abort_drag():
 	north.freight_drag = false
 	north.fitting = false
 	north.chart.cancel()
+	# A release after losing focus still belongs to the workshop stroke.
+	if north.polish.down or north.primer.down: north.hand_down = true
 	north.polish.cancel()
 	north.primer.cancel()
 	north.assist.release()

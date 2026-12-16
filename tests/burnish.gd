@@ -31,6 +31,12 @@ func polish_table(i: int, hz: int):
 	await visit_workshop(i)
 	var table = map.sites[i].works
 	check_front(table,i)
+	if i==2:
+		key(KEY_F1)
+		assert(game.controls_open)
+		await capture("coin-controls")
+		key(KEY_ESCAPE)
+	await check_series(i,hz)
 	var j := pick_blank(table,hz)
 	assert(j>=0)
 	var p := blank(table,j)
@@ -127,6 +133,14 @@ func run():
 	s.couplings[4] = 1
 	game._process(3)
 	if film:
+		if "--series" in OS.get_cmdline_user_args():
+			map.selected = 2
+			map.frame(game,true)
+			settle()
+			await check_series(2,24)
+			print("PASS: Mint series")
+			quit()
+			return
 		await mint_film()
 		quit()
 		return
@@ -213,3 +227,84 @@ func mint_film():
 	print("Mint • ",N.finished(s,2)," stations in ",frame," frames")
 	assert(N.finished(s,2)>=4)
 	print("PASS: Mint strokes")
+
+# Hold through the entire table. Sweep back between strokes at a
+# bounded pointer speed and let the next blank come to the hand.
+func check_series(i: int,hz: int):
+	var saved = game.state
+	var s = saved.simulation_copy()
+	game.state = s
+	var polish = map.polish
+	var table = map.sites[i].works
+	var first := pick_blank(table,hz)
+	var p := blank(table,first)
+	click(p,true,false)
+	assert(polish.slot==first)
+	var waiting := false
+	var last := 0
+	var ticks := 0
+	while ticks<45*hz and last<table.stations:
+		ticks += 1
+		assert(polish.down and (polish.seeking or polish.slot>=0),str(i," ",last," ",ticks," ",polish.message))
+		if polish.slot>=0:
+			p = blank(table,polish.slot)
+		else:
+			var target: Vector2 = polish.entry(game)
+			var nearest := INF
+			for j in table.stations:
+				var q := blank(table,j)
+				if polish.hit(game,q)!=j: continue
+				if q.distance_to(p)<nearest:
+					nearest = q.distance_to(p)
+					target = q
+			p = p.move_toward(target,780./hz)
+			if not waiting and not is_finite(nearest) and p==target:
+				waiting = true
+				await capture(N.NAMES[i]+"-park")
+		move_to(p)
+		game._process(1./hz)
+		await sample(p)
+		var count := N.finished(s,i)
+		if count!=last:
+			assert(count==last+1 and polish.travel>=polish.STROKE)
+			last = count
+			if last==1:
+				await capture(N.NAMES[i]+"-sweep")
+				# A passing blank cannot attach to a motionless hand.
+				for k in hz:
+					game._process(1./hz)
+					assert(polish.slot<0 and N.finished(s,i)==1)
+					await sample(p)
+	print("series ",i," ",hz," Hz | ",last," stations | ",ticks," ticks")
+	assert(last==table.stations and not polish.seeking)
+	click(p,false,false)
+	if film:
+		for tick in hz:
+			game._process(1./hz)
+			await sample(p)
+		return
+	# Leave one station on the far side. Park without pressing a coin.
+	s.burnished[i] = (1<<table.stations)-2
+	for tick in 18*hz:
+		if polish.gap(game)>1.: break
+		game._process(1./hz)
+	p = polish.entry(game)
+	assert(polish.can_park(game,p))
+	click(p,true,false)
+	assert(polish.seeking and polish.slot<0)
+	game.abort_drag()
+	assert(not polish.down and not polish.seeking)
+	click(p,false,false)
+	click(p,true,false)
+	assert(polish.seeking and not game.flight.is_running())
+	await capture(N.NAMES[i]+"-wait")
+	for tick in 18*hz:
+		game._process(1./hz)
+		if polish.slot==0: break
+	assert(polish.slot==0 and polish.travel==0)
+	for tick in 2*hz: game._process(1./hz)
+	assert(polish.slot<0 and not polish.seeking and N.finished(s,i)==table.stations-1)
+	click(p,false,false)
+	game.state = saved
+	map.polish.reset()
+	map.sync(saved)

@@ -9,6 +9,10 @@ const GRIP := 25.
 
 var down := false
 var slot := -1
+# A parked hand may catch a blank, but earns nothing until it follows
+# that station for the full driven arc.
+var seeking := false
+var last_contact := Vector2.INF
 var origin := 0.
 var travel := 0.
 var message := ""
@@ -26,6 +30,8 @@ func reset():
 
 func cancel():
 	down = false
+	seeking = false
+	last_contact = Vector2.INF
 	slot = -1
 	travel = 0.
 
@@ -50,13 +56,44 @@ func hit(game, p: Vector2) -> int:
 		if ready(game.state,i,j,a) and point(game,table,a).distance_to(p)<=GRIP: return j
 	return -1
 
-func press(game, p: Vector2) -> bool:
-	slot = hit(game,p)
-	if slot<0: return false
-	down = true
+func entry(game) -> Vector2:
+	var i: int = game.north.selected
+	return point(game,game.north.sites[i].works,N.direction_at(i)*LIMIT)
+
+# Zero while there is a reachable blank. Otherwise measure along the
+# actual direction of the rotor, skipping stations already burnished.
+func gap(game) -> float:
+	var i: int = game.north.selected
+	var table = game.north.sites[i].works
+	var distance := INF
+	for j in table.stations:
+		if game.state.burnished.get(i,0)&(1<<j): continue
+		var a := angle(table,j)
+		if ready(game.state,i,j,a): return 0.
+		distance = minf(distance,fposmod(a*N.direction_at(i)-LIMIT,TAU))
+	return distance
+
+func can_park(game,p: Vector2) -> bool:
+	if not active(game) or not game.state.couplings[4] or p.distance_to(entry(game))>GRIP: return false
+	var distance := gap(game)
+	return distance>0 and is_finite(distance)
+
+func catch_blank(game,j: int):
+	slot = j
+	seeking = false
 	timer = 0
 	travel = 0
 	origin = game.north.sites[game.north.selected].works.rotor_angle
+
+func press(game, p: Vector2) -> bool:
+	var j := hit(game,p)
+	if j<0 and not can_park(game,p): return false
+	down = true
+	last_contact = Vector2.INF
+	if j>=0: catch_blank(game,j)
+	else:
+		timer = 0.
+		seeking = true
 	return true
 
 func tick(game, delta: float):
@@ -64,6 +101,17 @@ func tick(game, delta: float):
 	if not active(game):
 		timer = 0.
 		if down: cancel()
+		return
+	if seeking:
+		if not game.state.couplings[4]:
+			seeking = false
+			message = "Drive disconnected   •   Release and try again"
+			return
+		var hand: Vector2 = game.north.pointer
+		# Don't grab a passing coin under a stationary hand after success.
+		if last_contact==Vector2.INF or hand.distance_to(last_contact)>GRIP*1.6:
+			var j := hit(game,hand)
+			if j>=0: catch_blank(game,j)
 		return
 	if slot<0: return
 	var map = game.north
@@ -76,6 +124,8 @@ func tick(game, delta: float):
 	elif travel>=STROKE:
 		var s = game.state
 		s.burnished[i] = s.burnished.get(i,0)|(1<<slot)
+		last_contact = map.pointer
+		seeking = N.finished(s,i)<table.stations
 		message = "Burnished   •   +25% brass from this station until rewind"
 		game.play_sound(game.LIGHTER,-4.)
 		game.save()
@@ -119,24 +169,34 @@ func tip(game) -> String:
 	var i: int = game.north.selected
 	if N.finished(game.state,i)==N.PLAN[i][3]: return "Table complete   •   +25% table income until rewind"
 	if not game.state.couplings[4]: return "Connect the drive with 1 for Reduction"
-	if timer>0: return message
+	if (timer>0 and not seeking) or (down and slot<0 and not seeking): return message
 	if slot>=0: return "Follow the blank   •   %d%%"%int(100*travel/STROKE)
-	var table = game.north.sites[i].works
-	var distance := TAU
-	for j in table.stations:
-		if game.state.burnished.get(i,0)&(1<<j): continue
-		var a := angle(table,j)
-		if ready(game.state,i,j,a):
-			return "Hold and follow a gold circle   •   +25% brass per finished station"
-		distance = minf(distance,fposmod(a*N.direction_at(i)-LIMIT,TAU))
+	var distance := gap(game)
+	if distance==0:
+		if seeking and last_contact!=Vector2.INF: return "Burnished   •   Keep holding and sweep back to another gold circle"
+		if seeking: return "Move onto a gold circle and follow the blank"
+		return "Hold and follow a gold circle   •   +25% brass per finished station"
 	var speed := rpm(game.state,i)
 	if speed<=.01: return "Waiting for the table to turn"
-	return "Next blank in ~%.1f s   •   Follow the gold circle when it appears"%(distance*60/(TAU*speed))
+	var wait := maxf(.1,distance*60/(TAU*speed))
+	if seeking and game.north.pointer.distance_to(entry(game))<=GRIP:
+		return "Blank arriving in ~%.1f s   •   Follow it along the teal arc"%wait
+	var verb := "Sweep back to" if seeking else "Hold"
+	return "%s the gold ring   •   Next blank in ~%.1f s"%[verb,wait]
 
 func draw(h):
 	var game = h.game
 	var i: int = game.north.selected
 	var table = game.north.sites[i].works
+	if slot<0 and game.state.couplings[4] and (seeking or not down):
+		var distance := gap(game)
+		if distance>0 and is_finite(distance):
+			var start := entry(game)
+			var parked := seeking and start.distance_to(game.north.pointer)<=GRIP
+			h.draw_circle(start,24,h.INK,false,8,true)
+			h.draw_circle(start,24,h.MINT if parked else h.GOLD,false,3,true)
+			h.draw_arc(start,17,-PI/2,-PI/2+TAU-distance,48,h.MINT,3,true)
+			h.draw_circle(start,4,h.WHITE if parked else h.GOLD,true,-1,true)
 	for j in table.stations:
 		var a := angle(table,j)
 		if absf(a)>LIMIT+.12: continue

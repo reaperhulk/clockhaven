@@ -173,6 +173,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Choose a branch.** Drag from Dawn Gate toward Forge, then across to Mint without releasing. Which reward drew you first? Did switching ratios affect your choice? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
+**Work the Mint.** Burnish two blanks without letting go. Wait at the empty gold ring for the last blank. Can you tell when to start moving? Switch to Reduction and compare how easy it is to follow the arc.
+
 **Find a workshop.** After the first branch lights, find its press or coin table without zooming in. Predict the next upgrade’s benefit, finish one valve or station, then return to the map. Can you see what changed? Try switching ratios and check the forecast again.
 
 **Try the Mint tower.** Approach with Overdrive engaged and the governor off. Hold the pin, compare the two gears, then drop on the one you expect to stall. Did the result make sense? Can you start the lift without using the bottom controls?
