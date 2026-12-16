@@ -80,6 +80,8 @@ Each delivery unlocks a constellation at the **Crown**. After lighting all ten b
 
 Select a lit constellation at the Crown to preview the next era, or open the same preview at the Bell. Choose one guide and compare production and lift travel. Keep playing or press Esc to go back. Only Rewind starts a new era. All finished charts remain available on future rewinds. Unfinished traces clear with the sky. The active pattern appears beside Clockhaven and the Book shows its effect.
 
+In an era with a constellation guide, keep turning the handle after reaching 12 brass to wind the spring before fitting the Gearmill. Each extra 60° click stores half a turn of the input shaft. Space queues the same strokes. You can fit the gear at any time. The lift estimate assumes you fit it now and leave the gear ratio unchanged. Once the spring covers the lift, extra charge helps the mill run afterward.
+
 | Guide | Effect during the next era |
 | --- | --- |
 | Anvil | Adds 4 N·m at the motor once the Gearmill runs. Try Speed and Overdrive together on the Windmill with a level 3 mill. |

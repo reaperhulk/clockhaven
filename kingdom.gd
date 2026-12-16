@@ -1409,10 +1409,18 @@ func shift(fast: bool, pending_input := 0.0):
 	speed *= (FLYWHEEL + ROTOR*old*next)/(FLYWHEEL + ROTOR*next*next)
 	drive = fast
 
+# After a guided replay pays for the mill, the handle winds the spring
+# through the ratchet. The input shaft waits for the copper wheel.
+func priming_spring() -> bool:
+	return guide>=0 and starting() and brass>=cost(0)
+
+func can_charge() -> bool:
+	return reserve<=CAPACITY-2.0 and (not starting() or priming_spring())
+
 # Reserve room for each requested stroke, never an unlimited backlog.
 # Torque becomes available only when the handle reaches the detent.
 func wind_slots() -> int:
-	if starting(): return 0
+	if not can_charge(): return 0
 	return maxi(0,1+floori((CAPACITY-2.0-reserve)/winding_charge())-queued_winds)
 
 func queue_wind() -> bool:
@@ -1436,9 +1444,10 @@ func turn_crank(radians: float) -> int:
 	crank_slack -= lost
 	radians -= lost
 	var clicks := 0
-	while radians>0 and accepts_wind():
+	while radians>0 and (accepts_wind() or can_charge()):
+		var funding := starting() and not priming_spring()
 		var travel := minf(CLICK-stroke,radians)
-		if starting():
+		if funding:
 			input_angle += 2*travel
 			output_angle += 2*travel*ratio(drive)
 		stroke += travel
@@ -1446,11 +1455,11 @@ func turn_crank(radians: float) -> int:
 		if stroke<CLICK-0.00001: break
 		stroke = 0.0
 		clicks += 1
-		if starting():
+		if funding:
 			brass = minf(cost(0),brass+wind_value())
 		else:
 			reserve = minf(CAPACITY,reserve+winding_charge())
-			queued_winds = maxi(0,queued_winds-1) if accepts_wind() else 0
+			queued_winds = maxi(0,queued_winds-1) if can_charge() else 0
 	return clicks
 
 # Clockwise handle travel includes the free return to the pawl.
@@ -2070,7 +2079,7 @@ func _integrate(seconds: float, watch: int, estimate: StageQuote = null, held_to
 	var made := 0.0
 	var elapsed := 0.0
 	while queued_winds>0 and seconds>0:
-		if not accepts_wind() or starting():
+		if not can_charge():
 			queued_winds = 0
 			break
 		var travel := next_click_travel()

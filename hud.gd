@@ -570,6 +570,39 @@ func map_connection(id: int, slot: int):
 		draw_dashed_line(game.start,end,tint,2,6,true,true)
 		ring(end,7,tint)
 
+var prime_key := []
+var prime_time := 0.
+var prime_covered := false
+
+func first_lift_seconds(s) -> float:
+	# A paid click is stored even while the unmounted shaft is stationary.
+	# Only completed clicks and queued taps affect the lift after fitting.
+	var key := [s.suns,s.guide,s.reserve,s.drive,s.queued_winds,s.next_click_travel() if s.queued_winds else 0.]
+	if key!=prime_key:
+		var trial = s.simulation_copy()
+		if not trial.buy(0): return INF
+		prime_key = key
+		prime_covered = s.reserve*s.CHARGE_ANGLE*s.ratio(s.drive)*s.local_ratio(0)>=trial.jobs[0].angle
+		prime_time = trial.workshop_elapsed(0).y
+	return prime_time
+
+func spring_stars(s, clicks: int):
+	var sky = game.north.chart
+	var tint: Color = sky.TINT[s.guide]
+	var handle = game.island.handle
+	var angle: float = s.crank+s.crank_slack-s.stroke-clicks*s.CLICK
+	# Project the six detents onto the wheel. Keep the knob and its
+	# destination clear on edge-on views and at distant zoom levels.
+	var knob: Vector2 = game.screen_point(handle.to_global(game.island.GRIP))
+	if game.zoom>13 or game.view_sine<.48: return
+	for j in 6:
+		var ray := Vector3(1.06,.25,0).rotated(Vector3.UP,-angle-(j+1)*s.CLICK)
+		var p: Vector2 = game.screen_point(handle.global_position+ray)
+		if knob.distance_to(p)<21 or not Rect2(15,120,1250,563).has_point(p): continue
+		draw_circle(p,9,INK,true,-1,true)
+		if j<clicks: sky.sparkle(self,p,8,tint)
+		else: draw_circle(p,5,tint,false,1.5,true)
+
 func crank_guide(s):
 	var handle = game.island.handle
 	var grip: Vector3 = game.island.GRIP
@@ -585,7 +618,7 @@ func crank_guide(s):
 	if radius<24: return
 	var contact: float = angle+slack
 	var stop: float = angle+s.next_click_travel()
-	if s.starting():
+	if s.starting() and not s.priming_spring():
 		var paid: float = game.island.starter_credit(s)
 		stop = contact+s.CLICK*(game.island.starter_clicks(s)+1-paid)
 	var path := PackedVector2Array()
@@ -2229,6 +2262,7 @@ func world():
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
 	var starter: bool = s.starting() or game.island.taps_pending()
+	var priming: bool = s.priming_spring() and not game.island.taps_pending()
 	if starter:
 		var winds := ceili(s.cost(0)/s.starter_value())
 		var credit: float = game.island.starter_credit(s)
@@ -2252,12 +2286,13 @@ func world():
 	if game.island.taps_pending(): winding_text = "Winding…"
 	if s.queued_winds>0: winding_text = "Winding…"
 	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
-	label(691,55,winding_text,16,GOLD)
-	if not starter:
+	if priming and s.reserve==0 and not s.queued_winds: winding_text = "Wind spring"
+	if not starter or priming:
 		if s.reserve>0: label(763,55,"+%d%% torque" % roundi((s.spring_multiplier()-1)*100),14,MINT)
 		draw_rect(Rect2(691,61,137,3),EDGE)
 		draw_rect(Rect2(691,61,137*game.island.spring.charge,3),GOLD)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
+	label(691,55,winding_text,16,GOLD)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
 	if not starter: gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
@@ -2338,7 +2373,7 @@ func world():
 			if game.offer_driver():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,game.pickup_radius()-1,MINT)
-				first_fit_guide()
+				if not priming or not game.winding: first_fit_guide()
 				if s.starting():
 					var path := placement_outline(0)
 					draw_polyline(path,INK,5,true)
@@ -2386,6 +2421,18 @@ func world():
 	elif s.starting() and not s.accepts_wind() and game.island.crank_angle==s.crank:
 		goal = "Fit the Gearmill"
 		help = "Drag the spare copper gear into the toothed socket"
+		if priming and not game.placing and not game.inspecting:
+			var sky = game.north.chart
+			var seconds := first_lift_seconds(s)
+			if s.can_charge():
+				help = "Drag copper to fit or keep winding for a faster lift"
+				if prime_covered: help = "Lift covered   •   Fit copper or wind ahead for the mill"
+				if game.winding or game.on_knob(mouse): crank_guide(s)
+			else: help = "Spring full   •   Drag copper to the gold socket"
+			var clicks := roundi(s.reserve/s.winding_charge())
+			if game.winding or game.on_knob(mouse): spring_stars(s,clicks)
+			goal = "Gearmill lift  %.2f s   •   Spring  %d / 6"%[seconds,clicks]
+			help_tint = sky.TINT[s.guide]
 	if live>=0:
 		var id: int = live
 		var rpm: float = s.lift_rpm(id)

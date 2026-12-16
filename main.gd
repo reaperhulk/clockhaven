@@ -2633,7 +2633,8 @@ func drag_crank(p: Vector2):
 		wind_feedback(island.starter_clicks(state)-prior,true)
 		if not island.taps_pending(): island.tap_target = -INF
 		if travel<=0: return
-	wind_feedback(state.turn_crank(travel),state.starting())
+	var funding := state.starting() and not state.priming_spring()
+	wind_feedback(state.turn_crank(travel),funding)
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
@@ -2641,13 +2642,15 @@ func drag_crank(p: Vector2):
 # Seat only the last fraction of a forward stroke on the marked stop.
 const CLICK_DOT := 3.5
 func seat_starter(p: Vector2):
-	if not holding_knob or winding_hub or not state.starting() or not state.accepts_wind(): return
+	if not holding_knob or winding_hub or not state.starting(): return
+	if not state.accepts_wind() and not state.can_charge(): return
 	if island.taps_pending() or state.crank_slack>0: return
 	var travel: float = state.next_click_travel()
 	if travel>deg_to_rad(2.0): return
 	var target: Vector3 = island.handle.global_position+island.GRIP.rotated(Vector3.UP,-(state.crank+travel))
 	if p.distance_to(screen_point(target))>CLICK_DOT: return
-	wind_feedback(state.turn_crank(travel),true)
+	var funding := not state.priming_spring()
+	wind_feedback(state.turn_crank(travel),funding)
 	island.crank_angle = state.crank
 
 func pivot_area(point: Vector2) -> bool:
@@ -3231,7 +3234,7 @@ func act(action, hand_fitted := false):
 			return
 		"wind":
 			if playtest and started_at < 0: started_at = Time.get_ticks_msec()
-			if not state.starting():
+			if not state.starting() or state.priming_spring():
 				state.queue_wind()
 				return
 			var slack: float = state.crank_slack

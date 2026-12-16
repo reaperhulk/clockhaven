@@ -88,6 +88,85 @@ func choose(id: String):
 	click(p,true,false)
 	click(p,false,false)
 
+func lift_seconds(s) -> float:
+	var trial = s.simulation_copy()
+	assert(trial.buy(0))
+	for frame in 6000:
+		trial.advance(1./240.)
+		if trial.levels[0]: return (frame+1)/240.
+	return INF
+
+func check_spring(s):
+	var base = State.new()
+	assert(base.turn_crank(3*TAU)==6 and base.reserve==0 and not base.can_charge())
+	for guide in 4:
+		var trial = s.simulation_copy()
+		trial.guide = guide
+		var clicks := ceili(trial.cost(0)/trial.starter_value())
+		assert(trial.turn_crank(trial.CLICK*(clicks+.5))==clicks)
+		assert(trial.priming_spring() and trial.reserve==0)
+		var saved = trial.simulation_copy()
+		assert(saved.queue_wind())
+		saved.advance_offline(.2)
+		assert(saved.reserve==2. and saved.queued_winds==0 and saved.input_angle==trial.input_angle)
+		var before := lift_seconds(trial)
+		assert(absf(before-game.hud.first_lift_seconds(trial))<.005)
+		assert(not game.hud.prime_covered)
+		var stepped = trial.simulation_copy()
+		for j in 6:
+			stepped.turn_crank(stepped.next_click_travel())
+			var eta := float(game.hud.first_lift_seconds(stepped))
+			assert(absf(eta-lift_seconds(stepped))<.005)
+			if guide==3: assert(game.hud.prime_covered==(j>=2))
+		var angle: float = trial.input_angle
+		var output_angle: float = trial.output_angle
+		trial.turn_crank(-.12)
+		trial.turn_crank(.12)
+		assert(is_equal_approx(trial.stroke,trial.CLICK*.5))
+		assert(trial.turn_crank(2*TAU)==6 and trial.reserve==trial.CAPACITY)
+		trial.advance(10)
+		assert(trial.speed==0 and trial.input_angle==angle and trial.output_angle==output_angle)
+		assert(trial.brass==trial.cost(0) and not trial.queue_wind())
+		var after := lift_seconds(trial)
+		print("Starter guide ",guide," | ",before," s uncharged | ",after," s charged")
+		assert(after<before and absf(after-game.hud.first_lift_seconds(trial))<.005)
+		assert(game.hud.prime_covered)
+
+	var city = game.island
+	var clicks := ceili(s.cost(0)/s.starter_value())
+	var start: float = s.crank
+	var point: Vector2 = game.screen_point(city.handle.to_global(city.GRIP))
+	click(point,true,false)
+	assert(game.winding)
+	for j in range(1,(clicks+3)*8+1):
+		var a: float = start+j*s.CLICK/8.
+		point = game.screen_point(city.handle.global_position+city.GRIP.rotated(Vector3.UP,-a))
+		var motion := InputEventMouseMotion.new()
+		motion.position = point
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		game._input(motion)
+		game._process(1./60.)
+		if j==8*clicks: await capture("priming")
+		if j==8*clicks+21: await capture("winding")
+	click(point,false,false)
+	assert(s.reserve==6. and s.brass==s.cost(0))
+	await capture("half")
+	if OS.get_environment("CHART_TEST_SAVES"):
+		assert(s.save_game()==OK)
+		var restored := State.new()
+		restored.restore(0)
+		assert(restored.priming_spring() and restored.reserve==6. and is_equal_approx(restored.crank,s.crank))
+	for j in 8: key(KEY_SPACE)
+	assert(s.queued_winds==3)
+	game._process(.6)
+	assert(s.reserve==12. and s.queued_winds==0)
+	await capture("charged")
+	pull(game.screen_point(game.bench_source()),game.screen_point(game.mount_point(0)))
+	assert(s.jobs.has(0))
+	game._process(.3)
+	assert(s.speed>0 and s.reserve<12.)
+	await capture("assisted")
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -142,5 +221,8 @@ func run():
 	await capture("next")
 	game.act("ledger")
 	await capture("book")
+	game.act("ledger")
+	settle()
+	await check_spring(s)
 	print("PASS: constellation guides and 15 replay routes")
 	quit()

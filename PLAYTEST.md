@@ -173,6 +173,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Choose a guide.** Once all ten beacons are lit, find the chart that grants extra lifting tackle. Can you tell which cable to visit and when you will be charged? Bring back a second chart and try tracing the Key first. Select a lit constellation. Can you tell what you will keep and what will reset? Choose Keep playing, finish another chart, then compare the two guides. Which would you choose for the next era, and why?
 
+**Wind into the next era.** After choosing a guide, turn past 12 brass without releasing. Does the change from earning brass to winding feel continuous? Can you tell when another click will stop shortening the lift? Fit the gear and compare the lift with the estimate.
+
 **Choose a branch.** Drag from Dawn Gate toward Forge, then across to Mint without releasing. Which reward drew you first? Did switching ratios affect your choice? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
 **Time a double stroke.** At the Forge, drag the gold crank pin onto one valve. When its ring turns teal, follow the arrow to the other valve and release. How could you tell that both valves were ready? Try a late release at the Quarry. Did the feedback help you adjust your timing?
