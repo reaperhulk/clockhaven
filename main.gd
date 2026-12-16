@@ -279,8 +279,8 @@ var holding_knob := false
 var crank_offset := Vector2.ZERO
 var crank_dot := Vector2.ZERO
 var placing := false
-var starter_shift := false
-var starter_passed := false
+var fit_shift := false
+var fit_passed := false
 var hidden_drive := MeshInstance3D.new()
 var hidden_nut := MeshInstance3D.new()
 var rest_point := Vector2.ZERO
@@ -1851,8 +1851,8 @@ func abort_drag():
 	connected_drag = 0
 	if placing: island.preview_roof(0,0)
 	placing = false
-	starter_shift = false
-	starter_passed = false
+	fit_shift = false
+	fit_passed = false
 	rest_time = 0.0
 	rest_site = -1
 	rest_roof = -1
@@ -1866,13 +1866,32 @@ func abort_drag():
 	crank_offset = Vector2.ZERO
 	dragging = false
 
-func starter_hub() -> Vector2:
+func fit_hub() -> Vector2:
 	return screen_point(island.pairs[int(state.drive)][1].global_position+Vector3.UP*.245)
 
-func starter_shift_radius() -> float:
-	if not placing or not state.starting(): return 0.
-	var hub := starter_hub()
+func first_roof_fit() -> bool:
+	return placing and state.levels[0]==1 and state.levels[1]==0 and state.jobs.is_empty() and state.planned_job()<0 and state.available(0)
+
+func fit_shift_radius() -> float:
+	if not placing or not (state.starting() or first_roof_fit()): return 0.
+	var hub := fit_hub()
 	if not Rect2(40,145,1200,510).has_point(hub): return 0.
+	if not state.starting():
+		# A straight throw stays inside the convex hull of the grip and
+		# both drop discs. Separate the hub from all three by one line.
+		var roof := screen_point(mount_point(0))
+		var wall := screen_point(state.PLOTS[0]+Vector3.UP*1.1)
+		var direction := start.direction_to(roof.lerp(wall,.5))
+		var normal := direction.orthogonal()
+		if normal.dot(hub-start)<0: normal = -normal
+		var space := 0.
+		for slope in [0.,.25,.5,1.,2.]:
+			var n := (normal-direction*float(slope)).normalized()
+			space = maxf(space,minf(n.dot(hub-start),minf(
+				n.dot(hub-roof)-maxf(bearing_radius(),placement_axes(0).x+1.),
+				n.dot(hub-wall)-bearing_radius())))
+		var reach := minf(230./zoom,minf(space-6.,hub.distance_to(start)-pickup_radius()))
+		return reach if reach>=14. else 0.
 	# Protect every straight throw, even to the edge of the socket.
 	# The tangent to its bounding circle cuts off the optional detour.
 	var axis := screen_point(island.START_SOCKET)-start
@@ -1886,9 +1905,9 @@ func starter_shift_radius() -> float:
 	if hub.distance_to(screen_point(island.START_SOCKET))<starter_radius()+radius: return 0.
 	return radius
 
-func plan_starter_shift():
-	starter_passed = true
-	starter_shift = not starter_shift
+func plan_fit_shift():
+	fit_passed = true
+	fit_shift = not fit_shift
 	play_sound(SEAT)
 
 # Lift the bore clear before sliding, then center it over the
@@ -1930,9 +1949,9 @@ func carry_starter(p: Vector2):
 	# Over the selector, keep the lifted bore under the pointer. Blend
 	# only after the spare has cleared both attachment posts.
 	if placing and lift>=1.:
-		var reach := starter_shift_radius()
+		var reach := fit_shift_radius()
 		if reach>0:
-			var blend := 1.-smoothstep(0.,2.*reach,p.distance_to(starter_hub()))
+			var blend := 1.-smoothstep(0.,2.*reach,p.distance_to(fit_hub()))
 			projected = projected.lerp(p,blend*smoothstep(.55,1.64,minf(away,approach)))
 	var ray := camera.project_ray_origin(projected)
 	var direction := camera.project_ray_normal(projected)
@@ -1943,12 +1962,12 @@ func carry_starter(p: Vector2):
 	island.loose.position = plane+Vector3.UP*(height*(1-follow))
 
 func update_drag(p: Vector2):
-	if placing and not starter_passed and state.starting() and p!=pointer:
-		var radius := starter_shift_radius()
+	if placing and not fit_passed and p!=pointer:
+		var radius := fit_shift_radius()
 		if radius>0:
-			var hub := starter_hub()
+			var hub := fit_hub()
 			if Geometry2D.get_closest_point_to_segment(hub,pointer,p).distance_to(hub)<=radius:
-				plan_starter_shift()
+				plan_fit_shift()
 	pointer = p
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
@@ -3476,7 +3495,7 @@ func _input(event):
 				if region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X:
-				if placing and state.starting(): plan_starter_shift()
+				if placing and (state.starting() or first_roof_fit()): plan_fit_shift()
 				else: act("shift")
 			KEY_ESCAPE: act("home")
 			KEY_T: act("tour")
@@ -3668,6 +3687,7 @@ func _input(event):
 							return
 					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
 						placing = true
+						if first_roof_fit(): hud.timer = 0
 						if state.starting():
 							hud.timer = 0
 							island.spare.hide()
@@ -3719,8 +3739,8 @@ func _input(event):
 					else: hud.notify("Drag the glowing hub to a gear pair")
 					return
 				if placing:
-					if state.starting(): update_drag(event.position)
-					var shift_on_fit := starter_shift
+					if state.starting() or first_roof_fit(): update_drag(event.position)
+					var shift_on_fit := fit_shift
 					abort_drag()
 					# A building may project across the pickup in a side view.
 					# A tap on the drive alone should never spend brass.
