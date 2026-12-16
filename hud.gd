@@ -3018,9 +3018,9 @@ func controls_menu():
 				["Gold parcel","Click to inspect the cable"],
 				["Load → Deliver","Drag to book the next cart"],
 				["Drop elsewhere","Cancel before paying"],
-				["Teal arc","Distance traveled"],
-				["Visit","Inspect the supplied lift"],
-				["Slide pin left","Fit the delivered weight"]])
+				["X then 2","Speed and Overdrive for returns"],
+				["Return → Home","At 26 rpm recover half the fare"],
+				["Click terminal","Visit the supplied lift"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],
@@ -3048,8 +3048,8 @@ func controls_menu():
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
 		if game.north.following:
-			label(147,673,"One shipment per cable per era. Each adds 0.2 to your production multiplier at rewind.",17,WHITE,false,986)
-			label(147,698,"Leave the cable to keep building. A stalled drive also stops the cart.",16,MINT,false,986)
+			label(147,673,"Each cable pays +0.2× on rewind for delivery and another +0.1× for bringing the empty carrier home.",17,WHITE,false,986)
+			label(147,698,"Reach 26 rpm to release the return latch. You can shift down once the cart is booked.",16,MINT,false,986)
 			return
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)
@@ -3207,7 +3207,7 @@ func rewind_chart(s):
 		"Wind often to raise the spring’s torque boost from 14% to 40% while charged.",
 		"Shorten workshop and district lifts for one era. Northreach uses its own tackle."
 	][next_star]
-	if s.freight.size()>s.deliveries(): note = "Rewinding cancels unfinished shipments."
+	if s.pending_trips()>0: note = "Rewinding cancels unfinished cable trips."
 	elif sky.active(s)>=0: note = "Unfinished constellations clear on rewind. Return to the Crown to finish tracing."
 	label(128,548,note,16,GOLD,false,1024)
 	panel(401,581,222,54,PANEL,EDGE,12,"no")
@@ -3318,7 +3318,7 @@ func _draw():
 			var reward := "No reset is needed to open Northreach."
 			if s.complete(5):
 				reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
-			if s.freight.size()>s.deliveries(): reward = "Rewinding now cancels %d unfinished shipments."%(s.freight.size()-s.deliveries())
+			if s.pending_trips()>0: reward = "Rewinding now cancels %d unfinished cable trips."%s.pending_trips()
 			label(370,384,reward,15,GOLD,false,540)
 			label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain())],19,MINT,false,540)
 			panel(415,448,210,54,PANEL,EDGE,12,"no")

@@ -19,6 +19,9 @@ const STAGES = ["Link","Tower","Beacon"]
 const WORK = [18.0,24.0,22.0]
 const COST = [22000,35000,44000]
 
+static func rebate(i: int) -> int:
+	return 7500 if i<7 else 12500
+
 static func center(i: int) -> Vector3:
 	var pos := SOURCE
 	while i>=0:

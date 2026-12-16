@@ -125,26 +125,42 @@ func sample(d: float) -> Vector3:
 const CARGO = {3:"Castings",4:"Coin dies",7:"Firebrick",8:"Bullion"}
 
 func fare() -> int:
-	return 15000 if town<7 else 25000
+	return 2*N.rebate(town)
 
 func distance_at(j: int) -> float:
 	return fposmod((cable_phase-angle)*R+length*j/loads.size(),length)
 
 # Reserve the next cart to round the near pulley. Opposite branches
 # approach from opposite sides. The far bend is exactly half a loop away.
-func dispatch(s) -> bool:
-	if s.north[town]!=3 or s.freight.has(town) or s.brass<fare(): return false
+func reserve_cart(s, returning: bool) -> Dictionary:
+	var station := length-PI*R*.5 if not returning else span+PI*R*.5
 	var travel := length
 	var cart := -1
 	var direction := N.direction_at(town)
 	for j in loads.size():
-		var gap := fposmod(direction*(length-PI*R*.5-distance_at(j)),length)
+		var gap := fposmod(direction*(station-distance_at(j)),length)
 		if gap<travel:
 			travel = gap
 			cart = j
 	var departure: float = s.shafts[4]+travel/R
-	s.freight[town] = {"cart":cart,"departure":departure,"arrival":departure+length/(2*R)}
+	return {"cart":cart,"departure":departure,"arrival":departure+length/(2*R)}
+
+func dispatch(s) -> bool:
+	if s.north[town]!=3 or s.freight.has(town) or s.brass<fare(): return false
+	s.freight[town] = reserve_cart(s,false)
 	s.brass -= fare()
+	return true
+
+# The centrifugal latch opens at the far station. Once hooked, the
+# empty cart can coast back at any speed, even after a downshift.
+const RETURN_RPM := 26
+
+func rpm(s) -> float:
+	return s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
+
+func recall(s) -> bool:
+	if not s.delivered(town) or s.freight[town].has("back") or rpm(s)<RETURN_RPM: return false
+	s.freight[town].back = reserve_cart(s,true)
 	return true
 
 # The cart deck is 0.27 above the cable. Keep the stack folded while it

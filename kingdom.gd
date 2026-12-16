@@ -11,6 +11,7 @@ var rewinds := 0
 var chimes := [0,0,0,0,0,0]
 var banked_tunes := 0
 var banked_freight := 0
+var banked_returns := 0
 const Chart = preload("res://polar_chart.gd")
 # Store learned patterns separately from this era's pin crossings.
 var learned_charts := 0
@@ -860,17 +861,32 @@ func freight_progress(i: int) -> float:
 	var trip: Dictionary = freight[i]
 	return clampf((shafts[4]-trip.departure)/(trip.arrival-trip.departure),-1.,1.)
 
+func returning(i: int) -> bool:
+	return freight.has(i) and freight[i].has("back") and not freight[i].back.get("paid",false)
+
 func deliveries() -> int:
 	var total := 0
 	for i in freight:
 		if delivered(i): total += 1
 	return total
 
+func pending_trips() -> int:
+	var total := freight.size()-deliveries()
+	for i in freight:
+		if returning(i): total += 1
+	return total
+
+func completed_returns() -> int:
+	var total := 0
+	for i in freight:
+		if freight[i].has("back") and freight[i].back.get("paid",false): total += 1
+	return total
+
 func permanent() -> float:
-	return 1.0 + rewinds*0.5 + suns*1.5 + banked_tunes*0.1 + banked_freight*0.2
+	return 1.0 + rewinds*0.5 + suns*1.5 + banked_tunes*0.1 + banked_freight*0.2 + banked_returns*0.1
 
 func rewind_gain() -> float:
-	return (2.0 if complete(5) else 0.5)+chimes.count(4)*0.1+deliveries()*0.2
+	return (2.0 if complete(5) else 0.5)+chimes.count(4)*0.1+deliveries()*0.2+completed_returns()*0.1
 
 func region_open(region: int) -> bool:
 	match region:
@@ -2008,6 +2024,11 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var limit := INF
 		if watch==WATCH_FREIGHT:
 			limit = (estimate.shaft_target-shafts[4])/gearing(couplings[4])
+		# A fare rebate can fund the next planned lift mid-frame.
+		if couplings[4]:
+			for town in freight:
+				if returning(town):
+					limit = minf(limit,maxf(0,freight[town].back.arrival-shafts[4])/gearing(couplings[4]))
 		for id in jobs:
 			var g := local_ratio(id)
 			if g>0: limit = minf(limit,(jobs[id].left-jobs[id].get("handoff",0.0))/g)
@@ -2047,6 +2068,12 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var path: Train = trains[int(drive)][couplings[i]]
 				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
+		for town in freight:
+			if returning(town) and shafts[4]>=freight[town].back.arrival-1e-8:
+				freight[town].back.paid = true
+				var rebate := North.rebate(town)
+				brass += rebate
+				made += rebate
 		if push:
 			hand_arc = maxf(0,hand_arc-angle*gearing(couplings[4]))
 			hand_work += extra*angle
@@ -2137,6 +2164,7 @@ func rewind(choice := -1) -> void:
 		rewinds += 1
 		banked_tunes += chimes.count(4)
 		banked_freight += deliveries()
+		banked_returns += completed_returns()
 		freight.clear()
 		chimes.fill(0)
 		if complete(5): suns += 1
@@ -2171,7 +2199,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","payment_shift","chimes","banked_tunes","governor","primed","burnished","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2211,6 +2239,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	chimes.fill(0)
 	banked_tunes = 0
 	banked_freight = 0
+	banked_returns = 0
 	freight.clear()
 	payment_shift = false
 	for key in SAVE_KEYS:

@@ -1152,6 +1152,10 @@ func draw_terminal(h, town: int):
 	var color: Color = h.MINT if booked else h.GOLD
 	h.draw_circle(p,18,h.INK,true,-1,true)
 	if s.delivered(town):
+		if s.returning(town):
+			var back: Dictionary = s.freight[town].back
+			var progress := clampf((s.shafts[4]-back.departure)/(back.arrival-back.departure),0,1)
+			h.draw_arc(p,20,-PI/2,-PI/2-TAU*maxf(.02,progress),48,h.GOLD,3,true)
 		h.ring(p,15,color)
 		h.draw_polyline(PackedVector2Array([p+Vector2(-7,0),p+Vector2(-2,5),p+Vector2(8,-6)]),color,3,true)
 		return
@@ -1169,12 +1173,17 @@ func draw_terminal(h, town: int):
 func receipt(game, shaft: float):
 	var s = game.state
 	var arrivals := PackedStringArray()
+	var refund := 0
 	for town in s.freight:
+		if s.freight[town].has("back"):
+			var trip: Dictionary = s.freight[town].back
+			if shaft<trip.arrival-1e-8 and trip.get("paid",false): refund += N.rebate(town)
 		if shaft<s.freight[town].arrival and s.delivered(town):
 			var target: int = N.SUPPLIES[town]
 			arrivals.append(N.NAMES[target]+" weight" if N.needs_weight(s,target) else N.NAMES[town])
-	if arrivals.is_empty(): return
+	if arrivals.is_empty() and not refund: return
 	var text := "Delivered   •   "+", ".join(arrivals)+"   •   %d / 4"%s.deliveries()
+	if refund: text = "Carrier home   •   +%d brass"%refund
 	if not browsing:
 		game.hud.notify(text)
 	elif not following and hint_age<=0:
@@ -1260,13 +1269,30 @@ func freight_overlay(h, i: int) -> String:
 	var supply := N.needs_weight(s,target)
 	var part: String = N.NAMES[target]+(" tower weight" if target%2 else " lens weight")
 	if s.delivered(i):
-		if supply and N.ready(s,target):
-			freight_mark(h,dock,"Visit "+N.NAMES[target],h.MINT)
-			return "%s delivered   •   Click Visit to inspect the lift"%part
-		freight_mark(h,dock,"Delivered",h.MINT)
-		if supply: return "Delivered   •   %s ready   •   Slide left there to fit"%part
-		var reward := "Star chart at the Crown" if s.north[9]==3 else "Star chart when the Crown lights"
-		return "%s delivered   •   %s   •   +0.2× on rewind"%[cargo,reward]
+		var visit := supply and N.ready(s,target)
+		var bonus := "%d brass"%N.rebate(i)
+		if s.returning(i):
+			var back: Dictionary = s.freight[i].back
+			var pos: Vector2 = game.screen_point(line.loads[back.cart].global_position+UP*.27)
+			freight_mark(h,pos,"Empty",h.MINT,16.)
+			h.ring(base,29,h.MINT)
+			if visit and absf(pos.x-dock.x)>125: freight_mark(h,dock,"Visit "+N.NAMES[target],h.MINT)
+			var fraction: float = (s.shafts[4]-back.departure)/(back.arrival-back.departure)
+			var status := "Waiting for cart" if fraction<0 else "%d%% home"%floori(100*fraction)
+			return "%s   •   +%s on arrival   •   +0.1× on rewind"%[status,bonus]
+		if not s.freight[i].has("back"):
+			var ready := line.rpm(s)>=Tram.RETURN_RPM
+			var color: Color = h.MINT if ready else h.GOLD
+			freight_mark(h,dock,"Return",color)
+			freight_mark(h,base,"Home",color)
+			if freight_drag and pointer.distance_to(dock)>10: arrow(h,dock,pointer)
+			if ready: return "Drag Return to Home   •   "+bonus+"   •   +0.1× on rewind"
+			var keys := "Space to boost" if s.drive else "X for Speed"
+			if s.couplings[4]!=2: keys = "2 for Overdrive" if s.drive else "X for Speed, then 2 for Overdrive"
+			if s.north_site>=0: keys = "Finish the lift to unload the cable"
+			return keys+"   •   Drag Return to Home for "+bonus
+		freight_mark(h,dock,"Visit "+N.NAMES[target] if visit else "Delivered",h.MINT)
+		return "Recovered "+bonus+"   •   +0.3× on rewind"+("   •   Click Visit for the lift" if visit else "")
 	if s.freight.has(i):
 		var load_data: Dictionary = s.freight[i]
 		var height := .27
@@ -1346,9 +1372,11 @@ func input(game, event):
 		if polish.press(game,start): return
 		if chart.press(game,start): return
 		if assist.press(game,start): return
-		if following and detail and s.north[selected]==3 and not s.freight.has(selected) and freight_hit(game,selected,false,start):
-			freight_drag = true
-			return
+		if following and detail and s.north[selected]==3:
+			var back: bool = s.delivered(selected) and not s.freight[selected].has("back")
+			if (back or not s.freight.has(selected)) and freight_hit(game,selected,back,start):
+				freight_drag = true
+				return
 		if s.north_site>=0: return
 		if gate_source(s) and tag_at(game,start)==0:
 			held = 1
@@ -1383,11 +1411,15 @@ func input(game, event):
 			return
 		if freight_drag:
 			freight_drag = false
-			if freight_hit(game,selected,true,pointer):
-				if sites[selected].tram.dispatch(s):
+			var back: bool = s.delivered(selected)
+			if freight_hit(game,selected,not back,pointer):
+				var line: Tram = sites[selected].tram
+				var sent := line.recall(s) if back else line.dispatch(s)
+				if sent:
 					game.play_sound(game.SEAT)
 					game.save()
-			return
+				return
+			if not back or start.distance_to(pointer)>=9: return
 		if assist.held:
 			assist.release()
 			return
@@ -1675,12 +1707,16 @@ func overlay(h):
 					if rate>0:
 						help = "%.1f carriers/min   •   %.1f s per loop"%[rate,60*line.loads.size()/rate]
 					help += "   •   Click for freight"
-					if s.delivered(i): help = Tram.CARGO[i]+" delivered   •   +0.2× on rewind"
-					elif s.freight.has(i): help = Tram.CARGO[i]+"   •   Click to follow the carrier"
+					if s.freight.has(i): help = Tram.CARGO[i]+"   •   Click to follow the carrier"
 					var destination: int = N.SUPPLIES[i]
 					if N.needs_weight(s,destination):
 						var status := "Delivered" if s.delivered(i) else ("In transit" if s.freight.has(i) else "Click to ship")
 						help = "%s weight   •   %s"%[N.NAMES[destination],status]
+					if s.delivered(i):
+						var bonus := "Click to return the cart for +0.1×"
+						if s.returning(i): bonus = "Empty cart returning"
+						elif s.freight[i].has("back"): bonus = "Cart home   •   +0.3× on rewind"
+						help = Tram.CARGO[i]+" delivered   •   "+bonus
 	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
 		goal = route_names()
 		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
@@ -1742,6 +1778,12 @@ func overlay(h):
 		goal = "%s   •   %.1f carriers/min"%[N.NAMES[selected],rate]
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
 		help = freight_overlay(h,selected)
+		if s.delivered(selected) and not s.freight[selected].has("back"):
+			var latch := "Return unlocked" if rpm>=Tram.RETURN_RPM else "Return at %d rpm"%Tram.RETURN_RPM
+			goal = "%s delivered   •   %.1f rpm   •   %s"%[N.NAMES[selected],floorf(rpm*10)/10,latch]
+			if recovery==N.Shift.NONE and live<0 and rpm<Tram.RETURN_RPM:
+				recommend_main = not s.drive
+				if s.couplings[4]!=2: recommend_slot = 2
 	elif overview:
 		if s.north[9]==3:
 			chart.gallery(h,false)
