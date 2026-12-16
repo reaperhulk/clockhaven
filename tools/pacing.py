@@ -39,7 +39,7 @@ with (folder / "pacing.csv").open() as stream:
             assert 0 <= tool < wait and travel > 0
         second = float(second)
         if second != -1:
-            assert job in {"Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Lift towers", "Power coupling", "Celestial rings", "Eternal sun"}
+            assert job in {"Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Lift towers", "Tidal wheel", "Power coupling", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < second < wait
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -163,14 +163,15 @@ for job in tracked:
         assert len(strokes) == 4 and strokes[2][1] <= stage[2] < strokes[3][0], strokes
         assert stage[17] <= 6.5, stage
     elif job == "Lift towers":
-        check_gaps(job, 10.5)
+        check_gaps(job, 10)
         assert early == sum(row[13] >= 0 for row in samples)
         for key, stages in runs.items():
             if not key.startswith("Direct|Hand only|"):
                 continue
             stage = next(row for row in stages if row[0] == job)
             strokes = [(a, b) for a, b, kind in stage[15] if kind == "hand"]
-            assert len(strokes) == 4 and strokes[2][1] <= stage[2], (key, strokes)
+            assert len(strokes) == 5 and strokes[2][1] <= stage[2] <= strokes[3][0], (key, strokes)
+            assert strokes[4][0] - strokes[3][1] <= 4.5, (key, strokes)
             assert max(strokes[i][0] - strokes[i-1][1] for i in (2, 3)) <= 6, (key, strokes)
     elif job == "Observatory":
         check_gaps(job, 9)
@@ -197,7 +198,15 @@ for job in tracked:
         row = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
         strokes = [(a, b) for a, b, kind in row[15] if kind == "hand" and b <= row[2]]
         assert len(strokes) == 4 and row[17] <= 7, strokes
-    elif job in quay or job == "Tidal wheel":
+    elif job == "Tidal wheel":
+        check_gaps(job, 9)
+        for key, stages in runs.items():
+            if not key.startswith("Direct|Hand only|"):
+                continue
+            stage = next(row for row in stages if row[0] == job)
+            strokes = [(a, b) for a, b, kind in stage[15] if kind == "hand" and b <= stage[2]]
+            assert len(strokes) == 3 and strokes[2][0] == stage[13], (key, strokes)
+    elif job in quay:
         assert max(row[6] for row in samples) <= 10
     elif job == "Eternal sun":
         assert repeated == len(samples)

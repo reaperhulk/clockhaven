@@ -442,7 +442,7 @@ func crank_clear(row: int) -> bool:
 	var grip := dock.to_global(Vector3(0,Outer.CRANK_FACE,Outer.CRANK_Z*row)+arm)
 	return tide_clear(grip,true)
 
-func tide_clear(grip: Vector3, towers: bool) -> bool:
+func tide_clear(grip: Vector3, towers: bool, tip := false) -> bool:
 	var dock: Node3D = island.districts.docks[3]
 	var ray := camera.basis.z
 	var center: Vector3 = state.PLOTS[3]
@@ -457,6 +457,7 @@ func tide_clear(grip: Vector3, towers: bool) -> bool:
 		var progress: float = state.progress(6)
 		for row in [-1,1]:
 			for side in [-1,1]:
+				if tip and side==-1 and row==1: continue
 				var start := Outer.tower_start(side,row)
 				if progress<=start: continue
 				var rise := smoothstep(start,start+Outer.TOWER_TRAVEL,progress)
@@ -771,7 +772,7 @@ func follow_gate():
 			if not sound_load_change(load): play_sound(LATCH)
 			# A completed savings stroke must not disengage the motor
 			# at payment if the player is still holding the button.
-			if state.order==region and not axle_mode():
+			if tower or (state.order==region and (not axle_mode() or gate_limit()<gate_stop())):
 				abort_drag()
 
 func axle_mode() -> bool:
@@ -811,18 +812,19 @@ func axle_at(p: Vector2) -> int:
 # Use one pointer travel scale through payment. Only the visible
 # stop moves when the motor frees the second part of the stroke.
 func gate_limit() -> float:
+	if axle_mode(): return state.axle_stop()
 	if state.globe_stage(region): return state.GLOBE_SEAT
 	if region==1 and state.order==1: return state.PIER_SEAT
 	return gate_stop()
 
 func gate_stop() -> float:
-	if state.tower_pull(region): return state.FIRST_TOWER
+	if state.tower_pull(region): return state.LAST_TIP_STOP if state.jobs.has(6) else state.FIRST_TOWER
 	if region==2: return state.GLOBE_STOP
 	if axle_mode() or (region==3 and state.order==3): return state.tooling_stop(3)
 	return state.PIER_STOP if region==1 else state.GATE_STOP
 
 func gate_pin(progress: float, side := 0) -> Vector3:
-	if state.tower_pull(region): return island.districts.docks[3].to_global(Outer.tower_tip(progress))
+	if state.tower_pull(region): return island.districts.docks[3].to_global(Outer.tower_tip(progress,state.jobs.has(6)))
 	if region==2:
 		var rise := Districts.GLOBE_RISE*smoothstep(Districts.GLOBE_START,1,progress)
 		return island.districts.docks[2].to_global(Vector3.UP*(Districts.GLOBE_FOOT+rise))
@@ -846,10 +848,10 @@ func gate_blocked() -> bool:
 		return pitch>1.2
 	if state.tower_pull(region):
 		if pitch>1.2: return true
-		# The other three towers are always lower during this stroke.
+		# The three earlier towers can hide the last finial.
 		for i in 5:
-			var work := lerpf(state.progress(6),state.FIRST_TOWER,i*.25)
-			if not tide_clear(gate_pin(work),false): return true
+			var work := lerpf(state.progress(6),gate_stop(),i*.25)
+			if not tide_clear(gate_pin(work),state.jobs.has(6),true): return true
 		return false
 	if axle_mode(): return not (axle_clear(-1) or axle_clear(1))
 	if region==1:
@@ -905,8 +907,8 @@ func drag_rim(p: Vector2):
 			if axle_side: first = Outer.SPINDLE_CAM*gate_stop()
 			var last := gate_stop() if axle_side else 1.0
 			if state.tower_pull(region):
-				first = state.HAND_LIMIT
-				last = state.FIRST_TOWER
+				first = state.TOWER_STOP if state.jobs.has(6) else state.HAND_LIMIT
+				last = first+Outer.TOWER_TRAVEL
 			var a := smoothstep(first,last,gate_start)
 			var b := smoothstep(first,last,gate_stop())
 			var t := clampf(lerpf(a,b,fraction),0,1)
@@ -2805,9 +2807,8 @@ func _process(delta):
 	var prior_pitch := dome_pitch(focus,pitch) if watching_dome else pitch
 	var prior_meridian: float = state.shafts[4]
 	var payment: bool = state.payment_shift
-	# The tower tip has no powered grip. If payment arrives during
-	# the pull, leave the motor connected and release the pointer.
-	var pulling_tower: bool = gate_start>=0 and state.tower_pull(region)
+	# The first tip releases at payment. The last tip holds the clutch.
+	var pulling_tower: bool = gate_start>=0 and state.order==3 and state.tower_pull(region)
 	var held := turning_dial or (gate_start>=0 and not pulling_tower) or pulling_paddle
 	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self))
 	if pulling_tower and not state.order: abort_drag()
@@ -3324,7 +3325,7 @@ func _input(event):
 							var end := gate_stop() if region in [1,2] or axle_side or state.tower_pull(region) else Outer.GATE_END
 							var span := gate_mark(end)-gate_mark(gate_start)
 							gate_axis = span/maxf(0.000001,span.length_squared())
-							if region in [1,2] or axle_side: state.grip_rim(region)
+							if region in [1,2] or axle_side or state.tower_pull(region): state.grip_rim(region)
 							turning_rim = region
 							dragging = false
 							return

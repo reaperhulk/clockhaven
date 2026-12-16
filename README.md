@@ -149,7 +149,7 @@ After payment, finish seating the dial at 50%. The motor begins laying the gold 
 
 At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
 
-At Tideforge, turn the outer rim to 25%. With 5,500 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Press **F** to see both ends. If you focused the towers with **F**, the camera rises as they finish and tilts down toward the paddles at 75%. Press **F** again to return, or zoom or orbit to take control. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80%, grab a teal paddle. Follow the mint line to the gold ring to help up to 92%. The motor seats the last section. This stroke is optional.
+At Tideforge, turn the outer rim to 25%. At 4,100 brass, slide either blue end toward its gold ring to align the axle at 34%. At 6,350 brass the ends can meet at 50%. If you already have 6,350 brass, one slide covers both stages. The full 8,500 brass is charged only when the wheel is funded. Press **F** to see both ends. If you focused the towers with **F**, the camera rises as they finish and tilts down toward the paddles at 75%. Press **F** again to return, or zoom or orbit to take control. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80%, grab a teal paddle. Follow the mint line to the gold ring to help up to 92%. The motor seats the last section. This stroke is optional.
 
 On Power coupling, turn the rim to 25%. You can catch it even if the motor has already started. Pull the teal paddles at 4,900 brass to seat the journals at 35%, at 7,250 to raise the carriers to 45% and at 9,600 to cast the copper gears to 55%. These optional pulls leave your savings intact. The motor starts at 11,950 brass and you can keep pulling to 60%.
 
@@ -193,7 +193,7 @@ These grips cost no extra brass. Keep pulling if the gold ring moves during your
 
 On Lift towers, turn the rim to 25% and press **F** to frame both cranks and all four tower sites. At 4,050 brass turn either crank clockwise. At 40%, watch the first roof. Once you have 5,760 brass, drag its gold tip up to the ring to raise the tower to full height. This brings the project to 55%. The crank and the tower share the same shaft. If the 7,200 brass payment arrives during the pull, the motor takes over. Press **F** again to return to your prior view.
 
-Turn either blue crank clockwise to help the funded lift reach 70%. When the second tower reaches full height, the motor finishes the last two. If the clutch slips, release and turn more slowly. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
+Turn either blue crank clockwise to help the funded lift reach 70%. Once the second tower reaches full height, the motor raises the other two. Between 80% and 96%, you can pull the last gold tip up to help. Release early to let the motor take over. The motor seats the final 4%. If the clutch slips, release and turn more slowly. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
 
 When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at the top of the front shaft. From the front half of the district, drag it counterclockwise. Three turns advance the teal ring one turn clockwise. The ratchet holds when you reverse. Release to restore the clutch you started with. Starwatch’s blue handle passes above the small gear as the dome turns.
 
@@ -487,7 +487,7 @@ godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
 
-Run `godot --headless -s tests/finial.gd` to check the first tower at 30, 60 and 120 Hz. For screenshots, set `CAPTURE_DIR` to an existing folder and run with graphics.
+Run `godot --headless -s tests/finial.gd` to check both tower grips at 30, 60 and 120 Hz. For screenshots, set `CAPTURE_DIR` to an existing folder and run with graphics.
 
 Run `godot --headless -s tests/tide_focus.gd` to follow the grates, towers, axle, paddles and coupling in one visit. Set `CAPTURE_DIR` to an existing directory and run with graphics for eleven screenshots.
 

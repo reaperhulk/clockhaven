@@ -59,11 +59,22 @@ func run():
 	assert(tips.size()==2)
 	cursor = preload("res://tests/pointer.gd").new()
 	game.hud.add_child(cursor)
-	s.brass = 5499
+	s.brass = s.AXLE_ALIGN_PRICE-1
 	assert(s.stage(3,1) and s.turn_rim(3,8)>0)
 	game._process(0)
 	assert(not game.gate_ready() and s.slide_axle(1)==0)
-	s.brass = 5500
+	s.brass = s.AXLE_ALIGN_PRICE
+	var staged = s.simulation_copy()
+	var saved_brass: float = staged.brass
+	assert(staged.slide_axle(1)>0 and is_equal_approx(staged.progress(6),s.AXLE_ALIGN))
+	assert(staged.brass==saved_brass and staged.slide_axle(1)==0)
+	staged.cancel_order()
+	assert(staged.stage(3,2) and staged.next_tool_price(3)==s.AXLE_JOIN_PRICE)
+	staged.brass = s.AXLE_JOIN_PRICE-1
+	assert(staged.slide_axle(1)==0)
+	staged.brass += 1
+	assert(staged.slide_axle(1)>0 and staged.phase_index(6)==1)
+	s.brass = s.AXLE_JOIN_PRICE
 	assert(game.gate_ready() and not game.gate_blocked())
 	var pose := Vector2(game.yaw,game.pitch)
 	for pitch in [0.35,0.85,1.30]:

@@ -359,7 +359,7 @@ func tooling_price(region: int) -> int:
 	if region==1 and projects[0]==2: return COLLAR_PRICE
 	if region==3 and projects[2]==0: return SECOND_GATE_PRICE if second_gate() else FIRST_GATE_PRICE
 	if region==3 and projects[2]==1: return 4050
-	if region==3 and projects[2]==2: return 5500
+	if region==3 and projects[2]==2: return AXLE_JOIN_PRICE if prepared[2]>0 and progress(6)>=AXLE_ALIGN-1e-8 else AXLE_ALIGN_PRICE
 	if region==3 and projects[2]==3:
 		if carriers_raised(): return CASTING_PRICE
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
@@ -400,7 +400,7 @@ func pinion_stage(region := 2) -> bool:
 
 func next_tool_price(region: int) -> int:
 	if globe_stage(region): return GLOBE_PRICE
-	if tower_pull(region): return TOWER_PRICE
+	if order==3 and tower_pull(region): return TOWER_PRICE
 	if footing_stage(region): return FOOTING_PRICE
 	return pinion_price(region) if pinion_stage(region) else tooling_price(region)
 
@@ -576,13 +576,17 @@ const SECOND_GATE_PRICE := 3700
 
 const TIDE_SEAT := 0.40
 const FIRST_TOWER := 0.55
+const LAST_TIP_START := 0.80
+const LAST_TIP_STOP := 0.96
 const TOWER_PRICE := PROJECT_COSTS[2][1]*4/5
 
 func second_gate() -> bool:
 	return brass>=SECOND_GATE_PRICE or (prepared[2]>0 and progress(6)>=FIRST_GATE-1e-8)
 
 func tower_pull(region: int) -> bool:
-	return region==3 and order==3 and projects[2]==1 and prepared[2]>0 and progress(6)>=TIDE_SEAT-1e-8
+	if region!=3 or projects[2]!=1: return false
+	if jobs.has(6): return progress(6)>=LAST_TIP_START-1e-8 and progress(6)<LAST_TIP_STOP-1e-8
+	return order==3 and prepared[2]>0 and progress(6)>=TIDE_SEAT-1e-8
 
 func pier_remaining() -> float:
 	if projects[0]!=1 or progress(4)<PIER_GRIP-1e-8: return 0
@@ -595,13 +599,21 @@ func raise_pier(target: float) -> float:
 	var angle: float = jobs[4].angle if jobs.has(4) else hand_stop(1)/HAND_LIMIT
 	return _hand_travel(1,(target-progress(4))*angle,pier_remaining())
 
+const AXLE_ALIGN := .34
+const AXLE_ALIGN_PRICE := 4100
+const AXLE_JOIN_PRICE := 6350
+
+func axle_stop() -> float:
+	# A fully stocked workshop can run through both stops in one pull.
+	return AXLE_ALIGN if order==3 and brass<AXLE_JOIN_PRICE else LIFTS[2][2][2]
+
 func axle_remaining() -> float:
 	if projects[2]!=2 or progress(6)<HAND_LIMIT-1e-8: return 0
 	if jobs.has(6):
 		var stop: float = jobs[6].get("handoff",0.0)
 		return maxf(0,jobs[6].left-stop) if stop>0 else 0.0
 	if order!=3 or brass<tooling_price(3): return 0
-	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
+	return maxf(0,hand_stop(3)/HAND_LIMIT*(axle_stop()-progress(6)))
 
 func tool_ready(region: int) -> bool:
 	if region==2 and globe_remaining()>1e-7: return true
@@ -635,9 +647,10 @@ func lift_globe(target: float) -> float:
 	return _hand_travel(2,(target-progress(5))*angle,globe_remaining())
 
 func gate_remaining() -> float:
-	# Lift the first tower directly through the last half of its cam.
-	# Its gold wheel back-drives the crank through the copper idler.
+	# Both gold tips back-drive a crank through its copper idler.
+	# Let the motor seat the last tower, even on a full stroke.
 	if tower_pull(3):
+		if jobs.has(6): return maxf(0,jobs[6].left-jobs[6].angle*(1.-LAST_TIP_STOP))
 		if brass<TOWER_PRICE: return 0
 		return maxf(0,hand_stop(3)/HAND_LIMIT*(FIRST_TOWER-progress(6)))
 	if projects[2] or progress(6)<HAND_LIMIT-1e-8: return 0

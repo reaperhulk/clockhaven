@@ -167,7 +167,7 @@ func run():
 	for step in [2,3]:
 		game.hud.timer = 0
 		controls()
-		s.brass = 5500 if step==2 else 6000
+		s.brass = s.AXLE_ALIGN_PRICE if step==2 else 6000
 		drag(line.origin,line.ports[0])
 		assert(s.order==3 and s.turn_rim(3,10)>0)
 		game._process(.02)
@@ -176,6 +176,12 @@ func run():
 			assert(game.axle_clear(-1) and game.axle_clear(1))
 			await photo("axle")
 			slide(-1)
+			assert(is_equal_approx(s.progress(6),s.AXLE_ALIGN) and not game.gate_ready())
+			await photo("aligned")
+			s.brass = s.next_tool_price(3)
+			game._process(.01)
+			assert(game.gate_ready())
+			await photo("join")
 			slide(1)
 			assert(is_equal_approx(s.progress(6),.50))
 			await photo("joined")

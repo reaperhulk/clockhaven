@@ -125,9 +125,11 @@ const TOWER_BASE := TIDE_AXIS+0.154
 # Tip of the gold cap on the spire, including half the cap height.
 const TOWER_TIP := 2.09+0.43+0.33*(2.62+0.85/2)
 
-static func tower_tip(progress: float) -> Vector3:
-	var rise := smoothstep(State.HAND_LIMIT,State.FIRST_TOWER,progress)
-	return Vector3(TOWER_X,TOWER_BASE+TOWER_TIP*rise,-TOWER_Z)
+static func tower_tip(progress: float, last := false) -> Vector3:
+	var side := -1 if last else 1
+	var start := tower_start(side,-side)
+	var rise := smoothstep(start,start+TOWER_TRAVEL,progress)
+	return Vector3(side*TOWER_X,TOWER_BASE+TOWER_TIP*rise,-side*TOWER_Z)
 
 func lift_towers(map,dock):
 	var c = map.city

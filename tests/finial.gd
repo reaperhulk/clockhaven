@@ -121,6 +121,70 @@ func flick(hz: int):
 	button(end,false)
 	assert(is_equal_approx(s.progress(6),.55))
 
+func last_stroke(hz: int, slot: int):
+	game.state = base.simulation_copy()
+	var s = game.state
+	s.brass = 7200
+	assert(s.invest(3,1,slot))
+	s.jobs[6].left = s.jobs[6].angle*.21
+	assert(not game.gate_ready() and s.pull_gate(1.)==0)
+	var dt := 1./hz
+	for frame in hz*2:
+		if game.gate_ready(): break
+		game._process(dt)
+	assert(game.gate_ready())
+	for child in game.island.districts.lifts[3][1][0].get_children():
+		if child.visible and child.position.x< -1.6 and child.position.z>0 and child.position.y>.6:
+			tower = child
+	var photos := hz==60 and slot==1
+	if photos:
+		await photo("last")
+		game.act("focus_roof")
+		settle()
+		await photo("last-focus")
+		survey()
+	var p := tip_point()
+	print("Tip ",hz," ",slot," ",p," ",s.progress(6)," ",game.gate_blocked()," ",game.hud.target(p))
+	assert(not game.gate_blocked() and game.hud.target(p)=="rim")
+	assert(p.distance_to(game.gate_mark(s.progress(6)))<.01)
+	button(p,true)
+	assert(game.gate_start>0 and not s.couplings[2])
+	var start: float = s.shafts[2]
+	var fork: float = s.turns[2][slot-1]
+	var wheel: Node3D = wheels[Vector2i(1,0)]
+	var angle := wheel.rotation.y
+	var progress: float = s.progress(6)
+	for i in range(1,hz+1):
+		p = game.gate_mark(lerpf(progress,s.LAST_TIP_STOP,float(i)/hz))
+		move(p)
+		game._process(dt)
+		check_mesh()
+		var travel: float = s.shafts[2]-start
+		assert(absf(angle_difference(angle,wheel.rotation.y)+travel*.5)<.0001)
+		assert(absf((s.turns[2][slot-1]-fork)*s.gearing(slot)-travel)<.00001)
+		if i==hz: break
+		error = maxf(error,p.distance_to(tip_point()))
+		if i==hz/2:
+			if photos: await photo("last-pull")
+			move(p+Vector2(0,24))
+			game._process(dt)
+			assert(is_equal_approx(s.shafts[2]-start,travel))
+			move(p)
+			button(p,false)
+			assert(game.gate_start<0 and s.couplings[2]==slot)
+			button(p,true)
+			assert(game.gate_start>0 and not s.couplings[2])
+	print("Last tower ",s.progress(6)," grip ",error)
+	assert(s.progress(6)>=.96-1e-7 and s.progress(6)<.97 and game.gate_start<0)
+	assert(s.couplings[2]==slot and not game.gate_ready())
+	button(p,false)
+	if photos:
+		await photo("last-seat")
+		game.act("focus_roof")
+		settle()
+	s.advance(3.)
+	assert(s.projects[2]==2)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -164,6 +228,8 @@ func run():
 		assert(game.gate_start<0 and s.jobs.has(6) and s.couplings[2]==slot)
 		assert(s.progress(6)>.4)
 		button(tip_point(),false)
+	for hz in [30,60,120]:
+		for slot in [1,2]: await last_stroke(hz,slot)
 	assert(error<.02,str(error))
 	print("PASS: tower finial | peak grip error ",error," px, phase ",peak_phase," rad")
 	quit()

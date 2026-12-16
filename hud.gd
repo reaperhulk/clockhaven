@@ -1379,8 +1379,9 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			for side in [-1,1]:
 				if not game.axle_clear(side): continue
 				var tip: Vector2 = game.gate_mark(s.progress(6),side)
-				stroke_guide(tip,end)
-				if tip.distance_to(end)<28: break
+				var stop: Vector2 = game.gate_mark(game.gate_limit(),side)
+				stroke_guide(tip,stop)
+				if stop==end and tip.distance_to(end)<28: break
 		else:
 			var grip: Vector2 = game.gate_mark(s.progress(game.region+3))
 			if game.region==2: globe_guide(grip,end)
@@ -1843,6 +1844,7 @@ func tool_name(s, region: int) -> String:
 	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if s.tower_pull(region): return "Tower finial"
+	if region==3 and s.projects[2]==2 and s.tooling_price(3)==s.AXLE_JOIN_PRICE: return "Axle joint"
 	if region==3 and not s.projects[2] and s.second_gate(): return "Second grate"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
 	if s.footing_stage(region): return "Outer rim"
@@ -2552,10 +2554,17 @@ func world():
 				help = "Lift to 75%   •   "+("Release to resume" if s.jobs[5].has("return_slot") else "Refit gears to resume")
 		elif game.gate_ready() and not game.connected_drag and s.tower_pull(game.region):
 			help = "Pull the gold tip to the ring   •   Finish the first tower"
-			if game.gate_blocked(): help = "Press F to see the first tower"
+			if s.jobs.has(6):
+				help = "Pull the last gold tip to the ring   •   Motor takes over at 96%"
+				if game.gate_blocked(): help = "Press F to see the last tower"
+				elif game.gate_start>=0:
+					goal = job_status(6)+"   •   Hand lift"
+					help = "Lift to 96%   •   "+("Release to resume sooner" if s.jobs[6].has("return_slot") else "Refit gears to resume")
+			elif game.gate_blocked(): help = "Press F to see the first tower"
 		elif game.gate_ready() and not game.connected_drag and game.axle_mode():
 			help = "Slide a blue axle end toward the gold ring"
 			if game.gate_blocked(): help = "Press F to see both axle ends"
+			elif s.axle_stop()==s.AXLE_ALIGN: help = "Slide either blue end inward to align the axle   •   Join at 6,350 brass"
 			elif game.axle_side: help = "Join the halves at 50% to engage the wheel"
 			elif not (game.axle_clear(-1) and game.axle_clear(1)):
 				help = "Slide the marked end to the ring   •   F to see both ends"
@@ -3087,7 +3096,12 @@ func controls_menu():
 		["M","Toggle sound"]])
 	panel(147,646,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
-	label(147,698,"C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now.",16,MINT,false,986)
+	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
+	if game.region==3:
+		match game.state.projects[2]:
+			1: tip = "Press F for the towers. Turn a blue crank, then pull the gold tips when marked on the first and last towers."
+			2: tip = "Slide a blue end inward at 4,100 brass. At 6,350, join the axle halves. Press F to see both ends."
+	label(147,698,tip,16,MINT,false,986)
 
 func display_menu():
 	hits.clear()

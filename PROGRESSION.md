@@ -314,3 +314,19 @@ The Forge has two valves, the Foundry three, the Quarry eight and the Kiln four.
 The crank pin drives a slotted bar. The release window opens when the bar has traveled 78% of the way toward that bank. The opposite bank reaches the same threshold half a revolution later. Dragging requires at least 0.16 radians of actual press rotation. The countdown uses the current shaft speed, and the release check uses the bar position.
 
 With the Forge lit and both valves primed, the standard motor supplies 28.5 N·m. The Torque and Overdrive combination delivers 19 N·m to the Foundry against an 18.95 N·m lens. This narrow margin is enough to keep turning but gives very little speed. The HUD compares the remaining lift under both ratios and recommends Reduction when it saves over two seconds. The test plays the suggested shift through completion.
+
+## Tideforge timing in 0.13.237
+
+The fourth tower rises from 70% to 100%. At 80% its gold tip clears the mechanism. Pulling the tip drives the same shaft as the blue cranks, capped at four radians per second. The grip releases at 96% and the motor seats the roof. A player who releases earlier resumes the selected gearing. An intentionally open clutch stays open.
+
+On the next project, 4,100 brass unlocks axle alignment to 34% and 6,350 unlocks the joint to 50%. A player with both thresholds met can slide straight through. The wheel still costs 8,500 brass.
+
+The figures below average the longest interval without input on each project across 54 hand-assisted routes. The middle trial made the tower faster but left players waiting to afford the axle.
+
+| Project | 0.13.236 | Last tower pull only | Last tower and two axle stages |
+| --- | ---: | ---: | ---: |
+| Lift towers | 9.54 s | 7.60 s | 7.60 s |
+| Tidal wheel | 8.97 s | 9.61 s | 8.00 s |
+| Power coupling | 6.64 s | 6.64 s | 6.64 s |
+
+The direct route with a two-second placement delay and Reduction throughout takes 13m 17.25s with hand assists and 16m 48.25s with motor power alone. The simulation assumes quick recognition of new grips. All 54 motor-only traces were unchanged.

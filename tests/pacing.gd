@@ -152,14 +152,19 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					active = true
 					continuing = true
 				elif id==6 and s.axle_remaining()>0.0001 and now>=reaction:
+					if s.order==3 and s.progress(6)>=s.AXLE_ALIGN-1e-8 and first_tool>=0 and second_tool<0:
+						second_tool = now-placed
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					hand += s.slide_axle(s.progress(6)+DT*0.175)
 					active = true
 					continuing = true
 				elif id==6 and s.gate_remaining()>0.0001 and now>=reaction:
-					if s.tower_pull(3) and second_tool<0: second_tool = now-placed
+					if s.order==3 and s.tower_pull(3) and second_tool<0: second_tool = now-placed
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
-					hand += s.pull_gate(s.progress(6)+DT*0.175)
+					# A finial shares the crank's 4 rad/s travel budget.
+					var lift_rate := 0.175
+					if s.tower_pull(3): lift_rate = minf(lift_rate,4.*s.HAND_LIMIT/s.hand_stop(3))
+					hand += s.pull_gate(s.progress(6)+DT*lift_rate)
 					active = true
 					continuing = true
 				elif follower and now>=reaction:
