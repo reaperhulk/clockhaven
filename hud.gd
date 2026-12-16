@@ -979,6 +979,9 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 	# On steep orbits the outer label can hit the footer while both
 	# sides cover the tow stroke. Try diagonals clear of the same outline.
 	var directions := [axis,side,-side]
+	var focused: bool = game.region==3 and game.roof_focused and game.state.projects[2]>=2
+	if focused:
+		directions.push_front(Vector2(0,signf(axis.y)))
 	if game.region in [1,2,4,5]:
 		for angle in [PI/6,-PI/6,PI/3,-PI/3]:
 			directions.append(axis.rotated(angle))
@@ -993,7 +996,12 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 		var reach := 0.0
 		for p in outline: reach = maxf(reach,direction.dot(p-tip))
 		var center := tip+direction*(reach+direction.abs().dot(half)+16)
+		# The close-up leaves a column between the wheel and the hub.
+		# Slide vertically placed labels clear of the right-hand towers.
+		if focused and direction.x==0:
+			center.x = maxf(center.x,game.rim_center().x+game.rim_radius()+8+half.x)
 		var rect := Rect2(center-half,2*half)
+		if focused and rect.grow(53).has_point(source): continue
 		if pin.has_area() and rect.intersects(pin): continue
 		if crosses_stroke(rect,stroke): continue
 		if torque_panel().intersects(rect): continue
@@ -1852,7 +1860,8 @@ func roof_button(stroke := PackedVector2Array()):
 	var title := "Focus roof  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.early_pinion() else "Focus rings  [F]"
-		if game.region==3: title = "Focus towers  [F]"
+		if game.region==3:
+			title = ["Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
 		slots = [torque_panel().end.y+10,640]
 		if game.region==3 and game.dial_ready():
 			for row in [-1,1]:
@@ -2532,8 +2541,10 @@ func world():
 			if game.gate_blocked(): help = "Press F to see the first tower"
 		elif game.gate_ready() and not game.connected_drag and game.axle_mode():
 			help = "Slide a blue axle end toward the gold ring"
-			if game.gate_blocked(): help = "Orbit higher to see both axle ends"
+			if game.gate_blocked(): help = "Press F to see both axle ends"
 			elif game.axle_side: help = "Join the halves at 50% to engage the wheel"
+			elif not (game.axle_clear(-1) and game.axle_clear(1)):
+				help = "Slide the marked end to the ring   •   F to see both ends"
 		elif game.gate_ready() and not game.connected_drag:
 			help = "Pull the blue handle along the rails to close the grates"
 			if s.order==3:
@@ -2559,14 +2570,14 @@ func world():
 		if game.axle_mode() and s.jobs.has(6) and not game.connected_drag:
 			var wheel: float = s.progress(6)
 			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
-				help = "Orbit to face the teal paddles"
+				help = "Press F to face the teal paddles"
 			elif s.couplings[k] and not s.overloaded():
 				if wheel>=s.BLADE_STOP-1e-8: help = "Paddles spread   •   Motor seating the rim"
 				elif wheel>=0.75-1e-8: help = "Blades unfolding   •   Pull the paddles at 80%"
 		if game.region==3 and s.projects[2]==3 and (s.order==3 or s.jobs.has(6)) and not game.connected_drag:
 			var work_done: float = s.progress(6) if s.jobs.has(6) or s.prepared[2]>0 else 0.0
 			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
-				help = "Orbit to face the teal paddles"
+				help = "Press F to face the teal paddles"
 			elif s.order==3:
 				if work_done>=s.CARRIER_STOP-1e-8:
 					help = "Gear carriers raised   •   Pull again when funded"

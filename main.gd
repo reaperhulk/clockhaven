@@ -2004,6 +2004,7 @@ func roof_subject() -> int:
 func district_roof_subject() -> bool:
 	if region not in [1,2,3] or ledger or inspecting or north.browsing or tour_time>=0: return false
 	if region==3:
+		if state.projects[2] in [2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
 	if early_pinion(): return true
 	if region!=2 or state.order!=2 or state.projects[1]!=2: return false
@@ -2024,8 +2025,7 @@ func focus_roof():
 		flight = create_tween()
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		if region==3:
-			var dock: Node3D = island.districts.docks[3]
-			visit_district(dock.global_position+Vector3.UP*1.93,7.45,.77,.42)
+			frame_tide(tide_tool())
 		else:
 			var pin: Node3D = island.districts.roof_pins[region]
 			if early_pinion():
@@ -2052,10 +2052,36 @@ func focus_roof():
 # back only after the key seats and preserve the player's return view.
 const ORRERY_VIEW := 6.2
 
-func follow_orrery():
-	if not roof_focused or region!=2 or zoom>=ORRERY_VIEW or state.projects[1]!=2: return
+enum TideView {TOWERS, AXLE, WHEEL}
+var tide_view := TideView.TOWERS
+
+func tide_tool() -> TideView:
+	if state.projects[2]<2: return TideView.TOWERS
+	if state.projects[2]==2:
+		# Keep the whole rim accessible until the second ratchet seats.
+		if not state.jobs.has(6) or state.progress(6)<.75-1e-8: return TideView.AXLE
+	return TideView.WHEEL
+
+func frame_tide(tool: TideView):
+	tide_view = tool
+	var dock: Node3D = island.districts.docks[3]
+	match tool:
+		TideView.TOWERS: visit_district(dock.global_position+Vector3.UP*1.93,7.45,.77,.42)
+		TideView.AXLE: visit_district(dock.global_position+Vector3(.42,1.15,-.08),8.8,1.34,.25)
+		TideView.WHEEL: visit_district(dock.global_position+Vector3(.64,1.48,-.22),8.65,.8,.52)
+
+func follow_focus():
+	if dragging or panning or turning_rim or connected_drag or winding or (flight and flight.is_running()): return
+	if region==3:
+		var tool := tide_tool()
+		if tool==tide_view: return
+		flight = create_tween()
+		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		frame_tide(tool)
+		flight.tween_callback(update_camera)
+		return
+	if region!=2 or zoom>=ORRERY_VIEW or state.projects[1]!=2: return
 	if not state.jobs.has(5) or state.progress(5)<state.DIAL_STOP-1e-8: return
-	if dragging or panning or turning_rim or connected_drag or (flight and flight.is_running()): return
 	var dock: Node3D = island.districts.docks[2]
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -2794,7 +2820,7 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
-	if roof_focused: follow_orrery()
+	if roof_focused: follow_focus()
 	streets.sync(state,island.districts)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:

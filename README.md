@@ -128,7 +128,7 @@ After payment, finish seating the dial at 50%. The motor begins laying the gold 
 
 At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
 
-At Tideforge, turn the outer rim to 25%. With 5,500 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80%, grab a teal paddle. Follow the mint line to the gold ring to help up to 92%. The motor seats the last section. This stroke is optional.
+At Tideforge, turn the outer rim to 25%. With 5,500 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Press **F** to see both ends. If you focused the towers with **F**, the camera rises as they finish and tilts down toward the paddles at 75%. Press **F** again to return, or zoom or orbit to take control. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80%, grab a teal paddle. Follow the mint line to the gold ring to help up to 92%. The motor seats the last section. This stroke is optional.
 
 On Power coupling, use the same rim first. At 5,500 brass, pull the teal paddles along the arrow to seat the journals at 35%. At 8,700 brass, pull again to raise the gear carriers to 45%. Both strokes are optional and leave your savings intact. The motor starts at 11,950 brass. You can help it to 50% with another pull.
 
@@ -457,6 +457,8 @@ python3 tools/check_well.py "$WELL_FILM"
 ```
 
 Run `godot --headless -s tests/finial.gd` to check the first tower at 30, 60 and 120 Hz. For screenshots, set `CAPTURE_DIR` to an existing folder and run with graphics.
+
+Run `godot --headless -s tests/tide_focus.gd` to follow the towers, axle, paddles and coupling in one visit. Set `CAPTURE_DIR` and run with graphics for five screenshots.
 
 Run `BLADE_FILM=/tmp/blades godot --audio-driver Dummy -s tests/blades.gd` for a 30 fps recording of the expanding Tidal wheel. The headless test checks 72 whole- and half-pixel strokes at 30, 60 and 120 Hz. It checks the moving grip and fixed destination as the wheel expands, plus flicks, reversal and regrips at 30, 60 and 144 Hz with zero, eight and 64 restored suns.
 
