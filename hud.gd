@@ -35,6 +35,7 @@ var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
+var workshop_saved := 0.0
 var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
@@ -1852,9 +1853,11 @@ func notice_area() -> Rect2:
 	return Rect2()
 
 # Keep the same progress scale before and after the motor takes over.
-func hand_percent(id: int) -> int:
-	var s = game.state
-	return floori(100*s.SEAT_LIMIT*s.seated[id]/s.seat_limit(id)+0.000001)
+func hand_fraction(s, id: int) -> float:
+	return s.SEAT_LIMIT*s.seated[id]/s.seat_limit(id)
+
+func hand_percent(id: int, s = game.state) -> int:
+	return floori(100*hand_fraction(s,id)+0.000001)
 
 func pair_in_view() -> bool:
 	var line = game.island.districts.lines[game.region]
@@ -1953,6 +1956,24 @@ func roof_button(stroke := PackedVector2Array()):
 		workshop_area = workshop_area.merge(area) if workshop_area.has_area() else area
 		break
 
+func grip_stop(s, id: int) -> float:
+	if s.can_seat(id): return s.FINAL_STOP if s.final_stroke(id) else s.SEAT_LIMIT
+	if s.bearing_ready(id): return s.BEARING_STOP
+	if s.shutter_ready(id): return s.CARRIAGE_START
+	if s.follower_ready(): return s.FOLLOWER_STOP
+	if id==3:
+		if s.bell_ring_ready(): return s.FRAME_START
+		if s.raising_bell(): return s.FRAME_SEAT
+	return 0.
+
+func workshop_goal(s, id: int, stop: float) -> String:
+	update_workshop_times(s,id)
+	var lift := "Lift %d%%" % hand_percent(id,s)
+	if stop>0: lift += " → %d%%" % roundi(100*stop)
+	var text := "%s • %d/%d brass • %s" % [s.NAMES[id],floori(s.brass),s.cost(id),lift]
+	if workshop_saved>=.05: text += " • "+duration_text(workshop_saved)+" saved"
+	return text
+
 func update_workshop_times(s, id: int):
 	var planned: bool = s.workshop_order==id
 	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
@@ -1962,6 +1983,14 @@ func update_workshop_times(s, id: int):
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
 		workshop_clicks = slots
 		workshop_rows = s.workshop_times(id,slots)
+		# Keep the same brass, charge, gearing and competing jobs. Remove
+		# only the travel the player put in before the clutch closes.
+		workshop_saved = 0.
+		if planned and s.seated[id]>0 and is_finite(workshop_rows[0].y):
+			var untouched = s.simulation_copy()
+			untouched.seated[id] = 0.
+			var finish: float = untouched.workshop_elapsed(id).y
+			if is_finite(finish): workshop_saved = maxf(0.,finish-workshop_rows[0].y)
 		grip_wait = s.funding_seconds(s.drive,float(target)) if s.brass<target else INF
 		workshop_key = key
 		workshop_age = 0
@@ -2289,7 +2318,8 @@ func world():
 		if area.has_area():
 			panel(area.position.x,area.position.y,area.size.x,area.size.y,INK,GOLD,17)
 			label(area.position.x,area.position.y+26,message,17,GOLD,false,area.size.x)
-	panel(24,713,1232,63,Color("0b2030f5"),EDGE,19)
+	var planning: bool = not game.region and s.workshop_order>=0 and not game.inspecting and not game.pushing_roof
+	panel(24,713,1232,71 if planning else 63,Color("0b2030f5"),EDGE,19)
 	for i in 4:
 		var x: int = 42+[0,51,105,227][i]
 		var w := 45 if i<2 else 115
@@ -2371,23 +2401,22 @@ func world():
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
 		if hand>0: draw_rect(Rect2(437,769,390*hand,3),GOLD)
-	if not game.region and s.workshop_order>=0 and not game.inspecting and not game.pushing_roof:
+	if planning:
 		var id: int = s.workshop_order
-		goal = "%s   •   %d / %d brass" % [s.NAMES[id],floori(s.brass),s.cost(id)]
+		var stop := grip_stop(s,id)
+		goal = workshop_goal(s,id,stop)
 		help = "Starts when funded   •   0 to cancel"
 		if id==3 and s.seated[3]>=s.seat_limit(3):
-			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 			if game.band_ready(): help = "Turn the outer ring clockwise to 40%"
 			elif game.can_haul(): help = "Pull the blue handle up to 50% while saving"
 			else: help = workshop_wait(s,id,true)
 		elif s.can_seat(id):
 			var part: String = ["spindle","shaft","shaft","crown"][id]
 			if id==2 and s.levels[2]: part = "copper wheel"
-			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
-			if id==1 and s.levels[1]: help = "Lift %d%%   •   Turn copper clockwise   •   16 → 20 teeth" % hand_percent(id)
-			if s.final_stroke(id): help = "Lift %d%%   •   Turn copper clockwise to 40%%" % hand_percent(id)
+			help = "Turn the %s clockwise while saving" % part
+			if id==1 and s.levels[1]: help = "Turn copper clockwise   •   16 → 20 teeth"
+			if s.final_stroke(id): help = "Turn copper clockwise to finish the hand lift"
 		elif s.has_follower(id):
-			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 			if s.follower_ready():
 				help = "Turn gold counterclockwise to 32%%   •   %d → 16 teeth" % (24 if id==2 else 20)
 			else: help = workshop_wait(s,id,true)
@@ -2396,10 +2425,14 @@ func world():
 			elif s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
 			elif s.shutter_ready(id): help = "Turn the outside rim clockwise to close the shutter"
 			else: help = workshop_wait(s,id,true)
-			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
-			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 			help = workshop_wait(s,id,true)
+		# Full brass and full lift share a scale. The lower tick marks
+		# the mechanical stop, the upper tick the next funding threshold.
+		var lift := hand_fraction(s,id)
+		draw_rect(Rect2(437,776,390,3),EDGE)
+		draw_rect(Rect2(437,776,390*lift,3),MINT)
+		if stop>0: draw_rect(Rect2(436+390*stop,775,2,5),WHITE)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
 		if id==3 or s.final_pair(id) or s.shutter_stage(id):
@@ -2952,7 +2985,7 @@ func world():
 		elif not s.accepts_wind():
 			goal = "Winding the Gearmill"
 			help = "You can fit the spare copper gear now"
-	label(393,740,goal,17,GOLD,false,475)
+	label(393,740,goal,16 if planning else 17,GOLD,false,475)
 	label(391,762,help,14,help_tint,false,480)
 
 # Compare just the next lift on each side, excluding hand assistance.

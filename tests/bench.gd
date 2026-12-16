@@ -308,12 +308,45 @@ func shutter_test(id: int):
 	game._process(60)
 	assert(s.levels[id]==1 and not city.sites[id].has_node("SocketCollar"))
 
+# Compare the displayed saving to two real finishes. The next grip
+# must stay locked until its brass threshold, regardless of hand travel.
+func check_savings():
+	var h = game.hud
+	for fast in [false,true]:
+		for id in 4:
+			var s := State.new()
+			s.levels = [3,2,3,0]
+			s.projects = [3,3,0,0,0]
+			s.drive = fast
+			s.speed = .5
+			s.brass = floor(s.cost(id)*.35)
+			assert(s.plan_workshop(id))
+			assert(h.grip_stop(s,id)==s.SEAT_LIMIT)
+			h.update_workshop_times(s,id)
+			assert(h.workshop_saved==0)
+			var manual = s.simulation_copy()
+			manual.seat(id,s.seat_limit(id))
+			assert(h.grip_stop(manual,id)==0)
+			var text: String = h.workshop_goal(manual,id,0.)
+			assert("Lift 16%" in text and "saved" in text)
+			assert(ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<=475)
+			assert(h.workshop_saved>0 and manual.seated[id]==s.seat_limit(id))
+			var eta: float = h.workshop_rows[0].y
+			var gain: float = h.workshop_saved
+			for trial in [manual,s]:
+				trial.advance(eta+(gain if trial==s else 0.)-.01)
+				assert(trial.jobs.has(id))
+				trial.advance(.02)
+				assert(not trial.jobs.has(id))
+			print("Workshop forecast | ",text)
+
 func run():
 	plans()
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	check_savings()
 	var s = game.state
 	s.muted = true
 	s.levels = [1,0,0,0]
