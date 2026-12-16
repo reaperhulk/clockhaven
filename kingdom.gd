@@ -1431,11 +1431,12 @@ const WATCH_NORTH := -3
 const WATCH_FREIGHT := -4
 
 # Forecast on a copy so a future governor shift never changes the live train.
-func freight_seconds(i: int) -> float:
-	if not freight.has(i) or not couplings[4]: return INF
-	if delivered(i): return 0.0
+func freight_seconds(i: int, back := false) -> float:
+	if not freight.has(i) or (back and not freight[i].has("back")): return INF
+	if (back and not returning(i)) or (not back and delivered(i)): return 0.0
+	if not couplings[4]: return INF
 	var quote := StageQuote.new()
-	quote.shaft_target = freight[i].arrival
+	quote.shaft_target = freight[i].back.arrival if back else freight[i].arrival
 	simulation_copy()._integrate(28800.,WATCH_FREIGHT,quote)
 	return quote.seconds
 

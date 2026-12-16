@@ -453,9 +453,12 @@ func sun_marks(center: Vector2, radius: float, color: Color):
 		draw_arc(center,radius,a-0.31,a+0.31,12,INK,6,true)
 		draw_arc(center,radius,a-0.31,a+0.31,12,color,3,true)
 
-func ring(p: Vector2, radius: float, color: Color):
+func ring(p: Vector2, radius: float, color: Color, opacity := 1.):
 	if p.y<105 or p.y>697: return
-	draw_arc(p,radius,0,TAU,56,Color("061528b3"),5,true)
+	var outline := Color("061528b3")
+	outline.a *= opacity
+	color.a *= opacity
+	draw_arc(p,radius,0,TAU,56,outline,5,true)
 	draw_arc(p,radius,0,TAU,56,color,2,true)
 
 # Connect the district name to its actual pickup in the overview.
@@ -3020,7 +3023,7 @@ func controls_menu():
 				["Drop elsewhere","Cancel before paying"],
 				["X then 2","Speed and Overdrive for returns"],
 				["Return → Home","At 26 rpm recover half the fare"],
-				["Click terminal","Visit the supplied lift"]])
+				["Visit","Inspect the supplied lift"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],

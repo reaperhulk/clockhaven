@@ -1207,15 +1207,34 @@ func freight_mark(h, p: Vector2, text: String, color: Color, radius := 34.):
 	h.panel(box.position.x,box.position.y,116,32,h.INK,color,12)
 	h.label(box.position.x,box.position.y+22,text,16,color,false,116)
 
+# Keep the moving label legible through both bends. Fade the stationary
+# ring before its outer stroke touches the label, leader or cart marker.
+const DOCK_RADIUS := 29.
+const CART_RADIUS := 16.
+
+func dock_visibility(cart: Vector2, dock: Vector2) -> float:
+	var tag := freight_tag(cart)
+	var edge := dock.clamp(tag.position,tag.end)
+	var stem := Vector2(cart.x,clampf(dock.y,tag.end.y,cart.y))
+	var gap := minf(dock.distance_to(edge),dock.distance_to(stem)-2.5)
+	gap = minf(gap,dock.distance_to(cart)-CART_RADIUS-2.5)
+	return smoothstep(5.,45.,gap-DOCK_RADIUS)
+
+func mark_carrier(h, cart: Vector2, dock: Vector2, cargo: String, color: Color):
+	var opacity := dock_visibility(cart,dock)
+	if opacity>0: h.ring(dock,DOCK_RADIUS,h.MINT,opacity)
+	freight_mark(h,cart,cargo,color,CART_RADIUS)
+
 var trip_time := INF
 var trip_refresh := 0.0
 var trip_key := []
 
-func delivery_time(s, i: int) -> float:
-	var key := [i,s.freight[i].arrival,s.drive,s.couplings[4],s.governor,s.north_site,s.queued_winds]
+func delivery_time(s, i: int, back := false) -> float:
+	var target: float = s.freight[i].back.arrival if back else s.freight[i].arrival
+	var key := [i,target,s.drive,s.couplings[4],s.governor,s.north_site,s.queued_winds,s.reserve>0]
 	if trip_refresh<=0 or key!=trip_key:
 		trip_key = key
-		trip_time = s.freight_seconds(i)
+		trip_time = s.freight_seconds(i,back)
 		trip_refresh = .25
 	return trip_time
 
@@ -1225,12 +1244,13 @@ func freight_neighbor(s) -> int:
 	if not detail or selected<0 or not s.complete(5): return -1
 	if following:
 		var dest: int = N.SUPPLIES[selected]
-		if s.freight.has(selected) and not s.delivered(selected) and N.needs_weight(s,dest) and N.ready(s,dest):
+		if s.freight.has(selected) and N.needs_weight(s,dest) and N.ready(s,dest):
 			return dest
 	elif s.north_site<0 and N.ready(s,selected):
 		var source := N.supplier(selected)
-		if source>=0 and s.north[source]==3 and not s.delivered(source) and N.needs_weight(s,selected):
-			return source
+		if source>=0 and s.north[source]==3 and N.needs_weight(s,selected):
+			if not s.delivered(source) or not s.freight[source].has("back") or s.returning(source):
+				return source
 	return -1
 
 func freight_sign(game, dest: int) -> Rect2:
@@ -1253,6 +1273,7 @@ func draw_freight_sign(h, dest: int):
 	var direction := box.get_center().direction_to(aim)
 	var icon := box.position+Vector2(24,23)
 	var title := "Visit " if following else ("Follow " if booked else "Ship from ")
+	if not following and s.delivered(dest) and not s.freight[dest].has("back"): title = "Return via "
 	h.panel(box.position.x,box.position.y,198,46,h.INK,tint,14)
 	h.ring(icon,14,tint)
 	h.draw_colored_polygon(PackedVector2Array([icon+direction*10,icon-direction*6+direction.orthogonal()*6,icon-direction*6-direction.orthogonal()*6]),tint)
@@ -1274,12 +1295,12 @@ func freight_overlay(h, i: int) -> String:
 		if s.returning(i):
 			var back: Dictionary = s.freight[i].back
 			var pos: Vector2 = game.screen_point(line.loads[back.cart].global_position+UP*.27)
-			freight_mark(h,pos,"Empty",h.MINT,16.)
-			h.ring(base,29,h.MINT)
-			if visit and absf(pos.x-dock.x)>125: freight_mark(h,dock,"Visit "+N.NAMES[target],h.MINT)
+			mark_carrier(h,pos,base,"Empty",h.MINT)
 			var fraction: float = (s.shafts[4]-back.departure)/(back.arrival-back.departure)
 			var status := "Waiting for cart" if fraction<0 else "%d%% home"%floori(100*fraction)
-			return "%s   •   +%s on arrival   •   +0.1× on rewind"%[status,bonus]
+			var seconds := delivery_time(s,i,true)
+			var eta := "%.1f s to base"%maxf(.1,seconds) if is_finite(seconds) else "Cable stopped"
+			return "%s   •   %s   •   +%s on arrival"%[status,eta,bonus]
 		if not s.freight[i].has("back"):
 			var ready := line.rpm(s)>=Tram.RETURN_RPM
 			var color: Color = h.MINT if ready else h.GOLD
@@ -1291,15 +1312,14 @@ func freight_overlay(h, i: int) -> String:
 			if s.couplings[4]!=2: keys = "2 for Overdrive" if s.drive else "X for Speed, then 2 for Overdrive"
 			if s.north_site>=0: keys = "Finish the lift to unload the cable"
 			return keys+"   •   Drag Return to Home for "+bonus
-		freight_mark(h,dock,"Visit "+N.NAMES[target] if visit else "Delivered",h.MINT)
+		freight_mark(h,dock,"Delivered",h.MINT)
 		return "Recovered "+bonus+"   •   +0.3× on rewind"+("   •   Click Visit for the lift" if visit else "")
 	if s.freight.has(i):
 		var load_data: Dictionary = s.freight[i]
 		var height := .27
 		if line.payload and line.payload.visible: height += .265*line.payload.scale.y
 		var cart: Vector2 = game.screen_point(line.loads[load_data.cart].global_position+UP*height)
-		freight_mark(h,cart,cargo,h.GOLD,16.)
-		h.ring(dock,29,h.MINT)
+		mark_carrier(h,cart,dock,cargo,h.GOLD)
 		var progress: float = s.freight_progress(i)
 		var status := "Waiting to load" if progress<0 else "%d%% delivered"%floori(progress*100.)
 		delivery_time(s,i)
@@ -1395,7 +1415,7 @@ func input(game, event):
 			var dest := sign_down
 			sign_down = -1
 			if start.distance_to(pointer)<9 and freight_sign(game,dest).has_point(pointer):
-				if freight_neighbor(s)==dest or (following and N.ready(s,dest) and N.needs_weight(s,dest)):
+				if freight_neighbor(s)==dest:
 					selected = dest
 					hint_age = 0
 					frame(game,true,not following)
