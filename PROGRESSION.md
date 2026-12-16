@@ -159,7 +159,9 @@ Across 54 matched hand-assisted runs, the longest pause during the Bell fell fro
 
 ## Tideforge tower lift in 0.13.219
 
-At 4,320 brass, the crank raises the first tower halfway. At 5,760 brass, pulling its finial completes the first tower and raises the second halfway. On the direct hand-assisted route, the former 10.25-second wait after the crank is split into 4.75 seconds before the pull and 5.5 seconds before the powered crank.
+The Floodgates shuttle travels one grate width per 13% of the shaft stroke. At 2,500 and 3,700 brass the handle can close the first and second grates. If both are affordable, one pull covers both. At 4,900 brass the motor starts and the handle can close all four grates. The last 23% closes the end panel and parks the shuttle. In 0.13.224 the longest pause on the direct hand-assisted route fell from ten seconds to six. Across 72 paired routes, the Eternal Sun lit 1–4.5 seconds earlier when finishing each lift before leaving and 0.5–1 second earlier when switching districts after funding, compared with 0.13.223.
+
+At 4,050 brass, the crank raises the first tower halfway. At 5,760 brass, pulling its finial completes the first tower and raises the second halfway. On the direct hand-assisted route the wait after the crank is 5.75 seconds before the pull and another 5.75 seconds before the powered crank.
 
 Earlier tower completion left less brass for the Tidal wheel. The longest gap on that project rose to 11.25 seconds in the Second press run. Moving 350 brass of its cost to the towers and opening the axle at 5,500 brought the longest gap back to 10 seconds. The two projects together still cost 15,700 brass.
 

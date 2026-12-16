@@ -43,19 +43,20 @@ func check_grip(step: int, slot: int):
 	for i in 8:
 		game._process(1.0/60)
 		move(grip(step,0.025 if step else 0.005))
+	var seat: float = s.TIDE_SEAT if step else s.FIRST_GATE
 	var at: float = s.progress(6)
-	assert(at>0.25 and at<s.TIDE_SEAT)
+	assert(at>0.25 and at<seat)
 	assert(is_equal_approx(s.turns[2][slot-1]-fork,(s.shafts[2]-shaft)/s.gearing(slot)))
 	if slot==1:
 		for i in 120:
 			game._process(1.0/60)
 			if not s.tool_ready(3): break
 			move(grip(step,0.025 if step else 0.005))
-		assert(is_equal_approx(s.progress(6),s.TIDE_SEAT))
+		assert(is_equal_approx(s.progress(6),seat))
 		button(grip(step,0),false)
 		await photo("tide-seated-"+str(step))
 		s.cancel_order()
-		assert(s.stage(3,slot) and is_equal_approx(s.progress(6),s.TIDE_SEAT))
+		assert(s.stage(3,slot) and is_equal_approx(s.progress(6),seat))
 		at = s.progress(6)
 	s.brass = s.order_price()
 	game._process(1.0/60)

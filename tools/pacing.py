@@ -154,6 +154,14 @@ for job in tracked:
         row = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
         paid = [(a, b) for a, b, kind in row[15] if kind == "hand" and a >= row[2]]
         assert len(paid) == 2 and paid[1][0] - paid[0][1] <= 4.5, paid
+    elif job == "Floodgates":
+        check_gaps(job, 8)
+        # Longer travel between sites can make both grates affordable
+        # on one pull. At the default delay they should be distinct.
+        stage = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
+        strokes = [(a, b) for a, b, kind in stage[15] if kind == "hand"]
+        assert len(strokes) == 4 and strokes[2][1] <= stage[2] < strokes[3][0], strokes
+        assert stage[17] <= 6.5, stage
     elif job == "Lift towers":
         check_gaps(job, 10.5)
         assert early == sum(row[13] >= 0 for row in samples)

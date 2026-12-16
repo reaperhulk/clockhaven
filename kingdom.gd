@@ -354,7 +354,8 @@ func tooling_price(region: int) -> int:
 	if region==5 and projects[4]==3: return 70000 if spire_stage(region) else 50000
 	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return COLLAR_PRICE
-	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
+	if region==3 and projects[2]==0: return SECOND_GATE_PRICE if second_gate() else FIRST_GATE_PRICE
+	if region==3 and projects[2]==1: return 4050
 	if region==3 and projects[2]==2: return 5500
 	if region==3 and projects[2]==3:
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
@@ -432,7 +433,8 @@ func tooling_stop(region: int) -> float:
 	if cradle_stage(region): return CRADLE_STOP
 	if spire_stage(region): return SPIRE_STOP
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
-	if region==3 and projects[2]<2: return TIDE_SEAT
+	if region==3 and projects[2]==0: return SECOND_GATE if second_gate() else FIRST_GATE
+	if region==3 and projects[2]==1: return TIDE_SEAT
 	if region==3: return CARRIER_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return PIER_SEAT if projects[0]==1 else LIFTS[0][2][2]
 	if indexing_orrery(region): return ORRERY_INDEX
@@ -559,10 +561,21 @@ const PIER_GRIP := HAND_LIMIT
 const PIER_PRICE := 220
 const PIER_SEAT := 0.52
 const PIER_STOP := 0.72
-const GATE_STOP := 0.60
+# The shuttle advances one panel per 13% of shaft travel. Leave the
+# solid apron and return stroke to the motor after four open grates.
+const GATE_SPAN := 0.13
+const FIRST_GATE := HAND_LIMIT+GATE_SPAN
+const SECOND_GATE := HAND_LIMIT+2*GATE_SPAN
+const GATE_STOP := HAND_LIMIT+4*GATE_SPAN
+const FIRST_GATE_PRICE := 2500
+const SECOND_GATE_PRICE := 3700
+
 const TIDE_SEAT := 0.40
 const FIRST_TOWER := 0.55
 const TOWER_PRICE := PROJECT_COSTS[2][1]*4/5
+
+func second_gate() -> bool:
+	return brass>=SECOND_GATE_PRICE or (prepared[2]>0 and progress(6)>=FIRST_GATE-1e-8)
 
 func tower_pull(region: int) -> bool:
 	return region==3 and order==3 and projects[2]==1 and prepared[2]>0 and progress(6)>=TIDE_SEAT-1e-8
@@ -626,7 +639,7 @@ func gate_remaining() -> float:
 	if projects[2] or progress(6)<HAND_LIMIT-1e-8: return 0
 	if jobs.has(6): return maxf(0,jobs[6].left-jobs[6].angle*(1.0-GATE_STOP))
 	if order!=3 or brass<tooling_price(3): return 0
-	return maxf(0,hand_stop(3)/HAND_LIMIT*(TIDE_SEAT-progress(6)))
+	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func pull_gate(progress_target: float) -> float:
 	if not is_finite(progress_target) or gate_remaining()<1e-7: return 0

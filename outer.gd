@@ -187,7 +187,7 @@ func lift_towers(map,dock):
 const GATE_ORIGIN := Vector3(0,0.31,-1.25)
 const GATE_GRIP := Vector3.UP*0.248
 const PANEL_PITCH := 0.63
-const PANEL_TIME := 0.13
+const PANEL_TIME := State.GATE_SPAN
 const GATE_END := State.HAND_LIMIT+5*PANEL_TIME
 const GATE_TRAVEL := Vector3.BACK*5*PANEL_PITCH
 const GATE_PARK := Vector3.BACK*2.29
@@ -204,8 +204,11 @@ func forge(map,dock):
 		c.box(rails,Vector3(side*1.1,0.01,1.57),Vector3(0.2,0.02,3.14),GOLD)
 		c.box(rails,Vector3(side*1.11,0.18,1.57),Vector3(0.13,0.32,3.14),GOLD)
 		c.box(rails,Vector3(side*1.11,0.345,1.57),Vector3(0.102,0.01,3.14),NIGHT)
-		for k in 28:
-			c.box(rails,Vector3(side*1.11,0.352,0.065+k*0.111),Vector3(0.087,0.014,0.049),GOLD)
+		# The ice marks line up with the shuttle shoes at each grate seam.
+		for k in range(1,30):
+			var seam := k%6==0
+			var size := Vector3(.10,.014,.105) if seam else Vector3(.077,.014,.039)
+			c.box(rails,Vector3(side*1.11,.357,k*PANEL_PITCH/6),size,ICE if seam else GOLD)
 	Batch.bake_upright(rails)
 	var shuttle = map.operation(floor_node,0,GATE_ORIGIN,Vector3(1,0,1),0.22,State.HAND_LIMIT)
 	shuttle.name = "Sluice"

@@ -55,13 +55,13 @@ func run():
 	assert(game.gate_start>=0)
 	var pickup: float = game.gate_start
 	for j in 62:
-		var travel := lerpf(pickup,0.61,j/61.0)
+		var travel := lerpf(pickup,s.GATE_STOP+.01,j/61.0)
 		if j in range(19,31): travel -= 0.055*sin(PI*(j-19)/12)
 		p = game.gate_mark(travel)
 		move(p)
 		await frame(p,true)
 	button(p,false)
-	assert(s.progress(6)>=0.6 and s.couplings[2]==1)
+	assert(s.progress(6)>=s.GATE_STOP-1e-8 and s.couplings[2]==1)
 	for j in 36:
 		p = p.lerp(Vector2(967,517),0.16)
 		await frame(p)

@@ -1,5 +1,5 @@
 extends "res://tests/bench.gd"
-## Follow one F visit from the first tower through the coupling.
+## Follow one F visit from the grates through the coupling.
 ## Keep the motor live during camera travel and drive the grips through input.
 var line
 var dock: Node3D
@@ -81,6 +81,58 @@ func pull():
 	button(path[-1],false)
 	assert(s.shafts[2]>shaft and not game.flight.is_running())
 
+func gates():
+	var s = game.state
+	s.brass = 0
+	assert(s.stage(3,1) and s.turn_rim(3,10)>0)
+	var panels := []
+	for op in game.island.districts.lifts[3][0][1].strokes:
+		if op[0].has_meta("linear"): panels.append(op[0])
+	assert(panels.size()==5)
+	panels.sort_custom(func(a,b): return a.position.z<b.position.z)
+	var shuttle: Node3D = dock.find_child("Sluice",true,false)
+	for count in [1,2,4]:
+		var hz: int = {1:30,2:60,4:120}[count]
+		var dt := 1./hz
+		var price: int = {1:2500,2:3700,4:4900}[count]
+		if count<4: assert(s.next_tool_price(3)==price)
+		s.brass = price-1
+		game._process(0)
+		assert(not game.gate_ready())
+		s.brass = price
+		game._process(dt)
+		controls()
+		var first: float = s.progress(6)
+		var stop: float = .25+count*.13
+		var pos: Vector2 = game.gate_mark(first)
+		assert(is_equal_approx(game.gate_limit(),stop))
+		assert(game.gate_ready() and game.hud.target(pos)=="rim")
+		assert(pos.distance_to(game.gate_mark(stop))>40)
+		game.hud.timer = 0
+		await photo("grip-%d"%count)
+		if count==2: pos = pos.round()
+		button(pos,true)
+		var shaft: float = s.shafts[2]
+		for i in 2*hz:
+			var p: Vector2 = game.gate_mark(minf(first+(i+1)*.25*dt,stop))
+			if count==2: p = p.round()
+			move(p)
+			game._process(dt if game.gate_ready() else 0)
+			var tip: Vector2 = game.screen_point(shuttle.to_global(Vector3.UP*.248))
+			assert(tip.distance_to(p)<(1.5 if count==2 else .002),str([count,i,tip,p]))
+			if not game.gate_ready(): break
+		assert(is_equal_approx(s.progress(6),stop))
+		assert(is_equal_approx(s.shafts[2]-shaft,(stop-first)*19))
+		for j in 5:
+			if j<count: assert(panels[j].visible and is_equal_approx(panels[j].scale.z,1.))
+			else: assert(not panels[j].visible or panels[j].scale.z<=.0011)
+		if count<4: assert(not game.turning_rim,str([count,s.progress(6),s.gate_remaining()]))
+		button(game.gate_mark(stop),false)
+		await photo("grates-%d"%count)
+	assert(s.couplings[2]==1)
+	game._process(60)
+	assert(s.projects[2]==1 and not game.flight.is_running())
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -88,7 +140,7 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.levels = [3,2,3,1]
-	s.projects = [3,3,1,0,0]
+	s.projects = [3,3,0,0,0]
 	s.couplings = [1,1,0,0,0]
 	s.muted = true
 	game.island.populate(s)
@@ -98,11 +150,14 @@ func run():
 	settle()
 	dock = game.island.districts.docks[3]
 	line = game.island.districts.lines[3]
+	var original: Dictionary = game.current_view()
+	focus_key()
+	transit(60)
+	assert(game.roof_focused)
+	await gates()
 	s.brass = 5000
 	assert(s.stage(3,1) and s.turn_rim(3,8)>0)
 	game._process(0)
-	var original: Dictionary = game.current_view()
-	focus_key()
 	transit(60)
 	assert(game.roof_focused)
 	s.brass = s.order_price()

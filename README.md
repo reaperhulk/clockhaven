@@ -164,11 +164,13 @@ After you turn a planned district rim to 25%, **Power in** counts down to paymen
 
 A district project shows its price and the percentage increase in brass per output turn at your current upgrade levels. This excludes speed changes and future purchases. On powered projects with two stages the pair estimates name the current stage.
 
-At Tideforge, turn the construction rim to 25%. With 60% of the price saved, you can pull the Floodgates handle at 2,940 brass or turn a Lift towers crank at 4,320 brass. Each tool advances construction to 40% before payment. This costs no extra brass. Keep your grip through payment or pick up the tool again to continue.
+At **Tideforge**, press **F** to see both rails and the winding hub. Keep this view to follow construction through all four projects. Press **F** again to return or move the camera to take control.
 
-Pull the blue handle along the Floodgate rails up to 60% once funded. Follow the gold marker. The ratchet holds the last position when you back up. A quick swipe moves only as far as the governor allows, so keep holding to finish a fast pull. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
+Turn the Floodgates rim to 25%. At 2,500 brass pull the blue handle to the gold ring to seat the first grate at 38%. At 3,700 brass the second grate can seat at 51%. The pale marks on both rails line up with each finished grate. At 4,900 brass the motor engages. You can keep pulling to seat all four grates at 77%. The motor closes the solid end panel and parks the handle.
 
-On Lift towers, press **F** to frame both cranks and the four tower sites. At 40%, watch the first roof. Once you have 5,760 brass, drag its gold tip up to the ring to raise the tower to full height. This brings the project to 55%. The crank and the tower share the same shaft. If the 7,200 brass payment arrives during the pull, the motor takes over. Press **F** again to return to your prior view.
+These grips cost no extra brass. Keep pulling if the gold ring moves during your stroke. The ratchet holds your progress if you reverse. After a fast swipe, keep holding to let the handle catch up. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
+
+On Lift towers, turn the rim to 25% and press **F** to frame both cranks and all four tower sites. At 4,050 brass turn either crank clockwise. At 40%, watch the first roof. Once you have 5,760 brass, drag its gold tip up to the ring to raise the tower to full height. This brings the project to 55%. The crank and the tower share the same shaft. If the 7,200 brass payment arrives during the pull, the motor takes over. Press **F** again to return to your prior view.
 
 Turn either blue crank clockwise to help the funded lift reach 70%. When the second tower reaches full height, the motor finishes the last two. If the clutch slips, release and turn more slowly. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
 
@@ -464,7 +466,7 @@ python3 tools/check_well.py "$WELL_FILM"
 
 Run `godot --headless -s tests/finial.gd` to check the first tower at 30, 60 and 120 Hz. For screenshots, set `CAPTURE_DIR` to an existing folder and run with graphics.
 
-Run `godot --headless -s tests/tide_focus.gd` to follow the towers, axle, paddles and coupling in one visit. Set `CAPTURE_DIR` and run with graphics for five screenshots.
+Run `godot --headless -s tests/tide_focus.gd` to follow the grates, towers, axle, paddles and coupling in one visit. Set `CAPTURE_DIR` to an existing directory and run with graphics for eleven screenshots.
 
 Run `BLADE_FILM=/tmp/blades godot --audio-driver Dummy -s tests/blades.gd` for a 30 fps recording of the expanding Tidal wheel. The headless test checks 72 whole- and half-pixel strokes at 30, 60 and 120 Hz. It checks the moving grip and fixed destination as the wheel expands, plus flicks, reversal and regrips at 30, 60 and 144 Hz with zero, eight and 64 restored suns.
 

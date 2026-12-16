@@ -771,7 +771,8 @@ func follow_gate():
 			if not sound_load_change(load): play_sound(LATCH)
 			# A completed savings stroke must not disengage the motor
 			# at payment if the player is still holding the button.
-			if (region==1 and state.order==1) or state.globe_stage(region) or state.tower_pull(region): abort_drag()
+			if state.order==region and not axle_mode():
+				abort_drag()
 
 func axle_mode() -> bool:
 	return region==3 and state.projects[2]==2
@@ -865,6 +866,12 @@ func gate_blocked() -> bool:
 		return false
 	var start := gate_pin(state.progress(6))
 	var finish := gate_pin(state.GATE_STOP)
+	# A shallow view can look past the sails and straight through the
+	# rear miter. Sweep the full stroke against its rotating tooth tips.
+	var mill: Node3D = island.districts.docks[1]
+	var apex := mill.to_global(Vector3(0,Districts.SAIL_HEIGHT,-Districts.MILL_REACH))
+	var clearance := Geometry3D.get_closest_points_between_segments(start,finish,apex,apex-camera.basis.z*32)
+	if clearance[0].distance_to(clearance[1])<.36+.174: return true
 	for i in 5:
 		if not tide_clear(start.lerp(finish,i*0.25),false): return true
 	return false
@@ -907,6 +914,11 @@ func drag_rim(p: Vector2):
 			if fraction>=0.99998 or gate_target>gate_limit()-0.00001: gate_target = gate_limit()
 		else:
 			gate_target = gate_start+fraction*(Outer.GATE_END-gate_start)
+			# A mouse can land on the gold ring but fall short by a pixel
+			# when both endpoints were rounded. Keep the travel governor.
+			var stop := gate_limit()
+			if fraction>0 and (absf(gate_target-stop)<.00001 or (p==p.round() and p.distance_to(gate_mark(stop))<1.5)):
+				gate_target = stop
 		follow_gate()
 		return
 	if pulling_paddle:
@@ -2012,7 +2024,7 @@ func globe_view() -> bool:
 func district_roof_subject() -> bool:
 	if region not in [1,2,3] or ledger or inspecting or north.browsing or tour_time>=0: return false
 	if region==3:
-		if state.projects[2] in [2,3]: return true
+		if state.projects[2] in [0,2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
 	if globe_view(): return true
 	if region==2 and state.socket_drive(2): return true
@@ -2069,11 +2081,14 @@ func focus_roof():
 # back only after the key seats and preserve the player's return view.
 const ORRERY_VIEW := 6.2
 
-enum TideView {TOWERS, AXLE, WHEEL}
+enum TideView {GATES, TOWERS, AXLE, WHEEL}
 var tide_view := TideView.TOWERS
 
 func tide_tool() -> TideView:
-	if state.projects[2]<2: return TideView.TOWERS
+	if state.projects[2]==0: return TideView.GATES
+	if state.projects[2]==1:
+		if not state.assembling(6) or state.progress(6)<state.HAND_LIMIT-1e-8: return TideView.GATES
+		return TideView.TOWERS
 	if state.projects[2]==2:
 		# Keep the whole rim accessible until the second ratchet seats.
 		if not state.jobs.has(6) or state.progress(6)<.75-1e-8: return TideView.AXLE
@@ -2083,6 +2098,7 @@ func frame_tide(tool: TideView):
 	tide_view = tool
 	var dock: Node3D = island.districts.docks[3]
 	match tool:
+		TideView.GATES: visit_district(dock.global_position+Vector3(.50,.67,0),8.8,1.23,.25)
 		TideView.TOWERS: visit_district(dock.global_position+Vector3.UP*1.93,7.45,.77,.42)
 		TideView.AXLE: visit_district(dock.global_position+Vector3(.42,1.15,-.08),8.8,1.34,.25)
 		TideView.WHEEL: visit_district(dock.global_position+Vector3(.64,1.48,-.22),8.65,.8,.52)

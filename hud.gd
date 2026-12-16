@@ -979,7 +979,7 @@ func fitting_rect(tip: Vector2, axis: Vector2, outline: PackedVector2Array, stro
 	# On steep orbits the outer label can hit the footer while both
 	# sides cover the tow stroke. Try diagonals clear of the same outline.
 	var directions := [axis,side,-side]
-	var focused: bool = game.region==3 and game.roof_focused and game.state.projects[2]>=2
+	var focused: bool = game.region==3 and game.roof_focused and game.tide_view!=game.TideView.TOWERS
 	if focused:
 		directions.push_front(Vector2(0,signf(axis.y)))
 	if game.region in [1,2,4,5]:
@@ -1840,6 +1840,7 @@ func tool_name(s, region: int) -> String:
 	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if s.tower_pull(region): return "Tower finial"
+	if region==3 and not s.projects[2] and s.second_gate(): return "Second grate"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
 	if s.footing_stage(region): return "Outer rim"
 	if s.sail_shaft_stage(region): return "Copper gear for shaft"
@@ -1864,7 +1865,7 @@ func roof_button(stroke := PackedVector2Array()):
 		if game.globe_view(): title = "Focus globe  [F]"
 		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
 		if game.region==3:
-			title = ["Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
+			title = ["Focus gates  [F]","Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
 		slots = [torque_panel().end.y+10,640]
 		if game.region==3 and game.dial_ready():
 			for row in [-1,1]:
@@ -2481,8 +2482,8 @@ func world():
 					help = "Shaft seated   •   Watch for the blue sail tip after power starts"
 				if game.region==1 and s.projects[0]==1 and s.progress(4)>=s.PIER_SEAT-1e-7:
 					help = "Crown seated   •   Pull again when funded   •   [0] Cancel"
-				if game.region==3 and s.projects[2]==0 and s.progress(6)>=s.TIDE_SEAT-1e-7:
-					help = "Gate seated   •   Pull again when funded"
+				if game.region==3 and s.projects[2]==0 and s.progress(6)>=s.SECOND_GATE-1e-7:
+					help = "Two grates seated   •   Pull again when funded"
 				if s.tower_pull(game.region) and s.progress(6)>=s.FIRST_TOWER-1e-7:
 					help = "First tower raised   •   Turn either crank again when funded"
 			else:
@@ -2558,14 +2559,19 @@ func world():
 		elif game.gate_ready() and not game.connected_drag:
 			help = "Pull the blue handle along the rails to close the grates"
 			if s.order==3:
-				if game.gate_blocked(): help = "Orbit higher to see the blue gate handle"
-				else: help = "Pull the blue handle to 40% while saving"
+				if game.gate_blocked(): help = "Press F to see the blue gate handle"
+				elif s.second_gate(): help = "Pull to the gold ring to seat the second grate"
+				else: help = "Pull to the gold ring to seat the first grate"
 			elif game.gate_start>=0:
 				goal = job_status(6)+"   •   Gate drive"
-				help = "Pull along the rails to 60%   •   "+("Release to resume" if s.jobs[6].has("return_slot") or s.couplings[k] else "Refit gears to resume")
+				help = "Pull along the rails to 77%   •   "+("Release to resume" if s.jobs[6].has("return_slot") or s.couplings[k] else "Refit gears to resume")
 			elif game.gate_blocked():
-				help = "Orbit higher to see the gate   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
+				help = "F to see the gate   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k]: help = "Pull the gate   •   Refit gears to resume"
+			else: help = "Pull the blue handle to seat all four grates"
+		if game.region==3 and not s.projects[2] and s.jobs.has(6) and s.couplings[2] and not game.connected_drag:
+			if s.progress(6)>=game.Outer.GATE_END: help = "Returning the handle to the tower bearings"
+			elif s.progress(6)>=s.GATE_STOP-1e-8: help = "Four grates seated   •   Motor closing the deck"
 		if game.region==1 and s.projects[0]==2 and s.jobs.has(4) and s.couplings[0] and not game.connected_drag:
 			var lift: float = s.progress(4)
 			if lift>=s.SAIL_STOP: help = "Sails spread   •   Motor locking the hub"

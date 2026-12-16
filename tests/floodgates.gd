@@ -14,7 +14,7 @@ func check_views():
 			game.yaw = deg_to_rad(rot)
 			game.pitch = pitch
 			game.update_camera()
-			for prog in [0.25,0.41,0.56]:
+			for prog in [0.25,0.38,0.51,0.64,0.76]:
 				s.jobs[6].left = s.jobs[6].angle*(1-prog)
 				game._process(0)
 				var pin := shuttle.to_global(Vector3.UP*0.248)
@@ -26,8 +26,8 @@ func check_views():
 				paths += 1
 				var ray: Vector3 = game.camera.basis.z
 				for j in 5:
-					var q := pin.lerp(game.gate_pin(0.60),j/4.0)
-					assert(not Inspection.obscured(game.island,q+ray*32,q+ray*0.01))
+					var q := pin.lerp(game.gate_pin(s.GATE_STOP),j/4.0)
+					assert(not Inspection.obscured(game.island,q+ray*32,q+ray*0.01),str([rot,pitch,prog,j,q]))
 				error = maxf(error,grip.distance_to(game.gate_mark(prog)))
 				assert(game.hud.target(grip)=="rim")
 				button(grip,true)
@@ -59,7 +59,7 @@ func check_deck():
 func check_pull():
 	var s = game.state
 	var p: Vector2 = game.gate_mark(0.25)
-	assert(game.gate_mark(0.6).distance_to(p)>90)
+	assert(game.gate_mark(s.GATE_STOP).distance_to(p)>90)
 	button(p,true)
 	assert(game.gate_start>=0)
 	var motor: float = s.output_angle
@@ -94,18 +94,18 @@ func check_pull():
 	assert(s.progress(6)>progress and not s.couplings[2])
 	assert(game.hud.branch_status(3).begins_with("Paused"))
 	assert(s.fit(3,2))
+	game._process(1.0/60)
 	var at: float = s.progress(6)
-	game._process(0)
 	button(game.gate_mark(at),true)
 	for j in range(1,61):
-		var aim: Vector2 = game.gate_mark(lerpf(at,0.61,j/60.0))
+		var aim: Vector2 = game.gate_mark(lerpf(at,s.GATE_STOP+.01,j/60.0))
 		move(aim)
 		game._process(1.0/60)
 		if j>1 and game.gate_ready():
 			var tip: Vector2 = game.screen_point(shuttle.to_global(Vector3.UP*0.248))
-			assert(tip.distance_to(aim)<0.002)
-	button(game.gate_mark(0.61),false)
-	assert(s.couplings[2]==2 and s.progress(6)>=0.60 and not game.gate_ready())
+			assert(tip.distance_to(aim)<0.002,str([j,tip,aim,s.progress(6)]))
+	button(game.gate_mark(s.GATE_STOP+.01),false)
+	assert(s.couplings[2]==2 and s.progress(6)>=s.GATE_STOP-1e-8 and not game.gate_ready())
 	assert(s.pull_gate(INF)==0 and s.pull_gate(1)==0)
 
 func run():
