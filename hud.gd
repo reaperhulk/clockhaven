@@ -2958,7 +2958,7 @@ func controls_menu():
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],
 			["Pull upward","Engage the beacon"],
-			["Dawn Gate lift","Turn copper clockwise to help"],
+			["Tower lifts","Turn copper along the arrow"],
 			["Space","Wind the spring"]])
 		control_section(155,423,"Transmission",[
 			["X","Switch Torque and Speed"],

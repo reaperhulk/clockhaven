@@ -16,7 +16,7 @@ func start(site, weighted: bool):
 			roots = [site.beacon]
 			if site.tram: roots.append(site.tram.root)
 			if weighted and site_id%2==0: roots.append(site.weight)
-	attach(roots,[site.weight] if site.weight and not weighted else [])
+	attach(roots)
 
 # The street has already warmed both upper stories before they move.
 # Start each opaque casting at the same pigment as its sleeping mesh.

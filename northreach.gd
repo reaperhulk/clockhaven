@@ -51,7 +51,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 	ring.position.y = LOWER
 	return ring
 
-var assist := preload("res://dawn_assist.gd").new()
+var assist := preload("res://tower_assist.gd").new()
 var selected := 0
 var last_force := 0.0
 var held := -1
@@ -300,7 +300,7 @@ func finish_site(i: int, site: Dictionary):
 	city.mount_casting(tower,Library.lookup("part_tower_%d"%i,cast_shell.bind(i,height,r)))
 	var weight: MeshInstance3D
 	if i==0: collar = fit_collar(tower,r+0.045)
-	elif i!=2:
+	else:
 		weight = fit_collar(tower,r+0.045)
 		weight.hide()
 	var spindle = city.group(base,Vector3.ZERO)
@@ -386,12 +386,14 @@ func sync(s):
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		if i==0: collar.position.y = lerpf(LOWER,UPPER,clampf(build-1,0,1))
 		if site.weight:
-			site.weight.visible = N.balanced(s,i)
-			if site.weight.visible:
-				# West lifts unload at 55%. East weights only travel
-				# while the drum is carrying the lens, from 50% to 100%.
-				var drop := clampf((build-1)/0.55 if i%2 else (build-2.5)*2,0,1)
-				site.weight.position.y = lerpf(site.height-0.87,LOWER,drop)
+			# An ordinary collar rises with the tower. A western weight
+			# descends to the unloading stop. An eastern one rides up
+			# with the tower before the lens picks it up at halfway.
+			site.weight.visible = build>1
+			var rise := clampf(build-1,0,1)
+			if N.balanced(s,i):
+				rise = 1.-clampf((build-1)/.55 if i%2 else (build-2.5)*2,0,1)
+			site.weight.position.y = lerpf(LOWER,site.height-.87,rise)
 		site.tower.visible = build>1
 		site.spindle.visible = build>1
 		site.beacon.visible = build>2
@@ -450,15 +452,23 @@ func frame(game, close: bool, cable := false):
 	if following: tilt = 1.07
 	var size := 19.0 if close else wide_lens.x
 	var yaw := 0.0
-	if close and selected==0 and game.state.north_site==0 and game.state.north[0]==1:
+	if close and game.state.north_site==selected and game.state.north[selected]==1:
 		# Look across the incoming train so the upstream crown and the
 		# sleeping beacon both clear the hand's sweep.
-		var line := N.SOURCE-N.center(0)
-		pos = N.center(0)+line*0.32+UP*1.1
+		var line := N.center(N.PARENT[selected])-N.center(selected)
+		pos = N.center(selected)+line*0.32+UP*1.1
 		yaw = atan2(line.x,line.z)-PI/2
 		tilt = 1.02
 		size = 11.8
-	if close and game.state.north_site==selected and game.state.north[selected]==(1 if selected%2 else 2) and N.balanced(game.state,selected):
+		if selected>0:
+			# Center the tower and the handwheel together. Leave room
+			# for the counterweight and the taller Crown at full height.
+			var height: float = sites[selected].height
+			pos = N.center(selected)+line*0.21+UP*(height*0.56)
+			tilt = 0.94
+			size = maxf(10.2,height*1.5+3.1)
+			yaw = wrapf(yaw,-PI,PI)
+	if close and game.state.north_site==selected and selected%2==0 and game.state.north[selected]==2 and N.balanced(game.state,selected):
 		var site: Dictionary = sites[selected]
 		pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
 		yaw = wrapf(site.works.angle+PI/2,-PI,PI)
@@ -579,7 +589,7 @@ func tick(game, delta: float):
 			hint += "   •   A for governor"
 			hint_age = 5
 		assist.release()
-		if at_lift and (before==0 or N.balanced(s,before) or s.north[before]!=2): frame(game,s.north[before]<3)
+		if at_lift: frame(game,s.north[before]<3)
 	before = s.north_site
 	var table: Works
 	var listening: bool = not s.muted and not game.controls_open and delta>0 and delta<=0.15
@@ -952,7 +962,7 @@ func begin(game, i: int, counterweight := false):
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		if counterweight or refocus or (i==0 and s.north[0]==1): frame(game,true)
+		if counterweight or refocus or s.north[i]==1: frame(game,true)
 	else:
 		hint = "Not enough brass for the counterweight" if counterweight else "Finish the current lift first"
 		hint_age = 2
@@ -1361,6 +1371,7 @@ func overlay(h):
 		var gear: float = s.gearing(slot)
 		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
 		var capacity: float = s.shaft_capacity(s.drive)/gear if gear else 0.0
+		capacity += assist.torque(s)
 		h.label(764,49,"%.1f rpm"%rpm,18,h.WHITE)
 		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:
@@ -1394,10 +1405,14 @@ func overlay(h):
 				if level==1 and N.balanced(s,i) and fraction<0.55:
 					help = "Counterweight descends to 55%   •   "+("2 for Overdrive" if slot==1 else "Overdrive engaged")
 				if assist.available(game):
-					help = "Turn the copper gear clockwise to help lift the tower"
-					if assist.held:
-						help = "Keep turning clockwise   •   Up to +6 N·m at the hub"
-						if assist.slack>0.08: help = "Turn clockwise to catch the pawl again"
+					var turn := "Turn copper "+assist.direction(game)
+					help = turn+"   •   Up to +6 N·m at the hub"
+					if stop>0 and not assist.held:
+						var change := "Load eases at 55%" if fraction<0.55 else "Load eased"
+						if fraction<0.55 and N.balanced(s,i): change = "Weight seats at 55%"
+						if fraction>=0.55 and slot==1: change += "   •   2 for Overdrive"
+						help = turn+"   •   "+change
+					if assist.held and assist.slack>0.08: help = turn+" to catch the pawl again"
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
@@ -1536,8 +1551,18 @@ func overlay(h):
 	else:
 		var warning := recovery!=N.Shift.NONE
 		h.label(321,731,hint if hint_age>0 and held<0 and not warning and not chart.visible(self,s) else goal,21,h.GOLD,true,710)
-		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+		if warning:
+			help = N.advice(s)
+			if assist.available(game):
+				var load: float = N.force(s,live)
+				var motor: float = s.shaft_capacity(s.drive)/s.gearing(s.couplings[4])
+				var action: String = N.ACTIONS[recovery]
+				if motor<=load and motor+assist.torque(s)>load:
+					help = "Hand carrying the load   •   "+action+" for steady power"
+				elif motor<=load and motor+2*s.HAND_TORQUE>load:
+					help = action+" or turn copper "+assist.direction(game)+" to help"
+		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

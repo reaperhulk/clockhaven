@@ -1790,17 +1790,17 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 		if trial: result.common[slower] = trial.advance(first)
 	return result
 
-# The third idler at Dawn Gate has 16 teeth to the hub's 32.
+# The third idler at each northern tower has 16 teeth to the hub's 32.
 # A hand can add 3 N·m there, over no more than the arc actually
 # dragged. Split that angular stop in the same solver as the spring.
 const HAND_TORQUE := 3.0
 var hand_arc := 0.0
 var hand_work := 0.0
 
-func advance(seconds: float, held_tool := 0, holding_crank := false, dawn_turn := 0.0) -> float:
+func advance(seconds: float, held_tool := 0, holding_crank := false, tower_turn := 0.0) -> float:
 	hand_work = 0.0
-	if North.can_push(self) and is_finite(dawn_turn) and seconds>0:
-		hand_arc = clampf(dawn_turn,0,minf(0.18,seconds*5.0))/2
+	if North.can_push(self) and is_finite(tower_turn) and seconds>0:
+		hand_arc = clampf(tower_turn,0,minf(0.18,seconds*5.0))/2
 	var made := _integrate_motor(seconds,-1,null,held_tool) if holding_crank else _integrate(seconds,-1,null,held_tool)
 	hand_arc = 0.0
 	return made

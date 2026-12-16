@@ -256,6 +256,7 @@ jobs:
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: branch selection" godot --audio-driver Dummy --script tests/branch.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Northreach color" godot --audio-driver Dummy --script tests/north_color.gd
           python3 tools/check_godot.py --expect "PASS: Dawn Gate assist" godot --headless --script tests/dawn_assist.gd
+          NORTH_SHOTS="$RUNNER_TEMP/inspection/tower-assist" xvfb-run -a python3 tools/check_godot.py --timeout 260 --expect "PASS: tower assists" godot --audio-driver Dummy --script tests/tower_assist.gd
           CLOSEUP_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: pivot" godot --audio-driver Dummy --script tests/zoom.gd
           python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop roof focus" godot --audio-driver Dummy --script tests/roof_view.gd

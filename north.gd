@@ -61,7 +61,7 @@ static func objective(s) -> String:
 	return "Northreach   •   %d of 9 beacons toward the Crown"%s.north.count(3)
 
 static func can_push(s) -> bool:
-	return s.north_site==0 and s.north[0]==1 and s.north_left>0 and s.couplings[4]!=0
+	return s.north_site>=0 and s.north[s.north_site]==1 and s.north_left>0 and s.couplings[4]!=0
 
 static func price(s, i: int) -> int:
 	return stage_price(i,s.north[i])
