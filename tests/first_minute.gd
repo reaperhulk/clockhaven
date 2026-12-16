@@ -102,6 +102,8 @@ func place(id: int):
 	assert(game.mount_at(end)==id)
 	if id==1 and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")
+		assert(game.hud.bridge_times.size()==2 and game.hud.workshop_area.size.y>141)
+		var prior: Dictionary = game.hud.bridge_times.duplicate()
 		var shift := InputEventKey.new()
 		shift.keycode = KEY_X
 		shift.pressed = true
@@ -111,6 +113,7 @@ func place(id: int):
 		assert(game.state.brass==cash and game.state.planned_job()<0)
 		game._process(DT)
 		await capture("06-shift")
+		assert(game.hud.bridge_times.size()==2 and game.hud.bridge_times!=prior)
 		assert(game.hud.workshop_area.has_area() and not game.hud.workshop_area.has_point(end))
 	button(end,false)
 	if recording: await approach(Vector2(194,612))
@@ -179,6 +182,7 @@ func run():
 	if OS.get_environment("CAPTURE_DIR"):
 		game.hud.mouse = game.hud.pins[0].get_center()
 		await capture("06-hover")
+		assert(game.hud.bridge_times.keys()==[1] and game.hud.workshop_area.size.y>141)
 		assert(game.hud.workshop_area.has_area())
 		for rect in game.hud.pins.values(): assert(not game.hud.workshop_area.intersects(rect))
 		var selector: Vector2 = game.hud.selector_center()

@@ -33,6 +33,7 @@ var branch_tip := ""
 var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
+var bridge_times := {}
 var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
@@ -1864,15 +1865,20 @@ func preview_workshop(s):
 	if not preview_space(area):
 		area.position.x = 23
 		if not preview_space(area): return
-	var key := [id,s.levels[0],s.levels[1],s.drive,s.seated[id],s.queued_winds,s.motor_torque(),s.brass>=s.cost(id)]
+	var key := [id,s.levels[0],s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(id)]
 	if preview_age>=0.1 or key!=preview_key:
-		preview_rows = s.workshop_preview(id)
+		preview_rows = s.workshop_preview(id,bridge_times)
 		preview_age = 0
 		preview_key = key
 	if preview_rows.is_empty(): return
+	if not bridge_times.is_empty():
+		var extended := area
+		extended.size.y += 37+26*bridge_times.size()
+		if not preview_space(extended): extended.position.x = 1280-area.end.x
+		if preview_space(extended): area = extended
 	workshop_area = area
 	var x := area.position.x
-	panel(x,107,328,141,INK,EDGE,16)
+	panel(x,107,328,area.size.y,INK,EDGE,16)
 	label(x+15,133,"%s %d  ·  %d brass" % [s.NAMES[id],s.levels[id]+1,s.cost(id)],17,GOLD,true)
 	label(x+223,133,"Shift  [X]",14,MINT,false,94)
 	if not game.placing: mark_selector()
@@ -1889,6 +1895,24 @@ func preview_workshop(s):
 		label(x+153,y,"Now" if row.x==0 else (duration_text(row.x) if is_finite(row.x) else "Stall"),15,WHITE,false,80)
 		var best := row.y+1.0<=preview_rows[1-j].y
 		label(x+233,y,duration_text(row.y) if is_finite(row.y) else "Stall",15,(MINT if best else WHITE) if is_finite(row.y) else CORAL,false,82)
+
+	if area.size.y>141:
+		draw_line(Vector2(x+13,237),Vector2(x+315,237),EDGE,1)
+		label(x+15,261,"Sunwheel total",16,GOLD,true)
+		label(x+153,261,"Torque",14,FAINT,false,80)
+		label(x+233,261,"Speed",14,FAINT,false,82)
+		var quickest := INF
+		for pair in bridge_times.values():
+			quickest = minf(quickest,minf(pair.x,pair.y))
+		var y := 288
+		for second in bridge_times:
+			var times: Vector2 = bridge_times[second]
+			var level: int = s.levels[second]+1+int(id==second)
+			label(x+15,y,"Then %s %d"%[s.NAMES[second],level],15,WHITE)
+			for j in 2:
+				var text := duration_text(times[j]) if is_finite(times[j]) else "Stall"
+				label(x+153+80*j,y,text,15,MINT if is_finite(times[j]) and times[j]<=quickest+0.05 else WHITE,false,80)
+			y += 26
 
 # Hide the comparison when the player pans a target under it.
 func workshop_forecast(s, id: int):

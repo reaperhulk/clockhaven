@@ -1433,14 +1433,28 @@ func workshop_elapsed(id: int) -> Vector2:
 	if is_finite(payment): _integrate(28800.0,id,lift)
 	return Vector2(payment,payment+lift.seconds)
 
-func workshop_preview(id: int) -> Array[Vector2]:
+# Optional bridge times are keyed by the second workshop. Each vector
+# holds total elapsed seconds in Torque and Speed, without further input.
+func workshop_preview(id: int, bridge: Dictionary = {}) -> Array[Vector2]:
+	bridge.clear()
 	var rows: Array[Vector2] = []
 	if id<0 or id>=4 or not levels[0] or planned_job()>=0 or not jobs.is_empty() or not available(id): return rows
 	for fast in [false,true]:
 		var trial = simulation_copy()
 		trial.shift(fast)
 		if not trial.buy(id,true) and not trial.plan_workshop(id): return []
-		rows.append(trial.workshop_elapsed(id))
+		var elapsed: Vector2 = trial.workshop_elapsed(id)
+		rows.append(elapsed)
+		if levels[0]!=2 or levels[1]!=0 or not is_finite(elapsed.y): continue
+		# Continue from the actual handoff. Carry surplus brass, shaft
+		# speed and unspent spring charge into either legal second lift.
+		for second in [0,1]:
+			if second==0 and id==0: continue
+			var route = trial.simulation_copy()
+			if not route.buy(second,true) and not route.plan_workshop(second): continue
+			var total: Vector2 = bridge.get(second,Vector2(INF,INF))
+			total[int(fast)] = elapsed.y+route.workshop_elapsed(second).y
+			bridge[second] = total
 	return rows
 
 # Keep every quote visible, but reserve prompts for gains large enough

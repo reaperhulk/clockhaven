@@ -27,6 +27,9 @@ func rewards():
 # production after payment and construction, without another wind.
 func check_previews():
 	var count := 0
+	var bridge_count := 0
+	var bridge_error := 0.0
+	var bridge := {}
 	var worst := 0.0
 	for levels in [[1,0,0,0],[2,0,0,0],[2,1,0,0]]:
 		for id in 2:
@@ -39,7 +42,9 @@ func check_previews():
 					s.reserve = charge
 					for paid in [false,true]:
 						s.brass = s.cost(id) if paid else 0
-						var rows := s.workshop_preview(id)
+						var rows := s.workshop_preview(id,bridge)
+						var fork: bool = levels[0]==2 and levels[1]==0
+						assert(bridge.size()==(1+id if fork else 0))
 						assert(s.drive==drive and s.reserve==charge and s.levels==levels)
 						assert(s.jobs.is_empty() and s.planned_job()<0 and s.brass==(s.cost(id) if paid else 0))
 						for gear in 2:
@@ -58,6 +63,21 @@ func check_previews():
 							assert(error<0.05,"%s %s %s %s" % [levels,rows[gear],funded,elapsed])
 							worst = maxf(worst,error)
 							count += 1
+							for next in bridge:
+								var leg = actual.simulation_copy()
+								assert(not leg.region_open(1))
+								assert(leg.buy(next,true) or leg.plan_workshop(next))
+								var time := elapsed
+								while time<180 and not leg.region_open(1):
+									leg.advance(0.02)
+									time += 0.02
+								assert(leg.region_open(1))
+								var delta := absf(time-bridge[next][gear])
+								bridge_error = maxf(bridge_error,delta)
+								assert(delta<0.08,str([drive,charge,paid,id,next,gear,time,bridge[next]]))
+								bridge_count += 1
+	assert(bridge_count==72)
+	print("Sunwheel | ",bridge_count," two-lift runs | worst error ",bridge_error)
 	print("PASS: workshop previews | %d purchases | worst error %.4f s" % [count,worst])
 
 func sunwheel_routes():
