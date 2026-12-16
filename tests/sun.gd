@@ -337,6 +337,59 @@ func check_gate():
 	assert(not map.browsing and game.sun_point().distance_to(source)<0.1)
 	assert(s.north_site==0)
 
+func city_link():
+	settle()
+	game.update_camera()
+	game._process(0)
+	game.hud.mouse = Vector2.ZERO
+	await cage_photo("offer")
+	var s = game.state
+	var map = game.north
+	var source: Vector2 = game.sun_point().round()
+	var gate: Vector2 = game.dawn_target().round()
+	assert(game.dawn_drop(map.point(game,0)))
+	print("City grip ",source," to ",gate)
+	assert(game.dawn_visible())
+	var cost: int = s.North.price(s,0)
+	assert(game.hud.balance(cost-0.1)=="21,999" and game.hud.balance(cost)=="22,000")
+	button(source,true)
+	move(gate)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	game._input(escape)
+	button(gate,false)
+	assert(not game.linking_dawn and not map.browsing and s.north_site<0)
+	# The same gesture reserves an unfunded lift or pays just once.
+	for cash in [cost-1,cost]:
+		s.brass = cash
+		for end in [source,gate+Vector2.DOWN*(game.dawn_radius()+2),gate]:
+			button(source,true)
+			assert(game.linking_dawn)
+			move(source.lerp(gate,0.5))
+			assert(not game.orbiting())
+			if cash==cost and end==gate: await cage_photo("pull")
+			move(end)
+			assert(game.dawn_drop(end)==(end==gate))
+			if end==gate: await cage_photo("pay" if cash==cost else "queue")
+			assert(s.brass==cash and s.north_site<0)
+			button(end,false)
+			if end!=gate:
+				assert(s.brass==cash and s.north_site<0 and not map.browsing)
+		assert(map.browsing and map.detail and map.selected==0 and s.north_site==0)
+		assert((s.north_left>0)==(cash==cost))
+		assert(s.brass==(0 if cash==cost else cash))
+		settle()
+		game.update_camera()
+		if cash==cost: await cage_photo("connected")
+		map.action(game,"city")
+		settle()
+		s.north_site = -1
+		s.north_left = 0
+		map.before = -1
+		game.update_camera()
+		game._process(0)
+
 func check_resume():
 	var s = game.state
 	var map = game.north
@@ -637,6 +690,8 @@ func run():
 	assert(game.island.districts.outer.ignition==1.0)
 	assert(s.complete(5))
 	await sample(cage)
+	await city_link()
+	s.brass = 47000
 	await check_gate()
 	await check_resume()
 	print("PASS: Sun core | cage radius %.3f | reduction %.2f s before, %.2f s after hand lift"%[envelope,estimate,remaining])

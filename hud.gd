@@ -432,9 +432,28 @@ func pin(world: Vector3, title: String, id, ready: bool, source := Vector2.ZERO,
 func sun_radius() -> float:
 	return maxf(21,game.Outer.SOLAR_RADIUS*800/game.zoom)
 
+func dawn_guide():
+	var sun: Vector2 = game.sun_point()
+	var gate: Vector2 = game.dawn_target()
+	var radius: float = game.dawn_radius()
+	var held: bool = game.linking_dawn
+	var ready: bool = held and game.dawn_drop(game.pointer)
+	var direction := sun.direction_to(gate)
+	var a := sun+direction*(sun_radius()+9)
+	var b := gate-direction*(radius+6)
+	var tint := GOLD if ready else MINT
+	sun_marks(gate,radius,tint)
+	if not ready: game.north.arrow(self,a,b,tint,false)
+	if held:
+		var tip: Vector2 = gate if ready else game.pointer
+		draw_line(sun,tip,INK,6,true)
+		draw_line(sun,tip,tint,3,true)
+		draw_circle(tip,10,tint,true,-1,true)
+		draw_circle(tip,4,INK,true,-1,true)
+
 func sun_guide(s) -> bool:
 	if not s.complete(5) or game.region not in [0,5] or game.ledger or game.inspecting or game.placing: return false
-	if game.panning or game.dragging or (game.flight and game.flight.is_running()): return false
+	if game.panning or (game.dragging and not game.linking_dawn) or (game.flight and game.flight.is_running()): return false
 	var center: Vector2 = game.sun_point()
 	var radius := sun_radius()+5
 	var area := Rect2(0,105,1280,599)
@@ -444,7 +463,7 @@ func sun_guide(s) -> bool:
 	var hover := is_same(hit,"sun")
 	if not hover and s.North.resume_site(s)<0: return false
 	sun_marks(center,radius,WHITE if hover else MINT)
-	return not hit is int
+	return game.linking_dawn or not hit is int
 
 func sun_marks(center: Vector2, radius: float, color: Color):
 	for i in 4:
@@ -2156,7 +2175,7 @@ func world():
 			draw_rect(Rect2(x,72,pitch-4,5),EDGE)
 			draw_rect(Rect2(x,72,(pitch-4)*fill,5),MINT if fill==1 else GOLD)
 	else:
-		label(489,55,"%s brass" % amount(floorf(s.brass)),22,WHITE,true)
+		label(489,55,"%s brass" % balance(s.brass),22,WHITE,true)
 		var rolling: bool = s.roller_region()!=0
 		var rate_text := "+%s / sec" % amount(s.rate())
 		if rolling: rate_text += "   ·   2×"
@@ -2205,7 +2224,7 @@ func world():
 				socket_area = socket_area.merge(path) if socket_area.has_area() else path
 			reserve_controls()
 			for i in 4:
-				if s.starting(): continue
+				if s.starting() or game.linking_dawn: continue
 				if s.jobs.has(i):
 					# The footer already names the active job. Keep the
 					# moving assembly clear while its progress is there.
@@ -2898,6 +2917,16 @@ func world():
 	if sun_visible and live<0 and s.planned_job()<0:
 		goal = s.North.objective(s)
 		help = "Select the Sun to continue   •   K for the full map" if s.North.resume_site(s)>=0 else "Select the Sun to open Northreach"
+		if game.dawn_visible():
+			dawn_guide()
+			var price: int = s.North.price(s,0)
+			var cost := "%s brass"%balance(price)
+			goal = "Dawn Gate   •   "+cost
+			help = "Drag the Sun to the marked gate   •   Click to inspect"
+			if game.linking_dawn:
+				help = "Drag to the gate   •   Release elsewhere to cancel"
+				if game.dawn_drop(game.pointer):
+					help = "Release to pay "+cost if s.brass>=price else "Release to queue   •   Need %s more brass"%amount(ceili(price-s.brass))
 	if s.north_site>=0:
 		var site: int = s.north_site
 		goal = "%s   •   %s"%[s.North.NAMES[site],s.North.STAGES[s.north[site]]]
@@ -3233,6 +3262,13 @@ func panel(x,y,w,h,fill,edge,r=12,id=null,is_pin=false):
 		panel_styles[key] = style
 	draw_style_box(panel_styles[key],rect)
 
+# Rounding 21,999 up to 22.0k makes an unfunded Dawn Gate look paid.
+func balance(n: float) -> String:
+	var whole := floori(n)
+	if whole>=10000 and whole<100000:
+		return "%d,%03d"%[whole/1000,whole%1000]
+	return amount(whole)
+
 func amount(n):
 	if absf(n) >= 999950: return "%.2fM" % (n/1000000.0)
 	if absf(n) >= 10000: return "%.1fk" % (n/1000.0)
@@ -3400,7 +3436,7 @@ func _draw():
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
 	if is_same(hover,"connecting"): cursor = Input.CURSOR_ARROW
 	if hover is String and hover in ["driver","wind","hub","rim","pair","seat","roof","haul","band"]: cursor = Input.CURSOR_DRAG
-	if game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
+	if game.linking_dawn or game.turning_rim or game.seating>=0: cursor = Input.CURSOR_DRAG
 	if game.placing or game.connected_drag: cursor = Input.CURSOR_CAN_DROP
 	if aiming_pivot(): cursor = Input.CURSOR_CROSS
 	if game.panning: cursor = Input.CURSOR_MOVE if game.moved else Input.CURSOR_CROSS

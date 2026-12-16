@@ -26,6 +26,7 @@ const REVEAL := 0.4
 var rewinding := 0.0
 var bezel := ColorRect.new()
 var dragging := false
+var linking_dawn := false
 var panning := false
 var controls_open := false
 var pivot_time := 0.0
@@ -1670,7 +1671,26 @@ func release_map_pair(p: Vector2):
 	if tap: fly_to(id)
 	elif slot: fit_pair(id,slot)
 
+# Aim between the bearing and the sleeping tower so both accept the drop.
+func dawn_target() -> Vector2:
+	return screen_point(state.North.center(0)+Vector3.UP*1.15)
+
+func dawn_radius() -> float:
+	return maxf(27,2.35*800/zoom)
+
+func dawn_visible() -> bool:
+	if region or inspecting or ledger or north.browsing or not north.visible or not north.dormant: return false
+	if not state.complete(5) or state.north_site>=0 or state.north[0] or not state.jobs.is_empty() or state.planned_job()>=0: return false
+	if not north.dormant.visible or (flight and flight.is_running()): return false
+	var area := Rect2(0,105,1280,599)
+	var gate := dawn_target()
+	return area.grow(-dawn_radius()).has_point(gate) and area.grow(-hud.sun_radius()-5).has_point(sun_point()) and gate.distance_to(sun_point())>dawn_radius()+hud.sun_radius()+32
+
+func dawn_drop(p: Vector2) -> bool:
+	return dawn_visible() and p.distance_to(dawn_target())<=dawn_radius()
+
 func abort_drag():
+	linking_dawn = false
 	north.held = -1
 	north.freight_drag = false
 	north.chart.cancel()
@@ -2513,7 +2533,7 @@ func pivot_area(point: Vector2) -> bool:
 	return point.y>105 and point.y<705 and (not ledger or point.x<850)
 
 func orbiting() -> bool:
-	return dragging and moved and not winding and not placing and not connected_drag
+	return dragging and moved and not linking_dawn and not winding and not placing and not connected_drag
 
 func orbit_feedback():
 	pivot_time = 0.85
@@ -3201,6 +3221,19 @@ func _input(event):
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
+	if linking_dawn:
+		if event is InputEventMouseMotion:
+			pointer = event.position
+			if pointer.distance_to(start)>=9: moved = true
+		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			var tap := not moved and start.distance_to(event.position)<9
+			abort_drag()
+			if tap: act("sun")
+			elif dawn_drop(event.position): north.begin(self,0)
+		elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			abort_drag()
+			moved = true
+		return
 	if carillon.open:
 		carillon.input(self,event)
 		return
@@ -3337,6 +3370,9 @@ func _input(event):
 					moved = true
 					return
 				if not blocked and not ledger and not inspecting and start.y>105 and start.y<705 and not (flight and flight.is_running()):
+					if is_same(hit,"sun") and dawn_visible():
+						linking_dawn = true
+						return
 					if map_pickup(hit,start): return
 					if hit is String and hit=="haul":
 						hauling = true

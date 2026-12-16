@@ -1073,7 +1073,8 @@ func begin(game, i: int, counterweight := false):
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		frame(game,true)
+		if browsing: frame(game,true)
+		else: enter(game,true)
 	else:
 		hint = "Not enough brass for the counterweight" if counterweight else "Finish the current lift first"
 		hint_age = 2
@@ -1599,7 +1600,7 @@ func overlay(h):
 		else:
 			h.label(578,48,lines[0],15,h.WHITE,false,306)
 			h.label(578,70,lines[1] if lines.size()==2 else "%d other lifts"%(lines.size()-1),15,h.FAINT,false,306)
-	h.label(435,49,h.amount(h.visible_brass(s))+" brass",19,h.GOLD,true)
+	h.label(435,49,h.balance(h.visible_brass(s))+" brass",19,h.GOLD,true)
 	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
 	h.label(895,60,"Kingdom" if detail else "Inspect",17,h.WHITE,false,156)
