@@ -1501,14 +1501,24 @@ func lift_quote(site: int, weighted: bool) -> StageQuote:
 	# placing an order, then use the resulting speed, phase and spring.
 	quote.ready = 0.0
 	if weighted:
-		var total := North.price(self,site)+North.weight_cost(site)
+		var base := North.price(self,site)
+		var total := base+North.weight_price(self,site)
 		if brass<total:
-			var wait := StageQuote.new()
-			wait.funding_target = total
-			trial._integrate(28800.0,WATCH_FUNDING,wait)
-			quote.ready = wait.seconds
-			if not is_finite(wait.seconds): return quote
-			trial.brass = total
+			quote.ready = trial._wait_for_price(total)
+			# A parcel may arrive before enough brass for a local weight.
+			# Keep all brass minted on the trip for the following beacon.
+			var source := North.supplier(site)
+			if total>base and freight.has(source) and couplings[4]:
+				var shipment = simulation_copy()
+				var trip := StageQuote.new()
+				trip.shaft_target = freight[source].arrival
+				shipment._integrate(28800.,WATCH_FREIGHT,trip)
+				if trip.seconds<quote.ready:
+					# The shaft event solver stops within 1e-8 of the dock.
+					shipment.shafts[4] = trip.shaft_target
+					trial = shipment
+					quote.ready = trip.seconds+trial._wait_for_price(base)
+			if not is_finite(quote.ready): return quote
 	if not North.start(trial,site,weighted): return quote
 	trial._integrate(28800.0,WATCH_NORTH,quote)
 	quote.seconds += quote.ready
@@ -1522,6 +1532,15 @@ func lift_quote(site: int, weighted: bool) -> StageQuote:
 	# the lens pickup. The player's current slot may differ by then.
 	quote.north_shift = North.recovery(trial)
 	return quote
+
+# Only used on a forecast copy with no competing order.
+func _wait_for_price(target: int) -> float:
+	if brass>=target: return 0.
+	var wait := StageQuote.new()
+	wait.funding_target = target
+	_integrate(28800.,WATCH_FUNDING,wait)
+	if is_finite(wait.seconds): brass = target
+	return wait.seconds
 
 func beacon_quote(site: int) -> StageQuote:
 	return lift_quote(site,false) if north[site]==2 else StageQuote.new()

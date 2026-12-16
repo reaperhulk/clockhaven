@@ -89,8 +89,24 @@ static func change_at(s,i: int) -> float:
 const BALANCED_LOAD := 5.0
 const BALANCED_LENS := 9.0
 
+# One parcel fits one specific lift. Shaft travel is the receipt, so
+# loading a save or completing a trip offline needs no inventory flag.
+const SUPPLIES := {3:5,4:6,7:8,8:9}
+
+static func needs_weight(s, i: int) -> bool:
+	var stage := 1 if i%2 else 2
+	return s.north[i]<stage or (s.north[i]==stage and s.north_site!=i)
+
+static func supplier(i: int) -> int:
+	var source = SUPPLIES.find_key(i)
+	return -1 if source==null else source
+
+static func weight_price(s, i: int) -> int:
+	return 0 if s.delivered(supplier(i)) else weight_cost(i)
+
 static func can_balance(s, i: int) -> bool:
 	if i<=0 or s.north_site>=0 or not ready(s,i): return false
+	if s.delivered(supplier(i)): return s.north[i]==(1 if i%2 else 2)
 	if i%2: return s.north[2]==3 and s.north[i]==1
 	return i>=4 and s.north[1]==3 and s.north[i]==2
 
@@ -120,8 +136,8 @@ static func start(s, i: int, counterweight := false) -> bool:
 	# Extras never create an order. A failed purchase leaves the
 	# standard stroke available and the governor untouched.
 	if counterweight:
-		if not can_balance(s,i) or s.brass<price(s,i)+weight_cost(i): return false
-		s.brass -= weight_cost(i)
+		if not can_balance(s,i) or s.brass<price(s,i)+weight_price(s,i): return false
+		s.brass -= weight_price(s,i)
 		s.north_weights |= 1<<i
 	s.north_site = i
 	if not s.couplings[4]: s.couplings[4] = 1

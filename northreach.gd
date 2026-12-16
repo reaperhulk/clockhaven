@@ -1095,7 +1095,8 @@ func receipt(game, shaft: float):
 	var arrivals := PackedStringArray()
 	for town in s.freight:
 		if shaft<s.freight[town].arrival and s.delivered(town):
-			arrivals.append(N.NAMES[town])
+			var target: int = N.SUPPLIES[town]
+			arrivals.append(N.NAMES[target]+" weight" if N.needs_weight(s,target) else N.NAMES[town])
 	if arrivals.is_empty(): return
 	var text := "Delivered   •   "+", ".join(arrivals)+"   •   %d / 4"%s.deliveries()
 	if not browsing:
@@ -1125,6 +1126,14 @@ var trip_time := INF
 var trip_refresh := 0.0
 var trip_key := []
 
+func delivery_time(s, i: int) -> float:
+	var key := [i,s.freight[i].arrival,s.drive,s.couplings[4],s.governor,s.north_site,s.queued_winds]
+	if trip_refresh<=0 or key!=trip_key:
+		trip_key = key
+		trip_time = s.freight_seconds(i)
+		trip_refresh = .25
+	return trip_time
+
 func freight_overlay(h, i: int) -> String:
 	var game = h.game
 	var s = game.state
@@ -1132,8 +1141,15 @@ func freight_overlay(h, i: int) -> String:
 	var dock := freight_point(game,i,true)
 	var base := freight_point(game,i,false)
 	var cargo: String = Tram.CARGO[i]
+	var target: int = N.SUPPLIES[i]
+	var supply := N.needs_weight(s,target)
+	var part: String = N.NAMES[target]+(" tower weight" if target%2 else " lens weight")
 	if s.delivered(i):
+		if supply and N.ready(s,target):
+			freight_mark(h,dock,"Visit "+N.NAMES[target],h.MINT)
+			return "%s delivered   •   Click Visit to inspect the lift"%part
 		freight_mark(h,dock,"Delivered",h.MINT)
+		if supply: return "Delivered   •   %s ready   •   Slide left there to fit"%part
 		var reward := "Star chart at the Crown" if s.north[9]==3 else "Star chart when the Crown lights"
 		return "%s delivered   •   %s   •   +0.2× on rewind"%[cargo,reward]
 	if s.freight.has(i):
@@ -1143,18 +1159,15 @@ func freight_overlay(h, i: int) -> String:
 		h.ring(dock,29,h.MINT)
 		var progress: float = s.freight_progress(i)
 		var status := "Waiting to load" if progress<0 else "%d%% delivered"%floori(progress*100.)
-		var key := [i,load_data.arrival,s.drive,s.couplings[4],s.governor,s.north_site,s.queued_winds]
-		if trip_refresh<=0 or key!=trip_key:
-			trip_key = key
-			trip_time = s.freight_seconds(i)
-			trip_refresh = .25
+		delivery_time(s,i)
 		var eta := "%.1f s to dock"%maxf(.1,trip_time) if is_finite(trip_time) else "Shift to clear stall"
-		return "%s   •   %s   •   %s"%[cargo,status,eta]
+		return "%s   •   %s   •   %s"%[part if supply else cargo,status,eta]
 	freight_mark(h,base,"Load",h.GOLD)
 	freight_mark(h,dock,"Deliver",h.MINT)
 	if freight_drag and pointer.distance_to(base)>10: arrow(h,base,pointer)
 	var price: String = h.amount(line.fare())
 	if s.brass<line.fare(): return "%s   •   Need %s more brass"%[cargo,h.amount(line.fare()-s.brass)]
+	if supply: return "Drag for %s   •   %s brass   •   Saves %s"%[part,price,h.amount(N.weight_cost(target)-line.fare())]
 	return "Drag Load to Deliver   •   %s for %s brass   •   Unlock a star chart"%[cargo,price]
 
 func input(game, event):
@@ -1250,6 +1263,13 @@ func input(game, event):
 			if pressed_selector and torque_pick(game.hud,pointer):
 				action(game,"main")
 				return
+			if following and s.delivered(selected) and freight_hit(game,selected,true,pointer) and freight_hit(game,selected,true,start):
+				var target: int = N.SUPPLIES[selected]
+				if N.needs_weight(s,target) and N.ready(s,target):
+					selected = target
+					hint_age = 0
+					frame(game,true)
+					return
 			inspect_at(game,pointer)
 			return
 		if grip<0: return
@@ -1332,7 +1352,7 @@ func overlay(h):
 					var stop := grip_point(game,i)
 					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
 					if detail and N.can_balance(s,i):
-						var paid: bool = s.brass>=N.price(s,i)+N.weight_cost(i)
+						var paid: bool = s.brass>=N.price(s,i)+N.weight_price(s,i)
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
 		if not detail and workshop_map(s):
@@ -1460,6 +1480,11 @@ func overlay(h):
 				help = beacon_tip(h,i)
 				if not s.governor: suggested = beacon_shift
 			else: help += "   •   "+N.reward(s,i)
+			if detail and live<0 and level==(1 if i%2 else 2) and not N.can_balance(s,i):
+				var source := N.supplier(i)
+				if source>=0 and s.north[source]==3:
+					var verb := "Wait for" if s.freight.has(source) else "Ship from"
+					help = "%s %s to unlock a weight   •   %s for standard"%[verb,N.NAMES[source],"Slide right" if i%2 else "Pull up"]
 		else:
 			goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 			help = "Light every other beacon first" if i==9 else "Restore "+N.NAMES[N.PARENT[i]]+" first"
@@ -1487,6 +1512,10 @@ func overlay(h):
 					help += "   •   Click for freight"
 					if s.delivered(i): help = Tram.CARGO[i]+" delivered   •   +0.2× on rewind"
 					elif s.freight.has(i): help = Tram.CARGO[i]+"   •   Click to follow the carrier"
+					var destination: int = N.SUPPLIES[i]
+					if N.needs_weight(s,destination):
+						var status := "Delivered" if s.delivered(i) else ("In transit" if s.freight.has(i) else "Click to ship")
+						help = "%s weight   •   %s"%[N.NAMES[destination],status]
 	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
 		goal = route_names()
 		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
@@ -1704,11 +1733,14 @@ func draw_lift_choice(h, i: int):
 	var game = h.game
 	var s = game.state
 	var base := N.price(s,i)
-	var total := base+N.weight_cost(i)
+	var total := base+N.weight_price(s,i)
+	var source := N.supplier(i)
+	var supplied := total==base
+	var incoming: bool = not supplied and s.freight.has(source)
 	var paid: bool = s.brass>=total
 	var lens: bool = s.north[i]==2
 	var standard := "Pull up" if lens else "Slide right"
-	var key := [i,s.north[i],s.drive,s.couplings[4],s.governor,paid,s.brass>=base,s.queued_winds,s.reserve>0]
+	var key := [i,s.north[i],s.drive,s.couplings[4],s.governor,total,incoming,paid,s.brass>=base,s.queued_winds,s.reserve>0]
 	if quote_age<=0 or quote_key!=key:
 		for option in 2:
 			var quote = s.lift_quote(i,option==1)
@@ -1723,7 +1755,9 @@ func draw_lift_choice(h, i: int):
 	var tip: String = N.NAMES[i]+"   •   Slide the pin to choose a lift"
 	if left or ordinary:
 		var balance: float = s.brass-(total if left else base)
-		if left and balance<0 and is_finite(weight_wait):
+		if left and balance<0 and incoming:
+			tip = "Hold for brass or the %s delivery   •   Release when gold"%N.NAMES[source]
+		elif left and balance<0 and is_finite(weight_wait):
 			tip = "Hold left for %s more brass   •   Release when gold   •   Center to cancel"%h.amount(-balance)
 		elif balance<0:
 			tip = "Need %s more brass   •   %s for standard"%[h.amount(-balance),standard] if left else "Release to save up   •   %s brass short"%h.amount(-balance)
@@ -1753,6 +1787,15 @@ func draw_lift_choice(h, i: int):
 			var effect := "avoid a stall" if is_inf(gain) else "light the beacon %s sooner"%h.duration_text(absf(gain))
 			tip = "%s   •   %s to %s"%[N.NAMES[i],direction,effect]
 		else: tip = N.NAMES[i]+"   •   Similar beacon times   •   "+standard+" to keep the brass"
+	if not left and not ordinary:
+		if supplied: tip = "%s weight delivered   •   Slide left to fit at no extra cost"%N.NAMES[source]
+		elif incoming:
+			var arrival := delivery_time(s,source)
+			if is_finite(arrival):
+				tip = "%s weight in %.1f s   •   Wait to save %s brass"%[N.NAMES[source],maxf(.1,arrival),h.amount(total-base)]
+			else: tip = "Cable stopped   •   Shift to resume delivery"
+		elif source>=0 and s.north[source]==3:
+			tip = "Ship from %s before starting this lift to cover the weight"%N.NAMES[source]
 	h.label(321,720,tip,15,h.WHITE,false,710)
 	h.draw_line(Vector2(676,730),Vector2(676,774),h.EDGE,2)
 	for weighted in [true,false]:
@@ -1764,6 +1807,7 @@ func draw_lift_choice(h, i: int):
 		if pending: h.draw_rect(Rect2(x+12,727,320,48),h.PANEL)
 		var title := "← Counterweight   %s brass" if weighted else "Standard   %s brass →"
 		if lens: title = "← Lens weight   %s brass" if weighted else "Standard   %s brass ↑"
+		if weighted and supplied: title = "← Weight included   %s brass"
 		h.label(x,746,title%h.amount(cost),17,tint,true,345)
 		var seconds := lift_eta.y if weighted else lift_eta.x
 		var light := light_eta.y if weighted else light_eta.x

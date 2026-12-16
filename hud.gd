@@ -3019,8 +3019,8 @@ func controls_menu():
 				["Load → Deliver","Drag to book the next cart"],
 				["Drop elsewhere","Cancel before paying"],
 				["Teal arc","Distance traveled"],
-				["Check mark","Delivery complete"],
-				["Space","Wind the spring"]])
+				["Visit","Inspect the supplied lift"],
+				["Slide pin left","Fit the delivered weight"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],

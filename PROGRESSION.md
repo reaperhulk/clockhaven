@@ -282,3 +282,9 @@ In `tests/north.gd` a completed Meridian starts from rest with zero brass, works
 The counterweight comparison runs two copies of the motor simulation until the tower seats. It includes the next tooth engagement, queued winds, spring exhaustion, load changes, governor decisions and any wait for a standard order. The game refreshes the estimate every quarter second and immediately on changes to gearing or affordability. The balance comes directly from the current wallet. The regression test compares these estimates against 24 Hz play across 140 cases, including stalls.
 
 The east route spends less time saving. Lower early torque makes the lifts take longer. These simulations measure the additional chapter only. A player's existing savings, gearing, workshop levels and time spent exploring will change those times.
+
+## Northreach freight and counterweights
+
+Try Foundry before Mint. Send its castings while connecting the Quarry. The delivered weight lets you raise the tower at 5 N·m instead of 20 N·m even before Mint teaches counterweights. Exchange can supply the Harbor lens before Forge. The Kiln supplies the Vault lens and the Vault supplies the Crown tower.
+
+Where both options are available, the lift comparison assumes you fit the weight at the first affordable moment. That can mean buying locally before the cart docks. The countdown above the prices shows how long you need to wait to keep the full surcharge. A delivery never changes an active lift. No freight is required to reach the Crown.

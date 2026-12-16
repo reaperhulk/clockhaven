@@ -33,6 +33,15 @@ On the kingdom map, hover over an installed gear train, workshop or cable termin
 
 Once a beacon lights at Foundry, Exchange, Kiln or Vault, click the gold parcel on its remote terminal. Drag **Load** to **Deliver** to book the next carrier. Foundry and Exchange charge 15,000 brass each. Kiln and Vault charge 25,000 each. The marker follows the reserved cart. Press **F1** in the cable view for freight controls. On the map a teal arc follows the journey and a check mark confirms arrival. A stopped shaft holds the shipment, and changing gear changes the arrival estimate. Each delivery adds 0.2 to the permanent production multiplier at the next rewind. Each route accepts one load per era. Rewinding cancels unfinished loads.
 
+Ship before starting the matching lift to get a counterweight with the cargo. The lift itself still costs brass. Select **Visit** at the terminal once the parcel arrives and the destination opens. Slide the pin left at the lift to fit the delivered part. You can use it even if you haven't learned to make that weight locally. Starting the lift first locks in your choice. A later delivery still earns the chart and rewind bonus.
+
+| Ship from | Fit at | Net brass saved over buying locally |
+| --- | --- | ---: |
+| Foundry | Quarry tower | 39,000 |
+| Exchange | Harbor lens | 93,000 |
+| Kiln | Vault lens | 167,000 |
+| Vault | Crown tower | 101,000 |
+
 Each delivery unlocks a constellation at the **Crown**. After lighting all ten beacons, select the Crown and drag from the blue globe through the six highlighted stars in order. Release early to retry. Once the line is complete, release to arm the orrery. Watch the fixed brass arm above the rim. Each passing pin lights one star and the lens flashes in time with it. The footer shows the speed of the 56-tooth orrery driven by the 32-tooth hub. The top readout shows the hub speed. The Anvil, Scales, Flame and Key stay in the sky on the kingdom map until you rewind. The delivery bonus is independent of the charts.
 
 At the Bell, choose one completed constellation to guide the next era. All finished charts remain available on future rewinds. Unfinished traces clear with the sky. The active pattern appears beside Clockhaven and the Book shows its effect.
