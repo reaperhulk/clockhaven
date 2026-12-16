@@ -1392,18 +1392,48 @@ func port_radius() -> float:
 	return maxf(30.0,520.0/zoom)
 
 func port_at(p: Vector2) -> int:
-	var line = island.districts.lines[region]
 	var nearest := 0
-	# Either wheel accepts a drop. Rank projected centers first where
-	# the enlarged pointer targets overlap on an overview camera.
-	var distance := INF
-	for j in 2:
-		for k in 2:
-			var d: float = screen_point(line.wheels[j][k].global_position).distance_to(p)
-			if d < distance and d < port_radius():
-				nearest = j+1
-				distance = d
+	var distance := port_radius()
+	for slot in [1,2]:
+		var d := p.distance_to(pair_center(p,slot))
+		if d<distance:
+			nearest = slot
+			distance = d
 	return nearest
+
+# At wide zoom a wheel and its hub can be only 43 pixels apart.
+# Split overlapping hit areas at the nearer visible center.
+func pair_center(p: Vector2, slot: int) -> Vector2:
+	var wheels = island.districts.lines[region].wheels[slot-1]
+	var a := screen_point(wheels[0].global_position)
+	var b := screen_point(wheels[1].global_position)
+	return a if p.distance_squared_to(a)<p.distance_squared_to(b) else b
+
+func hub_hit(p: Vector2, slot: int, drop := false) -> bool:
+	var hub := screen_point(island.districts.lines[region].origin)
+	var radius := maxf(32,445/zoom) if drop else maxf(30,405/zoom)
+	return p.distance_to(hub)<radius and (not slot or p.distance_to(hub)<p.distance_to(pair_center(p,slot)))
+
+# A shallow view can compress the entire stroke to 13 px. Leave
+# room for rounding at both ends without accepting a 10 px slip.
+func clutch_travel(a: Vector2, b: Vector2) -> float:
+	return clampf(a.distance_to(b)-1.5,11,14)
+
+func hub_drop(p: Vector2) -> bool:
+	if not (releasing or spare_pair) or not hub_hit(p,port_at(p),true): return false
+	# Measure hand travel in the original view, even when the camera
+	# follows a pull from a gear toward an offscreen hub.
+	var hub := screen_point(island.districts.lines[region].origin)-pair_shift
+	return p.distance_to(start)>=clutch_travel(start,hub) and (p-start).dot(start.direction_to(hub))>=8
+
+func pair_drop(p: Vector2) -> int:
+	if p.distance_to(start)<11: return 0
+	var slot := port_at(p)
+	if not slot or hub_hit(p,slot): return 0
+	var hub := screen_point(island.districts.lines[region].origin)
+	var gear := pair_center(p,slot)
+	if p.distance_to(start)<clutch_travel(hub,gear) or (p-start).dot(hub.direction_to(gear))<8: return 0
+	return slot
 
 var hauling := false
 var haul_start := 0.0
@@ -3068,6 +3098,8 @@ func _input(event):
 							wheel_sample = key_vector(start)
 							return
 						var slot := port_at(start)
+						var at_hub := hub_hit(start,slot)
+						if at_hub: slot = 0
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
@@ -3096,8 +3128,7 @@ func _input(event):
 							dragging = false
 							return
 						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
-						var at_hub := start.distance_to(hub)<maxf(30,405/zoom)
-						spare_pair = slot if not releasing and not at_hub else 0
+						spare_pair = slot if not releasing else 0
 						if slot or at_hub:
 							connected_drag = region
 							update_drag(start)
@@ -3127,16 +3158,15 @@ func _input(event):
 					release_map_pair(event.position)
 					return
 				if connected_drag:
-					var slot := port_at(event.position)
-					var hub := screen_point(island.districts.lines[region].origin)
-					var docked: bool = event.position.distance_to(hub)<maxf(32,445/zoom)
+					var slot := pair_drop(event.position)
+					var docked := hub_drop(event.position)
 					var detach: bool = releasing and docked
 					var spare := spare_pair
 					var tap: bool = event.position.distance_to(start) < 8
 					abort_drag()
 					if detach and not tap: uncouple()
-					elif tap and spare and spare==slot and state.can_set_cam(region): set_cam()
-					elif tap and start.distance_to(hub)>30 and (slot==0 or hud.world_hit(start)=="visit0"): fly_to(0)
+					elif tap and spare and spare==port_at(event.position) and state.can_set_cam(region): set_cam()
+					elif tap and is_same(hud.world_hit(start),"visit0"): fly_to(0)
 					elif tap: hud.notify("Drag between the gear pair and the glowing hub")
 					elif spare:
 						if docked: build_project(state.projects[region-1],spare)

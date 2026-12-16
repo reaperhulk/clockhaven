@@ -431,6 +431,81 @@ func check_crossing():
 	game.abort_drag()
 	game.free()
 
+# Check the release geometry independently of occlusion by the HUD
+# or winding ring. The input test below exercises real pointer events.
+func check_pair_projection(line):
+	var focus: Vector3 = game.focus
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var zoom: float = game.zoom
+	var checked := 0
+	game.focus = line.origin
+	for turn in 24:
+		game.yaw = TAU*turn/24
+		for tilt in [0.28,0.54,0.86,1.3]:
+			game.pitch = tilt
+			for size in [7,12,18,24,32]:
+				game.zoom = size
+				game.update_camera()
+				var hub: Vector2 = game.screen_point(line.origin).round()
+				for j in 2:
+					for k in 2:
+						var gear: Vector2 = game.screen_point(line.wheels[j][k].global_position).round()
+						if not Rect2(0,105,1280,590).has_point(gear): continue
+						game.start = hub
+						assert(game.pair_drop(gear)==j+1)
+						game.start = gear
+						game.spare_pair = j+1
+						assert(game.hub_drop(hub))
+						game.spare_pair = 0
+						checked += 1
+	game.focus = focus
+	game.yaw = yaw
+	game.pitch = pitch
+	game.zoom = zoom
+	game.update_camera()
+	assert(checked>1700)
+	print("Clutch targets | ",checked," rounded wheel positions in both directions")
+
+func check_pair_edges(site: int, line):
+	var s = game.state
+	var zoom: float = game.zoom
+	var cash: float = s.brass
+	if site==1:
+		# A tap within the enlarged hub once returned to the city.
+		game.change_zoom(12/game.zoom)
+		var edge: Vector2 = game.screen_point(line.origin)+Vector2(31,0)
+		assert(game.hud.world_hit(edge)=="hub")
+		button(edge,true)
+		assert(game.connected_drag==site)
+		button(edge,false)
+		assert(game.region==site)
+	game.change_zoom(32/game.zoom)
+	var hub: Vector2 = game.screen_point(line.origin)
+	for j in 2:
+		for k in 2:
+			var gear: Vector2 = game.screen_point(line.wheels[j][k].global_position)
+			var side := hub.direction_to(gear).orthogonal()
+			for reverse in [false,true]:
+				var origin := gear if reverse else hub
+				var dest := hub if reverse else gear
+				var grip := origin.move_toward(dest,18)
+				if game.on_key(grip): grip = origin
+				button(grip,true)
+				assert(game.connected_drag==site and game.spare_pair==(j+1 if reverse else 0),str([site,j,k,reverse,grip,game.spare_pair]))
+				var slip := grip+side*10
+				move(slip)
+				assert(not game.hub_drop(slip) and game.pair_drop(slip)==0)
+				button(slip,false)
+				assert(game.region==site and s.jobs.is_empty() and not s.order and s.brass==cash)
+				button(origin,true)
+				move(dest)
+				if reverse: assert(game.spare_pair==j+1 and game.hub_drop(dest))
+				else: assert(not game.spare_pair and game.pair_drop(dest)==j+1)
+				game.abort_drag()
+				button(dest,false)
+	game.change_zoom(zoom/game.zoom)
+
 func check_hub_pull(line, hub: Vector2):
 	for j in 2:
 		for k in 2:
@@ -490,6 +565,8 @@ func run():
 		var right: Vector2 = game.screen_point(line.ports[1])
 		var funds: float = s.brass
 		assert(game.hud.world_hit(left)=="pair" and game.hud.world_hit(right)=="pair")
+		check_pair_projection(line)
+		check_pair_edges(site,line)
 		check_hub_pull(line,hub)
 		button(left,true)
 		assert(game.spare_pair==1)

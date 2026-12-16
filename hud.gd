@@ -114,9 +114,8 @@ func world_hit(p):
 	if game.on_key(p): return "wind"
 	var s = game.state
 	if game.region and not connecting and not s.complete(game.region):
-		if p.distance_to(game.screen_point(game.island.districts.lines[game.region].origin)) < 33:
-			return "hub"
 		var slot: int = game.port_at(p)
+		if game.hub_hit(p,slot): return "hub"
 		if not game.ledger and slot:
 			# A visible wheel takes priority over the walkway below it.
 			var line = game.island.districts.lines[game.region]
@@ -1201,13 +1200,13 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 		clockwise_arrow(center,0.74*800/game.zoom+7,-1.76)
 	var outlines := [pair_outline(line,0),pair_outline(line,1),hub]
-	var candidate: int = game.spare_pair if game.spare_pair else (game.port_at(game.pointer) if game.connected_drag else 0)
+	var candidate: int = game.spare_pair if game.spare_pair else (game.pair_drop(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
 		# The idle pressure plate follows the pull. Torque transfers on release.
 		var start: Vector2 = game.start+game.pair_shift if game.releasing or game.spare_pair else source
 		var end: Vector2 = game.pointer
 		if game.releasing or game.spare_pair:
-			var docked: bool = end.distance_to(source)<maxf(32,445/game.zoom)
+			var docked: bool = game.hub_drop(end)
 			draw_circle(source,30,INK,false,6,true)
 			draw_circle(source,30,MINT if docked else GOLD,false,3,true)
 			if docked: end = source
@@ -1470,7 +1469,7 @@ func torque_panel() -> Rect2:
 
 func torque_slot(s, region: int) -> int:
 	if game.connected_drag and not game.releasing:
-		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
+		var option: int = game.spare_pair if game.spare_pair else game.pair_drop(game.pointer)
 		if option: return option
 	return s.ordered_slot if region==s.order else s.couplings[region-1]
 
@@ -2635,8 +2634,8 @@ func world():
 		elif option: goal += "   •   Drag to hub"
 	elif game.connected_drag and game.region:
 		var hub: Vector2 = game.screen_point(game.island.districts.lines[game.region].origin)
-		var docked: bool = game.pointer.distance_to(hub)<maxf(32,445/game.zoom)
-		var option: int = game.spare_pair if game.spare_pair else game.port_at(game.pointer)
+		var docked: bool = game.hub_drop(game.pointer)
+		var option: int = game.spare_pair if game.spare_pair else game.pair_drop(game.pointer)
 		var fitted: int = s.ordered_slot if s.order==game.region else s.couplings[game.region-1]
 		if game.releasing and docked:
 			goal = "Release to cancel plan" if s.order==game.region else "Release to open clutch"
