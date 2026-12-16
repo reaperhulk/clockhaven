@@ -427,6 +427,7 @@ func map_lens(s) -> Vector2:
 	return Vector2(56.0,0.705)
 
 func frame(game, close: bool, cable := false):
+	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
 	assist.release()
@@ -476,6 +477,10 @@ func frame(game, close: bool, cable := false):
 		tilt = 0.97 if work.radial or selected==2 else 0.83
 		# Local sight lines clear the neighboring beacons and cable heads.
 		yaw = work.angle + [0.0,1.47,0.31,1.42,0.12,0.1,-0.23,0.0,-0.25][selected]
+	if close and selected==9 and game.state.north[9]==3:
+		pos = sites[9].works.root.global_position+Vector3(1.9,4.4,0)
+		size = 15.6
+		tilt = .64
 	game.flight.tween_property(game,"focus",pos,0.78)
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",yaw,0.78)
@@ -553,6 +558,7 @@ func tick(game, delta: float):
 		dormant.set_reveal(1.0)
 	hint_age -= delta
 	quote_age -= delta
+	chart.tick(game,delta)
 	trip_refresh -= delta
 	trip_time -= delta
 	var load := N.force(s,s.north_site) if s.north_left>0 else 0.0
@@ -624,6 +630,7 @@ func gate_source(s) -> bool:
 
 func tag_at(game, p: Vector2) -> int:
 	if detail or not game.state.complete(5): return -1
+	if game.state.north[9]==3 and chart.active(game.state)>=0 and site_tag(game,9).has_point(p): return 9
 	for i in sites.size():
 		if not N.ready(game.state,i) and not (i==0 and gate_source(game.state)): continue
 		if site_tag(game,i).has_point(p): return i
@@ -631,7 +638,7 @@ func tag_at(game, p: Vector2) -> int:
 
 func draw_tag(h, i: int, color: Color, focus_tag: bool):
 	var box := site_tag(h.game,i)
-	var p := grip_point(h.game,i) if i==0 else point(h.game,i)
+	var p := grip_point(h.game,i) if i==0 or (i==9 and h.game.state.north[9]==3) else point(h.game,i)
 	var edge := p.clamp(box.position,box.end)
 	var mark := p+p.direction_to(edge)*(15 if i==0 else 36)
 	if i>0 and i<9 and h.game.state.north[i]==1:
@@ -951,6 +958,7 @@ func begin(game, i: int, counterweight := false):
 		hint_age = 2
 
 func action(game, id):
+	if id in ["city","home"]: chart.cancel()
 	freight_drag = false
 	selector_down = false
 	var s = game.state
@@ -1006,6 +1014,7 @@ func link_target(game, grip: int, p: Vector2) -> int:
 	return target
 
 var freight_drag := false
+var chart := preload("res://polar_chart.gd").new()
 
 func freight_point(game, i: int, terminal: bool) -> Vector2:
 	var line: Tram = sites[i].tram
@@ -1078,7 +1087,8 @@ func freight_overlay(h, i: int) -> String:
 	var cargo: String = Tram.CARGO[i]
 	if s.delivered(i):
 		freight_mark(h,dock,"Delivered",h.MINT)
-		return "%s delivered   •   %d / 4 routes   •   +0.2× on rewind"%[cargo,s.deliveries()]
+		var reward := "Star chart at the Crown" if s.north[9]==3 else "Star chart when the Crown lights"
+		return "%s delivered   •   %s   •   +0.2× on rewind"%[cargo,reward]
 	if s.freight.has(i):
 		var load_data: Dictionary = s.freight[i]
 		var cart: Vector2 = game.screen_point(line.loads[load_data.cart].global_position+UP*.25)
@@ -1098,7 +1108,7 @@ func freight_overlay(h, i: int) -> String:
 	if freight_drag and pointer.distance_to(base)>10: arrow(h,base,pointer)
 	var price: String = h.amount(line.fare())
 	if s.brass<line.fare(): return "%s   •   Need %s more brass"%[cargo,h.amount(line.fare()-s.brass)]
-	return "Drag Load to Deliver   •   %s for %s brass   •   +0.2× on rewind"%[cargo,price]
+	return "Drag Load to Deliver   •   %s for %s brass   •   Unlock a star chart"%[cargo,price]
 
 func input(game, event):
 	var s = game.state
@@ -1127,6 +1137,7 @@ func input(game, event):
 		if held>=0 and start.distance_to(pointer)>=9: link_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
 		if assist.held: assist.move(game,pointer)
+		chart.move(game,pointer)
 		return
 	var zoom_delta := 0.0
 	if event is InputEventPanGesture: zoom_delta = event.delta.y
@@ -1149,6 +1160,7 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
+		if chart.press(game,start): return
 		if assist.press(game,start): return
 		if following and detail and s.north[selected]==3 and not s.freight.has(selected) and freight_hit(game,selected,false,start):
 			freight_drag = true
@@ -1165,6 +1177,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if chart.held>=0:
+			chart.release(game,pointer)
+			return
 		if freight_drag:
 			freight_drag = false
 			if freight_hit(game,selected,true,pointer):
@@ -1457,7 +1472,14 @@ func overlay(h):
 	if s.north[9]==3 and not detail and hovered<0 and cable<0:
 		goal = "Northreach restored   •   Ten beacons lit"
 		help = "Click a cable terminal to dispatch freight   •   %d / 4 delivered"%s.deliveries()
-		if s.deliveries()==4: help = "Four deliveries complete   •   +0.8× production on rewind"
+		if chart.active(s)>=0: help = "Click the Crown to trace a constellation   •   %d / 4 lit"%chart.complete(s)
+		elif chart.complete(s)==4: help = "The polar sky   •   24 stars lit   •   +0.8× production on rewind"
+	if overview and hovered==9 and s.north[9]==3:
+		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
+	if not busy and chart.visible(self,s):
+		var chart_tip := chart.overlay(h)
+		goal = chart_tip[0]
+		help = chart_tip[1]
 	if not busy and detail and following and s.north[selected]==3:
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
 		var line: Tram = sites[selected].tram
@@ -1466,6 +1488,9 @@ func overlay(h):
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
 		help = freight_overlay(h,selected)
 	elif overview:
+		if s.north[9]==3:
+			chart.gallery(h,false)
+			if chart.active(s)>=0: draw_tag(h,9,h.GOLD,true)
 		for town in Tram.ROUTES:
 			if s.north[town]==3: draw_terminal(h,town)
 	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
@@ -1510,9 +1535,9 @@ func overlay(h):
 		draw_lift_choice(h,i)
 	else:
 		var warning := recovery!=N.Shift.NONE
-		h.label(321,731,hint if hint_age>0 and held<0 and not warning else goal,21,h.GOLD,true,710)
+		h.label(321,731,hint if hint_age>0 and held<0 and not warning and not chart.visible(self,s) else goal,21,h.GOLD,true,710)
 		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

@@ -45,7 +45,7 @@ func build(map, site: Node3D, i: int):
 		press(c,load_node,i)
 	else:
 		c.mount_structure(frame,"orrery_base",footing.bind(c))
-		c.mount_structure(load_node,"orrery_table",orrery.bind(c))
+		c.mount_structure(load_node,"orrery_axle",orrery.bind(c))
 
 func footing(stand: Node3D, c):
 	c.drum(stand,-UP*0.73,radius+0.06,0.86,SHADE,radius-0.12,16)
@@ -230,16 +230,27 @@ func mint_frame(stand: Node3D, c, r: float):
 
 func orrery(gear: Node3D, c):
 	c.drum(gear,UP*0.18,0.22,0.20,BRASS,-1,16)
+	# All three hoops seat on one transverse axle. Tilt the innermost
+	# meridian away from the spindle even at its lowest point.
 	for j in 3:
 		var r := 1.55+0.24*j
 		var band := preload("res://metalwork.gd").new()
 		band.ring(r-0.08,r,0,0.085,c.BRASS if j!=1 else c.COPPER,56)
 		var hoop = band.attach(gear,c.metal)
-		hoop.position.y = 2.63
-		hoop.rotation = Vector3(PI/2-0.27*j,PI*j/3,0)
-	c.drum(gear,UP*1.39,0.135,2.22,BRASS,-1,12)
-	c.drum(gear,UP*2.38,0.51,0.46,"54ebed",0.95,16)
-	c.drum(gear,UP*2.845,0.95,0.47,"54ebed",0.51,16)
+		hoop.position.y = 2.61
+		hoop.rotation.x = [1.31,0.84,-1.02][j]
+	c.drum(gear,UP*1.215,0.135,1.87,BRASS,-1,12)
+	c.drum(gear,UP*2.07,0.31,0.16,BRASS,0.50,16)
+	c.drum(gear,UP*2.35,0.51,0.4,"54ebed",0.92,24)
+	c.drum(gear,UP*2.61,0.96,0.12,BRASS,-1,24)
+	c.drum(gear,UP*2.87,0.92,0.4,"54ebed",0.51,24)
+	c.drum(gear,UP*3.12,0.51,0.10,BRASS,0.31,16)
+	for side in [-1,1]:
+		var shaft = c.drum(gear,Vector3(1.50*side,2.61,0),0.052,1.10,BRASS,-1,12)
+		shaft.rotation.z = PI/2
+		var cap = c.drum(gear,Vector3(2.1*side,2.61,0),0.118,0.105,STEEL,-1,12)
+		cap.rotation.z = PI/2
+		c.drum(gear,Vector3(2.10*side,2.70,0),0.049,0.09,"54ebed",-1,8)
 	for j in 24:
 		var post = c.box(gear,c.ring_point(TAU*j/24,2.48,0.25),Vector3(0.089,0.34 if j%3 else 0.66,0.13),BRASS)
 		post.rotation.y = TAU*j/24

@@ -2928,7 +2928,15 @@ func controls_menu():
 			label(147,673,"When stalled, click the marked gear for Torque or visit a district to change its gear pair.",17,WHITE,false,986)
 			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
 			return
-		if game.north.following:
+		if game.north.chart.visible(game.north,game.state):
+			control_section(670,175,"Polar sky",[
+				["Gold parcel","Inspect a freight terminal"],
+				["Load → Deliver","Send a chart to the Crown"],
+				["Blue globe","Hold to start tracing"],
+				["Bright ring","Drag to the next star"],
+				["Release early","Clear the unfinished line"],
+				["Six stars","Release to start the dial"]])
+		elif game.north.following:
 			control_section(670,175,"Freight",[
 				["Gold parcel","Click to inspect the cable"],
 				["Load → Deliver","Drag to book the next cart"],
@@ -2958,6 +2966,10 @@ func controls_menu():
 			["Pin left after Mint","Balance a western tower"],
 			["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
+		if game.north.chart.visible(game.north,game.state):
+			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
+			label(147,698,"Deliveries also add 0.2 each to your production multiplier at rewind. Rewinding clears the sky.",16,MINT,false,986)
+			return
 		if game.north.following:
 			label(147,673,"One shipment per cable per era. Each adds 0.2 to your production multiplier at rewind.",17,WHITE,false,986)
 			label(147,698,"Leave the cable to keep building. A stalled drive also stops the cart.",16,MINT,false,986)
