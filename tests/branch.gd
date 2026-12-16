@@ -252,6 +252,83 @@ func check_tags(s):
 	s.north = original
 	print("Northreach tags clear active handles and links in ",count," stages")
 
+func check_tower_pins(s):
+	game.hud.show()
+	settle()
+	game._process(60.)
+	settle()
+	assert(s.north[2]==1 and s.north_site==-1)
+	key(KEY_2)
+	var pin: Vector2 = map.grip_point(game,2)
+	var low: Vector2 = map.tower_socket(game,2,1).get_center()
+	var high: Vector2 = map.tower_socket(game,2,2).get_center()
+	s.brass = 90000
+	map.hint_age = 0
+	await capture("mint-tower")
+	click(pin,true,false)
+	assert(map.held==2)
+	drag_to(high)
+	await capture("mint-overdrive")
+	click(high,false,false)
+	assert(s.north_site==-1 and s.brass==90000 and s.couplings[4]==2)
+	pull(pin,low.lerp(high,.5))
+	assert(s.north_site==-1 and s.brass==90000 and s.couplings[4]==2)
+	click(pin,true,false)
+	drag_to(low)
+	await capture("mint-reduction")
+	var eta: float = s.north_seconds(1,s.drive,2)
+	click(low,false,false)
+	assert(s.north_site==2 and s.brass==90000-N.price(s,2) and s.couplings[4]==1)
+	assert(absf(eta-s.north_seconds(1))<.00001)
+	settle()
+	game._process(eta*.45)
+	await capture("mint-drive")
+	game._process(eta*.55)
+	settle()
+	assert(s.north[2]==2)
+	# Every close camera must leave the choices clear of the HUD and
+	# the horizontal weight stroke, even for a press/release-only drag.
+	for i in 10:
+		s.north.fill(3)
+		s.north[i] = 1
+		s.governor = false
+		s.couplings[4] = 2
+		map.selected = i
+		map.frame(game,true)
+		settle()
+		s.brass = 0
+		pin = map.grip_point(game,i)
+		var a: Rect2 = map.tower_socket(game,i,1)
+		var b: Rect2 = map.tower_socket(game,i,2)
+		assert(not a.intersects(b))
+		assert(a.position.y>pin.y+80 and Rect2(0,90,1280,600).encloses(a.merge(b)))
+		click(pin,true,false)
+		assert(map.held==i)
+		click(a.get_center(),false,false)
+		assert(s.north_site==i and s.north_left==0 and s.couplings[4]==1 and s.north_weights==0)
+		map.action(game,"cancel")
+		settle()
+		assert(pin.distance_to(map.grip_point(game,i))<.1)
+		if i==1:
+			click(pin,true,false)
+			key(KEY_A)
+			click(b.get_center(),false,false)
+			assert(s.governor and s.north_site==-1 and s.couplings[4]==1)
+			key(KEY_A)
+			assert(N.can_balance(s,i))
+			# Missing the left socket must not buy the horizontal weight.
+			s.brass = 100000
+			pull(pin,a.position-Vector2.ONE)
+			assert(s.north_site==-1 and s.brass==100000 and s.north_weights==0)
+		s.brass = 0
+		if is_finite(s.north_seconds(2,s.drive,i)):
+			click(pin,true,false)
+			click(b.get_center(),false,false)
+			assert(s.north_site==i and s.couplings[4]==2 and s.north_weights==0)
+			map.action(game,"cancel")
+		settle()
+	print("Tower pins | 10 reservations, stall rejection, gap cancellation and paid shift")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -376,5 +453,6 @@ func run():
 		assert(with_hud.get_region(wheel).get_data()!=bare.get_region(wheel).get_data())
 		with_hud.blit_rect(bare,wheel,wheel.position)
 		assert(with_hud.get_data()==bare.get_data(),"HUD obscures the moving train")
+	await check_tower_pins(s)
 	print("PASS: branch selection and 32 beacon forecasts")
 	quit()

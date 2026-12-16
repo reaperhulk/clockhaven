@@ -1680,11 +1680,12 @@ func north_timing() -> NorthTiming:
 				result.best = seconds
 	return result
 
-func north_seconds(slot: int, fast: bool = drive) -> float:
-	if north_site<0: return INF
+func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
+	if north_site<0 and start_site<0: return INF
 	var trial = simulation_copy()
 	trial.shift(fast)
 	trial.couplings[4] = slot
+	if start_site>=0 and not North.start(trial,start_site): return INF
 	var quote := StageQuote.new()
 	trial._integrate(28800.,WATCH_NORTH,quote)
 	return quote.seconds

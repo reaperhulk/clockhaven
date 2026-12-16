@@ -3218,7 +3218,7 @@ func controls_menu():
 				["Visit","Inspect the supplied lift"]])
 		else: control_section(670,175,"Restore a beacon",[
 			["Drag from a hub","Lay a train of gears"],
-			["Slide the pin right","Engage the workshop"],
+			["Tower pin","Right to lift, down to pick gears"],
 			["Pull upward","Engage the beacon"],
 			["Tower lifts","Turn copper along the arrow"],
 			["Lens pickup at 50%","Turn the rim below the lens"],

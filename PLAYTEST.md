@@ -169,6 +169,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Choose a branch.** Drag from Dawn Gate toward Forge, then across to Mint without releasing. Which reward drew you first? Did switching ratios affect your choice? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
+**Try the Mint tower.** Approach with Overdrive engaged and the governor off. Hold the pin, compare the two gears, then drop on the one you expect to stall. Did the result make sense? Can you start the lift without using the bottom controls?
+
 **Start the Forge.** Watch the large wheel and press before and after you slide the pin. Do the teeth engage cleanly? Does the short wait make sense?
 
 **Spend the surplus.** Light the Mint first and link the Forge. Before releasing the pin, try both directions and switch between Reduction and Overdrive. Can you tell how much brass will remain and whether the lift will stall? Which lift do you choose? If you fit a counterweight, watch what stops moving at 55%. Did saving for the next beacon feel more useful than saving time?

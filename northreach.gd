@@ -699,6 +699,7 @@ func tick(game, delta: float):
 		dormant.set_reveal(1.0)
 	hint_age -= delta
 	quote_age -= delta
+	tower_age -= delta
 	chart.tick(game,delta)
 	trip_refresh -= delta
 	trip_time -= delta
@@ -1130,6 +1131,7 @@ func action(game, id):
 				game.save()
 		"auto":
 			if s.north[3]!=3 and s.north[4]!=3: return
+			if held>=0 and s.north[held]==1: held = -1
 			s.governor = not s.governor
 			N.govern(s)
 			game.play_sound(game.SHIFT)
@@ -1140,8 +1142,10 @@ func action(game, id):
 			if s.complete(5): game.act("wind")
 		"cancel":
 			if s.north_site>=0 and s.north_left==0:
+				var restore: bool = detail and selected==s.north_site and not following
 				s.north_site = -1
 				before = -1
+				if restore: frame(game,true)
 				game.save()
 
 # Both ends of a fork share the same handle. Resolve the destination
@@ -1498,15 +1502,86 @@ func input(game, event):
 		if s.north[grip]==0:
 			var target := link_target(game,grip,pointer)
 			if target>=0: begin(game,target)
-		elif weight_pull(game,grip): begin(game,grip,true)
-		elif standard_pull(game,grip): begin(game,grip)
+		else:
+			var slot := socket_at(game,grip)
+			if slot: fit_tower(game,grip,slot)
+			elif weight_pull(game,grip): begin(game,grip,true)
+			elif standard_pull(game,grip): begin(game,grip)
+
+# In close view the two sockets sit below the horizontal standard/weight
+# stroke. Use the same bounds for drawing, hover and mouse-up, including
+# sparse drags with no motion events.
+func tower_pin(game, i: int) -> bool:
+	var s = game.state
+	return detail and selected==i and i>=0 and s.north_site<0 and s.north[i]==1 and not s.governor and N.ready(s,i)
+
+func tower_socket(game, i: int, slot: int) -> Rect2:
+	var origin := grip_point(game,i)
+	var center := Vector2(origin.x+(-103 if slot==1 else 103),minf(646,origin.y+155))
+	return Rect2(center-Vector2(94,34),Vector2(188,68))
+
+func socket_at(game, i: int) -> int:
+	if tower_pin(game,i):
+		for slot in [1,2]:
+			if tower_socket(game,i,slot).has_point(pointer): return slot
+	return 0
+
+var tower_times := [INF,INF]
+var tower_key := []
+var tower_age := 0.
+
+func preview_tower(s, i: int):
+	var key := ["tower",i,s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.primed,s.brass>=N.price(s,i),s.planned_job(),s.jobs.size()]
+	if tower_age>0 and tower_key==key: return
+	for slot in [1,2]:
+		tower_times[slot-1] = s.north_seconds(slot,s.drive,i)
+	tower_key = key
+	tower_age = .25
+
+func draw_sockets(h, i: int):
+	var game = h.game
+	var s = game.state
+	var pick := socket_at(game,i)
+	var origin := grip_point(game,i)
+	preview_tower(s,i)
+	for slot in [1,2]:
+		var box := tower_socket(game,i,slot)
+		var eta: float = tower_times[slot-1]
+		var color: Color = h.MINT if is_finite(eta) else h.GOLD
+		var rim: Color = color if pick==slot else h.EDGE
+		var end := box.get_center()
+		h.draw_line(origin,end,h.INK,6,true)
+		if pick==slot: h.draw_line(origin,end,color,4,true)
+		else: h.draw_dashed_line(origin,end,color,2,7,true,true)
+		h.panel(box.position.x,box.position.y,188,68,h.PANEL if pick==slot else h.INK,rim,16)
+		h.cog(end-Vector2(68,0),16 if slot==1 else 12,color)
+		var name := "Reduction" if slot==1 else "Overdrive"
+		var capacity := N.forecast(s,slot).x
+		var time: String = h.duration_text(eta) if is_finite(eta) else "Stall"
+		h.label(end.x-45,end.y-5,name,17,color,true,132)
+		h.label(end.x-45,end.y+18,"%.1f N·m · %s"%[capacity,time],14,h.WHITE,false,132)
+
+func fit_tower(game, i: int, slot: int):
+	var s = game.state
+	# Re-evaluate at release. A queued wind may have charged the spring.
+	if not is_finite(s.north_seconds(slot,s.drive,i)):
+		hint = "Tower would stall   •   "+("Press X for Torque" if s.drive else "Try Reduction")
+		hint_age = 2
+		return
+	var old: int = s.couplings[4]
+	s.couplings[4] = slot
+	begin(game,i)
+	if s.north_site!=i: s.couplings[4] = old
 
 func standard_pull(game, i: int) -> bool:
 	if game.state.north[i]==2: return start.y-pointer.y>maxf(26,1.9*800/game.zoom)
-	return pointer.x-start.x>maxf(27,1.9*800/game.zoom)
+	var travel := pointer-start
+	if tower_pin(game,i) and pointer.y>=grip_point(game,i).y+80: return false
+	return travel.x>maxf(27,1.9*800/game.zoom)
 
 func weight_pull(game, i: int) -> bool:
 	if (detail and selected!=i) or not N.can_balance(game.state,i): return false
+	if tower_pin(game,i) and pointer.y>=grip_point(game,i).y+80: return false
 	var travel := start-pointer
 	return travel.x>maxf(27,1.9*800/game.zoom) and absf(travel.y)<travel.x
 
@@ -1582,10 +1657,12 @@ func overlay(h):
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
 			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
 		if held>=0:
-			var weighted := not aiming and weight_pull(game,held)
+			var socket := socket_at(game,held)
+			var weighted := not aiming and not socket and weight_pull(game,held)
 			var valid := target>=0
 			if not aiming:
 				valid = standard_pull(game,held)
+				if tower_pin(game,held): draw_sockets(h,held)
 				if weighted: valid = s.brass>=N.price(s,held)+N.weight_price(s,held)
 			# A name is a larger drop target. Keep the actual connection
 			# between arbors and leave the lettering clear of the cog.
@@ -1597,9 +1674,10 @@ func overlay(h):
 				origin = origin.move_toward(tip,sun_radius)
 			elif aiming:
 				h.draw_circle(origin,6,tint,true,-1,true)
-			if origin!=tip: h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
-			h.draw_circle(tip,12,h.GOLD if valid else h.FAINT,false,3,true)
-			if valid: h.cog(tip,10,h.GOLD)
+			if not socket:
+				if origin!=tip: h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
+				h.draw_circle(tip,12,h.GOLD if valid else h.FAINT,false,3,true)
+				if valid: h.cog(tip,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
 	if open or detail:
@@ -1737,6 +1815,16 @@ func overlay(h):
 						help = assist.instruction(game)+"   •   Drives the 32T hub"
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
+			elif tower_pin(game,i) and not N.can_balance(s,i):
+				preview_tower(s,i)
+				var eta: float = tower_times[slot-1]
+				help = "Slide right to start   •   Hold the pin to compare gears"
+				if is_finite(eta):
+					gear_hint = "Tower in "+h.duration_text(eta)+" with current gears"
+				else:
+					help = "Hold the pin and drag down to a gear"
+					gear_hint = "Tower would stall   •   "+N.ACTIONS[N.required_shift(s,N.force(s,i))]
+					suggested = N.required_shift(s,N.force(s,i))
 			elif level==2 and detail and not N.can_balance(s,i):
 				goal = "%s   •   Beacon   •   %s brass   •   %.0f → %s N·m at %d%%"%[N.NAMES[i],h.amount(cost),N.force(s,i),String.num(N.lens_load(i),2),100*N.rim_fraction(i)]
 				help = beacon_tip(h,i)
@@ -1894,7 +1982,19 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
-	if press_view and recovery==N.Shift.NONE and not governor_hover:
+	if tower_pin(game,held) and (socket_at(game,held) or not N.can_balance(s,held)):
+		var socket := socket_at(game,held)
+		var prompt := "Drop on a gear to shift and start   •   Return to center to cancel"
+		if socket:
+			if is_finite(tower_times[socket-1]):
+				var verb := "start" if s.brass>=N.price(s,held) else "reserve"
+				prompt = "Release to fit "+("Reduction" if socket==1 else "Overdrive")+" and "+verb+"   •   Center to cancel"
+			else:
+				prompt = "Would stall   •   Release to cancel   •   "+("Press X for Torque" if s.drive else "Try Reduction")
+		elif standard_pull(game,held): prompt = "Release for current gears   •   Center to cancel"
+		h.label(321,731,goal,20,h.GOLD,true,710)
+		h.label(321,756,prompt,16,h.WHITE,false,710)
+	elif press_view and recovery==N.Shift.NONE and not governor_hover:
 		primer.footer(h)
 	elif mint_view and recovery==N.Shift.NONE and not governor_hover:
 		polish.footer(h)
