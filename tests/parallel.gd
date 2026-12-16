@@ -467,6 +467,7 @@ func heavy_pair():
 		assert(game.hud.branch_status(region).begins_with("Stalled"))
 		var plan = s.recovery(region)
 		assert(plan.main and plan.restart)
+		assert(not s.can_tap_reduction(region))
 	await capture("both-stalled")
 	await shared_shift()
 	var times = s.compare_pairs(3)
@@ -493,6 +494,7 @@ func heavy_pair():
 	visit(3)
 	var plan = s.recovery(3)
 	assert(not plan.main and not plan.release and plan.restart and plan.region==3)
+	assert(s.can_tap_reduction(3))
 	await capture("recover")
 	var folder := OS.get_environment("BRANCH_SHOTS")
 	if folder:

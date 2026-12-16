@@ -48,7 +48,6 @@ var quote_key := []
 var quote := Vector2.ZERO
 var minted := Vector2.ZERO
 var common := Vector2.ZERO
-var torque_time := Vector2(INF,INF)
 var next_stall := [false,false]
 var lift_paths := [[],[]]
 var winds := [0,0]
@@ -1287,7 +1286,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	for i in 2:
 		var tip: Vector2 = game.screen_point(line.ports[i])
 		var tint := MINT if candidate==i+1 or (candidate==0 and selected==i+1) else GOLD
-		var timed: bool = s.can_set_cam(region) and selected!=i+1 and not game.connected_drag
+		var restart: bool = i==0 and not game.connected_drag and s.can_tap_reduction(region)
+		var timed: bool = not restart and s.can_set_cam(region) and selected!=i+1 and not game.connected_drag
 		var armed: bool = timed and s.cam_slot(region)==i+1
 		var risk := false
 		if timed:
@@ -1297,6 +1297,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var stuck := not is_finite(times[i])
 		var current: bool = s.jobs.has(region+3) and selected==i+1
 		if stuck and not armed: tint = CORAL
+		if restart: tint = MINT
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -1313,10 +1314,16 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var endpoint := rect.get_center()
 		var edge := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([tip,endpoint]),outline)
 		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
-		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12)
+		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12,"restart" if restart else null)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if restart:
+			var capacity: float = s.drum_capacity(region,1)
+			var need: float = s.holding(s.jobs[region+3].drag)
+			label(x,y+41,torque_format(capacity,need)%capacity+" N·m",14,WHITE,false,142)
+			label(x,y+60,"Tap to restart",14,MINT,false,142)
+			continue
 		if s.waiting_for_brass(region):
 			var path = lift_paths[0][i]
 			var result := "Finish  "+duration_text(path.finish) if is_finite(path.finish) else "Stall at %d%%" % path.stop_percent
@@ -1353,7 +1360,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			var status := "Stall at %d%%" % lift_paths[0][i].stop_percent
 			if current and s.overloaded(): status = "Stalled" if s.speed==0 else "Slowing"
 			label(x,y+41,status,14,CORAL,false,142)
-			var alternate := "Torque [X]  %.0f s" % ceilf(torque_time[i]) if is_finite(torque_time[i]) else "Reduce load"
+			var alternate := "Reduce load"
+			if s.drive and is_finite(lift_paths[1][i].seconds):
+				var shifted = lift_paths[1][i]
+				alternate = "Torque [X]  "+duration_text(shifted.finish) if is_finite(shifted.finish) else "X stalls at %d%%" % shifted.stop_percent
 			label(x,y+60,alternate,13,WHITE,false,142)
 			continue
 		label(x,y+41,"%s  ·  %s" % [action,duration_text(times[i])],14,WHITE,false,142)
@@ -1496,11 +1506,17 @@ func stall_warning(s, region: int) -> Array:
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
+	if target==region and region==game.region and s.can_tap_reduction(region):
+		var after: float = s.drum_capacity(region,1)
+		return [title,"Tap Reduction or press 1   •   %s → %s N·m" % [fmt%available,torque_format(after,need)%after]]
 	var action := "Drag Reduction to the hub  [1]"
 	if not region and game.map_reduction(target):
 		var hint := "Drag the coral hub to Reduction" if reduction_visible(target) else "R to find the stalled hub"
 		return [title,hint+("   •   X for Torque" if plan.main else "")]
 	if plan.main:
+		if plan.restart:
+			var after: float = s.drum_capacity(target,s.couplings[target-1],false)
+			return [title,"Press X for Torque to restart   •   %s → %s N·m" % [fmt%available,torque_format(after,need)%after]]
 		action = "Press X for Torque"
 	elif target!=region:
 		return [title,"Visit "+s.REGIONS[target]+(" to open the clutch" if plan.release else " to fit Reduction [1]")]
@@ -1709,7 +1725,6 @@ func lift_times(s, region: int) -> Vector2:
 		next_stall = comparison.next_stall
 		lift_paths = comparison.paths
 		winds = comparison.winds
-		torque_time = comparison.torque_time
 		funding = comparison.funding
 		tool_wait = s.funding_seconds(s.drive,float(target)) if target else INF
 		rim_gain = comparison.rim_gain

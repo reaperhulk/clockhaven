@@ -48,6 +48,39 @@ func compare():
 
 # A spring click can change the outcome without changing the instantaneous
 # torque. Check that the on-screen forecast updates on the very next frame.
+func check_restart(site: int):
+	var original = game.state
+	var grip: Vector2 = game.screen_point(game.island.districts.lines[site].ports[0])
+	assert(original.can_tap_reduction(site))
+	assert(game.hud.stall_warning(original,site)[1].contains("Tap Reduction"))
+	var points := [grip]
+	if gallery: points.append(game.hud.hits.restart.get_center())
+	for point in points:
+		var trial = original.simulation_copy()
+		game.state = trial
+		if trial.can_set_cam(site): assert(trial.toggle_cam(site))
+		button(point,true)
+		assert(game.restart_pick==site)
+		button(point,false)
+		assert(not game.restart_pick and trial.couplings[site-1]==1 and not trial.cam_slot(site))
+		assert(trial.shafts==original.shafts and trial.turns==original.turns and trial.brass==original.brass)
+		game._process(0.1)
+		assert(trial.speed>0 and trial.shafts[site-1]>original.shafts[site-1])
+		assert(not trial.can_tap_reduction(site))
+	await photo("restart-%d" % site)
+	if original.can_set_cam(site):
+		var trial = original.simulation_copy()
+		game.state = trial
+		game._process(0)
+		button(grip,true)
+		assert(game.restart_pick==site)
+		trial.shift(false)
+		assert(not trial.overloaded())
+		button(grip,false)
+		assert(not trial.cam_slot(site) and trial.couplings[site-1]==2)
+	game.state = original
+	game._process(0)
+
 func check_boost(by_hand: bool):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -77,6 +110,7 @@ func check_boost(by_hand: bool):
 		game._process(120)
 		assert(s.speed==0 and s.overloaded())
 		await photo("spring-stopped")
+		await check_restart(1)
 		var line = game.island.districts.lines[1]
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 		var radius: Vector2 = Vector2(1,game.view_sine)*490/game.zoom
@@ -672,6 +706,7 @@ func run():
 	assert(is_inf(s.compare_pairs(5).times.y))
 	assert(game.hud.torque_slot(s,5)==2)
 	await photo("stall")
+	await check_restart(5)
 	game.uncouple()
 	game._process(0.1)
 	game.hud.lift_times(s,5)

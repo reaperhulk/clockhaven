@@ -285,6 +285,15 @@ func check_loads():
 							job.left = job.handoff
 							assert(s.change_cam(region+3))
 					s.couplings = [a,b,c,0,0]
+					# Compare every tap prompt with a physical step after fitting
+					# Reduction, keeping both of the neighboring loads in place.
+					for site in [1,2,3]:
+						var reduced = s.simulation_copy()
+						assert(reduced.fit(site,1))
+						reduced.advance(1.0/120)
+						var restart: bool = s.couplings[site-1]==2 and s.overloaded() and reduced.speed>0
+						assert(s.can_tap_reduction(site)==restart)
+						assert(not reduced.can_tap_reduction(site))
 					if fast and a==2 and b==2 and c==2:
 						# Main Torque alone still stalls all three in overdrive.
 						var options = s.compare_pairs(3)

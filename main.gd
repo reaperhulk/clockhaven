@@ -268,6 +268,7 @@ var wheel_sample := Vector2.ZERO
 var connected_drag := 0
 var releasing := false
 var spare_pair := 0
+var restart_pick := 0
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
@@ -1668,6 +1669,7 @@ func abort_drag():
 	pair_progress = 0.0
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
+	restart_pick = 0
 	connected_drag = 0
 	if placing: island.preview_roof(0,0)
 	placing = false
@@ -3274,6 +3276,10 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"restart") and not blocked and not ledger and not inspecting:
+					dragging = false
+					if state.can_tap_reduction(region): restart_pick = region
+					return
 				if is_same(hit,"connecting"):
 					# Consume this stroke even if the dock seats before release.
 					dragging = false
@@ -3368,6 +3374,7 @@ func _input(event):
 							return
 						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
 						spare_pair = slot if not releasing else 0
+						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
 							connected_drag = region
 							update_drag(start)
@@ -3385,6 +3392,12 @@ func _input(event):
 				wheel_sample = wheel_vector(start)
 				if winding: grab_crank()
 			else:
+				if restart_pick and not connected_drag:
+					var site := restart_pick
+					restart_pick = 0
+					if site==region and start.distance_to(event.position)<8 and is_same(hud.target(event.position),"restart") and state.can_tap_reduction(site):
+						fit_pair(site,1)
+					return
 				if winding and crank_dragged(event.position):
 					drag_crank(event.position)
 					seat_starter(event.position)
@@ -3401,9 +3414,14 @@ func _input(event):
 					var docked := hub_drop(event.position)
 					var detach: bool = releasing and docked
 					var spare := spare_pair
+					var restart := restart_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
 					if detach and not tap: uncouple()
+					elif tap and restart:
+						# Do not arm a cam if the drive restarted during the gesture.
+						if restart==region and port_at(event.position)==1 and state.can_tap_reduction(region):
+							fit_pair(region,1)
 					elif tap and spare and spare==port_at(event.position) and state.can_set_cam(region): set_cam()
 					elif tap and is_same(hud.world_hit(start),"visit0"): fly_to(0)
 					elif tap: hud.notify("Drag between the gear pair and the glowing hub")

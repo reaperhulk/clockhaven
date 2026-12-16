@@ -1225,6 +1225,14 @@ func drum_capacity(region: int, slot: int, fast: bool = drive) -> float:
 func overloaded() -> bool:
 	return not jobs.is_empty() and gravity()*ratio(drive)>=motor_torque() and gravity()>0
 
+# A stopped cam cannot reach its handoff. Only offer an immediate swap
+# when the drum can break away with all other loads still engaged.
+func can_tap_reduction(region: int) -> bool:
+	if speed!=0 or region<1 or region>couplings.size() or couplings[region-1]!=2: return false
+	if not jobs.has(region+3) or not overloaded(): return false
+	var need := holding(jobs[region+3].drag)
+	return need>0 and drum_capacity(region,1)>need
+
 # Pick a mechanical adjustment that keeps all hoists engaged if possible.
 # "restart" means positive acceleration from rest at the current loads.
 class Recovery:
