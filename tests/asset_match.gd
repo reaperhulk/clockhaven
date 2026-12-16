@@ -44,6 +44,9 @@ func run():
 	assert(a.slide!=b.slide and a.slide.get_child(0).mesh==b.slide.get_child(0).mesh)
 	assert(a.frame.get_child(0).mesh!=b.frame.get_child(0).mesh)
 	assert(a.slide.get_child(0).mesh!=sites[7].works.slide.get_child(0).mesh)
+	for bank in sites[7].works.banks:
+		assert(a.banks[0]!=bank and a.banks[0].get_child(0).mesh==bank.get_child(0).mesh)
+	assert(a.banks[0].get_child(0).mesh!=b.banks[0].get_child(0).mesh)
 	var parts := 0
 	var lamps := 0
 	for key in Library.inventory:
@@ -59,7 +62,7 @@ func run():
 		if key.begins_with("part_"): parts += 1
 	var lens: ArrayMesh = profiles["part_orrery_reader"]
 	assert(lens.has_meta("glass") and lens.get_meta("glass_color")=="54ebed")
-	assert(lamps==20 and parts==89 and Library.inventory.size()>parts)
+	assert(lamps==20 and parts==92 and Library.inventory.size()>parts)
 	print("PASS: casting buffers match | ",parts," fixed parts, ",lamps," glass batches, ",Library.inventory.size()," meshes")
 	quit()
 

@@ -1638,6 +1638,7 @@ func abort_drag():
 	north.freight_drag = false
 	north.chart.cancel()
 	north.polish.cancel()
+	north.primer.cancel()
 	north.assist.release()
 	if not region and connected_drag: moved = true
 	panning = false

@@ -51,6 +51,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 	ring.position.y = LOWER
 	return ring
 
+var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
 var selected := 0
@@ -511,6 +512,7 @@ func frame(game, close: bool, cable := false):
 	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
+	primer.reset()
 	polish.reset()
 	assist.release()
 	freight_drag = false
@@ -583,6 +585,12 @@ func frame(game, close: bool, cable := false):
 		tilt = 0.97 if work.radial or selected==2 else 0.83
 		# Local sight lines clear the neighboring beacons and cable heads.
 		yaw = work.angle + [0.0,1.47,0.31,1.42,0.12,0.1,-0.23,0.0,-0.25][selected]
+		if work.slide:
+			tilt = 1.05
+			size = 10.5
+			if work.radial:
+				yaw = work.angle-.85
+				pos += Vector3.BACK.rotated(UP,work.angle)*1.25
 	if close and selected==9 and game.state.north[9]==3:
 		pos = sites[9].works.root.global_position+Vector3(1.9,4.4,0)
 		size = 15.6
@@ -681,6 +689,9 @@ func tick(game, delta: float):
 		# Never steal that inspection or release a cart under the pointer.
 		var at_lift := detail and selected==before
 		if not detail or at_lift: selected = available(s)
+		if before==1 and s.north[before]==3:
+			hint = "Forge lit   •   Inspect the press to prime its valves"
+			hint_age = 5
 		if before==2 and s.north[before]==3:
 			hint = "Mint lit   •   Inspect the coin table to burnish blanks"
 			hint_age = 5
@@ -697,6 +708,7 @@ func tick(game, delta: float):
 			table = sites[selected].works
 	var origin := table.rotor_angle if table else 0.0
 	sync(s)
+	primer.tick(game,delta)
 	polish.tick(game,delta)
 	if table:
 		var face := table.strike_since(origin)
@@ -1330,6 +1342,7 @@ func input(game, event):
 		if dest>=0 and freight_sign(game,dest).has_point(start):
 			sign_down = dest
 			return
+		if primer.press(game,start): return
 		if polish.press(game,start): return
 		if chart.press(game,start): return
 		if assist.press(game,start): return
@@ -1358,6 +1371,9 @@ func input(game, event):
 					selected = dest
 					hint_age = 0
 					frame(game,true,not following)
+			return
+		if primer.down:
+			primer.release(game,pointer)
 			return
 		if polish.down:
 			polish.cancel()
@@ -1554,7 +1570,7 @@ func overlay(h):
 		var rpm: float = s.speed*s.ratio(s.drive)*gear*60/TAU
 		var capacity: float = s.shaft_capacity(s.drive)/gear if gear else 0.0
 		capacity += assist.torque(s)
-		h.label(764,49,"%.1f rpm"%rpm,18,h.WHITE)
+		h.label(764,49,h.rpm_text(rpm),18,h.WHITE)
 		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:
 			var modes := "Both" if s.north[3]==3 and s.north[4]==3 else ("Reduction" if s.north[3]==3 else "Overdrive")
@@ -1607,6 +1623,11 @@ func overlay(h):
 						if fraction>=0.55 and slot==1: change += "   •   2 for Overdrive"
 						help = turn+"   •   "+change
 					if assist.held and assist.slack>0.08: help = turn+" to catch the pawl again"
+				if slot==2 and recovery==N.Shift.NONE and level>0:
+					var faster := reduction_tip(h,i)
+					if faster:
+						suggested = N.Shift.REDUCTION
+						if not assist.held: help = faster
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
@@ -1694,6 +1715,10 @@ func overlay(h):
 		elif chart.complete(s)==4: help = "24 stars lit   •   Choose a guide at the Bell   •   +0.8× from freight on rewind"
 	if overview and hovered==9 and s.north[9]==3:
 		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
+	var press_view := primer.active(game)
+	if press_view: primer.draw(h)
+	if overview and hovered in N.PRESSES and s.north[hovered]==3 and cable<0 and live<0:
+		help = "Inspect the press   •   %d / %d valves primed"%[N.primed(s,hovered),N.valves(hovered)]
 	var mint_view := polish.active(game)
 	if mint_view: polish.draw(h)
 	if overview and hovered in [2,4,6,8] and s.north[hovered]==3 and cable<0 and live<0:
@@ -1728,7 +1753,7 @@ func overlay(h):
 			var x: int = 34+139*(slot-1)
 			var chosen: bool = s.couplings[4]==slot
 			var preview := N.forecast(s,slot)
-			var speed := "%.1f rpm"%preview.y if preview.y>0 else "Stall"
+			var speed: String = h.rpm_text(preview.y) if preview.y>0 else "Stall"
 			var label := "1  Reduction" if slot==1 else "2  Overdrive"
 			var recommend: bool = slot==1 and suggested==N.Shift.REDUCTION
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
@@ -1736,7 +1761,7 @@ func overlay(h):
 			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
 			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,1),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
 			if Rect2(x,711,134,63).has_point(h.mouse):
-				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,"%.1f rpm at this load"%preview.y if preview.y>0 else "Too heavy"]
+				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,h.rpm_text(preview.y)+" at this load" if preview.y>0 else "Too heavy"]
 		var torque := suggested in [N.Shift.TORQUE,N.Shift.BOTH]
 		h.panel(1039,711,92,63,h.PANEL,h.GOLD if torque else h.EDGE,12,"main")
 		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)
@@ -1744,7 +1769,9 @@ func overlay(h):
 		var cancel: bool = live>=0 and s.north_left==0
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
-	if mint_view and recovery==N.Shift.NONE and not governor_hover:
+	if press_view and recovery==N.Shift.NONE and not governor_hover:
+		primer.footer(h)
+	elif mint_view and recovery==N.Shift.NONE and not governor_hover:
 		polish.footer(h)
 	elif comparing:
 		compare_branches(h,s)
@@ -1772,7 +1799,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.
@@ -1855,6 +1882,21 @@ var lift_shifts := [N.Shift.NONE,N.Shift.NONE]
 var beacon_hint := ""
 var beacon_shift := N.Shift.NONE
 
+var shift_tip := ""
+
+func reduction_tip(h, i: int) -> String:
+	var s = h.game.state
+	var key := ["running",i,s.north[i],s.drive,s.governor,s.queued_winds,s.reserve>0,s.primed,N.engaged(s,i)]
+	if quote_age<=0 or quote_key!=key:
+		var current: float = s.north_seconds(2)
+		var reduced: float = s.north_seconds(1)
+		shift_tip = ""
+		if is_finite(current) and reduced+2.<current:
+			shift_tip = "Press 1 for Reduction   •   Finish in %s instead of %s"%[h.duration_text(reduced),h.duration_text(current)]
+		quote_key = key
+		quote_age = .25
+	return shift_tip
+
 func beacon_tip(h, i: int) -> String:
 	var s = h.game.state
 	var key := [i,2,s.drive,s.couplings[4],s.governor,s.brass>=N.price(s,i),s.queued_winds,s.reserve>0]
@@ -1869,6 +1911,13 @@ func beacon_tip(h, i: int) -> String:
 			beacon_hint = "Pull up   •   "+when+"   •   "+N.ACTIONS[beacon_shift]
 		elif is_finite(quote.seconds):
 			beacon_hint += "   •   Lit in "+h.duration_text(quote.seconds)
+			if s.couplings[4]==2:
+				var trial = s.simulation_copy()
+				trial.couplings[4] = 1
+				var reduced: float = trial.beacon_quote(i).seconds
+				if reduced+2.<quote.seconds:
+					beacon_shift = N.Shift.REDUCTION
+					beacon_hint = "Press 1 then pull up   •   Light in %s instead of %s"%[h.duration_text(reduced),h.duration_text(quote.seconds)]
 		quote_key = key
 		quote_age = 0.25
 	return beacon_hint

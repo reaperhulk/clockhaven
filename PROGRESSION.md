@@ -306,3 +306,11 @@ The seven outer beacons engage at halfway under heavier loads. All ten handwheel
 Lighting the Mint opens a short optional task. Follow a moving blank through 0.8 radians of table rotation. A completed station adds a quarter of its own standard earnings to the table until rewind. The bonus applies to future output, including offline production. There is no lump sum for a gesture. A missed blank comes around again.
 
 For example, with only the six-station Mint lit on the trading side, Reduction gives a trade premium of 25% of base output. Finishing three stations raises that premium to 28.125%, and all six raise it to 31.25%. Other tables keep their own bonuses. Teeth, torque, die timing and blanks per turn stay the same. Changing gears changes the time available for each stroke.
+
+### Priming the presses
+
+The Forge has two valves, the Foundry three, the Quarry eight and the Kiln four. Each seated valve adds 0.25 N·m to motor stall torque for the current run. Priming all four presses adds 4.25 N·m. Each press retains the 4 N·m it supplies automatically when its beacon lights.
+
+The crank pin drives a slotted bar. The release window opens when the bar has traveled 78% of the way toward that bank. The opposite bank reaches the same threshold half a revolution later. Dragging requires at least 0.16 radians of actual press rotation. The countdown uses the current shaft speed, and the release check uses the bar position.
+
+With the Forge lit and both valves primed, the standard motor supplies 28.5 N·m. The Torque and Overdrive combination delivers 19 N·m to the Foundry against an 18.95 N·m lens. This narrow margin is enough to keep turning but gives very little speed. The HUD compares the remaining lift under both ratios and recommends Reduction when it saves over two seconds. The test plays the suggested shift through completion.

@@ -316,6 +316,30 @@ static func governor_slot(s, next_load := -1.0) -> int:
 	return best if s.north[best+2]==3 else old
 
 const BEACON_TORQUE := 4.0
+const VALVE_TORQUE := .25
+const PRESSES := [1,3,5,7]
+
+# Each press owns one byte. The Quarry has eight valves across two banks.
+static func valve_bit(i: int, j: int) -> int:
+	return 1<<((i-1)*4+j)
+
+static func valves(i: int) -> int:
+	return PLAN[i][3]*(1 if i in [1,3] else 2)
+
+static func primed(s, i: int) -> int:
+	var mask: int = (s.primed>>((i-1)*4))&((1<<valves(i))-1)
+	var count := 0
+	while mask:
+		mask &= mask-1
+		count += 1
+	return count
+
+static func press_torque(s) -> float:
+	var total := BEACON_TORQUE*bonus(s,1)
+	if s.primed:
+		for i in PRESSES:
+			if s.north[i]==3: total += VALVE_TORQUE*primed(s,i)
+	return total
 
 static func bonus(s, first: int) -> int:
 	var count := 0

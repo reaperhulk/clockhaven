@@ -17,6 +17,10 @@ var pin: Node3D
 var radius: float
 var throw_radius: float
 var radial := false
+var banks: Array[Node3D] = []
+var heads := 0
+const VALVE_TRAVEL := .32
+const VALVE_TOP := .735
 var frame: Node3D
 var wheel: MeshInstance3D
 var meshes: Array
@@ -68,7 +72,29 @@ func press(c, gear, i: int):
 		axis.rotation.y = -PI/2
 	slide = c.group(axis,UP*0.62)
 	c.mount_structure(slide,"press_slide_%d_%d"%[teeth,int(radial)],yoke.bind(c))
-	c.mount_structure(frame,"press_frame_%d"%i,cylinders.bind(c,PLAN[i][3]))
+	heads = PLAN[i][3]
+	c.mount_structure(frame,"press_block_%d"%i,cylinders.bind(c,heads))
+	for side in [-1,1]:
+		if radial and side<0: continue
+		var bank: Node3D = c.group(axis,Vector3(side*2.98,-.78,0))
+		c.mount_structure(bank,"valves_%d"%heads,cast_valves.bind(c,heads))
+		banks.append(bank)
+
+static func cylinder(count: int, j: int) -> Vector3:
+	return Vector3(0,2.66+.65*(count-j),(j-(count-1)*.5)*.87)
+
+func cast_valves(bank: Node3D, c, count: int):
+	for j in count:
+		var p := cylinder(count,j)
+		c.box(bank,p+UP*.305,Vector3(.214,.50,.214),BRASS)
+		c.drum(bank,p+UP*.61,.29,.11,BRASS,-1,12)
+		c.drum(bank,p+UP*.70,.224,.07,"1c8f91",-1,12)
+
+func compression(index: int) -> float:
+	return .5+.5*signf(banks[index].position.x)*slide.position.x/throw_radius
+
+func valve_tip(j: int) -> Vector3:
+	return banks[j/heads].to_global(cylinder(heads,j%heads)+UP*VALVE_TOP)
 
 func crank_arm(gear: Node3D, c):
 	c.drum(gear,UP*0.18,0.22,0.20,BRASS,-1,16)
@@ -91,8 +117,9 @@ func cylinders(stand: Node3D, c, count: int):
 		c.box(bank,UP*0.18,Vector3(1.17,0.36,count*0.87+0.2),SHADE)
 		c.box(bank,UP*0.39,Vector3(1.22,0.06,count*0.87+0.28),BRASS)
 		for j in count:
-			var p := Vector3(0,0.42,(j-(count-1)*0.5)*0.87)
-			var height := 2.66+0.65*(count-j)
+			var top := cylinder(count,j)
+			var p := Vector3(0,.42,top.z)
+			var height := top.y
 			for direction in [-1,1]:
 				c.box(bank,p+Vector3(0,1.405,direction*0.265),Vector3(0.4,0.29,0.124),STEEL)
 			# Leave an open guide at the height of the sliding bar.
@@ -102,7 +129,12 @@ func cylinders(stand: Node3D, c, count: int):
 			for y in [1.62,height-0.47,height-0.16]:
 				c.drum(bank,p+UP*y,0.417,0.096,BRASS,-1,8)
 			c.drum(bank,p+UP*(height-0.31),0.402,0.13,c.LIT,-1,8)
-			c.drum(bank,p+UP*(height+0.17),0.36,0.34,SHADE,0.23,8)
+			# Leave a square bore around the .214 stem. The stem stays
+			# inside this guide even at full extension.
+			for face in [-1,1]:
+				var center := p+UP*(height+.26)
+				c.box(bank,center+Vector3(.21*face,0,0),Vector3(.16,.52,.58),SHADE)
+				c.box(bank,center+Vector3(0,0,.21*face),Vector3(.26,.52,.16),SHADE)
 		for z in [-0.305,0.305]:
 			c.box(bank,Vector3(0,1.83,z),Vector3(0.9,0.34,0.18),BRASS)
 
@@ -300,7 +332,10 @@ func sync(city, shaft: float, engaged: bool):
 	if not root.visible: return
 	rotor_angle = city.mesh_phase(angle,shaft,32,teeth)-angle
 	rotor.rotation.y = fmod(rotor_angle,TAU)
-	if slide: slide.position.x = (cos(rotor.rotation.y) if radial else sin(rotor.rotation.y))*throw_radius
+	if slide:
+		slide.position.x = (cos(rotor.rotation.y) if radial else sin(rotor.rotation.y))*throw_radius
+		for k in banks.size():
+			banks[k].position.y = -.78+VALVE_TRAVEL*compression(k)
 	for j in dies.size():
 		var die := dies[j]
 		var bearing := -PI/2 if j==0 else PI/2

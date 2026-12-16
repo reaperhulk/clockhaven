@@ -1,0 +1,200 @@
+extends "res://tests/dawn_assist.gd"
+
+func check_view(work, i: int):
+	var s = game.state
+	var base: float = s.shafts[4]
+	for k in 36:
+		s.shafts[4] = base+TAU*k/36/N.tool_ratio(i)
+		map.sync(s)
+		var points := [work.pin.to_global(Vector3.UP*.942)]
+		for j in N.valves(i):
+			var bank: Node3D = work.banks[j/work.heads]
+			map.primer.origin = work.rotor_angle-1.
+			var delta: float = map.primer.remaining(work,j/work.heads,i)
+			if delta>0:
+				var phase: float = work.rotor_angle-delta*N.direction_at(i)
+				var end := cos(phase) if work.radial else sin(phase)*signf(bank.position.x)
+				assert(absf(.5+.5*end-map.primer.OPEN)<.00001)
+			else: assert(work.compression(j/work.heads)>=map.primer.OPEN-.00001)
+			var side := signf(bank.position.x)
+			var lift: float = bank.position.y+.78
+			assert(lift+.055>0 and lift+.055<.52 and lift+.555>.52)
+			var pin: Vector3 = work.slide.get_parent().to_local(work.pin.global_position)
+			assert(absf(lift-.16*(1.+side*pin.x/work.throw_radius))<.00001)
+			points.append(work.valve_tip(j)+Vector3.UP*.002)
+		var seen := []
+		for p in points:
+			var screen: Vector2 = game.screen_point(p)
+			assert(Rect2(70,116,1140,545).has_point(screen),str(i,screen))
+			for q in seen: assert(q.distance_to(screen)>56,str(i,q,screen))
+			seen.append(screen)
+			if k%6==0 or p==points[0]:
+				for scene in [map,game.island]:
+					assert(not preload("res://tests/inspection.gd").obscured(scene,p+game.camera.basis.z*24,p),str(i,k,p))
+	s.shafts[4] = base
+	map.sync(s)
+
+func check_press(i: int, hz: int):
+	var s = game.state
+	map.selected = i
+	map.frame(game,true)
+	settle()
+	var work = map.sites[i].works
+	assert(work.heads*work.banks.size()==N.valves(i))
+	check_view(work,i)
+	var pin: Vector2 = map.primer.pin(game,work)
+	var target: Vector2 = game.screen_point(work.valve_tip(0))
+	s.couplings[4] = 0
+	assert(not map.primer.hit(game,pin))
+	s.couplings[4] = 1
+	click(pin,true,false)
+	assert(map.primer.down)
+	click(target,false,false)
+	assert(not map.primer.down and N.primed(s,i)==0)
+	click(pin,true,false)
+	game.abort_drag()
+	assert(not map.primer.down)
+	map.primer.reset()
+	await capture(N.NAMES[i]+"-open")
+	for j in N.valves(i):
+		var before: float = s.stall_torque()
+		var bank: int = j/work.heads
+		pin = map.primer.pin(game,work)
+		click(pin,true,false)
+		assert(map.primer.down)
+		for tick in hz*12:
+			target = game.screen_point(work.valve_tip(j))
+			move_to(target)
+			game._process(1./hz)
+			if tick==hz/4 and j==1: key(KEY_2)
+			if tick==hz/3 and j==0 and work.compression(bank)<.60:
+				click(target,false,false)
+				assert(N.primed(s,i)==0)
+				click(map.primer.pin(game,work),true,false)
+			if tick>=hz/3 and work.compression(bank)>.84: break
+		assert(map.primer.ready(game,j))
+		if j==0: await capture(N.NAMES[i]+"-release")
+		click(target,false,false)
+		assert(not map.primer.down and N.primed(s,i)==j+1 and s.stall_torque()==before+.25)
+		assert(map.primer.target(game,target)<0)
+		if j==1: key(KEY_1)
+	await capture(N.NAMES[i]+"-done")
+	assert(not map.primer.hit(game,map.primer.pin(game,work)))
+	print(N.NAMES[i]," ",hz," Hz | ",N.primed(s,i)," valves | ",s.stall_torque()," motor N·m")
+
+func check_foundry():
+	for count in 3:
+		var s = game.state.simulation_copy()
+		s.north = [3,3,0,2,0,0,0,0,0,0]
+		s.primed = (1<<count)-1
+		s.couplings[4] = 2
+		s.drive = false
+		s.reserve = 0.
+		s.speed = 0.
+		s.brass = 100000
+		var quote = s.beacon_quote(3)
+		assert(N.start(s,3))
+		s.advance_offline(3600.)
+		print("Foundry ",count," | ",s.stall_torque()," motor N·m | ",quote.seconds," s | ",s.north[3])
+		assert(is_finite(quote.seconds)==(count==2))
+		assert((s.north[3]==3)==(count==2))
+
+func time_lift():
+	var s = game.state
+	s.north = [3,3,0,2,0,0,0,0,0,0]
+	s.primed = 3
+	s.brass = 1000000
+	s.reserve = 0.
+	s.couplings[4] = 2
+	s.speed = 0.
+	map.selected = 3
+	map.frame(game,true)
+	settle()
+	assert(map.beacon_tip(game.hud,3).contains("Press 1"))
+	await capture("foundry-choice")
+	map.begin(game,3)
+	settle()
+	game._process(20.)
+	assert(N.engaged(s,3) and N.recovery(s)==N.Shift.NONE)
+	var fast: float = s.north_seconds(1)
+	var slow: float = s.north_seconds(2)
+	print("Lens | Overdrive ",slow," s | Reduction ",fast," s")
+	assert(fast<30 and slow>1000)
+	assert(map.reduction_tip(game.hud,3).contains("Press 1"))
+	await capture("foundry-slow")
+	key(KEY_1)
+	await capture("foundry-reduced")
+	var elapsed := 0.
+	while elapsed<30 and s.north_site>=0:
+		game._process(1./30)
+		elapsed += 1./30
+	assert(s.north[3]==3 and absf(elapsed-fast)<.034)
+
+func run():
+	if output: DirAccess.make_dir_recursive_absolute(output)
+	open_gate()
+	var s = game.state
+	s.north_site = -1
+	s.north_left = 0.
+	map.before = -1
+	s.north.fill(3)
+	s.couplings[4] = 1
+	game._process(3)
+	if film:
+		await record_forge()
+		quit()
+		return
+	for i in N.PRESSES:
+		await check_press(i,[30,60,120,24][i/2])
+	assert(s.stall_torque()==44.25)
+	check_foundry()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		var fresh = s.get_script().new()
+		fresh.restore()
+		assert(fresh.primed==s.primed and fresh.stall_torque()==44.25)
+	await time_lift()
+	s.rewind()
+	assert(s.primed==0)
+	print("PASS: 17 press valves")
+	quit()
+
+func record_forge():
+	var s = game.state
+	s.north.fill(0)
+	s.north[0] = 3
+	s.north[1] = 3
+	map.selected = 1
+	map.frame(game,true)
+	settle()
+	var work = map.sites[1].works
+	var p: Vector2 = map.primer.pin(game,work)
+	var pause := 15
+	var stroke := 0
+	var selected := 0
+	for tick in 24*16:
+		var pin: Vector2 = map.primer.pin(game,work)
+		if selected==2:
+			if pause<=0: break
+			pause -= 1
+		elif not map.primer.down:
+			p = p.move_toward(pin,15.)
+			if pause>0: pause -= 1
+			elif p.distance_to(pin)<5. and work.compression(0)<.52:
+				click(p,true,false)
+				assert(map.primer.down)
+				stroke = 0
+		else:
+			stroke += 1
+			var target: Vector2 = game.screen_point(work.valve_tip(selected))
+			p = p.move_toward(target,17.)
+			move_to(p)
+			if stroke>14 and p.distance_to(target)<6 and work.compression(0)>.91:
+				click(p,false,false)
+				selected += 1
+				assert(N.primed(s,1)==selected)
+				pause = 22
+		game._process(1./24)
+		await sample(p)
+	assert(s.stall_torque()==28.5)
+	print("PASS: Forge valve replay ",frame," frames")

@@ -39,6 +39,7 @@ var governor := false
 var north_site := -1
 var north_left := 0.0
 var north_seats := {}
+var primed := 0
 var burnished := {}
 var north_weights := 0
 
@@ -1115,7 +1116,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0)
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -1542,6 +1543,16 @@ func _wait_for_price(target: int) -> float:
 	_integrate(28800.,WATCH_FUNDING,wait)
 	if is_finite(wait.seconds): brass = target
 	return wait.seconds
+
+# Compare a manual shift now, keeping the same stored energy and
+# letting the governor work at the next cam. No future hand strokes.
+func north_seconds(slot: int) -> float:
+	if north_site<0 or north_left<=0: return INF
+	var trial = simulation_copy()
+	trial.couplings[4] = slot
+	var quote := StageQuote.new()
+	trial._integrate(28800.,WATCH_NORTH,quote)
+	return quote.seconds
 
 func beacon_quote(site: int) -> StageQuote:
 	return lift_quote(site,false) if north[site]==2 else StageQuote.new()
@@ -2109,6 +2120,7 @@ func rewind(choice := -1) -> void:
 		jobs.clear()
 		north.fill(0)
 		north_seats.clear()
+		primed = 0
 		burnished.clear()
 		north_weights = 0
 		governor = false
@@ -2136,7 +2148,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","payment_shift","chimes","banked_tunes","governor","burnished","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","payment_shift","chimes","banked_tunes","governor","primed","burnished","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2170,6 +2182,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 		return 0
 	learned_charts = 0
 	guide = -1
+	primed = 0
 	burnished.clear()
 	north_weights = 0
 	chimes.fill(0)
