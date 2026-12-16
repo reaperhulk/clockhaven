@@ -80,9 +80,11 @@ Across 36 hand-only routes the wheel’s longest pause fell from 15 to 9 seconds
 
 The 12-tooth copper gear can help with the Zodiac inlay between 63% and 81% of the lift. Across 36 simulated hand-only routes, this reduced the longest gap on the dial from 14.75 to 10.25 seconds. At two radians per second the extra stroke saved two seconds with Reduction held. Routes that shifted into Overdrive saved at most a quarter second. The motor can finish the entire inlay unattended.
 
-The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At 41,400 brass for rings or 50,000 for the Sun, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.
+The installed dial gives players a second stroke while saving for the Celestial rings and Eternal Sun. The rim ends at 25%. At 36,500 brass for rings or 50,000 for the Sun, the dial becomes usable up to 35%. Payment extends the same grip to 50% for rings or 45% for spires. Holding the dial during payment keeps the motor disconnected until release.
 
-In the 27 hand-only runs in `tests/pacing.gd`, the longest interval without a player action on Celestial rings fell from 26 to 20.5 seconds. On Eternal Sun it fell from 22.25 to 12 seconds. Letting the player finish the whole dial stroke at 41,400 brass on both projects left a gap of 29.5 seconds on the rings. The intermediate stop leaves a second turn for after payment.
+On the Celestial rings, the 12-tooth copper gear used for the inlay unlocks again at 49,000 brass. It drives the 60-tooth dial through another 0.76 radians, raising the cradle from 35% to 45%. Payment at 61,100 transfers the load to the motor. A held copper grip releases because continuing on the dial requires a clockwise turn.
+
+Across 54 hand-only runs, the longest gap on this project fell from 11.75 to 9.25 seconds. On the direct route with workshop advice, local lift shifts and two-second placement delays, the longest gap between productive inputs fell from 11 to 7.75 seconds. The Sun lit a quarter second earlier. Players who leave everything to the motor still finish in the same time.
 
 The outer ring now offers a third stroke between 65% and 80%. Twelve of its 36 markings pass the bearing per drum revolution. The same 27 simulations reduced the mean longest pause on this lift from 20 to 10.5 seconds and the worst from 20.5 to 14 seconds. The mean time to the Eternal Sun fell by 1.4 seconds to 13 minutes 21 seconds. The simulation assumes the player notices the new grip and follows it at one radian per second.
 
@@ -197,7 +199,7 @@ Each of the 126 scenarios runs three times. **Hold Reduction** never shifts the 
 
 Compared with holding Reduction, shifting after the cam lightens brings the Eternal Sun forward by 10–20 seconds across all 126 matched runs, with a median gain of 11.75 seconds. With two-second placement delays and no further assistance after startup, the direct route saves 17.5 seconds on construction and spends 3.5 more seconds saving. The trade route saves 20.5 seconds on construction and spends half a second more saving.
 
-With Reduction held, the direct route takes 16:47 on motor power, 13:24 with hand fitting and roof assists and 12:35.75 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
+With Reduction held, the direct route takes 16:47 on motor power, 13:23.75 with hand fitting and roof assists and 12:36 with additional winding every six seconds. The table shows the longest interval without input in each selected project, in seconds. Each column includes the effects of earlier purchases on funding.
 
 | Project | Motor only | Hand fitting |
 | --- | ---: | ---: |
@@ -219,14 +221,14 @@ With Reduction held, the direct route takes 16:47 on motor power, 13:24 with han
 | Trade fleet | 33.75 | 5.5 |
 | Viaduct | 30.0 | 7.25 |
 | Zodiac dial | 58.5 | 9.5 |
-| Celestial rings | 55.5 | 11.5 |
+| Celestial rings | 55.5 | 8.0 |
 | Eternal sun | 76.0 | 9.25 |
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. From 50% to 75% on these three lifts, turning the inlaid rail back-drives the local drum. The replay turns the rail at 0.5 radians per second, driving the drum at 3 radians per second. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
 
 At 25% the Viaduct winch seats on the exposed socket. Its 32-tooth wheel drives a 12-tooth shaft and a 64-tooth winch. Turning the handle back-drives two drum radians per radian. The first arc ends at 40%. After payment, the player can keep turning until the last pier seats at 76%. On the direct route with workshop advice, two-second placement delays and local lift shifts, the longest pause between productive inputs fell from 11.75 to 7 seconds. The table above counts attempted inputs at the start of each quarter-second tick.
 
-Players now reach the dial with less brass. In 54 hand-only runs, moving the first grip from 28,980 to 28,000 alone left a median gap of 10.5 seconds. Pricing the dial at 40,000 reduced that to 9.5 seconds. Keeping the next grip at 41,400 preserves the spacing between the rim, the dial and payment on the Celestial rings.
+Players now reach the dial with less brass. In 54 hand-only runs, moving the first grip from 28,980 to 28,000 alone left a median gap of 10.5 seconds. Pricing the dial at 40,000 reduced that to 9.5 seconds.
 
 The blue spoke lets players back-drive the seated cage from 75% to 90%. At one radian per second, that stroke saves about ten seconds on the direct route. The last 10% needs motor torque. An overloaded drive leaves the core partially lit until shaft travel resumes.
 

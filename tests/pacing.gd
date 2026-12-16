@@ -195,6 +195,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					continuing = true
 				elif id in [4,5,8] and s.pinion_remaining(region)>0.0001 and now>=reaction:
 					if s.order==region and first_tool<0: first_tool = now-placed
+					if s.cradle_stage(region) and second_tool<0: second_tool = now-placed
 					if id==4:
 						var part := "Sail shaft" if s.sail_shaft_stage(region) else "Copper gear"
 						if not grips.has(part): grips[part] = now-placed
@@ -251,6 +252,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					last = now
 			var footing := s.footing_stage(region) and s.hand_remaining(region)>0.0001
 			var dial_before := s.dial_remaining(region)+s.pinion_remaining(region)
+			var cradle_before := s.cradle_stage(region)
 			var paddle_before := s.paddle_remaining()
 			var gate := s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()
 			if pushing:
@@ -283,6 +285,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
 			# Allow a fresh grip when either the footing or the paid dome opens.
+			if not cradle_before and s.cradle_stage(region): reaction = now+1
 			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):
 				reaction = now+1
 			if (not follower and s.follower_ready()) or (not bearing and s.bearing_ready(id)) or (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)+s.pinion_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):

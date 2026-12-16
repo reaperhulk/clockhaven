@@ -294,6 +294,14 @@ const ZODIAC_SEAT := 0.35
 const INLAY_START := 0.63
 const INLAY_STOP := 0.81
 
+# Once the dial seats the cradle, its exposed input can raise the
+# bearings another tenth of the lift while the motor is disconnected.
+const CRADLE_STOP := 0.45
+const CRADLE_PRICE := 49000
+
+func cradle_stage(region: int) -> bool:
+	return region==5 and order==5 and projects[4]==2 and prepared[4]>0 and progress(8)>=ZODIAC_SEAT-1e-8
+
 func spire_stage(region: int) -> bool:
 	return region==5 and order==5 and projects[4]==3 and progress(8)>=ZODIAC_SEAT-1e-8
 
@@ -304,8 +312,7 @@ func tooling_price(region: int) -> int:
 	if socket_drive(region): return PROJECT_COSTS[0][0]*4/5 if region==1 else PROJECT_COSTS[1][0]*5/8
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
-	# Keep the ring grip between the rim and payment as the dial price changes.
-	if region==5 and projects[4]==2: return 41400
+	if region==5 and projects[4]==2: return CRADLE_PRICE if cradle_stage(region) else 36500
 	if region==5 and projects[4]==3: return 70000 if spire_stage(region) else 50000
 	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return COLLAR_PRICE
@@ -355,6 +362,8 @@ func inlay_stage(region: int) -> bool:
 
 func pinion_remaining(region := 2) -> float:
 	# The copper input shares the dock driver, one turn per drum turn.
+	if cradle_stage(region) and brass>=CRADLE_PRICE:
+		return maxf(0,hand_stop(5)*CRADLE_STOP/HAND_LIMIT-prepared[4])
 	if inlay_stage(region) and progress(8)>=INLAY_START-1e-8:
 		return maxf(0,jobs[8].left-jobs[8].angle*(1-INLAY_STOP))
 	if not pinion_stage(region) or brass<pinion_price(region): return 0
@@ -373,6 +382,7 @@ func tooling_stop(region: int) -> float:
 	# The fourth lift changes load exactly when the masts seat.
 	if region==4: return TOW_START if projects[3]==3 else QUAY_SEAT
 	if socket_drive(region): return SOCKET_SEAT
+	if cradle_stage(region): return CRADLE_STOP
 	if spire_stage(region): return SPIRE_STOP
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]<2: return TIDE_SEAT
@@ -414,6 +424,7 @@ func quay_drive(region: int) -> bool:
 	return region==4 and (order==4 or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
 
 func dial_remaining(region := 2) -> float:
+	if cradle_stage(region): return 0
 	if dome_drive(region):
 		return maxf(0,jobs[5].left-jobs[5].angle*(1-DOME_STOP))
 	if region==1 and projects[0]==1: return 0

@@ -1782,6 +1782,7 @@ func tool_hint(s, region: int, price: int) -> String:
 func tool_name(s, region: int) -> String:
 	if region==4: return "Quay rail"
 	if s.socket_drive(region): return "Center gear"
+	if s.cradle_stage(region): return "Copper gear"
 	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
@@ -2378,6 +2379,8 @@ func world():
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
 						help = tool_hint(s,game.region,threshold)
+				if s.cradle_stage(game.region) and s.progress(8)>=s.CRADLE_STOP-1e-8:
+					help = "Cradle raised   •   Motor engages at 61,100 brass   •   [0] Cancel"
 				if s.spire_stage(game.region) and s.progress(8)>=s.SPIRE_STOP-1e-8:
 					help = "Spires raised   •   Motor seats them at 86,500 brass   •   [0] Cancel"
 				if footing:
@@ -2536,6 +2539,10 @@ func world():
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
 			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
 			if not game.pinion_clear(): help = "Orbit to the front to reach the copper gear"
+			elif s.cradle_stage(game.region):
+				help = "Turn the copper gear counterclockwise to raise the cradle to 45%"
+				if game.turning_pinion:
+					help = "Bring the blue stripe to the gold ring   •   5:1 reduction"
 			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
 			elif game.turning_pinion: help = "Three turns of copper drive one turn of the "+("collar" if game.region==1 else "roof")
 		if game.region==4 and s.projects[3]==3 and s.jobs.has(7) and s.couplings[3] and not game.connected_drag:

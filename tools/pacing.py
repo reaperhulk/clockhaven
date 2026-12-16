@@ -37,7 +37,7 @@ with (folder / "pacing.csv").open() as stream:
             assert 0 <= tool < wait and travel > 0
         second = float(second)
         if second != -1:
-            assert job in {"Observatory", "Orrery", "Power coupling", "Eternal sun"}
+            assert job in {"Observatory", "Orrery", "Power coupling", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < second < wait
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -113,7 +113,7 @@ for job in tracked:
     assert len(samples) == 54 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job in {"Observatory", "Orrery", "Power coupling", "Eternal sun"}:
+    if job in {"Observatory", "Orrery", "Power coupling", "Celestial rings", "Eternal sun"}:
         repeated = sum(row[13] >= 0 for row in samples)
         assert repeated > 0
         print(f"{job} | {repeated} second grips in {len(samples)} runs")
@@ -136,7 +136,8 @@ for job in tracked:
     elif job == "Viaduct":
         check_gaps(job, 9.5)
     elif job == "Celestial rings":
-        check_gaps(job, 12)
+        assert repeated == early
+        check_gaps(job, 9.5)
     elif job == "Zodiac dial":
         check_gaps(job, 11)
     elif job == "Power coupling":

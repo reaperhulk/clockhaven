@@ -2092,6 +2092,11 @@ func meridian_pitch(target: Vector3, angle: float) -> float:
 	var anchor := region_point(5)+Vector3.BACK*0.75
 	var safe := clear_foreground(anchor,0.28,island.ship.global_position+Vector3.UP,1.96)
 	safe = clear_foreground(anchor,safe,island.finial.global_position+Vector3.UP*1.28,1.45)
+	# Looking across the cradle toward the 12-tooth input, the
+	# raised bands can cross the blue stripe. Use a fixed envelope
+	# so the view stays still while the player turns the pinion.
+	var across := -cos(yaw-Outer.Dock.DIRECTIONS[4])
+	safe = maxf(safe,lerpf(0.28,0.59,smoothstep(0.70,0.92,across)))
 	# Retain vertical control even when the requested pitch is too low.
 	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
 
@@ -2601,7 +2606,10 @@ func _process(delta):
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)
-		if turning_dial and planned==turning_rim+3 and not dial_ready(): abort_drag()
+		# The cradle pinion and the powered Zodiac have opposite
+		# directions and different ratios. Require a fresh dial grip.
+		if turning_dial and planned==turning_rim+3 and (not dial_ready() or (turning_pinion and planned==8)):
+			abort_drag()
 		# The paid dome stroke needs a fresh grip, even if payment
 		# happened while the player was still raising the footing.
 		if planned==5 and turning_rim==2 and not turning_dial and state.projects[1]==1:
@@ -3103,7 +3111,7 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
-							if handle and region==5 and state.projects[4]>=2 and not state.ring_drive(5):
+							if handle and not pin and region==5 and state.projects[4]>=2 and not state.ring_drive(5):
 								ellipse_grip = true
 								orbit_grip.prepare_ellipse(self)
 								orbit_grip.press(start,state.dial_remaining(5)*state.dial_ratio(5))

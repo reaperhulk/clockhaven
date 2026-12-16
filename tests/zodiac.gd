@@ -158,7 +158,7 @@ func planned_dial(step: int, crossing: bool):
 	plan(step)
 	var s = game.state
 	var price: int = s.tooling_price(5)
-	assert(price==(41400 if step==2 else 50000))
+	assert(price==(36500 if step==2 else 50000))
 	s.brass = price-1
 	game._process(0)
 	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
@@ -247,7 +247,85 @@ func planned_dial(step: int, crossing: bool):
 	assert(s.jobs.has(8))
 	game.free()
 
+func cradle_mark(pin: Node3D, radians := 0.0) -> Vector2:
+	var tip := Vector3(0,0.14,0.333).rotated(Vector3.UP,radians)
+	return game.screen_point(pin.to_global(tip))
+
+func check_cradle(crossing: bool):
+	plan(2)
+	var s = game.state
+	var pin: Node3D = game.island.districts.roof_pins[5]
+	# An already wealthy player still has to seat the dial.
+	s.brass = 49000
+	assert(not game.early_pinion() and s.turn_pinion(1,5)==0)
+	s.brass = 48999
+	assert(is_equal_approx(s.turn_dial(2,5),0.76))
+	game._process(0)
+	assert(s.cradle_stage(5) and not game.early_pinion() and s.turn_pinion(1,5)==0)
+	s.brass = 49000
+	game._process(0)
+	assert(game.early_pinion() and not game.dial_ready())
+	var initial := pin.rotation.y
+	var goal := cradle_mark(pin,3.8)
+	var start: float = s.shafts[4]
+	var eye := preload("res://orbit_pick.gd").new()
+	var checked := 0
+	var pose := Vector2(game.yaw,game.pitch)
+	var folder := OS.get_environment("DIAL_PLAN")
+	if folder: DirAccess.make_dir_recursive_absolute(folder)
+	await photo(folder,22)
+	button(cradle_mark(pin),true)
+	assert(game.turning_pinion and not game.ellipse_grip)
+	var peak := 0.0
+	var angle := 0.0
+	for i in 100:
+		game._process(1.0/60)
+		angle += -0.05 if i>=9 and i<14 else 0.05
+		peak = minf(3.8,maxf(peak,angle))
+		var point := cradle_mark(pin,minf(angle-(s.shafts[4]-start),s.pinion_remaining(5)))
+		move(point)
+		game._process(0)
+		assert(absf(angle_difference(-s.shafts[4]/5,face.rotation.y))<0.0001)
+		assert(absf(s.shafts[4]-start-peak)<0.0001)
+		assert(absf(angle_difference(initial+peak,pin.rotation.y))<0.0001)
+		assert(goal.distance_to(cradle_mark(pin,s.pinion_remaining(5)))<0.01)
+		if i==24 and crossing:
+			var held: float = s.shafts[4]
+			s.brass = s.order_price()
+			game._process(0.01)
+			assert(not game.turning_pinion and not game.turning_rim and s.couplings[4]==1)
+			assert(is_equal_approx(held,s.shafts[4]) and game.dial_ready())
+			button(point,false)
+			game._process(0.1)
+			assert(s.shafts[4]>held)
+			break
+		if not game.turning_pinion:
+			button(point,false)
+			break
+		if not crossing and i%8==0:
+			for pitch in [0.28,0.6,1.14,1.4]:
+				game.pitch = pitch
+				for j in 24:
+					game.yaw = j*TAU/24
+					game.update_camera()
+					var tip := pin.to_global(Vector3(0.012,0.14,0.333))
+					var hit := eye.pick(game.island,game.camera,game.screen_point(tip))
+					assert(eye.found and hit.distance_to(tip)<0.005)
+					assert(game.on_roof_pinion(cradle_mark(pin).round()))
+					checked += 1
+			game.yaw = pose.x
+			game.pitch = pose.y
+			game.update_camera()
+	if not crossing:
+		assert(is_equal_approx(s.progress(8),0.45) and is_equal_approx(s.shafts[4]-start,3.8))
+		assert(not game.early_pinion() and not game.turning_pinion)
+		await photo(folder,23)
+		assert(checked==1056)
+		print("Cradle | ",checked," clear stripe pickups, reversal and 5:1 phase")
+	game.free()
+
 func run():
+	for crossing in [false,true]: await check_cradle(crossing)
 	pixel_dials()
 	check_spire_views()
 	for step in [2,3]:
