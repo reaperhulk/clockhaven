@@ -571,7 +571,8 @@ func map_connection(id: int, slot: int):
 		ring(end,7,tint)
 
 var prime_key := []
-var prime_time := 0.
+var prime_times := Vector2.ZERO
+var prime_torque := Vector2.ZERO
 var prime_covered := false
 
 func first_lift_seconds(s) -> float:
@@ -579,12 +580,17 @@ func first_lift_seconds(s) -> float:
 	# Only completed clicks and queued taps affect the lift after fitting.
 	var key := [s.suns,s.guide,s.reserve,s.drive,s.queued_winds,s.next_click_travel() if s.queued_winds else 0.]
 	if key!=prime_key:
-		var trial = s.simulation_copy()
-		if not trial.buy(0): return INF
+		for slot in 2:
+			var trial = s.simulation_copy()
+			trial.brass = trial.cost(0)
+			trial.shift(bool(slot))
+			if not trial.buy(0): return INF
+			if slot==int(s.drive):
+				prime_covered = s.reserve*s.CHARGE_ANGLE*s.ratio(s.drive)*s.local_ratio(0)>=trial.jobs[0].angle
+			prime_torque[slot] = trial.shaft_capacity(bool(slot))
+			prime_times[slot] = trial.workshop_elapsed(0).y
 		prime_key = key
-		prime_covered = s.reserve*s.CHARGE_ANGLE*s.ratio(s.drive)*s.local_ratio(0)>=trial.jobs[0].angle
-		prime_time = trial.workshop_elapsed(0).y
-	return prime_time
+	return prime_times[int(s.drive)]
 
 func spring_stars(s, clicks: int):
 	var sky = game.north.chart
@@ -2281,7 +2287,7 @@ func world():
 		if rolling: rate_text += "   ·   2×"
 		label(489,80,rate_text,15,GOLD if rolling else MINT)
 	var winding_text: String = "+%s per 60°" % amount(s.starter_value()) if starter else "Wind spring"
-	if s.starting() and not s.accepts_wind(): winding_text = "Fully wound"
+	if s.starting() and not s.accepts_wind(): winding_text = "Mill funded"
 	elif s.starting() and starter_payout(s)<s.starter_value(): winding_text = "+%s last click" % amount(starter_payout(s))
 	if game.island.taps_pending(): winding_text = "Winding…"
 	if s.queued_winds>0: winding_text = "Winding…"
@@ -3672,9 +3678,15 @@ func book(s):
 	var rate: String = "+%s queued" % amount(incoming) if winding else "+"+amount(s.rate())+" / sec"
 	label(1094,91,rate,18,MINT,false,137)
 	var dy := int(game.island.kick)
-	if (s.starting() and not s.accepts_wind()) or fitted:
+	if s.priming_spring() and not winding:
+		var available: bool = s.wind_slots()>0
+		panel(877,133+dy,356,65,GOLD if available else PANEL,WHITE if available else EDGE,13,"wind" if available else null)
+		var action := "Wind spring" if available else ("Winding…" if s.queued_winds else "Spring full")
+		label(877,174+dy,"%s   ·   %d / 6"%[action,roundi(s.reserve/s.winding_charge())],25,INK if available else GOLD,true,356)
+		label(877,223,"Fit the Gearmill below   •   %.2f s lift"%first_lift_seconds(s),15,FAINT,false,356)
+	elif (s.starting() and not s.accepts_wind()) or fitted:
 		panel(877,133+dy,356,65,PANEL,EDGE,13)
-		label(877,174+dy,"Winding…" if winding else "Fully wound",26,GOLD,true,356)
+		label(877,174+dy,"Winding…" if winding else "Mill funded",26,GOLD,true,356)
 		label(877,223,"The lift starts on the last click" if fitted else "Select the Gearmill below to fit the gear",15,FAINT,false,356)
 	else:
 		panel(877,133+dy,356,65,GOLD,WHITE,13,"wind")
@@ -3717,12 +3729,20 @@ func book(s):
 		else:
 			label(1107,y+43,"MAX" if full else "Locked",15,FAINT,false,110)
 	label(878,648,"Gearbox",25,WHITE,true)
-	label(987,646,"%s    Load %.1f N·m" % [rpm_text(s.speed*s.ratio(s.drive)*60/TAU),s.torque()],16,GOLD,false,247)
+	if s.starting():
+		first_lift_seconds(s)
+		label(987,646,"After fitting the Gearmill",16,GOLD,false,247)
+	else:
+		label(987,646,"%s    Load %.1f N·m" % [rpm_text(s.speed*s.ratio(s.drive)*60/TAU),s.torque()],16,GOLD,false,247)
 	for i in 2:
 		var selected: bool = s.drive == bool(i)
 		var x := 878+i*183
 		panel(x,659,172,81,Color("215457") if selected else PANEL,MINT if selected else EDGE,10,["hand","drive"][i])
 		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
+		if s.starting():
+			label(x,709,"%.2f N·m max"%prime_torque[i],15,WHITE,false,172)
+			label(x,730,"%.2f s lift"%prime_times[i],14,GOLD,false,172)
+			continue
 		label(x,709,"%s N·m to start" % amount(s.shaft_capacity(bool(i))),15,WHITE,false,172)
 		label(x,730,"%.2f brass/sec" % s.forecast(bool(i)),14,GOLD,false,172)
 	if s.guide>=0:

@@ -2174,8 +2174,6 @@ func sample_opening(state, first: bool):
 	bench.position.z = lerpf(3.02,LIFT_AXIS.z,fold)
 	if bench.visible: light_lamps(state)
 	deck.visible = first or state.levels[0] > 0
-	spring.visible = deck.visible
-	spring.scale.y = maxf(0.001,lift)
 	var deploy := smoothstep(0.0,0.14,lift)
 	deck.scale = Vector3.ONE*maxf(0.001,deploy*lerpf(0.42,1.0,lift))
 	bench.position.y = -0.25*fold

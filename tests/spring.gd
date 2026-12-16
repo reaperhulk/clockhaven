@@ -5,8 +5,24 @@ func geometry():
 	var shortest := INF
 	var longest := 0.0
 	var clearance := INF
+	var jaw_gap := INF
+	var wall_gap := INF
 	for i in 101:
 		var p := Spring.profile(i/100.0)
+		# A ribbon segment can dip inward by at most the sagitta
+		# of its inner edge. Include the facets of the outer wall too.
+		var half_step := PI*p.z/Spring.STEPS
+		var inner := (Spring.INNER-Spring.WIDTH*.5)*cos(half_step)-Spring.DRUM
+		var outer := Spring.WALL*cos(PI/Spring.SECTORS)-Spring.OUTER-Spring.WIDTH*.5
+		wall_gap = minf(wall_gap,minf(inner,outer))
+		# The jaws extend away from the strip, so the first possible
+		# interference is on the neighboring turn. Include a whole
+		# segment either side of the jaw for the swept triangle edges.
+		var reach := (1.-1./Spring.SECTORS)/p.z-1./Spring.STEPS
+		var near := p.y*(reach-absf(p.w)*reach*(1.-reach))
+		var sag := (Spring.OUTER+Spring.WIDTH*.5)*(1.-cos(half_step))
+		var lip := Spring.OUTER*(1.-cos(PI/Spring.SECTORS))
+		jaw_gap = minf(jaw_gap,near-Spring.WIDTH-sag-lip)
 		var last := Vector2.ZERO
 		var length := 0.0
 		for j in Spring.STEPS+1:
@@ -22,7 +38,37 @@ func geometry():
 		var pitch := p.y/p.z*(1-absf(p.w)*(1-1/p.z))
 		clearance = minf(clearance,pitch-Spring.WIDTH)
 	assert(clearance>0.01 and longest/shortest<1.001)
+	print("Spring wall clearance ",wall_gap," | jaw clearance ",jaw_gap)
+	assert(wall_gap>.006 and jaw_gap>.004)
 	print("Spring minimum turn gap ",clearance," length range ",shortest," to ",longest)
+
+# Recover the actual machined ends of both jaws from their castings.
+# The inner endpoint follows the shader phase. The outer one stays fixed.
+func jaw(mesh: MeshInstance3D, radius: float) -> Vector3:
+	var expected := Vector3(radius,Spring.HOOK_Y+Spring.HOOK_HEIGHT*.5,0)
+	for v in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if v.distance_to(expected)<.00001: return v
+	assert(false,"Missing spring jaw")
+	return Vector3.ZERO
+
+func check_hooks(coil):
+	var inner := jaw(coil.drum,Spring.INNER+Spring.WIDTH*.5)
+	var outer := jaw(coil.casing,Spring.OUTER-Spring.WIDTH*.5)
+	var s = game.state.simulation_copy()
+	s.levels[0] = 1
+	var worst := 0.
+	for i in range(721):
+		s.reserve = s.CAPACITY*float(i)/720.
+		coil.sample(s)
+		var uniform: Vector4 = coil.steel.get_shader_parameter("profile")
+		var angle := -TAU*uniform.z
+		var point := inner.rotated(Vector3.UP,angle)
+		worst = maxf(worst,point.distance_to(coil.drum.transform*inner))
+		assert((coil.casing.transform*outer).distance_to(outer)<.00001)
+		assert(absf(uniform.z-3.5-coil.charge)<.00001)
+	assert(worst<.00001)
+	print("Spring | 721 positions, peak hook error ",worst)
+	coil.sample(game.state)
 
 func run():
 	geometry()
@@ -34,7 +80,21 @@ func run():
 	var coil = game.island.spring
 	s.muted = true
 	game._process(1)
-	assert(not coil.visible)
+	assert(coil.visible and coil.charge==0)
+	check_hooks(coil)
+	await capture("bench")
+	game.act("ledger")
+	await capture("first-lift")
+	game.act("ledger")
+	var starter = s.simulation_copy()
+	starter.turn_crank(starter.CLICK*.75)
+	coil.sample(starter)
+	assert(coil.charge==0.)
+	starter.guide = 2
+	starter.turn_crank(starter.CLICK*5.75)
+	coil.sample(starter)
+	assert(is_equal_approx(coil.charge,1./12) and starter.reserve==0.)
+	coil.sample(s)
 	s.levels = [1,0,0,0]
 	game.island.populate(s)
 	game.act("home")
@@ -82,6 +142,7 @@ func run():
 		game._process(0.25)
 		var remaining := maxf(0.0,1.0-(s.input_angle-start)/capacity)
 		assert(absf(coil.charge-remaining)<1e-8)
+		assert(absf(angle_difference(coil.drum.rotation.y,-TAU*(3.5+remaining)))<.00001)
 		assert((s.motor_torque()>base)==(remaining>0))
 	assert(coil.charge==0)
 	var fired: int = game.ratchet
