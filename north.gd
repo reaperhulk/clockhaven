@@ -65,9 +65,13 @@ static func objective(s) -> String:
 
 static func can_push(s) -> bool:
 	var i: int = s.north_site
-	if i<0 or s.north_left<=0 or not s.couplings[4]: return false
+	if i<0 or not s.couplings[4]: return false
+	# The finished approach already drives the common shaft. The tower
+	# clutch stays open until payment, even while the player helps.
+	if s.north[i]==1: return true
+	if s.north_left<=0: return false
 	if s.north[i]==0: return link_travel(s,i)>=PITCH
-	return s.north[i]==1 or (s.north[i]==2 and engaged(s,i))
+	return s.north[i]==2 and engaged(s,i)
 
 static func price(s, i: int) -> int:
 	return stage_price(i,s.north[i])

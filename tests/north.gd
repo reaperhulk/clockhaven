@@ -170,6 +170,7 @@ func check_lenses():
 	print("Lens pickups | ",cases," lifts | ",combined," double shifts | ",automatic," automatic reductions")
 
 func _initialize():
+	check_planned_towers()
 	check_relays()
 	check_relays(true)
 	check_lenses()
@@ -343,3 +344,47 @@ func check_relays(early_rim := false):
 					cases += 1
 	assert(peak<1e-7 and cases==sites*12)
 	print("PASS: ", "early rim loads" if early_rim else "relay loads"," | ",cases," trajectories | peak shaft drift ",peak)
+
+# An unpaid tower has a live approach train but no seated workshop.
+func check_planned_towers():
+	var count := 0
+	for i in 10:
+		var s := State.new()
+		s.levels = [3,2,3,1]
+		s.projects = [3,3,4,4,4]
+		s.couplings.fill(1)
+		s.north.fill(3)
+		s.north[i] = 1
+		s.speed = 1.
+		assert(N.start(s,i) and not s.north_left and N.can_push(s))
+		var disconnected = s.simulation_copy()
+		disconnected.couplings[4] = 0
+		disconnected.advance(.1,0,false,2.)
+		assert(disconnected.hand_work==0 and disconnected.shafts[4]==0)
+		for slot in [1,2]:
+			s.couplings[4] = slot
+			for hz in [30,60,120,240]:
+				var trial = s.simulation_copy()
+				var dt: float = 1./hz
+				trial.advance(dt,0,false,.00001)
+				assert(absf(trial.hand_work-.00001*s.HAND_TORQUE)<1e-9)
+				assert(trial.north_seats.is_empty() and trial.north_left==0)
+				trial.advance(dt,0,false,500.)
+				assert(trial.hand_work>0 and trial.hand_work<=6*dt*s.HAND_HUB_SPEED+1e-9)
+				trial.advance(dt)
+				assert(trial.hand_work==0)
+				# Pay within the first half-stroke and seat at the next tooth.
+				trial.brass = N.price(trial,i)-.01
+				var before: float = trial.shafts[4]
+				trial.advance(dt,0,false,dt*4)
+				assert(trial.north_left>0 and trial.north_seats.has(i*3+1))
+				assert(trial.hand_work>0 and trial.hand_work<=s.HAND_TORQUE*dt*4+1e-8)
+				var engage: float = absf(trial.north_seats[i*3+1])
+				assert(engage>before and engage-before<=N.PITCH+.0001)
+				assert(absf(trial.north_left-N.work(trial,i)+trial.shafts[4]-engage)<1e-7)
+				count += 1
+		s.north[i] = 0
+		assert(not N.can_push(s))
+		s.north[i] = 2
+		assert(not N.can_push(s))
+	print("PASS: ",count," planned tower handoffs")

@@ -2139,8 +2139,10 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# event like reaching the end of a lift, even during offline play.
 		var value := yield_per_turn()/TAU
 		if north_site>=0:
+			# A single stroke can straddle docking, payment and a governor
+			# shift. Reprice only its remaining hub arc at the new ratio.
+			if push: limit = minf(limit,hand_arc/gearing(couplings[4]))
 			if north_left>0 and couplings[4]:
-				if push: limit = minf(limit,hand_arc/gearing(couplings[4]))
 				var stop := North.change_at(self,north_site)
 				if north_left<=stop+1e-8: stop = 0
 				limit = minf(limit,(north_left-stop)/gearing(couplings[4]))

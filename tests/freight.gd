@@ -316,6 +316,8 @@ func check_reservation(original, source: int):
 		assert(absf(live.brass-offline.brass)<.001 and absf(live.shafts[4]-offline.shafts[4])<.001)
 	settle()
 	await capture("waiting%d"%source)
+	if dest%2: await help_delivery(s,source)
+	else: assert(not map.assist.available(game))
 	map.action(game,"cancel")
 	assert(s.north_site<0 and s.north_delivery<0 and s.freight.has(source))
 	# Releasing just after docking must still use the shipped part.
@@ -334,3 +336,50 @@ func check_reservation(original, source: int):
 	map.selected = source
 	map.frame(game,true,true)
 	settle()
+
+# Use the real pinion and keep the same grip through the payment event.
+func help_delivery(saved, source: int):
+	var s = saved.simulation_copy()
+	game.state = s
+	var dest: int = s.north_site
+	s.governor = true
+	s.couplings[4] = 1
+	var motor = s.simulation_copy()
+	var assist = map.assist
+	assert(assist.available(game) and not assist.table_ready(game))
+	var center: Vector2 = assist.pin_center(game,2)
+	var scale: Vector2 = Vector2(1,game.view_sine)*assist.pin_radius(game)*.8
+	var p := center+Vector2.RIGHT*scale
+	click(p,true,false)
+	assert(assist.held and assist.axle==2)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	var total := 0.
+	var paid := -1
+	var initial: float = s.shafts[4]
+	var motor_eta: float = motor.north_timing().payment
+	for tick in 900:
+		p = center+Vector2.from_angle(assist.sense(game)*(tick+1)*.07)*scale
+		motion.position = p
+		game._input(motion)
+		game._process(1./60)
+		assert(assist.held and assist.axle==2)
+		assert(s.hand_work>=0 and s.hand_work<=s.HAND_TORQUE*.07+.00001)
+		total += s.hand_work
+		if tick==60:
+			motor.advance(61./60)
+			assert(s.north_left==0 and not N.balanced(s,dest) and not assist.table_ready(game))
+			assert(s.shafts[4]>motor.shafts[4] and s.brass>motor.brass)
+			await capture("haul%d"%dest)
+		if s.north_left>0 and paid<0:
+			assert(s.delivered(source) and N.balanced(s,dest))
+			paid = tick+1
+		if paid>=0 and tick>paid+38: break
+	assert(paid>0 and paid/60.<motor_eta and total>0)
+	assert(total<=(s.shafts[4]-initial)*6+.001)
+	print("Haul ",dest," | payment ",paid/60.," vs ",motor_eta," | hand J ",total," | slot ",s.couplings[4])
+	await capture("lifting%d"%dest)
+	click(p,false,false)
+	assert(not assist.held)
+	game.state = saved
+	map.sync(saved)

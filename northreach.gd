@@ -1914,7 +1914,20 @@ func overlay(h):
 				gear_hint = running_tip(h,i)
 				help = "Starts automatically"
 				if is_finite(timing.payment): help += " in "+h.duration_text(timing.payment)
-				help += "   •   Space winds the spring"
+				if assist.available(game):
+					if not assist.held:
+						help += "   •   "+assist.instruction(game)
+					elif assist.slack>.08:
+						help = assist.instruction(game)+" to catch the pawl again"
+					else:
+						# A 16T approach wheel turns twice per cable sheave turn.
+						help = "Pinion %.1f rpm   •   "%(2*rpm)
+						if s.north_delivery>=0 and not s.delivered(s.north_delivery):
+							var arc: float = s.freight[s.north_delivery].arrival-s.shafts[4]
+							help += "%.2f pinion turns to dock"%maxf(.01,arc/PI)
+						else:
+							help += h.amount(s.rate())+" brass/s toward the tower"
+				else: help += "   •   Space winds the spring"
 				if gear_hint:
 					recommend_main = timing.fast!=s.drive
 					if timing.slot!=slot: recommend_slot = timing.slot
