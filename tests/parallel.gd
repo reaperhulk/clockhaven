@@ -411,7 +411,7 @@ func shared_shift():
 	assert(map.torque_pick(game.hud,hub) and map.torque_pick(game.hud,tag.get_center()))
 	for id in [3,4]:
 		var p: Vector2 = game.screen_point(game.region_point(id))
-		assert(not tag.intersects(map.lift_tag(p)) and not map.lift_at(game,hub))
+		assert(not tag.intersects(map.lift_tag(p,id)) and not map.lift_at(game,hub))
 		assert(not map.torque_pick(game.hud,p))
 		var info: Array = map.lift_hint(game.hud,id)
 		assert(info[0].contains(s.REGIONS[id]))

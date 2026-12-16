@@ -18,7 +18,19 @@ uniform float saturation = 1.0;
 uniform float bounce = 0.0;
 varying vec3 local_point;
 
+#ifdef BRIDGE_TRACE
+uniform vec2 bridge_axis;
+varying float edge_light;
+#endif
+
 void vertex() {
+#ifdef BRIDGE_TRACE
+	// The hub, pinion and both deck leaves share a radial axis. Select
+	// the correct instance even when several bridges share one draw.
+	vec2 axis = normalize(MODEL_MATRIX[3].xz);
+	float edge = painted_batch ? smoothstep(0.30,0.38,abs(VERTEX.x)) : smoothstep(0.37,0.51,length(VERTEX.xz));
+	edge_light = step(0.999,dot(axis,bridge_axis))*edge;
+#endif
 	local_point = VERTEX;
 }
 
@@ -73,6 +85,10 @@ void fragment() {
 		ALBEDO = mix(ALBEDO,vec3(.72,.43,.16),pool.b*.82)*(1.0-pool.g*.64);
 		EMISSION += vec3(.37,.21,.048)*pool.r*(1.0-pool.g);
 	}
+#ifdef BRIDGE_TRACE
+	ALBEDO = mix(ALBEDO, vec3(0.02,0.25,0.26), edge_light);
+	EMISSION += vec3(0.08,0.94,0.79)*edge_light;
+#endif
 	ROUGHNESS = 0.59 - 0.27*finish + 0.06*wear;
 	SPECULAR = 0.12 + finish*0.31;
 	METALLIC = finish*0.57;

@@ -69,6 +69,13 @@ func check_sky():
 	sky.set_twilight(1)
 	assert(sky.stars.visible)
 	var stars := await sky_frame(0)
+	var lens: float = game.camera.size
+	for size in [8.1,56.0,61.0,69.0]:
+		game.camera.size = size
+		var wide := await sky_frame(0)
+		assert(stars.get_data()==wide.get_data(),"Sky changed at zoom "+str(size))
+	game.camera.size = lens
+	print("PASS: sky fills the working and map views")
 	# Compare the shipped sky against its source with the clock held still.
 	# A checkout without the bake still exercises the procedural path.
 	if ResourceLoader.exists(sky.CACHE):

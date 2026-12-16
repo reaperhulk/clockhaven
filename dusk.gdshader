@@ -1,9 +1,16 @@
 shader_type spatial;
-render_mode unshaded, fog_disabled, shadows_disabled;
+render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
 global uniform float world_time;
 uniform float polar = 0.0;
 uniform float twilight = 0.0;
 uniform sampler2D curtains : repeat_enable, filter_linear;
+
+// Cover the same screen as the star field, retaining the sky depth
+// behind both the stars and the city at every orthographic size.
+void vertex() {
+	POSITION = PROJECTION_MATRIX * vec4(0.0,0.0,-67.0,1.0);
+	POSITION.xy = vec2(UV.x*2.0-1.0,1.0-UV.y*2.0);
+}
 
 void fragment() {
 	vec2 p = SCREEN_UV;

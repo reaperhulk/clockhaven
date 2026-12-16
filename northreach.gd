@@ -438,6 +438,11 @@ func frame(game, close: bool, cable := false):
 	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
 	if following: tilt = 1.07
 	var size := 19.0 if close else (61.0 if first_link else 56.0)
+	# Look over the tower at the Meridian pickup while its lifts are open.
+	# Pull back with the steeper lens to keep both edges clear of the HUD.
+	if not close and on_map(game.state,5):
+		tilt = 1.19
+		size = 69.0
 	var yaw := 0.0
 	if close and selected==0 and game.state.north_site==0 and game.state.north[0]==1:
 		# Look across the incoming train so the upstream crown and the
@@ -671,8 +676,11 @@ func route_names() -> String:
 # and its caption from the same projection, even in a parallel build.
 const LIFT_RADIUS := 43.0
 
-func lift_tag(p: Vector2) -> Rect2:
-	# Above the Meridian dial lies the Dawn Gate preview.
+func lift_tag(p: Vector2, region: int) -> Rect2:
+	# Keep the shaft and the Dawn Gate preview clear of the label.
+	if region==1: return Rect2(p.x-234,p.y-16,186,33)
+	if region==2: return Rect2(p.x+48,p.y-16,186,33)
+	if region==5: return Rect2(p.x+33,p.y+42,186,33)
 	return Rect2(p.x-93,p.y+48,186,33)
 
 # Use the same set of open districts for rendering and picking, including
@@ -689,7 +697,7 @@ func lift_at(game, p: Vector2) -> int:
 	for region in range(1,6):
 		if not on_map(s,region): continue
 		var center: Vector2 = game.screen_point(game.region_point(region))
-		if p.distance_to(center)<=LIFT_RADIUS or lift_tag(center).has_point(p): return region
+		if p.distance_to(center)<=LIFT_RADIUS or lift_tag(center,region).has_point(p): return region
 	return 0
 
 # The combined load can stop all the lifts, but the torque remaining
@@ -790,7 +798,7 @@ func draw_lifts(h, hover: int) -> int:
 		var planned: bool = s.order==region
 		if not on_map(s,region): continue
 		var p: Vector2 = game.screen_point(game.region_point(region))
-		var box := lift_tag(p)
+		var box := lift_tag(p,region)
 		var status: String = h.rpm_text(s.lift_rpm(id)) if s.jobs.has(id) else "Planned"
 		var tint: Color = h.GOLD if planned else h.MINT
 		if not planned and not s.jobs.has(id):

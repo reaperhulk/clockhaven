@@ -101,6 +101,45 @@ func register_parts(parent: Node3D):
 func update_repeated():
 	for batch in repeated: batch.sync_group(group_repeated)
 
+var traced_region := 0
+var trace_originals := {}
+var trace_coats := {}
+
+# Only the hovered bridge uses the accent shader. Keep the normal render
+# pass, depth and instance buffers. A deploying bridge owns its own finish.
+func trace_bridge(region: int):
+	if deploying.has(region) or not lines.has(region): region = 0
+	if region==traced_region: return
+	for part in trace_originals:
+		part.material_override = trace_originals[part]
+	trace_originals.clear()
+	traced_region = region
+	if not region: return
+	var center := location(region)
+	var direction := Vector2(center.x,center.z).normalized()
+	var line = lines[region]
+	var parts := [pinions[region].get_child(0),line.winder.get_child(0),
+		hinges[region*2-2].get_child(0),hinges[region*2-1].get_child(0)]
+	var targets := parts.duplicate()
+	for batch in bridge_batches:
+		for part in parts:
+			if part in batch.parts:
+				targets.append(batch)
+				break
+	for part in targets:
+		var original: Material = part.material_override
+		if not trace_coats.has(original):
+			var coat := ShaderMaterial.new()
+			coat.shader = preload("res://bridge_trace.gdshader")
+			coat.set_shader_parameter("painted_batch",original==Batch.painted)
+			coat.set_shader_parameter("use_mesh_color",original==city.metal)
+			coat.set_shader_parameter("polish",0.79)
+			trace_coats[original] = coat
+		var coat: ShaderMaterial = trace_coats[original]
+		coat.set_shader_parameter("bridge_axis",direction)
+		trace_originals[part] = original
+		part.material_override = coat
+
 func update_bridges():
 	# Keep individual meshes during the telescoping stroke. The list
 	# of exposed bridges is stable between unlocks, even at a stall.
@@ -470,6 +509,7 @@ func prepare():
 func refresh(state, animate: bool):
 	var next := unlocked(state)
 	if stage >= 0 and (stage & next) != stage:
+		trace_bridge(0)
 		# Central joints survive a rewind. Restore their original draws
 		# before freeing the district renderer that owns the instances.
 		for batch in repeated: batch.enable(false)

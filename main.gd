@@ -2615,6 +2615,10 @@ func _process(delta):
 			north.sync(state)
 		elif stream:
 			north.prepare_step(island)
+	var trace := 0
+	if north.browsing and north.dormant and not controls_open and not (flight and flight.is_running()):
+		trace = north.lift_at(self,hud.mouse)
+	island.districts.trace_bridge(trace)
 	if north.browsing: north.tick(self,delta)
 	elif north.before>=0 and state.north_site<0:
 		north.before = -1

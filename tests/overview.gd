@@ -108,7 +108,7 @@ func visit_lift(id: int, status: String, tag: bool):
 	game._process(0)
 	assert(map.browsing and map.dormant and not map.detail)
 	var center: Vector2 = game.screen_point(game.region_point(id))
-	var box: Rect2 = map.lift_tag(center)
+	var box: Rect2 = map.lift_tag(center,id)
 	assert(map.lift_at(game,center)==id and map.lift_at(game,box.get_center())==id)
 	assert(Rect2(0,90,1280,606).encloses(box))
 	for i in 10: assert(not map.lift_at(game,map.point(game,i)))
@@ -123,6 +123,7 @@ func visit_lift(id: int, status: String, tag: bool):
 	if status=="Stalled":
 		assert(info[0].contains("available") and info[0].contains("needed") and info[1].contains("Reduction"))
 	var p := box.get_center() if tag else center
+	if status=="brass": await check_trace(id,p)
 	if id==5 or (id==1 and status=="rpm"): await capture("kingdom-"+status,p)
 	button(p,true)
 	button(p,false)
@@ -133,6 +134,45 @@ func visit_lift(id: int, status: String, tag: bool):
 	game._process(0)
 	await process_frame
 	await process_frame
+
+# Measure the key at its actual projected hub, away from the HUD ring.
+# Check the steep Meridian view as well as the two lateral pairs.
+func check_trace(id: int, pointer: Vector2):
+	var docks = game.island.districts
+	var rendered := DisplayServer.get_name()!="headless"
+	game.hud.mouse = Vector2.ZERO
+	game._process(0)
+	var before: Image
+	var draws := 0
+	if rendered:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		before = root.get_texture().get_image()
+		draws = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	game.hud.mouse = pointer
+	game._process(0)
+	assert(docks.traced_region==id)
+	var originals: Dictionary = docks.trace_originals.duplicate()
+	assert(originals.size()>=4)
+	for part in originals: assert(part.material_override!=originals[part])
+	if rendered:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var after := root.get_texture().get_image()
+		var hub := Vector2i(game.screen_point(docks.lines[id].origin))
+		var gain := 0
+		for y in range(hub.y-12,hub.y+13):
+			for x in range(hub.x-12,hub.x+13):
+				if after.get_pixel(x,y).b-before.get_pixel(x,y).b>0.3: gain += 1
+		var change := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)-draws
+		print("Bridge trace ",id," | hub pixels ",gain," | draw delta ",change)
+		assert(gain>20 and change==0)
+		if OS.get_environment("BRANCH_SHOTS"):
+			assert(after.save_png(OS.get_environment("BRANCH_SHOTS").path_join("trace-%d.png"%id))==OK)
+	game.hud.mouse = Vector2.ZERO
+	game._process(0)
+	assert(docks.traced_region==0 and docks.trace_originals.is_empty())
+	for part in originals: assert(part.material_override==originals[part])
 
 func check_bridge(id: int):
 	var s = game.state
