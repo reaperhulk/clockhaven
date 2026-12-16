@@ -284,7 +284,7 @@ func check_rim_savings():
 
 func ready(s, id: int) -> bool:
 	if id==3: return s.bell_ring_ready()
-	return s.follower_ready() if s.levels[id] else s.bearing_ready(id)
+	return s.follower_ready() if s.has_follower(id) else s.bearing_ready(id)
 
 func check_grip_times():
 	var hud := preload("res://hud.gd").new()

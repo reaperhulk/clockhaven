@@ -70,7 +70,7 @@ func follower_ratio(id: int) -> float:
 # Gold followers require a whole brass piece. The first bearing
 # collars and the Bell ring unlock at exactly half the price.
 func workshop_grip_price(id: int) -> int:
-	if has_follower(id): return ceili(cost(id)*0.5)
+	if has_follower(id) or (id==0 and levels[0]==1): return ceili(cost(id)*0.5)
 	if id==3 or (id in [1,2] and not levels[id]): return cost(id)/2
 	return 0
 
@@ -94,8 +94,11 @@ func turn_follower(radians: float) -> float:
 
 # After the feed reaches the socket lip a locking ring drives the same
 # spindle down into its well. The second grip costs no extra brass.
+func has_bearing(id: int) -> bool:
+	return (id==0 and levels[0]==1) or (id in [1,2] and not levels[id])
+
 func bearing_ready(id: int) -> bool:
-	if id not in [1,2] or workshop_order!=id or levels[id] or brass<workshop_grip_price(id): return false
+	if not has_bearing(id) or workshop_order!=id or brass<workshop_grip_price(id): return false
 	return seated[id]>=seat_limit(id) and seated[id]<WORK[id][0]*work_factor()*BEARING_STOP-1e-8
 
 func turn_bearing(id: int, radians: float) -> float:
@@ -1957,7 +1960,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = hand_fitted or workshop_order==i or seated[i]>0
 		if i in [0,1,2] and levels[i]: jobs[i].roof_hand = seated[i]
-		if has_follower(i) and seated[i]>seat_limit(i):
+		if (has_follower(i) or i==0) and seated[i]>seat_limit(i):
 			jobs[i].wall_start = seated[i]/jobs[i].angle
 		jobs[i].left -= seated[i]
 		seated[i] = 0.0

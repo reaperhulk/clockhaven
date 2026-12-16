@@ -1871,6 +1871,26 @@ func fit_mill_face(height: float, progress := 1.0):
 	mill_shaft.visible = stem>0.0
 	mill_shaft.scale.y = maxf(0.001,stem*(mill_box.position.y-MILL_FOOT))
 
+# A keyed locking ring on the first loose roof wheel. The four straps
+# bridge the copper tooth tips and the collar in the clear space above
+# the casting. One raised enamel tab marks the clockwise grip.
+const LOCK_GRIP := Vector3(.65,.135,0)
+var mill_lock: MeshInstance3D
+var lock_mesh: ArrayMesh
+
+func cast_mill_lock() -> ArrayMesh:
+	var ring := Metalwork.new()
+	ring.ring(.536,.644,.028,.088,BRASS,48)
+	ring.ring(.556,.626,.079,.014,INK,48,Metalwork.SEATED)
+	for j in 16:
+		var a := TAU*j/16
+		if j%4==0:
+			ring.bar(a,.35,.588,.081,.082,.036,BRASS)
+		else:
+			ring.bar(a,.565,.619,.027,.091,.01,EDGE)
+	ring.bar(PI/2,.56,.732,.116,.117,.036,Color("58eee1"))
+	return ring.bake()
+
 func build_spindle(root: Node3D, h: float):
 	# The carrier follows both the construction cam and the tour eaves.
 	var carrier := group(root,UP*(h+1.43))
@@ -1887,6 +1907,8 @@ func build_spindle(root: Node3D, h: float):
 		wheel.position = UP*(0.16+j*MILL_STEP)
 		spindle.add_child(wheel)
 		mill_wheels.append(wheel)
+		if j==0:
+			mill_lock = mount_casting(wheel,lock_mesh)
 
 func drive_mill(state):
 	if not is_instance_valid(spindle): return
@@ -2408,6 +2430,7 @@ func build(state):
 	loose_wheel = wheel_parts.back()
 	loose_castings = loose_wheel[1]
 	driver_castings = castings(0.46,16,0.46*0.21,COPPER,false,true,ROOF_BORE)
+	lock_mesh = Library.lookup("part_mill_lock",cast_mill_lock)
 	loose.hide()
 	Batch.bake_upright(self)
 	add_child(spring)

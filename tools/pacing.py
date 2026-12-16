@@ -20,7 +20,7 @@ tracked = quay + (
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
 early_tools = set(tracked) | {
-    "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
+    "Gearmill 2", "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
     "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
 }
 runs = {}
@@ -32,6 +32,8 @@ with (folder / "pacing.csv").open() as stream:
         stages = runs.setdefault(key, [])
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
         assert 0 <= roof <= travel
+        if job == "Gearmill 2" and policy == "Hand only":
+            assert tool >= 0, (key, "missed the locking ring")
         if tool != -1:
             assert policy != "Automatic" and job in early_tools
             assert 0 <= tool < wait and travel > 0
@@ -105,6 +107,7 @@ def check_gaps(job, limit):
             assert gap <= cap, (key, job, gap, cap)
 
 
+check_gaps("Gearmill 2", 6)
 check_gaps("Great Bell 1", 9)
 for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
@@ -210,6 +213,7 @@ assert max(a[0]-b[0] for a, b in pairs) <= 15
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 tools = {
+    "Gearmill 2": "Locking ring",
     **dict.fromkeys(quay, "Quay rail"),
     **dict.fromkeys(("Brassworks 1", "Skyport 1"), "Bearing ring"),
     **{f"Brassworks {i}": "Gold wheel" for i in range(2, 6)},

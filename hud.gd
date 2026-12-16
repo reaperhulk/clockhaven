@@ -2283,8 +2283,9 @@ func world():
 			if s.follower_ready():
 				help = "Turn gold counterclockwise to 32%%   •   %d → 16 teeth" % (24 if id==2 else 20)
 			else: help = workshop_wait(s,id,true)
-		elif game.open_bearing(id):
-			if s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
+		elif s.has_bearing(id):
+			if id==0 and s.bearing_ready(id): help = "Turn the outer ring clockwise to lock the wheel at 22%"
+			elif s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
 			else: help = workshop_wait(s,id,true)
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
@@ -2295,8 +2296,8 @@ func world():
 		if id==3:
 			var target: int = s.next_workshop_grip(id)
 			if target: draw_rect(Rect2(435+390.0*target/s.cost(id),766,4,9),MINT)
-		elif (s.has_follower(id) and hand_percent(id)<32) or (game.open_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
-			draw_rect(Rect2(630,766,4,9),MINT)
+		elif (s.has_follower(id) and hand_percent(id)<32) or (s.has_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
+			draw_rect(Rect2(435+390.0*s.workshop_grip_price(id)/s.cost(id),766,4,9),MINT)
 	if not game.pushing_roof and not game.hauling and game.seating in [-1,2] and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
 		if game.seating==2 or game.on_socket(mouse):
 			var stop := roundi(100*s.SEAT_LIMIT)
@@ -3160,7 +3161,7 @@ func _draw():
 					draw_circle(grip,10,MINT,false,2,true)
 					if id==3: clockwise_arrow(center,game.band_radius(),angle,0,true)
 					else:
-						var stop: float = PI/2+game.yaw+s.seat_limit(id)*(s.BEARING_STOP/s.SEAT_LIMIT-1)
+						var stop: float = angle+s.seat_limit(id)*s.BEARING_STOP/s.SEAT_LIMIT-s.seated[id]
 						var arc := PackedVector2Array()
 						for j in 17:
 							var a := lerpf(angle,stop,j/16.0)

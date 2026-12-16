@@ -1055,6 +1055,7 @@ func follower_radius(id: int) -> float:
 
 func band_center() -> Vector2:
 	var id := band_site()
+	if id==0: return screen_point(island.mill_socket(1)+Vector3.UP*island.LOCK_GRIP.y)
 	if state.has_follower(id):
 		var radius := follower_radius(id)
 		return screen_point(follower_wheel().global_position+Vector3.UP*radius*0.21*1.13)
@@ -1063,6 +1064,7 @@ func band_center() -> Vector2:
 
 func band_radius() -> float:
 	var id := band_site()
+	if id==0: return island.LOCK_GRIP.x*800/zoom
 	if state.has_follower(id):
 		var radius := sky_grip().x if id==2 else 0.91
 		return maxf(36,radius*800/zoom)
@@ -1126,6 +1128,7 @@ func ship_covers_index(angle: float) -> bool:
 
 func band_grip_angle(center: Vector2, radius: float) -> float:
 	var id := band_site()
+	if id==0: return yaw+state.seated[0]
 	if id!=3: return PI/2+yaw-island.mounts[id][3].rotation.y
 	var roof := state.cap_ready()
 	var primary: float = PI/3 if roof else PI/2+yaw-island.bell_ring.rotation.y
@@ -1321,6 +1324,7 @@ func seat_motion(p: Vector2):
 			return
 		if seating!=3:
 			if state.turn_bearing(seating,step)>0:
+				if seating==0: island.drive_mill(state)
 				island.update_bearings(state)
 				island.drive_feeds(state)
 				hud.timer = 0
