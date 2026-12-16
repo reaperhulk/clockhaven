@@ -409,7 +409,9 @@ func sync(s):
 		# directly with the hub, so they can only index by whole teeth.
 		var sleeve: float = s.north_seats.get(key+1,0.0)
 		var beacon: float = angle+s.north_seats.get(key+2,0.0)
-		if site.tram: site.tram.sync(beacon,build>2)
+		if site.tram:
+			site.tram.sync(beacon,build>2)
+			site.tram.sync_load(s)
 		if site.works:
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
@@ -467,6 +469,7 @@ func frame(game, close: bool, cable := false):
 	selector_down = false
 	assist.release()
 	freight_drag = false
+	sign_down = -1
 	following = cable and close
 	detail = close
 	held = -1
@@ -1007,6 +1010,7 @@ func begin(game, i: int, counterweight := false):
 func action(game, id):
 	if id in ["city","home"]: chart.cancel()
 	freight_drag = false
+	sign_down = -1
 	selector_down = false
 	var s = game.state
 	assist.release()
@@ -1061,6 +1065,7 @@ func link_target(game, grip: int, p: Vector2) -> int:
 	return target
 
 var freight_drag := false
+var sign_down := -1
 var chart := preload("res://polar_chart.gd").new()
 
 func freight_point(game, i: int, terminal: bool) -> Vector2:
@@ -1134,6 +1139,45 @@ func delivery_time(s, i: int) -> float:
 		trip_refresh = .25
 	return trip_time
 
+# The marker follows the bearing to the cable station or the lift.
+# Keep it outside the sweep of the pin and the cart label.
+func freight_neighbor(s) -> int:
+	if not detail or selected<0 or not s.complete(5): return -1
+	if following:
+		var dest: int = N.SUPPLIES[selected]
+		if s.freight.has(selected) and not s.delivered(selected) and N.needs_weight(s,dest) and N.ready(s,dest):
+			return dest
+	elif s.north_site<0 and N.ready(s,selected):
+		var source := N.supplier(selected)
+		if source>=0 and s.north[source]==3 and not s.delivered(source) and N.needs_weight(s,selected):
+			return source
+	return -1
+
+func freight_sign(game, dest: int) -> Rect2:
+	var center := Vector2(640,400)
+	var aim := point(game,dest) if following else freight_point(game,dest,true)
+	var ray := (aim-center).normalized()
+	var edge := minf(496./maxf(.001,absf(ray.x)),243./maxf(.001,absf(ray.y)))
+	var anchor := center+ray*edge
+	# Reserve a corridor for the cart label above a near-vertical run.
+	if following and absf(anchor.y-center.y)>240 and absf(anchor.x-center.x)<285:
+		anchor.x = center.x+(-285 if ray.x<0 else 285)
+	return Rect2(anchor.round()-Vector2(99,23),Vector2(198,46))
+
+func draw_freight_sign(h, dest: int):
+	var box := freight_sign(h.game,dest)
+	var s = h.game.state
+	var booked: bool = following or s.freight.has(dest)
+	var tint: Color = h.MINT if booked else h.GOLD
+	var aim := point(h.game,dest) if following else freight_point(h.game,dest,true)
+	var direction := box.get_center().direction_to(aim)
+	var icon := box.position+Vector2(24,23)
+	var title := "Visit " if following else ("Follow " if booked else "Ship from ")
+	h.panel(box.position.x,box.position.y,198,46,h.INK,tint,14)
+	h.ring(icon,14,tint)
+	h.draw_colored_polygon(PackedVector2Array([icon+direction*10,icon-direction*6+direction.orthogonal()*6,icon-direction*6-direction.orthogonal()*6]),tint)
+	h.label(box.position.x+40,box.position.y+29,title+N.NAMES[dest],16,tint,false,153)
+
 func freight_overlay(h, i: int) -> String:
 	var game = h.game
 	var s = game.state
@@ -1154,7 +1198,9 @@ func freight_overlay(h, i: int) -> String:
 		return "%s delivered   •   %s   •   +0.2× on rewind"%[cargo,reward]
 	if s.freight.has(i):
 		var load_data: Dictionary = s.freight[i]
-		var cart: Vector2 = game.screen_point(line.loads[load_data.cart].global_position+UP*.25)
+		var height := .27
+		if line.payload and line.payload.visible: height += .265*line.payload.scale.y
+		var cart: Vector2 = game.screen_point(line.loads[load_data.cart].global_position+UP*height)
 		freight_mark(h,cart,cargo,h.GOLD,16.)
 		h.ring(dock,29,h.MINT)
 		var progress: float = s.freight_progress(i)
@@ -1215,11 +1261,16 @@ func input(game, event):
 	if event.pressed:
 		start = pointer
 		link_dragged = false
+		sign_down = -1
 		selector_down = torque_pick(game.hud,start)
 		held = -1
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
+		var dest := freight_neighbor(s)
+		if dest>=0 and freight_sign(game,dest).has_point(start):
+			sign_down = dest
+			return
 		if chart.press(game,start): return
 		if assist.press(game,start): return
 		if following and detail and s.north[selected]==3 and not s.freight.has(selected) and freight_hit(game,selected,false,start):
@@ -1237,6 +1288,17 @@ func input(game, event):
 				held = i
 				return
 	else:
+		# The cart can dock between press and release. Never let a
+		# disappearing label send the click to a district underneath.
+		if sign_down>=0:
+			var dest := sign_down
+			sign_down = -1
+			if start.distance_to(pointer)<9 and freight_sign(game,dest).has_point(pointer):
+				if freight_neighbor(s)==dest or (following and N.ready(s,dest) and N.needs_weight(s,dest)):
+					selected = dest
+					hint_age = 0
+					frame(game,true,not following)
+			return
 		if chart.held>=0:
 			chart.release(game,pointer)
 			return
@@ -1575,6 +1637,8 @@ func overlay(h):
 		for town in Tram.ROUTES:
 			if s.north[town]==3: draw_terminal(h,town)
 	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
+	var neighbor := freight_neighbor(s) if not busy and held<0 and not freight_drag else -1
+	if neighbor>=0: draw_freight_sign(h,neighbor)
 	var fork_comparison: bool = show_fork and not preview_link and (aiming or hint_age<=0)
 	if fork_comparison:
 		update_fork(s)
@@ -1628,7 +1692,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

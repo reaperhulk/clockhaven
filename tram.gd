@@ -22,9 +22,12 @@ var angle: float
 var town: int
 var height: float
 var cable_phase: float
+var payload: MeshInstance3D
+var finish: Material
 
 func build(c,base,id: int):
 	town = id
+	finish = c.metal
 	var p: Vector2 = ROUTES[id]
 	var line := Vector3(p.x,N.SOURCE.y,p.y)-N.center(id)
 	angle = atan2(line.x,line.z)
@@ -143,6 +146,37 @@ func dispatch(s) -> bool:
 	s.freight[town] = {"cart":cart,"departure":departure,"arrival":departure+length/(2*R)}
 	s.brass -= fare()
 	return true
+
+# The cart deck is 0.27 above the cable. Keep the stack folded while it
+# passes beneath the hub (underside at 0.313) and under the return arcade.
+const DECK := .27
+const CLEAR := 2.15
+const RISE := .85
+
+func cast_load():
+	var metal := preload("res://metalwork.gd").new(true)
+	var enamel := Color(RED if town%2 else SEA)
+	for k in 3:
+		var y := .14*k
+		metal.ring(.048,.18,y+.05,.10,enamel,16)
+		metal.ring(.048,.185,y+.12,.04,Color(EDGE),16)
+	metal.ring(0.,.046,.235,.47,Color(GOLD),12)
+	metal.ring(0.,.093,.50,.06,Color("62f4dd"),12)
+	payload = metal.attach(root,finish)
+	payload.visible = false
+
+func sync_load(s):
+	if payload: payload.visible = false
+	if not root.visible or not s.freight.has(town): return
+	var progress: float = s.freight_progress(town)
+	if progress<=0. or progress>=1.: return
+	var cart: Node3D = loads[s.freight[town].cart]
+	var clearance := minf(cart.position.z,span-cart.position.z)
+	if clearance<=CLEAR: return
+	if not payload: cast_load()
+	payload.position = cart.position+UP*DECK
+	payload.scale.y = maxf(.001,smoothstep(CLEAR,CLEAR+RISE,clearance))
+	payload.visible = true
 
 func sync(phase: float, engaged: bool):
 	root.visible = engaged

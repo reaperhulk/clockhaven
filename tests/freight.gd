@@ -26,6 +26,13 @@ func run():
 		click(dock,false,false)
 		settle()
 		assert(map.following and map.selected==i)
+		var destination: int = N.SUPPLIES[i]
+		map.selected = destination
+		map.frame(game,true)
+		settle()
+		await capture("supplier%d"%i)
+		use_sign(i)
+		assert(map.following and not s.freight.has(i))
 		var line = map.sites[i].tram
 		var base: Vector2 = map.freight_point(game,i,false)
 		dock = map.freight_point(game,i,true)
@@ -46,22 +53,41 @@ func run():
 		assert(not line.dispatch(s))
 		var trip: Dictionary = s.freight[i]
 		check_supply(s,i)
+		for phase in 8:
+			var trial = s.simulation_copy()
+			trial.freight.erase(i)
+			trial.brass += line.fare()
+			trial.shafts[4] += (phase+.33)*line.length/(line.R*8.0)*1.125
+			map.sync(trial)
+			assert(line.dispatch(trial))
+			check_track(trial,i)
+		map.sync(s)
+		if i==8:
+			game.state = s.simulation_copy()
+			game.state.muted = true
+			await ride(game.state,i,OS.get_environment("FREIGHT_FILM"))
+			game.state = s
+			map.trip_refresh = 0
 		var cart = line.loads[trip.cart]
+		var visit: Vector2 = map.freight_sign(game,destination).get_center()
 		for step in [0.,.5,1.]:
+			if step==1.: click(visit,true,false)
 			s.shafts[4] = lerpf(trip.departure,trip.arrival,step)
 			map.sync(s)
 			assert(s.delivered(i)==(step==1.))
 			assert(absf(cart.position.z-lerpf(-line.R,line.span+line.R,step))<.001)
+			if step==1.:
+				click(visit,false,false)
+				settle()
+				assert(map.detail and not map.following and map.selected==destination)
 			if step==.5:
 				await capture("cargo%d"%i)
-				if i==3:
-					map.selected = N.SUPPLIES[i]
-					map.frame(game,true)
-					settle()
-					await capture("incoming")
-					map.selected = i
-					map.frame(game,true,true)
-					settle()
+				assert(line.payload.visible and line.payload.scale.y>.999)
+				use_sign(destination)
+				assert(not map.following)
+				if i==3: await capture("incoming")
+				use_sign(i)
+				assert(map.following)
 				var paused = s.simulation_copy()
 				paused.couplings[4] = 0
 				paused.advance(60)
@@ -150,3 +176,77 @@ func fit_supplies(s):
 		game._process(0.01)
 		assert(s.north_site==-1)
 	print("PASS: four delivered weights, live forecasts and fit gestures")
+
+func use_sign(target: int):
+	assert(map.freight_neighbor(game.state)==target)
+	var tag: Rect2 = map.freight_sign(game,target)
+	assert(Rect2(14,105,1252,590).encloses(tag))
+	var p := tag.get_center().round()
+	click(p,true,false)
+	click(p,false,false)
+	settle()
+	assert(map.selected==target and map.detail)
+
+func check_track(s, town: int):
+	var line = map.sites[town].tram
+	var trip: Dictionary = s.freight[town]
+	var cart: Node3D = line.loads[trip.cart]
+	var sign: Rect2 = map.freight_sign(game,N.SUPPLIES[town])
+	var collisions := 0
+	var positions := 0
+	var previous := 0.
+	var shaft: float = s.shafts[4]
+	for k in 241:
+		s.shafts[4] = lerpf(shaft,trip.arrival,k/240.)
+		map.sync(s)
+		var p: Vector2 = game.screen_point(cart.global_position+Vector3.UP*.27)
+		var rise := 0.
+		if line.payload and line.payload.visible:
+			var stack: Node3D = line.payload
+			assert(s.freight_progress(town)>0 and not s.delivered(town))
+			assert(stack.position.distance_to(cart.position+Vector3.UP*.27)<.0001)
+			assert(cart.position.z>2.15 and cart.position.z<line.span-2.15)
+			rise = stack.scale.y
+			p = game.screen_point(stack.global_position+Vector3.UP*.265*rise)
+			positions += 1
+		assert(absf(previous-rise)<.16)
+		previous = rise
+		var label: Rect2 = map.freight_tag(p)
+		if label.intersects(sign) or sign.grow(16).has_point(p): collisions += 1
+		assert(label.position.y>90 and label.end.y<697,str(town," ",label))
+	s.shafts[4] = shaft
+	map.sync(s)
+	print("Cargo ",town," | ",positions," raised frames, ",collisions," sign overlaps")
+	assert(positions>40 and collisions==0)
+
+# Record one real-time delivery through the motor, including a ratio change.
+# Replay at 24 Hz. The same path runs without a renderer in CI.
+func ride(s, town: int, film: String):
+	if film: DirAccess.make_dir_recursive_absolute(film)
+	var line = map.sites[town].tram
+	var cart: Node3D = line.loads[s.freight[town].cart]
+	var shifted := false
+	var frames := 0
+	var peak := 0.
+	var shown := 0
+	while not s.delivered(town) and frames<720:
+		if not shifted and s.freight_progress(town)>=.38:
+			key(KEY_2)
+			assert(s.couplings[4]==2)
+			shifted = true
+		var previous: float = s.shafts[4]
+		var pos := cart.position
+		game._process(1./24)
+		var arc: float = (s.shafts[4]-previous)*line.R
+		assert(arc>0.)
+		var error := absf(pos.distance_to(cart.position)-arc)
+		peak = maxf(peak,error)
+		# On the sheaves the distance is a chord of the measured arc.
+		assert(error<=arc*arc*arc/(24.*line.R*line.R)+.00001)
+		if line.payload and line.payload.visible: shown += 1
+		if film:
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frames),.98)==OK)
+		frames += 1
+	assert(shifted and s.delivered(town) and shown>20 and not line.payload.visible)
+	print("PASS: cable ride ",frames," frames, ",shown," loaded, peak arc difference ",peak)

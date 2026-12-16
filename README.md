@@ -33,7 +33,7 @@ On the kingdom map, hover over an installed gear train, workshop or cable termin
 
 Once a beacon lights at Foundry, Exchange, Kiln or Vault, click the gold parcel on its remote terminal. Drag **Load** to **Deliver** to book the next carrier. Foundry and Exchange charge 15,000 brass each. Kiln and Vault charge 25,000 each. The marker follows the reserved cart. Press **F1** in the cable view for freight controls. On the map a teal arc follows the journey and a check mark confirms arrival. A stopped shaft holds the shipment, and changing gear changes the arrival estimate. Each delivery adds 0.2 to the permanent production multiplier at the next rewind. Each route accepts one load per era. Rewinding cancels unfinished loads.
 
-Ship before starting the matching lift to get a counterweight with the cargo. The lift itself still costs brass. Select **Visit** at the terminal once the parcel arrives and the destination opens. Slide the pin left at the lift to fit the delivered part. You can use it even if you haven't learned to make that weight locally. Starting the lift first locks in your choice. A later delivery still earns the chart and rewind bonus.
+Ship before starting the matching lift to get a counterweight with the cargo. At the lift, select the gold **Ship from** marker to find its supplier. Drag **Load** to **Deliver** to pay the fare. The reserved cart raises its stack as it clears the hub and lowers it before entering the terminal. During the trip, **Visit** goes to the lift and **Follow** returns to the cable. Changing the view costs nothing and the cart keeps moving with the shaft. The lift itself still costs brass. Select **Visit** at the terminal once the parcel arrives and the destination opens. Slide the pin left at the lift to fit the delivered part. You can use it even if you haven't learned to make that weight locally. Starting the lift first locks in your choice. A later delivery still earns the chart and rewind bonus.
 
 | Ship from | Fit at | Net brass saved over buying locally |
 | --- | --- | ---: |
@@ -313,6 +313,8 @@ To inspect the Sunwheel bridge at half speed, capture 192 frames and play them a
 CAPTURE_DIR=/tmp/pickup godot --audio-driver Dummy --script tests/openings.gd -- --record-pickup &&
 ffmpeg -framerate 30 -i /tmp/pickup/%03d.jpg -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart pickup.mp4
 ```
+
+Run `FREIGHT_FILM=/tmp/clockhaven-freight XDG_DATA_HOME=$(mktemp -d) godot --audio-driver Dummy --script tests/freight.gd` on a graphical display to capture the Vault delivery as a 24 fps JPEG sequence. The test shifts to Overdrive at 38% and compares each cart displacement with cable travel. It also checks the four freight markers against the cart labels at eight starting phases per line.
 
 Run `XDG_DATA_HOME=$(mktemp -d) godot --headless --script tests/floodgates.gd` to check gate visibility, rapid and interrupted drags, mid-stroke saves and the return stroke. For a rendered pointer replay with shaft and grip coordinates, run `CAPTURE_DIR=/tmp/gate-replay godot --audio-driver Dummy --script tests/gate_motion.gd` on a graphical display. The JPEG sequence runs at 24 frames per second.
 
