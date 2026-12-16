@@ -249,6 +249,7 @@ jobs:
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/north-saves" python3 tools/check_godot.py --expect "PASS: Northreach" godot --headless --script tests/north.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar drive" godot --audio-driver Dummy --script tests/north_input.gd
           FREIGHT_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/freight-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/freight" xvfb-run -a python3 tools/check_godot.py --expect "PASS: freight dispatch" godot --audio-driver Dummy --script tests/freight.gd
+          NORTH_SHOTS="$RUNNER_TEMP/inspection/freight" xvfb-run -a python3 tools/check_godot.py --expect "PASS: concurrent dispatch" godot --audio-driver Dummy --script tests/dispatch.gd
           XDG_DATA_HOME="$RUNNER_TEMP/weights-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: brass counterweights" godot --audio-driver Dummy --script tests/weights.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: branch selection" godot --audio-driver Dummy --script tests/branch.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Northreach color" godot --audio-driver Dummy --script tests/north_color.gd

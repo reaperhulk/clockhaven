@@ -553,6 +553,8 @@ func tick(game, delta: float):
 		dormant.set_reveal(1.0)
 	hint_age -= delta
 	quote_age -= delta
+	trip_refresh -= delta
+	trip_time -= delta
 	var load := N.force(s,s.north_site) if s.north_left>0 else 0.0
 	if last_force>0 and load>0 and load!=last_force:
 		game.play_sound(game.HEAVIER if load>last_force else game.LIGHTER)
@@ -563,12 +565,15 @@ func tick(game, delta: float):
 		game.record_splits()
 		hint = N.NAMES[before]+"   •   "+(N.reward(s,before) if s.north[before]==3 else N.STAGES[s.north[before]-1]+" complete")
 		hint_age = 2
-		selected = available(s)
+		# A lift can finish after the player has moved to another site.
+		# Never steal that inspection or release a cart under the pointer.
+		var at_lift := detail and selected==before
+		if not detail or at_lift: selected = available(s)
 		if before in [3,4] and s.north[before]==3:
 			hint += "   •   A for governor"
 			hint_age = 5
 		assist.release()
-		if detail and (before==0 or N.balanced(s,before) or s.north[before]!=2): frame(game,s.north[before]<3)
+		if at_lift and (before==0 or N.balanced(s,before) or s.north[before]!=2): frame(game,s.north[before]<3)
 	before = s.north_site
 	var table: Works
 	var listening: bool = not s.muted and not game.controls_open and delta>0 and delta<=0.15
@@ -671,7 +676,7 @@ func pick(game, p: Vector2) -> Vector2i:
 		var line: Tram = sites[i].tram
 		var end := line.follower.global_position
 		var cap: Vector2 = game.screen_point(end+UP*(line.height+0.4))
-		if cap.distance_to(p)<1.55*scale_px: return Vector2i(-1,i)
+		if cap.distance_to(p)<maxf(1.55*scale_px,20.): return Vector2i(-1,i)
 		if site>=0: continue
 		var a: Vector2 = game.screen_point(line.driver.global_position)
 		var b: Vector2 = game.screen_point(end)
@@ -1007,6 +1012,43 @@ func freight_point(game, i: int, terminal: bool) -> Vector2:
 	if terminal: return game.screen_point(line.follower.global_position+UP*(line.height+.5))
 	return game.screen_point(line.driver.global_position)
 
+# A sealed parcel, a moving fill and a receipt share one terminal hit area.
+func draw_terminal(h, town: int):
+	var s = h.game.state
+	var p := freight_point(h.game,town,true)
+	var booked: bool = s.freight.has(town)
+	var color: Color = h.MINT if booked else h.GOLD
+	h.draw_circle(p,18,h.INK,true,-1,true)
+	if s.delivered(town):
+		h.ring(p,15,color)
+		h.draw_polyline(PackedVector2Array([p+Vector2(-7,0),p+Vector2(-2,5),p+Vector2(8,-6)]),color,3,true)
+		return
+	if booked:
+		h.ring(p,15,h.EDGE)
+		var fraction: float = s.freight_progress(town)
+		if fraction>0:
+			h.draw_arc(p,15,-PI/2,TAU*fraction-PI/2,48,color,3,true)
+	else:
+		h.ring(p,15,color)
+	h.draw_rect(Rect2(p-Vector2(7,6),Vector2(14,12)),color,false,2,true)
+	h.draw_line(p-Vector2(7,2),p+Vector2(7,-2),color,2,true)
+	h.draw_line(p-Vector2(0,6),p+Vector2(0,2),color,2,true)
+
+func receipt(game, shaft: float):
+	var s = game.state
+	var arrivals := PackedStringArray()
+	for town in s.freight:
+		if shaft<s.freight[town].arrival and s.delivered(town):
+			arrivals.append(N.NAMES[town])
+	if arrivals.is_empty(): return
+	var text := "Delivered   •   "+", ".join(arrivals)+"   •   %d / 4"%s.deliveries()
+	if not browsing:
+		game.hud.notify(text)
+	elif not following and hint_age<=0:
+		hint = text
+		hint_age = 2.5
+	game.save()
+
 func freight_tag(p: Vector2) -> Rect2:
 	return Rect2(p-Vector2(58,95),Vector2(116,32))
 
@@ -1023,7 +1065,11 @@ func freight_mark(h, p: Vector2, text: String, color: Color, radius := 34.):
 	h.panel(box.position.x,box.position.y,116,32,h.INK,color,12)
 	h.label(box.position.x,box.position.y+22,text,16,color,false,116)
 
-func freight_overlay(h, i: int, rpm: float) -> String:
+var trip_time := INF
+var trip_refresh := 0.0
+var trip_key := []
+
+func freight_overlay(h, i: int) -> String:
 	var game = h.game
 	var s = game.state
 	var line: Tram = sites[i].tram
@@ -1038,10 +1084,14 @@ func freight_overlay(h, i: int, rpm: float) -> String:
 		var cart: Vector2 = game.screen_point(line.loads[load_data.cart].global_position+UP*.25)
 		freight_mark(h,cart,cargo,h.GOLD,16.)
 		h.ring(dock,29,h.MINT)
-		var remaining: float = load_data.arrival-s.shafts[4]
-		var progress: float = 1.-remaining/(load_data.arrival-load_data.departure)
+		var progress: float = s.freight_progress(i)
 		var status := "Waiting to load" if progress<0 else "%d%% delivered"%floori(progress*100.)
-		var eta := "%.1f s to dock"%(remaining*60./(rpm*TAU)) if rpm>0 else "Cable stopped"
+		var key := [i,load_data.arrival,s.drive,s.couplings[4],s.governor,s.north_site,s.queued_winds]
+		if trip_refresh<=0 or key!=trip_key:
+			trip_key = key
+			trip_time = s.freight_seconds(i)
+			trip_refresh = .25
+		var eta := "%.1f s to dock"%maxf(.1,trip_time) if is_finite(trip_time) else "Shift to clear stall"
 		return "%s   •   %s   •   %s"%[cargo,status,eta]
 	freight_mark(h,base,"Load",h.GOLD)
 	freight_mark(h,dock,"Deliver",h.MINT)
@@ -1285,7 +1335,7 @@ func overlay(h):
 		if hovered>=0: i = hovered
 		elif cable>=0: i = cable
 	if held>=0: i = target if target>=0 else held
-	if live>=0: i = live
+	if live>=0 and not following: i = live
 	var level: int = s.north[i]
 	var recovery := N.recovery(s)
 	var suggested := recovery
@@ -1360,14 +1410,16 @@ func overlay(h):
 							if passes>0: action += "   •   %s brass/blank"%h.amount(60*income/passes)
 					if i==9: action = "Polar orrery"
 					help = "32 → %d teeth   •   %.1f rpm   •   %s"%[N.PLAN[i][1],rpm_tool,action]
-				if (detail and following) or (not detail and cable==i):
+				if not detail and cable==i:
 					var line: Tram = sites[i].tram
 					var rate := line.passes_per_minute(rpm)
 					goal = N.NAMES[i]+"   •   Cable dispatch"
 					help = "Cable stopped"
 					if rate>0:
 						help = "%.1f carriers/min   •   %.1f s per loop"%[rate,60*line.loads.size()/rate]
-					help += "   •   "+("Esc for kingdom" if detail else "Click for freight")
+					help += "   •   Click for freight"
+					if s.delivered(i): help = Tram.CARGO[i]+" delivered   •   +0.2× on rewind"
+					elif s.freight.has(i): help = Tram.CARGO[i]+"   •   Click to follow the carrier"
 	if not route.is_empty() and live<0 and s.north[route[-1]]==3:
 		goal = route_names()
 		if route[-1]==0: help = "Dawn Gate   •   Select a branch to trace its drive"
@@ -1412,11 +1464,10 @@ func overlay(h):
 		var rate := line.passes_per_minute(rpm)
 		goal = "%s   •   %.1f carriers/min"%[N.NAMES[selected],rate]
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
-		help = freight_overlay(h,selected,rpm)
-	elif overview and live<0:
+		help = freight_overlay(h,selected)
+	elif overview:
 		for town in Tram.ROUTES:
-			if s.north[town]==3 and not s.delivered(town):
-				h.ring(freight_point(game,town,true),15,h.MINT if s.freight.has(town) else h.GOLD)
+			if s.north[town]==3: draw_terminal(h,town)
 	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
 	var fork_comparison: bool = show_fork and not preview_link and (aiming or hint_age<=0)
 	if fork_comparison:

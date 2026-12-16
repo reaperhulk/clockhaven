@@ -762,6 +762,10 @@ func complete(region: int) -> bool:
 func delivered(i: int) -> bool:
 	return freight.has(i) and shafts[4]>=freight[i].arrival
 
+func freight_progress(i: int) -> float:
+	var trip: Dictionary = freight[i]
+	return clampf((shafts[4]-trip.departure)/(trip.arrival-trip.departure),-1.,1.)
+
 func deliveries() -> int:
 	var total := 0
 	for i in freight:
@@ -1289,6 +1293,7 @@ class StageQuote:
 	var north_shift := North.Shift.NONE
 	var overlap: Overlap
 	var funding_target := INF
+	var shaft_target := INF
 	var start_torque := 0.0
 	var finish := INF
 	var change_finish := INF
@@ -1312,6 +1317,17 @@ func simulation_copy():
 	return trial
 
 const WATCH_NORTH := -3
+const WATCH_FREIGHT := -4
+
+# Forecast on a copy so a future governor shift never changes the live train.
+func freight_seconds(i: int) -> float:
+	if not freight.has(i) or not couplings[4]: return INF
+	if delivered(i): return 0.0
+	var quote := StageQuote.new()
+	quote.shaft_target = freight[i].arrival
+	simulation_copy()._integrate(28800.,WATCH_FREIGHT,quote)
+	return quote.seconds
+
 
 class DistrictQuote:
 	var total := 0
@@ -1839,6 +1855,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			break
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := INF
+		if watch==WATCH_FREIGHT:
+			limit = (estimate.shaft_target-shafts[4])/gearing(couplings[4])
 		for id in jobs:
 			var g := local_ratio(id)
 			if g>0: limit = minf(limit,(jobs[id].left-jobs[id].get("handoff",0.0))/g)
@@ -1899,6 +1917,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
+		if watch==WATCH_FREIGHT: reached = shafts[4]>=estimate.shaft_target-1e-8
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)
 			var change := change_cam(id)

@@ -2928,7 +2928,15 @@ func controls_menu():
 			label(147,673,"When stalled, click the marked gear for Torque or visit a district to change its gear pair.",17,WHITE,false,986)
 			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
 			return
-		control_section(670,175,"Restore a beacon",[
+		if game.north.following:
+			control_section(670,175,"Freight",[
+				["Gold parcel","Click to inspect the cable"],
+				["Load → Deliver","Drag to book the next cart"],
+				["Drop elsewhere","Cancel before paying"],
+				["Teal arc","Distance traveled"],
+				["Check mark","Delivery complete"],
+				["Space","Wind the spring"]])
+		else: control_section(670,175,"Restore a beacon",[
 			["Eternal Sun","Unlock Dawn Gate"],
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],
@@ -2950,6 +2958,10 @@ func controls_menu():
 			["Pin left after Mint","Balance a western tower"],
 			["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
+		if game.north.following:
+			label(147,673,"One shipment per cable per era. Each adds 0.2 to your production multiplier at rewind.",17,WHITE,false,986)
+			label(147,698,"Leave the cable to keep building. A stalled drive also stops the cart.",16,MINT,false,986)
+			return
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)
 		return

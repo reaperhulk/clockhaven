@@ -2670,6 +2670,7 @@ func _process(delta):
 	var watching_cradle: bool = region==5 and before.has(8) and pitch<1.03 and tour_time<0
 	var prior_clearance := cradle_clearance() if watching_cradle else 0.0
 	var prior_pitch := dome_pitch(focus,pitch) if watching_dome else pitch
+	var prior_meridian: float = state.shafts[4]
 	var payment: bool = state.payment_shift
 	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding,north.assist.consume(self))
 	if payment and not state.drive:
@@ -2752,6 +2753,7 @@ func _process(delta):
 		play_sound(FINISH)
 		hud.notify("Northreach   •   Lift complete   [K]")
 		save()
+	if not state.freight.is_empty(): north.receipt(self,prior_meridian)
 	if placing and not state.starting():
 		var site := mount_at(pointer)
 		if site!=3: carry_gear(site,pointer,delta)

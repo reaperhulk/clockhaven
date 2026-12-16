@@ -27,7 +27,7 @@ After lighting the Mint, inspect a linked western tower or the Crown before star
 
 On the kingdom map, hover over an installed gear train, workshop or cable terminal. The teal edges trace the route back to Meridian. Click a running cable or its terminal to frame both pulleys. Compare the carrier count per minute and the loop time in each ratio. Press **Esc** to return to the map.
 
-Once a beacon lights at Foundry, Exchange, Kiln or Vault, click the gold ring on its remote terminal. Drag **Load** to **Deliver** to book the next carrier. Foundry and Exchange charge 15,000 brass each. Kiln and Vault charge 25,000 each. The marker follows the reserved cart. A stopped shaft holds the shipment, and changing gear changes the arrival estimate. Each delivery adds 0.2 to the permanent production multiplier at the next rewind. Each route accepts one load per era. Rewinding cancels unfinished loads.
+Once a beacon lights at Foundry, Exchange, Kiln or Vault, click the gold parcel on its remote terminal. Drag **Load** to **Deliver** to book the next carrier. Foundry and Exchange charge 15,000 brass each. Kiln and Vault charge 25,000 each. The marker follows the reserved cart. Press **F1** in the cable view for freight controls. On the map a teal arc follows the journey and a check mark confirms arrival. A stopped shaft holds the shipment, and changing gear changes the arrival estimate. Each delivery adds 0.2 to the permanent production multiplier at the next rewind. Each route accepts one load per era. Rewinding cancels unfinished loads.
 
 ## Download a build
 
