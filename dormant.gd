@@ -1,5 +1,5 @@
 extends Node3D
-const CACHE_VERSION := 7
+const CACHE_VERSION := 8
 const CACHE := "res://frozen.scn"
 const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")
@@ -81,6 +81,7 @@ func build(map):
 	for i in map.sites.size():
 		var site = map.sites[i]
 		if site.weight: site.weight.position.y = map.LOWER
+		if site.rim: site.rim.position.y = map.RIM_LOW
 		if site.tram: sources[site.tram.root] = "beacon%d"%i
 		if site.works: sources[site.works.root] = "tower%d"%i
 		sources[site.tower] = "tower%d"%i

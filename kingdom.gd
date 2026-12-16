@@ -1797,10 +1797,14 @@ const HAND_TORQUE := 3.0
 var hand_arc := 0.0
 var hand_work := 0.0
 
-func advance(seconds: float, held_tool := 0, holding_crank := false, tower_turn := 0.0) -> float:
+func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn := 0.0) -> float:
 	hand_work = 0.0
-	if North.can_push(self) and is_finite(tower_turn) and seconds>0:
-		hand_arc = clampf(tower_turn,0,minf(0.18,seconds*5.0))/2
+	if hand_turn>0 and is_finite(hand_turn) and seconds>0 and North.can_push(self):
+		# The beacon rim has twice the idler radius and drives the hub
+		# directly. Equal hand force and linear speed give the same
+		# 6 N·m torque ceiling and 2.5 rad/s hub travel budget.
+		var hub_turn := hand_turn if north[north_site]==2 else hand_turn/2
+		hand_arc = minf(hub_turn,minf(.09,seconds*2.5))
 	var made := _integrate_motor(seconds,-1,null,held_tool) if holding_crank else _integrate(seconds,-1,null,held_tool)
 	hand_arc = 0.0
 	return made

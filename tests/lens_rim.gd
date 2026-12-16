@@ -1,0 +1,139 @@
+extends "res://tests/dawn_assist.gd"
+
+func rim_contact(rim: Node3D, a: float) -> Vector3:
+	var radial := Vector3(cos(a),0,sin(a)).rotated(Vector3.UP,game.yaw)
+	return rim.global_position+Vector3.UP*.086+radial*1.60
+
+# The annular handwheel and guide rails share a rotating frame. Bound
+# the whole sliding stroke, including the thin graduations on top.
+func clearance(rim: MeshInstance3D, posts: int):
+	var points: PackedVector3Array = rim.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bounds := rim.get_aabb()
+	assert(map.RIM_LOW+bounds.position.y>.12)
+	assert(map.RIM_HIGH+bounds.end.y<.70)
+	for post in posts:
+		var a := TAU*post/posts
+		var bore := INF
+		for point in points:
+			var local := (rim.basis*point).rotated(Vector3.UP,-a)
+			if absf(atan2(local.x,local.z))<PI/map.RIM_FACETS+.0001:
+				bore = minf(bore,local.z)
+		assert(absf(bore-map.RAIL-map.SLIDE_GAP)<.00001)
+
+func inspect_lens(i: int, weight := false):
+	var s = game.state
+	s.north.fill(3)
+	s.north[9] = 0
+	s.north[i] = 2
+	for town in range(7,9):
+		if s.north[N.PARENT[town]]<3: s.north[town] = 0
+	s.north_weights = 0
+	s.brass = 1000000
+	s.couplings[4] = 1
+	s.governor = false
+	s.speed = 0.
+	map.begin(game,i,weight)
+	settle()
+	var rim: MeshInstance3D = map.sites[i].rim
+	var name: String = N.NAMES[i]+("-weighted" if weight else "")
+	clearance(rim,3+i%4)
+	assert(rim.is_visible_in_tree() and map.restoration.originals.has(rim))
+	assert(not map.assist.available(game))
+	for step in 300:
+		if N.fraction(s,i)>.48: break
+		game._process(.05)
+		assert(absf(rim.position.y-lerpf(map.RIM_LOW,map.RIM_HIGH,2*N.fraction(s,i)))<.00001)
+	assert(not N.can_push(s) and N.force(s,i)==6.)
+	assert(not map.assist.press(game,game.screen_point(rim_contact(rim,PI/2))))
+	if i==3 or i==8: await capture(name+"-approach")
+	var early = s.simulation_copy()
+	var passive = s.simulation_copy()
+	early.advance(.04,0,false,.1)
+	passive.advance(.04)
+	assert(early.hand_work==0 and early.shafts==passive.shafts)
+	for step in 100:
+		if N.can_push(s): break
+		game._process(.01)
+	assert(map.assist.available(game) and N.force(s,i)==N.pickup_load(s,i))
+	assert(is_equal_approx(rim.position.y,map.RIM_HIGH))
+	assert(not map.assist.can_grip(game,map.assist.center(game)))
+	await capture(name)
+	var clockwise := i<=6
+	var a := .46 if clockwise else PI-.46
+	var sign_y := -1 if clockwise else 1
+	for j in 11:
+		var target := rim_contact(rim,.46+(PI-.92)*j/10)+Vector3.UP*.03
+		assert(not preload("res://tests/inspection.gd").obscured(map,target+game.camera.basis.z*24,target),name)
+		assert(Rect2(36,113,1208,570).has_point(game.screen_point(target)))
+	var p: Vector2 = game.screen_point(rim_contact(rim,a))
+	click(p,true,false)
+	assert(map.assist.held)
+	var control = s.simulation_copy()
+	var start: float = s.shafts[4]
+	var work := 0.
+	for k in 60:
+		var before: float = rim.global_rotation.y
+		var shaft: float = s.shafts[4]
+		p = game.screen_point(rim_contact(rim,a-sign_y*(k+1)*.035))
+		move_to(p)
+		game._process(1./60)
+		var turn: float = s.shafts[4]-shaft
+		assert(turn>0 and s.hand_work>0 and s.hand_work<=.035*6+.00001)
+		assert(absf(angle_difference(before,rim.global_rotation.y)-turn*sign_y)<.00001)
+		assert(is_equal_approx(rim.position.y,map.RIM_HIGH))
+		work += s.hand_work
+		if k==29: await capture(name+"-push")
+	control.advance(1.)
+	assert(s.shafts[4]>control.shafts[4] and s.reserve==0)
+	print(name," gain ",(s.shafts[4]-start)/(control.shafts[4]-start)," | ",work," joules")
+	click(p,false,false)
+	game._process(.01)
+	assert(not map.assist.held and s.hand_work==0)
+	game._process(90)
+	settle()
+	assert(s.north[i]==3 and not map.assist.available(game))
+	assert(is_equal_approx(rim.position.y,map.RIM_HIGH))
+
+func rescue():
+	var s = game.state
+	s.north = [3,3,0,2,0,0,0,0,0,0]
+	s.north_weights = 0
+	s.brass = 1000000
+	s.couplings[4] = 2
+	s.speed = 0.
+	s.drive = true
+	map.begin(game,3)
+	settle()
+	game._process(60.)
+	assert(N.stalled(s) and map.assist.available(game))
+	var stopped: float = s.shafts[4]
+	for fast in [true,false]:
+		if not fast: key(KEY_X)
+		var rim: Node3D = map.sites[3].rim
+		var p: Vector2 = game.screen_point(rim_contact(rim,.46))
+		click(p,true,false)
+		assert(map.assist.held)
+		for k in 48:
+			p = game.screen_point(rim_contact(rim,.46+.04*(k+1)))
+			move_to(p)
+			game._process(1./60)
+			if fast: assert(s.hand_work==0 and s.shafts[4]==stopped)
+			else: assert(s.speed>0 and is_equal_approx(map.assist.torque(s),6.))
+		await capture("blocked" if fast else "restart")
+		click(p,false,false)
+	assert(s.shafts[4]>stopped)
+	key(KEY_1)
+	game._process(90)
+	assert(s.north[3]==3)
+
+func run():
+	if output: DirAccess.make_dir_recursive_absolute(output)
+	open_gate()
+	game._process(90)
+	settle()
+	for i in range(3,10):
+		await inspect_lens(i)
+		if not i%2: await inspect_lens(i,true)
+	await rescue()
+	print("PASS: seven lens rims and three counterweights")
+	quit()

@@ -1,5 +1,5 @@
 extends RefCounted
-## Push the last copper idler on each incoming bridge. Backward travel
+## Push the last copper idler or the lens handwheel. Backward travel
 ## disengages the hand and must be retraced before the next push.
 const N = preload("res://north.gd")
 var held := false
@@ -15,12 +15,18 @@ func in_view(game) -> bool:
 	var map = game.north
 	return map.browsing and map.detail and map.selected==game.state.north_site and map.selected>=0 and not (game.flight and game.flight.is_running())
 
+func lens(game) -> bool:
+	return game.state.north[game.north.selected]==2
+
 func center(game) -> Vector2:
+	if lens(game):
+		var rim: Node3D = game.north.sites[game.north.selected].rim
+		return game.screen_point(rim.global_position+Vector3.UP*.086)
 	var wheel: Node3D = game.north.sites[game.north.selected].chain[2]
 	return game.screen_point(wheel.to_global(Vector3.UP*0.075))
 
 func radius(game) -> float:
-	return 0.8*800/game.zoom
+	return (game.north.RIM_RADIUS if lens(game) else .8)*800/game.zoom
 
 func local(game,p: Vector2) -> Vector2:
 	return (p-center(game))/Vector2(1,game.view_sine)/radius(game)
@@ -31,7 +37,10 @@ func release():
 	slack = 0
 
 func can_grip(game,p: Vector2) -> bool:
-	var r := local(game,p).length()
+	var v := local(game,p)
+	# The front arc is the part of the wheel clear of the lens.
+	if lens(game): return v.y>=0 and absf(v.length()-1)<=.18
+	var r := v.length()
 	return r>=.35 and r<=1.12
 
 func press(game,p: Vector2) -> bool:
@@ -49,6 +58,9 @@ func sense(game) -> float:
 
 func direction(game) -> String:
 	return "clockwise" if sense(game)>0 else "counterclockwise"
+
+func instruction(game) -> String:
+	return ("Turn the rim " if lens(game) else "Turn copper ")+direction(game)
 
 func move(game,p: Vector2):
 	var v := local(game,p)
@@ -83,17 +95,26 @@ func guide(h):
 	if held:
 		var push := torque(game.state)
 		var tint: Color = h.GOLD if push>0 else h.FAINT
-		var y := p.y-r-56
-		h.panel(p.x-92,y,184,37,h.INK,tint,12)
-		h.label(p.x-92,y+25,"Hand   +%.1f N·m"%push,18,tint,false,184)
+		var x := p.x+r+28 if lens(game) else p.x-92
+		var y := p.y-18 if lens(game) else p.y-r-56
+		h.panel(x,y,184,37,h.INK,tint,12)
+		h.label(x,y+25,"Hand   +%.1f N·m"%push,18,tint,false,184)
+		if lens(game):
+			var grip := p+previous.normalized()*Vector2(1,game.view_sine)*r
+			h.draw_circle(grip,9,h.INK,false,5,true)
+			h.draw_circle(grip,9,tint,false,3,true)
+			return
 		h.draw_circle(p,r*0.19,h.INK,false,5,true)
 		h.draw_circle(p,r*0.19,tint,false,2,true)
 		return
 	var path := PackedVector2Array()
 	var forward := sense(game)>0
+	var front := lens(game)
+	var reach := r if front else r*.78
 	for j in 25:
 		var t := (j if forward else 24-j)/24.0
-		path.append(p+Vector2.from_angle(lerpf(-2.65,-0.5,t))*r*0.78*Vector2(1,game.view_sine))
+		var angle := lerpf(.46,PI-.46,t) if front else lerpf(-2.65,-.5,t)
+		path.append(p+Vector2.from_angle(angle)*reach*Vector2(1,game.view_sine))
 	var tint: Color = h.MINT
 	h.draw_polyline(path,h.INK,8,true)
 	h.draw_polyline(path,tint,4,true)

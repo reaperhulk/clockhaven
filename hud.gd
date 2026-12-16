@@ -2954,11 +2954,11 @@ func controls_menu():
 				["Check mark","Delivery complete"],
 				["Space","Wind the spring"]])
 		else: control_section(670,175,"Restore a beacon",[
-			["Eternal Sun","Unlock Dawn Gate"],
 			["Drag from a hub","Lay a train of gears"],
 			["Slide the pin right","Engage the workshop"],
 			["Pull upward","Engage the beacon"],
 			["Tower lifts","Turn copper along the arrow"],
+			["Lens pickup at 50%","Turn the rim below the lens"],
 			["Space","Wind the spring"]])
 		control_section(155,423,"Transmission",[
 			["X","Switch Torque and Speed"],

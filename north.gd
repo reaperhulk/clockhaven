@@ -61,7 +61,9 @@ static func objective(s) -> String:
 	return "Northreach   •   %d of 9 beacons toward the Crown"%s.north.count(3)
 
 static func can_push(s) -> bool:
-	return s.north_site>=0 and s.north[s.north_site]==1 and s.north_left>0 and s.couplings[4]!=0
+	var i: int = s.north_site
+	if i<0 or s.north_left<=0 or not s.couplings[4]: return false
+	return s.north[i]==1 or (i>=3 and s.north[i]==2 and s.north_left<=change_at(s,i)+1e-8)
 
 static func price(s, i: int) -> int:
 	return stage_price(i,s.north[i])
@@ -225,7 +227,7 @@ static func lens_advice(s, i: int) -> String:
 	if shift==Shift.NONE: action = "Current gears can lift it"
 	if s.governor and s.couplings[4]==2 and governor_slot(s,load)==1:
 		action = "Governor shifts to Reduction"
-	return "Lens at 50%   •   "+String.num(load,2)+" N·m   •   "+action
+	return "Lens and rim at 50%   •   "+String.num(load,2)+" N·m   •   "+action
 
 static func advice(s) -> String:
 	var shift := recovery(s)

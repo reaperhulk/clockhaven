@@ -306,8 +306,36 @@ func finish_site(i: int, site: Dictionary):
 	var spindle = city.group(base,Vector3.ZERO)
 	city.mount_casting(spindle,Library.lookup("part_spindle_%d"%i,cast_spindle.bind(i,height)))
 	var beacon = city.group(base,UP*height)
-	city.mount_structure(beacon,"beacon_%d"%i,cast_beacon.bind(i))
+	city.mount_structure(beacon,("lens_%d" if i>=3 else "beacon_%d")%i,cast_beacon.bind(i))
+	var rim: MeshInstance3D
+	if i>=3:
+		rim = city.mount_casting(beacon,Library.lookup("part_lens_rim",cast_lens_rim))
+		rim.rotation.y = PI/RIM_FACETS
+	site.rim = rim
 	site.merge({"weight":weight,"height":height,"spindle":spindle,"beacon":beacon})
+
+# The sleeve slides up the long spokes' guide rails. Align a flat
+# with each rail on the 3, 4, 5 and 6 post models.
+const RIM_FACETS := 60
+const RIM_LOW := .21
+const RIM_HIGH := .60
+const RIM_RADIUS := 1.60
+const RAIL := 1.52
+
+func cast_lens_rim() -> ArrayMesh:
+	var ring := Metal.new(true)
+	var bore := (RAIL+SLIDE_GAP)/cos(PI/RIM_FACETS)
+	var gold: Color = city.BRASS
+	ring.shell([
+		[bore,-.086,gold],[1.66,-.086,gold],[1.70,-.06,city.COPPER],
+		[1.70,-.038,gold],[1.70,.036,Color("157476")],[1.66,.086,gold],
+		[bore,.086,gold],[bore,-.086,city.COPPER]],RIM_FACETS)
+	for j in 30:
+		var a := TAU*j/30
+		var index := j%5==0
+		ring.bar(a,1.546,1.646,.064 if index else .026,.091,.01,Color("79f4dc") if index else city.INK)
+		if index: ring.bar(a,1.695,1.724,.108,0,.084,city.EDGE)
+	return ring.bake()
 
 func cast_beacon(beacon: Node3D, i: int):
 	var crown := Metal.new(true)
@@ -315,7 +343,10 @@ func cast_beacon(beacon: Node3D, i: int):
 	crown.ring(0,0.24,0.35,0.7,city.BRASS,12)
 	crown.ring(0.89,1.04,0.78,0.18,city.BRASS,36)
 	for j in rays:
-		crown.bar(j*TAU/rays,0.19,1.38 if j%2 else 1.62,0.13,0.76,0.12,city.EDGE)
+		crown.bar(j*TAU/rays,0.19,1.38 if j%2 else (1.56 if i>=3 else 1.62),0.13,0.76,0.12,city.EDGE)
+		if i>=3 and j%2==0:
+			crown.bar(j*TAU/rays,1.41,RAIL,.092,.41,.58,city.COPPER)
+			crown.bar(j*TAU/rays,1.39,1.62,.13,.08,.08,city.BRASS)
 	# A different instrument at each depth of the tree. Their bases
 	# are keyed to the wheel, including the tall final astrolabe.
 	var light: String = "54ebed" if i%2==0 else city.LIT
@@ -400,6 +431,8 @@ func sync(s):
 		site.spindle.rotation.y = fmod(angle+sleeve,TAU)
 		site.tower.rotation.y = site.spindle.rotation.y
 		site.beacon.rotation.y = fmod(beacon,TAU)
+		if site.rim:
+			site.rim.position.y = lerpf(RIM_LOW,RIM_HIGH,clampf((build-2)*2,0,1))
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -468,7 +501,7 @@ func frame(game, close: bool, cable := false):
 			tilt = 0.94
 			size = maxf(10.2,height*1.5+3.1)
 			yaw = wrapf(yaw,-PI,PI)
-	if close and game.state.north_site==selected and selected%2==0 and game.state.north[selected]==2 and N.balanced(game.state,selected):
+	if close and game.state.north_site==selected and selected>=3 and game.state.north[selected]==2:
 		var site: Dictionary = sites[selected]
 		pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
 		yaw = wrapf(site.works.angle+PI/2,-PI,PI)
@@ -478,6 +511,10 @@ func frame(game, close: bool, cable := false):
 		if selected==8: yaw += 0.68
 		tilt = 0.64
 		size = maxf(9.4,site.height*1.7+3.2)
+		if not N.balanced(game.state,selected):
+			pos = N.center(selected)+UP*(site.height+.48)
+			tilt = .72
+			size = 7.8
 	# Once all three tasks are done, frame the driven tool. Leave the
 	# full approach and the pin in view while work is still possible.
 	if close and not following and selected>0 and selected<9 and game.state.north[selected]==3:
@@ -962,7 +999,7 @@ func begin(game, i: int, counterweight := false):
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		if counterweight or refocus or s.north[i]==1: frame(game,true)
+		if refocus or s.north[i]==1 or (i>=3 and s.north[i]==2): frame(game,true)
 	else:
 		hint = "Not enough brass for the counterweight" if counterweight else "Finish the current lift first"
 		hint_age = 2
@@ -1405,9 +1442,9 @@ func overlay(h):
 				if level==1 and N.balanced(s,i) and fraction<0.55:
 					help = "Counterweight descends to 55%   •   "+("2 for Overdrive" if slot==1 else "Overdrive engaged")
 				if assist.available(game):
-					var turn := "Turn copper "+assist.direction(game)
+					var turn := assist.instruction(game)
 					help = turn+"   •   Up to +6 N·m at the hub"
-					if stop>0 and not assist.held:
+					if level==1 and stop>0 and not assist.held:
 						var change := "Load eases at 55%" if fraction<0.55 else "Load eased"
 						if fraction<0.55 and N.balanced(s,i): change = "Weight seats at 55%"
 						if fraction>=0.55 and slot==1: change += "   •   2 for Overdrive"
@@ -1560,7 +1597,7 @@ func overlay(h):
 				if motor<=load and motor+assist.torque(s)>load:
 					help = "Hand carrying the load   •   "+action+" for steady power"
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
-					help = action+" or turn copper "+assist.direction(game)+" to help"
+					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
 	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
