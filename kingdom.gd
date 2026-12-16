@@ -23,7 +23,7 @@ const PROJECTS = [
 const PROJECT_COSTS = [
 	[175,340,540],[2160,3290,4040],
 	[4900,6850,8850,11950],[5150,7600,10800,14550],
-	[24400,41400,61100,86500]
+	[24400,40000,61100,86500]
 ]
 var projects := [0,0,0,0,0]
 var suns := 0
@@ -258,7 +258,8 @@ const RAIL_START := TOW_START+(1-TOW_START)*INFLATE_SPAN
 const RAIL_STOP := RAIL_START+(1-TOW_START)*INFLATE_STEP
 const VIADUCT_START := HAND_LIMIT
 const VIADUCT_SEAT := 0.40
-const VIADUCT_STOP := 0.60
+# Hand off as the last arch starts rising. The motor locks the keystones.
+const VIADUCT_STOP := 0.76
 const RING_START := 0.65
 const RING_STOP := 0.80
 const RING_MARKS := 36
@@ -303,7 +304,8 @@ func tooling_price(region: int) -> int:
 	if socket_drive(region): return PROJECT_COSTS[0][0]*4/5 if region==1 else PROJECT_COSTS[1][0]*5/8
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return PROJECT_COSTS[4][1]*7/10
-	if region==5 and projects[4]==2: return PROJECT_COSTS[4][1]
+	# Keep the ring grip between the rim and payment as the dial price changes.
+	if region==5 and projects[4]==2: return 41400
 	if region==5 and projects[4]==3: return 70000 if spire_stage(region) else 50000
 	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return COLLAR_PRICE

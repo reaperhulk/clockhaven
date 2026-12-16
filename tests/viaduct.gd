@@ -107,6 +107,14 @@ func run():
 	assert(automatic.turn_dial(1,5)==0 and automatic.turn_rim(5,10,true)>0)
 	automatic.release_rim(5)
 	assert(automatic.couplings[4]==1 and automatic.turn_dial(1,5)==1)
+	# Already funded at the rim, the entire stroke is over a turn.
+	# The guide presents two shorter arcs without releasing the clutch.
+	game.state = automatic
+	assert(automatic.dial_remaining(5)*automatic.dial_ratio(5)>TAU)
+	assert(is_equal_approx(game.hud.guide_travel(),1.25))
+	assert(is_equal_approx(automatic.turn_dial(1.25,5),1.25))
+	assert(is_equal_approx(game.hud.guide_travel(),5.4) and automatic.couplings[4]==0)
+	game.state = s
 	s.brass = 0
 	drag(line.origin,line.ports[0])
 	assert(s.order==5 and s.turn_rim(5,8)==7.5)
@@ -118,6 +126,7 @@ func run():
 	assert(is_equal_approx(wheel.global_position.y,pin.global_position.y))
 	assert(is_equal_approx(wheel.global_basis.y.length(),dock.global_basis.y.length()))
 	var mark := handle()
+	var first_target: Vector2 = game.dial_mark(game.hud.guide_travel())
 	for i in 12: await capture(mark,false)
 	button(mark,true)
 	assert(game.turning_dial)
@@ -127,6 +136,7 @@ func run():
 		mark = game.dial_mark(minf(0.05,s.dial_remaining(5)/2))
 		move(mark)
 		game._process(0)
+		assert(first_target.distance_to(game.dial_mark(game.hud.guide_travel()))<0.01)
 		check_mesh()
 		assert(mark.distance_to(handle())<0.01)
 		if i==12:
@@ -135,7 +145,7 @@ func run():
 			paid.advance(0.2,5)
 			assert(paid.jobs.has(8) and paid.couplings[4]==0)
 			assert(is_equal_approx(paid.shafts[4],s.shafts[4]))
-			assert(is_equal_approx(paid.dial_remaining(5),s.dial_remaining(5)+6))
+			assert(is_equal_approx(paid.dial_remaining(5),s.dial_remaining(5)+10.8))
 			paid.release_rim(5)
 			assert(paid.couplings[4]==1)
 		await capture(mark,true)
@@ -148,6 +158,7 @@ func run():
 	game._process(0.001)
 	assert(game.dial_ready() and not game.on_dial(game.dial_center()))
 	check_mesh()
+	assert(is_equal_approx(game.hud.guide_travel(),15*(0.76-s.progress(8))))
 	await photo("winch")
 	var p := handle()
 	assert(p.distance_to(game.dial_mark())<0.01)
@@ -175,7 +186,7 @@ func run():
 	v = game.dial_vector(p)
 	var angle := 0.0
 	var peak := 0.0
-	for i in 270:
+	for i in 390:
 		var dt: float = 1.0/30 if film else 1.0/[30.0,60.0,144.0][i%3]
 		game._process(dt)
 		angle += dt*(-1.0 if i>=18 and i<28 else 1.0)
@@ -189,8 +200,11 @@ func run():
 		assert(s.couplings[4]==0)
 		assert(absf(s.shafts[4]-start-2*peak)<0.0001)
 		assert(handle().distance_to(game.dial_mark())<0.01)
-	assert(is_equal_approx(s.progress(8),0.60) and s.couplings[4]==1)
+	assert(is_equal_approx(s.progress(8),0.76) and s.couplings[4]==1)
+	assert(not game.turning_dial and not game.turning_rim)
 	button(p,false)
+	assert(is_equal_approx(dock.find_child("ViaductPier15",true,false).scale.y,1))
+	await photo("winch-stop")
 	drag(line.ports[0],line.origin)
 	var paused: float = s.shafts[4]
 	game._process(1)

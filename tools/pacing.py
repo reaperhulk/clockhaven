@@ -133,8 +133,12 @@ for job in tracked:
     elif job == "Observatory":
         check_gaps(job, 9)
         assert median(row[6] for row in samples) <= 8
+    elif job == "Viaduct":
+        check_gaps(job, 9.5)
+    elif job == "Celestial rings":
+        check_gaps(job, 12)
     elif job == "Zodiac dial":
-        assert max(row[6] for row in samples) <= 11
+        check_gaps(job, 11)
     elif job == "Power coupling":
         assert median(row[6] for row in samples) <= 10
         check_gaps(job, 10.5)

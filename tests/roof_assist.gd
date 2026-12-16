@@ -99,6 +99,20 @@ func stop(level: int):
 	assert(s.levels[site]==level+1)
 	check_stack(level,false)
 
+func check_advice():
+	prepare(1)
+	var s = game.state
+	s.speed = 0
+	assert(game.hud.offer_roof(s,site))
+	s.speed = 6.1/(s.ratio(s.drive)*s.local_ratio(site))
+	assert(not game.hud.offer_roof(s,site))
+	s.speed = 1.0/(s.ratio(s.drive)*s.local_ratio(site))
+	assert(s.push_roof(site,s.jobs[site].angle*s.ROOF_STOP-0.5)>0)
+	assert(s.can_push_roof(site) and not game.hud.offer_roof(s,site))
+	button(grip(0),true)
+	assert(game.pushing_roof and game.hud.offer_roof(s,site))
+	button(grip(0),false)
+
 func check_guides():
 	prepare(1)
 	game.automatic = false
@@ -448,6 +462,7 @@ func run():
 	for id in 2:
 		site = id
 		check_packets()
+		check_advice()
 		check_guides()
 		check_funding()
 		for level in range(1,5):

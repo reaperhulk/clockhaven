@@ -956,7 +956,7 @@ func advance_rim(p: Vector2, delta: float):
 			play_sound(LATCH)
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
-		if not ready and (priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or region==4))):
+		if not ready and (priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region==4))):
 			moved = true
 			abort_drag()
 			save()

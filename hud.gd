@@ -724,9 +724,21 @@ func pinion_guide(s):
 # Follow the rising index all the way to the final height of its seat.
 # Motor travel advances the index by exactly the same amount it takes
 # out of the remaining arc, keeping the target fixed as the roof turns.
+func winch_first_arc() -> bool:
+	var s = game.state
+	return game.viaduct() and s.jobs.has(8) and s.progress(8)<s.VIADUCT_SEAT-1e-8
+
+func guide_travel() -> float:
+	var s = game.state
+	# A fully paid winch can travel more than one revolution. Keep
+	# the first target at the same seat even if funding arrives mid-drag.
+	if winch_first_arc():
+		return (s.VIADUCT_SEAT-s.progress(8))*s.jobs[8].angle*s.dial_ratio(5)
+	return s.dial_remaining(game.region)*s.dial_ratio(game.region)
+
 func dial_guide():
 	var s = game.state
-	var travel: float = s.dial_remaining(game.region)*s.dial_ratio(game.region)
+	var travel := guide_travel()
 	var arc := PackedVector2Array()
 	for i in 33:
 		arc.append(game.dial_mark(travel*i/32.0))
@@ -754,7 +766,7 @@ func dial_guide():
 		return
 	draw_polyline(arc,INK,6,true)
 	draw_polyline(arc,MINT,2.5,true)
-	if arc[0].distance_to(arc[-1])>42:
+	if arc[0].distance_to(arc[-1])>42 or (game.viaduct() and arc[0].distance_to(arc[16])>30):
 		var tip := arc[16]
 		var dir := (tip-arc[15]).normalized()
 		draw_colored_polygon(PackedVector2Array([tip+dir*8,tip-dir*6+dir.orthogonal()*6,tip-dir*6-dir.orthogonal()*6]),MINT)
@@ -1652,6 +1664,15 @@ func lift_times(s, region: int) -> Vector2:
 	last_reserve = s.reserve
 	return quote
 
+# Only suggest a new grip if a hand can overrun the shaft and has
+# time to reach it. Keep an existing grip visible through the stop.
+func offer_roof(s, id: int) -> bool:
+	if not s.can_assist(id): return false
+	if game.pushing_roof and game.seating==id: return true
+	var rate: float = s.lift_rpm(id)*TAU/60
+	var remaining: float = s.jobs[id].angle*(s.ROOF_STOP-s.progress(id))
+	return rate<game.ROOF_HAND_SPEED and remaining>rate*0.75
+
 func socket_guide(s, id: int):
 	var c: Vector2 = game.screen_point(game.socket_face(id))
 	var r: float = game.guide_radius()
@@ -2157,7 +2178,8 @@ func world():
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
 		var hand: float = s.roof_share(id)
-		if s.can_push_carriage(id) and not game.region and not game.inspecting and not game.placing:
+		var guide: bool = not game.region and not game.inspecting and not game.placing and offer_roof(s,id)
+		if guide and s.can_push_carriage(id):
 			var center: Vector2 = game.carriage_center(id)
 			var radius: float = game.carriage_radius(id)
 			var arc := PackedVector2Array()
@@ -2172,7 +2194,7 @@ func world():
 			elif game.pushing_roof:
 				goal = "%s   •   Hand %.0f rpm   •   Shaft %.0f rpm" % [job_status(id),game.roof_rate*60/TAU,rpm]
 				if helping: help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
-		elif s.can_push_roof(id) and not game.region and not game.inspecting and not game.placing:
+		elif guide:
 			socket_guide(s,id)
 			help = "Turn the roof wheel clockwise faster than the shaft"
 			if id==2:
@@ -2186,7 +2208,9 @@ func world():
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
 				else:
 					help = "Turn clockwise faster than the shaft to help"
-		elif hand>0 and not game.region and not game.inspecting:
+		if game.pushing_roof and guide and rpm>=game.ROOF_HAND_SPEED*60/TAU:
+			help = "Motor ahead   •   Release to let the shaft finish"
+		elif not guide and hand>0 and not game.region and not game.inspecting:
 			help = "%.1f%% by hand   •   %s" % [100*hand,tip]
 		if id==3 and not game.region and not game.inspecting:
 			if game.band_ready() and s.cap_ready(): help = "Turn the outer ring clockwise to raise the roof to 76%"
@@ -2565,7 +2589,7 @@ func world():
 				drive = "Viaduct"
 				action = "Turn the winch"
 				mark = "blue handle"
-				help = "Turn the blue handle clockwise to raise the arches"
+				help = "Turn the blue handle clockwise to seat the last pier at 76%"
 				if s.order==5: help = "Turn the blue handle clockwise to 40%   •   More after payment"
 			elif game.region==5 and s.order==5:
 				drive = "Zodiac"
@@ -2595,7 +2619,9 @@ func world():
 			if game.turning_dial:
 				goal = job_status(k+4)+"   •   "+drive+" drive"
 				help = "Bring the "+mark+" to the gold ring"
-				if game.region==4 and game.tow_slip*game.dial_radius()>14:
+				if winch_first_arc():
+					help = "Follow the blue handle through the gold ring to the next arc"
+				elif game.region==4 and game.tow_slip*game.dial_radius()>14:
 					help = "Clutch slipped   •   Release and pull the grip more slowly"
 				elif game.ellipse_grip and game.orbit_grip.least<=0 and not s.solar_cage(game.region):
 					help = "Clutch slipped   •   Release and turn the dial more slowly"
