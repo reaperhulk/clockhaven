@@ -551,6 +551,41 @@ func check_bench_guidance():
 	s.jobs[1].left = 0.65*s.jobs[1].angle
 	assert("lifting ring" in map.bench_hint(s)[1])
 
+func check_sun_grip(s):
+	var sun: Vector2 = game.sun_point()
+	var gate: Vector2 = map.point(game,0)
+	var initial: float = s.brass
+	s.brass = 75000
+	# A sideways drag can even cross the bisector without making
+	# meaningful forward progress. Preview and release must agree.
+	for side in [-1,1]:
+		for fraction in [0.36,0.43,0.48]:
+			var p := sun.lerp(gate,fraction)
+			var q := p+sun.direction_to(gate).orthogonal()*float(side)*10.0
+			if fraction==0.48: q += sun.direction_to(gate)*3
+			click(p,true,false)
+			assert(map.held==0 and map.link_target(game,0,q)==-1)
+			click(q,false,false)
+			assert(s.north_site<0 and s.brass==75000 and not map.detail)
+	pull(sun.lerp(gate,0.57),gate)
+	assert(s.north_site<0 and not map.detail)
+	click(sun,true,false)
+	assert(map.link_target(game,0,gate)==0)
+	assert(map.link_target(game,0,map.site_tag(game,0).get_center())==0)
+	var motion := InputEventMouseMotion.new()
+	motion.position = gate
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	game._input(motion)
+	click(sun,false,false)
+	assert(not map.detail and s.brass==75000)
+	for down in [true,false]: click(sun,down,false)
+	assert(map.detail and map.selected==0 and s.north_site<0 and s.brass==75000)
+	settle()
+	map.action(game,"wide")
+	settle()
+	assert(not map.detail)
+	s.brass = initial
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -645,6 +680,7 @@ func run():
 	assert(map.visible)
 	assert(not map.dormant.groups.plate.visible)
 	await capture("first")
+	check_sun_grip(s)
 	for i in [0,1,2,3,4,5,6,7,8,9]:
 		for j in 3:
 			var a: Vector2 = map.grip_point(game,i if j else N.PARENT[i])

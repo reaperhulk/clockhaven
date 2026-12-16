@@ -56,6 +56,7 @@ var selected := 0
 var last_force := 0.0
 var held := -1
 var selector_down := false
+var sun_dragged := false
 var start := Vector2.ZERO
 var pointer := Vector2.ZERO
 var detail := false
@@ -876,7 +877,20 @@ func bench_at(game, p: Vector2) -> bool:
 	var delta := (p-center)/Vector2(1,game.view_sine)
 	return delta.length()<4.6*800/game.zoom or bench_tag(center,game.state.starting()).has_point(p)
 
+# The Sun and Dawn Gate are only about 60 px apart on the wide map.
+# Keep the generous outer hit areas but split their overlap at halfway.
+func sun_handle(game, p: Vector2) -> bool:
+	var s = game.state
+	if s.north_site>=0 or s.north[0] or not s.complete(5): return false
+	var sun: Vector2 = game.sun_point()
+	var distance := p.distance_to(sun)
+	return distance<maxf(41,2.8*800/game.zoom) and distance<p.distance_to(point(game,0))
+
 func inspect_at(game, p: Vector2) -> bool:
+	if not detail and sun_handle(game,p):
+		selected = 0
+		frame(game,true)
+		return true
 	if bench_at(game,p):
 		trace(-1,game.state.north)
 		browsing = false
@@ -944,9 +958,14 @@ func action(game, id):
 
 # Both ends of a fork share the same handle. Resolve the destination
 # from the pointer on every preview and again on mouse-up.
-func link_target(game, grip: int, p: Vector2) -> int:
+func link_target(game, grip: int, p: Vector2, releasing := false) -> int:
 	var s = game.state
 	if grip<0 or s.north[grip] or s.north_site>=0: return -1
+	if grip==0:
+		var sun: Vector2 = game.sun_point()
+		var gate := point(game,0)
+		if p.distance_to(gate)>=p.distance_to(sun): return -1
+		if (held==0 or releasing) and (p-start).dot(sun.direction_to(gate))<9: return -1
 	var target := tag_at(game,p)
 	if target<0: target = site_at(game,p)
 	if not N.ready(s,target) or s.north[target]: return -1
@@ -976,6 +995,7 @@ func input(game, event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
+		if held==0 and start.distance_to(pointer)>=9: sun_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
 		if assist.held: assist.move(game,pointer)
 		return
@@ -994,6 +1014,7 @@ func input(game, event):
 	pointer = event.position
 	if event.pressed:
 		start = pointer
+		sun_dragged = false
 		selector_down = torque_pick(game.hud,start)
 		held = -1
 		if selector_down: return
@@ -1006,6 +1027,7 @@ func input(game, event):
 			return
 		for i in sites.size():
 			if not N.ready(s,i): continue
+			if i==0 and not s.north[i] and not sun_handle(game,start): continue
 			var anchor := grip_point(game,i if s.north[i] else N.PARENT[i])
 			if start.distance_to(anchor)<maxf(41,2.8*800/game.zoom):
 				held = i
@@ -1019,6 +1041,7 @@ func input(game, event):
 		var pressed_selector := selector_down
 		selector_down = false
 		if start.distance_to(pointer)<9:
+			if grip==0 and not s.north[0] and sun_dragged: return
 			for key in game.hud.hits:
 				if game.hud.hits[key].has_point(start) and game.hud.hits[key].has_point(pointer):
 					action(game,key)
@@ -1030,7 +1053,7 @@ func input(game, event):
 			return
 		if grip<0: return
 		if s.north[grip]==0:
-			var target := link_target(game,grip,pointer)
+			var target := link_target(game,grip,pointer,true)
 			if target>=0: begin(game,target)
 		elif weight_pull(game,grip): begin(game,grip,true)
 		elif standard_pull(game,grip): begin(game,grip)
@@ -1044,15 +1067,16 @@ func weight_pull(game, i: int) -> bool:
 	var travel := start-pointer
 	return travel.x>maxf(27,1.9*800/game.zoom) and absf(travel.y)<travel.x
 
-func arrow(h, a: Vector2, b: Vector2, tint := Color.TRANSPARENT):
+func arrow(h, a: Vector2, b: Vector2, tint := Color.TRANSPARENT, dot := true):
 	if tint==Color.TRANSPARENT: tint = h.MINT
 	var dir := (b-a).normalized()
 	var edge := dir.orthogonal()*7
 	h.draw_line(a,b,h.INK,7,true)
 	h.draw_dashed_line(a,b,tint,3,8,true,true)
 	h.draw_colored_polygon(PackedVector2Array([b+dir*4,b-dir*10+edge,b-dir*10-edge]),tint)
-	h.draw_circle(a,9,h.INK)
-	h.draw_circle(a,6,tint)
+	if dot:
+		h.draw_circle(a,9,h.INK)
+		h.draw_circle(a,6,tint)
 
 func overlay(h):
 	var game = h.game
@@ -1067,6 +1091,7 @@ func overlay(h):
 	var cable := hit.y
 	var overview: bool = not busy and not detail and held<0 and not game.controls_open
 	var aiming: bool = held>=0 and not s.north[held]
+	var sun_radius: float = h.sun_radius()+5.0 if detail else 21.0
 	var target := link_target(game,held,pointer)
 	var tracing := maxi(hovered,cable) if overview else -1
 	if aiming and not detail: tracing = N.PARENT[held]
@@ -1088,15 +1113,19 @@ func overlay(h):
 			if aiming and target>=0 and i!=target: continue
 			if not detail and live==i and (s.north[i]>0 or s.north_left>0):
 				h.draw_arc(p,radius+4,-PI/2,TAU*(s.north[i]+N.fraction(s,i))/3-PI/2,72,h.GOLD,3,true)
+			if i==0 and bright and not s.north[i] and live<0:
+				if not detail: radius = 19.0
+				h.sun_marks(game.sun_point(),sun_radius,h.WHITE if sun_handle(game,h.mouse) else h.GOLD)
 			if target==i:
 				h.draw_arc(p,radius,-PI/2,TAU-PI/2,56,color,3,true)
 			elif live<0 and bright:
 				if not s.north[i]:
 					var a := grip_point(game,N.PARENT[i])
-					if i==0 and detail:
-						h.sun_marks(a,h.sun_radius()+5,h.MINT)
+					if i==0:
 						h.sun_marks(p,radius,h.MINT)
-					arrow(h,a,p+(a-p).normalized()*radius*0.58,color)
+						if not aiming: arrow(h,a.move_toward(p,sun_radius),p.move_toward(a,radius),color,false)
+					else:
+						arrow(h,a,p+(a-p).normalized()*radius*0.58,color)
 				else:
 					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
 					var stop := grip_point(game,i)
@@ -1117,8 +1146,11 @@ func overlay(h):
 			var snap := target>=0 and tag_at(game,pointer)==target
 			var tip := point(game,target) if snap else pointer
 			var tint: Color = h.GOLD if fork and target==1 else h.MINT
-			h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
-			if aiming: h.draw_circle(origin,6,tint,true,-1,true)
+			if aiming and held==0:
+				origin = origin.move_toward(tip,sun_radius)
+			elif aiming:
+				h.draw_circle(origin,6,tint,true,-1,true)
+			if origin!=tip: h.draw_line(origin,tip,tint if valid else h.FAINT,3,true)
 			h.draw_circle(tip,12,h.GOLD if valid else h.FAINT,false,3,true)
 			if valid: h.cog(tip,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
@@ -1256,6 +1288,7 @@ func overlay(h):
 		help = "Release outside a target to cancel"
 	elif open and live<0 and not level and N.ready(s,i):
 		help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   "+N.reward(s,i)
+		if i==0: help = "Drag the golden sun to Dawn Gate" if detail else "Drag the golden sun to Dawn Gate   •   Click the sun for a closer view"
 	var comparing := false
 	if busy and not detail and on_map(s,5):
 		var info := lift_hint(h,5)
@@ -1322,7 +1355,7 @@ func overlay(h):
 		var warning := recovery!=N.Shift.NONE
 		h.label(321,731,hint if hint_age>0 and held<0 and not warning else goal,21,h.GOLD,true,710)
 		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or selector or lift or (not busy and bench_at(game,h.mouse)) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.
