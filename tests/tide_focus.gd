@@ -183,8 +183,18 @@ func run():
 			await photo("coupling")
 			pull()
 			assert(s.journals_seated())
+			for stop in [s.CARRIER_STOP,s.CASTING_STOP]:
+				s.brass = s.next_tool_price(3)
+				game._process(.01)
+				pull()
+				assert(is_equal_approx(s.progress(6),stop))
+				game._process(.01)
+				await photo("cast-%d" % roundi(stop*100))
 		s.brass = s.order_price()
 		game._process(.05)
+		if step==3:
+			pull()
+			assert(is_equal_approx(s.progress(6),s.PADDLE_STOP))
 		for n in 1800:
 			game._process(1./60)
 			if game.flight.is_running():

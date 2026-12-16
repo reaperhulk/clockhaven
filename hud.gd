@@ -2595,8 +2595,10 @@ func world():
 			if s.paddle_remaining()>1e-7 and not game.paddle_ready():
 				help = "Press F to face the teal paddles"
 			elif s.order==3:
-				if work_done>=s.CARRIER_STOP-1e-8:
-					help = "Gear carriers raised   •   Pull again when funded"
+				if work_done>=s.CASTING_STOP-1e-8:
+					help = "Copper gears started   •   Pull again when funded"
+				elif s.carriers_raised():
+					help = "Carriers raised   •   Cast gears at %d brass" % s.CASTING_PRICE
 				elif work_done>=s.JOURNAL_STOP-1e-8:
 					help = "Journals seated   •   Pull again at %d brass" % s.CARRIER_PRICE
 			elif work_done>=s.PADDLE_STOP and work_done<s.PINION_SLIDE and s.couplings[k]:
@@ -2607,10 +2609,12 @@ func world():
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:
 				goal = job_status(6)+"   •   Paddle drive"
-				help = "Pull to the gold ring   •   Help up to 50%"
+				help = "Pull to the gold ring   •   Cast gears to 60%"
 			if s.order==3:
 				help = "Pull the paddles to seat the journals at 35%"
-				if s.journals_seated():
+				if s.carriers_raised():
+					help = "Pull the paddles to cast the copper gears to 55%"
+				elif s.journals_seated():
 					help = "Pull the paddles to raise the carriers to 45%"
 			elif not game.pulling_paddle and not s.couplings[k] and s.jobs.has(6):
 				help = "Pull the paddles   •   Refit gears to resume"

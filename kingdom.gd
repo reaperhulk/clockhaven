@@ -225,10 +225,10 @@ func hand_start(region: int) -> float:
 	if region==5 and projects[4]==3 and phase_index(8)==1: return 0.5
 	return 0.0
 
-# Take over the powered rim at Cloudspire and during the first two Meridian lifts.
+# Allow the same rim stroke when a stocked workshop starts under power.
 # Other drums have a second grip only after their cam changes.
 func powered_rim(region: int) -> bool:
-	return region==4 or (region==5 and projects[4] in [0,1])
+	return (region==3 and projects[2]==3) or region==4 or (region==5 and projects[4] in [0,1])
 
 func can_take_over(region: int) -> bool:
 	return jobs.has(region+3) and (powered_rim(region) or hand_start(region)>0)
@@ -358,6 +358,7 @@ func tooling_price(region: int) -> int:
 	if region==3 and projects[2]==1: return 4050
 	if region==3 and projects[2]==2: return 5500
 	if region==3 and projects[2]==3:
+		if carriers_raised(): return CASTING_PRICE
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
 	if region==2 and projects[1]==1: return KEY_PRICE
 	if region==2 and projects[1]==2:
@@ -435,7 +436,7 @@ func tooling_stop(region: int) -> float:
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]==0: return SECOND_GATE if second_gate() else FIRST_GATE
 	if region==3 and projects[2]==1: return TIDE_SEAT
-	if region==3: return CARRIER_STOP if projects[2]==3 else LIFTS[2][2][2]
+	if region==3: return CASTING_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return PIER_SEAT if projects[0]==1 else LIFTS[0][2][2]
 	if indexing_orrery(region): return ORRERY_INDEX
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
@@ -647,20 +648,24 @@ func pull_gate(progress_target: float) -> float:
 	return _hand_travel(3,(progress_target-progress(6))*angle,gate_remaining())
 
 const JOURNAL_STOP := 0.35
-# Split the wait after the rim into three roughly equal stretches.
-# Round the two milestones to prices players can read at a glance.
-const JOURNAL_PRICE := roundi(PROJECT_COSTS[2][3]*0.46/50)*50
-const CARRIER_PRICE := roundi(PROJECT_COSTS[2][3]*0.73/50)*50
+# Four funding intervals between the rim and the powered final cast.
+const JOURNAL_PRICE := 4900
+const CARRIER_PRICE := 7250
+const CASTING_PRICE := 9600
 const CARRIER_STOP := 0.45
+const CASTING_STOP := 0.55
 const BLADE_START := 0.80
 const BLADE_STOP := 0.92
-const PADDLE_STOP := 0.5
+const PADDLE_STOP := 0.60
 const PINION_SLIDE := 0.70
 const PINION_CONTACT := (1.0+PINION_SLIDE)/2
 const COUPLING_STOP := 0.90
 
 func journals_seated() -> bool:
 	return prepared[2]>0 and progress(6)>=JOURNAL_STOP-1e-8
+
+func carriers_raised() -> bool:
+	return prepared[2]>0 and progress(6)>=CARRIER_STOP-1e-8
 
 func sliding_pinions() -> bool:
 	return projects[2]==3 and jobs.has(6) and progress(6)>=PINION_SLIDE-1e-8
@@ -673,9 +678,10 @@ func paddle_remaining() -> float:
 		var stop := COUPLING_STOP if sliding_pinions() else PADDLE_STOP
 		return maxf(0,jobs[6].left-jobs[6].angle*(1-stop))
 	if order!=3 or brass<tooling_price(3): return 0
-	# Both strokes share a shaft. A late start can cross the journal
-	# stop in one pull if the carriers are already affordable.
-	var limit := CARRIER_STOP if brass>=CARRIER_PRICE else JOURNAL_STOP
+	# A late start can cross every affordable stop in one turn.
+	var limit := JOURNAL_STOP
+	if brass>=CARRIER_PRICE: limit = CARRIER_STOP
+	if brass>=CASTING_PRICE: limit = CASTING_STOP
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(limit-progress(6)))
 
 func pull_paddle(radians: float) -> float:

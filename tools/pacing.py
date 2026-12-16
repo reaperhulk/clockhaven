@@ -178,13 +178,25 @@ for job in tracked:
     elif job == "Viaduct":
         check_gaps(job, 9.5)
     elif job == "Celestial rings":
-        assert repeated == early
+        # A funded motor can catch the first turn before the second
+        # grip opens. Only count that as continuous if input spans payment.
+        assert repeated >= 51
+        for row in samples:
+            if row[9] >= 0 and row[13] < 0:
+                assert any(a <= row[9] < row[2] < b and kind == "hand"
+                           for a, b, kind in row[15]), row
         check_gaps(job, 9.5)
     elif job == "Zodiac dial":
         check_gaps(job, 11)
     elif job == "Power coupling":
-        assert median(row[6] for row in samples) <= 10
-        check_gaps(job, 10.5)
+        check_gaps(job, 8)
+        # A stocked workshop can catch the motor immediately. With the
+        # default starting balance the rim and all three casts are distinct.
+        stocked = [row for row in samples if row[2] == 0]
+        assert stocked and all(row[15][0][0] <= 1 and row[15][0][2] == "hand" for row in stocked)
+        row = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
+        strokes = [(a, b) for a, b, kind in row[15] if kind == "hand" and b <= row[2]]
+        assert len(strokes) == 4 and row[17] <= 7, strokes
     elif job in quay or job == "Tidal wheel":
         assert max(row[6] for row in samples) <= 10
     elif job == "Eternal sun":

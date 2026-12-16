@@ -121,14 +121,14 @@ func run():
 	settle()
 	assert(s.projects[2]==3 and is_equal_approx(game.pitch,0.68))
 	s.brass = 0
-	assert(s.stage(3,1) and s.next_tool_price(3)==5500)
+	assert(s.stage(3,1) and s.next_tool_price(3)==4900)
 	assert(s.turn_rim(3,10)>0)
 	var late = s.simulation_copy()
-	late.brass = s.CARRIER_PRICE
-	assert(late.pull_paddle(TAU)>0 and is_equal_approx(late.progress(6),s.CARRIER_STOP))
-	for stop in [s.JOURNAL_STOP,s.CARRIER_STOP]:
+	late.brass = s.CASTING_PRICE
+	assert(late.pull_paddle(TAU)>0 and is_equal_approx(late.progress(6),s.CASTING_STOP))
+	for stop in [s.JOURNAL_STOP,s.CARRIER_STOP,s.CASTING_STOP]:
 		var price: int = s.next_tool_price(3)
-		assert(price==(5500 if stop==s.JOURNAL_STOP else 8700))
+		assert(price=={s.JOURNAL_STOP:4900,s.CARRIER_STOP:7250,s.CASTING_STOP:9600}[stop])
 		s.brass = price-1
 		game._process(0)
 		assert(not game.paddle_ready() and s.pull_paddle(1)==0)

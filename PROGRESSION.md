@@ -244,7 +244,9 @@ Once the crown is seated at 16% and the player has saved half the Bell price, th
 
 The Skyport handwheel can now help past funding on each of the four upgrades. The player can reach 50% before the automatic lift takes over. On this route that cuts the longest gaps on levels two and three from 19.75 and 21.5 seconds to 8 and 9.75 seconds. Reaching Lantern Row sooner increases its wait by 1.5 seconds. Across all five assisted upgrades the player saves nine seconds of lift time and spends another 3.5 seconds saving brass. The run finishes 5.25 seconds earlier than the same route without powered roof assists.
 
-On Tidal wheel, sliding either spindle at 17.5 percentage points per second seats both halves and changes the load at 50%. The first slide starts 13.5 seconds into saving and shortens the longest gap from 23.75 to 15 seconds. In isolation that moved a 26.75-second wait to Power coupling. The wheel now lets players seat the journals at 35% and raise the carriers to 45% while saving. The same paddles can drive the coupling to 50% after payment.
+On Tidal wheel, sliding either spindle at 17.5 percentage points per second seats both halves and changes the load at 50%. The first slide starts 13.5 seconds into saving and shortens the longest gap from 23.75 to 15 seconds. In isolation that moved a 26.75-second wait to Power coupling. The wheel now lets players seat the journals at 35%, raise the carriers to 45% and start casting gears to 55% while saving. After payment the paddles drive the coupling to 60%. The motor finishes the cast at 70% before the player can slide the gears into mesh. First contact stays at 85%.
+
+The longest direct hand-assisted pause on Power coupling fell from 9.75 to 7 seconds. A player with the full price on arrival can catch the powered rim immediately. The Trade route with a four-second travel delay now has a longest pause of 4.5 seconds here.
 
 ## When should the second district start?
 

@@ -128,6 +128,16 @@ func run():
 		assert(y>125 and y<685)
 	drag(line.origin,line.ports[0])
 	assert(s.jobs.has(6) and not game.paddle_ready())
+	# With enough brass on arrival the motor is already turning.
+	# Catch the rim, then let it finish the journal bases.
+	assert(game.rim_ready() and s.couplings[2]==1)
+	button(point(2.8),true)
+	for n in range(1,25):
+		game._process(1./60)
+		move(point(2.8+n*.025))
+	assert(s.couplings[2]==0 and s.progress(6)>0.01)
+	button(point(3.4),false)
+	assert(s.couplings[2]==1 and not s.jobs[6].has("return_slot"))
 	for i in 600:
 		game._process(1.0/24)
 		if s.paddle_remaining()>0: break
@@ -152,7 +162,7 @@ func run():
 	assert(s.fit(3,1))
 	if film: open_trace(dock)
 	for i in 16: await sample(a,false)
-	for j in 3:
+	for j in 4:
 		if not game.paddle_ready(): break
 		assert(game.on_paddle(a))
 		button(a,true)
@@ -166,7 +176,7 @@ func run():
 			var p: Vector2 = game.paddle_mark(angle-0.83)
 			move(p)
 			if not game.paddle_ready():
-				assert(is_equal_approx(s.progress(6),0.5) and s.couplings[2]==1)
+				assert(is_equal_approx(s.progress(6),s.PADDLE_STOP) and s.couplings[2]==1)
 				break
 			await sample(p,true)
 			assert(game.paddle_slip<0.0001)
@@ -181,7 +191,7 @@ func run():
 		button(b,false)
 		assert(s.couplings[2]==1)
 		for i in 12: await sample(b.lerp(a,smoothstep(0,11,i)),false)
-	assert(not game.paddle_ready() and s.progress(6)>0.5)
+	assert(not game.paddle_ready() and s.progress(6)>s.PADDLE_STOP)
 	assert(s.pull_paddle(TAU)==0)
 	if film: trace.close()
 	# The wheel can't drive the sliding gears while they're being cast.
@@ -245,7 +255,7 @@ func check_guides(dock: Node3D):
 					for phase in [0.25,0.70]:
 						s.jobs[6].left = s.jobs[6].angle*(1.0-phase)
 						game._process(0)
-						for stroke in (3 if phase==0.25 else 2):
+						for stroke in (4 if phase==0.25 else 2):
 							if not game.paddle_ready(): break
 							game.refill_rim(1.0/hz)
 							var path: PackedVector2Array = game.hud.paddle_path()
