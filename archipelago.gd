@@ -364,8 +364,8 @@ func operation(parent, index: int, pivot: Vector3, closed: Vector3, start := 0.0
 # Distribute repeated buildings along the whole shaft stroke. The last
 # unit reaches its installed height as the lift disengages.
 func row(parent, pos: Vector3, index: int, count: int):
-	var start := 0.66*index/(count-1)
-	return operation(parent,0,pos,Vector3(1,0,1),start,start+0.34)
+	var start := (1.0-State.ROW_SPAN)*index/(count-1)
+	return operation(parent,0,pos,Vector3(1,0,1),start,start+State.ROW_SPAN)
 
 func configure_lifts(region):
 	for j in lifts[region].size():

@@ -1860,6 +1860,7 @@ func roof_button(stroke := PackedVector2Array()):
 	var title := "Focus roof  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.early_pinion() else "Focus rings  [F]"
+		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
 		if game.region==3:
 			title = ["Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
 		slots = [torque_panel().end.y+10,640]
@@ -2640,6 +2641,9 @@ func world():
 					help = "Bring the blue stripe to the gold ring   •   5:1 reduction"
 			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
 			elif game.turning_pinion: help = "Three turns of copper drive one turn of the "+("collar" if game.region==1 else "roof")
+		if game.region==2 and s.socket_drive(2) and s.jobs.has(5) and s.couplings[1] and not game.connected_drag:
+			if s.progress(5)>=s.LANTERN_STOP-1e-8: help = "Motor seating the last lanterns"
+			elif s.progress(5)>=s.DIAL_STOP-1e-8: help = "Turn the center gear again at 66%"
 		if game.region==4 and s.projects[3]==3 and s.jobs.has(7) and s.couplings[3] and not game.connected_drag:
 			if s.progress(7)>=s.RAIL_STOP-1e-8: help = "Motor launching the last balloon"
 			elif s.progress(7)>=s.TOW_STOP-1e-8 and not game.dial_ready(): help = "First balloon filling   •   Watch for the teal rail"
@@ -2657,6 +2661,8 @@ func world():
 				action = "Turn the center gear"
 				help = "Turn the center gear clockwise   •   Motor resumes at 50%"
 				if s.order==game.region: help = "Turn the center gear clockwise to 40% while saving"
+				elif game.region==2 and s.progress(5)>=s.LANTERN_START-1e-8:
+					help = "Turn clockwise to raise the last lantern   •   Motor resumes at 83%"
 			elif game.region==1:
 				drive = "Tower"
 				action = "Turn the collar"

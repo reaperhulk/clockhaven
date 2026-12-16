@@ -86,7 +86,7 @@ func check_footing_payment(path: PackedVector2Array):
 func footing():
 	var s = game.state
 	var deck: Node3D = game.island.districts.lifts[2][1][0].get_node("Footing")
-	assert(s.footing_stage(2) and s.next_tool_price(2)==2650)
+	assert(s.footing_stage(2) and s.next_tool_price(2)==2600)
 	s.brass = s.FOOTING_PRICE-1
 	assert(not game.rim_ready() and s.turn_rim(2,1)==0)
 	await sample()

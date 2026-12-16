@@ -2010,6 +2010,7 @@ func district_roof_subject() -> bool:
 	if region==3:
 		if state.projects[2] in [2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
+	if region==2 and state.socket_drive(2): return true
 	if early_pinion(): return true
 	if region!=2 or state.order!=2 or state.projects[1]!=2: return false
 	return dial_ready() or (state.progress(5)>=state.FINIAL_STOP-1e-8 and state.progress(5)<state.DIAL_STOP-1e-8)
@@ -2030,6 +2031,11 @@ func focus_roof():
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		if region==3:
 			frame_tide(tide_tool())
+		elif region==2 and state.socket_drive(2):
+			var dock: Node3D = island.districts.docks[2]
+			var line = island.districts.lines[2]
+			var center := dock.global_position+Vector3.UP*.54
+			visit_district(center.lerp(line.origin,.54),8.75,1.16,atan2(-line.axis.x,-line.axis.z)+PI/2)
 		else:
 			var pin: Node3D = island.districts.roof_pins[region]
 			if early_pinion():

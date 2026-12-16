@@ -147,7 +147,10 @@ for job in tracked:
             assert len(strokes) == 4, (key, strokes)
             assert max(strokes[i][0] - strokes[i-1][1] for i in (2, 3)) <= 6, (key, strokes)
     elif job == "Lantern row":
-        check_gaps(job, 11)
+        check_gaps(job, 9.5)
+        row = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
+        paid = [(a, b) for a, b, kind in row[15] if kind == "hand" and a >= row[2]]
+        assert len(paid) == 2 and paid[1][0] - paid[0][1] <= 4.5, paid
     elif job == "Lift towers":
         check_gaps(job, 10.5)
         assert early == sum(row[13] >= 0 for row in samples)

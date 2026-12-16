@@ -306,8 +306,8 @@ func socket_drive(region: int) -> bool:
 # back-drive the lantern tops. Leave room to retract before the pier
 # starts at 38%. No deposit is deducted or refunded on a canceled plan.
 const FINIAL_STOP := 0.36
-const KEY_PRICE := roundi(PROJECT_COSTS[1][1]*0.55/50)*50
-const FOOTING_PRICE := roundi(PROJECT_COSTS[1][1]*0.80/50)*50
+const KEY_PRICE := roundi(PROJECT_COSTS[1][1]*0.52/50)*50
+const FOOTING_PRICE := roundi(PROJECT_COSTS[1][1]*0.79/50)*50
 
 # The center key must seat before the outer rim can lower it into the
 # shutter and spread the deck. The paid dome stroke has its own pawl.
@@ -418,6 +418,11 @@ func turn_pinion(radians: float, region := 2) -> float:
 	return _hand_travel(region,left if radians>=left-STOP_EPSILON else radians,left)
 
 const SOCKET_SEAT := 0.40
+# When the final house emerges, back-drive the center wheel until
+# its lift cam reaches half height. The motor seats the roofs.
+const ROW_SPAN := 0.34
+const LANTERN_START := 1.0-ROW_SPAN
+const LANTERN_STOP := 1.0-ROW_SPAN/2
 
 func tooling_stop(region: int) -> float:
 	# The fourth lift changes load exactly when the masts seat.
@@ -489,7 +494,9 @@ func dial_remaining(region := 2) -> float:
 	if socket_drive(region):
 		var id := region+3
 		if progress(id)<HAND_LIMIT-1e-8: return 0
-		return maxf(0,jobs[id].left-jobs[id].angle*(1.0-DIAL_STOP))
+		var last_row := region==2 and progress(id)>=LANTERN_START-1e-8
+		var stop := LANTERN_STOP if last_row else DIAL_STOP
+		return maxf(0,jobs[id].left-jobs[id].angle*(1.0-stop))
 	# Once the cage reaches full size, its equator can back-drive the
 	# spindle. Leave the final ignition stroke to the loaded motor.
 	if sun_lift(region):

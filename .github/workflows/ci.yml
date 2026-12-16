@@ -326,6 +326,8 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/dome-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/dome.gd
           python3 tools/check_godot.py --expect "PASS: Dome input" godot --headless --script tests/dome_input.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/lantern.gd
+          mkdir -p "$RUNNER_TEMP/inspection/last-lantern"
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/last-lantern" xvfb-run -a python3 tools/check_godot.py --timeout 125 --expect "PASS: Last lantern" godot --audio-driver Dummy --script tests/last_lantern.gd
           python3 tools/check_godot.py --expect "PASS: Starwatch" godot --headless --script tests/starwatch.gd
           python3 tools/check_godot.py --expect "PASS: Sunwheel pier" godot --headless --script tests/pier.gd
           python3 tools/check_godot.py --expect "PASS: Terraces" godot --headless --script tests/terraces.gd
