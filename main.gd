@@ -162,7 +162,8 @@ func _ready():
 	hud.game = self
 	resume_starter_view()
 	if asset_trial:
-		print("CASTINGS ",JSON.stringify({"ready_us":Time.get_ticks_usec()-started,
+		var ready_at := Time.get_ticks_usec()
+		print("CASTINGS ",JSON.stringify({"ready_us":ready_at-started,"engine_us":ready_at,
 			"static_bytes":OS.get_static_memory_usage(),"assets":island.Library.hits,
 			"generated":island.Library.misses}))
 	if run_benchmark:

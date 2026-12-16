@@ -93,6 +93,19 @@ jobs:
             echo 'Both ZIPs expire after 7 days. Sign in to GitHub to download.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Compare casting strategies in the Linux release
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}
+          XDG_DATA_HOME: ${{ runner.temp }}/asset-saves
+        run: python3 tools/native_assets.py builds/Clockhaven.x86_64 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish Linux launch measurements
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/asset-cost.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
   test:
     name: Test (${{ matrix.suite }})
     runs-on: ubuntu-24.04

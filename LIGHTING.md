@@ -172,7 +172,15 @@ Linux headless, Godot 4.6.3, five interleaved runs per mode with the burnished p
 
 The original release used individual loading. It removed all 110 generator calls on this route. The 180-update results are close enough that a steady frame rate improvement is unproven. The app package still needs to load non-wheel assemblies and create scene nodes.
 
-The optional Apple silicon release benchmark also runs `tools/native_assets.py` against the downloaded executable. The same application rotates through generated geometry, stored wheels with generated parts and the shipping assets in separate headless launches. This measures the ready callback in a release build. The regular rendered benchmark follows with the shipping assets enabled. The runner uploads both datasets.
+## Exported application
+
+The package job runs `tools/native_assets.py` on the Linux release after publishing both downloads. Its summary compares generated castings, stored wheels with generated parts and shipping assets. Download `asset-cost.json` for six samples per strategy after one warmup each. The optional Apple silicon job repeats this comparison on the downloaded app before measuring rendered performance.
+
+Each headless launch uses an empty kingdom. The benchmark checks that every strategy requests the same number of castings. Both timers end at the same point in the main scene’s ready callback. The `engine_us` field measures elapsed time since Godot initialized its timer, including scene loading. The `ready_us` field measures only setup within the callback. The measurements exclude OS launch overhead before the timer starts, GPU uploads and the first draw.
+
+```sh
+CAPTURE_DIR="$PWD" python3 tools/native_assets.py builds/Clockhaven.x86_64
+```
 
 ## First wide zoom
 
