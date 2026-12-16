@@ -52,7 +52,7 @@ func plan(step: int):
 	var line = d.lines[5]
 	s.brass = 0
 	drag(line.origin,line.ports[0])
-	assert(s.order==5 and s.turn_rim(5,TAU*2)==9.5)
+	assert(s.order==5 and s.turn_rim(5,TAU*2)==s.hand_stop(5))
 
 # Sweep the actual raised bands, carrier and spires. Cast from just
 # above the tick to avoid counting its own enamel as an obstruction.
@@ -266,6 +266,25 @@ func cradle_size() -> Vector2:
 	var center: Vector2 = game.screen_point(axis.global_position)
 	return Vector2(2*center.distance_to(game.screen_point(axis.global_position+radius*edge)),center.y)
 
+func check_pinion_views(pin: Node3D) -> int:
+	var eye := preload("res://orbit_pick.gd").new()
+	var pose := Vector2(game.yaw,game.pitch)
+	var checked := 0
+	for pitch in [0.28,0.6,1.14,1.4]:
+		game.pitch = pitch
+		for j in 24:
+			game.yaw = j*TAU/24
+			game.update_camera()
+			var tip := pin.to_global(Vector3(0.012,0.14,0.333))
+			var hit := eye.pick(game.island,game.camera,game.screen_point(tip))
+			assert(eye.found and hit.distance_to(tip)<0.005)
+			assert(game.on_roof_pinion(cradle_mark(pin).round()))
+			checked += 1
+	game.yaw = pose.x
+	game.pitch = pose.y
+	game.update_camera()
+	return checked
+
 func check_cradle(crossing: bool):
 	plan(2)
 	var s = game.state
@@ -284,9 +303,7 @@ func check_cradle(crossing: bool):
 	var initial := pin.rotation.y
 	var goal := cradle_mark(pin,3.8)
 	var start: float = s.shafts[4]
-	var eye := preload("res://orbit_pick.gd").new()
 	var checked := 0
-	var pose := Vector2(game.yaw,game.pitch)
 	var folder := OS.get_environment("DIAL_PLAN")
 	if folder: DirAccess.make_dir_recursive_absolute(folder)
 	await photo(folder,22)
@@ -319,19 +336,7 @@ func check_cradle(crossing: bool):
 			button(point,false)
 			break
 		if not crossing and i%8==0:
-			for pitch in [0.28,0.6,1.14,1.4]:
-				game.pitch = pitch
-				for j in 24:
-					game.yaw = j*TAU/24
-					game.update_camera()
-					var tip := pin.to_global(Vector3(0.012,0.14,0.333))
-					var hit := eye.pick(game.island,game.camera,game.screen_point(tip))
-					assert(eye.found and hit.distance_to(tip)<0.005)
-					assert(game.on_roof_pinion(cradle_mark(pin).round()))
-					checked += 1
-			game.yaw = pose.x
-			game.pitch = pose.y
-			game.update_camera()
+			checked += check_pinion_views(pin)
 	if not crossing:
 		assert(is_equal_approx(s.progress(8),0.45) and is_equal_approx(s.shafts[4]-start,3.8))
 		assert(not game.early_pinion() and not game.turning_pinion)
@@ -344,7 +349,142 @@ func check_cradle(crossing: bool):
 		print("Cradle | ",checked," clear stripe pickups, reversal and 5:1 phase")
 	game.free()
 
+func check_rising_pinion(crossing: bool):
+	plan(1)
+	var s = game.state
+	var pin: Node3D = game.island.districts.roof_pins[5]
+	var folder := "" if crossing else OS.get_environment("DIAL_PLAN")
+	if folder: DirAccess.make_dir_recursive_absolute(folder)
+	s.brass = 32000
+	assert(s.turn_pinion(1,5)==0)
+	s.brass = 31999
+	assert(is_equal_approx(s.turn_dial(2,5),0.62))
+	game._process(0)
+	assert(s.dial_pinion_stage(5) and not game.early_pinion())
+	assert(s.next_tool_price(5)==32000 and s.turn_pinion(1,5)==0)
+	var required: float = s.holding(s.LIFTS[4][1][1])
+	var speed_pair: float = s.drum_capacity(5,2,true)
+	assert(is_equal_approx(speed_pair-required,0.02))
+	assert(game.hud.thin_margin(speed_pair,required))
+	assert(not game.hud.thin_margin(s.drum_capacity(5,1,true),required))
+	assert(not game.hud.thin_margin(required,required))
+	await photo(folder,10)
+	s.brass = 32000
+	game._process(0)
+	assert(game.early_pinion() and not game.dial_ready())
+	await photo(folder,11)
+	var overview: float = game.zoom
+	if not crossing:
+		if folder: assert(game.hud.hits.has("focus_roof"))
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.keycode = KEY_F
+		game._input(key)
+		assert(game.roof_focused)
+		settle()
+		game._process(0)
+		await photo(folder,14)
+		assert(game.pinion_radius()>70)
+		assert(game.screen_point(face.global_position).x>game.hud.torque_panel().end.x+120)
+		assert(game.pinion_center().x+game.pinion_radius()+24<1280)
+		for j in 36:
+			var point: Vector2 = game.pinion_center()+Vector2.from_angle(j*TAU/36)*Vector2(1,game.view_sine)*game.pinion_radius()*.85
+			assert(game.hud.target(point)=="rim" and game.on_roof_pinion(point))
+	var start: float = s.shafts[4]
+	var phase := pin.rotation.y
+	var stripe := Vector3(0,0,0.333)
+	var goal: Vector2 = game.pinion_center(stripe.rotated(Vector3.UP,3.1),3.1)
+	var peak := 0.0
+	var angle := 0.0
+	var checked := 0
+	assert(game.on_roof_pinion(cradle_mark(pin)))
+	button(cradle_mark(pin),true)
+	assert(game.turning_pinion)
+	for i in 80:
+		game._process(1.0/60)
+		angle += -0.05 if i>=9 and i<14 else 0.05
+		peak = minf(3.1,maxf(peak,angle))
+		var point: Vector2 = game.pinion_center(stripe.rotated(Vector3.UP,angle-(s.shafts[4]-start)),peak-(s.shafts[4]-start))
+		move(point)
+		game._process(0)
+		assert(absf(s.shafts[4]-start-peak)<0.0001)
+		assert(absf(angle_difference(-s.shafts[4]/5,face.rotation.y))<0.0001)
+		assert(absf(angle_difference(phase+peak,pin.rotation.y))<0.0001)
+		if angle>=peak: assert(cradle_mark(pin).distance_to(point)<0.01)
+		if i==24:
+			await photo(folder,12)
+			if crossing:
+				var held: float = s.shafts[4]
+				s.brass = s.order_price()
+				game._process(0.01)
+				assert(not game.turning_pinion and not game.turning_rim and s.couplings[4]==1)
+				assert(is_equal_approx(held,s.shafts[4]) and game.dial_ready())
+				button(point,false)
+				game._process(0.1)
+				assert(s.shafts[4]>held)
+				break
+			button(point,false)
+			s.cancel_order()
+			assert(s.stage(5,1) and is_equal_approx(s.pinion_remaining(5),3.1-peak))
+			button(point,true)
+			assert(game.turning_pinion)
+		if not game.turning_pinion:
+			button(point,false)
+			break
+		if not crossing and i%8==0:
+			checked += check_pinion_views(pin)
+	if not crossing:
+		assert(is_equal_approx(s.progress(8),0.45) and goal.distance_to(cradle_mark(pin))<0.01)
+		assert(not game.early_pinion() and not game.turning_pinion and not game.dial_ready())
+		await photo(folder,13)
+		assert(checked==864)
+		game.focus_roof()
+		settle()
+		assert(not game.roof_focused and is_equal_approx(game.zoom,overview))
+		print("Rising pinion | ",checked," clear stripe pickups, reversal and 5:1 phase")
+	game.free()
+
+# Drive a two-second sweep from the model dimensions at the district
+# zoom. Repeat with duplicate pixel events removed, as on a real mouse.
+func pixel_pinions():
+	plan(1)
+	var initial = game.state
+	initial.brass = 32000
+	initial.turn_dial(1,5)
+	game._process(0)
+	var pin: Node3D = game.island.districts.roof_pins[5]
+	var count := 0
+	for coalesced in [true,false]:
+		for hz in [30,60,120]:
+			for pitch in [0.28,0.6,1.02,1.35]:
+				for j in 12:
+					game.yaw = j*TAU/12
+					game.pitch = pitch
+					game.update_camera()
+					var s = initial.simulation_copy()
+					game.state = s
+					var p := cradle_mark(pin).round()
+					game.refill_rim(1.0/hz)
+					button(p,true)
+					assert(game.turning_pinion and game.stripe_grip)
+					for i in range(1,2*hz+1):
+						var angle: float = 3.1*i/(2*hz)
+						var world := pin.to_global(Vector3.BACK.rotated(Vector3.UP,angle)*0.333)
+						world.y = pin.get_parent().global_position.y+0.255*smoothstep(0,0.50,0.35+angle/31)
+						var prev := p
+						p = game.screen_point(world).round()
+						game.refill_rim(1.0/hz)
+						if not coalesced or prev!=p: game.drag_rim(p)
+						if not game.turning_pinion: break
+					button(p,false)
+					assert(is_equal_approx(s.progress(8),s.CRADLE_STOP))
+					count += 1
+	print("Rising pinion | ",count," whole-pixel strokes at 30, 60 and 120 Hz")
+	game.free()
+
 func run():
+	pixel_pinions()
+	for crossing in [false,true]: await check_rising_pinion(crossing)
 	for crossing in [false,true]: await check_cradle(crossing)
 	pixel_dials()
 	check_hour_views(2)

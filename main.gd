@@ -311,6 +311,7 @@ var rim_budget := 0.0
 var rim_spent := false
 var turning_dial := false
 var ellipse_grip := false
+var stripe_grip := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
@@ -529,10 +530,16 @@ func pinion_radius() -> float:
 	var pitch := Districts.MILL_PITCH if region==1 else Districts.DOME_PITCH
 	return pitch*state.dial_ratio(region)*800.0/zoom
 
-func pinion_center(offset := Vector3.ZERO) -> Vector2:
+func pinion_center(offset := Vector3.ZERO, travel := 0.0) -> Vector2:
 	var wheel: Node3D = island.districts.roof_pins[region]
 	var height := Outer.INLAY_INDEX.y if region==5 else (0.035 if region==1 else 0.053)
-	return screen_point(wheel.to_global(offset+Vector3.UP*height))
+	var point := wheel.to_global(offset+Vector3.UP*height)
+	if state.dial_pinion_stage(region) and state.projects[4]==1:
+		# Both gears rise on the same pivot. Read the cam from shaft
+		# travel even between input events in the same rendered frame.
+		var lift := dial_scale_at(travel*state.ZODIAC_RATIO)
+		point.y = wheel.get_parent().global_position.y+(0.115+height)*lift
+	return screen_point(point)
 
 func pinion_vector(p: Vector2) -> Vector2:
 	# The small wheel turns counterclockwise as the roof turns clockwise.
@@ -960,6 +967,18 @@ func drag_rim(p: Vector2):
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
+	if stripe_grip:
+		var step := orbit_grip.pull(p)
+		var left: float = state.pinion_remaining(5)
+		var rounding := minf(0.24,1.5/maxf(1,pinion_radius()*view_sine))
+		# One pixel can cover several frames of travel on the far edge.
+		# Recover that rounding error within the shaft's speed budget.
+		var at_stop := p.distance_squared_to(orbit_grip.point(0))<=0.51
+		if step>0 or (at_stop and orbit_grip.least==0 and left<=rounding):
+			if at_stop and orbit_grip.least<rounding:
+				orbit_grip.least = 0
+			advance_rim(p,minf(step+rounding,left-orbit_grip.least))
+		return
 	if turning_dial and (ellipse_grip or state.ring_drive(region) or state.dome_drive(region)):
 		if ellipse_grip and not state.solar_cage(region):
 			orbit_grip.extend_dial(self)
@@ -997,6 +1016,12 @@ func drag_rim(p: Vector2):
 			for i in 5:
 				var travel := clampf(delta-ratchet_slack,0,limit)
 				var next := (p-dial_center(travel))/Vector2(1,view_sine)
+				delta = wrapf(next.angle()-prior,-PI,PI)
+		elif turning_pinion and state.dial_pinion_stage(region) and state.projects[4]==1 and delta>ratchet_slack:
+			var limit: float = state.pinion_remaining(5)
+			for i in 5:
+				var travel := clampf(delta-ratchet_slack,0,limit)
+				var next := (p-pinion_center(Vector3.ZERO,travel))/Vector2(1,-view_sine)
 				delta = wrapf(next.angle()-prior,-PI,PI)
 		if crank_pending>0 and delta<0:
 			crank_sample = p
@@ -1665,6 +1690,7 @@ func abort_drag():
 	axle_side = 0
 	turning_dial = false
 	ellipse_grip = false
+	stripe_grip = false
 	turning_pinion = false
 	crank_row = 0
 	crank_pending = 0
@@ -2037,7 +2063,9 @@ func globe_view() -> bool:
 	return region==2 and state.projects[1]==2 and state.assembling(5) and state.progress(5)>=state.DIAL_STOP-1e-8
 
 func district_roof_subject() -> bool:
-	if region not in [1,2,3] or ledger or inspecting or north.browsing or tour_time>=0: return false
+	if ledger or inspecting or north.browsing or tour_time>=0: return false
+	if region==5: return early_pinion() or (state.dial_pinion_stage(5) and state.progress(8)<state.CRADLE_STOP-1e-8)
+	if region not in [1,2,3]: return false
 	if region==3:
 		if state.projects[2] in [0,2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
@@ -2061,7 +2089,14 @@ func focus_roof():
 	if region:
 		flight = create_tween()
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		if region==3:
+		if region==5:
+			# Keep the hub clear of the torque table while leaving room
+			# for the entire copper gear and its guide on the right.
+			var pin: Node3D = island.districts.roof_pins[5]
+			var center: Vector3 = island.districts.docks[5].global_position
+			center.y = pin.global_position.y
+			visit_district(center.lerp(pin.global_position,0.235),4.1,1.02,Outer.Dock.DIRECTIONS[4]-PI/2+0.22)
+		elif region==3:
 			frame_tide(tide_tool())
 		elif globe_view():
 			frame_globe()
@@ -2739,7 +2774,7 @@ func refill_rim(delta: float):
 	if crank_pending>0 and rim_budget>0:
 		advance_rim(crank_sample,0)
 
-	if turning_dial and (region==3 or ellipse_grip or state.dome_drive(region)):
+	if turning_dial and (region==3 or ellipse_grip or state.dome_drive(region) or stripe_grip):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
@@ -3362,7 +3397,12 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
-							if handle and not pin and region==5 and state.projects[4]>=2 and not state.ring_drive(5):
+							if pin and state.dial_pinion_stage(region) and state.projects[4]==1:
+								orbit_grip.prepare_pinion(self)
+								var left: float = state.pinion_remaining(5)
+								stripe_grip = start.distance_to(orbit_grip.point(left))<=6
+								if stripe_grip: orbit_grip.press(start,left)
+							elif handle and not pin and region==5 and state.projects[4]>=2 and not state.ring_drive(5):
 								ellipse_grip = true
 								orbit_grip.prepare_ellipse(self)
 								orbit_grip.press(start,state.dial_remaining(5)*state.dial_ratio(5))

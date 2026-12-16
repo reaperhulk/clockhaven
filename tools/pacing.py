@@ -39,7 +39,7 @@ with (folder / "pacing.csv").open() as stream:
             assert 0 <= tool < wait and travel > 0
         second = float(second)
         if second != -1:
-            assert job in {"Brassworks 1", "Skyport 1", "Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Lift towers", "Tidal wheel", "Power coupling", "Celestial rings", "Eternal sun"}
+            assert job in {"Zodiac dial", "Brassworks 1", "Skyport 1", "Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Lift towers", "Tidal wheel", "Power coupling", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < second < wait
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -118,7 +118,7 @@ for job in tracked:
     assert len(samples) == 54 and early > 0
     if job in {"Terraces", "Zodiac dial"}:
         assert sorted(row[6] for row in samples)[len(samples) // 2] <= 10
-    if job in {"Observatory", "Orrery", "Power coupling", "Celestial rings", "Eternal sun"}:
+    if job in {"Observatory", "Orrery", "Power coupling", "Zodiac dial", "Celestial rings", "Eternal sun"}:
         repeated = sum(row[13] >= 0 for row in samples)
         assert repeated > 0
         print(f"{job} | {repeated} second grips in {len(samples)} runs")
@@ -184,7 +184,10 @@ for job in tracked:
                            for a, b, kind in row[15]), row
         check_gaps(job, 9.5)
     elif job == "Zodiac dial":
-        check_gaps(job, 11)
+        check_gaps(job, 8)
+        assert repeated == early
+        direct = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
+        assert direct[17] <= 6 and 0 < direct[9] < direct[13] < direct[2]
     elif job == "Power coupling":
         check_gaps(job, 8)
         # A stocked workshop can catch the motor immediately. With the

@@ -716,7 +716,7 @@ func pinion_guide(s):
 	var arm: float = game.Outer.INLAY_INDEX.z if game.region==5 else 0.29
 	for i in 25:
 		var offset := Vector3.BACK.rotated(Vector3.UP,remaining*i/24.0)*arm
-		path.append(game.pinion_center(offset))
+		path.append(game.pinion_center(offset,remaining*i/24.0))
 	draw_polyline(path,INK,6,true)
 	draw_polyline(path,MINT,2,true)
 	draw_circle(path[-1],6,INK)
@@ -1573,6 +1573,11 @@ func faster_path(slot: int, fast: bool) -> String:
 			advice = "%s + %s   ·   %s" % [main,PAIRS[i],duration_text(best)]
 	return advice
 
+# Highlight the edge of a stall even if a combination technically
+# finishes. The two digit margin can otherwise disappear in rounding.
+static func thin_margin(capacity: float, required: float) -> bool:
+	return capacity>required and capacity<required*1.01
+
 func stages(s, region: int):
 	var id := region+3
 	var spec: Array = s.LIFTS[region-1][s.projects[region-1]]
@@ -1582,6 +1587,7 @@ func stages(s, region: int):
 	var current: int = s.phase_index(id)
 	var required: float = s.holding(spec[1+2*current])
 	var waiting: bool = s.waiting_for_brass(region)
+	var margin_hint := ""
 	if spec.size()>2:
 		var available: float = lift_paths[0][slot-1].start_torque if waiting and slot else s.drum_capacity(region,slot)
 		var tint := MINT if available>required else CORAL
@@ -1613,6 +1619,15 @@ func stages(s, region: int):
 		label(41,157,caption,14,FAINT)
 		label(198,157,"Needed",14,FAINT)
 		var fmt := torque_format(available,required)
+		if required>0:
+			for shift in 2:
+				var fast: bool = s.drive!=bool(shift)
+				var capacity: float = lift_paths[shift][1].start_torque if waiting else s.drum_capacity(region,2,fast)
+				if not thin_margin(capacity,required) or not is_finite(lift_paths[shift][1].finish): continue
+				if fmt=="%.1f": fmt = "%.2f"
+				var spare := capacity-required
+				var amount := "<0.01" if spare<0.01 else "%.2f" % spare
+				margin_hint = "%s + Overdrive · %s N·m spare" % ["Speed" if fast else "Torque",amount]
 		label(41,181,"—" if not slot or (waiting and not is_finite(funding.x)) else fmt%available+" N·m",21,tint)
 		label(198,181,fmt%required+" N·m" if required else "Light lift",21,WHITE)
 		var progress: float = s.progress(id) if s.assembling(id) else 0.0
@@ -1647,6 +1662,9 @@ func stages(s, region: int):
 		elif faster:
 			color = GOLD
 			note = faster
+		elif margin_hint:
+			color = GOLD
+			note = margin_hint
 		label(41,216,note,14,color)
 	var cue := shift_cue(s,region)
 	var top := area.end.y-152
@@ -1693,10 +1711,11 @@ func stages(s, region: int):
 				label(x,y+19,"No power",13,CORAL,false,92)
 				continue
 			var capacity: float = forecast.start_torque if waiting else s.drum_capacity(region,i+1,not s.drive if shift else s.drive)
-			var color := CORAL if capacity<=required else (GOLD if shortfall else MINT)
+			var marginal := thin_margin(capacity,required)
+			var color := CORAL if capacity<=required else (GOLD if shortfall or marginal else MINT)
 			label(x,y,torque_format(capacity,required)%capacity+" N·m",14,color,false,92)
 			var eta := "Stall %d%%" % forecast.stop_percent if shortfall else duration_text(forecast.finish)
-			label(x,y+19,eta,13,color if shortfall else WHITE,false,92)
+			label(x,y+19,eta,13,color if shortfall or marginal else WHITE,false,92)
 	if s.roller_stage(region):
 		var roller := "%s   ·   Overdrive earns 2× brass" % spec[5]
 		if s.roller_engaged(region): roller = "Roller on   ·   2× brass per turn"
@@ -1855,7 +1874,7 @@ func tool_hint(s, region: int, price: int) -> String:
 func tool_name(s, region: int) -> String:
 	if region==4: return "Quay rail"
 	if s.socket_drive(region): return "Center gear"
-	if s.cradle_stage(region): return "Copper gear"
+	if s.dial_pinion_stage(region): return "Copper gear"
 	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if s.tower_pull(region): return "Tower finial"
@@ -1881,7 +1900,7 @@ func roof_button(stroke := PackedVector2Array()):
 	var slots := [248,107,300]
 	var title := "Focus roof  [F]"
 	if game.region:
-		title = "Focus copper  [F]" if game.early_pinion() else "Focus rings  [F]"
+		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
 		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
 		if game.region==3:
@@ -2237,7 +2256,7 @@ func world():
 			fittings(s,times,stroke)
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
-		if game.region in [1,2,3]: roof_button(stroke)
+		if game.region in [1,2,3,5]: roof_button(stroke)
 	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
 		if area.has_area():
@@ -2489,8 +2508,8 @@ func world():
 						help = tool_hint(s,game.region,threshold)
 				if s.globe_stage(game.region) and s.progress(5)>=s.GLOBE_SEAT-1e-8:
 					help = "Globe seated   •   Lift again when funded   •   [0] Cancel"
-				if s.cradle_stage(game.region) and s.progress(8)>=s.CRADLE_STOP-1e-8:
-					help = "Cradle raised   •   Motor engages at 61,100 brass   •   [0] Cancel"
+				if s.dial_pinion_stage(game.region) and s.progress(8)>=s.CRADLE_STOP-1e-8:
+					help = "Cradle raised   •   Motor engages at 61,100 brass   •   [0] Cancel" if s.cradle_stage(game.region) else "Dial raised   •   Motor engages at 40,000 brass   •   [0] Cancel"
 				if s.spire_stage(game.region) and s.progress(8)>=s.SPIRE_STOP-1e-8:
 					help = "Spires raised   •   Motor seats them at 86,500 brass   •   [0] Cancel"
 				if footing:
@@ -2683,8 +2702,9 @@ func world():
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
 			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
 			if not game.pinion_clear(): help = "F to bring the copper gear into view"
-			elif s.cradle_stage(game.region):
-				help = "Turn the copper gear counterclockwise to raise the cradle to 45%"
+			elif s.dial_pinion_stage(game.region):
+				var part := "cradle" if s.cradle_stage(game.region) else "dial"
+				help = "Turn the copper gear counterclockwise to raise the "+part+" to 45%"
 				if game.turning_pinion:
 					help = "Bring the blue stripe to the gold ring   •   5:1 reduction"
 			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
@@ -2757,7 +2777,7 @@ func world():
 			elif game.region==5 and s.order==5:
 				drive = "Zodiac"
 				help = "Turn the Zodiac clockwise to 35%   •   Copper gear at 49,000"
-				if s.projects[4]==1: help = "Turn the blue mark clockwise to raise the dial to 35%"
+				if s.projects[4]==1: help = "Turn the dial clockwise to 35%   •   Copper gear at 32,000"
 				if s.projects[4]==3:
 					help = "Turn the Zodiac to 35%   •   Lift again at 70,000 brass" if s.brass<70000 else "Turn the Zodiac clockwise to raise the spires to 45%"
 					if s.spire_stage(5): help = "Turn the Zodiac clockwise to raise the spires to 45%"

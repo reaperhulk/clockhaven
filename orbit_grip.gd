@@ -17,6 +17,7 @@ var straight_pull := false
 var pose := Transform3D.IDENTITY
 var size := 0.0
 const ELLIPSE := -1
+const PINION := -2
 var source := 0
 
 # Unlike the expanding ring, the dome only rises. Preserve the
@@ -137,7 +138,24 @@ func prepare(game):
 			chosen = k
 	key = chosen
 
+# The copper stripe rises with the dial, turning in the opposite
+# direction. Use the projected curve to absorb pixel rounding at low tilt.
+func prepare_pinion(game):
+	source = PINION
+	var pin: Node3D = game.island.districts.roof_pins[5]
+	var anchor := pin.global_position
+	anchor.y = pin.get_parent().global_position.y
+	base = game.screen_point(anchor)
+	rise = game.screen_point(anchor+Vector3.UP*(0.115+Outer.INLAY_INDEX.y))-base
+	x = game.screen_point(anchor+pin.global_basis.x*Outer.INLAY_INDEX.z)-base
+	z = game.screen_point(anchor+pin.global_basis.z*Outer.INLAY_INDEX.z)-base
+	finish = game.state.pinion_remaining(5)
+	radians = game.state.hand_stop(5)/State.HAND_LIMIT
+
 func point(left: float) -> Vector2:
+	if source==PINION:
+		var height := smoothstep(0,State.DIAL_STOP,State.CRADLE_STOP-left/radians)
+		return base+rise*height+x*sin(finish-left)+z*cos(finish-left)
 	if source==ELLIPSE: return base+x*sin(finish+left)+z*cos(finish+left)
 	if not source:
 		var height := State.dome_rise(State.DOME_STOP-left/radians)
