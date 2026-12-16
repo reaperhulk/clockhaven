@@ -572,6 +572,12 @@ The casting test also isolates a Bell dial and checks the front, edge, oblique r
 
 Run `godot --headless --fixed-fps 120 --script tests/update_cost.gd` to isolate the gameplay update on the same three scenes. Each scene runs 100 warmup ticks and 600 timed ticks at 120 Hz with audio muted. Set `CAPTURE_DIR` to an existing directory for raw microseconds in `updates_us.json`. These timings exclude rendering, HUD drawing and engine work outside the callback.
 
+To compare runtime geometry with prebuilt wheels and full assets on a Mac, run the following from the repository with the path to your downloaded app. This [opening benchmark](LIGHTING.md#rendered-opening) captures the first image and a 48-frame camera move for each strategy.
+
+```sh
+CAPTURE_DIR="$PWD/measurements" python3 tools/native_assets.py /path/to/Clockhaven.app/Contents/MacOS/Clockhaven --flight
+```
+
 To reproduce the longer CI benchmark from a downloaded Mac build, run these commands from the folder containing the app. This mode bypasses your save, disables VSync where supported, warms up for 30 frames and samples 120 frames at each stage.
 
 ```sh

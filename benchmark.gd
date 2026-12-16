@@ -221,3 +221,59 @@ static func prepare_stage(game, stage: String):
 		game.flight.custom_step(2)
 		game.update_camera()
 		game._process(4.5)
+
+# A separate startup trial, without the steady-state warmup in measure().
+# Read pixels only at the two boundaries. frame_post_draw by itself does
+# not guarantee the GPU has finished drawing into the viewport.
+static func asset_flight(game):
+	var tree: SceneTree = game.get_tree()
+	if DisplayServer.get_name()=="headless":
+		printerr("The casting flight requires a graphical display.")
+		tree.quit(1)
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	game.automatic = false
+	game.state.muted = true
+	var lens: float = game.zoom
+	var center: Vector3 = game.focus
+	var trace := []
+	var first: Image
+	var first_us := 0
+	var last := 0
+	for frame in 49:
+		var start := Time.get_ticks_usec()
+		var t := smoothstep(0,48,frame)
+		game.zoom = lerpf(lens,14.0,t)
+		game.yaw = t*0.7
+		game.focus = center.lerp(Vector3(0,0.2,0),t)
+		game.update_camera()
+		game._process(1.0/60)
+		# Benchmark mode disables streaming in _process. Match the normal
+		# opening's one preparation step per frame below SKYLINE_START.
+		if not game.north.dormant: game.north.prepare_step(game.island)
+		var updated := Time.get_ticks_usec()
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		if frame==0:
+			first = tree.root.get_texture().get_image()
+			first_us = Time.get_ticks_usec()
+			last = first_us
+		else:
+			trace.append([now-last,updated-start])
+			last = now
+	var final := tree.root.get_texture().get_image()
+	var end := Time.get_ticks_usec()
+	var folder := OS.get_environment("FLIGHT_CAPTURE")
+	if folder:
+		if first.save_png(folder.path_join("first.png"))!=OK or final.save_png(folder.path_join("orbit.png"))!=OK:
+			tree.quit(1)
+			return
+	print("FLIGHT ",JSON.stringify({
+		"first_us":first_us,"orbit_us":end-first_us,"drain_us":end-last,"frames":trace,
+		"renderer":RenderingServer.get_video_adapter_name(),"resolution":str(first.get_size()),
+		"vsync":DisplayServer.window_get_vsync_mode(),"sites":game.north.sites.size(),
+		"assets":game.island.Library.hits,"generated":game.island.Library.misses,
+		"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		"draws":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	}))
+	tree.quit()

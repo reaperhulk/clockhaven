@@ -166,7 +166,11 @@ func _ready():
 		print("CASTINGS ",JSON.stringify({"ready_us":ready_at-started,"engine_us":ready_at,
 			"static_bytes":OS.get_static_memory_usage(),"assets":island.Library.hits,
 			"generated":island.Library.misses}))
-	if run_benchmark:
+	if asset_trial and "--asset-flight" in OS.get_cmdline_user_args():
+		set_process(false)
+		set_process_input(false)
+		preload("res://benchmark.gd").asset_flight.call_deferred(self)
+	elif run_benchmark:
 		set_process(false)
 		set_process_input(false)
 		preload("res://benchmark.gd").measure.call_deferred(self)

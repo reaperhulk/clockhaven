@@ -182,6 +182,20 @@ Each headless launch uses an empty kingdom. The benchmark checks that every stra
 CAPTURE_DIR="$PWD" python3 tools/native_assets.py builds/Clockhaven.x86_64
 ```
 
+### Rendered opening
+
+Use the same downloaded executable with a display and add `--flight`. The Python launcher starts one warmup and three timed processes for each strategy, rotating the order each round. It disables audio and requests 1280 × 800 with VSync off. Each process starts with an empty kingdom and bypasses the player’s save.
+
+```sh
+CAPTURE_DIR="$PWD/measurements" python3 tools/native_assets.py builds/Clockhaven.x86_64 --flight
+```
+
+CI publishes `Linux-rendered-opening` after both release downloads. The optional Apple silicon run includes the same files in `macOS-render-results`. Compare `first.png` and `orbit.png` across the three warmup folders. The launcher reports whether each set matches byte for byte. The PNGs are written after timing ends.
+
+Each timed sample in `asset-flight.json` includes the scene setup fields above and a `flight` object. The first image column uses `first_us - engine_us + ready_us` to start the clock at the beginning of the scene ready callback. Reading the first image back to the CPU includes synchronization and a copy. This is a repeatable boundary for comparing startup strategies. It does not measure when the display presents the frame.
+
+The camera turns 0.7 radians while widening from 8.1 to 14 world units in 48 updates of 1/60 second. Northern sites prepare in the background. Each entry in `frames` contains the wall interval between draws and the time spent moving the camera, updating the game and advancing preparation, both in microseconds. The first interval starts after the first readback. `orbit_us` includes the final readback recorded as `drain_us`. The report takes the median of each run’s 95th percentile. Check the site counts, draw calls, primitives and resolution before comparing runs. Software rendering on a hosted Linux runner can dominate the wall intervals.
+
 ## First wide zoom
 
 Godot requests the frozen skyline and the northern casting pack on workers. When the camera stays at the bench, the main thread prepares the hidden mechanisms one piece per frame. Opening the kingdom map with K, the Map button or a wide zoom starts the camera immediately. The game polls both requests during the flight, then registers joints for up to two sites per update while the camera moves. The next update instantiates the skyline and synchronizes the complete train. The fade starts from transparent and uses the remaining flight time. If the flight ends before loading completes, the next available update finishes the work immediately. Back and Escape can return to the previous pivot even during loading. Direct close inspections that need workshop coordinates still finish loading synchronously.
