@@ -295,15 +295,18 @@ static func reward(s, i: int) -> String:
 	var unlock := " + Lens weights" if i==1 else (" + Tower weights" if i==2 else "")
 	if i==3: unlock = " + Auto Reduction"
 	if i==4: unlock = " + Auto Overdrive"
+	return beacon_gain(s,i)+unlock
+
+static func beacon_gain(s, i: int) -> String:
 	if not s.couplings[4]:
-		if i%2: return "+4 N·m at motor"+unlock
-		return String.num(blanks(i),1)+" blanks/hub turn"+unlock
+		if i%2: return "+4 N·m at motor"
+		return String.num(blanks(i),1)+" blanks/hub turn"
 	if i%2:
 		var ratio: float = s.ratio(s.drive)*s.gearing(s.couplings[4])
-		return "+%.1f N·m at hub"%(BEACON_TORQUE/ratio)+unlock
+		return "+%.1f N·m at hub"%(BEACON_TORQUE/ratio)
 	var offset := -blanks(i) if s.north[i]==3 else 0.0
 	var gain := 100*(trade(s,offset+blanks(i))/trade(s,offset)-1)
-	return "+%.1f%% brass/turn"%gain+unlock
+	return "+%.1f%% brass/turn"%gain
 
 # Each shipped blank has equal value. Split only the trade premium
 # across the running tables so every brass piece is counted once.

@@ -37,7 +37,7 @@ func check_districts(s):
 			seed.couplings[4] = slot
 			map.update_fork(seed)
 			for i in [1,2]:
-				assert(font.get_string_size(map.fork_reward(game.hud,seed,i),HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<710)
+				assert(font.get_string_size(map.fork_reward(game.hud,i),HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<710)
 			for i in N.NAMES.size():
 				for mode in ["funded","saving","governor"]:
 					var trial = seed.simulation_copy()
@@ -146,6 +146,31 @@ func check_orders(s):
 	times.sort()
 	print("24 beacon orders | ",stops," stalls | peak time error ",worst," | median pair ",times[6]," us")
 
+func check_gate_offers(s):
+	var original: float = s.brass
+	var font := ThemeDB.fallback_font
+	for i in [1,2]:
+		var box: Rect2 = map.site_tag(game,i)
+		var price := N.price(s,i)
+		for shortfall in [0.0,0.1,9999.0,float(price)]:
+			s.brass = price-shortfall
+			var line: String = map.gate_price(game.hud,s,i)
+			assert(line.contains(game.hud.amount(price)))
+			assert(line.ends_with("short")==bool(shortfall))
+			if shortfall==0.1: assert(line.ends_with("1 short"))
+			assert(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<=box.size.x-20)
+		for slot in [0,1,2]:
+			var trial = s.simulation_copy()
+			trial.couplings[4] = slot
+			for fast in [false,true]:
+				trial.drive = fast
+				var gain := N.beacon_gain(trial,i)
+				assert(N.reward(trial,i).begins_with(gain))
+				assert(font.get_string_size("Beacon  •  "+gain,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<=box.size.x-20)
+		for corner in [box.position+Vector2(12,12),box.end-Vector2(12,12)]:
+			assert(map.tag_at(game,corner)==i)
+	s.brass = original
+
 func check_tags(s):
 	var original: Array = s.north.duplicate()
 	var count := 0
@@ -209,12 +234,18 @@ func run():
 	map.frame(game,false)
 	settle()
 	check_tags(s)
+	check_gate_offers(s)
 	check_districts(s)
 	check_orders(s)
 	var start: Vector2 = map.grip_point(game,0)
 	game.hud.mouse = start
 	await capture("fork")
 	if output:
+		var funds: float = s.brass
+		s.brass = 12650
+		map.quote_age = 0
+		await capture("fork-saving")
+		s.brass = funds
 		key(KEY_2)
 		await capture("fork-stall")
 		assert(map.fork_routes[0].stalled_site==1 and map.fork_routes[1].stalled_site==2)

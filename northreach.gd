@@ -602,6 +602,8 @@ func site_at(game, p: Vector2, radius := 3.3) -> int:
 func site_tag(game, i: int) -> Rect2:
 	var p := point(game,i)
 	var center := Vector2(204 if i%2 else 1076,p.y)
+	if i in [1,2] and gate_source(game.state):
+		return Rect2(Vector2(22 if i==1 else 1004,roundf(p.y)-55),Vector2(254,110))
 	if i==0:
 		center = grip_point(game,i)+Vector2.UP*43
 		if game.state.north[i]==2: center.x -= 88
@@ -632,8 +634,28 @@ func draw_tag(h, i: int, color: Color, focus_tag: bool):
 	h.draw_line(edge,mark,color,1.5,true)
 	h.draw_circle(mark,5,h.INK,true,-1,true)
 	h.draw_circle(mark,3,color,true,-1,true)
+	if i in [1,2] and gate_source(h.game.state):
+		draw_gate_offer(h,i,box,color,focus_tag)
+		return
 	h.panel(box.position.x,box.position.y,112,28,h.INK,color if focus_tag else h.EDGE,10)
 	h.label(box.position.x,box.position.y+19,N.NAMES[i],15,color,false,112)
+
+func gate_price(h, s, i: int) -> String:
+	var price := N.price(s,i)
+	if s.brass>=price: return "Link for "+h.amount(price)+" brass"
+	return "Link "+h.amount(price)+"  •  "+h.amount(ceili(price-s.brass))+" short"
+
+func draw_gate_offer(h, i: int, box: Rect2, color: Color, focus: bool):
+	var s = h.game.state
+	var x := box.position.x
+	var y := box.position.y
+	var w := box.size.x
+	h.panel(x,y,w,box.size.y,h.PANEL if focus else h.INK,color if focus else h.EDGE,15)
+	h.label(x,y+25,N.NAMES[i],21,color,true,w)
+	h.label(x,y+47,gate_price(h,s,i),15,h.WHITE,false,w)
+	h.draw_line(Vector2(x+19,y+56),Vector2(x+w-19,y+56),h.EDGE,1)
+	h.label(x,y+77,"Beacon  •  "+N.beacon_gain(s,i),15,color,false,w)
+	h.label(x,y+97,"Unlocks lens weights" if i==1 else "Unlocks tower weights",14,h.FAINT,false,w)
 
 # A projecting terminal cap can overlap the workshop behind it.
 # Give that cap priority, then the workshop, then the cable rails.
@@ -1351,9 +1373,9 @@ func overlay(h):
 		draw_link_choice(h,i,aiming)
 	elif show_fork and not governor_hover and (aiming or hint_age<=0):
 		update_fork(s)
-		h.label(321,724,"Drag from Dawn Gate   •   Both beacons at current gearing",18,h.WHITE,true,710)
-		h.label(321,747,fork_reward(h,s,1),16,h.GOLD,false,710)
-		h.label(321,770,fork_reward(h,s,2),16,h.MINT,false,710)
+		h.label(321,724,"Drag from Dawn Gate   •   Estimate for both beacons",18,h.WHITE,true,710)
+		h.label(321,747,fork_reward(h,1),16,h.GOLD,false,710)
+		h.label(321,770,fork_reward(h,2),16,h.MINT,false,710)
 	elif detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
 		draw_lift_choice(h,i)
 	else:
@@ -1377,9 +1399,9 @@ func update_fork(s):
 	quote_key = key
 	quote_age = 0.25
 
-func fork_reward(h, s, i: int) -> String:
+func fork_reward(h, i: int) -> String:
 	var q = fork_routes[i-1]
-	var line: String = N.NAMES[i]+" first   •   "+N.reward(s,i)
+	var line: String = N.NAMES[i]+" first"
 	if is_finite(q.finish):
 		return line+"   •   ~"+h.duration_text(q.finish)+"   •   "+h.amount(q.balance)+" brass left"
 	if q.stalled_stage<0: return line+"   •   Finish current job first"
