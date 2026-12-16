@@ -23,13 +23,20 @@ func build(map, dock, region):
 		c.drum(dock,UP*tier[0],tier[1],tier[2],tier[3],tier[4],48)
 	if region!=5: drive_well(map,dock,region,paint)
 	if region!=4:
-		var rim := Metal.new(true)
-		# Bury the underside in the painted deck. A flush bottom
-		# shares its depth with the deck at multisampled edges.
-		rim.ring(2.34,2.42,0.0405,0.049,c.EDGE,96)
-		for i in 72:
-			rim.bar(i*TAU/72,2.418,2.54,0.054,0.044,0.056,c.EDGE)
-		rim.attach(dock,c.metal)
+		var rim := Metal.new()
+		# One flush annulus. The brass ticks and enamel share radial
+		# edges instead of running separate bars through the deck.
+		var half_tick := 0.027/2.48
+		for i in 144:
+			var a := TAU*(i/2)/72+(-half_tick if i%2==0 else half_tick)
+			var b := TAU*((i+1)/2)/72+(half_tick if i%2==0 else -half_tick)
+			var p := rim.radial(a,2.54)
+			var q := rim.radial(b,2.54)
+			rim.strip(p.normalized()*2.42,q.normalized()*2.42,2.34,
+				0.0405,0.049,c.EDGE,Metal.OUTER_WALL)
+			rim.strip(p,q,2.42,0.0405,0.049,c.EDGE if i%2==0 else Color(paint),Metal.SHAFT)
+		# Keep the shared tick edges together in both rendering modes.
+		rim.attach(dock,c.metal).set_meta("joint",true)
 	for i in 24:
 		var p = c.ring_point(i*TAU/24,2.09,-0.82)
 		c.drum(dock,p,0.071,0.45,GOLD,-1,6)
