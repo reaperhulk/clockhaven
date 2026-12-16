@@ -36,6 +36,7 @@ var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
 var workshop_saved := 0.0
+var powered_savings := Vector3(-1,-1,-1)
 var workshop_age := INF
 var workshop_key := []
 var workshop_rows: Array[Vector2] = []
@@ -1978,19 +1979,30 @@ func update_workshop_times(s, id: int):
 	var planned: bool = s.workshop_order==id
 	var target: int = s.next_workshop_grip(id) if planned and s.seated[id]>=s.seat_limit(id) else 0
 	var slots: int = s.wind_slots()
-	var key := [id,planned,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
+	var hand: float = s.workshop_hand(id)
+	var key := [id,planned,hand>0,slots,s.queued_winds,s.levels[id],s.drive,s.seated[id],s.accepts_wind(),s.planned_job(),
 		s.brass<target,s.jobs.size(),s.motor_torque(),s.gravity(),s.drag()]
 	if workshop_age>=0.1 or workshop_key!=key or s.reserve>workshop_charge:
 		workshop_clicks = slots
 		workshop_rows = s.workshop_times(id,slots)
 		# Keep the same brass, charge, gearing and competing jobs. Remove
-		# only the travel the player put in before the clutch closes.
+		# only the hand travel. Compare each powered option against
+		# the same action with that much extra shaft travel remaining.
 		workshop_saved = 0.
+		powered_savings = Vector3(-1,-1,-1)
 		if planned and s.seated[id]>0 and is_finite(workshop_rows[0].y):
 			var untouched = s.simulation_copy()
 			untouched.seated[id] = 0.
 			var finish: float = untouched.workshop_elapsed(id).y
 			if is_finite(finish): workshop_saved = maxf(0.,finish-workshop_rows[0].y)
+		elif not planned and hand>0:
+			var motor = s.simulation_copy()
+			motor.jobs[id].left += hand
+			var baseline: Array[Vector2] = motor.workshop_times(id,slots)
+			for j in 3:
+				var finish := workshop_rows[j].y
+				if finish>=0 and is_finite(finish) and is_finite(baseline[j].y):
+					powered_savings[j] = maxf(0.,baseline[j].y-finish)
 		grip_wait = s.funding_seconds(s.drive,float(target)) if s.brass<target else INF
 		workshop_key = key
 		workshop_age = 0
@@ -2111,22 +2123,32 @@ func preview_workshop(s):
 			y += 26
 
 # Hide the comparison when the player pans a target under it.
+func forecast_clear(area: Rect2) -> bool:
+	var margin := area.grow(8)
+	for rect in controls:
+		if rect.intersects(margin): return false
+	for rect in pins.values():
+		if rect.intersects(margin): return false
+	return not game.can_haul() or not margin.grow(26).has_point(game.yoke_point(game.yoke_height()))
+
 func workshop_forecast(s, id: int):
 	if not s.levels[0] or id<0 or id>=4 or game.connected_drag: return
 	var planned: bool = s.workshop_order==id
-	var area := Rect2(23,107,301 if planned else 218,132)
-	var margin := area.grow(8)
-	for rect in controls:
-		if rect.intersects(margin): return
-	for rect in pins.values():
-		if rect.intersects(margin): return
-	if game.can_haul() and margin.grow(26).has_point(game.yoke_point(game.yoke_height())): return
+	var credit: bool = not planned and s.workshop_hand(id)>0
+	var area := Rect2(23,107,301 if planned or credit else 218,132)
+	if not forecast_clear(area):
+		if not credit: return
+		# Keep the original finish column when only the wider table overlaps.
+		credit = false
+		area.size.x = 218
+		if not forecast_clear(area): return
 	workshop_area = area
 	update_workshop_times(s,id)
 	panel(23,107,area.size.x,132,INK,EDGE,16)
 	label(39,134,s.NAMES[id],17,GOLD,true)
 	if planned: label(151,134,"Power in",14,FAINT,false,83)
-	var end := 234 if planned else 151
+	elif credit: label(151,134,"Saved",14,GOLD,false,83)
+	var end := 234 if planned or credit else 151
 	label(end,134,"Finish in",14,FAINT,false,83)
 	draw_line(Vector2(36,144),Vector2(area.end.x-13,144),EDGE,1)
 	var wind := "Wind ×%d" % workshop_clicks if workshop_clicks else "Wind"
@@ -2140,6 +2162,10 @@ func workshop_forecast(s, id: int):
 			label(end,y,"At limit",14,FAINT,false,83)
 			continue
 		if planned: label(151,y,duration_text(row.x) if is_finite(row.x) else "Stall",14,FAINT,false,83)
+		elif credit:
+			var gain := powered_savings[j]
+			var saved := "—" if gain<0 else ("<0.1 s" if gain<.05 else duration_text(gain))
+			label(151,y,saved,14,GOLD,false,83)
 		label(end,y,duration_text(row.y) if is_finite(row.y) else "Stall",15,tint if is_finite(row.y) else CORAL,false,83)
 
 # Commands are saved immediately. Display the click the player sees,
@@ -2357,7 +2383,7 @@ func world():
 			goal = "%s   •   %s   •   Load %.1f N·m" % [job_status(id),rpm_text(rpm),s.lift_torque(id)]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
 		help = assist+"   •   "+tip
-		var hand: float = s.roof_share(id)
+		var hand: float = s.workshop_hand(id)/s.jobs[id].angle if id<4 else 0.
 		var guide: bool = not game.region and not game.inspecting and not game.placing and offer_roof(s,id)
 		if guide and s.can_push_carriage(id):
 			var center: Vector2 = game.carriage_center(id)

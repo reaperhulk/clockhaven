@@ -185,6 +185,8 @@ func run():
 		if s.jobs.has(3): break
 	assert(s.jobs.has(3) and game.can_haul())
 	var funded: float = s.bell_work()
+	var paid_hand: float = s.workshop_hand(3)
+	assert(is_equal_approx(paid_hand,s.bell_angle()*s.FRAME_SEAT))
 	button(p,false)
 	assert(s.bell_work()==funded)
 	for i in 9: await sample(p.lerp(game.yoke_point(game.yoke_height()),smoothstep(0,8,i)))
@@ -199,6 +201,8 @@ func run():
 	button(p,false)
 	assert(s.progress(3)>=s.FRAME_END)
 	assert(game.band_ready() and s.cap_ready())
+	var frame_hand: float = s.workshop_hand(3)
+	assert(frame_hand>paid_hand and frame_hand<=s.bell_work())
 	var angle: float = -PI/6-game.yaw
 	for i in 15: await sample(p.lerp(marker(angle),smoothstep(0,14,i)))
 	button(marker(angle),true)
@@ -214,6 +218,7 @@ func run():
 		if not s.cap_ready(): break
 	button(p,false)
 	assert(not game.band_ready() and s.progress(3)>=s.CAP_END-1e-8)
+	assert(s.workshop_hand(3)>frame_hand and s.workshop_hand(3)<=s.bell_work())
 	for i in 12: await sample(p+Vector2(i*4,0))
 	# Replay with the grip held through payment and a long pause.
 	game.state = paid

@@ -203,6 +203,12 @@ func can_assist(id: int) -> bool:
 func roof_share(id: int) -> float:
 	return jobs[id].get("roof_hand",0.0)/jobs[id].angle if jobs.has(id) else 0.0
 
+# On a first build the feed and bearing travel precedes the hoist.
+# Credit that travel without adding it to the rotating carriage's phase.
+func workshop_hand(id: int) -> float:
+	if id<0 or id>=4 or not jobs.has(id): return 0.
+	return jobs[id].get("fixture_hand",0.)+jobs[id].get("roof_hand",0.)
+
 func push_roof(id: int, target: float) -> float:
 	if not is_finite(target) or not can_assist(id): return 0
 	var job: Dictionary = jobs[id]
@@ -1101,9 +1107,14 @@ func turn_bell_ring(target: float) -> float:
 	if not bell_ring_ready() or not is_finite(target): return 0
 	var lead := minf(target,bell_angle()*(CAP_END if cap_ready() else FRAME_START))-bell_work()
 	if lead<=1e-8: return 0
-	if jobs.has(3): jobs[3].left -= lead
-	else: seated[3] += lead
-	return lead
+	return apply_bell_work(lead)
+
+func apply_bell_work(work: float) -> float:
+	if jobs.has(3):
+		jobs[3].left -= work
+		jobs[3].fixture_hand = jobs[3].get("fixture_hand",0.)+work
+	else: seated[3] += work
+	return work
 
 static func frame_extension(bell: float) -> float:
 	return smoothstep(FRAME_START,FRAME_END,bell)
@@ -1120,9 +1131,7 @@ func raise_yoke(height: float) -> float:
 	var fraction := 0.5-sin(asin(1-2*minf(1,height))/3)
 	var target := minf(yoke_stop(),lerpf(FRAME_START,FRAME_END,fraction))
 	var work := maxf(0,bell_angle()*target-bell_work())
-	if jobs.has(3): jobs[3].left -= work
-	else: seated[3] += work
-	return work
+	return apply_bell_work(work)
 
 func job_name(id: int) -> String:
 	return NAMES[id] if id < 4 else PROJECTS[id-4][projects[id-4]]
@@ -2204,6 +2213,7 @@ func buy(i: int, hand_fitted := false) -> bool:
 		elif not levels[i]: feed_phase[i] = seated[i]-output_angle
 		jobs[i].prefit = hand_fitted or workshop_order==i or seated[i]>0
 		if i in [0,1,2] and levels[i]: jobs[i].roof_hand = seated[i]
+		elif seated[i]>0: jobs[i].fixture_hand = seated[i]
 		if (has_follower(i) or i==0) and seated[i]>seat_limit(i):
 			jobs[i].wall_start = seated[i]/jobs[i].angle
 		jobs[i].left -= seated[i]

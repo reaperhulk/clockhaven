@@ -296,6 +296,20 @@ func shutter_test(id: int):
 	assert(s.jobs.has(id) and not game.turning_band and game.seating==-1)
 	assert(absf(s.progress(id)*s.jobs[id].angle-before)<0.004)
 	assert(s.can_push_carriage(id)==(id==1))
+	assert(s.roof_share(id)==0 and is_equal_approx(s.workshop_hand(id),before))
+	assert(s.save_game()==OK)
+	var copy := State.new()
+	copy.restore(0)
+	assert(is_equal_approx(copy.workshop_hand(id),before))
+	assert(copy.roof_share(id)==0 and is_equal_approx(copy.progress(id),s.progress(id)))
+	copy = s.simulation_copy()
+	copy.jobs[id].erase("fixture_hand")
+	assert(copy.workshop_hand(id)==0 and copy.progress(id)==s.progress(id))
+	if id==1:
+		copy = s.simulation_copy()
+		var extra: float = copy.push_roof(id,copy.jobs[id].angle*.35)
+		assert(extra>0 and is_equal_approx(copy.workshop_hand(id),before+extra))
+		assert(is_equal_approx(copy.roof_share(id)*copy.jobs[id].angle,extra))
 	var base: MeshInstance3D = city.sites[id].get_node("Plinth")
 	assert(not city.finishes[id].originals.has(base))
 	assert(flats.is_equal_approx(base.global_basis))
@@ -305,6 +319,14 @@ func shutter_test(id: int):
 	button(release,false)
 	check_phase(id)
 	await photo("handoff-"+s.NAMES[id])
+	if output:
+		var frame := root.get_texture().get_image()
+		var gold := 0
+		for x in range(437,827):
+			var c := frame.get_pixel(x,770)
+			if c.r>.8 and c.b<.65: gold += 1
+		assert(absf(gold-390*before/s.jobs[id].angle)<=1)
+		assert(game.hud.powered_savings.x>0)
 	game._process(60)
 	assert(s.levels[id]==1 and not city.sites[id].has_node("SocketCollar"))
 
@@ -333,6 +355,25 @@ func check_savings():
 			assert(h.workshop_saved>0 and manual.seated[id]==s.seat_limit(id))
 			var eta: float = h.workshop_rows[0].y
 			var gain: float = h.workshop_saved
+			var paid = manual.simulation_copy()
+			paid.advance(h.workshop_rows[0].x+.01)
+			assert(paid.jobs.has(id))
+			h.update_workshop_times(paid,id)
+			assert(absf(h.powered_savings.x-gain)<.001)
+			for action in 3:
+				var end: float = h.workshop_rows[action].y
+				if end<0: continue
+				var credit: float = h.powered_savings[action]
+				assert(credit>0)
+				for helped in [false,true]:
+					var live = paid.simulation_copy()
+					if not helped: live.jobs[id].left += live.workshop_hand(id)
+					if action==1: live.queued_winds += live.wind_slots()
+					if action==2: live.shift(not live.drive)
+					live.advance(end+(0. if helped else credit)-.01)
+					assert(live.jobs.has(id))
+					live.advance(.02)
+					assert(not live.jobs.has(id))
 			for trial in [manual,s]:
 				trial.advance(eta+(gain if trial==s else 0.)-.01)
 				assert(trial.jobs.has(id))
