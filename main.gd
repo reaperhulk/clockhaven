@@ -2084,6 +2084,15 @@ func cloudspire_pitch(target: Vector3, angle: float) -> float:
 	safe = clear_foreground(anchor,safe,Districts.location(2)+Vector3.UP*5.6,2.65)
 	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
 
+# Ease in and out on motor-only travel. A held grip must not move
+# the camera, even when payment engages the main drive.
+func cradle_clearance() -> float:
+	if state.projects[4]==1 and state.jobs.has(8):
+		return smoothstep(0.82,1.0,state.progress(8))
+	if state.projects[4]==2:
+		return 1.0-smoothstep(0.50,0.63,state.progress(8)) if state.jobs.has(8) else 1.0
+	return 0.0
+
 func meridian_pitch(target: Vector3, angle: float) -> float:
 	if not state.levels[3] or not is_instance_valid(island.ship): return angle
 	var blend := 1.0-smoothstep(4.5,7.0,target.distance_to(region_point(5)))
@@ -2096,7 +2105,8 @@ func meridian_pitch(target: Vector3, angle: float) -> float:
 	# raised bands can cross the blue stripe. Use a fixed envelope
 	# so the view stays still while the player turns the pinion.
 	var across := -cos(yaw-Outer.Dock.DIRECTIONS[4])
-	safe = maxf(safe,lerpf(0.28,0.59,smoothstep(0.70,0.92,across)))
+	if across>0.7:
+		safe = maxf(safe,lerpf(0.28,0.59,smoothstep(0.70,0.92,across)*cradle_clearance()))
 	# Retain vertical control even when the requested pitch is too low.
 	return lerpf(angle,maxf(angle,safe+0.22*(angle-0.28)),blend)
 
@@ -2581,13 +2591,15 @@ func _process(delta):
 		wind_feedback(island.starter_clicks(state)-prior,true)
 	var ticks := state.wind_ticks
 	var watching_dome: bool = region==2 and state.projects[1]==1 and before.has(5) and tour_time<0 and cos(yaw)<0.85
+	var watching_cradle: bool = region==5 and before.has(8) and pitch<0.68 and tour_time<0
+	var prior_clearance := cradle_clearance() if watching_cradle else 0.0
 	var prior_pitch := dome_pitch(focus,pitch) if watching_dome else pitch
 	var payment: bool = state.payment_shift
 	state.advance(motor_time,turning_rim if turning_dial or gate_start>=0 or pulling_paddle else 0,winding,north.assist.consume(self))
 	if payment and not state.drive:
 		shifts += 1
 		play_sound(SHIFT)
-	if watching_dome and prior_pitch!=dome_pitch(focus,pitch):
+	if (watching_dome and prior_pitch!=dome_pitch(focus,pitch)) or (watching_cradle and prior_clearance!=cradle_clearance()):
 		update_camera()
 	wind_feedback(state.wind_ticks-ticks)
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):

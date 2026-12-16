@@ -24,9 +24,11 @@ func build(map, dock, region):
 	if region!=5: drive_well(map,dock,region,paint)
 	if region!=4:
 		var rim := Metal.new(true)
-		rim.ring(2.34,2.42,0.0425,0.045,c.EDGE,96)
+		# Bury the underside in the painted deck. A flush bottom
+		# shares its depth with the deck at multisampled edges.
+		rim.ring(2.34,2.42,0.0405,0.049,c.EDGE,96)
 		for i in 72:
-			rim.bar(i*TAU/72,2.418,2.54,0.054,0.046,0.052,c.EDGE)
+			rim.bar(i*TAU/72,2.418,2.54,0.054,0.044,0.056,c.EDGE)
 		rim.attach(dock,c.metal)
 	for i in 24:
 		var p = c.ring_point(i*TAU/24,2.09,-0.82)

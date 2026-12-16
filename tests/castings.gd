@@ -4,6 +4,7 @@ extends SceneTree
 const Metal = preload("res://metalwork.gd")
 var game
 var counts := {}
+var failed := false
 var output := OS.get_environment("CAPTURE_DIR")
 
 func _initialize():
@@ -35,7 +36,7 @@ func shot(title: String):
 	if not reference or frame.get_data()!=reference.get_data() or count>=counts[title]:
 		frame.save_png(output.path_join("failed-"+title+".png"))
 		printerr("Casting comparison failed in ",title," | primitives ",counts[title]," -> ",count)
-		quit(1)
+		failed = true
 		return
 	print("Castings ",title," | identical pixels | ",counts[title]," -> ",count)
 
@@ -78,7 +79,7 @@ func compare_detail(title: String, normal: Image, triangles: int):
 	if saved<0 or (close and diff.changed>0) or diff.changed>diff.pixel_count*0.005 or diff.strong>diff.pixel_count*0.0005:
 		fine.save_png(output.path_join("fine-"+title+".png"))
 		printerr("Unexpected wheel detail change in ",title)
-		quit(1)
+		failed = true
 
 func gallery():
 	game = preload("res://main.tscn").instantiate()
@@ -180,6 +181,36 @@ func gallery():
 	game.yaw = PI
 	await shot("chapter-back")
 	game.free()
+	# Look over the rising cradle toward the copper input at the
+	# lowest requested elevation, in addition to the finished Sun.
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	game.set_process_input(false)
+	s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,2]
+	game.automatic = false
+	game.region = 5
+	s.brass = 49000
+	game.island.populate(s)
+	assert(s.stage(5,1) and s.turn_rim(5,12)>0)
+	assert(s.turn_dial(1,5)>0 and s.turn_pinion(2,5)>0)
+	game._process(0)
+	game.focus = game.region_point(5)
+	game.yaw = TAU*16/24
+	game.pitch = 0.28
+	game.zoom = 7.0
+	# Isolate the dock as with the chapter ring. Otherwise a second
+	# city's buildings behind the HUD can dominate this comparison.
+	var dock: Node3D = game.island.districts.docks[5]
+	for part in game.island.find_children("*","GeometryInstance3D",true,false):
+		if not dock.is_ancestor_of(part): part.hide()
+	game.hud.hide()
+	await shot("cradle")
+	game.free()
 
 func run():
 	if not output or DisplayServer.get_name()=="headless":
@@ -194,6 +225,9 @@ func run():
 	if not Metal.full_castings:
 		counts = JSON.parse_string(FileAccess.get_file_as_string(path))
 	await gallery()
+	if failed:
+		quit(1)
+		return
 	if Metal.full_castings:
 		var file := FileAccess.open(path,FileAccess.WRITE)
 		file.store_string(JSON.stringify(counts))
