@@ -332,7 +332,67 @@ func check_chapter_routes():
 		assert(not map.on_map(s,district))
 	assert(map.on_map(s,5))
 
+# Play the final Cloudspire delivery and all four Meridian lifts with
+# the map already open. Preserve the player's custom pivot throughout.
+func check_live_map():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,3,0]
+	s.brass = 300000
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.automatic = false
+	game.focus = Vector3(3,1,-2)
+	game.zoom = 18.0
+	game.update_camera()
+	var origin: Transform3D = game.camera.transform
+	var map = game.north
+	map.enter(game)
+	settle()
+	game.update_camera()
+	game._process(0)
+	assert(game.zoom==56.0)
+	for id in [4,5,5,5,5]:
+		assert(s.invest(id,s.projects[id-1],1))
+		game.island.sync_sections(s)
+		# Finishing behind a control sheet must not steal the camera.
+		game.controls_open = id==4
+		var start: float = game.zoom
+		game._process(120)
+		assert(s.jobs.is_empty() and map.browsing)
+		if id==4:
+			assert(not game.flight or not game.flight.is_running())
+			game.controls_open = false
+			game._process(0)
+		var target := 61.0 if s.complete(5) else 69.0
+		if target!=start:
+			assert(game.flight.is_running() and game.zoom==start)
+			var flight: Tween = game.flight
+			flight.custom_step(0.39)
+			game._process(0)
+			assert(game.zoom>minf(start,target) and game.zoom<maxf(start,target))
+			assert(game.flight==flight)
+			settle()
+			game.update_camera()
+			game._process(0)
+		assert(is_equal_approx(game.zoom,target) and not game.flight.is_running())
+		assert(is_equal_approx(game.pitch,0.925 if s.complete(5) else 1.19))
+	map.action(game,"city")
+	settle()
+	game.update_camera()
+	assert(not map.browsing and game.camera.transform.is_equal_approx(origin))
+	assert(is_equal_approx(game.zoom,18.0))
+	game.free()
+	print("Map | live Meridian and Dawn Gate handoffs preserve the working pivot")
+
 func run():
+	check_live_map()
 	for id in range(1,6):
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true

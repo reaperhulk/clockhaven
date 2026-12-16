@@ -416,6 +416,14 @@ func available(s) -> int:
 	return 9 if s.north[9]==3 else 0
 
 var reveal_start := 0.0
+var wide_lens := Vector2.ZERO
+
+# Size and pitch for the current chapter. Look over the tower at Meridian,
+# then leave space for the first link from the sun to Dawn Gate.
+func map_lens(s) -> Vector2:
+	if on_map(s,5): return Vector2(69.0,1.19)
+	if s.complete(5) and not s.north[0]: return Vector2(61.0,0.925)
+	return Vector2(56.0,0.705)
 
 func frame(game, close: bool, cable := false):
 	reveal_start = 0.0
@@ -433,16 +441,11 @@ func frame(game, close: bool, cable := false):
 	game.stop_flight()
 	game.flight = game.create_tween().set_parallel()
 	game.flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	var first_link: bool = game.state.complete(5) and not game.state.north[0]
-	var tilt := 0.925 if first_link else 0.705
+	if not close: wide_lens = map_lens(game.state)
+	var tilt := wide_lens.y
 	if close: tilt = 1.31 if not game.state.north[selected] else 0.85
 	if following: tilt = 1.07
-	var size := 19.0 if close else (61.0 if first_link else 56.0)
-	# Look over the tower at the Meridian pickup while its lifts are open.
-	# Pull back with the steeper lens to keep both edges clear of the HUD.
-	if not close and on_map(game.state,5):
-		tilt = 1.19
-		size = 69.0
+	var size := 19.0 if close else wide_lens.x
 	var yaw := 0.0
 	if close and selected==0 and game.state.north_site==0 and game.state.north[0]==1:
 		# Look across the incoming train so the upstream crown and the
@@ -538,6 +541,12 @@ func tick(game, delta: float):
 		finish_entry(game,0.0,false)
 	dormant.focus_lifts(0,delta)
 	var s = game.state
+	# A lift can finish while the player watches. Wait for any earlier
+	# flight or gesture to finish, keeping the saved return pivot intact.
+	if not detail and wide_lens!=map_lens(s) and not (game.flight and game.flight.is_running()):
+		var dragging := held>=0 or assist.held or selector_down or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		if not dragging and not game.controls_open and not game.display.opened:
+			frame(game,false)
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
 		dormant.set_reveal(1.0)
 	hint_age -= delta
@@ -1248,6 +1257,10 @@ func overlay(h):
 	elif open and live<0 and not level and N.ready(s,i):
 		help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   "+N.reward(s,i)
 	var comparing := false
+	if busy and not detail and on_map(s,5):
+		var info := lift_hint(h,5)
+		goal = info[0]
+		help = info[1]
 	if not open and not detail and not busy:
 		var focus := draw_lifts(h,lift)
 		if s.drive and can_shift_lifts(s) and s.overloaded(): draw_selector(h,selector)
