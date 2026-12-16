@@ -462,8 +462,13 @@ func dial_ratio(region: int) -> float:
 	if region==4: return absf(drum_step(Train.OUTER_DOCK))
 	return ZODIAC_RATIO if region==5 else DOME_RATIO
 
+# The first inlay is on the same shaft before and after funding.
+# Leave the trade cam exactly at the mast pickup.
+func seating_quay() -> bool:
+	return order==4 or (jobs.has(7) and progress(7)<tooling_stop(4)-1e-8)
+
 func quay_drive(region: int) -> bool:
-	return region==4 and (order==4 or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
+	return region==4 and (seating_quay() or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
 
 func dial_remaining(region := 2) -> float:
 	if cradle_stage(region): return 0
@@ -473,7 +478,7 @@ func dial_remaining(region := 2) -> float:
 	if ring_drive(region):
 		return maxf(0,jobs[8].left-jobs[8].angle*(1-RING_STOP))
 	var price := 0 if region==3 and projects[2]!=1 else tooling_price(region)
-	if price or finial_drive(region):
+	if price or finial_drive(region) or (region==4 and seating_quay()):
 		if brass<price: return 0
 		var id := region+3
 		var work := progress(id)

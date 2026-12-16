@@ -145,12 +145,16 @@ func planned_rail(hz: int):
 			if hz==120 and j==15:
 				s.brass = price
 				game._process(dt)
-				assert(not game.turning_dial and s.couplings[3]==slot)
-				break
-			if not game.dial_ready(): break
+				assert(game.turning_dial and not s.couplings[3] and s.jobs.has(7))
+				assert(game.dial_mark().distance_to(p)<0.01)
+			if not game.turning_dial: break
 		if folder and hz==60: assert(checked_stop)
 		button(p,false)
-		if hz!=120:
+		if hz==120:
+			assert(not game.turning_dial and s.couplings[3]==slot)
+			assert(is_equal_approx(s.progress(7),s.tooling_stop(4)))
+			assert(game.dial_ready()==(step==3))
+		else:
 			assert(not game.turning_dial and not game.dial_ready())
 			var stop := 0.35 if step==3 else 0.4
 			assert(is_equal_approx(s.progress(7),stop))
@@ -169,6 +173,41 @@ func planned_rail(hz: int):
 		game._process(100)
 		assert(s.projects[3]==step+1)
 	game.free()
+
+func capture_paid(name: String):
+	var folder := OS.get_environment("QUAY_PLAN")
+	if not folder: return
+	game.hud.timer = 0
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(folder.path_join(name+".png"))==OK)
+
+func paid_rail(hz: int, slot: int):
+	var s = game.state
+	var mast: bool = s.projects[3]==3
+	var stop: float = s.tooling_stop(4)
+	var target: Vector2 = game.dial_mark(s.dial_remaining(4)/6)
+	var p: Vector2 = game.dial_mark()
+	assert(game.dial_ready() and game.hud.target(p)=="rim")
+	if hz==60: await capture_paid("paid%d"%s.projects[3])
+	button(p,true)
+	assert(game.turning_dial and not s.couplings[3])
+	var initial: float = s.shafts[3]
+	for i in 2*hz:
+		game._process(1./hz)
+		assert(target.distance_to(game.dial_mark(s.dial_remaining(4)/6))<.01)
+		p = game.dial_mark(minf(3./hz,s.dial_remaining(4))/6)
+		move(p)
+		if not game.turning_dial: break
+	assert(not game.turning_dial and s.couplings[3]==slot)
+	assert(is_equal_approx(s.progress(7),stop) and game.dial_ready()==mast)
+	assert(is_equal_approx(s.shafts[3]-initial,(stop-.25)*s.jobs[7].angle))
+	if mast:
+		if hz==60: await capture_paid("mast")
+		move(game.dial_mark())
+		assert(not game.turning_dial and s.couplings[3]==slot)
+	button(p,false)
 
 func run():
 	for hz in [30,60,120]:
@@ -228,6 +267,7 @@ func run():
 			button(point(p),false)
 			assert(deployed(game.island.districts.lifts[4][step][0]))
 			assert(is_equal_approx(s.progress(7),0.25) and s.couplings[3]==step%2+1)
+			await paid_rail(hz,step%2+1)
 			if step<3: await quay(hz,step%2+1)
 			game._process(100)
 			assert(s.projects[3]==step+1)

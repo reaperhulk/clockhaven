@@ -359,8 +359,9 @@ func quay_offset() -> float:
 func quay_key() -> int:
 	var final_angle: float = state.shafts[3]+state.dial_remaining(4)
 	var half: float
-	if state.order==4:
-		half = state.hand_stop(4)/state.HAND_LIMIT*(state.tooling_stop(4)-state.HAND_LIMIT)*0.5
+	if state.seating_quay():
+		var angle: float = state.jobs[7].angle if state.jobs.has(7) else state.hand_stop(4)/state.HAND_LIMIT
+		half = angle*(state.tooling_stop(4)-state.HAND_LIMIT)*0.5
 	elif state.projects[3]==3:
 		half = state.jobs[7].angle*(state.RAIL_STOP-state.RAIL_START)*0.5
 	else:
@@ -1022,6 +1023,7 @@ func advance_rim(p: Vector2, delta: float):
 	var priming := turning_pinion and early_pinion()
 	if turning_pinion and not priming: delta *= state.dial_ratio(region)
 	var load := pending_load()
+	var seating_rail := turning_dial and region==4 and state.seating_quay()
 	var moved_by: float
 	if pulling_sail:
 		# A screen-space round trip can leave a subpixel remainder.
@@ -1046,6 +1048,8 @@ func advance_rim(p: Vector2, delta: float):
 		hud.quote_age = INF
 		var ready := sail_ready() if pulling_sail else (dial_ready() if turning_dial else rim_ready())
 		if priming: ready = early_pinion()
+		# A fresh grip is required on the mast above the rail.
+		if seating_rail and not state.seating_quay(): ready = false
 		if not sound_load_change(load) and not ready:
 			play_sound(LATCH)
 		# A held Zodiac drag must never pick up the cage when it

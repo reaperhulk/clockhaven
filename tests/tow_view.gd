@@ -22,13 +22,13 @@ func run():
 	var poses := 0
 	for step in 4:
 		assert(s.invest(4,step))
-		var samples := [0.501,0.62,0.749] if step<3 else [0.351,0.47,0.599,0.637,0.73,0.817]
+		var samples := [0.25,0.32,0.399,0.501,0.62,0.749] if step<3 else [0.25,0.30,0.349,0.351,0.47,0.599,0.637,0.73,0.817]
 		var offsets := [0.0,0.43] if step<3 else [0.0,0.46,1.14,1.61]
 		poses += check_views(s,samples,offsets)
 		if step<3:
 			game._process(100)
 			assert(s.projects[3]==step+1)
-	assert(poses==5040)
+	assert(poses==8640)
 	print("PASS: Cloudspire sight lines ",poses)
 	quit()
 

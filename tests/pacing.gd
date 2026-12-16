@@ -100,6 +100,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if s.can_push_carriage(id) and is_inf(carriage_due): carriage_due = now+1
 			var bearing := s.bearing_ready(id)
 			var follower := s.follower_ready()
+			var opening_rail: bool = id==7 and s.seating_quay() and s.progress(7)<s.HAND_LIMIT-1e-8
+			var before_mast: bool = id==7 and s.projects[3]==3 and s.seating_quay()
 			var copper := s.final_stroke(id) and s.can_seat(id)
 			var ring := s.bell_ring_ready()
 			if not ring: ring_target = 0.0
@@ -287,6 +289,10 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			now += DT
 			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
+			# Allow time to switch from the winch to the rail and from the rail to the mast.
+			if (opening_rail and s.dial_remaining(4)>0.0001) or (before_mast and not s.seating_quay()):
+				reaction = now+1
+				continuing = false
 			# Allow a fresh grip when either the footing or the paid dome opens.
 			if not cradle_before and s.cradle_stage(region): reaction = now+1
 			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):

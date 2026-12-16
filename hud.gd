@@ -2685,8 +2685,10 @@ func world():
 				mark = "teal grip"
 				help = "Turn the teal grip clockwise   •   Motor resumes at 75%"
 				if s.projects[3]==3: help = "Turn the teal rail clockwise to launch the second balloon"
-				if s.order==4:
-					help = "Turn the teal grip clockwise to %d%% while saving" % roundi(s.tooling_stop(4)*100)
+				if s.seating_quay():
+					help = "Turn the teal grip clockwise to %d%%" % roundi(s.tooling_stop(4)*100)
+					if s.order==4: help += " while saving"
+					elif s.projects[3]==3: help += "   •   Then grab the mast"
 			elif game.region==4:
 				drive = "Fleet"
 				action = "Tow the mast"

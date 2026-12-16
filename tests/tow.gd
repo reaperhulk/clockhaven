@@ -107,8 +107,8 @@ func run():
 	assert(not game.dial_ready())
 	for step in 1400:
 		game._process(1.0/24)
-		if game.dial_ready():break
-	assert(game.dial_ready())
+		if game.dial_ready() and not s.quay_drive(4): break
+	assert(game.dial_ready() and not s.quay_drive(4))
 	check_pickup(s)
 	# A flick, extra motion packets and a regrip cannot bypass the
 	# shared shaft limit. Check before any simulation time elapses.
