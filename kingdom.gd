@@ -94,7 +94,21 @@ func workshop_grip_price(id: int) -> int:
 	if id==3 or (id in [1,2] and not levels[id]): return cost(id)/2
 	return 0
 
+# The first Brassworks and Skyport share a sliding bronze cover.
+# The lock ring is below the lid, so closing it needs a fresh grip.
+func shutter_stage(id: int) -> bool:
+	return id in [1,2] and not levels[id] and seated[id]>=WORK[id][0]*work_factor()*BEARING_STOP-1e-8
+
+func shutter_ready(id: int) -> bool:
+	return workshop_order==id and shutter_stage(id) and next_workshop_grip(id)>0 and brass>=next_workshop_grip(id)
+
+func close_shutter(id: int, radians: float) -> float:
+	if not shutter_ready(id) or not is_finite(radians) or radians<=0: return 0.0
+	return _advance_socket(id,radians,CARRIAGE_START)
+
 func next_workshop_grip(id: int) -> int:
+	if shutter_stage(id):
+		return ceili(cost(id)*0.75) if seated[id]<WORK[id][0]*work_factor()*CARRIAGE_START-1e-8 else 0
 	if final_stroke(id):
 		return ceili(cost(id)*0.76) if seated[id]<copper_stop(id) else 0
 	if id==3 and bell_fraction()>=FRAME_START-1e-8:
@@ -2303,6 +2317,8 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	for i in seated.size():
 		if seated[i]>0 and absf(seated[i]-seat_limit(i))<1e-9:
 			seated[i] = seat_limit(i)
+		elif shutter_stage(i) and not next_workshop_grip(i):
+			seated[i] = WORK[i][0]*work_factor()*CARRIAGE_START
 	# Autosaves can happen mid-drag. Loading counts as releasing the rim
 	# before applying any offline production.
 	for region in range(1,6): release_rim(region)

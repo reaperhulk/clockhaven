@@ -99,6 +99,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				timing.concurrent += DT
 			if s.can_push_carriage(id) and is_inf(carriage_due): carriage_due = now+1
 			var bearing := s.bearing_ready(id)
+			var shutter := s.shutter_ready(id)
 			var follower := s.follower_ready()
 			var opening_rail: bool = id==7 and s.seating_quay() and s.progress(7)<s.HAND_LIMIT-1e-8
 			var before_mast: bool = id==7 and s.projects[3]==3 and s.seating_quay()
@@ -170,6 +171,11 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				elif follower and now>=reaction:
 					if first_tool<0: first_tool = now-placed
 					hand += s.turn_follower(DT*2)
+					active = true
+					continuing = true
+				elif shutter and now>=reaction:
+					if second_tool<0: second_tool = now-placed
+					hand += s.close_shutter(id,DT*2)
 					active = true
 					continuing = true
 				elif bearing and now>=reaction:
@@ -303,6 +309,9 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):
 				reaction = now+1
 			if not copper and s.final_stroke(id) and s.can_seat(id): reaction = now+1
+			if not shutter and s.shutter_ready(id):
+				reaction = now+1
+				continuing = false
 			if (not follower and s.follower_ready()) or (not bearing and s.bearing_ready(id)) or (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)+s.pinion_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		if branch:

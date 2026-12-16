@@ -39,7 +39,7 @@ with (folder / "pacing.csv").open() as stream:
             assert 0 <= tool < wait and travel > 0
         second = float(second)
         if second != -1:
-            assert job in {"Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Lift towers", "Tidal wheel", "Power coupling", "Celestial rings", "Eternal sun"}
+            assert job in {"Brassworks 1", "Skyport 1", "Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Lift towers", "Tidal wheel", "Power coupling", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < second < wait
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -96,15 +96,11 @@ for key, stages in runs.items():
 assert all(stages[-1][0] == "Eternal sun" for stages in runs.values())
 
 
-# The optional level-two motor carries more drag per unit of torque.
-# Keep the original limits on all other routes.
 def check_gaps(job, limit):
-    slow = {"Skyport 1": 10.5}
     for key, stages in runs.items():
         if "|Hand only|" in key:
-            cap = slow.get(job, limit) if key.startswith("Second press|") else limit
             gap = next(max(row[6], row[17]) for row in stages if row[0] == job)
-            assert gap <= cap, (key, job, gap, cap)
+            assert gap <= limit, (key, job, gap, limit)
 
 
 for name, cap in (("Brassworks 5", 11), ("Skyport 5", 9)):
@@ -219,7 +215,10 @@ for job in ("Brassworks 1", "Skyport 1"):
     first = [row for key, stages in runs.items() if "|Hand only|" in key
              for row in stages if row[0] == job]
     assert len(first) == 54
-    check_gaps(job, 10)
+    check_gaps(job, 6 if job == "Brassworks 1" else 8)
+    shutters = sum(row[13] >= 0 for row in first)
+    assert shutters >= 40, (job, shutters)
+    print(f"{job} | shutter grip used in {shutters} of {len(first)} runs")
     assert any(row[8] > 0 for row in first)
 
 # Revisit the mill after the spires with precisely the same opening.

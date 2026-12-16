@@ -229,6 +229,85 @@ func lock_test(id: int):
 	assert(s.levels[id]==1 and not ring.visible)
 
 
+func shutter_point(id: int, step := 0.0) -> Vector2:
+	var city = game.island
+	var dial: Node3D = city.sites[id].get_node("SocketCollar").get_child(1)
+	return game.screen_point(dial.to_global(Vector3(0,0.025,city.SHUTTER_RADIUS).rotated(Vector3.UP,-step)))
+
+func shutter_test(id: int):
+	var s = game.state
+	var city = game.island
+	s.brass = s.cost(id)*0.75-0.01
+	assert(s.turn_bearing(id,10)>0)
+	city.sample_builds(s)
+	city.drive_feeds(s)
+	game._process(0)
+	assert(not game.band_ready() and s.close_shutter(id,1)==0)
+	await photo("waiting-"+s.NAMES[id])
+	s.brass = s.next_workshop_grip(id)
+	game._process(0)
+	assert(game.band_ready() and game.band_site()==id)
+	assert(s.close_shutter(id,-1)==0 and s.close_shutter(id,INF)==0)
+	var lid: MeshInstance3D = city.sites[id].get_node("SocketCollar").get_child(0)
+	await photo("shutter-"+s.NAMES[id])
+	var start: float = s.seated[id]
+	assert(game.hud.target(shutter_point(id))=="band")
+	button(shutter_point(id),true)
+	assert(game.shutter_grip and game.turning_band)
+	for i in 4:
+		game._process(1.0/60)
+		var p := shutter_point(id,0.05)
+		move(p)
+		assert(shutter_point(id).distance_to(p)<0.01)
+		assert(absf(s.seated[id]-start-0.05*(i+1))<0.0001)
+		check_phase(id)
+	var held: float = s.seated[id]
+	move(shutter_point(id,-0.1))
+	move(shutter_point(id))
+	assert(is_equal_approx(s.seated[id],held))
+	assert(lid.visible and lid.get_blend_shape_value(0)>0.1 and lid.get_blend_shape_value(0)<0.9)
+	await photo("closing-"+s.NAMES[id])
+	button(shutter_point(id),false)
+	game.uncouple()
+	assert(not game.band_ready() and s.seated[id]==held)
+	assert(s.plan_workshop(id))
+	game._process(0)
+	button(shutter_point(id),true)
+	assert(game.turning_band and game.shutter_grip)
+	if id==1:
+		for i in 6:
+			game._process(1.0/60)
+			move(shutter_point(id,0.05))
+			if not game.band_ready(): break
+		assert(not game.band_ready() and not s.next_workshop_grip(id))
+		assert(is_equal_approx(s.seated[id],s.WORK[id][0]*s.CARRIAGE_START))
+		assert(lid.visible and lid.get_blend_shape_value(0)==0)
+		await photo("closed-"+s.NAMES[id])
+	assert(s.save_game()==OK)
+	var loaded := State.new()
+	loaded.restore(0)
+	assert(is_equal_approx(loaded.seated[id],s.seated[id]))
+	assert(loaded.shutter_ready(id)==s.shutter_ready(id))
+	var before: float = s.seated[id]
+	var flats: Basis = city.sites[id].get_node("SocketCollar").global_basis
+	var release := shutter_point(id)
+	s.brass = s.cost(id)-0.00001
+	game._process(0.001)
+	assert(s.jobs.has(id) and not game.turning_band and game.seating==-1)
+	assert(absf(s.progress(id)*s.jobs[id].angle-before)<0.004)
+	assert(s.can_push_carriage(id)==(id==1))
+	var base: MeshInstance3D = city.sites[id].get_node("Plinth")
+	assert(not city.finishes[id].originals.has(base))
+	assert(flats.is_equal_approx(base.global_basis))
+	if id==2:
+		var dial: Node3D = city.sites[id].get_node("SocketCollar").get_child(1)
+		assert(dial.global_basis.is_equal_approx(city.mounts[id][3].global_basis))
+	button(release,false)
+	check_phase(id)
+	await photo("handoff-"+s.NAMES[id])
+	game._process(60)
+	assert(s.levels[id]==1 and not city.sites[id].has_node("SocketCollar"))
+
 func run():
 	plans()
 	game = preload("res://main.tscn").instantiate()
@@ -267,7 +346,8 @@ func run():
 	game.yaw = -0.35
 	game.update_camera()
 	await fit_workshop(2)
-	for id in [1,2]:
+	for attempt in 4:
+		var id := 1+attempt%2
 		s.levels = [2,0,0,0] if id==1 else [3,2,0,0]
 		s.projects = [0,0,0,0,0] if id==1 else [3,0,0,0,0]
 		s.brass = 0
@@ -279,6 +359,7 @@ func run():
 		game.update_camera()
 		assert(s.plan_workshop(id))
 		s.seat(id,s.seat_limit(id))
-		await lock_test(id)
+		if attempt<2: await lock_test(id)
+		else: await shutter_test(id)
 	print("PASS: workshop plans, both hand-fitted shafts and locking rings, cancellation and automatic purchase")
 	quit()

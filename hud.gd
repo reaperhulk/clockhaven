@@ -1945,6 +1945,7 @@ func workshop_wait(s, id: int, draw_guide := false) -> String:
 	var waiting: bool = s.brass<target
 	var part := ("Gold wheel" if s.has_follower(id) else "Outer ring") if waiting else "Power"
 	if waiting and s.final_stroke(id): part = "Copper wheel"
+	if waiting and s.shutter_stage(id): part = "Shutter"
 	if waiting and id==3 and target==s.yoke_price(): part = "Blue handle"
 	var eta: float = grip_wait if waiting else workshop_rows[0].x
 	var next := part+" in "+duration_text(maxf(0.1,eta)) if is_finite(eta) else "Drive stalled"
@@ -2347,6 +2348,7 @@ func world():
 		elif s.has_bearing(id):
 			if id==0 and s.bearing_ready(id): help = "Turn the outer ring clockwise to lock the wheel at 22%"
 			elif s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
+			elif s.shutter_ready(id): help = "Turn the outside rim clockwise to close the shutter"
 			else: help = workshop_wait(s,id,true)
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 		elif s.seated[id]>0:
@@ -2354,7 +2356,7 @@ func world():
 			help = workshop_wait(s,id,true)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-		if id==3 or s.final_pair(id):
+		if id==3 or s.final_pair(id) or s.shutter_stage(id):
 			var target: int = s.next_workshop_grip(id)
 			if target: draw_rect(Rect2(435+390.0*target/s.cost(id),766,4,9),MINT)
 		elif (s.has_follower(id) and hand_percent(id)<32) or (s.has_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
@@ -3303,7 +3305,8 @@ func _draw():
 					draw_circle(grip,10,MINT,false,2,true)
 					if id==3: clockwise_arrow(center,game.band_radius(),angle,0,true)
 					else:
-						var stop: float = angle+s.seat_limit(id)*s.BEARING_STOP/s.SEAT_LIMIT-s.seated[id]
+						var limit: float = s.CARRIAGE_START if game.gripping_shutter(id) else s.BEARING_STOP
+						var stop: float = angle+s.seat_limit(id)*limit/s.SEAT_LIMIT-s.seated[id]
 						var arc := PackedVector2Array()
 						for j in 17:
 							var a := lerpf(angle,stop,j/16.0)

@@ -164,6 +164,8 @@ const SEATED = Transmission.SEAT_LIMIT
 const RECESSED = Transmission.BEARING_STOP
 const LOCK_RADIUS := 0.86
 const LOCK_FACE := 0.168
+const SHUTTER_RADIUS := 1.29
+const SHUTTER_FACE := PLINTH_HEIGHT+0.025
 const COVERED := Transmission.CARRIAGE_START
 const LID_BOTTOM := 0.18
 const SEATED_Y := 0.28
@@ -481,9 +483,9 @@ func make_bearing(i: int, center: Vector3):
 	journal.basis = Basis.looking_at(aim,UP,true)*Basis(Vector3.RIGHT,PI/2)
 	mounts[i] = [bed,insert,journal,lock]
 
-func sample_collar(id: int, t: float):
+func sample_collar(id: int, t: float, staged: bool, angle: float):
 	var collar := sites[id].get_node_or_null("SocketCollar") as MeshInstance3D
-	if t>SEATED and t<COVERED:
+	if t>SEATED and (t<COVERED or staged):
 		if not collar:
 			var rim := Metalwork.new(true)
 			rim.ring(WELL_RADIUS,1.43,PLINTH_HEIGHT/2,PLINTH_HEIGHT,Color(BRONZE),12)
@@ -492,8 +494,19 @@ func sample_collar(id: int, t: float):
 			var shutter := Metalwork.new()
 			shutter.ring(0.001,WELL_RADIUS,(LID_BOTTOM+PLINTH_HEIGHT)/2,PLINTH_HEIGHT-LID_BOTTOM,Color(BRONZE),12)
 			shutter.attach_folded(collar,metal,collar,WELL_RADIUS)
+			# The lock sinks under the lid. Its outer index is keyed to
+			# the same shaft and withdraws flush with the plinth.
+			var indices := Metalwork.new(true)
+			for j in 24:
+				indices.bar(j*TAU/24,1.21,1.36,0.15 if j==0 else 0.038,0.0125,0.025,Color("54ebed") if j==0 else BRASS)
+			var dial := indices.attach(collar,metal)
+			dial.position.y = PLINTH_HEIGHT
 		collar.scale.y = maxf(0.001,smoothstep(SEATED,RECESSED,t))
 		var lid := collar.get_child(0) as MeshInstance3D
+		var dial := collar.get_child(1) as MeshInstance3D
+		dial.visible = t<COVERED
+		dial.rotation.y = angle-sites[id].rotation.y
+		dial.scale.y = maxf(0.001,1.0-smoothstep(0.245,COVERED,t))
 		lid.visible = t>RECESSED
 		if lid.visible: lid.set_blend_shape_value(0,1.0-smoothstep(RECESSED,COVERED,t))
 	elif collar:
@@ -506,11 +519,13 @@ func update_bearings(state):
 		var active: bool = state.jobs.has(i) and not state.levels[i]
 		var t: float = state.progress(i) if active else state.seated[i]/state.seat_limit(i)*state.SEAT_LIMIT
 		var lock: Node3D = mounts[i][3]
-		sample_collar(i,t if not state.levels[i] else 0.0)
 		bed.visible = not state.levels[i] and (state.available(i) or active) and t<COVERED
 		lock.visible = bed.visible
 		lock.rotation.y = -maxf(0.0,t-state.SEAT_LIMIT)*state.seat_limit(i)/state.SEAT_LIMIT
-		mounts[i][2].visible = bed.visible or active or state.levels[i]>0
+		sample_collar(i,t if not state.levels[i] else 0.0,not active,lock.rotation.y)
+		mounts[i][2].visible = bed.visible or active or state.levels[i]>0 or state.seated[i]>0
+		if not state.levels[i]:
+			insert.rotation.y = -(t*state.jobs[i].angle if active else state.seated[i])
 		if not bed.visible: continue
 		# Telescope the bearing into the well. Keep the working face
 		# above the contour plate while the cover closes overhead.
@@ -520,7 +535,6 @@ func update_bearings(state):
 		insert.visible = active or staged
 		var prefit: bool = staged or (active and state.jobs[i].get("prefit",false))
 		insert.position.y = SEATED_Y if prefit else SEATED_Y+0.42*(1.0-smoothstep(0.0,0.055,t))
-		insert.rotation.y = -(t*state.jobs[i].angle if active else state.seated[i])
 
 func drive_feeds(state):
 	for feed in feeds:
@@ -1933,13 +1947,14 @@ func workshop(i, level, pos):
 	# The Bell is carried by the moving clock housing. This site
 	# remains the carriage datum on the central plate.
 	if i == 3: return
+	# Keep the staged shutter and the paid foundation on identical flats.
+	root.rotation.y = MILL_YAW if i == 0 else -0.34
 	if not level: return
 	var plinth := drum(root,UP*PLINTH_HEIGHT/2,1.43,PLINTH_HEIGHT,BRONZE,-1,12)
 	if i in [1,2]: plinth.name = "Plinth"
 	drum(root,UP*0.24,1.34,0.12,GOLD if level else "936947",-1,12)
 	if i == 0:
 		root.scale = Vector3.ONE * minf(1.0,0.61+0.13*level)
-	root.rotation.y = MILL_YAW if i == 0 else -0.34
 	var h = 1.18 + level*0.16
 	root.set_meta("span",h)
 	box(root,UP*(0.3+h/2),Vector3(1.85,h,1.63),"5a4540").set_meta("rise",h)
@@ -2350,6 +2365,8 @@ func start_finish(i: int, t: float):
 		if i==2:
 			roots.append(citadel)
 			skip = [upper,roof,bell_ring,bell_insert]
+		# The closed shutter already has its bronze finish before funding.
+		skip.append(sites[i].get_node("Plinth"))
 	for feed in feeds:
 		if i==0 and feed[2]!=0: skip.append(feed[0])
 		elif i!=0 and feed[2]==i: roots.append(feed[0])

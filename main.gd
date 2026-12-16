@@ -289,6 +289,7 @@ var seating := -1
 var turning_band := false
 var band_target := 0.0
 var cap_grip := false
+var shutter_grip := false
 var pushing_roof := false
 var roof_target := 0.0
 var roof_budget := 0.0
@@ -1088,7 +1089,11 @@ func socket_face(id: int) -> Vector3:
 func band_site() -> int:
 	if turning_band: return seating
 	if state.follower_ready(): return state.workshop_order
-	return state.workshop_order if state.bearing_ready(state.workshop_order) else 3
+	var id: int = state.workshop_order
+	return id if state.bearing_ready(id) or state.shutter_ready(id) else 3
+
+func gripping_shutter(id: int) -> bool:
+	return shutter_grip if turning_band else state.shutter_ready(id)
 
 func follower_wheel() -> MeshInstance3D:
 	if band_site()==2: return island.jack_nut
@@ -1103,6 +1108,7 @@ func band_center() -> Vector2:
 	if state.has_follower(id):
 		var radius := follower_radius(id)
 		return screen_point(follower_wheel().global_position+Vector3.UP*radius*0.21*1.13)
+	if gripping_shutter(id): return screen_point(state.PLOTS[id]+Vector3.UP*island.SHUTTER_FACE)
 	if id!=3: return screen_point(state.PLOTS[id]+Vector3.UP*island.LOCK_FACE)
 	return screen_point(island.bell_ring.global_position+Vector3.UP*island.BELL_RING_FACE)
 
@@ -1112,6 +1118,7 @@ func band_radius() -> float:
 	if state.has_follower(id):
 		var radius := sky_grip().x if id==2 else 0.91
 		return maxf(36,radius*800/zoom)
+	if gripping_shutter(id): return island.SHUTTER_RADIUS*800/zoom
 	if id!=3: return island.LOCK_RADIUS*800/zoom
 	return island.BELL_RING_RADIUS*800/zoom
 
@@ -1139,7 +1146,8 @@ func band_ready() -> bool:
 	if region or ledger or inspecting or placing or (flight and flight.is_running()): return false
 	var id := band_site()
 	if state.has_follower(id): return state.follower_ready()
-	return state.bell_ring_ready() if id==3 else state.bearing_ready(id)
+	if id==3: return state.bell_ring_ready()
+	return state.shutter_ready(id) if gripping_shutter(id) else state.bearing_ready(id)
 
 # The mint handle rotates with the wheel. Its visible stem must accept
 # the same drag as either endpoint, even when zoomed in.
@@ -1367,12 +1375,13 @@ func seat_motion(p: Vector2):
 				if not state.follower_ready(): play_sound(LATCH)
 			return
 		if seating!=3:
-			if state.turn_bearing(seating,step)>0:
+			var advanced: float = state.close_shutter(seating,step) if shutter_grip else state.turn_bearing(seating,step)
+			if advanced>0:
 				if seating==0: island.drive_mill(state)
 				island.update_bearings(state)
 				island.drive_feeds(state)
 				hud.timer = 0
-				if not state.bearing_ready(seating): play_sound(LATCH)
+				if not band_ready(): play_sound(LATCH)
 			return
 		# A held base stroke cannot wind the roof during the yoke lift.
 		if cap_grip!=state.cap_ready(): return
@@ -3301,6 +3310,7 @@ func _input(event):
 						return
 					if hit is String and hit=="band":
 						seating = band_site()
+						shutter_grip = state.shutter_ready(seating)
 						turning_band = true
 						if seating==3:
 							cap_grip = state.cap_ready()
