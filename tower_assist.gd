@@ -11,6 +11,7 @@ var sweep := 0.0
 const WINDOW := 1.0/30
 var samples: Array[Vector2] = []
 var quiet := 0.0
+var tracking := false
 var shaft := 0.0
 
 func available(game) -> bool:
@@ -86,6 +87,7 @@ func local(game,p: Vector2) -> Vector2:
 func reset_samples():
 	samples.clear()
 	quiet = 0.0
+	tracking = false
 
 func release():
 	held = false
@@ -157,9 +159,13 @@ func consume(game, delta: float) -> float:
 	if arc>0:
 		# Allow one 60 Hz packet for pixel rounding on faster displays.
 		var span := clampf(quiet+delta,1./60,WINDOW)
-		if quiet<WINDOW and arc<=cap*span and delta<WINDOW:
-			samples.append(Vector2(WINDOW,arc/WINDOW))
+		# Fast continuous strokes can exceed the speed limit on every
+		# packet. Clip each to one window of travel and still interpolate
+		# it. Treat only an isolated overspeed packet as a one-tick flick.
+		if quiet<WINDOW and (tracking or arc<=cap*span) and delta<WINDOW:
+			samples.append(Vector2(WINDOW,minf(cap,arc/WINDOW)))
 			arc = 0
+		tracking = true
 		quiet = 0
 	else:
 		quiet += delta
@@ -199,9 +205,15 @@ func guide(h):
 		h.draw_circle(p,r*0.19,h.INK,false,5,true)
 		h.draw_circle(p,r*0.19,tint,false,2,true)
 		return
+	draw_turn(h,p,r,sense(game)>0,lens(game) or axle==TABLE)
+	# Show both ways to drive the tower until the player aims at one.
+	if axle<0 and table_ready(game):
+		var i: int = game.north.selected
+		draw_turn(h,pin_center(game,TABLE),N.table_radius(i)*800/game.zoom,N.direction_at(i)>0,true)
+
+func draw_turn(h,p: Vector2,r: float,forward: bool,front: bool):
+	var game = h.game
 	var path := PackedVector2Array()
-	var forward := sense(game)>0
-	var front := lens(game) or axle==TABLE
 	var reach := r if front else r*.78
 	for j in 25:
 		var t := (j if forward else 24-j)/24.0

@@ -57,6 +57,37 @@ func check_framing(i: int):
 			assert(safe.has_point(game.screen_point(tip)),str([i,game.screen_point(tip)]))
 	check_workshop(i)
 
+# Replay rounded coordinates at the Forge speed limit and above it.
+# An overspeed first packet is a flick. A second confirms a steady turn.
+func fast_rim(origin: Vector2, scale: Vector2):
+	var saved = game.state
+	for rate in [2.,3.]:
+		var reference := 0.
+		for hz in [30,60,120,144,240]:
+			for mouse in [30,60]:
+				if mouse>hz: continue
+				game.state = saved.simulation_copy()
+				var s = game.state
+				var energy := 0.
+				var p := (origin+Vector2.from_angle(.46)*scale).round()
+				click(p,true,false)
+				assert(map.assist.held and map.assist.axle==map.assist.TABLE)
+				for j in 2*hz:
+					var packet: int = (j+1)*mouse/hz
+					if packet!=j*mouse/hz:
+						p = (origin+Vector2.from_angle(.46+packet*rate/mouse)*scale).round()
+						move_to(p)
+					game._process(1./hz)
+					energy += s.hand_work
+					if packet>=2: assert(s.hand_work>0)
+					assert(s.hand_work<=s.HAND_TORQUE*2*s.HAND_HUB_SPEED/hz+.00001)
+				click(p,false,false)
+				if not reference: reference = energy
+				print("Forge %.1f rad/s at %d Hz with %d Hz input | %.3f J"%[rate,hz,mouse,energy])
+				assert(reference>0 and absf(energy/reference-1)<.035)
+	game.state = saved
+	game._process(0)
+
 func table_stroke(i: int):
 	var s = game.state
 	var assist = map.assist
@@ -72,6 +103,9 @@ func table_stroke(i: int):
 	assert(assist.pin_at(game,p)!=assist.TABLE)
 	s.north_left = left
 	assert(assist.pin_at(game,p)==assist.TABLE and assist.pin_at(game,origin)!=assist.TABLE)
+	if i==1: fast_rim(origin,scale)
+	move_to(Vector2(20,20))
+	if i in [1,2,9]: await capture("grips-"+N.NAMES[i])
 	move_to(p)
 	await capture("rim-"+N.NAMES[i])
 	click(p,true,false)
