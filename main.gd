@@ -1551,7 +1551,7 @@ func carry_starter(p: Vector2):
 	# the actual grab to the socket edge. Leave most of it for sliding.
 	var room := start.distance_to(center)-maxf(axes.x,axes.y)
 	var scale := clampf(room/(radius*2.8),0.01,1.0)
-	var edge := 0.32*scale
+	var edge := 0.28*scale
 	var distance := p.distance_to(center)/radius
 	var left := distance*(1.0-1.0/gap)
 	var lift := smoothstep(0,0.67*scale,minf(travel,left))
@@ -1559,8 +1559,10 @@ func carry_starter(p: Vector2):
 	var approach := maxf(0,left-edge)
 	var from := screen_point(origin)+(p-start)*(away/travel)
 	var to := center+(p-center)*(approach/distance)
-	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.35))
-	var follow := smoothstep(0,1.8,minf(away,approach))
+	# Delay the pull toward the socket. Compensate for the lift sooner
+	# on short throws, but limit parallax over the raised shaft.
+	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.55))
+	var follow := minf(1.0,minf(away,approach)/clampf(room/(radius*2.3),1.10,1.36))
 	var ray := camera.project_ray_origin(projected)
 	var direction := camera.project_ray_normal(projected)
 	# The upper shaft ends at 0.865. At full travel the gear underside
