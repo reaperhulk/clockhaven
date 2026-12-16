@@ -1607,7 +1607,7 @@ func carry_starter(p: Vector2):
 
 func update_drag(p: Vector2):
 	pointer = p
-	if connected_drag and not region and start.distance_to(p)>=9: moved = true
+	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
 		var site := mount_at(p)
 		if state.starting():
@@ -2293,7 +2293,7 @@ func preview_clutch(delta: float):
 		if reach>pull:
 			slot = j+1
 			pull = reach
-	if slot: line.approach(slot,pull)
+	line.approach(slot,pull)
 
 # A pair can still be picked up when the bridge hub is under a HUD bar.
 # Nudge only after a deliberate pull toward that edge. Keep the grip
@@ -3162,7 +3162,7 @@ func _input(event):
 					var docked := hub_drop(event.position)
 					var detach: bool = releasing and docked
 					var spare := spare_pair
-					var tap: bool = event.position.distance_to(start) < 8
+					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
 					if detach and not tap: uncouple()
 					elif tap and spare and spare==port_at(event.position) and state.can_set_cam(region): set_cam()

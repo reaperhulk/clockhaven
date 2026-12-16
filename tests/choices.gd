@@ -108,6 +108,39 @@ func check_boost(by_hand: bool):
 	assert(s.complete(1))
 	game.free()
 
+# Returning to the pickup after a real pull is not a tap on the cam.
+# A released fork must reopen both faces without driving the spare pair.
+func check_cancel_shift():
+	var s = game.state
+	var line = game.island.districts.lines[1]
+	var spare: Vector2 = game.screen_point(line.ports[1])
+	var hub: Vector2 = game.screen_point(line.origin)
+	var angle: float = line.wheels[1][0].rotation.y
+	var driven: float = line.wheels[1][1].rotation.y
+	var before: float = line.wheels[0][0].rotation.y
+	for fps in [30,60,144]:
+		button(spare,true)
+		move(hub)
+		game._process(0.0)
+		assert(game.hub_drop(hub))
+		move(spare)
+		button(spare,false)
+		assert(not s.cam_slot(1) and not game.connected_drag)
+		var gap := 0.035
+		var rear := 0.018
+		for tick in ceili(fps*line.RETRACT_SECONDS):
+			game._process(1.0/fps)
+			var current: float = -line.shafts[1].position.z
+			var back: float = line.drums[1].global_position.distance_to(line.plates[1].global_position)
+			assert(current>gap and current-gap<=1.51*(line.GAP-0.035)/(fps*line.RETRACT_SECONDS))
+			assert(back>rear and back<=line.RETURN_GAP+0.00001)
+			assert(s.couplings[0]==1 and not s.cam_slot(1))
+			assert(line.wheels[1][0].rotation.y==angle and line.wheels[1][1].rotation.y==driven)
+			gap = current
+			rear = back
+		assert(is_equal_approx(gap,line.GAP) and is_equal_approx(rear,line.RETURN_GAP))
+	assert(before!=line.wheels[0][0].rotation.y)
+
 # Reach the load change, follow the cue using a real spare-pair drag,
 # and verify that the quoted finishing instant survives the handoff.
 func check_shift_cue(scheduled := false):
@@ -128,6 +161,7 @@ func check_shift_cue(scheduled := false):
 	assert(s.invest(1,2,1))
 	game.island.sync_sections(s)
 	game._process(1)
+	check_cancel_shift()
 	var hud = game.hud
 	hud.lift_times(s,1)
 	var cue: String = hud.shift_cue(s,1)

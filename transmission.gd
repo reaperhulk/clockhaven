@@ -18,7 +18,11 @@ const FACE := 0.39
 var tie: Node3D
 var arms: Array[Node3D] = []
 var feet: Array[Vector3] = []
+const RETRACT_SECONDS := 0.15
 var preview := Vector2.ZERO
+var hand_on_fork := false
+var last_pull := Vector2.ZERO
+var pull_time := 0.0
 var shafts: Array[Node3D] = []
 var sleeves: Array[Node3D] = []
 var wheels := []
@@ -365,9 +369,20 @@ func extend(angle: float):
 # The hand can take up the play in an open clutch. Only a committed
 # coupling may bring the faces together or drive the output wheel.
 func approach(slot: int, fraction: float):
-	preview[slot-1] = clampf(fraction,0,1)
+	hand_on_fork = true
+	if slot: preview[slot-1] = clampf(fraction,0,1)
 
-func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling := false):
+func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling: bool, now: float):
+	# The hand owns the slide during a drag. Afterwards the spring
+	# returns only the open faces. A coupled face always seats immediately.
+	if hand_on_fork:
+		last_pull = preview
+		pull_time = now
+		hand_on_fork = false
+	elif last_pull!=Vector2.ZERO:
+		if now-pull_time>=RETRACT_SECONDS: last_pull = Vector2.ZERO
+		else: preview = last_pull*(1.0-smoothstep(0,RETRACT_SECONDS,now-pull_time))
+	if input: last_pull[input-1] = 0.0
 	for j in 2:
 		var theta: float = turns[j]*State.gearing(j+1)
 		wheels[j][0].rotation.y = fmod(turns[j],TAU)
