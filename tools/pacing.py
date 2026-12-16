@@ -20,7 +20,7 @@ tracked = quay + (
     "Power coupling", "Viaduct", "Zodiac dial", "Celestial rings", "Eternal sun",
 )
 early_tools = set(tracked) | {
-    "Gearmill 2", "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
+    "Gearmill 2", "Gearmill 3", "Gearmill 4", "Gearmill 5", "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
     "Skyport 1", "Skyport 2", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
 }
 runs = {}
@@ -135,6 +135,13 @@ for level, limit in enumerate((6.5, 8, 10, 9), start=2):
         assert len(paid) == 2 and paid[1][0] - paid[0][1] >= 1, (name, paid)
         assert max(row[6], row[17]) <= limit, (name, row[6], row[17])
 check_gaps("Gearmill 2", 6)
+# Building before the first press is the route with time to use the
+# second ring. Stocked arrivals are allowed to skip directly to power.
+for key, steps in runs.items():
+    if key.startswith("Mill before Works|Hand only|"):
+        mill = next(row for row in steps if row[0] == "Gearmill 3")
+        assert 0 < mill[9] < mill[2], (key, mill)
+        assert max(mill[6], mill[17]) <= 6.5, (key, mill)
 check_gaps("Great Bell 1", 9)
 for job in tracked:
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
@@ -304,7 +311,7 @@ assert max(a[0]-b[0] for a, b in pairs) <= 15
 
 payload = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
 tools = {
-    "Gearmill 2": "Locking ring",
+    **{f"Gearmill {i}": "Locking ring" for i in range(2, 6)},
     **dict.fromkeys(quay, "Quay rail"),
     **dict.fromkeys(("Brassworks 1", "Skyport 1"), "Bearing ring"),
     **{f"Brassworks {i}": "Gold wheel" for i in range(2, 6)},

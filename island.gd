@@ -1885,11 +1885,11 @@ func fit_mill_face(height: float, progress := 1.0):
 	mill_shaft.visible = stem>0.0
 	mill_shaft.scale.y = maxf(0.001,stem*(mill_box.position.y-MILL_FOOT))
 
-# A keyed locking ring on the first loose roof wheel. The four straps
+# A keyed locking ring on each loose roof wheel. The four straps
 # bridge the copper tooth tips and the collar in the clear space above
 # the casting. One raised enamel tab marks the clockwise grip.
 const LOCK_GRIP := Vector3(.65,.135,0)
-var mill_lock: MeshInstance3D
+var mill_locks: Array[MeshInstance3D] = []
 var lock_mesh: ArrayMesh
 
 func cast_mill_lock() -> ArrayMesh:
@@ -1914,6 +1914,7 @@ func build_spindle(root: Node3D, h: float):
 	spindle.rotation.y = -root.rotation.y
 	spindle_axle = drum(spindle,UP*0.08,ROOF_SHAFT,1.0,BRONZE,-1,12)
 	mill_wheels.clear()
+	mill_locks.clear()
 	for j in 4:
 		var wheel := MeshInstance3D.new()
 		register_wheel(wheel,driver_castings,0.46)
@@ -1921,8 +1922,7 @@ func build_spindle(root: Node3D, h: float):
 		wheel.position = UP*(0.16+j*MILL_STEP)
 		spindle.add_child(wheel)
 		mill_wheels.append(wheel)
-		if j==0:
-			mill_lock = mount_casting(wheel,lock_mesh)
+		mill_locks.append(mount_casting(wheel,lock_mesh))
 
 func drive_mill(state):
 	if not is_instance_valid(spindle): return

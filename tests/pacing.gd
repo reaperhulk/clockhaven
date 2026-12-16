@@ -136,33 +136,34 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					shifting = true
 					rested = maxf(rested,now-last)
 					last = now
-			if not shifting and (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>0.0001 and now>=reaction)) and policy!="Automatic":
+			if not shifting and (continuing or now>=last+1 or (id==6 and s.paddle_remaining()>1e-7 and now>=reaction)) and policy!="Automatic":
 				continuing = false
 				var active := false
-				if id==4 and s.sail_remaining()>0.0001 and now>=reaction:
+				# Match the live clutch cutoff. A larger dead zone can strand an open fork.
+				if id==4 and s.sail_remaining()>1e-7 and now>=reaction:
 					if not grips.has("Sail tip"): grips["Sail tip"] = now-placed
 					hand += s.turn_sail(DT*2.0)
 					active = true
 					continuing = true
-				elif id==4 and s.pier_remaining()>0.0001 and now>=reaction:
+				elif id==4 and s.pier_remaining()>1e-7 and now>=reaction:
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					var crown := "Crown" if s.order==region else "Powered crown"
 					if not grips.has(crown): grips[crown] = now-placed
 					hand += s.raise_pier(s.progress(4)+DT*0.175)
 					active = true
 					continuing = true
-				elif id==5 and s.globe_remaining()>0.0001 and now>=reaction:
+				elif id==5 and s.globe_remaining()>1e-7 and now>=reaction:
 					hand += s.lift_globe(s.progress(5)+DT*0.175)
 					active = true
 					continuing = true
-				elif id==6 and s.axle_remaining()>0.0001 and now>=reaction:
+				elif id==6 and s.axle_remaining()>1e-7 and now>=reaction:
 					if s.order==3 and s.progress(6)>=s.AXLE_ALIGN-1e-8 and first_tool>=0 and second_tool<0:
 						second_tool = now-placed
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					hand += s.slide_axle(s.progress(6)+DT*0.175)
 					active = true
 					continuing = true
-				elif id==6 and s.gate_remaining()>0.0001 and now>=reaction:
+				elif id==6 and s.gate_remaining()>1e-7 and now>=reaction:
 					if s.order==3 and s.tower_pull(3) and second_tool<0: second_tool = now-placed
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					# A finial shares the crank's 4 rad/s travel budget.
@@ -199,19 +200,19 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.raise_yoke(s.frame_extension(s.bell_fraction())+DT)
 					active = true
 					continuing = true
-				elif id==6 and s.paddle_remaining()>0.0001 and now>=reaction:
+				elif id==6 and s.paddle_remaining()>1e-7 and now>=reaction:
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					if s.order==3 and s.projects[2]==3 and s.journals_seated() and second_tool<0: second_tool = now-placed
 					var travel := s.pull_paddle(1.66*DT)
 					hand += travel/s.PADDLE_RATIO
 					pull += travel
-					if pull>=1.66-1e-7 or s.paddle_remaining()<0.0001:
+					if pull>=1.66-1e-7 or s.paddle_remaining()<1e-7:
 						s.release_rim(region)
 						pull = 0.0
 						reaction = now+DT+0.5
 					active = true
 					continuing = true
-				elif id in [4,5,8] and s.pinion_remaining(region)>0.0001 and now>=reaction:
+				elif id in [4,5,8] and s.pinion_remaining(region)>1e-7 and now>=reaction:
 					if s.order==region and first_tool<0: first_tool = now-placed
 					if s.dial_pinion_stage(region) and second_tool<0: second_tool = now-placed
 					if s.spire_pinion(region) and not grips.has("Copper gear"): grips["Copper gear"] = now-placed
@@ -222,7 +223,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.turn_pinion(2*DT,region)
 					active = true
 					continuing = true
-				elif id in [4,5,6,7,8] and s.dial_remaining(region)>0.0001 and now>=reaction:
+				elif id in [4,5,6,7,8] and s.dial_remaining(region)>1e-7 and now>=reaction:
 					if id==4 and s.projects[0]==2 and not grips.has("Collar"):
 						grips["Collar"] = now-placed
 					# Turn the collar, roof or zodiac dial at one radian per second.
@@ -238,7 +239,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.turn_dial(DT*rate,region)/ratio
 					active = true
 					continuing = true
-				elif id>=4 and s.hand_remaining(region,true)>0.0001 and now>=reaction:
+				elif id>=4 and s.hand_remaining(region,true)>1e-7 and now>=reaction:
 					if s.footing_stage(region) and second_tool<0: second_tool = now-placed
 					hand += s.turn_rim(region,DT*2,true)
 					active = true
@@ -272,7 +273,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				if active:
 					rested = maxf(rested,now-last)
 					last = now
-			var footing := s.footing_stage(region) and s.hand_remaining(region)>0.0001
+			var footing := s.footing_stage(region) and s.hand_remaining(region)>1e-7
 			var dial_before := s.dial_remaining(region)+s.pinion_remaining(region)
 			var dial_pin_before := s.dial_pinion_stage(region) or s.spire_pinion(region)
 			var paddle_before := s.paddle_remaining()
@@ -308,12 +309,12 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
 			# Allow time to switch from the winch to the rail and from the rail to the mast.
-			if (opening_rail and s.dial_remaining(4)>0.0001) or (before_mast and not s.seating_quay()):
+			if (opening_rail and s.dial_remaining(4)>1e-7) or (before_mast and not s.seating_quay()):
 				reaction = now+1
 				continuing = false
 			# Allow a fresh grip when either the footing or the paid dome opens.
 			if not dial_pin_before and (s.dial_pinion_stage(region) or s.spire_pinion(region)): reaction = now+1
-			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.hand_remaining(region,true)>0.0001):
+			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>1e-7) or (id==5 and funded<0 and s.jobs.has(id) and s.hand_remaining(region,true)>1e-7):
 				reaction = now+1
 			if not copper and s.final_stroke(id) and s.can_seat(id): reaction = now+1
 			if not shutter and s.shutter_ready(id):

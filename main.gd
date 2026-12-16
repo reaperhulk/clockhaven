@@ -1136,7 +1136,7 @@ func follower_radius(id: int) -> float:
 
 func band_center() -> Vector2:
 	var id := band_site()
-	if id==0: return screen_point(island.mill_socket(1)+Vector3.UP*island.LOCK_GRIP.y)
+	if id==0: return screen_point(island.mill_socket(state.levels[0])+Vector3.UP*island.LOCK_GRIP.y)
 	if state.has_follower(id):
 		var radius := follower_radius(id)
 		return screen_point(follower_wheel().global_position+Vector3.UP*radius*0.21*1.13)
@@ -1239,6 +1239,22 @@ func band_grip_angle(center: Vector2, radius: float) -> float:
 			fallback = angle
 	return fallback
 
+# At city zoom the mill tab and its stop can be less than 15 px apart.
+# Extend only the marked spoke, preserving the physical ring as a target.
+func band_guide_radius() -> float:
+	var radius := band_radius()
+	return maxf(62,radius) if band_site()==0 else radius
+
+func mill_tab(angle: float, radius: float) -> Vector2:
+	return band_center()+Vector2.from_angle(angle)*Vector2(1,view_sine)*radius
+
+func mill_stop() -> float:
+	return state.seat_limit(0)*state.BEARING_STOP/state.SEAT_LIMIT
+
+func mill_guide_visible() -> bool:
+	var r := band_guide_radius()
+	return BAND_VIEW.has_point(mill_tab(yaw+state.seated[0],r)) and BAND_VIEW.has_point(mill_tab(yaw+mill_stop(),r))
+
 func on_band(p: Vector2) -> bool:
 	if not band_ready(): return false
 	var center := band_center()
@@ -1253,6 +1269,11 @@ func on_band(p: Vector2) -> bool:
 		var nearest := stop+clampf(gap,0,state.follower_remaining())
 		return ((Vector2.from_angle(nearest)*band_radius()-v)*Vector2(1,view_sine)).length()<13
 	var radius := band_radius()
+	if band_site()==0 and radius<band_guide_radius() and mill_guide_visible():
+		var a := band_grip_angle(center,radius)
+		var tip := mill_tab(a,band_guide_radius())
+		if p.distance_to(tip)<=13: return true
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p,mill_tab(a,radius),tip))<=7: return true
 	if v.length()>radius*0.5 and ((v.normalized()*radius-v)*Vector2(1,view_sine)).length()<15: return true
 	# On a foreshortened ellipse a radial test misses the edges of
 	# the circular handle. Test its outline directly in screen pixels.
@@ -1465,6 +1486,13 @@ func seat_motion(p: Vector2):
 	if travel<=0: return
 	lift_audio.begin_grip(state,seating)
 	if turning_band:
+		# A rounded pickup and release can differ by two half-pixel
+		# diagonals. Seat a hit on the mark within this frame's budget.
+		if seating==0 and state.bearing_ready(0) and p==p.round():
+			var stop := mill_stop()
+			var left: float = stop-state.seated[0]
+			if left<=roof_budget and p.distance_to(mill_tab(yaw+stop,band_guide_radius()))<=1.5:
+				travel = left
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
 		if state.has_follower(seating):

@@ -39,6 +39,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Spring load.** After starting the mill, press Space several times and grab the crank mid-turn. Does the gauge make it clear which part of the stroke is already powering the shaft? Compare how fast the gold rev count drops while lifting a heavy load and after it finishes. At Tideforge, try Speed with Overdrive on the waterwheel. Can you tell when to shift and why?
 
+**Stack the mill wheels.** Plan Gearmill 3 before the first Brassworks. Turn the wheel to 16% and watch the top ring as you reach 14 brass. At city zoom, can you grab the turquoise handle and lock the ring at 22%? Press **F** and check which wheel follows your hand and which follows the motor.
+
 **Overtake the shaft.** On the second Gearmill, wait for the motor to start. Turn the copper roof gear slowly, then speed up until the arrow turns gold. Can you tell when your hand starts adding work? Does the motor take over smoothly at 50%?
 
 **Try driving the gold wheel.** Plan Brassworks level three before you have half the price. Seat the copper gear. When the next arrow appears, which way do you expect each wheel to turn? Try a short reverse stroke, then finish it. Can you see when control returns to the motor?

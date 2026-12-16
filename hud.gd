@@ -2274,7 +2274,7 @@ func world():
 		if game.region == 0 and not game.placing and not pulling:
 			var grip: int = live if s.can_push_roof(live) else s.grip_site()
 			if game.band_ready():
-				var extent: Vector2 = Vector2(1,game.view_sine)*game.band_radius()+Vector2.ONE*16
+				var extent: Vector2 = Vector2(1,game.view_sine)*game.band_guide_radius()+Vector2.ONE*16
 				socket_area = Rect2(game.band_center()-extent,extent*2)
 			elif s.can_push_gold(live):
 				var extent: Vector2 = Vector2(1,game.view_sine)*game.gold_radius(live)+Vector2.ONE*16
@@ -2484,7 +2484,9 @@ func world():
 				help = "Turn gold counterclockwise to 32%%   •   %d → 16 teeth" % (24 if id==2 else 20)
 			else: help = workshop_wait(s,id,true)
 		elif s.has_bearing(id):
-			if id==0 and s.bearing_ready(id): help = "Turn the outer ring clockwise to lock the wheel at 22%"
+			if id==0 and s.bearing_ready(id):
+				help = "Turn the top ring clockwise to lock the wheel at 22%"
+				if not game.mill_guide_visible(): help = "Focus roof [F] to reach the locking ring"
 			elif s.bearing_ready(id): help = "Turn the outer ring clockwise to lower the bearing"
 			elif s.shutter_ready(id): help = "Turn the outside rim clockwise to close the shutter"
 			else: help = workshop_wait(s,id,true)
@@ -3469,19 +3471,26 @@ func _draw():
 				draw_circle(handle[0],2.5,MINT)
 				draw_turn(arc,MINT)
 			else:
-				var angle: float = game.band_grip_angle(center,game.band_radius())
-				if is_finite(angle):
-					var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*game.band_radius()
+				var radius: float = game.band_guide_radius()
+				var angle: float = game.band_grip_angle(center,radius)
+				if is_finite(angle) and (id!=0 or game.mill_guide_visible()):
+					var grip: Vector2 = center+Vector2(cos(angle),sin(angle)*game.view_sine)*radius
+					if id==0 and radius>game.band_radius():
+						var tab: Vector2 = game.mill_tab(angle,game.band_radius())
+						draw_line(tab,grip,INK,5,true)
+						draw_line(tab,grip,MINT,2,true)
+						draw_circle(tab,4,INK)
+						draw_circle(tab,3,MINT)
 					draw_circle(grip,10,INK,false,5,true)
 					draw_circle(grip,10,MINT,false,2,true)
-					if id==3: clockwise_arrow(center,game.band_radius(),angle,0,true)
+					if id==3: clockwise_arrow(center,radius,angle,0,true)
 					else:
 						var limit: float = s.CARRIAGE_START if game.gripping_shutter(id) else s.BEARING_STOP
 						var stop: float = angle+s.seat_limit(id)*limit/s.SEAT_LIMIT-s.seated[id]
 						var arc := PackedVector2Array()
 						for j in 17:
 							var a := lerpf(angle,stop,j/16.0)
-							arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*game.band_radius())
+							arc.append(center+Vector2(cos(a),sin(a)*game.view_sine)*radius)
 						if grip.distance_to(arc[-1])>15:
 							draw_polyline(arc,MINT,2,true)
 							draw_circle(arc[-1],6,INK)
