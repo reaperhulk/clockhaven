@@ -1562,6 +1562,9 @@ func overlay(h):
 	var level: int = s.north[i]
 	var recovery := N.recovery(s)
 	var suggested := recovery
+	var gear_hint := ""
+	var recommend_main := false
+	var recommend_slot := 0
 	var goal := "Light the Eternal Sun in Meridian"
 	var help := "Restore Clockhaven to drive the northern gears   •   Click a district to inspect it"
 	if open:
@@ -1623,11 +1626,16 @@ func overlay(h):
 						if fraction>=0.55 and slot==1: change += "   •   2 for Overdrive"
 						help = turn+"   •   "+change
 					if assist.held and assist.slack>0.08: help = turn+" to catch the pawl again"
-				if slot==2 and recovery==N.Shift.NONE and level>0:
-					var faster := reduction_tip(h,i)
+				if slot and recovery==N.Shift.NONE and not assist.held and not following and s.north_left<=N.work(s,i):
+					var faster := running_tip(h,i)
 					if faster:
-						suggested = N.Shift.REDUCTION
-						if not assist.held: help = faster
+						gear_hint = faster
+						if assist.available(game): help = assist.instruction(game)+" to help the drive"
+						else: help = "Space winds the spring"
+						recommend_main = timing.fast!=s.drive
+						if timing.slot!=slot: recommend_slot = timing.slot
+					elif is_finite(timing.current):
+						goal += "   •   "+h.duration_text(timing.current)
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
@@ -1755,14 +1763,15 @@ func overlay(h):
 			var preview := N.forecast(s,slot)
 			var speed: String = h.rpm_text(preview.y) if preview.y>0 else "Stall"
 			var label := "1  Reduction" if slot==1 else "2  Overdrive"
-			var recommend: bool = slot==1 and suggested==N.Shift.REDUCTION
+			var recommend: bool = slot==recommend_slot or (slot==1 and suggested==N.Shift.REDUCTION)
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
 			h.panel(x,711,134,63,h.PANEL,edge,12,"reduction" if slot==1 else "overdrive")
 			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
 			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,1),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
 			if Rect2(x,711,134,63).has_point(h.mouse):
+				gear_hint = ""
 				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,h.rpm_text(preview.y)+" at this load" if preview.y>0 else "Too heavy"]
-		var torque := suggested in [N.Shift.TORQUE,N.Shift.BOTH]
+		var torque := recommend_main or suggested in [N.Shift.TORQUE,N.Shift.BOTH]
 		h.panel(1039,711,92,63,h.PANEL,h.GOLD if torque else h.EDGE,12,"main")
 		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)
 		h.label(1039,760,"Shift [X]",13,h.GOLD if torque else h.FAINT,false,92)
@@ -1773,6 +1782,10 @@ func overlay(h):
 		primer.footer(h)
 	elif mint_view and recovery==N.Shift.NONE and not governor_hover:
 		polish.footer(h)
+	elif gear_hint and not governor_hover and hint_age<=0:
+		h.label(321,719,goal,18,h.WHITE,true,710)
+		h.label(321,740,gear_hint,16,h.GOLD,false,710)
+		h.label(321,759,help,15,h.FAINT,false,710)
 	elif comparing:
 		compare_branches(h,s)
 	elif preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
@@ -1882,20 +1895,22 @@ var lift_shifts := [N.Shift.NONE,N.Shift.NONE]
 var beacon_hint := ""
 var beacon_shift := N.Shift.NONE
 
-var shift_tip := ""
+var timing
 
-func reduction_tip(h, i: int) -> String:
+func running_tip(h, i: int) -> String:
 	var s = h.game.state
-	var key := ["running",i,s.north[i],s.drive,s.governor,s.queued_winds,s.reserve>0,s.primed,N.engaged(s,i)]
+	var key := ["running",i,s.north[i],s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i)]
 	if quote_age<=0 or quote_key!=key:
-		var current: float = s.north_seconds(2)
-		var reduced: float = s.north_seconds(1)
-		shift_tip = ""
-		if is_finite(current) and reduced+2.<current:
-			shift_tip = "Press 1 for Reduction   •   Finish in %s instead of %s"%[h.duration_text(reduced),h.duration_text(current)]
+		timing = s.north_timing()
 		quote_key = key
 		quote_age = .25
-	return shift_tip
+	if not timing.worth_shifting(): return ""
+	var keys := PackedStringArray()
+	if timing.fast!=s.drive: keys.append("X for Speed" if timing.fast else "X for Torque")
+	if timing.slot!=s.couplings[4]: keys.append("1 for Reduction" if timing.slot==1 else "2 for Overdrive")
+	var tip := "Press "+", then ".join(keys)+"   •   Finish in "+str(h.duration_text(timing.best))
+	if is_finite(timing.current): tip += " instead of "+h.duration_text(timing.current)
+	return tip
 
 func beacon_tip(h, i: int) -> String:
 	var s = h.game.state

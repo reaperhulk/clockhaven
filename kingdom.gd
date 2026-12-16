@@ -1546,9 +1546,32 @@ func _wait_for_price(target: int) -> float:
 
 # Compare a manual shift now, keeping the same stored energy and
 # letting the governor work at the next cam. No future hand strokes.
-func north_seconds(slot: int) -> float:
+class NorthTiming:
+	var current := INF
+	var best := INF
+	var fast := false
+	var slot := 0
+
+	func worth_shifting() -> bool:
+		return best+2.<current
+
+# Compare whole stages, including clutch inertia, spring decay and changes in load.
+func north_timing() -> NorthTiming:
+	var result := NorthTiming.new()
+	for fast in [drive,not drive]:
+		for slot in [couplings[4],3-couplings[4]]:
+			var seconds := north_seconds(slot,fast)
+			if fast==drive and slot==couplings[4]: result.current = seconds
+			if seconds<result.best:
+				result.fast = fast
+				result.slot = slot
+				result.best = seconds
+	return result
+
+func north_seconds(slot: int, fast: bool = drive) -> float:
 	if north_site<0 or north_left<=0: return INF
 	var trial = simulation_copy()
+	trial.shift(fast)
 	trial.couplings[4] = slot
 	var quote := StageQuote.new()
 	trial._integrate(28800.,WATCH_NORTH,quote)

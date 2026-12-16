@@ -99,6 +99,48 @@ func check_foundry():
 		assert(is_finite(quote.seconds)==(count==2))
 		assert((s.north[3]==3)==(count==2))
 
+func time_mint():
+	var s = game.state
+	s.north = [3,0,0,0,0,0,0,0,0,0]
+	s.primed = 0
+	s.brass = 200000
+	s.reserve = 0.
+	s.couplings[4] = 1
+	s.drive = true
+	s.governor = false
+	s.speed = 0.
+	map.begin(game,2)
+	settle()
+	game._process(2.)
+	assert(map.running_tip(game.hud,2).contains("X for Torque, then 2 for Overdrive"))
+	await capture("mint-bridge")
+	key(KEY_X)
+	assert(map.running_tip(game.hud,2).contains("Press 2"))
+	key(KEY_2)
+	assert(map.running_tip(game.hud,2).is_empty())
+	game._process(20.)
+	assert(s.north[2]==1)
+	settle()
+	key(KEY_1)
+	key(KEY_X)
+	s.speed = 0.
+	map.begin(game,2)
+	settle()
+	game._process(10.)
+	var estimate = s.north_timing()
+	print("Mint | Speed ",estimate.current," s | Torque ",estimate.best," s")
+	assert(map.running_tip(game.hud,2).contains("Press X for Torque"))
+	await capture("mint-slow")
+	key(KEY_X)
+	assert(not s.drive and map.running_tip(game.hud,2).is_empty())
+	await capture("mint-torque")
+	var elapsed := 0.
+	while elapsed<45 and s.north_site>=0:
+		game._process(1./30)
+		elapsed += 1./30
+	assert(s.north[2]==2 and absf(elapsed-estimate.best)<.034)
+	settle()
+
 func time_lift():
 	var s = game.state
 	s.north = [3,3,0,2,0,0,0,0,0,0]
@@ -120,7 +162,7 @@ func time_lift():
 	var slow: float = s.north_seconds(2)
 	print("Lens | Overdrive ",slow," s | Reduction ",fast," s")
 	assert(fast<30 and slow>1000)
-	assert(map.reduction_tip(game.hud,3).contains("Press 1"))
+	assert(map.running_tip(game.hud,3).contains("Press 1"))
 	await capture("foundry-slow")
 	key(KEY_1)
 	await capture("foundry-reduced")
@@ -153,6 +195,7 @@ func run():
 		var fresh = s.get_script().new()
 		fresh.restore()
 		assert(fresh.primed==s.primed and fresh.stall_torque()==44.25)
+	await time_mint()
 	await time_lift()
 	s.rewind()
 	assert(s.primed==0)
