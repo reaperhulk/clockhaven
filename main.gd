@@ -1100,7 +1100,8 @@ func advance_rim(p: Vector2, delta: float):
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
 		var seated: bool = turning_dial and region==2 and state.order==2 and state.projects[1]==2
-		if not ready and (seated or priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
+		var starwatch_rim := region==2 and not turning_dial and rim_takeover
+		if not ready and (starwatch_rim or seated or priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
 			moved = true
 			abort_drag()
 			save()

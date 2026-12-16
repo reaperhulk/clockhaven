@@ -313,7 +313,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				continuing = false
 			# Allow a fresh grip when either the footing or the paid dome opens.
 			if not dial_pin_before and (s.dial_pinion_stage(region) or s.spire_pinion(region)): reaction = now+1
-			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):
+			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.hand_remaining(region,true)>0.0001):
 				reaction = now+1
 			if not copper and s.final_stroke(id) and s.can_seat(id): reaction = now+1
 			if not shutter and s.shutter_ready(id):

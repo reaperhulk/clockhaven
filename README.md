@@ -177,6 +177,8 @@ Two striped shafts carry power across the bridge. Each spiral runs once around t
 
 On Sunwheel’s Terraces and Starwatch’s Lantern Row, turn the outer rim to 25%. At 140 brass for Terraces or 1,250 for Lantern Row, turn the brass center gear clockwise to raise the first buildings to 40%. When the full price is paid, continue the same turn to 50%. Its blue mark follows the pointer. The three copper pinions turn in the opposite direction. Release to restore the previous clutch setting, or keep turning until the 50% stop. The motor can also finish the lift on its own.
 
+At Starwatch, you can also turn the outer rim if you already paid for the lift. Turn clockwise before the drum reaches 25%. The first forward movement disconnects the motor. Release to reengage the same gear pair, or keep turning to 25%. The next grip is the center gear on Lantern Row, the lantern key on the Observatory and the teal roof on the Orrery. Work already done under power counts toward the stop.
+
 On Lantern Row, press **F** for a higher view of the gear and all fifteen houses. At 66%, the last house starts rising. Grab the blue mark again and turn clockwise to the gold ring. At 83% the house is halfway up and the motor takes over. Press **F** again to return.
 
 For the Observatory and Orrery, fit the rim to 25% and watch the mint notch on the brass bar. At 1,700 brass, turn the Observatory’s center key clockwise to raise the lantern tops to 36%. At 2,600 brass, follow the outer rim clockwise to the gold ring. The key retracts before the footing opens to 50%. If you zoom in too far to see the full arc, follow the short arrow. At 3,290 brass, the motor takes over. Grab the rim again to help lift the dome.
@@ -509,7 +511,7 @@ Run `PIER_FILM=/tmp/pier godot --audio-driver Dummy -s tests/pier.gd` to record 
 
 Run `STARWATCH_FILM=/tmp/starwatch godot --audio-driver Dummy -s tests/starwatch.gd` to record the early Starwatch grips at 30 fps. The test checks 501 key poses, tracks the moving rim guide, verifies all four gear combinations at the footing and checks payment during a pull.
 
-Run `godot --headless -s tests/last_lantern.gd` to check the final Lantern Row stroke at 30, 60 and 120 Hz. Run with graphics and set `CAPTURE_DIR` to an existing directory for five screenshots from the first stop through completion.
+Run `godot --headless -s tests/last_lantern.gd` to check all three powered Starwatch rims on both gear pairs and the final Lantern Row stroke at 30, 60 and 120 Hz. Run with graphics and set `CAPTURE_DIR` to an existing directory for eleven screenshots covering the rim, the next grip and the final house.
 
 Run `LANTERN_FILM=/tmp/lantern godot --audio-driver Dummy -s tests/lantern.gd` to capture a Starwatch stroke at 30 fps, followed by stills of the finished row and the Observatory. The test tracks the inlay over 216 views, checks all three pinion phases and verifies the ratchet and clutch.
 

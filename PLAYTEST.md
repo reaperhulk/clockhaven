@@ -93,6 +93,8 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Can you predict when the center gear becomes usable and when the motor takes over? At 1,250 brass, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
 
+**Start with enough brass.** Pay for a Starwatch lift, turn the rim clockwise and let go. Does the same pair pick up the load? Take the rim again. Before the drum reaches 25%, can you find the part to grab next?
+
 **Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 
 **Build the Orrery.** Seat the rim and try to reach 50% before payment. Which gear did you reach for first? Orbit low until the roof key overlaps a gear pair. Can you turn the roof without swapping gears? Reverse direction briefly, then watch the clock and roof as you resume. After payment, can you find a way to raise the rings faster? Release halfway and check whether the motor takes over smoothly.

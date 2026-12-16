@@ -47,7 +47,7 @@ func run():
 	game._process(0.01)
 	var line = game.island.districts.lines[2]
 	drag(line.origin,line.ports[1])
-	assert(s.couplings[1]==2 and not game.rim_ready())
+	assert(s.couplings[1]==2 and game.rim_ready())
 	roof = game.find_child("Dome",true,false)
 	var angle := -0.25
 	for i in 500:

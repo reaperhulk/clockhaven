@@ -261,6 +261,7 @@ func hand_start(region: int) -> float:
 # Allow the same rim stroke when a stocked workshop starts under power.
 # Other drums have a second grip only after their cam changes.
 func powered_rim(region: int) -> bool:
+	if region==2: return projects[1]<3
 	return (region==3 and projects[2]==3) or region==4 or (region==5 and projects[4] in [0,1])
 
 func can_take_over(region: int) -> bool:
