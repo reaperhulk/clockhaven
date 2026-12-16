@@ -2571,7 +2571,7 @@ func rewind_step(delta: float):
 		var travel := velocity*elapsed*(1-t)*(1-t)-TAU*smoothstep(0,1,t)
 		island.tick(-delta,state,travel)
 	elif previous>REVEAL:
-		state.rewind()
+		state.rewind(hud.next_star)
 		island.engaged = -1
 		island.crank_angle = state.crank
 		island.populate(state)
@@ -2819,7 +2819,11 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	sound.play()
 
 func act(action, hand_fitted := false):
-	if rewinding > 0 or (hud.confirm and action not in ["yes","no"]):
+	if rewinding > 0: return
+	if hud.confirm and action not in ["yes","no"]:
+		if action is String and action in ["star0","star1","star2","star3"]:
+			hud.next_star = state.next_guide(int(action.right(1)))
+			play_sound(SEAT)
 		return
 	if controls_open:
 		if action=="close" or action=="controls": controls_open = false
@@ -2962,6 +2966,7 @@ func act(action, hand_fitted := false):
 			update_camera()
 		"rewind":
 			hud.confirm = state.levels[3] > 0
+			hud.next_star = state.next_guide(-1)
 		"no":
 			hud.confirm = false
 		"yes":

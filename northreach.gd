@@ -1473,7 +1473,7 @@ func overlay(h):
 		goal = "Northreach restored   •   Ten beacons lit"
 		help = "Click a cable terminal to dispatch freight   •   %d / 4 delivered"%s.deliveries()
 		if chart.active(s)>=0: help = "Click the Crown to trace a constellation   •   %d / 4 lit"%chart.complete(s)
-		elif chart.complete(s)==4: help = "The polar sky   •   24 stars lit   •   +0.8× production on rewind"
+		elif chart.complete(s)==4: help = "24 stars lit   •   Choose a guide at the Bell   •   +0.8× from freight on rewind"
 	if overview and hovered==9 and s.north[9]==3:
 		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
 	if not busy and chart.visible(self,s):

@@ -11,6 +11,10 @@ var rewinds := 0
 var chimes := [0,0,0,0,0,0]
 var banked_tunes := 0
 var banked_freight := 0
+const Chart = preload("res://polar_chart.gd")
+# Store learned patterns separately from this era's pin crossings.
+var learned_charts := 0
+var guide := -1
 var freight := {}
 var drive := false
 var muted := false
@@ -690,9 +694,9 @@ func cancel_order():
 func winding_charge() -> float:
 	return 4.0 if complete(1) else 2.0
 
-func work_factor(extra_suns := 0) -> float:
+func work_factor(extra_suns := 0, star := guide) -> float:
 	# A restored sun leaves a permanent set of tackle for the next era.
-	return 1.0 / sqrt(1.0+(suns+extra_suns)*0.5)
+	return 1.0 / sqrt(1.0+(suns+extra_suns+int(star==Chart.KEY))*0.5)
 
 
 # The spring applies constant assist torque over a finite input angle.
@@ -760,7 +764,7 @@ func starting() -> bool:
 	return not levels[0] and not jobs.has(0)
 
 func spring_multiplier() -> float:
-	return 1.0+BOOST if reserve > 0 else 1.0
+	return 1.0+(0.40 if guide==Chart.FLAME else BOOST) if reserve > 0 else 1.0
 
 func motor_torque() -> float:
 	return stall_torque()*spring_multiplier()
@@ -1042,7 +1046,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return 6.0 + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.BEACON_TORQUE*North.bonus(self,1) if north[0]==3 else 0.0)
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -1173,7 +1177,8 @@ func drag() -> float:
 	# The first gear pair establishes the two roof shafts. Extra pairs
 	# reuse the same bearings and only add the drag of the gears.
 	var works := 0.85*mini(2,levels[1]) + 0.16*maxi(0,levels[1]-2)
-	return extra + (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
+	var bearings: float = (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
+	return extra + bearings*(0.4 if guide==Chart.SCALES else 1.0)
 
 func torque() -> float:
 	if speed==0: return minf(gravity(),motor_torque()/ratio(drive))
@@ -1984,8 +1989,25 @@ func buy(i: int, hand_fitted := false) -> bool:
 	if workshop_order==i: cancel_order()
 	return true
 
-func rewind() -> void:
+func chart_choices() -> int:
+	var choices := learned_charts
+	if north[9]==3:
+		for i in Chart.ROUTES.size():
+			if Chart.lit(self,i)==6: choices |= 1<<i
+	return choices
+
+func next_guide(choice: int) -> int:
+	var choices := chart_choices()
+	if choice in range(4) and choices & (1<<choice): return choice
+	if guide>=0 and choices & (1<<guide): return guide
+	for i in 4:
+		if choices & (1<<i): return i
+	return -1
+
+func rewind(choice := -1) -> void:
 	if levels[3]:
+		guide = next_guide(choice)
+		learned_charts = chart_choices()
 		rewinds += 1
 		banked_tunes += chimes.count(4)
 		banked_freight += deliveries()
@@ -2021,7 +2043,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["freight","banked_freight","payment_shift","chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","payment_shift","chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2053,6 +2075,8 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) != OK:
 		return 0
+	learned_charts = 0
+	guide = -1
 	north_weights = 0
 	chimes.fill(0)
 	banked_tunes = 0
@@ -2061,6 +2085,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	payment_shift = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
+	if guide not in range(4) or (learned_charts & (1<<guide))==0: guide = -1
 	# Older saves recorded the output stroke but not the initial
 	# crank angle. Reconstruct once so a later shift cannot move it.
 	if not levels[0] and jobs.has(0) and not jobs[0].has("wing_origin"):

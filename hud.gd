@@ -19,6 +19,7 @@ var anchors := {}
 var last_pitch := 0.0
 var socket_area := Rect2()
 var confirm := false
+var next_star := -1
 var message := ""
 var timer := 0.0
 var mouse := Vector2.ZERO
@@ -2053,10 +2054,12 @@ func world():
 	panel(331,28,77,65,PANEL,MINT if s.complete(5) else EDGE,15,"kingdom")
 	label(331,55,"Map",18,GOLD,true,77)
 	label(331,79,"[K]",15,MINT,false,77)
-	cog(Vector2(56,60),20,GOLD)
+	if s.guide>=0: game.north.chart.pattern(self,s.guide,Vector2(55,60),.13,6)
+	else: cog(Vector2(56,60),20,GOLD)
 	label(90,60,"Clockhaven",32,WHITE,true)
 	var era: String = "Test "+game.elapsed() if game.playtest else "Era %d" % (s.rewinds+1)
 	if s.levels[3]: label(91,83,"Carillon   [B]    •    %d / 6" % s.chimes.count(4),15,GOLD)
+	elif s.guide>=0 and not game.playtest and not game.region: label(91,83,era+"   •   "+game.north.chart.TITLES[s.guide],15,game.north.chart.TINT[s.guide])
 	else: label(91,83,"Explore the map   →" if s.starting() and not game.playtest else era+"   •   "+s.REGIONS[game.region],15,FAINT)
 	panel(415,24,450,73,INK,EDGE,19)
 	cog(Vector2(453,60),18,GOLD)
@@ -2086,7 +2089,7 @@ func world():
 	if s.reserve>0: winding_text = "%.2f rev" % (ceilf(s.reserve*s.CHARGE_ANGLE/TAU*100)/100)
 	label(691,55,winding_text,16,GOLD)
 	if not starter:
-		if s.reserve>0: label(763,55,"+%d%% torque" % roundi(s.BOOST*100),14,MINT)
+		if s.reserve>0: label(763,55,"+%d%% torque" % roundi((s.spring_multiplier()-1)*100),14,MINT)
 		draw_rect(Rect2(691,61,137,3),EDGE)
 		draw_rect(Rect2(691,61,137*game.island.spring.charge,3),GOLD)
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
@@ -2974,7 +2977,7 @@ func controls_menu():
 		panel(147,646,986,67,PANEL,EDGE,12)
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
-			label(147,698,"Deliveries also add 0.2 each to your production multiplier at rewind. Rewinding clears the sky.",16,MINT,false,986)
+			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
 		if game.north.following:
 			label(147,673,"One shipment per cable per era. Each adds 0.2 to your production multiplier at rewind.",17,WHITE,false,986)
@@ -3110,6 +3113,40 @@ func aiming_pivot() -> bool:
 		confirm or game.controls_open or game.display.opened or game.dragging or
 		game.turning_rim or game.hauling or game.seating>=0 or game.placing or game.connected_drag)
 
+func rewind_chart(s):
+	var sky = game.north.chart
+	var choices: int = s.chart_choices()
+	next_star = s.next_guide(next_star)
+	panel(128,128,1024,544,INK,GOLD,24)
+	label(128,188,"Choose a constellation for Era %d"%(s.rewinds+2),36,WHITE,true,1024)
+	label(128,224,"Rewind resets the kingdom and Northreach. Completed charts stay unlocked.",18,FAINT,false,1024)
+	for i in 4:
+		var x := 158+244*i
+		var unlocked: bool = (choices & (1<<i))!=0
+		var picked: bool = i==next_star
+		var ink: Color = sky.TINT[i] if unlocked else FAINT
+		panel(x,250,232,222,PANEL if picked else INK,ink if picked else EDGE,14,"star%d"%i if unlocked else null)
+		sky.pattern(self,i,Vector2(x+116,333),.44,6 if unlocked else 0)
+		label(x,407,sky.TITLES[i],24,ink,true,232)
+		label(x,438,sky.GIFTS[i] if unlocked else "Trace at the Crown",16,WHITE if unlocked else FAINT,false,232)
+		if picked: label(x,273,"S E L E C T E D",12,ink,false,232)
+	var next: float = s.work_factor(int(s.complete(5)),next_star)
+	var summary := "Permanent production  ×%s → ×%s     •     Lift travel  %d%% → %d%%" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain()),roundi(100*s.work_factor()),roundi(100*next)]
+	label(128,517,summary,19,MINT,false,1024)
+	var note: String = [
+		"Carry heavier loads without stalling once the first Gearmill is running.",
+		"Reduce friction in the workshops. The lift and its load stay the same.",
+		"Wind often to raise the spring’s torque boost from 14% to 40% while charged.",
+		"Shorten workshop and district lifts for one era. Northreach uses its own tackle."
+	][next_star]
+	if s.freight.size()>s.deliveries(): note = "Rewinding cancels unfinished shipments."
+	elif sky.active(s)>=0: note = "Unfinished constellations clear on rewind. Return to the Crown to finish tracing."
+	label(128,548,note,16,GOLD,false,1024)
+	panel(401,581,222,54,PANEL,EDGE,12,"no")
+	panel(657,581,222,54,GOLD,WHITE,12,"yes")
+	label(401,615,"Keep playing",18,WHITE,false,222)
+	label(657,615,"Rewind",18,INK,false,222)
+
 func _draw():
 	prior_pins = pins
 	if absf(last_pitch-asin(game.view_sine))>0.12: prior_pins = {}
@@ -3205,19 +3242,21 @@ func _draw():
 	if confirm:
 		hits.clear()
 		draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
-		panel(370,260,540,280,INK,GOLD,20)
-		label(370,322,"Optional replay",37,GOLD,true,540)
-		label(370,359,"Reset the whole kingdom, including Northreach.",18,WHITE,false,540)
-		var reward := "No reset is needed to open Northreach."
-		if s.complete(5):
-			reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
-		if s.freight.size()>s.deliveries(): reward = "Rewinding now cancels %d unfinished shipments."%(s.freight.size()-s.deliveries())
-		label(370,384,reward,15,GOLD,false,540)
-		label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain())],19,MINT,false,540)
-		panel(415,448,210,54,PANEL,EDGE,12,"no")
-		panel(655,448,210,54,GOLD,WHITE,12,"yes")
-		label(415,482,"Keep playing",18,WHITE,false,210)
-		label(655,482,"Rewind",18,INK,false,210)
+		if s.chart_choices(): rewind_chart(s)
+		else:
+			panel(370,260,540,280,INK,GOLD,20)
+			label(370,322,"Optional replay",37,GOLD,true,540)
+			label(370,359,"Reset the whole kingdom, including Northreach.",18,WHITE,false,540)
+			var reward := "No reset is needed to open Northreach."
+			if s.complete(5):
+				reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
+			if s.freight.size()>s.deliveries(): reward = "Rewinding now cancels %d unfinished shipments."%(s.freight.size()-s.deliveries())
+			label(370,384,reward,15,GOLD,false,540)
+			label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain())],19,MINT,false,540)
+			panel(415,448,210,54,PANEL,EDGE,12,"no")
+			panel(655,448,210,54,GOLD,WHITE,12,"yes")
+			label(415,482,"Keep playing",18,WHITE,false,210)
+			label(655,482,"Rewind",18,INK,false,210)
 	var hover = target(mouse)
 	bridge_guide(hover)
 	var cursor := Input.CURSOR_POINTING_HAND if hover != null else Input.CURSOR_ARROW
@@ -3317,4 +3356,7 @@ func book(s):
 		label(x,685,["Torque  1:1","Speed  2:1"][i],17,MINT if selected else WHITE,false,172)
 		label(x,709,"%s N·m to start" % amount(s.shaft_capacity(bool(i))),15,WHITE,false,172)
 		label(x,730,"%.2f brass/sec" % s.forecast(bool(i)),14,GOLD,false,172)
-	label(877,762,"Speed halves starting torque   •   X to shift",15,FAINT,false,356)
+	if s.guide>=0:
+		var sky = game.north.chart
+		label(877,762,sky.TITLES[s.guide]+"   •   "+sky.GIFTS[s.guide],15,sky.TINT[s.guide],false,356)
+	else: label(877,762,"Speed halves starting torque   •   X to shift",15,FAINT,false,356)

@@ -5,6 +5,8 @@ const N = preload("res://north.gd")
 const Works = preload("res://works.gd")
 const POST := Works.PITCH
 const ROUTES := [3,4,7,8]
+enum { ANVIL, SCALES, FLAME, KEY }
+const GIFTS := ["+4 N·m at the motor", "−60% bearing drag", "Spring boost +40%", "Extra lifting tackle"]
 const TITLES := ["The Anvil","The Scales","The Flame","The Key"]
 const INK := Color("071526")
 const TINT := [Color("ffd083"),Color("78fff1"),Color("ff937b"),Color("dfbcff")]
@@ -84,7 +86,7 @@ func cancel():
 func visible(map, s) -> bool:
 	return map.detail and map.selected==9 and s.north[9]==3
 
-func lit(s, index: int) -> int:
+static func lit(s, index: int) -> int:
 	var town: int = ROUTES[index]
 	if not s.freight.has(town) or not s.freight[town].has("first_star"): return 0
 	var turns: float = (s.shafts[4]-s.freight[town].first_star)*N.tool_ratio(9)
@@ -187,12 +189,12 @@ func overlay(h) -> Array:
 	gallery(h,true)
 	if transfer>=0:
 		if flash>0: draw_signal(h,transfer,6)
-		return [TITLES[transfer]+"   •   Six stars lit","%d / 4 constellations above the kingdom"%complete(s)]
+		return [TITLES[transfer]+"   •   Six stars lit","At rewind   •   "+GIFTS[transfer]]
 	if i<0:
-		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Esc to see the four constellations above the kingdom"]
+		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Choose a constellation at the Bell to guide your next era"]
 		return ["Crown   •   %d / 4 constellations"%complete(s),"Esc for the map   •   Deliver a parcel to unlock a star chart"]
 	var town: int = ROUTES[i]
-	var title: String = TITLES[i]+"   •   "+N.NAMES[town]
+	var title: String = TITLES[i]+"   •   "+N.NAMES[town]+"   •   "+GIFTS[i]+" at rewind"
 	var powered: bool = s.freight[town].has("first_star")
 	var bright := lit(s,i) if powered else count
 	var source := globe(game)
