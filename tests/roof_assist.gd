@@ -295,13 +295,13 @@ func gold_test(level: int):
 	game.update_camera()
 	drag(game.bench_source(),game.mount_point(1))
 	assert(s.workshop_order==1)
-	var half := ceili(s.cost(1)*0.5)
-	s.brass = half
+	var price := ceili(s.cost(1)*(0.44 if level==4 else 0.5))
+	s.brass = price
 	assert(not s.follower_ready() and s.turn_follower(1)==0)
 	s.seat(1,s.seat_limit(1))
-	s.brass = half-0.01
+	s.brass = price-0.01
 	assert(not s.follower_ready())
-	s.brass = half
+	s.brass = price
 	game._process(0)
 	assert(game.band_ready() and s.turn_follower(-1)==0 and s.turn_follower(NAN)==0)
 	await photo("gold-"+str(level))

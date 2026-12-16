@@ -58,6 +58,18 @@ const BEARING_STOP := 0.22
 const WORKS_TEETH := Vector2i(16,20)
 const FOLLOWER_RATIO := float(WORKS_TEETH.x)/WORKS_TEETH.y
 const FOLLOWER_STOP := 0.32
+const FINAL_STOP := 0.40
+
+# On the last pair the player can return to the copper input after
+# back-driving it with gold. All three grips share one shaft angle.
+func final_pair(id: int) -> bool:
+	return id in [1,2] and levels[id]==4
+
+func final_stroke(id: int) -> bool:
+	return final_pair(id) and seated[id]>=WORK[id][0]*work_factor()*FOLLOWER_STOP-1e-8
+
+func copper_stop(id: int) -> float:
+	return WORK[id][0]*work_factor()*FINAL_STOP if final_stroke(id) else seat_limit(id)
 
 # The upper pair is free until payment. The gold wheel back-drives
 # the copper input. Store all hand travel in input radians.
@@ -70,11 +82,14 @@ func follower_ratio(id: int) -> float:
 # Gold followers require a whole brass piece. The first bearing
 # collars and the Bell ring unlock at exactly half the price.
 func workshop_grip_price(id: int) -> int:
+	if final_pair(id): return ceili(cost(id)*0.44)
 	if has_follower(id) or (id==0 and levels[0]==1): return ceili(cost(id)*0.5)
 	if id==3 or (id in [1,2] and not levels[id]): return cost(id)/2
 	return 0
 
 func next_workshop_grip(id: int) -> int:
+	if final_stroke(id):
+		return ceili(cost(id)*0.76) if seated[id]<copper_stop(id) else 0
 	if id==3 and bell_fraction()>=FRAME_START-1e-8:
 		return yoke_price() if bell_fraction()<FRAME_SEAT-1e-8 else 0
 	return workshop_grip_price(id)
@@ -127,11 +142,13 @@ func grip_site() -> int:
 	return workshop_order
 
 func can_seat(id: int) -> bool:
-	return grip_site()==id and hand_socket(id) and seated[id]<seat_limit(id)
+	if grip_site()!=id or not hand_socket(id): return false
+	if final_stroke(id): return seated[id]<copper_stop(id) and brass>=next_workshop_grip(id)
+	return seated[id]<seat_limit(id)
 
 func seat(id: int, radians: float) -> float:
 	if not can_seat(id) or not is_finite(radians) or radians<=0: return 0
-	return _advance_socket(id,radians,SEAT_LIMIT)
+	return _advance_socket(id,radians,FINAL_STOP if final_stroke(id) else SEAT_LIMIT)
 
 func _advance_socket(id: int, radians: float, fraction: float) -> float:
 	var prev: float = seated[id]

@@ -39,7 +39,7 @@ with (folder / "pacing.csv").open() as stream:
             assert 0 <= tool < wait and travel > 0
         second = float(second)
         if second != -1:
-            assert job in {"Observatory", "Orrery", "Power coupling", "Celestial rings", "Eternal sun"}
+            assert job in {"Brassworks 5", "Skyport 5", "Observatory", "Orrery", "Power coupling", "Celestial rings", "Eternal sun"}
             assert 0 <= tool < second < wait
         if policy in {"Automatic", "No roof"} or not job.startswith(("Gearmill", "Brassworks", "Skyport")):
             assert roof == 0
@@ -106,6 +106,12 @@ def check_gaps(job, limit):
             gap = next(max(row[6], row[17]) for row in stages if row[0] == job)
             assert gap <= cap, (key, job, gap, cap)
 
+
+for name, cap in (("Brassworks 5", 11), ("Skyport 5", 9)):
+    final_pairs = [row for key, stages in runs.items() if "|Hand only|" in key
+                   for row in stages if row[0] == name]
+    assert len(final_pairs) == 9
+    assert all(row[13] >= 0 and max(row[6], row[17]) <= cap for row in final_pairs), name
 
 check_gaps("Gearmill 2", 6)
 check_gaps("Great Bell 1", 9)

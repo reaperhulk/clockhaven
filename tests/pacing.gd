@@ -100,6 +100,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if s.can_push_carriage(id) and is_inf(carriage_due): carriage_due = now+1
 			var bearing := s.bearing_ready(id)
 			var follower := s.follower_ready()
+			var copper := s.final_stroke(id) and s.can_seat(id)
 			var ring := s.bell_ring_ready()
 			if not ring: ring_target = 0.0
 			var lift := s.raising_bell()
@@ -222,7 +223,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.turn_rim(region,DT*2,true)
 					active = true
 					continuing = true
-				elif id<4 and s.workshop_order==id and s.can_seat(id):
+				elif id<4 and s.workshop_order==id and s.can_seat(id) and (not copper or now>=reaction):
+					if copper and second_tool<0: second_tool = now-placed
 					hand += s.seat(id,DT*2)
 					active = true
 					continuing = true
@@ -288,6 +290,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			if not cradle_before and s.cradle_stage(region): reaction = now+1
 			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):
 				reaction = now+1
+			if not copper and s.final_stroke(id) and s.can_seat(id): reaction = now+1
 			if (not follower and s.follower_ready()) or (not bearing and s.bearing_ready(id)) or (not ring and s.bell_ring_ready()) or (gate==0 and s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()>0) or (not lift and s.raising_bell()) or (phase==0 and s.phase_index(id)==1) or (dial_before==0 and s.dial_remaining(region)+s.pinion_remaining(region)>0) or (paddle_before==0 and s.paddle_remaining()>0):
 				reaction = now+1
 		if branch:

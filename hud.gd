@@ -1721,7 +1721,7 @@ func socket_guide(s, id: int):
 	var arc := PackedVector2Array()
 	var powered: bool = s.can_push_roof(id)
 	var first: float = s.jobs[id].angle-s.jobs[id].left if powered else s.seated[id]
-	var last: float = s.jobs[id].angle*s.ROOF_STOP if powered else s.seat_limit(id)
+	var last: float = s.jobs[id].angle*s.ROOF_STOP if powered else s.copper_stop(id)
 	var start: float = PI/2+game.yaw+first
 	var sweep := minf(5.4,last-first)
 	if id in [1,2] and s.levels[id]:
@@ -1731,6 +1731,9 @@ func socket_guide(s, id: int):
 		var away: Vector3 = pair[0].global_position-pair[1].global_position
 		sweep = minf(2.7,sweep)
 		start = PI/2+game.yaw-atan2(away.x,away.z)-sweep/2
+		if not powered and s.final_stroke(id):
+			# Keep the tip stationary as the player turns to the stop.
+			start += (first-last*s.FOLLOWER_STOP/s.FINAL_STOP)/2
 	for j in 33:
 		var a: float = start+sweep*j/32.0
 		arc.append(c+Vector2(cos(a),sin(a)*game.view_sine)*r)
@@ -1888,6 +1891,7 @@ func workshop_wait(s, id: int, draw_guide := false) -> String:
 	var target: int = s.next_workshop_grip(id)
 	var waiting: bool = s.brass<target
 	var part := ("Gold wheel" if s.has_follower(id) else "Outer ring") if waiting else "Power"
+	if waiting and s.final_stroke(id): part = "Copper wheel"
 	if waiting and id==3 and target==s.yoke_price(): part = "Blue handle"
 	var eta: float = grip_wait if waiting else workshop_rows[0].x
 	var next := part+" in "+duration_text(maxf(0.1,eta)) if is_finite(eta) else "Drive stalled"
@@ -2278,6 +2282,7 @@ func world():
 			if id==2 and s.levels[2]: part = "copper wheel"
 			help = "Lift %d%%   •   Turn the %s clockwise while saving" % [hand_percent(id),part]
 			if id==1 and s.levels[1]: help = "Lift %d%%   •   Turn copper clockwise   •   16 → 20 teeth" % hand_percent(id)
+			if s.final_stroke(id): help = "Lift %d%%   •   Turn copper clockwise to 40%%" % hand_percent(id)
 		elif s.has_follower(id):
 			goal = "%s   •   %d%%   •   %d / %d brass" % [s.NAMES[id],hand_percent(id),floori(s.brass),s.cost(id)]
 			if s.follower_ready():
@@ -2293,7 +2298,7 @@ func world():
 			help = workshop_wait(s,id,true)
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*minf(1,s.brass/s.cost(id)),3),GOLD)
-		if id==3:
+		if id==3 or s.final_pair(id):
 			var target: int = s.next_workshop_grip(id)
 			if target: draw_rect(Rect2(435+390.0*target/s.cost(id),766,4,9),MINT)
 		elif (s.has_follower(id) and hand_percent(id)<32) or (s.has_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):

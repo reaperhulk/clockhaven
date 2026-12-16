@@ -1975,7 +1975,7 @@ func roof_subject() -> int:
 	if region or ledger or inspecting or north.browsing or tour_time>=0: return -1
 	var id: int = state.workshop_order
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
-	return id if id in [0,1] and state.levels[id]>0 else -1
+	return id if id in [0,1,2] and state.levels[id]>0 else -1
 
 func focus_roof():
 	if dragging or panning or winding or placing or connected_drag or seating>=0 or turning_rim or hauling: return
@@ -1994,7 +1994,12 @@ func focus_roof():
 		target += (pair[1].global_position-pair[0].global_position)*0.5
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	visit_district(target,4.4,1.05,island.sites[id].rotation.y)
+	if id==2:
+		# Look across the pair so the mast stays clear of the driver.
+		target += (island.jack_nut.global_position-island.jack_driver.global_position)*0.5
+		visit_district(target+Vector3.UP*1.85,7.0,1.00,island.sites[id].rotation.y+island.JACK_AXIS-0.93)
+	else:
+		visit_district(target,4.4,1.05,island.sites[id].rotation.y)
 	flight.tween_callback(update_camera)
 
 func stop_flight():
@@ -2655,7 +2660,7 @@ func _process(delta):
 	var planned := state.planned_job()
 	# A partial fitting may become powered in the middle of a stroke.
 	# Keep the pointer on it unless the player already hit the hand stop.
-	var carrying := seating in [0,1,2] and seating==planned and state.can_seat(seating)
+	var carrying := not turning_band and seating in [0,1,2] and seating==planned and state.can_seat(seating)
 	var load := pending_load()
 	var workshop := audible_workshop()
 	var shaft: float = state.shafts[region-1] if region else 0.0

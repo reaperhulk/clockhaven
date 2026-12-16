@@ -238,7 +238,7 @@ func setup_jack(level: int):
 	s.brass = 0
 	assert(s.plan_workshop(2))
 	s.seat(2,s.seat_limit(2))
-	var price := ceili(s.cost(2)*0.5)
+	var price := ceili(s.cost(2)*(0.44 if level==4 else 0.5))
 	s.brass = price-0.1
 	assert(not s.follower_ready() and s.turn_follower(0.5)==0)
 	s.brass = price

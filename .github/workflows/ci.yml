@@ -259,6 +259,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop roof focus" godot --audio-driver Dummy --script tests/roof_view.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/mill-lock" xvfb-run -a python3 tools/check_godot.py --expect "PASS: mill lock" godot --audio-driver Dummy --script tests/mill_lock.gd
+          PAIR_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/pair-saves" CAPTURE_DIR="$RUNNER_TEMP/inspection/final-pairs" xvfb-run -a python3 tools/check_godot.py --expect "PASS: final pairs" godot --audio-driver Dummy --script tests/final_pair.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/choices" xvfb-run -a python3 tools/check_godot.py --expect "PASS: clutch pickup" godot --audio-driver Dummy --script tests/choices.gd
