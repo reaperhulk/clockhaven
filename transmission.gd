@@ -68,8 +68,13 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 	c.drum(head,-UP*0.1175,0.32,0.125,c.DARK,-1,16)
 	c.drum(head,-UP*0.151,0.365,0.052,c.GOLD,-1,24)
 	c.drum(head,Vector3.ZERO,0.41,0.11,c.GOLD,-1,20)
-	c.drum(head,UP*0.09,0.32,0.095,c.BRONZE)
-	for i in 6: c.drum(head,c.ring_point(i*TAU/6,0.25,0.16),0.045,0.05,c.LIT,-1,6)
+	# The index shares local +Z with the pickup's enamel spoke.
+	# Keep it on the powered cap, clear of the independent hand key.
+	c.drum(head,UP*0.0875,0.32,0.065,c.BRASS)
+	c.drum(head,UP*0.13,0.295,0.02,c.INK)
+	for i in range(1,6): c.drum(head,c.ring_point(i*TAU/6,0.241,0.155),0.033,0.03,c.BRASS,-1,6)
+	c.drum(head,UP*0.16,0.058,0.04,c.GOLD,-1,10)
+	c.box(head,Vector3(0,0.158,0.17),Vector3(0.076,0.036,0.216),"54ebed")
 	Batch.bake_upright(head)
 	# A concentric winding key sits on a separate sleeve from the
 	# continuously driven head. Six grips match the spring ratchet.

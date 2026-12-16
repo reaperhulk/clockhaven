@@ -82,6 +82,54 @@ func run():
 		last = measured
 	print("Spiral error in degrees ",rad_to_deg(peak)," step ",rad_to_deg(peak_step))
 	assert(rad_to_deg(peak)<2 and rad_to_deg(peak_step)<2)
+	await check_index(game,path)
 	print("PASS: rendered shaft through stall, restart, release and reduction")
 	game.free()
 	quit()
+
+# Read the single enamel mark in the fixed bearing frame. A sixfold
+# symmetric cap can otherwise appear stationary or reverse on a fast shift.
+func check_index(game, path: String):
+	var s = game.state
+	var map = game.island.districts
+	var line = map.lines[1]
+	game.focus = line.origin+Vector3.UP*.158
+	game.pitch = 1.42
+	game.yaw = 0.
+	game.zoom = 2.65
+	var peak := 0.
+	var step := 0.
+	var prior := 0.
+	var travel := 0.
+	for i in 24:
+		if i==6 or i==18: s.shift(not s.drive)
+		if i==12: assert(s.uncouple(1))
+		var before: float = s.output_angle
+		game._process(.25)
+		game.update_camera()
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		if path and i in [0,6,12,18]: image.save_png(path.path_join("cap-%02d.png"%i))
+		var center: Vector2 = game.screen_point(game.focus)
+		var scale: float = 800./game.zoom
+		var mark := Vector2.ZERO
+		var count := 0
+		for y in range(int(center.y)-80,int(center.y)+81):
+			for x in range(int(center.x)-80,int(center.x)+81):
+				var p := (Vector2(x+.5,y+.5)-center)/Vector2(1,game.view_sine)/scale
+				if p.length()<.11 or p.length()>.25: continue
+				var c := image.get_pixel(x,y)
+				if c.g>.75 and c.b>.75 and c.r<.7:
+					mark += p
+					count += 1
+		assert(count>550,str("Unreadable head index ",count))
+		var measured := atan2(mark.x,mark.y)
+		var expected: float = line.phase-s.output_angle
+		peak = maxf(peak,absf(angle_difference(expected,measured)))
+		if i:
+			var delta: float = s.output_angle-before
+			travel += delta
+			step = maxf(step,absf(angle_difference(prior,measured)+delta))
+		prior = measured
+	print("Pickup index | radians ",travel," phase error ° ",rad_to_deg(peak)," step ° ",rad_to_deg(step))
+	assert(travel>TAU and rad_to_deg(peak)<2 and rad_to_deg(step)<2)
