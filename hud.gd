@@ -3416,35 +3416,44 @@ func rewind_chart(s):
 	var sky = game.north.chart
 	var choices: int = s.chart_choices()
 	next_star = s.next_guide(next_star)
-	panel(128,128,1024,544,INK,GOLD,24)
-	label(128,188,"Choose a constellation for Era %d"%(s.rewinds+2),36,WHITE,true,1024)
-	label(128,224,"Rewind resets the kingdom and Northreach. Completed charts stay unlocked.",18,FAINT,false,1024)
+	panel(128,104,1024,600,INK,GOLD,24)
+	label(128,161,"Choose a constellation for Era %d"%(s.rewinds+2),36,WHITE,true,1024)
+	label(128,200,"Rewind resets the kingdom and Northreach. Keep all finished charts and use one guide per era.",18,FAINT,false,1024)
 	for i in 4:
 		var x := 158+244*i
 		var unlocked: bool = (choices & (1<<i))!=0
 		var picked: bool = i==next_star
 		var ink: Color = sky.TINT[i] if unlocked else FAINT
-		panel(x,250,232,222,PANEL if picked else INK,ink if picked else EDGE,14,"star%d"%i if unlocked else null)
-		sky.pattern(self,i,Vector2(x+116,333),.44,6 if unlocked else 0)
-		label(x,407,sky.TITLES[i],24,ink,true,232)
-		label(x,438,sky.GIFTS[i] if unlocked else "Trace at the Crown",16,WHITE if unlocked else FAINT,false,232)
-		if picked: label(x,273,"S E L E C T E D",12,ink,false,232)
+		panel(x,222,232,222,PANEL if picked else INK,ink if picked else EDGE,14,"star%d"%i if unlocked else null)
+		sky.pattern(self,i,Vector2(x+116,305),.44,6 if unlocked else 0)
+		label(x,379,sky.TITLES[i],24,ink,true,232)
+		label(x,410,sky.GIFTS[i] if unlocked else "Trace at the Crown",16,WHITE if unlocked else FAINT,false,232)
+		if picked: label(x,245,"S E L E C T E D",12,ink,false,232)
 	var next: float = s.work_factor(int(s.complete(5)),next_star)
 	var summary := "Permanent production  ×%s → ×%s     •     Lift travel  %d%% → %d%%" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain()),roundi(100*s.work_factor()),roundi(100*next)]
-	label(128,517,summary,19,MINT,false,1024)
-	var note: String = [
+	label(128,477,note_for_guide(next_star),17,WHITE,false,1024)
+	label(128,522,summary,19,MINT,false,1024)
+	var rewards: Array = s.rewind_rewards()
+	label(128,553,"Replay%s +%.1f×     •     Tunes +%.1f×     •     Deliveries +%.1f×     •     Returns +%.1f×"%([" and sun" if s.complete(5) else ""]+rewards),16,FAINT,false,1024)
+	label(128,585,rewind_warning(s),16,GOLD,false,1024)
+	panel(401,616,222,54,PANEL,EDGE,12,"no")
+	panel(657,616,222,54,GOLD,WHITE,12,"yes")
+	label(401,650,"Keep playing",18,WHITE,false,222)
+	label(657,650,"Rewind",18,INK,false,222)
+
+func rewind_warning(s) -> String:
+	var losses := PackedStringArray()
+	if s.pending_trips()>0: losses.append("unfinished cable trips")
+	if game.north.chart.active(s)>=0: losses.append("unfinished charts")
+	return "" if losses.is_empty() else "Rewinding clears "+" and ".join(losses)+"."
+
+func note_for_guide(index: int) -> String:
+	return [
 		"Carry heavier loads without stalling once the first Gearmill is running.",
 		"Reduce friction in the workshops. The lift and its load stay the same.",
 		"Wind often to raise the spring’s torque boost from 14% to 40% while charged.",
 		"Shorten workshop and district lifts for one era. Northreach uses its own tackle."
-	][next_star]
-	if s.pending_trips()>0: note = "Rewinding cancels unfinished cable trips."
-	elif sky.active(s)>=0: note = "Unfinished constellations clear on rewind. Return to the Crown to finish tracing."
-	label(128,548,note,16,GOLD,false,1024)
-	panel(401,581,222,54,PANEL,EDGE,12,"no")
-	panel(657,581,222,54,GOLD,WHITE,12,"yes")
-	label(401,615,"Keep playing",18,WHITE,false,222)
-	label(657,615,"Rewind",18,INK,false,222)
+	][index]
 
 func _draw():
 	prior_pins = pins
@@ -3458,7 +3467,12 @@ func _draw():
 		return
 	if game.north.browsing:
 		game.north.overlay(self)
-		if game.controls_open:
+		if confirm:
+			hits.clear()
+			draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
+			rewind_chart(s)
+			Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target(mouse)!=null else Input.CURSOR_ARROW)
+		elif game.controls_open:
 			controls_menu()
 			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 		return
@@ -3557,7 +3571,8 @@ func _draw():
 			var reward := "No reset is needed to open Northreach."
 			if s.complete(5):
 				reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
-			if s.pending_trips()>0: reward = "Rewinding now cancels %d unfinished cable trips."%s.pending_trips()
+			var warning := rewind_warning(s)
+			if warning: reward = warning
 			label(370,384,reward,15,GOLD,false,540)
 			label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain())],19,MINT,false,540)
 			panel(415,448,210,54,PANEL,EDGE,12,"no")

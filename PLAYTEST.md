@@ -171,7 +171,7 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Catch the beacon rim.** Hold its front edge while it rises. Can you tell when to turn without looking at the footer? Try turning early, then moving in the indicated direction without letting go. When does the shaft speed change?
 
-**Choose a guide.** Once all ten beacons are lit, find the chart that grants extra lifting tackle. Can you tell which cable to visit and when you will be charged? Bring back a second chart and try tracing the Key first. Which guide would you choose for the next era, and why?
+**Choose a guide.** Once all ten beacons are lit, find the chart that grants extra lifting tackle. Can you tell which cable to visit and when you will be charged? Bring back a second chart and try tracing the Key first. Select a lit constellation. Can you tell what you will keep and what will reset? Choose Keep playing, finish another chart, then compare the two guides. Which would you choose for the next era, and why?
 
 **Choose a branch.** Drag from Dawn Gate toward Forge, then across to Mint without releasing. Which reward drew you first? Did switching ratios affect your choice? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 

@@ -950,8 +950,13 @@ func completed_returns() -> int:
 func permanent() -> float:
 	return 1.0 + rewinds*0.5 + suns*1.5 + banked_tunes*0.1 + banked_freight*0.2 + banked_returns*0.1
 
+func rewind_rewards() -> Array[float]:
+	return [2.0 if complete(5) else 0.5,chimes.count(4)*0.1,deliveries()*0.2,completed_returns()*0.1]
+
 func rewind_gain() -> float:
-	return (2.0 if complete(5) else 0.5)+chimes.count(4)*0.1+deliveries()*0.2+completed_returns()*0.1
+	var gain := 0.
+	for reward in rewind_rewards(): gain += reward
+	return gain
 
 func region_open(region: int) -> bool:
 	match region:

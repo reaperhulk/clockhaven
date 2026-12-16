@@ -131,7 +131,7 @@ func slot_at(game, p: Vector2) -> int:
 	var current := active(s)
 	if current>=0 and s.freight[ROUTES[current]].has("first_star"): return -1
 	for i in 4:
-		if slot(i).has_point(p) and lit(s,i)<6: return i
+		if slot(i).has_point(p): return i
 	return -1
 
 func press(game, p: Vector2) -> bool:
@@ -166,6 +166,10 @@ func release(game, p: Vector2):
 		var town: int = ROUTES[i]
 		if last.distance_to(p)>=9 or slot_at(game,p)!=i: return
 		if was_ready!=game.state.delivered(town): return
+		if lit(game.state,i)==6:
+			game.act("rewind")
+			game.act("star%d"%i)
+			return
 		chosen = i
 		if not was_ready:
 			game.north.selected = town
@@ -220,7 +224,10 @@ func gallery(h, close: bool, hover := -1):
 		if i==transfer:
 			var travel := smoothstep(.4,1.25,elapsed)
 			pattern(h,i,Vector2(445,245).lerp(p,travel),lerpf(1.,.41,travel),6)
-		elif done: pattern(h,i,p,.41,6)
+		elif done:
+			pattern(h,i,p,.41,6)
+			if hover==i:
+				h.label(box.position.x,box.end.y-14,"Preview rewind",16,TINT[i],false,box.size.x)
 		else:
 			var town: int = ROUTES[i]
 			var color: Color = TINT[i]
@@ -239,6 +246,8 @@ func preview(game, i: int) -> Array:
 	var s = game.state
 	var town: int = ROUTES[i]
 	var title := chart_title(i)
+	if lit(s,i)==6:
+		return [title,"Preview the next era   •   You can keep playing"]
 	if not s.delivered(town):
 		var info := "Follow the cart" if s.freight.has(town) else "Drag Load to Deliver for %d brass"%game.north.sites[town].tram.fare()
 		return [title,"Visit the "+N.NAMES[town]+" cable   •   "+info]
@@ -259,7 +268,7 @@ func draw_sky(h, hover: int) -> Array:
 		if flash>0: draw_signal(h,transfer,6)
 		return [TITLES[transfer]+"   •   Six stars lit","At rewind   •   "+GIFTS[transfer]]
 	if i<0:
-		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Choose a constellation at the Bell to guide your next era"]
+		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Select a lit constellation to preview your next era"]
 		return ["Crown   •   %d / 4 constellations"%complete(s),"Select a constellation to visit its freight cable"]
 	var town: int = ROUTES[i]
 	var title := chart_title(i)

@@ -78,7 +78,7 @@ For manual fitting, select **Visit** at the terminal once the parcel arrives and
 
 Each delivery unlocks a constellation at the **Crown**. After lighting all ten beacons, select the Crown. Hover over a constellation to preview its reward. Select a missing chart to visit its supplier for free, then drag Load to Deliver to pay the fare. Use Visit Crown to return. Choose any ready chart and drag from the blue globe through the six highlighted stars in order. Release early to retry. Once the line is complete, release to arm the orrery. Watch the fixed brass arm above the rim. Each passing pin lights one star and the lens flashes in time with it. The footer shows the speed of the 56-tooth orrery driven by the 32-tooth hub. The top readout shows the hub speed. The Anvil, Scales, Flame and Key stay in the sky on the kingdom map until you rewind. The delivery bonus is independent of the charts.
 
-At the Bell, choose one completed constellation to guide the next era. All finished charts remain available on future rewinds. Unfinished traces clear with the sky. The active pattern appears beside Clockhaven and the Book shows its effect.
+Select a lit constellation at the Crown to preview the next era, or open the same preview at the Bell. Choose one guide and compare production and lift travel. Keep playing or press Esc to go back. Only Rewind starts a new era. All finished charts remain available on future rewinds. Unfinished traces clear with the sky. The active pattern appears beside Clockhaven and the Book shows its effect.
 
 | Guide | Effect during the next era |
 | --- | --- |

@@ -54,6 +54,7 @@ func run():
 	Bench.prepare_stage(game,"complete")
 	Bench.prepare_stage(game,"northreach")
 	var chart = map.chart
+	s.rewinds = 0
 	s.brass = 200000
 	settle()
 	await capture("unlock")
@@ -176,11 +177,54 @@ func run():
 		assert(seen==6 and chart.complete(s)==completed)
 		assert(chart.transfer==i and not chart.can_start(game,source))
 		game._process(1.3)
+		if completed==1:
+			var star: Vector2 = chart.slot(i).get_center()
+			pull(star,star)
+			assert(game.hud.confirm and game.hud.next_star==i)
+			await capture("preview")
+			var gear: int = s.couplings[4]
+			key(KEY_2)
+			assert(s.couplings[4]==gear)
+			key(KEY_ESCAPE)
+			assert(not game.hud.confirm and chart.visible(map,s) and s.learned_charts==0)
+			await capture("resume")
 	await capture("complete")
+	var flame: Vector2 = chart.slot(2).get_center()
+	pull(flame,flame)
+	assert(game.hud.confirm and game.hud.next_star==2)
+	await capture("review")
+	if output:
+		var keep: Vector2 = game.hud.hits.no.get_center()
+		pull(keep,keep)
+	else: game.act("no")
+	assert(not game.hud.confirm and chart.visible(map,s))
 	key(KEY_ESCAPE)
 	settle()
 	await capture("map")
-	s.rewind()
+	map.selected = 9
+	map.frame(game,true)
+	settle()
+	await capture("return")
+	pull(flame,flame)
+	await capture("confirm")
+	var expected: float = s.permanent()+s.rewind_gain()
+	if output:
+		var yes: Vector2 = game.hud.hits.yes.get_center()
+		click(yes-Vector2(112,0),true,false)
+		click(yes-Vector2(108,0),false,false)
+		assert(game.hud.confirm and game.rewinding==0)
+		pull(yes,yes)
+	else: game.act("yes")
+	assert(game.rewinding>0 and map.browsing)
+	for j in 18:
+		game._process(.1)
+		if game.rewinding>0 and game.rewinding<=game.REVEAL:
+			assert(not map.visible and game.polar==0.)
+			for stage in game.streets.dial: assert(stage==0.)
+		if j in [4,7,9,10,11,12]: await capture("iris%d"%j)
+	assert(not map.browsing and game.rewinding==0 and s.guide==2 and s.learned_charts==15)
+	assert(is_equal_approx(s.permanent(),expected))
+	await capture("era")
 	assert(chart.complete(s)==0)
 	print("PASS: polar constellations")
 	quit()

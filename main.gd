@@ -24,6 +24,7 @@ var countdown := 5.0
 const REWIND_TIME := 1.2
 const REVEAL := 0.4
 var rewinding := 0.0
+var rewind_press = null
 var bezel := ColorRect.new()
 var dragging := false
 var linking_dawn := false
@@ -2884,11 +2885,21 @@ func rewind_step(delta: float):
 		var travel := velocity*elapsed*(1-t)*(1-t)-TAU*smoothstep(0,1,t)
 		island.tick(-delta,state,travel)
 	elif previous>REVEAL:
+		# Keep the Crown in view until the iris is fully shut.
+		if north.browsing:
+			north.trace(-1,state.north)
+			north.browsing = false
+			north.chart.chosen = -1
 		state.rewind(hud.next_star)
 		island.engaged = -1
 		island.crank_angle = state.crank
 		island.populate(state)
 		island.tick(0,state)
+		# The normal world sync is suspended throughout the reveal.
+		streets.sync(state,island.districts)
+		north.hide()
+		polar = 0.
+		backdrop.sky.set_shader_parameter("polar",polar)
 		night = 0
 		backdrop.set_twilight(night)
 		automatic = true
@@ -3289,6 +3300,7 @@ func act(action, hand_fitted := false):
 			reset_view()
 			update_camera()
 		"rewind":
+			rewind_press = null
 			hud.confirm = state.levels[3] > 0
 			hud.next_star = state.next_guide(-1)
 		"no":
@@ -3358,6 +3370,21 @@ func _input(event):
 	if carillon.open:
 		carillon.input(self,event)
 		return
+	if hud.confirm:
+		# The last pin can unlock a guide and move the confirmation buttons
+		# during a click. Require the same target on both edges.
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			act("no")
+		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			var hit = hud.target(event.position)
+			if event.pressed:
+				start = event.position
+				rewind_press = hit
+			else:
+				var pressed = rewind_press
+				rewind_press = null
+				if hit!=null and is_same(pressed,hit) and start.distance_to(event.position)<9: act(hit)
+		return
 	if north.browsing:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
 			act("controls")
@@ -3375,7 +3402,7 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if display.opened: return
-		if not hud.confirm and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
+		if event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
 			act("controls")
 			return
 		if controls_open:
@@ -3389,7 +3416,6 @@ func _input(event):
 			abort_drag()
 			moved = true
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
-		if hud.confirm and event.keycode != KEY_ESCAPE: return
 		match event.keycode:
 			KEY_K: act("kingdom")
 			KEY_B: act("carillon")
@@ -3405,7 +3431,7 @@ func _input(event):
 				if region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
 			KEY_X: act("shift")
-			KEY_ESCAPE: act("no" if hud.confirm else "home")
+			KEY_ESCAPE: act("home")
 			KEY_T: act("tour")
 			KEY_G: act("inspect")
 			KEY_F: act("focus_roof")
@@ -3448,7 +3474,7 @@ func _input(event):
 			drag_rim(event.position)
 		# Keep a trackpad scroll from cancelling the held rim.
 		return
-	var blocked := display.opened or hud.confirm
+	var blocked := display.opened
 	if event is InputEventMouseMotion and (connected_drag or placing):
 		update_drag(event.position)
 		return
