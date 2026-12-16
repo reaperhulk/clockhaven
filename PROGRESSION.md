@@ -288,3 +288,9 @@ The east route spends less time saving. Lower early torque makes the lifts take 
 Try Foundry before Mint. Send its castings while connecting the Quarry. The delivered weight lets you raise the tower at 5 N·m instead of 20 N·m even before Mint teaches counterweights. Exchange can supply the Harbor lens before Forge. The Kiln supplies the Vault lens and the Vault supplies the Crown tower.
 
 Where both options are available, the lift comparison assumes you fit the weight at the first affordable moment. That can mean buying locally before the cart docks. The countdown above the prices shows how long you need to wait to keep the full surcharge. A delivery never changes an active lift. No freight is required to reach the Crown.
+
+### Northreach bridge loads
+
+The first two 16-tooth wheels run at twice the speed of the 32-tooth drive. Each bearing takes 0.25 N·m, so the pair costs 1 N·m at the drive. After one shaft turn (two at Crown), a second pair and the hub’s 2 N·m seating cam bring the load to 4 N·m. Drag scales with the square of the speed ratio, so the first pair accounts for 8/17 of the full bridge drag. The motor, governor and forecasts use the same pickup angle. Speed stays continuous at contact while acceleration changes.
+
+Across 24 automated campaigns this added 2.5 to 4.75 seconds to Northreach. The opening chapter uses its own machinery and timing.

@@ -175,6 +175,7 @@ func build(c, baking := false):
 				var part: MeshInstance3D = joint.get_child(0)
 				if not groups.has(part.mesh): groups[part.mesh] = []
 				groups[part.mesh].append(part)
+			Instances.collect(groups,site.slider.get_child(0))
 			if site.tram:
 				for cart in site.tram.loads:
 					Instances.collect(groups,cart.get_child(0))
@@ -214,6 +215,10 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 			city.drum(rail,Vector3(0,0.015,d),0.05,0.25,ochre,-1,12)
 	for side in [-1,1]:
 		var x: float = side
+		# A continuous brass way rests on the four caps at y = -0.141.
+		city.box(rail,Vector3(x*SLIDER_AXIS,-.113,mid),Vector3(.122,.056,4.90),trim)
+		for end in [2.32,7.28]:
+			city.box(rail,Vector3(x*SLIDER_AXIS,-.071,end),Vector3(.17,.14,.06),ochre)
 		city.box(rail,Vector3(x,-0.567,mid),Vector3(0.18,0.404,5.06),ochre)
 		city.box(rail,Vector3(x,-0.359,mid),Vector3(0.235,0.072,5.06),trim)
 		city.box(rail,Vector3(x,-0.267,mid),Vector3(0.184,0.112,5.06),enamel)
@@ -226,6 +231,30 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 			for end in [-1,1]:
 				var brace = city.box(rail,Vector3(x*0.93,-0.895,center+end*0.415),Vector3(0.109,0.122,0.77),ochre)
 				brace.rotation.x = end*0.57
+
+# One casting carries both shoes. The inner edges stay outside the
+# 0.90 tooth tips, even as the copper pinion lowers between them.
+const SLIDER_AXIS := 1.05
+# Recess the stops inside the end posts to clear passing freight.
+const SLIDER_START := 7.03
+const SLIDER_END := 2.57
+func cast_slider(pair: Node3D):
+	for side in [-1,1]:
+		var x: float = side*SLIDER_AXIS
+		city.box(pair,Vector3(x,-.045,0),Vector3(.23,.08,.426),"e7a049")
+		city.box(pair,Vector3(x,.018,0),Vector3(.207,.046,.37),"143048")
+		for dz in [-.146,.146]:
+			city.box(pair,Vector3(x,.063,dz),Vector3(.21,.044,.058),"ffcd72")
+		city.drum(pair,Vector3(x,.064,0),.101,.046,"f6b64c",-1,12)
+		city.drum(pair,Vector3(x,.116,0),.079,.058,"68ffea",.048,12)
+
+# Both strokes end at zero linear velocity. The relay seats at the
+# middle stop and the last stroke locks the train to the new district.
+static func shoe_position(i: int, travel: float) -> float:
+	var relay := N.relay_angle(i)
+	if travel<=relay:
+		return lerpf(SLIDER_START,JOURNALS[1],smoothstep(0.,relay,travel))
+	return lerpf(JOURNALS[1],SLIDER_END,smoothstep(relay,N.link_work(i),travel))
 
 const ENAMEL = ["227b82","b64420","127485","954827","197f70","8f3956","345693","be6a28","256658","604190"]
 
@@ -252,6 +281,8 @@ func foundation(i: int) -> Dictionary:
 	var rail = city.group(link,Vector3.ZERO)
 	rail.rotation.y = atan2(unit.x,unit.z)
 	city.mount_structure(rail,"rail_%d"%i,viaduct.bind(i,tone))
+	var slider = city.group(rail,Vector3.BACK*SLIDER_START)
+	city.mount_structure(slider,"bridge_shoes",cast_slider)
 	var chain := []
 	for k in 4:
 		var pin := wheel(base,unit*JOURNALS[3-k],16,city.COPPER if k%2==0 else city.BRASS)
@@ -259,7 +290,7 @@ func foundation(i: int) -> Dictionary:
 	var hub := wheel(base,Vector3.ZERO,32,city.BRASS)
 	var tower = city.group(base,Vector3.ZERO)
 	return {"tram":tram,"works":Works.new() if i>0 else null,"phase":0.0,"base":base,
-		"bed":bed,"link":link,"rail":rail,"chain":chain,"hub":hub,"tower":tower}
+		"bed":bed,"link":link,"rail":rail,"slider":slider,"chain":chain,"hub":hub,"tower":tower}
 
 func cast_shell(i: int, height: float, r: float) -> ArrayMesh:
 	var tone: String = ENAMEL[i]
@@ -387,7 +418,8 @@ func sync(s):
 		var parent: int = N.PARENT[i]
 		var build: float = s.north[i]+N.fraction(s,i)
 		if build==0 and previous_build[i]==0: continue
-		var was_linking: bool = previous_build[i]>0 and previous_build[i]<1.
+		var needs_seating: bool = previous_build[i]<1.
+		var was_linking: bool = previous_build[i]>0 and needs_seating
 		previous_build[i] = build
 		var angle: float = s.shafts[4] if parent<0 else sites[parent].phase
 		# Keep the sleeping casting at its baked angle. Remove the
@@ -399,6 +431,9 @@ func sync(s):
 		site.chain[0].get_child(0).position.y = N.pickup_height(s,i,0)
 		var linking: bool = not s.north[i]
 		var travel := N.link_travel(s,i) if linking else 0.
+		if linking or needs_seating:
+			site.slider.position.z = shoe_position(i,travel) if linking else SLIDER_END
+			site.slider.get_child(0).set_instance_shader_parameter("gear_finish",smoothstep(0.,.75,travel) if linking else -1.)
 		site.chain[2].get_child(0).position.y = N.pin_height(travel-N.relay_angle(i)) if linking else 0.
 		site.link.visible = build>0
 		site.bed.visible = build>0
@@ -1529,7 +1564,9 @@ func overlay(h):
 				help = "Space winds   •   X shifts   •   "+N.reward(s,i)+" when lit"
 				var stop := N.change_at(s,i)
 				if stop>0 and s.north_left>stop+1e-8:
-					if level==1:
+					if level==0:
+						help = "Brass sliders approaching the second pair   •   Load rises to %.0f N·m"%N.HUB_LOAD
+					elif level==1:
 						help = "Load eases at 55%   •   "+("Shift to Overdrive after the chime" if slot==1 else "Overdrive engaged")
 					else:
 						help = N.lens_advice(s,i)
@@ -1551,8 +1588,8 @@ func overlay(h):
 						var next := "Hub engaged" if slot==2 else "Hub engaged   •   2 for Overdrive"
 						if remaining>0: next = "Next pair in %.2f pinion turns"%maxf(.01,2.*remaining/TAU)
 						help = turn+"   •   "+next
-						goal = "%s   •   Link %d%%   •   Pinion %.1f rpm"%[N.NAMES[i],int(fraction*100),2*rpm]
-						h.draw_rect(Rect2(374+530*relay/N.work(s,i),763,3,10),h.GOLD)
+						var torque := "%.0f → %.0f N·m"%[N.PAIR_LOAD,N.HUB_LOAD] if remaining>0 else "%.0f N·m"%N.HUB_LOAD
+						goal = "%s   •   Link %d%%   •   Pinion %.1f rpm   •   %s"%[N.NAMES[i],int(fraction*100),2*rpm,torque]
 					if level==1 and stop>0 and not assist.held:
 						var change := "Load eases at 55%" if fraction<0.55 else "Load eased"
 						if fraction<0.55 and N.balanced(s,i): change = "Weight seats at 55%"
@@ -1784,7 +1821,7 @@ func draw_link_choice(h, i: int, aiming: bool):
 	var source_name: String = "the Sun" if i==0 else N.NAMES[N.PARENT[i]]
 	var action := "Drag from "+source_name+" to link for"
 	if aiming: action = "Release to pay" if paid else "Release to save up"
-	var headline := "%s   •   %s %s brass   •   %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.force(s,i)]
+	var headline := "%s   •   %s %s brass   •   %.0f → %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.PAIR_LOAD,N.HUB_LOAD]
 	var summary := link_summary(h,q,i,s)
 	var reward: String = q.reward if q.reward else N.reward(s,i)
 	var caption := "After shifting" if q.slot and not is_finite(q.finish) else "Beacon reward"

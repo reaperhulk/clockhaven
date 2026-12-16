@@ -30,6 +30,7 @@ func run():
 		assert(a.frame.get_child(0).mesh==b.frame.get_child(0).mesh)
 		assert(a.rotor!=b.rotor and a.stations!=b.stations)
 		assert(a.rotor.get_child(1).get_child(0).mesh!=b.rotor.get_child(1).get_child(0).mesh)
+	assert(sites[1].slider!=sites[3].slider and sites[1].slider.get_child(0).mesh==sites[3].slider.get_child(0).mesh)
 	assert(sites[1].weight!=sites[3].weight and sites[1].weight.mesh==sites[3].weight.mesh)
 	# Shared castings must not couple the motion of separate mechanisms.
 	var line = sites[3].tram
@@ -57,7 +58,7 @@ func run():
 		if key.begins_with("part_"): parts += 1
 	var lens: ArrayMesh = profiles["part_orrery_reader"]
 	assert(lens.has_meta("glass") and lens.get_meta("glass_color")=="54ebed")
-	assert(lamps==20 and parts==88 and Library.inventory.size()>parts)
+	assert(lamps==20 and parts==89 and Library.inventory.size()>parts)
 	print("PASS: casting buffers match | ",parts," fixed parts, ",lamps," glass batches, ",Library.inventory.size()," meshes")
 	quit()
 

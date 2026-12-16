@@ -73,8 +73,14 @@ static func stage_price(i: int, stage: int) -> int:
 	var tier := 0 if i==0 else (5 if i==9 else (i+1)/2)
 	return roundi(COST[stage]*pow(1.27,tier)/100)*100
 
+static func work_scale(i: int) -> float:
+	return .65 if i==0 else (1.35 if i==9 else 1.)
+
+static func link_work(i: int) -> float:
+	return WORK[0]*work_scale(i)
+
 static func work(s, i: int) -> float:
-	return WORK[s.north[i]]*(0.65 if i==0 else (1.35 if i==9 else 1.0))
+	return WORK[s.north[i]]*work_scale(i)
 
 static func fraction(s, i: int) -> float:
 	return maxf(0,1.0-s.north_left/work(s,i)) if s.north_site==i and s.north_left>0 else 0.0
@@ -83,6 +89,7 @@ static func fraction(s, i: int) -> float:
 # the next towers seats partway up, unloading the line for Overdrive.
 # At the outer islands the beacon picks up its lens midway instead.
 static func change_at(s,i: int) -> float:
+	if s.north[i]==0: return work(s,i)-relay_angle(i)
 	if i>0 and s.north[i]==1: return work(s,i)*0.45
 	if i>=3 and s.north[i]==2: return work(s,i)*0.5
 	return 0.0
@@ -125,12 +132,32 @@ static func lens_load(i: int) -> float:
 static func pickup_load(s, i: int) -> float:
 	return BALANCED_LENS if i%2==0 and balanced(s,i) else lens_load(i)
 
+# Each pair of 16T idlers runs at twice shaft speed. Reflect the two
+# bearing loads (0.25 N·m each) through that ratio. The second pair
+# also turns the 32T hub against the 2 N·m seating cam.
+const PAIR_LOAD := 2*.25*2
+const HUB_LOAD := PAIR_LOAD*2+2.
+const LIFT_DRAG := 3.
+
+static func engaged(s, i: int) -> bool:
+	return s.north_site==i and s.north_left>0 and s.north_left<=change_at(s,i)+1e-8
+
+static func lift_drag(s) -> float:
+	if s.north_left<=0: return 0.
+	var i: int = s.north_site
+	# Viscous drag reflects with squared speed. Before the second
+	# pickup only two of the four idlers and no hub are turning.
+	if s.north[i]==0 and not engaged(s,i):
+		return LIFT_DRAG*(2*4)/(4*4+1)
+	return LIFT_DRAG
+
 static func force(s, i: int) -> float:
 	# Suspended tower counterweights make the second stroke a torque test.
-	if s.north_site==i and s.north_left>0 and s.north_left<=change_at(s,i)+1e-8:
+	if engaged(s,i):
+		if s.north[i]==0: return HUB_LOAD
 		return 2.0 if s.north[i]==1 else pickup_load(s,i)
 	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
-	return [1.0,15.0+i,6.0][s.north[i]]
+	return [PAIR_LOAD,15.0+i,6.0][s.north[i]]
 
 static func start(s, i: int, counterweight := false) -> bool:
 	if not ready(s,i) or s.north_site>=0 or not s.jobs.is_empty() or s.planned_job()>=0: return false
@@ -214,7 +241,7 @@ static func forecast(s, slot: int, next_load := -1.0) -> Vector2:
 	var load := line_drag(s) if s.north[0]==3 else 0.0
 	var weight := 0.0
 	if s.north_left>0:
-		load += 3.0
+		load += lift_drag(s)
 		weight = force(s,s.north_site)
 	var other: float = s.gravity()-weight*current
 	if next_load>=0: weight = next_load

@@ -1238,7 +1238,7 @@ func recovery(view: int) -> Recovery:
 func drag() -> float:
 	var extra := 0.0
 	if north[0]==3: extra += North.line_drag(self)*gearing(couplings[4])**2
-	if north_left>0: extra += 3.0*gearing(couplings[4])**2
+	if north_left>0: extra += North.lift_drag(self)*gearing(couplings[4])**2
 	for id in jobs:
 		var resistance := damping(jobs[id].drag)
 		extra += resistance*local_ratio(id)**2

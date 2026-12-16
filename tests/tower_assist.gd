@@ -221,12 +221,18 @@ func bridge(i: int):
 	var near: Node3D = site.chain[1]
 	var teeth := tooth_faces(near.get_child(0),near.global_position,16)
 	assert(parked.x-teeth.y>.0019)
+	var last_z: float = site.slider.position.z
+	assert(last_z>map.JOURNALS[1] and last_z<map.SLIDER_START)
 	var steps := 0
 	while s.north[i]==0 and steps<1800:
 		game._process(1./60)
 		steps += 1
 		if s.north[i]>0: break
 		var travel := N.link_travel(s,i)-N.relay_angle(i)
+		var z: float = site.slider.position.z
+		assert(z<=last_z and z>=map.SLIDER_END-.00001)
+		assert(z>=map.JOURNALS[1] if travel<0 else z<=map.JOURNALS[1])
+		last_z = z
 		assert(absf(wrapf(hub.rotation.y-at_rest-sign_y*maxf(0.,travel),-PI,PI))<.00001)
 		if travel<=0:
 			assert(lift.position.y>N.FACE)
@@ -247,6 +253,7 @@ func bridge(i: int):
 	game._process(90)
 	settle()
 	assert(s.north[i]==1 and not map.assist.held)
+	assert(is_equal_approx(site.slider.position.z,map.SLIDER_END))
 
 func record_link():
 	var s = game.state

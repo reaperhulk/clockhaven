@@ -892,7 +892,7 @@ func compare_instances(stage: int):
 		visible += batch.multimesh.visible_instance_count
 	var expected := 0
 	for i in s.north.size():
-		if s.north[i]>=1: expected += 5
+		if s.north[i]>=1: expected += 6
 		if s.north[i]>=3 and map.sites[i].tram: expected += 8
 	assert(visible==expected)
 	if not output: return
@@ -1008,6 +1008,21 @@ func check_bridges():
 			var end: Vector3 = Vector3.BACK*line.span
 			var bound: AABB = line.loads[0].get_child(0).mesh.get_aabb()
 			var sweep := Vector2(line.R+bound.end.x,bound.end.z).length()
+			# Each shoe translates the full length of the rail. Sweep a
+			# capsule around the centreline, extended by half a shoe at
+			# each end, and check both the cable and the gear tip circles.
+			var shoes: AABB = site.slider.get_child(0).mesh.get_aabb()
+			var half_width: float = shoes.end.x-map.SLIDER_AXIS
+			assert(map.SLIDER_AXIS-half_width>.93)
+			assert(map.SLIDER_END+shoes.position.z>2.35 and map.SLIDER_START+shoes.end.z<7.25)
+			for side in [-1,1]:
+				var x: float = side*map.SLIDER_AXIS
+				var from := pose*Vector3(x,0,map.SLIDER_END+shoes.position.z)
+				var to := pose*Vector3(x,0,map.SLIDER_START+shoes.end.z)
+				from.y = 0
+				to.y = 0
+				var closest := Geometry3D.get_closest_points_between_segments(from,to,Vector3.ZERO,end)
+				margin = minf(margin,closest[0].distance_to(closest[1])-sweep-half_width)
 			for k in range(0,faces.size(),3):
 				var a: Vector3 = pose*faces[k+2]
 				a.y = 0

@@ -1,5 +1,5 @@
 extends Node3D
-const CACHE_VERSION := 9
+const CACHE_VERSION := 10
 const CACHE := "res://frozen.scn"
 const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")
@@ -94,7 +94,9 @@ func build(map):
 		relay.position.y = N.PARK
 		pinion.position.y = N.PARK
 		if site.works: site.works.wheel.position.y = N.PARK
+		site.slider.position.z = map.SLIDER_START
 		collect(site.base,"link%d"%i)
+		site.slider.position.z = map.SLIDER_END
 		relay.position.y = 0
 		pinion.position.y = 0
 		if site.works: site.works.wheel.position.y = 0
