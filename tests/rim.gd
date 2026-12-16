@@ -84,10 +84,14 @@ func paid_lift(gallery: String):
 	scroll.position = pickup
 	game._input(scroll)
 	assert(game.turning_rim==1 and is_equal_approx(game.zoom,size/1.3))
-	for i in range(1,16): move(point(2.85+i*0.1))
+	for i in range(1,16):
+		game.refill_rim(1./30)
+		move(point(2.85+i*0.1))
 	# Retracing the same arc across the angular seam earns no shaft travel.
 	for i in range(14,0,-1): move(point(2.85+i*0.1))
-	for i in range(1,16): move(point(2.85+i*0.1))
+	for i in range(1,16):
+		game.refill_rim(1./30)
+		move(point(2.85+i*0.1))
 	game._process(0)
 	assert(absf(s.progress(4)-initial-1.5/16)<0.0001)
 	assert(absf(s.turns[0][1]-input-1.0)<0.0001 and s.turns[0][0]==0)
@@ -97,7 +101,9 @@ func paid_lift(gallery: String):
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(gallery.path_join("manual-terraces.png"))==OK)
-	for i in range(16,60): move(point(2.85+i*0.1))
+	for i in range(16,60):
+		game.refill_rim(1./30)
+		move(point(2.85+i*0.1))
 	button(point(2.85+5.9),false)
 	pinch.factor = 1.0/1.3
 	game._input(pinch)

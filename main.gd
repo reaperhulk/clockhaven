@@ -1087,6 +1087,9 @@ func advance_rim(p: Vector2, delta: float):
 			var tolerance := minf(0.02,1.5/maxf(1,rim_radius()*view_sine))
 			if delta>0 and absf(left-delta)<tolerance: delta = left
 		moved_by = state.turn_rim(region,delta,rim_takeover)
+		# The first forward stroke holds the clutch through payment.
+		if moved_by>0 and region in [1,2] and state.order==region and state.progress(region+3)<state.HAND_LIMIT-1e-8:
+			rim_takeover = true
 	if moved_by>0:
 		if turning_dial: rim_angle = dial_vector(p).angle()
 		hud.timer = 0
@@ -1100,8 +1103,8 @@ func advance_rim(p: Vector2, delta: float):
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
 		var seated: bool = turning_dial and region==2 and state.order==2 and state.projects[1]==2
-		var starwatch_rim := region==2 and not turning_dial and rim_takeover
-		if not ready and (starwatch_rim or seated or priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
+		var inner_rim := region in [1,2] and not turning_dial
+		if not ready and (inner_rim or seated or priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
 			moved = true
 			abort_drag()
 			save()
@@ -1776,6 +1779,7 @@ func abort_drag():
 	pushing_nut = false
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
+	rim_takeover = false
 	gate_start = -1
 	axle_side = 0
 	turning_dial = false
@@ -2948,6 +2952,7 @@ func _process(delta):
 	# The first tip releases at payment. The last tip holds the clutch.
 	var pulling_tower: bool = gate_start>=0 and state.order==3 and state.tower_pull(region)
 	var held := turning_dial or (gate_start>=0 and not pulling_tower) or pulling_paddle
+	if turning_rim in [1,2] and state.order==turning_rim and rim_takeover: held = true
 	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self,motor_time))
 	if pulling_tower and not state.order: abort_drag()
 	if payment and not state.drive:
@@ -2981,10 +2986,10 @@ func _process(delta):
 		# directions and different ratios. Require a fresh dial grip.
 		if turning_dial and planned==turning_rim+3 and (not dial_ready() or (turning_pinion and planned==8)):
 			abort_drag()
-		# The paid dome stroke needs a fresh grip, even if payment
-		# happened while the player was still raising the footing.
-		if planned==5 and turning_rim==2 and not turning_dial and state.projects[1]==1:
-			abort_drag()
+		if turning_rim in [1,2] and planned==turning_rim+3 and not turning_dial and gate_start<0:
+			# The footing and the paid dome need separate grips.
+			if state.hand_start(turning_rim)>0 or not rim_ready(): abort_drag()
+			else: rim_takeover = true
 		if carrying and state.can_push_roof(planned):
 			var center := screen_point(socket_face(planned))
 			grip_roof(planned,center+wheel_sample*Vector2(1,view_sine))

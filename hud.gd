@@ -2690,10 +2690,10 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
-			if game.region==2 and stop==25 and (s.couplings[1] or s.jobs[5].has("return_slot")):
-				help = "Turn rim clockwise   •   %s at 25%%" % tool_name(s,2)
-				if not s.couplings[1]:
-					help = "%s at 25%%   •   Release for power" % tool_name(s,2)
+			if game.region in [1,2] and stop==25 and (s.couplings[k] or s.jobs[k+4].has("return_slot")):
+				help = "Turn rim clockwise   •   %s at 25%%" % tool_name(s,game.region)
+				if not s.couplings[k]:
+					help = "%s at 25%%   •   Release for power" % tool_name(s,game.region)
 		if game.globe_view() and s.jobs.has(5) and s.progress(5)>=s.GLOBE_STOP and s.couplings[1] and not game.connected_drag:
 			help = "Motor raising the rings"
 			if game.roof_focused: help += "   •   F to return"

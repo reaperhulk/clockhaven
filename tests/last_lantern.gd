@@ -93,54 +93,61 @@ func stroke(hz: int, slot: int):
 	game.free()
 
 func run():
-	for step in 3: await stocked(step)
+	for district in [1,2]:
+		for step in 3: await stocked(district,step)
 	for hz in [30,60,120]: await stroke(hz,2 if hz==120 else 1)
 	print("PASS: Last lantern | peak inlay error ",peak," px")
 	quit()
 
 # A stocked arrival should offer the same first stroke as a plan.
 # Read the projected rim through actual mouse events on both forks.
-func stocked(step: int):
+func stocked(district: int, step: int):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
 	var s = game.state
 	s.muted = true
-	s.levels = [3,2,3,0]
-	s.projects = [3,step,0,0,0]
-	s.couplings = [1,0,0,0,0]
+	var k := district-1
+	var id := district+3
+	s.levels = [3,2,0,0] if district==1 else [3,2,3,0]
+	if district==2:
+		s.projects[0] = 3
+		s.couplings[0] = 1
+	s.projects[k] = step
+	var label := ("sun-" if district==1 else "")+str(step)
 	game.island.populate(s)
 	game.act("home")
 	game._process(4)
-	game.fly_to(2)
+	game.fly_to(district)
 	settle()
-	s.brass = s.PROJECT_COSTS[1][step]
+	s.brass = s.PROJECT_COSTS[k][step]
 	var source = s.simulation_copy()
+	payment(source,district,2.85 if district==1 else -.25)
 	for slot in [1,2]:
 		for hz in [30,60,120]:
 			s = source.simulation_copy()
 			game.state = s
-			assert(s.invest(2,step,slot))
+			assert(s.invest(district,step,slot))
 			game._process(.3)
 			var dt: float = 1./hz
 			assert(game.rim_ready() and not game.dial_ready())
-			var angle := -.25
+			var angle := 2.85 if district==1 else -.25
 			var p := point(angle).round()
 			assert(game.hud.target(p)=="rim")
 			button(p,true)
-			assert(game.turning_rim==2 and s.couplings[1]==slot)
+			assert(game.turning_rim==district and s.couplings[k]==slot)
 			move(point(angle-.09).round())
-			assert(s.couplings[1]==slot)
+			assert(s.couplings[k]==slot)
 			move(point(angle+.12).round())
-			assert(not s.couplings[1])
+			assert(not s.couplings[k])
 			button(p,false)
-			assert(s.couplings[1]==slot)
+			assert(s.couplings[k]==slot)
 			game._process(.15)
-			var start: float = s.shafts[1]
-			var fork: float = s.turns[1][slot-1]
-			var left: float = s.hand_remaining(2,true)
-			var before: float = s.stage_seconds(2,slot)
+			var start: float = s.shafts[k]
+			var fork: float = s.turns[k][slot-1]
+			var left: float = s.hand_remaining(district,true)
+			var before: float = s.stage_seconds(district,slot)
 			button(p,true)
 			var ticks := 0
 			for i in hz*5:
@@ -149,18 +156,54 @@ func stocked(step: int):
 				move(p)
 				ticks += 1
 				if not game.rim_ready(): break
-				assert(not s.couplings[1])
+				assert(not s.couplings[k])
 				game._process(dt)
-				if hz==60 and slot==1 and ticks==42: await photo("rim-"+str(step))
-			assert(not game.turning_rim and s.couplings[1]==slot)
-			assert(is_equal_approx(s.progress(5),.25) and game.dial_ready())
-			assert(is_equal_approx(s.shafts[1]-start,left))
-			assert(is_equal_approx((s.turns[1][slot-1]-fork)*s.gearing(slot),left))
+				if hz==60 and slot==1 and ticks==42: await photo("rim-"+label)
+			assert(not game.turning_rim and s.couplings[k]==slot)
+			assert(is_equal_approx(s.progress(id),.25) and s.tool_ready(district))
+			assert(is_equal_approx(s.shafts[k]-start,left))
+			assert(is_equal_approx((s.turns[k][slot-1]-fork)*s.gearing(slot),left))
 			button(p,false)
 			game._process(0)
-			var saved: float = before-ticks*dt-s.stage_seconds(2,slot)
+			var saved: float = before-ticks*dt-s.stage_seconds(district,slot)
 			assert(is_finite(saved) and saved>0)
 			if hz==60:
-				print("Stocked ",step," fork ",slot," | saved ",saved," seconds")
-				if slot==1: await photo("handoff-"+str(step))
+				print("Stocked ",label," fork ",slot," | saved ",saved," seconds")
+				if slot==1: await photo("handoff-"+label)
 	game.free()
+
+# Cross the price within a frame, comparing a press with an active stroke.
+func payment(source, district: int, angle: float):
+	var k := district-1
+	for forward in [false,true]:
+		var s = source.simulation_copy()
+		game.state = s
+		s.brass = 0
+		assert(s.stage(district,1))
+		game._process(.1)
+		var p := point(angle).round()
+		button(p,true)
+		assert(game.turning_rim==district)
+		if forward:
+			p = point(angle+.2).round()
+			move(p)
+			assert(s.progress(district+3)>0)
+		var shaft: float = s.shafts[k]
+		s.brass = s.order_price()-.1
+		game._process(.25)
+		assert(s.jobs.has(district+3) and game.turning_rim==district)
+		if forward:
+			assert(not s.couplings[k] and shaft==s.shafts[k])
+		else:
+			assert(s.couplings[k]==1 and s.shafts[k]>shaft)
+		shaft = s.shafts[k]
+		p = point(angle+.3).round()
+		move(p)
+		assert(not s.couplings[k] and s.shafts[k]>shaft)
+		# Further events in this frame share one capped allowance.
+		for i in range(4,12):
+			p = point(angle+.1*i).round()
+			move(p)
+		assert(s.shafts[k]-shaft<=.140001)
+		button(p,false)
+		assert(s.couplings[k]==1)

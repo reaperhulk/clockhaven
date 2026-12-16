@@ -261,7 +261,7 @@ func hand_start(region: int) -> float:
 # Allow the same rim stroke when a stocked workshop starts under power.
 # Other drums have a second grip only after their cam changes.
 func powered_rim(region: int) -> bool:
-	if region==2: return projects[1]<3
+	if region in [1,2]: return projects[region-1]<3
 	return (region==3 and projects[2]==3) or region==4 or (region==5 and projects[4] in [0,1])
 
 func can_take_over(region: int) -> bool:
@@ -2095,7 +2095,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				if not invest(site,projects[site-1],ordered_slot): cancel_order()
 				# Open the clutch at the exact payment angle. Even a long
 				# frame cannot pull a held mark out from under the pointer.
-				elif held_tool==site and tool_ready(site): grip_rim(site)
+				elif held_tool==site and (tool_ready(site) or (site in [1,2] and hand_remaining(site,true)>1e-7)):
+					grip_rim(site)
 				r = ratio(drive)
 			# The order is consumed. Its old price must never limit the next
 			# stroke, even if the balance still covers another purchase.
