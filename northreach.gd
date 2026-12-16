@@ -769,6 +769,62 @@ func draw_workshops(h, hovered: int):
 			h.draw_arc(p,r,a+.12,a+pitch-.12,16,color,4 if hovered==i else 2.5,true)
 		if hovered==i: h.draw_circle(p,r+5,h.WHITE,false,1.5,true)
 
+# Once the tool is finished, its last working handle becomes a second
+# way to lay the same outbound links as the hub on the kingdom map.
+func workshop_links(s) -> PackedInt32Array:
+	var exits := PackedInt32Array()
+	if not detail or following or selected<1 or selected>4 or s.north_site>=0: return exits
+	if s.north[selected]!=3 or not s.jobs.is_empty() or s.planned_job()>=0: return exits
+	var count := tool_counts(s,selected)
+	if count.x!=count.y: return exits
+	for i in range(1,N.PARENT.size()):
+		if N.PARENT[i]==selected and s.north[i]==0 and N.ready(s,i): exits.append(i)
+	return exits
+
+func workshop_pin(game) -> Vector2:
+	var work: Works = sites[selected].works
+	if selected in N.PRESSES: return primer.pin(game,work)
+	return game.screen_point(work.root.to_global(UP*Works.LAMP_HEIGHT))
+
+func workshop_sign(game, dest: int) -> Rect2:
+	# The neighboring plate lies outside the close camera. Project its
+	# bearing from the center of the view onto the safe play area.
+	var center := Vector2(640,400)
+	var ray := center.direction_to(point(game,dest))
+	var edge := minf(496./maxf(.001,absf(ray.x)),243./maxf(.001,absf(ray.y)))
+	return Rect2((center+ray*edge).round()-Vector2(96,31),Vector2(192,62))
+
+func workshop_at(game, exits: PackedInt32Array, p: Vector2) -> int:
+	for dest in exits:
+		if workshop_sign(game,dest).has_point(p): return dest
+	return -1
+
+func draw_workshop_links(h, exits: PackedInt32Array, focus: int):
+	var game = h.game
+	var s = game.state
+	var pin := workshop_pin(game)
+	var radius := 23 if selected in N.PRESSES else 34
+	if held>=0:
+		var tip := pointer
+		if focus>=0:
+			var box := workshop_sign(game,focus)
+			tip = pin.clamp(box.position,box.end)
+		h.draw_line(pin,tip,h.INK,7,true)
+		h.draw_line(pin,tip,h.MINT if focus>=0 else h.GOLD,3,true)
+	h.draw_circle(pin,radius,h.INK,false,7,true)
+	h.draw_circle(pin,radius,h.MINT if held>=0 else h.GOLD,false,3,true)
+	for dest in exits:
+		var box := workshop_sign(game,dest)
+		var tint: Color = h.MINT if focus==dest else h.GOLD
+		var x := box.position.x
+		var y := box.position.y
+		h.panel(x,y,192,62,h.PANEL if focus==dest else h.INK,tint,14)
+		h.cog(box.position+Vector2(26,31),14,tint)
+		h.label(x+44,y+25,N.NAMES[dest],19,tint,true,140)
+		var cost := N.price(s,dest)
+		var terms: String = h.amount(cost)+" brass" if s.brass>=cost else h.amount(ceili(cost-s.brass))+" short"
+		h.label(x+44,y+48,terms,15,h.WHITE,false,140)
+
 func tool_tip(h, i: int) -> String:
 	var s = h.game.state
 	var count := tool_counts(s,i)
@@ -1191,6 +1247,9 @@ func link_target(game, grip: int, p: Vector2) -> int:
 	var s = game.state
 	if grip<0 or s.north[grip] or s.north_site>=0: return -1
 	if start.distance_to(p)<18: return -1
+	if detail and selected==N.PARENT[grip] and selected>0:
+		var exits := workshop_links(s)
+		if not exits.is_empty(): return workshop_at(game,exits,p)
 	var tag := tag_at(game,p)
 	var target := tag if tag>=0 else site_at(game,p)
 	if not N.ready(s,target) or s.north[target]: return -1
@@ -1472,6 +1531,10 @@ func input(game, event):
 				freight_drag = true
 				return
 		if s.north_site>=0: return
+		var exits := workshop_links(s)
+		if not exits.is_empty():
+			if start.distance_to(workshop_pin(game))<=40: held = exits[0]
+			return
 		if gate_source(s) and tag_at(game,start)==0:
 			held = 1
 			return
@@ -1523,6 +1586,8 @@ func input(game, event):
 		var pressed_selector := selector_down
 		selector_down = false
 		if start.distance_to(pointer)<9:
+			var exits := workshop_links(s)
+			if not exits.is_empty() and (grip>=0 or workshop_at(game,exits,start)>=0): return
 			if grip>=0 and not s.north[grip] and link_dragged: return
 			for key in game.hud.hits:
 				if game.hud.hits[key].has_point(start) and game.hud.hits[key].has_point(pointer):
@@ -1653,13 +1718,17 @@ func overlay(h):
 	var aiming: bool = held>=0 and not s.north[held]
 	var sun_radius: float = h.sun_radius()+5.0 if detail else 21.0
 	var target := link_target(game,held,pointer)
+	var exits := workshop_links(s) if not busy else PackedInt32Array()
+	var offering := not exits.is_empty()
+	var focus_link := target if aiming else workshop_at(game,exits,h.mouse)
+	var pin_hover: bool = offering and h.mouse.distance_to(workshop_pin(game))<=40
 	var tracing := maxi(hovered,cable) if overview else -1
 	if aiming and not detail: tracing = N.PARENT[held]
 	trace(tracing,s.north)
 	var fork: bool = open and not busy and gate_source(s)
 	if not busy:
 		for i in sites.size():
-			if detail and selected!=i and target!=i: continue
+			if detail and selected!=i and (offering or target!=i): continue
 			var p := point(game,i)
 			var radius: float = 3.1*800/game.zoom
 			var bright := N.ready(s,i)
@@ -1699,7 +1768,9 @@ func overlay(h):
 			var tag := bench_tag(bench_center(game),s.starting())
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
 			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
-		if held>=0:
+		if offering:
+			draw_workshop_links(h,exits,focus_link)
+		elif held>=0:
 			var socket := socket_at(game,held)
 			var weighted := not aiming and not socket and weight_pull(game,held)
 			var valid := target>=0
@@ -2025,7 +2096,12 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
-	if tower_pin(game,held) and (socket_at(game,held) or not N.can_balance(s,held)):
+	if offering and focus_link>=0:
+		draw_link_choice(h,focus_link,aiming,"crank pin" if selected in N.PRESSES else "blue lamp")
+	elif offering and (aiming or pin_hover):
+		h.label(321,731,"Drag to a district to lay its bridge",20,h.GOLD,true,710)
+		h.label(321,756,"Release outside the names to cancel   •   Esc for the kingdom map",16,h.WHITE,false,710)
+	elif tower_pin(game,held) and (socket_at(game,held) or not N.can_balance(s,held)):
 		var socket := socket_at(game,held)
 		var prompt := "Drop on a gear to shift and start   •   Return to center to cancel"
 		if socket:
@@ -2038,9 +2114,9 @@ func overlay(h):
 		h.label(321,731,goal,20,h.GOLD,true,710)
 		h.label(321,756,prompt,16,h.WHITE,false,710)
 	elif press_view and recovery==N.Shift.NONE and not governor_hover:
-		primer.footer(h)
+		primer.footer(h,offering)
 	elif mint_view and recovery==N.Shift.NONE and not governor_hover:
-		polish.footer(h)
+		polish.footer(h,offering)
 	elif gear_hint and not governor_hover and hint_age<=0:
 		h.label(321,719,goal,18,h.WHITE,true,710)
 		h.label(321,740,gear_hint,16,h.GOLD,false,710)
@@ -2069,7 +2145,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if ((assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (pin_hover or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.
@@ -2147,7 +2223,7 @@ func link_summary(h, q, i: int, s) -> String:
 		line += "   •   %s → %s"%[" then ".join(keys),h.duration_text(q.alternative)]
 	return line
 
-func draw_link_choice(h, i: int, aiming: bool):
+func draw_link_choice(h, i: int, aiming: bool, handle := ""):
 	var s = h.game.state
 	var cost := N.price(s,i)
 	var paid: bool = s.brass>=cost
@@ -2158,9 +2234,12 @@ func draw_link_choice(h, i: int, aiming: bool):
 		quote_age = 0.25
 	var q = district_preview
 	var source_name: String = "the Sun" if i==0 else N.NAMES[N.PARENT[i]]
+	if handle: source_name = "the "+handle
 	var action := "Drag from "+source_name+" to link for"
-	if aiming: action = "Release to pay" if paid else "Release to save up"
+	if aiming: action = "Release to pay"
 	var headline := "%s   •   %s %s brass   •   %.0f → %.0f N·m"%[N.NAMES[i],action,h.amount(cost),N.PAIR_LOAD,N.HUB_LOAD]
+	if aiming and not paid:
+		headline = "%s   •   Release to reserve   •   %s brass short   •   %.0f → %.0f N·m"%[N.NAMES[i],h.amount(ceili(cost-s.brass)),N.PAIR_LOAD,N.HUB_LOAD]
 	var summary := link_summary(h,q,i,s)
 	var reward: String = q.reward if q.reward else N.reward(s,i)
 	var caption := "After shifting" if q.slot and not is_finite(q.finish) else "Beacon reward"

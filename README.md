@@ -37,6 +37,8 @@ From the Foundry onward the rim engages at 50% as the tower picks up a heavier l
 
 On the Northreach map, look for a segmented gold ring around a working press or coin table. Each segment represents a valve or station. Finished segments turn turquoise and the ring disappears once the whole workshop is complete. Hover to trace the drive and see what the next upgrade adds at your current ratios. Click the ring to inspect the machine. The press shows torque at the motor and hub without the temporary spring boost. Coin tables show the extra brass earned per main shaft turn.
 
+Finish every valve or station to start the next bridge directly from that workshop. Drag the turning crank pin at the Forge or Foundry, or the blue lamp at the Mint or Exchange, to an unlinked district name. Hold over a name to compare the route, then release to pay or reserve the link. Release outside the names to cancel. You can also lay the same bridges from the map at any time after lighting their parent beacon.
+
 **Prime the presses.** Inspect the lit Forge. Drag from the gold pin on the turning crank to a valve on top of a cylinder. Hold there and release when its ring turns teal. A missed stroke costs nothing. Each primed valve adds 0.25 N·m at the motor until rewind. The Forge and Foundry have one bank each. The Quarry and Kiln have two banks that compress on opposite halves of the cycle.
 
 Watch the time comparison before lifting a heavy lens. Overdrive can slow to a crawl even when the load is just within its torque limit. Press **1** if the predicted finish is sooner in Reduction. While a bridge, tower or beacon is moving, the game compares all four gear combinations. If a shift saves more than two seconds, the gold controls show which gears to change. **X** switches the main drive between Speed and Torque. **1** selects Reduction and **2** selects Overdrive. The estimate includes remaining spring power and governor shifts and assumes you let go of the wheel.
@@ -529,7 +531,7 @@ Run `ZODIAC_FILM=/tmp/zodiac godot --resolution 1280x800 --audio-driver Dummy -s
 
 Run `godot --audio-driver Dummy -s tests/district_color.gd` to compare each of the 18 district lifts at 40% and 80% travel with its fully colored materials at the same pose. The test checks saturation, draw calls and submitted primitives. Set `CAPTURE_DIR` to an existing directory to keep all 36 views.
 
-Run `godot --headless -s tests/valves.gd` for 17 valves, compression timing, clearance and the Foundry speed comparison. Set `NORTH_SHOTS` and run with graphics for the press and lens views. Use `DAWN_FILM=/tmp/forge godot --audio-driver Dummy --script tests/valves.gd` for a 24 fps recording of both Forge strokes.
+Run `godot --headless -s tests/valves.gd` for 17 valves, compression timing, clearance and the Foundry speed comparison. Set `NORTH_SHOTS` and run with graphics for the press and lens views. Use `DAWN_FILM=/tmp/forge godot --audio-driver Dummy --fixed-fps 24 --script tests/valves.gd` for a 24 fps recording of both Forge strokes, the two bridge previews and the first turns of the Foundry link.
 
 Run `godot --headless -s tests/burnish.gd` for all 28 stations, including clutch interruptions, motion through shifts and offline earnings. Set `NORTH_SHOTS` and run with graphics for four views of each table. Use `DAWN_FILM=/tmp/mint godot --audio-driver Dummy --script tests/burnish.gd` to record ten seconds at 24 fps.
 

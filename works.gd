@@ -144,6 +144,7 @@ const BLANK_TOP := 0.9985
 const STROKE := 0.32
 const SECTIONS := 20
 const TRACK := 2.27
+const LAMP_HEIGHT := 3.18
 var dies: Array[Node3D] = []
 var stations := 0
 var profile := PackedFloat64Array()
@@ -164,7 +165,7 @@ func mint(c, gear, count: int):
 	# table mesh also depends on the station count and the cam profile.
 	c.mount_structure(frame,"mint_frame_%d"%teeth,mint_frame.bind(c,r))
 	c.mount_structure(gear,"mint_table_%d_%d"%[teeth,count],coin_table.bind(c,r,inner,outer))
-	var lamp = c.drum(gear,UP*3.18,0.29,0.4,"54ebed",0.055,8)
+	var lamp = c.drum(gear,UP*LAMP_HEIGHT,0.29,0.4,"54ebed",0.055,8)
 	lamp.mesh.cap_bottom = c.Metalwork.full_castings
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]: striker(c,side,r)

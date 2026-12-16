@@ -329,6 +329,77 @@ func check_tower_pins(s):
 		settle()
 	print("Tower pins | 10 reservations, stall rejection, gap cancellation and paid shift")
 
+# Keep the final press/coin release separate from starting a bridge.
+# Test the next drag at all six destinations, including both forks.
+func check_workshop_links(s):
+	s.north.fill(0)
+	s.north[0] = 3
+	s.primed = 0
+	s.burnished.clear()
+	s.couplings[4] = 1
+	s.drive = false
+	s.governor = false
+	var total := 0
+	for i in range(1,5):
+		s.north[i] = 3
+		map.selected = i
+		map.frame(game,true)
+		settle()
+		var count: int = map.tool_counts(s,i).y
+		for j in count:
+			assert(map.workshop_links(s).is_empty())
+			if i%2: s.primed |= N.valve_bit(i,j)
+			else: s.burnished[i] = (1<<(j+1))-1
+		var exits: PackedInt32Array = map.workshop_links(s)
+		assert(exits.size()==(2 if i<=2 else 1))
+		var cash := 90000. if i%2 else 5000.
+		s.brass = cash
+		game.hud.mouse = Vector2(30,200)
+		await capture(N.NAMES[i]+"-routes")
+		var pin: Vector2 = map.workshop_pin(game)
+		click(pin,true,false)
+		assert(map.held==exits[0])
+		var prior := Rect2()
+		for dest in exits:
+			var box: Rect2 = map.workshop_sign(game,dest)
+			assert(Rect2(25,105,1230,575).encloses(box))
+			assert(not box.intersects(prior) and not box.grow(60).has_point(pin))
+			prior = box
+			var p := box.get_center()
+			drag_to(p)
+			assert(map.link_target(game,map.held,p)==dest)
+			assert(s.north_site==-1 and s.brass==cash)
+			if i<=2: await capture("to-"+N.NAMES[dest])
+		click(Vector2(30,200),false,false)
+		assert(map.held==-1 and s.north_site==-1 and s.brass==cash)
+		for dest in exits:
+			var p: Vector2 = map.workshop_sign(game,dest).get_center()
+			click(p,true,false)
+			click(p,false,false)
+			assert(map.selected==i and s.north_site==-1)
+			# Releasing at a different label uses the last location.
+			pin = map.workshop_pin(game)
+			click(pin,true,false)
+			if dest!=exits[0]: drag_to(map.workshop_sign(game,exits[0]).get_center())
+			var before = s.simulation_copy()
+			assert(N.start(before,dest))
+			click(p,false,false)
+			assert(s.north_site==dest and map.selected==dest and map.detail)
+			assert(s.brass==before.brass and s.north_left==before.north_left)
+			assert(map.workshop_links(s).is_empty())
+			settle()
+			game._process(120.)
+			settle()
+			assert(s.north_site==-1 and s.north[dest]==1)
+			map.selected = i
+			map.frame(game,true)
+			settle()
+			assert(not map.workshop_links(s).has(dest))
+			total += 1
+		assert(map.workshop_links(s).is_empty())
+	assert(total==6)
+	print("Workshop links | 6 bridges, two forks, cancellation and automatic funding")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -454,5 +525,6 @@ func run():
 		with_hud.blit_rect(bare,wheel,wheel.position)
 		assert(with_hud.get_data()==bare.get_data(),"HUD obscures the moving train")
 	await check_tower_pins(s)
+	await check_workshop_links(s)
 	print("PASS: branch selection and 32 beacon forecasts")
 	quit()

@@ -85,6 +85,37 @@ func polish_table(i: int, hz: int):
 	await capture(N.NAMES[i]+"-done")
 	print(N.NAMES[i]," | ",hz," Hz | ",table.stations," stations")
 
+# The last blank can finish while the pointer is still held. Even if
+# released over a new destination, it must never place the order.
+func check_mint_release(s):
+	s.north.fill(0)
+	s.north[0] = 3
+	s.north[2] = 3
+	s.burnished = {2:31}
+	map.selected = 2
+	map.frame(game,true)
+	settle()
+	var table = map.sites[2].works
+	var j := pick_blank(table,60)
+	assert(j==5 and map.workshop_links(s).is_empty())
+	click(blank(table,j),true,false)
+	for tick in 180:
+		move_to(blank(table,j))
+		game._process(1./60)
+		if map.polish.slot<0: break
+	assert(map.polish.down and N.finished(s,2)==6)
+	var dest: Vector2 = map.workshop_sign(game,4).get_center()
+	var cash: float = s.brass
+	click(dest,false,false)
+	assert(not map.polish.down and map.workshop_links(s)==PackedInt32Array([4,6]))
+	assert(s.north_site==-1 and s.brass==cash)
+	click(map.workshop_pin(game),true,false)
+	move_to(dest)
+	assert(map.held==4)
+	game.abort_drag()
+	click(dest,false,false)
+	assert(s.north_site==-1 and s.brass==cash and map.held==-1)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	open_gate()
@@ -131,6 +162,7 @@ func run():
 		var fresh = s.get_script().new()
 		fresh.restore()
 		assert(fresh.burnished==s.burnished)
+	check_mint_release(s)
 	s.rewind()
 	assert(s.burnished.is_empty())
 	print("PASS: 28 mint stations")

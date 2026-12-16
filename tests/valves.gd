@@ -241,4 +241,35 @@ func record_forge():
 		game._process(1./24)
 		await sample(p)
 	assert(s.stall_torque()==28.5)
+	assert(map.workshop_links(s)==PackedInt32Array([3,5]))
+	# Catch the pin while it is still moving. Compare both destinations
+	# before releasing and follow the flight into the driven bridge.
+	var funds: float = s.brass
+	for tick in 36:
+		var pin := Vector2(map.workshop_pin(game))
+		p = p.move_toward(pin,14.)
+		game.hud.mouse = p
+		if p.distance_to(pin)<5:
+			click(p,true,false)
+			assert(map.held==3)
+			break
+		game._process(1./24)
+		await sample(p)
+	for dest in [5,3]:
+		var sign: Vector2 = map.workshop_sign(game,dest).get_center()
+		var origin := p
+		for tick in 48:
+			p = origin.lerp(sign,smoothstep(0.,26.,float(tick)))
+			move_to(p)
+			game._process(1./24)
+			await sample(p)
+		assert(map.link_target(game,map.held,p)==dest and s.north_site<0 and s.brass>=funds)
+	var price := N.price(s,3)
+	funds = s.brass
+	click(p,false,false)
+	assert(s.north_site==3 and s.brass==funds-price)
+	for tick in 84:
+		game._process(1./24)
+		await sample(p)
+	assert(map.selected==3 and map.assist.available(game))
 	print("PASS: Forge valve replay ",frame," frames")

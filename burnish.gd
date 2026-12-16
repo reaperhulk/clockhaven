@@ -110,9 +110,9 @@ func production_line(h) -> String:
 		else: line += "   •   +%s brass/turn per station"%h.amount(gain)
 	return line
 
-func footer(h):
+func footer(h, links := false):
 	h.label(321,724,title(h),19,h.GOLD,true,710)
-	h.label(321,747,tip(h.game),16,h.MINT,false,710)
+	h.label(321,747,"Table complete   •   Drag the blue lamp to a district to lay a bridge" if links else tip(h.game),16,h.MINT,false,710)
 	h.label(321,770,production_line(h),15,h.FAINT,false,710)
 
 func tip(game) -> String:

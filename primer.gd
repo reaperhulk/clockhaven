@@ -81,7 +81,7 @@ func release(game, p: Vector2):
 		game.play_sound(game.LATCH,-4.)
 		game.save()
 
-func footer(h):
+func footer(h, links := false):
 	var game = h.game
 	var s = game.state
 	var i: int = game.north.selected
@@ -94,7 +94,8 @@ func footer(h):
 		if s.couplings[4]: line += " → +%.2f N·m at hub"%(count*N.valve_gain(s))
 	elif s.couplings[4]: line += "   •   +%.3f N·m at hub per valve"%N.valve_gain(s)
 	var tip := "Drag the gold crank pin to a valve   •   +%.2f N·m at motor"%N.VALVE_TORQUE
-	if count==N.valves(i): tip = "All valves primed   •   Torque boost lasts until rewind"
+	if links: tip = "All valves primed   •   Drag the crank pin to a district to lay a bridge"
+	elif count==N.valves(i): tip = "All valves primed   •   Torque boost lasts until rewind"
 	elif not s.couplings[4]: tip = "Press 1 to connect the drive"
 	elif timer>0: tip = message
 	elif down:
