@@ -8,14 +8,15 @@ func paint():
 	cursor.draw_circle(pointer,10,Color.WHITE,false,2,true)
 	cursor.draw_circle(pointer,6,Color("ffcf78") if down else Color("607989"),true,-1,true)
 
-# Project the six identical grips (or studs) onto a single unit vector.
+# Project the six identical grips onto a single unit vector.
 # The sixth harmonic reinforces the other five when the hand covers one.
 func phase(frame: Image, face: Vector3, ring: bool) -> float:
 	var center: Vector2 = game.screen_point(face)
 	var inverse := Transform2D(game.screen_point(face+Vector3.RIGHT)-center,
 		game.screen_point(face+Vector3.BACK)-center,center).affine_inverse()
-	var radius := 0.625 if ring else 0.25
-	var half_width := 0.08 if ring else 0.044
+	var radius := 0.625 if ring else 0.20
+	var half_width := 0.08 if ring else 0.062
+	var harmonic := 6 if ring else 1
 	var extent := ceili((radius+half_width)*800/game.zoom)
 	var moment := Vector2.ZERO
 	var total := 0.0
@@ -24,12 +25,12 @@ func phase(frame: Image, face: Vector3, ring: bool) -> float:
 			var p := inverse*Vector2(x+0.5,y+0.5)
 			if absf(p.length()-radius)>half_width: continue
 			var c := frame.get_pixel(x,y)
-			var weight := minf(c.g,c.b)-c.r-0.15 if ring else c.g-0.77
+			var weight := minf(c.g,c.b)-c.r-0.15
 			if weight<=0: continue
-			moment += Vector2.from_angle(6*p.angle())*weight
+			moment += Vector2.from_angle(harmonic*p.angle())*weight
 			total += weight
 	if total<1 or moment.length()<0.3*total: return INF
-	return moment.angle()/6
+	return moment.angle()/harmonic
 
 func run():
 	var replay := "--replay" in OS.get_cmdline_user_args()
@@ -83,12 +84,26 @@ func run():
 			quit(1)
 			return
 		var hand := phase(frame,line.origin+Vector3.UP*line.GRIP_Y,true)
-		var motor := phase(frame,line.origin+Vector3.UP*0.185,false)
+		# The cursor can cover the entire index on the first drag. Keep
+		# the film intact and sample the same pose without the cursor or drag ring.
+		var face: Vector3 = line.origin+Vector3.UP*.158
+		if pointer.distance_to(game.screen_point(face))<12+.28*800/game.zoom:
+			var clean := path.path_join("index-%03d.png"%i)
+			if replay:
+				frame = Image.load_from_file(clean)
+				assert(frame)
+			else:
+				game.hud.hide()
+				await RenderingServer.frame_post_draw
+				frame = root.get_texture().get_image()
+				assert(frame.save_png(clean)==OK)
+				game.hud.show()
+		var motor := phase(frame,face,false)
 		var expected_hand := TAU*smoothstep(28,76,i)
 		assert(is_equal_approx(s.crank,expected_hand))
 		var expected_motor: float = PI/2-line.phase+s.output_angle
 		var error := Vector2(absf(wrapf(hand-expected_hand,-PI/6,PI/6)),
-			absf(wrapf(motor-expected_motor,-PI/6,PI/6)))*180/PI
+			absf(angle_difference(motor,expected_motor)))*180/PI
 		if not error.is_finite() or error.x>2 or error.y>4:
 			printerr("Frame ",i," | hand and motor errors in degrees ",error)
 			quit(1)
