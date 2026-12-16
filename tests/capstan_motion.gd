@@ -52,23 +52,24 @@ func run():
 		await frame(p)
 	for row in [1,-1]:
 		p = game.dial_mark(0,row)
-		button(p,true)
+		button(p.round(),true)
 		assert(game.crank_row==row and game.turning_dial)
 		for j in (36 if row==1 else 140):
 			var delta := 0.043
 			if row==1 and j>=21 and j<26: delta = -0.043
 			p = game.dial_mark(delta) if j==0 else game.dial_center()+(game.dial_vector(p).rotated(delta)*Vector2(1,sin(game.pitch)))
-			move(p)
-			await frame(p,true)
+			move(p.round())
+			await frame(p.round(),true)
 			if not s.dial_remaining(3): break
-		button(p,false)
+		button(p.round(),false)
 		assert(not game.crank_row and s.couplings[2]==1)
 		print("row ",row," angle ",s.shafts[2]," progress ",s.progress(6)," frame ",n)
 		for j in 20:
 			p = p.lerp(game.dial_mark(0,-1) if row==1 else Vector2(1000,480),smoothstep(0,19,j))
 			await frame(p)
 	assert(s.progress(6)>s.TOWER_STOP)
-	for j in 40: await frame(p)
+	assert(n<256)
+	while n<256: await frame(p)
 	trace.close()
 	print("PASS: two cranks, frame ",n)
 	quit()

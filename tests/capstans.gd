@@ -137,6 +137,66 @@ func check_strokes():
 		assert(s.progress(6)>=s.TOWER_STOP and s.progress(6)<s.TOWER_STOP+0.01 and s.couplings[2]==1)
 		assert(not game.crank_row and not game.dial_ready())
 
+func check_pixels():
+	var s = game.state
+	var old_zoom: float = game.zoom
+	var count := 0
+	var peak := 0.0
+	game.yaw = 0.15
+	for lens in [6.6,10.4,16.0,24.0]:
+		game.zoom = lens
+		for tilt in [0.35,0.65,1.04]:
+			game.pitch = tilt
+			game.update_camera()
+			for row in [-1,1]:
+				for hz in [30,60,120]:
+					s.jobs[6].left = s.jobs[6].angle*0.75
+					s.shafts[2] = 0.41 if row==1 else 2.37
+					game._process(0)
+					game.refill_rim(1.0/hz)
+					var pin: Vector2 = game.dial_mark(0,row)
+					button(pin.round(),true)
+					assert(game.crank_row==row)
+					var center: Vector2 = game.dial_center()
+					var radius: Vector2 = game.dial_vector(pin)
+					var p := pin.round()
+					var error := 0.0
+					# Round to whole pixels and omit duplicate events.
+					for j in hz*3:
+						var target := center+radius.rotated(1.5*(j+1)/hz)*Vector2(1,sin(tilt))
+						if target.round()!=p:
+							p = target.round()
+							move(p)
+						game.refill_rim(1.0/hz)
+						error = maxf(error,game.dial_mark().distance_to(target))
+					assert(game.dial_slip<0.001 and error<2.0,str([lens,tilt,row,hz,error,game.dial_slip]))
+					peak = maxf(peak,error)
+					button(p,false)
+					assert(game.crank_pending==0 and not game.crank_row)
+					count += 1
+	print("Cranks | ",count," whole-pixel arcs, peak tracking error ",peak," px")
+	assert(count==72)
+	game.zoom = old_zoom
+	game.update_camera()
+	# A single whole pixel can exceed the available travel at 120 Hz.
+	# Reverse or let go before another frame and it must never catch up.
+	for reverse in [false,true]:
+		s.jobs[6].left = s.jobs[6].angle*0.75
+		game._process(0)
+		game.refill_rim(1.0/120)
+		var pin: Vector2 = game.dial_mark(0,1)
+		button(pin,true)
+		var ahead: Vector2 = game.dial_mark(0.04)
+		move(ahead)
+		assert(game.crank_pending>0)
+		var stop: float = s.shafts[2]
+		if reverse: move(pin)
+		else: button(ahead,false)
+		assert(game.crank_pending==0)
+		for i in 5: game.refill_rim(1.0/120)
+		assert(s.shafts[2]==stop)
+		if reverse: button(pin,false)
+
 func check_motion():
 	var s = game.state
 	var prior := {}
@@ -192,6 +252,7 @@ func run():
 			wheels[Vector2i(row,j)] = dock.find_child("Tide_%d_%d"%[row,j],true,false)
 	check_deployment(dock)
 	check_picks()
+	check_pixels()
 	check_strokes()
 	check_motion()
 	print("PASS: twin cranks, gear phase, visible handles, manual strokes and powered motion")

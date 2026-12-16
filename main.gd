@@ -308,6 +308,8 @@ var ellipse_grip := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
+var crank_pending := 0.0
+var crank_sample := Vector2.ZERO
 var ratchet_slack := 0.0
 var dial_slip := 0.0
 var pulling_paddle := false
@@ -888,6 +890,7 @@ func drag_rim(p: Vector2):
 		minimum = 0.16
 	if turning_pinion: minimum = pinion_radius()*0.23
 	if v.length()<minimum:
+		crank_pending = 0
 		ratchet_slack = 0.0
 		rim_valid = false
 		return
@@ -905,16 +908,22 @@ func drag_rim(p: Vector2):
 				var travel := clampf(delta-ratchet_slack,0,limit)
 				var next := (p-dial_center(travel))/Vector2(1,view_sine)
 				delta = wrapf(next.angle()-prior,-PI,PI)
+		if crank_pending>0 and delta<0:
+			crank_sample = p
+			var undo := minf(-delta,crank_pending)
+			crank_pending -= undo
+			delta += undo
 		delta -= ratchet_slack
 		ratchet_slack = maxf(0,-delta)
 		if delta<=0: return
 		advance_rim(p,delta)
 	else:
+		crank_pending = 0
 		rim_valid = true
 
 func advance_rim(p: Vector2, delta: float):
 	# A powered winch limits the whole frame, even across regrips.
-	# Excess input slips away and cannot move a stationary handle.
+	# Overspeed input slips away. Crank quantization is handled below.
 	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,3,4]))
 	if turning_pinion or governed or state.footing_stage(region) or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
@@ -922,10 +931,19 @@ func advance_rim(p: Vector2, delta: float):
 		# Both Lift handles share one reduced shaft, as do the mast and rails.
 		if turning_dial and region in [3,4]:
 			ratio = state.dial_ratio(region)
+			if crank_row:
+				crank_sample = p
+				delta += crank_pending
 			# Count only lost travel up to the stop, never a reversal
 			# or the overshoot of a successful stroke.
 			var requested := minf(delta,state.dial_remaining(region)*ratio)
-			dial_slip += maxf(0,requested-rim_budget*ratio)
+			var excess := maxf(0,requested-rim_budget*ratio)
+			if crank_row:
+				# At shallow angles a single pixel can span several frames.
+				# Keep only a rounding-sized step while the pin is held.
+				var tolerance := minf(0.34,1.5/maxf(1,dial_radius()*view_sine))
+				crank_pending = excess if excess<=tolerance else 0.0
+			dial_slip += excess-crank_pending
 		delta = minf(delta,rim_budget*ratio)
 		rim_budget = maxf(0,rim_budget-delta/ratio)
 		rim_spent = true
@@ -1539,6 +1557,7 @@ func abort_drag():
 	ellipse_grip = false
 	turning_pinion = false
 	crank_row = 0
+	crank_pending = 0
 	ratchet_slack = 0.0
 	dial_slip = 0.0
 	paddle_slip = 0.0
@@ -2521,6 +2540,9 @@ func update_sky(delta: float):
 		backdrop.set_twilight(night)
 
 func refill_rim(delta: float):
+	if crank_pending>0 and rim_budget>0:
+		advance_rim(crank_sample,0)
+
 	if turning_dial and (region==3 or ellipse_grip or state.dome_drive(region)):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
