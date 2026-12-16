@@ -2698,11 +2698,11 @@ func branch_preview(s, hover) -> Array:
 			title = branch_sequence(s)
 		return [title,
 			"Steady brass/s    Tideforge +%s (+%s N·m)   •   Cloudspire +%s" % [
-				amount(roundf(s.branch_rate(3)-rate)),amount(s.TIDE_TORQUE),amount(roundf(s.branch_rate(4)-rate))]]
+				amount(roundf(s.branch_rate(3)-rate)),amount(s.base_shaft_capacity(3)-s.base_shaft_capacity()),amount(roundf(s.branch_rate(4)-rate))]]
 	var price: int = s.PROJECT_COSTS[site-1][s.projects[site-1]]
 	var goal := "%s   •   %s   •   %d brass" % [s.REGIONS[site],s.job_name(site+3),price]
-	var before: float = s.stall_torque()/s.ratio(s.drive)
-	var after: float = before+(s.TIDE_TORQUE/s.ratio(s.drive) if site==3 else 0.0)
+	var before: float = s.base_shaft_capacity()
+	var after: float = s.base_shaft_capacity(site)
 	var capacity := "Base shaft %s → %s N·m" % [amount(before),amount(after)] if site==3 else "Base shaft %s N·m" % amount(before)
 	return [goal,"%s  •  %s → %s brass/turn  •  +%s/s" % [capacity,
 		amount(roundf(s.yield_per_turn())),amount(roundf(s.yield_per_turn(site))),amount(roundf(s.branch_rate(site)-rate))]]

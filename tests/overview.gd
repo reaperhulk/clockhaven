@@ -287,7 +287,7 @@ func check_chapter_routes():
 			s.projects[district-1] = step
 			var offer: String = map.branch_offer(s,district)
 			assert(offer.contains(str(s.PROJECT_COSTS[district-1][step])))
-			assert(offer.contains("+%.1f%%"%s.yield_bonus(district)))
+			assert(map.branch_reward(s,district).contains("+%.1f%%"%s.yield_bonus(district)))
 		s.projects[district-1] += 1
 		assert(not map.on_map(s,district))
 	assert(map.on_map(s,5))

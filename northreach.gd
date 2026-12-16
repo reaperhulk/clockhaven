@@ -744,7 +744,20 @@ func draw_selector(h, hover: bool):
 
 func branch_offer(s, region: int) -> String:
 	var price: int = s.PROJECT_COSTS[region-1][s.projects[region-1]]
-	return "%s   %d brass   +%.1f%%"%[s.REGIONS[region],price,s.yield_bonus(region)]
+	return "%s   •   %s   •   %d brass"%[s.REGIONS[region],s.job_name(region+3),price]
+
+func branch_reward(s, region: int) -> String:
+	var before: float = s.base_shaft_capacity()
+	var after: float = s.base_shaft_capacity(region)
+	var torque := "%.1f → %.1f N·m"%[before,after] if after>before else "%.1f N·m unchanged"%before
+	return "+%.1f%% brass per turn   •   Base shaft max %s"%[s.yield_bonus(region),torque]
+
+func compare_branches(h, s):
+	h.draw_line(Vector2(640,713),Vector2(640,772),h.EDGE,2)
+	for region in [3,4]:
+		var x := 32 if region==3 else 650
+		h.label(x,733,branch_offer(s,region),20,h.GOLD,true,598)
+		h.label(x,762,branch_reward(s,region),16,h.MINT,false,598)
 
 func lift_hint(h, region: int) -> Array:
 	var s = h.game.state
@@ -757,7 +770,10 @@ func lift_hint(h, region: int) -> Array:
 		var cost: int = s.PROJECT_COSTS[region-1][s.projects[region-1]]
 		var action := "fit" if s.brass>=cost else "plan"
 		var title := "%s   •   %d brass   •   +%.1f%% brass per turn"%[s.job_name(id),cost,s.yield_bonus(region)]
-		return [title,visit+" to "+action+" the next gear pair"]
+		var tip := visit+" to "+action+" the next gear pair"
+		if region==3:
+			tip += "   •   Base shaft max %.1f → %.1f N·m"%[s.base_shaft_capacity(),s.base_shaft_capacity(3)]
+		return [title,tip]
 	if not s.couplings[region-1]:
 		return [h.job_status(id)+"   •   Paused",visit+", then fit a gear pair to resume"]
 	if s.overloaded(): return stall_hint(h,region,false)
@@ -1223,12 +1239,12 @@ func overlay(h):
 		help = "Release outside a target to cancel"
 	elif open and live<0 and not level and N.ready(s,i):
 		help = "Drag from "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   "+N.reward(s,i)
+	var comparing := false
 	if not open and not detail and not busy:
 		var focus := draw_lifts(h,lift)
 		if s.drive and can_shift_lifts(s) and s.overloaded(): draw_selector(h,selector)
 		if not lift and hovered<0 and on_map(s,3) and on_map(s,4) and s.jobs.is_empty() and s.planned_job()<0:
-			goal = branch_offer(s,3)+"     /     "+branch_offer(s,4)
-			help = "Select either district   •   Each bonus increases brass per turn"
+			comparing = true
 		elif focus and hovered<0:
 			var info := stall_hint(h,focus,true) if selector else lift_hint(h,focus)
 			goal = info[0]
@@ -1270,7 +1286,9 @@ func overlay(h):
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var governor_hover: bool = h.hits.has("auto") and h.hits.auto.has_point(h.mouse)
 	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
-	if preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
+	if comparing:
+		compare_branches(h,s)
+	elif preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
 		draw_link_choice(h,i,aiming)
 	elif show_fork and not governor_hover and (aiming or hint_age<=0):
 		update_fork(s)

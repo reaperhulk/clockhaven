@@ -733,6 +733,10 @@ func motor_torque() -> float:
 func shaft_capacity(fast: bool) -> float:
 	return motor_torque()/ratio(fast)
 
+# Unboosted maximum torque at the main shaft after the proposed lift.
+func base_shaft_capacity(after := 0) -> float:
+	return (stall_torque()+(TIDE_TORQUE if after==3 else 0.0))/ratio(drive)
+
 func mill_shaft_gain() -> float:
 	return MILL_TORQUE*spring_multiplier()/ratio(drive)
 

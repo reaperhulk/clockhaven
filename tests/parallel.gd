@@ -40,6 +40,10 @@ func check_rewards(maxed := false):
 					var step: int = trial.projects[site-1]
 					var label: Array = hud.branch_preview(trial,"visit"+str(site))
 					var both: Array = hud.branch_preview(trial,null)
+					var offer: String = game.north.branch_offer(trial,site)
+					var reward: String = game.north.branch_reward(trial,site)
+					assert(hud.TITLE.get_string_size(offer,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x<=598)
+					assert(ThemeDB.fallback_font.get_string_size(reward,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x<=598)
 					var predicted: float = trial.branch_rate(site)
 					assert(trial.projects[site-1]==step and trial.reserve==trial.CAPACITY)
 					assert(label[0].contains(trial.job_name(site+3)))
@@ -54,6 +58,16 @@ func check_rewards(maxed := false):
 					assert(is_equal_approx(rate,trial.branch_rate()))
 					trial.projects[site-1] += 1
 					assert(is_equal_approx(predicted,trial.forecast(fast)))
+					# Compare the map quote with the actual post-lift shaft in
+					# both ratios. The spring was full when the quote was taken.
+					var after: float = trial.shaft_capacity(fast)
+					assert(reward.contains("+%.1f%%"%[100*(trial.yield_per_turn()/income-1)]))
+					if site==3:
+						assert(reward.ends_with("%.1f → %.1f N·m"%[torque,after]))
+						if not trial.complete(4):
+							assert(both[1].contains("(+%s N·m)"%hud.amount(after-torque)))
+					else:
+						assert(after==torque and reward.ends_with("%.1f N·m unchanged"%after))
 					var gain := "+"+str(hud.amount(roundf(trial.forecast(fast)-rate)))
 					assert(label[1].ends_with(gain+"/s"))
 					if not trial.complete(7-site):

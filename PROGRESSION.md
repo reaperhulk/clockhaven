@@ -251,6 +251,10 @@ Watch the two district tabs after the Bell opens. You can travel to a second dis
 
 Open `branches.html` in the `inspection-progression` artifact to compare 70 ways of ordering four Tideforge and four Cloudspire lifts. Each row pairs a serial run with one that can switch districts after funding. Placement takes two seconds at the same site and four on a switch, including travel. Only the two districts use the selected pair. Both must finish before Meridian. The simulation includes six starting winds and no later help. It samples decisions and overlap every quarter second.
 
+On the kingdom map, compare the next lift in each district before fitting a pair. Each percentage measures the increase over current brass per turn. Base shaft maximum is unboosted starting torque at the main shaft in the selected ratio. A Tideforge lift adds 3 N·m at the motor, giving 3 N·m more at the shaft in Torque and 1.5 N·m more in Speed. Cloudspire leaves that maximum unchanged. Hovering over either district shows its next fitting action.
+
+Across all three workshop routes, both fixed ratios and both scheduling policies, the best Cloudspire-first order finished 0.25 to 1.5 seconds ahead of the best Tideforge-first order for the same settings. The smallest difference is just one sampling interval. Mixing the two districts mattered more than the initial choice. On the trade route with reduction, alternating from Cloudspire took 899.25 seconds for the era. Completing all four Cloudspire projects first took 937 seconds with overlap allowed.
+
 With the trade route and reduction, alternating from Cloudspire saved 59 seconds over the same serial order. It beat the fastest serial order for those settings by 41.5 seconds. In overdrive, the fastest trade order saved no time through overlap. Brass availability and reflected drag both matter. This sweep holds each drive ratio fixed and excludes other strategies such as shifting at a load change.
 
 ```sh
