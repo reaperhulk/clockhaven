@@ -82,11 +82,11 @@ func run():
 	roof = dock.find_child("Dome",true,false)
 	sphere = dock.find_child("StarGlobe",true,false)
 	handle = game.Districts.DOME_GRIP
-	s.brass = 1949
+	s.brass = 1649
 	assert(s.stage(2,1) and s.turn_rim(2,8)==6.5)
 	game._process(0)
 	assert(not game.early_pinion() and s.turn_pinion(1)==0)
-	s.brass = 1950
+	s.brass = 1650
 	assert(game.early_pinion() and not game.dial_ready() and s.turn_dial(1)==0)
 	if not film: survey_drive("pinion",pin,copper)
 	var p := copper()
@@ -109,7 +109,7 @@ func run():
 			copy.cancel_order()
 			assert(copy.turn_pinion(1)==0 and copy.stage(2,2))
 			assert(copy.progress(5)==s.progress(5))
-			copy.brass = 3150
+			copy.brass = 2900
 			assert(copy.turn_pinion(1)==0 and copy.turn_dial(1)>0)
 	button(p,false)
 	assert(peak<0.01 and first.distance_to(p)>12)
@@ -117,7 +117,7 @@ func run():
 	for i in 10: await sample(p,false)
 	# Cut only the saving intervals. Sample drivetrain motion throughout.
 	for i in 300:
-		if s.brass>=3150: break
+		if s.brass>=2900: break
 		game._process(0.1)
 	assert(game.dial_ready())
 	if not film: survey_drive("roof",pin,copper)
@@ -147,7 +147,7 @@ func run():
 		if not s.order: break
 		game._process(0.1)
 	assert(not s.order)
-	assert(not game.gate_ready() and s.lift_globe(1)==0)
+	assert(game.gate_ready() and s.progress(5)>=s.DIAL_STOP-1e-8)
 	first = p
 	for i in 45:
 		p = first.lerp(globe(),smoothstep(0,40,i))

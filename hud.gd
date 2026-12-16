@@ -1844,6 +1844,7 @@ func tool_name(s, region: int) -> String:
 	if s.footing_stage(region): return "Outer rim"
 	if s.sail_shaft_stage(region): return "Copper gear for shaft"
 	if s.pinion_stage(region): return "Copper gear"
+	if s.globe_stage(region): return "Globe lift"
 	if s.indexing_orrery(region): return "Ring lift"
 	if region==1: return "Blue crown" if s.projects[0]==1 else "Teal collar"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
@@ -1860,6 +1861,7 @@ func roof_button(stroke := PackedVector2Array()):
 	var title := "Focus roof  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.early_pinion() else "Focus rings  [F]"
+		if game.globe_view(): title = "Focus globe  [F]"
 		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
 		if game.region==3:
 			title = ["Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
@@ -2456,11 +2458,14 @@ func world():
 				var footing: bool = s.footing_stage(game.region)
 				var tool_stop: float = s.LIFTS[1][1][2] if footing else s.tooling_stop(game.region)
 				if s.tower_pull(game.region): tool_stop = s.FIRST_TOWER
+				if s.globe_stage(game.region): tool_stop = s.GLOBE_SEAT
 				if threshold and (s.pinion_stage(game.region) or work<roundi(100*tool_stop)):
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
 					if s.brass<threshold and not game.rim_ready():
 						help = tool_hint(s,game.region,threshold)
+				if s.globe_stage(game.region) and s.progress(5)>=s.GLOBE_SEAT-1e-8:
+					help = "Globe seated   •   Lift again when funded   •   [0] Cancel"
 				if s.cradle_stage(game.region) and s.progress(8)>=s.CRADLE_STOP-1e-8:
 					help = "Cradle raised   •   Motor engages at 61,100 brass   •   [0] Cancel"
 				if s.spire_stage(game.region) and s.progress(8)>=s.SPIRE_STOP-1e-8:
@@ -2521,6 +2526,9 @@ func world():
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
 				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
+		if game.globe_view() and s.jobs.has(5) and s.progress(5)>=s.GLOBE_STOP and s.couplings[1] and not game.connected_drag:
+			help = "Motor raising the rings"
+			if game.roof_focused: help += "   •   F to return"
 		if game.region==3 and s.projects[2]==1 and s.jobs.has(6) and not game.connected_drag:
 			if s.couplings[k] and s.lift_rpm(6)>0 and s.progress(6)>=s.TOWER_STOP:
 				help = "Motor raising the last two towers" if s.progress(6)<0.85 else "Motor raising the last tower"
@@ -2534,7 +2542,8 @@ func world():
 				help = "Lift to 72%   •   "+("Release to resume" if s.jobs[4].has("return_slot") else "Refit gears to resume")
 		elif game.gate_ready() and not game.connected_drag and game.region==2:
 			help = "Pull the blue globe up to raise the rings"
-			if game.gate_blocked(): help = "Lower the camera to lift the globe"
+			if game.gate_blocked(): help = "Press F to see the globe"
+			elif s.globe_stage(2): help = "Pull the blue globe up to 60% while saving"
 			elif game.gate_start>=0:
 				help = "Lift to 75%   •   "+("Release to resume" if s.jobs[5].has("return_slot") else "Refit gears to resume")
 		elif game.gate_ready() and not game.connected_drag and s.tower_pull(game.region):

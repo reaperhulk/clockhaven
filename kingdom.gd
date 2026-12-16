@@ -335,8 +335,8 @@ func spire_stage(region: int) -> bool:
 # intermediate stop. At full roof funding the pawl clears even if
 # the player skipped copper. Shaft travel is the only saved state.
 const ORRERY_INDEX := 0.43
-const ORRERY_INDEX_PRICE := 2550
-const ORRERY_ROOF_PRICE := 3150
+const ORRERY_INDEX_PRICE := 2300
+const ORRERY_ROOF_PRICE := 2900
 
 func indexing_orrery(region: int) -> bool:
 	if region!=2 or order!=2 or projects[1]!=2 or brass>=ORRERY_ROOF_PRICE: return false
@@ -380,7 +380,7 @@ func sail_shaft_stage(region: int) -> bool:
 	return region==1 and order==1 and projects[0]==2 and phase_index(4)==1
 
 func pinion_price(region: int) -> int:
-	if region==2: return roundi(PROJECT_COSTS[1][2]*0.48/50)*50
+	if region==2: return 1650
 	if region==1: return COLLAR_PRICE+WINDMILL_STEP if sail_shaft_stage(region) else COLLAR_PRICE-WINDMILL_STEP
 	return PROJECT_COSTS[region-1][0]
 
@@ -394,6 +394,7 @@ func pinion_stage(region := 2) -> bool:
 	return prepared[region-1]<hand_stop(region)*pinion_stop(region)/HAND_LIMIT-1e-7
 
 func next_tool_price(region: int) -> int:
+	if globe_stage(region): return GLOBE_PRICE
 	if tower_pull(region): return TOWER_PRICE
 	if footing_stage(region): return FOOTING_PRICE
 	return pinion_price(region) if pinion_stage(region) else tooling_price(region)
@@ -586,6 +587,7 @@ func axle_remaining() -> float:
 	return maxf(0,hand_stop(3)/HAND_LIMIT*(tooling_stop(3)-progress(6)))
 
 func tool_ready(region: int) -> bool:
+	if region==2 and globe_remaining()>1e-7: return true
 	if footing_stage(region): return hand_remaining(region)>1e-7
 	return pinion_remaining(region)>1e-7 or (region==1 and pier_remaining()>1e-7) or (region==3 and (gate_remaining()>1e-7 or axle_remaining()>1e-7 or paddle_remaining()>1e-7)) or dial_remaining(region)>1e-7
 
@@ -595,16 +597,25 @@ func slide_axle(target: float) -> float:
 	var angle: float = jobs[6].angle if jobs.has(6) else hand_stop(3)/HAND_LIMIT
 	return _hand_travel(3,(target-progress(6))*angle,remaining)
 
-const GLOBE_GRIP := 0.55
+# The roof keys seat at 50%. The globe then takes over the same
+# drum, with a short first pull while the motor is awaiting payment.
+const GLOBE_PRICE := 3500
+const GLOBE_SEAT := 0.60
 const GLOBE_STOP := 0.75
 
+func globe_stage(region: int) -> bool:
+	return region==2 and order==2 and projects[1]==2 and prepared[1]>0 and progress(5)>=DIAL_STOP-1e-8
+
 func globe_remaining() -> float:
-	if projects[1]!=2 or not jobs.has(5) or progress(5)<GLOBE_GRIP: return 0
-	return maxf(0,jobs[5].left-jobs[5].angle*(1-GLOBE_STOP))
+	if projects[1]!=2 or progress(5)<DIAL_STOP-1e-8: return 0
+	if jobs.has(5): return maxf(0,jobs[5].left-jobs[5].angle*(1-GLOBE_STOP))
+	if not globe_stage(2) or brass<GLOBE_PRICE: return 0
+	return maxf(0,hand_stop(2)/HAND_LIMIT*(GLOBE_SEAT-progress(5)))
 
 func lift_globe(target: float) -> float:
 	if not is_finite(target) or globe_remaining()<=1e-7: return 0
-	return _hand_travel(2,(target-progress(5))*jobs[5].angle,globe_remaining())
+	var angle: float = jobs[5].angle if jobs.has(5) else hand_stop(2)/HAND_LIMIT
+	return _hand_travel(2,(target-progress(5))*angle,globe_remaining())
 
 func gate_remaining() -> float:
 	# Lift the first tower directly through the last half of its cam.

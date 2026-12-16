@@ -771,7 +771,7 @@ func follow_gate():
 			if not sound_load_change(load): play_sound(LATCH)
 			# A completed savings stroke must not disengage the motor
 			# at payment if the player is still holding the button.
-			if (region==1 and state.order==1) or state.tower_pull(region): abort_drag()
+			if (region==1 and state.order==1) or state.globe_stage(region) or state.tower_pull(region): abort_drag()
 
 func axle_mode() -> bool:
 	return region==3 and state.projects[2]==2
@@ -810,6 +810,7 @@ func axle_at(p: Vector2) -> int:
 # Use one pointer travel scale through payment. Only the visible
 # stop moves when the motor frees the second part of the stroke.
 func gate_limit() -> float:
+	if state.globe_stage(region): return state.GLOBE_SEAT
 	if region==1 and state.order==1: return state.PIER_SEAT
 	return gate_stop()
 
@@ -2005,11 +2006,15 @@ func roof_subject() -> int:
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
 	return id if id in [0,1,2] and state.levels[id]>0 else -1
 
+func globe_view() -> bool:
+	return region==2 and state.projects[1]==2 and state.assembling(5) and state.progress(5)>=state.DIAL_STOP-1e-8
+
 func district_roof_subject() -> bool:
 	if region not in [1,2,3] or ledger or inspecting or north.browsing or tour_time>=0: return false
 	if region==3:
 		if state.projects[2] in [2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
+	if globe_view(): return true
 	if region==2 and state.socket_drive(2): return true
 	if early_pinion(): return true
 	if region!=2 or state.order!=2 or state.projects[1]!=2: return false
@@ -2031,6 +2036,8 @@ func focus_roof():
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		if region==3:
 			frame_tide(tide_tool())
+		elif globe_view():
+			frame_globe()
 		elif region==2 and state.socket_drive(2):
 			var dock: Node3D = island.districts.docks[2]
 			var line = island.districts.lines[2]
@@ -2080,6 +2087,10 @@ func frame_tide(tool: TideView):
 		TideView.AXLE: visit_district(dock.global_position+Vector3(.42,1.15,-.08),8.8,1.34,.25)
 		TideView.WHEEL: visit_district(dock.global_position+Vector3(.64,1.48,-.22),8.65,.8,.52)
 
+func frame_globe():
+	var dock: Node3D = island.districts.docks[2]
+	visit_district(dock.global_position+Vector3.UP*3.69,ORRERY_VIEW,.31,-.56)
+
 func follow_focus():
 	if dragging or panning or turning_rim or connected_drag or winding or (flight and flight.is_running()): return
 	if region==3:
@@ -2090,12 +2101,10 @@ func follow_focus():
 		frame_tide(tool)
 		flight.tween_callback(update_camera)
 		return
-	if region!=2 or zoom>=ORRERY_VIEW or state.projects[1]!=2: return
-	if not state.jobs.has(5) or state.progress(5)<state.DIAL_STOP-1e-8: return
-	var dock: Node3D = island.districts.docks[2]
+	if not globe_view() or zoom>=ORRERY_VIEW: return
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	visit_district(dock.global_position+Vector3.UP*3.29,ORRERY_VIEW,.78,yaw)
+	frame_globe()
 	flight.tween_callback(update_camera)
 
 func stop_flight():

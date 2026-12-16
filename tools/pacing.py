@@ -136,16 +136,19 @@ for job in tracked:
         assert median(row[6] for row in samples) <= 8
         assert any(len(row[14]) == 4 for row in samples)
     elif job == "Orrery":
-        check_gaps(job, 12.5)
-        # On the direct route the rim, copper gear and two roof strokes
-        # all fit before payment. Compare actual pauses after copper.
+        check_gaps(job, 9.5)
+        # On the direct route the rim, copper gear, roof strokes and globe
+        # all fit before payment. Check the second pull after funding too.
         for key, stages in runs.items():
             if not key.startswith("Direct|Hand only|"):
                 continue
             stage = next(row for row in stages if row[0] == job)
             strokes = [(a, b) for a, b, kind in stage[15] if kind == "hand" and b <= stage[2]]
-            assert len(strokes) == 4, (key, strokes)
-            assert max(strokes[i][0] - strokes[i-1][1] for i in (2, 3)) <= 6, (key, strokes)
+            assert len(strokes) == 5, (key, strokes)
+            paid = [(a, b) for a, b, kind in stage[15] if kind == "hand" and a >= stage[2]]
+            assert len(paid) == 1, (key, paid)
+            strokes.extend(paid)
+            assert max(b[0] - a[1] for a, b in zip(strokes[1:], strokes[2:])) <= 6, (key, strokes)
     elif job == "Lantern row":
         check_gaps(job, 9.5)
         row = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
