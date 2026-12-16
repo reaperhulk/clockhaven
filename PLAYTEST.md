@@ -43,7 +43,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Try driving the gold wheel.** Plan Brassworks level three before you have half the price. Seat the copper gear. When the next arrow appears, which way do you expect each wheel to turn? Try a short reverse stroke, then finish it. Can you see when control returns to the motor?
 
-**Help the motor.** Start a Gearmill upgrade. Turn the new roof wheel clockwise, first slowly, then faster. Does the percentage you added by hand match what you felt? Release and regrip before halfway. Does the gold section hold still when you let go and grow again when you overtake the shaft? On the Brassworks, can you tell which wheel to turn and when the motor takes over?
+**Help the motor.** Start a Gearmill upgrade. Turn the new roof wheel clockwise, first slowly, then faster. Does the percentage you added by hand match what you felt? Release and regrip before halfway. Does the gold section hold still when you let go and grow again when you overtake the shaft? On the Brassworks, switch from copper to gold at 50%. Try turning slowly, then overtake the motor. Can you tell which gear is faster and when your hand stops helping?
 
 **Follow the first belt.** Watch the front edge as the Gearmill lifts. Can you tell when the pinion starts driving the ring? Press **X** and follow a sapphire mark around the pulleys. Does the change in speed feel connected to the building work?
 
@@ -71,7 +71,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Raise the Terraces.** Turn the outer rim to 25%. At 140 brass, can you spot which gear to turn next? Keep turning as the motor engages. Does the blue mark stay under your pointer?
 
-**Raise the Sunwheel tower.** During Roof spires, seat the rim and watch the blue crown at 220 brass. Can you tell how to move it? Stop at 52% and let power engage. Is it clear that you can catch the moving crown again? Pull partway toward 72% and release. Does the shaft resume without jumping or stalling?
+**Raise the Sunwheel tower.** During Roof spires, seat the rim and watch the blue crown at 218 brass. Can you tell how to move it? Stop at 52% and let power engage. Is it clear that you can catch the moving crown again? Pull partway toward 72% and release. Does the shaft resume without jumping or stalling?
 
 **Catch the sail.** Fit the Windmill rim while saving. Try to finish the tower before paying. When does Overdrive become viable? In the simulated direct route, switching pairs finishes the Windmill 2.5 seconds earlier and Skyport 1 a second later. As the blades open, grab the blue tip, turn it partway, then let go. Does the motor pick up where you left off? Try again after orbiting.
 

@@ -1041,7 +1041,7 @@ func bench_hint(s) -> Array[String]:
 		var tip := "Select Workshops to see the assembly"
 		if s.overloaded(): tip = "Select Workshops to check the drive load"
 		elif s.can_push_roof(id): tip = "Select Workshops and turn the roof wheel faster than the shaft"
-		elif s.can_push_nut(id): tip = "Select Workshops and turn the gold nut counterclockwise to lift the airship"
+		elif s.can_push_gold(id): tip = "Select Workshops and turn the gold wheel counterclockwise to 75%"
 		elif s.can_push_carriage(id): tip = "Select Workshops and push the lifting ring along the arrow"
 		elif s.accepts_wind(): tip = "Select Workshops and wind the spring to speed up the lift"
 		return [status,tip]

@@ -195,17 +195,17 @@ func can_push_carriage(id: int) -> bool:
 	var t := progress(id)
 	return t>=CARRIAGE_START and t<ROOF_STOP-1e-8
 
-# A separate pawl on the gold jack nut catches at half travel.
+# A second pawl on the gold follower catches at half travel.
 # Always require a fresh grip so a held copper stroke cannot pass its stop.
-const NUT_STOP := .75
+const GOLD_STOP := .75
 
-func can_push_nut(id: int) -> bool:
-	if id!=2 or not levels[2] or not jobs.has(2): return false
-	var t := progress(2)
-	return t>=ROOF_STOP-1e-8 and t<NUT_STOP-1e-8
+func can_push_gold(id: int) -> bool:
+	if not has_follower(id) or not jobs.has(id): return false
+	var t := progress(id)
+	return t>=ROOF_STOP-1e-8 and t<GOLD_STOP-1e-8
 
-func can_assist(id: int, nut := false) -> bool:
-	if nut: return can_push_nut(id)
+func can_assist(id: int, gold := false) -> bool:
+	if gold: return can_push_gold(id)
 	return can_push_roof(id) or can_push_carriage(id)
 
 # Radians are stored with the job so regrips and reloads preserve the
@@ -219,10 +219,10 @@ func workshop_hand(id: int) -> float:
 	if id<0 or id>=4 or not jobs.has(id): return 0.
 	return jobs[id].get("fixture_hand",0.)+jobs[id].get("roof_hand",0.)
 
-func push_roof(id: int, target: float, nut := false) -> float:
-	if not is_finite(target) or not can_assist(id,nut): return 0
+func push_roof(id: int, target: float, gold := false) -> float:
+	if not is_finite(target) or not can_assist(id,gold): return 0
 	var job: Dictionary = jobs[id]
-	var left := maxf(job.angle*(1-(NUT_STOP if nut else ROOF_STOP)),job.angle-target)
+	var left := maxf(job.angle*(1-(GOLD_STOP if gold else ROOF_STOP)),job.angle-target)
 	var lead: float = job.left-left
 	if lead<=1e-8: return 0
 	job.left = left
@@ -613,7 +613,7 @@ const PIER_START := 0.16
 const PIER_GRIP := HAND_LIMIT
 # The first pawl seats on the savings stroke. Payment frees the
 # same grip for a second pull while the motor takes up the load.
-const PIER_PRICE := 220
+const PIER_PRICE := 218
 const PIER_SEAT := 0.52
 const PIER_STOP := 0.72
 # The shuttle advances one panel per 13% of shaft travel. Leave the

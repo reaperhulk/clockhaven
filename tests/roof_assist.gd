@@ -470,8 +470,65 @@ func run():
 				stroke(level,hz,hz/30)
 			stroke(level,120,1)
 			stop(level)
-	for level in range(1,5): await gold_test(level)
+	for level in range(1,5):
+		await gold_test(level)
+		for hz in [30,60,120]: await powered_gold(level,hz)
 	print("Roof stroke peak deviation ",peak," rad")
 	assert(peak<0.00002 and trials==32)
-	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff, gear phase and four gold wheel back-drives")
+	print("PASS: 32 powered roof strokes, rate cap, reversal, clutch handoff, gear phase, four planned and twelve powered gold strokes")
 	quit()
+
+# Take the powered 20-tooth wheel on each new pair. Compare an identical
+# motor-only run and inspect every earlier gear throughout the stroke.
+func powered_gold(level: int, hz: int):
+	site = 1
+	prepare(level)
+	var s = game.state
+	assert(not s.can_push_gold(1) and s.push_roof(1,99,true)==0)
+	assert(s.push_roof(1,99)>0 and is_equal_approx(s.progress(1),.5))
+	game._process(0)
+	var close := hz==60
+	if close:
+		game.act("focus_roof")
+		settle()
+	var motor = s.simulation_copy()
+	var arc: Vector2 = game.gold_arc(1)
+	var start := arc.x
+	var half := lead()
+	assert(is_equal_approx(arc.x-arc.y,half*.5*16/20))
+	var p: Vector2 = game.gold_point(1,start).round()
+	assert(game.hud.target(p)=="roof",str([level,hz,p,game.hud.target(p)]))
+	if hz==30: await photo("works-city-"+str(level))
+	if close: await photo("works-ready-"+str(level))
+	button(p,true)
+	assert(game.pushing_gold and game.seating==1)
+	var initial: float = s.workshop_hand(1)
+	var shaft: float = s.output_angle
+	var dt := 1./hz
+	for tick in hz*2:
+		game._process(dt)
+		motor.advance(dt)
+		p = game.gold_point(1,start-3.6*dt*(tick+1)).round()
+		var powered := lead()
+		move(p)
+		if not game.pushing_gold: assert(lead()==powered)
+		assert(absf(game.gold_arc(1).y-arc.y)<.00001)
+		check_stack(level,false)
+		assert(absf(s.brass-motor.brass)<.00001 and absf(s.output_angle-motor.output_angle)<.00001)
+		assert(absf(lead()-half-(s.workshop_hand(1)-initial)-(s.output_angle-shaft))<.00001)
+		if close and tick==18:
+			assert(game.roof_help_time>0)
+			await photo("works-turn-"+str(level))
+			if output:
+				var image := root.get_texture().get_image()
+				var errors := gold_errors(image,s.output_angle+s.works_offsets[level-1])
+				assert(errors.is_finite() and errors.x<2 and errors.y<2,str(errors))
+		if not s.can_push_gold(1): break
+	assert(not s.can_push_gold(1) and motor.progress(1)<.75)
+	if game.pushing_gold: assert(is_equal_approx(s.progress(1),.75))
+	assert(s.push_roof(1,99,true)==0)
+	button(p,false)
+	game._process(dt)
+	assert(not game.pushing_gold and s.progress(1)>.75)
+	if close: await photo("works-stop-"+str(level))
+	print("Brassworks ",level+1," | ",hz," Hz | motor ",motor.progress(1)," vs 75%")

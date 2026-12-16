@@ -258,12 +258,12 @@ func check_nut_views(level: int, powered := false):
 		game.zoom = 7.5
 		game.focus = Vector3(3.03,4.06,-3.54)
 		game.update_camera()
-		var stop: float = game.sky_grip().y-game.NUT_ARC if powered else game.follower_stop_angle()
-		var span: float = game.NUT_ARC*2 if powered else s.follower_remaining()
+		var stop: float = game.sky_grip().y-game.GOLD_ARC if powered else game.follower_stop_angle()
+		var span: float = game.GOLD_ARC*2 if powered else s.follower_remaining()
 		var nut: Vector3 = city.jack_nut.global_position
 		for i in 13:
 			var a: float = stop+i*span/12
-			var p: Vector2 = game.nut_point(a) if powered else nut_arc(a)
+			var p: Vector2 = game.gold_point(2,a) if powered else nut_arc(a)
 			if powered: assert(game.roof_at(p)==2)
 			else: assert(game.on_band(p))
 			var ray: Vector3 = game.camera.project_ray_origin(p)
@@ -343,7 +343,7 @@ func lift_nut(level: int):
 	assert(absf(s.roof_share(2)*16-hand)<0.00001)
 	check_lift(level-1+s.progress(2))
 	button(p,false)
-	assert(s.push_roof(2,100)>0 and s.can_push_nut(2))
+	assert(s.push_roof(2,100)>0 and s.can_push_gold(2))
 	game._process(.02)
 	check_nut_views(level,true)
 	game._process(30)
@@ -446,7 +446,7 @@ func city_strokes():
 		assert(s.push_roof(2,100)>0)
 		game._process(.05)
 		var initial = s.simulation_copy()
-		var start: float = game.sky_grip().y+game.NUT_ARC
+		var start: float = game.sky_grip().y+game.GOLD_ARC
 		await photo("city-jack-"+str(level))
 		for speed in [.5,1.5]:
 			for hz in [30,60,120,240]:
@@ -456,18 +456,18 @@ func city_strokes():
 					game._process(0.)
 					var shaft: float = s.output_angle
 					var hand: float = s.workshop_hand(2)
-					var p: Vector2 = game.nut_point(start).snappedf(grid)
+					var p: Vector2 = game.gold_point(2,start).snappedf(grid)
 					assert(game.hud.target(p)=="roof")
 					button(p,true)
-					assert(game.pushing_nut)
+					assert(game.pushing_gold)
 					for tick in hz:
 						game._process(1./hz)
-						p = game.nut_point(start-speed*(tick+1)/hz).snappedf(grid)
+						p = game.gold_point(2,start-speed*(tick+1)/hz).snappedf(grid)
 						move(p)
 						if speed==.5:
 							assert(s.workshop_hand(2)==hand and game.roof_help_time==0)
 						if tick==int(.75*hz)-1:
-							var hint: String = game.hud.jack_hint(s,s.lift_rpm(2))
+							var hint: String = game.hud.pair_hint(s,s.lift_rpm(2))
 							assert(("Turn counterclockwise" if speed==.5 else "Helping to 75%") in hint)
 						if level==1 and hz==120 and grid==1 and tick==89:
 							await photo("city-coast" if speed==.5 else "city-help")

@@ -45,7 +45,7 @@ func run():
 		motor.advance(1.0/30)
 		var angle := clampf((i-15)*0.15,0,7.65)
 		pointer = game.screen_point(game.socket_face(2)+Vector3.BACK.rotated(Vector3.UP,-angle)*0.74)
-		if i>66: pointer = pointer.lerp(game.nut_point(game.sky_grip().y+game.NUT_ARC),smoothstep(66,97,i))
+		if i>66: pointer = pointer.lerp(game.gold_point(2,game.sky_grip().y+game.GOLD_ARC),smoothstep(66,97,i))
 		if i==15:
 			initial = s.progress(2)*16
 			assert(game.hud.target(pointer)=="roof")
@@ -98,17 +98,17 @@ func run():
 func nut_finish(rest: float):
 	var s = game.state
 	var city = game.island
-	assert(s.can_push_nut(2) and s.push_roof(2,99)==0)
+	assert(s.can_push_gold(2) and s.push_roof(2,99)==0)
 	var motor = s.simulation_copy()
 	var ratio: float = s.follower_ratio(2)
-	var origin: Vector2 = game.nut_center()
-	var axes: Vector2 = Vector2(1,game.view_sine)*game.nut_radius()
-	var start: float = game.sky_grip().y+game.NUT_ARC
+	var origin: Vector2 = game.gold_center(2)
+	var axes: Vector2 = Vector2(1,game.view_sine)*game.gold_radius(2)
+	var start: float = game.sky_grip().y+game.GOLD_ARC
 	pointer = origin+Vector2.from_angle(start)*axes
 	await photo("nut-ready")
 	assert(game.hud.target(pointer)=="roof")
 	button(pointer,true)
-	assert(game.pushing_nut)
+	assert(game.pushing_gold)
 	down = true
 	var before: float = s.progress(2)
 	move(origin+Vector2.from_angle(start+.1)*axes)
@@ -119,9 +119,9 @@ func nut_finish(rest: float):
 	for tick in 60:
 		game._process(1./60)
 		motor.advance(1./60)
-		pointer = game.nut_center()+Vector2.from_angle(start-.05*(tick+1))*axes
+		pointer = game.gold_center(2)+Vector2.from_angle(start-.05*(tick+1))*axes
 		move(pointer)
-		work = minf(work+.05/ratio,16*s.NUT_STOP)
+		work = minf(work+.05/ratio,16*s.GOLD_STOP)
 		assert(absf(s.progress(2)*16-work)<.0001)
 		assert(absf(angle_difference(city.jack_nut.global_rotation.y,rest+work*ratio))<.00002)
 		assert(absf(angle_difference(city.jack_driver.global_rotation.y,-work))<.00002)
@@ -135,8 +135,8 @@ func nut_finish(rest: float):
 			var err := tooth_error(image,city.jack_nut,24,-rest-work*ratio)
 			assert(absf(err)<1.5,str(err))
 		if tick==13: await photo("nut-turn")
-		if not s.can_push_nut(2): break
-	assert(is_equal_approx(s.progress(2),s.NUT_STOP))
+		if not s.can_push_gold(2): break
+	assert(is_equal_approx(s.progress(2),s.GOLD_STOP))
 	assert(s.push_roof(2,99,true)==0 and s.progress(2)>motor.progress(2))
 	button(pointer,false)
 	down = false
@@ -150,5 +150,5 @@ func nut_finish(rest: float):
 			assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%index),.98)==OK)
 			index += 1
 	await photo("nut-done")
-	assert(not game.pushing_nut)
+	assert(not game.pushing_gold)
 	print("Skyport nut | ",before," to 75%, vs ",motor.progress(2)," unattended")

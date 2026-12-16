@@ -1774,23 +1774,23 @@ func lift_times(s, region: int) -> Vector2:
 	last_reserve = s.reserve
 	return quote
 
-# Compare speeds at the held wheel. The on-screen nut speed includes
+# Compare speeds at the held wheel. The on-screen wheel speed includes
 # the hand's lead, so use the motor alone for the speed to beat.
-func jack_hint(s, rpm: float) -> String:
-	var ratio: float = s.follower_ratio(2) if game.pushing_nut else 1.
+func pair_hint(s, rpm: float) -> String:
+	var ratio: float = s.follower_ratio(game.seating) if game.pushing_gold else 1.
 	var hand: float = game.roof_rate*ratio*60/TAU
-	var action := "Turn counterclockwise" if game.pushing_nut else "Turn clockwise"
+	var action := "Turn counterclockwise" if game.pushing_gold else "Turn clockwise"
 	if game.roof_help_time>0:
-		action = "Helping to 75%" if game.pushing_nut else "Switch to gold at 50%"
+		action = "Helping to 75%" if game.pushing_gold else "Switch to gold at 50%"
 	return "Hand %.1f rpm  •  Motor %.1f rpm  •  %s" % [hand,rpm*ratio,action]
 
 # Only suggest a new grip if a hand can overrun the shaft and has
 # time to reach it. Keep an existing grip visible through the stop.
 func offer_roof(s, id: int) -> bool:
-	if not s.can_assist(id) and not s.can_push_nut(id): return false
+	if not s.can_assist(id) and not s.can_push_gold(id): return false
 	if game.pushing_roof and game.seating==id: return true
 	var rate: float = s.lift_rpm(id)*TAU/60
-	var stop: float = s.NUT_STOP if s.can_push_nut(id) else s.ROOF_STOP
+	var stop: float = s.GOLD_STOP if s.can_push_gold(id) else s.ROOF_STOP
 	var remaining: float = s.jobs[id].angle*(stop-s.progress(id))
 	return rate<game.ROOF_HAND_SPEED and remaining>rate*0.75
 
@@ -2276,9 +2276,9 @@ func world():
 			if game.band_ready():
 				var extent: Vector2 = Vector2(1,game.view_sine)*game.band_radius()+Vector2.ONE*16
 				socket_area = Rect2(game.band_center()-extent,extent*2)
-			elif s.can_push_nut(live):
-				var extent: Vector2 = Vector2(1,game.view_sine)*game.nut_radius()+Vector2.ONE*16
-				socket_area = Rect2(game.nut_center()-extent,extent*2)
+			elif s.can_push_gold(live):
+				var extent: Vector2 = Vector2(1,game.view_sine)*game.gold_radius(live)+Vector2.ONE*16
+				socket_area = Rect2(game.gold_center(live)-extent,extent*2)
 			elif s.can_push_carriage(live):
 				var extent: Vector2 = Vector2(1,game.view_sine)*game.carriage_radius(live)+Vector2.ONE*16
 				socket_area = Rect2(game.carriage_center(live)-extent,extent*2)
@@ -2399,27 +2399,28 @@ func world():
 		help = assist+"   •   "+tip
 		var hand: float = s.workshop_hand(id)/s.jobs[id].angle if id<4 else 0.
 		var guide: bool = not game.region and not game.inspecting and not game.placing and offer_roof(s,id)
-		if guide and s.can_push_nut(id):
-			var radius: float = game.nut_radius()
-			var start: float = game.sky_grip().y+game.NUT_ARC
-			var center: Vector2 = game.nut_center()
+		if guide and s.can_push_gold(id):
+			var radius: float = game.gold_radius(id)
+			var angles: Vector2 = game.gold_arc(id)
+			var center: Vector2 = game.gold_center(id)
 			var axes := Vector2(1,game.view_sine)*radius
 			var arc := PackedVector2Array()
 			for j in 33:
-				arc.append(center+Vector2.from_angle(start-j*game.NUT_ARC/16.)*axes)
-			var helping: bool = game.pushing_nut and game.roof_help_time>0
+				arc.append(center+Vector2.from_angle(lerpf(angles.x,angles.y,j/32.))*axes)
+			var helping: bool = game.pushing_gold and game.roof_help_time>0
 			if radius>=28:
 				var tint := GOLD if helping else MINT
-				var edge: Vector2 = game.nut_point(start,true)
+				var edge: Vector2 = game.gold_point(id,angles.x,true)
 				draw_line(edge,arc[0],INK,5,true)
 				draw_line(edge,arc[0],tint,2,true)
 				draw_turn(arc,tint)
-			help = "Turn gold counterclockwise   •   24 → 16 teeth   •   Lift to 75%"
-			if radius<28: help = "Focus roof [F] to turn the gold nut"
-			elif game.pushing_nut:
+			var teeth: Vector2i = s.WORKS_TEETH if id==1 else s.Train.JACK_TEETH
+			help = "Turn gold counterclockwise   •   %d → %d teeth   •   Lift to 75%%" % [teeth.y,teeth.x]
+			if radius<28: help = "Focus roof [F] to turn gold"
+			elif game.pushing_gold:
 				var wheel: float = game.roof_wheel_rpm
-				goal = "%s   •   Nut %.1f rpm   •   Copper %.1f rpm" % [job_status(id),wheel*s.follower_ratio(2),wheel]
-				help = jack_hint(s,rpm)
+				goal = "%s   •   %s %.1f rpm   •   Copper %.1f rpm" % [job_status(id),"Gold" if id==1 else "Nut",wheel*s.follower_ratio(id),wheel]
+				help = pair_hint(s,rpm)
 		elif guide and s.can_push_carriage(id):
 			var center: Vector2 = game.carriage_center(id)
 			var radius: float = game.carriage_radius(id)
@@ -2438,14 +2439,14 @@ func world():
 		elif guide:
 			socket_guide(s,id)
 			help = "Turn the roof wheel clockwise faster than the shaft"
-			if id==2:
+			if id in [1,2]:
 				help = "Turn copper clockwise   •   At 50% switch to gold"
 			if game.pushing_roof:
 				goal = "%s   •   Hand %.0f rpm   •   Shaft %.0f rpm" % [job_status(id),game.roof_rate*60/TAU,rpm]
-				if id==2:
-					var nut_rpm: float = absf(s.trains[0][0].steps[s.Train.JACK])*game.roof_wheel_rpm
-					goal = "%s   •   Copper %.1f rpm   •   Nut %.1f rpm" % [job_status(id),game.roof_wheel_rpm,nut_rpm]
-					help = jack_hint(s,rpm)
+				if id in [1,2]:
+					var gold_rpm: float = s.follower_ratio(id)*game.roof_wheel_rpm
+					goal = "%s   •   Copper %.1f rpm   •   %s %.1f rpm" % [job_status(id),game.roof_wheel_rpm,"Gold" if id==1 else "Nut",gold_rpm]
+					help = pair_hint(s,rpm)
 				elif game.roof_help_time>0:
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
 				else:

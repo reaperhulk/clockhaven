@@ -104,13 +104,27 @@ def check_gaps(job, limit):
             assert gap <= limit, (key, job, gap, limit)
 
 
-for name, cap in (("Brassworks 5", 11), ("Skyport 5", 9)):
+for name, cap in (("Brassworks 5", 9), ("Skyport 5", 9)):
     final_pairs = [row for key, stages in runs.items() if "|Hand only|" in key
                    for row in stages if row[0] == name]
     assert len(final_pairs) == 9
     assert all(row[13] >= 0 and max(row[6], row[17]) <= cap for row in final_pairs), name
 
-# Each upgrade needs two distinct paid strokes separated by a new grip.
+# The short final copper stroke can finish under power during the
+# reaction interval. The gold wheel should still be reachable then.
+for level, limit in enumerate((8, 8, 9.5, 9), start=2):
+    name = f"Brassworks {level}"
+    samples = [row for key, stages in runs.items() if "|Hand only|" in key
+               for row in stages if row[0] == name]
+    assert len(samples) == (54 if level == 2 else 9)
+    for row in samples:
+        paid = [(a, b) for a, b, kind in row[15] if kind == "hand" and a >= row[2]]
+        assert len(paid) == (1 if level == 5 else 2) and row[8] > 0, (name, paid)
+        if len(paid) == 2:
+            assert paid[1][0] - paid[0][1] >= 1, (name, paid)
+        assert max(row[6], row[17]) <= limit, (name, row[6], row[17])
+
+# Each Skyport upgrade needs two paid strokes separated by a new grip.
 for level, limit in enumerate((6.5, 8, 10, 9), start=2):
     name = f"Skyport {level}"
     samples = [row for key, stages in runs.items() if "|Hand only|" in key
