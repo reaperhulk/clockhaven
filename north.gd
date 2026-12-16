@@ -346,11 +346,32 @@ static func throughput(s) -> float:
 		if s.north[i]==3: total += blanks(i)
 	return total
 
+# Finishing a station raises the value of its output by a quarter.
+# The number of blanks, cam timing and bearing friction stay unchanged.
+const FINISH_BONUS := .25
+
+static func finished(s, i: int) -> int:
+	var count := 0
+	var mask: int = s.burnished.get(i,0)
+	for j in PLAN[i][3]: count += (mask>>j)&1
+	return count
+
+static func premium(s, i: int) -> float:
+	return FINISH_BONUS*finished(s,i)*tool_ratio(i)
+
+static func premium_total(s, exclude := -1) -> float:
+	var total := 0.
+	for i in s.burnished:
+		if i!=exclude and s.north[i]==3: total += premium(s,i)
+	return total
+
 # Six blanks per hub turn (the Mint) earn 25% in Reduction. Run the
 # trade premium through the coupling once, just like the table shafts.
-static func trade(s, extra_blanks := 0.0) -> float:
+static func trade(s, extra_blanks := 0.0, exclude := -1) -> float:
+	var count := throughput(s)+extra_blanks
+	if count<=0: return 1.
 	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,(throughput(s)+extra_blanks)/6.0)-1.0)*weight
+	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+premium_total(s,exclude)/count)
 
 # Show what the beacon will change at the current ratio. Use brass per
 # turn because extra bearing drag can change the steady rotation rate.
@@ -370,11 +391,10 @@ static func beacon_gain(s, i: int) -> String:
 		var ratio: float = s.ratio(s.drive)*s.gearing(s.couplings[4])
 		return "+%.1f N·m at hub"%(BEACON_TORQUE/ratio)
 	var offset := -blanks(i) if s.north[i]==3 else 0.0
-	var gain := 100*(trade(s,offset+blanks(i))/trade(s,offset)-1)
+	var gain := 100*(trade(s,offset+blanks(i))/trade(s,offset,i)-1)
 	return "+%.1f%% brass/turn"%gain
 
-# Each shipped blank has equal value. Split only the trade premium
-# across the running tables so every brass piece is counted once.
+# Apportion only the trade premium, including each finished station once.
 static func table_income(s, i: int) -> float:
 	if i<=0 or i>=9 or s.north[i]!=3 or PLAN[i][2]!="mint": return 0.0
-	return s.rate()*(1.0-1.0/trade(s))*blanks(i)/throughput(s)
+	return s.rate()*(1.0-1.0/trade(s))*(blanks(i)+premium(s,i))/(throughput(s)+premium_total(s))

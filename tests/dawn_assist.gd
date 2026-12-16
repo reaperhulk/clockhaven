@@ -18,7 +18,7 @@ func move_to(p: Vector2):
 
 func sample(p: Vector2):
 	if not film: return
-	cursor.show_at(p,map.assist.held or map.held>=0)
+	cursor.show_at(p,map.assist.held or map.held>=0 or map.polish.down)
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.97)==OK)
 	frame += 1

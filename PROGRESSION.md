@@ -300,3 +300,9 @@ Across 24 automated campaigns this added 2.5 to 4.75 seconds to Northreach. The 
 Dawn Gate, Forge and Mint start their beacons under 3 N·m. After a quarter of the shaft travel the handwheel seats, the load reaches 6 N·m and the player can help. Dawn Gate teaches a clockwise stroke. Forge and Mint reverse the direction through their incoming gears. The player can let go between strokes without losing the lift.
 
 The seven outer beacons engage at halfway under heavier loads. All ten handwheels use the same 1:1 drive and 6 N·m hand torque limit. The motor integrates through each pickup at its exact shaft angle, including offline progress. The on-screen finish estimate assumes no future hand strokes.
+
+### Burnishing stations
+
+Lighting the Mint opens a short optional task. Follow a moving blank through 0.8 radians of table rotation. A completed station adds a quarter of its own standard earnings to the table until rewind. The bonus applies to future output, including offline production. There is no lump sum for a gesture. A missed blank comes around again.
+
+For example, with only the six-station Mint lit on the trading side, Reduction gives a trade premium of 25% of base output. Finishing three stations raises that premium to 28.125%, and all six raise it to 31.25%. Other tables keep their own bonuses. Teeth, torque, die timing and blanks per turn stay the same. Changing gears changes the time available for each stroke.

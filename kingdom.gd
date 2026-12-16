@@ -39,6 +39,7 @@ var governor := false
 var north_site := -1
 var north_left := 0.0
 var north_seats := {}
+var burnished := {}
 var north_weights := 0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
@@ -2108,6 +2109,7 @@ func rewind(choice := -1) -> void:
 		jobs.clear()
 		north.fill(0)
 		north_seats.clear()
+		burnished.clear()
 		north_weights = 0
 		governor = false
 		north_site = -1
@@ -2134,7 +2136,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","payment_shift","chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","payment_shift","chimes","banked_tunes","governor","burnished","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2168,6 +2170,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 		return 0
 	learned_charts = 0
 	guide = -1
+	burnished.clear()
 	north_weights = 0
 	chimes.fill(0)
 	banked_tunes = 0

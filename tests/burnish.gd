@@ -1,0 +1,167 @@
+extends "res://tests/dawn_assist.gd"
+
+func blank(table, j: int) -> Vector2:
+	var center: Vector3 = game.island.ring_point(TAU*j/table.stations,table.radius*.72,.9985)
+	return game.screen_point(table.rotor.to_global(center))
+
+func check_front(table, i: int):
+	for step in 49:
+		var a := lerpf(-1.16,1.16,step/48.)
+		var p: Vector3 = table.root.to_global(game.island.ring_point(a,table.radius*.72,1.001))
+		assert(Rect2(60,130,1160,530).has_point(game.screen_point(p)))
+		for scene in [map,game.island]:
+			assert(not preload("res://tests/inspection.gd").obscured(scene,p+game.camera.basis.z*24,p),str(i," ",a))
+
+func pick_blank(table, hz: int) -> int:
+	for tick in 18*hz:
+		for j in table.stations:
+			if map.polish.hit(game,blank(table,j))==j: return j
+		game._process(1./hz)
+	return -1
+
+func polish_table(i: int, hz: int):
+	var s = game.state
+	map.selected = i
+	map.frame(game,true)
+	settle()
+	var table = map.sites[i].works
+	check_front(table,i)
+	var j := pick_blank(table,hz)
+	assert(j>=0)
+	var p := blank(table,j)
+	await capture(N.NAMES[i]+"-ready")
+	# A clutch opening and a focus interruption both leave the blank unpaid.
+	click(p,true,false)
+	s.couplings[4] = 0
+	game._process(.6)
+	assert(N.finished(s,i)==0)
+	game.abort_drag()
+	assert(not map.polish.down)
+	click(p,false,false)
+	s.couplings[4] = 1
+	map.frame(game,true)
+	settle()
+	j = pick_blank(table,hz)
+	p = blank(table,j)
+	click(p,true,false)
+	assert(map.polish.slot==j)
+	for tick in hz*2: game._process(1./hz)
+	assert(map.polish.down and map.polish.slot<0 and N.finished(s,i)==0)
+	click(p,false,false)
+	var untouched = s.simulation_copy()
+	for station in table.stations:
+		j = pick_blank(table,hz)
+		assert(j>=0,str(i,station))
+		p = blank(table,j)
+		click(p,true,false)
+		assert(map.polish.slot==j)
+		var before: float = table.rotor_angle
+		for tick in hz*3:
+			if station==1 and tick==hz/6: key(KEY_2)
+			p = blank(table,j)
+			move_to(p)
+			game._process(1./hz)
+			if not station and tick==hz/6: await capture(N.NAMES[i]+"-stroke")
+			if map.polish.slot<0: break
+		assert(N.finished(s,i)==station+1)
+		if station==1: key(KEY_1)
+		assert(absf(table.rotor_angle-before)>=.8)
+		click(p,false,false)
+		assert(not map.polish.down and map.polish.hit(game,blank(table,j))<0)
+		untouched.speed = s.speed
+		var old := N.table_income(untouched,i)
+		var ratio: float = 1.+.25*(station+1)/table.stations
+		assert(is_equal_approx(N.table_income(s,i),old*ratio))
+		assert(is_equal_approx(s.rate()-untouched.rate(),old*(ratio-1.)))
+		assert(N.finished(untouched,i)==0)
+		if station==0: await capture(N.NAMES[i]+"-first")
+	await capture(N.NAMES[i]+"-done")
+	print(N.NAMES[i]," | ",hz," Hz | ",table.stations," stations")
+
+func run():
+	if output: DirAccess.make_dir_recursive_absolute(output)
+	open_gate()
+	var s = game.state
+	s.north_site = -1
+	s.north_left = 0.
+	map.before = -1
+	s.north.fill(3)
+	s.couplings[4] = 1
+	game._process(3)
+	if film:
+		await mint_film()
+		quit()
+		return
+	for i in [2,4,6,8]:
+		await polish_table(i,[30,60,120,24][i/2-1])
+	for slot in [1,2]:
+		var offline = s.simulation_copy()
+		offline.couplings[4] = slot
+		var live = offline.simulation_copy()
+		var plain = offline.simulation_copy()
+		plain.burnished.clear()
+		var amount := 0.
+		for i in [2,4,6,8]:
+			amount += N.table_income(plain,i)
+			assert(is_equal_approx(N.table_income(offline,i),1.25*N.table_income(plain,i)))
+		assert(is_equal_approx(offline.rate()-plain.rate(),amount*.25))
+		offline.advance_offline(60.)
+		plain.advance_offline(60.)
+		for tick in 1800: live.advance(1./30)
+		assert(absf(offline.brass-live.brass)<.01 and offline.brass>plain.brass)
+		assert(offline.shafts==plain.shafts and offline.speed==plain.speed)
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		var fresh = s.get_script().new()
+		fresh.restore()
+		assert(fresh.burnished==s.burnished)
+	s.rewind()
+	assert(s.burnished.is_empty())
+	print("PASS: 28 mint stations")
+	quit()
+
+# The hand trails the rotor by one sampled frame. Leave a short recovery
+# between strokes, and include a little wobble rather than tracking exactly.
+func mint_film():
+	var s = game.state
+	s.north.fill(0)
+	s.north[0] = 3
+	s.north[2] = 3
+	map.selected = 2
+	map.frame(game,true)
+	settle()
+	var table = map.sites[2].works
+	var p: Vector2 = game.screen_point(table.root.global_position+Vector3.UP)
+	var j := -1
+	var pause := 12
+	var angle := 0.
+	for tick in 240:
+		if map.polish.down and map.polish.slot<0:
+			click(p,false,false)
+			pause = 9
+			j = -1
+		if pause>0: pause -= 1
+		elif j<0:
+			for k in table.stations:
+				var a: float = map.polish.angle(table,k)
+				if a>.62 and a<1.08 and map.polish.ready(s,2,k,a):
+					j = k
+					break
+		if j>=0:
+			var target := blank(table,j)
+			if not map.polish.down:
+				p = p.move_toward(target,34)
+				if p.distance_to(target)<6:
+					click(p,true,false)
+					assert(map.polish.slot==j)
+					angle = table.rotor_angle
+			else:
+				p = target+Vector2(sin(tick*.34),cos(tick*.28))*4
+				move_to(p)
+		game._process(1./24)
+		if map.polish.down and map.polish.slot<0:
+			assert(absf(angle-table.rotor_angle)>=.8 and s.burnished[2]&(1<<j))
+		await sample(p)
+	print("Mint • ",N.finished(s,2)," stations in ",frame," frames")
+	assert(N.finished(s,2)>=4)
+	print("PASS: Mint strokes")

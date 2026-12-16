@@ -51,6 +51,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 	ring.position.y = LOWER
 	return ring
 
+var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
 var selected := 0
 var last_force := 0.0
@@ -510,6 +511,7 @@ func frame(game, close: bool, cable := false):
 	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
+	polish.reset()
 	assist.release()
 	freight_drag = false
 	sign_down = -1
@@ -577,7 +579,7 @@ func frame(game, close: bool, cable := false):
 	if close and not following and selected>0 and selected<9 and game.state.north[selected]==3:
 		var work: Works = sites[selected].works
 		pos = work.root.global_position + UP*1.28
-		size = 9.6 if work.stations else 12.0
+		size = 7.3 if work.stations else 12.0
 		tilt = 0.97 if work.radial or selected==2 else 0.83
 		# Local sight lines clear the neighboring beacons and cable heads.
 		yaw = work.angle + [0.0,1.47,0.31,1.42,0.12,0.1,-0.23,0.0,-0.25][selected]
@@ -679,6 +681,9 @@ func tick(game, delta: float):
 		# Never steal that inspection or release a cart under the pointer.
 		var at_lift := detail and selected==before
 		if not detail or at_lift: selected = available(s)
+		if before==2 and s.north[before]==3:
+			hint = "Mint lit   •   Inspect the coin table to burnish blanks"
+			hint_age = 5
 		if before in [3,4] and s.north[before]==3:
 			hint += "   •   A for governor"
 			hint_age = 5
@@ -692,6 +697,7 @@ func tick(game, delta: float):
 			table = sites[selected].works
 	var origin := table.rotor_angle if table else 0.0
 	sync(s)
+	polish.tick(game,delta)
 	if table:
 		var face := table.strike_since(origin)
 		if face>=0:
@@ -1324,6 +1330,7 @@ func input(game, event):
 		if dest>=0 and freight_sign(game,dest).has_point(start):
 			sign_down = dest
 			return
+		if polish.press(game,start): return
 		if chart.press(game,start): return
 		if assist.press(game,start): return
 		if following and detail and s.north[selected]==3 and not s.freight.has(selected) and freight_hit(game,selected,false,start):
@@ -1351,6 +1358,9 @@ func input(game, event):
 					selected = dest
 					hint_age = 0
 					frame(game,true,not following)
+			return
+		if polish.down:
+			polish.cancel()
 			return
 		if chart.held>=0:
 			chart.release(game,pointer)
@@ -1673,7 +1683,8 @@ func overlay(h):
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"
-	if recovery==N.Shift.NONE and h.hits.has("auto") and h.hits.auto.has_point(h.mouse):
+	var governor_hover: bool = h.hits.has("auto") and h.hits.auto.has_point(h.mouse)
+	if recovery==N.Shift.NONE and governor_hover:
 		goal = "Governor   •   Automatic shifts at load changes"
 		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
 	if s.north[9]==3 and not detail and hovered<0 and cable<0:
@@ -1683,6 +1694,10 @@ func overlay(h):
 		elif chart.complete(s)==4: help = "24 stars lit   •   Choose a guide at the Bell   •   +0.8× from freight on rewind"
 	if overview and hovered==9 and s.north[9]==3:
 		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
+	var mint_view := polish.active(game)
+	if mint_view: polish.draw(h)
+	if overview and hovered in [2,4,6,8] and s.north[hovered]==3 and cable<0 and live<0:
+		help = "Inspect the coin table   •   %d / %d stations burnished"%[N.finished(s,hovered),N.PLAN[hovered][3]]
 	if not busy and chart.visible(self,s):
 		var chart_tip := chart.overlay(h)
 		goal = chart_tip[0]
@@ -1729,8 +1744,9 @@ func overlay(h):
 		var cancel: bool = live>=0 and s.north_left==0
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
-	var governor_hover: bool = h.hits.has("auto") and h.hits.auto.has_point(h.mouse)
-	if comparing:
+	if mint_view and recovery==N.Shift.NONE and not governor_hover:
+		polish.footer(h)
+	elif comparing:
 		compare_branches(h,s)
 	elif preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
 		draw_link_choice(h,i,aiming)
@@ -1756,7 +1772,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.
