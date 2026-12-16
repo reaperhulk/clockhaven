@@ -1554,14 +1554,17 @@ func carry_starter(p: Vector2):
 	var edge := 0.28*scale
 	var distance := p.distance_to(center)/radius
 	var left := distance*(1.0-1.0/gap)
-	var lift := smoothstep(0,0.67*scale,minf(travel,left))
+	# A low view foreshortens the deck. Where there is room to slide,
+	# keep the wheel above the shaft longer and delay socket alignment.
+	var delay := 2.0*maxf(0,0.75-view_sine)*smoothstep(1.5,3.5,room/radius)
+	var lift := smoothstep(0,0.67*scale,minf(travel,left/(1.0-0.14*delay)))
 	var away := maxf(0,travel-edge)
 	var approach := maxf(0,left-edge)
 	var from := screen_point(origin)+(p-start)*(away/travel)
 	var to := center+(p-center)*(approach/distance)
 	# Delay the pull toward the socket. Compensate for the lift sooner
 	# on short throws, but limit parallax over the raised shaft.
-	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.55))
+	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.55+delay))
 	var follow := minf(1.0,minf(away,approach)/clampf(room/(radius*2.3),1.10,1.36))
 	var ray := camera.project_ray_origin(projected)
 	var direction := camera.project_ray_normal(projected)

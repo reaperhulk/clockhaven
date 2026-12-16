@@ -151,6 +151,8 @@ func check_short_throws(city):
 	var outside := 0
 	var worst := 0.0
 	var tracked := 0
+	var low_error := 0.0
+	var low_samples := 0
 	var bottom := local_range(city.spare).x
 	var movement: Node3D = city.handwheel.get_parent().get_parent()
 	var highest := local_range(movement).y+movement.global_position.y
@@ -177,12 +179,16 @@ func check_short_throws(city):
 						assert(pos.is_finite())
 						# Across every bearing at the opening lens, measure the middle
 						# of a center grab, excluding initial lift and final seating.
-						if zoom==8.1 and tilt==0.86 and offset==0 and k>=40 and k<=60:
+						if zoom==8.1 and offset==0 and k>=40 and k<=60 and tilt in [0.28,0.86]:
 							var delta_px: Vector2 = pointer-game.screen_point(pos)
-							worst = maxf(worst,delta_px.length())
-							if (delta_px/Vector2(1,game.view_sine)).length()>0.46*800/zoom:
-								outside += 1
-							tracked += 1
+							if tilt==0.28:
+								low_error += delta_px.length()
+								low_samples += 1
+							else:
+								worst = maxf(worst,delta_px.length())
+								if (delta_px/Vector2(1,game.view_sine)).length()>0.46*800/zoom:
+									outside += 1
+								tracked += 1
 						peak = maxf(peak,pos.distance_to(last))
 						last = pos
 						var flat := pos.slide(Vector3.UP)
@@ -195,6 +201,9 @@ func check_short_throws(city):
 					assert(last.is_equal_approx(city.START_SOCKET))
 	print("Starter tracking | ",outside,"/",tracked," outside pitch circle | worst ",worst," px")
 	assert(tracked==504 and outside<=145 and worst<76)
+	assert(low_samples==504)
+	print("Starter low angle | mean cursor gap ",low_error/low_samples," px")
+	assert(low_error/low_samples<36)
 	print("Starter travel | ",samples," poses | longest step ",peak," | gap above train ",gap)
 	assert(peak<0.20 and is_finite(gap) and gap>0.02)
 	game.start = Vector2.ZERO
