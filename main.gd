@@ -1590,6 +1590,7 @@ func release_map_pair(p: Vector2):
 
 func abort_drag():
 	north.held = -1
+	north.freight_drag = false
 	north.assist.release()
 	if not region and connected_drag: moved = true
 	panning = false

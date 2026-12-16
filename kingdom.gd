@@ -10,6 +10,8 @@ var levels := [0, 0, 0, 0]
 var rewinds := 0
 var chimes := [0,0,0,0,0,0]
 var banked_tunes := 0
+var banked_freight := 0
+var freight := {}
 var drive := false
 var muted := false
 
@@ -757,11 +759,20 @@ func mill_shaft_gain() -> float:
 func complete(region: int) -> bool:
 	return projects[region-1] == PROJECTS[region-1].size()
 
+func delivered(i: int) -> bool:
+	return freight.has(i) and shafts[4]>=freight[i].arrival
+
+func deliveries() -> int:
+	var total := 0
+	for i in freight:
+		if delivered(i): total += 1
+	return total
+
 func permanent() -> float:
-	return 1.0 + rewinds*0.5 + suns*1.5 + banked_tunes*0.1
+	return 1.0 + rewinds*0.5 + suns*1.5 + banked_tunes*0.1 + banked_freight*0.2
 
 func rewind_gain() -> float:
-	return (2.0 if complete(5) else 0.5)+chimes.count(4)*0.1
+	return (2.0 if complete(5) else 0.5)+chimes.count(4)*0.1+deliveries()*0.2
 
 func region_open(region: int) -> bool:
 	match region:
@@ -1938,6 +1949,8 @@ func rewind() -> void:
 	if levels[3]:
 		rewinds += 1
 		banked_tunes += chimes.count(4)
+		banked_freight += deliveries()
+		freight.clear()
 		chimes.fill(0)
 		if complete(5): suns += 1
 		jobs.clear()
@@ -1969,7 +1982,7 @@ func rewind() -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["payment_shift","chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["freight","banked_freight","payment_shift","chimes","banked_tunes","governor","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2004,6 +2017,8 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	north_weights = 0
 	chimes.fill(0)
 	banked_tunes = 0
+	banked_freight = 0
+	freight.clear()
 	payment_shift = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))

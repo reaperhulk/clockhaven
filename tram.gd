@@ -21,6 +21,7 @@ var length: float
 var angle: float
 var town: int
 var height: float
+var cable_phase: float
 
 func build(c,base,id: int):
 	town = id
@@ -118,13 +119,39 @@ func sample(d: float) -> Vector3:
 	d -= span
 	return Vector3(R*cos(d/R),0,-R*sin(d/R))
 
+const CARGO = {3:"Castings",4:"Coin dies",7:"Firebrick",8:"Bullion"}
+
+func fare() -> int:
+	return 15000 if town<7 else 25000
+
+func distance_at(j: int) -> float:
+	return fposmod((cable_phase-angle)*R+length*j/loads.size(),length)
+
+# Reserve the next cart to round the near pulley. Opposite branches
+# approach from opposite sides. The far bend is exactly half a loop away.
+func dispatch(s) -> bool:
+	if s.north[town]!=3 or s.freight.has(town) or s.brass<fare(): return false
+	var travel := length
+	var cart := -1
+	var direction := N.direction_at(town)
+	for j in loads.size():
+		var gap := fposmod(direction*(length-PI*R*.5-distance_at(j)),length)
+		if gap<travel:
+			travel = gap
+			cart = j
+	var departure: float = s.shafts[4]+travel/R
+	s.freight[town] = {"cart":cart,"departure":departure,"arrival":departure+length/(2*R)}
+	s.brass -= fare()
+	return true
+
 func sync(phase: float, engaged: bool):
 	root.visible = engaged
 	if not root.visible: return
+	cable_phase = phase
 	driver.rotation.y = fmod(phase-angle,TAU)
 	follower.rotation.y = driver.rotation.y
 	for j in loads.size():
-		var d := fposmod((phase-angle)*R+length*j/loads.size(),length)
+		var d := distance_at(j)
 		loads[j].position = sample(d)
 		var path: Vector3 = sample(fposmod(d+0.001,length))-loads[j].position
 		loads[j].rotation.y = atan2(path.x,path.z)

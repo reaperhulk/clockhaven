@@ -3181,6 +3181,7 @@ func _draw():
 		var reward := "No reset is needed to open Northreach."
 		if s.complete(5):
 			reward = "Sun earned   •   Lift travel   %d%%  →  %d%%" % [roundi(s.work_factor()*100),roundi(s.work_factor(1)*100)]
+		if s.freight.size()>s.deliveries(): reward = "Rewinding now cancels %d unfinished shipments."%(s.freight.size()-s.deliveries())
 		label(370,384,reward,15,GOLD,false,540)
 		label(370,418,"Permanent production   ×%s  →  ×%s" % [amount(s.permanent()),amount(s.permanent()+s.rewind_gain())],19,MINT,false,540)
 		panel(415,448,210,54,PANEL,EDGE,12,"no")

@@ -144,13 +144,17 @@ static func pickup_height(s, i: int, stage: int) -> float:
 	if travel<=0: return PARK
 	return BITE*(1.0-smoothstep(0,PITCH,travel))
 
-static func seat(s, i: int) -> float:
-	var stage: int = s.north[i]
+static func direction_at(i: int) -> float:
 	var direction := -1.0
 	var parent: int = PARENT[i]
 	while parent>=0:
 		direction = -direction
 		parent = PARENT[parent]
+	return direction
+
+static func seat(s, i: int) -> float:
+	var stage: int = s.north[i]
+	var direction := direction_at(i)
 	# Wait for the next matching tooth. A bare sleeve or beacon has
 	# no toothed input and can clamp at the current shaft angle.
 	var shaft: float = s.shafts[4]
