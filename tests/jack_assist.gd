@@ -45,7 +45,7 @@ func run():
 		motor.advance(1.0/30)
 		var angle := clampf((i-15)*0.15,0,7.65)
 		pointer = game.screen_point(game.socket_face(2)+Vector3.BACK.rotated(Vector3.UP,-angle)*0.74)
-		if i>66: pointer = pointer.lerp(Vector2(990,590),smoothstep(66,86,i))
+		if i>66: pointer = pointer.lerp(game.nut_point(game.sky_grip().y+game.NUT_ARC),smoothstep(66,97,i))
 		if i==15:
 			initial = s.progress(2)*16
 			assert(game.hud.target(pointer)=="roof")
@@ -91,5 +91,64 @@ func run():
 	if output:
 		print("Peak degrees and pixels ",peak," rpm ",speed," rpm/s ",acceleration)
 		assert(peak.x<1.5 and peak.y<1.5 and peak.z<0.8 and speed<0.5 and acceleration<1.5)
-	print("PASS: Skyport assist | 100 frames, 16:24 pair, 50% stop and unchanged brass")
+	await nut_finish(rest)
+	print("PASS: Skyport assist | 16:24 pair, 50% and 75% stops and unchanged brass")
 	quit()
+
+func nut_finish(rest: float):
+	var s = game.state
+	var city = game.island
+	assert(s.can_push_nut(2) and s.push_roof(2,99)==0)
+	var motor = s.simulation_copy()
+	var ratio: float = s.follower_ratio(2)
+	var origin: Vector2 = game.nut_center()
+	var axes: Vector2 = Vector2(1,game.view_sine)*game.nut_radius()
+	var start: float = game.sky_grip().y+game.NUT_ARC
+	pointer = origin+Vector2.from_angle(start)*axes
+	await photo("nut-ready")
+	assert(game.hud.target(pointer)=="roof")
+	button(pointer,true)
+	assert(game.pushing_nut)
+	down = true
+	var before: float = s.progress(2)
+	move(origin+Vector2.from_angle(start+.1)*axes)
+	move(pointer)
+	assert(s.progress(2)==before)
+	var work: float = before*16
+	var index := 100
+	for tick in 60:
+		game._process(1./60)
+		motor.advance(1./60)
+		pointer = game.nut_center()+Vector2.from_angle(start-.05*(tick+1))*axes
+		move(pointer)
+		work = minf(work+.05/ratio,16*s.NUT_STOP)
+		assert(absf(s.progress(2)*16-work)<.0001)
+		assert(absf(angle_difference(city.jack_nut.global_rotation.y,rest+work*ratio))<.00002)
+		assert(absf(angle_difference(city.jack_driver.global_rotation.y,-work))<.00002)
+		assert(motor.brass==s.brass and motor.output_angle==s.output_angle)
+		if tick%2==1 and output:
+			game.hud.get_node("Pointer").queue_redraw()
+			await RenderingServer.frame_post_draw
+			var image := root.get_texture().get_image()
+			assert(image.save_jpg(output.path_join("%03d.jpg"%index),.98)==OK)
+			index += 1
+			var err := tooth_error(image,city.jack_nut,24,-rest-work*ratio)
+			assert(absf(err)<1.5,str(err))
+		if tick==13: await photo("nut-turn")
+		if not s.can_push_nut(2): break
+	assert(is_equal_approx(s.progress(2),s.NUT_STOP))
+	assert(s.push_roof(2,99,true)==0 and s.progress(2)>motor.progress(2))
+	button(pointer,false)
+	down = false
+	var release := pointer
+	for j in 18:
+		game._process(1./30)
+		pointer = release+Vector2(100,60)*smoothstep(0,15,j)
+		if output:
+			game.hud.get_node("Pointer").queue_redraw()
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%index),.98)==OK)
+			index += 1
+	await photo("nut-done")
+	assert(not game.pushing_nut)
+	print("Skyport nut | ",before," to 75%, vs ",motor.progress(2)," unattended")

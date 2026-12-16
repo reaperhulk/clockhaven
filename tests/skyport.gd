@@ -245,7 +245,7 @@ func setup_jack(level: int):
 	game._process(0)
 	assert(game.band_ready() and game.band_site()==2)
 
-func check_nut_views(level: int):
+func check_nut_views(level: int, powered := false):
 	var city = game.island
 	var s = game.state
 	var hidden := 0
@@ -258,12 +258,14 @@ func check_nut_views(level: int):
 		game.zoom = 7.5
 		game.focus = Vector3(3.03,4.06,-3.54)
 		game.update_camera()
-		var stop: float = game.follower_stop_angle()
+		var stop: float = game.sky_grip().y-game.NUT_ARC if powered else game.follower_stop_angle()
+		var span: float = game.NUT_ARC*2 if powered else s.follower_remaining()
 		var nut: Vector3 = city.jack_nut.global_position
 		for i in 13:
-			var a: float = stop+i*s.follower_remaining()/12
-			var p := nut_arc(a)
-			assert(game.on_band(p))
+			var a: float = stop+i*span/12
+			var p: Vector2 = game.nut_point(a) if powered else nut_arc(a)
+			if powered: assert(game.roof_at(p)==2)
+			else: assert(game.on_band(p))
 			var ray: Vector3 = game.camera.project_ray_origin(p)
 			var point := Plane(Vector3.UP,nut.y+0.69*0.21*1.13).intersects_ray(ray,-game.camera.basis.z) as Vector3
 			min_dist = minf(min_dist,(point-city.jack_driver.global_position).slide(Vector3.UP).length())
@@ -291,8 +293,8 @@ func lift_nut(level: int):
 			assert(game.screen_point(game.hidden_nut.global_position).distance_to(game.screen_point(city.jack_nut.global_position))<0.01)
 			await photo("jack-tilt-"+str(tilt))
 			assert(game.hud.target(nut_arc(game.follower_stop_angle()+s.follower_remaining()))=="band")
-	game.pitch = [0,0,0.70,1.05,0.77][level]
-	game.yaw = [0,0,-0.42,1.04,0.36][level]
+	game.pitch = [0,0.7,0.70,1.05,0.77][level]
+	game.yaw = [0,-.42,-0.42,1.04,0.36][level]
 	game.zoom = 7.5
 	game.focus = Vector3(3.03,4.06,-3.54)
 	game.update_camera()
@@ -341,6 +343,9 @@ func lift_nut(level: int):
 	assert(absf(s.roof_share(2)*16-hand)<0.00001)
 	check_lift(level-1+s.progress(2))
 	button(p,false)
+	assert(s.push_roof(2,100)>0 and s.can_push_nut(2))
+	game._process(.02)
+	check_nut_views(level,true)
 	game._process(30)
 	assert(s.levels[2]==level+1)
 
@@ -421,6 +426,6 @@ func run():
 			s.jobs[2].left = s.jobs[2].angle*(1-j/100.0)
 			game.island.drive_jack(s)
 			check_lift(level-1+j/100.0)
-	for level in [2,3,4]: await lift_nut(level)
+	for level in [1,2,3,4]: await lift_nut(level)
 	print("PASS: four Skyport lifts, 16:24 engagement, continuous mast height and hold")
 	quit()

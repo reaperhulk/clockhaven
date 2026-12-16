@@ -77,6 +77,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var last := placed
 		var rested := 0.0
 		var hand := 0.0
+		var nut_due := INF
 		var carriage_due := INF
 		var pull := 0.0
 		var roof := 0.0
@@ -98,6 +99,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				assert(overlap and branch and s.jobs.has(6) and s.jobs.has(7))
 				timing.concurrent += DT
 			if s.can_push_carriage(id) and is_inf(carriage_due): carriage_due = now+1
+			var nut := s.can_push_nut(id)
+			if nut and is_inf(nut_due): nut_due = now+1
 			var bearing := s.bearing_ready(id)
 			var shutter := s.shutter_ready(id)
 			var follower := s.follower_ready()
@@ -245,7 +248,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					hand += s.seat(id,DT*2)
 					active = true
 					continuing = true
-				elif policy!="No roof" and ((s.can_push_roof(id) and now>=funded+1) or (s.can_push_carriage(id) and now>=carriage_due)):
+				elif policy!="No roof" and ((s.can_push_roof(id) and now>=funded+1) or (s.can_push_carriage(id) and now>=carriage_due) or (nut and now>=nut_due)):
 					pushing = true
 					active = true
 					continuing = true
@@ -276,14 +279,15 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			var gate := s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()
 			if pushing:
 				# Follow the projected 60 Hz grip. Only the lead over motor
-				# travel advances the roof, up to its half-height stop.
+				# travel advances the lift. A 3 rad/s nut stroke is
+				# equivalent to a 4.5 rad/s copper stroke at the jack.
 				for sample in 15:
 					var target: float = s.jobs[id].angle-s.jobs[id].left+4.5/60.0
 					s.advance(1.0/60)
-					var lead := s.push_roof(id,target)
+					var lead := s.push_roof(id,target,nut)
 					roof += lead
 					hand += lead
-				continuing = s.can_assist(id)
+				continuing = s.can_assist(id,nut)
 				last = now+DT
 			else:
 				s.advance(DT)

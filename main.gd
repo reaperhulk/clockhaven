@@ -292,6 +292,7 @@ var band_target := 0.0
 var cap_grip := false
 var shutter_grip := false
 var pushing_roof := false
+var pushing_nut := false
 var roof_target := 0.0
 var roof_budget := 0.0
 var roof_idle := 0.0
@@ -1156,7 +1157,16 @@ func sky_grip() -> Vector2:
 	var delta := wrapf(yaw-atan2(away.x,away.z),-PI,PI)
 	var front := smoothstep(1.2,2.9,absf(delta))
 	var side := delta-clampf(delta,-1.58,1.58)
-	return Vector2(1.12+0.77*front,PI/2+side*(1-front))
+	var grip := Vector2(1.12+0.77*front,PI/2+side*(1-front))
+	# Before the first extension the cabin sits low over the nut.
+	# Tuck the handle in and sweep left as the bow crosses the arc.
+	if state.levels[2]==1:
+		var low := 1.-smoothstep(.48,.66,pitch)
+		var bow := low*smoothstep(1.3,1.8,delta)*(1.-smoothstep(2.35,2.65,delta))
+		grip.x -= .29*bow
+		grip.y += .41*bow*smoothstep(1.8,2.28,delta)
+		grip.y -= .17*low*smoothstep(2.4,2.65,delta)*(1.-smoothstep(2.65,2.95,delta))
+	return grip
 
 # Center the entire stroke once. As the player turns the gear only
 # the starting handle moves, keeping it under the pointer.
@@ -1266,7 +1276,33 @@ func carriage_arc(id: int) -> Vector2:
 	stop -= roundf((stop-PI/2+span/2)/pitch_angle)*pitch_angle
 	return Vector2(stop+left,stop)
 
+func nut_center() -> Vector2:
+	return screen_point(island.jack_nut.global_position+Vector3.UP*follower_radius(2)*.21*1.13)
+
+# Use the same exposed face as the pre-payment gold stroke. The
+# handle can extend past the teeth to clear the cabin and copper wheel.
+const NUT_ARC := .78
+
+func nut_radius() -> float:
+	return sky_grip().x*800/zoom
+
+func nut_point(angle: float, rim := false) -> Vector2:
+	var r := follower_radius(2)*800/zoom if rim else nut_radius()
+	return nut_center()+Vector2.from_angle(angle)*Vector2(1,view_sine)*r
+
+func on_nut(p: Vector2) -> bool:
+	if nut_radius()<28: return false
+	var v := (p-nut_center())/Vector2(1,view_sine)
+	var middle := sky_grip().y
+	var gap := angle_difference(middle,v.angle())
+	var nearest := middle+clampf(gap,-NUT_ARC,NUT_ARC)
+	if p.distance_to(nut_point(nearest))<=14: return true
+	if absf(gap)<=NUT_ARC+.12 and absf(v.length()*zoom/800-follower_radius(2))<=.19: return true
+	var a := middle+NUT_ARC
+	return Geometry2D.get_closest_point_to_segment(p,nut_point(a,true),nut_point(a)).distance_to(p)<8
+
 func socket_vector(p: Vector2, id: int) -> Vector2:
+	if pushing_nut and id==2: return (p-nut_center())/Vector2(1,view_sine)
 	if pushing_roof and state.can_push_carriage(id):
 		return (p-carriage_center(id))/Vector2(1,view_sine)
 	var center := band_center() if turning_band else screen_point(socket_face(id))
@@ -1310,6 +1346,9 @@ func roof_at(p: Vector2) -> int:
 			if radius>=32 and v.length()>radius*0.6 and ((v.normalized()*radius-v)*Vector2(1,view_sine)).length()<=15:
 				return id
 			continue
+		if state.can_push_nut(id):
+			if on_nut(p): return id
+			continue
 		if not state.can_push_roof(id): continue
 		var gap := socket_vector(p,id).length()
 		if gap<best and guide_hit(p,id):
@@ -1320,6 +1359,7 @@ func roof_at(p: Vector2) -> int:
 func grip_roof(id: int, p: Vector2):
 	seating = id
 	pushing_roof = true
+	pushing_nut = state.can_push_nut(id)
 	roof_motion = 0
 	roof_interval = 0
 	roof_rate = 0
@@ -1372,7 +1412,7 @@ func sample_roof_input(delta: float):
 	roof_budget = minf(window*ROOF_HAND_SPEED,roof_budget+delta*ROOF_HAND_SPEED)
 
 func seat_motion(p: Vector2):
-	if pushing_roof and not state.can_assist(seating): return
+	if pushing_roof and not state.can_assist(seating,pushing_nut): return
 	var v := socket_vector(p,seating)
 	# Measure both ends relative to the roof at their own sample time.
 	# A pause lets the shaft move under the hand, so rebase the grip.
@@ -1384,7 +1424,7 @@ func seat_motion(p: Vector2):
 		roof_pointer = p
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
-	if (turning_band and state.has_follower(seating)) or (pushing_roof and state.can_push_carriage(seating)): travel = -travel
+	if pushing_nut or (turning_band and state.has_follower(seating)) or (pushing_roof and state.can_push_carriage(seating)): travel = -travel
 	if absf(travel)>PI/2+0.0001: return
 	travel -= ratchet_slack
 	ratchet_slack = maxf(0,-travel)
@@ -1418,12 +1458,14 @@ func seat_motion(p: Vector2):
 			if not state.bell_ring_ready(): play_sound(LATCH)
 		return
 	if pushing_roof:
+		# Express both travel and the speed cap at the copper arbor.
+		if pushing_nut: travel /= state.follower_ratio(2)
 		roof_pushed = true
 		var step := minf(travel,roof_budget)
 		roof_budget -= step
 		roof_motion += step
 		roof_target += step
-		var advance: float = state.push_roof(seating,roof_target)
+		var advance: float = state.push_roof(seating,roof_target,pushing_nut)
 		if advance>0:
 			roof_help_time = 0.12
 			hud.timer = 0
@@ -1432,7 +1474,7 @@ func seat_motion(p: Vector2):
 				island.drive_carriage(state,seating)
 			else:
 				island.drive_roofs(state)
-			if not state.can_assist(seating): play_sound(LATCH)
+			if not state.can_assist(seating,pushing_nut): play_sound(LATCH)
 		return
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
@@ -1704,6 +1746,7 @@ func abort_drag():
 	seating = -1
 	turning_band = false
 	pushing_roof = false
+	pushing_nut = false
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	gate_start = -1
@@ -2889,7 +2932,7 @@ func _process(delta):
 	if approaching and state.order==region and state.brass>=unlock and state.tool_ready(region):
 		play_sound(LATCH,-5)
 		hud.notify(hud.tool_name(state,region)+" ready",region)
-	if pushing_roof and not state.can_assist(seating): abort_drag()
+	if pushing_roof and not state.can_assist(seating,pushing_nut): abort_drag()
 	# A wind or main shift can restart the shaft during a preview.
 	if connected_drag and not region and not map_ready(connected_drag): abort_drag()
 	if press_running and not state.muted and not region and zoom<12:

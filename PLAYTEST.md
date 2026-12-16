@@ -53,7 +53,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Watch the first airship.** Can you see the cabin settle and the balloon fill before the camera follows the bridge?
 
-**Turn the mast nut.** Plan Skyport level three early. Turn copper to its stop, then wait for half the price. Can you tell which gear the mint line leads to? Orbit overhead and back. Does the grip remain easy to follow? Turn it slowly and watch how far the gondola rises before payment.
+**Turn the mast nut.** Plan Skyport level two early. Turn copper to its stop, then wait for half the price. Can you tell which gear the mint line leads to? Orbit overhead and back. Does the grip remain easy to follow? Turn it slowly and watch how far the gondola rises before payment. Once the motor takes over, follow the copper arrow to 50%. Can you pick up the gold nut again without opening the Book? Watch the two wheels as you pull. Does the switch at 75% feel clear?
 
 **Lift the airship.** Start a Skyport upgrade. After payment, catch the copper wheel and try a slow turn, then a faster one. Can you tell when you’re helping? Do the two speed readings match what you see? Release halfway through your turn and watch the gondola for a jump.
 
@@ -91,7 +91,7 @@ Choose one area for a separate run. The timed run above is enough for general fe
 
 **Choose between time and brass.** With Brassworks at level two, plan the Windmill in Reduction before you have the full price. Once the motor takes over, compare the time saved on the sails with the Skyport estimate. Would you still shift if the Skyport starts later? Is it clear what each time measures?
 
-**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Can you predict when the center gear becomes usable and when the motor takes over? At 1,350 brass, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
+**Light Lantern Row.** Plan the first Starwatch lift and turn the rim while you wait for brass. Can you predict when the center gear becomes usable and when the motor takes over? At 1,250 brass, can you find the next working gear without opening the Book? Try reversing halfway through a stroke. Is it clear when the teeth pick up again and when the motor resumes?
 
 **Build while saving.** Plan the Observatory and fit its rim. Without opening the Book, can you tell when and where to help next? Try the same on the Orrery. Hold the tool still as the project reaches full price. Does the mark stay under your pointer until you let go?
 

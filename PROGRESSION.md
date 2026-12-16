@@ -66,7 +66,11 @@ Across the nine hand-only Trade simulations, mean longest pauses dropped from 7 
 
 ## Lifting the Skyport by hand
 
-For Skyport levels three through five, the same half-price cue transfers control to the 24-tooth lifting nut. The copper handwheel turns 1½ radians clockwise for each counterclockwise radian on gold. A full second stroke extends the screw by 0.064 world units, taking the upgrade from 16% to 32%. Payment starts the wall lift from the current height. It also hands control back to copper.
+For Skyport levels two through five, half funding (44% on level five) opens the 24-tooth lifting nut. The copper handwheel turns 1½ radians clockwise for each counterclockwise radian on gold. A full second stroke extends the screw by 0.064 world units, taking the upgrade from 16% to 32%. Payment starts the wall lift from the current height. It also hands control back to copper.
+
+At 50% the copper grip releases. A new counterclockwise stroke on the gold nut can carry the jack to 75%. The hand speed limit applies at the copper input, so each radian of gold travel uses 1½ radians of the same allowance. Only movement ahead of the motor helps.
+
+In 0.13.249 the longest pause on Skyport level two fell from 8.25 to 5.75 seconds on the direct route with a two-second placement delay and shifts during lifts. Faster arrival left less time to save for Lantern Row. Bringing the center grip forward to 1,250 brass and the full lift to 2,000 kept the longest Lantern Row pause at or below 9.5 seconds in all 54 hand-assisted routes.
 
 With a one-second response delay and a two-radian-per-second turn, the average longest pause fell from 8.28 to 7.58 seconds at level three (27 hand-only runs), 11.39 to 8.94 at level four (18 runs) and 20.44 to 13.78 at level five (9 runs). The mean time to the Eternal Sun across the 27 runs changed from 802.47 to 801.97 seconds.
 

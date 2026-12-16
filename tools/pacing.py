@@ -21,7 +21,7 @@ tracked = quay + (
 )
 early_tools = set(tracked) | {
     "Gearmill 2", "Brassworks 1", "Brassworks 3", "Brassworks 4", "Brassworks 5",
-    "Skyport 1", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
+    "Skyport 1", "Skyport 2", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
 }
 runs = {}
 with (folder / "pacing.csv").open() as stream:
@@ -110,6 +110,16 @@ for name, cap in (("Brassworks 5", 11), ("Skyport 5", 9)):
     assert len(final_pairs) == 9
     assert all(row[13] >= 0 and max(row[6], row[17]) <= cap for row in final_pairs), name
 
+# Each upgrade needs two distinct paid strokes separated by a new grip.
+for level, limit in enumerate((6.5, 8, 10, 9), start=2):
+    name = f"Skyport {level}"
+    samples = [row for key, stages in runs.items() if "|Hand only|" in key
+               for row in stages if row[0] == name]
+    assert len(samples) == (54, 54, 18, 9)[level-2]
+    for row in samples:
+        paid = [(a, b) for a, b, kind in row[15] if kind == "hand" and a >= row[2]]
+        assert len(paid) == 2 and paid[1][0] - paid[0][1] >= 1, (name, paid)
+        assert max(row[6], row[17]) <= limit, (name, row[6], row[17])
 check_gaps("Gearmill 2", 6)
 check_gaps("Great Bell 1", 9)
 for job in tracked:
@@ -284,7 +294,7 @@ tools = {
     **dict.fromkeys(quay, "Quay rail"),
     **dict.fromkeys(("Brassworks 1", "Skyport 1"), "Bearing ring"),
     **{f"Brassworks {i}": "Gold wheel" for i in range(2, 6)},
-    **{f"Skyport {i}": "Lifting nut" for i in range(3, 6)},
+    **{f"Skyport {i}": "Lifting nut" for i in range(2, 6)},
     "Great Bell 1": "Bell ring", "Power coupling": "Paddles", "Tidal wheel": "Axle",
     "Terraces": "Center gear", "Roof spires": "Blue crown", "Lantern row": "Center gear",
     "Floodgates": "Gate handle", "Lift towers": "Lift crank", "Viaduct": "Winch",
