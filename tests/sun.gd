@@ -246,7 +246,8 @@ func turn_cage(cage: Node3D):
 	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)*0.5)
 	assert(Rect2(0,105,1280,599).has_point(pick))
 	assert(game.on_dial_handle(pick))
-	var mark: Vector3 = Vector3.BACK*game.Outer.SOLAR_INDEX
+	var spoke: int = game.orbit_grip.spoke(game)
+	var mark: Vector3 = Vector3.BACK.rotated(Vector3.UP,spoke*TAU/12)*game.Outer.spoke_radius(spoke)
 	assert(game.screen_point(cage.to_global(mark)).distance_to(pick)<0.01)
 	if pointer:
 		pointer.show_at(pick,false)
@@ -390,7 +391,96 @@ func check_resume():
 	s.north[9] = 3
 	assert(s.North.resume_site(s)==-1 and s.next_goal().contains("Polar sky"))
 
+# Hold the loaded drum exactly at the first cage pickup. Exclude the
+# spoke itself from the ray test. Replay each drag from the same pose.
+func cage_inputs():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,3]
+	s.couplings = [1,1,1,1,0]
+	s.brass = 86500
+	game.island.populate(s)
+	game.fly_to(5)
+	settle()
+	var d = game.island.districts
+	var dock = d.docks[5]
+	var line = d.lines[5]
+	drag(line.origin,line.ports[0])
+	s.jobs[8].left = 9.5
+	s.shafts[4] = 28.5
+	s.change_cam(8)
+	game._process(0)
+	var cage = game.find_child("SolarCage",true,false)
+	var faces := PackedVector3Array()
+	for mesh in dock.find_children("*","MeshInstance3D",true,false):
+		if cage.is_ancestor_of(mesh): continue
+		if not mesh.is_visible_in_tree() or mesh.mesh is QuadMesh: continue
+		faces.append_array(mesh.global_transform*mesh.mesh.get_faces())
+	var hull := TriangleMesh.new()
+	assert(hull.create_from_faces(faces))
+	var hidden := 0
+	var count := 0
+	var fork: float = s.turns[4][0]
+	for j in 12:
+		game.yaw = TAU*j/12
+		for pitch in [0.28,0.6,1.0,1.35]:
+			game.pitch = pitch
+			game.update_camera()
+			var dir: Vector3 = game.camera.basis.z
+			var key: int = game.orbit_grip.spoke(game)
+			var spoke: Vector3 = Vector3.BACK.rotated(Vector3.UP,key*TAU/12)*game.Outer.spoke_radius(key)
+			var world: Vector3 = cage.to_global(spoke)
+			assert(not hull.intersect_ray(world,dir))
+			if hull.intersect_ray(cage.to_global(Vector3.BACK*game.Outer.SOLAR_INDEX),dir): hidden+=1
+			var start: Vector2 = game.dial_mark()
+			assert(start.distance_to(game.screen_point(world))<0.01)
+			for hz in [30,60,120]:
+				var frames := ceili(2.85*hz)
+				for k in 5:
+					var off := Vector2.ZERO if not k else 8*Vector2.from_angle(k*PI/2)
+					var p := (start+off).round()
+					game.refill_rim(1.0/hz)
+					button(p,true)
+					assert(game.cage_grip and s.couplings[4]==0)
+					for i in range(1,frames+1):
+						var t := float(i)/frames
+						var point: Vector3 = cage.to_global(spoke.rotated(Vector3.UP,-2.85*t))
+						p = (game.screen_point(point)+off*(1-t)).round()
+						game.refill_rim(1.0/hz)
+						game.drag_rim(p)
+						if not game.turning_dial: break
+					button(p,false)
+					assert(is_equal_approx(s.progress(8),s.CAGE_STOP) and s.couplings[4]==1)
+					assert(is_equal_approx(s.shafts[4],34.2))
+					count += 1
+					s.jobs[8].left = 9.5
+					s.shafts[4] = 28.5
+					s.turns[4][0] = fork
+	assert(hidden>0 and count==720)
+	# A flick to the target may spend only one frame. Holding still
+	# after the slip must not wind the rest of the mechanism.
+	game.refill_rim(1.0/60)
+	button(game.dial_mark(),true)
+	var end: Vector2 = game.dial_mark(2.85)
+	move(end)
+	var held: float = s.shafts[4]
+	assert(held>28.5 and held<=28.5+8.0/60+0.00001)
+	for i in 15:
+		game.refill_rim(1.0/60)
+		move(end)
+		assert(s.shafts[4]==held)
+	button(end,false)
+	assert(s.couplings[4]==1)
+	print("Cage | ",count," pixel strokes | 48 clear starts | fixed spoke hidden in ",hidden)
+	game.free()
+
 func run():
+	cage_inputs()
 	if film: DirAccess.make_dir_recursive_absolute(film)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true

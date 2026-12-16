@@ -1,5 +1,5 @@
 extends RefCounted
-## A ring or roof key rotates around a rising center. Trace the projected
+## A ring, roof key or cage turns about its axis. Trace the projected
 ## curve by radians left to the stop, so the goal stays fixed as it turns.
 const State = preload("res://kingdom.gd")
 const Outer = preload("res://outer.gd")
@@ -16,6 +16,7 @@ var least := 0.0
 var straight_pull := false
 var pose := Transform3D.IDENTITY
 var size := 0.0
+const CAGE := -1
 var source := 0
 
 # Unlike the expanding ring, the dome only rises. Preserve the
@@ -31,6 +32,53 @@ func prepare_dome(game):
 	z = game.screen_point(anchor+dock.global_basis.z*game.Districts.DOME_GRIP.z)-base
 	finish = game.dome_key()-(s.shafts[1]+s.dial_remaining(2))*State.DOME_RATIO
 	radians = s.jobs[5].angle*State.DOME_RATIO
+
+var cage_axis := Vector3.ZERO
+var cage_end := INF
+var cage_span := 0.0
+var cage_key := 0
+
+# Intersect the sight line with each band's enclosing sphere. A point
+# near the plane of the band can be masked by its rim or a passing stud.
+# Score once per camera direction, using the same starting phase even
+# as the motor advances. Never switch spokes in the middle of a pull.
+func spoke(game) -> int:
+	if game.cage_grip: return cage_key
+	var s = game.state
+	var dir: Vector3 = game.camera.basis.z
+	var end: float = (s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)
+	var span: float = (s.CAGE_STOP-s.CAGE_SEATED)*s.jobs[8].angle*s.dial_ratio(5)
+	if dir==cage_axis and absf(end-cage_end)<0.000001 and span==cage_span: return cage_key
+	cage_axis = dir
+	cage_end = end
+	cage_span = span
+	var best := -INF
+	for k in 12:
+		var angle := k*TAU/12-end+span
+		var p := Vector3.BACK.rotated(Vector3.UP,angle)*Outer.spoke_radius(k)
+		var depth := p.dot(dir)
+		if depth < -0.12: continue
+		var gap := 0.27
+		for i in 3:
+			var r := Outer.band_radius(i)+0.055
+			var at := p+dir*(sqrt(depth*depth+r*r-p.length_squared())-depth)
+			gap = minf(gap,absf(at.dot(Basis.from_euler(Outer.band_angles(i)).y)))
+		var score := gap+0.14*cos(angle-game.yaw-span*0.5)
+		if score>best:
+			best = score
+			cage_key = k
+	return cage_key
+
+# A fixed equator projects to an ellipse. Keep the target in screen
+# coordinates as the spindle rotates, including on an off-center press.
+func prepare_cage(game):
+	source = CAGE
+	base = game.dial_center()
+	var radius: float = game.dial_radius()
+	x = Vector2.RIGHT*radius
+	z = Vector2.DOWN*radius*game.view_sine
+	var s = game.state
+	finish = cage_key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
 
 func prepare(game):
 	var s = game.state
@@ -76,6 +124,7 @@ func prepare(game):
 	key = chosen
 
 func point(left: float) -> Vector2:
+	if source==CAGE: return base+x*sin(finish+left)+z*cos(finish+left)
 	if not source:
 		var height := State.dome_rise(State.DOME_STOP-left/radians)
 		return base+rise*height+x*sin(finish+left)+z*cos(finish+left)

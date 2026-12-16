@@ -301,6 +301,7 @@ var rim_takeover := false
 var rim_budget := 0.0
 var rim_spent := false
 var turning_dial := false
+var cage_grip := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
@@ -476,7 +477,7 @@ func dial_center(travel := 0.0) -> Vector2:
 func dial_arm(travel := 0.0) -> float:
 	if state.finial_drive(region): return Districts.KEY_ARM
 	if state.socket_drive(region): return socket_index().z
-	if state.solar_cage(region): return Outer.SOLAR_INDEX
+	if state.solar_cage(region): return Outer.spoke_radius(orbit_grip.spoke(self))
 	if viaduct(): return Outer.VIADUCT_ARM
 	if region==3: return Outer.CRANK_ARM
 	if region==1: return Districts.WINDLASS_ARM
@@ -494,7 +495,8 @@ func dial_mark(travel := 0.0, row := 0) -> Vector2:
 		return orbit_grip.point(state.dial_remaining(5)*state.RING_RATIO-travel)
 	var angle: float = -state.shafts[region-1]*state.dial_ratio(region)-travel
 	if state.dome_drive(region) or (region==2 and state.projects[1]==2): angle += dome_key()
-	if region==5: angle += spire_hour()*TAU/12
+	if state.solar_cage(region): angle += orbit_grip.spoke(self)*TAU/12
+	elif region==5: angle += spire_hour()*TAU/12
 	if region==1 and not state.socket_drive(region): angle+=windlass_key()*TAU/Districts.WINDLASS_KEYS
 	if state.quay_drive(region): angle+=(quay_key()+quay_offset())*TAU/Outer.Dock.QUAY_KEYS
 	elif region==4: angle+=tow_mast()*TAU/3
@@ -859,14 +861,14 @@ func drag_rim(p: Vector2):
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
-	if turning_dial and (state.ring_drive(region) or state.dome_drive(region)):
+	if turning_dial and (cage_grip or state.ring_drive(region) or state.dome_drive(region)):
 		var step := orbit_grip.pull(p)
 		if step>0:
-			if state.dome_drive(region):
+			if cage_grip or state.dome_drive(region):
 				# Integer pointer samples can straddle a frame budget.
 				# Recover at most one small rounding error on a new
 				# forward sample, still within the same shaft-speed cap.
-				var left: float = state.dial_remaining(2)*state.DOME_RATIO
+				var left: float = state.dial_remaining(region)*state.dial_ratio(region)
 				step = minf(step+0.015,left-orbit_grip.least)
 			advance_rim(p,step)
 		return
@@ -1495,6 +1497,7 @@ func abort_drag():
 	gate_start = -1
 	axle_side = 0
 	turning_dial = false
+	cage_grip = false
 	turning_pinion = false
 	crank_row = 0
 	ratchet_slack = 0.0
@@ -2432,7 +2435,7 @@ func update_sky(delta: float):
 		backdrop.set_twilight(night)
 
 func refill_rim(delta: float):
-	if turning_dial and state.dome_drive(region):
+	if turning_dial and (cage_grip or state.dome_drive(region)):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
@@ -3027,7 +3030,11 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
-							if dial and state.dome_drive(region):
+							if handle and state.solar_cage(region):
+								cage_grip = true
+								orbit_grip.prepare_cage(self)
+								orbit_grip.press(start,state.dial_remaining(5)*state.dial_ratio(5))
+							elif dial and state.dome_drive(region):
 								orbit_grip.prepare_dome(self)
 								orbit_grip.press(start,state.dial_remaining(2)*state.DOME_RATIO)
 							elif dial and state.ring_drive(region):

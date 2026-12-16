@@ -487,6 +487,16 @@ func compass(c) -> ArrayMesh:
 const SOLAR_RADIUS := 0.949
 const SOLAR_CENTER := 4.01
 const SOLAR_INDEX := 1.18
+
+static func spoke_radius(i: int) -> float:
+	return SOLAR_INDEX if i%3==0 else 1.07
+
+static func band_angles(i: int) -> Vector3:
+	return Vector3([0.7,1.09,1.38][i],0,-0.65+i*0.73)
+
+static func band_radius(i: int) -> float:
+	return RING_RADIUS-0.31*(2-i)
+
 var plasma: ShaderMaterial
 var ignition := -1.0
 
@@ -842,11 +852,10 @@ func meridian(map,dock):
 	stem.attach(spindle,c.metal)
 	for i in 3:
 		var axis = c.group(cradle,Vector3.ZERO)
-		axis.rotation.x = [0.7,1.09,1.38][i]
-		axis.rotation.z = -0.65+i*0.73
+		axis.rotation = band_angles(i)
 		if i==2: map.celestial_axis = axis
 		var divisions: int = [60,48,State.RING_MARKS][i]
-		var radius := RING_RADIUS-0.31*(2-i)
+		var radius := band_radius(i)
 		var ratio := track_drive(map,rising,axis,i,radius+0.11,divisions)
 		var band = map.spin(axis,Vector3.ZERO,UP,ratio)
 		var studs := OUTER_STUDS if i==2 else 4
@@ -882,7 +891,7 @@ func meridian(map,dock):
 		corona.ring(0.9,0.988,side*0.07,0.024,c.BRASS)
 		corona.ring(0.19,0.31,side*0.908,0.056,c.COPPER,32)
 	for i in 12:
-		corona.bar(i*PI/6,0.984,SOLAR_INDEX+0.05 if i%3==0 else 1.12,0.085,0,0.09,Color(ICE) if i==0 else c.EDGE)
+		corona.bar(i*PI/6,0.984,spoke_radius(i)+0.05,0.085,0,0.09,Color(ICE) if i==0 else c.EDGE)
 	corona.attach(cage,c.metal)
 	for i in 3:
 		var rib := Metal.new()
