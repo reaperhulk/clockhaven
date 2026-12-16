@@ -1366,6 +1366,8 @@ func freight_overlay(h, i: int) -> String:
 	if supply: return "Drag for %s   •   %s brass   •   Saves %s"%[part,price,h.amount(N.weight_cost(target)-line.fare())]
 	return "Drag Load to Deliver   •   %s for %s brass   •   Unlock a star chart"%[cargo,price]
 
+var hand_down := false
+
 func input(game, event):
 	var s = game.state
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1409,6 +1411,7 @@ func input(game, event):
 	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
 	pointer = event.position
 	if event.pressed:
+		hand_down = false
 		start = pointer
 		link_dragged = false
 		sign_down = -1
@@ -1424,7 +1427,8 @@ func input(game, event):
 		if primer.press(game,start): return
 		if polish.press(game,start): return
 		if chart.press(game,start): return
-		if assist.press(game,start): return
+		hand_down = assist.press(game,start)
+		if hand_down: return
 		if following and detail and s.north[selected]==3:
 			var back: bool = s.delivered(selected) and not s.freight[selected].has("back")
 			if (back or not s.freight.has(selected)) and freight_hit(game,selected,back,start):
@@ -1473,7 +1477,8 @@ func input(game, event):
 					game.save()
 				return
 			if not back or start.distance_to(pointer)>=9: return
-		if assist.held:
+		if hand_down or assist.held:
+			hand_down = false
 			assist.release()
 			return
 		var grip := held
@@ -1652,6 +1657,7 @@ func overlay(h):
 						var paid: bool = s.brass>=N.price(s,i)+N.weight_price(s,i)
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
+		elif assist.approaching(game): assist.rising_guide(h)
 		if not detail and workshop_map(s):
 			var tag := bench_tag(bench_center(game),s.starting())
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
@@ -2019,12 +2025,14 @@ func overlay(h):
 				var load: float = N.force(s,live)
 				var motor: float = s.shaft_capacity(s.drive)/s.gearing(s.couplings[4])
 				var action: String = N.ACTIONS[recovery]
-				if motor<=load and motor+assist.torque(s)>load:
+				if assist.held and assist.lens(game) and assist.blocked_by(s)>=0:
+					help = "Stalled even with full hand torque   •   "+action
+				elif motor<=load and motor+assist.torque(s)>load:
 					help = "Hand carrying the load   •   "+action+" for steady power"
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (assist.available(game) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if ((assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

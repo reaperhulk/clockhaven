@@ -167,6 +167,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Restore Dawn Gate.** Turn the marked copper gear clockwise, pause, then reverse. When does your hand add torque? Can you feel the motor take over? Try Speed and Overdrive on the tower. Does the collar stop with the gear train? Can you predict the stall and choose a ratio to restart it? Does the whole section regain color together? Compare it while stalled and after shifting.
 
+**Catch the beacon rim.** Hold its front edge while it rises. Can you tell when to turn without looking at the footer? Try turning early, then moving in the indicated direction without letting go. When does the shaft speed change?
+
 **Choose a branch.** Drag from Dawn Gate toward Forge, then across to Mint without releasing. Which reward drew you first? Did switching ratios affect your choice? When you unlock the governor, check a load change with it enabled and disabled. Can you tell when it shifts? Record times to Meridian, Dawn Gate and the Crown separately.
 
 **Try the Mint tower.** Approach with Overdrive engaged and the governor off. Hold the pin, compare the two gears, then drop on the one you expect to stall. Did the result make sense? Can you start the lift without using the bottom controls?

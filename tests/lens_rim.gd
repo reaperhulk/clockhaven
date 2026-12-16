@@ -40,33 +40,65 @@ func inspect_lens(i: int, weight := false):
 	assert(rim.is_visible_in_tree() and map.restoration.originals.has(rim))
 	assert(not map.assist.available(game))
 	var pickup := .25 if i<3 else .50
+	# A stationary hand can fall outside the moving hit band. A pixel
+	# of mouse noise must neither drop that grip nor turn the shaft.
+	var bottom: Vector2 = game.screen_point(rim_contact(rim,PI/2))
+	click(bottom,true,false)
+	assert(map.assist.waiting)
 	for step in 300:
 		if N.fraction(s,i)>pickup-.02: break
+		move_to(bottom+Vector2.RIGHT*(step%2))
 		game._process(.05)
+		assert(map.assist.held and map.assist.waiting and s.hand_work==0)
 		assert(absf(rim.position.y-lerpf(map.RIM_LOW,map.RIM_HIGH,N.fraction(s,i)/pickup))<.00001)
+	click(bottom,false,false)
+	assert(not map.assist.held and not map.assist.waiting)
 	assert(not N.can_push(s) and N.force(s,i)==(3. if i<3 else 6.))
-	assert(not map.assist.press(game,game.screen_point(rim_contact(rim,PI/2))))
+	assert(map.assist.approaching(game))
+	var clockwise := i==0 or (i>=3 and i<=6)
+	var a := .46 if clockwise else PI-.46
+	var sign_y := -1 if clockwise else 1
+	var p: Vector2 = game.screen_point(rim_contact(rim,a))
 	if i<=3 or i==8: await capture(name+"-approach")
+	click(p,true,false)
+	assert(map.assist.waiting and map.assist.held)
+	move_to(map.assist.center(game))
+	assert(not map.assist.held)
+	click(p,false,false)
+	click(p,true,false)
+	for offset in [.3,-.1,.2,0.]:
+		move_to(game.screen_point(rim_contact(rim,a-sign_y*offset)))
+		assert(map.assist.waiting and map.assist.sweep==0 and map.assist.slack==0)
+	if i==3: await capture(name+"-hold")
 	var early = s.simulation_copy()
 	var passive = s.simulation_copy()
 	early.advance(.04,0,false,.1)
 	passive.advance(.04)
 	assert(early.hand_work==0 and early.shafts==passive.shafts)
+	passive = s.simulation_copy()
 	for step in 100:
 		if N.can_push(s): break
 		game._process(.01)
+		passive.advance(.01)
+		assert(s.hand_work==0 and s.shafts==passive.shafts and map.assist.held)
 	assert(map.assist.available(game) and N.force(s,i)==N.pickup_load(s,i))
 	assert(is_equal_approx(rim.position.y,map.RIM_HIGH))
 	assert(not map.assist.can_grip(game,map.assist.center(game)))
+	if i==3: await capture(name+"-ready")
+	move_to(p)
+	game._process(.01)
+	assert(s.hand_work==0 and map.assist.sweep==0 and map.assist.slack==0)
+	# Keep the same press through the first driven stroke.
+	move_to(game.screen_point(rim_contact(rim,a-sign_y*.12)))
+	game._process(1./60)
+	assert(s.hand_work>0 and s.hand_work<=.12*6 and map.assist.held)
+	click(p,false,false)
 	await capture(name)
-	var clockwise := i==0 or (i>=3 and i<=6)
-	var a := .46 if clockwise else PI-.46
-	var sign_y := -1 if clockwise else 1
 	for j in 11:
 		var target := rim_contact(rim,.46+(PI-.92)*j/10)+Vector3.UP*.03
 		assert(not preload("res://tests/inspection.gd").obscured(map,target+game.camera.basis.z*24,target),name)
 		assert(Rect2(36,113,1208,570).has_point(game.screen_point(target)))
-	var p: Vector2 = game.screen_point(rim_contact(rim,a))
+	p = game.screen_point(rim_contact(rim,a))
 	click(p,true,false)
 	assert(map.assist.held)
 	var control = s.simulation_copy()
@@ -120,6 +152,11 @@ func rescue():
 			game._process(1./60)
 			if fast: assert(s.hand_work==0 and s.shafts[4]==stopped)
 			else: assert(s.speed>0 and is_equal_approx(map.assist.torque(s),6.))
+		if fast:
+			var capacity: float = s.shaft_capacity(s.drive)/s.gearing(2)
+			assert(absf(map.assist.blocked_by(s)-(N.force(s,3)-capacity-6.))<.00001)
+			assert(map.assist.blocked_by(s)>0)
+		else: assert(map.assist.blocked_by(s)<0)
 		await capture("blocked" if fast else "restart")
 		click(p,false,false)
 	assert(s.shafts[4]>stopped)
