@@ -1478,7 +1478,7 @@ func standard_pull(game, i: int) -> bool:
 	return pointer.x-start.x>maxf(27,1.9*800/game.zoom)
 
 func weight_pull(game, i: int) -> bool:
-	if not detail or selected!=i or not N.can_balance(game.state,i): return false
+	if (detail and selected!=i) or not N.can_balance(game.state,i): return false
 	var travel := start-pointer
 	return travel.x>maxf(27,1.9*800/game.zoom) and absf(travel.y)<travel.x
 
@@ -1545,7 +1545,7 @@ func overlay(h):
 					var dir := Vector2.RIGHT if s.north[i]==1 else Vector2.UP
 					var stop := grip_point(game,i)
 					arrow(h,stop,stop+dir*maxf(39,2.5*800/game.zoom))
-					if detail and N.can_balance(s,i):
+					if N.can_balance(s,i):
 						var paid: bool = s.brass>=N.price(s,i)+N.weight_price(s,i)
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
@@ -1554,13 +1554,17 @@ func overlay(h):
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
 			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
 		if held>=0:
-			var valid := not aiming or target>=0
+			var weighted := not aiming and weight_pull(game,held)
+			var valid := target>=0
+			if not aiming:
+				valid = standard_pull(game,held)
+				if weighted: valid = s.brass>=N.price(s,held)+N.weight_price(s,held)
 			# A name is a larger drop target. Keep the actual connection
 			# between arbors and leave the lettering clear of the cog.
 			var origin := grip_point(game,N.PARENT[held]) if aiming else start
 			var snap := target>=0 and tag_at(game,pointer)==target
 			var tip := point(game,target) if snap else pointer
-			var tint: Color = h.GOLD if fork and target==1 else h.MINT
+			var tint: Color = h.GOLD if (fork and target==1) or weighted else h.MINT
 			if aiming and held==0:
 				origin = origin.move_toward(tip,sun_radius)
 			elif aiming:
@@ -1841,6 +1845,7 @@ func overlay(h):
 		var cancel: bool = live>=0 and s.north_left==0
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
+	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
 	if press_view and recovery==N.Shift.NONE and not governor_hover:
 		primer.footer(h)
 	elif mint_view and recovery==N.Shift.NONE and not governor_hover:
@@ -1854,12 +1859,8 @@ func overlay(h):
 	elif preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
 		draw_link_choice(h,i,aiming)
 	elif fork_comparison and not governor_hover:
-		var title := "Drag from Dawn Gate   •   Estimate for both beacons"
-		if fork_needs_reduction(): title = "Press 1 for Reduction   •   Torque must exceed the load"
-		h.label(321,724,title,18,h.WHITE,true,710)
-		h.label(321,747,fork_reward(h,1),16,h.GOLD,false,710)
-		h.label(321,770,fork_reward(h,2),16,h.MINT,false,710)
-	elif detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
+		draw_fork(h)
+	elif (held==i or show_lift) and N.can_balance(s,i):
 		draw_lift_choice(h,i)
 	else:
 		var warning := recovery!=N.Shift.NONE
@@ -1896,6 +1897,32 @@ func fork_needs_reduction() -> bool:
 	for q in fork_routes:
 		if q.shift!=N.Shift.REDUCTION or q.reduced_capacity<=q.stall_load: return false
 	return fork_routes.size()==2
+
+func draw_fork(h):
+	var mint = fork_routes[1]
+	if not is_finite(mint.weighted_finish) or not is_finite(fork_routes[0].finish) or not is_finite(mint.finish):
+		var title := "Drag from Dawn Gate   •   Estimate for both beacons"
+		if fork_needs_reduction(): title = "Press 1 for Reduction   •   Torque must exceed the load"
+		h.label(321,724,title,18,h.WHITE,true,710)
+		h.label(321,747,fork_reward(h,1),16,h.GOLD,false,710)
+		h.label(321,770,fork_reward(h,2),16,h.MINT,false,710)
+		return
+	# All times are cumulative from now. The optional weight goes on
+	# the Forge tower, so only its second leg changes.
+	h.label(339,718,"Drag from Dawn Gate",17,h.WHITE,true)
+	h.label(606,718,"First lit",14,h.FAINT,false,128)
+	h.label(737,718,"Both lit",14,h.FAINT,false,128)
+	h.label(870,718,"Brass left",14,h.FAINT,false,132)
+	for row in 3:
+		var q = fork_routes[0] if row==0 else mint
+		var color: Color = h.GOLD if row==0 else h.MINT
+		var title := "Forge first" if row==0 else "Mint first"
+		if row==2: title = "Mint first + %s Forge weight"%h.amount(N.weight_cost(1))
+		var y := 738+row*20
+		h.label(339,y,title,16,color)
+		h.label(606,y,h.duration_text(q.first_light),16,color,false,128)
+		h.label(737,y,h.duration_text(q.weighted_finish if row==2 else q.finish),16,color,false,128)
+		h.label(870,y,h.balance(q.weighted_balance if row==2 else q.balance),16,color,false,132)
 
 func fork_reward(h, i: int) -> String:
 	var q = fork_routes[i-1]
@@ -1949,7 +1976,10 @@ func draw_link_choice(h, i: int, aiming: bool):
 		headline = N.NAMES[i]+"   •   Finish the current job first"
 	h.label(321,722,headline,18,h.GOLD,true,710)
 	h.label(321,746,summary,16,color,false,710)
-	h.label(321,771,caption+"   •   "+reward,16,h.WHITE,false,710)
+	var result := caption+"   •   "+reward
+	if is_finite(q.weighted_finish):
+		result = "%s   •   Pull left at tower for %s weight   •   Lit in %s"%[N.beacon_gain(s,i),h.balance(N.weight_cost(i)),h.duration_text(q.weighted_finish)]
+	h.label(321,771,result,16,h.WHITE,false,710)
 
 var weight_wait := INF
 var lift_eta := Vector2(INF,INF)
@@ -2029,7 +2059,7 @@ func draw_lift_choice(h, i: int):
 		if left and balance<0 and incoming:
 			tip = "Hold for brass or the %s delivery   •   Release when gold"%N.NAMES[source]
 		elif left and balance<0 and is_finite(weight_wait):
-			tip = "Hold left for %s more brass   •   Release when gold   •   Center to cancel"%h.amount(-balance)
+			tip = "Hold left for %s more brass   •   Release when gold   •   Center to cancel"%h.balance(ceili(-balance))
 		elif balance<0:
 			tip = "Need %s more brass   •   %s for standard"%[h.amount(-balance),standard] if left else "Release to save up   •   %s brass short"%h.amount(-balance)
 		elif lift_shifts[int(left)]!=N.Shift.NONE:
@@ -2079,7 +2109,7 @@ func draw_lift_choice(h, i: int):
 		var title := "← Counterweight   %s brass" if weighted else "Standard   %s brass →"
 		if lens: title = "← Lens weight   %s brass" if weighted else "Standard   %s brass ↑"
 		if weighted and supplied: title = "← Weight included   %s brass"
-		h.label(x,746,title%h.amount(cost),17,tint,true,345)
+		h.label(x,746,title%h.balance(cost),17,tint,true,345)
 		var seconds := lift_eta.y if weighted else lift_eta.x
 		var light := light_eta.y if weighted else light_eta.x
 		var result: String = "Lit in "+h.duration_text(light) if is_finite(light) else "Beacon stalls"

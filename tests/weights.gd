@@ -92,6 +92,46 @@ func check_forecasts(s):
 	assert(stalls>0)
 	print("Tower forecasts | ",count," cases | ",stalls," stalls | worst error ",worst," s")
 
+func map_weights():
+	var original = game.state
+	for i in [1,3,4,5,6,7,8,9]:
+		var s = original.simulation_copy()
+		game.state = s
+		if i!=1:
+			s.north.fill(3)
+			s.north[i] = 1 if i%2 else 2
+		map.frame(game,false)
+		settle()
+		assert(not map.detail and N.can_balance(s,i))
+		var pin: Vector2 = map.grip_point(game,i).round()
+		var price := N.price(s,i)+N.weight_price(s,i)
+		s.brass = price-1
+		var left := pin-Vector2(40,0)
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		game.hud.mouse = pin
+		if i==1: await capture("forge-map")
+		for end in [pin-Vector2(15,0),left,left]:
+			click(pin,true,false)
+			assert(map.held==i,str([i,pin,map.held]))
+			motion.position = end
+			game._input(motion)
+			game.hud.mouse = end
+			assert(map.weight_pull(game,i)==(end==left))
+			if s.brass==price and i in [1,4,9]: await capture("weight-map-%d"%i)
+			click(end,false,false)
+			if s.north_site<0:
+				assert(s.brass==price-1 and not N.balanced(s,i) and not map.detail)
+				if end==left: s.brass = price
+		assert(s.north_site==i and N.balanced(s,i) and s.brass==0 and map.detail)
+		assert(N.force(s,i)==N.BALANCED_LOAD if i%2 else N.pickup_load(s,i)==N.BALANCED_LENS)
+		settle()
+	game.state = original
+	map.before = -1
+	map.hint_age = 0
+	game.hud.mouse = Vector2.ZERO
+	print("Map counterweights | 8 purchases, 8 shortfalls and 8 cancelled drags")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -111,6 +151,7 @@ func run():
 	game._process(4)
 	map = game.north
 	map.enter(game)
+	if "--record" not in OS.get_cmdline_user_args(): await map_weights()
 	map.selected = 1
 	map.frame(game,true)
 	settle()

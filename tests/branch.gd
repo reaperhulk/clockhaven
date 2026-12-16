@@ -107,6 +107,25 @@ func check_stall(q, trial, i: int):
 	assert(q.stall_capacity<=q.stall_load+0.00001)
 
 # Compare forecasts to normal game ticks with no intervening shifts.
+func check_weighted_route(trial, elapsed: float, q):
+	# Replay the alternative from the same linked Forge. Wait for the
+	# entire price before pulling left, as required for a counterweight.
+	var price := N.price(trial,1)+N.weight_cost(1)
+	for tick in 18000:
+		if trial.brass>=price: break
+		trial.advance(1./24)
+		elapsed += 1./24
+	for stage in [1,2]:
+		assert(N.start(trial,1,stage==1))
+		for tick in 18000:
+			trial.advance(1./24)
+			elapsed += 1./24
+			if trial.north_site<0: break
+		assert(trial.north[1]==stage+1)
+	assert(N.balanced(trial,1))
+	assert(absf(q.weighted_finish-elapsed)<2.0)
+	assert(absf(trial.brass-q.weighted_balance)<trial.yield_per_turn()*.05)
+
 func check_orders(s):
 	var stops := 0
 	var worst := 0.0
@@ -131,6 +150,8 @@ func check_orders(s):
 					var elapsed := 0.0
 					for i in [first,3-first]:
 						for stage in 3:
+							if i==1 and first==2 and stage==1:
+								check_weighted_route(trial.simulation_copy(),elapsed,q)
 							assert(N.start(trial,i))
 							for tick in 18000:
 								trial.advance(1.0/24)
@@ -148,6 +169,8 @@ func check_orders(s):
 								stops += 1
 								break
 						if trial.north_site>=0: break
+						if i==first: assert(absf(q.first_light-elapsed)<1.0)
+					if first==1 or is_inf(q.first_light): assert(is_inf(q.weighted_finish))
 					if trial.north_site<0:
 						worst = maxf(worst,absf(elapsed-q.finish))
 						# Between inputs the motor runs unloaded until the next

@@ -1470,6 +1470,7 @@ class StageQuote:
 	var stop_capacity := 0.0
 	var seconds := INF
 	var minted := 0.0
+	var balance := 0.0
 
 func stage_seconds(region: int, slot: int) -> float:
 	return stage_quote(region,slot).seconds
@@ -1497,6 +1498,9 @@ func freight_seconds(i: int, back := false) -> float:
 
 
 class DistrictQuote:
+	var first_light := INF
+	var weighted_finish := INF
+	var weighted_balance := 0.0
 	var total := 0
 	var finish := INF
 	var balance := 0.0
@@ -1528,6 +1532,12 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 		if not North.ready(trial,site) or trial.north[site]!=0: return quote
 		for stage in North.STAGES.size(): quote.total += North.stage_price(site,stage)
 		for stage in North.STAGES.size():
+			# Branch at the actual Forge bearing, after paying for the
+			# bridge. The Mint may just have unlocked the tower weight.
+			if site==1 and stage==1 and North.can_balance(trial,site):
+				var weighted: StageQuote = trial.lift_quote(site,true)
+				quote.weighted_finish = duration+weighted.finish
+				quote.weighted_balance = weighted.balance
 			if not North.start(trial,site): return quote
 			var step := StageQuote.new()
 			trial._integrate(28800.0,WATCH_NORTH,step)
@@ -1544,6 +1554,7 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 					quote.reduced_capacity = North.forecast(trial,1).x
 				return quote
 			duration += step.seconds
+		if is_inf(quote.first_light): quote.first_light = duration
 	quote.finish = duration
 	quote.balance = trial.brass
 	quote.reward = North.reward(trial,sites[-1])
@@ -1605,6 +1616,7 @@ func lift_quote(site: int, weighted: bool) -> StageQuote:
 	# Read the drum after any governor changes, including a shift at
 	# the lens pickup. The player's current slot may differ by then.
 	quote.north_shift = North.recovery(trial)
+	quote.balance = trial.brass
 	return quote
 
 # Only used on a forecast copy with no competing order.
