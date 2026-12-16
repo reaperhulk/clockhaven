@@ -39,6 +39,8 @@ At Dawn Gate, pull up from the tower to start the beacon. Hold the front edge of
 
 From the Foundry onward the rim engages at 50% as the tower picks up a heavier lens. The Foundry through the Harbor turn clockwise. The Kiln, Vault and Crown turn counterclockwise. If the shaft stops when you let go, shift to Reduction with 1 for a steady lift.
 
+Watch a workshop beacon light up close and the camera follows its drive into the press or coin table. Press **Esc** or click **Kingdom** to skip the move and return to the map. If you leave the lift early, its completion keeps your current view.
+
 On the Northreach map, look for a segmented gold ring around a working press or coin table. Each segment represents a valve or station. Finished segments turn turquoise and the ring disappears once the whole workshop is complete. Hover to trace the drive and see what the next upgrade adds at your current ratios. Click the ring to inspect the machine. The press shows torque at the motor and hub without the temporary spring boost. Coin tables show the extra brass earned per main shaft turn.
 
 Finish every valve or station to start the next bridge directly from that workshop. Drag the turning crank pin at the Forge or Foundry, or the blue lamp at the Mint or Exchange, to an unlinked district name. Hold over a name to compare the route, then release to pay or reserve the link. Release outside the names to cancel. You can also lay the same bridges from the map at any time after lighting their parent beacon.
@@ -353,6 +355,8 @@ To inspect the Sunwheel bridge at half speed, capture 192 frames and play them a
 CAPTURE_DIR=/tmp/pickup godot --audio-driver Dummy --script tests/openings.gd -- --record-pickup &&
 ffmpeg -framerate 30 -i /tmp/pickup/%03d.jpg -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart pickup.mp4
 ```
+
+Set `TOOL_FLIGHT_FILM=/tmp/clockhaven-tools` when running `tests/north_input.gd` on a graphical display to save the Forge and Mint camera moves as a 30 fps JPEG sequence. The test samples all eight approaches at 60 Hz and checks the sight line to the gear contact.
 
 Run `FREIGHT_FILM=/tmp/clockhaven-freight XDG_DATA_HOME=$(mktemp -d) godot --audio-driver Dummy --script tests/freight.gd` on a graphical display to capture the Vault delivery as a 24 fps JPEG sequence. The test shifts to Overdrive at 38% and compares each cart displacement with cable travel. It also checks the four freight markers against the cart labels at eight starting phases per line.
 

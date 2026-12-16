@@ -754,6 +754,8 @@ func run():
 			assert(map.restoration.originals.is_empty())
 			for part in map.sites[i].base.find_children("*","MeshInstance3D",true,false):
 				assert(part.material_overlay==null)
+			if j==2 and i>0 and i<9:
+				await check_tool_flight(i)
 			settle()
 		if i in [0,4,9]:
 			game._process(3)
@@ -1035,3 +1037,51 @@ func check_bridges():
 					a = b
 	assert(margin>0.02,"Carrier clearance %f"%margin)
 	print("Viaducts | ",supports," piers | minimum cable clearance ",margin)
+
+func check_tool_flight(i: int):
+	var s = game.state
+	assert(map.detail and map.selected==i and s.north_site<0)
+	var work = map.sites[i].works
+	var film := OS.get_environment("TOOL_FLIGHT_FILM")
+	if film and i in [1,2]:
+		DirAccess.make_dir_recursive_absolute(film)
+	else: film = ""
+	var bearing: float = game.yaw
+	var max_turn := 0.
+	var ticks := 0
+	var joint: Vector3 = map.sites[i].hub.global_position.lerp(work.root.global_position,1.6/(1.6+work.radius))
+	while game.flight.is_running() and ticks<180:
+		game.flight.custom_step(1./60)
+		game._process(1./60)
+		game.update_camera()
+		max_turn = maxf(max_turn,absf(game.yaw-bearing)*60)
+		bearing = game.yaw
+		ticks += 1
+		if ticks in [40,42,44]:
+			var point := joint+Vector3.UP*.16
+			assert(Rect2(100,120,1080,530).has_point(game.screen_point(point)))
+			assert(not preload("res://tests/inspection.gd").obscured(map,point+game.camera.basis.z*24,point),str(i))
+		if (ticks==42 and output) or (film and ticks%2==0):
+			# Rendering may span several ticks on a software GPU. Only
+			# the fixed-step replay can advance the flight during capture.
+			game.flight.set_speed_scale(0.)
+			if ticks==42: await capture("handoff%d"%i)
+			if film and ticks%2==0: await tool_frame(film,i,ticks)
+			game.flight.set_speed_scale(1.)
+	print("Tool ",i," | frames ",ticks," | peak rad/s ",max_turn)
+	assert(ticks>=60 and ticks<150 and max_turn<2.4)
+	assert(map.primer.active(game) if i in N.PRESSES else map.polish.active(game))
+	assert(not map.primer.down and not map.polish.down)
+	if film:
+		for j in 45:
+			game._process(1./30)
+			await tool_frame(film,i,ticks+1+j)
+	await capture("new-tool%d"%i)
+	key(KEY_ESCAPE)
+	assert(not map.detail and s.north_site<0)
+
+func tool_frame(dir: String, i: int, tick: int):
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	assert(image.save_jpg(dir.path_join("%d-%03d.jpg"%[i,tick]),.96)==OK)

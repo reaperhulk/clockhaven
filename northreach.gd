@@ -533,7 +533,16 @@ func tower_bounds(site: Dictionary, right: Vector3, up: Vector3) -> Rect2:
 		bounds = bounds.merge(Rect2(center,Vector2.ZERO).grow(part[1]))
 	return bounds
 
-func frame(game, close: bool, cable := false):
+# Ease back far enough to see the hub drive its neighboring tool.
+# Both ends use the regular cameras so Esc can interrupt at any point.
+func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector3, finish: Vector3):
+	var arc := 4*t*(1-t)
+	game.focus = origin.lerp(target,t)
+	game.yaw = lerpf(start.x,finish.x,t)
+	game.pitch = lerpf(start.y,finish.y,t)+(.24 if selected in N.PRESSES else .49)*arc
+	game.zoom = lerpf(start.z,finish.z,t)+4.2*arc
+
+func frame(game, close: bool, cable := false, to_tool := false):
 	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
@@ -623,6 +632,12 @@ func frame(game, close: bool, cable := false):
 	# the previous and next bearings straddle the back of the map.
 	yaw = wrapf(yaw,-PI,PI)
 	game.yaw = yaw+angle_difference(yaw,game.yaw)
+	if to_tool:
+		var start_view := Vector3(game.yaw,game.pitch,game.zoom)
+		var end_view := Vector3(yaw,tilt,size)
+		var duration := 1.1+absf(game.yaw-yaw)*.35
+		game.flight.tween_method(follow_tool.bind(game,game.focus,pos,start_view,end_view),0.,1.,duration)
+		return
 	game.flight.tween_property(game,"focus",pos,0.78)
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",yaw,0.78)
@@ -717,8 +732,9 @@ func tick(game, delta: float):
 		# A lift can finish after the player has moved to another site.
 		# Never steal that inspection or release a cart under the pointer.
 		var at_lift := detail and selected==before
-		if not detail or at_lift: selected = available(s)
-		if before>0 and before<9 and s.north[before]==3:
+		var new_tool: bool = before>0 and before<9 and s.north[before]==3
+		if not detail or (at_lift and not new_tool): selected = available(s)
+		if new_tool:
 			var task := "Prime valves" if before in N.PRESSES else "Burnish coins"
 			hint = N.NAMES[before]+" lit   •   "+task+" at the gold ring"
 			hint_age = 5
@@ -726,7 +742,9 @@ func tick(game, delta: float):
 			hint += "   •   A for governor"
 			hint_age = 5
 		assist.release()
-		if at_lift: frame(game,s.north[before]<3)
+		if at_lift:
+			if new_tool: frame(game,true,false,true)
+			else: frame(game,s.north[before]<3)
 	before = s.north_site
 	var table: Works
 	var listening: bool = not s.muted and not game.controls_open and delta>0 and delta<=0.15
@@ -1516,8 +1534,11 @@ func input(game, event):
 	if not dormant or (game.flight and game.flight.is_running()):
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed: start = event.position
-			elif game.hud.target(start)=="city" and game.hud.target(event.position)=="city":
-				action(game,"city")
+			else:
+				var control = game.hud.target(start)
+				if control==game.hud.target(event.position):
+					if control=="city": action(game,"city")
+					elif control=="wide" and detail and dormant: action(game,"wide")
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
@@ -1872,7 +1893,7 @@ func overlay(h):
 	h.label(435,49,h.balance(h.visible_brass(s))+" brass",19,h.GOLD,true)
 	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
-	h.label(895,60,"Kingdom" if detail else "Inspect",17,h.WHITE,false,156)
+	h.label(895,60,"Kingdom [Esc]" if detail else "Inspect",17,h.WHITE,false,156)
 	h.panel(1063,32,174,43,h.PANEL,h.EDGE,12,"city")
 	h.label(1063,60,"Back [K]",17,h.WHITE,false,174)
 	var i := selected if detail else available(s)

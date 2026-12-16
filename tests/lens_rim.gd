@@ -123,7 +123,21 @@ func inspect_lens(i: int, weight := false):
 	click(p,false,false)
 	game._process(.01)
 	assert(not map.assist.held and s.hand_work==0)
+	if i==3:
+		key(KEY_ESCAPE)
+		settle()
 	game._process(90)
+	if i==3:
+		assert(not map.detail)
+	elif i in [1,2]:
+		assert(map.detail and map.selected==i and game.flight.is_running())
+		game.flight.custom_step(.3)
+		if i==1 or not output: key(KEY_ESCAPE)
+		else:
+			var button: Vector2 = game.hud.hits["wide"].get_center()
+			click(button,true,false)
+			click(button,false,false)
+		assert(not map.detail and map.browsing)
 	settle()
 	assert(s.north[i]==3 and not map.assist.available(game))
 	assert(is_equal_approx(rim.position.y,map.RIM_HIGH))
