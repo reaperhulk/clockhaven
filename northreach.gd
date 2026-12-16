@@ -1343,6 +1343,11 @@ func overlay(h):
 	if s.north[9]==3 and not detail and hovered<0 and cable<0:
 		goal = "Northreach restored   •   Ten beacons lit"
 		help = "Hover over a workshop or cable to trace its drive"
+	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
+	var fork_comparison: bool = show_fork and not preview_link and (aiming or hint_age<=0)
+	if fork_comparison:
+		update_fork(s)
+		if fork_needs_reduction(): suggested = N.Shift.REDUCTION
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
 	if open:
 		for slot in [1,2]:
@@ -1366,14 +1371,14 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var governor_hover: bool = h.hits.has("auto") and h.hits.auto.has_point(h.mouse)
-	var preview_link: bool = target>=0 or (not aiming and held<0 and (detail or hovered==i) and not level and N.ready(s,i))
 	if comparing:
 		compare_branches(h,s)
 	elif preview_link and not busy and live<0 and not governor_hover and (aiming or hint_age<=0):
 		draw_link_choice(h,i,aiming)
-	elif show_fork and not governor_hover and (aiming or hint_age<=0):
-		update_fork(s)
-		h.label(321,724,"Drag from Dawn Gate   •   Estimate for both beacons",18,h.WHITE,true,710)
+	elif fork_comparison and not governor_hover:
+		var title := "Drag from Dawn Gate   •   Estimate for both beacons"
+		if fork_needs_reduction(): title = "Press 1 for Reduction   •   Torque must exceed the load"
+		h.label(321,724,title,18,h.WHITE,true,710)
 		h.label(321,747,fork_reward(h,1),16,h.GOLD,false,710)
 		h.label(321,770,fork_reward(h,2),16,h.MINT,false,710)
 	elif detail and selected==i and N.can_balance(s,i) and (held==i or (hint_age<=0 and not governor_hover)):
@@ -1393,11 +1398,16 @@ var quote_key := []
 var fork_routes := []
 
 func update_fork(s):
-	var key := ["fork",s.drive,s.couplings[4],s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
+	var key := ["fork",s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.planned_job(),s.jobs.size()]
 	if quote_age>0 and quote_key==key: return
 	fork_routes = [s.northern_route([1,2]),s.northern_route([2,1])]
 	quote_key = key
 	quote_age = 0.25
+
+func fork_needs_reduction() -> bool:
+	for q in fork_routes:
+		if q.shift!=N.Shift.REDUCTION or q.reduced_capacity<=q.stall_load: return false
+	return fork_routes.size()==2
 
 func fork_reward(h, i: int) -> String:
 	var q = fork_routes[i-1]
@@ -1405,7 +1415,10 @@ func fork_reward(h, i: int) -> String:
 	if is_finite(q.finish):
 		return line+"   •   ~"+h.duration_text(q.finish)+"   •   "+h.amount(q.balance)+" brass left"
 	if q.stalled_stage<0: return line+"   •   Finish current job first"
-	return line+"   •   "+N.NAMES[q.stalled_site]+" "+N.STAGES[q.stalled_stage].to_lower()+" stalls"
+	if fork_needs_reduction() and q.stalled_site==i:
+		var stage: String = N.NAMES[q.stalled_site]+" "+N.STAGES[q.stalled_stage].to_lower()
+		return "%s stalls   •   %.1f N·m load   •   %.1f → %.1f N·m available"%[stage,q.stall_load,q.stall_capacity,q.reduced_capacity]
+	return line+"   •   "+N.NAMES[q.stalled_site]+" "+N.STAGES[q.stalled_stage].to_lower()+" stalls   •   "+N.ACTIONS[q.shift]
 
 func link_summary(h, q, i: int, s) -> String:
 	var line := "All 3 steps   •   %s brass total"%h.amount(q.total)
@@ -1415,6 +1428,9 @@ func link_summary(h, q, i: int, s) -> String:
 	elif q.stalled_stage>=0:
 		var stop: String = "Lens" if q.stalled_stage==2 and i>=3 else N.STAGES[q.stalled_stage]
 		line += "   •   "+stop+" stalls"
+		if q.stall_load>0:
+			var fmt: String = h.torque_format(q.stall_capacity,q.stall_load)
+			line = "%s total   •   %s stalls   •   %s available vs %s N·m load"%[h.amount(q.total),stop,fmt%q.stall_capacity,fmt%q.stall_load]
 		if not q.slot: return line+"   •   "+N.ACTIONS[q.shift]
 	if q.slot:
 		var keys := PackedStringArray()

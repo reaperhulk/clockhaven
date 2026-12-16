@@ -82,6 +82,7 @@ func check_districts(s):
 						if trial.north_site>=0:
 							assert(quote.stalled_stage==stage and is_inf(quote.finish))
 							assert(quote.shift!=N.Shift.NONE and N.recovery(trial)==quote.shift)
+							check_stall(quote,trial,i)
 							stops += 1
 							break
 					if trial.north[i]==3:
@@ -97,6 +98,13 @@ func check_districts(s):
 	samples.sort()
 	print("Four gear comparisons | median ",samples[cases/2]," us | p95 ",samples[int(cases*0.95)]," us")
 	print("District previews | ",cases," cases | ",stops," stalls | peak time error ",worst)
+
+func check_stall(q, trial, i: int):
+	assert(is_equal_approx(q.stall_load,N.force(trial,i)))
+	var shaft: float = trial.stall_torque()/trial.ratio(trial.drive)
+	assert(is_equal_approx(q.stall_capacity,shaft/trial.gearing(trial.couplings[4])))
+	assert(is_equal_approx(q.reduced_capacity,shaft/trial.gearing(1)))
+	assert(q.stall_capacity<=q.stall_load+0.00001)
 
 # Compare forecasts to normal game ticks with no intervening shifts.
 func check_orders(s):
@@ -130,6 +138,13 @@ func check_orders(s):
 								if trial.north_site<0 or N.stalled(trial): break
 							if trial.north_site>=0:
 								assert(q.stalled_site==i and q.stalled_stage==stage and is_inf(q.finish))
+								check_stall(q,trial,i)
+								if map.fork_needs_reduction():
+									assert(q.stall_load<q.reduced_capacity)
+									trial.couplings[4] = 1
+									var left: float = trial.north_left
+									trial.advance(0.5)
+									assert(trial.north_left<left and not N.stalled(trial))
 								stops += 1
 								break
 						if trial.north_site>=0: break
@@ -249,8 +264,14 @@ func run():
 		key(KEY_2)
 		await capture("fork-stall")
 		assert(map.fork_routes[0].stalled_site==1 and map.fork_routes[1].stalled_site==2)
-		key(KEY_1)
+		assert(map.fork_needs_reduction())
+		var forge = map.fork_routes[0]
+		assert(forge.stall_capacity==forge.stall_load and forge.stall_load==16)
+		assert(map.fork_routes[1].stall_load==17 and forge.reduced_capacity==36)
+		for down in [true,false]: click(game.hud.hits.reduction.get_center(),down,false)
+		assert(s.couplings[4]==1 and s.brass==funds and s.north_site==-1)
 		await capture("fork-restored")
+		assert(not map.fork_needs_reduction())
 		assert(is_finite(map.fork_routes[0].finish))
 	var cash: float = s.brass
 	var gate: Vector2 = map.site_tag(game,0).get_center()

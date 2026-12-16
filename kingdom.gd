@@ -1295,6 +1295,9 @@ class DistrictQuote:
 	var balance := 0.0
 	var stalled_site := -1
 	var stalled_stage := -1
+	var stall_load := 0.0
+	var stall_capacity := 0.0
+	var reduced_capacity := 0.0
 	var shift := North.Shift.NONE
 	var reward := ""
 	var alternative := INF
@@ -1325,6 +1328,13 @@ func northern_route(sites: Array, fast: bool = drive, slot: int = couplings[4]) 
 				quote.stalled_site = site
 				quote.stalled_stage = stage
 				quote.shift = North.recovery(trial)
+				# Measure at the predicted stop. The first beacon can change
+				# motor torque and the governor can change the selected gear.
+				if trial.north_left>0:
+					quote.stall_load = North.force(trial,site)
+					if trial.couplings[4]:
+						quote.stall_capacity = North.forecast(trial,trial.couplings[4]).x
+					quote.reduced_capacity = North.forecast(trial,1).x
 				return quote
 			duration += step.seconds
 	quote.finish = duration
