@@ -558,6 +558,8 @@ func frame(game, close: bool, cable := false):
 			tilt = 0.94
 			size = maxf(10.2,height*1.5+3.1)
 			yaw = wrapf(yaw,-PI,PI)
+			# Look over the Quarry housing to expose the last brass idler.
+			if selected==5: tilt = 1.16
 	if close and game.state.north_site==selected and selected>=3 and game.state.north[selected]==2:
 		var site: Dictionary = sites[selected]
 		pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
@@ -1586,6 +1588,7 @@ func overlay(h):
 						var relay := N.relay_angle(i)
 						var remaining := relay-N.link_travel(s,i)
 						var next := "Hub engaged" if slot==2 else "Hub engaged   •   2 for Overdrive"
+						if i>0 and not assist.held and assist.axle<0 and remaining<=-N.PITCH: turn = "Turn any bridge gear"
 						if remaining>0: next = "Next pair in %.2f pinion turns"%maxf(.01,2.*remaining/TAU)
 						help = turn+"   •   "+next
 						var torque := "%.0f → %.0f N·m"%[N.PAIR_LOAD,N.HUB_LOAD] if remaining>0 else "%.0f N·m"%N.HUB_LOAD

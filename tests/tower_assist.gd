@@ -107,6 +107,11 @@ func tower(i: int, weight: bool):
 		game._process(.1)
 	assert(N.fraction(s,i)>=.52)
 	await capture(id+"-mid")
+	await survey_pinions(i,true)
+	for extra in 600:
+		if N.fraction(s,i)>=.94: break
+		game._process(.1)
+	await survey_pinions(i,false)
 	game._process(90)
 	settle()
 	assert(is_equal_approx(ring.position.y,map.LOWER if weight else map.sites[i].height-.87))
@@ -151,6 +156,7 @@ func run():
 		quit()
 		return
 	open_gate()
+	await survey_pinions(0,true)
 	game._process(90)
 	settle()
 	for i in 10:
@@ -196,6 +202,10 @@ func bridge(i: int):
 		for scene in [map,game.island]:
 			assert(not preload("res://tests/inspection.gd").obscured(scene,end+game.camera.basis.z*24,end),N.NAMES[i])
 	await capture("link%d"%i)
+	# The parked pair is visible but cannot drive the shaft yet.
+	for j in [2,3]:
+		var idle: Vector2 = map.assist.pin_center(game,j)+Vector2.UP*radius*.7
+		assert(not map.assist.press(game,idle))
 	var at_rest := hub.rotation.y
 	var parked_phase := relay.rotation.y
 	var old_driver := driver.rotation.y
@@ -249,6 +259,7 @@ func bridge(i: int):
 	assert(lift.position.y==0 and steps<1800)
 	assert(lift.get_instance_shader_parameter("gear_finish")>.8)
 	await capture("meshed%d"%i)
+	await survey_pinions(i,true)
 	print("Bridge ",i," | ",hz," Hz | hand work ",hand," J")
 	game._process(90)
 	settle()
@@ -267,14 +278,75 @@ func record_link():
 	var radius: float = map.assist.radius(game)
 	var angle := -.5
 	var p := center+Vector2.from_angle(angle)*Vector2(1.,game.view_sine)*radius*.78
+	var departure := p
 	for tick in 180:
 		if tick==12: click(p,true,false)
-		if tick==144: click(p,false,false)
+		if tick==112:
+			click(p,false,false)
+			assert(N.link_travel(s,1)>N.relay_angle(1)+N.PITCH)
+			center = map.assist.pin_center(game,3)
+			angle = -2.65
+			departure = p
+		if tick>=112 and tick<=123:
+			var target := center+Vector2.from_angle(angle)*Vector2(1.,game.view_sine)*radius*.78
+			p = departure.lerp(target,smoothstep(112.,121.,tick))
+			move_to(p)
+		if tick==124:
+			click(p,true,false)
+			assert(map.assist.axle==3)
+		if tick==170: click(p,false,false)
 		if map.assist.held:
-			angle -= 3.6/24
+			angle += map.assist.sense(game)*3.6/24
 			p = center+Vector2.from_angle(angle)*Vector2(1.,game.view_sine)*radius*.78
 			move_to(p)
 		game._process(1./24)
 		await sample(p)
 	assert(N.link_travel(s,1)>N.relay_angle(1)+N.PITCH)
 	print("PASS: bridge handoff ",frame," frames")
+
+func survey_pinions(i: int, push: bool):
+	var s = game.state
+	var assist = map.assist
+	var scale := Vector2(1.,game.view_sine)*float(assist.radius(game))*.78
+	for j in 4:
+		var wheel: Node3D = map.sites[i].chain[j]
+		var center: Vector2 = assist.pin_center(game,j)
+		var p := center+Vector2.UP*scale
+		if i==0 and j==0:
+			assert(not assist.can_grip(game,p))
+			continue
+		for k in 12:
+			var dir := Vector3(cos(TAU*k/12),0,sin(TAU*k/12)).rotated(Vector3.UP,game.yaw)
+			var end := wheel.global_position+Vector3.UP*.185+dir*.624
+			assert(Rect2(20,100,1240,580).has_point(game.screen_point(end)))
+			for scene in [map,game.island]:
+				assert(not preload("res://tests/inspection.gd").obscured(scene,end+game.camera.basis.z*24,end),str(i,j))
+		if not push: continue
+		var sense := N.direction_at(i)*(1. if j%2 else -1.)
+		move_to(p)
+		if i==1 and s.north[i]==0 and j==3:
+			await capture("hover-brass")
+		click(p,true,false)
+		assert(assist.held and assist.axle==j and assist.sense(game)==sense)
+		move_to(center+Vector2.UP.rotated(-sense*.1)*scale)
+		game._process(1./60)
+		assert(s.hand_work==0)
+		move_to(p)
+		game._process(1./60)
+		assert(s.hand_work<.0001)
+		for step in 32:
+			var before: float = s.shafts[4]
+			var old := wheel.rotation.y
+			p = center+Vector2.UP.rotated(sense*.05*(step+1))*scale
+			move_to(p)
+			game._process(1./60)
+			assert(assist.axle==j and s.hand_work>0 and s.hand_work<=s.HAND_TORQUE*.05001)
+			assert(absf(angle_difference(old,wheel.rotation.y)+2*sense*(s.shafts[4]-before))<.00001)
+		if i==1 and j==3 and s.north[i]==0: await capture("push-brass")
+		# A drift onto another pinion must never transfer the active grip.
+		p = assist.pin_center(game,2 if j==3 else j+1)+Vector2.UP*scale
+		move_to(p)
+		game._process(1./60)
+		assert(assist.axle==j and s.hand_work==0)
+		click(p,false,false)
+		assert(not assist.held)

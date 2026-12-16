@@ -1,5 +1,5 @@
 extends RefCounted
-## Push a copper idler or the lens handwheel. Backward travel
+## Push a seated idler or the lens handwheel. Backward travel
 ## disengages the hand and must be retraced before the next push.
 const N = preload("res://north.gd")
 var held := false
@@ -18,18 +18,43 @@ func in_view(game) -> bool:
 func lens(game) -> bool:
 	return game.state.north[game.north.selected]==2
 
-# Meridian covers the inboard idler. Its brass mate has the same
-# radius but reverses both the grip and the transmitted torque.
+# A drag stays on the original axle even if the pointer crosses the
+# contact patch or the next pair starts turning under the hand.
+var axle := -1
+
+func pin_center(game, j: int) -> Vector2:
+	var wheel: Node3D = game.north.sites[game.north.selected].chain[j]
+	return game.screen_point(wheel.to_global(Vector3.UP*.075))
+
+func pin_at(game,p: Vector2) -> int:
+	var i: int = game.north.selected
+	var s = game.state
+	var count := 4
+	if s.north[i]==0 and N.link_travel(s,i)<N.relay_angle(i)+N.PITCH:
+		count = 2
+	# Meridian covers the first pinion at Dawn Gate.
+	var best := -1
+	var nearest := 1.12
+	for j in range(1 if i==0 else 0,count):
+		var r := ((p-pin_center(game,j))/Vector2(1,game.view_sine)).length()/radius(game)
+		if r>=.35 and r<=nearest:
+			best = j
+			nearest = r
+	return best
+
+func pin(game) -> int:
+	if axle>=0: return axle
+	if game.state.north[game.north.selected]==1: return 2
+	return 1 if game.north.selected==0 else 0
+
 func brass(game) -> bool:
-	return game.north.selected==0 and game.state.north[0]==0
+	return not lens(game) and pin(game)%2==1
 
 func center(game) -> Vector2:
 	if lens(game):
 		var rim: Node3D = game.north.sites[game.north.selected].rim
 		return game.screen_point(rim.global_position+Vector3.UP*.086)
-	var i: int = game.north.selected
-	var wheel: Node3D = game.north.sites[i].chain[1 if brass(game) else (0 if game.state.north[i]==0 else 2)]
-	return game.screen_point(wheel.to_global(Vector3.UP*0.075))
+	return pin_center(game,pin(game))
 
 func radius(game) -> float:
 	return (game.north.RIM_RADIUS if lens(game) else .8)*800/game.zoom
@@ -39,19 +64,24 @@ func local(game,p: Vector2) -> Vector2:
 
 func release():
 	held = false
+	axle = -1
 	sweep = 0
 	slack = 0
 
 func can_grip(game,p: Vector2) -> bool:
+	if not lens(game): return pin_at(game,p)>=0
 	var v := local(game,p)
 	# The front arc is the part of the wheel clear of the lens.
-	if lens(game): return v.y>=0 and absf(v.length()-1)<=.18
-	var r := v.length()
-	return r>=.35 and r<=1.12
+	return v.y>=0 and absf(v.length()-1)<=.18
 
 func press(game,p: Vector2) -> bool:
 	release()
-	if not available(game) or not can_grip(game,p): return false
+	if not available(game): return false
+	if lens(game):
+		if not can_grip(game,p): return false
+	else:
+		axle = pin_at(game,p)
+		if axle<0: return false
 	shaft = game.state.shafts[4]
 	previous = local(game,p)
 	held = true
@@ -97,6 +127,7 @@ func torque(s) -> float:
 
 func guide(h):
 	var game = h.game
+	if not held: axle = -1 if lens(game) else pin_at(game,game.north.pointer)
 	var p := center(game)
 	var r := radius(game)
 	if held:
