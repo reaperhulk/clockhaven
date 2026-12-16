@@ -170,7 +170,20 @@ func check_tags(s):
 						for k in 101: assert(not tag.grow(8).has_point(grip.lerp(end,k*0.01)),str([i,stage,id,j]))
 			if not stage:
 				var target: Vector2 = map.site_tag(game,i).get_center()
-				assert(map.link_target(game,i,target)==i)
+				var origin: Vector2 = map.grip_point(game,N.PARENT[i])
+				var dest: Vector2 = map.point(game,i)
+				var axis := origin.direction_to(dest)
+				for offset in [0,12,20,minf(32,origin.distance_to(dest)*0.45)]:
+					var grab := origin+axis*float(offset)
+					click(grab,true,false)
+					assert(map.held>=0 and N.PARENT[map.held]==N.PARENT[i],str([i,offset,grab,map.held,origin,dest]))
+					for theta in 16:
+						var slip := grab+axis.rotated(theta*TAU/16)*16
+						assert(map.link_target(game,map.held,slip)==-1)
+					assert(map.link_target(game,map.held,target)==i)
+					assert(map.link_target(game,map.held,dest)==i)
+					click(Vector2(40,200),false,false)
+					assert(s.north_site==-1)
 			count += 1
 		s.north[i] = 3
 	s.north = original

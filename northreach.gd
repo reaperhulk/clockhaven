@@ -56,7 +56,7 @@ var selected := 0
 var last_force := 0.0
 var held := -1
 var selector_down := false
-var sun_dragged := false
+var link_dragged := false
 var start := Vector2.ZERO
 var pointer := Vector2.ZERO
 var detail := false
@@ -958,18 +958,23 @@ func action(game, id):
 
 # Both ends of a fork share the same handle. Resolve the destination
 # from the pointer on every preview and again on mouse-up.
-func link_target(game, grip: int, p: Vector2, releasing := false) -> int:
+func link_target(game, grip: int, p: Vector2) -> int:
 	var s = game.state
 	if grip<0 or s.north[grip] or s.north_site>=0: return -1
-	if grip==0:
-		var sun: Vector2 = game.sun_point()
-		var gate := point(game,0)
-		if p.distance_to(gate)>=p.distance_to(sun): return -1
-		if (held==0 or releasing) and (p-start).dot(sun.direction_to(gate))<9: return -1
-	var target := tag_at(game,p)
-	if target<0: target = site_at(game,p)
+	if start.distance_to(p)<18: return -1
+	var tag := tag_at(game,p)
+	var target := tag if tag>=0 else site_at(game,p)
 	if not N.ready(s,target) or s.north[target]: return -1
-	return target if N.PARENT[target]==N.PARENT[grip] else -1
+	if N.PARENT[target]!=N.PARENT[grip]: return -1
+	# The two branches may share a handle. Measure progress along the
+	# chosen link, not the first one found on press. Margin labels
+	# intentionally sit off that axis and are separate drop targets.
+	if tag<0:
+		var source := grip_point(game,N.PARENT[target])
+		var dest := point(game,target)
+		if p.distance_to(dest)>=p.distance_to(source): return -1
+		if (p-start).dot(source.direction_to(dest))<18: return -1
+	return target
 
 func input(game, event):
 	var s = game.state
@@ -995,7 +1000,7 @@ func input(game, event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
-		if held==0 and start.distance_to(pointer)>=9: sun_dragged = true
+		if held>=0 and start.distance_to(pointer)>=9: link_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
 		if assist.held: assist.move(game,pointer)
 		return
@@ -1014,7 +1019,7 @@ func input(game, event):
 	pointer = event.position
 	if event.pressed:
 		start = pointer
-		sun_dragged = false
+		link_dragged = false
 		selector_down = torque_pick(game.hud,start)
 		held = -1
 		if selector_down: return
@@ -1041,7 +1046,7 @@ func input(game, event):
 		var pressed_selector := selector_down
 		selector_down = false
 		if start.distance_to(pointer)<9:
-			if grip==0 and not s.north[0] and sun_dragged: return
+			if grip>=0 and not s.north[grip] and link_dragged: return
 			for key in game.hud.hits:
 				if game.hud.hits[key].has_point(start) and game.hud.hits[key].has_point(pointer):
 					action(game,key)
@@ -1053,7 +1058,7 @@ func input(game, event):
 			return
 		if grip<0: return
 		if s.north[grip]==0:
-			var target := link_target(game,grip,pointer,true)
+			var target := link_target(game,grip,pointer)
 			if target>=0: begin(game,target)
 		elif weight_pull(game,grip): begin(game,grip,true)
 		elif standard_pull(game,grip): begin(game,grip)
