@@ -3216,6 +3216,14 @@ func controls_menu():
 				["X then 2","Speed and Overdrive for returns"],
 				["Return → Home","At 26 rpm recover half the fare"],
 				["Visit","Inspect the supplied lift"]])
+		elif game.north.workshop_shipping(game.state):
+			control_section(670,175,"Workshop freight",[
+				["Gold parcel","Click to inspect the cable"],
+				["Crank pin or lamp","Drag to the parcel to ship"],
+				["Teal parcel","Release to pay the fare"],
+				["Drop off the signs","Cancel without paying"],
+				["Moving cart","Drag to Visit to reserve a lift"],
+				["Esc","Return to the kingdom map"]])
 		elif game.north.detail and game.north.selected in [2,4,6,8] and game.state.north[game.north.selected]==3:
 			control_section(670,175,"Coin table",[
 				["Gold circle","Hold the moving blank"],

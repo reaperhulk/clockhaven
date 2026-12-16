@@ -526,5 +526,83 @@ func run():
 		assert(with_hud.get_data()==bare.get_data(),"HUD obscures the moving train")
 	await check_tower_pins(s)
 	await check_workshop_links(s)
+	await check_shipping(s)
 	print("PASS: branch selection and 32 beacon forecasts")
 	quit()
+
+func check_shipping(s):
+	for i in map.Tram.ROUTES:
+		s.north.fill(3)
+		s.north[9] = 0
+		s.primed = 0
+		s.burnished.clear()
+		s.freight.clear()
+		if i<7: s.north[i+4] = 0
+		s.north[N.SUPPLIES[i]] = 1 if i%2 else 2
+		map.selected = i
+		map.frame(game,true)
+		settle()
+		for j in map.tool_counts(s,i).y:
+			assert(not map.workshop_shipping(s))
+			if i%2: s.primed |= N.valve_bit(i,j)
+			else: s.burnished[i] = (1<<(j+1))-1
+		assert(map.workshop_shipping(s))
+		var box: Rect2 = map.shipping_sign(game)
+		var parcel := box.get_center()
+		var line = map.sites[i].tram
+		print("Parcel ",i," ",box," pin ",map.workshop_pin(game))
+		assert(Rect2(25,105,1230,575).encloses(box))
+		var exits: PackedInt32Array = map.workshop_links(s)
+		for dest in exits:
+			assert(not box.grow(10).intersects(map.workshop_sign(game,dest)))
+		var angle: float = s.shafts[4]
+		for step in 72:
+			s.shafts[4] = angle+TAU*step/72./N.tool_ratio(i)
+			map.sync(s)
+			assert(not box.grow(52).has_point(map.workshop_pin(game)))
+		s.shafts[4] = angle
+		map.sync(s)
+		var pin: Vector2 = map.workshop_pin(game)
+		game.hud.mouse = Vector2.ZERO
+		if i==3:
+			key(KEY_F1)
+			assert(game.controls_open)
+			await capture("shipping-help")
+			key(KEY_ESCAPE)
+		s.brass = line.fare()-1
+		click(pin,true,false)
+		drag_to(parcel)
+		await capture("short-"+N.NAMES[i])
+		click(parcel,false,false)
+		assert(s.freight.is_empty() and not map.following and s.brass==line.fare()-1)
+		s.brass = line.fare()
+		click(pin,true,false)
+		drag_to(parcel)
+		game.abort_drag()
+		click(parcel,false,false)
+		assert(s.freight.is_empty() and not map.following and s.brass==line.fare())
+		click(parcel,true,false)
+		click(parcel,false,false)
+		assert(map.following and s.freight.is_empty() and s.brass==line.fare())
+		settle()
+		map.frame(game,true)
+		settle()
+		pin = map.workshop_pin(game)
+		assert(map.shipping_sign(game)==box)
+		s.brass = line.fare()-1
+		click(pin,true,false)
+		if not exits.is_empty(): drag_to(map.workshop_sign(game,exits[0]).get_center())
+		drag_to(parcel)
+		game._process(.25)
+		assert(s.brass>line.fare() and not s.freight.has(i))
+		await capture("ship-"+N.NAMES[i])
+		var expected = s.simulation_copy()
+		assert(line.dispatch(expected))
+		click(parcel,false,false)
+		assert(s.freight==expected.freight and s.brass==expected.brass and s.north_site<0 and map.following)
+		settle()
+		await capture("cable-"+N.NAMES[i])
+		map.frame(game,true)
+		settle()
+		assert(not map.workshop_shipping(s) and not line.dispatch(s))
+	print("PASS: four workshop shipments and 288 handle positions")

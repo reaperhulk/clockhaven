@@ -790,12 +790,18 @@ func draw_workshops(h, hovered: int):
 
 # Once the tool is finished, its last working handle becomes a second
 # way to lay the same outbound links as the hub on the kingdom map.
+func workshop_ready(s) -> bool:
+	if not detail or following or selected<1 or selected>8 or s.north_site>=0: return false
+	if s.north[selected]!=3 or not s.jobs.is_empty() or s.planned_job()>=0: return false
+	var count := tool_counts(s,selected)
+	return count.x==count.y
+
+func workshop_shipping(s) -> bool:
+	return selected in Tram.ROUTES and not s.freight.has(selected) and workshop_ready(s)
+
 func workshop_links(s) -> PackedInt32Array:
 	var exits := PackedInt32Array()
-	if not detail or following or selected<1 or selected>4 or s.north_site>=0: return exits
-	if s.north[selected]!=3 or not s.jobs.is_empty() or s.planned_job()>=0: return exits
-	var count := tool_counts(s,selected)
-	if count.x!=count.y: return exits
+	if selected>4 or not workshop_ready(s): return exits
 	for i in range(1,N.PARENT.size()):
 		if N.PARENT[i]==selected and s.north[i]==0 and N.ready(s,i): exits.append(i)
 	return exits
@@ -818,18 +824,29 @@ func workshop_at(game, exits: PackedInt32Array, p: Vector2) -> int:
 		if workshop_sign(game,dest).has_point(p): return dest
 	return -1
 
-func draw_workshop_links(h, exits: PackedInt32Array, focus: int):
+func shipping_sign(game) -> Rect2:
+	# Keep the parcel at the edge nearest the cable. Foundry and
+	# Exchange can also have an outbound bridge on the same side.
+	var anchor := freight_sign(game,selected).get_center()
+	var box := Rect2(anchor-Vector2(99,31),Vector2(198,62))
+	for dest in workshop_links(game.state):
+		if workshop_sign(game,dest).grow(16).intersects(box):
+			box.position.y += 86 if anchor.y<400 else -86
+	return box
+
+func draw_workshop_links(h, exits: PackedInt32Array, focus: int, shipping_box: Rect2, parcel: bool):
 	var game = h.game
 	var s = game.state
 	var pin := workshop_pin(game)
 	var radius := 23 if selected in N.PRESSES else 34
 	if held>=0:
 		var tip := pointer
-		if focus>=0:
-			var box := workshop_sign(game,focus)
+		if focus>=0 or parcel:
+			var box := shipping_box if parcel else workshop_sign(game,focus)
 			tip = pin.clamp(box.position,box.end)
+		var valid: bool = s.brass>=sites[selected].tram.fare() if parcel else focus>=0
 		h.draw_line(pin,tip,h.INK,7,true)
-		h.draw_line(pin,tip,h.MINT if focus>=0 else h.GOLD,3,true)
+		h.draw_line(pin,tip,h.MINT if valid else h.GOLD,3,true)
 	h.draw_circle(pin,radius,h.INK,false,7,true)
 	h.draw_circle(pin,radius,h.MINT if held>=0 else h.GOLD,false,3,true)
 	for dest in exits:
@@ -843,6 +860,18 @@ func draw_workshop_links(h, exits: PackedInt32Array, focus: int):
 		var cost := N.price(s,dest)
 		var terms: String = h.amount(cost)+" brass" if s.brass>=cost else h.amount(ceili(cost-s.brass))+" short"
 		h.label(x+44,y+48,terms,15,h.WHITE,false,140)
+
+	if shipping_box.has_area():
+		var box := shipping_box
+		var fare: int = sites[selected].tram.fare()
+		var tint: Color = h.MINT if parcel and s.brass>=fare else h.GOLD
+		var x := box.position.x
+		var y := box.position.y
+		h.panel(x,y,198,62,h.PANEL if parcel else h.INK,tint,14)
+		draw_parcel(h,box.position+Vector2(24,31),tint)
+		h.label(x+41,y+25,"Ship to "+N.NAMES[N.SUPPLIES[selected]],17,tint,true,153)
+		var price: String = h.amount(fare)+" brass" if s.brass>=fare else h.amount(ceili(fare-s.brass))+" short"
+		h.label(x+41,y+48,price,15,h.WHITE,false,153)
 
 func tool_tip(h, i: int) -> String:
 	var s = h.game.state
@@ -1317,6 +1346,9 @@ func draw_terminal(h, town: int):
 			h.draw_arc(p,15,-PI/2,TAU*fraction-PI/2,48,color,3,true)
 	else:
 		h.ring(p,15,color)
+	draw_parcel(h,p,color)
+
+func draw_parcel(h,p: Vector2,color: Color):
 	h.draw_rect(Rect2(p-Vector2(7,6),Vector2(14,12)),color,false,2,true)
 	h.draw_line(p-Vector2(7,2),p+Vector2(7,-2),color,2,true)
 	h.draw_line(p-Vector2(0,6),p+Vector2(0,2),color,2,true)
@@ -1590,8 +1622,9 @@ func input(game, event):
 				return
 		if s.north_site>=0: return
 		var exits := workshop_links(s)
-		if not exits.is_empty():
-			if start.distance_to(workshop_pin(game))<=40: held = exits[0]
+		if not exits.is_empty() or workshop_shipping(s):
+			if start.distance_to(workshop_pin(game))<=40:
+				held = selected if exits.is_empty() else exits[0]
 			return
 		if gate_source(s) and tag_at(game,start)==0:
 			held = 1
@@ -1649,6 +1682,21 @@ func input(game, event):
 		held = -1
 		var pressed_selector := selector_down
 		selector_down = false
+		if workshop_shipping(s):
+			var box := shipping_sign(game)
+			if box.has_point(pointer):
+				if grip>=0 and start.distance_to(pointer)>=18:
+					var line: Tram = sites[selected].tram
+					if line.dispatch(s):
+						game.play_sound(game.SEAT)
+						game.save()
+						hint_age = 0
+						frame(game,true,true)
+				elif box.has_point(start) and start.distance_to(pointer)<9:
+					hint_age = 0
+					frame(game,true,true)
+				return
+			if grip==selected or box.has_point(start): return
 		if start.distance_to(pointer)<9:
 			var exits := workshop_links(s)
 			if not exits.is_empty() and (grip>=0 or workshop_at(game,exits,start)>=0): return
@@ -1783,7 +1831,10 @@ func overlay(h):
 	var sun_radius: float = h.sun_radius()+5.0 if detail else 21.0
 	var target := link_target(game,held,pointer)
 	var exits := workshop_links(s) if not busy else PackedInt32Array()
-	var offering := not exits.is_empty()
+	var shipping := not busy and workshop_shipping(s)
+	var shipping_box := shipping_sign(game) if shipping else Rect2()
+	var parcel := shipping_box.has_point(pointer if held>=0 else h.mouse)
+	var offering := not exits.is_empty() or shipping
 	var focus_link := target if aiming else workshop_at(game,exits,h.mouse)
 	var pin_hover: bool = offering and h.mouse.distance_to(workshop_pin(game))<=40
 	var tracing := maxi(hovered,cable) if overview else -1
@@ -1835,7 +1886,7 @@ func overlay(h):
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
 			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
 		if offering:
-			draw_workshop_links(h,exits,focus_link)
+			draw_workshop_links(h,exits,focus_link,shipping_box,parcel)
 		elif held>=0:
 			var socket := socket_at(game,held)
 			var weighted := not aiming and not socket and weight_pull(game,held)
@@ -2196,6 +2247,26 @@ func overlay(h):
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
 	if offering and focus_link>=0:
 		draw_link_choice(h,focus_link,aiming,"crank pin" if selected in N.PRESSES else "blue lamp")
+	elif shipping and not governor_hover:
+		var dest: int = N.SUPPLIES[selected]
+		var fare: int = sites[selected].tram.fare()
+		var handle := "crank pin" if selected in N.PRESSES else "blue lamp"
+		var prompt := "Drag the "+handle+" to ship"
+		if not exits.is_empty(): prompt += " or build a bridge"
+		if parcel:
+			prompt = "Release to book the next cart" if held>=0 else "Click to inspect the cable   •   Drag the "+handle+" to ship"
+			if s.brass<fare:
+				var action := "Hold until teal, then release" if held>=0 else "Click the parcel to inspect"
+				prompt = "Need "+h.amount(ceili(fare-s.brass))+" more brass   •   "+action
+		elif held>=0: prompt = "Drop on the parcel to ship   •   Release off the signs to cancel"
+		var cargo: String = Tram.CARGO[selected]+" for "+N.NAMES[dest]
+		if N.needs_weight(s,dest): cargo += "   •   "+("Tower weight" if dest%2 else "Lens weight")
+		cargo += "   •   "+h.amount(fare)+" brass"
+		if held<0 and not parcel:
+			if primer.timer>0: cargo = primer.message
+			elif polish.timer>0: cargo = polish.message
+		h.label(321,731,cargo,20,h.GOLD,true,710)
+		h.label(321,756,prompt,16,h.WHITE,false,710)
 	elif offering and (aiming or pin_hover):
 		h.label(321,731,"Drag to a district to lay its bridge",20,h.GOLD,true,710)
 		h.label(321,756,"Release outside the names to cancel   •   Esc for the kingdom map",16,h.WHITE,false,710)
@@ -2243,7 +2314,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.
