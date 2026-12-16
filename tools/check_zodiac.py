@@ -1,4 +1,4 @@
-"""Measure Zodiac motion from the twelve long gold ticks on the dial."""
+"""Measure Zodiac motion from the twelve hours and 72 gold ticks on the dial."""
 
 from pathlib import Path
 import sys
@@ -12,10 +12,11 @@ def check(folder):
     if not np.all(np.diff(trace[:, 0]) == 1):
         sys.exit("Missing dial frames")
     angles = np.linspace(0, 2*np.pi, 1440, endpoint=False)
-    radii = np.linspace(1.40, 1.68, 10)
+    radii = np.r_[np.linspace(1.40, 1.68, 10), np.linspace(1.76, 1.98, 10)]
     x = np.sin(angles[:, None])*radii
     z = np.cos(angles[:, None])*radii
-    cycle = np.exp(-12j*angles)
+    hours = np.exp(-12j*angles)
+    ticks = np.exp(-72j*angles)
     phase = []
     for i, cx, cy, xx, xy, zx, zy, _, _ in trace:
         with Image.open(folder / f'{int(i):03}.jpg') as image:
@@ -26,8 +27,15 @@ def check(folder):
             v = ((cy + xy*x + zy*z)*h/800).astype(int)
             pixels = np.asarray(image)[v,u].astype(float)
         gold = (pixels[..., 0] - pixels[..., 2]).clip(0, 110)
-        phase.append(np.angle(gold.mean(axis=1) @ cycle))
-    visible = np.unwrap(phase)/12
+        phase.append([gold[:, :10].mean(axis=1) @ hours, gold[:, 10:].mean(axis=1) @ ticks])
+    # The hour marks resolve whole ticks even if a fast frame travels
+    # more than half a tick. Align both tracks using only image data.
+    coarse, fine = np.angle(phase).T
+    coarse = np.unwrap(coarse)/12
+    residual = fine - 72*coarse
+    offset = np.angle(np.exp(1j*residual).mean())
+    correction = np.angle(np.exp(1j*(residual-offset)))/72
+    visible = coarse + correction
     shaft = trace[:, 7]/5
     error = visible-shaft
     peak = np.max(np.abs(np.degrees(error - np.median(error))))
@@ -41,7 +49,7 @@ def check(folder):
         print(f"{label} | visible {np.ptp(a):.3f} rad | predicted {np.ptp(b):.3f} rad")
         if len(a)<10 or not (a[-1]-a[0]>.05 and abs(np.ptp(a)-np.ptp(b))<.05):
             sys.exit("Incorrect direction or speed")
-    if not peak < 1.5:
+    if not peak < 0.5:
         sys.exit("Zodiac dial lost phase or tracking failed")
     print("PASS: rendered ticks follow the 5:1 drive under power and by hand")
 

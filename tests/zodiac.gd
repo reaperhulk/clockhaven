@@ -93,6 +93,65 @@ func check_spire_views():
 	print("Spire grip | 864 clear views | fixed index hidden in ",blocked)
 	game.free()
 
+# Project the actual inlay, independent of the input curve. The rendered
+# index stays at its starting pose while we advance just the input budget.
+func pixel_dials():
+	var count := 0
+	var funded := 0
+	for stage in 3:
+		plan(2 if stage==0 else 3)
+		var initial = game.state
+		initial.brass = initial.tooling_price(5)
+		if stage==2:
+			initial.turn_dial(2,5)
+			initial.brass = initial.tooling_price(5)
+		game._process(0)
+		var shaft: float = initial.shafts[4]
+		for j in 12:
+			game.yaw = j*TAU/12
+			var hour: int = game.spire_hour()
+			var tick := Vector3(0,0.07 if hour else 0.11,1.91).rotated(Vector3.UP,hour*TAU/12)
+			for pitch in [0.28,0.6,1.0,1.35]:
+				game.pitch = pitch
+				game.update_camera()
+				for hz in [30,60,120,0]:
+					# Also fund the lift mid-stroke at 60 Hz. A funded
+					# lift extends the first stop from 35% to 50% or 45%.
+					var paying: bool = hz==0
+					if paying and stage==2: continue
+					var dt: float = 1.0/(60 if paying else hz)
+					var span := (1.9 if stage==0 else 1.52) if paying else 0.76
+					var frames := ceili(span/dt)
+					for k in 5:
+						var s = initial.simulation_copy()
+						game.state = s
+						var offset := Vector2.ZERO if not k else 8*Vector2.from_angle(k*PI/2)
+						var p: Vector2 = (game.screen_point(index.to_global(tick))+offset).round()
+						game.refill_rim(dt)
+						button(p,true)
+						assert(game.ellipse_grip and not s.couplings[4])
+						for i in range(1,frames+1):
+							if paying and i==20:
+								var before: float = s.shafts[4]
+								s.brass = s.order_price()
+								s.advance(0.01,5)
+								assert(s.jobs.has(8) and s.shafts[4]==before and not s.couplings[4])
+								funded += 1
+							var t := float(i)/frames
+							var pt := index.to_global(tick.rotated(Vector3.UP,-span*t))
+							p = (game.screen_point(pt)+offset*(1-t)).round()
+							game.refill_rim(dt)
+							game.drag_rim(p)
+							if not game.turning_dial: break
+						button(p,false)
+						assert(is_equal_approx(s.shafts[4]-shaft,span*5))
+						assert(not game.dial_ready() and s.couplings[4]==int(paying))
+						count += 1
+						game.state = initial
+		game.free()
+	assert(count==2640 and funded==480)
+	print("Zodiac | ",count," pixel strokes including ",funded," payment handoffs")
+
 # Cross the threshold, reverse on the ratchet and either reach the
 # unpaid stop or carry the same pointer through automatic engagement.
 func planned_dial(step: int, crossing: bool):
@@ -132,10 +191,21 @@ func planned_dial(step: int, crossing: bool):
 			assert(s.jobs.has(8) and not s.couplings[4] and game.turning_dial)
 			assert(hour==game.spire_hour())
 			assert(is_equal_approx(s.shafts[4],start+travel))
-			button(mark(),false)
+			# Flick through the extended stop. Even with the clutch's
+			# full budget, only 0.14 dial radians can pass in one frame.
+			var stop: Vector2 = game.dial_mark(s.dial_remaining(5)/5)
+			move(stop)
+			var held: float = s.shafts[4]
+			assert(held>start+travel and held<=start+travel+0.14*5+0.00001)
+			assert(game.ellipse_grip and game.orbit_grip.least==0)
+			for tick in 6:
+				game._process(1.0/60)
+				move(stop)
+				assert(s.shafts[4]==held)
+			button(stop,false)
 			assert(s.couplings[4]==1 and not game.turning_dial)
 			game._process(0.25)
-			assert(s.shafts[4]>start+travel)
+			assert(s.shafts[4]>held)
 			break
 		if not game.dial_ready():
 			assert(not game.turning_dial and goal.distance_to(mark())<0.01)
@@ -178,6 +248,7 @@ func planned_dial(step: int, crossing: bool):
 	game.free()
 
 func run():
+	pixel_dials()
 	check_spire_views()
 	for step in [2,3]:
 		for crossing in [false,true]:

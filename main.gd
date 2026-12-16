@@ -301,7 +301,7 @@ var rim_takeover := false
 var rim_budget := 0.0
 var rim_spent := false
 var turning_dial := false
-var cage_grip := false
+var ellipse_grip := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
 var crank_row := 0
@@ -573,7 +573,7 @@ func crank_at(p: Vector2) -> int:
 	return 0
 
 func indexed_drive() -> bool:
-	return state.dome_drive(region) or state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.socket_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4]==1 or state.tooling_price(5)>0))
+	return state.dome_drive(region) or state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.socket_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4] in [1,2] or state.tooling_price(5)>0))
 
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
@@ -861,10 +861,12 @@ func drag_rim(p: Vector2):
 	if pulling_sail:
 		if not sail_ready(): return
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
-	if turning_dial and (cage_grip or state.ring_drive(region) or state.dome_drive(region)):
+	if turning_dial and (ellipse_grip or state.ring_drive(region) or state.dome_drive(region)):
+		if ellipse_grip and not state.solar_cage(region):
+			orbit_grip.extend_dial(self)
 		var step := orbit_grip.pull(p)
 		if step>0:
-			if cage_grip or state.dome_drive(region):
+			if ellipse_grip or state.dome_drive(region):
 				# Integer pointer samples can straddle a frame budget.
 				# Recover at most one small rounding error on a new
 				# forward sample, still within the same shaft-speed cap.
@@ -1497,7 +1499,7 @@ func abort_drag():
 	gate_start = -1
 	axle_side = 0
 	turning_dial = false
-	cage_grip = false
+	ellipse_grip = false
 	turning_pinion = false
 	crank_row = 0
 	ratchet_slack = 0.0
@@ -2435,7 +2437,7 @@ func update_sky(delta: float):
 		backdrop.set_twilight(night)
 
 func refill_rim(delta: float):
-	if turning_dial and (cage_grip or state.dome_drive(region)):
+	if turning_dial and (ellipse_grip or state.dome_drive(region)):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
@@ -3030,9 +3032,9 @@ func _input(event):
 						var dial := handle or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
-							if handle and state.solar_cage(region):
-								cage_grip = true
-								orbit_grip.prepare_cage(self)
+							if handle and region==5 and state.projects[4]>=2 and not state.ring_drive(5):
+								ellipse_grip = true
+								orbit_grip.prepare_ellipse(self)
 								orbit_grip.press(start,state.dial_remaining(5)*state.dial_ratio(5))
 							elif dial and state.dome_drive(region):
 								orbit_grip.prepare_dome(self)

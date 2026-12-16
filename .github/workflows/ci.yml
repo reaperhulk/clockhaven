@@ -154,10 +154,13 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Tidal axle" godot --headless --script tests/axle.gd
           python3 tools/check_godot.py --expect "PASS: Bell ring" godot --headless --script tests/bell_ring.gd
           python3 tools/check_godot.py --expect "PASS: overlapping Skyport controls" godot --headless --script tests/overlap.gd
+      - name: Install image inspection tools
+        if: matrix.suite == 'mechanics' || matrix.suite == 'progression'
+        run: |
+          python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/optical" -r tools/inspection-ci.txt
       - name: Measure central gear contact, sail travel and Tideforge engagement
         if: matrix.suite == 'mechanics'
         run: |
-          python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/optical" -r tools/inspection-ci.txt
           export RACE_FILM="$RUNNER_TEMP/inspection/race"
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: race motion captured' godot --resolution 1280x800 --audio-driver Dummy --script tests/race_motion.gd
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_race.py "$RACE_FILM"
@@ -290,7 +293,9 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Star globe" godot --headless --script tests/star_globe.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Viaduct" godot --audio-driver Dummy --script tests/viaduct.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Celestial" godot --audio-driver Dummy --script tests/ring_grip.gd
-          DIAL_PLAN="$RUNNER_TEMP/inspection/zodiac" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Zodiac" godot --audio-driver Dummy --script tests/zodiac.gd
+          export ZODIAC_FILM="$RUNNER_TEMP/inspection/zodiac-film"
+          DIAL_PLAN="$RUNNER_TEMP/inspection/zodiac" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Zodiac" godot --resolution 1280x800 --audio-driver Dummy --script tests/zodiac.gd
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_zodiac.py "$ZODIAC_FILM"
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/seat_dial.gd
           python3 tools/check_godot.py --expect "PASS: trade mast" godot --headless --script tests/tow.gd
           python3 tools/check_godot.py --expect "PASS: Cloudspire sight lines" godot --headless --script tests/tow_view.gd

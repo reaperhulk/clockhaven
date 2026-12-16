@@ -2553,7 +2553,9 @@ func world():
 				help = "Bring the "+mark+" to the gold ring"
 				if game.region==4 and game.tow_slip*game.dial_radius()>14:
 					help = "Clutch slipped   •   Release and pull the grip more slowly"
-				elif game.cage_grip and game.orbit_grip.least<=0:
+				elif game.ellipse_grip and game.orbit_grip.least<=0 and not s.solar_cage(game.region):
+					help = "Clutch slipped   •   Release and turn the dial more slowly"
+				elif game.ellipse_grip and game.orbit_grip.least<=0:
 					help = "Clutch slipped   •   Release and turn the spoke more slowly"
 				elif s.dome_drive(game.region) and game.orbit_grip.least<=0:
 					help = "Clutch slipped   •   Release and turn the roof key more slowly"

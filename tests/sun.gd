@@ -446,7 +446,7 @@ func cage_inputs():
 					var p := (start+off).round()
 					game.refill_rim(1.0/hz)
 					button(p,true)
-					assert(game.cage_grip and s.couplings[4]==0)
+					assert(game.ellipse_grip and s.couplings[4]==0)
 					for i in range(1,frames+1):
 						var t := float(i)/frames
 						var point: Vector3 = cage.to_global(spoke.rotated(Vector3.UP,-2.85*t))

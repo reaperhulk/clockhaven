@@ -16,7 +16,7 @@ var least := 0.0
 var straight_pull := false
 var pose := Transform3D.IDENTITY
 var size := 0.0
-const CAGE := -1
+const ELLIPSE := -1
 var source := 0
 
 # Unlike the expanding ring, the dome only rises. Preserve the
@@ -43,7 +43,7 @@ var cage_key := 0
 # Score once per camera direction, using the same starting phase even
 # as the motor advances. Never switch spokes in the middle of a pull.
 func spoke(game) -> int:
-	if game.cage_grip: return cage_key
+	if game.ellipse_grip: return cage_key
 	var s = game.state
 	var dir: Vector3 = game.camera.basis.z
 	var end: float = (s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)
@@ -69,16 +69,30 @@ func spoke(game) -> int:
 			cage_key = k
 	return cage_key
 
-# A fixed equator projects to an ellipse. Keep the target in screen
+# The cage and installed Zodiac project to ellipses. Keep the target in screen
 # coordinates as the spindle rotates, including on an off-center press.
-func prepare_cage(game):
-	source = CAGE
+func prepare_ellipse(game):
+	source = ELLIPSE
 	base = game.dial_center()
 	var radius: float = game.dial_radius()
 	x = Vector2.RIGHT*radius
 	z = Vector2.DOWN*radius*game.view_sine
 	var s = game.state
-	finish = cage_key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
+	key = cage_key if s.solar_cage(5) else game.spire_hour()
+	finish = key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
+
+# Payment or reaching the second spire threshold can move the stop
+# while the pointer is held. Extend the arc at both ends of the
+# remaining-travel coordinate without spending the player's slack.
+func extend_dial(game):
+	var s = game.state
+	var end: float = key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
+	var extra := finish-end
+	if extra<=0.000001: return
+	offset = offset*(least/initial)
+	initial = least+extra
+	least = initial
+	finish = end
 
 func prepare(game):
 	var s = game.state
@@ -124,7 +138,7 @@ func prepare(game):
 	key = chosen
 
 func point(left: float) -> Vector2:
-	if source==CAGE: return base+x*sin(finish+left)+z*cos(finish+left)
+	if source==ELLIPSE: return base+x*sin(finish+left)+z*cos(finish+left)
 	if not source:
 		var height := State.dome_rise(State.DOME_STOP-left/radians)
 		return base+rise*height+x*sin(finish+left)+z*cos(finish+left)
