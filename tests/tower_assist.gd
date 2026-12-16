@@ -31,6 +31,81 @@ func transition(s):
 			assert(absf(result.z-previous.z)<.001)
 		assert(trial.couplings[4]==2)
 
+var workshop_checks := 0
+
+func check_workshop(i: int):
+	var site = map.sites[i]
+	var work = site.works
+	var axis: Vector3 = (work.root.global_position-site.hub.global_position).normalized()
+	var tangent := axis.rotated(Vector3.UP,PI/2)
+	# Follow the pitch point and its neighboring teeth across a full
+	# lift. A clear grip alone doesn't guarantee a visible power path.
+	var joint: Vector3 = site.hub.global_position+axis*1.60+Vector3.UP*.12
+	for offset in [-.18,0.,.18]:
+		var end: Vector3 = joint+tangent*offset
+		assert(not preload("res://tests/inspection.gd").obscured(map,end+game.camera.basis.z*24,end),str([N.NAMES[i],offset,N.fraction(game.state,i)]))
+		workshop_checks += 1
+
+func check_framing(i: int):
+	var site = map.sites[i]
+	var work = site.works
+	var safe := Rect2(24,100,1232,588)
+	for wheel in site.chain+[site.hub,work.rotor]:
+		var radius: float = work.radius if wheel==work.rotor else (1.6 if wheel==site.hub else .8)
+		for step in 32:
+			var tip: Vector3 = wheel.global_position+Vector3.BACK.rotated(Vector3.UP,step*TAU/32)*(radius+.1)
+			assert(safe.has_point(game.screen_point(tip)),str([i,game.screen_point(tip)]))
+	check_workshop(i)
+
+func table_stroke(i: int):
+	var s = game.state
+	var assist = map.assist
+	var work = map.sites[i].works
+	assert(assist.table_ready(game))
+	var origin: Vector2 = game.screen_point(work.rotor.global_position+Vector3.UP*.075)
+	var scale: Vector2 = Vector2(1,game.view_sine)*work.radius*800/game.zoom
+	var sign_y := N.direction_at(i)
+	var start := PI/2-sign_y*.63
+	var p := origin+Vector2.from_angle(start)*scale
+	var left: float = s.north_left
+	s.north_left = N.work(s,i)-N.PITCH*.5
+	assert(assist.pin_at(game,p)!=assist.TABLE)
+	s.north_left = left
+	assert(assist.pin_at(game,p)==assist.TABLE and assist.pin_at(game,origin)!=assist.TABLE)
+	move_to(p)
+	await capture("rim-"+N.NAMES[i])
+	click(p,true,false)
+	assert(assist.held and assist.axle==assist.TABLE and assist.sense(game)==sign_y)
+	var base = s.simulation_copy()
+	var idler = s.simulation_copy()
+	var control = preload("res://tower_assist.gd").new()
+	control.held = true
+	control.axle = 2
+	var energy := 0.
+	# The same stroke length at the tooth tips should do the same work
+	# on the workshop wheel as on a 16T idler, including acceleration.
+	for tick in 36:
+		var step := .03
+		var a: float = work.rotor.rotation.y
+		var shaft: float = s.shafts[4]
+		p = origin+Vector2.from_angle(start+sign_y*step*(tick+1))*scale
+		move_to(p)
+		game._process(1./60)
+		control.sweep = step*work.teeth/16.
+		idler.advance(1./60,0,false,control.consume(game,1./60))
+		energy += s.hand_work
+		assert(absf(idler.shafts[4]-s.shafts[4])<.0001)
+		assert(absf(angle_difference(a,work.rotor.rotation.y)+sign_y*(s.shafts[4]-shaft)*32/work.teeth)<.00001)
+		if tick==20 and i in [1,2,9]: await capture("push-rim-"+N.NAMES[i])
+	base.advance(.6)
+	assert(energy>0 and energy<=s.HAND_TORQUE*1.08*work.teeth/16.+.001 and s.shafts[4]>base.shafts[4])
+	move_to(origin+Vector2.from_angle(start+sign_y*.91)*scale)
+	game._process(1./60)
+	assert(s.hand_work==0 and assist.slack>.16)
+	click(p,false,false)
+	assert(not assist.held)
+	print("Workshop rim ",N.NAMES[i]," | ",work.teeth,"T | ",energy," J")
+
 func tower(i: int, weight: bool):
 	var s = game.state
 	s.north.fill(3)
@@ -44,9 +119,14 @@ func tower(i: int, weight: bool):
 	s.couplings[4] = 1
 	s.governor = false
 	s.speed = 0.
+	var bearing: float = game.yaw
 	map.begin(game,i,weight)
+	var initial: float = game.yaw
+	assert(absf(angle_difference(bearing,initial))<.00001)
 	settle()
+	assert(absf(game.yaw-initial)<=PI+.00001)
 	game._process(1.)
+	check_framing(i)
 	assert(map.assist.available(game))
 	if i==9: transition(s)
 	var center: Vector2 = map.assist.center(game)
@@ -81,6 +161,8 @@ func tower(i: int, weight: bool):
 	for k in 60:
 		var a := wheel.rotation.y
 		var b := hub.rotation.y
+		var work = map.sites[i].works
+		var prior: float = work.rotor.rotation.y
 		var shaft: float = s.shafts[4]
 		p = game.screen_point(contact(i,start-sign_y*(k+1)*.045))
 		move_to(p)
@@ -90,6 +172,8 @@ func tower(i: int, weight: bool):
 		total += s.hand_work
 		assert(absf(angle_difference(a,wheel.rotation.y)-2*sign_y*turn)<.00001)
 		assert(absf(angle_difference(b,hub.rotation.y)-sign_y*turn)<.00001)
+		var driven := angle_difference(prior,work.rotor.rotation.y)
+		assert(absf(driven+sign_y*turn*32/work.teeth)<.00001)
 		var rise := N.fraction(s,i)
 		if weight: rise = 1.-clampf(rise/.55,0,1)
 		assert(absf(ring.position.y-lerpf(map.LOWER,map.sites[i].height-.87,rise))<.00001)
@@ -102,15 +186,18 @@ func tower(i: int, weight: bool):
 	click(p,false,false)
 	game._process(.01)
 	assert(not map.assist.held and s.hand_work==0)
+	if not weight: await table_stroke(i)
 	for tick in 600:
 		if N.fraction(s,i)>=.52: break
 		game._process(.1)
+		if tick%8==0: check_workshop(i)
 	assert(N.fraction(s,i)>=.52)
 	await capture(id+"-mid")
 	await survey_pinions(i,true)
 	for extra in 600:
 		if N.fraction(s,i)>=.94: break
 		game._process(.1)
+		if extra%8==0: check_workshop(i)
 	await survey_pinions(i,false)
 	game._process(90)
 	settle()
@@ -166,6 +253,7 @@ func run():
 	for i in range(1,10):
 		await tower(i,false)
 		if i%2: await tower(i,true)
+	print("Workshop sight lines | ",workshop_checks," clear rays")
 	await test_limit()
 	print("PASS: tower assists | ",contacts," contacts | phase error ",worst)
 	quit()
@@ -320,7 +408,7 @@ func check_valve_sight_lines(end: Vector3):
 func survey_pinions(i: int, push: bool):
 	var s = game.state
 	var assist = map.assist
-	var scale := Vector2(1.,game.view_sine)*float(assist.radius(game))*.78
+	var scale := Vector2(1.,game.view_sine)*float(assist.pin_radius(game))*.78
 	for j in 4:
 		var wheel: Node3D = map.sites[i].chain[j]
 		var center: Vector2 = assist.pin_center(game,j)

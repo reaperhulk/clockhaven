@@ -508,6 +508,31 @@ func map_lens(s) -> Vector2:
 	if s.complete(5) and not s.north[0]: return Vector2(61.0,0.925)
 	return Vector2(56.0,0.705)
 
+# Relative bearing and elevation for each tower lift. Look from the
+# opposite bank at the Mint and Foundry to see past the tower roof.
+const TOWER_VIEWS := [
+	Vector2(0,1.02),Vector2(0,.96),Vector2(PI,1.40),Vector2(PI,1.03),
+	Vector2(.15,1.32),Vector2(.05,1.23),Vector2(0,1.30),Vector2(.17,1.12),
+	Vector2(.21,1.22),Vector2(.1,1.40)
+]
+
+# Project the swept envelopes onto the final camera plane just once
+# per flight. Keep the driven table as well as the four grips between
+# the header and footer, independent of table diameter and tower height.
+func tower_bounds(site: Dictionary, right: Vector3, up: Vector3) -> Rect2:
+	var work: Works = site.works
+	var offset := work.root.position
+	var parts := [[site.chain[0].position,.95],[site.chain[3].position,.95],
+		[Vector3.ZERO,1.7],[UP*site.height,1.26],[offset,work.radius+.14]]
+	if work.radial:
+		parts.append([offset+offset.normalized()*3+UP*4.4,.7])
+	var bounds := Rect2()
+	for part in parts:
+		var v: Vector3 = part[0]
+		var center := Vector2(v.dot(right),v.dot(up))
+		bounds = bounds.merge(Rect2(center,Vector2.ZERO).grow(part[1]))
+	return bounds
+
 func frame(game, close: bool, cable := false):
 	chart.cancel()
 	reveal_start = 0.0
@@ -548,19 +573,17 @@ func frame(game, close: bool, cable := false):
 		# sleeping beacon both clear the hand's sweep.
 		var line := N.center(N.PARENT[selected])-N.center(selected)
 		pos = N.center(selected)+line*0.32+UP*1.1
-		yaw = atan2(line.x,line.z)-PI/2
-		tilt = 1.02
+		var view: Vector2 = TOWER_VIEWS[selected]
+		yaw = atan2(-line.z,line.x)+view.x
+		tilt = view.y
 		size = 11.8
 		if selected>0:
-			# Center the tower and the handwheel together. Leave room
-			# for the counterweight and the taller Crown at full height.
-			var height: float = sites[selected].height
-			pos = N.center(selected)+line*0.21+UP*(height*0.56)
-			tilt = 0.94
-			size = maxf(10.2,height*1.5+3.1)
-			yaw = wrapf(yaw,-PI,PI)
-			# Look over the press housings to expose the last brass idler.
-			if selected in [5,7]: tilt = 1.16
+			var right := Vector3.RIGHT.rotated(UP,yaw)
+			var up := UP.rotated(Vector3.RIGHT,-tilt).rotated(UP,yaw)
+			var bounds := tower_bounds(sites[selected],right,up)
+			var center := bounds.get_center()
+			pos = N.center(selected)+right*center.x+up*center.y
+			size = maxf(9.2,maxf(bounds.size.y*800/548,bounds.size.x*800/1150))
 	if close and game.state.north_site==selected and game.state.north[selected]==2:
 		var site: Dictionary = sites[selected]
 		if site.works: yaw = wrapf(site.works.angle+PI/2,-PI,PI)
@@ -595,6 +618,10 @@ func frame(game, close: bool, cable := false):
 		pos = sites[9].works.root.global_position+Vector3(1.9,4.4,0)
 		size = 15.6
 		tilt = .64
+	# Unwrap the start, keeping the destination canonical even when
+	# the previous and next bearings straddle the back of the map.
+	yaw = wrapf(yaw,-PI,PI)
+	game.yaw = yaw+angle_difference(yaw,game.yaw)
 	game.flight.tween_property(game,"focus",pos,0.78)
 	game.flight.tween_property(game,"pitch",tilt,0.78)
 	game.flight.tween_property(game,"yaw",yaw,0.78)
@@ -1681,6 +1708,7 @@ func overlay(h):
 						var change := "Load eases at 55%" if fraction<0.55 else "Load eased"
 						if fraction<0.55 and N.balanced(s,i): change = "Weight seats at 55%"
 						if fraction>=0.55 and slot==1: change += "   •   2 for Overdrive"
+						if assist.axle<0 and assist.table_ready(game): turn = "Turn bridge gears or the large rim"
 						help = turn+"   •   "+change
 					if assist.held and assist.slack>0.08: help = turn+" to catch the pawl again"
 				if slot and recovery==N.Shift.NONE and not assist.held and not following and s.north_left<=N.work(s,i):
@@ -1693,6 +1721,11 @@ func overlay(h):
 						if timing.slot!=slot: recommend_slot = timing.slot
 					elif is_finite(timing.current):
 						goal += "   •   "+h.duration_text(timing.current)
+				if assist.available(game) and assist.table_ready(game):
+					if assist.axle==assist.TABLE:
+						var teeth: int = sites[i].works.teeth
+						goal = "%s   •   Tower %d%%   •   %dT wheel %.1f rpm   •   %.0f N·m load"%[N.NAMES[i],int(fraction*100),teeth,rpm*32/teeth,N.force(s,i)]
+						help = assist.instruction(game)+"   •   Drives the 32T hub"
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 				h.draw_rect(Rect2(375,766,530,4),h.EDGE)

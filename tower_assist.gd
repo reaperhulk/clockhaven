@@ -25,11 +25,22 @@ func lens(game) -> bool:
 
 # A drag stays on the original axle even if the pointer crosses the
 # contact patch or the next pair starts turning under the hand.
+const TABLE := 4
 var axle := -1
 
+func table_ready(game) -> bool:
+	var i: int = game.north.selected
+	var s = game.state
+	return i>0 and s.north_site==i and s.north[i]==1 and s.north_left>0 and N.work(s,i)-s.north_left>=N.PITCH
+
+
 func pin_center(game, j: int) -> Vector2:
-	var wheel: Node3D = game.north.sites[game.north.selected].chain[j]
+	var site = game.north.sites[game.north.selected]
+	var wheel: Node3D = site.works.rotor if j==TABLE else site.chain[j]
 	return game.screen_point(wheel.to_global(Vector3.UP*.075))
+
+func pin_radius(game) -> float:
+	return .8*800/game.zoom
 
 func pin_at(game,p: Vector2) -> int:
 	var i: int = game.north.selected
@@ -41,10 +52,14 @@ func pin_at(game,p: Vector2) -> int:
 	var best := -1
 	var nearest := 1.12
 	for j in range(1 if i==0 else 0,count):
-		var r := ((p-pin_center(game,j))/Vector2(1,game.view_sine)).length()/radius(game)
+		var r: float = ((p-pin_center(game,j))/Vector2(1,game.view_sine)).length()/pin_radius(game)
 		if r>=.35 and r<=nearest:
 			best = j
 			nearest = r
+	if best<0 and table_ready(game):
+		var v := (p-pin_center(game,TABLE))/Vector2(1,game.view_sine)
+		var reach: float = v.length()*game.zoom/(800*N.table_radius(i))
+		if reach>=.83 and reach<=1.07: return TABLE
 	return best
 
 func pin(game) -> int:
@@ -62,7 +77,8 @@ func center(game) -> Vector2:
 	return pin_center(game,pin(game))
 
 func radius(game) -> float:
-	return (game.north.RIM_RADIUS if lens(game) else .8)*800/game.zoom
+	if axle==TABLE: return N.table_radius(game.north.selected)*800/game.zoom
+	return game.north.RIM_RADIUS*800/game.zoom if lens(game) else pin_radius(game)
 
 func local(game,p: Vector2) -> Vector2:
 	return (p-center(game))/Vector2(1,game.view_sine)/radius(game)
@@ -100,12 +116,13 @@ func press(game,p: Vector2) -> bool:
 # The two copper idlers and hub all turn in the same direction.
 # A positive world Y rotation projects counterclockwise on screen.
 func sense(game) -> float:
-	return N.direction_at(game.north.selected) if brass(game) else -N.direction_at(game.north.selected)
+	return N.direction_at(game.north.selected) if axle==TABLE or brass(game) else -N.direction_at(game.north.selected)
 
 func direction(game) -> String:
 	return "clockwise" if sense(game)>0 else "counterclockwise"
 
 func instruction(game) -> String:
+	if axle==TABLE: return "Turn the large wheel "+direction(game)
 	if brass(game): return "Turn brass "+direction(game)
 	return ("Turn the rim " if lens(game) else "Turn copper ")+direction(game)
 
@@ -132,6 +149,9 @@ func consume(game, delta: float) -> float:
 	# overlap, so individual pixel steps do not switch the pawl on/off
 	# when the screen refreshes faster than the mouse.
 	var arc := sweep
+	# Equal tangential travel at the pitch circle. Express the workshop
+	# stroke at the 16T idler before applying the same speed and work caps.
+	if axle==TABLE: arc *= game.north.sites[game.north.selected].works.teeth/16.
 	sweep = 0
 	var cap: float = game.state.HAND_HUB_SPEED*(1 if lens(game) else 2)
 	if arc>0:
@@ -166,9 +186,12 @@ func guide(h):
 		var tint: Color = h.GOLD if push>0 else h.FAINT
 		var x := p.x+r+28 if lens(game) else p.x-92
 		var y := p.y-18 if lens(game) else p.y-r-56
+		if axle==TABLE and ((p.x<640 and p.x-r>226) or (p.x>=640 and p.x+r<1054)):
+			x = p.x-r-206 if p.x<640 else p.x+r+22
+			y = p.y-18
 		h.panel(x,y,184,37,h.INK,tint,12)
 		h.label(x,y+25,"Hand   +%.1f N·m"%push,18,tint,false,184)
-		if lens(game):
+		if lens(game) or axle==TABLE:
 			var grip := p+previous.normalized()*Vector2(1,game.view_sine)*r
 			h.draw_circle(grip,9,h.INK,false,5,true)
 			h.draw_circle(grip,9,tint,false,3,true)
@@ -178,7 +201,7 @@ func guide(h):
 		return
 	var path := PackedVector2Array()
 	var forward := sense(game)>0
-	var front := lens(game)
+	var front := lens(game) or axle==TABLE
 	var reach := r if front else r*.78
 	for j in 25:
 		var t := (j if forward else 24-j)/24.0
