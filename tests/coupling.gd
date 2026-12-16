@@ -62,16 +62,25 @@ func run():
 		await record(start+Vector2(65,-32)*(1-smoothstep(0,37,i)))
 	assert(game.paddle_ready())
 	for stroke in 2:
+		start = game.hud.paddle_path()[0]
 		button(start,true)
 		assert(game.pulling_paddle)
+		end = game.hud.paddle_path()[-1]
+		var marker: Vector2 = game.hud.paddle_contact()
+		assert(marker.is_finite()==(stroke==1))
 		var p := start
 		for i in range(1,25):
-			p = game.paddle_mark(-0.83+1.66*i/24)
+			p = game.paddle_mark(game.blade_start+game.blade_span*i/24)+game.blade_offset
 			move(p)
 			await record(p)
 			if not game.pulling_paddle: break
+			assert(end.distance_to(game.hud.paddle_path()[-1])<0.01)
+			if marker.is_finite():
+				var current: Vector2 = game.hud.paddle_contact()
+				if s.shafts[2]<contact: assert(current.distance_to(marker)<0.01)
+				else: assert(not current.is_finite())
 		button(p,false)
-		var target := start if stroke==0 else end+Vector2(-40,40)
+		var target: Vector2 = game.hud.paddle_path()[0] if stroke==0 else end+Vector2(-40,40)
 		for i in 12: await record(p.lerp(target,smoothstep(0,11,i)))
 	assert(s.progress(6)>0.9 and s.couplings[2]==1)
 	for i in 18: await record(end+Vector2(-40,40))

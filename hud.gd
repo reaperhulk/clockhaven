@@ -799,13 +799,23 @@ func sail_guide(arc: PackedVector2Array):
 func held_paddle_path() -> PackedVector2Array:
 	var s = game.state
 	var angle: float = game.blade_start+game.blade_travel
-	var reach: float = minf(1.35,maxf(0.83,game.blade_start+0.55))
-	var span := minf(s.paddle_remaining()*s.PADDLE_RATIO,maxf(0,reach-angle))
+	var span := minf(s.paddle_remaining()*s.PADDLE_RATIO,maxf(0,game.blade_span-game.blade_travel))
 	var arc := PackedVector2Array()
 	for i in 17:
 		var travel := i*span/16
 		arc.append(game.paddle_mark(angle+travel,travel)+game.blade_offset)
 	return arc
+
+# The copper pinions engage partway through the final pull. Their
+# contact point stays fixed on the guide until the wheel reaches it.
+func paddle_contact() -> Vector2:
+	var s = game.state
+	if not game.pulling_paddle or not s.sliding_pinions(): return Vector2.INF
+	var travel: float = (s.PINION_CONTACT-s.progress(6))*s.jobs[6].angle*s.PADDLE_RATIO
+	if travel<=0 or travel>game.blade_span-game.blade_travel: return Vector2.INF
+	return game.paddle_mark(game.blade_start+game.blade_travel+travel)+game.blade_offset
+
+const PADDLE_STEPS := 24
 
 # The bridge gears can project across the paddle wheel. Keep the longest
 # continuous pull clear of their hit areas, including the pickup disc.
@@ -825,15 +835,10 @@ func paddle_path() -> PackedVector2Array:
 	var center: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER))
 	var across: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER+Vector3.RIGHT*0.56))-center
 	var arc := PackedVector2Array()
-	var pickup := -minf(0.83,game.paddle_limit()*0.75)
-	var span := 0.83-pickup
-	if game.axle_mode(): span = minf(span,game.state.paddle_remaining()*game.state.PADDLE_RATIO)
-	if game.state.order==3:
-		# Show a little overrun so a rounded pointer can seat the pawl.
-		span = clampf(game.state.paddle_remaining()*game.state.PADDLE_RATIO+0.03,0.55,span)
-		pickup = -span/2
-	for i in 25:
-		var travel := i*span/24
+	var span: float = game.paddle_span()
+	var pickup := -minf(0.83,game.paddle_limit()*0.75) if game.axle_mode() else -span*0.5
+	for i in PADDLE_STEPS+1:
+		var travel := i*span/PADDLE_STEPS
 		arc.append(game.paddle_mark(pickup+travel,travel))
 	var best := PackedVector2Array()
 	# A sideways shift stays on the same blade and preserves its angle.
@@ -853,7 +858,7 @@ func paddle_path() -> PackedVector2Array:
 				path = PackedVector2Array()
 		if path.size()>best.size(): best = path
 		if best.size()==arc.size(): break
-	if best.size()<5 or (not game.axle_mode() and best[0].distance_to(best[-1])<28): best.clear()
+	if best.size()<5: best.clear()
 	return best
 
 func arc_guide(path: PackedVector2Array):
@@ -1226,6 +1231,10 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			if stroke[0].distance_to(stroke[-1])>3:
 				draw_polyline(stroke,INK,6,true)
 				draw_polyline(stroke,MINT,2,true)
+			var contact := paddle_contact()
+			if contact.is_finite() and contact.distance_to(stroke[0])>9 and contact.distance_to(stroke[-1])>16:
+				draw_circle(contact,8,INK,true,-1,true)
+				draw_colored_polygon(PackedVector2Array([contact+Vector2.UP*6,contact+Vector2.RIGHT*6,contact+Vector2.DOWN*6,contact+Vector2.LEFT*6]),CORAL)
 			ring(stroke[-1],11,GOLD)
 			ring(stroke[0],6,MINT)
 		else: arc_guide(stroke)
@@ -2540,7 +2549,8 @@ func world():
 			if s.sliding_pinions():
 				help = "Pull the paddles to mesh both copper gears"
 				if game.pulling_paddle:
-					help = "Keep pulling to mesh at 85%" if s.progress(6)<s.PINION_CONTACT else "Gears meshed   •   Pull to 90%"
+					help = "Pull to the ring, then grab again" if s.progress(6)<s.PINION_CONTACT else "Gears meshed   •   Pull to 90%"
+					if paddle_contact().is_finite(): help = "Gears mesh at 85%   •   Keep pulling to the ring"
 			if game.pulling_paddle and game.paddle_slip*game.PADDLE_RADIUS*800/game.zoom>14:
 				help = "Clutch slipped   •   Release and pull the paddles more slowly"
 			elif game.pulling_paddle and not stroke.is_empty() and stroke[0].distance_to(stroke[-1])<2 and s.paddle_remaining()*s.PADDLE_RATIO>0.08:

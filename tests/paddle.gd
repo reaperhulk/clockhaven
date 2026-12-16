@@ -55,6 +55,7 @@ func check_pickups(dock: Node3D):
 	var pose := Vector3(game.yaw,game.pitch,game.zoom)
 	game.focus = dock.to_global(game.PADDLE_CENTER)
 	var shown := 0
+	var peak_jump := 0.0
 	var blocked := 0
 	var missed := 0
 	for heading in 36:
@@ -74,6 +75,9 @@ func check_pickups(dock: Node3D):
 					var offset := Vector2.ZERO if not i else Vector2.from_angle(i*PI/4)
 					var p: Vector2 = path[0]+offset*5
 					button(p,true)
+					if not i and game.pulling_paddle:
+						var jump := path[-1].distance_to(game.hud.paddle_path()[-1])
+						peak_jump = maxf(peak_jump,jump)
 					if not game.pulling_paddle or game.hud.target(p)!="rim":
 						missed += 1
 						if missed<5: print("Miss ",heading," ",tilt," ",size," ",offset," ",game.hud.target(p))
@@ -83,6 +87,8 @@ func check_pickups(dock: Node3D):
 	game.pitch = pose.y
 	game.zoom = pose.z
 	game.update_camera()
+	print("Paddle | peak target shift ",peak_jump," px")
+	assert(peak_jump<0.01)
 	print("Paddle views ",shown," clear, ",blocked," blocked, ",missed," misses")
 	assert(shown>=750 and missed==0)
 
@@ -209,7 +215,67 @@ func run():
 		assert(s.couplings[2]==1)
 	assert(contact and is_equal_approx(s.progress(6),s.COUPLING_STOP))
 	assert(not game.pulling_paddle and s.pull_paddle(1)==0)
+	if not film: check_guides(dock)
 	game._process(30)
 	assert(s.complete(3))
 	print("PASS: paddle projection, 2:1 back-drive, reversal lock, release and stop")
 	quit()
+
+func check_guides(dock: Node3D):
+	var s = game.state
+	var old := Vector3(game.yaw,game.pitch,game.zoom)
+	var focus: Vector3 = game.focus
+	var left: float = s.jobs[6].left
+	var shaft: float = s.shafts[2]
+	var turns: Array = s.turns[2].duplicate()
+	game.focus = dock.to_global(game.PADDLE_CENTER)
+	var count := 0
+	var missed := 0
+	var jump := 0.0
+	var shortest := INF
+	for size in [7.0,12.0,18.0,26.0]:
+		game.zoom = size
+		for heading in [0.0,0.45,1.45]:
+			game.yaw = heading
+			game.pitch = 0.86
+			game.update_camera()
+			for scale in [1,2]:
+				for hz in [30,60,120]:
+					for phase in [0.25,0.70]:
+						s.jobs[6].left = s.jobs[6].angle*(1.0-phase)
+						game._process(0)
+						for stroke in (3 if phase==0.25 else 2):
+							if not game.paddle_ready(): break
+							game.refill_rim(1.0/hz)
+							var path: PackedVector2Array = game.hud.paddle_path()
+							assert(not path.is_empty())
+							var p: Vector2 = (path[0]*scale).round()/scale
+							button(p,true)
+							assert(game.pulling_paddle)
+							var end: Vector2 = game.hud.paddle_path()[-1]
+							shortest = minf(shortest,p.distance_to(end))
+							jump = maxf(jump,end.distance_to(path[-1]))
+							var a: float = game.blade_start
+							var span: float = game.paddle_angle(end)-a
+							var steps := maxi(1,ceili(span*hz/1.5))
+							for i in range(1,steps+1):
+								var point: Vector2 = game.paddle_mark(a+span*i/steps)+game.blade_offset
+								p = (point*scale).round()/scale
+								move(p)
+								if not game.pulling_paddle: break
+								game.refill_rim(1.0/hz)
+							button(p,false)
+							assert(s.couplings[2]==1)
+						count += 1
+						var stop: float = s.PADDLE_STOP if phase==0.25 else s.COUPLING_STOP
+						if game.paddle_ready() or not is_equal_approx(s.progress(6),stop): missed += 1
+	print("Coupling | ",count," attempts, ",missed," missed, target shift ",jump," px, shortest ",shortest," px")
+	game.focus = focus
+	game.yaw = old.x
+	game.pitch = old.y
+	game.zoom = old.z
+	game.update_camera()
+	s.jobs[6].left = left
+	s.shafts[2] = shaft
+	s.turns[2] = turns
+	assert(count==144 and not missed and jump<1 and shortest>50)

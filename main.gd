@@ -611,6 +611,7 @@ const PADDLE_RADIUS := Outer.BLADE_RADIUS
 var blade_start := 0.0
 var blade_work := 0.0
 var blade_travel := 0.0
+var blade_span := 0.0
 var blade_offset := Vector2.ZERO
 var blade_tangent := Vector2.ZERO
 
@@ -652,6 +653,29 @@ func blade_radius(work: float) -> float:
 func paddle_limit() -> float:
 	if not axle_mode(): return 1.35
 	return atan(state.jobs[6].angle*state.PADDLE_RATIO/4.0)
+
+# Divide long pulls evenly so the last one is still easy to grab.
+# Recompute between strokes, never while the player holds the wheel.
+func paddle_span() -> float:
+	var left: float = state.paddle_remaining()*state.PADDLE_RATIO
+	var reach := 0.83+minf(0.83,paddle_limit()*0.75)
+	return left/maxi(1,ceili(left/reach))
+
+func begin_paddle():
+	var preview: PackedVector2Array = hud.paddle_path()
+	pulling_paddle = true
+	blade_start = rim_angle
+	blade_work = state.progress(6)
+	blade_offset = start-paddle_mark(rim_angle)
+	blade_tangent = (paddle_mark(PI/2)-paddle_mark(-PI/2)).normalized()
+	blade_travel = 0
+	blade_span = paddle_span()
+	# The bridge can obscure either end of the proposed sweep. Preserve
+	# the visible length when the player takes the highlighted grip.
+	if not preview.is_empty() and start.distance_to(preview[0])<=9:
+		blade_span *= float(preview.size()-1)/hud.PADDLE_STEPS
+	blade_span = minf(1.35-rim_angle,blade_span)
+	if axle_mode(): state.grip_rim(3)
 
 func paddle_mark(angle: float, travel := 0.0) -> Vector2:
 	var radius := PADDLE_RADIUS
@@ -856,7 +880,7 @@ func drag_rim(p: Vector2):
 		# A rounded sample can land just short of the end of the cam.
 		# Seat only inside the frame allowance and on a forward pull.
 		if step>0 and left-step<0.00001: step = left
-		elif axle_mode() and step>0 and left<=rim_budget and left>step:
+		elif step>0 and left<=rim_budget and left>step:
 			var tip := paddle_mark(blade_start+blade_travel+left,left)+blade_offset
 			if p==tip.round() or p*2==(tip*2).round(): step = left
 		rim_angle = angle
@@ -3169,17 +3193,10 @@ func _input(event):
 							turning_dial = dial
 							turning_pinion = pin
 							if region==3 and dial: crank_row = crank_at(start)
-							pulling_paddle = paddle
 							turning_rim = region
 							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
-							if paddle:
-								blade_start = rim_angle
-								blade_work = state.progress(6)
-								blade_offset = start-paddle_mark(rim_angle)
-								blade_tangent = (paddle_mark(PI/2)-paddle_mark(-PI/2)).normalized()
-								blade_travel = 0
-								if axle_mode(): state.grip_rim(3)
+							if paddle: begin_paddle()
 							rim_valid = true
 							dragging = false
 							return
