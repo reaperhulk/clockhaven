@@ -82,6 +82,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 		var roof := 0.0
 		var ring_target := 0.0
 		var grips := {}
+		var activity := []
 		var first_tool := -1.0
 		var second_tool := -1.0
 		var pinion_used := false
@@ -105,6 +106,9 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			var phase := s.phase_index(id)
 			# Give the player one second to react. Finish a hand stroke
 			# before touching the clutch, and spend this tick on the shift.
+			var prior_hand := hand
+			var prior_bursts := bursts
+			var prior_changes := changes
 			var shifting := false
 			var pushing := false
 			if check_payment and now>=placed+1:
@@ -262,6 +266,19 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				last = now+DT
 			else:
 				s.advance(DT)
+			if file:
+				# Record actual progress, not attempts to turn a slipping
+				# wheel. Commands are instants, hand motion spans a tick.
+				var t := now-placed
+				if hand>prior_hand:
+					if not activity.is_empty() and activity[-1][2]=="hand" and activity[-1][1]==t:
+						activity[-1][1] += DT
+					else:
+						activity.append([t,t+DT,"hand"])
+				elif bursts>prior_bursts:
+					activity.append([t,t,"wind"])
+				elif shifting or changes>prior_changes:
+					activity.append([t,t,"shift"])
 			now += DT
 			if gears!="Hold" and s.jobs.has(id) and s.phase_index(id)==1 and (phase==0 or funded<0):
 				shift_due = now+1
@@ -283,7 +300,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			longest = rested
 			peak = job
 		assert(funded>=0)
-		if file: file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool,JSON.stringify(grips) if grips else ""])
+		if file: file.store_csv_line([name,policy,delay,job,placed,funded-placed,now-funded,now,hand,rested,roof,first_tool,gears,int(shifted),clicks,bursts,changes,second_tool,JSON.stringify(grips) if grips else "",JSON.stringify(activity)])
 	assert(s.complete(5))
 	if file: print(gears," ",name," ",policy," ",delay," ",int(now/60),":%02d"%int(fmod(now,60))," max %.1f "%longest,peak)
 	assert(not remaining and s.jobs.is_empty() and s.planned_job()<0)
@@ -304,7 +321,7 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding","Sunwheel grips"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding","Sunwheel grips","Effective input intervals"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Payment clutch","Wind every 6s","Workshop advice","Small gains"]:

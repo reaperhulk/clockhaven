@@ -22,6 +22,13 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 .compare caption{text-align:left;color:#fff1d6;font:21px Georgia;margin:14px 0 8px}
 #impact{padding:14px 16px;margin:18px 0;border-left:3px solid #67d3c4;background:#0c2534}
 .shift{display:block;color:#74e2cd;font-size:12px}
+#activity{margin:24px 0 10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+#activity h2{margin:0}#activity select{width:auto;margin:0}
+.inputs{margin-top:5px;height:9px}
+.inputs span{position:absolute;height:100%;min-width:2px}
+.inputs .hand{background:#a2b5ff}.inputs .shiftMark{background:#ff94bc;width:3px}.inputs .wind{background:#fff;width:3px}
+.inputs .quiet{background:#583748}
+#rows .longest{color:#ffb6c9}
 </style><main>
 <header>CLOCKHAVEN &nbsp; / &nbsp; VERSION &nbsp; / &nbsp; SIMULATION</header>
 <h1>Where does the road to Meridian slow down?</h1>
@@ -47,9 +54,13 @@ aside{margin:20px 0;padding:15px 0;border-top:1px solid #365260}h2{font:23px Geo
 <tbody id=milestones></tbody></table>
 <p id=payoff></p>
 <div id=impact aria-live=polite></div>
-<small><b>■ Funding</b> &nbsp; <b>■ Powered or manual lift</b> &nbsp; Markers show when an assisted stroke starts. Sunwheel lists the actual grips used on the tower and Windmill, including those after payment. Other lifts show the first tool used while saving and selected second grips. Each grid interval spans 15 seconds. The gap is the longest stretch without simulated input after placement.</small>
-<table><thead><tr><th>Project</th><th></th><th>Duration</th><th>Gap</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
+<section id=activity><h2>Where does the player wait?</h2>
+<select id=sort aria-label="Project order"><option value=route>Route order</option><option value=quiet>Longest pause first</option><option value=hand>Most hand motion first</option></select></section>
+<small>Each grid interval spans 15 seconds. The upper bar shows <b>■ funding</b> and <b>■ construction</b>. The lower bar shows <span style="color:#a2b5ff">■ hand motion</span>, <span style="color:white">┃ winding</span> and <span style="color:#ff94bc">┃ shifts</span>. Shading marks each project’s longest pause.</small>
+<p id=pause></p>
+<table><thead><tr><th>Project</th><th>Time after placement</th><th>Duration</th><th>Pause</th><th>Finish</th></tr></thead><tbody id=rows></tbody></table>
 <aside><h2>How to read these runs</h2>
+<p>Hand motion counts quarter-second samples that advanced the mechanism manually. Wind and shift commands mark individual instants. Pauses measure time between these inputs, from placement through completion. A player can still watch the build, explore or choose another task during a pause. Placement delays and the six starting clicks are excluded.</p>
 <p>All runs start from zero with six winding clicks over six seconds. Each project finishes before the next placement. Placement time doubles on a site change, including the first purchase. The finish column includes these pauses. The duration bars start at placement.</p>
 <p>Hand fitting starts one second after planning when possible. At Cloudspire the player turns the quay rail at half a radian per second once the rim is seated and 75% of the price is available. The rail stops at 40% on the first three lifts and 35% on the fleet. The player tows a fleet mast from 35% to 60%, then pulls the raised rail from the first full balloon at 63.6% to the second at 81.8%. On Gearmill, Brassworks and Skyport upgrades with roof assists enabled, the player takes hold one second after payment and turns at 4.5 radians per second until 50%. On the first Brassworks and Skyport, the player pushes the outer ring one second after it unlocks at 25%, also at 4.5 radians per second until 50%. Only movement ahead of the motor counts. The player turns a shaft or rim at two radians per second until funding or the hand stop, then returns one second into the Observatory dome, Tidal wheel and Sun core stages. When the mechanism allows, the player turns the Windmill collar, Starwatch lantern key, Observatory roof, fleet mast or zodiac dial at one radian per second. At 1,800 brass, the Observatory key drives the lanterns to 36%. At 2,650 the outer rim can raise the footing to 50%. At 1,950 brass the Orrery pinion can drive the roof from 25% to 36% at two input radians per second. At 3,150 brass the teal roof can drive to 50%. At 84% of the Observatory, the player turns the roof key at one radian per second until 94%. At 25% the copper pinion unlocks at 210 brass, followed by the Windmill collar at 320 brass or after payment. It releases at 40%. At 71.5% the player can turn the sail tip at two radians per second until 89%. With 1,725 brass saved, the Bell ring can drive the lift from 16% to 40%. At 2,760 brass the handle raises the Bell to 50%. Payment releases the handle to 58% and the ring lifts the roof to 76%. At Tideforge, at 25% the axle and paddle grips unlock at 5,850 and 5,500 brass respectively or after payment. The axle seats at 50%. After the rim reaches 75%, the unfolding blades accept a paddle stroke from 80% to 92%. The paddles seat the journals at 35%, raise the carriers to 45% once 8,700 brass is available and drive the coupling to 50% after payment. The paddles also slide the pinions into mesh from 70% to 90%. During power coupling, each one-second paddle stroke covers 1.66 radians with half a second to regrip. On the Zodiac dial the player turns the copper pinion at two radians per second between 63% and 81%. For the Celestial rings and Eternal Sun the Zodiac dial turns from 25% to 35% at 41,400 and 50,000 brass respectively. At 70,000 the player turns the dial again to lift the spires to 45%. From 65% to 80% on Celestial rings, the outer band can turn at one radian per second. The winding option also tops up the spring by one click every six seconds when available. Some actions can delay the next click.</p>
 <p>Payment clutch uses the same hand assists. One second after placing a district order, the player spends one tick setting Speed if a switch back to Torque at payment saves at least one second and leaves five seconds to work by hand. Both shifts count.</p>
@@ -64,7 +75,7 @@ const runs=DATA, el=id=>document.getElementById(id);
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+(t%1?String(t%1).slice(1):'');
 function render(){
  const r=el('route').value,p=el('policy').value,d=el('delay').value, g=el('gears').value, stages=runs[[r,p,d,g].join('|')];
- const end=stages.at(-1)[4], gap=stages.reduce((a,b)=>a[6]>=b[6]?a:b), funding=stages.reduce((a,b)=>a+b[2],0);
+ const end=stages.at(-1)[4], gap=stages.reduce((a,b)=>a[17]>=b[17]?a:b), funding=stages.reduce((a,b)=>a+b[2],0);
  const baseline=runs[[r,'Automatic',d,g].join('|')].at(-1)[4];
  const held=runs[[r,p,d,'Hold'].join('|')];
  const seconds=t=>Number(Math.abs(t).toFixed(2))+' s';
@@ -85,7 +96,7 @@ function render(){
  el('milestones').innerHTML=fork.map((name,i)=>'<tr class="'+(name===r?'chosen':'')+'"><td>'+name+'</td>'+times[i].map(t=>'<td>'+clock(t)+'</td>').join('')+'</tr>').join('');
  el('payoff').textContent='Both press routes build Brassworks 2 first. Adding Gearmill 3 after the spires brings the Eternal Sun '+change(times[2][3]-times[1][3],'later','earlier')+' than staying at level 2. Times include placement and saving.';
  const card=(label,n,note)=>'<div>'+label+'<strong>'+n+'</strong>'+note+'</div>';
- el('stats').innerHTML=card('Through Meridian',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Longest gap',gap[6].toFixed(1)+' s',gap[0]);
+ el('stats').innerHTML=card('Through Meridian',clock(end),stages.length+' projects')+card('Funding time',clock(funding),Math.round(100*funding/end)+'% of total time')+card('Hand motion',clock(stages.reduce((n,row)=>n+row[16],0)),'After placement')+card('Longest pause',seconds(gap[17]),gap[0]);
  el('description').textContent=({Direct:'Build Brassworks before Gearmill level three, then take the shortest path to the Bell and start Tideforge.', 'Mill before Works':'Finish Gearmill level three before Brassworks, then follow the Direct route.','Second press':'Open Sunwheel with Brassworks 2 and keep Gearmill 2 through Meridian.', 'Mill before Windmill':'Open Sunwheel with Brassworks 2, then fit Gearmill 3 after Roof spires.',Trade:'Maximize early workshops and restore Cloudspire first.', 'Early mill':'Upgrade the Gearmill to level five and Skyport to level four before Starwatch.'})[r]+(p==='Automatic'?'':' This saves '+Math.round(baseline-end)+' seconds over the motor alone on this route.');
  const policies=['Hand only','Workshop advice','Small gains','Payment clutch','Wind every 6s','Automatic'];
  const trials=policies.map(name=>runs[[r,name,d,g].join('|')]);
@@ -113,13 +124,26 @@ function render(){
    el('description').textContent+=' Powered assists affect '+assisted+' lifts. Their lifting time is '+change(powered,'longer','shorter')+'. Across the full run, funding time is '+change(saving,'longer','shorter')+' and the run is '+change(roof.at(-1)[4]-plain.at(-1)[4],'longer','shorter')+'.';
  }
  const colors=['#fff','#cebaff','#ffbd71','#9ddaff'];
- el('rows').innerHTML=stages.map(([name,start,wait,build,finish,travel,idle,shifted,lead,tool,clicks,actions,changes,second,grips])=>{
+ const order=el('sort').value, sorted=stages.slice();
+ if(order!=='route'){
+   const column=order==='quiet'?17:16;
+   sorted.sort((a,b)=>b[column]-a[column]);
+ }
+ const [job,at,funds]=gap, offset=gap[18], stop=offset+gap[17];
+ const phase=stop<=funds?'while saving':offset>=funds?'during construction':'across payment and construction';
+ el('pause').textContent=job+' has the longest pause, '+seconds(gap[17])+' '+phase+' ('+clock(at+offset)+' to '+clock(at+stop)+').';
+ el('rows').innerHTML=sorted.map(([name,start,wait,build,finish,travel,idle,shifted,lead,tool,clicks,actions,changes,second,grips,intervals,manual,quiet,onset])=>{
+   const segments=[[onset,onset+quiet,'quiet'],...intervals].map(([a,b,kind])=>{
+     const label=kind==='quiet'?'Longest pause':kind;
+     return '<span class="'+(kind==='shift'?'shiftMark':kind)+'" title="'+label+' at '+seconds(a)+(b>a?' for '+seconds(b-a):'')+'" style="left:'+a*100/90+'%;'+(b>a?'width:'+(b-a)*100/90+'%':'')+'"></span>';
+   }).join('');
+   const track='<div class="track inputs" aria-label="'+seconds(manual)+' of hand motion">'+segments+'</div>';
    const events=Object.entries(grips).sort((a,b)=>a[1]-b[1]);
    if(!events.length && tool>=0)events.push([tools[name],tool]);
    if(second>=0)events.push([secondGrip[name],second]);
    const labels=events.map(([part,t],i)=>'<span class=shift style="color:'+colors[i]+'">'+part+' at '+seconds(t)+'</span>').join('');
    const marks=events.map(([part,t],i)=>'<span class=tool title="'+part+' at '+seconds(t)+'" style="background:'+colors[i]+';left:'+t*100/90+'%"></span>').join('');
-   return '<tr><td>'+name+labels+(lead?'<span class=shift>'+(name==='Brassworks 1'||name==='Skyport 1'?'Ring':'Roof')+' assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(actions?'<span class=shift>Winds '+actions+' · Clicks '+clicks+'</span>':'')+(changes?'<span class=shift>Main shifts '+changes+'</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting">'+marks+'<i style="width:'+wait*100/90+'%"></i><i style="width:'+build*100/90+'%"></i></div></td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(idle===gap[6]?'peak':'')+'">'+idle.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>';
+   return '<tr><td>'+name+labels+(lead?'<span class=shift>'+(name==='Brassworks 1'||name==='Skyport 1'?'Ring':'Roof')+' assisted · '+(lead/(2*Math.PI)).toFixed(2)+' extra turns</span>':'')+(actions?'<span class=shift>Winds '+actions+' · Clicks '+clicks+'</span>':'')+(changes?'<span class=shift>Main shifts '+changes+'</span>':'')+(shifted?'<span class=shift>Shifted to Overdrive</span>':'')+'</td><td><div class=track title="'+wait+' seconds funding, '+build+' seconds lifting">'+marks+'<i style="width:'+wait*100/90+'%"></i><i style="width:'+build*100/90+'%"></i></div>'+track+'</td><td>'+ (wait+build).toFixed(1)+' s</td><td class="'+(quiet===gap[17]?'longest':'')+'">'+quiet.toFixed(1)+' s</td><td>'+clock(finish)+'</td></tr>';
  }).join('')
 }
 document.querySelectorAll('select').forEach(x=>x.addEventListener('change',render));render()

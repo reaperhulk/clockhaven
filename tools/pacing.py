@@ -27,7 +27,7 @@ runs = {}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
     next(reader)
-    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes, second, recorded in reader:
+    for route, policy, delay, job, *numbers, gears, shifted, clicks, actions, changes, second, recorded, activity in reader:
         key = "|".join([route, policy, str(int(float(delay))), gears])
         stages = runs.setdefault(key, [])
         start, wait, lift, end, travel, gap, roof, tool = map(float, numbers)
@@ -64,8 +64,23 @@ with (folder / "pacing.csv").open() as stream:
                 if part != "Collar":  # The collar can be turned before or after payment.
                     assert (part in {"Powered crown", "Sail tip"}) == (when >= wait)
                 at = when
+        intervals = json.loads(activity)
+        cursor = 0.0
+        manual = 0.0
+        gaps = []
+        for a, b, kind in intervals:
+            assert kind in {"hand", "wind", "shift"} and 0 <= cursor <= a <= b <= wait + lift
+            assert (kind == "hand") == (b > a)
+            gaps.append((a - cursor, cursor))
+            manual += b - a
+            cursor = b
+        assert bool(manual) == bool(travel)
+        assert sum(kind == "wind" for _, _, kind in intervals) == actions
+        gaps.append((wait + lift - cursor, cursor))
+        quiet, onset = max(gaps, key=lambda pair: pair[0])
+        assert abs(sum(length for length, _ in gaps) + manual - wait - lift) < 0.001
         stages.append([html.escape(job), start, wait, lift, end, travel, gap,
-                       int(shifted), roof, tool, clicks, actions, changes, second, grips])
+                       int(shifted), roof, tool, clicks, actions, changes, second, grips, intervals, manual, quiet, onset])
 
 assert len(runs) == 378
 for key, stages in runs.items():
@@ -86,7 +101,7 @@ def check_gaps(job, limit):
     for key, stages in runs.items():
         if "|Hand only|" in key:
             cap = slow.get(job, limit) if key.startswith("Second press|") else limit
-            gap = next(row[6] for row in stages if row[0] == job)
+            gap = next(max(row[6], row[17]) for row in stages if row[0] == job)
             assert gap <= cap, (key, job, gap, cap)
 
 

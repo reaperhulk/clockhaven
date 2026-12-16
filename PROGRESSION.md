@@ -173,7 +173,7 @@ Across the full 378 matched simulations the median change in time to the Eternal
 
 ## Timed placement and hand travel
 
-Open `pacing.html` in the `inspection-progression` artifact to compare 378 runs by route, placement delay, assistance and gearing. To regenerate the report locally, run these commands from the project root.
+Open `pacing.html` in the `inspection-progression` artifact to compare 378 runs by route, placement delay, assistance and gearing. Sort by longest pause to find stretches without productive hand motion, winding or gear changes. The two timelines show which strokes overlap funding and which help with the lift. A pause can include watching the mechanism or planning the next placement. To regenerate the report locally, run these commands from the project root.
 
 ```sh
 export CAPTURE_DIR=/tmp/clockhaven-pacing
