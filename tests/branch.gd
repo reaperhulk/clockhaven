@@ -343,6 +343,15 @@ func run():
 		game.hud.hide()
 		await RenderingServer.frame_post_draw
 		var bare := root.get_texture().get_image().get_region(viewport)
+		# Only the gesture guide belongs inside the working area. Check
+		# that it is present and confined to the selected 16T pinion.
+		assert(map.assist.available(game))
+		var center: Vector2 = map.assist.center(game)-Vector2(viewport.position)
+		var radius: int = ceili(map.assist.radius(game))
+		var wheel := Rect2i(Vector2i(center)-Vector2i.ONE*radius,Vector2i.ONE*2*radius)
+		assert(Rect2i(Vector2i.ZERO,bare.get_size()).encloses(wheel))
+		assert(with_hud.get_region(wheel).get_data()!=bare.get_region(wheel).get_data())
+		with_hud.blit_rect(bare,wheel,wheel.position)
 		assert(with_hud.get_data()==bare.get_data(),"HUD obscures the moving train")
 	print("PASS: branch selection and 32 beacon forecasts")
 	quit()
