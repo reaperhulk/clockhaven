@@ -782,14 +782,41 @@ func draw_lifts(h, hover: int) -> int:
 func bench_center(game) -> Vector2:
 	return game.screen_point(Vector3(0,0,3))
 
-func bench_tag(center: Vector2) -> Rect2:
-	return Rect2(center+Vector2(-82,47),Vector2(164,34))
+func bench_tag(center: Vector2, starting: bool) -> Rect2:
+	return Rect2(center+Vector2(-82,47 if starting else 92),Vector2(164,34))
+
+# Keep the first working neighborhood reachable until the Sunwheel bridge opens.
+func bench_hint(s) -> Array[String]:
+	if s.starting():
+		var preview := "   •   Select a district to preview it"
+		if s.accepts_wind():
+			return ["Select the Gearmill bench to wind the drive","Turn the large brass wheel to reach %d brass"%s.cost(0)+preview]
+		return ["Select the Gearmill bench to fit the copper gear","Drag the gear from the right post to the gold ring"+preview]
+	if s.workshop_order>=0:
+		var id: int = s.workshop_order
+		var left := maxi(0,ceili(s.cost(id)-s.brass))
+		return ["%s planned   •   %d brass left to pay"%[s.job_name(id),left],"Select Workshops to inspect the fitting and help turn the drive"]
+	if not s.jobs.is_empty():
+		var id: int = s.jobs.keys()[0]
+		var status := "%s   •   %.1f rpm   •   %.1f N·m load"%[s.job_name(id),s.lift_rpm(id),s.lift_torque(id)]
+		var tip := "Select Workshops to see the assembly"
+		if s.overloaded(): tip = "Select Workshops to check the drive load"
+		elif s.can_push_roof(id): tip = "Select Workshops and turn the roof wheel faster than the shaft"
+		elif s.can_push_carriage(id): tip = "Select Workshops and push the lifting ring along the arrow"
+		elif s.accepts_wind(): tip = "Select Workshops and wind the spring to speed up the lift"
+		return [status,tip]
+	if s.levels[0]<2:
+		return ["Gearmill level 2 opens the Brassworks","Select Workshops and drag the drive gear onto the Gearmill"]
+	if s.sunwheel_choice():
+		var title := "Gearmill 3 or Brassworks 2 opens Sunwheel" if s.levels[1] else "Sunwheel needs the Brassworks and one upgrade"
+		return [title,"Select Workshops   •   Gearmill 3 adds torque   •   Brassworks adds brass per turn"]
+	return ["Sunwheel needs the Brassworks","Select Workshops and fit the drive gear to the Brassworks"]
 
 func inspect_at(game, p: Vector2) -> bool:
-	if not detail and game.state.starting():
+	if not detail and not game.state.region_open(1):
 		var center := bench_center(game)
 		var delta := (p-center)/Vector2(1,game.view_sine)
-		if delta.length()<4.6*800/game.zoom or bench_tag(center).has_point(p):
+		if delta.length()<4.6*800/game.zoom or bench_tag(center,game.state.starting()).has_point(p):
 			trace(-1,game.state.north)
 			browsing = false
 			game.fly_to(0)
@@ -1017,10 +1044,10 @@ func overlay(h):
 						var paid: bool = s.brass>=N.price(s,i)+N.weight_cost(i)
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
-		if not detail and s.starting():
-			var tag := bench_tag(bench_center(game))
+		if not detail and not s.region_open(1):
+			var tag := bench_tag(bench_center(game),s.starting())
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
-			h.label(tag.position.x,tag.position.y+23,"Gearmill bench",16,h.MINT,false,tag.size.x)
+			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
 		if held>=0:
 			var valid := not aiming or target>=0
 			# A name is a larger drop target. Keep the actual connection
@@ -1052,6 +1079,8 @@ func overlay(h):
 			h.label(578,47,"NEXT",13,h.GOLD,false,306)
 			var next: String = s.next_goal()
 			if s.starting() and not s.accepts_wind(): next = "Fit the Gearmill"
+			elif s.workshop_order>=0: next = "Fund the "+s.job_name(s.workshop_order)
+			elif s.sunwheel_choice(): next = "Choose a workshop"
 			h.label(578,70,next,15,h.WHITE,false,306)
 		elif lines.size()==1:
 			h.label(578,47,lines[0],16,h.WHITE,false,306)
@@ -1173,10 +1202,10 @@ func overlay(h):
 			var info := stall_hint(h,focus,true) if selector else lift_hint(h,focus)
 			goal = info[0]
 			help = info[1]
-	if s.starting() and not detail:
-		goal = "Select the Gearmill bench to wind the drive" if s.accepts_wind() else "Select the Gearmill bench to fit the copper gear"
-		help = "Turn the large brass wheel to reach %d brass"%s.cost(0) if s.accepts_wind() else "Drag the gear from the right post to the gold ring"
-		help += "   •   Select a district to preview it"
+	if not detail and not s.region_open(1):
+		var hint := bench_hint(s)
+		goal = hint[0]
+		help = hint[1]
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"

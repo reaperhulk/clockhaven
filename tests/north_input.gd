@@ -532,6 +532,25 @@ func check_beds():
 			assert(table.is_equal_approx(Vector3(offset.x,offset.z,site.works.radius)))
 		else: assert(table==Vector3.ZERO)
 
+func check_bench_guidance():
+	var s = preload("res://kingdom.gd").new()
+	s.levels[0] = 1
+	s.brass = 2
+	assert(s.plan_workshop(0))
+	assert("11 brass" in map.bench_hint(s)[0])
+	s.brass = s.cost(0)
+	assert(s.buy(0))
+	assert("roof wheel" in map.bench_hint(s)[1])
+	s.jobs[0].left = 0.2*s.jobs[0].angle
+	assert("roof wheel" not in map.bench_hint(s)[1])
+	s.jobs.clear()
+	s.levels[0] = 2
+	assert("torque" in map.bench_hint(s)[1])
+	s.brass = s.cost(1)
+	assert(s.buy(1))
+	s.jobs[1].left = 0.65*s.jobs[1].angle
+	assert("lifting ring" in map.bench_hint(s)[1])
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -599,13 +618,22 @@ func run():
 		settle()
 		assert(map.browsing and not map.detail and s.starting())
 		var bench: Vector2 = map.bench_center(game)
-		var target: Vector2 = map.bench_tag(bench).get_center() if funded else bench
+		var target: Vector2 = map.bench_tag(bench,true).get_center() if funded else bench
 		if funded: await capture("first-fit")
 		for down in [true,false]: click(target,down,false)
 		settle()
 		assert(not map.browsing and not game.region and is_equal_approx(game.zoom,game.overview()))
 		assert(s.brass==(s.cost(0) if funded else 0) and s.starting())
+	check_bench_guidance()
 	s.brass = 0
+	s.levels[0] = 1
+	game.island.populate(s)
+	key(KEY_K)
+	settle()
+	var tag: Vector2 = map.bench_tag(map.bench_center(game),false).get_center()
+	for down in [true,false]: click(tag,down,false)
+	settle()
+	assert(not map.browsing and not game.region and is_equal_approx(game.zoom,game.overview()))
 	s.levels = [3,2,3,1]
 	s.projects = [3,3,4,4,4]
 	s.couplings = [1,1,1,1,1]
