@@ -38,6 +38,7 @@ const North = preload("res://north.gd")
 var north := [0,0,0,0,0,0,0,0,0,0]
 var governor := false
 var north_site := -1
+var north_delivery := -1
 var north_left := 0.0
 var north_seats := {}
 var primed := 0
@@ -1669,7 +1670,10 @@ func north_timing() -> NorthTiming:
 		# on a separate copy so the complete routes retain their own seat angle.
 		var pending = simulation_copy()
 		pending.north_site = -1
+		pending.north_delivery = -1
 		result.payment = pending._wait_for_price(North.price(self,north_site))
+		if north_delivery>=0:
+			result.payment = maxf(result.payment,freight_seconds(north_delivery))
 	for fast in [drive,not drive]:
 		for slot in [couplings[4],3-couplings[4]]:
 			var seconds := north_seconds(slot,fast)
@@ -2140,6 +2144,11 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var stop := North.change_at(self,north_site)
 				if north_left<=stop+1e-8: stop = 0
 				limit = minf(limit,(north_left-stop)/gearing(couplings[4]))
+			elif north_delivery>=0 and not delivered(north_delivery):
+				# While the cart is travelling brass can pass the price.
+				# Split at the dock first, then at payment if still short.
+				if couplings[4]:
+					limit = minf(limit,(freight[north_delivery].arrival-shafts[4])/gearing(couplings[4]))
 			elif north_left==0 and value>0:
 				limit = minf(limit,(North.price(self,north_site)-brass)/value)
 		if is_finite(price) and value>0: limit = minf(limit,(price-brass)/value)
@@ -2167,6 +2176,10 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var path: Train = trains[int(drive)][couplings[i]]
 				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
+		if north_delivery>=0 and couplings[4] and angle>0:
+			# Round the last fraction of a shaft step onto the exact dock.
+			var dock: float = freight[north_delivery].arrival
+			if shafts[4]<dock and shafts[4]>=dock-1e-8: shafts[4] = dock
 		for town in freight:
 			if returning(town) and shafts[4]>=freight[town].back.arrival-1e-8:
 				freight[town].back.paid = true
@@ -2276,6 +2289,7 @@ func rewind(choice := -1) -> void:
 		north_weights = 0
 		governor = false
 		north_site = -1
+		north_delivery = -1
 		north_left = 0
 		cancel_order()
 		couplings.fill(0)
@@ -2299,7 +2313,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","north_weights","north","north_site","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2341,6 +2355,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	banked_freight = 0
 	banked_returns = 0
 	freight.clear()
+	north_delivery = -1
 	payment_shift = false
 	for key in SAVE_KEYS:
 		set(key,cfg.get_value("town",key,get(key)))
@@ -2364,6 +2379,10 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	if north_site>=0 and not North.ready(self,north_site):
 		north_site = -1
 		north_left = 0
+	if north_delivery>=0 and (north_site<0 or north_left>0 or not North.supplies_stage(self,north_delivery,north_site)):
+		# An orphaned reservation must never silently buy a standard lift.
+		north_delivery = -1
+		if north_left==0: north_site = -1
 	if not cfg.has_section_key("town","couplings"):
 		for i in projects.size():
 			if projects[i] or jobs.has(i+4): couplings[i] = 1

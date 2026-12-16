@@ -181,6 +181,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 **Spend the surplus.** Light the Mint first and link the Forge. Before releasing the pin, try both directions and switch between Reduction and Overdrive. Can you tell how much brass will remain and whether the lift will stall? Which lift do you choose? If you fit a counterweight, watch what stops moving at 55%. Did saving for the next beacon feel more useful than saving time?
 
+**Catch a delivery.** With the Quarry bridge built and its tower waiting, send Castings from Foundry. Drag the cart label onto Visit Quarry, then cancel the plan. Did you expect the freight to keep moving? Reserve another lift at Harbor from Exchange and shift to Overdrive. Could you tell whether brass or the cart would arrive last?
+
 **Read the city.** Before hovering, point to a workshop that adds torque and one that earns brass. What gave it away? Can you trace the Vault drive back to Meridian? Hover over the workshop to check your route. Which sections are shared with Harbor? Click a cable terminal. Can you trace the carriers back to their drive? Shift from Reduction to Overdrive. How many carriers pass the terminal in ten seconds, and does that match the indicated rate? Inspect the Mint and Harbor. Which pair of dies strikes together and which alternates? Follow one die for ten seconds in each ratio. Does the change match the blanks per minute on the panel?
 
 After recording your times, try **Rewind** in the temporary playtest. What do you expect to keep? When the new bench appears, do the crank and the first lift feel different?

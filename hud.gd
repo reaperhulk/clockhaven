@@ -3212,7 +3212,7 @@ func controls_menu():
 			control_section(670,175,"Freight",[
 				["Gold parcel","Click to inspect the cable"],
 				["Load → Deliver","Drag to book the next cart"],
-				["Drop elsewhere","Cancel before paying"],
+				["Cart → Visit","Reserve a lift with its weight"],
 				["X then 2","Speed and Overdrive for returns"],
 				["Return → Home","At 26 rpm recover half the fare"],
 				["Visit","Inspect the supplied lift"]])

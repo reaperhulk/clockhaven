@@ -166,8 +166,13 @@ static func force(s, i: int) -> float:
 	if s.north[i]==1 and balanced(s,i): return BALANCED_LOAD
 	return [PAIR_LOAD,15.0+i,3. if i<3 else 6.][s.north[i]]
 
-static func start(s, i: int, counterweight := false) -> bool:
+static func supplies_stage(s, source: int, i: int) -> bool:
+	return SUPPLIES.has(source) and SUPPLIES[source]==i and s.north[source]==3 and s.freight.has(source) and s.north[i]==(1 if i%2 else 2)
+
+static func start(s, i: int, counterweight := false, shipment := -1) -> bool:
 	if not ready(s,i) or s.north_site>=0 or not s.jobs.is_empty() or s.planned_job()>=0: return false
+	# A shipped part is already paid for. Never substitute a local one.
+	if shipment>=0 and (counterweight or not supplies_stage(s,shipment,i)): return false
 	# Extras never create an order. A failed purchase leaves the
 	# standard stroke available and the governor untouched.
 	if counterweight:
@@ -175,6 +180,7 @@ static func start(s, i: int, counterweight := false) -> bool:
 		s.brass -= weight_price(s,i)
 		s.north_weights |= 1<<i
 	s.north_site = i
+	s.north_delivery = shipment
 	if not s.couplings[4]: s.couplings[4] = 1
 	fund(s)
 	return true
@@ -232,7 +238,11 @@ static func seat(s, i: int) -> float:
 static func fund(s):
 	var i: int = s.north_site
 	var cost := price(s,i)
+	if s.north_delivery>=0 and not s.delivered(s.north_delivery): return
 	if s.brass>=cost-1e-7:
+		if s.north_delivery>=0:
+			s.north_weights |= 1<<i
+			s.north_delivery = -1
 		s.brass = maxf(0,s.brass-cost)
 		s.north_left = work(s,i)+seat(s,i)
 		govern(s)

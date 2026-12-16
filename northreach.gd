@@ -540,6 +540,7 @@ func frame(game, close: bool, cable := false):
 	primer.reset()
 	polish.reset()
 	assist.release()
+	fitting = false
 	freight_drag = false
 	sign_down = -1
 	following = cable and close
@@ -591,7 +592,7 @@ func frame(game, close: bool, cable := false):
 		if selected==4: yaw += 0.49
 		if selected==6: yaw -= 0.27
 		if selected==8: yaw += 0.68
-		if selected>=3 and N.balanced(game.state,selected):
+		if selected>=3 and (N.balanced(game.state,selected) or game.state.north_delivery>=0):
 			pos = N.center(selected)+UP*(site.height*0.5+0.46)+site.works.root.position*0.28
 			tilt = 0.64
 			size = maxf(9.4,site.height*1.7+3.2)
@@ -1187,9 +1188,9 @@ func inspect_at(game, p: Vector2) -> bool:
 	frame(game,true,hit.y>=0)
 	return true
 
-func begin(game, i: int, counterweight := false):
+func begin(game, i: int, counterweight := false, shipment := -1):
 	var s = game.state
-	if N.start(s,i,counterweight):
+	if N.start(s,i,counterweight,shipment):
 		before = i
 		hint_age = 0
 		selected = i
@@ -1203,6 +1204,7 @@ func begin(game, i: int, counterweight := false):
 
 func action(game, id):
 	if id in ["city","home"]: chart.cancel()
+	fitting = false
 	freight_drag = false
 	sign_down = -1
 	selector_down = false
@@ -1237,6 +1239,7 @@ func action(game, id):
 			if s.north_site>=0 and s.north_left==0:
 				var restore: bool = detail and selected==s.north_site and not following
 				s.north_site = -1
+				s.north_delivery = -1
 				before = -1
 				if restore: frame(game,true)
 				game.save()
@@ -1264,6 +1267,7 @@ func link_target(game, grip: int, p: Vector2) -> int:
 		if (p-start).dot(source.direction_to(dest))<18: return -1
 	return target
 
+var fitting := false
 var freight_drag := false
 var sign_down := -1
 var chart := preload("res://polar_chart.gd").new()
@@ -1309,7 +1313,8 @@ func receipt(game, shaft: float):
 			if shaft<trip.arrival-1e-8 and trip.get("paid",false): refund += N.rebate(town)
 		if shaft<s.freight[town].arrival and s.delivered(town):
 			var target: int = N.SUPPLIES[town]
-			arrivals.append(N.NAMES[target]+" weight" if N.needs_weight(s,target) else N.NAMES[town])
+			var reserved: bool = s.north_delivery==town or (s.north_site==target and N.balanced(s,target))
+			arrivals.append(N.NAMES[target]+" weight" if reserved or N.needs_weight(s,target) else N.NAMES[town])
 	if arrivals.is_empty() and not refund: return
 	var text := "Delivered   •   "+", ".join(arrivals)+"   •   %d / 4"%s.deliveries()
 	if refund: text = "Carrier home   •   +%d brass"%refund
@@ -1402,11 +1407,31 @@ func draw_freight_sign(h, dest: int):
 	var direction := box.get_center().direction_to(aim)
 	var icon := box.position+Vector2(24,23)
 	var title := "Visit " if following else ("Follow " if booked else "Ship from ")
+	if fitting:
+		title = "Fit at "
+		if not box.has_point(pointer): tint = h.GOLD
 	if not following and s.delivered(dest) and not s.freight[dest].has("back"): title = "Return via "
 	h.panel(box.position.x,box.position.y,198,46,h.INK,tint,14)
 	h.ring(icon,14,tint)
 	h.draw_colored_polygon(PackedVector2Array([icon+direction*10,icon-direction*6+direction.orthogonal()*6,icon-direction*6-direction.orthogonal()*6]),tint)
 	h.label(box.position.x+40,box.position.y+29,title+N.NAMES[dest],16,tint,false,153)
+
+func can_fit_shipment(s, source: int) -> bool:
+	if not detail or not following or selected!=source or s.north_site>=0 or not N.SUPPLIES.has(source): return false
+	var target: int = N.SUPPLIES[source]
+	return N.ready(s,target) and N.supplies_stage(s,source,target) and not s.delivered(source)
+
+func cargo_point(game, i: int) -> Vector2:
+	var line: Tram = sites[i].tram
+	var load_data: Dictionary = game.state.freight[i]
+	var height := .27
+	if line.payload and line.payload.visible: height += .265*line.payload.scale.y
+	return game.screen_point(line.loads[load_data.cart].global_position+UP*height)
+
+func cargo_hit(game, p: Vector2) -> bool:
+	if not can_fit_shipment(game.state,selected): return false
+	var cart := cargo_point(game,selected)
+	return p.distance_to(cart)<=24 or freight_tag(cart).has_point(p)
 
 func freight_overlay(h, i: int) -> String:
 	var game = h.game
@@ -1418,6 +1443,15 @@ func freight_overlay(h, i: int) -> String:
 	var target: int = N.SUPPLIES[i]
 	var supply := N.needs_weight(s,target)
 	var part: String = N.NAMES[target]+(" tower weight" if target%2 else " lens weight")
+	if fitting:
+		var cart := dock if s.delivered(i) else cargo_point(game,i)
+		var box := freight_sign(game,target)
+		var over := box.has_point(pointer)
+		var end := cart.clamp(box.position,box.end) if over else pointer
+		if cart.distance_to(end)>12: arrow(h,cart,end,h.MINT if over else h.GOLD)
+		mark_carrier(h,cart,dock,cargo,h.GOLD)
+		var verb: String = "Release to reserve" if over else "Drop on "+N.NAMES[target]
+		return "%s   •   %s brass for lift   •   Weight included"%[verb,h.amount(N.price(s,target))]
 	if s.delivered(i):
 		var visit := supply and N.ready(s,target)
 		var bonus := "%d brass"%N.rebate(i)
@@ -1444,15 +1478,14 @@ func freight_overlay(h, i: int) -> String:
 		freight_mark(h,dock,"Delivered",h.MINT)
 		return "Recovered "+bonus+"   •   +0.3× on rewind"+("   •   Click Visit for the lift" if visit else "")
 	if s.freight.has(i):
-		var load_data: Dictionary = s.freight[i]
-		var height := .27
-		if line.payload and line.payload.visible: height += .265*line.payload.scale.y
-		var cart: Vector2 = game.screen_point(line.loads[load_data.cart].global_position+UP*height)
+		var cart := cargo_point(game,i)
 		mark_carrier(h,cart,dock,cargo,h.GOLD)
 		var progress: float = s.freight_progress(i)
 		var status := "Waiting to load" if progress<0 else "%d%% delivered"%floori(progress*100.)
 		delivery_time(s,i)
 		var eta := "%.1f s to dock"%maxf(.1,trip_time) if is_finite(trip_time) else "Shift to clear stall"
+		if can_fit_shipment(s,i):
+			return "%s   •   %s   •   Drag %s to Visit to reserve the lift"%[part,eta,cargo]
 		return "%s   •   %s   •   %s"%[part if supply else cargo,status,eta]
 	freight_mark(h,base,"Load",h.GOLD)
 	freight_mark(h,dock,"Deliver",h.MINT)
@@ -1499,7 +1532,7 @@ func input(game, event):
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP: zoom_delta = -1
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: zoom_delta = 1
-	if zoom_delta!=0 and held<0 and not assist.held:
+	if zoom_delta!=0 and held<0 and not assist.held and not fitting:
 		if zoom_delta<0 and not detail:
 			if not inspect_at(game,event.position): action(game,"city")
 		elif zoom_delta>0 and detail: frame(game,false)
@@ -1508,6 +1541,7 @@ func input(game, event):
 	pointer = event.position
 	if event.pressed:
 		hand_down = false
+		fitting = false
 		start = pointer
 		link_dragged = false
 		sign_down = -1
@@ -1519,6 +1553,9 @@ func input(game, event):
 		var dest := freight_neighbor(s)
 		if dest>=0 and freight_sign(game,dest).has_point(start):
 			sign_down = dest
+			return
+		if cargo_hit(game,start):
+			fitting = true
 			return
 		if primer.press(game,start): return
 		if polish.press(game,start): return
@@ -1556,6 +1593,12 @@ func input(game, event):
 					selected = dest
 					hint_age = 0
 					frame(game,true,not following)
+			return
+		if fitting:
+			fitting = false
+			var dest := freight_neighbor(s)
+			if dest>=0 and start.distance_to(pointer)>=9 and freight_sign(game,dest).has_point(pointer):
+				begin(game,dest,false,selected)
 			return
 		if primer.down:
 			primer.release(game,pointer)
@@ -1863,6 +1906,11 @@ func overlay(h):
 			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the workshop","Pull the center upward to light the beacon"][level]
 			if live>=0 and s.north_left==0:
 				goal = "%s   •   %s   •   %s brass to go   •   %s N·m required"%[N.NAMES[i],N.STAGES[level],h.amount(cost-s.brass),String.num(N.force(s,i),2)]
+				if s.north_delivery>=0:
+					var source: int = s.north_delivery
+					var cargo: String = "Weight docked" if s.delivered(source) else N.NAMES[source]+" weight in transit"
+					var payment: String = h.amount(ceili(cost-s.brass))+" brass short" if s.brass<cost else "Brass ready"
+					goal = "%s %s   •   %s   •   %s"%[N.NAMES[i],N.STAGES[level].to_lower(),cargo,payment]
 				gear_hint = running_tip(h,i)
 				help = "Starts automatically"
 				if is_finite(timing.payment): help += " in "+h.duration_text(timing.payment)
@@ -2045,7 +2093,9 @@ func overlay(h):
 		goal = "%s   •   %.1f carriers/min"%[N.NAMES[selected],rate]
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
 		help = freight_overlay(h,selected)
-		if s.delivered(selected) and not s.freight[selected].has("back"):
+		if fitting:
+			goal = "Fit the weight on arrival   •   Release elsewhere to cancel"
+		elif s.delivered(selected) and not s.freight[selected].has("back"):
 			var latch := "Return unlocked" if rpm>=Tram.RETURN_RPM else "Return at %d rpm"%Tram.RETURN_RPM
 			goal = "%s delivered   •   %.1f rpm   •   %s"%[N.NAMES[selected],floorf(rpm*10)/10,latch]
 			if recovery==N.Shift.NONE and live<0 and rpm<Tram.RETURN_RPM:
@@ -2068,6 +2118,8 @@ func overlay(h):
 	if live==i and not following:
 		var saving: bool = s.north_left==0
 		var progress: float = s.brass/N.price(s,i) if saving else N.fraction(s,i)
+		if s.north_delivery>=0:
+			progress = minf(progress,maxf(0.,s.freight_progress(s.north_delivery)))
 		h.draw_rect(Rect2(375,769,530,4),h.EDGE)
 		h.draw_rect(Rect2(375,769,530*progress,4),h.GOLD if saving else h.MINT)
 		var change := N.change_at(s,i)
@@ -2145,7 +2197,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (pin_hover or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (pin_hover or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.
@@ -2264,7 +2316,7 @@ var timing
 
 func running_tip(h, i: int) -> String:
 	var s = h.game.state
-	var key := ["running",i,s.north[i],s.north_left>0,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i)]
+	var key := ["running",i,s.north[i],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i)]
 	if quote_age<=0 or quote_key!=key:
 		timing = s.north_timing()
 		quote_key = key

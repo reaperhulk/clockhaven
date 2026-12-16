@@ -1808,6 +1808,7 @@ func abort_drag():
 	linking_dawn = false
 	north.held = -1
 	north.freight_drag = false
+	north.fitting = false
 	north.chart.cancel()
 	north.polish.cancel()
 	north.primer.cancel()

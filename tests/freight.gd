@@ -83,6 +83,7 @@ func run():
 			if step==.5:
 				await capture("cargo%d"%i)
 				assert(line.payload.visible and line.payload.scale.y>.999)
+				await check_reservation(s,i)
 				use_sign(destination)
 				assert(not map.following)
 				if i==3: await capture("incoming")
@@ -250,3 +251,86 @@ func ride(s, town: int, film: String):
 		frames += 1
 	assert(shifted and s.delivered(town) and shown>20 and not line.payload.visible)
 	print("PASS: cable ride ",frames," frames, ",shown," loaded, peak arc difference ",peak)
+
+func check_reservation(original, source: int):
+	var s = original.simulation_copy()
+	game.state = s
+	var dest: int = N.SUPPLIES[source]
+	var cost := N.price(s,dest)
+	s.brass = cost*5 if source%2 else 0
+	var cash: float = s.brass
+	assert(not N.start(s,dest,false,99))
+	var p: Vector2 = map.cargo_point(game,source)
+	if source%2: p = map.freight_tag(p).get_center()
+	var sign: Vector2 = map.freight_sign(game,dest).get_center()
+	click(p,true,false)
+	assert(map.fitting)
+	click(p+Vector2(0,50),false,false)
+	assert(not map.fitting and s.north_site<0 and s.brass==cash)
+	click(p,true,false)
+	var motion := InputEventMouseMotion.new()
+	motion.position = sign
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	game._input(motion)
+	await capture("reserve%d"%source)
+	click(sign,false,false)
+	assert(s.north_delivery==source and s.north_site==dest and s.north_left==0)
+	assert(s.brass==cash and not N.balanced(s,dest))
+	if OS.get_environment("FREIGHT_TEST_SAVES"):
+		assert(s.save_game()==OK)
+		var loaded = s.get_script().new()
+		loaded.restore(0)
+		assert(loaded.north_delivery==source and loaded.north_site==dest)
+	var paused = s.simulation_copy()
+	paused.couplings[4] = 0
+	paused.advance_offline(120)
+	assert(paused.north_delivery==source and paused.north_left==0 and not paused.delivered(source))
+	for funded in [true,false]:
+		var plan = s.simulation_copy()
+		plan.drive = false
+		plan.couplings[4] = 1
+		plan.brass = cost*5 if funded else 0
+		if not funded: plan.shafts[4] = plan.freight[source].arrival-.1
+		var control = plan.simulation_copy()
+		control.north_site = -1
+		control.north_delivery = -1
+		var live = plan.simulation_copy()
+		var offline = plan.simulation_copy()
+		var quote = plan.north_timing()
+		var arrival: float = control.freight_seconds(source)
+		print("Reservation ",source," dock ",arrival," payment ",quote.payment," finish ",quote.current)
+		assert(is_finite(quote.current) and quote.payment>0)
+		assert(is_equal_approx(arrival,quote.payment) if funded else arrival<quote.payment)
+		plan.advance(quote.payment-.0001)
+		assert(plan.north_left==0 and plan.north_delivery==source)
+		plan.advance(.0002)
+		control.advance(quote.payment+.0001)
+		assert(N.balanced(plan,dest) and plan.north_delivery<0 and plan.north_left>0)
+		assert(absf(plan.brass-control.brass+cost)<.001)
+		var duration: float = quote.current+1
+		offline.advance_offline(duration)
+		while duration>0:
+			live.advance(minf(duration,.05))
+			duration -= .05
+		assert(live.north[dest]==s.north[dest]+1 and live.north==offline.north)
+		assert(absf(live.brass-offline.brass)<.001 and absf(live.shafts[4]-offline.shafts[4])<.001)
+	settle()
+	await capture("waiting%d"%source)
+	map.action(game,"cancel")
+	assert(s.north_site<0 and s.north_delivery<0 and s.freight.has(source))
+	# Releasing just after docking must still use the shipped part.
+	map.selected = source
+	map.frame(game,true,true)
+	settle()
+	s.brass = cost
+	click(map.cargo_point(game,source),true,false)
+	assert(map.fitting)
+	s.shafts[4] = s.freight[source].arrival
+	map.sync(s)
+	click(map.freight_sign(game,dest).get_center(),false,false)
+	assert(N.balanced(s,dest) and s.north_left>0 and s.brass==0 and not map.fitting)
+	map.before = -1
+	game.state = original
+	map.selected = source
+	map.frame(game,true,true)
+	settle()
