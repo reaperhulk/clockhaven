@@ -717,11 +717,9 @@ func tick(game, delta: float):
 		# Never steal that inspection or release a cart under the pointer.
 		var at_lift := detail and selected==before
 		if not detail or at_lift: selected = available(s)
-		if before==1 and s.north[before]==3:
-			hint = "Forge lit   •   Inspect the press to prime its valves"
-			hint_age = 5
-		if before==2 and s.north[before]==3:
-			hint = "Mint lit   •   Inspect the coin table to burnish blanks"
+		if before>0 and before<9 and s.north[before]==3:
+			var task := "Prime valves" if before in N.PRESSES else "Burnish coins"
+			hint = N.NAMES[before]+" lit   •   "+task+" at the gold ring"
 			hint_age = 5
 		if before in [3,4] and s.north[before]==3:
 			hint += "   •   A for governor"
@@ -744,6 +742,45 @@ func tick(game, delta: float):
 			var speed := absf(table.rotor_angle-origin)/delta
 			game.play_sound(DIES[face],linear_to_db(clampf(speed/2.0,0.2,1.0)))
 
+# Workshop rings follow the tool, leaving its tower free for the next link.
+# Every segment represents one valve or coin station.
+const TOOL_RING := 15.
+func tool_point(game, i: int) -> Vector2:
+	# Keep the Mint clear of the projecting Exchange cable terminal.
+	return game.screen_point(sites[i].works.root.global_position+UP*(1.65 if i==2 else 1.))
+
+func tool_counts(s, i: int) -> Vector2i:
+	if i in N.PRESSES: return Vector2i(N.primed(s,i),N.valves(i))
+	return Vector2i(N.finished(s,i),N.PLAN[i][3])
+
+func draw_workshops(h, hovered: int):
+	var s = h.game.state
+	for i in range(1,9):
+		if s.north[i]!=3: continue
+		var count := tool_counts(s,i)
+		if count.x==count.y: continue
+		var p := tool_point(h.game,i)
+		var pitch := TAU/count.y
+		var r := TOOL_RING
+		h.draw_circle(p,r,h.INK,false,6,true)
+		for j in count.y:
+			var a := j*pitch-PI/2
+			var color: Color = h.MINT if j<count.x else h.GOLD
+			h.draw_arc(p,r,a+.12,a+pitch-.12,16,color,4 if hovered==i else 2.5,true)
+		if hovered==i: h.draw_circle(p,r+5,h.WHITE,false,1.5,true)
+
+func tool_tip(h, i: int) -> String:
+	var s = h.game.state
+	var count := tool_counts(s,i)
+	var press := i in N.PRESSES
+	var work := "%d / %d "%[count.x,count.y]+("valves primed" if press else "stations burnished")
+	if count.x==count.y: return work+"   •   Complete until rewind"
+	if not s.couplings[4]: return work+"   •   Press 1 to connect the drive"
+	if press:
+		var gain := N.valve_gain(s)
+		return "Inspect press   •   "+work+"   •   +%.3f N·m at hub per valve"%gain
+	return "Inspect table   •   "+work+"   •   +%s brass/turn per station"%h.amount(N.station_gain(s,i))
+
 func site_at(game, p: Vector2, radius := 3.3) -> int:
 	var best := -1
 	var nearest: float = radius*800/game.zoom
@@ -753,7 +790,7 @@ func site_at(game, p: Vector2, radius := 3.3) -> int:
 		var d: float = p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b) if a!=b else a)
 		var hall = sites[i].works
 		if hall and (game.state.north[i]>=1 or not game.state.complete(5)):
-			d = minf(d,p.distance_to(game.screen_point(hall.root.global_position+UP)))
+			d = minf(d,p.distance_to(tool_point(game,i)))
 		if d<nearest:
 			nearest = d
 			best = i
@@ -1920,12 +1957,12 @@ func overlay(h):
 		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
 	var press_view := primer.active(game)
 	if press_view: primer.draw(h)
-	if overview and hovered in N.PRESSES and s.north[hovered]==3 and cable<0 and live<0:
-		help = "Inspect the press   •   %d / %d valves primed"%[N.primed(s,hovered),N.valves(hovered)]
 	var mint_view := polish.active(game)
 	if mint_view: polish.draw(h)
-	if overview and hovered in [2,4,6,8] and s.north[hovered]==3 and cable<0 and live<0:
-		help = "Inspect the coin table   •   %d / %d stations burnished"%[N.finished(s,hovered),N.PLAN[hovered][3]]
+	if overview and open and live<0:
+		draw_workshops(h,hovered)
+		if hovered>0 and hovered<9 and s.north[hovered]==3 and cable<0:
+			help = tool_tip(h,hovered)
 	if not busy and chart.visible(self,s):
 		var chart_tip := chart.overlay(h)
 		goal = chart_tip[0]

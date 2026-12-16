@@ -88,8 +88,12 @@ func footer(h):
 	var count := N.primed(s,i)
 	var title := "%s   •   %d / %d valves   •   %.2f N·m at motor"%[N.NAMES[i],count,N.valves(i),s.stall_torque()]
 	var speed: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*N.tool_ratio(i)*60/TAU
-	var line := "32 → %d teeth   •   %.1f cycles/min   •   +%.2f N·m from these valves"%[N.PLAN[i][1],speed,count*N.VALVE_TORQUE]
-	var tip := "Drag the gold crank pin to a valve   •   +%.2f N·m each"%N.VALVE_TORQUE
+	var line := "32 → %d teeth   •   %.1f cycles/min"%[N.PLAN[i][1],speed]
+	if count:
+		line += "   •   Valves +%.2f N·m at motor"%[count*N.VALVE_TORQUE]
+		if s.couplings[4]: line += " → +%.2f N·m at hub"%(count*N.valve_gain(s))
+	elif s.couplings[4]: line += "   •   +%.3f N·m at hub per valve"%N.valve_gain(s)
+	var tip := "Drag the gold crank pin to a valve   •   +%.2f N·m at motor"%N.VALVE_TORQUE
 	if count==N.valves(i): tip = "All valves primed   •   Torque boost lasts until rewind"
 	elif not s.couplings[4]: tip = "Press 1 to connect the drive"
 	elif timer>0: tip = message

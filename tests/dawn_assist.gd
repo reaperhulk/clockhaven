@@ -49,6 +49,26 @@ func open_gate():
 		cursor = preload("res://tests/pointer.gd").new()
 		game.hud.add_child(cursor)
 
+func visit_workshop(i: int):
+	var s = game.state
+	map.frame(game,false)
+	settle()
+	var p: Vector2 = map.tool_point(game,i)
+	for k in 36:
+		var edge: Vector2 = p+Vector2.from_angle(TAU*k/36)*map.TOOL_RING
+		assert(map.pick(game,edge)==Vector2i(i,-1),str(i," ",edge," ",map.pick(game,edge)))
+	for source in map.Tram.ROUTES:
+		var cap: Vector2 = map.freight_point(game,source,true)
+		assert(p.distance_to(cap)>map.TOOL_RING+27,str(i," vs ",source," ",p.distance_to(cap)))
+	game.hud.mouse = p
+	map.hint_age = 0
+	await capture(N.NAMES[i]+"-map")
+	var funds: float = s.brass
+	click(p,true,false)
+	click(p,false,false)
+	assert(s.brass==funds and s.north_site==-1 and map.selected==i and map.detail and not map.following)
+	settle()
+
 func check_collar():
 	var band: MeshInstance3D = map.collar
 	assert(band.get_parent()==map.sites[0].tower)

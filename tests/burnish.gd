@@ -19,16 +19,22 @@ func pick_blank(table, hz: int) -> int:
 		game._process(1./hz)
 	return -1
 
+func check_footer():
+	var h = game.hud
+	var label: String = map.polish.title(h)
+	var line: String = map.polish.production_line(h)
+	assert(h.TITLE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x<=710,label)
+	assert(ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<=710,line)
+
 func polish_table(i: int, hz: int):
 	var s = game.state
-	map.selected = i
-	map.frame(game,true)
-	settle()
+	await visit_workshop(i)
 	var table = map.sites[i].works
 	check_front(table,i)
 	var j := pick_blank(table,hz)
 	assert(j>=0)
 	var p := blank(table,j)
+	check_footer()
 	await capture(N.NAMES[i]+"-ready")
 	# A clutch opening and a focus interruption both leave the blank unpaid.
 	click(p,true,false)
@@ -64,6 +70,7 @@ func polish_table(i: int, hz: int):
 			if not station and tick==hz/6: await capture(N.NAMES[i]+"-stroke")
 			if map.polish.slot<0: break
 		assert(N.finished(s,i)==station+1)
+		check_footer()
 		if station==1: key(KEY_1)
 		assert(absf(table.rotor_angle-before)>=.8)
 		click(p,false,false)
@@ -100,6 +107,15 @@ func run():
 		var live = offline.simulation_copy()
 		var plain = offline.simulation_copy()
 		plain.burnished.clear()
+		var preview = plain.simulation_copy()
+		for i in [2,4,6,8]:
+			var base: float = preview.yield_per_turn()
+			for j in N.PLAN[i][3]:
+				var gain := N.station_gain(preview,i)
+				var start: float = preview.yield_per_turn()
+				preview.burnished[i] = (1<<(j+1))-1
+				assert(gain>0 and absf(preview.yield_per_turn()-start-gain)<.00001)
+			assert(absf(preview.yield_per_turn()-base-N.finished(preview,i)*N.station_gain(preview,i))<.00001)
 		var amount := 0.
 		for i in [2,4,6,8]:
 			amount += N.table_income(plain,i)

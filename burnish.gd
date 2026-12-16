@@ -89,21 +89,31 @@ func title(h) -> String:
 	var s = h.game.state
 	var i: int = h.game.north.selected
 	var income := N.table_income(s,i)
-	return "%s   •   %d / %d burnished   •   %s brass/s"%[N.NAMES[i],N.finished(s,i),N.PLAN[i][3],h.amount(income)]
+	var rate: float = rpm(s,i)*N.PLAN[i][3]
+	var text := "%s   •   %d/%d burnished   •   %s brass/s"%[N.NAMES[i],N.finished(s,i),N.PLAN[i][3],h.amount(income)]
+	if rate>0: text += "   •   %s/blank"%h.amount(60*income/rate)
+	return text
 
 func rpm(s, i: int) -> float:
 	return s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*N.tool_ratio(i)*60/TAU
 
-func footer(h):
+func production_line(h) -> String:
 	var s = h.game.state
 	var i: int = h.game.north.selected
 	var speed := rpm(s,i)
 	var rate: float = speed*N.PLAN[i][3]
 	var line := "32 → %d teeth   •   %.1f rpm   •   %.1f blanks/min"%[N.PLAN[i][1],speed,rate]
-	if rate>0: line += "   •   %s brass/blank"%h.amount(60*N.table_income(s,i)/rate)
+	if s.couplings[4]:
+		var count := N.finished(s,i)
+		var gain := N.station_gain(s,i)
+		if count: line += "   •   Burnishing +%s brass/turn"%h.amount(count*gain)
+		else: line += "   •   +%s brass/turn per station"%h.amount(gain)
+	return line
+
+func footer(h):
 	h.label(321,724,title(h),19,h.GOLD,true,710)
 	h.label(321,747,tip(h.game),16,h.MINT,false,710)
-	h.label(321,770,line,15,h.FAINT,false,710)
+	h.label(321,770,production_line(h),15,h.FAINT,false,710)
 
 func tip(game) -> String:
 	var i: int = game.north.selected

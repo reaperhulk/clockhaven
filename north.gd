@@ -337,6 +337,11 @@ static func primed(s, i: int) -> int:
 		count += 1
 	return count
 
+# Unboosted stall torque reflected through both gear pairs.
+static func valve_gain(s) -> float:
+	if not s.couplings[4]: return 0.
+	return VALVE_TORQUE/(s.ratio(s.drive)*s.gearing(s.couplings[4]))
+
 static func press_torque(s) -> float:
 	var total := BEACON_TORQUE*bonus(s,1)
 	if s.primed:
@@ -394,11 +399,18 @@ static func premium_total(s, exclude := -1) -> float:
 
 # Six blanks per hub turn (the Mint) earn 25% in Reduction. Run the
 # trade premium through the coupling once, just like the table shafts.
-static func trade(s, extra_blanks := 0.0, exclude := -1) -> float:
+static func trade(s, extra_blanks := 0.0, exclude := -1, extra_premium := 0.0) -> float:
 	var count := throughput(s)+extra_blanks
 	if count<=0: return 1.
 	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+premium_total(s,exclude)/count)
+	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)
+
+# Each finished station adds the same premium per main shaft turn.
+# Evaluate one increment at the current ratio, including after the last polish.
+static func station_gain(s, i: int) -> float:
+	if i not in [2,4,6,8] or s.north[i]!=3: return 0.
+	var after := trade(s,0.,-1,FINISH_BONUS*tool_ratio(i))
+	return s.yield_per_turn()*(after/trade(s)-1.)
 
 # Show what the beacon will change at the current ratio. Use brass per
 # turn because extra bearing drag can change the steady rotation rate.

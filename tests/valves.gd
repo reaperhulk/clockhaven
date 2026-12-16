@@ -36,9 +36,7 @@ func check_view(work, i: int):
 
 func check_press(i: int, hz: int):
 	var s = game.state
-	map.selected = i
-	map.frame(game,true)
-	settle()
+	await visit_workshop(i)
 	var work = map.sites[i].works
 	assert(work.heads*work.banks.size()==N.valves(i))
 	check_view(work,i)
@@ -74,7 +72,10 @@ func check_press(i: int, hz: int):
 			if tick>=hz/3 and work.compression(bank)>.84: break
 		assert(map.primer.ready(game,j))
 		if j==0: await capture(N.NAMES[i]+"-release")
+		var capacity := N.forecast(s,s.couplings[4]).x
+		var expected := N.valve_gain(s)
 		click(target,false,false)
+		assert(absf(N.forecast(s,s.couplings[4]).x-capacity-expected)<.00001)
 		assert(not map.primer.down and N.primed(s,i)==j+1 and s.stall_torque()==before+.25)
 		assert(map.primer.target(game,target)<0)
 		if j==1: key(KEY_1)
