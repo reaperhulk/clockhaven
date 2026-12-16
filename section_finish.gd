@@ -4,6 +4,7 @@ extends RefCounted
 var originals := {}
 var paints := {}
 var travel := -1.0
+var early_color := false
 
 func copy_material(mat: Material) -> Material:
 	return mat.duplicate()
@@ -30,7 +31,8 @@ func attach(roots: Array, excluded: Array = []):
 func sample(t: float):
 	if travel == t: return
 	travel = t
-	var amount := smoothstep(0,1,t)
+	var tint := preload("res://assembly.gd").early_rise(t) if early_color else t
+	var amount := smoothstep(0,1,tint)
 	for mat in paints:
 		var paint = paints[mat]
 		if paint is ShaderMaterial:

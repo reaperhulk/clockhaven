@@ -78,7 +78,7 @@ func prepare_ellipse(game):
 	x = Vector2.RIGHT*radius
 	z = Vector2.DOWN*radius*game.view_sine
 	var s = game.state
-	key = cage_key if s.solar_cage(5) else game.spire_hour()
+	key = cage_key if s.solar_cage(5) else game.zodiac_hour()
 	finish = key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
 
 # Payment or reaching the second spire threshold can move the stop
@@ -143,7 +143,7 @@ func point(left: float) -> Vector2:
 		var height := State.dome_rise(State.DOME_STOP-left/radians)
 		return base+rise*height+x*sin(finish+left)+z*cos(finish+left)
 	var a := finish+left+key*TAU/Outer.OUTER_STUDS
-	var scale := smoothstep(Outer.RING_CAM,1.0,State.RING_STOP-left/radians)
+	var scale := preload("res://assembly.gd").early_rise(smoothstep(Outer.RING_CAM,1.0,State.RING_STOP-left/radians))
 	return base+(rise+x*sin(a)+z*cos(a))*scale
 
 func press(p: Vector2, left: float):

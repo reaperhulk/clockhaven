@@ -323,6 +323,8 @@ func sample_builds(state):
 				part[1].sample(travel)
 				if not finishes.has(layer):
 					var coat := Finish.new()
+					# Bring up the enamel as the small rings rise off the dark dial.
+					coat.early_color = region==5 and j==2
 					coat.attach([layer])
 					finishes[layer] = coat
 				finishes[layer].sample(travel)

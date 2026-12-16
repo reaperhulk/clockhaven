@@ -11,7 +11,7 @@ var target: Vector2
 var trace: FileAccess
 
 func mark() -> Vector2:
-	var hour: int = game.spire_hour()
+	var hour: int = game.zodiac_hour()
 	var tick := Vector3(0,0.07 if hour else 0.11,1.91).rotated(Vector3.UP,hour*TAU/12)
 	return game.screen_point(index.to_global(tick))
 
@@ -56,13 +56,19 @@ func plan(step: int):
 
 # Sweep the actual raised bands, carrier and spires. Cast from just
 # above the tick to avoid counting its own enamel as an obstruction.
-func check_spire_views():
-	plan(3)
+func check_hour_views(project: int):
+	plan(project)
 	var s = game.state
-	s.brass = 70000
+	var stops := 10 if project==2 else 8
+	if project==2:
+		s.brass = s.order_price()
+		s.advance(0.01,5)
+		assert(s.jobs.has(8) and not s.couplings[4])
+	else:
+		s.brass = 70000
 	var hours := []
 	var blocked := 0
-	for step in 9:
+	for step in stops+1:
 		game._process(0)
 		var faces := PackedVector3Array()
 		for mesh in dock.find_children("*","MeshInstance3D",true,false):
@@ -72,7 +78,7 @@ func check_spire_views():
 		assert(hull.create_from_faces(faces))
 		for j in 24:
 			game.yaw = j*TAU/24
-			var hour: int = game.spire_hour()
+			var hour: int = game.zodiac_hour()
 			if step==0: hours.append(hour)
 			assert(hour==hours[j])
 			var point := Vector3(0,0.07 if hour else 0.11,1.91).rotated(Vector3.UP,hour*TAU/12)
@@ -85,12 +91,12 @@ func check_spire_views():
 				if hull.intersect_ray(original+dir*0.002,dir): blocked += 1
 				assert(not hull.intersect_ray(tick+dir*0.002,dir))
 				assert(game.screen_point(tick).distance_to(game.dial_mark())<0.01)
-				if step<8:
+				if step<stops:
 					assert(game.on_dial_handle(game.screen_point(tick).round()))
 					assert(game.hud.fitting_path().size()==17)
-		if step<8: assert(is_equal_approx(s.turn_dial(0.19,5),0.19))
-	assert(blocked>0 and is_equal_approx(s.progress(8),s.SPIRE_STOP))
-	print("Spire grip | 864 clear views | fixed index hidden in ",blocked)
+		if step<stops: assert(is_equal_approx(s.turn_dial(0.19,5),0.19))
+	assert(blocked>0 and is_equal_approx(s.progress(8),s.DIAL_STOP if project==2 else s.SPIRE_STOP))
+	print(s.PROJECTS[4][project]," | ",(stops+1)*96," clear hour marks | fixed index hidden in ",blocked)
 	game.free()
 
 # Project the actual inlay, independent of the input curve. The rendered
@@ -109,7 +115,7 @@ func pixel_dials():
 		var shaft: float = initial.shafts[4]
 		for j in 12:
 			game.yaw = j*TAU/12
-			var hour: int = game.spire_hour()
+			var hour: int = game.zodiac_hour()
 			var tick := Vector3(0,0.07 if hour else 0.11,1.91).rotated(Vector3.UP,hour*TAU/12)
 			for pitch in [0.28,0.6,1.0,1.35]:
 				game.pitch = pitch
@@ -165,7 +171,7 @@ func planned_dial(step: int, crossing: bool):
 	s.speed = s.steady_speed(s.drive)
 	game._process(0.01)
 	assert(s.brass>=price and game.dial_ready() and game.on_dial_handle(mark()))
-	var hour: int = game.spire_hour()
+	var hour: int = game.zodiac_hour()
 	var start: float = s.shafts[4]
 	var goal: Vector2 = game.dial_mark(s.dial_remaining(5)/5)
 	var folder := OS.get_environment("DIAL_PLAN")
@@ -189,7 +195,7 @@ func planned_dial(step: int, crossing: bool):
 			s.brass = s.order_price()
 			game._process(0.01)
 			assert(s.jobs.has(8) and not s.couplings[4] and game.turning_dial)
-			assert(hour==game.spire_hour())
+			assert(hour==game.zodiac_hour())
 			assert(is_equal_approx(s.shafts[4],start+travel))
 			# Flick through the extended stop. Even with the clutch's
 			# full budget, only 0.14 dial radians can pass in one frame.
@@ -251,6 +257,15 @@ func cradle_mark(pin: Node3D, radians := 0.0) -> Vector2:
 	var tip := Vector3(0,0.14,0.333).rotated(Vector3.UP,radians)
 	return game.screen_point(pin.to_global(tip))
 
+# Measure the major axis of the projected outer stud circle at the
+# default camera position. The minor axis depends on the tilt.
+func cradle_size() -> Vector2:
+	var axis: Node3D = game.island.districts.celestial_axis
+	var edge := axis.global_basis.y.cross(game.camera.basis.z).normalized()
+	var radius: float = axis.global_basis.x.length()*game.Outer.RING_RADIUS
+	var center: Vector2 = game.screen_point(axis.global_position)
+	return Vector2(2*center.distance_to(game.screen_point(axis.global_position+radius*edge)),center.y)
+
 func check_cradle(crossing: bool):
 	plan(2)
 	var s = game.state
@@ -265,6 +280,7 @@ func check_cradle(crossing: bool):
 	s.brass = 49000
 	game._process(0)
 	assert(game.early_pinion() and not game.dial_ready())
+	var pickup := cradle_size()
 	var initial := pin.rotation.y
 	var goal := cradle_mark(pin,3.8)
 	var start: float = s.shafts[4]
@@ -320,6 +336,10 @@ func check_cradle(crossing: bool):
 		assert(is_equal_approx(s.progress(8),0.45) and is_equal_approx(s.shafts[4]-start,3.8))
 		assert(not game.early_pinion() and not game.turning_pinion)
 		await photo(folder,23)
+		var release := cradle_size()
+		assert(pickup.x>=75 and release.x-pickup.x>=45)
+		assert(pickup.y-release.y>=10)
+		print("Cradle | %.1f to %.1f px diameter, %.1f px rise"%[pickup.x,release.x,pickup.y-release.y])
 		assert(checked==1056)
 		print("Cradle | ",checked," clear stripe pickups, reversal and 5:1 phase")
 	game.free()
@@ -327,7 +347,8 @@ func check_cradle(crossing: bool):
 func run():
 	for crossing in [false,true]: await check_cradle(crossing)
 	pixel_dials()
-	check_spire_views()
+	check_hour_views(2)
+	check_hour_views(3)
 	for step in [2,3]:
 		for crossing in [false,true]:
 			await planned_dial(step,crossing)

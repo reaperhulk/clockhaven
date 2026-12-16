@@ -15,8 +15,9 @@ def check(folder):
     radii = np.r_[np.linspace(1.40, 1.68, 10), np.linspace(1.76, 1.98, 10)]
     x = np.sin(angles[:, None])*radii
     z = np.cos(angles[:, None])*radii
-    hours = np.exp(-12j*angles)
-    ticks = np.exp(-72j*angles)
+    sector = angles[:len(angles)//12]
+    hours = np.exp(-12j*sector)
+    ticks = np.exp(-72j*sector)
     phase = []
     for i, cx, cy, xx, xy, zx, zy, _, _ in trace:
         with Image.open(folder / f'{int(i):03}.jpg') as image:
@@ -27,6 +28,9 @@ def check(folder):
             v = ((cy + xy*x + zy*z)*h/800).astype(int)
             pixels = np.asarray(image)[v,u].astype(float)
         gold = (pixels[..., 0] - pixels[..., 2]).clip(0, 110)
+        # Fold the dial onto one hour. The twelve repetitions agree on
+        # the inlay, while the rising bands and cursor cover a minority.
+        gold = np.median(gold.reshape(12, len(sector), len(radii)), axis=0)
         phase.append([gold[:, :10].mean(axis=1) @ hours, gold[:, 10:].mean(axis=1) @ ticks])
     # The hour marks resolve whole ticks even if a fast frame travels
     # more than half a tick. Align both tracks using only image data.

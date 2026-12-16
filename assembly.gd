@@ -23,7 +23,12 @@ func stroke(node: Node3D, start: float, end: float, closed: Vector3):
 		node.remove_meta("anchor")
 	if node.has_meta("slide"): slides.append([node,node.position,node.get_meta("slide")])
 	if node.has_meta("retract"): retracting.append([node,node.get_meta("retract")])
-	strokes.append([node,start,end,node.scale,closed,casting,node.has_meta("linear")])
+	strokes.append([node,start,end,node.scale,closed,casting,node.has_meta("linear"),node.has_meta("early_rise")])
+
+# Throw more of the cam's travel into the first half of the stroke.
+# The input already eases to rest at both endpoints.
+static func early_rise(t: float) -> float:
+	return t*(2.0-t)
 
 func add(node: Node3D, start: float, end: float, drop: float, twist := 0.0, installed := false):
 	parts.append([node,node.position,node.rotation.y,start,end,drop,twist,node.scale,installed])
@@ -34,6 +39,7 @@ func sample(travel: float):
 	for step in strokes:
 		var node: Node3D = step[0]
 		var t := clampf(inverse_lerp(step[1],step[2],travel),0,1) if step[6] else smoothstep(step[1],step[2],travel)
+		if step[7]: t = early_rise(t)
 		node.visible = t>0
 		node.scale = step[3]*step[4].lerp(Vector3.ONE,maxf(t,0.001))
 		for casting in step[5]:

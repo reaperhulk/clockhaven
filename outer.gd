@@ -846,6 +846,7 @@ func meridian(map,dock):
 		var marker = c.box(pedestal,c.ring_point(i*TAU/24,1.14,1.251),Vector3(0.035,0.02,0.048),GOLD)
 		marker.rotation.y = i*TAU/24
 	var rising = map.operation(rings,0,UP*1.685,Vector3.ZERO,RING_CAM,1.0)
+	rising.set_meta("early_rise",true)
 	var cradle = map.joint(rising,UP*2.325)
 	cradle.name = "MeridianCradle"
 	# The central shaft and the polar socket are keyed to the same

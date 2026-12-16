@@ -2600,7 +2600,7 @@ func world():
 				if s.order==5: help = "Turn the blue handle clockwise to 40%   •   More after payment"
 			elif game.region==5 and s.order==5:
 				drive = "Zodiac"
-				help = "Turn the Zodiac clockwise to 35%   •   More after payment"
+				help = "Turn the Zodiac clockwise to 35%   •   Copper gear at 49,000"
 				if s.projects[4]==1: help = "Turn the blue mark clockwise to raise the dial to 35%"
 				if s.projects[4]==3:
 					help = "Turn the Zodiac to 35%   •   Lift again at 70,000 brass" if s.brass<70000 else "Turn the Zodiac clockwise to raise the spires to 45%"
@@ -2626,6 +2626,7 @@ func world():
 			if game.turning_dial:
 				goal = job_status(k+4)+"   •   "+drive+" drive"
 				help = "Bring the "+mark+" to the gold ring"
+				if game.ellipse_grip and not s.solar_cage(game.region): help = "Follow the arc to the gold ring"
 				if winch_first_arc():
 					help = "Follow the blue handle through the gold ring to the next arc"
 				elif game.region==4 and game.tow_slip*game.dial_radius()>14:
