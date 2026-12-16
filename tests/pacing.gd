@@ -211,6 +211,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				elif id in [4,5,8] and s.pinion_remaining(region)>0.0001 and now>=reaction:
 					if s.order==region and first_tool<0: first_tool = now-placed
 					if s.dial_pinion_stage(region) and second_tool<0: second_tool = now-placed
+					if s.spire_pinion(region) and not grips.has("Copper gear"): grips["Copper gear"] = now-placed
 					if id==4:
 						var part := "Sail shaft" if s.sail_shaft_stage(region) else "Copper gear"
 						if not grips.has(part): grips[part] = now-placed
@@ -225,6 +226,8 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					# Report equivalent shaft work with the rim strokes.
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					if id==8 and s.spire_stage(region) and second_tool<0: second_tool = now-placed
+					if id==8 and s.order==5 and s.projects[4]==3 and not s.spire_stage(5) and not grips.has("Zodiac dial"):
+						grips["Zodiac dial"] = now-placed
 					if id==5 and s.order==2 and s.projects[1]==2 and pinion_used and second_tool<0: second_tool = now-placed
 					var rate := 2.0 if s.socket_drive(region) else 1.0
 					if region==4: rate = 3.0*s.dial_ratio(region)
@@ -268,7 +271,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					last = now
 			var footing := s.footing_stage(region) and s.hand_remaining(region)>0.0001
 			var dial_before := s.dial_remaining(region)+s.pinion_remaining(region)
-			var dial_pin_before := s.dial_pinion_stage(region)
+			var dial_pin_before := s.dial_pinion_stage(region) or s.spire_pinion(region)
 			var paddle_before := s.paddle_remaining()
 			var gate := s.gate_remaining()+s.globe_remaining()+s.axle_remaining()+s.pier_remaining()+s.sail_remaining()
 			if pushing:
@@ -305,7 +308,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 				reaction = now+1
 				continuing = false
 			# Allow a fresh grip when either the footing or the paid dome opens.
-			if not dial_pin_before and s.dial_pinion_stage(region): reaction = now+1
+			if not dial_pin_before and (s.dial_pinion_stage(region) or s.spire_pinion(region)): reaction = now+1
 			if (not footing and s.footing_stage(region) and s.hand_remaining(region)>0.0001) or (id==5 and funded<0 and s.jobs.has(id) and s.can_take_over(region)):
 				reaction = now+1
 			if not copper and s.final_stroke(id) and s.can_seat(id): reaction = now+1
@@ -348,7 +351,7 @@ func _initialize():
 	DirAccess.make_dir_recursive_absolute(folder)
 	file = FileAccess.open(folder.path_join("pacing.csv"),FileAccess.WRITE)
 	assert(file)
-	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding","Sunwheel grips","Effective input intervals"])
+	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding","Named grips","Effective input intervals"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
 			for policy in ["Automatic","No roof","Hand only","Payment clutch","Wind every 6s","Workshop advice","Small gains"]:

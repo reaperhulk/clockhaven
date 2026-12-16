@@ -57,9 +57,10 @@ with (folder / "pacing.csv").open() as stream:
             assert not clicks or policy == "Wind every 6s"
         grips = json.loads(recorded or "{}")
         if grips:
-            assert policy != "Automatic" and job in {"Roof spires", "Windmill"}
+            assert policy != "Automatic" and job in {"Roof spires", "Windmill", "Eternal sun"}
             names = ["Crown", "Powered crown"] if job == "Roof spires" else [
                 "Copper gear", "Collar", "Sail shaft", "Sail tip"]
+            if job == "Eternal sun": names = ["Zodiac dial", "Copper gear"]
             at = -1
             for part, when in sorted(grips.items(), key=lambda item: item[1]):
                 assert part in names and at < when < wait + lift
@@ -209,7 +210,11 @@ for job in tracked:
         assert max(row[6] for row in samples) <= 10
     elif job == "Eternal sun":
         assert repeated == len(samples)
-        check_gaps(job, 10)
+        check_gaps(job, 9.5)
+        for row in samples:
+            assert row[9] == row[14]["Zodiac dial"] < row[14]["Copper gear"] < row[13] < row[2]
+        direct = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
+        assert direct[17] <= 8.5
     else:
         check_gaps(job, 15)
     print(f"{job} | {early} early tool uses in {len(samples)} runs | longest gap {max(row[6] for row in samples)} s")

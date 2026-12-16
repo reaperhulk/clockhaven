@@ -1810,6 +1810,12 @@ func notice_area() -> Rect2:
 		gearbox = gearbox.expand(game.screen_point(game.island.handwheel.global_position))
 		# Include the starter wheel's tooth tips at any camera angle.
 		gearbox = gearbox.grow(800*1.45/game.zoom)
+	var orbit := 0.0
+	var center := Vector2.ZERO
+	if game.state.complete(5) or game.state.solar_cage(5):
+		center = game.sun_point()
+		# The outermost band can swing past the core at any inclination.
+		orbit = (game.Outer.RING_RADIUS+0.15)*800/game.zoom
 	var airship := Rect2()
 	if game.state.levels[2] and not game.region:
 		var extent: Vector2 = Vector2(1600,1170)/game.zoom
@@ -1821,6 +1827,7 @@ func notice_area() -> Rect2:
 		if torque_panel().intersects(margin) or workshop_area.intersects(margin): continue
 		if airship.has_area() and margin.intersects(airship): continue
 		if gearbox.has_area() and margin.intersects(gearbox): continue
+		if orbit>0 and center.distance_to(center.clamp(margin.position,margin.end))<orbit: continue
 		if pins.values().any(func(rect): return margin.intersects(rect)): continue
 		return area
 	return Rect2()
@@ -1874,7 +1881,7 @@ func tool_hint(s, region: int, price: int) -> String:
 func tool_name(s, region: int) -> String:
 	if region==4: return "Quay rail"
 	if s.socket_drive(region): return "Center gear"
-	if s.dial_pinion_stage(region): return "Copper gear"
+	if s.dial_pinion_stage(region) or s.spire_pinion(region): return "Copper gear"
 	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
 	if s.tower_pull(region): return "Tower finial"
@@ -1902,6 +1909,7 @@ func roof_button(stroke := PackedVector2Array()):
 	if game.region:
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
+		if game.state.solar_cage(game.region): title = "Focus Sun  [F]"
 		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
 		if game.region==3:
 			title = ["Focus gates  [F]","Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
@@ -2687,7 +2695,11 @@ func world():
 				help = "Roof gear unlocks at 25%   •   Turn the outer rim first"
 		if s.solar_cage(game.region) and s.progress(8)>=s.CAGE_STOP-1e-8 and not game.connected_drag:
 			if s.couplings[k]:
-				help = "Ignition   •   The motor is lighting the core"
+				var ignition: float = clampf(inverse_lerp(s.CAGE_STOP,1.0,s.progress(8)),0,1)
+				var rpm: float = s.lift_rpm(8)*s.dial_ratio(5)
+				goal = "Ignition %d%%   •   Cage %s" % [floori(ignition*100),rpm_text(rpm)]
+				var degrees := ceilf(rad_to_deg(s.jobs[8].left*s.dial_ratio(5)))
+				help = "%d° to light the Sun   •   2 drum turns per cage turn" % degrees
 			else:
 				help = "Ignition needs power   •   Drag a gear pair to the hub"
 		if s.inlay_stage(game.region) and not game.connected_drag:
@@ -2702,6 +2714,9 @@ func world():
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
 			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
 			if not game.pinion_clear(): help = "F to bring the copper gear into view"
+			elif s.spire_pinion(game.region):
+				help = "Turn copper counterclockwise to raise the spires to 40%"
+				if game.turning_pinion: help = "Bring the blue stripe to the gold ring   •   5:1 reduction"
 			elif s.dial_pinion_stage(game.region):
 				var part := "cradle" if s.cradle_stage(game.region) else "dial"
 				help = "Turn the copper gear counterclockwise to raise the "+part+" to 45%"
@@ -2779,8 +2794,8 @@ func world():
 				help = "Turn the Zodiac clockwise to 35%   •   Copper gear at 49,000"
 				if s.projects[4]==1: help = "Turn the dial clockwise to 35%   •   Copper gear at 32,000"
 				if s.projects[4]==3:
-					help = "Turn the Zodiac to 35%   •   Lift again at 70,000 brass" if s.brass<70000 else "Turn the Zodiac clockwise to raise the spires to 45%"
-					if s.spire_stage(5): help = "Turn the Zodiac clockwise to raise the spires to 45%"
+					help = "Turn the Zodiac to 35%   •   Copper gear at 59,000 brass"
+					if s.brass>=s.SPIRE_FINISH_PRICE: help = "Turn the Zodiac clockwise to raise the spires to 45%"
 			elif s.ring_drive(game.region):
 				drive = "Outer ring"
 				action = "Turn the outer ring"

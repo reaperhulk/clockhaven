@@ -2064,7 +2064,7 @@ func globe_view() -> bool:
 
 func district_roof_subject() -> bool:
 	if ledger or inspecting or north.browsing or tour_time>=0: return false
-	if region==5: return early_pinion() or (state.dial_pinion_stage(5) and state.progress(8)<state.CRADLE_STOP-1e-8)
+	if region==5: return state.solar_cage(5) or early_pinion() or (state.dial_pinion_stage(5) and state.progress(8)<state.CRADLE_STOP-1e-8)
 	if region not in [1,2,3]: return false
 	if region==3:
 		if state.projects[2] in [0,2,3]: return true
@@ -2089,7 +2089,9 @@ func focus_roof():
 	if region:
 		flight = create_tween()
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		if region==5:
+		if state.solar_cage(region):
+			visit_district(Districts.location(5)+Vector3.UP*Outer.SOLAR_CENTER,6.4,0.76,0.36)
+		elif region==5:
 			# Keep the hub clear of the torque table while leaving room
 			# for the entire copper gear and its guide on the right.
 			var pin: Node3D = island.districts.roof_pins[5]
@@ -2877,6 +2879,11 @@ func _process(delta):
 	var hit := lift_audio.sample(state,region,shaft,delta) if region else lift_audio.workshop(state,workshop,shaft,delta)
 	if hit: play_sound(hit,lift_audio.gain)
 	sound_load_change(load)
+	# The spire clutch changes direction when the final pawl unlocks.
+	# A held copper gear must not start turning the dial under the cursor.
+	if turning_pinion and turning_rim==5 and state.order==5 and state.projects[4]==3 and not early_pinion():
+		abort_drag()
+		moved = true
 	var funded := planned>=0 and state.planned_job()<0
 	if funded:
 		before.append(planned)

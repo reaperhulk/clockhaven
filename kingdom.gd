@@ -290,7 +290,10 @@ const TOW_START := 0.35
 const TOWER_RATIO := float(Train.TIDE_PAIR.x)/Train.TIDE_PAIR.y
 # Hand off when the second tower tops out and the fourth starts.
 const TOWER_STOP := 0.70
+const SPIRE_PIN_STOP := 0.40
 const SPIRE_STOP := 0.45
+const SPIRE_PIN_PRICE := 59000
+const SPIRE_FINISH_PRICE := 75000
 const CAGE_SEATED := 0.75
 const CAGE_STOP := 0.90
 const TOW_STOP := 0.60
@@ -352,6 +355,11 @@ func dial_pinion_stage(region: int) -> bool:
 func cradle_stage(region: int) -> bool:
 	return projects[4]==2 and dial_pinion_stage(region)
 
+# Copper seats the lower half of the spires. Once the full dial
+# unlocks it can finish the stroke even if the player skipped copper.
+func spire_pinion(region: int) -> bool:
+	return spire_stage(region) and brass<SPIRE_FINISH_PRICE and progress(8)<SPIRE_PIN_STOP-1e-8
+
 func spire_stage(region: int) -> bool:
 	return region==5 and order==5 and projects[4]==3 and progress(8)>=ZODIAC_SEAT-1e-8
 
@@ -375,7 +383,9 @@ func tooling_price(region: int) -> int:
 	if region==5 and projects[4]==0: return PROJECT_COSTS[4][0]*4/5
 	if region==5 and projects[4]==1: return DIAL_PIN_PRICE if dial_pinion_stage(region) else 24000
 	if region==5 and projects[4]==2: return CRADLE_PRICE if cradle_stage(region) else 36500
-	if region==5 and projects[4]==3: return 70000 if spire_stage(region) else 50000
+	if region==5 and projects[4]==3:
+		if spire_pinion(region): return SPIRE_PIN_PRICE
+		return SPIRE_FINISH_PRICE if spire_stage(region) else 47500
 	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return COLLAR_PRICE
 	if region==3 and projects[2]==0: return SECOND_GATE_PRICE if second_gate() else FIRST_GATE_PRICE
@@ -430,6 +440,8 @@ func inlay_stage(region: int) -> bool:
 
 func pinion_remaining(region := 2) -> float:
 	# The copper input shares the dock driver, one turn per drum turn.
+	if spire_pinion(region) and brass>=SPIRE_PIN_PRICE:
+		return maxf(0,hand_stop(5)*SPIRE_PIN_STOP/HAND_LIMIT-prepared[4])
 	if dial_pinion_stage(region) and brass>=tooling_price(region):
 		return maxf(0,hand_stop(5)*CRADLE_STOP/HAND_LIMIT-prepared[4])
 	if inlay_stage(region) and progress(8)>=INLAY_START-1e-8:
@@ -456,6 +468,7 @@ func tooling_stop(region: int) -> float:
 	if region==4: return TOW_START if projects[3]==3 else QUAY_SEAT
 	if socket_drive(region): return SOCKET_SEAT
 	if dial_pinion_stage(region): return CRADLE_STOP
+	if spire_pinion(region): return SPIRE_PIN_STOP
 	if spire_stage(region): return SPIRE_STOP
 	if region==5: return VIADUCT_SEAT if projects[4]==0 else ZODIAC_SEAT
 	if region==3 and projects[2]==0: return SECOND_GATE if second_gate() else FIRST_GATE
@@ -504,7 +517,7 @@ func quay_drive(region: int) -> bool:
 	return region==4 and (seating_quay() or (jobs.has(7) and (projects[3]<3 or progress(7)>=RAIL_START-1e-8)))
 
 func dial_remaining(region := 2) -> float:
-	if dial_pinion_stage(region): return 0
+	if dial_pinion_stage(region) or spire_pinion(region): return 0
 	if dome_drive(region):
 		return maxf(0,jobs[5].left-jobs[5].angle*(1-DOME_STOP))
 	if region==1 and projects[0]==1: return 0

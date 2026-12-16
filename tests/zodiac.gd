@@ -65,7 +65,7 @@ func check_hour_views(project: int):
 		s.advance(0.01,5)
 		assert(s.jobs.has(8) and not s.couplings[4])
 	else:
-		s.brass = 70000
+		s.brass = 75000
 	var hours := []
 	var blocked := 0
 	for step in stops+1:
@@ -110,7 +110,7 @@ func pixel_dials():
 		initial.brass = initial.tooling_price(5)
 		if stage==2:
 			initial.turn_dial(2,5)
-			initial.brass = initial.tooling_price(5)
+			initial.brass = initial.SPIRE_FINISH_PRICE
 		game._process(0)
 		var shaft: float = initial.shafts[4]
 		for j in 12:
@@ -164,7 +164,7 @@ func planned_dial(step: int, crossing: bool):
 	plan(step)
 	var s = game.state
 	var price: int = s.tooling_price(5)
-	assert(price==(36500 if step==2 else 50000))
+	assert(price==(36500 if step==2 else 47500))
 	s.brass = price-1
 	game._process(0)
 	assert(not game.dial_ready() and s.turn_dial(1,5)==0)
@@ -224,11 +224,11 @@ func planned_dial(step: int, crossing: bool):
 			s.cancel_order()
 			assert(s.stage(5,2) and s.turn_dial(1,5)==0)
 			if step==3:
-				assert(s.spire_stage(5) and s.tooling_price(5)==70000)
-				s.brass = 69999
+				assert(s.spire_stage(5) and s.tooling_price(5)==59000)
+				s.brass = 74999
 				game._process(0)
 				assert(not game.dial_ready() and s.turn_dial(1,5)==0)
-				s.brass = 70000
+				s.brass = 75000
 				game._process(0)
 				assert(game.dial_ready() and game.on_dial_handle(mark()))
 				await photo(folder,32)
@@ -241,7 +241,7 @@ func planned_dial(step: int, crossing: bool):
 					game._process(0)
 					if not game.turning_dial: break
 				button(mark(),false)
-				assert(not game.dial_ready() and s.order==5 and s.brass>=70000)
+				assert(not game.dial_ready() and s.order==5 and s.brass>=75000)
 				assert(is_equal_approx(s.progress(8),s.SPIRE_STOP))
 				assert(is_equal_approx(s.shafts[4]-before,3.8) and stop.distance_to(mark())<0.01)
 				await photo(folder,33)
@@ -482,7 +482,68 @@ func pixel_pinions():
 	print("Rising pinion | ",count," whole-pixel strokes at 30, 60 and 120 Hz")
 	game.free()
 
+# The final Zodiac stroke remains available if funding outruns the
+# copper grip. Never transfer a held pin to the clockwise dial.
+func spire_copper(crossing: bool):
+	plan(3)
+	var s = game.state
+	var pin: Node3D = game.island.districts.roof_pins[5]
+	s.brass = 58999
+	assert(is_equal_approx(s.turn_dial(1,5),0.76))
+	game._process(0)
+	assert(s.spire_pinion(5) and not game.early_pinion() and s.turn_pinion(1,5)==0)
+	s.brass = 59000
+	game._process(0)
+	var folder := "" if crossing else OS.get_environment("DIAL_PLAN")
+	if folder: DirAccess.make_dir_recursive_absolute(folder)
+	await photo(folder,34)
+	if not crossing:
+		game.focus_roof()
+		settle()
+		game._process(0)
+		assert(game.on_roof_pinion(cradle_mark(pin)))
+	assert(game.early_pinion() and not game.dial_ready())
+	var before: float = s.shafts[4]
+	var stop := cradle_mark(pin,1.9)
+	button(cradle_mark(pin),true)
+	assert(game.turning_pinion)
+	for tick in 50:
+		game._process(1.0/60)
+		var p := cradle_mark(pin,minf(0.05,s.pinion_remaining(5)))
+		move(p)
+		game._process(0)
+		assert(p.distance_to(cradle_mark(pin))<0.01)
+		assert(absf(angle_difference(-s.shafts[4]/5,face.rotation.y))<0.0001)
+		if tick==14:
+			await photo(folder,35)
+			if crossing:
+				var held: float = s.shafts[4]
+				s.brass = 75000
+				game._process(0)
+				assert(not game.turning_pinion and not game.turning_rim and game.dial_ready())
+				move(cradle_mark(pin,0.1))
+				assert(s.shafts[4]==held)
+				button(p,false)
+				break
+		if not game.turning_pinion:
+			button(p,false)
+			break
+	if not crossing:
+		assert(not game.early_pinion() and not game.dial_ready())
+		assert(is_equal_approx(s.shafts[4]-before,1.9))
+		assert(stop.distance_to(cradle_mark(pin))<0.01)
+		assert(s.tooling_price(5)==75000)
+		await photo(folder,36)
+		s.cancel_order()
+		assert(s.stage(5,2) and is_equal_approx(s.progress(8),0.40))
+		s.brass = 75000
+		game._process(0)
+	assert(s.turn_dial(2,5)>0 and is_equal_approx(s.progress(8),0.45))
+	assert(is_equal_approx(s.shafts[4]-before,3.8))
+	game.free()
+
 func run():
+	for crossing in [false,true]: await spire_copper(crossing)
 	pixel_pinions()
 	for crossing in [false,true]: await check_rising_pinion(crossing)
 	for crossing in [false,true]: await check_cradle(crossing)

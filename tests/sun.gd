@@ -479,6 +479,14 @@ func cage_inputs():
 	print("Cage | ",count," pixel strokes | 48 clear starts | fixed spoke hidden in ",hidden)
 	game.free()
 
+func focus_sun():
+	var press := InputEventKey.new()
+	press.pressed = true
+	press.keycode = KEY_F
+	game._input(press)
+	settle()
+	game.update_camera()
+
 func run():
 	cage_inputs()
 	if film: DirAccess.make_dir_recursive_absolute(film)
@@ -565,7 +573,15 @@ func run():
 	for i in 30:
 		game._process(DT)
 		await sample(cage)
+	var previous: Dictionary = game.current_view()
+	assert(game.district_roof_subject())
+	focus_sun()
+	assert(game.roof_focused and game.zoom<previous.zoom)
+	assert(game.sun_point().distance_to(Vector2(640,400))<0.1)
 	await turn_cage(cage)
+	focus_sun()
+	assert(not game.roof_focused and is_equal_approx(game.zoom,previous.zoom))
+	assert(game.focus.is_equal_approx(previous.focus))
 	# Exercise the powered tail in real time. Keep the stall and
 	# recovery in the recording so the preview can be checked by eye.
 	# Even a fully seated cage cannot ignite the Sun on a stalled fork.
@@ -594,10 +610,18 @@ func run():
 	assert(not s.drive)
 	var seconds: float = s.stage_seconds(5,1)
 	assert(seconds<remaining*0.5)
+	focus_sun()
+	assert(game.roof_focused)
 	var lit := false
 	for i in 360:
+		var before: float = s.shafts[4]
+		var rotation: float = cage.rotation.y
 		game._process(DT)
 		await sample(cage)
+		if s.jobs.has(8):
+			var travel: float = (s.shafts[4]-before)*s.dial_ratio(5)
+			assert(absf(angle_difference(cage.rotation.y,rotation)-travel)<0.0001)
+			assert(absf(game.island.districts.outer.ignition-inverse_lerp(s.CAGE_STOP,1.0,s.progress(8)))<0.00001)
 		if not lit and game.island.districts.outer.ignition>=0.58:
 			assert(game.island.districts.outer.ignition<0.61)
 			lit = true
@@ -606,6 +630,10 @@ func run():
 	assert(lit)
 	film = ""
 	await cage_photo("lit")
+	var notice: Rect2 = game.hud.notice_area()
+	var center: Vector2 = game.sun_point()
+	assert(notice.has_area())
+	assert(center.distance_to(center.clamp(notice.position,notice.end))>2.18*800/game.zoom)
 	assert(game.island.districts.outer.ignition==1.0)
 	assert(s.complete(5))
 	await sample(cage)
