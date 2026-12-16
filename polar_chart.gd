@@ -2,7 +2,8 @@ extends RefCounted
 ## The Crown table has 24 index posts. The gear reverses the 32-tooth
 ## Crown arbor, so its angle decreases by 32/56 radians per input radian.
 const N = preload("res://north.gd")
-const POST := TAU/24.
+const Works = preload("res://works.gd")
+const POST := Works.PITCH
 const ROUTES := [3,4,7,8]
 const TITLES := ["The Anvil","The Scales","The Flame","The Key"]
 const INK := Color("071526")
@@ -22,19 +23,59 @@ var held := -1
 var count := 0
 var last := Vector2.ZERO
 
+# The short flash only reports a crossing. All progress, including missed
+# frames and offline travel, still comes from the unwrapped shaft angle.
+var observed := 0
+var flash := 0.
+const FADE := .17
+
 func tick(game, delta: float):
-	if not visible(game.north,game.state):
+	var s = game.state
+	flash = maxf(0.,flash-delta/FADE)
+	if not visible(game.north,s):
 		armed_chart = -1
 		transfer = -1
+		flash = 0.
 		return
-	if armed_chart>=0 and lit(game.state,armed_chart)==6:
+	if transfer>=0:
+		elapsed += delta
+		if elapsed>=1.25: transfer = -1
+		return
+	if armed_chart<0:
+		var i := active(s)
+		if i>=0 and s.freight[ROUTES[i]].has("first_star"):
+			armed_chart = i
+			observed = lit(s,i)
+		return
+	var lights := lit(s,armed_chart)
+	if lights<=observed: return
+	observed = lights
+	flash = 1.
+	if lights==6:
 		transfer = armed_chart
 		armed_chart = -1
 		elapsed = 0.
 		game.play_sound(game.BELL,-6.)
-	elif transfer>=0:
-		elapsed += delta
-		if elapsed>=1.25: transfer = -1
+
+func draw_signal(h, i: int, lights: int):
+	var work = h.game.north.sites[9].works
+	var point: Vector2 = h.game.screen_point(work.root.to_global(Works.READER))
+	var color: Color = TINT[i]
+	h.ring(point,14,color)
+	if flash>0 and lights>0:
+		var strength := flash*flash
+		var star: Vector2 = PATHS[i][lights-1]
+		for p in [star,point]:
+			h.draw_circle(p,24.,Color(color,.17*strength),true,-1,true)
+			h.draw_circle(p,16.,Color(color,.34*strength),true,-1,true)
+			sparkle(h,p,8.+10.*strength,color)
+
+func reading(s, lights: int) -> String:
+	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*N.tool_ratio(9)*60./TAU
+	if rpm<.01:
+		var tip := "Press 1 to engage Reduction" if not s.couplings[4] else "Press Space to wind"
+		return "Orrery stopped   •   %d / 6 stars lit   •   %s"%[lights,tip]
+	return "%d / 6 stars lit   •   Orrery %.1f rpm   •   32 → 56 teeth   •   %.2f s per pin"%[lights,rpm,60./(rpm*Works.POSTS)]
 
 func cancel():
 	held = -1
@@ -101,6 +142,7 @@ func release(game, p: Vector2):
 		var next: float = s.shafts[4]+fposmod(phase,POST)/N.tool_ratio(9)
 		s.freight[ROUTES[held]].first_star = next
 		armed_chart = held
+		observed = 0
 		game.save()
 	cancel()
 
@@ -143,7 +185,9 @@ func overlay(h) -> Array:
 	var s = game.state
 	var i := active(s)
 	gallery(h,true)
-	if transfer>=0: return [TITLES[transfer]+"   •   Six stars lit","%d / 4 constellations above the kingdom"%complete(s)]
+	if transfer>=0:
+		if flash>0: draw_signal(h,transfer,6)
+		return [TITLES[transfer]+"   •   Six stars lit","%d / 4 constellations above the kingdom"%complete(s)]
 	if i<0:
 		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Esc to see the four constellations above the kingdom"]
 		return ["Crown   •   %d / 4 constellations"%complete(s),"Esc for the map   •   Deliver a parcel to unlock a star chart"]
@@ -156,8 +200,8 @@ func overlay(h) -> Array:
 	if bright>0: h.draw_line(source,PATHS[i][0],Color(color,.62),2,true)
 	pattern(h,i,Vector2(445,245),1.,bright)
 	if powered:
-		armed_chart = i
-		return [title,"Orrery   •   %d / 6 stars lit   •   One star per passing pin"%bright]
+		draw_signal(h,i,bright)
+		return [title,reading(s,bright)]
 	if held<0:
 		h.ring(source,55,h.MINT)
 		game.north.arrow(h,source.move_toward(PATHS[i][0],58),PATHS[i][0].move_toward(source,26),color,false)

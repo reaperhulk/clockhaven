@@ -1,4 +1,46 @@
 extends "res://tests/north_input.gd"
+# Bound the swept solid from the actual castings, including both LODs
+# of the gear at the upper stop of its clutch. A triangle's horizontal
+# radius cannot exceed its most distant vertex during a full turn.
+func check_index(work):
+	var rim := 0.
+	var high := 0.
+	for mesh in work.meshes:
+		for p in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			rim = maxf(rim,Vector2(p.x,p.z).length())
+			high = maxf(high,p.y+N.PARK)
+	var tops := PackedFloat32Array()
+	tops.resize(work.POSTS)
+	for part in work.rotor.find_children("*","MeshInstance3D",true,false):
+		if part==work.wheel: continue
+		var pose: Transform3D = work.rotor.global_transform.affine_inverse()*part.global_transform
+		for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var p: Vector3 = pose*v
+			if Vector2(p.x,p.z).length()<2.2: continue
+			assert(absf(Vector2(p.x,p.z).length()-work.PIN_RADIUS)<.08)
+			var j := posmod(roundi(atan2(p.x,p.z)/work.PITCH),work.POSTS)
+			assert(absf(angle_difference(atan2(p.x,p.z),j*work.PITCH))<.021)
+			tops[j] = maxf(tops[j],p.y)
+	for j in work.POSTS: assert(absf(tops[j]-(.42 if j%3 else .58))<.001)
+	var gap := INF
+	var side := INF
+	var head := false
+	for part in work.frame.find_children("*","MeshInstance3D",true,false):
+		var pose: Transform3D = work.frame.global_transform.affine_inverse()*part.global_transform
+		var faces: PackedVector3Array = part.mesh.get_faces()
+		for k in range(0,faces.size(),3):
+			var box := AABB(pose*faces[k],Vector3.ZERO)
+			for j in 3:
+				var p := pose*faces[k+j]
+				if p.distance_to(work.READER)<.001: head = true
+				box = box.expand(p)
+			if box.end.y<-.15 or box.end.x<2.2: continue
+			if box.position.x<=rim:
+				gap = minf(gap,box.position.y-maxf(tops[0],high))
+			else: side = minf(side,box.position.x-rim)
+	assert(head and gap>.09 and side>.09 and is_finite(gap) and is_finite(side))
+	print("Crown index | ",work.POSTS," pins | overhead ",gap," | radial ",side)
+
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -23,6 +65,7 @@ func run():
 	settle()
 	assert(chart.visible(map,s))
 	var work = map.sites[9].works
+	check_index(work)
 	print("Globe at ",chart.globe(game))
 	await capture("begin")
 	click(chart.globe(game),true,false)
@@ -58,15 +101,35 @@ func run():
 		var offline = s.simulation_copy()
 		offline.advance_offline(120)
 		assert(chart.lit(offline,i)==6)
+		if i==1:
+			s.couplings[4] = 0
+			var still: float = work.rotor_angle
+			game._process(2.)
+			assert(work.rotor_angle==still and chart.lit(s,i)==0)
+			assert(chart.reading(s,0).contains("Press 1"))
+			await capture("stopped")
+			key(KEY_1)
+			assert(s.couplings[4]==1)
+			key(KEY_2)
+			assert(s.couplings[4]==2)
 		var seen := 0
 		for frame in 600:
-			game._process(1./60)
+			if i==2 and seen==2 and s.couplings[4]==2: map.action(game,"reduction")
+			var dt: float = 1./[60.,120.,30.,60.][i]
+			var previous: float = work.rotor_angle
+			game._process(dt)
 			var lights: int = chart.lit(s,i)
 			if lights==seen: continue
 			assert(lights==seen+1)
 			var error: float = fposmod(-work.rotor_angle,chart.POST)
-			assert(error<.04,"Pin off by "+str(error))
+			assert(error<=previous-work.rotor_angle+1e-6,"Pin off by "+str(error))
+			assert(chart.observed==lights and chart.flash==1.)
+			var contact: float = work.rotor_angle+error
+			var pin := roundi((PI/2-contact)/chart.POST)
+			var actual := Vector3.BACK.rotated(Vector3.UP,contact+pin*chart.POST)*float(work.PIN_RADIUS)
+			assert(actual.distance_to(Vector3(work.READER.x,0,work.READER.z))<.0001)
 			seen = lights
+			if lights==3 and i==1: await capture("overdrive")
 			if lights==3 and i==0:
 				await capture("lighting")
 				if OS.get_environment("CHART_TEST_SAVES"):

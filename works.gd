@@ -44,7 +44,7 @@ func build(map, site: Node3D, i: int):
 	if role=="press":
 		press(c,load_node,i)
 	else:
-		c.mount_structure(frame,"orrery_base",footing.bind(c))
+		c.mount_structure(frame,"orrery_reader",reader.bind(c))
 		c.mount_structure(load_node,"orrery_axle",orrery.bind(c))
 
 func footing(stand: Node3D, c):
@@ -228,6 +228,31 @@ func mint_frame(stand: Node3D, c, r: float):
 		c.drum(leg,UP*3.67,0.56,0.96,"214e6c",0.07,8)
 		c.drum(leg,UP*4.23,0.092,0.25,BRASS,-1,8)
 
+# The fixed reader sits six pin pitches from the rotor's zero. A fork
+# carries the lens above both heights of post, clear of the lifted rim.
+const POSTS := 24
+const PITCH := TAU/POSTS
+const PIN_RADIUS := 2.48
+const READER := Vector3(PIN_RADIUS,.96,0)
+
+func reader(stand: Node3D, c):
+	footing(stand,c)
+	var post = c.group(stand,Vector3(3.30,0,0))
+	c.box(stand,Vector3(2.96,-.67,0),Vector3(.72,.32,.32),STEEL)
+	c.drum(post,UP*-.80,.32,.68,SHADE,.23,12)
+	c.drum(post,UP*.11,.16,1.14,STEEL,-1,12)
+	for y in [-.46,-.34,.59]:
+		c.drum(post,UP*y,.21,.07,BRASS,-1,12)
+	c.drum(post,UP*.76,.24,.16,BRASS,-1,12)
+	c.drum(post,UP*.87,.16,.06,SHADE,-1,12)
+	c.drum(post,UP*.94,.10,.08,BRASS,.07,8)
+	for side in [-1.,1.]:
+		c.box(stand,Vector3(2.89,.76,side*.106),Vector3(.82,.105,.07),BRASS)
+	var head = c.group(stand,Vector3(PIN_RADIUS,0,0))
+	c.drum(head,UP*.755,.164,.13,SHADE,-1,16)
+	c.drum(head,UP*.85,.175,.06,BRASS,-1,16)
+	c.drum(head,UP*.92,.127,.08,"54ebed",.085,8)
+
 func orrery(gear: Node3D, c):
 	c.drum(gear,UP*0.18,0.22,0.20,BRASS,-1,16)
 	# All three hoops seat on one transverse axle. Tilt the innermost
@@ -251,9 +276,9 @@ func orrery(gear: Node3D, c):
 		var cap = c.drum(gear,Vector3(2.1*side,2.61,0),0.118,0.105,STEEL,-1,12)
 		cap.rotation.z = PI/2
 		c.drum(gear,Vector3(2.10*side,2.70,0),0.049,0.09,"54ebed",-1,8)
-	for j in 24:
-		var post = c.box(gear,c.ring_point(TAU*j/24,2.48,0.25),Vector3(0.089,0.34 if j%3 else 0.66,0.13),BRASS)
-		post.rotation.y = TAU*j/24
+	for j in POSTS:
+		var post = c.box(gear,c.ring_point(PITCH*j,PIN_RADIUS,0.25),Vector3(0.089,0.34 if j%3 else 0.66,0.13),BRASS)
+		post.rotation.y = PITCH*j
 
 # Preserve full turns for contact sampling. Node rotations alone wrap at
 # the seam, and the neighboring mints can turn in opposite directions.
