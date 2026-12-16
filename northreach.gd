@@ -778,7 +778,22 @@ func draw_lifts(h, hover: int) -> int:
 	if s.overloaded(): return s.recovery(0).region
 	return focus
 
+# The first colored mechanism is also a way back to the working view.
+func bench_center(game) -> Vector2:
+	return game.screen_point(Vector3(0,0,3))
+
+func bench_tag(center: Vector2) -> Rect2:
+	return Rect2(center+Vector2(-82,47),Vector2(164,34))
+
 func inspect_at(game, p: Vector2) -> bool:
+	if not detail and game.state.starting():
+		var center := bench_center(game)
+		var delta := (p-center)/Vector2(1,game.view_sine)
+		if delta.length()<4.6*800/game.zoom or bench_tag(center).has_point(p):
+			trace(-1,game.state.north)
+			browsing = false
+			game.fly_to(0)
+			return true
 	var region := lift_at(game,p)
 	if region:
 		trace(-1,game.state.north)
@@ -1002,10 +1017,10 @@ func overlay(h):
 						var paid: bool = s.brass>=N.price(s,i)+N.weight_cost(i)
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
-		if not detail and not open:
-			if not s.levels[0]:
-				var center: Vector2 = game.screen_point(Vector3(0,0,3))
-				h.label(center.x-75,center.y+62,"You are here",15,h.MINT,false,150)
+		if not detail and s.starting():
+			var tag := bench_tag(bench_center(game))
+			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
+			h.label(tag.position.x,tag.position.y+23,"Gearmill bench",16,h.MINT,false,tag.size.x)
 		if held>=0:
 			var valid := not aiming or target>=0
 			# A name is a larger drop target. Keep the actual connection
@@ -1158,6 +1173,10 @@ func overlay(h):
 			var info := stall_hint(h,focus,true) if selector else lift_hint(h,focus)
 			goal = info[0]
 			help = info[1]
+	if s.starting() and not detail:
+		goal = "Select the Gearmill bench to wind the drive" if s.accepts_wind() else "Select the Gearmill bench to fit the copper gear"
+		help = "Turn the large brass wheel to reach %d brass"%s.cost(0) if s.accepts_wind() else "Drag the gear from the right post to the gold ring"
+		help += "   •   Select a district to preview it"
 	if not open and (detail or hovered>=0):
 		goal = N.NAMES[i]+"   •   "+N.reward(s,i)
 		help = "Powered by "+("Meridian" if i==0 else N.NAMES[N.PARENT[i]])+"   •   Preview only until the Eternal Sun is lit"

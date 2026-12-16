@@ -593,6 +593,19 @@ func run():
 	assert(is_equal_approx(map.dormant.reveal,held))
 	var s = game.state
 	s.muted = true
+	for funded in [false,true]:
+		s.brass = s.cost(0) if funded else 0
+		key(KEY_K)
+		settle()
+		assert(map.browsing and not map.detail and s.starting())
+		var bench: Vector2 = map.bench_center(game)
+		var target: Vector2 = map.bench_tag(bench).get_center() if funded else bench
+		if funded: await capture("first-fit")
+		for down in [true,false]: click(target,down,false)
+		settle()
+		assert(not map.browsing and not game.region and is_equal_approx(game.zoom,game.overview()))
+		assert(s.brass==(s.cost(0) if funded else 0) and s.starting())
+	s.brass = 0
 	s.levels = [3,2,3,1]
 	s.projects = [3,3,4,4,4]
 	s.couplings = [1,1,1,1,1]
