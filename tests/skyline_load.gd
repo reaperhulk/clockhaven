@@ -18,9 +18,13 @@ func fly(game, timing: String):
 	var clock := Time.get_ticks_usec()
 	key(game,KEY_K)
 	var cost := Time.get_ticks_usec()-clock
-	assert(north.browsing and north.loading and not north.dormant and not north.visible)
+	assert(north.browsing and not north.dormant and not north.visible)
+	if timing=="midway":
+		assert(not north.loading and north.sites.size()==3)
+	else:
+		assert(north.loading)
 	assert(game.flight.is_running())
-	game.flight.custom_step(0.08)
+	game.flight.custom_step(0.32 if timing=="midway" else 0.08)
 	assert(game.zoom>lens)
 	if timing=="retry" or timing=="back":
 		if timing=="back":
@@ -43,12 +47,20 @@ func fly(game, timing: String):
 	var frames := 0
 	while not north.dormant and frames<1000:
 		await process_frame
+		var before: int = north.sites.size()
 		var tick := Time.get_ticks_usec()
 		game._process(1.0/60)
 		peak = maxi(peak,Time.get_ticks_usec()-tick)
+		if game.flight and game.flight.is_running(): assert(north.sites.size()-before<=2)
+		if not north.dormant: assert(not north.visible)
 		frames += 1
 	assert(north.dormant and north.visible and north.sites.size()==10)
-	if game.flight and game.flight.is_running(): game.flight.custom_step(3)
+	if game.flight and game.flight.is_running():
+		if timing=="midway":
+			assert(north.reveal_start>0.3 and north.dormant.reveal==0.0)
+			game.flight.custom_step(0.01)
+			assert(north.dormant.reveal>0 and north.dormant.reveal<0.1)
+		game.flight.custom_step(3)
 	game.update_camera()
 	game._process(0)
 	assert(north.dormant.reveal==1.0 and is_equal_approx(game.zoom,56.0))
@@ -56,7 +68,7 @@ func fly(game, timing: String):
 
 func run():
 	var reference := []
-	for timing in ["cold","exit","loading","partial","ready","flight","retry","back"]:
+	for timing in ["cold","exit","loading","partial","ready","flight","retry","back","midway"]:
 		# Exercise both threaded requests on every run, including teardown.
 		Library.inventory = {}
 		Library.opened = false
@@ -76,13 +88,13 @@ func run():
 			assert(Library.north_loaded)
 			await process_frame
 			continue
-		var flying: bool = timing in ["flight","retry","back"]
+		var flying: bool = timing in ["flight","retry","back","midway"]
 		var peak := 0
 		var frames := 0
 		while frames<1000:
-			if north.dormant or timing=="cold" or flying: break
+			if north.dormant or timing=="cold" or (flying and timing!="midway"): break
 			if timing=="loading" and north.loading: break
-			if timing=="partial" and north.sites.size()==3 and not north.pending.is_empty(): break
+			if timing in ["partial","midway"] and north.sites.size()==3 and not north.pending.is_empty(): break
 			var before: int = north.sites.size()
 			var clock := Time.get_ticks_usec()
 			north.prepare_step(game.island)

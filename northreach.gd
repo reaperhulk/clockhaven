@@ -415,7 +415,10 @@ func available(s) -> int:
 		if N.ready(s,i): return i
 	return 9 if s.north[9]==3 else 0
 
+var reveal_start := 0.0
+
 func frame(game, close: bool, cable := false):
+	reveal_start = 0.0
 	selector_down = false
 	assist.release()
 	following = cable and close
@@ -471,7 +474,14 @@ func frame(game, close: bool, cable := false):
 		game.flight.tween_method(reveal_map,dormant.reveal if dormant else 0.0,1.0,0.78)
 
 func reveal_map(amount: float):
-	if dormant: dormant.set_reveal(amount)
+	# A streaming flight can already be partway through the easing curve
+	# when the skyline appears. Fade over the remaining part of the flight.
+	if not dormant:
+		reveal_start = amount
+	elif reveal_start>0.0 and reveal_start<1.0:
+		dormant.set_reveal(clampf(inverse_lerp(reveal_start,1.0,amount),0.0,1.0))
+	else:
+		dormant.set_reveal(amount)
 
 func open_map(game):
 	enter(game,false,true)
@@ -491,7 +501,7 @@ func enter(game, close := false, stream := false):
 	# resources load. Close inspections need the actual workshop joints.
 	if stream and not close and not dormant:
 		request_skyline()
-		if loading:
+		if loading or source:
 			frame(game,false)
 			return
 	finish_entry(game,initial,close)
@@ -512,6 +522,14 @@ const DIES = [preload("res://audio/die0.wav"),preload("res://audio/die1.wav")]
 func tick(game, delta: float):
 	if not dormant:
 		if waiting(): return
+		# Spread joint registration across the flight, leaving instantiation
+		# and the first sync their own update. Never show a partial train.
+		if sites.size()<N.NAMES.size() and game.flight and game.flight.is_running():
+			if loading: collect_skyline()
+			if not source: begin_drive(game.island)
+			var stop := mini(sites.size()+2,N.NAMES.size())
+			while sites.size()<stop: advance_site()
+			return
 		finish_entry(game,0.0,false)
 	dormant.focus_lifts(0,delta)
 	var s = game.state
