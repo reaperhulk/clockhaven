@@ -3152,7 +3152,9 @@ func _input(event):
 					if nearest >= 0:
 						act(nearest,open_bearing(nearest))
 						return
-					hud.notify("Drag the gear onto a foundation")
+					if state.starting(): hud.notify("Drop the copper gear in the gold ring")
+					elif state.levels[0]==1 and state.available(0): hud.notify("Drop the gear on the mill roof")
+					else: hud.notify("Drop the gear on a marked site")
 					return
 				if dragging and not winding: camera_motion(event.position)
 				abort_drag()

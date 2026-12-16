@@ -71,6 +71,16 @@ func place(id: int):
 		assert(start.direction_to(end).dot(guide[0].direction_to(guide[1]))>0.999)
 	else: assert(guide.is_empty())
 	assert(game.hud.target(start)=="driver")
+	if not recording and not guide.is_empty():
+		var cash: float = game.state.brass
+		var miss := Vector2(714,583)
+		button(start,true)
+		move(miss)
+		assert(game.mount_at(miss)<0)
+		button(miss,false)
+		assert(not game.placing and game.state.brass==cash and game.state.planned_job()<0)
+		assert(game.hud.message.contains("gold ring" if game.state.starting() else "mill roof"))
+		game.hud.timer = 0
 	await approach(start)
 	button(start,true)
 	assert(game.placing and game.hud.first_fit_path().is_empty())
@@ -78,6 +88,17 @@ func place(id: int):
 		var p := start.lerp(end,smoothstep(0,20,j))
 		move(p)
 		await record(p,true)
+		var path: PackedVector2Array = game.hud.first_fit_path(true)
+		if not path.is_empty():
+			var origin: Vector2 = game.screen_point(game.island.loose.global_position)
+			assert(game.mount_at(p)<0 and not guide.is_empty())
+			assert(origin.direction_to(end).dot(path[0].direction_to(path[1]))>0.999)
+			assert(path[0].distance_to(origin)>495/game.zoom)
+			assert(path[1].distance_to(end)>game.drop_radius(0,end-origin))
+		if j==6 and not guide.is_empty():
+			assert(not path.is_empty())
+			await capture("03-carry" if game.state.starting() else "04-carry")
+	assert(game.hud.first_fit_path(true).is_empty())
 	assert(game.mount_at(end)==id)
 	if id==1 and OS.get_environment("CAPTURE_DIR"):
 		await capture("06-drop")

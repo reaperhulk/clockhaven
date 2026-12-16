@@ -642,35 +642,46 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0
 
 # Point from the pickup rim to the real socket, leaving both gear faces
 # clear. The first two fits teach installation and then planning.
-func first_fit_path() -> PackedVector2Array:
+func first_fit_path(carry := false) -> PackedVector2Array:
 	var s = game.state
-	if s.levels[0]>1 or game.dragging or game.island.taps_pending() or not game.offer_driver(): return []
+	if s.levels[0]>1 or game.island.taps_pending(): return []
+	if carry:
+		if not game.placing or not game.island.loose.visible or game.mount_at(game.pointer)>=0: return []
+	elif game.dragging or not game.offer_driver(): return []
 	if not s.jobs.is_empty() or s.planned_job()>=0: return []
-	var start: Vector2 = game.screen_point(game.bench_source())
+	var start: Vector2 = game.screen_point(game.island.loose.global_position if carry else game.bench_source())
 	var end: Vector2 = game.screen_point(game.mount_point(0))
 	var safe := Rect2(16,120,1248,569)
 	if not safe.has_point(start) or not safe.has_point(end): return []
 	var axis := start.direction_to(end)
 	var gap: float = game.drop_radius(0,axis)
-	if start.distance_to(end)<game.pickup_radius()+gap+44: return []
-	return [start+axis*(game.pickup_radius()+6),end-axis*(gap+8)]
+	# At a low angle the pickup target shrinks to clear the socket,
+	# but the copper wheel in hand keeps its full tooth radius.
+	var rim: float = maxf(24,495/game.zoom) if carry else game.pickup_radius()
+	if start.distance_to(end)<rim+gap+44: return []
+	return [start+axis*(rim+6),end-axis*(gap+8)]
 
-func first_fit_guide():
-	var path := first_fit_path()
+func first_fit_guide(carry := false):
+	var path := first_fit_path(carry)
 	if path.is_empty(): return
 	var a := path[0]
 	var b := path[1]
 	var direction := a.direction_to(b)
 	var normal := direction.orthogonal()
-	draw_line(a,b,INK,6,true)
-	draw_dashed_line(a,b,MINT,2,6,true,true)
-	var t := fposmod(game.island.time,2.0)
-	var tip := (a+direction*10).lerp(b,smoothstep(0,1.55,t))
-	var fade := smoothstep(0,0.18,t)*(1.0-smoothstep(1.8,2.0,t))
+	# Leave the socket rim as the sole cue on the final approach.
+	var opacity := smoothstep(30,57,a.distance_to(b)) if carry else 1.0
+	draw_line(a,b,Color(INK,opacity),6,true)
+	draw_dashed_line(a,b,Color(MINT,opacity),2,6,true,true)
+	var tip := b
+	var fade := opacity
+	if not carry:
+		var t := fposmod(game.island.time,2.0)
+		tip = (a+direction*10).lerp(b,smoothstep(0,1.55,t))
+		fade = smoothstep(0,0.18,t)*(1.0-smoothstep(1.8,2.0,t))
 	var arrow := PackedVector2Array([tip-10*direction+normal*6,tip,tip-10*direction-normal*6])
 	draw_polyline(arrow,Color(INK,fade),8,true)
 	draw_polyline(arrow,Color(MINT,fade),4,true)
-	if not game.state.starting():
+	if not carry and not game.state.starting():
 		socket_outline(placement_outline(0),false,game.state.brass>=game.state.cost(0))
 
 func socket_outline(path: PackedVector2Array, selected: bool, ready: bool):
@@ -2099,7 +2110,8 @@ func world():
 	if s.sunwheel_choice() and not game.region:
 		help = choice_tip(s)
 	if s.levels[0]==1 and not game.region:
-		help = "Drag the central gear onto the mill roof   •   Turn it while saving"
+		help = "Drag the center gear onto the mill roof"
+		if s.brass<s.cost(0): help += "   •   Builds at %d brass"%s.cost(0)
 	if game.region and s.complete(game.region):
 		var slot: int = s.couplings[game.region-1]
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU
@@ -2249,6 +2261,7 @@ func world():
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
+		if mount<0: first_fit_guide(true)
 		# Draw the selected rim last where two guides intersect.
 		var sites: Array[int] = [0,1,2,3]
 		if mount>=0:
@@ -2283,6 +2296,9 @@ func world():
 		elif s.starting():
 			goal = "Fit the Gearmill"
 			help = "Move the gear into the gold ring"
+		elif s.levels[0]==1 and s.available(0):
+			goal = "Fit the Gearmill roof"
+			help = "Drop on the gold ring to build" if s.brass>=s.cost(0) else "Drop on the dashed ring to plan   •   Builds at %d brass"%s.cost(0)
 		else:
 			goal = "Choose a foundation"
 			if s.sunwheel_choice(): goal = "Gearmill for torque   •   Brassworks for income"
