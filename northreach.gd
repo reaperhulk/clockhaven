@@ -675,11 +675,19 @@ func lift_tag(p: Vector2) -> Rect2:
 	# Above the Meridian dial lies the Dawn Gate preview.
 	return Rect2(p.x-93,p.y+48,186,33)
 
+# Use the same set of open districts for rendering and picking, including
+# the interval before the first pair is fitted and between consecutive lifts.
+func on_map(s, region: int) -> bool:
+	return s.region_open(region) and not s.complete(region)
+
+func workshop_map(s) -> bool:
+	return not s.region_open(1) or (s.complete(1) and not s.region_open(2)) or (s.complete(2) and not s.region_open(3))
+
 func lift_at(game, p: Vector2) -> int:
 	var s = game.state
 	if detail or s.complete(5): return 0
 	for region in range(1,6):
-		if s.order!=region and not s.jobs.has(region+3): continue
+		if not on_map(s,region): continue
 		var center: Vector2 = game.screen_point(game.region_point(region))
 		if p.distance_to(center)<=LIFT_RADIUS or lift_tag(center).has_point(p): return region
 	return 0
@@ -734,6 +742,10 @@ func draw_selector(h, hover: bool):
 	h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.PANEL if hover else h.INK,edge,13)
 	h.label(tag.position.x,tag.position.y+22,"Torque  [X]",15,edge,false,tag.size.x)
 
+func branch_offer(s, region: int) -> String:
+	var price: int = s.PROJECT_COSTS[region-1][s.projects[region-1]]
+	return "%s   %d brass   +%.1f%%"%[s.REGIONS[region],price,s.yield_bonus(region)]
+
 func lift_hint(h, region: int) -> Array:
 	var s = h.game.state
 	var id := region+3
@@ -741,6 +753,11 @@ func lift_hint(h, region: int) -> Array:
 	if s.order==region:
 		var left := maxi(0,ceili(s.order_price()-s.brass))
 		return ["%s   •   %d brass left to pay" % [s.job_name(id),left],visit+" to inspect the planned lift"]
+	if not s.jobs.has(id):
+		var cost: int = s.PROJECT_COSTS[region-1][s.projects[region-1]]
+		var action := "fit" if s.brass>=cost else "plan"
+		var title := "%s   •   %d brass   •   +%.1f%% brass per turn"%[s.job_name(id),cost,s.yield_bonus(region)]
+		return [title,visit+" to "+action+" the next gear pair"]
 	if not s.couplings[region-1]:
 		return [h.job_status(id)+"   •   Paused",visit+", then fit a gear pair to resume"]
 	if s.overloaded(): return stall_hint(h,region,false)
@@ -751,22 +768,26 @@ func draw_lifts(h, hover: int) -> int:
 	var game = h.game
 	var s = game.state
 	var focus := 0
+	var available_region := 0
 	for region in range(1,6):
 		var id := region+3
 		var planned: bool = s.order==region
-		if not planned and not s.jobs.has(id): continue
+		if not on_map(s,region): continue
 		var p: Vector2 = game.screen_point(game.region_point(region))
 		var box := lift_tag(p)
-		var status: String = h.rpm_text(s.lift_rpm(id)) if not planned else "Planned"
+		var status: String = h.rpm_text(s.lift_rpm(id)) if s.jobs.has(id) else "Planned"
 		var tint: Color = h.GOLD if planned else h.MINT
-		if not planned and not s.couplings[region-1]:
+		if not planned and not s.jobs.has(id):
+			if not available_region: available_region = region
+			status = "Open"
+		elif not planned and not s.couplings[region-1]:
 			focus = region
 			status = "Paused"
 			tint = h.GOLD
 		elif not planned and s.overloaded():
 			status = "Stalled" if s.speed==0 else "Slowing"
 			tint = h.CORAL
-		if not focus: focus = region
+		if not focus and (planned or s.jobs.has(id)): focus = region
 		var edge: Color = h.WHITE if hover==region else tint
 		h.draw_arc(p,LIFT_RADIUS,0,TAU,64,h.INK,6,true)
 		h.draw_arc(p,LIFT_RADIUS,0,TAU,64,edge,1.5,true)
@@ -776,7 +797,7 @@ func draw_lifts(h, hover: int) -> int:
 		h.label(box.position.x,box.position.y+22,s.REGIONS[region]+"  ·  "+status,15,tint,false,box.size.x)
 	if hover: return hover
 	if s.overloaded(): return s.recovery(0).region
-	return focus
+	return focus if focus else available_region
 
 # The first colored mechanism is also a way back to the working view.
 func bench_center(game) -> Vector2:
@@ -785,7 +806,7 @@ func bench_center(game) -> Vector2:
 func bench_tag(center: Vector2, starting: bool) -> Rect2:
 	return Rect2(center+Vector2(-82,47 if starting else 92),Vector2(164,34))
 
-# Keep the first working neighborhood reachable until the Sunwheel bridge opens.
+# Return to the workshops whenever a new district needs a central upgrade.
 func bench_hint(s) -> Array[String]:
 	if s.starting():
 		var preview := "   •   Select a district to preview it"
@@ -805,6 +826,10 @@ func bench_hint(s) -> Array[String]:
 		elif s.can_push_carriage(id): tip = "Select Workshops and push the lifting ring along the arrow"
 		elif s.accepts_wind(): tip = "Select Workshops and wind the spring to speed up the lift"
 		return [status,tip]
+	if s.complete(2):
+		return [s.next_goal(),"Select Workshops and fit the drive gear to the Skyport" if s.levels[2]<3 else "Select Workshops and fit the drive gear to the Great Bell"]
+	if s.complete(1):
+		return [s.next_goal(),"Select Workshops and upgrade the Brassworks" if s.levels[1]<2 else "Select Workshops and build the Skyport"]
 	if s.levels[0]<2:
 		return ["Gearmill level 2 opens the Brassworks","Select Workshops and drag the drive gear onto the Gearmill"]
 	if s.sunwheel_choice():
@@ -812,15 +837,18 @@ func bench_hint(s) -> Array[String]:
 		return [title,"Select Workshops   •   Gearmill 3 adds torque   •   Brassworks adds brass per turn"]
 	return ["Sunwheel needs the Brassworks","Select Workshops and fit the drive gear to the Brassworks"]
 
+func bench_at(game, p: Vector2) -> bool:
+	if detail or not workshop_map(game.state): return false
+	var center := bench_center(game)
+	var delta := (p-center)/Vector2(1,game.view_sine)
+	return delta.length()<4.6*800/game.zoom or bench_tag(center,game.state.starting()).has_point(p)
+
 func inspect_at(game, p: Vector2) -> bool:
-	if not detail and not game.state.region_open(1):
-		var center := bench_center(game)
-		var delta := (p-center)/Vector2(1,game.view_sine)
-		if delta.length()<4.6*800/game.zoom or bench_tag(center,game.state.starting()).has_point(p):
-			trace(-1,game.state.north)
-			browsing = false
-			game.fly_to(0)
-			return true
+	if bench_at(game,p):
+		trace(-1,game.state.north)
+		browsing = false
+		game.fly_to(0)
+		return true
 	var region := lift_at(game,p)
 	if region:
 		trace(-1,game.state.north)
@@ -1044,7 +1072,7 @@ func overlay(h):
 						var paid: bool = s.brass>=N.price(s,i)+N.weight_cost(i)
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
-		if not detail and not s.region_open(1):
+		if not detail and workshop_map(s):
 			var tag := bench_tag(bench_center(game),s.starting())
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
 			h.label(tag.position.x,tag.position.y+23,"Gearmill bench" if s.starting() else "Workshops",16,h.MINT,false,tag.size.x)
@@ -1198,11 +1226,14 @@ func overlay(h):
 	if not open and not detail and not busy:
 		var focus := draw_lifts(h,lift)
 		if s.drive and can_shift_lifts(s) and s.overloaded(): draw_selector(h,selector)
-		if focus and hovered<0:
+		if not lift and hovered<0 and on_map(s,3) and on_map(s,4) and s.jobs.is_empty() and s.planned_job()<0:
+			goal = branch_offer(s,3)+"     /     "+branch_offer(s,4)
+			help = "Select either district   •   Each bonus increases brass per turn"
+		elif focus and hovered<0:
 			var info := stall_hint(h,focus,true) if selector else lift_hint(h,focus)
 			goal = info[0]
 			help = info[1]
-	if not detail and not s.region_open(1):
+	if not detail and workshop_map(s):
 		var hint := bench_hint(s)
 		goal = hint[0]
 		help = hint[1]
@@ -1252,7 +1283,7 @@ func overlay(h):
 		var warning := recovery!=N.Shift.NONE
 		h.label(321,731,hint if hint_age>0 and held<0 and not warning else goal,21,h.GOLD,true,710)
 		h.label(321,756,N.advice(s) if warning else help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or selector or lift or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if h.target(h.mouse)!=null or selector or lift or (not busy and bench_at(game,h.mouse)) or hovered>=0 or cable>=0 else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

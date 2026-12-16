@@ -114,6 +114,9 @@ func visit_lift(id: int, status: String, tag: bool):
 	for i in 10: assert(not map.lift_at(game,map.point(game,i)))
 	var info: Array = map.lift_hint(game.hud,id)
 	assert(info[0].contains("brass" if status=="Planned" else status) and info[1].contains(s.REGIONS[id]))
+	if status=="brass":
+		assert(info[0].contains(s.job_name(id+3)) and info[0].contains("brass per turn"))
+		assert(info[1].contains("plan"))
 	if status=="rpm":
 		assert(info[0].contains(game.hud.rpm_text(s.speed*s.ratio(s.drive)*s.gearing(slot)*60/TAU)))
 		assert(info[0].contains("Load %.1f N·m"%s.lift_torque(id+3)))
@@ -149,6 +152,7 @@ func check_bridge(id: int):
 			visit_part(id,pair[k].global_position)
 			game.act("home")
 	s.brass = 0
+	await visit_lift(id,"brass",id%2==1)
 	await capture("open"+str(id))
 	assert(game.hud.branch_status(id).begins_with("Plan"))
 	visit_part(id,line.origin)
@@ -258,12 +262,43 @@ func check_sun():
 	assert(s.complete(5))
 	print("Map warning | ",advice," | verified stall and recovery")
 
+func check_chapter_routes():
+	var s = preload("res://kingdom.gd").new()
+	var map = game.north
+	s.levels = [3,1,0,0]
+	for district in [1,2]:
+		assert(map.on_map(s,district) and not map.workshop_map(s))
+		s.projects[district-1] = s.PROJECTS[district-1].size()
+		assert(not map.on_map(s,district) and map.workshop_map(s))
+		if district==1:
+			assert("Brassworks" in map.bench_hint(s)[1])
+			s.levels[1] = 2
+			assert("Skyport" in map.bench_hint(s)[1])
+			s.levels[2] = 1
+		else:
+			assert("Skyport" in map.bench_hint(s)[1])
+			s.levels[2] = 3
+			assert("Great Bell" in map.bench_hint(s)[1])
+			s.levels[3] = 1
+	assert(not map.workshop_map(s))
+	for district in [3,4]:
+		assert(map.on_map(s,district))
+		for step in s.PROJECTS[district-1].size():
+			s.projects[district-1] = step
+			var offer: String = map.branch_offer(s,district)
+			assert(offer.contains(str(s.PROJECT_COSTS[district-1][step])))
+			assert(offer.contains("+%.1f%%"%s.yield_bonus(district)))
+		s.projects[district-1] += 1
+		assert(not map.on_map(s,district))
+	assert(map.on_map(s,5))
+
 func run():
 	for id in range(1,6):
 		game = preload("res://main.tscn").instantiate()
 		game.benchmarking = true
 		root.add_child(game)
 		game.set_process(false)
+		if id==1: check_chapter_routes()
 		await check_bridge(id)
 		if id==5: await check_sun()
 		game.free()
