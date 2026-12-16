@@ -559,8 +559,8 @@ func frame(game, close: bool, cable := false):
 			tilt = 0.94
 			size = maxf(10.2,height*1.5+3.1)
 			yaw = wrapf(yaw,-PI,PI)
-			# Look over the Quarry housing to expose the last brass idler.
-			if selected==5: tilt = 1.16
+			# Look over the press housings to expose the last brass idler.
+			if selected in [5,7]: tilt = 1.16
 	if close and game.state.north_site==selected and game.state.north[selected]==2:
 		var site: Dictionary = sites[selected]
 		if site.works: yaw = wrapf(site.works.angle+PI/2,-PI,PI)

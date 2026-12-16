@@ -304,6 +304,19 @@ func record_link():
 	assert(N.link_travel(s,1)>N.relay_angle(1)+N.PITCH)
 	print("PASS: bridge handoff ",frame," frames")
 
+# A valve can hide a grip for only part of a revolution. Move the ray
+# opposite the stem travel to sample all bank heights without moving
+# the actual press or disturbing its phase in the playthrough.
+func check_valve_sight_lines(end: Vector3):
+	for id in N.PRESSES:
+		var work = map.sites[id].works
+		if not work.root.is_visible_in_tree(): continue
+		for bank in work.banks:
+			for step in 9:
+				var y: float = -.78+work.VALVE_TRAVEL*step/8.
+				var point := end+Vector3.UP*float(bank.position.y-y)
+				assert(not preload("res://tests/inspection.gd").obscured(bank,point+game.camera.basis.z*24,point),N.NAMES[id])
+
 func survey_pinions(i: int, push: bool):
 	var s = game.state
 	var assist = map.assist
@@ -319,6 +332,7 @@ func survey_pinions(i: int, push: bool):
 			var dir := Vector3(cos(TAU*k/12),0,sin(TAU*k/12)).rotated(Vector3.UP,game.yaw)
 			var end := wheel.global_position+Vector3.UP*.185+dir*.624
 			assert(Rect2(20,100,1240,580).has_point(game.screen_point(end)))
+			if push: check_valve_sight_lines(end)
 			for scene in [map,game.island]:
 				assert(not preload("res://tests/inspection.gd").obscured(scene,end+game.camera.basis.z*24,end),str(i,j))
 		if not push: continue
