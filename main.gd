@@ -268,6 +268,8 @@ var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
 var pointer := Vector2.ZERO
 var holding_knob := false
+var crank_offset := Vector2.ZERO
+var crank_dot := Vector2.ZERO
 var placing := false
 var hidden_drive := MeshInstance3D.new()
 var hidden_nut := MeshInstance3D.new()
@@ -1525,6 +1527,7 @@ func abort_drag():
 	winding = false
 	winding_hub = 0
 	holding_knob = false
+	crank_offset = Vector2.ZERO
 	dragging = false
 
 # Lift the bore clear before sliding, then center it over the
@@ -2135,10 +2138,36 @@ func crank_dragged(p: Vector2) -> bool:
 	if moved: return true
 	return p!=start if holding_knob else p.distance_to(start)>=CRANK_SLOP
 
+# Track the actual knob from an off-center pickup. Taper the screen
+# offset towards the first gold dot, so both endpoints are exact even
+# when the player is looking almost edge-on at the handle.
+func grab_crank():
+	crank_offset = Vector2.ZERO
+	if not holding_knob or not state.starting() or island.taps_pending(): return
+	var mark := screen_point(island.handle.to_global(island.GRIP))
+	var turn: float = state.next_click_travel()
+	crank_dot = screen_point(island.handle.global_position+island.GRIP.rotated(Vector3.UP,-(state.crank+turn)))
+	# Leave near-center pixel rounding and very short regrips alone.
+	if start.distance_to(crank_dot)<6 or start.distance_to(mark)<0.71: return
+	crank_offset = start-mark
+	wheel_sample = wheel_vector(mark)
+
 func drag_crank(p: Vector2):
-	var v := wheel_vector(p)
 	var previous := wheel_sample
-	wheel_sample = v
+	var raw := wheel_vector(p)
+	var v := raw
+	if crank_offset!=Vector2.ZERO and not winding_hub:
+		var left := p.distance_to(crank_dot)
+		var at_dot := p==crank_dot.round()
+		var sample := crank_dot if at_dot else p-crank_offset*(left/(left+p.distance_to(start)))
+		v = wheel_vector(sample)
+		# A sample that passes the dot starts the next stroke at its
+		# real angle. A repeated event there must add no more travel.
+		var next: float = state.next_click_travel()-0.00001
+		if previous.angle_to(v)>=next and (at_dot or previous.angle_to(raw)>=next):
+			crank_offset = Vector2.ZERO
+			if not at_dot: v = raw
+	wheel_sample = raw if crank_offset==Vector2.ZERO else v
 	# A chord crossing the hub has no reliable direction. Reject the
 	# jump even when the device did not send a sample inside the hub.
 	if previous.is_equal_approx(v): return
@@ -3074,6 +3103,7 @@ func _input(event):
 				holding_knob = on_knob(start)
 				winding = dragging and hit is String and hit == "wind" and wheel_vector(start).length() < 1100/zoom
 				wheel_sample = wheel_vector(start)
+				if winding: grab_crank()
 			else:
 				if winding and crank_dragged(event.position):
 					drag_crank(event.position)

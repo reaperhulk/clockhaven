@@ -350,12 +350,74 @@ func check_powered_grip():
 		assert(hud.winding_hint(s)=="Spring full")
 	print("Powered crank | three workshop stops, travel including slack and queued payment")
 
+# Drag from eight points around the knob to the highlighted payout
+# with integer pointer positions. Compare six regrips with a full turn.
+func check_offset_grips():
+	var original = game.state
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var count := 0
+	var peak := 0.0
+	for view in 12:
+		game.yaw = TAU*view/12
+		for elevation in [0.28,0.6,0.86,1.2]:
+			game.pitch = elevation
+			game.update_camera()
+			for direction in 8:
+				for steps in [12,60,0]:
+					var s = preload("res://kingdom.gd").new()
+					game.state = s
+					s.muted = true
+					game.island.crank_angle = 0
+					game._process(0)
+					var ticks: int = game.ratchet
+					var offset := Vector2.from_angle(direction*TAU/8)*(13 if steps==60 else 8)
+					var samples: int = steps if steps else 12
+					for click in (6 if steps else 1):
+						var a: float = s.crank
+						var arc: float = s.next_click_travel() if steps else TAU
+						var p := (grip(a)+offset).round()
+						button(p,true)
+						assert(game.winding and game.holding_knob)
+						if steps==12 and not click:
+							# Reverse less than a tooth. The same forward
+							# stroke must only take up the slack.
+							var short := (grip(a+arc/6)+offset*5/6).round()
+							move(short)
+							var before: float = s.input_angle
+							move(p)
+							move(short)
+							assert(before>0 and is_equal_approx(s.input_angle,before) and not s.brass)
+						for i in range(1,samples+1):
+							var t := float(i)/samples
+							p = (grip(a+arc*t)+offset*(1-t)).round()
+							move(p)
+						var held: float = s.crank
+						move(p)
+						assert(s.crank==held)
+						button(p,false)
+						var clicks: int = click+1 if steps else 6
+						assert(s.brass==2*clicks and game.ratchet==ticks+clicks)
+						assert(is_equal_approx(s.input_angle,2*(clicks*s.CLICK+s.stroke)))
+						game._process(0)
+						peak = maxf(peak,p.distance_to(grip(s.crank)))
+						count += 1
+	assert(count==4992 and peak<1)
+	print("Off-center crank | ",count," strokes | peak error ",peak," px")
+	game.state = original
+	game.yaw = yaw
+	game.pitch = pitch
+	game.island.crank_angle = 0
+	game._process(0)
+	game.update_camera()
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
 	check_pixel_turns()
+	check_offset_grips()
 	var s = game.state
 	s.muted = true
 	game._process(0)

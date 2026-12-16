@@ -553,8 +553,8 @@ func crank_guide(s):
 	var radius: float = grip.x*800/game.zoom
 	var angle: float = game.island.crank_angle+game.yaw
 	var slack: float = game.island.starter_slack(s)
-	if s.starting() and not game.winding and s.stroke==0 and slack==0:
-		if not game.island.taps_pending(): starter_arrow(center,radius,angle,s.CLICK)
+	if s.starting() and not game.winding and s.stroke<deg_to_rad(2) and slack==0:
+		if not game.island.taps_pending(): starter_arrow(center,radius,angle,s.next_click_travel())
 		return
 	# Mark the next payout on the actual projected handle orbit. During
 	# take-up both the contact and the payout stay fixed on the bench.
@@ -571,7 +571,12 @@ func crank_guide(s):
 		if not Rect2(12,116,1256,580).has_point(p): return
 		path.append(p)
 	var gap := radius*0.21+5
-	if path[0].distance_to(path[-1])<=gap: return
+	if path[0].distance_to(path[-1])<=gap:
+		# Keep the destination visible after the arc becomes too short
+		# to draw. Let the luminous knob show through the last ring.
+		if s.starting() and not game.island.taps_pending():
+			ring(path[-1],7,GOLD)
+		return
 	var first := 1
 	while path[first].distance_to(path[0])<gap-4: first += 1
 	var arc := path.slice(first-1)

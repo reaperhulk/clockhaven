@@ -3,6 +3,7 @@ extends "res://tests/crank.gd"
 ## first-fit guides with the HUD live, including its projected pins.
 
 var film := OS.get_environment("OPENING_FILM")
+var edge := "--edge" in OS.get_cmdline_user_args()
 var mix := "--mix" in OS.get_cmdline_user_args()
 var recording := mix or not film.is_empty()
 var pointer
@@ -119,13 +120,18 @@ func run():
 	for click in 6:
 		var start: float = click*s.CLICK
 		assert(game.hud.first_fit_path().is_empty())
-		button(grip(start),true)
+		var off := Vector2.from_angle(click*TAU/6)*10 if edge else Vector2.ZERO
+		var press := grip(start)+off
+		if edge: press = press.round()
+		button(press,true)
 		assert(game.winding and game.holding_knob)
 		for step in range(1,13):
 			var p := grip(start+s.CLICK*step/12.0)
+			if edge: p = (p+off*(1-step/12.0)).round()
 			move(p)
 			await record(p,true)
-		button(grip(start+s.CLICK),false)
+		var stop := grip(start+s.CLICK)
+		button(stop.round() if edge else stop,false)
 		assert(s.brass==(click+1)*2)
 		if recording:
 			for j in 3: await record(grip(start+s.CLICK),false)
