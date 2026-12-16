@@ -2113,7 +2113,35 @@ func preview_space(area: Rect2) -> bool:
 		if margin.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(i))): return false
 	return not game.placing or not margin.grow(game.pickup_radius()).has_point(game.pointer)
 
+func preview_first_fit(s):
+	if not game.placing and not is_same(target(mouse),"driver"): return
+	first_lift_seconds(s)
+	var slot := int(s.drive!=game.starter_shift)
+	var radius: float = game.starter_shift_radius()
+	if radius>0 and not game.starter_passed: ring(game.starter_hub(),radius,MINT)
+	reserve_controls()
+	var area := Rect2(949,115,307,130)
+	if not preview_space(area):
+		area.position.x = 24
+		if not preview_space(area): return
+	workshop_area = area
+	var x := area.position.x
+	panel(x,115,307,130,INK,EDGE,16)
+	label(x+15,143,"Gearmill lift",19,GOLD,true)
+	label(x+190,143,"Shift  [X]",15,MINT,false,100)
+	draw_line(Vector2(x+14,156),Vector2(x+293,156),EDGE,1)
+	for i in 2:
+		var y := 188+i*34
+		var tint := MINT if slot==i else FAINT
+		if slot==i: draw_circle(Vector2(x+17,y-6),4,MINT,true,-1,true)
+		label(x+29,y,"Speed" if i else "Torque",16,tint)
+		label(x+94,y,"%.2f N·m"%prime_torque[i],16,tint,false,112)
+		label(x+207,y,"%.2f s"%prime_times[i],16,tint,false,84)
+
 func preview_workshop(s):
+	if s.starting() and s.brass>=s.cost(0):
+		preview_first_fit(s)
+		return
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
@@ -2300,7 +2328,8 @@ func world():
 		draw_rect(Rect2(691,61,137*s.reserve/s.CAPACITY,3),MINT)
 	label(691,55,winding_text,16,GOLD)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
-	if not starter: gear_text += "   ·   X"
+	if game.starter_shift: gear_text = "Fit → Torque 1:1" if s.drive else "Fit → Speed 2:1"
+	elif not starter: gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
 	for i in 4:
 		var x: int = [874,976,1056,1171][i]
@@ -3100,6 +3129,17 @@ func world():
 	if connecting and not s.overloaded() and not s.jobs.has(game.region+3) and s.order!=game.region:
 		goal = bridge_title(s)
 		help = "Fit gears at 100%%   •   Shaft %.1f rpm   •   X to shift" % (s.speed*s.ratio(s.drive)*60/TAU)
+	if game.placing and s.starting():
+		var slot := int(s.drive!=game.starter_shift)
+		first_lift_seconds(s)
+		goal = "Gearmill   •   %s   •   %.2f s lift"%["Speed 2:1" if slot else "Torque 1:1",prime_times[slot]]
+		if game.mount_at(game.pointer)==0:
+			help = "Release to fit   •   X to change ratio"
+		elif game.starter_shift:
+			help = "Shift on fit   •   Drop in the gold ring   •   X to undo"
+		elif not game.starter_passed and game.starter_shift_radius()>0:
+			help = "Drag to gold   •   Pass over the teal hub to shift"
+		else: help = "Drop in the gold ring   •   X to change ratio"
 	if game.island.taps_pending() and not game.placing and not game.inspecting:
 		if s.jobs.has(0):
 			goal = "Gearmill fitted"
@@ -3357,7 +3397,9 @@ func controls_menu():
 	panel(147,646,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
-	if game.region==3:
+	if game.state.starting():
+		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
+	elif game.region==3:
 		match game.state.projects[2]:
 			1: tip = "Press F for the towers. Turn a blue crank, then pull the gold tips when marked on the first and last towers."
 			2: tip = "Slide a blue end inward at 4,100 brass. At 6,350, join the axle halves. Press F to see both ends."

@@ -279,6 +279,8 @@ var holding_knob := false
 var crank_offset := Vector2.ZERO
 var crank_dot := Vector2.ZERO
 var placing := false
+var starter_shift := false
+var starter_passed := false
 var hidden_drive := MeshInstance3D.new()
 var hidden_nut := MeshInstance3D.new()
 var rest_point := Vector2.ZERO
@@ -1849,6 +1851,8 @@ func abort_drag():
 	connected_drag = 0
 	if placing: island.preview_roof(0,0)
 	placing = false
+	starter_shift = false
+	starter_passed = false
 	rest_time = 0.0
 	rest_site = -1
 	rest_roof = -1
@@ -1861,6 +1865,31 @@ func abort_drag():
 	holding_knob = false
 	crank_offset = Vector2.ZERO
 	dragging = false
+
+func starter_hub() -> Vector2:
+	return screen_point(island.pairs[int(state.drive)][1].global_position+Vector3.UP*.245)
+
+func starter_shift_radius() -> float:
+	if not placing or not state.starting(): return 0.
+	var hub := starter_hub()
+	if not Rect2(40,145,1200,510).has_point(hub): return 0.
+	# Protect every straight throw, even to the edge of the socket.
+	# The tangent to its bounding circle cuts off the optional detour.
+	var axis := screen_point(island.START_SOCKET)-start
+	var offset := hub-start
+	var sine := (placement_axes(0).x+1.)/maxf(1.,axis.length())
+	if sine>=1.: return 0.
+	axis = axis.normalized()
+	var room := absf(offset.cross(axis))*sqrt(1.-sine*sine)-offset.dot(axis)*sine
+	var radius := minf(230./zoom,room-5.)
+	if radius<14. or offset.length()<pickup_radius()+radius: return 0.
+	if hub.distance_to(screen_point(island.START_SOCKET))<starter_radius()+radius: return 0.
+	return radius
+
+func plan_starter_shift():
+	starter_passed = true
+	starter_shift = not starter_shift
+	play_sound(SEAT)
 
 # Lift the bore clear before sliding, then center it over the
 # receiving arbor before lowering. Reversing traces the same path.
@@ -1898,6 +1927,13 @@ func carry_starter(p: Vector2):
 	# on short throws, but limit parallax over the raised shaft.
 	var projected := from.lerp(to,pow(away/maxf(0.001,away+approach),1.55+delay))
 	var follow := minf(1.0,minf(away,approach)/clampf(room/(radius*2.3),1.10,1.36))
+	# Over the selector, keep the lifted bore under the pointer. Blend
+	# only after the spare has cleared both attachment posts.
+	if placing and lift>=1.:
+		var reach := starter_shift_radius()
+		if reach>0:
+			var blend := 1.-smoothstep(0.,2.*reach,p.distance_to(starter_hub()))
+			projected = projected.lerp(p,blend*smoothstep(.55,1.64,minf(away,approach)))
 	var ray := camera.project_ray_origin(projected)
 	var direction := camera.project_ray_normal(projected)
 	# The upper shaft ends at 0.865. At full travel the gear underside
@@ -1907,6 +1943,12 @@ func carry_starter(p: Vector2):
 	island.loose.position = plane+Vector3.UP*(height*(1-follow))
 
 func update_drag(p: Vector2):
+	if placing and not starter_passed and state.starting() and p!=pointer:
+		var radius := starter_shift_radius()
+		if radius>0:
+			var hub := starter_hub()
+			if Geometry2D.get_closest_point_to_segment(hub,pointer,p).distance_to(hub)<=radius:
+				plan_starter_shift()
 	pointer = p
 	if connected_drag and start.distance_to(p)>=(8 if region else 9): moved = true
 	if placing:
@@ -3433,7 +3475,9 @@ func _input(event):
 			KEY_1, KEY_2:
 				if region and not ledger and not bridge_connecting():
 					build_project(state.projects[region-1],1 if event.keycode==KEY_1 else 2)
-			KEY_X: act("shift")
+			KEY_X:
+				if placing and state.starting(): plan_starter_shift()
+				else: act("shift")
 			KEY_ESCAPE: act("home")
 			KEY_T: act("tour")
 			KEY_G: act("inspect")
@@ -3625,6 +3669,7 @@ func _input(event):
 					if not region and not (state.starting() and state.brass<state.cost(0)) and start.distance_to(screen_point(bench_source()))<=pickup_radius():
 						placing = true
 						if state.starting():
+							hud.timer = 0
 							island.spare.hide()
 							island.preview_roof(0,0,true)
 						island.loose.show()
@@ -3674,12 +3719,15 @@ func _input(event):
 					else: hud.notify("Drag the glowing hub to a gear pair")
 					return
 				if placing:
+					if state.starting(): update_drag(event.position)
+					var shift_on_fit := starter_shift
 					abort_drag()
 					# A building may project across the pickup in a side view.
 					# A tap on the drive alone should never spend brass.
 					if start.distance_to(event.position)<CRANK_SLOP: return
 					var nearest := mount_at(event.position)
 					if nearest >= 0:
+						if shift_on_fit: act("hand" if state.drive else "drive")
 						act(nearest,open_bearing(nearest))
 						return
 					if state.starting(): hud.notify("Drop the copper gear in the gold ring")
