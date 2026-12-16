@@ -10,6 +10,27 @@ var output := OS.get_environment("CAPTURE_DIR")
 func _initialize():
 	call_deferred("run")
 
+# Report even single-sample depth ties in the CI log. No threshold
+# here, the caller still requires every byte to match.
+func report_pixels(title: String, frame: Image, reference: Image):
+	if not reference or reference.get_size()!=frame.get_size(): return
+	var a := frame.get_data()
+	var b := reference.get_data()
+	if a.size()!=b.size() or a==b: return
+	var stride := a.size()/(frame.get_width()*frame.get_height())
+	var changed := 0
+	var peak := 0
+	for i in range(0,a.size(),stride):
+		var delta := 0
+		for c in stride: delta = maxi(delta,absi(a[i+c]-b[i+c]))
+		if delta==0: continue
+		changed += 1
+		peak = maxi(peak,delta)
+		if changed<=10:
+			var pixel := i/stride
+			print(title," pixel ",Vector2i(pixel%frame.get_width(),pixel/frame.get_width())," full ",b.slice(i,i+stride)," optimized ",a.slice(i,i+stride))
+	print(title," changed pixels ",changed," peak channel difference ",peak)
+
 func shot(title: String):
 	game.update_camera()
 	game.hud.queue_redraw()
@@ -34,6 +55,7 @@ func shot(title: String):
 		return
 	var reference := Image.load_from_file(file)
 	if not reference or frame.get_data()!=reference.get_data() or count>=counts[title]:
+		report_pixels(title,frame,reference)
 		frame.save_png(output.path_join("failed-"+title+".png"))
 		printerr("Casting comparison failed in ",title," | primitives ",counts[title]," -> ",count)
 		failed = true
@@ -210,6 +232,13 @@ func gallery():
 		if not dock.is_ancestor_of(part): part.hide()
 	game.hud.hide()
 	await shot("cradle")
+	# Also compare the raised dial and cradle alone. The bronze
+	# support and deck are shared with other Meridian views.
+	var lifts = game.island.districts.lifts[5]
+	for part in dock.find_children("*","GeometryInstance3D",true,false):
+		if not lifts[1][0].is_ancestor_of(part) and not lifts[2][0].is_ancestor_of(part):
+			part.hide()
+	await shot("cradle-drive")
 	game.free()
 
 func run():

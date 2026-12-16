@@ -256,6 +256,8 @@ jobs:
       - name: Lighting, roof drives and castings
         if: matrix.suite == 'workshops'
         run: |
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd -- --reference
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/spring.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/clock.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/lighting.gd
@@ -270,8 +272,6 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/skyport.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/skyport-assist" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Skyport assist" godot --audio-driver Dummy --script tests/jack_assist.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder.gd
-          CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd -- --reference
-          CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd
 
       - name: Bench, Brassworks and winders
         if: matrix.suite == 'motion'
