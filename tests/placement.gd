@@ -43,6 +43,7 @@ func check_previews():
 					for paid in [false,true]:
 						s.brass = s.cost(id) if paid else 0
 						var rows := s.workshop_preview(id,bridge)
+						var routes: Array = game.hud.sunwheel_times(s)
 						var fork: bool = levels[0]==2 and levels[1]==0
 						assert(bridge.size()==(1+id if fork else 0))
 						assert(s.drive==drive and s.reserve==charge and s.levels==levels)
@@ -61,6 +62,7 @@ func check_previews():
 							assert(actual.levels[id]>levels[id])
 							var error := maxf(absf(rows[gear].x-funded),absf(rows[gear].y-elapsed))
 							assert(error<0.05,"%s %s %s %s" % [levels,rows[gear],funded,elapsed])
+							if levels[1]: assert(absf(routes[id][gear]-elapsed)<.05)
 							worst = maxf(worst,error)
 							count += 1
 							for next in bridge:
@@ -73,6 +75,7 @@ func check_previews():
 									time += 0.02
 								assert(leg.region_open(1))
 								var delta := absf(time-bridge[next][gear])
+								assert(absf(routes[0 if id==0 else 1+next][gear]-time)<.08)
 								bridge_error = maxf(bridge_error,delta)
 								assert(delta<0.08,str([drive,charge,paid,id,next,gear,time,bridge[next]]))
 								bridge_count += 1

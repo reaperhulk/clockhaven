@@ -35,6 +35,7 @@ var preview_age := INF
 var preview_key := []
 var preview_rows: Array[Vector2] = []
 var bridge_times := {}
+var route_times: Array[Vector2] = []
 var workshop_saved := 0.0
 var powered_savings := Vector3(-1,-1,-1)
 var workshop_age := INF
@@ -2138,6 +2139,54 @@ func preview_first_fit(s):
 		label(x+94,y,"%.2f N·m"%prime_torque[i],16,tint,false,112)
 		label(x+207,y,"%.2f s"%prime_times[i],16,tint,false,84)
 
+# Reuse the same simulated handoffs as the site cards. Rows stay in
+# geographic order (mill first, then works) as funding changes.
+func sunwheel_times(s) -> Array[Vector2]:
+	var rows: Array[Vector2] = []
+	if not s.sunwheel_choice(): return rows
+	var legs := {}
+	for first in 2:
+		var lift: Array[Vector2] = s.workshop_preview(first,legs)
+		if s.levels[1]:
+			rows.append(Vector2(lift[0].y,lift[1].y) if lift.size()==2 else Vector2(INF,INF))
+		else:
+			for second in range(1-first,2):
+				rows.append(legs.get(second,Vector2(INF,INF)))
+	return rows
+
+func preview_sunwheel(s):
+	var width := 300 if s.levels[1] else 362
+	var area := Rect2(1257-width,107,width,140 if s.levels[1] else 168)
+	if game.placing: reserve_controls()
+	if not preview_space(area):
+		area.position.x = 23
+		if not preview_space(area): return
+	var key := ["routes",s.levels[1],s.drive,s.seated[0],s.seated[1],s.queued_winds,s.motor_torque(),s.brass>=s.cost(0),s.brass>=s.cost(1)]
+	if preview_age>=.1 or key!=preview_key:
+		route_times = sunwheel_times(s)
+		preview_key = key
+		preview_age = 0
+	workshop_area = area
+	var x := area.position.x
+	panel(x,107,width,area.size.y,INK,EDGE,16)
+	label(x+15,134,"Time to Sunwheel",18,GOLD,true)
+	label(x+width-125,134,"Shift  [X]",15,MINT,false,110)
+	if not game.placing: mark_selector()
+	label(x+15,159,"Fit in order" if not s.levels[1] else "Fit either",14,FAINT)
+	for j in 2:
+		label(x+width-168+76*j,159,"Speed" if j else "Torque",14,GOLD if j==int(s.drive) else FAINT,false,76)
+	draw_line(Vector2(x+13,168),Vector2(x+width-13,168),EDGE,1)
+	var names := ["Gearmill 3","Brassworks 2"] if s.levels[1] else ["Gearmill → Brassworks","Brassworks → Gearmill","Brassworks twice"]
+	var best := INF
+	for pair in route_times: best = minf(best,minf(pair.x,pair.y))
+	for i in route_times.size():
+		var y := 193+28*i
+		label(x+15,y,names[i],15,WHITE)
+		for j in 2:
+			var t := route_times[i][j]
+			var tint := MINT if t<=best+.05 else WHITE
+			label(x+width-168+76*j,y,duration_text(t) if is_finite(t) else "Stall",15,tint if is_finite(t) else CORAL,false,76)
+
 func preview_workshop(s):
 	if s.starting() and s.brass>=s.cost(0):
 		preview_first_fit(s)
@@ -2145,6 +2194,9 @@ func preview_workshop(s):
 	if not s.levels[0] or s.region_open(1) or not s.jobs.is_empty() or s.planned_job()>=0 or game.ledger: return
 	if not game.placing and (game.dragging or game.panning): return
 	var id = game.mount_at(game.pointer) if game.placing else target(mouse)
+	if s.sunwheel_choice() and (is_same(id,"driver") or (game.placing and id==-1)):
+		preview_sunwheel(s)
+		return
 	if game.first_roof_fit():
 		id = 0
 		var reach: float = game.fit_shift_radius()
@@ -2447,6 +2499,9 @@ func world():
 		help = "Turn clockwise to catch the ratchet   •   Your progress is held"
 	if s.sunwheel_choice() and not game.region:
 		help = choice_tip(s)
+		if is_same(target(mouse),"driver") and workshop_area.has_area():
+			goal = "Gearmill for torque   •   Brassworks for income"
+			help = "Drag to either site   •   Times assume no extra winding"
 	if s.levels[0]==1 and not game.region:
 		help = "Drag the center gear onto the mill roof"
 		if s.brass<s.cost(0): help += "   •   Builds at %d brass"%s.cost(0)

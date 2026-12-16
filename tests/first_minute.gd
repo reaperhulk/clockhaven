@@ -180,6 +180,7 @@ func run():
 	game._process(0.1)
 	await capture("06-choice")
 	if OS.get_environment("CAPTURE_DIR"):
+		await compare_routes(3)
 		game.hud.mouse = game.hud.pins[0].get_center()
 		await capture("06-hover")
 		assert(game.hud.bridge_times.keys()==[1] and game.hud.workshop_area.size.y>141)
@@ -197,5 +198,25 @@ func run():
 	await place(1)
 	await wait_for_level(1,1)
 	await capture("07-brassworks")
+	if OS.get_environment("CAPTURE_DIR"): await compare_routes(2)
 	print("PASS: first minute | six crank grips, first socket, roof plan and Brassworks")
 	quit()
+
+func compare_routes(count: int):
+	var hud = game.hud
+	var s = game.state
+	var source: Vector2 = game.screen_point(game.bench_source())
+	var original: float = s.brass
+	hud.mouse = source
+	await capture("routes-%d"%count)
+	assert(hud.route_times.size()==count and hud.workshop_area.has_area())
+	for rect in hud.pins.values(): assert(not hud.workshop_area.intersects(rect))
+	var times: Array = hud.route_times.duplicate()
+	button(source,true)
+	await capture("carry-%d"%count)
+	assert(game.placing and hud.workshop_area.has_area() and hud.route_times==times)
+	button(source,false)
+	assert(s.brass==original and s.planned_job()<0 and s.jobs.is_empty())
+	hud.mouse = Vector2.ZERO
+	hud.queue_redraw()
+	await RenderingServer.frame_post_draw
