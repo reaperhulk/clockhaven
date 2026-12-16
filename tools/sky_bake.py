@@ -1,4 +1,4 @@
-"""Bake the fixed skyline's hemispherical visibility and soft key shadow."""
+"""Bake the fixed city's hemispherical visibility and soft key shadow."""
 import math
 from pathlib import Path
 import struct
@@ -69,9 +69,10 @@ def bake(path):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)/"sky"
-        for mode in ["geometry", "apply"]:
-            subprocess.run(["python3","tools/check_godot.py","--expect","PASS: sky",
-                            "godot","--headless","--script","tools/sky_bake.gd",
-                            "--",mode,str(path)],check=True)
-            if mode == "geometry":
-                bake(path)
+        for target in ["skyline", "streets"]:
+            for mode in ["geometry", "apply"]:
+                subprocess.run(["python3","tools/check_godot.py","--expect","PASS: sky",
+                                "godot","--headless","--script","tools/sky_bake.gd",
+                                "--",mode,str(path),target],check=True)
+                if mode == "geometry":
+                    bake(path)

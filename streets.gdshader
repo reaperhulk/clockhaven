@@ -53,12 +53,28 @@ vec3 engraving(vec2 p, float px) {
 	return mix(metal,vec3(.59,.42,.25),clamp(bore+score+crosshair,0.,1.));
 }
 
+// Twenty-four ribs divide the foundation. Each spans four tooth pitches.
+vec3 foundation(vec2 p, float px, vec3 base) {
+	float r = length(p);
+	float turn = atan(p.x,p.y)/TAU;
+	float tick = abs(fract(turn*96.+.5)-.5)*r*TAU/96.;
+	float spoke = abs(fract(turn*24.+.5)-.5)*r*TAU/24.;
+	float track = stripe(r-4.04,.245,px);
+	float wire = stripe(abs(r-4.04)-.245,.018,px)+stripe(r-3.67,.012,px);
+	float divisions = stripe(tick,.022,px)*stripe(r-4.12,.103,px);
+	float bevel = stripe(spoke-.105,.014,px)*stripe(r-3.02,.61,px);
+	vec3 enamel = mix(base,vec3(.026,.07,.096),track);
+	return mix(enamel,vec3(.76,.50,.24),clamp(wire+divisions+bevel,0.,1.));
+}
+
 void vertex() {
 	street = VERTEX;
 	// The orthographic lens has one pixel scale across the whole
 	// horizontal face. Other faces skip the inlay entirely.
 	engraving_px = 0.;
-	if (!lantern && dot(bed.zw,bed.zw)>.5 && abs(VERTEX.y+2.45)<.0002 && NORMAL.y>.999) {
+	bool dial = dot(bed.zw,bed.zw)>.5 && abs(VERTEX.y+2.45)<.0002;
+	bool plate = bank==0 && abs(VERTEX.y+2.53)<.0002;
+	if (!lantern && (dial || plate) && NORMAL.y>.999) {
 		float tilt = max(.1,VIEW_MATRIX[1].z);
 		float units = 2.0/(PROJECTION_MATRIX[1].y*VIEWPORT_SIZE.y);
 		engraving_px = clamp(.43*units*length(vec2(1.,1./tilt)),.002,.25);
@@ -72,11 +88,15 @@ void fragment() {
 	float height = smoothstep(-3.4,0.9,street.y);
 	float occlusion = 0.76 + 0.24*height;
 	vec3 surface = COLOR.rgb;
-	bool engraved = engraving_px>0.;
+	bool engraved = engraving_px>0. && bank!=0;
+	if (bank==0 && engraving_px>0.) {
+		surface = foundation(street.xz,engraving_px,surface);
+	}
 	if (engraved) {
 		surface = engraving(street.xz-bed.xy,engraving_px);
 	}
-	vec3 finish = surface*occlusion;
+	float exposure = COLOR.a;
+	vec3 finish = surface*occlusion*(engraved ? 1. : .43+.77*exposure);
 	vec3 light = vec3(0.);
 	if (lantern) {
 		vec2 a = bank==1 ? vec2(-10.,-30.) : (bank==2 ? vec2(13.,-24.2) : vec2(0.));
@@ -96,6 +116,9 @@ void fragment() {
 	float gray = (0.15+0.28*chalk_light(NORMAL,VIEW_MATRIX))*(0.64+0.36*height);
 	float value = dot(surface,vec3(0.30,0.59,0.11));
 	gray *= engraved ? .30+2.05*value : .55+.9*value;
+	if (!lantern && !engraved) {
+		gray *= (.25+1.19*exposure)*(.69+1.42*value);
+	}
 	// Compatibility combines lit pigment and emission in linear light.
 	// Weighting both in display space makes the midpoint go dark.
 	float pigment = awake;
