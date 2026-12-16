@@ -1877,7 +1877,7 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 		if trial: result.common[slower] = trial.advance(first)
 	return result
 
-# The third idler at each northern tower has 16 teeth to the hub's 32.
+# The bridge and tower idlers have 16 teeth to the hub's 32.
 # A hand can add 3 N·m there, over no more than the arc actually
 # dragged. Split that angular stop in the same solver as the spring.
 const HAND_TORQUE := 3.0

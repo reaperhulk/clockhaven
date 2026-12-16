@@ -1,5 +1,5 @@
 extends RefCounted
-## Push the last copper idler or the lens handwheel. Backward travel
+## Push a copper idler or the lens handwheel. Backward travel
 ## disengages the hand and must be retraced before the next push.
 const N = preload("res://north.gd")
 var held := false
@@ -18,11 +18,17 @@ func in_view(game) -> bool:
 func lens(game) -> bool:
 	return game.state.north[game.north.selected]==2
 
+# Meridian covers the inboard idler. Its brass mate has the same
+# radius but reverses both the grip and the transmitted torque.
+func brass(game) -> bool:
+	return game.north.selected==0 and game.state.north[0]==0
+
 func center(game) -> Vector2:
 	if lens(game):
 		var rim: Node3D = game.north.sites[game.north.selected].rim
 		return game.screen_point(rim.global_position+Vector3.UP*.086)
-	var wheel: Node3D = game.north.sites[game.north.selected].chain[2]
+	var i: int = game.north.selected
+	var wheel: Node3D = game.north.sites[i].chain[1 if brass(game) else (0 if game.state.north[i]==0 else 2)]
 	return game.screen_point(wheel.to_global(Vector3.UP*0.075))
 
 func radius(game) -> float:
@@ -51,15 +57,16 @@ func press(game,p: Vector2) -> bool:
 	held = true
 	return held
 
-# The copper idler and the hub mesh through one intermediate wheel.
+# The two copper idlers and hub all turn in the same direction.
 # A positive world Y rotation projects counterclockwise on screen.
 func sense(game) -> float:
-	return -N.direction_at(game.north.selected)
+	return N.direction_at(game.north.selected) if brass(game) else -N.direction_at(game.north.selected)
 
 func direction(game) -> String:
 	return "clockwise" if sense(game)>0 else "counterclockwise"
 
 func instruction(game) -> String:
+	if brass(game): return "Turn brass "+direction(game)
 	return ("Turn the rim " if lens(game) else "Turn copper ")+direction(game)
 
 func move(game,p: Vector2):

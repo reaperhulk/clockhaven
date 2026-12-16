@@ -142,12 +142,132 @@ func test_limit():
 
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
+	if "--link" in OS.get_cmdline_user_args():
+		assert(film)
+		open_gate()
+		game._process(90)
+		settle()
+		await record_link()
+		quit()
+		return
 	open_gate()
 	game._process(90)
 	settle()
+	for i in 10:
+		last_angles.clear()
+		await bridge(i)
+	last_angles.clear()
 	for i in range(1,10):
 		await tower(i,false)
 		if i%2: await tower(i,true)
 	await test_limit()
 	print("PASS: tower assists | ",contacts," contacts | phase error ",worst)
 	quit()
+
+func bridge(i: int):
+	var s = game.state
+	s.north.fill(3)
+	s.north[9] = 0
+	s.north[i] = 0
+	for j in range(1,9):
+		if s.north[N.PARENT[j]]!=3: s.north[j] = 0
+	s.north_seats.clear()
+	s.brass = 1000000
+	s.couplings[4] = 1
+	s.speed = 0.
+	s.governor = false
+	map.frame(game,false)
+	settle()
+	map.begin(game,i)
+	settle()
+	assert(not map.assist.available(game))
+	game._process(1.)
+	var site = map.sites[i]
+	var driver: Node3D = site.chain[1 if i==0 else 0]
+	var relay: Node3D = site.chain[2]
+	var hub: Node3D = site.hub
+	assert(map.assist.available(game))
+	var center: Vector2 = map.assist.center(game)
+	assert(Rect2(90,180,1100,450).has_point(center),str(i,center))
+	var radius: float = map.assist.radius(game)
+	for k in 12:
+		var dir := Vector3(cos(TAU*k/12),0,sin(TAU*k/12)).rotated(Vector3.UP,game.yaw)
+		var end := driver.global_position+Vector3.UP*.185+dir*.624
+		for scene in [map,game.island]:
+			assert(not preload("res://tests/inspection.gd").obscured(scene,end+game.camera.basis.z*24,end),N.NAMES[i])
+	await capture("link%d"%i)
+	var at_rest := hub.rotation.y
+	var parked_phase := relay.rotation.y
+	var old_driver := driver.rotation.y
+	var start: float = s.shafts[4]
+	var sign_y := N.direction_at(i)
+	var driver_sign := -sign_y if i==0 else sign_y
+	var p := center+Vector2.RIGHT*radius*.78
+	click(p,true,false)
+	assert(map.assist.held)
+	var hz: int = [30,60,120][i%3]
+	var hand := 0.
+	for step in hz:
+		p = center+Vector2.from_angle(-driver_sign*(step+1)*4.8/hz)*Vector2(1.,game.view_sine)*radius*.78
+		move_to(p)
+		game._process(1./hz)
+		hand += s.hand_work
+		assert(absf(wrapf(hub.rotation.y-at_rest,-PI,PI))<.00001)
+		assert(absf(wrapf(driver.rotation.y-old_driver-2*driver_sign*(s.shafts[4]-start),-PI,PI))<.00001)
+	assert(hand>0 and hand<=s.HAND_TORQUE*4.8+.0001)
+	click(p,false,false)
+	var lift: MeshInstance3D = relay.get_child(0)
+	var parked := tooth_faces(lift,relay.global_position,16)
+	var near: Node3D = site.chain[1]
+	var teeth := tooth_faces(near.get_child(0),near.global_position,16)
+	assert(parked.x-teeth.y>.0019)
+	var steps := 0
+	while s.north[i]==0 and steps<1800:
+		game._process(1./60)
+		steps += 1
+		if s.north[i]>0: break
+		var travel := N.link_travel(s,i)-N.relay_angle(i)
+		assert(absf(wrapf(hub.rotation.y-at_rest-sign_y*maxf(0.,travel),-PI,PI))<.00001)
+		if travel<=0:
+			assert(lift.position.y>N.FACE)
+			assert(absf(wrapf(relay.rotation.y-parked_phase,-PI,PI))<.00001)
+			assert(lift.get_instance_shader_parameter("gear_finish")==0.)
+		else:
+			assert(lift.position.y<N.FACE)
+			if travel<N.PITCH:
+				var face := tooth_faces(lift,relay.global_position,16)
+				assert(face.x<teeth.y and face.x>=teeth.x-.00001)
+			check_meshes()
+		assert(absf(lift.position.y-N.pin_height(travel))<.00001)
+		if travel>1.: break
+	assert(lift.position.y==0 and steps<1800)
+	assert(lift.get_instance_shader_parameter("gear_finish")>.8)
+	await capture("meshed%d"%i)
+	print("Bridge ",i," | ",hz," Hz | hand work ",hand," J")
+	game._process(90)
+	settle()
+	assert(s.north[i]==1 and not map.assist.held)
+
+func record_link():
+	var s = game.state
+	s.north[0] = 3
+	s.couplings[4] = 1
+	s.brass = 100000
+	map.begin(game,1)
+	settle()
+	game._process(.8)
+	var center: Vector2 = map.assist.center(game)
+	var radius: float = map.assist.radius(game)
+	var angle := -.5
+	var p := center+Vector2.from_angle(angle)*Vector2(1.,game.view_sine)*radius*.78
+	for tick in 180:
+		if tick==12: click(p,true,false)
+		if tick==144: click(p,false,false)
+		if map.assist.held:
+			angle -= 3.6/24
+			p = center+Vector2.from_angle(angle)*Vector2(1.,game.view_sine)*radius*.78
+			move_to(p)
+		game._process(1./24)
+		await sample(p)
+	assert(N.link_travel(s,1)>N.relay_angle(1)+N.PITCH)
+	print("PASS: bridge handoff ",frame," frames")

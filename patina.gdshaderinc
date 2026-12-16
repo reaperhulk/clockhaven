@@ -43,6 +43,8 @@ float grain(vec3 p) {
 #ifdef RESTORING
 #include "res://chalk.gdshaderinc"
 uniform float starting_warmth;
+// A bridge's two pickups warm independently of the stonework.
+instance uniform float gear_finish = -1.0;
 uniform bool lamp = false;
 uniform vec3 glow : source_color;
 #endif
@@ -102,7 +104,8 @@ void fragment() {
 	}
 	// Compatibility combines emission and direct light in linear space.
 	// Keep the first live pose as bright as the unlit preview.
-	float lit = saturation;
+	float contact = gear_finish < 0.0 ? saturation : gear_finish;
+	float lit = contact;
 	float chalk = 1.0-lit;
 	if (OUTPUT_IS_SRGB) {
 		lit = pow(lit,1.0/2.2);
@@ -110,7 +113,7 @@ void fragment() {
 	}
 	ALBEDO *= lit;
 	EMISSION = EMISSION*lit + sleeping*chalk;
-	SPECULAR *= saturation;
-	METALLIC *= saturation;
+	SPECULAR *= contact;
+	METALLIC *= contact;
 #endif
 }

@@ -75,6 +75,12 @@ func check_meshes():
 			assert(absf(axis.length()-(n+teeth)*0.05)<0.00001)
 			var bearing := atan2(axis.x,axis.z)
 			var error := absf(wrapf((bearing-a.rotation.y)*teeth+(bearing+PI-b.rotation.y)*n,0,TAU)-PI)
+			# Both faces of the parked relay sit above their neighbors.
+			if k in [2,3] and map.sites[i].chain[2].get_child(0).position.y>N.FACE:
+				assert(not s.north[i] and N.link_travel(s,i)<=N.relay_angle(i))
+				a = b
+				teeth = n
+				continue
 			worst = maxf(worst,error)
 			assert(error<0.0002)
 			contacts += 1

@@ -63,6 +63,7 @@ static func objective(s) -> String:
 static func can_push(s) -> bool:
 	var i: int = s.north_site
 	if i<0 or s.north_left<=0 or not s.couplings[4]: return false
+	if s.north[i]==0: return link_travel(s,i)>=PITCH
 	return s.north[i]==1 or (i>=3 and s.north[i]==2 and s.north_left<=change_at(s,i)+1e-8)
 
 static func price(s, i: int) -> int:
@@ -155,12 +156,22 @@ const FACE := 0.15
 const PARK := FACE+0.002
 const BITE := FACE-0.002
 
+# Open the second pair only after whole turns of the 32T drive.
+# Both the 16T spokes and the final 32T hub then meet their parked pose.
+static func relay_angle(i: int) -> float:
+	return 2*TAU if i==9 else TAU
+
+static func link_travel(s, i: int) -> float:
+	return maxf(0.,work(s,i)-s.north_left) if s.north_site==i and s.north_left>0 else 0.
+
+static func pin_height(travel: float) -> float:
+	if travel<=0: return PARK
+	return BITE*(1.0-smoothstep(0,PITCH,travel))
+
 static func pickup_height(s, i: int, stage: int) -> float:
 	if s.north[i]>stage: return 0.0
 	if s.north[i]<stage or s.north_site!=i or s.north_left<=0: return PARK
-	var travel: float = work(s,i)-s.north_left
-	if travel<=0: return PARK
-	return BITE*(1.0-smoothstep(0,PITCH,travel))
+	return pin_height(work(s,i)-s.north_left)
 
 static func direction_at(i: int) -> float:
 	var direction := -1.0

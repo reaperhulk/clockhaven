@@ -1,5 +1,5 @@
 extends Node3D
-const CACHE_VERSION := 8
+const CACHE_VERSION := 9
 const CACHE := "res://frozen.scn"
 const N = preload("res://north.gd")
 const District = preload("res://archipelago.gd")
@@ -90,9 +90,12 @@ func build(map):
 		# The live link and the next workshop can be at different
 		# stages. Park each independent input above its driving wheel.
 		var pinion: MeshInstance3D = site.chain[0].get_child(0)
+		var relay: MeshInstance3D = site.chain[2].get_child(0)
+		relay.position.y = N.PARK
 		pinion.position.y = N.PARK
 		if site.works: site.works.wheel.position.y = N.PARK
 		collect(site.base,"link%d"%i)
+		relay.position.y = 0
 		pinion.position.y = 0
 		if site.works: site.works.wheel.position.y = 0
 	map.collar.position.y = map.UPPER

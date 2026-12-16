@@ -209,7 +209,7 @@ func viaduct(rail: Node3D, i: int, enamel: String):
 		city.drum(rail,Vector3(0,-0.42,d),0.35,0.14,"142535",-1,16)
 		city.drum(rail,Vector3(0,-0.316,d),0.27,0.068,trim,-1,16)
 		city.drum(rail,Vector3(0,-0.125,d),0.093,0.04,trim,-1,12)
-		if d==JOURNALS.back():
+		if d==JOURNALS.back() or d==JOURNALS[1]:
 			# Extended journal keeps the sliding input pinion captive.
 			city.drum(rail,Vector3(0,0.015,d),0.05,0.25,ochre,-1,12)
 	for side in [-1,1]:
@@ -387,6 +387,7 @@ func sync(s):
 		var parent: int = N.PARENT[i]
 		var build: float = s.north[i]+N.fraction(s,i)
 		if build==0 and previous_build[i]==0: continue
+		var was_linking: bool = previous_build[i]>0 and previous_build[i]<1.
 		previous_build[i] = build
 		var angle: float = s.shafts[4] if parent<0 else sites[parent].phase
 		# Keep the sleeping casting at its baked angle. Remove the
@@ -396,12 +397,22 @@ func sync(s):
 		var dir := N.center(i)-N.center(parent)
 		var bearing := atan2(dir.x,dir.z)
 		site.chain[0].get_child(0).position.y = N.pickup_height(s,i,0)
+		var linking: bool = not s.north[i]
+		var travel := N.link_travel(s,i) if linking else 0.
+		site.chain[2].get_child(0).position.y = N.pin_height(travel-N.relay_angle(i)) if linking else 0.
 		site.link.visible = build>0
 		site.bed.visible = build>0
 		for k in 5:
 			var teeth := 32 if k==4 else 16
 			angle = city.mesh_phase(bearing,angle,32 if k==0 else 16,teeth)
+			# Until the second copper idler drops, the final three wheels
+			# stay at their initial phase, including any tooth offsets.
+			if k==2 and linking and travel<N.relay_angle(i):
+				angle -= 2*N.direction_at(i)*travel
 			var part: Node3D = site.hub if k==4 else site.chain[k]
+			if linking or was_linking:
+				var tint := smoothstep(0.,1.35,travel-(N.relay_angle(i) if k>=2 else 0.))
+				part.get_child(0).set_instance_shader_parameter("gear_finish",tint if linking else -1.)
 			part.rotation.y = fmod(angle,TAU)
 			part.visible = build>0
 		site.phase = angle
@@ -488,6 +499,14 @@ func frame(game, close: bool, cable := false):
 	if following: tilt = 1.07
 	var size := 19.0 if close else wide_lens.x
 	var yaw := 0.0
+	# Sight across the rail to clear the parent beacon. Approach from
+	# the nearer side so a north-facing map never swings through 180°.
+	if close and game.state.north_site==selected and not game.state.north[selected]:
+		var span := N.center(N.PARENT[selected])-N.center(selected)
+		pos = N.center(selected)+span*.5
+		yaw = wrapf(atan2(span.x,span.z),0,PI)-PI/2
+		size = 11.6
+		tilt = 1.30
 	if close and game.state.north_site==selected and game.state.north[selected]==1:
 		# Look across the incoming train so the upstream crown and the
 		# sleeping beacon both clear the hand's sweep.
@@ -1002,7 +1021,7 @@ func begin(game, i: int, counterweight := false):
 		selected = i
 		game.play_sound(game.SEAT)
 		game.save()
-		if refocus or s.north[i]==1 or (i>=3 and s.north[i]==2): frame(game,true)
+		if refocus or s.north[i]<=1 or (i>=3 and s.north[i]==2): frame(game,true)
 	else:
 		hint = "Not enough brass for the counterweight" if counterweight else "Finish the current lift first"
 		hint_age = 2
@@ -1526,6 +1545,14 @@ func overlay(h):
 				if assist.available(game):
 					var turn := assist.instruction(game)
 					help = turn+"   •   Up to +6 N·m at the hub"
+					if level==0:
+						var relay := N.relay_angle(i)
+						var remaining := relay-N.link_travel(s,i)
+						var next := "Hub engaged" if slot==2 else "Hub engaged   •   2 for Overdrive"
+						if remaining>0: next = "Next pair in %.2f pinion turns"%maxf(.01,2.*remaining/TAU)
+						help = turn+"   •   "+next
+						goal = "%s   •   Link %d%%   •   Pinion %.1f rpm"%[N.NAMES[i],int(fraction*100),2*rpm]
+						h.draw_rect(Rect2(374+530*relay/N.work(s,i),763,3,10),h.GOLD)
 					if level==1 and stop>0 and not assist.held:
 						var change := "Load eases at 55%" if fraction<0.55 else "Load eased"
 						if fraction<0.55 and N.balanced(s,i): change = "Weight seats at 55%"
