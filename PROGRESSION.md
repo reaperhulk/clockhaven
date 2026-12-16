@@ -72,7 +72,7 @@ With a one-second response delay and a two-radian-per-second turn, the average l
 
 ## Tideforge’s wheel and power coupling
 
-The Tidal wheel axle opens at 5,850 brass. The player can turn the rim from 50% to 75%, then pull the spreading blades from 80% to 92%. The motor finishes the rim. The next project opens its journal grip at 5,500 brass and the carrier stroke at 8,700. The pinions start sliding at 70% of the lift and mesh at 85%. Both projects still cost 8,850 and 11,950 brass respectively.
+The Tidal wheel axle opens at 5,500 brass. The player can turn the rim from 50% to 75%, then pull the spreading blades from 80% to 92%. The motor finishes the rim. The next project opens its journal grip at 5,500 brass and the carrier stroke at 8,700. The pinions start sliding at 70% of the lift and mesh at 85%. Both projects still cost 8,850 and 11,950 brass respectively.
 
 Across 36 hand-only routes the wheel’s longest pause fell from 15 to 9 seconds. The earlier finish leaves less time to save for the coupling. Its longest pause rose from 14 to 14.25 seconds. The direct route with two seconds for placement and the next purchase protected finished the wheel 5.5 seconds sooner and the coupling four seconds sooner. These timings assume a one-second response delay before pulling the new blades.
 
@@ -157,6 +157,12 @@ Median time to the Eternal Sun changed from 799.5 to 798.75 seconds on those rou
 
 Across 54 matched hand-assisted runs, the longest pause during the Bell fell from 14.75 to 8.25 seconds. The median longest pause fell from 13.125 to 7.25 seconds. Earlier completion increased the worst Tidal wheel pause to 10.25 seconds. Opening its axle at 5,850 brass restored the ten-second limit. Median time to the Eternal Sun was 13:19.5 with hand assistance and 16:39.75 on motor power alone.
 
+## Tideforge tower lift in 0.13.219
+
+At 4,320 brass, the crank raises the first tower halfway. At 5,760 brass, pulling its finial completes the first tower and raises the second halfway. On the direct hand-assisted route, the former 10.25-second wait after the crank is split into 4.75 seconds before the pull and 5.5 seconds before the powered crank.
+
+Earlier tower completion left less brass for the Tidal wheel. The longest gap on that project rose to 11.25 seconds in the Second press run. Moving 350 brass of its cost to the towers and opening the axle at 5,500 brought the longest gap back to 10 seconds. The two projects together still cost 15,700 brass.
+
 ## Tideforge handoff in 0.13.202
 
 Both cranks share a four-radian-per-second shaft limit. Each handle travels half as fast. Once funded, the crank can raise the second tower to its full height at 70%. The last tower starts at that same instant.
@@ -207,7 +213,7 @@ Compared with holding Reduction, shifting after the cam lightens brings the Eter
 
 Open `opening.md` in the same artifact for the latest direct-route times and the longest gap on each lift. The table also appears in the CI summary. It uses two seconds for placement and four when switching sites. It measures each gap from the end of an effective stroke to the next action or completion.
 
-In 0.13.218 the direct route with Reduction held took 16:48 on motor power, 13:23.5 with hand fitting and roof assists and 12:36 with additional winding every six seconds. With hand fitting, the longest gap was 10.25 seconds at Lift towers. The early ring lift split the previous 10.75-second pause after turning the Orrery copper gear into waits of 4.5 and 5.5 seconds. There is still a 10-second wait between finishing the roof and lifting the globe. These simulated timings exclude time spent learning controls or adjusting the camera.
+In 0.13.219 the direct route with Reduction held took 16:48.25 on motor power, 13:23.5 with hand fitting and roof assists and 12:36 with additional winding every six seconds. With hand fitting, the longest gap was 10 seconds at Lantern row, the Orrery and Floodgates. The early ring lift split the previous 10.75-second pause after turning the Orrery copper gear into waits of 4.5 and 5.5 seconds. There is still a 10-second wait between finishing the roof and lifting the globe. These simulated timings exclude time spent learning controls or adjusting the camera.
 
 On this route the player can afford the first three Cloudspire projects as soon as they arrive or shortly afterward. The powered winch lets them help through the first quarter even when there was no chance to turn the drum while saving. From 50% to 75% on these three lifts, turning the inlaid rail back-drives the local drum. The replay turns the rail at 0.5 radians per second, driving the drum at 3 radians per second. On the trade fleet, the player can also tow the mast from 35% to 60%. Its 72-tooth rail drives a 12-tooth input six times as far in the opposite direction.
 

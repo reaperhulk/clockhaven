@@ -120,7 +120,14 @@ static func tower_start(side: int, row: int) -> float:
 	var n := int(row>0)*2+int(side<0)
 	return State.HAND_LIMIT+n*0.15
 
-const TOWER_TRAVEL := 0.30
+const TOWER_TRAVEL := State.FIRST_TOWER-State.HAND_LIMIT
+const TOWER_BASE := TIDE_AXIS+0.154
+# Tip of the gold cap on the spire, including half the cap height.
+const TOWER_TIP := 2.09+0.43+0.33*(2.62+0.85/2)
+
+static func tower_tip(progress: float) -> Vector3:
+	var rise := smoothstep(State.HAND_LIMIT,State.FIRST_TOWER,progress)
+	return Vector3(TOWER_X,TOWER_BASE+TOWER_TIP*rise,-TOWER_Z)
 
 func lift_towers(map,dock):
 	var c = map.city
@@ -161,7 +168,7 @@ func lift_towers(map,dock):
 	for side in [-1,1]:
 		for row in [-1,1]:
 			var start := tower_start(side,row)
-			var keep = map.operation(towers,0,Vector3(side*TOWER_X,TIDE_AXIS+0.154,row*TOWER_Z),Vector3(1,0,1),start,start+TOWER_TRAVEL)
+			var keep = map.operation(towers,0,Vector3(side*TOWER_X,TOWER_BASE,row*TOWER_Z),Vector3(1,0,1),start,start+TOWER_TRAVEL)
 			if prototype:
 				for part in prototype.get_children(): keep.add_child(part.duplicate())
 				continue

@@ -323,8 +323,8 @@ func sample_builds(state):
 				part[1].sample(travel)
 				if not finishes.has(layer):
 					var coat := Finish.new()
-					# Reveal the copper grip, Orrery rings and Meridian enamel early.
-					coat.early_color = j==2 and region in [1,2,5]
+					# Reveal copper grips, tower tips and ring enamel early.
+					coat.early_color = (j==2 and region in [1,2,5]) or (j==1 and region==3)
 					coat.attach([layer])
 					finishes[layer] = coat
 				finishes[layer].sample(travel)

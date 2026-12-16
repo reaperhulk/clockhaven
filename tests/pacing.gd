@@ -155,6 +155,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 					active = true
 					continuing = true
 				elif id==6 and s.gate_remaining()>0.0001 and now>=reaction:
+					if s.tower_pull(3) and second_tool<0: second_tool = now-placed
 					if s.tooling_price(region) and first_tool<0: first_tool = now-placed
 					hand += s.pull_gate(s.progress(6)+DT*0.175)
 					active = true

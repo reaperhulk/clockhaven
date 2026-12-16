@@ -954,7 +954,7 @@ func fitting_path() -> PackedVector2Array:
 	if game.region==1 and game.sail_ready():
 		var remaining: float = game.state.sail_remaining()
 		for i in 41: path.append(game.sail_mark(remaining*i/40.0))
-	elif game.region in [1,2] and game.gate_ready() and not game.gate_blocked():
+	elif (game.region in [1,2] or game.state.tower_pull(game.region)) and game.gate_ready() and not game.gate_blocked():
 		var start: float = game.state.progress(game.region+3)
 		for i in 17: path.append(game.gate_mark(lerpf(start,game.gate_limit(),i/16.0)))
 	elif game.region in [1,2,4,5] and game.dial_ready():
@@ -1831,6 +1831,7 @@ func tool_name(s, region: int) -> String:
 	if s.cradle_stage(region): return "Copper gear"
 	if s.spire_stage(region): return "Zodiac for spires"
 	if region==5: return "Viaduct winch" if s.projects[4]==0 else "Zodiac dial"
+	if s.tower_pull(region): return "Tower finial"
 	if region==3: return ["Gate handle","Lift crank","Axle grip","Paddle drive"][s.projects[2]]
 	if s.footing_stage(region): return "Outer rim"
 	if s.sail_shaft_stage(region): return "Copper gear for shaft"
@@ -1851,8 +1852,14 @@ func roof_button(stroke := PackedVector2Array()):
 	var title := "Focus roof  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.early_pinion() else "Focus rings  [F]"
+		if game.region==3: title = "Focus towers  [F]"
 		slots = [torque_panel().end.y+10,640]
-		if game.region==2 and game.dial_ready():
+		if game.region==3 and game.dial_ready():
+			for row in [-1,1]:
+				var r: float = game.dial_radius()+22
+				var center: Vector2 = game.screen_point(game.island.districts.docks[3].to_global(game.dial_axis(0,row)))
+				blockers.append(Rect2(center-Vector2.ONE*r,Vector2.ONE*r*2))
+		if game.region in [2,3]:
 			for point in stroke:
 				blockers.append(Rect2(point-Vector2(18,18),Vector2(36,36)))
 		if game.early_pinion() and game.pinion_clear():
@@ -2196,7 +2203,7 @@ func world():
 			fittings(s,times,stroke)
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
-		if game.region in [1,2]: roof_button(stroke)
+		if game.region in [1,2,3]: roof_button(stroke)
 	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
 		if area.has_area():
@@ -2438,6 +2445,7 @@ func world():
 				var threshold: int = s.next_tool_price(game.region)
 				var footing: bool = s.footing_stage(game.region)
 				var tool_stop: float = s.LIFTS[1][1][2] if footing else s.tooling_stop(game.region)
+				if s.tower_pull(game.region): tool_stop = s.FIRST_TOWER
 				if threshold and (s.pinion_stage(game.region) or work<roundi(100*tool_stop)):
 					var tick := 437+390.0*threshold/price
 					draw_rect(Rect2(tick-2,766,4,9),MINT)
@@ -2458,8 +2466,10 @@ func world():
 					help = "Shaft seated   •   Watch for the blue sail tip after power starts"
 				if game.region==1 and s.projects[0]==1 and s.progress(4)>=s.PIER_SEAT-1e-7:
 					help = "Crown seated   •   Pull again when funded   •   [0] Cancel"
-				if game.region==3 and s.projects[2]<2 and s.progress(6)>=s.TIDE_SEAT-1e-7:
-					help = "Gate seated   •   Pull again when funded" if s.projects[2]==0 else "Crank seated   •   Turn again when funded"
+				if game.region==3 and s.projects[2]==0 and s.progress(6)>=s.TIDE_SEAT-1e-7:
+					help = "Gate seated   •   Pull again when funded"
+				if s.tower_pull(game.region) and s.progress(6)>=s.FIRST_TOWER-1e-7:
+					help = "First tower raised   •   Turn either crank again when funded"
 			else:
 				goal = project_summary(s,game.region)
 				var extra := ""
@@ -2517,6 +2527,9 @@ func world():
 			if game.gate_blocked(): help = "Lower the camera to lift the globe"
 			elif game.gate_start>=0:
 				help = "Lift to 75%   •   "+("Release to resume" if s.jobs[5].has("return_slot") else "Refit gears to resume")
+		elif game.gate_ready() and not game.connected_drag and s.tower_pull(game.region):
+			help = "Pull the gold tip to the ring   •   Finish the first tower"
+			if game.gate_blocked(): help = "Press F to see the first tower"
 		elif game.gate_ready() and not game.connected_drag and game.axle_mode():
 			help = "Slide a blue axle end toward the gold ring"
 			if game.gate_blocked(): help = "Orbit higher to see both axle ends"

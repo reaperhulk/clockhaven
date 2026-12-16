@@ -59,11 +59,11 @@ func run():
 	assert(tips.size()==2)
 	cursor = preload("res://tests/pointer.gd").new()
 	game.hud.add_child(cursor)
-	s.brass = 5849
+	s.brass = 5499
 	assert(s.stage(3,1) and s.turn_rim(3,8)>0)
 	game._process(0)
 	assert(not game.gate_ready() and s.slide_axle(1)==0)
-	s.brass = 5850
+	s.brass = 5500
 	assert(game.gate_ready() and not game.gate_blocked())
 	var pose := Vector2(game.yaw,game.pitch)
 	for pitch in [0.35,0.85,1.30]:

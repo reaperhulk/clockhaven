@@ -128,7 +128,7 @@ After payment, finish seating the dial at 50%. The motor begins laying the gold 
 
 At 65% on Celestial rings, follow the highlighted blue stud on the tilted outer band to the gold circle. Each radian turns the drum three radians in the opposite direction. Release to resume the previous gear, or reach 80% to hand back automatically. If you started in neutral, select a gear to finish.
 
-At Tideforge, turn the outer rim to 25%. With 5,850 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80%, grab a teal paddle. Follow the mint line to the gold ring to help up to 92%. The motor seats the last section. This stroke is optional.
+At Tideforge, turn the outer rim to 25%. With 5,500 brass saved or the Tidal wheel funded, slide either blue axle end toward the gold ring. Both halves turn and meet at 50%. Orbit higher if a tower blocks the view. The panel switches to the waterwheel torque requirement when the halves meet. After turning the rim to 75%, watch the blades spread. At 80%, grab a teal paddle. Follow the mint line to the gold ring to help up to 92%. The motor seats the last section. This stroke is optional.
 
 On Power coupling, use the same rim first. At 5,500 brass, pull the teal paddles along the arrow to seat the journals at 35%. At 8,700 brass, pull again to raise the gear carriers to 45%. Both strokes are optional and leave your savings intact. The motor starts at 11,950 brass. You can help it to 50% with another pull.
 
@@ -160,11 +160,13 @@ After you turn a planned district rim to 25%, **Power in** counts down to paymen
 
 A district project shows its price and the percentage increase in brass per output turn at your current upgrade levels. This excludes speed changes and future purchases. On powered projects with two stages the pair estimates name the current stage.
 
-At Tideforge, turn the construction rim to 25%. With 60% of the price saved, you can pull the Floodgates handle at 2,940 brass or turn a Lift towers crank at 4,110 brass. Each tool advances construction to 40% before payment. This costs no extra brass. Keep your grip through payment or pick up the tool again to continue.
+At Tideforge, turn the construction rim to 25%. With 60% of the price saved, you can pull the Floodgates handle at 2,940 brass or turn a Lift towers crank at 4,320 brass. Each tool advances construction to 40% before payment. This costs no extra brass. Keep your grip through payment or pick up the tool again to continue.
 
 Pull the blue handle along the Floodgate rails up to 60% once funded. Follow the gold marker. The ratchet holds the last position when you back up. A quick swipe moves only as far as the governor allows, so keep holding to finish a fast pull. Release to hand the lift back to its previous gear. If you disconnected it yourself, refit a pair.
 
-Turn either blue crank clockwise from 25% to 70% of the Lift towers build. When the second tower reaches full height, the motor finishes the last two. If the clutch slips, release and turn more slowly. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
+On Lift towers, press **F** to frame both cranks and the four tower sites. At 40%, watch the first roof. Once you have 5,760 brass, drag its gold tip up to the ring to raise the tower to full height. This brings the project to 55%. The crank and the tower share the same shaft. If the 7,200 brass payment arrives during the pull, the motor takes over. Press **F** again to return to your prior view.
+
+Turn either blue crank clockwise to help the funded lift reach 70%. When the second tower reaches full height, the motor finishes the last two. If the clutch slips, release and turn more slowly. Each crank turns at half branch speed. The copper wheels reverse the rotation and the gold wheels drive the four towers. Reversing takes up slack. Release to return to the previous gear, or switch cranks partway through.
 
 When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at the top of the front shaft. From the front half of the district, drag it counterclockwise. Three turns advance the teal ring one turn clockwise. The ratchet holds when you reverse. Release to restore the clutch you started with. Starwatch’s blue handle passes above the small gear as the dome turns.
 
@@ -453,6 +455,8 @@ export WELL_FILM="$(mktemp -d)"
 godot --resolution 1280x800 --audio-driver Dummy -s tests/well_capture.gd
 python3 tools/check_well.py "$WELL_FILM"
 ```
+
+Run `godot --headless -s tests/finial.gd` to check the first tower at 30, 60 and 120 Hz. For screenshots, set `CAPTURE_DIR` to an existing folder and run with graphics.
 
 Run `BLADE_FILM=/tmp/blades godot --audio-driver Dummy -s tests/blades.gd` for a 30 fps recording of the expanding Tidal wheel. The headless test checks 72 whole- and half-pixel strokes at 30, 60 and 120 Hz. It checks the moving grip and fixed destination as the wheel expands, plus flicks, reversal and regrips at 30, 60 and 144 Hz with zero, eight and 64 restored suns.
 

@@ -28,7 +28,7 @@ const PROJECTS = [
 ]
 const PROJECT_COSTS = [
 	[175,340,540],[2160,3290,4040],
-	[4900,6850,8850,11950],[5150,7600,10800,14550],
+	[4900,7200,8500,11950],[5150,7600,10800,14550],
 	[24400,40000,61100,86500]
 ]
 var projects := [0,0,0,0,0]
@@ -355,7 +355,7 @@ func tooling_price(region: int) -> int:
 	if region==1 and projects[0]==1: return PIER_PRICE
 	if region==1 and projects[0]==2: return COLLAR_PRICE
 	if region==3 and projects[2]<2: return PROJECT_COSTS[2][projects[2]]*3/5
-	if region==3 and projects[2]==2: return 5850
+	if region==3 and projects[2]==2: return 5500
 	if region==3 and projects[2]==3:
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
 	if region==2 and projects[1]==1: return KEY_PRICE
@@ -394,6 +394,7 @@ func pinion_stage(region := 2) -> bool:
 	return prepared[region-1]<hand_stop(region)*pinion_stop(region)/HAND_LIMIT-1e-7
 
 func next_tool_price(region: int) -> int:
+	if tower_pull(region): return TOWER_PRICE
 	if footing_stage(region): return FOOTING_PRICE
 	return pinion_price(region) if pinion_stage(region) else tooling_price(region)
 
@@ -545,8 +546,13 @@ const PIER_GRIP := HAND_LIMIT
 const PIER_PRICE := 220
 const PIER_SEAT := 0.52
 const PIER_STOP := 0.72
-const TIDE_SEAT := 0.40
 const GATE_STOP := 0.60
+const TIDE_SEAT := 0.40
+const FIRST_TOWER := 0.55
+const TOWER_PRICE := PROJECT_COSTS[2][1]*4/5
+
+func tower_pull(region: int) -> bool:
+	return region==3 and order==3 and projects[2]==1 and prepared[2]>0 and progress(6)>=TIDE_SEAT-1e-8
 
 func pier_remaining() -> float:
 	if projects[0]!=1 or progress(4)<PIER_GRIP-1e-8: return 0
@@ -589,6 +595,11 @@ func lift_globe(target: float) -> float:
 	return _hand_travel(2,(target-progress(5))*jobs[5].angle,globe_remaining())
 
 func gate_remaining() -> float:
+	# Lift the first tower directly through the last half of its cam.
+	# Its gold wheel back-drives the crank through the copper idler.
+	if tower_pull(3):
+		if brass<TOWER_PRICE: return 0
+		return maxf(0,hand_stop(3)/HAND_LIMIT*(FIRST_TOWER-progress(6)))
 	if projects[2] or progress(6)<HAND_LIMIT-1e-8: return 0
 	if jobs.has(6): return maxf(0,jobs[6].left-jobs[6].angle*(1.0-GATE_STOP))
 	if order!=3 or brass<tooling_price(3): return 0
