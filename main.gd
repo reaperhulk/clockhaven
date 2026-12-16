@@ -654,12 +654,26 @@ func paddle_limit() -> float:
 	if not axle_mode(): return 1.35
 	return atan(state.jobs[6].angle*state.PADDLE_RATIO/4.0)
 
-# Divide long pulls evenly so the last one is still easy to grab.
-# Recompute between strokes, never while the player holds the wheel.
+# Size a powered coupling stroke from the whole cam. Recounting
+# strokes as the motor turns would move the pickup under the cursor.
 func paddle_span() -> float:
-	var left: float = state.paddle_remaining()*state.PADDLE_RATIO
+	var work: float = state.paddle_remaining()*state.PADDLE_RATIO
+	if not axle_mode() and state.jobs.has(6):
+		var phase: float = state.PADDLE_STOP-state.HAND_LIMIT
+		if state.sliding_pinions(): phase = state.COUPLING_STOP-state.PINION_SLIDE
+		work = state.jobs[6].angle*phase*state.PADDLE_RATIO
 	var reach := 0.83+minf(0.83,paddle_limit()*0.75)
-	return left/maxi(1,ceili(left/reach))
+	return work/maxi(1,ceili(work/reach))
+
+# Reserve a short extension for the rounding error of prior releases.
+# Check this entire sweep for obstructions before trimming its free end.
+func paddle_sweep(span: float) -> float:
+	if axle_mode() or not state.jobs.has(6): return span
+	return minf(1.66,span+0.12)
+
+func paddle_reach(span: float) -> float:
+	var left: float = state.paddle_remaining()*state.PADDLE_RATIO
+	return minf(left,minf(paddle_sweep(span),span+maxf(0,2*span-left)))
 
 func begin_paddle():
 	var preview: PackedVector2Array = hud.paddle_path()
@@ -669,13 +683,13 @@ func begin_paddle():
 	blade_offset = start-paddle_mark(rim_angle)
 	blade_tangent = (paddle_mark(PI/2)-paddle_mark(-PI/2)).normalized()
 	blade_travel = 0
-	blade_span = paddle_span()
+	var span := paddle_span()
+	blade_span = minf(1.35-rim_angle,paddle_reach(span))
 	# The bridge can obscure either end of the proposed sweep. Preserve
 	# the visible length when the player takes the highlighted grip.
 	if not preview.is_empty() and start.distance_to(preview[0])<=9:
-		blade_span *= float(preview.size()-1)/hud.PADDLE_STEPS
-	blade_span = minf(1.35-rim_angle,blade_span)
-	if axle_mode(): state.grip_rim(3)
+		blade_span = minf(blade_span,paddle_sweep(span)*(preview.size()-1)/hud.PADDLE_STEPS)
+	state.grip_rim(3)
 
 func paddle_mark(angle: float, travel := 0.0) -> Vector2:
 	var radius := PADDLE_RADIUS

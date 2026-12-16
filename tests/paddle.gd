@@ -228,6 +228,7 @@ func check_guides(dock: Node3D):
 	var left: float = s.jobs[6].left
 	var shaft: float = s.shafts[2]
 	var turns: Array = s.turns[2].duplicate()
+	check_approach()
 	game.focus = dock.to_global(game.PADDLE_CENTER)
 	var count := 0
 	var missed := 0
@@ -279,3 +280,38 @@ func check_guides(dock: Node3D):
 	s.shafts[2] = shaft
 	s.turns[2] = turns
 	assert(count==144 and not missed and jump<1 and shortest>50)
+
+# Wait before dragging, then let the motor complete each stage at 60 Hz.
+# A change in the number of strokes must not displace the pickup.
+func check_approach():
+	var s = game.state
+	var peak := Vector2.ZERO
+	var drift := 0.0
+	for phase in [0.25,0.70]:
+		s.jobs[6].left = s.jobs[6].angle*(1-phase)
+		game._process(0)
+		var path: PackedVector2Array = game.hud.paddle_path()
+		var p := path[0]
+		for slot in [0,2,1]:
+			if slot: assert(s.fit(3,slot))
+			else: assert(s.uncouple(3))
+			button(p,true)
+			assert(game.pulling_paddle)
+			var prior: float = s.shafts[2]
+			for i in 15: game._process(1.0/60)
+			drift = maxf(drift,absf(s.shafts[2]-prior))
+			assert(s.couplings[2]==0 and s.jobs[6].get("return_slot",0)==slot)
+			if slot==2: game.abort_drag()
+			else: button(p,false)
+			assert(s.couplings[2]==slot and not s.jobs[6].has("return_slot"))
+		for i in 2400:
+			game._process(1.0/60)
+			if not game.paddle_ready(): break
+			var next: PackedVector2Array = game.hud.paddle_path()
+			assert(not next.is_empty())
+			peak.x = maxf(peak.x,path[0].distance_to(next[0]))
+			peak.y = maxf(peak.y,path[-1].distance_to(next[-1]))
+			path = next
+		assert(not game.paddle_ready())
+	print("Approach | peak pickup and goal step ",peak," px, shaft drift during grip ",drift," rad")
+	assert(drift==0 and peak.x<0.001 and peak.y<1.0)

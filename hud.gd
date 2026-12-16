@@ -836,9 +836,10 @@ func paddle_path() -> PackedVector2Array:
 	var across: Vector2 = game.screen_point(dock.to_global(game.PADDLE_CENTER+Vector3.RIGHT*0.56))-center
 	var arc := PackedVector2Array()
 	var span: float = game.paddle_span()
+	var sweep: float = game.paddle_sweep(span)
 	var pickup := -minf(0.83,game.paddle_limit()*0.75) if game.axle_mode() else -span*0.5
 	for i in PADDLE_STEPS+1:
-		var travel := i*span/PADDLE_STEPS
+		var travel := i*sweep/PADDLE_STEPS
 		arc.append(game.paddle_mark(pickup+travel,travel))
 	var best := PackedVector2Array()
 	# A sideways shift stays on the same blade and preserves its angle.
@@ -859,6 +860,16 @@ func paddle_path() -> PackedVector2Array:
 		if path.size()>best.size(): best = path
 		if best.size()==arc.size(): break
 	if best.size()<5: best.clear()
+	elif not game.axle_mode():
+		# Choose the unobstructed strip on the whole wheel first. Shorten
+		# just its free end as the motor approaches the cam stop.
+		var clear_span := sweep*(best.size()-1)/PADDLE_STEPS
+		var left: float = game.paddle_reach(span)
+		if left<clear_span:
+			var angle: float = game.paddle_angle(best[0])
+			var offset: Vector2 = best[0]-game.paddle_mark(angle)
+			for i in range(1,best.size()):
+				best[i] = game.paddle_mark(angle+left*i/(best.size()-1))+offset
 	return best
 
 func arc_guide(path: PackedVector2Array):
