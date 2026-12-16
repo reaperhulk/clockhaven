@@ -394,12 +394,16 @@ func socket_index() -> Vector3:
 # remaining angle cancel, so a regrip selects the same physical key.
 func dome_key() -> float:
 	var span: float
+	var left: float = state.dial_remaining(2)
 	if state.projects[1]==2:
 		var angle: float = state.jobs[5].angle if state.jobs.has(5) else state.hand_stop(2)/state.HAND_LIMIT
 		span = angle*(state.DIAL_STOP-state.HAND_LIMIT)
+		# Use the full roof stroke even at the intermediate stop.
+		# Unlocking the next stroke must preserve the physical key.
+		if state.order==2: left = angle*(state.DIAL_STOP-state.progress(5))
 	else:
 		span = state.jobs[5].angle*(state.DOME_STOP-state.DOME_START)
-	var mid: float = (state.shafts[1]+state.dial_remaining(2)-span/2)*state.DOME_RATIO
+	var mid: float = (state.shafts[1]+left-span/2)*state.DOME_RATIO
 	return roundf((yaw+mid)*Districts.DOME_KEYS/TAU)*TAU/Districts.DOME_KEYS
 
 # Keep one brass hour division facing the camera through the ring
@@ -1027,7 +1031,8 @@ func advance_rim(p: Vector2, delta: float):
 			play_sound(LATCH)
 		# A held Zodiac drag must never pick up the cage when it
 		# becomes available on the other spindle later in the lift.
-		if not ready and (priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
+		var seated: bool = turning_dial and region==2 and state.order==2 and state.projects[1]==2
+		if not ready and (seated or priming or pulling_sail or state.footing_stage(region) or (turning_dial and (indexed_drive() or viaduct() or region in [3,4]))):
 			moved = true
 			abort_drag()
 			save()
@@ -1977,8 +1982,11 @@ func roof_subject() -> int:
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
 	return id if id in [0,1,2] and state.levels[id]>0 else -1
 
-func copper_subject() -> bool:
-	return region in [1,2] and not (ledger or inspecting or north.browsing or tour_time>=0) and early_pinion()
+func district_roof_subject() -> bool:
+	if region not in [1,2] or ledger or inspecting or north.browsing or tour_time>=0: return false
+	if early_pinion(): return true
+	if region!=2 or state.order!=2 or state.projects[1]!=2: return false
+	return dial_ready() or (state.progress(5)>=state.FINIAL_STOP-1e-8 and state.progress(5)<state.DIAL_STOP-1e-8)
 
 func focus_roof():
 	if dragging or panning or winding or placing or connected_drag or seating>=0 or turning_rim or hauling: return
@@ -1987,7 +1995,7 @@ func focus_roof():
 		resume_view()
 		return
 	var id := roof_subject()
-	if id<0 and not copper_subject(): return
+	if id<0 and not district_roof_subject(): return
 	remember_view()
 	stop_flight()
 	roof_focused = true
@@ -1997,7 +2005,10 @@ func focus_roof():
 		var pin: Node3D = island.districts.roof_pins[region]
 		flight = create_tween()
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		visit_district(pin.global_position+Vector3.FORWARD*.74,4.2,1.02,.24)
+		if early_pinion():
+			visit_district(pin.global_position+Vector3.FORWARD*.74,4.2,1.02,.24)
+		else:
+			visit_district(pin.global_position+Vector3.FORWARD*1.3+Vector3.UP*.38,3.85,.69,.30)
 		flight.tween_callback(update_camera)
 		return
 	var target := socket_face(id)
@@ -2012,6 +2023,20 @@ func focus_roof():
 		visit_district(target+Vector3.UP*1.85,7.0,1.00,island.sites[id].rotation.y+island.JACK_AXIS-0.93)
 	else:
 		visit_district(target,4.4,1.05,island.sites[id].rotation.y)
+	flight.tween_callback(update_camera)
+
+# The growing armillary eventually leaves the roof close-up. Pull
+# back only after the key seats and preserve the player's return view.
+const ORRERY_VIEW := 6.2
+
+func follow_orrery():
+	if not roof_focused or region!=2 or zoom>=ORRERY_VIEW or state.projects[1]!=2: return
+	if not state.jobs.has(5) or state.progress(5)<state.DIAL_STOP-1e-8: return
+	if dragging or panning or turning_rim or connected_drag or (flight and flight.is_running()): return
+	var dock: Node3D = island.districts.docks[2]
+	flight = create_tween()
+	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	visit_district(dock.global_position+Vector3.UP*3.29,ORRERY_VIEW,.78,yaw)
 	flight.tween_callback(update_camera)
 
 func stop_flight():
@@ -2741,6 +2766,7 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
+	if roof_focused: follow_orrery()
 	streets.sync(state,island.districts)
 	# Leave the northern streets in place when backing out of the map.
 	if not north.browsing:

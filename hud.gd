@@ -743,7 +743,7 @@ func dial_guide():
 	var arc := PackedVector2Array()
 	for i in 33:
 		arc.append(game.dial_mark(travel*i/32.0))
-	if s.socket_drive(game.region) or game.region==4:
+	if s.socket_drive(game.region) or game.region==4 or (game.region==2 and s.projects[1]==2):
 		# Leave the enamel visible inside the marker, including through
 		# the handoff from Cloudspire's mast to the smaller rail inlay.
 		var path := PackedVector2Array()
@@ -1835,12 +1835,13 @@ func tool_name(s, region: int) -> String:
 	if s.footing_stage(region): return "Outer rim"
 	if s.sail_shaft_stage(region): return "Copper gear for shaft"
 	if s.pinion_stage(region): return "Copper gear"
+	if s.indexing_orrery(region): return "Ring lift"
 	if region==1: return "Blue crown" if s.projects[0]==1 else "Teal collar"
 	return "Lantern key" if s.projects[1]==1 else "Teal roof"
 
-func roof_button():
+func roof_button(stroke := PackedVector2Array()):
 	var back: bool = game.roof_focused
-	if not back and game.roof_subject()<0 and not game.copper_subject(): return
+	if not back and game.roof_subject()<0 and not game.district_roof_subject(): return
 	# Keep the same screen position if the forecast has to yield to
 	# a district pin. Try another slot only if the button itself overlaps.
 	var blockers := controls.duplicate()
@@ -1849,8 +1850,11 @@ func roof_button():
 	var slots := [248,107,300]
 	var title := "Focus roof  [F]"
 	if game.region:
-		title = "Focus copper  [F]"
+		title = "Focus copper  [F]" if game.early_pinion() else "Focus rings  [F]"
 		slots = [torque_panel().end.y+10,640]
+		if game.region==2 and game.dial_ready():
+			for point in stroke:
+				blockers.append(Rect2(point-Vector2(18,18),Vector2(36,36)))
 		if game.early_pinion() and game.pinion_clear():
 			var r: float = game.pinion_radius()*1.2
 			blockers.append(Rect2(game.pinion_center()-Vector2.ONE*r,Vector2.ONE*r*2))
@@ -2192,7 +2196,7 @@ func world():
 			fittings(s,times,stroke)
 	if game.region and not connecting and not s.complete(game.region) and not (game.flight and game.flight.is_running()):
 		stages(s,game.region)
-		if game.region in [1,2]: roof_button()
+		if game.region in [1,2]: roof_button(stroke)
 	if timer > 0 and not game.connected_drag and not (game.region and s.changing_load(game.region+3)):
 		var area := notice_area()
 		if area.has_area():
@@ -2620,6 +2624,10 @@ func world():
 			var action := "Turn the teal roof"
 			var mark := "blue mark"
 			help = "Turn the teal roof clockwise to raise the clock"
+			if game.region==2 and s.projects[1]==2:
+				drive = "Ring"
+				help = "Turn the teal roof clockwise to lift the rings to 50%"
+				if s.indexing_orrery(2): help = "Turn the teal roof clockwise to lift the rings to 43%"
 			if s.socket_drive(game.region):
 				drive = "Terrace" if game.region==1 else "Lantern"
 				action = "Turn the center gear"

@@ -331,6 +331,18 @@ func cradle_stage(region: int) -> bool:
 func spire_stage(region: int) -> bool:
 	return region==5 and order==5 and projects[4]==3 and progress(8)>=ZODIAC_SEAT-1e-8
 
+# With the copper input seated the roof can lift the rings to an
+# intermediate stop. At full roof funding the pawl clears even if
+# the player skipped copper. Shaft travel is the only saved state.
+const ORRERY_INDEX := 0.43
+const ORRERY_INDEX_PRICE := 2550
+const ORRERY_ROOF_PRICE := 3150
+
+func indexing_orrery(region: int) -> bool:
+	if region!=2 or order!=2 or projects[1]!=2 or brass>=ORRERY_ROOF_PRICE: return false
+	var work := progress(5)
+	return work>=FINIAL_STOP-1e-8 and work<ORRERY_INDEX-1e-8
+
 # Tooling unlocks at a savings threshold without spending brass.
 func tooling_price(region: int) -> int:
 	if region!=order: return 0
@@ -347,7 +359,9 @@ func tooling_price(region: int) -> int:
 	if region==3 and projects[2]==3:
 		return CARRIER_PRICE if journals_seated() else JOURNAL_PRICE
 	if region==2 and projects[1]==1: return KEY_PRICE
-	return roundi(PROJECT_COSTS[1][2]*0.78/50)*50 if region==2 and projects[1]==2 else 0
+	if region==2 and projects[1]==2:
+		return ORRERY_INDEX_PRICE if indexing_orrery(region) else ORRERY_ROOF_PRICE
+	return 0
 
 # Both roof trains expose the 12-tooth input after the foundation seats.
 # The smaller stroke uses the same saved drum travel as the 36-tooth rim.
@@ -414,6 +428,7 @@ func tooling_stop(region: int) -> float:
 	if region==3 and projects[2]<2: return TIDE_SEAT
 	if region==3: return CARRIER_STOP if projects[2]==3 else LIFTS[2][2][2]
 	if region==1: return PIER_SEAT if projects[0]==1 else LIFTS[0][2][2]
+	if indexing_orrery(region): return ORRERY_INDEX
 	return FINIAL_STOP if projects[1]==1 else DIAL_STOP
 
 static func dome_rise(work: float) -> float:
