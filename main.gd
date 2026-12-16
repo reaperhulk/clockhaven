@@ -298,6 +298,7 @@ var roof_budget := 0.0
 var roof_idle := 0.0
 var roof_pushed := false
 var roof_pointer := Vector2.ZERO
+var roof_resolution := 0.0
 # Display the accepted forward stroke separately from actual lead.
 var roof_motion := 0.0
 var roof_interval := 0.0
@@ -1356,6 +1357,17 @@ func roof_at(p: Vector2) -> int:
 			best = gap
 	return nearest
 
+# A mouse can deliver whole pixels or half pixels on a scaled viewport.
+# Higher precision samples need no rounding allowance.
+func pointer_grid(p: Vector2) -> float:
+	if p==p.round(): return 1.
+	var transform := get_viewport().get_final_transform()
+	var pixel := transform*p
+	if pixel.distance_squared_to(pixel.round())<.000001:
+		return 1./transform.x.length()
+	if p*2==(p*2).round(): return .5
+	return 0.
+
 func grip_roof(id: int, p: Vector2):
 	seating = id
 	pushing_roof = true
@@ -1370,6 +1382,7 @@ func grip_roof(id: int, p: Vector2):
 	roof_previous_work = roof_target
 	roof_wheel_rpm = state.lift_rpm(id)
 	roof_pointer = p
+	roof_resolution = pointer_grid(p)
 	wheel_sample = socket_vector(p,id)
 	dragging = false
 
@@ -1397,15 +1410,16 @@ func sample_roof_input(delta: float):
 			roof_interval = 0
 		roof_help_time = maxf(0,roof_help_time-delta)
 		if roof_pushed:
-			roof_target = job.angle-job.left
+			# Do not forgive a slow hand at each rounded mouse step.
+			# Otherwise pixel jumps repeatedly overtake a faster arbor.
+			if not roof_resolution: roof_target = job.angle-job.left
 			roof_pushed = false
 			roof_idle = 0.0
 		roof_idle += delta
 		# A resting hand need only overtake the most recent shaft motion.
 		# Preserve the lead requirement across gaps in pointer delivery.
-		if roof_idle>ROOF_SAMPLE_WINDOW:
-			var rate := state.speed*state.ratio(state.drive)*state.local_ratio(seating)
-			roof_target = maxf(roof_target,job.angle-job.left-rate*maxf(0,ROOF_SAMPLE_WINDOW-delta))
+		var rate := state.speed*state.ratio(state.drive)*state.local_ratio(seating)
+		roof_target = maxf(roof_target,job.angle-job.left-rate*maxf(0,ROOF_SAMPLE_WINDOW-delta))
 	# Regrips share a single allowance. A held wheel can accumulate up
 	# to one slow display frame of travel for coalesced pointer input.
 	var window := ROOF_SAMPLE_WINDOW if pushing_roof else 0.04
@@ -1422,6 +1436,7 @@ func seat_motion(p: Vector2):
 		if p.is_equal_approx(roof_pointer): return
 		if roof_idle>ROOF_SAMPLE_WINDOW: prior = socket_vector(roof_pointer,seating)
 		roof_pointer = p
+		roof_resolution = minf(roof_resolution,pointer_grid(p))
 	if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,prior,v).length()<95/zoom: return
 	var travel := prior.angle_to(v)
 	if pushing_nut or (turning_band and state.has_follower(seating)) or (pushing_roof and state.can_push_carriage(seating)): travel = -travel
@@ -1465,6 +1480,17 @@ func seat_motion(p: Vector2):
 		roof_budget -= step
 		roof_motion += step
 		roof_target += step
+		if roof_resolution and roof_help_time<=0:
+			# Require a lead larger than the combined rounding of both
+			# ends of the stroke, measured at the same arbor as the cap.
+			var error := 1.5*roof_resolution/maxf(1,v.length()*view_sine)
+			if pushing_nut: error /= state.follower_ratio(2)
+			var job: Dictionary = state.jobs[seating]
+			var work: float = job.angle-job.left
+			if roof_target-work<=error: return
+			# Deferred motion still shares the current input budget.
+			roof_target = minf(roof_target,work+step+roof_budget)
+			roof_budget = maxf(0,roof_budget-maxf(0,roof_target-work-step))
 		var advance: float = state.push_roof(seating,roof_target,pushing_nut)
 		if advance>0:
 			roof_help_time = 0.12

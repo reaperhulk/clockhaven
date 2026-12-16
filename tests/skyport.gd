@@ -427,5 +427,55 @@ func run():
 			game.island.drive_jack(s)
 			check_lift(level-1+j/100.0)
 	for level in [1,2,3,4]: await lift_nut(level)
+	await city_strokes()
 	print("PASS: four Skyport lifts, 16:24 engagement, continuous mast height and hold")
 	quit()
+
+# Sparse pixel steps must not act like separate strokes. Drive the real
+# projected handle from the city view with a slow hand and a faster one.
+func city_strokes():
+	var trials := 0
+	var peak := 0.
+	for level in range(1,5):
+		setup_jack(level)
+		var s = game.state
+		s.brass = s.cost(2)
+		assert(s.buy(2))
+		game.island.populate(s,2)
+		game._process(1.)
+		assert(s.push_roof(2,100)>0)
+		game._process(.05)
+		var initial = s.simulation_copy()
+		var start: float = game.sky_grip().y+game.NUT_ARC
+		await photo("city-jack-"+str(level))
+		for speed in [.5,1.5]:
+			for hz in [30,60,120,240]:
+				for grid in [1.,.5]:
+					s = initial.simulation_copy()
+					game.state = s
+					game._process(0.)
+					var shaft: float = s.output_angle
+					var hand: float = s.workshop_hand(2)
+					var p: Vector2 = game.nut_point(start).snappedf(grid)
+					assert(game.hud.target(p)=="roof")
+					button(p,true)
+					assert(game.pushing_nut)
+					for tick in hz:
+						game._process(1./hz)
+						p = game.nut_point(start-speed*(tick+1)/hz).snappedf(grid)
+						move(p)
+						if speed==.5:
+							assert(s.workshop_hand(2)==hand and game.roof_help_time==0)
+						if tick==int(.75*hz)-1:
+							var hint: String = game.hud.jack_hint(s,s.lift_rpm(2))
+							assert(("Turn counterclockwise" if speed==.5 else "Helping to 75%") in hint)
+						if level==1 and hz==120 and grid==1 and tick==89:
+							await photo("city-coast" if speed==.5 else "city-help")
+					var expected := maxf(0.,speed/s.follower_ratio(2)-(s.output_angle-shaft))
+					var gain: float = s.workshop_hand(2)-hand
+					peak = maxf(peak,absf(gain-expected))
+					if speed>1: assert(game.roof_help_time>0 and gain>1.)
+					button(p,false)
+					trials += 1
+	print("City jack | ",trials," drags | peak error ",peak," rad")
+	assert(trials==64 and peak<.05)

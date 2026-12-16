@@ -1774,6 +1774,16 @@ func lift_times(s, region: int) -> Vector2:
 	last_reserve = s.reserve
 	return quote
 
+# Compare speeds at the held wheel. The on-screen nut speed includes
+# the hand's lead, so use the motor alone for the speed to beat.
+func jack_hint(s, rpm: float) -> String:
+	var ratio: float = s.follower_ratio(2) if game.pushing_nut else 1.
+	var hand: float = game.roof_rate*ratio*60/TAU
+	var action := "Turn counterclockwise" if game.pushing_nut else "Turn clockwise"
+	if game.roof_help_time>0:
+		action = "Helping to 75%" if game.pushing_nut else "Switch to gold at 50%"
+	return "Hand %.1f rpm  •  Motor %.1f rpm  •  %s" % [hand,rpm*ratio,action]
+
 # Only suggest a new grip if a hand can overrun the shaft and has
 # time to reach it. Keep an existing grip visible through the stop.
 func offer_roof(s, id: int) -> bool:
@@ -2409,8 +2419,7 @@ func world():
 			elif game.pushing_nut:
 				var wheel: float = game.roof_wheel_rpm
 				goal = "%s   •   Nut %.1f rpm   •   Copper %.1f rpm" % [job_status(id),wheel*s.follower_ratio(2),wheel]
-				help = "Turn counterclockwise faster than the gold nut"
-				if helping: help = "%.1f%% by hand   •   Motor takes over at 75%%" % (100*hand)
+				help = jack_hint(s,rpm)
 		elif guide and s.can_push_carriage(id):
 			var center: Vector2 = game.carriage_center(id)
 			var radius: float = game.carriage_radius(id)
@@ -2436,9 +2445,9 @@ func world():
 				if id==2:
 					var nut_rpm: float = absf(s.trains[0][0].steps[s.Train.JACK])*game.roof_wheel_rpm
 					goal = "%s   •   Copper %.1f rpm   •   Nut %.1f rpm" % [job_status(id),game.roof_wheel_rpm,nut_rpm]
-				if game.roof_help_time>0:
+					help = jack_hint(s,rpm)
+				elif game.roof_help_time>0:
 					help = "Helping   •   %.1f%% by hand   •   Motor takes over at 50%%" % (100*hand)
-					if id==2: help = "%.1f%% by hand   •   Switch to gold at 50%%" % (100*hand)
 				else:
 					help = "Turn clockwise faster than the shaft to help"
 		if game.pushing_roof and guide and rpm>=game.ROOF_HAND_SPEED*60/TAU:
