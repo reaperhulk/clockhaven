@@ -794,9 +794,23 @@ func sail_guide(arc: PackedVector2Array):
 		var wing := tangent.orthogonal()*5
 		draw_colored_polygon(PackedVector2Array([tip+tangent*7,tip-tangent*5+wing,tip-tangent*5-wing]),MINT)
 
+# Keep the target on the selected strip of the paddle. The blade grows
+# as it turns, so project each remaining point at its future radius.
+func held_paddle_path() -> PackedVector2Array:
+	var s = game.state
+	var angle: float = game.blade_start+game.blade_travel
+	var reach: float = minf(1.35,maxf(0.83,game.blade_start+0.55))
+	var span := minf(s.paddle_remaining()*s.PADDLE_RATIO,maxf(0,reach-angle))
+	var arc := PackedVector2Array()
+	for i in 17:
+		var travel := i*span/16
+		arc.append(game.paddle_mark(angle+travel,travel)+game.blade_offset)
+	return arc
+
 # The bridge gears can project across the paddle wheel. Keep the longest
 # continuous pull clear of their hit areas, including the pickup disc.
 func paddle_path() -> PackedVector2Array:
+	if game.pulling_paddle: return held_paddle_path()
 	var line = game.island.districts.lines[3]
 	var hub: Vector2 = game.screen_point(line.origin)
 	var crank: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -813,6 +827,7 @@ func paddle_path() -> PackedVector2Array:
 	var arc := PackedVector2Array()
 	var pickup := -minf(0.83,game.paddle_limit()*0.75)
 	var span := 0.83-pickup
+	if game.axle_mode(): span = minf(span,game.state.paddle_remaining()*game.state.PADDLE_RATIO)
 	if game.state.order==3:
 		# Show a little overrun so a rounded pointer can seat the pawl.
 		span = clampf(game.state.paddle_remaining()*game.state.PADDLE_RATIO+0.03,0.55,span)
@@ -838,7 +853,7 @@ func paddle_path() -> PackedVector2Array:
 				path = PackedVector2Array()
 		if path.size()>best.size(): best = path
 		if best.size()==arc.size(): break
-	if best.size()<5 or best[0].distance_to(best[-1])<28: best.clear()
+	if best.size()<5 or (not game.axle_mode() and best[0].distance_to(best[-1])<28): best.clear()
 	return best
 
 func arc_guide(path: PackedVector2Array):
@@ -1206,7 +1221,14 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var teach := first_pair(s)
 	draw_polyline(hub,MINT if teach else GOLD,3 if teach else 2,true)
 	if game.sail_ready() and not game.connected_drag: sail_guide(stroke)
-	if game.paddle_ready() and not game.connected_drag and not game.pulling_paddle and not stroke.is_empty(): arc_guide(stroke)
+	if game.paddle_ready() and not game.connected_drag and not stroke.is_empty():
+		if game.pulling_paddle or stroke[0].distance_to(stroke[-1])<28:
+			if stroke[0].distance_to(stroke[-1])>3:
+				draw_polyline(stroke,INK,6,true)
+				draw_polyline(stroke,MINT,2,true)
+			ring(stroke[-1],11,GOLD)
+			ring(stroke[0],6,MINT)
+		else: arc_guide(stroke)
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
@@ -2503,7 +2525,7 @@ func world():
 			help = "Pull the teal paddles along the arrow to help"
 			if game.pulling_paddle:
 				goal = job_status(6)+"   •   Paddle drive"
-				help = "Release and pull again to reach 50%"
+				help = "Pull to the gold ring   •   Help up to 50%"
 			if s.order==3:
 				help = "Pull the paddles to seat the journals at 35%"
 				if s.journals_seated():
@@ -2512,6 +2534,7 @@ func world():
 				help = "Pull the paddles   •   Refit gears to resume"
 			if game.axle_mode():
 				help = "Pull the teal paddles to spread the wheel to 92%"
+				if game.pulling_paddle: help = "Pull to the gold ring   •   Motor takes over at 92%"
 				if not s.couplings[k] and not s.jobs[6].has("return_slot"):
 					help = "Pull to 92%   •   Refit gears to finish the wheel"
 			if s.sliding_pinions():
@@ -2520,6 +2543,8 @@ func world():
 					help = "Keep pulling to mesh at 85%" if s.progress(6)<s.PINION_CONTACT else "Gears meshed   •   Pull to 90%"
 			if game.pulling_paddle and game.paddle_slip*game.PADDLE_RADIUS*800/game.zoom>14:
 				help = "Clutch slipped   •   Release and pull the paddles more slowly"
+			elif game.pulling_paddle and not stroke.is_empty() and stroke[0].distance_to(stroke[-1])<2 and s.paddle_remaining()*s.PADDLE_RATIO>0.08:
+				help = "Release and pull again to keep turning the wheel"
 			elif not game.pulling_paddle and stroke.is_empty() and not (game.flight and game.flight.is_running()):
 				help = "Orbit or zoom in to uncover the paddles"
 		if game.region in [1,2] and s.projects[k]==2 and s.jobs.has(k+4) and s.progress(k+4)<s.HAND_LIMIT:

@@ -610,6 +610,9 @@ const PADDLE_CENTER := Vector3(0,1.99,0)
 const PADDLE_RADIUS := Outer.BLADE_RADIUS
 var blade_start := 0.0
 var blade_work := 0.0
+var blade_travel := 0.0
+var blade_offset := Vector2.ZERO
+var blade_tangent := Vector2.ZERO
 
 var pulling_sail := false
 
@@ -667,8 +670,7 @@ func paddle_angle(p: Vector2) -> float:
 # Project onto the tangent to remove any offset along the blade. Solve
 # against the pickup pose so a stationary pointer never pumps the wheel.
 func blade_angle(p: Vector2) -> float:
-	var tangent := (paddle_mark(PI/2)-paddle_mark(-PI/2)).normalized()
-	var motion := (p-start).dot(tangent)*zoom/800
+	var motion := (p-start).dot(blade_tangent)*zoom/800
 	if motion<=0: return blade_start
 	var distance := blade_radius(blade_work)*sin(blade_start)+motion
 	var span: float = state.jobs[6].angle*state.PADDLE_RATIO
@@ -851,10 +853,15 @@ func drag_rim(p: Vector2):
 		var requested := minf(angle-rim_angle,left)
 		paddle_slip += maxf(0,requested-rim_budget)
 		var step := minf(requested,rim_budget)
-		# Projecting the exact stop can leave a subpixel remainder.
+		# A rounded sample can land just short of the end of the cam.
+		# Seat only inside the frame allowance and on a forward pull.
 		if step>0 and left-step<0.00001: step = left
+		elif axle_mode() and step>0 and left<=rim_budget and left>step:
+			var tip := paddle_mark(blade_start+blade_travel+left,left)+blade_offset
+			if p==tip.round() or p*2==(tip*2).round(): step = left
 		rim_angle = angle
 		var travel: float = state.pull_paddle(step)
+		blade_travel += travel
 		if travel>0:
 			rim_budget = maxf(0,rim_budget-travel)
 			rim_spent = true
@@ -3166,10 +3173,13 @@ func _input(event):
 							turning_rim = region
 							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
-							if paddle and axle_mode():
+							if paddle:
 								blade_start = rim_angle
 								blade_work = state.progress(6)
-								state.grip_rim(3)
+								blade_offset = start-paddle_mark(rim_angle)
+								blade_tangent = (paddle_mark(PI/2)-paddle_mark(-PI/2)).normalized()
+								blade_travel = 0
+								if axle_mode(): state.grip_rim(3)
 							rim_valid = true
 							dragging = false
 							return

@@ -80,6 +80,9 @@ func run():
 		var actual: Vector2 = game.screen_point(rotor.to_global(grip*actual_radius))
 		peak = maxf(peak,p.distance_to(actual))
 		assert(peak<0.02)
+		var held: PackedVector2Array = game.hud.paddle_path()
+		assert(held[0].distance_to(actual)<0.02)
+		assert(held[-1].distance_to(path[-1])<0.02)
 		await capture(p,true)
 		if i==12:
 			var before: float = s.shafts[2]
@@ -94,6 +97,7 @@ func run():
 		await capture(p+Vector2(i,-i),false)
 	assert(s.progress(6)>0.92)
 	if not movie:
+		for scale in [1,2]: rounded_strokes(s,scale)
 		for suns in [0,8,64]:
 			for hz in [30,60,144]: check_regrip(s,suns,hz)
 	print("PASS: unfolding paddles | peak error ",peak," px | ",frame," frames")
@@ -141,3 +145,55 @@ func check_regrip(s, suns: int, hz: int):
 		if not game.pulling_paddle: break
 	assert(not game.pulling_paddle and not s.couplings[2])
 	assert(is_equal_approx(s.progress(6),0.92))
+
+func rounded_strokes(s, scale: int):
+	var camera := Vector3(game.zoom,game.yaw,game.pitch)
+	var count := 0
+	var peak := 0.0
+	var job = s.jobs[6]
+	s.couplings[2] = 0
+	for lens in [6.6,10.4,16.0,24.0]:
+		game.zoom = lens
+		for heading in [0.0,0.58,1.1]:
+			game.yaw = heading
+			game.pitch = 0.81
+			game.update_camera()
+			for hz in [30,60,120]:
+				job.left = job.angle*0.2
+				game._process(0)
+				var dt: float = 1.0/hz
+				game.refill_rim(dt)
+				var from: Vector2 = game.paddle_mark(-0.83)
+				var p := (from*scale).round()/scale
+				button(p,true)
+				assert(game.pulling_paddle)
+				var initial: float = s.shafts[2]
+				var end: Vector2 = game.hud.paddle_path()[-1]
+				for i in range(1,hz+1):
+					var delta: float = 1.5*i/hz
+					var pose: Vector2 = game.paddle_mark(-0.83+delta,delta-(s.shafts[2]-initial)*0.5)
+					if p!=(pose*scale).round()/scale:
+						p = (pose*scale).round()/scale
+						move(p)
+					game.refill_rim(dt)
+					var delivered: float = (s.shafts[2]-initial)*0.5
+					peak = maxf(peak,game.paddle_mark(-0.83+delivered).distance_to(pose))
+					var path: PackedVector2Array = game.hud.paddle_path()
+					assert(path[-1].distance_to(end)<0.002)
+					assert(path[0].distance_to(game.paddle_mark(game.blade_start+delivered)+game.blade_offset)<0.002)
+				# Finish slowly on the nearest physical pixel to the gold ring.
+				var last := p
+				for j in range(1,9):
+					game.refill_rim(dt)
+					move((last.lerp(end,j/8.0)*scale).round()/scale)
+					if not game.pulling_paddle: break
+				assert(not game.pulling_paddle and is_equal_approx(s.progress(6),s.BLADE_STOP),str([scale,lens,heading,hz]))
+				assert(not s.couplings[2])
+				count += 1
+				button((end*scale).round()/scale,false)
+	game.zoom = camera.x
+	game.yaw = camera.y
+	game.pitch = camera.z
+	game.update_camera()
+	print("Paddle guide | ",count," finishes at ",scale,"x, peak tracking error ",peak," px")
+	assert(count==36 and peak<2)
