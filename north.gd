@@ -63,6 +63,12 @@ static func objective(s) -> String:
 	if s.north.count(3)==1: return "Dawn Gate lit   •   Forge or Mint"
 	return "Northreach   •   %d of 9 beacons toward the Crown"%s.north.count(3)
 
+# The base wheel is keyed to the shaft even before the lens clutch
+# closes. Counterweighted beacon views expose its front teeth.
+static func can_push_hub(s) -> bool:
+	var i: int = s.north_site
+	return i>=4 and i%2==0 and s.couplings[4]!=0 and s.north[i]==2 and (balanced(s,i) or s.north_delivery>=0)
+
 static func can_push(s) -> bool:
 	var i: int = s.north_site
 	if i<0 or not s.couplings[4]: return false

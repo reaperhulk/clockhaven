@@ -2037,9 +2037,9 @@ const HAND_HUB_SPEED := 2.5
 var hand_arc := 0.0
 var hand_work := 0.0
 
-func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn := 0.0) -> float:
+func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn := 0.0, at_hub := false) -> float:
 	hand_work = 0.0
-	if hand_turn>0 and is_finite(hand_turn) and seconds>0 and North.can_push(self):
+	if hand_turn>0 and is_finite(hand_turn) and seconds>0 and (North.can_push_hub(self) if at_hub else North.can_push(self)):
 		# The beacon rim has twice the idler radius and drives the hub
 		# directly. Equal hand force and linear speed give the same
 		# 6 N·m torque ceiling and 2.5 rad/s hub travel budget.
@@ -2115,7 +2115,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			# stroke, even if the balance still covers another purchase.
 			price = INF
 		var resistance := stall_torque()/FREE_SPEED + drag()*r*r
-		var push := hand_arc>1e-8 and North.can_push(self)
+		# Only advance() can supply hand travel, after validating the
+		# specific grip. A completed lift must shed any unused stroke.
+		var push := hand_arc>1e-8 and north_site>=0
 		var extra := 2*HAND_TORQUE*gearing(couplings[4]) if push else 0.0
 		var steady := (motor_torque()+(extra-gravity())*r)/resistance
 		# A pawl holds the load once the flywheel has spent its energy.

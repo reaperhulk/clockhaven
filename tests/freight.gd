@@ -316,8 +316,7 @@ func check_reservation(original, source: int):
 		assert(absf(live.brass-offline.brass)<.001 and absf(live.shafts[4]-offline.shafts[4])<.001)
 	settle()
 	await capture("waiting%d"%source)
-	if dest%2: await help_delivery(s,source)
-	else: assert(not map.assist.available(game))
+	await help_delivery(s,source)
 	map.action(game,"cancel")
 	assert(s.north_site<0 and s.north_delivery<0 and s.freight.has(source))
 	# Releasing just after docking must still use the shipped part.
@@ -337,7 +336,7 @@ func check_reservation(original, source: int):
 	map.frame(game,true,true)
 	settle()
 
-# Use the real pinion and keep the same grip through the payment event.
+# Drive the exposed wheel through delivery and the governor shift.
 func help_delivery(saved, source: int):
 	var s = saved.simulation_copy()
 	game.state = s
@@ -346,12 +345,17 @@ func help_delivery(saved, source: int):
 	s.couplings[4] = 1
 	var motor = s.simulation_copy()
 	var assist = map.assist
-	assert(assist.available(game) and not assist.table_ready(game))
-	var center: Vector2 = assist.pin_center(game,2)
-	var scale: Vector2 = Vector2(1,game.view_sine)*assist.pin_radius(game)*.8
-	var p := center+Vector2.RIGHT*scale
+	var hub := dest%2==0
+	assert(not assist.table_ready(game) and assist.hub_ready(game)==hub)
+	var center: Vector2 = assist.hub_center(game) if hub else assist.pin_center(game,2)
+	var radius: float = assist.HUB_RADIUS*800/game.zoom if hub else assist.pin_radius(game)*.8
+	var scale := Vector2(1,game.view_sine)*radius
+	var start := 0.
+	if hub: start = .78 if N.direction_at(dest)<0 else PI-.78
+	var grip := center+Vector2.from_angle(start)*scale
+	var p := grip
 	click(p,true,false)
-	assert(assist.held and assist.axle==2)
+	assert(assist.held and (assist.at_hub if hub else assist.axle==2))
 	var motion := InputEventMouseMotion.new()
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 	var total := 0.
@@ -359,11 +363,17 @@ func help_delivery(saved, source: int):
 	var initial: float = s.shafts[4]
 	var motor_eta: float = motor.north_timing().payment
 	for tick in 900:
-		p = center+Vector2.from_angle(assist.sense(game)*(tick+1)*.07)*scale
+		# The tower hides the back of the lower wheel. Release and
+		# take a fresh grip after each sweep across the front.
+		if hub and tick and tick%44==0:
+			click(p,false,false)
+			click(grip,true,false)
+		var stroke := (tick%44+1)*.035 if hub else (tick+1)*.07
+		p = center+Vector2.from_angle(start+assist.sense(game)*stroke)*scale
 		motion.position = p
 		game._input(motion)
 		game._process(1./60)
-		assert(assist.held and assist.axle==2)
+		assert(assist.held and (assist.at_hub if hub else assist.axle==2))
 		assert(s.hand_work>=0 and s.hand_work<=s.HAND_TORQUE*.07+.00001)
 		total += s.hand_work
 		if tick==60:

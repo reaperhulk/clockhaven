@@ -37,6 +37,7 @@ func inspect_lens(i: int, weight := false):
 	var rim: MeshInstance3D = map.sites[i].rim
 	var name: String = N.NAMES[i]+("-weighted" if weight else "")
 	clearance(rim,3+i%4)
+	if weight: await check_hub(i)
 	assert(rim.is_visible_in_tree() and map.restoration.originals.has(rim))
 	assert(not map.assist.available(game))
 	var pickup := .25 if i<3 else .50
@@ -227,3 +228,59 @@ func record_dawn():
 			assert(s.hand_work==0.)
 			await sample(p)
 	print("PASS: Dawn rim ",frame," frames")
+
+func check_hub(i: int):
+	var assist = map.assist
+	var saved = game.state
+	var s = saved.simulation_copy()
+	game.state = s
+	var hub: Node3D = map.sites[i].hub
+	assert(assist.hub_ready(game) and not N.can_push(s))
+	var path: PackedVector2Array = assist.turn_path(game,assist.hub_center(game),assist.HUB_RADIUS*800/game.zoom,N.direction_at(i)<0,true,assist.HUB_START)
+	var blocked := 0
+	for p in path:
+		assert(assist.hub_hit(game,p))
+		var ray: Vector3 = game.camera.project_ray_normal(p)
+		var origin: Vector3 = game.camera.project_ray_origin(p)
+		var end := origin+ray*((hub.global_position.y+.16-origin.y)/ray.y)
+		if not Rect2(20,102,1240,586).has_point(p) or preload("res://tests/inspection.gd").obscured(map,end+game.camera.basis.z*24,end):
+			blocked += 1
+	print("Grip ",i," | blocked ",blocked," | ",path[0]," to ",path[-1])
+	assert(blocked==0)
+	await capture("base%d"%i)
+	var disconnected = s.simulation_copy()
+	disconnected.couplings[4] = 0
+	disconnected.advance(.1,0,false,.1,true)
+	assert(disconnected.hand_work==0 and disconnected.shafts[4]==s.shafts[4])
+	click(path[0],true,false)
+	move_to(assist.hub_center(game)-Vector2.DOWN*60)
+	assert(not assist.held and not assist.at_hub)
+	click(path[0],false,false)
+	click(path[0],true,false)
+	assert(assist.at_hub and assist.held)
+	var motor = s.simulation_copy()
+	for j in range(1,path.size()):
+		var phase := hub.rotation.y
+		var before: float = s.shafts[4]
+		move_to(path[j])
+		game._process(1./60)
+		motor.advance(1./60)
+		assert(s.hand_work>0 and s.hand_work<=6*s.HAND_HUB_SPEED/60+.00001)
+		assert(absf(angle_difference(phase,hub.rotation.y)-N.direction_at(i)*(s.shafts[4]-before))<.00001)
+	assert(s.shafts[4]>motor.shafts[4])
+	await capture("base%d-held"%i)
+	click(path[-1],false,false)
+	assert(not assist.at_hub and not assist.held)
+	# The load can change halfway through a sweep. The lower wheel
+	# stays on its own shaft, regardless of the upper clutch.
+	s.north_left = N.change_at(s,i)+.1
+	game._process(0)
+	click(path[0],true,false)
+	for j in range(1,path.size()):
+		move_to(path[j])
+		game._process(1./60)
+		assert(assist.at_hub and assist.held and s.hand_work>0)
+	assert(N.engaged(s,i))
+	click(path[-1],false,false)
+	game.state = saved
+	map.sync(saved)

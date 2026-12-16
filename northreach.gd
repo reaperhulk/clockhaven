@@ -1807,6 +1807,8 @@ func overlay(h):
 						arrow(h,stop,stop-Vector2.RIGHT*maxf(39,2.5*800/game.zoom),h.GOLD if paid else h.FAINT)
 		if assist.available(game): assist.guide(h)
 		elif assist.approaching(game): assist.rising_guide(h)
+		if not assist.held and assist.hub_ready(game) and (not assist.available(game) or assist.hub_hit(game,pointer)):
+			assist.hub_guide(h)
 		if not detail and workshop_map(s):
 			var tag := bench_tag(bench_center(game),s.starting())
 			h.panel(tag.position.x,tag.position.y,tag.size.x,tag.size.y,h.INK,h.MINT,15)
@@ -1914,19 +1916,22 @@ func overlay(h):
 				gear_hint = running_tip(h,i)
 				help = "Starts automatically"
 				if is_finite(timing.payment): help += " in "+h.duration_text(timing.payment)
-				if assist.available(game):
+				if assist.hub_ready(game) and not assist.held:
+					help += "   •   Turn the base gear "+assist.direction(game)
+				elif assist.available(game):
 					if not assist.held:
 						help += "   •   "+assist.instruction(game)
 					elif assist.slack>.08:
 						help = assist.instruction(game)+" to catch the pawl again"
 					else:
 						# A 16T approach wheel turns twice per cable sheave turn.
-						help = "Pinion %.1f rpm   •   "%(2*rpm)
+						help = "Hub %.1f rpm   •   "%rpm if assist.at_hub else "Pinion %.1f rpm   •   "%(2*rpm)
 						if s.north_delivery>=0 and not s.delivered(s.north_delivery):
 							var arc: float = s.freight[s.north_delivery].arrival-s.shafts[4]
-							help += "%.2f pinion turns to dock"%maxf(.01,arc/PI)
+							if assist.at_hub: help += "%.2f turns to dock"%maxf(.01,arc/TAU)
+							else: help += "%.2f pinion turns to dock"%maxf(.01,arc/PI)
 						else:
-							help += h.amount(s.rate())+" brass/s toward the tower"
+							help += h.amount(s.rate())+" brass/s toward the lift"
 				else: help += "   •   Space winds the spring"
 				if gear_hint:
 					recommend_main = timing.fast!=s.drive
@@ -1988,6 +1993,13 @@ func overlay(h):
 						var teeth: int = sites[i].works.teeth
 						goal = "%s   •   Tower %d%%   •   %dT wheel %.1f rpm   •   %.0f N·m load"%[N.NAMES[i],int(fraction*100),teeth,rpm*32/teeth,N.force(s,i)]
 						help = assist.instruction(game)+"   •   Drives the 32T hub"
+				if assist.hub_ready(game) and not assist.held and not N.engaged(s,i):
+					var shift := N.required_shift(s,N.pickup_load(s,i))
+					var next := "Upper rim engages at 50%"
+					if shift!=N.Shift.NONE: next = N.ACTIONS[shift]+" before 50%"
+					if s.governor and slot==2 and N.governor_slot(s,N.pickup_load(s,i))==1:
+						next = "Governor shifts at 50%"
+					help = "Turn the base gear "+assist.direction(game)+"   •   "+next
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
 			elif tower_pin(game,i) and not N.can_balance(s,i):
@@ -2210,7 +2222,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (pin_hover or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or chart.can_start(game,h.mouse) or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

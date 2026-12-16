@@ -3,6 +3,22 @@ extends RefCounted
 ## disengages the hand and must be retraced before the next push.
 const N = preload("res://north.gd")
 var held := false
+var at_hub := false
+const HUB_RADIUS := 1.48
+const HUB_START := .72
+
+func hub_ready(game) -> bool:
+	return in_view(game) and N.can_push_hub(game.state) and not game.controls_open
+
+func hub_center(game) -> Vector2:
+	var hub: Node3D = game.north.sites[game.north.selected].hub
+	return game.screen_point(hub.global_position+Vector3.UP*.075)
+
+func hub_hit(game,p: Vector2) -> bool:
+	if not hub_ready(game): return false
+	var v: Vector2 = (p-hub_center(game))/Vector2(1,game.view_sine)*game.zoom/800.
+	return v.length()>=1.29 and v.length()<=1.74 and v.angle()>=HUB_START-.09 and v.angle()<=PI-HUB_START+.09
+
 var previous := Vector2.ZERO
 var waiting := false
 var grip_point := Vector2.ZERO
@@ -18,6 +34,7 @@ var tracking := false
 var shaft := 0.0
 
 func available(game) -> bool:
+	if at_hub: return hub_ready(game)
 	return in_view(game) and N.can_push(game.state) and not game.controls_open
 
 # The hand may follow the rising rim before it seats. The shaft still
@@ -82,12 +99,14 @@ func brass(game) -> bool:
 	return not lens(game) and pin(game)%2==1
 
 func center(game) -> Vector2:
+	if at_hub: return hub_center(game)
 	if lens(game):
 		var rim: Node3D = game.north.sites[game.north.selected].rim
 		return game.screen_point(rim.global_position+Vector3.UP*.086)
 	return pin_center(game,pin(game))
 
 func radius(game) -> float:
+	if at_hub: return HUB_RADIUS*800/game.zoom
 	if axle==TABLE: return N.table_radius(game.north.selected)*800/game.zoom
 	return game.north.RIM_RADIUS*800/game.zoom if lens(game) else pin_radius(game)
 
@@ -100,6 +119,7 @@ func reset_samples():
 	tracking = false
 
 func release():
+	at_hub = false
 	held = false
 	waiting = false
 	axle = -1
@@ -115,8 +135,10 @@ func can_grip(game,p: Vector2) -> bool:
 
 func press(game,p: Vector2) -> bool:
 	release()
-	if not available(game) and not approaching(game): return false
-	if lens(game):
+	if hub_hit(game,p):
+		at_hub = true
+	elif not available(game) and not approaching(game): return false
+	elif lens(game):
 		if not can_grip(game,p): return false
 		waiting = approaching(game)
 		grip_origin = p
@@ -138,11 +160,16 @@ func direction(game) -> String:
 	return "clockwise" if sense(game)>0 else "counterclockwise"
 
 func instruction(game) -> String:
+	if at_hub: return "Turn the base gear "+direction(game)
 	if axle==TABLE: return "Turn the large wheel "+direction(game)
 	if brass(game): return "Turn brass "+direction(game)
 	return ("Turn the rim " if lens(game) else "Turn copper ")+direction(game)
 
 func move(game,p: Vector2):
+	if at_hub and local(game,p).y<0:
+		# The tower masks the far side. Take a fresh grip at the front.
+		release()
+		return
 	if waiting:
 		# Reproject both endpoints at the same height. Neither vertical
 		# travel nor any strokes before contact can wind up the pawl.
@@ -213,6 +240,11 @@ func torque(s) -> float:
 	var travel: float = s.shafts[4]-shaft
 	return s.hand_work/travel if held and travel>1e-8 else 0.
 
+func hub_guide(h):
+	var game = h.game
+	var path := turn_path(game,hub_center(game),HUB_RADIUS*800/game.zoom,N.direction_at(game.north.selected)<0,true,HUB_START)
+	draw_arrow(h,path)
+
 func rising_guide(h):
 	var game = h.game
 	var s = game.state
@@ -233,6 +265,7 @@ func rising_guide(h):
 	h.draw_circle(grip,9,h.INK,false,6,true)
 	h.draw_circle(grip,9,h.GOLD,false,3,true)
 	var text := "Hold the rim" if not held else "Wait for the arrow"
+	if not held and hub_ready(game): text = String.num(N.pickup_load(s,i),2)+" N·m at 50%"
 	h.panel(p.x+r+28,p.y-18,184,37,h.INK,h.GOLD,12)
 	h.label(p.x+r+28,p.y+7,text,17,h.GOLD,false,184)
 
@@ -255,6 +288,9 @@ func guide(h):
 		if deficit>=0: tint = h.GOLD
 		var x := p.x+r+28 if lens(game) else p.x-92
 		var y := p.y-18 if lens(game) else p.y-r-56
+		if at_hub:
+			x = p.x-92
+			y = p.y-49
 		if axle==TABLE and ((p.x<640 and p.x-r>226) or (p.x>=640 and p.x+r<1054)):
 			x = p.x-r-206 if p.x<640 else p.x+r+22
 			y = p.y-18
@@ -281,17 +317,19 @@ func guide(h):
 		var i: int = game.north.selected
 		draw_turn(h,pin_center(game,TABLE),N.table_radius(i)*800/game.zoom,N.direction_at(i)>0,true)
 
-func turn_path(game,p: Vector2,r: float,forward: bool,front: bool) -> PackedVector2Array:
+func turn_path(game,p: Vector2,r: float,forward: bool,front: bool, start := .46) -> PackedVector2Array:
 	var path := PackedVector2Array()
 	var reach := r if front else r*.78
 	for j in 25:
 		var t := (j if forward else 24-j)/24.0
-		var angle := lerpf(.46,PI-.46,t) if front else lerpf(-2.65,-.5,t)
+		var angle := lerpf(start,PI-start,t) if front else lerpf(-2.65,-.5,t)
 		path.append(p+Vector2.from_angle(angle)*reach*Vector2(1,game.view_sine))
 	return path
 
 func draw_turn(h,p: Vector2,r: float,forward: bool,front: bool):
-	var path := turn_path(h.game,p,r,forward,front)
+	draw_arrow(h,turn_path(h.game,p,r,forward,front))
+
+func draw_arrow(h,path: PackedVector2Array):
 	var tint: Color = h.MINT
 	h.draw_polyline(path,h.INK,8,true)
 	h.draw_polyline(path,tint,4,true)
