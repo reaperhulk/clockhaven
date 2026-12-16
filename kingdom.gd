@@ -1988,6 +1988,7 @@ func compare_pairs(region: int, follow := false) -> Comparison:
 # A hand can add 3 N·m there, over no more than the arc actually
 # dragged. Split that angular stop in the same solver as the spring.
 const HAND_TORQUE := 3.0
+const HAND_HUB_SPEED := 2.5
 var hand_arc := 0.0
 var hand_work := 0.0
 
@@ -1998,7 +1999,7 @@ func advance(seconds: float, held_tool := 0, holding_crank := false, hand_turn :
 		# directly. Equal hand force and linear speed give the same
 		# 6 N·m torque ceiling and 2.5 rad/s hub travel budget.
 		var hub_turn := hand_turn if north[north_site]==2 else hand_turn/2
-		hand_arc = minf(hub_turn,minf(.09,seconds*2.5))
+		hand_arc = minf(hub_turn,minf(.09,seconds*HAND_HUB_SPEED))
 	var made := _integrate_motor(seconds,-1,null,held_tool) if holding_crank else _integrate(seconds,-1,null,held_tool)
 	hand_arc = 0.0
 	return made

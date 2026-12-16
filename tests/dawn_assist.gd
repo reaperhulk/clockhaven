@@ -57,6 +57,58 @@ func check_collar():
 	assert(map.LOWER+box.position.y>0.93 and map.UPPER+box.end.y<2.47)
 	check_slide(map.sites[0],band,12)
 
+# Feed two seconds of the same stroke through input, projection, and the
+# motor. A 30 Hz mouse on a 144 Hz display alternates 4 and 5 frame gaps.
+func cadence():
+	var saved = game.state
+	var reference := Vector2.ZERO
+	for pixels in [false,true]:
+		for hz in [30,60,120,144,165,240]:
+			for mouse in [30,60,120,240]:
+				if mouse>hz: continue
+				game.state = saved.simulation_copy()
+				var s = game.state
+				var first: float = s.shafts[4]
+				var work := 0.0
+				var p := point_at(-2.6)
+				click(p.round() if pixels else p,true,false)
+				assert(map.assist.held)
+				for j in 2*hz:
+					var packet: int = (j+1)*mouse/hz
+					if packet!=j*mouse/hz:
+						p = point_at(-2.6+packet*3.0/mouse)
+						move_to(p.round() if pixels else p)
+					game._process(1.0/hz)
+					work += s.hand_work
+					# No credit before the first sample, no flicker after.
+					assert((s.hand_work>0)==(packet>0))
+					assert(work<=s.HAND_TORQUE*(3.*packet/mouse+.05))
+				var travel: float = s.shafts[4]-first
+				print("Dawn | %d Hz mouse, %d Hz display, pixels=%s | %.3f J, %.5f rad"%[mouse,hz,pixels,work,travel])
+				if reference==Vector2.ZERO: reference = Vector2(work,travel)
+				assert(work>0 and absf(work/reference.x-1)<.03)
+				assert(absf(travel/reference.y-1)<.01)
+				click(p,false,false)
+				game._process(1.0/hz)
+				assert(s.hand_work==0 and not map.assist.held)
+	# One packet can span four 120 Hz frames. Moving backward or off
+	# the wheel must immediately uncouple the remaining part of the push.
+	for stop in ["rest","reverse","leave"]:
+		game.state = saved.simulation_copy()
+		var s = game.state
+		click(point_at(0),true,false)
+		move_to(point_at(.06))
+		game._process(1./120)
+		assert(s.hand_work>0)
+		if stop=="reverse": move_to(point_at(0))
+		if stop=="leave": move_to(map.assist.center(game))
+		for i in 5:
+			game._process(1./120)
+			assert((s.hand_work>0)==(stop=="rest" and i<3))
+		click(point_at(0),false,false)
+	game.state = saved
+	game._process(0)
+
 func run():
 	open_gate()
 	check_collar()
@@ -67,6 +119,7 @@ func run():
 	var gear: Node3D = map.sites[0].chain[2]
 	# Settle the incoming load before comparing the same two shafts.
 	game._process(2)
+	if not film: cadence()
 	for j in 12:
 		game._process(1.0/30)
 		await sample(grip)

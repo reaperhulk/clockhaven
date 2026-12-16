@@ -2878,7 +2878,7 @@ func _process(delta):
 	# The first tip releases at payment. The last tip holds the clutch.
 	var pulling_tower: bool = gate_start>=0 and state.order==3 and state.tower_pull(region)
 	var held := turning_dial or (gate_start>=0 and not pulling_tower) or pulling_paddle
-	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self))
+	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self,motor_time))
 	if pulling_tower and not state.order: abort_drag()
 	if payment and not state.drive:
 		shifts += 1

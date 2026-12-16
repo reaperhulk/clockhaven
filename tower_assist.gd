@@ -6,6 +6,11 @@ var held := false
 var previous := Vector2.ZERO
 var slack := 0.0
 var sweep := 0.0
+# Spread a measured arc over at most one 30 Hz pointer interval.
+# Each entry stores unspent seconds and radians per second.
+const WINDOW := 1.0/30
+var samples: Array[Vector2] = []
+var quiet := 0.0
 var shaft := 0.0
 
 func available(game) -> bool:
@@ -62,10 +67,15 @@ func radius(game) -> float:
 func local(game,p: Vector2) -> Vector2:
 	return (p-center(game))/Vector2(1,game.view_sine)/radius(game)
 
+func reset_samples():
+	samples.clear()
+	quiet = 0.0
+
 func release():
 	held = false
 	axle = -1
 	sweep = 0
+	reset_samples()
 	slack = 0
 
 func can_grip(game,p: Vector2) -> bool:
@@ -104,20 +114,41 @@ func move(game,p: Vector2):
 	var a := previous
 	previous = v
 	var angle := a.angle_to(v)*sense(game)
+	if angle<0: reset_samples()
 	if maxf(a.length(),v.length())>1.45 or absf(angle)>PI/2 or Geometry2D.get_closest_point_to_segment(Vector2.ZERO,a,v).length()<0.28:
+		reset_samples()
 		return
 	sweep += maxf(0,angle-slack)
 	slack = maxf(0,slack-angle)
 
-func consume(game) -> float:
+func consume(game, delta: float) -> float:
 	if not held: return 0
 	if not available(game):
 		release()
 		return 0
 	shaft = game.state.shafts[4]
-	var turn := sweep
+	if delta<=0: return 0
+	# A flick beyond the speed cap gets one tick only. Normal strokes
+	# overlap, so individual pixel steps do not switch the pawl on/off
+	# when the screen refreshes faster than the mouse.
+	var arc := sweep
 	sweep = 0
-	return turn
+	var cap: float = game.state.HAND_HUB_SPEED*(1 if lens(game) else 2)
+	if arc>0:
+		# Allow one 60 Hz packet for pixel rounding on faster displays.
+		var span := clampf(quiet+delta,1./60,WINDOW)
+		if quiet<WINDOW and arc<=cap*span and delta<WINDOW:
+			samples.append(Vector2(WINDOW,arc/WINDOW))
+			arc = 0
+		quiet = 0
+	else:
+		quiet += delta
+	for i in range(samples.size()-1,-1,-1):
+		var dt := minf(delta,samples[i].x)
+		arc += dt*samples[i].y
+		samples[i].x -= dt
+		if samples[i].x<1e-8: samples.remove_at(i)
+	return arc
 
 # Average actual hand work over hub travel, including any part of the
 # tick after the pawl ran out of arc. No torque credit for a reversal.
