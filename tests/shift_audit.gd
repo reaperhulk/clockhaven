@@ -65,7 +65,57 @@ func route(order: Array, automatic: bool, prime: bool):
 		if prime and i in N.PRESSES:
 			for j in N.valves(i): s.primed |= N.valve_bit(i,j)
 
+# Sample real motor ticks on both sides of payment. The cheapest route may
+# hit a heavier cam, so replay the recommended gearing through completion.
+func audit_orders():
+	var s := State.new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings.fill(1)
+	var orders := 0
+	var shifts := 0
+	for i in 10:
+		for stage in 3:
+			s.north[i] = stage
+			for fast in [false,true]:
+				for slot in [1,2]:
+					var trial = s.simulation_copy()
+					trial.shift(fast)
+					trial.couplings[4] = slot
+					trial.governor = i>4 and slot==2
+					trial.brass = N.price(s,i)*(.38 if fast else .95)
+					if slot==1: assert(trial.queue_wind())
+					assert(N.start(trial,i))
+					var before = s.SAVE_KEYS.map(func(k): return var_to_bytes(trial.get(k)))
+					var plan = trial.north_timing()
+					assert(before==s.SAVE_KEYS.map(func(k): return var_to_bytes(trial.get(k))))
+					assert(plan.payment>0 and plan.payment<150 and plan.best<200)
+					var best = trial.simulation_copy()
+					best.shift(plan.fast)
+					best.couplings[4] = plan.slot
+					var elapsed := 0.
+					while elapsed<plan.payment+.1 and trial.north_left==0:
+						trial.advance(.05)
+						elapsed += .05
+					assert(trial.north_left>0 and absf(elapsed-plan.payment)<.05001)
+					if is_finite(plan.current):
+						trial.advance(plan.current-elapsed-.01)
+						assert(trial.north_site==i)
+						trial.advance(.02)
+						assert(trial.north[i]==stage+1)
+					elapsed = 0.
+					while elapsed<plan.best+.1 and best.north_site>=0:
+						best.advance(.05)
+						elapsed += .05
+					assert(best.north[i]==stage+1 and absf(elapsed-plan.best)<.05001)
+					orders += 1
+					if plan.worth_shifting(): shifts += 1
+		s.north[i] = 3
+	assert(orders==120 and shifts>0)
+	print("PASS: northern orders | ",orders," payments and finishes | ",shifts," shifts")
+
 func _initialize():
+	audit_orders()
 	var out := OS.get_environment("CAPTURE_DIR")
 	if out:
 		csv = FileAccess.open(out.path_join("shifts.csv"),FileAccess.WRITE)

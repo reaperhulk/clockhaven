@@ -1670,7 +1670,16 @@ func overlay(h):
 			goal = "%s   •   %s   •   %s brass   •   %.0f N·m"%[N.NAMES[i],N.STAGES[level],h.amount(cost),N.force(s,i)]
 			help = ["Drag from the lit hub to a sleeping district","Slide the center pin right to engage the workshop","Pull the center upward to light the beacon"][level]
 			if live>=0 and s.north_left==0:
-				help = "Saving %s more brass   •   Starts automatically"%h.amount(cost-s.brass)
+				goal = "%s   •   %s   •   %s brass to go   •   %s N·m required"%[N.NAMES[i],N.STAGES[level],h.amount(cost-s.brass),String.num(N.force(s,i),2)]
+				gear_hint = running_tip(h,i)
+				help = "Starts automatically"
+				if is_finite(timing.payment): help += " in "+h.duration_text(timing.payment)
+				help += "   •   Space winds the spring"
+				if gear_hint:
+					recommend_main = timing.fast!=s.drive
+					if timing.slot!=slot: recommend_slot = timing.slot
+				elif is_finite(timing.current):
+					gear_hint = "Finish in "+h.duration_text(timing.current)+" with current gears"
 			elif live>=0:
 				var fraction := N.fraction(s,i)
 				goal = "%s   •   %s   %d%%   •   %s N·m required"%[N.NAMES[i],N.STAGES[level],int(fraction*100),String.num(N.force(s,i),2)]
@@ -1683,7 +1692,6 @@ func overlay(h):
 						help = "Load eases at 55%   •   "+("Shift to Overdrive after the chime" if slot==1 else "Overdrive engaged")
 					else:
 						help = N.lens_advice(s,i)
-					h.draw_rect(Rect2(374+530*(1-stop/N.work(s,i)),763,3,10),h.GOLD)
 				elif level==1 and stop>0 and slot==1:
 					help = ("Counterweight seated" if N.balanced(s,i) else "Load eased")+"   •   2 for Overdrive"
 				elif level==0 and slot==1:
@@ -1729,8 +1737,6 @@ func overlay(h):
 						help = assist.instruction(game)+"   •   Drives the 32T hub"
 				if s.north_left>N.work(s,i):
 					help = "Aligning gear teeth   •   %.1f° to engagement"%rad_to_deg(s.north_left-N.work(s,i))
-				h.draw_rect(Rect2(375,766,530,4),h.EDGE)
-				h.draw_rect(Rect2(375,766,530*fraction,4),h.MINT)
 			elif level==2 and detail and not N.can_balance(s,i):
 				goal = "%s   •   Beacon   •   %s brass   •   %.0f → %s N·m at %d%%"%[N.NAMES[i],h.amount(cost),N.force(s,i),String.num(N.lens_load(i),2),100*N.rim_fraction(i)]
 				help = beacon_tip(h,i)
@@ -1857,6 +1863,14 @@ func overlay(h):
 		update_fork(s)
 		if fork_needs_reduction(): suggested = N.Shift.REDUCTION
 	h.panel(22,698,1236,89,h.INK,h.EDGE,20)
+	if live==i and not following:
+		var saving: bool = s.north_left==0
+		var progress: float = s.brass/N.price(s,i) if saving else N.fraction(s,i)
+		h.draw_rect(Rect2(375,769,530,4),h.EDGE)
+		h.draw_rect(Rect2(375,769,530*progress,4),h.GOLD if saving else h.MINT)
+		var change := N.change_at(s,i)
+		if not saving and change>0 and s.north_left>change+1e-8:
+			h.draw_rect(Rect2(374+530*(1-change/N.work(s,i)),766,3,10),h.GOLD)
 	if open:
 		for slot in [1,2]:
 			var x: int = 34+139*(slot-1)
@@ -2026,7 +2040,7 @@ var timing
 
 func running_tip(h, i: int) -> String:
 	var s = h.game.state
-	var key := ["running",i,s.north[i],s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i)]
+	var key := ["running",i,s.north[i],s.north_left>0,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,s.primed,N.balanced(s,i),N.force(s,i)]
 	if quote_age<=0 or quote_key!=key:
 		timing = s.north_timing()
 		quote_key = key
