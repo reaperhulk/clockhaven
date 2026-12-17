@@ -10,6 +10,8 @@ func play(t):
 	var start: float = t.elapsed
 	var invalid := false
 	var balanced := 0
+	var reclaimed := 0
+	var unattended := "--unattended-glass" in OS.get_cmdline_user_args()
 	t.visit(ui.SWITCH.get_center())
 	assert(map.glazing)
 	await t.capture("glass")
@@ -88,7 +90,7 @@ func play(t):
 		var target: int = [0,4,8,16][i]
 		for n in 2400:
 			if G.total(s)>=target: break
-			if t.decision==1.:
+			if t.decision==1. or (i==3 and not unattended):
 				for k in 4:
 					var id: int = R.TOWNS[k]
 					var active := G.active(s,id)
@@ -103,6 +105,27 @@ func play(t):
 						assert(not active.balanced)
 						await t.capture("balance-glass")
 					var initial: float = G.torque(s)
+					var save_heat := false
+					if G.can_recover(s,active):
+						var drive := G.curves(s)
+						var cool := G.forecast(s,id,false,drive)
+						var hot := G.forecast(s,id,true,drive)
+						save_heat = roundf(hot.y)<roundf(cool.y)
+						check_forecast(s,id,false,cool.y)
+						check_forecast(s,id,true,hot.y)
+					if save_heat:
+						var start_depth := G.progress(s,active)
+						var old: float = active.finish
+						var next: float = G.crossing(active,G.panes(s,active)+1)
+						if not reclaimed: await t.capture("glass-damper")
+						t.pull(a,ui.point(game,(active.offset+1)%8))
+						assert(active.has("heat") and G.torque(s)<initial and active.finish<old)
+						assert(absf(G.progress(s,active)-start_depth)<.000001)
+						assert(absf(next-G.crossing(active,active.heat))<.000001)
+						assert(not G.balance(s,id,active.page,(active.offset+4)%8))
+						if not reclaimed: check_heat(s,id)
+						reclaimed += 1
+						continue
 					t.pull(a,b)
 					assert(active.balanced and G.torque(s)<initial)
 					assert(not G.balance(s,id,active.page,(active.offset+4)%8))
@@ -114,6 +137,8 @@ func play(t):
 		assert(map.sites[id].tram.rose_count==32)
 		check_space(game,map.sites[id].tram)
 	if t.decision==1.: assert(balanced>8)
+	if not unattended: assert(reclaimed>0 and t.gaps.all(func(gap): return gap[0]<=60.))
+	print("Weights ",balanced," | Heat returns ",reclaimed)
 	# Sweep the zodiac pinions as well as the initial camera sample.
 	var moving = s.simulation_copy()
 	for n in 12:
@@ -134,6 +159,43 @@ func play(t):
 	t.visit(ui.SWITCH.get_center())
 	assert(not map.glazing)
 	print("PASS: four windows | 128 panes | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
+
+func check_forecast(s,id: int,recycle: bool,estimate: float):
+	var sim = s.simulation_copy()
+	var job := G.active(sim,id)
+	if recycle: assert(G.recover(sim,id,job.page,(job.offset+1)%8))
+	else: assert(G.balance(sim,id,job.page,(job.offset+4)%8))
+	assert(estimate>2. and estimate<300.)
+	sim.advance_offline(estimate-2.)
+	assert(G.torque(sim)>0.)
+	sim.advance_offline(4.)
+	assert(G.torque(sim)==0.)
+
+func check_heat(s,id: int):
+	var job := G.active(s,id)
+	var sim = s.simulation_copy()
+	for k in 8:
+		var at := G.crossing(job,k+1)
+		assert(absf(angle_difference(at,R.BEAT*(k+job.offset)))<.00001)
+		sim.shafts[4] = at-.0001
+		assert(G.panes(sim,job)==k)
+		sim.shafts[4] = at
+		assert(G.panes(sim,job)==k+1)
+	var line: Array = s.windows[id]
+	if line.back()!=job:
+		assert(G.crossing(line.back(),1)>job.finish)
+		assert(G.crossing(line.back(),1)-job.finish<=line.back().pitch+TAU)
+	sim = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		sim = s.get_script().new()
+		sim.restore(0.)
+		assert(G.active(sim,id).heat==job.heat)
+	var step = s.simulation_copy()
+	sim.advance_offline(200.)
+	for k in 800: step.advance(.25)
+	assert(absf(step.shafts[4]-sim.shafts[4])<.0001)
+	assert(is_equal_approx(step.brass,sim.brass))
 
 # For each rendered neighbour, clip faces to the thin horizontal band
 # occupied by the panes. Check the whole segment, including its interior.

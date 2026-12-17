@@ -362,6 +362,7 @@ func overlay(h) -> Array:
 	var load: float = s.North.cam_load(s)
 	var forecast: Vector2 = s.North.forecast(s,s.couplings[4])
 	var stall := load>=forecast.x
+	var boost := W.boost(s)
 	# Draw both paths under the destination labels so their text and
 	# levels stay readable as the pointer crosses them.
 	if held in range(40,58):
@@ -420,8 +421,9 @@ func overlay(h) -> Array:
 		for k in 4:
 			var b := bore(i,k)
 			var selected := k==v if dest>=0 else k==0
-			var ink: Color = tint if selected else h.FAINT
-			h.panel(b.position.x,b.position.y,50,42,h.INK,ink if selected else h.EDGE,10)
+			var suggested := boost.z>0. and i==int(boost.x) and k==int(boost.y)
+			var ink: Color = h.MINT if suggested else (tint if selected else h.FAINT)
+			h.panel(b.position.x,b.position.y,50,42,h.INK,ink if selected or suggested else h.EDGE,10)
 			h.label(b.position.x,b.position.y+27,str(k) if k else "Off",16,ink,true,50)
 		for j in [i,i+3]:
 			var b := dial(j)
@@ -486,5 +488,7 @@ func overlay(h) -> Array:
 		help = "Switch to Torque [X] and Reduction [1] for heavy loads"
 	elif release: help = "Pull a gold valve down to ease back pressure until the flower opens"
 	elif ready: help = "Drag a teal drop to another bed to reuse its water"
+	elif boost.z>0.:
+		help = "Pump %d   •   Try %d cylinders for ~%.0f water/min total"%[int(boost.x)+1,int(boost.y),boost.z]
 	elif load>0: help = "Auto waters the next flower   •   Eco cuts the pump load"
 	return [title,help]

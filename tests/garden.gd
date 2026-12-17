@@ -195,6 +195,20 @@ func play(t):
 					assert(absf(water(s)-before-delivered)<1.e-6)
 					assert(not W.captured(s,id) and not W.transfer(s,id,best))
 					returned += 1
+		if fast and tending:
+			var advice := W.boost(s)
+			if advice.z>0.:
+				var i := int(advice.x)
+				var n := int(advice.y)
+				t.wait_for_drive(t.decision)
+				if W.boost(s)==advice:
+					await t.capture("pump-speed")
+					var point: Vector2 = b.bore(i,n).get_center()
+					t.pull(point,point)
+					assert(w.bores[i]==n)
+					print("Flow boost ",advice)
+					longest = maxf(longest,t.elapsed-last)
+					last = t.elapsed
 		t.wait_for_drive(.5)
 	assert(W.total(s)==18 and not is_finite(W.limit(s)) and W.load_at(s)==0.)
 	if tending: assert(returned>=8 and vents>=8 and branches>0 and longest<50.)

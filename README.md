@@ -80,6 +80,8 @@ As parts arrive, a teal ring marks a terminal with a pawl ready. Drag the gold *
 
 **Fire stained glass.** Open the glassworks on the completed musical clock. Drag a saved score to a teal socket. Its number counts colours that repeat from the previous ring. Choose a lower number to reduce torque demand. After the first pane seats, drag the gold weight to the opposite teal socket to lighten that ring by 55%. Queue a second score or select a terminal name to work on another window. Each window takes four different scores.
 
+**Recover heat or balance the ring.** A gold tab shows that a weight is ready. On the two outer rings, drag gold to the red heat symbol to cut load by 25% and save a turn per pane after the current pane seats. Drag to teal instead to cut load by 55% at the normal firing rate. Compare the predicted shaft speed and time until all four queues finish. A faster ring can slow the other windows.
+
 **Weave silk at Harbor.** After all four windows are complete, press Esc for the kingdom map and visit the East silk mill. Drag three pairs onto the numbered shafts to match the requested proportions. For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Each pair sets the speed of every bobbin downstream. A smaller first gear reduces the torque needed. Drag the gold clutch to shaft 1 to start. While the mill is running, you can fit a second pattern for automatic handoff. When marks appear on the spools, drag through 1, 2 and 3 in one stroke to ease the current load by 60%.
 
 **Rig the Silk fleet.** After the twelfth pattern, open Silk fleet on the kingdom map. Drag a red spool to a dock for motor torque or a teal spool for northern trade income. The numbered rows work as stationary targets. Fit a gondola, rigging, envelope and beacon on each ship. Each spool sets the role of the entire ship. You can change a finished ship’s role for free.
@@ -94,7 +96,7 @@ Drag a ship to the rising pier to tow it. Once all three are towing, drag throug
 
 Trace the four oil points in order without releasing to ease the load. Press V for a clear view of the engraving. After four cuts, drag the finished dial to Power or Bearings. Click a mounted dial to inspect it or drag it to the other housing to change its role.
 
-**Grow the Conservatory.** After you mount the sixth dial, open Conservatory from the rose lathe. Drag a numbered pump to a bed or tap the pump to water its own bed. Pick one to three cylinders. Additional cylinders move more water per turn and add torque demand. Close a valve with Off or reduce the cylinder count to restart a stalled line.
+**Grow the Conservatory.** After you mount the sixth dial, open Conservatory from the rose lathe. Drag a numbered pump to a bed or tap the pump to water its own bed. Pick one to three cylinders. Additional cylinders move more water per turn and add torque demand. Close a valve with Off or reduce the cylinder count to restart a stalled line. For the last three flowers, look for a teal cylinder setting after venting. It shows where another cylinder could increase total flow.
 
 Each pump has two of your lathe dials. Tap the left dial to switch between motor power and automatic watering of the next flower. The right dial switches between motor power and Eco, which reduces the pump’s load by a quarter. These changes also apply at the lathe.
 

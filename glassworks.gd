@@ -49,6 +49,11 @@ func press(game,p: Vector2) -> bool:
 			return true
 	return true
 
+func place(s,town: int,slot: int) -> bool:
+	if weight>=0:
+		return G.balance(s,town,weight,slot) or G.recover(s,town,weight,slot)
+	return page>=0 and G.program(s,town,page,slot)
+
 func release(game,p: Vector2):
 	var map = game.north
 	if pressed==4 and SWITCH.has_point(p):
@@ -56,7 +61,7 @@ func release(game,p: Vector2):
 	elif pressed in range(4) and tab(pressed).has_point(p):
 		map.selected = R.TOWNS[pressed]
 		map.frame(game,true,true,false,true,true)
-	elif (weight>=0 and G.balance(game.state,map.selected,weight,target(game,p))) or (page>=0 and G.program(game.state,map.selected,page,target(game,p))):
+	elif (weight>=0 or page>=0) and place(game.state,map.selected,target(game,p)):
 		game.play_sound(game.SEAT,-6.)
 		game.save()
 	cancel()
@@ -81,21 +86,30 @@ func overlay(h) -> Array:
 	h.panel(755,112,492,516,h.PANEL,h.EDGE,21)
 	h.label(777,151,"Glassworks",27,h.GOLD,true)
 	h.label(982,148,"+4% base trade per ring",16,h.MINT,false,244)
+	var waiting := 0
 	for i in 4:
 		var box := tab(i)
 		var id: int = R.TOWNS[i]
 		var job := G.active(s,id)
 		var tint: Color = h.GOLD if id==town else h.FAINT
-		h.panel(box.position.x,box.position.y,108,49,ink,tint,11)
+		var ready := G.ready(s,job)
+		if ready:
+			waiting += 1
+			tint = h.GOLD
+		h.panel(box.position.x,box.position.y,108,49,h.PANEL.lightened(.12) if id==town else ink,tint,11)
 		h.label(box.position.x,212,N.NAMES[id],16,tint,true,108)
 		var label := "%d / 4"%G.finished(s,id)
 		if job:
 			label = "%d / 8 panes"%G.panes(s,job)
-			var progress := clampf(1.-(job.finish-s.shafts[4])/(job.pitch*8.),0.,1.)
+			if ready: label = "Weight ready"
+			elif job.has("heat"): label = "Heat   %d / 8"%G.panes(s,job)
+			var progress := G.progress(s,job)
 			var a := box.position+Vector2(10,47)
-			h.draw_line(a,a+Vector2.RIGHT*88*progress,h.GOLD if G.ready(s,job) else h.MINT,3,true)
-		h.label(box.position.x,231,label,14,h.MINT if job else h.WHITE,false,108)
-	h.label(772,177,"Select a terminal to manage its queue",15,h.FAINT,false,456)
+			h.draw_line(a,a+Vector2.RIGHT*88*progress,h.GOLD if ready else h.MINT,3,true)
+		h.label(box.position.x,231,label,14,h.GOLD if ready else (h.MINT if job else h.WHITE),false,108)
+	var hint := "Select a terminal to manage its queue"
+	if waiting: hint = "Gold tabs have weights ready   •   Select a terminal"
+	h.label(772,177,hint,15,h.FAINT,false,456)
 	var used := []
 	for job in line: used.append(job.page)
 	for i in 8:
@@ -115,6 +129,7 @@ func overlay(h) -> Array:
 	var price := G.PRICE*(1+level)
 	var title := "%s   •   %d of 4 rings fitted"%[N.NAMES[town],done]
 	var help := "Drag a score to the rim   •   Matching colours add load"
+	var compare := false
 	var action := "Ring %d   •   %dk brass   •   %.1f N·m before matches"%[level+1,price/1000,G.pressure(level,0)]
 	if active:
 		title = "%s   •   Ring %d   •   %d / 8 panes"%[N.NAMES[town],done+1,G.panes(s,active)]
@@ -136,7 +151,24 @@ func overlay(h) -> Array:
 		h.cog(a,15,h.GOLD)
 		h.draw_circle(b,11,h.MINT,false,2,true)
 		if weight>=0: map.arrow(h,a,map.pointer)
-		help = "Drag gold to teal to balance this ring   •   %.1f → %.1f N·m"%[active.load,active.load*.45]
+		help = "Drag gold to teal to balance this ring   •   %.1f → %.1f N·m"%[active.load,active.load*G.BALANCE]
+		if G.can_recover(s,active):
+			var port := point(game,(active.offset+1)%8)
+			h.draw_circle(port,22,ink)
+			h.ring(port,22,h.CORAL)
+			for dx in [-7,0,7]:
+				var base := port+Vector2(dx,8)
+				h.draw_polyline(PackedVector2Array([base,base+Vector2(-2,-6),base+Vector2(2,-11),base+Vector2(0,-17)]),h.CORAL,2,true)
+			compare = true
+			var drive := G.curves(s)
+			for option in 2:
+				var guess := G.forecast(s,town,option==1,drive)
+				var eta := "stall" if is_inf(guess.y) else "~%.0f s"%guess.y
+				var mode := "Balance" if option==0 else "Heat"
+				h.label(767+option*230,591,"%s  %.1f rpm  %s"%[mode,guess.x,eta],16,h.MINT if not option else h.CORAL,true,230)
+			help = "Drag gold to teal for balance or red to reuse heat"
+	elif active and page<0 and active.has("heat"):
+		help = "Heat recovery   •   25% less load and shorter firing cycles"
 	elif active and page<0 and active.balanced:
 		help = "Balanced   •   Select another terminal to check its load"
 	if page>=0:
@@ -159,7 +191,9 @@ func overlay(h) -> Array:
 	var load := N.cam_load(s)
 	var cap := N.forecast(s,s.couplings[4]).x
 	if load>=cap and load>0: help = "Drive overloaded   •   "+N.ACTIONS[N.required_shift(s,load)]
-	h.label(768,591,action,17,h.GOLD,false,460)
-	h.label(768,615,"Shared load %.1f / %.1f N·m"%[load,cap],16,h.MINT if cap>load else h.CORAL,false,460)
+	if not compare: h.label(768,591,action,17,h.GOLD,false,460)
+	var summary := "Shared load %.1f / %.1f N·m"%[load,cap]
+	if compare: summary += "   •   Times for all queues"
+	h.label(768,615,summary,16,h.MINT if cap>load else h.CORAL,false,460)
 	switch_label(h)
 	return [title,help]

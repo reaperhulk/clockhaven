@@ -2,6 +2,8 @@ extends RefCounted
 ## Each score is an eight-colour instruction tape. A pane seats only
 ## when the hand reaches its socket after the required firing turns.
 const R = preload("res://rounds.gd")
+const RECOVERY := .75
+const BALANCE := .45
 const WIDTH := .27
 const INNER := 1.88
 const PRICE := 200000
@@ -64,8 +66,39 @@ static func active(s, town: int) -> Dictionary:
 	var i := finished(s,town)
 	return line[i] if i<line.size() else {}
 
+# The damper recovers heat after the current pane seats. Removing
+# only whole turns keeps every subsequent socket under the hand.
+static func crossing(job: Dictionary,n: int) -> float:
+	return job.first+n*job.pitch-TAU*maxi(0,n-job.get("heat",8))
+
 static func panes(s, job: Dictionary) -> int:
-	return clampi(floori((s.shafts[4]+1e-8-job.first)/job.pitch),0,8)
+	var n := clampi(floori((s.shafts[4]+1e-8-job.first)/job.pitch),0,8)
+	if not job.has("heat") or n<job.heat: return n
+	var extra := floori((s.shafts[4]+1e-8-crossing(job,job.heat))/(job.pitch-TAU))
+	return mini(8,job.heat+extra)
+
+static func progress(s,job: Dictionary) -> float:
+	var n := panes(s,job)
+	if n==8: return 1.
+	var fraction := inverse_lerp(crossing(job,n),crossing(job,n+1),s.shafts[4])
+	return (n+clampf(fraction,0.,1.))/8.
+
+static func can_recover(s,job: Dictionary) -> bool:
+	return ready(s,job) and job.pitch>2.*TAU and panes(s,job)<7
+
+static func recover(s,town: int,page: int,dest: int) -> bool:
+	var job := active(s,town)
+	if not can_recover(s,job) or job.page!=page or dest!=(job.offset+1)%8: return false
+	job.load *= RECOVERY
+	job.heat = panes(s,job)+1
+	var saved: float = (8-job.heat)*TAU
+	job.finish -= saved
+	var line: Array = s.windows[town]
+	if line.back()!=job:
+		line.back().first -= saved
+		line.back().finish -= saved
+	s.North.govern(s)
+	return true
 
 static func limit(s) -> float:
 	var stop := INF
@@ -84,12 +117,62 @@ static func pressure(layer: int, cost: int) -> float:
 	return 2.5+.5*layer+2.*cost
 
 static func ready(s,job: Dictionary) -> bool:
-	return job and not job.balanced and panes(s,job)>0
+	return job and not job.balanced and not job.has("heat") and panes(s,job)>0
 
 static func balance(s,town: int,page: int,opposite: int) -> bool:
 	var job := active(s,town)
 	if not ready(s,job) or job.page!=page or (job.offset+4)%8!=opposite: return false
 	job.balanced = true
-	job.load *= .45
+	job.load *= BALANCE
 	s.North.govern(s)
 	return true
+
+# North.forecast is linear in the cutting load down to stall. Sample
+# each available gear once for both routes and all eight ring stops.
+static func curves(s) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var slot: int = s.couplings[4]
+	if slot:
+		out.append(s.North.forecast(s,slot,0.))
+		var alternate := 3-slot
+		if s.governor and s.north[alternate+2]==3:
+			out.append(s.North.forecast(s,alternate,0.))
+	return out
+
+# Predict when the last assigned pane will seat. Each terminal can
+# change load twice, once per ring. Other work keeps its current load.
+static func forecast(s,town: int,heat: bool,drive: Array[Vector2]) -> Vector2:
+	var job := active(s,town)
+	if not ready(s,job) or (heat and not can_recover(s,job)) or not s.couplings[4]:
+		return Vector2(0.,INF)
+	var load: float = s.North.cam_load(s)
+	var saved := (7-panes(s,job))*TAU if heat else 0.
+	var events := {}
+	for id in s.windows:
+		var line: Array = s.windows[id]
+		var first := finished(s,id)
+		for j in range(first,line.size()):
+			var stop: float = line[j].finish-(saved if id==town else 0.)
+			var torque_now: float = line[j].load
+			if id==town and j==first:
+				var ratio := RECOVERY if heat else BALANCE
+				load -= torque_now*(1.-ratio)
+				torque_now *= ratio
+			var after: float = line[j+1].load if j+1<line.size() else 0.
+			events[stop] = events.get(stop,0.)+after-torque_now
+	var stops := events.keys()
+	stops.sort()
+	var at: float = s.shafts[4]
+	var seconds := 0.
+	var initial := 0.
+	for stop in stops:
+		var rpm := 0.
+		for gear in drive:
+			if gear.x>load and gear.x>0.:
+				rpm = maxf(rpm,gear.y*(1.-load/gear.x))
+		if at==s.shafts[4]: initial = rpm
+		if rpm<=0.: return Vector2(initial,INF)
+		seconds += (stop-at)*60./(TAU*rpm)
+		at = stop
+		load += events[stop]
+	return Vector2(initial,seconds)

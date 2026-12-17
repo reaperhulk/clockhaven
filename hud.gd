@@ -3799,7 +3799,8 @@ func controls_menu():
 				["Score → rim","Choose a starting pane"],
 				["Socket number","Colour matches inside"],
 				["Teal socket","Two matches or fewer"],
-				["Off the rim","Cancel without buying"]])
+				["Gold → teal","Balance for 55% less load"],
+				["Gold → red","Reuse heat on outer rings"]])
 		elif musical:
 			control_section(670,175,"Musical clock",[
 				["Numbered terminal","Visit its musical dial"],

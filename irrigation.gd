@@ -157,3 +157,30 @@ static func bleed(s,j: int,n: int) -> bool:
 	s.fleet.water.vented |= 1<<j
 	s.North.govern(s)
 	return true
+
+# Once only the final buds remain, look for a vented bed that can
+# take an extra cylinder without reducing total water per minute.
+static func boost(s) -> Vector3:
+	if not s.couplings[4] or total(s)<15 or total(s)>=18: return Vector3.ZERO
+	var w: Dictionary = s.fleet.water
+	var cylinders := 0
+	for i in 3:
+		if w.dest[i]>=0: cylinders += w.bores[i]
+	var load: float = s.North.cam_load(s)
+	var slot: int = s.couplings[4]
+	var free: Vector2 = s.North.forecast(s,slot,0.)
+	if free.x<=load: return Vector3.ZERO
+	var current := cylinders*free.y*(1.-load/free.x)
+	var best := current*1.05
+	var choice := Vector3.ZERO
+	for i in 3:
+		var bed: int = w.dest[i]
+		if bed<0 or not (w.vented & (1<<bed)): continue
+		for n in range(w.bores[i]+1,4):
+			var extra: int = n-w.bores[i]
+			var next: float = load+cost(s,i)*extra/w.bores[i]
+			var flow: float = (cylinders+extra)*free.y*(1.-next/free.x)
+			if flow<=best: continue
+			choice = Vector3(i,n,flow)
+			best = flow
+	return choice

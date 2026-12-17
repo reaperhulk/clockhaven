@@ -38,31 +38,31 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Four cages | 48:01 | 65:39 |
 | Four relay beacons | 50:07 | 68:40 |
 | Eight musical movements | 53:00 | 74:06 |
-| Four glassworks windows | 56:32 | 79:43 |
-| Twelve silks | 61:57 | 94:47 |
-| Three fully rigged airships | 64:03 | 100:45 |
-| Twelve Skyway spans | 68:58 | 114:40 |
-| Six dials | 74:33 | 125:48 |
-| Three flowering beds | 78:53 | 131:12 |
-| Eighteen honeycomb cells | 84:25 | 146:54 |
-| Twelve lanterns | 89:55 | 159:40 |
-| Twenty-four star charts | 107:14 | 187:37 |
-| Frostmere’s thirty works | 118:51 | 208:05 |
-| All three North Locks | 128:55 | 236:01 |
-| Eighteen Gale Reach towers | 136:42 | 253:44 |
-| Windglass Hall | 149:37 | 275:35 |
-| Saltglass Delta | 176:21 | 312:56 |
-| Prism Fjord | 202:00 | 354:23 |
-| Heliograph | 211:02 | 366:15 |
-| Rimeworks | 222:39 | 386:37 |
-| Emberfall | 248:34 | 423:52 |
-| Opal Orchard | 286:34 | 476:46 |
-| Starloom | 348:25 | 553:37 |
-| Astrolabes | 370:22 | 582:48 |
-| Rainworks | 414:24 | 654:51 |
-| Highlift | 476:53 | 723:47 |
-| Crossdrive | 492:34 | 723:47 |
-| Luminarium | 514:26 | 748:24 |
+| Four glassworks windows | 56:32 | 78:47 |
+| Twelve silks | 61:57 | 93:51 |
+| Three fully rigged airships | 64:03 | 99:49 |
+| Twelve Skyway spans | 69:01 | 113:44 |
+| Six dials | 74:37 | 124:52 |
+| Three flowering beds | 78:42 | 130:15 |
+| Eighteen honeycomb cells | 84:14 | 145:57 |
+| Twelve lanterns | 89:44 | 158:43 |
+| Twenty-four star charts | 107:03 | 186:40 |
+| Frostmere’s thirty works | 118:40 | 207:08 |
+| All three North Locks | 128:44 | 235:04 |
+| Eighteen Gale Reach towers | 136:31 | 252:47 |
+| Windglass Hall | 149:26 | 274:38 |
+| Saltglass Delta | 176:12 | 311:59 |
+| Prism Fjord | 201:52 | 353:26 |
+| Heliograph | 210:54 | 365:18 |
+| Rimeworks | 222:31 | 385:40 |
+| Emberfall | 248:26 | 422:55 |
+| Opal Orchard | 286:26 | 475:49 |
+| Starloom | 348:17 | 552:40 |
+| Astrolabes | 370:14 | 581:51 |
+| Rainworks | 414:16 | 653:54 |
+| Highlift | 476:45 | 722:50 |
+| Crossdrive | 492:26 | 722:50 |
+| Luminarium | 514:18 | 747:27 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -126,7 +126,11 @@ Each of the eight saved arrangements becomes a strip of coloured glass. A termin
 
 Each terminal can fire one ring and hold one more in reserve. Queued work takes over automatically. The two inner rings fire a pane every 1⅛ turns and the outer two every 2⅛ turns after alignment. A new pane seats as the hand reaches its socket. All four terminals share one drive with the musical clock. Each completed ring adds four percentage points to the base northern trade bonus for the era.
 
-The faster route balances active rings between orders. The slower route leaves the weights alone. Both check saved colours against the socket order, exercise invalid drops and compare six hundred seconds offline with half-second simulation steps. The clearance check clips neighbouring mesh faces to the height of the glass, including samples of the moving zodiac pinions.
+During panes one through six of the two outer rings, players can send the weight to a heat recovery damper beside its original socket. This reduces the load by 25%. The pane already firing seats on its original crossing. Later panes seat every 1⅛ turns. Moving the queued ring forward by the same whole turns preserves its orientation.
+
+The two forecasts compare the time to finish all assigned work. They assume current motor settings, no additional inputs and steady speed between ring completions. Each time a ring finishes the forecast removes its load, engages any queued ring and accounts for the governor. The test compares both estimates against offline motor travel within two seconds.
+
+The active route adjusts weights between orders. The exploratory route waits until all four patterns per window are assigned. Both use the shorter displayed estimate and choose balance on a tie. Run with `--explore --unattended-glass` after Godot’s `--` separator to measure the same patterns with no weight adjustments. Both routes check saved colours against the socket order, exercise invalid drops and compare six hundred seconds offline with half-second simulation steps. The clearance check clips neighbouring mesh faces to the height of the glass, including samples of the moving zodiac pinions.
 
 ## East silk mill
 
@@ -197,7 +201,9 @@ Each pump uses two lathe dials. A Power dial still contributes 2 N·m at the mot
 
 A valve can vent at 25% full, reducing the flower’s back pressure by 54%. Each flower returns 45% of its water in a cup. Drag a cup to see the room in each other bed. Dropping it directly fills one bud and spills the excess. The Split target sends excess to the third bed, up to that bud’s capacity. One cup can open two flowers. A flower cannot refill its own bed.
 
-The active simulation changes cylinder counts, vents 18 flowers and splits nine of its 16 cups. The exploratory simulation leaves the pumps at one cylinder, vents 17 flowers and splits six of its 16 cups. Both use Auto and Eco. Append `--unattended-garden` for the earlier automatic route that leaves all three pumps running without further intervention. An unattended interval can cover several visible flower openings.
+Once 15 flowers are open, the pump panel checks the vented beds for spare capacity. It highlights the cylinder setting with the highest projected total flow when it beats current flow by at least 5% at the current gearing. Players still choose whether to engage it.
+
+The active simulation changes cylinder counts, vents 18 flowers and splits eight of its 17 cups. The exploratory simulation leaves the pumps at one cylinder, vents 17 flowers and splits six of its 16 cups. Both use Auto and Eco. Append `--unattended-garden` for the earlier automatic route that leaves all three pumps running without further intervention. An unattended interval can cover several visible flower openings.
 
 ## Apiary
 
