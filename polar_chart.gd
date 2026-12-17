@@ -125,20 +125,34 @@ func can_start(game, p: Vector2) -> bool:
 func slot(i: int) -> Rect2:
 	return Rect2(869+192*(i%2),108+150*(i/2),182,138)
 
+# A lit pattern still previews the next era. Give its empty carrier a
+# separate destination so a docking event cannot turn a visit into rewind.
+const CABLE := 4
+
+func cable_slot(i: int) -> Rect2:
+	var box := slot(i)
+	return Rect2(box.position.x,box.end.y-36,box.size.x,36)
+
+func open_cable(s, i: int) -> bool:
+	var town: int = ROUTES[i]
+	return lit(s,i)==6 and (not s.freight[town].has("back") or s.returning(town))
+
 func slot_at(game, p: Vector2) -> int:
 	var s = game.state
 	if held>=0 or transfer>=0 or not visible(game.north,s): return -1
 	var current := active(s)
 	if current>=0 and s.freight[ROUTES[current]].has("first_star"): return -1
 	for i in 4:
-		if slot(i).has_point(p): return i
+		if not slot(i).has_point(p): continue
+		if open_cable(s,i) and cable_slot(i).has_point(p): return CABLE+i
+		return i
 	return -1
 
 func press(game, p: Vector2) -> bool:
 	pressed_slot = slot_at(game,p)
 	if pressed_slot>=0:
 		last = p
-		was_ready = game.state.delivered(ROUTES[pressed_slot])
+		was_ready = pressed_slot<CABLE and game.state.delivered(ROUTES[pressed_slot])
 		return true
 	if not can_start(game,p): return false
 	held = active(game.state)
@@ -163,8 +177,11 @@ func release(game, p: Vector2):
 	if pressed_slot>=0:
 		var i := pressed_slot
 		cancel()
-		var town: int = ROUTES[i]
 		if last.distance_to(p)>=9 or slot_at(game,p)!=i: return
+		if i>=CABLE:
+			visit_cable(game,i-CABLE)
+			return
+		var town: int = ROUTES[i]
 		if was_ready!=game.state.delivered(town): return
 		if lit(game.state,i)==6:
 			game.act("rewind")
@@ -172,9 +189,7 @@ func release(game, p: Vector2):
 			return
 		chosen = i
 		if not was_ready:
-			game.north.selected = town
-			game.north.hint_age = 0
-			game.north.frame(game,true,true)
+			visit_cable(game,i)
 		return
 	move(game,p)
 	if count==6:
@@ -186,6 +201,11 @@ func release(game, p: Vector2):
 		observed = 0
 		game.save()
 	cancel()
+
+func visit_cable(game, i: int):
+	game.north.selected = ROUTES[i]
+	game.north.hint_age = 0
+	game.north.frame(game,true,true)
 
 func sparkle(h, p: Vector2, size: float, color: Color):
 	h.draw_circle(p,size*1.48,Color(color,.11),true,-1,true)
@@ -226,7 +246,18 @@ func gallery(h, close: bool, hover := -1):
 			pattern(h,i,Vector2(445,245).lerp(p,travel),lerpf(1.,.41,travel),6)
 		elif done:
 			pattern(h,i,p,.41,6)
-			if hover==i:
+			if open_cable(s,i):
+				var town: int = ROUTES[i]
+				var area := cable_slot(i)
+				var tint: Color = TINT[i]
+				var caption: String = "Visit "+N.NAMES[town]+" cable"
+				if s.returning(town):
+					var back: Dictionary = s.freight[town].back
+					var progress := inverse_lerp(back.departure,back.arrival,s.shafts[4])
+					caption = "Awaiting carrier" if progress<0 else "Returning   %d%%"%floori(100*progress)
+				h.panel(area.position.x,area.position.y,area.size.x,area.size.y,Color(INK,.9),tint if hover==CABLE+i else Color(tint,.5),12)
+				h.label(area.position.x,area.end.y-12,caption,15,tint,false,area.size.x)
+			elif hover==i:
 				h.label(box.position.x,box.end.y-14,"Preview rewind",16,TINT[i],false,box.size.x)
 		else:
 			var town: int = ROUTES[i]
@@ -256,6 +287,16 @@ func preview(game, i: int) -> Array:
 func overlay(h) -> Array:
 	var hover := slot_at(h.game,h.mouse)
 	var tip := draw_sky(h,hover)
+	if hover>=CABLE:
+		var town: int = ROUTES[hover-CABLE]
+		var game = h.game
+		var s = game.state
+		var line = game.north.sites[town].tram
+		var title := "%s   •   +%d brass   •   +0.1× at rewind"%[N.NAMES[town],N.rebate(town)]
+		if s.returning(town):
+			var seconds: float = game.north.delivery_time(s,town,true)
+			return [title,"Home in %.1f s   •   Select to follow the carrier"%maxf(.1,seconds) if is_finite(seconds) else "Carrier stopped   •   Visit the cable"]
+		return [title,"Visit the cable   •   Drag Return to Home at %d rpm   •   Now %.1f rpm"%[line.RETURN_RPM,floorf(line.rpm(s)*10)/10]]
 	if hover>=0 and hover!=active(h.game.state): return preview(h.game,hover)
 	return tip
 
@@ -268,7 +309,14 @@ func draw_sky(h, hover: int) -> Array:
 		if flash>0: draw_signal(h,transfer,6)
 		return [TITLES[transfer]+"   •   Six stars lit","At rewind   •   "+GIFTS[transfer]]
 	if i<0:
-		if complete(s)==4: return ["The polar sky   •   All 24 stars lit","Select a lit constellation to preview your next era"]
+		if complete(s)==4:
+			var home: int = s.completed_returns()
+			var title := "24 stars lit   •   %d / 4 carts home"%home
+			var tip := "Visit a cable to return a cart   •   Select a constellation to preview rewind"
+			if home+s.pending_trips()==4:
+				tip = "Wait for the last carts before rewinding to collect their bonuses"
+				if home==4: tip = "+0.4× from returns   •   Select a lit constellation to preview your next era"
+			return [title,tip]
 		return ["Crown   •   %d / 4 constellations"%complete(s),"Select a constellation to visit its freight cable"]
 	var town: int = ROUTES[i]
 	var title := chart_title(i)
