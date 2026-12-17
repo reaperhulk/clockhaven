@@ -163,10 +163,12 @@ func production_line(h) -> String:
 func footer(h, links := false):
 	h.label(321,724,title(h),19,h.GOLD,true,710)
 	h.label(321,747,"Table complete   •   Drag the blue lamp to a district to lay a bridge" if links else tip(h.game),16,h.MINT,false,710)
-	h.label(321,770,production_line(h),15,h.FAINT,false,710)
+	var tooling: String = h.game.north.tooling_line(h.game.state,h.game.north.selected)
+	h.label(321,770,tooling if tooling else production_line(h),15,h.FAINT,false,710)
 
 func tip(game) -> String:
 	var i: int = game.north.selected
+	if N.tooled(game.state,i): return "Burnished blanks   •   +25% base value before dies"
 	if N.finished(game.state,i)==N.PLAN[i][3]: return "Table complete   •   +25% table income until rewind"
 	if not game.state.couplings[4]: return "Connect the drive with 1 for Reduction"
 	if (timer>0 and not seeking) or (down and slot<0 and not seeking): return message

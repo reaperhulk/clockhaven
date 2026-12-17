@@ -45,6 +45,17 @@ On the Northreach map, look for a segmented gold ring around a working press or 
 
 Finish every valve or station to start the next bridge directly from that workshop. Drag the turning crank pin at the Forge or Foundry, or the blue lamp at the Mint or Exchange, to an unlinked district name. Hold over a name to compare the route, then release to pay or reserve the link. Release outside the names to cancel. You can also lay the same bridges from the map at any time after lighting their parent beacon.
 
+**Exchange tooling.** Finish every valve on a press and burnish every station on its partner table. Return to the kingdom map between lifts. The pair now carries a gold gear and a turquoise gear. Drag gold to turquoise to cut coin dies, or turquoise to gold to make valve seats. Click either gear for a close look.
+
+| Press | Coin table | Turns to cut dies | Turns to make seats |
+| --- | --- | ---: | ---: |
+| Forge | Mint | 2 | 6 |
+| Foundry | Exchange | 3 | 8 |
+| Quarry | Harbor | 8 | 5 |
+| Kiln | Vault | 4 | 9 |
+
+Each pair can fit one set at a time. Dies add 50% of the base blank value on that table, bringing the total premium to 75% with burnishing. Seats add 2 N·m at the motor. The ring tracks turns of the machine doing the cutting. A disconnected shaft stops work. You can let several pairs cut while raising a tower. Reverse the drag after fitting to switch production. Starting a replacement removes the previous bonus immediately. Rewind clears all four pairs.
+
 **Prime the presses.** Inspect the lit Forge. Drag from the gold pin on the turning crank to a valve on top of a cylinder. Hold there and release when its ring turns teal. To prime two valves at once, keep holding and follow a teal arrow to the next valve on the same bank. Release there before the inner arc runs out. That arc follows crank rotation, so shifting to Reduction gives you more time. A missed stroke costs nothing. Each primed valve adds 0.25 N·m at the motor until rewind. The Forge and Foundry have one bank each. The Quarry and Kiln have two banks that compress on opposite halves of the cycle.
 
 Watch the time comparison before lifting a heavy lens. Overdrive can slow to a crawl even when the load is just within its torque limit. Press **1** if the predicted finish is sooner in Reduction. While a bridge, tower or beacon is moving, the game compares all four gear combinations. If a shift saves more than two seconds, the gold controls show which gears to change. **X** switches the main drive between Speed and Torque. **1** selects Reduction and **2** selects Overdrive. The estimate includes remaining spring power and governor shifts and assumes you let go of the wheel.
@@ -337,7 +348,7 @@ Run `godot --headless --script tests/crown_route.gd` for a first-era Crown visit
 
 Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_fork.gd` to generate `active-fork.csv`. Each row compares two runs that alternate between the two districts. One waits for each lift to finish. The other leaves after payment and at least two seconds at the site, finishing the current hand stroke first. Only the foreground site receives input. The report measures elapsed seconds through the Eternal Sun, time from the Bell until both districts finish, and quarter-second samples with two funded lifts. Travel and planning can overlap even when funding prevents simultaneous lifting. The last two columns record elapsed time through the Dawn Gate beacon. These runs keep the gearing, spring and balance from the Sun and allow the same reaction delay for selecting the Sun and each of the three northern gestures. They let the motor lift the tower without hand assistance.
 
-[Progression notes](PROGRESSION.md) cover the resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. Six Linux suites run alongside packaging. Each uploads its own inspection artifact for seven days. A failed test fails the run while the other suites continue. Diagnostic transfers are optional.
+[Progression notes](PROGRESSION.md) cover the long-term targets, resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. Six Linux suites run alongside packaging. Each uploads its own inspection artifact for seven days. A failed test fails the run while the other suites continue. Diagnostic transfers are optional.
 
 | Artifact | Contents |
 | --- | --- |

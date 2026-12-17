@@ -362,11 +362,43 @@ static func valve_gain(s) -> float:
 	if not s.couplings[4]: return 0.
 	return VALVE_TORQUE/(s.ratio(s.drive)*s.gearing(s.couplings[4]))
 
+# Pair each press with the neighboring coin table in the production
+# sequence. The originating machine cuts the tooling for its partner.
+const SEAT_TORQUE := 2.
+const DIE_PREMIUM := .5
+
+static func paired(s, press: int) -> bool:
+	return press in PRESSES and s.north[press]==3 and s.north[press+1]==3 and primed(s,press)==valves(press) and finished(s,press+1)==PLAN[press+1][3]
+
+static func die_turns(source: int) -> int:
+	return valves(source) if source in PRESSES else PLAN[source][3]
+
+static func die_progress(s, press: int) -> float:
+	if not s.die_orders.has(press): return 0.
+	var order: Dictionary = s.die_orders[press]
+	var remaining: float = order.finish-s.shafts[4]
+	if remaining<=1e-8: return 1.
+	return maxf(0.,1.-remaining*tool_ratio(order.source)/(TAU*die_turns(order.source)))
+
+static func cut_die(s, source: int) -> bool:
+	var press := source if source%2 else source-1
+	if not paired(s,press) or s.north_site>=0 or not s.couplings[4]: return false
+	if s.die_orders.has(press) and (die_progress(s,press)<1. or s.die_orders[press].source==source): return false
+	var finish: float = s.shafts[4]+TAU*die_turns(source)/tool_ratio(source)
+	s.die_orders[press] = {"source":source,"finish":finish}
+	return true
+
+static func tooled(s, target: int) -> bool:
+	var press := target if target%2 else target-1
+	return s.die_orders.has(press) and s.die_orders[press].source!=target and die_progress(s,press)==1.
+
 static func press_torque(s) -> float:
 	var total := BEACON_TORQUE*bonus(s,1)
 	if s.primed:
 		for i in PRESSES:
-			if s.north[i]==3: total += VALVE_TORQUE*primed(s,i)
+			if s.north[i]==3:
+				total += VALVE_TORQUE*primed(s,i)
+				if tooled(s,i): total += SEAT_TORQUE
 	return total
 
 static func bonus(s, first: int) -> int:
@@ -409,7 +441,8 @@ static func finished(s, i: int) -> int:
 	return count
 
 static func premium(s, i: int) -> float:
-	return FINISH_BONUS*finished(s,i)*tool_ratio(i)
+	var gain := FINISH_BONUS+(DIE_PREMIUM if tooled(s,i) else 0.)
+	return gain*finished(s,i)*tool_ratio(i)
 
 static func premium_total(s, exclude := -1) -> float:
 	var total := 0.

@@ -2,6 +2,31 @@
 
 The opening through Meridian targets roughly fifteen minutes of active play. Northreach continues the same era. The comparisons below use the cost curves, generator efficiency and prestige concepts in Anthony Pecorella’s [The Math of Idle Games, Part I](https://blog.kongregate.com/the-math-of-idle-games-part-i/) and [Part III](https://blog.kongregate.com/the-math-of-idle-games-part-iii/).
 
+## Long-term progression targets
+
+These are cumulative first-play targets. A player can reach every location in one era. Rewind offers different ways to play the next era.
+
+| Time from first wind | Milestone | What the player learns |
+| --- | --- | --- |
+| 0–15 min | Awaken the central city through the Eternal Sun | Wind, fit gears, assist lifts, read torque and share the drive. |
+| 15–45 min | Restore the industrial kingdom | Connect Northreach, commission workshops, exchange tooling and deliver freight. |
+| 45–90 min | Automate production | Coordinate several workshops and decide where to use limited capacity. |
+| 1½–3 hours | Specialize the machinery | Make meaningful tradeoffs between mechanical systems and production paths. |
+| 3–8 hours | Restore distinct regions | Adapt to regional machinery and environmental constraints. |
+| 8–20 hours | Connect the entire kingdom | Integrate the regional drives so the original city becomes part of a much larger mechanism. |
+| 20+ hours | Pursue optional challenges | Optimize routes, try alternate specializations and complete collections. |
+
+## What the current checks measure
+
+The central city and Northreach are playable. The later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+
+- `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
+- `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
+- `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
+- `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
+
+Treat these as repeatable simulation measurements. Compare with fresh playtest splits before drawing conclusions about how long it takes someone to learn each mechanic.
+
 ## What earns, what limits and what persists
 
 | Stage | Player decision | Economic effect |

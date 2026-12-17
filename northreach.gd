@@ -461,6 +461,7 @@ func sync(s):
 		if site.works:
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
+			site.works.sync_tooling(city,s,i,detail and i==selected and build>2)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		if i==0: collar.position.y = lerpf(LOWER,UPPER,clampf(build-1,0,1))
@@ -708,7 +709,7 @@ func tick(game, delta: float):
 	# A lift can finish while the player watches. Wait for any earlier
 	# flight or gesture to finish, keeping the saved return pivot intact.
 	if not detail and wide_lens!=map_lens(s) and not (game.flight and game.flight.is_running()):
-		var dragging := held>=0 or assist.held or selector_down or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		var dragging := die_source>=0 or held>=0 or assist.held or selector_down or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		if not dragging and not game.controls_open and not game.display.opened:
 			frame(game,false)
 	if dormant.reveal<1.0 and not (game.flight and game.flight.is_running()):
@@ -771,6 +772,88 @@ func tool_point(game, i: int) -> Vector2:
 func tool_counts(s, i: int) -> Vector2i:
 	if i in N.PRESSES: return Vector2i(N.primed(s,i),N.valves(i))
 	return Vector2i(N.finished(s,i),N.PLAN[i][3])
+
+# Drag between the two finished machines. A click still inspects the
+# workshop, and none of the drives change before a valid drop.
+var die_source := -1
+
+func die_at(game, p: Vector2) -> int:
+	var s = game.state
+	if detail or s.north_site>=0 or not s.primed or s.burnished.is_empty(): return -1
+	for press in N.PRESSES:
+		if not N.paired(s,press): continue
+		for i in [press,press+1]:
+			if p.distance_to(tool_point(game,i))<=21: return i
+	return -1
+
+func die_partner(source: int) -> int:
+	return source+1 if source%2 else source-1
+
+func die_tip(game, source: int) -> Array:
+	var s = game.state
+	var target := die_partner(source)
+	var press := mini(source,target)
+	var title := "%s → %s"%[N.NAMES[source],N.NAMES[target]]
+	var reward := "Coin dies   •   +50% base value per blank" if source%2 else "Valve seats   •   +2 N·m at motor"
+	var verb: String = "Drag to "+N.NAMES[target]
+	if not s.couplings[4]: return [title,"Press 1 to connect the drive"]
+	if s.die_orders.has(press):
+		var progress := N.die_progress(s,press)
+		if progress<1.:
+			var cutter: int = s.die_orders[press].source
+			var turns := N.die_turns(cutter)
+			return ["%s   •   Cutting %s   %d%%"%[N.NAMES[cutter],"coin dies" if cutter%2 else "valve seats",floori(100*progress)],
+				"%.1f of %d turns   •   The workshop can run during another lift"%[turns*progress,turns]]
+		if N.tooled(s,target):
+			return [title+"   •   Fitted","%s   •   Drag back to switch"%reward]
+		verb = "Replace "+("seats" if source%2 else "dies")
+	if die_source>=0 and die_at(game,pointer)==target:
+		verb = "Release to cut" if not s.die_orders.has(press) else verb+" on release"
+	return [title+"   •   %d turns"%N.die_turns(source),reward+"   •   "+verb]
+
+func tooling_line(s, i: int) -> String:
+	var press := mini(i,die_partner(i))
+	if not N.paired(s,press):
+		var count := tool_counts(s,i)
+		if count.x<count.y: return ""
+		var partner := die_partner(i)
+		return "Finish "+N.NAMES[partner]+" to unlock coin dies and valve seats"
+	if not s.die_orders.has(press):
+		return "Kingdom map   •   Drag between %s and %s to cut dies or valve seats"%[N.NAMES[press],N.NAMES[press+1]]
+	var cutter: int = s.die_orders[press].source
+	var progress := N.die_progress(s,press)
+	if progress<1.:
+		return "%s cutting %s   •   %d%%"%[N.NAMES[cutter],"coin dies" if cutter%2 else "valve seats",floori(100*progress)]
+	var bonus := "Coin dies   •   +50% base value per blank" if cutter==press else "Valve seats   •   +2 N·m at motor"
+	return bonus+"   •   Reverse on map to switch"
+
+func draw_pairs(h, hover: int):
+	var game = h.game
+	var s = game.state
+	for press in N.PRESSES:
+		if not N.paired(s,press): continue
+		var progress := N.die_progress(s,press)
+		var cutter: int = s.die_orders[press].source if s.die_orders.has(press) else -1
+		if hover in [press,press+1] and cutter!=hover and (cutter<0 or progress==1.):
+			var a := tool_point(game,hover)
+			var b := tool_point(game,die_partner(hover))
+			var tint: Color = h.MINT if hover%2 else h.GOLD
+			arrow(h,a.move_toward(b,23),b.move_toward(a,24),tint,false)
+			if die_source>=0:
+				h.draw_circle(pointer,14,h.INK)
+				h.cog(pointer,11,tint)
+		for i in [press,press+1]:
+			var p := tool_point(game,i)
+			var tint: Color = h.GOLD if i%2 else h.MINT
+			var active := N.tooled(s,i)
+			h.draw_circle(p,16,h.INK,true,-1,true)
+			h.draw_circle(p,15,tint if active or hover==i else h.FAINT,false,2,true)
+			h.cog(p,10,tint if active or cutter<0 else h.FAINT)
+			if active: h.draw_circle(p,18,tint,false,2,true)
+			if cutter==i and progress<1.:
+				h.draw_arc(p,18,-PI/2,TAU*progress-PI/2,40,h.MINT,4,true)
+			if die_source>=0 and i==die_partner(die_source):
+				h.draw_circle(p,21,h.WHITE,false,2,true)
 
 func draw_workshops(h, hovered: int):
 	var s = h.game.state
@@ -1575,7 +1658,7 @@ func input(game, event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
-		if held>=0 and start.distance_to(pointer)>=9: link_dragged = true
+		if (held>=0 or die_source>=0) and start.distance_to(pointer)>=9: link_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
 		if assist.held: assist.move(game,pointer)
 		chart.move(game,pointer)
@@ -1586,7 +1669,7 @@ func input(game, event):
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP: zoom_delta = -1
 		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: zoom_delta = 1
-	if zoom_delta!=0 and held<0 and not assist.held and not fitting:
+	if zoom_delta!=0 and die_source<0 and held<0 and not assist.held and not fitting:
 		if zoom_delta<0 and not detail:
 			if not inspect_at(game,event.position): action(game,"city")
 		elif zoom_delta>0 and detail: frame(game,false)
@@ -1604,6 +1687,8 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
+		die_source = die_at(game,start)
+		if die_source>=0: return
 		var dest := freight_neighbor(s)
 		if dest>=0 and freight_sign(game,dest).has_point(start):
 			sign_down = dest
@@ -1638,6 +1723,18 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if die_source>=0:
+			var source := die_source
+			die_source = -1
+			if link_dragged and start.distance_to(pointer)<9: return
+			if start.distance_to(pointer)<9:
+				selected = source
+				frame(game,true)
+			elif die_at(game,pointer)==die_partner(source) and N.cut_die(s,source):
+				hint_age = 0
+				game.play_sound(game.SEAT)
+				game.save()
+			return
 		# The cart can dock between press and release. Never let a
 		# disappearing label send the click to a district underneath.
 		if sign_down>=0:
@@ -2182,6 +2279,20 @@ func overlay(h):
 		draw_workshops(h,hovered)
 		if hovered>0 and hovered<9 and s.north[hovered]==3 and cable<0:
 			help = tool_tip(h,hovered)
+			var line := tooling_line(s,hovered)
+			if line: help = line
+	if overview and open and live<0 and s.primed and not s.burnished.is_empty():
+		var source := die_source if die_source>=0 else die_at(game,h.mouse)
+		draw_pairs(h,source)
+		if source<0 and hovered<0 and cable<0 and not governor_hover and not selector:
+			for press in s.die_orders:
+				if N.die_progress(s,press)<1.:
+					source = s.die_orders[press].source
+					break
+		if source>=0:
+			var tips := die_tip(game,source)
+			goal = tips[0]
+			help = tips[1]
 	if not busy and chart.visible(self,s):
 		var chart_tip := chart.overlay(h)
 		goal = chart_tip[0]
@@ -2317,7 +2428,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if die_source>=0 or primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

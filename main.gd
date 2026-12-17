@@ -1904,6 +1904,7 @@ func dawn_drop(p: Vector2) -> bool:
 func abort_drag():
 	linking_dawn = false
 	north.held = -1
+	north.die_source = -1
 	north.freight_drag = false
 	north.fitting = false
 	north.chart.cancel()

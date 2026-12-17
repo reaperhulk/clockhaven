@@ -278,6 +278,7 @@ jobs:
           NORTH_SHOTS="$RUNNER_TEMP/inspection/lens-rim" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: ten lens" godot --audio-driver Dummy --script tests/lens_rim.gd
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/coin-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/burnish" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: 28 mint stations" godot --audio-driver Dummy --script tests/burnish.gd
           NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/press-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/valves" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: 17 press valves" godot --audio-driver Dummy --script tests/valves.gd
+          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/tooling-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/tooling" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: tooling" godot --audio-driver Dummy --script tests/tooling.gd
           CLOSEUP_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: pivot" godot --audio-driver Dummy --script tests/zoom.gd
           python3 tools/check_godot.py --expect "PASS: camera guide" godot --headless --script tests/camera_guide.gd
           xvfb-run -a python3 tools/check_godot.py --expect "PASS: workshop roof focus" godot --audio-driver Dummy --script tests/roof_view.gd

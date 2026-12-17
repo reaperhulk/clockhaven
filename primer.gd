@@ -163,6 +163,8 @@ func footer(h, links := false):
 			elif speed>0:
 				var wait := remaining(work,j/work.heads,i)*60/TAU/speed
 				tip = "Hold here   •   Release on teal in ~%.1f s"%maxf(.1,wait)
+	var tooling: String = game.north.tooling_line(s,i)
+	if tooling: line = tooling
 	h.label(321,724,title,19,h.GOLD,true,710)
 	h.label(321,747,tip,16,h.MINT,false,710)
 	h.label(321,770,line,15,h.FAINT,false,710)

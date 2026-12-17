@@ -315,6 +315,36 @@ func orrery(gear: Node3D, c):
 
 # Preserve full turns for contact sampling. Node rotations alone wrap at
 # the seam, and the neighboring mints can turn in opposite directions.
+# One casting per moving bank or rotor. Its bore clears the existing
+# cap or blank, so the strike and the crown of the valve remain visible.
+var collars: Array[MeshInstance3D] = []
+
+func sync_tooling(city, s, i: int, close: bool):
+	var show := close and i<9 and N.tooled(s,i)
+	if show and collars.is_empty():
+		var casting := preload("res://metalwork.gd").new(true)
+		for j in (stations if stations else heads):
+			var first := casting.vertices.size()
+			var offset: Vector3
+			if stations:
+				offset = city.ring_point(TAU*j/stations,radius*.72,.934)
+				casting.ring(.183,.234,.016,.032,Color("5be8da"),20)
+				casting.ring(.201,.234,.039,.014,Color("fff1aa"),20)
+			else:
+				offset = cylinder(heads,j)+UP*.665
+				casting.ring(.233,.318,.021,.042,Color("f8b44c"),20)
+				casting.ring(.241,.308,.052,.020,Color("fff1aa"),20)
+			for k in range(first,casting.vertices.size()): casting.vertices[k] += offset
+		var part := casting.attach(rotor if stations else banks[0],city.metal)
+		collars.append(part)
+		if banks.size()==2:
+			var second := MeshInstance3D.new()
+			second.mesh = part.mesh
+			second.material_override = city.metal
+			banks[1].add_child(second)
+			collars.append(second)
+	for part in collars: part.visible = show
+
 var rotor_angle := 0.0
 
 func strike_since(previous: float) -> int:
