@@ -2,6 +2,7 @@ extends "res://tests/bench.gd"
 ## The last socket stroke starts with the fifteenth facade and leaves it half raised.
 var eye := preload("res://orbit_pick.gd").new()
 var peak := 0.0
+var rim_error := 0.0
 
 func controls():
 	var line = game.island.districts.lines[2]
@@ -96,7 +97,7 @@ func run():
 	for district in [1,2]:
 		for step in 3: await stocked(district,step)
 	for hz in [30,60,120]: await stroke(hz,2 if hz==120 else 1)
-	print("PASS: Last lantern | peak inlay error ",peak," px")
+	print("PASS: Last lantern | peak inlay error ",peak," px | rim ",rim_error," px")
 	quit()
 
 # A stocked arrival should offer the same first stroke as a plan.
@@ -125,7 +126,7 @@ func stocked(district: int, step: int):
 	var source = s.simulation_copy()
 	payment(source,district,2.85 if district==1 else -.25)
 	for slot in [1,2]:
-		for hz in [30,60,120]:
+		for hz in [30,60,120,144]:
 			s = source.simulation_copy()
 			game.state = s
 			assert(s.invest(district,step,slot))
@@ -150,12 +151,17 @@ func stocked(district: int, step: int):
 			var before: float = s.stage_seconds(district,slot)
 			button(p,true)
 			var ticks := 0
+			var speed := 2.5 if hz==60 else 3.95
+			var initial: float = game.rim_vector(p).angle()
 			for i in hz*5:
-				angle += 2.5*dt
+				angle += speed*dt
 				p = point(angle).round()
 				move(p)
 				ticks += 1
 				if not game.rim_ready(): break
+				var tooth := point(initial+s.shafts[k]-start)
+				rim_error = maxf(rim_error,p.distance_to(tooth))
+				assert(rim_error<1.5 and point(game.rim_pickup+s.shafts[k]).distance_to(tooth)<.01)
 				assert(not s.couplings[k])
 				game._process(dt)
 				if hz==60 and slot==1 and ticks==42: await photo("rim-"+label)
@@ -200,6 +206,7 @@ func payment(source, district: int, angle: float):
 		p = point(angle+.3).round()
 		move(p)
 		assert(not s.couplings[k] and s.shafts[k]>shaft)
+		if not forward: assert(point(game.rim_pickup+shaft).distance_to(point(angle).round())<1.5)
 		# Further events in this frame share one capped allowance.
 		for i in range(4,12):
 			p = point(angle+.1*i).round()

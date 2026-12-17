@@ -1012,7 +1012,31 @@ func footing_arc() -> PackedVector2Array:
 	if target(path[0])!="rim": return PackedVector2Array()
 	return path
 
+# Keep the guide on the gripped tooth even if the clutch slips.
+# A long stroke shows direction until the stop enters the next half turn.
+func held_rim_guide():
+	var center: Vector2 = game.rim_center()
+	var radius: float = game.rim_radius()+14
+	var start: float = game.rim_pickup+game.state.shafts[game.region-1]
+	var left: float = game.state.hand_remaining(game.region,true)
+	var span := minf(left,PI)
+	var path := PackedVector2Array()
+	for i in 49:
+		path.append(center+Vector2.from_angle(start+span*i/48.)*Vector2(radius,radius*game.view_sine))
+	if left>PI:
+		arc_guide(path)
+	else:
+		draw_polyline(path,INK,7,true)
+		draw_polyline(path,MINT,3,true)
+		draw_circle(path[-1],10,INK,true,-1,true)
+		draw_arc(path[-1],8,0,TAU,32,GOLD,3,true)
+		draw_circle(path[0],6,INK,true,-1,true)
+		draw_circle(path[0],4,MINT,true,-1,true)
+
 func rim_guide():
+	if is_finite(game.rim_pickup) and not game.state.couplings[game.region-1]:
+		held_rim_guide()
+		return
 	if game.state.footing_stage(game.region):
 		var path := footing_arc()
 		if not path.is_empty():

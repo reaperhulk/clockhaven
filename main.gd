@@ -329,6 +329,7 @@ var dial_slip := 0.0
 var pulling_paddle := false
 var paddle_slip := 0.0
 var rim_angle := 0.0
+var rim_pickup := INF
 var rim_valid := false
 
 func rim_center() -> Vector2:
@@ -1062,6 +1063,9 @@ func drag_rim(p: Vector2):
 		delta -= ratchet_slack
 		ratchet_slack = maxf(0,-delta)
 		if delta<=0: return
+		# The motor may have advanced while the pointer was stationary.
+		if is_finite(rim_pickup) and state.couplings[region-1]:
+			rim_pickup = rim_angle-delta-state.shafts[region-1]
 		advance_rim(p,delta)
 	else:
 		crank_pending = 0
@@ -1093,6 +1097,15 @@ func advance_rim(p: Vector2, delta: float):
 			var excess := maxf(0,minf(delta,left)-rim_budget)
 			crank_pending = excess if excess<=tolerance else 0.
 			dial_slip += excess-crank_pending
+		elif is_finite(rim_pickup):
+			# Carry at most the error from two rounded pointer samples.
+			# The next frame still spends governor travel to deliver it.
+			crank_sample = p
+			delta += crank_pending
+			var tolerance := minf(.04,1.5/maxf(1,rim_radius()*view_sine))
+			var requested := minf(delta,state.hand_remaining(region,true))
+			var excess := maxf(0,requested-rim_budget)
+			crank_pending = excess if excess<=tolerance else 0.
 		elif turning_dial and region in [3,4]:
 			# Both Lift handles share one reduced shaft, as do the mast and rails.
 			ratio = state.dial_ratio(region)
@@ -1877,6 +1890,7 @@ func abort_drag():
 	if turning_rim: state.release_rim(turning_rim)
 	turning_rim = 0
 	rim_takeover = false
+	rim_pickup = INF
 	gate_start = -1
 	axle_side = 0
 	turning_dial = false
@@ -3736,6 +3750,8 @@ func _input(event):
 							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
 							if paddle: begin_paddle()
+							elif not dial and region in [1,2]:
+								rim_pickup = rim_angle-state.shafts[region-1]
 							# A grab at the axle has no reliable starting angle.
 							# Establish it on the first sample clear of the hub.
 							rim_valid = fine<0 or socket_pin_vector(start,fine).length()>=socket_pin_radius()*.24

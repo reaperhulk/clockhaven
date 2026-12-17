@@ -16,6 +16,12 @@ func sample(p: Vector2, held := false):
 	frame += 1
 
 func run():
+	if film and "--rim" in OS.get_cmdline_user_args():
+		await exercise(false)
+		game.free()
+		print("PASS: rim recording")
+		quit()
+		return
 	var regrip := "--regrip" in OS.get_cmdline_user_args()
 	if row_film or "--pinions" in OS.get_cmdline_user_args() or not film:
 		for district in [1,2]:
@@ -63,6 +69,23 @@ func exercise(split: bool):
 	var wheel := dock.find_child("SocketWheel",true,false) as Node3D
 	var pin := dock.find_child("SocketPinion",true,false) as Node3D
 	var crown := dock.find_child("PierCrown",true,false) as MeshInstance3D
+	if film and "--rim" in OS.get_cmdline_user_args():
+		s.brass = s.PROJECT_COSTS[0][0]
+		assert(s.invest(1,0,1))
+		var angle := 2.85
+		var grip := point(angle).round()
+		for i in 10: await sample(grip)
+		button(grip,true)
+		for i in 120:
+			angle += .066
+			grip = point(angle).round()
+			move(grip)
+			await sample(grip,true)
+			if not game.turning_rim: break
+		assert(s.couplings[0]==1 and s.tool_ready(1))
+		button(grip,false)
+		for i in 24: await sample(grip)
+		return
 	s.brass = 0
 	drag(line.origin,line.ports[0])
 	assert(s.order==1 and s.turn_rim(1,6)==4)
