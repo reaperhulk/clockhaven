@@ -109,7 +109,13 @@ func play(t):
 				assert(s.save_game()==OK)
 				var saved = s.get_script().new()
 				saved.restore(0.)
-				assert(S.spans(saved)==S.spans(s))
+				assert(S.spans(saved).size()==S.spans(s).size())
+				for index in S.spans(s).size():
+					var live: Dictionary = S.spans(s)[index]
+					var restored: Dictionary = S.spans(saved)[index]
+					for field in ["gear","latched","mask","harness"]: assert(live[field]==restored[field])
+					# Text saves round the last decimal of the shaft angle.
+					for field in ["start","stop"]: assert(absf(live[field]-restored[field])<1e-9)
 			var copy = s.simulation_copy()
 			var sample = s.simulation_copy()
 			copy.advance_offline(360.)

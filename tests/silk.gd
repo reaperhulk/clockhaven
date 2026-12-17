@@ -4,12 +4,14 @@ const N = preload("res://north.gd")
 
 # Clip scenery to the height of the new involute train. Only the
 # wheel at the entrance should touch the existing train.
-func clearance(game,m,source=null):
+func clearance(game,m,source=null,radii := {}):
 	var cut = preload("res://tests/glass.gd").new()
 	var hub = source if source else game.north.sites[6].hub
 	for wheel in m.fixed:
 		var base: Vector3 = wheel.global_position
-		var box := AABB(base-Vector3(1.72,.13,1.72),Vector3(3.44,.31,3.44))
+		var radius: float = radii.get(wheel,1.7)
+		var extent := radius+.02
+		var box := AABB(base-Vector3(extent,.13,extent),Vector3(2*extent,.31,2*extent))
 		for part in game.find_children("*","MeshInstance3D",true,false):
 			if not part.is_visible_in_tree() or not part.mesh: continue
 			if hub.is_ancestor_of(part) or m.root.is_ancestor_of(part): continue
@@ -24,7 +26,7 @@ func clearance(game,m,source=null):
 					var a: Vector3 = poly[j-1]*Vector3(1,0,1)
 					var b: Vector3 = poly[j]*Vector3(1,0,1)
 					var depth := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,a,b).length()
-					assert(depth>1.70,str([base,part.get_path(),depth,a,b]))
+					assert(depth>radius,str([base,part.get_path(),depth,a,b]))
 
 func mesh(a,b,driver: int,driven: int):
 	var d: Vector3 = b.global_position-a.global_position

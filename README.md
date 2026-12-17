@@ -58,7 +58,11 @@ Each pair can fit one set at a time. Dies add 50% of the base blank value on tha
 
 **Build the Crown ring.** With all ten beacons lit, drag a double-ringed workshop gear to the Crown. Each pair cuts six leaves. Visit the Crown to drag a ready gold pin to the teal reader, or let the shaft feed it automatically. A completed quadrant keeps both bonuses until rewind.
 
-**Program a cam.** Once the ring is complete, drag a gold press to any teal table on the map. Hover before releasing to compare brass cost, batch size and premium. Every press and table can serve one cam per era. Match the numbers on the gears to follow an order. Queue another pair while the first runs. Drag either queued gear back to the Crown for a refund before cutting starts.
+**Cut the cam plates.** Complete the Crown ring and press **I** or select **Crown mill** on the map. Hold a coloured blank on the centre wheel to compare cost, torque and estimated cut time. Drag it to the 20-, 32- or 44-tooth cutter. Each cutter takes two blanks per plate. A small cutter turns faster but needs more torque. Press **1** for Reduction if it stalls.
+
+While a cut runs, drag a second blank to queue it. Cancel the queued cut for a full refund. After three idle turns a cutter fills its oil cup. Drag the teal cup to the active hub to reduce its load. After plate one, queue the same cutter to keep its oil. After plate two, the same material also carries oil across cutters. Four completed plates unlock automatic cams. Saves with cams already programmed keep their progress.
+
+**Program a cam.** Once all four plates are cut, drag a gold press to any teal table on the map. Hover before releasing to compare brass cost, batch size and premium. Every press and table can serve one cam per era. Match the numbers on the gears to follow an order. Queue another pair while the first runs. Drag either queued gear back to the Crown for a refund before cutting starts.
 
 Use **A** for automatic shifts or **1** for a heavy cut and **2** for a light finish. Visit the working press and drag the crank pin to a bypass valve. Release during compression when the ring turns teal. Balancing every valve reduces the cutting load by 65%. Both stages advance with their machines and continue offline. Each finished cam adds one percentage point of base blank value per piece in its batch at the selected table.
 

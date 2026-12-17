@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach and Windglass Hall are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach and Windglass Hall are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers and eighteen chords across 42 organ pipes. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers and eighteen chords across 42 organ pipes. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -32,24 +32,25 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Crown beacon | 26:03 | 30:05 |
 | Four charts and four returns | 27:18 | 32:41 |
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
-| Four production cams | 34:35 | 46:44 |
-| Four relay bearings | 35:34 | 48:06 |
-| Four cages | 37:08 | 50:32 |
-| Four relay beacons | 39:24 | 54:22 |
-| Eight musical movements | 42:20 | 59:53 |
-| Four glassworks windows | 45:52 | 65:30 |
-| Twelve silks | 51:17 | 80:34 |
-| Three fully rigged airships | 53:23 | 86:32 |
-| Twelve Skyway spans | 58:18 | 100:27 |
-| Six dials | 63:53 | 111:35 |
-| Three flowering beds | 68:27 | 123:35 |
-| Eighteen honeycomb cells | 74:00 | 138:16 |
-| Twelve lanterns | 79:29 | 152:02 |
-| Twenty-four star charts | 96:48 | 180:00 |
-| Frostmere’s thirty works | 108:23 | 200:19 |
-| All three North Locks | 118:29 | 228:24 |
-| Eighteen Gale Reach towers | 126:17 | 246:07 |
-| Windglass Hall | 140:03 | 267:58 |
+| Four cam plates | 42:19 | 58:07 |
+| Four production cams | 46:12 | 65:43 |
+| Four relay bearings | 47:11 | 67:06 |
+| Four cages | 48:45 | 69:33 |
+| Four relay beacons | 51:03 | 73:27 |
+| Eight musical movements | 53:56 | 78:52 |
+| Four glassworks windows | 57:28 | 84:30 |
+| Twelve silks | 62:53 | 99:34 |
+| Three fully rigged airships | 64:59 | 105:31 |
+| Twelve Skyway spans | 69:34 | 119:26 |
+| Six dials | 75:10 | 130:34 |
+| Three flowering beds | 79:38 | 142:34 |
+| Eighteen honeycomb cells | 85:10 | 157:16 |
+| Twelve lanterns | 90:40 | 171:01 |
+| Twenty-four star charts | 107:59 | 198:59 |
+| Frostmere’s thirty works | 119:34 | 219:18 |
+| All three North Locks | 129:40 | 247:23 |
+| Eighteen Gale Reach towers | 137:28 | 265:06 |
+| Windglass Hall | 151:14 | 286:57 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -60,6 +61,16 @@ Treat these as repeatable simulation measurements. Compare with fresh playtest s
 After lighting the Crown, finish a press and its matching table. Drag between the pair's map gears to cut tools. Drag the double-ringed gear to the Crown. Each pair funds one quadrant, in any order. Commissioning commits the pair until rewind and lets both machines keep their tooling once all six leaves seat. The press adds 2 N·m at the motor and the table adds 50% of base blank value.
 
 Each leaf takes one pass of the fitted machine's stations. The first half machines the part. The second feeds it automatically. In the Crown view, drag a ready gold pin to the reader to skip the remaining feed. Active star charts take priority. The machine continues feeding while the player works elsewhere. A stopped shaft cannot cut another leaf. Rewinding clears the ring.
+
+## Crown mill
+
+Six 32-tooth gears connect the Crown orrery to the central carrier. Each cut takes a fixed number of cutter revolutions. The 20-, 32- and 44-tooth heads draw 1.60, 1.00 and 0.73 times the tool torque at the line. A larger head can finish sooner if a small head would stall. The forecast includes governor shifts and any oil that will carry over from the current job.
+
+Each plate takes two brass, two bronze and two steel blanks, with two slots per cutter. Buying the entire set consumes 9.6 million brass. One job can wait in the feed. The player can recover that blank and its cost until the instant it engages. Pausing the drive stops both the cut and all three oil pumps. A cup fills in three idle turns and reduces cutting torque by 45%. The first plate adds oil return for consecutive cuts on the same head. The second adds oil return between heads working the same material.
+
+The active route queues work, oils cuts and groups alloys on the last two plates. It takes 11m40s. The exploratory route fills each head in sequence without oil or a queue and takes 18m59s. Both are scripted. The longest individual interval in the latter run was 73 seconds including decision time.
+
+Run `INDEX_FILM=/tmp/mill godot --audio-driver Dummy -s tests/industrial_route.gd` with an isolated save directory to record 375 frames at 30 fps. The replay checks nine gear contacts and all three cutter velocities on every frame, including engagement and oiling. The main route resumes from the pre-replay simulation state.
 
 ## Automatic cams
 

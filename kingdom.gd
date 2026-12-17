@@ -45,6 +45,7 @@ var primed := 0
 var burnished := {}
 var die_orders := {}
 var quadrants := {}
+var index_cuts := []
 var cam_orders := []
 var relays := {}
 var relay_queue := {}
@@ -1309,7 +1310,7 @@ func jack_torque() -> float:
 
 func gravity() -> float:
 	var weight := 0.0
-	if not cam_orders.is_empty(): weight += North.cam_load(self)*gearing(couplings[4])
+	if (cam_orders or index_cuts): weight += North.cam_load(self)*gearing(couplings[4])
 	if north_left>0: weight += North.force(self,north_site)*gearing(couplings[4])
 	if jobs.has(2) and levels[2]>0:
 		weight += trains[0][0].reflected_load(Train.ARBOR+2,jack_torque())
@@ -2197,7 +2198,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := INF
 		var cam_stop := INF
-		if couplings[4] and not cam_orders.is_empty():
+		if couplings[4] and (cam_orders or index_cuts):
 			cam_stop = minf(North.cam_limit(self),North.Relay.limit(self))
 			if windows: cam_stop = minf(cam_stop,Glass.limit(self))
 			if silk:
@@ -2388,6 +2389,7 @@ func rewind(choice := -1) -> void:
 		burnished.clear()
 		die_orders.clear()
 		quadrants.clear()
+		index_cuts.clear()
 		cam_orders.clear()
 		relays.clear()
 		relay_queue.clear()
@@ -2427,7 +2429,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","index_cuts","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2465,6 +2467,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	burnished.clear()
 	die_orders.clear()
 	quadrants.clear()
+	index_cuts.clear()
 	cam_orders.clear()
 	relays.clear()
 	relay_queue.clear()

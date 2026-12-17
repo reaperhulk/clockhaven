@@ -3587,7 +3587,15 @@ func controls_menu():
 		var arcade: bool = game.north.arcade.inside
 		var atlas: bool = game.north.atlas.inside
 		var ice: bool = game.north.ice.inside
-		if game.north.organ.inside:
+		if game.north.cutter.inside or (cams and game.north.N.Index.done(game.state)<24):
+			control_section(670,175,"Crown mill   [I]",[
+				["Drag blank","Choose one of three cutters"],
+				["Small gear","More speed and higher load"],
+				["Large gear","Less torque needed"],
+				["Gold lights","Slots left on each cutter"],
+				["Next blank","Queue while cutting"],
+				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[
 				["Drag a stop","Feed a lit wheel"],
 				["Stop number","Air per shaft turn"],

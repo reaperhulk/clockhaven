@@ -3,6 +3,7 @@ extends "res://tests/crown_route.gd"
 const Campaign = preload("res://tests/campaign.gd")
 var industry_time := 0.
 var crown := 0.
+var index_time := 0.
 
 func prepare(s):
 	var opening := Campaign.campaign(Campaign.DIRECT,5,false,s)
@@ -149,6 +150,9 @@ func run():
 	await capture("crown")
 	assert(absf(crown+elapsed-(1839. if decision==1. else 2348.))<30.)
 	print("Industrial route | %.2f seconds"%[crown+elapsed])
+	var prior := elapsed
+	await preload("res://tests/indexing.gd").new().play(self)
+	index_time = elapsed-prior
 	await run_cams()
 	await run_relays()
 	await preload("res://tests/rounds.gd").new().play(self)
@@ -207,8 +211,6 @@ func order_cam(press: int, table: int):
 func run_cams():
 	var s = game.state
 	check_matches(s)
-	key(KEY_ESCAPE)
-	settle()
 	assert(not map.detail)
 	if s.governor: key(KEY_A)
 	key(KEY_F1)
@@ -286,7 +288,7 @@ func run_cams():
 	var fresh = s.simulation_copy()
 	fresh.rewind()
 	assert(fresh.cam_orders.is_empty() and N.cam_load(fresh)==0)
-	assert(absf(crown+elapsed-(2075. if decision==1. else 2804.))<35)
+	assert(absf(crown+elapsed-index_time-(2075. if decision==1. else 2804.))<35)
 	await capture("drive")
 	print("PASS: automatic cams | %.2f seconds"%[crown+elapsed])
 
@@ -412,7 +414,7 @@ func run_relays():
 			assert(not Relay.eligible(s,town,s.relays[town].table))
 		print("Cable tier ",tier+1," at ",crown+elapsed," | brass ",s.brass)
 	assert(is_equal_approx(N.line_drag(s),.64*drag))
-	if crown>0: assert(absf(crown+elapsed-(2364. if decision==1. else 3262.))<45.)
+	if crown>0: assert(absf(crown+elapsed-index_time-(2364. if decision==1. else 3262.))<45.)
 	await capture("network")
 	visit(map.freight_point(game,3,true))
 	await capture("relay")

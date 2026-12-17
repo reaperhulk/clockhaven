@@ -1,6 +1,7 @@
 extends RefCounted
 ## Northreach is a physical tree. One sun shaft feeds all installed
 ## arbors. The Crown's latch needs every outlying beacon, not a reset.
+const Index = preload("res://indexer.gd")
 const Relay = preload("res://relay.gd")
 const NAMES = ["Dawn Gate","Forge","Mint","Foundry","Exchange","Quarry","Harbor","Kiln","Vault","Crown"]
 const PARENT = [-1,0,0,1,2,1,2,3,4,0]
@@ -326,7 +327,7 @@ static func advice(s) -> String:
 # Each bank unlocks one direction. Manual changes last to the next cam.
 static func govern(s):
 	if s.fleet: s.Air.govern(s)
-	if not s.governor or not s.couplings[4] or (s.north_left<=0 and active_cam(s).is_empty() and s.relays.is_empty()): return
+	if not s.governor or not s.couplings[4] or (s.north_left<=0 and active_cam(s).is_empty() and Index.active(s).is_empty() and s.relays.is_empty()): return
 	s.couplings[4] = governor_slot(s)
 
 static func governor_slot(s, next_load := -1.0) -> int:
@@ -571,11 +572,15 @@ static func cam_head(s, job: Dictionary) -> int:
 	return job.press if job.transfer-s.shafts[4]>1e-8 else job.table
 
 static func cam_limit(s) -> float:
+	var cut := Index.active(s)
+	if cut: return cut.finish
 	var job := active_cam(s)
 	if job.is_empty(): return INF
 	return job.transfer if cam_head(s,job)==job.press else job.finish
 
 static func cam_load(s) -> float:
+	if not s.cam_orders:
+		return Index.active(s).get("load",0.)
 	var head := cam_head(s,active_cam(s))
 	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)+s.Honey.load_at(s)
 	# Cutting force is measured at the tool and reflected to the line.
@@ -590,7 +595,7 @@ static func pending_cams(s) -> int:
 	return pending
 
 static func program_cam(s, press: int, table: int) -> bool:
-	if press not in PRESSES or table-1 not in PRESSES or not ring_complete(s): return false
+	if press not in PRESSES or table-1 not in PRESSES or not ring_complete(s) or Index.done(s)<Index.SIZE: return false
 	if not s.couplings[4] or pending_cams(s)>=CAM_QUEUE: return false
 	if not cam_for(s,press).is_empty() or not cam_for(s,table).is_empty(): return false
 	var batch := cam_batch(press,table)

@@ -1,0 +1,171 @@
+extends RefCounted
+const I = preload("res://indexer.gd")
+
+func mesh(a,b,driver: int,driven: int):
+	var d: Vector3 = b.global_position-a.global_position
+	assert(absf(d.length()-.05*(driver+driven))<.00002 and absf(d.y)<.00002,str(d))
+	var beta := atan2(d.x,d.z)
+	var phase: float = (beta-a.global_rotation.y)*driver+(beta+PI-b.global_rotation.y)*driven
+	assert(absf(angle_difference(phase,PI))<.0002,str([phase,driver,driven]))
+
+func check(t):
+	var b = t.map.cutter
+	var a = t.map.sites[9].works.rotor
+	for i in 6:
+		mesh(a,b.line[i],56 if i==0 else 32,32)
+		a = b.line[i]
+	for k in 3: mesh(a,b.heads[k],32,I.TEETH[k])
+
+func clearance(t):
+	var b = t.map.cutter
+	var zone := {"root":b.root,"fixed":b.line+b.heads}
+	var radii := {}
+	for k in 3: radii[b.heads[k]] = .05*I.TEETH[k]+.1
+	preload("res://tests/silk.gd").new().clearance(t.game,zone,t.map.sites[9].works.rotor,radii)
+
+func continuity(s):
+	var off = s.simulation_copy()
+	var copy = s.simulation_copy()
+	off.advance_offline(180.)
+	for k in 720: copy.advance(.25)
+	assert(I.done(off)==2 and I.done(copy)==2)
+	assert(absf(off.shafts[4]-copy.shafts[4])<.0001)
+	assert(is_equal_approx(off.brass,copy.brass))
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		copy.restore(0.)
+		assert(copy.index_cuts.size()==s.index_cuts.size())
+		for j in copy.index_cuts.size():
+			var left: Dictionary = copy.index_cuts[j]
+			var right: Dictionary = s.index_cuts[j]
+			assert(left.head==right.head and left.pin==right.pin and left.load==right.load)
+			for field in ["start","finish"]: assert(absf(left[field]-right[field])<1e-9)
+	copy.couplings[4] = 0
+	var shaft: float = copy.shafts[4]
+	copy.advance_offline(180.)
+	assert(shaft==copy.shafts[4])
+	off.rewind()
+	assert(off.index_cuts.is_empty())
+
+func play(t):
+	var g = t.game
+	var s = g.state
+	var b = t.map.cutter
+	var fast: bool = t.decision==1.
+	var start: float = t.elapsed
+	assert(not s.North.program_cam(s,1,2))
+	var poor = s.simulation_copy()
+	poor.brass = I.COST[0]-1
+	assert(not I.fit(poor,0,0) and poor.index_cuts.is_empty())
+	if fast: t.key(KEY_I)
+	else: t.pull(b.LINK.get_center(),b.LINK.get_center())
+	t.settle()
+	assert(b.inside)
+	if not s.governor: t.key(KEY_A)
+	check(t)
+	clearance(t)
+	if OS.get_environment("INDEX_FILM"): await film(t,OS.get_environment("INDEX_FILM"))
+	t.key(KEY_F1)
+	await t.capture("index-help")
+	t.key(KEY_ESCAPE)
+	await t.capture("index")
+	var offset := 0.
+	var aided := 0
+	for tick in 5000:
+		var n := I.done(s)
+		if n==24: break
+		var j: int = s.index_cuts.size()
+		if j<=n+int(fast) and j/6==n/6:
+			var pin: int = I.BATCH[n/6].find(j%6/2) if fast and n>=12 else j%6
+			if fast and n>=12 and j%2: pin = I.BATCH[n/6].rfind(j%6/2)
+			var head := I.material(n,pin) if fast else pin/2
+			t.wait_for_drive(t.decision)
+			var p: Vector2 = b.point(g,b.pins[pin])
+			var q: Vector2 = b.point(g,b.feed[head])
+			assert(Rect2(20,99,735,588).has_point(p) and Rect2(20,99,735,588).has_point(q))
+			var funds: float = s.brass
+			t.click(p,true,false)
+			assert(b.held==pin,str([p,b.held]))
+			t.move_to(q)
+			if not j: await t.capture("index-preview")
+			t.click(q,false,false)
+			assert(s.index_cuts.size()==j+1)
+			assert(is_equal_approx(funds-s.brass,I.COST[I.material(n,pin)]))
+			if j==7 and fast:
+				assert(s.index_cuts[6].head!=head and not s.index_cuts[7].has("oiled"))
+			if j==1 and fast:
+				assert(not I.fit(s,3,1))
+				var cancel := Vector2(999,622)
+				t.pull(cancel,cancel)
+				assert(s.index_cuts.size()==1 and is_equal_approx(funds,s.brass))
+				t.pull(p,q)
+				continuity(s)
+			assert(not I.fit(s,pin,head))
+			check(t)
+			continue
+		var job := I.active(s)
+		if fast and job and not job.has("oiled"):
+			var k := 1 if job.head==0 else 0
+			if I.ready(s,k):
+				var load: float = job.load
+				if not aided: await t.capture("index-oil")
+				t.pull(b.point(g,b.cups[k]),b.point(g,b.feed[job.head]))
+				assert(job.has("oiled") and job.load<load and not I.oil(s,k))
+				aided += 1
+		t.wait_for_drive(1.)
+		if tick%9==0: check(t)
+		if I.done(s)>n:
+			print("Cut ",n+1," | ",t.elapsed-start-offset)
+			offset = t.elapsed-start
+			if n==12: await t.capture("index-third")
+	assert(I.done(s)==24 and not I.fit(s,0,1))
+	if fast:
+		assert(aided<24 and aided>12)
+		for order in s.index_cuts: assert(order.has("oiled"))
+	else: assert(aided==0)
+	await t.capture("index-done")
+	assert(absf(t.elapsed-start-(700. if fast else 1139.))<12.)
+	print("PASS: Crown mill | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
+	t.key(KEY_2)
+	t.key(KEY_ESCAPE)
+	t.settle()
+	assert(not b.inside and not t.map.detail)
+
+# Optional real-time replay from a copy of the newly completed Crown.
+# The regular route then starts with the original angle and treasury.
+func film(t,folder: String):
+	var game = t.game
+	var b = t.map.cutter
+	var original = game.state
+	game.state = original.simulation_copy()
+	var s = game.state
+	DirAccess.make_dir_recursive_absolute(folder)
+	var gesture := -1
+	for frame in 375:
+		var from: Vector2 = b.point(game,b.pins[0 if frame<82 else 1])
+		var target: Vector2 = b.point(game,b.feed[0])
+		var tick := frame-12 if frame<82 else frame-82
+		if I.ready(s,1) and gesture<0: gesture = frame
+		if gesture>=0:
+			tick = frame-gesture
+			from = b.point(game,b.cups[1])
+		if tick==0: t.click(from,true,false)
+		if tick in range(24):
+			t.move_to(from.lerp(target,smoothstep(0.,21.,tick)))
+		if tick==24: t.click(target,false,false)
+		var start: float = s.shafts[4]
+		var old := []
+		for head in b.heads: old.append(head.rotation.y)
+		game._process(1./30.)
+		check(t)
+		for k in 3:
+			var d: float = (s.shafts[4]-start)*32./I.TEETH[k]
+			assert(absf(angle_difference(old[k]+d,b.heads[k].rotation.y))<.00002)
+		game.hud.queue_redraw()
+		await RenderingServer.frame_post_draw
+		var pixels = t.root.get_texture().get_image()
+		assert(pixels.save_jpg(folder.path_join("%03d.jpg"%frame),.96)==OK)
+		if frame%75==0: print("Mill frame ",frame," | draws ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	game.state = original
+	t.settle()
+	assert(s.index_cuts.size()==2 and s.index_cuts[0].has("oiled"))
