@@ -55,6 +55,7 @@ var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
 var cutter := preload("res://crown_mill.gd").new()
+var ridge := preload("res://rimeworks.gd").new()
 var sunpress := preload("res://sunpress.gd").new()
 var fjord := preload("res://fjord.gd").new()
 var coast := preload("res://saltglass.gd").new()
@@ -518,6 +519,7 @@ func sync(s):
 	coast.sync(self,s)
 	fjord.sync(self,s)
 	sunpress.sync(self,s)
+	ridge.sync(self,s)
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -600,6 +602,12 @@ func view_garden(game,side: bool):
 	garden.side = side
 	frame(game,true,false,false,false,false,Extension.GARDEN)
 
+func view_rime(game,side := false):
+	selected = 0
+	ridge.side = side
+	game.state.Rime.init(game.state)
+	frame(game,true,false,false,false,false,Extension.RIME)
+
 func view_press(game,side := false):
 	sunpress.side = side
 	selected = 0
@@ -651,7 +659,7 @@ func view_hive(game,side: bool):
 	hive.side = side
 	frame(game,true,false,false,false,false,Extension.HIVE)
 
-enum Extension {NONE,MILL,FLEET,BRIDGE,LATHE,GARDEN,HIVE,ARCADE,ATLAS,ICE,GALE,ORGAN,CUTTER,COAST,FJORD,HELIO}
+enum Extension {NONE,MILL,FLEET,BRIDGE,LATHE,GARDEN,HIVE,ARCADE,ATLAS,ICE,GALE,ORGAN,CUTTER,COAST,FJORD,HELIO,RIME}
 
 func frame(game, close: bool, cable := false, to_tool := false, play_clock := false, glass := false, extension := Extension.NONE):
 	var east := extension==Extension.MILL
@@ -672,6 +680,8 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	glazing = tuning and glass
 	cutter.inside = extension==Extension.CUTTER
 	cutter.held = -1
+	ridge.inside = extension==Extension.RIME
+	ridge.held = -1
 	sunpress.inside = extension==Extension.HELIO
 	sunpress.held = -1
 	fjord.inside = extension==Extension.FJORD
@@ -907,6 +917,17 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		size = 13.6
 		yaw = -PI/2
 		tilt = 1.18
+	if ridge.inside:
+		var origin: Vector3 = hive.origin(self,game.state)+atlas.HUB+ice.ORIGIN+gale.ORIGIN+organ.OFFSET+coast.OFFSET+fjord.offset(self)+sunpress.offset(self)+ridge.OFFSET
+		pos = origin+Vector3(8.6,1.62,0.)
+		size = 29.
+		tilt = 1.12
+		yaw = 0.
+		if ridge.side:
+			size = 14.5
+			tilt = .71
+			yaw = -.6
+			pos = origin+UP*2.66
 	if sunpress.inside:
 		var origin: Vector3 = hive.origin(self,game.state)+atlas.HUB+ice.ORIGIN+gale.ORIGIN+organ.OFFSET+coast.OFFSET+fjord.offset(self)+sunpress.offset(self)
 		pos = origin+Vector3(4.95,.46,-.27)
@@ -1035,6 +1056,11 @@ func tick(game, delta: float):
 		if sunpress.prior>=0 and n>sunpress.prior: game.play_sound(game.BELL,-8.)
 		sunpress.prior = n
 	else: sunpress.prior = -1
+	if ridge.inside:
+		var n: int = game.state.Rime.count(game.state)
+		if ridge.prior>=0 and n>ridge.prior: game.play_sound(game.BELL,-8.)
+		ridge.prior = n
+	else: ridge.prior = -1
 	organ.listen(game,delta)
 	if gale.inside and gale.wide:
 		var live: int = game.state.Wind.count(game.state) if game.state.Wind.active(game.state) else -1
@@ -1687,7 +1713,7 @@ func inspect_at(game, p: Vector2) -> bool:
 	if not detail and game.state.Rose.open(game.state) and lathe.MAP.has_point(p):
 		view_lathe(game,false)
 		return true
-	if yard.inside or bridge.inside or lathe.inside or garden.inside or hive.inside or arcade.inside or atlas.inside or ice.inside or gale.inside or organ.inside or cutter.inside or coast.inside or fjord.inside or sunpress.inside: return false
+	if yard.inside or bridge.inside or lathe.inside or garden.inside or hive.inside or arcade.inside or atlas.inside or ice.inside or gale.inside or organ.inside or cutter.inside or coast.inside or fjord.inside or sunpress.inside or ridge.inside: return false
 	if not detail and game.state.Silk.open(game.state) and mill.mark(game).has_point(p):
 		selected = 0
 		frame(game,true,false,false,false,false,Extension.MILL)
@@ -2058,7 +2084,8 @@ func input(game, event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_V:
-				if sunpress.inside: view_press(game,not sunpress.side)
+				if ridge.inside: view_rime(game,not ridge.side)
+				elif sunpress.inside: view_press(game,not sunpress.side)
 				elif fjord.inside: view_prism(game,not fjord.close)
 				elif coast.inside: view_delta(game,not coast.wide)
 				elif organ.inside: view_organ(game,not organ.side)
@@ -2071,6 +2098,8 @@ func input(game, event):
 				elif lathe.inside: view_lathe(game,not lathe.close)
 				elif bridge.inside: view_bridge(game,not bridge.wide)
 				elif yard.inside: view_yard(game,not yard.overlook)
+			KEY_N:
+				if s.Rime.open(s): view_rime(game)
 			KEY_H:
 				if s.Helio.open(s): view_press(game)
 			KEY_L:
@@ -2141,7 +2170,7 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
-		if sunpress.press(game,start) or fjord.press(game,start) or coast.press(game,start) or cutter.press(game,start) or organ.press(game,start) or gale.press(game,start) or ice.press(game,start) or atlas.press(game,start) or arcade.press(game,start) or hive.press(game,start) or garden.press(game,start) or lathe.press(game,start) or bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
+		if ridge.press(game,start) or sunpress.press(game,start) or fjord.press(game,start) or coast.press(game,start) or cutter.press(game,start) or organ.press(game,start) or gale.press(game,start) or ice.press(game,start) or atlas.press(game,start) or arcade.press(game,start) or hive.press(game,start) or garden.press(game,start) or lathe.press(game,start) or bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
 		if following and not tuning and s.movements==8 and start.distance_to(music.hub(game))<=48:
 			frame(game,true,true,false,true)
 			return
@@ -2184,6 +2213,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if ridge.held>=0:
+			ridge.release(game,pointer)
+			return
 		if sunpress.held>=0:
 			sunpress.release(game,pointer)
 			return
@@ -2532,7 +2564,7 @@ func overlay(h):
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
 	if N.ring_complete(s):
-		h.label(268,49,"CHAPTER  IV" if ice.inside or gale.inside or organ.inside or coast.inside or fjord.inside or sunpress.inside else "CHAPTER  III",14,h.GOLD)
+		h.label(268,49,"CHAPTER  IV" if ice.inside or gale.inside or organ.inside or coast.inside or fjord.inside or sunpress.inside or ridge.inside else "CHAPTER  III",14,h.GOLD)
 		var progress := "%d / 4 cams"%(s.cam_orders.size()-N.pending_cams(s))
 		if N.Index.done(s)<24: progress = "%d / 24 blanks"%N.Index.done(s)
 		if Relay.unlocked(s): progress = "%d / 12 tiers"%Relay.built(s)
@@ -2543,7 +2575,8 @@ func overlay(h):
 		if s.Skyway.ready(s): progress = "%d / 12 spans"%s.Skyway.count(s)
 		if s.Rose.open(s): progress = "%d / 24 cuts"%s.Rose.count(s)
 		if s.Water.open(s): progress = "%d / 18 flowers"%s.Water.total(s)
-		if s.Helio.open(s): progress = "%d / 24 plates"%s.Helio.count(s)
+		if s.Rime.open(s): progress = "%d / 60 lifts"%s.Rime.count(s)
+		elif s.Helio.open(s): progress = "%d / 24 plates"%s.Helio.count(s)
 		elif s.Prism.open(s): progress = "%d / 12 beacons"%s.Prism.count(s)
 		elif s.Delta.open(s): progress = "%d / 36 stations"%s.Delta.count(s)
 		elif s.Organ.open(s): progress = "%d / 18 chords"%s.Organ.count(s)
@@ -2962,6 +2995,9 @@ func overlay(h):
 		if s.Helio.open(s):
 			goal = "Heliograph   •   %d / 24 plates"%s.Helio.count(s)
 			help = "Press H to route the light"
+		if s.Rime.open(s):
+			goal = "Rimeworks   •   %d / 60 lifts"%s.Rime.count(s)
+			help = "Press N to operate the ridge crane"
 	if (overview or chart.visible(self,s)) and not busy and N.ring_complete(s) and N.Index.done(s)<24:
 		h.panel(832,575,291,54,h.INK,h.GOLD,16)
 		h.label(832,610,"Crown mill   [I]",20,h.GOLD,true,291)
@@ -2969,6 +3005,10 @@ func overlay(h):
 		help = "Open the Crown mill to prepare the automatic workshops"
 	if cutter.inside and not busy:
 		var tips := cutter.overlay(h)
+		goal = tips[0]
+		help = tips[1]
+	if ridge.inside and not busy:
+		var tips := ridge.overlay(h)
 		goal = tips[0]
 		help = tips[1]
 	if sunpress.inside and not busy:
@@ -3137,7 +3177,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if sunpress.held>=0 or fjord.held>=0 or coast.held>=0 or cutter.held>=0 or organ.held>=0 or gale.held>=0 or ice.held>=0 or atlas.held>=0 or arcade.held>=0 or hive.held>=0 or garden.held>=0 or lathe.held>=0 or bridge.held>=0 or yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if ridge.held>=0 or sunpress.held>=0 or fjord.held>=0 or coast.held>=0 or cutter.held>=0 or organ.held>=0 or gale.held>=0 or ice.held>=0 or atlas.held>=0 or arcade.held>=0 or hive.held>=0 or garden.held>=0 or lathe.held>=0 or bridge.held>=0 or yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

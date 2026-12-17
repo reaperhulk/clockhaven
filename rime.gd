@@ -1,0 +1,165 @@
+extends RefCounted
+## A 24-tooth sun drives either the three-arm carrier (ring brake)
+## or the 60-tooth internal wheel (carrier brake). The boom has its
+## own clutch, so its position survives a reversal or a paused lift.
+const STOPS := [0,3,5,8,11,13,16,18,21,26,28,30]
+const RADII := [8.1,9.3,7.15,7.74,9.6,7.35,8.57,9.82,7.51,9.47,7.23,9.18]
+const RATIO := [24./84.,-24./60.]
+const LEVELS := ["Pier","Workshop","Gallery","Roof","Lantern"]
+const TOTAL := 60
+const HOME := 24
+const STEP := TAU/32.
+
+static func open(s) -> bool:
+	return s.Helio.count(s)==24
+
+static func init(s):
+	if open(s) and not s.fleet.has("rime"):
+		s.fleet.rime = {"anchor":s.Honey.travel(s),"ring":0.,"sun":0.,"mode":0,
+			"order":[],"tiers":[0,0,0,0,0,0,0,0,0,0,0,0],"jobs":[],"pins":[0,0,0]}
+
+static func count(s) -> int:
+	return s.fleet.rime.order.size() if s.fleet.has("rime") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("rime") and not s.fleet.rime.jobs.is_empty()
+
+static func ratio(s) -> float:
+	return s.Helio.ratio(s)*112./32.
+
+static func angles(s) -> Array:
+	var r: Dictionary = s.fleet.rime
+	var delta: float = (s.Honey.travel(s)-r.anchor)*ratio(s)
+	var sun: float = r.sun+delta
+	var ring: float = r.ring+delta*RATIO[r.mode] if r.mode else r.ring
+	return [sun,ring,(24.*sun+60.*ring)/84.]
+
+static func shift(s,mode: int):
+	var r: Dictionary = s.fleet.rime
+	if r.mode==mode: return
+	var phase := angles(s)
+	r.sun = phase[0]
+	r.ring = phase[1]
+	r.anchor = s.Honey.travel(s)
+	r.mode = mode
+
+static func projected(s,i: int) -> int:
+	var r: Dictionary = s.fleet.rime
+	var level: int = r.tiers[i]
+	for job in r.jobs:
+		if job.site==i: level += 1
+	return level
+
+static func ready(s,i: int) -> bool:
+	if i not in range(12): return false
+	var level := projected(s,i)
+	if level>=5: return false
+	# The first footholds are beside the inlet. Routes can extend in
+	# either direction. Every upper storey needs a neighbouring brace.
+	var beside := maxi(projected(s,(i+11)%12),projected(s,(i+1)%12))
+	return (level==0 and i in [8,9]) or beside>=maxi(1,level)
+
+static func capacity(s) -> int:
+	return 2+s.fleet.rime.pins[0]
+
+static func spare(s) -> int:
+	var r: Dictionary = s.fleet.rime
+	return mini(9,count(s)/6)-r.pins[0]-r.pins[1]-r.pins[2]
+
+static func pin(s,k: int) -> bool:
+	if not s.fleet.has("rime") or k not in range(3) or not spare(s) or s.fleet.rime.pins[k]>=3: return false
+	s.fleet.rime.pins[k] += 1
+	return true
+
+static func cost(i: int,level: int) -> int:
+	return (4+level+(2 if RADII[i]>9. else 0))*300000
+
+static func head(s) -> int:
+	var r: Dictionary = s.fleet.rime
+	return STOPS[r.order.back()] if r.order else HOME
+
+static func route(s,i: int,mode: int) -> Dictionary:
+	var r: Dictionary = s.fleet.rime
+	var start: int = STOPS[r.jobs.back().site] if r.jobs else head(s)
+	var stop: int = STOPS[i]
+	var steps := posmod(stop-start,32) if mode==0 else -posmod(start-stop,32)
+	var tier := projected(s,i)
+	# A westerly crosswind loads exposed spans. Shelter grows as the
+	# neighbouring piers are rebuilt, including earlier booked work.
+	var shelter := mini(projected(s,(i+11)%12),projected(s,(i+1)%12))
+	var wind := maxi(0,tier+1-shelter)
+	var weight: float = (62.+tier*11.+wind*12.)*RADII[i]/8.*(1.-.11*r.pins[1])
+	var hoist: float = (.34+tier*.037+wind*.021)*(1.-.11*r.pins[2])
+	return {"site":i,"tier":tier,"start":start,"steps":steps,"mode":mode,"weight":weight,
+		"hoist":hoist,"wind":wind,"brace":-1}
+
+static func cycles(job: Dictionary) -> float:
+	return absf(job.steps)/32.+job.hoist
+
+static func effort(s,job: Dictionary) -> float:
+	return job.weight*absf(RATIO[job.mode])*ratio(s)*(.68 if job.brace>=0 else 1.)
+
+static func load_at(s) -> float:
+	return effort(s,s.fleet.rime.jobs.front())
+
+static func forecast(s,job: Dictionary) -> Vector3:
+	var v: Vector3 = s.Delta.output(s,effort(s,job))
+	var rpm: float = v.z*ratio(s)*absf(RATIO[job.mode])
+	return Vector3(v.x,v.y,60.*cycles(job)/maxf(.001,rpm))
+
+static func plan(s):
+	var job: Dictionary = s.fleet.rime.jobs.front()
+	shift(s,job.mode)
+	var h: Dictionary = s.fleet.hive
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = h.start+TAU*cycles(job)/(ratio(s)*absf(RATIO[job.mode]))
+	s.Honey.tune(s)
+
+static func submit(s,i: int,mode: int) -> bool:
+	if not open(s) or s.Honey.pending(s) or mode not in range(2): return false
+	init(s)
+	var r: Dictionary = s.fleet.rime
+	if r.jobs.size()>=capacity(s) or not ready(s,i): return false
+	var job := route(s,i,mode)
+	var price := cost(i,job.tier)
+	if s.brass<price: return false
+	s.brass -= price
+	r.jobs.append(job)
+	if r.jobs.size()==1: plan(s)
+	return true
+
+static func refund(s) -> bool:
+	if not active(s) or s.fleet.rime.jobs.size()<2: return false
+	var job: Dictionary = s.fleet.rime.jobs.pop_back()
+	s.brass += cost(job.site,job.tier)
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	var h: Dictionary = s.fleet.hive
+	return clampf((s.Honey.travel(s)-h.start)/(h.stop-h.start),0.,1.)
+
+static func support(s,i: int) -> bool:
+	if not active(s) or i not in range(12): return false
+	var r: Dictionary = s.fleet.rime
+	var job: Dictionary = r.jobs.front()
+	return job.brace<0 and r.tiers[i]>0 and posmod(job.site-i,12) in [1,11]
+
+static func can_brace(s) -> bool:
+	return active(s) and (progress(s)>=.12 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+
+static func brace(s,i: int) -> bool:
+	if not support(s,i) or not can_brace(s): return false
+	s.fleet.rime.jobs[0].brace = i
+	s.Honey.tune(s)
+	return true
+
+static func finish(s):
+	var r: Dictionary = s.fleet.rime
+	var job: Dictionary = r.jobs.pop_front()
+	r.order.append(job.site)
+	r.tiers[job.site] += 1
+	if r.jobs: plan(s)
+	else: s.Honey.tune(s)

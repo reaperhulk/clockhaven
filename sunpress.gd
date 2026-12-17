@@ -17,6 +17,7 @@ var courses := []
 var sockets: Node3D
 var side := false
 var gears := []
+var output_phase := 0.
 var bars := []
 var gems := []
 var lamps := []
@@ -230,6 +231,7 @@ func sync(map,s):
 	for j in 5:
 		phi = map.city.mesh_phase(PI/2,phi,48 if j==0 else 32,112 if j==4 else 32)
 		gears[j].rotation.y = fmod(phi,TAU)
+	output_phase = phi
 	if n!=H.draft(s) or mask!=s.fleet.helio.mask:
 		n = H.draft(s)
 		mask = s.fleet.helio.mask
@@ -364,6 +366,9 @@ func overlay(h) -> Array:
 		h.label(814,255,"All twenty-four paths aligned",22,h.GOLD,true)
 		h.label(814,311,"%d foil plates printed"%f.quick,18,h.WHITE)
 		tip = "Printing the final plates" if H.active(s) else "The heliograph is complete   •   V to inspect the sun dial"
+	if f.printed==H.TOTAL:
+		h.panel(814,360,391,46,h.PANEL,h.GOLD,11)
+		h.label(814,390,"Rimeworks   [N]",18,h.GOLD,true,391)
 	var info := "Idle   •   Two plate slots"
 	if f.jobs:
 		info = "%s   •   %d%%   •   %d waiting"%["Foil" if f.jobs[0] else "Copper",100*H.progress(s),f.jobs.size()-1]

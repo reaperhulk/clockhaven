@@ -1,0 +1,221 @@
+extends RefCounted
+const R = preload("res://rime.gd")
+var gauge = preload("res://tests/delta.gd").new()
+
+func motion(t,dt: float):
+	var s = t.game.state
+	var b = t.map.ridge
+	var prev = t.map.sunpress.gears.back()
+	var start: float = s.Honey.travel(s)
+	var initial := R.angles(s)
+	var angle: float = b.line.back().rotation.y
+	var completed := R.count(s)
+	var mode: int = s.fleet.rime.mode
+	t.wait_for_drive(dt)
+	var delta: float = (s.Honey.travel(s)-start)*R.ratio(s)
+	var phase := R.angles(s)
+	assert(absf(phase[0]-initial[0]-delta)<.00001)
+	assert(absf(angle_difference(angle+delta,b.line.back().rotation.y))<.0001)
+	if completed==R.count(s):
+		var locked := 1+mode
+		assert(absf(initial[locked]-phase[locked])<.00001)
+		assert(absf(phase[3-locked]-initial[3-locked]-R.RATIO[mode]*delta)<.00001)
+	for j in 5:
+		gauge.mesh(prev,b.line[j],112 if not j else 32,32)
+		prev = b.line[j]
+	for k in 3:
+		var theta := k*TAU/3
+		var wheel = b.planets[k]
+		assert(wheel.position.distance_to(Vector3.BACK.rotated(Vector3.UP,theta)*2.1)<.0001)
+		var expected: float = t.map.city.mesh_phase(theta,phase[0]-phase[2],24,18)
+		assert(absf(angle_difference(expected,wheel.rotation.y))<.0001)
+		var contact: float = 60.*(theta+phase[2]-phase[1])-18.*(theta-wheel.rotation.y)
+		assert(absf(angle_difference(contact,PI))<.0001)
+
+func check_save(s):
+	var a = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		# ConfigFile rounds floating point angles and hoist lengths.
+		var saved: Dictionary = a.fleet.rime
+		var live: Dictionary = s.fleet.rime
+		for field in ["order","tiers","mode","pins"]: assert(saved[field]==live[field])
+		assert(saved.jobs.size()==live.jobs.size())
+		for j in live.jobs.size():
+			for field in live.jobs[j]:
+				if field in ["weight","hoist"]:
+					assert(absf(saved.jobs[j][field]-live.jobs[j][field])<.000001)
+				else:
+					assert(saved.jobs[j][field]==live.jobs[j][field])
+		for k in 3: assert(absf(R.angles(s)[k]-R.angles(a)[k])<.000001)
+		assert(absf(R.progress(s)-R.progress(a))<.000001)
+	var u := R.progress(a)
+	a.couplings[4] = 0
+	a.advance_offline(300.)
+	assert(is_equal_approx(R.progress(a),u))
+	a = s.simulation_copy()
+	var b = s.simulation_copy()
+	a.advance_offline(600.)
+	for i in 600: b.advance(1.)
+	assert(a.fleet.rime.order==b.fleet.rime.order and not R.active(a))
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001 and is_equal_approx(a.brass,b.brass))
+	a.rewind()
+	assert(not R.open(a) and not R.count(a))
+
+func choose(s,fast: bool) -> Vector2i:
+	var best := INF
+	var choice := Vector2i(-1,-1)
+	for i in 12:
+		if not R.ready(s,i): continue
+		for k in 2:
+			var job := R.route(s,i,k)
+			var score: float = job.tier*1000.+(R.forecast(s,job).z if fast else posmod(i-8,12)+100*k)
+			if score<best:
+				best = score
+				choice = Vector2i(i,k)
+	return choice
+
+func clearances(b):
+	for i in 12:
+		var p: Vector3 = b.place(i)
+		for j in i:
+			assert(p.distance_to(b.place(j))>3.5)
+		for shaft in b.line:
+			assert(p.distance_to(shaft.position)>1.75+1.71)
+	# Clear the tallest lantern while carrying the deepest module.
+	for j in 5: assert(5.77-(b.HEIGHT[j+1]-b.HEIGHT[j])>b.HEIGHT[-1])
+
+func play(t):
+	var start: float = t.elapsed
+	var g = t.game
+	var s = g.state
+	var b = t.map.ridge
+	var fast: bool = t.decision==1.
+	if fast: t.key(KEY_N)
+	else:
+		t.key(KEY_H)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	assert(b.inside)
+	clearances(b)
+	var r: Dictionary = s.fleet.rime
+	await t.capture("rime")
+	assert(not R.submit(s,0,0))
+	var poor = s.simulation_copy()
+	poor.brass = 0.
+	assert(not R.submit(poor,8,1))
+	var pins := 0
+	var braces := 0
+	var modes := [0,0]
+	var checked := false
+	var refunded := false
+	for tick in 15000:
+		var n := R.count(s)
+		if n==60: break
+		if R.spare(s)>0:
+			var k: int = ([1,2,0] if fast else [0,2,1])[pins%3]
+			t.wait_for_drive(t.decision)
+			t.pull(b.card(k).get_center(),b.card(k).get_center())
+			assert(R.spare(s)==0)
+			pins += 1
+		if fast and R.active(s) and R.progress(s)>=.12:
+			for i in 12:
+				if not R.support(s,i): continue
+				var load_before := R.load_at(s)
+				t.pull(b.point(g,i),b.point(g,r.jobs[0].site))
+				assert(is_equal_approx(R.load_at(s),load_before*.68))
+				braces += 1
+				break
+		var booked: int = R.count(s)+r.jobs.size()
+		if booked<60 and r.jobs.size()<(R.capacity(s) if fast else 1):
+			t.wait_for_drive(t.decision)
+			var pair := choose(s,fast)
+			var i := pair.x
+			var k := pair.y
+			assert(i>=0 and b.hit(g,b.point(g,i))==i)
+			var price := R.cost(i,R.projected(s,i))
+			var before: float = s.brass
+			if booked==0:
+				t.pull(b.point(g,i),b.point(g,i))
+				assert(b.site==i)
+				await t.capture("compare")
+			t.pull(b.lever(g,k),b.point(g,i))
+			assert(R.count(s)+r.jobs.size()==booked+1,str([n,booked,pair,b.status,s.brass]))
+			assert(absf(s.brass+price-before)<.01)
+			if not refunded and r.jobs.size()==2:
+				t.pull(b.BRAKE.get_center(),b.BRAKE.get_center())
+				assert(absf(s.brass-before)<.01 and r.jobs.size()==1)
+				refunded = true
+				continue
+			modes[k] += 1
+			if booked==1:
+				var a = s.simulation_copy()
+				var phase := R.angles(a)
+				R.shift(a,1-a.fleet.rime.mode)
+				assert(phase==R.angles(a))
+			if booked==15:
+				motion(t,.5)
+				check_save(s)
+				checked = true
+				t.key(KEY_V)
+				t.settle()
+				await t.capture("crane")
+				t.key(KEY_V)
+				t.settle()
+			if booked==34 and OS.get_environment("RIME_FILM"):
+				await film(t,OS.get_environment("RIME_FILM"))
+			if booked in [23,43,58]:
+				for j in 12:
+					assert(Rect2(25,112,730,566).has_point(b.point(g,j)))
+					assert(b.hit(g,b.point(g,j))==j)
+				await t.capture("ridge%d"%booked)
+			motion(t,.3)
+		else: motion(t,1.)
+	assert(checked and pins==9 and R.count(s)==60 and not R.active(s))
+	assert(not fast or (braces>45 and modes.min()>0 and refunded))
+	for i in 12: assert(r.tiers[i]==5 and not R.ready(s,i))
+	var duration: float = t.elapsed-start
+	if fast: assert(duration>640. and duration<760.)
+	else: assert(duration>1100. and duration<1350.)
+	await t.capture("lanterns")
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Rimeworks | %.2f seconds | %.2f cumulative | %s modes | %d braces"%[t.elapsed-start,t.crown+t.elapsed,modes,braces])
+
+func film(t,folder: String):
+	var g = t.game
+	var b = t.map.ridge
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var pose := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var costs := []
+	for i in 240:
+		motion(t,.10)
+		var u := smoothstep(0.,239.,i)
+		g.yaw = lerpf(-.77,.25,u)
+		g.pitch = lerpf(.52,1.13,u)
+		g.zoom = lerpf(21.,25.,u)
+		g.focus = b.root.global_position+Vector3(0.,2.5,0.)
+		g.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+		costs.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	costs.sort()
+	print("Rimeworks draws | median ",costs[120]," | p95 ",costs[228])
+	g.state = original
+	g.focus = focus
+	g.yaw = pose.x
+	g.pitch = pose.y
+	g.zoom = pose.z
+	t.elapsed = elapsed
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)

@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord and the Heliograph are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph and Rimeworks are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons and twenty-four heliograph plates. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates and sixty crane lifts. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -54,6 +54,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Saltglass Delta | 178:56 | 324:17 |
 | Prism Fjord | 204:56 | 373:06 |
 | Heliograph | 213:58 | 384:58 |
+| Rimeworks | 225:35 | 405:20 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -286,6 +287,17 @@ Press **H** after the twelfth beacon. The beam enters from the left. Tap mirrors
 - Each of the 24 completed plates lights a fin and adds 0.26 to the trade bonus term. The last plate retracts the mirror sockets and raises the sun dial. Its face shares the press wheel’s rotation.
 - The active route uses 18 foil sheets and takes 9m02s. The exploratory route uses hints and copper throughout and takes 11m52s. Each makes 96 mirror turns. These times assume the solution is known or a hint is followed. They exclude human puzzle-solving time.
 - The campaign independently checks ray directions and success conditions for all 13,660 mirror layouts. Set `HELIO_FILM` to an empty directory during the rendered active campaign to capture 240 frames of the last print at 3× speed and 30 fps.
+
+## Rimeworks
+
+Press **N** after printing all 24 plates. The 112-tooth press wheel drives a line of five 32-tooth gears. The final shaft carries a 24-tooth sun. Three 18-tooth planets mesh with a 60-tooth internal ring. Press **V** for a closer view.
+
+- Lock the ring to turn the carrier at 2/7 of sun speed, or lock the carrier to reverse the ring at 2/5 of sun speed. Each mode reflects the load back through its own ratio. The winch uses output travel before and after the sweep. Only the middle stroke turns the boom.
+- Build from either side of the inlet. A new foundation extends from a neighbour. Upper floors need a neighbour as high as the current floor. A queued lift can supply this support. The lower of the neighbouring towers determines wind exposure. Distance from the mast increases the torque needed.
+- Each lift costs 1.2M to 3M brass and adds 0.12 to the trade bonus term on landing. The last waiting lift can be refunded. Drag a neighbouring tower onto the destination after 12% travel or immediately if stalled. Bracing reduces the crane’s torque requirement by 32%.
+- Every sixth landing through lift 54 earns a pin. Each upgrade adds a waiting slot, cuts future lift torque by 11% or cuts future winch travel by 11%. Three pins per branch. The initial queue fits one active lift and one waiting lift.
+- The active simulation compares estimated times within each floor, uses the carrier output 17 times and ring output 43 times, and braces 59 lifts in 11m37s. The exploratory simulation builds in pier order, one lift at a time with the ring locked, in 20m22s. Both carry their brass and gearing forward from the Heliograph.
+- The campaign checks gear contacts and phase, pier and cargo clearances, refunds, disconnected drives, save recovery and offline completion. Set `RIME_FILM` to an empty directory during the rendered active campaign to record 240 frames at 3× speed for 30 fps playback.
 
 ## What earns, what limits and what persists
 

@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.ridge.inside:
+			control_section(670,175,"Rimeworks   [N]",[
+				["Tap pier","Compare both routes"],
+				["Drag handle","Book the numbered pier"],
+				["2/7 or −2/5","Stronger or faster return"],
+				["Teal → gold","Brace after 12% travel"],
+				["Six lifts","Earn an upgrade pin"],
+				["V","Inspect the planetary gear"]])
 		elif game.north.sunpress.inside:
 			control_section(670,175,"Heliograph   [H]",[
 				["Tap mirror","Reflect the ray"],

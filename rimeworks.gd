@@ -1,0 +1,461 @@
+extends RefCounted
+const R = preload("res://rime.gd")
+const Yard = preload("res://planetary.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const Z := Vector3.BACK
+const X := Vector3.RIGHT
+const OFFSET := X*20.
+const GOLD := Color("eebb63")
+const SEAM := Color("b96937")
+const DARK := Color("142439")
+const SEA := Color("13616a")
+const ICE := Color("97e5ea")
+const PAINT := [Color("18747c"),Color("a3442c"),Color("434780")]
+const HEIGHT := [.28,.76,1.83,2.44,3.53,4.41]
+const LINK := Rect2(814,360,391,46)
+const BRAKE := Rect2(814,522,392,46)
+var root: Node3D
+var line := []
+var sun: Node3D
+var ring: Node3D
+var carrier: Node3D
+var planets := []
+var arm: Node3D
+var trolley: Node3D
+var rope: Node3D
+var hook: Node3D
+var towns := []
+var meshes := {}
+var inside := false
+var side := false
+var held := -1
+var prior := -1
+var site := -1
+var last_order: Array = [-1]
+var status := ""
+var until := 0
+
+static func place(i: int) -> Vector3:
+	return Z.rotated(U,R.STOPS[i]*R.STEP)*R.RADII[i]
+
+func section(kind: int,tier: int):
+	var m := M.new(true)
+	var enamel: Color = PAINT[kind]
+	var sides: int = [8,6,12][kind]
+	if tier==0:
+		m.shell([[1.27,0.,DARK],[1.53,.12,SEAM],[1.53,.24,GOLD],[1.36,.33,enamel],[1.39,.44,DARK],[1.35,.48,GOLD]],16)
+		m.disk(1.35,.46,.04,GOLD,16,true)
+		for j in 16: m.bar(j*PI/8,1.35,1.48,.09,.26,.24,enamel)
+	elif tier==1 or tier==2:
+		var h: float = HEIGHT[tier+1]-HEIGHT[tier]
+		var r := 1.18 if tier==1 else 1.04
+		m.disk(r,h*.5,h,enamel if tier==1 else DARK,sides,true)
+		m.ring(r-.15,r+.09,h-.07,.14,GOLD,sides)
+		var apothem := r*cos(PI/sides)
+		for j in sides:
+			var a := (j+.5)*TAU/sides
+			m.bar(a,apothem-.012,apothem+.061,.42,h*.45,h*.74,DARK)
+			m.bar(a,apothem+.061,apothem+.086,.265,h*.45,h*.54,ICE if tier==2 else Color("ffe586"))
+			m.bar(a,apothem+.085,apothem+.104,.29,h*.49,.046,SEAM)
+			m.bar(a-PI/sides,r-.06,r+.065,.085,h*.45,h*.9,GOLD)
+	elif tier==3:
+		var roofs := [
+			[[1.28,0.,DARK],[1.28,.09,GOLD],[1.03,.24,enamel],[.98,.3,ICE],[.57,.72,enamel],[.46,.79,GOLD],[.31,1.09,enamel]],
+			[[1.29,0.,DARK],[1.29,.09,GOLD],[.76,.43,enamel],[.91,.49,GOLD],[.47,.81,enamel],[.58,.88,SEAM],[.31,1.09,enamel]],
+			[[1.25,0.,DARK],[1.25,.1,GOLD],[1.08,.34,enamel],[1.01,.55,enamel],[.83,.77,ICE],[.63,.89,enamel],[.31,1.09,GOLD]]]
+		m.shell(roofs[kind],sides)
+	else:
+		m.disk(.35,.042,.084,GOLD,12,true)
+		m.disk(.256,.275,.386,Color("fff595"),8,true)
+		m.shell([[.395,.452,DARK],[.39,.536,GOLD],[.052,.881,enamel]],sides)
+		for j in 4: m.bar(j*PI/2,.23,.287,.068,.276,.4,SEAM)
+	return m.bake()
+
+func terrain(map,base):
+	var c = map.city
+	var ice := M.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 325
+	for i in 12:
+		var p := place(i)
+		var kind := i%3
+		var levels := []
+		for t in 5:
+			var key := kind*5+t
+			if not meshes.has(key): meshes[key] = section(kind,t)
+			var part := MeshInstance3D.new()
+			part.mesh = meshes[key]
+			part.material_override = c.metal
+			root.add_child(part)
+			part.hide()
+			levels.append(part)
+		towns.append(levels)
+		# Pile foundations and the shared shelf stay below the incoming
+		# train. The western gap lets the press shaft reach the sun.
+		c.drum(base,p-U*2.22,.34,4.38,DARK,1.74,9)
+		c.drum(base,p+U*.027,1.75,.14,SEA,1.68,12)
+		c.drum(base,p+U*.172,1.68,.155,GOLD,1.62,12)
+		c.drum(base,p+U*.262,1.6,.036,DARK,1.55,12)
+		for j in 17:
+			var v := (p.normalized()).rotated(U,rng.randf_range(-1.41,1.41))
+			var foot := p+v*rng.randf_range(1.23,2.54)-U*3.4
+			if absf(foot.z)<2.86 and foot.x<0.: continue
+			var h := rng.randf_range(2.61,4.41)
+			var r := rng.randf_range(.29,.87)
+			map.coast.shoal(ice,foot,r,h,[SEA,DARK,Color("397791")][j%3],v*.29,6)
+			if j%2: map.coast.shoal(ice,foot+U*h*.71+v*.18,r*.75,h*.33,ICE,v*.112,6)
+		var q := place((i+1)%12)
+		var beam = c.group(base,(p+q)*.5-U*.93)
+		beam.rotation.y = atan2(p.x-q.x,p.z-q.z)
+		var distance := p.distance_to(q)
+		c.box(beam,Vector3.ZERO,Vector3(1.51,.76,distance),SEA)
+		for side in [-1,1]:
+			c.box(beam,X*.63*side+U*.413,Vector3(.134,.127,distance),GOLD)
+		for j in 9:
+			var foot := p.lerp(q,j/9.)-U*4.5
+			foot += foot.slide(U).normalized()*rng.randf_range(-1.46,1.07)
+			map.coast.shoal(ice,foot,rng.randf_range(1.23,2.59),rng.randf_range(2.2,3.96),[DARK,SEA,Color("243b58")][j%3],Vector3.ZERO,7)
+	ice.attach(root,c.metal)
+
+func gearbox(map,base):
+	var c = map.city
+	for j in 5:
+		var p := X*(j-4)*3.2
+		line.append(map.wheel(root,p,32,c.COPPER if j%2==0 else c.BRASS))
+		c.drum(base,p-U*.54,.192,1.,GOLD,.192,10)
+	c.box(base,-X*7.-U*1.33,Vector3(14.,.65,1.23),DARK)
+	c.drum(base,U*.61,.215,1.23,GOLD,.21,16)
+	c.drum(base,U*.71,.49,.71,SEA,3.43,48)
+	c.drum(base,U*1.1,3.46,.13,GOLD,3.45,48)
+	c.drum(base,U*1.2,3.4,.08,DARK,3.38,48)
+	var deck := U*1.39
+	sun = map.wheel(root,deck,24,c.BRASS)
+	ring = c.group(root,deck)
+	var rim := MeshInstance3D.new()
+	rim.mesh = Yard.annulus()
+	rim.material_override = c.metal
+	ring.add_child(rim)
+	carrier = c.group(root,deck)
+	var frame := M.new(true)
+	frame.disk(.41,.35,.17,SEA,24,true)
+	for j in 3:
+		var theta := j*TAU/3
+		var p := Z.rotated(U,theta)*2.1
+		planets.append(map.wheel(carrier,p,18,c.COPPER))
+		frame.bar(theta,.18,2.23,.175,.29,.118,GOLD)
+		frame.bar(theta,.42,2.06,.096,.37,.046,SEA)
+		c.drum(carrier,p+U*.24,.118,.4,SEA,.117,12)
+		c.drum(carrier,p+U*.467,.156,.074,GOLD,.143,12)
+	frame.attach(carrier,c.metal)
+
+func build(map):
+	var c = map.city
+	root = c.group(map,Vector3.ZERO)
+	var base = c.group(root,Vector3.ZERO)
+	terrain(map,base)
+	gearbox(map,base)
+	arm = c.group(root,Vector3.ZERO)
+	var mast = c.group(arm,Vector3.ZERO)
+	c.drum(mast,U*4.32,.24,5.08,GOLD,.19,16)
+	for y in [2.,2.44,4.17,6.57,6.97]:
+		c.drum(mast,U*y,.494,.186,SEA,.47,12)
+		c.drum(mast,U*(y+.124),.492,.071,GOLD,.511,12)
+	for j in 4:
+		var spar = c.group(mast,Vector3.ZERO)
+		spar.rotation.y = j*PI/2
+		c.box(spar,U*4.38+Z*.356,Vector3(.093,4.48,.105),SEAM)
+	c.drum(mast,U*7.286,.523,.427,SEA,.063,12)
+	c.drum(mast,U*7.53,.101,.173,c.LIT,.026,8)
+	for side in [-1,1]:
+		for y in [6.38,6.83]:
+			c.box(mast,X*.242*side+Z*3.76+U*y,Vector3(.079,.083,13.12),GOLD)
+		for j in 24:
+			var part = c.box(mast,X*.241*side+Z*(j*.546-2.525)+U*6.61,Vector3(.07,.073,.704),SEA)
+			part.rotation.x = .7 if j%2 else -.7
+	c.box(mast,-Z*2.14+U*6.314,Vector3(1.01,.79,1.27),DARK)
+	for j in 4:
+		c.box(mast,-Z*(1.64+j*.31)+U*6.32,Vector3(1.073,.826,.085),GOLD)
+	trolley = c.group(arm,Z*3.)
+	c.box(trolley,U*6.24,Vector3(.72,.232,.6),SEA)
+	c.box(trolley,U*6.094,Vector3(.576,.1,.546),GOLD)
+	rope = c.group(trolley,Vector3.ZERO)
+	for side in [-1,1]:
+		c.drum(rope,X*.139*side,.031,1.,GOLD,.031,8)
+	hook = c.group(trolley,Vector3.ZERO)
+	c.drum(hook,Vector3.ZERO,.317,.147,SEA,.312,8)
+	c.drum(hook,-U*.106,.24,.085,GOLD,.219,8)
+	for node in [base,mast,trolley,rope,hook]:
+		if node==trolley: continue
+		map.Batch.bake_upright(node,c.metal)
+
+func sync(map,s):
+	if not R.open(s):
+		if root: root.hide()
+		return
+	R.init(s)
+	if not root: build(map)
+	root.show()
+	root.position = map.sunpress.root.position+OFFSET
+	var phi: float = map.sunpress.output_phase
+	for j in 5:
+		phi = map.city.mesh_phase(PI/2,phi,112 if not j else 32,32)
+		line[j].rotation.y = fmod(phi,TAU)
+	var phase := R.angles(s)
+	sun.rotation.y = fmod(phase[0],TAU)
+	ring.rotation.y = fmod(phase[1],TAU)
+	carrier.rotation.y = fmod(phase[2],TAU)
+	for k in 3:
+		planets[k].rotation.y = fmod(map.city.mesh_phase(k*TAU/3,phase[0]-phase[2],24,18),TAU)
+	var r: Dictionary = s.fleet.rime
+	# Landed sections keep their transforms until another delivery or
+	# a restored save changes the skyline.
+	if last_order!=r.order:
+		last_order = r.order.duplicate()
+		for i in 12:
+			for j in 5:
+				var part = towns[i][j]
+				if j>=r.tiers[i]:
+					part.hide()
+					continue
+				part.show()
+				part.position = place(i)+U*HEIGHT[j]
+				part.rotation.y = R.STOPS[i]*R.STEP
+				part.scale.y = 1.
+	var angle := R.head(s)*R.STEP
+	var reach := 3.2
+	var height := 5.917
+	if r.jobs:
+		var job: Dictionary = r.jobs.front()
+		var i: int = job.site
+		var tier: int = job.tier
+		var span := R.cycles(job)
+		var turn := absf(job.steps)/32.
+		var lift: float = job.hoist
+		var travel := R.progress(s)*span
+		# Only the middle stroke couples the boom to the planetary
+		# output. Take-up and lowering spend output travel on the drum.
+		var offset := clampf(travel-lift*.14,0.,turn)
+		angle = job.start*R.STEP+signf(job.steps)*offset*TAU
+		var out := smoothstep(0.,lift*.24+turn,travel)
+		var lower := smoothstep(lift*.24+turn,lift*.7+turn,travel)
+		var back := smoothstep(lift*.7+turn,span,travel)
+		reach = lerpf(3.2,R.RADII[i],out*(1.-smoothstep(.45,1.,back)))
+		var size: float = HEIGHT[tier+1]-HEIGHT[tier]
+		var y := lerpf(5.77-size,HEIGHT[tier],lower)
+		height = lerpf(y+size+.147,5.917,smoothstep(0.,.45,back))
+		var section = towns[i][tier]
+		section.show()
+		section.position = Z.rotated(U,angle)*lerpf(3.2,R.RADII[i],out)+U*y
+		section.rotation.y = angle
+		section.scale.y = .005+.995*smoothstep(0.,lift*.14,travel)
+		section.position.y += size*(1.-section.scale.y)
+	arm.rotation.y = angle
+	trolley.position.z = reach
+	hook.position.y = height
+	rope.position.y = (6.064+height)*.5
+	rope.scale.y = 6.064-height
+
+func point(game,i: int) -> Vector2:
+	var n: int = game.state.fleet.rime.tiers[i]
+	return game.screen_point(root.global_position+place(i)+U*HEIGHT[n])
+
+func lever(game,k: int) -> Vector2:
+	return game.screen_point(root.global_position+Vector3(2.28*(2*k-1),1.8,0.))
+
+func hit(game,p: Vector2) -> int:
+	for k in 2:
+		if p.distance_to(lever(game,k))<34: return 20+k
+	var best := 37.
+	var index := -1
+	for i in 12:
+		var d := point(game,i).distance_to(p)
+		if d<best:
+			index = i
+			best = d
+	return index
+
+func card(k: int) -> Rect2:
+	return Rect2(814+134*k,319,124,77)
+
+func press(game,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if game.north.sunpress.inside and not game.north.sunpress.side and R.open(game.state) and LINK.has_point(p):
+			held = 50
+			return true
+		return false
+	if side:
+		held = 51
+		return true
+	if BRAKE.has_point(p):
+		held = 40
+		return true
+	for k in 3:
+		if card(k).has_point(p):
+			held = 30+k
+			return true
+	for k in 4:
+		if game.north.organ.button(k+4).has_point(p):
+			held = 44+k
+			return true
+	held = hit(game,p)
+	return true
+
+func warn(text: String):
+	status = text
+	until = Time.get_ticks_msec()+2600
+
+func release(game,p: Vector2):
+	var s = game.state
+	var a := held
+	held = -1
+	if a==50:
+		if LINK.has_point(p): game.north.view_rime(game)
+		return
+	if a==51:
+		game.north.view_rime(game)
+		return
+	if a<0 or not inside: return
+	var i := hit(game,p)
+	var r: Dictionary = s.fleet.rime
+	if a in [20,21]:
+		if i<0 or i>=12: return
+		if not R.submit(s,i,a-20):
+			if r.jobs.size()>=R.capacity(s): warn("Queue full   •   Refund the last lift or let one finish")
+			elif not R.ready(s,i): warn("Raise a neighbouring tower for support first")
+			elif s.Honey.pending(s): warn("Wait for the Apiary shaft to clear")
+			else: warn("More brass needed for this lift")
+			return
+		site = -1
+	elif a<12:
+		if i==a:
+			site = a if R.ready(s,a) else -1
+			return
+		if not r.jobs or i!=r.jobs.front().site or not R.brace(s,a): return
+		warn("Guy line secured   •   32% less torque")
+	elif a in range(30,33):
+		if not card(a-30).has_point(p) or not R.pin(s,a-30):
+			warn("Earn a pin every six lifts   •   Three per upgrade")
+			return
+	elif a==40:
+		if not BRAKE.has_point(p) or not R.refund(s): return
+	else:
+		if not game.north.organ.button(a-40).has_point(p): return
+		if a==47: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,a-44)
+	game.play_sound(game.LATCH if a>=30 else game.SEAT,-6.)
+	game.save()
+
+func preview(h,chosen: int):
+	var g = h.game
+	for mode in 2:
+		if held in [20,21] and mode!=held-20: continue
+		var job := R.route(g.state,chosen,mode)
+		var path := PackedVector2Array()
+		var samples := maxi(1,abs(int(job.steps))*4)
+		var color: Color = h.MINT if not mode else h.GOLD
+		for j in samples+1:
+			var angle: float = (job.start+job.steps*float(j)/samples)*R.STEP
+			path.append(g.screen_point(root.global_position+Z.rotated(U,angle)*4.86+U*1.4))
+		if job.steps:
+			h.draw_polyline(path,h.INK,6,true)
+			h.draw_polyline(path,color,2.5,true)
+			var mid := samples/2
+			g.north.arrow(h,path[mid-2],path[mid+1],color,false)
+		h.draw_dashed_line(path[-1],point(g,chosen),color,2.,7.,true,true)
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var r: Dictionary = s.fleet.rime
+	var n := R.count(s)
+	var title := "Rimeworks   •   %d / 60 lifts"%n
+	if side: return [title,"V or tap to return to the crane"]
+	var help := "Drag a gear handle to a numbered pier   •   Tap a pier to compare routes"
+	var chosen := hit(g,g.north.pointer) if held in [20,21] else site
+	if chosen not in range(12) or not R.ready(s,chosen): chosen = -1
+	var active: int = r.jobs[0].site if r.jobs else -1
+	if chosen>=0: preview(h,chosen)
+	if active>=0 and r.jobs[0].brace>=0:
+		var a := point(g,r.jobs[0].brace)
+		var p := point(g,active)
+		h.draw_line(a,p,h.INK,6,true)
+		h.draw_dashed_line(a,p,h.MINT,3,8,true,true)
+		help = "Braced from pier %d   •   32%% less crane torque"%(r.jobs[0].brace+1)
+	var assist := false
+	for i in 12:
+		var p := point(g,i)
+		var can := R.support(s,i) and R.can_brace(s)
+		if r.tiers[i]==5:
+			var tip: Vector2 = g.screen_point(root.global_position+place(i)+U*3.8)
+			for size in [19,13,8]:
+				h.draw_circle(tip,size,Color(1.,.74,.18,.13))
+			h.draw_circle(tip,4,Color("fffbc0"))
+		if can:
+			h.ring(p,31,h.MINT)
+			assist = true
+		if i==active:
+			h.draw_arc(p,35,-PI/2,TAU*R.progress(s)-PI/2,60,h.GOLD,5,true)
+		if R.ready(s,i) or i==active or can:
+			var tint: Color = h.GOLD if i==active or i==chosen else h.WHITE
+			h.draw_circle(p,18,h.INK)
+			h.label(p.x-18,p.y+6,str(i+1),17,tint,true,36)
+	if assist: help = "Drag a teal neighbour to the gold pier to brace the crane"
+	for k in 2:
+		var p := lever(g,k)
+		var tint: Color = h.MINT if k==0 else h.GOLD
+		h.draw_circle(p,30,h.INK)
+		h.ring(p,30,tint)
+		h.label(p.x-30,p.y+6,"2/7" if k==0 else "−2/5",17,tint,true,60)
+	if held in [20,21]:
+		g.north.arrow(h,lever(g,held-20),g.north.pointer,h.MINT if held==20 else h.GOLD)
+	if held in range(12) and R.support(s,held): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(814,158,"Rimeworks",26,h.WHITE,true)
+	var desc := "Ring brake or carrier brake"
+	if chosen>=0:
+		var level := R.projected(s,chosen)
+		desc = "Pier %d   •   %s   •   %.1fM brass"%[chosen+1,R.LEVELS[level],R.cost(chosen,level)/1000000.]
+	elif n==60: desc = "All twelve lanterns lit"
+	h.label(814,193,desc,18,h.WHITE)
+	for k in 2:
+		var value: String = ["2/7   •   Counterclockwise, stronger","−2/5   •   Clockwise, faster"][k]
+		if chosen>=0:
+			var job := R.route(s,chosen,k)
+			var v := R.forecast(s,job)
+			var label := "2/7" if k==0 else "−2/5"
+			value = "%s   •   %.0f°   •   %.1f / %.1f N·m   •   ~%.0f s"%[label,absf(job.steps)*360./32.,v.x,v.y,v.z]
+			if v.y==0.: value = label+"   •   Overloaded, brace at start"
+		h.label(814,225+k*31,value,17,h.MINT if k==0 else h.GOLD)
+	h.label(814,301,"Upgrades   •   %d spare pins"%R.spare(s),17,h.FAINT)
+	for k in 3:
+		var p := card(k).position
+		h.panel(p.x,p.y,124,77,h.PANEL,h.GOLD if R.spare(s) and r.pins[k]<3 else h.EDGE,12)
+		h.label(p.x,p.y+28,["Queue","Load","Winch"][k],17,h.WHITE,true,124)
+		h.label(p.x,p.y+57,["+%d slots"%r.pins[0],"−%d%%"%(11*r.pins[1]),"−%d%%"%(11*r.pins[2])][k],16,h.MINT,false,124)
+	var info := "Select a pier beside the inlet"
+	if r.jobs:
+		var j: Dictionary = r.jobs[0]
+		info = "Pier %d   •   %s   •   %d%%   •   %d / %d queued"%[j.site+1,R.LEVELS[j.tier],R.progress(s)*100,r.jobs.size()-1,R.capacity(s)-1]
+	elif n: info = "Ready for another lift" if n<60 else "The ridge is restored"
+	if chosen>=0: info = "Best gears   •   Required / available torque"
+	h.label(814,444,info,18,h.GOLD,true)
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	h.label(814,488,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	if r.jobs.size()>1:
+		h.panel(814,522,392,46,h.PANEL,h.EDGE,10)
+		h.label(814,552,"Refund last   •   Pier %d"%(r.jobs.back().site+1),16,h.WHITE,false,392)
+	else: h.label(814,552,"V to inspect the planetary gearing",17,h.FAINT)
+	if n==60: help = "All lifts complete   •   V to inspect the drive"
+	if v.z<=0. and r.jobs and not assist: help = "Stalled   •   Choose 24 → 40 and press 1"
+	if n<60 and held<0 and Time.get_ticks_msec()<until: help = status
+	for k in 4:
+		var box: Rect2 = g.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	return [title,help]

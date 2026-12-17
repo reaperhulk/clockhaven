@@ -64,6 +64,7 @@ const Wind = preload("res://wind.gd")
 const Delta = preload("res://delta.gd")
 const Prism = preload("res://prism.gd")
 const Helio = preload("res://heliograph.gd")
+const Rime = preload("res://rime.gd")
 const Organ = preload("res://bellows.gd")
 var fleet := {}
 var silk := []
