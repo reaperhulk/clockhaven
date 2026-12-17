@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.foundry.inside:
+			control_section(670,175,"Emberfall   [E]",[
+				["Pair → socket","Fit in street order"],
+				["Output","Speed relative to inlet"],
+				["Teal","Leaves a viable route"],
+				["Crank → furnace","Quench at 30%"],
+				["Refund","Remove last queued pair"],
+				["V","See the whole district"]])
 		elif game.north.ridge.inside:
 			control_section(670,175,"Rimeworks   [N]",[
 				["Tap pier","Compare both routes"],

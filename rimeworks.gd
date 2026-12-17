@@ -448,8 +448,11 @@ func overlay(h) -> Array:
 	if r.jobs.size()>1:
 		h.panel(814,522,392,46,h.PANEL,h.EDGE,10)
 		h.label(814,552,"Refund last   •   Pier %d"%(r.jobs.back().site+1),16,h.WHITE,false,392)
-	else: h.label(814,552,"V to inspect the planetary gearing",17,h.FAINT)
-	if n==60: help = "All lifts complete   •   V to inspect the drive"
+	elif not g.state.Ember.open(g.state): h.label(814,552,"V to inspect the planetary gearing",17,h.FAINT)
+	if n==60:
+		h.panel(814,521,392,48,h.PANEL,h.GOLD,11)
+		h.label(814,552,"Emberfall   [E]",18,h.GOLD,true,392)
+		help = "All lifts complete   •   E to open Emberfall"
 	if v.z<=0. and r.jobs and not assist: help = "Stalled   •   Choose 24 → 40 and press 1"
 	if n<60 and held<0 and Time.get_ticks_msec()<until: help = status
 	for k in 4:
