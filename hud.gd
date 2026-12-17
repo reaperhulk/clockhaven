@@ -1998,7 +1998,9 @@ func socket_guide(s, id: int):
 	var last: float = s.jobs[id].angle*s.ROOF_STOP if powered else s.copper_stop(id)
 	var start: float = PI/2+game.yaw+first
 	var sweep := minf(5.4,last-first)
-	if id in [1,2] and s.levels[id]:
+	if id==2 and not powered and s.workshop_order<0 and s.levels[2]:
+		start = game.winch_end_angle()-sweep
+	elif id in [1,2] and s.levels[id]:
 		# Keep the guide on the free side of the copper input. The gold
 		# follower needs its full face visible through every camera orbit.
 		var pair: Array = [game.island.jack_driver,game.island.jack_nut] if id==2 else game.island.works_pairs[s.levels[1]-1]
@@ -2134,7 +2136,7 @@ func roof_button(stroke := PackedVector2Array()):
 	blockers.append_array(pins.values())
 	if workshop_area.has_area(): blockers.append(workshop_area)
 	var slots := [248,107,300]
-	var title := "Focus roof  [F]"
+	var title := "Focus airship  [F]" if game.roof_subject()==2 else "Focus roof  [F]"
 	if game.region:
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
@@ -2592,6 +2594,7 @@ func world():
 					var source := Geometry2D.get_closest_point_to_segment(mouse,foot,origin)
 					pin(bell,"New era","rewind",true,source,maxf(32,1150/game.zoom))
 				elif s.available(i):
+					if game.focused_workshop==2 and i==2 and s.workshop_order<0 and s.grip_site()==2: continue
 					var pos: Vector3 = s.PLOTS[i]
 					if not s.levels[0] and not s.jobs.has(0): pos = Vector3(-1.9,0.35,3)
 					var h := 1.16 if not s.levels[i] else 2.8
@@ -2810,14 +2813,9 @@ func world():
 			if target: draw_rect(Rect2(435+390.0*target/s.cost(id),766,4,9),MINT)
 		elif (s.has_follower(id) and hand_percent(id)<32) or (s.has_bearing(id) and hand_percent(id)<roundi(100*s.BEARING_STOP)):
 			draw_rect(Rect2(435+390.0*s.workshop_grip_price(id)/s.cost(id),766,4,9),MINT)
-	if not game.pushing_roof and not game.hauling and game.seating in [-1,2] and s.grip_site()==2 and s.levels[2] and s.workshop_order<0 and not game.region and not game.inspecting and not game.placing:
-		if game.seating==2 or game.on_socket(mouse):
-			var stop := roundi(100*s.SEAT_LIMIT)
-			var action := "pay" if s.brass>=s.cost(2) else "queue"
-			goal = "Airship lift   %d%%   •   %d brass" % [hand_percent(2),s.cost(2)]
-			help = "Turn clockwise to %d%% to %s   •   Release to hold" % [stop,action]
-			socket_guide(s,2)
-		elif game.socket_contains(game.screen_point(game.bench_source()),2) and game.offer_driver():
+	var free_wheel: bool = not game.region and not game.inspecting and not game.placing and not game.pushing_roof and not game.hauling and game.seating in [-1,2] and s.workshop_order<0 and s.grip_site()==2
+	if free_wheel:
+		if game.socket_contains(game.screen_point(game.bench_source()),2) and game.offer_driver():
 			help = "Drag the center to build   •   Turn the rim to lift the airship"
 		elif s.seated[2]>0 and s.jobs.is_empty():
 			help = "Airship held at %d%%   •   Turn the roof wheel to continue" % hand_percent(2)
@@ -2862,6 +2860,13 @@ func world():
 				help = preview[1]
 	if game.roof_focused and live<0 and s.planned_job()<0:
 		help = "F to return to the drive   •   Drag a gear to your next site" if game.map_origin.auto and game.offer_driver() else "F for previous view   •   R for city overview"
+	if free_wheel and (game.seating==2 or game.on_socket(mouse) or game.focused_workshop==2):
+		var stop := roundi(100*s.SEAT_LIMIT)
+		var price: int = s.cost(2)
+		var action := "pay %d brass"%price if s.brass>=price else "queue  •  %d brass short"%ceili(price-s.brass)
+		goal = "Airship lift   •   %d%% → %d%%   •   Lv. %d" % [hand_percent(2),stop,s.levels[2]+1]
+		help = "Turn clockwise to %s   •   Release early to hold" % action
+		socket_guide(s,2)
 	if game.placing:
 		var mount: int = game.mount_at(game.pointer)
 		if mount<0: first_fit_guide(true)

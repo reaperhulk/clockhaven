@@ -256,6 +256,7 @@ var view_sine := sin(pitch)
 var flight: Tween
 var map_origin := {}
 var roof_focused := false
+var focused_workshop := -1
 var returning_from_map := false
 var district_framed := false
 const OVERVIEW_PULL := 0.85
@@ -1431,6 +1432,11 @@ func socket_vector(p: Vector2, id: int) -> Vector2:
 func guide_radius() -> float:
 	return 644/zoom
 
+# The free wheel always ends at the same mark, including after a regrip.
+func winch_end_angle() -> float:
+	var away: Vector3 = island.jack_driver.global_position-island.jack_nut.global_position
+	return PI/2+yaw-atan2(away.x,away.z)+state.seat_limit(2)*.5
+
 func guide_hit(p: Vector2, id: int) -> bool:
 	var v := socket_vector(p,id)
 	var limit := guide_radius()
@@ -1628,6 +1634,17 @@ func seat_motion(p: Vector2):
 				island.drive_roofs(state)
 			if not state.can_assist(seating,pushing_gold): play_sound(LATCH)
 		return
+	# Round only the final marked pixel. A short stroke holds the airship
+	# without committing the player to a purchase.
+	if seating==2 and state.workshop_order<0:
+		var stop: float = state.seat_limit(2)
+		var left: float = stop-state.seated[2]
+		var screen := get_viewport().get_screen_transform()
+		var radius := guide_radius()*view_sine*screen.x.length()
+		if absf(left-travel)*radius<=1.5:
+			var tip := screen_point(socket_face(2))+Vector2.from_angle(winch_end_angle())*Vector2(1,view_sine)*guide_radius()
+			if (screen*p).distance_squared_to((screen*tip).round())<.00001:
+				travel = left
 	if state.seat(seating,travel)>0:
 		hud.timer = 0
 		island.update_bell(state)
@@ -2339,6 +2356,7 @@ func roof_subject() -> int:
 	if region or ledger or inspecting or north.browsing or tour_time>=0: return -1
 	var id: int = state.workshop_order
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
+	if id<0: id = state.grip_site()
 	return id if id in [0,1,2] and state.levels[id]>0 else -1
 
 const SAIL_VIEW := 6.35
@@ -2378,6 +2396,7 @@ func focus_roof():
 	remember_view()
 	stop_flight()
 	roof_focused = true
+	focused_workshop = id
 	if region:
 		flight = create_tween()
 		flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -2427,7 +2446,7 @@ func focus_roof():
 	if id==2:
 		# Look across the pair so the mast stays clear of the driver.
 		target += (island.jack_nut.global_position-island.jack_driver.global_position)*0.5
-		visit_district(target+Vector3.UP*1.85,7.0,1.00,island.sites[id].rotation.y+island.JACK_AXIS-0.93)
+		visit_district(target+Vector3.UP*1.86,7.95,.65,island.sites[id].rotation.y+island.JACK_AXIS-0.93)
 	else:
 		visit_district(target,4.4,1.05,island.sites[id].rotation.y)
 	flight.tween_callback(update_camera)
@@ -2484,6 +2503,7 @@ func follow_focus():
 
 func stop_flight():
 	roof_focused = false
+	focused_workshop = -1
 	returning_from_map = false
 	orbit_hint = 0
 	pivot_time = 0

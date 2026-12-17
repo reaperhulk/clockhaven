@@ -145,6 +145,71 @@ func direct_grip(funded: bool):
 		drag(game.bench_source(),game.mount_point(2))
 		assert(s.workshop_order==2)
 
+# Focus a free wheel before ordering. Releasing short must leave the
+# airship and brass where they are, even across a trip to the overview.
+func free_wheel(level: int, funded: bool):
+	game.state = State.new()
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,level,0]
+	s.projects[0] = 3
+	game.island.populate(s)
+	game.act("home")
+	game._process(2)
+	settle()
+	s.brass = s.cost(2) if funded else 0
+	var cash: float = s.brass
+	game.hud.mouse = Vector2.ZERO
+	var origin: Dictionary = game.current_view()
+	assert(game.roof_subject()==2)
+	var screen := root.get_screen_transform()
+	var canvas := screen.affine_inverse()
+	for pass_id in 2:
+		await RenderingServer.frame_post_draw
+		var at: Vector2 = game.hud.hits.focus_roof.get_center()
+		assert(game.hud.target(at)=="focus_roof")
+		button(at,true)
+		button(at,false)
+		settle()
+		game._process(0)
+		assert(game.focused_workshop==2 and game.roof_focused)
+		await photo("free-wheel-%d-%d"%[level,pass_id])
+		for j in 32:
+			var p := grip(TAU*j/32)
+			assert(game.hud.target(p)=="seat",str([level,j,p,game.hud.target(p)]))
+		var first: float = s.seated[2]
+		var last: float = s.seat_limit(2) if pass_id else 1.
+		var away: Vector3 = game.island.jack_driver.global_position-game.island.jack_nut.global_position
+		var start: float = atan2(away.x,away.z)+s.seat_limit(2)*.5
+		var marker: Vector3 = Vector3.BACK.rotated(Vector3.UP,start)*game.guide_radius()*game.zoom/800
+		var center: Vector3 = game.socket_face(site)
+		var p: Vector2 = canvas*(screen*game.screen_point(center+marker.rotated(Vector3.UP,-first))).round()
+		button(p,true)
+		assert(game.seating==2)
+		for i in range(1,25):
+			p = canvas*(screen*game.screen_point(center+marker.rotated(Vector3.UP,-lerpf(first,last,i/24.)))).round()
+			move(p)
+		button(p,false)
+		if not pass_id:
+			assert(s.brass==cash and s.planned_job()<0 and s.jobs.is_empty())
+			check_lift(level-1+s.seated[2]/16)
+			game.focus_roof()
+			settle()
+			game._process(0)
+			assert(game.focused_workshop<0 and game.focus.is_equal_approx(origin.focus))
+	assert(s.jobs.has(2)==funded and s.workshop_order==(-1 if funded else 2))
+	assert(s.brass==0)
+	check_lift(level-1+s.SEAT_LIMIT)
+	if funded:
+		for i in 300:
+			if not s.jobs.has(2): break
+			game._process(.25)
+		assert(s.levels[2]==level+1)
+		game.hud.timer = 0
+		await photo("free-done-"+str(level))
+	game.focus_roof()
+	settle()
+
 func check_handoff(level: int):
 	var s = game.state
 	s.jobs.clear()
@@ -428,6 +493,7 @@ func run():
 			check_lift(level-1+j/100.0)
 	for level in [1,2,3,4]: await lift_nut(level)
 	await city_strokes()
+	for level in range(1,5): await free_wheel(level,level%2==0)
 	print("PASS: four Skyport lifts, 16:24 engagement, continuous mast height and hold")
 	quit()
 
