@@ -55,6 +55,7 @@ const Air = preload("res://aerostat.gd")
 const Skyway = preload("res://skyway.gd")
 const Rose = preload("res://rose.gd")
 const Water = preload("res://irrigation.gd")
+const Honey = preload("res://honey.gd")
 var fleet := {}
 var silk := []
 var shuttle := [0,0,0]
@@ -2200,6 +2201,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if fleet:
 				cam_stop = minf(cam_stop,minf(Air.limit(self),Skyway.limit(self)))
 				cam_stop = minf(cam_stop,minf(Rose.limit(self),Water.limit(self)))
+				cam_stop = minf(cam_stop,Honey.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
@@ -2267,6 +2269,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			Rounds.finish(self)
 			North.Relay.dispatch(self)
 			if fleet: Water.finish(self)
+			if fleet: Honey.finish(self)
 			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.

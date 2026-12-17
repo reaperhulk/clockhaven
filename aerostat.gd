@@ -62,7 +62,7 @@ static func shift(s,mode: int) -> bool:
 
 static func forecast(s,fast: bool) -> Vector3:
 	var speed := HIGH if fast else LOW
-	var load: float = weight(s)*speed+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)+(s.Rounds.LOAD if s.round_stop>0 else 0.)
+	var load: float = weight(s)*speed+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)+s.Honey.load_at(s)+(s.Rounds.LOAD if s.round_stop>0 else 0.)
 	var best: Vector2 = s.North.forecast(s,s.couplings[4],load)
 	if s.governor:
 		for gear in [1,2]:

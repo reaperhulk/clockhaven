@@ -14,6 +14,7 @@ const RAIL := .43
 const PIN := .67
 var root: Node3D
 var fixed := []
+var drive_phase := 0.
 var heads := []
 var rods := []
 var cranks := []
@@ -236,6 +237,7 @@ func sync(map,s):
 	for g in fixed:
 		a = map.city.mesh_phase(PI/2,a,32,32)
 		g.rotation.y = fmod(a,TAU)
+	drive_phase = a
 	var w: Dictionary = s.fleet.get("water",{})
 	for i in 3:
 		var t := W.phase(s.shafts[4],i)
@@ -282,6 +284,9 @@ func press(game,p: Vector2) -> bool:
 	if side:
 		held = 30
 		return true
+	if game.state.Honey.open(game.state) and game.north.hive.LINK.has_point(p):
+		held = 60
+		return true
 	for id in 18:
 		if W.captured(game.state,id)>0 and cup(game,id).distance_to(p)<24:
 			held = 40+id
@@ -302,6 +307,9 @@ func release(game,p: Vector2):
 	var from := held
 	held = -1
 	if from<0: return
+	if from==60:
+		if game.north.hive.LINK.has_point(p): game.north.view_hive(game,false)
+		return
 	if from==30:
 		game.north.view_garden(game,false)
 		return
@@ -412,7 +420,11 @@ func overlay(h) -> Array:
 			h.draw_circle(point,10,h.INK)
 			h.ring(point,10,h.MINT)
 			h.draw_circle(point,5,h.MINT)
-	if held>=40:
+	if total==18:
+		h.panel(810,554,408,74,h.PANEL,h.PANEL,9)
+		h.panel(814,562,397,69,h.INK,h.GOLD,14)
+		h.label(814,605,"Apiary   →",22,h.GOLD,true,397)
+	if held>=40 and held<60:
 		game.north.arrow(h,cup(game,held-40),game.north.pointer)
 		title = "Return %.1f water to another bed"%W.captured(s,held-40)
 		help = "Choose another colour   •   Extra water spills if the next bud opens"

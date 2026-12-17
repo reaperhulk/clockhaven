@@ -90,6 +90,10 @@ Each pump has two of your lathe dials. Tap the left dial to switch between motor
 
 At 25% full, pull the gold vent down to the teal stop to reduce back pressure. Drag a teal drop from an open flower to another colour to reuse some of its water. Press V to see the flower mechanisms from the side.
 
+**Fly the brass bee.** Open the Apiary once all eighteen flowers bloom. Tap the marked flowers or trace a route through them. Visit the requested number in each bed in any order. Tap a numbered stop to undo from there. Hover over a flower to preview the round trip. The last selection sends the bee out, and you can draw one more route while it flies.
+
+Watch the load rise at each landing. Tap a gear pair or drag it to the clutch. The 40 → 24 pair suits light loads. Shift to 24 → 40 if the bee struggles on the way home. Stay within the turn budget to earn gold and cut future flight loads by 1.2% per gold cell. After all eighteen flights, tap any copper cell to retry it.
+
 **Prime the presses.** Inspect the lit Forge. Drag from the gold pin on the turning crank to a valve on top of a cylinder. Hold there and release when its ring turns teal. To prime two valves at once, keep holding and follow a teal arrow to the next valve on the same bank. Release there before the inner arc runs out. That arc follows crank rotation, so shifting to Reduction gives you more time. A missed stroke costs nothing. Each primed valve adds 0.25 N·m at the motor until rewind. The Forge and Foundry have one bank each. The Quarry and Kiln have two banks that compress on opposite halves of the cycle.
 
 Watch the time comparison before lifting a heavy lens. Overdrive can slow to a crawl even when the load is just within its torque limit. Press **1** if the predicted finish is sooner in Reduction. While a bridge, tower or beacon is moving, the game compares all four gear combinations. If a shift saves more than two seconds, the gold controls show which gears to change. **X** switches the main drive between Speed and Torque. **1** selects Reduction and **2** selects Overdrive. The estimate includes remaining spring power and governor shifts and assumes you let go of the wheel.

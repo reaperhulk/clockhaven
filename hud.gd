@@ -3583,7 +3583,16 @@ func controls_menu():
 		var skyway: bool = game.north.bridge.inside
 		var rose: bool = game.north.lathe.inside
 		var garden: bool = game.north.garden.inside
-		if garden:
+		var hive: bool = game.north.hive.inside
+		if hive:
+			control_section(670,175,"Apiary",[
+				["Tap or trace","Visit marked flowers"],
+				["Numbered stop","Undo from that stop"],
+				["Last flower","Dispatch the bee"],
+				["In flight","Queue one more route"],
+				["Copper cell","Retry after all 18"],
+				["V","Toggle the side view"]])
+		elif garden:
 			control_section(670,175,"Conservatory",[
 				["Pump → bed","Connect or reroute"],
 				["Tap a pump","Start locally or stop"],
@@ -3717,7 +3726,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if garden:
+		if hive:
+			control_section(670,423,"Flight gearing",[
+				["Tap a pair","Change gears in flight"],
+				["24 → 40","Lift heavy loads"],
+				["32 → 32","Match shaft speed"],
+				["40 → 24","Speed up light loads"],
+				["Load / max","Torque needed / available"],
+				["Bee rpm","Predicted flight speed"]])
+		elif garden:
 			control_section(670,423,"Lathe dials",[
 				["Left dial","Toggle Power and Auto"],
 				["Right dial","Toggle Power and Eco"],
@@ -3801,6 +3818,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if hive:
+			label(147,673,"Each flower adds weight. Shift down if the bee stalls on the way home.",17,WHITE,false,986)
+			label(147,698,"Beat the turn budget including the return trip. Each gold cell cuts flight load by 1.2%.",16,MINT,false,986)
 			return
 		if garden:
 			label(147,673,"Each pump can feed any bed. Add cylinders for more water, or close one if the drive stalls.",17,WHITE,false,986)
