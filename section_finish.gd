@@ -3,6 +3,7 @@ extends RefCounted
 ## tool marks and shadows, and return the shared materials before batching.
 var originals := {}
 var paints := {}
+var strokes := {}
 var travel := -1.0
 var early_color := false
 
@@ -19,6 +20,12 @@ func attach(roots: Array, excluded: Array = []):
 		if not part is GeometryInstance3D: continue
 		var mat: Material = part.material_override
 		if not mat: continue
+		if part.has_meta("color_stroke") and mat is ShaderMaterial:
+			var local := copy_material(mat)
+			strokes[part] = [local,part.get_meta("color_stroke")]
+			originals[part] = mat
+			part.material_override = local
+			continue
 		if not paints.has(mat):
 			# These unique materials receive live updates during a lift.
 			# A duplicate would freeze the belt or the Sun at pickup.
@@ -31,6 +38,10 @@ func attach(roots: Array, excluded: Array = []):
 func sample(t: float):
 	if travel == t: return
 	travel = t
+	for part in strokes:
+		var stroke: Array = strokes[part]
+		var span: Vector2 = stroke[1]
+		stroke[0].set_shader_parameter("saturation",smoothstep(span.x,span.y,t))
 	var tint := preload("res://assembly.gd").early_rise(t) if early_color else t
 	var amount := smoothstep(0,1,tint)
 	for mat in paints:
@@ -47,7 +58,9 @@ func clear():
 		if paints[mat]==mat: mat.set_shader_parameter("saturation",1.0)
 	for part in originals:
 		var mat: Material = originals[part]
-		if part.material_override==paints[mat]: part.material_override = mat
+		var paint: Material = strokes[part][0] if strokes.has(part) else paints[mat]
+		if part.material_override==paint: part.material_override = mat
+	strokes.clear()
 	originals.clear()
 	paints.clear()
 	travel = -1.0

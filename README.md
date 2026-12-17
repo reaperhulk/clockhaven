@@ -370,7 +370,15 @@ Run `FREIGHT_FILM=/tmp/clockhaven-freight XDG_DATA_HOME=$(mktemp -d) godot --aud
 
 Run `XDG_DATA_HOME=$(mktemp -d) godot --headless --script tests/floodgates.gd` to check gate visibility, rapid and interrupted drags, mid-stroke saves and the return stroke. For a rendered pointer replay with shaft and grip coordinates, run `CAPTURE_DIR=/tmp/gate-replay godot --audio-driver Dummy --script tests/gate_motion.gd` on a graphical display. The JPEG sequence runs at 24 frames per second.
 
-The well test samples the exposed gears, supporting jacks and extending runners throughout the Tideforge lift. It also checks shutter closure and tower deployment on Sunwheel, Starwatch and Cloudspire in increments of 0.1% of the stroke. Run it with `python3 tools/check_godot.py --expect PASS godot --headless --script tests/well.gd`.
+The well test samples the exposed gears, supporting jacks and extending runners throughout the Tideforge lift. It also checks shutter closure and tower deployment on Sunwheel, Starwatch and Cloudspire in increments of 0.1% of the stroke. During closure it compares the rendered triangles with the expected area between the outer frame and the moving aperture, checks face orientation and tracks the return of color. Run it with `python3 tools/check_godot.py --expect PASS godot --headless --script tests/well.gd`.
+
+To record the Sunwheel shutter as the gears descend and the tower begins to rise, use an empty capture directory.
+
+```sh
+export CAPTURE_DIR=/tmp/clockhaven-iris
+godot --audio-driver Dummy --script tests/district_color.gd -- --spires --iris
+ffmpeg -framerate 30 -i "$CAPTURE_DIR/%03d.jpg" -pix_fmt yuv420p -crf 16 -movflags +faststart "$CAPTURE_DIR/iris.mp4"
+```
 
 The lighting test locks the camera, sky and machinery while sweeping the shadow fade from zoom 13.8 to 19.5. It checks the pixels across both thresholds and the mean brightness of seven samples. The distant map disables the shadow pass.
 

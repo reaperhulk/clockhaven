@@ -133,8 +133,9 @@ func run():
 	print("PASS: 18 district lifts restore color without extra draws")
 	quit()
 
-# Both drive shafts run at their normal reduction. Sample at 10 Hz.
+# Normal reduction at 10 Hz for spires or 30 Hz for the shutter close-up.
 func spires(s, districts):
+	var iris := "--iris" in OS.get_cmdline_user_args()
 	assert(not output.is_empty() and DirAccess.make_dir_recursive_absolute(output)==OK)
 	var frame := 0
 	for region in [1,2]:
@@ -143,18 +144,20 @@ func spires(s, districts):
 		game.fly_to(region)
 		settle()
 		game.automatic = false
-		game.zoom = 5.9
-		game.focus = districts.docks[region].global_position+Vector3.UP*1.1
-		game.pitch = .78
+		game.zoom = 4.75 if iris else 5.9
+		game.focus = districts.docks[region].global_position+Vector3.UP*(.5 if iris else 1.1)
+		game.pitch = 1.07 if iris else .78
 		game.yaw = .38
 		game.update_camera()
 		assert(s.invest(region,1))
 		for i in 500:
-			game._process(.1)
+			game._process(1./30 if iris else .1)
+			if iris and s.progress(4)<.045: continue
 			await RenderingServer.frame_post_draw
 			var image := root.get_texture().get_image()
 			assert(image.save_jpg(output.path_join("%03d.jpg"%frame),.91)==OK)
 			frame += 1
+			if iris and s.progress(4)>=.235: return
 			if s.projects[region-1]>=2 or (region==2 and s.progress(5)>=.52): break
 		assert(s.projects[region-1]>=2 or (region==2 and s.progress(5)>=.52))
 		print("Spire ",region," through ",frame)

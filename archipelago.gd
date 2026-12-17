@@ -593,6 +593,28 @@ func make_finial_key(lid):
 	handle.attach(finial_key,city.metal).position = Vector3.BACK*KEY_ARM
 	Batch.bake_upright(finial_key)
 
+# Each course advances the seam by one facet. Its brass edge and the
+# two neighboring panels partition the same surface without overlays.
+func iris_course(lid: Metal, i: int, course: int, inner: float, radius: float):
+	var u := lid.radial(i*TAU/32,1)
+	var v := lid.radial(((i+1)%32)*TAU/32,1)
+	var a := u*inner
+	var b := v*inner
+	var c := v*radius
+	var d := u*radius
+	var sector := posmod(i-course,32)
+	var dark := Color("123043")
+	var bright := Color("147177")
+	var tint := bright if sector%8<4 else dark
+	if sector%4:
+		lid.cap(a,b,c,d,UP,tint,-1)
+		return
+	var edge := b.lerp(c,.82)
+	var lip := a.lerp(d,.18)
+	lid.cap(a,b,edge,edge,UP,tint,-1)
+	lid.cap(a,edge,c,lip,UP,city.BRASS,-1)
+	lid.cap(lip,lip,c,d,UP,dark if sector%8==0 else bright,-1)
+
 # Collapse the leaves against the inside of the bore. The shaft and
 # shutter use absolute travel, even on the Observatory's split cam.
 func shutter(layer: Node3D, region: int):
@@ -602,15 +624,21 @@ func shutter(layer: Node3D, region: int):
 	var root = operation(layer,0,UP*y,Vector3.ONE,0.075/split,0.15/split)
 	root.name = "Shutter"
 	var lid := Metal.new(true)
+	var radii := [.17,.34,.55,.79,1.04]
 	for i in 32:
-		var a := TAU*i/32
-		var b := TAU*(i+1)/32
-		var tone := Color(SLATE) if i%2 else Color(TEAL)
-		lid.strip(lid.radial(a,0.16),lid.radial(b,0.16),0.055,-0.012,0.024,city.BRASS)
-		lid.strip(lid.radial(a,1.16),lid.radial(b,1.16),0.16,-0.012,0.024,tone,Metal.SHAFT)
-		lid.strip(lid.radial(a,1.19),lid.radial(b,1.19),1.16,-0.012,0.024,city.BRASS,Metal.SHAFT)
-		lid.strip(lid.radial(a,outer.BORE),lid.radial(b,outer.BORE),1.19,-0.012,0.024,tone,Metal.SHAFT)
-	lid.attach_folded(root,city.metal,root,outer.BORE)
+		var u := lid.radial(i*TAU/32,1)
+		var v := lid.radial(((i+1)%32)*TAU/32,1)
+		lid.strip(u*.115,v*.115,.055,-.012,.024,city.BRASS,Metal.OUTER_WALL)
+		lid.cap(u*.115,v*.115,v*.17,u*.17,UP,city.INK,-1)
+		for course in radii.size()-1:
+			iris_course(lid,i,course,radii[course],radii[course+1])
+		lid.cap(u*1.04,v*1.04,v*1.07,u*1.07,UP,city.EDGE,-1)
+		lid.cap(u*1.07,v*1.07,v*1.18,u*1.18,UP,city.COPPER if i%4==0 else city.INK,-1)
+		lid.cap(u*1.18,v*1.18,v*1.21,u*1.21,UP,city.BRASS,-1)
+		lid.cap(u*1.21,v*1.21,v*outer.BORE,u*outer.BORE,UP,Color(SLATE),-1)
+	var plate := lid.attach(root,city.metal)
+	plate.set_meta("color_stroke",Vector2(.075,.15))
+	Metal.fold_casting(plate,root,outer.BORE)
 	if region==2:
 		# Link the top of the recessed socket axle to the key. A round
 		# journal fits the 0.055 bore with a small running clearance.

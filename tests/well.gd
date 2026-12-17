@@ -63,6 +63,30 @@ func run():
 
 # Sweep both sides of each cam transition in 0.1% increments. Use the
 # actual assembly curves, including the split cam on Starwatch.
+# Compare every intermediate surface with the area of a 32-sided
+# annulus. Interpolate the same vertex pairs submitted to the renderer.
+func check_iris(mesh: Mesh, bore: float, amount: float):
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if mesh.get_blend_shape_count():
+		var folded: PackedVector3Array = mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+		for i in points.size(): points[i] = folded[i].lerp(points[i],amount)
+	var area := 0.
+	var aperture := lerpf(bore,.055,amount)
+	for i in range(0,indices.size(),3):
+		var a := points[indices[i]]
+		var b := points[indices[i+1]]
+		var c := points[indices[i+2]]
+		if minf(a.y,minf(b.y,c.y))<-.0001: continue
+		var face := (c-a).cross(b-a).y*.5
+		assert(face>0.,str([amount,i,face]))
+		area += face
+		for v in [a,b,c]:
+			assert(v.length()>=aperture-.00001 and v.length()<=bore+.00001)
+	var expected := 16*sin(TAU/32)*(bore*bore-aperture*aperture)
+	assert(absf(area-expected)<.00002,str([amount,area,expected]))
+
 func check_shutters(map, s, tip: float):
 	s.brass = 50000
 	for region in [1,2,4]:
@@ -87,6 +111,10 @@ func check_shutters(map, s, tip: float):
 				var amount := 1.0
 				if plate.mesh.get_blend_shape_count(): amount -= plate.get_blend_shape_value(0)
 				assert(amount>=closing and amount-closing<0.022)
+				if closing<1.:
+					check_iris(plate.mesh,map.outer.BORE,amount)
+				var color: float = plate.material_override.get_shader_parameter("saturation")
+				assert(absf(color-amount)<.0011)
 				closing = amount
 			if footing.visible:
 				assert(not hub.visible and closing==1.0)
