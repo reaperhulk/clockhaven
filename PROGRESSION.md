@@ -34,27 +34,27 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
 | Four cam plates | 42:19 | 58:07 |
 | Four production cams | 46:12 | 65:43 |
-| Four relay bearings | 47:11 | 67:06 |
-| Four cages | 48:45 | 69:33 |
-| Four relay beacons | 51:03 | 73:27 |
-| Eight musical movements | 53:56 | 78:52 |
-| Four glassworks windows | 57:28 | 84:30 |
-| Twelve silks | 62:53 | 99:34 |
-| Three fully rigged airships | 64:59 | 105:31 |
-| Twelve Skyway spans | 69:34 | 119:26 |
-| Six dials | 75:10 | 130:34 |
-| Three flowering beds | 79:38 | 142:34 |
-| Eighteen honeycomb cells | 85:10 | 157:16 |
-| Twelve lanterns | 90:40 | 171:01 |
-| Twenty-four star charts | 107:59 | 198:59 |
-| Frostmere’s thirty works | 119:34 | 219:18 |
-| All three North Locks | 129:40 | 247:23 |
-| Eighteen Gale Reach towers | 137:28 | 265:06 |
-| Windglass Hall | 151:14 | 286:57 |
-| Saltglass Delta | 178:56 | 324:17 |
-| Prism Fjord | 204:38 | 365:45 |
-| Heliograph | 213:40 | 377:36 |
-| Rimeworks | 225:17 | 397:59 |
+| Four relay bearings | 47:08 | 66:56 |
+| Four cages | 48:36 | 68:53 |
+| Four relay beacons | 50:41 | 71:54 |
+| Eight musical movements | 53:34 | 77:20 |
+| Four glassworks windows | 57:06 | 82:58 |
+| Twelve silks | 62:31 | 98:02 |
+| Three fully rigged airships | 64:37 | 103:59 |
+| Twelve Skyway spans | 69:13 | 117:54 |
+| Six dials | 74:48 | 129:03 |
+| Three flowering beds | 79:07 | 134:26 |
+| Eighteen honeycomb cells | 84:39 | 149:08 |
+| Twelve lanterns | 90:09 | 162:54 |
+| Twenty-four star charts | 107:28 | 190:51 |
+| Frostmere’s thirty works | 119:02 | 211:10 |
+| All three North Locks | 129:08 | 239:15 |
+| Eighteen Gale Reach towers | 136:56 | 256:58 |
+| Windglass Hall | 150:43 | 278:49 |
+| Saltglass Delta | 178:27 | 316:10 |
+| Prism Fjord | 204:07 | 357:37 |
+| Heliograph | 213:09 | 369:29 |
+| Rimeworks | 224:45 | 389:51 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -94,7 +94,9 @@ After all four cams are fitted, each returned freight cable can carry production
 
 The governor compares the combined load at each transition. Ballast reduces an individual line's load by 60% when its returning cart arrives. A reservation commits brass immediately and takes over when both the destination and the requested cam are free. Neither a gear shift nor a counterweight arrival changes the shaft angle at which that happens.
 
-The measured routes rotate assignments by one table each tier and wait for all four finishes between tiers. The faster route returns ballast on each line. The slower route runs without counterweights. The test also books four concurrent reservations, verifies offline handoffs on a simulation copy, then cancels and refunds them before continuing the timed route. The time bands remain simulated estimates.
+The first, third and fifth of the six sections in each tier expose a pawl socket on the turning terminal. After sending ballast, drag a pawl from the drive end to that socket. It catches as it passes the pointer. Release to seat it or move away to cancel. Each pawl cuts another 20% of the tier’s unassisted torque requirement before the ballast multiplier. With three pawls and returned ballast the terminal draws 16% of its original load. The cam fits any remaining pawls at the end of the run. Fitting parts changes shaft speed without changing cart spacing, departure angles or reservations.
+
+Both simulations rotate table assignments between tiers. The active route sends ballast to every terminal, fits 34 pawls and uses the direct jump between ready terminals. The exploratory route assists only the Mint and Harbor tables and fits 16 pawls. The longest gaps between pointer gestures were 27 and 39 seconds. Append `--skip-pawls` to replay the earlier strategies, which return ballast on every line or none respectively. Both routes also exercise four concurrent reservations and their offline handoffs on a simulation copy.
 
 ## Musical clock
 
@@ -179,7 +181,9 @@ Three pumps share the Skyway drive. Their crankpins are spaced 120 degrees apart
 
 Each pump uses two lathe dials. A Power dial still contributes 2 N·m at the motor. Fitting Bearings on the first dial continues to the next flower automatically. Fitting Bearings on the second reduces that pump’s load by 25%. The lathe benefits also remain in effect.
 
-The active route changes cylinder counts, vents all eighteen flowers once their inlets are submerged and transfers seventeen return cups to other beds. Each vent reduces the current flower’s back pressure by 54%. Each cup holds 45% of the previous flower’s water. The slower route leaves all three pumps on one cylinder with automatic watering and Eco. It measures unattended production. Its longest interval between openings is about 114 seconds.
+A valve can vent at 25% full, reducing the flower’s back pressure by 54%. Each flower returns 45% of its water in a cup. Drag a cup to see the room in each other bed. Dropping it directly fills one bud and spills the excess. The Split target sends excess to the third bed, up to that bud’s capacity. One cup can open two flowers. A flower cannot refill its own bed.
+
+The active simulation changes cylinder counts, vents 18 flowers and splits nine of its 16 cups. The exploratory simulation leaves the pumps at one cylinder, vents 17 flowers and splits six of its 16 cups. Both use Auto and Eco. Append `--unattended-garden` for the earlier automatic route that leaves all three pumps running without further intervention. An unattended interval can cover several visible flower openings.
 
 ## Apiary
 
@@ -263,7 +267,7 @@ After Windglass Hall, press **D** to follow the organ shaft into the delta. Each
 - Salt flats, reeds and basalt reefs demand 7, 14 and 22 N·m locally. A pair of gears on one shaft changes speed by 7/9, 1 or 9/7. Each station inherits its parent’s speed. The cumulative ratio must stay at one of those three values relative to the inlet. Pump load reflected to the inlet scales with this ratio. Each finished bearing adds 0.04 N·m times the ratio.
 - At 15% completion, divert water through up to two live neighbours. Each removes 23 percentage points of pumping load. The teal pipe stays on the landscape as a record of the diversion. Its marker moves only while that shaft pumps. The pump, crossing and reclaimed terraces advance with output turns and stop when the drive stalls. The job panel estimates remaining time at the current load once the drive settles.
 - Each three stations of one type train a crew. Sluice crews reduce pumping load by 11 percentage points each. Foundry crews shorten future cuts by 10 percentage points each. Windmill crews add one waiting slot each to the initial one. Each guild can use three crews. Stations 9, 18 and 27 each unlock one simultaneous loan. You must keep enough crews to cover existing bookings.
-- The active route matches ratios to terrain where possible, lends crews, queues branches and diverts water 56 times in 27m42s. The exploratory route fits equal gears, runs one job at a time and finishes in 37m21s. These simulations include the brass carried forward from the campaign.
+- The active route matches ratios to terrain where possible, lends crews, queues branches and diverts water 56 times in 27m44s. The exploratory route fits equal gears, runs one job at a time and finishes in 37m21s. These simulations include the brass carried forward from the campaign.
 - Set `DELTA_FILM` to an empty output directory during a rendered run of `tests/industrial_route.gd` for 240 frames at 30 fps with two drive shifts. The test checks tooth phase and angular travel as the view pulls back.
 
 ## Prism Fjord
@@ -276,8 +280,8 @@ After restoring the delta, follow the northern shafts with **L**. Three polishin
 - Every second beacon up to ten grants a pin. Each removes 9 percentage points of turns or 11 percentage points of load. Up to three pins can serve each purpose. Transfer them mid-cut without changing the fraction already polished. Each beacon adds 0.55 to the northern trade bonus term.
 - Once a piece reaches 20%, drag a lit beacon to it. A matching colour removes 62% of the remaining turns. A different colour reduces the facet’s polishing load by 70%. Each beacon can fire once per lens. Each facet accepts one pulse and retains it when lifted.
 - At 45% polish, trace a third of a turn on the bed rim to set the final pressure. A clockwise sweep against the bed cuts 38% of the remaining turns at 22% higher facet load. A counterclockwise sweep with the bed reduces facet load by 38%. Each facet accepts one pass. The preview estimates time with the best gears at the current workload. The actual time changes when a bed empties or starts cutting.
-- The active simulation queues matching pieces, redirects coolant 36 times, fires 51 pulses and makes 25 finishing passes in 25m42s. The slower simulation uses one bed at a time and makes 57 deep cuts without coolant or beacon pulses in 41m28s. Across deposits, coolant changes, pin assignments, pulses, finishing passes and lens completions, the longest simulated gaps are 28.25 and 29.50 seconds respectively.
-- Append `--skip-finishing` to either industrial route to compare the same strategies without hand finishing. The active route then takes 26m00s with a longest gap of 59 seconds. The slower route takes 48m49s with 17 gaps above one minute. Both inherit their delta shafts and brass from the same campaign.
+- The active simulation queues matching pieces, redirects coolant 38 times, fires 51 pulses and makes 25 finishing passes in 25m40s. The slower simulation uses one bed at a time and makes 57 deep cuts without coolant or beacon pulses in 41m28s. Across deposits, coolant changes, pin assignments, pulses, finishing passes and lens completions, the longest simulated gaps are 28.25 and 29.50 seconds respectively.
+- Append `--skip-finishing` to either industrial route to compare the same strategies without hand finishing. The active route takes 25m58s with a longest gap of 59 seconds. The slower route takes 48m49s with 17 gaps above one minute. Both inherit their delta shafts and brass from the same campaign.
 - Set `PRISM_FILM` to an empty output directory in a rendered active run of `tests/industrial_route.gd` for a six-second camera pass. Each frame checks the sixteen gear contacts and bed rotation across two drive shifts. The campaign also checks stationary geometry against the moving rims, unpaid orders, transfers, disconnected shafts, saved work and offline handoffs.
 
 ## Heliograph

@@ -399,6 +399,64 @@ func verify_schedule(s,line,job: Dictionary):
 			assert(pos.distance_to(Vector3.BACK*(line.span+line.R if end else -line.R))<.0001,str([index,n,pos,line.town]))
 	line.sync(phase,true)
 
+var hand_fits := 0
+var skip_pawls := "--skip-pawls" in OS.get_cmdline_user_args()
+
+func fit_pawl(town: int):
+	var s = game.state
+	if not map.following:
+		visit(map.freight_point(game,town,true))
+	elif map.selected!=town:
+		assert(map.next_relay(s)==town)
+		if hand_fits%2: key(KEY_V)
+		else: pull(map.NEXT_RELAY.get_center(),map.NEXT_RELAY.get_center())
+		settle()
+		wait_for_drive(.8)
+	assert(map.following and map.selected==town)
+	var line = map.sites[town].tram
+	if map.pawl_ready(s,town):
+		var start: Vector2 = map.freight_point(game,town,false)
+		var i := Relay.seats(s,town)
+		var stage: int = s.relays[town].stage
+		var src: Vector2 = map.pawl_point(game,town,i)
+		assert(Rect2(36,136,1208,512).has_point(src),str([town,stage,src]))
+		if not hand_fits:
+			click(start,true,false)
+			move_to(src)
+			assert(map.caught_at.is_finite())
+			move_to(start)
+			click(start,false,false)
+			assert(Relay.seats(s,town)==i and not Relay.fit(s,town,i+1))
+		if hand_fits in [0,14,25]: await capture("pocket%d"%hand_fits)
+		click(start,true,false)
+		assert(map.pawl_index==i,str([town,i,start,map.pawl_index]))
+		move_to(src)
+		wait_for_drive(.32)
+		if Relay.active(s,town):
+			assert(map.caught_at.is_finite())
+			if hand_fits in [0,14,25]: await capture("caught%d"%hand_fits)
+			var load_before := Relay.load_at(s,town)
+			var expected := Relay.load_at(s,town,true)
+			var phase: float = s.shafts[4]
+			click(src,false,false)
+			assert(Relay.seats(s,town)==i+1 and not Relay.fit(s,town,i))
+			assert(Relay.load_at(s,town)==expected and expected<load_before and phase==s.shafts[4])
+			hand_fits += 1
+			wait_for_drive(.1)
+			if Relay.active(s,town):
+				assert(line.pawls==3*stage+i+1)
+				assert(map.pawl_point(game,town,i).distance_to(src)>1.)
+			if hand_fits==1 and OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				var a = s.get_script().new()
+				a.restore(0.)
+				assert(Relay.seats(a,town)==i+1 and is_equal_approx(Relay.torque(s),Relay.torque(a)))
+		else: click(src,false,false)
+	if decision!=1. or (not map.pawl_ready(s,town) and map.next_relay(s)<0):
+		key(KEY_ESCAPE)
+		settle()
+		wait_for_drive(.8)
+
 func run_relays():
 	key(KEY_ESCAPE)
 	settle()
@@ -415,8 +473,10 @@ func run_relays():
 		assert(Relay.built(s)==4*tier)
 		await capture("cables%d"%tier)
 		if tier==0: await check_reservations(s)
-		if decision==1.:
+		if decision==1. or not skip_pawls:
 			for town in ROUTES:
+				# The slower route counterbalances only the two longest cable jobs.
+				if decision!=1. and s.relays[town].table not in [2,6]: continue
 				visit(map.freight_point(game,town,true))
 				assert(map.following and map.selected==town)
 				var dock: Vector2 = map.freight_point(game,town,true)
@@ -441,6 +501,21 @@ func run_relays():
 		var waited := 0.
 		for step in 3600:
 			if Relay.built(s)==4*(tier+1): break
+			if not skip_pawls:
+				var target := -1
+				for town in ROUTES:
+					if decision!=1. and s.relays[town].table not in [2,6]: continue
+					if map.pawl_ready(s,town) and (target<0 or s.relays[town].finish>s.relays[target].finish):
+						target = town
+				if map.following:
+					target = map.selected if map.pawl_ready(s,map.selected) else map.next_relay(s)
+				if target>=0:
+					offline.advance_offline(waited)
+					assert(is_equal_approx(offline.shafts[4],s.shafts[4]) and is_equal_approx(offline.brass,s.brass))
+					await fit_pawl(target)
+					offline = s.simulation_copy()
+					waited = 0.
+					continue
 			wait_for_drive(.25)
 			waited += .25
 		assert(Relay.built(s)==4*(tier+1),str(s.relays))
@@ -450,10 +525,18 @@ func run_relays():
 		for town in ROUTES:
 			var line = map.sites[town].tram
 			assert(line.sections==6*(tier+1) and line.crown.get_parent()==line.follower)
+			assert(line.pawls==3*(tier+1) and not Relay.fit(s,town,0))
 			assert(not Relay.eligible(s,town,s.relays[town].table))
 		print("Cable tier ",tier+1," at ",crown+elapsed," | brass ",s.brass)
+	print("Pawls fitted ",hand_fits)
 	assert(is_equal_approx(N.line_drag(s),.64*drag))
-	if crown>0: assert(absf(crown+elapsed-index_time-(2364. if decision==1. else 3262.))<45.)
+	if crown>0:
+		var target := 2340. if decision==1. else 3175.
+		if skip_pawls: target = 2364. if decision==1. else 3262.
+		else:
+			assert(hand_fits>=(30 if decision==1. else 12))
+			assert(gaps.all(func(gap):return gap[0]<50.))
+		assert(absf(crown+elapsed-index_time-target)<15.)
 	await capture("network")
 	visit(map.freight_point(game,3,true))
 	await capture("relay")

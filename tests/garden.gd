@@ -83,6 +83,8 @@ func play(t):
 	var s = t.game.state
 	var b = t.map.garden
 	var fast: bool = t.decision==1.
+	var tending := "--unattended-garden" not in OS.get_cmdline_user_args()
+	var branches := 0
 	var start: float = t.elapsed
 	assert(W.open(s) and not s.fleet.has("water"))
 	t.visit(t.map.lathe.MAP.get_center())
@@ -102,6 +104,7 @@ func play(t):
 	t.pull(b.intake(t.game,0),b.receiver(t.game,0))
 	assert(w.flow[1]==wet and w.dest[0]==0)
 	offline(s)
+	overflow_checks(s)
 	overload(s)
 	for i in 6:
 		if not s.fleet.mounts[i]: tap(t,b.dial(i).get_center())
@@ -123,7 +126,7 @@ func play(t):
 	for frame in 6000:
 		check(t)
 		if W.total(s)==18: break
-		if fast:
+		if tending:
 			for j in 3:
 				if not W.can_bleed(s,j): continue
 				t.wait_for_drive(t.decision)
@@ -150,35 +153,53 @@ func play(t):
 			print("Conservatory ",w.beds," | ",t.elapsed-start)
 			if prev==3: await t.capture("water")
 			if prev==9: await t.capture("bloom")
-			if fast:
+			if fast and tending:
 				for i in 3:
 					if w.dest[i]<0: continue
 					var size := 2 if W.HEAD[i][w.beds[i]]<=3 else 1
 					if w.bores[i]!=size: tap(t,b.bore(i,size).get_center())
+			if tending:
 				for id in 18:
 					if not W.captured(s,id): continue
 					var best := -1
+					var extra := 0.
 					var deficit := 0.
 					for j in 3:
 						if w.beds[j]>=6 or j==id/6: continue
-						var gap: float = W.NEED[j][w.beds[j]]-W.level(w,j,s.shafts[4])
-						if gap>deficit:
+						var gap := W.room(s,j)
+						var overflow := W.overflow(s,id,j)
+						if overflow>extra:
+							best = j
+							extra = overflow
+						elif extra==0. and gap>deficit:
 							best = j
 							deficit = gap
 					if best<0: continue
 					t.wait_for_drive(t.decision)
 					if w.beds[best]==6: continue
 					var src: Vector2 = b.cup(t.game,id)
-					var dst: Vector2 = b.receiver(t.game,best)
+					var split := W.overflow(s,id,best)>0.
+					var dst: Vector2 = b.branch(t.game,best) if split else b.receiver(t.game,best)
+					var paid := W.captured(s,id)
+					var delivered := minf(W.room(s,best),paid)+W.overflow(s,id,best)
+					var before := water(s)
+					assert(delivered<=paid+1.e-7)
 					t.click(src,true,false)
 					t.move_to(src.lerp(dst,.6))
 					if returned==5: await t.capture("recover")
+					t.move_to(dst)
+					if split:
+						if not branches: await t.capture("split")
+						branches += 1
 					t.click(dst,false,false)
+					assert(absf(water(s)-before-delivered)<1.e-6)
 					assert(not W.captured(s,id) and not W.transfer(s,id,best))
 					returned += 1
 		t.wait_for_drive(.5)
 	assert(W.total(s)==18 and not is_finite(W.limit(s)) and W.load_at(s)==0.)
-	if fast: assert(returned>=10 and vents>=10)
+	if tending: assert(returned>=8 and vents>=8 and branches>0 and longest<50.)
+	else: assert(not returned and not vents and not branches)
+	print("Garden splits ",branches)
 	print("Vents ",vents," | longest ",maxf(longest,t.elapsed-last))
 	await t.capture("garden")
 	t.key(KEY_V)
@@ -192,3 +213,28 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("PASS: conservatory | %.2f seconds | %.2f cumulative | %d transfers"%[t.elapsed-start,t.crown+t.elapsed,returned])
+
+
+func water(s) -> float:
+	var w: Dictionary = s.fleet.water
+	var amount := 0.
+	for j in 3:
+		amount += W.level(w,j,s.shafts[4])
+		for i in w.beds[j]: amount += W.NEED[j][i]
+	return amount
+
+
+func overflow_checks(s):
+	var copy = s.simulation_copy()
+	var w: Dictionary = copy.fleet.water
+	W.settle(copy)
+	w.beds = [1,0,0]
+	w.reserve = 1
+	w.flow = [0.,15.,16.]
+	assert(W.captured(copy,0)>3. and W.overflow(copy,0,1)==2.)
+	assert(not W.transfer(copy,0,0,true))
+	var angle: float = copy.shafts[4]
+	var before := water(copy)
+	assert(W.transfer(copy,0,1,true))
+	assert(w.beds==[1,1,1] and is_equal_approx(water(copy)-before,3.))
+	assert(copy.shafts[4]==angle and not W.transfer(copy,0,2))

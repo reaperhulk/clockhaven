@@ -3690,7 +3690,7 @@ func controls_menu():
 				["1–3 cylinders","Set flow and torque"],
 				["Gold valve ↓","Vent at 25% full"],
 				["Drop → other bed","Reuse captured water"],
-				["V","Toggle the side view"]])
+				["Split","Fill both other beds"]])
 		elif rose:
 			control_section(670,175,"Rose lathe",[
 				["Gear → socket","Match petals and orbits"],
@@ -3909,10 +3909,10 @@ func controls_menu():
 			control_section(670,423,"Build a relay beacon",[
 				["Return the cart","Open its terminal"],
 				["Ballast → Home","Cut the load on arrival"],
-				["Teal arc","Carts delivered this tier"],
+				["Teal ring","Visit to fit a pawl"],
 				["Change cam","Supply the next tier"],
 				["Each tier","3% less bearing drag"],
-				["Completed dial","Inspect the return pulley"]])
+				["Pawl → ring","Release when it catches"]])
 		elif cams:
 			control_section(670,423,"Balance a working press",[
 				["Gold crank pin","Drag to a bypass valve"],

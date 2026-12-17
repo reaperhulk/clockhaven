@@ -70,6 +70,8 @@ Use **A** for automatic shifts or **1** for a heavy cut and **2** for a light fi
 
 A teal gear is free. Drag a busy gold gear to another terminal to reserve it after its current run. A white ring marks a reservation. Drag the ringed gear to the Crown to cancel for a refund. Open a working cable and drag **Ballast** to **Home**. When the counterweight arrives, that cable's load drops by 60% for the rest of the tier. Press **A** to shift automatically. Inspect a completed beacon to watch its dial turn with the return pulley.
 
+As parts arrive, a teal ring marks a terminal with a pawl ready. Drag the gold **Pawl** to its moving socket. Hold still when it catches, then release to fit it. Pull away to cancel. Each pawl reduces that cable’s torque demand. Use **V** or select the next terminal label to jump to another ready socket. The cam finishes any remaining work on its own.
+
 **Program the musical clock.** Once all four relay beacons are lit, inspect a numbered terminal. Select a row to visit that voice. Drag the gold hub to a teal socket to set its first beat. The other pins move with it. Cover each beat exactly once and the shaft plays your arrangement. Shift gears to change the tempo. After all eight movements, select the spire and drag the hub to a number to hear that movement again.
 
 **Fire stained glass.** Open the glassworks on the completed musical clock. Drag a saved score to a teal socket. Its number counts colours that repeat from the previous ring. Choose a lower number to reduce torque demand. After the first pane seats, drag the gold weight to the opposite teal socket to lighten that ring by 55%. Queue a second score or select a terminal name to work on another window. Each window takes four different scores.
@@ -92,7 +94,7 @@ Trace the four oil points in order without releasing to ease the load. Press V f
 
 Each pump has two of your lathe dials. Tap the left dial to switch between motor power and automatic watering of the next flower. The right dial switches between motor power and Eco, which reduces the pump’s load by a quarter. These changes also apply at the lathe.
 
-At 25% full, pull the gold vent down to the teal stop to reduce back pressure. Drag a teal drop from an open flower to another colour to reuse some of its water. Press V to see the flower mechanisms from the side.
+At 25% full, pull the gold vent down to the teal stop to reduce back pressure. Drag a teal drop from an open flower to another colour to reuse some of its water. When a bed would overflow, drop on **Split** to send the excess along the teal arrow to the third bed. Press V to see the flower mechanisms from the side.
 
 **Fly the brass bee.** Open the Apiary once all eighteen flowers bloom. Tap the marked flowers or trace a route through them. Visit the requested number in each bed in any order. Tap a numbered stop to undo from there. Hover over a flower to preview the round trip. The last selection sends the bee out, and you can draw one more route while it flies.
 

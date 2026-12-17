@@ -1906,6 +1906,8 @@ func abort_drag():
 	north.held = -1
 	north.die_source = -1
 	north.freight_drag = false
+	north.pawl_index = -1
+	north.relay_down = -1
 	north.fitting = false
 	north.chart.cancel()
 	north.music.cancel()

@@ -299,11 +299,16 @@ func play(t):
 	print("Prism timing | pulses ",pulses," | p95 gap ",gaps[int(gaps.size()*.95)]," | max gap ",gaps.back()," | over60 ",gaps.filter(func(x):return x>60).size())
 	assert(not P.place(s,0,0))
 	if t.crown>0:
-		var expected := 1541.90 if fast else 2487.55
+		# An unattended Conservatory reaches the fjord with extra brass
+		# already banked, so fewer facets wait for their purchase price.
+		var unattended := fast and "--unattended-garden" in OS.get_cmdline_user_args()
+		var expected := 1539.90 if fast else 2487.55
 		if hands_off:
-			expected = 1559.90 if fast else 2928.95
+			expected = 1557.90 if fast else 2928.95
+			if unattended: expected = 1521.40
 			assert(passes==[0,0])
 		else:
+			if unattended: expected = 1496.90
 			assert(passes[1]>5 and sampled_pass and gaps.back()<35.)
 			if fast: assert(passes[0]>0)
 		if fast: assert(pulses>=45)

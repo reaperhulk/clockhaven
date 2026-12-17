@@ -210,6 +210,7 @@ const Relay = preload("res://relay.gd")
 var crates := {}
 var crown: MeshInstance3D
 var sections := 0
+var pawls := 0
 var dial: MeshInstance3D
 
 # The same clearances apply on both tracks. Only the assigned carriage
@@ -222,7 +223,9 @@ func sync_relay(s):
 	var order: Dictionary = s.relays[town]
 	var arrived := Relay.delivered(s,order)
 	var count: int = 6*order.stage+floori(6.*arrived/order.count)
-	if count!=sections:
+	var installed: int = order.stage*3+Relay.seats(s,town)
+	if count!=sections or installed!=pawls:
+		pawls = installed
 		sections = count
 		if crown: crown.queue_free()
 		crown = build_relay(count) if count else null
@@ -259,6 +262,16 @@ func show_crate(j: int):
 
 # Six cap studs support the bearing. The cage clears the original .33
 # spindle and the lantern sits above its tip at height + 1.905.
+const PAWL_Y := [1.11,1.67,2.51]
+const PAWL_RADIUS := [1.08,.94,.94]
+
+static func pawl_angle(stage: int,i: int) -> float:
+	return i*TAU/3.+(.19 if stage==0 else 0.)
+
+func pocket(stage: int,i: int) -> Vector3:
+	var radial := Vector3.BACK.rotated(UP,pawl_angle(stage,i))
+	return follower.to_global(UP*(height+PAWL_Y[stage])+radial*(PAWL_RADIUS[stage]+.18))
+
 func build_relay(count: int) -> MeshInstance3D:
 	var m := preload("res://metalwork.gd").new()
 	var gold := Color(EDGE)
@@ -294,6 +307,14 @@ func build_relay(count: int) -> MeshInstance3D:
 			m.bar(a,.86,.93,.074,2.65,.10,gold)
 			m.strip(p*.76,q*.76,.0,2.74,.08,gold)
 			m.strip(p*.51,q*.51,.0,2.87,.18,glass)
+	for j in pawls:
+		var angle_at := pawl_angle(j/3,j%3)
+		var tier := j/3
+		var y: float = PAWL_Y[tier]
+		var r: float = PAWL_RADIUS[tier]
+		m.bar(angle_at,r-.18,r+.05,.16,y,.108,trim)
+		m.bar(angle_at,r+.05,r+.17,.146,y,.174,gold)
+		m.bar(angle_at,r+.17,r+.197,.105,y,.112,Color("60f5dd"))
 	if count>=6:
 		m.bar(0,1.05,1.76,.08,1.25,.06,gold)
 		m.bar(0,1.66,1.76,.10,.84,.76,glass)

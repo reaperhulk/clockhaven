@@ -119,6 +119,7 @@ static func relay_status(s, town: int) -> Array:
 	var action := "Visit the cable to fit a counterweight"
 	if not Relay.can_balance(s,town): action = "Last carts arriving"
 	if job.has("back"): action = "Counterweight engaged" if job.back-s.shafts[4]<=Relay.EPS else "Counterweight returning"
+	if Relay.waiting(s,town) and not Relay.can_balance(s,town): action = "Visit the teal ring to fit a pawl"
 	var load := Relay.torque(s)
 	var shift := N.required_shift(s,load)
 	if shift!=N.Shift.NONE: action = N.ACTIONS[shift]+" or A for auto"
@@ -170,6 +171,9 @@ static func relay_tip(h, source: int) -> Array:
 	for i in s.relays:
 		if Relay.active(s,i) and (not s.relays[i].has("back") or N.required_shift(s,Relay.torque(s))!=N.Shift.NONE):
 			return relay_status(s,i)
+	for i in s.relays:
+		if map.pawl_ready(s,i):
+			return [title,"Visit "+N.NAMES[i]+"   •   Fit a pawl to the rotating terminal"]
 	if not s.completed_returns(): return [title,"Visit the cables to return the carts before assigning cams"]
 	if s.relay_queue.size()>0: return [title,"%d reserved   •   Drag a ringed gear to the Crown to refund"%s.relay_queue.size()]
 	return [title,"Drag a teal table gear to an open cable terminal   •   A for auto shifts"]

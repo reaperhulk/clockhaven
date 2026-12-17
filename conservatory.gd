@@ -278,6 +278,9 @@ func handle(game,j: int) -> Vector2:
 func stop(game,j: int) -> Vector2:
 	return handle(game,j)+Vector2(0,98)
 
+func branch(game,j: int) -> Vector2:
+	return receiver(game,j)+Vector2(-18,62)
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -319,6 +322,10 @@ func release(game,p: Vector2):
 	var ok := false
 	if from>=40:
 		for j in 3:
+			var gap := p-branch(game,j)
+			if absf(gap.x)<62 and absf(gap.y)<23:
+				ok = W.transfer(s,from-40,j,W.overflow(s,from-40,j)>0.)
+				break
 			var d := p-receiver(game,j)
 			if absf(d.x)<=90 and d.y>=-158 and d.y<=38:
 				ok = W.transfer(s,from-40,j)
@@ -355,6 +362,21 @@ func overlay(h) -> Array:
 	var load: float = s.North.cam_load(s)
 	var forecast: Vector2 = s.North.forecast(s,s.couplings[4])
 	var stall := load>=forecast.x
+	# Draw both paths under the destination labels so their text and
+	# levels stay readable as the pointer crosses them.
+	if held in range(40,58):
+		var id := held-40
+		var source := cup(game,id)
+		var aim: Vector2 = game.north.pointer
+		for j in 3:
+			var gate := branch(game,j)
+			var gap := aim-gate
+			if absf(gap.x)<62 and absf(gap.y)<23:
+				aim = gate.move_toward(source,36.)
+			if W.overflow(s,id,j)>0.:
+				var other := 3-j-id/6
+				game.north.arrow(h,gate,receiver(game,other)+Vector2.DOWN*24,h.MINT,false)
+		if aim.distance_to(source)>14: game.north.arrow(h,source,aim,h.GOLD)
 	var help := "Drag a numbered pump to a flower bed   •   Use 1–3 cylinders"
 	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
 	h.label(809,156,"Conservatory",26,h.WHITE,true)
@@ -376,6 +398,21 @@ func overlay(h) -> Array:
 		if n<6:
 			h.draw_rect(Rect2(q.x-69,q.y+11,138,4),h.EDGE)
 			h.draw_rect(Rect2(q.x-69,q.y+11,138.*wet/W.NEED[i][n],4),color)
+			if held in range(40,58) and (held-40)/6!=i:
+				var amount := W.captured(s,held-40)
+				var need := W.room(s,i)
+				var pct: float = 138./W.NEED[i][n]
+				h.draw_rect(Rect2(q.x-69+wet*pct,q.y+11,minf(need,amount)*pct,4),h.MINT)
+				var excess := W.overflow(s,held-40,i)
+				var end := branch(game,i)
+				var label := "+%.1f water"%minf(need,amount)
+				if excess>0.:
+					label = "Split   +%.1f"%excess
+				elif need<=amount: label = "Opens now"
+				var d: Vector2 = game.north.pointer-end
+				var on := absf(d.x)<62 and absf(d.y)<23
+				h.panel(end.x-62,end.y-21,124,42,h.PANEL if on else h.INK,h.MINT if on else (h.GOLD if excess>0. else h.EDGE),12)
+				h.label(end.x-62,end.y+6,label,16,h.GOLD if excess>0. else h.MINT,true,124)
 		var y := 239+i*116
 		h.label(816,y,"Pump %d   •   %s"%[i+1,"Idle" if dest<0 else W.NAMES[dest]],19,tint,true)
 		var force := W.cost(s,i)
@@ -425,12 +462,18 @@ func overlay(h) -> Array:
 			h.ring(point,10,h.MINT)
 			h.draw_circle(point,5,h.MINT)
 	if held>=40 and held<60:
-		game.north.arrow(h,cup(game,held-40),game.north.pointer)
 		title = "Return %.1f water to another bed"%W.captured(s,held-40)
-		help = "Choose another colour   •   Extra water spills if the next bud opens"
+		help = "Release on another colour to fill its bud"
+		for i in 3:
+			if W.overflow(s,held-40,i)>0.:
+				help = "Drop on Split to send extra water along the teal arrow"
+				break
 	elif held in range(31,34):
 		title = "Bleed the "+W.NAMES[held-31]+" line"
-		help = "Pull down to the teal stop to cut back pressure by 54%"
+		var saved := 0.
+		for k in 3:
+			if w.dest[k]==held-31: saved += W.cost(s,k)*.54
+		help = "Pull to the teal stop   •   %.1f → %.1f N·m on the drive"%[load,load-saved]
 	elif held in range(3):
 		game.north.arrow(h,intake(game,held),game.north.pointer)
 		title = "Release over a bed to route pump %d"%(held+1)

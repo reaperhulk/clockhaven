@@ -119,11 +119,26 @@ static func captured(s,id: int) -> float:
 	if id not in range(18) or not s.fleet.has("water") or not (s.fleet.water.reserve & (1<<id)): return 0.
 	return NEED[id/6][id%6]*.45
 
-static func transfer(s,id: int,j: int) -> bool:
+static func room(s,j: int) -> float:
+	var w: Dictionary = s.fleet.water
+	if w.beds[j]>=6: return 0.
+	return maxf(0.,NEED[j][w.beds[j]]-level(w,j,s.shafts[4]))
+
+# A branch on the return pipe can fill the current bud in each of
+# the other two beds. Neither path feeds the source or the next bud.
+static func overflow(s,id: int,j: int) -> float:
+	var amount := captured(s,id)
+	if not amount or j not in range(3) or j==id/6 or not room(s,j): return 0.
+	return minf(maxf(0.,amount-room(s,j)),room(s,3-j-id/6))
+
+static func transfer(s,id: int,j: int,split := false) -> bool:
 	var amount := captured(s,id)
 	if not amount or j not in range(3) or id/6==j or s.fleet.water.beds[j]==6: return false
+	var rest := overflow(s,id,j) if split else 0.
+	if split and rest<=0.: return false
 	settle(s)
-	s.fleet.water.flow[j] += amount
+	s.fleet.water.flow[j] += minf(amount,room(s,j))
+	if split: s.fleet.water.flow[3-j-id/6] += rest
 	s.fleet.water.reserve &= ~(1<<id)
 	unfurl(s)
 	s.North.govern(s)

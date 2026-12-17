@@ -117,10 +117,31 @@ static func balance(s, town: int) -> bool:
 	order.ballast = n
 	return true
 
-static func load_at(s, town: int) -> float:
+# Each pair of crown segments has a pawl. Once the first half is
+# delivered it can be seated by hand. On the last delivery the cam
+# seats any outstanding pawls automatically.
+static func seats(s,town: int) -> int:
+	if not s.relays.has(town): return 0
+	return s.relays[town].get("seats",0) if active(s,town) else 3
+
+static func waiting(s,town: int) -> int:
+	if not active(s,town): return 0
+	var job: Dictionary = s.relays[town]
+	var sections := floori(6.*delivered(s,job)/job.count)
+	return (sections+1)/2-seats(s,town)
+
+static func fit(s,town: int,index: int) -> bool:
+	if waiting(s,town)<=0 or index!=seats(s,town): return false
+	s.relays[town].seats = index+1
+	s.North.govern(s)
+	return true
+
+static func load_at(s, town: int,preview := false) -> float:
 	if not active(s,town): return 0.
 	var order: Dictionary = s.relays[town]
-	return (3.5+order.stage*.75)*(.4 if order.get("back",INF)-s.shafts[4]<=EPS else 1.)
+	var engaged := seats(s,town)+int(preview and waiting(s,town)>0)
+	var ballast := .4 if order.get("back",INF)-s.shafts[4]<=EPS else 1.
+	return (3.5+order.stage*.75)*(1.-engaged*.2)*ballast
 
 static func torque(s) -> float:
 	var total := 0.
