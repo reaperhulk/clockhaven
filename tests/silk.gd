@@ -2,11 +2,11 @@ extends RefCounted
 const S = preload("res://silk.gd")
 const N = preload("res://north.gd")
 
-# Clip scenery to the height of the new involute train. The Harbor
-# wheel at the entrance is the sole intentional contact with the city.
-func clearance(game,m):
+# Clip scenery to the height of the new involute train. Only the
+# wheel at the entrance should touch the existing train.
+func clearance(game,m,source=null):
 	var cut = preload("res://tests/glass.gd").new()
-	var hub = game.north.sites[6].hub
+	var hub = source if source else game.north.sites[6].hub
 	for wheel in m.fixed:
 		var base: Vector3 = wheel.global_position
 		var box := AABB(base-Vector3(1.72,.13,1.72),Vector3(3.44,.31,3.44))

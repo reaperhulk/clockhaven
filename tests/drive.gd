@@ -132,6 +132,7 @@ func check_powered_taps():
 	assert(is_equal_approx(resumed.output_angle,stalled.output_angle))
 
 func _initialize():
+	check_planets()
 	check_powered_taps()
 	check_shared_caps()
 	var train = State.Train.build(false,1)
@@ -245,3 +246,20 @@ func check_error(n: int):
 			distance = minf(distance,p.distance_to(q))
 		worst = maxf(worst,distance*scale_px)
 	assert(worst<(0.075 if race else 0.16),"Tooth shifts %.3f px on %d teeth" % [worst,n])
+
+func check_planets():
+	const Yard = preload("res://planetary.gd")
+	const Air = preload("res://aerostat.gd")
+	var opening := PackedVector2Array()
+	for p in Yard.profile(): opening.append(Vector2(p.x,p.z)*20.)
+	var planet := outline(Air.PLANET,Detail.DISTANT)
+	for j in 96:
+		# In the frame of the carrier, ring and planet roll in the same
+		# direction. The sun turns opposite the ring.
+		var beta := TAU*j/(96*Air.RING)
+		var angle := Island.mesh_phase(0.,-beta*Air.RING/Air.SUN,Air.SUN,Air.PLANET)
+		var bore := Transform2D(-beta,Vector2.ZERO)*opening
+		var pinion := Transform2D(-angle,Vector2(0,Air.SUN+Air.PLANET))*planet
+		var contact := Geometry2D.clip_polygons(pinion,bore)
+		assert(contact.is_empty(),"Planet cuts through the annulus at %d"%j)
+	check_clearance(Vector2i(Air.SUN,Air.PLANET),Detail.DISTANT,Detail.DISTANT)

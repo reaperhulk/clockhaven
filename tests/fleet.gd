@@ -1,0 +1,164 @@
+extends RefCounted
+const A = preload("res://aerostat.gd")
+const N = preload("res://north.gd")
+
+var train = preload("res://tests/silk.gd").new()
+
+func check(t):
+	var s = t.game.state
+	var y = t.map.yard
+	var previous = t.map.mill.fixed.back()
+	for wheel in y.fixed:
+		train.mesh(previous,wheel,32,32)
+		previous = wheel
+	var angle := A.angles(s)
+	assert(absf(angle_difference(y.carrier.rotation.y,angle[2]))<.00001)
+	assert(absf(angle_difference(y.sun.rotation.y,angle[0]))<.00001)
+	assert(absf(angle_difference(y.ring.rotation.y,angle[1]))<.00001)
+	for i in 3:
+		var planet: Node3D = y.planets[i]
+		var delta: Vector3 = planet.global_position-y.sun.global_position
+		assert(absf(delta.length()-2.1)<.00001)
+		var theta := atan2(delta.x,delta.z)
+		var spin: float = y.carrier.rotation.y+planet.rotation.y
+		var outside: float = A.SUN*(theta-y.sun.rotation.y)+A.PLANET*(theta+PI-spin)
+		var inside: float = A.PLANET*(theta-spin)-A.RING*(theta-y.ring.rotation.y)
+		assert(absf(angle_difference(outside,PI))<.00025)
+		assert(absf(angle_difference(inside,PI))<.00025)
+		var p: Vector2 = y.socket(t.game,i)
+		assert(Rect2(48,108,692,555).has_point(p) and y.hit(t.game,p)==i,str([p,i]))
+
+func shift(t,mode: int):
+	var y = t.map.yard
+	var s = t.game.state
+	var initial := A.angles(s)
+	var start: int = 2 if A.automatic(s) else int(A.high(s))
+	t.pull(y.handle(t.game,start),y.handle(t.game,mode))
+	assert((2 if A.automatic(s) else int(A.high(s)))==mode)
+	for i in 3: assert(absf(initial[i]-A.angles(s)[i])<1e-7)
+
+func play(t):
+	var game = t.game
+	var s = game.state
+	var y = t.map.yard
+	var start: float = t.elapsed
+	assert(A.open(s) and s.fleet.is_empty())
+	await t.capture("fleet-map")
+	t.visit(y.mark(game).get_center())
+	assert(y.inside)
+	train.clearance(game,{"root":y.base,"fixed":y.fixed},t.map.mill.fixed.back())
+	await t.capture("fleet")
+	t.key(KEY_F1)
+	assert(game.controls_open)
+	await t.capture("fleet-help")
+	t.key(KEY_ESCAPE)
+	assert(not A.shift(s,2))
+	var base: float = s.stall_torque()
+	var trade: float = N.trade(s)
+	t.pull(y.spool(0).get_center(),Vector2(95,393))
+	assert(not s.fleet)
+	var fast: bool = t.decision==1.
+	if fast: shift(t,1)
+	var drive = t.map.mill.fixed.back()
+	var probe = preload("res://tests/silk.gd").new()
+	for g in y.fixed:
+		probe.mesh(drive,g,32,32)
+		drive = g
+	for n in 4:
+		if fast and n==1: shift(t,2)
+		for i in 3:
+			var role := i%2 if fast else int(i!=2)
+			var handle: Vector2 = y.spool(role).get_center()
+			t.wait_for_drive(t.decision)
+			t.click(handle,true,false)
+			t.wait_for_drive(.5)
+			var p: Vector2 = y.socket(game,i) if i!=1 else y.row(i).get_center()
+			t.move_to(p)
+			if n==1 and i==1: await t.capture("fit-silk")
+			var price: float = s.brass
+			t.click(p,false,false)
+			assert(A.active(s,i) and s.fleet.roles[i]==role and is_equal_approx(price-s.brass,A.PRICE[n]))
+			assert(not A.fit(s,i,1-role))
+			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
+		print("Fleet ",A.STAGES[n]," | ",snappedf(t.crown+t.elapsed,.1)," | ",A.weight(s)," Nm")
+		if n==2:
+			var copy = s.simulation_copy()
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				copy.fleet.clear()
+				copy.restore(0.)
+				assert(A.automatic(copy)==A.automatic(s))
+			var parked = s.simulation_copy()
+			parked.couplings[4] = 0
+			var pos := A.angles(parked)
+			parked.advance_offline(400.)
+			assert(A.angles(parked)==pos)
+			var sample = s.simulation_copy()
+			copy.advance_offline(450.)
+			for j in 900: sample.advance(.5)
+			assert(A.total(copy)==9 and A.total(sample)==9)
+			assert(is_equal_approx(copy.brass,sample.brass) and is_equal_approx(copy.shafts[4],sample.shafts[4]))
+			for k in 3: assert(is_equal_approx(A.angles(copy)[k],A.angles(sample)[k]))
+		if n==3:
+			shift(t,1)
+			t.wait_for_drive(4.)
+			assert(s.speed<.00001)
+			var idle := A.angles(s)
+			t.wait_for_drive(3.)
+			assert(A.angles(s)==idle)
+			await t.capture("fleet-stall")
+			shift(t,2 if fast else 0)
+		if fast:
+			for i in 3:
+				t.wait_for_drive(t.decision)
+				if not A.can_tie(s,i): continue
+				var weight := A.weight(s)
+				t.pull(y.spring(game,i),y.row((i+1)%3).get_center())
+				assert(A.can_tie(s,i))
+				t.click(y.spring(game,i),true,false)
+				assert(y.held==3+i)
+				t.wait_for_drive(.4)
+				var dest: Vector2 = y.row(i).get_center() if i==2 else y.socket(game,i)
+				t.move_to(dest)
+				if n==2 and i==1: await t.capture("tie")
+				t.click(dest,false,false)
+				assert(not A.can_tie(s,i) and not A.tie(s,i,n) and A.weight(s)<weight)
+		for frame in 2000:
+			var old := A.angles(s)
+			var shaft: float = s.shafts[4]
+			var fast_drive := A.high(s)
+			t.wait_for_drive(.2)
+			check(t)
+			var delta: float = s.shafts[4]-shaft
+			var turns := A.angles(s)
+			assert(absf(turns[0]+turns[1]-old[0]-old[1]-delta)<.00001)
+			if fast_drive==A.high(s):
+				assert(absf(turns[2]-old[2]-A.ratio(s)*delta)<.00001)
+			if frame==29: await t.capture("fleet%d"%n)
+			if A.total(s)==3*(n+1): break
+		assert(A.total(s)==3*(n+1))
+	assert(A.total(s)==12 and s.stall_torque()>base and N.trade(s)>trade)
+	if A.high(s): shift(t,0)
+	t.wait_for_drive(.5)
+	await t.capture("airships")
+	t.pull(y.socket(game,0),y.socket(game,0))
+	t.settle()
+	assert(y.overlook)
+	await t.capture("side")
+	t.key(KEY_V)
+	t.settle()
+	assert(y.inside and not y.overlook)
+	var balance: float = s.brass
+	var yield_before: float = N.trade(s)
+	var motor: float = s.stall_torque()
+	var role: int = s.fleet.roles[0]
+	t.pull(y.spool(1-role).get_center(),y.row(0).get_center())
+	assert(s.fleet.roles[0]!=role and balance==s.brass)
+	assert(is_equal_approx(s.stall_torque()-motor,4*A.LIFT*(2*role-1)))
+	assert((N.trade(s)>yield_before)==(role==0))
+	var reset = s.simulation_copy()
+	reset.rewind()
+	assert(reset.fleet.is_empty())
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: silk fleet | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])

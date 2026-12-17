@@ -54,6 +54,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
+var yard := preload("res://planetary.gd").new()
 var mill := preload("res://mill.gd").new()
 var selected := 0
 var last_force := 0.0
@@ -490,6 +491,7 @@ func sync(s):
 		site.beacon.rotation.y = fmod(beacon,TAU)
 		site.rim.position.y = lerpf(RIM_LOW,RIM_HIGH,clampf((build-2)/N.rim_fraction(i),0,1))
 	mill.sync(self,s)
+	yard.sync(self,s)
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -552,7 +554,16 @@ func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector
 	game.pitch = lerpf(start.y,finish.y,t)+(.24 if selected in N.PRESSES else .49)*arc
 	game.zoom = lerpf(start.z,finish.z,t)+4.2*arc
 
-func frame(game, close: bool, cable := false, to_tool := false, play_clock := false, glass := false, east := false):
+func view_yard(game,overlook: bool):
+	selected = 0
+	yard.overlook = overlook
+	frame(game,true,false,false,false,false,Extension.FLEET)
+
+enum Extension {NONE,MILL,FLEET}
+
+func frame(game, close: bool, cable := false, to_tool := false, play_clock := false, glass := false, extension := Extension.NONE):
+	var east := extension==Extension.MILL
+	var fleet := extension==Extension.FLEET
 	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
@@ -567,6 +578,9 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	following = cable and close
 	tuning = following and Rounds.available(game.state) and (play_clock or game.state.movements<8)
 	glazing = tuning and glass
+	yard.inside = fleet
+	if not fleet: yard.overlook = false
+	yard.held = -1
 	mill.inside = east
 	mill.holding = 0
 	detail = close
@@ -660,6 +674,16 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		size = 15.75
 		tilt = .84
 		yaw = 0.
+	if fleet:
+		pos = yard.origin()+Vector3(4.95,2.65,0.)
+		size = 17.6
+		tilt = 1.03
+		yaw = 0.
+		if yard.overlook:
+			pos = yard.origin()+Vector3(-.45,2.86,0.)
+			size = 14.35
+			tilt = .39
+			yaw = 1.1
 	# Unwrap the start, keeping the destination canonical even when
 	# the previous and next bearings straddle the back of the map.
 	yaw = wrapf(yaw,-PI,PI)
@@ -1364,9 +1388,13 @@ func sun_handle(game, p: Vector2) -> bool:
 	return distance<maxf(41,2.8*800/game.zoom) and distance<p.distance_to(point(game,0))
 
 func inspect_at(game, p: Vector2) -> bool:
+	if not detail and game.state.Air.open(game.state) and yard.mark(game).has_point(p):
+		view_yard(game,false)
+		return true
+	if yard.inside: return false
 	if not detail and game.state.Silk.open(game.state) and mill.mark(game).has_point(p):
 		selected = 0
-		frame(game,true,false,false,false,false,true)
+		frame(game,true,false,false,false,false,Extension.MILL)
 		return true
 	if mill.inside: return false
 	if not detail and sun_handle(game,p):
@@ -1729,6 +1757,8 @@ func input(game, event):
 	var s = game.state
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_V:
+				if yard.inside: view_yard(game,not yard.overlook)
 			KEY_K: action(game,"city")
 			KEY_R: action(game,"home")
 			KEY_ESCAPE: action(game,"wide" if detail else "city")
@@ -1782,7 +1812,7 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
-		if mill.press(game,start): return
+		if yard.press(game,start) or mill.press(game,start): return
 		if following and not tuning and s.movements==8 and start.distance_to(music.hub(game))<=48:
 			frame(game,true,true,false,true)
 			return
@@ -1825,6 +1855,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if yard.held>=0:
+			yard.release(game,pointer)
+			return
 		if mill.holding:
 			mill.release(game,pointer)
 			return
@@ -2137,6 +2170,7 @@ func overlay(h):
 		if Rounds.available(s): progress = "%d / 8 scores"%s.movements
 		if s.movements==8: progress = "%d / 16 rings"%s.Glass.total(s)
 		if s.Silk.open(s): progress = "%d / 12 silks"%s.Silk.count(s)
+		if s.Air.open(s): progress = "%d / 12 rigged"%s.Air.total(s)
 		h.label(268,71,progress,15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
@@ -2499,6 +2533,16 @@ func overlay(h):
 		h.label(tag.position.x,tag.position.y+30,"East silk mill",18,h.GOLD,true,154)
 		goal = "Harbor   •   %d of 12 silks"%s.Silk.count(s)
 		help = "Inspect the East silk mill to set its gears"
+	if overview and s.Air.open(s):
+		var tag := yard.mark(game)
+		h.panel(tag.position.x,tag.position.y,146,43,h.INK,h.MINT,15)
+		h.label(tag.position.x,tag.position.y+28,"Silk fleet",18,h.MINT,true,146)
+		goal = "Silk fleet   •   %d of 12 parts"%s.Air.total(s)
+		help = "Visit the Silk fleet to fit airships for lift or trade"
+	if yard.inside and not busy:
+		var tips := yard.overlay(h)
+		goal = tips[0]
+		help = tips[1]
 	if mill.inside and not busy:
 		var tips := mill.overlay(h)
 		goal = tips[0]
@@ -2613,7 +2657,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

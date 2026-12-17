@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks and the East silk mill are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill and the Silk fleet are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows and twelve silk patterns. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns and three airships. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -39,6 +39,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Eight musical movements | 42:20 | 59:53 |
 | Four glassworks windows | 45:52 | 65:30 |
 | Twelve silks | 51:17 | 80:34 |
+| Three fully rigged airships | 53:23 | 86:32 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -102,6 +103,21 @@ NORTH_SAVE_TEST=1 godot --headless -s tests/industrial_route.gd
 SILK_FILM="$XDG_DATA_HOME/film" godot --audio-driver Dummy -s tests/silk_film.gd
 ffmpeg -framerate 24 -i "$XDG_DATA_HOME/film/%04d.jpg" -c:v libx264 -crf 17 -pix_fmt yuv420p silk.mp4
 ```
+
+## Silk fleet
+
+After twelve silk patterns, Harbor drives three docks on one planetary carrier. A 24-tooth sun drives three 18-tooth planets against a fixed 60-tooth ring for 2/7 input speed. Locking the sun and driving the ring instead gives 5/7. The ring reflects 2.5 times as much load back to the input. Auto becomes available after three completed parts and chooses by predicted platform rpm.
+
+| Part | Brass | Carrier turns | Load at carrier |
+| --- | ---: | ---: | ---: |
+| Gondola | 350,000 | 2 | 9 N·m |
+| Rigging | 550,000 | 3 | 16 N·m |
+| Envelope | 800,000 | 4 | 23 N·m |
+| Beacon | 1,100,000 | 5 | 30 N·m |
+
+Each completed part contributes 0.8 N·m at the motor for Lift or 12% of base northern trade for Trade. The latest silk choice applies to every part on that ship. Completed ships can switch for free until rewind.
+
+Both routes deliberately stall the final lift for seven seconds. The faster route rigs two Lift ships, one Trade ship, enables Auto and ties spring stays to reduce each active load by 70%. It adds 2:06. The slower route uses one Lift ship, two Trade ships and the sun drive without springs. It adds 5:57. These runs vary several choices together.
 
 ## What earns, what limits and what persists
 

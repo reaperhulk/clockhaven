@@ -267,7 +267,7 @@ var inside := false
 
 func mark(game) -> Rect2:
 	var p: Vector2 = game.screen_point(origin()+X*2.4+UP*2)
-	return Rect2(p-Vector2(77,-47),Vector2(154,46))
+	return Rect2(p-Vector2(77,85) if game.state.Air.open(game.state) else p-Vector2(77,-47),Vector2(154,46))
 
 func tray(i: int) -> Rect2:
 	return Rect2(312+(i-1)*222,606,212,70)

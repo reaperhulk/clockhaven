@@ -51,6 +51,8 @@ var relay_queue := {}
 const Rounds = preload("res://rounds.gd")
 const Glass = preload("res://glass.gd")
 const Silk = preload("res://silk.gd")
+const Air = preload("res://aerostat.gd")
+var fleet := {}
 var silk := []
 var shuttle := [0,0,0]
 var windows := {}
@@ -1239,7 +1241,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0)
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -2192,6 +2194,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if silk:
 				var fabric := Silk.current(self)
 				if fabric: cam_stop = minf(cam_stop,fabric.finish)
+			if fleet: cam_stop = minf(cam_stop,Air.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
@@ -2380,6 +2383,7 @@ func rewind(choice := -1) -> void:
 		arrangements.clear()
 		windows.clear()
 		silk.clear()
+		fleet.clear()
 		shuttle.fill(0)
 		encore = -1
 		north_weights = 0
@@ -2409,7 +2413,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","shuttle","encore","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","cam_orders","relays","relay_queue","movements","combs","round_stop","arrangements","windows","silk","fleet","shuttle","encore","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2456,6 +2460,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	arrangements.clear()
 	windows.clear()
 	silk.clear()
+	fleet.clear()
 	shuttle.fill(0)
 	encore = -1
 	north_weights = 0

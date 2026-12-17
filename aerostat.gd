@@ -1,0 +1,138 @@
+extends RefCounted
+## Three docks ride the carrier of a simple planetary transmission.
+## Keep both input angles at each shift. No output is time-driven.
+const SUN := 24
+const PLANET := 18
+const RING := SUN+2*PLANET
+const LOW := float(SUN)/(SUN+RING)
+const HIGH := float(RING)/(SUN+RING)
+const STAGES := ["Gondola","Rigging","Envelope","Beacon"]
+const TURNS := [2.,3.,4.,5.]
+const WEIGHT := [9.,16.,23.,30.]
+const PRICE := [350000,550000,800000,1100000]
+const LIFT := .8
+const TRADE := .12
+
+static func open(s) -> bool:
+	return s.silk.size()==12 and s.Silk.count(s)==12
+
+static func high(s) -> bool:
+	return s.fleet.get("high",false)
+
+static func ratio(s) -> float:
+	return HIGH if high(s) else LOW
+
+static func angles(s) -> Array:
+	var sun: float = s.fleet.get("sun",0.)
+	var ring: float = s.fleet.get("ring",0.)
+	if open(s):
+		var delta: float = s.shafts[4]-s.fleet.get("anchor",s.silk.back().finish)
+		if high(s): ring += delta
+		else: sun += delta
+	return [sun,ring,sun*LOW+ring*HIGH]
+
+# Use double precision for work thresholds even after hours offline.
+static func travel(s) -> float:
+	var f: Dictionary = s.fleet
+	return f.get("sun",0.)*LOW+f.get("ring",0.)*HIGH+(s.shafts[4]-f.anchor)*ratio(s)
+
+static func init(s):
+	if not s.fleet:
+		s.fleet = {"sun":0.,"ring":0.,"high":false,"anchor":s.silk.back().finish,
+			"stays":[-1,-1,-1],"docks":[[],[],[]],"roles":[-1,-1,-1]}
+
+static func automatic(s) -> bool:
+	return s.fleet.get("auto",false)
+
+static func set_input(s,fast: bool):
+	if high(s)==fast: return
+	var f: Dictionary = s.fleet
+	f["ring" if high(s) else "sun"] += s.shafts[4]-f.anchor
+	f.anchor = s.shafts[4]
+	f.high = fast
+
+static func shift(s,mode: int) -> bool:
+	if not open(s) or mode not in range(3) or (mode==2 and total(s)<3): return false
+	if mode==(2 if automatic(s) else int(high(s))): return false
+	init(s)
+	s.fleet.auto = mode==2
+	if mode!=2: set_input(s,mode==1)
+	s.North.govern(s)
+	return true
+
+static func forecast(s,fast: bool) -> Vector3:
+	var speed := HIGH if fast else LOW
+	var load: float = weight(s)*speed+(s.Rounds.LOAD if s.round_stop>0 else 0.)
+	var best: Vector2 = s.North.forecast(s,s.couplings[4],load)
+	if s.governor:
+		for gear in [1,2]:
+			var other: Vector2 = s.North.forecast(s,gear,load)
+			if other.y>best.y: best = other
+	return Vector3(load,best.x,best.y*speed)
+
+static func govern(s):
+	if not automatic(s) or not s.couplings[4]: return
+	var slow := forecast(s,false)
+	var fast := forecast(s,true)
+	set_input(s,fast.z>slow.z)
+
+static func count(s, i: int) -> int:
+	if not s.fleet: return 0
+	var line: Array = s.fleet.docks[i]
+	return line.size()-int(not line.is_empty() and line.back()>travel(s)+1e-8)
+
+static func total(s,role := -1) -> int:
+	if not s.fleet: return 0
+	var done := 0
+	for i in 3:
+		if role<0 or s.fleet.roles[i]==role: done += count(s,i)
+	return done
+
+static func active(s,i: int) -> bool:
+	return s.fleet and count(s,i)<s.fleet.docks[i].size()
+
+static func fraction(s,i: int) -> float:
+	if not active(s,i): return 0.
+	return 1.-(s.fleet.docks[i].back()-travel(s))/(TAU*TURNS[count(s,i)])
+
+static func limit(s) -> float:
+	var stop := INF
+	for i in 3:
+		if active(s,i): stop = minf(stop,s.fleet.docks[i].back())
+	if not is_finite(stop): return INF
+	return s.shafts[4]+(stop-travel(s))/ratio(s)
+
+static func weight(s) -> float:
+	var sum := 0.
+	if s.fleet:
+		for i in 3:
+			if active(s,i): sum += WEIGHT[count(s,i)]*(1. if can_tie(s,i) else .30)
+	return sum
+
+static func load_at(s) -> float:
+	return weight(s)*ratio(s)
+
+static func fit(s,i: int,role: int) -> bool:
+	if i not in range(3) or role not in [0,1] or not open(s) or active(s,i): return false
+	var stage := count(s,i)
+	if stage==4:
+		if s.fleet.roles[i]==role: return false
+	else:
+		if s.brass<PRICE[stage]: return false
+		init(s)
+		s.fleet.docks[i].append(travel(s)+TAU*TURNS[stage])
+		s.brass -= PRICE[stage]
+	s.fleet.roles[i] = role
+	s.North.govern(s)
+	return true
+
+# A silk stay ties the lift to its sprung counterweight. Once seated
+# it carries 70% of that component's weight until the docking stop.
+static func can_tie(s,i: int) -> bool:
+	return i in range(3) and active(s,i) and s.fleet.stays[i]!=count(s,i)
+
+static func tie(s,i: int,stage: int) -> bool:
+	if not can_tie(s,i) or count(s,i)!=stage: return false
+	s.fleet.stays[i] = stage
+	s.North.govern(s)
+	return true

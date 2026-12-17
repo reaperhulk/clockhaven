@@ -3579,7 +3579,16 @@ func controls_menu():
 		var musical: bool = game.north.Rounds.available(game.state) and (not game.north.detail or game.north.following)
 		var glass: bool = musical and game.state.movements==8
 		var silk: bool = game.north.mill.inside or (not game.north.detail and game.state.Silk.open(game.state))
-		if silk:
+		var fleet: bool = game.north.yard.inside or (not game.north.detail and game.state.Air.open(game.state))
+		if fleet:
+			control_section(670,175,"Silk fleet",[
+				["Red spool → dock","Lift for motor torque"],
+				["Teal spool → dock","Trade for income"],
+				["Spool → row","Use a stationary target"],
+				["Teal pin → dock","Tie the matching spring"],
+				["Finished ship","Change its role for free"],
+				["V","Toggle the side view"]])
+		elif silk:
 			control_section(670,175,"East silk mill",[
 				["Pair → shaft","Fit or replace the pair"],
 				["Half","16 drives 32 teeth"],
@@ -3681,7 +3690,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if silk:
+		if fleet:
+			control_section(670,423,"Planetary gearbox",[
+				["Drag gold clutch","Change the driving gear"],
+				["Sun","Heavy loads at 2/7 speed"],
+				["Ring","Light loads at 5/7 speed"],
+				["Auto after 3 parts","Choose the faster input"],
+				["Lift per part","+0.8 N·m at the motor"],
+				["Trade per part","+12% base northern trade"]])
+		elif silk:
 			control_section(670,423,"Read the pattern",[
 				["Top right","Target speed ratio"],
 				["First pair","Sets the overall speed"],
@@ -3733,6 +3750,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if fleet:
+			label(147,673,"All three docks share the load. Drag the gold clutch to Sun when the platform stalls.",17,WHITE,false,986)
+			label(147,698,"Drag a teal pin to the ship or row with the same number to reduce that part’s load by 70%.",16,MINT,false,986)
 			return
 		if silk:
 			label(147,673,"For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Slow the first pair to keep that pattern with less torque.",17,WHITE,false,986)

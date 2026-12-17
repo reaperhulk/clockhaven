@@ -325,6 +325,7 @@ static func advice(s) -> String:
 # torque. A passing spring boost should not leave a lift stalled later.
 # Each bank unlocks one direction. Manual changes last to the next cam.
 static func govern(s):
+	if s.fleet: s.Air.govern(s)
 	if not s.governor or not s.couplings[4] or (s.north_left<=0 and active_cam(s).is_empty() and s.relays.is_empty()): return
 	s.couplings[4] = governor_slot(s)
 
@@ -490,7 +491,7 @@ static func trade(s, extra_blanks := 0.0, exclude := -1, extra_premium := 0.0) -
 	var count := throughput(s)+extra_blanks
 	if count<=0: return 1.
 	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)*(1.+s.movements*s.Rounds.GAIN+.04*s.Glass.total(s))
+	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)*(1.+s.movements*s.Rounds.GAIN+.04*s.Glass.total(s)+s.Air.TRADE*s.Air.total(s,1))
 
 # Each finished station adds the same premium per main shaft turn.
 # Evaluate one increment at the current ratio, including after the last polish.
@@ -576,7 +577,7 @@ static func cam_limit(s) -> float:
 
 static func cam_load(s) -> float:
 	var head := cam_head(s,active_cam(s))
-	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)
+	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)
 	# Cutting force is measured at the tool and reflected to the line.
 	if head%2==0: return 2.*tool_ratio(head)
 	var balance: float = active_cam(s).balanced.size()/float(valves(head))

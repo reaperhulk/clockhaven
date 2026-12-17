@@ -1,0 +1,389 @@
+extends RefCounted
+## The three planet axes follow the carrier. Both input angles are
+## measured at the last wheel of the train from Harbor.
+const A = preload("res://aerostat.gd")
+const Metal = preload("res://metalwork.gd")
+const UP := Vector3.UP
+const Z := Vector3.BACK
+const ARM := 4.56
+const BEARING := .41
+const LEVEL := 1.32
+const GOLD := Color("f1b75a")
+const SEA := Color("10505d")
+const DARK := Color("11243c")
+const MARK := Color("74faff")
+const TINT := [Color("c14429"),Color("087f93")]
+var base: Node3D
+var fixed := []
+var sun: Node3D
+var ring: Node3D
+var carrier: Node3D
+var planets := []
+var docks := []
+var stays := []
+var stage_at_press := -1
+var fittings := []
+var stock := {}
+var inside := false
+var overlook := false
+var held := -1
+var grip := -1
+
+static func origin() -> Vector3:
+	return preload("res://mill.gd").origin()+Z.rotated(UP,BEARING)*9.6
+
+# Reverse the two involute flanks for an internal tooth. The material
+# occupies what would be the gap in a positive spur wheel. Allow the
+# same pitch backlash on both sets of teeth.
+static func profile() -> PackedVector3Array:
+	var m := Metal.new()
+	var points := PackedVector3Array()
+	for j in A.RING:
+		for side in [-1,1]:
+			for k in 10:
+				var r := 2.90+.025*(k if side==1 else 9-k)
+				var width := (PI-.07)/A.RING-Metal.half_width(A.RING,3.,r)
+				points.append(m.radial(TAU*j/A.RING+side*width,r))
+	return points
+
+static func annulus() -> ArrayMesh:
+	var m := Metal.new(true)
+	var points := profile()
+	for j in points.size():
+		var a := points[j-1]
+		var b := points[j]
+		var outer := 3.29
+		var c := a.normalized()*outer
+		var d := b.normalized()*outer
+		var lift := UP*.075
+		m.quad(a-lift,b-lift,b+lift,a+lift,GOLD.darkened(.28))
+		m.quad(a+lift,b+lift,d+lift,c+lift,GOLD)
+		m.quad(c+lift,d+lift,d-lift,c-lift,SEA)
+	m.ring(3.15,3.27,.103,.056,SEA,120)
+	for k in 60:
+		m.bar(k*TAU/60,3.16,3.26,.053,.147,.032,MARK if k%5==0 else GOLD)
+	m.bar(0,3.10,3.28,.13,.182,.038,MARK)
+	return m.bake()
+
+func build(map):
+	var c = map.city
+	base = c.group(map,origin())
+	var line = c.group(base,Vector3.ZERO)
+	line.rotation.y = BEARING
+	c.box(line,Vector3(0,-.49,-4.24),Vector3(1.17,.28,6.2),"143b52")
+	for side in [-1,1]:
+		c.box(line,Vector3(.57*side,-.32,-4.24),Vector3(.092,.06,6.2),"ebaf5f")
+	for j in 3:
+		var p := Z*(j-2)*3.2
+		fixed.append(map.wheel(base,p.rotated(UP,BEARING),32,c.COPPER if j%2==0 else c.BRASS))
+		c.drum(line,p-UP*.22,.25,.26,"cb8239")
+		if j<2:
+			c.drum(line,p-UP*.97,.41,.68,"164966")
+			c.drum(line,p-UP*1.31,.50,.10,"d58e38")
+	c.drum(line,UP*.37,.18,.7,"f3b864")
+	map.Batch.bake_upright(line,c.metal)
+	var bed := Metal.new(true)
+	bed.shell([[1.6,.30,DARK],[2.65,.53,SEA],[2.73,.61,GOLD],[3.26,.77,DARK],
+		[3.37,.84,GOLD],[3.37,1.04,SEA],[3.36,1.10,GOLD]],72)
+	bed.disk(3.36,1.115,.03,DARK,72,true)
+	bed.ring(3.18,3.22,1.1875,.115,GOLD,72)
+	bed.ring(0.,.26,1.17,.08,GOLD,16)
+	for j in 72:
+		bed.bar(TAU*j/72,3.35,3.405,.07,.94,.21,GOLD if j%3==0 else MARK)
+	for k in 24:
+		var t := k*TAU/24
+		bed.bar(t,1.49,2.69,.04,1.14,.02,SEA,.28)
+		bed.bar(t,1.28,1.44,.08,1.14,.02,GOLD)
+		bed.bar(t,2.70,2.83,.06,1.14,.02,GOLD)
+	bed.ring(1.44,1.49,1.14,.02,SEA,72)
+	bed.ring(2.67,2.70,1.14,.02,SEA,72)
+	bed.attach(base,c.metal)
+	sun = map.wheel(base,UP*LEVEL,A.SUN,c.BRASS)
+	ring = c.group(base,UP*LEVEL)
+	var rim := MeshInstance3D.new()
+	rim.mesh = annulus()
+	rim.material_override = c.metal
+	ring.add_child(rim)
+	carrier = c.group(base,UP*LEVEL)
+	var frame := Metal.new(true)
+	frame.disk(.34,.34,.15,GOLD,24,true)
+	frame.disk(.25,.45,.07,SEA,24,true)
+	frame.disk(.14,.51,.05,MARK,16,true)
+	for i in 3:
+		var theta := i*TAU/3
+		var p := Z.rotated(UP,theta)
+		planets.append(map.wheel(carrier,p*2.1,A.PLANET,c.COPPER))
+		frame.bar(theta,.34,ARM,.165,.32,.11,GOLD)
+		frame.bar(theta,.35,ARM-.7,.09,.39,.03,SEA)
+		var stand = c.group(carrier,p*ARM)
+		docks.append(stand)
+		var deck := Metal.new(true)
+		deck.shell([[.5,-.08,DARK],[.78,.07,GOLD],[.78,.22,SEA],[.83,.28,GOLD]],24)
+		deck.disk(.83,.33,.1,DARK,24,true)
+		deck.ring(.72,.82,.402,.044,GOLD,32)
+		for k in 12: deck.bar(k*PI/6,.54,.69,.048,.406,.052,MARK)
+		deck.attach(stand,c.metal)
+		var post := Metal.new(true)
+		post.disk(.106,.30,.52,GOLD,12,true)
+		post.disk(.17,.59,.06,SEA,12,true)
+		post.disk(.11,.65,.06,GOLD,12,true)
+		post.attach(carrier,c.metal).position = p*2.1
+		var stay := Metal.new(true)
+		for sign_x in [-1,1]:
+			var a: float = theta+sign_x*.055
+			stay.bar(a,2.1,ARM-.3,.037,.485,.046,MARK)
+			stay.bar(a,2.1,2.34,.10,.485,.11,GOLD)
+			stay.bar(a,ARM-.44,ARM-.3,.09,.485,.10,GOLD)
+		stays.append(stay.attach(carrier,c.metal))
+		var parts := []
+		for j in 4:
+			var item := MeshInstance3D.new()
+			item.material_override = c.metal
+			stand.add_child(item)
+			item.position.y = [.38,1.,1.80,4.26][j]
+			parts.append(item)
+		fittings.append(parts)
+	frame.attach(carrier,c.metal)
+
+func make_part(stage: int,role: int) -> ArrayMesh:
+	var m := Metal.new()
+	var tint: Color = TINT[role]
+	if stage==0:
+		m.disk(.36,.035,.07,GOLD,12,false)
+		m.shell([[.36,.07,DARK],[.49,.32,tint],[.54,.38,GOLD],[.54,.56,SEA],[.57,.62,GOLD]],12)
+		m.disk(.57,.613,.014,GOLD,12,true)
+		for j in 12:
+			m.bar(j*PI/6,.525,.55,.14,.47,.12,MARK)
+	elif stage==1:
+		for k in 8:
+			m.bar(PI*k/4,.4,.45,.055,.366,.732,GOLD)
+		m.ring(.26,.5,.766,.068,GOLD,24)
+		m.disk(.26,.766,.068,DARK,24,true)
+		m.disk(.15,.28,.56,MARK,12,true)
+	elif stage==2:
+		# Each silk gore shares edges with the binding beside it.
+		var contour := [.42,.44,.59,.77,.94,1.04,1.09,1.08,1.,.86,.66,.39,.21]
+		for j in 12:
+			var a := TAU*j/12
+			var edge := [a,a+.034,a+PI/12,a+PI/6]
+			for k in 3:
+				var u := m.radial(edge[k],1.)
+				var v := m.radial(edge[k+1],1.)
+				for l in 12:
+					var paint := tint if j%2==0 else tint.lightened(.23)
+					if k==0 or l in [0,10]: paint = GOLD
+					elif l==5: paint = DARK if j%2==0 else GOLD
+					elif l==6: paint = GOLD if j%2==0 else DARK
+					var lo := UP*l*.205
+					var hi := UP*(l+1)*.205
+					m.quad(u*contour[l]+lo,u*contour[l+1]+hi,v*contour[l+1]+hi,v*contour[l]+lo,paint)
+		m.disk(.21,2.45,.02,GOLD,24,true)
+	else:
+		m.shell([[.20,0.,GOLD],[.31,.10,GOLD],[.22,.15,tint],[.2,.39,MARK],[.32,.44,GOLD],[.05,.7,tint]],12)
+		m.disk(.055,.76,.14,GOLD,8,false)
+		m.disk(.096,.86,.08,MARK,12,false)
+	return m.bake()
+
+func sync(map,s):
+	if not A.open(s):
+		if base: base.visible = false
+		return
+	if not base: build(map)
+	base.visible = true
+	var angle: float = map.mill.fixed.back().rotation.y
+	for g in fixed:
+		angle = map.city.mesh_phase(BEARING,angle,32,32)
+		g.rotation.y = fmod(angle,TAU)
+	var phase := A.angles(s)
+	sun.rotation.y = fmod(phase[0],TAU)
+	ring.rotation.y = fmod(phase[1],TAU)
+	carrier.rotation.y = fmod(phase[2],TAU)
+	for i in 3:
+		var theta := i*TAU/3
+		planets[i].rotation.y = fmod(map.city.mesh_phase(theta,phase[0]-phase[2],A.SUN,A.PLANET),TAU)
+		stays[i].visible = A.active(s,i) and not A.can_tie(s,i)
+		var progress := A.count(s,i)+A.fraction(s,i)
+		for j in 4:
+			var part: MeshInstance3D = fittings[i][j]
+			part.visible = progress>j
+			if not part.visible: continue
+			var role: int = s.fleet.roles[i]
+			var key := j+4*role
+			if not stock.has(key): stock[key] = make_part(j,role)
+			if part.mesh!=stock[key]: part.mesh = stock[key]
+			part.scale.y = maxf(.001,smoothstep(0,1,progress-j))
+
+func mark(game) -> Rect2:
+	var p: Vector2 = game.screen_point(origin()+UP*LEVEL)
+	return Rect2(p+Vector2(-88,70),Vector2(146,43))
+
+func socket(game,i: int) -> Vector2:
+	# Keep the number beyond the balloon silhouette, even when the
+	# near dock projects across its own moving planet.
+	return game.screen_point(carrier.to_global(Z.rotated(UP,i*TAU/3)*5.96+UP*.44))
+
+func top(game,i: int) -> Vector2:
+	var point: Vector3 = docks[i].global_position+UP*.42
+	for item in fittings[i]:
+		if item.visible: point = item.to_global(UP*item.get_aabb().end.y)
+	return game.screen_point(point)
+
+func handle(game,mode: int) -> Vector2:
+	return game.screen_point(base.global_position+UP*(LEVEL+.48)+Vector3.RIGHT*[0.,3.22,-3.22][mode])
+
+func row(i: int) -> Rect2:
+	return Rect2(810,291+i*55,399,48)
+
+func spool(role: int) -> Rect2:
+	return Rect2(816+role*198,474,185,106)
+
+func spring(game,i: int) -> Vector2:
+	return game.screen_point(planets[i].global_position+UP*.68)
+
+func hit(game,p: Vector2) -> int:
+	for i in 3:
+		if row(i).has_point(p) or p.distance_to(socket(game,i))<40: return i
+		var low: Vector2 = game.screen_point(docks[i].global_position+UP*.42)
+		if Geometry2D.get_closest_point_to_segment(p,low,top(game,i)).distance_to(p)<=43: return i
+	return -1
+
+func press(game,p: Vector2) -> bool:
+	if not inside: return false
+	if overlook:
+		held = 6
+		return true
+	var id := hit(game,p)
+	if id>=0 and A.count(game.state,id)==4: held = 6
+	for role in 2:
+		if spool(role).has_point(p): held = role
+	grip = 2 if A.automatic(game.state) else int(A.high(game.state))
+	for i in 3:
+		if A.can_tie(game.state,i) and spring(game,i).distance_to(p)<26:
+			held = 3+i
+			stage_at_press = A.count(game.state,i)
+	if held in [-1,6] and handle(game,grip).distance_to(p)<32: held = 2
+	return true
+
+func release(game,p: Vector2):
+	var s = game.state
+	var from := held
+	held = -1
+	var ok := false
+	if from==6:
+		if p.distance_to(game.north.start)<10: game.north.view_yard(game,not overlook)
+		return
+	if from>=3:
+		var i := from-3
+		if hit(game,p)==i: ok = A.tie(s,i,stage_at_press)
+	elif from==2:
+		for mode in 3:
+			if p.distance_to(handle(game,mode))<47: ok = A.shift(s,mode)
+	else:
+		ok = A.fit(s,hit(game,p),from)
+	if ok:
+		game.play_sound(game.SHIFT if from==2 else game.SEAT,-6.)
+		game.save()
+
+func overlay(h) -> Array:
+	var game = h.game
+	var map = game.north
+	var s = game.state
+	if overlook: return ["Silk fleet   •   %d / 12 parts"%A.total(s),"Click the fleet or press V to return to the gearbox"]
+	var fast := A.high(s)
+	var level := A.total(s)
+	var want := hit(game,map.pointer) if held in [0,1] or held>=3 else -1
+	var ink: Color = h.INK
+	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
+	h.label(812,154,"Silk fleet",28,h.WHITE,true)
+	h.label(1046,153,"%d / 12 parts"%level,18,h.MINT,false,166)
+	for slot in 2:
+		var active := fast==(slot==1)
+		var x := 808+slot*204
+		var forecast := A.forecast(s,slot==1)
+		var danger := forecast.y<=forecast.x
+		var tint: Color = h.CORAL if danger else (h.MINT if active else h.FAINT)
+		h.panel(x,177,199,99,ink,tint,11)
+		h.label(x,205,"Ring   •   5/7" if slot else "Sun   •   2/7",18,tint,true,199)
+		h.label(x,234,"%.1f / %.1f N·m"%[forecast.x,forecast.y],16,h.WHITE,false,199)
+		h.label(x,259,"Stall" if danger else "%.1f platform rpm"%forecast.z,15,tint,false,199)
+	for i in 3:
+		var n := A.count(s,i)
+		var active := A.active(s,i)
+		var y := 291+i*55
+		var p := socket(game,i)
+		var foot: Vector2 = game.screen_point(docks[i].global_position+UP*.42)
+		h.draw_line(foot.move_toward(p,33),p,h.INK,5,true)
+		h.draw_line(foot.move_toward(p,33),p,h.GOLD,2,true)
+		var tint: Color = h.MINT if active or n==4 else h.GOLD
+		var type: String = "Ready" if n==4 else A.STAGES[n]
+		var price := "Refit free" if n==4 else "%dk brass"%(A.PRICE[n]/1000)
+		if active: price = "%d%%"%int(A.fraction(s,i)*100.)
+		h.draw_circle(p,18,ink)
+		h.ring(p,19,tint)
+		h.label(p.x-16,p.y+6,str(i+1),17,tint,true,32)
+		if A.can_tie(s,i) and (held<0 or held==3+i):
+			var eye := spring(game,i)
+			h.draw_circle(eye,14,ink)
+			h.ring(eye,15,h.MINT)
+			h.label(eye.x-16,eye.y+6,str(i+1),16,h.MINT,true,32)
+			if held==3+i: h.ring(p,30,h.MINT)
+		if active: h.draw_arc(p,24,-PI/2,TAU*A.fraction(s,i)-PI/2,48,h.MINT,4,true)
+		if held in [0,1] and not active: h.ring(p,29,h.MINT if i==want else h.GOLD)
+		h.panel(810,y,399,48,ink,h.MINT if want==i else h.EDGE,11)
+		h.label(821,y+31,str(i+1),18,tint,true,25)
+		h.label(862,y+31,type,18,h.WHITE,true)
+		h.label(1002,y+31,price,16,h.FAINT,false,134)
+		if n or active:
+			var role: int = s.fleet.roles[i]
+			h.label(1135,y+31,"Lift" if not role else "Trade",15,h.GOLD if not role else h.MINT,false,70)
+	for role in 2:
+		var box := spool(role)
+		var x := box.position.x
+		var color: Color = h.MINT if role else h.GOLD
+		h.panel(x,474,185,106,ink,color,13)
+		for j in 7:
+			h.draw_line(Vector2(x+18,510+j*5),Vector2(x+53,504+j*5),TINT[role].lightened(.16*j/7.),5,true)
+		for k in [500,541]:
+			h.draw_rect(Rect2(x+14,k,43,6),color)
+		h.label(x+63,518,"Trade" if role else "Lift",20,color,true,116)
+		h.label(x+63,544,"+12% / part" if role else "+0.8 N·m",16,h.WHITE,false,116)
+	var current := 2 if A.automatic(s) else int(fast)
+	var from := handle(game,current)
+	for mode in (3 if level>=3 else 2):
+		var p := handle(game,mode)
+		var label: String = ["Sun","Ring","Auto"][mode]
+		var tint: Color = h.GOLD if current==mode else h.MINT
+		if current==mode:
+			h.draw_circle(p,18,ink)
+			h.cog(p,15,h.GOLD)
+		h.ring(p,21,tint)
+		h.panel(p.x-27,p.y+24,54,23,ink,h.EDGE,9)
+		h.label(p.x-27,p.y+41,label,13,tint,true,54)
+	if held in range(6):
+		var source: Vector2 = spring(game,held-3) if held>=3 else (from if held==2 else spool(held).get_center())
+		map.arrow(h,source,map.pointer)
+	h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
+	h.label(800,641,"A spool sets the role of the whole ship",15,h.FAINT,false,424)
+	var title := "Drag silk onto a dock or its numbered row"
+	var help := "Drag the clutch between Sun and Ring   •   Auto unlocks at 3 parts" if level<3 else "Drag the gold clutch to Auto to follow the fastest drive"
+	if held in [3,4,5]:
+		title = "Tie the spring to dock %d   •   Cut its load by 70%%"%(held-2)
+		help = "Release over the matching ship or its numbered row"
+	elif held==2:
+		title = "Sun for heavy lifts   •   Ring for speed"
+	elif held in [0,1]:
+		title = "Trade silk boosts northern earnings" if held else "Lift silk adds torque to the motor"
+		if want>=0 and A.active(s,want): title = "This dock is busy"
+		elif want>=0 and A.count(s,want)<4 and s.brass<A.PRICE[A.count(s,want)]: title = "Save more brass for this part"
+	elif level==12:
+		title = "Fleet complete   •   Drag silk to change a ship’s role"
+		help = "Click an airship or press V for a side view"
+	elif A.weight(s)>0:
+		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
+		title = "Carrier %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
+		help = "Fill another dock or move the clutch to change speed" if level<3 else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
+		for i in 3:
+			if A.can_tie(s,i): help = "Drag a teal pin to the matching dock to cut its load by 70%"
+		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:
+			help = "Overloaded   •   Drag the clutch to the centre" if fast else "Press X for Torque and 1 for Reduction"
+	return [title,help]
