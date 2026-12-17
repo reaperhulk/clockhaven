@@ -1379,6 +1379,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var line = game.island.districts.lines[region]
 	var source: Vector2 = game.screen_point(line.origin)
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
+	var route := running_route(s) if not game.connected_drag else Vector2i.ZERO
 	var pulse: float = 2.0*sin(game.island.time*5.0)
 	var hub := PackedVector2Array()
 	for i in 49:
@@ -1450,7 +1451,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var stuck := not is_finite(times[i])
 		var current: bool = s.jobs.has(region+3) and selected==i+1
 		if stuck and not armed: tint = CORAL
-		if restart: tint = MINT
+		var suggested := i+1==route.y and route.y!=selected
+		if restart or (suggested and not stuck): tint = MINT
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -1471,6 +1473,11 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if suggested:
+			var finish := duration_text(lift_paths[route.x][i].finish)
+			label(x,y+41,("With X · " if route.x else "Finish · ")+finish,14,WHITE,false,142)
+			label(x,y+60,"Shift X first" if stuck else "Drag to hub",14,tint,false,142)
+			continue
 		if restart:
 			var capacity: float = s.drum_capacity(region,1)
 			var need: float = s.holding(s.jobs[region+3].drag)
@@ -1533,6 +1540,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var plan = s.recovery(region)
 		if plan.region==region and not plan.main:
 			recovery_guide(line,selected if plan.release else 1)
+	elif route.y and route.y!=selected:
+		recovery_guide(line,route.y)
 	if game.early_pinion() and not game.connected_drag and game.pinion_clear():
 		pinion_guide(s)
 	elif game.dial_ready() and not game.connected_drag and not game.crank_blocked(): dial_guide()
@@ -1709,28 +1718,40 @@ func torque_slot(s, region: int) -> int:
 		if option: return option
 	return s.ordered_slot if region==s.order else s.couplings[region-1]
 
-# Flag long but genuine motion separately from a stall. Recommend a
-# specific alternative only if it cuts the remaining time at least in half.
-func faster_path(slot: int, fast: bool, shortcuts := false) -> String:
-	if not slot: return ""
+# A moving drum can still be hours from finishing. Use the same
+# comparison for the torque table, keyboard hint and physical guide.
+# x selects the main drive change, y is the one-based local pair.
+func faster_route(slot: int) -> Vector2i:
+	if not slot: return Vector2i.ZERO
 	var full: float = lift_paths[0][slot-1].finish
-	if not is_finite(full) or full<90: return ""
+	if not is_finite(full) or full<90: return Vector2i.ZERO
 	var best := full*0.5
-	var advice := ""
+	var route := Vector2i.ZERO
 	for shift in 2:
 		for i in 2:
 			var seconds: float = lift_paths[shift][i].finish
 			if seconds>=best: continue
 			best = seconds
-			var main := "Speed" if fast!=bool(shift) else "Torque"
-			if shortcuts:
-				var actions := PackedStringArray()
-				if shift: actions.append(main+" [X]")
-				if i!=slot-1: actions.append("%s [%d]" % [PAIRS[i],i+1])
-				advice = " + ".join(actions)+"   •   Finish in "+duration_text(best)
-			else:
-				advice = "%s + %s   ·   %s" % [main,PAIRS[i],duration_text(best)]
-	return advice
+			route = Vector2i(shift,i+1)
+	return route
+
+func faster_path(slot: int, fast: bool, shortcuts := false) -> String:
+	var route := faster_route(slot)
+	if not route.y: return ""
+	var main := "Speed" if fast!=bool(route.x) else "Torque"
+	var finish := duration_text(lift_paths[route.x][route.y-1].finish)
+	if not shortcuts: return "%s + %s   ·   %s" % [main,PAIRS[route.y-1],finish]
+	var actions := PackedStringArray()
+	if route.x: actions.append(main+" [X]")
+	if route.y!=slot: actions.append("%s [%d]" % [PAIRS[route.y-1],route.y])
+	return " + ".join(actions)+"   •   Finish in "+finish
+
+# Avoid overriding advice for shared loads, timed shifts or a hand stroke.
+func running_route(s) -> Vector2i:
+	var site: int = game.region
+	if not site or not s.jobs.has(site+3) or s.jobs.size()!=1 or s.planned_job()>=0: return Vector2i.ZERO
+	if game.turning_rim or game.winding or s.overloaded() or s.cam_slot(site): return Vector2i.ZERO
+	return faster_route(s.couplings[site-1])
 
 # Highlight the edge of a stall even if a combination technically
 # finishes. The two digit margin can otherwise disappear in rounding.
@@ -1764,7 +1785,7 @@ func stages(s, region: int):
 			elif stop<0 and available<=required:
 				status = "Coasting"
 				tint = GOLD
-		var caption := "Available to start"
+		var caption := "Available now" if s.jobs.has(id) else "Available to start"
 		if not slot:
 			status = "Clutch open" if s.jobs.has(id) else "Choose a pair"
 			tint = FAINT
@@ -3223,10 +3244,19 @@ func world():
 			elif game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
 	elif game.inspecting: help = "Tap copper to shift   •   Shift + drag to pan"
+	var rescue := running_route(s)
 	if s.overloaded():
 		var warning := stall_warning(s,game.region)
 		goal = warning[0]
 		help = warning[1]
+	elif not game.connected_drag and rescue.y:
+		var pair: int = s.couplings[game.region-1]
+		if rescue.y!=pair and is_finite(lift_paths[0][rescue.y-1].finish):
+			help = "Drag %s to the hub" % PAIRS[rescue.y-1]
+			if rescue.x: help += "   •   Press X before release"
+		else:
+			help = faster_path(pair,s.drive,true)
+		help_tint = GOLD
 	elif near_stall(s):
 		help = "Near stall   •   Press X for more torque and faster lifting"
 	# Keep the load in the title, but show the hand stroke while the player
@@ -3276,6 +3306,10 @@ func world():
 				help_tint = CORAL
 			if s.overloaded() and s.jobs.has(game.region+3) and not (game.releasing and option==s.couplings[game.region-1]):
 				help = load_preview(s,game.region,option)
+			elif not game.releasing and rescue.y==option and rescue.x:
+				var drive := "Torque" if s.drive else "Speed"
+				var now := "Finish in "+duration_text(preview.finish) if is_finite(preview.finish) else "Would stall"
+				help = "%s   •   %s [X] before release · %s" % [now,drive,duration_text(lift_paths[1][option-1].finish)]
 		else:
 			goal = "Choose a gear pair"
 			help = "Drag onto either wheel to compare the drive"

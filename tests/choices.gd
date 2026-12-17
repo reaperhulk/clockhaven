@@ -603,7 +603,54 @@ func check_hub_pull(line, hub: Vector2):
 			button(hub,false)
 			assert(not game.state.jobs.has(game.region+3))
 
-func check_window(site: int):
+# Wait past payment, let the flywheel settle, then shift the main
+# drive while physically carrying the spare pair to the clutch.
+func running_shift():
+	var s = game.state
+	var hud = game.hud
+	game._process(6)
+	hud.lift_times(s,5)
+	assert(s.jobs.has(8) and s.couplings[4]==2 and not s.overloaded())
+	assert(hud.running_route(s)==Vector2i(1,1))
+	var original: float = hud.lift_paths[0][1].finish
+	assert(original>3600)
+	assert(s.toggle_cam(5))
+	assert(hud.running_route(s)==Vector2i.ZERO)
+	assert(s.toggle_cam(5))
+	await photo("slow")
+	var line = game.island.districts.lines[5]
+	var start: Vector2 = game.screen_point(line.ports[0]).round()
+	var end: Vector2 = game.screen_point(line.origin).round()
+	button(start,true)
+	move(start.lerp(end,.55))
+	game._process(.15)
+	assert(game.spare_pair==1 and s.couplings[4]==2 and s.drive)
+	await photo("carry")
+	move(end)
+	game._process(.1)
+	assert(game.hub_drop(end))
+	hud.lift_times(s,5)
+	var forecast: float = hud.lift_paths[1][0].finish
+	var shaft: float = s.shafts[4]
+	var key := InputEventKey.new()
+	key.keycode = KEY_X
+	key.pressed = true
+	game._input(key)
+	assert(not s.drive and s.couplings[4]==2 and game.spare_pair==1)
+	button(end,false)
+	assert(s.couplings[4]==1 and s.shafts[4]==shaft)
+	hud.lift_times(s,5)
+	assert(hud.running_route(s)==Vector2i.ZERO)
+	assert(is_equal_approx(hud.lift_paths[0][0].finish,forecast))
+	print("Running shift ",original," to ",forecast," s")
+	game._process(1.)
+	await photo("recovered")
+	s.advance(forecast-1.002)
+	assert(s.jobs.has(8))
+	s.advance(.004)
+	assert(s.projects[4]==2)
+
+func check_window(site: int, late := false):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -626,6 +673,10 @@ func check_window(site: int):
 	game._process(0)
 	var hud = game.hud
 	hud.lift_times(s,site)
+	if late:
+		await running_shift()
+		game.free()
+		return
 	var tip: String = hud.opening_tip(s)
 	print("Opening ",site," | ",tip)
 	assert(hud.funding.x*s.rim_speed_limit(site)<s.hand_remaining(site))
@@ -653,6 +704,11 @@ func check_window(site: int):
 
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_window(5,true)
+	if "--running" in OS.get_cmdline_user_args():
+		print("PASS: running")
+		quit()
+		return
 	await check_window(1)
 	await check_window(5)
 	if "--windows" in OS.get_cmdline_user_args():

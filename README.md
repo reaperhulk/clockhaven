@@ -295,6 +295,8 @@ With a level 3 Gearmill, an empty spring and no other load, the motor supplies 1
 
 A coral outline marks a pair that cannot finish this stage under the current drive. A filled coral badge identifies the connected pair. **Torque [X]** shows the estimated time with that pair after switching the main drive to Torque. If a local downshift will restart the lift, drag the Reduction pair to the hub along the mint arrow. With several heavy loads you may need more than one adjustment. The footer labels the first step until one change can restart the motor.
 
+When a single lift is moving very slowly, a mint arrow can point from the spare gears to the hub. Drag the marked pair toward the hub. If the preview shows a faster finish with **X**, press it before releasing. The main drive shifts immediately. The new pair engages when you release over the hub. Dropping outside the hub keeps the old pair and leaves the main drive where you set it.
+
 ## How the gearbox works
 
 A 28-tooth winding wheel drives a 14-tooth pinion. Its shaft carries an interchangeable 18-to-18 or 24-to-12 pair. Both sets use a 0.08-unit module and 1.44-unit shaft spacing. Each external mesh reverses rotation. The rendered driving teeth use sampled involute profiles with a 25° pressure angle and a small clearance.
