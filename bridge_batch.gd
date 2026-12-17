@@ -72,11 +72,12 @@ static func assemble(map, groups: Dictionary) -> Array[Draw]:
 		batches.append(batch)
 	return batches
 
-static func districts(map, districts: Array) -> Array:
+static func districts(map, districts: Array, visible_only := false) -> Array:
 	var groups := {}
 	for district in districts:
 		for part in district.find_children("*","MeshInstance3D",true,false):
 			if not part.visible or not part.mesh: continue
+			if visible_only and not part.is_visible_in_tree(): continue
 			var key := [part.mesh,part.material_override,part.cast_shadow]
 			if not groups.has(key): groups[key] = []
 			groups[key].append(part)

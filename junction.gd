@@ -19,6 +19,7 @@ const BACK := Rect2(810,600,390,50)
 var root: Node3D
 var boxes := []
 var batches := []
+var mounted_row := -1
 var lighting: ShaderMaterial
 var sockets: Mesh
 var plates: Mesh
@@ -150,6 +151,12 @@ func sync(map,s):
 	root.position = map.highlift.root.position
 	while boxes.size()+6<=s.Ballast.bay(s): build(map,boxes.size()+6)
 	var done := C.count(s)
+	# The workshop replaces six output lights as each gallery opens.
+	# Rebuild only when that set changes, even if the player stays wide.
+	var next_row: int = s.Optics.row(s) if s.Optics.open(s) else -1
+	if next_row!=mounted_row:
+		ungroup()
+		mounted_row = next_row
 	var fitted := done+int(C.active(s))
 	for idx in boxes.size():
 		var n := idx+6
@@ -160,7 +167,7 @@ func sync(map,s):
 			var id := idx*3+i
 			var fill := 1. if id<done else (C.fraction(s) if id==done else 0.)
 			var light = u.lights[i]
-			light.visible = fill>.001 and not (i==2 and s.Optics.open(s) and idx/6<=s.Optics.row(s))
+			light.visible = fill>.001 and not (i==2 and idx/6<=mounted_row)
 			if light.visible and not is_equal_approx(light.scale.y,fill): light.scale.y = fill
 			if id>=fitted: continue
 			var k: int = s.fleet.cross.kits[id]
@@ -171,7 +178,7 @@ func sync(map,s):
 			u.gears[i*2+1].rotation.y = fmod(phi,TAU)
 			u.angles[i] = phi
 	if ((map.highlift.inside and map.highlift.wide) or (map.gallery.inside and map.gallery.wide)) and done==C.SIZE:
-		if not batches: batches = map.Instances.districts(map,[root])
+		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()
 

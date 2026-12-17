@@ -188,6 +188,8 @@ func play(t):
 	t.key(KEY_V)
 	t.settle()
 	assert(v.wide and v.batches)
+	for batch in v.batches+t.map.junction.batches:
+		assert(batch.visible and batch.multimesh.visible_instance_count==batch.parts.size())
 	await t.capture("luminarium")
 	if t.output:
 		var calls := RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME
