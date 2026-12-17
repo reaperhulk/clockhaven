@@ -94,6 +94,13 @@ func continuity(s):
 	a.rewind()
 	assert(not P.open(a) and not P.count(a))
 
+var last := 0.
+var gaps := []
+
+func record(t):
+	gaps.append(t.elapsed-last)
+	last = t.elapsed
+
 func play(t):
 	var s = t.game.state
 	var g = t.game
@@ -119,6 +126,8 @@ func play(t):
 	var poor = s.simulation_copy()
 	poor.brass = 0
 	assert(not P.place(poor,0,0) and not P.active(poor))
+	last = t.elapsed
+	var pulses := 0
 	var fitted := 0
 	var cooled := 0
 	var sampled := false
@@ -127,6 +136,7 @@ func play(t):
 			var k: int = [1,0,1,0,0][n/2-1] if fast else int(f.pins[0]>=3)
 			t.pull(b.pin(k).get_center(),b.pin(k).get_center())
 			assert(not P.spare(s))
+			record(t)
 		for tick in 2000:
 			if f.lit>n: break
 			var assigned := false
@@ -146,6 +156,7 @@ func play(t):
 				t.click(dest,false,false)
 				assert(P.location(s,i)==k and absf(funds-s.brass-P.price(s,i))<.001)
 				fitted += 1
+				record(t)
 				assert(not P.place(s,i,k))
 				if n==0:
 					t.wait_for_drive(2.)
@@ -173,10 +184,39 @@ func play(t):
 					t.pull(p,p)
 					assert(f.water==best and P.load_at(s)<=before+.0001)
 					cooled += 1
+					record(t)
+			if fast and n>0 and not assigned:
+				for k in 3:
+					if not P.ready(s,k): continue
+					var piece: int = f.beds[k][0]
+					var lamp := -1
+					for j in n:
+						if not P.available(s,j): continue
+						lamp = j
+						if j%3==P.kind(s,piece): break
+					if lamp<0: break
+					var u := P.progress(s,piece)
+					var load := P.load_at(s)
+					var turns := P.turns(s,k,piece)
+					t.click(b.lamp_point(g,lamp),true,false)
+					assert(b.held==60+lamp,str([lamp,b.held,b.lamp_point(g,lamp)]))
+					t.move_to(b.point(g,k))
+					if n==5 and not f.has("light"): await t.capture("beam")
+					t.click(b.point(g,k),false,false)
+					assert(P.treatment(s,piece)==lamp and not P.focus(s,lamp,k))
+					assert(is_equal_approx(u,P.progress(s,piece)))
+					if lamp%3==P.kind(s,piece): assert(P.turns(s,k,piece)<turns)
+					else: assert(P.load_at(s)<load)
+					if n==5 and not sampled:
+						continuity(s)
+						sampled = true
+					pulses += 1
+					record(t)
+					break
 			t.wait_for_drive(.45 if assigned else 2.)
 			if tick==6 and n in [0,2,5,10]:
 				if n==10 and OS.get_environment("PRISM_FILM"): await film(t,OS.get_environment("PRISM_FILM"))
-				if n==5:
+				if n==5 and not fast:
 					continuity(s)
 					sampled = true
 				await t.capture("prism%d"%n)
@@ -187,10 +227,15 @@ func play(t):
 				t.settle()
 			if tick%20==0: motion(t)
 		assert(f.lit==n+1,str([n,f,s.brass,s.Honey.forecast(s,s.Honey.gear(s))]))
+		record(t)
 		print("Prism ",n+1," | ",snappedf(t.elapsed-start,.1)," | ",f.pins)
 	assert(sampled and not P.active(s) and fitted==57)
-	if t.crown>0: assert(absf(t.elapsed-start-(1936.15 if fast else 2928.95))<12.)
+	gaps.sort()
+	print("Prism timing | pulses ",pulses," | p95 gap ",gaps[int(gaps.size()*.95)]," | max gap ",gaps.back()," | over60 ",gaps.filter(func(x):return x>60).size())
 	assert(not P.place(s,0,0))
+	if t.crown>0:
+		assert(absf(t.elapsed-start-(1559.90 if fast else 2928.95))<12.)
+		if fast: assert(pulses>=45 and gaps.back()<65.)
 	await t.capture("prism12")
 	t.key(KEY_ESCAPE)
 	t.settle()

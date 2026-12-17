@@ -1,0 +1,202 @@
+extends RefCounted
+const H = preload("res://heliograph.gd")
+const SOLUTION := [0, 1, 5, 11, 9, 21, 10, 6, 75, 18, 218, 103, 77, 235, 206, 58, 188, 709, 669, 765, 666, 638, 78, 766]
+
+# A light path can cross itself and use a mirror twice. Check every
+# possible layout, including ones reached by turning the "wrong" mirror.
+func optics():
+	var cases := 0
+	for n in H.TOTAL:
+		var p: Array = H.PLATES[n]
+		var solved := 0
+		for mask in 1<<p[2].size():
+			cases += 1
+			var ray := H.trace(n,mask)
+			var prev := Vector2i(-1,p[0])
+			var expected := Vector2i.RIGHT
+			var stars: Array = p[3].duplicate()
+			for id in ray.path:
+				var q := Vector2i(id%5,id/5)
+				assert(q==prev+expected)
+				var j: int = p[2].find(id)
+				if j>=0:
+					var normal := Vector2i(1,-1 if mask&(1<<j) else 1)
+					var dot := normal.x*expected.x+normal.y*expected.y
+					expected -= dot*normal
+				stars.erase(id)
+				prev = q
+			assert(ray.exit==prev+expected)
+			assert(ray.solved==(ray.exit==Vector2i(5,p[1]) and not stars))
+			if ray.solved: solved += 1
+		assert(solved>0)
+	print("Heliograph ray layouts ",cases)
+
+func align(t,b,n):
+	var g = t.game
+	var fast: bool = t.decision==1.
+	var flips := 0
+	for step in 14:
+		if b.trace.solved: break
+		var i := -1
+		if fast:
+			var diff: int = b.mask^SOLUTION[n]
+			for k in H.PLATES[n][2].size():
+				if diff&(1<<k):
+					i = H.PLATES[n][2][k]
+					break
+		else:
+			t.pull(b.HINT.get_center(),b.HINT.get_center())
+			i = b.hint
+		assert(i>=0,str([n,b.mask,b.trace]))
+		t.wait_for_drive(t.decision)
+		var p: Vector2 = b.point(g,i)
+		assert(b.hit(g,p)==i)
+		var before: int = b.mask
+		t.pull(p,p)
+		t.wait_for_drive(.12)
+		assert(before!=b.mask)
+		flips += 1
+	assert(b.trace.solved and flips>0)
+	return flips
+
+func motion(t,dt := .2):
+	var s = t.game.state
+	var b = t.map.sunpress
+	var angle: float = b.gears.back().rotation.y
+	var initial: float = s.Honey.travel(s)
+	t.wait_for_drive(dt)
+	var delta: float = (s.Honey.travel(s)-initial)*H.ratio(s)
+	var gauge = preload("res://tests/delta.gd").new()
+	var prev = t.map.fjord.lines[2].back()
+	for j in 5:
+		gauge.mesh(prev,b.gears[j],48 if j==0 else 32,112 if j==4 else 32)
+		prev = b.gears[j]
+	assert(absf(angle_difference(angle-delta,prev.rotation.y))<.00008)
+
+func check_save(s):
+	var a = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		assert(s.fleet.helio==a.fleet.helio)
+	var b = s.simulation_copy()
+	var u := H.progress(a)
+	a.couplings[4] = 0
+	a.advance_offline(300.)
+	assert(is_equal_approx(H.progress(a),u))
+	a = s.simulation_copy()
+	a.advance_offline(400.)
+	for i in 400: b.advance(1.)
+	assert(a.fleet.helio==b.fleet.helio and not H.active(a))
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001 and is_equal_approx(a.brass,b.brass))
+	a.rewind()
+	assert(not H.open(a) and not H.count(a))
+
+func play(t):
+	var start: float = t.elapsed
+	var g = t.game
+	var s = g.state
+	var b = t.map.sunpress
+	var fast: bool = t.decision==1.
+	assert(H.open(s))
+	optics()
+	if fast: t.key(KEY_H)
+	else:
+		t.key(KEY_L)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	assert(b.inside)
+	t.key(KEY_F1)
+	await t.capture("press-help")
+	t.key(KEY_ESCAPE)
+	await t.capture("sunpress")
+	var f: Dictionary = s.fleet.helio
+	var flips := 0
+	var foils := 0
+	for n in H.TOTAL:
+		assert(b.n==n and not b.trace.solved and not H.submit(s,false))
+		assert(H.trace(n,SOLUTION[n]).solved)
+		for i in H.PLATES[n][2]:
+			assert(Rect2(25,120,721,530).has_point(b.point(g,i)))
+		flips += align(t,b,n)
+		if n==0:
+			var poor = s.simulation_copy()
+			poor.brass = 0.
+			assert(not H.submit(poor,true) and H.submit(poor,false))
+		if f.jobs.size()==2: assert(not H.submit(s,false))
+		for tick in 500:
+			if f.jobs.size()<(2 if fast else 1): break
+			t.wait_for_drive(1.)
+			if tick%17==0: motion(t)
+		t.wait_for_drive(t.decision)
+		var k := int(fast and n%4!=0 and s.brass>=H.FOIL)
+		var dest: Vector2 = b.slot(k).get_center()
+		var funds: float = s.brass
+		t.click(b.eye(g),true,false)
+		t.move_to(dest)
+		if n in [0,11,23]: await t.capture("route-light%d"%n)
+		t.click(dest,false,false)
+		assert(H.draft(s)==n+1 and absf(funds-s.brass-H.FOIL*k)<.001,str([n,b.held,f,b.trace]))
+		foils += k
+		motion(t)
+		if n==5: check_save(s)
+		if n in [9,18]: await t.capture("press%d"%n)
+	var recorded := false
+	for tick in 500:
+		if not H.active(s): break
+		if f.printed==23 and not recorded and OS.get_environment("HELIO_FILM"):
+			await film(t,OS.get_environment("HELIO_FILM"))
+			recorded = true
+		t.wait_for_drive(1.)
+	assert(f.printed==24 and foils==f.quick)
+	assert(b.face.visible and not b.sockets.visible and b.face.get_parent()==b.gears.back())
+	if t.crown>0: assert(absf(t.elapsed-start-(541.92 if fast else 711.52))<4.)
+	await t.capture("press24")
+	t.key(KEY_V)
+	t.settle()
+	assert(b.side)
+	await t.capture("sun-dial")
+	t.key(KEY_V)
+	t.settle()
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Heliograph | %.2f seconds | %.2f cumulative | %d turns | %d foil"%[t.elapsed-start,t.crown+t.elapsed,flips,foils])
+
+# Start with the last sheet on press. Record at 3x time, checking every
+# gear contact throughout the transition as the sockets retract.
+func film(t,folder: String):
+	var g = t.game
+	var b = t.map.sunpress
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var pose := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var costs := []
+	for i in 240:
+		motion(t,.10)
+		var u := smoothstep(0.,239.,i)
+		g.yaw = lerpf(-.77,.08,u)
+		g.pitch = lerpf(.52,1.13,u)
+		g.zoom = lerpf(22.,17.3,u)
+		g.focus = b.root.global_position+Vector3(lerpf(-5.,0.,u),.47,-.34)
+		g.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+		costs.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	costs.sort()
+	print("Heliograph draws | median ",costs[120]," | p95 ",costs[228]," | reveal ",b.courses.back().scale.y)
+	g.state = original
+	g.focus = focus
+	g.yaw = pose.x
+	g.pitch = pose.y
+	g.zoom = pose.z
+	t.elapsed = elapsed
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)

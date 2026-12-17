@@ -1,0 +1,138 @@
+extends RefCounted
+## Plate format: source row, receiver row, mirror cells, stars, initial mask.
+## Rows run north to south. A clear bit sends incident east light north.
+const PLATES := [
+	[3, 2, [12, 17], [16], 2],
+	[2, 0, [3, 4, 14], [13], 5],
+	[0, 1, [4, 5, 9, 17], [3], 0],
+	[0, 3, [3, 15, 16, 21, 23], [8], 19],
+	[0, 1, [0, 7, 11, 20, 22], [17], 10],
+	[2, 1, [3, 9, 10, 17, 20, 24], [22], 55],
+	[4, 2, [7, 9, 10, 15, 19, 22], [17], 1],
+	[4, 0, [0, 1, 2, 4, 6, 9, 21], [16], 118],
+	[3, 4, [3, 5, 10, 13, 15, 20, 23], [18, 12], 31],
+	[4, 1, [1, 3, 7, 10, 17, 18, 21], [2, 6], 1],
+	[2, 3, [4, 10, 12, 14, 15, 17, 19, 23], [16, 13], 224],
+	[0, 3, [1, 6, 8, 11, 13, 15, 16, 24], [17, 12], 32],
+	[0, 3, [1, 2, 4, 16, 17, 19, 22, 24], [3, 18], 142],
+	[1, 3, [9, 11, 12, 13, 15, 16, 18, 22, 24], [17, 8], 298],
+	[2, 1, [1, 3, 6, 10, 11, 12, 14, 15, 18], [8, 13], 65],
+	[3, 2, [1, 3, 5, 8, 9, 14, 16, 17, 20], [11, 2], 64],
+	[2, 1, [0, 1, 4, 9, 10, 12, 14, 15, 16], [11, 2, 6], 298],
+	[0, 4, [1, 3, 7, 10, 11, 13, 14, 15, 19, 23], [17, 18, 6], 260],
+	[3, 2, [2, 5, 9, 10, 15, 18, 19, 20, 23, 24], [11, 12, 8], 771],
+	[0, 1, [0, 1, 4, 5, 7, 8, 9, 16, 17, 20], [6, 11, 3], 946],
+	[3, 2, [2, 4, 10, 12, 16, 18, 19, 21, 23, 24], [22, 13, 3], 866],
+	[3, 1, [2, 3, 4, 6, 7, 10, 15, 16, 18, 20, 21], [8, 17, 13], 941],
+	[4, 2, [1, 2, 7, 8, 9, 10, 15, 18, 21, 23, 24], [6, 11, 16], 385],
+	[2, 1, [2, 4, 5, 9, 10, 15, 19, 20, 21, 22, 24], [12, 17, 16], 1669],
+]
+
+const TOTAL := 24
+const FOIL := 4000000
+
+static func open(s) -> bool:
+	return s.Prism.count(s)==s.Prism.TOTAL
+
+static func init(s):
+	if open(s) and not s.fleet.has("helio"):
+		s.fleet.helio = {"printed":0,"jobs":[],"mask":PLATES[0][4],"quick":0}
+
+static func count(s) -> int:
+	return s.fleet.helio.printed if s.fleet.has("helio") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("helio") and not s.fleet.helio.jobs.is_empty()
+
+static func draft(s) -> int:
+	return count(s)+s.fleet.helio.jobs.size()
+
+static func ratio(s) -> float:
+	return s.Prism.ratio(s,2)*48./112.
+
+static func trace(n: int,mask: int) -> Dictionary:
+	var plate: Array = PLATES[n]
+	var cursor := Vector2i(0,plate[0])
+	var ray := Vector2i.RIGHT
+	var lit := 0
+	var path := PackedInt32Array()
+	while cursor.x>=0 and cursor.x<5 and cursor.y>=0 and cursor.y<5:
+		var cell := cursor.x+5*cursor.y
+		path.append(cell)
+		var j: int = plate[2].find(cell)
+		if j>=0: ray = Vector2i(ray.y,ray.x)*(1 if mask&(1<<j) else -1)
+		if cell in plate[3]: lit |= 1<<cell
+		cursor += ray
+		# The mirrors are reversible. A ray from the boundary cannot
+		# enter a closed orbit, even if it crosses its own path.
+		assert(path.size()<=100)
+	var solved := cursor==Vector2i(5,plate[1])
+	for target in plate[3]:
+		if not lit&(1<<target): solved = false
+	return {"path":path,"exit":cursor,"lit":lit,"solved":solved}
+
+static func hint(n: int,mask: int) -> int:
+	# Search at most 2048 layouts, only on request. Suggest a mirror
+	# on the current ray in a solution requiring the fewest flips.
+	var best := 100
+	var help := -1
+	var mirrors: Array = PLATES[n][2]
+	var path: PackedInt32Array = trace(n,mask).path
+	for j in 1<<mirrors.size():
+		var diff := mask^j
+		var cost := 0
+		while diff:
+			cost += 1
+			diff &= diff-1
+		if cost>=best or not trace(n,j).solved: continue
+		best = cost
+		for i in path:
+			var k := mirrors.find(i)
+			if k>=0 and (mask^j)&(1<<k):
+				help = i
+				break
+	return help if best>0 else -1
+
+static func turn(s,i: int) -> bool:
+	if not open(s) or draft(s)>=TOTAL: return false
+	var k: int = PLATES[draft(s)][2].find(i)
+	if k<0: return false
+	s.fleet.helio.mask ^= 1<<k
+	return true
+
+static func load_at(s) -> float:
+	return ratio(s)*(45. if s.fleet.helio.jobs.front() else 26.)
+
+static func cycles(n: int,foil: bool) -> float:
+	return (1.35+.16*(n/8))*(.55 if foil else 1.)
+
+static func plan(s):
+	var h: Dictionary = s.fleet.hive
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = h.start+TAU*cycles(count(s),s.fleet.helio.jobs.front())/ratio(s)
+	s.Honey.tune(s)
+
+static func submit(s,foil: bool) -> bool:
+	if not open(s) or s.Honey.pending(s) or draft(s)>=TOTAL: return false
+	var f: Dictionary = s.fleet.helio
+	if f.jobs.size()>=2 or (foil and s.brass<FOIL): return false
+	if not trace(draft(s),f.mask).solved: return false
+	if foil: s.brass -= FOIL
+	f.jobs.append(foil)
+	f.mask = PLATES[draft(s)][4] if draft(s)<TOTAL else 0
+	if f.jobs.size()==1: plan(s)
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	var h: Dictionary = s.fleet.hive
+	return clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.)
+
+static func finish(s):
+	var f: Dictionary = s.fleet.helio
+	if f.jobs.pop_front(): f.quick += 1
+	f.printed += 1
+	if f.jobs: plan(s)
+	else: s.Honey.tune(s)

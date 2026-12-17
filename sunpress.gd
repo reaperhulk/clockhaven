@@ -1,0 +1,384 @@
+extends RefCounted
+const H = preload("res://heliograph.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const INK := Color("102539")
+const JADE := Color("126878")
+const GOLD := Color("e7a448")
+const LIGHT := Color("81f0ee")
+const LINK := Rect2(814,367,390,48)
+const HINT := Rect2(814,279,391,45)
+const STEP := 1.41
+var root: Node3D
+var face: Node3D
+var courses := []
+var sockets: Node3D
+var side := false
+var gears := []
+var bars := []
+var gems := []
+var lamps := []
+var rays := []
+var trace := {}
+var origin: Node3D
+var goal: Node3D
+var pressed := -1
+var n := -1
+var mask := -1
+var inside := false
+var held := -1
+var hint := -1
+var prior := -1
+var feedback := ""
+var until := 0
+
+func offset(map) -> Vector3:
+	return map.fjord.bed(map,2)+X*20.8
+
+static func cell(i: int) -> Vector3:
+	return Vector3((i%5-2)*STEP,.9,(i/5-2)*STEP)
+
+# The optical table retracts into its sockets after the final exposure.
+# The sun disc rises from the 112-tooth wheel's centre spindle, so its
+# rotation and the engraved minute scale are the same mechanical joint.
+func crown(c):
+	face = c.group(gears.back(),U*.55)
+	var gold := Color("ffc968")
+	var dark := Color("111c37")
+	# Concentric sleeves ride on the same spindle. The central jewel
+	# clears its seat first, followed by the rays and outer calendar.
+	for j in 4:
+		courses.append(c.group(face,Vector3.ZERO))
+	var m := M.new(true)
+	m.ring(4.105,4.64,.18,.23,dark,96)
+	m.ring(4.072,4.105,.173,.205,JADE,96)
+	m.ring(4.46,4.68,.319,.103,GOLD,96)
+	m.ring(4.15,4.42,.317,.081,JADE,96)
+	for j in 96:
+		m.bar(TAU*j/96,4.17,4.39,.067,.388,.066,gold if j%4 else LIGHT)
+	m.attach(courses[3],c.metal)
+	m = M.new(true)
+	m.ring(3.01,4.072,.18,.23,dark,96)
+	for r in [3.46,4.02]:
+		m.ring(r,r+.05,.343,.084,gold,96)
+	for j in 96:
+		var a := TAU*j/96
+		if j%4: continue
+		m.bar(a,3.04,4.04,.054,.34,.062,JADE)
+		m.bar(a,3.48,3.94,.15,.399,.081,LIGHT if j%8 else GOLD,.162)
+	m.attach(courses[2],c.metal)
+	m = M.new(true)
+	m.ring(1.37,3.01,.18,.23,dark,96)
+	for r in [1.48,2.45]:
+		m.ring(r,r+.05,.343,.084,gold,96)
+	for j in 24:
+		m.bar(TAU*j/24,1.48,3.,.054,.34,.062,JADE)
+	for j in 16:
+		var a := TAU*j/16
+		for side in [-1,1]:
+			m.bar(a,1.35,2.18 if j%2 else 2.96,.206,.495,.133,gold,.27*side)
+			m.bar(a,1.35,1.76,.082,.57,.107,GOLD,.31*side)
+	m.attach(courses[1],c.metal)
+	m = M.new(true)
+	m.disk(1.37,.18,.23,dark,64,true)
+	m.disk(1.31,.48,.39,GOLD,32,true)
+	m.ring(1.04,1.19,.69,.19,INK,36)
+	m.ring(.89,.974,.81,.098,LIGHT,36)
+	m.attach(courses[0],c.metal)
+	c.drum(courses[0],U*.91,.865,.38,c.LIT,.68,24)
+	c.drum(courses[0],U*1.21,.68,.22,c.LIT,.18,24)
+	for j in 8:
+		var pivot = c.group(courses[2],Vector3.ZERO)
+		pivot.rotation.y = TAU*(j+.5)/8
+		var v := Z*3.19
+		c.drum(pivot,v+U*.444,.31,.206,GOLD,.26,12)
+		c.drum(pivot,v+U*.632,.238,.174,"54ebed" if j%2 else c.LIT,.123,10)
+
+func build(map):
+	var c = map.city
+	root = c.group(map,Vector3.ZERO)
+	var base = c.group(root,Vector3.ZERO)
+	var x := -20.8
+	for j in 5:
+		var end := j==4
+		x += 4. if j==0 else (7.2 if end else 3.2)
+		var axle := X*x
+		var wheel = map.wheel(root,axle,112 if end else 32,c.BRASS if j%2==0 else c.COPPER)
+		gears.append(wheel)
+		c.drum(base,axle-U*.66,.2,1.2,GOLD,.2,12)
+		if not end:
+			c.drum(base,axle-U*1.31,.68,.66,JADE,.74,12)
+			c.drum(wheel,U*.15,.215,.16,GOLD,.15,10)
+	c.box(base,-X*11.-U*1.41,Vector3(17.,.36,1.12),INK)
+	c.drum(base,-U*2.51,.81,3.2,INK,5.88,24)
+	c.drum(base,-U*.85,5.93,.23,GOLD,5.95,48)
+	c.drum(base,-U*.528,5.88,.43,JADE,5.81,48)
+	var dial := M.new(true)
+	dial.disk(.57,.18,.24,GOLD,24,true)
+	dial.ring(4.83,5.36,.175,.14,INK,96)
+	dial.ring(5.31,5.42,.249,.06,GOLD,96)
+	for j in 112:
+		dial.bar(j*TAU/112,4.92 if j%4 else 4.84,5.27,.08,.269,.046,LIGHT if j%4==0 else GOLD)
+	dial.attach(gears.back(),c.metal)
+	c.drum(base,U*.392,4.99,.186,INK,4.95,48)
+	c.drum(base,U*.507,4.97,.058,GOLD,4.97,48)
+	c.drum(base,U*.555,4.89,.07,JADE,4.85,48)
+	crown(c)
+	for course in courses: map.Batch.bake_upright(course,c.metal)
+	sockets = c.group(root,U*.59)
+	var scroll := M.new(true)
+	scroll.ring(4.55,4.65,.612,.054,INK,96)
+	scroll.ring(4.69,4.735,.622,.075,GOLD,96)
+	for j in 48:
+		var angle := TAU*j/48
+		scroll.bar(angle,4.36 if j%4 else 4.21,4.51,.064,.62,.066,LIGHT if j%4==0 else INK)
+	scroll.attach(base,c.metal)
+	for i in 25:
+		var p := cell(i)
+		c.drum(sockets,p-U*.84,.664,.15,INK,.648,8)
+		c.drum(sockets,p-U*.738,.532,.061,JADE,.54,12)
+		c.drum(sockets,p-U*.69,.23,.05,INK,.24,12)
+		# A mirror turns around its own vertical journal.
+		var bar = c.group(root,p)
+		c.drum(bar,-U*.06,.48,.075,INK,.47,12)
+		c.box(bar,U*.032,Vector3(.185,.225,1.21),INK)
+		c.box(bar,U*.16,Vector3(.15,.052,1.22),"54ebed")
+		for signum in [-1,1]:
+			c.drum(bar,Z*.57*signum+U*.093,.095,.242,GOLD,.083,8)
+		map.Batch.bake_upright(bar,c.metal)
+		bars.append(bar)
+		var star = c.group(root,p)
+		c.drum(star,U*.046,.356,.204,INK,.33,12)
+		for j in 4:
+			c.box(star,U*.19,Vector3(.074,.078,.82 if j%2==0 else .57),c.LIT).rotation.y = PI*j/4
+		c.drum(star,U*.269,.164,.128,c.LIT,.062,8)
+		map.Batch.bake_upright(star,c.metal)
+		gems.append(star)
+	map.Batch.bake_upright(sockets,c.metal)
+	for i in 24:
+		var a := (i-11.5)*.103
+		var p := -Z.rotated(U,a)*6.69
+		var fin = c.group(base,p)
+		fin.rotation.y = a
+		c.drum(fin,-U*1.05,.15,2.35,INK,.398,6)
+		c.drum(fin,U*.18,.392,.16,GOLD,.374,6)
+		c.box(fin,U*.61-Z*.14,Vector3(.54,.76,.27),INK)
+		c.box(fin,U*1.-Z*.14,Vector3(.57,.095,.29),JADE)
+		var stone = c.group(root,p+U*.285)
+		stone.rotation.y = a
+		c.box(stone,U*.344,Vector3(.43,.66,.14),map.fjord.GLASS[i%3])
+		c.drum(stone,U*.88,.287,.52,c.LIT,.01,6)
+		map.Batch.bake_upright(stone,c.metal)
+		lamps.append(stone)
+		if i:
+			var rib = c.group(base,-Z.rotated(U,a-.0515)*6.63)
+			rib.rotation.y = a-.0515
+			c.box(rib,-U*.47+Z*.494,Vector3(.76,.49,1.28),JADE)
+	map.Batch.bake_upright(base,c.metal)
+	origin = c.group(root,Vector3.ZERO)
+	goal = c.group(root,Vector3.ZERO)
+	for node in [origin,goal]:
+		c.drum(node,Vector3.ZERO,.39,.255,GOLD if node==origin else INK,.37,12)
+		c.drum(node,U*.232,.298,.225,c.LIT if node==origin else "54ebed",.212,8)
+
+func draw_path(map):
+	var c = map.city
+	for ray in rays: ray.hide()
+	for i in 25:
+		bars[i].hide()
+		gems[i].hide()
+	origin.visible = n<H.TOTAL
+	goal.visible = n<H.TOTAL
+	hint = -1
+	if n>=H.TOTAL: return
+	trace = H.trace(n,mask)
+	var plate: Array = H.PLATES[n]
+	for j in plate[2].size():
+		var bar = bars[plate[2][j]]
+		bar.show()
+		bar.rotation.y = PI/4 if mask&(1<<j) else -PI/4
+	for i in plate[3]: gems[i].show()
+	origin.position = cell(plate[0]*5)-X*.94
+	goal.position = cell(plate[1]*5+4)+X*.94
+	var p := origin.position
+	var turns := []
+	for i in trace.path:
+		if i in plate[2]: turns.append(cell(i))
+	var out: Vector2i = trace.exit
+	var direction := out-out.clamp(Vector2i.ZERO,Vector2i(4,4))
+	turns.append(cell(trace.path[-1])+Vector3(direction.x,0.,direction.y)*.94)
+	for j in turns.size():
+		var q: Vector3 = turns[j]
+		if rays.size()<=j: rays.append(c.box(root,Vector3.ZERO,Vector3.ONE,c.LIT))
+		var line = rays[j]
+		line.show()
+		line.position = (p+q)*.5+U*.048
+		line.scale = Vector3(maxf(.071,absf(p.x-q.x)),.071,maxf(.071,absf(p.z-q.z)))
+		p = q
+
+func sync(map,s):
+	if not H.open(s):
+		if root: root.hide()
+		return
+	H.init(s)
+	if not root: build(map)
+	root.show()
+	root.position = map.fjord.root.position+offset(map)
+	var phi: float = map.fjord.output_phase
+	for j in 5:
+		phi = map.city.mesh_phase(PI/2,phi,48 if j==0 else 32,112 if j==4 else 32)
+		gears[j].rotation.y = fmod(phi,TAU)
+	if n!=H.draft(s) or mask!=s.fleet.helio.mask:
+		n = H.draft(s)
+		mask = s.fleet.helio.mask
+		draw_path(map)
+	var u := H.progress(s)
+	var reveal := 1. if H.count(s)==H.TOTAL else (u if H.count(s)==H.TOTAL-1 else 0.)
+	sockets.visible = reveal<.3
+	sockets.scale.y = maxf(.001,1.-smoothstep(0.,.3,reveal))
+	face.visible = reveal>.3
+	if face.visible:
+		for j in courses.size():
+			var start := .3+.13*j
+			var raise := smoothstep(start,start+.31,reveal)
+			courses[j].visible = raise>.0
+			courses[j].position.y = .045+.076*raise
+			courses[j].scale.y = maxf(.001,raise)
+	for i in H.TOTAL:
+		lamps[i].visible = i<H.count(s) or (i==H.count(s) and u>0.)
+		if lamps[i].visible: lamps[i].scale.y = 1. if i<H.count(s) else maxf(.002,u)
+
+func point(game,i: int) -> Vector2:
+	return game.screen_point(root.global_position+cell(i)+U*.16)
+
+func eye(game) -> Vector2:
+	return game.screen_point(goal.global_position+U*.28)
+
+func slot(j: int) -> Rect2:
+	return Rect2(814+j*202,355,191,84)
+
+func hit(game,p: Vector2) -> int:
+	if n<H.TOTAL:
+		if p.distance_to(eye(game))<31: return 25
+		for i in H.PLATES[n][2]:
+			if point(game,i).distance_to(p)<29: return i
+		if HINT.has_point(p): return 26
+	for k in 4:
+		if game.north.organ.button(4+k).has_point(p): return 30+k
+	return -1
+
+func press(game,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if game.north.fjord.inside and not game.north.fjord.close and H.open(game.state) and LINK.has_point(p):
+			held = 50
+			return true
+		return false
+	pressed = n
+	held = 51 if side else hit(game,p)
+	return true
+
+func warn(text: String):
+	feedback = text
+	until = Time.get_ticks_msec()+2400
+
+func release(game,p: Vector2):
+	var a := held
+	held = -1
+	if a==51:
+		game.north.view_press(game)
+		return
+	if a==50:
+		if LINK.has_point(p): game.north.view_press(game)
+		return
+	if not inside or a<0 or pressed!=n: return
+	var s = game.state
+	if a==25:
+		var k := 0 if slot(0).has_point(p) else (1 if slot(1).has_point(p) else -1)
+		if not trace.solved: warn("Send the beam through every star to the teal eye")
+		elif k<0: warn("Drag from the eye to a plate on the right")
+		elif s.fleet.helio.jobs.size()>=2: warn("Both slots full   •   Wait for the next print")
+		elif not H.submit(s,k==1): warn("Use copper or wait for brass and a free shaft")
+		else:
+			game.play_sound(game.SEAT,-6.)
+			game.save()
+		return
+	if hit(game,p)!=a: return
+	if a==26:
+		hint = H.hint(n,mask)
+		return
+	if a<25:
+		if not H.turn(s,a): return
+		game.play_sound(game.LATCH,-10.)
+	else:
+		if a==33: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,a-30)
+		game.play_sound(game.SHIFT,-6.)
+	until = 0
+	game.save()
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var f: Dictionary = s.fleet.helio
+	var title := "Heliograph   •   %d / 24 plates"%f.printed
+	if side: return [title,"Tap or press V to return to the mirrors"]
+	var tip := "Tap a mirror   •   Light every star and reach the teal eye   •   V to inspect"
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(814,158,"Heliograph",26,h.WHITE,true)
+	if n<H.TOTAL:
+		var stars: Array = H.PLATES[n][3]
+		var lit := 0
+		for i in stars:
+			var p := point(g,i)
+			var on: bool = trace.lit&(1<<i)!=0
+			if on: lit += 1
+			h.ring(p,22,h.MINT if on else h.GOLD)
+		if hint>=0: h.ring(point(g,hint),31,h.MINT)
+		var eye_pos := eye(g)
+		h.ring(eye_pos,25,h.MINT)
+		h.label(814,202,"Plate %02d   •   %d / %d stars"%[n+1,lit,stars.size()],20,h.GOLD,true)
+		h.label(814,243,"Turn the mirrors to connect the stars.",17,h.WHITE)
+		var label := "Show a mirror to turn"
+		if trace.solved:
+			label = "Path ready   •   Drag from the teal eye"
+			tip = "Drag the teal eye to copper or foil   •   Plan the next path while printing"
+			if f.jobs.size()==2: tip = "Both slots full   •   Your path is ready for the next plate"
+		h.panel(814,279,391,45,h.PANEL,h.MINT if trace.solved else h.EDGE,11)
+		h.label(814,308,label,17,h.MINT if trace.solved else h.WHITE,false,391)
+		for k in 2:
+			var r := slot(k)
+			var ink: Color = h.GOLD if k else h.MINT
+			h.panel(r.position.x,355,191,84,h.PANEL,ink if trace.solved else h.EDGE,14)
+			h.label(r.position.x,382,"Foil   •   4M" if k else "Copper   •   free",18,ink,true,191)
+			h.label(r.position.x,416,"%.2f turns"%H.cycles(n,k==1),17,h.WHITE,false,191)
+		if held==25:
+			var to: Vector2 = g.north.pointer
+			if slot(0).has_point(to) or slot(1).has_point(to): to.y = 357.
+			g.north.arrow(h,eye_pos,to,h.MINT)
+	else:
+		h.label(814,255,"All twenty-four paths aligned",22,h.GOLD,true)
+		h.label(814,311,"%d foil plates printed"%f.quick,18,h.WHITE)
+		tip = "Printing the final plates" if H.active(s) else "The heliograph is complete   •   V to inspect the sun dial"
+	var info := "Idle   •   Two plate slots"
+	if f.jobs:
+		info = "%s   •   %d%%   •   %d waiting"%["Foil" if f.jobs[0] else "Copper",100*H.progress(s),f.jobs.size()-1]
+		h.panel(814,505,392,8,h.PANEL,h.EDGE,3)
+		h.draw_line(Vector2(814,509),Vector2(814+392*H.progress(s),509),h.GOLD,5,true)
+	elif f.printed==H.TOTAL: info = "All plates printed"
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	if H.active(s) and v.z<=0.: tip = "Stalled   •   Choose 24 → 40 and press 1"
+	if held<0 and Time.get_ticks_msec()<until: tip = feedback
+	h.label(814,487,info,18,h.WHITE,true)
+	h.label(814,563,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	for k in 4:
+		var r: Rect2 = g.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
+	return [title,tip]

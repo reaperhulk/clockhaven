@@ -45,12 +45,38 @@ static func location(s,i: int) -> int:
 		if s.fleet.prism.beds[k].has(i): return k
 	return -1
 
+# One pulse per lit tower per lens. Record it on the facet, so lifting a
+# blank or changing beds cannot discharge the mirror a second time.
+static func treatment(s,i: int) -> int:
+	return s.fleet.prism.get("light",{}).get(i,-1)
+
+static func available(s,j: int) -> bool:
+	return j>=0 and j<count(s) and count(s)<TOTAL and not s.fleet.prism.get("light",{}).values().has(j)
+
+static func ready(s,k: int) -> bool:
+	if not active(s) or k not in range(3): return false
+	var bed: Array = s.fleet.prism.beds[k]
+	return not bed.is_empty() and treatment(s,bed[0])<0 and progress(s,bed[0])>=.2
+
+static func focus(s,j: int,k: int) -> bool:
+	if not available(s,j) or not ready(s,k): return false
+	var f: Dictionary = s.fleet.prism
+	settle(s)
+	if not f.has("light"): f.light = {}
+	f.light[f.beds[k][0]] = j
+	plan(s)
+	return true
+
 static func turns(s,k: int,i: int) -> float:
-	return (5.+count(s)*.45+kind(s,i))*(1. if kind(s,i)==k else 1.55)*(1.-.09*s.fleet.prism.pins[0])
+	var j := treatment(s,i)
+	var rate := .38 if j>=0 and j%3==kind(s,i) else 1.
+	return rate*(5.+count(s)*.45+kind(s,i))*(1. if kind(s,i)==k else 1.55)*(1.-.09*s.fleet.prism.pins[0])
 
 static func load_of(s,k: int,i: int) -> float:
 	var f: Dictionary = s.fleet.prism
-	return (7.+kind(s,i)*4.)*ratio(s,k)*(.53 if f.water==k else 1.)*(1.-.11*f.pins[1])
+	var j := treatment(s,i)
+	var scale := .3 if j>=0 and j%3!=kind(s,i) else 1.
+	return scale*(7.+kind(s,i)*4.)*ratio(s,k)*(.53 if f.water==k else 1.)*(1.-.11*f.pins[1])
 
 static func load_at(s) -> float:
 	var total := 0.
@@ -136,5 +162,6 @@ static func finish(s):
 	if f.cut.size()==size(s) and f.cut.values().all(func(v): return v==1.):
 		f.lit += 1
 		f.cut.clear()
+		f.erase("light")
 		f.water = -1
 	plan(s)

@@ -17,9 +17,11 @@ var root: Node3D
 var piers: Node3D
 var rocks: MeshInstance3D
 var lines := []
+var output_phase := 0.
 var lenses := []
 var lamps := []
 var spray := []
+var glaze := []
 var beams := []
 var ray_material := []
 var held := -1
@@ -98,6 +100,12 @@ func build(map):
 		mat.shader = preload("res://prism_ray.gdshader")
 		mat.set_shader_parameter("tint",tint)
 		ray_material.append(mat)
+		var polish := StandardMaterial3D.new()
+		polish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		polish.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		polish.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		polish.albedo_color = Color(tint,.29)
+		glaze.append(polish)
 	var base = c.group(root,Vector3.ZERO)
 	piers = base
 	var rock := M.new()
@@ -150,7 +158,7 @@ func build(map):
 		c.drum(frame,-U*.79,3.25,.19,GOLD,3.23,12)
 		c.drum(frame,-U*.544,3.01,.32,SEA,2.97,12)
 		for j in 12:
-			if j==0 or j==6: continue
+			if j==0 or j==6 or (k==2 and j==3): continue
 			var fork = c.group(frame,Vector3.ZERO)
 			fork.rotation.y = j*TAU/12
 			c.drum(fork,Z*2.81-U*.09,.131,.58,INK,.116,6)
@@ -202,12 +210,18 @@ func sync(map,s):
 		for j in LENGTH[k]:
 			phi = map.city.mesh_phase(PI,phi,32,48 if j==LENGTH[k]-1 else 32)
 			lines[k][j].rotation.y = fmod(phi,TAU)
+		if k==2: output_phase = phi
 		var bed: Array = f.beds[k]
 		spray[k].visible = not bed.is_empty() and k==f.water
 		for j in 3:
 			var lens = lenses[k][j]
 			lens.visible = not bed.is_empty() and P.kind(s,bed[0])==j
-			if lens.visible: lens.scale.y = .21+.79*P.progress(s,bed[0])
+			if lens.visible:
+				lens.scale.y = .21+.79*P.progress(s,bed[0])
+				var j0 := P.treatment(s,bed[0])
+				var overlay = glaze[j0%3] if j0>=0 else null
+				var glass = lens.get_child(0)
+				if glass.material_overlay!=overlay: glass.material_overlay = overlay
 	var u := 0.
 	for i in P.size(s): u += P.progress(s,i)/P.size(s)
 	for j in P.TOTAL:
@@ -224,6 +238,50 @@ func card(i: int) -> Rect2:
 
 func pin(k: int) -> Rect2:
 	return Rect2(813+k*202,479,194,46)
+
+func lamp_point(game,j: int) -> Vector2:
+	return game.screen_point(lamps[j].global_position+U*1.42)
+
+func light_at(game,p: Vector2) -> int:
+	var best := 32.
+	var which := -1
+	for j in P.count(game.state):
+		var dist := p.distance_to(lamp_point(game,j))
+		if dist<best:
+			best = dist
+			which = j
+	return which
+
+func guide(h,s) -> String:
+	if not P.active(s) or not P.count(s): return ""
+	var g = h.game
+	var choices := []
+	for j in P.count(s):
+		if P.available(s,j): choices.append(j)
+	if not choices: return ""
+	if held in range(60,72):
+		g.north.arrow(h,lamp_point(g,held-60),g.north.pointer,GLASS[(held-60)%3])
+	var offered := false
+	var early := false
+	for k in 3:
+		var bed: Array = s.fleet.prism.beds[k]
+		if bed and P.treatment(s,bed[0])<0: early = true
+		if not P.ready(s,k): continue
+		offered = true
+		var p := point(g,k)
+		var ink: Color = GLASS[P.kind(s,bed[0])]
+		h.ring(p,43,ink)
+		if held in range(60,72):
+			var quick := (held-60)%3==P.kind(s,bed[0])
+			h.panel(p.x-57,p.y-16,114,32,h.INK,ink,10)
+			h.label(p.x-57,p.y+6,"−62% turns" if quick else "−70% load",16,ink,false,114)
+	if not offered: return "At 20%, drag a beacon to the glass" if early else ""
+	for j in choices:
+		var center := lamp_point(g,j)
+		h.ring(center,23,GLASS[j%3])
+	if held in range(60,72):
+		return "Match the glass for fewer turns   •   Another colour eases torque"
+	return "Drag a lit beacon to a ringed bed   •   One pulse per beacon per lens"
 
 func hit(game,p: Vector2) -> int:
 	for k in 3:
@@ -247,6 +305,11 @@ func press(game,p: Vector2) -> bool:
 		if pin(k).has_point(p): held = 20+k
 	for k in 4:
 		if game.north.organ.button(4+k).has_point(p): held = 30+k
+	if P.active(game.state):
+		var j := light_at(game,p)
+		if j>=0:
+			held = 60+j
+			return true
 	var k := hit(game,p)
 	if k>=0: held = 10+k
 	return true
@@ -268,7 +331,16 @@ func release(game,p: Vector2):
 	if not inside or stage!=P.count(s): return
 	var k := hit(game,p)
 	var f: Dictionary = s.fleet.prism
-	if a in range(6):
+	if a in range(60,72):
+		if not P.available(s,a-60):
+			warn_player("This beacon recharges on the next lens")
+			return
+		if not P.focus(s,a-60,k):
+			warn_player("Aim at untreated glass after 20%")
+			return
+		focus = k
+		warn_player("Matched light   •   62% fewer remaining turns" if (a-60)%3==P.kind(s,f.beds[k][0]) else "Tempered glass   •   70% less polishing load")
+	elif a in range(6):
 		if P.location(s,a)>=0 and card(a).has_point(p):
 			if not P.lift(s,a): return
 		elif k>=0:
@@ -362,9 +434,14 @@ func overlay(h) -> Array:
 	if f.lit>=P.TOTAL:
 		h.label(815,305,"Twelve beacons lit",24,h.GOLD,true)
 		h.label(815,340,"The passage through the fjord is open.",17,h.WHITE)
+		h.panel(814,367,390,48,h.PANEL,h.GOLD,11)
+		h.label(814,398,"Heliograph   [H]",18,h.GOLD,true,390)
 		tip = "Select a bed and press V to inspect the drive"
 	elif P.active(s):
 		tip = "Tap a bed to cool it   •   Tap its card to lift the glass   •   V to inspect"
+	if held<0 or held in range(60,72):
+		var prompt := guide(h,s)
+		if prompt: tip = prompt
 	var info := "First pin at two beacons"
 	if f.lit>=2: info = "%d free pins   •   Tap to fit or transfer"%P.spare(s)
 	h.label(815,460,info,17,h.FAINT)
@@ -374,7 +451,7 @@ func overlay(h) -> Array:
 		h.label(r.position.x,508,["Turns   %d × 9%%"%f.pins[0],"Load   %d × 11%%"%f.pins[1]][k],18,h.WHITE,false,194)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	if P.active(s) and v.z<=0.: tip = "Stalled   •   Choose 24 → 40 and press 1 or lift a facet"
-	if Time.get_ticks_msec()<until: tip = feedback
+	if held<0 and Time.get_ticks_msec()<until: tip = feedback
 	h.label(814,568,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
 	for k in 4:
 		var r: Rect2 = game.north.organ.button(k+4)

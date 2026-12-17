@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta and Prism Fjord are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord and the Heliograph are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations and twelve fjord beacons. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons and twenty-four heliograph plates. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -52,7 +52,8 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Eighteen Gale Reach towers | 137:28 | 265:06 |
 | Windglass Hall | 151:14 | 286:57 |
 | Saltglass Delta | 178:56 | 324:17 |
-| Prism Fjord | 211:12 | 373:06 |
+| Prism Fjord | 204:56 | 373:06 |
+| Heliograph | 213:58 | 384:58 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -272,8 +273,19 @@ After restoring the delta, follow the northern shafts with **L**. Three polishin
 - Matching colours minimize turns. A different bed needs 55% more turns but can start immediately when the matching one is busy. Blanks cost 3–8 million brass each. Lifting or transferring preserves the fraction polished and the payment. The time estimate assumes the current RPM holds.
 - Tap a working bed to route coolant and reduce its polishing load by 47%. The other beds lose that benefit. Each bed gets a second slot after three lights and a third after eight. Waiting work starts when the previous piece clears, including offline.
 - Every second beacon up to ten grants a pin. Each removes 9 percentage points of turns or 11 percentage points of load. Up to three pins can serve each purpose. Transfer them mid-cut without changing the fraction already polished. Each beacon adds 0.55 to the northern trade bonus term.
-- The active simulation queues matching pieces, redirects coolant 26 times and takes 32m16s. The slower simulation cuts one piece at a time without coolant and takes 48m49s. Both inherit their delta shafts and brass from the same run.
+- Once a piece reaches 20%, drag a lit beacon to it. A matching colour removes 62% of the remaining turns. A different colour reduces the facet’s polishing load by 70%. Each beacon can fire once per lens. Each facet accepts one pulse and retains it when lifted.
+- The active simulation queues matching pieces, redirects coolant 36 times and uses 51 pulses in 26m00s. Across deposits, coolant changes, pin assignments, pulses and lens completions, the 95th percentile gap is 25 seconds and the longest is 59 seconds. The slower simulation cuts one piece at a time without coolant and takes 48m49s. Both inherit their delta shafts and brass from the same run.
 - Set `PRISM_FILM` to an empty output directory in a rendered active run of `tests/industrial_route.gd` for a six-second camera pass. Each frame checks the sixteen gear contacts and bed rotation across two drive shifts. The campaign also checks stationary geometry against the moving rims, unpaid orders, transfers, disconnected shafts, saved work and offline handoffs.
+
+## Heliograph
+
+Press **H** after the twelfth beacon. The beam enters from the left. Tap mirrors to route it through one to three stars and into the teal receiver on the right. The hint finds a mirror along the current path that brings the nearest solution one turn closer.
+
+- Drag the receiver to a plate to start printing. Copper costs no brass and needs 26 N·m at the press. Foil costs 4M brass and needs 45 N·m but uses 45% fewer turns. The initial copper plate needs 1.35 turns. This increases by 0.16 every eight plates.
+- The 48-tooth Iris bed drives the 112-tooth press wheel through four idlers. Speed drops to 3/7 of bed speed and reverses direction. The load reflects through the same ratio. The next exposure can be set up while printing. One plate can wait in the feed. A queued plate draws torque only when it engages.
+- Each of the 24 completed plates lights a fin and adds 0.26 to the trade bonus term. The last plate retracts the mirror sockets and raises the sun dial. Its face shares the press wheel’s rotation.
+- The active route uses 18 foil sheets and takes 9m02s. The exploratory route uses hints and copper throughout and takes 11m52s. Each makes 96 mirror turns. These times assume the solution is known or a hint is followed. They exclude human puzzle-solving time.
+- The campaign independently checks ray directions and success conditions for all 13,660 mirror layouts. Set `HELIO_FILM` to an empty directory during the rendered active campaign to capture 240 frames of the last print at 3× speed and 30 fps.
 
 ## What earns, what limits and what persists
 

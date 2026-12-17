@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.sunpress.inside:
+			control_section(670,175,"Heliograph   [H]",[
+				["Tap mirror","Reflect the ray"],
+				["Stars","Light all on the way"],
+				["Teal eye","Drag to choose a plate"],
+				["Copper","Free and lighter"],
+				["Foil","Faster, heavier, 4M brass"],
+				["Queue","Plan during printing"]])
 		elif game.north.fjord.inside:
 			control_section(670,175,"Prism Fjord   [L]",[
 				["Drag glass","Match the bed for speed"],
@@ -3602,7 +3610,7 @@ func controls_menu():
 				["Tap card","Lift without losing work"],
 				["3 / 8 lights","Gain a slot on each bed"],
 				["Pins","Tap a bonus to specialize"],
-				["V","Inspect the selected bed"]])
+				["Beam at 20%","Drag beacon to glass"]])
 		elif game.north.coast.inside:
 			control_section(670,175,"Saltglass Delta   [D]",[
 				["Drag hub","Link to a numbered site"],
