@@ -3166,7 +3166,9 @@ func world():
 				help = action+"   •   Refit gears to resume"
 			if s.socket_drive(game.region) and not game.turning_rim and game.roof_focused and game.dial_ready():
 				help = "Center clockwise   •   Copper counterclockwise for fine control"
-			if game.socket_pin>=0 or (not game.turning_rim and game.socket_pin_at(mouse)>=0):
+			if game.turning_dial and s.socket_drive(game.region) and game.dial_slip>.3:
+				help = "Clutch slipped   •   Grab the blue mark again and slow down" if game.socket_pin<0 else "Clutch slipped   •   Turn copper more slowly"
+			elif game.socket_pin>=0 or (not game.turning_rim and game.socket_pin_at(mouse)>=0):
 				help = "Turn copper counterclockwise   •   12 → 32 teeth"
 			elif game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"

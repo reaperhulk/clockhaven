@@ -20,9 +20,13 @@ func run():
 		for district in [1,2]:
 			if not film:
 				for hz in [30,60,144]:
+					await pinions(district,hz,true)
+					game.free()
 					await pinions(district,hz)
 					game.free()
-			await pinions(district,30 if film and "--pixels" in OS.get_cmdline_user_args() else 0)
+			var center := film and "--center" in OS.get_cmdline_user_args()
+			var pixels := film and "--pixels" in OS.get_cmdline_user_args()
+			await pinions(district,30 if pixels or center else 0,center)
 			game.free()
 		if film:
 			print("PASS: pinions")
@@ -168,7 +172,7 @@ func two_strokes(p: Vector2):
 	button(p,false)
 	assert(s.couplings[0]==1 and not game.gate_ready() and s.progress(4)>0.72)
 
-func pinions(district: int, hz := 0):
+func pinions(district: int, hz := 0, center := false):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -200,6 +204,55 @@ func pinions(district: int, hz := 0):
 	assert(not game.dial_ready())
 	s.brass = s.tooling_price(district)
 	game._process(0)
+	if center:
+		game._process(1./hz)
+		var p: Vector2 = game.dial_mark().round()
+		if film:
+			for j in 8: await sample(p)
+		button(p,true)
+		for j in 4:
+			p = game.dial_mark(.25+j*.11).round()
+			move(p)
+			if film: await sample(p,true)
+			else: game._process(1./hz)
+		assert(game.dial_slip>.3)
+		if film:
+			for j in 20: await sample(p,true)
+		button(p,false)
+		assert(game.dial_slip==0)
+		if not film and hz==60:
+			s.brass = s.order_price()
+			game._process(1./hz)
+			assert(s.couplings[k]==1)
+		p = game.dial_mark().round()
+		if film:
+			for j in 9:
+				await sample(p)
+				p = game.dial_mark().round()
+		var start: float = s.shafts[k]
+		var travel: float = s.dial_remaining(district)
+		var stop := .50 if s.jobs.has(district+3) else .40
+		button(p,true)
+		assert(game.turning_dial and game.socket_pin<0)
+		var drift := 0.
+		for i in range(1,ceili(travel*hz/PI)+1):
+			var angle := minf(travel,PI*i/hz)
+			var next: Vector2 = game.dial_mark(angle-(s.shafts[k]-start)).round()
+			if next!=p:
+				p = next
+				move(p)
+			if not game.turning_dial: game._process(0)
+			elif film: await sample(p,true)
+			else: game._process(1./hz)
+			assert(game.dial_slip<.0001)
+			drift = maxf(drift,p.distance_to(game.dial_mark()))
+		assert(drift<1.2 and not game.turning_dial)
+		assert(is_equal_approx(s.progress(district+3),stop))
+		print("Center ",district," @",hz," peak px ",drift," stop ",stop)
+		if film:
+			for j in 12: await sample(p)
+		button(p,false)
+		return
 	if hz:
 		game._process(1./hz)
 		var axis := gears[0].get_parent_node_3d()
@@ -235,6 +288,7 @@ func pinions(district: int, hz := 0):
 		var stop: float = s.shafts[k]
 		p = game.screen_point(axis.to_global(spoke.rotated(Vector3.UP,1.)))
 		move(p)
+		assert(game.dial_slip>.3)
 		assert(s.shafts[k]>stop and s.shafts[k]-stop<=.14*12/32+.00001)
 		stop = s.shafts[k]
 		for i in 8: game._process(1./hz)

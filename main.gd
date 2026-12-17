@@ -1074,15 +1074,25 @@ func advance_rim(p: Vector2, delta: float):
 	if turning_pinion or governed or state.footing_stage(region) or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
-		if socket_pin>=0:
-			# A whole pixel on the shallow side of a small copper gear
+		if turning_dial and state.socket_drive(region):
+			# A whole pixel on the shallow side of a socket gear
 			# can span several frames of travel. Carry only rounding
 			# error, in hand radians, before the mesh reduction.
 			crank_sample = p
 			delta += crank_pending
-			var excess := maxf(0,delta-rim_budget)
-			var tolerance := minf(.14,1.5/maxf(1,socket_pin_radius()*view_sine))
+			var radius := socket_pin_radius() if socket_pin>=0 else dial_radius()
+			var tolerance := minf(.14,1.5/maxf(1,radius*view_sine))
+			var left: float = state.dial_remaining(region)
+			if socket_pin>=0:
+				left *= absf(state.drum_step(state.Train.SOCKET_PIN))
+			else:
+				# Both the initial grip and the last sample may be rounded.
+				# Seat only at the actual gold target, still under the governor.
+				if absf(left-delta)<=tolerance and p.distance_squared_to(dial_mark(left))<=.51:
+					delta = left
+			var excess := maxf(0,minf(delta,left)-rim_budget)
 			crank_pending = excess if excess<=tolerance else 0.
+			dial_slip += excess-crank_pending
 		elif turning_dial and region in [3,4]:
 			# Both Lift handles share one reduced shaft, as do the mast and rails.
 			ratio = state.dial_ratio(region)
@@ -3039,7 +3049,7 @@ func refill_rim(delta: float):
 	if crank_pending>0 and rim_budget>0:
 		advance_rim(crank_sample,0)
 
-	if turning_dial and (socket_pin>=0 or region==3 or ellipse_grip or state.dome_drive(region) or stripe_grip):
+	if turning_dial and (state.socket_drive(region) or region==3 or ellipse_grip or state.dome_drive(region) or stripe_grip):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
