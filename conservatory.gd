@@ -423,7 +423,10 @@ func overlay(h) -> Array:
 			var selected := k==v if dest>=0 else k==0
 			var suggested := boost.z>0. and i==int(boost.x) and k==int(boost.y)
 			var ink: Color = h.MINT if suggested else (tint if selected else h.FAINT)
-			h.panel(b.position.x,b.position.y,50,42,h.INK,ink if selected or suggested else h.EDGE,10)
+			h.panel(b.position.x,b.position.y,50,42,h.PANEL.lightened(.1) if selected else h.INK,ink if selected or suggested else h.EDGE,10)
+			if suggested:
+				var mark := b.position+Vector2(25,45)
+				h.draw_colored_polygon(PackedVector2Array([mark,mark+Vector2(-6,7),mark+Vector2(6,7)]),h.MINT)
 			h.label(b.position.x,b.position.y+27,str(k) if k else "Off",16,ink,true,50)
 		for j in [i,i+3]:
 			var b := dial(j)
@@ -437,7 +440,10 @@ func overlay(h) -> Array:
 	else:
 		h.label(797,575,"Left dial   •   Power or automatic watering",16,h.WHITE,false,430)
 		h.label(797,601,"Right dial   •   Power or 25% less load",16,h.WHITE,false,430)
-		h.label(797,635,"V for a side view   •   F1 for controls",15,h.FAINT,false,430)
+		if boost.z>0.:
+			h.label(797,635,"Pump %d   •   Try %d cylinders for ~%.0f water/min total"%[int(boost.x)+1,int(boost.y),boost.z],16,h.MINT,true,430)
+		else:
+			h.label(797,635,"V for a side view   •   F1 for controls",15,h.FAINT,false,430)
 	var release := false
 	for i in 3:
 		if not W.can_bleed(s,i): continue
@@ -488,7 +494,5 @@ func overlay(h) -> Array:
 		help = "Switch to Torque [X] and Reduction [1] for heavy loads"
 	elif release: help = "Pull a gold valve down to ease back pressure until the flower opens"
 	elif ready: help = "Drag a teal drop to another bed to reuse its water"
-	elif boost.z>0.:
-		help = "Pump %d   •   Try %d cylinders for ~%.0f water/min total"%[int(boost.x)+1,int(boost.y),boost.z]
 	elif load>0: help = "Auto waters the next flower   •   Eco cuts the pump load"
 	return [title,help]
