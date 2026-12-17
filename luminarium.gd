@@ -179,7 +179,7 @@ func sync(map,s):
 			b.panes[k].visible = fill>.01
 			if fill>.01 and not is_equal_approx(b.panes[k].scale.x,fill):
 				b.panes[k].scale = Vector3.ONE*fill
-	if ((inside and wide) or (map.span.inside and map.span.wide)) and o.done==O.SIZE:
+	if ((inside and wide) or (map.span.inside and map.span.wide) or (map.choir.inside and map.choir.wide)) and o.done==O.SIZE:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()

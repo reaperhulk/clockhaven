@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium and Confluence are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence and the Belfry are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds, 180 Highlift deliveries, 90 Crossdrive gear pairs and 60 lenses. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds, 180 Highlift deliveries, 90 Crossdrive gear pairs, 60 lenses, 25 Confluence links and 55 Belfry voices. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -64,6 +64,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Crossdrive | 492:26 | 722:50 |
 | Luminarium | 514:18 | 747:27 |
 | Confluence | 521:32 | 760:43 |
+| Belfry | 539:28 | 797:30 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -422,6 +423,14 @@ Polish all 60 lenses to unlock **C** in Northreach. Each gallery has six spindle
 A faster output requires more torque at the input. If the line stalls, shift to Reduction. Once the keeper travels 8% of its path you can seat it by hand. This halves the remaining travel and cuts the reflected load by 45%. The active route chooses the fastest viable output and seats every keeper. The exploratory route minimizes purchase price and assists only the second mesh of each link.
 
 The replay checks phase and direction, axial clearance, clutch disengagement, overload recovery, shifting, save and reload, and agreement between offline travel and quarter-second steps. It compares draw calls and primitive counts with and without batching in the finished overview.
+
+## Belfry
+
+Each of the five gallery outputs feeds a pin drum. Fit the pair that brings its speed to 1× before joining it to the other bells. The 32-tooth pair costs 52M brass. The step-up and reduction pairs cost 68M each. Four equal meshes between adjacent drums preserve the direction and speed of the line.
+
+Pin two to five beats per voice. Each number offers a gold downbeat or a teal offbeat. Each completed voice adds two trade points plus one for every gold pin. Each gold pin adds 1.65 N·m at the drum before reflection through the gearing. A voice takes two to three and a quarter revolutions. Catch the hammer on a pinned beat to engage the counterweight once and cut the reflected Belfry load by 48%. A stalled shaft needs a lower gear before you can catch it.
+
+Both campaign checks play all eleven scores and replay Comets once. The active route drags to the lighter offbeats and catches each hammer. The exploratory route taps the heavier downbeats and lets the shaft carry the load. Replays preserve the pin arrangements and grant no extra trade.
 
 ## Finding long gaps between gestures
 

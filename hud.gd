@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.choir.inside:
+			control_section(670,175,"Belfry   [5]",[
+				["Gold → ratio","Match the common shaft"],
+				["Tap or drag a pin","One per lit number"],
+				["Gold beat","Heavier, more trade"],
+				["Teal offbeat","Lighter load"],
+				["Tap a seated pin","Remove it before casting"],
+				["Hammer on teal","Engage counterweight"]])
 		elif game.north.span.inside:
 			control_section(670,175,"Confluence   [C]",[
 				["Gold → ratio","Fit the first pair"],
@@ -3895,7 +3903,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if ice:
+		if game.north.choir.inside:
+			control_section(670,423,"The score",[
+				["V","Survey all five bells"],
+				["One row","One bell, twelve beats"],
+				["One voice","Adds two trade points"],
+				["Each gold pin","One extra trade point"],
+				["Five voices","Complete one score"],
+				["After 11 scores","Tap a title to replay it"]])
+		elif ice:
 			control_section(670,423,"Keys and works",[
 				["Route +","Heat one extra site"],
 				["Lining +","Cut heat turns by 14%"],
@@ -4011,6 +4027,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.choir.inside:
+			label(147,673,"The last pin starts the drum. Tap the hammer as a pin passes to cut its load by 48%.",17,WHITE,false,986)
+			label(147,698,"The drum can finish on its own. If it stalls, use Reduction or turn on the governor.",16,MINT,false,986)
 			return
 		if ice:
 			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)

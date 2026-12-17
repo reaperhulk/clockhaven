@@ -156,7 +156,7 @@ func sync(map,s):
 	for n in fitted:
 		if n%10==0: phase = s.Optics.phase(s,(n/10)*6)
 		phase = turn(map,gears[n],n,phase,S.fraction(s) if n==done else 1.)
-	if inside and wide and done==S.SIZE:
+	if ((inside and wide) or (map.choir.inside and map.choir.wide)) and done==S.SIZE:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()
@@ -241,7 +241,10 @@ func overlay(h) -> Array:
 	var n := S.count(s)
 	var title := "Confluence   •   %d / 25 links"%(n/2)
 	if wide: return [title,"Tap or press V to follow the drive"]
-	if n==S.SIZE: return [title,"Five galleries linked   •   %d manual assists   •   V for overview"%s.fleet.sync.assists]
+	if n==S.SIZE:
+		h.panel(449,584,382,64,h.INK,h.GOLD,15)
+		h.label(449,624,"Belfry   [5]   →",21,h.GOLD,true,382)
+		return [title,"Five galleries linked   •   %d manual assists   •   V for overview"%s.fleet.sync.assists]
 	var a := point(g,n,0)
 	var b := point(g,n,1)
 	var pointer: Vector2 = map.pointer if held>=0 else h.mouse

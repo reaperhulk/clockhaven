@@ -220,7 +220,7 @@ func sync(map,s):
 				unit.shafts[side].rotation.y = fmod(angle*(2*side-1),TAU)
 				var rise := B.LEAD*angle/TAU
 				unit.trays[side].position = unit.shafts[side].position+U*(1.19+(rise if not side else height(n)-rise))
-	if ((inside and wide) or (map.gallery.inside and map.gallery.wide) or (map.span.inside and map.span.wide)) and B.count(s)==B.SIZE*5:
+	if ((inside and wide) or (map.gallery.inside and map.gallery.wide) or (map.span.inside and map.span.wide) or (map.choir.inside and map.choir.wide)) and B.count(s)==B.SIZE*5:
 		if not batches: batches = map.Instances.districts(map,[root])
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()
