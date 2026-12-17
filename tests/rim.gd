@@ -403,3 +403,78 @@ func survey_drive(kind: String, pinion: Node3D, grip: Callable):
 	game.yaw = old.y
 	game.zoom = old.z
 	game.update_camera()
+
+# Start inside the enamel handle and aim for the gold ring with an
+# integer-pixel mouse. Try both tracing the guide and pulling straight.
+func roof_strokes():
+	var original = game.state
+	var region: int = game.region
+	var yaw: float = game.yaw
+	var pitch: float = game.pitch
+	var count := 0
+	var settle_ms := 0.
+	var screen: Transform2D = root.get_screen_transform()
+	var canvas := screen.affine_inverse()
+	for tilt in [.35,.68,1.09]:
+		game.pitch = tilt
+		for degrees in range(-180,180,30):
+			game.yaw = deg_to_rad(degrees)
+			game.update_camera()
+			for hz in [30,60,120,144]:
+				for chord in [false,true]:
+					for offset in [Vector2.ZERO,Vector2(5,3),Vector2(-4,-4)]:
+						var s = original.simulation_copy()
+						game.state = s
+						game.refill_rim(1./hz)
+						var left: float = s.dial_remaining(region)*s.dial_ratio(region)
+						var start: Vector2 = canvas*(screen*(game.dial_mark()+offset)).round()
+						var goal: Vector2 = game.dial_mark(left)
+						var path := PackedVector2Array()
+						var frames: int = hz if region==1 else roundi(2.4*hz)
+						for j in range(1,frames+1):
+							var t: float = float(j)/frames
+							var p: Vector2 = start.lerp(goal,t) if chord else game.dial_mark(left*t)+offset*(1.-t)
+							path.append(canvas*(screen*p).round())
+						button(start,true)
+						assert(game.turning_dial)
+						for p in path:
+							move(p)
+							game.refill_rim(1./hz)
+							if not game.dial_ready(): break
+						# The last pixel can span one more frame at 144 Hz.
+						if game.dial_ready() and game.crank_pending>0:
+							game.refill_rim(1./hz)
+							settle_ms = maxf(settle_ms,1000./hz)
+						count += 1
+						assert(not game.dial_ready(),str([tilt,degrees,hz,chord,offset,s.dial_remaining(region),game.crank_pending]))
+						assert(s.couplings[region-1]==1)
+						button(path[-1],false)
+	game.state = original
+	game.yaw = yaw
+	game.pitch = pitch
+	game.update_camera()
+	print(original.job_name(region+3)," | ",screen.x.x,"x | ",count," whole-pixel roof strokes | peak settling ms ",settle_ms)
+	# A single flick must slip. Resting at the stop cannot feed more travel.
+	var s = original.simulation_copy()
+	game.state = s
+	var end: Vector2 = game.dial_mark(s.dial_remaining(region)*s.dial_ratio(region))
+	button(game.dial_mark(),true)
+	var shaft: float = s.shafts[region-1]
+	move(end)
+	var travel: float = s.shafts[region-1]-shaft
+	assert(travel>0 and travel<=(.14 if region==2 else .42)+.00001)
+	for i in 30:
+		game.refill_rim(1./60)
+		move(end)
+	assert(game.dial_ready() and s.shafts[region-1]==shaft+travel)
+	button(end,false)
+	game.state = original
+
+func roof_photo(name: String):
+	var folder := OS.get_environment("ROOF_SHOTS")
+	if not folder: return
+	DirAccess.make_dir_recursive_absolute(folder)
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(folder.path_join(name+".png"))==OK)

@@ -157,11 +157,14 @@ func run():
 	game._process(0.01)
 	assert(game.dial_ready() and not game.rim_ready())
 	target = game.dial_mark(s.dial_remaining()/3.0)
+	roof_strokes()
+	await roof_photo("orrery")
 	survey_keys()
 	for i in 22: await sample(game.dial_mark(),false)
 	var start: Vector2 = game.dial_mark()
 	button(start,true)
 	assert(game.turning_dial)
+	await roof_photo("orrery-held")
 	var shaft: float = s.shafts[1]
 	var initial: float = s.turns[1][0]
 	var v: Vector2 = game.dial_vector(start)

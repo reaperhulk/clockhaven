@@ -123,12 +123,15 @@ func run():
 	axle = game.find_child("SailAxle",true,false)
 	check_clearance()
 	check_grip()
+	roof_strokes()
+	await roof_photo("windlass")
 	target = game.dial_mark(s.dial_remaining(1)/3)
 	for i in 12: await sample(game.dial_mark(),false)
 	var start: Vector2 = game.dial_mark()
 	assert(game.on_dial(start) and not game.on_dial(game.dial_center()))
 	button(start,true)
 	assert(game.turning_dial)
+	await roof_photo("windlass-held")
 	var shaft: float = s.shafts[0]
 	var input: float = s.turns[0][0]
 	var v: Vector2 = game.dial_vector(start)

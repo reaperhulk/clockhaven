@@ -179,7 +179,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/tide-focus" xvfb-run -a python3 tools/check_godot.py --timeout 140 --expect "PASS: Tideforge focus" godot --audio-driver Dummy --script tests/tide_focus.gd
           python3 tools/check_godot.py --expect "PASS: twin cranks" godot --headless --script tests/capstans.gd
           python3 tools/check_godot.py --expect "PASS: roof pinions" godot --headless --script tests/roof_drive.gd
-          python3 tools/check_godot.py --expect "PASS: Windlass" godot --headless --script tests/windlass.gd
+          ROOF_SHOTS="$RUNNER_TEMP/inspection/roof-keys" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Windlass" godot --audio-driver Dummy --script tests/windlass.gd
           python3 tools/check_godot.py --expect "PASS: Sail grip" godot --headless --script tests/sail_grip.gd
           python3 tools/check_godot.py --expect "PASS: Windmill shaft" godot --headless --script tests/sail_shaft.gd
           python3 tools/check_godot.py --expect "PASS: unfolding paddles" godot --headless --script tests/blades.gd
@@ -345,7 +345,7 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Starwatch" godot --headless --script tests/starwatch.gd
           python3 tools/check_godot.py --expect "PASS: Sunwheel pier" godot --headless --script tests/pier.gd
           python3 tools/check_godot.py --expect "PASS: Terraces" godot --headless --script tests/terraces.gd
-          python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/orrery.gd
+          ROOF_SHOTS="$RUNNER_TEMP/inspection/roof-keys" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Orrery" godot --resolution 960x600 --audio-driver Dummy --script tests/orrery.gd
           RING_SHOTS="$RUNNER_TEMP/inspection/ring-lift" xvfb-run -a python3 tools/check_godot.py --timeout 120 --expect "PASS: Orrery ring lift" godot --audio-driver Dummy --script tests/ring_lift.gd
           python3 tools/check_godot.py --expect "PASS: Star globe" godot --headless --script tests/star_globe.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Viaduct" godot --audio-driver Dummy --script tests/viaduct.gd

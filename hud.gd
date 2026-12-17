@@ -850,7 +850,7 @@ func dial_guide():
 	var arc := PackedVector2Array()
 	for i in 33:
 		arc.append(game.dial_mark(travel*i/32.0))
-	if s.socket_drive(game.region) or game.region==4 or (game.region==2 and s.projects[1]==2):
+	if s.socket_drive(game.region) or game.region==4 or game.roof_key():
 		# Leave the enamel visible inside the marker, including through
 		# the handoff from Cloudspire's mast to the smaller rail inlay.
 		var path := PackedVector2Array()
@@ -3183,7 +3183,7 @@ func world():
 				drive = "Tower"
 				action = "Turn the collar"
 				mark = "blue key"
-				help = "Turn the teal collar clockwise to finish the tower"
+				help = "Pull the collar key to the gold ring to finish the tower"
 			elif s.dome_drive(game.region):
 				drive = "Dome"
 				action = "Turn the roof"
@@ -3252,11 +3252,15 @@ func world():
 				if s.socket_drive(game.region) and s.progress(k+4)>=s.LAST_HOUSE_START-1e-8:
 					goal = job_status(k+4)+"   •   %d/%d roofs up" % [s.roofs_seated(s.progress(k+4)),s.ROW_HOUSES]
 				help = "Bring the "+mark+" to the gold ring"
-				if game.ellipse_grip and not s.solar_cage(game.region): help = "Follow the arc to the gold ring"
+				if game.ellipse_grip and not s.solar_cage(game.region):
+					help = "Follow the arc to the gold ring"
+					if game.roof_key(): help = "Follow the arc or pull straight to the gold ring"
 				if winch_first_arc():
 					help = "Follow the blue handle through the gold ring to the next arc"
 				elif game.region in [3,4] and game.dial_slip*game.dial_radius()>14:
 					help = "Clutch slipped   •   Release and pull the grip more slowly"
+				elif game.ellipse_grip and game.roof_key() and game.orbit_grip.least<=0:
+					if not game.crank_pending: help = "Clutch slipped   •   Release and pull the key more slowly"
 				elif game.ellipse_grip and game.orbit_grip.least<=0 and not s.solar_cage(game.region):
 					help = "Clutch slipped   •   Release and turn the dial more slowly"
 				elif game.ellipse_grip and game.orbit_grip.least<=0:

@@ -18,7 +18,9 @@ var pose := Transform3D.IDENTITY
 var size := 0.0
 const ELLIPSE := -1
 const PINION := -2
+const ROOF := -3
 var source := 0
+var screen := Transform2D.IDENTITY
 
 # Unlike the expanding ring, the dome only rises. Preserve the
 # projected radius throughout the stroke and lift its pivot separately.
@@ -70,7 +72,7 @@ func spoke(game) -> int:
 			cage_key = k
 	return cage_key
 
-# The cage and installed Zodiac project to ellipses. Keep the target in screen
+# The roof keys, cage and installed Zodiac project to ellipses. Keep the target in screen
 # coordinates as the spindle rotates, including on an off-center press.
 func prepare_ellipse(game):
 	source = ELLIPSE
@@ -79,15 +81,27 @@ func prepare_ellipse(game):
 	x = Vector2.RIGHT*radius
 	z = Vector2.DOWN*radius*game.view_sine
 	var s = game.state
+	if game.region in [1,2]:
+		source = ROOF
+		screen = game.get_viewport().get_screen_transform()
+		if game.region==1:
+			finish = game.windlass_key()*TAU/game.Districts.WINDLASS_KEYS-(s.shafts[0]+s.dial_remaining(1))*s.WINDLASS_RATIO-game.yaw
+		else:
+			finish = roof_end(game)
+		return
 	key = cage_key if s.solar_cage(5) else game.zodiac_hour()
 	finish = key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
 
-# Payment or reaching the second spire threshold can move the stop
+func roof_end(game) -> float:
+	var s = game.state
+	return game.dome_key()-(s.shafts[1]+s.dial_remaining(2))*s.DOME_RATIO-game.yaw
+
+# Payment or reaching a new tooling threshold can move the stop
 # while the pointer is held. Extend the arc at both ends of the
 # remaining-travel coordinate without spending the player's slack.
 func extend_dial(game):
 	var s = game.state
-	var end: float = key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
+	var end: float = roof_end(game) if source==ROOF else key*TAU/12-(s.shafts[4]+s.dial_remaining(5))*s.dial_ratio(5)-game.yaw
 	var extra := finish-end
 	if extra<=0.000001: return
 	offset = offset*(least/initial)
@@ -156,7 +170,7 @@ func point(left: float) -> Vector2:
 	if source==PINION:
 		var height := smoothstep(0,State.DIAL_STOP,State.CRADLE_STOP-left/radians)
 		return base+rise*height+x*sin(finish-left)+z*cos(finish-left)
-	if source==ELLIPSE: return base+x*sin(finish+left)+z*cos(finish+left)
+	if source==ELLIPSE or source==ROOF: return base+x*sin(finish+left)+z*cos(finish+left)
 	if not source:
 		var height := State.dome_rise(State.DOME_STOP-left/radians)
 		return base+rise*height+x*sin(finish+left)+z*cos(finish+left)
@@ -201,7 +215,7 @@ func pull(p: Vector2) -> float:
 	# where the rising roof turns away. Accept the chord if it is
 	# a closer fit than the arc, outside pixel rounding tolerance.
 	var error := pointer_at(at).distance_squared_to(p)
-	if not source and (error>0.5 or straight_pull):
+	if (not source or source==ROOF) and (error>0.5 or straight_pull):
 		var end := point(0)
 		var chord := pointer_at(initial)-end
 		if chord.length_squared()>1:
@@ -214,7 +228,13 @@ func pull(p: Vector2) -> float:
 	if error>28*28: return 0
 	# A whole-pixel mouse can miss the center by half a pixel per
 	# axis. Require proximity along the arc as well as on screen.
-	if at<0.00001 or (at<0.04 and p.distance_squared_to(point(0))<=0.5): at = 0
+	if source==ROOF:
+		# Canvas coordinates can be fractional even for a whole-pixel
+		# mouse. Only snap the actual endpoint pixel, leaving precise
+		# subpixel strokes on the arc.
+		if at<.07 and (screen*p).distance_squared_to((screen*point(0)).round())<.00001: at = 0
+	elif at<.04 and p.distance_squared_to(point(0))<=.5: at = 0
+	if at<.00001: at = 0
 	var travel := least-at
 	least = at
 	return travel

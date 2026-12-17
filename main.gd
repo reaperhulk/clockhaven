@@ -635,6 +635,12 @@ func crank_at(p: Vector2) -> int:
 func indexed_drive() -> bool:
 	return state.dome_drive(region) or state.ring_drive(region) or state.quay_drive(region) or state.sun_lift(region) or state.socket_drive(region) or state.finial_drive(region) or (region==5 and (state.projects[4] in [1,2] or state.tooling_price(5)>0))
 
+func roof_rounding() -> float:
+	return minf(.07,1.5/maxf(1,dial_radius()*view_sine))
+
+func roof_key() -> bool:
+	return region in [1,2] and state.projects[region-1]==2
+
 func on_dial_handle(p: Vector2) -> bool:
 	if not dial_ready(): return false
 	if region not in [1,2,3,4] and not viaduct() and not indexed_drive(): return false
@@ -1012,7 +1018,7 @@ func drag_rim(p: Vector2):
 			advance_rim(p,minf(step+rounding,left-orbit_grip.least))
 		return
 	if turning_dial and (ellipse_grip or state.ring_drive(region) or state.dome_drive(region)):
-		if ellipse_grip and not state.solar_cage(region):
+		if ellipse_grip and region!=1 and not state.solar_cage(region):
 			orbit_grip.extend_dial(self)
 		var step := orbit_grip.pull(p)
 		if step>0:
@@ -1021,7 +1027,8 @@ func drag_rim(p: Vector2):
 				# Recover at most one small rounding error on a new
 				# forward sample, still within the same shaft-speed cap.
 				var left: float = state.dial_remaining(region)*state.dial_ratio(region)
-				step = minf(step+0.015,left-orbit_grip.least)
+				var tolerance := roof_rounding() if roof_key() else .015
+				step = minf(step+tolerance,left-orbit_grip.least)
 			advance_rim(p,step)
 		return
 	var v := dial_vector(p) if turning_dial else rim_vector(p)
@@ -1079,7 +1086,15 @@ func advance_rim(p: Vector2, delta: float):
 	if turning_pinion or governed:
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
-		if turning_dial and state.socket_drive(region):
+		if ellipse_grip and roof_key():
+			# A rounded endpoint can span two frames on a shallow roof.
+			# Carry only that final pixel. New pulls already measure
+			# distance from the actual gear and include any shortfall.
+			crank_sample = p
+			if delta==0: delta = crank_pending
+			var excess := maxf(0,delta-rim_budget*ratio)
+			crank_pending = excess if orbit_grip.least==0 and excess<=roof_rounding() else 0.
+		elif turning_dial and state.socket_drive(region):
 			# A whole pixel on the shallow side of a socket gear
 			# can span several frames of travel. Carry only rounding
 			# error, in hand radians, before the mesh reduction.
@@ -3077,7 +3092,7 @@ func refill_rim(delta: float):
 		advance_rim(crank_sample,0)
 
 	if turning_dial and (state.socket_drive(region) or region==3 or ellipse_grip or state.dome_drive(region) or stripe_grip):
-		rim_budget = minf(0.14,rim_budget+delta*4.0)
+		rim_budget = minf(0.14,rim_budget+delta*state.rim_speed_limit(region))
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
 	else:
@@ -3085,6 +3100,10 @@ func refill_rim(delta: float):
 		var rate: float = state.rim_speed_limit(region)
 		rim_budget = minf(0.14,rim_budget+delta*rate)
 	rim_spent = false
+	# An endpoint rounded onto the last pixel must spend the new
+	# frame's budget before a mouse release can end the gesture.
+	if crank_pending>0 and ellipse_grip and roof_key() and rim_budget>0:
+		advance_rim(crank_sample,0)
 
 func audible_workshop() -> int:
 	if region or state.muted or ledger or inspecting or north.browsing or tour_time>=0: return -1
@@ -3753,10 +3772,10 @@ func _input(event):
 								var left: float = state.pinion_remaining(5)
 								stripe_grip = start.distance_to(orbit_grip.point(left))<=6
 								if stripe_grip: orbit_grip.press(start,left)
-							elif handle and not pin and region==5 and state.projects[4]>=2 and not state.ring_drive(5):
+							elif handle and not pin and (roof_key() or (region==5 and state.projects[4]>=2 and not state.ring_drive(5))):
 								ellipse_grip = true
 								orbit_grip.prepare_ellipse(self)
-								orbit_grip.press(start,state.dial_remaining(5)*state.dial_ratio(5))
+								orbit_grip.press(start,state.dial_remaining(region)*state.dial_ratio(region))
 							elif dial and state.dome_drive(region):
 								orbit_grip.prepare_dome(self)
 								orbit_grip.press(start,state.dial_remaining(2)*state.DOME_RATIO)

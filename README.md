@@ -246,8 +246,10 @@ If the second press opened Sunwheel and the Gearmill is still at level 2, check 
 At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 25%. The mint notch on the brass bar marks the next tool. While saving, you can do three more things by hand.
 
 - At 210 brass, turn the small copper gear counterclockwise to raise the tower to 32%.
-- At 320 brass, turn the teal collar clockwise to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
+- At 320 brass, pull the Windmill collar key to the gold ring to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
 - At 430 brass, turn the copper gear again to extend the sail shaft to the hub.
+
+On both the Windmill and Orrery, grab the key inside the white circle. Follow the arc or pull straight to the gold ring. If the clutch slips, release and pull more slowly.
 
 You can turn the copper gear from a rear angle when the whole grip clears the tower and sail shaft. If the guide disappears, orbit toward the front. The tools share your progress. The game spends 540 brass once, when the motor takes over any unfinished work. If you disconnected the drive, refit a pair to resume.
 
@@ -492,6 +494,8 @@ Run `CAMERA_FILM=/tmp/camera godot --audio-driver Dummy -s tests/camera_guide.gd
 Run `RING_SHOTS=/tmp/orrery godot --audio-driver Dummy -s tests/ring_lift.gd` to capture the Orrery from the first roof turn to the last orbit. This test follows the globe at 30, 60 and 120 Hz through payment and checks that all three rollers stay in contact with their tracks.
 
 Run `GLOBE_FILM=/tmp/globe godot --audio-driver Dummy -s tests/star_globe.gd` to capture the copper gear, roof and rising globe at 24 fps. The recording skips the waits between grips. The headless run also checks the speed limit across a burst of pointer events.
+
+Set `ROOF_SHOTS=/tmp/roof-keys` with `tests/windlass.gd` or `tests/orrery.gd` on a graphical display to capture the two grips. Each test drives 864 straight and curved drags at the current window resolution, including off-center pickups and a check that a single flick cannot finish the stroke.
 
 Run `ORRERY_FILM=/tmp/orrery godot --audio-driver Dummy -s tests/orrery.gd` to capture the clock drive. The test follows the roof index from the moving pointer through a reversal and clutch release, then checks the clock gears and both hands across a pause and a shift.
 
