@@ -1275,6 +1275,16 @@ func tradeoff(slot: int) -> String:
 	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
 	return "%s   •   %s in %.1f s" % [speed,income,duration]
 
+# A tap can straddle the chime. Use the remaining lift at release,
+# with no retroactive travel on the spare pair.
+func tap_after_cam(s, region: int) -> int:
+	if not s.changing_load(region+3) or s.phase_index(region+3)!=1: return 0
+	var active: int = s.couplings[region-1]
+	if not active or s.jobs.size()!=1 or s.planned_job()>=0 or s.overloaded() or faster_route(active).y: return 0
+	var finish: float = lift_paths[0][active-1].finish
+	var other: float = lift_paths[0][2-active].finish
+	return 3-active if is_finite(finish) and finish-other>=2. else 0
+
 # The gear badges assume an immediate shift. Keep a timed shift
 # separate, including when a hand grip takes over the footer.
 func shift_cue(s, region: int) -> String:
@@ -1380,6 +1390,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	var source: Vector2 = game.screen_point(line.origin)
 	var selected: int = s.ordered_slot if region==s.order else s.couplings[region-1]
 	var route := running_route(s) if not game.connected_drag else Vector2i.ZERO
+	var after := tap_after_cam(s,region) if not game.connected_drag and not route.y else 0
 	var pulse: float = 2.0*sin(game.island.time*5.0)
 	var hub := PackedVector2Array()
 	for i in 49:
@@ -1452,7 +1463,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var current: bool = s.jobs.has(region+3) and selected==i+1
 		if stuck and not armed: tint = CORAL
 		var suggested := i+1==route.y and route.y!=selected
-		if restart or (suggested and not stuck): tint = MINT
+		if restart or after==i+1 or (suggested and not stuck): tint = MINT
 		var outline: PackedVector2Array = outlines[i]
 		if teach and not game.connected_drag:
 			first_pair_arrow(tip,outline,source,hub)
@@ -1469,10 +1480,17 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var endpoint := rect.get_center()
 		var edge := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([tip,endpoint]),outline)
 		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
-		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12,"restart" if restart else null)
+		var hit = "restart" if restart else null
+		if after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
+		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
 		if armed: title = PAIRS[i]+"   ✓"
 		label(x,y+21,title,14,tint,false,142)
+		if after==i+1:
+			var gain: float = lift_paths[0][selected-1].finish-lift_paths[0][i].finish
+			label(x,y+41,"Saves "+duration_text(gain),14,WHITE,false,142)
+			label(x,y+60,"Tap to shift",14,MINT,false,142)
+			continue
 		if suggested:
 			var finish := duration_text(lift_paths[route.x][i].finish)
 			label(x,y+41,("With X · " if route.x else "Finish · ")+finish,14,WHITE,false,142)
@@ -1511,7 +1529,13 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			if armed: prompt = "Tap to cancel"
 			var now := "Now · "+duration_text(times[i]) if not stuck else "Now · Stall"
 			if next_stall[i]: now = "Now · Stall %d%%" % lift_paths[0][i].stop_percent
-			if armed: now = "Timed shift stalls" if risk else "Shifts at %d%%" % percent
+			if armed:
+				var until: float = lift_paths[0][selected-1].seconds
+				now = "Timed shift stalls" if risk else "Shift in "+duration_text(maxf(.1,until))
+				if not risk:
+					var fraction: float = clampf(s.progress(region+3)/spec[2],0,1)
+					draw_rect(Rect2(x+12,y+65,118,3),EDGE)
+					draw_rect(Rect2(x+12,y+65,118*fraction,3),MINT)
 			var alert: bool = risk if armed else stuck or next_stall[i]
 			label(x,y+41,now,14,CORAL if alert else WHITE,false,142)
 			label(x,y+60,prompt,14,MINT if armed else (CORAL if risk else GOLD),false,142)

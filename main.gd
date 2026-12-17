@@ -271,6 +271,7 @@ var connected_drag := 0
 var releasing := false
 var spare_pair := 0
 var restart_pick := 0
+var cam_pick := Vector2i.ZERO
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
@@ -1912,6 +1913,7 @@ func abort_drag():
 	pair_shift = Vector2.ZERO
 	spare_pair = 0
 	restart_pick = 0
+	cam_pick = Vector2i.ZERO
 	connected_drag = 0
 	if placing: island.preview_roof(0,0)
 	placing = false
@@ -2926,6 +2928,16 @@ func set_cam():
 	play_sound(LATCH)
 	save()
 
+func tap_spare(slot: int):
+	if not state.changing_load(region+3) or state.couplings[region-1]==slot: return
+	if state.can_set_cam(region):
+		set_cam()
+	else:
+		hud.quote_age = INF
+		hud.lift_times(state,region)
+		if hud.tap_after_cam(state,region)==slot: fit_pair(region,slot)
+		else: hud.notify("Drag the pair to the hub to shift")
+
 func fit_pair(id: int, slot: int):
 	if state.couplings[id-1]==slot or not state.fit(id,slot): return
 	hud.notify("Reduction engaged" if slot==1 else "Overdrive engaged")
@@ -3646,6 +3658,10 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if region and hit is String and hit in ["cam1","cam2"] and not blocked and not ledger and not inspecting:
+					dragging = false
+					cam_pick = Vector2i(region,1 if hit=="cam1" else 2)
+					return
 				if is_same(hit,"restart") and not blocked and not ledger and not inspecting:
 					dragging = false
 					if state.can_tap_reduction(region): restart_pick = region
@@ -3780,6 +3796,12 @@ func _input(event):
 				wheel_sample = wheel_vector(start)
 				if winding: grab_crank()
 			else:
+				if cam_pick.x:
+					var picked := cam_pick
+					cam_pick = Vector2i.ZERO
+					if region==picked.x and start.distance_to(event.position)<8 and is_same(hud.target(event.position),"cam"+str(picked.y)):
+						tap_spare(picked.y)
+					return
 				if restart_pick and not connected_drag:
 					var site := restart_pick
 					restart_pick = 0
@@ -3810,7 +3832,8 @@ func _input(event):
 						# Do not arm a cam if the drive restarted during the gesture.
 						if restart==region and port_at(event.position)==1 and state.can_tap_reduction(region):
 							fit_pair(region,1)
-					elif tap and spare and spare==port_at(event.position) and state.can_set_cam(region): set_cam()
+					elif tap and spare and spare==port_at(event.position) and state.changing_load(region+3):
+						tap_spare(spare)
 					elif tap and is_same(hud.world_hit(start),"visit0"): fly_to(0)
 					elif tap: hud.notify("Drag between the gear pair and the glowing hub")
 					elif spare:

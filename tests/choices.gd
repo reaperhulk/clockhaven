@@ -178,7 +178,7 @@ func check_cancel_shift():
 
 # Reach the load change, follow the cue using a real spare-pair drag,
 # and verify that the quoted finishing instant survives the handoff.
-func check_shift_cue(scheduled := false):
+func check_shift_cue(scheduled := false, late := false):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -208,6 +208,30 @@ func check_shift_cue(scheduled := false):
 	game._process(path.seconds-2)
 	await photo("shift-coming")
 	var spare: Vector2 = game.screen_point(game.island.districts.lines[1].ports[1])
+	if gallery:
+		var badge: Vector2 = hud.hits.cam2.get_center()
+		button(badge,true)
+		button(badge+Vector2.DOWN*18,false)
+		assert(not s.cam_slot(1))
+		button(badge,true)
+		button(badge,false)
+		assert(s.cam_slot(1)==2)
+		button(badge,true)
+		button(badge,false)
+		assert(not s.cam_slot(1))
+	if late:
+		# Press before the cam trips, release just after it. The
+		# original pair must drive the shaft all the way to release.
+		game._process(1.96)
+		button(spare.round(),true)
+		assert(game.spare_pair==2 and not s.phase_index(4))
+		game._process(.08)
+		assert(s.phase_index(4)==1 and s.couplings[0]==1)
+		var shaft: float = s.shafts[0]
+		button(spare.round(),false)
+		assert(s.couplings[0]==2 and not s.cam_slot(1) and shaft==s.shafts[0])
+		game.free()
+		return
 	button(spare,true)
 	button(spare,false)
 	assert(s.cam_slot(1)==2 and s.couplings[0]==1)
@@ -275,6 +299,15 @@ func check_shift_cue(scheduled := false):
 	assert(s.phase_index(4) and hud.shift_cue(s,1).begins_with("Now"))
 	assert(hud.purchase_gain(s,1)>1)
 	await photo("shift-ready")
+	assert(hud.tap_after_cam(s,1)==2)
+	if gallery:
+		var test = s.simulation_copy()
+		game.state = test
+		var badge: Vector2 = hud.hits.cam2.get_center()
+		button(badge,true)
+		button(badge,false)
+		assert(test.couplings[0]==2 and test.shafts==s.shafts)
+		game.state = s
 	var bridge = game.island.districts.lines[1]
 	var hub: Vector2 = game.screen_point(bridge.origin)
 	button(game.screen_point(bridge.ports[1]),true)
@@ -704,6 +737,13 @@ func check_window(site: int, late := false):
 
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_shift_cue(false,true)
+	if "--cam" in OS.get_cmdline_user_args():
+		await check_shift_cue(false)
+		await check_shift_cue(true)
+		print("PASS: cam")
+		quit()
+		return
 	await check_window(5,true)
 	if "--running" in OS.get_cmdline_user_args():
 		print("PASS: running")
