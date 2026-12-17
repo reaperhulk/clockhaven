@@ -6,7 +6,10 @@ const HOURS := [[2,5,8,11],[10,1,4,7],[4,8,10,1],[7,9,12,4],[11,3,6,9],[12,3,7,1
 const NOTES := [[0,4,7,12],[12,7,9,4],[2,5,9,7],[7,4,2,0],[4,7,11,9],[7,9,11,12]]
 var open := false
 var tune := 0
-var armed := false
+var queued := 0
+var armed: bool:
+	get: return queued>0
+var to_strike := 0.0
 var dragging := false
 var depth := 0.0
 var pressed = null
@@ -45,7 +48,7 @@ func select(i: int):
 	replay = null
 	sounding = -1
 	tune = i
-	armed = false
+	queued = 0
 	dragging = false
 	depth = 0
 
@@ -54,20 +57,34 @@ func pin(game, note: int, fraction: float) -> Vector2:
 	var r := lerpf(1.1,0.78,fraction)
 	return game.screen_point(game.island.clocks[0].dial.to_global(Vector3(r*sin(a),0.25,-r*cos(a))))
 
+func seat(game,note: int):
+	if not armed:
+		previous = game.state.shafts[1]
+		var angle: float = PI-game.island.clocks[0].minute.rotation.y
+		to_strike = fposmod(HOURS[tune][note]*TAU/12-angle,TAU)
+	queued += 1
+
 func tick(game):
 	if not armed: return
 	var s = game.state
 	var clock = game.island.clocks[0]
-	var angle: float = PI-clock.minute.rotation.y
 	var travel: float = (s.shafts[1]-previous)*-clock.train.speeds[clock.drivers[0]]
 	previous = s.shafts[1]
-	var note: int = s.chimes[tune]
-	var past := fposmod(angle-HOURS[tune][note]*TAU/12,TAU)
-	if travel<=0 or past>travel+0.045: return
-	s.chimes[tune] += 1
-	select(tune)
-	game.save()
-	strike(game,note)
+	if travel<=0: return
+	# Count forward from the first pin. A slow frame can cross several
+	# sockets, including midnight. A strike during a drag leaves its
+	# target unchanged because played + queued stays constant.
+	to_strike -= travel
+	var played := false
+	while armed and to_strike<=0:
+		var note: int = s.chimes[tune]
+		s.chimes[tune] += 1
+		queued -= 1
+		if armed:
+			to_strike += posmod(HOURS[tune][note+1]-HOURS[tune][note],12)*TAU/12
+		strike(game,note)
+		played = true
+	if played: game.save()
 
 # Preview a finished score at listening tempo. This has no connection
 # to the train and cannot award progress.
@@ -108,7 +125,7 @@ func input(game,event):
 				if not event.ctrl_pressed and not event.meta_pressed:
 					game.act("mute")
 		return
-	var n: int = s.chimes[tune]
+	var n: int = s.chimes[tune]+queued
 	if dragging and (event is InputEventMouseMotion or event is InputEventMouseButton):
 		var a := pin(game,n,0)
 		var v := pin(game,n,1)-a
@@ -117,23 +134,40 @@ func input(game,event):
 	var hit = game.hud.target(event.position)
 	if event.pressed:
 		pressed = hit
-		if hit==null and not armed and n<4 and (not game.flight or not game.flight.is_running()):
+		if hit==null and n<4 and (not game.flight or not game.flight.is_running()):
 			dragging = event.position.distance_to(pin(game,n,0))<34
 	elif dragging:
 		dragging = false
-		armed = depth>=0.65 and event.position.distance_to(pin(game,n,1))<58
-		depth = float(armed)
-		previous = s.shafts[1]
+		if depth>=0.65 and event.position.distance_to(pin(game,n,1))<58:
+			seat(game,n)
+		depth = 0
 	elif pressed==hit:
 		if hit=="back": leave(game)
 		elif hit is String:
+			if hit.to_int()==tune and s.chimes[tune]<4: return
 			select(hit.to_int())
 			if s.chimes[tune]==4: listen(game)
+
+# Project the remaining sweep through the same camera as the dial.
+func sweep(h, note: int):
+	var game = h.game
+	var dial = game.island.clocks[0].dial
+	var end: float = HOURS[tune][note]*TAU/12
+	var steps := maxi(1,ceili(to_strike*24))
+	var points := PackedVector2Array()
+	for i in steps+1:
+		var a := end-to_strike*(1.-float(i)/steps)
+		points.append(game.screen_point(dial.to_global(Vector3(.92*sin(a),.25,-.92*cos(a)))))
+	h.draw_polyline(points,h.INK,6,true)
+	h.draw_polyline(points,h.MINT,3,true)
+	h.draw_circle(points[0],5,h.MINT,true,-1,true)
+	h.draw_circle(pin(game,note,1),22,h.MINT,false,3,true)
 
 func overlay(h):
 	var game = h.game
 	var s = game.state
-	var n: int = s.chimes[tune]
+	var played: int = s.chimes[tune]
+	var n := played+queued
 	h.panel(814,44,418,712,h.INK,h.EDGE,24)
 	h.label(850,99,"Great Bell",32,h.WHITE,true)
 	h.label(850,129,"C A R I L L O N     /     %d  of  6" % s.chimes.count(4),16,h.GOLD)
@@ -149,6 +183,7 @@ func overlay(h):
 			for j in 4:
 				var pos := Vector2(1062+j*36,y+43-NOTES[i][j]*1.7)
 				var tint = h.MINT if j<s.chimes[i] else (h.GOLD if i==tune and n==j else h.FAINT)
+				if i==tune and j>=played and j<n: tint = h.WHITE
 				if i==tune and j==sounding: tint = h.GOLD
 				h.draw_line(pos+Vector2(5,0),pos+Vector2(5,-14),tint,2,true)
 				h.draw_circle(pos,6,tint,true,-1,true)
@@ -160,23 +195,33 @@ func overlay(h):
 	var hint := "Tune complete   •   Tap a finished row to listen"
 	if s.chimes.count(4)==6: hint = "Six tunes complete   •   Tap any row to listen"
 	if s.muted: hint = "Tune complete   •   Press M to hear the music"
+	var settled: bool = not game.flight or not game.flight.is_running()
+	if armed:
+		if settled: sweep(h,played)
+		hint = "All pins set   •   Next strike at %d o’clock" % HOURS[tune][played]
 	if n<4:
 		var hour: int = HOURS[tune][n]
 		hint = "Pull the gold pin inward at %d o’clock" % hour
-		if armed: hint = "Pin set   •   Waiting for the long hand at %d" % hour
-		if armed and s.speed<0.001: hint = "Drive stalled   •   Check the lift load in the city"
-		if not game.flight or not game.flight.is_running():
+		if armed: hint = "Next strike at %d   •   Set pin %d ahead of time" % [HOURS[tune][played],hour]
+		if settled:
 			var p := pin(game,n,depth)
 			var end := pin(game,n,1)
-			if not armed:
-				h.draw_line(p,end,h.INK,10,true)
-				h.draw_line(p,end,h.GOLD,4,true)
-				h.draw_circle(end,12,h.INK,true,-1,true)
-				h.draw_circle(end,9,h.GOLD,false,2,true)
+			h.draw_line(p,end,h.INK,10,true)
+			h.draw_line(p,end,h.GOLD,4,true)
+			h.draw_circle(end,12,h.INK,true,-1,true)
+			h.draw_circle(end,9,h.GOLD,false,2,true)
 			h.draw_circle(p,23,h.INK,true,-1,true)
-			h.draw_circle(p,19,h.MINT if armed else h.GOLD,true,-1,true)
+			h.draw_circle(p,19,h.GOLD,true,-1,true)
 			h.label(p.x-20,p.y+7,str(hour),18,h.INK,false,40)
-	for j in n:
+	if armed and (not s.couplings[1] or s.speed<0.001):
+		hint = "Hand stopped   •   Check the drive in the city"
+	if settled:
+		for j in range(played,n):
+			var p := pin(game,j,1)
+			h.draw_circle(p,19,h.INK,true,-1,true)
+			h.draw_circle(p,16,h.WHITE,true,-1,true)
+			h.label(p.x-20,p.y+6,str(HOURS[tune][j]),16,h.INK,false,40)
+	for j in played:
 		h.draw_circle(pin(game,j,1),10,h.INK,true,-1,true)
 		h.draw_circle(pin(game,j,1),7,h.GOLD if j==sounding else h.MINT,true,-1,true)
 	h.panel(103,706,656,72,h.INK,h.EDGE,16)

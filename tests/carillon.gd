@@ -8,6 +8,64 @@ func snapshot(name: String):
 		DirAccess.make_dir_recursive_absolute(folder)
 		assert(root.get_texture().get_image().save_png(folder+"/"+name+".png")==OK)
 
+func preset():
+	var music = game.carillon
+	var s = game.state
+	var clock = game.island.clocks[0]
+	for i in 6:
+		music.select(i)
+		for j in 4:
+			var start: Vector2 = music.pin(game,j,0).round()
+			var end: Vector2 = music.pin(game,j,1).round()
+			button(start,true)
+			assert(music.dragging)
+			move(end)
+			if i==0 and j==1:
+				# The first note lands while the next is still held.
+				game._process(music.to_strike*.01)
+				await snapshot("setting")
+				for step in 2000:
+					if not music.armed: break
+					game._process(.05)
+				assert(music.dragging and s.chimes[i]==1)
+			button(end,false)
+			assert(music.queued+s.chimes[i]==j+1)
+		if i==0:
+			await snapshot("preset")
+			# Re-clicking the current row should preserve a full rack.
+			button(Vector2(952,180),true)
+			button(Vector2(952,180),false)
+			assert(music.queued==3)
+		var steps := 0
+		while music.armed:
+			var before: int = s.chimes[i]
+			game._process(.05)
+			if before<s.chimes[i]:
+				var angle: float = PI-clock.minute.rotation.y
+				var past := wrapf(angle-music.HOURS[i][before]*TAU/12,-PI,PI)
+				assert(past>=-.00001 and past<.15,str(past))
+			steps += 1
+			assert(steps<2000)
+		assert(s.chimes[i]==4)
+	print("Carillon | all 24 preset strikes verified against the minute hand")
+	s.chimes.fill(0)
+	music.select(0)
+	# Simulate one frame ending just short of the last pin, across
+	# midnight. Leaving the tune drops only the unplayed pin.
+	music.select(1)
+	for j in 4: music.seat(game,j)
+	var speed: float = -clock.train.speeds[clock.drivers[0]]
+	var saved: float = s.shafts[1]
+	s.shafts[1] += (music.to_strike+TAU*.75-.001)/speed
+	music.tick(game)
+	assert(s.chimes[1]==3 and music.queued==1)
+	music.select(0)
+	s.shafts[1] += .01/speed
+	music.tick(game)
+	assert(s.chimes[1]==3 and not music.armed)
+	s.shafts[1] = saved
+	s.chimes.fill(0)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -41,8 +99,9 @@ func run():
 	s.projects = [3,3,4,4,4]
 	game.island.populate(s)
 	s.shift(true)
-	s.muted = false
 	game._process(1)
+	await preset()
+	s.muted = false
 	for i in 6:
 		await snapshot("tune%d"%i)
 		var row := Vector2(952,180+i*72)
