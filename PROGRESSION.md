@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary and the Lantern Arcade are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade and the Star Atlas are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes and twelve lanterns. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns and twenty-four star charts. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -45,6 +45,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Three flowering beds | 68:27 | 123:35 |
 | Eighteen honeycomb cells | 74:00 | 138:16 |
 | Twelve lanterns | 79:29 | 152:02 |
+| Twenty-four star charts | 96:48 | 180:00 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -176,6 +177,20 @@ The bee can replay the saved routes once all eighteen cells are filled. Each lam
 Each finished lantern provides one assignment. Auto shift chooses the fastest predicted flight ratio at landings. Reserving a lamp for the queue adds one full recipe of storage, up to three. Unassigned lamps reduce carriage load by four percentage points apiece. Reclaiming a slot requires it to be empty. Dragging the charged lamp to the growing one reduces that flight’s remaining load by 32%. These effects multiply the Apiary efficiency bonus.
 
 Both simulations use the same cell combinations and turn on automatic shifting after the first lamp. The fast route keeps one queue slot and assists 29 flights. The exploratory route sends one recipe at a time without assists. The timing difference includes their original Apiary paths, gear settings and decision times. Tests verify all 18 gear contacts, the glass seating at both ends of its stroke, save continuity, a stopped shaft, offline operation and rewind.
+
+## Star Atlas
+
+The Arcade’s rear row drives three idlers and a 12-tooth pinion. Its 48-tooth output carries three pinions on one shaft. The driven wheels rotate freely under clutch sleeves. Only engaged arms advance. The sky plate records each alignment with a constellation and a light on the rim.
+
+| Moon | Pair | Input turns per orbit | Load reflected to the clutch |
+| --- | --- | ---: | ---: |
+| Ember | 24 → 36 | 6 | 5.67 N·m |
+| Tide | 20 → 40 | 8 | 7.75 N·m |
+| Iris | 12 → 48 | 16 | 8.25 N·m |
+
+Add 1.5 N·m of shared drag to the engaged loads. Each spare key takes 22 percentage points off that total. The Apiary clutch then trades speed for torque. An assigned key releases one arm precisely at its target. The alternative is a manual catch in the last 1.35 input turns before crossing a target. The drive recalculates the load and automatic gearing at the actual disengagement angle. A stroke ends early if its last arm releases.
+
+The fast route engages several moons together, makes twelve manual catches and fits brakes after charts seven and sixteen. It uses 55 strokes and 213 input turns. The exploratory route keeps its keys on counterweights and advances one moon at a time in 122 strokes and 368 turns. Their Atlas times are 17:19 and 27:58. These runs cover two strategies with different decision delays. They do not establish that one allocation is always faster.
 
 ## What earns, what limits and what persists
 

@@ -56,6 +56,7 @@ const Skyway = preload("res://skyway.gd")
 const Rose = preload("res://rose.gd")
 const Water = preload("res://irrigation.gd")
 const Honey = preload("res://honey.gd")
+const Stars = preload("res://ephemeris.gd")
 var fleet := {}
 var silk := []
 var shuttle := [0,0,0]

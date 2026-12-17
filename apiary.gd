@@ -15,6 +15,7 @@ const LINK := Rect2(814,562,397,69)
 var root: Node3D
 var fixed := []
 var line := []
+var drive_phase := 0.
 var left := []
 var right := []
 var comb := []
@@ -161,6 +162,7 @@ func sync(map,s):
 	for j in line.size():
 		if j: a = map.city.mesh_phase(PI if j<3 else -PI/2,a,32,32)
 		line[j].rotation.y = fmod(a,TAU)
+	drive_phase = a
 	var n := H.count(s)
 	var active := -1
 	var fill := 0.
@@ -195,7 +197,7 @@ func sync(map,s):
 	for i in 2: wings[i].rotation.z = (1 if i else -1)*(.35+.53*sin(travel*3.))
 
 func target(s) -> int:
-	if H.pending(s)>=2: return 18
+	if s.Stars.active(s) or H.pending(s)>=2: return 18
 	if H.count(s)<18: return H.count(s)+H.pending(s)
 	if H.pending(s): return 18
 	return editing if editing>=0 and not H.gold(s)&(1<<editing) else 18
@@ -240,7 +242,7 @@ func press(game,p: Vector2) -> bool:
 		if tray(k).has_point(p):
 			held = k
 			return true
-	if H.count(s)==18 and not H.pending(s):
+	if H.count(s)==18 and not H.pending(s) and not s.Stars.active(s):
 		for j in 18:
 			if p.distance_to(cap(game,j))<21 and not H.gold(s)&(1<<j):
 				editing = j
@@ -339,7 +341,7 @@ func overlay(h) -> Array:
 	else:
 		h.label(810,275,"Next flight queued" if orders==2 else (("Arcade flight" if H.running(s) else "Final route underway") if orders else "Honeycomb complete"),21,h.GOLD,true,406)
 		h.label(810,313,"Gold cells reduce flight load by 1.2% each",16,h.FAINT,false,406)
-		if n==18 and not orders and H.stars(s)<18:
+		if n==18 and not orders and not s.Stars.active(s) and H.stars(s)<18:
 			title = "Tap a copper cell to retry its route"
 			for j in 18:
 				if not H.gold(s)&(1<<j): h.ring(cap(game,j),18,h.GOLD)

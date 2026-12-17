@@ -67,10 +67,10 @@ static func current(s) -> Dictionary:
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
 	var h: Dictionary = s.fleet.hive
-	return h.travel+((s.shafts[4]-h.anchor)*ratio(h.gear) if pending(s) else 0.)
+	return h.travel+((s.shafts[4]-h.anchor)*ratio(h.gear) if pending(s) or s.Stars.active(s) else 0.)
 
 static func limit(s) -> float:
-	if not pending(s): return INF
+	if not pending(s) and not s.Stars.active(s): return INF
 	var h: Dictionary = s.fleet.hive
 	return h.anchor+(h.stop-h.travel)/ratio(h.gear)
 
@@ -90,6 +90,7 @@ static func fraction(s) -> float:
 	return clampf(inverse_lerp(h.start,h.stop,travel(s)),0.,1.)
 
 static func torque(s) -> float:
+	if s.Stars.active(s): return s.Stars.effort(s,s.fleet.atlas.mask)
 	if not pending(s): return 0.
 	var h: Dictionary = s.fleet.hive
 	return (3.2+current(s).cell*.42+1.8*h.leg)*(1.-.012*stars(s))*(1.-.04*bearings(s))*(.68 if current(s).get("boost",false) else 1.)
@@ -118,7 +119,7 @@ static func shift(s,k: int) -> bool:
 	return true
 
 static func submit(s,cell: int,path: Array) -> bool:
-	if not open(s) or cell not in range(18) or pending(s)>=2: return false
+	if s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
 	if count(s)<18:
 		if cell!=count(s)+pending(s): return false
 	elif pending(s) or gold(s)&(1<<cell): return false
@@ -141,6 +142,9 @@ static func finish(s):
 	var h: Dictionary = s.fleet.hive
 	h.travel = h.stop
 	h.anchor = s.shafts[4]
+	if s.Stars.active(s):
+		s.Stars.finish(s)
+		return
 	var job := current(s)
 	h.leg += 1
 	if h.leg>job.path.size():
@@ -230,7 +234,7 @@ static func dispatch(s):
 	tune(s)
 
 static func tune(s):
-	if running(s) and shifting(s) and s.couplings[4]:
+	if (running(s) or s.Stars.active(s)) and shifting(s) and s.couplings[4]:
 		var best := gear(s)
 		for k in 3:
 			if forecast(s,k).z>forecast(s,best).z: best = k

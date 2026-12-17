@@ -3585,7 +3585,16 @@ func controls_menu():
 		var garden: bool = game.north.garden.inside
 		var hive: bool = game.north.hive.inside
 		var arcade: bool = game.north.arcade.inside
-		if arcade:
+		var atlas: bool = game.north.atlas.inside
+		if atlas:
+			control_section(670,175,"Star Atlas",[
+				["Tap a moon","Engage or release it"],
+				["Coloured ring","Moon’s destination"],
+				["Pull the sun","Choose 1, 2, 4 or 8 turns"],
+				["Hold","Preview the landing"],
+				["Release","Drive selected moons"],
+				["V","Inspect the gear stack"]])
+		elif arcade:
 			control_section(670,175,"Lantern Arcade",[
 				["Cell numbers","Poppies, lilies, irises"],
 				["Tap a cell","Add or remove its route"],
@@ -3735,7 +3744,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if arcade:
+		if atlas:
+			control_section(670,423,"Brakes and power",[
+				["Tap at Catch!","Brake once for free"],
+				["Brake key","Stop at the target"],
+				["Spare key","Reduce load by 22%"],
+				["Auto","Shift at each stop"],
+				["24 → 40","Increase torque"],
+				["40 → 24","Run light gears faster"]])
+		elif arcade:
 			control_section(670,423,"Lamp assignments",[
 				["Auto shift","Pick gears at landings"],
 				["Queue +","Reserve a lamp to plan"],
@@ -3835,6 +3852,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if atlas:
+			label(147,673,"One orbit takes 6 turns for Ember, 8 for Tide and 16 for Iris. Align all three to chart the sky.",17,WHITE,false,986)
+			label(147,698,"Keys unlock after charts 3, 12 and 24. Tap a brake again between strokes to reclaim its key.",16,MINT,false,986)
 			return
 		if arcade:
 			label(147,673,"Combine different cells to match the three flower counts. Tap a selected cell to undo.",17,WHITE,false,986)

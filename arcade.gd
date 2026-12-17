@@ -9,6 +9,7 @@ const GLAZE := ["ed6452","35d9ce","ad82f2","f7b647"]
 const LINK := Rect2(815,338,397,52)
 var root: Node3D
 var wheels := []
+var drive_phase := 0.
 var lamps := []
 var casings := []
 var restoring := ShaderMaterial.new()
@@ -102,7 +103,7 @@ func sync(map,s):
 	if not root: build(map)
 	root.position = map.hive.root.position
 	root.show()
-	var a: float = map.city.mesh_phase(PI,map.hive.line.back().rotation.y,32,32)
+	var a: float = map.city.mesh_phase(PI,map.hive.drive_phase,32,32)
 	wheels[0].rotation.y = fmod(a,TAU)
 	var phase: float = map.city.mesh_phase(PI,a,32,32)
 	var n := H.lit(s)
@@ -116,6 +117,7 @@ func sync(map,s):
 		var angle := phase
 		for j in offset: angle = map.city.mesh_phase(PI/2,angle,32,32)
 		wheels[i+1].rotation.y = fmod(angle,TAU)
+		if i==8: drive_phase = angle
 		var rise := 1. if i<n else (fraction if i==n else 0.)
 		var fixture: Dictionary = casings[i]
 		if fixture.get("rise",-1.)==rise: continue
@@ -154,6 +156,9 @@ func press(game,p: Vector2) -> bool:
 		if control(i).has_point(p):
 			held = 20+i
 			return true
+	if game.state.Stars.open(game.state) and game.north.atlas.LINK.has_point(p):
+		held = 51
+		return true
 	var charged := H.source(game.state)
 	if charged>=0 and lamp(game,charged).distance_to(p)<46:
 		held = 30+charged
@@ -165,6 +170,9 @@ func release(game,p: Vector2):
 	var start := held
 	held = -1
 	var s = game.state
+	if start==51:
+		if game.north.atlas.LINK.has_point(p): game.north.view_atlas(game,false)
+		return
 	if start==50:
 		game.north.view_arcade(game,false)
 		return
@@ -256,8 +264,12 @@ func overlay(h) -> Array:
 		title = "Match the recipe with honeycomb cells"
 		help = "Tap a cell to add or remove it   •   The last match starts the flights"
 	else:
-		h.label(797,258,"Queue full" if busy else "The arcade is complete",22,h.GOLD,true,433)
-		h.label(797,301,"Add queue slots to plan ahead" if n<12 else "V to inspect the lanterns",17,h.FAINT,false,433)
+		if lit==12:
+			h.panel(810,240,410,80,h.INK,h.GOLD,12)
+			h.label(810,287,"Star Atlas   →",22,h.GOLD,true,410)
+		else:
+			h.label(797,258,"Queue full" if busy else "The arcade is complete",22,h.GOLD,true,433)
+			h.label(797,301,"Add queue slots to plan ahead" if n<12 else "V to inspect the lanterns",17,h.FAINT,false,433)
 	h.label(808,382,"Power from lit lamps",20,h.WHITE,true)
 	h.label(800,421,"%d on bearings   •   −%d%% flight load"%[free,4*free] if free else "Light a lamp to reduce load" if not lit else "All lamps assigned",17,h.MINT,false,428)
 	h.label(800,450,"Auto shift and each queue slot use one lamp",16,h.FAINT,false,428)
