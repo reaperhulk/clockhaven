@@ -67,15 +67,48 @@ static func focus(s,j: int,k: int) -> bool:
 	plan(s)
 	return true
 
+# Change abrasive pressure on the last pass. The setting follows the
+# glass, even if a player lifts it and moves it onto another bed.
+static func finish_mode(s,i: int) -> int:
+	return s.fleet.prism.get("finish",{}).get(i,0)
+
+static func can_finish(s,k: int) -> bool:
+	if not active(s) or k not in range(3): return false
+	var bed: Array = s.fleet.prism.beds[k]
+	return bed and not finish_mode(s,bed[0]) and progress(s,bed[0])>=.45
+
+static func preview(s,k: int,i: int,mode: int) -> Vector3:
+	var load_after := load_at(s)+(.22 if mode>0 else -.38)*load_of(s,k,i)
+	var output: Vector3 = s.Delta.output(s,load_after)
+	var turns_left := turns(s,k,i)*(1.-progress(s,i))*(.62 if mode>0 else 1.)
+	var seconds := 60.*turns_left/(output.z*ratio(s,k)) if output.z>0. else INF
+	return Vector3(output.x,output.y,seconds)
+
+static func polish(s,k: int,i: int,mode: int) -> bool:
+	if mode not in [-1,1] or not can_finish(s,k): return false
+	var f: Dictionary = s.fleet.prism
+	if f.beds[k][0]!=i: return false
+	# Do not allow a permanent high-pressure setting that no gear
+	# can start. Soft pressure is always safe, even during a stall.
+	if mode==1 and is_inf(preview(s,k,i,mode).z): return false
+	settle(s)
+	if not f.has("finish"): f.finish = {}
+	f.finish[i] = mode
+	plan(s)
+	return true
+
 static func turns(s,k: int,i: int) -> float:
 	var j := treatment(s,i)
 	var rate := .38 if j>=0 and j%3==kind(s,i) else 1.
+	if finish_mode(s,i)>0: rate *= .62
 	return rate*(5.+count(s)*.45+kind(s,i))*(1. if kind(s,i)==k else 1.55)*(1.-.09*s.fleet.prism.pins[0])
 
 static func load_of(s,k: int,i: int) -> float:
 	var f: Dictionary = s.fleet.prism
 	var j := treatment(s,i)
 	var scale := .3 if j>=0 and j%3!=kind(s,i) else 1.
+	var mode := finish_mode(s,i)
+	if mode: scale *= 1.22 if mode>0 else .62
 	return scale*(7.+kind(s,i)*4.)*ratio(s,k)*(.53 if f.water==k else 1.)*(1.-.11*f.pins[1])
 
 static func load_at(s) -> float:
@@ -163,5 +196,6 @@ static func finish(s):
 		f.lit += 1
 		f.cut.clear()
 		f.erase("light")
+		f.erase("finish")
 		f.water = -1
 	plan(s)

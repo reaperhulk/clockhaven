@@ -25,6 +25,12 @@ var glaze := []
 var beams := []
 var ray_material := []
 var held := -1
+const SWEEP := TAU/3.
+var piece := -1
+var origin_angle := 0.
+var sweep := 0.
+var off_rim := false
+var tapped := false
 var stage := -1
 var focus := 1
 var prior := -1
@@ -288,6 +294,16 @@ func hit(game,p: Vector2) -> int:
 		if p.distance_to(point(game,k))<55: return k
 	return -1
 
+func trace(game,p: Vector2):
+	if held not in range(80,83) or off_rim: return
+	var v := p-point(game,held-80)
+	var step := angle_difference(origin_angle+sweep,v.angle())
+	if v.length()<18. or v.length()>85. or absf(step)>PI*.45:
+		off_rim = true
+		return
+	sweep += step
+	if absf(sweep)>.15: tapped = false
+
 func press(game,p: Vector2) -> bool:
 	held = -1
 	if not inside:
@@ -311,7 +327,16 @@ func press(game,p: Vector2) -> bool:
 			held = 60+j
 			return true
 	var k := hit(game,p)
-	if k>=0: held = 10+k
+	if k>=0:
+		held = 10+k
+		var v := p-point(game,k)
+		if v.length()>=28. and P.can_finish(game.state,k):
+			held = 80+k
+			piece = game.state.fleet.prism.beds[k][0]
+			origin_angle = v.angle()
+			sweep = 0.
+			off_rim = false
+			tapped = true
 	return true
 
 func warn_player(message: String):
@@ -319,6 +344,7 @@ func warn_player(message: String):
 	until = Time.get_ticks_msec()+2200
 
 func release(game,p: Vector2):
+	trace(game,p)
 	var a := held
 	held = -1
 	var s = game.state
@@ -331,7 +357,21 @@ func release(game,p: Vector2):
 	if not inside or stage!=P.count(s): return
 	var k := hit(game,p)
 	var f: Dictionary = s.fleet.prism
-	if a in range(60,72):
+	if a in range(80,83):
+		focus = a-80
+		if not f.beds[focus] or f.beds[focus][0]!=piece: return
+		if tapped and not off_rim: a = 10+focus
+		elif Rect2(794,202,435,236).has_point(p): a = 10+focus
+	if a in range(80,83):
+		if off_rim or absf(sweep)<SWEEP:
+			warn_player("Follow the rim for a third of a turn")
+			return
+		elif not P.polish(s,focus,piece,1 if sweep>0. else -1):
+			warn_player("Too heavy   •   Sweep counterclockwise to ease the load")
+			return
+		else:
+			warn_player("Deep cut   •   38% fewer turns, 22% more load" if sweep>0. else "Light cut   •   38% less load")
+	elif a in range(60,72):
 		if not P.available(s,a-60):
 			warn_player("This beacon recharges on the next lens")
 			return
@@ -376,6 +416,38 @@ func release(game,p: Vector2):
 	else: return
 	game.play_sound(game.LATCH if a>=10 else game.SEAT,-6.)
 	game.save()
+
+func finishing_guide(h,s) -> String:
+	var offered := false
+	if held in range(80,83):
+		var bed: Array = s.fleet.prism.beds[held-80]
+		if not bed or bed[0]!=piece: return "Facet complete   •   Release to continue"
+	for k in 3:
+		if not P.can_finish(s,k): continue
+		var p := point(h.game,k)
+		if held==80+k:
+			if off_rim: return "Release and start again on the rim"
+			for direction in [-1,1]:
+				var ink: Color = h.GOLD if direction>0 else h.MINT
+				var end: float = origin_angle+direction*SWEEP
+				h.draw_arc(p,40,origin_angle,end,40,h.INK,10,true)
+				h.draw_arc(p,40,origin_angle,end,40,ink,2,true)
+				h.draw_circle(p+Vector2.from_angle(end)*40.,6,ink)
+			var ink: Color = h.GOLD if sweep>0. else h.MINT
+			h.draw_arc(p,40,origin_angle,origin_angle+clampf(sweep,-SWEEP,SWEEP),40,ink,7,true)
+			var effect := "−38% turns   •   +22% load" if sweep>0. else "−38% load"
+			if absf(sweep)<.1: return "Clockwise for fewer turns   •   Counterclockwise for less load"
+			return ("Release   •   " if absf(sweep)>=SWEEP else "Keep sweeping   •   ")+effect
+		if held>=0: continue
+		offered = true
+		for direction in [-1,1]:
+			var ink: Color = h.GOLD if direction>0 else h.MINT
+			var end: float = PI/2+direction*SWEEP
+			h.draw_arc(p,38,PI/2,end,32,h.INK,7,true)
+			h.draw_arc(p,38,PI/2,end,32,ink,3,true)
+			h.game.north.arrow(h,p+Vector2.from_angle(end-direction*.34)*38.,p+Vector2.from_angle(end)*38.,ink,false)
+		h.draw_circle(p+Vector2.DOWN*38.,6,h.WHITE)
+	return "Sweep rim from white dot   •   Gold cuts faster   •   Teal eases load" if offered else ""
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -425,10 +497,13 @@ func overlay(h) -> Array:
 				label += "   ~%ds"%seconds
 		h.panel(x,y,194,65,h.PANEL,h.GOLD if held==i else h.EDGE,12)
 		h.label(x+14,y+25,"%d   %s"%[i+1,P.GLASS[kind]],18,GLASS[kind],true)
+		var mode := P.finish_mode(s,i)
+		if mode and done<1.: h.label(x+119,y+25,"Deep" if mode>0 else "Light",15,h.GOLD if mode>0 else h.MINT)
 		h.label(x+14,y+50,label,16,h.MINT if done==1. else h.WHITE)
 	if f.lit<2:
 		h.label(815,366,"Match the bed to save turns.",18,h.WHITE)
 		h.label(815,396,"Tap a busy bed for coolant.",18,h.MINT)
+		h.label(815,426,"At 45%, sweep the rim to finish faster.",17,h.GOLD)
 	if f.lit==2:
 		h.label(815,392,"Next beacon adds a slot to each bed.",17,h.MINT)
 	if f.lit>=P.TOTAL:
@@ -442,8 +517,15 @@ func overlay(h) -> Array:
 	if held<0 or held in range(60,72):
 		var prompt := guide(h,s)
 		if prompt: tip = prompt
+	var rim_tip := finishing_guide(h,s)
+	if rim_tip: tip = rim_tip
 	var info := "First pin at two beacons"
 	if f.lit>=2: info = "%d free pins   •   Tap to fit or transfer"%P.spare(s)
+	if held in range(80,83) and not off_rim and absf(sweep)>.1:
+		var queue: Array = f.beds[held-80]
+		if queue and queue[0]==piece:
+			var v := P.preview(s,held-80,piece,1 if sweep>0. else -1)
+			info = "Best gears   •   %.1f / %.1f N·m   •   ~%.0f s"%[v.x,v.y,v.z] if not is_inf(v.z) else "Overloaded   •   Try a light cut"
 	h.label(815,460,info,17,h.FAINT)
 	for k in 2:
 		var r := pin(k)

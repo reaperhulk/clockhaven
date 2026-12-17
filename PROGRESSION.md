@@ -52,9 +52,9 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Eighteen Gale Reach towers | 137:28 | 265:06 |
 | Windglass Hall | 151:14 | 286:57 |
 | Saltglass Delta | 178:56 | 324:17 |
-| Prism Fjord | 204:56 | 373:06 |
-| Heliograph | 213:58 | 384:58 |
-| Rimeworks | 225:35 | 405:20 |
+| Prism Fjord | 204:38 | 365:45 |
+| Heliograph | 213:40 | 377:36 |
+| Rimeworks | 225:17 | 397:59 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -275,7 +275,9 @@ After restoring the delta, follow the northern shafts with **L**. Three polishin
 - Tap a working bed to route coolant and reduce its polishing load by 47%. The other beds lose that benefit. Each bed gets a second slot after three lights and a third after eight. Waiting work starts when the previous piece clears, including offline.
 - Every second beacon up to ten grants a pin. Each removes 9 percentage points of turns or 11 percentage points of load. Up to three pins can serve each purpose. Transfer them mid-cut without changing the fraction already polished. Each beacon adds 0.55 to the northern trade bonus term.
 - Once a piece reaches 20%, drag a lit beacon to it. A matching colour removes 62% of the remaining turns. A different colour reduces the facet’s polishing load by 70%. Each beacon can fire once per lens. Each facet accepts one pulse and retains it when lifted.
-- The active simulation queues matching pieces, redirects coolant 36 times and uses 51 pulses in 26m00s. Across deposits, coolant changes, pin assignments, pulses and lens completions, the 95th percentile gap is 25 seconds and the longest is 59 seconds. The slower simulation cuts one piece at a time without coolant and takes 48m49s. Both inherit their delta shafts and brass from the same run.
+- At 45% polish, trace a third of a turn on the bed rim to set the final pressure. A clockwise sweep against the bed cuts 38% of the remaining turns at 22% higher facet load. A counterclockwise sweep with the bed reduces facet load by 38%. Each facet accepts one pass. The preview estimates time with the best gears at the current workload. The actual time changes when a bed empties or starts cutting.
+- The active simulation queues matching pieces, redirects coolant 36 times, fires 51 pulses and makes 25 finishing passes in 25m42s. The slower simulation uses one bed at a time and makes 57 deep cuts without coolant or beacon pulses in 41m28s. Across deposits, coolant changes, pin assignments, pulses, finishing passes and lens completions, the longest simulated gaps are 28.25 and 29.50 seconds respectively.
+- Append `--skip-finishing` to either industrial route to compare the same strategies without hand finishing. The active route then takes 26m00s with a longest gap of 59 seconds. The slower route takes 48m49s with 17 gaps above one minute. Both inherit their delta shafts and brass from the same campaign.
 - Set `PRISM_FILM` to an empty output directory in a rendered active run of `tests/industrial_route.gd` for a six-second camera pass. Each frame checks the sixteen gear contacts and bed rotation across two drive shifts. The campaign also checks stationary geometry against the moving rims, unpaid orders, transfers, disconnected shafts, saved work and offline handoffs.
 
 ## Heliograph
@@ -298,6 +300,12 @@ Press **N** after printing all 24 plates. The 112-tooth press wheel drives a lin
 - Every sixth landing through lift 54 earns a pin. Each upgrade adds a waiting slot, cuts future lift torque by 11% or cuts future winch travel by 11%. Three pins per branch. The initial queue fits one active lift and one waiting lift.
 - The active simulation compares estimated times within each floor, uses the carrier output 17 times and ring output 43 times, and braces 59 lifts in 11m37s. The exploratory simulation builds in pier order, one lift at a time with the ring locked, in 20m22s. Both carry their brass and gearing forward from the Heliograph.
 - The campaign checks gear contacts and phase, pier and cargo clearances, refunds, disconnected drives, save recovery and offline completion. Set `RIME_FILM` to an empty directory during the rendered active campaign to record 240 frames at 3× speed for 30 fps playback.
+
+## Finding long gaps between gestures
+
+The `inspection-campaign` CI artifact includes `industry/active.csv` and `industry/explore.csv`. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. Each row covers one section from Crown freight onwards. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.
+
+The report counts time between releasing a pointer and pressing it again. It includes section boundaries, camera flights, keyboard use and scripted probes. A long gesture stays active until release. The Prism-specific figures above track gameplay events, including completed lenses. Both measurements identify places to inspect in a playtest. Neither measures how long a human takes to decide.
 
 ## What earns, what limits and what persists
 

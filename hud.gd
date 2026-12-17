@@ -3616,9 +3616,9 @@ func controls_menu():
 				["Drag glass","Match the bed for speed"],
 				["Tap bed","Route coolant to ease load"],
 				["Tap card","Lift without losing work"],
-				["3 / 8 lights","Gain a slot on each bed"],
-				["Pins","Tap a bonus to specialize"],
-				["Beam at 20%","Drag beacon to glass"]])
+				["Beam at 20%","Drag beacon to glass"],
+				["Rim at 45%","Clockwise for fewer turns"],
+				["Reverse","Ease torque instead"]])
 		elif game.north.coast.inside:
 			control_section(670,175,"Saltglass Delta   [D]",[
 				["Drag hub","Link to a numbered site"],

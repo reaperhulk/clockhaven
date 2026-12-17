@@ -2144,6 +2144,7 @@ func input(game, event):
 		lathe.trace(game,pointer)
 		hive.trace(game,pointer)
 		ice.trace(game,pointer)
+		if fjord.inside: fjord.trace(game,pointer)
 		chart.move(game,pointer)
 		return
 	var zoom_delta := 0.0

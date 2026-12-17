@@ -57,6 +57,7 @@ func variations(s):
 	copy.brass = 1.e9
 	var cost := P.price(copy,0)
 	assert(P.place(copy,0,2) and copy.brass==1.e9-cost)
+	assert(not P.polish(copy,2,0,1) and not P.can_finish(copy,2))
 	assert(P.turns(copy,2,0)>P.turns(copy,0,0))
 	assert(not P.place(copy,1,2))
 	copy.advance(2.)
@@ -96,6 +97,56 @@ func continuity(s):
 
 var last := 0.
 var gaps := []
+var passes := [0,0]
+var sampled_pass := false
+
+func sweep(t,k: int,mode: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.fjord
+	var i: int = s.fleet.prism.beds[k][0]
+	var p: Vector2 = b.point(g,k)
+	var start := p+Vector2.DOWN*38.
+	if not sampled_pass:
+		# A straight chord through the hub must never count as a sweep.
+		t.pull(start,p-Vector2.DOWN*38.)
+		assert(P.can_finish(s,k))
+		b.until = 0
+		await t.capture("grind")
+	t.click(start,true,false)
+	assert(b.held==80+k)
+	var cursor := start
+	for j in 12:
+		cursor = p+Vector2.DOWN.rotated((j+1)*mode*.19)*38.
+		t.move_to(cursor)
+		if j==6 and not sampled_pass: await t.capture("sweep")
+	var u := P.progress(s,i)
+	var forecast := P.preview(s,k,i,mode)
+	var load_before := P.load_of(s,k,i)
+	var turns := P.turns(s,k,i)
+	t.click(cursor,false,false)
+	assert(P.finish_mode(s,i)==mode and not P.polish(s,k,i,-mode))
+	assert(is_equal_approx(u,P.progress(s,i)))
+	var v: Vector3 = s.Delta.output(s,P.load_at(s))
+	assert(absf(v.x-forecast.x)<.0001 and absf(v.y-forecast.y)<.0001)
+	assert(absf(60.*P.turns(s,k,i)*(1.-u)/(v.z*P.ratio(s,k))-forecast.z)<.001)
+	assert(is_equal_approx(P.load_of(s,k,i),load_before*(1.22 if mode>0 else .62)))
+	assert(is_equal_approx(P.turns(s,k,i),turns*(.62 if mode>0 else 1.)))
+	if not sampled_pass:
+		var a = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			a = s.get_script().new()
+			a.restore(0.)
+			assert(P.finish_mode(a,i)==mode and absf(P.progress(a,i)-u)<.000001)
+		assert(P.lift(a,i) and P.place(a,i,k) and P.finish_mode(a,i)==mode)
+		assert(is_equal_approx(u,P.progress(a,i)))
+		a.couplings[4] = 0
+		a.advance_offline(90.)
+		assert(is_equal_approx(u,P.progress(a,i)))
+		sampled_pass = true
+	passes[int(mode>0)] += 1
+	record(t)
 
 func record(t):
 	gaps.append(t.elapsed-last)
@@ -107,6 +158,7 @@ func play(t):
 	var b = t.map.fjord
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
+	var hands_off := "--skip-finishing" in OS.get_cmdline_user_args()
 	assert(P.open(s))
 	if fast: t.key(KEY_L)
 	else:
@@ -213,6 +265,18 @@ func play(t):
 					pulses += 1
 					record(t)
 					break
+			if not assigned and not hands_off:
+				for k in 3:
+					if not P.can_finish(s,k): continue
+					var i: int = f.beds[k][0]
+					var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z*P.ratio(s,k)
+					var left := 60.*P.turns(s,k,i)*(1.-P.progress(s,i))/maxf(.01,rpm)
+					if left<10.: continue
+					var mode := 1
+					if fast and P.load_of(s,k,i)>P.load_at(s)*.35 and f.beds.filter(func(bed): return not bed.is_empty()).size()>1: mode = -1
+					t.wait_for_drive(.8)
+					if P.can_finish(s,k) and f.beds[k][0]==i: await sweep(t,k,mode)
+					break
 			t.wait_for_drive(.45 if assigned else 2.)
 			if tick==6 and n in [0,2,5,10]:
 				if n==10 and OS.get_environment("PRISM_FILM"): await film(t,OS.get_environment("PRISM_FILM"))
@@ -231,11 +295,19 @@ func play(t):
 		print("Prism ",n+1," | ",snappedf(t.elapsed-start,.1)," | ",f.pins)
 	assert(sampled and not P.active(s) and fitted==57)
 	gaps.sort()
+	print("Finishing passes ",passes)
 	print("Prism timing | pulses ",pulses," | p95 gap ",gaps[int(gaps.size()*.95)]," | max gap ",gaps.back()," | over60 ",gaps.filter(func(x):return x>60).size())
 	assert(not P.place(s,0,0))
 	if t.crown>0:
-		assert(absf(t.elapsed-start-(1559.90 if fast else 2928.95))<12.)
-		if fast: assert(pulses>=45 and gaps.back()<65.)
+		var expected := 1541.90 if fast else 2487.55
+		if hands_off:
+			expected = 1559.90 if fast else 2928.95
+			assert(passes==[0,0])
+		else:
+			assert(passes[1]>5 and sampled_pass and gaps.back()<35.)
+			if fast: assert(passes[0]>0)
+		if fast: assert(pulses>=45)
+		assert(absf(t.elapsed-start-expected)<12.)
 	await t.capture("prism12")
 	t.key(KEY_ESCAPE)
 	t.settle()

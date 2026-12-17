@@ -5,6 +5,35 @@ var industry_time := 0.
 var crown := 0.
 var index_time := 0.
 
+# Measure gaps between pointer gestures on the campaign clock. A held
+# drag is activity. Instant test probes contribute no extra elapsed time.
+var released := 0.
+var gaps := []
+var cadence: FileAccess
+
+func click(point: Vector2, down: bool, shift := true):
+	if down:
+		gaps.append([elapsed-released,crown+released])
+	else:
+		released = elapsed
+	super.click(point,down,shift)
+
+func report(section: String):
+	gaps.append([elapsed-released,crown+released])
+	released = elapsed
+	gaps.sort_custom(func(a,b): return a[0]<b[0])
+	var worst: Array = gaps.back()
+	var long_count := gaps.filter(func(x): return x[0]>60.).size()
+	var p95: float = gaps[ceili(.95*gaps.size())-1][0]
+	print("Pointer gaps | %s | p95 %.2f | max %.2f at %.2f | over60 %d"%[section,p95,worst[0],worst[1],long_count])
+	if cadence:
+		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count)])
+	gaps.clear()
+
+func chapter(suite: Script):
+	await suite.new().play(self)
+	report(suite.resource_path.get_file().get_basename())
+
 func prepare(s):
 	var opening := Campaign.campaign(Campaign.DIRECT,5,false,s)
 	assert(opening in range(840,1021))
@@ -79,7 +108,13 @@ func fit(i: int):
 	wait_for_drive(.8)
 
 func run():
+	var path := OS.get_environment("NORTH_CADENCE")
+	if path:
+		cadence = FileAccess.open(path,FileAccess.WRITE)
+		assert(cadence!=null)
+		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s"])
 	await route()
+	report("freight")
 	var s = game.state
 	map.frame(game,false)
 	settle()
@@ -150,12 +185,16 @@ func run():
 	await capture("crown")
 	assert(absf(crown+elapsed-(1839. if decision==1. else 2348.))<30.)
 	print("Industrial route | %.2f seconds"%[crown+elapsed])
+	report("quadrants")
 	var prior := elapsed
-	await preload("res://tests/indexing.gd").new().play(self)
+	await chapter(preload("res://tests/indexing.gd"))
 	index_time = elapsed-prior
 	await run_cams()
+	report("cams")
 	await run_relays()
+	report("relays")
 	await preload("res://tests/rounds.gd").new().play(self)
+	if cadence: cadence.close()
 	print("PASS: industrial route and automatic cams")
 	quit()
 
