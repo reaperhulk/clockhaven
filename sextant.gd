@@ -134,7 +134,8 @@ func build(map,i: int):
 	c.drum(fixed,p-U*3.29,2.06,.219,GOLD,-1,32)
 	map.Batch.bake_upright(fixed,c.metal)
 	units.append({"input":input,"top":top,"idler":idler,"drive":drive,"outer":outer,
-		"sun":sun,"ring":ring,"carrier":carrier,"planets":planets,"stars":stars})
+		"sun":sun,"ring":ring,"carrier":carrier,"planets":planets,"stars":stars,
+		"last_sun":INF,"last_ring":INF,"lit":-1,"forming":false})
 
 func mesh(map,a,b,phase: float,src: int,dst: int) -> float:
 	var axis: Vector3 = b.position-a.position
@@ -164,6 +165,10 @@ func sync(map,s):
 	while units.size()<map.loom.inlets.size()/2:
 		if batches: ungroup()
 		build(map,units.size())
+	var done := A.count(s)
+	var current := done/12
+	var setting: bool = A.active(s) and s.fleet.dials.mode==2
+	var open := A.open(s)
 	for i in units.size():
 		var b: Dictionary = units[i]
 		var n := i*6+5
@@ -175,18 +180,27 @@ func sync(map,s):
 			else:
 				phi = mesh(map,b.top[j],b.idler,phi,32,24)
 				mesh(map,b.idler,b.drive,phi,24,24)
-		var phase := A.angles(s,i) if A.open(s) else [0.,0.,0.]
-		b.sun.rotation.y = fmod(phase[0],TAU)
-		b.ring.rotation.y = fmod(phase[1],TAU)
-		b.carrier.rotation.y = fmod(phase[2],TAU)
-		for j in 3:
-			b.planets[j].rotation.y = fmod(map.city.mesh_phase(j*TAU/3,phase[0]-phase[2],24,18),TAU)
-		for j in 12:
-			var index := i*12+j
-			var star = b.stars[A.socket(index)]
-			var forming: bool = A.active(s) and index==A.count(s) and s.fleet.dials.mode==2
-			star.visible = index<A.count(s) or forming
-			star.scale.y = maxf(.001,A.fraction(s)) if forming else 1.
+		# A free input shaft keeps spinning even with its clutch open.
+		# Only the output assembly can reuse its last physical position.
+		var phase := A.angles(s,i) if open else [0.,0.,0.]
+		if b.last_sun!=phase[0] or b.last_ring!=phase[1]:
+			b.last_sun = phase[0]
+			b.last_ring = phase[1]
+			b.sun.rotation.y = fmod(phase[0],TAU)
+			b.ring.rotation.y = fmod(phase[1],TAU)
+			b.carrier.rotation.y = fmod(phase[2],TAU)
+			for j in 3:
+				b.planets[j].rotation.y = fmod(map.city.mesh_phase(j*TAU/3,phase[0]-phase[2],24,18),TAU)
+		var lit := clampi(done-i*12,0,12)
+		var forming := setting and i==current
+		if b.lit!=lit or b.forming!=forming:
+			b.lit = lit
+			b.forming = forming
+			for j in 12:
+				var star = b.stars[A.socket(i*12+j)]
+				star.visible = j<lit or (forming and j==lit)
+				star.scale.y = 1.
+		if forming: b.stars[A.socket(done)].scale.y = maxf(.001,A.fraction(s))
 
 	if (inside and wide) or (map.loom.inside and map.loom.wide):
 		if not batches: batches = map.Instances.districts(map,[root,map.loom.root] if inside else [root])
@@ -203,7 +217,8 @@ func target(g) -> Vector2:
 
 func hit(g,p: Vector2) -> int:
 	for j in 2:
-		if port(g,j).distance_to(p)<35: return j
+		var center := port(g,j)
+		if center.distance_to(p)<35 or Rect2(center-Vector2(100,16),Vector2(64,32)).has_point(p): return j
 	return -1
 
 func press(g,p: Vector2) -> bool:
@@ -251,14 +266,33 @@ func release(g,p: Vector2):
 	g.play_sound(g.LATCH,-6.)
 	g.save()
 
+# Sample the pointer's remaining shaft travel in the dial plane.
+# Project two basis vectors once, retaining the ellipse at oblique angles.
+func route(g,mode: int) -> PackedVector2Array:
+	var s = g.state
+	var i := A.bay(s)
+	var base: Vector3 = units[i].carrier.global_position+U*.6
+	var origin: Vector2 = g.screen_point(base)
+	var right: Vector2 = g.screen_point(base+X*3.47)-origin
+	var down: Vector2 = g.screen_point(base+Z*3.47)-origin
+	var start: float = A.angles(s,i)[2]
+	var arc := A.remaining(s,mode)
+	var steps := maxi(3,ceili(absf(arc)*14.))
+	var path := PackedVector2Array()
+	for k in steps+1:
+		var theta := start+arc*k/steps
+		path.append(origin+right*sin(theta)+down*cos(theta))
+	return path
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
 	var d: Dictionary = s.fleet.dials
 	var n := A.count(s)
-	var title := "Astrolabes   •   Dial %d / 6   •   %d stars"%[A.bay(s)+1,n]
+	var title := "Astrolabes   •   Dial %d / 6   •   %d / 72 stars"%[A.bay(s)+1,n]
 	if wide: return [title,"V or tap to return to the dial"]
 	var tip := "Drag either drive to the gold socket to aim the pointer"
+	var preview := -1
 	var setting: bool = d.trim or (n>=24 and A.active(s) and not d.armed)
 	if A.active(s):
 		tip = "Aiming   •   The pointer stops just ahead of the star"
@@ -271,13 +305,19 @@ func overlay(h) -> Array:
 		if s.brass<A.PRICE: tip = "Need 24M brass for a star"
 		elif s.Honey.pending(s): tip = "Wait for the bee to finish"
 	if n<A.SIZE:
+		if not A.active(s) and not d.trim:
+			preview = held if held in [0,1] else hit(g,h.mouse)
+		var mode: int = d.mode if A.active(s) else (2 if d.trim else preview)
+		if mode>=0:
+			var path := route(g,mode)
+			if path[0].distance_to(path[-1])>15.: h.arc_guide(path)
 		var end := target(g)
 		h.draw_circle(end,23,Color(1.,.72,.16,.23))
 		h.ring(end,17,h.GOLD)
 		h.draw_circle(end,6,h.GOLD)
 		for j in 2:
 			var point := port(g,j)
-			var color: Color = h.MINT if setting or d.mode==j else h.WHITE
+			var color: Color = h.MINT if setting or d.mode==j or preview==j else h.WHITE
 			h.ring(point,23,color)
 			h.panel(point.x-100,point.y-16,64,32,h.INK,color,11)
 			h.label(point.x-102,point.y+6,"Sun" if not j else "Ring",17,color,true,68)
@@ -289,8 +329,9 @@ func overlay(h) -> Array:
 	for j in 3:
 		var y := 211+86*j
 		var on: bool = d.mode==j or (d.armed and j==2)
-		var ink: Color = h.MINT if on else h.WHITE
-		h.panel(812,y,395,76,h.PANEL,ink if on else h.EDGE,11)
+		var selected := preview==j
+		var ink: Color = h.MINT if on or selected else h.WHITE
+		h.panel(812,y,395,76,h.PANEL,ink if on or selected else h.EDGE,11)
 		h.label(828,y+29,["Sun   •   24 teeth","Ring   •   60 teeth","Both   •   Fine motion"][j],18,ink,true)
 		var r := A.gain(s,j)
 		h.label(828,y+57,"%+.3f turns per drive turn"%r,16,h.FAINT)
@@ -303,13 +344,18 @@ func overlay(h) -> Array:
 		h.label(1092,y+43,detail,18,h.GOLD,false,104)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	h.label(812,509,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
-	var text := "Times assume automatic gearing"
+	var text := "Hover over a drive to preview its path"
+	if preview>=0:
+		var direction := "Clockwise" if preview==0 else "Counterclockwise"
+		text = "%s   •   %.1f° to the stop"%[direction,rad_to_deg(A.distance(s,preview))]
 	if A.active(s):
 		text = "Pointer   %+.2f rpm"%[v.z*A.gain(s,d.mode)]
 		if v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
 	h.label(812,539,text,17,h.FAINT)
+	if n<24 and not A.active(s):
+		h.label(812,572,"Times assume automatic gearing",16,h.FAINT)
 	if n>=24 and n<A.SIZE:
 		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons
 		if A.automatic(s): lesson = "Fine motion runs automatically"

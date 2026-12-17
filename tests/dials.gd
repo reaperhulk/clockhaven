@@ -20,6 +20,25 @@ func inspect(t,i: int):
 		assert(absf(angle_difference(18.*(theta-spin)-60.*(theta-b.ring.rotation.y),PI))<.00025)
 		assert(absf(angle_difference([b.sun,b.ring,b.carrier][j].rotation.y,phase[j]))<.00001)
 
+func check_path(t,mode: int):
+	var g = t.game
+	var s = g.state
+	var b = t.map.dial
+	var n := A.count(s)
+	var base: Vector3 = b.units[n/12].carrier.global_position+Vector3.UP*.6
+	var path: PackedVector2Array = b.route(g,mode)
+	var start: float = A.angles(s,n/12)[2]
+	var stop := A.socket(n)*TAU/12.+(0. if mode==2 else A.TRIM)
+	var tip := Vector3.BACK*3.47
+	assert(path[0].distance_to(g.screen_point(base+tip.rotated(Vector3.UP,start)))<.01)
+	assert(path[-1].distance_to(g.screen_point(base+tip.rotated(Vector3.UP,stop)))<.01)
+	var arc := A.remaining(s,mode)
+	if absf(arc)>.001:
+		var origin: Vector2 = g.screen_point(base)
+		# Screen coordinates increase downward. Positive cross is clockwise.
+		var clockwise := (path[0]-origin).cross(path[1]-origin)>0.
+		assert(clockwise==(mode!=1))
+
 func motion(t,dt: float):
 	var s = t.game.state
 	var mode: int = s.fleet.dials.mode
@@ -84,6 +103,7 @@ func play(t):
 	var armed := 0
 	var auto := 0
 	var closest := INF
+	var error := []
 	await t.capture("dial")
 	for n in 72:
 		assert(n==d.done and not d.trim and not A.active(s))
@@ -91,15 +111,26 @@ func play(t):
 		assert(Rect2(54,98,709,558).has_point(b.target(g)),str([n,b.target(g)]))
 		for j in 2:
 			assert(b.hit(g,b.port(g,j))==j)
+			check_path(t,j)
+			assert(b.hit(g,b.port(g,j)-Vector2(68,0))==j)
 			closest = minf(closest,b.port(g,j).distance_to(b.target(g)))
 		motion(t,t.decision)
 		var k := int(A.estimate(s,1)<A.estimate(s,0)) if fast else n%2
 		picks[k] += 1
 		var before: float = s.brass
-		t.pull(b.port(g,k),b.target(g))
+		var guess := A.estimate(s,k)
+		var began: float = t.elapsed
+		if n in [0,1]:
+			t.click(b.port(g,k)-Vector2(68,0),true,false)
+			t.move_to(b.port(g,k))
+			assert(b.held==k and not A.active(s) and s.brass==before)
+			await t.capture("aim%d"%k)
+			t.click(b.target(g),false)
+		else: t.pull(b.port(g,k),b.target(g))
 		assert(d.mode==k and absf(s.brass-before+A.PRICE)<.1,str([d.mode,k,n,b.port(g,k),b.target(g)]))
 		assert(not A.engage(s,1-k))
 		motion(t,.1)
+		if d.mode==k: check_path(t,k)
 		if A.automatic(s):
 			assert(d.armed and not A.arm(s))
 			auto += 1
@@ -116,12 +147,14 @@ func play(t):
 		for tick in 120:
 			if d.mode!=k: break
 			motion(t,.5)
+		error.append(absf(t.elapsed-began-guess))
 		assert(d.trim and not d.armed,str([n,d.mode,s.Honey.forecast(s,s.Honey.gear(s))]))
 		if not A.active(s):
 			if n==4: await t.capture("trim")
 			motion(t,t.decision)
 			t.pull(b.port(g,1),b.port(g,0))
 		assert(d.mode==2)
+		check_path(t,2)
 		if n==2: offline(s)
 		for tick in 120:
 			if not A.active(s): break
@@ -132,6 +165,10 @@ func play(t):
 	assert(not A.engage(s,0) and not A.active(s))
 	assert(not fast or (armed==24 and auto==24))
 	assert(closest>40.)
+	error.sort()
+	# The simulation samples the stop twice a second.
+	assert(error.back()<.65,str(error.back()))
+	print("Astrolabe ETA error | median %.2f s | p95 %.2f s | max %.2f s"%[error[36],error[68],error.back()])
 	await t.capture("stars")
 	t.key(KEY_V)
 	t.settle()

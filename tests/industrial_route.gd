@@ -37,6 +37,8 @@ func report(section: String):
 	gaps.clear()
 
 func chapter(suite: Script):
+	# The lagoon shader animates independently of simulation steps.
+	if suite==preload("res://tests/organ.gd"): single_frame = false
 	await suite.new().play(self)
 	report(suite.resource_path.get_file().get_basename())
 
@@ -57,6 +59,10 @@ func prepare(s):
 				if s.north_site<0: break
 			assert(s.north[i]==stage+1)
 	crown = opening+industry_time
+	if cadence:
+		# The opening uses simulation commands, so leave gesture data blank.
+		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening])
+		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown])
 	print("Sun %.1f | Crown %.1f | brass %.0f"%[opening,crown,s.brass])
 
 func move_to(p: Vector2):
@@ -119,6 +125,9 @@ func run():
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
 		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s"])
+	# The stationary captures through Gale Reach are pixel-identical
+	# on consecutive draws. NORTH_FRAME_AUDIT rechecks each comparison.
+	single_frame = true
 	await route()
 	report("freight")
 	var s = game.state

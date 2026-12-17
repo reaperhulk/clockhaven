@@ -61,6 +61,10 @@ static func distance(s,mode: int) -> float:
 	var arc := fposmod(offset*signf(gain(s,mode)),TAU)
 	return TAU if arc<.000001 else arc
 
+static func remaining(s,mode: int) -> float:
+	if active(s): return (s.fleet.hive.stop-s.Honey.travel(s))*gain(s,mode)
+	return distance(s,mode)*signf(gain(s,mode))
+
 static func demand(s,mode: int) -> float:
 	return absf(gain(s,mode))*((242.+16.*bay(s)) if mode==2 else (29.+3.*bay(s)))
 

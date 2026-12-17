@@ -8,6 +8,8 @@ var contacts := 0
 var worst := 0.0
 var seconds := 0
 var output := OS.get_environment("NORTH_SHOTS")
+var single_frame := false
+var audit_frames := OS.get_environment("NORTH_FRAME_AUDIT")=="1"
 
 func settle():
 	if game.flight and game.flight.is_running():
@@ -19,8 +21,11 @@ func capture(title: String):
 	if not output: return
 	game.hud.queue_redraw()
 	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	var first: Image
+	if audit_frames and single_frame: first = root.get_texture().get_image()
+	if not single_frame or first: await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
+	if first: assert(first.get_data()==image.get_data(),"Unsettled frame: "+title)
 	assert(image.save_png(output.path_join(title+".png"))==OK)
 
 # The slides translate without rotating, so a single cross-section

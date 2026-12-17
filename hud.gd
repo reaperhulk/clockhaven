@@ -3597,8 +3597,9 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"]])
 		elif game.north.dial.inside:
 			control_section(670,175,"Astrolabes   [Q]",[
-				["Sun → gold","Turn one way"],
-				["Ring → gold","Turn the other way"],
+				["Hover","Preview the path"],
+				["Sun → gold","Turn clockwise"],
+				["Ring → gold","Turn counterclockwise"],
 				["Sun → ring","Set a star after aiming"],
 				["After 24 stars","Link while aiming"],
 				["V","View six dials"],

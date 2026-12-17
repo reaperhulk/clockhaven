@@ -146,7 +146,6 @@ func build_bay(map,i: int):
 	map.Batch.bake_upright(fixed,c.metal)
 
 func wind(s,n: int,j: int,unit: Dictionary):
-	if unit.seated: return
 	var w: Dictionary = s.fleet.weaving
 	var order: Array = w.threads[n*2+j]
 	var finished: bool = n<w.done
@@ -191,6 +190,7 @@ func sync(map,s):
 	if not root: root = map.city.group(map,Vector3.ZERO)
 	root.position = map.opal.root.position
 	while inlets.size()<=2*bay(s): build_bay(map,inlets.size()/2)
+	var done := W.count(s)
 	for row in inlets.size():
 		var tree = map.opal.wheels[row*6+5]
 		var phi: float = map.city.mesh_phase(PI/2,tree.phase,O.TEETH[map.opal.layout[row*6+5]],32)
@@ -204,7 +204,7 @@ func sync(map,s):
 			unit.gear.rotation.y = fmod(phi,TAU)
 			unit.phase = phi
 			source = teeth
-			if n<=W.count(s): wind(s,n,j,unit)
+			if n<=done and not unit.seated: wind(s,n,j,unit)
 			elif unit.tint==-2:
 				unit.cloth.hide()
 				unit.spool.mesh = drum(-1)

@@ -5,7 +5,8 @@ from pathlib import Path
 
 
 TITLES = {
-    "indexing": "Crown mill", "rose": "Rose lathe", "garden": "Conservatory",
+    "sun": "Eternal Sun", "crown": "Crown beacon",
+    "indexing": "Crown mill cam plates", "rose": "Rose lathe", "garden": "Conservatory",
     "atlas": "Star Atlas", "locks": "North Locks", "gale": "Gale Reach",
     "organ": "Windglass Hall", "delta": "Saltglass Delta", "prism": "Prism Fjord",
     "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
@@ -19,7 +20,8 @@ def title(row):
 
 def clock(seconds):
     minutes, seconds = divmod(round(float(seconds)), 60)
-    return f"{minutes}:{seconds:02d}"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}"
 
 
 def read(path):
@@ -33,10 +35,17 @@ def read(path):
         start = end - float(row["duration_s"])
         if previous is not None and abs(start - previous) > 0.02:
             raise ValueError(f"Non-contiguous campaign clock at {row['section']}")
-        if not start - 0.02 <= float(row["start_s"]) <= end - float(row["longest_s"]) + 0.02:
+        if row["section"] in ("sun", "crown"):
+            if any(row[key] for key in ("gestures", "p95_s", "longest_s", "start_s", "over_60s")):
+                raise ValueError(f"Unexpected gesture data in {row['section']}")
+        elif not start - 0.02 <= float(row["start_s"]) <= end - float(row["longest_s"]) + 0.02:
             raise ValueError(f"Gap outside {row['section']}")
         previous = end
     return rows
+
+
+def gap(row):
+    return row["longest_s"] + " s" if row["longest_s"] else "—"
 
 
 def report(folder):
@@ -45,14 +54,28 @@ def report(folder):
     if [x["section"] for x in active] != [x["section"] for x in explore]:
         raise ValueError("Campaign routes covered different sections")
     print("## Simulated campaign pacing\n")
-    print("Times are cumulative minutes and seconds. Gaps count time between pointer gestures, including keyboard use.\n")
+    print("Times use h:mm:ss from the first wind. Gaps include keyboard use. A dash means there was no pointer trace.\n")
+    if active[0]["section"] == "sun":
+        checkpoints = [
+            ("0:15", "sun"), ("0:45", "indexing"), ("1:30", "arcade"),
+            ("3:00", "delta"), ("8:00", active[-1]["section"]),
+        ]
+        routes = [{r["section"]: r for r in rows} for rows in (active, explore)]
+        print("### Progress toward the first eight hours\n")
+        print("These milestones track pacing. The last row shows the current end of content.\n")
+        print("| Target (h:mm) | Checkpoint | Active | Exploratory |")
+        print("| ---: | --- | ---: | ---: |")
+        for target, key in checkpoints:
+            a, b = (route[key] for route in routes)
+            print(f"| {target} | {title(a)} | {clock(a['cumulative_s'])} | {clock(b['cumulative_s'])} |")
+        print("\n### All sections\n")
     print("| Section | Active | Exploratory | Longest active gap | Longest exploratory gap |")
     print("| --- | ---: | ---: | ---: | ---: |")
     for a, b in zip(active, explore):
         print(f"| {title(a)} | {clock(a['cumulative_s'])} | {clock(b['cumulative_s'])} "
-              f"| {a['longest_s']} s | {b['longest_s']} s |")
+              f"| {gap(a)} | {gap(b)} |")
     for name, rows in [("Active", active), ("Exploratory", explore)]:
-        gaps = [row for row in rows if int(row["over_60s"])]
+        gaps = [row for row in rows if row["over_60s"] and int(row["over_60s"])]
         print(f"\n**{name} gaps over one minute** · {sum(int(row['over_60s']) for row in gaps)}\n")
         for row in sorted(gaps, key=lambda x: -float(x["longest_s"])):
             print(f"- {title(row)} had {row['over_60s']}. The longest began at "
