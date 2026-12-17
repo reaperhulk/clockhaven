@@ -87,3 +87,44 @@ static func oil(s,k: int) -> bool:
 	prime_next(s)
 	s.North.govern(s)
 	return true
+
+# A lubricated cutter can shift the feed screw into a coarser pitch
+# after the pilot groove. The line must supply proportionally more torque.
+const COARSE := 1.5
+
+static func progress(s,job: Dictionary) -> float:
+	var base: float = job.get("depth",0.)
+	var anchor: float = job.get("anchor",job.start)
+	return clampf(base+(1.-base)*(s.shafts[4]-anchor)/(job.finish-anchor),0.,1.)
+
+static func adjustable(s) -> bool:
+	var job := active(s)
+	return done(s)>=12 and job.has("oiled") and progress(s,job)>=.25
+
+static func factor(job: Dictionary) -> float:
+	return 1./COARSE if job.get("coarse",false) else COARSE
+
+static func seconds(s,job: Dictionary,ratio: float) -> float:
+	if not s.couplings[4]: return INF
+	var load: float = job.load*ratio
+	var slot: int = s.North.governor_slot(s,load) if s.governor else s.couplings[4]
+	var rpm: float = s.North.forecast(s,slot,load).y
+	return (job.finish-s.shafts[4])*60./(TAU*rpm*ratio) if rpm>0. else INF
+
+static func shift(s) -> bool:
+	if not adjustable(s): return false
+	var job := active(s)
+	var ratio := factor(job)
+	if ratio>1. and is_inf(seconds(s,job,ratio)): return false
+	job.depth = progress(s,job)
+	job.anchor = s.shafts[4]
+	job.coarse = ratio>1.
+	job.load *= ratio
+	job.finish = job.anchor+(job.finish-job.anchor)/ratio
+	# Keep the queued blank's full stroke and exact handoff angle.
+	if s.index_cuts.back()!=job:
+		var queued: Dictionary = s.index_cuts.back()
+		queued.finish = job.finish+(queued.finish-queued.start)
+		queued.start = job.finish
+	s.North.govern(s)
+	return true

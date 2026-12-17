@@ -47,6 +47,29 @@ func continuity(s):
 	off.rewind()
 	assert(off.index_cuts.is_empty())
 
+func check_feed(s):
+	var n := I.done(s)
+	var job := I.active(s)
+	assert(s.index_cuts.size()==n+2)
+	var copy = s.simulation_copy()
+	var depth := I.progress(copy,I.active(copy))
+	assert(I.shift(copy) and not I.active(copy).coarse)
+	assert(absf(I.progress(copy,I.active(copy))-depth)<.000001)
+	assert(I.shift(copy))
+	assert(is_equal_approx(I.active(copy).finish,job.finish))
+	assert(is_equal_approx(copy.index_cuts.back().finish,s.index_cuts.back().finish))
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		copy = s.get_script().new()
+		copy.restore(0.)
+		assert(I.active(copy).coarse and absf(I.progress(copy,I.active(copy))-depth)<.000001)
+	var sim = s.simulation_copy()
+	for i in 480: sim.advance(.25)
+	copy.advance_offline(120.)
+	assert(I.done(copy)==n+2 and I.done(sim)==n+2)
+	assert(is_equal_approx(copy.brass,sim.brass))
+	assert(absf(copy.shafts[4]-sim.shafts[4])<.0001)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -71,6 +94,7 @@ func play(t):
 	await t.capture("index")
 	var offset := 0.
 	var aided := 0
+	var shifted := 0
 	for tick in 5000:
 		var n := I.done(s)
 		if n==24: break
@@ -112,6 +136,19 @@ func play(t):
 				t.pull(b.point(g,b.cups[k]),b.point(g,b.feed[job.head]))
 				assert(job.has("oiled") and job.load<load and not I.oil(s,k))
 				aided += 1
+		if fast and I.adjustable(s) and not job.get("coarse",false) and I.seconds(s,job,I.COARSE)<I.seconds(s,job,1.):
+			var hub: Vector2 = b.point(g,b.feed[job.head])
+			var depth := I.progress(s,job)
+			var stop: float = job.finish
+			var load: float = job.load
+			if shifted in [0,2,4]: await t.capture("mill-feed-%d"%n)
+			t.pull(hub,hub)
+			assert(job.coarse and is_equal_approx(job.load,load*I.COARSE))
+			assert(absf(I.progress(s,job)-depth)<.000001)
+			assert(is_equal_approx(stop-s.shafts[4],I.COARSE*(job.finish-s.shafts[4])))
+			if j==n+2: assert(job.finish==s.index_cuts.back().start)
+			if not shifted: check_feed(s)
+			shifted += 1
 		t.wait_for_drive(1.)
 		if tick%9==0: check(t)
 		if I.done(s)>n:
@@ -124,7 +161,8 @@ func play(t):
 		for order in s.index_cuts: assert(order.has("oiled"))
 	else: assert(aided==0)
 	await t.capture("index-done")
-	assert(absf(t.elapsed-start-(700. if fast else 1139.))<12.)
+	assert(shifted==(12 if fast else 0))
+	assert(absf(t.elapsed-start-(664. if fast else 1139.))<12.)
 	print("PASS: Crown mill | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
 	t.key(KEY_2)
 	t.key(KEY_ESCAPE)

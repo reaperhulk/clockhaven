@@ -3594,7 +3594,8 @@ func controls_menu():
 				["Large gear","Less torque needed"],
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
-				["Teal cup","Drag to active hub to oil"]])
+				["Teal cup","Drag to active hub to oil"],
+				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.gallery.inside:
 			control_section(670,175,"Luminarium   [S]",[
 				["Glass blank","Drag to a spindle"],

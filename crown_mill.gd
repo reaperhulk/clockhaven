@@ -134,7 +134,7 @@ func sync(map,s):
 		stock[k].visible = cutting
 		if cutting:
 			stock[k].material_override = c.finish_for(BLANKS[I.material(n,job.pin)])
-			stock[k].position.y = .3*(s.shafts[4]-job.start)/(job.finish-job.start)
+			stock[k].position.y = .3*I.progress(s,job)
 		feed[k].material_override = c.finish_for(BLANKS[I.material(n,job.pin)] if cutting else STEEL)
 		feed[k].scale.y = 1.+stock[k].position.y*10. if cutting else 1.
 		feed[k].position.y = .5+stock[k].position.y*.5 if cutting else .5
@@ -163,6 +163,9 @@ func press(game,p: Vector2) -> bool:
 	if s.index_cuts.size()==stage+2 and Rect2(813,599,388,55).has_point(p):
 		held = 9
 		return true
+	if I.adjustable(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
+		held = 11
+		return true
 	for i in 6:
 		if pins[i].visible and point(game,pins[i]).distance_to(p)<32:
 			held = i
@@ -183,7 +186,10 @@ func release(game,p: Vector2):
 	var n := I.done(s)
 	if i<0 or stage/6!=n/6: return
 	var ok := false
-	if i==9:
+	if i==11:
+		if n==stage and I.adjustable(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
+			ok = I.shift(s)
+	elif i==9:
 		if n==stage and Rect2(813,599,388,55).has_point(p): ok = I.cancel(s)
 	else:
 		for k in 3:
@@ -242,7 +248,7 @@ func overlay(h) -> Array:
 		h.panel(p.x-27,p.y-17,54,34,h.INK,color,16)
 		h.label(p.x-27,p.y+6,str(teeth),17,color,true,54)
 		if cutting:
-			var angle: float = TAU*(s.shafts[4]-job.start)/(job.finish-job.start)
+			var angle: float = TAU*I.progress(s,job)
 			h.draw_arc(p,44,-PI/2,angle-PI/2,68,h.MINT if job.has("oiled") else h.GOLD,4,true)
 		if (aiming and left and not queue) or (held in range(6,9) and cutting): h.ring(p,48,color)
 		if I.ready(s,k):
@@ -255,14 +261,33 @@ func overlay(h) -> Array:
 	var text := "Release over a numbered cutter" if aiming else "Choose a blank to see cut times"
 	var progress := 0.
 	if job:
-		progress = clampf((s.shafts[4]-job.start)/(job.finish-job.start),0.,1.)
+		progress = clampf(I.progress(s,job),0.,1.)
 		text = "%s   •   %d teeth   •   %d%%"%[I.MATERIAL[I.material(n,job.pin)],I.TEETH[job.head],floori(100*progress)]
+		if job.get("coarse",false): text += "   •   1.5× feed"
 		help = "Drag another blank to queue the next cut" if not queue and n%6!=5 else "Three idle turns fill an oil cup"
 		if oil: help = "Drag a teal oil cup to the cutting hub to ease the load"
 		if job.has("oiled"):
 			help = "Oiled   •   Cutting load reduced by 45%"
 			if n>=6 and not queue and n%6!=5: help = "Queue the same cutter to reuse oil" if n<12 else "Queue the same cutter or alloy to reuse oil"
-		if rpm<.01: help = "Stalled   •   Press 1 for Reduction or A for the governor"
+			if n>=12 and not aiming and held not in range(6,9):
+				if I.adjustable(s):
+					var now := I.seconds(s,job,1.)
+					var alt := I.seconds(s,job,I.factor(job))
+					var pos := point(game,feed[job.head])
+					var tint: Color = h.MINT if alt<now else h.GOLD
+					var mode := "Fine" if job.get("coarse",false) else "Coarse"
+					var next_time := "stall" if is_inf(alt) else "~%.0f s"%alt
+					var this_time := "Stalled" if is_inf(now) else "~%.0f s left"%now
+					h.ring(pos,39,tint)
+					var badge := pos+Vector2(162.,0.) if job.head!=2 else pos+Vector2(0.,-154.)
+					h.draw_line(pos+pos.direction_to(badge)*43.,badge,tint,1.5,true)
+					h.panel(badge.x-76,badge.y-25,152,50,h.INK,tint,10)
+					h.label(badge.x-76,badge.y-4,this_time,15,h.FAINT,false,152)
+					h.label(badge.x-76,badge.y+16,"%s  %s"%[mode,next_time],16,tint,true,152)
+					help = "Tap hub for %s feed   •   %.1f → %.1f N·m"%[mode.to_lower(),job.load,job.load*I.factor(job)]
+					if is_inf(alt): help = "Coarse feed would stall   •   Try Reduction"
+				else: help = "At 25% depth, tap the cutting hub to change feed"
+		if rpm<.01 and not job.get("coarse",false): help = "Stalled   •   Press 1 for Reduction or A for the governor"
 	if aiming and not queue and s.brass<I.COST[I.material(n,tip)]:
 		help = "Need %s more brass for this blank"%h.amount(ceili(I.COST[I.material(n,tip)]-s.brass))
 	h.label(815,510,text,20,h.GOLD,true)

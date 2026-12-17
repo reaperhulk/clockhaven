@@ -60,7 +60,9 @@ Each pair can fit one set at a time. Dies add 50% of the base blank value on tha
 
 **Cut the cam plates.** Complete the Crown ring and press **I** or select **Crown mill** on the map. Hold a coloured blank on the centre wheel to compare cost, torque and estimated cut time. Drag it to the 20-, 32- or 44-tooth cutter. Each cutter takes two blanks per plate. A small cutter turns faster but needs more torque. Press **1** for Reduction if it stalls.
 
-While a cut runs, drag a second blank to queue it. Cancel the queued cut for a full refund. After three idle turns a cutter fills its oil cup. Drag the teal cup to the active hub to reduce its load. After plate one, queue the same cutter to keep its oil. After plate two, the same material also carries oil across cutters. Four completed plates unlock automatic cams. Saves with cams already programmed keep their progress.
+While a cut runs, drag a second blank to queue it. Cancel the queued cut for a full refund. After three idle turns a cutter fills its oil cup. Drag the teal cup to the active hub to reduce its load. After plate one, queue the same cutter to keep its oil. After plate two, the same material also carries oil across cutters.
+
+On plates three and four, an oiled cutter can switch to coarse feed once it reaches 25% depth. Compare both times beside the gear and tap its numbered hub to shift. Coarse feed cuts 50% deeper per turn and requires 50% more torque. Tap again to return to fine feed if the drive slows. Four completed plates unlock automatic cams. Saves with cams already programmed keep their progress.
 
 **Program a cam.** Once all four plates are cut, drag a gold press to any teal table on the map. Hover before releasing to compare brass cost, batch size and premium. Every press and table can serve one cam per era. Match the numbers on the gears to follow an order. Queue another pair while the first runs. Drag either queued gear back to the Crown for a refund before cutting starts.
 

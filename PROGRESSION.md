@@ -18,7 +18,7 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive and the Luminarium are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive and the Luminarium are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
@@ -32,37 +32,37 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Crown beacon | 26:03 | 30:05 |
 | Four charts and four returns | 27:18 | 32:41 |
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
-| Four cam plates | 42:19 | 58:07 |
-| Four production cams | 46:12 | 65:43 |
-| Four relay bearings | 47:08 | 66:56 |
-| Four cages | 48:36 | 68:53 |
-| Four relay beacons | 50:41 | 71:54 |
-| Eight musical movements | 53:34 | 77:20 |
-| Four glassworks windows | 57:06 | 82:58 |
-| Twelve silks | 62:31 | 98:02 |
-| Three fully rigged airships | 64:37 | 103:59 |
-| Twelve Skyway spans | 69:13 | 117:54 |
-| Six dials | 74:48 | 129:03 |
-| Three flowering beds | 79:07 | 134:26 |
-| Eighteen honeycomb cells | 84:39 | 149:08 |
-| Twelve lanterns | 90:09 | 162:54 |
-| Twenty-four star charts | 107:28 | 190:51 |
-| Frostmere’s thirty works | 119:02 | 211:10 |
-| All three North Locks | 129:08 | 239:15 |
-| Eighteen Gale Reach towers | 136:56 | 256:58 |
-| Windglass Hall | 149:51 | 278:49 |
-| Saltglass Delta | 176:34 | 316:10 |
-| Prism Fjord | 202:14 | 357:37 |
-| Heliograph | 211:16 | 369:29 |
-| Rimeworks | 222:53 | 389:51 |
-| Emberfall | 248:48 | 427:06 |
-| Opal Orchard | 286:48 | 480:00 |
-| Starloom | 348:39 | 556:51 |
-| Astrolabes | 370:36 | 586:02 |
-| Rainworks | 414:38 | 658:05 |
-| Highlift | 477:07 | 727:01 |
-| Crossdrive | 492:48 | 727:01 |
-| Luminarium | 514:40 | 751:38 |
+| Four cam plates | 41:43 | 58:07 |
+| Four production cams | 45:38 | 65:43 |
+| Four relay bearings | 46:34 | 66:56 |
+| Four cages | 48:01 | 68:53 |
+| Four relay beacons | 50:07 | 71:54 |
+| Eight musical movements | 53:00 | 77:20 |
+| Four glassworks windows | 56:32 | 82:58 |
+| Twelve silks | 61:57 | 98:02 |
+| Three fully rigged airships | 64:03 | 103:59 |
+| Twelve Skyway spans | 68:58 | 117:54 |
+| Six dials | 74:33 | 129:03 |
+| Three flowering beds | 78:53 | 134:26 |
+| Eighteen honeycomb cells | 84:25 | 149:08 |
+| Twelve lanterns | 89:55 | 162:54 |
+| Twenty-four star charts | 107:14 | 190:51 |
+| Frostmere’s thirty works | 118:51 | 211:10 |
+| All three North Locks | 128:55 | 239:15 |
+| Eighteen Gale Reach towers | 136:42 | 256:58 |
+| Windglass Hall | 149:37 | 278:49 |
+| Saltglass Delta | 176:21 | 316:10 |
+| Prism Fjord | 202:00 | 357:37 |
+| Heliograph | 211:02 | 369:29 |
+| Rimeworks | 222:39 | 389:51 |
+| Emberfall | 248:34 | 427:06 |
+| Opal Orchard | 286:34 | 480:00 |
+| Starloom | 348:25 | 556:51 |
+| Astrolabes | 370:22 | 586:02 |
+| Rainworks | 414:24 | 658:05 |
+| Highlift | 476:53 | 727:01 |
+| Crossdrive | 492:34 | 727:01 |
+| Luminarium | 514:26 | 751:38 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -76,11 +76,13 @@ Each leaf takes one pass of the fitted machine's stations. The first half machin
 
 ## Crown mill
 
-Six 32-tooth gears connect the Crown orrery to the central carrier. Each cut takes a fixed number of cutter revolutions. The 20-, 32- and 44-tooth heads draw 1.60, 1.00 and 0.73 times the tool torque at the line. A larger head can finish sooner if a small head would stall. The forecast includes governor shifts and any oil that will carry over from the current job.
+Six 32-tooth gears connect the Crown orrery to the central carrier. Each material and plate has a fixed travel at fine feed. The 20-, 32- and 44-tooth heads draw 1.60, 1.00 and 0.73 times the tool torque at the line. A larger head can finish sooner if a small head would stall. The forecast includes governor shifts and any oil that will carry over from the current job.
 
 Each plate takes two brass, two bronze and two steel blanks, with two slots per cutter. Buying the entire set consumes 9.6 million brass. One job can wait in the feed. The player can recover that blank and its cost until the instant it engages. Pausing the drive stops both the cut and all three oil pumps. A cup fills in three idle turns and reduces cutting torque by 45%. The first plate adds oil return for consecutive cuts on the same head. The second adds oil return between heads working the same material.
 
-The active route queues work, oils cuts and groups alloys on the last two plates. It takes 11m40s. The exploratory route fills each head in sequence without oil or a queue and takes 18m59s. Both are scripted. The longest individual interval in the latter run was 73 seconds including decision time.
+The third and fourth plates allow a coarser feed once an oiled pilot groove reaches 25% depth. Tapping the hub trades 50% more cutting torque for 50% more travel per turn. The estimate uses loaded line speed for both settings. Switching feed preserves the cut depth and the next blank’s travel. The next blank starts when the current tool reaches its new stop.
+
+The active route queues work, oils cuts, groups alloys on the last two plates and shifts when the estimate improves. It takes 11m04s. The longest gap between gestures fell from 74 to 37 seconds. The exploratory route fills each head in sequence without oil or a queue and takes 18m59s. Both are scripted. The longest individual interval in the latter run was 73 seconds including decision time.
 
 Run `INDEX_FILM=/tmp/mill godot --audio-driver Dummy -s tests/industrial_route.gd` with an isolated save directory to record 375 frames at 30 fps. The replay checks nine gear contacts and all three cutter velocities on every frame, including engagement and oiling. The main route resumes from the pre-replay simulation state.
 
@@ -394,7 +396,7 @@ The active test fills available slots and chooses spindles by their combined pre
 
 ## Finding long gaps between gestures
 
-The campaign job summary compares both routes. The `inspection-campaign` CI artifact includes `industry/active.csv`, `industry/explore.csv` and `industry/pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to check the timelines and regenerate the comparison. The `duration_s` column measures that section alone. The `cumulative_s` column includes the opening and all earlier sections. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. The first two rows give the Eternal Sun and Crown times with empty gesture fields. The remaining rows each cover one section from Crown freight onwards. The summary uses hours, minutes and seconds and compares the opening, cam plates, Lantern Arcade, Saltglass Delta and current endpoint to the first five time targets. These checkpoints measure pace. They do not establish that each phase is complete. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.
+The campaign job summary compares both routes. The standard active replay fails if any recorded section goes over a minute without a pointer gesture. The `inspection-campaign` CI artifact includes `industry/active.csv`, `industry/explore.csv` and `industry/pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to check the timelines and regenerate the comparison. The `duration_s` column measures that section alone. The `cumulative_s` column includes the opening and all earlier sections. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. The first two rows give the Eternal Sun and Crown times with empty gesture fields. The remaining rows each cover one section from Crown freight onwards. The summary uses hours, minutes and seconds and compares the opening, cam plates, Lantern Arcade, Saltglass Delta and current endpoint to the first five time targets. These checkpoints measure pace. They do not establish that each phase is complete. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.
 
 The active campaign takes one rendered frame per capture through Gale Reach. Set `NORTH_FRAME_AUDIT=1` with `NORTH_SHOTS` to compare each of these frames to the following draw byte for byte. From Windglass Hall onward the animated lagoon can change between draws even with a stationary drive. Those captures still use two frames.
 
