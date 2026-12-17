@@ -9,7 +9,7 @@ TITLES = {
     "indexing": "Crown mill cam plates", "rose": "Rose lathe", "garden": "Conservatory",
     "atlas": "Star Atlas", "locks": "North Locks", "gale": "Gale Reach",
     "organ": "Windglass Hall", "delta": "Saltglass Delta", "prism": "Prism Fjord",
-    "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
+    "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }
 

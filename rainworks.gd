@@ -1,0 +1,169 @@
+extends RefCounted
+## Two pumps share the pinion on each aqueduct shaft. The inlet gears
+## spin continuously, while a separate clutch meters each watering lift.
+const SIZE := 30
+const TEETH := [24,32,40]
+const PRICE := [44000000,72000000,104000000]
+const FLOWER := ["Flax","Iris","Lotus"]
+const LOAD := [5.,11.,18.]
+const TURNS := [3.25,3.5,3.75]
+const SEED := 12000000
+
+static func open(s) -> bool:
+	return s.Dial.count(s)==s.Dial.SIZE
+
+static func init(s):
+	if not open(s) or s.fleet.has("rain"): return
+	var beds := []
+	beds.resize(SIZE)
+	beds.fill(0)
+	s.fleet.rain = {"done":0,"beds":beds,"kits":[],"pump":[-1,-1],"angles":[0.,0.],
+		"water":[0,0],"reuse":[false,false],"park":-1,"load":0.}
+
+static func count(s) -> int:
+	return s.fleet.rain.done if s.fleet.has("rain") else 0
+
+static func bay(s) -> int:
+	return mini(5,count(s)/5)
+
+static func fitted(s) -> bool:
+	return s.fleet.has("rain") and count(s)<s.fleet.rain.kits.size()
+
+static func active(s) -> bool:
+	return s.fleet.has("rain") and s.fleet.rain.load>0.
+
+static func kind(n: int,id: int) -> int:
+	return (n+id%3+id/3*(1+n%2))%3
+
+static func turns(n: int,id: int) -> float:
+	return TURNS[kind(n,id)]*(1.+.05*(n/5))
+
+static func pressure(n: int,id: int) -> float:
+	# Ridge, meadow and marsh have different lift heights.
+	return LOAD[kind(n,id)]*[.6,1.,1.45][(n/5+n%5)%3]
+
+static func gain(s,k: int) -> float:
+	return s.Rime.ratio(s)*float(TEETH[k])/(64-TEETH[k])
+
+static func fit(s,k: int) -> bool:
+	if not open(s) or k not in range(3) or count(s)>=SIZE: return false
+	init(s)
+	var r: Dictionary = s.fleet.rain
+	if r.pump!=[-1,-1]: return false
+	var cost: int = PRICE[k]
+	if fitted(s):
+		if k==r.kits.back(): return false
+		cost -= PRICE[r.kits.back()]
+	if s.brass<cost: return false
+	if fitted(s): r.kits.pop_back()
+	r.kits.append(k)
+	s.brass -= cost
+	return true
+
+static func running(s,j: int) -> bool:
+	var r: Dictionary = s.fleet.rain
+	return r.pump[j]>=0 and r.park!=j
+
+static func lift(s,j: int) -> float:
+	var r: Dictionary = s.fleet.rain
+	var angle: float = r.angles[j]
+	if running(s,j):
+		angle += (s.Honey.travel(s)-s.fleet.hive.start)*gain(s,r.kits.back())
+	return angle
+
+static func fraction(s,j: int) -> float:
+	var id: int = s.fleet.rain.pump[j]
+	if id<0: return 0.
+	return clampf(lift(s,j)/(TAU*turns(count(s),id)),0.,1.)
+
+static func load_at(s) -> float:
+	return s.fleet.rain.load
+
+static func collect(s):
+	var r: Dictionary = s.fleet.rain
+	var h: Dictionary = s.fleet.hive
+	for j in 2: r.angles[j] = lift(s,j)
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+
+static func plan(s):
+	var r: Dictionary = s.fleet.rain
+	var h: Dictionary = s.fleet.hive
+	if r.park>=0 and r.pump[1-r.park]<0: r.park = -1
+	var torque := 0.
+	var distance := INF
+	for j in 2:
+		if not running(s,j): continue
+		var id: int = r.pump[j]
+		var ratio := gain(s,r.kits.back())
+		torque += pressure(r.done,id)*ratio*(.62 if r.reuse[j] else 1.)
+		distance = minf(distance,(TAU*turns(r.done,id)-r.angles[j])/ratio)
+	r.load = torque
+	h.stop = h.start+distance if torque else h.start
+	s.Honey.tune(s)
+
+# Use the same governor choices as tune() without changing the coupling.
+static func preview(s,id: int) -> Vector3:
+	var r: Dictionary = s.fleet.rain
+	var recycled: bool = r.done>=10 and r.water[1-id/3]>0
+	var extra := pressure(r.done,id)*gain(s,r.kits.back())*(.62 if recycled else 1.)
+	return forecast(s,extra)
+
+static func forecast(s,extra: float) -> Vector3:
+	var best: Vector3 = s.Honey.forecast(s,s.Honey.gear(s),extra)
+	if s.Honey.shifting(s) and s.couplings[4]:
+		for k in 3:
+			var test: Vector3 = s.Honey.forecast(s,k,extra)
+			if test.z>best.z: best = test
+	return best
+
+static func feed(s,id: int) -> bool:
+	if not fitted(s) or id not in range(6) or s.Honey.pending(s) or s.brass<SEED: return false
+	var r: Dictionary = s.fleet.rain
+	var j := id/3
+	if r.pump[j]>=0 or r.beds[r.done] & (1<<id): return false
+	collect(s)
+	r.pump[j] = id
+	s.brass -= SEED
+	if r.done>=10 and r.water[1-j]>0:
+		r.water[1-j] -= 1
+		r.reuse[j] = true
+	plan(s)
+	return true
+
+static func brake(s,j: int) -> bool:
+	if j not in range(2) or not active(s): return false
+	var r: Dictionary = s.fleet.rain
+	if r.pump[0]<0 or r.pump[1]<0: return false
+	collect(s)
+	r.park = -1 if r.park==j else j
+	plan(s)
+	return true
+
+static func divert(s,j: int) -> bool:
+	if j not in range(2) or not active(s): return false
+	var r: Dictionary = s.fleet.rain
+	if r.water[j]<=0 or r.reuse[1-j] or r.pump[1-j]<0: return false
+	collect(s)
+	r.water[j] -= 1
+	r.reuse[1-j] = true
+	plan(s)
+	return true
+
+static func finish(s):
+	collect(s)
+	var r: Dictionary = s.fleet.rain
+	for j in 2:
+		if not running(s,j): continue
+		var id: int = r.pump[j]
+		if r.angles[j]<TAU*turns(r.done,id)-.0000001: continue
+		r.beds[r.done] |= 1<<id
+		r.water[j] = mini(3,r.water[j]+1)
+		r.pump[j] = -1
+		r.angles[j] = 0.
+		r.reuse[j] = false
+	if r.beds[r.done]==63:
+		r.done += 1
+		r.water = [0,0]
+	plan(s)

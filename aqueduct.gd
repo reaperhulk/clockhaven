@@ -1,0 +1,462 @@
+extends RefCounted
+const R = preload("res://rainworks.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const GOLD := Color("e39b42")
+const LIGHT := Color("ffdf89")
+const INK := Color("102033")
+const SEA := Color("0c6069")
+const AQUA := Color("48eff0")
+const LEAF := Color("39b690")
+const DYE := [Color("53b9ff"),Color("b987ff"),Color("ff626e")]
+const LINK := Rect2(812,515,395,60)
+var root: Node3D
+var inside := false
+var wide := false
+var focus := -1
+var heard := -1
+var held := -1
+var stage := -1
+var lines := []
+var canals := []
+var stations := []
+var batches := []
+var meshes := {}
+var notice := ""
+var until := 0
+
+func anchor(map,i: int) -> Vector3:
+	return map.dial.units[i].outer.position+X*5.
+
+func axis(map,n: int) -> Vector3:
+	return anchor(map,n/5)+X*(1+2*(n%5))*3.2
+
+static func shift(j: int) -> Vector3:
+	return Z*(1.-2.*j)
+
+static func bud(id: int) -> Vector3:
+	return shift(id/3)*5.32+X*(id%3-1)*1.89+U*1.14
+
+func casting(c,parent,p: Vector3,key: int,metal) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	if not meshes.has(key): meshes[key] = metal.bake()
+	part.mesh = meshes[key]
+	part.material_override = c.metal
+	parent.add_child(part)
+	part.position = p
+	return part
+
+func flower(map,k: int):
+	if meshes.has(k): return null
+	var petal := M.new()
+	var tint: Color = DYE[k]
+	petal.disk(.081,.46,.92,GOLD,10,true)
+	for j in 5:
+		map.opal.leaf(petal,U*.24,j*TAU/5.,.52,.132,.27,LEAF if j%2 else SEA)
+	petal.shell([[.08,.62,SEA],[.31,.79,LEAF],[.29,.86,GOLD]],12)
+	for row in k+1:
+		var petals := 6+k
+		for j in petals:
+			var a := TAU*(j+row*.5)/petals
+			var pos := Z.rotated(U,a)*.075+U*(.85+.079*row)
+			map.opal.leaf(petal,pos,a,.57-.098*row,.18-.024*row,.16+.116*row,tint.lightened(row*.16))
+			map.opal.leaf(petal,pos+U*.044,a,.47-.082*row,.027,.171+.094*row,LIGHT)
+	petal.disk(.161,1.04+.088*k,.31,GOLD,12,true)
+	petal.disk(.123,1.21+.088*k,.053,LIGHT,10,true)
+	return petal
+
+func rotor():
+	if meshes.has(3): return null
+	var m := M.new(true)
+	m.disk(.83,.025,.142,SEA,36,true)
+	m.ring(.735,.852,.127,.069,GOLD,40)
+	for j in 9:
+		var theta := j*TAU/9
+		m.bar(theta,.19,.673,.135,.182,.176,LIGHT if not j else GOLD,.228)
+		m.bar(theta,.28,.64,.054,.28,.024,AQUA,.199)
+	m.disk(.252,.218,.27,INK,16,true)
+	m.disk(.182,.385,.11,LIGHT,8,true)
+	return m
+
+func casing():
+	if meshes.has(4): return null
+	var m := M.new(true)
+	m.ring(.89,.995,1.128,.29,SEA,40)
+	m.ring(.875,1.018,1.278,.052,GOLD,40)
+	m.ring(.88,1.014,.965,.063,GOLD,40)
+	m.ring(.173,.94,.934,.051,INK,40)
+	for k in 20:
+		m.bar(TAU*k/20,.903,.984,.059,1.321,.041,LIGHT if k%5 else AQUA)
+	return m
+
+func canal(p: Vector3):
+	var m := M.new(true)
+	var x := X*15.89
+	var z := Z*.639
+	m.quad(-x-z,x-z,x+z,-x+z,Color.WHITE)
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://runnel.gdshader")
+	m.attach(root,surface).position = p
+	canals.append(surface)
+
+func build(map,i: int):
+	var c = map.city
+	var start := anchor(map,i)
+	var fixed = c.group(root,Vector3.ZERO)
+	var line := []
+	c.box(fixed,start+X*14.63-U*.86,Vector3(31.2,.54,1.34),SEA)
+	for k in 10:
+		var p := start+X*k*3.2
+		line.append(map.wheel(root,p,32,c.COPPER if k%2 else c.BRASS))
+		c.drum(fixed,p-U*.33,.158 if k%2 else .24,1.0,GOLD,-1,12)
+		if k%2==0:
+			c.drum(fixed,p+U*.211,.324,.126,INK,.256,12)
+			c.drum(fixed,p+U*.286,.127,.06,LIGHT,-1,8)
+	lines.append(line)
+	for j in 2:
+		var pos := start+X*16.+shift(j)*5.32
+		c.box(fixed,pos+U*.891,Vector3(31.82,.25,1.48),SEA)
+		canal(pos+U*1.039)
+		for k in 5:
+			var pier := pos+X*(k-2)*6.4
+			for signum in [-1,1]:
+				var x: Vector3 = pier+X*signum*2.87
+				c.drum(fixed,x+U*1.097,.168,.23,GOLD,.124,8)
+				c.drum(fixed,x+U*1.252,.097,.113,AQUA,.059,8)
+				for side in [-1,1]:
+					c.box(fixed,x+Z*side*.669+U*1.143,Vector3(.409,.08,.139),LIGHT)
+			c.box(fixed,pier-shift(j)*2.32-U*.589,Vector3(6.35,.21,4.84),SEA)
+			for side in [-1,1]:
+				c.box(fixed,pier+X*side*2.79-shift(j)*2.19-U*.424,Vector3(.096,.12,4.52),GOLD)
+				c.box(fixed,pier+X*side*2.51-shift(j)*2.19-U*.442,Vector3(.047,.09,4.52),GOLD)
+		for side in [-1,1]:
+			c.box(fixed,pos+Z*.697*side+U*1.057,Vector3(31.82,.117,.102),GOLD)
+		for k in 6:
+			var foot := pos+X*(k-2.5)*6.33
+			c.drum(fixed,foot-U*.732,.346,3.05,SEA,.238,8)
+			c.drum(fixed,foot-U*2.23,.402,.22,GOLD,-1,8)
+			c.drum(fixed,foot+U*.615,.337,.24,GOLD,-1,8)
+	for n in range(i*5,i*5+5):
+		var a := axis(map,n)
+		var plants := []
+		var pumps := []
+		var arms := []
+		c.box(fixed,a-U*1.03,Vector3(4.92,.71,11.4),INK)
+		c.drum(fixed,a-U*1.95,1.39,1.3,SEA,2.36,16)
+		c.drum(fixed,a-U*2.54,1.52,.21,GOLD,-1,16)
+		c.drum(fixed,a+U*.329,.197,.63,GOLD)
+		c.drum(fixed,a+U*.827,.315,.427,SEA,.275,12)
+		c.drum(fixed,a+U*1.072,.183,.102,LIGHT,-1,12)
+		for j in 2:
+			var p := a+shift(j)*3.2
+			c.drum(fixed,p-U*.198,1.367,.95,SEA,1.154,24)
+			c.drum(fixed,p+U*.316,1.16,.113,GOLD,-1,24)
+			c.drum(fixed,p+U*.638,.162,.71,INK)
+			casting(c,root,p,4,casing())
+			var sleeve = c.group(root,p+U*.942)
+			casting(c,sleeve,Vector3.ZERO,3,rotor())
+			pumps.append(sleeve)
+			var arm = c.group(root,p+U*1.14)
+			c.box(arm,Z*.5,Vector3(.21,.14,1.),GOLD)
+			c.box(arm,Z*.5+U*.083,Vector3(.108,.039,1.),AQUA)
+			map.Batch.bake_upright(arm,c.metal)
+			arms.append(arm)
+		for id in 6:
+			var pos := a+bud(id)
+			c.drum(fixed,pos-U*.052,.472,.126,INK,.428,16)
+			c.drum(fixed,pos+U*.037,.378,.064,GOLD,-1,16)
+			c.drum(fixed,pos+U*.098,.25,.081,LEAF,-1,10)
+			var k := R.kind(n,id)
+			plants.append(casting(c,root,pos+U*.114,k,flower(map,k)))
+		stations.append({"pumps":pumps,"plants":plants,"arms":arms,"kit":-1,
+			"gears":[],"lit":-1,"spent":[0.,0.],"prior":[-1,-1]})
+	map.Batch.bake_upright(fixed,c.metal)
+
+func mount(map,n: int,b: Dictionary,k: int):
+	if batches: ungroup()
+	for gear in b.gears: gear.free()
+	b.gears.clear()
+	b.kit = k
+	if k<0: return
+	var a := axis(map,n)+U*.58
+	var teeth: int = R.TEETH[k]
+	b.gears.append(map.wheel(root,a,teeth,map.city.BRASS))
+	for j in 2:
+		b.gears.append(map.wheel(root,a+shift(j)*3.2,64-teeth,map.city.COPPER))
+
+func irrigate(s,n: int,b: Dictionary):
+	var r: Dictionary = s.fleet.rain
+	var mask: int = r.beds[n]
+	var changed: bool = mask!=b.lit
+	if changed:
+		if batches: ungroup()
+		b.lit = mask
+		b.spent = [0.,0.]
+		for id in 6:
+			var plant = b.plants[id]
+			plant.visible = bool(mask & (1<<id))
+			if plant.visible:
+				plant.scale = Vector3.ONE
+				b.spent[id/3] += TAU*R.turns(n,id)
+	if not changed and n!=r.done: return
+	for j in 2:
+		var id: int = r.pump[j] if n==r.done else -1
+		var lift := R.lift(s,j) if id>=0 else 0.
+		b.pumps[j].rotation.y = fmod(-b.spent[j]-lift,TAU)
+		b.arms[j].visible = id>=0
+		if b.prior[j]!=id:
+			var old: int = b.prior[j]
+			if old>=0: b.plants[old].visible = bool(mask & (1<<old))
+			b.prior[j] = id
+		if id<0: continue
+		var delta := bud(id)-shift(j)*3.2
+		b.arms[j].rotation.y = atan2(delta.x,delta.z)
+		b.arms[j].position = b.pumps[j].position+U*.264+delta.slide(U).normalized()*.98
+		b.arms[j].scale.z = delta.slide(U).length()-1.39
+		var plant = b.plants[id]
+		plant.show()
+		var fill := R.fraction(s,j)
+		plant.scale = Vector3.ONE*(.015+.985*smoothstep(0.,1.,fill))
+
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func sync(map,s):
+	if not map.dial.root or s.Dial.count(s)<12:
+		if batches: ungroup()
+		if root:
+			root.queue_free()
+			root = null
+			lines.clear()
+			canals.clear()
+			stations.clear()
+		return
+	R.init(s)
+	if not root: root = map.city.group(map,Vector3.ZERO)
+	root.position = map.dial.root.position
+	var done := R.count(s)
+	var ready := R.open(s)
+	while lines.size()<s.Dial.count(s)/12: build(map,lines.size())
+	for i in lines.size():
+		var phi: float = map.dial.units[i].output_phase
+		var volume := [0.,0.]
+		for k in 10:
+			phi = map.city.mesh_phase(PI/2,phi,68 if not k else 32,32)
+			lines[i][k].rotation.y = fmod(phi,TAU)
+			if not k%2: continue
+			var n := i*5+k/2
+			var b: Dictionary = stations[n]
+			var kit: int = s.fleet.rain.kits[n] if ready and n<s.fleet.rain.kits.size() else -1
+			if b.kit!=kit: mount(map,n,b,kit)
+			if kit<0:
+				if b.lit<0:
+					for part in b.arms+b.plants: part.hide()
+					b.lit = 0
+				continue
+			b.gears[0].rotation.y = fmod(phi,TAU)
+			var teeth: int = R.TEETH[kit]
+			for j in 2:
+				b.gears[1+j].rotation.y = fmod(map.city.mesh_phase(j*PI,phi,teeth,64-teeth),TAU)
+			irrigate(s,n,b)
+			for j in 2:
+				volume[j] += b.spent[j]
+				if n==done: volume[j] += R.lift(s,j)
+		for j in 2:
+			canals[i*2+j].set_shader_parameter("travel",volume[j])
+	if inside and wide:
+		if not batches: batches = map.Instances.districts(map,[root])
+		for batch in batches: batch.sync_group(true)
+	elif batches: ungroup()
+
+static func card(k: int) -> Rect2:
+	return Rect2(812,201+k*72,396,63)
+
+func hub(g,n: int) -> Vector2:
+	return g.screen_point(root.global_position+axis(g.north,n)+U*1.09)
+
+func port(g,n: int,j: int) -> Vector2:
+	return g.screen_point(root.global_position+axis(g.north,n)+shift(j)*3.2+U*1.34)
+
+func target(g,n: int,id: int) -> Vector2:
+	return g.screen_point(root.global_position+axis(g.north,n)+bud(id)+U*.14)
+
+func hit(g,n: int,p: Vector2) -> int:
+	for j in 2:
+		if port(g,n,j).distance_to(p)<39: return j
+	return -1
+
+func press(g,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if g.north.dial.inside and not g.north.dial.wide and R.open(g.state) and LINK.has_point(p):
+			held = 50
+			return true
+		return false
+	if wide:
+		held = 51
+		return true
+	stage = R.count(g.state)
+	for k in 4:
+		if g.north.organ.button(k+4).has_point(p): held = 30+k
+	if stage==R.SIZE: return true
+	for k in 3:
+		if card(k).has_point(p): held = 10+k
+	if held<0: held = hit(g,stage,p)
+	return true
+
+func warn(message: String):
+	notice = message
+	until = Time.get_ticks_msec()+2500
+
+func release(g,p: Vector2):
+	var k := held
+	held = -1
+	if k==50:
+		if LINK.has_point(p): g.north.view_rain(g)
+		return
+	if k==51:
+		g.north.view_rain(g)
+		return
+	var s = g.state
+	if not inside or k<0 or stage!=R.count(s): return
+	notice = ""
+	if k>=30:
+		if not g.north.organ.button(k-26).has_point(p): return
+		if k==33: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-30)
+	elif k>=10:
+		if hub(g,stage).distance_to(p)>51:
+			warn("Fit the gears on the central shaft")
+			return
+		if not R.fit(s,k-10):
+			if R.active(s): warn("Wait for both lifts to stop before changing gears")
+			elif R.fitted(s) and s.fleet.rain.kits.back()==k-10: warn("These gears are already fitted")
+			else: warn("Need more brass")
+			return
+	elif not R.fitted(s):
+		warn("Drag a gear set to the central shaft first")
+		return
+	elif hit(g,stage,p)==k:
+		if not R.brake(s,k):
+			warn("Tap to brake one pump when both are running")
+			return
+	elif hit(g,stage,p)==1-k:
+		if not R.divert(s,k):
+			warn("Route runoff to a working pump with no supply")
+			return
+		warn("Runoff diverted   •   38% less load on the receiving pump")
+	else:
+		var id := -1
+		for i in range(3*k,3*k+3):
+			if target(g,stage,i).distance_to(p)<38: id = i
+		if id<0:
+			warn("Drag a pump to a bed on its own bank")
+			return
+		if not R.feed(s,id):
+			if s.fleet.rain.beds[stage] & (1<<id): warn("Already flowering")
+			elif s.fleet.rain.pump[k]>=0: warn("This pump is occupied")
+			elif s.Honey.pending(s): warn("Wait for the bee to finish")
+			else: warn("Need 12M brass to plant")
+			return
+	g.play_sound(g.SEAT if k>=10 else g.LATCH,-7.)
+	g.save()
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var r: Dictionary = s.fleet.rain
+	var n := R.count(s)
+	var title := "Rainworks   •   Terrace %d / 6   •   %d / 30 stations"%[R.bay(s)+1,n]
+	if wide: return [title,"V or tap to return to the pumps"]
+	var forecast_id := -1
+	var tip := "Drag a gear set onto the gold socket between the pumps"
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(812,155,"Rainworks",26,h.WHITE,true)
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var kit := int(r.kits.back()) if R.fitted(s) else -1
+	if n==R.SIZE:
+		h.label(812,191,"All 180 flowers in bloom",18,h.GOLD,true)
+		tip = "Six terraces restored   •   V for the aqueducts"
+	else:
+		var terrain: String = ["Marsh","Meadow","Ridge"][(n/5+n%5)%3]
+		h.label(812,190,"%s   •   12M brass per bed"%terrain,18,h.GOLD,true)
+		if kit<0 or held in range(10,13):
+			h.ring(hub(g,n),41,h.GOLD)
+		if kit>=0:
+			tip = "Drag either pump to a bed on its bank   •   Run both if torque allows"
+			if r.pump[0]>=0 and r.pump[1]>=0: tip = "Tap a pump to brake it or release the brake"
+			for j in 2:
+				var p := port(g,n,j)
+				var color: Color = h.GOLD if r.pump[j]<0 else h.MINT
+				h.ring(p,36,color)
+				if r.pump[j]>=0:
+					h.draw_arc(p,41,-PI/2,TAU*R.fraction(s,j)-PI/2,48,h.MINT,4,true)
+				for k in 3:
+					var id := j*3+k
+					if r.beds[n] & (1<<id) or r.pump[j]>=0: continue
+					var dest := target(g,n,id)
+					var ink: Color = DYE[R.kind(n,id)].lightened(.29)
+					var cursor: Vector2 = g.north.pointer if held==j else h.mouse
+					if (held==j or held<0) and dest.distance_to(cursor)<38:
+						forecast_id = id
+						ink = h.MINT
+						h.ring(dest,36,ink)
+					h.panel(dest.x-37,dest.y-16,74,33,h.INK,ink,11)
+					h.label(dest.x-40,dest.y+6,R.FLOWER[R.kind(n,id)],16,ink,true,80)
+				if r.water[j] and not r.reuse[1-j] and r.pump[1-j]>=0:
+					tip = "Drag the pump with blue drops to the opposite pump for 38% less load"
+				for drop in r.water[j]: h.draw_circle(p+Vector2(-54,14*(drop-1)),5,h.MINT)
+				if r.park==j:
+					h.panel(p.x-34,p.y-17,68,34,h.INK,h.GOLD,10)
+					h.label(p.x-34,p.y+5,"Brake",15,h.GOLD,true,68)
+			if held in [0,1]:
+				var a := port(g,n,held)
+				var dest: Vector2 = g.north.pointer
+				if forecast_id>=0: dest = target(g,n,forecast_id).move_toward(a,44.)
+				g.north.arrow(h,a,dest,h.MINT)
+		if held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,h.MINT)
+	for k in 3:
+		var y := card(k).position.y
+		var teeth: int = R.TEETH[k]
+		var ink: Color = h.MINT if kit==k or held==10+k else h.WHITE
+		h.panel(812,y,396,63,h.PANEL,ink if kit==k or held==10+k else h.EDGE,10)
+		h.label(828,y+26,"%d → %d   •   %dM brass"%[teeth,64-teeth,R.PRICE[k]/1000000],18,ink,true)
+		if n<R.SIZE:
+			var peak := R.pressure(n,(2-n%3+3)%3)
+			var solo := R.forecast(s,peak*R.gain(s,k)-R.load_at(s))
+			h.label(828,y+49,"%.2f×   •   Lotus alone %.1f / %.1f N·m"%[float(teeth)/(64-teeth),solo.x,solo.y],16,h.FAINT if solo.z>0. else h.GOLD)
+	for j in 2:
+		var id: int = r.pump[j]
+		var label := "Upper" if j else "Lower"
+		if id>=0:
+			label += "   •   %s %d%%"%[R.FLOWER[R.kind(n,id)],100.*R.fraction(s,j)]
+			if r.reuse[j]: label += "   •   Runoff"
+		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
+		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
+	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
+	if forecast_id>=0:
+		var test := R.preview(s,forecast_id)
+		var color: Color = h.MINT if test.z>0 else h.GOLD
+		h.label(812,517,"After opening   %.1f / %.1f N·m"%[test.x,test.y],17,color)
+		footer = "%s   •   %.2f pump rpm"%[R.FLOWER[R.kind(n,forecast_id)],test.z*R.gain(s,kit)]
+		if test.z<=0.:
+			footer = "Would stall   •   Let the other pump finish" if R.active(s) else "Would stall   •   Fit a slower set"
+	else:
+		h.label(812,517,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	h.label(812,553,footer,16,h.FAINT)
+	if held<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	if R.active(s) and v.z<=0.: tip = "Stalled   •   Brake one pump or shift to 24 → 40 and press 1"
+	for k in 4:
+		var box: Rect2 = g.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	return [title,tip]

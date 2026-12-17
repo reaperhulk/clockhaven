@@ -118,7 +118,7 @@ func build(map,i: int):
 	for k in 12:
 		var theta := TAU*k/12.
 		var port := p+Z.rotated(U,theta)*4.12
-		if k not in [7,8,10,11]:
+		if k not in [3,7,8,10,11]:
 			c.drum(fixed,p+Z.rotated(U,theta)*3.782+U*.5,.119,2.45,GOLD,-1,10)
 		c.drum(fixed,port+U*1.96,.267,.15,GOLD,.222,12)
 		c.drum(fixed,port+U*2.055,.199,.06,INK,-1,12)
@@ -135,7 +135,7 @@ func build(map,i: int):
 	map.Batch.bake_upright(fixed,c.metal)
 	units.append({"input":input,"top":top,"idler":idler,"drive":drive,"outer":outer,
 		"sun":sun,"ring":ring,"carrier":carrier,"planets":planets,"stars":stars,
-		"last_sun":INF,"last_ring":INF,"lit":-1,"forming":false})
+		"output_phase":0.,"last_sun":INF,"last_ring":INF,"lit":-1,"forming":false})
 
 func mesh(map,a,b,phase: float,src: int,dst: int) -> float:
 	var axis: Vector3 = b.position-a.position
@@ -176,7 +176,7 @@ func sync(map,s):
 			var prev = map.loom.stations[n*2+j]
 			var phi := mesh(map,prev.gear,b.input[j],prev.phase,map.loom.W.teeth(n,j),32)
 			b.top[j].rotation.y = fmod(phi,TAU)
-			if j: mesh(map,b.top[j],b.outer,phi,32,68)
+			if j: b.output_phase = mesh(map,b.top[j],b.outer,phi,32,68)
 			else:
 				phi = mesh(map,b.top[j],b.idler,phi,32,24)
 				mesh(map,b.idler,b.drive,phi,24,24)
@@ -353,7 +353,10 @@ func overlay(h) -> Array:
 		if v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
-	h.label(812,539,text,17,h.FAINT)
+	if n==A.SIZE:
+		h.panel(812,523,395,52,h.PANEL,h.GOLD,11)
+		h.label(812,556,"Irrigate the terraces   •   Rainworks [Z]",17,h.GOLD,true,395)
+	else: h.label(812,539,text,17,h.FAINT)
 	if n<24 and not A.active(s):
 		h.label(812,572,"Times assume automatic gearing",16,h.FAINT)
 	if n>=24 and n<A.SIZE:

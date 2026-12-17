@@ -1931,6 +1931,7 @@ func abort_drag():
 	north.opal.held = -1
 	north.loom.held = -1
 	north.dial.held = -1
+	north.rain.held = -1
 	north.organ.held = -1
 	# A release after losing focus still belongs to the workshop stroke.
 	if north.polish.down or north.primer.down: north.hand_down = true

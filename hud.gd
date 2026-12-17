@@ -3595,6 +3595,15 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.rain.inside:
+			control_section(670,175,"Rainworks   [Z]",[
+				["Gears → hub","Fit or exchange the set"],
+				["Pump → bed","Water that bank"],
+				["Tap pump","Brake one of two lifts"],
+				["Blue → pump","Route runoff across"],
+				["After 10 sets","Automatic runoff"],
+				["V","View six terraces"],
+				["Esc","Return to the map"]])
 		elif game.north.dial.inside:
 			control_section(670,175,"Astrolabes   [Q]",[
 				["Hover","Preview the path"],

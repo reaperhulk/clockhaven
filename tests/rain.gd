@@ -1,0 +1,258 @@
+extends RefCounted
+const R = preload("res://rainworks.gd")
+var gauge = preload("res://tests/ember.gd").new()
+
+func check(t):
+	var b = t.map.rain
+	var s = t.game.state
+	var r: Dictionary = s.fleet.rain
+	for i in b.lines.size():
+		var prev = t.map.dial.units[i].outer
+		for k in 10:
+			var g = b.lines[i][k]
+			gauge.mesh(prev,g,68 if k==0 else 32,32)
+			prev = g
+			if k%2==0: continue
+			var n: int = i*5+k/2
+			var unit: Dictionary = b.stations[n]
+			if n>=r.kits.size():
+				assert(unit.gears.is_empty())
+				continue
+			var teeth: int = R.TEETH[r.kits[n]]
+			assert(absf(angle_difference(g.rotation.y,unit.gears[0].rotation.y))<.00001)
+			for j in 2:
+				gauge.mesh(unit.gears[0],unit.gears[j+1],teeth,64-teeth)
+				var spent := 0.
+				for id in range(3*j,3*j+3):
+					var grown := bool(r.beds[n] & (1<<id))
+					if grown: spent += R.turns(n,id)*TAU
+					var visible: bool = grown or (n==r.done and r.pump[j]==id)
+					assert(unit.plants[id].visible==visible,str([n,id,r.beds[n],r.pump]))
+				if n==r.done: spent += R.lift(s,j)
+				assert(absf(angle_difference(unit.pumps[j].rotation.y,-spent))<.0001)
+
+func move(t,dt: float):
+	var s = t.game.state
+	var r: Dictionary = s.fleet.rain
+	var n := R.count(s)
+	var unit = t.map.rain.stations[n]
+	var before: float = s.Honey.travel(s)
+	var spin := []
+	var input := []
+	for j in 2:
+		spin.append(unit.pumps[j].rotation.y)
+		input.append(unit.gears[j+1].rotation.y)
+	var orders: Array = r.pump.duplicate()
+	var park: int = r.park
+	t.wait_for_drive(dt)
+	var arc: float = (s.Honey.travel(s)-before)*R.gain(s,r.kits[n])
+	for j in 2:
+		assert(absf(angle_difference(unit.gears[j+1].rotation.y,input[j]-arc))<.0001,str([n,j,arc]))
+		if r.done==n and orders==r.pump and park==r.park:
+			var angle: float = spin[j]-arc if R.running(s,j) else spin[j]
+			assert(absf(angle_difference(unit.pumps[j].rotation.y,angle))<.0001)
+	if t.game.flight and t.game.flight.is_running(): t.settle()
+
+func continuity(s):
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		b = s.get_script().new()
+		b.restore(0.)
+		for key in ["done","kits","beds","pump","park","water","reuse"]:
+			assert(b.fleet.rain[key]==s.fleet.rain[key])
+	var idle = s.simulation_copy()
+	var start := [R.lift(s,0),R.lift(s,1)]
+	idle.couplings[4] = 0
+	idle.advance_offline(360.)
+	for j in 2: assert(absf(start[j]-R.lift(idle,j))<.00001)
+	a.advance_offline(360.)
+	for j in 360: b.advance(1.)
+	assert(not R.active(a) and not R.active(b))
+	assert(a.fleet.rain.beds==b.fleet.rain.beds and is_equal_approx(a.brass,b.brass))
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001)
+	a.rewind()
+	assert(not R.open(a) and not R.count(a))
+
+func play(t):
+	var g = t.game
+	var b = t.map.rain
+	var s = g.state
+	var fast: bool = t.decision==1.
+	var start: float = t.elapsed
+	if fast: t.key(KEY_Z)
+	else:
+		t.key(KEY_Q)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	assert(b.inside and R.open(s))
+	var r: Dictionary = s.fleet.rain
+	var poor = s.simulation_copy()
+	poor.brass = 0.
+	assert(not R.fit(poor,0) and not R.feed(s,0))
+	assert(b.lines.size()==6)
+	check(t)
+	await t.capture("rain")
+	var reused := 0
+	var stops := 0
+	var plans := [0,0,0]
+	for n in R.SIZE:
+		assert(n==r.done and not R.fitted(s))
+		var center: Vector2 = b.hub(g,n)
+		for id in 6: assert(Rect2(55,108,687,551).has_point(b.target(g,n,id)),str([n,id,b.target(g,n,id)]))
+		var kit := (1 if (n/5+n%5)%3==2 else 2) if fast else n%3
+		plans[kit] += 1
+		var before: float = s.brass
+		if n==0:
+			t.pull(b.card((kit+1)%3).get_center(),center)
+			assert(R.fitted(s))
+		t.pull(b.card(kit).get_center(),center)
+		assert(r.kits.back()==kit and absf(s.brass-before+R.PRICE[kit])<.01)
+		t.wait_for_drive(t.decision)
+		check(t)
+		if n==0: await t.capture("fitted")
+		if n==2 and fast: test_stall(s)
+		for tick in 800:
+			if r.done!=n: break
+			var did := false
+			for j in 2:
+				if r.pump[j]>=0: continue
+				if not fast and R.active(s): continue
+				var next := -1
+				for k in 3:
+					var id := 3*j+k
+					if r.beds[n] & (1<<id): continue
+					if next<0 or (fast and priority(n,id)<priority(n,next)): next = id
+				if next<0: continue
+				var funds: float = s.brass
+				var predicted := R.preview(s,next)
+				if n==2 and j==1 and r.beds[n]==0:
+					t.click(b.port(g,n,j),true,false)
+					t.move_to(b.target(g,n,next))
+					await t.capture("pressure")
+					t.click(b.target(g,n,next),false)
+				else: t.pull(b.port(g,n,j),b.target(g,n,next))
+				var actual: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+				assert(actual.is_equal_approx(predicted),str([n,j,predicted,actual]))
+				assert(r.pump[j]==next and absf(s.brass-funds+R.SEED)<.01,str([n,j,next,b.notice]))
+				assert(not R.fit(s,(kit+1)%3) and not R.feed(s,next))
+				if r.reuse[j]: reused += 1
+				move(t,.1)
+				if n==0 and j==1 and r.beds[n]==0:
+					var p: Vector2 = b.port(g,n,0)
+					t.pull(p,p)
+					assert(r.park==0)
+					var arc := R.lift(s,0)
+					move(t,2.)
+					assert(r.park==0 and R.lift(s,0)==arc)
+					continuity(s)
+					t.pull(p,p)
+					assert(r.park==-1)
+				did = true
+				break
+			if did: continue
+			if fast:
+				for j in 2:
+					if r.water[j] and r.pump[1-j]>=0 and not r.reuse[1-j]:
+						var load := R.load_at(s)
+						t.pull(b.port(g,n,j),b.port(g,n,1-j))
+						assert(r.reuse[1-j] and R.load_at(s)<load)
+						reused += 1
+						if reused==1: await t.capture("runoff")
+						if reused==3: continuity(s)
+			if not R.active(s): break
+			if s.Honey.forecast(s,s.Honey.gear(s)).z==0:
+				var p: Vector2 = b.port(g,n,0)
+				t.pull(p,p)
+				assert(r.park==0)
+				stops += 1
+			if n==8 and tick==9 and fast and OS.get_environment("RAIN_FILM"):
+				await film(t,OS.get_environment("RAIN_FILM"))
+			if n==12 and tick==24: await t.capture("garden-lift")
+			move(t,1. if fast else 2.)
+		assert(r.done==n+1 and r.beds[n]==63,str([n,r.pump,r.load,r.beds[n]]))
+		check(t)
+		if n%5==4: print("Terrace ",n/5+1," | ",t.elapsed-start," | ",s.brass)
+	assert(not R.fit(s,0) and not R.feed(s,0))
+	await t.capture("bloom")
+	t.key(KEY_V)
+	t.settle()
+	assert(b.batches.size()>0)
+	t.wait_for_drive(.25)
+	for batch in b.batches:
+		assert(batch.visible and batch.multimesh.visible_instance_count==batch.parts.size())
+		if DisplayServer.get_name()=="headless": continue
+		for j in batch.live.size():
+			assert(batch.multimesh.get_instance_transform(j).is_equal_approx(batch.live[j].global_transform))
+	await t.capture("terraces")
+	if t.output:
+		var calls := RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME
+		var faces := RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME
+		var wide_calls := RenderingServer.get_rendering_info(calls)
+		var wide_faces := RenderingServer.get_rendering_info(faces)
+		b.ungroup()
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var individual := RenderingServer.get_rendering_info(calls)
+		print("Rainworks overview draws | individual ",individual," | grouped ",wide_calls," | primitives ",wide_faces)
+		assert(wide_calls<individual and wide_faces==RenderingServer.get_rendering_info(faces))
+		t.wait_for_drive(0.)
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Rainworks | %.2f seconds | %.2f cumulative | %s kits | %d reused | %d brakes"%[t.elapsed-start,t.crown+t.elapsed,plans,reused,stops])
+
+func priority(n: int,id: int) -> int:
+	var k := R.kind(n,id)
+	if id>=3 and (n/5+n%5)%3==2: return [0,2,1][k]
+	return k
+
+
+func test_stall(s):
+	var copy = s.simulation_copy()
+	assert(R.fit(copy,2))
+	for j in 2:
+		for id in range(3*j,3*j+3):
+			if R.kind(2,id)==2: assert(R.feed(copy,id))
+	assert(copy.Honey.forecast(copy,copy.Honey.gear(copy)).z==0.)
+	copy.advance_offline(10.)
+	assert(R.active(copy))
+	assert(R.brake(copy,0))
+	copy.advance_offline(360.)
+	assert(not R.active(copy) and copy.fleet.rain.park==-1)
+
+func film(t,folder: String):
+	var g = t.game
+	var b = t.map.rain
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var pose := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var costs := []
+	for i in 240:
+		move(t,1./30.)
+		var u := smoothstep(0.,239.,i)
+		g.yaw = lerpf(-.78,.29,u)
+		g.pitch = lerpf(.68,1.14,u)
+		g.zoom = lerpf(9.5,15.,u)
+		g.focus = b.root.global_position+b.axis(t.map,8)+Vector3(-1.6,.8,-1.3)
+		g.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.93)==OK)
+		costs.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	costs.sort()
+	print("Rainworks draws | median ",costs[120]," | p95 ",costs[228])
+	g.state = original
+	g.focus = focus
+	g.yaw = pose.x
+	g.pitch = pose.y
+	g.zoom = pose.z
+	t.elapsed = elapsed
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)

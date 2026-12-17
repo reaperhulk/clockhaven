@@ -68,7 +68,7 @@ static func driving(s) -> bool:
 	return pending(s)>0 or external_load(s)
 
 static func external_load(s) -> bool:
-	return s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Dial.active(s) or s.Weave.active(s) or s.Orchard.active(s) or s.Ember.active(s) or s.Rime.active(s) or s.Helio.active(s) or s.Prism.active(s) or s.Delta.active(s)
+	return s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Rain.active(s) or s.Dial.active(s) or s.Weave.active(s) or s.Orchard.active(s) or s.Ember.active(s) or s.Rime.active(s) or s.Helio.active(s) or s.Prism.active(s) or s.Delta.active(s)
 
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
@@ -100,6 +100,7 @@ static func torque(s) -> float:
 	return .16*s.Ice.count(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
 
 static func work(s) -> float:
+	if s.Rain.active(s): return s.Rain.load_at(s)
 	if s.Dial.active(s): return s.Dial.load_at(s)
 	if s.Weave.active(s): return s.Weave.load_at(s)
 	if s.Orchard.active(s): return s.Orchard.load_at(s)
@@ -122,9 +123,9 @@ static func work(s) -> float:
 static func load_at(s) -> float:
 	return torque(s)*ratio(gear(s))
 
-static func forecast(s,k: int) -> Vector3:
+static func forecast(s,k: int,extra := 0.) -> Vector3:
 	var r := ratio(k)
-	var load: float = torque(s)*r+(s.Rounds.LOAD if s.round_stop>0 else 0.)
+	var load: float = (torque(s)+extra)*r+(s.Rounds.LOAD if s.round_stop>0 else 0.)
 	var best: Vector2 = s.North.forecast(s,s.couplings[4],load)
 	if s.governor:
 		for slot in [1,2]:
@@ -172,6 +173,9 @@ static func finish(s):
 	h.anchor = s.shafts[4]
 	if s.Locks.active(s):
 		s.Locks.finish(s)
+		return
+	if s.Rain.active(s):
+		s.Rain.finish(s)
 		return
 	if s.Dial.active(s):
 		s.Dial.finish(s)
