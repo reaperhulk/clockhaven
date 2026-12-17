@@ -107,11 +107,11 @@ func exercise(split: bool):
 	s.brass = 0
 	drag(line.origin,line.ports[0])
 	assert(s.order==1 and s.turn_rim(1,7)==4.75)
-	assert(s.next_tool_price(1)==218)
-	s.brass = 217
+	assert(s.next_tool_price(1)==210)
+	s.brass = 209
 	game._process(0)
 	assert(not game.gate_ready() and s.raise_pier(0.5)==0)
-	s.brass = 218
+	s.brass = 210
 	assert(is_equal_approx(game.gate_limit(),0.52))
 	p = game.gate_mark(0.25)
 	assert(p.distance_to(game.gate_mark(0.52))>20)

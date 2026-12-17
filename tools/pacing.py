@@ -177,7 +177,7 @@ for job in tracked:
             assert len(paid) == 1, (key, paid)
             strokes.extend(paid)
             assert max(b[0] - a[1] for a, b in zip(strokes[1:], strokes[2:])) <= 6, (key, strokes)
-    elif job == "Lantern row":
+    elif job in {"Terraces", "Lantern row"}:
         check_gaps(job, 9.5)
         row = next(row for row in runs["Direct|Hand only|2|Hold"] if row[0] == job)
         paid = [(a, b) for a, b, kind in row[15] if kind == "hand" and a >= row[2]]

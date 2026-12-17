@@ -235,7 +235,7 @@ Turn either blue crank clockwise to help the funded lift reach 70%. Once the sec
 
 When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at the top of the front shaft. From the front half of the district, drag it counterclockwise. Three turns advance the teal ring one turn clockwise. The ratchet holds when you reverse. Release to restore the clutch you started with. Starwatch’s blue handle passes above the small gear as the dome turns.
 
-During Roof spires at Sunwheel, seat the rim at 25%. At 218 brass, pull the blue center of the sunburst upward to 52%. At 340 brass the motor starts. Catch the moving crown and lift it to 72% to help, or let the motor finish. If power arrives during a pull you can keep lifting in one motion. Releasing the grip returns control to the motor. A disconnected pair stays disconnected.
+During Roof spires at Sunwheel, seat the rim at 25%. At 210 brass, pull the blue center of the sunburst upward to 52%. At 330 brass the motor starts. Catch the moving crown and lift it to 72% to help, or let the motor finish. If power arrives during a pull you can keep lifting in one motion. Releasing the grip returns control to the motor. A disconnected pair stays disconnected.
 
 If the second press opened Sunwheel and the Gearmill is still at level 2, check the drum panel before fitting the Windmill. It shows how Gearmill 3 would change available torque in Reduction under the current main gear and spring charge. Press **R** to return to the workshops if you want the upgrade.
 

@@ -28,7 +28,7 @@ const PROJECTS = [
 	["Viaduct","Zodiac dial","Celestial rings","Eternal sun"]
 ]
 const PROJECT_COSTS = [
-	[175,340,540],[2000,3290,4040],
+	[175,330,540],[2000,3290,4040],
 	[4900,7200,8500,11950],[5150,7600,10800,14550],
 	[24400,40000,61100,86500]
 ]
@@ -622,7 +622,7 @@ const PIER_START := 0.16
 const PIER_GRIP := HAND_LIMIT
 # The first pawl seats on the savings stroke. Payment frees the
 # same grip for a second pull while the motor takes up the load.
-const PIER_PRICE := 218
+const PIER_PRICE := 210
 const PIER_SEAT := 0.52
 const PIER_STOP := 0.72
 # The shuttle advances one panel per 13% of shaft travel. Leave the
