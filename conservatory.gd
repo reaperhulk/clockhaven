@@ -392,9 +392,13 @@ func overlay(h) -> Array:
 			var ink: Color = h.GOLD if not setting else h.MINT
 			h.panel(b.position.x,b.position.y,79,42,h.INK,ink,10)
 			h.label(b.position.x,b.position.y+27,("Auto" if j<3 else "Eco") if setting else "+2 Nm",15,ink,true,79)
-	h.label(797,575,"Left dial   •   Power or automatic watering",16,h.WHITE,false,430)
-	h.label(797,601,"Right dial   •   Power or 25% less load",16,h.WHITE,false,430)
-	h.label(797,635,"V for a side view   •   F1 for controls",15,h.FAINT,false,430)
+	if total==18:
+		h.panel(814,562,397,69,h.INK,h.GOLD,14)
+		h.label(814,605,"Apiary   →",22,h.GOLD,true,397)
+	else:
+		h.label(797,575,"Left dial   •   Power or automatic watering",16,h.WHITE,false,430)
+		h.label(797,601,"Right dial   •   Power or 25% less load",16,h.WHITE,false,430)
+		h.label(797,635,"V for a side view   •   F1 for controls",15,h.FAINT,false,430)
 	var release := false
 	for i in 3:
 		if not W.can_bleed(s,i): continue
@@ -420,10 +424,6 @@ func overlay(h) -> Array:
 			h.draw_circle(point,10,h.INK)
 			h.ring(point,10,h.MINT)
 			h.draw_circle(point,5,h.MINT)
-	if total==18:
-		h.panel(810,554,408,74,h.PANEL,h.PANEL,9)
-		h.panel(814,562,397,69,h.INK,h.GOLD,14)
-		h.label(814,605,"Apiary   →",22,h.GOLD,true,397)
 	if held>=40 and held<60:
 		game.north.arrow(h,cup(game,held-40),game.north.pointer)
 		title = "Return %.1f water to another bed"%W.captured(s,held-40)
