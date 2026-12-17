@@ -3577,7 +3577,16 @@ func controls_menu():
 		var cams: bool = game.north.N.ring_complete(game.state)
 		var cables: bool = game.north.Relay.unlocked(game.state)
 		var musical: bool = game.north.Rounds.available(game.state) and (not game.north.detail or game.north.following)
-		if musical:
+		var glass: bool = musical and game.state.movements==8
+		if glass:
+			control_section(670,175,"Glassworks",[
+				["Terminal spire","Visit the musical clock"],
+				["Open glassworks","See saved patterns"],
+				["Score → rim","Choose a starting pane"],
+				["Socket number","Colour matches inside"],
+				["Teal socket","Two matches or fewer"],
+				["Off the rim","Cancel without buying"]])
+		elif musical:
 			control_section(670,175,"Musical clock",[
 				["Numbered terminal","Visit its musical dial"],
 				["Select a row","Travel to that voice"],
@@ -3663,7 +3672,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if musical:
+		if glass:
+			control_section(670,423,"Share the drive",[
+				["Terminal name","Check another window"],
+				["Each match","+2 N·m while firing"],
+				["First pane fitted","A weight is ready"],
+				["Gold → teal","Cut ring load by 55%"],
+				["Each ring","+4% base northern trade"],
+				["Clock hub → number","Replay a score"]])
+		elif musical:
 			control_section(670,423,"Listen to the drive",[
 				["One pin per beat","Start a movement"],
 				["Gold hand","Sounds each passing pin"],
@@ -3699,6 +3716,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if glass:
+			label(147,673,"Choose four different scores for each window. One can fire while another waits.",17,WHITE,false,986)
+			label(147,698,"All four terminals draw on the same shaft. Fewer matching colours leave more torque for other rings.",16,MINT,false,986)
 			return
 		if musical:
 			label(147,673,"Fill all eight beats. Each voice has a fixed rhythm that you can rotate until the last row is set.",17,WHITE,false,986)

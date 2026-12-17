@@ -127,6 +127,7 @@ func play(t):
 	assert(absf(finish-first-(174. if t.decision==1. else 326.))<12.)
 	await t.capture("mastered")
 	assert(s.arrangements.size()==8)
+	await preload("res://tests/glass.gd").new().play(t)
 	t.key(KEY_ESCAPE)
 	t.settle()
 	t.visit(map.freight_point(game,8,true))

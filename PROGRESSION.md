@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays and the musical clock are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock and the glassworks are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades and eight musical movements. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements and four stained-glass windows. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -37,6 +37,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Four cages | 37:08 | 50:32 |
 | Four relay beacons | 39:24 | 54:22 |
 | Eight musical movements | 42:20 | 59:53 |
+| Four glassworks windows | 45:52 | 65:30 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -75,6 +76,14 @@ The four relay beacons open a shared eight-beat score. Each terminal has a diffe
 Playback starts at the next downbeat and adds 6 N·m to the line. The hands follow the return pulleys for three to six turns per movement. Shifting changes the tempo. A stopped shaft holds the score in place. Each first performance adds five percentage points of the base northern trade income, up to 40% for the era. The spire replays saved arrangements without awarding the bonus again.
 
 The continuous test checks hand position at all 288 strikes and covers invalid placements, stalls, saves, offline progress and replay. Set `CLOCK_RECORD` to an absolute WAV path and run the industrial route with `--max-fps 60` before `-s` to capture Night watch from the master bus.
+
+## Glassworks
+
+Each of the eight saved arrangements becomes a strip of coloured glass. A terminal fires four different strips, each costing 200,000 brass times its ring number. Drag a strip to the starting position on the window. At most two colours may line up with the previous ring. Each match adds 2 N·m to the ring's base load of 2.5, 3, 3.5 or 4 N·m. The first pane unlocks a counterweight that cuts that ring's load by 55% when dragged across the dial.
+
+Each terminal can fire one ring and hold one more in reserve. Queued work takes over automatically. The two inner rings fire a pane every 1⅛ turns and the outer two every 2⅛ turns after alignment. A new pane seats as the hand reaches its socket. All four terminals share one drive with the musical clock. Each completed ring adds four percentage points to the base northern trade bonus for the era.
+
+The faster route balances active rings between orders. The slower route leaves the weights alone. Both check saved colours against the socket order, exercise invalid drops and compare six hundred seconds offline with half-second simulation steps. The clearance check clips neighbouring mesh faces to the height of the glass, including samples of the moving zodiac pinions.
 
 ## What earns, what limits and what persists
 

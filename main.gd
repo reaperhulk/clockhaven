@@ -1909,6 +1909,7 @@ func abort_drag():
 	north.fitting = false
 	north.chart.cancel()
 	north.music.cancel()
+	north.works_ui.cancel()
 	# A release after losing focus still belongs to the workshop stroke.
 	if north.polish.down or north.primer.down: north.hand_down = true
 	north.polish.cancel()

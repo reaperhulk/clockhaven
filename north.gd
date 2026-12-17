@@ -490,7 +490,7 @@ static func trade(s, extra_blanks := 0.0, exclude := -1, extra_premium := 0.0) -
 	var count := throughput(s)+extra_blanks
 	if count<=0: return 1.
 	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)*(1.+s.movements*s.Rounds.GAIN)
+	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)*(1.+s.movements*s.Rounds.GAIN+.04*s.Glass.total(s))
 
 # Each finished station adds the same premium per main shaft turn.
 # Evaluate one increment at the current ratio, including after the last polish.
@@ -576,7 +576,7 @@ static func cam_limit(s) -> float:
 
 static func cam_load(s) -> float:
 	var head := cam_head(s,active_cam(s))
-	if head<0: return s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s)
+	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)
 	# Cutting force is measured at the tool and reflected to the line.
 	if head%2==0: return 2.*tool_ratio(head)
 	var balance: float = active_cam(s).balanced.size()/float(valves(head))

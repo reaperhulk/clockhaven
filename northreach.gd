@@ -461,6 +461,7 @@ func sync(s):
 			if not s.relays.is_empty() or site.tram.sections:
 				site.tram.sync_relay(s)
 				site.tram.sync_comb(s)
+				if s.windows or site.tram.rose_count: site.tram.sync_window(s)
 		if site.works:
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
@@ -549,7 +550,7 @@ func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector
 	game.pitch = lerpf(start.y,finish.y,t)+(.24 if selected in N.PRESSES else .49)*arc
 	game.zoom = lerpf(start.z,finish.z,t)+4.2*arc
 
-func frame(game, close: bool, cable := false, to_tool := false, play_clock := false):
+func frame(game, close: bool, cable := false, to_tool := false, play_clock := false, glass := false):
 	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
@@ -560,8 +561,10 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	freight_drag = false
 	sign_down = -1
 	music.cancel()
+	works_ui.cancel()
 	following = cable and close
 	tuning = following and Rounds.available(game.state) and (play_clock or game.state.movements<8)
+	glazing = tuning and glass
 	detail = close
 	held = -1
 	var pos := Vector3(-1,0,-13.65)
@@ -644,10 +647,10 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		size = 8.2
 		yaw = {3:0.,4:0.,7:-1.36,8:1.36}[selected]
 		if tuning:
-			size = 6.25
+			size = 8.85 if glazing else 6.25
 			tilt = 1.43
 			yaw = 0.
-			pos = terminal.follower.global_position+UP*(terminal.height+.4)+Vector3.RIGHT*1.9
+			pos = terminal.follower.global_position+UP*(terminal.height+.4)+Vector3.RIGHT*(2.79 if glazing else 1.9)
 	# Unwrap the start, keeping the destination canonical even when
 	# the previous and next bearings straddle the back of the map.
 	yaw = wrapf(yaw,-PI,PI)
@@ -1457,6 +1460,8 @@ var freight_drag := false
 var sign_down := -1
 const Rounds = preload("res://rounds.gd")
 var tuning := false
+var glazing := false
+var works_ui := preload("res://glassworks.gd").new()
 var music := preload("res://music_box.gd").new()
 var chart := preload("res://polar_chart.gd").new()
 
@@ -1765,6 +1770,7 @@ func input(game, event):
 		if following and not tuning and s.movements==8 and start.distance_to(music.hub(game))<=48:
 			frame(game,true,true,false,true)
 			return
+		if works_ui.press(game,start): return
 		if music.press(game,start): return
 		die_source = die_at(game,start)
 		if die_source>=0: return
@@ -1803,6 +1809,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if works_ui.weight>=0 or works_ui.page>=0 or works_ui.pressed>=0:
+			works_ui.release(game,pointer)
+			return
 		if music.dragging or music.pressed>=0:
 			music.release(game,pointer)
 			return
@@ -2107,6 +2116,7 @@ func overlay(h):
 		var progress := "%d / 4 cams"%(s.cam_orders.size()-N.pending_cams(s))
 		if Relay.unlocked(s): progress = "%d / 12 tiers"%Relay.built(s)
 		if Rounds.available(s): progress = "%d / 8 scores"%s.movements
+		if s.movements==8: progress = "%d / 16 rings"%s.Glass.total(s)
 		h.label(268,71,progress,15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
@@ -2422,7 +2432,8 @@ func overlay(h):
 		goal = "%s   •   %.1f carriers/min"%[N.NAMES[selected],rate]
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
 		if music.showing(self,s):
-			var tips := music.overlay(h)
+			var tips := works_ui.overlay(h) if glazing else music.overlay(h)
+			if not glazing and s.movements==8: works_ui.switch_label(h)
 			goal = tips[0]
 			help = tips[1]
 		elif Relay.open(s,selected):
@@ -2444,7 +2455,7 @@ func overlay(h):
 					mark_carrier(h,cart,base,"Ballast",h.MINT)
 			elif s.movements==8:
 				h.ring(music.hub(game),31,h.GOLD)
-				help = "Select the spire to replay your eight movements"
+				help = "Select the spire for glassworks and musical replay"
 			elif Relay.tier(s,selected)<3: help = "Esc for map   •   Drag a free table gear to this terminal"
 		else:
 			help = freight_overlay(h,selected)
@@ -2572,7 +2583,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

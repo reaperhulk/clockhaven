@@ -339,3 +339,79 @@ func sync_comb(s):
 			m.bar(pin_angle(beat),1.37,1.46,.16,.369,.028,Color(EDGE))
 	comb = m.attach(fixed,finish)
 	comb.position = Vector3(0,height,span)
+
+const Glass = preload("res://glass.gd")
+var rose: MeshInstance3D
+var rose_count := 0
+
+func trim_radius(facing: float, radius: float) -> float:
+	if facing<.25: return radius
+	var reach := 2.31 if town==3 else 1.94
+	var cap := reach/facing
+	var outer := Glass.INNER+4*Glass.WIDTH
+	# Smooth minimum rounds the shoulders at the transition to the rim.
+	var limit := (outer+cap-sqrt(pow(outer-cap,2)+.012))*.5
+	return Glass.INNER+(radius-Glass.INNER)*(limit-Glass.INNER)/(outer-Glass.INNER)
+
+func socket(j: int, radius: float) -> Vector3:
+	if town in [3,4]:
+		radius = trim_radius(sin(angle+pin_angle(j))*(1. if town==3 else -1.),radius)
+	return fixed.to_global(Vector3.BACK*span+Vector3(0,height+.34,radius).rotated(UP,pin_angle(j)))
+
+# Build a single stationary mesh only when a new pane locks. A brass
+# flange seats against the 32-sided outer face of the existing gallery.
+func sync_window(s):
+	var line: Array = s.windows.get(town,[])
+	var count := 0
+	for job in line: count += Glass.panes(s,job)
+	if count==rose_count: return
+	rose_count = count
+	if not count:
+		if rose:
+			rose.visible = false
+			rose.queue_free()
+			rose = null
+		return
+	var m := preload("res://metalwork.gd").new()
+	var gold := Color(EDGE)
+	m.ring(1.82,1.92,.090,.170,gold,32)
+	var flange := m.vertices.size()
+	for n in count:
+		var layer := n/8
+		var job: Dictionary = line[layer]
+		var k: int = (job.offset+n)%8
+		var center := pin_angle(k)
+		var r := Glass.INNER+Glass.WIDTH*layer
+		var tint: Color = Glass.COLORS[job.cells[k]]
+		for i in 16:
+			var a := center+(i-8)*TAU/128
+			var u := m.radial(a,1.)
+			var v := m.radial(a+TAU/128,1.)
+			var edge := r+Glass.WIDTH
+			m.strip(u*edge,v*edge,r,.217,.084,Color(GOLD))
+			if i==0 or i==15: continue
+			var f := minf(i,15-i)/7.
+			var width := .043+.075*f
+			var mid := r+.135
+			m.strip(u*(mid+width),v*(mid+width),mid-width,.28,.042,tint.darkened(.42-.36*f))
+			if i in [7,8]:
+				m.strip(u*(mid+.065),v*(mid+.065),mid-.065,.312,.022,tint.lightened(.5))
+			m.strip(u*edge,v*edge,edge-.023,.28,.042,gold)
+		m.bar(center-PI/8,r+.015,r+.255,.044,.29,.062,gold)
+	# Confine the two inner windows to the outside of the central
+	# mechanism's swept cylinder. Only shorten radial spans, keeping
+	# every pane centred on its own shaft crossing and its brass seat.
+	if town in [3,4]:
+		var inward := Vector3.RIGHT.rotated(UP,-angle)*(1. if town==3 else -1.)
+		for i in range(flange,m.vertices.size()):
+			var v := m.vertices[i]
+			var r := Vector2(v.x,v.z).length()
+			if r<=Glass.INNER: continue
+			var facing := v.dot(inward)/r
+			var radius := trim_radius(facing,r)
+			m.vertices[i] = Vector3(v.x*radius/r,v.y,v.z*radius/r)
+	if rose:
+		rose.mesh = m.bake()
+	else:
+		rose = m.attach(fixed,finish)
+		rose.position = Vector3(0,height,span)
