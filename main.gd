@@ -1913,6 +1913,7 @@ func abort_drag():
 	north.mill.holding = 0
 	north.yard.held = -1
 	north.bridge.held = -1
+	north.lathe.held = -1
 	# A release after losing focus still belongs to the workshop stroke.
 	if north.polish.down or north.primer.down: north.hand_down = true
 	north.polish.cancel()

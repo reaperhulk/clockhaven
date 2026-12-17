@@ -133,6 +133,7 @@ func play(t):
 	await preload("res://tests/silk.gd").new().play(t)
 	await preload("res://tests/fleet.gd").new().play(t)
 	await preload("res://tests/skyway.gd").new().play(t)
+	await preload("res://tests/rose.gd").new().play(t)
 	t.visit(map.freight_point(game,8,true))
 	assert(not map.tuning)
 	t.visit(music.hub(game))

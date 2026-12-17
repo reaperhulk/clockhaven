@@ -224,6 +224,7 @@ func press(game,p: Vector2) -> bool:
 	held = -1
 	if wide: held = 9
 	elif LINK.has_point(p): held = 8
+	elif s.Rose.open(s) and game.north.lathe.LINK.has_point(p): held = 10
 	elif S.count(s)<S.LOAD.size():
 		if S.spans(s).size()==S.count(s):
 			for k in 3:
@@ -243,6 +244,9 @@ func release(game,p: Vector2):
 	var from := held
 	held = -1
 	var ok := false
+	if from==10:
+		if game.north.lathe.LINK.has_point(p): game.north.view_lathe(game,false)
+		return
 	if from==9:
 		game.north.view_bridge(game,false)
 		return
@@ -288,6 +292,8 @@ func overlay(h) -> Array:
 	h.label(798,546,"%d Lift   •   %d Trade   •   %d%% off gears"%[lift,3-lift,(3-lift)*20],17,h.GOLD,false,424)
 	h.label(798,572,"Refit ships for more torque or lower prices",15,h.FAINT,false,424)
 	if n==S.LOAD.size():
+		h.panel(808,452,406,61,h.INK,h.GOLD,13)
+		h.label(808,490,"Rose lathe   →",21,h.GOLD,true,406)
 		h.label(798,285,"The causeway is turning",24,h.GOLD,true,424)
 		h.label(798,326,"All twelve spans share the Harbor drive",17,h.WHITE,false,424)
 		return [title,help]

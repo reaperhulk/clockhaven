@@ -53,6 +53,7 @@ const Glass = preload("res://glass.gd")
 const Silk = preload("res://silk.gd")
 const Air = preload("res://aerostat.gd")
 const Skyway = preload("res://skyway.gd")
+const Rose = preload("res://rose.gd")
 var fleet := {}
 var silk := []
 var shuttle := [0,0,0]
@@ -1242,7 +1243,7 @@ const TIDE_TORQUE := 3.0
 func stall_torque() -> float:
 	# The first purchase engages a starter spring until the mill takes over.
 	if not levels[0]: return 7.0 if jobs.has(0) else 0.0
-	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT
+	return (10.0 if guide==Chart.ANVIL else 6.0) + levels[0]*MILL_TORQUE + projects[2]*TIDE_TORQUE + (North.press_torque(self) if north[0]==3 else 0.0) + Air.total(self,0)*Air.LIFT + Rose.bonus(self,0)*Rose.TORQUE
 
 # The light return cam feeds blanks to the 16-tooth Overdrive output.
 # With the input clutch open only actual hand travel stamps brass.
@@ -2195,7 +2196,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if silk:
 				var fabric := Silk.current(self)
 				if fabric: cam_stop = minf(cam_stop,fabric.finish)
-			if fleet: cam_stop = minf(cam_stop,minf(Air.limit(self),Skyway.limit(self)))
+			if fleet: cam_stop = minf(cam_stop,minf(Air.limit(self),minf(Skyway.limit(self),Rose.limit(self))))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:

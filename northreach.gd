@@ -54,6 +54,7 @@ func fit_collar(tower: Node3D, rail: float) -> MeshInstance3D:
 var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
+var lathe := preload("res://lathe.gd").new()
 var bridge := preload("res://viaduct_view.gd").new()
 var yard := preload("res://planetary.gd").new()
 var mill := preload("res://mill.gd").new()
@@ -494,6 +495,7 @@ func sync(s):
 	mill.sync(self,s)
 	yard.sync(self,s)
 	bridge.sync(self,s)
+	lathe.sync(self,s)
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -566,7 +568,12 @@ func view_bridge(game,wide: bool):
 	bridge.wide = wide
 	frame(game,true,false,false,false,false,Extension.BRIDGE)
 
-enum Extension {NONE,MILL,FLEET,BRIDGE}
+func view_lathe(game,close: bool):
+	selected = 0
+	lathe.close = close
+	frame(game,true,false,false,false,false,Extension.LATHE)
+
+enum Extension {NONE,MILL,FLEET,BRIDGE,LATHE}
 
 func frame(game, close: bool, cable := false, to_tool := false, play_clock := false, glass := false, extension := Extension.NONE):
 	var east := extension==Extension.MILL
@@ -585,6 +592,10 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	following = cable and close
 	tuning = following and Rounds.available(game.state) and (play_clock or game.state.movements<8)
 	glazing = tuning and glass
+	lathe.inside = extension==Extension.LATHE
+	lathe.held = -1
+	if not lathe.inside: lathe.close = false
+	if not lathe.close: lathe.inspect = -1
 	bridge.inside = extension==Extension.BRIDGE
 	bridge.held = -1
 	yard.inside = fleet
@@ -697,6 +708,11 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		pos = bridge.focus(yard,game.state)
 		size = maxf(21.,bridge.end(game.state,game.state.Skyway.spans(game.state).size()).length()*.76+10.) if bridge.wide else 19.
 		tilt = .87 if bridge.wide else 1.
+		yaw = 0.
+	if lathe.inside:
+		pos = lathe.origin(self,game.state)+UP*.91+Vector3.RIGHT*(0. if lathe.close else 6.35)
+		size = 16.6 if lathe.close else 21.
+		tilt = 1.555 if lathe.close else 1.22
 		yaw = 0.
 	# Unwrap the start, keeping the destination canonical even when
 	# the previous and next bearings straddle the back of the map.
@@ -1406,7 +1422,10 @@ func inspect_at(game, p: Vector2) -> bool:
 	if not detail and game.state.Air.open(game.state) and yard.mark(game).has_point(p):
 		view_yard(game,false)
 		return true
-	if yard.inside or bridge.inside: return false
+	if not detail and game.state.Rose.open(game.state) and lathe.MAP.has_point(p):
+		view_lathe(game,false)
+		return true
+	if yard.inside or bridge.inside or lathe.inside: return false
 	if not detail and game.state.Silk.open(game.state) and mill.mark(game).has_point(p):
 		selected = 0
 		frame(game,true,false,false,false,false,Extension.MILL)
@@ -1773,7 +1792,8 @@ func input(game, event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_V:
-				if bridge.inside: view_bridge(game,not bridge.wide)
+				if lathe.inside: view_lathe(game,not lathe.close)
+				elif bridge.inside: view_bridge(game,not bridge.wide)
 				elif yard.inside: view_yard(game,not yard.overlook)
 			KEY_K: action(game,"city")
 			KEY_R: action(game,"home")
@@ -1803,6 +1823,7 @@ func input(game, event):
 		if assist.held: assist.move(game,pointer)
 		mill.draw_thread(game,pointer)
 		bridge.trace(game,pointer)
+		lathe.trace(game,pointer)
 		chart.move(game,pointer)
 		return
 	var zoom_delta := 0.0
@@ -1829,7 +1850,7 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
-		if bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
+		if lathe.press(game,start) or bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
 		if following and not tuning and s.movements==8 and start.distance_to(music.hub(game))<=48:
 			frame(game,true,true,false,true)
 			return
@@ -1872,6 +1893,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if lathe.held>=0:
+			lathe.release(game,pointer)
+			return
 		if bridge.held>=0:
 			bridge.release(game,pointer)
 			return
@@ -2192,6 +2216,7 @@ func overlay(h):
 		if s.Silk.open(s): progress = "%d / 12 silks"%s.Silk.count(s)
 		if s.Air.open(s): progress = "%d / 12 rigged"%s.Air.total(s)
 		if s.Skyway.ready(s): progress = "%d / 12 spans"%s.Skyway.count(s)
+		if s.Rose.open(s): progress = "%d / 24 cuts"%s.Rose.count(s)
 		h.label(268,71,progress,15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
@@ -2563,6 +2588,15 @@ func overlay(h):
 		if s.Skyway.ready(s):
 			goal = "Skyway   •   %d of 12 spans"%s.Skyway.count(s)
 			help = "Open Silk fleet to visit the skyway"
+		if s.Rose.open(s):
+			h.panel(lathe.MAP.position.x,lathe.MAP.position.y,lathe.MAP.size.x,43,h.INK,h.GOLD,15)
+			h.label(lathe.MAP.position.x,lathe.MAP.position.y+28,"Rose lathe",18,h.GOLD,true,lathe.MAP.size.x)
+			goal = "Rose lathe   •   %d of 6 dials"%s.Rose.mounts(s).size()
+			help = "Follow the Skyway to engrave dials"
+	if lathe.inside and not busy:
+		var tips := lathe.overlay(h)
+		goal = tips[0]
+		help = tips[1]
 	if bridge.inside and not busy:
 		var tips := bridge.overlay(h)
 		goal = tips[0]
@@ -2685,7 +2719,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if bridge.held>=0 or yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if lathe.held>=0 or bridge.held>=0 or yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

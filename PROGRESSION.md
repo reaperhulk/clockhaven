@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet and the first twelve Skyway spans are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans and six rose lathe dials are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships and twelve Skyway spans. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans and twenty-four engravings. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -41,6 +41,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Twelve silks | 51:17 | 80:34 |
 | Three fully rigged airships | 53:23 | 86:32 |
 | Twelve Skyway spans | 58:18 | 100:27 |
+| Six dials | 63:53 | 111:35 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -133,6 +134,21 @@ The twelve spans are the first specialization challenge. A chosen gear remains p
 Each Trade ship cuts wheel prices by 20% of list price. Each towing Lift ship removes 30% of the remaining load, compared with 12% for a towing Trade ship. Linking three ships removes another 58% of the remaining load. Players can refit ships for free even during a stall.
 
 The faster route starts with one Lift and two Trade ships, then changes one Trade ship to Lift after six spans. It compares hoist rpm with all three towing, sends the ships one at a time and joins their lines when possible. The four-second route tries each wheel in turn, then uses large wheels and only tows when needed to start the lift. Both routes measure the time to afford each wheel. A choice that minimizes lifting time can still lose time waiting for brass.
+
+## Rose lathe
+
+The last Skyway wheel drives a carriage around a fixed 48-tooth sun. Four rolling wheels offer distinct combinations of petals and orbits. If the rolling wheel has T teeth, the pen turns 1 + 48/T times per carrier revolution. The trace closes after T/gcd(48,T) carrier turns. The pin can sit at 32%, 55% or 78% of the pitch radius.
+
+| Teeth | Petals | Orbits |
+| ---: | ---: | ---: |
+| 18 | 8 | 3 |
+| 20 | 12 | 5 |
+| 28 | 12 | 7 |
+| 30 | 8 | 5 |
+
+Four cuts make one dial. Each Power dial adds 2 N·m to the motor. Each Bearings dial removes 8% of the northern line’s pre-dial drag. The first four Bearings dials also oil one more cut at the beginning of each new plate. Manual or automatic oiling reduces the current cutting load by 54%. Reassigning dials changes motor and drag immediately. Oil already applied stays on the current cut.
+
+The fast route oils by hand and assigns the first two dials to Bearings. The slower route starts with Power and leaves oiling to later Bearings dials. The routes also differ in fleet allocation, governor use and time between decisions. The measured difference includes all those effects.
 
 ## What earns, what limits and what persists
 

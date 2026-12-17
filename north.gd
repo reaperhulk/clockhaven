@@ -450,7 +450,7 @@ static func line_drag(s) -> float:
 	for i in range(1,PLAN.size()):
 		if s.north[i]>=2:
 			total += (0.045+0.011*PLAN[i][3])*tool_ratio(i)**2
-	return total*(1.-.03*Relay.built(s)-.015*s.Silk.count(s))
+	return total*(1.-.03*Relay.built(s)-.015*s.Silk.count(s))*(1.-s.Rose.bonus(s,1)*s.Rose.OIL)
 
 # One blank per station per table revolution. Paired dies work on
 # opposite faces and do not double output. Only lit beacons ship brass.
@@ -577,7 +577,7 @@ static func cam_limit(s) -> float:
 
 static func cam_load(s) -> float:
 	var head := cam_head(s,active_cam(s))
-	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)+s.Skyway.load_at(s)
+	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)+s.Skyway.load_at(s)+s.Rose.load_at(s)
 	# Cutting force is measured at the tool and reflected to the line.
 	if head%2==0: return 2.*tool_ratio(head)
 	var balance: float = active_cam(s).balanced.size()/float(valves(head))

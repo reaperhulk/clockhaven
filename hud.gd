@@ -3581,7 +3581,16 @@ func controls_menu():
 		var silk: bool = game.north.mill.inside or (not game.north.detail and game.state.Silk.open(game.state))
 		var fleet: bool = game.north.yard.inside or (not game.north.detail and game.state.Air.open(game.state))
 		var skyway: bool = game.north.bridge.inside
-		if skyway:
+		var rose: bool = game.north.lathe.inside
+		if rose:
+			control_section(670,175,"Rose lathe",[
+				["Gear → socket","Match petals and orbits"],
+				["Pin → percentage","Set the throw"],
+				["Trace 1–2–3–4","Oil the current cut"],
+				["Dial → housing","Choose its role"],
+				["Click a fitted dial","Inspect its engraving"],
+				["V","Lift the cutting head"]])
+		elif skyway:
 			control_section(670,175,"Skyway",[
 				["Wheel → bearing","Start a lift"],
 				["Ship → pier","Tow the platform"],
@@ -3699,7 +3708,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if skyway:
+		if rose:
+			control_section(670,423,"Dial settings",[
+				["Petals","Lobes of the pattern"],
+				["Orbits","Laps to close the cut"],
+				["Throw","Pin radius on the gear"],
+				["Power","Add 2 N·m to the motor"],
+				["Bearings","Cut line drag by 8%"],
+				["Each bearing dial","Auto-oil one more cut"]])
+		elif skyway:
 			control_section(670,423,"Hoist choices",[
 				["16 teeth","Double speed and load"],
 				["32 teeth","Match the line"],
@@ -3767,6 +3784,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if rose:
+			label(147,673,"Two gears can make the same number of petals. Match the orbits as well.",17,WHITE,false,986)
+			label(147,698,"Drag a dial from its stand to the other housing to change roles for free.",16,MINT,false,986)
 			return
 		if skyway:
 			label(147,673,"The first number is the required torque. The second is the available torque.",17,WHITE,false,986)
