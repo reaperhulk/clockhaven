@@ -19,6 +19,7 @@ var size := 0.0
 const ELLIPSE := -1
 const PINION := -2
 const ROOF := -3
+const SHAFT := -4
 var source := 0
 var screen := Transform2D.IDENTITY
 
@@ -152,6 +153,16 @@ func prepare(game):
 			chosen = k
 	key = chosen
 
+# The Windmill pinion sits in a fixed plane through payment and
+# keeps turning counterclockwise until the axle reaches the hub.
+func prepare_shaft(game):
+	source = SHAFT
+	screen = game.get_viewport().get_screen_transform()
+	base = game.pinion_center()
+	x = game.pinion_center(Vector3.RIGHT*.29)-base
+	z = game.pinion_center(Vector3.BACK*.29)-base
+	finish = game.state.pinion_remaining(1)
+
 # The copper stripe rises with the dial, turning in the opposite
 # direction. Use the projected curve to absorb pixel rounding at low tilt.
 func prepare_pinion(game):
@@ -167,6 +178,7 @@ func prepare_pinion(game):
 	radians = game.state.hand_stop(5)/State.HAND_LIMIT
 
 func point(left: float) -> Vector2:
+	if source==SHAFT: return base+x*sin(finish-left)+z*cos(finish-left)
 	if source==PINION:
 		var height := smoothstep(0,State.DIAL_STOP,State.CRADLE_STOP-left/radians)
 		return base+rise*height+x*sin(finish-left)+z*cos(finish-left)
@@ -228,7 +240,7 @@ func pull(p: Vector2) -> float:
 	if error>28*28: return 0
 	# A whole-pixel mouse can miss the center by half a pixel per
 	# axis. Require proximity along the arc as well as on screen.
-	if source==ROOF:
+	if source in [ROOF,SHAFT]:
 		# Canvas coordinates can be fractional even for a whole-pixel
 		# mouse. Only snap the actual endpoint pixel, leaving precise
 		# subpixel strokes on the arc.

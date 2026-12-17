@@ -1007,13 +1007,13 @@ func drag_rim(p: Vector2):
 	elif not (turning_pinion and early_pinion()) and not (dial_ready() if turning_dial else rim_ready()): return
 	if stripe_grip:
 		var step := orbit_grip.pull(p)
-		var left: float = state.pinion_remaining(5)
+		var left: float = state.pinion_remaining(region)
 		var rounding := minf(0.24,1.5/maxf(1,pinion_radius()*view_sine))
 		# One pixel can cover several frames of travel on the far edge.
 		# Recover that rounding error within the shaft's speed budget.
 		var at_stop := p.distance_squared_to(orbit_grip.point(0))<=0.51
 		if step>0 or (at_stop and orbit_grip.least==0 and left<=rounding):
-			if at_stop and orbit_grip.least<rounding:
+			if region==5 and at_stop and orbit_grip.least<rounding:
 				orbit_grip.least = 0
 			advance_rim(p,minf(step+rounding,left-orbit_grip.least))
 		return
@@ -2341,6 +2341,15 @@ func roof_subject() -> int:
 	if id<0 and not state.jobs.is_empty(): id = state.jobs.keys()[0]
 	return id if id in [0,1,2] and state.levels[id]>0 else -1
 
+const SAIL_VIEW := 6.35
+
+func sail_view() -> bool:
+	return region==1 and state.projects[0]==2 and state.jobs.has(4) and state.progress(4)>=state.SAIL_SEAT-1e-8
+
+func frame_sails():
+	var dock: Node3D = island.districts.docks[1]
+	visit_district(dock.to_global(Vector3(0,Districts.SAIL_HEIGHT+.13,1.1)),SAIL_VIEW,.36,.32)
+
 func globe_view() -> bool:
 	return region==2 and state.projects[1]==2 and state.assembling(5) and state.progress(5)>=state.DIAL_STOP-1e-8
 
@@ -2352,7 +2361,7 @@ func district_roof_subject() -> bool:
 		if state.projects[2] in [0,2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
 	if region==1 and state.socket_drive(1): return dial_ready() or (state.jobs.has(4) and state.progress(4)>=state.DIAL_STOP)
-	if globe_view(): return true
+	if globe_view() or sail_view(): return true
 	if region==2 and state.socket_drive(2): return true
 	if early_pinion(): return true
 	if region!=2 or state.order!=2 or state.projects[1]!=2: return false
@@ -2383,6 +2392,8 @@ func focus_roof():
 			visit_district(center.lerp(pin.global_position,0.235),4.1,1.02,Outer.Dock.DIRECTIONS[4]-PI/2+0.22)
 		elif region==3:
 			frame_tide(tide_tool())
+		elif sail_view():
+			frame_sails()
 		elif globe_view():
 			frame_globe()
 		elif region==1 and state.socket_drive(1):
@@ -2394,7 +2405,14 @@ func focus_roof():
 			visit_district(center.lerp(line.origin,.54),8.75,1.16,atan2(-line.axis.x,-line.axis.z)+PI/2)
 		else:
 			var pin: Node3D = island.districts.roof_pins[region]
-			if early_pinion():
+			if region==1:
+				var dock: Node3D = island.districts.docks[1]
+				var apex := dock.to_global(Vector3(0,Districts.SAIL_HEIGHT,-Districts.MILL_REACH))
+				# Leave the rear miter clear of the torque panel.
+				var bearing := -.74
+				var center: Vector3 = pin.global_position.lerp(apex,.45)-Vector3.RIGHT.rotated(Vector3.UP,bearing)*.34
+				visit_district(center,4.85,.63,bearing)
+			elif early_pinion():
 				visit_district(pin.global_position+Vector3.FORWARD*.74,4.2,1.02,.24)
 			else:
 				visit_district(pin.global_position+Vector3.FORWARD*1.3+Vector3.UP*.38,3.85,.69,.30)
@@ -2454,10 +2472,14 @@ func follow_focus():
 		frame_tide(tool)
 		flight.tween_callback(update_camera)
 		return
-	if not globe_view() or zoom>=ORRERY_VIEW: return
+	var sails := sail_view()
+	if sails:
+		if zoom>=SAIL_VIEW: return
+	elif not globe_view() or zoom>=ORRERY_VIEW: return
 	flight = create_tween()
 	flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	frame_globe()
+	if sails: frame_sails()
+	else: frame_globe()
 	flight.tween_callback(update_camera)
 
 func stop_flight():
@@ -3215,7 +3237,8 @@ func _process(delta):
 		before.append(planned)
 		# The cradle pinion and the powered Zodiac have opposite
 		# directions and different ratios. Require a fresh dial grip.
-		if turning_dial and planned==turning_rim+3 and (not dial_ready() or (turning_pinion and planned==8)):
+		var shaft_held := turning_pinion and state.sail_shaft_stage(region) and early_pinion()
+		if turning_dial and planned==turning_rim+3 and not shaft_held and (not dial_ready() or (turning_pinion and planned==8)):
 			abort_drag()
 		if is_finite(rim_pickup) and planned==turning_rim+3:
 			rim_takeover = true
@@ -3767,9 +3790,10 @@ func _input(event):
 						var dial := handle or fine>=0 or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
-							if pin and state.dial_pinion_stage(region) and state.projects[4]==1:
-								orbit_grip.prepare_pinion(self)
-								var left: float = state.pinion_remaining(5)
+							if pin and (state.sail_shaft_stage(region) or (state.dial_pinion_stage(region) and state.projects[4]==1)):
+								if region==1: orbit_grip.prepare_shaft(self)
+								else: orbit_grip.prepare_pinion(self)
+								var left: float = state.pinion_remaining(region)
 								stripe_grip = start.distance_to(orbit_grip.point(left))<=6
 								if stripe_grip: orbit_grip.press(start,left)
 							elif handle and not pin and (roof_key() or (region==5 and state.projects[4]>=2 and not state.ring_drive(5))):

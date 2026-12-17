@@ -247,13 +247,13 @@ At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 2
 
 - At 210 brass, turn the small copper gear counterclockwise to raise the tower to 32%.
 - At 320 brass, pull the Windmill collar key to the gold ring to finish the tower at 40%. The 12-tooth copper gear drives the 36-tooth collar through one turn for every three turns of the shaft.
-- At 430 brass, turn the copper gear again to extend the sail shaft to the hub.
+- At 430 brass, turn the copper gear again to extend the sail shaft to the hub. Keep turning if payment happens mid-stroke. You can also take over from the motor until the shaft seats at 57.4%.
 
 On both the Windmill and Orrery, grab the key inside the white circle. Follow the arc or pull straight to the gold ring. If the clutch slips, release and pull more slowly.
 
 You can turn the copper gear from a rear angle when the whole grip clears the tower and sail shaft. If the guide disappears, orbit toward the front. The tools share your progress. The game spends 540 brass once, when the motor takes over any unfinished work. If you disconnected the drive, refit a pair to resume.
 
-The camera lowers to face the Windmill after Roof spires unless you’ve moved it yourself. Once the sail shaft engages, follow the blue blade tip clockwise along the expanding arc from 71.5% to 89%. The two roof gear pairs cancel each other’s reductions and the miter gears drive the horizontal axle at drum speed. The motor finishes the last 11%. If the disc appears edge-on, orbit to face the sails.
+The camera lowers to face the Windmill after Roof spires unless you’ve moved it yourself. Once the sail shaft engages, follow the blue blade tip clockwise along the expanding arc from 71.5% to 89%. The two roof gear pairs cancel each other’s reductions and the miter gears drive the horizontal axle at drum speed. The motor finishes the last 11%. Press **F** while extending the shaft to see the right-angle gears up close. This view swings around to face the sails when the shaft seats. Press **F** again to return to your previous view.
 
 The rear 12-tooth pinion restores the collar’s speed to one revolution per local shaft turn. Its upright shaft ends in an enclosed 1:1 miter pair. Follow the horizontal shaft through the teal roof bearing to the sail hub. Disconnecting Sunwheel during the lift stops this entire path while the main drive keeps running.
 

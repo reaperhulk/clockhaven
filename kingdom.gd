@@ -431,7 +431,7 @@ const TOWER_CAM := 0.4
 const SAIL_SEAT := TOWER_CAM+(1.0-TOWER_CAM)*SAIL_CAM
 
 func sail_shaft_stage(region: int) -> bool:
-	return region==1 and order==1 and projects[0]==2 and phase_index(4)==1
+	return region==1 and projects[0]==2 and (order==1 or jobs.has(4)) and phase_index(4)==1
 
 func pinion_price(region: int) -> int:
 	if region==2: return 1650
@@ -458,6 +458,8 @@ func inlay_stage(region: int) -> bool:
 
 func pinion_remaining(region := 2) -> float:
 	# The copper input shares the dock driver, one turn per drum turn.
+	if sail_shaft_stage(region) and jobs.has(4):
+		return maxf(0,jobs[4].left-jobs[4].angle*(1.-SAIL_SEAT))
 	if spire_pinion(region) and brass>=SPIRE_PIN_PRICE:
 		return maxf(0,hand_stop(5)*SPIRE_PIN_STOP/HAND_LIMIT-prepared[4])
 	if dial_pinion_stage(region) and brass>=tooling_price(region):

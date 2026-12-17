@@ -34,14 +34,16 @@ func turn_copper():
 			paid.brass = paid.order_price()
 			var at_payment: float = paid.shafts[0]
 			paid.advance(0.001,1)
-			assert(paid.jobs.has(4) and paid.brass<1 and paid.turn_pinion(1,1)==0)
+			assert(paid.jobs.has(4) and paid.brass<1 and not paid.couplings[0])
 			assert(paid.shafts[0]>=at_payment and paid.shafts[0]-at_payment<0.01)
 			if s.sail_shaft_stage(1):
-				assert(paid.phase_index(4)==1)
+				assert(paid.phase_index(4)==1 and paid.shafts[0]==at_payment)
+				assert(is_equal_approx(paid.turn_pinion(.05,1),.05))
+				paid.release_rim(1)
 				paid.advance(1)
 				assert(paid.shafts[0]>at_payment+0.1)
 			else:
-				assert(paid.phase_index(4)==0 and paid.shafts[0]==at_payment)
+				assert(paid.phase_index(4)==0 and paid.shafts[0]==at_payment and paid.turn_pinion(1,1)==0)
 			copy.cancel_order()
 			assert(copy.turn_pinion(1,1)==0 and copy.stage(1,2))
 			assert(copy.progress(4)==s.progress(4))

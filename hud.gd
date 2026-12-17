@@ -2138,6 +2138,7 @@ func roof_button(stroke := PackedVector2Array()):
 	if game.region:
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
+		if game.sail_view(): title = "Focus sails  [F]"
 		if game.state.solar_cage(game.region): title = "Focus Sun  [F]"
 		if game.region==1 and game.state.socket_drive(1): title = "Focus gears  [F]"
 		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
@@ -3143,7 +3144,10 @@ func world():
 				help = "Inlay   •   Copper gear unlocks at 63%" if s.progress(8)<s.INLAY_START else "Motor seating the last gold marks"
 		elif game.early_pinion() and not game.connected_drag:
 			help = "Turn the copper gear counterclockwise to %d%%"%roundi(s.pinion_stop(game.region)*100)
-			if s.sail_shaft_stage(game.region): help = "Turn the copper gear counterclockwise to extend the sail shaft"
+			if s.sail_shaft_stage(game.region):
+				help = "Turn copper counterclockwise to extend the sail shaft"
+				if s.jobs.has(4):
+					goal = "Sail shaft   •   %d%% extended" % floori(100*inverse_lerp(s.TOWER_CAM,s.SAIL_SEAT,s.progress(4)))
 			if not game.pinion_clear(): help = "F to bring the copper gear into view"
 			elif s.spire_pinion(game.region):
 				help = "Turn copper counterclockwise to raise the spires to 40%"
