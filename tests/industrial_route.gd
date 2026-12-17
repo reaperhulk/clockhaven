@@ -151,6 +151,7 @@ func run():
 	print("Industrial route | %.2f seconds"%[crown+elapsed])
 	await run_cams()
 	await run_relays()
+	await preload("res://tests/rounds.gd").new().play(self)
 	print("PASS: industrial route and automatic cams")
 	quit()
 

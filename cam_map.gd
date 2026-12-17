@@ -60,6 +60,7 @@ static func draw(h, source: int):
 	var game = h.game
 	var map = game.north
 	var s = game.state
+	if s.Rounds.available(s): return
 	if Relay.unlocked(s):
 		relay_draw(h,source)
 		return
@@ -128,6 +129,11 @@ static func relay_tip(h, source: int) -> Array:
 	var map = game.north
 	var s = game.state
 	var town := dock_at(game,map.pointer if map.die_source>=0 else h.mouse)
+	if s.Rounds.available(s) and s.movements<8:
+		var score := "Musical clock   •   "+str(s.Rounds.TITLES[s.movements])
+		if s.round_stop>0: return [score,"Playing   •   %.1f turns left   •   Visit any relay to listen"%((s.round_stop-s.shafts[4])/TAU)]
+		var next: int = s.combs.find(-1)
+		if next>=0: return [score,"Visit %s   •   Select gold dial %d to set the pins"%[N.NAMES[s.Rounds.TOWNS[next]],next+1]]
 	if Relay.built(s)==12 and town<0: return ["Cable works   •   All twelve tiers fitted","Northern bearing drag −36%   •   Visit a terminal to inspect its dial"]
 	if source in [2,4,6,8]:
 		var dest := Relay.assigned(s,source)

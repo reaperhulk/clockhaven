@@ -305,3 +305,37 @@ func build_relay(count: int) -> MeshInstance3D:
 	var node := m.attach(follower,finish)
 	node.position.y = height
 	return node
+
+# The counterweight dial shares the absolute phase of the return sheave.
+# Keep pin locations in the stationary frame while the index sweeps them.
+var comb: MeshInstance3D
+var fitted_mask := -1
+var origin := 0.
+
+func pin_angle(j: int) -> float:
+	return origin+N.direction_at(town)*j*TAU/8.
+
+func pin_center(j: int) -> Vector3:
+	return fixed.to_global(Vector3.BACK*span+Vector3(0,height+.444,1.69).rotated(UP,pin_angle(j)))
+
+func sync_comb(s):
+	if not s.Rounds.available(s):
+		if comb: comb.visible = false
+		fitted_mask = -1
+		return
+	var mask: int = s.Rounds.mask(s,s.Rounds.TOWNS.find(town))
+	if mask==fitted_mask: return
+	origin = fposmod(cable_phase-angle-N.direction_at(town)*s.shafts[4],TAU)
+	fitted_mask = mask
+	if comb:
+		comb.queue_free()
+		comb = null
+	if not mask: return
+	# Dial top .355, graduations .383, shoe top .444, index bottom .46.
+	var m := preload("res://metalwork.gd").new()
+	for beat in 8:
+		if mask&(1<<beat):
+			m.bar(pin_angle(beat),1.40,1.78,.105,.414,.06,Color("60f9ec"))
+			m.bar(pin_angle(beat),1.37,1.46,.16,.369,.028,Color(EDGE))
+	comb = m.attach(fixed,finish)
+	comb.position = Vector3(0,height,span)

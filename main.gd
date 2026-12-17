@@ -1908,6 +1908,7 @@ func abort_drag():
 	north.freight_drag = false
 	north.fitting = false
 	north.chart.cancel()
+	north.music.cancel()
 	# A release after losing focus still belongs to the workshop stroke.
 	if north.polish.down or north.primer.down: north.hand_down = true
 	north.polish.cancel()
@@ -3225,6 +3226,7 @@ func _process(delta):
 	state.advance(motor_time,turning_rim if held else 0,winding,north.assist.consume(self,motor_time),north.assist.at_hub)
 	# A stationary press leaves the motor running. Never let that old
 	# press catch a second pawl, even across a long frame.
+	if state.round_stop>0: north.music.listen(self,prior_meridian)
 	if rim_start>=0 and (not rim_ready() or state.hand_start(turning_rim)!=rim_start):
 		moved = true
 		abort_drag()
@@ -3471,6 +3473,7 @@ func act(action, hand_fitted := false):
 			state.muted = not state.muted
 			for sound in sounds: sound.stop()
 			for player in carillon.voices: player.stop()
+			for player in north.music.voices: player.stop()
 			play_sound(LATCH)
 		"focus_roof":
 			focus_roof()

@@ -458,7 +458,9 @@ func sync(s):
 		if site.tram:
 			site.tram.sync(beacon,build>2)
 			site.tram.sync_load(s)
-			if not s.relays.is_empty() or site.tram.sections: site.tram.sync_relay(s)
+			if not s.relays.is_empty() or site.tram.sections:
+				site.tram.sync_relay(s)
+				site.tram.sync_comb(s)
 		if site.works:
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
@@ -547,7 +549,7 @@ func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector
 	game.pitch = lerpf(start.y,finish.y,t)+(.24 if selected in N.PRESSES else .49)*arc
 	game.zoom = lerpf(start.z,finish.z,t)+4.2*arc
 
-func frame(game, close: bool, cable := false, to_tool := false):
+func frame(game, close: bool, cable := false, to_tool := false, play_clock := false):
 	chart.cancel()
 	reveal_start = 0.0
 	selector_down = false
@@ -557,7 +559,9 @@ func frame(game, close: bool, cable := false, to_tool := false):
 	fitting = false
 	freight_drag = false
 	sign_down = -1
+	music.cancel()
 	following = cable and close
+	tuning = following and Rounds.available(game.state) and (play_clock or game.state.movements<8)
 	detail = close
 	held = -1
 	var pos := Vector3(-1,0,-13.65)
@@ -639,6 +643,11 @@ func frame(game, close: bool, cable := false, to_tool := false):
 		tilt = .52
 		size = 8.2
 		yaw = {3:0.,4:0.,7:-1.36,8:1.36}[selected]
+		if tuning:
+			size = 6.25
+			tilt = 1.43
+			yaw = 0.
+			pos = terminal.follower.global_position+UP*(terminal.height+.4)+Vector3.RIGHT*1.9
 	# Unwrap the start, keeping the destination canonical even when
 	# the previous and next bearings straddle the back of the map.
 	yaw = wrapf(yaw,-PI,PI)
@@ -791,7 +800,7 @@ var die_source := -1
 
 func die_at(game, p: Vector2) -> int:
 	var s = game.state
-	if detail or s.north_site>=0 or not s.primed or s.burnished.is_empty(): return -1
+	if detail or Rounds.available(s) or s.north_site>=0 or not s.primed or s.burnished.is_empty(): return -1
 	for press in N.PRESSES:
 		if not N.paired(s,press): continue
 		for i in [press,press+1]:
@@ -1446,6 +1455,9 @@ func link_target(game, grip: int, p: Vector2) -> int:
 var fitting := false
 var freight_drag := false
 var sign_down := -1
+const Rounds = preload("res://rounds.gd")
+var tuning := false
+var music := preload("res://music_box.gd").new()
 var chart := preload("res://polar_chart.gd").new()
 
 func freight_point(game, i: int, terminal: bool) -> Vector2:
@@ -1460,6 +1472,12 @@ func draw_terminal(h, town: int):
 	var booked: bool = s.freight.has(town)
 	var color: Color = h.MINT if booked else h.GOLD
 	h.draw_circle(p,18,h.INK,true,-1,true)
+	if Rounds.available(s) and s.movements<8:
+		var row := Rounds.TOWNS.find(town)
+		var fitted := Rounds.mask(s,row)!=0
+		h.ring(p,18,h.MINT if fitted else h.GOLD)
+		h.label(p.x-17,p.y+6,str(row+1),17,h.WHITE if fitted else h.GOLD,false,34)
+		return
 	if Relay.open(s,town):
 		var stage := Relay.tier(s,town)
 		var progress := 0.
@@ -1564,6 +1582,7 @@ func delivery_time(s, i: int, back := false) -> float:
 # The marker follows the bearing to the cable station or the lift.
 # Keep it outside the sweep of the pin and the cart label.
 func freight_neighbor(s) -> int:
+	if music.showing(self,s): return -1
 	if not detail or selected<0 or not s.complete(5): return -1
 	if following:
 		if s.north[9]==3: return 9
@@ -1743,6 +1762,10 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
+		if following and not tuning and s.movements==8 and start.distance_to(music.hub(game))<=48:
+			frame(game,true,true,false,true)
+			return
+		if music.press(game,start): return
 		die_source = die_at(game,start)
 		if die_source>=0: return
 		var dest := freight_neighbor(s)
@@ -1780,6 +1803,9 @@ func input(game, event):
 				held = i
 				return
 	else:
+		if music.dragging or music.pressed>=0:
+			music.release(game,pointer)
+			return
 		if die_source>=0:
 			var source := die_source
 			die_source = -1
@@ -2080,6 +2106,7 @@ func overlay(h):
 		h.label(268,49,"CHAPTER  III",14,h.GOLD)
 		var progress := "%d / 4 cams"%(s.cam_orders.size()-N.pending_cams(s))
 		if Relay.unlocked(s): progress = "%d / 12 tiers"%Relay.built(s)
+		if Rounds.available(s): progress = "%d / 8 scores"%s.movements
 		h.label(268,71,progress,15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
@@ -2394,7 +2421,11 @@ func overlay(h):
 		var rate := line.passes_per_minute(rpm)
 		goal = "%s   •   %.1f carriers/min"%[N.NAMES[selected],rate]
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
-		if Relay.open(s,selected):
+		if music.showing(self,s):
+			var tips := music.overlay(h)
+			goal = tips[0]
+			help = tips[1]
+		elif Relay.open(s,selected):
 			var tips := CamMap.relay_status(s,selected)
 			goal = tips[0]
 			help = tips[1]
@@ -2411,6 +2442,9 @@ func overlay(h):
 				elif job.has("back") and job.back>s.shafts[4] and job.back-s.shafts[4]<=job.half:
 					var cart: Vector2 = game.screen_point(line.loads[Relay.cart(job,job.ballast)].global_position+UP*.27)
 					mark_carrier(h,cart,base,"Ballast",h.MINT)
+			elif s.movements==8:
+				h.ring(music.hub(game),31,h.GOLD)
+				help = "Select the spire to replay your eight movements"
 			elif Relay.tier(s,selected)<3: help = "Esc for map   •   Drag a free table gear to this terminal"
 		else:
 			help = freight_overlay(h,selected)
@@ -2538,7 +2572,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

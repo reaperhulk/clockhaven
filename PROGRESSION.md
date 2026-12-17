@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach and the first automatic production queue and four cable relays are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays and the musical clock are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams and twelve cable upgrades. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades and eight musical movements. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -36,6 +36,7 @@ The central city, Northreach and the first automatic production queue and four c
 | Four relay bearings | 35:34 | 48:06 |
 | Four cages | 37:08 | 50:32 |
 | Four relay beacons | 39:24 | 54:22 |
+| Eight musical movements | 42:20 | 59:53 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -66,6 +67,14 @@ After all four cams are fitted, each returned freight cable can carry production
 The governor compares the combined load at each transition. Ballast reduces an individual line's load by 60% when its returning cart arrives. A reservation commits brass immediately and takes over when both the destination and the requested cam are free. Neither a gear shift nor a counterweight arrival changes the shaft angle at which that happens.
 
 The measured routes rotate assignments by one table each tier and wait for all four finishes between tiers. The faster route returns ballast on each line. The slower route runs without counterweights. The test also books four concurrent reservations, verifies offline handoffs on a simulation copy, then cancels and refunds them before continuing the timed route. The time bands remain simulated estimates.
+
+## Musical clock
+
+The four relay beacons open a shared eight-beat score. Each terminal has a different rhythm. Choose where each rhythm starts so exactly one pin sounds on each beat. The first movement has three voices in place. Later movements leave all four open. Teal sockets mark rotations that leave at least one solution for the remaining voices.
+
+Playback starts at the next downbeat and adds 6 N·m to the line. The hands follow the return pulleys for three to six turns per movement. Shifting changes the tempo. A stopped shaft holds the score in place. Each first performance adds five percentage points of the base northern trade income, up to 40% for the era. The spire replays saved arrangements without awarding the bonus again.
+
+The continuous test checks hand position at all 288 strikes and covers invalid placements, stalls, saves, offline progress and replay. Set `CLOCK_RECORD` to an absolute WAV path and run the industrial route with `--max-fps 60` before `-s` to capture Night watch from the master bus.
 
 ## What earns, what limits and what persists
 

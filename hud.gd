@@ -3576,7 +3576,16 @@ func controls_menu():
 			return
 		var cams: bool = game.north.N.ring_complete(game.state)
 		var cables: bool = game.north.Relay.unlocked(game.state)
-		if cables and not game.north.detail:
+		var musical: bool = game.north.Rounds.available(game.state) and (not game.north.detail or game.north.following)
+		if musical:
+			control_section(670,175,"Musical clock",[
+				["Numbered terminal","Visit its musical dial"],
+				["Select a row","Travel to that voice"],
+				["Gold hub","Drag out to a socket"],
+				["Teal outline","A valid starting beat"],
+				["Coral preview","Blocks another voice"],
+				["Release off dial","Cancel placement"]])
+		elif cables and not game.north.detail:
 			control_section(670,175,"Cable works",[
 				["Numbered gear","Pieces per loaded cart"],
 				["Teal → terminal","Assign a free cam"],
@@ -3654,7 +3663,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if cables:
+		if musical:
+			control_section(670,423,"Listen to the drive",[
+				["One pin per beat","Start a movement"],
+				["Gold hand","Sounds each passing pin"],
+				["Gear ratio","Changes the tempo"],
+				["Each movement","+5% of base northern trade"],
+				["After all eight","Select the spire to listen"],
+				["Hub → number","Replay a saved movement"]])
+		elif cables:
 			control_section(670,423,"Build a relay beacon",[
 				["Return the cart","Open its terminal"],
 				["Ballast → Home","Cut the load on arrival"],
@@ -3682,6 +3699,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if musical:
+			label(147,673,"Fill all eight beats. Each voice has a fixed rhythm that you can rotate until the last row is set.",17,WHITE,false,986)
+			label(147,698,"The shaft must turn to play. Your arrangements and bonuses last until rewind.",16,MINT,false,986)
 			return
 		if cables and (not game.north.detail or game.north.following and game.north.Relay.open(game.state,game.north.selected)):
 			label(147,673,"A table loads one batch per revolution. A reservation starts once its table and terminal are both free.",17,WHITE,false,986)
