@@ -253,7 +253,10 @@ func gallery(h, close: bool, hover := -1):
 	for i in 4:
 		var done := lit(s,i)==6
 		if not close:
-			if done: pattern(h,i,Vector2(106 if i%2==0 else 1174,(350 if i==1 and s.movements==8 else 225+240*(i/2))),.41,6)
+			if done:
+				var y := 350 if i==1 and s.movements==8 else 225+240*(i/2)
+				if i%2 and s.Skyway.ready(s): y = 465 if i==1 else 585
+				pattern(h,i,Vector2(106 if i%2==0 else 1174,y),.41,6)
 			continue
 		var box := slot(i)
 		var p := box.get_center()-Vector2(0,17)

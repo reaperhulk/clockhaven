@@ -1,0 +1,92 @@
+extends RefCounted
+## The driven wheel winds a hoist on its own axle. Each finished span
+## hands rotation on through a 32-tooth wheel, restoring the line ratio.
+const TEETH := [16,32,48]
+const LOAD := [6.,11.,18.,26.,12.,30.,37.,19.,33.,41.,28.,46.]
+const NAMES := ["Landing","Quay","Parapet","Watch","Chimes","Gate","Causeway","Market","Belfry","Locks","Citadel","Crown"]
+const TURNS := [5,7,7,7,9,7,7,9,8,7,10,7]
+const COURSE := [.12,.44,.75,.95,.58,.22,-.15,-.56,-.25,.14,.46,.8]
+
+static func ready(s) -> bool:
+	return s.Air.total(s)==12
+
+static func spans(s) -> Array:
+	return s.fleet.get("spans",[])
+
+static func count(s) -> int:
+	var a := spans(s)
+	return a.size()-int(not a.is_empty() and not a.back().latched)
+
+static func working(s) -> bool:
+	if not s.fleet: return false
+	var a := spans(s)
+	return not a.is_empty() and a.back().stop>s.shafts[4]+1e-8
+
+static func fraction(s) -> float:
+	if not working(s): return 1.
+	var a: Dictionary = spans(s).back()
+	return inverse_lerp(a.start,a.stop,s.shafts[4])
+
+static func price(s,k: int) -> int:
+	return (3+k*2)*(4+count(s))*50000*(10-s.Air.total(s,1)/4*2)/10
+
+static func ratio(k: int) -> float:
+	return 32./TEETH[k]
+
+static func effort(s,k: int,mask: int) -> float:
+	var weight: float = LOAD[count(s)]
+	for i in 3:
+		if mask & (1<<i): weight *= .70 if s.fleet.roles[i]==0 else .88
+	return weight*ratio(k)
+
+static func load_at(s) -> float:
+	if not working(s): return 0.
+	var a: Dictionary = spans(s).back()
+	return effort(s,a.gear,a.mask)*(.42 if a.harness else 1.)
+
+static func limit(s) -> float:
+	return spans(s).back().stop if working(s) else INF
+
+static func forecast(s,k: int,mask: int) -> Vector3:
+	var load := load_at(s) if working(s) else effort(s,k,mask)
+	if s.round_stop>0: load += s.Rounds.LOAD
+	var best: Vector2 = s.North.forecast(s,s.couplings[4],load)
+	if s.governor:
+		for slot in [1,2]:
+			var f: Vector2 = s.North.forecast(s,slot,load)
+			if f.y>best.y or (best.y==0 and f.x>best.x): best = f
+	return Vector3(load,best.x,best.y*ratio(k))
+
+static func place(s,k: int) -> bool:
+	if not ready(s) or k not in range(3): return false
+	var n := count(s)
+	if n>=LOAD.size() or spans(s).size()!=n or s.brass<price(s,k): return false
+	s.brass -= price(s,k)
+	if not s.fleet.has("spans"): s.fleet.spans = []
+	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":0,"harness":false})
+	s.North.govern(s)
+	return true
+
+static func tow(s,i: int) -> bool:
+	if i not in range(3) or not working(s): return false
+	var a: Dictionary = spans(s).back()
+	if a.mask & (1<<i): return false
+	a.mask |= 1<<i
+	s.North.govern(s)
+	return true
+
+static func can_link(s) -> bool:
+	if not working(s): return false
+	var a: Dictionary = spans(s).back()
+	return a.mask==7 and not a.harness
+
+static func link(s) -> bool:
+	if not can_link(s): return false
+	spans(s).back().harness = true
+	s.North.govern(s)
+	return true
+
+static func latch(s) -> bool:
+	if working(s) or spans(s).size()==count(s): return false
+	spans(s).back().latched = true
+	return true

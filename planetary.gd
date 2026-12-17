@@ -252,6 +252,9 @@ func press(game,p: Vector2) -> bool:
 	if overlook:
 		held = 6
 		return true
+	if game.state.Skyway.ready(game.state) and game.north.bridge.LINK.has_point(p):
+		held = 7
+		return true
 	var id := hit(game,p)
 	if id>=0 and A.count(game.state,id)==4: held = 6
 	for role in 2:
@@ -269,6 +272,9 @@ func release(game,p: Vector2):
 	var from := held
 	held = -1
 	var ok := false
+	if from==7:
+		if game.north.bridge.LINK.has_point(p): game.north.view_bridge(game,false)
+		return
 	if from==6:
 		if p.distance_to(game.north.start)<10: game.north.view_yard(game,not overlook)
 		return
@@ -362,8 +368,12 @@ func overlay(h) -> Array:
 	if held in range(6):
 		var source: Vector2 = spring(game,held-3) if held>=3 else (from if held==2 else spool(held).get_center())
 		map.arrow(h,source,map.pointer)
-	h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
-	h.label(800,641,"A spool sets the role of the whole ship",15,h.FAINT,false,424)
+	if level==12:
+		h.panel(810,595,399,50,h.INK,h.GOLD,12)
+		h.label(810,627,"Skyway   •   %d / 12 spans   →"%s.Skyway.count(s),19,h.GOLD,true,399)
+	else:
+		h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
+		h.label(800,641,"A spool sets the role of the whole ship",15,h.FAINT,false,424)
 	var title := "Drag silk onto a dock or its numbered row"
 	var help := "Drag the clutch between Sun and Ring   •   Auto unlocks at 3 parts" if level<3 else "Drag the gold clutch to Auto to follow the fastest drive"
 	if held in [3,4,5]:
@@ -376,8 +386,8 @@ func overlay(h) -> Array:
 		if want>=0 and A.active(s,want): title = "This dock is busy"
 		elif want>=0 and A.count(s,want)<4 and s.brass<A.PRICE[A.count(s,want)]: title = "Save more brass for this part"
 	elif level==12:
-		title = "Fleet complete   •   Drag silk to change a ship’s role"
-		help = "Click an airship or press V for a side view"
+		title = "Open Skyway to build the bridge"
+		help = "Drag silk to refit for free   •   V for a side view"
 	elif A.weight(s)>0:
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
 		title = "Carrier %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]

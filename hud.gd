@@ -3580,7 +3580,16 @@ func controls_menu():
 		var glass: bool = musical and game.state.movements==8
 		var silk: bool = game.north.mill.inside or (not game.north.detail and game.state.Silk.open(game.state))
 		var fleet: bool = game.north.yard.inside or (not game.north.detail and game.state.Air.open(game.state))
-		if fleet:
+		var skyway: bool = game.north.bridge.inside
+		if skyway:
+			control_section(670,175,"Skyway",[
+				["Wheel → bearing","Start a lift"],
+				["Ship → pier","Tow the platform"],
+				["Trace ships 1–2–3","Join all three lines"],
+				["Output → pier","Connect the next span"],
+				["Silk fleet","Refit ships for free"],
+				["V","See the whole bridge"]])
+		elif fleet:
 			control_section(670,175,"Silk fleet",[
 				["Red spool → dock","Lift for motor torque"],
 				["Teal spool → dock","Trade for income"],
@@ -3690,7 +3699,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if fleet:
+		if skyway:
+			control_section(670,423,"Hoist choices",[
+				["16 teeth","Double speed and load"],
+				["32 teeth","Match the line"],
+				["48 teeth","⅔ speed and load"],
+				["Lift ship","Tow 30% of the load"],
+				["Trade ship","Tow 12% and save brass"],
+				["Three linked ships","58% less remaining load"]])
+		elif fleet:
 			control_section(670,423,"Planetary gearbox",[
 				["Drag gold clutch","Change the driving gear"],
 				["Sun","Heavy loads at 2/7 speed"],
@@ -3750,6 +3767,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if skyway:
+			label(147,673,"The first number is the required torque. The second is the available torque.",17,WHITE,false,986)
+			label(147,698,"If the wheel stalls, tow with three ships. Drag through the balloons from left to right.",16,MINT,false,986)
 			return
 		if fleet:
 			label(147,673,"All three docks share the load. Drag the gold clutch to Sun when the platform stalls.",17,WHITE,false,986)

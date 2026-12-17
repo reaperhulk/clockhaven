@@ -52,6 +52,7 @@ const Rounds = preload("res://rounds.gd")
 const Glass = preload("res://glass.gd")
 const Silk = preload("res://silk.gd")
 const Air = preload("res://aerostat.gd")
+const Skyway = preload("res://skyway.gd")
 var fleet := {}
 var silk := []
 var shuttle := [0,0,0]
@@ -2194,7 +2195,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if silk:
 				var fabric := Silk.current(self)
 				if fabric: cam_stop = minf(cam_stop,fabric.finish)
-			if fleet: cam_stop = minf(cam_stop,Air.limit(self))
+			if fleet: cam_stop = minf(cam_stop,minf(Air.limit(self),Skyway.limit(self)))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
