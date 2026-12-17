@@ -140,7 +140,40 @@ static func progress(s) -> float:
 
 static func load_at(s) -> float:
 	var job: Dictionary = s.fleet.delta.queue.front()
-	return effort(s,job.site,job.rank)*(1.-relief(job)*.01)
+	return effort(s,job.site,job.rank)*(1.-relief(job)*.01)*(2. if doubled(s) else 1.)
+
+# Opening the bypass leaves the yoke coupled but recirculates its water.
+# With the bypass closed both pumps work against the same head.
+static func auxiliary(s) -> bool:
+	return active(s) and not s.fleet.delta.queue.front().help.is_empty()
+
+static func doubled(s) -> bool:
+	return auxiliary(s) and s.fleet.delta.queue.front().get("boost",false)
+
+static func preview(s) -> Vector3:
+	if not auxiliary(s): return Vector3.ZERO
+	var extra := load_at(s)*(-.5 if doubled(s) else 1.)
+	var best: Vector3 = s.Honey.forecast(s,s.Honey.gear(s),extra)
+	if s.Honey.shifting(s) and s.couplings[4]:
+		for k in 3:
+			var candidate: Vector3 = s.Honey.forecast(s,k,extra)
+			if candidate.z>best.z: best = candidate
+	return best
+
+static func engage(s,site: int,enabled: bool) -> bool:
+	if not auxiliary(s) or doubled(s)==enabled: return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.site!=site: return false
+	var h: Dictionary = s.fleet.hive
+	var at: float = s.Honey.travel(s)
+	# Change the displacement per revolution about the current angle.
+	# Both the reclaimed fraction and the physical shaft stay continuous.
+	var scale := .5 if enabled else 2.
+	h.start = at+(h.start-at)*scale
+	h.stop = at+(h.stop-at)*scale
+	job.boost = enabled
+	s.Honey.tune(s)
+	return true
 
 static func relief(job: Dictionary) -> int:
 	return 23*job.help.size()+(17 if job.has("outlet") else 0)

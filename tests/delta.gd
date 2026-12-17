@@ -19,6 +19,14 @@ func clearance(b):
 						assert(x.distance_to(y)>.05*maxi(sum,128-sum)+.20,str([i,j,a,k,q]))
 						pairs += 1
 	print("Saltglass fork envelopes ",pairs)
+	for teeth in D.TEETH:
+		# At both dead centres the rod is still inside the bore, and
+		# the crosshead stays outside it. The pin clears both end bars.
+		var r: float = b.Pump.radius(teeth)
+		assert(1.11-r>.625 and 1.11+r<1.53 and r+.104<.625)
+		assert(r+.05<.26 and is_equal_approx(r*32./(64-teeth),.18))
+		# Check the entire swept envelope against the station rotor.
+		assert(1.6+1.38<(96.-teeth)*.05)
 
 func mesh(a,b,driver: int,driven: int):
 	var d: Vector3 = b.global_position-a.global_position
@@ -38,6 +46,9 @@ func check(t):
 	for k in 2:
 		var flowing: bool = D.active(s) and k<d.queue.front().help.size()
 		assert(b.markers[k].visible==flowing)
+		assert(b.markers[k+2].visible==(flowing and D.doubled(s)))
+		if b.markers[k+2].visible:
+			assert(absf(b.markers[k+2].position.distance_to(b.markers[k].position)-.92)<.00002)
 		if flowing:
 			var job: Dictionary = d.queue.front()
 			var pipe = b.edges[job.site].pipes[k]
@@ -53,6 +64,18 @@ func check(t):
 		if not job: job = d.queue.front()
 		var e: Dictionary = b.edges[i]
 		assert(e.pipes.size()==job.help.size())
+		assert(e.has("rod")==bool(job.help.size()))
+		if e.has("rod"):
+			var pin: Vector3 = e.crank.to_global(Vector3(0.,1.065,b.Pump.radius(e.teeth)))
+			var local: Vector3 = e.rod.to_local(pin)
+			assert(absf(local.z)<.00005 and absf(local.x)+.05<.26 and absf(local.y-1.065)<.00005)
+			var closed: bool = not d.links.has(i) and D.doubled(s)
+			var position := 1.268 if closed else 1.395
+			if b.held==56 and b.focus==i and b.inspecting(s):
+				var travel: float = t.map.pointer.y-t.map.start.y
+				var dy: float = b.handle(t.game,1.268).y-b.handle(t.game).y
+				position = clampf(position-.127*travel/dy,1.268,1.395)
+			assert(is_equal_approx(e.valve.position.y,position))
 		for k in e.pipes.size():
 			var slide: Vector3 = e.pipes[k].transform.affine_inverse()*e.gates[k].position
 			var expected := .31 if job.get("outlet",-1)==job.help[k] else 0.
@@ -102,12 +125,97 @@ func continuity(s):
 	a.rewind()
 	assert(not D.open(a) and not D.count(a))
 
+func overload(s):
+	# With the two governors disengaged, reproduce overload in
+	# overdrive, then open the bypass without advancing the shaft.
+	var stuck = s.simulation_copy()
+	stuck.governor = false
+	stuck.fleet.hive.shift = false
+	stuck.couplings[4] = 2
+	stuck.Honey.shift(stuck,0)
+	assert(D.engage(stuck,1,true))
+	assert(stuck.Honey.forecast(stuck,0).z==0.)
+	stuck.advance_offline(2.)
+	var frozen := D.progress(stuck)
+	stuck.advance_offline(20.)
+	assert(frozen==D.progress(stuck))
+	assert(D.engage(stuck,1,false))
+	assert(absf(frozen-D.progress(stuck))<.000001)
+	assert(stuck.Honey.forecast(stuck,0).z>0.)
+	stuck.advance_offline(10.)
+	assert(D.progress(stuck)>frozen or D.count(stuck)>1)
+
+func inspect(t):
+	# Use the actual view switch but freeze time for the repeat-shift
+	# test. The campaign settle helper advances the motor by 10 ms.
+	t.key(KEY_V)
+	t.game.flight.custom_step(3.)
+	t.game.update_camera()
+	t.wait_for_drive(0.)
+
+func engage(t,keep: bool):
+	var g = t.game
+	var s = g.state
+	var b = t.map.coast
+	var job: Dictionary = s.fleet.delta.queue.front()
+	var p: Vector2 = b.point(g,job.site)
+	var dest: Vector2 = b.lever(g,job)
+	assert(p.distance_to(dest)>34. and b.point(g,job.parent).distance_to(dest)>34.)
+	assert(not D.engage(s,job.parent,true))
+	t.click(p,true,false)
+	if keep: t.wait_for_drive(.75)
+	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var quote := D.preview(s)
+	var u := D.progress(s)
+	var rotation: float = s.Honey.travel(s)
+	var stop: float = s.fleet.hive.stop
+	var load := D.load_at(s)
+	t.move_to(dest)
+	if job.site==0: await t.capture("pump-preview")
+	t.click(dest,false,false)
+	assert(D.doubled(s) and not D.engage(s,job.site,true))
+	assert(absf(D.progress(s)-u)<.000001 and s.Honey.travel(s)==rotation)
+	assert(is_equal_approx(2.*load,D.load_at(s)))
+	assert(is_equal_approx(s.fleet.hive.stop,lerpf(rotation,stop,.5)))
+	assert(quote.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
+	if job.site==0:
+		continuity(s)
+		t.wait_for_drive(0.)
+		await t.capture("pump-on")
+		inspect(t)
+		assert(b.inspecting(s))
+		await t.capture("piston")
+		var handle: Vector2 = b.handle(g)
+		assert(Rect2(75,190,1130,420).has_point(handle))
+		t.pull(handle,handle+Vector2.DOWN*32.)
+		assert(D.doubled(s))
+		t.pull(handle,handle+Vector2.UP*36.)
+		assert(not D.doubled(s))
+		t.wait_for_drive(0.)
+		t.click(handle,true,false)
+		assert(b.held==56)
+		t.move_to(handle+Vector2.DOWN*34.)
+		t.wait_for_drive(0.)
+		check(t)
+		await t.capture("piston-push")
+		t.click(handle+Vector2.DOWN*34.,false,false)
+		assert(D.doubled(s) and absf(D.progress(s)-u)<.000001)
+		inspect(t)
+	if not keep or 2.*quote.z<=current.z:
+		t.pull(p,dest)
+		assert(not D.doubled(s) and absf(s.fleet.hive.stop-stop)<.000001)
+		assert(absf(D.progress(s)-u)<.000001 and s.Honey.travel(s)==rotation)
+		assert(is_equal_approx(load,D.load_at(s)))
+
 func play(t):
 	var g = t.game
 	var s = g.state
 	var b = t.map.coast
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
+	var pumps := not fast and "--delta-pumps" in OS.get_cmdline_user_args()
+	var assist := fast or pumps or "--delta-divert" in OS.get_cmdline_user_args()
+	var engaged := 0
 	if fast: t.key(KEY_D)
 	else:
 		t.key(KEY_U)
@@ -158,19 +266,24 @@ func play(t):
 				t.key(KEY_V)
 				t.settle()
 		if n==D.SIZE: break
-		if fast and D.active(s) and D.progress(s)>.16:
+		if assist and D.active(s) and D.progress(s)>.16:
 			for a in [D.GATE]+d.order:
 				if not D.can_help(s,a): continue
 				var load := D.load_at(s)
 				t.pull(b.point(g,a),b.point(g,d.queue[0].site))
 				assert(load>D.load_at(s) and not D.divert(s,a))
 				aids += 1
+				if n==1: overload(s)
 				if n==10 and d.queue.front().help.size()==1:
 					t.wait_for_drive(0.)
 					await t.capture("watercourse")
 				t.wait_for_drive(1.)
 				break
-		if fast and D.draining(s):
+		if D.auxiliary(s) and not D.doubled(s) and not d.queue.front().has("boost"):
+			if n==0 or pumps:
+				await engage(t,pumps)
+				if D.doubled(s): engaged += 1
+		if assist and D.draining(s):
 			var job: Dictionary = d.queue.front()
 			var load := D.load_at(s)
 			var u := D.progress(s)
@@ -235,7 +348,7 @@ func play(t):
 		t.wait_for_drive(1.)
 		if tick%41==0: motion(t)
 	assert(protected==fast)
-	assert(placed==36 and D.count(s)==36 and sampled and (aids>0)==fast)
+	assert(placed==36 and D.count(s)==36 and sampled and (aids>0)==assist)
 	assert(not D.active(s) and not D.refund(s))
 	for batch in b.batches:
 		assert(batch.visible and batch.multimesh.visible_instance_count==batch.parts.size())
@@ -247,8 +360,14 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Drained ",drains," | Delta seconds ",t.elapsed-start)
-	assert(drains==(36 if fast else 0))
-	if t.crown>0: assert(absf(t.elapsed-start-(1603.04 if fast else 2240.70))<12.)
+	assert(drains==(36 if assist else 0))
+	print("Auxiliary pumps ",engaged)
+	if pumps: assert(engaged==36)
+	if assist:
+		assert(aids==56)
+		for gap in t.gaps: assert(gap[0]<60.)
+	var expected_seconds := 1606.04 if fast else (1452.30 if pumps else (1725.62 if assist else 2240.70))
+	assert(absf(t.elapsed-start-expected_seconds)<12.)
 	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
 
 func film(t,folder: String):

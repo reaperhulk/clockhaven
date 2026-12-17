@@ -1,5 +1,6 @@
 extends RefCounted
 const D = preload("res://delta.gd")
+const Pump = preload("res://delta_pump.gd")
 const M = preload("res://metalwork.gd")
 const U := Vector3.UP
 const Z := Vector3.BACK
@@ -317,14 +318,15 @@ func batch_draws(map):
 	batches = map.Instances.assemble(map,groups)
 	# A row of short piles or aqueducts costs fewer triangles than one
 	# detailed gear. Keep these grouped during street inspection as well.
-	for key in [22,23,30,31,32,39,40,42]:
+	# The valve follows the pointer after this batch update in close view.
+	for key in [22,23,30,31,32,39,40,42,60,61,98,102,106]:
 		if mesh_cache.has(key): small_castings[mesh_cache[key]] = true
 
 func build(map):
 	var c = map.city
 	root = c.group(map,Vector3.ZERO)
 	lagoon(c)
-	for j in 2:
+	for j in 4:
 		var marker := part(c,root,41,flow)
 		marker.hide()
 		markers.append(marker)
@@ -465,6 +467,9 @@ func sync(map,s):
 		var i: int = job.site
 		if not edges.has(i): connect_site(map,job)
 		var edge: Dictionary = edges[i]
+		if job.help and not edge.has("rod"):
+			Pump.build(self,map.city,edge)
+			dirty = true
 		while edge.pipes.size()<job.help.size():
 			var helper := site(job.help[edge.pipes.size()])
 			var axis := site(i)-helper
@@ -484,16 +489,20 @@ func sync(map,s):
 		if working:
 			for k in edge.pipes.size():
 				var pipe: MeshInstance3D = edge.pipes[k]
-				markers[k].show()
-				markers[k].scale.z = 1.7 if edge.outlet==job.help[k] else 1.
-				markers[k].rotation.y = pipe.rotation.y
-				markers[k].position = pipe.position + pipe.basis.z*(.92-1.84*fposmod(travel*D.ratio(job.rank)/PI,1.))
+				for pulse in (2 if job.get("boost",false) else 1):
+					var marker: MeshInstance3D = markers[k+pulse*2]
+					marker.show()
+					marker.scale.z = 1.7 if edge.outlet==job.help[k] else 1.
+					marker.rotation.y = pipe.rotation.y
+					var offset := fposmod(travel*D.ratio(job.rank)/PI+.5*pulse,1.)
+					marker.position = pipe.position + pipe.basis.z*(.92-1.84*offset)
 		var mid: float = map.city.mesh_phase(edge.angle,phase[job.parent],32,edge.teeth)
 		var out: float = map.city.mesh_phase(edge.angle,mid,64-edge.teeth,32)
 		phase[i] = out
 		edge.phase = out
 		edge.pair.rotation.y = fmod(mid,TAU)
 		edge.hub.rotation.y = fmod(out,TAU)
+		if edge.has("rod"): Pump.sync(edge,working and job.get("boost",false))
 		var u := D.progress(s) if working else 1.
 		edge.foundation.position.y = -1.18*(1.-smoothstep(0.,.44,u))
 		edge.crossing.position.y = -.88*(1.-smoothstep(0.,.23,u))
@@ -502,6 +511,64 @@ func sync(map,s):
 	if dirty: batch_draws(map)
 	for batch in batches:
 		batch.sync_group(inside and (not wide or small_castings.has(batch.multimesh.mesh)))
+
+func inspecting(s) -> bool:
+	return wide and D.auxiliary(s) and s.fleet.delta.queue[0].site==focus and edges.has(focus) and edges[focus].has("rod")
+
+func handle(g,height := Pump.OPEN) -> Vector2:
+	var e: Dictionary = edges[focus]
+	return g.screen_point(e.valve.get_parent().to_global(Z*Pump.STEM+U*(height+Pump.KNOB)))
+
+func stroke(g,p: Vector2) -> float:
+	var direction := -1. if D.doubled(g.state) else 1.
+	var top := handle(g)
+	var bottom := handle(g,Pump.CLOSED)
+	return clampf((p.y-g.north.start.y)*direction/maxf(1.,bottom.y-top.y),0.,1.)
+
+func inspection(h,s) -> Array:
+	var g = h.game
+	var on := D.doubled(s)
+	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var state := "Both pumps" if on else "Bypass open"
+	var action := "Lift the teal valve to bypass" if on else "Push the teal valve down to engage"
+	if not on and current.z<=0.: action = "Stalled   •   Return to select 24 → 40"
+	var center: Vector2 = g.screen_point(edges[focus].valve.to_global(U*Pump.KNOB))
+	h.ring(center,34,h.MINT)
+	var dir := Vector2.UP if on else Vector2.DOWN
+	g.north.arrow(h,center+dir*40.,center+dir*78.,h.MINT,false)
+	if held==56:
+		action = "Release to shift" if stroke(g,g.north.pointer)>=.62 else "Keep pulling up" if on else "Keep pushing down"
+		state = "Bypass" if on else "Both pumps"
+		current = D.preview(s)
+	var title := "%s   •   %.1f / %.1f N·m   •   %s"%[state,current.x,current.y,estimate(s,current,held==56)]
+	return [title,action+"   •   V to return"]
+
+func estimate(s,quote: Vector3,change: bool) -> String:
+	if quote.z<=0.: return "stall"
+	var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
+	if change: turns *= 2. if D.doubled(s) else .5
+	return "%d s"%ceili(60.*turns/quote.z)
+
+func lever(g,job: Dictionary) -> Vector2:
+	# Project the layshaft, keeping its drop zone clear of both hubs.
+	var e: Dictionary = edges[job.site]
+	return g.screen_point(root.global_position+e.axis+U*(e.y+1.21))
+
+func pump_hint(h,s,job: Dictionary,current: Vector3) -> String:
+	var g = h.game
+	var on := D.doubled(s)
+	var dest := lever(g,job)
+	var aim: bool = held==job.site and dest.distance_to(g.north.pointer)<20.
+	var tint: Color = h.GOLD if aim else h.MINT
+	h.draw_circle(dest,15,h.INK)
+	h.ring(dest,16,tint)
+	h.label(dest.x-17,dest.y+5,"1×" if on else "2×",14,tint,true,34)
+	if held!=job.site:
+		return "Drag gold to %s to %s"%["1×" if on else "2×","bypass the extra pump" if on else "run both pumps"]
+	var quote := D.preview(s)
+	var before := estimate(s,current,false)
+	var after := estimate(s,quote,true)
+	return "%s   •   %s → %s   •   %.1f / %.1f N·m"%["Bypass" if on else "Both pumps",before,after,quote.x,quote.y]
 
 func point(game,i: int) -> Vector2:
 	return game.screen_point(root.global_position+site(i)+U*(1.63 if edges.has(i) else .24))
@@ -524,6 +591,7 @@ func press(game,p: Vector2) -> bool:
 		return false
 	if wide:
 		held = 51
+		if inspecting(s) and handle(game).distance_to(p)<54: held = 56
 		return true
 	if target>=0 or D.count(s)>=9:
 		for k in 3:
@@ -549,6 +617,11 @@ func release(game,p: Vector2):
 	held = -1
 	if a==50:
 		if LINK.has_point(p): game.north.view_delta(game,false)
+		return
+	if a==56:
+		if inspecting(s) and stroke(game,p)>=.62 and D.engage(s,focus,not D.doubled(s)):
+			game.play_sound(game.SHIFT,-7.)
+			game.save()
 		return
 	if a==51:
 		game.north.view_delta(game,false)
@@ -586,9 +659,14 @@ func release(game,p: Vector2):
 			if s.Honey.shifting(s): s.Honey.allocate(s,0)
 			s.Honey.shift(s,a-44)
 		game.play_sound(game.SHIFT,-7.)
+	elif target<0 and D.auxiliary(s) and a==d.queue[0].site and lever(game,d.queue[0]).distance_to(p)<20.:
+		if not D.engage(s,a,not D.doubled(s)): return
+		focus = a
+		game.play_sound(game.SHIFT,-7.)
 	elif D.drain(s,a,i):
 		game.play_sound(game.LATCH,-6.)
 	elif i>=0 and D.active(s) and i==d.queue.front().site and D.divert(s,a):
+		focus = i
 		game.play_sound(game.LATCH,-5.)
 	elif D.possible(s,a,i):
 		source = a
@@ -633,6 +711,7 @@ func board(h,s,d):
 					h.draw_circle(inlet,18,h.INK)
 					g.north.arrow(h,inlet+axis*14.,inlet-axis*6.,h.GOLD,false)
 				h.draw_circle(to.lerp(from,flow_pos),5,h.WHITE)
+				if D.doubled(s): h.draw_circle(to.lerp(from,fposmod(flow_pos+.5,1.)),5,h.WHITE)
 			h.draw_arc(p,34,-PI/2,TAU*D.progress(s)-PI/2,60,h.GOLD,5,true)
 	if target>=0:
 		h.draw_line(point(g,source),point(g,target),h.MINT,4,true)
@@ -668,6 +747,7 @@ func overlay(h) -> Array:
 	var n := D.count(s)
 	var title := "Saltglass Delta   •   %d / 36 stations"%n
 	if wide:
+		if inspecting(s): return inspection(h,s)
 		if edges.has(focus):
 			var rank := D.rank_at(s,focus)
 			var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
@@ -731,6 +811,13 @@ func overlay(h) -> Array:
 			if D.draining(s): help = "Drag from the pump to a gold arrow to open the drain"
 			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
+		if target<0 and D.auxiliary(s):
+			var hint := pump_hint(h,s,j,v)
+			if held==j.site: help = hint
+			elif v.z<=0.:
+				if D.doubled(s): help = "Stalled   •   Drag gold to 1× or shift to 24 → 40"
+			elif not D.draining(s): help = hint+"   •   V to inspect"
+			if D.doubled(s): title = "Twin pumps   •   %d / 36 stations"%n
 	elif n==D.SIZE: state = "All thirty-six stations running"
 	if target>=0 and d.queue.size()>=D.capacity(s): help = "Queue full   •   Refund the last pair or let a station finish"
 	elif target>=0 and s.brass<D.price(target): help = "Need %s more brass"%h.amount(ceili(D.price(target)-s.brass))

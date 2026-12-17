@@ -1152,6 +1152,12 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			size = 19.6
 			yaw = -.46
 			tilt = .59
+			if coast.inspecting(game.state):
+				var e: Dictionary = coast.edges[coast.focus]
+				pos = origin+e.axis+UP*(e.y+.86)+Vector3.BACK.rotated(UP,e.angle)*.55
+				size = 6.2
+				yaw = e.angle+PI/2+.15
+				tilt = .82
 	if organ.inside:
 		var origin: Vector3 = hive.origin(self,game.state)+atlas.HUB+ice.ORIGIN+gale.ORIGIN+organ.OFFSET
 		size = 22.1
@@ -1379,6 +1385,10 @@ func tick(game, delta: float):
 	var origin := table.rotor_angle if table else 0.0
 	if s.fleet: bridge.flight(s,delta)
 	sync(s)
+	if coast.inside and coast.held==56 and coast.inspecting(s):
+		var fraction := coast.stroke(game,pointer)
+		if s.Delta.doubled(s): fraction = 1.-fraction
+		coast.edges[coast.focus].valve.position.y = lerpf(coast.Pump.OPEN,coast.Pump.CLOSED,fraction)
 	garden.sound(game,listening)
 	primer.tick(game,delta)
 	polish.tick(game,delta)
@@ -2987,6 +2997,7 @@ func overlay(h):
 		# Keep the inspected workshop in the header when its final
 		# part unlocks the next destination on the map.
 		if ice.inside and s.Locks.open(s): progress = "%d / 18 lifts"%s.Locks.count(s)
+		if coast.inside: progress = "%d / 36 stations"%s.Delta.count(s)
 		if yard.inside: progress = "%d / 12 rigged"%s.Air.total(s)
 		h.label(268,71,progress,15,h.FAINT)
 	elif open or detail:

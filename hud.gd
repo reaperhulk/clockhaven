@@ -3700,7 +3700,7 @@ func controls_menu():
 			control_section(670,175,"Saltglass Delta   [D]",[
 				["Drag hub","Link to a numbered site"],
 				["Fit a pair","Tap or drag onto site"],
-				["Lower speed","More torque at the site"],
+				["Gold → 2× or 1×","Engage or bypass pump"],
 				["Teal → gold","Divert water after 15%"],
 				["Gold drain","Drag back after 55%"],
 				["Crew loan","Drag between guilds at 9"]])
