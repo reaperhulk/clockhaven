@@ -2696,7 +2696,13 @@ func drag_crank(p: Vector2):
 		if not island.taps_pending(): island.tap_target = -INF
 		if travel<=0: return
 	var funding := state.starting() and not state.priming_spring()
-	wind_feedback(state.turn_crank(travel),funding)
+	# Compare the same instant on both sides of the detent. Time
+	# spent dragging and ordinary shaft travel earn no hand credit.
+	var compare := winding_hub>0 and travel>=state.next_click_travel()-.00001 and state.accepts_wind()
+	var before := state.winding_finish(winding_hub) if compare else INF
+	var clicks := state.turn_crank(travel)
+	if compare and clicks: hud.key_click(state,winding_hub,clicks,before)
+	wind_feedback(clicks,funding)
 	island.pawl_contact = -INF
 	island.crank_angle = state.crank
 
@@ -3642,6 +3648,7 @@ func _input(event):
 						handle = handle or pin
 						if on_key(start) and not handle:
 							winding_hub = region
+							hud.reset_key()
 							# The ring has no tap action. Follow subpixel motion
 							# immediately, even at the smallest projected radius.
 							moved = true

@@ -63,7 +63,13 @@ func check_key(region: int):
 		move(grip(line,angle+0.6))
 		move(grip(line,angle+0.3))
 	assert(s.reserve==0 and is_equal_approx(s.stroke,0.6))
+	assert(game.hud.key_clicks==0)
+	var unassisted = s.simulation_copy()
 	button(grip(line,angle+1.2),false)
+	var delta := finish_time(unassisted,region)-finish_time(s.simulation_copy(),region)
+	assert(game.hud.key_clicks==1 and absf(game.hud.key_gain-delta)<.011)
+	assert(game.hud.key_result(s,region).begins_with("1 click"))
+	print(s.REGIONS[region]," single stroke | measured ",delta," forecast ",game.hud.key_gain)
 	game._process(0)
 	assert(is_equal_approx(s.stroke,1.2-s.CLICK))
 	assert(is_equal_approx(s.reserve,s.winding_charge()))
@@ -99,7 +105,33 @@ func check_key(region: int):
 	button(walk,false)
 	assert(game.region==0 and not game.winding)
 
+# Time payment and the actual last lift frame, independently of the
+# exact-angle solver used to stop a forecast at a change of cam.
+func finish_time(trial, district: int) -> float:
+	var project: int = trial.projects[district-1]
+	for tick in range(1,18001):
+		trial.advance(.01)
+		if trial.projects[district-1]>project: return tick*.01
+	assert(false,"Unfinished trial")
+	return INF
+
+func check_payment():
+	for fast in [false,true]:
+		for pair in [1,2]:
+			var s = preload("res://kingdom.gd").new()
+			s.levels = [3,2,0,0]
+			s.brass = 100
+			s.shift(fast)
+			assert(s.stage(1,pair))
+			for i in 3:
+				var quote: float = s.winding_finish(1)
+				var elapsed := finish_time(s.simulation_copy(),1)
+				assert(absf(quote-elapsed)<.011)
+				assert(s.order==1 and s.brass==100 and s.jobs.is_empty())
+				assert(s.wind())
+
 func run():
+	check_payment()
 	if path: DirAccess.make_dir_recursive_absolute(path)
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true

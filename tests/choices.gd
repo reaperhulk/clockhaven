@@ -124,6 +124,7 @@ func check_boost(by_hand: bool):
 		move(end)
 		button(end,false)
 		assert(not game.winding_hub and s.reserve>0)
+		assert(hud.key_result(s,1).contains("Enough to finish"))
 	else:
 		await photo("spring-limit")
 		var before: float = s.drum_capacity(1,2)
@@ -417,6 +418,11 @@ func check_plan():
 	assert(hud.funding.y<hud.funding.x and hud.plan_tip(s).begins_with("Speed delays"))
 	assert(hud.lift_paths[1][0].finish>hud.lift_paths[0][0].finish+45)
 	await photo("plan-delay")
+	if not gallery:
+		# Payment hit boxes are populated by the HUD draw, even headless.
+		hud.queue_redraw()
+		await process_frame
+		await process_frame
 	assert(hud.payment_gain>1 and hud.hits.has("payment"))
 	var gain: float = hud.payment_gain
 	var original: float = hud.lift_paths[0][0].finish

@@ -60,11 +60,13 @@ func run():
 	cursor.draw.connect(paint)
 	var src: Vector2 = game.screen_point(line.origin)
 	var dest: Vector2 = game.screen_point(line.ports[1])
+	var idle
 	for i in 96:
 		pointer = src.lerp(dest,smoothstep(2,14,i))
 		if i>14: pointer = dest.lerp(grip(line,0),smoothstep(14,28,i))
 		if i>=28: pointer = grip(line,TAU*smoothstep(28,76,i))
 		if i>76: pointer = pointer.lerp(Vector2(820,625),smoothstep(76,88,i))
+		if i==28: idle = s.simulation_copy()
 		if i in [2,28]:
 			down = true
 			button(pointer,true)
@@ -73,6 +75,7 @@ func run():
 			button(pointer,false)
 			down = false
 		game._process(1.0/24)
+		if idle: idle.advance(1.0/24)
 		var file := path.path_join("%03d.jpg"%i)
 		if not replay:
 			game.hud.queue_redraw()
@@ -110,5 +113,19 @@ func run():
 			return
 		peak = peak.max(error)
 	assert(s.jobs.has(4) and s.couplings[0]==2 and s.reserve>9)
+	assert(game.hud.key_clicks==6 and game.hud.key_stored)
+	var assisted = s.simulation_copy()
+	var saved := 0.
+	for i in 2000:
+		if idle.projects[0]: break
+		if assisted.projects[0]: saved += .01
+		idle.advance(.01)
+		assisted.advance(.01)
+	assert(idle.projects[0] and saved>0)
+	print("Full turn | measured ",saved," s | indicated ",game.hud.key_gain," s")
+	assert(absf(saved-game.hud.key_gain)<.011)
+	assert(game.hud.key_result(s,1).contains("sooner"))
+	game._process(2.)
+	assert(game.hud.key_result(s,1).is_empty())
 	print("PASS: independent ring and motor over 96 frames, peak errors in degrees ",peak)
 	quit()

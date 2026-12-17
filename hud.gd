@@ -55,6 +55,36 @@ var next_stall := [false,false]
 var lift_paths := [[],[]]
 var winds := [0,0]
 
+var key_clicks := 0
+var key_gain := 0.
+var key_finish := INF
+var key_stored := false
+var key_project := Vector2i.ZERO
+var key_hold := 0.
+
+func reset_key():
+	key_clicks = 0
+	key_gain = 0.
+	key_hold = 0.
+
+func key_click(s, district: int, clicks: int, before: float):
+	if s.order!=district and (not s.jobs.has(district+3) or not s.couplings[district-1]): return
+	key_project = Vector2i(district,s.projects[district-1])
+	key_clicks += clicks
+	key_finish = s.winding_finish(district)
+	key_stored = is_finite(before) and is_finite(key_finish) and before-key_finish<.005
+	if is_finite(key_finish): key_gain += before-key_finish
+	key_hold = 1.8
+
+func key_result(s, district: int) -> String:
+	if key_hold<=0 or key_project!=Vector2i(district,s.projects[district-1]): return ""
+	if game.connected_drag or (s.order!=district and not s.couplings[district-1]): return ""
+	var text := "1 click" if key_clicks==1 else "%d clicks"%key_clicks
+	if not is_finite(key_finish): return text+"   ·   Stall ahead"
+	if not is_finite(key_gain): return text+"   ·   Enough to finish"
+	if key_gain<.05: return text+"   ·   Spring charged"
+	return text+"   ·   "+duration_text(key_gain)+" sooner"
+
 var notice_region := 0
 
 func notify(s, district := 0):
@@ -64,6 +94,7 @@ func notify(s, district := 0):
 
 func tick(delta):
 	timer -= delta
+	if not game.winding_hub: key_hold -= delta
 	if notice_region and notice_region!=game.region: timer = 0
 	branch_age += delta
 	quote_age += delta
@@ -1327,7 +1358,20 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 	if game.rim_ready() and game.rim_radius()>30 and not game.connected_drag: rim_guide()
 	if not game.connected_drag and s.accepts_wind() and (s.jobs.has(region+3) or (s.order==region and not game.rim_ready()) or game.on_key(mouse)):
 		var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
-		clockwise_arrow(center,0.74*800/game.zoom+7,-1.76)
+		var radius: float = .74*800/game.zoom+7
+		if game.winding_hub:
+			var angle: float = game.wheel_sample.angle()
+			radius = clampf(game.wheel_sample.length(),.54*800/game.zoom,.68*800/game.zoom)
+			var trail := PackedVector2Array()
+			for i in 17:
+				var point := center+Vector2.from_angle(angle+s.next_click_travel()*i/16.)*Vector2(1,game.view_sine)*radius
+				if not Rect2(12,116,1256,580).has_point(point): break
+				trail.append(point)
+			if trail.size()==17:
+				draw_polyline(trail,INK,5,true)
+				draw_polyline(trail,GOLD,2,true)
+				click_marker(trail[-1])
+		else: clockwise_arrow(center,radius,-1.76)
 	var outlines := [pair_outline(line,0),pair_outline(line,1),hub]
 	var candidate: int = game.spare_pair if game.spare_pair else (game.pair_drop(game.pointer) if game.connected_drag else 0)
 	if game.connected_drag:
@@ -1787,7 +1831,9 @@ func stages(s, region: int):
 			roller = "Hand roller   ·   %s brass / turn" % amount(s.roller_batch())
 		label(23,top+134,roller,14,GOLD,false,301)
 	else:
-		label(23,top+134,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
+		var outcome := key_result(s,region) if not game.winding_hub else ""
+		if outcome: label(23,top+134,outcome,15,MINT if is_finite(key_finish) else GOLD,false,301)
+		else: label(23,top+134,"RPM = speed    ·    N·m = turning force",14,FAINT,false,301)
 
 # The badges resolve tenths of a second. Requote immediately on a
 # shift, load change, plan, or winding stroke. Live RPM bypasses this.
@@ -3120,7 +3166,12 @@ func world():
 	# is already using the hub. A stall must not obscure the ratchet.
 	if game.winding and not starter:
 		help = winding_hint(s)
-		if not game.winding_hub and s.accepts_wind(): crank_guide(s)
+		if game.winding_hub and not s.overloaded():
+			var benefit := key_result(s,game.winding_hub)
+			if benefit:
+				goal = s.job_name(game.winding_hub+3)+"   •   "+benefit
+				if key_stored and s.crank_slack<=0: help = "Extra charge stays in the spring   •   "+("Spring full" if not s.accepts_wind() else "%d° to click"%click_degrees(s))
+		elif not game.winding_hub and s.accepts_wind(): crank_guide(s)
 	if pulling:
 		var id: int = game.connected_drag
 		var option := map_option(id,drop)

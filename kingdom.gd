@@ -1809,6 +1809,13 @@ func stage_trial(region: int, slot: int):
 		if not trial.invest(region,projects[region-1],slot): return null
 	return trial
 
+# Run the actual connected train through payment and any cam change.
+# Re-fitting a hypothetical pair here would change the player's plan.
+func winding_finish(region: int) -> float:
+	if region<=0: return INF
+	if order!=region and (not jobs.has(region+3) or not couplings[region-1]): return INF
+	return lift_path(simulation_copy(),region+3).finish
+
 func stage_quote(region: int, slot: int) -> StageQuote:
 	var forecast := StageQuote.new()
 	var trial = stage_trial(region,slot)
