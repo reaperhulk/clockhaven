@@ -86,6 +86,8 @@ func play(t):
 	var g = t.game
 	var s = g.state
 	var view = t.map.highlift
+	var concurrent: bool = not OS.get_cmdline_user_args().has("--separate") and t.decision!=1.
+	var parallel = preload("res://tests/crossdrive.gd").new()
 	var fast: bool = t.decision==1.
 	var start: float = t.elapsed
 	if fast: t.key(KEY_B)
@@ -137,6 +139,14 @@ func play(t):
 					await t.capture("staged")
 				continue
 			assert(B.active(s))
+			if concurrent and sent==5 and s.Cross.ready(s) and not s.Cross.active(s):
+				if not t.map.junction.inside:
+					if s.Cross.count(s)==0:
+						t.pull(t.map.junction.LINK.get_center(),t.map.junction.LINK.get_center())
+					else: t.key(KEY_F)
+					t.settle()
+				await parallel.seat(t)
+				continue
 			var before: float = s.Honey.travel(s)
 			var phase := B.position(s,n)
 			var gear: float = view.bays[n].gears[0].rotation.y
@@ -152,6 +162,9 @@ func play(t):
 				await film(t,OS.get_environment("LIFT_FILM"))
 			if n==14 and tick==40: await t.capture("climb")
 		assert(B.count(s)==(n+1)*5 and sent==5 and not B.active(s))
+		if t.map.junction.inside:
+			t.key(KEY_B)
+			t.settle()
 		check(t)
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	assert(not B.assign(s,0) and not B.undo(s))

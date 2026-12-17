@@ -9,7 +9,7 @@ TITLES = {
     "indexing": "Crown mill cam plates", "rose": "Rose lathe", "garden": "Conservatory",
     "atlas": "Star Atlas", "locks": "North Locks", "gale": "Gale Reach",
     "organ": "Windglass Hall", "delta": "Saltglass Delta", "prism": "Prism Fjord",
-    "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
+    "crossdrive": "Crossdrive", "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }
 
@@ -56,13 +56,18 @@ def report(folder):
     print("## Simulated campaign pacing\n")
     print("Times use h:mm:ss from the first wind. Gaps include keyboard use. A dash means there was no pointer trace.\n")
     if active[0]["section"] == "sun":
+        routes = [{r["section"]: r for r in rows} for rows in (active, explore)]
+        last = active[-1]["section"]
+        regional = "highlift" if "highlift" in routes[0] else last
         checkpoints = [
             ("0:15", "sun"), ("0:45", "indexing"), ("1:30", "arcade"),
-            ("3:00", "delta"), ("8:00", active[-1]["section"]),
+            ("3:00", "delta"), ("8:00", regional),
         ]
-        routes = [{r["section"]: r for r in rows} for rows in (active, explore)]
-        print("### Progress toward the first eight hours\n")
-        print("These milestones track pacing. The last row shows the current end of content.\n")
+        if last != regional:
+            checkpoints.append(("Current", last))
+        print("### Campaign milestones\n")
+        if "crossdrive" in routes[0]:
+            print("The active route finishes freight before fitting transmissions. The exploratory route works on both at once.\n")
         print("| Target (h:mm) | Checkpoint | Active | Exploratory |")
         print("| ---: | --- | ---: | ---: |")
         for target, key in checkpoints:

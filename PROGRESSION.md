@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks and Highlift are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift and Crossdrive are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds and 180 Highlift deliveries. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds, 180 Highlift deliveries and 90 Crossdrive gear pairs. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -60,7 +60,8 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Starloom | 348:39 | 556:51 |
 | Astrolabes | 370:36 | 586:02 |
 | Rainworks | 414:38 | 658:05 |
-| Highlift | 477:07 | 721:09 |
+| Highlift | 477:07 | 727:01 |
+| Crossdrive | 492:48 | 727:01 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -371,6 +372,16 @@ A tower has five freight loads, each requiring 23 to 34 N·m at the screw. Assig
 Tower two adds a second dispatch slot. At the second ridge, a player can line up the whole tower. The active route tests all orders using a dynamic program over available carriers and stages the next load halfway through a lift. The exploratory route spends the heaviest carrier first and fills the queue as soon as possible. Filling the queue trades active control for longer stretches of unattended work.
 
 The campaign checks screw travel against the displayed rpm, tooth phase across every gear contact, matching floor heights, queue refunds, offline progress and save restoration. Set `LIFT_FILM` to an empty directory on a rendered active run to record six seconds of paired motion at 30 fps.
+
+## Crossdrive
+
+After six towers, press **F** to open the first transmission. An equal 32-tooth pair takes power from the lower gear on the ore side of each tower. Three compound stages provide the output for each of thirty workshops. Three external meshes reverse the input direction. Speed magnitudes multiply across the stages. Every fitted pair stays in motion after its commissioning load releases.
+
+A 24 → 40 pair scales speed by 0.6, equal gears preserve it, and 40 → 24 scales it by 5/3. The first stage can run faster to seat a light pair quickly, but a slower stage reduces torque demand during a heavy lift. A tower requests a final speed of 0.6×, 1× or 5/3×. A pair is unavailable if the remaining stages cannot reach the requested speed. Fitting costs 16M, 20M or 26M brass. Each pair contributes 1.2 to the trade bonus term.
+
+The active campaign fits transmissions after Highlift. The exploratory campaign stages carriers first and fits gears while the lift runs. This is why the two final checkpoints can have the same time. At either angular stop the other workshop keeps its position and the governor responds to the remaining load. A save can contain both operations.
+
+To compare equivalent orders, repeat the exploratory campaign with `--explore --separate` after Godot's `--` separator. With four-second decisions the standalone Highlift replay took 63m 04s and the gear pairs took another 15m 54s. Overlapping the same actions took 68m 56s, saving about ten minutes. The longest gap between gestures fell from 120 to 82 seconds. Human timing and the appeal of multitasking still need playtesting.
 
 ## Finding long gaps between gestures
 

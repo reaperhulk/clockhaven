@@ -23,6 +23,7 @@ var stage := -1
 var heard := -1
 var root: Node3D
 var bays := []
+var feeds := []
 var screws := {}
 var cages := []
 var floors := []
@@ -173,6 +174,7 @@ func build(map,n: int):
 			c.box(fixed,rail+U*.628-Z*1.49,Vector3(.19,.242,.22),GOLD)
 			c.box(fixed,rail-U*.095-Z*1.924,Vector3(.21,1.04,.21),GOLD)
 	map.Batch.bake_upright(fixed,c.metal)
+	feeds.append(0.)
 	bays.append({"levels":levels,"gears":gears,"shafts":shafts,"trays":trays,"angle":-1.})
 
 func ungroup():
@@ -188,6 +190,7 @@ func sync(map,s):
 			root.queue_free()
 			root = null
 			bays.clear()
+			feeds.clear()
 		return
 	B.init(s)
 	if not root: root = map.city.group(map,Vector3.ZERO)
@@ -203,6 +206,7 @@ func sync(map,s):
 			for gear in unit.gears:
 				phase = map.city.mesh_phase(PI/2,phase,32,32)
 				gear.rotation.y = fmod(phase,TAU)
+			feeds[n] = phase
 			if unit.angle>=0 and n!=B.bay(s) and unit.angle==TAU*B.travel(n,5): continue
 			var angle := B.position(s,n)
 			if unit.angle==angle: continue
@@ -275,7 +279,11 @@ func overlay(h) -> Array:
 	var done := B.count(s)
 	var title := "Highlift   •   Tower %d / 36   •   %d / 180 deliveries"%[n+1,done]
 	if wide: return [title,"V or tap to return to the screws"]
-	if done==180: return [title,"All six ridges supplied   •   V for the skyline"]
+	if done!=180: h.panel(791,110,440,563,h.INK,h.EDGE,20)
+	if s.Cross.open(s):
+		h.panel(1041,118,170,41,h.PANEL,h.GOLD,9)
+		h.label(1041,145,"Crossdrive [F]",17,h.GOLD,true,170)
+	if done==180: return [title,"All six ridges supplied   •   F for Crossdrive   •   V for the skyline"]
 	var j := done%5
 	var next: int = j+b.queue.size()
 	var hint := "Drag an ore carrier to the gold tray   •   Save heavy ore for longer trips"
@@ -291,8 +299,7 @@ func overlay(h) -> Array:
 			rates.append(v.z*s.Rime.ratio(s))
 	if can: h.ring(p,42,h.GOLD)
 	if held in range(5): g.north.arrow(h,card(held).get_center(),g.north.pointer,h.MINT)
-	h.panel(791,110,440,563,h.INK,h.EDGE,20)
-	h.label(813,147,"Highlift   •   Ore carriers",24,h.WHITE,true)
+	h.label(813,147,"Ore carriers" if s.Cross.open(s) else "Highlift   •   Ore carriers",24,h.WHITE,true)
 	h.label(813,178,"Freight load and travel   •   18M per trip",17,h.FAINT)
 	for i in 5:
 		var ink: Color = h.MINT if i<j or i<next else (h.GOLD if i==next else h.FAINT)
@@ -321,6 +328,7 @@ func overlay(h) -> Array:
 		h.panel(815,567,392,12,h.PANEL,h.EDGE,6)
 		h.panel(815,567,maxf(10,392*fraction),12,h.MINT,h.MINT,6)
 		hint = "Stage the next carrier on the descending tray" if can else "The freight climbs one screw lead per revolution"
+		if not can and s.Cross.ready(s): hint = "Press F to fit a transmission while the lift runs"
 		if not done: hint = "Watch the two screws   •   The next tower unlocks staging"
 	if live:
 		var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))

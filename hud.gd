@@ -3595,13 +3595,22 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.junction.inside:
+			control_section(670,175,"Crossdrive   [F]",[
+				["Pair → bearing","Fit connected gears"],
+				["24 → 40","Multiply speed by 0.6"],
+				["40 → 24","Multiply speed by 1.67"],
+				["Three pairs","Match output speed"],
+				["Freight","Shares drive torque"],
+				["B","Return to Highlift"],
+				["Esc","Return to the map"]])
 		elif game.north.highlift.inside:
 			control_section(670,175,"Highlift   [B]",[
 				["Carrier → gold tray","Send the next load"],
 				["Ore","Offsets freight torque"],
 				["Revolutions","Distance to the floor"],
 				["After 1 tower","Stage a second load"],
-				["After 6 towers","Stage five loads"],
+				["After 6 towers","Queue five  •  F for gears"],
 				["V","See the ridge"],
 				["Esc","Return to the map"]])
 		elif game.north.rain.inside:
