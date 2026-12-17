@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock and the glassworks are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks and the East silk mill are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements and four stained-glass windows. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows and twelve silk patterns. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -38,6 +38,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Four relay beacons | 39:24 | 54:22 |
 | Eight musical movements | 42:20 | 59:53 |
 | Four glassworks windows | 45:52 | 65:30 |
+| Twelve silks | 51:17 | 80:34 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -84,6 +85,23 @@ Each of the eight saved arrangements becomes a strip of coloured glass. A termin
 Each terminal can fire one ring and hold one more in reserve. Queued work takes over automatically. The two inner rings fire a pane every 1⅛ turns and the outer two every 2⅛ turns after alignment. A new pane seats as the hand reaches its socket. All four terminals share one drive with the musical clock. Each completed ring adds four percentage points to the base northern trade bonus for the era.
 
 The faster route balances active rings between orders. The slower route leaves the weights alone. Both check saved colours against the socket order, exercise invalid drops and compare six hundred seconds offline with half-second simulation steps. The clearance check clips neighbouring mesh faces to the height of the glass, including samples of the moving zodiac pinions.
+
+## East silk mill
+
+The mill takes colour as the four glassworks windows fill. Once all 128 panes are in place, three pairs of interchangeable gears connect Harbor to the bobbins. Each pair has 48 teeth in total so all three ratios fit the same journal spacing. A 16-tooth pinion driving 32 teeth halves speed. Reverse the pair to double it. The 24-tooth pair preserves speed. Each pair reverses direction.
+
+A silk specifies the proportions of turns on the three bobbins. Double, Half, Equal produces 2 ∶ 1 ∶ 1. Equal, Half, Equal produces the same fabric with half the load but needs twice as many turns of the Harbor shaft. The faster option depends on how much torque remains at that load. A pattern costs 250,000 brass plus 50,000 per earlier silk. The mill can run one pattern and reserve another. A completed silk shaves another 1.5 percentage points off the original northern bearing drag.
+
+The faster test compares the steady speeds of feasible pairs, reserves the next order while the last one runs and traces all twelve threads. The other route chooses the lowest load and finishes each silk before setting up the next, without threading. They spend 5:25 and 15:04 respectively in the mill. The difference includes all three choices. Both tests check gear centres, phase, signed bobbin travel, clearance at the Harbor connection, save recovery, offline progress and rewind.
+
+To record a 24 fps inspection of the seventh silk, use the six-silk checkpoint left by the industrial test. Use a separate save directory for testing.
+
+```sh
+export XDG_DATA_HOME="$(mktemp -d)"
+NORTH_SAVE_TEST=1 godot --headless -s tests/industrial_route.gd
+SILK_FILM="$XDG_DATA_HOME/film" godot --audio-driver Dummy -s tests/silk_film.gd
+ffmpeg -framerate 24 -i "$XDG_DATA_HOME/film/%04d.jpg" -c:v libx264 -crf 17 -pix_fmt yuv420p silk.mp4
+```
 
 ## What earns, what limits and what persists
 

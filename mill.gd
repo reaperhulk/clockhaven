@@ -1,0 +1,409 @@
+extends RefCounted
+## Harbor's 32-tooth hub powers a row of four equal wheels. A clutch
+## connects the last arbor to three pairs on separate levels. Each
+## output drives a 16:22:16 take-off to the bobbin at the rear.
+const S = preload("res://silk.gd")
+const N = preload("res://north.gd")
+const Metal = preload("res://metalwork.gd")
+const GOLD := "d49747"
+const BLUE := "10314b"
+const UP := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const GAP := 2.4
+const STEP := .54
+const TURN := .23
+const BEARING := PI/2+TURN
+const PALETTE := ["17aaa3","f0bb65","a04138","629eae","70346c","59c0a8","ec9047","3262a1","e55041","6fcdcc","d79538","9c72be"]
+var root: Node3D
+var fixed := []
+var gears := []
+var takeoffs := []
+var rolls := []
+var silks := []
+var weave := -1
+var meshes := {}
+var patina := []
+var lamps := []
+var last_finish := -2.
+var coupling: Node3D
+var parts := []
+var holding := 0
+var threaded := 0
+var pattern := -1
+
+func eye(game,idx: int) -> Vector2:
+	var spindle := idx if pattern%2==0 else 2-idx
+	return game.screen_point(rolls[spindle].to_global(Vector3(0,2.75,.85)))
+
+func draw_thread(game,p: Vector2):
+	if holding!=5 or threaded>=3: return
+	if pattern!=S.count(game.state):
+		holding = 0
+		return
+	if p.distance_to(eye(game,threaded))<=33:
+		threaded += 1
+		game.play_sound(game.SEAT,-12.)
+
+func lace_marks(h):
+	var game = h.game
+	if holding!=5: pattern = S.count(game.state)
+	for j in 3:
+		var p := eye(game,j)
+		var on := holding==5 and threaded>j
+		var tint: Color = h.GOLD if j==0 and not on else h.MINT
+		if on and j>0: h.draw_line(eye(game,j-1),p,h.GOLD,4,true)
+		h.draw_circle(p,16,tint if on else h.INK)
+		h.ring(p,17,tint)
+		h.label(p.x-16,p.y+6,str(j+1),16,h.INK if on else tint,true,32)
+	if holding==5:
+		h.draw_line(eye(game,threaded-1),game.north.pointer,h.GOLD,3,true)
+
+static func origin() -> Vector3:
+	return N.center(6)+X.rotated(UP,TURN)*12.8
+
+func build(map):
+	var c = map.city
+	root = c.group(map,origin())
+	var bed = c.group(root,Vector3.ZERO)
+	var bridge = c.group(root,Vector3.ZERO)
+	bridge.rotation.y = TURN
+	# The rail ends underneath the last Harbor bearing. The overhanging
+	# mill floor carries the outboard journals and the silk bobbins.
+	c.box(bridge,Vector3(-6.2,-.49,0),Vector3(10.,.28,1.06),BLUE)
+	for side in [-1,1]:
+		c.box(bridge,Vector3(-6.2,-.38,side*.56),Vector3(10.,.15,.08),GOLD)
+	for n in 4:
+		var pos := X.rotated(UP,TURN)*(n-3)*3.2
+		fixed.append(map.wheel(root,pos,32,c.BRASS if n%2 else c.COPPER))
+		c.drum(bed,pos-UP*.23,.27,.24,GOLD)
+		c.drum(bed,pos-UP*.83,.44,.40,BLUE)
+		c.drum(bed,pos-UP,.50,.075,GOLD)
+	map.Batch.bake_upright(bridge,c.metal)
+	for layer in [[-.94,.52,11.,6.95,BLUE],[-.60,.16,11.25,7.2,GOLD],[-.435,.17,11.,7.0,"185053"]]:
+		c.box(bed,Vector3(3.6,layer[0],-1.44),Vector3(layer[2],layer[1],layer[3]),layer[4])
+	coupling = c.group(root,UP*.265)
+	c.drum(coupling,Vector3.ZERO,.36,.13,BLUE)
+	c.drum(coupling,UP*.08,.29,.03,GOLD)
+	c.drum(bed,UP*.25,.11,.5,GOLD)
+	for i in 3:
+		var p := X*GAP*(i+1)
+		var level := STEP*(i+1)
+		for dx in [-GAP,0.]:
+			var joint := Node3D.new()
+			root.add_child(joint)
+			joint.position = p+X*dx+UP*level
+			joint.add_child(MeshInstance3D.new())
+			joint.get_child(0).material_override = c.metal
+			gears.append(joint)
+		for j in 3:
+			var base := p-Z*1.9*j
+			c.drum(bed,base+UP*.86,.105,2.42,GOLD)
+			c.drum(bed,base-UP*.23,.37,.24,BLUE)
+			c.drum(bed,base-UP*.08,.34,.06,GOLD)
+			if j:
+				c.drum(bed,base+UP*.89,.14,1.88,BLUE)
+				for height in [.06,1.60,1.81]:
+					c.drum(bed,base+UP*height,.18,.076,GOLD)
+			takeoffs.append(map.wheel(root,base+UP*2.16,22 if j==1 else 16,c.COPPER if j==1 else c.BRASS))
+		var roll = c.group(root,p-Z*3.8+UP*2.16)
+		var casting := Metal.new(true)
+		var gold := Color("ffca67")
+		var teal := Color("0a4653")
+		casting.disk(.19,1.38,2.76,gold,24,true)
+		for end in [.30,2.64]:
+			casting.ring(.19,1.005,end,.13,teal,48)
+			casting.ring(.945,1.025,end+.08,.03,gold,48)
+			casting.ring(.19,.38,end+.093,.056,gold,24)
+			casting.ring(.72,.75,end+.078,.026,Color("68ede3"),48)
+			for j in 16:
+				casting.bar(j*PI/8,.39,.71,.042,end+.082,.034,Color(GOLD),.125)
+				casting.bar(j*PI/8,.805,.91,.056,end+.082,.034,gold)
+		casting.shell([[.4,2.76,gold],[.33,2.85,gold],[.26,2.85,teal],[.15,2.98,Color("65efff")]],16)
+		casting.disk(.15,2.99,.02,Color("a1f9ff"),16,true)
+		casting.attach(roll,c.metal)
+		rolls.append(roll)
+		silks.append([])
+	# Carved enamel apron and brass rails.
+	for side in [-1,1]:
+		var x: float = 3.6+5.32*side
+		c.box(bed,Vector3(x,-.30,-1.44),Vector3(.12,.10,6.88),GOLD)
+		for z in [-4.68,1.8]:
+			c.drum(bed,Vector3(x,-.10,z),.21,.30,BLUE)
+			c.drum(bed,Vector3(x,.09,z),.24,.08,GOLD)
+			c.drum(bed,Vector3(x,.24,z),.15,.22,"54ebed",.02)
+	for z in [-4.71,1.81]:
+		c.box(bed,Vector3(3.6,-.305,z),Vector3(10.24,.09,.10),GOLD)
+		for k in 42:
+			c.box(bed,Vector3(-1.32+.24*k,-.325,z+.18*signf(-z)),Vector3(.044,.05,.18),GOLD)
+	for k in 3:
+		var x := GAP*(k+1)
+		c.box(bed,Vector3(x,-.324,-1.75),Vector3(1.75,.052,5.19),BLUE)
+		for side in [-1,1]:
+			c.box(bed,Vector3(x+side*.92,-.32,-1.75),Vector3(.045,.06,5.19),GOLD)
+	# Pair of enamel clock towers supporting the back corners.
+	for x in [-1.15,8.86]:
+		var base := Vector3(x,-.35,-3.6)
+		for course in [[.15,.64,.30,BLUE],[.36,.67,.12,GOLD],[1.04,.55,1.24,BLUE],[1.75,.62,.18,GOLD],[2.08,.44,.48,"54ebed"],[2.39,.64,.14,GOLD]]:
+			c.drum(bed,base+UP*course[0],course[1],course[2],course[3],-1,12)
+		c.drum(bed,base+UP*3.12,.62,1.32,"126378",.085,12)
+		c.drum(bed,base+UP*3.88,.09,.20,GOLD)
+		for k in 8:
+			c.drum(bed,base+UP*1.39+Z.rotated(UP,k*PI/4)*.554,.047,1.94,GOLD,-1,8)
+	for i in 9:
+		var x := -1.2+i*1.2
+		c.box(bed,Vector3(x,-1.16,2.02),Vector3(.82,.93,.21),BLUE)
+		c.box(bed,Vector3(x,-1.17,2.14),Vector3(.48,.56,.035),"54ebed")
+		c.box(bed,Vector3(x,-1.53,2.16),Vector3(.68,.07,.08),GOLD)
+		c.box(bed,Vector3(x,-1.74,2.02),Vector3(.80,.22,.21),GOLD)
+	map.Batch.bake_upright(bed,c.metal)
+	for t in S.TEETH:
+		for tint in [c.COPPER,c.BRASS]:
+			meshes[[t,tint]] = c.castings(t*.05,t,N.FACE,tint,true,true)[0]
+
+# The active band winds up from its lower edge. Merge finished bands
+# only at a handoff. Each glass pattern controls the brocade highlights.
+func thread(s,i: int,first: int,last: int) -> ArrayMesh:
+	var m := Metal.new(true)
+	for band in range(first,last):
+		var y := (band-first)*.178
+		var cells: Array = s.windows[s.Rounds.TOWNS[band%4]][(band/4+i)%4].cells
+		m.ring(.19,.94,y+.012,.024,Color("edb963"),48)
+		for j in 48:
+			var a := TAU*j/48
+			var b := TAU*(j+1)/48
+			var c := Color(PALETTE[(band+i*4)%12])
+			var mark := posmod(j+band*(i+1),8)
+			if mark==0: c = s.Glass.COLORS[cells[j/6]]
+			elif mark in [1,7]: c = c.lightened(.34)
+			m.strip(m.radial(a,.927),m.radial(b,.927),.19,y+.101,.154,c)
+	return m.bake()
+
+func wind(s,c,n: int,fraction: float):
+	for i in 3:
+		if silks[i].is_empty():
+			for index in 2:
+				var reel := MeshInstance3D.new()
+				rolls[i].add_child(reel)
+				reel.material_override = c.metal
+				silks[i].append(reel)
+		var fixed_band: MeshInstance3D = silks[i][0]
+		var live: MeshInstance3D = silks[i][1]
+		if n!=weave:
+			fixed_band.visible = n>0
+			if n: fixed_band.mesh = thread(s,i,0,n)
+			fixed_band.position.y = .42
+			if n<12: live.mesh = thread(s,i,n,n+1)
+			live.position.y = .42+n*.178
+		live.visible = fraction>0.
+		live.scale.y = maxf(.001,fraction)
+	weave = n
+
+func sync(map,s):
+	if s.movements<8:
+		if root: root.visible = false
+		weave = -1
+		return
+	if not root:
+		build(map)
+		for part in root.find_children("*","MeshInstance3D",true,false):
+			if part.material_override is ShaderMaterial: patina.append(part)
+			else: lamps.append(part)
+	if holding==5 and pattern!=S.count(s): holding = 0
+	root.visible = true
+	var a: float = map.sites[6].phase
+	for wheel in fixed:
+		a = map.city.mesh_phase(BEARING,a,32,32)
+		wheel.rotation.y = fmod(a,TAU)
+	# The feed wheels stay keyed to Harbor. As each glass pane seats
+	# the sleeping frame takes on more of its finished colour.
+	if last_finish<1. or not S.open(s):
+		var panes := 0
+		for line in s.windows.values():
+			for order in line: panes += s.Glass.panes(s,order)
+		var amount := panes/128.
+		if last_finish!=amount:
+			for part in patina: part.set_instance_shader_parameter("gear_finish",amount)
+			for part in lamps: part.visible = amount==1.
+			last_finish = amount
+	var n := S.count(s)
+	var job := S.current(s)
+	var program: Array = job.parts if job else (s.silk.back().parts if n==12 else s.shuttle)
+	var travel: float = (s.shafts[4]-job.start) if job else 0.
+	var fraction: float = travel/(job.finish-job.start) if job else 0.
+	coupling.rotation.y = fmod(a,TAU)
+	a = travel*N.direction_at(6)
+	if S.open(s): wind(s,map.city,n,fraction)
+	elif weave>=0:
+		for bands in silks:
+			for band in bands: band.visible = false
+		weave = -1
+	for i in 3:
+		var pair: int = program[i]
+		var left: int = S.TEETH[pair-1]
+		var right := 48-left
+		if parts!=program:
+			for side in 2:
+				var w: Node3D = gears[2*i+side]
+				w.visible = pair!=0
+				if pair: w.get_child(0).mesh = meshes[[left,map.city.COPPER] if side==0 else [right,map.city.BRASS]]
+		gears[2*i].rotation.y = fmod(a,TAU)
+		a = map.city.mesh_phase(PI/2,a,left,right) if pair else 0.
+		gears[2*i+1].rotation.y = fmod(a,TAU)
+		# The driven wheel keys to its spindle at rest. Its tooth
+		# offset belongs to the wheel, never to the shaft on a swap.
+		a -= map.city.mesh_phase(PI/2,0.,left,right) if pair else 0.
+		var b := a
+		for j in 3:
+			if j==1: b = map.city.mesh_phase(PI,b,16,22)
+			if j==2: b = map.city.mesh_phase(PI,b,22,16)
+			takeoffs[3*i+j].rotation.y = fmod(b,TAU)
+		rolls[i].rotation.y = fmod(a,TAU)
+	if parts!=program: parts = program.duplicate()
+
+const PAIRS := ["Empty","16 → 32","24 → 24","32 → 16"]
+const RATIO := ["—","Half","Equal","Double"]
+var inside := false
+
+func mark(game) -> Rect2:
+	var p: Vector2 = game.screen_point(origin()+X*2.4+UP*2)
+	return Rect2(p-Vector2(77,-47),Vector2(154,46))
+
+func tray(i: int) -> Rect2:
+	return Rect2(312+(i-1)*222,606,212,70)
+
+func center(game,i: int) -> Vector2:
+	return game.screen_point(origin()+X*(i+.5)*GAP+UP*STEP*(i+1))
+
+func clutch(game) -> Vector2:
+	return game.screen_point(origin()-X.rotated(UP,TURN)*3.2)
+
+func slot_at(game,p: Vector2) -> int:
+	for i in 3:
+		if center(game,i).distance_to(p)<66: return i
+	return -1
+
+func press(game,p: Vector2):
+	if not inside: return false
+	var s = game.state
+	if S.can_lace(s):
+		pattern = S.count(s)
+		if eye(game,0).distance_to(p)<=33:
+			holding = 5
+			threaded = 1
+			return true
+	if S.editable(s):
+		for i in range(1,4):
+			if tray(i).has_point(p): holding = i
+		if clutch(game).distance_to(p)<52: holding = 4
+	return true
+
+func release(game,p: Vector2):
+	draw_thread(game,p)
+	var pair := holding
+	holding = 0
+	var slot := slot_at(game,p)
+	var s = game.state
+	var changed := false
+	if pair==5:
+		changed = threaded==3 and S.lace(s,pattern)
+	elif pair==4:
+		if slot==0: changed = S.engage(s)
+	elif slot>=0: changed = S.set_pair(s,slot,pair)
+	if changed:
+		game.play_sound(game.SEAT,-6.)
+		game.save()
+
+func overlay(h) -> Array:
+	var game = h.game
+	var s = game.state
+	var map = game.north
+	var current := S.current(s)
+	var n := S.count(s)
+	var page: int = s.silk.size()
+	var enabled := S.editable(s)
+	var job: Dictionary = {} if enabled else s.silk.back()
+	var plan: Array = s.shuttle if enabled else job.parts
+	var rates := S.speed(plan)
+	var selected := page if enabled else page-1
+	var feeds: Array = S.FEEDS[selected]
+	var target := slot_at(game,map.pointer)
+	var fault := S.fault(selected,rates)
+	var title := "Drag gear pairs onto the three numbered shafts"
+	var help := "Match the three speeds in the ratio above   •   Each pair drives the next"
+	var now := "East silk mill"
+	var load := S.load_for(selected,rates)
+	var best := N.forecast(s,1,load)
+	var quick := N.forecast(s,2,load)
+	var ready: bool = enabled and not fault and best.x>load and s.brass>=S.price(selected)
+	if current:
+		var fill: float = (s.shafts[4]-current.start)/(current.finish-current.start)
+		now = "%s   •   %d%%   •   %.1f N·m"%[S.TITLES[n],floori(fill*100),current.load]
+		h.draw_rect(Rect2(85,154,300,5),h.EDGE)
+		h.draw_rect(Rect2(85,154,300*fill,5),h.MINT)
+	h.panel(44,101,382,50,h.INK,h.EDGE,12)
+	h.label(44,134,now,20,h.GOLD,true,382)
+	var stage := "Next" if current else "Weave"
+	if not enabled: stage = "Queued" if current else "Complete"
+	h.panel(833,101,404,50,h.INK,h.EDGE,12)
+	h.label(833,133,"%s   •   %s   •   %d ∶ %d ∶ %d"%[stage,S.TITLES[selected],feeds[0],feeds[1],feeds[2]],18,h.WHITE,true,404)
+	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
+	if current:
+		var spinning := S.speed(current.parts)
+		for i in 3:
+			var x := 447+i*125
+			h.panel(x,101,117,50,h.INK,h.EDGE,11)
+			h.label(x,132,"%.1f rpm"%(rpm*spinning[i]),16,h.MINT,false,117)
+	if n==12:
+		return ["Twelve silks woven   •   Harbor restored","Northern bearing drag reduced by another 18% of its original value"]
+	for i in 3:
+		var pos := center(game,i)
+		var color: Color = h.GOLD if not plan[i] else h.MINT
+		if enabled:
+			h.draw_circle(pos,18,h.INK)
+			h.ring(pos,18,color)
+			h.label(pos.x-16,pos.y+6,str(i+1),17,color,true,32)
+			if holding in [1,2,3,4] and (holding!=4 or i==0): h.ring(pos,49,h.MINT if target==i else h.GOLD)
+		var x := pos.x-57
+		h.panel(x,529,114,67,h.INK,h.EDGE,13)
+		h.label(x,554,PAIRS[plan[i]],17,color,true,114)
+		h.label(x,580,("×%s"%String.num(rates[i],3)) if rates[i] else "—",17,h.WHITE,false,114)
+	if enabled:
+		for i in range(1,4):
+			var box := tray(i)
+			var tint: Color = h.GOLD if holding==i or box.has_point(h.mouse) else h.MINT
+			h.panel(box.position.x,606,212,70,h.INK,tint,12)
+			var x := box.position.x
+			var r := float(S.TEETH[i-1])*.67
+			h.cog(Vector2(x+35,641),r,h.GOLD)
+			h.cog(Vector2(x+68,641),32-r,h.MINT)
+			h.label(x+91,636,RATIO[i],19,h.WHITE,true,116)
+			h.label(x+91,660,PAIRS[i],15,h.FAINT,false,116)
+		var p := clutch(game)
+		if ready:
+			h.ring(p,44,h.GOLD)
+			h.panel(p.x-71,p.y-86,142,35,h.INK,h.GOLD,11)
+			h.label(p.x-71,p.y-62,"Clutch → 1",17,h.GOLD,true,142)
+		if holding in [1,2,3,4]:
+			map.arrow(h,p if holding==4 else tray(holding).get_center(),map.pointer)
+		if not rates.has(0.):
+			title = "Load %.1f / %.1f N·m   •   %.0f shaft turns   •   %dk brass"%[load,best.x,S.turns(selected,rates),S.price(selected)/1000]
+			if fault: help = fault
+			elif load>=best.x: help = "Too heavy   •   Slow the first pair or press X for torque"
+			elif s.brass<S.price(selected): help = "Waiting for brass"
+			else:
+				var rpm_estimate := maxf(best.y,quick.y) if s.governor else N.forecast(s,s.couplings[4],load).y
+				help = "Drag the clutch to 1 to "+("queue" if current else "weave")
+				help += "   •   Estimate %.1f s"%(60*S.turns(selected,rates)/rpm_estimate) if rpm_estimate>0 else "   •   Press 1 to carry this load"
+	else:
+		title = S.TITLES[selected]+" queued   •   Automatic handoff"
+		help = "The shaft will engage the next set when the silk is wound"
+	if S.can_lace(s) and holding in [0,5]:
+		lace_marks(h)
+		var guide := "Trace 1 → 2 → 3 to ease tension by 60%"
+		if holding==5 and threaded==3: guide = "Release to ease tension"
+		h.panel(41,200,373,50,h.INK,h.GOLD,12)
+		h.label(41,231,guide,16,h.GOLD,false,373)
+	if current and N.required_shift(s,N.cam_load(s))!=N.Shift.NONE:
+		help = "Drive overloaded   •   "+N.ACTIONS[N.required_shift(s,N.cam_load(s))]
+	return [title,help]

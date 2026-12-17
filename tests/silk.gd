@@ -1,0 +1,187 @@
+extends RefCounted
+const S = preload("res://silk.gd")
+const N = preload("res://north.gd")
+
+# Clip scenery to the height of the new involute train. The Harbor
+# wheel at the entrance is the sole intentional contact with the city.
+func clearance(game,m):
+	var cut = preload("res://tests/glass.gd").new()
+	var hub = game.north.sites[6].hub
+	for wheel in m.fixed:
+		var base: Vector3 = wheel.global_position
+		var box := AABB(base-Vector3(1.72,.13,1.72),Vector3(3.44,.31,3.44))
+		for part in game.find_children("*","MeshInstance3D",true,false):
+			if not part.is_visible_in_tree() or not part.mesh: continue
+			if hub.is_ancestor_of(part) or m.root.is_ancestor_of(part): continue
+			var pose: Transform3D = part.global_transform
+			if not box.intersects(pose*part.get_aabb()): continue
+			pose.origin -= base
+			var vs: PackedVector3Array = pose*part.mesh.get_faces()
+			for k in range(0,vs.size(),3):
+				var poly: Array = cut.cut([vs[k],vs[k+1],vs[k+2]],-.13,1.)
+				poly = cut.cut(poly,.18,-1.)
+				for j in poly.size():
+					var a: Vector3 = poly[j-1]*Vector3(1,0,1)
+					var b: Vector3 = poly[j]*Vector3(1,0,1)
+					var depth := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,a,b).length()
+					assert(depth>1.70,str([base,part.get_path(),depth,a,b]))
+
+func mesh(a,b,driver: int,driven: int):
+	var d: Vector3 = b.global_position-a.global_position
+	assert(absf(d.length()-.05*(driver+driven))<.00002 and absf(d.y)<.00002)
+	var beta := atan2(d.x,d.z)
+	var phase: float = (beta-a.rotation.y)*driver+(beta+PI-b.rotation.y)*driven
+	assert(absf(angle_difference(phase,PI))<.0002)
+
+func check(t):
+	var s = t.game.state
+	var m = t.map.mill
+	var head = t.map.sites[6].hub
+	for g in m.fixed:
+		mesh(head,g,32,32)
+		head = g
+	var job := S.current(s)
+	if not job: return
+	var travel: float = (s.shafts[4]-job.start)*N.direction_at(6)
+	var rates := S.speed(job.parts)
+	for i in 3:
+		var teeth: int = S.TEETH[job.parts[i]-1]
+		mesh(m.gears[2*i],m.gears[2*i+1],teeth,48-teeth)
+		var gear = m.takeoffs[3*i]
+		for j in [1,2]:
+			var pin = m.takeoffs[3*i+j]
+			mesh(gear,pin,16 if j==1 else 22,22 if j==1 else 16)
+			gear = pin
+		var expected: float = rates[i]*travel*(-1 if i%2==0 else 1)
+		assert(absf(angle_difference(expected,m.rolls[i].rotation.y))<.0001)
+
+func choices(s,n: int) -> Array:
+	var options := []
+	for first in [1,2,3]:
+		for second in [1,2,3]:
+			for third in [1,2,3]:
+				var parts := [first,second,third]
+				var rates := S.speed(parts)
+				if S.fault(n,rates): continue
+				var load := S.load_for(n,rates)
+				var rpm := maxf(N.forecast(s,1,load).y,N.forecast(s,2,load).y)
+				if rpm>0: options.append([60*S.turns(n,rates)/rpm,parts])
+	options.sort_custom(func(a,b):return a[0]<b[0])
+	return options
+
+var laces := 0
+
+func help_weave(t):
+	var m = t.map.mill
+	var s = t.game.state
+	if t.decision>1. or not S.can_lace(s): return
+	var n := S.count(s)
+	m.pattern = n
+	if not laces:
+		t.pull(m.eye(t.game,0),m.eye(t.game,0))
+		assert(not s.silk[n].laced)
+	t.click(m.eye(t.game,0),true,false)
+	assert(m.holding==5 and m.threaded==1)
+	for j in [1,2]:
+		t.wait_for_drive(.35)
+		if S.count(s)!=n:
+			t.click(Vector2.ZERO,false,false)
+			return
+		t.move_to(m.eye(t.game,j))
+		assert(m.threaded==j+1)
+		if j==1 and laces==7: await t.capture("thread")
+	var old: float = s.silk[n].load
+	t.click(m.eye(t.game,2),false,false)
+	assert(s.silk[n].laced and is_equal_approx(s.silk[n].load,.4*old) and not S.lace(s,n))
+	laces += 1
+
+func play(t):
+	var game = t.game
+	var s = game.state
+	var m = t.map.mill
+	var first: float = t.elapsed
+	assert(S.open(s) and not t.map.detail)
+	await t.capture("east")
+	t.visit(m.mark(game).get_center())
+	assert(m.inside)
+	clearance(game,m)
+	await t.capture("mill")
+	t.key(KEY_F1)
+	assert(game.controls_open)
+	await t.capture("mill-help")
+	t.key(KEY_ESCAPE)
+	var parallel := 0
+	var fast: bool = t.decision==1.
+	for n in 12:
+		for tick in 3000:
+			if S.editable(s) and (fast or S.current(s).is_empty()): break
+			t.wait_for_drive(.2)
+			check(t)
+			await help_weave(t)
+		assert(S.editable(s),str([n,s.shafts[4],s.speed,s.couplings[4]]))
+		var options := choices(s,n)
+		assert(options.size()>0)
+		var parts: Array = options.front()[1]
+		if not fast:
+			for option in options:
+				if S.load_for(n,S.speed(option[1]))<S.load_for(n,S.speed(parts)): parts = option[1]
+		if n==0:
+			t.pull(m.tray(1).get_center(),Vector2(20,130))
+			assert(s.shuttle==[0,0,0])
+			t.pull(m.clutch(game),m.center(game,0))
+			assert(s.silk.is_empty())
+		for j in 3:
+			t.wait_for_drive(t.decision)
+			var a: Vector2 = m.tray(parts[j]).get_center()
+			var b: Vector2 = m.center(game,j)
+			assert(m.slot_at(game,b)==j)
+			t.click(a,true,false)
+			t.move_to(b)
+			t.wait_for_drive(.4)
+			if n==0 and j==2: await t.capture("pairing")
+			t.click(b,false,false)
+			assert(s.shuttle[j]==parts[j])
+		t.wait_for_drive(t.decision)
+		if n in [0,7]: await t.capture("drive%d"%n)
+		var price: float = s.brass
+		t.pull(m.clutch(game),m.center(game,0))
+		assert(s.silk.size()==n+1,str([n,parts,s.shuttle,s.brass]))
+		assert(is_equal_approx(s.brass,price-S.price(n)))
+		if s.silk.size()-S.count(s)==2:
+			assert(not S.set_pair(s,0,1) and s.silk[n].start==s.silk[n-1].finish)
+			parallel += 1
+		t.wait_for_drive(.3)
+		print(S.TITLES[n]," ",parts," | ",s.silk[n].load," Nm | ",snappedf(t.crown+t.elapsed,.1))
+		check(t)
+		if n==5:
+			await t.capture("brocade")
+			var off = s.simulation_copy()
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				off.silk.clear()
+				off.restore(0.)
+				assert(off.silk.size()==6)
+			var copy = s.simulation_copy()
+			var idle = s.simulation_copy()
+			idle.couplings[4] = 0
+			idle.advance_offline(300.)
+			assert(idle.shafts[4]==s.shafts[4] and S.count(idle)==S.count(s))
+			off.advance_offline(300.)
+			for tick in 600: copy.advance(.5)
+			assert(S.count(off)==6 and S.count(copy)==6)
+			assert(is_equal_approx(copy.shafts[4],off.shafts[4]) and is_equal_approx(copy.brass,off.brass))
+	for tick in 4000:
+		if S.count(s)==12: break
+		t.wait_for_drive(.2)
+		check(t)
+		await help_weave(t)
+	assert(S.count(s)==12 and not S.engage(s))
+	assert((parallel>=6 and laces>=7) if fast else parallel==0)
+	print("Threaded ",laces)
+	await t.capture("silk")
+	var reset = s.simulation_copy()
+	reset.rewind()
+	assert(reset.silk.is_empty() and reset.shuttle==[0,0,0])
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: silk mill | %d handoffs | %.2f seconds | %.2f cumulative"%[parallel,t.elapsed-first,t.crown+t.elapsed])

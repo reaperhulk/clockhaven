@@ -3578,7 +3578,16 @@ func controls_menu():
 		var cables: bool = game.north.Relay.unlocked(game.state)
 		var musical: bool = game.north.Rounds.available(game.state) and (not game.north.detail or game.north.following)
 		var glass: bool = musical and game.state.movements==8
-		if glass:
+		var silk: bool = game.north.mill.inside or (not game.north.detail and game.state.Silk.open(game.state))
+		if silk:
+			control_section(670,175,"East silk mill",[
+				["Pair → shaft","Fit or replace the pair"],
+				["Half","16 drives 32 teeth"],
+				["Equal","24 drives 24 teeth"],
+				["Double","32 drives 16 teeth"],
+				["Clutch → 1","Weave or queue a silk"],
+				["Esc","Return to the map"]])
+		elif glass:
 			control_section(670,175,"Glassworks",[
 				["Terminal spire","Visit the musical clock"],
 				["Open glassworks","See saved patterns"],
@@ -3672,7 +3681,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if glass:
+		if silk:
+			control_section(670,423,"Read the pattern",[
+				["Top right","Target speed ratio"],
+				["First pair","Sets the overall speed"],
+				["Second pair","Drives spools 2 and 3"],
+				["Third pair","Drives spool 3"],
+				["Trace 1 → 2 → 3","Ease tension by 60%"],
+				["Each silk","−1.5% base bearing drag"]])
+		elif glass:
 			control_section(670,423,"Share the drive",[
 				["Terminal name","Check another window"],
 				["Each match","+2 N·m while firing"],
@@ -3716,6 +3733,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if silk:
+			label(147,673,"For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Slow the first pair to keep that pattern with less torque.",17,WHITE,false,986)
+			label(147,698,"When the numbers appear on the bobbins, drag through all three and release to ease the load.",16,MINT,false,986)
 			return
 		if glass:
 			label(147,673,"Choose four different scores for each window. One can fire while another waits.",17,WHITE,false,986)

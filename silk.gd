@@ -1,0 +1,87 @@
+extends RefCounted
+## Three compound shafts feed three bobbins. Each recipe fixes their
+## relative turns, leaving the player free to choose the input speed.
+const TITLES := ["Plain silk","Satin","Herringbone","Double damask","Pearl","Cypress",
+	"Chevron","Indigo","Firewheel","Swallowtail","Crown braid","Aurora"]
+const FEEDS := [[1,1,1],[2,1,1],[1,2,1],[1,2,2],[2,2,1],[1,1,2],
+	[2,1,2],[4,2,1],[1,2,4],[2,1,1],[1,2,1],[1,1,1]]
+const DRAG := [2.,3.,3.,4.,4.,5.,5.,4.,4.,7.,8.,9.]
+const TEETH := [16,24,32]
+const N = preload("res://north.gd")
+
+static func open(s) -> bool:
+	return s.windows.size()==4 and s.Glass.total(s)==16
+
+static func count(s) -> int:
+	var n: int = s.silk.size()
+	while n and s.silk[n-1].finish>s.shafts[4]+1e-8: n -= 1
+	return n
+
+static func current(s) -> Dictionary:
+	var n := count(s)
+	return s.silk[n] if n<s.silk.size() else {}
+
+static func speed(parts: Array) -> Array:
+	var ratios := []
+	var gain := 1.
+	for p in parts:
+		gain *= [0.,.5,1.,2.][p]
+		ratios.append(gain)
+	return ratios
+
+static func torque(s) -> float:
+	return current(s).get("load",0.)
+
+static func price(n: int) -> int:
+	return 250000+50000*n
+
+static func editable(s) -> bool:
+	return open(s) and s.silk.size()<TITLES.size() and s.silk.size()-count(s)<2
+
+static func set_pair(s, slot: int, pair: int) -> bool:
+	if not editable(s) or slot not in range(3) or pair not in range(1,4): return false
+	s.shuttle[slot] = pair
+	return true
+
+static func fault(n: int, rates: Array) -> String:
+	if rates.has(0.): return "Fit a gear pair at each numbered shaft"
+	for i in [1,2]:
+		if rates[i]*FEEDS[n][0]!=rates[0]*FEEDS[n][i]:
+			return "Spindle %d is too %s   •   Change pair %d"%[i+1,"fast" if rates[i]*FEEDS[n][0]>rates[0]*FEEDS[n][i] else "slow",i+1]
+	if rates.max()>2.: return "Above double speed   •   Slow the first pair"
+	return ""
+
+static func load_for(n: int, rates: Array) -> float:
+	# Equal tension at each reel reflects through its own train.
+	return (rates[0]+rates[1]+rates[2])*DRAG[n]
+
+static func turns(n: int, rates: Array) -> float:
+	return FEEDS[n][0]*(4+2*(n/4))/rates[0]
+
+static func engage(s) -> bool:
+	if not editable(s): return false
+	var n: int = s.silk.size()
+	var rates := speed(s.shuttle)
+	if fault(n,rates) or s.brass<price(n): return false
+	var load := load_for(n,rates)
+	if load>=N.forecast(s,1).x: return false
+	var start: float = s.shafts[4] if not n else maxf(s.shafts[4],s.silk.back().finish)
+	s.silk.append({"parts":s.shuttle.duplicate(),"start":start,"finish":start+turns(n,rates)*TAU,"laced":false,"load":load})
+	s.brass -= price(n)
+	s.shuttle.fill(0)
+	N.govern(s)
+	return true
+
+static func can_lace(s) -> bool:
+	var job := current(s)
+	if not job or job.laced: return false
+	# A full wrap on the fastest spool anchors the free end.
+	return (s.shafts[4]-job.start)*speed(job.parts).max()>=TAU
+
+static func lace(s, index: int) -> bool:
+	if count(s)!=index or not can_lace(s): return false
+	var job := current(s)
+	job.laced = true
+	job.load *= .40
+	N.govern(s)
+	return true
