@@ -11,6 +11,7 @@ var root: Node3D
 var wheels := []
 var lamps := []
 var casings := []
+var restoring := ShaderMaterial.new()
 var inside := false
 var side := false
 var held := -1
@@ -63,12 +64,17 @@ func lantern(c,base,i: int):
 	for piece in [body,cage,roof]: preload("res://batch.gd").bake(piece,false,c.metal)
 	var brass := []
 	for part in shade.find_children("*","MeshInstance3D",true,false):
-		if part.material_override!=glass: brass.append(part)
+		if part.material_override!=glass:
+			part.material_override = restoring
+			brass.append(part)
 	casings.append({"brass":brass,"cage":cage,"roof":roof,"height":h,"glass":glass})
 	lamps.append(shade)
 
 func build(map):
 	var c = map.city
+	restoring.shader = preload("res://restoring.gdshader")
+	restoring.set_shader_parameter("painted_batch",true)
+	restoring.set_shader_parameter("starting_warmth",.15)
 	root = c.group(map,Vector3.ZERO)
 	var base = c.group(root,Vector3.ZERO)
 	c.box(base,Vector3(0,.64,-19.2),Vector3(.94,.32,6.4),JADE)

@@ -42,6 +42,19 @@ func continuity(s):
 	a.rewind()
 	assert(not H.lit(a) and not H.batch(a) and not H.ready(a))
 
+# Sample the actual roof pixels. A plain patina material silently ignores
+# the gear_finish parameter, leaving every dormant lantern fully painted.
+func pigment(t) -> float:
+	var frame: Image = t.game.get_viewport().get_texture().get_image()
+	var b = t.map.arcade
+	var mean := 0.
+	for i in 12:
+		var center: Vector2 = t.game.screen_point(b.casings[i].roof.to_global(Vector3.UP*(1.1+b.casings[i].height)))
+		for y in range(-14,15):
+			for x in range(-14,15):
+				mean += frame.get_pixel(int(center.x)+x,int(center.y)+y).s
+	return mean/(12*29*29)
+
 func play(t):
 	var b = t.map.arcade
 	var game = t.game
@@ -56,6 +69,7 @@ func play(t):
 	assert(not H.program(s,[]) and not H.program(s,[18]) and not H.allocate(s,0))
 	assert(not H.fits(1,[0,0]))
 	await t.capture("arcade")
+	var sleeping := pigment(t) if t.output else 0.
 	t.key(KEY_F1)
 	await t.capture("arcade-help")
 	t.key(KEY_ESCAPE)
@@ -113,6 +127,11 @@ func play(t):
 		assert(checks and helped>=20)
 		tap(t,b.control(2).get_center())
 		assert(H.buffer_size(s)==0 and H.bearings(s)==11)
+	if t.output:
+		await t.capture("arcade-lit")
+		var awake := pigment(t)
+		print("Roof saturation ",sleeping," → ",awake)
+		assert(awake-sleeping>.25)
 	t.key(KEY_V)
 	t.settle()
 	assert(b.side)
