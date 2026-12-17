@@ -552,6 +552,125 @@ func check_plan():
 	assert(absf(eta-hud.lift_paths[0][0].finish-elapsed)<0.001)
 	game.free()
 
+# Compare the full lift and the next actual purchase on either side
+# of the cam. Keep existing shifts in place on the fitted route.
+func staged_purchases():
+	var count := 0
+	var stalls := 0
+	var width := 0.
+	var hud = game.hud
+	var original = game.state
+	for pair in [[1,2],[2,1],[3,2],[4,3],[5,1]]:
+		var site: int = pair[0]
+		var step: int = pair[1]
+		game.region = site
+		game.connected_drag = site
+		for fast in [false,true]:
+			for phase in 6:
+				var s := preload("res://kingdom.gd").new()
+				game.state = s
+				s.levels = [3,2,0,0] if site==1 else ([3,2,1,0] if site==2 else [3,2,3,1])
+				s.projects = [3,3,4,4,0] if site>=4 else [3,3,0,0,0]
+				if site==1: s.projects[1] = 0
+				s.projects[site-1] = step
+				s.drive = fast
+				s.brass = s.PROJECT_COSTS[site-1][step]*(.6 if phase<2 else 1.)
+				if phase==1:
+					assert(s.stage(site,1) and s.turn_rim(site,.5)>0)
+				if phase>=3:
+					assert(s.invest(site,step,1))
+					if phase==4: assert(s.toggle_cam(site))
+					s.advance(s.stage_seconds(site,1)+.01 if phase==5 else .5)
+				hud.quote_age = INF
+				hud.lift_times(s,site)
+				for i in 2:
+					var path = hud.lift_paths[0][i]
+					var tip: String = hud.tradeoff(i+1)
+					width = maxf(width,ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+					var live = s.simulation_copy()
+					if phase<2: assert(live.stage(site,i+1))
+					elif phase==2: assert(live.invest(site,step,i+1))
+					else: assert(live.fit(site,i+1))
+					if not is_finite(path.finish):
+						live.advance(28800)
+						assert(live.overloaded() and is_inf(path.ready))
+						stalls += 1
+						continue
+					assert(is_finite(path.ready))
+					live.advance(path.finish-.001)
+					assert(live.jobs.has(site+3))
+					live.advance(.002)
+					assert(live.projects[site-1]==step+1)
+					var id: int = live.followup_job(site)
+					assert(path.followup==live.job_name(id))
+					if path.ready>path.finish and is_finite(hud.lift_paths[0][1-i].ready):
+						assert(tip.contains(path.followup+" ready"),tip)
+					if path.ready>path.finish+.002:
+						var price: int = live.cost(id) if id<4 else live.PROJECT_COSTS[id-4][live.projects[id-4]]
+						live.advance(path.ready-path.finish-.002)
+						assert(live.brass<price)
+						live.advance(.002)
+					assert(live.buy(id) if id<4 else live.invest(id-3,live.projects[id-4]))
+					count += 1
+	print("Staged purchases ",count," | stalls ",stalls," | widest ",width)
+	assert(count+stalls==120 and stalls and width<=480)
+	game.state = original
+	game.region = 0
+	game.connected_drag = 0
+
+func roller_choice():
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,0,0]
+	s.projects[0] = 2
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.fly_to(1)
+	settle()
+	s.drive = true
+	s.speed = 0
+	s.brass = s.PROJECT_COSTS[0][2]
+	assert(s.invest(1,2,1))
+	game.island.sync_sections(s)
+	game._process(s.stage_seconds(1,1)+.01)
+	assert(s.phase_index(4)==1)
+	var line = game.island.districts.lines[1]
+	var spare: Vector2 = game.screen_point(line.ports[1]).round()
+	var hub: Vector2 = game.screen_point(line.origin).round()
+	button(spare,true)
+	move(hub)
+	game._process(0)
+	assert(game.hub_drop(hub))
+	game.hud.lift_times(s,1)
+	var tip: String = game.hud.tradeoff(2)
+	print("Sails | ",tip)
+	assert(tip.contains("faster") and tip.contains("Skyport ready in ") and tip.ends_with("later"))
+	await photo("sails-speed")
+	var key := InputEventKey.new()
+	key.keycode = KEY_X
+	key.pressed = true
+	game._input(key)
+	game._process(0)
+	game.hud.lift_times(s,1)
+	tip = game.hud.tradeoff(2)
+	print("Sails | ",tip)
+	assert(tip.contains("faster") and tip.contains("Skyport ready in ") and tip.ends_with("sooner"))
+	await photo("sails-torque")
+	var ready: float = game.hud.lift_paths[0][1].ready
+	button(hub,false)
+	assert(s.roller_engaged(1))
+	s.advance(ready-.001)
+	assert(not s.buy(2))
+	s.advance(.002)
+	assert(s.buy(2))
+	staged_purchases()
+	game.free()
+
 func check_crossing():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -780,6 +899,12 @@ func check_window(site: int, late := false):
 
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	if OS.get_cmdline_user_args().is_empty() or "--purchases" in OS.get_cmdline_user_args():
+		await roller_choice()
+	if "--purchases" in OS.get_cmdline_user_args():
+		print("PASS: purchases")
+		quit()
+		return
 	await check_shift_cue(false,true)
 	if "--cam" in OS.get_cmdline_user_args():
 		await check_shift_cue(false)

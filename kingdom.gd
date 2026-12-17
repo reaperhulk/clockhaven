@@ -1996,11 +1996,10 @@ func can_fund_in_parallel(region: int) -> bool:
 # A drop before payment replaces any other plan. Preview that exact
 # handoff, including the spring and live loads when the brass arrives.
 func compare_drop(region: int, show_next := false) -> Comparison:
-	# Compare consecutive purchases only for a simple lift with no
-	# competing work. Two-stage cams have their own shift advice.
-	var step: int = projects[region-1]
+	# When comparing the pairs, carry both routes through the cam
+	# and the next purchase. A competing order can spend that brass.
 	var solo := jobs.is_empty() or (jobs.size()==1 and jobs.has(region+3))
-	var follow: bool = show_next and solo and (planned_job()<0 or order==region) and LIFTS[region-1][step].size()==2
+	var follow: bool = show_next and solo and (planned_job()<0 or order==region)
 	if order==region: return compare_plan(false,follow)
 	var result: Comparison
 	if waiting_for_brass(region):

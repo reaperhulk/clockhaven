@@ -1249,29 +1249,39 @@ func overlap_tip(paths: Array, i: int) -> String:
 	elif absf(gain)>=0.05: total = "Both done %s %s" % [duration_text(absf(gain)),"sooner" if gain>0 else "later"]
 	return first+"   •   "+total
 
+# A faster lift can earn less brass. Compare absolute waits as well
+# as the two local pairs so an X shift keeps the same point of reference.
+func purchase_preview(forecast, other, prefix: String) -> String:
+	var gain: float = other.ready-forecast.ready
+	var delta := "same time" if absf(gain)<.05 else duration_text(absf(gain))+(" sooner" if gain>0 else " later")
+	var detail := "%s   •   %s ready in %s · %s" % [prefix,forecast.followup,duration_text(forecast.ready),delta]
+	if ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480:
+		return detail
+	return "%s   •   %s" % [prefix,purchase_cue(forecast.followup,gain)]
+
 func tradeoff(slot: int) -> String:
 	var a := slot-1
 	var b := 1-a
 	var forecast = lift_paths[0][a]
 	if forecast.overlap: return overlap_tip(lift_paths[0],a)
 	var other = lift_paths[0][b]
-	var next := ""
-	if not game.state.changing_load(game.region+3) and is_finite(forecast.ready) and is_finite(other.ready) and (forecast.ready>forecast.finish or other.ready>other.finish):
-		next = purchase_cue(forecast.followup,other.ready-forecast.ready)
+	var follow: bool = is_finite(forecast.ready) and is_finite(other.ready) and (forecast.ready>forecast.finish or other.ready>other.finish)
 	if game.region and game.state.waiting_for_brass(game.region):
 		if not is_finite(funding.x): return "Drive stalled   •   Release another load to fund"
-		if (not next.is_empty() or game.region!=game.state.order) and is_finite(forecast.finish):
-			return "Wait %s   •   Lift %s   •   %s" % [duration_text(funding.x),duration_text(maxf(0,forecast.finish-funding.x)),next if next else time_difference(quote[b]-quote[a])]
+		if (follow or game.region!=game.state.order) and is_finite(forecast.finish):
+			var prefix := "Wait %s   •   Lift %s" % [duration_text(funding.x),duration_text(maxf(0,forecast.finish-funding.x))]
+			return purchase_preview(forecast,other,prefix) if follow else prefix+"   •   "+time_difference(quote[b]-quote[a])
 		var result := "finish in "+duration_text(forecast.finish) if is_finite(forecast.finish) else "stall at %d%%" % forecast.stop_percent
 		return "Power in %s   •   %s" % [duration_text(funding.x),result]
 	if not is_finite(forecast.finish): return "Stalls at %d%%   •   Compare the other gears" % forecast.stop_percent
 	if not is_finite(other.finish): return "Enough torque   •   The other pair stalls"
+	if follow:
+		return purchase_preview(forecast,other,"Lift "+time_difference(other.finish-forecast.finish))
 	if forecast.finish>forecast.seconds or other.finish>other.seconds:
 		return "Lift %s   •   First stage %s" % [time_difference(other.finish-forecast.finish),time_difference(other.seconds-forecast.seconds)]
 	var extra := roundf(common[a]-common[b])
 	var duration := minf(quote.x,quote.y)
 	var speed := time_difference(quote[b]-quote[a])
-	if next: return "%s   •   %s" % [speed,next]
 	var income := "same brass" if not extra else "%s %s brass" % [amount(absf(extra)),"more" if extra>0 else "less"]
 	return "%s   •   %s in %.1f s" % [speed,income,duration]
 
