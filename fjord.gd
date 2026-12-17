@@ -1,0 +1,386 @@
+extends RefCounted
+const P = preload("res://prism.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const GOLD := Color("f6b856")
+const SEA := Color("126479")
+const INK := Color("12223d")
+const ICE := Color("95eaf0")
+const GLASS := [Color("ffae42"),Color("51f1bd"),Color("ce94ff")]
+const LENGTH := [6,4,6]
+const LINK := Rect2(814,540,392,49)
+var inside := false
+var close := false
+var root: Node3D
+var piers: Node3D
+var rocks: MeshInstance3D
+var lines := []
+var lenses := []
+var lamps := []
+var spray := []
+var beams := []
+var ray_material := []
+var held := -1
+var stage := -1
+var focus := 1
+var prior := -1
+var feedback := ""
+var until := 0
+
+static func offset(map) -> Vector3:
+	return map.coast.site(33)
+
+static func port(map,k: int) -> Vector3:
+	return map.coast.site(P.PORT[k])-offset(map)
+
+static func bed(map,k: int) -> Vector3:
+	return port(map,k)-Z*(3.2*LENGTH[k]+.8)
+
+static func peak(i: int) -> Vector3:
+	var a := (i%6-2.5)*.44
+	var outer := i%2==1
+	var side := -1. if i<6 else 1.
+	return Vector3(side*(3.+(i%6)*3.08),0.,-28.4+absf(a)*4.-(5. if outer else 0.))
+
+func beacon(c,base,i: int):
+	var p := peak(i)
+	var height := 1.1+(i*5%7)*.37
+	var foot = c.group(base,p)
+	c.drum(foot,U*(-2.35),.42,4.6,INK,1.93,7)
+	c.drum(foot,U*.016,1.91,.18,SEA,1.74,7)
+	c.drum(foot,U*.18,1.63,.19,GOLD,1.61,7)
+	c.drum(foot,U*(.29+height*.5),1.29,height,SEA,.83,12)
+	c.drum(foot,U*.48,1.37,.12,GOLD,1.35,12)
+	c.drum(foot,U*(height+.18),1.01,.16,GLASS[i%3],1.01,12)
+	for j in 6:
+		var r = c.group(foot,Vector3.ZERO)
+		r.rotation.y = j*PI/3.
+		c.drum(r,U*(height*.49+.31)+Z*1.151,.128,height*.98,GOLD,.079,6)
+		var pane = c.box(r,U*(height*.55+.28)+Z*1.07,Vector3(.39,height*.51,.087),INK)
+		pane.rotation.x = -.41/height
+	var seat := height+.35
+	c.drum(foot,U*seat,1.23,.24,GOLD,1.23,12)
+	c.drum(foot,U*(seat+.18),1.16,.14,INK,1.06,12)
+	for side in [-1,1]:
+		c.drum(foot,U*(seat+1.09)+X*1.095*side,.104,1.76,GOLD,.08,8)
+		c.drum(foot,U*(seat+2.03)+X*1.095*side,.16,.45,SEA,.0,6)
+	var lamp = c.group(root,p+U*(seat+.25))
+	c.drum(lamp,U*.55,.055,1.1,GLASS[i%3],.92,8)
+	c.drum(lamp,U*1.35,.92,.5,ICE,.66,8)
+	c.drum(lamp,U*2.16,.66,1.12,GLASS[i%3],0.,8)
+	c.drum(lamp,U*1.1,.96,.082,GOLD,.96,8)
+	c.drum(lamp,U*1.58,.7,.086,GOLD,.7,8)
+	c.drum(lamp,U*2.77,.08,.27,c.LIT,.0,6)
+	lamps.append(lamp)
+	var cone := CylinderMesh.new()
+	cone.radial_segments = 16
+	cone.cap_bottom = false
+	cone.cap_top = false
+	cone.top_radius = .095
+	cone.bottom_radius = 1.26
+	cone.height = 10.
+	var beam := MeshInstance3D.new()
+	beam.mesh = cone
+	beam.material_override = ray_material[i%3]
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	var direction := Vector3(p.x*.021,1.,-.46).normalized()
+	beam.basis = Basis(Quaternion(-U,direction))
+	beams.append(beam)
+
+func build(map):
+	var c = map.city
+	root = c.group(map,Vector3.ZERO)
+	for tint in GLASS:
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://prism_ray.gdshader")
+		mat.set_shader_parameter("tint",tint)
+		ray_material.append(mat)
+	var base = c.group(root,Vector3.ZERO)
+	piers = base
+	var rock := M.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 323
+	for i in P.TOTAL:
+		beacon(c,base,i)
+		for j in 12:
+			var a := Z.rotated(U,TAU*j/12)
+			var p := peak(i)+a*rng.randf_range(1.6,2.52)-U*2.72
+			map.coast.shoal(rock,p,rng.randf_range(.38,.93),rng.randf_range(1.65,3.85),[INK,SEA,Color("358e94")][j%3],a*.24,6)
+	# A rugged shelf between the towers. A continuous brass gallery
+	# carries the optics down the ridge to the central polishing bed.
+	for j in 64:
+		var x := (j-32)*.68
+		var p := Vector3(x,-6.,-28.5+absf(x)*.18)
+		map.coast.shoal(rock,p,rng.randf_range(1.58,3.3),rng.randf_range(4.4,5.46),[INK,SEA,Color("224060")][j%3],-Z*.54,7)
+	rocks = rock.attach(root,c.metal)
+	var junction := bed(map,1)-Z*6.
+	c.drum(base,junction-U*2.56,.39,3.38,INK,1.72,8)
+	c.drum(base,junction-U*.654,1.7,.41,GOLD,1.52,8)
+	c.drum(base,junction-U*.39,1.39,.16,SEA,1.4,8)
+	c.drum(base,junction+U*.03,1.17,.75,INK,.78,8)
+	c.drum(base,junction+U*.46,.86,.18,GOLD,.82,8)
+	c.drum(base,junction+U*.82,.68,.55,c.LIT,.08,8)
+	for i in P.TOTAL:
+		var p := peak(i)
+		var q := peak(i-1) if i%6 else bed(map,1)-Z*6.
+		var rail = c.group(base,(p+q)*.5-U*.96)
+		rail.rotation.y = atan2(p.x-q.x,p.z-q.z)
+		var span := p.distance_to(q)
+		c.box(rail,Vector3.ZERO,Vector3(1.31,.46,span),SEA)
+		for side in [-1,1]:
+			c.box(rail,X*.56*side+U*.24,Vector3(.114,.16,span),GOLD)
+	for k in 3:
+		var train := []
+		var p := port(map,k)
+		for j in LENGTH[k]:
+			var end: bool = j==LENGTH[k]-1
+			p -= Z*(4. if end else 3.2)
+			var wheel = map.wheel(root,p,48 if end else 32,c.BRASS if j%2 else c.COPPER)
+			train.append(wheel)
+			c.box(base,p+Z*(2. if end else 1.6)-U*1.29,Vector3(1.21,.62,4. if end else 3.2),INK)
+			c.drum(base,p-U*.639,.212,1.18,GOLD,.21,12)
+			c.drum(base,p-U*1.08,.86,.37,SEA,.64,8)
+			if not end: c.drum(wheel,U*.173,.19,.19,GOLD,.12,8)
+		lines.append(train)
+		var frame = c.group(base,p)
+		c.drum(frame,-U*2.71,.62,3.76,INK,3.19,12)
+		c.drum(frame,-U*.79,3.25,.19,GOLD,3.23,12)
+		c.drum(frame,-U*.544,3.01,.32,SEA,2.97,12)
+		for j in 12:
+			if j==0 or j==6: continue
+			var fork = c.group(frame,Vector3.ZERO)
+			fork.rotation.y = j*TAU/12
+			c.drum(fork,Z*2.81-U*.09,.131,.58,INK,.116,6)
+			c.drum(fork,Z*2.81+U*.27,.152,.21,GLASS[k],.1,6)
+		# The stationary lap touches the stone outside the glass sweep.
+		c.drum(frame,-Z*2.81+U*.59,.215,1.98,INK,.199,8)
+		c.drum(frame,-Z*2.81+U*1.59,.28,.26,GOLD,.28,8)
+		c.box(frame,-Z*2.25+U*1.51,Vector3(.34,.23,1.1),SEA)
+		c.drum(frame,-Z*1.706+U*1.195,.172,.83,GOLD,.124,8)
+		c.drum(frame,-Z*1.706+U*.733,.23,.15,INK,.22,10)
+		var mist = c.group(root,p-Z*1.706+U*.686)
+		c.drum(mist,Vector3.ZERO,.425,.095,ICE,.315,12)
+		c.drum(mist,U*.322,.106,.65,c.LIT,.051,8).position.x = .25
+		spray.append(mist)
+		var platen = train.back()
+		var stone := M.new(true)
+		stone.disk(.48,.24,.34,GOLD,16,true)
+		stone.disk(2.06,.48,.18,INK,32,true)
+		stone.ring(1.86,2.1,.58,.124,GOLD,32)
+		stone.ring(1.44,1.74,.592,.072,GLASS[k],32)
+		for j in 12:
+			stone.bar(j*PI/6,.61,1.42,.116,.62,.083,GOLD,.33)
+		stone.attach(platen,c.metal)
+		var blanks := []
+		for tint in GLASS:
+			var glass = c.group(platen,U*.688)
+			c.drum(glass,U*.38,1.18,.76,tint,1.295,8)
+			c.drum(glass,U*.95,1.295,.38,ICE,.97,8)
+			c.drum(glass,U*1.47,.97,.66,tint,.29,8)
+			blanks.append(glass)
+		lenses.append(blanks)
+	c.box(base,bed(map,1)-Z*3.-U*.96,Vector3(1.31,.46,6.),SEA)
+	map.Batch.bake_upright(base,c.metal)
+	for lamp in lamps: map.Batch.bake_upright(lamp,c.metal)
+	for blanks in lenses:
+		for blank in blanks: map.Batch.bake_upright(blank,c.metal)
+
+func sync(map,s):
+	if not P.open(s):
+		if root: root.hide()
+		return
+	P.init(s)
+	if not root: build(map)
+	root.position = map.coast.root.position+offset(map)
+	root.show()
+	var f: Dictionary = s.fleet.prism
+	for k in 3:
+		var phi: float = map.coast.edges[P.PORT[k]].phase
+		for j in LENGTH[k]:
+			phi = map.city.mesh_phase(PI,phi,32,48 if j==LENGTH[k]-1 else 32)
+			lines[k][j].rotation.y = fmod(phi,TAU)
+		var bed: Array = f.beds[k]
+		spray[k].visible = not bed.is_empty() and k==f.water
+		for j in 3:
+			var lens = lenses[k][j]
+			lens.visible = not bed.is_empty() and P.kind(s,bed[0])==j
+			if lens.visible: lens.scale.y = .21+.79*P.progress(s,bed[0])
+	var u := 0.
+	for i in P.size(s): u += P.progress(s,i)/P.size(s)
+	for j in P.TOTAL:
+		lamps[j].visible = j<f.lit or (j==f.lit and u>0.)
+		lamps[j].scale.y = 1. if j<f.lit else maxf(.001,u)
+		beams[j].visible = j<f.lit
+		if beams[j].visible: beams[j].position = lamps[j].position+U*2.86-beams[j].basis.y*5.
+
+func point(game,k: int) -> Vector2:
+	return game.screen_point(root.global_position+bed(game.north,k)+U*.87)
+
+func card(i: int) -> Rect2:
+	return Rect2(813+(i%2)*202,213+(i/2)*73,194,65)
+
+func pin(k: int) -> Rect2:
+	return Rect2(813+k*202,479,194,46)
+
+func hit(game,p: Vector2) -> int:
+	for k in 3:
+		if p.distance_to(point(game,k))<55: return k
+	return -1
+
+func press(game,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if game.north.coast.inside and not game.north.coast.wide and P.open(game.state) and LINK.has_point(p):
+			held = 50
+			return true
+		return false
+	stage = P.count(game.state)
+	if close:
+		held = 51
+		return true
+	for i in P.size(game.state):
+		if card(i).has_point(p): held = i
+	for k in 2:
+		if pin(k).has_point(p): held = 20+k
+	for k in 4:
+		if game.north.organ.button(4+k).has_point(p): held = 30+k
+	var k := hit(game,p)
+	if k>=0: held = 10+k
+	return true
+
+func warn_player(message: String):
+	feedback = message
+	until = Time.get_ticks_msec()+2200
+
+func release(game,p: Vector2):
+	var a := held
+	held = -1
+	var s = game.state
+	if a==50:
+		if LINK.has_point(p): game.north.view_prism(game,false)
+		return
+	if a==51:
+		game.north.view_prism(game,false)
+		return
+	if not inside or stage!=P.count(s): return
+	var k := hit(game,p)
+	var f: Dictionary = s.fleet.prism
+	if a in range(6):
+		if P.location(s,a)>=0 and card(a).has_point(p):
+			if not P.lift(s,a): return
+		elif k>=0:
+			if not P.place(s,a,k):
+				if f.cut.get(a,0.)==1.: warn_player("Facet already polished")
+				elif P.location(s,a)>=0: warn_player("Tap its card to lift the facet first")
+				elif f.beds[k].size()>=P.capacity(s): warn_player("Bed full   •   Tap a card to lift a facet")
+				elif s.Honey.pending(s): warn_player("Wait for the Apiary drive to clear")
+				else: warn_player("Need more brass to buy the blank")
+				return
+			focus = k
+		else: return
+	elif a in range(10,13):
+		focus = a-10
+		if k==focus:
+			if not P.cool(s,k):
+				warn_player("Drag a glass blank onto this bed first")
+				return
+		elif Rect2(794,202,435,236).has_point(p) and f.beds[focus]:
+			if not P.lift(s,f.beds[focus][0]): return
+		else: return
+	elif a in range(20,22):
+		if not pin(a-20).has_point(p): return
+		if not P.spec(s,a-20):
+			warn_player("Three pins maximum" if f.pins[a-20]==3 else "Light two beacons to earn a pin")
+			return
+	elif a in range(30,34):
+		if not game.north.organ.button(a-26).has_point(p): return
+		if a==33: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,a-30)
+	else: return
+	game.play_sound(game.LATCH if a>=10 else game.SEAT,-6.)
+	game.save()
+
+func overlay(h) -> Array:
+	var game = h.game
+	var s = game.state
+	var f: Dictionary = s.fleet.prism
+	var title := "Prism Fjord   •   %d / 12 beacons"%f.lit
+	var tip := "Drag a blank to its colour   •   Other beds need 55% more turns"
+	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
+	if close: return ["%s   •   %.1f rpm"%[P.GLASS[focus],rpm*P.ratio(s,focus)],"V or tap to return"]
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(814,158,"Prism Fjord",26,h.WHITE,true)
+	var subtitle := "Lens %d   •   %d slot%s per bed"%[mini(f.lit+1,12),P.capacity(s),"s" if P.capacity(s)>1 else ""]
+	if held in range(P.size(s)): subtitle = "Turns shown at each polishing bed"
+	h.label(814,193,subtitle,17,h.FAINT)
+	for k in 3:
+		var p := point(game,k)
+		var bed: Array = f.beds[k]
+		var tint: Color = GLASS[k]
+		var wet: bool = f.water==k and not bed.is_empty()
+		if bed:
+			h.draw_arc(p,51,-PI/2,TAU*P.progress(s,bed[0])-PI/2,64,h.GOLD,5,true)
+		if wet: h.ring(p,56,h.MINT)
+		var line := "%.1f rpm"%(rpm*P.ratio(s,k))
+		if held in range(P.size(s)):
+			line = "%.1f turns"%P.turns(s,k,held)
+		elif bed:
+			line = "%.1f N·m"%P.load_of(s,k,bed[0])
+		var tag := p+Vector2([-111.,-101.,86.][k],78.)
+		h.panel(tag.x-66,tag.y-26,132,53,h.INK,h.MINT if wet else h.EDGE,13)
+		h.label(tag.x-66,tag.y-4,P.GLASS[k]+("   •   Cool" if wet else ""),16,tint,true,132)
+		h.label(tag.x-66,tag.y+18,line,16,h.WHITE,false,132)
+	for i in P.size(s):
+		var r := card(i)
+		var x := r.position.x
+		var y := r.position.y
+		var kind := P.kind(s,i)
+		var k := P.location(s,i)
+		var done := P.progress(s,i)
+		var label := "%dM brass"%(P.price(s,i)/1000000)
+		if f.cut.has(i): label = "Lifted   %d%%"%(done*100.)
+		if done==1.: label = "Polished"
+		if k>=0:
+			var slot: int = f.beds[k].find(i)
+			label = P.GLASS[k]+("   %d%%"%(done*100.) if slot==0 else "   #%d"%(slot+1))
+			if slot==0 and rpm>.1:
+				var seconds := ceili(60.*P.turns(s,k,i)*(1.-done)/(rpm*P.ratio(s,k)))
+				label += "   ~%ds"%seconds
+		h.panel(x,y,194,65,h.PANEL,h.GOLD if held==i else h.EDGE,12)
+		h.label(x+14,y+25,"%d   %s"%[i+1,P.GLASS[kind]],18,GLASS[kind],true)
+		h.label(x+14,y+50,label,16,h.MINT if done==1. else h.WHITE)
+	if f.lit<2:
+		h.label(815,366,"Match the bed to save turns.",18,h.WHITE)
+		h.label(815,396,"Tap a busy bed for coolant.",18,h.MINT)
+	if f.lit==2:
+		h.label(815,392,"Next beacon adds a slot to each bed.",17,h.MINT)
+	if f.lit>=P.TOTAL:
+		h.label(815,305,"Twelve beacons lit",24,h.GOLD,true)
+		h.label(815,340,"The passage through the fjord is open.",17,h.WHITE)
+		tip = "Select a bed and press V to inspect the drive"
+	elif P.active(s):
+		tip = "Tap a bed to cool it   •   Tap its card to lift the glass   •   V to inspect"
+	var info := "First pin at two beacons"
+	if f.lit>=2: info = "%d free pins   •   Tap to fit or transfer"%P.spare(s)
+	h.label(815,460,info,17,h.FAINT)
+	for k in 2:
+		var r := pin(k)
+		h.panel(r.position.x,r.position.y,194,46,h.PANEL,h.EDGE,11)
+		h.label(r.position.x,508,["Turns   %d × 9%%"%f.pins[0],"Load   %d × 11%%"%f.pins[1]][k],18,h.WHITE,false,194)
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	if P.active(s) and v.z<=0.: tip = "Stalled   •   Choose 24 → 40 and press 1 or lift a facet"
+	if Time.get_ticks_msec()<until: tip = feedback
+	h.label(814,568,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	for k in 4:
+		var r: Rect2 = game.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(r.position.x,r.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,r.size.x)
+	if held in range(P.size(s)): game.north.arrow(h,card(held).get_center(),game.north.pointer,GLASS[P.kind(s,held)])
+	return [title,tip]

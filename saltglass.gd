@@ -216,7 +216,11 @@ func lagoon(c):
 		if p.z>-.8: high = .045
 		rim.append([p, p+ray*.019+U*high, p+ray*.047+U*high*.66,
 			p+ray*.061-U*rng.randf_range(.5,1.25),p-ray*.04-U*rng.randf_range(1.6,3.)])
-		if i%2==0 and p.z< -2.:
+		var outlet := false
+		for id in [31,33,35]:
+			var port := site(id)
+			if p.z<port.z and absf(p.x-port.x)<3.4: outlet = true
+		if i%2==0 and p.z< -2. and not outlet:
 			var pt := p+ray*.028
 			for j in rng.randi_range(1,4):
 				var v := ray.normalized().rotated(U,rng.randf_range(-.9,.9))
@@ -465,6 +469,7 @@ func sync(map,s):
 		var mid: float = map.city.mesh_phase(edge.angle,phase[job.parent],32,edge.teeth)
 		var out: float = map.city.mesh_phase(edge.angle,mid,64-edge.teeth,32)
 		phase[i] = out
+		edge.phase = out
 		edge.pair.rotation.y = fmod(mid,TAU)
 		edge.hub.rotation.y = fmod(out,TAU)
 		var u := D.progress(s) if working else 1.
@@ -705,6 +710,9 @@ func overlay(h) -> Array:
 	if d.queue.size()>1:
 		h.panel(814,552,392,41,h.PANEL,h.EDGE,10)
 		h.label(814,579,"Refund last   •   %dM brass"%(D.price(d.queue.back().site)/1000000),16,h.WHITE,false,392)
+	elif n==D.SIZE:
+		h.panel(814,540,392,49,h.PANEL,h.GOLD,10)
+		h.label(814,571,"Prism Fjord   [L]",19,h.GOLD,true,392)
 	else: h.label(814,580,"Shared clutch",17,h.FAINT)
 	for k in 4:
 		var r: Rect2 = g.north.organ.button(k+4)

@@ -1,0 +1,140 @@
+extends RefCounted
+## All three grinding beds share one inlet. Integrate in inlet radians
+## up to the next completed facet, even when several finish offline.
+const PORT := [31,33,35]
+const GLASS := ["Amber","Beryl","Iris"]
+const RECIPES := ["0","12","012","2201","10120","210012","002211","111020","020202","122021","110011","212100"]
+const TOTAL := 12
+
+static func open(s) -> bool:
+	return s.Delta.count(s)==36
+
+static func init(s):
+	if open(s) and not s.fleet.has("prism"):
+		s.fleet.prism = {"lit":0,"beds":[[],[],[]],"cut":{},"water":-1,"pins":[0,0]}
+
+static func count(s) -> int:
+	return s.fleet.prism.lit if s.fleet.has("prism") else 0
+
+static func active(s) -> bool:
+	if not s.fleet.has("prism"): return false
+	var b: Array = s.fleet.prism.beds
+	return b[0] or b[1] or b[2]
+
+static func size(s) -> int:
+	return RECIPES[count(s)].length() if count(s)<TOTAL else 0
+
+static func kind(s,i: int) -> int:
+	return int(RECIPES[count(s)][i])
+
+static func price(s,i: int) -> int:
+	return (3+kind(s,i)+count(s)/3)*1000000
+
+static func ratio(s,k: int) -> float:
+	return s.Delta.ratio(s.Delta.rank_at(s,PORT[k]))*32./48.
+
+static func capacity(s) -> int:
+	return 1+int(count(s)>=3)+int(count(s)>=8)
+
+static func spare(s) -> int:
+	var f: Dictionary = s.fleet.prism
+	return mini(count(s)/2,5)-f.pins[0]-f.pins[1]
+
+static func location(s,i: int) -> int:
+	for k in 3:
+		if s.fleet.prism.beds[k].has(i): return k
+	return -1
+
+static func turns(s,k: int,i: int) -> float:
+	return (5.+count(s)*.45+kind(s,i))*(1. if kind(s,i)==k else 1.55)*(1.-.09*s.fleet.prism.pins[0])
+
+static func load_of(s,k: int,i: int) -> float:
+	var f: Dictionary = s.fleet.prism
+	return (7.+kind(s,i)*4.)*ratio(s,k)*(.53 if f.water==k else 1.)*(1.-.11*f.pins[1])
+
+static func load_at(s) -> float:
+	var total := 0.
+	for k in 3:
+		var bed: Array = s.fleet.prism.beds[k]
+		if bed: total += load_of(s,k,bed[0])
+	return total
+
+static func progress(s,i: int) -> float:
+	var f: Dictionary = s.fleet.prism
+	var u: float = f.cut.get(i,0.)
+	var k := location(s,i)
+	if k>=0 and f.beds[k][0]==i:
+		u += (s.Honey.travel(s)-s.fleet.hive.start)*ratio(s,k)/(TAU*turns(s,k,i))
+	return clampf(u,0.,1.)
+
+static func settle(s):
+	var f: Dictionary = s.fleet.prism
+	for bed in f.beds:
+		if bed: f.cut[bed[0]] = progress(s,bed[0])
+
+static func plan(s):
+	var h: Dictionary = s.fleet.hive
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = INF
+	for k in 3:
+		var bed: Array = s.fleet.prism.beds[k]
+		if not bed: continue
+		var i: int = bed[0]
+		var arc := TAU*turns(s,k,i)/ratio(s,k)
+		h.stop = minf(h.stop,h.start+arc*(1.-s.fleet.prism.cut[i]))
+	if not active(s): h.stop = h.start
+	s.Honey.tune(s)
+
+static func place(s,i: int,k: int) -> bool:
+	if not open(s) or i not in range(size(s)) or k not in range(3) or s.Honey.pending(s): return false
+	init(s)
+	var f: Dictionary = s.fleet.prism
+	if f.beds[k].size()>=capacity(s) or location(s,i)>=0 or f.cut.get(i,0.)>=1.: return false
+	if not f.cut.has(i):
+		if s.brass<price(s,i): return false
+		s.brass -= price(s,i)
+		f.cut[i] = 0.
+	settle(s)
+	f.beds[k].append(i)
+	plan(s)
+	return true
+
+static func lift(s,i: int) -> bool:
+	if not active(s): return false
+	var k := location(s,i)
+	if k<0: return false
+	settle(s)
+	s.fleet.prism.beds[k].erase(i)
+	plan(s)
+	return true
+
+static func cool(s,k: int) -> bool:
+	if not active(s) or k not in range(3) or not s.fleet.prism.beds[k]: return false
+	s.fleet.prism.water = k
+	s.Honey.tune(s)
+	return true
+
+static func spec(s,k: int) -> bool:
+	if not s.fleet.has("prism") or k not in range(2): return false
+	var pins: Array = s.fleet.prism.pins
+	var from := 1-k
+	if pins[k]>=3 or (not spare(s) and pins[from]==0): return false
+	if active(s): settle(s)
+	if not spare(s): pins[from] -= 1
+	pins[k] += 1
+	if active(s): plan(s)
+	return true
+
+static func finish(s):
+	var f: Dictionary = s.fleet.prism
+	settle(s)
+	for bed in f.beds:
+		if bed and f.cut[bed[0]]>=1.-1e-7:
+			f.cut[bed.pop_front()] = 1.
+	if f.cut.size()==size(s) and f.cut.values().all(func(v): return v==1.):
+		f.lit += 1
+		f.cut.clear()
+		f.water = -1
+	plan(s)

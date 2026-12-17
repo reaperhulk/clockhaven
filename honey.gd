@@ -65,7 +65,7 @@ static func current(s) -> Dictionary:
 	return h.orders[h.next]
 
 static func driving(s) -> bool:
-	return pending(s)>0 or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Delta.active(s)
+	return pending(s)>0 or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Prism.active(s) or s.Delta.active(s)
 
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
@@ -97,6 +97,7 @@ static func torque(s) -> float:
 	return .16*s.Ice.count(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
 
 static func work(s) -> float:
+	if s.Prism.active(s): return s.Prism.load_at(s)
 	if s.Delta.active(s): return s.Delta.load_at(s)
 	if s.Organ.active(s): return s.fleet.organ.load
 	if s.Wind.active(s): return s.Wind.work(s)
@@ -133,7 +134,7 @@ static func shift(s,k: int) -> bool:
 	return true
 
 static func submit(s,cell: int,path: Array) -> bool:
-	if s.Delta.active(s) or s.Organ.active(s) or s.Wind.active(s) or s.Locks.active(s) or s.Ice.active(s) or s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
+	if s.Prism.active(s) or s.Delta.active(s) or s.Organ.active(s) or s.Wind.active(s) or s.Locks.active(s) or s.Ice.active(s) or s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
 	if count(s)<18:
 		if cell!=count(s)+pending(s): return false
 	elif pending(s) or gold(s)&(1<<cell): return false
@@ -162,6 +163,9 @@ static func finish(s):
 	h.anchor = s.shafts[4]
 	if s.Locks.active(s):
 		s.Locks.finish(s)
+		return
+	if s.Prism.active(s):
+		s.Prism.finish(s)
 		return
 	if s.Delta.active(s):
 		s.Delta.finish(s)
@@ -269,7 +273,7 @@ static func dispatch(s):
 static func tune(s):
 	if shifting(s) and s.Ice.count(s) and not driving(s):
 		if shift(s,0): return
-	if (running(s) or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Delta.active(s)) and shifting(s) and s.couplings[4]:
+	if (running(s) or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Prism.active(s) or s.Delta.active(s)) and shifting(s) and s.couplings[4]:
 		var best := gear(s)
 		for k in 3:
 			if forecast(s,k).z>forecast(s,best).z: best = k

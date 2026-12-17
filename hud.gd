@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.fjord.inside:
+			control_section(670,175,"Prism Fjord   [L]",[
+				["Drag glass","Match the bed for speed"],
+				["Tap bed","Route coolant to ease load"],
+				["Tap card","Lift without losing work"],
+				["3 / 8 lights","Gain a slot on each bed"],
+				["Pins","Tap a bonus to specialize"],
+				["V","Inspect the selected bed"]])
 		elif game.north.coast.inside:
 			control_section(670,175,"Saltglass Delta   [D]",[
 				["Drag hub","Link to a numbered site"],

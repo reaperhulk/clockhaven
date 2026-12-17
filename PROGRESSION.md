@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall and Saltglass Delta are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta and Prism Fjord are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes and thirty-six delta stations. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations and twelve fjord beacons. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -52,6 +52,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Eighteen Gale Reach towers | 137:28 | 265:06 |
 | Windglass Hall | 151:14 | 286:57 |
 | Saltglass Delta | 178:56 | 324:17 |
+| Prism Fjord | 211:12 | 373:06 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -262,6 +263,17 @@ After Windglass Hall, press **D** to follow the organ shaft into the delta. Each
 - Each three stations of one type train a crew. Sluice crews reduce pumping load by 11 percentage points each. Foundry crews shorten future cuts by 10 percentage points each. Windmill crews add one waiting slot each to the initial one. Each guild can use three crews. Stations 9, 18 and 27 each unlock one simultaneous loan. You must keep enough crews to cover existing bookings.
 - The active route matches ratios to terrain where possible, lends crews, queues branches and diverts water 56 times in 27m42s. The exploratory route fits equal gears, runs one job at a time and finishes in 37m21s. These simulations include the brass carried forward from the campaign.
 - Set `DELTA_FILM` to an empty output directory during a rendered run of `tests/industrial_route.gd` for 240 frames at 30 fps with two drive shifts. The test checks tooth phase and angular travel as the view pulls back.
+
+## Prism Fjord
+
+After restoring the delta, follow the northern shafts with **L**. Three polishing beds cut 57 facets for twelve beacon lenses. The first lens takes a single piece of amber. The next two introduce the other colours and parallel cutting. Later lenses often call for multiple pieces of one colour.
+
+- A 32-tooth driver turns a 48-tooth polishing bed. Each inherits its delta outlet’s speed, then runs at two thirds of that speed. The corresponding load reflects back through both ratios. The three beds share torque. A faster outlet can pull enough torque to slow all three.
+- Matching colours minimize turns. A different bed needs 55% more turns but can start immediately when the matching one is busy. Blanks cost 3–8 million brass each. Lifting or transferring preserves the fraction polished and the payment. The time estimate assumes the current RPM holds.
+- Tap a working bed to route coolant and reduce its polishing load by 47%. The other beds lose that benefit. Each bed gets a second slot after three lights and a third after eight. Waiting work starts when the previous piece clears, including offline.
+- Every second beacon up to ten grants a pin. Each removes 9 percentage points of turns or 11 percentage points of load. Up to three pins can serve each purpose. Transfer them mid-cut without changing the fraction already polished. Each beacon adds 0.55 to the northern trade bonus term.
+- The active simulation queues matching pieces, redirects coolant 26 times and takes 32m16s. The slower simulation cuts one piece at a time without coolant and takes 48m49s. Both inherit their delta shafts and brass from the same run.
+- Set `PRISM_FILM` to an empty output directory in a rendered active run of `tests/industrial_route.gd` for a six-second camera pass. Each frame checks the sixteen gear contacts and bed rotation across two drive shifts. The campaign also checks stationary geometry against the moving rims, unpaid orders, transfers, disconnected shafts, saved work and offline handoffs.
 
 ## What earns, what limits and what persists
 

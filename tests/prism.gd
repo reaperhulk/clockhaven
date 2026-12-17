@@ -1,0 +1,238 @@
+extends RefCounted
+const P = preload("res://prism.gd")
+const Contact = preload("res://tests/delta.gd")
+
+# Intersect static triangles with the tooth plane. Include the projected
+# edges of any face entering the thickness of the rim, excluding the shaft.
+func clearance(b):
+	var wheels := []
+	for train in b.lines:
+		for wheel in train:
+			wheels.append([wheel.position,2.51 if wheel==train.back() else 1.71])
+	var groups: Array = b.piers.get_children()
+	groups.append(b.rocks)
+	var checked := 0
+	for part in groups:
+		var a: Array = part.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for j in range(0,index.size(),3):
+			var p := vertices[index[j]]
+			var q := vertices[index[j+1]]
+			var r := vertices[index[j+2]]
+			if minf(p.y,minf(q.y,r.y))>.076 or maxf(p.y,maxf(q.y,r.y))<-.076: continue
+			p.y = 0.
+			q.y = 0.
+			r.y = 0.
+			for wheel in wheels:
+				var c: Vector3 = wheel[0]
+				if maxf(c.distance_to(p),maxf(c.distance_to(q),c.distance_to(r)))<.24: continue
+				for edge in [[p,q],[q,r],[r,p]]:
+					var closest := Geometry3D.get_closest_point_to_segment(c,edge[0],edge[1])
+					assert(closest.distance_to(c)>wheel[1],str([c,closest,wheel[1]]))
+				checked += 1
+	assert(checked>1000)
+	print("Prism stationary face checks ",checked)
+
+func motion(t,dt := .25):
+	var s = t.game.state
+	var b = t.map.fjord
+	var old := []
+	for train in b.lines: old.append(train.back().rotation.y)
+	var start: float = s.Honey.travel(s)
+	t.wait_for_drive(dt)
+	var delta: float = s.Honey.travel(s)-start
+	var gauge := Contact.new()
+	for k in 3:
+		var prev = t.map.coast.edges[P.PORT[k]].drive
+		for j in b.LENGTH[k]:
+			var wheel = b.lines[k][j]
+			gauge.mesh(prev,wheel,32,48 if j==b.LENGTH[k]-1 else 32)
+			prev = wheel
+		assert(absf(angle_difference(old[k]+delta*P.ratio(s,k),prev.rotation.y))<.00008)
+		assert(prev.global_position.distance_to(b.root.global_position+b.bed(t.map,k))<.0001)
+
+func variations(s):
+	var copy = s.simulation_copy()
+	copy.brass = 1.e9
+	var cost := P.price(copy,0)
+	assert(P.place(copy,0,2) and copy.brass==1.e9-cost)
+	assert(P.turns(copy,2,0)>P.turns(copy,0,0))
+	assert(not P.place(copy,1,2))
+	copy.advance(2.)
+	var u := P.progress(copy,0)
+	assert(u>0. and u<1.)
+	var paid: float = copy.brass
+	assert(P.lift(copy,0) and P.place(copy,0,0))
+	assert(absf(P.progress(copy,0)-u)<.00001)
+	assert(copy.fleet.prism.cut.size()==1 and copy.brass==paid)
+	copy.couplings[4] = 0
+	copy.advance_offline(90.)
+	assert(absf(P.progress(copy,0)-u)<.00001)
+
+func continuity(s):
+	var probe = s.simulation_copy()
+	var original := []
+	for i in P.size(probe): original.append(P.progress(probe,i))
+	var work := P.load_at(probe)
+	assert(P.spec(probe,1))
+	for i in P.size(probe): assert(is_equal_approx(original[i],P.progress(probe,i)))
+	assert(P.load_at(probe)<work and not P.spare(probe))
+	assert(P.spec(probe,0) and is_equal_approx(P.load_at(probe),work))
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		assert(a.fleet.prism.beds==s.fleet.prism.beds and a.fleet.prism.pins==s.fleet.prism.pins)
+	a.advance_offline(900.)
+	for i in 900: b.advance(1.)
+	assert(not P.active(a) and not P.active(b))
+	assert(P.count(a)==P.count(b) and a.fleet.prism.cut==b.fleet.prism.cut)
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001 and is_equal_approx(a.brass,b.brass))
+	a.rewind()
+	assert(not P.open(a) and not P.count(a))
+
+func play(t):
+	var s = t.game.state
+	var g = t.game
+	var b = t.map.fjord
+	var start: float = t.elapsed
+	var fast: bool = t.decision==1.
+	assert(P.open(s))
+	if fast: t.key(KEY_L)
+	else:
+		t.key(KEY_D)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	assert(b.inside)
+	clearance(b)
+	var f: Dictionary = s.fleet.prism
+	for k in 3: assert(Rect2(65,166,670,400).has_point(b.point(g,k)))
+	t.key(KEY_F1)
+	await t.capture("prism-help")
+	t.key(KEY_ESCAPE)
+	await t.capture("fjord")
+	variations(s)
+	var poor = s.simulation_copy()
+	poor.brass = 0
+	assert(not P.place(poor,0,0) and not P.active(poor))
+	var fitted := 0
+	var cooled := 0
+	var sampled := false
+	for n in P.TOTAL:
+		if P.spare(s):
+			var k: int = [1,0,1,0,0][n/2-1] if fast else int(f.pins[0]>=3)
+			t.pull(b.pin(k).get_center(),b.pin(k).get_center())
+			assert(not P.spare(s))
+		for tick in 2000:
+			if f.lit>n: break
+			var assigned := false
+			for i in P.size(s):
+				if P.location(s,i)>=0 or P.progress(s,i)==1.: continue
+				var k := P.kind(s,i)
+				if not fast and P.active(s): break
+				if f.beds[k].size()>=P.capacity(s): continue
+				if s.brass<P.price(s,i): continue
+				t.wait_for_drive(t.decision)
+				var p: Vector2 = b.card(i).get_center()
+				var dest: Vector2 = b.point(g,k)
+				var funds: float = s.brass
+				t.click(p,true,false)
+				t.move_to(dest)
+				if i==0 and n in [0,4]: await t.capture("prism-drag%d"%n)
+				t.click(dest,false,false)
+				assert(P.location(s,i)==k and absf(funds-s.brass-P.price(s,i))<.001)
+				fitted += 1
+				assert(not P.place(s,i,k))
+				if n==0:
+					t.wait_for_drive(2.)
+					var u := P.progress(s,i)
+					assert(u>0.)
+					funds = s.brass
+					t.pull(dest,p)
+					assert(P.location(s,i)<0 and is_equal_approx(u,P.progress(s,i)))
+					t.pull(p,dest)
+					assert(is_equal_approx(u,P.progress(s,i)) and absf(funds-s.brass)<.001)
+				assigned = true
+				break
+			if fast and P.active(s):
+				var best := -1
+				var peak := 0.
+				for k in 3:
+					if not f.beds[k]: continue
+					var effort := P.load_of(s,k,f.beds[k][0])/(.53 if f.water==k else 1.)
+					if effort>peak:
+						peak = effort
+						best = k
+				if f.water!=best:
+					var before := P.load_at(s)
+					var p: Vector2 = b.point(g,best)
+					t.pull(p,p)
+					assert(f.water==best and P.load_at(s)<=before+.0001)
+					cooled += 1
+			t.wait_for_drive(.45 if assigned else 2.)
+			if tick==6 and n in [0,2,5,10]:
+				if n==10 and OS.get_environment("PRISM_FILM"): await film(t,OS.get_environment("PRISM_FILM"))
+				if n==5:
+					continuity(s)
+					sampled = true
+				await t.capture("prism%d"%n)
+				t.key(KEY_V)
+				t.settle()
+				await t.capture("facet%d"%n)
+				t.key(KEY_V)
+				t.settle()
+			if tick%20==0: motion(t)
+		assert(f.lit==n+1,str([n,f,s.brass,s.Honey.forecast(s,s.Honey.gear(s))]))
+		print("Prism ",n+1," | ",snappedf(t.elapsed-start,.1)," | ",f.pins)
+	assert(sampled and not P.active(s) and fitted==57)
+	if t.crown>0: assert(absf(t.elapsed-start-(1936.15 if fast else 2928.95))<12.)
+	assert(not P.place(s,0,0))
+	await t.capture("prism12")
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Prism Fjord | %.2f seconds | %.2f cumulative | %d facets | %d coolant changes"%[t.elapsed-start,t.crown+t.elapsed,fitted,cooled])
+
+# Exercise an isolated copy so recording never changes campaign timing.
+func film(t,folder: String):
+	var b = t.map.fjord
+	var g = t.game
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var old := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var stats := []
+	var first: int = original.fleet.prism.water
+	if first<0: first = b.focus
+	var slot: int = original.couplings[4]
+	for i in 180:
+		if i==50: t.key(KEY_2 if slot==1 else KEY_1)
+		if i==106: t.key(KEY_1 if slot==1 else KEY_2)
+		motion(t,1./30.)
+		var u := smoothstep(0.,179.,i)
+		g.yaw = lerpf(-.64,.1,u)
+		g.pitch = lerpf(.49,.87,u)
+		g.zoom = lerpf(15.,43.,u)
+		g.focus = b.root.global_position+b.bed(t.map,first).lerp(Vector3(0,0,-21),u)+Vector3.UP
+		g.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+		stats.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	stats.sort()
+	print("Prism flyover calls | median ",stats[90]," | p95 ",stats[171])
+	g.state = original
+	t.elapsed = elapsed
+	g.focus = focus
+	g.yaw = old.x
+	g.pitch = old.y
+	g.zoom = old.z
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)
