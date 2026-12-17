@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard and Starloom are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom and the Astrolabes are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees and thirty-six tapestries. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries and seventy-two astrolabe stars. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -58,6 +58,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Emberfall | 248:48 | 427:06 |
 | Opal Orchard | 286:48 | 480:00 |
 | Starloom | 348:39 | 556:51 |
+| Astrolabes | 370:36 | 586:02 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -338,6 +339,16 @@ After Opal Orchard, press **W** to follow the twelve output gears into six weavi
 - After two tapestries each bobbin holds two bands including its live one. After six, queue all three individually or copy the last pattern for 18M per side. Undo refunds the last waiting band.
 - The active simulation takes 61m51s with 36 links, 72 shuttle passes and 40 copied bobbins. The exploratory route takes 76m50s with single bands and no links. The longest gaps between gestures are 38s and 45.1s. These are simulated routes. Human timing remains unverified.
 - Set `LOOM_FILM` to an empty directory during a rendered active campaign to record eight seconds at 30 fps. The campaign checks phase, clutch motion, cloth travel, saves, offline weaving and the grouped overview.
+
+## Astrolabes
+
+Each pair of loom outputs drives an astrolabe. Its pointer stays still until a clutch engages. After weaving all 36 tapestries press **Q** to set 12 stars on each of the six dials.
+
+- Drag either drive to the gold socket. Each star costs 24M brass and adds 0.4 to the trade bonus term. The sun and ring turn in opposite directions. The panel estimates travel time for each approach using automatic gearing.
+- The pointer stops 22.5° before the final setting stroke. Drag between the two drives to engage both inputs. Their opposing motion gives a slow, high-torque output that raises the star as the pointer arrives.
+- The third dial unlocks linking the drives while aiming. Each faster approach from this dial onward teaches the mechanism one step. After twelve such steps, fine motion runs automatically starting with the fifth dial. All stars can also be placed manually.
+- Relative to the last 32-tooth transfer shaft, the input speeds are 32/24 through the idler and −32/68 through the outer race. The pointer turns at (24 × sun speed + 60 × ring speed) / 84. With both drives engaged the carrier turns 16/357 of a revolution per transfer turn. Reflected load uses this net ratio in the ideal lossless model.
+- The active simulation selects the faster path and arms fine motion 24 times. The exploratory route alternates directions and waits for each stop until automation unlocks. Run a rendered active campaign with `DIAL_FILM` set to an empty directory to record a twelve-second clutch transition at 30 fps.
 
 ## Finding long gaps between gestures
 

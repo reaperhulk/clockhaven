@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.dial.inside:
+			control_section(670,175,"Astrolabes   [Q]",[
+				["Sun → gold","Turn one way"],
+				["Ring → gold","Turn the other way"],
+				["Sun → ring","Set a star after aiming"],
+				["After 24 stars","Link while aiming"],
+				["V","View six dials"],
+				["Esc","Return to the map"]])
 		elif game.north.loom.inside:
 			control_section(670,175,"Starloom   [W]",[
 				["Yarn → wheel","One of each per side"],

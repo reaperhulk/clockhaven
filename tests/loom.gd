@@ -5,6 +5,9 @@ var gauge = preload("res://tests/ember.gd").new()
 func check(t):
 	var s = t.game.state
 	var b = t.map.loom
+	assert(t.map.dial.units.size()*2==b.inlets.size())
+	for dial in t.map.dial.units:
+		assert(dial.carrier.rotation.y==0. and dial.sun.rotation.y==0. and dial.ring.rotation.y==0.)
 	for i in b.inlets.size():
 		var j: int = i%2
 		var last: int = i*6+5

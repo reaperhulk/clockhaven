@@ -142,7 +142,7 @@ func build_bay(map,i: int):
 			for side in [-1,1]: c.drum(bar,X*side*1.17+U*.169,.081,.094,RED,.057,8)
 			map.Batch.bake_upright(bar,c.metal)
 			stations.append({"gear":gear,"spin":spin,"spool":spool,"cloth":cloth,"bar":bar,
-				"start":from,"path":dir*reach,"order":[],"tint":-2,"seated":false})
+				"start":from,"path":dir*reach,"order":[],"tint":-2,"seated":false,"phase":0.})
 	map.Batch.bake_upright(fixed,c.metal)
 
 func wind(s,n: int,j: int,unit: Dictionary):
@@ -202,6 +202,7 @@ func sync(map,s):
 			var teeth := W.teeth(n,j)
 			phi = map.city.mesh_phase(PI/2,phi,source,teeth)
 			unit.gear.rotation.y = fmod(phi,TAU)
+			unit.phase = phi
 			source = teeth
 			if n<=W.count(s): wind(s,n,j,unit)
 			elif unit.tint==-2:
@@ -405,7 +406,10 @@ func overlay(h) -> Array:
 		if W.active(s) and v.z<=0.: tip = "Stalled   •   Brake one bobbin or use 24 → 40 and press 1"
 		if W.shuttle(s)>=0: tip = "Draw the shuttle from teal to gold to embroider the cloth"
 		if held<0 and not W.ready(s) and W.shuttle(s)<0 and notice and Time.get_ticks_msec()<until: tip = notice
-	h.label(812,562,info,16,h.FAINT)
+	if n==W.SIZE:
+		h.panel(812,521,395,52,h.PANEL,h.GOLD,11)
+		h.label(812,553,"Set the stars   •   Astrolabes [Q]",18,h.GOLD,true,395)
+	else: h.label(812,562,info,16,h.FAINT)
 	for k in 4:
 		var box: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)

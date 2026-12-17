@@ -1,0 +1,117 @@
+extends RefCounted
+## Each dial has a 24T sun and a 60T internal ring. The 68T outside
+## race turns against the sun, so simultaneous input gives fine motion.
+const SIZE := 72
+const SUN := -32./24.
+const RING := 32./68.
+const TRIM := TAU/16.
+const ORDER := [4,10,2,8,5,11,3,9,1,7,6,0]
+const LEARN := 12
+const PRICE := 24000000
+
+static func open(s) -> bool:
+	return s.Weave.count(s)==36
+
+static func init(s):
+	if not open(s) or s.fleet.has("dials"): return
+	var inputs := []
+	for i in 6: inputs.append([0.,0.])
+	s.fleet.dials = {"done":0,"inputs":inputs,"mode":-1,"trim":false,"armed":false,"lessons":0,"efficient":false}
+
+static func count(s) -> int:
+	return s.fleet.dials.done if s.fleet.has("dials") else 0
+
+static func bay(s) -> int:
+	return mini(5,count(s)/12)
+
+static func active(s) -> bool:
+	return s.fleet.has("dials") and s.fleet.dials.mode>=0
+
+static func socket(n: int) -> int:
+	return posmod(ORDER[((n%12+1)*[1,5,7][n/24]-1)%12]*(-1 if n/12%2 else 1),12)
+
+static func carrier(a: float,b: float) -> float:
+	return (24.*a+60.*b)/84.
+
+static func input(mode: int,j: int) -> float:
+	if mode!=2 and mode!=j: return 0.
+	return SUN if not j else RING
+
+static func gain(s,mode: int) -> float:
+	return s.Rime.ratio(s)*carrier(input(mode,0),input(mode,1))
+
+static func angles(s,i: int) -> Array:
+	var d: Dictionary = s.fleet.dials
+	var a: float = d.inputs[i][0]
+	var b: float = d.inputs[i][1]
+	if active(s) and i==bay(s):
+		var delta: float = (s.Honey.travel(s)-s.fleet.hive.start)*s.Rime.ratio(s)
+		a += delta*input(d.mode,0)
+		b += delta*input(d.mode,1)
+	return [a,b,carrier(a,b)]
+
+static func fraction(s) -> float:
+	if not active(s): return 0.
+	var h: Dictionary = s.fleet.hive
+	return clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.)
+
+static func distance(s,mode: int) -> float:
+	if mode==2: return TRIM
+	var offset: float = socket(count(s))*TAU/12.+TRIM-angles(s,bay(s))[2]
+	var arc := fposmod(offset*signf(gain(s,mode)),TAU)
+	return TAU if arc<.000001 else arc
+
+static func demand(s,mode: int) -> float:
+	return absf(gain(s,mode))*((242.+16.*bay(s)) if mode==2 else (29.+3.*bay(s)))
+
+static func load_at(s) -> float:
+	return demand(s,s.fleet.dials.mode)
+
+static func estimate(s,mode: int) -> float:
+	var rpm: float = s.Delta.output(s,demand(s,mode)).z*absf(gain(s,mode))
+	return distance(s,mode)*60./(TAU*rpm) if rpm>0. else INF
+
+static func automatic(s) -> bool:
+	return count(s)>=48 and s.fleet.dials.lessons>=LEARN
+
+static func engage(s,mode: int) -> bool:
+	if not open(s) or active(s) or count(s)>=SIZE or mode not in range(3) or s.Honey.pending(s): return false
+	init(s)
+	var d: Dictionary = s.fleet.dials
+	if d.trim!=(mode==2): return false
+	if not d.trim:
+		if s.brass<PRICE: return false
+		d.armed = automatic(s)
+		d.efficient = count(s)>=24 and estimate(s,mode)<=estimate(s,1-mode)
+		s.brass -= PRICE
+	var h: Dictionary = s.fleet.hive
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = h.start+distance(s,mode)/absf(gain(s,mode))
+	d.mode = mode
+	s.Honey.tune(s)
+	return true
+
+static func arm(s) -> bool:
+	if not active(s) or count(s)<24 or s.fleet.dials.trim or s.fleet.dials.armed: return false
+	s.fleet.dials.armed = true
+	return true
+
+static func finish(s):
+	var h: Dictionary = s.fleet.hive
+	var d: Dictionary = s.fleet.dials
+	var delta: float = (h.stop-h.start)*s.Rime.ratio(s)
+	for j in 2: d.inputs[bay(s)][j] += delta*input(d.mode,j)
+	h.travel = h.stop
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	d.mode = -1
+	d.trim = not d.trim
+	if not d.trim:
+		if d.efficient: d.lessons = mini(LEARN,d.lessons+1)
+		d.done += 1
+	if d.armed:
+		d.armed = false
+		engage(s,2)
+	else: s.Honey.tune(s)

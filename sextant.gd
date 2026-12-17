@@ -1,0 +1,324 @@
+extends RefCounted
+const A = preload("res://astrolabe.gd")
+const M = preload("res://metalwork.gd")
+const Y = preload("res://planetary.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const GOLD := Color("ebaa51")
+const SEA := Color("14636f")
+const INK := Color("162740")
+const LIGHT := Color("fff493")
+const RUBY := Color("c84b35")
+const JEWEL := [Color("53edd6"),Color("ffa85c"),Color("bb91ff"),Color("ff697b"),Color("87ccff"),Color("ffe276")]
+const LINK := Rect2(812,521,395,52)
+const LEVEL := 1.52
+var root: Node3D
+var inside := false
+var wide := false
+var held := -1
+var focus := -1
+var heard := -1
+var units := []
+var batches := []
+var stamp := -1
+
+func pin(map,i: int,j: int) -> Vector3:
+	var n := i*6+5
+	return map.loom.shaft(map,n,j)+X*.05*(32+map.loom.W.teeth(n,j))
+
+func center(map,i: int) -> Vector3:
+	# Put the outer 68T race exactly five units from the 32T ring drive.
+	return pin(map,i,1)+X*sqrt(25.-3.2*3.2)+Z*3.2
+
+func build(map,i: int):
+	var c = map.city
+	var fixed = c.group(root,Vector3.ZERO)
+	var p := center(map,i)
+	var input := []
+	var top := []
+	for j in 2:
+		var pos := pin(map,i,j)
+		var lift := 1.08 if j else .54
+		input.append(map.wheel(root,pos,32,c.BRASS))
+		top.append(map.wheel(root,pos+U*lift,32,c.COPPER))
+		c.drum(fixed,pos+U*(lift-.76)*.5,.17,lift+.89,GOLD)
+		c.box(fixed,pos-X*1.62-U*.94,Vector3(4.8,.35,1.19),SEA)
+		var cap := M.new(true)
+		cap.disk(.57,.17,.19,INK,24,true)
+		cap.ring(.43,.59,.285,.063,GOLD,32)
+		cap.disk(.38,.32,.16,JEWEL[2*j+i%2],8,true)
+		cap.bar(0,.13,.35,.071,.425,.054,LIGHT)
+		cap.attach(top[j],c.metal)
+	# Solve the circle intersection for a 24T idler between the two axles.
+	var a := pin(map,i,0)
+	var span := p-a
+	var u := span.normalized()
+	var t := (span.length_squared()+2.8*2.8-2.4*2.4)/(2.*span.length())
+	var axis := a+u*t+u.cross(U)*sqrt(2.8*2.8-t*t)
+	var idler = map.wheel(root,axis+U*.54,24,c.BRASS)
+	var drive = map.wheel(root,p+U*.54,24,c.COPPER)
+	c.drum(fixed,axis-U*.09,.138,1.56,GOLD)
+	c.drum(fixed,p+U*.31,.185,2.49,SEA)
+	var outer = c.group(root,p+U*1.08)
+	var race := MeshInstance3D.new()
+	race.mesh = c.cast_race(3.4,68,c.COPPER)
+	race.material_override = c.metal
+	outer.add_child(race)
+	var bearing := M.new(true)
+	bearing.ring(3.225,3.277,.239,.245,SEA,96)
+	bearing.attach(outer,c.metal)
+	var deck := p+U*LEVEL
+	var sun = map.wheel(root,deck,24,c.BRASS)
+	var ring = c.group(root,deck)
+	var rim := MeshInstance3D.new()
+	rim.mesh = Y.annulus()
+	rim.material_override = c.metal
+	ring.add_child(rim)
+	var carrier = c.group(root,deck)
+	var planets := []
+	var frame := M.new(true)
+	for j in 3:
+		var theta := j*TAU/3.
+		var pos := Z.rotated(U,theta)*2.1
+		planets.append(map.wheel(carrier,pos,18,c.COPPER))
+		c.drum(carrier,pos+U*.225,.132,.357,SEA,-1,12)
+		c.drum(carrier,pos+U*.46,.162,.126,GOLD,.083,10)
+		frame.bar(theta,.2,2.21,.156,.28,.117,GOLD)
+		frame.bar(theta,.21,1.96,.083,.35,.031,SEA)
+	frame.disk(.44,.356,.233,SEA,32,true)
+	frame.disk(.32,.568,.226,GOLD,24,true)
+	frame.disk(.22,.735,.151,JEWEL[i],8,true)
+	frame.bar(0.,.23,3.64,.15,.601,.1,RUBY)
+	frame.bar(0.,.3,3.76,.067,.664,.033,LIGHT)
+	for side in [-1,1]: frame.bar(.042*side,3.14,3.74,.099,.62,.085,GOLD,-.16*side)
+	frame.attach(carrier,c.metal)
+	var plate := M.new(true)
+	plate.disk(3.8,-.875,.34,INK,96,true)
+	plate.ring(3.74,3.92,-.81,.21,GOLD,96)
+	plate.ring(3.68,4.39,1.79,.19,SEA,120)
+	plate.ring(3.64,3.72,1.84,.19,GOLD,120)
+	plate.ring(4.35,4.43,1.867,.21,GOLD,120)
+	for k in 120:
+		plate.bar(TAU*k/120,3.72,4.05 if k%5==0 else 3.88,.038,1.909,.053,LIGHT if k%5==0 else GOLD)
+	# The engraved sky plate lies between the countershaft and planets.
+	plate.ring(.21,3.136,1.232,.108,INK,120)
+	for r in [1.13,1.59,2.63,2.81]:
+		plate.ring(r,r+.026,1.293,.014,SEA,96)
+	for j in 72:
+		var a1 := TAU*j/72
+		plate.bar(a1,2.68,2.87 if j%6==0 else 2.76,.037,1.305,.028,GOLD if j%6==0 else SEA)
+		var r := 1.4+1.08*fposmod(j*.618,1.)
+		plate.bar(a1,r,r+.051,.041,1.304,.027,LIGHT if j%5==0 else JEWEL[i])
+	for j in 12:
+		for signum in [-1,1]:
+			plate.bar(j*TAU/12,1.38,2.35,.032,1.31,.018,SEA,.63*signum)
+			plate.bar((j+.5)*TAU/12,2.44,2.59,.085,1.31,.018,GOLD)
+	var stars := []
+	for k in 12:
+		var theta := TAU*k/12.
+		var port := p+Z.rotated(U,theta)*4.12
+		if k not in [7,8,10,11]:
+			c.drum(fixed,p+Z.rotated(U,theta)*3.782+U*.5,.119,2.45,GOLD,-1,10)
+		c.drum(fixed,port+U*1.96,.267,.15,GOLD,.222,12)
+		c.drum(fixed,port+U*2.055,.199,.06,INK,-1,12)
+		var star = c.group(root,port+U*2.086)
+		var jewel := M.new(true)
+		jewel.shell([[.189,0.,SEA],[.234,.134,JEWEL[i]],[.101,.322,LIGHT],[.003,.414,LIGHT]],8)
+		for l in 4: jewel.bar(l*PI*.5,.115,.31,.057,.135,.047,LIGHT)
+		jewel.attach(star,c.metal)
+		stars.append(star)
+	var base = c.group(fixed,p)
+	plate.attach(base,c.metal)
+	c.drum(fixed,p-U*2.18,1.94,2.33,SEA,3.27,32)
+	c.drum(fixed,p-U*3.29,2.06,.219,GOLD,-1,32)
+	map.Batch.bake_upright(fixed,c.metal)
+	units.append({"input":input,"top":top,"idler":idler,"drive":drive,"outer":outer,
+		"sun":sun,"ring":ring,"carrier":carrier,"planets":planets,"stars":stars})
+
+func mesh(map,a,b,phase: float,src: int,dst: int) -> float:
+	var axis: Vector3 = b.position-a.position
+	var phi: float = map.city.mesh_phase(atan2(axis.x,axis.z),phase,src,dst)
+	b.rotation.y = fmod(phi,TAU)
+	return phi
+
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func sync(map,s):
+	if not map.loom.root:
+		if batches: ungroup()
+		if root:
+			root.queue_free()
+			root = null
+			units.clear()
+		return
+	A.init(s)
+	if not root: root = map.city.group(map,Vector3.ZERO)
+	root.position = map.loom.root.position
+	# Each pair of loom outputs has its own dormant dial. Only the
+	# clutch inputs turn until the weavers release the finished sky.
+	while units.size()<map.loom.inlets.size()/2:
+		if batches: ungroup()
+		build(map,units.size())
+	for i in units.size():
+		var b: Dictionary = units[i]
+		var n := i*6+5
+		for j in 2:
+			var prev = map.loom.stations[n*2+j]
+			var phi := mesh(map,prev.gear,b.input[j],prev.phase,map.loom.W.teeth(n,j),32)
+			b.top[j].rotation.y = fmod(phi,TAU)
+			if j: mesh(map,b.top[j],b.outer,phi,32,68)
+			else:
+				phi = mesh(map,b.top[j],b.idler,phi,32,24)
+				mesh(map,b.idler,b.drive,phi,24,24)
+		var phase := A.angles(s,i) if A.open(s) else [0.,0.,0.]
+		b.sun.rotation.y = fmod(phase[0],TAU)
+		b.ring.rotation.y = fmod(phase[1],TAU)
+		b.carrier.rotation.y = fmod(phase[2],TAU)
+		for j in 3:
+			b.planets[j].rotation.y = fmod(map.city.mesh_phase(j*TAU/3,phase[0]-phase[2],24,18),TAU)
+		for j in 12:
+			var index := i*12+j
+			var star = b.stars[A.socket(index)]
+			var forming: bool = A.active(s) and index==A.count(s) and s.fleet.dials.mode==2
+			star.visible = index<A.count(s) or forming
+			star.scale.y = maxf(.001,A.fraction(s)) if forming else 1.
+
+	if (inside and wide) or (map.loom.inside and map.loom.wide):
+		if not batches: batches = map.Instances.districts(map,[root,map.loom.root] if inside else [root])
+		for batch in batches: batch.sync_group(true)
+	elif batches: ungroup()
+
+func port(g,j: int) -> Vector2:
+	var i := A.bay(g.state)
+	return g.screen_point(root.global_position+pin(g.north,i,j)+U*(1.48 if j else .94))
+
+func target(g) -> Vector2:
+	var n := A.count(g.state)
+	return g.screen_point(units[n/12].stars[A.socket(n)].global_position)
+
+func hit(g,p: Vector2) -> int:
+	for j in 2:
+		if port(g,j).distance_to(p)<35: return j
+	return -1
+
+func press(g,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if g.north.loom.inside and not g.north.loom.wide and A.open(g.state) and LINK.has_point(p):
+			held = 50
+			return true
+		return false
+	stamp = A.count(g.state)
+	if wide:
+		held = 51
+		return true
+	for k in 4:
+		if g.north.organ.button(k+4).has_point(p): held = 30+k
+	if held<0 and stamp<A.SIZE: held = hit(g,p)
+	return true
+
+func release(g,p: Vector2):
+	var k := held
+	held = -1
+	var s = g.state
+	if k==50:
+		if LINK.has_point(p): g.north.view_dial(g)
+		return
+	if k==51:
+		g.north.view_dial(g)
+		return
+	if not inside or k<0 or stamp!=A.count(s): return
+	if k>=30:
+		if not g.north.organ.button(k-26).has_point(p): return
+		if k==33: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-30)
+	else:
+		var d: Dictionary = s.fleet.dials
+		var join := hit(g,p)==1-k
+		if join and A.active(s):
+			if not A.arm(s): return
+		elif d.trim:
+			if not join or not A.engage(s,2): return
+		elif target(g).distance_to(p)>32 or not A.engage(s,k):
+			return
+	g.play_sound(g.LATCH,-6.)
+	g.save()
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var d: Dictionary = s.fleet.dials
+	var n := A.count(s)
+	var title := "Astrolabes   •   Dial %d / 6   •   %d stars"%[A.bay(s)+1,n]
+	if wide: return [title,"V or tap to return to the dial"]
+	var tip := "Drag either drive to the gold socket to aim the pointer"
+	var setting: bool = d.trim or (n>=24 and A.active(s) and not d.armed)
+	if A.active(s):
+		tip = "Aiming   •   The pointer stops just ahead of the star"
+		if d.armed: tip = "Fine motion armed   •   Both drives will engage at the stop"
+		elif d.trim: tip = "Setting the star   •   The opposing drives slow the pointer"
+		elif setting: tip = "Drag between the two drives to queue fine motion"
+	elif d.trim: tip = "Drag from one drive to the other to set the star"
+	if n==A.SIZE: tip = "All 72 stars lit   •   V for the six dials"
+	elif not A.active(s) and not d.trim:
+		if s.brass<A.PRICE: tip = "Need 24M brass for a star"
+		elif s.Honey.pending(s): tip = "Wait for the bee to finish"
+	if n<A.SIZE:
+		var end := target(g)
+		h.draw_circle(end,23,Color(1.,.72,.16,.23))
+		h.ring(end,17,h.GOLD)
+		h.draw_circle(end,6,h.GOLD)
+		for j in 2:
+			var point := port(g,j)
+			var color: Color = h.MINT if setting or d.mode==j else h.WHITE
+			h.ring(point,23,color)
+			h.panel(point.x-100,point.y-16,64,32,h.INK,color,11)
+			h.label(point.x-102,point.y+6,"Sun" if not j else "Ring",17,color,true,68)
+		if held in [0,1]: g.north.arrow(h,port(g,held),g.north.pointer,h.MINT)
+		elif setting and not A.active(s): g.north.arrow(h,port(g,0),port(g,1),h.MINT)
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(812,156,"Astrolabes",27,h.WHITE,true)
+	h.label(812,192,"24M brass per star" if n<A.SIZE else "Six constellations restored",19,h.GOLD,true)
+	for j in 3:
+		var y := 211+86*j
+		var on: bool = d.mode==j or (d.armed and j==2)
+		var ink: Color = h.MINT if on else h.WHITE
+		h.panel(812,y,395,76,h.PANEL,ink if on else h.EDGE,11)
+		h.label(828,y+29,["Sun   •   24 teeth","Ring   •   60 teeth","Both   •   Fine motion"][j],18,ink,true)
+		var r := A.gain(s,j)
+		h.label(828,y+57,"%+.3f turns per drive turn"%r,16,h.FAINT)
+		if n==A.SIZE: continue
+		var detail := ""
+		if d.mode==j: detail = "%d%%"%int(A.fraction(s)*100.)
+		elif on: detail = "Armed"
+		elif not A.active(s) and d.trim==(j==2):
+			detail = "~%.1fs"%A.estimate(s,j)
+		h.label(1092,y+43,detail,18,h.GOLD,false,104)
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	h.label(812,509,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	var text := "Times assume automatic gearing"
+	if A.active(s):
+		text = "Pointer   %+.2f rpm"%[v.z*A.gain(s,d.mode)]
+		if v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
+	elif n==A.SIZE: text = "All stars seated"
+	elif d.trim: text = "Connect both drives to finish"
+	h.label(812,539,text,17,h.FAINT)
+	if n>=24 and n<A.SIZE:
+		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons
+		if A.automatic(s): lesson = "Fine motion runs automatically"
+		elif d.lessons==12: lesson = "Auto fine motion unlocks at dial 5"
+		h.label(812,572,lesson,16,h.GOLD)
+	for k in 4:
+		var box: Rect2 = g.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	return [title,tip]
