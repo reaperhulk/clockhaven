@@ -22,6 +22,7 @@ var carrier: Node3D
 var planets := []
 var docks := []
 var stays := []
+var coils := []
 var rig := {}
 var reached := false
 var fittings := []
@@ -30,6 +31,10 @@ var inside := false
 var overlook := false
 var held := -1
 var grip := -1
+var threaded := -1
+var stage_at_pickup := -1
+var through_row := false
+var previous := Vector2.ZERO
 
 static func origin() -> Vector3:
 	return preload("res://mill.gd").origin()+Z.rotated(UP,BEARING)*9.6
@@ -66,6 +71,30 @@ static func annulus() -> ArrayMesh:
 		m.bar(k*TAU/60,3.16,3.26,.053,.147,.032,MARK if k%5==0 else GOLD)
 	m.bar(0,3.10,3.28,.13,.182,.038,MARK)
 	return m.bake()
+
+# Local +Z runs along the guide rod. The wire ends inside both collars.
+# One shared casting keeps the radius constant as the pitch changes.
+const SEAT := 2.40
+const TRAVEL := 1.27
+const AXIS := .59
+const WINDINGS := 9
+
+func coil_mesh() -> Metal:
+	var wire := Metal.new()
+	var prev := PackedVector3Array()
+	for j in WINDINGS*12+1:
+		var a := TAU*j/12.
+		var radial := Vector3(cos(a),sin(a),0.)
+		var center := Z*(float(j)/(WINDINGS*12))+radial*.114
+		var ring := PackedVector3Array()
+		for k in 6:
+			var b := k*TAU/6
+			ring.append(center+(radial*cos(b)+Z*sin(b))*.026)
+		if j:
+			for k in 6:
+				wire.quad(prev[k],prev[(k+1)%6],ring[(k+1)%6],ring[k],MARK)
+		prev = ring
+	return wire
 
 func build(map):
 	var c = map.city
@@ -111,6 +140,7 @@ func build(map):
 	frame.disk(.34,.34,.15,GOLD,24,true)
 	frame.disk(.25,.45,.07,SEA,24,true)
 	frame.disk(.14,.51,.05,MARK,16,true)
+	var wire := coil_mesh().bake()
 	for i in 3:
 		var theta := i*TAU/3
 		var p := Z.rotated(UP,theta)
@@ -123,20 +153,32 @@ func build(map):
 		deck.shell([[.5,-.08,DARK],[.78,.07,GOLD],[.78,.22,SEA],[.83,.28,GOLD]],24)
 		deck.disk(.83,.33,.1,DARK,24,true)
 		deck.ring(.72,.82,.402,.044,GOLD,32)
-		for k in 12: deck.bar(k*PI/6,.54,.69,.048,.406,.052,MARK)
+		for k in 12:
+			if k!=(6+4*i)%12: deck.bar(k*PI/6,.54,.69,.048,.406,.052,MARK)
 		deck.attach(stand,c.metal)
 		var post := Metal.new(true)
 		post.disk(.106,.30,.52,GOLD,12,true)
 		post.disk(.17,.59,.06,SEA,12,true)
 		post.disk(.11,.65,.06,GOLD,12,true)
 		post.attach(carrier,c.metal).position = p*2.1
+		# The planet post takes the inboard saddle. The outer shoe
+		# straddles the deck marks and stops short of the gondola.
+		frame.bar(theta,2.17,SEAT,.16,.515,.22,GOLD)
+		frame.bar(theta,SEAT-.07,SEAT,.29,AXIS,.29,SEA)
+		frame.bar(theta,SEAT,3.89,.07,AXIS,.07,GOLD)
+		frame.bar(theta,3.86,3.96,.29,.505,.25,SEA)
+		frame.bar(theta,3.84,3.98,.32,.655,.05,GOLD)
+		var guide = c.group(carrier,p*SEAT+UP*AXIS)
+		guide.rotation.y = theta
+		var coil := MeshInstance3D.new()
+		coil.mesh = wire
+		coil.material_override = c.metal
+		guide.add_child(coil)
+		coils.append(coil)
 		var stay := Metal.new(true)
-		for sign_x in [-1,1]:
-			var a: float = theta+sign_x*.055
-			stay.bar(a,2.1,ARM-.3,.037,.485,.046,MARK)
-			stay.bar(a,2.1,2.34,.10,.485,.11,GOLD)
-			stay.bar(a,ARM-.44,ARM-.3,.09,.485,.10,GOLD)
-		stays.append(stay.attach(carrier,c.metal))
+		stay.bar(0.,0.,.12,.3,0.,.30,GOLD)
+		stay.bar(0.,.04,.08,.32,0.,.32,SEA)
+		stays.append(stay.attach(guide,c.metal))
 		var parts := []
 		for j in 4:
 			var item := MeshInstance3D.new()
@@ -204,8 +246,13 @@ func sync(map,s):
 	for i in 3:
 		var theta := i*TAU/3
 		planets[i].rotation.y = fmod(map.city.mesh_phase(theta,phase[0]-phase[2],A.SUN,A.PLANET),TAU)
-		stays[i].visible = A.active(s,i) and not A.can_tie(s,i)
-		var progress := A.count(s,i)+A.fraction(s,i)
+		var lift := A.fraction(s,i)
+		var tied := A.active(s,i) and not A.can_tie(s,i)
+		var start: float = s.fleet.tie_start[i] if tied and s.fleet.has("tie_start") else 0.
+		var compression := .49*smoothstep(0.,.12,lift-start)*(1.-smoothstep(.12,1.,lift)) if tied else 0.
+		coils[i].scale.z = TRAVEL-compression
+		stays[i].position.z = coils[i].scale.z
+		var progress := A.count(s,i)+lift
 		for j in 4:
 			var part: MeshInstance3D = fittings[i][j]
 			part.visible = progress>j
@@ -214,7 +261,13 @@ func sync(map,s):
 			var key := j+4*role
 			if not stock.has(key): stock[key] = make_part(j,role)
 			if part.mesh!=stock[key]: part.mesh = stock[key]
-			part.scale.y = maxf(.001,smoothstep(0,1,progress-j))
+			# The envelope fills by volume from the rigging seat.
+			# Keep the gore profile intact while the gas expands.
+			var fill := smoothstep(0.,1.,progress-j)
+			if j==2:
+				part.scale = Vector3.ONE*(1. if fill>=1. else maxf(.001,pow(fill,1./3.)))
+			else:
+				part.scale.y = maxf(.001,fill)
 
 func mark(game) -> Rect2:
 	var p: Vector2 = game.screen_point(origin()+UP*LEVEL)
@@ -250,7 +303,26 @@ func hit(game,p: Vector2) -> int:
 		if Geometry2D.get_closest_point_to_segment(p,low,top(game,i)).distance_to(p)<=43: return i
 	return -1
 
+func pin_at(game,p: Vector2) -> int:
+	for i in 3:
+		if spring(game,i).distance_to(p)<32: return i
+	return -1
+
 func trace(game,p: Vector2):
+	if held in [0,1]:
+		var dock := hit(game,p)
+		# A diagonal return from a row can cross an adjacent row.
+		# Follow vertical selection, then keep the route on the way out.
+		var motion := p-previous
+		previous = p
+		if through_row and -motion.x>absf(motion.y): return
+		if dock>=0 and (row(dock).has_point(p) or (not through_row and socket(game,dock).distance_to(p)<40)):
+			through_row = row(dock).has_point(p)
+			threaded = -1
+			if not A.active(game.state,dock) and A.count(game.state,dock)<4:
+				threaded = dock
+				stage_at_pickup = A.count(game.state,dock)
+		return
 	if held not in [3,4,5]: return
 	var s = game.state
 	if not A.valid_run(s,rig): return
@@ -267,6 +339,9 @@ func trace(game,p: Vector2):
 
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
+	threaded = -1
+	through_row = false
+	previous = p
 	if overlook:
 		held = 6
 		return true
@@ -304,8 +379,12 @@ func release(game,p: Vector2):
 	elif from==2:
 		for mode in 3:
 			if p.distance_to(handle(game,mode))<47: ok = A.shift(s,mode)
+	elif threaded>=0 and pin_at(game,p)>=0:
+		if pin_at(game,p)==threaded:
+			ok = A.fit(s,threaded,from,stage_at_pickup)
 	else:
 		ok = A.fit(s,hit(game,p),from)
+	threaded = -1
 	if ok:
 		game.play_sound(game.SHIFT if from==2 else game.SEAT,-6.)
 		game.save()
@@ -318,6 +397,8 @@ func overlay(h) -> Array:
 	var fast := A.high(s)
 	var level := A.total(s)
 	var want := hit(game,map.pointer) if held in [0,1] or held>=3 else -1
+	var routing := held in [0,1] and threaded>=0
+	var target := pin_at(game,map.pointer) if routing else -1
 	var ink: Color = h.INK
 	var tying := held in [3,4,5]
 	var more := false
@@ -391,7 +472,7 @@ func overlay(h) -> Array:
 	var current := 2 if A.automatic(s) else int(fast)
 	var from := handle(game,current)
 	for mode in (3 if level>=3 else 2):
-		if tying: break
+		if tying or held in [0,1]: break
 		var p := handle(game,mode)
 		var label: String = ["Sun","Ring","Auto"][mode]
 		var tint: Color = h.GOLD if current==mode else h.MINT
@@ -406,13 +487,29 @@ func overlay(h) -> Array:
 		var end: Vector2 = map.pointer
 		if tying and want==held-3:
 			end = socket(game,want).move_toward(source,35)
-		map.arrow(h,source,end)
+		if routing:
+			var p := socket(game,threaded)
+			var eye := spring(game,threaded)
+			var edge := p.move_toward(eye,27)
+			var silk: Color = h.GOLD if held==0 else h.MINT
+			var start: Vector2 = row(threaded).get_center() if through_row else source
+			if through_row: h.ring(Vector2(834,start.y),18,silk)
+			map.arrow(h,Vector2(810,start.y) if through_row else source,p.move_toward(start,30),silk)
+			h.draw_line(edge,eye,ink,7,true)
+			h.draw_dashed_line(edge,eye,h.MINT,3,7,true,true)
+			if target!=threaded and edge.distance_to(end)>12 and end.distance_to(p)>30:
+				map.arrow(h,edge,end)
+			h.draw_circle(eye,18,ink)
+			h.ring(eye,20,h.MINT)
+			h.ring(eye,29,h.GOLD if target==threaded else h.MINT)
+			h.label(eye.x-16,eye.y+6,str(threaded+1),17,h.WHITE,true,32)
+		else: map.arrow(h,source,end)
 	if level==12:
 		h.panel(810,595,399,50,h.INK,h.GOLD,12)
 		h.label(810,627,"Skyway   •   %d / 12 spans   →"%s.Skyway.count(s),19,h.GOLD,true,399)
 	else:
 		h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
-		var tip := "A spool sets the role of the whole ship"
+		var tip := "Drag silk through a dock to its pin for a lighter lift"
 		if loose: tip = "Each spring carries 70% of its part’s weight"
 		if loose>1: tip = "Drag pin → dock → next pin to tie several springs"
 		h.label(800,641,tip,15,h.FAINT,false,424)
@@ -434,7 +531,15 @@ func overlay(h) -> Array:
 		title = "Sun for heavy lifts   •   Ring for speed"
 	elif held in [0,1]:
 		title = "Trade silk boosts northern earnings" if held else "Lift silk adds torque to the motor"
-		if want>=0 and A.active(s,want): title = "This dock is busy"
+		help = "Drag through a numbered dock or row, then back to its teal pin"
+		if routing:
+			var load: float = A.WEIGHT[stage_at_pickup]
+			title = "Dock %d   •   %.1f N·m direct   •   %.1f N·m tied"%[threaded+1,load,.3*load]
+			help = "Release on the dock for a direct lift or on the teal pin to tie"
+			if target==threaded: help = "Release to fit the part and tie its spring   •   70% less load"
+			elif target>=0: help = "Wrong pin   •   Return to pin %d or release to cancel"%(threaded+1)
+			if s.brass<A.PRICE[stage_at_pickup]: title = "Save more brass for this part"
+		elif want>=0 and A.active(s,want): title = "This dock is busy"
 		elif want>=0 and A.count(s,want)<4 and s.brass<A.PRICE[A.count(s,want)]: title = "Save more brass for this part"
 	elif level==12:
 		title = "Open Skyway to build the bridge"

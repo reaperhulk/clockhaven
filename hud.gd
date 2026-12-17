@@ -3794,8 +3794,8 @@ func controls_menu():
 				["V","See the whole bridge"]])
 		elif fleet:
 			control_section(670,175,"Silk fleet",[
-				["Red spool → dock","Lift for motor torque"],
-				["Teal spool → dock","Trade for income"],
+				["Spool → dock","Lift or Trade for the ship"],
+				["Spool → dock → pin","Fit and tie in one drag"],
 				["Teal pin → dock","Match the ship or row"],
 				["Dock → next pin","Chain ties before release"],
 				["Finished ship","Change its role for free"],

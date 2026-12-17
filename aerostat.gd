@@ -112,9 +112,12 @@ static func weight(s) -> float:
 static func load_at(s) -> float:
 	return weight(s)*ratio(s)
 
-static func fit(s,i: int,role: int) -> bool:
+# A thread routed through the dock and back to its planet attaches
+# before the governor evaluates the new load. Reject stale drags.
+static func fit(s,i: int,role: int,tied_stage := -1) -> bool:
 	if i not in range(3) or role not in [0,1] or not open(s) or active(s,i): return false
 	var stage := count(s,i)
+	if tied_stage != -1 and (stage==4 or stage!=tied_stage): return false
 	if stage==4:
 		if s.fleet.roles[i]==role: return false
 	else:
@@ -122,6 +125,7 @@ static func fit(s,i: int,role: int) -> bool:
 		init(s)
 		s.fleet.docks[i].append(travel(s)+TAU*TURNS[stage])
 		s.brass -= PRICE[stage]
+		if tied_stage>=0: seat(s,i,stage)
 	s.fleet.roles[i] = role
 	s.North.govern(s)
 	return true
@@ -154,6 +158,11 @@ static func preview(s,run: Dictionary) -> Vector3:
 
 static func tie_all(s,run: Dictionary) -> bool:
 	if not valid_run(s,run): return false
-	for i in run: s.fleet.stays[i] = run[i]
+	for i in run: seat(s,i,run[i])
 	s.North.govern(s)
 	return true
+
+static func seat(s,i: int,stage: int):
+	if not s.fleet.has("tie_start"): s.fleet.tie_start = [0.,0.,0.]
+	s.fleet.stays[i] = stage
+	s.fleet.tie_start[i] = fraction(s,i)

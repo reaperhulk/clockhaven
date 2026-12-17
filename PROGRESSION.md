@@ -166,6 +166,12 @@ Each completed part contributes 0.8 N·m at the motor for Lift or 12% of base no
 
 Both routes deliberately stall the final lift for seven seconds. The faster route rigs two Lift ships, one Trade ship, enables Auto and ties spring stays to reduce each active load by 70%. It adds 2:06. The slower route uses one Lift ship, two Trade ships and the sun drive without springs. It adds 5:57. These runs vary several choices together.
 
+Route silk from a spool through the numbered dock or its row and release on the highlighted planet pin to attach the spring before the governor shifts. Release on the dock for the ordinary lift. The bottom bar compares the two loads at the carrier. An incorrect pin or a drop in empty space cancels the order. The spring moves with the carrier and the envelope fills by volume.
+
+The optional `--explore --fleet-thread` route uses the same silk roles and sun gearing as the ordinary exploratory route. It adds 0.75 seconds to each drag and skips the deliberate seven-second stall, since three tied beacons can turn on the ring. The fleet took 2:54 and the longest gap between gestures fell from 145.5 to 43.7 seconds. Neither baseline uses this shortcut.
+
+Set `FLEET_FRAMES` to an output directory for a rendered run of `tests/industrial_route.gd` to capture a six-second close-up at 24 fps. The inspection follows one planet, attaches the springs after 15 frames and records shaft angle, carrier angle, lift fraction and spring length in `motion.csv`. It runs on a copy of the campaign state.
+
 You can tie multiple springs in one drag. Connect a teal pin to its numbered ship or row, then keep holding and catch the next pin. Releasing on the last matching target engages all the springs together. A wrong drop or a part finishing while you drag cancels the whole gesture. Each row shows the part’s load at the carrier. The preview below shows the input load and steady carrier speed after gearing.
 
 The fleet replay also compares copies of the same three-beacon lift after stall recovery. At quarter-second resolution, the exploratory lift took 145 seconds without springs and 45.5 with all three tied. The active setup with Auto took 138.75 and 40.75 seconds respectively. This comparison excludes time spent dragging and leaves both full campaign routes unchanged.

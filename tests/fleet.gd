@@ -19,6 +19,14 @@ func check(t):
 		var planet: Node3D = y.planets[i]
 		var delta: Vector3 = planet.global_position-y.sun.global_position
 		assert(absf(delta.length()-2.1)<.00001)
+		var length: float = y.coils[i].scale.z
+		assert(absf(length-y.stays[i].position.z)<.00001)
+		assert(length/y.WINDINGS>.052 and length<=y.TRAVEL+.0001)
+		if not A.active(s,i) or A.can_tie(s,i): assert(is_equal_approx(length,y.TRAVEL))
+		if A.active(s,i) and A.count(s,i)==2:
+			var size: Vector3 = y.fittings[i][2].scale
+			assert(size.is_equal_approx(Vector3.ONE*size.x))
+			assert(absf(size.x*size.y*size.z-smoothstep(0.,1.,A.fraction(s,i)))<.00001)
 		var theta := atan2(delta.x,delta.z)
 		var spin: float = y.carrier.rotation.y+planet.rotation.y
 		var outside: float = A.SUN*(theta-y.sun.rotation.y)+A.PLANET*(theta+PI-spin)
@@ -93,6 +101,40 @@ func rigging(t):
 	t.released = released
 	t.gaps.resize(gestures)
 
+func thread_test(t):
+	var game = t.game
+	var y = t.map.yard
+	var original = game.state
+	var released: float = t.released
+	var gestures: int = t.gaps.size()
+	for target in [-1,1,0]:
+		var s = original.simulation_copy()
+		game.state = s
+		assert(not A.fit(s,0,0,1))
+		t.click(y.spool(0).get_center(),true,false)
+		t.move_to(y.row(0).get_center() if target==1 else y.socket(game,0))
+		if target==1: t.move_to(y.socket(game,1))
+		assert(y.threaded==0 and s.fleet.is_empty())
+		if target==0: await t.capture("fleet-thread")
+		s.advance(.6)
+		y.sync(t.map,s)
+		var point: Vector2 = y.spring(game,target) if target>=0 else Vector2(92,392)
+		t.move_to(point)
+		assert(s.fleet.is_empty())
+		var before := A.angles(s)
+		var price: float = s.brass
+		t.click(point,false,false)
+		assert(y.threaded==-1 and before==A.angles(s))
+		if target==0:
+			assert(A.active(s,0) and not A.can_tie(s,0))
+			assert(is_equal_approx(price-s.brass,A.PRICE[0]))
+			assert(is_equal_approx(A.weight(s),.3*A.WEIGHT[0]))
+		else: assert(s.fleet.is_empty() and s.brass==price)
+	game.state = original
+	y.sync(t.map,original)
+	t.released = released
+	t.gaps.resize(gestures)
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -113,7 +155,11 @@ func play(t):
 	var trade: float = N.trade(s)
 	t.pull(y.spool(0).get_center(),Vector2(95,393))
 	assert(not s.fleet)
+	var frames := OS.get_environment("FLEET_FRAMES")
+	if frames: await preload("res://tests/fleet_motion.gd").new().record(t,frames)
+	await thread_test(t)
 	var fast: bool = t.decision==1.
+	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
 	if fast: shift(t,1)
 	var drive = t.map.mill.fixed.back()
 	var probe = preload("res://tests/silk.gd").new()
@@ -131,8 +177,17 @@ func play(t):
 			var p: Vector2 = y.socket(game,i) if i!=1 else y.row(i).get_center()
 			t.move_to(p)
 			if n==1 and i==1: await t.capture("fit-silk")
+			if thread:
+				assert(y.threaded==i)
+				t.wait_for_drive(.75)
+				var end: Vector2 = y.spring(game,i)
+				for step in 12: t.move_to(p.lerp(end,(step+1)/12.))
+				p = end
+				assert(y.threaded==i,str([y.threaded,i,n,p]))
+				if n==3 and i==2: await t.capture("fleet-tied")
 			var price: float = s.brass
 			t.click(p,false,false)
+			assert(A.can_tie(s,i)!=thread)
 			assert(A.active(s,i) and s.fleet.roles[i]==role and is_equal_approx(price-s.brass,A.PRICE[n]))
 			assert(not A.fit(s,i,1-role))
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
@@ -155,7 +210,7 @@ func play(t):
 			assert(A.total(copy)==9 and A.total(sample)==9)
 			assert(is_equal_approx(copy.brass,sample.brass) and is_equal_approx(copy.shafts[4],sample.shafts[4]))
 			for k in 3: assert(is_equal_approx(A.angles(copy)[k],A.angles(sample)[k]))
-		if n==3:
+		if n==3 and not thread:
 			shift(t,1)
 			t.wait_for_drive(4.)
 			assert(s.speed<.00001)
@@ -180,6 +235,8 @@ func play(t):
 				if n==2 and i==1: await t.capture("tie")
 				t.click(dest,false,false)
 				assert(not A.can_tie(s,i) and not A.tie(s,i,n) and A.weight(s)<weight)
+				y.sync(t.map,s)
+				assert(is_equal_approx(y.coils[i].scale.z,y.TRAVEL))
 		for frame in 2000:
 			var old := A.angles(s)
 			var shaft: float = s.shafts[4]
