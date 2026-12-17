@@ -368,6 +368,26 @@ func release(g,p: Vector2):
 	g.play_sound(g.SEAT if k>=10 else g.LATCH,-7.)
 	g.save()
 
+# Reuse the same drivetrain forecasts for the drag path and the six beds.
+# Changes in other districts refresh at 6 Hz even during a stationary hover.
+var readings := {}
+var last_drive := []
+var refresh_at := 0
+
+func refresh(s,n: int,kit: int):
+	var r: Dictionary = s.fleet.rain
+	var now := Time.get_ticks_msec()
+	var key := [n,kit,r.load,r.water[0],r.water[1],s.drive,s.governor,s.couplings[4],
+		s.Honey.gear(s),s.Honey.shifting(s),s.Rime.ratio(s)]
+	if now<refresh_at and key==last_drive: return
+	last_drive = key
+	refresh_at = now+160
+	readings.clear()
+
+func bed_reading(s,id: int) -> Vector3:
+	if not readings.has(id): readings[id] = R.preview(s,id)
+	return readings[id]
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -376,11 +396,14 @@ func overlay(h) -> Array:
 	var title := "Rainworks   •   Terrace %d / 6   •   %d / 30 stations"%[R.bay(s)+1,n]
 	if wide: return [title,"V or tap to return to the pumps"]
 	var forecast_id := -1
+	var path_color: Color = h.MINT
 	var tip := "Drag a gear set onto the gold socket between the pumps"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
-	h.label(812,155,"Rainworks",26,h.WHITE,true)
+	h.label(812,155,"Rainworks   •   Pump gears",26,h.WHITE,true)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var shaft_rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
 	var kit := int(r.kits.back()) if R.fitted(s) else -1
+	refresh(s,n,kit)
 	if n==R.SIZE:
 		h.label(812,191,"All 180 flowers in bloom",18,h.GOLD,true)
 		tip = "Six terraces restored   •   V for the aqueducts"
@@ -403,13 +426,19 @@ func overlay(h) -> Array:
 					if r.beds[n] & (1<<id) or r.pump[j]>=0: continue
 					var dest := target(g,n,id)
 					var ink: Color = DYE[R.kind(n,id)].lightened(.29)
+					var test := bed_reading(s,id)
+					var rate := test.z*R.gain(s,kit)
+					var speed := "%.1f rpm"%rate if rate>0 else "Stall"
+					if rate<=0: ink = h.GOLD
 					var cursor: Vector2 = g.north.pointer if held==j else h.mouse
 					if (held==j or held<0) and dest.distance_to(cursor)<38:
 						forecast_id = id
-						ink = h.MINT
-						h.ring(dest,36,ink)
-					h.panel(dest.x-37,dest.y-16,74,33,h.INK,ink,11)
-					h.label(dest.x-40,dest.y+6,R.FLOWER[R.kind(n,id)],16,ink,true,80)
+						path_color = h.MINT if rate>0 else h.GOLD
+						ink = path_color
+						h.panel(dest.x-43,dest.y-27,86,55,ink,ink,13)
+					h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
+					h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,ink,true,80)
+					h.label(dest.x-40,dest.y+15,speed,14,h.WHITE,false,80)
 				if r.water[j] and not r.reuse[1-j] and r.pump[1-j]>=0:
 					tip = "Drag the pump with blue drops to the opposite pump for 38% less load"
 				for drop in r.water[j]: h.draw_circle(p+Vector2(-54,14*(drop-1)),5,h.MINT)
@@ -420,43 +449,62 @@ func overlay(h) -> Array:
 				var a := port(g,n,held)
 				var dest: Vector2 = g.north.pointer
 				if forecast_id>=0: dest = target(g,n,forecast_id).move_toward(a,44.)
-				g.north.arrow(h,a,dest,h.MINT)
+				g.north.arrow(h,a,dest,path_color)
 		if held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,h.MINT)
 	for k in 3:
 		var y := card(k).position.y
 		var teeth: int = R.TEETH[k]
 		var ink: Color = h.MINT if kit==k or held==10+k else h.WHITE
 		h.panel(812,y,396,63,h.PANEL,ink if kit==k or held==10+k else h.EDGE,10)
-		h.label(828,y+26,"%d → %d   •   %dM brass"%[teeth,64-teeth,R.PRICE[k]/1000000],18,ink,true)
-		if n<R.SIZE:
+		var info := "%d → %d   •   "%[teeth,64-teeth]
+		if n==R.SIZE:
+			var total: int = r.kits.count(k)
+			h.label(828,y+26,info+"%d stations"%total,18,h.WHITE,true)
+			h.label(828,y+49,"%d flowers   •   %.2f× pump speed"%[6*total,float(teeth)/(64-teeth)],16,h.FAINT)
+			continue
+		var cost := R.price(s,k)/1000000
+		if kit==k: info += "Fitted"
+		elif R.active(s): info += "Locked during lift"
+		elif cost<0: info += "Return %dM brass"%(-cost)
+		else: info += "%dM brass"%cost
+		h.label(828,y+26,info,18,ink,true)
+		if not readings.has(6+k):
 			var peak := R.pressure(n,(2-n%3+3)%3)
-			var solo := R.forecast(s,peak*R.gain(s,k)-R.load_at(s))
-			h.label(828,y+49,"%.2f×   •   Lotus alone %.1f / %.1f N·m"%[float(teeth)/(64-teeth),solo.x,solo.y],16,h.FAINT if solo.z>0. else h.GOLD)
+			readings[6+k] = R.forecast(s,peak*R.gain(s,k)-R.load_at(s))
+		var solo: Vector3 = readings[6+k]
+		h.label(828,y+49,"%.2f×   •   Lotus alone %.1f / %.1f N·m"%[float(teeth)/(64-teeth),solo.x,solo.y],16,h.FAINT if solo.z>0. else h.GOLD)
 	for j in 2:
 		var id: int = r.pump[j]
 		var label := "Upper" if j else "Lower"
 		if id>=0:
 			label += "   •   %s %d%%"%[R.FLOWER[R.kind(n,id)],100.*R.fraction(s,j)]
+			if r.park==j: label += "   •   Braked"
+			else: label += "   •   %.1f rpm"%(shaft_rpm*R.gain(s,kit))
 			if r.reuse[j]: label += "   •   Runoff"
 		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
 		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
 	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
 	if forecast_id>=0:
-		var test := R.preview(s,forecast_id)
+		var test := bed_reading(s,forecast_id)
 		var color: Color = h.MINT if test.z>0 else h.GOLD
 		h.label(812,517,"After opening   %.1f / %.1f N·m"%[test.x,test.y],17,color)
 		footer = "%s   •   %.2f pump rpm"%[R.FLOWER[R.kind(n,forecast_id)],test.z*R.gain(s,kit)]
 		if test.z<=0.:
 			footer = "Would stall   •   Let the other pump finish" if R.active(s) else "Would stall   •   Fit a slower set"
 	else:
-		h.label(812,517,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
-	h.label(812,553,footer,16,h.FAINT)
+		h.label(812,517,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,shaft_rpm],17,h.MINT)
+	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
+	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
 	if held<0 and notice and Time.get_ticks_msec()<until: tip = notice
-	if R.active(s) and v.z<=0.: tip = "Stalled   •   Brake one pump or shift to 24 → 40 and press 1"
+	if R.active(s) and v.z<=0.:
+		tip = "Stalled   •   Select Torque and press 1 for reduction"
+		if R.running(s,0) and R.running(s,1): tip = "Stalled   •   Tap a pump to brake it and free torque"
+		elif s.Honey.gear(s)==0: tip = "Stalled   •   Press 1 for reduction"
 	for k in 4:
 		var box: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
-		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+		h.label(box.position.x,box.position.y+19,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+		h.label(box.position.x,box.position.y+37,["Torque","Direct","Speed","Shift"][k],14,ink,false,box.size.x)
 	return [title,tip]

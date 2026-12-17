@@ -108,12 +108,14 @@ func play(t):
 		if n==0:
 			t.pull(b.card((kit+1)%3).get_center(),center)
 			assert(R.fitted(s))
+		assert(R.price(s,kit)==R.PRICE[kit]-roundi(before-s.brass))
 		t.pull(b.card(kit).get_center(),center)
+		assert(R.price(s,kit)==0)
 		assert(r.kits.back()==kit and absf(s.brass-before+R.PRICE[kit])<.01)
 		t.wait_for_drive(t.decision)
 		check(t)
 		if n==0: await t.capture("fitted")
-		if n==2 and fast: test_stall(s)
+		if n==2 and fast: await test_stall(t,s)
 		for tick in 800:
 			if r.done!=n: break
 			var did := false
@@ -127,7 +129,9 @@ func play(t):
 					if next<0 or (fast and priority(n,id)<priority(n,next)): next = id
 				if next<0: continue
 				var funds: float = s.brass
-				var predicted := R.preview(s,next)
+				b.refresh(s,n,kit)
+				var predicted: Vector3 = b.bed_reading(s,next)
+				assert(predicted.is_equal_approx(R.preview(s,next)))
 				if n==2 and j==1 and r.beds[n]==0:
 					t.click(b.port(g,n,j),true,false)
 					t.move_to(b.target(g,n,next))
@@ -209,12 +213,30 @@ func priority(n: int,id: int) -> int:
 	return k
 
 
-func test_stall(s):
+func test_stall(t,s):
+	var b = t.map.rain
 	var copy = s.simulation_copy()
 	assert(R.fit(copy,2))
 	for j in 2:
 		for id in range(3*j,3*j+3):
-			if R.kind(2,id)==2: assert(R.feed(copy,id))
+			if R.kind(2,id)!=2: continue
+			b.refresh(copy,2,2)
+			var predicted: Vector3 = b.bed_reading(copy,id)
+			assert((predicted.z==0.)==(j==1))
+			if j==1 and t.output:
+				t.game.state = copy
+				t.wait_for_drive(0.)
+				# Don't count this inspection as a campaign gesture.
+				var pointer: Vector2 = t.map.pointer
+				assert(b.press(t.game,b.port(t.game,2,j)))
+				t.map.pointer = b.target(t.game,2,id)
+				await t.capture("stall-warning")
+				b.held = -1
+				t.map.pointer = pointer
+				t.game.state = s
+				t.wait_for_drive(0.)
+			assert(R.feed(copy,id))
+			assert(copy.Honey.forecast(copy,copy.Honey.gear(copy)).is_equal_approx(predicted))
 	assert(copy.Honey.forecast(copy,copy.Honey.gear(copy)).z==0.)
 	copy.advance_offline(10.)
 	assert(R.active(copy))

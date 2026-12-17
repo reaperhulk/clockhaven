@@ -45,16 +45,16 @@ static func pressure(n: int,id: int) -> float:
 static func gain(s,k: int) -> float:
 	return s.Rime.ratio(s)*float(TEETH[k])/(64-TEETH[k])
 
+static func price(s,k: int) -> int:
+	return PRICE[k] - (PRICE[s.fleet.rain.kits.back()] if fitted(s) else 0)
+
 static func fit(s,k: int) -> bool:
 	if not open(s) or k not in range(3) or count(s)>=SIZE: return false
 	init(s)
 	var r: Dictionary = s.fleet.rain
 	if r.pump!=[-1,-1]: return false
-	var cost: int = PRICE[k]
-	if fitted(s):
-		if k==r.kits.back(): return false
-		cost -= PRICE[r.kits.back()]
-	if s.brass<cost: return false
+	var cost := price(s,k)
+	if cost==0 or s.brass<cost: return false
 	if fitted(s): r.kits.pop_back()
 	r.kits.append(k)
 	s.brass -= cost
