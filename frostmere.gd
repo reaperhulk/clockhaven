@@ -199,7 +199,12 @@ func hit(game,p: Vector2) -> int:
 
 func fracture(game,i: int) -> Vector2:
 	var angle := (i*3+F.thickness(i))%4*PI*.5
-	return point(game,i)+Vector2.RIGHT.rotated(angle)*64.
+	var p := point(game,i)
+	var offset := Vector2(47,47).rotated(angle)
+	# Keep the entire drop radius clear of HUD panels and neighboring hubs.
+	if p.x+offset.x<34 or p.x+offset.x>747: offset.x *= -1
+	if p.y+offset.y<124 or p.y+offset.y>663: offset.y *= -1
+	return p+offset
 
 func button(k: int) -> Rect2:
 	if k>=4: return Rect2(804+(k-4)*105,587,96,46)
@@ -300,8 +305,8 @@ func overlay(h) -> Array:
 		h.label(795+146*j,248,"%s ×%d"%[F.NAMES[j],f.built[j]],17,ink,true,144)
 	h.label(804,298,"Atlas keys",20,h.WHITE,true)
 	h.label(965,298,"%d spare   •   −%d%% load"%[F.spare(s),18*F.spare(s)] if F.spare(s) else "All three keys in use",16,h.MINT,false,259)
-	h.label(805,348,"Route   •   %d works"%(1+f.links),17,h.WHITE)
-	h.label(805,411,"Lining   •   −%d%% turns"%(14*f.lining),17,h.WHITE)
+	h.label(805,348,"Route   •   %d sites"%(1+f.links) if f.links else "Route   •   1 site",17,h.WHITE)
+	h.label(805,411,"Lining   •   −%d%% turns"%(14*f.lining) if f.lining else "No lining",17,h.WHITE)
 	var tip := "Reassign keys between routes" if n<F.SIZE else "Choose a ratio to tune trade income"
 	if busy: tip = "Trace the next route while heating"
 	if f.queue: tip = "Tap Q1 to cancel the queued route"
@@ -313,7 +318,7 @@ func overlay(h) -> Array:
 	for k in 8:
 		var r := button(k)
 		var on: bool = s.Honey.shifting(s) if k==7 else k==s.Honey.gear(s)+4
-		var enabled: bool = k>=4 or (not busy and (F.spare(s)>0 if k%2 else [f.links,f.lining][k/2]>0))
+		var enabled: bool = k>=4 or (n<F.SIZE and not busy and (F.spare(s)>0 if k%2 else [f.links,f.lining][k/2]>0))
 		var text := "+" if k%2 else "−"
 		if k>=4: text = "Auto" if k==7 else "%d → %d"%[s.Honey.TEETH[k-4],64-s.Honey.TEETH[k-4]]
 		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)

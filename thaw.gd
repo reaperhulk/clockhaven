@@ -46,7 +46,7 @@ static func spare(s) -> int:
 	return s.Stars.keys(s)-s.fleet.ice.lining-s.fleet.ice.links
 
 static func key(s,slot: int,delta: int) -> bool:
-	if not open(s) or active(s) or slot not in [0,1] or delta not in [-1,1]: return false
+	if not open(s) or active(s) or count(s)==SIZE or slot not in [0,1] or delta not in [-1,1]: return false
 	init(s)
 	var f: Dictionary = s.fleet.ice
 	var name := "links" if not slot else "lining"

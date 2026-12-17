@@ -98,6 +98,11 @@ func play(t):
 		t.visit(b.LINK.get_center())
 	assert(b.inside and F.open(s))
 	assert(not F.launch(s,[]) and not F.launch(s,[2]) and not F.launch(s,[1,1]) and not F.launch(s,[1,5]))
+	for i in F.SIZE:
+		var target: Vector2 = b.fracture(game,i)
+		assert(Rect2(34,124,714,540).has_point(target),str([i,target]))
+		for j in F.SIZE:
+			if i!=j: assert(target.distance_to(b.point(game,j))>52,str([i,j,target]))
 	await t.capture("frost")
 	t.key(KEY_F1)
 	await t.capture("frost-help")
@@ -183,7 +188,7 @@ func play(t):
 			await t.capture("thaw")
 			t.key(KEY_V)
 			t.settle()
-	assert(F.count(s)==F.SIZE and not F.launch(s,[1]))
+	assert(F.count(s)==F.SIZE and not F.launch(s,[1]) and not F.key(s,1,-1))
 	if fast: assert(staged and checked and f.cuts==30)
 	var finish: float = t.elapsed
 	assert(absf(finish-start-(694.8 if fast else 1219.3))<15.)
