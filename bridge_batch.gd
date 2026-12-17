@@ -59,7 +59,7 @@ static func prepare(map) -> Array[Draw]:
 		for assembly in [line,line.base,map.pinions[i],map.hinges[2*i-2],map.hinges[2*i-1]]:
 			for part: MeshInstance3D in assembly.find_children("*","MeshInstance3D",true,false):
 				# The enamel pins change visibility independently of the bridge.
-				if part in line.positioners: continue
+				if part in line.positioners or part==line.punch: continue
 				collect(groups,part)
 	return assemble(map,groups)
 

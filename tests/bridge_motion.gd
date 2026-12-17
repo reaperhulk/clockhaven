@@ -71,6 +71,7 @@ func run():
 			assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),0.984)==OK)
 	assert(peak<0.00003)
 	check_outer(game)
+	check_punches(game.island.districts)
 	print("PASS: 240 frames, peak phase step error ",peak)
 	quit()
 
@@ -110,3 +111,45 @@ func check_outer(game):
 			if not slot: assert(rod==0 and pin==0 and rim==0)
 	print("Outer bridge | 360 joint samples | peak step error ",peak)
 	assert(peak<0.000002)
+
+# Drive the 24:16 pair through one output revolution. Motor and hand
+# share the same keyed punch, including both sides of the angle wrap.
+func check_punches(map):
+	var peak := 0.
+	var samples := 0
+	for site in [1,4,5]:
+		var line = map.lines[site]
+		var punch: MeshInstance3D = line.punch
+		var pin: MeshInstance3D = line.positioners[1]
+		var low := INF
+		var high := -INF
+		for step in 361:
+			var angle := deg_to_rad(step)
+			var input := angle*16/24
+			var expected := .114+.024*(1.-cos(line.wheels[1][2]-angle))
+			for motor in [2,0]:
+				line.tick(0.,[0.,input],motor,2,angle,true,0.)
+				assert(punch.visible and pin.visible)
+				assert(punch.mesh==line.stamp_castings[int(motor==2)])
+				assert(punch.global_basis.is_equal_approx(line.wheels[1][1].global_basis))
+				peak = maxf(peak,absf(punch.position.y-expected))
+				low = minf(low,punch.position.y)
+				high = maxf(high,punch.position.y)
+				samples += 1
+		assert(high-low>.04799)
+		# The stem stays captured inside the bore. The wider head
+		# clears the tallest graduation, even at the bottom of travel.
+		var bore := INF
+		for v in pin.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if v.y>.113: bore = minf(bore,Vector2(v.x,v.z).length())
+		var shoulder := INF
+		for v in punch.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if Vector2(v.x,v.z).length()>.05: shoulder = minf(shoulder,v.y)
+			else: assert(Vector2(v.x,v.z).length()<bore*cos(PI/24))
+		assert(low>.112 and high<line.GUIDE_TOP and low+shoulder>pin.get_aabb().end.y)
+		line.tick(1.,[0.,0.],1,1,0.,true,0.)
+		assert(not punch.visible)
+		line.tick(2.,[0.,0.],2,2,0.,false,0.)
+		assert(not punch.visible)
+	assert(peak<.000001)
+	print("Three punches | ",samples," poses | peak travel error ",peak)

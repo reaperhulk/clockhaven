@@ -267,6 +267,10 @@ func check_shift_cue(scheduled := false, late := false):
 		game.pitch = 1.06
 		game.zoom = 3.2
 		game.update_camera()
+		if OS.get_environment("ROLLER_FILM"):
+			await record_roller(fork)
+			game.free()
+			return
 		for j in 300:
 			if s.sail_remaining()>0: break
 			game._process(1.0/30)
@@ -324,6 +328,45 @@ func check_shift_cue(scheduled := false, late := false):
 	game._process(0.04)
 	assert(s.complete(1))
 	game.free()
+
+# Record only the live joint. Leave the motor on during the hand
+# stroke to catch any animation driven from the wrong side of the clutch.
+func record_roller(fork):
+	var s = game.state
+	var output := OS.get_environment("ROLLER_FILM")
+	DirAccess.make_dir_recursive_absolute(output)
+	game.hud.hide()
+	game.pitch = .69
+	game.zoom = 1.68
+	game.update_camera()
+	var trace := FileAccess.open(output.path_join("roller.csv"),FileAccess.WRITE)
+	var hub: Vector3 = fork.wheels[1][1].global_position
+	var start: float = fork.wheels[1][2]
+	var scale: float = 800/game.zoom
+	var held := -1
+	for i in 240:
+		if held<0 and i>=116 and s.sail_remaining()>0:
+			held = i
+			s.grip_rim(1)
+		if held>=0:
+			var tick := i-held
+			if tick==50: s.release_rim(1)
+			elif tick>=12 and tick<44: assert(s.turn_sail(.08)>0)
+			if tick==85: break
+		game._process(1./30)
+		assert(fork.punch.is_visible_in_tree())
+		# Project the design position from input travel, independently
+		# of the rendered punch and the mesh's actual rotation.
+		var phase: float = start-1.5*s.turns[0][1]
+		var face := hub+Vector3.UP*(.212+.024*(1.-cos(phase)))
+		var mark := face+Vector3.BACK.rotated(Vector3.UP,phase)*.014
+		var center: Vector2 = game.screen_point(face)
+		var tip: Vector2 = game.screen_point(mark)
+		trace.store_csv_line([i,s.couplings[0],phase,center.x,center.y,tip.x,tip.y,scale,game.view_sine])
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(output.path_join("%03d.jpg"%i),.92)==OK)
+	assert(held>=0)
+	print("Roller film | held at ",held," | released at ",held+50)
 
 # Time both gear choices until the following purchase is possible.
 # The quicker lift can leave the next project waiting longer for brass.

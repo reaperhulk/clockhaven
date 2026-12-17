@@ -37,6 +37,14 @@ var drums := []
 var bearings := []
 var positioners: Array[MeshInstance3D] = []
 var selector_castings: Array
+var punch: MeshInstance3D
+var stamp_castings: Array
+const PUNCH_TRAVEL := .048
+const PUNCH_SEAT := .114
+const GUIDE_TOP := .170
+const GUIDE_BORE := .051
+const STEM := .045
+const STEM_LENGTH := .066
 var axis: Vector3
 var base: Node3D
 var housing: Node3D
@@ -183,6 +191,15 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 		pad.add_child(pin)
 		pin.set_meta("joint",true)
 		positioners.append(pin)
+		if slot==2 and region in [1,4,5]:
+			if not c.wheel_meshes.has("punch"):
+				c.wheel_meshes["punch"] = [stamp(c,Color("ffab29")),stamp(c,Color("54ebed"))]
+			punch = MeshInstance3D.new()
+			stamp_castings = c.wheel_meshes["punch"]
+			punch.mesh = stamp_castings[0]
+			punch.material_override = c.metal
+			punch.visible = false
+			pin.add_child(punch)
 		var teeth: Vector2i = State.LOCAL[slot-1]
 		var pair := []
 		for j in 2:
@@ -208,10 +225,16 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 func selector(c, powered: bool, rolling := false) -> ArrayMesh:
 	var cap := Metal.new(true)
 	cap.ring(0,0.108,(HUB_TOP+0.112)/2,0.112-HUB_TOP,c.BRASS,16,Metal.SEATED)
-	if powered:
-		# A marked die turns with the driven hub. The gold collar
-		# identifies the roller when the light cam engages its feed.
-		var enamel := Color("ffe27c") if rolling else Color("54ebed")
+	if rolling:
+		# The keyed die stays in its guide when the input clutch opens.
+		var band := Color("54ebed") if powered else Color("ffab29")
+		cap.ring(GUIDE_BORE,.102,.123,.022,c.BRONZE,24,Metal.SEATED)
+		cap.ring(GUIDE_BORE,.099,.143,.018,band,24,Metal.SEATED)
+		cap.ring(GUIDE_BORE,.108,.161,.018,Color("ffe27c"),24,Metal.SEATED)
+		for j in 12:
+			cap.bar(j*TAU/12,.073 if j==0 else .088,.103,.024 if j==0 else .009,GUIDE_TOP+.003,.006,c.INK,0,false,false,true)
+	elif powered:
+		var enamel := Color("54ebed")
 		cap.ring(0,0.097,0.152,0.08,enamel,16,Metal.SEATED)
 		cap.ring(0,0.076,0.1965,0.009,c.INK,16,Metal.SEATED)
 		cap.ring(0,0.028,0.2055,0.009,enamel,12,Metal.SEATED)
@@ -220,10 +243,17 @@ func selector(c, powered: bool, rolling := false) -> ArrayMesh:
 	else:
 		cap.ring(0,0.097,0.118,0.012,c.INK,16,Metal.SEATED)
 		cap.ring(0,0.073,0.132,0.016,Color("ffab29"),16,Metal.SEATED)
-		if rolling:
-			cap.ring(0.038,0.07,0.144,0.008,Color("ffe27c"),16,Metal.SEATED)
-			cap.bar(0,0,0.032,0.022,0.144,0.008,c.INK,0,false,false,true)
 	return cap.bake()
+
+# The punch's shoulder clears the index marks even at bottom dead
+# centre. At full lift the shank still overlaps the guide by 8 mm.
+func stamp(c, enamel: Color) -> ArrayMesh:
+	var die := Metal.new(true)
+	die.ring(0,STEM,STEM_LENGTH/2,STEM_LENGTH,c.INK,16)
+	die.ring(0,.069,STEM_LENGTH+.009,.018,c.GOLD,20)
+	die.ring(0,.056,STEM_LENGTH+.021,.006,c.INK,20,Metal.SEATED)
+	die.bar(0,-.019,.047,.04,STEM_LENGTH+.028,.008,enamel,0,false,false,true)
+	return die.bake()
 
 # Each input pair has its own friction plate. The opposite plates
 # are keyed to the common drum. Separate journals let one pair stand
@@ -397,10 +427,18 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float, roll
 		plates[j].position.z = RETURN_FACE-RETURN_START-(0.0 if output==j+1 else lerpf(RETURN_GAP,0.018,preview[j]))
 		var pin := positioners[j]
 		pin.visible = output==j+1
+		if j==1 and punch:
+			punch.visible = rolling and pin.visible
+			if punch.visible:
+				# One eccentric stroke per actual output turn. Pauses,
+				# hand travel and re-engagement all share this phase.
+				punch.position.y = PUNCH_SEAT+PUNCH_TRAVEL*.5*(1.-cos(wheels[j][1].rotation.y))
 		if pin.visible:
 			pin.rotation.y = wheels[j][1].rotation.y
 			var index := int(input==output)
-			if rolling and j==1: index = 3-index
+			if rolling and j==1:
+				if punch and punch.mesh!=stamp_castings[index]: punch.mesh = stamp_castings[index]
+				index = 3-index
 			var casting: ArrayMesh = selector_castings[index]
 			if pin.mesh!=casting: pin.mesh = casting
 		sleeves[j].rotation.z = wheels[j][0].rotation.y

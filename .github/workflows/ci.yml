@@ -210,6 +210,13 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: Tidal rim' godot --resolution 960x600 --audio-driver Dummy --script tests/tidal.gd -- --running-only --engagement
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_tidal.py "$TIDAL_FILM" --engagement
 
+      - name: Track the punch through motor and hand travel
+        if: matrix.suite == 'mechanics'
+        run: |
+          export ROLLER_FILM="$RUNNER_TEMP/roller"
+          xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect 'PASS: cam' godot --resolution 1280x800 --audio-driver Dummy --script tests/choices.gd -- --cam
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_roller.py "$ROLLER_FILM"
+
       - name: Check the lift soundtrack
         if: matrix.suite == 'mechanics'
         run: |
