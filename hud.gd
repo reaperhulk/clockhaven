@@ -3821,7 +3821,7 @@ func controls_menu():
 				["Gold → teal","Drag a press to a table"],
 				["Hold over table","Compare cost and premium"],
 				["Release","Start or queue one cam"],
-				["Matching numbers","One production order"],
+				["Teal → matching gold","Return pressure when full"],
 				["Queued → Crown","Cancel for a full refund"],
 				["Visit active press","Adjust bypass valves"]])
 		elif game.north.chart.visible(game.north,game.state):

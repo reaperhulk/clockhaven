@@ -9,7 +9,9 @@ static func route(game, source: int, pointer: Vector2) -> bool:
 		var town := dock_at(game,pointer)
 		return town>=0 and Relay.begin(game.state,map.sites[town].tram,source)
 	if map.crown_drop(game): return N.cancel_cam(game.state,source)
-	return N.program_cam(game.state,source,map.die_at(game,pointer))
+	var target: int = map.die_at(game,pointer)
+	if source in [2,4,6,8]: return N.return_pressure(game.state,source,target)
+	return N.program_cam(game.state,source,target)
 
 static func status(s, job: Dictionary) -> Array:
 	var title := "%s → %s"%[N.NAMES[job.press],N.NAMES[job.table]]
@@ -26,8 +28,10 @@ static func status(s, job: Dictionary) -> Array:
 		return [title,"%.1f N·m needed   •   %.1f available   •   %s or A for auto"%[load,N.forecast(s,s.couplings[4]).x,N.ACTIONS[shift]]]
 	var next := "Drag another gold gear to a teal gear to queue" if N.pending_cams(s)<2 and s.cam_orders.size()<4 else "Governor shifts at handoff" if s.governor else "A for automatic shifts"
 	if cutting and job.balanced.size()<N.valves(job.press):
-		next = "Visit "+N.NAMES[job.press]+" to balance valves"
-		if N.pending_cams(s)<2 and s.cam_orders.size()<4: next += "   •   Or queue another pair"
+		if N.return_charge(s,job)>=1.:
+			next = "Drag %s → %s to ease load"%[N.NAMES[job.table],N.NAMES[job.press]]
+		else:
+			next = "Charging return   •   Visit %s to balance valves"%N.NAMES[job.press]
 	return [title,"%.1f N·m load   •   "%load+next]
 
 static func tip(h, source: int) -> Array:
@@ -69,6 +73,9 @@ static func draw(h, source: int):
 		var p: Vector2 = map.tool_point(game,source)
 		if p.distance_to(map.pointer)>48:
 			map.arrow(h,p.move_toward(map.pointer,25),map.pointer,h.GOLD,false)
+	var current := N.active_cam(s)
+	if current and N.cam_head(s,current)==current.press and current.balanced.size()<N.valves(current.press):
+		draw_return(h,current)
 	var center: Vector2 = map.tool_point(game,9)
 	for k in 4:
 		var angle := PI*.5*k-PI*.5+.05
@@ -96,6 +103,35 @@ static func draw(h, source: int):
 			h.label(p.x-17,p.y+6,str(s.cam_orders.find(job)+1),18,color,false,34)
 		if active: h.draw_arc(p,21,-PI/2,TAU*N.cam_fraction(s,job)-PI/2,48,h.WHITE,4,true)
 		if queued and map.die_source==i: map.arrow(h,p.move_toward(center,22),center.move_toward(p,30),h.MINT,false)
+
+static func draw_return(h,job: Dictionary):
+	var game = h.game
+	var map = game.north
+	var p: Vector2 = map.tool_point(game,job.table)
+	var dest: Vector2 = map.tool_point(game,job.press)
+	var charge := N.return_charge(game.state,job)
+	h.draw_arc(p,26,0,TAU,40,h.INK,7,true)
+	if charge>0.: h.draw_arc(p,26,-PI/2,TAU*charge-PI/2,40,h.MINT,4,true)
+	if charge<1.: return
+	if map.die_source>=0 and map.die_source!=job.table: return
+	var avoid := PackedVector2Array()
+	for i in range(1,10):
+		if i!=job.table and i!=job.press: avoid.append(map.tool_point(game,i))
+	for town in Tram.ROUTES: avoid.append(map.freight_point(game,town,true))
+	var curve := bend(p,dest,avoid,false)
+	trace(h,curve,false)
+	# The press drives a pair of travelling markers. The route pauses
+	# exactly where the shaft does, including during a stall.
+	var travel: float = (game.state.shafts[4]-job.start)*N.tool_ratio(job.press)
+	for k in 2:
+		var u := fposmod(travel/PI+.5*k,1.)*(curve.size()-1)
+		var j := mini(floori(u),curve.size()-2)
+		var at := curve[j].lerp(curve[j+1],u-j)
+		h.draw_circle(at,6,h.INK)
+		h.draw_circle(at,4,h.WHITE)
+	h.ring(dest,28,h.MINT)
+	if map.die_source==job.table and p.distance_to(map.pointer)>30:
+		map.arrow(h,p.move_toward(map.pointer,26),map.pointer,h.MINT,false)
 
 const Relay = preload("res://relay.gd")
 const Tram = preload("res://tram.gd")
@@ -224,6 +260,9 @@ static func path(game, table: int, town: int, queued: bool) -> PackedVector2Arra
 		if other!=town: avoid.append(map.freight_point(game,other,true))
 	for other in [2,4,6,8,9]:
 		if other!=table: avoid.append(map.tool_point(game,other))
+	return bend(a,b,avoid,queued)
+
+static func bend(a: Vector2,b: Vector2,avoid: PackedVector2Array,queued: bool) -> PackedVector2Array:
 	var normal := a.direction_to(b).orthogonal()*(-1 if queued else 1)
 	var result := PackedVector2Array()
 	var best := -INF
@@ -245,6 +284,9 @@ static func path(game, table: int, town: int, queued: bool) -> PackedVector2Arra
 
 static func draw_path(h, table: int, town: int, queued: bool):
 	var points := path(h.game,table,town,queued)
+	trace(h,points,queued)
+
+static func trace(h,points: PackedVector2Array,queued: bool):
 	var a := points[0]
 	var b := points[-1]
 	while points.size()>2 and a.distance_to(points[1])<24: points.remove_at(0)

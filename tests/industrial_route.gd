@@ -4,6 +4,7 @@ const Campaign = preload("res://tests/campaign.gd")
 var industry_time := 0.
 var crown := 0.
 var index_time := 0.
+var unattended := "--unattended-cams" in OS.get_cmdline_user_args()
 
 # Measure gaps between pointer gestures on the campaign clock. A held
 # drag is activity. Instant test probes contribute no extra elapsed time.
@@ -243,6 +244,23 @@ func check_matches(s):
 			assert(job.batch>=24 and job.batch%N.valves(press)==0 and job.batch%N.PLAN[table][3]==0)
 			assert(is_equal_approx((job.transfer-job.start)*N.tool_ratio(press)/TAU,job.batch/float(N.valves(press))))
 			assert(is_equal_approx((job.finish-job.transfer)*N.tool_ratio(table)/TAU,job.batch/float(N.PLAN[table][3])))
+			assert(not N.return_pressure(trial,table,press))
+			var pump = trial.simulation_copy()
+			var order := N.active_cam(pump)
+			var step := PI/N.tool_ratio(press)
+			pump.shafts[4] = job.start+.5*step
+			assert(is_equal_approx(N.return_charge(pump,order),.5))
+			pump.couplings[4] = 0
+			pump.advance_offline(300.)
+			assert(is_equal_approx(N.return_charge(pump,order),.5))
+			pump.couplings[4] = 1
+			pump.shafts[4] += step
+			assert(not N.return_pressure(pump,table,(press+2)%8))
+			order.balanced.append(0)
+			assert(N.return_pressure(pump,table,press))
+			assert(order.balanced==range(mini(3,N.valves(press))) and not N.return_pressure(pump,table,press))
+			pump.shafts[4] = order.transfer
+			assert(not N.return_pressure(pump,table,press))
 			var halted = trial.simulation_copy()
 			halted.couplings[4] = 0
 			halted.advance_offline(900)
@@ -313,6 +331,27 @@ func run_cams():
 					spent += elapsed-start
 				steps += 1
 				last = head
+			var job := N.active_cam(s)
+			if decision>1. and not unattended and N.return_charge(s,job)>=1.:
+				wait_for_drive(decision)
+				spent += decision
+				if N.return_charge(s,job)<1.: continue
+				var load := N.cam_load(s)
+				if not job.balanced: await capture("return%d"%head)
+				pull(map.tool_point(game,job.table),map.tool_point(game,head))
+				assert(N.cam_load(s)<load and N.return_charge(s,job)==0.)
+				assert(not N.return_pressure(s,job.table,head))
+				if head==5 and job.balanced.size()==2 and OS.get_environment("NORTH_SAVE_TEST")=="1":
+					assert(s.save_game()==OK)
+					var resumed = s.get_script().new()
+					resumed.restore(0.)
+					assert(N.active_cam(resumed).balanced==job.balanced)
+					assert(N.return_charge(resumed,N.active_cam(resumed))<.000001)
+					var stepped = s.simulation_copy()
+					for i in 600: stepped.advance(.25)
+					resumed.advance_offline(150.)
+					assert(is_equal_approx(stepped.brass,resumed.brass))
+					assert(absf(stepped.shafts[4]-resumed.shafts[4])<.0001)
 			var work = map.sites[head].works
 			var before: float = work.rotor_angle
 			var shaft: float = s.shafts[4]
@@ -321,7 +360,7 @@ func run_cams():
 			assert(absf(absf(work.rotor_angle-before)-(s.shafts[4]-shaft)*N.tool_ratio(head))<.00001)
 		assert(steps==4 and N.pending_cams(s)==0)
 		offline.advance_offline(spent)
-		if decision==1.:
+		if decision==1. or not unattended:
 			assert(offline.shafts[4]<s.shafts[4])
 		else:
 			assert(is_equal_approx(offline.brass,s.brass))
@@ -342,7 +381,9 @@ func run_cams():
 	var fresh = s.simulation_copy()
 	fresh.rewind()
 	assert(fresh.cam_orders.is_empty() and N.cam_load(fresh)==0)
-	assert(absf(crown+elapsed-index_time-(2075. if decision==1. else 2804.))<35)
+	var target := 2075. if decision==1. else (2804. if unattended else 2610.)
+	assert(absf(crown+elapsed-index_time-target)<35)
+	if decision>1. and not unattended: assert(gaps.all(func(gap):return gap[0]<=60.))
 	await capture("drive")
 	print("PASS: automatic cams | %.2f seconds"%[crown+elapsed])
 
@@ -551,6 +592,7 @@ func run_relays():
 		else:
 			assert(hand_fits>=(30 if decision==1. else 12))
 			assert(gaps.all(func(gap):return gap[0]<50.))
+		if decision>1. and not unattended: target -= 193.5
 		assert(absf(crown+elapsed-index_time-target)<15.)
 	await capture("network")
 	visit(map.freight_point(game,3,true))

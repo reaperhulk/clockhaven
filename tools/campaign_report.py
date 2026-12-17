@@ -67,7 +67,7 @@ def report(folder):
             checkpoints.append(("Current", last))
         print("### Campaign milestones\n")
         if "crossdrive" in routes[0]:
-            print("The active route finishes freight before fitting transmissions. The exploratory route works on both at once.\n")
+            print("The active route balances valves at each press and finishes freight before fitting transmissions. The exploratory route returns pressure on the map and fits transmissions during freight.\n")
         print("| Target (h:mm) | Checkpoint | Active | Exploratory |")
         print("| ---: | --- | ---: | ---: |")
         for target, key in checkpoints:

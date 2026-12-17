@@ -571,6 +571,26 @@ static func cam_head(s, job: Dictionary) -> int:
 	if job.is_empty() or job.start-s.shafts[4]>1e-8 or job.finish-s.shafts[4]<=1e-8: return -1
 	return job.press if job.transfer-s.shafts[4]>1e-8 else job.table
 
+# The press charges a single return stroke over half a revolution.
+# Store the unwrapped angle when spent so idle time cannot refill it.
+static func return_charge(s,job: Dictionary) -> float:
+	if job.is_empty() or cam_head(s,job)!=job.press or job.balanced.size()>=valves(job.press): return 0.
+	var start: float = job.get("returned_at",job.start)
+	return clampf((s.shafts[4]-start)*tool_ratio(job.press)/PI,0.,1.)
+
+static func return_pressure(s,table: int,press: int) -> bool:
+	var job := active_cam(s)
+	if job.is_empty() or job.table!=table or job.press!=press or return_charge(s,job)<1.: return false
+	var remaining := 2
+	for j in valves(press):
+		if j in job.balanced: continue
+		job.balanced.append(j)
+		remaining -= 1
+		if not remaining: break
+	job.returned_at = s.shafts[4]
+	govern(s)
+	return true
+
 static func cam_limit(s) -> float:
 	var cut := Index.active(s)
 	if cut: return cut.finish

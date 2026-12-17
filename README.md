@@ -66,7 +66,9 @@ On plates three and four, an oiled cutter can switch to coarse feed once it reac
 
 **Program a cam.** Once all four plates are cut, drag a gold press to any teal table on the map. Hover before releasing to compare brass cost, batch size and premium. Every press and table can serve one cam per era. Match the numbers on the gears to follow an order. Queue another pair while the first runs. Drag either queued gear back to the Crown for a refund before cutting starts.
 
-Use **A** for automatic shifts or **1** for a heavy cut and **2** for a light finish. Visit the working press and drag the crank pin to a bypass valve. Release during compression when the ring turns teal. Balancing every valve reduces the cutting load by 65%. Both stages advance with their machines and continue offline. Each finished cam adds one percentage point of base blank value per piece in its batch at the selected table.
+Use **A** for automatic shifts or **1** for a heavy cut and **2** for a light finish. While a press cuts, its matching table fills a teal ring every half turn of the press. Drag the numbered teal gear back along the arrow to the matching gold gear. Each return balances up to two open valves, reducing the torque needed for the remaining cut.
+
+For individual control, visit the working press and drag the crank pin to a bypass valve. Release during compression when the ring turns teal. Balancing every valve reduces the cutting load by 65%. Both stages advance with their machines and continue offline. Each finished cam adds one percentage point of base blank value per piece in its batch at the selected table.
 
 **Automate the freight cables.** Fit all four cams and bring home the empty carrier on each cable you want to use. Drag a numbered table gear to a terminal on the kingdom map. The number tells you how many pieces the table makes per turn. A terminal needs three tiers, each using a different cam from the previous tier. Every tier reduces northern bearing drag by 3% of its original value.
 

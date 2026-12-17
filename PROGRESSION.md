@@ -33,38 +33,38 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Four charts and four returns | 27:18 | 32:41 |
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
 | Four cam plates | 41:43 | 58:07 |
-| Four production cams | 45:38 | 65:43 |
-| Four relay bearings | 46:34 | 66:56 |
-| Four cages | 48:01 | 68:53 |
-| Four relay beacons | 50:07 | 71:54 |
-| Eight musical movements | 53:00 | 77:20 |
-| Four glassworks windows | 56:32 | 82:58 |
-| Twelve silks | 61:57 | 98:02 |
-| Three fully rigged airships | 64:03 | 103:59 |
-| Twelve Skyway spans | 68:58 | 117:54 |
-| Six dials | 74:33 | 129:03 |
-| Three flowering beds | 78:53 | 134:26 |
-| Eighteen honeycomb cells | 84:25 | 149:08 |
-| Twelve lanterns | 89:55 | 162:54 |
-| Twenty-four star charts | 107:14 | 190:51 |
-| Frostmere’s thirty works | 118:51 | 211:10 |
-| All three North Locks | 128:55 | 239:15 |
-| Eighteen Gale Reach towers | 136:42 | 256:58 |
-| Windglass Hall | 149:37 | 278:49 |
-| Saltglass Delta | 176:21 | 316:10 |
-| Prism Fjord | 202:00 | 357:37 |
-| Heliograph | 211:02 | 369:29 |
-| Rimeworks | 222:39 | 389:51 |
-| Emberfall | 248:34 | 427:06 |
-| Opal Orchard | 286:34 | 480:00 |
-| Starloom | 348:25 | 556:51 |
-| Astrolabes | 370:22 | 586:02 |
-| Rainworks | 414:24 | 658:05 |
-| Highlift | 476:53 | 727:01 |
-| Crossdrive | 492:34 | 727:01 |
-| Luminarium | 514:26 | 751:38 |
+| Four production cams | 45:38 | 62:29 |
+| Four relay bearings | 46:34 | 63:42 |
+| Four cages | 48:01 | 65:39 |
+| Four relay beacons | 50:07 | 68:40 |
+| Eight musical movements | 53:00 | 74:06 |
+| Four glassworks windows | 56:32 | 79:43 |
+| Twelve silks | 61:57 | 94:47 |
+| Three fully rigged airships | 64:03 | 100:45 |
+| Twelve Skyway spans | 68:58 | 114:40 |
+| Six dials | 74:33 | 125:48 |
+| Three flowering beds | 78:53 | 131:12 |
+| Eighteen honeycomb cells | 84:25 | 146:54 |
+| Twelve lanterns | 89:55 | 159:40 |
+| Twenty-four star charts | 107:14 | 187:37 |
+| Frostmere’s thirty works | 118:51 | 208:05 |
+| All three North Locks | 128:55 | 236:01 |
+| Eighteen Gale Reach towers | 136:42 | 253:44 |
+| Windglass Hall | 149:37 | 275:35 |
+| Saltglass Delta | 176:21 | 312:56 |
+| Prism Fjord | 202:00 | 354:23 |
+| Heliograph | 211:02 | 366:15 |
+| Rimeworks | 222:39 | 386:37 |
+| Emberfall | 248:34 | 423:52 |
+| Opal Orchard | 286:34 | 476:46 |
+| Starloom | 348:25 | 553:37 |
+| Astrolabes | 370:22 | 582:48 |
+| Rainworks | 414:24 | 654:51 |
+| Highlift | 476:53 | 723:47 |
+| Crossdrive | 492:34 | 723:47 |
+| Luminarium | 514:26 | 748:24 |
 
-The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
+The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
 Treat these as repeatable simulation measurements. Compare with fresh playtest splits before drawing conclusions about how long it takes someone to learn each mechanic.
 
@@ -91,6 +91,10 @@ Run `INDEX_FILM=/tmp/mill godot --audio-driver Dummy -s tests/industrial_route.g
 The first automation choice is how to match four presses to four tables. Each order makes the smallest batch of at least 24 pieces that uses whole revolutions of both machines. A larger batch costs more brass and raises the table premium further. One cam can run and one can wait. The queue, bypass valves and tool assignments persist across sessions and clear on rewind.
 
 The motor integrator splits exactly when an order hands off and when it finishes. The governor compares loaded output at each boundary. Each batch costs 24,000 brass per piece. Each piece contributes one percentage point of the receiving table's base value per blank once the cam seats. The Crown spindle carries a stack of cams in production order. The table's station count determines the number of lobes.
+
+The press charges one return stroke per half revolution. A full stroke stays available until spent or the press hands off to its table. Drag the numbered teal table to its gold press to open up to two bypass valves. Hand balancing and map returns share one set of valves. A stopped shaft cannot charge another stroke. The map markers follow the press angle.
+
+On the four-second route the map gestures brought cam production from 455 to 262 seconds and the longest gap between gestures from 238 to 55 seconds. This comparison changes player actions. To measure the same queue left alone, run the industrial route with `--explore --unattended-cams` after Godot’s `--` separator.
 
 ## Cable works
 
