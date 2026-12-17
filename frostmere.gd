@@ -1,0 +1,373 @@
+extends RefCounted
+const F = preload("res://thaw.gd")
+const M = preload("res://metalwork.gd")
+const UP := Vector3.UP
+const Z := Vector3.BACK
+const X := Vector3.RIGHT
+const ORIGIN := Vector3(-6,1.42,-12.8)
+const LINK := Rect2(802,407,418,88)
+const GOLD := Color("e6ac58")
+const NAVY := Color("102c3c")
+const COPPER := Color("ae4f2a")
+const MINT := Color("57e2df")
+const PAINT := [Color("ff7037"),Color("11aba3"),Color("9266db")]
+var root: Node3D
+var chain := []
+var wheels := []
+var works := []
+var finish := ShaderMaterial.new()
+var inside := false
+var side := false
+var path := []
+var held := -1
+var cutting := -1
+
+func site(i: int) -> Vector3:
+	var xy := F.address(i)
+	return (X*xy.x-Z*xy.y)*3.2
+
+func casing(m,kind: int,y: float,tint: Color):
+	m.shell([[.23,.45,GOLD],[.77,.45,COPPER],[.93,.58,GOLD],[.93,.66,NAVY],
+		[.76,.73,tint],[.65,.8,tint],[.65,y-.2,NAVY],[.80,y-.10,NAVY],
+		[.80,y-.03,GOLD],[.72,y,NAVY],[.18,y,NAVY],[.18,.45,NAVY]],12)
+	for j in 12:
+		var a := TAU*j/12.
+		m.bar(a,.61,.688,.26,(y+.59)*.5,y-.96,COPPER if kind==0 else tint.darkened(.40))
+		m.bar(a,.64,.7,.18,(y+.59)*.5,y-1.02,NAVY)
+		m.bar(a,.665,.717,.124,(y+.59)*.5,y-1.13,Color("ffda78") if j%3!=kind else tint)
+		m.bar(a,.69,.722,.145,(y+.59)*.5,.041,NAVY)
+		m.bar(a+.26,.62,.698,.052,(y+.58)*.5,y-.89,GOLD)
+	m.ring(.155,.232,.35,.33,GOLD,18)
+	m.ring(.61,.69,.805,.053,GOLD,24)
+	m.ring(.63,.72,y-.21,.07,COPPER,24)
+	if kind==0:
+		m.shell([[.77,y,GOLD],[.66,y+.14,COPPER],[.44,y+.30,NAVY],[.4,y+.31,GOLD],[.19,y+.31,NAVY]],24)
+	elif kind==2:
+		m.shell([[.79,y,GOLD],[.84,y+.07,tint],[.57,y+.28,tint],[.30,y+.34,GOLD],[.19,y+.34,NAVY]],16)
+
+func crown(m,kind: int,tint: Color):
+	m.shell([[.04,-.095,GOLD],[.3,-.095,NAVY],[.33,.035,GOLD],[.28,.1,NAVY],[.17,.17,tint],[.09,.32,GOLD],[0.,.39,GOLD]],16)
+	if kind==0:
+		for j in 6:
+			var a := TAU*j/6.
+			m.bar(a,.23,.74,.14,0.,.07,COPPER,.19)
+			m.bar(a,.33,.8,.067,.035,.048,GOLD,.19)
+		m.ring(.71,.78,.0,.082,GOLD,30)
+		m.ring(.74,.765,.046,.018,tint,30)
+	elif kind==1:
+		for j in 8:
+			var a := TAU*j/8.
+			m.bar(a,.22,.95,.071,.02,.084,GOLD)
+			m.bar(a,.44,.88,.22,.045,.077,tint,.116)
+			m.bar(a,.75,.89,.221,.089,.015,MINT)
+	else:
+		for j in 3:
+			var a := TAU*j/3.
+			m.bar(a,.18,.75,.087,0.,.069,GOLD)
+			m.bar(a,.53,.76,.18,.04,.11,tint)
+			m.bar(a,.59,.68,.098,.115,.06,Color("ffe5b6"))
+		m.ring(.63,.67,-.04,.057,GOLD,36)
+		m.ring(.49,.512,.024,.045,GOLD,36)
+
+func tower(c,i: int):
+	var p := site(i)
+	var kind: int = F.TYPES[i]
+	var tint: Color = PAINT[kind]
+	var y: float = 1.45+.19*((i*7+F.BANK[i]/7)%5)+.09*F.thickness(i)+(.42 if kind==0 else 0.)
+	var spindle: float = y+[.49,.18,.52][kind]
+	var metal := M.new()
+	casing(metal,kind,y,tint)
+	var house = metal.attach(root,finish)
+	house.position = p
+	var rotor := M.new()
+	crown(rotor,kind,tint)
+	rotor.ring(0.,.122,(.12-spindle)*.5,spindle-.12,GOLD,12)
+	var joint = rotor.attach(root,finish)
+	joint.position = p+UP*spindle
+	var ice = c.group(root,p+UP*.52)
+	for j in 7:
+		var a := j*TAU/7.+i
+		var v := Vector3(sin(a),0.,cos(a))
+		var h := y*(.43+.21*((j*5+i)%5))
+		var gem := M.new()
+		var blue := Color("469ebd") if j%2 else Color("7ddaea")
+		gem.shell([[.06,0.,NAVY],[.246,.05,blue],[.232,h*.28,Color("367ea5")],
+			[.185,h*.68,blue],[.15,h*.74,Color("defeff")],[0.,h,Color("99efff")]],5)
+		for vtx in gem.vertices.size():
+			var p0: Vector3 = gem.vertices[vtx]
+			p0.z += .24*pow(p0.y/h,2.)
+			gem.vertices[vtx] = p0
+		var part = gem.attach(ice,c.metal)
+		part.position = v*1.18
+		part.rotation.y = a
+	preload("res://batch.gd").bake_upright(ice,c.metal)
+	works.append({"joint":joint,"house":house,"ice":ice,"amount":-1.,"top":spindle})
+
+
+func shelf(c):
+	# Waterline below the bronze bearing beds. The lower two courses
+	# taper separately so the ice has a rugged silhouette from the side.
+	var coast := M.new()
+	var core := Vector3(0.,-1.35,-8.)
+	var profiles := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 316
+	for i in 96:
+		var a := TAU*(i+rng.randf_range(-.25,.25))/96.
+		var ray := Vector3(12.9*sin(a),0.,10.92*cos(a))
+		var r := rng.randf_range(.97,1.053)+.04*sin(7.*a)
+		profiles.append([core+ray*r,core+ray*(r+.024)-UP*.26,
+			core+ray*r*rng.randf_range(.86,1.)-UP*rng.randf_range(1.,1.9),
+			core+ray*r*.71-UP*rng.randf_range(2.4,4.2)])
+	for i in profiles.size():
+		var p: Array = profiles[i-1]
+		var q: Array = profiles[i]
+		coast.quad(core,q[0],p[0],core,Color("35768a").darkened(rng.randf_range(.0,.14)))
+		for k in 3:
+			var blue: Color = [Color("cafbff"),Color("57bad1"),Color("266285")][k]
+			coast.quad(p[k],q[k],q[k+1],p[k+1],blue.darkened(rng.randf_range(0.,.24)))
+	var glaze := ShaderMaterial.new()
+	glaze.shader = preload("res://glacier.gdshader")
+	coast.attach(root,glaze)
+
+func build(map):
+	var c = map.city
+	root = c.group(map,Vector3.ZERO)
+	shelf(c)
+	finish.shader = preload("res://restoring.gdshader")
+	finish.set_shader_parameter("use_mesh_color",true)
+	finish.set_shader_parameter("starting_warmth",.08)
+	var base = c.group(root,Vector3.ZERO)
+	c.box(base,Z*6.4-UP*.92,Vector3(.81,.23,12.8),"154964")
+	for j in 3:
+		var q := Z*(9.6-3.2*j)
+		chain.append(map.wheel(root,q,32,c.BRASS if j%2 else c.COPPER))
+		c.drum(base,q-UP*.47,.225,.66,"eaa541")
+	for i in F.SIZE:
+		var p := site(i)
+		var xy := F.address(i)
+		wheels.append(map.wheel(root,p,32,c.BRASS if (xy.x+xy.y)%2 else c.COPPER))
+		c.drum(base,p-UP*.5,.32,.715,"d19a53",.29,12)
+		c.drum(base,p-UP*1.05,1.47,.61,"1d586d",1.51,12)
+		c.drum(base,p-UP*1.41,1.23,.15,"dd9c4c",1.42,12)
+		for j in i:
+			if not F.adjacent(i,j): continue
+			var delta := site(j)-p
+			var beam = c.box(base,p+delta*.5-UP*.85,Vector3(.71,.29,3.18),"9c6342")
+			beam.rotation.y = atan2(delta.x,delta.z)
+		tower(c,i)
+	map.Batch.bake_upright(base,c.metal)
+
+func sync(map,s):
+	if not F.open(s):
+		if root: root.hide()
+		return
+	if not root: build(map)
+	root.position = map.atlas.root.position+ORIGIN
+	root.show()
+	F.init(s)
+	var f: Dictionary = s.fleet.ice
+	var a: float = map.atlas.drive_phase
+	for g in chain:
+		a = map.city.mesh_phase(PI,a,32,32)
+		g.rotation.y = fmod(a,TAU)
+	var even: float = map.city.mesh_phase(PI,a,32,32)
+	var odd: float = map.city.mesh_phase(PI/2,even,32,32)
+	var turn: float = s.Honey.travel(s)
+	var active := F.current(s)
+	for i in F.SIZE:
+		var xy := F.address(i)
+		var flip := (xy.x+xy.y)%2!=0
+		wheels[i].rotation.y = fmod(odd if flip else even,TAU)
+		var w: Dictionary = works[i]
+		var warm: bool = f.axes.has(i)
+		w.joint.rotation.y = fmod((turn-f.axes[i])*(1 if flip else -1),TAU) if warm else 0.
+		var u := 1. if warm else (F.fraction(s) if i==active else 0.)
+		if w.amount==u: continue
+		w.amount = u
+		w.ice.visible = not warm
+		w.ice.scale.y = maxf(.001,1.-smoothstep(.04,1.,u))
+		for part in [w.house,w.joint]: part.set_instance_shader_parameter("gear_finish",smoothstep(.08,.96,u))
+
+func point(game,i: int) -> Vector2:
+	return game.screen_point(root.global_position+site(i)+UP*works[i].top)
+
+func hit(game,p: Vector2) -> int:
+	for i in F.SIZE:
+		if point(game,i).distance_to(p)<39: return i
+	return -1
+
+func fracture(game,i: int) -> Vector2:
+	var angle := (i*3+F.thickness(i))%4*PI*.5
+	return point(game,i)+Vector2.RIGHT.rotated(angle)*64.
+
+func button(k: int) -> Rect2:
+	if k>=4: return Rect2(804+(k-4)*105,587,96,46)
+	return Rect2(1083+(k%2)*71,319+63*(k/2),61,46)
+
+func trace(game,p: Vector2):
+	if held!=8: return
+	var i := hit(game,p)
+	if i<0 or path.back()==i: return
+	if path.size()>1 and path[-2]==i: path.pop_back()
+	elif F.valid(game.state,path+[i]):
+		path.append(i)
+		game.play_sound(game.SEAT,-10.)
+
+func press(game,p: Vector2) -> bool:
+	if not inside: return false
+	held = -1
+	if side:
+		held = 10
+		return true
+	for k in 8:
+		if button(k).has_point(p):
+			held = k
+			return true
+	var i := hit(game,p)
+	if i==-1: return true
+	var s = game.state
+	if s.fleet.ice.queue and i==s.fleet.ice.queue[0]:
+		held = 11
+		cutting = i
+	elif F.can_cut(s) and F.current(s)==i:
+		held = 9
+		cutting = i
+	elif F.valid(s,[i]):
+		held = 8
+		path = [i]
+		game.play_sound(game.SEAT,-9.)
+	return true
+
+func release(game,p: Vector2):
+	var k := held
+	held = -1
+	var s = game.state
+	if k==10:
+		game.north.view_ice(game,false)
+		return
+	if k==11:
+		if not s.fleet.ice.queue or s.fleet.ice.queue[0]!=cutting or hit(game,p)!=cutting: return
+		s.fleet.ice.queue = []
+		game.play_sound(game.SEAT,-8.)
+	elif k==9:
+		if p.distance_to(fracture(game,cutting))>30 or not F.split(s,cutting): return
+		game.play_sound(game.LATCH,-6.)
+	elif k==8:
+		if hit(game,p)!=path.back() or not F.launch(s,path): return
+		game.play_sound(game.LATCH,-6.)
+	else:
+		if k<0 or not button(k).has_point(p): return
+		if k<4:
+			if not F.key(s,k/2,1 if k%2 else -1): return
+		elif k==7:
+			if not s.Honey.allocate(s,0): return
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-4)
+		game.play_sound(game.SHIFT,-7.)
+	game.save()
+
+func overlay(h) -> Array:
+	var game = h.game
+	var s = game.state
+	var f: Dictionary = s.fleet.ice
+	var n := F.count(s)
+	var current := F.current(s)
+	var busy := current>=0
+	var title := "Frostmere   •   %d / 30 thawed"%n
+	if side: return [title,"Click the valley or press V to return"]
+	var help := "Drag from a teal ring to a neighbor   •   F1 for controls"
+	var hover := hit(game,game.north.pointer)
+	var focus := current if busy else hover
+	if held==8: focus = path.back()
+	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
+	h.label(805,153,"Frostmere",26,h.WHITE,true)
+	h.label(1016,152,"%d / 30 thawed"%n,18,h.GOLD,false,198)
+	var info := "Choose the next heating route"
+	if focus>=0:
+		info = "%s   •   Ice %d"%[F.NAMES[F.TYPES[focus]],F.thickness(focus)]
+		if busy and held!=8: info += "   •   %d / %d"%[f.index+1,f.path.size()]
+		elif focus in f.order: info = F.NAMES[F.TYPES[focus]]+"   •   Restored"
+		else: info += "   •   %.1f turns"%F.turns(s,focus,maxi(0,path.size()-1) if held==8 else 0)
+	elif n==F.SIZE: info = "The valley is warm"
+	h.label(793,193,info,18,h.MINT,false,442)
+	if busy:
+		h.draw_rect(Rect2(806,209,415,6),h.EDGE)
+		h.draw_rect(Rect2(806,209,415*F.fraction(s),6),h.GOLD)
+	for j in 3:
+		var ink: Color = PAINT[j].lightened(.43)
+		h.label(795+146*j,248,"%s ×%d"%[F.NAMES[j],f.built[j]],17,ink,true,144)
+	h.label(804,298,"Atlas keys",20,h.WHITE,true)
+	h.label(965,298,"%d spare   •   −%d%% load"%[F.spare(s),18*F.spare(s)] if F.spare(s) else "All three keys in use",16,h.MINT,false,259)
+	h.label(805,348,"Route   •   %d works"%(1+f.links),17,h.WHITE)
+	h.label(805,411,"Lining   •   −%d%% turns"%(14*f.lining),17,h.WHITE)
+	var tip := "Reassign keys between routes" if n<F.SIZE else "Choose a ratio to tune trade income"
+	if busy: tip = "Trace the next route while heating"
+	if f.queue: tip = "Tap Q1 to cancel the queued route"
+	h.label(797,463,tip,16,h.FAINT,false,435)
+	h.label(805,507,"Clutch",19,h.WHITE,true)
+	var load: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var speed := "%.1f / %.1f N·m   •   %.1f rpm"%[load.x,load.y,load.z] if busy or n else "Parked"
+	h.label(797,555,speed,18,h.CORAL if busy and load.z<=0. else h.MINT,false,435)
+	for k in 8:
+		var r := button(k)
+		var on: bool = s.Honey.shifting(s) if k==7 else k==s.Honey.gear(s)+4
+		var enabled: bool = k>=4 or (not busy and (F.spare(s)>0 if k%2 else [f.links,f.lining][k/2]>0))
+		var text := "+" if k%2 else "−"
+		if k>=4: text = "Auto" if k==7 else "%d → %d"%[s.Honey.TEETH[k-4],64-s.Honey.TEETH[k-4]]
+		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,h.GOLD if on else h.EDGE,10)
+		h.label(r.position.x,r.position.y+29,text,16 if k>=4 else 21,ink,false,r.size.x)
+	var route: Array = f.path.slice(f.index)
+	var next: Array = path if held==8 else f.queue
+	for i in F.SIZE:
+		var p := point(game,i)
+		if i in route:
+			var ix := route.find(i)
+			if ix>0:
+				var q := point(game,route[ix-1])
+				var v := q.direction_to(p)
+				h.draw_line(q+v*33,p-v*33,h.INK,7,true)
+				h.draw_line(q+v*33,p-v*33,h.GOLD,3,true)
+			h.draw_circle(p,32,h.INK,false,8,true)
+			h.draw_circle(p,32,h.GOLD,false,3,true)
+			if i!=current:
+				h.draw_circle(p,13,h.INK)
+				h.label(p.x-15,p.y+6,str(ix+1),16,h.GOLD,true,30)
+		elif i in next:
+			var ix := next.find(i)
+			if ix>0:
+				var q := point(game,next[ix-1])
+				var v := q.direction_to(p)
+				h.draw_line(q+v*32,p-v*32,h.INK,8,true)
+				h.draw_line(q+v*32,p-v*32,h.MINT,3,true)
+			h.draw_circle(p,31,h.INK,false,7,true)
+			h.draw_circle(p,31,h.MINT,false,3,true)
+			h.draw_circle(p,18,h.INK)
+			h.label(p.x-20,p.y+6,("Q" if busy else "")+str(ix+1),15,h.MINT,true,40)
+		elif not f.queue and F.valid(s,next+[i]):
+			h.draw_circle(p,31,h.INK,false,8,true)
+			h.draw_circle(p,31,h.MINT,false,3,true)
+	if n==F.SIZE:
+		help = "Press V to inspect the valley"
+	elif s.Honey.pending(s):
+		help = "The bee is using the drive   •   Wait for its return"
+	elif busy:
+		title = "Heating the "+F.NAMES[F.TYPES[current]].to_lower()+"   •   %d%%"%int(F.fraction(s)*100.)
+		help = "Ice split   •   Lighter load" if f.cut else "Watch for the ice seam   •   V for a side view"
+		if F.can_cut(s):
+			help = "Drag from the gold ring to the teal stop to split the ice"
+			var p := point(game,current)
+			var q := fracture(game,current)
+			game.north.arrow(h,p,q)
+			h.draw_circle(q,14,h.INK)
+			h.ring(q,14,h.MINT)
+			if held==9: h.draw_circle(game.north.pointer,8,h.GOLD)
+		if load.z<=0.:
+			title = "Stalled   •   Engage 24 → 40"
+			help = "Press X for Torque and 1 for Reduction"
+	if held==8:
+		title = ("Queue   •   " if busy else "Route   •   ")+"%d / %d works"%[path.size(),1+f.links]
+		help = "Retrace to undo   •   Release outside the route to cancel"
+	return [title,help]

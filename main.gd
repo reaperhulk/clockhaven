@@ -1918,6 +1918,7 @@ func abort_drag():
 	north.hive.held = -1
 	north.arcade.held = -1
 	north.atlas.held = -1
+	north.ice.held = -1
 	# A release after losing focus still belongs to the workshop stroke.
 	if north.polish.down or north.primer.down: north.hand_down = true
 	north.polish.cancel()

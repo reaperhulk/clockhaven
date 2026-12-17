@@ -3586,7 +3586,16 @@ func controls_menu():
 		var hive: bool = game.north.hive.inside
 		var arcade: bool = game.north.arcade.inside
 		var atlas: bool = game.north.atlas.inside
-		if atlas:
+		var ice: bool = game.north.ice.inside
+		if ice:
+			control_section(670,175,"Frostmere",[
+				["Teal ring","Begin a heating route"],
+				["Drag","Link adjacent works"],
+				["Trace while busy","Queue a second route"],
+				["Tap Q1","Cancel the queue"],
+				["Gold → teal","Split ice while heating"],
+				["J   /   V","Return / inspect valley"]])
+		elif atlas:
 			control_section(670,175,"Star Atlas",[
 				["Tap a moon","Engage or release it"],
 				["Coloured ring","Moon’s destination"],
@@ -3744,7 +3753,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if atlas:
+		if ice:
+			control_section(670,423,"Keys and works",[
+				["Route +","Heat one extra site"],
+				["Lining +","Cut heat turns by 14%"],
+				["Spare key","Cut heating load by 18%"],
+				["Kiln","Use fewer turns"],
+				["Mill","Lower heating load"],
+				["Baths","Improve ice splitting"]])
+		elif atlas:
 			control_section(670,423,"Brakes and power",[
 				["Tap at Catch!","Brake once for free"],
 				["Brake key","Stop at the target"],
@@ -3852,6 +3869,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if ice:
+			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)
+			label(147,698,"Restored works keep turning and trading. Auto shifts to reduction when the route finishes.",16,MINT,false,986)
 			return
 		if atlas:
 			label(147,673,"One orbit takes 6 turns for Ember, 8 for Tide and 16 for Iris. Align all three to chart the sky.",17,WHITE,false,986)

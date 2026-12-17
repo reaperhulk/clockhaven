@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade and the Star Atlas are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas and Frostmere are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns and twenty-four star charts. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts and thirty Frostmere works. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -46,6 +46,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Eighteen honeycomb cells | 74:00 | 138:16 |
 | Twelve lanterns | 79:29 | 152:02 |
 | Twenty-four star charts | 96:48 | 180:00 |
+| Frostmere’s thirty works | 108:23 | 200:19 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -191,6 +192,18 @@ The Arcade’s rear row drives three idlers and a 12-tooth pinion. Its 48-tooth 
 Add 1.5 N·m of shared drag to the engaged loads. Each spare key takes 22 percentage points off that total. The Apiary clutch then trades speed for torque. An assigned key releases one arm precisely at its target. The alternative is a manual catch in the last 1.35 input turns before crossing a target. The drive recalculates the load and automatic gearing at the actual disengagement angle. A stroke ends early if its last arm releases.
 
 The fast route engages several moons together, makes twelve manual catches and fits brakes after charts seven and sixteen. It uses 55 strokes and 213 input turns. The exploratory route keeps its keys on counterweights and advances one moon at a time in 122 strokes and 368 turns. Their Atlas times are 17:19 and 27:58. These runs cover two strategies with different decision delays. They do not establish that one allocation is always faster.
+
+## Frostmere
+
+Chart 24 opens six terraces of frozen machinery driven from the Atlas. The first restored mill keeps the transmission running between routes. Each restored work adds 0.16 N·m of steady demand and increases northern trade income with shaft speed. A disconnected drive stops the train.
+
+Choose how to use three Atlas keys between routes. Each link adds one site to a route. Each insulation key cuts 14 percentage points from the required turns. Each spare cuts 18 percentage points from heating torque. Sites later in a route need 9 percentage points fewer turns per preceding site.
+
+- Kilns reduce heating turns by 3.6 percentage points each.
+- Mills reduce heating torque by 3.2 percentage points each.
+- Split the seam from 18% to just under 92% thawed. This preserves progress, cuts heating torque by 36% and removes 28% of the remaining turns plus 2.5 percentage points per restored Baths.
+
+The faster simulation starts with three-site routes, queues a second route, trades one link for insulation after nine sites and splits every seam. It completes 15 routes in 11:35. The exploratory simulation keeps two keys spare and runs 30 single sites without splitting in 20:19. These are scripted times. Human playtime remains unmeasured.
 
 ## What earns, what limits and what persists
 

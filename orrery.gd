@@ -13,6 +13,7 @@ const BLUE := "113044"
 const LINK := Rect2(810,240,410,80)
 var root: Node3D
 var fixed := []
+var drive_phase := 0.
 var reduction := []
 var pinions := []
 var gears := []
@@ -154,6 +155,7 @@ func sync(map,s):
 	for wheel in fixed:
 		a = map.city.mesh_phase(PI,a,32,32)
 		wheel.rotation.y = fmod(a,TAU)
+	drive_phase = a
 	reduction[0].rotation.y = fmod(a,TAU)
 	a = map.city.mesh_phase(PI/2,a,12,48)
 	reduction[1].rotation.y = fmod(a,TAU)
@@ -194,6 +196,9 @@ func press(game,p: Vector2) -> bool:
 	if side:
 		held = 20
 		return true
+	if s.Ice.open(s) and game.north.ice.LINK.has_point(p):
+		held = 21
+		return true
 	for i in 4:
 		if cog(i).has_point(p):
 			held = i+10
@@ -219,6 +224,9 @@ func release(game,p: Vector2):
 	var i := held
 	held = -1
 	var s = game.state
+	if i==21:
+		if game.north.ice.LINK.has_point(p): game.north.view_ice(game,false)
+		return
 	if i==20:
 		game.north.view_atlas(game,false)
 		return
@@ -296,10 +304,15 @@ func overlay(h) -> Array:
 		h.label(939,y,label,18,h.MINT if checked or not left else h.WHITE,false,137)
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,h.GOLD if lock else h.EDGE,10)
 		h.label(1102,y,"On" if lock else ("Off" if E.keys(s) else "Locked"),17,h.GOLD if lock else h.FAINT,false,113)
-	var keys := "First brake key after chart 3"
-	if E.keys(s): keys = "%d spare keys   •   %d%% less load"%[E.spares(s),E.spares(s)*22]
-	h.label(795,453,keys,18,h.WHITE,false,427)
-	h.label(792,485,"A brake stops its moon at the target",16,h.FAINT,false,430)
+	if a.chart==24:
+		h.panel(802,407,418,88,h.INK,h.GOLD,14)
+		h.label(802,448,"Frostmere   →",22,h.GOLD,true,418)
+		h.label(802,476,"Take all three keys north",16,h.MINT,false,418)
+	else:
+		var keys := "First brake key after chart 3"
+		if E.keys(s): keys = "%d spare keys   •   %d%% less load"%[E.spares(s),E.spares(s)*22]
+		h.label(795,453,keys,18,h.WHITE,false,427)
+		h.label(792,485,"A brake stops its moon at the target",16,h.FAINT,false,430)
 	var forecast: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var status := "Select one or more moons"
 	if busy:
