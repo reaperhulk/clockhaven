@@ -1,0 +1,383 @@
+extends RefCounted
+const B = preload("res://bellows.gd")
+const W = preload("res://wind.gd")
+const M = preload("res://metalwork.gd")
+const UP := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const OFFSET := Vector3(0,0,-76.8)
+const LINK := Rect2(804,411,417,95)
+const GOLD := Color("eeb357")
+const DARK := Color("122938")
+const BRASS := Color("a15c2b")
+const COLORS := [Color("e97341"),Color("259c99"),Color("9662bf")]
+const TONES := [preload("res://audio/pipe0.wav"),preload("res://audio/pipe1.wav"),preload("res://audio/pipe2.wav")]
+# Semitone offsets from A3. Each row sounds when its last pipe seats.
+const NOTES := [[-9,3,10],[-7,5,12],[-5,7,14],[-4,3,12],[-2,5,14],[-7,2,10],
+	[-9,7,15],[-4,5,12],[-2,7,14],[-9,7,10],[-5,3,10],[-7,5,14],
+	[-2,5,13],[-4,3,12],[-5,7,15],[-7,5,14],[-2,5,13],[-9,7,15]]
+var root: Node3D
+var line := []
+var banks := []
+var pipes := []
+var stops := []
+var voices: Array[AudioStreamPlayer] = []
+var voice := [0,0,0]
+var played := [-1,-1,-1]
+var ringing := [0.,0.,0.]
+var glows := []
+var inside := false
+var side := false
+var held := -1
+var stage := -1
+var previous := -1
+var preparing := -1
+const SWITCH := Rect2(805,467,415,43)
+
+func position(i: int) -> Vector3:
+	return X*((i%9-4)*2.09)+Z*(4.03+2.18*(i/9))
+
+func bank(j: int) -> Vector3:
+	return X*(j-1)*6.4
+
+func pipe(c,j: int,k: int):
+	var tone: Color = COLORS[j]
+	var m := M.new()
+	var h := (3.35+absf(k%7-3)*.69+.54*(k/7))*(1.-.075*j)
+	var bright := GOLD.lerp(tone,.33)
+	m.shell([[.27,0.,DARK],[.31,.12,BRASS],[.29,.36,GOLD],[.19,.48,DARK],
+		[.19,.69,BRASS],[.305,.82,bright],[.303,h-.48,bright],
+		[.321,h-.4,tone],[.321,h-.25,tone],[.345,h-.19,GOLD],[.357,h,GOLD],
+		[.262,h,GOLD],[.262,h-.26,DARK],[0.,h-.26,DARK]],16)
+	m.ring(.292,.329,1.04,.076,GOLD,16)
+	m.ring(.296,.313,h-.6,.045,BRASS,16)
+	m.ring(.298,.316,h-.73,.06,GOLD,16)
+	m.bar(0.,.292,.315,.21,1.28,.21,DARK)
+	m.bar(0.,.294,.332,.242,1.402,.04,GOLD)
+	var part = m.attach(root,c.metal)
+	part.position = bank(j)+X*(k%7-3)*.786-Z*(2.67+k/7*.91)+UP*.47
+	var light := M.new()
+	light.ring(.304,.328,h-.41,.176,Color.WHITE,16)
+	var lamp = light.attach(part,c.metal)
+	lamp.material_override = c.finish_for("54ebed")
+	glows.append(lamp)
+	pipes.append(part)
+
+func build(map):
+	var c = map.city
+	root = c.group(map,Vector3.ZERO)
+	var base = c.group(root,Vector3.ZERO)
+	# Pumps connect below the ridge, clear of the swept gear envelopes.
+	var end: float = -OFFSET.z
+	c.box(base,Z*end*.5-UP*2.84,Vector3(.71,.55,end),BRASS)
+	for i in 18:
+		var q: Vector3 = map.gale.shaft(i,W.PLAN[i][0])-OFFSET
+		c.box(base,X*q.x*.5+Z*q.z-UP*2.84,Vector3(absf(q.x),.33,.37),GOLD)
+		c.drum(base,q-UP*2.52,.213,.72,BRASS)
+		c.drum(base,q-UP*2.85,.331,.38,GOLD)
+	for i in 7:
+		var p := Z*(6-i)*3.2
+		line.append(map.wheel(root,p,32,c.BRASS if i%2 else c.COPPER))
+		c.drum(base,p-UP*1.42,.206,2.75,GOLD)
+		c.drum(base,p-UP*.54,.44,.54,DARK)
+		c.box(base,p+Z*1.6-UP*.96,Vector3(.71,.24,3.22),DARK)
+	c.box(base,-Z*1.47-UP*.98,Vector3(20.12,.51,7.11),DARK)
+	c.box(base,-Z*1.47-UP*1.26,Vector3(20.15,.083,7.15),GOLD)
+	for j in 3:
+		c.drum(base,bank(j)-Z*.8-UP*1.72,2.48,.95,DARK,2.9,12)
+		c.drum(base,bank(j)-Z*.8-UP*2.23,2.41,.1,GOLD,2.49,12)
+	# The keyboard sits on cantilever rails, leaving the drive exposed.
+	for edge in [-1,1]:
+		var at: Vector3 = X*edge*8.38
+		c.box(base,at+Z*3.38-UP*1.22,Vector3(.74,.26,6.36),DARK)
+		c.box(base,at+Z*3.38-UP*1.067,Vector3(.77,.055,6.38),GOLD)
+		for k in 5:
+			var mount := at+Z*(.54+k*1.42)
+			c.drum(base,mount-UP*1.486,.29,.31,BRASS,.35,8)
+			c.drum(base,mount-UP*1.91,.09,.55,GOLD,.29,8)
+		for k in 2:
+			var mount := at+Z*(4.03+2.18*k)
+			for h in [-.95,-.74,.24,.33]:
+				c.drum(base,mount+UP*h,.47,.077,BRASS)
+	c.box(base,-Z*4.91-UP*.85,Vector3(20.2,.32,.33),GOLD)
+	for j in 3:
+		var p := bank(j)
+		if j!=1:
+			for k in [1,2]:
+				var q: Vector3 = p*(k*.5)
+				banks.append(map.wheel(root,q,32,c.BRASS if k==1 else c.COPPER))
+				c.drum(base,q-UP*.49,.33,.84,GOLD)
+		c.drum(base,p-UP*.43,1.44,.17,BRASS)
+		c.box(base,p-Z*3.16-UP*.18,Vector3(6.3,1.29,2.46),DARK)
+		c.box(base,p-Z*3.16+UP*.431,Vector3(6.34,.113,2.5),GOLD)
+		c.box(base,p-Z*1.91,Vector3(6.1,.55,.09),COLORS[j])
+		for k in 14: pipe(c,j,k)
+		for k in 9:
+			var q := p+X*(k-4)*.65-Z*1.8
+			c.drum(base,q+UP*.02,.103,.61,GOLD,.075,8)
+	for k in 4:
+		var col := X*(k*6.4-9.6)-Z*4.18
+		c.drum(base,col+UP*2.63,.49,6.87,DARK,.32,12)
+		for y in [1.,4.74,5.51,5.88]:
+			c.drum(base,col+UP*y,.478,.112,GOLD,.49,12)
+		for ray in 8:
+			var p := col+Vector3(sin(TAU*ray/8),0.,cos(TAU*ray/8))*.412
+			c.drum(base,p+UP*2.85,.045,3.64,GOLD,.023,6)
+		c.drum(base,col+UP*6.57,.56,1.42,COLORS[k%3],.032,8)
+		c.drum(base,col+UP*7.32,.084,.29,GOLD)
+	# Two manuals clear the central transfer wheels underneath.
+	for j in 2:
+		c.box(base,Z*(4.03+2.18*j)+UP*.57,Vector3(19.11,.4,2.16),DARK)
+		for k in [-1,1]:
+			c.drum(base,Z*(4.03+2.18*j)+X*8.38*k-UP*.49,.38,1.73,GOLD)
+			c.box(base,Z*(4.03+2.18*j)+X*9.57*k+UP*.63,Vector3(.156,.49,2.2),GOLD)
+		c.box(base,Z*(5.+2.18*j)+UP*.68,Vector3(19.13,.3,.125),GOLD)
+	for i in 18:
+		var p := position(i)
+		c.drum(base,p+UP*.81,.877,.127,GOLD,.84,16)
+		c.drum(base,p+UP*.9,.79,.11,DARK,.78,16)
+		stops.append(c.drum(root,p+UP*1.06,.706,.22,BRASS,.642,16))
+	map.Batch.bake_upright(base,c.metal)
+
+func sync(map,s):
+	if not B.open(s):
+		if root: root.hide()
+		previous = -1
+		preparing = -1
+		return
+	if not root: build(map)
+	B.init(s)
+	root.position = map.gale.root.position+OFFSET
+	root.show()
+	var a: float = map.gale.spine.back().rotation.y
+	for part in line:
+		a = map.city.mesh_phase(PI,a,32,32)
+		part.rotation.y = fmod(a,TAU)
+	for k in 4:
+		var beta := -PI/2 if k<2 else PI/2
+		var from: float = a if k%2==0 else banks[k-1].rotation.y
+		banks[k].rotation.y = fmod(map.city.mesh_phase(beta,from,32,32),TAU)
+	var o: Dictionary = s.fleet.organ
+	for i in 18:
+		var j: int = o.next[i] if preparing==o.stage else o.to[i]
+		var paint: Color = COLORS[j] if j>=0 else (DARK if unavailable(o,i) else BRASS)
+		var down := false
+		for k in 3:
+			if played[k]==i and ringing[k]>0.: down = true
+		stops[i].material_override = map.city.finish_for("54ebed") if down else map.city.finish_for(paint)
+		stops[i].position.y = 1.18 if j>=0 else (.996 if down else 1.06)
+	for j in 3:
+		var built := 0
+		var sounding := -1
+		for k in o.stage:
+			if B.SCORE[k][j]>0:
+				if played[j]==k and ringing[j]>0.: sounding = built
+				built += 1
+		var u := 1.-B.remaining(s,j)/B.need(s,j) if B.need(s,j)>0 else 0.
+		for k in 14:
+			var idx := absi(k%7-3)*2-int(k%7>3)+7*(k/7)
+			glows[j*14+k].visible = idx==sounding or (idx==built and o.flow[j]>0 and u>.08)
+			pipes[j*14+k].scale.y = 1. if idx<built else (.042+.958*u if idx==built else .042)
+
+func sound(game,n: int,j: int):
+	played[j] = n
+	ringing[j] = .55
+	if game.state.muted: return
+	while voices.size()<9:
+		var v := AudioStreamPlayer.new()
+		v.stream = TONES[voices.size()%3]
+		game.add_child(v)
+		voices.append(v)
+	var v := voices[j+voice[j]*3]
+	voice[j] = (voice[j]+1)%3
+	v.pitch_scale = pow(2.,NOTES[n][j]/12.)
+	v.play()
+
+func listen(game,delta: float):
+	for j in 3: ringing[j] = maxf(0.,ringing[j]-delta)
+	var n := B.count(game.state)
+	if inside and previous>=0 and n==previous+1:
+		for j in 3:
+			if B.SCORE[previous][j]: sound(game,previous,j)
+	previous = n
+
+func unavailable(o: Dictionary,i: int) -> bool:
+	if preparing==o.stage: return o.to[i]>=0 or o.used[i]>0
+	return i in o.rest or o.next[i]>=0
+
+func key(game,i: int) -> Vector2:
+	return game.screen_point(root.global_position+position(i)+UP*1.19)
+
+func target(game,j: int) -> Vector2:
+	return game.screen_point(root.global_position+bank(j)+UP*.22)
+
+func button(i: int) -> Rect2:
+	if i<4: return Rect2(1092+68*(i%2),356+58*(i/2),57,45)
+	return Rect2(808+105*(i-4),597,97,46)
+
+func press(game,p: Vector2) -> bool:
+	if not inside: return false
+	held = -1
+	stage = B.count(game.state)
+	if side:
+		if stage==B.SIZE:
+			var distance := 27.
+			for i in 18:
+				var d := key(game,i).distance_to(p)
+				if d<distance:
+					held = i
+					distance = d
+			if held>=0: return true
+		held = 30
+		return true
+	if stage<B.SIZE-1 and (B.active(game.state) or preparing==stage or game.state.fleet.organ.next.count(-1)<18) and SWITCH.has_point(p):
+		held = 31
+		return true
+	for k in 8:
+		if button(k).has_point(p):
+			held = 18+k
+			return true
+	for i in 18:
+		if key(game,i).distance_to(p)<35:
+			held = i
+			return true
+	return true
+
+func release(game,p: Vector2):
+	var k := held
+	held = -1
+	var s = game.state
+	if k==30:
+		game.north.view_organ(game,false)
+		return
+	if k<0 or stage!=B.count(s): return
+	if k==31:
+		if SWITCH.has_point(p): preparing = -1 if preparing==stage else stage
+		return
+	if preparing==stage and k<18:
+		var dest := -1
+		for j in 3:
+			if p.distance_to(target(game,j))<=62: dest = j
+		if dest==-1 and p.distance_to(key(game,k))>=35: return
+		if B.queue(s,k,dest):
+			if dest>=0: sound(game,stage+1,dest)
+			else: game.play_sound(game.SEAT,-9.)
+			game.save()
+		return
+	if k>=18:
+		k -= 18
+		if not button(k).has_point(p): return
+		if k<4:
+			if not B.pin(s,k/2,1 if k%2 else -1): return
+		elif k==7: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-4)
+		game.play_sound(game.SHIFT,-9.)
+	elif stage==B.SIZE:
+		if key(game,k).distance_to(p)>35: return
+		for j in 3:
+			if B.SCORE[k][j]: sound(game,k,j)
+		return
+	elif p.distance_to(key(game,k))<35:
+		if not B.route(s,k,-1): return
+		game.play_sound(game.SEAT,-9.)
+	else:
+		for j in 3:
+			if p.distance_to(target(game,j))>62: continue
+			if B.route(s,k,j):
+				sound(game,stage,j)
+				game.save()
+			return
+		return
+	game.save()
+
+func overlay(h) -> Array:
+	var game = h.game
+	var s = game.state
+	var o: Dictionary = s.fleet.organ
+	var n: int = o.stage
+	var title := "Windglass Hall   •   %d / 18 chords"%n
+	if side: return [title,"Play the keyboard   •   V to return" if n==B.SIZE else "Press V to return to the stops"]
+	var help := "Drag a numbered stop to a lit wheel   •   Higher flow draws more torque"
+	var complete := n==B.SIZE
+	var busy := B.active(s)
+	var planned: int = 18-o.next.count(-1)
+	var preview := preparing==n
+	var routes: Array = o.next if preview else o.to
+	var assigned: int = 18-routes.count(-1)
+	var full := assigned==B.capacity(s)
+	if busy: help = "Drag a stop to reroute   •   Tap to release   •   V to inspect"
+	if full: help = "All stops in use   •   Drag to reroute or tap to release"
+	if preview:
+		title = "Preparing chord %d   •   %d stops"%[n+2,planned]
+		help = "Drag unused stops now   •   They engage when the current chord ends"
+	if complete: help = "Tap any stop to replay its chord   •   V to inspect"
+	if s.Honey.pending(s): help = "The bee is using the drive"
+	h.panel(782,111,466,552,h.PANEL,h.EDGE,19)
+	h.label(804,150,"Next chord" if preview else "Windglass Hall",25,h.WHITE,true)
+	h.label(1021,148,"%d / %d stops"%[assigned,B.capacity(s)] if not complete else "Fully voiced",18,h.MINT,false,207)
+	for j in 3:
+		var p := target(game,j)
+		var y := 181+50*j
+		var left: float = B.SCORE[n+1][j] if preview else B.remaining(s,j)
+		var flow := 0.
+		for i in 18:
+			if routes[i]!=j: continue
+			flow += o.rates[i]
+			var q := key(game,i)
+			var ink: Color = COLORS[j].lightened(.36)
+			var elbow := Vector2(q.x,510.+j*8)
+			for pts in [[q,elbow],[elbow,p]]:
+				h.draw_line(pts[0],pts[1],h.INK,7,true)
+				h.draw_line(pts[0],pts[1],ink,3,true)
+			var dot := fposmod(s.Honey.travel(s)*o.rates[i]/TAU,1.)
+			if not preview: h.draw_circle(elbow.lerp(p,dot),4,ink)
+		var lit := left>.0000001
+		var ink: Color = COLORS[j].lightened(.36) if lit else h.FAINT
+		h.label(807,y+11,B.RANK[j],19,ink,true)
+		var readout := "Ready" if not preview and (B.need(s,j)>0 or complete) else "Rest"
+		if lit: readout = "%.1f left   •   %.2f / turn"%[left,flow]
+		h.label(925,y+11,readout,17,ink,false,298)
+		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
+		if not preview and B.need(s,j)>0: h.draw_rect(Rect2(807,y+21,414*(1.-left/B.need(s,j)),5),ink)
+		if lit:
+			h.draw_circle(p,47,h.INK,false,9,true)
+			h.draw_circle(p,47,ink,false,4,true)
+			h.panel(p.x-42,p.y-15,84,30,h.INK,ink,10)
+			h.label(p.x-42,p.y+6,B.RANK[j],17,ink,true,84)
+	for i in 18:
+		var p := key(game,i)
+		var j: int = routes[i]
+		var idle := unavailable(o,i)
+		var ink: Color = COLORS[j].lightened(.4) if j>=0 else (h.FAINT if idle else h.WHITE)
+		h.draw_circle(p,24,h.INK)
+		if j>=0 or i==held: h.draw_circle(p,26,ink,false,3,true)
+		var word := str(i+1) if complete else ("Rest" if idle else "%.2f"%o.rates[i])
+		if not preview and o.next[i]>=0: word = "Next"
+		h.label(p.x-32,p.y+6,word,16,ink,true,64)
+	if held in range(18) and not complete:
+		game.north.arrow(h,key(game,held),game.north.pointer,h.MINT)
+	h.label(807,341,"Pins   •   %d spare   •   %d%% torque relief"%[B.spare(s),B.spare(s)*11],17,h.MINT)
+	h.label(807,385,"Extra stops   •   %d"%o.links,18,h.WHITE)
+	h.label(807,443,"Auto returns   •   %d / %d"%[maxi(0,o.returns-o.spent),o.returns],18,h.WHITE)
+	var tip := "Every third chord earns a pin" if n<15 else "Spare pins ease the drive"
+	if busy: tip = "Release stops to reassign pins"
+	if complete: tip = "All 42 pipes voiced"
+	if n<B.SIZE-1 and (busy or preview or planned):
+		h.panel(805,467,415,43,h.INK,h.MINT,11)
+		var caption := "Prepare next chord   •   %d queued"%planned if not preview else "Return to current chord"
+		h.label(805,495,caption,17,h.MINT,true,415)
+	else: h.label(797,496,tip,16,h.FAINT,false,437)
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	h.label(807,537,"Gale Reach   •   shared clutch",18,h.WHITE,true)
+	h.label(797,573,"%.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],18,h.MINT if v.z>0 else h.CORAL,false,437)
+	for k in 8:
+		var r := button(k)
+		var on: bool = s.Honey.shifting(s) if k==7 else k==s.Honey.gear(s)+4
+		var enabled: bool = k>=4 or (not busy and not complete and (B.spare(s)>0 and [o.links,o.returns][k/2]<3 if k%2 else [o.links,o.returns][k/2]>0))
+		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink if on else h.EDGE,10)
+		h.label(r.position.x,r.position.y+29,["−","+","−","+","24 → 40","32 → 32","40 → 24","Auto"][k],16 if k>=4 else 21,ink,false,r.size.x)
+	if busy and v.z<=0: help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
+	return [title,help]

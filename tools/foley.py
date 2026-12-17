@@ -138,3 +138,16 @@ flowers = hit(.91,0.,[(330,.45,.12),(671,.17,.054)],.05,.004)
 flowers += hit(.91,.062,[(494,.33,.126),(995,.11,.076)],.03,.005)
 flowers += hit(.91,.136,[(659,.31,.165),(1314,.09,.063)],.018,.006)
 write("bloom",flowers,.11)
+
+# Windglass pipe ranks. The lip starts with a soft jet of air. The upper
+# partials settle earlier than the fundamental and fade before the release.
+for i, spectrum in enumerate([(1., .43, .22, .09), (.9, .16, .51, .06, .13), (1., .13, .04)]):
+    t = np.arange(round(1.68*RATE))/RATE
+    noise = np.random.default_rng(421+i).standard_normal(len(t))
+    chiff = np.convolve(noise, np.hanning(24)/12, 'same')
+    tone = .24*chiff*np.exp(-t/.055)
+    phase = 2*np.pi*220*(t-.00023*(1-np.exp(-t/.017)))
+    for k, gain in enumerate(spectrum, 1):
+        tone += gain*np.sin(k*phase+.73*k)*np.exp(-t*k*.47)
+    tone *= (1-np.exp(-t/.03))**2 * np.exp(-np.maximum(0,t-.51)/.26)
+    write(f"pipe{i}", tone, .134)

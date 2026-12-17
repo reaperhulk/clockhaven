@@ -114,6 +114,8 @@ Watch the intermediate shaft limits. Tower 3 needs approximately 1× speed. Two 
 
 Tap the teal rotor to engage a fitted train. You can queue two more while it rises. Press V or select the lift percentage to follow the active tower. At 10% deployment drag the gold hub toward the teal wind marker to take 65% of the lift torque off the drive. Press Y to resume fitting, or V when idle for the ridge panorama.
 
+**Play Windglass Hall.** Finish all eighteen Gale Reach towers, then press **U**. Drag a numbered stop to a lit Bass, Reed or Flute wheel. Each stop draws air from the tower you built. A faster tower supplies more air and takes more torque. Drag again to reroute it or tap to disconnect. The air already delivered stays in the pipes. Use **Prepare next chord** to program unused stops while the current chord finishes. Press **V** for a side view or **F1** for controls. Once all 42 pipes are up, tap any key to play its chord.
+
 **Prime the presses.** Inspect the lit Forge. Drag from the gold pin on the turning crank to a valve on top of a cylinder. Hold there and release when its ring turns teal. To prime two valves at once, keep holding and follow a teal arrow to the next valve on the same bank. Release there before the inner arc runs out. That arc follows crank rotation, so shifting to Reduction gives you more time. A missed stroke costs nothing. Each primed valve adds 0.25 N·m at the motor until rewind. The Forge and Foundry have one bank each. The Quarry and Kiln have two banks that compress on opposite halves of the cycle.
 
 Watch the time comparison before lifting a heavy lens. Overdrive can slow to a crawl even when the load is just within its torque limit. Press **1** if the predicted finish is sooner in Reduction. While a bridge, tower or beacon is moving, the game compares all four gear combinations. If a shift saves more than two seconds, the gold controls show which gears to change. **X** switches the main drive between Speed and Torque. **1** selects Reduction and **2** selects Overdrive. The estimate includes remaining spring power and governor shifts and assumes you let go of the wheel.
@@ -414,6 +416,7 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | `inspection-input` | Gear placement, crank motion and spring winding |
 | `inspection-map` | Navigation and camera views |
 | `inspection-northreach` | Towers, freight, workshops and the Crown ring |
+| `inspection-campaign` | Full route screenshots and the Windglass keyboard recording in `industry/windglass.wav` |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
 | `inspection-motion` | Bench, Brassworks and winder frames |
 | `inspection-progression` | Pacing, branch comparisons, district lifts and route data |

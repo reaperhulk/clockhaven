@@ -1,0 +1,155 @@
+extends RefCounted
+## A Gale rotor displaces one unit of air per revolution. All three pipe
+## ranks share the same input angle, but their valves close independently.
+const SCORE := [
+	[9,0,0],[0,11,0],[0,0,13],
+	[12,8,0],[0,10,16],[14,0,8],
+	[0,17,11],[10,0,19],[18,13,0],
+	[12,9,15],[10,18,12],[17,11,13],
+	[9,16,21],[20,14,12],[14,22,10],
+	[24,10,16],[13,19,23],[21,18,24]]
+const LOAD := [2.8,3.4,4.1]
+const SIZE := 18
+const RANK := ["Bass","Reed","Flute"]
+
+static func open(s) -> bool:
+	return s.Wind.count(s)==s.Wind.SIZE
+
+static func zeros(value) -> Array:
+	var a := []
+	a.resize(18)
+	a.fill(value)
+	return a
+
+static func init(s):
+	if not open(s) or s.fleet.has("organ"): return
+	var rates := []
+	for tower in s.fleet.wind.built: rates.append(s.Wind.ratio(tower.path))
+	s.fleet.organ = {"stage":0,"air":[0.,0.,0.],"to":zeros(-1),"next":zeros(-1),"rates":rates,
+		"flow":[0.,0.,0.],"used":zeros(0.),"rest":[],"load":0.,"links":0,"returns":0,"swaps":0,"spent":0}
+
+static func count(s) -> int:
+	return s.fleet.organ.stage if s.fleet.has("organ") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("organ") and s.fleet.organ.load>0.
+
+static func pins(s) -> int:
+	return mini(5,count(s)/3)
+
+static func spare(s) -> int:
+	var o: Dictionary = s.fleet.organ
+	return pins(s)-o.links-o.returns
+
+static func capacity(s) -> int:
+	return (2 if count(s)<3 else 3)+s.fleet.organ.links
+
+static func connected(s) -> int:
+	return 18-s.fleet.organ.to.count(-1)
+
+static func pin(s,slot: int,change: int) -> bool:
+	if not open(s) or active(s) or count(s)>=SIZE or slot not in [0,1] or change not in [-1,1]: return false
+	init(s)
+	var o: Dictionary = s.fleet.organ
+	var field := "links" if slot==0 else "returns"
+	if slot==0 and capacity(s)+change<18-o.next.count(-1): return false
+	if spare(s)<change or o[field]+change<0 or o[field]+change>3: return false
+	o[field] += change
+	return true
+
+static func need(s,j: int) -> float:
+	return SCORE[count(s)][j] if count(s)<SIZE else 0.
+
+static func turns(s) -> float:
+	return (s.Honey.travel(s)-s.fleet.hive.start)/TAU if active(s) else 0.
+
+static func remaining(s,j: int) -> float:
+	var o: Dictionary = s.fleet.organ
+	return maxf(0.,need(s,j)-o.air[j]-turns(s)*o.flow[j])
+
+static func collect(s):
+	if not active(s): return
+	var o: Dictionary = s.fleet.organ
+	var d := turns(s)
+	for i in 18:
+		var j: int = o.to[i]
+		if j<0: continue
+		var v: float = d*o.rates[i]
+		o.used[i] += v
+		o.air[j] += v
+
+static func plan(s):
+	var o: Dictionary = s.fleet.organ
+	o.load = 0.
+	o.flow.fill(0.)
+	for i in 18:
+		var j: int = o.to[i]
+		if j<0: continue
+		o.flow[j] += o.rates[i]
+		o.load += o.rates[i]*LOAD[j]
+	o.load *= 1.-.11*spare(s)
+	if active(s):
+		var h: Dictionary = s.fleet.hive
+		h.travel = s.Honey.travel(s)
+		h.anchor = s.shafts[4]
+		h.start = h.travel
+		var limit := INF
+		for j in 3:
+			if o.flow[j]>0.: limit = minf(limit,(need(s,j)-o.air[j])/o.flow[j])
+		h.stop = h.start+TAU*limit
+	s.Honey.tune(s)
+
+static func queue(s,i: int,j: int) -> bool:
+	if not open(s) or not s.fleet.has("organ") or count(s)>=SIZE-1 or i not in range(18) or j not in [-1,0,1,2]: return false
+	var o: Dictionary = s.fleet.organ
+	if o.to[i]>=0 or o.used[i]>0 or o.next[i]==j: return false
+	if j>=0 and (not SCORE[o.stage+1][j] or o.next[i]<0 and 18-o.next.count(-1)>=capacity(s)): return false
+	o.next[i] = j
+	return true
+
+static func route(s,i: int,j: int) -> bool:
+	if not open(s) or count(s)>=SIZE or s.Honey.pending(s) or i not in range(18) or j not in [-1,0,1,2]: return false
+	init(s)
+	var o: Dictionary = s.fleet.organ
+	if i in o.rest or o.to[i]==j or o.next[i]>=0: return false
+	if j>=0 and (remaining(s,j)<=.0000001 or o.to[i]<0 and connected(s)>=capacity(s)): return false
+	collect(s)
+	o.to[i] = j
+	plan(s)
+	return true
+
+static func finish(s):
+	collect(s)
+	var o: Dictionary = s.fleet.organ
+	var free := []
+	var left := []
+	for j in 3:
+		left.append(maxf(0.,need(s,j)-o.air[j]))
+	for i in 18:
+		if o.to[i]>=0 and left[o.to[i]]<.0000001:
+			o.to[i] = -1
+			free.append(i)
+	if left.max()<.0000001:
+		# Only the three hardest-working pumps cool down for the next chord.
+		o.rest.clear()
+		for k in 3:
+			var peak: float = o.used.max()
+			if peak<.0000001: break
+			var i: int = o.used.find(peak)
+			o.rest.append(i)
+			o.used[i] = 0.
+		o.used.fill(0.)
+		o.to = o.next
+		o.next = zeros(-1)
+		o.spent = 0
+		o.stage += 1
+		o.air.fill(0.)
+		if o.stage==SIZE: o.rest.clear()
+	else:
+		for k in mini(free.size(),maxi(0,o.returns-o.spent)):
+			o.spent += 1
+			var j: int = left.find(left.max())
+			o.to[free[k]] = j
+			o.swaps += 1
+			left[j] *= .5
+	plan(s)

@@ -1920,6 +1920,7 @@ func abort_drag():
 	north.atlas.held = -1
 	north.ice.held = -1
 	north.gale.held = -1
+	north.organ.held = -1
 	# A release after losing focus still belongs to the workshop stroke.
 	if north.polish.down or north.primer.down: north.hand_down = true
 	north.polish.cancel()
@@ -3485,6 +3486,7 @@ func act(action, hand_fitted := false):
 			for sound in sounds: sound.stop()
 			for player in carillon.voices: player.stop()
 			for player in north.music.voices: player.stop()
+			for player in north.organ.voices: player.stop()
 			play_sound(LATCH)
 		"focus_roof":
 			focus_roof()

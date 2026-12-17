@@ -3587,7 +3587,15 @@ func controls_menu():
 		var arcade: bool = game.north.arcade.inside
 		var atlas: bool = game.north.atlas.inside
 		var ice: bool = game.north.ice.inside
-		if game.north.gale.inside:
+		if game.north.organ.inside:
+			control_section(670,175,"Windglass Hall",[
+				["Drag a stop","Feed a lit wheel"],
+				["Stop number","Air per shaft turn"],
+				["Tap / drag","Release / redirect"],
+				["Rest","Top pumps cool one chord"],
+				["Auto returns","Reroute freed stops"],
+				["Spare pins","Lower pump torque"]])
+		elif game.north.gale.inside:
 			control_section(670,175,"Gale Reach",[
 				["Drag a pair","Fit a numbered slot"],
 				["Replace","Drop onto a fitted pair"],

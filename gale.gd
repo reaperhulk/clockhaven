@@ -213,6 +213,9 @@ func press(game,p: Vector2) -> bool:
 	if W.active(s) and Rect2(794,116,438,79).has_point(p):
 		held = 13
 		return true
+	if s.Organ.open(s) and game.north.organ.LINK.has_point(p):
+		game.north.view_organ(game,false)
+		return true
 	if W.next(s)>=W.SIZE: return true
 	for k in 5:
 		if tray(k).has_point(p):
@@ -368,6 +371,9 @@ func overlay(h) -> Array:
 	else:
 		h.label(800,316,"The ridge is turning" if done==W.SIZE else "All trains fitted",22,h.GOLD,true,429)
 		h.label(800,365,"Press V for the panorama",17,h.WHITE,false,429)
+		if done==W.SIZE:
+			h.panel(804,411,417,95,h.INK,h.GOLD,15)
+			h.label(804,468,"Windglass Hall   [U]",23,h.GOLD,true,417)
 	if W.active(s) and W.next(s)==W.SIZE: help = "Press V to trim the rising sail"
 	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
 	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)

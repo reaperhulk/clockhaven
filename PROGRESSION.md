@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks and Gale Reach are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach and Windglass Hall are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts and eighteen wind towers. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers and eighteen chords across 42 organ pipes. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -49,6 +49,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Frostmere’s thirty works | 108:23 | 200:19 |
 | All three North Locks | 118:29 | 228:24 |
 | Eighteen Gale Reach towers | 126:17 | 246:07 |
+| Windglass Hall | 140:03 | 267:58 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -228,6 +229,17 @@ Each lift needs five to nine rotor turns. A queued tower starts from rest at the
 The active simulation chooses the fastest valid ratio, queues two lifts and trims all 18 sails in 7:48. The exploratory run chooses the lowest ratios, waits for each lift and leaves the wind unused, taking 17:43. The solver verifies at least one solution for each tower. Neither strategy establishes the fastest possible completion time.
 
 To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. The last eight seconds produce 240 JPEGs while the test checks gear contacts, shaft velocities and rotor travel every frame.
+
+## Windglass Hall
+
+After Gale Reach, press **U** to route the eighteen towers into an organ. The first three chords teach one rank at a time. Six pairs teach balancing, then nine triads use the entire instrument. Each finished chord adds 0.12 to the northern trade bonus term. All eighteen keys remain playable when the last pipe rises.
+
+- Each tower pumps one unit of air per rotor revolution. The installed ratio scales both flow and reflected load. Bass, Reed and Flute draw 2.8, 3.4 and 4.1 N·m at the rotor. Air delivery stops at zero shaft speed. Releasing a stop preserves delivered air.
+- Each rank closes independently when full. Up to three pumps that supplied the most air must rest for the next chord. Prepare unused pumps for that chord in advance. They take no torque until the handoff, which also works offline.
+- Start with two stops and gain a third after the first three chords. Earn a pin every three chords through chord fifteen. When all stops are released, spend pins on extra stops or automatic rerouting of freed pumps to unfinished ranks, up to three of each. Every spare pin reduces pump load by 11 percentage points.
+- The active simulation queues eight handoffs, alternates automatic returns and extra stops, and makes 65 manual assignments plus 24 automatic returns in 13m47s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
+
+To capture the keyboard through Godot’s mixer, run `ORGAN_WAV=/tmp/hall.wav godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. Run `python3 tools/check_organ.py /tmp/hall.wav` to check duration, signal and peak level.
 
 ## What earns, what limits and what persists
 
