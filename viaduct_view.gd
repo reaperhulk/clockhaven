@@ -1,5 +1,6 @@
 extends RefCounted
 const S = preload("res://skyway.gd")
+const Metal = preload("res://metalwork.gd")
 const UP := Vector3.UP
 const X := Vector3.RIGHT
 const SEA := "14465b"
@@ -19,6 +20,8 @@ var ropes := []
 var block: Node3D
 var cable: Node3D
 var crossed := 0
+var seated := false
+var samples := []
 var approach := [0.,0.,0.]
 
 static func bearing(n: int) -> float:
@@ -73,6 +76,7 @@ func create(map):
 	rail(c,body,6.4,COPPER)
 	for j in [1,2]:
 		pier(c,body,Vector3.BACK*3.2*j,1.6,COPPER)
+		c.drum(body,Vector3.BACK*3.2*j-UP*.073,.15,.29,GILT)
 		inlet.append(map.wheel(root,X*3.2*j,32,c.COPPER if j==1 else c.BRASS))
 	map.Batch.bake_upright(body,c.metal)
 	block = c.group(root,Vector3.ZERO)
@@ -131,10 +135,36 @@ func eye(game,i: int) -> Vector2:
 	return game.screen_point(ships[i].global_position+UP*2.6)
 
 func trace(game,p: Vector2):
+	if inside and held in range(3) and not seated and S.trained(game.state):
+		if point(game,held).distance_to(p)<45:
+			seated = true
+			game.play_sound(game.SEAT,-13.)
+		return
 	if held!=7 or crossed>=3 or not S.can_link(game.state): return
 	if eye(game,crossed).distance_to(p)<=42:
 		crossed += 1
 		game.play_sound(game.SEAT,-13.)
+
+# The engaged screw follows the drum, then the clutch opens at the
+# upper stop. Looking down the axis, a negative turn lifts one pitch.
+func lead_screw(c,parent,n: int):
+	var m := Metal.new()
+	var pitch: float = S.RISE/S.TURNS[n]
+	m.disk(.158,-2.85,5.15,Color(SEA),20,false)
+	var prev := PackedVector3Array()
+	var steps := ceili(4.9/pitch*18.)
+	for j in steps+1:
+		var a := TAU*j/18.
+		var r := Vector3.BACK.rotated(UP,a)
+		var p := UP*(-5.31+j*pitch/18.)
+		var thread := PackedVector3Array([p+.155*r-UP*.073,p+.239*r-UP*.034,p+.239*r+UP*.034,p+.155*r+UP*.073])
+		if j:
+			for k in 3:
+				m.quad(prev[k],prev[k+1],thread[k+1],thread[k],Color(GILT) if k else Color(COPPER))
+		prev = thread
+	m.disk(.276,-5.43,.14,Color(GILT),18,false)
+	m.disk(.244,-.28,.17,Color(GILT),18,false)
+	return m.attach(parent,c.metal)
 
 func add_span(map,s,n: int):
 	var c = map.city
@@ -147,23 +177,56 @@ func add_span(map,s,n: int):
 	var beam = c.group(foot,Vector3.ZERO)
 	var span := length_of(k)*.5
 	var first = c.group(foot,Vector3.ZERO)
-	rail(c,first,span,shade)
+	rail(c,first,span-.47,shade)
+	c.box(first,Vector3(0,-.385,span-.425),Vector3(.44,.12,.265),GILT)
 	map.Batch.bake_upright(first,c.metal)
 	var second = c.group(beam,Vector3.BACK*(span+.48))
 	rail(c,second,span-.48,shade)
 	pier(c,beam,Vector3.BACK*length_of(k),2.+.35*(n%3),shade)
+	var nut = c.group(beam,Vector3.BACK*span-UP*.78)
+	c.box(nut,Vector3(0,.155,.47),Vector3(.38,.3,.36),GILT)
+	for side in [-1,1]:
+		var post: Vector3 = X*(.61*side)
+		c.box(nut,post*.77,Vector3(.23,.17,.15),shade)
+		c.drum(nut,post,.108,.37,SEA)
+		c.drum(nut,post,.117,.132,"80fff6")
 	map.Batch.bake_upright(beam,c.metal)
+	var collar := Metal.new()
+	collar.ring(.243,.39,0.,.35,Color(shade),20)
+	for y in [-.19,.19]: collar.ring(.243,.406,y,.065,Color(GILT),20)
+	collar.attach(beam,c.metal).position = Vector3.BACK*span-UP*.78
 	var axle = c.group(foot,Vector3.BACK*length_of(k)*.5)
-	pier(c,axle,Vector3.ZERO,1.,shade)
-	c.drum(axle,UP*.29,.28,.16,GILT)
-	c.drum(axle,UP*.56,.18,.38,shade)
-	c.drum(axle,UP*.78,.25,.08,GILT)
+	var screw = lead_screw(c,foot,n)
+	screw.position = Vector3.BACK*span
+	# The travelling collar rides two guides so it cannot turn with
+	# the lead screw. Both shafts terminate at the lower crosshead.
+	c.box(axle,-UP*5.61,Vector3(1.46,.23,.28),shade)
+	c.drum(axle,-UP*5.79,.191,.17,GILT,.29,12)
+	c.drum(axle,-UP*5.97,.031,.22,"80fff6",.18,8)
+	for side in [-1,1]:
+		var post: Vector3 = X*(.61*side)
+		c.box(axle,post*.80-UP*.33,Vector3(.46,.18,.26),SEA)
+		c.drum(axle,post-UP*2.95,.049,5.2,GILT)
+		c.drum(axle,post-UP*5.6,.122,.28,GILT)
+		c.box(axle,post*.80-UP*.45,Vector3(.46,.06,.26),GILT)
+	var bearing_ring := Metal.new()
+	bearing_ring.ring(.247,.34,-.33,.16,Color(GILT),20)
+	bearing_ring.attach(foot,c.metal).position = Vector3.BACK*span
 	map.Batch.bake_upright(axle,c.metal)
 	var drum = map.wheel(root,p.lerp(q,.5),S.TEETH[k],c.COPPER)
-	c.box(drum,Vector3(0,.84,.14),Vector3(.082,.04,.21),"87fff0")
+	# The wheel remains keyed to its shaft and witness after the
+	# lower screw disengages at the upper stop.
+	var spindle = c.group(drum,Vector3.ZERO)
+	c.drum(spindle,UP*.02,S.TEETH[k]*.0045,.45,GILT)
+	c.drum(spindle,UP*.29,.28,.16,GILT)
+	c.drum(spindle,UP*.56,.18,.38,shade)
+	c.drum(spindle,UP*.78,.25,.08,GILT)
+	c.box(spindle,Vector3(0,.84,.14),Vector3(.082,.04,.21),"87fff0")
+	map.Batch.bake_upright(spindle,c.metal)
 	var out = map.wheel(root,q,32,c.BRASS)
 	var cap = c.group(out,Vector3.ZERO)
 	var rise := .32+.18*(n%3)
+	c.drum(cap,Vector3.ZERO,.15,.41,GILT)
 	c.drum(cap,UP*.25,.36,.16,GILT)
 	c.drum(cap,UP*(.33+rise*.5),.27,rise,shade,.27,8)
 	for j in 8:
@@ -174,7 +237,7 @@ func add_span(map,s,n: int):
 	c.drum(cap,UP*(.65+rise),.34,.44,shade,.05,8)
 	c.drum(cap,UP*(.91+rise),.058,.08,GILT)
 	map.Batch.bake_upright(cap,c.metal)
-	decks.append({"drum":drum,"out":out,"foot":foot,"beam":beam,"k":k})
+	decks.append({"drum":drum,"out":out,"foot":foot,"beam":beam,"screw":screw,"k":k})
 
 func sync(map,s):
 	if not S.ready(s):
@@ -206,8 +269,20 @@ func sync(map,s):
 		last = map.city.mesh_phase(bearing(n),last,teeth,32)
 		d.out.visible = line[n].latched
 		if d.out.visible: d.out.rotation.y = fmod(last,TAU)
-		d.beam.position.y = -4.*(1.-smoothstep(0.,1.,S.fraction(s))) if not d.out.visible else 0.
+		var lift := 1. if d.out.visible else S.fraction(s)
+		d.beam.position.y = -S.RISE*(1.-lift)
+		d.screw.rotation.y = fmod(-TAU*S.TURNS[n]*lift,TAU)
 	drive_phase = last
+	if inside and held in range(3) and line.size()==S.count(s) and line.size()<S.LOAD.size():
+		if not samples:
+			for teeth in S.TEETH: samples.append(map.wheel(root,Vector3.ZERO,teeth,map.city.COPPER))
+		var angle := bearing(line.size())
+		var wheel = samples[held]
+		wheel.position = end(s,line.size())+Vector3.BACK.rotated(UP,angle)*length_of(held)*.5
+		wheel.rotation.y = fmod(map.city.mesh_phase(angle,last,32,S.TEETH[held]),TAU)
+		for k in 3: samples[k].visible = k==held
+	else:
+		for wheel in samples: wheel.hide()
 	rig(map,s)
 
 func card(i: int) -> Rect2:
@@ -218,13 +293,14 @@ func point(game,k: int,tip := false) -> Vector2:
 	var n := S.count(s)
 	var distance := length_of(k)*(1. if tip else .5)
 	var p := root.global_position+end(s,n)+Vector3.BACK.rotated(UP,bearing(n))*distance
-	if tip and S.working(s): p.y -= 4.*(1.-smoothstep(0.,1.,S.fraction(s)))
+	if tip and S.working(s): p.y -= S.RISE*(1.-S.fraction(s))
 	return game.screen_point(p)
 
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	var s = game.state
 	toast = ""
+	seated = false
 	held = -1
 	if wide: held = 9
 	elif LINK.has_point(p): held = 8
@@ -261,8 +337,12 @@ func release(game,p: Vector2):
 	if from==7:
 		if crossed==3: ok = S.link(s)
 	elif from<3:
-		if p.distance_to(point(game,from))<60:
-			ok = S.place(s,from)
+		for wheel in samples: wheel.hide()
+		var distance := p.distance_to(point(game,from))
+		var outer := p.distance_to(point(game,from,true))
+		var recall := seated and outer<42 and outer<distance
+		if recall or distance<60:
+			ok = S.place(s,from,recall)
 			if not ok: toast = "Save more brass or refit a ship for Trade"
 	elif S.spans(s).size()>S.count(s):
 		var k: int = S.spans(s).back().gear
@@ -279,6 +359,9 @@ func target(h,p: Vector2,label: String):
 	h.draw_circle(p,25,h.INK)
 	h.ring(p,27,h.GOLD)
 	h.label(p.x-34,p.y+6,label,17,h.WHITE,true,68)
+
+func estimate(n: int,rpm: float) -> String:
+	return "~%ds"%ceili(60.*S.TURNS[n]/rpm) if rpm>.01 else "stall"
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -303,21 +386,37 @@ func overlay(h) -> Array:
 		return [title,help]
 	var heading: String = S.NAMES[n]+"   •   "
 	if line.size()==n:
+		var trained := S.trained(s)
 		title = heading+"Drag a wheel onto the bearing"
-		help = "A smaller wheel turns faster but needs more torque"
+		help = "Link three towing ships once to reuse their harness" if not trained else "Drag through the bearing to the outer hook to call the fleet"
 		for k in 3:
 			var y := card(k).position.y
 			var f := S.forecast(s,k,0)
+			var linked := S.linked(s,k)
 			var price := S.price(s,k)
-			var color: Color = h.CORAL if not f.z else h.MINT
 			h.panel(808,y,406,74,h.INK,h.GOLD if held==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
-			h.label(880,y+29,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],18,h.WHITE if s.brass>=price else h.CORAL,true)
-			var speed := "%.1f rpm"%f.z if f.z else "Needs tow"
-			h.label(880,y+55,"%.1f / %.1f N·m   •   %s"%[f.x,f.y,speed],16,color)
-		h.label(798,486,"%d hoist turns   •   %.0f N·m at the drum"%[S.TURNS[n],S.LOAD[n]],17,h.WHITE,false,424)
+			h.label(880,y+21,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],18,h.WHITE if s.brass>=price else h.CORAL,true)
+			h.label(880,y+44,"Solo",15,h.FAINT)
+			h.label(959,y+44,"%.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.MINT if f.z else h.CORAL)
+			h.label(880,y+64,"Linked",15,h.FAINT)
+			h.label(959,y+64,"%.1f / %.1f N·m   •   %s"%[linked.x,linked.y,estimate(n,linked.z)],15,h.GOLD if linked.z else h.CORAL)
 		var choice := held if held in range(3) else 1
-		target(h,point(game,choice),str(S.TEETH[choice]) if held>=0 and held<3 else "+")
+		var hub := point(game,choice)
+		var tip := point(game,choice,true)
+		var guided := trained and held in range(3) and seated
+		var pulling := guided and tip.distance_to(game.north.pointer)<42 and tip.distance_to(game.north.pointer)<hub.distance_to(game.north.pointer)
+		if held in range(3):
+			var v := S.linked(s,choice) if pulling else S.forecast(s,choice,0)
+			title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm"%["Linked" if pulling else "Solo",v.x,v.y,v.z]
+			if guided:
+				help = "Release on the gear for solo or on the teal hook for all three ships"
+				h.draw_dashed_line(hub.move_toward(tip,28),tip,h.MINT,3,7,true,true)
+				h.draw_circle(tip,26,h.INK)
+				h.ring(tip,28,h.GOLD if pulling else h.MINT)
+				h.label(tip.x-27,tip.y+6,"Tow",16,h.MINT,true,54)
+		target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
+		h.label(798,483,"%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]],16,h.WHITE,false,424)
 	elif S.working(s):
 		var a: Dictionary = line.back()
 		var f := S.forecast(s,a.gear,a.mask)
@@ -344,8 +443,11 @@ func overlay(h) -> Array:
 			var tint: Color = h.MINT if role else h.GOLD
 			h.panel(808,y,406,74,h.INK,tint if not tied else h.EDGE,12)
 			h.label(832,y+29,"Ship %d   •   %s"%[i+1,"Trade" if role else "Lift"],19,tint,true)
-			var effort := S.effort(s,a.gear,a.mask | (1<<i))
-			h.label(832,y+55,("Linked" if a.harness else "Towing") if tied else "Tow to lower the load to %.1f N·m"%effort,16,h.WHITE)
+			var label := "Linked" if a.harness else "Towing"
+			if not tied:
+				var next := S.project(s,a.gear,S.effort(s,a.gear,a.mask | (1<<i)))
+				label = "Tow   •   %.1f N·m   •   %.1f → %.1f rpm"%[next.x,f.z,next.z]
+			h.label(832,y+55,label,16,h.WHITE)
 		h.label(798,486,"%.1f / %.1f N·m   •   %.1f hoist rpm"%[f.x,f.y,f.z],18,h.MINT if f.z else h.CORAL,false,424)
 	else:
 		title = heading+"Connect the next axle"
@@ -356,5 +458,14 @@ func overlay(h) -> Array:
 		h.label(891,239,"32 teeth   •   Output",21,h.WHITE,true)
 		h.label(798,343,"The pier is seated",23,h.MINT,true,424)
 		h.label(798,381,"A second mesh restores the line speed",17,h.WHITE,false,424)
-	if held in range(7): game.north.arrow(h,card(held%3).get_center(),game.north.pointer)
+	if held in range(7) and game.north.pointer.x<775:
+		var drag: Vector2 = game.north.pointer
+		var origin := Vector2(788,card(held%3).get_center().y)
+		if held<3:
+			var hub := point(game,held)
+			if drag.distance_to(hub)<60 or seated: return [title,help]
+		else:
+			var pier := point(game,line.back().gear,true)
+			if drag.distance_to(pier)<65: drag = pier.move_toward(origin,32)
+		game.north.arrow(h,origin,drag)
 	return [title,toast if toast else help]

@@ -1,6 +1,8 @@
 extends RefCounted
 ## The driven wheel winds a hoist on its own axle. Each finished span
 ## hands rotation on through a 32-tooth wheel, restoring the line ratio.
+const RISE := 4.
+const LINKED := .42
 const TEETH := [16,32,48]
 const LOAD := [6.,11.,18.,26.,12.,30.,37.,19.,33.,41.,28.,46.]
 const NAMES := ["Landing","Quay","Parapet","Watch","Chimes","Gate","Causeway","Market","Belfry","Locks","Citadel","Crown"]
@@ -42,13 +44,15 @@ static func effort(s,k: int,mask: int) -> float:
 static func load_at(s) -> float:
 	if not working(s): return 0.
 	var a: Dictionary = spans(s).back()
-	return effort(s,a.gear,a.mask)*(.42 if a.harness else 1.)
+	return effort(s,a.gear,a.mask)*(LINKED if a.harness else 1.)
 
 static func limit(s) -> float:
 	return spans(s).back().stop if working(s) else INF
 
 static func forecast(s,k: int,mask: int) -> Vector3:
-	var load := load_at(s) if working(s) else effort(s,k,mask)
+	return project(s,k,load_at(s) if working(s) else effort(s,k,mask))
+
+static func project(s,k: int,load: float) -> Vector3:
 	if s.round_stop>0: load += s.Rounds.LOAD
 	var best: Vector2 = s.North.forecast(s,s.couplings[4],load)
 	if s.governor:
@@ -57,13 +61,24 @@ static func forecast(s,k: int,mask: int) -> Vector3:
 			if f.y>best.y or (best.y==0 and f.x>best.x): best = f
 	return Vector3(load,best.x,best.y*ratio(k))
 
-static func place(s,k: int) -> bool:
+# The first manually secured harness is a permanent pattern until
+# rewind. Refit roles and motor settings are evaluated at each lift.
+static func trained(s) -> bool:
+	for span in spans(s):
+		if span.latched and span.harness: return true
+	return false
+
+static func linked(s,k: int) -> Vector3:
+	return project(s,k,effort(s,k,7)*LINKED)
+
+static func place(s,k: int,recall := false) -> bool:
+	if recall and not trained(s): return false
 	if not ready(s) or k not in range(3): return false
 	var n := count(s)
 	if n>=LOAD.size() or spans(s).size()!=n or s.brass<price(s,k): return false
 	s.brass -= price(s,k)
 	if not s.fleet.has("spans"): s.fleet.spans = []
-	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":0,"harness":false})
+	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if recall else 0,"harness":recall})
 	s.North.govern(s)
 	return true
 

@@ -190,6 +190,22 @@ Each Trade ship cuts wheel prices by 20% of list price. Each towing Lift ship re
 
 The faster route starts with one Lift and two Trade ships, then changes one Trade ship to Lift after six spans. It compares hoist rpm with all three towing, sends the ships one at a time and joins their lines when possible. The four-second route tries each wheel in turn, then uses large wheels and only tows when needed to start the lift. Both routes measure the time to afford each wheel. A choice that minimizes lifting time can still lose time waiting for brass.
 
+### Skyway harness and lift inspection
+
+Completing a span with three linked ships teaches the formation until rewind. On subsequent spans, drag a gear through its bearing to the outer Tow marker to start with the fleet. Only the gear costs brass. The estimate uses current ship roles and governor settings. It divides required turns by the steady hoist speed, so acceleration and the time spent fitting ships by hand can change the actual time.
+
+The lead screw turns with the chosen wheel for the specified number of revolutions. Its pitch is four world units divided by the number of turns. The carriage rises by one pitch per revolution. At the upper stop a clutch separates the screw from the wheel so the next axle can run without driving the carriage farther.
+
+For four-second decisions use `--explore --fleet-thread` with `tests/industrial_route.gd`. Add `--sky-harness --wide-spans` to keep the same gear choices while linking the fleet on span three and recalling it thereafter. Remove `--wide-spans` to compare the fastest linked gear at each subsequent bearing. The harness gesture takes an additional 0.75 seconds in the replay.
+
+| Four-second replay | Skyway duration | Longest pointer gap |
+| --- | ---: | ---: |
+| Ordinary lifts | 13:55 | 114.95 s |
+| Linked fleet, same gears | 6:16 | 31.20 s |
+| Linked fleet, fastest forecast | 5:02 | 27.95 s |
+
+Set `SKYWAY_FRAMES` to an empty output directory during a rendered campaign check to record the first lift at 24 fps. The inspection uses a copy of the campaign state. Its `motion.csv` records shaft, drum and screw angles in radians and the carriage height relative to the upper stop. Recording continues for one second after arrival to check clutch disengagement.
+
 ## Rose lathe
 
 The last Skyway wheel drives a carriage around a fixed 48-tooth sun. Four rolling wheels offer distinct combinations of petals and orbits. If the rolling wheel has T teeth, the pen turns 1 + 48/T times per carrier revolution. The trace closes after T/gcd(48,T) carrier turns. The pin can sit at 32%, 55% or 78% of the pitch radius.

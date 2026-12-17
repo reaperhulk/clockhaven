@@ -3786,11 +3786,11 @@ func controls_menu():
 				["V","Lift the cutting head"]])
 		elif skyway:
 			control_section(670,175,"Skyway",[
-				["Wheel → bearing","Start a lift"],
+				["Wheel → bearing","Start a solo lift"],
 				["Ship → pier","Tow the platform"],
 				["Trace ships 1–2–3","Join all three lines"],
 				["Output → pier","Connect the next span"],
-				["Silk fleet","Refit ships for free"],
+				["Bearing → Tow","Recall a linked fleet"],
 				["V","See the whole bridge"]])
 		elif fleet:
 			control_section(670,175,"Silk fleet",[
@@ -4058,7 +4058,7 @@ func controls_menu():
 			return
 		if skyway:
 			label(147,673,"The first number is the required torque. The second is the available torque.",17,WHITE,false,986)
-			label(147,698,"If the wheel stalls, tow with three ships. Drag through the balloons from left to right.",16,MINT,false,986)
+			label(147,698,"Link all three ships once. On later spans, drag the gear through its bearing to Tow.",16,MINT,false,986)
 			return
 		if fleet:
 			label(147,673,"All three docks share the load. Drag the gold clutch to Sun when the platform stalls.",17,WHITE,false,986)
