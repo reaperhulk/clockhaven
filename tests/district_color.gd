@@ -26,6 +26,30 @@ func inspect_lift(layer: Node3D, finish, name: String):
 	finish.attach([layer])
 	finish.sample(travel)
 
+# Read the glass itself, away from the center rivet and brass bezel.
+func lens(image: Image, seat: Vector3, region: int) -> float:
+	var radius := .14 if region==1 else .107
+	var brightness := 0.
+	for i in 8:
+		var sample := seat+Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)*radius*.38
+		var p := Vector2i(game.screen_point(sample))
+		var color := image.get_pixelv(p)
+		brightness += color.r if region==1 else color.b
+	return brightness/8
+
+func check_lenses(layer: Node3D, region: int) -> Vector3:
+	var map = game.island.districts
+	var last := layer.get_child(map.HOUSES-1) as Node3D
+	var height: float = last.get_child(0).get_aabb().end.y
+	var off := lens(await snapshot(),last.to_global(Vector3.UP*height),region)
+	game.state.jobs[region+3].left = 0.
+	map.sample_builds(game.state)
+	var seat := last.to_global(Vector3.UP*height)
+	var on := lens(await snapshot(),seat,region)
+	print("Roof lens ",region," | rising ",off," seated ",on)
+	assert(on>.8 and off<.55)
+	return seat
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -65,10 +89,17 @@ func run():
 				game._process(0)
 				var name := "district-%d-%d-%02d"%[region,step,roundi(t*100)]
 				await inspect_lift(layer,districts.finishes[layer],name)
+			var seat := Vector3.ZERO
+			if step==0 and region in [1,2]:
+				seat = await check_lenses(layer,region)
 			s.jobs.erase(id)
 			s.projects[region-1] += 1
 			game.island.sync_sections(s)
 			districts.sample_builds(s)
+			if seat!=Vector3.ZERO:
+				var baked := lens(await snapshot(),seat,region)
+				print("Roof lens ",region," | combined ",baked)
+				assert(baked>.8)
 			assert(districts.finishes.is_empty())
 			checked += 1
 	assert(checked==18)

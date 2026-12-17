@@ -17,6 +17,9 @@ uniform float polish = 0.32;
 uniform float saturation = 1.0;
 uniform float bounce = 0.0;
 varying vec3 local_point;
+#ifdef TERRACE
+varying float window_heat;
+#endif
 
 #ifdef BRIDGE_TRACE
 uniform vec2 bridge_axis;
@@ -30,6 +33,12 @@ void vertex() {
 	vec2 axis = normalize(MODEL_MATRIX[3].xz);
 	float edge = painted_batch ? smoothstep(0.30,0.38,abs(VERTEX.x)) : smoothstep(0.37,0.51,length(VERTEX.xz));
 	edge_light = step(0.999,dot(axis,bridge_axis))*edge;
+#endif
+#ifdef TERRACE
+	// The cam stretches each house along local Y. Divide out the
+	// common dock scale. A combined, seated row always reads one.
+	float rise = length(MODEL_MATRIX[1].xyz) / max(0.0001, length(MODEL_MATRIX[0].xyz));
+	window_heat = smoothstep(0.92,1.0,rise);
 #endif
 	local_point = VERTEX;
 }
@@ -94,6 +103,16 @@ void fragment() {
 	ROUGHNESS = 0.59 - 0.27*finish + 0.06*wear;
 	SPECULAR = 0.12 + finish*0.31;
 	METALLIC = finish*0.57;
+#ifdef TERRACE
+	// Zero polish is reserved for the glass in the row casting.
+	if (COLOR.a < 0.002) {
+		vec3 light_color = COLOR.b > COLOR.r ? vec3(0.13,0.84,1.24) : vec3(1.3,0.79,0.24);
+		ROUGHNESS = 0.36;
+		ALBEDO = vec3(0.04,0.095,0.14);
+		EMISSION = vec3(0.028,0.066,0.10) + 0.16*softbox + window_heat*light_color;
+		METALLIC = 0.0;
+	}
+#endif
 #ifdef RESTORING
 	if (lamp) {
 		ALBEDO = base;

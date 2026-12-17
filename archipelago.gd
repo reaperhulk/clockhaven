@@ -332,7 +332,13 @@ func sample_builds(state):
 				part[1].sample(1.0)
 				# Terrace roofs share the painted batch with their pendants.
 				var combine: bool = (j<=1 and region in [1,2]) or (j==1 and region==4)
-				Batch.bake_upright(part[0],city.metal if combine else null)
+				if j==0 and region in [1,2]:
+					Batch.bake_upright(layer,row_metal)
+					for piece in layer.get_children():
+						if piece is MeshInstance3D and piece.material_override==Batch.painted:
+							piece.material_override = row_metal
+				else:
+					Batch.bake_upright(layer,city.metal if combine else null)
 				part[1] = null
 		var socket = docks[region].get_node("Socket")
 		# Meridian leaves the drive exposed beneath the viaduct.
@@ -619,6 +625,19 @@ func shutter(layer: Node3D, region: int):
 
 # Leave a clear bay for the drive pillar on the near edge of the terrace.
 const HOUSES := State.ROW_HOUSES
+const GLASS := Color("ffdb7300")
+const BLUE_GLASS := Color("69ebff00")
+const TERRACE_SHADER = preload("res://terrace.gdshader")
+var row_metal: ShaderMaterial
+
+# Keep the flush lens inside the mounting plane of the next lift.
+func roof_socket(m: Metal, radius: float, y: float, height: float, glass: Color):
+	m.ring(radius*.75,radius,y,height,city.BRASS,8,Metal.SEATED|Metal.SHAFT)
+	m.ring(radius*.57,radius*.75,y,height,city.INK,8,Metal.INLAY)
+	m.ring(radius*.22,radius*.57,y,height,glass,8,Metal.INLAY)
+	for i in 8:
+		m.strip(m.radial(i*PI/4,radius*.22),m.radial((i+1)*PI/4,radius*.22),0,y,height,city.EDGE,Metal.INLAY)
+
 const BAY := 0.54
 const MILL_PITCH := 1.12
 const DOME_KEYS := 4
@@ -662,10 +681,11 @@ func sun_roof(parent, h: float, index: int):
 	m.shell([[0.23,0.0],[0.268,0.032,city.BRASS],[0.268,0.064,city.EDGE],
 		[0.18,0.216,Color(RED)],[0.18,0.236,city.COPPER],
 		[0.14,0.278,Color(RED)]])
-	m.disk(0.14,0.294,0.032,city.BRASS,8,true)
-	if not index%2:
+	if index%2: roof_socket(m,.14,.294,.032,GLASS)
+	else:
+		m.disk(0.14,0.294,0.032,city.BRASS,8,true)
 		m.shell([[0.13,STEEPLE_SEAT],[0.025,0.445,Color(RED)]])
-		m.disk(0.025,0.4575,0.025,city.EDGE,8,true)
+		m.disk(0.025,0.4575,0.025,GLASS,8,true)
 	facade(m,parent,h,"SunRoof%d"%index)
 
 # The house supports a glazed cupola. Its flat brass button is the
@@ -674,9 +694,9 @@ func lantern_roof(parent, h: float, index: int):
 	var m := Metal.new(true)
 	m.shell([[0.224,0.0],[0.267,0.035,city.BRASS],[0.267,0.062,city.EDGE],
 		[0.173,0.18,Color(TEAL)],[0.175,0.204,city.BRASS],
-		[0.148,0.216,city.INK],[0.148,0.322,Color(LIGHT)],
+		[0.148,0.216,city.INK],[0.148,0.322,BLUE_GLASS],
 		[0.177,0.336,city.EDGE],[0.107,0.39,Color(TEAL)]])
-	m.disk(0.107,0.405,0.03,city.EDGE,8,true)
+	roof_socket(m,.107,.405,.03,BLUE_GLASS)
 	facade(m,parent,h,"Cupola%d"%index)
 
 func facade(m, parent, h: float, label: String):
@@ -705,10 +725,14 @@ func facade(m, parent, h: float, label: String):
 			for j in 5:
 				var a := x*float(cuts[j])
 				var b := x*float(cuts[j+1])
-				m.quad(sill+a,lintel+a,lintel+b,sill+b,Color(LIGHT) if j%2 else wall)
+				m.quad(sill+a,lintel+a,lintel+b,sill+b,GLASS if j%2 else wall)
 	var corners := [Vector3(-0.235,h,-0.26),Vector3(0.235,h,-0.26),Vector3(0.235,h,0.26),Vector3(-0.235,h,0.26)]
 	m.quad(corners[0],corners[1],corners[2],corners[3],city.INK)
-	m.attach(parent,city.metal).name = label
+	if not row_metal:
+		row_metal = ShaderMaterial.new()
+		row_metal.shader = TERRACE_SHADER
+		row_metal.set_shader_parameter("painted_batch",true)
+	m.attach(parent,city.metal if preview_build else row_metal).name = label
 
 static func lantern_rise(index: int) -> float:
 	return 0.09+0.17*(index%3)
