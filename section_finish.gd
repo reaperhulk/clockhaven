@@ -20,34 +20,26 @@ func attach(roots: Array, excluded: Array = []):
 		if not part is GeometryInstance3D: continue
 		var mat: Material = part.material_override
 		if not mat: continue
-		if part.has_meta("color_stroke") and mat is ShaderMaterial:
-			var local := copy_material(mat)
-			strokes[part] = [local,part.get_meta("color_stroke")]
-			originals[part] = mat
-			part.material_override = local
-			continue
 		if not paints.has(mat):
 			# These unique materials receive live updates during a lift.
 			# A duplicate would freeze the belt or the Sun at pickup.
 			var live: bool = mat is ShaderMaterial and mat.shader in [
 				preload("res://solar.gdshader"),preload("res://race_belt.gdshader")]
 			paints[mat] = mat if live else copy_material(mat)
+			if mat.has_meta("color_stroke"): strokes[mat] = mat.get_meta("color_stroke")
 		originals[part] = mat
 		part.material_override = paints[mat]
 
 func sample(t: float):
 	if travel == t: return
 	travel = t
-	for part in strokes:
-		var stroke: Array = strokes[part]
-		var span: Vector2 = stroke[1]
-		stroke[0].set_shader_parameter("saturation",smoothstep(span.x,span.y,t))
 	var tint := preload("res://assembly.gd").early_rise(t) if early_color else t
 	var amount := smoothstep(0,1,tint)
 	for mat in paints:
 		var paint = paints[mat]
 		if paint is ShaderMaterial:
-			paint.set_shader_parameter("saturation",amount)
+			var span: Vector2 = strokes.get(mat,Vector2.ZERO)
+			paint.set_shader_parameter("saturation",smoothstep(span.x,span.y,t) if span.y>span.x else amount)
 		elif paint is StandardMaterial3D:
 			var gray: float = mat.albedo_color.get_luminance()
 			paint.albedo_color = Color(gray,gray,gray).lerp(mat.albedo_color,amount)
@@ -58,9 +50,8 @@ func clear():
 		if paints[mat]==mat: mat.set_shader_parameter("saturation",1.0)
 	for part in originals:
 		var mat: Material = originals[part]
-		var paint: Material = strokes[part][0] if strokes.has(part) else paints[mat]
-		if part.material_override==paint: part.material_override = mat
-	strokes.clear()
+		if part.material_override==paints[mat]: part.material_override = mat
 	originals.clear()
 	paints.clear()
+	strokes.clear()
 	travel = -1.0

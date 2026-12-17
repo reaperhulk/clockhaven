@@ -330,6 +330,9 @@ func sample_builds(state):
 				finishes[layer].sample(travel)
 			elif j < count and part[1]:
 				part[1].sample(1.0)
+				# The seated shutter has the same finish as the surrounding metal.
+				if j==1 and region in [1,2,4]:
+					layer.get_node("Shutter").get_child(0).material_override = city.metal
 				# Terrace roofs share the painted batch with their pendants.
 				var combine: bool = (j<=1 and region in [1,2]) or (j==1 and region==4)
 				if j==0 and region in [1,2]:
@@ -617,6 +620,7 @@ func iris_course(lid: Metal, i: int, course: int, inner: float, radius: float):
 
 # Collapse the leaves against the inside of the bore. The shaft and
 # shutter use absolute travel, even on the Observatory's split cam.
+var shutter_metal: ShaderMaterial
 func shutter(layer: Node3D, region: int):
 	var spec: Array = State.LIFTS[region-1][1]
 	var split: float = spec[2] if spec.size()>2 else 1.0
@@ -636,9 +640,10 @@ func shutter(layer: Node3D, region: int):
 		lid.cap(u*1.07,v*1.07,v*1.18,u*1.18,UP,city.COPPER if i%4==0 else city.INK,-1)
 		lid.cap(u*1.18,v*1.18,v*1.21,u*1.21,UP,city.BRASS,-1)
 		lid.cap(u*1.21,v*1.21,v*outer.BORE,u*outer.BORE,UP,Color(SLATE),-1)
-	var plate := lid.attach(root,city.metal)
-	plate.set_meta("color_stroke",Vector2(.075,.15))
-	Metal.fold_casting(plate,root,outer.BORE)
+	if not shutter_metal:
+		shutter_metal = city.metal.duplicate()
+		shutter_metal.set_meta("color_stroke",Vector2(.075,.15))
+	lid.attach_folded(root,shutter_metal,root,outer.BORE)
 	if region==2:
 		# Link the top of the recessed socket axle to the key. A round
 		# journal fits the 0.055 bore with a small running clearance.
