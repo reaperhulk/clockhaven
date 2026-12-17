@@ -12,6 +12,25 @@ func continuity(s):
 	b.couplings[4] = 0
 	b.advance_offline(600.)
 	assert(absf(O.phase(s,1)-O.phase(b,1))<.00001)
+	# Force overdrive with the governor disengaged. A stalled clutch
+	# must retain the exact angle through time and recovery.
+	var stuck = s.simulation_copy()
+	stuck.governor = false
+	stuck.couplings[4] = 2
+	stuck.Honey.shift(stuck,2)
+	assert(stuck.Honey.forecast(stuck,2).z==0.)
+	var input: float = stuck.Honey.travel(stuck)
+	stuck.advance_offline(1.)
+	var stopped := O.phase(stuck,1)
+	var coast: float = (stuck.Honey.travel(stuck)-input)*O.gain(stuck,1)
+	assert(stuck.speed==0. and absf(stopped-O.phase(s,1)-coast)<.00001)
+	stuck.advance_offline(30.)
+	assert(O.phase(stuck,1)==stopped)
+	stuck.couplings[4] = 1
+	assert(stuck.Honey.shift(stuck,0))
+	assert(absf(O.phase(stuck,1)-stopped)<.00001)
+	stuck.advance_offline(120.)
+	assert(stuck.fleet.optics.jobs[1].ready)
 	var pair = s.simulation_copy()
 	pair.advance_offline(600.)
 	assert(O.transfer(pair,1,0))
@@ -62,6 +81,36 @@ func choose(s,step: int,fast: bool) -> int:
 			value = score
 			best = i
 	return best
+
+# Sample the rendered output at both ends of each time step. A clutch
+# can release midway, but cannot outrun its gear or move backwards.
+func check_motion(t,dt: float):
+	var s = t.game.state
+	var v = t.map.gallery
+	var base := O.row(s)*6
+	var before := []
+	var inputs := []
+	for i in 6:
+		before.append(O.phase(s,base+i))
+		inputs.append(t.map.junction.boxes[base+i].angles[2])
+	t.wait_for_drive(dt)
+	for i in 6:
+		var n := base+i
+		var output := O.phase(s,n)
+		var motion: float = output-before[i]
+		var shaft: float = t.map.junction.boxes[n].angles[2]-inputs[i]
+		assert(motion>=-.00001 and motion<=shaft+.00002)
+		assert(absf(angle_difference(output,v.stations[n].rotor.rotation.y))<.00002)
+		var unit: Dictionary = v.stations[n]
+		for k in 2:
+			var id := 2*n+k
+			if id>=s.fleet.optics.done+s.fleet.optics.jobs.size(): continue
+			var ready := true
+			for job in s.fleet.optics.jobs.values():
+				if job.id==id:
+					ready = false
+					break
+			if ready: assert(unit.panes[k].visible and is_equal_approx(unit.panes[k].scale.x,1.))
 
 func play(t):
 	var s = t.game.state
@@ -131,7 +180,7 @@ func play(t):
 				t.pull(v.RACK.get_center(),v.point(t.game,dest))
 				moved = true
 		assert(O.active(s) or moved)
-		t.wait_for_drive(t.decision if moved else 2.)
+		check_motion(t,t.decision if moved else 2.)
 	assert(o.done==60 and o.routed>0 and not O.can_feed(s))
 	for station in v.stations:
 		assert(not station.blank.visible and station.panes[0].visible and station.panes[1].visible)

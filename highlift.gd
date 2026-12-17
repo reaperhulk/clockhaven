@@ -144,7 +144,7 @@ func build(map,n: int):
 		var base: Vector3 = X*2.992*f-Z*1.49
 		c.box(fixed,base+U*(high+SILL)*.5,Vector3(.14,high-SILL,.6),JADE)
 		c.box(fixed,base+U*(high+SILL)*.5+Z*.309,Vector3(.064,high-SILL,.048),GOLD)
-		c.box(fixed,base+U*high+Z*.62,Vector3(.263,.235,1.93),GOLD)
+		c.box(fixed,base+U*high+Z*.62,Vector3(.263,.168,1.93),GOLD)
 	c.box(fixed,-Z*1.49+U*high,Vector3(6.2,.235,.94),JADE)
 	var gears := []
 	var shafts := []
