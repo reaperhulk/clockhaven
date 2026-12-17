@@ -27,6 +27,36 @@ static func progress(s,g: int) -> float:
 	var h: Dictionary = s.fleet.hive
 	return lerpf(s.fleet.ice.raising.base,1.,clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.))
 
+# The first untrained outlet still ahead of the pulse gets a socket.
+# Returning the cam early must never change progress or train a valve.
+static func socket(s) -> int:
+	if not active(s): return -1
+	var f: Dictionary = s.fleet.ice
+	var job: Dictionary = f.raising
+	if job.has("cam"): return -1
+	var at: float = progress(s,job.gate)*(job.path.size()-1)
+	var first := int(at)+int(at-int(at)>.92)
+	for j in range(maxi(job.last+1,first),job.path.size()-1):
+		var i: int = job.path[j+1]
+		if not (f.get("valves",0)&(1<<i)): return i
+	return -1
+
+static func set_cam(s,site: int) -> bool:
+	if site<0 or site!=socket(s): return false
+	if valve(s)==site: return relieve(s,site)
+	var job: Dictionary = s.fleet.ice.raising
+	job.cam = site
+	job.cam_start = progress(s,job.gate)*(job.path.size()-1)
+	plan_trip(s)
+	return true
+
+static func recall(s,site: int) -> bool:
+	if site<0 or not active(s) or s.fleet.ice.raising.get("cam",-1)!=site: return false
+	s.fleet.ice.raising.erase("cam")
+	s.fleet.ice.raising.erase("cam_start")
+	plan_trip(s)
+	return true
+
 # Calibrated valves trip at a shaft angle, even across gear changes and offline time.
 static func plan_trip(s):
 	var f: Dictionary = s.fleet.ice
@@ -34,7 +64,7 @@ static func plan_trip(s):
 	var h: Dictionary = s.fleet.hive
 	job.trip = h.stop
 	for j in range(job.last+1,job.path.size()-1):
-		if f.get("valves",0)&(1<<job.path[j+1]):
+		if job.get("cam",-1)==job.path[j+1] or f.get("valves",0)&(1<<job.path[j+1]):
 			var at: float = (j+.2)/(job.path.size()-1)
 			job.trip = lerpf(h.start,h.stop,inverse_lerp(job.base,1.,at))
 			break
@@ -43,7 +73,7 @@ static func valve(s) -> int:
 	if not active(s): return -1
 	var job: Dictionary = s.fleet.ice.raising
 	var at: float = progress(s,job.gate)*(job.path.size()-1)
-	if int(at)==job.last or at-int(at)<.16 or at-int(at)>.92: return -1
+	if at>=job.path.size()-1 or int(at)==job.last or at-int(at)<.16 or at-int(at)>.92: return -1
 	return job.path[int(at)+1]
 
 static func relieve(s,i: int) -> bool:
@@ -54,6 +84,9 @@ static func relieve(s,i: int) -> bool:
 	var steps: int = job.path.size()-1
 	job.last = int(job.base*steps)
 	job.hits += 1
+	if job.get("cam",-1)==i:
+		job.erase("cam")
+		job.erase("cam_start")
 	s.fleet.ice.valves = s.fleet.ice.get("valves",0) | (1<<i)
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]

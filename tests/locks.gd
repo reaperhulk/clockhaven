@@ -6,6 +6,14 @@ func check(t):
 	var b = t.map.ice
 	var y = b.yard
 	var s = t.game.state
+	var mask: int = s.fleet.ice.get("valves",0)
+	if L.active(s) and s.fleet.ice.raising.has("cam"): mask |= 1<<s.fleet.ice.raising.cam
+	for i in y.collars.size():
+		var cap: MeshInstance3D = y.collars[i]
+		assert(cap.visible==bool(mask&(1<<i)))
+		if cap.visible:
+			assert(cap.global_transform==b.works[i].joint.global_transform)
+			assert(cap.get_aabb().position.y>.26 and cap.get_aabb().size.x<1.)
 	for k in 3:
 		train.mesh(b.wheels[27+k],y.gears[k],32,32)
 		if k: train.mesh(y.gears[k-1],y.gears[k],32,32)
@@ -32,6 +40,53 @@ func continuity(s):
 	a.rewind()
 	assert(not L.open(a) and not L.count(a))
 
+func cam_check(t,route: Array):
+	var s = t.game.state
+	var b = t.map.ice
+	var f: Dictionary = s.fleet.ice
+	var h: Dictionary = s.fleet.hive
+	var start: Vector2 = b.point(t.game,route[0])
+	var site: int = route[1]
+	var dest: Vector2 = b.point(t.game,site)
+	var stop: float = h.stop
+	var shaft: float = h.travel
+	assert(L.socket(s)==site)
+	t.pull(start,b.point(t.game,route[2]))
+	assert(not f.raising.has("cam") and f.raising.trip==stop)
+	t.click(start,true,false)
+	t.move_to(dest)
+	assert(b.held==13)
+	await t.capture("cam-aim")
+	t.click(dest,false,false)
+	assert(f.raising.cam==site and L.socket(s)==-1 and not L.set_cam(s,site))
+	assert(h.travel==shaft and h.stop==stop and f.raising.trip<stop)
+	var trip: float = f.raising.trip
+	check(t)
+	await t.capture("cam-set")
+	continuity(s)
+	var copy = s.simulation_copy()
+	var gear: int = s.Honey.gear(s)
+	assert(copy.Honey.shift(copy,(gear+1)%3))
+	assert(copy.fleet.ice.raising.trip==trip)
+	copy.advance_offline(240.)
+	assert(copy.fleet.ice.valves&(1<<site))
+	t.pull(dest,dest)
+	assert(L.socket(s)==site and f.raising.trip==stop and h.stop==stop)
+	assert(not f.get("valves",0) and not L.recall(s,site))
+	# A late drop cannot move a shaft stop behind the current angle.
+	var late = s.simulation_copy()
+	late.shafts[4] += (trip-shaft)*2./s.Honey.ratio(gear)
+	assert(L.valve(late)==site and L.set_cam(late,site))
+	assert(late.fleet.ice.raising.hits==1 and late.fleet.ice.raising.trip>late.Honey.travel(late))
+	assert(not L.set_cam(late,site))
+	# A previously trained valve must trip before the new cam.
+	var sequence = s.simulation_copy()
+	sequence.fleet.ice.valves = 1<<site
+	L.plan_trip(sequence)
+	assert(L.set_cam(sequence,route[2]) and sequence.fleet.ice.raising.trip==trip)
+	sequence.advance_offline(240.)
+	assert(sequence.fleet.ice.valves==((1<<site)|(1<<route[2])))
+
 func play(t):
 	var b = t.map.ice
 	var y = b.yard
@@ -40,6 +95,7 @@ func play(t):
 	var f: Dictionary = s.fleet.ice
 	var fast: bool = t.decision==1.
 	var hits := 0
+	var cams := not fast and "--lock-cams" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
 	t.key(KEY_J)
 	t.settle()
@@ -83,12 +139,23 @@ func play(t):
 			if j==11 and k==4: await t.capture("pipeline")
 		assert(L.active(s) and not y.draft and not L.submit(s,g,route))
 		check(t)
+		if not j: await cam_check(t,route)
 		if fast and j in [1,7]:
 			assert(f.has("waiting"))
 			continuity(s)
 			await t.capture("lockqueue")
 		for k in 300:
 			if not L.active(s) or (fast and not f.has("waiting") and j<17): break
+			if cams and L.socket(s)>=0:
+				var socket := L.socket(s)
+				var source: Vector2 = b.point(game,f.raising.path[0])
+				t.click(source,true,false)
+				assert(b.held==13)
+				t.wait_for_drive(.55)
+				var dest: Vector2 = b.point(game,socket)
+				t.move_to(dest)
+				t.click(dest,false,false)
+				if f.get("raising",{}).get("cam",-1)==socket or f.get("valves",0)&(1<<socket): hits += 1
 			var valve := L.valve(s)
 			if fast and valve>=0 and not (f.get("valves",0)&(1<<valve)):
 				var gate: int = f.raising.gate
@@ -109,8 +176,12 @@ func play(t):
 			t.key(KEY_V)
 			t.settle()
 	print("Valves ",hits)
-	assert(hits==(26 if fast else 0))
-	assert(absf(t.elapsed-start-(603.5 if fast else 1676.))<18.)
+	if cams:
+		assert(hits==26 and absf(t.elapsed-start-950.3)<10.)
+		for gap in t.gaps: assert(gap[0]<60.)
+	else:
+		assert(hits==(26 if fast else 0))
+		assert(absf(t.elapsed-start-(603.5 if fast else 1676.))<18.)
 	assert(L.count(s)==18 and not L.active(s))
 	t.key(KEY_V)
 	t.settle()

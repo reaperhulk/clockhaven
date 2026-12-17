@@ -3724,7 +3724,7 @@ func controls_menu():
 			control_section(670,175,"North Locks",[
 				["West / Crown / East","Select a gate"],
 				["Tap or drag","Go → numbers → triangle"],
-				["Teal rings","Reachable steps"],
+				["Gold cam → ring","Set a valve in advance"],
 				["Retrace","Undo one step"],
 				["Next step","Hint for a short route"],
 				["Teal valve","Tap to boost a lift"]])

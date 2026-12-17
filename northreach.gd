@@ -1248,6 +1248,11 @@ func tick(game, delta: float):
 		if sunpress.prior>=0 and n>sunpress.prior: game.play_sound(game.BELL,-8.)
 		sunpress.prior = n
 	else: sunpress.prior = -1
+	if ice.inside and game.state.Locks.active(game.state):
+		var n: int = game.state.fleet.ice.raising.hits
+		if ice.yard.heard>=0 and n>ice.yard.heard: game.play_sound(game.LATCH,-13.)
+		ice.yard.heard = n
+	else: ice.yard.heard = -1
 	if span.inside:
 		span.preview_pair(game)
 		var n: int = game.state.Sync.count(game.state)
@@ -2979,6 +2984,10 @@ func overlay(h):
 		elif s.Stars.open(s): progress = "%d / 24 charts"%s.Stars.count(s)
 		elif s.Honey.count(s)==18: progress = "%d / 12 lamps"%s.Honey.lit(s)
 		elif s.Honey.open(s): progress = "%d / 18 cells"%s.Honey.count(s)
+		# Keep the inspected workshop in the header when its final
+		# part unlocks the next destination on the map.
+		if ice.inside and s.Locks.open(s): progress = "%d / 18 lifts"%s.Locks.count(s)
+		if yard.inside: progress = "%d / 12 rigged"%s.Air.total(s)
 		h.label(268,71,progress,15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)

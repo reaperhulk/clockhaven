@@ -262,6 +262,10 @@ A valve accepts a tap between 16% and 92% of its segment. Opening it trims four 
 
 The active simulation alternates Crown, West and East, queues lifts and teaches 26 valves in 10:04. The exploratory simulation finishes East first, then Crown and West, and taps out each route without valve assistance in 27:56. These policies vary several choices together. The times measure the combined effects.
 
+Drag the reusable cam from the pipe inlet to the next untrained valve to set it before the pulse arrives. It triggers at the same 20% shaft position as a trained valve. A drop during the manual timing window opens the valve directly. Recall an armed cam by tapping it. Setting or recalling it early consumes no turns. A brass collar stays on each trained spindle.
+
+Run `godot --headless --script tests/industrial_route.gd -- --explore --lock-cams` to compare the same East-first route with early cam placement. The replay checks the next socket every second and spends 0.55 seconds on each drag. It trained 26 valves and finished in 15:50. The longest input gap fell from 138 to 55 seconds. The standard exploratory route still measures unattended lifts.
+
 ## Gale Reach
 
 The central lock drives a common shaft through twenty spur meshes. Each of eighteen towers takes one to three interchangeable gear pairs. The gears in each pair have 72 teeth between them, keeping their centers 3.6 units apart. Shafts on neighboring towers use staggered heights for clearance.

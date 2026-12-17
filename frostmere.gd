@@ -256,6 +256,9 @@ func release(game,p: Vector2):
 	var k := held
 	held = -1
 	var s = game.state
+	if k==13:
+		yard.drop_cam(self,game,p)
+		return
 	if k==10:
 		if s.Locks.open(s): yard.wide = not yard.wide
 		game.north.view_ice(game,s.Locks.open(s))

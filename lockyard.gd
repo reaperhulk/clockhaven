@@ -16,9 +16,38 @@ var options := []
 var hint := -1
 var last := []
 var planning := false
+var cam_lift := -1
+var cam_target := -1
 var wide := false
+var collars := []
+var installed := -1
+var heard := -1
+
+# A keyed collar seats above the spindle crown. Its offset pin inherits
+# the real arbor transform, including reversals on neighbouring works.
+func make_collars(b):
+	var m := preload("res://metalwork.gd").new()
+	m.ring(.106,.18,.328,.11,b.GOLD,20)
+	m.disk(.32,.42,.079,b.NAVY,24,false)
+	m.ring(.319,.416,.425,.08,b.GOLD,24)
+	m.disk(.14,.495,.071,b.GOLD,16,false)
+	m.bar(0.,.108,.56,.155,.501,.077,b.GOLD)
+	m.bar(0.,.177,.518,.101,.55,.024,b.MINT)
+	var start := m.vertices.size()
+	m.disk(.091,.601,.123,b.NAVY,12,false)
+	m.disk(.069,.674,.023,Color("fff8b5"),12,false)
+	for j in range(start,m.vertices.size()): m.vertices[j] += Z*.47
+	var mesh = m.bake()
+	for work in b.works:
+		var cap := MeshInstance3D.new()
+		cap.mesh = mesh
+		cap.material_override = b.finish
+		work.joint.add_child(cap)
+		cap.hide()
+		collars.append(cap)
 
 func build(b,map):
+	make_collars(b)
 	var c = map.city
 	root = c.group(b.root,Vector3.ZERO)
 	var base = c.group(root,Vector3.ZERO)
@@ -83,6 +112,9 @@ func build(b,map):
 func sync(b,map,s):
 	if not L.open(s):
 		if root: root.hide()
+		if installed>0:
+			for cap in collars: cap.hide()
+		installed = 0
 		last.clear()
 		draft.clear()
 		selected = 0
@@ -94,6 +126,11 @@ func sync(b,map,s):
 		gates[g].position.y = 1.84+.62*(L.levels(s)[g]+L.progress(s,g))
 		pistons[g].scale.y = gates[g].position.y-1.56
 	var f: Dictionary = s.fleet.ice
+	var mask: int = f.get("valves",0)
+	if L.active(s) and f.raising.has("cam"): mask |= 1<<f.raising.cam
+	if installed!=mask:
+		for i in collars.size(): collars[i].visible = (mask&(1<<i))!=0
+		installed = mask
 	var status := [L.count(s),f.get("raising",{}).get("gate",-1),f.has("waiting"),s.Honey.pending(s)]
 	if status==last: return
 	last = status
@@ -152,8 +189,16 @@ func press(b,game,p: Vector2):
 			refresh(s)
 			return
 	if L.active(s) and not planning:
-		if L.relieve(s,b.hit(game,p)):
-			game.play_sound(game.LATCH,-9.)
+		var site: int = b.hit(game,p)
+		if site==s.fleet.ice.raising.path[0] and L.socket(s)>=0:
+			b.held = 13
+			cam_lift = L.count(s)
+			cam_target = L.socket(s)
+		elif L.recall(s,site):
+			sync(b,game.north,s)
+			game.play_sound(game.SEAT,-11.)
+			game.save()
+		elif L.relieve(s,site):
 			game.save()
 		return
 	if not available(s,selected): return
@@ -172,6 +217,14 @@ func press(b,game,p: Vector2):
 		return
 	b.held = 12
 	add(b,game,b.hit(game,p))
+
+func drop_cam(b,game,p: Vector2):
+	var s = game.state
+	if cam_lift!=L.count(s) or b.hit(game,p)!=cam_target: return
+	if L.set_cam(s,cam_target):
+		sync(b,game.north,s)
+		game.play_sound(game.SEAT,-8.)
+		game.save()
 
 func overlay(b,h) -> Array:
 	var game = h.game
@@ -232,11 +285,22 @@ func overlay(b,h) -> Array:
 		if not f.has("waiting") and not options: desc = "Last gate   •   "+L.NAME[f.raising.gate]
 		h.label(792,337,desc,18,h.WHITE,true,444)
 		h.label(792,389,"Valves opened   •   %d / %d"%[f.raising.hits,f.raising.path.size()-1],18,h.MINT,false,444)
-		h.label(792,432,"Opened valves remember their timing",16,h.FAINT,false,444)
-		var learned := true
-		for site in f.raising.path.slice(1):
-			if not (f.get("valves",0)&(1<<site)): learned = false
-		help = "Automatic valves   •   V to inspect" if learned else "Tap the teal valve ahead of the gold pulse   •   V to inspect"
+		var cam: int = f.raising.get("cam",-1)
+		var next := L.socket(s)
+		var detail := "Trained valves open automatically"
+		help = "Automatic valves   •   V to inspect"
+		if cam>=0:
+			detail = "Cam set   •   Tap it to recall"
+			help = "The cam returns when the pulse opens the valve"
+		elif next>=0:
+			detail = "Drag the gold cam to the teal ring"
+			help = "Set the cam ahead of time or tap when the ring fills"
+			if L.valve(s)==next:
+				detail = "Tap the teal valve now"
+				help = "Once opened, this valve remembers its timing"
+			if b.held==13:
+				help = "Release on teal to set the cam   •   Pull away to cancel" if cam_target==next and cam_lift==L.count(s) else "Pulse passed   •   Release to try again"
+		h.label(792,432,detail,17,h.FAINT,false,444)
 	elif L.count(s)==18:
 		h.label(792,340,"The northern pass is clear",19,h.WHITE,true,444)
 		h.panel(803,368,420,83,h.INK,h.GOLD,14)
@@ -248,8 +312,11 @@ func overlay(b,h) -> Array:
 		for j in route.size()-1:
 			var a: Vector2 = b.point(game,route[j])
 			var z: Vector2 = b.point(game,route[j+1])
-			h.draw_line(a,z,h.INK,10,true)
-			h.draw_line(a,z,h.GOLD,4,true)
+			# Leave the installed pins visible inside their bezels.
+			var line_start := a.move_toward(z,18.) if installed&(1<<route[j]) else a
+			var line_end := z.move_toward(a,18.) if installed&(1<<route[j+1]) else z
+			h.draw_line(line_start,line_end,h.INK,10,true)
+			h.draw_line(line_start,line_end,h.GOLD,4,true)
 			if int(at)==j:
 				var p := a.lerp(z,at-j)
 				h.draw_circle(p,9,h.INK)
@@ -257,13 +324,32 @@ func overlay(b,h) -> Array:
 		for site in route.slice(1):
 			if f.get("valves",0)&(1<<site):
 				var v: Vector2 = b.point(game,site)
-				h.draw_circle(v,14,h.INK)
-				h.cog(v,11,h.GOLD)
-		var i := L.valve(s)
-		if i>=0 and not (f.get("valves",0)&(1<<i)):
-			var p: Vector2 = b.point(game,i)
-			h.draw_circle(p,31,h.INK,false,9,true)
-			h.draw_circle(p,31,h.MINT,false,4,true)
-			h.draw_circle(p,13,h.INK)
-			h.draw_circle(p,8,h.MINT)
+				h.draw_circle(v,18,h.INK,false,5,true)
+				h.draw_circle(v,18,h.GOLD,false,2,true)
+		var target := L.socket(s)
+		var cam: int = f.raising.get("cam",-1)
+		if target>=0 or cam>=0:
+			var origin: Vector2 = b.point(game,route[0] if cam<0 else cam)
+			if cam<0:
+				h.draw_circle(origin,23,h.INK)
+				h.cog(origin,16,h.GOLD)
+			h.ring(origin,23,h.GOLD)
+			if cam>=0:
+				var step := route.find(cam)-1
+				var fraction := clampf(inverse_lerp(f.raising.cam_start,step+.2,at),0.,1.)
+				if fraction>0.: h.draw_arc(origin,29,-PI/2,-PI/2+TAU*fraction,48,h.MINT,4,true)
+			else:
+				var p: Vector2 = b.point(game,target)
+				var live := L.valve(s)==target
+				h.draw_circle(p,30,h.INK,false,8,true)
+				h.draw_circle(p,30,h.MINT,false,3,true)
+				if live:
+					h.draw_circle(p,20,h.INK)
+					h.draw_circle(p,14,h.MINT)
+					h.draw_arc(p,35,-PI/2,-PI/2+TAU*(.92-fmod(at,1.))/.76,48,h.MINT,4,true)
+				if b.held==13 and cam_target==target and cam_lift==L.count(s):
+					var pointer: Vector2 = game.north.pointer
+					if pointer.distance_to(origin)>52: game.north.arrow(h,origin.move_toward(pointer,26),pointer.move_toward(origin,20),h.GOLD,false)
+					h.draw_circle(pointer,17,h.INK)
+					h.cog(pointer,14,h.GOLD)
 	return [title,help]
