@@ -396,3 +396,32 @@ func sync_quadrants(city, s):
 			leaves[n] = casting.attach(rotor,city.metal)
 			leaves[n].set_meta("count",count)
 		leaves[n].visible = count>0
+
+# Four stacked cams key to the existing .135-radius spindle. The lowest
+# rests on its .28-high foot. The outer hoop never descends below .83.
+# The table station count sets the lobes. Each crest gets a timing mark.
+var cams: Array[MeshInstance3D] = []
+
+func sync_cams(city, s):
+	var count: int = s.cam_orders.size()-N.pending_cams(s)
+	while cams.size()>count: cams.pop_back().queue_free()
+	while cams.size()<count:
+		var level := cams.size()
+		var job: Dictionary = s.cam_orders[level]
+		var lobes: int = PLAN[job.table][3]
+		var blank := preload("res://metalwork.gd").new()
+		var r := 1.52-level*.28
+		var y := .28+level*.12
+		var tint := Color("226071") if level%2 else Color("9c4527")
+		var steps := lobes*12
+		for j in steps:
+			var a := TAU*j/steps
+			var b := TAU*(j+1)/steps
+			var p := blank.radial(a,r+.085*cos(a*lobes))
+			var q := blank.radial(b,r+.085*cos(b*lobes))
+			blank.strip(p,q,.136,y+.05,.10,tint)
+			blank.strip(p,q,r-.13,y+.11,.02,city.BRASS)
+			if j%12==0:
+				blank.bar(a,r-.235,r-.14,.065,y+.11,.02,Color("87faef"))
+		blank.ring(.136,r-.25,y+.11,.02,city.BRASS,steps)
+		cams.append(blank.attach(rotor,city.metal))

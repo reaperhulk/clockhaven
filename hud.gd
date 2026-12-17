@@ -3574,7 +3574,16 @@ func controls_menu():
 			label(147,673,"When stalled, click the marked gear for Torque or visit a district to change its gear pair.",17,WHITE,false,986)
 			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
 			return
-		if game.north.chart.visible(game.north,game.state):
+		var cams: bool = game.north.N.ring_complete(game.state)
+		if cams and not game.north.detail:
+			control_section(670,175,"Crown drive",[
+				["Gold → teal","Drag a press to a table"],
+				["Hold over table","Compare cost and premium"],
+				["Release","Start or queue one cam"],
+				["Matching numbers","One production order"],
+				["Queued → Crown","Cancel for a full refund"],
+				["Visit active press","Adjust bypass valves"]])
+		elif game.north.chart.visible(game.north,game.state):
 			control_section(670,175,"Polar sky",[
 				["Constellation","Visit a cable or select a chart"],
 				["Load → Deliver","Send a chart to the Crown"],
@@ -3598,6 +3607,14 @@ func controls_menu():
 				["Drop off the signs","Cancel without paying"],
 				["Moving cart","Drag to Visit to reserve a lift"],
 				["Esc","Return to the kingdom map"]])
+		elif cams and game.north.detail:
+			control_section(670,175,"Production orders",[
+				["Esc","Return to the map"],
+				["Gold → teal","Drag a press to a table"],
+				["Release","Start or queue one cam"],
+				["Queued → Crown","Cancel for a full refund"],
+				["A","Shift under load"],
+				["Completed cam","Inspect the Crown spindle"]])
 		elif game.north.detail and game.north.selected in [2,4,6,8] and game.state.north[game.north.selected]==3:
 			control_section(670,175,"Coin table",[
 				["Gold circle","Hold the moving blank"],
@@ -3628,13 +3645,22 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		control_section(670,423,"Branch rewards",[
-			["West   /   Forge","More torque per beacon"],
-			["East   /   Mint","More brass per turn"],
-			["Foundry","Automatic downshifts"],
-			["Exchange","Automatic upshifts"],
-			["Pin left after Mint","Balance a western tower"],
-			["Pin left after Forge","Balance an eastern lens"]])
+		if cams:
+			control_section(670,423,"Balance a working press",[
+				["Gold crank pin","Drag to a bypass valve"],
+				["Teal ring","Release at compression"],
+				["Teal link","Sweep to the next valve"],
+				["All valves","65% less cutting load"],
+				["Table handoff","Finishing starts automatically"],
+				["Cam fitted","The table pays more brass"]])
+		else:
+			control_section(670,423,"Branch rewards",[
+				["West   /   Forge","More torque per beacon"],
+				["East   /   Mint","More brass per turn"],
+				["Foundry","Automatic downshifts"],
+				["Exchange","Automatic upshifts"],
+				["Pin left after Mint","Balance a western tower"],
+				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
@@ -3643,6 +3669,10 @@ func controls_menu():
 		if game.north.following:
 			label(147,673,"Each cable pays +0.2× on rewind for delivery and another +0.1× for bringing the empty carrier home.",17,WHITE,false,986)
 			label(147,698,"Reach 26 rpm to release the return latch. You can shift down once the cart is booked.",16,MINT,false,986)
+			return
+		if cams:
+			label(147,673,"Each press and table can serve one cam per era. A bigger batch earns a larger premium.",17,WHITE,false,986)
+			label(147,698,"The governor can shift at every handoff. Orders continue offline while the drive turns.",16,MINT,false,986)
 			return
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)

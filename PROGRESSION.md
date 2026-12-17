@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city and Northreach are playable. The later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach and the first automatic production queue are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants and four automatic cams. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -32,6 +32,9 @@ The central city and Northreach are playable. The later time bands are design go
 | Crown beacon | 26:03 | 30:05 |
 | Four charts and four returns | 27:18 | 32:41 |
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
+| Four production cams | 34:35 | 46:44 |
+
+The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
 Treat these as repeatable simulation measurements. Compare with fresh playtest splits before drawing conclusions about how long it takes someone to learn each mechanic.
 
@@ -40,6 +43,12 @@ Treat these as repeatable simulation measurements. Compare with fresh playtest s
 After lighting the Crown, finish a press and its matching table. Drag between the pair's map gears to cut tools. Drag the double-ringed gear to the Crown. Each pair funds one quadrant, in any order. Commissioning commits the pair until rewind and lets both machines keep their tooling once all six leaves seat. The press adds 2 N·m at the motor and the table adds 50% of base blank value.
 
 Each leaf takes one pass of the fitted machine's stations. The first half machines the part. The second feeds it automatically. In the Crown view, drag a ready gold pin to the reader to skip the remaining feed. Active star charts take priority. The machine continues feeding while the player works elsewhere. A stopped shaft cannot cut another leaf. Rewinding clears the ring.
+
+## Automatic cams
+
+The first automation choice is how to match four presses to four tables. Each order makes the smallest batch of at least 24 pieces that uses whole revolutions of both machines. A larger batch costs more brass and raises the table premium further. One cam can run and one can wait. The queue, bypass valves and tool assignments persist across sessions and clear on rewind.
+
+The motor integrator splits exactly when an order hands off and when it finishes. The governor compares loaded output at each boundary. Each batch costs 24,000 brass per piece. Each piece contributes one percentage point of the receiving table's base value per blank once the cam seats. The Crown spindle carries a stack of cams in production order. The table's station count determines the number of lobes.
 
 ## What earns, what limits and what persists
 

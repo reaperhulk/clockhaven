@@ -336,7 +336,13 @@ func draw_sky(h, hover: int) -> Array:
 				if home==4:
 					title = "24 stars lit   •   4 carts home   •   +0.4× at rewind"
 					tip = "Return to the map and finish workshop pairs to build the Crown ring"
-					if s.quadrants.size()==4: tip = "Crown ring complete   •   Both tools active in every workshop pair"
+					if N.ring_complete(s):
+						title = "Crown ring   •   %d / 4 cams fitted"%(s.cam_orders.size()-N.pending_cams(s))
+						tip = "Esc for map   •   Drag a gold press to a teal table to program a cam"
+						if N.pending_cams(s)>0:
+							var head := N.cam_head(s,N.active_cam(s))
+							tip = "%s   •   %.1f N·m load   •   Esc to inspect the queue"%[N.NAMES[head],N.cam_load(s)]
+						elif s.cam_orders.size()==4: tip = "All four tables upgraded   •   Select a constellation to preview a guide"
 			return [title,tip]
 		return ["Crown   •   %d / 4 constellations"%complete(s),"Select a constellation to visit its freight cable"]
 	var town: int = ROUTES[i]

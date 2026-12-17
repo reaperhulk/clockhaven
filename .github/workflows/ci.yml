@@ -290,8 +290,8 @@ jobs:
           CHART_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/chart-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/sky" xvfb-run -a python3 tools/check_godot.py --expect "PASS: polar constellations" godot --audio-driver Dummy --script tests/constellation.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/crown-route" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Crown route" godot --audio-driver Dummy --script tests/crown_route.gd
           python3 tools/check_godot.py --expect "PASS: Crown route" godot --headless --script tests/crown_route.gd -- --explore
-          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/industry-saves" python3 tools/check_godot.py --expect "PASS: industrial route" godot --headless --script tests/industrial_route.gd
-          NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: industrial route" godot --audio-driver Dummy --script tests/industrial_route.gd -- --explore
+          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/industry-saves" python3 tools/check_godot.py --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --explore
+          NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
           CHART_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/guide-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/guides" xvfb-run -a python3 tools/check_godot.py --expect "PASS: constellation guides" godot --audio-driver Dummy --script tests/guides.gd
           XDG_DATA_HOME="$RUNNER_TEMP/weights-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: brass counterweights" godot --audio-driver Dummy --script tests/weights.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/northreach" xvfb-run -a python3 tools/check_godot.py --expect "PASS: branch selection" godot --audio-driver Dummy --script tests/branch.gd

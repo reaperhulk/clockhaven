@@ -49,9 +49,21 @@ func in_stroke(game,j: int) -> bool:
 	var work = game.north.sites[i].works
 	return j/work.heads==anchor/work.heads and ready(game,anchor) and (work.rotor_angle-close_angle)*N.direction_at(i)>=-1e-8
 
+# The same pressure window can return part of the cutting stroke
+# through a bypass valve. The next press has its own balance settings.
+func balancing(s, i: int) -> bool:
+	return not s.cam_orders.is_empty() and N.cam_head(s,N.active_cam(s))==i
+
+func set_valve(s, i: int, j: int) -> bool:
+	if balancing(s,i): return j in N.active_cam(s).balanced
+	return (s.primed&N.valve_bit(i,j))!=0
+
+func count_set(s, i: int) -> int:
+	return N.active_cam(s).balanced.size() if balancing(s,i) else N.primed(s,i)
+
 func neighbor(game,j: int) -> bool:
 	var i: int = game.north.selected
-	return j!=anchor and j>=0 and j<N.valves(i) and not game.state.primed&N.valve_bit(i,j) and in_stroke(game,j)
+	return j!=anchor and j>=0 and j<N.valves(i) and not set_valve(game.state,i,j) and in_stroke(game,j)
 
 func pin(game, work) -> Vector2:
 	return game.screen_point(work.pin.to_global(Vector3.UP*.94))
@@ -59,7 +71,7 @@ func pin(game, work) -> Vector2:
 func hit(game, p: Vector2) -> bool:
 	if not active(game) or not game.state.couplings[4]: return false
 	var i: int = game.north.selected
-	return N.primed(game.state,i)<N.valves(i) and pin(game,game.north.sites[i].works).distance_to(p)<=GRIP
+	return count_set(game.state,i)<N.valves(i) and pin(game,game.north.sites[i].works).distance_to(p)<=GRIP
 
 func press(game, p: Vector2) -> bool:
 	if not hit(game,p): return false
@@ -73,7 +85,7 @@ func target(game, p: Vector2) -> int:
 	var i: int = game.north.selected
 	var work = game.north.sites[i].works
 	for j in N.valves(i):
-		if game.state.primed&N.valve_bit(i,j): continue
+		if set_valve(game.state,i,j): continue
 		if game.screen_point(work.valve_tip(j)).distance_to(p)<=GRIP: return j
 	return -1
 
@@ -109,7 +121,7 @@ func release(game, p: Vector2):
 	cancel()
 	timer = 1.4
 	if j<0:
-		message = "Drag the crank pin to an unprimed valve"
+		message = "Drag the crank pin to an open ring"
 	elif not ready(game,j):
 		var work = game.north.sites[game.north.selected].works
 		if not game.state.couplings[4] or game.state.speed<=0:
@@ -120,6 +132,14 @@ func release(game, p: Vector2):
 			message = "Compression ended   •   Release before the teal arc runs out"
 		else:
 			message = "Still compressing   •   Hold until the ring turns teal"
+	elif balancing(game.state,game.north.selected):
+		var job := N.active_cam(game.state)
+		job.balanced.append(j)
+		if extra>=0: job.balanced.append(extra)
+		N.govern(game.state)
+		message = "Pressure returned   •   %.1f N·m load"%N.cam_load(game.state)
+		game.play_sound(game.LATCH,-4.)
+		game.save()
 	else:
 		game.state.primed |= N.valve_bit(game.north.selected,j)
 		message = "Valve primed   •   +%.2f N·m at the motor until rewind"%N.VALVE_TORQUE
@@ -133,7 +153,7 @@ func footer(h, links := false):
 	var game = h.game
 	var s = game.state
 	var i: int = game.north.selected
-	var count := N.primed(s,i)
+	var count := count_set(s,i)
 	var title := "%s   •   %d / %d valves   •   %.2f N·m at motor"%[N.NAMES[i],count,N.valves(i),s.stall_torque()]
 	var speed: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*N.tool_ratio(i)*60/TAU
 	var line := "32 → %d teeth   •   %.1f cycles/min"%[N.PLAN[i][1],speed]
@@ -155,7 +175,7 @@ func footer(h, links := false):
 		if j>=0:
 			var work = game.north.sites[i].works
 			tip = "Hold here until the ring turns teal"
-			if neighbor(game,j): tip = "Release for two valves   •   +%.2f N·m at motor"%(2*N.VALVE_TORQUE)
+			if neighbor(game,j): tip = "Release to balance two valves" if balancing(s,i) else "Release for two valves   •   +%.2f N·m at motor"%(2*N.VALVE_TORQUE)
 			elif ready(game,j):
 				tip = "Release now   •   Compression stroke"
 				if j==anchor and (neighbor(game,j-1) or neighbor(game,j+1)):
@@ -165,6 +185,12 @@ func footer(h, links := false):
 				tip = "Hold here   •   Release on teal in ~%.1f s"%maxf(.1,wait)
 	var tooling: String = game.north.tooling_line(s,i)
 	if tooling: line = tooling
+	if balancing(s,i):
+		title = "%s   •   %d / %d bypass valves   •   %.1f N·m load"%[N.NAMES[i],count,N.valves(i),N.cam_load(s)]
+		line = "Pressing %d%%   •   %.1f cycles/min   •   Esc for map"%[floori(100*N.cam_fraction(s,N.active_cam(s))),speed]
+		if count==N.valves(i): tip = "Balanced   •   Cutting load reduced by 65%"
+		elif not down: tip = "Drag crank to valve on compression to reduce cutting load"
+		if N.required_shift(s,N.cam_load(s))!=N.Shift.NONE: tip = "Press 1 for Reduction or A for the governor"
 	h.label(321,724,title,19,h.GOLD,true,710)
 	h.label(321,747,tip,16,h.MINT,false,710)
 	h.label(321,770,line,15,h.FAINT,false,710)
@@ -195,12 +221,12 @@ func draw(h):
 				h.draw_line(end+dir*27,tip,h.INK,8,true)
 				h.draw_line(end+dir*27,tip,h.MINT,3,true)
 				h.draw_colored_polygon(PackedVector2Array([tip,tip-dir*9-wing,tip-dir*9+wing]),h.MINT)
-	if N.primed(game.state,i)<N.valves(i):
+	if count_set(game.state,i)<N.valves(i):
 		h.draw_circle(crank,22,h.INK,false,7,true)
 		h.draw_circle(crank,22,h.GOLD,false,3,true)
 	for j in N.valves(i):
 		var p: Vector2 = game.screen_point(work.valve_tip(j))
-		if game.state.primed&N.valve_bit(i,j):
+		if set_valve(game.state,i,j):
 			h.draw_circle(p,11,h.INK,true,-1,true)
 			h.draw_polyline(PackedVector2Array([p+Vector2(-6,0),p+Vector2(-2,5),p+Vector2(6,-5)]),h.MINT,3,true)
 			continue

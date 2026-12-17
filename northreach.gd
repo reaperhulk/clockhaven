@@ -462,7 +462,9 @@ func sync(s):
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
 			site.works.sync_tooling(city,s,i,detail and i==selected and build>2)
-			if i==9: site.works.sync_quadrants(city,s)
+			if i==9:
+				site.works.sync_quadrants(city,s)
+				site.works.sync_cams(city,s)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		if i==0: collar.position.y = lerpf(LOWER,UPPER,clampf(build-1,0,1))
@@ -776,6 +778,7 @@ func tool_counts(s, i: int) -> Vector2i:
 
 # Drag between the two finished machines. A click still inspects the
 # workshop, and none of the drives change before a valid drop.
+const CamMap = preload("res://cam_map.gd")
 var die_source := -1
 
 func die_at(game, p: Vector2) -> int:
@@ -1764,6 +1767,11 @@ func input(game, event):
 			if start.distance_to(pointer)<9:
 				selected = source
 				frame(game,true)
+			elif N.ring_complete(s):
+				if CamMap.route(game,source,pointer):
+					hint_age = 0
+					game.play_sound(game.SEAT)
+					game.save()
 			elif (crown_drop(game) and N.route_quadrant(s,source)) or (die_at(game,pointer)==die_partner(source) and N.cut_die(s,source)):
 				hint_age = 0
 				game.play_sound(game.SEAT)
@@ -1788,8 +1796,12 @@ func input(game, event):
 				begin(game,dest,false,selected)
 			return
 		if primer.down:
-			primer.release(game,pointer)
-			return
+			if workshop_shipping(s) and shipping_sign(game).has_point(pointer):
+				primer.cancel()
+				held = selected
+			else:
+				primer.release(game,pointer)
+				return
 		if polish.down:
 			polish.cancel()
 			return
@@ -2324,7 +2336,14 @@ func overlay(h):
 			help = tool_tip(h,hovered)
 			var line := tooling_line(s,hovered)
 			if line: help = line
-	if overview and open and live<0 and s.primed and not s.burnished.is_empty():
+	if overview and open and live<0 and N.ring_complete(s):
+		var source := die_source if die_source>=0 else die_at(game,h.mouse)
+		CamMap.draw(h,source)
+		if source>=0 or (not governor_hover and not selector and cable<0 and hovered!=9):
+			var tips := CamMap.tip(h,source)
+			goal = tips[0]
+			help = tips[1]
+	elif overview and open and live<0 and s.primed and not s.burnished.is_empty():
 		var source := die_source if die_source>=0 else die_at(game,h.mouse)
 		draw_pairs(h,source)
 		if source<0 and hovered<0 and cable<0 and not governor_hover and not selector:

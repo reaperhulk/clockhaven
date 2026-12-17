@@ -266,7 +266,7 @@ static func forecast(s, slot: int, next_load := -1.0) -> Vector2:
 	var current: float = s.gearing(s.couplings[4])
 	var g: float = s.gearing(slot)
 	var load := line_drag(s) if s.north[0]==3 else 0.0
-	var weight := 0.0
+	var weight := cam_load(s)
 	if s.north_left>0:
 		load += lift_drag(s)
 		weight = force(s,s.north_site)
@@ -324,7 +324,7 @@ static func advice(s) -> String:
 # torque. A passing spring boost should not leave a lift stalled later.
 # Each bank unlocks one direction. Manual changes last to the next cam.
 static func govern(s):
-	if not s.governor or s.north_left<=0: return
+	if not s.governor or not s.couplings[4] or (s.north_left<=0 and active_cam(s).is_empty()): return
 	s.couplings[4] = governor_slot(s)
 
 static func governor_slot(s, next_load := -1.0) -> int:
@@ -473,6 +473,8 @@ static func finished(s, i: int) -> int:
 
 static func premium(s, i: int) -> float:
 	var gain := FINISH_BONUS+(DIE_PREMIUM if tooled(s,i) else 0.)
+	var job := cam_for(s,i)
+	if not job.is_empty() and job.finish-s.shafts[4]<=1e-8: gain += job.batch*.01
 	return gain*finished(s,i)*tool_ratio(i)
 
 static func premium_total(s, exclude := -1) -> float:
@@ -533,3 +535,82 @@ static func seat_leaf(s, press: int, index: int) -> bool:
 	var order: Dictionary = s.quadrants[press]
 	order.finish = s.shafts[4]+TAU*(5-index)*die_turns(order.source)/tool_ratio(order.source)
 	return true
+
+# The Crown can hold one working cam and one queued pattern. Both heads
+# must return to their starting indices without discarding any blanks.
+const CAM_PRICE := 24000
+const CAM_QUEUE := 2
+
+static func ring_complete(s) -> bool:
+	if s.quadrants.size()!=4: return false
+	for press in PRESSES:
+		if quadrant_progress(s,press)<1.: return false
+	return true
+
+static func cam_batch(press: int, table: int) -> int:
+	var holes := valves(press)
+	var stations: int = PLAN[table][3]
+	var count := holes*ceili(24./holes)
+	while count%stations: count += holes
+	return count
+
+static func cam_for(s, site: int) -> Dictionary:
+	for job in s.cam_orders:
+		if job.press==site or job.table==site: return job
+	return {}
+
+static func active_cam(s) -> Dictionary:
+	for job in s.cam_orders:
+		if job.finish-s.shafts[4]>1e-8: return job
+	return {}
+
+static func cam_head(s, job: Dictionary) -> int:
+	if job.is_empty() or job.start-s.shafts[4]>1e-8 or job.finish-s.shafts[4]<=1e-8: return -1
+	return job.press if job.transfer-s.shafts[4]>1e-8 else job.table
+
+static func cam_limit(s) -> float:
+	var job := active_cam(s)
+	if job.is_empty(): return INF
+	return job.transfer if cam_head(s,job)==job.press else job.finish
+
+static func cam_load(s) -> float:
+	var head := cam_head(s,active_cam(s))
+	if head<0: return 0.
+	# Cutting force is measured at the tool and reflected to the line.
+	if head%2==0: return 2.*tool_ratio(head)
+	var balance: float = active_cam(s).balanced.size()/float(valves(head))
+	return (24.+valves(head))*(1.-.65*balance)*tool_ratio(head)
+
+static func pending_cams(s) -> int:
+	var pending := 0
+	for job in s.cam_orders:
+		if job.finish-s.shafts[4]>1e-8: pending += 1
+	return pending
+
+static func program_cam(s, press: int, table: int) -> bool:
+	if press not in PRESSES or table-1 not in PRESSES or not ring_complete(s): return false
+	if not s.couplings[4] or pending_cams(s)>=CAM_QUEUE: return false
+	if not cam_for(s,press).is_empty() or not cam_for(s,table).is_empty(): return false
+	var batch := cam_batch(press,table)
+	if s.brass<batch*CAM_PRICE: return false
+	var start: float = s.shafts[4]
+	var idle := active_cam(s).is_empty()
+	if not idle: start = s.cam_orders.back().finish
+	var transfer := start+TAU*batch/(valves(press)*tool_ratio(press))
+	var finish: float = transfer+TAU*batch/(PLAN[table][3]*tool_ratio(table))
+	s.brass -= batch*CAM_PRICE
+	s.cam_orders.append({"balanced":[],"press":press,"table":table,"start":start,"transfer":transfer,"finish":finish,"batch":batch})
+	if idle: govern(s)
+	return true
+
+static func cancel_cam(s, site: int) -> bool:
+	var job := cam_for(s,site)
+	if job.is_empty() or job.start-s.shafts[4]<=1e-8: return false
+	s.brass += job.batch*CAM_PRICE
+	s.cam_orders.pop_back()
+	return true
+
+static func cam_fraction(s, job: Dictionary) -> float:
+	if s.shafts[4]<job.transfer-1e-8:
+		return clampf((s.shafts[4]-job.start)/(job.transfer-job.start),0.,1.)
+	return clampf((s.shafts[4]-job.transfer)/(job.finish-job.transfer),0.,1.)

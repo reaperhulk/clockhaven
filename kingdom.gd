@@ -45,6 +45,7 @@ var primed := 0
 var burnished := {}
 var die_orders := {}
 var quadrants := {}
+var cam_orders := []
 var north_weights := 0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
@@ -1284,7 +1285,8 @@ func jack_torque() -> float:
 
 func gravity() -> float:
 	var weight := 0.0
-	if north_left>0: weight = North.force(self,north_site)*gearing(couplings[4])
+	if not cam_orders.is_empty(): weight += North.cam_load(self)*gearing(couplings[4])
+	if north_left>0: weight += North.force(self,north_site)*gearing(couplings[4])
 	if jobs.has(2) and levels[2]>0:
 		weight += trains[0][0].reflected_load(Train.ARBOR+2,jack_torque())
 	for id in jobs:
@@ -2170,8 +2172,12 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			break
 		var tau := (FLYWHEEL + ROTOR*r*r)/resistance
 		var limit := INF
+		var cam_stop := INF
+		if couplings[4] and not cam_orders.is_empty():
+			cam_stop = North.cam_limit(self)
+			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
-			limit = (estimate.shaft_target-shafts[4])/gearing(couplings[4])
+			limit = minf(limit,(estimate.shaft_target-shafts[4])/gearing(couplings[4]))
 		if couplings[4]:
 			# Split at the last tool turn so a new die affects only
 			# subsequent motion, including on long offline advances.
@@ -2231,6 +2237,8 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				var path: Train = trains[int(drive)][couplings[i]]
 				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
+		if shafts[4]>=cam_stop-1e-8:
+			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.
 			var dock: float = freight[north_delivery].arrival
@@ -2343,6 +2351,7 @@ func rewind(choice := -1) -> void:
 		burnished.clear()
 		die_orders.clear()
 		quadrants.clear()
+		cam_orders.clear()
 		north_weights = 0
 		governor = false
 		north_site = -1
@@ -2370,7 +2379,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","cam_orders","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2408,6 +2417,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	burnished.clear()
 	die_orders.clear()
 	quadrants.clear()
+	cam_orders.clear()
 	north_weights = 0
 	chimes.fill(0)
 	banked_tunes = 0
