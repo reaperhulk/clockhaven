@@ -1,0 +1,92 @@
+extends RefCounted
+## Paired 32T screws have identical leads and opposite rotation.
+## Carrier values are the torque relieved at the descending screw.
+const SIZE := 36
+const ORE := [0,4,9,15,20]
+const LEAD := .56
+const COST := 18000000
+
+static func open(s) -> bool:
+	return s.Rain.count(s)==s.Rain.SIZE
+
+static func init(s):
+	if not open(s) or s.fleet.has("ballast"): return
+	s.fleet.ballast = {"done":0,"picks":[],"queue":[],"load":0.}
+
+static func count(s) -> int:
+	return s.fleet.ballast.done if s.fleet.has("ballast") else 0
+
+static func bay(s) -> int:
+	return mini(SIZE-1,count(s)/5)
+
+static func active(s) -> bool:
+	return s.fleet.has("ballast") and s.fleet.ballast.load>0.
+
+static func turns(n: int,j: int) -> float:
+	return .85+.75*((j+2*n)%5)+.1*(n/6)
+
+static func travel(n: int,j: int) -> float:
+	var out := 0.
+	for i in j: out += turns(n,i)
+	return out
+
+static func weight(n: int,j: int) -> int:
+	return 23+(3*j+4*n+n/6)%7+n/6
+
+static func load_for(s,n: int,j: int,k: int) -> float:
+	return (weight(n,j)-ORE[k])*s.Rime.ratio(s)
+
+static func arc(s) -> float:
+	if not active(s): return 0.
+	return (s.Honey.travel(s)-s.fleet.hive.start)*s.Rime.ratio(s)
+
+static func rpm(s) -> float:
+	return s.Honey.rpm(s)*s.Rime.ratio(s) if active(s) else 0.
+
+static func position(s,n: int) -> float:
+	var j := clampi(count(s)-5*n,0,5)
+	return travel(n,j)*TAU+(arc(s) if n==bay(s) else 0.)
+
+static func depth(s) -> int:
+	if count(s)<5: return 1
+	if count(s)<30: return 2
+	return 5
+
+static func available(s,k: int) -> bool:
+	if not open(s) or count(s)>=SIZE*5 or k not in range(5): return false
+	init(s)
+	var b: Dictionary = s.fleet.ballast
+	return not b.picks.has(k) and not b.queue.has(k) and b.queue.size()<depth(s)
+
+static func engage(s):
+	var b: Dictionary = s.fleet.ballast
+	var h: Dictionary = s.fleet.hive
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	var j := count(s)%5
+	b.load = load_for(s,bay(s),j,b.queue[0])
+	h.stop = h.start+turns(bay(s),j)*TAU/s.Rime.ratio(s)
+	s.Honey.tune(s)
+
+static func assign(s,k: int) -> bool:
+	if not available(s,k) or s.brass<COST or s.Honey.pending(s): return false
+	s.fleet.ballast.queue.append(k)
+	s.brass -= COST
+	if not active(s): engage(s)
+	return true
+
+static func undo(s) -> bool:
+	if not active(s) or s.fleet.ballast.queue.size()<2: return false
+	s.fleet.ballast.queue.pop_back()
+	s.brass += COST
+	return true
+
+static func finish(s):
+	var b: Dictionary = s.fleet.ballast
+	b.picks.append(b.queue.pop_front())
+	b.done += 1
+	b.load = 0.
+	if b.done%5==0: b.picks.clear()
+	if b.queue: engage(s)
+	else: s.Honey.tune(s)

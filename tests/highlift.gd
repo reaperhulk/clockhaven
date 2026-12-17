@@ -1,0 +1,199 @@
+extends RefCounted
+const B = preload("res://ballast.gd")
+var gauge = preload("res://tests/ember.gd").new()
+
+func check(t):
+	var view = t.map.highlift
+	var s = t.game.state
+	for row in view.bays.size()/6:
+		var prev = t.map.rain.lines[row][9]
+		for i in 6:
+			var n: int = row*6+i
+			var u: Dictionary = view.bays[n]
+			var rise := B.position(s,n)*B.LEAD/TAU
+			for j in 5:
+				var length := clampf(rise-B.travel(n,j)*B.LEAD,0.,B.turns(n,j)*B.LEAD)
+				var level = u.levels[j]
+				assert(level.visible==(length>.001))
+				if level.visible: assert(absf(length-level.scale.y)<.00001)
+			for side in 2:
+				gauge.mesh(prev,u.gears[side],32,32)
+				prev = u.gears[side]
+				var angle := B.position(s,n)*(side*2-1)
+				assert(absf(angle_difference(angle,u.shafts[side].rotation.y))<.00001)
+				var y: float = u.trays[side].position.y-u.shafts[side].position.y-1.19
+				assert(absf(y+angle*B.LEAD/TAU-side*view.height(n))<.00001)
+				assert(y>-.00001 and y<view.height(n)+.00001)
+
+func speed_check(s):
+	var sim = s.simulation_copy()
+	var start := B.arc(sim)
+	var rpm := B.rpm(sim)
+	sim.advance(.0001)
+	var measured := (B.arc(sim)-start)*60./(.0001*TAU)
+	assert(absf(measured-rpm)<.02,str([measured,rpm]))
+	var k: int = sim.Honey.gear(sim)
+	var before := B.arc(sim)
+	assert(sim.Honey.shift(sim,(k+1)%3))
+	assert(absf(B.arc(sim)-before)<.00001)
+	assert(sim.Honey.shift(sim,k))
+	assert(absf(B.arc(sim)-before)<.00001)
+
+func continuity(s):
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		b = s.get_script().new()
+		b.restore(0.)
+		for field in ["done","picks","queue"]: assert(b.fleet.ballast[field]==s.fleet.ballast[field])
+		assert(is_equal_approx(b.fleet.ballast.load,s.fleet.ballast.load))
+		assert(absf(B.arc(b)-B.arc(s))<.00001)
+	var idle = s.simulation_copy()
+	idle.couplings[4] = 0
+	idle.advance_offline(300.)
+	assert(is_equal_approx(B.arc(idle),B.arc(s)))
+	a.advance_offline(540.)
+	for j in 540: b.advance(1.)
+	assert(a.fleet.ballast==b.fleet.ballast and not B.active(a))
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001)
+	assert(is_equal_approx(a.brass,b.brass))
+	a.rewind()
+	assert(not B.open(a) and not B.count(a))
+
+# Dynamic programming over unused carriers, using only the same loaded
+# speed estimates offered to the player.
+func order(s,n: int) -> Array:
+	var costs := []
+	for j in 5:
+		var row := []
+		for k in 5:
+			var v: Vector3 = s.Rain.forecast(s,B.load_for(s,n,j,k))
+			assert(v.z>0.)
+			row.append(B.turns(n,j)/v.z)
+		costs.append(row)
+	var best := {0:[0.,[]]}
+	for mask in 31:
+		var plan: Array = best[mask][1]
+		for k in 5:
+			if mask & (1<<k): continue
+			var m := mask|(1<<k)
+			var score: float = best[mask][0]+costs[plan.size()][k]
+			if not best.has(m) or score<best[m][0]: best[m] = [score,plan+[k]]
+	return best[31][1]
+
+func play(t):
+	var g = t.game
+	var s = g.state
+	var view = t.map.highlift
+	var fast: bool = t.decision==1.
+	var start: float = t.elapsed
+	if fast: t.key(KEY_B)
+	else:
+		t.key(KEY_Z)
+		t.settle()
+		t.visit(view.LINK.get_center())
+	t.settle()
+	assert(view.inside and B.open(s))
+	var reach: float = .05*(s.Rain.TEETH.max()+2.)
+	assert(3.2-view.RAIL-view.HALF_FOOT>reach+.04)
+	assert(view.SILL>.58+s.North.FACE*.5)
+	assert(view.RAIL-.19>.64)
+	var b: Dictionary = s.fleet.ballast
+	var poor = s.simulation_copy()
+	poor.brass = 0.
+	assert(not B.assign(poor,0) and not B.assign(s,5))
+	check(t)
+	await t.capture("highlift")
+	for n in B.SIZE:
+		var plan := order(s,n) if fast else [4,3,2,1,0]
+		assert(B.count(s)==n*5)
+		var sent := 0
+		for tick in 300:
+			if B.count(s)==(n+1)*5: break
+			var stage_now: bool = not fast or not B.active(s) or (b.queue.size()==1 and B.arc(s)>TAU*.5*B.turns(n,B.count(s)%5))
+			if sent<5 and b.queue.size()<B.depth(s) and stage_now:
+				var k: int = plan[sent]
+				var pos: Vector2 = view.target(g)
+				assert(Rect2(60,134,660,525).has_point(pos),str([n,pos]))
+				var from: Vector2 = view.card(k).get_center()
+				var balance: float = s.brass
+				if n==0 and sent==0:
+					t.pull(from,Vector2(38,300))
+					assert(not B.active(s))
+				t.pull(from,pos)
+				assert(B.active(s) and b.queue.back()==k and not B.assign(s,k),str([n,sent,b]))
+				assert(absf(balance-s.brass-B.COST)<.001)
+				if n==1 and sent==1:
+					var recall: Vector2 = view.card(6).get_center()
+					t.pull(recall,recall)
+					assert(b.queue.size()==1 and s.brass==balance)
+					t.pull(from,pos)
+					assert(b.queue.back()==k)
+				sent += 1
+				t.wait_for_drive(t.decision)
+				if n==6 and sent==(2 if fast else 5):
+					continuity(s)
+					await t.capture("staged")
+				continue
+			assert(B.active(s))
+			var before: float = s.Honey.travel(s)
+			var phase := B.position(s,n)
+			var gear: float = view.bays[n].gears[0].rotation.y
+			t.wait_for_drive(1.)
+			var delta: float = (s.Honey.travel(s)-before)*s.Rime.ratio(s)
+			assert(absf(angle_difference(view.bays[n].gears[0].rotation.y,gear-delta))<.0001)
+			if B.active(s): assert(absf(B.position(s,n)-phase-delta)<.00001)
+			if g.flight and g.flight.is_running(): t.settle()
+			if tick==3 and B.active(s):
+				speed_check(s)
+				if not n: check(t)
+			if n==7 and tick==12 and fast and OS.get_environment("LIFT_FILM"):
+				await film(t,OS.get_environment("LIFT_FILM"))
+			if n==14 and tick==40: await t.capture("climb")
+		assert(B.count(s)==(n+1)*5 and sent==5 and not B.active(s))
+		check(t)
+		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
+	assert(not B.assign(s,0) and not B.undo(s))
+	await t.capture("summit")
+	t.key(KEY_V)
+	t.settle()
+	await t.capture("ridges")
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Highlift | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
+
+func film(t,folder: String):
+	var g = t.game
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var pose := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var costs := []
+	for i in 180:
+		t.wait_for_drive(1./30.)
+		var u := smoothstep(0.,179.,i)
+		g.yaw = lerpf(-.35,.25,u)
+		g.pitch = lerpf(.86,.95,u)
+		g.zoom = lerpf(12.6,15.,u)
+		g.focus = t.map.highlift.root.global_position+t.map.highlift.center(t.map,7)+Vector3(0.,4.65,0.)
+		g.update_camera()
+		check(t)
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.93)==OK)
+		costs.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	costs.sort()
+	print("Highlift draws | median ",costs[90]," | p95 ",costs[171])
+	g.state = original
+	g.focus = focus
+	g.yaw = pose.x
+	g.pitch = pose.y
+	g.zoom = pose.z
+	t.elapsed = elapsed
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)

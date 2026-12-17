@@ -40,6 +40,9 @@ static func gear(s) -> int:
 static func ratio(k: int) -> float:
 	return float(TEETH[k])/(64-TEETH[k])
 
+static func rpm(s) -> float:
+	return s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*ratio(gear(s))*60/TAU
+
 static func place(id: int) -> Vector3:
 	if id<0: return DOCK
 	return Vector3(6.4*(id/6-1)+1.87*(id%3-1),0.,-9.58-2.04*((id/3)%2))
@@ -68,7 +71,7 @@ static func driving(s) -> bool:
 	return pending(s)>0 or external_load(s)
 
 static func external_load(s) -> bool:
-	return s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Rain.active(s) or s.Dial.active(s) or s.Weave.active(s) or s.Orchard.active(s) or s.Ember.active(s) or s.Rime.active(s) or s.Helio.active(s) or s.Prism.active(s) or s.Delta.active(s)
+	return s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s) or s.Organ.active(s) or s.Ballast.active(s) or s.Rain.active(s) or s.Dial.active(s) or s.Weave.active(s) or s.Orchard.active(s) or s.Ember.active(s) or s.Rime.active(s) or s.Helio.active(s) or s.Prism.active(s) or s.Delta.active(s)
 
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
@@ -100,6 +103,7 @@ static func torque(s) -> float:
 	return .16*s.Ice.count(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
 
 static func work(s) -> float:
+	if s.Ballast.active(s): return s.fleet.ballast.load
 	if s.Rain.active(s): return s.Rain.load_at(s)
 	if s.Dial.active(s): return s.Dial.load_at(s)
 	if s.Weave.active(s): return s.Weave.load_at(s)
@@ -173,6 +177,9 @@ static func finish(s):
 	h.anchor = s.shafts[4]
 	if s.Locks.active(s):
 		s.Locks.finish(s)
+		return
+	if s.Ballast.active(s):
+		s.Ballast.finish(s)
 		return
 	if s.Rain.active(s):
 		s.Rain.finish(s)

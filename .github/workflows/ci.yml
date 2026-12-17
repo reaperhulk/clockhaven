@@ -306,7 +306,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
           NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/explore.csv" NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/industry-saves" python3 tools/check_godot.py --timeout 200 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --explore
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 320 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 390 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
           python3 tools/campaign_report.py "$RUNNER_TEMP/inspection/industry" > "$RUNNER_TEMP/inspection/industry/pacing.md"
           cat "$RUNNER_TEMP/inspection/industry/pacing.md" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/check_organ.py "$RUNNER_TEMP/inspection/industry/windglass.wav"

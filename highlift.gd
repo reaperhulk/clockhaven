@@ -1,0 +1,341 @@
+extends RefCounted
+const B = preload("res://ballast.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const DARK := Color("122843")
+const JADE := Color("087472")
+const GOLD := Color("ecaa48")
+const LAMP := Color("ffec9a")
+const BLUE := Color("52ede4")
+const RED := Color("c84931")
+# A 40T pump pinion upstream reaches 2.10 units from its shaft.
+const RAIL := .94
+const HALF_FOOT := .105
+const SILL := .735
+const LINK := Rect2(812,500,396,58)
+var inside := false
+var wide := false
+var focus := -1
+var held := -1
+var stage := -1
+var heard := -1
+var root: Node3D
+var bays := []
+var screws := {}
+var cages := []
+var floors := []
+var batches := []
+
+func center(map,n: int) -> Vector3:
+	return map.rain.anchor(map,n/6)+X*(33.6+6.4*(n%6))
+
+static func height(n: int) -> float:
+	return B.LEAD*B.travel(n,5)
+
+func screw(n: int) -> Mesh:
+	if screws.has(n/6): return screws[n/6]
+	var m := M.new()
+	var length := height(n)+1.66
+	m.disk(.21,.25+length*.5,length,DARK,18,false)
+	m.disk(.42,.33,.25,GOLD,24,false)
+	m.disk(.34,.516,.126,JADE,24,false)
+	for k in 8: m.bar(k*TAU/8,.212,.31,.06,.59,.03,LAMP if not k else GOLD)
+	# A fixed nut sees y = lead*(azimuth - shaft angle)/TAU.
+	var steps := floori((length-.44)/B.LEAD*20)
+	for k in steps:
+		var a := m.radial(k*TAU/20.,1.)
+		var b := m.radial((k+1)*TAU/20.,1.)
+		var lo := U*(.664+B.LEAD*k/20.)
+		var hi := lo+U*B.LEAD/20.
+		var lip := U*.079
+		m.quad(lo+a*.3,lo+a*.3+lip,hi+b*.3+lip,hi+b*.3,GOLD)
+		m.quad(lo+a*.205+lip,hi+b*.205+lip,hi+b*.3+lip,lo+a*.3+lip,LAMP)
+		m.quad(lo+a*.3,hi+b*.3,hi+b*.205,lo+a*.205,RED)
+	screws[n/6] = m.bake()
+	return screws[n/6]
+
+func cage(side: int) -> Mesh:
+	if cages.size()>side: return cages[side]
+	var m := M.new()
+	var tint := JADE if side==0 else RED
+	m.ring(.312,.58,0.,.45,tint,24)
+	for flip in [-1,1]:
+		m.ring(.31,.64,.251*flip,.075,GOLD,24)
+		m.bar(flip*PI/2,.49,RAIL-.115,.22,0.,.18,GOLD)
+		var first := m.vertices.size()
+		m.ring(.094,.19,0.,.47,tint,16)
+		for i in range(first,m.vertices.size()): m.vertices[i] += X*(RAIL*flip)
+	# Front load tray and its engraved lid.
+	m.bar(0.,.46,1.52,.96,-.16,.117,GOLD)
+	m.bar(0.,.56,1.434,.85,.04,.29,DARK)
+	for j in 3:
+		m.bar(0.,.564+.3*j,.835+.3*j,.76,.224,.12,BLUE if side==0 else LAMP)
+	cages.append(m.bake())
+	return cages[side]
+
+func part(c,parent,mesh):
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = c.metal
+	parent.add_child(node)
+	return node
+
+# Each storey is a single reusable casting. Its front edge is behind
+# the guide rods, leaving a clear corridor for both moving trays.
+func storey(map,k: int) -> Mesh:
+	if floors.size()>k: return floors[k][0]
+	var c = map.city
+	var node = c.group(root,Vector3.ZERO)
+	var color: Color = [JADE,RED,DARK,JADE,RED][k]
+	c.box(node,U*.48,Vector3(5.71,.94,.7),color)
+	c.box(node,U*.935,Vector3(5.96,.122,.89),GOLD)
+	c.box(node,U*.83,Vector3(5.85,.07,.77),DARK)
+	for j in 10:
+		var x := X*(j-4.5)*.555
+		c.box(node,x+U*.45+Z*.366,Vector3(.346,.55,.068),DARK)
+		c.box(node,x+U*.46+Z*.408,Vector3(.232,.389,.039),LAMP if j%3 else BLUE)
+		c.box(node,x+U*.446+Z*.44,Vector3(.26,.055,.038),GOLD)
+		c.box(node,x+U*.167+Z*.42,Vector3(.414,.054,.132),GOLD)
+	map.Batch.bake_upright(node,c.metal)
+	var mesh = node.get_child(0).mesh
+	floors.append([mesh,node.get_child(0).material_override])
+	node.free()
+	return mesh
+
+# Ore trestles run between neighbouring tower foundations. Keep the
+# walkways below the rotating teeth and vary the crossing positions.
+func trestle(map,a: Vector3,n: int):
+	var c = map.city
+	var delta := center(map,n-6)-a
+	var length := delta.z-4.22
+	var mid := a+Z*(delta.z*.5)-U*.595
+	var node = c.group(root,mid)
+	c.box(node,Vector3.ZERO,Vector3(1.91,.32,length),DARK)
+	for j in 14:
+		c.box(node,U*.197+Z*((j-6.5)*length/14.),Vector3(1.79,.097,length/14.-.024),GOLD if j%3==1 else RED)
+	for side in [-1,1]:
+		var rail: Vector3 = X*(side*.88)
+		c.box(node,rail+U*.386,Vector3(.13,.104,length),GOLD)
+		c.box(node,rail-U*.356,Vector3(.176,.43,length),JADE)
+		for i in 7:
+			var post: Vector3 = rail+Z*((i-3)*length/7.)
+			c.drum(node,post+U*.235,.061,.34,LAMP,-1,8)
+			c.drum(node,post-U*.796,.11,.51,GOLD,.182,8)
+	map.Batch.bake_upright(node,c.metal)
+
+func build(map,n: int):
+	var c = map.city
+	var a := center(map,n)
+	var fixed = c.group(root,a)
+	if n>=6 and (n+n/6)%2==0: trestle(map,a,n)
+	var high := height(n)+2.03
+	var levels := []
+	for j in 5:
+		var level = part(c,root,storey(map,j))
+		level.material_override = floors[j][1]
+		level.position = a+U*(SILL+.19+B.LEAD*B.travel(n,j))-Z*1.49
+		levels.append(level)
+	c.box(fixed,U*(SILL+.078)-Z*1.49,Vector3(6.1,.156,1.19),DARK)
+	c.box(fixed,U*(SILL+.164)-Z*1.49,Vector3(6.21,.059,1.24),GOLD)
+	for f in [-1,1]:
+		var base: Vector3 = X*2.992*f-Z*1.49
+		c.box(fixed,base+U*(high+SILL)*.5,Vector3(.14,high-SILL,.6),JADE)
+		c.box(fixed,base+U*(high+SILL)*.5+Z*.309,Vector3(.064,high-SILL,.048),GOLD)
+		c.box(fixed,base+U*high+Z*.62,Vector3(.263,.235,1.93),GOLD)
+	c.box(fixed,-Z*1.49+U*high,Vector3(6.2,.235,.94),JADE)
+	var gears := []
+	var shafts := []
+	var trays := []
+	c.box(fixed,-U*.72,Vector3(6.4,.71,4.22),DARK)
+	c.box(fixed,-U*.451,Vector3(6.4,.094,4.28),GOLD)
+	c.drum(fixed,-U*1.62,1.49,1.12,JADE,2.39,8)
+	c.drum(fixed,-U*2.26,1.53,.19,GOLD,-1,8)
+	c.box(fixed,U*high,Vector3(6.18,.26,1.09),JADE)
+	c.box(fixed,U*(high+.149),Vector3(6.28,.073,1.21),GOLD)
+	for side in 2:
+		var local := X*(side*3.2-1.6)
+		var p := a+local
+		gears.append(map.wheel(root,p,32,c.COPPER if not side else c.BRASS))
+		shafts.append(part(c,root,screw(n)))
+		shafts.back().position = p
+		trays.append(part(c,root,cage(side)))
+		c.drum(fixed,local-U*.086,.185,.69,GOLD)
+		c.drum(fixed,local+U*(high+.36),.76,.34,DARK,.65,12)
+		c.drum(fixed,local+U*(high+.58),.785,.103,GOLD,-1,12)
+		c.drum(fixed,local+U*(high+.97),.78,.712,JADE,.064,12)
+		c.drum(fixed,local+U*(high+1.35),.115,.185,LAMP,-1,10)
+		for f in [-1,1]:
+			var rail: Vector3 = local+X*(RAIL*f)
+			c.drum(fixed,rail+U*((high+.399)*.5),.082,high-.399,GOLD,-1,10)
+			c.box(fixed,rail+U*.434-Z*.96,Vector3(2*HALF_FOOT,.17,2.12),JADE)
+			c.box(fixed,rail+U*.628-Z*1.49,Vector3(.19,.242,.22),GOLD)
+			c.box(fixed,rail-U*.095-Z*1.924,Vector3(.21,1.04,.21),GOLD)
+	map.Batch.bake_upright(fixed,c.metal)
+	bays.append({"levels":levels,"gears":gears,"shafts":shafts,"trays":trays,"angle":-1.})
+
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func sync(map,s):
+	if not B.open(s):
+		if root:
+			ungroup()
+			root.queue_free()
+			root = null
+			bays.clear()
+		return
+	B.init(s)
+	if not root: root = map.city.group(map,Vector3.ZERO)
+	root.position = map.rain.root.position
+	var need := mini(36,6*(1+B.bay(s)/6))
+	if bays.size()<need: ungroup()
+	while bays.size()<need: build(map,bays.size())
+	for row in need/6:
+		var phase: float = map.rain.outputs[row]
+		for i in 6:
+			var n := row*6+i
+			var unit: Dictionary = bays[n]
+			for gear in unit.gears:
+				phase = map.city.mesh_phase(PI/2,phase,32,32)
+				gear.rotation.y = fmod(phase,TAU)
+			if unit.angle>=0 and n!=B.bay(s) and unit.angle==TAU*B.travel(n,5): continue
+			var angle := B.position(s,n)
+			if unit.angle==angle: continue
+			unit.angle = angle
+			for j in 5:
+				var length := clampf(angle/TAU-B.travel(n,j),0.,B.turns(n,j))*B.LEAD
+				var level = unit.levels[j]
+				level.visible = length>.001
+				level.scale.y = maxf(.001,length)
+			for side in 2:
+				unit.shafts[side].rotation.y = fmod(angle*(2*side-1),TAU)
+				var rise := B.LEAD*angle/TAU
+				unit.trays[side].position = unit.shafts[side].position+U*(1.19+(rise if not side else height(n)-rise))
+	if inside and wide and B.count(s)==B.SIZE*5:
+		if not batches: batches = map.Instances.districts(map,[root])
+		for batch in batches: batch.sync_group(true)
+	elif batches: ungroup()
+
+func target(game) -> Vector2:
+	var b: Dictionary = bays[B.bay(game.state)]
+	return game.screen_point(b.trays[1].global_position+Z*1.01+U*.22)
+
+func card(k: int) -> Rect2:
+	return Rect2(813,280+56*k,396,49)
+
+func press(game,p: Vector2) -> bool:
+	held = -1
+	var s = game.state
+	if not inside:
+		if game.north.rain.inside and not game.north.rain.wide and B.open(s) and LINK.has_point(p):
+			held = 10
+			return true
+		return false
+	if wide:
+		held = 11
+		return true
+	stage = B.bay(s)
+	for k in 5:
+		if card(k).has_point(p) and B.available(s,k): held = k
+	if card(6).has_point(p): held = 6
+	if card(5).has_point(p) and B.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0: held = 5
+	return true
+
+func release(game,p: Vector2):
+	var k := held
+	held = -1
+	var s = game.state
+	if k>=10:
+		if k==11 or LINK.has_point(p): game.north.view_lift(game)
+		return
+	if not inside or stage!=B.bay(s): return
+	if k==6:
+		if not card(6).has_point(p) or not B.undo(s): return
+	elif k==5:
+		if not card(5).has_point(p) or not B.active(s) or s.Honey.forecast(s,s.Honey.gear(s)).z>0: return
+		if s.Honey.shifting(s): s.Honey.allocate(s,0)
+		s.Honey.shift(s,0)
+		game.north.action(game,"reduction")
+	elif k<0 or target(game).distance_to(p)>59 or not B.assign(s,k): return
+	game.play_sound(game.LATCH,-7.)
+	game.save()
+
+var rates := []
+var key := []
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var b: Dictionary = s.fleet.ballast
+	var n := B.bay(s)
+	var done := B.count(s)
+	var title := "Highlift   •   Tower %d / 36   •   %d / 180 deliveries"%[n+1,done]
+	if wide: return [title,"V or tap to return to the screws"]
+	if done==180: return [title,"All six ridges supplied   •   V for the skyline"]
+	var j := done%5
+	var next: int = j+b.queue.size()
+	var hint := "Drag an ore carrier to the gold tray   •   Save heavy ore for longer trips"
+	var live := B.active(s)
+	var can: bool = next<5 and b.queue.size()<B.depth(s)
+	var p := target(g)
+	var current := [done,next,s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load]
+	if key!=current:
+		key = current
+		rates.clear()
+		for k in 5:
+			var v: Vector3 = s.Rain.forecast(s,B.load_for(s,n,mini(4,next),k)-b.load)
+			rates.append(v.z*s.Rime.ratio(s))
+	if can: h.ring(p,42,h.GOLD)
+	if held in range(5): g.north.arrow(h,card(held).get_center(),g.north.pointer,h.MINT)
+	h.panel(791,110,440,563,h.INK,h.EDGE,20)
+	h.label(813,147,"Highlift   •   Ore carriers",24,h.WHITE,true)
+	h.label(813,178,"Freight load and travel   •   18M per trip",17,h.FAINT)
+	for i in 5:
+		var ink: Color = h.MINT if i<j or i<next else (h.GOLD if i==next else h.FAINT)
+		var x := 813+80*i
+		h.panel(x,192,75,76,h.PANEL,ink,8)
+		h.label(x,214,"%d N·m"%B.weight(n,i),15,ink,true,75)
+		h.label(x,237,"%.2f rev"%B.turns(n,i),14,h.WHITE,false,75)
+		var mark := "Done" if i<j else ("Next" if i==next else "")
+		if i>=j and i<next: mark = "−%d"%B.ORE[b.queue[i-j]]
+		h.label(x,257,mark,14,ink,false,75)
+	for k in 5:
+		var y := card(k).position.y
+		var ok := B.available(s,k)
+		var ink: Color = h.MINT if k==held else (h.WHITE if ok else h.FAINT)
+		h.panel(813,y,396,49,h.PANEL,ink if k==held else h.EDGE,10)
+		var label := "Empty" if k==0 else "Ore   −%d N·m"%B.ORE[k]
+		h.label(828,y+31,label,18,ink,true)
+		var status := "Used" if b.picks.has(k) else "Waiting"
+		if b.queue.has(k): status = "Lifting" if b.queue[0]==k else "Staged"
+		if ok:
+			var rpm: float = rates[k]
+			status = "%.1f rpm   •   ~%.0f s"%[rpm,60.*B.turns(n,next)/rpm] if rpm>0 else "Would stall"
+		h.label(1001,y+31,status,17,ink,false,202)
+	if live:
+		var fraction := B.arc(s)/(TAU*B.turns(n,j))
+		h.panel(815,567,392,12,h.PANEL,h.EDGE,6)
+		h.panel(815,567,maxf(10,392*fraction),12,h.MINT,h.MINT,6)
+		hint = "Stage the next carrier on the descending tray" if can else "The freight climbs one screw lead per revolution"
+		if not done: hint = "Watch the two screws   •   The next tower unlocks staging"
+	if live:
+		var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+		var rpm: float = B.rpm(s)
+		if drive.z>0: h.label(813,606,"Drive %.1f / %.1f N·m   •   Screws %.1f rpm"%[drive.x,drive.y,rpm],16,h.MINT)
+		if b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
+	if b.queue.size()>1:
+		h.panel(813,616,396,42,h.PANEL,h.EDGE,9)
+		h.label(813,644,"Recall last carrier   •   Refund 18M",17,h.WHITE,true,396)
+	if not live:
+		h.label(813,584,"Each carrier can be used once per tower",16,h.FAINT)
+		h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
+	if live and s.Honey.forecast(s,s.Honey.gear(s)).z<=0:
+		h.panel(813,555,396,49,h.PANEL,h.GOLD,9)
+		h.label(813,585,"Stalled   •   Engage reduction",17,h.GOLD,true,396)
+		hint = "Use reduction to free more torque"
+	elif can and s.brass<B.COST: hint = "Need 18M brass to dispatch another carrier"
+	return [title,hint]

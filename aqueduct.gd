@@ -20,6 +20,7 @@ var heard := -1
 var held := -1
 var stage := -1
 var lines := []
+var outputs := []
 var canals := []
 var stations := []
 var batches := []
@@ -115,6 +116,7 @@ func build(map,i: int):
 			c.drum(fixed,p+U*.211,.324,.126,INK,.256,12)
 			c.drum(fixed,p+U*.286,.127,.06,LIGHT,-1,8)
 	lines.append(line)
+	outputs.append(0.)
 	for j in 2:
 		var pos := start+X*16.+shift(j)*5.32
 		c.box(fixed,pos+U*.891,Vector3(31.82,.25,1.48),SEA)
@@ -233,6 +235,7 @@ func sync(map,s):
 			root.queue_free()
 			root = null
 			lines.clear()
+			outputs.clear()
 			canals.clear()
 			stations.clear()
 		return
@@ -266,6 +269,7 @@ func sync(map,s):
 			for j in 2:
 				volume[j] += b.spent[j]
 				if n==done: volume[j] += R.lift(s,j)
+		outputs[i] = phi
 		for j in 2:
 			canals[i*2+j].set_shader_parameter("travel",volume[j])
 	if inside and wide:
@@ -401,7 +405,7 @@ func overlay(h) -> Array:
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Rainworks   •   Pump gears",26,h.WHITE,true)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	var shaft_rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*s.Honey.ratio(s.Honey.gear(s))*60/TAU
+	var shaft_rpm: float = s.Honey.rpm(s)
 	var kit := int(r.kits.back()) if R.fitted(s) else -1
 	refresh(s,n,kit)
 	if n==R.SIZE:
@@ -494,6 +498,9 @@ func overlay(h) -> Array:
 	else:
 		h.label(812,517,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,shaft_rpm],17,h.MINT)
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
+	else:
+		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
+		h.label(812,536,"Balance the lifts   [B]",18,h.GOLD,true,396)
 	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
 	if held<0 and notice and Time.get_ticks_msec()<until: tip = notice
 	if R.active(s) and v.z<=0.:

@@ -3595,6 +3595,15 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.highlift.inside:
+			control_section(670,175,"Highlift   [B]",[
+				["Carrier → gold tray","Send the next load"],
+				["Ore","Offsets freight torque"],
+				["Revolutions","Distance to the floor"],
+				["After 1 tower","Stage a second load"],
+				["After 6 towers","Stage five loads"],
+				["V","See the ridge"],
+				["Esc","Return to the map"]])
 		elif game.north.rain.inside:
 			control_section(670,175,"Rainworks   [Z]",[
 				["Gears → hub","Fit or exchange the set"],
