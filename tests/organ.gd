@@ -33,6 +33,7 @@ func continuity(s,chords := 1):
 		assert(s.save_game()==OK)
 		a = s.get_script().new()
 		a.restore(0.)
+		assert(a.fleet.organ.get("tuned",0)==s.fleet.organ.get("tuned",0))
 		assert(a.fleet.organ.to==s.fleet.organ.to and a.fleet.organ.next==s.fleet.organ.next)
 		for j in 3: assert(absf(B.remaining(a,j)-left[j])<.000001)
 	a.advance_offline(600.)
@@ -119,6 +120,7 @@ func play(t):
 	await t.capture("organ-help")
 	t.key(KEY_ESCAPE)
 	var moves := 0
+	var tuned := 0
 	for n in 18:
 		assert(B.count(s)==n)
 		var staged := false
@@ -171,7 +173,25 @@ func play(t):
 			if fast and n in [7,9,10,12,13,14,15,16] and not staged:
 				await queue(t)
 				staged = true
+			if fast:
+				for rank in 3:
+					if not B.audible(s,rank): continue
+					var left := B.remaining(s,rank)
+					var old: float = o.load
+					var stop: float = s.fleet.hive.stop
+					var key: Vector2 = b.target(game,rank)
+					if n==17 and tuned==39: await t.capture("tune")
+					t.pull(key,key)
+					assert(B.tuned(s,rank) and not B.voice(s,rank))
+					assert(o.load<old and is_equal_approx(left,B.remaining(s,rank)))
+					assert(s.fleet.hive.stop==stop and b.played[rank]==n)
+					tuned += 1
+					if n==17 and tuned==40:
+						continuity(s)
+						await t.capture("voiced")
+					break
 			t.wait_for_drive(1.)
+		assert(not o.has("tuned"))
 		assert(B.count(s)==n+1)
 		if n==8:
 			t.key(KEY_V)
@@ -213,5 +233,7 @@ func play(t):
 	await t.capture("playing-hall")
 	t.key(KEY_ESCAPE)
 	t.settle()
-	assert(absf(t.elapsed-start-(826.52 if fast else 1310.92))<28.)
+	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
+	assert(tuned==(42 if fast else 0))
+	assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
 	print("PASS: Windglass Hall | %.2f seconds | %.2f cumulative | %d routes | %d returns"%[t.elapsed-start,t.crown+t.elapsed,moves,o.swaps])

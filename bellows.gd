@@ -78,6 +78,31 @@ static func collect(s):
 		o.used[i] += v
 		o.air[j] += v
 
+# A tuned pipe speaks at lower pressure. Recompute the reflected
+# torque without changing the pump displacement or its stop angle.
+static func tuned(s,j: int) -> bool:
+	return (int(s.fleet.organ.get("tuned",0)) & (1<<j))!=0
+
+static func audible(s,j: int) -> bool:
+	if not active(s) or j not in range(3) or tuned(s,j) or s.fleet.organ.flow[j]<=0: return false
+	var left := remaining(s,j)
+	return left>.0000001 and left<=need(s,j)*.5
+
+static func voice(s,j: int) -> bool:
+	if not audible(s,j): return false
+	var o: Dictionary = s.fleet.organ
+	o.tuned = int(o.get("tuned",0)) | (1<<j)
+	update_load(s)
+	s.Honey.tune(s)
+	return true
+
+static func update_load(s):
+	var o: Dictionary = s.fleet.organ
+	o.load = 0.
+	for j in 3:
+		o.load += o.flow[j]*LOAD[j]*(.82 if tuned(s,j) else 1.)
+	o.load *= 1.-.11*spare(s)
+
 static func plan(s):
 	var o: Dictionary = s.fleet.organ
 	o.load = 0.
@@ -86,8 +111,7 @@ static func plan(s):
 		var j: int = o.to[i]
 		if j<0: continue
 		o.flow[j] += o.rates[i]
-		o.load += o.rates[i]*LOAD[j]
-	o.load *= 1.-.11*spare(s)
+	update_load(s)
 	if active(s):
 		var h: Dictionary = s.fleet.hive
 		h.travel = s.Honey.travel(s)
@@ -142,6 +166,7 @@ static func finish(s):
 		o.to = o.next
 		o.next = zeros(-1)
 		o.spent = 0
+		o.erase("tuned")
 		o.stage += 1
 		o.air.fill(0.)
 		if o.stage==SIZE: o.rest.clear()

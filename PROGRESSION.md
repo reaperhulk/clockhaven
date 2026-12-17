@@ -50,12 +50,12 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Frostmere’s thirty works | 119:02 | 211:10 |
 | All three North Locks | 129:08 | 239:15 |
 | Eighteen Gale Reach towers | 136:56 | 256:58 |
-| Windglass Hall | 150:43 | 278:49 |
-| Saltglass Delta | 178:27 | 316:10 |
-| Prism Fjord | 204:07 | 357:37 |
-| Heliograph | 213:09 | 369:29 |
-| Rimeworks | 224:45 | 389:51 |
-| Emberfall | 250:40 | 427:06 |
+| Windglass Hall | 149:51 | 278:49 |
+| Saltglass Delta | 176:34 | 316:10 |
+| Prism Fjord | 202:14 | 357:37 |
+| Heliograph | 211:16 | 369:29 |
+| Rimeworks | 222:53 | 389:51 |
+| Emberfall | 248:48 | 427:06 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -255,9 +255,10 @@ To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio
 After Gale Reach, press **U** to route the eighteen towers into an organ. The first three chords teach one rank at a time. Six pairs teach balancing, then nine triads use the entire instrument. Each finished chord adds 0.12 to the northern trade bonus term. All eighteen keys remain playable when the last pipe rises.
 
 - Each tower pumps one unit of air per rotor revolution. The installed ratio scales both flow and reflected load. Bass, Reed and Flute draw 2.8, 3.4 and 4.1 N·m at the rotor. Air delivery stops at zero shaft speed. Releasing a stop preserves delivered air.
+- Once a pipe has half its air, tap the gold wheel to hear the note and tune that rank. It draws 18% less torque for the rest of this chord, including pumps you reroute to it later. The air requirement and pump displacement stay the same. Tuning is optional.
 - Each rank closes independently when full. Up to three pumps that supplied the most air must rest for the next chord. Prepare unused pumps for that chord in advance. They take no torque until the handoff, which also works offline.
 - Start with two stops and gain a third after the first three chords. Earn a pin every three chords through chord fifteen. When all stops are released, spend pins on extra stops or automatic rerouting of freed pumps to unfinished ranks, up to three of each. Every spare pin reduces pump load by 11 percentage points.
-- The active simulation queues eight handoffs, alternates automatic returns and extra stops, and makes 65 manual assignments plus 24 automatic returns in 13m47s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
+- The active simulation queues eight handoffs, alternates automatic returns and extra stops, and tunes all 42 pipes. It makes 64 manual assignments plus 24 automatic returns in 12m55s. The longest gap between gestures fell from 73.4s to 32.4s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
 
 To capture the keyboard through Godot’s mixer, run `ORGAN_WAV=/tmp/hall.wav godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. Run `python3 tools/check_organ.py /tmp/hall.wav` to check duration, signal and peak level.
 
@@ -266,9 +267,9 @@ To capture the keyboard through Godot’s mixer, run `ORGAN_WAV=/tmp/hall.wav go
 After Windglass Hall, press **D** to follow the organ shaft into the delta. Each of the 36 stations needs a connection to a neighbour. You can plan ahead from a queued site. Only the first unfinished station draws power. Refund the last waiting station for its full brass cost.
 
 - Salt flats, reeds and basalt reefs demand 7, 14 and 22 N·m locally. A pair of gears on one shaft changes speed by 7/9, 1 or 9/7. Each station inherits its parent’s speed. The cumulative ratio must stay at one of those three values relative to the inlet. Pump load reflected to the inlet scales with this ratio. Each finished bearing adds 0.04 N·m times the ratio.
-- At 15% completion, divert water through up to two live neighbours. Each removes 23 percentage points of pumping load. The teal pipe stays on the landscape as a record of the diversion. Its marker moves only while that shaft pumps. The pump, crossing and reclaimed terraces advance with output turns and stop when the drive stalls. The job panel estimates remaining time at the current load once the drive settles.
+- At 15% completion, divert water through up to two live neighbours. Each removes 23 percentage points of pumping load. At 55%, drag from the pump back to one connected neighbour to open its outlet. Gravity drainage removes another 17 percentage points of load without changing the required revolutions. The pipe and gate stay on the landscape as a record of the diversion. Its marker moves only while that shaft pumps. The pump, crossing and reclaimed terraces advance with output turns and stop when the drive stalls. The job panel estimates remaining time at the current load once the drive settles.
 - Each three stations of one type train a crew. Sluice crews reduce pumping load by 11 percentage points each. Foundry crews shorten future cuts by 10 percentage points each. Windmill crews add one waiting slot each to the initial one. Each guild can use three crews. Stations 9, 18 and 27 each unlock one simultaneous loan. You must keep enough crews to cover existing bookings.
-- The active route matches ratios to terrain where possible, lends crews, queues branches and diverts water 56 times in 27m44s. The exploratory route fits equal gears, runs one job at a time and finishes in 37m21s. These simulations include the brass carried forward from the campaign.
+- The active route matches ratios to terrain where possible, lends crews, queues branches, diverts water 56 times and opens 36 drains in 26m43s. The longest gap between gestures fell from 60.66s to 46.44s. The exploratory route fits equal gears, runs one job at a time and finishes in 37m21s. These simulations include the brass carried forward from the campaign.
 - Set `DELTA_FILM` to an empty output directory during a rendered run of `tests/industrial_route.gd` for 240 frames at 30 fps with two drive shifts. The test checks tooth phase and angular travel as the view pulls back.
 
 ## Prism Fjord
@@ -318,7 +319,7 @@ After all 60 lifts, follow the link in Rimeworks or press **E**. A shaft under t
 
 ## Finding long gaps between gestures
 
-The `inspection-campaign` CI artifact includes `industry/active.csv` and `industry/explore.csv`. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. Each row covers one section from Crown freight onwards. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.
+The campaign job summary compares both routes. The `inspection-campaign` CI artifact includes `industry/active.csv`, `industry/explore.csv` and `industry/pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to check the timelines and regenerate the comparison. The `duration_s` column measures that section alone. The `cumulative_s` column includes the opening and all earlier sections. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. Each row covers one section from Crown freight onwards. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.
 
 The report counts time between releasing a pointer and pressing it again. It includes section boundaries, camera flights, keyboard use and scripted probes. A long gesture stays active until release. The Prism-specific figures above track gameplay events, including completed lenses. Both measurements identify places to inspect in a playtest. Neither measures how long a human takes to decide.
 

@@ -317,7 +317,7 @@ func batch_draws(map):
 	batches = map.Instances.assemble(map,groups)
 	# A row of short piles or aqueducts costs fewer triangles than one
 	# detailed gear. Keep these grouped during street inspection as well.
-	for key in [22,23,30,31,32,39,40]:
+	for key in [22,23,30,31,32,39,40,42]:
 		if mesh_cache.has(key): small_castings[mesh_cache[key]] = true
 
 func build(map):
@@ -370,10 +370,23 @@ func conduit():
 	m.bar(PI/2,.87,1.01,2.46,-.29,.04,AQUA)
 	for side in [-1,1]:
 		var start := m.vertices.size()
+		m.bar(PI/2,.77,1.41,.045,-.225,.14,JADE)
+		for j in range(start,m.vertices.size()): m.vertices[j].z += -1.16+.067*side
+	for side in [-1,1]:
+		var start := m.vertices.size()
 		m.disk(.254,-.964,1.18,BLUE,8,true)
 		m.disk(.27,-.39,.15,BRASS,8,true)
 		for j in range(start,m.vertices.size()):
 			m.vertices[j] += X*.94+Z*side*.97
+	return m
+
+# A flat gate slides sideways into the track on the downstream pile.
+# Its top stays below the lowest gear face. The last flow marker
+# stops short of the slot even with the wider discharge pulse.
+func gate():
+	var m := M.new(true)
+	m.bar(PI/2,.786,1.094,.061,-.207,.116,BRASS)
+	m.bar(PI/2,.84,1.04,.052,-.14,.018,BLUE)
 	return m
 
 func flow():
@@ -408,7 +421,7 @@ func connect_site(map,job: Dictionary):
 	part(c,group,20+tier,journal.bind(tier)).position = p
 	var tower := part(c,hub,10+job.rank,cap.bind(job.rank))
 	tower.position = U*1.54
-	edges[i] = {"root":group,"pipes":[],"foundation":foundation,"crossing":crossing,
+	edges[i] = {"root":group,"pipes":[],"gates":[],"outlet":-1,"foundation":foundation,"crossing":crossing,
 		"pair":pair,"hub":hub,"tower":tower,"lower":lower_gear,"upper":upper_gear,"output":output,"drive":drive,"angle":atan2(v.x,v.z),"teeth":D.TEETH[k],"axis":p,"y":y}
 	sites[i].hide()
 
@@ -459,11 +472,20 @@ func sync(map,s):
 			pipe.position = helper+axis*.5
 			pipe.rotation.y = atan2(axis.x,axis.z)
 			edge.pipes.append(pipe)
+			var blade := part(map.city,edge.root,42,gate)
+			blade.transform = pipe.transform.translated_local(-Z*1.16)
+			edge.gates.append(blade)
 			dirty = true
+		if edge.outlet!=job.get("outlet",-1):
+			edge.outlet = job.get("outlet",-1)
+			for k in edge.pipes.size():
+				var slide := .31 if edge.outlet==job.help[k] else 0.
+				edge.gates[k].transform = edge.pipes[k].transform.translated_local(X*slide-Z*1.16)
 		if working:
 			for k in edge.pipes.size():
 				var pipe: MeshInstance3D = edge.pipes[k]
 				markers[k].show()
+				markers[k].scale.z = 1.7 if edge.outlet==job.help[k] else 1.
 				markers[k].rotation.y = pipe.rotation.y
 				markers[k].position = pipe.position + pipe.basis.z*(.92-1.84*fposmod(travel*D.ratio(job.rank)/PI,1.))
 		var mid: float = map.city.mesh_phase(edge.angle,phase[job.parent],32,edge.teeth)
@@ -564,6 +586,8 @@ func release(game,p: Vector2):
 			if s.Honey.shifting(s): s.Honey.allocate(s,0)
 			s.Honey.shift(s,a-44)
 		game.play_sound(game.SHIFT,-7.)
+	elif D.drain(s,a,i):
+		game.play_sound(game.LATCH,-6.)
 	elif i>=0 and D.active(s) and i==d.queue.front().site and D.divert(s,a):
 		game.play_sound(game.LATCH,-5.)
 	elif D.possible(s,a,i):
@@ -601,7 +625,13 @@ func board(h,s,d):
 				var to := p-axis*34.
 				var flow_pos := fposmod(s.Honey.travel(s)*D.ratio(job.rank)/PI,1.)
 				h.draw_line(from,to,h.INK,7,true)
-				h.draw_line(from,to,h.MINT,3,true)
+				var open: bool = job.get("outlet",-1)==a
+				h.draw_line(from,to,h.GOLD if open else h.MINT,5 if open else 3,true)
+				if D.draining(s):
+					h.draw_circle(inlet,27,h.INK,false,7,true)
+					h.ring(inlet,27,h.GOLD)
+					h.draw_circle(inlet,18,h.INK)
+					g.north.arrow(h,inlet+axis*14.,inlet-axis*6.,h.GOLD,false)
 				h.draw_circle(to.lerp(from,flow_pos),5,h.WHITE)
 			h.draw_arc(p,34,-PI/2,TAU*D.progress(s)-PI/2,60,h.GOLD,5,true)
 	if target>=0:
@@ -692,12 +722,13 @@ func overlay(h) -> Array:
 			if D.progress(s)>=.15 and j.help.size()<2: help = "Drag a teal neighbour to the gold hub to divert water"
 			if d.queue.size()==D.capacity(s) and D.progress(s)<.15: help = "Queue full   •   Return the last pair to free a slot"
 			if j.help.size():
-				help = "Water diverted   •   %d%% less pumping torque"%(23*j.help.size())
+				help = "Water diverted   •   %d%% less pumping torque"%D.relief(j)
 				if j.help.size()==1:
 					for a in [D.GATE]+d.order:
 						if D.can_help(s,a):
 							help += "   •   Drag a second teal hub"
 							break
+			if D.draining(s): help = "Drag from the pump to a gold arrow to open the drain"
 			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
 	elif n==D.SIZE: state = "All thirty-six stations running"
@@ -706,7 +737,13 @@ func overlay(h) -> Array:
 	if held in range(53,56): help = "Release on another guild   •   Drag back to return the crew"
 	elif Time.get_ticks_msec()<until: help = feedback
 	h.label(814,489,state,18,h.GOLD,true)
-	h.label(814,527,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	if d.queue:
+		# A governor upshift can raise the reflected input load even as
+		# the water level falls. Show both sides of the transmission.
+		var local := D.load_at(s)/D.ratio(d.queue[0].rank)
+		h.label(814,527,"Pump %.1f N·m   •   Drive %.1f / %.1f N·m"%[local,v.x,v.y],17,h.MINT)
+	else:
+		h.label(814,527,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
 	if d.queue.size()>1:
 		h.panel(814,552,392,41,h.PANEL,h.EDGE,10)
 		h.label(814,579,"Refund last   •   %dM brass"%(D.price(d.queue.back().site)/1000000),16,h.WHITE,false,392)

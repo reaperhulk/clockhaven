@@ -54,6 +54,9 @@ func check(t):
 		var e: Dictionary = b.edges[i]
 		assert(e.pipes.size()==job.help.size())
 		for k in e.pipes.size():
+			var slide: Vector3 = e.pipes[k].transform.affine_inverse()*e.gates[k].position
+			var expected := .31 if job.get("outlet",-1)==job.help[k] else 0.
+			assert(slide.distance_to(Vector3(expected,0,-1.16))<.00001)
 			var inlet: Vector3 = b.site(job.help[k])
 			assert(e.pipes[k].position.is_equal_approx((inlet+b.site(i))*.5))
 		var parent = prev if job.parent==D.GATE else b.edges[job.parent].drive
@@ -125,6 +128,7 @@ func play(t):
 	assert(not D.submit(poor,D.GATE,0,1) and not D.active(poor))
 	assert(not D.submit(s,D.GATE,1,1))
 	var aids := 0
+	var drains := 0
 	var placed := 0
 	var last := 0
 	var sampled := false
@@ -166,6 +170,20 @@ func play(t):
 					await t.capture("watercourse")
 				t.wait_for_drive(1.)
 				break
+		if fast and D.draining(s):
+			var job: Dictionary = d.queue.front()
+			var load := D.load_at(s)
+			var u := D.progress(s)
+			assert(not D.drain(s,job.site,-1))
+			if n==10: await t.capture("drain")
+			t.pull(b.point(g,job.site),b.point(g,job.help[0]))
+			assert(job.outlet==job.help[0] and not D.drain(s,job.site,job.help[0]))
+			assert(D.load_at(s)<load and D.progress(s)==u)
+			drains += 1
+			if n==10:
+				continuity(s)
+				t.wait_for_drive(0.)
+				await t.capture("drained")
 		var i: int = n+d.queue.size()
 		if i==5 or i==6: i = 11-i
 		if i<D.SIZE and d.queue.size()<(D.capacity(s) if fast else 1) and s.brass>=D.price(i):
@@ -228,7 +246,9 @@ func play(t):
 	if OS.get_environment("DELTA_FILM"): await film(t,OS.get_environment("DELTA_FILM"))
 	t.key(KEY_ESCAPE)
 	t.settle()
-	if t.crown>0: assert(absf(t.elapsed-start-(1662.26 if fast else 2240.70))<12.)
+	print("Drained ",drains," | Delta seconds ",t.elapsed-start)
+	assert(drains==(36 if fast else 0))
+	if t.crown>0: assert(absf(t.elapsed-start-(1603.04 if fast else 2240.70))<12.)
 	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
 
 func film(t,folder: String):

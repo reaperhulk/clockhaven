@@ -140,7 +140,25 @@ static func progress(s) -> float:
 
 static func load_at(s) -> float:
 	var job: Dictionary = s.fleet.delta.queue.front()
-	return effort(s,job.site,job.rank)*(1.-.23*job.help.size())
+	return effort(s,job.site,job.rank)*(1.-relief(job)*.01)
+
+static func relief(job: Dictionary) -> int:
+	return 23*job.help.size()+(17 if job.has("outlet") else 0)
+
+# The exposed terrace can drain under gravity through one of the
+# fitted channels. The gate stays open until the station is complete.
+static func draining(s) -> bool:
+	if not active(s): return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	return not job.help.is_empty() and not job.has("outlet") and progress(s)>=.55
+
+static func drain(s,i: int,a: int) -> bool:
+	if not draining(s): return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.site!=i or a not in job.help: return false
+	job.outlet = a
+	s.Honey.tune(s)
+	return true
 
 static func can_help(s,a: int) -> bool:
 	if not active(s): return false

@@ -3633,12 +3633,12 @@ func controls_menu():
 				["Fit a pair","Tap or drag onto site"],
 				["Lower speed","More torque at the site"],
 				["Teal → gold","Divert water after 15%"],
-				["Queue","Extend from queued hubs"],
+				["Gold drain","Drag back after 55%"],
 				["Crew loan","Drag between guilds at 9"]])
 		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[
 				["Drag a stop","Feed a lit wheel"],
-				["Stop number","Air per shaft turn"],
+				["Gold wheel","Tap at half air to tune"],
 				["Tap / drag","Release / redirect"],
 				["Rest","Top pumps cool one chord"],
 				["Auto returns","Reroute freed stops"],

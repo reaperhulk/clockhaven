@@ -233,6 +233,11 @@ func press(game,p: Vector2) -> bool:
 	if stage<B.SIZE-1 and (B.active(game.state) or preparing==stage or game.state.fleet.organ.next.count(-1)<18) and SWITCH.has_point(p):
 		held = 31
 		return true
+	if preparing!=stage:
+		for j in 3:
+			if B.audible(game.state,j) and p.distance_to(target(game,j))<=47:
+				held = 32+j
+				return true
 	for k in 8:
 		if button(k).has_point(p):
 			held = 18+k
@@ -251,6 +256,12 @@ func release(game,p: Vector2):
 		game.north.view_organ(game,false)
 		return
 	if k<0 or stage!=B.count(s): return
+	if k in range(32,35):
+		var rank := k-32
+		if p.distance_to(target(game,rank))<=47 and B.voice(s,rank):
+			sound(game,stage,rank)
+			game.save()
+		return
 	if k==31:
 		if SWITCH.has_point(p): preparing = -1 if preparing==stage else stage
 		return
@@ -338,14 +349,19 @@ func overlay(h) -> Array:
 		h.label(807,y+11,B.RANK[j],19,ink,true)
 		var readout := "Ready" if not preview and (B.need(s,j)>0 or complete) else "Rest"
 		if lit: readout = "%.1f left   •   %.2f / turn"%[left,flow]
+		if lit and not preview and B.tuned(s,j): readout += "   −18%"
 		h.label(925,y+11,readout,17,ink,false,298)
 		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
 		if not preview and B.need(s,j)>0: h.draw_rect(Rect2(807,y+21,414*(1.-left/B.need(s,j)),5),ink)
 		if lit:
+			var ready := not preview and B.audible(s,j)
+			if ready:
+				ink = h.GOLD
+				help = "Tap a gold wheel to tune its pipe   •   18% less load on that rank"
 			h.draw_circle(p,47,h.INK,false,9,true)
 			h.draw_circle(p,47,ink,false,4,true)
 			h.panel(p.x-42,p.y-15,84,30,h.INK,ink,10)
-			h.label(p.x-42,p.y+6,B.RANK[j],17,ink,true,84)
+			h.label(p.x-42,p.y+6,"Tune" if ready else B.RANK[j],17,ink,true,84)
 	for i in 18:
 		var p := key(game,i)
 		var j: int = routes[i]

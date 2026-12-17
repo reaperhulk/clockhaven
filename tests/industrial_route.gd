@@ -9,6 +9,7 @@ var index_time := 0.
 # drag is activity. Instant test probes contribute no extra elapsed time.
 var released := 0.
 var gaps := []
+var section_start := 0.
 var cadence: FileAccess
 
 func click(point: Vector2, down: bool, shift := true):
@@ -24,10 +25,15 @@ func report(section: String):
 	gaps.sort_custom(func(a,b): return a[0]<b[0])
 	var worst: Array = gaps.back()
 	var long_count := gaps.filter(func(x): return x[0]>60.).size()
+	if decision==1. and section in ["organ","delta"]:
+		assert(long_count==0,str([section,worst]))
 	var p95: float = gaps[ceili(.95*gaps.size())-1][0]
 	print("Pointer gaps | %s | p95 %.2f | max %.2f at %.2f | over60 %d"%[section,p95,worst[0],worst[1],long_count])
 	if cadence:
-		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count)])
+		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count),
+			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed)])
+		cadence.flush()
+	section_start = elapsed
 	gaps.clear()
 
 func chapter(suite: Script):
@@ -112,7 +118,7 @@ func run():
 	if path:
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
-		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s"])
+		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s"])
 	await route()
 	report("freight")
 	var s = game.state
