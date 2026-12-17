@@ -1,0 +1,249 @@
+extends RefCounted
+const O = preload("res://orchard.gd")
+var gauge = preload("res://tests/ember.gd").new()
+
+func orders(a: Array,out: Array):
+	if a.size()==6:
+		out.append(a)
+		return
+	for k in 3:
+		if a.count(k)<2: orders(a+[k],out)
+
+func clearance(b):
+	var all := []
+	orders([],all)
+	assert(all.size()==90)
+	for i in 12:
+		var points := []
+		for seq in all:
+			var at: Vector3 = b.inlet(i)
+			var source := 32
+			var row := [at]
+			for j in 6:
+				var teeth: int = O.TEETH[seq[j]]
+				var next: Vector3 = b.step(at,i*6+j,source,teeth)
+				assert(absf(next.distance_to(at)-.05*(teeth+source))<.00001)
+				assert(next.x-at.x>2.35)
+				for a in range(row.size()-1): assert(row[a].distance_to(next)>4.21)
+				row.append(next)
+				at = next
+				source = teeth
+				points.append(at)
+			assert(at.x-b.inlet(i).x<19.7)
+		var band := [INF,-INF]
+		for p in points:
+			band[0] = minf(band[0],p.z)
+			band[1] = maxf(band[1],p.z)
+		if i: assert(b.inlet(i-1).z-.82-band[1]>4.21)
+	for k in 3:
+		for v in [-1,0,1,2]:
+			var box: AABB = b.crown(k,v).get_aabb()
+			assert(box.size.x<.10*O.TEETH[k] and box.size.z<.10*O.TEETH[k])
+
+func check(t):
+	var b = t.map.opal
+	var s = t.game.state
+	var o: Dictionary = s.fleet.orchard
+	for i in b.starts.size():
+		gauge.axle(t.map.foundry.shops[5*i+4].b,b.starts[i])
+		var prev = b.starts[i]
+		var teeth := 32
+		for j in range(i*6,mini(b.wheels.size(),i*6+6)):
+			var unit = b.wheels[j]
+			var out: int = O.TEETH[o.trees[j]]
+			gauge.mesh(prev,unit.gear,teeth,out)
+			assert(unit.gear==unit.tree.get_parent())
+			assert(unit.pollen==o.grafts[j])
+			if j<o.done: assert(unit.tree.scale.is_equal_approx(Vector3.ONE))
+			prev = unit.gear
+			teeth = out
+
+func motion(t,dt: float):
+	var s = t.game.state
+	var b = t.map.opal
+	var before: float = s.Honey.travel(s)
+	var last: int = b.wheels.size()-1
+	var angle: float = b.wheels[last].gear.rotation.y if last>=0 else 0.
+	t.wait_for_drive(dt)
+	if last>=0:
+		var delta: float = (s.Honey.travel(s)-before)*O.speed(s,s.fleet.orchard.trees[last])
+		if last%2: delta = -delta
+		assert(absf(angle_difference(angle+delta,b.wheels[last].gear.rotation.y))<.0001)
+	if t.game.flight and t.game.flight.is_running(): t.settle()
+
+func continuity(s):
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		assert(a.fleet.orchard==s.fleet.orchard)
+		assert(absf(O.progress(a)-O.progress(s))<.000001)
+	var stop = a.simulation_copy()
+	stop.couplings[4] = 0
+	var u := O.progress(stop)
+	stop.advance_offline(600.)
+	assert(is_equal_approx(O.progress(stop),u))
+	a.advance_offline(600.)
+	for i in 600: b.advance(1.)
+	assert(not O.active(a) and a.fleet.orchard==b.fleet.orchard)
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001 and is_equal_approx(a.brass,b.brass))
+	a.rewind()
+	assert(not O.open(a) and O.count(a)==0)
+
+func play(t):
+	var start: float = t.elapsed
+	var g = t.game
+	var b = t.map.opal
+	var s = g.state
+	var fast: bool = t.decision==1.
+	if fast: t.key(KEY_O)
+	else:
+		t.key(KEY_E)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	assert(b.inside and O.open(s))
+	clearance(b)
+	var o: Dictionary = s.fleet.orchard
+	var poor = s.simulation_copy()
+	poor.brass = 0.
+	assert(not O.plant(poor,0))
+	await t.capture("opal")
+	var refunded := false
+	var crossed := 0
+	for tick in 14000:
+		var n := O.count(s)
+		if n==72: break
+		if fast and O.ready(s) and o.grafts[n]<0:
+			var donor := -1
+			var best := -1
+			for i in range(n-n%6,n):
+				var k: int = o.trees[i]
+				var score := 2 if not o.book & (1<<(o.trees[n]*3+k)) else 0
+				if k==O.climate(n): score += 1
+				if score>best:
+					best = score
+					donor = i
+			var u := O.progress(s)
+			var load := O.load_at(s)
+			if n==22:
+				b.notice = ""
+				await t.capture("graft")
+			if n==40 and OS.get_environment("OPAL_FILM"): await film(t,OS.get_environment("OPAL_FILM"))
+			t.pull(b.point(g,donor),b.point(g,n))
+			assert(o.grafts[n]==o.trees[donor] and not O.graft(s,donor,n))
+			assert(load>O.load_at(s) and O.progress(s)==u)
+			crossed += 1
+			if n==22: continuity(s)
+		if O.fits(s) and (fast or not O.active(s)):
+			motion(t,t.decision)
+			var id: int = o.trees.size()
+			var k := O.climate(id) if fast else id%3
+			var cash: float = s.brass
+			var p: Vector2 = b.point(g,id)
+			assert(b.hit(g,p)==id and p.x<755 and p.x>35,str([id,p]))
+			if id==0:
+				assert(not O.graft(s,0,1))
+				t.pull(b.card(k).get_center(),b.point(g,1))
+				assert(o.trees.is_empty() and s.brass==cash)
+			t.pull(b.card(k).get_center(),p)
+			assert(o.trees.size()==id+1,str([id,k,b.notice,s.brass]))
+			assert(absf(s.brass+O.PRICE[k]-cash)<.01)
+			if not refunded and id==1 and fast:
+				t.pull(b.UNDO.get_center(),b.UNDO.get_center())
+				assert(absf(s.brass-cash)<.01 and o.trees.size()==1)
+				refunded = true
+				continue
+			motion(t,.5)
+			check(t)
+			if id==1: assert(not O.graft(s,0,1))
+			if not fast and id==22: continuity(s)
+		else: motion(t,1.)
+	assert(O.count(s)==72 and not O.plant(s,0))
+	# Even a player who skips every graft can complete the book
+	# using just the final row, with the motor disconnected.
+	var late = s.simulation_copy()
+	late.couplings[4] = 0
+	late.fleet.orchard.book = 0
+	late.fleet.orchard.grafts.fill(-1)
+	for i in range(66,72):
+		for j in range(66,72):
+			if i!=j: O.graft(late,i,j)
+	assert(O.varieties(late)==9 and O.capacity(late)==5)
+	assert(not O.active(late) and O.count(late)==72)
+	assert(crossed==(60 if fast else 0))
+	assert(not O.graft(s,65,66) and not O.graft(s,71,71))
+	check(t)
+	if fast:
+		for i in range(66,72):
+			for j in range(66,72):
+				if i!=j and not o.book & (1<<(o.trees[j]*3+o.trees[i])):
+					t.pull(b.point(g,i),b.point(g,j))
+		assert(O.varieties(s)==9 and O.capacity(s)==5 and refunded)
+	motion(t,1.)
+	await t.capture("orchard")
+	t.key(KEY_V)
+	t.settle()
+	assert(b.batches.size()>0)
+	motion(t,.25)
+	for batch in b.batches:
+		assert(batch.visible and batch.multimesh.visible_instance_count==batch.parts.size())
+		if DisplayServer.get_name()=="headless": continue
+		for j in batch.live.size():
+			assert(batch.multimesh.get_instance_transform(j).is_equal_approx(batch.live[j].global_transform))
+	await t.capture("grove")
+	if t.output:
+		var calls := RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME
+		var faces := RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME
+		var wide_calls := RenderingServer.get_rendering_info(calls)
+		var wide_faces := RenderingServer.get_rendering_info(faces)
+		b.ungroup()
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var individual := RenderingServer.get_rendering_info(calls)
+		print("Orchard overview draws | individual ",individual," | grouped ",wide_calls," | primitives ",wide_faces)
+		assert(wide_calls<individual and wide_faces==RenderingServer.get_rendering_info(faces))
+		t.wait_for_drive(0.)
+	t.key(KEY_V)
+	t.settle()
+	assert(not b.batches)
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Opal Orchard | %.2f seconds | %.2f cumulative | %d crosses"%[t.elapsed-start,t.crown+t.elapsed,crossed])
+
+func film(t,folder: String):
+	var g = t.game
+	var b = t.map.opal
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var pose := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var costs := []
+	for i in 240:
+		motion(t,1./30.)
+		var u := smoothstep(0.,239.,i)
+		g.yaw = lerpf(-.35,.06,u)
+		g.pitch = lerpf(.69,1.1,u)
+		g.zoom = lerpf(12.,21.,u)
+		g.focus = b.root.global_position+Vector3(26.,4.,-36.4)
+		g.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+		costs.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	costs.sort()
+	print("Orchard draws | median ",costs[120]," | p95 ",costs[228])
+	g.state = original
+	g.focus = focus
+	g.yaw = pose.x
+	g.pitch = pose.y
+	g.zoom = pose.z
+	t.elapsed = elapsed
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)

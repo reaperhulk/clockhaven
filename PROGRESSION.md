@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks and Emberfall are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall and Opal Orchard are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 42:19 and installs the last automatic cam at 46:12.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts and sixty Emberfall furnaces. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces and seventy-two orchard trees. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -56,6 +56,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Heliograph | 211:16 | 369:29 |
 | Rimeworks | 222:53 | 389:51 |
 | Emberfall | 248:48 | 427:06 |
+| Opal Orchard | 286:48 | 480:00 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -316,6 +317,16 @@ After all 60 lifts, follow the link in Rimeworks or press **E**. A shaft under t
 - Each pair costs 1.5M brass. Refund the last waiting pair to change the plan. Two slots include the active pair. Completions 10, 25 and 40 each unlock another slot. Each finished furnace adds 0.22 to the trade bonus term.
 - The active route minimizes estimated time per street before cooling, fills the queue and quenches every furnace in 25m55s. The exploratory route uses the first viable order, fits one at a time and skips cooling in 37m15s. The longest pointer gaps were 34s and 46.5s respectively.
 - The campaign compares the choices at every viable prefix against all 120 permutations per street. It checks tooth contact, angle and shaft continuity, crankpin motion, refunds, save recovery, stalls and offline completion. Set `EMBER_FILM` to an empty directory during the rendered active campaign to capture 240 frames for real-time playback at 30 fps.
+
+## Opal Orchard
+
+Press **O** after all twelve Emberfall streets are running. Each street’s last axle carries a 32-tooth gear into a curved planting bed. The six trees mesh in order. Cherry turns at 4/3 of inlet speed, citron at 1× and fir at 4/5. Every mesh reverses direction. Wheel sizes set the spacing and the planting order changes the curve.
+
+- Plant two of each tree per row. Cherry costs 3M brass, citron 4M and fir 5M. Refund the last waiting tree to change the plan. Every mature tree adds 0.30 to the trade bonus term.
+- Cinder, rain and frost demand different torques. Matching cherry to cinder, citron to rain or fir to frost saves 21% of the required turns. A faster gear increases the load reflected to the drive.
+- Once a tree reaches 30% growth or stalls, drag another mature tree from the same row onto it. The donor cuts remaining torque by 43% if it matches the climate and 25% otherwise. Changing the donor replaces the effect. The catalogue keeps every cross, including discoveries from grafting between mature trees. Start with two slots including the live tree. Discoveries 3, 6 and 9 each add one slot.
+- The active simulation matches every climate, fills the queue and grafts 60 growing trees in 38m00s. The exploratory route plants one tree at a time in a fixed cycle and skips grafts in 52m54s. Longest gaps between gestures are 39.5s and 71.5s.
+- The campaign checks 90 planting orders per row, gear phase, angular travel, bed separation, offline completion, refunds, stalls and save recovery. The final row alone can yield all nine crosses. Set `OPAL_FILM` to an empty directory during a rendered active campaign for an eight-second replay at 30 fps.
 
 ## Finding long gaps between gestures
 

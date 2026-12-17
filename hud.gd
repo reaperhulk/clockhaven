@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.opal.inside:
+			control_section(670,175,"Opal Orchard   [O]",[
+				["Card → socket","Plant two of each tree"],
+				["Match climate","21% fewer turns"],
+				["Tree → tree","Graft at 30% growth"],
+				["Match donor","43% less load, else 25%"],
+				["Every 3 crosses","One more queue slot"],
+				["V","See all twelve rows"]])
 		elif game.north.foundry.inside:
 			control_section(670,175,"Emberfall   [E]",[
 				["Pair → socket","Fit in street order"],

@@ -1,0 +1,120 @@
+extends RefCounted
+## Each row inherits the last Emberfall shaft. The intermediate
+## tooth counts cancel, so the input/output ratio is always 32/T.
+const SIZE := 72
+const TEETH := [24,32,40]
+const TREE := ["Cherry","Citron","Fir"]
+const PRICE := [3000000,4000000,5000000]
+const CLIMATE := ["Cinder","Rain","Frost"]
+const SOIL := ["012021","210120","101220","220110","121002","001221",
+	"102012","021210","212100","110022","022101","201102"]
+
+static func open(s) -> bool:
+	return s.Ember.count(s)==60
+
+static func init(s):
+	if open(s) and not s.fleet.has("orchard"):
+		s.fleet.orchard = {"done":0,"trees":[],"grafts":[],"book":0}
+
+static func count(s) -> int:
+	return s.fleet.orchard.done if s.fleet.has("orchard") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("orchard") and s.fleet.orchard.trees.size()>count(s)
+
+static func row(s) -> int:
+	return mini(11,count(s)/6)
+
+static func climate(n: int) -> int:
+	return int(SOIL[n/6][n%6])
+
+static func varieties(s) -> int:
+	var found := 0
+	for i in 9:
+		if s.fleet.orchard.book & (1<<i): found += 1
+	return found
+
+static func capacity(s) -> int:
+	return 2+varieties(s)/3
+
+static func fits(s) -> bool:
+	var o: Dictionary = s.fleet.orchard
+	return o.trees.size()<mini((row(s)+1)*6,o.done+capacity(s))
+
+static func stock(s,k: int) -> int:
+	return 2-s.fleet.orchard.trees.slice(row(s)*6).count(k)
+
+static func speed(s,k: int) -> float:
+	return s.Rime.ratio(s)*32./TEETH[k]
+
+static func turns(n: int,k: int) -> float:
+	return [6.2,5.1,4.2][k]*(1.+.07*(n/18))*(.79 if climate(n)==k else 1.)
+
+static func demand(s,n: int,k: int) -> float:
+	return [11.,16.,22.][climate(n)]*speed(s,k)*(1.+.05*(n/24))
+
+static func load_at(s) -> float:
+	var o: Dictionary = s.fleet.orchard
+	var n: int = o.done
+	var pollen: int = o.grafts[n]
+	var relief := 1. if pollen<0 else (.57 if climate(n)==pollen else .75)
+	return demand(s,n,o.trees[n])*relief
+
+static func forecast(s,n: int,k: int) -> Vector3:
+	var v: Vector3 = s.Delta.output(s,demand(s,n,k))
+	return Vector3(v.x,v.y,60.*turns(n,k)/maxf(.001,v.z*speed(s,k)))
+
+static func plan(s):
+	var h: Dictionary = s.fleet.hive
+	var n := count(s)
+	var k: int = s.fleet.orchard.trees[n]
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = h.start+TAU*turns(n,k)/speed(s,k)
+	s.Honey.tune(s)
+
+static func plant(s,k: int) -> bool:
+	if not open(s) or k not in range(3) or s.Honey.pending(s) or s.brass<PRICE[k]: return false
+	init(s)
+	if not fits(s) or not stock(s,k): return false
+	var o: Dictionary = s.fleet.orchard
+	s.brass -= PRICE[k]
+	o.trees.append(k)
+	o.grafts.append(-1)
+	if o.trees.size()==o.done+1: plan(s)
+	return true
+
+static func undo(s) -> bool:
+	if not active(s): return false
+	var o: Dictionary = s.fleet.orchard
+	if o.trees.size()<=o.done+1: return false
+	s.brass += PRICE[o.trees.pop_back()]
+	o.grafts.pop_back()
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	var h: Dictionary = s.fleet.hive
+	return clampf((s.Honey.travel(s)-h.start)/(h.stop-h.start),0.,1.)
+
+static func ready(s) -> bool:
+	return active(s) and count(s)%6>0 and (progress(s)>=.3 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+
+# Mature trees can be grafted again. The catalogue records discoveries,
+# so the last six trees are sufficient to fill any missing entry.
+static func graft(s,a: int,b: int) -> bool:
+	if not open(s) or a<0 or b<0 or a==b or a/6!=b/6 or a>=count(s) or b>count(s): return false
+	if b==count(s) and not ready(s): return false
+	var o: Dictionary = s.fleet.orchard
+	var k: int = o.trees[a]
+	if o.grafts[b]==k: return false
+	o.grafts[b] = k
+	o.book |= 1<<(o.trees[b]*3+k)
+	if b==o.done: s.Honey.tune(s)
+	return true
+
+static func finish(s):
+	s.fleet.orchard.done += 1
+	if active(s): plan(s)
+	else: s.Honey.tune(s)

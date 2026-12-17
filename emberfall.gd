@@ -162,26 +162,36 @@ func casting(map,n: int,k: int):
 	tower.material_override = glass
 	tower.position = kiln(n)+U*.123
 	root.add_child(tower)
-	var axle = c.group(output,Vector3.ZERO)
-	c.drum(axle,U*.48,.105,1.,GILT)
-	c.drum(axle,U*.94,.49,.12,INK,.51,20)
-	c.drum(axle,U*1.02,.49,.054,COPPER,.46,20)
-	c.drum(axle,U*1.054,.416,.01,SLATE,.416,24)
-	c.drum(axle,U*1.069,.175,.02,GILT,.16,8)
-	c.drum(axle,U*1.18+Z*THROW,.055,.25,GILT,.055,10)
-	c.drum(axle,U*1.32+Z*THROW,.083,.052,COOL,.072,10)
-	map.Batch.bake_upright(axle,c.metal)
-	# The crankpin slides across a slotted crosshead. The ram moves
-	# along the street normal and never rotates with the wheel.
-	var ram = c.group(root,at+U*1.165)
-	for side in [-1,1]:
-		c.box(ram,Z*.112*side,Vector3(.91,.155,.09),GILT)
-		c.box(ram,X*.417*side,Vector3(.076,.154,.14),SLATE)
-	c.box(ram,-Z*.94,Vector3(.14,.118,1.60),SLATE)
-	c.box(ram,-Z*1.74,Vector3(.49,.27,.21),COPPER)
-	c.box(ram,-Z*(FACE-.017),Vector3(.45,.22,.034),GILT)
-	map.Batch.bake_upright(ram,c.metal)
-	return {"a":driver,"b":output,"ram":ram,"tower":tower,"teeth":E.TEETH[k],
+	var axle: Node3D
+	var ram: Node3D
+	# One casting for the district, with separate moving joints.
+	if shops:
+		axle = shops[0].axle.duplicate()
+		output.add_child(axle)
+		ram = shops[0].ram.duplicate()
+		ram.position = at+U*1.165
+		root.add_child(ram)
+	else:
+		axle = c.group(output,Vector3.ZERO)
+		c.drum(axle,U*.48,.105,1.,GILT)
+		c.drum(axle,U*.94,.49,.12,INK,.51,20)
+		c.drum(axle,U*1.02,.49,.054,COPPER,.46,20)
+		c.drum(axle,U*1.054,.416,.01,SLATE,.416,24)
+		c.drum(axle,U*1.069,.175,.02,GILT,.16,8)
+		c.drum(axle,U*1.18+Z*THROW,.055,.25,GILT,.055,10)
+		c.drum(axle,U*1.32+Z*THROW,.083,.052,COOL,.072,10)
+		map.Batch.bake_upright(axle,c.metal)
+		# The crankpin slides across a slotted crosshead. The ram moves
+		# along the street normal and never rotates with the wheel.
+		ram = c.group(root,at+U*1.165)
+		for side in [-1,1]:
+			c.box(ram,Z*.112*side,Vector3(.91,.155,.09),GILT)
+			c.box(ram,X*.417*side,Vector3(.076,.154,.14),SLATE)
+		c.box(ram,-Z*.94,Vector3(.14,.118,1.60),SLATE)
+		c.box(ram,-Z*1.74,Vector3(.49,.27,.21),COPPER)
+		c.box(ram,-Z*(FACE-.017),Vector3(.45,.22,.034),GILT)
+		map.Batch.bake_upright(ram,c.metal)
+	return {"a":driver,"b":output,"axle":axle,"ram":ram,"tower":tower,"teeth":E.TEETH[k],
 		"angle":atan2(at.x-prev.x,at.z-prev.z),"at":at}
 
 func rebuild(map,s):
@@ -227,6 +237,7 @@ func sync(map,s):
 		unit.a.rotation.y = fmod(phi,TAU)
 		phi = map.city.mesh_phase(unit.angle,phi,unit.teeth,60-unit.teeth)
 		unit.b.rotation.y = fmod(phi,TAU)
+		unit.phase = phi
 		unit.ram.position.z = unit.at.z+THROW*cos(phi)
 		var u := 1. if n<f.done else E.progress(s)
 		unit.tower.scale.y = .002+.998*smoothstep(0.,1.,u)
@@ -393,6 +404,9 @@ func overlay(h) -> Array:
 	elif E.active(s):
 		var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 		h.label(814,560,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	elif n==60:
+		h.panel(814,532,392,42,h.PANEL,h.GOLD,10)
+		h.label(814,559,"Opal Orchard   [O]",17,h.GOLD,true,392)
 	else: h.label(814,559,"Five pairs return to 1× speed",17,h.MINT)
 	for k in 4:
 		var box: Rect2 = g.north.organ.button(k+4)

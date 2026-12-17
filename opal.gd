@@ -1,0 +1,508 @@
+extends RefCounted
+const O = preload("res://orchard.gd")
+const E = preload("res://emberfall.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const Z := Vector3.BACK
+const X := Vector3.RIGHT
+const GOLD := Color("efae51")
+const BRASS := Color("ffda7e")
+const BARK := Color("743f35")
+const LAKE := Color("104354")
+const GREEN := Color("159c84")
+const PALETTE := [Color("fb6793"),Color("ff9933"),Color("46cef1")]
+const LINK := Rect2(814,532,392,42)
+const UNDO := Rect2(814,515,392,42)
+var root: Node3D
+var inside := false
+var wide := false
+var held := -1
+var focus := -1
+var heard := -1
+var wheels := []
+var batches := []
+var starts := []
+var terraces := []
+var meshes := {}
+var glass: ShaderMaterial
+var slots := []
+var layout := []
+var prior := -1
+var notice := ""
+var until := 0
+
+static func inlet(i: int) -> Vector3:
+	return E.shaft(5*i+4)+U*E.RISE
+
+static func step(at: Vector3,n: int,source: int,teeth: int) -> Vector3:
+	var span := .05*(source+teeth)
+	var bend := .82 if n/6%2 else -.82
+	var dz := bend*(sin(PI*(n%6+1)/6.)-sin(PI*(n%6)/6.))
+	return at+X*sqrt(span*span-dz*dz)+Z*dz
+
+# Shape each leaf as two facets with a raised midrib.
+func leaf(m,base: Vector3,a: float,length: float,width: float,rise: float,tint: Color):
+	var axis := Z.rotated(U,a)
+	var side := X.rotated(U,a)*width
+	var end := base+axis*length+U*rise
+	var mid := base.lerp(end,.49)
+	var ridge := mid+U*width*.55
+	for signum in [-1,1]:
+		var p: Vector3 = mid+side*signum
+		var col := tint if signum>0 else tint.darkened(.24)
+		# Use the raised midrib as the shared edge of both facets.
+		m.quad(p,base,ridge,end,col)
+		m.quad(p,end,ridge,base,col)
+
+func jewel(m,at: Vector3,r: float,tint: Color):
+	var start: int = m.vertices.size()
+	m.shell([[.001,-r,tint],[r*.87,-r*.45,tint],[r,.09*r,tint],
+		[.7*r,.75*r,tint],[.001,r,tint]],7)
+	for j in range(start,m.vertices.size()): m.vertices[j] += at
+
+func crown(k: int,pollen: int) -> Mesh:
+	var id := k*4+pollen+1
+	if meshes.has(id): return meshes[id]
+	var m := M.new()
+	var tone: Color = PALETTE[k]
+	var fruit := Color(PALETTE[pollen],.015) if pollen>=0 else BRASS
+	var height: float = [1.9,2.17,2.88][k]
+	m.shell([[.34,0.,LAKE],[.38,.14,GOLD],[.25,.24,BARK],[.145,.53,GOLD],
+		[.085,height-.17,BARK],[.105,height,GOLD]],10)
+	var layers := 5 if k==2 else 3
+	for layer in layers:
+		var y := .48+layer*(height-.65)/layers
+		var radius: float = [.82,1.12,1.46][k]*(1.-.13*layer)
+		var arms := 7 if k==2 else 5
+		m.ring(.08,.172,y,.08,GOLD,12)
+		for j in arms:
+			var a := j*TAU/arms+layer*2.39
+			var radial := Z.rotated(U,a)
+			var base := radial*.11+U*y
+			m.bar(a,.105,radius*.69,.067,y,.063,GOLD)
+			var end := radial*radius*.65+U*y
+			if k==2:
+				for l in [-1,0,1]:
+					leaf(m,base,a+.23*l,radius-.08,.165*radius,-.22,LAKE.lerp(tone,.32+layer*.12))
+			else:
+				for side in [-1,1]:
+					leaf(m,base,a+side*.31,radius*.91,radius*.22,.18,GREEN if k else tone.darkened(.4))
+				if not k:
+					for l in 5: leaf(m,end,a+l*TAU/5,.26,.092,.18,tone.lightened(.12*layer))
+				else:
+					leaf(m,end,a,.32,.185,.32,GREEN.lightened(.2))
+			var place := end+U*(.12 if not k else -.104)
+			jewel(m,place,.133 if k==1 else .082,fruit if pollen>=0 or k!=1 else tone)
+	m.ring(.04,.23,height,.08,GOLD,10)
+	jewel(m,U*(height+.17),.184,fruit if pollen>=0 else tone)
+	meshes[id] = m.bake()
+	return meshes[id]
+
+func rim(m,p: Vector3,q: Vector3,inset: Vector3):
+	for edge in [[.12,.02,BRASS],[.02,-.24,LAKE],[-.24,-.31,GOLD],[-.31,-1.04,BARK]]:
+		m.quad(p+U*edge[0],q+U*edge[0],q+U*edge[1],p+U*edge[1],edge[2])
+	m.quad(p+U*.12,p+U*.12+inset,q+U*.12+inset,q+U*.12,LAKE)
+	m.quad(p+inset,p+inset+U*.12,q+inset+U*.12,q+inset,GOLD)
+
+# One uninterrupted water surface under all the beds. Both sides
+# share the same world-space wave field, including unplanted rows.
+func basin(c):
+	var pool := M.new(true)
+	var bank := M.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://lagoon.gdshader")
+	var previous := []
+	for j in 109:
+		var z := 3.8-j*.73
+		var width := 24.95+1.15*sin(z*.32)+.55*cos(z*.76)+.19*sin(z*2.9)
+		var inset := maxf(0.,absf(z+35.5)-36.4)
+		var outer := width-inset*.27
+		var inner := 15.97+inset*.35
+		var section := [Vector3(inner,.56,z),Vector3(outer+11.6,.56,z),
+			Vector3(outer+13.,.56,z),Vector3(outer+14.52,.56,z)]
+		if j:
+			for k in 3:
+				var tint := Color([.49,.74,.94][k],0.,0.)
+				pool.quad(previous[k],section[k],section[k+1],previous[k+1],tint)
+			rim(bank,previous.back(),section.back(),-X*.185)
+			rim(bank,section.front(),previous.front(),X*.185)
+		if j==0: rim(bank,section.front(),section.back(),-Z*.185)
+		if j==108: rim(bank,section.back(),section.front(),Z*.185)
+		if j%3==1:
+			var center: Vector3 = section.back()-X*.74
+			var start := bank.vertices.size()
+			var h := .49+.27*cos(float(j))
+			bank.shell([[.43,-.55,LAKE],[.36,.05,GOLD],[.28,h,GREEN],[.29,h+.07,GOLD],
+				[.37,h+.13,LAKE],[.061,h+.53,PALETTE[j%5%3]]],8)
+			for k in range(start,bank.vertices.size()): bank.vertices[k] += center
+			jewel(bank,center+U*(h+.58),.095,BRASS)
+		previous = section
+	var water = pool.attach(root,mat)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bank.attach(root,c.metal)
+
+# The beds follow the same bend as the shafts. Leave room for any
+# legal wheel order and a continuous open channel between the banks.
+func terrace(map,i: int):
+	var c = map.city
+	var bed = c.group(root,inlet(i))
+	var m := M.new()
+	var bend := .82 if i%2 else -.82
+	var edge := Color("254055")
+	var moss := Color("316c58")
+	var water := Color("178993")
+	var profile := [[-1.8,-3.15,LAKE],[-2.04,-2.44,edge],[-2.04,-2.31,GOLD],
+		[-2.12,-1.89,LAKE],[-2.12,-1.81,BRASS],[-1.86,-1.81,moss],
+		[-1.83,-1.99,LAKE],[-1.38,-1.99,water],[-1.38,-1.79,LAKE],
+		[-1.24,-1.79,GOLD],[-1.14,-1.86,GREEN.darkened(.33)],
+		[1.14,-1.86,moss],[1.24,-1.79,GREEN.darkened(.33)],[1.38,-1.79,GOLD],
+		[1.38,-1.99,LAKE],[1.83,-1.99,water],[1.86,-1.81,LAKE],[2.12,-1.81,moss],
+		[2.12,-1.89,BRASS],[2.04,-2.31,LAKE],[2.04,-2.44,GOLD],[1.8,-3.15,edge]]
+	var previous := []
+	for j in 25:
+		var x := 1.4+.84*j
+		var z := bend*sin(PI*x/19.2)
+		var section := []
+		for p in profile: section.append(Vector3(x,p[1],z+p[0]))
+		if j:
+			for k in range(1,section.size()):
+				m.quad(previous[k-1],section[k-1],section[k],previous[k],profile[k][2])
+		if j==24 or not j:
+			for k in range(1,section.size()):
+				var a: Vector3 = section[k-1]
+				var b: Vector3 = section[k]
+				var mid := Vector3(x,-2.72,z)
+				if j: m.quad(mid,a,a.lerp(b,.5),b,edge)
+				else: m.quad(mid,b,a.lerp(b,.5),a,edge)
+		if j%3==1:
+			for side in [-1,1]:
+				var at := Vector3(x,-1.76,z+side*1.97)
+				c.drum(bed,at,.113,.21,GOLD,.074,8)
+				c.drum(bed,at+U*.146,.076,.09,BRASS,.033,6)
+		previous = section
+	c.box(bed,X*.93-U*2.31,Vector3(1.49,.74,1.62),LAKE)
+	map.Batch.bake_upright(bed,c.metal)
+	m.attach(bed,c.metal)
+	# Walkways cross the open water at alternating intervals, beneath
+	# the tree bearings and above the highest water level.
+	if i:
+		var spans = c.group(bed,Vector3.ZERO)
+		for x in [4.+1.1*sin(i*1.3),14.+3.*cos(i*.81)]:
+			var wave := sin(PI*x/19.2)
+			var a := bend*wave+1.96
+			var b := inlet(i-1).z-inlet(i).z-bend*wave-1.96
+			var mid := Vector3(x,-2.19,(a+b)*.5)
+			c.box(spans,mid,Vector3(.64,.16,b-a),BARK)
+			for side in [-1,1]:
+				c.box(spans,mid+X*.29*side+U*.14,Vector3(.068,.19,b-a),GOLD)
+			var ties := ceili((b-a)/.29)
+			for t in ties:
+				c.box(spans,mid+U*.097+Z*((t+.5)/ties-.5)*(b-a),Vector3(.51,.05,.095),BRASS)
+		map.Batch.bake_upright(spans,c.metal)
+	terraces.append(bed)
+
+func build(map,n: int,k: int):
+	var c = map.city
+	var at: Vector3 = slots[n]
+	var prev: Vector3 = slots[n-1] if n%6 else inlet(n/6)
+	var fixed = c.group(root,at)
+	var r: float = O.TEETH[k]*.05
+	var arm = c.group(fixed,(prev-at)*.5-U*1.26)
+	var bearing := atan2(at.x-prev.x,at.z-prev.z)
+	arm.rotation.y = bearing
+	var span := at.distance_to(prev)
+	c.box(arm,Vector3.ZERO,Vector3(1.18,.44,span),LAKE)
+	for side in [-1,1]:
+		c.box(arm,X*.53*side+U*.245,Vector3(.081,.081,span),BRASS)
+		for j in 4: c.box(arm,X*.58*side+Z*span*(j-1.5)*.2,Vector3(.106,.28,.112),GOLD)
+	c.drum(fixed,-U*2.1,r*.58,2.13,LAKE,r*.76,12)
+	c.drum(fixed,-U*1.06,r*.89,.19,GOLD,r*.9,16)
+	c.drum(fixed,-U*.78,r*.9,.43,GREEN.darkened(.4),r*.87,16)
+	c.drum(fixed,-U*.545,r*.865,.071,LAKE,-1,16)
+	c.drum(fixed,-U*.32,.192,.59,GOLD)
+	for j in 9:
+		var pos := Z.rotated(U,j*TAU/9)*r*.7
+		c.drum(fixed,pos-U*.425,.063,.172,GOLD,.052,6)
+	map.Batch.bake_upright(fixed,c.metal)
+	var gear = map.wheel(root,at,O.TEETH[k],c.COPPER if n%2 else c.BRASS)
+	var collar: Node3D
+	if wheels:
+		collar = wheels.front().collar.duplicate()
+		gear.add_child(collar)
+	else:
+		collar = c.group(gear,Vector3.ZERO)
+		c.drum(collar,U*.126,.38,.18,LAKE,.43,12)
+		c.drum(collar,U*.232,.448,.044,BRASS,.42,12)
+		map.Batch.bake_upright(collar,c.metal)
+	var tree := MeshInstance3D.new()
+	tree.material_override = glass
+	tree.position.y = .254
+	gear.add_child(tree)
+	wheels.append({"fixed":fixed,"collar":collar,"gear":gear,"tree":tree,"pollen":-2,"bearing":bearing})
+
+func arrange(map,s):
+	var o: Dictionary = s.fleet.orchard
+	var row := O.row(s)
+	while starts.size()<=row:
+		terrace(map,starts.size())
+		starts.append(map.wheel(root,inlet(starts.size()),32,map.city.BRASS))
+	for i in starts.size():
+		starts[i].visible = i<=row
+		terraces[i].visible = i<=row
+	var fitted := O.count(s)+int(O.active(s))
+	var keep := 0
+	while keep<mini(wheels.size(),fitted) and layout[keep]==o.trees[keep]: keep += 1
+	while wheels.size()>keep:
+		var old: Dictionary = wheels.pop_back()
+		old.fixed.queue_free()
+		old.gear.queue_free()
+	layout = o.trees.duplicate()
+	prior = o.done
+	slots.clear()
+	for i in (row+1)*6:
+		var prev: Vector3 = slots.back() if i%6 else inlet(i/6)
+		var source: int = O.TEETH[layout[i-1]] if i%6 and i<=layout.size() else 32
+		var teeth: int = O.TEETH[layout[i]] if i<layout.size() else 32
+		slots.append(step(prev,i,source,teeth))
+	for n in range(keep,fitted): build(map,n,layout[n])
+
+# Both districts fit in the wide camera. Close views retain per-part
+# culling. Never group joints by name or assume they share a phase.
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func overview(map):
+	if not inside or not wide:
+		if batches: ungroup()
+		return
+	if not batches:
+		var groups := {}
+		for district in [map.foundry.root,root]:
+			for part in district.find_children("*","MeshInstance3D",true,false):
+				if not part.visible or not part.mesh: continue
+				var key := [part.mesh,part.material_override,part.cast_shadow]
+				if not groups.has(key): groups[key] = []
+				groups[key].append(part)
+		batches = map.Instances.assemble(map,groups)
+	for batch in batches: batch.sync_group(true)
+
+func sync(map,s):
+	if not O.open(s):
+		if batches: ungroup()
+		if root: root.hide()
+		return
+	O.init(s)
+	if not root:
+		root = map.city.group(map,Vector3.ZERO)
+		basin(map.city)
+		glass = ShaderMaterial.new()
+		glass.shader = preload("res://terrace.gdshader")
+		glass.set_shader_parameter("painted_batch",true)
+	root.position = map.foundry.root.position
+	root.show()
+	var o: Dictionary = s.fleet.orchard
+	if prior!=o.done or layout!=o.trees:
+		if batches: ungroup()
+		arrange(map,s)
+	for i in O.row(s)+1:
+		var phi: float = map.foundry.shops[i*5+4].phase
+		starts[i].rotation.y = fmod(phi,TAU)
+		var source := 32
+		for n in range(i*6,mini(i*6+6,wheels.size())):
+			var w: Dictionary = wheels[n]
+			var teeth: int = O.TEETH[layout[n]]
+			phi = map.city.mesh_phase(w.bearing,phi,source,teeth)
+			w.gear.rotation.y = fmod(phi,TAU)
+			source = teeth
+			if w.pollen!=o.grafts[n]:
+				if batches: ungroup()
+				w.pollen = o.grafts[n]
+				w.tree.mesh = crown(layout[n],w.pollen)
+			if n>=o.done-1:
+				var u := O.progress(s) if n==o.done else 1.
+				w.tree.scale = Vector3.ONE*(.02+.98*smoothstep(0.,1.,u))
+
+	overview(map)
+
+func card(k: int) -> Rect2:
+	return Rect2(812,216+k*68,394,61)
+
+func point(g,i: int) -> Vector2:
+	return g.screen_point(root.global_position+slots[i]+U*.46)
+
+func hit(g,p: Vector2) -> int:
+	var row := O.row(g.state)
+	for i in range(row*6,row*6+6):
+		if point(g,i).distance_to(p)<=35: return i
+	return -1
+
+func press(g,p: Vector2) -> bool:
+	held = -1
+	var s = g.state
+	if not inside:
+		if g.north.foundry.inside and not g.north.foundry.wide and O.open(s) and LINK.has_point(p):
+			held = 101
+			return true
+		return false
+	if wide:
+		held = 102
+		return true
+	if O.fits(s):
+		for k in 3:
+			if card(k).has_point(p):
+				held = 80+k
+				return true
+	for k in 4:
+		if g.north.organ.button(k+4).has_point(p): held = 90+k
+	if UNDO.has_point(p): held = 99
+	var id := hit(g,p)
+	if id>=0 and id<O.count(s): held = id
+	return true
+
+func warn(message: String):
+	notice = message
+	until = Time.get_ticks_msec()+2400
+
+func release(g,p: Vector2):
+	var k := held
+	held = -1
+	var s = g.state
+	if k==101:
+		if LINK.has_point(p): g.north.view_opal(g)
+		return
+	if k==102:
+		g.north.view_opal(g)
+		return
+	if k<0 or not inside: return
+	var o: Dictionary = s.fleet.orchard
+	notice = ""
+	if k==99:
+		if not UNDO.has_point(p) or not O.undo(s): return
+	elif k>=90:
+		if not g.north.organ.button(k-86).has_point(p): return
+		if k==93: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-90)
+	elif k>=80:
+		if hit(g,p)!=o.trees.size():
+			warn("Drag a tree onto the gold socket")
+			return
+		if not O.plant(s,k-80):
+			if not O.stock(s,k-80): warn("Both trees of this kind are planted")
+			elif s.Honey.pending(s): warn("Wait for the bee to finish")
+			else: warn("Need more brass or a free slot")
+			return
+	else:
+		var id := hit(g,p)
+		var before := O.varieties(s)
+		if not O.graft(s,k,id):
+			warn("Drag to another tree after 30% growth")
+			return
+		var discovered := O.varieties(s)>before
+		warn(("New variety   •   " if discovered else "Grafted   •   ")+O.TREE[o.trees[id]]+" × "+O.TREE[o.trees[k]])
+	g.play_sound(g.SEAT if k>=80 else g.LATCH,-6.)
+	g.save()
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var o: Dictionary = s.fleet.orchard
+	var n := O.count(s)
+	var row := O.row(s)
+	var next: int = o.trees.size()
+	var free := O.fits(s)
+	var title := "Opal Orchard   •   Row %d / 12   •   %d trees"%[row+1,n]
+	if wide: return [title,"V or tap to return to the orchard"]
+	var tip := "Drag a tree to the gold socket   •   Two of each kind per row"
+	if not free: tip = "V for orchard view   •   Graft between mature trees to find new varieties"
+	if O.ready(s): tip = "Drag a mature tree onto the growing tree to graft it"
+	if n==72:
+		tip = "Drag between trees to complete the catalogue   •   V for orchard view"
+		if O.varieties(s)==9: tip = "All nine varieties found   •   V for orchard view"
+	var colors := [Color("ff9dbb"),Color("ffcd77"),Color("86e7ff")]
+	for id in range(row*6,row*6+6):
+		var p := point(g,id)
+		var tint: Color = h.GOLD if id==next and free else (h.MINT if id<next else h.FAINT)
+		var text: String = O.CLIMATE[O.climate(id)]
+		if id>=n and (id>n or not O.active(s)):
+			h.draw_circle(p,23,h.INK)
+			h.ring(p,23,tint)
+			h.label(p.x-23,p.y+6,str(id%6+1),18,tint,true,46)
+			if id<next: text = O.TREE[o.trees[id]]
+		elif id==n:
+			var u := O.progress(s)
+			h.draw_arc(p,35,-PI/2,TAU*u-PI/2,48,h.GOLD,4,true)
+			if O.ready(s): h.ring(p,31,h.MINT)
+			text = "%d%%"%(u*100)
+		else:
+			if O.ready(s) or held in range(72): h.ring(p,30,colors[o.trees[id]])
+			text = O.TREE[o.trees[id]]
+		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
+		h.label(p.x-34,p.y+63,text,15,tint,true,68)
+	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
+	if held in range(72): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(812,155,"Opal Orchard",25,h.WHITE,true)
+	var caption := "All twelve rows planted" if n==72 else "Growing   •   %d / %d slots in use"%[next-n,O.capacity(s)]
+	if free:
+		var kind := O.climate(next)
+		caption = "%s   •   %s needs 21%% fewer turns"%[O.CLIMATE[kind],O.TREE[kind]]
+	h.label(812,193,caption,17,h.GOLD)
+	for k in 3:
+		var box := card(k)
+		var y := box.position.y
+		var left := O.stock(s,k)
+		var tint: Color = colors[k] if free and left else h.FAINT
+		h.panel(812,y,394,61,h.PANEL,h.GOLD if held==80+k else tint,11)
+		if not free:
+			var parent := -1
+			if O.active(s):
+				for id in range(row*6,n):
+					if o.trees[id]==k: parent = id
+			var hint := "Drag between mature trees"
+			if O.active(s):
+				if parent<0: hint = "No mature donor in this row"
+				elif o.grafts[n]==k: hint = "Grafted on the active tree"
+				else: hint = "Match   •   43% less torque" if O.climate(n)==k else "25% less torque"
+			var info: Color = colors[k] if parent>=0 or n==72 else h.FAINT
+			h.label(825,y+23,"%s   •   %d teeth   •   %.2f× speed"%[O.TREE[k],O.TEETH[k],32./O.TEETH[k]],17,info,true)
+			h.label(825,y+48,hint,16,info)
+			continue
+		h.label(825,y+23,"%s   •   %d teeth   •   %dM brass"%[O.TREE[k],O.TEETH[k],O.PRICE[k]/1000000],17,tint,true)
+		var sub := "Both planted" if not left else "Queue full"
+		if free and left:
+			var v := O.forecast(s,next,k)
+			sub = "%d left    %.2f×    %.1f / %.1f N·m   ~%ds"%[left,32./O.TEETH[k],v.x,v.y,roundi(v.z)]
+		h.label(825,y+48,sub,16,tint)
+	var total := O.varieties(s)
+	h.label(814,443,"Catalogue   %d / 9"%total,18,h.WHITE,true)
+	h.label(814,473,"Every 3 add a slot",16,h.MINT)
+	h.label(814,499,"Tree ↓   •   Donor →",15,h.FAINT)
+	for i in 3:
+		for j in 3:
+			var p := Vector2(1080+41*j,439+25*i)
+			h.draw_circle(p,10,colors[i])
+			h.draw_circle(p,7,h.INK)
+			if o.book & (1<<(i*3+j)): h.draw_circle(p,5,colors[j])
+			else: h.draw_circle(p,2,colors[j])
+	if next-n>1:
+		h.panel(814,515,392,42,h.PANEL,h.EDGE,10)
+		h.label(814,542,"Refund last tree",17,h.WHITE,false,392)
+	elif O.active(s):
+		var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+		h.label(814,544,"Drive %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	elif n==72: h.label(814,544,"Orchard restored   •   V to view the basin",16,h.MINT)
+	else: h.label(814,544,"Match pollen to climate for lighter loads",16,h.MINT)
+	for k in 4:
+		var box: Rect2 = g.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	if O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
+	if n<72 and held<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	return [title,tip]
