@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans and six rose lathe dials are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials and the Conservatory are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans and twenty-four engravings. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings and eighteen mechanical flowers. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -42,6 +42,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Three fully rigged airships | 53:23 | 86:32 |
 | Twelve Skyway spans | 58:18 | 100:27 |
 | Six dials | 63:53 | 111:35 |
+| Three flowering beds | 68:27 | 123:35 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -149,6 +150,14 @@ The last Skyway wheel drives a carriage around a fixed 48-tooth sun. Four rollin
 Four cuts make one dial. Each Power dial adds 2 N·m to the motor. Each Bearings dial removes 8% of the northern line’s pre-dial drag. The first four Bearings dials also oil one more cut at the beginning of each new plate. Manual or automatic oiling reduces the current cutting load by 54%. Reassigning dials changes motor and drag immediately. Oil already applied stays on the current cut.
 
 The fast route oils by hand and assigns the first two dials to Bearings. The slower route starts with Power and leaves oiling to later Bearings dials. The routes also differ in fleet allocation, governor use and time between decisions. The measured difference includes all those effects.
+
+## Conservatory
+
+Three pumps share the Skyway drive. Their crankpins are spaced 120 degrees apart. Each double-acting cylinder delivers one unit of water per full turn. The simulation measures both strokes using the slider position. Closing a valve halfway through a stroke leaves the delivered volume in its original bed. The torque calculation uses the average load over a turn. When a flower opens, the drive recalculates the load at that shaft angle, including during offline play.
+
+Each pump uses two lathe dials. A Power dial still contributes 2 N·m at the motor. Fitting Bearings on the first dial continues to the next flower automatically. Fitting Bearings on the second reduces that pump’s load by 25%. The lathe benefits also remain in effect.
+
+The active route changes cylinder counts, vents all eighteen flowers once their inlets are submerged and transfers seventeen return cups to other beds. Each vent reduces the current flower’s back pressure by 54%. Each cup holds 45% of the previous flower’s water. The slower route leaves all three pumps on one cylinder with automatic watering and Eco. It measures unattended production. Its longest interval between openings is about 114 seconds.
 
 ## What earns, what limits and what persists
 

@@ -15,6 +15,7 @@ const MARK := Color("74faff")
 const TINT := [Color("c14429"),Color("087f93")]
 var base: Node3D
 var fixed := []
+var drive_phase := 0.
 var sun: Node3D
 var ring: Node3D
 var carrier: Node3D
@@ -190,10 +191,11 @@ func sync(map,s):
 		return
 	if not base: build(map)
 	base.visible = true
-	var angle: float = map.mill.fixed.back().rotation.y
+	var angle: float = map.mill.drive_phase
 	for g in fixed:
 		angle = map.city.mesh_phase(BEARING,angle,32,32)
 		g.rotation.y = fmod(angle,TAU)
+	drive_phase = angle
 	var phase := A.angles(s)
 	sun.rotation.y = fmod(phase[0],TAU)
 	ring.rotation.y = fmod(phase[1],TAU)

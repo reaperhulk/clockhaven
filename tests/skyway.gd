@@ -2,6 +2,9 @@ extends RefCounted
 const S = preload("res://skyway.gd")
 var train = preload("res://tests/silk.gd").new()
 
+# Contact phase alone cannot detect a jump by an integer tooth count.
+# Check the actual hub angle against the input across complete turns.
+var offsets := []
 func check(t):
 	var b = t.map.bridge
 	var previous = t.map.yard.fixed.back()
@@ -16,10 +19,16 @@ func check(t):
 			if not rope.visible: continue
 			for j in [-.5,.5]:
 				assert(rope.to_global(Vector3.UP*j).y>b.root.global_position.y+.85)
-	for d in b.decks:
+	var travel: float = t.game.state.shafts[4]
+	for j in b.decks.size():
+		var d: Dictionary = b.decks[j]
+		var offset: float = d.drum.rotation.y+travel*S.ratio(d.k)
+		if j==offsets.size(): offsets.append(offset)
+		assert(absf(angle_difference(offsets[j],offset))<.00001)
 		train.mesh(previous,d.drum,32,S.TEETH[d.k])
 		if d.out.visible:
 			train.mesh(d.drum,d.out,S.TEETH[d.k],32)
+			assert(absf(angle_difference(previous.rotation.y+PI*(1.-S.TEETH[d.k]/32.),d.out.rotation.y))<.00001)
 			previous = d.out
 
 func play(t):

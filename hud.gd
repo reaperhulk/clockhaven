@@ -3582,7 +3582,16 @@ func controls_menu():
 		var fleet: bool = game.north.yard.inside or (not game.north.detail and game.state.Air.open(game.state))
 		var skyway: bool = game.north.bridge.inside
 		var rose: bool = game.north.lathe.inside
-		if rose:
+		var garden: bool = game.north.garden.inside
+		if garden:
+			control_section(670,175,"Conservatory",[
+				["Pump → bed","Connect or reroute"],
+				["Tap a pump","Start locally or stop"],
+				["1–3 cylinders","Set flow and torque"],
+				["Gold valve ↓","Vent at 25% full"],
+				["Drop → other bed","Reuse captured water"],
+				["V","Toggle the side view"]])
+		elif rose:
 			control_section(670,175,"Rose lathe",[
 				["Gear → socket","Match petals and orbits"],
 				["Pin → percentage","Set the throw"],
@@ -3708,7 +3717,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if rose:
+		if garden:
+			control_section(670,423,"Lathe dials",[
+				["Left dial","Toggle Power and Auto"],
+				["Right dial","Toggle Power and Eco"],
+				["Power","Add 2 N·m at the motor"],
+				["Auto","Start the next flower"],
+				["Eco","Reduce pump load 25%"],
+				["Off","Disconnect this pump"]])
+		elif rose:
 			control_section(670,423,"Dial settings",[
 				["Petals","Lobes of the pattern"],
 				["Orbits","Laps to close the cut"],
@@ -3784,6 +3801,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if garden:
+			label(147,673,"Each pump can feed any bed. Add cylinders for more water, or close one if the drive stalls.",17,WHITE,false,986)
+			label(147,698,"When a flower opens, drag its teal drop to a different bed to recover 45% of its water.",16,MINT,false,986)
 			return
 		if rose:
 			label(147,673,"Two gears can make the same number of petals. Match the orbits as well.",17,WHITE,false,986)

@@ -84,6 +84,12 @@ Drag a ship to the rising pier to tow it. Once all three are towing, drag throug
 
 Trace the four oil points in order without releasing to ease the load. Press V for a clear view of the engraving. After four cuts, drag the finished dial to Power or Bearings. Click a mounted dial to inspect it or drag it to the other housing to change its role.
 
+**Grow the Conservatory.** After you mount the sixth dial, open Conservatory from the rose lathe. Drag a numbered pump to a bed or tap the pump to water its own bed. Pick one to three cylinders. Additional cylinders move more water per turn and add torque demand. Close a valve with Off or reduce the cylinder count to restart a stalled line.
+
+Each pump has two of your lathe dials. Tap the left dial to switch between motor power and automatic watering of the next flower. The right dial switches between motor power and Eco, which reduces the pump’s load by a quarter. These changes also apply at the lathe.
+
+At 25% full, pull the gold vent down to the teal stop to reduce back pressure. Drag a teal drop from an open flower to another colour to reuse some of its water. Press V to see the flower mechanisms from the side.
+
 **Prime the presses.** Inspect the lit Forge. Drag from the gold pin on the turning crank to a valve on top of a cylinder. Hold there and release when its ring turns teal. To prime two valves at once, keep holding and follow a teal arrow to the next valve on the same bank. Release there before the inner arc runs out. That arc follows crank rotation, so shifting to Reduction gives you more time. A missed stroke costs nothing. Each primed valve adds 0.25 N·m at the motor until rewind. The Forge and Foundry have one bank each. The Quarry and Kiln have two banks that compress on opposite halves of the cycle.
 
 Watch the time comparison before lifting a heavy lens. Overdrive can slow to a crawl even when the load is just within its torque limit. Press **1** if the predicted finish is sooner in Reduction. While a bridge, tower or beacon is moving, the game compares all four gear combinations. If a shift saves more than two seconds, the gold controls show which gears to change. **X** switches the main drive between Speed and Torque. **1** selects Reduction and **2** selects Overdrive. The estimate includes remaining spring power and governor shifts and assumes you let go of the wheel.

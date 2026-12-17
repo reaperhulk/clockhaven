@@ -14,6 +14,7 @@ const LINK := Rect2(808,452,406,61)
 const MAP := Rect2(1136,363,128,43)
 var root: Node3D
 var fixed := []
+var drive_phase := 0.
 var sun: Node3D
 var arm: Node3D
 var wheels := []
@@ -206,10 +207,11 @@ func sync(map,s):
 	if not root: build(map)
 	root.position = origin(map,s)
 	root.show()
-	var angle: float = map.bridge.decks.back().out.rotation.y
+	var angle: float = map.bridge.drive_phase
 	for g in fixed:
-		angle = fmod(map.city.mesh_phase(PI/2,angle,32,32),TAU)
-		g.rotation.y = angle
+		angle = map.city.mesh_phase(PI/2,angle,32,32)
+		g.rotation.y = fmod(angle,TAU)
+	drive_phase = angle
 	var n := R.count(s)
 	if seen!=n:
 		chosen = -1
@@ -280,6 +282,9 @@ func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	var s = game.state
 	held = -1
+	if game.state.Water.open(s) and not close and game.north.garden.LINK.has_point(p):
+		held = 13
+		return true
 	if close:
 		held = 14
 		return true
@@ -303,6 +308,9 @@ func release(game,p: Vector2):
 	trace(game,p)
 	var from := held
 	held = -1
+	if from==13:
+		if game.north.garden.LINK.has_point(p): game.north.view_garden(game,false)
+		return
 	if from==14:
 		game.north.view_lathe(game,false)
 		return
@@ -366,7 +374,10 @@ func overlay(h) -> Array:
 			title = "Drag the finished dial to Power or Bearings"
 			help = "You can move it again from its stand"
 			dot(h,middle(game),"Fit",h.GOLD)
-		else: title = "Click any dial to inspect its engraving"
+		else:
+			h.panel(810,366,398,57,h.INK,h.GOLD,12)
+			h.label(810,403,"Conservatory   →",20,h.GOLD,true,398)
+			title = "Click any dial to inspect its engraving"
 	else:
 		var goal := R.target(n)
 		var k := goal/3

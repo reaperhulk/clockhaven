@@ -8,6 +8,7 @@ const COPPER := "a84b32"
 const LINK := Rect2(810,595,399,50)
 var root: Node3D
 var inlet := []
+var drive_phase := 0.
 var decks := []
 var inside := false
 var wide := false
@@ -182,10 +183,10 @@ func sync(map,s):
 		return
 	if not root: create(map)
 	root.show()
-	var last: float = map.yard.fixed.back().rotation.y
+	var last: float = map.yard.drive_phase
 	for g in inlet:
-		last = fmod(map.city.mesh_phase(PI/2,last,32,32),TAU)
-		g.rotation.y = last
+		last = map.city.mesh_phase(PI/2,last,32,32)
+		g.rotation.y = fmod(last,TAU)
 	var line := S.spans(s)
 	var mismatch := decks.size()>line.size()
 	for j in mini(decks.size(),line.size()):
@@ -198,12 +199,15 @@ func sync(map,s):
 	for n in decks.size():
 		var d: Dictionary = decks[n]
 		var teeth: int = S.TEETH[d.k]
-		last = fmod(map.city.mesh_phase(bearing(n),last,32,teeth),TAU)
-		d.drum.rotation.y = last
-		last = fmod(map.city.mesh_phase(bearing(n),last,teeth,32),TAU)
+		# Keep the full idler phase. Dropping a turn on a 16- or 48-tooth
+		# wheel would jump the 32-tooth output by half a turn.
+		last = map.city.mesh_phase(bearing(n),last,32,teeth)
+		d.drum.rotation.y = fmod(last,TAU)
+		last = map.city.mesh_phase(bearing(n),last,teeth,32)
 		d.out.visible = line[n].latched
-		if d.out.visible: d.out.rotation.y = last
+		if d.out.visible: d.out.rotation.y = fmod(last,TAU)
 		d.beam.position.y = -4.*(1.-smoothstep(0.,1.,S.fraction(s))) if not d.out.visible else 0.
+	drive_phase = last
 	rig(map,s)
 
 func card(i: int) -> Rect2:

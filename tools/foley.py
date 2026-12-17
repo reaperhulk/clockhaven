@@ -116,3 +116,25 @@ for i, hz in enumerate((392, 440, 494, 587, 659, 784)):
     ring *= .052 / np.max(abs(ring))
     ring[:len(pawl)] += pawl
     write(f"starter{i}", ring, .105)
+
+# Conservatory. A brass stop followed by air through a small vent.
+t = np.arange(round(.37*RATE))/RATE
+noise = rng.standard_normal(len(t))
+air = np.convolve(noise, np.hanning(12)/6, 'same')
+air -= np.convolve(noise, np.hanning(60)/30, 'same')
+air *= (1-np.exp(-t/.015))*np.exp(-t/.076)
+write("vent", air+.67*hit(.37,0,[(229,.7,.036),(847,.24,.029)],.09), .108)
+
+# The pitch of each small trapped bubble rises as it collapses.
+t = np.arange(round(.47*RATE))/RATE
+pour = np.zeros_like(t)
+for onset, hz in [(0.,360.),(.064,537.),(.158,479.),(.212,755.)]:
+    u = np.maximum(0,t-onset)
+    pour += np.sin(2*np.pi*hz*(u+2.5*u*u))*(1-np.exp(-u/.002))*np.exp(-u/.025)
+write("return",pour,.109)
+
+# Two overlapping sprung petals and the last, longer resonant mode.
+flowers = hit(.91,0.,[(330,.45,.12),(671,.17,.054)],.05,.004)
+flowers += hit(.91,.062,[(494,.33,.126),(995,.11,.076)],.03,.005)
+flowers += hit(.91,.136,[(659,.31,.165),(1314,.09,.063)],.018,.006)
+write("bloom",flowers,.11)

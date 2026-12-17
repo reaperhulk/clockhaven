@@ -1,0 +1,144 @@
+extends RefCounted
+## Three double-acting pumps on the same line, staggered by a third turn.
+## Each valve connects one cylinder. Check valves deliver both strokes.
+const RADIUS := .86
+const ROD := 2.68
+const NAMES := ["Poppy","Lily","Iris"]
+const HEAD := [
+	[2.,5.,3.,7.,4.,9.],
+	[3.,2.,6.,4.,8.,6.],
+	[4.,3.,4.,6.,5.,8.]]
+const NEED := [
+	[12,22,27,34,37,42],
+	[16,24,26,33,41,44],
+	[18,19,31,30,36,50]]
+
+static func open(s) -> bool:
+	return s.Rose.mounts(s).size()==6
+
+static func init(s):
+	if s.fleet.has("water"): return
+	s.fleet.water = {"beds":[0,0,0],"flow":[0.,0.,0.],"dest":[-1,-1,-1],"bores":[1,1,1],"vented":0,"reserve":0,"base":s.shafts[4],"stop":-1.}
+
+static func total(s) -> int:
+	if not s.fleet.has("water"): return 0
+	var a: Array = s.fleet.water.beds
+	return a[0]+a[1]+a[2]
+
+static func height(t: float) -> float:
+	var x := RADIUS*sin(t)
+	return sqrt(ROD*ROD-x*x)+RADIUS*cos(t)
+
+# Normalized cumulative travel, in full revolutions of one cylinder.
+static func volume(t: float) -> float:
+	var laps := floorf(t/TAU)
+	var a := t-laps*TAU
+	var down := (ROD+RADIUS-height(a))/(4.*RADIUS)
+	return laps+(down if a<PI else 1.-down)
+
+static func phase(at: float,i: int) -> float:
+	return at+i*TAU/3
+
+static func level(w: Dictionary,j: int,at: float) -> float:
+	var wet: float = w.flow[j]
+	for i in 3:
+		if w.dest[i]==j:
+			wet += w.bores[i]*(volume(phase(at,i))-volume(phase(w.base,i)))
+	return wet
+
+static func cost(s,i: int) -> float:
+	if not s.fleet.has("water"): return 0.
+	var w: Dictionary = s.fleet.water
+	var j: int = w.dest[i]
+	if j<0: return 0.
+	var pressure: float = HEAD[j][w.beds[j]]
+	if w.vented & (1<<j): pressure *= .46
+	return pressure*w.bores[i]*(.75 if s.fleet.mounts[3+i] else 1.)
+
+static func load_at(s) -> float:
+	if not s.fleet.has("water"): return 0.
+	return cost(s,0)+cost(s,1)+cost(s,2)
+
+static func limit(s) -> float:
+	if not s.fleet.has("water") or s.fleet.water.stop<0.: return INF
+	return s.fleet.water.stop
+
+static func settle(s):
+	var w: Dictionary = s.fleet.water
+	for j in 3: w.flow[j] = level(w,j,s.shafts[4])
+	w.base = s.shafts[4]
+
+# Recompute only when a hose, valve or bed changes. Limit the shared
+# integrator at the first opening flower, including simultaneous events.
+static func plan(w: Dictionary):
+	w.stop = -1.
+	for j in 3:
+		if j not in w.dest: continue
+		var need: float = NEED[j][w.beds[j]]
+		var lo: float = w.base
+		var hi: float = lo+(need-w.flow[j]+1.)*TAU
+		for k in 48:
+			var mid := (lo+hi)*.5
+			if level(w,j,mid)<need: lo = mid
+			else: hi = mid
+		if w.stop<0 or hi<w.stop: w.stop = hi
+
+static func finish(s):
+	if s.shafts[4]<limit(s)-1e-8: return
+	settle(s)
+	unfurl(s)
+
+static func unfurl(s):
+	var w: Dictionary = s.fleet.water
+	for j in 3:
+		if w.beds[j]==6 or w.flow[j]<NEED[j][w.beds[j]]-1e-7: continue
+		w.vented &= ~(1<<j)
+		w.reserve |= 1<<(j*6+w.beds[j])
+		w.beds[j] += 1
+		w.flow[j] = 0.
+		for i in 3:
+			if w.dest[i]==j and (w.beds[j]==6 or not s.fleet.mounts[i]): w.dest[i] = -1
+	plan(w)
+
+static func route(s,i: int,j: int,bores: int) -> bool:
+	if not open(s) or i not in range(3) or j not in range(-1,3) or bores not in range(1,4): return false
+	init(s)
+	var w: Dictionary = s.fleet.water
+	if j>=0 and w.beds[j]>=6: return false
+	if w.dest[i]==j and w.bores[i]==bores: return false
+	settle(s)
+	w.dest[i] = j
+	w.bores[i] = bores
+	plan(w)
+	s.North.govern(s)
+	return true
+
+# The return cup catches 45% of a bloom's water. A full receiver
+# vents any excess, and a cup can never refill itself.
+static func captured(s,id: int) -> float:
+	if id not in range(18) or not s.fleet.has("water") or not (s.fleet.water.reserve & (1<<id)): return 0.
+	return NEED[id/6][id%6]*.45
+
+static func transfer(s,id: int,j: int) -> bool:
+	var amount := captured(s,id)
+	if not amount or j not in range(3) or id/6==j or s.fleet.water.beds[j]==6: return false
+	settle(s)
+	s.fleet.water.flow[j] += amount
+	s.fleet.water.reserve &= ~(1<<id)
+	unfurl(s)
+	s.North.govern(s)
+	return true
+
+# Bleed the trapped air once the inlet is submerged. The next bud
+# closes its own vent. Neither action creates water or advances the rod.
+static func can_bleed(s,j: int) -> bool:
+	if not s.fleet.has("water") or j not in range(3): return false
+	var w: Dictionary = s.fleet.water
+	if w.beds[j]>=6 or w.vented & (1<<j): return false
+	return level(w,j,s.shafts[4])>=.25*NEED[j][w.beds[j]]
+
+static func bleed(s,j: int,n: int) -> bool:
+	if not can_bleed(s,j) or s.fleet.water.beds[j]!=n: return false
+	s.fleet.water.vented |= 1<<j
+	s.North.govern(s)
+	return true

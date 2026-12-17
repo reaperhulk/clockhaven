@@ -17,6 +17,7 @@ const BEARING := PI/2+TURN
 const PALETTE := ["17aaa3","f0bb65","a04138","629eae","70346c","59c0a8","ec9047","3262a1","e55041","6fcdcc","d79538","9c72be"]
 var root: Node3D
 var fixed := []
+var drive_phase := 0.
 var gears := []
 var takeoffs := []
 var rolls := []
@@ -215,6 +216,7 @@ func sync(map,s):
 	for wheel in fixed:
 		a = map.city.mesh_phase(BEARING,a,32,32)
 		wheel.rotation.y = fmod(a,TAU)
+	drive_phase = a
 	# The feed wheels stay keyed to Harbor. As each glass pane seats
 	# the sleeping frame takes on more of its finished colour.
 	if last_finish<1. or not S.open(s):

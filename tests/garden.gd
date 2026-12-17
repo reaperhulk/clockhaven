@@ -1,0 +1,194 @@
+extends RefCounted
+const W = preload("res://irrigation.gd")
+var train := preload("res://tests/silk.gd").new()
+
+var keys := []
+
+func check(t):
+	var b = t.map.garden
+	var s = t.game.state
+	var last = t.map.lathe.fixed.back()
+	for g in b.fixed:
+		train.mesh(last,g,32,32)
+		last = g
+	for i in 3:
+		var offset: float = b.cranks[i].rotation.y-b.fixed[3+2*i].rotation.y
+		if keys.size()==i: keys.append(offset)
+		assert(absf(angle_difference(keys[i],offset))<.00006,str([keys[i],offset]))
+		var tip: Vector3 = b.cranks[i].to_global(Vector3.FORWARD*W.RADIUS+Vector3.UP*b.PIN)
+		var head: Vector3 = b.heads[i].global_position+Vector3.UP*(b.PIN-b.RAIL)
+		assert(absf(tip.distance_to(head)-W.ROD)<.00004)
+		assert(b.rods[i].to_global(Vector3.BACK*W.ROD*.5).distance_to(tip)<.00004)
+		assert(b.rods[i].to_global(Vector3.FORWARD*W.ROD*.5).distance_to(head)<.00004)
+		var z: float = b.heads[i].position.z-2.7
+		assert(z> -6.48 and z< -4.29)
+		var w: Dictionary = s.fleet.water
+		var wet := W.level(w,i,s.shafts[4])
+		assert(wet>=-.00001 and (w.beds[i]==6 or wet<W.NEED[i][w.beds[i]]+.00001))
+		for j in 6:
+			var amount: float = b.beds[6*i+j].value
+			if j<w.beds[i]: assert(amount==1.)
+			if j>w.beds[i]: assert(amount==0.)
+
+func overload(s):
+	var a = s.simulation_copy()
+	for i in 6:
+		if a.fleet.mounts[i]: a.Rose.mount(a,i,0)
+	var w: Dictionary = a.fleet.water
+	for i in 5:
+		W.route(a,0,0,1)
+		a.advance_offline(360.)
+		assert(w.beds[0]==i+1 and w.dest[0]==-1)
+	for i in 3: assert(W.route(a,i,0,3))
+	assert(W.load_at(a)==81.)
+	a.advance(10.)
+	assert(a.speed==0.)
+	var at: float = a.shafts[4]
+	var wet := W.level(w,0,at)
+	a.advance_offline(600.)
+	assert(W.level(w,0,a.shafts[4])==wet and a.shafts[4]==at)
+	for i in 3: assert(W.route(a,i,0,1))
+	a.advance(3.)
+	assert(a.speed>0. and W.level(w,0,a.shafts[4])>wet)
+	a.advance_offline(200.)
+	assert(w.beds[0]==6 and W.load_at(a)==0.)
+
+func offline(s):
+	var a = s.simulation_copy()
+	for i in 6:
+		if not a.fleet.mounts[i]: a.Rose.mount(a,i,1)
+	for i in 3: W.route(a,i,i,1)
+	var b = a.simulation_copy()
+	a.advance_offline(340.)
+	for step in 1360: b.advance(.25)
+	assert(a.fleet.water.beds==b.fleet.water.beds and W.total(a)>4)
+	assert(is_equal_approx(a.brass,b.brass) and is_equal_approx(a.shafts[4],b.shafts[4]))
+	for i in 3: assert(absf(W.level(a.fleet.water,i,a.shafts[4])-W.level(b.fleet.water,i,b.shafts[4]))<.00001)
+	a.advance_offline(4000.)
+	assert(W.total(a)==18 and W.load_at(a)==0. and not W.route(a,2,0,1))
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(b.save_game()==OK)
+		var saved = s.get_script().new()
+		saved.restore(0.)
+		assert(saved.fleet.water.beds==b.fleet.water.beds and saved.fleet.water.reserve==b.fleet.water.reserve)
+		assert(absf(W.limit(saved)-W.limit(b))<.000001)
+		saved.advance_offline(4000.)
+		assert(W.total(saved)==18)
+
+func tap(t,p: Vector2):
+	t.wait_for_drive(t.decision)
+	t.pull(p,p)
+
+func play(t):
+	var s = t.game.state
+	var b = t.map.garden
+	var fast: bool = t.decision==1.
+	var start: float = t.elapsed
+	assert(W.open(s) and not s.fleet.has("water"))
+	t.visit(t.map.lathe.MAP.get_center())
+	t.visit(b.LINK.get_center())
+	assert(b.inside)
+	train.clearance(t.game,b,t.map.lathe.fixed.back())
+	await t.capture("dry")
+	t.key(KEY_F1)
+	await t.capture("garden-help")
+	t.key(KEY_ESCAPE)
+	t.pull(b.intake(t.game,0),b.receiver(t.game,1))
+	assert(s.fleet.water.dest[0]==1)
+	t.wait_for_drive(.57)
+	var w: Dictionary = s.fleet.water
+	var wet := W.level(w,1,s.shafts[4])
+	assert(wet>0.)
+	t.pull(b.intake(t.game,0),b.receiver(t.game,0))
+	assert(w.flow[1]==wet and w.dest[0]==0)
+	offline(s)
+	overload(s)
+	for i in 6:
+		if not s.fleet.mounts[i]: tap(t,b.dial(i).get_center())
+		assert(s.fleet.mounts[i]==1)
+	for i in [1,2]:
+		t.wait_for_drive(t.decision)
+		t.pull(b.intake(t.game,i),b.receiver(t.game,i))
+	assert(w.dest==[0,1,2])
+	var locked = s.simulation_copy()
+	locked.couplings[4] = 0
+	var at: float = locked.shafts[4]
+	locked.advance_offline(500.)
+	assert(locked.shafts[4]==at and locked.fleet.water.beds==w.beds)
+	var prev := -1
+	var returned := 0
+	var vents := 0
+	var last := start
+	var longest := 0.
+	for frame in 6000:
+		check(t)
+		if W.total(s)==18: break
+		if fast:
+			for j in 3:
+				if not W.can_bleed(s,j): continue
+				t.wait_for_drive(t.decision)
+				if not W.can_bleed(s,j): continue
+				var load := W.load_at(s)
+				var angle: float = s.shafts[4]
+				var wet_before := W.level(w,j,angle)
+				var source: Vector2 = b.handle(t.game,j)
+				var stop: Vector2 = b.stop(t.game,j)
+				t.click(source,true,false)
+				t.move_to(source.lerp(stop,.5))
+				if vents==6: await t.capture("vent")
+				t.move_to(stop)
+				t.click(stop,false,false)
+				assert(not W.can_bleed(s,j) and not W.bleed(s,j,w.beds[j]))
+				assert(is_equal_approx(wet_before,W.level(w,j,angle)) and W.load_at(s)<load)
+				vents += 1
+				longest = maxf(longest,t.elapsed-last)
+				last = t.elapsed
+		if prev!=W.total(s):
+			longest = maxf(longest,t.elapsed-last)
+			last = t.elapsed
+			prev = W.total(s)
+			print("Conservatory ",w.beds," | ",t.elapsed-start)
+			if prev==3: await t.capture("water")
+			if prev==9: await t.capture("bloom")
+			if fast:
+				for i in 3:
+					if w.dest[i]<0: continue
+					var size := 2 if W.HEAD[i][w.beds[i]]<=3 else 1
+					if w.bores[i]!=size: tap(t,b.bore(i,size).get_center())
+				for id in 18:
+					if not W.captured(s,id): continue
+					var best := -1
+					var deficit := 0.
+					for j in 3:
+						if w.beds[j]>=6 or j==id/6: continue
+						var gap: float = W.NEED[j][w.beds[j]]-W.level(w,j,s.shafts[4])
+						if gap>deficit:
+							best = j
+							deficit = gap
+					if best<0: continue
+					t.wait_for_drive(t.decision)
+					if w.beds[best]==6: continue
+					var src: Vector2 = b.cup(t.game,id)
+					var dst: Vector2 = b.receiver(t.game,best)
+					t.click(src,true,false)
+					t.move_to(src.lerp(dst,.6))
+					if returned==5: await t.capture("recover")
+					t.click(dst,false,false)
+					assert(not W.captured(s,id) and not W.transfer(s,id,best))
+					returned += 1
+		t.wait_for_drive(.5)
+	assert(W.total(s)==18 and not is_finite(W.limit(s)) and W.load_at(s)==0.)
+	if fast: assert(returned>=10 and vents>=10)
+	print("Vents ",vents," | longest ",maxf(longest,t.elapsed-last))
+	await t.capture("garden")
+	t.key(KEY_V)
+	t.settle()
+	assert(b.side)
+	await t.capture("greenhouse")
+	if t.output: print("Garden | %d draw calls | %d primitives"%[RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	var fresh = s.simulation_copy()
+	fresh.rewind()
+	assert(not W.open(fresh) and not W.total(fresh))
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: conservatory | %.2f seconds | %.2f cumulative | %d transfers"%[t.elapsed-start,t.crown+t.elapsed,returned])

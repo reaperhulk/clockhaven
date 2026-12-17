@@ -577,7 +577,7 @@ static func cam_limit(s) -> float:
 
 static func cam_load(s) -> float:
 	var head := cam_head(s,active_cam(s))
-	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)+s.Skyway.load_at(s)+s.Rose.load_at(s)
+	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)
 	# Cutting force is measured at the tool and reflected to the line.
 	if head%2==0: return 2.*tool_ratio(head)
 	var balance: float = active_cam(s).balanced.size()/float(valves(head))
