@@ -35,10 +35,27 @@ func check(t):
 		prev = wheel
 	var s = t.game.state
 	var d: Dictionary = s.fleet.delta
+	for k in 2:
+		var flowing: bool = D.active(s) and k<d.queue.front().help.size()
+		assert(b.markers[k].visible==flowing)
+		if flowing:
+			var job: Dictionary = d.queue.front()
+			var pipe = b.edges[job.site].pipes[k]
+			var local: Vector3 = pipe.transform.affine_inverse()*b.markers[k].transform.origin
+			assert(absf(local.x)<.0001 and absf(local.y)<.0001 and absf(local.z)<.921)
+	for i in D.SIZE:
+		var expected := 1. if d.links.has(i) else 0.
+		if d.queue and i==d.queue.front().site: expected = smoothstep(0.,1.,D.progress(s))
+		assert(is_equal_approx(b.drained[i],expected))
+		assert(b.sites[i].visible!=b.edges.has(i))
 	for i in b.edges:
 		var job: Dictionary = d.links.get(i,{})
 		if not job: job = d.queue.front()
 		var e: Dictionary = b.edges[i]
+		assert(e.pipes.size()==job.help.size())
+		for k in e.pipes.size():
+			var inlet: Vector3 = b.site(job.help[k])
+			assert(e.pipes[k].position.is_equal_approx((inlet+b.site(i))*.5))
 		var parent = prev if job.parent==D.GATE else b.edges[job.parent].drive
 		mesh(parent,e.lower,32,e.teeth)
 		mesh(e.upper,e.output,64-e.teeth,32)
@@ -144,6 +161,9 @@ func play(t):
 				t.pull(b.point(g,a),b.point(g,d.queue[0].site))
 				assert(load>D.load_at(s) and not D.divert(s,a))
 				aids += 1
+				if n==10 and d.queue.front().help.size()==1:
+					t.wait_for_drive(0.)
+					await t.capture("watercourse")
 				t.wait_for_drive(1.)
 				break
 		var i: int = n+d.queue.size()

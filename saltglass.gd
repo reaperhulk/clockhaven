@@ -30,15 +30,16 @@ var feedback := ""
 var until := 0
 var mesh_cache := {}
 var batches := []
+var small_castings := {}
 
 # A rhombic street grid bends the shoreline without changing pitch distances.
 static func site(i: int) -> Vector3:
 	var a: Vector2i = D.TILES[i]
 	var p := Vector3.ZERO
 	for j in absi(a.x):
-		p += X.rotated(U,deg_to_rad([1.,-2.,2.][j]))*6.4*signi(a.x)
+		p += X.rotated(U,deg_to_rad(([-2.,4.,1.] if a.x>0 else [-4.,-1.,3.])[j]))*6.4*signi(a.x)
 	for j in a.y:
-		p -= Z.rotated(U,deg_to_rad([0.,-6.,-4.,6.,5.,-5.][j]))*6.4
+		p -= Z.rotated(U,deg_to_rad([7.,-7.,-7.,7.,7.,-7.][j]))*6.4
 	return p
 
 static func odd(i: int) -> bool:
@@ -113,6 +114,89 @@ func shoal(m,p: Vector3,r: float,height: float,color: Color,lean: Vector3,sides:
 		m.quad(p+b,p+a,u+a*.83,u+b*.83,color)
 		m.quad(u+b*.83,u+a*.83,tip,tip,color.lightened(.22))
 
+var ground := ShaderMaterial.new()
+var drained := PackedFloat32Array()
+var last_site := -1
+var channels := []
+var markers := []
+
+# Reserve the whole swept area of each possible compound gear, including
+# the 0.2 pitch shift on either side of a straight-through bearing.
+func reserve_channels():
+	for i in D.SIZE:
+		for j in range(i+1,D.SIZE+1):
+			if D.adjacent(j,i):
+				channels.append((site(i)+site(j))*.5)
+
+func clear_banks(p: Vector3,r: float) -> bool:
+	for center in channels:
+		if center.distance_squared_to(p)<(2.12+r)*(2.12+r): return false
+	return true
+
+# The turning shafts stay at pitch distance. Carve away the flats between
+# them on the bisectors, leaving a narrow channel between neighbouring banks.
+func terrace(m,i: int,rng: RandomNumberGenerator):
+	var kind: int = D.SOIL[i]
+	var p := site(i)
+	var color: Color = [Color("eab77d"),Color("76b262"),Color("8476ad")][kind]
+	var phase := rng.randf_range(0.,TAU)
+	var near := []
+	for j in D.SIZE+1:
+		var v := site(j)-p
+		if i!=j and v.length()<10.: near.append(v)
+	var section := []
+	var first: int = m.colors.size()
+	for j in 24:
+		var a := TAU*j/24.
+		var ray := Z.rotated(U,a)
+		var limit := 4.06
+		for v in near:
+			var dot: float = ray.dot(v)
+			if dot>0.: limit = minf(limit,(v.length_squared()*.5-.83)/dot)
+		var radius := minf(limit,3.13+.68*sin(a*2+phase)+.55*cos(a*3-phase)+rng.randf_range(-.27,.27))
+		var r := ray*maxf(1.88,radius)
+		section.append([p+r-U*1.71,p+r*.98-U*1.31,p+r*.91-U*1.25,p+r*.84-U*1.06,p+r*.8-U*1.01,p+r*.69-U*.87,p-U*.87])
+	for j in section.size():
+		var a: Array = section[j-1]
+		var b: Array = section[j]
+		var tones := [BLUE,color.lightened(.24),color.darkened(.46),color,color.darkened(.3),color.lightened(.13)]
+		for k in 6:
+			m.quad(a[k],a[k+1],b[k+1],b[k],tones[k].darkened(rng.randf_range(.0,.13)))
+	for j in range(first,m.colors.size()):
+		m.colors[j].a = i/255.
+
+func reclaim(d: Dictionary,u: float,dirty: bool):
+	var active: int = d.queue.front().site if d.queue else -1
+	var value := smoothstep(0.,1.,u)
+	if not dirty and active<0 and last_site==active and drained: return
+	if dirty or last_site!=active or not drained:
+		drained.resize(D.SIZE)
+		drained.fill(0.)
+		for i in d.order: drained[i] = 1.
+		last_site = active
+	if active>=0: drained[active] = value
+	ground.set_shader_parameter("drained",drained)
+
+# Follow the outermost station on each ray. Smooth only the gaps between
+# adjacent bays, leaving the mouths of the inlets open.
+func coast_radii(core: Vector3) -> PackedFloat32Array:
+	var radii := PackedFloat32Array()
+	radii.resize(180)
+	for i in D.SIZE:
+		var center := site(i)-core
+		center.y = 0.
+		for j in radii.size():
+			var ray := Z.rotated(U,j*TAU/radii.size())
+			var dot := ray.dot(center)
+			var square := 5.45*5.45-center.length_squared()+dot*dot
+			if dot>0. and square>=0.:
+				radii[j] = maxf(radii[j],dot+sqrt(square))
+	for pass_index in 6:
+		var a := radii.duplicate()
+		for j in radii.size():
+			radii[j] = maxf(a[j],.5*(a[j-1]+a[(j+1)%a.size()]))
+	return radii
+
 func lagoon(c):
 	# One tidal basin with a radial shelf, a basalt lip and a bank of
 	# prisms. Leave an inlet on the south side for the drive from Hall.
@@ -122,10 +206,11 @@ func lagoon(c):
 	rng.seed = 321
 	var core := -Z*21.6-U*1.339
 	var rim := []
-	for i in 144:
-		var a := TAU*i/144
-		var ray := Vector3(signf(sin(a))*pow(absf(sin(a)),.66)*25.,0.,signf(cos(a))*pow(absf(cos(a)),.66)*23.3)
-		var swell := 1.+.035*sin(5*a+.55)+.021*cos(13*a)+rng.randf_range(-.023,.023)
+	var radii := coast_radii(core)
+	for i in radii.size():
+		var a := TAU*i/radii.size()
+		var ray := Z.rotated(U,a)*radii[i]
+		var swell := 1.+.018*sin(5*a+.55)+.013*cos(13*a)+rng.randf_range(-.016,.016)
 		var p := core+ray*swell
 		var high := rng.randf_range(.25,.62)
 		if p.z>-.8: high = .045
@@ -147,7 +232,10 @@ func lagoon(c):
 		for k in 4:
 			var color: Color = [Color("406675"),BRASS,Color("1c4054"),BLUE][k]
 			shore.quad(a[k],b[k],b[k+1],a[k+1],color.darkened(rng.randf_range(.01,.26)))
+	reserve_channels()
+	var land := M.new()
 	for i in D.SIZE:
+		terrace(land,i,rng)
 		var kind: int = D.SOIL[i]
 		var p := site(i)
 		# Crystals, rushes and rock spurs occupy diagonal gaps outside
@@ -160,12 +248,15 @@ func lagoon(c):
 				var out := v.rotated(U,k*2.4)
 				var q := foot+out*(.17+.064*k)
 				var h := rng.randf_range(.66,1.5)
+				if not clear_banks(q+U*1.39,[.31,.24,.45][kind]): continue
 				if kind==0:
 					shoal(shore,q,.157,h,Color("82dddc") if k%2 else Color("efbf7c"),out*.15,5)
 				elif kind==1:
 					shoal(shore,q,.094,h*1.38,Color("369572") if k%2 else Color("98bd62"),out*.14,5)
 				else:
 					shoal(shore,q,.342,h*.81,Color("484365") if k%2 else Color("263b53"),out*.1,6)
+	ground.shader = preload("res://terraces.gdshader")
+	land.attach(root,ground)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://lagoon.gdshader")
 	var pool = water.attach(root,mat)
@@ -179,7 +270,7 @@ func journal(kind: int):
 		m.disk(.248,.705,.104,BLUE,8,true)
 		m.disk(.12,.791,.104,BRASS,8,true)
 	elif kind==1:
-		m.disk(.207,.733,1.622,BRASS,16,true)
+		m.disk(.207,.195,2.698,BRASS,16,true)
 	else:
 		var y := (kind-2)*DECK*2
 		m.disk(.192,y*.5-.72,y+1.23,BROWN,12,true)
@@ -188,7 +279,10 @@ func journal(kind: int):
 
 func blank(kind: int):
 	var m := M.new(true)
-	m.disk(1.54,-.24,.13,BLUE,24,true)
+	var facets: int = [6,12,8][kind]
+	m.shell([[1.3,-1.31,BLUE],[1.61,-.62,BLUE],[1.59,-.48,MATERIAL[kind].darkened(.64)],
+		[1.4,-.32,BLUE],[1.54,-.305,BROWN]],facets)
+	m.disk(1.54,-.24,.13,BLUE,facets,true)
 	m.disk(1.213,-.16,.065,MATERIAL[kind].darkened(.37),12,true)
 	m.disk(.93,-.09,.111,BLUE,12,true)
 	for j in kind+1:
@@ -200,6 +294,7 @@ func clear_batches():
 		batch.enable(false)
 		batch.free()
 	batches.clear()
+	small_castings.clear()
 
 func batch_draws(map):
 	clear_batches()
@@ -210,12 +305,25 @@ func batch_draws(map):
 		for part in edge.root.find_children("*","MeshInstance3D",true,false):
 			if not groups.has(part.mesh): groups[part.mesh] = []
 			groups[part.mesh].append(part)
+	for stamp in sites:
+		if not stamp.visible: continue
+		var blank = stamp.get_child(0)
+		if not groups.has(blank.mesh): groups[blank.mesh] = []
+		groups[blank.mesh].append(blank)
 	batches = map.Instances.assemble(map,groups)
+	# A row of short piles or aqueducts costs fewer triangles than one
+	# detailed gear. Keep these grouped during street inspection as well.
+	for key in [22,23,30,31,32,39,40]:
+		if mesh_cache.has(key): small_castings[mesh_cache[key]] = true
 
 func build(map):
 	var c = map.city
 	root = c.group(map,Vector3.ZERO)
 	lagoon(c)
+	for j in 2:
+		var marker := part(c,root,41,flow)
+		marker.hide()
+		markers.append(marker)
 	var base = c.group(root,Vector3.ZERO)
 	for j in 10:
 		var p := -Z*3.2*(j-9) if j>=8 else X*3.2*(j-7)+Z*6.4
@@ -230,20 +338,45 @@ func build(map):
 	for i in D.SIZE+1:
 		var p := site(i)
 		var kind: int = D.SOIL[i] if i!=D.GATE else 0
-		part(c,base,kind,island.bind(kind)).position = p
-		for j in i:
-			if not D.adjacent(i,j): continue
-			var v := site(j)-p
-			var br = c.group(base,p+v*.5-U*1.57)
-			br.rotation.y = atan2(v.x,v.z)
-			c.box(br,Vector3.ZERO,Vector3(1.48,.48,3.2),BLUE)
-			c.box(br,U*.25,Vector3(1.11,.064,3.21),JADE)
-			for d in [-1,1]: c.box(br,X*d*.685+U*.28,Vector3(.123,.19,3.21),BRASS)
-		if i==D.GATE: continue
+		if i==D.GATE:
+			part(c,base,kind,island.bind(kind)).position = p
+			continue
 		var stamp = c.group(root,p)
 		part(c,stamp,30+kind,blank.bind(kind))
 		sites.append(stamp)
 	map.Batch.bake_upright(base,c.metal)
+
+func causeway():
+	var m := M.new(true)
+	m.bar(0.,-1.82,1.82,1.36,-1.02,.66,BLUE)
+	m.bar(0.,-1.82,1.82,.96,-.626,.134,JADE)
+	for side in [-1,1]:
+		m.bar(side*PI/2,.51,.62,3.64,-.61,.23,BRASS)
+		for j in 9:
+			var start := m.vertices.size()
+			m.bar(side*PI/2,.22,.52,.068,-.53,.06,BROWN)
+			for k in range(start,m.vertices.size()): m.vertices[k].z += .18*(j-4)
+	return m
+
+# A diversion follows a separate watercourse beside the gear train.
+# End fittings sit on piles so a neighbour can help while the bank rises.
+func conduit():
+	var m := M.new(true)
+	m.bar(PI/2,.79,1.09,2.46,-.409,.217,JADE)
+	m.bar(PI/2,.87,1.01,2.46,-.29,.04,AQUA)
+	for side in [-1,1]:
+		var start := m.vertices.size()
+		m.disk(.254,-.964,1.18,BLUE,8,true)
+		m.disk(.27,-.39,.15,BRASS,8,true)
+		for j in range(start,m.vertices.size()):
+			m.vertices[j] += X*.94+Z*side*.97
+	return m
+
+func flow():
+	var m := M.new(true)
+	m.bar(PI/2,.743,1.137,.174,-.253,.083,AQUA)
+	m.bar(PI/2,.759,1.121,.084,-.201,.026,BRASS)
+	return m
 
 func connect_site(map,job: Dictionary):
 	var c = map.city
@@ -254,6 +387,11 @@ func connect_site(map,job: Dictionary):
 	var v := site(i)-site(a)
 	var y := lower(a)
 	var group = c.group(root,Vector3.ZERO)
+	var foundation = part(c,group,D.SOIL[i],island.bind(D.SOIL[i]))
+	foundation.position = site(i)
+	var crossing = part(c,group,39,causeway)
+	crossing.position = (site(a)+site(i))*.5
+	crossing.rotation.y = atan2(v.x,v.z)
 	var pair = c.group(group,p+U*y)
 	var hub = c.group(group,site(i))
 	var lower_gear = map.wheel(pair,Vector3.ZERO,D.TEETH[k],c.COPPER)
@@ -266,11 +404,15 @@ func connect_site(map,job: Dictionary):
 	part(c,group,20+tier,journal.bind(tier)).position = p
 	var tower := part(c,hub,10+job.rank,cap.bind(job.rank))
 	tower.position = U*1.54
-	edges[i] = {"root":group,"pair":pair,"hub":hub,"tower":tower,"lower":lower_gear,"upper":upper_gear,"output":output,"drive":drive,"angle":atan2(v.x,v.z),"teeth":D.TEETH[k],"axis":p,"y":y}
+	edges[i] = {"root":group,"pipes":[],"foundation":foundation,"crossing":crossing,
+		"pair":pair,"hub":hub,"tower":tower,"lower":lower_gear,"upper":upper_gear,"output":output,"drive":drive,"angle":atan2(v.x,v.z),"teeth":D.TEETH[k],"axis":p,"y":y}
 	sites[i].hide()
 
 func sync(map,s):
 	if not D.open(s):
+		if drained:
+			last_site = -1
+			drained.clear()
 		if root: root.hide()
 		if batches: clear_batches()
 		source = -1
@@ -282,13 +424,15 @@ func sync(map,s):
 	root.show()
 	var d: Dictionary = s.fleet.delta
 	var n := D.count(s)+int(D.active(s))
-	var dirty := n!=edges.size() or (n>0 and not batches)
+	var dirty := n!=edges.size() or not batches
 	if n<edges.size():
 		clear_batches()
 		for i in edges:
 			edges[i].root.queue_free()
 			sites[i].show()
 		edges.clear()
+	reclaim(d,D.progress(s),dirty)
+	for marker in markers: marker.hide()
 	var phi: float = map.organ.banks[3].rotation.y
 	for j in 10:
 		phi = map.city.mesh_phase(PI/2 if j<8 else PI,phi,32,32)
@@ -304,16 +448,33 @@ func sync(map,s):
 		var i: int = job.site
 		if not edges.has(i): connect_site(map,job)
 		var edge: Dictionary = edges[i]
+		while edge.pipes.size()<job.help.size():
+			var helper := site(job.help[edge.pipes.size()])
+			var axis := site(i)-helper
+			var pipe := part(map.city,edge.root,40,conduit)
+			pipe.position = helper+axis*.5
+			pipe.rotation.y = atan2(axis.x,axis.z)
+			edge.pipes.append(pipe)
+			dirty = true
+		if working:
+			for k in edge.pipes.size():
+				var pipe: MeshInstance3D = edge.pipes[k]
+				markers[k].show()
+				markers[k].rotation.y = pipe.rotation.y
+				markers[k].position = pipe.position + pipe.basis.z*(.92-1.84*fposmod(travel*D.ratio(job.rank)/PI,1.))
 		var mid: float = map.city.mesh_phase(edge.angle,phase[job.parent],32,edge.teeth)
 		var out: float = map.city.mesh_phase(edge.angle,mid,64-edge.teeth,32)
 		phase[i] = out
 		edge.pair.rotation.y = fmod(mid,TAU)
 		edge.hub.rotation.y = fmod(out,TAU)
 		var u := D.progress(s) if working else 1.
+		edge.foundation.position.y = -1.18*(1.-smoothstep(0.,.44,u))
+		edge.crossing.position.y = -.88*(1.-smoothstep(0.,.23,u))
 		edge.tower.scale.y = .025+.975*smoothstep(0.,1.,u)
 
 	if dirty: batch_draws(map)
-	for batch in batches: batch.sync_group(inside and not wide)
+	for batch in batches:
+		batch.sync_group(inside and (not wide or small_castings.has(batch.multimesh.mesh)))
 
 func point(game,i: int) -> Vector2:
 	return game.screen_point(root.global_position+site(i)+U*(1.63 if edges.has(i) else .24))
@@ -428,6 +589,15 @@ func board(h,s,d):
 			h.draw_circle(p,20,h.INK)
 			h.label(p.x-20,p.y+6,str(j),19,h.GOLD,true,40)
 		else:
+			for a in job.help:
+				var inlet := point(g,a)
+				var axis := inlet.direction_to(p)
+				var from := inlet+axis*19.
+				var to := p-axis*34.
+				var flow_pos := fposmod(s.Honey.travel(s)*D.ratio(job.rank)/PI,1.)
+				h.draw_line(from,to,h.INK,7,true)
+				h.draw_line(from,to,h.MINT,3,true)
+				h.draw_circle(to.lerp(from,flow_pos),5,h.WHITE)
 			h.draw_arc(p,34,-PI/2,TAU*D.progress(s)-PI/2,60,h.GOLD,5,true)
 	if target>=0:
 		h.draw_line(point(g,source),point(g,target),h.MINT,4,true)
@@ -510,10 +680,19 @@ func overlay(h) -> Array:
 	if d.queue:
 		var j: Dictionary = d.queue.front()
 		state = "%s   •   %d%%   •   %d / %d queued"%[D.WORKS[j.rank],D.progress(s)*100.,d.queue.size()-1,D.capacity(s)-1]
+		if v.z>0:
+			var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
+			state += "   •   ~%d s"%ceili(turns*60/v.z)
 		if target<0:
 			if D.progress(s)>=.15 and j.help.size()<2: help = "Drag a teal neighbour to the gold hub to divert water"
 			if d.queue.size()==D.capacity(s) and D.progress(s)<.15: help = "Queue full   •   Return the last pair to free a slot"
-			if j.help.size(): help = "Water diverted   •   %d%% less pumping torque"%(23*j.help.size())
+			if j.help.size():
+				help = "Water diverted   •   %d%% less pumping torque"%(23*j.help.size())
+				if j.help.size()==1:
+					for a in [D.GATE]+d.order:
+						if D.can_help(s,a):
+							help += "   •   Drag a second teal hub"
+							break
 			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
 	elif n==D.SIZE: state = "All thirty-six stations running"

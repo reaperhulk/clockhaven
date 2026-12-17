@@ -889,10 +889,10 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		tilt = 1.18
 	if coast.inside:
 		var origin: Vector3 = hive.origin(self,game.state)+atlas.HUB+ice.ORIGIN+gale.ORIGIN+organ.OFFSET+coast.OFFSET
-		pos = origin+Vector3(15.,1.,-19.2)
+		pos = origin+Vector3(0.,1.,-19.2)+Vector3.RIGHT.rotated(UP,-.18)*15.
 		size = 58.
 		tilt = 1.18
-		yaw = 0.
+		yaw = -.18
 		if coast.wide:
 			pos = origin+coast.site(coast.focus)+UP*1.32
 			size = 19.6
