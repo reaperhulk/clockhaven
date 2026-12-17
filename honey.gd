@@ -65,7 +65,7 @@ static func current(s) -> Dictionary:
 	return h.orders[h.next]
 
 static func driving(s) -> bool:
-	return pending(s)>0 or s.Stars.active(s) or s.Ice.active(s)
+	return pending(s)>0 or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s)
 
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
@@ -75,7 +75,8 @@ static func travel(s) -> float:
 static func limit(s) -> float:
 	if not driving(s): return INF
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+(h.stop-h.travel)/ratio(h.gear)
+	var stop: float = s.fleet.ice.raising.trip if s.Locks.active(s) else h.stop
+	return h.anchor+(stop-h.travel)/ratio(h.gear)
 
 static func plan(s):
 	var h: Dictionary = s.fleet.hive
@@ -96,6 +97,9 @@ static func torque(s) -> float:
 	return .16*s.Ice.count(s)+work(s)
 
 static func work(s) -> float:
+	if s.Locks.active(s):
+		var job: Dictionary = s.fleet.ice.raising
+		return s.Locks.torque(s,job.gate,job.path)*(1.-.04*job.hits)
 	if s.Ice.active(s): return s.Ice.torque(s)
 	if s.Stars.active(s): return s.Stars.effort(s,s.fleet.atlas.mask)
 	if not pending(s): return 0.
@@ -126,7 +130,7 @@ static func shift(s,k: int) -> bool:
 	return true
 
 static func submit(s,cell: int,path: Array) -> bool:
-	if s.Ice.active(s) or s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
+	if s.Locks.active(s) or s.Ice.active(s) or s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
 	if count(s)<18:
 		if cell!=count(s)+pending(s): return false
 	elif pending(s) or gold(s)&(1<<cell): return false
@@ -148,8 +152,14 @@ static func submit(s,cell: int,path: Array) -> bool:
 static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var h: Dictionary = s.fleet.hive
+	if s.Locks.active(s) and s.fleet.ice.raising.trip<h.stop:
+		s.Locks.relieve(s,s.Locks.valve(s))
+		return
 	h.travel = h.stop
 	h.anchor = s.shafts[4]
+	if s.Locks.active(s):
+		s.Locks.finish(s)
+		return
 	if s.Ice.active(s):
 		s.Ice.finish(s)
 		return
@@ -247,7 +257,7 @@ static func dispatch(s):
 static func tune(s):
 	if shifting(s) and s.Ice.count(s) and not driving(s):
 		if shift(s,0): return
-	if (running(s) or s.Stars.active(s) or s.Ice.active(s)) and shifting(s) and s.couplings[4]:
+	if (running(s) or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s)) and shifting(s) and s.couplings[4]:
 		var best := gear(s)
 		for k in 3:
 			if forecast(s,k).z>forecast(s,best).z: best = k

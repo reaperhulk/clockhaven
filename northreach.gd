@@ -591,6 +591,7 @@ func view_garden(game,side: bool):
 func view_ice(game,side: bool):
 	selected = 0
 	ice.side = side
+	if not side: ice.yard.wide = false
 	frame(game,true,false,false,false,false,Extension.ICE)
 
 func view_atlas(game,side: bool):
@@ -815,6 +816,14 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			size = 21.3
 			tilt = .52
 			yaw = -.41
+			if game.state.Locks.open(game.state) and ice.yard.wide:
+				pos += Vector3(0.,1.65,-2.35)
+				size = 26.4
+			elif game.state.Locks.open(game.state):
+				pos += Vector3(0.,2.5,-12.)
+				size = 13.9
+				tilt = .51
+				yaw = -.29
 	# Unwrap the start, keeping the destination canonical even when
 	# the previous and next bearings straddle the back of the map.
 	yaw = wrapf(yaw,-PI,PI)
@@ -2344,7 +2353,8 @@ func overlay(h):
 		if s.Skyway.ready(s): progress = "%d / 12 spans"%s.Skyway.count(s)
 		if s.Rose.open(s): progress = "%d / 24 cuts"%s.Rose.count(s)
 		if s.Water.open(s): progress = "%d / 18 flowers"%s.Water.total(s)
-		if s.Ice.open(s): progress = "%d / 30 thawed"%s.Ice.count(s)
+		if s.Locks.open(s): progress = "%d / 18 lifts"%s.Locks.count(s)
+		elif s.Ice.open(s): progress = "%d / 30 thawed"%s.Ice.count(s)
 		elif s.Stars.open(s): progress = "%d / 24 charts"%s.Stars.count(s)
 		elif s.Honey.count(s)==18: progress = "%d / 12 lamps"%s.Honey.lit(s)
 		elif s.Honey.open(s): progress = "%d / 18 cells"%s.Honey.count(s)
@@ -2739,6 +2749,9 @@ func overlay(h):
 		if s.Ice.open(s):
 			goal = "Frostmere   •   %d of 30 thawed"%s.Ice.count(s)
 			help = "Press J to fly to Frostmere"
+		if s.Locks.open(s):
+			goal = "North Locks   •   %d of 18 lifts"%s.Locks.count(s)
+			help = "Press J to fly to the locks"
 	if ice.inside and not busy:
 		var tips := ice.overlay(h)
 		goal = tips[0]

@@ -58,6 +58,7 @@ const Water = preload("res://irrigation.gd")
 const Honey = preload("res://honey.gd")
 const Stars = preload("res://ephemeris.gd")
 const Ice = preload("res://thaw.gd")
+const Locks = preload("res://locks.gd")
 var fleet := {}
 var silk := []
 var shuttle := [0,0,0]

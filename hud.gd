@@ -3587,7 +3587,15 @@ func controls_menu():
 		var arcade: bool = game.north.arcade.inside
 		var atlas: bool = game.north.atlas.inside
 		var ice: bool = game.north.ice.inside
-		if ice:
+		if ice and game.state.Locks.open(game.state):
+			control_section(670,175,"North Locks",[
+				["West / Crown / East","Select a gate"],
+				["Tap or drag","Go → numbers → triangle"],
+				["Teal rings","Reachable steps"],
+				["Retrace","Undo one step"],
+				["Next step","Hint for a short route"],
+				["Teal valve","Tap to boost a lift"]])
+		elif ice:
 			control_section(670,175,"Frostmere",[
 				["Teal ring","Begin a heating route"],
 				["Drag","Link adjacent works"],

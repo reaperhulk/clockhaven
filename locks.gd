@@ -1,0 +1,139 @@
+extends RefCounted
+const F = preload("res://thaw.gd")
+const SOURCE := [0,1,3]
+const CLOSED := [0,0,0]
+const NAME := ["West","Crown","East"]
+const MARKS := [
+	[[17],[12,22],[5,13,24],[7,18,23],[8,20,24],[4,16,24]],
+	[[18],[13,23],[8,20,25],[6,17,24],[12,22,18],[9,21,25]],
+	[[20],[7,19],[8,13,24],[14,21,26],[9,20,25],[7,11,18]]]
+const LIMIT := [7,9,10,11,12,13]
+
+static func open(s) -> bool:
+	return F.count(s)==F.SIZE
+
+static func levels(s) -> Array:
+	return s.fleet.ice.get("locks",CLOSED) if s.fleet.has("ice") else CLOSED
+
+static func count(s) -> int:
+	var n := levels(s)
+	return n[0]+n[1]+n[2]
+
+static func active(s) -> bool:
+	return s.fleet.has("ice") and s.fleet.ice.has("raising")
+
+static func progress(s,g: int) -> float:
+	if not active(s) or s.fleet.ice.raising.gate!=g: return 0.
+	var h: Dictionary = s.fleet.hive
+	return lerpf(s.fleet.ice.raising.base,1.,clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.))
+
+# Calibrated valves trip at a shaft angle, even across gear changes and offline time.
+static func plan_trip(s):
+	var f: Dictionary = s.fleet.ice
+	var job: Dictionary = f.raising
+	var h: Dictionary = s.fleet.hive
+	job.trip = h.stop
+	for j in range(job.last+1,job.path.size()-1):
+		if f.get("valves",0)&(1<<job.path[j+1]):
+			var at: float = (j+.2)/(job.path.size()-1)
+			job.trip = lerpf(h.start,h.stop,inverse_lerp(job.base,1.,at))
+			break
+
+static func valve(s) -> int:
+	if not active(s): return -1
+	var job: Dictionary = s.fleet.ice.raising
+	var at: float = progress(s,job.gate)*(job.path.size()-1)
+	if int(at)==job.last or at-int(at)<.16 or at-int(at)>.92: return -1
+	return job.path[int(at)+1]
+
+static func relieve(s,i: int) -> bool:
+	if i<0 or valve(s)!=i: return false
+	var job: Dictionary = s.fleet.ice.raising
+	var h: Dictionary = s.fleet.hive
+	job.base = progress(s,job.gate)
+	var steps: int = job.path.size()-1
+	job.last = int(job.base*steps)
+	job.hits += 1
+	s.fleet.ice.valves = s.fleet.ice.get("valves",0) | (1<<i)
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = lerpf(h.start,h.stop,1.-.78/(steps-job.last))
+	plan_trip(s)
+	s.Honey.tune(s)
+	return true
+
+static func next_mark(g: int,n: int,path: Array) -> int:
+	var marks: Array = MARKS[g][n]
+	var k := 0
+	for i in path:
+		if k<marks.size() and i==marks[k]: k += 1
+	return marks[k] if k<marks.size() else 27+g
+
+static func accepts(g: int,n: int,path: Array,i: int) -> bool:
+	if n>=6 or i<0 or i>=30 or path.size()>=LIMIT[n]: return false
+	if not path: return i==SOURCE[g]
+	if i<4 or i in path or path.back()>=27 or not F.adjacent(path.back(),i): return false
+	return (i<27 and i not in MARKS[g][n]) or i==next_mark(g,n,path)
+
+# Bounded search keeps a partial pipe editable and never suggests a dead end.
+static func solve(g: int,n: int,path: Array,limit: int) -> Array:
+	if path and path.back()==27+g: return path
+	if path.size()>=limit: return []
+	var a := F.address(path.back() if path else SOURCE[g])
+	var distance := 0
+	for j in MARKS[g][n]+[27+g]:
+		if j in path: continue
+		var b := F.address(j)
+		distance += absi(a.x-b.x)+absi(a.y-b.y)
+		a = b
+	if distance+path.size()>limit: return []
+	for j in 30:
+		if accepts(g,n,path,j):
+			var route := solve(g,n,path+[j],limit)
+			if route: return route
+	return []
+
+static func turns(s,g: int,path: Array) -> float:
+	return (4.+path.size()+levels(s)[g])*(1.-.045*levels(s)[1])
+
+static func torque(s,g: int,path: Array) -> float:
+	var mills := 0
+	for i in path:
+		if F.TYPES[i]==1: mills += 1
+	return (14.+levels(s)[g]*2.)*(1.-.05*levels(s)[0])*(1.-.065*mills)
+
+static func submit(s,g: int,path: Array) -> bool:
+	if not open(s) or g not in range(3) or not path or path.back()!=27+g or s.Honey.pending(s): return false
+	var f: Dictionary = s.fleet.ice
+	if f.has("waiting") or (active(s) and f.raising.gate==g): return false
+	var prefix := []
+	for i in path:
+		if not accepts(g,levels(s)[g],prefix,i): return false
+		prefix.append(i)
+	var job := {"gate":g,"path":prefix,"base":0.,"last":-1,"hits":0}
+	if active(s): f.waiting = job
+	else: start(s,job)
+	return true
+
+static func start(s,job: Dictionary):
+	var h: Dictionary = s.fleet.hive
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	s.fleet.ice.raising = job
+	h.start = h.travel
+	h.stop = h.start+TAU*turns(s,job.gate,job.path)
+	plan_trip(s)
+	s.Honey.tune(s)
+
+static func finish(s):
+	var f: Dictionary = s.fleet.ice
+	var n := levels(s).duplicate()
+	n[f.raising.gate] += 1
+	f.locks = n
+	f.erase("raising")
+	if f.has("waiting"):
+		var job: Dictionary = f.waiting
+		f.erase("waiting")
+		start(s,job)
+	else: s.Honey.tune(s)

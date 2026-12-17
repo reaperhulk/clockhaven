@@ -21,6 +21,7 @@ var side := false
 var path := []
 var held := -1
 var cutting := -1
+var yard := preload("res://lockyard.gd").new()
 
 func site(i: int) -> Vector3:
 	var xy := F.address(i)
@@ -188,6 +189,7 @@ func sync(map,s):
 		w.ice.visible = not warm
 		w.ice.scale.y = maxf(.001,1.-smoothstep(.04,1.,u))
 		for part in [w.house,w.joint]: part.set_instance_shader_parameter("gear_finish",smoothstep(.08,.96,u))
+	yard.sync(self,map,s)
 
 func point(game,i: int) -> Vector2:
 	return game.screen_point(root.global_position+site(i)+UP*works[i].top)
@@ -211,6 +213,9 @@ func button(k: int) -> Rect2:
 	return Rect2(1083+(k%2)*71,319+63*(k/2),61,46)
 
 func trace(game,p: Vector2):
+	if held==12:
+		yard.add(self,game,hit(game,p))
+		return
 	if held!=8: return
 	var i := hit(game,p)
 	if i<0 or path.back()==i: return
@@ -224,6 +229,9 @@ func press(game,p: Vector2) -> bool:
 	held = -1
 	if side:
 		held = 10
+		return true
+	if game.state.Locks.open(game.state) and (p.x<780 or p.y<576):
+		yard.press(self,game,p)
 		return true
 	for k in 8:
 		if button(k).has_point(p):
@@ -249,7 +257,8 @@ func release(game,p: Vector2):
 	held = -1
 	var s = game.state
 	if k==10:
-		game.north.view_ice(game,false)
+		if s.Locks.open(s): yard.wide = not yard.wide
+		game.north.view_ice(game,s.Locks.open(s))
 		return
 	if k==11:
 		if not s.fleet.ice.queue or s.fleet.ice.queue[0]!=cutting or hit(game,p)!=cutting: return
@@ -262,7 +271,7 @@ func release(game,p: Vector2):
 		if hit(game,p)!=path.back() or not F.launch(s,path): return
 		game.play_sound(game.LATCH,-6.)
 	else:
-		if k<0 or not button(k).has_point(p): return
+		if k<0 or k==12 or not button(k).has_point(p): return
 		if k<4:
 			if not F.key(s,k/2,1 if k%2 else -1): return
 		elif k==7:
@@ -281,41 +290,45 @@ func overlay(h) -> Array:
 	var current := F.current(s)
 	var busy := current>=0
 	var title := "Frostmere   •   %d / 30 thawed"%n
+	if side and s.Locks.open(s): return ["North Locks   •   %d / 18 lifts"%s.Locks.count(s),"Click to switch views   •   V to return to routing"]
 	if side: return [title,"Click the valley or press V to return"]
 	var help := "Drag from a teal ring to a neighbor   •   F1 for controls"
 	var hover := hit(game,game.north.pointer)
 	var focus := current if busy else hover
 	if held==8: focus = path.back()
 	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
-	h.label(805,153,"Frostmere",26,h.WHITE,true)
-	h.label(1016,152,"%d / 30 thawed"%n,18,h.GOLD,false,198)
-	var info := "Choose the next heating route"
-	if focus>=0:
-		info = "%s   •   Ice %d"%[F.NAMES[F.TYPES[focus]],F.thickness(focus)]
-		if busy and held!=8: info += "   •   %d / %d"%[f.index+1,f.path.size()]
-		elif focus in f.order: info = F.NAMES[F.TYPES[focus]]+"   •   Restored"
-		else: info += "   •   %.1f turns"%F.turns(s,focus,maxi(0,path.size()-1) if held==8 else 0)
-	elif n==F.SIZE: info = "The valley is warm"
-	h.label(793,193,info,18,h.MINT,false,442)
-	if busy:
-		h.draw_rect(Rect2(806,209,415,6),h.EDGE)
-		h.draw_rect(Rect2(806,209,415*F.fraction(s),6),h.GOLD)
-	for j in 3:
-		var ink: Color = PAINT[j].lightened(.43)
-		h.label(795+146*j,248,"%s ×%d"%[F.NAMES[j],f.built[j]],17,ink,true,144)
-	h.label(804,298,"Atlas keys",20,h.WHITE,true)
-	h.label(965,298,"%d spare   •   −%d%% load"%[F.spare(s),18*F.spare(s)] if F.spare(s) else "All three keys in use",16,h.MINT,false,259)
-	h.label(805,348,"Route   •   %d sites"%(1+f.links) if f.links else "Route   •   1 site",17,h.WHITE)
-	h.label(805,411,"Lining   •   −%d%% turns"%(14*f.lining) if f.lining else "No lining",17,h.WHITE)
-	var tip := "Reassign keys between routes" if n<F.SIZE else "Choose a ratio to tune trade income"
-	if busy: tip = "Trace the next route while heating"
-	if f.queue: tip = "Tap Q1 to cancel the queued route"
-	h.label(797,463,tip,16,h.FAINT,false,435)
+	var locks := []
+	if n==F.SIZE: locks = yard.overlay(self,h)
+	else:
+		h.label(805,153,"Frostmere",26,h.WHITE,true)
+		h.label(1016,152,"%d / 30 thawed"%n,18,h.GOLD,false,198)
+		var info := "Choose the next heating route"
+		if focus>=0:
+			info = "%s   •   Ice %d"%[F.NAMES[F.TYPES[focus]],F.thickness(focus)]
+			if busy and held!=8: info += "   •   %d / %d"%[f.index+1,f.path.size()]
+			elif focus in f.order: info = F.NAMES[F.TYPES[focus]]+"   •   Restored"
+			else: info += "   •   %.1f turns"%F.turns(s,focus,maxi(0,path.size()-1) if held==8 else 0)
+		elif n==F.SIZE: info = "The valley is warm"
+		h.label(793,193,info,18,h.MINT,false,442)
+		if busy:
+			h.draw_rect(Rect2(806,209,415,6),h.EDGE)
+			h.draw_rect(Rect2(806,209,415*F.fraction(s),6),h.GOLD)
+		for j in 3:
+			var ink: Color = PAINT[j].lightened(.43)
+			h.label(795+146*j,248,"%s ×%d"%[F.NAMES[j],f.built[j]],17,ink,true,144)
+		h.label(804,298,"Atlas keys",20,h.WHITE,true)
+		h.label(965,298,"%d spare   •   −%d%% load"%[F.spare(s),18*F.spare(s)] if F.spare(s) else "All three keys in use",16,h.MINT,false,259)
+		h.label(805,348,"Route   •   %d sites"%(1+f.links) if f.links else "Route   •   1 site",17,h.WHITE)
+		h.label(805,411,"Lining   •   −%d%% turns"%(14*f.lining) if f.lining else "No lining",17,h.WHITE)
+		var tip := "Reassign keys between routes" if n<F.SIZE else "Choose a ratio to tune trade income"
+		if busy: tip = "Trace the next route while heating"
+		if f.queue: tip = "Tap Q1 to cancel the queued route"
+		h.label(797,463,tip,16,h.FAINT,false,435)
 	h.label(805,507,"Clutch",19,h.WHITE,true)
 	var load: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var speed := "%.1f / %.1f N·m   •   %.1f rpm"%[load.x,load.y,load.z] if busy or n else "Parked"
 	h.label(797,555,speed,18,h.CORAL if busy and load.z<=0. else h.MINT,false,435)
-	for k in 8:
+	for k in range(4 if locks else 0,8):
 		var r := button(k)
 		var on: bool = s.Honey.shifting(s) if k==7 else k==s.Honey.gear(s)+4
 		var enabled: bool = k>=4 or (n<F.SIZE and not busy and (F.spare(s)>0 if k%2 else [f.links,f.lining][k/2]>0))
@@ -324,6 +337,9 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,h.GOLD if on else h.EDGE,10)
 		h.label(r.position.x,r.position.y+29,text,16 if k>=4 else 21,ink,false,r.size.x)
+	if locks:
+		if load.z<=0. and s.Locks.active(s): return ["Stalled   •   Engage 24 → 40","Press X for Torque and 1 for Reduction"]
+		return locks
 	var route: Array = f.path.slice(f.index)
 	var next: Array = path if held==8 else f.queue
 	for i in F.SIZE:

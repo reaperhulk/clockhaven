@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas and Frostmere are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere and the North Locks are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts and thirty Frostmere works. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works and eighteen lock lifts. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -47,6 +47,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Twelve lanterns | 79:29 | 152:02 |
 | Twenty-four star charts | 96:48 | 180:00 |
 | Frostmere’s thirty works | 108:23 | 200:19 |
+| All three North Locks | 118:29 | 228:24 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -204,6 +205,16 @@ Choose how to use three Atlas keys between routes. Each link adds one site to a 
 - Split the seam from 18% to just under 92% thawed. This preserves progress, cuts heating torque by 36% and removes 28% of the remaining turns plus 2.5 percentage points per restored Baths.
 
 The faster simulation starts with three-site routes, queues a second route, trades one link for insulation after nine sites and splits every seam. It completes 15 routes in 11:35. The exploratory simulation keeps two keys spare and runs 30 single sites without splitting in 20:19. These are scripted times. Human playtime remains unmeasured.
+
+## North Locks
+
+Six lifts at each of three gates reuse the thawed valley as a routing puzzle. Choose a gate, then trace through its numbered stations in order. Each lift limits the route to 7–13 sites. A bounded search filters out moves that would strand a route. One other gate can be queued. It draws power only when it starts.
+
+Each West lift trims five percentage points from lift torque. Each Crown lift trims 4.5 percentage points from required turns. Each East lift adds 0.25 to the northern trade multiplier alongside the other workshop bonuses. Each mill on the chosen route reduces lift torque by 6.5 percentage points. Each extra site costs one base turn.
+
+A valve accepts a tap between 16% and 92% of its segment. Opening it trims four percentage points from the lift load and saves 78% of the remaining turns divided by the number of segments left, including the current one. The valve remembers its timing on every later route in the era. Automatic opening at 20% of the segment is a shaft event. Speed changes, offline catch-up and queue transitions use the same event.
+
+The active simulation alternates Crown, West and East, queues lifts and teaches 26 valves in 10:04. The exploratory simulation finishes East first, then Crown and West, and taps out each route without valve assistance in 27:56. These policies vary several choices together. The times measure the combined effects.
 
 ## What earns, what limits and what persists
 
