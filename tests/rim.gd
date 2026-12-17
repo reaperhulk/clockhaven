@@ -233,8 +233,26 @@ func run():
 			move(game.rim_center())
 			move(point(initial))
 			assert(s.shafts[k]==start)
-			for j in range(1,10): move(point(initial+j*0.1))
-			button(point(initial+0.9),false)
+			# A burst spanning an entire revolution, including a release
+			# and new grip, must share one frame on an unpaid plan.
+			game.refill_rim(1./30)
+			for j in 32:
+				move(point(initial+(j+1)*TAU/32))
+			assert(game.dial_slip>6)
+			button(point(initial),false)
+			assert(game.dial_slip==0 and not is_finite(game.rim_pickup))
+			button(point(initial),true)
+			assert(game.turning_rim==region)
+			move(point(initial+.6))
+			var rate := 4.2 if region==2 and step==2 else 4.0
+			assert(is_equal_approx(s.shafts[k]-start,rate/30),str(s.shafts[k]-start))
+			button(point(initial+.6),false)
+			button(point(initial),true)
+			var remaining: float = .9-(s.shafts[k]-start)
+			for j in range(1,10):
+				game.refill_rim(1./30)
+				move(point(initial+j*remaining/9))
+			button(point(initial+remaining),false)
 			game._process(0)
 			check_bridge_plates(line,1,start+0.9)
 			assert(absf(angle_difference(source,line.returns[0].rotation.z)+0.9)<0.0001)
@@ -250,7 +268,9 @@ func run():
 			assert(s.progress(id)==before and not s.order)
 			game.build_project(step,2)
 			button(point(initial),true)
-			for j in range(1,121): move(point(initial+j*0.1))
+			for j in range(1,121):
+				game.refill_rim(1./30)
+				move(point(initial+j*0.1))
 			game._process(0)
 			check_bridge_plates(line,2,s.shafts[k])
 			assert(absf(angle_difference(idle,line.returns[1].rotation.z+s.shafts[k]-start-0.9))<0.0001)

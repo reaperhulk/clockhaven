@@ -1072,10 +1072,10 @@ func drag_rim(p: Vector2):
 		rim_valid = true
 
 func advance_rim(p: Vector2, delta: float):
-	# A powered winch limits the whole frame, even across regrips.
+	# The winch limits the whole frame, even across payment and regrips.
 	# Overspeed input slips away. Crank quantization is handled below.
-	var governed := pulling_sail or (turning_dial and (viaduct() or indexed_drive() or region in [1,2,3,4]))
-	if turning_pinion or governed or state.footing_stage(region) or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
+	var governed := not turning_dial or viaduct() or indexed_drive() or region in [1,2,3,4]
+	if turning_pinion or governed:
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
 		if turning_dial and state.socket_drive(region):
@@ -1097,15 +1097,21 @@ func advance_rim(p: Vector2, delta: float):
 			var excess := maxf(0,minf(delta,left)-rim_budget)
 			crank_pending = excess if excess<=tolerance else 0.
 			dial_slip += excess-crank_pending
-		elif is_finite(rim_pickup):
+		elif not turning_dial and not pulling_sail:
 			# Carry at most the error from two rounded pointer samples.
 			# The next frame still spends governor travel to deliver it.
 			crank_sample = p
 			delta += crank_pending
 			var tolerance := minf(.04,1.5/maxf(1,rim_radius()*view_sine))
-			var requested := minf(delta,state.hand_remaining(region,true))
+			var left: float = state.hand_remaining(region,true)
+			# Two rounded samples can miss the footing by a pixel.
+			# Seat it only within the current frame's allowance.
+			if state.footing_stage(region) and delta>0 and absf(left-delta)<minf(.02,tolerance):
+				delta = left
+			var requested := minf(delta,left)
 			var excess := maxf(0,requested-rim_budget)
 			crank_pending = excess if excess<=tolerance else 0.
+			dial_slip += excess-crank_pending
 		elif turning_dial and region in [3,4]:
 			# Both Lift handles share one reduced shaft, as do the mast and rails.
 			ratio = state.dial_ratio(region)
@@ -1144,11 +1150,6 @@ func advance_rim(p: Vector2, delta: float):
 		var left: float = state.dial_remaining(region)*state.dial_ratio(region)
 		moved_by = state.turn_dial(left if delta>0 and absf(left-delta)<0.00001 else delta,region)
 	else:
-		if state.footing_stage(region):
-			var left: float = state.hand_remaining(region)
-			# Two rounded cursor positions can miss the stop by a pixel.
-			var tolerance := minf(0.02,1.5/maxf(1,rim_radius()*view_sine))
-			if delta>0 and absf(left-delta)<tolerance: delta = left
 		moved_by = state.turn_rim(region,delta,rim_takeover)
 		# The first forward stroke holds the clutch through payment.
 		if moved_by>0 and region in [1,2] and state.order==region and state.progress(region+3)<state.HAND_LIMIT-1e-8:
@@ -3750,7 +3751,7 @@ func _input(event):
 							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
 							if paddle: begin_paddle()
-							elif not dial and region in [1,2]:
+							elif not dial:
 								rim_pickup = rim_angle-state.shafts[region-1]
 							# A grab at the axle has no reliable starting angle.
 							# Establish it on the first sample clear of the hub.

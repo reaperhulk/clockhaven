@@ -12,7 +12,7 @@ func sample(p: Vector2, held := false):
 	if film:
 		cursor.show_at(p,held)
 		await RenderingServer.frame_post_draw
-		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),.89 if row_film else .97)==OK)
+		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),.89 if row_film or "--plan" in OS.get_cmdline_user_args() else .97)==OK)
 	frame += 1
 
 func run():
@@ -70,18 +70,37 @@ func exercise(split: bool):
 	var pin := dock.find_child("SocketPinion",true,false) as Node3D
 	var crown := dock.find_child("PierCrown",true,false) as MeshInstance3D
 	if film and "--rim" in OS.get_cmdline_user_args():
+		var plan := "--plan" in OS.get_cmdline_user_args()
 		s.brass = s.PROJECT_COSTS[0][0]
-		assert(s.invest(1,0,1))
+		if plan:
+			s.brass -= 20
+			assert(s.stage(1,1))
+		else:
+			assert(s.invest(1,0,1))
 		var angle := 2.85
 		var grip := point(angle).round()
 		for i in 10: await sample(grip)
+		if plan:
+			button(grip,true)
+			for i in 5:
+				angle += .24
+				grip = point(angle).round()
+				move(grip)
+				await sample(grip,true)
+			var held: float = s.shafts[0]
+			for i in 20: await sample(grip,true)
+			assert(s.order==1 and s.shafts[0]==held and game.dial_slip>.4)
+			button(grip,false)
+			for i in 9: await sample(grip)
 		button(grip,true)
+		assert(game.turning_rim==1)
 		for i in 120:
 			angle += .066
 			grip = point(angle).round()
 			move(grip)
 			await sample(grip,true)
 			if not game.turning_rim: break
+			assert(not s.couplings[0] and game.dial_slip==0)
 		assert(s.couplings[0]==1 and s.tool_ready(1))
 		button(grip,false)
 		for i in 24: await sample(grip)

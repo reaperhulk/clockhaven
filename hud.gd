@@ -3212,6 +3212,9 @@ func world():
 		help = "Near stall   •   Press X for more torque and faster lifting"
 	# Keep the load in the title, but show the hand stroke while the player
 	# is already using the hub. A stall must not obscure the ratchet.
+	if is_finite(game.rim_pickup) and game.dial_slip*game.rim_radius()>14:
+		help = "Rim slipping   •   Release and turn more slowly"
+		help_tint = GOLD
 	if game.winding and not starter:
 		help = winding_hint(s)
 		if game.winding_hub and not s.overloaded():
