@@ -50,6 +50,20 @@ func check_lenses(layer: Node3D, region: int) -> Vector3:
 	assert(on>.8 and off<.55)
 	return seat
 
+# Each lamp has an early glass tag so it lights when the roof opens.
+# Check that merging the eight lamps preserves every tagged vertex.
+func spire_glass(layer: Node3D) -> Vector2i:
+	var pieces := 0
+	var glass := 0
+	for part in layer.find_children("*","MeshInstance3D",true,false):
+		var mat: Material = part.material_override
+		if not mat is ShaderMaterial or mat.shader!=preload("res://terrace.gdshader"): continue
+		pieces += 1
+		var colors: PackedColorArray = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		for color in colors:
+			if color.a>.01 and color.a<.02: glass += 1
+	return Vector2i(pieces,glass)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -64,6 +78,11 @@ func run():
 	game._process(4)
 	game.hud.hide()
 	var districts = game.island.districts
+	if "--spires" in OS.get_cmdline_user_args():
+		await spires(s,districts)
+		print("PASS: spire film")
+		quit()
+		return
 	var checked := 0
 	for region in range(1,6):
 		game.island.populate(s)
@@ -92,10 +111,18 @@ func run():
 			var seat := Vector3.ZERO
 			if step==0 and region in [1,2]:
 				seat = await check_lenses(layer,region)
+			var lamps := Vector2i.ZERO
+			if step==1 and region in [1,2]:
+				lamps = spire_glass(layer)
+				assert(lamps.x==8 and lamps.y>0)
 			s.jobs.erase(id)
 			s.projects[region-1] += 1
 			game.island.sync_sections(s)
 			districts.sample_builds(s)
+			if lamps.x:
+				var merged := spire_glass(layer)
+				print("Spire lamps ",region," | ",lamps," to ",merged)
+				assert(merged==Vector2i(1,lamps.y))
 			if seat!=Vector3.ZERO:
 				var baked := lens(await snapshot(),seat,region)
 				print("Roof lens ",region," | combined ",baked)
@@ -105,3 +132,30 @@ func run():
 	assert(checked==18)
 	print("PASS: 18 district lifts restore color without extra draws")
 	quit()
+
+# Both drive shafts run at their normal reduction. Sample at 10 Hz.
+func spires(s, districts):
+	assert(not output.is_empty() and DirAccess.make_dir_recursive_absolute(output)==OK)
+	var frame := 0
+	for region in [1,2]:
+		s.projects[region-1] = 1
+		game.island.populate(s)
+		game.fly_to(region)
+		settle()
+		game.automatic = false
+		game.zoom = 5.9
+		game.focus = districts.docks[region].global_position+Vector3.UP*1.1
+		game.pitch = .78
+		game.yaw = .38
+		game.update_camera()
+		assert(s.invest(region,1))
+		for i in 500:
+			game._process(.1)
+			await RenderingServer.frame_post_draw
+			var image := root.get_texture().get_image()
+			assert(image.save_jpg(output.path_join("%03d.jpg"%frame),.91)==OK)
+			frame += 1
+			if s.projects[region-1]>=2 or (region==2 and s.progress(5)>=.52): break
+		assert(s.projects[region-1]>=2 or (region==2 and s.progress(5)>=.52))
+		print("Spire ",region," through ",frame)
+		s.projects[0] = 3

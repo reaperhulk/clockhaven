@@ -38,7 +38,8 @@ void vertex() {
 	// The cam stretches each house along local Y. Divide out the
 	// common dock scale. A combined, seated row always reads one.
 	float rise = length(MODEL_MATRIX[1].xyz) / max(0.0001, length(MODEL_MATRIX[0].xyz));
-	window_heat = smoothstep(0.92,1.0,rise);
+	// Spires open over an already lit socket. Their glass stays lit.
+	window_heat = COLOR.a > 0.01 ? 1.0 : smoothstep(0.92,1.0,rise);
 #endif
 	local_point = VERTEX;
 }
@@ -104,8 +105,8 @@ void fragment() {
 	SPECULAR = 0.12 + finish*0.31;
 	METALLIC = finish*0.57;
 #ifdef TERRACE
-	// Zero polish is reserved for the glass in the row casting.
-	if (COLOR.a < 0.002) {
+	// The two lowest polish tags identify window and spire glass.
+	if (COLOR.a < 0.02) {
 		vec3 light_color = COLOR.b > COLOR.r ? vec3(0.13,0.84,1.24) : vec3(1.3,0.79,0.24);
 		ROUGHNESS = 0.36;
 		ALBEDO = vec3(0.04,0.095,0.14);

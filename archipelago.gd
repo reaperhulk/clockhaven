@@ -627,6 +627,8 @@ func shutter(layer: Node3D, region: int):
 const HOUSES := State.ROW_HOUSES
 const GLASS := Color("ffdb7300")
 const BLUE_GLASS := Color("69ebff00")
+const SPIRE_GLASS := Color("ffdb7304")
+const LANTERN_GLASS := Color("69ebff04")
 const TERRACE_SHADER = preload("res://terrace.gdshader")
 var row_metal: ShaderMaterial
 
@@ -665,16 +667,39 @@ const STEEPLE_SEAT := 0.31
 static func steeple_height(index: int) -> float:
 	return 0.92+0.17*(index%3)
 
+# The spire unfolds radially from its roof socket during the first
+# quarter of its own lift. Both dimensions follow the same shaft.
+func spire_mount(parent):
+	var cam: Array = parent.get_meta("operation")
+	return operation(parent,0,Vector3.ZERO,Vector3(0,1,0),cam[2],lerpf(cam[2],cam[3],.25))
+
+# Inset one narrow pane per face between dark metal shoulders.
+# Partition the shell itself to avoid laying glass over the wall.
+func light_slots(m: Metal, foot: Vector2, head: Vector2, glass: Color):
+	for i in 8:
+		var a := m.radial(i*PI/4,1)
+		var b := m.radial((i+1)*PI/4,1)
+		var lo := a*foot.x+UP*foot.y
+		var hi := a*head.x+UP*head.y
+		for edge in [.33,.67,1.0]:
+			var axis := a.lerp(b,edge)
+			var next_lo := axis*foot.x+UP*foot.y
+			var next_hi := axis*head.x+UP*head.y
+			m.quad(lo,hi,next_hi,next_lo,glass if edge==.67 else city.INK)
+			lo = next_lo
+			hi = next_hi
+
 func steeple(parent, index: int):
 	var h := steeple_height(index)-STEEPLE_SEAT
 	var m := Metal.new(true)
-	m.shell([[0.124,0.0],[0.124,0.046,city.BRASS],[0.109,0.056,city.EDGE],
-		[0.109,h-0.51,city.INK],[0.144,h-0.48,city.BRASS],
-		[0.144,h-0.38,Color(LIGHT)],[0.198,h-0.35,city.EDGE],
+	m.shell([[0.124,0.0],[0.124,0.046,city.BRASS],[0.109,0.056,city.EDGE]])
+	light_slots(m,Vector2(.109,.056),Vector2(.109,h-.51),SPIRE_GLASS)
+	m.shell([[0.109,h-0.51],[0.144,h-0.48,city.BRASS],
+		[0.144,h-0.38,SPIRE_GLASS],[0.198,h-0.35,city.EDGE],
 		[0.198,h-0.32,city.BRASS],[0.04,h-0.068,Color(city.ROOF)],
 		[0.024,h-0.048,city.EDGE]])
-	m.disk(0.024,h-0.024,0.048,city.BRASS,8,true)
-	m.attach(parent,city.metal).name = "Steeple%d"%index
+	m.disk(0.024,h-0.024,0.048,SPIRE_GLASS,8,true)
+	m.attach(spire_mount(parent),city.metal if preview_build else row_metal).name = "Steeple%d"%index
 
 func sun_roof(parent, h: float, index: int):
 	var m := Metal.new(true)
@@ -740,11 +765,12 @@ static func lantern_rise(index: int) -> float:
 func lantern_spire(parent, index: int):
 	var rise := lantern_rise(index)
 	var m := Metal.new(true)
-	m.shell([[0.096,0.0],[0.078,rise,city.INK],[0.126,rise+0.035,city.BRASS],
-		[0.126,rise+0.146,Color(AZURE)],[0.149,rise+0.17,city.EDGE],
+	light_slots(m,Vector2(.096,0),Vector2(.078,rise),LANTERN_GLASS)
+	m.shell([[0.078,rise],[0.126,rise+0.035,city.BRASS],
+		[0.126,rise+0.146,LANTERN_GLASS],[0.149,rise+0.17,city.EDGE],
 		[0.026,rise+0.37,Color(TEAL)]])
-	m.disk(0.026,rise+0.39,0.04,city.EDGE,8,true)
-	m.attach(parent,city.metal).name = "Finial%d"%index
+	m.disk(0.026,rise+0.39,0.04,LANTERN_GLASS,8,true)
+	m.attach(spire_mount(parent),city.metal if preview_build else row_metal).name = "Finial%d"%index
 
 var preview_build := false
 

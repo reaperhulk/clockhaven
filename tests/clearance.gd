@@ -1426,5 +1426,23 @@ func check_roof_seats(layers, id: int):
 			if absf(v.y-seat)<0.0001:
 				margin = minf(margin,radius*cos(PI/8)-Vector2(v.x,v.z).length())
 		assert(absf(foot-seat)<0.0001)
+		# Sample the actual mesh transform throughout its radial opening.
+		# Its base stays centered on the roof and cannot jump to full width.
+		var cam = layers[1][1]
+		var mount := cap.get_parent_node_3d()
+		var found := false
+		for stroke in cam.strokes:
+			if stroke[0]!=mount: continue
+			found = true
+			for sample in 17:
+				var t := sample/16.
+				cam.sample(lerpf(stroke[1],stroke[2],t))
+				var local := roof.global_transform.affine_inverse()*cap.global_transform
+				assert(local.origin.distance_to(Vector3.UP*seat)<.0001)
+				var extent := maxf(.001,smoothstep(0,1,t))
+				assert(absf(local.basis.x.length()-extent)<.0001 and absf(local.basis.z.length()-extent)<.0001)
+			break
+		assert(found)
+		cam.sample(1.)
 	assert(is_finite(margin) and margin>0.002)
 	print("District ",id," | 8 seated finials | minimum radial margin ",margin)
