@@ -3070,7 +3070,7 @@ func refill_rim(delta: float):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
 	else:
 		if not turning_rim or rim_spent: rim_budget = 0
-		var rate := 4.2 if region==2 and state.projects[1]==2 else 4.0
+		var rate: float = state.rim_speed_limit(region)
 		rim_budget = minf(0.14,rim_budget+delta*rate)
 	rim_spent = false
 

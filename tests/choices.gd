@@ -603,8 +603,62 @@ func check_hub_pull(line, hub: Vector2):
 			button(hub,false)
 			assert(not game.state.jobs.has(game.region+3))
 
+func check_window(site: int):
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	var s = game.state
+	s.levels = [3,2,0,0] if site==1 else [3,2,3,1]
+	if site==5: s.projects = [3,3,4,4,1]
+	s.muted = true
+	game.island.populate(s)
+	game._process(3)
+	game.fly_to(site)
+	settle()
+	s.drive = site==5
+	s.speed = .2
+	s.reserve = 0
+	assert(s.stage(site,2 if site==5 else 1))
+	var probe = s.simulation_copy()
+	probe.cancel_order()
+	s.brass = s.order_price()-probe.advance(.73 if site==1 else 1.3)
+	game._process(0)
+	var hud = game.hud
+	hud.lift_times(s,site)
+	var tip: String = hud.opening_tip(s)
+	print("Opening ",site," | ",tip)
+	assert(hud.funding.x*s.rim_speed_limit(site)<s.hand_remaining(site))
+	assert(ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
+	await photo("window-"+str(site))
+	if site==1:
+		assert(tip.contains("Up to") and hud.rim_gain>0)
+	else:
+		assert(tip.begins_with("Torque [X] + Reduction [1]"))
+		var forecast: float = hud.lift_paths[1][0].finish
+		for code in [KEY_X,KEY_1]:
+			var key := InputEventKey.new()
+			key.keycode = code
+			key.pressed = true
+			game._input(key)
+		assert(not s.drive and s.ordered_slot==1)
+		hud.lift_times(s,site)
+		assert(is_equal_approx(hud.lift_paths[0][0].finish,forecast))
+		await photo("window-shift")
+		s.advance(forecast-.002)
+		assert(s.jobs.has(8))
+		s.advance(.004)
+		assert(s.projects[4]==2)
+	game.free()
+
 func run():
 	if gallery: DirAccess.make_dir_recursive_absolute(gallery)
+	await check_window(1)
+	await check_window(5)
+	if "--windows" in OS.get_cmdline_user_args():
+		print("PASS: windows")
+		quit()
+		return
 	await check_crossing()
 	await check_plan()
 	await check_shift_cue()

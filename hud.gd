@@ -1153,6 +1153,7 @@ static func rpm_text(rpm: float) -> String:
 
 func duration_text(seconds: float) -> String:
 	if seconds<60: return "%.1f s" % seconds
+	if seconds>=3600 and is_finite(seconds): return "%dh %02dm" % [floori(seconds/3600),floori(seconds/60)%60]
 	return "%dm %02ds" % [floori(seconds/60),floori(seconds)%60]
 
 # Pausing removes the load, so the motor can be running even when
@@ -1201,6 +1202,16 @@ func rim_benefit(held: bool) -> String:
 	if is_inf(rim_gain): return "Stall avoided" if held else "Avoid a stall"
 	if rim_gain<0.1: return ""
 	return duration_text(rim_gain)+" saved" if held else "Up to "+duration_text(rim_gain)+" sooner"
+
+# A slow pair can make even a small hand stroke look spectacular.
+# Surface a stall or a much faster finish before asking for that stroke.
+func opening_tip(s) -> String:
+	if not game.turning_rim:
+		if not is_finite(lift_paths[0][s.ordered_slot-1].finish):
+			return plan_tip(s)+"   •   [0] Cancel"
+		var faster := faster_path(s.ordered_slot,s.drive,true)
+		if faster: return faster
+	return rim_tip(s.prepared[s.order-1]>0)
 
 func rim_tip(held: bool) -> String:
 	var tip := "Turn rim clockwise to 25%"
@@ -1700,7 +1711,7 @@ func torque_slot(s, region: int) -> int:
 
 # Flag long but genuine motion separately from a stall. Recommend a
 # specific alternative only if it cuts the remaining time at least in half.
-func faster_path(slot: int, fast: bool) -> String:
+func faster_path(slot: int, fast: bool, shortcuts := false) -> String:
 	if not slot: return ""
 	var full: float = lift_paths[0][slot-1].finish
 	if not is_finite(full) or full<90: return ""
@@ -1712,7 +1723,13 @@ func faster_path(slot: int, fast: bool) -> String:
 			if seconds>=best: continue
 			best = seconds
 			var main := "Speed" if fast!=bool(shift) else "Torque"
-			advice = "%s + %s   ·   %s" % [main,PAIRS[i],duration_text(best)]
+			if shortcuts:
+				var actions := PackedStringArray()
+				if shift: actions.append(main+" [X]")
+				if i!=slot-1: actions.append("%s [%d]" % [PAIRS[i],i+1])
+				advice = " + ".join(actions)+"   •   Finish in "+duration_text(best)
+			else:
+				advice = "%s + %s   ·   %s" % [main,PAIRS[i],duration_text(best)]
 	return advice
 
 # Highlight the edge of a stall even if a combination technically
@@ -2846,7 +2863,9 @@ func world():
 				var work := floori(100*s.prepared[k]/s.hand_stop(game.region)*s.HAND_LIMIT+0.000001)
 				goal = "%s   •   %d%% built   •   %d / %d brass" % [
 					s.PROJECTS[k][s.projects[k]],work,floori(s.brass),price]
-				help = rim_tip(s.prepared[k]>0) if game.rim_ready() else "Hand lift seated   •   Power starts when funded   •   0 to cancel"
+				if game.rim_ready() and funding.x*s.rim_speed_limit(game.region)<s.hand_remaining(game.region):
+					goal = "%s   •   %d%% built   •   Payment in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,funding.x]
+				help = opening_tip(s) if game.rim_ready() else "Hand lift seated   •   Power starts when funded   •   0 to cancel"
 				if not game.rim_ready() and is_finite(funding.x):
 					goal = "%s   •   %d%% built   •   Power in %.1f s" % [s.PROJECTS[k][s.projects[k]],work,funding.x]
 					var benefit := rim_benefit(true)

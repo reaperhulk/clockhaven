@@ -234,9 +234,38 @@ func check_workshops(fill := false):
 	assert(tested==256 and blocked>0 and limit==32)
 	print("Workshop estimates | ",tested," timings | ",blocked," stalls | ",limit," full springs | peak ",peak," s")
 
+# Turn at the limit through a short saving window, then release at
+# payment. A full foundation would take longer than the wait.
+func short_window(source, site: int) -> float:
+	var live = source.simulation_copy()
+	var slot: int = live.ordered_slot
+	var rate := 4.2 if site==2 and live.projects[1]==2 else 4.
+	var probe = live.simulation_copy()
+	probe.cancel_order()
+	var window := .273
+	var cost: float = probe.advance(window)
+	live.brass = live.order_price()-cost
+	var plan = live.compare_plan()
+	assert(absf(plan.funding.x-window)<.00001)
+	var untouched: float = plan.paths[0][slot-1].finish
+	var elapsed := 0.
+	while elapsed<window:
+		var dt := minf(1./60,window-elapsed)
+		assert(is_equal_approx(live.turn_rim(site,rate*dt),rate*dt))
+		live.advance(dt)
+		elapsed += dt
+	assert(live.progress(site+3)<.25)
+	var actual: float = window+live.winding_finish(site)
+	if not is_finite(untouched):
+		assert(is_inf(plan.rim_gain) if is_finite(actual) else plan.rim_gain==0)
+		return 0.
+	var predicted: float = untouched-plan.rim_gain
+	return absf(predicted-actual)
+
 # Compare two real queues to the displayed gain. Pay midway through a
 # winding charge or after it runs out, with either pair and main ratio.
 func check_rim_savings():
+	var short_error := 0.
 	var count := 0
 	var stalls := 0
 	var worst := 0.0
@@ -252,6 +281,7 @@ func check_rim_savings():
 					s.reserve = s.CAPACITY if slot==1 else 0.0
 					s.speed = 0.2
 					assert(s.stage(region,slot))
+					short_error = maxf(short_error,short_window(s,region))
 					s.brass = s.order_price()*(0.98 if fast else 0.55)
 					var base := s.compare_plan()
 					var unassisted: float = base.times[slot-1]
@@ -262,7 +292,8 @@ func check_rim_savings():
 						var plan = live.compare_plan()
 						assert(is_equal_approx(live.prepared[region-1],travel))
 						assert(plan.funding==base.funding)
-						if fraction==1.0: assert(plan.rim_gain==base.rim_gain)
+						if fraction==1.0 and base.funding.x*s.rim_speed_limit(region)>=travel:
+							assert(plan.rim_gain==base.rim_gain)
 						var finish: float = plan.paths[0][slot-1].finish
 						if not is_finite(finish):
 							assert(plan.rim_gain==0.0)
@@ -279,7 +310,8 @@ func check_rim_savings():
 						else:
 							assert(is_inf(plan.rim_gain))
 						count += 1
-	assert(count==144 and stalls>0 and worst<0.001)
+	print("Short windows | 72 plans | peak error ",short_error," s")
+	assert(count==144 and stalls>0 and worst<0.001 and short_error<.001)
 	print("Rim forecasts | ",count," plans | ",stalls," stalls | peak error ",worst," s")
 
 func ready(s, id: int) -> bool:

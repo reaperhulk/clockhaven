@@ -248,6 +248,10 @@ const DOME_RATIO := Train.ROOF_RATIO
 const DIAL_STOP := 0.5
 var prepared := [0.0,0.0,0.0,0.0,0.0]
 
+# Radians per second at the outer rim, including the Orrery's faster cam.
+func rim_speed_limit(region: int) -> float:
+	return 4.2 if region==2 and projects[1]==2 else 4.0
+
 func hand_stop(region: int) -> float:
 	return LIFTS[region-1][projects[region-1]][0]*work_factor()*HAND_LIMIT
 
@@ -1952,7 +1956,10 @@ func compare_plan(preview := false, follow := false) -> Comparison:
 			var held: bool = paid.prepared[order-1]>0
 			var current: float = result.paths[0][ordered_slot-1].finish
 			if held: paid.prepared[order-1] = 0.0
-			else: paid.turn_rim(order,paid.hand_remaining(order))
+			else:
+				# Assume release at payment. Continuing by hand then
+				# competes with the motor and is a separate choice.
+				paid.turn_rim(order,wait.seconds*rim_speed_limit(order))
 			var alternative = paid.stage_trial(order,ordered_slot)
 			var other: float = wait.seconds+lift_path(alternative,order+3).finish
 			var assisted := current if held else other
