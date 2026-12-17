@@ -18,7 +18,11 @@ func run():
 	var regrip := "--regrip" in OS.get_cmdline_user_args()
 	if "--pinions" in OS.get_cmdline_user_args() or not film:
 		for district in [1,2]:
-			await pinions(district)
+			if not film:
+				for hz in [30,60,144]:
+					await pinions(district,hz)
+					game.free()
+			await pinions(district,30 if film and "--pixels" in OS.get_cmdline_user_args() else 0)
 			game.free()
 		if film:
 			print("PASS: pinions")
@@ -164,7 +168,7 @@ func two_strokes(p: Vector2):
 	button(p,false)
 	assert(s.couplings[0]==1 and not game.gate_ready() and s.progress(4)>0.72)
 
-func pinions(district: int):
+func pinions(district: int, hz := 0):
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -196,6 +200,47 @@ func pinions(district: int):
 	assert(not game.dial_ready())
 	s.brass = s.tooling_price(district)
 	game._process(0)
+	if hz:
+		game._process(1./hz)
+		var axis := gears[0].get_parent_node_3d()
+		var spoke := Vector3(.21,game.island.wheel_index(.264,12).y,0)
+		var p: Vector2 = game.screen_point(axis.to_global(spoke)).round()
+		var start: float = s.shafts[k]
+		var axle: Vector2 = game.socket_pin_center(0).round()
+		if film:
+			for j in 8: await sample(axle)
+		button(axle,true)
+		assert(game.socket_pin==0 and not game.rim_valid)
+		move(p)
+		assert(game.rim_valid and s.shafts[k]==start)
+		var worst := 0.
+		for i in range(1,2*hz+1):
+			var angle := PI*i/hz
+			var next: Vector2 = game.screen_point(axis.to_global(spoke.rotated(Vector3.UP,angle))).round()
+			if next!=p:
+				p = next
+				move(p)
+			if film: await sample(p,true)
+			else: game._process(1./hz)
+			worst = maxf(worst,absf(angle-(s.shafts[k]-start)*32/12))
+		assert(worst<.11)
+		game._process(1./hz)
+		var error: float = absf(TAU-(s.shafts[k]-start)*32/12)
+		print("Copper ",district," @",hz," worst ",worst," end ",error)
+		assert(error<.00001)
+		if film:
+			button(p,false)
+			return
+		# A large jump is slip. Never bank it as future motion.
+		var stop: float = s.shafts[k]
+		p = game.screen_point(axis.to_global(spoke.rotated(Vector3.UP,1.)))
+		move(p)
+		assert(s.shafts[k]>stop and s.shafts[k]-stop<=.14*12/32+.00001)
+		stop = s.shafts[k]
+		for i in 8: game._process(1./hz)
+		assert(s.shafts[k]==stop)
+		button(p,false)
+		return
 	if district==1:
 		assert(game.district_roof_subject())
 		if film: await sample(game.dial_mark())

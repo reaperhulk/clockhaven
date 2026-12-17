@@ -416,7 +416,7 @@ func socket_pin_at(p: Vector2) -> int:
 	var radius := socket_pin_radius()
 	for i in 3:
 		var distance := socket_pin_vector(p,i).length()
-		if distance>radius*.24 and distance<=radius*1.08: return i
+		if distance<=radius*1.08: return i
 	return -1
 
 func socket_index() -> Vector3:
@@ -1074,8 +1074,17 @@ func advance_rim(p: Vector2, delta: float):
 	if turning_pinion or governed or state.footing_stage(region) or (not turning_dial and state.powered_rim(region) and state.jobs.has(region+3)):
 		# Share a shaft-speed limit between both Orrery grips.
 		var ratio: float = state.dial_ratio(2) if region==2 and (state.projects[1]==2 or state.dome_drive(region)) and turning_dial and not turning_pinion else 1.0
-		# Both Lift handles share one reduced shaft, as do the mast and rails.
-		if turning_dial and region in [3,4]:
+		if socket_pin>=0:
+			# A whole pixel on the shallow side of a small copper gear
+			# can span several frames of travel. Carry only rounding
+			# error, in hand radians, before the mesh reduction.
+			crank_sample = p
+			delta += crank_pending
+			var excess := maxf(0,delta-rim_budget)
+			var tolerance := minf(.14,1.5/maxf(1,socket_pin_radius()*view_sine))
+			crank_pending = excess if excess<=tolerance else 0.
+		elif turning_dial and region in [3,4]:
+			# Both Lift handles share one reduced shaft, as do the mast and rails.
 			ratio = state.dial_ratio(region)
 			if crank_row:
 				crank_sample = p
@@ -3030,7 +3039,7 @@ func refill_rim(delta: float):
 	if crank_pending>0 and rim_budget>0:
 		advance_rim(crank_sample,0)
 
-	if turning_dial and (region==3 or ellipse_grip or state.dome_drive(region) or stripe_grip):
+	if turning_dial and (socket_pin>=0 or region==3 or ellipse_grip or state.dome_drive(region) or stripe_grip):
 		rim_budget = minf(0.14,rim_budget+delta*4.0)
 	elif pulling_paddle or (turning_dial and state.ring_drive(region)):
 		rim_budget = orbit_grip.refill(rim_budget,rim_spent,delta)
@@ -3717,7 +3726,9 @@ func _input(event):
 							rim_takeover = state.can_take_over(region)
 							rim_angle = paddle_angle(start) if paddle else (dial_vector(start).angle() if dial else rim_vector(start).angle())
 							if paddle: begin_paddle()
-							rim_valid = true
+							# A grab at the axle has no reliable starting angle.
+							# Establish it on the first sample clear of the hub.
+							rim_valid = fine<0 or socket_pin_vector(start,fine).length()>=socket_pin_radius()*.24
 							dragging = false
 							return
 						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
