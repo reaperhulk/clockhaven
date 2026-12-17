@@ -24,6 +24,7 @@ early_tools = set(tracked) | {
     "Skyport 1", "Skyport 2", "Skyport 3", "Skyport 4", "Skyport 5", "Great Bell 1",
 }
 runs = {}
+shaft_starts = {"saving": 0, "funded": 0}
 with (folder / "pacing.csv").open() as stream:
     reader = csv.reader(stream)
     next(reader)
@@ -64,7 +65,13 @@ with (folder / "pacing.csv").open() as stream:
             at = -1
             for part, when in sorted(grips.items(), key=lambda item: item[1]):
                 assert part in names and at < when < wait + lift
-                if part != "Collar":  # The collar can be turned before or after payment.
+                if part == "Sail shaft":
+                    shaft_starts["saving" if when < wait else "funded"] += 1
+                    if "Collar" in grips:
+                        assert grips["Collar"] < when, (key, grips)
+                    if "Sail tip" in grips:
+                        assert when < grips["Sail tip"], (key, grips)
+                elif part != "Collar":
                     assert (part in {"Powered crown", "Sail tip"}) == (when >= wait)
                 at = when
         intervals = json.loads(activity)
@@ -86,6 +93,8 @@ with (folder / "pacing.csv").open() as stream:
                        int(shifted), roof, tool, clicks, actions, changes, second, grips, intervals, manual, quiet, onset])
 
 assert len(runs) == 378
+assert all(shaft_starts.values()), shaft_starts
+print("Windmill shaft pickups", shaft_starts)
 for key, stages in runs.items():
     if "|Hand only|" in key:
         assert sum(bool(row[8]) for row in stages) >= 3
