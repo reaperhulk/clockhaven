@@ -61,6 +61,7 @@ const Stars = preload("res://ephemeris.gd")
 const Ice = preload("res://thaw.gd")
 const Locks = preload("res://locks.gd")
 const Wind = preload("res://wind.gd")
+const Delta = preload("res://delta.gd")
 const Organ = preload("res://bellows.gd")
 var fleet := {}
 var silk := []

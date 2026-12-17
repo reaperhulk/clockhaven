@@ -364,7 +364,10 @@ func overlay(h) -> Array:
 	var tip := "Every third chord earns a pin" if n<15 else "Spare pins ease the drive"
 	if busy: tip = "Release stops to reassign pins"
 	if complete: tip = "All 42 pipes voiced"
-	if n<B.SIZE-1 and (busy or preview or planned):
+	if complete:
+		h.panel(802,464,423,49,h.INK,h.GOLD,11)
+		h.label(802,495,"Saltglass Delta   [D]",19,h.GOLD,true,423)
+	elif n<B.SIZE-1 and (busy or preview or planned):
 		h.panel(805,467,415,43,h.INK,h.MINT,11)
 		var caption := "Prepare next chord   •   %d queued"%planned if not preview else "Return to current chord"
 		h.label(805,495,caption,17,h.MINT,true,415)

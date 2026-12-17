@@ -1,0 +1,164 @@
+extends RefCounted
+## The delta grows as a rooted tree. Each layshaft carries opposite sizes
+## on its lower and upper decks. Their sum keeps every street 6.4 units long.
+const SIZE := 36
+const GATE := 36
+const TEETH := [36,32,28]
+const TERRAIN := ["Salt flat","Reed bed","Basalt reef"]
+const WORKS := ["Sluice","Foundry","Windmill"]
+const TILES := [
+	Vector2i(0,1),Vector2i(-1,1),Vector2i(1,1),Vector2i(-2,1),Vector2i(2,1),
+	Vector2i(-3,2),Vector2i(-2,2),Vector2i(-1,2),Vector2i(0,2),Vector2i(1,2),Vector2i(2,2),Vector2i(3,2),
+	Vector2i(-3,3),Vector2i(-2,3),Vector2i(0,3),Vector2i(1,3),Vector2i(2,3),Vector2i(3,3),
+	Vector2i(-3,4),Vector2i(-2,4),Vector2i(-1,4),Vector2i(0,4),Vector2i(1,4),Vector2i(3,4),
+	Vector2i(-3,5),Vector2i(-2,5),Vector2i(-1,5),Vector2i(0,5),Vector2i(1,5),Vector2i(2,5),Vector2i(3,5),
+	Vector2i(-2,6),Vector2i(-1,6),Vector2i(0,6),Vector2i(1,6),Vector2i(2,6),Vector2i.ZERO]
+const SOIL := [0,2,1,1,0, 2,0,1,2,0,2,1, 1,2,1,2,0,1, 0,1,0,2,1,2, 2,0,1,0,2,1,0, 2,1,2,0,2]
+
+static func open(s) -> bool:
+	return s.Organ.count(s)==18
+
+static func init(s):
+	if open(s) and not s.fleet.has("delta"):
+		s.fleet.delta = {"links":{},"order":[],"queue":[],"levels":[0,0,0],"loans":[],"drag":0.}
+
+static func active(s) -> bool:
+	return s.fleet.has("delta") and s.fleet.delta.queue.size()>0
+
+static func count(s) -> int:
+	return s.fleet.delta.links.size() if s.fleet.has("delta") else 0
+
+static func adjacent(a: int,b: int) -> bool:
+	return a in range(SIZE+1) and b in range(SIZE) and TILES[a].distance_squared_to(TILES[b])==1
+
+static func rank_at(s,i: int) -> int:
+	if i==GATE: return 1
+	var d: Dictionary = s.fleet.delta
+	if d.links.has(i): return d.links[i].rank
+	for job in d.queue:
+		if job.site==i: return job.rank
+	return -1
+
+static func possible(s,a: int,b: int) -> bool:
+	return adjacent(a,b) and rank_at(s,a)>=0 and rank_at(s,b)<0
+
+static func ratio(rank: int) -> float:
+	return float(64-TEETH[rank])/TEETH[rank]
+
+static func level(s,k: int) -> int:
+	var d: Dictionary = s.fleet.delta
+	var value: int = d.levels[k]/3
+	for pair in d.loans:
+		if pair.x==k: value -= 1
+		if pair.y==k: value += 1
+	return mini(3,value)
+
+# Reassign a trained crew without rebuilding a branch. Return its
+# badge to the home guild to release the loan. Never strand a queue.
+static func lend(s,a: int,b: int) -> bool:
+	if not s.fleet.has("delta") or a not in range(3) or b not in range(3) or a==b: return false
+	var d: Dictionary = s.fleet.delta
+	var back: int = d.loans.find(Vector2i(b,a))
+	if back>=0:
+		var v: Vector2i = d.loans.pop_at(back)
+		if d.queue.size()>capacity(s):
+			d.loans.insert(back,v)
+			return false
+	else:
+		if d.loans.size()>=mini(3,count(s)/9) or level(s,b)>=3: return false
+		var native: int = d.levels[a]/3
+		for pair in d.loans:
+			if pair.x==a: native -= 1
+			if pair.x==b or pair.y==a: return false
+		if native<=0: return false
+		d.loans.append(Vector2i(a,b))
+		if d.queue.size()>capacity(s):
+			d.loans.pop_back()
+			return false
+	s.Honey.tune(s)
+	return true
+
+static func idle_load(s) -> float:
+	return s.fleet.delta.drag if s.fleet.has("delta") else 0.
+
+
+static func capacity(s) -> int:
+	return 2+level(s,2)
+
+static func price(i: int) -> int:
+	return (6+SOIL[i]*2+TILES[i].y)*1000000
+
+static func effort(s,i: int,rank: int) -> float:
+	return [7.,14.,22.][SOIL[i]]*ratio(rank)*(1.-.11*level(s,0))
+
+static func turns(s,i: int) -> float:
+	return (7.+TILES[i].y+SOIL[i])*(1.-.1*level(s,1))
+
+static func output(s,load: float) -> Vector3:
+	var best := Vector3.ZERO
+	for k in 3:
+		var r: float = s.Honey.ratio(k)
+		var torque: float = (s.Honey.torque(s)-s.Honey.work(s)+load)*r+(s.Rounds.LOAD if s.round_stop>0 else 0.)
+		for slot in [1,2]:
+			var f: Vector2 = s.North.forecast(s,slot,torque)
+			if f.y*r>best.z: best = Vector3(torque,f.x,f.y*r)
+	return best
+
+static func plan(s):
+	var h: Dictionary = s.fleet.hive
+	var job: Dictionary = s.fleet.delta.queue.front()
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	# Capture the feed pitch at engagement. A later loan can reduce
+	# torque immediately but cannot change an already cut lead screw.
+	h.stop = h.start+TAU*turns(s,job.site)/ratio(job.rank)
+	job.help = []
+	s.Honey.tune(s)
+
+static func submit(s,a: int,i: int,k: int) -> bool:
+	if not open(s) or s.Honey.pending(s) or k not in range(3): return false
+	init(s)
+	var d: Dictionary = s.fleet.delta
+	if not possible(s,a,i) or d.queue.size()>=capacity(s) or s.brass<price(i): return false
+	var rank := rank_at(s,a)+k-1
+	if rank not in range(3): return false
+	s.brass -= price(i)
+	d.queue.append({"parent":a,"site":i,"pair":k,"rank":rank})
+	if d.queue.size()==1: plan(s)
+	return true
+
+static func refund(s) -> bool:
+	if not active(s) or s.fleet.delta.queue.size()<2: return false
+	s.brass += price(s.fleet.delta.queue.pop_back().site)
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	var h: Dictionary = s.fleet.hive
+	return clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.)
+
+static func load_at(s) -> float:
+	var job: Dictionary = s.fleet.delta.queue.front()
+	return effort(s,job.site,job.rank)*(1.-.23*job.help.size())
+
+static func can_help(s,a: int) -> bool:
+	if not active(s): return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	return adjacent(a,job.site) and (a==GATE or s.fleet.delta.links.has(a)) and a not in job.help and job.help.size()<2
+
+static func divert(s,a: int) -> bool:
+	if not can_help(s,a) or progress(s)<.15: return false
+	s.fleet.delta.queue[0].help.append(a)
+	s.Honey.tune(s)
+	return true
+
+static func finish(s):
+	var d: Dictionary = s.fleet.delta
+	var job: Dictionary = d.queue.pop_front()
+	d.links[job.site] = job
+	d.order.append(job.site)
+	d.levels[job.rank] += 1
+	d.drag += .04*ratio(job.rank)
+	if d.queue: plan(s)
+	else: s.Honey.tune(s)

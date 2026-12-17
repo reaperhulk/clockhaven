@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.coast.inside:
+			control_section(670,175,"Saltglass Delta   [D]",[
+				["Drag hub","Link to a numbered site"],
+				["Fit a pair","Tap or drag onto site"],
+				["Lower speed","More torque at the site"],
+				["Teal → gold","Divert water after 15%"],
+				["Queue","Extend from queued hubs"],
+				["Crew loan","Drag between guilds at 9"]])
 		elif game.north.organ.inside:
 			control_section(670,175,"Windglass Hall",[
 				["Drag a stop","Feed a lit wheel"],
