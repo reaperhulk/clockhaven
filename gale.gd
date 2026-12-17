@@ -1,0 +1,381 @@
+extends RefCounted
+const W = preload("res://wind.gd")
+const Metal = preload("res://metalwork.gd")
+const UP := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const ORIGIN := Vector3(0,0,-28.8)
+const LINK := Rect2(803,368,420,83)
+const GOLD := Color("ffbb59")
+const BLUE := Color("153952")
+const TINT := ["ee5834","24b8bf","bd4f99","5184e2","dc7b26","62b980"]
+var root: Node3D
+var spine := []
+var rows := []
+var inside := false
+var wide := false
+var watching := -1
+var held := -1
+var hint := -1
+var trimming := -1
+
+func side(i: int) -> int:
+	return -1 if i%2==0 else 1
+
+func shaft(i: int,j: int) -> Vector3:
+	return X*(3.6*side(i)*j)-Z*i*3.2
+
+func height(i: int,j: int) -> float:
+	return .78+.52*(i%2+2*j)
+
+func sail(c,i: int):
+	var m := Metal.new()
+	var blades := 3+i%3
+	var tone := Color(TINT[i%6])
+	for y in [0.,1.82]:
+		m.ring(1.11,1.19,y,.082,GOLD,32)
+		m.ring(.0,.24,y,.19,BLUE,16)
+		for k in blades: m.bar(k*TAU/blades,.16,1.15,.092,y,.078,GOLD)
+	for k in blades:
+		for j in 12:
+			var corners := []
+			for d in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)]:
+				var t: float = (j+d.y)/12.
+				var a: float = k*TAU/blades+.8*t+d.x*.63
+				var r: float = .42+.7*d.x+.13*sin(t*PI)
+				corners.append(m.radial(a,r)+UP*1.82*t)
+			var color := GOLD if j in [0,3,11] else tone.lightened(.14*sin(j*.38))
+			m.quad(corners[0],corners[1],corners[2],corners[3],color)
+			m.quad(corners[3],corners[2],corners[1],corners[0],color.darkened(.34))
+	m.ring(.0,.11,.9,1.9,GOLD,12)
+	m.shell([[.21,1.9,GOLD],[.38,1.98,GOLD],[.29,2.08,BLUE],[.09,2.32,tone],[0.,2.49,GOLD]],12)
+	return m.attach(root,c.metal)
+
+func build(map):
+	var c = map.city
+	root = c.group(map,Vector3.ZERO)
+	var base = c.group(root,Vector3.ZERO)
+	for i in range(-2,W.SIZE):
+		var p := shaft(i,0)
+		spine.append(map.wheel(root,p,32,c.COPPER if i%2 else c.BRASS))
+		c.drum(base,p-UP*.48,.32,.86,GOLD)
+		c.box(base,p-UP*.98+Z*1.6,Vector3(.92,.31,3.21),BLUE)
+		if i<0: continue
+		var n: int = W.PLAN[i][0]
+		var tone := Color(TINT[i%6])
+		var center := shaft(i,n)*.5+p*.5
+		c.box(base,center-UP*.98,Vector3(3.6*n+.3,.57,1.36),BLUE)
+		for edge in [-1,1]:
+			c.box(base,center-UP*.77+Z*.66*edge,Vector3(3.6*n,.11,.1),GOLD)
+		for k in range(1,6*n):
+			c.box(base,p+X*(side(i)*.6*k)-UP*.63,Vector3(.15,.12,1.23),tone.darkened(.45))
+		c.drum(base,p-UP*.59,1.52,.27,BLUE,1.48,24)
+		c.drum(base,p-UP*.46,1.53,.08,GOLD,1.52,24)
+		c.drum(base,p-UP*.405,1.44,.05,BLUE,1.44,24)
+		c.drum(base,p+UP*height(i,0)*.5,.19,height(i,0),GOLD)
+		for j in range(1,n+1):
+			var q := shaft(i,j)
+			var r := 1.61 if j==n else 1.18
+			c.drum(base,q-UP*1.16,r,.78,BLUE,r,12)
+			c.drum(base,q-UP*.731,r,.115,GOLD,r*.96,12)
+			c.drum(base,q-UP*.56,r*.96,.24,tone.darkened(.32),r*.83,12)
+			c.drum(base,q-UP*1.88,.36,.71,BLUE,r*.94,12)
+			c.drum(base,q-UP*2.28,.24,.2,GOLD,.51,10)
+			var y := height(i,j-1)
+			c.drum(base,q+UP*((y-.44)/2),.226,y+.44,GOLD)
+			c.drum(base,q+UP*(y-.27),.41,.33,BLUE,.38,12)
+			if j==n:
+				for k in 8:
+					var a := k*TAU/8.
+					var off := (X*sin(a)+Z*cos(a))*1.42
+					c.drum(base,q+off-UP*1.03,.116,.85,GOLD,.09,8)
+				if i>=2:
+					var prior: Vector3 = shaft(i-2,W.PLAN[i-2][0])
+					var span := prior-q
+					for edge in [-1,1]:
+						var truss = c.box(base,q+span*.5-UP*1.17+X*edge*.42,Vector3(.17,.26,span.length()),BLUE)
+						truss.rotation.y = atan2(span.x,span.z)
+						var trim = c.box(base,truss.position+UP*.14,Vector3(.13,.06,span.length()),GOLD)
+						trim.rotation.y = truss.rotation.y
+				c.drum(base,q+UP*(y*.5-.33),1.04,y+.24,BLUE,.84,12)
+				for k in 12:
+					var a := k*TAU/12.
+					var bar = c.box(base,q+UP*(y*.5-.33)+(X*sin(a)+Z*cos(a))*.985,Vector3(.14,y+.18,.13),tone)
+					bar.rotation.y = a
+				c.drum(base,q+UP*(y-.24),1.12,.1,GOLD,1.18,24)
+			else:
+				c.drum(base,q+UP*(y*.5-.3),.49,y+.22,BLUE,.38,10)
+				c.drum(base,q+UP*(y-.28),.56,.12,GOLD,.52,10)
+			if j<n: c.drum(base,q+UP*(y+.52),.18,1.04,GOLD)
+			else: c.drum(base,q+UP*(y+.21),.275,.37,BLUE)
+		var rod = c.group(root,shaft(i,n)+UP*(height(i,n-1)+.36))
+		c.drum(rod,UP*.5,.133,1.,GOLD)
+		rows.append({"rod":rod,"sail":sail(c,i),"pairs":[],"path":[]})
+	map.Batch.bake_upright(base,c.metal)
+
+func fit(map,i: int,path: Array):
+	var row: Dictionary = rows[i]
+	for pair in row.pairs:
+		for part in pair:
+			part.hide()
+			part.queue_free()
+	row.pairs.clear()
+	for j in path.size():
+		var t: int = W.TEETH[path[j]]
+		var y := UP*height(i,j)
+		row.pairs.append([map.wheel(root,shaft(i,j)+y,t,map.city.COPPER),
+			map.wheel(root,shaft(i,j+1)+y,72-t,map.city.BRASS)])
+	row.path = path.duplicate()
+
+func sync(map,s):
+	if not W.open(s):
+		if root: root.hide()
+		return
+	if not root: build(map)
+	W.init(s)
+	root.position = map.ice.root.position+ORIGIN
+	root.show()
+	var w: Dictionary = s.fleet.wind
+	var done := W.count(s)
+	var a: float = map.ice.yard.gears[1].rotation.y
+	for g in spine:
+		a = map.city.mesh_phase(PI,a,32,32)
+		g.rotation.y = fmod(a,TAU)
+	var travel: float = s.Honey.travel(s)
+	for i in W.SIZE:
+		var row: Dictionary = rows[i]
+		var path := []
+		var turns := 0.
+		var u := 0.
+		if i<done:
+			path = w.built[i].path
+			turns = travel-w.built[i].start
+			u = 1.
+		elif i<W.next(s):
+			path = w.orders[i-done]
+			if i==done:
+				turns = travel-s.fleet.hive.start
+				u = W.progress(s)
+		elif i==W.next(s): path = w.draft
+		if path!=row.path: fit(map,i,path)
+		# Every input sleeve engages at its own zero. Preserve unwrapped
+		# revolutions until the last reduction, including clutch shifts.
+		var phase := -side(i)*turns
+		var zero := 0.
+		var beta := side(i)*PI*.5
+		for j in path.size():
+			var t: int = W.TEETH[path[j]]
+			row.pairs[j][0].rotation.y = fmod(phase,TAU)
+			phase = map.city.mesh_phase(beta,phase,t,72-t)
+			zero = map.city.mesh_phase(beta,zero,t,72-t)
+			row.pairs[j][1].rotation.y = fmod(phase,TAU)
+		var span := (1.25+.29*(i%4))*u+.19
+		row.rod.scale.y = span
+		row.sail.position = row.rod.position+UP*span
+		row.sail.scale.y = .08+(1.27+.12*(i%3))*u
+		row.sail.rotation.y = fmod(phase-zero,TAU)
+
+func index(s) -> int:
+	return mini(W.next(s),W.SIZE-1)
+
+func point(game,i: int,j: int) -> Vector2:
+	var p := shaft(i,j).lerp(shaft(i,j+1),.5)
+	return game.screen_point(root.global_position+p+UP*height(i,j))
+
+func cap(game,i: int) -> Vector2:
+	return game.screen_point(rows[i].sail.to_global(UP*2.1))
+
+func tray(k: int) -> Rect2:
+	return Rect2(808,210+59*k,411,51)
+
+func button(k: int) -> Rect2:
+	return Rect2(808+105*k,600,97,44)
+
+func vane(game,i: int) -> Vector2:
+	var p := cap(game,i)
+	return Vector2(clampf(p.x,134,1146),clampf(p.y,220,568))
+
+func ready(s) -> bool:
+	return W.active(s) and not s.fleet.wind.trim and W.progress(s)>=.1
+
+func press(game,p: Vector2) -> bool:
+	if not inside: return false
+	held = -1
+	if wide:
+		trimming = W.count(game.state)
+		held = 12 if ready(game.state) and vane(game,trimming).distance_to(p)<41 else 11
+		return true
+	for k in 4:
+		if button(k).has_point(p):
+			held = k+5
+			return true
+	var s = game.state
+	if W.active(s) and Rect2(794,116,438,79).has_point(p):
+		held = 13
+		return true
+	if W.next(s)>=W.SIZE: return true
+	for k in 5:
+		if tray(k).has_point(p):
+			held = k
+			return true
+	if Rect2(808,510,411,43).has_point(p): held = 9 if W.fault(index(s),s.fleet.wind.draft)!=0 else -1
+	elif cap(game,index(s)).distance_to(p)<50: held = 10
+	return true
+
+func release(game,p: Vector2):
+	var s = game.state
+	var w: Dictionary = s.fleet.wind
+	var i := index(s)
+	var k := held
+	held = -1
+	if k==13:
+		game.north.view_gale(game,true)
+		return
+	if k==12:
+		if not ready(s) or trimming!=W.count(s): return
+		var v := p-vane(game,trimming)
+		if v.length()>=60 and W.trim(s,trimming,v.angle()):
+			game.play_sound(game.LATCH,-6.)
+			game.save()
+		return
+	if k==11:
+		game.north.view_gale(game,false)
+		return
+	if k in range(5):
+		for j in W.PLAN[i][0]:
+			if point(game,i,j).distance_to(p)<57 and W.fit(s,j,k):
+				game.play_sound(game.SEAT,-7.)
+				hint = -1
+				game.save()
+				return
+	elif k in range(5,9):
+		if not button(k-5).has_point(p): return
+		if k==8: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-5)
+		game.play_sound(game.SHIFT,-8.)
+		game.save()
+	elif k==9:
+		var best := -1
+		for path in W.solutions(i,[]):
+			var j := 0
+			while j<w.draft.size() and w.draft[j]==path[j]: j += 1
+			if j>best and j<path.size():
+				best = j
+				hint = j*5+path[j]
+	elif k==10 and cap(game,i).distance_to(p)<50 and W.submit(s):
+		hint = -1
+		game.play_sound(game.LATCH,-5.)
+		game.save()
+		game.north.view_gale(game,false)
+
+func overlay(h) -> Array:
+	var game = h.game
+	var s = game.state
+	var w: Dictionary = s.fleet.wind
+	var i := index(s)
+	var done := W.count(s)
+	var title := "Gale Reach   •   %d / 18 towers"%done
+	var help := "Press V to inspect the ridge"
+	if wide:
+		if not W.active(s): return [title,"Click or press V to return to the gear train"]
+		var center := vane(game,done)
+		var direction := Vector2.from_angle(W.bearing(done))
+		var dest := center+direction*95.
+		var p := cap(game,done)
+		var ink: Color = h.MINT if w.trim else h.GOLD
+		title = "Tower %d   •   %d%% raised"%[done+1,W.progress(s)*100.]
+		help = "Wind assist   •   65% less lift torque   •   V to return" if w.trim else "The sail opens at 10%   •   V to return"
+		h.draw_circle(p,19,ink,false,3,true)
+		h.draw_line(p,center,ink,2,true)
+		if ready(s):
+			help = "Drag the gold hub to the teal wind marker   •   V to return"
+			game.north.arrow(h,center,dest,h.MINT)
+			h.draw_circle(center,22,h.INK)
+			h.cog(center,18,h.GOLD)
+			h.draw_circle(dest,24,h.INK)
+			h.ring(dest,24,h.MINT)
+			for j in 3:
+				var a := dest+direction.orthogonal()*(j-1)*8.
+				h.draw_line(a-direction*11,a+direction*11,h.MINT,3,true)
+			if held==12 and trimming==done:
+				var tip: Vector2 = center+(game.north.pointer-center).limit_length(95)
+				h.draw_line(center,tip,h.GOLD,5,true)
+				h.draw_circle(tip,9,h.GOLD)
+		return [title,help]
+	h.panel(781,111,467,552,h.PANEL,h.EDGE,20)
+	h.label(805,150,"Gale Reach",26,h.WHITE,true)
+	var speed: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var status := "Sails deployed"
+	if W.active(s):
+		status = "V  •  Lift %d   •   %d%%"%[done+1,W.progress(s)*100.]
+		h.draw_rect(Rect2(805,168,415,6),h.EDGE)
+		h.draw_rect(Rect2(805,168,415*W.progress(s),6),h.GOLD)
+	elif done<W.SIZE: status = "Fit tower %d"%(i+1)
+	h.label(991,149,status,18,h.MINT,false,244)
+	if W.next(s)<W.SIZE:
+		var draft: Array = w.draft
+		var spec: Array = W.PLAN[i]
+		var error := W.fault(i,draft)
+		var full: bool = draft.size()==spec[0]
+		var tip := "Suggest a pair" if hint<0 else "Try the gold pair in slot %d"%(hint/5+1)
+		if not error:
+			tip = "Rotor ×%.3f   •   %.1f N·m at drive"%[W.ratio(draft),W.ratio(draft)*spec[3]]
+		for k in 5:
+			var rect := tray(k)
+			var a: int = W.TEETH[k]
+			var ink: Color = h.GOLD if held==k or hint>=0 and hint%5==k else h.WHITE
+			h.panel(rect.position.x,rect.position.y,411,51,h.INK,ink if ink==h.GOLD else h.EDGE,10)
+			h.cog(rect.position+Vector2(56-a*.39,25),a*.39,h.CORAL)
+			h.cog(rect.position+Vector2(56+(72-a)*.39,25),(72-a)*.39,h.GOLD)
+			h.label(920,rect.position.y+32,"%d → %d"%[a,72-a],20,ink,true)
+			h.label(1067,rect.position.y+32,"× %.3f"%W.step(k),18,ink,false,143)
+		h.panel(808,510,411,43,h.INK,h.EDGE,12)
+		h.label(808,537,tip,17,h.GOLD if hint>=0 else h.MINT,false,411)
+		h.panel(41,111,706,104,h.PANEL,h.EDGE,19)
+		h.label(62,150,"Tower %d   •   target ×%.2f–%.2f"%[i+1,spec[1],spec[2]],21,h.WHITE,true)
+		h.label(489,150,"Train ×%.3f"%W.ratio(draft),19,h.MINT if not error else h.GOLD,false,238)
+		var data := "Rotor %.1f N·m"%spec[3]
+		for j in range(1,spec[0]):
+			var load := "%.1f"%(spec[3]*W.ratio(draft,j)) if full else "–"
+			data += "    •    Shaft %d   %s / %d"%[j,load,spec[3+j]]
+		h.label(62,187,data,17,h.CORAL if error>0 else h.FAINT)
+		for j in spec[0]:
+			var p := point(game,i,j)
+			var color: Color = h.GOLD if hint>=0 and j==hint/5 else (h.MINT if j<=draft.size() else h.FAINT)
+			h.draw_circle(p,25,h.INK)
+			h.draw_circle(p,25,color,false,3,true)
+			h.label(p.x-25,p.y+6,str(j+1),19,color,true,50)
+			if j<draft.size():
+				h.panel(p.x-42,p.y+38,84,32,h.INK,h.EDGE,8)
+				h.label(p.x-42,p.y+60,"×%.2f"%W.step(draft[j]),16,h.WHITE,false,84)
+		help = "Drag a pair onto slot %d   •   Start at the drive"%mini(spec[0],draft.size()+1)
+		if full:
+			if error<0: help = "Replace a pair to bring the train inside the target range"
+			elif error: help = "Shaft %d overloaded   •   Move the reduction toward the rotor"%error
+			elif w.orders.size()>=3: help = "Queue full   •   Press V to trim sails"
+			elif s.Honey.pending(s): help = "The bee is using this drive"
+			else:
+				var p := cap(game,i)
+				h.draw_circle(p,46,h.INK,false,9,true)
+				h.draw_circle(p,46,h.MINT,false,4,true)
+				help = "Tap the teal rotor to "+("queue the lift" if w.orders else "engage the train")
+		if held in range(5):
+			var p: Vector2 = game.north.pointer
+			h.cog(p-Vector2.RIGHT*W.TEETH[held]*.7,W.TEETH[held]*.7,h.CORAL)
+			h.cog(p+Vector2.RIGHT*(72-W.TEETH[held])*.7,(72-W.TEETH[held])*.7,h.GOLD)
+	else:
+		h.label(800,316,"The ridge is turning" if done==W.SIZE else "All trains fitted",22,h.GOLD,true,429)
+		h.label(800,365,"Press V for the panorama",17,h.WHITE,false,429)
+	if W.active(s) and W.next(s)==W.SIZE: help = "Press V to trim the rising sail"
+	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
+	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)
+	for k in 4:
+		var r := button(k)
+		var on: bool = s.Honey.shifting(s) if k==3 else s.Honey.gear(s)==k
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(r.position.x,r.position.y,97,44,h.INK,h.GOLD if on else h.EDGE,10)
+		h.label(r.position.x,r.position.y+28,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,97)
+	if speed.z<=0: help = "Stalled   •   Engage 24 → 40 and press 1 for Reduction"
+	return [title,help]

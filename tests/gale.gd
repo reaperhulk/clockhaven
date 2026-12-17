@@ -1,0 +1,215 @@
+extends RefCounted
+const W = preload("res://wind.gd")
+var train := preload("res://tests/silk.gd").new()
+
+# Test the swept tip envelopes even for combinations that cannot be engaged.
+# A player may fit an invalid draft next to any working gearbox.
+func clearance(b):
+	var gears := []
+	for i in W.SIZE:
+		gears.append([b.shaft(i,0),1.7,-1])
+		for j in W.PLAN[i][0]:
+			for k in 2:
+				var axis: Vector3 = b.shaft(i,j+k)+Vector3.UP*b.height(i,j)
+				var id: int = i*3+j
+				for other in gears:
+					if other[2]==id or absf(axis.y-other[0].y)>.42: continue
+					assert(axis.distance_to(other[0])>2.5+other[1],str([axis,other]))
+				gears.append([axis,2.5,id])
+
+func mesh(t):
+	var b = t.map.gale
+	var prev = t.map.ice.yard.gears[1]
+	for gear in b.spine:
+		train.mesh(prev,gear,32,32)
+		prev = gear
+	for row in b.rows:
+		for j in row.path.size():
+			var teeth: int = W.TEETH[row.path[j]]
+			train.mesh(row.pairs[j][0],row.pairs[j][1],teeth,72-teeth)
+
+func sample(t,seconds := .08):
+	var s = t.game.state
+	var b = t.map.gale
+	var angle: float = s.Honey.travel(s)
+	var last := []
+	for gear in b.spine: last.append(gear.rotation.y)
+	for row in b.rows:
+		for pair in row.pairs:
+			for part in pair: last.append(part.rotation.y)
+		last.append(row.sail.rotation.y)
+	t.wait_for_drive(seconds)
+	var travel: float = s.Honey.travel(s)-angle
+	for j in b.spine.size():
+		var a: float = last.pop_front()-b.side(j)*travel
+		assert(absf(angle_difference(a,b.spine[j].rotation.y))<.00002,str([j,a,b.spine[j].rotation.y,travel]))
+	for i in W.SIZE:
+		var row: Dictionary = b.rows[i]
+		var step: float = -b.side(i)*travel if i<W.count(s)+int(W.active(s)) else 0.
+		for j in row.pairs.size():
+			var pair: Array = row.pairs[j]
+			assert(absf(angle_difference(last.pop_front()+step,pair[0].rotation.y))<.00002)
+			step *= -W.step(row.path[j])
+			assert(absf(angle_difference(last.pop_front()+step,pair[1].rotation.y))<.00002)
+		assert(absf(angle_difference(last.pop_front()+step,row.sail.rotation.y))<.00002)
+	mesh(t)
+
+# Optional real-time inspection. Keep simulation and camera stepping separate
+# so the software renderer can run below the recorded rate.
+func film(t,folder: String):
+	var game = t.game
+	var b = t.map.gale
+	DirAccess.make_dir_recursive_absolute(folder)
+	var old := Vector3(game.yaw,game.pitch,game.zoom)
+	var focus: Vector3 = game.focus
+	game.hud.hide()
+	for i in 240:
+		sample(t,1./30.)
+		var u := smoothstep(0.,239.,i)
+		game.yaw = lerpf(.36,-.31,u)
+		game.pitch = lerpf(.56,.43,u)
+		game.zoom = lerpf(12.6,33.,u)
+		game.focus = b.root.global_position+Vector3(lerpf(6.3,0.,u),4.,lerpf(-47.,-34.,u))
+		game.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.965)==OK)
+		if i%60==0: print("Frame ",i," | calls ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," | primitives ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	game.focus = focus
+	game.yaw = old.x
+	game.pitch = old.y
+	game.zoom = old.z
+	game.hud.show()
+	game.update_camera()
+
+func offline(s):
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	var start: float = s.Honey.travel(s)
+	a.couplings[4] = 0
+	a.advance_offline(200.)
+	assert(a.Honey.travel(a)==start)
+	a = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		var saved: Dictionary = a.fleet.wind
+		var live: Dictionary = s.fleet.wind
+		assert(saved.orders==live.orders and saved.draft==live.draft and saved.trim==live.trim)
+		assert(saved.built.size()==live.built.size() and absf(saved.drag-live.drag)<1e-12)
+		for i in live.built.size():
+			assert(saved.built[i].path==live.built[i].path)
+			var delta: float = absf(saved.built[i].start-live.built[i].start)
+			if delta>0: print("Saved rotor ",i," | phase delta ",String.num(delta,16))
+			assert(delta<1e-9)
+		assert(absf(W.progress(a)-W.progress(s))<1e-9)
+	a.advance_offline(400.)
+	for j in 1600: b.advance(.25)
+	assert(not W.active(a) and W.count(a)==W.count(b))
+	assert(is_equal_approx(a.brass,b.brass) and is_equal_approx(a.Honey.travel(a),b.Honey.travel(b)))
+	a.rewind()
+	assert(not W.count(a) and not W.open(a))
+
+func play(t):
+	var b = t.map.gale
+	var game = t.game
+	var s = game.state
+	var fast: bool = t.decision==1.
+	var trims := 0
+	var start: float = t.elapsed
+	if fast: t.key(KEY_Y)
+	else:
+		t.key(KEY_J)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	t.wait_for_drive(1.8)
+	assert(b.inside and W.open(s) and not W.submit(s))
+	clearance(b)
+	await t.capture("gale")
+	t.key(KEY_F1)
+	await t.capture("gale-help")
+	t.key(KEY_ESCAPE)
+	var w: Dictionary = s.fleet.wind
+	for i in W.SIZE:
+		var solutions := W.solutions(i,[])
+		assert(solutions)
+		var path: Array = solutions[0]
+		for sol in solutions:
+			if (W.ratio(sol)>W.ratio(path)) if fast else (W.ratio(sol)<W.ratio(path)): path = sol
+		if i==2:
+			assert(W.fault(i,[2,2])==1)
+			for j in 2: t.pull(b.tray(2).get_center(),b.point(game,i,j))
+			t.wait_for_drive(.12)
+			assert(not W.submit(s) and w.draft==[2,2])
+			await t.capture("overload")
+			t.pull(Vector2(1010,535),Vector2(1010,535))
+			assert(b.hint==3)
+		for j in path.size():
+			t.wait_for_drive(t.decision+.4)
+			var p: Vector2 = b.point(game,i,j)
+			assert(Rect2(45,246,682,366).has_point(p),str([i,j,p]))
+			t.pull(b.tray(path[j]).get_center(),p)
+			assert(w.draft[j]==path[j])
+			t.wait_for_drive(.05)
+			mesh(t)
+		if i==13: await t.capture("train")
+		t.wait_for_drive(t.decision)
+		var pos: Vector2 = b.cap(game,i)
+		assert(Rect2(45,239,692,395).has_point(pos),str([i,pos]))
+		t.pull(pos,pos)
+		assert(W.active(s) and W.next(s)==i+1,str([i,pos,w]))
+		t.settle()
+		t.wait_for_drive(1.)
+		sample(t)
+		if i==4:
+			offline(s)
+			t.key(KEY_V)
+			t.settle()
+			await t.capture("ridge")
+			t.key(KEY_V)
+			t.settle()
+		for j in 600:
+			if not W.active(s) or (fast and w.orders.size()<3 and i<W.SIZE-1): break
+			if fast and b.ready(s):
+				if not b.wide:
+					if trims==0: t.pull(Vector2(1080,140),Vector2(1080,140))
+					else: t.key(KEY_V)
+				t.settle()
+				assert(b.wide and b.watching==W.count(s))
+				var id := W.count(s)
+				var src: Vector2 = b.vane(game,id)
+				var dir := Vector2.from_angle(W.bearing(id))
+				var load := W.work(s)
+				if trims==0:
+					t.pull(src,src-dir*91.)
+					assert(not w.trim)
+				if trims==9: await t.capture("trim")
+				var angle: float = s.Honey.travel(s)
+				t.pull(src,src+dir*92.)
+				assert(w.trim and W.work(s)<load and angle==s.Honey.travel(s))
+				assert(not W.trim(s,id,W.bearing(id)))
+				trims += 1
+				sample(t)
+			t.wait_for_drive(1.)
+		if b.wide:
+			t.key(KEY_V)
+			t.settle()
+		print("Tower ",i+1," | ",W.count(s)," | ",snappedf(t.elapsed-start,.01))
+	assert(W.count(s)==W.SIZE and not W.active(s))
+	sample(t)
+	t.key(KEY_V)
+	t.settle()
+	var finish: float = t.elapsed
+	var check = s.simulation_copy()
+	var baseline: float = check.North.trade(check)
+	assert(check.Honey.shift(check,2) and check.North.trade(check)>baseline)
+	await t.capture("gale-complete")
+	if OS.get_environment("GALE_FILM"): await film(t,OS.get_environment("GALE_FILM"))
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("Trims ",trims)
+	assert(trims==(18 if fast else 0))
+	assert(absf(finish-start-(467.68 if fast else 1063.04))<18.)
+	print("PASS: Gale Reach | %.2f seconds | %.2f cumulative"%[finish-start,t.crown+finish])

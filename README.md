@@ -108,6 +108,12 @@ If a moon is about to pass its target, tap it when the gold ring appears to brak
 
 Watch the gold pulse during a lift. Tap a teal valve just ahead of it once to teach that work its timing. A small gold cog marks a valve that will open automatically on future routes, even offline. Select another gate to queue a lift while the first runs. **Clear path** returns you to the moving pulse. Press V to see the gates rise, click to switch between close and wide views, and press V again to return to the pipes.
 
+**Rig Gale Reach.** Once all three locks are open, follow the link from the locks or press Y in Northreach. Drag gear pairs from the tray into the numbered slots, starting at the drive. Multiply their ratios to reach the target. Replace any pair by dropping another onto that slot.
+
+Watch the intermediate shaft limits. Tower 3 needs approximately 1× speed. Two equal pairs would put 12 N·m on a shaft rated for 9. Try 48 → 24 followed by 24 → 48. The output still turns at 1× while the middle shaft carries only 6 N·m.
+
+Tap the teal rotor to engage a fitted train. You can queue two more while it rises. Press V or select the lift percentage to follow the active tower. At 10% deployment drag the gold hub toward the teal wind marker to take 65% of the lift torque off the drive. Press Y to resume fitting, or V when idle for the ridge panorama.
+
 **Prime the presses.** Inspect the lit Forge. Drag from the gold pin on the turning crank to a valve on top of a cylinder. Hold there and release when its ring turns teal. To prime two valves at once, keep holding and follow a teal arrow to the next valve on the same bank. Release there before the inner arc runs out. That arc follows crank rotation, so shifting to Reduction gives you more time. A missed stroke costs nothing. Each primed valve adds 0.25 N·m at the motor until rewind. The Forge and Foundry have one bank each. The Quarry and Kiln have two banks that compress on opposite halves of the cycle.
 
 Watch the time comparison before lifting a heavy lens. Overdrive can slow to a crawl even when the load is just within its torque limit. Press **1** if the predicted finish is sooner in Reduction. While a bridge, tower or beacon is moving, the game compares all four gear combinations. If a shift saves more than two seconds, the gold controls show which gears to change. **X** switches the main drive between Speed and Torque. **1** selects Reduction and **2** selects Overdrive. The estimate includes remaining spring power and governor shifts and assumes you let go of the wheel.

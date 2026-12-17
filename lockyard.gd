@@ -141,6 +141,9 @@ func add(b,game,i: int):
 
 func press(b,game,p: Vector2):
 	var s = game.state
+	if s.Wind.open(s) and game.north.gale.LINK.has_point(p):
+		game.north.view_gale(game,false)
+		return
 	for g in 3:
 		if button(g).has_point(p) and available(s,g):
 			selected = g
@@ -236,6 +239,8 @@ func overlay(b,h) -> Array:
 		help = "Automatic valves   •   V to inspect" if learned else "Tap the teal valve ahead of the gold pulse   •   V to inspect"
 	elif L.count(s)==18:
 		h.label(792,340,"The northern pass is clear",19,h.WHITE,true,444)
+		h.panel(803,368,420,83,h.INK,h.GOLD,14)
+		h.label(803,418,"Gale Reach   [Y]",23,h.GOLD,true,420)
 	if busy:
 		if ready: return [title,help]
 		var route: Array = f.raising.path

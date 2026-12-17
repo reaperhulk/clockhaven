@@ -65,7 +65,7 @@ static func current(s) -> Dictionary:
 	return h.orders[h.next]
 
 static func driving(s) -> bool:
-	return pending(s)>0 or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s)
+	return pending(s)>0 or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s)
 
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
@@ -94,9 +94,10 @@ static func fraction(s) -> float:
 	return clampf(inverse_lerp(h.start,h.stop,travel(s)),0.,1.)
 
 static func torque(s) -> float:
-	return .16*s.Ice.count(s)+work(s)
+	return .16*s.Ice.count(s)+work(s)+s.Wind.drag(s)
 
 static func work(s) -> float:
+	if s.Wind.active(s): return s.Wind.work(s)
 	if s.Locks.active(s):
 		var job: Dictionary = s.fleet.ice.raising
 		return s.Locks.torque(s,job.gate,job.path)*(1.-.04*job.hits)
@@ -130,7 +131,7 @@ static func shift(s,k: int) -> bool:
 	return true
 
 static func submit(s,cell: int,path: Array) -> bool:
-	if s.Locks.active(s) or s.Ice.active(s) or s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
+	if s.Wind.active(s) or s.Locks.active(s) or s.Ice.active(s) or s.Stars.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
 	if count(s)<18:
 		if cell!=count(s)+pending(s): return false
 	elif pending(s) or gold(s)&(1<<cell): return false
@@ -159,6 +160,9 @@ static func finish(s):
 	h.anchor = s.shafts[4]
 	if s.Locks.active(s):
 		s.Locks.finish(s)
+		return
+	if s.Wind.active(s):
+		s.Wind.finish(s)
 		return
 	if s.Ice.active(s):
 		s.Ice.finish(s)
@@ -257,7 +261,7 @@ static func dispatch(s):
 static func tune(s):
 	if shifting(s) and s.Ice.count(s) and not driving(s):
 		if shift(s,0): return
-	if (running(s) or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s)) and shifting(s) and s.couplings[4]:
+	if (running(s) or s.Stars.active(s) or s.Ice.active(s) or s.Locks.active(s) or s.Wind.active(s)) and shifting(s) and s.couplings[4]:
 		var best := gear(s)
 		for k in 3:
 			if forecast(s,k).z>forecast(s,best).z: best = k

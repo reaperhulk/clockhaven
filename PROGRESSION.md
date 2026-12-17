@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere and the North Locks are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks and Gale Reach are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works and eighteen lock lifts. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts and eighteen wind towers. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -48,6 +48,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Twenty-four star charts | 96:48 | 180:00 |
 | Frostmere’s thirty works | 108:23 | 200:19 |
 | All three North Locks | 118:29 | 228:24 |
+| Eighteen Gale Reach towers | 126:17 | 246:07 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -215,6 +216,18 @@ Each West lift trims five percentage points from lift torque. Each Crown lift tr
 A valve accepts a tap between 16% and 92% of its segment. Opening it trims four percentage points from the lift load and saves 78% of the remaining turns divided by the number of segments left, including the current one. The valve remembers its timing on every later route in the era. Automatic opening at 20% of the segment is a shaft event. Speed changes, offline catch-up and queue transitions use the same event.
 
 The active simulation alternates Crown, West and East, queues lifts and teaches 26 valves in 10:04. The exploratory simulation finishes East first, then Crown and West, and taps out each route without valve assistance in 27:56. These policies vary several choices together. The times measure the combined effects.
+
+## Gale Reach
+
+The central lock drives a common shaft through twenty spur meshes. Each of eighteen towers takes one to three interchangeable gear pairs. The gears in each pair have 72 teeth between them, keeping their centers 3.6 units apart. Shafts on neighboring towers use staggered heights for clearance.
+
+The ratio of a pair is driver teeth divided by driven teeth. Each mesh reverses rotation. Multiply the ratios to obtain rotor speed relative to the input. Multiply rotor torque by the ratios downstream of an intermediate shaft to predict its load. Moving a reduction toward the rotor can protect that shaft without changing the overall speed.
+
+Each lift needs five to nine rotor turns. A queued tower starts from rest at the previous lift’s final drive angle. The player may trim the sail after 10% deployment to reduce the rotor load by 65%. Trimming preserves angular progress. A finished train adds a steady 0.11 N·m of rotor demand reflected through its ratio, with an equivalent bonus to the northern trade multiplier.
+
+The active simulation chooses the fastest valid ratio, queues two lifts and trims all 18 sails in 7:48. The exploratory run chooses the lowest ratios, waits for each lift and leaves the wind unused, taking 17:43. The solver verifies at least one solution for each tower. Neither strategy establishes the fastest possible completion time.
+
+To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. The last eight seconds produce 240 JPEGs while the test checks gear contacts, shaft velocities and rotor travel every frame.
 
 ## What earns, what limits and what persists
 

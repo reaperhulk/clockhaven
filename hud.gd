@@ -3587,7 +3587,15 @@ func controls_menu():
 		var arcade: bool = game.north.arcade.inside
 		var atlas: bool = game.north.atlas.inside
 		var ice: bool = game.north.ice.inside
-		if ice and game.state.Locks.open(game.state):
+		if game.north.gale.inside:
+			control_section(670,175,"Gale Reach",[
+				["Drag a pair","Fit a numbered slot"],
+				["Replace","Drop onto a fitted pair"],
+				["Speed","Multiply all ratios"],
+				["Shaft load","Rotor × ratios after it"],
+				["Tap teal rotor","Start or queue a lift"],
+				["V   /   Y","Trim sails / workbench"]])
+		elif ice and game.state.Locks.open(game.state):
 			control_section(670,175,"North Locks",[
 				["West / Crown / East","Select a gate"],
 				["Tap or drag","Go → numbers → triangle"],

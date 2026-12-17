@@ -1,0 +1,114 @@
+extends RefCounted
+# Each row specifies the number of meshes, output speed range relative to
+# the spine, output torque and the safe load for each intermediate shaft.
+const PLAN := [
+	[1,.48,.52,18.,0.,0.], [1,1.36,1.44,7.,0.,0.],
+	[2,.94,1.06,12.,9.,0.], [2,.48,.75,19.,14.,0.],
+	[2,1.35,2.01,8.,10.,0.], [2,.68,1.02,15.,11.,0.],
+	[2,.49,.55,22.,13.,0.], [2,1.39,1.5,10.,11.,0.],
+	[3,.95,1.05,14.,11.,8.], [3,.67,.76,20.,11.,16.],
+	[3,1.3,1.48,11.,12.,8.], [3,.48,.55,22.,12.,12.],
+	[3,1.92,2.01,8.,10.,9.], [3,.68,1.01,16.,9.,12.],
+	[3,.49,.72,23.,12.,17.], [3,1.36,1.47,12.,9.,9.],
+	[3,.97,1.04,18.,10.,10.], [3,1.39,2.01,10.,11.,8.]]
+const TEETH := [24,30,36,42,48]
+const SIZE := 18
+static func open(s) -> bool:
+	return s.Locks.count(s)==18
+
+static func init(s):
+	if not s.fleet.has("wind"):
+		s.fleet.wind = {"built":[],"orders":[],"draft":[],"drag":0.}
+
+static func count(s) -> int:
+	return s.fleet.wind.built.size() if s.fleet.has("wind") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("wind") and not s.fleet.wind.orders.is_empty()
+
+static func next(s) -> int:
+	return count(s)+s.fleet.wind.orders.size()
+
+static func step(k: int) -> float:
+	return float(TEETH[k])/(72-TEETH[k])
+
+static func ratio(path: Array,start := 0) -> float:
+	var r := 1.
+	for j in range(start,path.size()): r *= step(path[j])
+	return r
+
+static func fault(i: int,path: Array) -> int:
+	if i<0 or i>=SIZE or path.size()!=PLAN[i][0]: return -1
+	for k in path:
+		if k not in range(5): return -1
+	var spec: Array = PLAN[i]
+	if ratio(path)<spec[1] or ratio(path)>spec[2]: return -1
+	for j in range(1,path.size()):
+		if ratio(path,j)*spec[3]>spec[3+j]+.0001: return j
+	return 0
+
+static func solutions(i: int,path: Array) -> Array:
+	if path.size()==PLAN[i][0]: return [path] if fault(i,path)==0 else []
+	var out := []
+	for k in 5: out.append_array(solutions(i,path+[k]))
+	return out
+
+static func fit(s,j: int,k: int) -> bool:
+	if not open(s) or k not in range(5): return false
+	init(s)
+	var i := next(s)
+	var w: Dictionary = s.fleet.wind
+	if i>=SIZE or j<0 or j>w.draft.size() or j>=PLAN[i][0]: return false
+	if j==w.draft.size(): w.draft.append(k)
+	else: w.draft[j] = k
+	return true
+
+static func submit(s) -> bool:
+	if not open(s) or s.Honey.pending(s): return false
+	init(s)
+	var w: Dictionary = s.fleet.wind
+	if w.orders.size()>=3 or fault(next(s),w.draft)!=0: return false
+	w.orders.append(w.draft)
+	w.draft = []
+	if w.orders.size()==1: start(s)
+	return true
+
+static func start(s):
+	var h: Dictionary = s.fleet.hive
+	var w: Dictionary = s.fleet.wind
+	w.trim = false
+	h.travel = s.Honey.travel(s)
+	h.anchor = s.shafts[4]
+	h.start = h.travel
+	h.stop = h.start+TAU*(5.+count(s)/4)/ratio(w.orders[0])
+	s.Honey.tune(s)
+
+static func drag(s) -> float:
+	return s.fleet.wind.drag if s.fleet.has("wind") else 0.
+
+static func work(s) -> float:
+	if not active(s): return 0.
+	return PLAN[count(s)][3]*ratio(s.fleet.wind.orders[0])*(.35 if s.fleet.wind.trim else 1.)
+
+static func bearing(i: int) -> float:
+	return (i*137+32)*PI/180.
+
+static func trim(s,i: int,angle: float) -> bool:
+	if not active(s) or count(s)!=i or s.fleet.wind.trim or progress(s)<.1: return false
+	if absf(angle_difference(angle,bearing(i)))>.31: return false
+	s.fleet.wind.trim = true
+	s.Honey.tune(s)
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	var h: Dictionary = s.fleet.hive
+	return clampf(inverse_lerp(h.start,h.stop,s.Honey.travel(s)),0.,1.)
+
+static func finish(s):
+	var w: Dictionary = s.fleet.wind
+	var path: Array = w.orders.pop_front()
+	w.built.append({"path":path,"start":s.fleet.hive.start})
+	w.drag += .11*ratio(path)
+	if w.orders: start(s)
+	else: s.Honey.tune(s)
