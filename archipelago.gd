@@ -364,7 +364,7 @@ func operation(parent, index: int, pivot: Vector3, closed: Vector3, start := 0.0
 # Distribute repeated buildings along the whole shaft stroke. The last
 # unit reaches its installed height as the lift disengages.
 func row(parent, pos: Vector3, index: int, count: int):
-	var start := (1.0-State.ROW_SPAN)*index/(count-1)
+	var start := State.row_start(index,count)
 	return operation(parent,0,pos,Vector3(1,0,1),start,start+State.ROW_SPAN)
 
 func configure_lifts(region):
@@ -618,7 +618,7 @@ func shutter(layer: Node3D, region: int):
 		city.drum(plug,UP*0.012,0.055,0.024,SLATE,-1,32)
 
 # Leave a clear bay for the drive pillar on the near edge of the terrace.
-const HOUSES := 15
+const HOUSES := State.ROW_HOUSES
 const BAY := 0.54
 const MILL_PITCH := 1.12
 const DOME_KEYS := 4

@@ -2320,7 +2320,7 @@ func district_roof_subject() -> bool:
 	if region==3:
 		if state.projects[2] in [0,2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
-	if region==1 and state.socket_drive(1): return dial_ready()
+	if region==1 and state.socket_drive(1): return dial_ready() or (state.jobs.has(4) and state.progress(4)>=state.DIAL_STOP)
 	if globe_view(): return true
 	if region==2 and state.socket_drive(2): return true
 	if early_pinion(): return true

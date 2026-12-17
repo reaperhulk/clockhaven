@@ -1,6 +1,7 @@
 extends "res://tests/rim.gd"
 ## Follow both Sunwheel tools across funding. Skip the saving intervals.
 var film := OS.get_environment("TERRACE_FILM")
+var row_film := "--row" in OS.get_cmdline_user_args()
 var cursor
 var frame := 0
 var peak := 0.0
@@ -11,12 +12,12 @@ func sample(p: Vector2, held := false):
 	if film:
 		cursor.show_at(p,held)
 		await RenderingServer.frame_post_draw
-		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),0.97)==OK)
+		assert(root.get_texture().get_image().save_jpg(film.path_join("%03d.jpg"%frame),.89 if row_film else .97)==OK)
 	frame += 1
 
 func run():
 	var regrip := "--regrip" in OS.get_cmdline_user_args()
-	if "--pinions" in OS.get_cmdline_user_args() or not film:
+	if row_film or "--pinions" in OS.get_cmdline_user_args() or not film:
 		for district in [1,2]:
 			if not film:
 				for hz in [30,60,144]:
@@ -204,6 +205,11 @@ func pinions(district: int, hz := 0, center := false):
 	assert(not game.dial_ready())
 	s.brass = s.tooling_price(district)
 	game._process(0)
+	if row_film:
+		game.act("focus_roof")
+		settle()
+		await last_house(district,hub)
+		return
 	if center:
 		game._process(1./hz)
 		var p: Vector2 = game.dial_mark().round()
@@ -354,3 +360,49 @@ func pinions(district: int, hz := 0, center := false):
 		settle()
 		assert(not game.roof_focused)
 	print("Pinions ",district," peak error ",error)
+	if not film: await last_house(district,hub)
+
+func last_house(district: int, hub: Node3D):
+	var s = game.state
+	var id := district+3
+	if row_film:
+		s.brass = s.order_price()
+		assert(s.invest(district,0,1))
+		s.turn_dial(TAU,district)
+		game._process(0)
+	assert(is_equal_approx(s.progress(id),.5) and not game.dial_ready())
+	var layer: Node3D = game.island.districts.lifts[district][0][0]
+	var last := layer.get_child(s.ROW_HOUSES-1) as Node3D
+	var eye := preload("res://orbit_pick.gd").new()
+	for i in 300:
+		if game.dial_ready(): break
+		assert(not last.visible)
+		if row_film and s.progress(id)<.60:
+			game._process(1./30)
+			continue
+		await sample(Vector2(395,413))
+	assert(game.dial_ready() and s.progress(id)>=s.LAST_HOUSE_START-1e-8)
+	var p: Vector2 = game.dial_mark()
+	button(p,true)
+	assert(game.turning_dial and not s.couplings[district-1])
+	for i in 65:
+		var work: float = s.progress(id)
+		var count := 0
+		for j in s.ROW_HOUSES:
+			if layer.get_child(j).scale.y==1.: count += 1
+		assert(count==s.roofs_seated(work),str([count,work]))
+		var mark := hub.to_global(game.socket_index())
+		if i%5==0:
+			var hit: Vector3 = eye.pick(game.island,game.camera,game.dial_mark())
+			assert(eye.found and hit.distance_to(mark)<.01,str([district,i,hit,mark]))
+		p = game.dial_mark(minf(.084,s.dial_remaining(district)))
+		move(p)
+		if not game.turning_dial: break
+		await sample(p,true)
+	game._process(0)
+	assert(s.couplings[district-1]==1 and not game.dial_ready())
+	assert(is_equal_approx(s.progress(id),s.LAST_HOUSE_STOP) and absf(last.scale.y-.5)<.001)
+	button(p,false)
+	for i in 10: await sample(p)
+	assert(last.scale.y>.5)
+	print("Last roof ",district," at ",frame)

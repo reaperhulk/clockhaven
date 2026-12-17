@@ -2665,6 +2665,9 @@ func world():
 		draw_rect(Rect2(437,769,390,3),EDGE)
 		draw_rect(Rect2(437,769,390*s.progress(id),3),MINT)
 		if hand>0: draw_rect(Rect2(437,769,390*hand,3),GOLD)
+		if id==game.region+3 and s.socket_drive(game.region) and s.progress(id)>=s.DIAL_STOP-1e-8 and s.progress(id)<s.LAST_HOUSE_STOP:
+			for limit in [s.LAST_HOUSE_START,s.LAST_HOUSE_STOP]:
+				draw_rect(Rect2(436+390*limit,766,3,9),GOLD)
 		var partner: int = s.sunwheel_partner()
 		if partner>=0 and game.offer_driver() and not game.dragging and not game.roof_focused:
 			help = "Drag the center gear to %s during this lift" % s.NAMES[partner]
@@ -3053,9 +3056,11 @@ func world():
 					help = "Bring the blue stripe to the gold ring   •   5:1 reduction"
 			elif game.turning_pinion and s.sail_shaft_stage(game.region): help = "Bring the blue mark to the gold ring to seat the shaft"
 			elif game.turning_pinion: help = "Three turns of copper drive one turn of the "+("collar" if game.region==1 else "roof")
-		if game.region==2 and s.socket_drive(2) and s.jobs.has(5) and s.couplings[1] and not game.connected_drag:
-			if s.progress(5)>=s.LANTERN_STOP-1e-8: help = "Motor seating the last lanterns"
-			elif s.progress(5)>=s.DIAL_STOP-1e-8: help = "Turn the center gear again at 66%"
+		if s.socket_drive(game.region) and s.jobs.has(k+4) and s.couplings[k] and not game.connected_drag:
+			var work: float = s.progress(k+4)
+			var roofs := "%d/%d roofs up" % [s.roofs_seated(work),s.ROW_HOUSES]
+			if work>=s.LAST_HOUSE_STOP-1e-8: help = roofs+"   •   Motor finishing the row"
+			elif work>=s.DIAL_STOP-1e-8: help = roofs+"   •   Turn the center gear again at 66%"
 		if game.region==4 and s.projects[3]==3 and s.jobs.has(7) and s.couplings[3] and not game.connected_drag:
 			if s.progress(7)>=s.RAIL_STOP-1e-8: help = "Motor launching the last balloon"
 			elif s.progress(7)>=s.TOW_STOP-1e-8 and not game.dial_ready(): help = "First balloon filling   •   Watch for the teal rail"
@@ -3073,8 +3078,8 @@ func world():
 				action = "Turn the center gear"
 				help = "Turn the center gear clockwise   •   Motor resumes at 50%"
 				if s.order==game.region: help = "Turn the center gear clockwise to 40% while saving"
-				elif game.region==2 and s.progress(5)>=s.LANTERN_START-1e-8:
-					help = "Turn clockwise to raise the last lantern   •   Motor resumes at 83%"
+				elif s.progress(k+4)>=s.LAST_HOUSE_START-1e-8:
+					help = "Turn clockwise to lift the last roof   •   Motor resumes at 83%"
 			elif game.region==1:
 				drive = "Tower"
 				action = "Turn the collar"
@@ -3145,6 +3150,8 @@ func world():
 				help = "Turn the blue mark clockwise to seat the dial" if s.projects[4]==1 else "Turn the dial clockwise to lift the rings"
 			if game.turning_dial:
 				goal = job_status(k+4)+"   •   "+drive+" drive"
+				if s.socket_drive(game.region) and s.progress(k+4)>=s.LAST_HOUSE_START-1e-8:
+					goal = job_status(k+4)+"   •   %d/%d roofs up" % [s.roofs_seated(s.progress(k+4)),s.ROW_HOUSES]
 				help = "Bring the "+mark+" to the gold ring"
 				if game.ellipse_grip and not s.solar_cage(game.region): help = "Follow the arc to the gold ring"
 				if winch_first_arc():
@@ -3164,7 +3171,7 @@ func world():
 				if s.order!=3: help += "   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k] and s.order!=game.region:
 				help = action+"   •   Refit gears to resume"
-			if s.socket_drive(game.region) and not game.turning_rim and game.roof_focused and game.dial_ready():
+			if s.socket_drive(game.region) and not game.turning_rim and game.roof_focused and game.dial_ready() and s.progress(k+4)<s.LAST_HOUSE_START-1e-8:
 				help = "Center clockwise   •   Copper counterclockwise for fine control"
 			if game.turning_dial and s.socket_drive(game.region) and game.dial_slip>.3:
 				help = "Clutch slipped   •   Grab the blue mark again and slow down" if game.socket_pin<0 else "Clutch slipped   •   Turn copper more slowly"
