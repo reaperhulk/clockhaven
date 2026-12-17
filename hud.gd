@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.loom.inside:
+			control_section(670,175,"Starloom   [W]",[
+				["Yarn → wheel","One of each per side"],
+				["Match yarns","24% less load"],
+				["Tap wheel","Brake or resume"],
+				["Teal → teal","Link for 22% less load"],
+				["Copy → wheel","After six tapestries"],
+				["V","See every bay"]])
 		elif game.north.opal.inside:
 			control_section(670,175,"Opal Orchard   [O]",[
 				["Card → socket","Plant two of each tree"],

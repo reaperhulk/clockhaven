@@ -279,14 +279,7 @@ func overview(map):
 		if batches: ungroup()
 		return
 	if not batches:
-		var groups := {}
-		for district in [map.foundry.root,root]:
-			for part in district.find_children("*","MeshInstance3D",true,false):
-				if not part.visible or not part.mesh: continue
-				var key := [part.mesh,part.material_override,part.cast_shadow]
-				if not groups.has(key): groups[key] = []
-				groups[key].append(part)
-		batches = map.Instances.assemble(map,groups)
+		batches = map.Instances.districts(map,[map.foundry.root,root])
 	for batch in batches: batch.sync_group(true)
 
 func sync(map,s):
@@ -315,6 +308,7 @@ func sync(map,s):
 			var w: Dictionary = wheels[n]
 			var teeth: int = O.TEETH[layout[n]]
 			phi = map.city.mesh_phase(w.bearing,phi,source,teeth)
+			w.phase = phi
 			w.gear.rotation.y = fmod(phi,TAU)
 			source = teeth
 			if w.pollen!=o.grafts[n]:
@@ -495,7 +489,9 @@ func overlay(h) -> Array:
 	elif O.active(s):
 		var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 		h.label(814,544,"Drive %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
-	elif n==72: h.label(814,544,"Orchard restored   •   V to view the basin",16,h.MINT)
+	elif n==72:
+		h.panel(814,515,392,42,h.PANEL,h.GOLD,10)
+		h.label(814,542,"Starloom   [W]",17,h.GOLD,true,392)
 	else: h.label(814,544,"Match pollen to climate for lighter loads",16,h.MINT)
 	for k in 4:
 		var box: Rect2 = g.north.organ.button(k+4)

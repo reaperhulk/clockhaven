@@ -71,3 +71,13 @@ static func assemble(map, groups: Dictionary) -> Array[Draw]:
 		map.add_child(batch)
 		batches.append(batch)
 	return batches
+
+static func districts(map, districts: Array) -> Array:
+	var groups := {}
+	for district in districts:
+		for part in district.find_children("*","MeshInstance3D",true,false):
+			if not part.visible or not part.mesh: continue
+			var key := [part.mesh,part.material_override,part.cast_shadow]
+			if not groups.has(key): groups[key] = []
+			groups[key].append(part)
+	return assemble(map,groups)

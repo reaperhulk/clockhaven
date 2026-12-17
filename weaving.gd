@@ -1,0 +1,182 @@
+extends RefCounted
+## The gear trains always follow their orchard shafts. The friction
+## clutches meter actual bobbin travel independently, including at rest.
+const SIZE := 36
+const YARN := ["Dawn","Mist","Night"]
+const PRICE := [4000000,6000000,8000000]
+const LOAD := [7.,11.,15.]
+const TURNS := [4.8,3.9,3.2]
+
+static func open(s) -> bool:
+	return s.Orchard.count(s)==72
+
+static func init(s):
+	if not open(s) or s.fleet.has("weaving"): return
+	var threads := []
+	for i in SIZE*2: threads.append([])
+	s.fleet.weaving = {"done":0,"threads":threads,"cuts":[0,0],"angle":[0.,0.],
+		"park":-1,"joined":0,"stitches":[0,0],"load":0.}
+
+static func count(s) -> int:
+	return s.fleet.weaving.done if s.fleet.has("weaving") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("weaving") and s.fleet.weaving.load>0.
+
+static func teeth(n: int,j: int) -> int:
+	return 28 if (n+n/6+j)%2==0 else 36
+
+static func gain(s,n: int,j: int) -> float:
+	return s.Rime.ratio(s)*32./teeth(n,j)
+
+static func turns(n: int,k: int) -> float:
+	return TURNS[k]*(1.+.05*(n/6))
+
+static func spool(s,j: int) -> Array:
+	return s.fleet.weaving.threads[2*count(s)+j] if count(s)<SIZE else []
+
+static func running(s,j: int) -> bool:
+	var w: Dictionary = s.fleet.weaving
+	return w.park!=j and w.cuts[j]<spool(s,j).size()
+
+static func angle(s,j: int) -> float:
+	var w: Dictionary = s.fleet.weaving
+	if not running(s,j): return w.angle[j]
+	return w.angle[j]+(s.Honey.travel(s)-s.fleet.hive.start)*gain(s,w.done,j)
+
+static func end(s,j: int,cuts: int) -> float:
+	var arc := 0.
+	var order := spool(s,j)
+	for i in cuts: arc += TAU*turns(count(s),order[i])
+	return arc
+
+static func progress(s,j: int) -> float:
+	var w: Dictionary = s.fleet.weaving
+	var c: int = w.cuts[j]
+	if c>=spool(s,j).size(): return c
+	return c+clampf((angle(s,j)-end(s,j,c))/(end(s,j,c+1)-end(s,j,c)),0.,1.)
+
+static func capacity(s) -> int:
+	return 1+int(count(s)>=2)+int(count(s)>=6)
+
+static func fits(s,j: int) -> bool:
+	var n := spool(s,j).size()
+	return count(s)<SIZE and n<3 and n<s.fleet.weaving.cuts[j]+capacity(s)
+
+static func matching(s) -> bool:
+	var w: Dictionary = s.fleet.weaving
+	return running(s,0) and running(s,1) and spool(s,0)[w.cuts[0]]==spool(s,1)[w.cuts[1]]
+
+static func load_at(s) -> float:
+	return s.fleet.weaving.load
+
+# Settle both clutches before installing a thread or changing the
+# brake. Only the next band end becomes an event on the common shaft.
+static func collect(s):
+	var w: Dictionary = s.fleet.weaving
+	var h: Dictionary = s.fleet.hive
+	var travel: float = s.Honey.travel(s)
+	for j in 2: w.angle[j] = angle(s,j)
+	h.travel = travel
+	h.anchor = s.shafts[4]
+	h.start = travel
+
+static func plan(s):
+	var w: Dictionary = s.fleet.weaving
+	var h: Dictionary = s.fleet.hive
+	if w.park>=0 and not running(s,1-w.park): w.park = -1
+	var distance := INF
+	var torque := 0.
+	for j in 2:
+		if not running(s,j): continue
+		var c: int = w.cuts[j]
+		var ratio := gain(s,w.done,j)
+		torque += LOAD[spool(s,j)[c]]*ratio
+		distance = minf(distance,(end(s,j,c+1)-w.angle[j])/ratio)
+	if matching(s): torque *= .76
+	if w.joined & (1<<w.done): torque *= .78
+	torque *= 1.-.14*embroidery(s)
+	w.load = torque
+	h.stop = h.start+distance if torque else h.start
+	s.Honey.tune(s)
+
+static func thread(s,j: int,k: int) -> bool:
+	if not open(s) or j not in range(2) or k not in range(3) or s.Honey.pending(s): return false
+	init(s)
+	if not fits(s,j) or k in spool(s,j) or s.brass<PRICE[k]: return false
+	collect(s)
+	spool(s,j).append(k)
+	s.brass -= PRICE[k]
+	plan(s)
+	return true
+
+static func copy_order(s,j: int) -> bool:
+	if j not in range(2) or count(s)<6 or count(s)>=SIZE or s.Honey.pending(s): return false
+	if spool(s,j) or s.brass<PRICE[0]+PRICE[1]+PRICE[2]: return false
+	var w: Dictionary = s.fleet.weaving
+	collect(s)
+	spool(s,j).append_array(w.threads[2*(w.done-1)+j])
+	s.brass -= PRICE[0]+PRICE[1]+PRICE[2]
+	plan(s)
+	return true
+
+static func refund(s,j: int) -> bool:
+	if not active(s) or j not in range(2) or spool(s,j).size()<=s.fleet.weaving.cuts[j]+1: return false
+	s.brass += PRICE[spool(s,j).pop_back()]
+	return true
+
+static func brake(s,j: int) -> bool:
+	if not active(s) or j not in range(2): return false
+	var w: Dictionary = s.fleet.weaving
+	if w.park!=j and not (running(s,0) and running(s,1)): return false
+	collect(s)
+	w.park = -1 if w.park==j else j
+	plan(s)
+	return true
+
+static func ready(s) -> bool:
+	if not active(s) or s.fleet.weaving.joined & (1<<count(s)): return false
+	return minf(progress(s,0),progress(s,1))>=.5
+
+static func join(s) -> bool:
+	if not ready(s): return false
+	collect(s)
+	s.fleet.weaving.joined |= 1<<count(s)
+	plan(s)
+	return true
+
+static func embroidery(s) -> int:
+	var w: Dictionary = s.fleet.weaving
+	return int(bool(w.stitches[0] & (1<<w.done)))+int(bool(w.stitches[1] & (1<<w.done)))
+
+static func shuttle(s) -> int:
+	if not active(s): return -1
+	var w: Dictionary = s.fleet.weaving
+	if not (w.joined & (1<<w.done)): return -1
+	var k := embroidery(s)
+	if k==2 or minf(progress(s,0),progress(s,1))<1.35+.91*k: return -1
+	return k
+
+static func stitch(s,k: int) -> bool:
+	if k not in [0,1] or shuttle(s)!=k: return false
+	collect(s)
+	var w: Dictionary = s.fleet.weaving
+	w.stitches[k] |= 1<<w.done
+	plan(s)
+	return true
+
+static func finish(s):
+	var w: Dictionary = s.fleet.weaving
+	collect(s)
+	for j in 2:
+		if not running(s,j): continue
+		var limit := end(s,j,w.cuts[j]+1)
+		if w.angle[j]>=limit-.0000001:
+			w.angle[j] = limit
+			w.cuts[j] += 1
+	if w.cuts==[3,3]:
+		w.done += 1
+		w.cuts = [0,0]
+		w.angle = [0.,0.]
+		w.park = -1
+	plan(s)

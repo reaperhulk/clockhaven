@@ -1,0 +1,415 @@
+extends RefCounted
+const W = preload("res://weaving.gd")
+const M = preload("res://metalwork.gd")
+const O = preload("res://orchard.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const GOLD := Color("d89647")
+const SUN := Color("ffdb86")
+const INK := Color("172842")
+const TEAL := Color("215660")
+const RED := Color("973d31")
+const COLORS := [Color("ec4759"),Color("18baba"),Color("8143db")]
+const TEXT := [Color("ff9588"),Color("80f9ed"),Color("d8acff")]
+const LINK := Rect2(814,515,392,42)
+const CLOTH_HEIGHT := 1.23
+const GAP := .99
+var root: Node3D
+var inside := false
+var wide := false
+var focus := -1
+var held := -1
+var stage := -1
+var heard := -1
+var inlets := []
+var stations := []
+var batches := []
+var meshes := {}
+var mounts := []
+var notice := ""
+var until := 0
+
+static func bay(s) -> int:
+	return mini(5,W.count(s)/6)
+
+func inlet(map,i: int) -> Vector3:
+	var id := i*6+5
+	return map.opal.slots[id]+X*.05*(O.TEETH[map.opal.layout[id]]+32)
+
+func shaft(map,n: int,j: int) -> Vector3:
+	var base := inlet(map,2*(n/6)+j)
+	return base+X*(.05*(32+W.teeth(n-n%6,j))+3.2*(n%6))
+
+func drum(k: int) -> Mesh:
+	if meshes.has(k): return meshes[k]
+	var m := M.new()
+	var tone: Color = COLORS[k] if k>=0 else TEAL
+	m.shell([[.29,0.,INK],[.34,.13,GOLD],[.32,.34,TEAL],[.69,.43,GOLD],
+		[.74,.51,RED],[.74,.58,SUN],[.48,.65,INK],[.48,1.34,tone],
+		[.69,1.4,INK],[.755,1.47,GOLD],[.755,1.55,SUN],[.52,1.61,RED],
+		[.46,1.64,GOLD],[.39,1.68,tone],[.18,1.7,tone],[.16,1.84,INK]],24)
+	m.disk(.17,1.86,.065,SUN,12,true)
+	for i in 8: m.ring(.47,.496,.71+i*.082,.042,tone.lightened(.16),24)
+	for i in 8:
+		m.bar(i*PI/4,.22,.46,.055,1.702,.047,SUN)
+	m.bar(0.,.16,.68,.085,1.755,.08,SUN)
+	meshes[k] = m.bake()
+	return meshes[k]
+
+func sheet() -> Mesh:
+	if not meshes.has(4):
+		var m := M.new(true)
+		m.quad(-X,X,X+Z,-X+Z,Color.WHITE)
+		meshes[4] = m.bake()
+	return meshes[4]
+
+func build_bay(map,i: int):
+	var c = map.city
+	var fixed = c.group(root,Vector3.ZERO)
+	for j in 2:
+		var p := inlet(map,2*i+j)
+		inlets.append(map.wheel(root,p,32,c.BRASS))
+		c.drum(fixed,p-U*.51,.193,.94,GOLD)
+		c.drum(fixed,p+U*.15,.39,.28,INK,.24,12)
+		c.drum(fixed,p+U*.31,.235,.07,SUN,-1,12)
+		c.box(fixed,p+X*8.9-U*.95,Vector3(22.45,.38,1.24),TEAL)
+		for side in [-1,1]:
+			c.box(fixed,p+X*8.9-U*.72+Z*.56*side,Vector3(22.45,.09,.091),GOLD)
+	for n in range(i*6,i*6+6):
+		var a := shaft(map,n,0)
+		var b := shaft(map,n,1)
+		var center := (a+b)*.5
+		var mid := center+U*CLOTH_HEIGHT
+		var depth := a.z-b.z
+		mounts.append(mid+U*.18)
+		if i and n%6 in [1,4]:
+			var prev := shaft(map,n-6,1)
+			var anchor := (prev+a)*.5-U*.96
+			var span := prev.z-a.z
+			c.box(fixed,anchor,Vector3(1.16,.43,span),TEAL)
+			for side in [-1,1]:
+				c.box(fixed,anchor+X*side*.54+U*.28,Vector3(.1,.16,span),GOLD)
+			for k in 15:
+				c.box(fixed,anchor+U*.24+Z*(k-7)*.29,Vector3(.98,.06,.19),RED)
+		c.box(fixed,center-U*1.14,Vector3(2.97,.51,depth+1.1),INK)
+		if n%6:
+			c.drum(fixed,center-U*2.38,.515,2.1,TEAL,1.05,8)
+			c.drum(fixed,center-U*1.79,.962,.12,GOLD,-1,8)
+			c.drum(fixed,center-U*3.37,.59,.15,GOLD,.6,8)
+		c.box(fixed,mid-U*.148,Vector3(2.64,.157,depth-1.98),INK)
+		for k in 15:
+			c.box(fixed,mid-U*.049+X*(k-7)*.17,Vector3(.026,.024,depth-2.),GOLD)
+		c.box(fixed,mid-U*.068,Vector3(.13,.093,depth-1.95),TEAL)
+		c.box(fixed,mid-U*.06,Vector3(2.64,.11,.166),GOLD)
+		for side in [-1,1]:
+			var rail: Vector3 = mid+X*side*1.36
+			c.box(fixed,rail-U*.042,Vector3(.102,.19,depth-1.88),GOLD)
+			c.box(fixed,rail+U*.073,Vector3(.071,.052,depth-1.89),SUN)
+			c.drum(fixed,rail-U*1.165,.079,2.21,GOLD,-1,8)
+			c.drum(fixed,rail+U*.172,.127,.22,RED,.055,8)
+		for j in 2:
+			var p := a if j==0 else b
+			var teeth := W.teeth(n,j)
+			var gear = map.wheel(root,p,teeth,c.COPPER if teeth==28 else c.BRASS)
+			c.drum(fixed,p-U*.51,.155,.89,GOLD)
+			c.drum(fixed,p+U*.077,.252,.08,GOLD)
+			var spin = c.group(root,p+U*.085)
+			var spool := MeshInstance3D.new()
+			spool.material_override = c.metal
+			spin.add_child(spool)
+			var cloth := MeshInstance3D.new()
+			cloth.mesh = sheet()
+			var fabric := ShaderMaterial.new()
+			fabric.shader = preload("res://starcloth.gdshader")
+			fabric.set_shader_parameter("motif",float(n%6))
+			cloth.material_override = fabric
+			root.add_child(cloth)
+			var reach := depth*.5-GAP-.087
+			var dir := Z*(2*j-1)
+			var from := Vector3(mid.x,mid.y,p.z)+dir*GAP
+			for k in range(-3,4):
+				var eye := from+X*.32*k-U*.055
+				var feed := p+U*1.16+dir*.422+X*.071*k
+				var strand = c.box(fixed,(eye+feed)*.5,Vector3(.032,.032,eye.distance_to(feed)),SUN)
+				strand.look_at(root.to_global(eye))
+			cloth.position = from
+			cloth.scale = Vector3(1.292,1.,reach)
+			cloth.rotation.y = PI if not j else 0.
+			var bar = c.group(root,from)
+			c.box(bar,U*.069,Vector3(2.59,.121,.15),GOLD)
+			c.box(bar,U*.136,Vector3(2.42,.034,.083),SUN)
+			for side in [-1,1]: c.drum(bar,X*side*1.17+U*.169,.081,.094,RED,.057,8)
+			map.Batch.bake_upright(bar,c.metal)
+			stations.append({"gear":gear,"spin":spin,"spool":spool,"cloth":cloth,"bar":bar,
+				"start":from,"path":dir*reach,"order":[],"tint":-2,"seated":false})
+	map.Batch.bake_upright(fixed,c.metal)
+
+func wind(s,n: int,j: int,unit: Dictionary):
+	if unit.seated: return
+	var w: Dictionary = s.fleet.weaving
+	var order: Array = w.threads[n*2+j]
+	var finished: bool = n<w.done
+	var fill := 3. if finished else W.progress(s,j)
+	var dye := -1
+	if order:
+		dye = order[mini(order.size()-1,int(fill))]
+		if order!=unit.order:
+			unit.order = order.duplicate()
+			for k in order.size():
+				unit.cloth.material_override.set_shader_parameter(["first","second","third"][k],COLORS[order[k]])
+	if unit.tint!=dye:
+		if batches: ungroup()
+		unit.spool.mesh = drum(dye)
+		unit.tint = dye
+	var details := int(bool(w.stitches[0] & (1<<n)))+int(bool(w.stitches[1] & (1<<n)))
+	unit.cloth.material_override.set_shader_parameter("stitches",float(details))
+	unit.bar.position = unit.start+unit.path*fill/3.
+	unit.cloth.visible = fill>0.
+	unit.cloth.material_override.set_shader_parameter("woven",fill)
+	var angle := W.angle(s,j) if not finished else TAU*(W.turns(n,0)+W.turns(n,1)+W.turns(n,2))
+	unit.spin.rotation.y = fmod(angle*(-1 if n%2==0 else 1),TAU)
+	unit.seated = finished
+
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func sync(map,s):
+	if not W.open(s):
+		if batches: ungroup()
+		if root:
+			root.queue_free()
+			root = null
+			inlets.clear()
+			mounts.clear()
+			stations.clear()
+		return
+	W.init(s)
+	if not root: root = map.city.group(map,Vector3.ZERO)
+	root.position = map.opal.root.position
+	while inlets.size()<=2*bay(s): build_bay(map,inlets.size()/2)
+	for row in inlets.size():
+		var tree = map.opal.wheels[row*6+5]
+		var phi: float = map.city.mesh_phase(PI/2,tree.phase,O.TEETH[map.opal.layout[row*6+5]],32)
+		inlets[row].rotation.y = fmod(phi,TAU)
+		var source := 32
+		var j := row%2
+		for n in range(row/2*6,row/2*6+6):
+			var unit: Dictionary = stations[n*2+j]
+			var teeth := W.teeth(n,j)
+			phi = map.city.mesh_phase(PI/2,phi,source,teeth)
+			unit.gear.rotation.y = fmod(phi,TAU)
+			source = teeth
+			if n<=W.count(s): wind(s,n,j,unit)
+			elif unit.tint==-2:
+				unit.cloth.hide()
+				unit.spool.mesh = drum(-1)
+				unit.tint = -1
+
+	if inside and wide:
+		if not batches: batches = map.Instances.districts(map,[root,map.opal.root])
+		for batch in batches: batch.sync_group(true)
+	elif batches: ungroup()
+
+func card(k: int) -> Rect2:
+	return Rect2(811,207+k*60,397,52)
+
+func strip(j: int) -> Rect2:
+	return Rect2(812,396+j*53,313,47)
+
+func undo(j: int) -> Rect2:
+	return Rect2(1131,396+j*53,77,47)
+
+func point(g,n: int,j: int) -> Vector2:
+	return g.screen_point(root.global_position+shaft(g.north,n,j)+U*1.57)
+
+func post(g,n: int,k: int) -> Vector2:
+	return g.screen_point(root.global_position+mounts[n]+X*(2*k-1)*1.36)
+
+func hit(g,p: Vector2) -> int:
+	var n := W.count(g.state)
+	if n>=W.SIZE: return -1
+	for j in 2:
+		if point(g,n,j).distance_to(p)<43: return j
+	return -1
+
+func press(g,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if g.north.opal.inside and not g.north.opal.wide and W.open(g.state) and LINK.has_point(p):
+			held = 50
+			return true
+		return false
+	if wide:
+		held = 51
+		return true
+	stage = W.count(g.state)
+	for k in 4:
+		if g.north.organ.button(k+4).has_point(p): held = 30+k
+	if stage==W.SIZE: return true
+	for k in 3:
+		if card(k).has_point(p): held = 10+k
+	for j in 2:
+		if strip(j).has_point(p): held = 20+j
+		if undo(j).has_point(p): held = 22+j
+	var pass_id := W.shuttle(g.state)
+	if pass_id>=0 and post(g,stage,pass_id).distance_to(p)<31:
+		held = 40+pass_id
+	if held<0: held = hit(g,p)
+	return true
+
+func warn(message: String):
+	notice = message
+	until = Time.get_ticks_msec()+2500
+
+func release(g,p: Vector2):
+	var s = g.state
+	var k := held
+	held = -1
+	if k==50:
+		if LINK.has_point(p): g.north.view_loom(g)
+		return
+	if k==51:
+		g.north.view_loom(g)
+		return
+	if k<0 or not inside or stage!=W.count(s): return
+	var j := hit(g,p)
+	notice = ""
+	if k>=40:
+		if post(g,stage,41-k).distance_to(p)>34 or not W.stitch(s,k-40): return
+		warn("Gold stitch   •   %d%% less tension"%[14*W.embroidery(s)])
+	elif k>=30:
+		if not g.north.organ.button(k-26).has_point(p): return
+		if k==33: s.Honey.allocate(s,0)
+		else:
+			if s.Honey.shifting(s): s.Honey.allocate(s,0)
+			s.Honey.shift(s,k-30)
+	elif k>=22:
+		if not undo(k-22).has_point(p) or not W.refund(s,k-22): return
+	elif k>=20:
+		if j!=k-20: return
+		if not W.copy_order(s,j):
+			warn("Copy after six tapestries onto an empty bobbin for 18M")
+			return
+	elif k>=10:
+		if j<0:
+			warn("Drag yarn to the upper or lower bobbin")
+			return
+		var dye := k-10
+		if not W.thread(s,j,dye):
+			if dye in W.spool(s,j): warn("Use each colour once on each bobbin")
+			elif not W.fits(s,j): warn("Bobbin full   •   Wait for the next band")
+			elif s.Honey.pending(s): warn("Wait for the bee to finish")
+			else: warn("Need more brass")
+			return
+	elif j==k:
+		if not W.brake(s,j):
+			warn("Thread both bobbins before braking one")
+			return
+	elif j>=0:
+		if not W.join(s):
+			warn("Link once both first bands reach 50%")
+			return
+		warn("Linked   •   22% less load until this tapestry is complete")
+	else: return
+	g.play_sound(g.LATCH if k<2 else g.SEAT,-6.)
+	g.save()
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var w: Dictionary = s.fleet.weaving
+	var n := W.count(s)
+	var title := "Starloom   •   Bay %d / 6   •   %d tapestries"%[bay(s)+1,n]
+	if wide: return [title,"V or tap to return to the looms"]
+	var tip := "Drag yarn onto either gold bobbin   •   Use each colour once per side"
+	h.panel(791,116,440,550,h.INK,h.EDGE,20)
+	h.label(812,155,"Starloom",26,h.WHITE,true)
+	var sub := "%d slot per bobbin" % W.capacity(s) if n<2 else "%d slots per bobbin"%W.capacity(s)
+	if n>=6: sub += "   •   Copy for 18M"
+	if n==W.SIZE: sub = "All six bays complete"
+	h.label(812,191,sub,17,h.GOLD,true)
+	for k in 3:
+		var box := card(k)
+		var y := box.position.y
+		h.panel(811,y,397,52,h.PANEL,h.GOLD if held==10+k else TEXT[k],10)
+		h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
+		h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(mini(n,35),k),W.LOAD[k]],15,h.WHITE)
+		for j in 2:
+			var used := n==W.SIZE or k in W.spool(s,j)
+			var p := Vector2(1146+j*35,y+25)
+			h.draw_circle(p,14,TEXT[k] if used else h.INK)
+			h.label(p.x-14,p.y+6,"↑" if j else "↓",18,h.INK if used else h.WHITE,false,28)
+	for j in 2:
+		var order := W.spool(s,j)
+		var copy := n>=6 and order.is_empty() and n<W.SIZE
+		var y := strip(j).position.y
+		var tint: Color = h.MINT if copy else h.FAINT
+		h.panel(812,y,313,47,h.PANEL,tint,10)
+		var name := "Upper" if j else "Lower"
+		var summary := name
+		if n==W.SIZE: summary += "   •   Complete"
+		elif copy: summary += "   •   Copy"
+		elif w.park==j: summary += "   •   Braked"
+		elif W.running(s,j): summary += "   •   %d%%"%(100.*W.progress(s,j)/3.)
+		else: summary += "   •   %d / 3"%w.cuts[j]
+		h.label(824,y+30,summary,16,tint)
+		var colors: Array = w.threads[2*(n-1)+j] if copy or n==W.SIZE else order
+		for k in 3:
+			var p := Vector2(1035+k*32,y+24)
+			h.draw_circle(p,10,TEXT[colors[k]] if k<colors.size() else h.INK)
+			if not copy and k<w.cuts[j]: h.ring(p,13,h.MINT)
+		var refundable: bool = order.size()>w.cuts[j]+1
+		h.panel(1131,y,77,47,h.PANEL,h.EDGE,10)
+		h.label(1131,y+29,"Undo",15,h.WHITE if refundable else h.FAINT,false,77)
+		if n==W.SIZE: continue
+		var pos := point(g,n,j)
+		var ink: Color = h.GOLD if W.fits(s,j) else h.FAINT
+		if W.ready(s): ink = h.MINT
+		h.draw_circle(pos,36,h.INK,false,8,true)
+		h.ring(pos,36,ink)
+		var u := W.progress(s,j)
+		if u>0: h.draw_arc(pos,41,-PI/2,TAU*u/3.-PI/2,64,h.MINT,4,true)
+		var label := "%dT"%W.teeth(n,j) if w.park!=j else "Brake"
+		h.panel(pos.x-28,pos.y-15,56,30,h.INK,ink,10)
+		h.label(pos.x-28,pos.y+6,label,15,ink,true,56)
+	if n<W.SIZE:
+		var pass_id := W.shuttle(s)
+		if pass_id>=0:
+			var a := post(g,n,pass_id)
+			var b := post(g,n,1-pass_id)
+			for p in [a,b]:
+				h.draw_circle(p,16,h.INK)
+				h.ring(p,16,h.MINT if p==a else h.GOLD)
+			g.north.arrow(h,a,g.north.pointer if held>=40 else b,h.MINT)
+		if held in [0,1]: g.north.arrow(h,point(g,n,held),g.north.pointer,h.MINT)
+		elif held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,TEXT[held-10])
+		elif held in [20,21]: g.north.arrow(h,strip(held-20).get_center(),g.north.pointer,h.MINT)
+	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	h.label(812,530,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	var info := "Match yarns to reduce load by 24%"
+	if n==W.SIZE:
+		info = "All 216 bands woven"
+		tip = "Starloom restored   •   V to see all six bays"
+	else:
+		if W.matching(s): info = "Matching   −24%"
+		if w.joined & (1<<n): info = ("Matching   −24%   •   " if W.matching(s) else "")+"Linked   −22%"
+		if n>=6 and (W.spool(s,0).is_empty() or W.spool(s,1).is_empty()): tip = "Drag a Copy strip to its bobbin to repeat the previous pattern"
+		if W.running(s,0) and W.running(s,1): tip = "Tap a bobbin to brake it   •   Drag yarn to queue the next band"
+		if w.park>=0: tip = "Tap the braked bobbin to resume both"
+		if W.ready(s): tip = "Drag between the two teal bobbins to link their tensioners"
+		if W.embroidery(s): info += "   •   Gold −%d%%"%(14*W.embroidery(s))
+		if W.active(s) and v.z<=0.: tip = "Stalled   •   Brake one bobbin or use 24 → 40 and press 1"
+		if W.shuttle(s)>=0: tip = "Draw the shuttle from teal to gold to embroider the cloth"
+		if held<0 and not W.ready(s) and W.shuttle(s)<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	h.label(812,562,info,16,h.FAINT)
+	for k in 4:
+		var box: Rect2 = g.north.organ.button(k+4)
+		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
+		var ink: Color = h.GOLD if on else h.WHITE
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
+		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+	return [title,tip]

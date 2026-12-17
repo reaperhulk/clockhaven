@@ -1,0 +1,231 @@
+extends RefCounted
+const W = preload("res://weaving.gd")
+var gauge = preload("res://tests/ember.gd").new()
+
+func check(t):
+	var s = t.game.state
+	var b = t.map.loom
+	for i in b.inlets.size():
+		var j: int = i%2
+		var last: int = i*6+5
+		var drive = t.map.opal.wheels[last].gear
+		var prev = b.inlets[i]
+		gauge.mesh(drive,prev,s.Orchard.TEETH[t.map.opal.layout[last]],32)
+		var teeth := 32
+		for n in range(i/2*6,i/2*6+6):
+			var unit: Dictionary = b.stations[n*2+j]
+			gauge.mesh(prev,unit.gear,teeth,W.teeth(n,j))
+			teeth = W.teeth(n,j)
+			prev = unit.gear
+			var u := 3. if n<W.count(s) else (W.progress(s,j) if n==W.count(s) else 0.)
+			assert(unit.bar.position.distance_to(unit.start+unit.path*u/3.)<.00001)
+			if u>0: assert(is_equal_approx(unit.cloth.material_override.get_shader_parameter("woven"),u))
+			var other = b.stations[n*2+1-j]
+			assert(unit.bar.position.distance_to(other.bar.position)>.15)
+			if n<W.count(s): assert(unit.seated)
+			if n>W.count(s): assert(not unit.cloth.visible)
+
+func motion(t,dt: float):
+	var s = t.game.state
+	var b = t.map.loom
+	var n := W.count(s)
+	var start: float = s.Honey.travel(s)
+	var gears := []
+	var spools := []
+	var driven := []
+	for j in 2:
+		var unit = b.stations[n*2+j]
+		gears.append(unit.gear.rotation.y)
+		spools.append(unit.spin.rotation.y)
+		driven.append(W.running(s,j))
+	t.wait_for_drive(dt)
+	if t.game.flight and t.game.flight.is_running(): t.settle()
+	for j in 2:
+		var unit = b.stations[n*2+j]
+		var delta: float = (s.Honey.travel(s)-start)*W.gain(s,n,j)*(1. if n%2 else -1.)
+		assert(absf(angle_difference(gears[j]+delta,unit.gear.rotation.y))<.0001)
+		if not driven[j]:
+			assert(absf(angle_difference(spools[j],unit.spin.rotation.y))<.0001)
+		elif W.count(s)==n and W.running(s,j):
+			assert(absf(angle_difference(spools[j]+delta,unit.spin.rotation.y))<.0001)
+
+func continuity(s):
+	var a = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a = s.get_script().new()
+		a.restore(0.)
+		for field in ["done","cuts","park","joined","stitches","threads"]:
+			assert(a.fleet.weaving[field]==s.fleet.weaving[field])
+		for j in 2: assert(absf(W.angle(s,j)-W.angle(a,j))<.000001)
+	var idle = a.simulation_copy()
+	var old := [W.angle(idle,0),W.angle(idle,1)]
+	idle.couplings[4] = 0
+	idle.advance_offline(600.)
+	for j in 2: assert(absf(old[j]-W.angle(idle,j))<.000001)
+	var b = s.simulation_copy()
+	a.advance_offline(600.)
+	for i in 600: b.advance(1.)
+	assert(not W.active(a) and a.fleet.weaving.done==b.fleet.weaving.done)
+	assert(a.fleet.weaving.cuts==b.fleet.weaving.cuts)
+	assert(absf(a.Honey.travel(a)-b.Honey.travel(b))<.0001)
+	assert(is_equal_approx(a.brass,b.brass))
+	a.rewind()
+	assert(not W.open(a) and not W.count(a))
+
+func play(t):
+	var start: float = t.elapsed
+	var g = t.game
+	var s = g.state
+	var b = t.map.loom
+	var fast: bool = t.decision==1.
+	if fast: t.key(KEY_W)
+	else:
+		t.key(KEY_O)
+		t.settle()
+		t.visit(b.LINK.get_center())
+	t.settle()
+	assert(b.inside and W.open(s))
+	var w: Dictionary = s.fleet.weaving
+	check(t)
+	await t.capture("loom")
+	var poor = s.simulation_copy()
+	poor.brass = 0.
+	assert(not W.thread(poor,0,0) and not W.brake(s,0))
+	var linked := 0
+	var copies := 0
+	var stitched := 0
+	var refunded := false
+	var braked := false
+	for tick in 18000:
+		var n := W.count(s)
+		if n==36: break
+		if fast and W.ready(s):
+			var load := W.load_at(s)
+			var arc := W.angle(s,0)
+			if n==4: await t.capture("link")
+			t.pull(b.point(g,n,0),b.point(g,n,1))
+			assert(not W.ready(s) and is_equal_approx(W.load_at(s),load*.78))
+			assert(W.angle(s,0)==arc and not W.join(s))
+			linked += 1
+		var pass_id := W.shuttle(s)
+		if fast and pass_id>=0:
+			var old := W.load_at(s)
+			var angle := W.angle(s,1)
+			if n==9 and not pass_id: await t.capture("shuttle")
+			t.pull(b.post(g,n,pass_id),b.post(g,n,1-pass_id))
+			assert(W.load_at(s)<old and W.angle(s,1)==angle and not W.stitch(s,pass_id))
+			if n==15 and pass_id==0 and OS.get_environment("LOOM_FILM"):
+				await film(t,OS.get_environment("LOOM_FILM"))
+			stitched += 1
+			if n==11 and pass_id: continuity(s)
+		var fed := false
+		for j in 2:
+			if not W.fits(s,j): continue
+			if not fast and W.running(s,j): continue
+			motion(t,t.decision)
+			assert(W.count(s)==n)
+			var before: float = s.brass
+			var pos: Vector2 = b.point(g,n,j)
+			assert(pos.x>43 and pos.x<748 and b.hit(g,pos)==j)
+			var order := W.spool(s,j)
+			var size := order.size()
+			if fast and n>=6 and n%3 and size==0:
+				t.pull(b.strip(j).get_center(),pos)
+				assert(order==w.threads[(n-1)*2+j] and order.size()==3)
+				assert(absf(s.brass+18000000-before)<.01)
+				copies += 1
+			else:
+				var dye: int = (size+(n/3 if fast else j))%3
+				t.pull(b.card(dye).get_center(),pos)
+				assert(order.size()==size+1 and order.back()==dye,str([n,j,dye,b.notice]))
+				assert(absf(s.brass+W.PRICE[dye]-before)<.01)
+				assert(not W.thread(s,j,dye))
+				if fast and not refunded and size>w.cuts[j]:
+					t.pull(b.undo(j).get_center(),b.undo(j).get_center())
+					assert(order.size()==size and absf(s.brass-before)<.01)
+					refunded = true
+			motion(t,.1)
+			if fast and not braked and W.matching(s):
+				t.pull(pos,pos)
+				assert(w.park==j)
+				var arc := W.angle(s,j)
+				var other := W.angle(s,1-j)
+				motion(t,3.)
+				assert(W.angle(s,j)==arc and W.angle(s,1-j)>other)
+				continuity(s)
+				t.pull(pos,pos)
+				assert(w.park<0 and W.matching(s))
+				braked = true
+			if n==7 and j==1 and size==0: continuity(s)
+			check(t)
+			fed = true
+			break
+		if not fed: motion(t,1.)
+	assert(W.count(s)==36 and not W.active(s),str([W.count(s),w.cuts,w.park,W.load_at(s)]))
+	assert(not W.thread(s,0,1) and not W.copy_order(s,0))
+	assert(not fast or (braked and refunded and linked==36 and copies==40 and stitched==72))
+	for order in w.threads:
+		assert(order.size()==3 and order.has(0) and order.has(1) and order.has(2))
+	check(t)
+	await t.capture("woven")
+	t.key(KEY_V)
+	t.settle()
+	assert(b.batches.size()>0)
+	t.wait_for_drive(.25)
+	for batch in b.batches:
+		assert(batch.visible and batch.multimesh.visible_instance_count==batch.parts.size())
+		if DisplayServer.get_name()=="headless": continue
+		for j in batch.live.size():
+			assert(batch.multimesh.get_instance_transform(j).is_equal_approx(batch.live[j].global_transform))
+	await t.capture("bays")
+	if t.output:
+		var calls := RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME
+		var faces := RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME
+		var wide_calls := RenderingServer.get_rendering_info(calls)
+		var wide_faces := RenderingServer.get_rendering_info(faces)
+		b.ungroup()
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var individual := RenderingServer.get_rendering_info(calls)
+		print("Starloom overview draws | individual ",individual," | grouped ",wide_calls," | primitives ",wide_faces)
+		assert(wide_calls<individual and wide_faces==RenderingServer.get_rendering_info(faces))
+		t.wait_for_drive(0.)
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Starloom | %.2f seconds | %.2f cumulative | %d links | %d copies"%[t.elapsed-start,t.crown+t.elapsed,linked,copies])
+
+func film(t,folder: String):
+	var g = t.game
+	var b = t.map.loom
+	var original = g.state
+	var elapsed: float = t.elapsed
+	var focus: Vector3 = g.focus
+	var pose := Vector3(g.yaw,g.pitch,g.zoom)
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	g.hud.hide()
+	var costs := []
+	for i in 240:
+		motion(t,1./30.)
+		var u := smoothstep(0.,239.,i)
+		g.yaw = lerpf(-.56,.13,u)
+		g.pitch = lerpf(.69,1.1,u)
+		g.zoom = lerpf(9.4,17.,u)
+		g.focus = b.root.global_position+Vector3(47.5,4.,-29.2)
+		g.update_camera()
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+		costs.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	costs.sort()
+	print("Starloom draws | median ",costs[120]," | p95 ",costs[228])
+	g.state = original
+	g.focus = focus
+	g.yaw = pose.x
+	g.pitch = pose.y
+	g.zoom = pose.z
+	t.elapsed = elapsed
+	g.hud.show()
+	g.update_camera()
+	t.wait_for_drive(0.)
