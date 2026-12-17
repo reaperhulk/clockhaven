@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach and the first automatic production queue are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach and the first automatic production queue and four cable relays are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants and four automatic cams. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams and twelve cable upgrades. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -33,6 +33,9 @@ The central city, Northreach and the first automatic production queue are playab
 | Four charts and four returns | 27:18 | 32:41 |
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
 | Four production cams | 34:35 | 46:44 |
+| Four relay bearings | 35:34 | 48:06 |
+| Four cages | 37:08 | 50:32 |
+| Four relay beacons | 39:24 | 54:22 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -49,6 +52,20 @@ Each leaf takes one pass of the fitted machine's stations. The first half machin
 The first automation choice is how to match four presses to four tables. Each order makes the smallest batch of at least 24 pieces that uses whole revolutions of both machines. A larger batch costs more brass and raises the table premium further. One cam can run and one can wait. The queue, bypass valves and tool assignments persist across sessions and clear on rewind.
 
 The motor integrator splits exactly when an order hands off and when it finishes. The governor compares loaded output at each boundary. Each batch costs 24,000 brass per piece. Each piece contributes one percentage point of the receiving table's base value per blank once the cam seats. The Crown spindle carries a stack of cams in production order. The table's station count determines the number of lobes.
+
+## Cable works
+
+After all four cams are fitted, each returned freight cable can carry production batches. Each terminal needs a bearing, cage and beacon. Each upgrade uses a different table from the previous tier. A table produces one batch per revolution. Each batch contains as many pieces as there are stations. The next cart picks it up and the tier advances only when the cart reaches the far pulley. Every completed tier reduces the northern line's original bearing drag by three percentage points.
+
+| Tier | Pieces needed | Brass | Line load per terminal |
+| --- | ---: | ---: | ---: |
+| Bearing | 64 | 240,000 | 3.50 N·m |
+| Cage | 112 | 450,000 | 4.25 N·m |
+| Beacon | 168 | 750,000 | 5.00 N·m |
+
+The governor compares the combined load at each transition. Ballast reduces an individual line's load by 60% when its returning cart arrives. A reservation commits brass immediately and takes over when both the destination and the requested cam are free. Neither a gear shift nor a counterweight arrival changes the shaft angle at which that happens.
+
+The measured routes rotate assignments by one table each tier and wait for all four finishes between tiers. The faster route returns ballast on each line. The slower route runs without counterweights. The test also books four concurrent reservations, verifies offline handoffs on a simulation copy, then cancels and refunds them before continuing the timed route. The time bands remain simulated estimates.
 
 ## What earns, what limits and what persists
 

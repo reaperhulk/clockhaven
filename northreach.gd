@@ -458,6 +458,7 @@ func sync(s):
 		if site.tram:
 			site.tram.sync(beacon,build>2)
 			site.tram.sync_load(s)
+			if not s.relays.is_empty() or site.tram.sections: site.tram.sync_relay(s)
 		if site.works:
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
@@ -632,6 +633,12 @@ func frame(game, close: bool, cable := false, to_tool := false):
 		pos = sites[9].works.root.global_position+Vector3(1.9,4.4,0)
 		size = 15.6
 		tilt = .64
+	if following and Relay.tier(game.state,selected)==3:
+		var terminal: Tram = sites[selected].tram
+		pos = terminal.follower.global_position+UP*(terminal.height+1.3)
+		tilt = .52
+		size = 8.2
+		yaw = {3:0.,4:0.,7:-1.36,8:1.36}[selected]
 	# Unwrap the start, keeping the destination canonical even when
 	# the previous and next bearings straddle the back of the map.
 	yaw = wrapf(yaw,-PI,PI)
@@ -778,6 +785,7 @@ func tool_counts(s, i: int) -> Vector2i:
 
 # Drag between the two finished machines. A click still inspects the
 # workshop, and none of the drives change before a valid drop.
+const Relay = preload("res://relay.gd")
 const CamMap = preload("res://cam_map.gd")
 var die_source := -1
 
@@ -787,6 +795,7 @@ func die_at(game, p: Vector2) -> int:
 	for press in N.PRESSES:
 		if not N.paired(s,press): continue
 		for i in [press,press+1]:
+			if i%2 and Relay.unlocked(s): continue
 			if p.distance_to(tool_point(game,i))<=21: return i
 	return -1
 
@@ -1451,6 +1460,16 @@ func draw_terminal(h, town: int):
 	var booked: bool = s.freight.has(town)
 	var color: Color = h.MINT if booked else h.GOLD
 	h.draw_circle(p,18,h.INK,true,-1,true)
+	if Relay.open(s,town):
+		var stage := Relay.tier(s,town)
+		var progress := 0.
+		if Relay.active(s,town):
+			var order: Dictionary = s.relays[town]
+			progress = float(Relay.delivered(s,order))/order.count
+			h.draw_arc(p,21,-PI/2,TAU*progress-PI/2,48,h.MINT,4,true)
+		h.draw_circle(p,17,h.MINT if stage==3 else h.GOLD,false,2,true)
+		h.label(p.x-17,p.y+6,"%d/3"%stage,16,h.WHITE,false,34)
+		return
 	if s.delivered(town):
 		if s.returning(town):
 			var back: Dictionary = s.freight[town].back
@@ -1740,7 +1759,8 @@ func input(game, event):
 		if hand_down: return
 		if following and detail and s.north[selected]==3:
 			var back: bool = s.delivered(selected) and not s.freight[selected].has("back")
-			if (back or not s.freight.has(selected)) and freight_hit(game,selected,back,start):
+			var ballast := Relay.can_balance(s,selected)
+			if (back or ballast or not s.freight.has(selected)) and freight_hit(game,selected,back or ballast,start):
 				freight_drag = true
 				return
 		if s.north_site>=0: return
@@ -1813,7 +1833,7 @@ func input(game, event):
 			var back: bool = s.delivered(selected)
 			if freight_hit(game,selected,not back,pointer):
 				var line: Tram = sites[selected].tram
-				var sent := line.recall(s) if back else line.dispatch(s)
+				var sent := Relay.balance(s,selected) if Relay.open(s,selected) else (line.recall(s) if back else line.dispatch(s))
 				if sent:
 					game.play_sound(game.SEAT)
 					game.save()
@@ -2056,7 +2076,12 @@ func overlay(h):
 				if valid: h.cog(tip,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
-	if open or detail:
+	if N.ring_complete(s):
+		h.label(268,49,"CHAPTER  III",14,h.GOLD)
+		var progress := "%d / 4 cams"%(s.cam_orders.size()-N.pending_cams(s))
+		if Relay.unlocked(s): progress = "%d / 12 tiers"%Relay.built(s)
+		h.label(268,71,progress,15,h.FAINT)
+	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
 	else:
@@ -2339,7 +2364,7 @@ func overlay(h):
 	if overview and open and live<0 and N.ring_complete(s):
 		var source := die_source if die_source>=0 else die_at(game,h.mouse)
 		CamMap.draw(h,source)
-		if source>=0 or (not governor_hover and not selector and cable<0 and hovered!=9):
+		if source>=0 or (not governor_hover and not selector and (cable<0 or Relay.unlocked(s)) and hovered!=9):
 			var tips := CamMap.tip(h,source)
 			goal = tips[0]
 			help = tips[1]
@@ -2369,7 +2394,26 @@ func overlay(h):
 		var rate := line.passes_per_minute(rpm)
 		goal = "%s   •   %.1f carriers/min"%[N.NAMES[selected],rate]
 		if rate>0: goal += "   •   %.1f s per loop"%(60*line.loads.size()/rate)
-		help = freight_overlay(h,selected)
+		if Relay.open(s,selected):
+			var tips := CamMap.relay_status(s,selected)
+			goal = tips[0]
+			help = tips[1]
+			if Relay.active(s,selected):
+				var job: Dictionary = s.relays[selected]
+				var dock := freight_point(game,selected,true)
+				var base := freight_point(game,selected,false)
+				if Relay.can_balance(s,selected):
+					freight_mark(h,dock,"Ballast",h.GOLD)
+					freight_mark(h,base,"Home",h.MINT)
+					if freight_drag and dock.distance_to(pointer)>10: arrow(h,dock,pointer)
+					if N.required_shift(s,Relay.torque(s))==N.Shift.NONE:
+						help = "Drag Ballast to Home   •   Return a weight to cut this load by 60%"
+				elif job.has("back") and job.back>s.shafts[4] and job.back-s.shafts[4]<=job.half:
+					var cart: Vector2 = game.screen_point(line.loads[Relay.cart(job,job.ballast)].global_position+UP*.27)
+					mark_carrier(h,cart,base,"Ballast",h.MINT)
+			elif Relay.tier(s,selected)<3: help = "Esc for map   •   Drag a free table gear to this terminal"
+		else:
+			help = freight_overlay(h,selected)
 		if fitting:
 			goal = "Fit the weight on arrival   •   Release elsewhere to cancel"
 		elif s.delivered(selected) and not s.freight[selected].has("back"):

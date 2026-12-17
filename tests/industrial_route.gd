@@ -150,6 +150,7 @@ func run():
 	assert(absf(crown+elapsed-(1839. if decision==1. else 2348.))<30.)
 	print("Industrial route | %.2f seconds"%[crown+elapsed])
 	await run_cams()
+	await run_relays()
 	print("PASS: industrial route and automatic cams")
 	quit()
 
@@ -313,3 +314,155 @@ func balance(press: int):
 	key(KEY_ESCAPE)
 	settle()
 	wait_for_drive(.8)
+
+const Relay = preload("res://relay.gd")
+const ROUTES := [3,4,7,8]
+func program_relay(town: int, table: int):
+	var s = game.state
+	var line = map.sites[town].tram
+	wait_for_drive(decision)
+	var start: Vector2 = map.tool_point(game,table)
+	var dock: Vector2 = map.freight_point(game,town,true)
+	var funds: float = s.brass
+	assert(Relay.eligible(s,town,table))
+	pull(start,start.lerp(dock,.1))
+	assert(s.brass==funds)
+	click(start,true,false)
+	move_to(dock)
+	if town==3: await capture("route-cable%d"%Relay.tier(s,town))
+	click(dock,false,false)
+	assert(Relay.active(s,town),str([s.brass,town,table,dock]))
+	var job: Dictionary = s.relays[town]
+	assert(funds-s.brass==Relay.PRICE[job.stage])
+	assert(not Relay.begin(s,line,table))
+	verify_schedule(s,line,job)
+
+func verify_schedule(s,line,job: Dictionary):
+	var phase: float = line.cable_phase
+	var copy = s.simulation_copy()
+	for n in job.count:
+		var index := Relay.cart(job,n)
+		var depart := Relay.departure(job,n)
+		var ready: float = job.start+job.turn*(n+1)
+		assert(depart>=ready-1e-8 and depart<ready+job.spacing+1e-8)
+		var arrival: float = depart+job.half
+		copy.shafts[4] = arrival-.0001
+		assert(Relay.delivered(copy,job)==n)
+		copy.shafts[4] = arrival
+		assert(Relay.delivered(copy,job)==n+1)
+		for end in 2:
+			var angle: float = arrival if end else depart
+			line.sync(phase+N.direction_at(line.town)*(angle-s.shafts[4]),true)
+			var pos: Vector3 = line.loads[index].position
+			assert(pos.distance_to(Vector3.BACK*(line.span+line.R if end else -line.R))<.0001,str([index,n,pos,line.town]))
+	line.sync(phase,true)
+
+func run_relays():
+	key(KEY_ESCAPE)
+	settle()
+	var s = game.state
+	assert(Relay.unlocked(s) and not map.detail)
+	var drag := N.line_drag(s)
+	key(KEY_F1)
+	await capture("cable-help")
+	key(KEY_ESCAPE)
+	await capture("cables-open")
+	for tier in 3:
+		for i in 4:
+			await program_relay(ROUTES[i],2+2*((i+tier)%4))
+		assert(Relay.built(s)==4*tier)
+		await capture("cables%d"%tier)
+		if tier==0: await check_reservations(s)
+		if decision==1.:
+			for town in ROUTES:
+				visit(map.freight_point(game,town,true))
+				assert(map.following and map.selected==town)
+				var dock: Vector2 = map.freight_point(game,town,true)
+				var home: Vector2 = map.freight_point(game,town,false)
+				wait_for_drive(decision)
+				if tier==0 and town==3: await capture("ballast")
+				pull(dock,home)
+				assert(s.relays[town].has("back") and not Relay.balance(s,town))
+				key(KEY_ESCAPE)
+				settle()
+				wait_for_drive(.8)
+		var offline = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			offline.relays.clear()
+			offline.restore(0.)
+			assert(offline.relays.size()==4)
+		var frozen = s.simulation_copy()
+		frozen.couplings[4] = 0
+		frozen.advance_offline(900.)
+		assert(frozen.shafts[4]==s.shafts[4])
+		var waited := 0.
+		for step in 3600:
+			if Relay.built(s)==4*(tier+1): break
+			wait_for_drive(.25)
+			waited += .25
+		assert(Relay.built(s)==4*(tier+1),str(s.relays))
+		offline.advance_offline(waited)
+		assert(is_equal_approx(offline.shafts[4],s.shafts[4]))
+		assert(is_equal_approx(offline.brass,s.brass))
+		for town in ROUTES:
+			var line = map.sites[town].tram
+			assert(line.sections==6*(tier+1) and line.crown.get_parent()==line.follower)
+			assert(not Relay.eligible(s,town,s.relays[town].table))
+		print("Cable tier ",tier+1," at ",crown+elapsed," | brass ",s.brass)
+	assert(is_equal_approx(N.line_drag(s),.64*drag))
+	if crown>0: assert(absf(crown+elapsed-(2364. if decision==1. else 3262.))<45.)
+	await capture("network")
+	visit(map.freight_point(game,3,true))
+	await capture("relay")
+	for town in ROUTES:
+		var line = map.sites[town].tram
+		assert(line.dial.get_parent()==line.fixed and line.dial.visible)
+		var top: float = line.dial.position.y+line.dial.get_aabb().end.y
+		var bottom: float = line.crown.position.y+line.crown.get_aabb().position.y
+		assert(bottom-top>.07)
+		var phase: float = line.follower.rotation.y
+		var shaft: float = s.shafts[4]
+		wait_for_drive(.125)
+		var expected: float = N.direction_at(town)*(s.shafts[4]-shaft)
+		assert(absf(angle_difference(phase+expected,line.follower.rotation.y))<.00001)
+	var next = s.simulation_copy()
+	next.rewind()
+	assert(next.relays.is_empty())
+	print("PASS: cable works | %.2f seconds"%[crown+elapsed])
+
+# Cross-reserve all four cams while their first tiers still turn. The
+# first destination to clear can depend on a much slower remote table.
+func check_reservations(s):
+	var balance_before: float = s.brass
+	for i in 4:
+		var town: int = ROUTES[i]
+		var table := 2+2*((i+1)%4)
+		var start: Vector2 = map.tool_point(game,table)
+		var dock: Vector2 = map.freight_point(game,town,true)
+		pull(start,dock)
+		assert(Relay.reserved(s,table)==town)
+		var job: Dictionary = s.relay_queue[town]
+		assert(job.start==maxf(s.relays[town].finish,s.relays[Relay.assigned(s,table)].finish))
+		verify_schedule(s,map.sites[town].tram,job)
+		assert(not Relay.eligible(s,town,table))
+		assert(not Relay.eligible(s,ROUTES[(i+2)%4],table))
+	game.hud.mouse = map.tool_point(game,4)
+	await capture("reserve")
+	game.hud.mouse = Vector2.ZERO
+	var offline = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		offline.relay_queue.clear()
+		offline.restore(0.)
+		assert(offline.relay_queue.size()==4)
+	var sample = s.simulation_copy()
+	offline.advance_offline(600.)
+	for k in 1200: sample.advance(.5)
+	assert(is_equal_approx(offline.shafts[4],sample.shafts[4]))
+	assert(is_equal_approx(offline.brass,sample.brass))
+	assert(Relay.built(offline)==8 and offline.relay_queue.is_empty())
+	assert(not Relay.cancel(offline,4))
+	for table in [2,4,6,8]:
+		pull(map.tool_point(game,table),map.tool_point(game,9))
+	assert(s.relay_queue.is_empty() and is_equal_approx(s.brass,balance_before))

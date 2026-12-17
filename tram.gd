@@ -205,3 +205,103 @@ func sync(phase: float, engaged: bool):
 		loads[j].position = sample(d)
 		var path: Vector3 = sample(fposmod(d+0.001,length))-loads[j].position
 		loads[j].rotation.y = atan2(path.x,path.z)
+
+const Relay = preload("res://relay.gd")
+var crates := {}
+var crown: MeshInstance3D
+var sections := 0
+var dial: MeshInstance3D
+
+# The same clearances apply on both tracks. Only the assigned carriage
+# carries the counterweight home. No meshes are needed under the decks.
+func sync_relay(s):
+	if dial: dial.visible = false
+	if crown: crown.visible = false
+	for crate in crates.values(): crate.visible = false
+	if not root.visible or not s.relays.has(town): return
+	var order: Dictionary = s.relays[town]
+	var arrived := Relay.delivered(s,order)
+	var count: int = 6*order.stage+floori(6.*arrived/order.count)
+	if count!=sections:
+		sections = count
+		if crown: crown.queue_free()
+		crown = build_relay(count) if count else null
+	if crown: crown.visible = true
+	if count>=6 and not dial:
+		var face := preload("res://metalwork.gd").new()
+		face.ring(1.34,1.82,.33,.05,Color(INK),48)
+		for k in 60:
+			face.bar(TAU*k/60,1.39 if k%5==0 else 1.57,1.78,.065 if k%5==0 else .033,.369,.028,Color(EDGE))
+		dial = face.attach(fixed,finish)
+		dial.position = Vector3(0,height,span)
+	if dial: dial.visible = count>=6
+	if arrived==order.count: return
+	for n in range(arrived,order.count):
+		if Relay.departure(order,n)>s.shafts[4]: break
+		show_crate(Relay.cart(order,n))
+	if order.has("back") and order.back-s.shafts[4]<=order.half and order.back>s.shafts[4]:
+		show_crate(Relay.cart(order,order.ballast))
+
+func show_crate(j: int):
+	var cart: Node3D = loads[j]
+	var clearance := minf(cart.position.z,span-cart.position.z)
+	if clearance<=CLEAR: return
+	if not crates.has(j):
+		if not payload: cast_load()
+		var crate := MeshInstance3D.new()
+		crate.mesh = payload.mesh
+		crate.material_override = finish
+		crates[j] = crate
+		cart.add_child(crate)
+		crate.position = UP*DECK
+	crates[j].visible = true
+	crates[j].scale.y = maxf(.001,smoothstep(CLEAR,CLEAR+RISE,clearance))
+
+# Six cap studs support the bearing. The cage clears the original .33
+# spindle and the lantern sits above its tip at height + 1.905.
+func build_relay(count: int) -> MeshInstance3D:
+	var m := preload("res://metalwork.gd").new()
+	var gold := Color(EDGE)
+	var metal := Color(GOLD)
+	var enamel := Color(RED if town%2 else SEA)
+	var glass: Color = {3:Color("79ffe9"),4:Color("ffec83"),7:Color("ff9e69"),8:Color("b1cdff")}[town]
+	var trim := Color("132c44")
+	for j in count:
+		var a := TAU*j/6
+		var phase := j/6
+		var p := m.radial(a-PI/6,1.)
+		var q := m.radial(a+PI/6,1.)
+		if phase==0:
+			m.strip(p*1.06,q*1.06,.55,1.04,.12,metal)
+			m.strip(p,q,.62,1.16,.12,enamel)
+			m.strip(p*1.05,q*1.05,.59,1.25,.06,gold)
+			for k in 4:
+				m.bar(a+(k-1.5)*PI/12,.84,1.10,.052,1.16,.078,glass)
+		elif phase==1:
+			m.bar(a,.74,.90,.14,1.68,.56,metal)
+			m.bar(a,.90,.94,.075,1.68,.56,glass)
+			m.bar(a,.73,.93,.22,1.34,.12,trim)
+			m.bar(a,.73,.93,.22,2.02,.12,trim)
+			var edge := a+PI/6
+			m.bar(edge,.81,.866,.047,1.68,.80,gold)
+			m.strip(p*1.07,q*1.07,.44,2.13,.10,gold)
+			m.strip(p,q,.38,2.24,.12,enamel)
+		else:
+			m.strip(p*1.06,q*1.06,.0,2.35,.10,metal)
+			m.strip(p*.71,q*.71,.0,2.55,.30,glass)
+			m.bar(a,.71,.75,.069,2.55,.30,trim)
+			m.bar(a,.85,.94,.095,2.50,.20,enamel)
+			m.bar(a,.86,.93,.074,2.65,.10,gold)
+			m.strip(p*.76,q*.76,.0,2.74,.08,gold)
+			m.strip(p*.51,q*.51,.0,2.87,.18,glass)
+	if count>=6:
+		m.bar(0,1.05,1.76,.08,1.25,.06,gold)
+		m.bar(0,1.66,1.76,.10,.84,.76,glass)
+	if count==18:
+		m.shell([[.57,2.96,gold],[.57,3.01,gold],[.43,3.09,enamel],[.23,3.13,gold],
+			[.17,3.20,trim],[.17,3.32,metal],[.06,3.38,gold],[.06,3.48,metal],
+			[.15,3.55,glass],[.15,3.68,glass],[.055,3.76,glass],[.012,4.02,gold]],12)
+		m.disk(.012,4.025,.01,gold,12,true)
+	var node := m.attach(follower,finish)
+	node.position.y = height
+	return node

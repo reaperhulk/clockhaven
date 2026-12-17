@@ -1,6 +1,7 @@
 extends RefCounted
 ## Northreach is a physical tree. One sun shaft feeds all installed
 ## arbors. The Crown's latch needs every outlying beacon, not a reset.
+const Relay = preload("res://relay.gd")
 const NAMES = ["Dawn Gate","Forge","Mint","Foundry","Exchange","Quarry","Harbor","Kiln","Vault","Crown"]
 const PARENT = [-1,0,0,1,2,1,2,3,4,0]
 # Each street can turn freely at its arbor. Its pitch length stays fixed.
@@ -324,7 +325,7 @@ static func advice(s) -> String:
 # torque. A passing spring boost should not leave a lift stalled later.
 # Each bank unlocks one direction. Manual changes last to the next cam.
 static func govern(s):
-	if not s.governor or not s.couplings[4] or (s.north_left<=0 and active_cam(s).is_empty()): return
+	if not s.governor or not s.couplings[4] or (s.north_left<=0 and active_cam(s).is_empty() and s.relays.is_empty()): return
 	s.couplings[4] = governor_slot(s)
 
 static func governor_slot(s, next_load := -1.0) -> int:
@@ -448,7 +449,7 @@ static func line_drag(s) -> float:
 	for i in range(1,PLAN.size()):
 		if s.north[i]>=2:
 			total += (0.045+0.011*PLAN[i][3])*tool_ratio(i)**2
-	return total
+	return total*(1.-.03*Relay.built(s))
 
 # One blank per station per table revolution. Paired dies work on
 # opposite faces and do not double output. Only lit beacons ship brass.
@@ -575,7 +576,7 @@ static func cam_limit(s) -> float:
 
 static func cam_load(s) -> float:
 	var head := cam_head(s,active_cam(s))
-	if head<0: return 0.
+	if head<0: return Relay.torque(s)
 	# Cutting force is measured at the tool and reflected to the line.
 	if head%2==0: return 2.*tool_ratio(head)
 	var balance: float = active_cam(s).balanced.size()/float(valves(head))

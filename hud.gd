@@ -3575,7 +3575,16 @@ func controls_menu():
 			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
 			return
 		var cams: bool = game.north.N.ring_complete(game.state)
-		if cams and not game.north.detail:
+		var cables: bool = game.north.Relay.unlocked(game.state)
+		if cables and not game.north.detail:
+			control_section(670,175,"Cable works",[
+				["Numbered gear","Pieces per loaded cart"],
+				["Teal → terminal","Assign a free cam"],
+				["Gold → terminal","Reserve the next run"],
+				["White ring","Cam has a reservation"],
+				["Ringed → Crown","Cancel for a full refund"],
+				["Visit terminal","Return a counterweight"]])
+		elif cams and not game.north.detail:
 			control_section(670,175,"Crown drive",[
 				["Gold → teal","Drag a press to a table"],
 				["Hold over table","Compare cost and premium"],
@@ -3645,7 +3654,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if cams:
+		if cables:
+			control_section(670,423,"Build a relay beacon",[
+				["Return the cart","Open its terminal"],
+				["Ballast → Home","Cut the load on arrival"],
+				["Teal arc","Carts delivered this tier"],
+				["Change cam","Supply the next tier"],
+				["Each tier","3% less bearing drag"],
+				["Completed dial","Inspect the return pulley"]])
+		elif cams:
 			control_section(670,423,"Balance a working press",[
 				["Gold crank pin","Drag to a bypass valve"],
 				["Teal ring","Release at compression"],
@@ -3665,6 +3682,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if cables and (not game.north.detail or game.north.following and game.north.Relay.open(game.state,game.north.selected)):
+			label(147,673,"A table loads one batch per revolution. A reservation starts once its table and terminal are both free.",17,WHITE,false,986)
+			label(147,698,"All four cables share torque. Use A for automatic shifts or return ballast to reduce the load.",16,MINT,false,986)
 			return
 		if game.north.following:
 			label(147,673,"Each cable pays +0.2× on rewind for delivery and another +0.1× for bringing the empty carrier home.",17,WHITE,false,986)

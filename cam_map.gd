@@ -4,6 +4,10 @@ const N = preload("res://north.gd")
 
 static func route(game, source: int, pointer: Vector2) -> bool:
 	var map = game.north
+	if Relay.unlocked(game.state):
+		if map.crown_drop(game): return Relay.cancel(game.state,source)
+		var town := dock_at(game,pointer)
+		return town>=0 and Relay.begin(game.state,map.sites[town].tram,source)
 	if map.crown_drop(game): return N.cancel_cam(game.state,source)
 	return N.program_cam(game.state,source,map.die_at(game,pointer))
 
@@ -30,6 +34,7 @@ static func tip(h, source: int) -> Array:
 	var game = h.game
 	var map = game.north
 	var s = game.state
+	if Relay.unlocked(s): return relay_tip(h,source)
 	var job := N.cam_for(s,source)
 	if not job.is_empty(): return status(s,job)
 	var active := N.active_cam(s)
@@ -55,6 +60,9 @@ static func draw(h, source: int):
 	var game = h.game
 	var map = game.north
 	var s = game.state
+	if Relay.unlocked(s):
+		relay_draw(h,source)
+		return
 	var dragging: bool = map.die_source in N.PRESSES and N.cam_for(s,source).is_empty() and N.pending_cams(s)<2
 	if dragging:
 		var p: Vector2 = map.tool_point(game,source)
@@ -87,3 +95,154 @@ static func draw(h, source: int):
 			h.label(p.x-17,p.y+6,str(s.cam_orders.find(job)+1),18,color,false,34)
 		if active: h.draw_arc(p,21,-PI/2,TAU*N.cam_fraction(s,job)-PI/2,48,h.WHITE,4,true)
 		if queued and map.die_source==i: map.arrow(h,p.move_toward(center,22),center.move_toward(p,30),h.MINT,false)
+
+const Relay = preload("res://relay.gd")
+const Tram = preload("res://tram.gd")
+
+static func dock_at(game, p: Vector2) -> int:
+	for town in Tram.ROUTES:
+		if game.north.freight_point(game,town,true).distance_to(p)<=26: return town
+	return -1
+
+static func relay_status(s, town: int) -> Array:
+	var stage := Relay.tier(s,town)
+	if not Relay.open(s,town): return [N.NAMES[town]+" cable","Deliver the chart and return the carrier to enable production"]
+	if stage>=3: return [N.NAMES[town]+" beacon complete","Three upgrades   •   Northern bearing drag −9%"]
+	var title := "%s   •   %s"%[N.NAMES[town],Relay.STAGES[stage]]
+	if not Relay.active(s,town):
+		var tip := "Drag a teal table gear here"
+		if stage>0: tip += "   •   Change cams after each tier"
+		return [title+"   •   %dk brass"%(Relay.PRICE[stage]/1000),tip]
+	var job: Dictionary = s.relays[town]
+	var n := Relay.delivered(s,job)
+	var action := "Visit the cable to fit a counterweight"
+	if not Relay.can_balance(s,town): action = "Last carts arriving"
+	if job.has("back"): action = "Counterweight engaged" if job.back-s.shafts[4]<=Relay.EPS else "Counterweight returning"
+	var load := Relay.torque(s)
+	var shift := N.required_shift(s,load)
+	if shift!=N.Shift.NONE: action = N.ACTIONS[shift]+" or A for auto"
+	return [title+"   •   %s   •   %d / %d carts"%[N.NAMES[job.table],n,job.count],"%.1f N·m total   •   "%load+action]
+
+static func relay_tip(h, source: int) -> Array:
+	var game = h.game
+	var map = game.north
+	var s = game.state
+	var town := dock_at(game,map.pointer if map.die_source>=0 else h.mouse)
+	if Relay.built(s)==12 and town<0: return ["Cable works   •   All twelve tiers fitted","Northern bearing drag −36%   •   Visit a terminal to inspect its dial"]
+	if source in [2,4,6,8]:
+		var dest := Relay.assigned(s,source)
+		var queued := Relay.reserved(s,source)
+		if queued>=0:
+			return ["%s → %s   •   Reserved"%[N.NAMES[source],N.NAMES[queued]],"Drag this gear to the Crown to cancel and refund"]
+		if dest>=0 and map.die_source<0:
+			var tips := relay_status(s,dest)
+			tips[1] = "Drag to another terminal to reserve the next run"
+			return tips
+		var title := "%s cam   •   %d pieces per cart"%[N.NAMES[source],N.PLAN[source][3]]
+		if town>=0:
+			if Relay.eligible(s,town,source):
+				var stage := Relay.next_stage(s,town)
+				var price: int = Relay.PRICE[stage]
+				var carts := ceili(float(Relay.NEED[stage])/N.PLAN[source][3])
+				var action: String = "Release to automate" if s.brass>=price else "Need "+h.amount(price-s.brass)+" more brass"
+				if s.brass>=price and (dest>=0 or Relay.active(s,town)): action = "Release to reserve"
+				return ["%s → %s   •   %s   •   %d carts"%[N.NAMES[source],N.NAMES[town],Relay.STAGES[stage],carts],action+"   •   "+h.amount(price)+" brass   •   −3% bearing drag"]
+			if s.relay_queue.has(town): return [title,"This terminal already has a reservation"]
+			if Relay.open(s,town) and Relay.next_stage(s,town)<3:
+				return [title,"Use a different cam for the next tier"]
+			return relay_status(s,town)
+		if dest>=0: return [title,"Drag to another terminal to reserve this cam after its current run"]
+		return [title,"Drag to an open cable terminal   •   One cam per working line"]
+	if town>=0:
+		var tips := relay_status(s,town)
+		if s.relay_queue.has(town) and not Relay.active(s,town): tips[1] = "Reserved   •   "+N.NAMES[s.relay_queue[town].table]+" cam starts when both are free"
+		return tips
+	var built := Relay.built(s)
+	var title := "Cable works   •   %d / 12 tiers   •   −%d%% bearing drag"%[built,3*built]
+	for i in s.relays:
+		if Relay.active(s,i) and (not s.relays[i].has("back") or N.required_shift(s,Relay.torque(s))!=N.Shift.NONE):
+			return relay_status(s,i)
+	if not s.completed_returns(): return [title,"Visit the cables to return the carts before assigning cams"]
+	if s.relay_queue.size()>0: return [title,"%d reserved   •   Drag a ringed gear to the Crown to refund"%s.relay_queue.size()]
+	return [title,"Drag a teal table gear to an open cable terminal   •   A for auto shifts"]
+
+static func relay_draw(h, source: int):
+	var game = h.game
+	var map = game.north
+	var s = game.state
+	var dragging: bool = map.die_source in [2,4,6,8] and Relay.reserved(s,source)<0
+	for town in Tram.ROUTES:
+		var dock: Vector2 = map.freight_point(game,town,true)
+		if s.relay_queue.has(town):
+			var reserved: int = s.relay_queue[town].table
+			if reserved==source or (not Relay.active(s,town) and dock.distance_to(h.mouse)<26):
+				draw_path(h,reserved,town,true)
+		if dragging and Relay.eligible(s,town,source):
+			h.ring(dock,26,h.WHITE if dock.distance_to(map.pointer)<=26 else h.GOLD)
+		if Relay.active(s,town):
+			var table: int = s.relays[town].table
+			if (table==source and Relay.reserved(s,source)<0 and not dragging) or dock.distance_to(h.mouse)<26:
+				draw_path(h,table,town,false)
+	for table in [2,4,6,8]:
+		var p: Vector2 = map.tool_point(game,table)
+		var busy := Relay.assigned(s,table)>=0
+		var tint: Color = h.GOLD if busy else h.MINT
+		h.draw_circle(p,20,h.INK)
+		h.draw_circle(p,18,tint,false,2,true)
+		h.cog(p,13,tint)
+		h.draw_circle(p,9,h.INK)
+		h.label(p.x-15,p.y+5,str(N.PLAN[table][3]),14,h.WHITE,false,30)
+		if Relay.reserved(s,table)>=0:
+			h.ring(p,22,h.WHITE)
+			if map.die_source==table:
+				var crown: Vector2 = map.tool_point(game,9)
+				map.arrow(h,p.move_toward(crown,24),crown.move_toward(p,30),h.GOLD,false)
+				h.ring(crown,26,h.GOLD)
+		if dragging and table==source and p.distance_to(map.pointer)>46:
+			map.arrow(h,p.move_toward(map.pointer,23),map.pointer,h.MINT,false)
+
+# Bend around the other badge hit areas. Use opposite sides of the
+# chord for a reserved route and the live run sharing its origin.
+static func path(game, table: int, town: int, queued: bool) -> PackedVector2Array:
+	var map = game.north
+	var a: Vector2 = map.tool_point(game,table)
+	var b: Vector2 = map.freight_point(game,town,true)
+	var avoid := PackedVector2Array()
+	for other in Tram.ROUTES:
+		if other!=town: avoid.append(map.freight_point(game,other,true))
+	for other in [2,4,6,8,9]:
+		if other!=table: avoid.append(map.tool_point(game,other))
+	var normal := a.direction_to(b).orthogonal()*(-1 if queued else 1)
+	var result := PackedVector2Array()
+	var best := -INF
+	for distance in [55,88,-55,-88,140,-140,210,-210,300,-300,400,-400]:
+		var mid: Vector2 = (a+b)*.5+normal*distance
+		var curve := PackedVector2Array()
+		var clear := 33.
+		for j in 21:
+			var t := j*.05
+			var p := a.lerp(mid,t).lerp(mid.lerp(b,t),t)
+			curve.append(p)
+			clear = minf(clear,minf(p.y-96,697-p.y))
+			for mark in avoid: clear = minf(clear,p.distance_to(mark))
+		if clear>best:
+			best = clear
+			result = curve
+		if clear>=33.: break
+	return result
+
+static func draw_path(h, table: int, town: int, queued: bool):
+	var points := path(h.game,table,town,queued)
+	var a := points[0]
+	var b := points[-1]
+	while points.size()>2 and a.distance_to(points[1])<24: points.remove_at(0)
+	while points.size()>2 and b.distance_to(points[-2])<28: points.remove_at(points.size()-1)
+	points[0] = a.move_toward(points[1],24)
+	points[-1] = b.move_toward(points[-2],28)
+	var tint: Color = h.WHITE if queued else h.MINT
+	h.draw_polyline(points,h.INK,7,true)
+	h.draw_polyline(points,tint,2 if queued else 3,true)
+	var tip := points[-1]
+	var dir := tip.direction_to(b)
+	var side := dir.orthogonal()*6
+	h.draw_colored_polygon(PackedVector2Array([tip+dir*4,tip-dir*9+side,tip-dir*9-side]),tint)
