@@ -92,7 +92,7 @@ static func fraction(s) -> float:
 static func torque(s) -> float:
 	if not pending(s): return 0.
 	var h: Dictionary = s.fleet.hive
-	return (3.2+current(s).cell*.42+1.8*h.leg)*(1.-.012*stars(s))
+	return (3.2+current(s).cell*.42+1.8*h.leg)*(1.-.012*stars(s))*(1.-.04*bearings(s))*(.68 if current(s).get("boost",false) else 1.)
 
 static func load_at(s) -> float:
 	return torque(s)*ratio(gear(s))
@@ -144,6 +144,15 @@ static func finish(s):
 	var job := current(s)
 	h.leg += 1
 	if h.leg>job.path.size():
+		if running(s):
+			h.orders.pop_back()
+			h.leg = 0
+			h.index += 1
+			if h.index==slots(h.lit):
+				h.lit += 1
+				h.index = 0
+			if running(s): dispatch(s)
+			return
 		if turns(job.path)<=PAR[job.cell]: h.gold |= 1<<job.cell
 		if h.done<18: h.done += 1
 		else:
@@ -152,4 +161,105 @@ static func finish(s):
 			h.orders.pop_back()
 		h.leg = 0
 		h.next = h.done
-	if pending(s): plan(s)
+	if pending(s):
+		plan(s)
+		if running(s) and shifting(s): tune(s)
+
+# The arcade reads the actual flower stops recorded in the honeycomb.
+# Only the current flight enters the carriage, even across an offline run.
+const MIX := [[1,1,1],[1,3,3],[3,3,2],[2,4,4],[5,3,5],
+	[4,6,6],[7,5,4],[5,4,7],[6,5,6],[6,7,5],[7,5,6],[7,5,7]]
+
+static func slots(n: int) -> int:
+	return 1 if n==0 else (2 if n<5 else 3)
+
+static func lit(s) -> int:
+	return s.fleet.hive.get("lit",0) if count(s)==18 else 0
+
+static func batch(s) -> int:
+	return s.fleet.hive.get("batches",[]).size() if count(s)==18 else 0
+
+static func shifting(s) -> bool:
+	return lit(s)>0 and s.fleet.hive.get("shift",false)
+
+static func buffer_size(s) -> int:
+	return s.fleet.hive.get("buffer",0) if lit(s) else 0
+
+static func bearings(s) -> int:
+	return lit(s)-int(shifting(s))-buffer_size(s)
+
+static func running(s) -> bool:
+	return batch(s)>lit(s)
+
+static func ready(s) -> bool:
+	return count(s)==18 and (not pending(s) or running(s))
+
+static func remaining(n: int,cells: Array) -> Array:
+	var left: Array = MIX[n].duplicate()
+	for cell in cells:
+		for j in 3: left[j] -= NEED[cell][j]
+	return left
+
+static func fits(n: int,cells: Array) -> bool:
+	if n not in range(MIX.size()) or cells.size()>slots(n): return false
+	var mask := 0
+	for cell in cells:
+		if cell not in range(18) or (mask & (1<<cell)): return false
+		mask |= 1<<cell
+	var left := remaining(n,cells)
+	return left==[0,0,0] if cells.size()==slots(n) else left.min()>=0
+
+static func program(s,cells: Array) -> bool:
+	var n := batch(s)
+	if not ready(s) or n-lit(s)>buffer_size(s) or not fits(n,cells) or cells.size()!=slots(n): return false
+	var h: Dictionary = s.fleet.hive
+	if not h.has("batches"):
+		h.batches = []
+		h.lit = 0
+		h.index = 0
+	h.batches.append(cells.duplicate())
+	if not pending(s): dispatch(s)
+	return true
+
+static func dispatch(s):
+	var h: Dictionary = s.fleet.hive
+	var cell: int = h.batches[h.lit][h.index]
+	h.orders.append(h.orders[cell].duplicate(true))
+	h.anchor = s.shafts[4]
+	plan(s)
+	tune(s)
+
+static func tune(s):
+	if running(s) and shifting(s) and s.couplings[4]:
+		var best := gear(s)
+		for k in 3:
+			if forecast(s,k).z>forecast(s,best).z: best = k
+		if shift(s,best): return
+	s.North.govern(s)
+
+static func allocate(s,change: int) -> bool:
+	if not lit(s): return false
+	var h: Dictionary = s.fleet.hive
+	if change==0:
+		if not shifting(s) and not bearings(s): return false
+		h.shift = not shifting(s)
+	elif change==1:
+		if buffer_size(s)>=3 or not bearings(s): return false
+		h.buffer = buffer_size(s)+1
+	elif change==-1:
+		if buffer_size(s)<1 or batch(s)-lit(s)>buffer_size(s): return false
+		h.buffer = buffer_size(s)-1
+	else: return false
+	tune(s)
+	return true
+
+# The charged lantern hands off once per flight, even across a save.
+static func source(s) -> int:
+	if not running(s) or lit(s)==0 or current(s).get("boost",false): return -1
+	return (current(s).cell+s.fleet.hive.index)%lit(s)
+
+static func assist(s,i: int) -> bool:
+	if i<0 or i!=source(s): return false
+	current(s).boost = true
+	tune(s)
+	return true

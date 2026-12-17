@@ -233,6 +233,9 @@ func press(game,p: Vector2) -> bool:
 		held = 5
 		return true
 	var s = game.state
+	if H.ready(s) and game.north.arcade.LINK.has_point(p):
+		held = 6
+		return true
 	for k in 3:
 		if tray(k).has_point(p):
 			held = k
@@ -260,10 +263,13 @@ func release(game,p: Vector2):
 	var from := held
 	held = -1
 	var s = game.state
+	if from==6:
+		if game.north.arcade.LINK.has_point(p): game.north.view_arcade(game,false)
+		return
 	if from==5:
 		game.north.view_hive(game,false)
 		return
-	if from in range(3):
+	if from in range(3) and not (H.shifting(s) and H.running(s)):
 		if (clutch(game).distance_to(p)<56 or tray(from).has_point(p)) and H.shift(s,from):
 			sync(game.north,s)
 			game.play_sound(game.SHIFT,-6.)
@@ -331,13 +337,16 @@ func overlay(h) -> Array:
 		title = "Trace a route through the marked flowers"
 		help = "Drag or tap   •   Tap a numbered flower to undo from there"
 	else:
-		h.label(810,275,"Next flight queued" if orders==2 else ("Final route underway" if orders else "Honeycomb complete"),21,h.GOLD,true,406)
+		h.label(810,275,"Next flight queued" if orders==2 else (("Arcade flight" if H.running(s) else "Final route underway") if orders else "Honeycomb complete"),21,h.GOLD,true,406)
 		h.label(810,313,"Gold cells reduce flight load by 1.2% each",16,h.FAINT,false,406)
 		if n==18 and not orders and H.stars(s)<18:
 			title = "Tap a copper cell to retry its route"
 			for j in 18:
 				if not H.gold(s)&(1<<j): h.ring(cap(game,j),18,h.GOLD)
-	h.label(815,379,"Flight gearing",20,h.WHITE,true)
+	if H.ready(s):
+		h.panel(815,338,397,52,h.INK,h.GOLD,12)
+		h.label(815,372,"Lantern Arcade   →",21,h.GOLD,true,397)
+	else: h.label(815,379,"Flight gearing",20,h.WHITE,true)
 	h.label(813,414,"Driver → bee",15,h.FAINT,false,118)
 	h.label(933,414,"Load / max N·m",15,h.FAINT,false,163)
 	h.label(1097,414,"Est. rpm",15,h.FAINT,false,116)
@@ -352,7 +361,7 @@ func overlay(h) -> Array:
 		h.label(814,y+34,"%d → %d"%[H.TEETH[k],64-H.TEETH[k]],19,ink,true,120)
 		h.label(932,y+34,"%.1f / %.1f"%[f.x,f.y],17,h.WHITE,false,164)
 		h.label(1097,y+34,"Parked" if not orders else ("Stall" if not f.z else "%.1f"%f.z),17,ink,false,114)
-	h.label(806,644,"Tap a pair or drag it to the clutch",15,h.FAINT,false,418)
+	h.label(806,644,"Auto shift engaged in the Arcade" if H.shifting(s) and H.running(s) else "Tap a pair or drag it to the clutch",15,h.FAINT,false,418)
 	if held in range(3):
 		h.ring(clutch(game),44,h.GOLD)
 		game.north.arrow(h,tray(held).get_center(),game.north.pointer)

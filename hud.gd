@@ -3584,7 +3584,16 @@ func controls_menu():
 		var rose: bool = game.north.lathe.inside
 		var garden: bool = game.north.garden.inside
 		var hive: bool = game.north.hive.inside
-		if hive:
+		var arcade: bool = game.north.arcade.inside
+		if arcade:
+			control_section(670,175,"Lantern Arcade",[
+				["Cell numbers","Poppies, lilies, irises"],
+				["Tap a cell","Add or remove its route"],
+				["Teal cell","Fits the remaining counts"],
+				["Final cell","Run the saved flights"],
+				["Teal → gold","Assist one flight"],
+				["V","Inspect the lanterns"]])
+		elif hive:
 			control_section(670,175,"Apiary",[
 				["Tap or trace","Visit marked flowers"],
 				["Numbered stop","Undo from that stop"],
@@ -3726,7 +3735,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if hive:
+		if arcade:
+			control_section(670,423,"Lamp assignments",[
+				["Auto shift","Pick gears at landings"],
+				["Queue +","Reserve a lamp to plan"],
+				["Queue −","Reclaim an empty slot"],
+				["Spare lamps","Reduce load 4% each"],
+				["24 → 40","Carry heavy loads"],
+				["40 → 24","Fly faster when light"]])
+		elif hive:
 			control_section(670,423,"Flight gearing",[
 				["Tap a pair","Change gears in flight"],
 				["24 → 40","Lift heavy loads"],
@@ -3818,6 +3835,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if arcade:
+			label(147,673,"Combine different cells to match the three flower counts. Tap a selected cell to undo.",17,WHITE,false,986)
+			label(147,698,"Auto shift uses one lamp. Each queue slot holds a whole recipe and uses one more lamp.",16,MINT,false,986)
 			return
 		if hive:
 			label(147,673,"Each flower adds weight. Shift down if the bee stalls on the way home.",17,WHITE,false,986)

@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory and the Apiary are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
+The central city, Northreach, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary and the Lantern Arcade are playable. The remainder of automation and the later time bands are design goals. The main route still reaches the Crown well before the 45-minute target. Add useful decisions and visible construction to close this gap. Preserve quick routes for skilled players.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers and eighteen pollen routes. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes and twelve lanterns. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -44,6 +44,7 @@ The central city, Northreach, the first automatic production queue, four cable r
 | Six dials | 63:53 | 111:35 |
 | Three flowering beds | 68:27 | 123:35 |
 | Eighteen honeycomb cells | 74:00 | 138:16 |
+| Twelve lanterns | 79:29 | 152:02 |
 
 The faster route balances every press during cutting. The four-second route lets the governor and workshop pairs work unattended between orders. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -167,6 +168,14 @@ The Conservatory’s last wheel drives a clutch. Each of eighteen routes visits 
 The unloaded bee starts at 3.2 N·m. Each successive request adds 0.42 N·m and each flower visited adds 1.8 N·m until the bee returns. The three pairs multiply both output speed and load reflected to the input by 0.6, 1 or 5/3. The governor controls the upstream shaft. Players select the flight pair themselves and can preplan one more flight.
 
 The fast route traces shortest paths, allowing 0.35 seconds per stop in addition to decision time. It queues work and shifts toward the highest predicted speed. The slower route selects flowers individually in bed order, sends one flight at a time and shifts down on a stall. Timing ends at the last return and excludes optional retries. The checks compare all three visible gear pairs with shaft motion, disconnect the drive, reload a queued flight and compare offline travel with quarter-second steps.
+
+## Lantern Arcade
+
+The bee can replay the saved routes once all eighteen cells are filled. Each lamp calls for a mix of three flowers. The first recipe takes one cell. The next four take two distinct cells each. The last seven take three each. The same cell can be used again in a later recipe. Different combinations visit different numbers of stops per flight, so the route length and peak load depend on both the original recordings and the combination chosen here.
+
+Each finished lantern provides one assignment. Auto shift chooses the fastest predicted flight ratio at landings. Reserving a lamp for the queue adds one full recipe of storage, up to three. Unassigned lamps reduce carriage load by four percentage points apiece. Reclaiming a slot requires it to be empty. Dragging the charged lamp to the growing one reduces that flight’s remaining load by 32%. These effects multiply the Apiary efficiency bonus.
+
+Both simulations use the same cell combinations and turn on automatic shifting after the first lamp. The fast route keeps one queue slot and assists 29 flights. The exploratory route sends one recipe at a time without assists. The timing difference includes their original Apiary paths, gear settings and decision times. Tests verify all 18 gear contacts, the glass seating at both ends of its stroke, save continuity, a stopped shaft, offline operation and rewind.
 
 ## What earns, what limits and what persists
 
