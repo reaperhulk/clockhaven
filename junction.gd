@@ -177,7 +177,7 @@ func sync(map,s):
 			phi = map.city.mesh_phase(PI/2 if i==1 else 0.,phi,teeth,64-teeth)
 			u.gears[i*2+1].rotation.y = fmod(phi,TAU)
 			u.angles[i] = phi
-	if ((map.highlift.inside and map.highlift.wide) or (map.gallery.inside and map.gallery.wide)) and done==C.SIZE:
+	if ((map.highlift.inside and map.highlift.wide) or (map.gallery.inside and map.gallery.wide) or (map.span.inside and map.span.wide)) and done==C.SIZE:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()

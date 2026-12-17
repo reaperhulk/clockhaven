@@ -179,7 +179,7 @@ func sync(map,s):
 			b.panes[k].visible = fill>.01
 			if fill>.01 and not is_equal_approx(b.panes[k].scale.x,fill):
 				b.panes[k].scale = Vector3.ONE*fill
-	if inside and wide and o.done==O.SIZE:
+	if ((inside and wide) or (map.span.inside and map.span.wide)) and o.done==O.SIZE:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()
@@ -263,7 +263,10 @@ func overlay(h) -> Array:
 	var done := O.count(s)
 	var title := "Luminarium   •   Gallery %d / 5   •   %d / 60 lenses"%[row+1,done]
 	if wide: return [title,"V or tap to return to the spindles"]
-	if done>=60: return [title,"All five galleries lit   •   V to see the full line"]
+	if done>=60:
+		h.panel(445,584,390,65,h.INK,h.GOLD,14)
+		h.label(445,624,"Confluence   [C]",21,h.GOLD,true,390)
+		return [title,"All five galleries lit   •   V to see the full line"]
 	var jobs: Dictionary = o.jobs
 	var step := 0
 	var tip := "Drag a glass blank to a spindle   •   Grind, bevel, then polish"

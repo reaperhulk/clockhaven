@@ -1934,6 +1934,7 @@ func abort_drag():
 	north.rain.held = -1
 	north.highlift.held = -1
 	north.junction.held = -1
+	north.span.held = -1
 	north.gallery.held = -1
 	north.organ.held = -1
 	# A release after losing focus still belongs to the workshop stroke.

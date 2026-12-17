@@ -59,7 +59,7 @@ static func fraction(s,i: int) -> float:
 
 static func phase(s,n: int) -> float:
 	var saved: float = s.fleet.optics.rotors[n]
-	return saved+(extra(s,n%6) if n/6==row(s) else 0.)
+	return saved+s.Sync.rotation(s,n)+(extra(s,n%6) if n/6==row(s) else 0.)
 
 static func collect(s):
 	var o: Dictionary = s.fleet.optics

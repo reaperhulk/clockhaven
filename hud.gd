@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.span.inside:
+			control_section(670,175,"Confluence   [C]",[
+				["Gold → ratio","Fit the first pair"],
+				["Second pair","Match the next spindle"],
+				["First number","Driving teeth"],
+				["Second number","Driven teeth"],
+				["Gold → moving pin","Seat the keeper faster"],
+				["V","Survey the full network"]])
 		elif game.north.gallery.inside:
 			control_section(670,175,"Luminarium   [S]",[
 				["Glass blank","Drag to a spindle"],

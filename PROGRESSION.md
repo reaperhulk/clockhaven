@@ -18,7 +18,7 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive and the Luminarium are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium and Confluence are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
@@ -63,6 +63,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Highlift | 476:45 | 722:50 |
 | Crossdrive | 492:26 | 722:50 |
 | Luminarium | 514:18 | 747:27 |
+| Confluence | 521:32 | 760:43 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -403,6 +404,14 @@ Complete the 180 deliveries and 90 gear pairs to power five galleries of twelve 
 The first lens unlocks a second work slot. Completing galleries one and two opens a third and a fourth. A finished lens adds two to the trade bonus term and teaches its starting spindle the path through the other tools. Each gallery has its own transmissions and learns its own paths. A busy destination holds the finished cut until the tool clears or the player redirects it. Tapping a running spindle releases its load and preserves its angle.
 
 The active test fills available slots and chooses spindles by their combined predicted speed. The exploratory test uses up to two slots and varies the starting position. Both routes include a brake and resume. The tests also compare clutch motion with the final Crossdrive gear, reload a partially cut lens and exercise simultaneous finishes and a blocked route on copies.
+
+## Confluence
+
+Polish all 60 lenses to unlock **C** in Northreach. Each gallery has six spindles. Link each neighbour through a common intermediate shaft. The first mesh reverses direction and the second restores it. Choose between 24 driving 40 teeth, 32 driving 32, or 40 driving 24 for 42M, 54M or 72M brass. The product of the ratios must match the next spindle's transmission. Each completed link adds five to the northern trade bonus term.
+
+A faster output requires more torque at the input. If the line stalls, shift to Reduction. Once the keeper travels 8% of its path you can seat it by hand. This halves the remaining travel and cuts the reflected load by 45%. The active route chooses the fastest viable output and seats every keeper. The exploratory route minimizes purchase price and assists only the second mesh of each link.
+
+The replay checks phase and direction, axial clearance, clutch disengagement, overload recovery, shifting, save and reload, and agreement between offline travel and quarter-second steps. It compares draw calls and primitive counts with and without batching in the finished overview.
 
 ## Finding long gaps between gestures
 
