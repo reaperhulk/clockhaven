@@ -260,7 +260,7 @@ func run():
 	assert(gears.size()==4)
 	var line = map.lines[3]
 	drag(line.origin,line.ports[0])
-	assert(s.jobs.has(6) and not game.rim_ready())
+	assert(s.jobs.has(6) and game.rim_ready() and s.phase_index(6)==0)
 	if "--wheel" in OS.get_cmdline_user_args():
 		if film:
 			assert(DisplayServer.get_name()!="headless" and not running_only)
@@ -270,7 +270,7 @@ func run():
 		return
 	for i in 1200:
 		game._process(1.0/24)
-		if game.rim_ready(): break
+		if s.phase_index(6)==1 and game.rim_ready(): break
 	assert(s.phase_index(6)==1 and s.progress(6)<0.51)
 	check_spindles(map.lifts[3][2])
 	# Overdrive at the waterwheel cam exceeds the unboosted motor.

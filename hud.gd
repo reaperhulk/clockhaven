@@ -3002,7 +3002,7 @@ func world():
 				help = "Turn rim clockwise to %d%%   •   Release for power" % stop
 			elif s.jobs[k+4].has("return_slot"):
 				goal = job_status(k+4)+"   •   Hand lift"
-				help = "Turn rim to %d%%   •   Release to resume sooner" % stop
+				help = "Turn rim to %d%%   •   Release for motor power" % stop
 			if game.region in [1,2] and stop==25 and (s.couplings[k] or s.jobs[k+4].has("return_slot")):
 				help = "Turn rim clockwise   •   %s at 25%%" % tool_name(s,game.region)
 				if not s.couplings[k]:
@@ -3034,7 +3034,7 @@ func world():
 				if game.gate_blocked(): help = "Press F to see the last tower"
 				elif game.gate_start>=0:
 					goal = job_status(6)+"   •   Hand lift"
-					help = "Lift to 96%   •   "+("Release to resume sooner" if s.jobs[6].has("return_slot") else "Refit gears to resume")
+					help = "Lift to 96%   •   "+("Release for motor power" if s.jobs[6].has("return_slot") else "Refit gears to resume")
 			elif game.gate_blocked(): help = "Press F to see the first tower"
 		elif game.gate_ready() and not game.connected_drag and game.axle_mode():
 			help = "Slide a blue axle end toward the gold ring"

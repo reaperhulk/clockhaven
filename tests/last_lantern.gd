@@ -94,8 +94,9 @@ func stroke(hz: int, slot: int):
 	game.free()
 
 func run():
-	for district in [1,2]:
-		for step in 3: await stocked(district,step)
+	if output: DirAccess.make_dir_recursive_absolute(output)
+	for district in range(1,6):
+		for step in (3 if district<=2 else 4): await stocked(district,step)
 	for hz in [30,60,120]: await stroke(hz,2 if hz==120 else 1)
 	print("PASS: Last lantern | peak inlay error ",peak," px | rim ",rim_error," px")
 	quit()
@@ -115,8 +116,11 @@ func stocked(district: int, step: int):
 	if district==2:
 		s.projects[0] = 3
 		s.couplings[0] = 1
+	if district>=3:
+		s.levels[3] = 1
+		s.projects = [3,3,4,4,0] if district==5 else [3,3,0,0,0]
 	s.projects[k] = step
-	var label := ("sun-" if district==1 else "")+str(step)
+	var label: String = s.REGIONS[district]+"-"+str(step)
 	game.island.populate(s)
 	game.act("home")
 	game._process(4)
@@ -124,7 +128,18 @@ func stocked(district: int, step: int):
 	settle()
 	s.brass = s.PROJECT_COSTS[k][step]
 	var source = s.simulation_copy()
-	payment(source,district,2.85 if district==1 else -.25)
+	var pickup := 2.85 if district in [1,3] else -.25
+	payment(source,district,pickup)
+	if [district,step] in [[2,1],[3,2],[5,3]]:
+		s = source.simulation_copy()
+		game.state = s
+		assert(s.invest(district,step,1))
+		game._process(.1)
+		button(point(pickup),true)
+		assert(game.turning_rim==district)
+		game._process(s.stage_seconds(district,1)+.1)
+		assert(not game.turning_rim and game.rim_ready() and s.hand_start(district)==.5)
+		button(point(pickup),false)
 	for slot in [1,2]:
 		for hz in [30,60,120,144]:
 			s = source.simulation_copy()
@@ -133,7 +148,7 @@ func stocked(district: int, step: int):
 			game._process(.3)
 			var dt: float = 1./hz
 			assert(game.rim_ready() and not game.dial_ready())
-			var angle := 2.85 if district==1 else -.25
+			var angle := pickup
 			var p := point(angle).round()
 			assert(game.hud.target(p)=="rim")
 			button(p,true)
@@ -166,13 +181,13 @@ func stocked(district: int, step: int):
 				game._process(dt)
 				if hz==60 and slot==1 and ticks==42: await photo("rim-"+label)
 			assert(not game.turning_rim and s.couplings[k]==slot)
-			assert(is_equal_approx(s.progress(id),.25) and s.tool_ready(district))
+			assert(is_equal_approx(s.progress(id),.25) and s.tool_ready(district),label)
 			assert(is_equal_approx(s.shafts[k]-start,left))
 			assert(is_equal_approx((s.turns[k][slot-1]-fork)*s.gearing(slot),left))
 			button(p,false)
 			game._process(0)
 			var saved: float = before-ticks*dt-s.stage_seconds(district,slot)
-			assert(is_finite(saved) and saved>0)
+			assert(is_finite(saved) and saved>0,str([label,slot,hz,saved]))
 			if hz==60:
 				print("Stocked ",label," fork ",slot," | saved ",saved," seconds")
 				if slot==1: await photo("handoff-"+label)
