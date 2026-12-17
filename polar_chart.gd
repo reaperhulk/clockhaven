@@ -84,6 +84,8 @@ func reading(s, lights: int) -> String:
 	return "%d / 6 stars lit   •   Orrery %.1f rpm   •   32 → 56 teeth   •   %.2f s per pin"%[lights,rpm,60./(rpm*Works.POSTS)]
 
 func cancel():
+	leaf_press = -1
+	leaf_index = -1
 	pressed_slot = -1
 	held = -1
 	count = 0
@@ -154,6 +156,14 @@ func press(game, p: Vector2) -> bool:
 		last = p
 		was_ready = pressed_slot<CABLE and game.state.delivered(ROUTES[pressed_slot])
 		return true
+	if visible(game.north,game.state):
+		var press_id := next_pair(game.state)
+		var index := N.ready_leaf(game.state,press_id)
+		if index>=0 and p.distance_to(pin_point(game,press_id,index))<=22:
+			leaf_press = press_id
+			leaf_index = index
+			last = p
+			return true
 	if not can_start(game,p): return false
 	held = active(game.state)
 	count = 0
@@ -174,6 +184,12 @@ func move(game, p: Vector2):
 	last = p
 
 func release(game, p: Vector2):
+	if leaf_press>=0:
+		if visible(game.north,game.state) and p.distance_to(last)>=9 and p.distance_to(reader_point(game))<=32 and N.seat_leaf(game.state,leaf_press,leaf_index):
+			game.play_sound(game.SEAT)
+			game.save()
+		cancel()
+		return
 	if pressed_slot>=0:
 		var i := pressed_slot
 		cancel()
@@ -298,6 +314,8 @@ func overlay(h) -> Array:
 			return [title,"Home in %.1f s   •   Select to follow the carrier"%maxf(.1,seconds) if is_finite(seconds) else "Carrier stopped   •   Visit the cable"]
 		return [title,"Visit the cable   •   Drag Return to Home at %d rpm   •   Now %.1f rpm"%[line.RETURN_RPM,floorf(line.rpm(s)*10)/10]]
 	if hover>=0 and hover!=active(h.game.state): return preview(h.game,hover)
+	var pair := leaf_press if leaf_press>=0 else next_pair(h.game.state)
+	if pair>=0: return fit_tip(h,pair)
 	return tip
 
 func draw_sky(h, hover: int) -> Array:
@@ -315,7 +333,10 @@ func draw_sky(h, hover: int) -> Array:
 			var tip := "Visit a cable to return a cart   •   Select a constellation to preview rewind"
 			if home+s.pending_trips()==4:
 				tip = "Wait for the last carts before rewinding to collect their bonuses"
-				if home==4: tip = "+0.4× from returns   •   Select a lit constellation to preview your next era"
+				if home==4:
+					title = "24 stars lit   •   4 carts home   •   +0.4× at rewind"
+					tip = "Return to the map and finish workshop pairs to build the Crown ring"
+					if s.quadrants.size()==4: tip = "Crown ring complete   •   Both tools active in every workshop pair"
 			return [title,tip]
 		return ["Crown   •   %d / 4 constellations"%complete(s),"Select a constellation to visit its freight cable"]
 	var town: int = ROUTES[i]
@@ -340,3 +361,41 @@ func draw_sky(h, hover: int) -> Array:
 	h.ring(next,22,color)
 	sparkle(h,next,11.,color)
 	return [title,"Drag from the blue globe through the marked stars   •   %d / 6"%count]
+
+var leaf_press := -1
+var leaf_index := -1
+
+func reader_point(game) -> Vector2:
+	return game.screen_point(game.north.sites[9].works.root.to_global(Works.READER))
+
+func pin_point(game, press: int, index: int) -> Vector2:
+	var work = game.north.sites[9].works
+	var j := N.PRESSES.find(press)*6+index
+	var pin: Vector3 = game.island.ring_point(j*POST,Works.PIN_RADIUS,.42 if j%3 else .58)
+	return game.screen_point(work.rotor.to_global(pin))
+
+func next_pair(s) -> int:
+	if s.quadrants.is_empty() or transfer>=0 or active(s)>=0: return -1
+	var next := -1
+	for press in s.quadrants:
+		if N.ready_leaf(s,press)>=0: return press
+		if next<0 and N.quadrant_progress(s,press)<1.: next = press
+	return next
+
+func fit_tip(h, press: int) -> Array:
+	var game = h.game
+	var s = game.state
+	var index := N.ready_leaf(s,press)
+	var count := floori(6*N.quadrant_progress(s,press))
+	var title := "%s + %s   •   %d / 6 leaves fitted"%[N.NAMES[press],N.NAMES[press+1],count]
+	if index<0:
+		var cut := floori(fmod(6*N.quadrant_progress(s,press),1.)*200)
+		return [title,"Cutting   %d%%   •   Watch for the gold pin to fit the next leaf by hand"%cut if s.couplings[4] else "Press 1 to connect the drive"]
+	var tip := pin_point(game,press,index)
+	var dock := reader_point(game)
+	h.ring(tip,14,h.GOLD)
+	h.ring(dock,20,h.MINT)
+	if leaf_press==press and leaf_index==index:
+		h.cog(game.north.pointer,13,h.GOLD)
+		if game.north.pointer.distance_to(dock)<=32: h.ring(dock,26,h.WHITE)
+	return [title,"Drag the gold pin to the teal reader   •   Or let the drive feed it"]

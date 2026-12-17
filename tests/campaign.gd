@@ -5,8 +5,7 @@ const State = preload("res://kingdom.gd")
 const DIRECT = [0,0,1,0,1,4,4,4,2,2,2,5,5,5,3,6,6,6,6,7,7,7,7,8,8,8,8]
 const TRADE = [0,0,1,0,1,0,1,0,1,1,4,4,4,2,2,2,2,2,5,5,5,3,7,7,7,7,6,6,6,6,8,8,8,8]
 
-func campaign(route: Array, cadence: int, assist: bool) -> int:
-	var s := State.new()
+static func campaign(route: Array, cadence: int, assist: bool, s = State.new()) -> int:
 	var elapsed := 0
 	var next_wind := 0
 	for task in route:

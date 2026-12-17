@@ -371,3 +371,28 @@ func sync(city, shaft: float, engaged: bool):
 		var die := dies[j]
 		var bearing := -PI/2 if j==0 else PI/2
 		die.position.y = BLANK_TOP+lift_at(bearing-rotor.rotation.y)
+
+# Inlaid leaves ride the Crown wheel, spanning from its raised hub
+# to just inside the rim blocks. The reader scans a separate pin track.
+var leaves := {}
+func sync_quadrants(city, s):
+	if leaves.is_empty() and s.quadrants.is_empty(): return
+	for n in 4:
+		var count := floori(6*N.quadrant_progress(s,N.PRESSES[n]))
+		if not count and not leaves.has(n): continue
+		if count and (not leaves.has(n) or leaves[n].get_meta("count")!=count):
+			if leaves.has(n): leaves[n].queue_free()
+			var casting := preload("res://metalwork.gd").new(true)
+			for j in count:
+				var a := n*PI/2+j*PITCH
+				for band in [[.69,.80,.144,city.BRASS],[.80,2.04,.139,Color("174352")],[2.04,2.17,.144,city.BRASS]]:
+					casting.strip(casting.radial(a+.012,band[1]),casting.radial(a+PITCH-.012,band[1]),band[0],band[2],2*(band[2]-.12),band[3])
+				var mid := a+PITCH*.5
+				var enamel := Color("56e7da") if j%3 else Color("ffcc68")
+				casting.bar(mid,.86,1.34,.046,.181,.046,city.BRASS)
+				casting.bar(mid,1.34,1.93,.081,.181,.046,enamel)
+				for side in [-1.,1.]:
+					casting.bar(mid+side*.075,1.18,1.98,.028,.174,.032,city.BRASS)
+			leaves[n] = casting.attach(rotor,city.metal)
+			leaves[n].set_meta("count",count)
+		leaves[n].visible = count>0

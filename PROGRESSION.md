@@ -24,8 +24,22 @@ The central city and Northreach are playable. The later time bands are design go
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+
+| Cumulative milestone | 1 s decisions | 4 s decisions |
+| --- | ---: | ---: |
+| Eternal Sun | 16:09 | 16:09 |
+| Crown beacon | 26:03 | 30:05 |
+| Four charts and four returns | 27:18 | 32:41 |
+| Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
 
 Treat these as repeatable simulation measurements. Compare with fresh playtest splits before drawing conclusions about how long it takes someone to learn each mechanic.
+
+## Crown ring
+
+After lighting the Crown, finish a press and its matching table. Drag between the pair's map gears to cut tools. Drag the double-ringed gear to the Crown. Each pair funds one quadrant, in any order. Commissioning commits the pair until rewind and lets both machines keep their tooling once all six leaves seat. The press adds 2 N·m at the motor and the table adds 50% of base blank value.
+
+Each leaf takes one pass of the fitted machine's stations. The first half machines the part. The second feeds it automatically. In the Crown view, drag a ready gold pin to the reader to skip the remaining feed. Active star charts take priority. The machine continues feeding while the player works elsewhere. A stopped shaft cannot cut another leaf. Rewinding clears the ring.
 
 ## What earns, what limits and what persists
 

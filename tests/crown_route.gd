@@ -33,7 +33,20 @@ func ship(town: int, back: bool):
 	visit(map.freight_sign(game,9).get_center())
 	assert(chart.visible(map,s))
 
+func prepare(s):
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,4,4,4]
+	s.couplings = [1,1,1,1,1]
+	s.north.fill(3)
+	s.brass = 200000
+	s.speed = s.steady_speed(false)
+
 func run():
+	await route()
+	print("PASS: Crown route, four cable visits and safe docking")
+	quit()
+
+func route():
 	if "--explore" in OS.get_cmdline_user_args(): decision = 4.
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -44,12 +57,7 @@ func run():
 	chart = map.chart
 	var s = game.state
 	s.muted = true
-	s.levels = [3,2,3,1]
-	s.projects = [3,3,4,4,4]
-	s.couplings = [1,1,1,1,1]
-	s.north.fill(3)
-	s.brass = 200000
-	s.speed = s.steady_speed(false)
+	prepare(s)
 	game.island.populate(s)
 	map.enter(game)
 	settle()
@@ -121,5 +129,3 @@ func run():
 	game.hud.mouse = Vector2.ZERO
 	await capture("home")
 	print("Crown seconds | %.1f s decisions | shipments %.2f | charts %.2f | returns %.2f | total %.2f"%[decision,shipped,traced-shipped,elapsed-traced,elapsed])
-	print("PASS: Crown route, four cable visits and safe docking")
-	quit()

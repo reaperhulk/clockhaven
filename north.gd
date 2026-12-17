@@ -383,6 +383,7 @@ static func die_progress(s, press: int) -> float:
 static func cut_die(s, source: int) -> bool:
 	var press := source if source%2 else source-1
 	if not paired(s,press) or s.north_site>=0 or not s.couplings[4]: return false
+	if s.quadrants.has(press): return false
 	if s.die_orders.has(press) and (die_progress(s,press)<1. or s.die_orders[press].source==source): return false
 	var finish: float = s.shafts[4]+TAU*die_turns(source)/tool_ratio(source)
 	s.die_orders[press] = {"source":source,"finish":finish}
@@ -390,7 +391,37 @@ static func cut_die(s, source: int) -> bool:
 
 static func tooled(s, target: int) -> bool:
 	var press := target if target%2 else target-1
+	if quadrant_progress(s,press)==1.: return true
 	return s.die_orders.has(press) and s.die_orders[press].source!=target and die_progress(s,press)==1.
+
+# Each pair machines six segments on its fitted spindle. The other
+# workshop gets a matching set of tools when the last segment seats.
+const QUADRANT_COST := [90000,160000,240000,360000]
+
+static func quadrant_turns(source: int) -> int:
+	return 6*die_turns(source)
+
+static func quadrant_progress(s, press: int) -> float:
+	if not s.quadrants.has(press): return 0.
+	var order: Dictionary = s.quadrants[press]
+	var remaining: float = order.finish-s.shafts[4]
+	if remaining<=1e-8: return 1.
+	var progress := maxf(0.,1.-remaining*tool_ratio(order.source)/(TAU*quadrant_turns(order.source)))
+	return snappedf(progress,1./12) if absf(progress-snappedf(progress,1./12))<1e-12 else progress
+
+static func can_route(s, source: int) -> bool:
+	var press := source if source%2 else source-1
+	return source in range(1,9) and s.north[9]==3 and not s.quadrants.has(press) and tooled(s,source)
+
+static func route_quadrant(s, source: int) -> bool:
+	if not can_route(s,source) or not s.couplings[4]: return false
+	var press := source if source%2 else source-1
+	var price: int = QUADRANT_COST[PRESSES.find(press)]
+	if s.brass<price: return false
+	s.brass -= price
+	var finish: float = s.shafts[4]+TAU*quadrant_turns(source)/tool_ratio(source)
+	s.quadrants[press] = {"source":source,"finish":finish}
+	return true
 
 static func press_torque(s) -> float:
 	var total := BEACON_TORQUE*bonus(s,1)
@@ -490,3 +521,15 @@ static func beacon_gain(s, i: int) -> String:
 static func table_income(s, i: int) -> float:
 	if i<=0 or i>=9 or s.north[i]!=3 or PLAN[i][2]!="mint": return 0.0
 	return s.rate()*(1.0-1.0/trade(s))*(blanks(i)+premium(s,i))/(throughput(s)+premium_total(s))
+
+# Each pass cuts the leaf in its first half and feeds it automatically
+# in its second. A hand delivery only replaces the remaining feed.
+static func ready_leaf(s, press: int) -> int:
+	var steps := 6.*quadrant_progress(s,press)
+	return floori(steps) if fmod(steps,1.)>=.5 else -1
+
+static func seat_leaf(s, press: int, index: int) -> bool:
+	if index<0 or ready_leaf(s,press)!=index: return false
+	var order: Dictionary = s.quadrants[press]
+	order.finish = s.shafts[4]+TAU*(5-index)*die_turns(order.source)/tool_ratio(order.source)
+	return true

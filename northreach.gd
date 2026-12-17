@@ -462,6 +462,7 @@ func sync(s):
 			site.works.wheel.position.y = N.pickup_height(s,i,1)
 			site.works.sync(city,angle+sleeve,build>1)
 			site.works.sync_tooling(city,s,i,detail and i==selected and build>2)
+			if i==9: site.works.sync_quadrants(city,s)
 			var lod := 0 if detail and i==selected else 1
 			if site.works.wheel.mesh!=site.works.meshes[lod]: site.works.wheel.mesh = site.works.meshes[lod]
 		if i==0: collar.position.y = lerpf(LOWER,UPPER,clampf(build-1,0,1))
@@ -789,10 +790,28 @@ func die_at(game, p: Vector2) -> int:
 func die_partner(source: int) -> int:
 	return source+1 if source%2 else source-1
 
+func crown_drop(game) -> bool:
+	return pointer.distance_to(tool_point(game,9))<=39
+
+func quadrant_tip(s, press: int) -> Array:
+	var progress := N.quadrant_progress(s,press)
+	var pair := "%s + %s"%[N.NAMES[press],N.NAMES[press+1]]
+	if progress==1.: return [pair+"   •   Crown quadrant fitted","Both tools active   •   +2 N·m and +50% base value per blank"]
+	var cutter: int = s.quadrants[press].source
+	return [pair+"   •   Crown quadrant   %d%%"%floori(progress*100),
+		"%s   •   %d / 6 leaves   •   Visit Crown to speed up fitting"%[N.NAMES[cutter],floori(progress*6)] if s.couplings[4] else "Press 1 to connect the drive"]
+
 func die_tip(game, source: int) -> Array:
 	var s = game.state
 	var target := die_partner(source)
 	var press := mini(source,target)
+	if s.quadrants.has(press): return quadrant_tip(s,press)
+	if N.can_route(s,source) and s.couplings[4] and (die_source<0 or die_at(game,pointer)!=target):
+		var price: int = N.QUADRANT_COST[N.PRESSES.find(press)]
+		var action := "Release" if die_source>=0 and crown_drop(game) else "Drag to Crown"
+		if s.brass<price: return ["Crown quadrant   •   %dk brass"%(price/1000),"Save more brass to keep both tools   •   Drag to partner to switch"]
+		return ["%s → Crown   •   %dk brass   •   %d turns"%[N.NAMES[source],price/1000,N.quadrant_turns(source)],
+			action+" to keep both tools   •   Drag to partner to switch"]
 	var title := "%s → %s"%[N.NAMES[source],N.NAMES[target]]
 	var reward := "Coin dies   •   +50% base value per blank" if source%2 else "Valve seats   •   +2 N·m at motor"
 	var verb: String = "Drag to "+N.NAMES[target]
@@ -824,17 +843,32 @@ func tooling_line(s, i: int) -> String:
 	var progress := N.die_progress(s,press)
 	if progress<1.:
 		return "%s cutting %s   •   %d%%"%[N.NAMES[cutter],"coin dies" if cutter%2 else "valve seats",floori(100*progress)]
+	if s.quadrants.has(press): return quadrant_tip(s,press)[0]
+	if N.can_route(s,i): return "Drag this gear to the Crown on the map to keep both tools"
 	var bonus := "Coin dies   •   +50% base value per blank" if cutter==press else "Valve seats   •   +2 N·m at motor"
 	return bonus+"   •   Reverse on map to switch"
 
 func draw_pairs(h, hover: int):
 	var game = h.game
 	var s = game.state
+	if s.north[9]==3 and (N.can_route(s,hover) or not s.quadrants.is_empty()):
+		var center := tool_point(game,9)
+		if N.can_route(s,hover):
+			var p := tool_point(game,hover)
+			arrow(h,p.move_toward(center,23),center.move_toward(p,32),h.GOLD,false)
+			h.draw_circle(center,29,h.INK)
+			h.cog(center,17,h.GOLD)
+			if die_source>=0 and crown_drop(game): h.draw_circle(center,36,h.WHITE,false,2,true)
+		for j in 4:
+			var angle := PI*.5*j-PI*.5+.05
+			var done := N.quadrant_progress(s,N.PRESSES[j])
+			h.draw_arc(center,26,angle,angle+1.47,16,h.FAINT,4,true)
+			if done>0: h.draw_arc(center,26,angle,angle+1.47*done,16,h.MINT,5,true)
 	for press in N.PRESSES:
 		if not N.paired(s,press): continue
 		var progress := N.die_progress(s,press)
 		var cutter: int = s.die_orders[press].source if s.die_orders.has(press) else -1
-		if hover in [press,press+1] and cutter!=hover and (cutter<0 or progress==1.):
+		if not s.quadrants.has(press) and hover in [press,press+1] and cutter!=hover and (cutter<0 or progress==1.):
 			var a := tool_point(game,hover)
 			var b := tool_point(game,die_partner(hover))
 			var tint: Color = h.MINT if hover%2 else h.GOLD
@@ -852,7 +886,7 @@ func draw_pairs(h, hover: int):
 			if active: h.draw_circle(p,18,tint,false,2,true)
 			if cutter==i and progress<1.:
 				h.draw_arc(p,18,-PI/2,TAU*progress-PI/2,40,h.MINT,4,true)
-			if die_source>=0 and i==die_partner(die_source):
+			if die_source>=0 and i==die_partner(die_source) and not s.quadrants.has(press):
 				h.draw_circle(p,21,h.WHITE,false,2,true)
 
 func draw_workshops(h, hovered: int):
@@ -1730,7 +1764,7 @@ func input(game, event):
 			if start.distance_to(pointer)<9:
 				selected = source
 				frame(game,true)
-			elif die_at(game,pointer)==die_partner(source) and N.cut_die(s,source):
+			elif (crown_drop(game) and N.route_quadrant(s,source)) or (die_at(game,pointer)==die_partner(source) and N.cut_die(s,source)):
 				hint_age = 0
 				game.play_sound(game.SEAT)
 				game.save()
@@ -1759,7 +1793,7 @@ func input(game, event):
 		if polish.down:
 			polish.cancel()
 			return
-		if chart.held>=0 or chart.pressed_slot>=0:
+		if chart.leaf_press>=0 or chart.held>=0 or chart.pressed_slot>=0:
 			chart.release(game,pointer)
 			return
 		if freight_drag:
@@ -2263,12 +2297,21 @@ func overlay(h):
 	if recovery==N.Shift.NONE and governor_hover:
 		goal = "Governor   •   Automatic shifts at load changes"
 		help = "Foundry shifts down   •   Exchange shifts up   •   Manual shifts last until the next load"
-	if s.north[9]==3 and not detail and hovered<0 and cable<0:
+	if s.north[9]==3 and not detail and hovered<0 and cable<0 and not governor_hover and not selector:
 		goal = "Northreach restored   •   Ten beacons lit"
 		help = "Click a cable terminal to dispatch freight   •   %d / 4 delivered"%s.deliveries()
 		if s.deliveries()==0: help = "Visit the Crown to choose your first star chart"
 		elif chart.active(s)>=0: help = "Click the Crown to trace a constellation   •   %d / 4 lit"%chart.complete(s)
-		elif chart.complete(s)==4: help = "24 stars lit   •   Choose a guide at the Bell   •   +0.8× from freight on rewind"
+		elif chart.complete(s)==4:
+			goal = "24 stars lit   •   Four Crown quadrants fitted"
+			help = "All eight tools active   •   Choose a guide at the Bell to rewind"
+			for press in N.PRESSES:
+				if s.quadrants.has(press): continue
+				goal = "Crown quadrant   •   %s + %s"%[N.NAMES[press],N.NAMES[press+1]]
+				help = "Prime every valve and burnish every blank in this pair"
+				if N.paired(s,press): help = "Drag between their gear badges to cut tooling"
+				if s.die_orders.has(press): help = "Drag the double-ringed gear to the Crown to keep both tools"
+				break
 	if overview and hovered==9 and s.north[9]==3:
 		help = "Click to inspect the orrery   •   %d / 4 constellations"%chart.complete(s)
 	var press_view := primer.active(game)
@@ -2285,6 +2328,10 @@ func overlay(h):
 		var source := die_source if die_source>=0 else die_at(game,h.mouse)
 		draw_pairs(h,source)
 		if source<0 and hovered<0 and cable<0 and not governor_hover and not selector:
+			for press in s.quadrants:
+				if N.quadrant_progress(s,press)<1.:
+					source = s.quadrants[press].source
+					break
 			for press in s.die_orders:
 				if N.die_progress(s,press)<1.:
 					source = s.die_orders[press].source
@@ -2428,7 +2475,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if die_source>=0 or primer.down or polish.down or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

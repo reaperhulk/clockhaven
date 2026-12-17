@@ -44,6 +44,7 @@ var north_seats := {}
 var primed := 0
 var burnished := {}
 var die_orders := {}
+var quadrants := {}
 var north_weights := 0
 
 # One pre-fitted clutch can wait for funds. No brass is reserved. The player
@@ -2177,6 +2178,9 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			for press in die_orders:
 				var left: float = die_orders[press].finish-shafts[4]
 				if left>1e-8: limit = minf(limit,left/gearing(couplings[4]))
+			for press in quadrants:
+				var left: float = quadrants[press].finish-shafts[4]
+				if left>1e-8: limit = minf(limit,left/gearing(couplings[4]))
 			# A fare rebate can fund the next planned lift mid-frame.
 			for town in freight:
 				if returning(town):
@@ -2338,6 +2342,7 @@ func rewind(choice := -1) -> void:
 		primed = 0
 		burnished.clear()
 		die_orders.clear()
+		quadrants.clear()
 		north_weights = 0
 		governor = false
 		north_site = -1
@@ -2365,7 +2370,7 @@ func rewind(choice := -1) -> void:
 		input_angle = 0.0
 		output_angle = 0.0
 
-const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
+const SAVE_KEYS = ["guide","learned_charts","freight","banked_freight","banked_returns","payment_shift","chimes","banked_tunes","governor","primed","burnished","die_orders","quadrants","north_weights","north","north_site","north_delivery","north_left","north_seats","works_offsets","mill_offsets","workshop_order","seated","feed_phase","prepared","order","ordered_slot","brass","levels","rewinds","drive","muted","speed","projects","jobs","suns","reserve","queued_winds","couplings","turns","shafts","crank","crank_slack","stroke","input_angle","output_angle"]
 
 # In-flight bridge cams and the sky carrier use the same output shaft.
 # These visual start angles have no effect on production forecasts.
@@ -2402,6 +2407,7 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	primed = 0
 	burnished.clear()
 	die_orders.clear()
+	quadrants.clear()
 	north_weights = 0
 	chimes.fill(0)
 	banked_tunes = 0
