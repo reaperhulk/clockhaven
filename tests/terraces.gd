@@ -6,8 +6,8 @@ var frame := 0
 var peak := 0.0
 
 func sample(p: Vector2, held := false):
-	game.hud.mouse = p
 	game._process(1.0/30)
+	game.hud.mouse = p
 	if film:
 		cursor.show_at(p,held)
 		await RenderingServer.frame_post_draw
@@ -16,6 +16,14 @@ func sample(p: Vector2, held := false):
 
 func run():
 	var regrip := "--regrip" in OS.get_cmdline_user_args()
+	if "--pinions" in OS.get_cmdline_user_args() or not film:
+		for district in [1,2]:
+			await pinions(district)
+			game.free()
+		if film:
+			print("PASS: pinions")
+			quit()
+			return
 	await exercise(regrip)
 	if not film and not regrip:
 		game.free()
@@ -155,3 +163,95 @@ func two_strokes(p: Vector2):
 		await sample(p,true)
 	button(p,false)
 	assert(s.couplings[0]==1 and not game.gate_ready() and s.progress(4)>0.72)
+
+func pinions(district: int):
+	game = preload("res://main.tscn").instantiate()
+	game.benchmarking = true
+	root.add_child(game)
+	game.set_process(false)
+	if film:
+		DirAccess.make_dir_recursive_absolute(film)
+		cursor = preload("res://tests/pointer.gd").new()
+		game.hud.add_child(cursor)
+	var s = game.state
+	s.muted = true
+	s.levels = [3,2,1,0]
+	if district==2: s.projects[0] = 3
+	game.island.populate(s)
+	game.act("home")
+	game._process(3)
+	game.fly_to(district)
+	settle()
+	var k := district-1
+	var dock: Node3D = game.island.districts.docks[district]
+	var hub := dock.find_child("SocketWheel",true,false) as Node3D
+	var gears: Array[Node3D] = []
+	for item in game.island.gears:
+		if item[0]!=hub and item[0].get_parent().get_parent()==hub.get_parent().get_parent():
+			gears.append(item[0])
+	assert(gears.size()==3)
+	s.brass = 0
+	assert(s.stage(district,1))
+	s.turn_rim(district,10)
+	assert(not game.dial_ready())
+	s.brass = s.tooling_price(district)
+	game._process(0)
+	if district==1:
+		assert(game.district_roof_subject())
+		if film: await sample(game.dial_mark())
+		game.act("focus_roof")
+		settle()
+		game._process(0)
+		assert(game.roof_focused and game.socket_pin_radius()>35)
+	var offset := Vector3(.21,game.island.wheel_index(.264,12).y,0)
+	var error := 0.
+	for index in 3:
+		var pin := gears[index]
+		var axis := pin.get_parent_node_3d()
+		var p: Vector2 = game.screen_point(axis.to_global(offset))
+		if film:
+			for j in 5: await sample(p)
+		assert(game.socket_pin_at(game.dial_mark())<0)
+		assert(game.socket_pin_at(p)==index and game.hud.target(p)=="rim")
+		button(p,true)
+		assert(game.socket_pin==index and game.turning_dial)
+		var shaft: float = s.shafts[k]
+		var initial := pin.rotation.y
+		for i in 21:
+			if index==1 and i==8: s.brass = s.order_price()
+			var travel := .09*i
+			p = game.screen_point(axis.to_global(offset.rotated(Vector3.UP,travel)))
+			move(p)
+			await sample(p,true)
+			assert(game.socket_pin==index and not s.couplings[k])
+			assert(absf(s.shafts[k]-shaft-travel*12./32)<.0001)
+			error = maxf(error,absf(angle_difference(initial+travel,pin.rotation.y)))
+			assert(absf(angle_difference(-s.shafts[k],hub.rotation.y))<.0001)
+		button(p,false)
+		assert(game.socket_pin==-1 and s.couplings[k]==int(index>0))
+		assert(error<.0001)
+		await sample(p)
+	if not film:
+		var axis := gears[0].get_parent_node_3d()
+		var p: Vector2 = game.screen_point(axis.to_global(offset))
+		button(p,true)
+		assert(game.socket_pin==0)
+		var start: float = s.shafts[k]
+		for step in [-1,-2,-3,-2,-1,0]:
+			p = game.screen_point(axis.to_global(offset.rotated(Vector3.UP,.1*step)))
+			move(p)
+			await sample(p,true)
+			assert(absf(s.shafts[k]-start)<.0001)
+		for step in range(1,80):
+			p = game.screen_point(axis.to_global(offset.rotated(Vector3.UP,.12*step)))
+			move(p)
+			if not game.turning_dial: break
+			await sample(p,true)
+		assert(game.socket_pin==-1 and not game.turning_dial and s.couplings[k]==1)
+		assert(is_equal_approx(s.progress(district+3),.50))
+		button(p,false)
+	if district==1:
+		game.act("focus_roof")
+		settle()
+		assert(not game.roof_focused)
+	print("Pinions ",district," peak error ",error)

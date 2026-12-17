@@ -320,6 +320,7 @@ var ellipse_grip := false
 var stripe_grip := false
 var orbit_grip := preload("res://orbit_grip.gd").new()
 var turning_pinion := false
+var socket_pin := -1
 var crank_row := 0
 var crank_pending := 0.0
 var crank_sample := Vector2.ZERO
@@ -395,6 +396,28 @@ func windlass_key() -> int:
 	var span: float = angle*(state.tooling_stop(1)-state.HAND_LIMIT)
 	var middle: float = (finish-span*0.5)*state.WINDLASS_RATIO
 	return posmod(roundi((yaw+middle)*Districts.WINDLASS_KEYS/TAU),Districts.WINDLASS_KEYS)
+
+# All three 12-tooth pinions mesh with the same 32-tooth center.
+# Hold one axle through the drag even if the cursor crosses another.
+func socket_pin_center(index: int) -> Vector2:
+	var teeth := Districts.SOCKET_PAIR.y
+	var face := island.wheel_index(teeth*Districts.SOCKET_PITCH,teeth)
+	var center := island.ring_point(index*TAU/3,Districts.PIN_DISTANCE,Districts.SOCKET_Y+face.y)
+	return screen_point(island.districts.docks[region].to_global(center))
+
+func socket_pin_radius() -> float:
+	return Districts.SOCKET_PAIR.y*Districts.SOCKET_PITCH*800/zoom
+
+func socket_pin_vector(p: Vector2, index: int) -> Vector2:
+	return (p-socket_pin_center(index))/Vector2(1,-view_sine)
+
+func socket_pin_at(p: Vector2) -> int:
+	if not state.socket_drive(region) or not dial_ready() or on_dial_handle(p): return -1
+	var radius := socket_pin_radius()
+	for i in 3:
+		var distance := socket_pin_vector(p,i).length()
+		if distance>radius*.24 and distance<=radius*1.08: return i
+	return -1
 
 func socket_index() -> Vector3:
 	var teeth := Districts.SOCKET_PAIR.x
@@ -597,6 +620,7 @@ func over_roof_pinion(p: Vector2) -> bool:
 	return r>0.23 and r<1.1
 
 func dial_vector(p: Vector2) -> Vector2:
+	if socket_pin>=0: return socket_pin_vector(p,socket_pin)
 	if turning_pinion: return pinion_vector(p)
 	return (p-dial_center())/Vector2(1.0,view_sine)
 
@@ -1004,6 +1028,7 @@ func drag_rim(p: Vector2):
 		v = sail_plane().affine_inverse()*p
 		minimum = 0.16
 	if turning_pinion: minimum = pinion_radius()*0.23
+	if socket_pin>=0: minimum = socket_pin_radius()*.24
 	if v.length()<minimum:
 		crank_pending = 0
 		ratchet_slack = 0.0
@@ -1068,6 +1093,9 @@ func advance_rim(p: Vector2, delta: float):
 		delta = minf(delta,rim_budget*ratio)
 		rim_budget = maxf(0,rim_budget-delta/ratio)
 		rim_spent = true
+	# The governor caps hand travel at the gripped wheel. Let the
+	# actual train convert it to dial radians after applying that cap.
+	if socket_pin>=0: delta *= state.dial_ratio(region)/absf(state.drum_step(state.Train.SOCKET_PIN))
 	var priming := turning_pinion and early_pinion()
 	if turning_pinion and not priming: delta *= state.dial_ratio(region)
 	var load := pending_load()
@@ -1836,6 +1864,7 @@ func abort_drag():
 	ellipse_grip = false
 	stripe_grip = false
 	turning_pinion = false
+	socket_pin = -1
 	crank_row = 0
 	crank_pending = 0
 	ratchet_slack = 0.0
@@ -2272,6 +2301,7 @@ func district_roof_subject() -> bool:
 	if region==3:
 		if state.projects[2] in [0,2,3]: return true
 		return state.projects[2]==1 and state.assembling(6) and state.progress(6)>=state.HAND_LIMIT-1e-8
+	if region==1 and state.socket_drive(1): return dial_ready()
 	if globe_view(): return true
 	if region==2 and state.socket_drive(2): return true
 	if early_pinion(): return true
@@ -2305,6 +2335,8 @@ func focus_roof():
 			frame_tide(tide_tool())
 		elif globe_view():
 			frame_globe()
+		elif region==1 and state.socket_drive(1):
+			visit_district(island.districts.docks[1].global_position+Vector3.UP*.36,5.6,1.21,yaw)
 		elif region==2 and state.socket_drive(2):
 			var dock: Node3D = island.districts.docks[2]
 			var line = island.districts.lines[2]
@@ -3658,7 +3690,8 @@ func _input(event):
 						var slot := port_at(start)
 						var at_hub := hub_hit(start,slot)
 						if at_hub: slot = 0
-						var dial := handle or on_dial(start)
+						var fine := socket_pin_at(start) if not handle and not slot and not at_hub else -1
+						var dial := handle or fine>=0 or on_dial(start)
 						var paddle := on_paddle(start)
 						if handle or ((paddle or dial or on_rim(start)) and slot==0 and start.distance_to(hub)>32):
 							if pin and state.dial_pinion_stage(region) and state.projects[4]==1:
@@ -3678,6 +3711,7 @@ func _input(event):
 							if dial: state.grip_rim(region)
 							turning_dial = dial
 							turning_pinion = pin
+							socket_pin = fine
 							if region==3 and dial: crank_row = crank_at(start)
 							turning_rim = region
 							rim_takeover = state.can_take_over(region)

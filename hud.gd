@@ -162,7 +162,7 @@ func world_hit(p):
 			var bridge: PackedVector3Array = game.Districts.bridge_ends(game.Districts.location(game.region))
 			var foot := Geometry2D.get_closest_point_to_segment(p,game.screen_point(bridge[0]),game.screen_point(bridge[1]))
 			return "visit0" if p.distance_to(foot)<340/game.zoom else "pair"
-		if not game.ledger and (game.on_rim(p) or game.on_dial(p) or game.on_paddle(p)): return "rim"
+		if not game.ledger and (game.on_rim(p) or game.on_dial(p) or game.socket_pin_at(p)>=0 or game.on_paddle(p)): return "rim"
 	if not game.region and not game.inspecting and not game.ledger and s.levels[3]:
 		var strike: Vector3 = game.island.great_bell.global_position-Vector3.UP*0.7
 		if p.distance_to(game.screen_point(strike)) < 520/game.zoom: return "rewind"
@@ -836,6 +836,16 @@ func guide_travel() -> float:
 
 func dial_guide():
 	var s = game.state
+	if s.socket_drive(game.region):
+		var index: int = game.socket_pin if game.turning_dial else game.socket_pin_at(mouse)
+		if index>=0:
+			var center: Vector2 = game.socket_pin_center(index)
+			var radius: float = game.socket_pin_radius()*.90
+			var path := PackedVector2Array()
+			var side: float = ((center-game.dial_center())/Vector2(1,game.view_sine)).angle()
+			for i in 21:
+				path.append(center+Vector2.from_angle(side+1.25-i*.125)*Vector2(1,game.view_sine)*radius)
+			arc_guide(path)
 	var travel := guide_travel()
 	var arc := PackedVector2Array()
 	for i in 33:
@@ -2033,6 +2043,7 @@ func roof_button(stroke := PackedVector2Array()):
 		title = "Focus copper  [F]" if game.region==5 or game.early_pinion() else "Focus rings  [F]"
 		if game.globe_view(): title = "Focus globe  [F]"
 		if game.state.solar_cage(game.region): title = "Focus Sun  [F]"
+		if game.region==1 and game.state.socket_drive(1): title = "Focus gears  [F]"
 		if game.region==2 and game.state.socket_drive(2): title = "Focus row  [F]"
 		if game.region==3:
 			title = ["Focus gates  [F]","Focus towers  [F]","Focus axle  [F]","Focus wheel  [F]"][game.tide_tool()]
@@ -3153,7 +3164,11 @@ func world():
 				if s.order!=3: help += "   •   "+("Motor engaged" if s.couplings[k] else "Refit gears to resume")
 			elif not s.couplings[k] and s.order!=game.region:
 				help = action+"   •   Refit gears to resume"
-			if game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
+			if s.socket_drive(game.region) and not game.turning_rim and game.roof_focused and game.dial_ready():
+				help = "Center clockwise   •   Copper counterclockwise for fine control"
+			if game.socket_pin>=0 or (not game.turning_rim and game.socket_pin_at(mouse)>=0):
+				help = "Turn copper counterclockwise   •   12 → 32 teeth"
+			elif game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
 	elif game.inspecting: help = "Tap copper to shift   •   Shift + drag to pan"
 	if s.overloaded():
