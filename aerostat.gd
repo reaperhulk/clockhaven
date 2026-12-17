@@ -60,9 +60,9 @@ static func shift(s,mode: int) -> bool:
 	s.North.govern(s)
 	return true
 
-static func forecast(s,fast: bool) -> Vector3:
+static func forecast(s,fast: bool,relief := 0.) -> Vector3:
 	var speed := HIGH if fast else LOW
-	var load: float = weight(s)*speed+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)+s.Honey.load_at(s)+(s.Rounds.LOAD if s.round_stop>0 else 0.)
+	var load: float = (weight(s)-relief)*speed+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)+s.Honey.load_at(s)+(s.Rounds.LOAD if s.round_stop>0 else 0.)
 	var best: Vector2 = s.North.forecast(s,s.couplings[4],load)
 	if s.governor:
 		for gear in [1,2]:
@@ -132,7 +132,28 @@ static func can_tie(s,i: int) -> bool:
 	return i in range(3) and active(s,i) and s.fleet.stays[i]!=count(s,i)
 
 static func tie(s,i: int,stage: int) -> bool:
-	if not can_tie(s,i) or count(s,i)!=stage: return false
-	s.fleet.stays[i] = stage
+	return tie_all(s,{i:stage})
+
+static func valid_run(s,run: Dictionary) -> bool:
+	if not run: return false
+	for i in run:
+		if not can_tie(s,i) or count(s,i)!=run[i]: return false
+	return true
+
+# Preview both drives with the proposed springs. Keep the running
+# transmission untouched until every loose end is on the right dock.
+static func preview(s,run: Dictionary) -> Vector3:
+	if not valid_run(s,run): return Vector3.ZERO
+	var relief := 0.
+	for i in run: relief += .70*WEIGHT[run[i]]
+	var next := forecast(s,high(s),relief)
+	if automatic(s):
+		var other := forecast(s,not high(s),relief)
+		if other.z>next.z or (other.z==next.z and high(s)): return other
+	return next
+
+static func tie_all(s,run: Dictionary) -> bool:
+	if not valid_run(s,run): return false
+	for i in run: s.fleet.stays[i] = run[i]
 	s.North.govern(s)
 	return true

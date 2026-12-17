@@ -86,7 +86,7 @@ As parts arrive, a teal ring marks a terminal with a pawl ready. Drag the gold *
 
 **Rig the Silk fleet.** After the twelfth pattern, open Silk fleet on the kingdom map. Drag a red spool to a dock for motor torque or a teal spool for northern trade income. The numbered rows work as stationary targets. Fit a gondola, rigging, envelope and beacon on each ship. Each spool sets the role of the entire ship. You can change a finished ship’s role for free.
 
-Drag the gold clutch to Sun for heavy loads or Ring for speed. After three parts, Auto picks the faster working ratio. If the platform stalls, try Sun or drag a teal pin to its matching ship or row to take 70% of that part’s weight off the drive. Press V to see the fleet from the side and again to return.
+Drag the gold clutch to Sun for heavy loads or Ring for speed. After three parts, Auto picks the faster working ratio. If the platform stalls, try Sun or drag a teal pin to its matching ship or row to take 70% of that part’s weight off the drive. Keep holding after reaching a dock, pass through another teal pin and drag to its matching dock. Release on the final dock to tie them together or pull away to cancel. The preview shows the new line torque and carrier rpm. Press V to see the fleet from the side and again to return.
 
 **Build the Skyway.** After all three ships have beacons, open Skyway from Silk fleet. Drag a wheel to the marked bearing. The small wheel doubles the hoist speed and load. The large wheel reduces both to two thirds. Compare required and available torque before placing a wheel.
 

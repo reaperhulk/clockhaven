@@ -2475,6 +2475,7 @@ func input(game, event):
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
 		if assist.held: assist.move(game,pointer)
 		mill.draw_thread(game,pointer)
+		if yard.inside: yard.trace(game,pointer)
 		bridge.trace(game,pointer)
 		lathe.trace(game,pointer)
 		hive.trace(game,pointer)

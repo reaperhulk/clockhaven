@@ -37,6 +37,62 @@ func shift(t,mode: int):
 	assert((2 if A.automatic(s) else int(A.high(s)))==mode)
 	for i in 3: assert(absf(initial[i]-A.angles(s)[i])<1e-7)
 
+func remaining(s) -> float:
+	var sample = s.simulation_copy()
+	for j in 800:
+		if A.total(sample)==12: return j*.25
+		sample.advance(.25)
+	return INF
+
+# Replay the same beacon lift with and without the continuous gesture.
+# Keep the timing and inputs of the two campaign routes independent.
+func rigging(t):
+	var game = t.game
+	var y = t.map.yard
+	var original = game.state
+	var s = original.simulation_copy()
+	var released: float = t.released
+	var gestures: int = t.gaps.size()
+	game.state = s
+	var baseline := remaining(s)
+
+	for cancel in [true,false]:
+		t.click(y.spring(game,0),true,false)
+		var initial := A.angles(s)
+		for i in 3:
+			if cancel:
+				s.advance(.4)
+				y.sync(t.map,s)
+			if i: t.move_to(y.spring(game,i))
+			assert(y.held==3+i and y.rig.size()==i+1)
+			t.move_to(y.socket(game,i) if i!=1 else y.row(i).get_center())
+			assert(y.reached and A.weight(s)==90.)
+			if not cancel and i==1: await t.capture("fleet-chain")
+		var quote := A.preview(s,y.rig)
+		assert(quote.z>0.)
+		if cancel:
+			assert(A.angles(s)!=initial)
+			t.click(y.row(0).get_center(),false,false)
+			assert(A.weight(s)==90. and y.rig.is_empty())
+			s = original.simulation_copy()
+			game.state = s
+			y.sync(t.map,s)
+			continue
+		var expired = s.simulation_copy()
+		expired.shafts[4] = A.limit(expired)+.0001
+		var stays: Array = expired.fleet.stays.duplicate()
+		assert(not A.tie_all(expired,y.rig) and expired.fleet.stays==stays)
+		t.click(y.socket(game,2),false,false)
+		assert(is_equal_approx(A.weight(s),27.) and A.angles(s)==initial and s.brass==original.brass)
+		assert(A.forecast(s,A.high(s)).is_equal_approx(quote))
+		assert(not A.tie_all(s,{0:3,1:3,2:3}))
+	var tied := remaining(s)
+	print("Beacon lift | unchanged %.2f s | three stays %.2f s"%[baseline,tied])
+	assert(tied<baseline and is_finite(baseline))
+	game.state = original
+	t.released = released
+	t.gaps.resize(gestures)
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -108,6 +164,7 @@ func play(t):
 			assert(A.angles(s)==idle)
 			await t.capture("fleet-stall")
 			shift(t,2 if fast else 0)
+			await rigging(t)
 		if fast:
 			for i in 3:
 				t.wait_for_drive(t.decision)

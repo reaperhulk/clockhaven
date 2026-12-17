@@ -165,6 +165,10 @@ Each completed part contributes 0.8 N·m at the motor for Lift or 12% of base no
 
 Both routes deliberately stall the final lift for seven seconds. The faster route rigs two Lift ships, one Trade ship, enables Auto and ties spring stays to reduce each active load by 70%. It adds 2:06. The slower route uses one Lift ship, two Trade ships and the sun drive without springs. It adds 5:57. These runs vary several choices together.
 
+You can tie multiple springs in one drag. Connect a teal pin to its numbered ship or row, then keep holding and catch the next pin. Releasing on the last matching target engages all the springs together. A wrong drop or a part finishing while you drag cancels the whole gesture. Each row shows the part’s load at the carrier. The preview below shows the input load and steady carrier speed after gearing.
+
+The fleet replay also compares copies of the same three-beacon lift after stall recovery. At quarter-second resolution, the exploratory lift took 145 seconds without springs and 45.5 with all three tied. The active setup with Auto took 138.75 and 40.75 seconds respectively. This comparison excludes time spent dragging and leaves both full campaign routes unchanged.
+
 ## Skyway
 
 The twelve spans are the first specialization challenge. A chosen gear remains part of the bridge. It sets both hoist speed and span length. The output gear seats only when the player connects it after the lift. Each 32-tooth output restores the original shaft speed and direction.

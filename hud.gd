@@ -3788,8 +3788,8 @@ func controls_menu():
 			control_section(670,175,"Silk fleet",[
 				["Red spool → dock","Lift for motor torque"],
 				["Teal spool → dock","Trade for income"],
-				["Spool → row","Use a stationary target"],
-				["Teal pin → dock","Tie the matching spring"],
+				["Teal pin → dock","Match the ship or row"],
+				["Dock → next pin","Chain ties before release"],
 				["Finished ship","Change its role for free"],
 				["V","Toggle the side view"]])
 		elif silk:

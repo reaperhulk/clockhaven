@@ -22,7 +22,8 @@ var carrier: Node3D
 var planets := []
 var docks := []
 var stays := []
-var stage_at_press := -1
+var rig := {}
+var reached := false
 var fittings := []
 var stock := {}
 var inside := false
@@ -249,6 +250,21 @@ func hit(game,p: Vector2) -> int:
 		if Geometry2D.get_closest_point_to_segment(p,low,top(game,i)).distance_to(p)<=43: return i
 	return -1
 
+func trace(game,p: Vector2):
+	if held not in [3,4,5]: return
+	var s = game.state
+	if not A.valid_run(s,rig): return
+	if hit(game,p)==held-3:
+		reached = true
+		return
+	if not reached: return
+	for i in 3:
+		if not rig.has(i) and A.can_tie(s,i) and p.distance_to(spring(game,i))<19:
+			held = 3+i
+			rig[i] = A.count(s,i)
+			reached = false
+			return
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	if overlook:
@@ -265,7 +281,8 @@ func press(game,p: Vector2) -> bool:
 	for i in 3:
 		if A.can_tie(game.state,i) and spring(game,i).distance_to(p)<26:
 			held = 3+i
-			stage_at_press = A.count(game.state,i)
+			rig = {i:A.count(game.state,i)}
+			reached = false
 	if held in [-1,6] and handle(game,grip).distance_to(p)<32: held = 2
 	return true
 
@@ -282,7 +299,8 @@ func release(game,p: Vector2):
 		return
 	if from>=3:
 		var i := from-3
-		if hit(game,p)==i: ok = A.tie(s,i,stage_at_press)
+		if hit(game,p)==i: ok = A.tie_all(s,rig)
+		rig.clear()
 	elif from==2:
 		for mode in 3:
 			if p.distance_to(handle(game,mode))<47: ok = A.shift(s,mode)
@@ -301,6 +319,9 @@ func overlay(h) -> Array:
 	var level := A.total(s)
 	var want := hit(game,map.pointer) if held in [0,1] or held>=3 else -1
 	var ink: Color = h.INK
+	var tying := held in [3,4,5]
+	var more := false
+	var loose := 0
 	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
 	h.label(812,154,"Silk fleet",28,h.WHITE,true)
 	h.label(1046,153,"%d / 12 parts"%level,18,h.MINT,false,166)
@@ -325,19 +346,31 @@ func overlay(h) -> Array:
 		var tint: Color = h.MINT if active or n==4 else h.GOLD
 		var type: String = "Ready" if n==4 else A.STAGES[n]
 		var price := "Refit free" if n==4 else "%dk brass"%(A.PRICE[n]/1000)
-		if active: price = "%d%%"%int(A.fraction(s,i)*100.)
+		if active:
+			var untied := A.can_tie(s,i)
+			if untied: loose += 1
+			var tension: float = A.WEIGHT[n]*(1. if untied and not (tying and rig.has(i)) else .30)
+			price = "%d%%   %.1f N·m"%[int(A.fraction(s,i)*100.),tension]
 		h.draw_circle(p,18,ink)
 		h.ring(p,19,tint)
 		h.label(p.x-16,p.y+6,str(i+1),17,tint,true,32)
-		if A.can_tie(s,i) and (held<0 or held==3+i):
+		if tying and rig.has(i) and held!=3+i:
+			var anchor := spring(game,i)
+			h.draw_line(anchor,p.move_toward(anchor,26),ink,7,true)
+			h.draw_line(anchor,p.move_toward(anchor,26),h.MINT,3,true)
+			h.draw_circle(anchor,6,h.MINT)
+			h.ring(p,28,h.MINT)
+		elif A.can_tie(s,i) and (held<0 or held==3+i or (tying and reached)):
+			if tying and held!=3+i: more = true
 			var eye := spring(game,i)
 			h.draw_circle(eye,14,ink)
 			h.ring(eye,15,h.MINT)
 			h.label(eye.x-16,eye.y+6,str(i+1),16,h.MINT,true,32)
-			if held==3+i: h.ring(p,30,h.MINT)
+			if held==3+i: h.ring(p,30,h.GOLD if want==i else h.MINT)
+			elif tying: h.ring(eye,20,h.GOLD)
 		if active: h.draw_arc(p,24,-PI/2,TAU*A.fraction(s,i)-PI/2,48,h.MINT,4,true)
 		if held in [0,1] and not active: h.ring(p,29,h.MINT if i==want else h.GOLD)
-		h.panel(810,y,399,48,ink,h.MINT if want==i else h.EDGE,11)
+		h.panel(810,y,399,48,ink,h.MINT if (tying and held==i+3) or (not tying and want==i) else h.EDGE,11)
 		h.label(821,y+31,str(i+1),18,tint,true,25)
 		h.label(862,y+31,type,18,h.WHITE,true)
 		h.label(1002,y+31,price,16,h.FAINT,false,134)
@@ -358,6 +391,7 @@ func overlay(h) -> Array:
 	var current := 2 if A.automatic(s) else int(fast)
 	var from := handle(game,current)
 	for mode in (3 if level>=3 else 2):
+		if tying: break
 		var p := handle(game,mode)
 		var label: String = ["Sun","Ring","Auto"][mode]
 		var tint: Color = h.GOLD if current==mode else h.MINT
@@ -369,18 +403,33 @@ func overlay(h) -> Array:
 		h.label(p.x-27,p.y+41,label,13,tint,true,54)
 	if held in range(6):
 		var source: Vector2 = spring(game,held-3) if held>=3 else (from if held==2 else spool(held).get_center())
-		map.arrow(h,source,map.pointer)
+		var end: Vector2 = map.pointer
+		if tying and want==held-3:
+			end = socket(game,want).move_toward(source,35)
+		map.arrow(h,source,end)
 	if level==12:
 		h.panel(810,595,399,50,h.INK,h.GOLD,12)
 		h.label(810,627,"Skyway   •   %d / 12 spans   →"%s.Skyway.count(s),19,h.GOLD,true,399)
 	else:
 		h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
-		h.label(800,641,"A spool sets the role of the whole ship",15,h.FAINT,false,424)
+		var tip := "A spool sets the role of the whole ship"
+		if loose: tip = "Each spring carries 70% of its part’s weight"
+		if loose>1: tip = "Drag pin → dock → next pin to tie several springs"
+		h.label(800,641,tip,15,h.FAINT,false,424)
 	var title := "Drag silk onto a dock or its numbered row"
 	var help := "Drag the clutch between Sun and Ring   •   Auto unlocks at 3 parts" if level<3 else "Drag the gold clutch to Auto to follow the fastest drive"
-	if held in [3,4,5]:
-		title = "Tie the spring to dock %d   •   Cut its load by 70%%"%(held-2)
-		help = "Release over the matching ship or its numbered row"
+	if tying:
+		var after := A.preview(s,rig)
+		var before := A.forecast(s,fast)
+		title = "Line %.1f → %.1f N·m   •   Carrier %.1f → %.1f rpm"%[before.x,after.x,before.z,after.z]
+		help = "Release on ship %d or row %d   •   Pull away to cancel"%[held-2,held-2]
+		if not A.valid_run(s,rig):
+			title = "Part finished   •   Release and start a new line"
+			help = ""
+		elif want==held-3:
+			help = "Release to tie %d   •   Keep dragging to another teal pin" %rig.size() if more else "Release to secure the rigging"
+		elif reached and more:
+			help = "Catch another teal pin or return to dock %d to tie"%(held-2)
 	elif held==2:
 		title = "Sun for heavy lifts   •   Ring for speed"
 	elif held in [0,1]:
@@ -397,5 +446,5 @@ func overlay(h) -> Array:
 		for i in 3:
 			if A.can_tie(s,i): help = "Drag a teal pin to the matching dock to cut its load by 70%"
 		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:
-			help = "Overloaded   •   Drag the clutch to the centre" if fast else "Press X for Torque and 1 for Reduction"
+			help = "Overloaded   •   Drag the gold clutch to Sun" if fast else "Press X for Torque and 1 for Reduction"
 	return [title,help]
