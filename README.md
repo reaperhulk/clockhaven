@@ -354,7 +354,8 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | --- | --- |
 | `inspection-mechanics` | Shadows, central gear contact, Windmill sails and Tidal engagement |
 | `inspection-input` | Gear placement, crank motion and spring winding |
-| `inspection-map` | Navigation, camera views, Northreach and tower |
+| `inspection-map` | Navigation and camera views |
+| `inspection-northreach` | Towers, freight, workshops and the Crown ring |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
 | `inspection-motion` | Bench, Brassworks and winder frames |
 | `inspection-progression` | Pacing, branch comparisons, district lifts and route data |
