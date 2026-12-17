@@ -66,6 +66,65 @@ func preset():
 	s.shafts[1] = saved
 	s.chimes.fill(0)
 
+func press_b():
+	var key := InputEventKey.new()
+	key.keycode = KEY_B
+	key.pressed = true
+	game._input(key)
+	settle()
+	game.update_camera()
+	game._process(0)
+
+func city_music():
+	var music = game.carillon
+	var s = game.state
+	music.select(1)
+	for j in 4:
+		var p: Vector2 = music.pin(game,j,0)
+		button(p,true)
+		button(music.pin(game,j,1),false)
+		if j==1:
+			# Leaving part way through a drag preserves only seated pins.
+			button(music.pin(game,j+1,0),true)
+			assert(music.dragging)
+			press_b()
+			assert(not music.open and not music.dragging and music.queued==2)
+			s.couplings[1] = 0
+			game._process(20)
+			assert(music.queued==2 and s.chimes[1]==0)
+			s.couplings[1] = 1
+			press_b()
+			assert(music.open and music.tune==1 and music.queued==2)
+	await snapshot("loaded")
+	button(Vector2(913,700),true)
+	button(Vector2(913,700),false)
+	settle()
+	assert(not music.open and music.queued==4)
+	var reward: float = s.rewind_gain()
+	s.brass = s.cost(0)
+	game.act(0)
+	assert(s.jobs.has(0))
+	var clock = game.island.clocks[0]
+	for step in 1600:
+		if step==10: game.act("shift")
+		var n: int = s.chimes[1]
+		game._process(.05)
+		if s.chimes[1]==n: continue
+		var angle: float = PI-clock.minute.rotation.y
+		var past := wrapf(angle-music.HOURS[1][n]*TAU/12,-PI,PI)
+		assert(past>=-.00001 and past<.15,str(past))
+		if n==1: await snapshot("building")
+		if n==3: break
+		assert(s.rewind_gain()==reward)
+	assert(s.chimes[1]==4 and not music.armed and is_equal_approx(s.rewind_gain(),reward+.1))
+	await snapshot("earned")
+	game._process(4)
+	assert(music.last_strike==0)
+	press_b()
+	assert(music.open and music.tune==0)
+	s.chimes.fill(0)
+	print("City performance | 4 strikes through a build and shift, +0.1 on final strike")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -101,6 +160,7 @@ func run():
 	s.shift(true)
 	game._process(1)
 	await preset()
+	await city_music()
 	s.muted = false
 	for i in 6:
 		await snapshot("tune%d"%i)
@@ -146,9 +206,22 @@ func run():
 	assert(s.chimes.count(4)==6)
 	s.rewind()
 	assert(s.chimes.count(0)==6 and is_equal_approx(s.permanent(),3.6))
+	# A final pin waiting at the instant of rewind must neither pay
+	# this era nor survive to strike in the next one.
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,0,0,0]
+	s.chimes[0] = 3
+	game.island.populate(s)
+	music.select(0)
+	music.seat(game,3)
+	game.act("rewind")
+	game.act("yes")
+	game._process(game.REWIND_TIME)
+	assert(not music.armed and s.banked_tunes==6 and s.rewinds==2)
 	print("PASS: carillon 24 strikes in ",elapsed*0.1," s, stopped clutch, save and rewind")
 	# Accelerated strikes share one audio buffer. Let the mixer drain it.
 	for player in music.voices: player.stop()
+	for player in game.sounds: player.stop()
 	await create_timer(0.5).timeout
 	game.queue_free()
 	await process_frame

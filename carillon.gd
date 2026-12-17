@@ -1,12 +1,13 @@
 extends RefCounted
-## A pin catches the actual Starwatch minute hand. Unplayed pins never
-## advance in the background, even when offline production is enabled.
+## Seated pins follow the Starwatch shaft in every live view. Only
+## strikes are saved, so offline production cannot play a tune.
 const LIFTS := [[0,3],[1,2],[2,3],[3,4],[4,2],[4,4]]
 const HOURS := [[2,5,8,11],[10,1,4,7],[4,8,10,1],[7,9,12,4],[11,3,6,9],[12,3,7,10]]
 const NOTES := [[0,4,7,12],[12,7,9,4],[2,5,9,7],[7,4,2,0],[4,7,11,9],[7,9,11,12]]
 var open := false
 var tune := 0
 var queued := 0
+var last_strike := 0.
 var armed: bool:
 	get: return queued>0
 var to_strike := 0.0
@@ -32,11 +33,12 @@ func enter(game):
 	game.ledger = false
 	open = true
 	pressed = null
-	select(0)
-	for i in LIFTS.size():
-		if ready(game.state,i) and game.state.chimes[i]<4:
-			select(i)
-			break
+	if not armed and last_strike<=0:
+		select(0)
+		for i in LIFTS.size():
+			if ready(game.state,i) and game.state.chimes[i]<4:
+				select(i)
+				break
 	var dial = game.island.clocks[0].dial
 	game.flight = game.create_tween()
 	game.flight.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -49,6 +51,7 @@ func select(i: int):
 	sounding = -1
 	tune = i
 	queued = 0
+	last_strike = 0
 	dragging = false
 	depth = 0
 
@@ -64,7 +67,8 @@ func seat(game,note: int):
 		to_strike = fposmod(HOURS[tune][note]*TAU/12-angle,TAU)
 	queued += 1
 
-func tick(game):
+func tick(game,delta := 0.):
+	last_strike = maxf(0,last_strike-delta)
 	if not armed: return
 	var s = game.state
 	var clock = game.island.clocks[0]
@@ -84,7 +88,9 @@ func tick(game):
 			to_strike += posmod(HOURS[tune][note+1]-HOURS[tune][note],12)*TAU/12
 		strike(game,note)
 		played = true
-	if played: game.save()
+	if played:
+		last_strike = 3.
+		game.save()
 
 # Preview a finished score at listening tempo. This has no connection
 # to the train and cannot award progress.
@@ -111,7 +117,11 @@ func strike(game,note: int):
 
 func leave(game):
 	open = false
-	select(0)
+	# Discard an unfinished gesture without lifting any seated pins.
+	dragging = false
+	depth = 0
+	pressed = null
+	if replay: select(0)
 	game.resume_view()
 
 func input(game,event):
@@ -163,6 +173,19 @@ func sweep(h, note: int):
 	h.draw_circle(points[0],5,h.MINT,true,-1,true)
 	h.draw_circle(pin(game,note,1),22,h.MINT,false,3,true)
 
+func city_score(h):
+	var s = h.game.state
+	var played: int = s.chimes[tune]
+	var name: String = s.PROJECTS[LIFTS[tune][0]][LIFTS[tune][1]-1]
+	h.label(91,83,"+0.1 on rewind" if played==4 else name+"  [B]",15,h.MINT if played==4 else h.GOLD)
+	for j in 4:
+		var p := Vector2(246+18*j,77)
+		var color = h.MINT if j<played else (h.WHITE if j<played+queued else h.FAINT)
+		if j==played and armed:
+			h.draw_arc(p,8,-PI/2,-PI/2+maxf(.001,to_strike),32,h.MINT,2,true)
+		if j<played+queued: h.draw_circle(p,4,color,true,-1,true)
+		else: h.draw_circle(p,4,color,false,1.5,true)
+
 func overlay(h):
 	var game = h.game
 	var s = game.state
@@ -191,7 +214,7 @@ func overlay(h):
 	h.label(848,617,"Each tune adds 0.1 on rewind",18,h.GOLD)
 	h.label(848,649,"Production   ×%.1f   →   ×%.1f" % [s.permanent(),s.permanent()+s.rewind_gain()],17,h.MINT)
 	h.panel(838,680,370,52,h.PANEL,h.EDGE,12,"back")
-	h.label(838,713,"Return to city    [B]",18,h.WHITE,false,370)
+	h.label(838,713,"Keep playing in city    [B]" if armed else "Return to city    [B]",18,h.WHITE,false,370)
 	var hint := "Tune complete   •   Tap a finished row to listen"
 	if s.chimes.count(4)==6: hint = "Six tunes complete   •   Tap any row to listen"
 	if s.muted: hint = "Tune complete   •   Press M to hear the music"

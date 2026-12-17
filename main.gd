@@ -3039,6 +3039,7 @@ func rewind_step(delta: float):
 			north.trace(-1,state.north)
 			north.browsing = false
 			north.chart.chosen = -1
+		carillon.select(0)
 		state.rewind(hud.next_star)
 		island.engaged = -1
 		island.crank_angle = state.crank
@@ -3259,7 +3260,7 @@ func _process(delta):
 	countdown -= delta
 	if countdown < 0:
 		save()
-	if carillon.open: carillon.tick(self)
+	if carillon.armed or carillon.last_strike>0: carillon.tick(self,delta)
 	hud.tick(delta)
 
 func save():
