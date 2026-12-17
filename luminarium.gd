@@ -1,0 +1,341 @@
+extends RefCounted
+const O = preload("res://optics.gd")
+const M = preload("res://metalwork.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const INK := Color("102545")
+const TEAL := Color("067169")
+const GOLD := Color("eb9845")
+const PALE := Color("fff0a3")
+const RED := Color("bc482a")
+const GLOW := Color("57ffd8")
+const DYE := [Color("08cbd1"),Color("ff5c39"),Color("9180ff"),Color("1bef90"),Color("ffbe2d")]
+const LINK := Rect2(810,308,390,62)
+const RACK := Rect2(60,589,222,71)
+const ROUTE := Rect2(996,589,224,71)
+const RECOVER := Rect2(490,590,300,66)
+var root: Node3D
+var stations := []
+var batches := []
+var row := -1
+var inside := false
+var wide := false
+var heard := -1
+var held := -1
+var stage := -1
+var serial := -1
+var notice := ""
+var until := 0
+var mesh := {}
+var metal: ShaderMaterial
+var glass: ShaderMaterial
+
+func axis(map,n: int) -> Vector3:
+	return map.junction.seat(map,n+6,3)+U*5.25
+
+func part(parent,p: Vector3,key: int,lit := false) -> MeshInstance3D:
+	var item := MeshInstance3D.new()
+	item.mesh = mesh[key]
+	item.material_override = glass if lit else metal
+	parent.add_child(item)
+	item.position = p
+	return item
+
+func prepare(c):
+	if metal: return
+	metal = c.metal.duplicate()
+	metal.set_shader_parameter("bounce",.24)
+	glass = c.metal.duplicate()
+	glass.set_shader_parameter("bounce",.77)
+	var base := M.new()
+	# Rise from the last gear cap at 1.9235, clear of the next lift.
+	base.disk(.145,-1.65,3.35,GOLD,20,false)
+	base.disk(.323,-1.66,2.602,TEAL,24,false)
+	for h in [-3.08,-2.88,-.43,-.24]:
+		base.disk(.367,h,.148,GOLD,24,false)
+	base.disk(.67,.037,.149,TEAL,20,false)
+	base.disk(1.52,.19,.205,INK,48,false)
+	base.ring(1.42,1.61,.265,.153,GOLD,48)
+	base.ring(1.44,1.59,.391,.16,TEAL,48)
+	base.ring(1.43,1.636,.496,.067,PALE,48)
+	base.ring(1.5,1.64,.364,.05,GOLD,48)
+	for j in 48:
+		base.bar(j*TAU/48.,1.46,1.58,.045,.541,.033,GOLD if j%4 else RED)
+	mesh[0] = base.bake()
+	var disk := M.new(true)
+	disk.disk(1.38,.416,.189,TEAL,48,true)
+	disk.ring(1.222,1.381,.529,.069,GOLD,48)
+	disk.ring(.927,1.21,.54,.086,INK,48)
+	disk.disk(.92,.57,.11,GOLD,32,true)
+	disk.disk(.84,.654,.095,INK,32,true)
+	for j in 12:
+		var a := TAU*j/12
+		disk.bar(a,.928,1.24,.152,.61,.071,GOLD,.088)
+		disk.bar(a,.964,1.202,.056,.662,.038,GLOW if j==0 else PALE,.079)
+	mesh[1] = disk.bake()
+	var rim := M.new()
+	rim.ring(.941,1.293,0.,.34,TEAL,32)
+	rim.ring(1.204,1.32,.199,.083,GOLD,32)
+	rim.ring(.914,1.036,.208,.118,PALE,32)
+	rim.disk(.947,-.14,.112,INK,32,false)
+	for j in 16:
+		rim.bar(j*TAU/16.,1.012,1.245,.082,.245,.067,GOLD)
+	mesh[2] = rim.bake()
+	for i in 5:
+		var iris := M.new(true)
+		var tint: Color = DYE[i]
+		iris.disk(.917,.026,.159,tint.darkened(.37),32,true)
+		for j in 12:
+			var a := TAU*j/12
+			for sector in 2:
+				var b := a+(.026 if sector==0 else PI/6)
+				var shade: Color = GOLD if sector==0 else (tint if j%2 else tint.lightened(.35))
+				var p := iris.radial(a,.915)+U*.104
+				var q := iris.radial(b,.915)+U*.104
+				var u := iris.radial(a,.516)+U*.423
+				var v := iris.radial(b,.516)+U*.423
+				iris.quad(p,u,v,q,shade)
+				iris.quad(u,iris.radial(a,.17)+U*.54,iris.radial(b,.17)+U*.54,v,shade.lightened(.16))
+				a = b
+		iris.disk(.191,.54,.119,PALE,12,true)
+		mesh[3+i] = iris.bake()
+
+func build(map,n: int):
+	var c = map.city
+	var a := axis(map,n)
+	var fixed = c.group(root,a)
+	var panes := []
+	var p := -Z*3.57+U*2.51
+	c.box(fixed,p-U*1.01,Vector3(6.4,.412,1.32),TEAL)
+	c.box(fixed,p-U*.8,Vector3(6.4,.085,1.43),GOLD)
+	c.box(fixed,p-U*1.248,Vector3(6.4,.104,1.24),INK)
+	c.box(fixed,U*.113-Z*1.86,Vector3(.634,.183,3.72),GOLD)
+	c.box(fixed,U*.22-Z*2.43,Vector3(.442,.115,1.96),TEAL)
+	c.drum(fixed,p-U*1.524,.32,1.72,GOLD,.211,12)
+	for f in [-1,1]:
+		var post: Vector3 = p+X*(3.04*f)
+		c.drum(fixed,post,.131,2.046,GOLD,-1,12)
+		c.drum(fixed,post+U*.94,.229,.21,TEAL,-1,10)
+		c.drum(fixed,post+U*1.224,.217,.38,PALE,.02,10)
+		var frame: Vector3 = a+p+X*(1.472*f)
+		var socket = c.group(root,frame)
+		socket.rotation.x = .32
+		part(socket,Vector3.ZERO,2)
+		var pane = c.group(socket,Vector3.ZERO)
+		part(pane,Vector3.ZERO,3+(2*n+int(f==1))%5,true)
+		panes.append(pane)
+		c.drum(fixed,frame-a-U*.746,.259,.704,GOLD,.186,12)
+	map.Batch.bake_upright(fixed,c.metal)
+	part(root,a,0)
+	var rotor = c.group(root,a)
+	part(rotor,Vector3.ZERO,1)
+	var blank = c.group(rotor,U*.712)
+	var cut := part(blank,Vector3.ZERO,3,true)
+	stations.append({"cut":cut,"rotor":rotor,"blank":blank,"panes":panes,"last":-1.})
+
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func sync(map,s):
+	if not O.open(s):
+		if root:
+			ungroup()
+			root.queue_free()
+			root = null
+			stations.clear()
+		return
+	O.init(s)
+	if not root:
+		root = map.city.group(map,Vector3.ZERO)
+		prepare(map.city)
+	root.position = map.junction.root.position
+	var r := O.row(s)
+	while stations.size()<6*(r+1): build(map,stations.size())
+	var o: Dictionary = s.fleet.optics
+	var forming := {}
+	for i in o.jobs:
+		var job: Dictionary = o.jobs[i]
+		forming[job.id] = smoothstep(.45,1.,O.fraction(s,i)) if job.step==2 else 0.
+	for n in stations.size():
+		var b: Dictionary = stations[n]
+		var i := n%6
+		var phase := O.phase(s,n)
+		if phase!=b.last:
+			b.rotor.rotation.y = fmod(phase,TAU)
+			b.last = phase
+		var working: bool = r==n/6 and o.jobs.has(i)
+		b.blank.visible = working
+		if working:
+			b.cut.mesh = mesh[3+o.jobs[i].id%5]
+			var amount: float = (o.jobs[i].step+O.fraction(s,i))/3.
+			b.blank.scale = Vector3(.805+.08*amount,.25+.74*amount,.805+.08*amount)
+		for k in 2:
+			var id := 2*n+k
+			var fill: float = forming.get(id,1. if id<o.done+o.jobs.size() else 0.)
+			b.panes[k].visible = fill>.01
+			if fill>.01 and not is_equal_approx(b.panes[k].scale.x,fill):
+				b.panes[k].scale = Vector3.ONE*fill
+	if inside and wide and o.done==O.SIZE:
+		if not batches: batches = map.Instances.districts(map,[root])
+		for batch in batches: batch.sync_group(true)
+	elif batches: ungroup()
+
+func point(g,i: int) -> Vector2:
+	return g.screen_point(root.global_position+axis(g.north,6*row+i)+U*.97)
+
+func hit(g,p: Vector2) -> int:
+	for i in 6:
+		if point(g,i).distance_to(p)<68: return i
+	return -1
+
+func press(g,p: Vector2) -> bool:
+	held = -1
+	if not inside:
+		if g.north.junction.inside and O.open(g.state) and LINK.has_point(p):
+			held = 10
+			return true
+		return false
+	if wide:
+		held = 11
+		return true
+	var s = g.state
+	stage = O.row(s)
+	if O.count(s)>=O.SIZE: return true
+	if RACK.has_point(p): held = 6
+	elif ROUTE.has_point(p): held = 7
+	elif RECOVER.has_point(p) and stalled(s): held = 8
+	else:
+		var i := hit(g,p)
+		if s.fleet.optics.jobs.has(i):
+			held = i
+			serial = 3*s.fleet.optics.jobs[i].id+s.fleet.optics.jobs[i].step
+	return true
+
+func stalled(s) -> bool:
+	return O.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.
+
+func explain(message: String):
+	notice = message
+	until = Time.get_ticks_msec()+2000
+
+func release(g,p: Vector2):
+	until = 0
+	var k := held
+	held = -1
+	var s = g.state
+	if k>=10:
+		if k==11 or LINK.has_point(p): g.north.view_optics(g)
+		return
+	if not inside or k<0 or stage!=O.row(s): return
+	var dest := hit(g,p)
+	if k==8:
+		if not RECOVER.has_point(p) or not stalled(s): return
+		s.Honey.shift(s,0)
+		g.north.action(g,"reduction")
+	elif k==7:
+		if not ROUTE.has_point(p) or not O.toggle(s): return
+	elif k==6:
+		if not O.feed(s,dest):
+			if s.Honey.pending(s): explain("Finish the Apiary queue before loading glass")
+			elif not O.can_feed(s): explain("Finish a lens to release a slot")
+			elif dest>=0: explain("Choose an empty spindle")
+			else: explain("Drop the blank on a round spindle")
+			return
+	else:
+		var o: Dictionary = s.fleet.optics
+		if not o.jobs.has(k) or 3*o.jobs[k].id+o.jobs[k].step!=serial: return
+		if dest==k:
+			if not O.brake(s,k): return
+		elif not O.transfer(s,k,dest):
+			explain("Choose an empty spindle" if o.jobs[k].ready else "Wait for the cut to finish")
+			return
+	g.play_sound(g.SEAT if k==6 else g.LATCH,-7.)
+	g.save()
+
+func overlay(h) -> Array:
+	var g = h.game
+	var s = g.state
+	var o: Dictionary = s.fleet.optics
+	var done := O.count(s)
+	var title := "Luminarium   •   Gallery %d / 5   •   %d / 60 lenses"%[row+1,done]
+	if wide: return [title,"V or tap to return to the spindles"]
+	if done>=60: return [title,"All five galleries lit   •   V to see the full line"]
+	var jobs: Dictionary = o.jobs
+	var step := 0
+	var tip := "Drag a glass blank to a spindle   •   Grind, bevel, then polish"
+	var can := O.can_feed(s)
+	var source := -1
+	if held in range(6) and jobs.has(held) and jobs[held].ready: source = held
+	if held<0:
+		for i in 6:
+			if jobs.has(i) and jobs[i].ready:
+				source = i
+				break
+	if source>=0:
+		step = jobs[source].step+1
+		tip = "Drag the finished cut to another spindle to %s"%O.TASK[step].to_lower()
+		if jobs[source].route and o.auto: tip = "Route busy   •   Drag to a free spindle to redirect or wait"
+	elif not can: tip = "Tap a working spindle to brake or resume   •   All spindles share torque"
+	var prospective := -1
+	var pointer: Vector2 = g.north.pointer if held>=0 else h.mouse
+	var target := hit(g,pointer)
+	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var forecast := current
+	for i in 6:
+		var p := point(g,i)
+		var col: Color = h.WHITE
+		var label := "Spindle %d"%(i+1)
+		var status := "%.2f× speed"%s.Cross.factor(s.Cross.target(6+row*6+i))
+		if jobs.has(i):
+			var job: Dictionary = jobs[i]
+			col = h.MINT if job.ready else h.GOLD
+			var f := O.fraction(s,i)
+			label = O.TASK[job.step]+"  %d%%"%(f*100)
+			status = "%.1f rpm"%(s.Honey.rpm(s)*O.gain(s,i))
+			if job.ready: status = "Move to "+O.TASK[job.step+1]
+			elif job.brake: status = "Tap to resume"
+			elif o.auto and job.route and job.step<2: status = "Auto → %d"%(1+job.route[job.step+1])
+			h.draw_arc(p,53,-PI/2,-PI/2+TAU*f,48,col,4,true)
+			if job.ready: h.ring(p,58,h.MINT)
+		elif source>=0 or can:
+			var test: Vector3 = s.Rain.forecast(s,O.torque(s,i,step))
+			var rpm: float = test.z*O.gain(s,i)
+			status = "%s  ~%.0f s"%[O.TASK[step],O.travel(row,step)*60./(rpm*TAU)] if rpm>0. else "Would stall"
+			if step==0 and o.auto and o.paths.has(i):
+				label = "Route %d → %d → %d"%[i+1,o.paths[i][1]+1,o.paths[i][2]+1]
+			if target==i:
+				prospective = i
+				forecast = test
+				col = h.MINT if rpm>0 else h.GOLD
+			if held==6 or source>=0 or target==i: h.ring(p,54,col,.9 if i==target else .45)
+		h.panel(p.x-83,p.y+64,166,61,h.INK,col,12)
+		h.label(p.x-83,p.y+88,label,17,col,true,166)
+		h.label(p.x-83,p.y+111,status,16,h.FAINT,false,166)
+	if held==6 or (source>=0 and held==source):
+		var a: Vector2 = RACK.get_center() if held==6 else point(g,held)
+		g.north.arrow(h,a,pointer,h.MINT)
+	h.panel(47,575,1186,99,h.INK,h.EDGE,18)
+	h.panel(60,589,222,71,h.PANEL,h.GOLD if can else h.EDGE,12)
+	h.label(60,618,"Glass blank",20,h.GOLD if can else h.FAINT,true,222)
+	h.label(60,643,"48M brass" if can else ("Finish this gallery" if done%12+jobs.size()==12 else "All slots in use"),16,h.FAINT,false,222)
+	h.label(297,618,"Lenses in work",16,h.FAINT,false,169)
+	h.label(297,647,"%d / %d"%[jobs.size(),O.capacity(s)],20,h.WHITE,true,169)
+	if stalled(s):
+		h.panel(490,590,300,66,h.PANEL,h.GOLD,10)
+		h.label(490,629,"Engage reduction",18,h.GOLD,true,300)
+		tip = "Stall   •   Tap a spindle to free torque or engage reduction"
+	else:
+		h.label(470,618,"After handoff" if prospective>=0 else "Drive torque",16,h.FAINT,false,325)
+		h.label(470,647,"%.1f / %.1f N·m"%[forecast.x,forecast.y],21,h.MINT if forecast.z>0 else h.GOLD,true,325)
+	h.label(799,618,"Learned routes",16,h.FAINT,false,184)
+	h.label(799,647,"%d / 6"%o.paths.size(),20,h.WHITE,true,184)
+	h.panel(996,589,224,71,h.PANEL,h.MINT if done and o.auto else h.EDGE,12)
+	h.label(996,618,"Auto routing" if done else "Route memory",18,h.MINT if done and o.auto else h.FAINT,true,224)
+	h.label(996,643,("On" if o.auto else "Off") if done else "Finish a lens",16,h.FAINT,false,224)
+	if Time.get_ticks_msec()<until: tip = notice
+	if can and s.brass<O.COST: tip = "Need 48M brass for a blank"
+	return [title,tip]

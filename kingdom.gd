@@ -67,6 +67,7 @@ const Helio = preload("res://heliograph.gd")
 const Rime = preload("res://rime.gd")
 const Weave = preload("res://weaving.gd")
 const Dial = preload("res://astrolabe.gd")
+const Optics = preload("res://optics.gd")
 const Cross = preload("res://crossdrive.gd")
 const Ballast = preload("res://ballast.gd")
 const Rain = preload("res://rainworks.gd")
@@ -2219,6 +2220,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				cam_stop = minf(cam_stop,minf(Air.limit(self),Skyway.limit(self)))
 				cam_stop = minf(cam_stop,minf(Rose.limit(self),Water.limit(self)))
 				cam_stop = minf(cam_stop,minf(Honey.limit(self),Cross.limit(self)))
+				cam_stop = minf(cam_stop,Optics.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
@@ -2289,6 +2291,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 			if fleet:
 				Honey.finish(self)
 				Cross.finish(self)
+				Optics.finish(self)
 			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.

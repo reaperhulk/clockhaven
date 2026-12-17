@@ -3595,6 +3595,14 @@ func controls_menu():
 				["Gold lights","Slots left on each cutter"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"]])
+		elif game.north.gallery.inside:
+			control_section(670,175,"Luminarium   [S]",[
+				["Glass blank","Drag to a spindle"],
+				["Finished cut","Drag to a free spindle"],
+				["Working spindle","Tap to brake or resume"],
+				["Auto routing","Repeat a learned path"],
+				["Busy route","Redirect by dragging"],
+				["V","Survey the galleries"]])
 		elif game.north.junction.inside:
 			control_section(670,175,"Crossdrive   [F]",[
 				["Pair → bearing","Fit connected gears"],

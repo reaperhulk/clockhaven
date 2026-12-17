@@ -160,7 +160,7 @@ func sync(map,s):
 			var id := idx*3+i
 			var fill := 1. if id<done else (C.fraction(s) if id==done else 0.)
 			var light = u.lights[i]
-			light.visible = fill>.001
+			light.visible = fill>.001 and not (i==2 and s.Optics.open(s) and idx/6<=s.Optics.row(s))
 			if light.visible and not is_equal_approx(light.scale.y,fill): light.scale.y = fill
 			if id>=fitted: continue
 			var k: int = s.fleet.cross.kits[id]
@@ -170,7 +170,7 @@ func sync(map,s):
 			phi = map.city.mesh_phase(PI/2 if i==1 else 0.,phi,teeth,64-teeth)
 			u.gears[i*2+1].rotation.y = fmod(phi,TAU)
 			u.angles[i] = phi
-	if map.highlift.inside and map.highlift.wide and done==C.SIZE:
+	if ((map.highlift.inside and map.highlift.wide) or (map.gallery.inside and map.gallery.wide)) and done==C.SIZE:
 		if not batches: batches = map.Instances.districts(map,[root])
 		for batch in batches: batch.sync_group(true)
 	elif batches: ungroup()
@@ -268,6 +268,9 @@ func overlay(h) -> Array:
 		tip = "All thirty drives connected" if done==C.SIZE else "Supply the next tower to uncover its input gear"
 		h.label(810,210,"All drives ready" if done==C.SIZE else "Waiting for Highlift",21,h.MINT,true)
 		h.label(810,258,"%d completed gear pairs"%done,18,h.WHITE)
+		if s.Optics.open(s):
+			h.panel(810,308,390,62,h.PANEL,h.GOLD,11)
+			h.label(810,346,"Luminarium   [S]",19,h.GOLD,true,390)
 	else:
 		var goal := C.factor(C.target(n))
 		h.label(810,185,"Input %.2f×   •   Output needed %.2f×"%[C.factor(C.step(s)),goal],18,h.GOLD)

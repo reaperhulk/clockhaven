@@ -1,0 +1,172 @@
+extends RefCounted
+## Each collet is clutched to one of six Crossdrive outputs. Strokes
+## share an unwrapped input angle, including across transmission shifts.
+const SIZE := 60
+const COST := 48000000
+const TASK := ["Grind","Bevel","Polish"]
+const LOAD := [17.,9.,4.]
+const TURNS := [1.,1.5,2.5]
+
+static func open(s) -> bool:
+	return s.Cross.count(s)==s.Cross.SIZE and s.Ballast.count(s)==180
+
+static func init(s):
+	if not open(s) or s.fleet.has("optics"): return
+	var rotors := []
+	rotors.resize(30)
+	rotors.fill(0.)
+	s.fleet.optics = {"done":0,"jobs":{},"paths":{},"rotors":rotors,"load":0.,
+		"start":0.,"stop":0.,"auto":true,"routed":0}
+
+static func count(s) -> int:
+	return s.fleet.optics.done if s.fleet.has("optics") else 0
+
+static func row(s) -> int:
+	return mini(4,count(s)/12)
+
+static func capacity(s) -> int:
+	var n := count(s)
+	return 1 if n<1 else (2 if n<12 else (3 if n<24 else 4))
+
+static func active(s) -> bool:
+	return s.fleet.has("optics") and s.fleet.optics.load>0.
+
+static func load_at(s) -> float:
+	return s.fleet.optics.load if active(s) else 0.
+
+static func gain(s,i: int) -> float:
+	return s.Rime.ratio(s)*s.Cross.factor(s.Cross.target(6+row(s)*6+i))
+
+static func travel(r: int,j: int) -> float:
+	return TURNS[j]*(1.+.075*r)*TAU
+
+static func torque(s,i: int,j: int) -> float:
+	# Deeper, harder blanks change which tool is most expensive.
+	var r := row(s)
+	return LOAD[j]*gain(s,i)*(1.32 if r>0 and (r-1)%3==j else 1.)
+
+static func running(job: Dictionary) -> bool:
+	return not job.ready and not job.brake
+
+static func extra(s,i: int) -> float:
+	var o: Dictionary = s.fleet.optics
+	if not o.jobs.has(i) or not running(o.jobs[i]): return 0.
+	return (s.Honey.travel(s)-o.start)*gain(s,i)
+
+static func fraction(s,i: int) -> float:
+	var job: Dictionary = s.fleet.optics.jobs[i]
+	return clampf((job.angle+extra(s,i))/travel(row(s),job.step),0.,1.)
+
+static func phase(s,n: int) -> float:
+	var saved: float = s.fleet.optics.rotors[n]
+	return saved+(extra(s,n%6) if n/6==row(s) else 0.)
+
+static func collect(s):
+	var o: Dictionary = s.fleet.optics
+	for i in o.jobs:
+		var delta := extra(s,i)
+		o.rotors[row(s)*6+i] += delta
+		o.jobs[i].angle += delta
+	o.start = s.Honey.travel(s)
+
+static func advance_job(o: Dictionary,i: int,dest: int):
+	var job: Dictionary = o.jobs[i]
+	o.jobs.erase(i)
+	job.step += 1
+	job.angle = 0.
+	job.ready = false
+	job.path.append(dest)
+	o.jobs[dest] = job
+
+static func plan(s):
+	var o: Dictionary = s.fleet.optics
+	# A free spindle may unblock another route. Scan in station order
+	# so restoring a dictionary cannot change who gets a shared tool.
+	if o.auto:
+		for pass_no in 6:
+			var moved := false
+			for i in 6:
+				if not o.jobs.has(i): continue
+				var job: Dictionary = o.jobs[i]
+				if not job.ready or not job.route: continue
+				var dest: int = job.route[job.step+1]
+				if o.jobs.has(dest): continue
+				advance_job(o,i,dest)
+				o.routed += 1
+				moved = true
+			if not moved: break
+	o.load = 0.
+	o.stop = INF
+	for i in o.jobs:
+		var job: Dictionary = o.jobs[i]
+		if not running(job): continue
+		o.load += torque(s,i,job.step)
+		var left: float = travel(row(s),job.step)-job.angle
+		o.stop = minf(o.stop,o.start+left/gain(s,i))
+	if not o.load: o.stop = o.start
+	s.Honey.tune(s)
+
+static func can_feed(s) -> bool:
+	if not open(s) or count(s)>=SIZE: return false
+	init(s)
+	var size: int = s.fleet.optics.jobs.size()
+	return size<capacity(s) and count(s)%12+size<12
+
+static func feed(s,i: int) -> bool:
+	if i not in range(6) or not can_feed(s) or s.brass<COST or s.Honey.pending(s): return false
+	var o: Dictionary = s.fleet.optics
+	if o.jobs.has(i): return false
+	collect(s)
+	var route: Array = o.paths.get(i,[]).duplicate() if o.auto else []
+	o.jobs[i] = {"id":o.done+o.jobs.size(),"path":[i],"route":route,"step":0,"angle":0.,"ready":false,"brake":false}
+	s.brass -= COST
+	plan(s)
+	return true
+
+static func transfer(s,i: int,dest: int) -> bool:
+	if not s.fleet.has("optics") or dest not in range(6): return false
+	var o: Dictionary = s.fleet.optics
+	if not o.jobs.has(i) or not o.jobs[i].ready or o.jobs.has(dest): return false
+	collect(s)
+	o.jobs[i].route = []
+	advance_job(o,i,dest)
+	plan(s)
+	return true
+
+static func brake(s,i: int) -> bool:
+	if not s.fleet.has("optics"): return false
+	var o: Dictionary = s.fleet.optics
+	if not o.jobs.has(i) or o.jobs[i].ready: return false
+	collect(s)
+	o.jobs[i].brake = not o.jobs[i].brake
+	plan(s)
+	return true
+
+static func toggle(s) -> bool:
+	if not count(s) or count(s)==SIZE: return false
+	collect(s)
+	s.fleet.optics.auto = not s.fleet.optics.auto
+	plan(s)
+	return true
+
+static func limit(s) -> float:
+	if not active(s): return INF
+	var h: Dictionary = s.fleet.hive
+	return h.anchor+(s.fleet.optics.stop-h.travel)/s.Honey.ratio(h.gear)
+
+static func finish(s):
+	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
+	collect(s)
+	var o: Dictionary = s.fleet.optics
+	var r := row(s)
+	for i in 6:
+		if not o.jobs.has(i): continue
+		var job: Dictionary = o.jobs[i]
+		if not running(job) or job.angle<travel(r,job.step)-.000001: continue
+		if job.step<2: job.ready = true
+		else:
+			o.paths[job.path[0]] = job.path.duplicate()
+			o.jobs.erase(i)
+			o.done += 1
+	if row(s)!=r: o.paths.clear()
+	plan(s)
