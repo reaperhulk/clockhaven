@@ -31,7 +31,8 @@ func run():
 			print("Deck at ",f)
 		if f==reverse: gesture(g,b,a)
 		if B.count(s)==2 and end<0:
-			end = f+30
+			# Preserve the full 1.45 s completion chime at 24 fps.
+			end = f+60
 			print("Canopy at ",f)
 		g._process(1./24.)
 		g.hud.queue_redraw()
@@ -45,4 +46,8 @@ func run():
 		if end==f: break
 	assert(end>0 and clicks==20,str([end,clicks]))
 	print("PASS: complete span")
+	if DisplayServer.get_name()=="headless":
+		g.free()
+		await process_frame
+		await create_timer(.4).timeout
 	quit()
