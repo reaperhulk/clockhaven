@@ -12,6 +12,7 @@ const RADIUS := .72
 const ENTRY := Rect2(964,640,227,46)
 const RIDE := Rect2(528,640,224,46)
 const SHIFT := Rect2(961,640,228,46)
+var bells := preload("res://skybells_view.gd").new()
 var opened := false
 var riding := false
 var stops := []
@@ -32,6 +33,7 @@ var rails := {}
 var flags := {}
 var old := {}
 var completed := -1
+var tuned := {}
 
 func build(map,side_id: int):
 	cargo = []
@@ -101,6 +103,15 @@ func build(map,side_id: int):
 			var hinge = c.group(tram,p+U*3.041+X*sign*.367)
 			c.box(hinge,-X*sign*.184,Vector3(.364,.016,.69),NAVY)
 			bay.append(hinge)
+		if j<4:
+			var bell = c.group(tram,p+U*3.05)
+			c.drum(bell,U*.065,.30,.13,GOLD,.24,20)
+			c.drum(bell,U*.22,.24,.18,Color("12848c"),.18,20)
+			c.drum(bell,U*.40,.18,.18,GOLD,.13,20)
+			c.drum(bell,U*.53,.13,.08,c.LIT,.07,16)
+			c.drum(bell,U*.63,.065,.12,GOLD,-1,12)
+			map.Batch.bake_upright(bell,c.metal)
+			bay.append(bell)
 		cargo.append(bay)
 	cars.append([tram,wheel,cargo])
 
@@ -110,7 +121,7 @@ func place(v,n: int) -> Vector3:
 func mast(v,map,n: int):
 	var c = map.city
 	var body = c.group(root,place(v,n))
-	c.drum(body,-U*.94,.11,1.74,c.GOLD,-1,8)
+	c.drum(body,-U*1.13,.11,.82,c.GOLD,-1,8)
 	c.drum(body,-U*.48,.22,.48,NAVY,.37,12)
 	c.drum(body,-U*.12,.63,.24,c.GOLD,-1,16)
 	map.Batch.bake_upright(body,c.metal)
@@ -130,11 +141,16 @@ func link(v,map,a: int,b: int):
 	map.Batch.bake_upright(edge,c.metal)
 	rails[b] = edge
 
-func badge(v,map,n: int,k: int):
+func badge(v,map,n: int,k: int,lit := false):
 	var c = map.city
-	var body = c.group(root,place(v,n)-U*(.96+.38*k))
-	c.drum(body,Vector3.ZERO,.39,.22,[c.GOLD,"54ebed",c.LIT][k],-1,12)
-	c.drum(body,-U*.14,.32,.06,NAVY,-1,10)
+	# Three seats between the rail bracket (-.72) and finial (-1.54).
+	var body = c.group(root,place(v,n)-U*(.85+.27*k))
+	if lit:
+		c.drum(body,U*.035,.52,.16,c.LIT,.26,20)
+		c.drum(body,-U*.075,.57,.06,c.GOLD,-1,20)
+	else:
+		c.drum(body,U*.025,.39,.16,[c.GOLD,"54ebed",c.LIT][k],-1,12)
+		c.drum(body,-U*.08,.32,.05,NAVY,-1,10)
 	map.Batch.bake_upright(body,c.metal)
 	flags[28*k+n] = body
 
@@ -163,6 +179,7 @@ func sync(v,map,s):
 			cars.clear()
 			cargo = []
 			flags.clear()
+			tuned.clear()
 			rails.clear()
 			old.clear()
 			completed = -1
@@ -189,14 +206,24 @@ func sync(v,map,s):
 		if completed:
 			for key in s.fleet.post.done:
 				if not flags.has(key): badge(v,map,key%28,key/28)
+	if tuned.size()!=P.Music.count(s):
+		for key in s.fleet.post.bells:
+			if not tuned.has(key):
+				flags[key].free()
+				badge(v,map,key%28,key/28,true)
+				tuned[key] = true
 	var w: Dictionary = s.fleet.get("post",{})
 	var side_id: int = w.path[0]/27 if w else 0
+	# Every street is seven lattice intervals. Recomputing pitch from
+	# translated endpoints magnifies float rounding by the full mileage.
+	var pitch: float = v.east.pos(Vector2i(7,0)).x
 	for k in 2:
 		var car: Array = cars[k]
 		var live: bool = k==side_id and P.active(s)
 		car[0].position = location(v,s) if live else place(v,k*27)
 		var incoming := P.incoming(s) if live else -1
-		var unload: int = P.weight(s,incoming) if incoming>=0 else 0
+		var music := live and P.Music.playing(s)
+		var unload: int = (1 if music else P.weight(s,incoming)) if incoming>=0 else 0
 		var phase := P.phase(s) if live else 0.
 		for j in 8:
 			var bay: Array = car[2][j]
@@ -210,13 +237,15 @@ func sync(v,map,s):
 			elif loaded and w.leg==0:
 				opening = smooth(phase/.035)
 				lift = smooth((phase-.035)/.085)
-			bay[0].visible = loaded
+			bay[0].visible = loaded and not music
 			bay[0].position.y = 2.04+1.01*lift
+			if j<4:
+				bay[3].visible = loaded and music
+				bay[3].position.y = bay[0].position.y
 			bay[1].rotation.z = opening*PI*.5
 			bay[2].rotation.z = -opening*PI*.5
 		if not live:
-			var length := place(v,0).distance_to(place(v,1))
-			car[1].rotation.z = -fmod((w.mileage[k] if w else 0)*length/RADIUS,TAU)
+			car[1].rotation.z = -fmod((w.mileage[k] if w else 0)*pitch/RADIUS,TAU)
 	tram = cars[side_id][0]
 	wheel = cars[side_id][1]
 	if not w: return
@@ -226,12 +255,13 @@ func sync(v,map,s):
 	if leg+2<path.size():
 		yaw = lerp_angle(yaw,bearing(v,path[leg+1],path[leg+2]),smooth(P.dwell(s)))
 	tram.rotation.y = yaw
-	var length := place(v,path[leg]).distance_to(place(v,path[leg+1]))
-	wheel.rotation.z = -fmod((w.mileage[side_id]+distance_fraction(s))*length/RADIUS,TAU)
+	wheel.rotation.z = -fmod((w.mileage[side_id]+distance_fraction(s))*pitch/RADIUS,TAU)
 
 func enter(g):
 	if not P.open(g.state): return
 	opened = true
+	bells.opened = false
+	if P.Music.ready(g.state) and (not P.active(g.state) or P.Music.playing(g.state)): bells.enter(g.state)
 	riding = false
 	note = ""
 	stops = []
@@ -251,6 +281,7 @@ func tick(v,g):
 		heard = -1
 		return
 	var s = g.state
+	if bells.opened: bells.tick(g)
 	if riding and following>=0 and P.active(s) and s.fleet.post.path[0]!=following:
 		riding = false
 		g.north.view_rail(g,-10)
@@ -265,6 +296,10 @@ func tick(v,g):
 func release(v,g,p: Vector2):
 	var s = g.state
 	note = ""
+	if bells.opened: return bells.release(v,g,p,self)
+	if not riding and not P.active(s) and P.Music.ready(s) and bells.ENTRY.has_point(p):
+		bells.enter(s)
+		return
 	if SHIFT.has_point(p) and P.tier(s)>0:
 		if P.active(s): P.shift(s)
 		fast = not fast
@@ -334,13 +369,14 @@ func release(v,g,p: Vector2):
 	g.play_sound(g.SEAT,-12.)
 
 func overlay(v,h) -> Array:
+	if bells.opened: return bells.overlay(v,h,self)
 	var g = h.game
 	var s = g.state
 	var net: Dictionary = s.Wire.tree(s)
 	var live := P.active(s)
 	var job: Dictionary = s.fleet.post if live else {}
 	var k := P.tier(s)
-	var title := "Night Post   •   %d / 78 deliveries   •   +%d trade"%[P.count(s),P.reward(s)]
+	var title := "Night Post   •   %d / 78 deliveries   •   +%d trade"%[P.count(s),P.reward(s)-P.Music.reward(s)]
 	var help := "Tap numbered roofs in order, then tap their winch to send"
 	var queue := P.queued(s)
 	var draft := queue if queue else stops
@@ -369,7 +405,7 @@ func overlay(v,h) -> Array:
 	if riding:
 		if P.incoming(s)>=0 and not job.mark: h.draw_circle(Vector2(640,340),135.,GOLD,false,3.,true)
 		return [title,help if live else "Tap to return to the map"]
-	var action := "Edit queue" if queue else "Undo sort" if original else ""
+	var action := "Sky Bells" if not live and P.Music.ready(s) else "Edit queue" if queue else "Undo sort" if original else ""
 	if not action and stops.size()>1:
 		var saved := path.size()-P.route(net,P.compact(net,stops)).size()
 		if saved>0: action = "Save %d spans"%saved

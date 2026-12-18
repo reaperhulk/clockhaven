@@ -3604,6 +3604,14 @@ func controls_menu():
 				["Slide the teal row","Shift the second tune"],
 				["Balance / Chord","Choose a matching total"],
 				["Comma","Skywire after the Choir"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened and game.north.sunline.wire.post.bells.opened:
+			control_section(670,175,"Sky Bells",[
+				["Number","Required arrival beat"],
+				["Start 1–6","Choose the first beat"],
+				["Teal ring","Reachable on this beat"],
+				["Tap in order","Link up to four bells"],
+				["Tap a stop","Undo from that stop"],
+				["W / E","Play from that winch"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened:
 			control_section(670,175,"Night Post",[
 				["Number","Weight of one order"],
@@ -4039,6 +4047,14 @@ func controls_menu():
 				["Balance","Minimum pairs"],
 				["Chord","Maximum pairs"],
 				["Two medals per link","Keep both forever"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened and game.north.sunline.wire.post.bells.opened:
+			control_section(670,423,"Three movements",[
+				["Prelude","Advance one per span"],
+				["Mirror","Go back one per span"],
+				["Counterpoint","Two on vertical lines"],
+				["Each bell","18 trade"],
+				["Each extra bell","+8 linked strike bonus"],
+				["Express","Faster, higher torque"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened:
 			control_section(670,423,"Courier",[
 				["Gold ring","Tap for 4 extra trade"],
@@ -4279,6 +4295,10 @@ func controls_menu():
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)
 			label(147,698,"Balance reduces pump load. Chord adds trade. Complete the Crown Charter to keep both earned bonuses.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened and game.north.sunline.wire.post.bells.opened:
+			label(147,673,"The clock wraps from 6 to 1. The winch starts on your chosen beat. Each span advances the hand.",17,WHITE,false,986)
+			label(147,698,"Long routes can reach different beats. Send a single bell or change the cables in Skywire.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened:
 			label(147,673,"Fewer spans make a faster trip. Pack roofs on one branch together to save the return journey.",17,WHITE,false,986)

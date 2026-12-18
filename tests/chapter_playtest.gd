@@ -138,7 +138,9 @@ func run():
 		assert(g.chapters.initial.begins_with("0 / "),g.chapters.initial)
 		if site>1 and site<33: assert(g.survey.inspected(g.north)==site,str(site))
 		if site==33: assert(g.north.hours.inside)
-		if g.chapters.postal(): assert(g.north.sunline.close==-10 and g.north.sunline.wire.post.opened)
+		if g.chapters.postal():
+			assert(g.north.sunline.close==-10 and g.north.sunline.wire.post.opened)
+			assert(g.north.sunline.wire.post.bells.opened==(menu.STARTS[i][1]=="skybells"))
 		elif site>=37: assert(g.north.sunline.inside and g.north.sunline.close==-3-2*(site-37))
 		if g.flight: g.flight.custom_step(3.)
 		g._process(.1)

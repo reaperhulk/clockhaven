@@ -327,7 +327,7 @@ func overlay(v,h) -> Array:
 	h.label(88,670,"Choir   [V]",17,h.WHITE,true,168)
 	if s_ready(s):
 		h.panel(964,640,227,46,h.INK,h.MINT,12)
-		h.label(964,670,"Night Post   •   %d / 78"%s.Post.count(s),17,h.MINT,true,227)
+		h.label(964,670,"Sky Bells   •   %d / 78"%s.Post.Music.count(s) if s.Post.Music.ready(s) and (not s.Post.active(s) or s.Post.Music.playing(s)) else "Night Post   •   %d / 78"%s.Post.count(s),17,h.MINT,true,227)
 	if queue:
 		h.panel(994,640,196,46,h.INK,h.EDGE,12)
 		h.label(994,670,"Cancel queue",17,h.WHITE,true,196)

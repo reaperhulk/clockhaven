@@ -1,6 +1,7 @@
 extends RefCounted
 ## One dispatch follows the path between consecutive addresses, then
 ## returns empty. Deliveries and load changes occur exactly at the mast.
+const Music = preload("res://skybells.gd")
 const SIZE := 78
 const NAMES := ["Letters","Parcels","Instruments"]
 
@@ -14,7 +15,7 @@ static func count(s) -> int:
 	return s.fleet.post.done.size() if s.fleet.has("post") else 0
 
 static func reward(s) -> int:
-	return 12*count(s)+4*s.fleet.post.seals if count(s) else 0
+	return 12*count(s)+4*s.fleet.post.seals+Music.reward(s) if count(s) else 0
 
 static func tier(s) -> int:
 	return s.fleet.post.round if active(s) else mini(2,count(s)/26)
@@ -193,23 +194,29 @@ static func reserve(s,stops: Array) -> bool:
 	s.fleet.post.queue = stops.duplicate()
 	return true
 
+static func busy(s) -> bool:
+	return active(s) or s.Wire.active(s) or s.Duet.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s)
+
 static func send(s,stops: Array,fast: bool) -> bool:
-	if active(s) or s.Wire.active(s) or s.Duet.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
+	if busy(s): return false
 	if problem(s,stops) or (fast and not tier(s)): return false
 	if not s.fleet.has("post"):
 		s.fleet.post = {"done":{},"seals":0,"start":-1.,"runs":0,"distance":0,"mileage":[0,0],"queue":[]}
+	launch(s,stops,fast,mass(s,stops))
+	return true
+
+static func launch(s,stops: Array,fast: bool,cargo: int):
 	var w: Dictionary = s.fleet.post
 	w.round = tier(s)
 	w.path = route(s.Wire.tree(s),stops)
 	w.cams = cams(w.path,stops)
 	w.stops = stops.duplicate()
 	w.fast = fast
-	w.cargo = mass(s,stops)
+	w.cargo = cargo
 	w.leg = 0
 	w.mark = false
 	w.start = s.Honey.travel(s)
 	s.Honey.tune(s)
-	return true
 
 static func turns(s) -> float:
 	var w: Dictionary = s.fleet.post
@@ -241,7 +248,7 @@ static func incoming(s) -> int:
 	return w.stops[0]
 
 static func stamp(s,n: int) -> bool:
-	if n<0 or incoming(s)!=n or s.fleet.post.mark: return false
+	if Music.playing(s) or n<0 or incoming(s)!=n or s.fleet.post.mark: return false
 	s.fleet.post.mark = true
 	return true
 
@@ -249,7 +256,8 @@ static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.post
 	var n := incoming(s)
-	if n>=0:
+	if Music.playing(s): Music.finish_span(s,n)
+	elif n>=0:
 		w.stops.pop_front()
 		w.cargo -= weight(s,n)
 		w.done[28*w.round+n] = w.mark
@@ -261,7 +269,10 @@ static func finish(s):
 	w.start = s.Honey.travel(s)
 	if w.leg==w.path.size()-1:
 		w.start = -1.
-		w.runs += 1
+		if w.has("music"):
+			w.erase("music")
+			w.phrases += 1
+		else: w.runs += 1
 		if w.queue:
 			var next: Array = w.queue
 			w.queue = []

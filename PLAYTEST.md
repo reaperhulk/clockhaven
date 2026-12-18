@@ -269,3 +269,14 @@ Open **Display → Choose chapter → Night Post**. This starts a temporary sess
 4. On a fresh map, count out four roofs east from W and select the fourth. Select the third roof from the left one row above, then the first roof east of W. Try **Save 2 spans** and **Undo sort**. Can you see which part of the trip changed? Compare the two time estimates.
 
 For a repeatable 5-second capture, set `POST_FILM` to an empty directory and use a fresh temporary `XDG_DATA_HOME` with `godot --audio-driver Dummy --script tests/post_input.gd`. The capture produces 300 PNG frames for playback at 60 fps. The clock measures clip time. The headless test repeats the same motion and input without writing images.
+
+### Sky Bells
+
+Choose **Display → Choose chapter → Sky Bells** for a temporary session. This save has both winches, all 78 deliveries and no optional Duets.
+
+1. Keep start beat 1. From W, tap the next four bells along the bottom row in order, then W. Choose **Ride along**. Do the four notes line up with the car stopping and the bells dropping into the roof?
+2. Switch the starting beat and try to find a second combination without the hints in F1. Can you tell which number is the required beat and which is the stop order?
+3. In Mirror, the hand runs backwards. In Counterpoint, a vertical span advances the hand twice. Can you predict one route before the teal rings appear? Does changing a Skywire connection feel worth the work?
+
+To capture the first phrase with game audio, use a fresh temporary save directory and run
+`godot --fixed-fps 30 --write-movie /tmp/bells.avi --script tests/skybells_input.gd -- --record`.
