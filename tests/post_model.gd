@@ -11,6 +11,7 @@ static func prepare(s,alternate := false):
 	assert(P.open(s) and not W.active(s))
 
 func _initialize():
+	check_orders()
 	var s = preload("res://chapters.gd").new().load_start(preload("res://survey.gd").new(),14)
 	assert(not P.send(s,[1],false))
 	prepare(s)
@@ -118,3 +119,45 @@ func compare(origin,grouped: bool) -> Array:
 		assert(absf(elapsed-start-eta)<maxf(3.,eta*.25),str([stops,elapsed-start,eta]))
 	assert(P.reward(s)==936)
 	return [s.fleet.post.runs,s.fleet.post.distance,elapsed]
+
+# Each edge in the union of the requested paths must be crossed twice.
+# Exercise branch order independently of cargo weights and unlocks.
+func check_orders():
+	seed(377)
+	var norders := 0
+	var better := 0
+	for board in 50:
+		var net := {}
+		var roofs := []
+		for x in 7:
+			for y in 4:
+				var n := y*7+x
+				if n in [0,27]: continue
+				net[n] = n-(7 if y and (not x or randf()<.5) else 1)
+				roofs.append(n)
+		for ordering in 50:
+			roofs.shuffle()
+			var draft := roofs.slice(0,randi_range(1,8))
+			var original := P.route(net,draft)
+			var sorted := P.compact(net,draft)
+			var plan := P.route(net,sorted)
+			var required := {}
+			for roof in draft:
+				assert(sorted.has(roof))
+				for a in P.ancestors(net,roof): required[a] = true
+			assert(sorted.size()==draft.size())
+			assert(plan.size()-1==2*(required.size()-1))
+			assert(plan.size()<=original.size())
+			if plan.size()<original.size(): better += 1
+			var cams := P.cams(plan,sorted)
+			for i in plan.size()-1:
+				var d := absi(int(plan[i+1])-int(plan[i]))
+				assert(d==1 or d==7)
+				if not cams[i]: assert(plan[i]-plan[i-1]==plan[i+1]-plan[i])
+				var prev := 0.
+				for step in 41:
+					var f := P.distance_at(cams,i,step/40.)
+					assert(f>=prev-1e-7 and f<=1.0000001)
+					prev = f
+			norders += 1
+	print("PASS ",norders," plans, ",better," shortened")

@@ -7,6 +7,9 @@ func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,14)
 	Model.prepare(s)
+	# A fixed-step silent capture pauses the tree and can exit before the
+	# final latch sample finishes on the wall-clock audio thread.
+	if OS.get_environment("POST_FILM"): s.muted = true
 	set_meta("chapter",[14,s])
 	set_meta("playtest",true)
 	root.add_child(g)
@@ -159,6 +162,8 @@ func film(g,s,d,folder: String):
 		if DisplayServer.get_name()=="headless": continue
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(folder.path_join("%04d.png"%frame))==OK)
+	paused = false
+	await process_frame
 	assert(lowered and closed)
 	assert(absf(turn-PI)<.01 and P.count(s)>=1 and s.fleet.post.seals==1)
 	print("PASS: courier film | ",turn," radians | ",travel," travelled")

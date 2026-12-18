@@ -78,7 +78,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Rain Choir | 828:59 | 1206:56 |
 | Duets (optional) | 847:31 | 1283:22 |
 | Skywire (after Duets) | 855:49 | 1292:31 |
-| Night Post (after Duets) | ~869:00 | ~1316:00 |
+| Night Post (after Duets) | ~869:00 | 1315:29 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
