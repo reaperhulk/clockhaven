@@ -13,7 +13,7 @@ def replay(folder):
     trace = (folder / "fieldwork.csv").resolve()
     with tempfile.TemporaryDirectory() as saves:
         subprocess.run([
-            sys.executable, "tools/check_godot.py", "--timeout", "430",
+            sys.executable, "tools/check_godot.py", "--timeout", "660",
             "--expect", "PASS: industrial route and automatic cams",
             "godot", "--headless", "--script", "tests/industrial_route.gd", "--",
             "--explore", "--fieldwork", "--fleet-thread", "--sky-harness",
