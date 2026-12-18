@@ -56,8 +56,15 @@ func run():
 				for step in 600: direct.advance(.5)
 				assert(W.tree(save).size()==2 and save.fleet.wire==direct.fleet.wire and is_equal_approx(save.brass,direct.brass))
 			if n==8 and k:
+				var film := OS.get_environment("SKY_FILM")
+				if film:
+					press(g,d.CANCEL.get_center())
+					await record_cable(g,s,d,film)
+					return
 				await shot("wire-half")
 				press(g,d.LOOK.get_center())
+				g._process(0.)
+				assert(g.camera.get_cull_mask_value(1))
 				settle(g)
 				g.update_camera()
 				assert(d.detail)
@@ -69,6 +76,8 @@ func run():
 				assert(is_equal_approx(arm.scale.y,fposmod(W.progress(s)*12.,1.)))
 				await shot("wire-detail")
 				press(g,d.LOOK.get_center())
+				g._process(0.)
+				assert(g.camera.get_cull_mask_value(1))
 				settle(g)
 				g.update_camera()
 				assert(not d.detail)
@@ -84,12 +93,16 @@ func run():
 		print("Skywire grid draws ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 		assert(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME) in range(1,200))
 	press(g,d.LOOK.get_center())
+	g._process(0.)
+	assert(g.camera.get_cull_mask_value(1))
 	settle(g)
 	g.update_camera()
 	await shot("wire-lamps")
 	assert(g.camera.get_cull_mask_value(1))
 	if output: print("Skywire inspection draws ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	press(g,d.LOOK.get_center())
+	g._process(0.)
+	assert(g.camera.get_cull_mask_value(1))
 	settle(g)
 	g.update_camera()
 	assert(not W.send(s,6,1) and not W.send(s,2,1))
@@ -105,4 +118,28 @@ func run():
 	s.advance_offline(150.)
 	assert(W.balanced(W.tree(s)) and W.reward(s)==544)
 	print("PASS: Skywire | ",elapsed," seconds")
+	quit()
+
+# Fixed simulation steps keep playback at real speed on software renderers.
+func record_cable(g,s,d,folder: String):
+	for step in 400:
+		if W.progress(s)>=.5: break
+		g._process(.05)
+	assert(W.active(s) and W.progress(s)>=.5 and not W.queued(s))
+	paused = true
+	var flying := false
+	for frame in 408:
+		g.started_at = Time.get_ticks_msec()-int(frame*1000./30.)
+		if frame in [42,345]:
+			press(g,d.LOOK.get_center())
+			g.flight.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+			flying = true
+		if flying: flying = g.flight.custom_step(1./30.)
+		g.update_camera()
+		g._process(1./30.)
+		if flying: assert(g.camera.get_cull_mask_value(1))
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(folder.path_join("%04d.png"%frame))==OK)
+	assert(not W.active(s) and not d.detail and not g.camera.get_cull_mask_value(1))
+	print("PASS: Skywire film")
 	quit()

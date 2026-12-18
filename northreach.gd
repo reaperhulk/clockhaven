@@ -3708,6 +3708,9 @@ func overlay(h):
 		var tips := cutter.overlay(h)
 		goal = tips[0]
 		help = tips[1]
+	if sunline.inside and busy and sunline.close==-10 and s.Duet.open(s):
+		goal = "Skywire   •   %d / 26 cables"%s.Wire.tree(s).size()
+		help = "Inspecting the lanterns" if sunline.wire.detail else "Returning to the grid"
 	if sunline.inside and busy and sunline.close==-12:
 		goal = "Duets   •   Pumps %d → %d"%[sunline.duet.a+1,sunline.duet.b+1]
 		help = "Following the next performance" if s.Duet.active(s) else "Approaching the music boxes"

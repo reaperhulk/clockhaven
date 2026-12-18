@@ -3223,6 +3223,7 @@ func update_world_layer():
 	# symbols for every station. Keep all joints live for the return flight.
 	var line = north.sunline
 	var grid: bool = line.close==-10 and state.Duet.open(state) and not line.wire.detail
+	if flight and flight.is_running(): grid = false
 	var show_city: bool = not (north.browsing and line.inside and (line.close==-11 or grid))
 	if camera.get_cull_mask_value(1)!=show_city: camera.set_cull_mask_value(1,show_city)
 
