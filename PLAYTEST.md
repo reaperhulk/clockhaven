@@ -326,3 +326,13 @@ Start at **Skybridges**. Fit 70 cm on the left and 100 cm on the right. Drag gol
 Record the first crossing with both hauls at normal game speed using
 `godot --fixed-fps 24 --write-movie /tmp/assembly.avi --script tests/bridge_capture.gd`.
 The capture uses the Skybridges playtest fixture and checks all 20 latch events.
+
+### Lantern Freight
+
+Open **Display → Choose chapter → Lantern Freight**. Try three deliveries.
+
+1. Take the earliest pickup. Can you tell which moving car will collect your parcel and when the drive takes the load?
+2. Use **Next crossing** to book Iris, cancel the booking, then reserve a different car. Is it clear when the transfer clock starts?
+3. Try stamping the parcel itself as it crosses the middle of the bridge. On the next delivery, skip the stamp. Did the trade difference make it worth watching the belt?
+
+Report the first point where you lost track of the parcel or felt you were waiting for the machine.

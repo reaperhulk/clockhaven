@@ -9,6 +9,9 @@ const COST := 160000000
 static func open(s) -> bool:
 	return L.count(s)==126
 
+static func busy(s) -> bool:
+	return active(s) or s.Lantern.active(s)
+
 static func active(s) -> bool:
 	return s.fleet.has("skybridge") and s.fleet.skybridge.start>=0.
 

@@ -1,0 +1,221 @@
+extends RefCounted
+const L = preload("res://lantern.gd")
+const ENTRY := Rect2(472,588,336,66)
+const NEXT := Rect2(1041,126,180,47)
+const COLORS := [Color("6aefdf"),Color("ffb556"),Color("fa899b"),Color("b8abff")]
+const NAMES := ["Jade","Amber","Rose","Iris"]
+var inside := false
+var planning := false
+var held := -1
+var selected := -1
+var seen := -1
+var aboard := false
+var note := ""
+
+func number(s) -> int:
+	return mini(L.SIZE-1,L.count(s)+int(planning and L.can_book(s)))
+
+func plate(k: int) -> Rect2:
+	return Rect2(170+k*238,579,226,88)
+
+func dock(d,line,v,g) -> Vector2:
+	var n := number(g.state)
+	var ends := L.B.ends(L.link(n))
+	return g.screen_point(v.root.to_global(d.origin(line,v,ends[int(L.west(n))])+Vector3.UP*d.height(line,ends.x)))
+
+func pose(d,map,b,trip,h: float,s,i: int):
+	if not b.has("cars"):
+		var c = map.city
+		b.cars = [b.car]
+		for k in range(1,4):
+			var car = c.group(b.rig,Vector3.ZERO)
+			d.shoe(c,car)
+			c.drum(car,Vector3.UP*.50,.215,.30,COLORS[k],-1,10)
+			for j in k:
+				c.drum(car,Vector3.UP*(.39+.09*j),.23,.025,c.LIT,-1,10)
+			c.drum(car,Vector3.UP*.72,.325,.14,COLORS[k],.06,10)
+			map.Batch.bake_upright(car,c.metal)
+			b.cars.append(car)
+	for k in range(1,4):
+		d.ride(b,b.cars[k],L.phase(b,trip,k,h))
+
+	var job: Dictionary = s.fleet.lantern.live if L.active(s) else {}
+	var loaded: bool = not job.is_empty() and job.aboard and L.link(job.n)==i
+	if loaded and not b.has("parcel"):
+		var c = map.city
+		b.parcel = c.group(b.rig,Vector3.ZERO)
+		c.box(b.parcel,Vector3.UP*.883,Vector3(.37,.16,.32),d.INK)
+		c.box(b.parcel,Vector3.UP*.883,Vector3(.086,.167,.33),d.GOLD)
+		c.box(b.parcel,Vector3.UP*.883,Vector3(.38,.168,.06),c.LIT)
+		map.Batch.bake_upright(b.parcel,c.metal)
+	if b.has("parcel"):
+		b.parcel.visible = loaded
+		if loaded: b.parcel.transform = b.cars[job.car].transform
+
+func gate(d,line,v,g) -> Vector2:
+	var i := L.link(L.count(g.state))
+	var n := L.B.ends(i).x
+	var center: Vector3 = d.origin(line,v,n)+Vector3.RIGHT*L.B.SPAN*.5+Vector3.UP*d.height(line,n)
+	return g.screen_point(v.root.to_global(center))+Vector2(0.,-99.)
+
+func travel(g):
+	g.north.view_rail(g,-13)
+	g.survey.arrive(g)
+
+func enter(g):
+	if not L.open(g.state): return
+	inside = true
+	planning = false
+	held = -1
+	selected = -1
+	seen = L.count(g.state)
+	aboard = false
+	note = ""
+	travel(g)
+
+func tick(g):
+	var s = g.state
+	var now := L.count(s)
+	if now!=seen:
+		seen = now
+		g.play_sound(g.FINISH,-10.)
+		if not planning:
+			selected = -1
+			held = -1
+			if now<L.SIZE: travel(g)
+		planning = false
+		note = ""
+	var loaded: bool = L.active(s) and s.fleet.lantern.live.aboard
+	if loaded and not aboard: g.play_sound(g.SEAT,-11.)
+	aboard = loaded
+
+func hit_stamp(d,line,v,g,p: Vector2) -> bool:
+	var s = g.state
+	var job: Dictionary = s.fleet.lantern.live
+	var link := L.link(job.n)
+	if link<d.links.size() and d.links[link].has("parcel"):
+		var box: Node3D = d.links[link].parcel
+		if box.visible and p.distance_to(g.screen_point(box.global_position+Vector3.UP*.88))<48.: return true
+	return Rect2(gate(d,line,v,g)-Vector2(96,31),Vector2(192,62)).has_point(p)
+
+func press(d,line,v,g,p: Vector2):
+	held = -1
+	note = ""
+	if d.BACK.has_point(p): held = 4
+	elif NEXT.has_point(p): held = 5
+	elif L.active(g.state) and not planning:
+		if hit_stamp(d,line,v,g,p): held = 7
+	elif planning or not L.active(g.state):
+		for k in 4:
+			if plate(k).has_point(p): held = k
+		if p.distance_to(dock(d,line,v,g))<74.: held = 6
+
+func release(d,line,v,g,p: Vector2):
+	var pick := held
+	held = -1
+	var s = g.state
+	if pick==4 and d.BACK.has_point(p):
+		inside = false
+		d.enter(line,v,g)
+		return
+	if L.count(s)>=L.SIZE: return
+	if pick==5 and NEXT.has_point(p) and L.active(s):
+		if L.can_book(s):
+			planning = not planning
+			selected = -1
+			travel(g)
+		elif L.cancel(s):
+			g.play_sound(g.LATCH,-13.)
+			g.save()
+		return
+	if L.active(s) and not planning:
+		if pick==7 and hit_stamp(d,line,v,g,p) and L.stamp(s):
+			g.play_sound(g.SEAT,-8.)
+			g.save()
+		return
+	if pick in range(4): selected = pick
+	elif pick!=6: return
+	if selected<0 or p.distance_to(dock(d,line,v,g))>=74.: return
+	if L.send(s,selected):
+		g.play_sound(g.LATCH,-9.)
+		if planning: travel(g)
+		planning = false
+		selected = -1
+		g.save()
+	else: note = "Need 200M brass" if s.brass<L.COST else "Finish the current job first"
+
+func overlay(d,line,v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var n := number(s)
+	var i := L.link(n)
+	var pair := L.B.ends(i)
+	var side := int(L.west(n))
+	var live := L.active(s)
+	var finished := L.count(s)==L.SIZE
+	var omega: float = s.Honey.rpm(s)*TAU/60.
+	var title := "%s   •   %d / 99   •   +%d trade"%[L.SERVICES[n/33],L.count(s),L.reward(s)]
+	h.panel(89,126,151,47,h.INK,h.EDGE,12)
+	h.label(89,157,"Skybridges",17,h.WHITE,true,151)
+	h.panel(250,110,780,85,h.INK,h.EDGE,14)
+	var route := "%s    →    %s"%[g.survey.PLACE[pair[side]],g.survey.PLACE[pair[1-side]]]
+	h.label(250,144,"All three services restored" if finished else ("Reserve   •   " if planning else "")+route,22,h.GOLD,true,780)
+	if finished:
+		h.label(250,174,"33 crossings   •   Freight, mail and express in service",17,h.WHITE,false,780)
+		return [title,"V   •   See the whole line"]
+	var task := "Heavier cargo earns more trade"
+	if side: task = "Mail request   •   %s   •   +45 trade"%NAMES[L.requested(n)]
+	elif n>=2*L.B.LINKS: task = "First pickup +24   •   Advance booking +32"
+	var tip := "Drag a car to the gold ring   •   200M brass"
+	var job: Dictionary = s.fleet.lantern.live if live else {}
+	if live:
+		var remain: float = (job.drop if job.aboard else job.pickup)-s.Honey.travel(s)
+		var eta := "%s in %.1f s"%["Delivery" if job.aboard else "Pickup",maxf(0.,remain)/omega] if omega>.001 else "Drive stopped   •   Try Reduction"
+		if planning: tip = eta+"   •   Drag to gold to reserve"
+		else:
+			task = "%s   •   %s   •   +%d trade"%[NAMES[job.car],eta,job.bonus]
+			tip = "%.2f m/s   •   %.2f N·m at hive"%[omega*job.rate,L.load_at(s)]
+		var booked: bool = not s.fleet.lantern.queue.is_empty()
+		if booked: tip += "   •   %s reserved"%NAMES[s.fleet.lantern.queue.car]
+		if booked or L.can_book(s):
+			h.panel(1041,126,180,47,h.INK,h.MINT,12)
+			h.label(1041,157,"Cancel booking" if booked else "Watch current" if planning else "Next crossing",17,h.MINT,true,180)
+	h.label(250,174,task,17,h.WHITE,false,780)
+	var loading := not live or planning
+	if loading:
+		var hub := dock(d,line,v,g)
+		h.draw_circle(hub,57.,d.INK,false,11.,true)
+		h.draw_circle(hub,57.,h.GOLD,false,5.,true)
+		h.panel(hub.x-41,hub.y-18,82,36,h.GOLD,d.INK,11)
+		h.label(hub.x-41,hub.y+6,"Book" if planning else "Load",17,d.INK,true,82)
+		for k in 4:
+			var offer := L.offer(s,n,k)
+			var r := plate(k)
+			var tint: Color = h.GOLD if selected==k or held==k else COLORS[k]
+			h.panel(r.position.x,579,226,88,h.INK,tint,14)
+			h.label(r.position.x,611,"%d   %s   +%d"%[k+1,NAMES[k],offer.bonus],19,COLORS[k],true,226)
+			var wait: float = offer.pickup-(job.drop if planning else s.Honey.travel(s))
+			var label := ("Transfer" if planning else "Pickup")+" in %.1f s"%(wait/omega) if omega>.001 else "Stopped"
+			h.label(r.position.x,644,label,16,h.WHITE,false,226)
+		if held in range(4): h.draw_circle(h.mouse,19.,COLORS[held],false,4.,true)
+	else:
+		var pad := gate(d,line,v,g)
+		var ready := L.aligned(s)
+		var tint: Color = h.MINT if job.sealed else h.GOLD if ready else h.EDGE
+		var caption := "Sealed  +25" if job.sealed else "Stamp  +25" if ready else "Passed" if L.progress(s)>.65 else "Stamp at centre"
+		h.panel(pad.x-96,pad.y-31,192,62,h.GOLD if ready and not job.sealed else h.INK,tint,13)
+		h.label(pad.x-96,pad.y+1,caption,17,d.INK if ready and not job.sealed else h.WHITE,true,192)
+		var a := pad+Vector2(-76,17)
+		h.draw_line(a,a+Vector2(152,0),d.INK,9.,true)
+		h.draw_line(a+Vector2(53.2,0),a+Vector2(98.8,0),h.MINT,6.,true)
+		h.draw_circle(a+Vector2(152.*(1.-L.progress(s) if side else L.progress(s)),0),6.,h.WHITE,true,-1.,true)
+	if i<d.links.size() and d.links[i].has("cars"):
+		for k in 4:
+			if not loading and job.car!=k: continue
+			var car = d.links[i].cars[k]
+			var p: Vector2 = g.screen_point(car.global_position+Vector3.UP*.80)
+			var q := p+Vector2(0,-57 if loading and car.position.z<0. else 64)
+			h.draw_line(p,q,COLORS[k],2.,true)
+			h.draw_circle(q,18.,COLORS[k],true,-1.,true)
+			h.label(q.x-18,q.y+6,str(k+1),17,d.INK,true,36)
+	return [title,note if note else tip]

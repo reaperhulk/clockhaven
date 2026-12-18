@@ -136,7 +136,7 @@ static func transfer(parts: Array,source: int,dest: int) -> Array:
 	return trial if absi(gallery(trial))<=1 else []
 
 static func refit(s,n: int,trial: Array) -> bool:
-	if not open(s) or active(s) or s.Skybridge.active(s) or not missed(s,n) or trial.size()!=3: return false
+	if not open(s) or active(s) or s.Skybridge.busy(s) or not missed(s,n) or trial.size()!=3: return false
 	for k in trial:
 		if typeof(k)!=TYPE_INT or k<0 or k>2: return false
 	if gallery(trial)!=seal(n) or gallery(trial)+trial[2]-1!=target(n): return false

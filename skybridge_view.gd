@@ -11,6 +11,7 @@ const BACK := Rect2(89,126,151,47)
 const EMPTY := Vector2i(-1,-1)
 const HUES := [Color("177D80"),Color("B95135"),Color("4D63AA"),Color("A33C60"),Color("187550")]
 var inside := false
+var freight := preload("res://lantern_view.gd").new()
 var root: Node3D
 var supports := {}
 var links := []
@@ -32,7 +33,7 @@ func origin(line,v,n: int) -> Vector3:
 	return line.axis(v,n,3)
 
 func focus(line,v,s) -> Vector3:
-	var n := B.ends(B.index(s)).x
+	var n := B.ends(freight.L.link(freight.number(s)) if freight.inside else B.index(s)).x
 	return origin(line,v,n)+X*B.SPAN*.5+U*(height(line,n)-1.0)
 
 func point(line,v,g,k: int) -> Vector2:
@@ -72,6 +73,22 @@ func build(line,v,map,i: int):
 	links.append({"ends":ends,"node":node,"street":line.street(ends.x),"deck":deck,"roof":roof,"drums":EMPTY,
 		"rig":null,"height":height(line,ends.x),"wheels":[],"car":null})
 
+# An outboard shoe hooks over the flanges. The indicator studs rise to
+# 0.285 m and the next belt sits 1.15 m above the lower one.
+func shoe(c,node):
+	c.box(node,X*.057,Vector3(.114,.050,.083),GOLD)
+	c.box(node,X*.100+U*.159,Vector3(.038,.280,.083),GOLD)
+	c.drum(node,U*.323,.28,.054,INK,-1,12)
+
+func ride(b: Dictionary,car: Node3D,distance: float):
+	var u := fposmod(distance,b.loop)
+	car.position = path(b,u)
+	var a: float = b.angle
+	if u<b.run: car.rotation.y = a
+	elif u<b.back: car.rotation.y = a-(u-b.run)/B.RADII[b.drums.y]
+	elif u<b.back+b.run: car.rotation.y = -a
+	else: car.rotation.y = -a-(u-b.back-b.run)/B.RADII[b.drums.x]
+
 func rig(map,b: Dictionary,drums: Vector2i):
 	if b.rig:
 		b.rig.visible = false
@@ -81,6 +98,7 @@ func rig(map,b: Dictionary,drums: Vector2i):
 	b.drums = drums
 	b.wheels = [null,null]
 	b.car = null
+	b.erase("cars")
 	for side in 2:
 		if drums[side]<0: continue
 		var r: float = B.RADII[drums[side]]
@@ -96,17 +114,14 @@ func rig(map,b: Dictionary,drums: Vector2i):
 	if not B.match_pair(b.ends,drums): return
 	var r0: float = B.RADII[drums.x]
 	var r1: float = B.RADII[drums.y]
-	var angle := acos((r0-r1)/B.SPAN)
-	b.angle = angle
-	b.run = B.SPAN*sin(angle)
-	b.loop = 2.*(b.run+angle*r1+(PI-angle)*r0)
+	b.merge(freight.L.loop_for(drums),true)
+	var angle: float = b.angle
 	for sign in [-1.,1.]:
 		var normal: Vector3 = X*cos(angle)+Z*sign*sin(angle)
 		var cable = c.box(b.rig,(X*B.SPAN+normal*(r0+r1))*.5,Vector3(b.run,.075,.07),GOLD)
 		cable.rotation.y = sign*(PI*.5-angle)
 	b.car = c.group(b.rig,Vector3.ZERO)
-	c.drum(b.car,U*.14,.085,.28,GOLD,-1,10)
-	c.drum(b.car,U*.30,.29,.10,INK,-1,10)
+	shoe(c,b.car)
 	c.drum(b.car,U*.50,.25,.30,c.LIT,-1,10)
 	c.drum(b.car,U*.725,.37,.15,MINT,.08,10)
 	map.Batch.bake_upright(b.car,c.metal)
@@ -167,6 +182,8 @@ func present(wide: bool,complete: int):
 			for side in 2:
 				collect(b.wheels[side],"wheel"+str(b.drums[side]),true)
 			collect(b.car,"lamp",true)
+			if b.has("cars"):
+				for k in range(1,4): collect(b.cars[k],"freight"+str(k),true)
 			grouped += 1
 	var local := root.global_transform.affine_inverse()
 	for batch in batches.values():
@@ -182,6 +199,7 @@ func present(wide: bool,complete: int):
 	far = wide
 
 func sync(line,v,map,s):
+	if not B.open(s) or not inside or v.close!=-13 or not v.inside: freight.inside = false
 	if not B.open(s):
 		if root:
 			root.queue_free()
@@ -226,7 +244,8 @@ func sync(line,v,map,s):
 			b.car.visible = hauling or stage==2
 			if b.car.visible:
 				var offset: float = b.run+2.*b.angle*B.RADII[drums.y] if stage==2 or (stage==1 and hauling) else 0.
-				b.car.position = path(b,offset+(h-trip.start)*trip.rate)
+				ride(b,b.car,offset+(h-trip.start)*trip.rate)
+				if stage==2: freight.pose(self,map,b,trip,h,s,i)
 				if hauling:
 					var p: Vector3 = b.car.position
 					var end_distance := minf(p.x,B.SPAN-p.x)
@@ -252,6 +271,7 @@ func fitted(s) -> Vector2i:
 func enter(line,v,g):
 	if not B.open(g.state): return
 	inside = true
+	freight.inside = false
 	line.wide = false
 	line.tuning = -1
 	draft = fitted(g.state)
@@ -264,6 +284,7 @@ func enter(line,v,g):
 
 func tick(v,g):
 	if not inside: return
+	if freight.inside: return freight.tick(g)
 	var now := B.count(g.state)
 	if now==seen:
 		if B.active(g.state):
@@ -288,8 +309,10 @@ func hit(line,v,g,p: Vector2) -> int:
 	return -1
 
 func press(line,v,g,p: Vector2):
+	if freight.inside: return freight.press(self,line,v,g,p)
 	held = -1
 	note = ""
+	if freight.L.open(g.state) and freight.ENTRY.has_point(p): held = 6
 	if BACK.has_point(p): held = 5
 	elif not B.active(g.state) and B.count(g.state)<66:
 		for k in 3:
@@ -298,8 +321,10 @@ func press(line,v,g,p: Vector2):
 		if side>=0: held = 3+side
 
 func release(line,v,g,p: Vector2):
+	if freight.inside: return freight.release(self,line,v,g,p)
 	var pick := held
 	held = -1
+	if pick==6 and freight.ENTRY.has_point(p): return freight.enter(g)
 	if pick==5 and BACK.has_point(p):
 		line.enter(v,g)
 		return
@@ -327,6 +352,7 @@ func release(line,v,g,p: Vector2):
 	else: note = "Finish the current job first" if s.Post.busy(s) else "Need 160M brass"
 
 func overlay(line,v,h) -> Array:
+	if freight.inside: return freight.overlay(self,line,v,h)
 	var g = h.game
 	var s = g.state
 	var count := B.count(s)
@@ -341,7 +367,10 @@ func overlay(line,v,h) -> Array:
 	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],22,GOLD,true,780)
 	var task := "Return the canopy   •   Reuse the drums or refit for speed" if back else "Haul the deck   •   Smaller drums carry more freight"
 	h.label(250,174,"The six streets are joined" if count==66 else task,17,h.WHITE,false,780)
-	if count==66: return [title,"All 33 crossings in service"]
+	if count==66:
+		h.panel(472,588,336,66,h.GOLD,h.GOLD,14)
+		h.label(472,630,"Lantern Freight   •   %d / 99"%freight.L.count(s),20,INK,true,336)
+		return [title,"All 33 crossings in service"]
 	var chosen: Vector2i = s.fleet.skybridge.drums if live else draft
 	var ready := B.match_pair(pair,chosen)
 	var omega: float = s.Honey.rpm(s)*s.Rime.ratio(s)*TAU/60.

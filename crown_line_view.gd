@@ -255,6 +255,7 @@ func enter(v,g,overview := false):
 	tuning = -1
 	source = -1
 	bridge.inside = false
+	bridge.freight.inside = false
 	wide = overview
 	g.north.view_rail(g,-13)
 	g.survey.arrive(g)
@@ -310,7 +311,7 @@ func release(v,g,p: Vector2):
 		return
 	if wide:
 		if pick>=10 and nearest(v,g,p,true)==pick-10:
-			if L.active(s) or s.Skybridge.active(s):
+			if L.active(s) or s.Skybridge.busy(s):
 				notice = "Finish the current haul first"
 				return
 			tuning = pick-10

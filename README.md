@@ -948,3 +948,7 @@ The sequence starts with a running mill and enough brass for the terraces. It sh
 To inspect the transfer of light from the roof sockets to the spires, run
 `CAPTURE_DIR=/tmp/spires godot --audio-driver Dummy --script tests/district_color.gd -- --spires`
 with an empty output directory. Play the numbered JPEGs at 10 fps for normal speed. The camera cuts from Sunwheel to Starwatch.
+
+**Run Lantern Freight.** After the last canopy, open **Lantern Freight**. The four numbered cars travel on the installed belt. Drag a car card to **Load**, or tap the card and then the ring. The earliest pickup depends on where each car is now. Heavier freight pays more and puts more torque on the drive. Mail rewards the requested car. Express rewards the first pickup and advance bookings.
+
+Choose **Next crossing** during a delivery to reserve the next car. Transfer times start at the current delivery. **Cancel booking** refunds the reservation. For an extra 25 trade, tap the parcel or **Stamp** while the white dot is in the teal band. Missing the stamp still delivers the parcel.

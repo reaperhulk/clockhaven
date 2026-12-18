@@ -195,7 +195,7 @@ static func reserve(s,stops: Array) -> bool:
 	return true
 
 static func busy(s) -> bool:
-	return active(s) or (s.Line.active(s) or s.Skybridge.active(s)) or s.Wire.active(s) or s.Duet.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s)
+	return active(s) or (s.Line.active(s) or s.Skybridge.busy(s)) or s.Wire.active(s) or s.Duet.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s)
 
 static func send(s,stops: Array,fast: bool) -> bool:
 	if busy(s): return false

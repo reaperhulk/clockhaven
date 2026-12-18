@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.line.bridge.freight.inside:
+			control_section(670,175,"Lantern Freight",[
+				["Drag car to gold","Book for 200M brass"],
+				["Or tap car, then gold","Same action"],
+				["Tap Stamp at centre","+25 trade on delivery"],
+				["Next crossing","Reserve a transfer"],
+				["Cancel booking","Refund the reservation"],
+				["V","Crown Line overview"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
 			control_section(670,175,"Build a skybridge",[
 				["Drag drum to ring","Fit to a spindle"],
@@ -4063,6 +4071,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.line.bridge.freight.inside:
+			control_section(670,423,"Choose a service",[
+				["Freight","Heavier earns more"],
+				["Mail","Match the requested car"],
+				["Express","Book the first pickup"],
+				["Pickup","Time until loading"],
+				["Transfer","Wait after delivery"],
+				["Drive stopped","Try Reduction"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
 			control_section(670,423,"Match rim speeds",[
 				["Drum card","Left and right speeds"],
@@ -4339,6 +4355,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.line.bridge.freight.inside:
+			label(147,673,"Each car returns once per loop. The time estimates follow the current shaft speed.",17,WHITE,false,986)
+			label(147,698,"Stamp when the white dot crosses the teal zone. Unsealed cargo still arrives.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
 			label(147,673,"A larger drum moves more belt per revolution. Match the rim speeds so neither spindle slips.",17,WHITE,false,986)
