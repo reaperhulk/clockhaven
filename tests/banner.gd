@@ -5,6 +5,10 @@ const Policy = preload("res://tests/banner_model.gd")
 func arrange(t,f,n: int):
 	for k in Policy.solve(n,f.draft):
 		t.wait_for_drive(t.decision)
+		# A pass can end during the decision. The headless driver advances
+		# simulation time manually, so finish the camera tween before using
+		# the key that was hidden during the crossing.
+		if t.map.sunline.line.bridge.crossing(t.game): t.settle()
 		var p: Vector2 = f.card(k).get_center()
 		t.pull(p,p)
 	assert(f.draft==M.target(n),str([n,f.draft]))
