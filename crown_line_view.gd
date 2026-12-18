@@ -352,12 +352,12 @@ func release(v,g,p: Vector2):
 	if wide and pick==61 and LAYER.has_point(p):
 		scores = not scores
 		parade.inside = false
-		if parade.watch.inside and s.Beacons.active(s): g.north.view_rail(g,-13)
+		if parade.watch.inside and (s.Beacons.active(s) or s.Beacons.Signals.active(s)): g.north.view_rail(g,-13)
 		return
 	if wide and pick==62 and parade.ENTRY.has_point(p):
 		if parade.inside:
 			parade.inside = false
-			if parade.watch.inside and s.Beacons.active(s): g.north.view_rail(g,-13)
+			if parade.watch.inside and (s.Beacons.active(s) or s.Beacons.Signals.active(s)): g.north.view_rail(g,-13)
 		else: parade.enter()
 		return
 	if wide and pick==63:

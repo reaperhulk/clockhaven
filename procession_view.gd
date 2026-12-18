@@ -147,7 +147,7 @@ func release(line,v,g,p: Vector2):
 				watch.inside = not watch.inside
 				watch.waiting = -1
 				watch.seen = g.state.Beacons.count(g.state)
-				if g.state.Beacons.active(g.state): g.north.view_rail(g,-13)
+				if g.state.Beacons.active(g.state) or g.state.Beacons.Signals.active(g.state): g.north.view_rail(g,-13)
 			return
 		if trial_button(g.state,p)!=chosen: return
 		if chosen==4:

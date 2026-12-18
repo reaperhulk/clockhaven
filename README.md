@@ -1016,3 +1016,13 @@ After Procession, select **Firewatch** beside **Melodies**. For a temporary play
 Watch the five bands retract as the receiving spindle turns. At 35% a chime sounds and a mint ring appears on the exposed glass. Drag a lens onto the ring. The two trays forecast the resulting line load and beacon rpm. Jade lightens this jack and takes one percentage point off the effort of every later jack. Amber pays more trade. Alternate colours on the same avenue for 30 extra trade per change. Leaving the lens clear still completes the lift. If the drive stalls, select Reduction with **1**. The camera returns to the city as the jack releases.
 
 Select **Trials** to return to Unison or Canon. While a lift is underway, **Survey → Routes → Firewatch** returns you to the rising lantern. The survey shows lift progress and whether the lens can be fitted.
+
+### Night Signals
+
+Lighting all 33 Firewatch beacons reveals 25 links across eight avenues. For a temporary start, choose **Display → Choose chapter → Songlines → Signals**.
+
+Drag between two connected gold rings. The first lamp sends a white test signal. Each crossing takes two turns of the sending spindle, so changing gears changes the speed. The dots inside the rings show the installed lenses in their own colours.
+
+Drag a Jade or Amber card to the outlined lamp to set its reply. The counts show how many of each colour the message still needs. You can replace a queued colour before the signal arrives. If the signal arrives first it waits at the lamp and releases its load. Use **1** for Reduction if the drive stalls. Press **9** and **Enter** to return to a message after visiting another district.
+
+Each coloured pass earns 30 trade, plus 25 for matching the sending lens and 10 for queuing before arrival. A jade lamp reduces outgoing load by 30%. An amber lamp adds 10 trade per coloured pass. A clear lamp works with both colours. The cards forecast the line load and crossing time at steady speed. Finishing the message banks the trade and leaves a beam in the final colour.

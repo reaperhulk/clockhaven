@@ -270,7 +270,7 @@ func run():
 	quit()
 
 func late_routes(s):
-	for mode in ["unison","canon","firewatch"]:
+	for mode in ["unison","canon","firewatch","signals"]:
 		await tap("display")
 		await tap("chapters")
 		await tap("chapter_23")
@@ -281,9 +281,14 @@ func late_routes(s):
 		var trial = current_scene
 		var v = trial.north.sunline
 		var view = v.line.parade
-		assert(trial.playtest and view.inside and trial.chapters.title(trial)==mode.capitalize())
+		assert(trial.playtest and view.inside and trial.chapters.title(trial)==("Night Signals" if mode=="signals" else mode.capitalize()))
 		await shot(mode+"-start")
-		if mode=="firewatch":
+		if mode=="signals":
+			var w = view.watch
+			assert(w.inside and trial.chapters.progress(trial)=="0 / 25 links")
+			gesture(trial,w.signals.screen(w,trial,0),w.signals.screen(w,trial,1))
+			assert(trial.state.Beacons.Signals.active(trial.state))
+		elif mode=="firewatch":
 			var w = view.watch
 			assert(w.inside and trial.chapters.progress(trial)=="0 / 33 beacons")
 			gesture(trial,w.point(v.line,v,trial,0,false),w.point(v.line,v,trial,0,true))

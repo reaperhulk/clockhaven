@@ -31,7 +31,7 @@ TITLES = {
     "lantern_freight": "Lantern Freight",
     "banner": "Banner Looms",
     "songlines": "Songlines",
-    "procession": "Procession", "firewatch": "Firewatch",
+    "procession": "Procession", "firewatch": "Firewatch", "night_signals": "Night Signals",
     "optics": "Luminarium", "crossdrive": "Crossdrive", "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }

@@ -189,7 +189,7 @@ func _ready():
 			if state.Parade.count(state)==33:
 				north.sunline.line.enter(north.sunline,self,true)
 				north.sunline.line.parade.enter()
-				north.sunline.line.parade.watch.inside = chapters.preset=="firewatch"
+				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals"]
 				north.sunline.line.parade.canon = chapters.preset=="canon"
 				# A temporary challenge opens on the playable view.
 				if flight and flight.is_running(): flight.custom_step(2.)
@@ -3514,9 +3514,11 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive","unison","canon","firewatch"]: return
+			if action not in ["begin","archive","unison","canon","firewatch","signals"]: return
 			chapters.choosing = false
-			trial = chapters.unison_start(survey,chapters.pick) if action in ["unison","canon","firewatch"] else chapters.load_start(survey,chapters.pick,action=="archive")
+			if action=="signals": trial = chapters.signals_start(survey,chapters.pick)
+			elif action in ["unison","canon","firewatch"]: trial = chapters.unison_start(survey,chapters.pick)
+			else: trial = chapters.load_start(survey,chapters.pick,action=="archive")
 			if trial==null:
 				display.opened = false
 				hud.notify("Could not open that chapter")

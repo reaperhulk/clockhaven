@@ -85,8 +85,8 @@ static func visit(g,i: int):
 	if not unlocked(s)[route]:
 		map.note = reason(s,route)
 		return
-	if i>=13 and s.Beacons.active(s):
-		map.note = "Finish the Firewatch lift before starting a trial   •   Enter to resume"
+	if i>=13 and (s.Beacons.active(s) or s.Beacons.Signals.active(s)):
+		map.note = "Finish Firewatch work before starting a trial   •   Enter to resume"
 		return
 	if route==9 and s.Parade.trial(s) and i!=current(s):
 		map.note = "Finish or end the active "+resume_title(current(s))+" trial first"
@@ -118,7 +118,7 @@ static func visit(g,i: int):
 		line.parade.enter()
 		if i==9:
 			line.parade.watch.inside = true
-			if s.Beacons.active(s): g.north.view_rail(g,-13)
+			if s.Beacons.active(s) or s.Beacons.Signals.active(s): g.north.view_rail(g,-13)
 		elif i>=13 and not s.Parade.trial(s):
 			var canon := i==14
 			line.parade.canon = canon
@@ -152,10 +152,14 @@ static func draw(h,hover: int) -> String:
 		h.panel(p.x,p.y,215,158,h.PANEL if active else h.INK,h.WHITE if active else color if can[i] else ink,16)
 		var center := p+Vector2(107,49)
 		h.draw_arc(center,32.,0.,TAU,56,ink,3.,true)
-		if done[i]>0: h.draw_arc(center,32.,-PI*.5,TAU*done[i]/TOTAL[i]-PI*.5,56,color,4.,true)
+		var signals_open: bool = i==9 and s.Beacons.count(s)==33
+		var fraction: float = s.Beacons.Signals.count(s)/25. if signals_open else float(done[i])/TOTAL[i]
+		if fraction>0: h.draw_arc(center,32.,-PI*.5,TAU*fraction-PI*.5,56,color,4.,true)
 		h.draw_texture_rect_region(SYMBOLS,Rect2(center-Vector2(23,23),Vector2(46,46)),Rect2(i*96,0,96,96),color if can[i] else h.FAINT)
-		h.label(p.x,p.y+108,TITLES[i],19,h.WHITE if can[i] or active else h.FAINT,true,215)
+		h.label(p.x,p.y+108,"Night Signals" if signals_open else TITLES[i],19,h.WHITE if can[i] or active else h.FAINT,true,215)
 		var text := "%d / %d %s"%[done[i],TOTAL[i],UNITS[i]] if can[i] else "Locked"
+		if signals_open:
+			text = "%d / 25 links"%s.Beacons.Signals.count(s)
 		if i==9 and s.Beacons.active(s):
 			text = "%d lit   •   %d%% raised"%[done[i],s.Beacons.progress(s)*100.]
 		h.label(p.x,p.y+137,text,16,color,false,215)
@@ -172,11 +176,15 @@ static func draw(h,hover: int) -> String:
 	if hover>=BASE:
 		var i := hover-BASE
 		if not can[required(i)]: return reason(s,required(i))
+		if i==9 and s.Beacons.count(s)==33: return "Visit Night Signals"
 		if i==9 and s.Beacons.active(s): return "Resume beacon %d   •   %d%% raised"%[done[i]+1,s.Beacons.progress(s)*100.]
 		if i>=10: return HINT[i-10]
 		return "Visit "+TITLES[i]
 	if target<0 and not can[0]: return "Play all 112 Rain Choir scores to open Skywire   •   Duets are optional"
 	if target>=13: return "Press Enter to resume "+resume_title(target)+"   •   The drive keeps turning"
+	if s.Beacons.Signals.active(s):
+		var d: Dictionary = s.fleet.beacons.relay
+		return "Night Signals   •   Pass %d / %d   •   %s   •   Enter to resume"%[d.step+1,d.total,"Waiting for colour" if d.color<0 else "%d%% across"%(s.Beacons.Signals.progress(s)*100.)]
 	if s.Beacons.active(s):
 		var lens: int = s.fleet.beacons.jack.lens
 		var status: String = ["Fit a lens at 35%","Jade fitted","Amber fitted"][lens]

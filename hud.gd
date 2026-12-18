@@ -3597,7 +3597,15 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			control_section(670,175,"Firewatch",[
+			if game.state.Beacons.count(game.state)==33:
+				control_section(670,175,"Night Signals",[
+					["Gold rings","Drag from either lamp"],
+					["Return","Drag colour to the ring"],
+					["Queue early","+10 trade before arrival"],
+					["Match lens","+25 trade per match"],
+					["Jade lamp","30% less sending load"],
+					["Amber lamp","+10 trade per colour"]])
+			else: control_section(670,175,"Firewatch",[
 				["Gold → mint","Power a beacon for 6B"],
 				["Mast","Follows the loom spindle"],
 				["At 35%","Drag a lens to the ring"],

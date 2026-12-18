@@ -60,6 +60,19 @@ func unison_start(survey,index: int):
 		s.advance(120.)
 	return null
 
+func signals_start(survey,index: int):
+	var s = unison_start(survey,index)
+	if not s: return null
+	for row in 8:
+		for k in s.Parade.length_of(row):
+			if not s.Beacons.start(s,row): return null
+			for tick in 60:
+				if s.Beacons.ready(s): break
+				s.advance(1.)
+			if not s.Beacons.fit(s,1+k%2): return null
+			s.advance(90.)
+	return s if s.Beacons.count(s)==33 else null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -86,6 +99,7 @@ func postal() -> bool:
 
 func title(g) -> String:
 	if songlines():
+		if preset=="signals": return "Night Signals"
 		if preset=="firewatch": return "Firewatch"
 		if preset=="canon": return "Canon"
 		return "Unison" if g.state.Parade.count(g.state)==33 else "Songlines"
@@ -100,6 +114,7 @@ func title(g) -> String:
 func progress(g) -> String:
 	if songlines():
 		if g.state.Parade.count(g.state)==33:
+			if g.state.Beacons.count(g.state)==33: return "%d / 25 links"%g.state.Beacons.Signals.count(g.state)
 			if preset=="firewatch": return "%d / 33 beacons"%g.state.Beacons.count(g.state)
 			var won: int = g.survey.Routes.medals(g.state,false,preset=="canon")
 			return "%d / 11 medals"%won
@@ -146,11 +161,11 @@ func draw(h):
 	h.panel(220,651,back,54,h.PANEL,h.EDGE,14,"back")
 	h.label(220,685,"Back",18,h.WHITE,false,back)
 	if late:
-		for k in 4:
-			var x := 336+142*k
-			var ink = h.MINT if k<2 else h.GOLD
-			h.panel(x,651,130,54,h.PANEL,ink,14,["archive","firewatch","unison","canon"][k])
-			h.label(x,685,["Choruses","Firewatch","Unison","Canon"][k],17,ink,false,130)
-	var start := 904 if late else 765
+		for k in 5:
+			var x := 334+117*k
+			var ink = h.MINT if k<3 else h.GOLD
+			h.panel(x,651,109,54,h.PANEL,ink,14,["archive","firewatch","signals","unison","canon"][k])
+			h.label(x,685,["Choruses","Firewatch","Signals","Unison","Canon"][k],17,ink,false,109)
+	var start := 920 if late else 765
 	h.panel(start,651,1060-start,54,h.GOLD,h.GOLD,14,"begin")
 	h.label(start,685,"Start here",19,h.INK,false,1060-start)

@@ -5,6 +5,7 @@ const TAB := Rect2(259,188,162,47)
 const GOLD := Color("ffc568")
 const INK := Color("11273d")
 const COLORS := [Color("fff1c4"),Color("56ffdd"),Color("ff9440")]
+var signals = preload("res://night_signals_view.gd").new()
 var inside := false
 var selected := -1
 var held := -1
@@ -85,6 +86,7 @@ func shutters(map,t: Dictionary,u: float):
 func sync(line,v,map,s):
 	if not s.fleet.has("beacons"):
 		if towers:
+			signals.reset()
 			for t in towers.values():
 				if is_instance_valid(t.mount): t.mount.queue_free()
 			for key in line.bridge.batches.keys():
@@ -107,6 +109,7 @@ func sync(line,v,map,s):
 		line.bridge.collect(tower.head,"watch-lens"+str(record[1]),true)
 		tower.grouped = true
 		if line.distant(v): line.bridge.far = false
+	if B.count(s)==33: signals.sync(self,line,map,s)
 	if d.has("jack"): pose(line,v,map,s,d.jack.id,d.jack.lens,B.progress(s))
 
 func pose(line,v,map,s,i: int,lens: int,u: float):
@@ -166,10 +169,12 @@ func hit(line,v,g,p: Vector2) -> int:
 
 func press(line,v,g,p: Vector2):
 	message = ""
+	if B.count(g.state)==33: return signals.press(self,g,p)
 	held = hit(line,v,g,p)
 	selected = B.next(g.state,held) if held in range(8) else (g.state.fleet.beacons.jack.id if held>8 else -1)
 
 func release(line,v,g,p: Vector2):
+	if B.count(g.state)==33: return signals.release(self,g,p)
 	var k := held
 	held = -1
 	var i := selected
@@ -205,12 +210,13 @@ func tick(g):
 		g.north.view_rail(g,-13)
 		g.save()
 	seen = n
+	if n==33: signals.tick(g)
 
 func overlay(line,v,h) -> Array:
 	var g = h.game
 	var s = g.state
 	var title := "Firewatch   •   %d / 33 beacons   •   +%d trade"%[B.count(s),B.reward(s)]
-	if B.count(s)==33: return [title,"All eight avenues lit   •   Visit the trials to play the bells"]
+	if B.count(s)==33: return signals.overlay(self,h)
 	var d: Dictionary = s.fleet.get("beacons",{})
 	var help := "Drag a gold hub to its mint socket   •   6B brass"
 	var live := B.active(s)
