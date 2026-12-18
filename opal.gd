@@ -413,7 +413,14 @@ func overlay(h) -> Array:
 	if wide: return [title,"V or tap to return to the orchard"]
 	var tip := "Drag a tree to the gold socket   •   Two of each kind per row"
 	if not free: tip = "V for orchard view   •   Graft between mature trees to find new varieties"
-	if O.ready(s): tip = "Drag a mature tree onto the growing tree to graft it"
+	if O.active(s) and n%6==0 and free:
+		tip = "Queue the next tree while the first one grows"
+	if O.ready(s):
+		var pollen: int = o.grafts[n]
+		if pollen<0: tip = "Drag a mature tree onto the growing tree to graft it"
+		else:
+			var action := "Queue the next tree" if free else "V for orchard view"
+			tip = "%s graft   •   %d%% less torque   •   %s"%[O.TREE[pollen],O.relief(n,pollen),action]
 	if n==72:
 		tip = "Drag between trees to complete the catalogue   •   V for orchard view"
 		if O.varieties(s)==9: tip = "All nine varieties found   •   V for orchard view"
@@ -461,7 +468,7 @@ func overlay(h) -> Array:
 			if O.active(s):
 				if parent<0: hint = "No mature donor in this row"
 				elif o.grafts[n]==k: hint = "Grafted on the active tree"
-				else: hint = "Match   •   43% less torque" if O.climate(n)==k else "25% less torque"
+				else: hint = ("Match   •   " if O.climate(n)==k else "")+"%d%% less torque"%O.relief(n,k)
 			var info: Color = colors[k] if parent>=0 or n==72 else h.FAINT
 			h.label(825,y+23,"%s   •   %d teeth   •   %.2f× speed"%[O.TREE[k],O.TEETH[k],32./O.TEETH[k]],17,info,true)
 			h.label(825,y+48,hint,16,info)

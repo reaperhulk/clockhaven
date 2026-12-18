@@ -116,7 +116,7 @@ func play(t):
 	for tick in 14000:
 		var n := O.count(s)
 		if n==72: break
-		if fast and O.ready(s) and o.grafts[n]<0:
+		if (fast or t.fieldwork) and O.ready(s) and o.grafts[n]<0:
 			var donor := -1
 			var best := -1
 			for i in range(n-n%6,n):
@@ -136,8 +136,12 @@ func play(t):
 			assert(o.grafts[n]==o.trees[donor] and not O.graft(s,donor,n))
 			assert(load>O.load_at(s) and O.progress(s)==u)
 			crossed += 1
+			if n==22:
+				b.notice = ""
+				await t.capture("grafted")
 			if n==22: continuity(s)
-		if O.fits(s) and (fast or not O.active(s)):
+		var stage: bool = t.fieldwork and n%6==0 and O.active(s) and o.trees.size()==n+1 and O.progress(s)>=.45
+		if O.fits(s) and (fast or stage or not O.active(s)):
 			motion(t,t.decision)
 			var id: int = o.trees.size()
 			var k := O.climate(id) if fast else id%3
@@ -173,7 +177,7 @@ func play(t):
 			if i!=j: O.graft(late,i,j)
 	assert(O.varieties(late)==9 and O.capacity(late)==5)
 	assert(not O.active(late) and O.count(late)==72)
-	assert(crossed==(60 if fast else 0))
+	assert(crossed==(60 if fast or t.fieldwork else 0))
 	assert(not O.graft(s,65,66) and not O.graft(s,71,71))
 	check(t)
 	if fast:

@@ -312,7 +312,8 @@ func overlay(h) -> Array:
 	var speed: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var status := "Sails deployed"
 	if W.active(s):
-		status = "V  •  Lift %d   •   %d%%"%[done+1,W.progress(s)*100.]
+		var action := "Wind assist" if w.trim else ("Trim sail [V]" if ready(s) else "Sail at 10%")
+		status = "%s   •   %d%%"%[action,W.progress(s)*100.]
 		h.draw_rect(Rect2(805,168,415,6),h.EDGE)
 		h.draw_rect(Rect2(805,168,415*W.progress(s),6),h.GOLD)
 	elif done<W.SIZE: status = "Fit tower %d"%(i+1)
@@ -357,7 +358,7 @@ func overlay(h) -> Array:
 		if full:
 			if error<0: help = "Replace a pair to bring the train inside the target range"
 			elif error: help = "Shaft %d overloaded   •   Move the reduction toward the rotor"%error
-			elif w.orders.size()>=3: help = "Queue full   •   Press V to trim sails"
+			elif w.orders.size()>=3: help = "Queue full   •   Wind assist active" if w.trim else "Queue full   •   Press V to trim sails"
 			elif s.Honey.pending(s): help = "The bee is using this drive"
 			else:
 				var p := cap(game,i)
@@ -374,7 +375,8 @@ func overlay(h) -> Array:
 		if done==W.SIZE:
 			h.panel(804,411,417,95,h.INK,h.GOLD,15)
 			h.label(804,468,"Windglass Hall   [U]",23,h.GOLD,true,417)
-	if W.active(s) and W.next(s)==W.SIZE: help = "Press V to trim the rising sail"
+	if W.active(s) and W.next(s)==W.SIZE:
+		help = "Press V to watch the lift" if w.trim else "Press V to trim the rising sail"
 	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
 	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)
 	for k in 4:

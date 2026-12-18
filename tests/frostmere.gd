@@ -146,7 +146,7 @@ func play(t):
 		assert(not F.key(s,0,-1) and not F.split(s,order[0]))
 		for j in 600:
 			if not F.active(s): break
-			if fast and F.can_cut(s):
+			if (fast or t.fieldwork) and F.can_cut(s):
 				var id := F.current(s)
 				advance(t,t.decision)
 				if id!=F.current(s) or not F.can_cut(s): continue
@@ -159,7 +159,7 @@ func play(t):
 				if f.cuts==14: await t.capture("seam")
 				t.click(dst,false,false)
 				assert(is_equal_approx(u,F.fraction(s)) and F.torque(s)<load and not F.split(s,id))
-				if not staged and F.count(s)>=4:
+				if fast and not staged and F.count(s)>=4:
 					var route := choose(s,true)
 					var q: Vector2 = b.point(game,route[0])
 					t.pull(q,q)
@@ -175,7 +175,7 @@ func play(t):
 					assert(f.queue==route and not F.launch(s,route))
 					staged = true
 					await t.capture("next-route")
-				if not checked and F.count(s)>=4:
+				if fast and not checked and F.count(s)>=4:
 					continuity(s)
 					checked = true
 			advance(t,.5)
@@ -191,7 +191,8 @@ func play(t):
 	assert(F.count(s)==F.SIZE and not F.launch(s,[1]) and not F.key(s,1,-1))
 	if fast: assert(staged and checked and f.cuts==30)
 	var finish: float = t.elapsed
-	assert(absf(finish-start-(694.8 if fast else 1219.3))<15.)
+	if t.fieldwork: assert(f.cuts>0)
+	assert(absf(finish-start-(694.8 if fast else (813.4 if t.fieldwork else 1219.3)))<15.)
 	var low: float = s.North.trade(s)
 	var index: float = s.Honey.travel(s)
 	tap(t,6)

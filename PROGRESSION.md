@@ -506,6 +506,22 @@ At 40% lift the second bearing becomes available. Stage the press to start it au
 
 The active replay stages all 60 presses and gilds every arch in 36m22s. The exploratory replay takes 46m05s with slower lifts, separate starts and plain stonework. Their longest gesture gaps are 27.4s and 34.5s respectively. Set `CAUSEWAY_FRAMES` to a directory on the rendered active industrial replay to capture six seconds at 24 fps.
 
+## Four-second decisions with optional assists
+
+Run `python3 tools/fieldwork.py /tmp/clockhaven-fieldwork` from the project root. This uses a temporary save folder. CI runs the same test alongside the two standard routes and publishes `inspection-fieldwork` with a CSV timeline and a summary. The replay uses the slower route’s four-second decision setting and takes optional hands-on actions. It preserves the low ratios in Gale Reach and the slower lifts on the North Causeway. It fails if any section after the Crown beacon goes more than a minute between pointer gestures.
+
+Two runs reached the end of the North Causeway at 12:52:41 with identical traces. The longest recorded gap was 60 seconds at the Apiary. The opening and Crown have no pointer trace. A script knows when each action becomes available, so these numbers cannot measure how easily players find the controls.
+
+| Section | Optional action | Longest gap before | With action |
+| --- | --- | ---: | ---: |
+| Crown mill | Oil each cut around 45% depth | 73s | 31s |
+| Lantern Arcade | Pass power from the teal lamp to the gold lamp | 73s | 31s |
+| Frostmere | Split seams while raising one site at a time | 63s | 21.5s |
+| Gale Reach | Trim each sail near halfway through the lift | 90.48s | 41.08s |
+| Opal Orchard | Queue the second tree during each row’s first lift and graft the rest | 71.5s | 43.5s |
+
+The comparison holds other assists enabled in both runs, including the Fleet, Skyway, silk cards, rim stops, Highlift water, organ bellows, lock cams and Delta pumps. These five changes together removed 24 gaps over a minute and saved 23m16s through the causeway.
+
 ## Finding long gaps between gestures
 
 The campaign job summary compares both routes. The standard active replay fails if any recorded section goes over a minute without a pointer gesture. The `inspection-campaign` CI artifact includes `industry/active.csv`, `industry/explore.csv` and `industry/pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to check the timelines and regenerate the comparison. The `duration_s` column measures that section alone. The `cumulative_s` column includes the opening and all earlier sections. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. The first two rows give the Eternal Sun and Crown times with empty gesture fields. The remaining rows each cover one section from Crown freight onwards. The summary uses hours, minutes and seconds and compares the opening, cam plates, Lantern Arcade, Saltglass Delta and current endpoint to the first five time targets. These checkpoints measure pace. They do not establish that each phase is complete. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.

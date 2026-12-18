@@ -53,12 +53,14 @@ static func turns(n: int,k: int) -> float:
 static func demand(s,n: int,k: int) -> float:
 	return [11.,16.,22.][climate(n)]*speed(s,k)*(1.+.05*(n/24))
 
+static func relief(n: int,pollen: int) -> int:
+	return 0 if pollen<0 else (43 if climate(n)==pollen else 25)
+
 static func load_at(s) -> float:
 	var o: Dictionary = s.fleet.orchard
 	var n: int = o.done
 	var pollen: int = o.grafts[n]
-	var relief := 1. if pollen<0 else (.57 if climate(n)==pollen else .75)
-	return demand(s,n,o.trees[n])*relief
+	return demand(s,n,o.trees[n])*((100-relief(n,pollen))/100.)
 
 static func forecast(s,n: int,k: int) -> Vector3:
 	var v: Vector3 = s.Delta.output(s,demand(s,n,k))

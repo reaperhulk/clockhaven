@@ -89,7 +89,7 @@ func play(t):
 		if fast and n>=2 and H.buffer_size(s)==0:
 			tap(t,b.control(1).get_center())
 			assert(H.buffer_size(s)==1)
-		if fast and H.source(s)>=0:
+		if (fast or t.fieldwork) and H.source(s)>=0:
 			t.wait_for_drive(t.decision)
 			var i := H.source(s)
 			if i>=0:
@@ -122,7 +122,8 @@ func play(t):
 			checks = true
 	assert(H.lit(s)==12 and not H.pending(s) and s.fleet.hive.orders.size()==18)
 	assert(not H.program(s,[0]))
-	assert(absf(t.elapsed-start-(328.7 if fast else 765.7))<10.)
+	if t.fieldwork: assert(helped>=20)
+	assert(absf(t.elapsed-start-(328.7 if fast else (613.2 if t.fieldwork else 765.7)))<10.)
 	if fast:
 		assert(checks and helped>=20)
 		tap(t,b.control(2).get_center())

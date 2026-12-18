@@ -4,6 +4,7 @@ const Campaign = preload("res://tests/campaign.gd")
 var industry_time := 0.
 var crown := 0.
 var index_time := 0.
+var fieldwork := "--fieldwork" in OS.get_cmdline_user_args() and "--explore" in OS.get_cmdline_user_args()
 var unattended := "--unattended-cams" in OS.get_cmdline_user_args()
 
 # Measure gaps between pointer gestures on the campaign clock. A held

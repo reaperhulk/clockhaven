@@ -128,7 +128,7 @@ func play(t):
 			check(t)
 			continue
 		var job := I.active(s)
-		if fast and job and not job.has("oiled"):
+		if job and (fast or (t.fieldwork and I.progress(s,job)>=.45)) and not job.has("oiled"):
 			var k := 1 if job.head==0 else 0
 			if I.ready(s,k):
 				var load: float = job.load
@@ -159,10 +159,11 @@ func play(t):
 	if fast:
 		assert(aided<24 and aided>12)
 		for order in s.index_cuts: assert(order.has("oiled"))
+	elif t.fieldwork: assert(aided>0)
 	else: assert(aided==0)
 	await t.capture("index-done")
 	assert(shifted==(12 if fast else 0))
-	assert(absf(t.elapsed-start-(664. if fast else 1139.))<12.)
+	assert(absf(t.elapsed-start-(664. if fast else (954. if t.fieldwork else 1139.)))<12.)
 	print("PASS: Crown mill | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
 	t.key(KEY_2)
 	t.key(KEY_ESCAPE)

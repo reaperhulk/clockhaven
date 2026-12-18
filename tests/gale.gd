@@ -116,6 +116,7 @@ func play(t):
 	var game = t.game
 	var s = game.state
 	var fast: bool = t.decision==1.
+	var halfway: bool = t.fieldwork
 	var trims := 0
 	var start: float = t.elapsed
 	if fast: t.key(KEY_Y)
@@ -172,8 +173,9 @@ func play(t):
 			t.settle()
 		for j in 600:
 			if not W.active(s) or (fast and w.orders.size()<3 and i<W.SIZE-1): break
-			if fast and b.ready(s):
+			if b.ready(s) and (fast or (halfway and W.progress(s)>=.48)):
 				if not b.wide:
+					if trims==0: await t.capture("sail-ready")
 					if trims==0: t.pull(Vector2(1080,140),Vector2(1080,140))
 					else: t.key(KEY_V)
 				t.settle()
@@ -210,6 +212,6 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Trims ",trims)
-	assert(trims==(18 if fast else 0))
-	assert(absf(finish-start-(467.68 if fast else 1063.04))<18.)
+	assert(trims==(18 if fast or halfway else 0))
+	assert(absf(finish-start-(467.68 if fast else (890.48 if halfway else 1063.04)))<18.)
 	print("PASS: Gale Reach | %.2f seconds | %.2f cumulative"%[finish-start,t.crown+finish])
