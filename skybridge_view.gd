@@ -1,0 +1,387 @@
+extends RefCounted
+const B = preload("res://skybridge.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const INK := Color("11273d")
+const GOLD := Color("ffc568")
+const MINT := Color("6aefdf")
+const ENTRY := Rect2(472,588,336,66)
+const BACK := Rect2(89,126,151,47)
+const EMPTY := Vector2i(-1,-1)
+const HUES := [Color("177D80"),Color("B95135"),Color("4D63AA"),Color("A33C60"),Color("187550")]
+var inside := false
+var root: Node3D
+var supports := {}
+var links := []
+var draft := EMPTY
+var selected := -1
+var held := -1
+var seen := -1
+var note := ""
+var batches := {}
+var grouped := 0
+var far := false
+
+func height(line,n: int) -> float:
+	return 8.35+1.15*(line.street(n)%2)
+
+func origin(line,v,n: int) -> Vector3:
+	return line.axis(v,n,3)
+
+func focus(line,v,s) -> Vector3:
+	var n := B.ends(B.index(s)).x
+	return origin(line,v,n)+X*B.SPAN*.5+U*(height(line,n)-1.0)
+
+func point(line,v,g,k: int) -> Vector2:
+	var ends := B.ends(B.index(g.state))
+	return g.screen_point(v.root.to_global(origin(line,v,ends[k])+U*height(line,ends.x)))
+
+func plate(k: int) -> Rect2:
+	return Rect2(241+270*k,577,258,93)
+
+func support(line,v,map,n: int):
+	if supports.has(n): return
+	var c = map.city
+	var foot := origin(line,v,n)
+	var node = c.group(root,foot)
+	var base := 5.38+.19*(n%4)
+	# The centre rod continues the rotating spindle. The landing and
+	# bronze bearings surround it and serve both adjacent bridges.
+	c.drum(node,U*((base+9.75)*.5),.082,9.75-base,GOLD,-1,12)
+	c.drum(node,U*6.36,.88,.25,INK,.99,20)
+	c.drum(node,U*6.53,1.01,.09,GOLD,-1,20)
+	c.drum(node,U*6.62,.96,.09,HUES[line.street(n)%5],-1,20)
+	c.drum(node,U*6.85,.30,.37,INK,.18,16)
+	c.drum(node,U*9.80,.135,.10,GOLD,-1,12)
+	c.drum(node,U*10.03,.12,.36,c.LIT,.02,12)
+	map.Batch.bake_upright(node,c.metal)
+	supports[n] = node
+
+func truss(map,node,tint: Color,roof: bool):
+	var c = map.city
+	var span := B.SPAN-1.92
+	var mid := X*span*.5
+	if roof:
+		for sign in [-1.,1.]:
+			for j in 11:
+				var foot: Vector3 = X*span*j/10.
+				c.drum(node,foot+Z*.58*sign+U*.50,.056,1.,GOLD,-1,8)
+				var rib = c.box(node,foot+Z*.38*sign+U*1.129,Vector3(.085,.066,.81),GOLD)
+				rib.rotation.x = sign*.32
+				if j<10:
+					var window = c.box(node,foot+X*span*.05+Z*.38*sign+U*1.125,Vector3(1.38,.026,.42),INK)
+					window.rotation.x = sign*.32
+					for q in 3:
+						var pane = c.box(node,window.position+X*.42*(q-1)+U*.022,Vector3(.37,.022,.31),MINT if j%3==1 else GOLD)
+						pane.rotation.x = sign*.32
+			var tile = c.box(node,mid+U*1.07+Z*.38*sign,Vector3(span,.10,.81),tint)
+			tile.rotation.x = sign*.32
+			c.box(node,mid+Z*.77*sign+U*.96,Vector3(span,.09,.08),GOLD)
+		c.box(node,mid+U*1.235,Vector3(span,.10,.12),GOLD)
+	else:
+		c.box(node,mid-U*.12,Vector3(span,.24,1.47),tint)
+		for sign in [-1.,1.]:
+			c.box(node,mid-U*.12+Z*.72*sign,Vector3(span,.17,.10),GOLD)
+			for j in 10:
+				var a := (j+.5)/10.
+				var depth := .55+1.15*absf(2.*a-1.)
+				var p: Vector3 = X*span*a+Z*sign*.55
+				c.drum(node,p-U*(.24+depth*.5),.079,depth,GOLD,-1,8)
+				c.box(node,p-U*(.24+depth),Vector3(1.86,.17,.18),INK).rotation.z = (.125 if j<5 else -.125)
+				c.drum(node,p-U*(.43+depth),.105,.22,c.LIT,.03,8)
+	map.Batch.bake_upright(node,c.metal)
+
+func build(line,v,map,i: int):
+	var ends := B.ends(i)
+	var c = map.city
+	for n in [ends.x,ends.y]: support(line,v,map,n)
+	var node = c.group(root,origin(line,v,ends.x))
+	var deck = c.group(node,X*.96+U*6.665)
+	var roof = c.group(node,X*.96+U*6.665)
+	var tint: Color = HUES[line.street(ends.x)]
+	truss(map,deck,tint,false)
+	truss(map,roof,tint,true)
+	links.append({"ends":ends,"node":node,"street":line.street(ends.x),"deck":deck,"roof":roof,"drums":EMPTY,
+		"rig":null,"height":height(line,ends.x),"wheels":[],"car":null})
+
+func rig(map,b: Dictionary,drums: Vector2i):
+	if b.rig:
+		b.rig.visible = false
+		b.rig.queue_free()
+	var c = map.city
+	b.rig = c.group(b.node,U*b.height)
+	b.drums = drums
+	b.wheels = [null,null]
+	b.car = null
+	for side in 2:
+		if drums[side]<0: continue
+		var r: float = B.RADII[drums[side]]
+		var drum = c.group(b.rig,X*B.SPAN*side)
+		c.drum(drum,Vector3.ZERO,r-.035,.19,INK,-1,32)
+		for sign in [-1.,1.]:
+			c.drum(drum,U*sign*.13,r+.055,.07,GOLD,-1,32)
+		c.drum(drum,U*.19,r*.92,.05,HUES[drums[side]],-1,32)
+		for j in 8:
+			c.drum(drum,Z.rotated(U,TAU*j/8.)*r*.73+U*.25,.058,.07,MINT if not j else c.LIT,-1,8)
+		map.Batch.bake_upright(drum,c.metal)
+		b.wheels[side] = drum
+	if not B.match_pair(b.ends,drums): return
+	var r0: float = B.RADII[drums.x]
+	var r1: float = B.RADII[drums.y]
+	var angle := acos((r0-r1)/B.SPAN)
+	b.angle = angle
+	b.run = B.SPAN*sin(angle)
+	b.loop = 2.*(b.run+angle*r1+(PI-angle)*r0)
+	for sign in [-1.,1.]:
+		var normal: Vector3 = X*cos(angle)+Z*sign*sin(angle)
+		var cable = c.box(b.rig,(X*B.SPAN+normal*(r0+r1))*.5,Vector3(b.run,.075,.07),GOLD)
+		cable.rotation.y = sign*(PI*.5-angle)
+	b.car = c.group(b.rig,Vector3.ZERO)
+	c.drum(b.car,U*.14,.085,.28,GOLD,-1,10)
+	c.drum(b.car,U*.30,.29,.10,INK,-1,10)
+	c.drum(b.car,U*.50,.25,.30,c.LIT,-1,10)
+	c.drum(b.car,U*.725,.37,.15,MINT,.08,10)
+	map.Batch.bake_upright(b.car,c.metal)
+
+# External tangents and the two wrap arcs, measured at the belt centre.
+func path(b: Dictionary,travel: float) -> Vector3:
+	var u := fposmod(travel,b.loop)
+	var a: float = b.angle
+	var r: float = B.RADII[b.drums.x]
+	var t: float = B.RADII[b.drums.y]
+	if u<b.run: return (X*cos(a)-Z*sin(a))*r+(X*sin(a)+Z*cos(a))*u
+	u -= b.run
+	if u<2.*a*t: return X*B.SPAN+X.rotated(U,a-u/t)*t
+	u -= 2.*a*t
+	if u<b.run: return X*B.SPAN+(X*cos(a)+Z*sin(a))*t+(-X*sin(a)+Z*cos(a))*u
+	return X.rotated(U,-a-(u-b.run)/r)*r
+
+# Only completed spans enter the distant batches. Keep each moving
+# spindle and lantern as a joint so the close and wide poses agree.
+func collect(node: Node3D,key: String,moving: bool):
+	for j in node.get_child_count():
+		var part := node.get_child(j) as MeshInstance3D
+		if not part: continue
+		var id := key+"-"+str(j)
+		if not batches.has(id):
+			var mesh := MultiMesh.new()
+			mesh.transform_format = MultiMesh.TRANSFORM_3D
+			mesh.mesh = part.mesh
+			var draw := MultiMeshInstance3D.new()
+			draw.multimesh = mesh
+			draw.material_override = part.material_override
+			draw.cast_shadow = part.cast_shadow
+			root.add_child(draw)
+			batches[id] = {"nodes":[],"draw":draw,"moving":moving}
+		batches[id].nodes.append(part)
+
+func present(wide: bool,complete: int):
+	if not wide and not far: return
+	var changed := far!=wide or grouped!=complete
+	if wide:
+		while grouped<complete:
+			var b: Dictionary = links[grouped]
+			collect(b.deck,"deck"+str(b.street),false)
+			collect(b.roof,"roof"+str(b.street),false)
+			for side in 2:
+				collect(b.wheels[side],"wheel"+str(b.drums[side]),true)
+			collect(b.car,"lamp",true)
+			grouped += 1
+	var local := root.global_transform.affine_inverse()
+	for batch in batches.values():
+		var nodes: Array = batch.nodes
+		var mesh: MultiMesh = batch.draw.multimesh
+		if changed:
+			batch.draw.visible = wide
+			for node in nodes: node.visible = not wide
+			if wide: mesh.instance_count = nodes.size()
+		if wide and (changed or batch.moving):
+			for i in nodes.size():
+				mesh.set_instance_transform(i,local*nodes[i].global_transform)
+	far = wide
+
+func sync(line,v,map,s):
+	if not B.open(s):
+		if root:
+			root.queue_free()
+			root = null
+			links.clear()
+			batches.clear()
+			grouped = 0
+			far = false
+			supports.clear()
+		inside = false
+		return
+	if not v.inside or v.close!=-13: inside = false
+	if not root: root = map.city.group(line.root,Vector3.ZERO)
+	root.visible = not (v.inside and v.close==-13 and not inside and not line.wide)
+	if not root.visible: return
+	var count := B.count(s)
+	var live := B.active(s)
+	var amount := mini(B.LINKS,count/2+int(live or count%2==1 or inside))
+	while links.size()<amount: build(line,v,map,links.size())
+	var h: float = s.Honey.travel(s)
+	var data: Dictionary = s.fleet.get("skybridge",{})
+	for i in links.size():
+		var b: Dictionary = links[i]
+		var stage := clampi(count-2*i,0,2)
+		var hauling := live and i==count/2
+		var building := inside and i==count/2 and count<66
+		var trip: Dictionary = data if hauling else data.journeys[i*2+stage-1] if stage else {}
+		var progress := B.distance(s)/B.run(trip.drums) if hauling else 0.
+		b.deck.visible = stage>0 or progress>0.
+		b.deck.scale.x = 1. if stage else maxf(.0001,progress)
+		b.roof.visible = stage==2 or (stage==1 and progress>0.)
+		b.roof.scale.x = 1. if stage==2 else maxf(.0001,progress)
+		b.roof.position.x = .96+(B.SPAN-1.92)*(1.-b.roof.scale.x)
+		var drums: Vector2i = trip.get("drums",EMPTY)
+		if building and not hauling and seen==count: drums = draft
+		if b.drums!=drums: rig(map,b,drums)
+		if not b.rig: continue
+		for side in 2:
+			if b.wheels[side]:
+				b.wheels[side].rotation.y = line.bays[b.ends[side]].stack[2].rotation.y
+		if b.car:
+			b.car.visible = hauling or stage==2
+			if b.car.visible:
+				var offset: float = b.run+2.*b.angle*B.RADII[drums.y] if stage==2 or (stage==1 and hauling) else 0.
+				b.car.position = path(b,offset+(h-trip.start)*trip.rate)
+
+	present(line.distant(v),count/2)
+
+func fitted(s) -> Vector2i:
+	return s.fleet.skybridge.journeys.back().drums if B.count(s)%2 else EMPTY
+
+func enter(line,v,g):
+	if not B.open(g.state): return
+	inside = true
+	line.wide = false
+	line.tuning = -1
+	draft = fitted(g.state)
+	seen = B.count(g.state)
+	selected = -1
+	note = ""
+	g.north.view_rail(g,-13)
+	g.survey.arrive(g)
+
+func tick(v,g):
+	if not inside: return
+	var now := B.count(g.state)
+	if now==seen: return
+	draft = fitted(g.state)
+	selected = -1
+	seen = now
+	note = ""
+	g.play_sound(g.FINISH if now%2==0 else g.LATCH,-9.)
+	if now%2==0 and now<66:
+		g.north.view_rail(g,-13)
+		g.survey.arrive(g)
+
+func hit(line,v,g,p: Vector2) -> int:
+	for i in 2:
+		if p.distance_to(point(line,v,g,i))<73.: return i
+	return -1
+
+func press(line,v,g,p: Vector2):
+	held = -1
+	note = ""
+	if BACK.has_point(p): held = 5
+	elif not B.active(g.state) and B.count(g.state)<66:
+		for k in 3:
+			if plate(k).has_point(p): held = k
+		var side := hit(line,v,g,p)
+		if side>=0: held = 3+side
+
+func release(line,v,g,p: Vector2):
+	var pick := held
+	held = -1
+	if pick==5 and BACK.has_point(p):
+		line.enter(v,g)
+		return
+	var s = g.state
+	if B.active(s) or B.count(s)==66: return
+	var side := hit(line,v,g,p)
+	if pick in range(3):
+		selected = pick
+		if side<0: return
+	if side<0: return
+	if selected>=0:
+		draft[side] = selected
+		selected = -1
+		g.play_sound(g.SEAT,-10.)
+		return
+	if pick not in [3,4] or pick==side+3: return
+	var pair := B.ends(B.index(s))
+	if not B.match_pair(pair,draft):
+		note = "Fit drums with matching rim speeds"
+	elif side==B.count(s)%2:
+		note = "Pull from the gold ring to the teal ring"
+	elif B.launch(s,draft):
+		g.play_sound(g.LATCH,-8.)
+		g.save()
+	else: note = "Finish the current job first" if s.Post.busy(s) else "Need 160M brass"
+
+func overlay(line,v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var count := B.count(s)
+	var i := B.index(s)
+	var pair := B.ends(i)
+	var live := B.active(s)
+	var back := count%2
+	var title := "Skybridges   •   %d / 33   •   +%d trade"%[count/2,B.reward(s)]
+	h.panel(89,126,151,47,h.INK,h.EDGE,12)
+	h.label(89,157,"Crown Line",17,h.WHITE,true,151)
+	h.panel(250,110,780,85,h.INK,h.EDGE,14)
+	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],22,GOLD,true,780)
+	var task := "Return the canopy   •   Reuse the drums or refit for speed" if back else "Haul the deck   •   Smaller drums carry more freight"
+	h.label(250,174,"The six streets are joined" if count==66 else task,17,h.WHITE,false,780)
+	if count==66: return [title,"All 33 crossings in service"]
+	var chosen: Vector2i = s.fleet.skybridge.drums if live else draft
+	var ready := B.match_pair(pair,chosen)
+	var omega: float = s.Honey.rpm(s)*s.Rime.ratio(s)*TAU/60.
+	var help := "Fit a drum on each shaft   •   Match the two rim speeds"
+	if live:
+		var metres := B.distance(s)
+		var ratio := metres/B.run(chosen)
+		help = "%.1f m   •   %.2f m/s   •   %.2f N·m at hive"%[metres,omega*B.speed(pair,chosen),B.load_at(s)]
+		if omega<=.001: help = "Drive stopped   •   Try Reduction"
+		h.panel(300,605,680,44,h.INK,h.EDGE,14)
+		h.draw_line(Vector2(325,627),Vector2(955,627),h.EDGE,7.,true)
+		var x := 325.+630.*(1.-ratio if back else ratio)
+		h.draw_line(Vector2(955 if back else 325,627),Vector2(x,627),MINT,7.,true)
+		h.draw_circle(Vector2(x,627),8.,GOLD)
+		return [title,help]
+	for side in 2:
+		var p := point(line,v,g,side)
+		var tint: Color = GOLD if side==back else MINT
+		var rate: float = omega*B.factor(pair[side])
+		var info := "%.1f rpm"%[rate*60./TAU]
+		if chosen[side]>=0: info += "   •   %.2f m/s"%(rate*B.RADII[chosen[side]])
+		h.draw_circle(p,58.,tint,false,3.,true)
+		h.panel(p.x-115,p.y-107,230,38,h.INK,tint,11)
+		h.label(p.x-115,p.y-81,info,17,h.WHITE,false,230)
+	if ready:
+		var a := point(line,v,g,back)
+		var b := point(line,v,g,1-back)
+		var center := a.lerp(b,.50)
+		var direction := (b-a).normalized()
+		var perp := direction.orthogonal()
+		h.panel(center.x-80,center.y-23,160,46,INK,h.EDGE,13)
+		h.draw_line(center-direction*56.,center+direction*55.,GOLD,4.,true)
+		for sign in [-1.,1.]:
+			h.draw_line(center+direction*55.,center+direction*39.+perp*sign*12.,GOLD,4.,true)
+		help = "Pull gold → teal   •   160M brass   •   +%d trade"%B.bonus(chosen,back==1)
+	elif chosen.x>=0 and chosen.y>=0:
+		help = "Rims slipping   •   Use a smaller drum on the faster shaft"
+	for k in 3:
+		var r := plate(k)
+		var color: Color = GOLD if k==selected or k==held else MINT
+		h.panel(r.position.x,577,258,93,h.INK,color,14)
+		h.label(r.position.x,609,"%d cm radius"%roundi(100*B.RADII[k]),19,color,true,258)
+		h.label(r.position.x,644,"%.2f    /    %.2f m/s"%[omega*B.factor(pair.x)*B.RADII[k],omega*B.factor(pair.y)*B.RADII[k]],16,h.WHITE,false,258)
+	if held in [3,4]:
+		h.draw_line(point(line,v,g,held-3),h.mouse,GOLD,4.,true)
+	elif held in range(3): h.draw_circle(h.mouse,20.+18.*B.RADII[held],GOLD,false,4.,true)
+	return [title,note if note else help]

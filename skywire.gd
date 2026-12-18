@@ -48,7 +48,7 @@ static func queued(s) -> Array:
 	return s.fleet.wire.queue if active(s) else []
 
 static func send(s,a: int,b: int) -> bool:
-	if s.Post.active(s) or s.Line.active(s) or not s.Duet.open(s) or s.Duet.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
+	if s.Post.active(s) or (s.Line.active(s) or s.Skybridge.active(s)) or not s.Duet.open(s) or s.Duet.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	if queued(s) or not valid(planned(s),a,b): return false
 	if active(s):
 		s.fleet.wire.queue = [a,b]

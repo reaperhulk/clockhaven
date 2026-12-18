@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
+			control_section(670,175,"Build a skybridge",[
+				["Drag drum to ring","Fit to a spindle"],
+				["Or tap, then tap ring","Fit the same drum"],
+				["Drag gold to teal","Start a 160M haul"],
+				["Deck","Smaller drums pay more"],
+				["Canopy","Larger drums pay more"],
+				["V","Crown Line overview"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
 			control_section(670,175,"Crown Line",[
 				["Drag pair to ring","Fit on the shaft"],
@@ -4055,6 +4063,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
+			control_section(670,423,"Match rim speeds",[
+				["Drum card","Left and right speeds"],
+				["m/s","Metres of belt per second"],
+				["Faster spindle","Use a smaller drum"],
+				["Slower spindle","Use a larger drum"],
+				["Equal rim speeds","Cable can move"],
+				["Second haul","Reuse or change drums"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
 			control_section(670,423,"Compound gearing",[
 				["Output","Speed vs Eastworks"],
@@ -4323,6 +4339,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:
+			label(147,673,"A larger drum moves more belt per revolution. Match the rim speeds so neither spindle slips.",17,WHITE,false,986)
+			label(147,698,"On the first span, try 49 cm on the left and 70 cm on the right. Pull back with 70 cm and 100 cm.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13:
 			label(147,673,"Match the gallery for an optional seal. Each seal adds 60 trade. The beacon ratio is required.",17,WHITE,false,986)

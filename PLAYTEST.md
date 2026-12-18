@@ -306,3 +306,11 @@ In **Crown Line**, fit Overdrive, Direct, then Reduction at Clockhaven. This lig
 1. Press **V** after the lift stops. Can you find your way back to the unsealed gallery?
 2. Drag from the plinth driver to the beacon driver twice. Watch the gallery slow while the final beacon keeps its speed. Try **Reset preview** and repeat by tapping the two drivers in turn.
 3. Choose **Fit seal**. Did the new roof ornament and change in trade make the reward clear? Check that you can continue the next station by leaving the overview.
+
+### Skybridges
+
+Open **Display → Choose chapter → Skybridges**. Try the first two crossings.
+
+1. Fit two 70 cm drums. Can you tell why the belt will slip, and which pulley should be smaller? Match the rim speeds and drag from gold to teal.
+2. On the return haul, compare leaving the drums in place with fitting a faster pair. Is the trade difference clear before committing?
+3. Watch the lantern at both ends of the route. Does it round the pulleys smoothly? Press **V**, choose an unsealed gallery, and confirm you can reach its gears below the bridges.

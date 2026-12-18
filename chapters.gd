@@ -22,6 +22,7 @@ const STARTS := [
 	[40,"skybells","After Night Post","Choose a start beat and tap ringed bells, then their winch."],
 	[40,"encore","After Sky Bells","Choose Prelude, select phrases A to D and lift them to link their bells."],
 	[40,"crown_line","After Sky Bells","Drag a gear pair onto the glowing socket. Match the beacon ratio on the third shaft."],
+	[40,"skybridge","15h 25m","Match the two rim speeds. Drag from the gold ring to the teal ring to haul the deck."],
 ]
 
 var choosing := false
@@ -46,6 +47,9 @@ func site() -> int:
 func charter() -> bool:
 	return active>=0 and STARTS[active][1]=="charter"
 
+func skybridge() -> bool:
+	return active>=0 and STARTS[active][1]=="skybridge"
+
 func line() -> bool:
 	return active>=0 and STARTS[active][1]=="crown_line"
 
@@ -53,12 +57,14 @@ func postal() -> bool:
 	return active>=0 and STARTS[active][1] in ["post","skybells","encore"]
 
 func title(g) -> String:
+	if skybridge(): return "Skybridges"
 	if line(): return "Crown Line"
 	if postal() and STARTS[active][1]=="encore": return "Encore"
 	if postal(): return "Sky Bells" if STARTS[active][1]=="skybells" else "Night Post"
 	return "Crown Charter" if charter() else g.survey.PLACE[site()]
 
 func progress(g) -> String:
+	if skybridge(): return "%d / 66 hauls"%g.state.Skybridge.count(g.state)
 	if line(): return "%d / 126 pairs"%g.state.Line.count(g.state)
 	if postal() and STARTS[active][1]=="encore":
 		var improved := 0
@@ -85,11 +91,11 @@ func draw(h):
 	for i in STARTS.size():
 		var entry: Array = STARTS[i]
 		var x := 216+215*(i%4)
-		var y := 168+79*(i/4)
+		var y := 168+66*(i/4)
 		var lit := i==pick
-		h.panel(x,y,203,70,h.PANEL,h.MINT if lit else h.EDGE,13,"chapter_"+str(i))
-		h.label(x+13,y+28,"Crown Line" if entry[1]=="crown_line" else "Encore" if entry[1]=="encore" else "Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
-		h.label(x+13,y+54,entry[2]+("   •   Optional" if entry[0]==41 or entry[1]=="encore" else ""),14,h.FAINT)
+		h.panel(x,y,203,60,h.PANEL,h.MINT if lit else h.EDGE,13,"chapter_"+str(i))
+		h.label(x+13,y+24,"Skybridges" if entry[1]=="skybridge" else "Crown Line" if entry[1]=="crown_line" else "Encore" if entry[1]=="encore" else "Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
+		h.label(x+13,y+47,entry[2]+("   •   Optional" if entry[0]==41 or entry[1]=="encore" else ""),14,h.FAINT)
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 	h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")

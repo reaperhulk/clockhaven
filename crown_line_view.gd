@@ -18,6 +18,7 @@ var selected := -1
 var previous := -1
 var seen := -1
 var wide := false
+var bridge := preload("res://skybridge_view.gd").new()
 var tuning := -1
 var draft := []
 var source := -1
@@ -188,6 +189,7 @@ func present(v,map):
 func sync(v,map,s,angle: float):
 	if not v.inside or v.close!=-13: tuning = -1
 	if not L.open(s):
+		bridge.sync(self,v,map,s)
 		if root:
 			root.queue_free()
 			root = null
@@ -242,6 +244,7 @@ func sync(v,map,s,angle: float):
 			if j==2: b.stack[j].rotation.y = fmod(phase,TAU)
 
 	present(v,map)
+	bridge.sync(self,v,map,s)
 
 func enter(v,g,overview := false):
 	if not L.open(g.state): return
@@ -251,6 +254,7 @@ func enter(v,g,overview := false):
 	notice = ""
 	tuning = -1
 	source = -1
+	bridge.inside = false
 	wide = overview
 	g.north.view_rail(g,-13)
 	g.survey.arrive(g)
@@ -258,6 +262,7 @@ func enter(v,g,overview := false):
 func tick(v,g):
 	if not v.inside or v.close!=-13: return
 	var s = g.state
+	if bridge.inside: return bridge.tick(v,g)
 	if L.count(s)!=seen:
 		g.play_sound(g.FINISH if L.stage(s)==0 else g.LATCH,-8.)
 		seen = L.count(s)
@@ -269,9 +274,13 @@ func tick(v,g):
 
 func press(v,g,p: Vector2) -> bool:
 	v.held = 91
+	if bridge.inside:
+		bridge.press(self,v,g,p)
+		return true
 	held = -1
 	notice = ""
-	if BACK.has_point(p): held = 3
+	if tuning<0 and not wide and g.state.Skybridge.open(g.state) and bridge.ENTRY.has_point(p): held = 60
+	elif BACK.has_point(p): held = 3
 	elif VIEW.has_point(p): held = 4
 	elif wide:
 		held = nearest(v,g,p,true)
@@ -289,8 +298,10 @@ func press(v,g,p: Vector2) -> bool:
 
 func release(v,g,p: Vector2):
 	var s = g.state
+	if bridge.inside: return bridge.release(self,v,g,p)
 	var pick := held
 	held = -1
+	if pick==60 and bridge.ENTRY.has_point(p): return bridge.enter(self,v,g)
 	if pick==3 and BACK.has_point(p):
 		v.wire.post.enter(g)
 		return
@@ -299,8 +310,8 @@ func release(v,g,p: Vector2):
 		return
 	if wide:
 		if pick>=10 and nearest(v,g,p,true)==pick-10:
-			if L.active(s):
-				notice = "Finish the current lift first"
+			if L.active(s) or s.Skybridge.active(s):
+				notice = "Finish the current haul first"
 				return
 			tuning = pick-10
 			draft = L.installed(s,tuning)
@@ -336,6 +347,7 @@ func label_ratio(e: int) -> String:
 	return ["7:10","1:1","10:7"][e+1]
 
 func overlay(v,h) -> Array:
+	if bridge.inside: return bridge.overlay(self,v,h)
 	var g = h.game
 	var s = g.state
 	var n := L.site(s)
@@ -363,7 +375,10 @@ func overlay(v,h) -> Array:
 	h.panel(282,110,716,83,h.INK,h.EDGE,17)
 	h.label(282,143,"%02d   •   %s"%[n+1,g.survey.PLACE[n]],23,GOLD,true,716)
 	h.label(282,173,"Crown Line restored" if done else "%s   •   Gallery seal %s   •   Beacon needs %s"%[L.PART[j],label_ratio(L.seal(n)),label_ratio(L.target(n))],17,h.WHITE,false,716)
-	if done: return [title,"V   •   Recover missed seals for +60 trade each" if L.stars(s)<42 else "All 42 stations powered   •   +%d trade"%L.reward(s)]
+	if done:
+		h.panel(472,588,336,66,GOLD,GOLD,15)
+		h.label(472,630,"Skybridges   •   %d / 33"%(s.Skybridge.count(s)/2),21,INK,true,336)
+		return [title,"V   •   Recover missed seals for +60 trade each" if L.stars(s)<42 else "All 42 stations powered   •   +%d trade"%L.reward(s)]
 	var aim := socket(v,g) if L.next_stage(s)<3 else Vector2.ZERO
 	var p := L.progress(s)
 	if live:

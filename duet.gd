@@ -123,7 +123,7 @@ static func reserve(s,a: int,b: int,offset: int,kind: int) -> bool:
 static func valid(s,a: int,b: int,offset: int,kind: int) -> bool:
 	if not open(s) or offset not in range(8) or kind not in [BALANCE,CHORD]: return false
 	if a not in range(28) or not s.Canopy.adjacent(a,b) or key(a,b) not in links(s): return false
-	if s.Wire.active(s) or s.Post.active(s) or s.Line.active(s) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
+	if s.Wire.active(s) or s.Post.active(s) or (s.Line.active(s) or s.Skybridge.active(s)) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	var hits := profile(s,a,b)
 	return hits[offset]==(hits.min() if kind==BALANCE else hits.max())
 
