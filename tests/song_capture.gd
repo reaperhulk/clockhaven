@@ -42,8 +42,4 @@ func run():
 		if j==end: break
 	assert(end>0 and f.heard==21)
 	print("PASS: song capture | end ",end)
-	if DisplayServer.get_name()=="headless":
-		g.free()
-		await process_frame
-		await create_timer(.4).timeout
-	quit()
+	await finish_capture(g)

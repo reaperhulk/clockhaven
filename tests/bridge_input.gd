@@ -2,6 +2,18 @@ extends "res://tests/charter.gd"
 const B = preload("res://skybridge.gd")
 const Policy = preload("res://tests/bridge_model.gd")
 
+func finish_capture(g):
+	if DisplayServer.get_name()=="headless":
+		# --fixed-fps accelerates SceneTree timers, but the dummy audio driver
+		# drains queued samples on a wall clock. Keep pumping the main thread.
+		for player in g.sounds: player.stop()
+		g.free()
+		var until := Time.get_ticks_msec()+400
+		while Time.get_ticks_msec()<until:
+			OS.delay_msec(5)
+			await process_frame
+	quit()
+
 func frame(g):
 	settle(g)
 	g.update_camera()

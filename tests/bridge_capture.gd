@@ -46,8 +46,4 @@ func run():
 		if end==f: break
 	assert(end>0 and clicks==20,str([end,clicks]))
 	print("PASS: complete span")
-	if DisplayServer.get_name()=="headless":
-		g.free()
-		await process_frame
-		await create_timer(.4).timeout
-	quit()
+	await finish_capture(g)

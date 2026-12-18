@@ -40,8 +40,4 @@ func run():
 		if j==end: break
 	assert(reserved and end>0 and stamp>0 and s.Lantern.reward(s)==94)
 	print("PASS: lantern handoff | stamp ",stamp," | end ",end)
-	if DisplayServer.get_name()=="headless":
-		g.free()
-		await process_frame
-		await create_timer(.4).timeout
-	quit()
+	await finish_capture(g)
