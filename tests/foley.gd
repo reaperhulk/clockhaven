@@ -102,6 +102,9 @@ func run():
 		if s.phase_index(8)==1: break
 		game._process(DT)
 	assert(s.phase_index(8)==1)
+	if not recording:
+		game.race_sound.setup(game)
+		game.race_sound.level = 1
 	var pointer
 	if recording:
 		var overlay := CanvasLayer.new()
@@ -140,6 +143,8 @@ func run():
 		var crossed := floori(current/Sound.NOTCH)>floori(previous/Sound.NOTCH)
 		if i>=60 and i<84: assert(absf(current-previous)<0.00001)
 		if i>=198 and i<222: assert(current==previous and s.speed==0)
+		if not recording and i in [150,205,350]:
+			assert(game.race_sound.player.playing==(i!=205))
 		if game.voice!=slot:
 			var player: AudioStreamPlayer = game.sounds[slot]
 			if player.stream==Sound.STOP:

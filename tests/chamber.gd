@@ -4,6 +4,36 @@ extends SceneTree
 func _initialize():
 	call_deferred("run")
 
+func check_race(game):
+	var roll = game.race_sound
+	var s = game.state
+	assert(roll.player.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD)
+	assert(roll.player.stream.loop_end==95999 and s.Train.PINION_TEETH==18)
+	game.automatic = false
+	game.zoom = 4.
+	game.update_camera()
+	game.chamber.level = 0
+	s.speed = s.steady_speed(false)
+	for frame in 360:
+		if frame==120: s.shift(true)
+		if frame==240:
+			game.zoom = 22.
+			game.update_camera()
+		if frame==300: game.act("mute")
+		var before: float = game.island.race_driver.rotation.y
+		game._process(1./30.)
+		var travel := absf(angle_difference(before,game.island.race_driver.rotation.y))
+		if frame in [90,210,285]:
+			print("Race ",frame," Hz ",travel*30*18/TAU," gain ",roll.player.volume_linear)
+			assert(roll.player.playing)
+			assert(absf(roll.player.pitch_scale*6.-travel*30*18/TAU)<.001)
+		if frame>=300: assert(not roll.player.playing)
+		await process_frame
+	s.muted = false
+	s.shift(false)
+	game.chamber.level = 2
+	print("PASS: race pitch follows 18 teeth through shift, zoom and mute")
+
 func run():
 	if FileAccess.file_exists("user://display.cfg") or FileAccess.file_exists("user://kingdom.cfg"):
 		quit(1)
@@ -35,12 +65,16 @@ func run():
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("MUSIC_SHOT"))==OK)
 		for i in 3: assert(game.hud.target(Vector2(519+85*i,710))=="music_level"+str(i))
+		for i in 3: assert(game.hud.target(Vector2(519+85*i,650))=="gear_level"+str(i))
+	game.act("gear_level2")
+	assert(game.race_sound.level==2)
 	game.act("music_level2")
 	assert(music.level==2)
 	game.act("close")
 	var s = game.state
 	s.levels[0] = 1  # The mill has engaged and the keys can play at full level.
 	game.island.populate(s)
+	await check_race(game)
 	for frame in 180:
 		music.tick(game,1./30.)
 		if music.players[0].playing: break
@@ -84,5 +118,6 @@ func run():
 	assert(s.muted and music.level==0)
 	var cfg := ConfigFile.new()
 	assert(cfg.load(game.display.FILE)==OK and cfg.get_value("audio","music")==0)
+	assert(cfg.get_value("audio","gears")==2)
 	print("PASS: chamber score, four arrangements, fades, solo, mute and preferences")
 	quit()

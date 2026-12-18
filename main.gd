@@ -3,6 +3,7 @@ extends Node3D
 var state := preload("res://kingdom.gd").new()
 var island := preload("res://island.gd").new()
 var polar := 0.0
+var race_sound := preload("res://race_sound.gd").new()
 var chamber := preload("res://chamber.gd").new()
 var carillon := preload("res://carillon.gd").new()
 var survey := preload("res://survey.gd").new()
@@ -179,7 +180,9 @@ func _ready():
 			AudioServer.add_bus_effect(index,effect)
 			panners.append(effect)
 	add_child(hud)
-	if not benchmarking and get_tree().current_scene==self: chamber.setup(self)
+	if not benchmarking and get_tree().current_scene==self:
+		chamber.setup(self)
+		race_sound.setup(self)
 	bezel.size = Vector2(1280,800)
 	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bezel.material = ShaderMaterial.new()
@@ -3281,6 +3284,7 @@ func _process(delta):
 		reset_view()
 		update_camera()
 	if rewinding > 0:
+		race_sound.stop()
 		rewind_step(delta)
 		return
 	follow_gate()
@@ -3305,6 +3309,7 @@ func _process(delta):
 		shaft = lift_audio.workshop_angle(state,workshop)
 		driver = island.START_SOCKET if state.starting() else socket_face(workshop)
 	var previous_angle := state.output_angle
+	var prior_motion := island.motion
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.next_tool_price(region)
 	if unlock>0 and state.brass>=unlock and state.pinion_stage(region): unlock = state.tooling_price(region)
@@ -3386,6 +3391,7 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
+	race_sound.tick(self,island.motion-prior_motion,delta)
 	north.sunline.mosaic.sync_sun(island,state)
 	if roof_focused: follow_focus()
 	streets.sync(state,island.districts)
@@ -3514,6 +3520,9 @@ func act(action, hand_fitted := false):
 		if action=="close" or action=="controls": controls_open = false
 		return
 	if display.opened:
+		if action is String and action.begins_with("gear_level"):
+			race_sound.select_level(self,int(action.substr(10)))
+			return
 		if action is String and action.begins_with("music_level"):
 			chamber.select_level(self,int(action.substr(11)))
 			return
@@ -3633,6 +3642,7 @@ func act(action, hand_fitted := false):
 			lift_audio.reset()
 			state.muted = not state.muted
 			chamber.silence()
+			race_sound.stop()
 			for sound in sounds: sound.stop()
 			for player in carillon.voices: player.stop()
 			for player in north.music.voices: player.stop()

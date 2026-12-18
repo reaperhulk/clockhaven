@@ -153,6 +153,25 @@ def check_weir(peak, log):
     print(f"PASS: latch, stalled drive, water at {arrival}, sill at {seat}")
 
 
+def check_race(signal):
+    # Measure tooth passages in the rendered audio, independently of
+    # the engine's pitch property. RMS windows sample the envelope at 120 Hz.
+    assert len(signal) >= 1020*1600
+    roll = signal[:360*1600].reshape(360, 1600)
+    for start, stop, expected in [(25,116,6.71), (164,236,12.45)]:
+        samples = roll[start:stop].reshape(-1,400)
+        envelope = np.sqrt(np.mean(samples**2, axis=1))
+        spectrum = abs(np.fft.rfft((envelope-envelope.mean())*np.hanning(len(envelope)),12000))
+        hz = (spectrum[300:1700].argmax()+300)/100
+        assert abs(hz-expected) < .2, (start, hz)
+        assert .003 < envelope.mean() < .007, "Rolling level outside mix budget"
+    near = np.sqrt(np.mean(roll[164:236]**2))
+    far = np.sqrt(np.mean(roll[272:299]**2))
+    assert .14 < far/near < .23, "Zoom attenuation changed"
+    assert np.max(abs(roll[310:349])) < .0001, "Rolling after mute"
+    print(f"PASS: gear roll at both ratios, zoom {20*math.log10(far/near):.1f} dB and mute")
+
+
 def check_music(signal):
     # Align on the end so asynchronous loading cannot shift the measurements.
     assert len(signal)>=660*1600
@@ -197,6 +216,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     if weir_log:
         return check_weir(peak, weir_log)
     if music:
+        for channel in range(2):
+            check_race(signal[channel::2])
         return check_music(signal[::2])
     if mechanism:
         return check_mechanism(peak)
