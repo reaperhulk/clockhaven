@@ -314,3 +314,15 @@ Open **Display → Choose chapter → Skybridges**. Try the first two crossings.
 1. Fit two 70 cm drums. Can you tell why the belt will slip, and which pulley should be smaller? Match the rim speeds and drag from gold to teal.
 2. On the return haul, compare leaving the drums in place with fitting a faster pair. Is the trade difference clear before committing?
 3. Watch the lantern at both ends of the route. Does it round the pulleys smoothly? Press **V**, choose an unsealed gallery, and confirm you can reach its gears below the bridges.
+
+### Skybridge assembly
+
+Start at **Skybridges**. Fit 70 cm on the left and 100 cm on the right. Drag gold to teal, then reuse the pair in the opposite direction.
+
+1. Watch the ten bays unfold on the way out and rise on the way back. Do the latch sounds line up with the visible panels?
+2. Zoom in on the last pair of posts. Do the windows hold their shape when the moving roof settles?
+3. Compare the first five crossings. Are the roof profiles distinct enough to identify a street from the overview?
+
+Record the first crossing with both hauls at normal game speed using
+`godot --fixed-fps 24 --write-movie /tmp/assembly.avi --script tests/bridge_capture.gd`.
+The capture uses the Skybridges playtest fixture and checks all 20 latch events.

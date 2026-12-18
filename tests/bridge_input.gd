@@ -16,6 +16,51 @@ func wraps(d,b):
 		assert(left.normalized().dot(right.normalized())>.999)
 		assert(p.distance_to(d.path(b,u+b.loop))<.00001)
 
+# Sample actual triangle vertices, including trim, on either side of
+# the centre girder. A rendered proxy must meet the same end stops.
+func vertices(node: Node3D,offset: Transform3D) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for child in node.get_children():
+		var transform: Transform3D = offset*child.transform
+		if child is MeshInstance3D:
+			points.append_array(transform*child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+		else:
+			points.append_array(vertices(child,transform))
+	return points
+
+func clearances(d,b):
+	var rig = d.sections
+	var style: int = b.street
+	assert(rig.moving.size()==20)
+	var min_edge := INF
+	var min_clear := INF
+	for stage in 2:
+		for sample in 41:
+			var distance: float = rig.LAND+rig.WIDTH*(0 if not stage else 9)+sample*.025*(rig.WIDTH+(.94 if not stage else 0.))
+			rig.pose(rig.moving,style,stage,distance)
+			for j in 2:
+				var part: Dictionary = rig.moving[j]
+				assert(part.hinge.scale.is_equal_approx(Vector3.ONE) and part.cap.scale==Vector3.ONE)
+				var points := vertices(part.hinge,part.hinge.transform)
+				for p in points:
+					min_edge = minf(min_edge,p.z*part.side)
+					min_clear = minf(min_clear,b.height-.184-p.y)
+					assert(absf(p.x-part.hinge.position.x)<rig.WIDTH*.5)
+					assert(absf(p.z)<1.13)
+					if p.y<6.665: assert(absf(p.z)>.078)
+	assert(min_edge>.001 and min_clear>.01,str([style,min_edge,min_clear]))
+	rig.pose(rig.moving,style,1,B.SPAN)
+	var finish := vertices(b.roof,b.roof.transform)
+	var assembled := {}
+	for p in finish: assembled[Vector3i((p*1000.).round())] = true
+	for part in rig.moving:
+		for p in vertices(part.hinge,part.hinge.transform):
+			if assembled.has(Vector3i((p*1000.).round())): continue
+			var nearest := INF
+			for q in finish: nearest = minf(nearest,p.distance_to(q))
+			assert(nearest<.0001,str([style,p,nearest]))
+	print("Span ",style," | centre clearance ",min_edge," | yoke clearance ",min_clear)
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = Policy.setup()
@@ -61,6 +106,9 @@ func run():
 		g._process(.05)
 		var b: Dictionary = d.links[i/2]
 		wraps(d,b)
+		if i<10 and i%2==0:
+			clearances(d,b)
+			g._process(.001)
 		if i<4:
 			for f in 60:
 				var angles := [b.wheels[0].rotation.y,b.wheels[1].rotation.y]
@@ -68,6 +116,8 @@ func run():
 				var dist := B.distance(s)
 				g._process(1./30.)
 				var delta := B.distance(s)-dist
+				var x: float = b.car.position.x if i%2==0 else B.SPAN-b.car.position.x
+				assert(absf(d.sections.stroke(drums,B.distance(s),i%2)-x)<.00001)
 				assert(delta>0.)
 				worst = maxf(worst,absf(delta-old.distance_to(b.car.position)))
 				for k in 2:
@@ -75,6 +125,10 @@ func run():
 					worst = maxf(worst,absf(delta-spin*B.RADII[drums[k]]))
 			g._process(4.)
 			await shot("bridges-haul"+str(i))
+		if i<10 and i%2==1:
+			var speed: float = b.run/(s.Honey.rpm(s)*TAU/60.*s.fleet.skybridge.rate)
+			g._process(maxf(0.,speed*(.65-B.distance(s)/b.run)))
+			await shot("roof-"+str(i/2))
 		g._process(70.)
 		frame(g)
 		assert(B.count(s)==i+1)
@@ -86,6 +140,7 @@ func run():
 	press(g,line.VIEW.get_center())
 	frame(g)
 	await shot("bridges-wide")
+	print("Bridge overview | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," calls | ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
 	if output:
 		assert(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)<810)
 		assert(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)<800000)
@@ -94,7 +149,6 @@ func run():
 			for k in batch.nodes.size():
 				var actual: Transform3D = d.root.global_transform*batch.draw.multimesh.get_instance_transform(k)
 				assert(actual.is_equal_approx(batch.nodes[k].global_transform))
-	print("Bridge overview | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," calls | ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
 	press(g,line.marker(v,g,0,true))
 	frame(g)
 	assert(line.tuning==0 and not d.root.visible)

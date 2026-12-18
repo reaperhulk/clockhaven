@@ -81,7 +81,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Night Post (after Duets) | 869:14 | 1315:29 |
 | Sky Bells | ~877:26 | 1345:36 |
 | Crown Line | 925:21 | 1398:26 |
-| Skybridges (estimated with chapter timings) | ~946:46 | ~1434:30 |
+| Skybridges | 946:46 | 1430:01 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -102,6 +102,8 @@ On the chapter save, sampling every half second without decision time, the fast 
 Every pair of adjacent Crown Line streets has five to eight rows with aligned beacons. A span starts at the output spindle of one station and ends 20.4 metres away on the next street. There are 33 crossings. None require gallery seals. Each outbound haul assembles the deck, and each return haul roofs it and starts a permanent lantern service.
 
 Drum radii of 49, 70 and 100 centimetres compensate for the three Crown Line output ratios. The drive accepts only matching tangential speeds. Drum height alternates by street so independent belts can share a spindle. Travel is measured on the external tangent between pulleys. The lantern follows straight runs and circular wraps at the same rim speed. The drive reflects cable tension through the drum radius and the upstream gearing. A stalled shaft stops a haul, including during offline progress.
+
+Each crossing has ten hinged bays. On the outbound pass the travelling head feeds the two leaves of a bay, which swing up around the central girder. On the return pass it raises each rigid canopy on telescoping posts. The five roof profiles follow the streets from the Glasshouse to the Winter garden. The mechanism measures the lantern’s position along the bridge, including the offset from the tangent of each drum. The latch sound and counter advance when a pair of leaves or posts seats. These operations share the original haul time.
 
 Each haul costs 160 million brass. A smaller matched pair earns more trade per freight run, while a larger one earns more for express service. Every span keeps its first drum pair ready for the return. The active campaign uses the largest compatible drums both ways. The exploratory campaign prioritizes freight, then refits for speed where possible.
 

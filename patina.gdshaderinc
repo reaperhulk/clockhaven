@@ -59,7 +59,15 @@ uniform bool lamp = false;
 uniform vec3 glow : source_color;
 #endif
 
+#ifdef PANEL_FEED
+uniform float feed;
+#endif
+
 void fragment() {
+#ifdef PANEL_FEED
+	// The travelling head exposes the folded bay at its true dimensions.
+	if (local_point.x > feed) discard;
+#endif
 	float finish = painted_batch ? (COLOR.a > 0.99 ? 0.79 : COLOR.a) : polish;
 	vec3 base = (use_mesh_color || painted_batch) ? COLOR.rgb : pigment;
 #ifdef RESTORING

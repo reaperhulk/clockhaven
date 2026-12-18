@@ -18,7 +18,9 @@ var draft := EMPTY
 var selected := -1
 var held := -1
 var seen := -1
+var locks := -1
 var note := ""
+var sections := preload("res://bridge_sections.gd").new()
 var batches := {}
 var grouped := 0
 var far := false
@@ -58,50 +60,15 @@ func support(line,v,map,n: int):
 	map.Batch.bake_upright(node,c.metal)
 	supports[n] = node
 
-func truss(map,node,tint: Color,roof: bool):
-	var c = map.city
-	var span := B.SPAN-1.92
-	var mid := X*span*.5
-	if roof:
-		for sign in [-1.,1.]:
-			for j in 11:
-				var foot: Vector3 = X*span*j/10.
-				c.drum(node,foot+Z*.58*sign+U*.50,.056,1.,GOLD,-1,8)
-				var rib = c.box(node,foot+Z*.38*sign+U*1.129,Vector3(.085,.066,.81),GOLD)
-				rib.rotation.x = sign*.32
-				if j<10:
-					var window = c.box(node,foot+X*span*.05+Z*.38*sign+U*1.125,Vector3(1.38,.026,.42),INK)
-					window.rotation.x = sign*.32
-					for q in 3:
-						var pane = c.box(node,window.position+X*.42*(q-1)+U*.022,Vector3(.37,.022,.31),MINT if j%3==1 else GOLD)
-						pane.rotation.x = sign*.32
-			var tile = c.box(node,mid+U*1.07+Z*.38*sign,Vector3(span,.10,.81),tint)
-			tile.rotation.x = sign*.32
-			c.box(node,mid+Z*.77*sign+U*.96,Vector3(span,.09,.08),GOLD)
-		c.box(node,mid+U*1.235,Vector3(span,.10,.12),GOLD)
-	else:
-		c.box(node,mid-U*.12,Vector3(span,.24,1.47),tint)
-		for sign in [-1.,1.]:
-			c.box(node,mid-U*.12+Z*.72*sign,Vector3(span,.17,.10),GOLD)
-			for j in 10:
-				var a := (j+.5)/10.
-				var depth := .55+1.15*absf(2.*a-1.)
-				var p: Vector3 = X*span*a+Z*sign*.55
-				c.drum(node,p-U*(.24+depth*.5),.079,depth,GOLD,-1,8)
-				c.box(node,p-U*(.24+depth),Vector3(1.86,.17,.18),INK).rotation.z = (.125 if j<5 else -.125)
-				c.drum(node,p-U*(.43+depth),.105,.22,c.LIT,.03,8)
-	map.Batch.bake_upright(node,c.metal)
-
 func build(line,v,map,i: int):
 	var ends := B.ends(i)
 	var c = map.city
 	for n in [ends.x,ends.y]: support(line,v,map,n)
 	var node = c.group(root,origin(line,v,ends.x))
-	var deck = c.group(node,X*.96+U*6.665)
-	var roof = c.group(node,X*.96+U*6.665)
-	var tint: Color = HUES[line.street(ends.x)]
-	truss(map,deck,tint,false)
-	truss(map,roof,tint,true)
+	var style: int = line.street(ends.x)
+	var spans := sections.build(map,node,style,HUES[style])
+	var deck = spans[0]
+	var roof = spans[1]
 	links.append({"ends":ends,"node":node,"street":line.street(ends.x),"deck":deck,"roof":roof,"drums":EMPTY,
 		"rig":null,"height":height(line,ends.x),"wheels":[],"car":null})
 
@@ -143,6 +110,19 @@ func rig(map,b: Dictionary,drums: Vector2i):
 	c.drum(b.car,U*.50,.25,.30,c.LIT,-1,10)
 	c.drum(b.car,U*.725,.37,.15,MINT,.08,10)
 	map.Batch.bake_upright(b.car,c.metal)
+	# The travelling yoke folds away before either drum. Keep it off
+	# the finished lantern circuit and clear of the raised glazing.
+	b.yoke = c.group(b.rig,Vector3.ZERO)
+	c.box(b.yoke,-U*.136,Vector3(.165,.095,2.52),GOLD)
+	map.Batch.bake_upright(b.yoke,c.metal)
+	b.forks = c.group(b.rig,Vector3.ZERO)
+	for side in [-1.,1.]:
+		c.box(b.forks,Z*side*1.26-U*.47,Vector3(.165,.77,.12),INK)
+		c.drum(b.forks,Z*side*1.26-U*.89,.13,.134,MINT,-1,8)
+	map.Batch.bake_upright(b.forks,c.metal)
+	b.hook = c.group(b.rig,Vector3.ZERO)
+	c.drum(b.hook,-U*.049,.052,.098,GOLD,-1,10)
+	map.Batch.bake_upright(b.hook,c.metal)
 
 # External tangents and the two wrap arcs, measured at the belt centre.
 func path(b: Dictionary,travel: float) -> Vector3:
@@ -159,7 +139,7 @@ func path(b: Dictionary,travel: float) -> Vector3:
 
 # Only completed spans enter the distant batches. Keep each moving
 # spindle and lantern as a joint so the close and wide poses agree.
-func collect(node: Node3D,key: String,moving: bool):
+func collect(node: Node3D,key: String,moving: bool,proxy: Mesh = null):
 	for j in node.get_child_count():
 		var part := node.get_child(j) as MeshInstance3D
 		if not part: continue
@@ -167,7 +147,7 @@ func collect(node: Node3D,key: String,moving: bool):
 		if not batches.has(id):
 			var mesh := MultiMesh.new()
 			mesh.transform_format = MultiMesh.TRANSFORM_3D
-			mesh.mesh = part.mesh
+			mesh.mesh = proxy if proxy else part.mesh
 			var draw := MultiMeshInstance3D.new()
 			draw.multimesh = mesh
 			draw.material_override = part.material_override
@@ -183,7 +163,7 @@ func present(wide: bool,complete: int):
 		while grouped<complete:
 			var b: Dictionary = links[grouped]
 			collect(b.deck,"deck"+str(b.street),false)
-			collect(b.roof,"roof"+str(b.street),false)
+			collect(b.roof,"roof"+str(b.street),false,sections.distant[b.street])
 			for side in 2:
 				collect(b.wheels[side],"wheel"+str(b.drums[side]),true)
 			collect(b.car,"lamp",true)
@@ -211,6 +191,7 @@ func sync(line,v,map,s):
 			grouped = 0
 			far = false
 			supports.clear()
+			sections = preload("res://bridge_sections.gd").new()
 		inside = false
 		return
 	if not v.inside or v.close!=-13: inside = false
@@ -229,12 +210,8 @@ func sync(line,v,map,s):
 		var hauling := live and i==count/2
 		var building := inside and i==count/2 and count<66
 		var trip: Dictionary = data if hauling else data.journeys[i*2+stage-1] if stage else {}
-		var progress := B.distance(s)/B.run(trip.drums) if hauling else 0.
-		b.deck.visible = stage>0 or progress>0.
-		b.deck.scale.x = 1. if stage else maxf(.0001,progress)
-		b.roof.visible = stage==2 or (stage==1 and progress>0.)
-		b.roof.scale.x = 1. if stage==2 else maxf(.0001,progress)
-		b.roof.position.x = .96+(B.SPAN-1.92)*(1.-b.roof.scale.x)
+		var distance := sections.stroke(trip.drums,B.distance(s),stage) if hauling else 0.
+		sections.update(map,b,i,stage,distance,HUES[b.street])
 		var drums: Vector2i = trip.get("drums",EMPTY)
 		if building and not hauling and seen==count: drums = draft
 		if b.drums!=drums: rig(map,b,drums)
@@ -243,10 +220,29 @@ func sync(line,v,map,s):
 			if b.wheels[side]:
 				b.wheels[side].rotation.y = line.bays[b.ends[side]].stack[2].rotation.y
 		if b.car:
+			b.forks.visible = false
+			b.yoke.visible = false
+			b.hook.visible = false
 			b.car.visible = hauling or stage==2
 			if b.car.visible:
 				var offset: float = b.run+2.*b.angle*B.RADII[drums.y] if stage==2 or (stage==1 and hauling) else 0.
 				b.car.position = path(b,offset+(h-trip.start)*trip.rate)
+				if hauling:
+					var p: Vector3 = b.car.position
+					var end_distance := minf(p.x,B.SPAN-p.x)
+					var reach := smoothstep(1.16,1.54,end_distance)
+					if reach>.0001:
+						b.yoke.visible = true
+						b.hook.visible = true
+						b.hook.position = p
+						b.yoke.position = X*p.x+Z*p.z*(1.-reach)
+						b.yoke.scale.z = reach
+					# Lower the guides only after clearing the edges of the roof.
+					var drop := smoothstep(1.54,1.87,end_distance)
+					if drop>.0001:
+						b.forks.visible = true
+						b.forks.position = X*p.x-U*.14*(1.-drop)
+						b.forks.scale.y = drop
 
 	present(line.distant(v),count/2)
 
@@ -260,6 +256,7 @@ func enter(line,v,g):
 	line.tuning = -1
 	draft = fitted(g.state)
 	seen = B.count(g.state)
+	locks = -1
 	selected = -1
 	note = ""
 	g.north.view_rail(g,-13)
@@ -268,7 +265,14 @@ func enter(line,v,g):
 func tick(v,g):
 	if not inside: return
 	var now := B.count(g.state)
-	if now==seen: return
+	if now==seen:
+		if B.active(g.state):
+			var distance := sections.stroke(g.state.fleet.skybridge.drums,B.distance(g.state),now%2)
+			var passed := sections.locked(distance,now%2)
+			if locks>=0 and passed>locks: g.play_sound(g.SEAT if now%2 else g.LATCH,-19.)
+			locks = passed
+		return
+	locks = -1
 	draft = fitted(g.state)
 	selected = -1
 	seen = now
@@ -330,7 +334,7 @@ func overlay(line,v,h) -> Array:
 	var pair := B.ends(i)
 	var live := B.active(s)
 	var back := count%2
-	var title := "Skybridges   •   %d / 33   •   +%d trade"%[count/2,B.reward(s)]
+	var title := "%s   •   %d / 33 spans   •   +%d trade"%[sections.STYLES[line.street(pair.x)],count/2,B.reward(s)]
 	h.panel(89,126,151,47,h.INK,h.EDGE,12)
 	h.label(89,157,"Crown Line",17,h.WHITE,true,151)
 	h.panel(250,110,780,85,h.INK,h.EDGE,14)
@@ -346,6 +350,7 @@ func overlay(line,v,h) -> Array:
 		var metres := B.distance(s)
 		var ratio := metres/B.run(chosen)
 		help = "%.1f m   •   %.2f m/s   •   %.2f N·m at hive"%[metres,omega*B.speed(pair,chosen),B.load_at(s)]
+		help = "%d / 10 bays   •   "%maxi(0,locks)+help
 		if omega<=.001: help = "Drive stopped   •   Try Reduction"
 		h.panel(300,605,680,44,h.INK,h.EDGE,14)
 		h.draw_line(Vector2(325,627),Vector2(955,627),h.EDGE,7.,true)

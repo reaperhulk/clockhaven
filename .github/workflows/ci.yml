@@ -424,6 +424,7 @@ jobs:
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/line-refit" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: recovered all 28 seals" godot --audio-driver Dummy --script tests/line_refit.gd
           XDG_DATA_HOME="$RUNNER_TEMP/bridge-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: bridge model" godot --headless --script tests/bridge_model.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/bridge-input" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: skybridge input" godot --audio-driver Dummy --script tests/bridge_input.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/bridge-capture" python3 tools/check_godot.py --timeout 120 --expect "PASS: complete span" godot --headless --script tests/bridge_capture.gd
           XDG_DATA_HOME="$RUNNER_TEMP/bell-motion" python3 tools/check_godot.py --timeout 120 --expect "PASS: recorded four Sky Bells" godot --headless --script tests/skybells_input.gd -- --record
           XDG_DATA_HOME="$RUNNER_TEMP/manual-charter" python3 tools/check_godot.py --expect "PASS: manual charter" godot --headless --script tests/charter_queue.gd -- --manual
       - name: Publish camera checks
