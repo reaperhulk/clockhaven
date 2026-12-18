@@ -2516,6 +2516,9 @@ func restore(now := Time.get_unix_time_from_system()) -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) != OK:
 		return 0
+	return restore_config(cfg,now)
+
+func restore_config(cfg: ConfigFile,now: float) -> float:
 	learned_charts = 0
 	guide = -1
 	primed = 0

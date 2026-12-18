@@ -3204,7 +3204,11 @@ func overlay(h):
 				h.draw_circle(tip,12,h.GOLD if valid else h.FAINT,false,3,true)
 				if valid: h.cog(tip,10,h.GOLD)
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
-	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
+	if game.playtest:
+		h.panel(34,30,211,48,h.PANEL,h.GOLD,12,"display")
+		h.label(34,60,"Test "+game.elapsed()+"   •   Display",16,h.GOLD,false,211)
+	else:
+		h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
 	if N.ring_complete(s):
 		var site: int = game.survey.inspected(self)
 		if site<0:

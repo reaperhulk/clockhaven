@@ -62,6 +62,8 @@ func summary() -> String:
 func report(game) -> String:
 	var rows := PackedStringArray(["Clockhaven %s   Playtest %s" % [ProjectSettings.get_setting("application/config/version"),game.elapsed()],
 		"%d winding assists, %d main shifts" % [game.assists,game.shifts]])
+	if game.chapters.active>=0:
+		rows.append("%s   %s → %s"%[game.survey.PLACE[game.chapters.site()],game.chapters.initial,game.chapters.progress(game)])
 	for title in game.splits: rows.append(game.splits[title]+"  "+title)
 	rows.append(summary())
 	if longest:

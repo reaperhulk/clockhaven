@@ -1,0 +1,150 @@
+extends SceneTree
+
+var output := OS.get_environment("CHAPTER_SHOTS")
+
+func _initialize():
+	call_deferred("run")
+
+func shot(id: String):
+	if output.is_empty(): return
+	for i in 2: await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(output.path_join(id+".png"))==OK)
+
+func tap(id: String):
+	if output.is_empty():
+		current_scene.act(id)
+		return
+	await RenderingServer.frame_post_draw
+	var hud = current_scene.hud
+	assert(hud.hits.has(id),str([id,hud.hits.keys()]))
+	var event := InputEventMouseButton.new()
+	event.position = hud.hits[id].get_center()
+	event.button_index = MOUSE_BUTTON_LEFT
+	assert(hud.target(event.position)==id)
+	for down in [true,false]:
+		event.pressed = down
+		current_scene._input(event)
+
+func gesture(g,a: Vector2,b: Vector2):
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = a
+	g._input(event)
+	if a!=b:
+		var drag := InputEventMouseMotion.new()
+		drag.position = b
+		drag.relative = b-a
+		drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+		g._input(drag)
+	event.pressed = false
+	event.position = b
+	g._input(event)
+
+func first_chart(g):
+	var atlas = g.north.atlas
+	var moon: Vector2 = atlas.moon(g,0)
+	gesture(g,moon,moon)
+	assert(atlas.mask==1)
+	gesture(g,atlas.center(g),atlas.notch(g,0))
+	assert(g.state.Stars.active(g.state))
+	for step in 120:
+		g._process(.25)
+		if g.chapters.progress(g)!=g.chapters.initial: break
+	g._process(.01)
+	assert(g.gaps.report(g).contains("0 / 24 charts → 1 / 24 charts"))
+	assert(g.splits.has("First progress"))
+
+func first_score(g):
+	var s = g.state
+	var v = g.north.sunline.score
+	var sheet = s.Score.sheet(s,0)
+	var plan = s.Score.solve(sheet,[0,0,0])
+	for k in sheet.bands.size():
+		var delta := posmod(plan[k]+4,8)-4
+		if not delta: continue
+		var j := 4 if delta<0 else 2
+		gesture(g,v.slot(k,j),v.slot(k,j+delta))
+	gesture(g,v.ONCE.get_center(),v.ONCE.get_center())
+	assert(s.Score.active(s))
+
+func first_duet(g):
+	var s = g.state
+	var line = g.north.sunline
+	var d = line.duet
+	var id: int = s.Duet.links(s)[0]
+	var a := id/28
+	var b := id%28
+	gesture(g,line.canopy.point(g,a),line.canopy.point(g,b))
+	assert(line.close==-12 and d.a==a and d.b==b)
+	if g.flight: g.flight.custom_step(3.)
+	var values: Array = s.Duet.profile(s,a,b)
+	var shift := values.find(values.max())
+	if shift>4: shift -= 8
+	var p: Vector2 = d.STRIP.get_center()
+	gesture(g,p,p+Vector2.RIGHT*d.STEP*shift)
+	gesture(g,d.stop(1),d.stop(1))
+	assert(s.Duet.active(s))
+
+func run():
+	var s := preload("res://kingdom.gd").new()
+	if FileAccess.file_exists(s.SAVE):
+		printerr("Use a fresh XDG_DATA_HOME")
+		quit(1)
+		return
+	s.muted = true
+	s.brass = 817
+	assert(s.save_game()==OK)
+	assert(change_scene_to_file("res://main.tscn")==OK)
+	await scene_changed
+	var menu = current_scene.chapters
+	for i in menu.STARTS.size():
+		var state = menu.load_start(current_scene.survey,i)
+		assert(state!=null,str(menu.STARTS[i]))
+		print(menu.STARTS[i][1]," | ",current_scene.survey.progress(state,menu.STARTS[i][0]))
+	for i in menu.STARTS.size():
+		var site: int = menu.STARTS[i][0]
+		if output and site not in [12,40,41]: continue
+		await tap("display")
+		await tap("chapters")
+		await tap("chapter_"+str(i))
+		await shot("menu"+str(i))
+		await tap("begin")
+		var saved := FileAccess.get_file_as_bytes(s.SAVE)
+		await scene_changed
+		var g = current_scene
+		assert(g.playtest and g.chapters.active==i and g.state.muted)
+		assert(g.north.browsing and g.started_at>=0)
+		assert(g.chapters.initial.begins_with("0 / "),g.chapters.initial)
+		if site>1 and site<33: assert(g.survey.inspected(g.north)==site,str(site))
+		if site==33: assert(g.north.hours.inside)
+		if site>=37: assert(g.north.sunline.inside and g.north.sunline.close==-3-2*(site-37))
+		if g.flight: g.flight.custom_step(3.)
+		g._process(.1)
+		assert(g.splits.is_empty())
+		g.save()
+		assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
+		await shot("world"+str(i))
+		match site:
+			12: first_chart(g)
+			40: first_score(g)
+			41: first_duet(g)
+		if site in [40,41]:
+			await shot("playing"+str(i))
+			for step in 600:
+				g._process(.25)
+				if g.splits: break
+			assert(g.splits.has("First progress"))
+		g.save()
+		assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
+		await tap("display")
+		assert(g.display.opened)
+		assert(g.gaps.report(g).contains(g.survey.PLACE[g.chapters.site()]))
+		await shot("results"+str(i))
+		await tap("playtest")
+		await scene_changed
+		assert(not current_scene.playtest and current_scene.state.brass==817)
+		assert(current_scene.chapters.active==-1)
+		print("Restored after ",i)
+	print("PASS: chapter starts, progress reports and save isolation")
+	quit()

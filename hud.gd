@@ -4387,6 +4387,9 @@ func controls_menu():
 func display_menu():
 	hits.clear()
 	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
+	if game.chapters.choosing:
+		game.chapters.draw(self)
+		return
 	panel(380,106,520,651,INK,EDGE,22)
 	label(380,166,"Display",34,GOLD,true,520)
 	var d = game.display
@@ -4413,15 +4416,23 @@ func display_menu():
 		var active: bool = d.shadows==i
 		panel(x,536,80,46,PANEL,MINT if active else EDGE,12,"shadow"+str(i))
 		label(x,565,["Off","Auto","4K","8K"][i],17,MINT if active else WHITE,false,80)
-	panel(414,600,451,46,PANEL,GOLD,12,"playtest")
-	label(414,629,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,451)
+	var width := 451 if game.playtest else 222
+	panel(414,600,width,46,PANEL,GOLD,12,"playtest")
+	label(414,629,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,width)
+	if not game.playtest:
+		panel(646,600,219,46,PANEL,MINT,12,"chapters")
+		label(646,629,"Choose chapter",17,MINT,false,219)
 	label(414,669,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
 	panel(538,686,202,46,GOLD,GOLD,15,"close")
 	label(538,715,"Done",17,INK,false,202)
 	if game.playtest:
 		panel(921,169,313,558,INK,EDGE,22)
 		label(921,222,"Playtest   "+game.elapsed(),24,GOLD,true,313)
-		var y := 263
+		if game.chapters.active>=0:
+			label(921,300,game.survey.PLACE[game.chapters.site()],22,WHITE,true,313)
+			label(921,346,"Start   "+game.chapters.initial,17,FAINT,false,313)
+			label(921,382,"Now   "+game.chapters.progress(game),17,MINT,false,313)
+		var y := 455 if game.chapters.active>=0 else 263
 		for title in game.splits:
 			label(946,y,title,16,WHITE)
 			label(1142,y,game.splits[title],16,MINT)
@@ -4470,6 +4481,8 @@ func balance(n: float) -> String:
 	return amount(whole)
 
 func amount(n):
+	if absf(n) >= 999995000000: return "%.2fT" % (n/1.0e12)
+	if absf(n) >= 999995000: return "%.2fB" % (n/1.0e9)
 	if absf(n) >= 999950: return "%.2fM" % (n/1000000.0)
 	if absf(n) >= 10000: return "%.1fk" % (n/1000.0)
 	return str(roundi(n)) if absf(n-roundf(n)) < 0.005 else "%.2f" % n
@@ -4544,7 +4557,9 @@ func _draw():
 		return
 	if game.north.browsing:
 		game.north.overlay(self)
-		if confirm:
+		if game.display.opened:
+			display_menu()
+		elif confirm:
 			hits.clear()
 			draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
 			rewind_chart(s)

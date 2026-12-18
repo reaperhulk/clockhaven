@@ -400,6 +400,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           cat "$RUNNER_TEMP/inspection/opening.md" >> "$GITHUB_STEP_SUMMARY"
           XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/chapter-saves" python3 tools/check_godot.py --timeout 180 --expect "PASS: chapter" godot --headless --script tests/chapter_playtest.gd
           XDG_DATA_HOME="$RUNNER_TEMP/deployment-saves" python3 tools/check_godot.py --expect "PASS: deployment" godot --headless --script tests/deployment_save.gd
           python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
       - name: Publish camera checks

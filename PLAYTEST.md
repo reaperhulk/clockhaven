@@ -2,6 +2,16 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Try a later machine
+
+Open **Display → Choose chapter**, select a card and choose **Start here**. Each card opens a temporary copy of an automated run just as the machine becomes available. Its time is an approximate point on the active route. It takes seconds to jump there. No unlocks carry back to your own kingdom, which receives its usual offline progress.
+
+- In **Star Atlas**, align Ember for the first chart. Before releasing the sun, can you tell where the moon will land?
+- In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?
+- In **Duets**, earn a medal and then aim for the opposite target on the same channel. What changes about your approach?
+
+Use **Test → Display** in the upper left to copy results before ending the test. The clock starts when the chapter opens and includes time reading help. First progress records the first change in that destination’s counter. For example, Northreach counts completed beacons, including the work to build their bridges and towers.
+
 ## One timed run
 
 1. **Wind the first gear.** Turn the handle halfway to the gold dot, reverse slightly and resume. When does the wheel catch? Can you tell how much work you kept? Once the copper gear is ready, pick it up. Which ratio would you choose for this lift? Try selecting it without the keyboard. Drop outside the gold socket, then try again and fit the gear. Did the drive change when you expected?
@@ -215,3 +225,15 @@ After recording your times, try **Rewind** in the temporary playtest. What do yo
 **Seat the Zodiac.** After the Viaduct, turn the outer rim to 25%. Watch the blue mark at 31,050 brass. Can you follow it as the face rises? What do you expect at the 35% stop and when payment arrives? If the motor starts immediately, try taking over the rim and releasing it.
 
 11. **Raise the Eternal Sun.** As the Zodiac dial expands, can you move the blue mark to the gold ring? What happens when you let go midway? Once the Celestial rings are funded, what can you turn to help? Drag the blue mark on the zodiac dial halfway to the gold ring, back up and retrace the arc. What happens as you cross the same point again? Zoom in on the rollers beneath the three rings. Orbit low past the airship and back. Does the camera keep the roller visible without fighting your drag? Can you tell which one reverses direction? When the spires lock, what can you still do by hand? Try taking over, reverse the rim and let go. Can you tell which parts held their position? Listen for the clicks as you retrace the stroke. Try Speed and Overdrive together on the heavy Sun lift, then fit Reduction. Can you hear when the shaft stalls and starts moving again? How do you finish the lift? Watch the bottom of the Sun cage as you turn. Does it stay connected to the shaft as it opens?
+
+
+## Reproduce chapter starts
+
+From the project root, run the following with Godot 4.6.3 on Linux. The first command regenerates the checked-in chapter files from the active route. The second checks every start in isolation. The last uses a graphical session to capture the picker, machines and results, including a pointer-driven first chart.
+
+```sh
+CLOCKHAVEN_CHAPTERS="$PWD/playtests" XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/industrial_route.gd
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/chapter_playtest.gd
+mkdir -p builds/chapters
+CHAPTER_SHOTS="$PWD/builds/chapters" XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/chapter_playtest.gd
+```

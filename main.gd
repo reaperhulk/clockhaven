@@ -61,6 +61,7 @@ var voice := 0
 var overlay := preload("res://performance_overlay.gd").new()
 var benchmarking := false
 
+var chapters := preload("res://chapters.gd").new()
 var playtest := false
 var started_at := -1
 var splits := {}
@@ -75,7 +76,7 @@ func elapsed() -> String:
 	return "%02d:%02d" % [floori(seconds/60.0),seconds%60]
 
 func record_splits():
-	if not playtest: return
+	if not playtest or chapters.active>=0: return
 	var milestones := {"Gearmill":state.levels[0]>0,"Sunwheel":state.complete(1),
 		"Starwatch":state.complete(2),"Great Bell":state.levels[3]>0,
 		"Tideforge":state.complete(3),"Cloudspire":state.complete(4),"Eternal sun":state.complete(5),"Dawn Gate":state.north[0]==3,"Northreach":state.north[9]==3}
@@ -94,6 +95,11 @@ func _ready():
 			island.Library.mode = island.Library.Mode.PACKED_WHEELS
 	island.strike.connect(sound_bell)
 	playtest = get_tree().get_meta("playtest",false)
+	if playtest and get_tree().has_meta("chapter"):
+		var entry: Array = get_tree().get_meta("chapter")
+		get_tree().remove_meta("chapter")
+		chapters.active = entry[0]
+		state = entry[1]
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
 	benchmarking = benchmarking or run_benchmark
 	var gain := 0.0 if benchmarking or playtest else state.restore()
@@ -111,6 +117,8 @@ func _ready():
 	if "--verify-castings" in OS.get_cmdline_user_args():
 		# Visit the normally deferred rail and tram castings during the export smoke test.
 		north.build(island)
+		for i in chapters.STARTS.size():
+			if not chapters.load_start(survey,i): push_error("Missing chapter ",i)
 		if island.Library.hits>0 and island.Library.misses==0:
 			print("PASS: shipped castings ",island.Library.hits)
 		else:
@@ -164,6 +172,10 @@ func _ready():
 	add_child(overlay)
 	hud.game = self
 	resume_starter_view()
+	if chapters.active>=0:
+		chapters.initial = chapters.progress(self)
+		survey.visit(self,chapters.site())
+		started_at = Time.get_ticks_msec()
 	if asset_trial:
 		var ready_at := Time.get_ticks_usec()
 		print("CASTINGS ",JSON.stringify({"ready_us":ready_at-started,"engine_us":ready_at,
@@ -3208,8 +3220,10 @@ func audible_workshop() -> int:
 func _process(delta):
 	pawl_cooldown = maxf(0,pawl_cooldown-delta)
 	if playtest and started_at>=0:
-		var hidden := not test_focused or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
-		gaps.sample(Time.get_ticks_msec()-started_at,"" if hidden else gaps.context(state))
+		if chapters.active>=0 and splits.is_empty() and chapters.progress(self)!=chapters.initial:
+			splits["First progress"] = elapsed()
+		var hidden := not test_focused or survey.opened or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
+		gaps.sample(Time.get_ticks_msec()-started_at,"" if hidden else (survey.PLACE[chapters.site()] if chapters.active>=0 else gaps.context(state)))
 	if orbiting():
 		orbit_feedback()
 	else:
@@ -3436,11 +3450,31 @@ func act(action, hand_fitted := false):
 			display.smooth_edges(int(action.substr(2)))
 			overlay.reset_history()
 			return
-		if action is String and action == "playtest":
+		if action=="chapters" and not playtest:
+			chapters.choosing = true
+			return
+		var trial
+		if chapters.choosing:
+			if action=="back":
+				chapters.choosing = false
+				return
+			if action is String and action.begins_with("chapter_"):
+				chapters.pick = int(action.substr(8))
+				return
+			if action!="begin": return
+			chapters.choosing = false
+			trial = chapters.load_start(survey,chapters.pick)
+			if trial==null:
+				display.opened = false
+				hud.notify("Could not open that chapter")
+				return
+			trial.muted = state.muted
+		if trial or action=="playtest":
 			if not playtest and state.save_game(island.districts.deployment_origins()) != OK:
 				display.opened = false
 				hud.notify("Could not save your kingdom")
 				return
+			if trial: get_tree().set_meta("chapter",[chapters.pick,trial])
 			get_tree().set_meta("playtest",not playtest)
 			get_tree().reload_current_scene.call_deferred()
 		elif action is String and action.begins_with("size"):
@@ -3612,12 +3646,23 @@ func _input(event):
 			overlay.toggle()
 			return
 		if event.keycode == KEY_ESCAPE and display.opened:
-			display.opened = false
+			if chapters.choosing: chapters.choosing = false
+			else: display.opened = false
 			return
 		if event.keycode == KEY_F11:
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
+	if display.opened and north.browsing:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			var target = hud.target(event.position)
+			if event.pressed:
+				chapters.press = target
+			else:
+				var down = chapters.press
+				chapters.press = null
+				if target!=null and is_same(target,down): act(target)
+		return
 	if survey.opened:
 		survey.input(self,event)
 		return
@@ -3653,6 +3698,14 @@ func _input(event):
 				if hit!=null and is_same(pressed,hit) and start.distance_to(event.position)<9: act(hit)
 		return
 	if north.browsing:
+		if playtest and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			if event.pressed and hud.target(event.position)=="display":
+				chapters.press = "display"
+				return
+			if not event.pressed and chapters.press=="display":
+				chapters.press = null
+				if hud.target(event.position)=="display": act("display")
+				return
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_QUESTION,KEY_SLASH,KEY_F1]:
 			act("controls")
 		elif controls_open:

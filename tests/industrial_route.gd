@@ -38,7 +38,20 @@ func report(section: String):
 	section_start = elapsed
 	gaps.clear()
 
+func snapshot(id: String,s):
+	var path := OS.get_environment("CLOCKHAVEN_CHAPTERS")
+	if path.is_empty(): return
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS:
+		if key!="muted": cfg.set_value("town",key,s.get(key))
+	cfg.set_value("town","time",0)
+	assert(cfg.save(path.path_join(id+".cfg"))==OK)
+	print("Captured ",id)
+
 func chapter(suite: Script):
+	var id := suite.resource_path.get_file().get_basename()
+	for entry in preload("res://chapters.gd").STARTS:
+		if entry[1]==id: snapshot(id,game.state)
 	# The lagoon shader animates independently of simulation steps.
 	if suite==preload("res://tests/organ.gd"): single_frame = false
 	await suite.new().play(self)
@@ -46,6 +59,7 @@ func chapter(suite: Script):
 
 func prepare(s):
 	var opening := Campaign.campaign(Campaign.DIRECT,5,false,s)
+	snapshot("north",s)
 	assert(opening in range(840,1021))
 	var pace := decision==1.
 	for i in [0,1,3,2,4,5,6,7,8,9]:

@@ -138,6 +138,7 @@ func run():
 	root.add_child(game)
 	game.set_process(false)
 	assert(game.hud.amount(999949)=="999.9k" and game.hud.amount(1000000)=="1.00M")
+	assert(game.hud.amount(109015950000)=="109.02B" and game.hud.amount(-1.0e12)=="-1.00T")
 	var s = game.state
 	s.levels = [3,2,3,1]
 	s.muted = true
