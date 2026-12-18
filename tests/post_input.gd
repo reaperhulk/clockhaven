@@ -21,6 +21,17 @@ func run():
 	g.update_camera()
 	assert(d.opened)
 	await shot("post-start")
+	for n in [4,9,1]: press(g,v.wire.point(v,g,n))
+	assert(d.stops==[4,9,1])
+	g.hud.queue_redraw()
+	await shot("post-detour")
+	press(g,d.UNDO.get_center())
+	assert(d.stops==[1,4,9])
+	g.hud.queue_redraw()
+	await shot("post-sorted")
+	press(g,d.UNDO.get_center())
+	assert(d.stops==[4,9,1])
+	for n in [4,9,1]: press(g,v.wire.point(v,g,n))
 	for n in [2,14,1]: press(g,v.wire.point(v,g,n))
 	assert(d.stops==[2,1])
 	g.hud.queue_redraw()
@@ -123,12 +134,12 @@ func film(g,s,d,folder: String):
 	var turn := 0.
 	var lowered := false
 	var closed := false
-	for frame in 330:
-		g.started_at = Time.get_ticks_msec()-int(frame*1000./30.)
+	for frame in 300:
+		g.started_at = Time.get_ticks_msec()-int(frame*1000./60.)
 		if frame==33:
 			press(g,Vector2(640,340))
 			assert(s.fleet.post.mark)
-		g._process(1./30.)
+		g._process(1./60.)
 		var bay: Array = d.cars[0][2][3]
 		if s.fleet.post.leg==1:
 			if bay[0].position.y<2.2: lowered = true

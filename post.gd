@@ -58,6 +58,25 @@ static func route(net: Dictionary,stops: Array) -> Array:
 		path.append_array(right)
 	return path
 
+# Visit each branch once, dropping loads on the way out. On a tree
+# this traverses each required edge exactly twice, the minimum possible.
+static func compact(net: Dictionary,stops: Array) -> Array:
+	var branches := {}
+	for n in stops:
+		while net.has(n):
+			var parent: int = net[n]
+			if not branches.has(parent): branches[parent] = []
+			if n in branches[parent]: break
+			branches[parent].append(n)
+			n = parent
+	var order := []
+	if stops: visit(branches,ancestors(net,stops[0]).back(),stops,order)
+	return order
+
+static func visit(branches: Dictionary,n: int,stops: Array,order: Array):
+	if n in stops: order.append(n)
+	for child in branches.get(n,[]): visit(branches,child,stops,order)
+
 static func pending(s,n: int) -> bool:
 	return active(s) and n in s.fleet.post.stops
 
@@ -72,17 +91,94 @@ static func problem(s,stops: Array) -> String:
 	if mass(s,stops)>capacity(s): return "Too heavy   •   Tap a stop to unpack"
 	return ""
 
-static func turns_for(s,pump: int,fast: bool) -> float:
-	return (1.7 if fast else 3.4)/s.Canopy.flow(s,pump)
+# Water displaced per span at cruise. Each larger mail tray comes with a
+# taller pinion. Express selects the second gear on the same spindle.
+const CRUISE := [1.20, .90, .60]
+const RAMP := .22
+const DWELL := .44
 
-static func demand(s,pump: int,cargo: int,fast: bool) -> float:
+# The station cam engages only at scheduled drops, direction changes
+# and the depot. Merely passing a later address is not a delivery.
+static func cams(path: Array,stops: Array) -> Array:
+	var result := [true]
+	var index := 0
+	for i in range(1,path.size()-1):
+		var drop: bool = index<stops.size() and path[i]==stops[index]
+		if drop: index += 1
+		result.append(drop or path[i]-path[i-1]!=path[i+1]-path[i])
+	result.append(true)
+	return result
+
+static func duration(c: Array,i: int) -> float:
+	return 1.+(RAMP if c[i] else 0.)+(RAMP+DWELL if c[i+1] else 0.)
+
+static func legacy(s) -> bool:
+	return active(s) and not s.fleet.post.has("cams")
+
+static func turns_for(s,pump: int,fast: bool,classic := false) -> float:
+	var water: float = 3.4 if classic else CRUISE[tier(s)]
+	return water/((2. if fast else 1.)*s.Canopy.flow(s,pump))
+
+static func demand(s,pump: int,cargo: int,fast: bool,classic := false) -> float:
 	var pair: Array = s.fleet.falls.log[pump*5+4]
-	return s.Duet.relief(s,pump)*s.Falls.load_for(s,pair,pump)+(.45+.24*cargo)*s.Rime.ratio(s)/turns_for(s,pump,fast)
+	return s.Duet.relief(s,pump)*s.Falls.load_for(s,pair,pump)+(.45+.24*cargo)*s.Rime.ratio(s)/turns_for(s,pump,fast,classic)
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var w: Dictionary = s.fleet.post
-	return demand(s,w.path[0],w.cargo,w.fast)
+	return demand(s,w.path[0],w.cargo,w.fast,legacy(s))
+
+# Integrate an eased velocity ramp. In cruise units the first and last
+# ramps each cover RAMP spans in twice that much input travel.
+static func ramp(t: float) -> float:
+	var x := clampf(t/(2.*RAMP),0.,1.)
+	return RAMP*x*x*x*(2.-x)
+
+static func distance_at(c: Array,i: int,f: float) -> float:
+	var t := f*duration(c,i)
+	if c[i] and t<2.*RAMP: return ramp(t)
+	if c[i]: t -= RAMP
+	if c[i+1] and t>1.-RAMP: return 1.-ramp(1.+RAMP-t)
+	return t
+
+static func distance_fraction(s) -> float:
+	if not active(s): return 0.
+	if legacy(s): return smoothstep(0.,.8,phase(s))
+	var w: Dictionary = s.fleet.post
+	return distance_at(w.cams,w.leg,phase(s))
+
+static func dwell(s) -> float:
+	if not active(s): return 0.
+	if legacy(s): return clampf((phase(s)-.8)*5.,0.,1.)
+	var w: Dictionary = s.fleet.post
+	if not w.cams[w.leg+1]: return 0.
+	return clampf(1.-(1.-phase(s))*duration(w.cams,w.leg)/DWELL,0.,1.)
+
+# Estimate a planned trip at steady speed. Replace any current car
+# load and reselect the governor gear after each delivery.
+static func estimate(s,path: Array,stops: Array,fast: bool) -> float:
+	if not path or not s.couplings[4]: return INF
+	var c := cams(path,stops)
+	var cargo := mass(s,stops)
+	var index := 0
+	var seconds := 0.
+	var period := 0.
+	var current := load_at(s)
+	for i in path.size()-1:
+		if not period:
+			var extra := demand(s,path[0],cargo,fast)-current
+			var rpm := 0.
+			for k in 3:
+				if s.Honey.shifting(s) or k==s.Honey.gear(s):
+					rpm = maxf(rpm,s.Honey.forecast(s,k,extra).z)
+			if rpm<=0.: return INF
+			period = 60.*turns_for(s,path[0],fast)/(rpm*s.Rime.ratio(s))
+		seconds += period*duration(c,i)
+		if index<stops.size() and path[i+1]==stops[index]:
+			cargo -= weight(s,stops[index])
+			index += 1
+			period = 0.
+	return seconds
 
 static func queued(s) -> Array:
 	return s.fleet.post.queue if active(s) else []
@@ -105,6 +201,7 @@ static func send(s,stops: Array,fast: bool) -> bool:
 	var w: Dictionary = s.fleet.post
 	w.round = tier(s)
 	w.path = route(s.Wire.tree(s),stops)
+	w.cams = cams(w.path,stops)
 	w.stops = stops.duplicate()
 	w.fast = fast
 	w.cargo = mass(s,stops)
@@ -116,7 +213,7 @@ static func send(s,stops: Array,fast: bool) -> bool:
 
 static func turns(s) -> float:
 	var w: Dictionary = s.fleet.post
-	return turns_for(s,w.path[0],w.fast)
+	return turns_for(s,w.path[0],w.fast,legacy(s))*(1. if legacy(s) else duration(w.cams,w.leg))
 
 static func phase(s) -> float:
 	if not active(s): return 0.

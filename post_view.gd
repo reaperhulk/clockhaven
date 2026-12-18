@@ -15,6 +15,9 @@ const SHIFT := Rect2(961,640,228,46)
 var opened := false
 var riding := false
 var stops := []
+var original := []
+var quote_key := []
+var quote := ""
 var note := ""
 var fast := false
 var heard := -1
@@ -140,7 +143,7 @@ func smooth(f: float) -> float:
 	return f*f*(3.-2.*f)
 
 func distance_fraction(s) -> float:
-	return smooth(P.phase(s)/.8)
+	return P.distance_fraction(s)
 
 func location(v,s) -> Vector3:
 	if not s.fleet.has("post"): return place(v,0)
@@ -202,8 +205,8 @@ func sync(v,map,s):
 			var lift := 1. if loaded else 0.
 			var opening := lift
 			if dropping:
-				lift = 1.-smooth((phase-.8)/.13)
-				opening = 1.-smooth((phase-.93)/.07)
+				lift = 1.-smooth(P.dwell(s)/.65)
+				opening = 1.-smooth((P.dwell(s)-.65)/.35)
 			elif loaded and w.leg==0:
 				opening = smooth(phase/.035)
 				lift = smooth((phase-.035)/.085)
@@ -221,7 +224,7 @@ func sync(v,map,s):
 	var leg: int = mini(w.leg,path.size()-2)
 	var yaw := bearing(v,path[leg],path[leg+1])
 	if leg+2<path.size():
-		yaw = lerp_angle(yaw,bearing(v,path[leg+1],path[leg+2]),smooth((P.phase(s)-.8)*5.))
+		yaw = lerp_angle(yaw,bearing(v,path[leg+1],path[leg+2]),smooth(P.dwell(s)))
 	tram.rotation.y = yaw
 	var length := place(v,path[leg]).distance_to(place(v,path[leg+1]))
 	wheel.rotation.z = -fmod((w.mileage[side_id]+distance_fraction(s))*length/RADIUS,TAU)
@@ -232,6 +235,8 @@ func enter(g):
 	riding = false
 	note = ""
 	stops = []
+	original = []
+	quote_key = []
 	fast = P.active(g.state) and g.state.fleet.post.fast
 	following = -1
 	g.north.sunline.wire.detail = []
@@ -283,6 +288,18 @@ func release(v,g,p: Vector2):
 		P.cancel(s)
 		g.save()
 		return
+	if UNDO.has_point(p) and stops:
+		if original:
+			stops = original
+			original = []
+		else:
+			var net: Dictionary = s.Wire.tree(s)
+			var order := P.compact(net,stops)
+			if P.route(net,order).size()>=P.route(net,stops).size(): return
+			original = stops
+			stops = order
+		g.play_sound(g.SEAT,-12.)
+		return
 	var n: int = v.wire.hit(v,g,p)
 	if n<0: return
 	if P.stamp(s,n):
@@ -298,10 +315,12 @@ func release(v,g,p: Vector2):
 		elif P.active(s):
 			if P.reserve(s,stops):
 				stops = []
+				original = []
 				g.play_sound(g.SEAT,-9.)
 				g.save()
 		elif P.send(s,stops,fast):
 			stops = []
+			original = []
 			g.play_sound(g.LATCH,-8.)
 			g.save()
 		else: note = "Finish the current cable or performance"
@@ -311,6 +330,7 @@ func release(v,g,p: Vector2):
 		note = P.problem(s,stops+[n])
 		if note: return
 		stops.append(n)
+	original = []
 	g.play_sound(g.SEAT,-12.)
 
 func overlay(v,h) -> Array:
@@ -328,17 +348,17 @@ func overlay(v,h) -> Array:
 	var mass := P.mass(s,draft)
 	var tint: Color = h.GOLD
 	if live:
-		var rate: float = s.Honey.rpm(s)*s.Rime.ratio(s)/P.turns(s)
+		var rate: float = s.Honey.rpm(s)*s.Rime.ratio(s)/P.turns_for(s,job.path[0],job.fast,P.legacy(s))
 		help = "%d spans left   •   %.2f N·m   •   "%[job.path.size()-job.leg-1,P.load_at(s)]
 		if rate<=.001: help += "Stalled   •   Try Reduction"
 		elif P.incoming(s)>=0 and not job.mark: help += "Tap car for +4" if riding else "Tap the ring for +4"
 		elif job.mark: help += "Stamped   •   +4 on delivery"
 		elif path and not queue and not riding: help += "Tap %s to queue"%("E" if path[0] else "W")
 		elif not job.cargo: help += "Returning empty"
-		else: help += "%d aboard   •   %.1f spans/min"%[job.cargo,rate]
+		else: help += "%d aboard   •   cruise %.1f/min"%[job.cargo,rate]
 	elif path:
 		tint = v.wire.TINT[path[0]/27]
-		help = "Tap %s to send   •   %d spans   •   %.2f N·m"%["E" if path[0] else "W",path.size()-1,P.demand(s,path[0],mass,fast)]
+		help = "Tap %s to send   •   %d halts   •   %.2f N·m"%["E" if path[0] else "W",P.cams(path,draft).count(true)-1,P.demand(s,path[0],mass,fast)]
 	elif P.count(s)==P.SIZE: help = "All three rounds delivered   •   %d postmarks"%s.fleet.post.seals
 	if not riding: h.panel(65,96,1150,596,Color("081b2cf2"),Color("536579"),24)
 	h.panel(528,640,224,46,h.INK,GOLD,12)
@@ -349,15 +369,28 @@ func overlay(v,h) -> Array:
 	if riding:
 		if P.incoming(s)>=0 and not job.mark: h.draw_circle(Vector2(640,340),135.,GOLD,false,3.,true)
 		return [title,help if live else "Tap to return to the map"]
-	if queue:
+	var action := "Edit queue" if queue else "Undo sort" if original else ""
+	if not action and stops.size()>1:
+		var saved := path.size()-P.route(net,P.compact(net,stops)).size()
+		if saved>0: action = "Save %d spans"%saved
+	if action:
 		h.panel(274,640,217,46,h.INK,GOLD,12)
-		h.label(274,670,"Edit queue",17,GOLD,true,217)
+		h.label(274,670,action,17,GOLD,true,217)
 	h.panel(88,640,168,46,h.INK,h.EDGE,12)
 	h.label(88,670,"Skywire",17,h.WHITE,true,168)
 	h.label(103,137,"Night Post",24,GOLD,true)
 	h.label(320,136,"Round %d   •   %s"%[k+1,P.NAMES[k]],18,h.WHITE)
 	h.label(641,136,("Queued" if queue else "Next load")+"   %d / %d"%[mass,P.capacity(s)],17,tint)
-	h.label(892,136,"%d postmarks"%s.fleet.post.seals if P.count(s)==P.SIZE else "%d spans"%[path.size()-1] if path else "Tap a roof to pack",17,h.WHITE,false,238)
+	var summary := "Tap a roof to pack"
+	if P.count(s)==P.SIZE: summary = "%d postmarks"%s.fleet.post.seals
+	elif path:
+		var key := [path,draft.duplicate(),fast,k,s.drive,s.governor,s.couplings[4],s.Honey.gear(s),P.legacy(s)]
+		if key!=quote_key:
+			quote_key = key
+			var eta := P.estimate(s,path,draft,fast)
+			quote = "%d spans   •   "%(path.size()-1)+("~%d s"%ceili(eta) if is_finite(eta) else "Stalled")
+		summary = quote
+	h.label(892,136,summary,17,h.WHITE,false,238)
 	var points := PackedVector2Array()
 	for n in 28: points.append(v.wire.point(v,g,n))
 	var lines := [PackedVector2Array(),PackedVector2Array()]

@@ -266,6 +266,6 @@ Open **Display → Choose chapter → Night Post**. This starts a temporary sess
 1. Pack the two roofs immediately east of W. Tap W to dispatch. Try to stamp both orders before the car returns.
 2. Choose **Ride along**. Does the gold ring make it clear where and when to tap? Does the trolley turn and unload smoothly?
 3. During a run, queue a trip on the other line and then edit it. Which car do you expect to move next?
-4. Try different stop orders. Can you predict the span count and tell when Express will cost too much torque?
+4. On a fresh map, count out four roofs east from W and select the fourth. Select the third roof from the left one row above, then the first roof east of W. Try **Save 2 spans** and **Undo sort**. Can you see which part of the trip changed? Compare the two time estimates.
 
-For a repeatable 11-second capture, set `POST_FILM` to an empty directory and use a fresh temporary `XDG_DATA_HOME` with `godot --audio-driver Dummy --script tests/post_input.gd`. The capture produces 330 PNG frames for playback at 30 fps. The clock measures clip time. The headless test repeats the same motion and input without writing images.
+For a repeatable 5-second capture, set `POST_FILM` to an empty directory and use a fresh temporary `XDG_DATA_HOME` with `godot --audio-driver Dummy --script tests/post_input.gd`. The capture produces 300 PNG frames for playback at 60 fps. The clock measures clip time. The headless test repeats the same motion and input without writing images.

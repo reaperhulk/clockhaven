@@ -14,6 +14,25 @@ func _initialize():
 	var s = preload("res://chapters.gd").new().load_start(preload("res://survey.gd").new(),14)
 	assert(not P.send(s,[1],false))
 	prepare(s)
+	var cam := P.cams([0,1,2,1,0,7,0],[2,1,7])
+	assert(cam==[true,false,true,true,true,true,true])
+	for i in cam.size()-1:
+		assert(is_zero_approx(P.distance_at(cam,i,0.)))
+		assert(is_equal_approx(P.distance_at(cam,i,1.),1.))
+		var dt := .001/P.duration(cam,i)
+		var v0 := P.distance_at(cam,i,dt)/.001
+		var v1 := (1.-P.distance_at(cam,i,1.-dt))/.001
+		assert(absf(v0-float(not cam[i]))<.001)
+		assert(absf(v1-float(not cam[i+1]))<.001)
+	var legacy = s.simulation_copy()
+	assert(P.send(legacy,[2],false))
+	legacy.fleet.post.erase("cams")
+	legacy.Honey.tune(legacy)
+	legacy.advance(1.)
+	assert(is_equal_approx(P.turns(legacy)*s.Canopy.flow(s,0),3.4))
+	assert(P.distance_fraction(legacy)==smoothstep(0.,.8,P.phase(legacy)))
+	legacy.advance_offline(240.)
+	assert(P.count(legacy)==1)
 	var single := compare(s,false)
 	var packed := compare(s,true)
 	for field in 3: assert(packed[field]<single[field])
@@ -83,11 +102,19 @@ func compare(origin,grouped: bool) -> Array:
 		if P.count(s)==P.SIZE: break
 		var stops := preload("res://tests/post.gd").pack(s,false)
 		if not grouped: stops.resize(1)
+		var net := W.tree(s)
+		var sorted := P.compact(net,stops)
+		var path := P.route(net,stops)
+		assert(not P.problem(s,sorted) and sorted.size()==stops.size())
+		assert(P.route(net,sorted).size()<=path.size())
+		var eta := P.estimate(s,path,stops,P.tier(s)>0)
+		var start := elapsed
 		assert(P.send(s,stops,P.tier(s)>0))
 		for step in 300:
 			if not P.active(s): break
 			s.advance(1.)
 			elapsed += 1.
 		assert(not P.active(s))
+		assert(absf(elapsed-start-eta)<maxf(3.,eta*.25),str([stops,elapsed-start,eta]))
 	assert(P.reward(s)==936)
 	return [s.fleet.post.runs,s.fleet.post.distance,elapsed]

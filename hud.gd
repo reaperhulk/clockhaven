@@ -3610,8 +3610,8 @@ func controls_menu():
 				["Tap roofs in order","Pack one colour"],
 				["Tap a stop again","Remove from route"],
 				["W / E","Send from that winch"],
-				["White route","Your planned trip"],
-				["Red route","Trip in progress"]])
+				["Save spans","Sort to cut detours"],
+				["White / red","Planned / running"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
 			control_section(670,175,"Skywire   [ , ]",[
 				["West and East","Two fixed winches"],

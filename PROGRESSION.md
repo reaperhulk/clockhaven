@@ -78,7 +78,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Rain Choir | 828:59 | 1206:56 |
 | Duets (optional) | 847:31 | 1283:22 |
 | Skywire (after Duets) | 855:49 | 1292:31 |
-| Night Post (after Duets) | 881:49 | See campaign-pacing |
+| Night Post (after Duets) | ~869:00 | ~1316:00 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -608,9 +608,13 @@ Connect the 26 roofs in any valid Skywire layout. Neither the balancing star nor
 
 Each of three rounds serves every roof once. Letters fit four units, parcels fit six and instruments fit eight. Each round changes the weights at the individual addresses. Tap stops in order to pack the car, then dispatch from their shared winch. The car follows the installed tree to the common ancestor of each pair of stops and returns to its own winch. Each delivery earns 12 trade. Tap the gold ring on the last approach to stamp it for 4 extra trade. The red route shows the current trip, white shows the planned trip. One more trip can wait in the queue. Editing the queue does not change the current load or give early credit. Rewiring between trips can shorten routes without undoing deliveries.
 
-The winch uses 3.4 measures of water per span. Express unlocks in round two and uses 1.7 at a higher torque requirement. Shifting preserves shaft progress within the span. A loaded car costs more torque until its parcels are unloaded. The final fifth of each span is a stop for the turntable. At a delivery the roof lowers the parcels, then the paired hatch leaves close. Wheel rotation follows the actual distance travelled, including acceleration and braking. The next car starts only after the first returns home.
+Each tray upgrade changes the pinion. Letters use 1.2 measures of water per span at cruise, parcels 0.9 and instruments 0.6. Express unlocks in round two and halves those amounts at a higher torque requirement. Shifting preserves shaft progress within the span. A loaded car costs more torque until its parcels are unloaded. A stop costs an extra 0.22 spans of input for each acceleration and braking ramp and 0.44 for the stationary turntable. Straight junctions preserve velocity unless the next order is due. Runs saved with the earlier drive finish on the old gearing.
 
-The chapter test took about 25m 51s with one queued trip and 78 postmarks. The independent comparison in `tests/post_model.gd` uses the same layout, no postmarks and Express whenever available. One order at a time took 36m 34s across 588 spans. Grouping them into 30 trips took 24m 52s across 374 spans. Both earned 936 trade. The comparison excludes decision time and measures each trip to the next whole second.
+The map estimates travel at steady speed, accounting for turns, each load drop and automatic gear selection. The estimate excludes time waiting in the queue. The optional sort follows each branch out and back once, unloading on the outward leg. This minimizes spans on the installed tree. The fastest order can differ because turns and cargo change the timing.
+
+At a delivery the roof lowers the parcels, then the paired hatch leaves close. Wheel rotation follows the actual distance travelled, including acceleration and braking. The next car starts only after the first returns home.
+
+The chapter test took about 13m 22s with one queued trip and 78 postmarks. The independent comparison in `tests/post_model.gd` uses the same layout, no postmarks and Express whenever available. One order at a time took 16m 30s across 588 spans. Grouping them into 30 trips took 11m 57s across 374 spans. Both earned 936 trade. The comparison excludes decision time and measures each trip to the next whole second.
 
 ## Duets
 
