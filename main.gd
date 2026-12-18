@@ -175,8 +175,9 @@ func _ready():
 	if chapters.active>=0:
 		chapters.initial = chapters.progress(self)
 		survey.visit(self,chapters.site(),chapters.postal())
-		if chapters.skybridge() or chapters.lantern(): north.sunline.line.bridge.enter(north.sunline.line,north.sunline,self)
-		if chapters.lantern(): north.sunline.line.bridge.freight.enter(self)
+		if chapters.skybridge() or chapters.lantern() or chapters.banner(): north.sunline.line.bridge.enter(north.sunline.line,north.sunline,self)
+		if chapters.lantern() or chapters.banner(): north.sunline.line.bridge.freight.enter(self)
+		if chapters.banner(): north.sunline.line.bridge.freight.banner.enter(self)
 		elif chapters.line(): north.sunline.line.enter(north.sunline,self)
 		elif chapters.postal(): north.sunline.wire.post.enter(self)
 		if chapters.charter(): north.sunline.duet.open_plan(state)

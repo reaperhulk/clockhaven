@@ -1,0 +1,69 @@
+extends SceneTree
+const M = preload("res://banner.gd")
+const Policy = preload("res://tests/lantern_model.gd")
+
+static func setup():
+	var s = preload("res://chapters.gd").new().load_start(preload("res://survey.gd").new(),21)
+	assert(not M.launch(s,0))
+	for i in 99:
+		assert(s.Lantern.send(s,Policy.pick(s,i,false)))
+		s.advance(75.)
+	return s
+
+static func solve(n: int,start: int) -> Array:
+	for choice in 128:
+		var pattern := start
+		var keys := []
+		for k in 7:
+			if (choice>>k)&1:
+				pattern ^= M.toggle(n,k)
+				keys.append(k)
+		if pattern==M.target(n): return keys
+	return [-1]
+
+func _initialize():
+	var state = setup()
+	for n in [0,8,40]:
+		for start in 128: assert(-1 not in solve(n,start))
+	for exact in [false,true]:
+		var s = state.simulation_copy()
+		var total := 0.
+		var worst := 0.
+		var trade := 0
+		var pattern := 0
+		for n in M.SIZE:
+			if n%4==0: pattern = 0
+			var keys := solve(n,pattern)
+			assert(keys.size() in range(1,4))
+			pattern = M.target(n)
+			var row := pattern if exact else 0
+			assert(not M.launch(s,128) and M.launch(s,row) and not M.launch(s,row))
+			assert(s.Post.busy(s) and M.load_at(s)>0.)
+			var start := total
+			if n==3:
+				s.advance(1.)
+				total += 1.
+				assert(M.flip(s,5))
+				var pending := M.draft(s)
+				assert(pending!=0 and s.save_game()==OK)
+				var copy = preload("res://kingdom.gd").new()
+				copy.restore(0.)
+				var slot = copy.couplings[4]
+				copy.couplings[4] = 0
+				copy.advance_offline(100.)
+				assert(is_equal_approx(M.progress(copy),M.progress(s)))
+				copy.couplings[4] = slot
+				copy.advance_offline(150.)
+				assert(M.count(copy)==4 and M.reward(copy)==trade+M.bonus(n,row))
+				assert(M.draft(copy)==pending and M.draft(s)==pending)
+			for step in 240:
+				if not M.active(s): break
+				s.advance(.5)
+				total += .5
+			worst = maxf(worst,total-start)
+			trade += M.bonus(n,row)
+			assert(M.count(s)==n+1 and M.reward(s)==trade)
+		assert(not M.launch(s,0))
+		print("Banner Looms | ",total," seconds | longest ",worst," | trade ",trade)
+	print("PASS: banner model")
+	quit()

@@ -5,6 +5,7 @@ const NEXT := Rect2(1041,126,180,47)
 const COLORS := [Color("6aefdf"),Color("ffb556"),Color("fa899b"),Color("b8abff")]
 const NAMES := ["Jade","Amber","Rose","Iris"]
 var inside := false
+var banner := preload("res://banner_view.gd").new()
 var planning := false
 var held := -1
 var grab_point := Vector2.INF
@@ -68,6 +69,7 @@ func travel(g):
 func enter(g):
 	if not L.open(g.state): return
 	inside = true
+	banner.inside = false
 	planning = false
 	held = -1
 	selected = -1
@@ -77,6 +79,7 @@ func enter(g):
 	travel(g)
 
 func tick(g):
+	if banner.inside: return banner.tick(g)
 	var s = g.state
 	var now := L.count(s)
 	if now!=seen:
@@ -128,10 +131,12 @@ func pick_car(d,g,p: Vector2,hub: Vector2) -> int:
 	return hit
 
 func press(d,line,v,g,p: Vector2):
+	if banner.inside: return banner.press(d,line,v,g,p)
 	held = -1
 	grab_point = Vector2.INF
 	note = ""
 	if d.BACK.has_point(p): held = 4
+	elif banner.M.open(g.state) and banner.ENTRY.has_point(p): held = 8
 	elif NEXT.has_point(p): held = 5
 	elif L.active(g.state) and not planning:
 		if hit_stamp(d,line,v,g,p): held = 7
@@ -149,6 +154,7 @@ func press(d,line,v,g,p: Vector2):
 		elif distance<74.: held = 6
 
 func release(d,line,v,g,p: Vector2):
+	if banner.inside: return banner.release(d,line,v,g,p)
 	var pick := held
 	var tapped_car := grab_point.is_finite() and p.distance_to(grab_point)<10.
 	grab_point = Vector2.INF
@@ -158,6 +164,7 @@ func release(d,line,v,g,p: Vector2):
 		inside = false
 		d.enter(line,v,g)
 		return
+	if pick==8 and banner.ENTRY.has_point(p): return banner.enter(g)
 	if L.count(s)>=L.SIZE: return
 	if pick==5 and NEXT.has_point(p) and L.active(s):
 		if L.can_book(s):
@@ -196,6 +203,7 @@ func preview(s,n: int):
 		loads.append(L.line_load(s,L.offer(s,n,k)))
 
 func overlay(d,line,v,h) -> Array:
+	if banner.inside: return banner.overlay(d,line,v,h)
 	var g = h.game
 	var s = g.state
 	var n := number(s)
@@ -212,6 +220,8 @@ func overlay(d,line,v,h) -> Array:
 	var route := "%s    →    %s"%[g.survey.PLACE[pair[side]],g.survey.PLACE[pair[1-side]]]
 	h.label(250,144,"All three services restored" if finished else ("Reserve   •   " if planning else "")+route,22,h.GOLD,true,780)
 	if finished:
+		h.panel(472,582,336,66,h.GOLD,d.INK,14)
+		h.label(472,624,"Banner Looms   •   %d / 33"%(banner.M.count(s)/4),20,d.INK,true,336)
 		h.label(250,174,"33 crossings   •   Freight, mail and express in service",17,h.WHITE,false,780)
 		return [title,"V   •   See the whole line"]
 	var task := "Heavier cargo earns more trade"

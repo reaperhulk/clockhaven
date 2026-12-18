@@ -24,6 +24,7 @@ const STARTS := [
 	[40,"crown_line","After Sky Bells","Drag a gear pair onto the glowing socket. Match the beacon ratio on the third shaft."],
 	[40,"skybridge","15h 25m","Match the two rim speeds. Drag from the gold ring to the teal ring to haul the deck."],
 	[40,"lantern_freight","15h 47m","Drag a car to the gold ring. Book the next crossing while your cargo travels."],
+	[40,"banner","16h 19m","Tap keys to match the target. Pull the gold spindle to the teal one."],
 ]
 
 var choosing := false
@@ -48,6 +49,9 @@ func site() -> int:
 func charter() -> bool:
 	return active>=0 and STARTS[active][1]=="charter"
 
+func banner() -> bool:
+	return active>=0 and STARTS[active][1]=="banner"
+
 func lantern() -> bool:
 	return active>=0 and STARTS[active][1]=="lantern_freight"
 
@@ -61,6 +65,7 @@ func postal() -> bool:
 	return active>=0 and STARTS[active][1] in ["post","skybells","encore"]
 
 func title(g) -> String:
+	if banner(): return "Banner Looms"
 	if lantern(): return "Lantern Freight"
 	if skybridge(): return "Skybridges"
 	if line(): return "Crown Line"
@@ -69,6 +74,7 @@ func title(g) -> String:
 	return "Crown Charter" if charter() else g.survey.PLACE[site()]
 
 func progress(g) -> String:
+	if banner(): return "%d / 132 bands"%g.state.Banner.count(g.state)
 	if lantern(): return "%d / 99 deliveries"%g.state.Lantern.count(g.state)
 	if skybridge(): return "%d / 66 hauls"%g.state.Skybridge.count(g.state)
 	if line(): return "%d / 126 pairs"%g.state.Line.count(g.state)
@@ -100,7 +106,7 @@ func draw(h):
 		var y := 168+66*(i/4)
 		var lit := i==pick
 		h.panel(x,y,203,60,h.PANEL,h.MINT if lit else h.EDGE,13,"chapter_"+str(i))
-		h.label(x+13,y+24,"Lantern Freight" if entry[1]=="lantern_freight" else "Skybridges" if entry[1]=="skybridge" else "Crown Line" if entry[1]=="crown_line" else "Encore" if entry[1]=="encore" else "Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
+		h.label(x+13,y+24,"Banner Looms" if entry[1]=="banner" else "Lantern Freight" if entry[1]=="lantern_freight" else "Skybridges" if entry[1]=="skybridge" else "Crown Line" if entry[1]=="crown_line" else "Encore" if entry[1]=="encore" else "Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
 		h.label(x+13,y+47,entry[2]+("   •   Optional" if entry[0]==41 or entry[1]=="encore" else ""),14,h.FAINT)
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)

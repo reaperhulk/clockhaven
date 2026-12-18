@@ -336,3 +336,12 @@ Open **Display → Choose chapter → Lantern Freight**. Try three deliveries.
 3. Try stamping the parcel itself as it crosses the middle of the bridge. On the next delivery, skip the stamp. Did the trade difference make it worth watching the belt?
 
 Report the first point where you lost track of the parcel or felt you were waiting for the machine.
+
+### Banner Looms
+
+Choose **Display → Choose chapter → Banner Looms**. The chapter starts with Lantern Freight complete.
+
+1. Tap the first key. Pull from the gold spindle to the teal spindle. Can you see where the shuttle has laid thread and which direction it will travel next?
+2. While the first band is moving, set the next pattern. Did you expect your taps to affect the band in motion or the next one?
+3. Try a plain band and a perfect band. Were the changes in line torque, speed and payout clear enough to influence your next choice?
+4. At the third banner, hold a key before releasing. Does the preview make the pair of threads predictable?

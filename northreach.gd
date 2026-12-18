@@ -1096,6 +1096,9 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 				size = 19.2
 				yaw = -.06
 				tilt = .93
+				if sunline.line.bridge.freight.banner.inside:
+					tilt = .54
+					yaw = -.025
 			elif sunline.line.wide:
 				var at: int = game.state.Line.site(game.state)
 				var width: float = (sunline.line.takeoff(at)+3)*3.4
@@ -3257,7 +3260,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d / 99 shipments"%s.Lantern.count(s) if sunline.line.bridge.freight.inside else "%d / 33 spans"%(s.Skybridge.count(s)/2) if sunline.inside and sunline.close==-13 and sunline.line.bridge.inside else "%d / 42 beacons"%[s.Line.count(s)/3] if sunline.inside and sunline.close==-13 else "%d / 78 bells"%s.Post.Music.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened and sunline.wire.post.bells.opened else "%d / 78 stops"%s.Post.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened else "%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 132 bands"%s.Banner.count(s) if sunline.line.bridge.freight.banner.inside else "%d / 99 shipments"%s.Lantern.count(s) if sunline.line.bridge.freight.inside else "%d / 33 spans"%(s.Skybridge.count(s)/2) if sunline.inside and sunline.close==-13 and sunline.line.bridge.inside else "%d / 42 beacons"%[s.Line.count(s)/3] if sunline.inside and sunline.close==-13 else "%d / 78 bells"%s.Post.Music.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened and sunline.wire.post.bells.opened else "%d / 78 stops"%s.Post.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened else "%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)

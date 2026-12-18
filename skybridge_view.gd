@@ -11,6 +11,7 @@ const BACK := Rect2(89,126,151,47)
 const EMPTY := Vector2i(-1,-1)
 const HUES := [Color("177D80"),Color("B95135"),Color("4D63AA"),Color("A33C60"),Color("187550")]
 var inside := false
+var loom := preload("res://banner_loom.gd").new()
 var freight := preload("res://lantern_view.gd").new()
 var root: Node3D
 var supports := {}
@@ -33,6 +34,9 @@ func origin(line,v,n: int) -> Vector3:
 	return line.axis(v,n,3)
 
 func focus(line,v,s) -> Vector3:
+	if freight.banner.inside:
+		var left := B.ends(freight.banner.index(s)).x
+		return origin(line,v,left)+X*B.SPAN*.5+U*12.35
 	var n := B.ends(freight.L.link(freight.number(s)) if freight.inside else B.index(s)).x
 	return origin(line,v,n)+X*B.SPAN*.5+U*(height(line,n)-1.0)
 
@@ -200,8 +204,10 @@ func present(wide: bool,complete: int):
 
 func sync(line,v,map,s):
 	if not B.open(s) or not inside or v.close!=-13 or not v.inside: freight.inside = false
+	if not freight.inside: freight.banner.inside = false
 	if not B.open(s):
 		if root:
+			loom = preload("res://banner_loom.gd").new()
 			root.queue_free()
 			root = null
 			links.clear()
@@ -263,6 +269,24 @@ func sync(line,v,map,s):
 						b.forks.position = X*p.x-U*.14*(1.-drop)
 						b.forks.scale.y = drop
 
+	if s.Banner.open(s):
+		var amount_woven: int = s.Banner.count(s)
+		var through := mini(B.LINKS,(amount_woven+3)/4)
+		if freight.banner.inside or s.Banner.active(s): through = mini(B.LINKS,1+amount_woven/4)
+		# Keep a previewed spindle coupled when the player steps out before weaving.
+		if through<B.LINKS and links[through].has("loom"): through += 1
+		for i in through: loom.update(self,map,links[i],s,i)
+		var wide: bool = line.distant(v)
+		if wide:
+			while loom.wide_count<amount_woven/4:
+				loom.overview(self,map,links[loom.wide_count],s.fleet.banner.rows,loom.wide_count)
+				loom.wide_count += 1
+				far = false
+		for i in loom.wide_count:
+			var a: Dictionary = links[i].loom
+			if a.flat.visible==wide and a.rows[0].visible!=wide: continue
+			a.flat.visible = wide
+			for row in a.rows: row.visible = not wide
 	present(line.distant(v),count/2)
 
 func fitted(s) -> Vector2i:
@@ -272,6 +296,7 @@ func enter(line,v,g):
 	if not B.open(g.state): return
 	inside = true
 	freight.inside = false
+	freight.banner.inside = false
 	line.wide = false
 	line.tuning = -1
 	draft = fitted(g.state)

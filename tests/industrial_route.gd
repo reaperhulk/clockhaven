@@ -27,7 +27,7 @@ func report(section: String):
 	gaps.sort_custom(func(a,b): return a[0]<b[0])
 	var worst: Array = gaps.back()
 	var long_count := gaps.filter(func(x): return x[0]>60.).size()
-	if section in ["post","skybells","crown_line","skybridge","lantern_freight"] or (decision==1. and "--skip-pawls" not in OS.get_cmdline_user_args()):
+	if section in ["post","skybells","crown_line","skybridge","lantern_freight","banner"] or (decision==1. and "--skip-pawls" not in OS.get_cmdline_user_args()):
 		assert(long_count==0,str([section,worst]))
 	var p95: float = gaps[ceili(.95*gaps.size())-1][0]
 	print("Pointer gaps | %s | p95 %.2f | max %.2f at %.2f | over60 %d"%[section,p95,worst[0],worst[1],long_count])

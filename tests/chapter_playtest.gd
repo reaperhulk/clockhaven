@@ -138,7 +138,8 @@ func run():
 		assert(g.chapters.initial.begins_with("0 / "),g.chapters.initial)
 		if site>1 and site<33: assert(g.survey.inspected(g.north)==site,str(site))
 		if site==33: assert(g.north.hours.inside)
-		if g.chapters.lantern(): assert(g.north.sunline.line.bridge.freight.inside)
+		if g.chapters.banner(): assert(g.north.sunline.line.bridge.freight.banner.inside)
+		elif g.chapters.lantern(): assert(g.north.sunline.line.bridge.freight.inside)
 		elif g.chapters.skybridge(): assert(g.north.sunline.line.bridge.inside)
 		elif g.chapters.line(): assert(g.north.sunline.close==-13)
 		elif g.chapters.postal():
@@ -163,7 +164,13 @@ func run():
 		match site:
 			12: first_chart(g)
 			40:
-				if g.chapters.lantern():
+				if g.chapters.banner():
+					var rail = g.north.sunline
+					var d = rail.line.bridge
+					var loom = d.freight.banner
+					gesture(g,loom.point(d,rail.line,rail,g,0),loom.point(d,rail.line,rail,g,1))
+					assert(g.state.Banner.active(g.state))
+				elif g.chapters.lantern():
 					var rail = g.north.sunline
 					var d = rail.line.bridge
 					gesture(g,d.freight.plate(1).get_center(),d.freight.dock(d,rail.line,rail,g))

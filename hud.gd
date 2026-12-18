@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.line.bridge.freight.banner.inside:
+			control_section(670,175,"Banner Looms",[
+				["Tap a key","Flip the thread below"],
+				["Upper diamonds","Requested pattern"],
+				["Hold a key","See which threads flip"],
+				["Pull gold to teal","Weave for 300M brass"],
+				["While weaving","Set the next band"],
+				["V","Crown Line overview"]])
 		elif game.north.sunline.line.bridge.freight.inside:
 			control_section(670,175,"Lantern Freight",[
 				["Drag car, pin or card","Book at the gold ring"],
@@ -4071,6 +4079,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.line.bridge.freight.banner.inside:
+			control_section(670,423,"Cloth and torque",[
+				["Banners 1 and 2","Single keys"],
+				["Banners 3 to 10","Also flip the right key"],
+				["Banner 11 onward","Flip both neighbours"],
+				["Gold thread","Needs more torque"],
+				["Exact match","+40 trade bonus"],
+				["Four bands","Finish a banner"]])
 		elif game.north.sunline.line.bridge.freight.inside:
 			control_section(670,423,"Choose a service",[
 				["Freight","Heavier earns more"],
@@ -4355,6 +4371,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.line.bridge.freight.banner.inside:
+			label(147,673,"Match as many diamonds as you like. Each match pays 5 trade and any pattern advances the loom.",17,WHITE,false,986)
+			label(147,698,"Pull in the opposite direction on each return. The belt runs at the speed of the fitted drums.",16,MINT,false,986)
 			return
 		if game.north.sunline.line.bridge.freight.inside:
 			label(147,673,"Cards predict line torque after pickup. The maximum beside rpm follows the current drive.",17,WHITE,false,986)
