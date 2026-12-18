@@ -365,3 +365,6 @@ Choose **Display → Choose chapter → Songlines → Revisit completed streets*
 1. Pick Clockhaven to East silk mill. Play the loaded line and ring all three bells. Does the result explain the difference between your score and the trade you earned?
 2. Switch to bass and try a level line. Can you improve the score by moving a few notes to other rows? Is the target useful without giving away the solution?
 3. Return to **All streets** and try a different crossing. Check the previous record again after playing a lower score.
+
+4. Press **V** from the completed score list. Find a street with three missed bells and open it by tapping the line on its banner. Can you recognise the line when the camera moves closer?
+5. Ring a bell on the saved chorus, then press **V** after it finishes. Does the new diamond make the improvement clear? Try **Gear seals** and **Street music** to switch tasks.

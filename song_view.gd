@@ -45,6 +45,8 @@ func archive(h,title: String) -> Array:
 	var g = h.game
 	var data: Dictionary = g.state.fleet.songlines
 	cache_targets(g.state)
+	h.panel(1040,126,178,47,h.INK,h.MINT,12)
+	h.label(1040,157,"Street map   [V]",16,h.MINT,true,178)
 	h.label(250,174,"Choose a chorus   •   Best / possible score   •   Bells struck",17,h.WHITE,false,780)
 	var full := 0
 	for i in S.B.LINKS:
@@ -59,7 +61,7 @@ func archive(h,title: String) -> Array:
 		h.label(box.position.x+258,box.position.y+25,"%d/%d    %d/3"%[job.bonus,targets[i],hits],14,ink,false,113)
 	return [title,"%d / 33 perfect choruses   •   Only improvements pay trade"%full]
 
-func entry(g):
+func entry(g,street_id := -1):
 	if not S.open(g.state): return
 	inside = true
 	targets.clear()
@@ -69,7 +71,8 @@ func entry(g):
 	held = -1
 	editing = -1
 	prepare(g.state)
-	travel(g)
+	if street_id>=0 and not S.active(g.state): select_street(g,street_id*3+2)
+	else: travel(g)
 
 func travel(g):
 	g.north.view_rail(g,-13)
@@ -181,6 +184,7 @@ func press(d,line,v,g,p: Vector2):
 	held = -1
 	if BACK.has_point(p): held = 2
 	elif S.count(g.state)==S.SIZE and revise<0:
+		if REGISTER.has_point(p): held = 5
 		for i in S.B.LINKS:
 			if street(i).has_point(p): held = 10+i
 	elif REGISTER.has_point(p) and available(g.state):
@@ -201,7 +205,9 @@ func release(d,line,v,g,p: Vector2):
 	if pick==1: sweep(d,line,v,g,p)
 	held = -1
 	var s = g.state
-	if pick>=10 and street(pick-10).has_point(p):
+	if pick==5 and REGISTER.has_point(p):
+		line.enter(v,g,true)
+	elif pick>=10 and street(pick-10).has_point(p):
 		select_street(g,(pick-10)*3+2)
 	elif pick==2 and BACK.has_point(p) and revise>=0 and not S.active(s):
 		revise = -1

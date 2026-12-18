@@ -2640,7 +2640,9 @@ func input(game, event):
 			KEY_4:
 				if s.Canopy.open(s): sunline.canopy.view(game)
 			KEY_V:
-				if sunline.inside and sunline.close==-13: sunline.line.enter(sunline,game,not sunline.line.wide)
+				if sunline.inside and sunline.close==-13:
+					if sunline.line.wide and sunline.line.scores: sunline.line.open_song(game,-1)
+					else: sunline.line.enter(sunline,game,not sunline.line.wide)
 				elif sunline.inside and sunline.close<=-11: sunline.duet.view(game,sunline.close==-12)
 				elif sunline.inside and sunline.close<=-9: sunline.score.view(game,sunline.close==-9)
 				elif sunline.inside and sunline.close<=-7: sunline.canopy.view(game,sunline.close==-7)

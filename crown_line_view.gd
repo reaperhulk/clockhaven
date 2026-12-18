@@ -18,6 +18,9 @@ var selected := -1
 var previous := -1
 var seen := -1
 var wide := false
+var scores := false
+var contours = preload("res://song_map.gd").new()
+const LAYER := Rect2(259,126,162,47)
 var bridge := preload("res://skybridge_view.gd").new()
 var tuning := -1
 var draft := []
@@ -254,6 +257,7 @@ func enter(v,g,overview := false):
 	notice = ""
 	tuning = -1
 	source = -1
+	scores = overview and bridge.freight.banner.song.inside and g.state.Song.count(g.state)==g.state.Song.SIZE
 	bridge.inside = false
 	bridge.freight.inside = false
 	bridge.freight.banner.inside = false
@@ -285,6 +289,10 @@ func press(v,g,p: Vector2) -> bool:
 	if tuning<0 and not wide and g.state.Skybridge.open(g.state) and bridge.ENTRY.has_point(p): held = 60
 	elif BACK.has_point(p): held = 3
 	elif VIEW.has_point(p): held = 4
+	elif wide and g.state.Song.count(g.state)==g.state.Song.SIZE and LAYER.has_point(p): held = 61
+	elif wide and scores:
+		var street_id := street_at(v,g,p)
+		if street_id>=0: held = 70+street_id
 	elif wide:
 		held = nearest(v,g,p,true)
 		if held>=0: held += 10
@@ -309,7 +317,17 @@ func release(v,g,p: Vector2):
 		v.wire.post.enter(g)
 		return
 	if pick==4 and VIEW.has_point(p):
-		enter(v,g,not wide)
+		if wide and scores: open_song(g,-1)
+		else: enter(v,g,not wide)
+		return
+	if wide and pick==61 and LAYER.has_point(p):
+		scores = not scores
+		return
+	if wide and scores:
+		if pick>=70 and street_at(v,g,p)==pick-70:
+			if s.Song.active(s) and s.Song.current(s)/3!=pick-70:
+				notice = "Finish the current chorus first"
+			else: open_song(g,pick-70)
 		return
 	if wide:
 		if pick>=10 and nearest(v,g,p,true)==pick-10:
@@ -362,8 +380,12 @@ func overlay(v,h) -> Array:
 	h.panel(89,126,151,47,h.INK,h.EDGE,12)
 	h.label(89,157,"Sky Bells",17,h.WHITE,true,151)
 	h.panel(1033,126,157,47,h.INK,h.EDGE,12)
-	h.label(1033,157,"Close up" if wide else "Line   [V]",17,h.WHITE,true,157)
+	h.label(1033,157,"Scores" if wide and scores else "Close up" if wide else "Line   [V]",17,h.WHITE,true,157)
 	if wide:
+		if s.Song.count(s)==s.Song.SIZE:
+			h.panel(259,126,162,47,h.INK,h.MINT,12)
+			h.label(259,157,"Gear seals" if scores else "Street music",16,h.MINT,true,162)
+			if scores: return score_map(v,h)
 		var missing := L.count(s)/3-L.stars(s)
 		for i in L.count(s)/3:
 			if not L.missed(s,i): continue
@@ -496,3 +518,47 @@ func bench(v,h,title: String) -> Array:
 	var help := "Drag a step to the beacon to slow the gallery" if e>target else "Drag a step from the beacon to speed up the gallery"
 	if ready: help = "Speeds matched   •   Fit the seal or press V to discard"
 	return [title,notice if notice else help]
+
+func open_song(g,i: int):
+	wide = false
+	scores = false
+	bridge.inside = true
+	bridge.freight.inside = true
+	bridge.freight.banner.inside = true
+	bridge.freight.banner.song.entry(g,i)
+
+# Anchor each contour and its hit area to the actual plane of the cloth.
+func score_point(v,g,i: int,k: int,row: int) -> Vector2:
+	var pair := bridge.B.ends(i)
+	var local: Vector3 = bridge.origin(self,v,pair.x)+Vector3(g.state.Song.note_x(k),bridge.loom.row_y(row),.11)
+	return g.screen_point(v.root.to_global(local))
+
+func street_at(v,g,p: Vector2) -> int:
+	var best := -1
+	var distance := 19.
+	for i in bridge.B.LINKS:
+		var a := score_point(v,g,i,0,1)
+		var b := score_point(v,g,i,6,2)
+		var gap := Geometry2D.get_closest_point_to_segment(p,a,b).distance_to(p)
+		if gap<distance:
+			best = i
+			distance = gap
+	return best
+
+func score_map(v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var f = bridge.freight.banner.song
+	f.cache_targets(s)
+	var hover := street_at(v,g,h.mouse)
+	var perfect := 0
+	var info := "Tap a melody to revise it   •   Mint marks a perfect chorus"
+	for i in bridge.B.LINKS:
+		var job: Dictionary = s.fleet.songlines.parts[3*i+2]
+		var done: bool = job.bonus==f.targets[i]
+		if done: perfect += 1
+		if hover==i:
+			var pair := bridge.B.ends(i)
+			info = "%s → %s   •   %d / %d   •   %d bells"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y],job.bonus,f.targets[i],s.Song.M.bits(job.accents)]
+	contours.draw(self,v,h,hover)
+	return ["Songlines   •   %d / 33 perfect choruses"%perfect,notice if notice else info]

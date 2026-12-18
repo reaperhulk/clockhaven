@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores:
+			control_section(670,175,"Street music",[
+				["Hover","See score and target"],
+				["Tap a line","Revisit that street"],
+				["Gold","Room to improve"],
+				["Mint","Perfect chorus"],
+				["Filled diamond","Bell struck on best take"],
+				["Hollow diamond","Bell missed on best take"]])
 		elif game.north.sunline.line.bridge.freight.banner.song.inside:
 			control_section(670,175,"Songlines",[
 				["Trace or tap","One note per column"],
@@ -4088,6 +4096,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores:
+			control_section(670,423,"Replaying a chorus",[
+				["White line","Edit the best take"],
+				["Play","Spend 400M brass"],
+				["Trade","Gain the improvement"],
+				["All streets","Compare all scores"],
+				["V","Map or score list"],
+				["Gear seals","Find missed seals"]])
 		elif game.north.sunline.line.bridge.freight.banner.song.inside:
 			control_section(670,423,"Three voices",[
 				["Melody","Follow gold threads"],
@@ -4389,6 +4405,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores:
+			label(147,673,"The seven notes on each street trace its best chorus. Select the line to play it or change its notes.",17,WHITE,false,986)
+			label(147,698,"Keep the melody and answer. Beat the stored score to replace the chorus and earn the difference.",16,MINT,false,986)
 			return
 		if game.north.sunline.line.bridge.freight.banner.song.inside:
 			label(147,673,"Trace seven notes in the arrow direction. Finish on the gold spindle to start or queue a voice.",17,WHITE,false,986)

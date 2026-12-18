@@ -966,3 +966,5 @@ Each street has one bass register. Use **Treble → Bass** before playing or que
 **Revisit completed streets.** Once all 99 voices have played, select any street in Songlines. The list shows each chorus's best score, highest possible score and number of bell strikes on the best take. A mint score marks a perfect performance. Your original melody, answer and woven threads stay fixed. Redraw the chorus or play the saved line again. Each attempt costs 400 million brass and awards only the increase over your previous best. Lower scores leave your best performance in place.
 
 To try this in a temporary session, choose **Display → Choose chapter → Songlines → Revisit completed streets**.
+
+From the completed score list, select **Street map** or press **V**. Each banner shows the seven notes of its best chorus. Filled diamonds mark successful bell strikes. Gold lines can still improve, and mint lines have reached their maximum score. Hover to compare scores, then tap the line to replay it. **Gear seals** switches back to the mechanical refit view.

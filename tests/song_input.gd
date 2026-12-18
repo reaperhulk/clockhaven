@@ -25,6 +25,46 @@ func draw_path(g,v,d,f,n: int,notes: Array):
 	up.position = f.hub(d,v.line,v,g)
 	g._input(up)
 
+func overview(g,v,f):
+	var line = v.line
+	var s = g.state
+	press(g,f.REGISTER.get_center())
+	frame(g)
+	frame(g)
+	assert(line.wide and line.scores and not f.inside)
+	await shot("song-map")
+	if output:
+		var calls := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		var primitives := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		print("Song map | ",calls," calls | ",primitives," primitives")
+		assert(calls<810 and primitives<800000)
+	press(g,line.LAYER.get_center())
+	frame(g)
+	assert(line.wide and not line.scores)
+	press(g,line.LAYER.get_center())
+	frame(g)
+	assert(line.scores)
+	for i in S.B.LINKS:
+		var n := i*3+2
+		for k in 7:
+			var p: Vector2 = line.score_point(v,g,i,k,s.fleet.songlines.parts[n].notes[k])
+			assert(Rect2(45,110,1190,575).has_point(p) and line.street_at(v,g,p)==i,str([i,k,p]))
+		var point: Vector2 = line.score_point(v,g,i,3,1)
+		press(g,point)
+		frame(g)
+		assert(f.inside and f.revise==n and f.notes()==S.part(s,n))
+		var event := InputEventKey.new()
+		event.keycode = KEY_V
+		event.pressed = true
+		g._input(event)
+		frame(g)
+		frame(g)
+		assert(line.wide and line.scores)
+	press(g,line.VIEW.get_center())
+	frame(g)
+	assert(f.inside and f.revise==-1 and not line.wide)
+	print("PASS: 33 mapped choruses and 231 note hit targets")
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,23)
@@ -117,6 +157,7 @@ func run():
 		frame(g)
 		assert(f.inside and f.revise==-1)
 	await shot("song-archive")
+	await overview(g,v,f)
 	press(g,f.BACK.get_center())
 	frame(g)
 	assert(not f.inside)
