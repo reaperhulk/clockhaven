@@ -107,13 +107,14 @@ func install(v,map,s,i: int,job: Array):
 
 func sync(v,map,s):
 	var done := S.count(s)
-	var wide: bool = v.inside and v.close in [-7,-10] and done==S.SIZE
+	var wide: bool = v.inside and v.close in [-7,-10,-11] and done==S.SIZE
 	if batches and not wide: ungroup()
 	if root and (not S.open(s) or done<built):
 		root.queue_free()
 		root = null
 		drums.clear()
 		built = -1
+	if not s.Duet.open(s) and v.duet.links: v.duet.sync(v,map,s)
 	if not S.open(s) or (not root and not done and not S.active(s) and v.close not in [-9,-10]): return
 	if not root: root = map.city.group(v.root,Vector3.ZERO)
 	root.visible = not v.inside or v.close<=-9 or v.close==-7
@@ -122,6 +123,7 @@ func sync(v,map,s):
 			install(v,map,s,i,s.fleet.score.log[i])
 			drums[S.site(s,i)].rotor.rotation.y = 0.
 		built = done
+	if done==S.SIZE: v.duet.sync(v,map,s)
 	if wide:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)

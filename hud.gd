@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-11:
+			control_section(670,175,"Duets   [ . ]",[
+				["Drag along a link","Pair music boxes"],
+				["First station","Supplies both"],
+				["Gold / white","Flow / load"],
+				["Slide the teal row","Shift the second tune"],
+				["Balance / Chord","Choose a matching total"],
+				["V / 3","Channels / Rain Choir"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,175,"Rain Choir   [3]",[
 				["Coloured pins","One note per pin"],
@@ -3991,7 +3999,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.north.sunline.close<=-9:
+		if game.north.sunline.inside and game.north.sunline.close<=-11:
+			control_section(670,423,"Channel settings",[
+				["Ring on partner","Toggle second pump"],
+				["Column","Multiply both counts"],
+				["Pairs","Sum the eight products"],
+				["Balance","Minimum pairs"],
+				["Chord","Maximum pairs"],
+				["Two medals per link","Keep both forever"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,423,"Water music",[
 				["Each score","875M brass"],
 				["One revolution","10.5 measures"],
@@ -4212,7 +4228,11 @@ func controls_menu():
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
-		if game.north.sunline.inside and game.north.sunline.close<=-9:
+		if game.north.sunline.inside and game.north.sunline.close<=-11:
+			label(147,673,"Link any neighbouring cylinders that share an aqueduct. Start at the faster pump for a shorter duet.",17,WHITE,false,986)
+			label(147,698,"Balance reduces resistance at both pumps. Chord adds trade. Replaying a channel replaces its bonus.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			label(147,673,"Count the pins in each column. Slide a band horizontally to move all its pins together.",17,WHITE,false,986)
 			label(147,698,"Pins wrap around the cylinder. When all eight counts match, play once or choose an encore.",16,MINT,false,986)
 			return

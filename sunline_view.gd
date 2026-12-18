@@ -1,4 +1,5 @@
 extends RefCounted
+var duet := preload("res://duet_view.gd").new()
 var score := preload("res://score_view.gd").new()
 var canopy := preload("res://canopy_view.gd").new()
 var falls := preload("res://twinfalls_view.gd").new()
@@ -393,6 +394,10 @@ func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	note = ""
 	held = -1
+	if close<=-11: return duet.press(self,g,p)
+	if close==-9 and g.state.Duet.open(g.state) and duet.ENTRY.has_point(p):
+		held = 65
+		return true
 	if close<=-9: return score.press(self,g,p)
 	if close==-7 and g.state.Score.open(g.state) and score.ENTRY.has_point(p):
 		held = 57
@@ -430,6 +435,7 @@ func press(g,p: Vector2) -> bool:
 func release(g,p: Vector2):
 	var k := held
 	held = -1
+	if k>=60: return duet.release(self,g,k,p)
 	if k>=50: return score.release(self,g,k,p)
 	if k>=40: return canopy.release(self,g,k,p)
 	if k>=30: return falls.release(self,g,k,p)
@@ -475,6 +481,7 @@ func release(g,p: Vector2):
 	g.save()
 
 func tick(g):
+	duet.tick(self,g)
 	score.tick(self,g)
 	canopy.tick(self,g)
 	falls.tick(self,g)
@@ -490,6 +497,10 @@ func tick(g):
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
+	if close<=-11: return duet.overlay(self,h)
+	if close==-9 and s.Duet.open(s):
+		h.panel(492,621,304,55,h.INK,GOLD,13)
+		h.label(492,656,"Duets   [ . ]",18,GOLD,true,304)
 	if close<=-9: return score.overlay(self,h)
 	if close==-7 and s.Score.open(s):
 		h.panel(465,632,350,48,h.INK,GOLD,12)
