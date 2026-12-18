@@ -2682,7 +2682,10 @@ func input(game, event):
 			KEY_1: action(game,"reduction")
 			KEY_2: action(game,"overdrive")
 		return
-	if not dormant or (game.flight and game.flight.is_running()):
+	# The Rain Choir editor stays fixed while the camera follows the
+	# next cylinder. A changeover must not swallow a slide or Play.
+	var fixed_score := sunline.inside and sunline.close==-9
+	if not dormant or (game.flight and game.flight.is_running() and not fixed_score):
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed: start = event.position
 			else:

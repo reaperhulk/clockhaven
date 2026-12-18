@@ -95,7 +95,6 @@ func play(t):
 				t.move_to(v.slot(k,j+delta))
 				t.click(v.slot(k,j+delta),false,false)
 				t.wait_for_drive(.01)
-				if g.flight and g.flight.is_running(): t.settle()
 			else: t.pull(v.slot(k,j),v.slot(k,j+delta))
 			assert(S.draft(s)[k]==plan[k],str([i,k,plan,S.draft(s)]))
 		t.wait_for_drive(t.decision)
