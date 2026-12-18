@@ -1935,6 +1935,7 @@ func abort_drag():
 	north.rain.held = -1
 	north.highlift.held = -1
 	north.junction.held = -1
+	north.hours.held = -1
 	north.weir.held = -1
 	north.road.held = -1
 	north.engraver.held = -1

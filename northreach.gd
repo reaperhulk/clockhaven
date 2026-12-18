@@ -55,6 +55,7 @@ var primer := preload("res://primer.gd").new()
 var polish := preload("res://burnish.gd").new()
 var assist := preload("res://tower_assist.gd").new()
 var cutter := preload("res://crown_mill.gd").new()
+var hours := preload("res://hours_view.gd").new()
 var weir := preload("res://weir_view.gd").new()
 var road := preload("res://causeway_view.gd").new()
 var engraver := preload("res://engraver.gd").new()
@@ -546,6 +547,7 @@ func sync(s):
 	engraver.sync(self,s)
 	road.sync(self,s)
 	weir.sync(self,s)
+	hours.sync(self,s)
 	# Active parts need individual materials until restoration finishes.
 	submit(browsing and not detail and s.north_left==0,s.north)
 
@@ -627,6 +629,14 @@ func view_garden(game,side: bool):
 	selected = 0
 	garden.side = side
 	frame(game,true,false,false,false,false,Extension.GARDEN)
+
+func view_hours(game):
+	selected = 0
+	hours.focus = mini(game.state.Hours.count(game.state),35)%3
+	hours.notice = ""
+	hours.prior = game.state.Hours.count(game.state)
+	frame(game,true,false,false,false,false,Extension.HOURS)
+	game.survey.arrive(game)
 
 func view_weir(game,wide := false):
 	selected = 0
@@ -769,7 +779,7 @@ func view_hive(game,side: bool):
 	hive.side = side
 	frame(game,true,false,false,false,false,Extension.HIVE)
 
-enum Extension {NONE,WEIR,ROAD,ETCH,MILL,FLEET,BRIDGE,LATHE,GARDEN,HIVE,ARCADE,ATLAS,ICE,GALE,ORGAN,CUTTER,COAST,FJORD,HELIO,RIME,EMBER,OPAL,LOOM,DIAL,RAIN,LIFT,CROSS,OPTICS,SYNC,CHOIR}
+enum Extension {NONE,HOURS,WEIR,ROAD,ETCH,MILL,FLEET,BRIDGE,LATHE,GARDEN,HIVE,ARCADE,ATLAS,ICE,GALE,ORGAN,CUTTER,COAST,FJORD,HELIO,RIME,EMBER,OPAL,LOOM,DIAL,RAIN,LIFT,CROSS,OPTICS,SYNC,CHOIR}
 
 func frame(game, close: bool, cable := false, to_tool := false, play_clock := false, glass := false, extension := Extension.NONE):
 	var east := extension==Extension.MILL
@@ -799,6 +809,8 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	highlift.held = -1
 	junction.inside = extension==Extension.CROSS
 	junction.held = -1
+	hours.inside = extension==Extension.HOURS
+	hours.held = -1
 	weir.inside = extension==Extension.WEIR
 	weir.held = -1
 	road.inside = extension==Extension.ROAD
@@ -1056,6 +1068,12 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		size = 13.6
 		yaw = -PI/2
 		tilt = 1.18
+	if hours.inside:
+		var clock: Dictionary = hours.clocks[hours.focus]
+		yaw = hours.yaw(hours.focus)
+		pos = clock.root.to_global(clock.hand.position+Vector3(2.15,.7,0.))
+		size = 9.
+		tilt = 1.19
 	if weir.inside:
 		pos = dial.root.global_position+weir.middle(self,weir.focus)+Vector3(4.35,5.35,0.)
 		size = 18.4
@@ -1347,6 +1365,11 @@ func tick(game, delta: float):
 		ice.yard.heard = n
 	else: ice.yard.heard = -1
 	choir.tick(game,delta)
+	if hours.inside:
+		var done: int = game.state.Hours.count(game.state)
+		if done==hours.prior+1: game.play_sound(game.BELL,-10.)
+		hours.prior = done
+		if hours.focus!=mini(done,35)%3: view_hours(game)
 	if weir.inside and not weir.wide and weir.focus!=game.state.Weir.index(game.state): view_weir(game)
 	if road.inside and not road.wide and road.focus!=game.state.Road.bay(game.state): view_road(game)
 	if engraver.inside and not engraver.wide and engraver.focus!=game.state.Etch.station(game.state): view_engraver(game)
@@ -2066,7 +2089,7 @@ func inspect_at(game, p: Vector2) -> bool:
 	if not detail and game.state.Rose.open(game.state) and lathe.MAP.has_point(p):
 		view_lathe(game,false)
 		return true
-	if weir.inside or road.inside or engraver.inside or yard.inside or bridge.inside or lathe.inside or garden.inside or hive.inside or arcade.inside or atlas.inside or ice.inside or gale.inside or organ.inside or cutter.inside or coast.inside or fjord.inside or sunpress.inside or ridge.inside or foundry.inside or opal.inside or loom.inside or dial.inside or choir.inside or span.inside or gallery.inside or junction.inside or highlift.inside or rain.inside: return false
+	if hours.inside or weir.inside or road.inside or engraver.inside or yard.inside or bridge.inside or lathe.inside or garden.inside or hive.inside or arcade.inside or atlas.inside or ice.inside or gale.inside or organ.inside or cutter.inside or coast.inside or fjord.inside or sunpress.inside or ridge.inside or foundry.inside or opal.inside or loom.inside or dial.inside or choir.inside or span.inside or gallery.inside or junction.inside or highlift.inside or rain.inside: return false
 	if not detail and game.state.Silk.open(game.state) and mill.mark(game).has_point(p):
 		selected = 0
 		frame(game,true,false,false,false,false,Extension.MILL)
@@ -2525,6 +2548,8 @@ func input(game, event):
 				elif bridge.inside: view_bridge(game,not bridge.wide)
 				elif yard.inside: view_yard(game,not yard.overlook)
 				elif following: follow_relay(game,next_relay(s))
+			KEY_0:
+				if s.Hours.open(s): view_hours(game)
 			KEY_9: game.act("survey")
 			KEY_8:
 				if s.Weir.open(s): view_weir(game)
@@ -2628,7 +2653,7 @@ func input(game, event):
 		if selector_down: return
 		for key in game.hud.hits:
 			if game.hud.hits[key].has_point(start): return
-		if weir.press(game,start) or road.press(game,start) or engraver.press(game,start) or choir.press(game,start) or span.press(game,start) or gallery.press(game,start) or junction.press(game,start) or highlift.press(game,start) or rain.press(game,start) or dial.press(game,start) or loom.press(game,start) or opal.press(game,start) or foundry.press(game,start) or ridge.press(game,start) or sunpress.press(game,start) or fjord.press(game,start) or coast.press(game,start) or cutter.press(game,start) or organ.press(game,start) or gale.press(game,start) or ice.press(game,start) or atlas.press(game,start) or arcade.press(game,start) or hive.press(game,start) or garden.press(game,start) or lathe.press(game,start) or bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
+		if hours.press(game,start) or weir.press(game,start) or road.press(game,start) or engraver.press(game,start) or choir.press(game,start) or span.press(game,start) or gallery.press(game,start) or junction.press(game,start) or highlift.press(game,start) or rain.press(game,start) or dial.press(game,start) or loom.press(game,start) or opal.press(game,start) or foundry.press(game,start) or ridge.press(game,start) or sunpress.press(game,start) or fjord.press(game,start) or coast.press(game,start) or cutter.press(game,start) or organ.press(game,start) or gale.press(game,start) or ice.press(game,start) or atlas.press(game,start) or arcade.press(game,start) or hive.press(game,start) or garden.press(game,start) or lathe.press(game,start) or bridge.press(game,start) or yard.press(game,start) or mill.press(game,start): return
 		if NEXT_RELAY.has_point(start):
 			relay_down = next_relay(s)
 			if relay_down>=0: return
@@ -2690,6 +2715,9 @@ func input(game, event):
 				game.play_sound(game.LATCH,-4.)
 				game.save()
 			pawl_index = -1
+			return
+		if hours.held>=0:
+			hours.release(game,pointer)
 			return
 		if weir.held>=0:
 			weir.release(game,pointer)
@@ -3087,7 +3115,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
@@ -3545,6 +3573,9 @@ func overlay(h):
 		if s.Weir.open(s):
 			goal = "Crown Weir   •   %d / 32 gates"%s.Weir.count(s)
 			help = "8 to link the five lanes   •   7 for the causeway"
+		if s.Hours.open(s):
+			goal = "Kingdom Clocks   •   %d / 36 signals"%s.Hours.count(s)
+			help = "0 to set the clocks   •   9 for the kingdom survey"
 	if (overview or chart.visible(self,s)) and not busy and N.ring_complete(s) and N.Index.done(s)<24:
 		h.panel(832,575,291,54,h.INK,h.GOLD,16)
 		h.label(832,610,"Crown mill   [I]",20,h.GOLD,true,291)
@@ -3552,6 +3583,10 @@ func overlay(h):
 		help = "Open the Crown mill to prepare the automatic workshops"
 	if cutter.inside and not busy:
 		var tips := cutter.overlay(h)
+		goal = tips[0]
+		help = tips[1]
+	if hours.inside and not busy:
+		var tips := hours.overlay(h)
 		goal = tips[0]
 		help = tips[1]
 	if weir.inside and not busy:
@@ -3779,7 +3814,7 @@ func overlay(h):
 				elif motor<=load and motor+2*s.HAND_TORQUE>load:
 					help = action+"   •   "+assist.instruction(game)+" to help"
 		h.label(321,756,help,16,h.GOLD if warning else h.FAINT,false,710)
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG if weir.held>=0 or road.held>=0 or engraver.held>=0 or choir.held>=0 or span.held>=0 or gallery.held>=0 or junction.held>=0 or highlift.held>=0 or rain.held>=0 or dial.held>=0 or loom.held>=0 or opal.held>=0 or foundry.held>=0 or pawl_index>=0 or ridge.held>=0 or sunpress.held>=0 or fjord.held>=0 or coast.held>=0 or cutter.held>=0 or organ.held>=0 or gale.held>=0 or ice.held>=0 or atlas.held>=0 or arcade.held>=0 or hive.held>=0 or garden.held>=0 or lathe.held>=0 or bridge.held>=0 or yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if hours.held>=0 or weir.held>=0 or road.held>=0 or engraver.held>=0 or choir.held>=0 or span.held>=0 or gallery.held>=0 or junction.held>=0 or highlift.held>=0 or rain.held>=0 or dial.held>=0 or loom.held>=0 or opal.held>=0 or foundry.held>=0 or pawl_index>=0 or ridge.held>=0 or sunpress.held>=0 or fjord.held>=0 or coast.held>=0 or cutter.held>=0 or organ.held>=0 or gale.held>=0 or ice.held>=0 or atlas.held>=0 or arcade.held>=0 or hive.held>=0 or garden.held>=0 or lathe.held>=0 or bridge.held>=0 or yard.held>=0 or mill.holding or works_ui.weight>=0 or works_ui.page>=0 or music.dragging or die_source>=0 or primer.down or polish.down or chart.leaf_press>=0 or chart.held>=0 or freight_drag or fitting or held>=0 or assist.held else (Input.CURSOR_POINTING_HAND if (not busy and cargo_hit(game,h.mouse)) or (parcel or pin_hover or assist.hub_hit(game,h.mouse) or (assist.available(game) or assist.approaching(game)) and assist.can_grip(game,h.mouse)) or primer.hit(game,h.mouse) or polish.hit(game,h.mouse)>=0 or polish.can_park(game,h.mouse) or chart.can_start(game,h.mouse) or chart.slot_at(game,h.mouse)>=0 or h.target(h.mouse)!=null or selector or lift or (not busy and (bench_at(game,h.mouse) or sun_handle(game,h.mouse))) or hovered>=0 or cable>=0 or (neighbor>=0 and freight_sign(game,neighbor).has_point(h.mouse)) else Input.CURSOR_ARROW))
 
 # Refresh the visible forecast four times per second and immediately
 # when its target, funding status, gears or governor change.

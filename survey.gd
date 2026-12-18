@@ -122,6 +122,13 @@ func close(g):
 	g.hud.hits.clear()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
+func latest(g):
+	if g.state.Hours.open(g.state):
+		close(g)
+		if not g.north.browsing or not g.north.dormant: g.north.enter(g)
+		g.north.view_hours(g)
+	else: visit(g,access(g.state).rfind(true))
+
 func visit(g,i: int):
 	if not access(g.state)[i]:
 		note = "%s   •   %s to unlock"%[PLACE[i],NEED[i]]
@@ -169,6 +176,9 @@ func visit(g,i: int):
 		30: m.view_engraver(g)
 		31: m.view_road(g)
 		32: m.view_weir(g)
+	arrive(g)
+
+func arrive(g):
 	# Crossing hundreds of world units in the ordinary close-up tween
 	# flashes unrelated districts past the camera. Ease in at the destination.
 	if g.flight and g.flight.is_running():
@@ -212,7 +222,7 @@ func input(g,e):
 			KEY_9,KEY_ESCAPE: close(g)
 			KEY_LEFT: page = posmod(page-1,8)
 			KEY_RIGHT: page = (page+1)%8
-			KEY_ENTER,KEY_KP_ENTER: visit(g,access(g.state).rfind(true))
+			KEY_ENTER,KEY_KP_ENTER: latest(g)
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 				var slot: int = e.keycode-KEY_1
 				if slot<count(page): visit(g,page*4+slot)
@@ -228,7 +238,7 @@ func input(g,e):
 	if i<0 or i!=hit(pointer) or pointer.distance_to(start)>10.: return
 	note = ""
 	if i==100: close(g)
-	elif i==101: visit(g,access(g.state).rfind(true))
+	elif i==101: latest(g)
 	elif i>=8: visit(g,i-8)
 	else: page = i
 
@@ -244,7 +254,7 @@ func draw(h):
 	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
 	h.label(423,62,"%d of %d destinations open"%[can.count(true),PLACE.size()],19,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
-	h.label(845,62,"Latest   •   Enter",18,h.GOLD,false,222)
+	h.label(845,62,"Clocks   •   Enter" if h.game.state.Hours.open(h.game.state) else "Latest   •   Enter",18,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)
 	h.draw_texture_rect(dormant,MAP,false,Color("7397ae"))

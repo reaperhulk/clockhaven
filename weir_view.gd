@@ -259,7 +259,7 @@ func overlay(h) -> Array:
 	var done := W.count(s)
 	var title := "Crown Weir   •   %d / 32 gates   •   +%d trade"%[done,W.reward(s)]
 	if wide: return [title,"V to return to the gate"]
-	if done==W.SIZE: return [title,"Five lanes linked   •   V to survey the waterway"]
+	if done==W.SIZE: return [title,"0 to set the Kingdom Clocks   •   V to survey the waterway"]
 	var upper: bool = W.active(s) and s.fleet.weir.upper
 	var mass: int = s.fleet.weir.mass if W.links(s) else 0
 	var target := W.target(s,done,upper)

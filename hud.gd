@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.hours.inside:
+			control_section(670,175,"Kingdom Clocks   [0]",[
+				["Pair → hub","Change the ratio"],
+				["Hub → dial","Set departure and go"],
+				["Gold","Bonus departure"],
+				["Teal","Required arrival"],
+				["During a run","Stage the next pair"],
+				["9","Kingdom survey"]])
 		elif game.north.weir.inside:
 			control_section(670,175,"Crown Weir   [8]",[
 				["Gold hub → centre","Fit a lane link"],
@@ -3927,7 +3935,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.weir.inside:
+		if game.north.hours.inside:
+			control_section(670,423,"Reading the dial",[
+				["Offset","Hours past full turns"],
+				["+ / −","Clockwise / reverse"],
+				["Start + offset","Must land on teal"],
+				["Signal","280M brass"],
+				["Delivery","+6 trade"],
+				["Leave on gold","+8 extra trade"]])
+		elif game.north.weir.inside:
 			control_section(670,423,"Raising a gate",[
 				["Lane link","76M brass"],
 				["Weights","Free to swap"],
@@ -4083,6 +4099,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.hours.inside:
+			label(147,673,"Drag from the hub to preview your arrival. Release when the second ring lands on the teal hour.",17,WHITE,false,986)
+			label(147,698,"Emberfall turns backwards. During a signal, drop a pair on the hub to send it ahead.",16,MINT,false,986)
 			return
 		if game.north.weir.inside:
 			label(147,673,"Join the lanes on either side of the gate. Match the weight to the load to speed up the screws.",17,WHITE,false,986)
