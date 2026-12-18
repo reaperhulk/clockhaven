@@ -71,14 +71,17 @@ func play(t):
 				var angle: float = tower.head.rotation.y
 				assert(absf(rod.scale.y-u*B.LEAD*B.turns(s,i))<.00001)
 				assert(absf(tower.head.position.y-rod.position.y-rod.scale.y)<.00001)
-				if u>=.35 and not s.fleet.beacons.jack.lens:
+				assert(tower.bands.size()==(5 if u<B.OPEN else 0))
+				if B.ready(s):
 					t.wait_for_drive(t.decision)
 					if n in [0,9]: await t.capture("firewatch-lens%d"%n)
 					var load := B.load_at(s)
 					var plan: Vector3 = s.Rain.forecast(s,B.load_for(s,lens)-load)
 					var at := B.progress(s)
-					var eye: Vector2 = w.socket(line,v,g,i)
+					var eye: Vector2 = w.socket(g,i)
 					assert(Rect2(280,140,860,490).has_point(eye),str([i,eye]))
+					var axis: Vector2 = g.screen_point(tower.head.to_global(Vector3.UP*1.24))
+					assert(absf(eye.x-axis.x)<.1 and eye.y>axis.y)
 					t.pull(w.tray(lens).get_center(),eye)
 					assert(s.fleet.beacons.jack.lens==lens and not B.fit(s,3-lens))
 					assert(B.progress(s)==at and (B.load_at(s)<load)==(lens==1))

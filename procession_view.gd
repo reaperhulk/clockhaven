@@ -25,6 +25,7 @@ const MEDALS := ["Practice","Bronze","Silver","Gold"]
 func enter():
 	watch.inside = false
 	watch.seen = -1
+	watch.waiting = -1
 	inside = true
 	held = -1
 	performing = false
@@ -144,6 +145,7 @@ func release(line,v,g,p: Vector2):
 		if chosen==5:
 			if watch.TAB.has_point(p) and not P.trial(g.state):
 				watch.inside = not watch.inside
+				watch.waiting = -1
 				watch.seen = g.state.Beacons.count(g.state)
 				if g.state.Beacons.active(g.state): g.north.view_rail(g,-13)
 			return

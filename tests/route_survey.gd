@@ -105,12 +105,61 @@ func run():
 	key(g,KEY_ENTER)
 	frame(g)
 	assert(w.inside and line.parade.inside and g.zoom<15.)
-	gesture(g,w.tray(2).get_center(),w.socket(line,v,g,0))
+	gesture(g,w.tray(2).get_center(),w.socket(g,0))
 	assert(s.fleet.beacons.jack.lens==2)
 	s.advance_offline(90.)
 	frame(g)
 	frame(g)
 	assert(R.progress(s)[9]==1 and g.zoom>40.)
+	s.muted = false
+	var i: int = s.Beacons.next(s,0)
+	gesture(g,w.point(line,v,g,i,false),w.point(line,v,g,i,true))
+	frame(g)
+	var tower: Dictionary = w.towers[i]
+	var old := -1.
+	var rings := 0
+	var closed := false
+	var half := false
+	for step in 180:
+		var u: float = s.Beacons.progress(s)
+		var slot: int = g.voice
+		assert(u>old)
+		old = u
+		if not s.Beacons.ready(s):
+			assert(tower.bands.size()==5)
+			for k in 5:
+				var y: float = tower.bands[k].position.y
+				assert(y>=.749 and y<1.731)
+				if k: assert(y>=tower.bands[k-1].position.y)
+			if not closed and u>=.15:
+				closed = true
+				frame(g)
+				await shot("firewatch-closed")
+			if not half and u>=.26:
+				half = true
+				frame(g)
+				await shot("firewatch-opening")
+				var gear: int = s.couplings[4]
+				var band: float = tower.bands[0].position.y
+				s.couplings[4] = 0
+				g._process(.5)
+				assert(tower.bands[0].position.y==band and g.voice==slot)
+				s.couplings[4] = gear
+		else:
+			assert(tower.bands.is_empty())
+			if u>.39: break
+		g._process(.125)
+		if g.voice!=slot and g.sounds[slot].stream==g.STARTER_NOTES[4]:
+			assert(s.Beacons.ready(s))
+			rings += 1
+	assert(closed and half and rings==1,str([old,rings]))
+	frame(g)
+	await shot("firewatch-ready")
+	gesture(g,w.tray(1).get_center(),w.socket(g,i))
+	assert(s.fleet.beacons.jack.lens==1)
+	s.advance_offline(90.)
+	frame(g)
+	frame(g)
 	key(g,KEY_9)
 	press(g,a.TABS[0].get_center())
 	frame(g)

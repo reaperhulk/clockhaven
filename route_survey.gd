@@ -180,6 +180,6 @@ static func draw(h,hover: int) -> String:
 	if s.Beacons.active(s):
 		var lens: int = s.fleet.beacons.jack.lens
 		var status: String = ["Fit a lens at 35%","Jade fitted","Amber fitted"][lens]
-		if not lens and s.Beacons.progress(s)>=.35: status = "Ready for a lens"
+		if s.Beacons.ready(s): status = "Ready for a lens"
 		return "Beacon %d   •   %d%% raised   •   %s   •   Enter to resume"%[done[9]+1,s.Beacons.progress(s)*100.,status]
 	return "Select a route   •   Optional challenges below   •   9 to return"

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Beacon jacks sit on the receiving spindle of each Procession crossing.
 const COST := 6000000000
+const OPEN := .35
 const LEAD := .40
 const CLEAR := 0
 const JADE := 1
@@ -53,8 +54,11 @@ static func load_for(s,lens: int) -> float:
 static func load_at(s) -> float:
 	return load_for(s,s.fleet.beacons.jack.lens) if active(s) else 0.
 
+static func ready(s) -> bool:
+	return progress(s)>=OPEN and not s.fleet.beacons.jack.lens
+
 static func fit(s,lens: int) -> bool:
-	if lens not in [JADE,AMBER] or progress(s)<.35 or s.fleet.beacons.jack.lens: return false
+	if lens not in [JADE,AMBER] or not ready(s): return false
 	s.fleet.beacons.jack.lens = lens
 	s.Honey.tune(s)
 	return true

@@ -402,7 +402,7 @@ Choose **Display → Choose chapter → Songlines → Unison**.
 Choose **Display → Choose chapter → Songlines → Firewatch**.
 
 1. Follow a gold hub to the next mint socket. Can you trace the turn of the lantern back to the drum underneath it as the camera moves in?
-2. Compare both lens forecasts, then drag jade into the ring. Raise the next beacon on the same avenue. Did you expect the new load and amber reward?
+2. Listen as the shutters open. Can you tell when to fit a lens without reading the progress bar? Compare both forecasts, then drag jade into the ring. Raise the next beacon on the same avenue. Did you expect the new load and amber reward?
 3. Start another lift, press **9** and visit Night Post. Open Survey again. Can you tell when to return for the lens? Press **Enter** to resume and fit it. Leave the temporary session and check your campaign.
 
 ## Canon

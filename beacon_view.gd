@@ -15,6 +15,8 @@ var housing: Mesh
 var glass: Mesh
 var pearl: StandardMaterial3D
 var shaft: Mesh
+var sleeves: Array[Mesh] = []
+var waiting := -1
 
 # A telescoping spindle extends the gold cap of each loom mast (15.4).
 # The four vanes rotate on the same shaft as the receiving drum.
@@ -45,7 +47,10 @@ func cast():
 			m.bar(a,.96,1.32,.12,.98,.92,INK)
 			m.bar(a,1.32,1.38,.13,.98,.92,GOLD)
 			for y in [.68,.94,1.2]: m.bar(a,.96,1.32,.13,y,.055,GOLD)
-	for y in [.72,1.76]: m.ring(.69,.81,y,.06,GOLD,16)
+	m.ring(.67,.81,.72,.06,GOLD,32)
+	# The five sleeves nest between the glass and the upper brass rim.
+	m.ring(.79,.81,1.845,.13,INK,32)
+	for y in [1.755,1.935]: m.ring(.79,.81,y,.05,GOLD,32)
 	m.disk(1.12,2.02,.12,GOLD,16,false)
 	# Copper roof panels meet at the upper collar.
 	for k in 16:
@@ -57,6 +62,25 @@ func cast():
 	m.disk(.37,2.84,.08,GOLD,16,false)
 	m.disk(.24,3.43,.14,GOLD,12,false)
 	housing = m.bake()
+	for k in 5:
+		m = M.new()
+		var radius := .67+.024*k
+		m.ring(radius,radius+.012,.105,.21,Color("1c5059"),32)
+		m.ring(radius+.012,radius+.018,.022,.044,GOLD,32)
+		sleeves.append(m.bake())
+
+func shutters(map,t: Dictionary,u: float):
+	# One sliding band picks up the next every .196 units. Remove them
+	# inside the collar before the completed tower enters the distant batch.
+	if u>=B.OPEN:
+		for band in t.bands: band.free()
+		t.bands.clear()
+		return
+	if t.bands.is_empty():
+		for mesh in sleeves: t.bands.append(map.highlift.part(map.city,t.head,mesh))
+	var lift := .98*clampf(inverse_lerp(.16,B.OPEN,u),0.,1.)
+	for k in 5:
+		t.bands[k].position.y = .75+maxf(lift,.196*k)
 
 func sync(line,v,map,s):
 	if not s.fleet.has("beacons"):
@@ -94,13 +118,14 @@ func pose(line,v,map,s,i: int,lens: int,u: float):
 		var lamp = map.city.part(head,glass,Vector3.ZERO,map.city.LIT)
 		var rod = map.highlift.part(map.city,mount,shaft)
 		rod.position = line.axis(v,hub,3)+Vector3.UP*15.4
-		towers[i] = {"mount":mount,"rod":rod,"head":head,"lamp":lamp,"lens":-1,"grouped":false,"hub":hub}
+		towers[i] = {"bands":[],"mount":mount,"rod":rod,"head":head,"lamp":lamp,"lens":-1,"grouped":false,"hub":hub}
 	var t: Dictionary = towers[i]
 	var rise := B.LEAD*B.turns(s,i)*u
 	t.rod.scale.y = maxf(.0001,rise)
 	t.head.position = t.rod.position+Vector3.UP*rise
 	t.head.rotation.y = line.bays[hub].stack[2].rotation.y
 	t.head.scale = Vector3.ONE*clampf(u*4.,.001,1.)
+	shutters(map,t,u)
 	if t.lens!=lens:
 		t.lens = lens
 		t.lamp.material_override = map.city.finish_for(["a6bdcb","54ebed",map.city.LIT][lens])
@@ -110,11 +135,13 @@ func point(line,v,g,i: int,dest: bool) -> Vector2:
 	var back: bool = s.Parade.track(s,s.Parade.row_of(i)).back
 	return line.parade.pin(line,v,g,i,back!=dest)
 
-func socket(line,v,g,i: int) -> Vector2:
-	var s = g.state
-	var rise := B.LEAD*B.turns(s,i)*B.progress(s)
-	var p: Vector3 = line.axis(v,B.hub(s,i),3)+Vector3.UP*(16.64+rise)
-	return g.screen_point(v.root.to_global(p))
+func socket(g,i: int) -> Vector2:
+	# Aim at the near wall of the glass. The roof hides part of the
+	# cylinder when looking down the spindle from the overhead camera.
+	var lamp: Node3D = towers[i].lamp
+	var view: Vector3 = g.camera.global_basis.z
+	var face := Vector3(view.x,0,view.z).normalized()
+	return g.screen_point(lamp.to_global(Vector3.UP*1.24)+face*.66)
 
 func tray(k: int) -> Rect2:
 	return Rect2(45,386+(k-1)*96,183,86)
@@ -122,7 +149,7 @@ func tray(k: int) -> Rect2:
 func hit(line,v,g,p: Vector2) -> int:
 	var s = g.state
 	if B.active(s):
-		if B.progress(s)>=.35 and not s.fleet.beacons.jack.lens:
+		if B.ready(s):
 			for k in [1,2]:
 				if tray(k).has_point(p): return 8+k
 		return -1
@@ -149,7 +176,7 @@ func release(line,v,g,p: Vector2):
 	selected = -1
 	if k<0 or i<0: return
 	if k>8:
-		if socket(line,v,g,i).distance_to(p)>54.: return
+		if socket(g,i).distance_to(p)>54.: return
 	elif point(line,v,g,i,true).distance_to(p)>28.: return
 	var s = g.state
 	if k>8:
@@ -159,12 +186,20 @@ func release(line,v,g,p: Vector2):
 		if B.next(s,k)!=i or not B.start(s,k):
 			message = "Need 6B brass" if s.brass<B.COST else "Finish the current job first"
 			return
+		waiting = i
 		g.play_sound(g.SEAT,-6.)
 		g.north.view_rail(g,-13)
 	g.save()
 
 func tick(g):
-	var n := B.count(g.state)
+	var s = g.state
+	if B.active(s) and B.progress(s)<B.OPEN:
+		waiting = s.fleet.beacons.jack.id
+	else:
+		if waiting>=0 and B.ready(s) and waiting==s.fleet.beacons.jack.id:
+			g.play_sound(g.STARTER_NOTES[4],-9.)
+		waiting = -1
+	var n := B.count(s)
 	if seen>=0 and n==seen+1:
 		g.play_sound(g.BELL,-8.)
 		g.north.view_rail(g,-13)
@@ -204,20 +239,20 @@ func overlay(line,v,h) -> Array:
 		h.label(45,306,"%.1f rpm   •   %d%%"%[rpm,u*100.],16,h.WHITE,false,183)
 		h.draw_rect(Rect2(60,319,153,7),h.EDGE)
 		h.draw_rect(Rect2(60,319,153*u,7),h.MINT)
-		h.draw_rect(Rect2(112,316,3,13),h.GOLD)
+		h.draw_rect(Rect2(60+153*B.OPEN-1.5,316,3,13),h.GOLD)
 		h.label(45,353,"+%d trade"%B.bonus(s,d.jack.lens),16,h.GOLD,true,183)
 		help = "At 35% drag a lens to the lantern"
 		if d.jack.lens:
 			help = "Amber fitted   •   Higher trade" if d.jack.lens==2 else "Jade fitted   •   Future jacks take 1% less load"
 		else:
-			if u>=.35:
-				var target := socket(line,v,g,i)
-				h.draw_circle(target,53.,h.INK,false,6.,true)
-				h.draw_circle(target,53.,COLORS[held-8] if held>8 else h.MINT,false,2.,true)
+			if B.ready(s):
+				var target := socket(g,i)
+				h.draw_circle(target,42.,h.INK,false,6.,true)
+				h.draw_circle(target,42.,COLORS[held-8] if held>8 else h.MINT,false,2.,true)
 				help = "Drag a lens to the ring   •   Alternate colours in a row for +30"
 			for k in [1,2]:
 				var y := tray(k).position.y
-				var ink = COLORS[k] if u>=.35 else h.FAINT
+				var ink = COLORS[k] if B.ready(s) else h.FAINT
 				h.panel(45,y,183,86,h.INK,ink,10)
 				h.label(45,y+24,["","Jade   •   −1%","Amber   •   Trade"][k],16,ink,true,183)
 				var plan: Vector3 = s.Rain.forecast(s,B.load_for(s,k)-B.load_at(s))
