@@ -308,7 +308,7 @@ func input(g,e):
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 				var slot: int = e.keycode-KEY_1
 				if page==Routes.PAGE:
-					if slot<4: Routes.visit(g,10+slot)
+					if slot<Routes.EXTRAS.size(): Routes.visit(g,10+slot)
 				elif slot<count(page): visit(g,FIRST[page]+slot)
 	if e is InputEventMouseMotion:
 		if note and hit(e.position)!=hit(pointer): note = ""
@@ -347,11 +347,11 @@ func draw(h):
 		h.draw_line(Vector2(16,113+j*48),Vector2(1264,113+j*48),Color("163142"),1)
 	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
 	var route := Routes.current(h.game.state)
-	var status := "%d / %d destinations   •   %d / 10 routes"%[can.count(true),PLACE.size(),Routes.unlocked(h.game.state).count(true)]
+	var status := "%d / %d places   •   %d / 10 routes open"%[can.count(true),PLACE.size(),Routes.unlocked(h.game.state).count(true)]
 	h.label(408,62,status,18,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
 	var resume: String = PLACE[last] if last>=SKY else "Latest"
-	if route>=0: resume = Routes.TITLES[route]
+	if route>=0: resume = Routes.resume_title(route)
 	h.label(845,62,resume+"   •   Enter",16,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)

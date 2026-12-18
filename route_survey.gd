@@ -6,16 +6,17 @@ const PAGE := 10
 const TAB := Rect2(285,562,153,47)
 const BASE := 130
 const TITLES := ["Skywire","Night Post","Sky Bells","Crown Line","Skybridges",
-	"Lantern Freight","Banner Looms","Songlines","Procession","Unison"]
-const UNITS := ["cables","deliveries","bells","pairs","hauls","deliveries","bands","voices","streets","medals"]
-const TOTAL := [26,78,78,126,66,99,132,99,33,11]
+	"Lantern Freight","Banner Looms","Songlines","Procession","Firewatch"]
+const UNITS := ["cables","deliveries","bells","pairs","hauls","deliveries","bands","voices","streets","beacons"]
+const TOTAL := [26,78,78,126,66,99,132,99,33,33]
 const NEED := ["Play all 112 Rain Choir scores","Connect 26 Skywire cables","Finish 78 postal deliveries",
 	"Ring all 78 Sky Bells","Fit 126 Crown Line pairs","Complete 66 bridge hauls","Deliver 99 lantern loads",
 	"Weave 132 bands","Play all 99 voices","Join all 33 streets"]
-const EXTRAS := ["Duet medals","Gallery seals","Perfect choruses","Unison gold"]
-const REQUIRE := [0,3,8,9]
+const EXTRAS := ["Duet medals","Gallery seals","Perfect choruses","Unison gold","Canon gold"]
+const REQUIRE := [0,3,8,9,9]
 const HINT := ["Conduct each channel in both directions","Refit a missed gallery for 60 trade",
-	"Replay a chorus to improve its score","Bring three readers home within 0.10 shaft turns"]
+	"Replay a chorus to improve its score","Bring three readers home within 0.10 shaft turns",
+	"Ring three bells in sequence within 0.10 shaft turns of the target rhythm"]
 
 static func unlocked(s) -> Array:
 	var bells: bool = s.Post.Music.ready(s) and (not s.Post.active(s) or s.Post.Music.playing(s))
@@ -32,18 +33,24 @@ static func current(s) -> int:
 	if s.Lantern.active(s): return 5
 	if s.Banner.active(s): return 6
 	if s.Song.active(s): return 7
+	if s.Parade.trial(s): return 14 if s.fleet.procession.trial.get("canon",false) else 13
 	return unlocked(s).rfind(true)
 
-static func medals(s,gold := false) -> int:
+static func resume_title(i: int) -> String:
+	if i==13: return "Unison"
+	if i==14: return "Canon"
+	return TITLES[i]
+
+static func medals(s,gold := false,canon := false) -> int:
 	if s.Parade.count(s)!=33: return 0
 	var won := 0
-	for gap in s.fleet.procession.get("records",[]):
+	for gap in s.fleet.procession.get("canon_records" if canon else "records",[]):
 		if gap>=0. and s.Parade.medal(gap)>=(3 if gold else 1): won += 1
 	return won
 
 static func progress(s) -> Array:
 	return [s.Wire.tree(s).size(),s.Post.count(s),s.Post.Music.count(s),s.Line.count(s),
-		s.Skybridge.count(s),s.Lantern.count(s),s.Banner.count(s),s.Song.count(s),s.Parade.count(s),medals(s)]
+		s.Skybridge.count(s),s.Lantern.count(s),s.Banner.count(s),s.Song.count(s),s.Parade.count(s),s.Beacons.count(s)]
 
 static func unfinished(g) -> Array:
 	var s = g.state
@@ -56,11 +63,11 @@ static func unfinished(g) -> Array:
 	return missing
 
 static func box(i: int) -> Rect2:
-	if i>=10: return Rect2(50+297*(i-10),630,286,82)
+	if i>=10: return Rect2(58+237*(i-10),630,215,82)
 	return Rect2(58+237*(i if i<5 else 9-i),130+211*(i/5),215,158)
 
 static func hit(p: Vector2) -> int:
-	for i in 14:
+	for i in TITLES.size()+EXTRAS.size():
 		if box(i).has_point(p): return BASE+i
 	return -1
 
@@ -77,6 +84,12 @@ static func visit(g,i: int):
 	var route := required(i)
 	if not unlocked(s)[route]:
 		map.note = reason(s,route)
+		return
+	if i>=13 and s.Beacons.active(s):
+		map.note = "Finish the Firewatch lift before starting a trial   •   Enter to resume"
+		return
+	if route==9 and s.Parade.trial(s) and i!=current(s):
+		map.note = "Finish or end the active "+resume_title(current(s))+" trial first"
 		return
 	if i==10:
 		map.visit(g,41)
@@ -103,13 +116,14 @@ static func visit(g,i: int):
 	if route>=8 and i!=12:
 		line.enter(v,g,true)
 		line.parade.enter()
-		if route==9 and i!=13 and s.Beacons.active(s):
+		if i==9:
 			line.parade.watch.inside = true
-			g.north.view_rail(g,-13)
-		if i==13 and not s.Parade.trial(s):
-			line.parade.canon = false
-			var records: Array = s.fleet.procession.get("records",[])
-			for n in 11:
+			if s.Beacons.active(s): g.north.view_rail(g,-13)
+		elif i>=13 and not s.Parade.trial(s):
+			var canon := i==14
+			line.parade.canon = canon
+			var records: Array = s.fleet.procession.get("canon_records" if canon else "records",[])
+			for n in s.Parade.TRIOS:
 				if records.is_empty() or records[n]<0. or s.Parade.medal(records[n])<3:
 					line.parade.trio = n
 					break
@@ -142,20 +156,30 @@ static func draw(h,hover: int) -> String:
 		h.draw_texture_rect_region(SYMBOLS,Rect2(center-Vector2(23,23),Vector2(46,46)),Rect2(i*96,0,96,96),color if can[i] else h.FAINT)
 		h.label(p.x,p.y+108,TITLES[i],19,h.WHITE if can[i] or active else h.FAINT,true,215)
 		var text := "%d / %d %s"%[done[i],TOTAL[i],UNITS[i]] if can[i] else "Locked"
+		if i==9 and s.Beacons.active(s):
+			text = "%d lit   •   %d%% raised"%[done[i],s.Beacons.progress(s)*100.]
 		h.label(p.x,p.y+137,text,16,color,false,215)
-	var earned := [s.Duet.badges(s),s.Line.stars(s),33-unfinished(g).size(),medals(s,true)]
-	var totals := [g.survey.medals(s),42,33,11]
-	for k in 4:
+	var earned := [s.Duet.badges(s),s.Line.stars(s),33-unfinished(g).size(),medals(s,true),medals(s,true,true)]
+	var totals := [g.survey.medals(s),42,33,11,11]
+	for k in EXTRAS.size():
 		var p := box(10+k).position
 		var active: bool = hover==BASE+10+k
 		var ready: bool = can[REQUIRE[k]]
-		h.panel(p.x,p.y,286,82,h.PANEL if active else h.INK,h.WHITE if active else h.EDGE,14)
-		h.label(p.x,p.y+33,EXTRAS[k],18,h.WHITE if ready else h.FAINT,true,286)
-		h.label(p.x,p.y+62,"%d / %d    [%d]"%[earned[k],totals[k],k+1] if ready else "Locked",16,h.MINT if ready else h.FAINT,false,286)
+		var playing := target==10+k
+		h.panel(p.x,p.y,215,82,h.PANEL if active else h.INK,h.WHITE if active else h.GOLD if playing else h.EDGE,14)
+		h.label(p.x,p.y+33,EXTRAS[k],18,h.WHITE if ready else h.FAINT,true,215)
+		h.label(p.x,p.y+62,"%d / %d    [%d]"%[earned[k],totals[k],k+1] if ready else "Locked",16,h.MINT if ready else h.FAINT,false,215)
 	if hover>=BASE:
 		var i := hover-BASE
 		if not can[required(i)]: return reason(s,required(i))
+		if i==9 and s.Beacons.active(s): return "Resume beacon %d   •   %d%% raised"%[done[i]+1,s.Beacons.progress(s)*100.]
 		if i>=10: return HINT[i-10]
 		return "Visit "+TITLES[i]
 	if target<0 and not can[0]: return "Play all 112 Rain Choir scores to open Skywire   •   Duets are optional"
+	if target>=13: return "Press Enter to resume "+resume_title(target)+"   •   The drive keeps turning"
+	if s.Beacons.active(s):
+		var lens: int = s.fleet.beacons.jack.lens
+		var status: String = ["Fit a lens at 35%","Jade fitted","Amber fitted"][lens]
+		if not lens and s.Beacons.progress(s)>=.35: status = "Ready for a lens"
+		return "Beacon %d   •   %d%% raised   •   %s   •   Enter to resume"%[done[9]+1,s.Beacons.progress(s)*100.,status]
 	return "Select a route   •   Optional challenges below   •   9 to return"

@@ -32,6 +32,7 @@ var choosing := false
 var pick := 0
 var active := -1
 var initial := ""
+var preset := ""
 var press
 
 func load_start(survey,index: int,archive := false):
@@ -84,7 +85,10 @@ func postal() -> bool:
 	return active>=0 and STARTS[active][1] in ["post","skybells","encore"]
 
 func title(g) -> String:
-	if songlines(): return "Unison" if g.state.Parade.count(g.state)==33 else "Songlines"
+	if songlines():
+		if preset=="firewatch": return "Firewatch"
+		if preset=="canon": return "Canon"
+		return "Unison" if g.state.Parade.count(g.state)==33 else "Songlines"
 	if banner(): return "Banner Looms"
 	if lantern(): return "Lantern Freight"
 	if skybridge(): return "Skybridges"
@@ -96,9 +100,8 @@ func title(g) -> String:
 func progress(g) -> String:
 	if songlines():
 		if g.state.Parade.count(g.state)==33:
-			var won := 0
-			for gap in g.state.fleet.procession.get("records",[]):
-				if gap>=0. and g.state.Parade.medal(gap): won += 1
+			if preset=="firewatch": return "%d / 33 beacons"%g.state.Beacons.count(g.state)
+			var won: int = g.survey.Routes.medals(g.state,false,preset=="canon")
 			return "%d / 11 medals"%won
 		if g.state.Parade.count(g.state)>0: return "%d / 33 streets"%g.state.Parade.count(g.state)
 		return "%d / 99 voices"%g.state.Song.count(g.state)
@@ -138,12 +141,16 @@ func draw(h):
 		h.label(x+13,y+47,entry[2]+("   •   Optional" if entry[0]==41 or entry[1]=="encore" else ""),14,h.FAINT)
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
-	h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")
-	h.label(220,685,"Back",18,h.WHITE,false,162)
-	if STARTS[pick][1]=="songlines":
-		h.panel(403,651,235,54,h.PANEL,h.MINT,14,"archive")
-		h.label(403,685,"Revisit completed streets",16,h.MINT,false,235)
-		h.panel(650,651,105,54,h.PANEL,h.GOLD,14,"unison")
-		h.label(650,685,"Unison",18,h.GOLD,false,105)
-	h.panel(765,651,295,54,h.GOLD,h.GOLD,14,"begin")
-	h.label(765,685,"Start here",19,h.INK,false,295)
+	var late: bool = STARTS[pick][1]=="songlines"
+	var back := 104 if late else 162
+	h.panel(220,651,back,54,h.PANEL,h.EDGE,14,"back")
+	h.label(220,685,"Back",18,h.WHITE,false,back)
+	if late:
+		for k in 4:
+			var x := 336+142*k
+			var ink = h.MINT if k<2 else h.GOLD
+			h.panel(x,651,130,54,h.PANEL,ink,14,["archive","firewatch","unison","canon"][k])
+			h.label(x,685,["Choruses","Firewatch","Unison","Canon"][k],17,ink,false,130)
+	var start := 904 if late else 765
+	h.panel(start,651,1060-start,54,h.GOLD,h.GOLD,14,"begin")
+	h.label(start,685,"Start here",19,h.INK,false,1060-start)

@@ -102,6 +102,7 @@ func _ready():
 		var entry: Array = get_tree().get_meta("chapter")
 		get_tree().remove_meta("chapter")
 		chapters.active = entry[0]
+		if entry.size()>2: chapters.preset = entry[2]
 		state = entry[1]
 	var run_benchmark := "--benchmark" in OS.get_cmdline_user_args()
 	benchmarking = benchmarking or run_benchmark
@@ -187,6 +188,8 @@ func _ready():
 			if state.Parade.count(state)==33:
 				north.sunline.line.enter(north.sunline,self,true)
 				north.sunline.line.parade.enter()
+				north.sunline.line.parade.watch.inside = chapters.preset=="firewatch"
+				north.sunline.line.parade.canon = chapters.preset=="canon"
 				# A temporary challenge opens on the playable view.
 				if flight and flight.is_running(): flight.custom_step(2.)
 				update_camera()
@@ -3510,9 +3513,9 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive","unison"]: return
+			if action not in ["begin","archive","unison","canon","firewatch"]: return
 			chapters.choosing = false
-			trial = chapters.unison_start(survey,chapters.pick) if action=="unison" else chapters.load_start(survey,chapters.pick,action=="archive")
+			trial = chapters.unison_start(survey,chapters.pick) if action in ["unison","canon","firewatch"] else chapters.load_start(survey,chapters.pick,action=="archive")
 			if trial==null:
 				display.opened = false
 				hud.notify("Could not open that chapter")
@@ -3523,7 +3526,7 @@ func act(action, hand_fitted := false):
 				display.opened = false
 				hud.notify("Could not save your kingdom")
 				return
-			if trial: get_tree().set_meta("chapter",[chapters.pick,trial])
+			if trial: get_tree().set_meta("chapter",[chapters.pick,trial,action])
 			get_tree().set_meta("playtest",not playtest)
 			get_tree().reload_current_scene.call_deferred()
 		elif action is String and action.begins_with("size"):

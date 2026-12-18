@@ -10,6 +10,10 @@ func key(g,k: int):
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var a = g.survey
+	if FileAccess.file_exists(g.state.SAVE):
+		printerr("Use a fresh XDG_DATA_HOME")
+		quit(1)
+		return
 	for i in range(16,24):
 		var sample = g.chapters.load_start(a,i)
 		var n: int = [1,2,3,3,4,5,6,7][i-16]
@@ -25,7 +29,7 @@ func run():
 	var line = v.line
 	var d = line.bridge
 	assert(R.current(s)==9)
-	for i in 14:
+	for i in 15:
 		key(g,KEY_9)
 		assert(a.opened and a.page==R.PAGE)
 		var p := R.box(i).get_center()
@@ -48,17 +52,65 @@ func run():
 			6: assert(d.freight.banner.inside and not d.freight.banner.song.inside)
 			7: assert(d.freight.banner.song.inside and d.freight.banner.song.revise==-1)
 			12: assert(d.freight.banner.song.inside and d.freight.banner.song.revise==2)
-			8,9,13: assert(line.parade.inside and line.wide and line.scores)
+			8,9,13,14:
+				assert(line.parade.inside and line.wide and line.scores)
+				assert(line.parade.watch.inside==(i==9))
+				if i>=13: assert(line.parade.canon==(i==14))
 			10: assert(v.close==-11)
 			11: assert(v.close==-13 and line.wide and not line.scores)
 	press(g,line.parade.PLAY.get_center())
-	assert(s.Parade.trial(s))
+	assert(s.Parade.trial(s) and R.current(s)==14)
+	key(g,KEY_9)
+	key(g,KEY_4)
+	assert(a.opened and a.note.contains("Canon"))
+	key(g,KEY_ENTER)
+	frame(g)
+	assert(line.parade.inside and s.Parade.trial(s) and line.parade.canon)
+	press(g,line.parade.PLAY.get_center())
+	assert(not s.Parade.active(s))
+	s.fleet.procession.canon_records = [.05,.04,.22,-1.,-1.,-1.,-1.,-1.,-1.,-1.,-1.]
+	assert(R.medals(s,true,true)==2 and R.medals(s,true)==0)
+	key(g,KEY_9)
+	key(g,KEY_5)
+	frame(g)
+	assert(line.parade.canon and line.parade.trio==2)
 	key(g,KEY_9)
 	key(g,KEY_ENTER)
 	frame(g)
-	assert(line.parade.inside and s.Parade.trial(s))
-	press(g,line.parade.PLAY.get_center())
-	assert(not s.Parade.active(s))
+	var w = line.parade.watch
+	assert(w.inside)
+	gesture(g,w.point(line,v,g,0,false),w.point(line,v,g,0,true))
+	frame(g)
+	assert(s.Beacons.active(s) and g.zoom<15.)
+	key(g,KEY_9)
+	press(g,R.box(1).get_center())
+	frame(g)
+	assert(v.close==-10)
+	for step in 100:
+		if s.Beacons.progress(s)>=.4: break
+		g._process(.25)
+	assert(s.Beacons.progress(s)>=.4)
+	var lift: float = s.Beacons.progress(s)
+	assert(s.save_game()==OK)
+	s = preload("res://kingdom.gd").new()
+	s.restore(0.)
+	assert(is_equal_approx(s.Beacons.progress(s),lift))
+	g.state = s
+	key(g,KEY_9)
+	a.pointer = Vector2.ZERO
+	frame(g)
+	await shot("survey-lift")
+	key(g,KEY_5)
+	assert(a.opened and a.note.contains("Firewatch"))
+	key(g,KEY_ENTER)
+	frame(g)
+	assert(w.inside and line.parade.inside and g.zoom<15.)
+	gesture(g,w.tray(2).get_center(),w.socket(line,v,g,0))
+	assert(s.fleet.beacons.jack.lens==2)
+	s.advance_offline(90.)
+	frame(g)
+	frame(g)
+	assert(R.progress(s)[9]==1 and g.zoom>40.)
 	key(g,KEY_9)
 	press(g,a.TABS[0].get_center())
 	frame(g)
@@ -69,7 +121,7 @@ func run():
 	key(g,KEY_2)
 	frame(g)
 	assert(line.wide and not line.scores)
-	print("PASS: route survey | 10 routes | 4 challenges")
+	print("PASS: route survey | 10 routes | 5 challenges")
 	g.free()
 	await process_frame
 	await create_timer(.4).timeout

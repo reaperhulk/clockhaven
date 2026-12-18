@@ -9,7 +9,7 @@ Read [Building a working city](CITY.md) for the layout rules, machine types and 
 
 Press **9** or select **Survey** from the first wind to explore all 42 destinations. The Kingdom map shows the route through Crown Weir. **Clocks & rail** and **Upper city** show the last nine destinations. Their teal rings track completion. Select a region and choose a destination to visit it. Hover or tap a locked destination to see its prerequisite. You can also browse with **← / →**, select a destination with **1–5**, or press **Enter** to resume an active upper-city route or visit the latest unlock. **Esc** or **9** closes the survey without travelling. The machinery keeps running while you look.
 
-Inside Survey, press **R** for **Routes**. Follow the arrows from Skywire through Unison. The rings show work completed on each route. Select a locked stop to see what opens it. The four challenge shortcuts below the routes lead to Duet medals, Gallery seals, Perfect choruses and Unison gold. Press **1–4** to use them. Perfect choruses opens the first improvable street and Unison gold selects the first trio still missing gold.
+Inside Survey, press **R** for **Routes**. Follow the arrows from Skywire through Firewatch. The rings show work completed on each route. Select a locked stop to see what opens it. The five shortcuts below the routes open Duet medals, Gallery seals, Perfect choruses, Unison gold and Canon gold. Press **1–5** to use them. Perfect choruses opens the first improvable street. Each gold shortcut selects the first trio still missing that medal. Press **Enter** to resume an active trial or lift.
 
 On the kingdom map, a ring marks each planned or active district lift. The arc tracks construction. Hover for drum speed and load, the brass still needed or the reason a lift stopped. Click the machinery or its label to visit the drive. A stalled drum shows available and required starting torque in N·m. Each reading accounts for the other connected drums. If the main drive is in Speed, click the marked gear or press **X** on the map to shift to Torque. The forecast tells you whether this will restart the drive. If more work is needed, visit the indicated district and follow its clutch advice.
 
@@ -979,7 +979,7 @@ Each street has one bass register. Use **Treble → Bass** before playing or que
 
 **Revisit completed streets.** Once all 99 voices have played, select any street in Songlines. The list shows each chorus's best score, highest possible score and number of bell strikes on the best take. A mint score marks a perfect performance. Your original melody, answer and woven threads stay fixed. Redraw the chorus or play the saved line again. Each attempt costs 400 million brass and awards only the increase over your previous best. Lower scores leave your best performance in place.
 
-To try this in a temporary session, choose **Display → Choose chapter → Songlines → Revisit completed streets**.
+To try this in a temporary session, choose **Display → Choose chapter → Songlines → Choruses**.
 
 From the completed score list, select **Street map** or press **V**. Each banner shows the seven notes of its best chorus. Filled diamonds mark successful bell strikes. Gold lines can still improve, and mint lines have reached their maximum score. Hover to compare scores, then tap the line to replay it. **Gear seals** switches back to the mechanical refit view.
 
@@ -987,7 +987,7 @@ Automatic street changes in Skybridges, Lantern Freight, Banner Looms and Songli
 
 To record a crossing locally, run `godot --fixed-fps 30 --audio-driver Dummy --write-movie /tmp/street.avi --script tests/street_capture.gd`. Append `-- --row` to record a row change.
 
-**Procession** opens when all 99 Songlines voices are complete. From the scores, press **V** and choose **Procession**. For a temporary session use **Display → Choose chapter → Songlines → Revisit completed streets** first.
+**Procession** opens when all 99 Songlines voices are complete. From the scores, press **V** and choose **Procession**. For a temporary session use **Display → Choose chapter → Songlines → Choruses** first.
 
 Drag a gold arrow to the next shaft, or tap it. The first crossing sets that row's direction. Hover over the two ends before choosing. Higher final notes pay more. Run up to three rows together and watch their shared load. Tap a moving street to hear its score. Tap its middle ring when it turns mint to engage the counterweight for the rest of the crossing.
 
@@ -1005,14 +1005,14 @@ Your closest finish on each trio stays on your campaign save. Trials spend no br
 
 ### Canon
 
-After Procession, choose **Switch to Canon** on the Unison panel. Each trio gives you two intervals in shaft turns. For example, 0.50 then 0.75 means the second bell should follow the first by half a turn, then the third should follow the second by three quarters of a turn. A faster drive plays the same rhythm sooner.
+After Procession, choose **Switch to Canon** on the Unison panel, or try **Display → Choose chapter → Songlines → Canon**. Each trio gives you two intervals in shaft turns. For example, 0.50 then 0.75 means the second bell should follow the first by half a turn, then the third should follow the second by three quarters of a turn. A faster drive plays the same rhythm sooner.
 
 Press **Start Canon**. Leave beat 1 moving. Tap **3**, then **2** on the readers to park them. Tap each again as its number fills with mint. Each clutch shows actual turns remaining. The dots on the rails include the target intervals, so aligned dots produce staggered arrivals. Each bell lights when it rings. Canon keeps eleven best scores separately from Unison. Switching modes is free.
 
 ### Firewatch
 
-After Procession, select **Firewatch** beside **Melodies**. For a temporary playtest use **Display → Choose chapter → Songlines → Unison**, then **Firewatch**. You can build without earning any medals. Pick any avenue and drag its gold hub to the mint socket. The camera follows the receiving spindle as its jack raises the beacon. Each lift costs 6B brass.
+After Procession, select **Firewatch** beside **Melodies**. For a temporary playtest use **Display → Choose chapter → Songlines → Firewatch**. You can build without earning any medals. Pick any avenue and drag its gold hub to the mint socket. The camera follows the receiving spindle as its jack raises the beacon. Each lift costs 6B brass.
 
 At 35%, drag a lens onto the lantern. The two trays forecast the resulting line load and beacon rpm. Jade lightens this jack and takes one percentage point off the effort of every later jack. Amber pays more trade. Alternate colours on the same avenue for 30 extra trade per change. Leaving the lens clear still completes the lift. If the drive stalls, select Reduction with **1**. The camera returns to the city as the jack releases.
 
-Select **Trials** to return to Unison or Canon. While a lift is underway, **Survey → Routes → Unison** returns you to the working lantern.
+Select **Trials** to return to Unison or Canon. While a lift is underway, **Survey → Routes → Firewatch** returns you to the rising lantern. The survey shows lift progress and whether the lens can be fitted.

@@ -117,6 +117,10 @@ func run():
 	assert(s.save_game()==OK)
 	assert(change_scene_to_file("res://main.tscn")==OK)
 	await scene_changed
+	if "--late-only" in OS.get_cmdline_user_args():
+		await late_routes(s)
+		quit()
+		return
 	var menu = current_scene.chapters
 	for i in menu.STARTS.size():
 		var state = menu.load_start(current_scene.survey,i)
@@ -261,22 +265,41 @@ func run():
 	await tap("playtest")
 	await scene_changed
 	assert(not current_scene.playtest and current_scene.state.brass==817)
-	await tap("display")
-	await tap("chapters")
-	await tap("chapter_23")
-	await shot("unison-menu")
-	await tap("unison")
-	await scene_changed
-	trial = current_scene
-	var view = trial.north.sunline.line.parade
-	assert(trial.playtest and view.inside and trial.chapters.title(trial)=="Unison")
-	assert(trial.chapters.progress(trial)=="0 / 11 medals")
-	await shot("unison-start")
-	gesture(trial,view.PLAY.get_center(),view.PLAY.get_center())
-	assert(trial.state.Parade.trial(trial.state),str([view.message,trial.north.sunline.line.scores,trial.north.sunline.close,view.button]))
-	await tap("display")
-	await tap("playtest")
-	await scene_changed
-	assert(not current_scene.playtest and current_scene.state.brass==817)
+	await late_routes(s)
 	print("PASS: chapter starts, progress reports and save isolation")
 	quit()
+
+func late_routes(s):
+	for mode in ["unison","canon","firewatch"]:
+		await tap("display")
+		await tap("chapters")
+		await tap("chapter_23")
+		if mode=="unison": await shot("unison-menu")
+		await tap(mode)
+		var saved := FileAccess.get_file_as_bytes(s.SAVE)
+		await scene_changed
+		var trial = current_scene
+		var v = trial.north.sunline
+		var view = v.line.parade
+		assert(trial.playtest and view.inside and trial.chapters.title(trial)==mode.capitalize())
+		await shot(mode+"-start")
+		if mode=="firewatch":
+			var w = view.watch
+			assert(w.inside and trial.chapters.progress(trial)=="0 / 33 beacons")
+			gesture(trial,w.point(v.line,v,trial,0,false),w.point(v.line,v,trial,0,true))
+			assert(trial.state.Beacons.active(trial.state))
+			trial.state.advance_offline(90.)
+			assert(trial.chapters.progress(trial)=="1 / 33 beacons")
+		else:
+			assert(view.canon==(mode=="canon") and not view.watch.inside)
+			assert(trial.chapters.progress(trial)=="0 / 11 medals")
+			gesture(trial,view.PLAY.get_center(),view.PLAY.get_center())
+			assert(trial.state.Parade.trial(trial.state))
+			assert(trial.state.fleet.procession.trial.get("canon",false)==view.canon)
+		trial.save()
+		assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
+		await tap("display")
+		await tap("playtest")
+		await scene_changed
+		assert(not current_scene.playtest and current_scene.state.brass==817)
+		print("PASS: isolated ",mode)

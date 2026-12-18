@@ -360,7 +360,7 @@ Choose **Display → Choose chapter → Songlines** with sound on.
 
 ## Completed streets
 
-Choose **Display → Choose chapter → Songlines → Revisit completed streets**.
+Choose **Display → Choose chapter → Songlines → Choruses**.
 
 1. Pick Clockhaven to East silk mill. Play the loaded line and ring all three bells. Does the result explain the difference between your score and the trade you earned?
 2. Switch to bass and try a level line. Can you improve the score by moving a few notes to other rows? Is the target useful without giving away the solution?
@@ -375,7 +375,7 @@ Open Banner Looms and complete four bands. Can you follow the highlighted spindl
 
 ## Procession
 
-Select **Display → Choose chapter → Songlines → Revisit completed streets**, press **V**, then choose **Procession**.
+Select **Display → Choose chapter → Songlines → Choruses**, press **V**, then choose **Procession**.
 
 1. Compare the projected rewards at opposite ends of a row. Start one crossing and listen to the direction of its score.
 2. Start a second row. Does the speed change make sense alongside the line load? Tap the first mint centre ring. Can you see which readers benefit?
@@ -395,4 +395,20 @@ Choose **Display → Choose chapter → Songlines → Unison**.
 
 1. From a new game, press **9**, then **R**. Find Skywire and check what opens it. Is it clear how far the city can grow?
 2. Start **Display → Choose chapter → Songlines → Unison**. Open Survey and use **3** to find a chorus with room for improvement. Reopen Survey and use **2** to inspect the missing seals.
-3. Return to Unison with **9**, then **Enter**. Start a trial, open Survey and press **Enter** again. Check that the same trio is still moving.
+3. Return to Unison with **9**, then **4**. Start a trial, open Survey and press **Enter** again. Check that the same trio is still moving.
+
+## Firewatch
+
+Choose **Display → Choose chapter → Songlines → Firewatch**.
+
+1. Follow a gold hub to the next mint socket. Can you trace the turn of the lantern back to the drum underneath it as the camera moves in?
+2. Compare both lens forecasts, then drag jade into the ring. Raise the next beacon on the same avenue. Did you expect the new load and amber reward?
+3. Start another lift, press **9** and visit Night Post. Open Survey again. Can you tell when to return for the lens? Press **Enter** to resume and fit it. Leave the temporary session and check your campaign.
+
+## Canon
+
+Choose **Display → Choose chapter → Songlines → Canon**.
+
+1. Leave beat 1 moving. Park 3 and 2, then resume each on mint. Can you hear all three arrivals over the street music?
+2. Try trios 4 and 5. Which has the longer pause between its first two bells? Compare your impression with the target spacing.
+3. Open Survey. Check the Unison and Canon gold totals separately. Does **5** take you to the trio you expected?
