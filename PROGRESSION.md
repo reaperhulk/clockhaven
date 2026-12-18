@@ -311,6 +311,22 @@ After Gale Reach, press **U** to route the eighteen towers into an organ. The fi
 - Start with two stops and gain a third after the first three chords. Earn a pin every three chords through chord fifteen. When all stops are released, spend pins on extra stops or automatic rerouting of freed pumps to unfinished ranks, up to three of each. Every spare pin reduces pump load by 11 percentage points.
 - The active simulation queues eight handoffs, alternates automatic returns and extra stops, and tunes all 42 pipes. It makes 64 manual assignments plus 24 automatic returns in 12m55s. The longest gap between gestures fell from 73.4s to 32.4s. The exploratory route leaves pins spare, uses one stop per rank and makes 42 assignments in 21m51s. The routes also differ in installed tower ratios and decision time.
 
+### Paired bellows
+
+Each transfer gear drives two opposed chambers through a pin and sliding yoke. Drag the left crank to a working Bass or Reed wheel, or the right crank to Reed or Flute. Both pairs can supply Reed at once. Tap a crank to release it. A valve closes when the last tower leaves its rank or a new chord starts.
+
+A half turn discharges half a unit of air. The simulation uses the change in crank displacement for partial turns and solves for the angle at which the first rank will fill. Mid-stroke transfers preserve the air already delivered. Torque is averaged over each revolution. Each connected pair adds the load of one unit-rate tower on its rank, including any relief from pins and tuning. The preview compares steady air per minute before and after the proposed gear and load changes.
+
+For a four-second decision replay pass `--explore --bellows` to `tests/industrial_route.gd`. The replay compares projected time for the slowest rank, allows one connection per crank per chord and spends 0.45 seconds on each drag. Add `--voice-bellows` to tune each pipe as well. Timings from the same saved entrance to the hall were as follows.
+
+| Four-second decisions | Hall duration | Longest pointer gap |
+| --- | ---: | ---: |
+| One tower per rank | 21:51 | 112.4 s |
+| With bellows | 15:06 | 74 s |
+| With bellows and tuning | 14:31 | 35 s |
+
+Set `BELLOWS_FRAMES` to an empty directory during a rendered campaign check to capture six seconds at 24 fps. The inspection runs on a copy and writes `motion.csv` with shaft, transfer gear and crank angles in radians, yoke displacement and additional air delivered.
+
 To capture the keyboard through Godot’s mixer, run `ORGAN_WAV=/tmp/hall.wav godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. Run `python3 tools/check_organ.py /tmp/hall.wav` to check duration, signal and peak level.
 
 ## Saltglass Delta

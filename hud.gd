@@ -3911,6 +3911,14 @@ func controls_menu():
 				["Each gold pin","One extra trade point"],
 				["Five voices","Complete one score"],
 				["After 11 scores","Tap a title to replay it"]])
+		elif game.north.organ.inside:
+			control_section(670,423,"Paired bellows",[
+				["Teal crank → wheel","Send air to a working pipe"],
+				["Left crank","Bass or Reed"],
+				["Right crank","Reed or Flute"],
+				["Tap a crank","Release its load"],
+				["Prepare next chord","Queue unused stops"],
+				["V","Inspect the pipe ranks"]])
 		elif ice:
 			control_section(670,423,"Keys and works",[
 				["Route +","Heat one extra site"],
@@ -4031,6 +4039,10 @@ func controls_menu():
 		if game.north.choir.inside:
 			label(147,673,"The last pin starts the drum. Tap the hammer as a pin passes to cut its load by 48%.",17,WHITE,false,986)
 			label(147,698,"The drum can finish on its own. If it stalls, use Reduction or turn on the governor.",16,MINT,false,986)
+			return
+		if game.north.organ.inside:
+			label(147,673,"Each pair of bellows adds one air unit per turn. More load can slow all three ranks.",17,WHITE,false,986)
+			label(147,698,"Preview air per minute before releasing. The valve closes when the rank loses its last stop.",16,MINT,false,986)
 			return
 		if ice:
 			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)

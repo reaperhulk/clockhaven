@@ -99,6 +99,122 @@ func queue(t):
 	t.pull(p,p)
 	assert(b.preparing==-1)
 
+func chambers(t):
+	var b = t.map.organ
+	var s = t.game.state
+	for i in 2:
+		var unit: Dictionary = b.pumps[i]
+		var angle := B.phase(s.Honey.travel(s),i)
+		assert(absf(angle_difference(unit.axle.rotation.y,-angle))<.00001)
+		assert(absf(unit.yoke.position.z-b.CRANK*cos(angle))<.00001)
+		for k in 2:
+			var side := k*2-1
+			var fold = unit.folds[k]
+			assert(absf(fold.position.z+side*fold.scale.y-side*b.END)<.00001)
+			assert(absf(fold.position.z-unit.yoke.position.z-b.SEAL*side)<.00001)
+
+func crossfeed(original):
+	var s = original.simulation_copy()
+	var o: Dictionary = s.fleet.organ
+	assert(B.divert(s,0,1) and B.divert(s,1,1))
+	assert(B.extra(o,1)==2)
+	s.advance(.375)
+	var angle: float = s.Honey.travel(s)
+	var left := [B.remaining(s,0),B.remaining(s,1),B.remaining(s,2)]
+	assert(B.divert(s,0,0))
+	assert(B.extra(o,1)==1 and B.extra(o,0)==1)
+	for j in 3: assert(absf(left[j]-B.remaining(s,j))<.000001)
+	assert(angle==s.Honey.travel(s))
+	assert(B.route(s,o.to.find(0),-1))
+	assert(B.outlet(o,0)==-1 and B.outlet(o,1)==1)
+	s.advance(.5)
+	assert(absf(left[0]-B.remaining(s,0))<.000001)
+
+func inspect(t):
+	var g = t.game
+	var original = g.state
+	var s = original.simulation_copy()
+	var saved: float = t.released
+	var gestures: int = t.gaps.size()
+	g.state = s
+	var b = t.map.organ
+	var eye: Vector2 = b.valve(g,0)
+	var wheel: Vector2 = b.target(g,0)
+	assert(not B.divert(s,1,0) and not B.divert(s,0,2))
+	t.pull(eye,b.target(g,2))
+	assert(B.extra(s.fleet.organ,0)==0)
+	var old := B.remaining(s,0)
+	var load: float = s.Honey.torque(s)
+	var angle: float = s.Honey.travel(s)
+	var prediction := B.preview(s,0,0)
+	t.click(eye,true,false)
+	t.move_to(wheel)
+	assert(b.held==35 and s.Honey.torque(s)==load)
+	await t.capture("bellows-preview")
+	t.click(wheel,false,false)
+	assert(B.extra(s.fleet.organ,0)==1 and not B.divert(s,0,0))
+	assert(is_equal_approx(load+B.pressure(s,0),s.Honey.torque(s)))
+	assert(prediction.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
+	assert(absf(old-B.remaining(s,0))<.000001)
+	var detached = s.simulation_copy()
+	detached.couplings[4] = 0
+	detached.advance_offline(30.)
+	assert(not B.divert(detached,1,2))
+	assert(absf(B.remaining(detached,0)-old)<.000001)
+	if OS.get_environment("BELLOWS_FRAMES"):
+		await preload("res://tests/bellows_motion.gd").new().record(t,OS.get_environment("BELLOWS_FRAMES"))
+		old = B.remaining(s,0)
+		angle = s.Honey.travel(s)
+	var prev: float = b.banks[0].rotation.y
+	g._process(.25)
+	var end: float = s.Honey.travel(s)
+	assert(end>angle and absf(angle_difference(prev,b.banks[0].rotation.y)+end-angle)<.00001)
+	var sent: float = s.fleet.organ.flow[0]*(end-angle)/TAU+B.volume(end,0)-B.volume(angle,0)
+	assert(absf(old-B.remaining(s,0)-sent)<.000001)
+	chambers(t)
+	continuity(s)
+	var left := B.remaining(s,0)
+	t.pull(eye,eye)
+	assert(B.extra(s.fleet.organ,0)==0 and absf(B.remaining(s,0)-left)<.000001)
+	g.state = original
+	g._process(0.)
+	t.released = saved
+	t.gaps.resize(gestures)
+
+# Compare the limiting rank at the current and candidate shaft speeds.
+func assist(t,used: int) -> int:
+	var g = t.game
+	var s = g.state
+	var b = t.map.organ
+	var o: Dictionary = s.fleet.organ
+	var best := -1
+	var dest := -1
+	var cost := INF
+	for i in [-1,0,1]:
+		if i>=0 and used&(1<<i): continue
+		for j in [i,i+1] if i>=0 else [-1]:
+			if i>=0 and not B.accepts(s,i,j): continue
+			var speed: float = B.preview(s,i,j).z if i>=0 else s.Honey.forecast(s,s.Honey.gear(s)).z
+			if speed<=0: continue
+			var seconds := 0.
+			for rank in 3:
+				var rate: float = o.flow[rank]+B.extra(o,rank)+int(rank==j)
+				if rate>0: seconds = maxf(seconds,60.*B.remaining(s,rank)/(rate*speed))
+			if seconds<cost:
+				cost = seconds
+				best = i
+				dest = j
+	if best<0 or cost<3.: return used
+	var drop: Vector2 = b.target(g,dest)
+	t.click(b.valve(g,best),true,false)
+	t.move_to(drop)
+	t.wait_for_drive(.45)
+	t.click(drop,false,false)
+	if B.outlet(o,best)==dest:
+		used |= 1<<best
+		chambers(t)
+	return used
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.organ
@@ -119,11 +235,14 @@ func play(t):
 	t.key(KEY_F1)
 	await t.capture("organ-help")
 	t.key(KEY_ESCAPE)
+	var boost := not fast and "--bellows" in OS.get_cmdline_user_args()
+	var voice := boost and "--voice-bellows" in OS.get_cmdline_user_args()
 	var moves := 0
 	var tuned := 0
 	for n in 18:
 		assert(B.count(s)==n)
 		var staged := false
+		var used := 0
 		if fast and n in [3,6,9,12]:
 			t.wait_for_drive(t.decision)
 			var p: Vector2 = b.button(3 if n in [3,9] else 1).get_center()
@@ -156,6 +275,7 @@ func play(t):
 					t.wait_for_drive(1.3)
 					assert(not B.active(s) and B.remaining(s,j)==air)
 					pull(t,i,j)
+					await inspect(t)
 				if n==4 and B.connected(s)==1:
 					var dest := 2 if j==1 else 1
 					t.wait_for_drive(.3)
@@ -167,28 +287,37 @@ func play(t):
 				check(t)
 				if not fast and n==11 and B.connected(s)==3:
 					await t.capture("chord")
+					crossfeed(s)
 					continuity(s)
 				continue
 			assert(B.active(s))
+			if boost and used!=3:
+				var before := used
+				used = assist(t,used)
+				if used!=before:
+					if n==11: await t.capture("bellows")
+					t.wait_for_drive(t.decision)
+					continue
 			if fast and n in [7,9,10,12,13,14,15,16] and not staged:
 				await queue(t)
 				staged = true
-			if fast:
+			if fast or voice:
 				for rank in 3:
 					if not B.audible(s,rank): continue
 					var left := B.remaining(s,rank)
 					var old: float = o.load
 					var stop: float = s.fleet.hive.stop
 					var key: Vector2 = b.target(game,rank)
-					if n==17 and tuned==39: await t.capture("tune")
+					if fast and n==17 and tuned==39: await t.capture("tune")
 					t.pull(key,key)
 					assert(B.tuned(s,rank) and not B.voice(s,rank))
 					assert(o.load<old and is_equal_approx(left,B.remaining(s,rank)))
 					assert(s.fleet.hive.stop==stop and b.played[rank]==n)
 					tuned += 1
-					if n==17 and tuned==40:
+					if fast and n==17 and tuned==40:
 						continuity(s)
 						await t.capture("voiced")
+					if voice: t.wait_for_drive(t.decision-1.)
 					break
 			t.wait_for_drive(1.)
 		assert(not o.has("tuned"))
@@ -234,6 +363,8 @@ func play(t):
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("Tuned ",tuned," | Windglass seconds ",t.elapsed-start)
-	assert(tuned==(42 if fast else 0))
-	assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
+	if voice: assert(tuned>0)
+	else: assert(tuned==(42 if fast else 0))
+	if boost: assert(t.elapsed-start<1310.)
+	else: assert(absf(t.elapsed-start-(775.12 if fast else 1310.92))<28.)
 	print("PASS: Windglass Hall | %.2f seconds | %.2f cumulative | %d routes | %d returns"%[t.elapsed-start,t.crown+t.elapsed,moves,o.swaps])

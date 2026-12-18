@@ -63,6 +63,92 @@ func pipe(c,j: int,k: int):
 	glows.append(lamp)
 	pipes.append(part)
 
+const CRANK := .39
+const HEAD := 1.421
+const CAP := .185
+const PLATE := .184
+const THICKNESS := .044
+const END := HEAD-CAP*.5
+const SEAL := PLATE+THICKNESS*.5
+const YOKE := .63
+var pumps := []
+
+func hub(i: int) -> Vector3:
+	return X*(i*6.4-3.2)
+
+func pump(map,base,i: int):
+	var c = map.city
+	var pos := hub(i)
+	var axle = c.group(root,pos)
+	c.drum(axle,UP*.223,.168,.194,GOLD)
+	c.box(axle,UP*.284+Z*CRANK*.5,Vector3(.183,.083,CRANK),DARK)
+	c.drum(axle,UP*.53+Z*CRANK,.067,.53,GOLD)
+	c.drum(axle,UP*.82+Z*CRANK,.11,.08,"70ffff")
+	map.Batch.bake_upright(axle,c.metal)
+	var yoke = c.group(root,pos+UP*YOKE)
+	var outlets := []
+	for side in [-1,1]:
+		c.box(yoke,Z*.126*side,Vector3(1.31,.152,.087),GOLD)
+		c.box(yoke,X*.565*side,Vector3(.18,.16,.238),DARK)
+		var plate = c.drum(yoke,Z*PLATE*side,.215,THICKNESS,GOLD)
+		plate.rotation.x = PI*.5
+		var mount: Vector3 = pos-Z*1.61+X*side*.95
+		c.drum(base,mount-UP*.047,.091,1.47,BRASS)
+		c.box(base,mount+UP*YOKE+Z*.1,Vector3(.137,.154,.31),GOLD)
+		c.box(base,pos+UP*YOKE+X*side*.598,Vector3(.055,.061,2.84),BRASS)
+		# Both discharge checks feed a common manifold. A brass
+		# elbow enters each adjacent wind chest above the gear tips.
+		var origin := pos+UP*YOKE-Z*HEAD
+		var elbow: Vector3 = origin+X*side*1.57
+		var tube = c.drum(base,(origin+elbow)*.5,.068,1.57,GOLD)
+		tube.rotation.z = PI*.5
+		c.drum(base,elbow-UP*.22,.106,.61,BRASS)
+		var tail = c.drum(base,elbow-UP*.466-Z*.261,.083,.54,GOLD)
+		tail.rotation.x = PI*.5
+		var seat: Vector3 = origin+X*side*1.24
+		c.drum(base,seat,.144,.233,DARK)
+		c.drum(base,seat+UP*.101,.177,.053,GOLD)
+		outlets.append(c.drum(root,seat+UP*.145,.125,.06,BRASS))
+	var channel = c.drum(base,pos+UP*YOKE+X*.836,.049,2.*HEAD,GOLD)
+	channel.rotation.x = PI*.5
+	c.box(base,pos+Z*HEAD+UP*YOKE+X*.746,Vector3(.224,.126,.13),DARK)
+	map.Batch.bake_upright(yoke,c.metal)
+	var chambers := []
+	for side in [-1,1]:
+		var fixed: Vector3 = pos+Z*side*HEAD+UP*YOKE
+		c.box(base,fixed,Vector3(1.99 if side==-1 else 1.345,.153,.122),DARK)
+		var seat = c.drum(base,fixed,.303,CAP,GOLD)
+		seat.rotation.x = PI*.5
+		var m := M.new()
+		var folds := []
+		for k in 8:
+			folds.append([.169,k/8.,DARK])
+			folds.append([.254,(k+.4)/8.,BRASS])
+			folds.append([.254,(k+.6)/8.,GOLD])
+		folds.append([.169,1.,BRASS])
+		m.shell(folds,16)
+		var fold = m.attach(root,c.metal)
+		fold.rotation.x = side*PI*.5
+		chambers.append(fold)
+	pumps.append({"axle":axle,"yoke":yoke,"folds":chambers,"outlets":outlets})
+
+func pump_motion(map,s,i: int):
+	var unit: Dictionary = pumps[i]
+	var angle := B.phase(s.Honey.travel(s),i)
+	unit.axle.rotation.y = fmod(-angle,TAU)
+	var shift := CRANK*cos(angle)
+	unit.yoke.position.z = shift
+	for k in 2:
+		var side := 2*k-1
+		var fold = unit.folds[k]
+		fold.position = unit.yoke.position+Z*side*SEAL
+		fold.scale.y = END-shift*side-SEAL
+		var open := B.outlet(s.fleet.organ,i)==i+k
+		unit.outlets[k].material_override = map.city.finish_for("54ebed" if open else BRASS)
+
+func valve(game,i: int) -> Vector2:
+	return game.screen_point(root.global_position+hub(i)+UP*YOKE)
+
 func build(map):
 	var c = map.city
 	root = c.group(map,Vector3.ZERO)
@@ -137,6 +223,7 @@ func build(map):
 		c.drum(base,p+UP*.81,.877,.127,GOLD,.84,16)
 		c.drum(base,p+UP*.9,.79,.11,DARK,.78,16)
 		stops.append(c.drum(root,p+UP*1.06,.706,.22,BRASS,.642,16))
+	for i in 2: pump(map,base,i)
 	map.Batch.bake_upright(base,c.metal)
 
 func sync(map,s):
@@ -157,6 +244,7 @@ func sync(map,s):
 		var beta := -PI/2 if k<2 else PI/2
 		var from: float = a if k%2==0 else banks[k-1].rotation.y
 		banks[k].rotation.y = fmod(map.city.mesh_phase(beta,from,32,32),TAU)
+	for i in 2: pump_motion(map,s,i)
 	var o: Dictionary = s.fleet.organ
 	for i in 18:
 		var j: int = o.next[i] if preparing==o.stage else o.to[i]
@@ -215,6 +303,14 @@ func button(i: int) -> Rect2:
 	if i<4: return Rect2(1092+68*(i%2),356+58*(i/2),57,45)
 	return Rect2(808+105*(i-4),597,97,46)
 
+func available(s,i: int) -> bool:
+	return B.active(s) and (s.fleet.organ.flow[i]>0. or s.fleet.organ.flow[i+1]>0.)
+
+func destination(game,i: int,p: Vector2) -> int:
+	for j in [i,i+1]:
+		if target(game,j).distance_to(p)<58: return j
+	return -1 if valve(game,i).distance_to(p)<36 else -2
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -234,6 +330,10 @@ func press(game,p: Vector2) -> bool:
 		held = 31
 		return true
 	if preparing!=stage:
+		for i in 2:
+			if p.distance_to(valve(game,i))<36 and available(game.state,i):
+				held = 35+i
+				return true
 		for j in 3:
 			if B.audible(game.state,j) and p.distance_to(target(game,j))<=47:
 				held = 32+j
@@ -256,6 +356,12 @@ func release(game,p: Vector2):
 		game.north.view_organ(game,false)
 		return
 	if k<0 or stage!=B.count(s): return
+	if k in [35,36]:
+		var j := destination(game,k-35,p)
+		if B.divert(s,k-35,j):
+			game.play_sound(game.SEAT,-9.)
+			game.save()
+		return
 	if k in range(32,35):
 		var rank := k-32
 		if p.distance_to(target(game,rank))<=47 and B.voice(s,rank):
@@ -317,6 +423,7 @@ func overlay(h) -> Array:
 	var preview := preparing==n
 	var routes: Array = o.next if preview else o.to
 	var assigned: int = 18-routes.count(-1)
+	var can_tune := false
 	var full := assigned==B.capacity(s)
 	if busy: help = "Drag a stop to reroute   •   Tap to release   •   V to inspect"
 	if full: help = "All stops in use   •   Drag to reroute or tap to release"
@@ -348,7 +455,9 @@ func overlay(h) -> Array:
 		var ink: Color = COLORS[j].lightened(.36) if lit else h.FAINT
 		h.label(807,y+11,B.RANK[j],19,ink,true)
 		var readout := "Ready" if not preview and (B.need(s,j)>0 or complete) else "Rest"
-		if lit: readout = "%.1f left   •   %.2f / turn"%[left,flow]
+		if lit:
+			if not preview: flow += B.extra(o,j)
+			readout = "%.1f left   •   %.2f / turn"%[left,flow]
 		if lit and not preview and B.tuned(s,j): readout += "   −18%"
 		h.label(925,y+11,readout,17,ink,false,298)
 		h.draw_rect(Rect2(807,y+21,414,5),h.EDGE)
@@ -356,12 +465,41 @@ func overlay(h) -> Array:
 		if lit:
 			var ready := not preview and B.audible(s,j)
 			if ready:
+				can_tune = true
 				ink = h.GOLD
 				help = "Tap a gold wheel to tune its pipe   •   18% less load on that rank"
 			h.draw_circle(p,47,h.INK,false,9,true)
 			h.draw_circle(p,47,ink,false,4,true)
 			h.panel(p.x-42,p.y-15,84,30,h.INK,ink,10)
 			h.label(p.x-42,p.y+6,"Tune" if ready else B.RANK[j],17,ink,true,84)
+	if not preview and busy:
+		for i in 2:
+			if not available(s,i): continue
+			var v := valve(game,i)
+			var rank := B.outlet(o,i)
+			var tint: Color = h.MINT if rank<0 else COLORS[rank].lightened(.4)
+			if rank>=0:
+				var end := target(game,rank)
+				h.draw_line(v,end.move_toward(v,53),h.INK,8,true)
+				h.draw_line(v,end.move_toward(v,53),tint,4,true)
+			elif held<0 and not can_tune:
+				help = "Drag a teal crank to a working wheel for more air"
+			h.ring(v,25,tint)
+			if held==35+i:
+				var dest := destination(game,i,game.north.pointer)
+				help = "Aim at a working neighbor   •   Tap the crank to disconnect"
+				if B.accepts(s,i,dest):
+					var f := B.preview(s,i,dest)
+					title = "%s   •   %.1f / %.1f N·m   •   %.1f rpm"%[B.RANK[dest] if dest>=0 else "Disconnect",f.x,f.y,f.z]
+					var j := dest if dest>=0 else rank
+					var rate: float = o.flow[j]+B.extra(o,j)
+					var before: float = rate*s.Honey.forecast(s,s.Honey.gear(s)).z
+					var after := (rate+(1. if dest>=0 else -1.))*f.z
+					help = "%s   •   %.1f → %.1f air/min"%[B.RANK[j],before,after]
+					if not f.z: help = "This route would stall   •   Pull away to cancel"
+				if game.north.pointer.distance_to(v)>22:
+					var tip: Vector2 = target(game,dest).move_toward(v,52) if dest>=0 else game.north.pointer
+					game.north.arrow(h,v,tip,tint)
 	for i in 18:
 		var p := key(game,i)
 		var j: int = routes[i]
@@ -398,5 +536,5 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else (h.WHITE if enabled else h.FAINT)
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink if on else h.EDGE,10)
 		h.label(r.position.x,r.position.y+29,["−","+","−","+","24 → 40","32 → 32","40 → 24","Auto"][k],16 if k>=4 else 21,ink,false,r.size.x)
-	if busy and v.z<=0: help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
+	if busy and v.z<=0 and held not in [35,36]: help = "Stalled   •   Release a stop or select 24 → 40 and press 1"
 	return [title,help]

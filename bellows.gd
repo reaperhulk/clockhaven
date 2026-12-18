@@ -63,14 +63,81 @@ static func need(s,j: int) -> float:
 static func turns(s) -> float:
 	return (s.Honey.travel(s)-s.fleet.hive.start)/TAU if active(s) else 0.
 
+# Each transfer wheel drives two opposed chambers. A half revolution
+# fills one chamber and discharges half a unit through its check valve.
+static func phase(angle: float,i: int) -> float:
+	return angle+i*PI*.5
+
+static func volume(angle: float,i: int) -> float:
+	var a := phase(angle,i)
+	return .5*floor(a/PI)+.25*(1.-cos(fposmod(a,PI)))
+
+static func outlet(o: Dictionary,i: int) -> int:
+	return o.boost[i] if o.has("boost") else -1
+
+static func extra(o: Dictionary,j: int) -> int:
+	return o.boost.count(j) if o.has("boost") else 0
+
+static func pumped(o: Dictionary,j: int,start: float,angle: float) -> float:
+	var air := 0.
+	if o.has("boost"):
+		for i in 2:
+			if o.boost[i]==j: air += volume(angle,i)-volume(start,i)
+	return air
+
+# Flow is monotone even at crank dead centres because a tower must
+# feed the rank. Search only at valve changes, never per frame.
+static func until_full(o: Dictionary,j: int,start: float,left: float) -> float:
+	var hi: float = TAU*left/o.flow[j]
+	if not extra(o,j): return hi
+	var lo := 0.
+	for step in 40:
+		var mid := (lo+hi)*.5
+		if mid*o.flow[j]/TAU+pumped(o,j,start,start+mid)<left: lo = mid
+		else: hi = mid
+	return hi
+
+static func accepts(s,i: int,j: int) -> bool:
+	if i not in [0,1] or not active(s): return false
+	var o: Dictionary = s.fleet.organ
+	if outlet(o,i)==j: return false
+	return j==-1 or (j in [i,i+1] and o.flow[j]>0. and remaining(s,j)>.000001)
+
+static func divert(s,i: int,j: int) -> bool:
+	if not accepts(s,i,j): return false
+	collect(s)
+	var o: Dictionary = s.fleet.organ
+	if not o.has("boost"): o.boost = [-1,-1]
+	o.boost[i] = j
+	plan(s)
+	return true
+
+static func pressure(s,j: int) -> float:
+	if j<0: return 0.
+	return LOAD[j]*(.82 if tuned(s,j) else 1.)*(1.-.11*spare(s))
+
+static func preview(s,i: int,j: int) -> Vector3:
+	var change := pressure(s,j)-pressure(s,outlet(s.fleet.organ,i))
+	var best: Vector3 = s.Honey.forecast(s,s.Honey.gear(s),change)
+	if s.Honey.shifting(s) and s.couplings[4]:
+		for k in 3:
+			var next: Vector3 = s.Honey.forecast(s,k,change)
+			if next.z>best.z: best = next
+	return best
+
 static func remaining(s,j: int) -> float:
 	var o: Dictionary = s.fleet.organ
-	return maxf(0.,need(s,j)-o.air[j]-turns(s)*o.flow[j])
+	var left: float = need(s,j)-o.air[j]-turns(s)*o.flow[j]
+	if active(s) and o.has("boost"):
+		left -= pumped(o,j,s.fleet.hive.start,s.Honey.travel(s))
+	return maxf(0.,left)
 
 static func collect(s):
 	if not active(s): return
 	var o: Dictionary = s.fleet.organ
 	var d := turns(s)
+	if o.has("boost"):
+		for j in 3: o.air[j] += pumped(o,j,s.fleet.hive.start,s.Honey.travel(s))
 	for i in 18:
 		var j: int = o.to[i]
 		if j<0: continue
@@ -100,8 +167,7 @@ static func update_load(s):
 	var o: Dictionary = s.fleet.organ
 	o.load = 0.
 	for j in 3:
-		o.load += o.flow[j]*LOAD[j]*(.82 if tuned(s,j) else 1.)
-	o.load *= 1.-.11*spare(s)
+		o.load += (o.flow[j]+extra(o,j))*pressure(s,j)
 
 static func plan(s):
 	var o: Dictionary = s.fleet.organ
@@ -111,6 +177,10 @@ static func plan(s):
 		var j: int = o.to[i]
 		if j<0: continue
 		o.flow[j] += o.rates[i]
+	if o.has("boost"):
+		for i in 2:
+			if o.boost[i]>=0 and not o.flow[o.boost[i]]: o.boost[i] = -1
+		if o.boost==[-1,-1]: o.erase("boost")
 	update_load(s)
 	if active(s):
 		var h: Dictionary = s.fleet.hive
@@ -119,8 +189,8 @@ static func plan(s):
 		h.start = h.travel
 		var limit := INF
 		for j in 3:
-			if o.flow[j]>0.: limit = minf(limit,(need(s,j)-o.air[j])/o.flow[j])
-		h.stop = h.start+TAU*limit
+			if o.flow[j]>0.: limit = minf(limit,until_full(o,j,h.start,need(s,j)-o.air[j]))
+		h.stop = h.start+limit
 	s.Honey.tune(s)
 
 static func queue(s,i: int,j: int) -> bool:
@@ -167,6 +237,7 @@ static func finish(s):
 		o.next = zeros(-1)
 		o.spent = 0
 		o.erase("tuned")
+		o.erase("boost")
 		o.stage += 1
 		o.air.fill(0.)
 		if o.stage==SIZE: o.rest.clear()
