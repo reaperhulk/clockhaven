@@ -372,3 +372,12 @@ Choose **Display → Choose chapter → Songlines → Revisit completed streets*
 ## Street changes
 
 Open Banner Looms and complete four bands. Can you follow the highlighted spindle into the next street? While moving to the third street, tap once over a loom key. Check that you arrive with the pattern unchanged. After the fifth banner, does the wider view make the start of the next row easy to find?
+
+## Procession
+
+Select **Display → Choose chapter → Songlines → Revisit completed streets**, press **V**, then choose **Procession**.
+
+1. Compare the projected rewards at opposite ends of a row. Start one crossing and listen to the direction of its score.
+2. Start a second row. Does the speed change make sense alongside the line load? Tap the first mint centre ring. Can you see which readers benefit?
+3. Reserve the next street, cancel the reservation, then reserve again. Is it clear which shaft hands the music on?
+4. Finish the eight rows. Did you prefer working in parallel or listening to one street at a time?

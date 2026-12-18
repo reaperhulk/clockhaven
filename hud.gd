@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
+			control_section(670,175,"Procession",[
+				["Gold ring","Tap or drag to next shaft"],
+				["Direction","Locks for that row"],
+				["White square","Cancel reservation"],
+				["Mint ring","Engage counterweight"],
+				["Moving light","Tap street to listen"],
+				["Melodies","Revise a chorus"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores:
 			control_section(670,175,"Street music",[
 				["Hover","See score and target"],
@@ -4096,6 +4104,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
+			control_section(670,423,"Street rewards",[
+				["Every crossing","65 trade for 500M brass"],
+				["Last pitch","A +0, B +5, D +10, E +15"],
+				["Bass in score","+25 and more load"],
+				["Reserve ahead","+30 on delivery"],
+				["Three rows","Share the same drive"],
+				["Counterweight","40% less reader load"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores:
 			control_section(670,423,"Replaying a chorus",[
 				["White line","Edit the best take"],
@@ -4405,6 +4421,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
+			label(147,673,"Start a row from either end. Tap the next gold ring while a reader moves to reserve its next crossing.",17,WHITE,false,986)
+			label(147,698,"Tap the centre ring when it turns mint to reduce the load until that reader arrives. Missing it is fine.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores:
 			label(147,673,"The seven notes on each street trace its best chorus. Select the line to play it or change its notes.",17,WHITE,false,986)

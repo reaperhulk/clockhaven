@@ -86,6 +86,7 @@ const Skybridge = preload("res://skybridge.gd")
 const Lantern = preload("res://lantern.gd")
 const Banner = preload("res://banner.gd")
 const Song = preload("res://songlines.gd")
+const Parade = preload("res://procession.gd")
 const Post = preload("res://post.gd")
 const Road = preload("res://causeway.gd")
 const Optics = preload("res://optics.gd")
@@ -2261,6 +2262,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				cam_stop = minf(cam_stop,Lantern.limit(self))
 				cam_stop = minf(cam_stop,Banner.limit(self))
 				cam_stop = minf(cam_stop,Song.limit(self))
+				cam_stop = minf(cam_stop,Parade.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
@@ -2352,6 +2354,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				Lantern.finish(self)
 				Banner.finish(self)
 				Song.finish(self)
+				Parade.finish(self)
 			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.

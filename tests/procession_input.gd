@@ -1,0 +1,84 @@
+extends "res://tests/bridge_input.gd"
+const P = preload("res://procession.gd")
+func run():
+	var g = load("res://main.tscn").instantiate()
+	var s = g.chapters.load_start(g.survey,23,true)
+	set_meta("chapter",[23,s])
+	set_meta("playtest",true)
+	root.add_child(g)
+	g.set_process(false)
+	var v = g.north.sunline
+	var line = v.line
+	var f = line.parade
+	frame(g)
+	press(g,line.bridge.freight.banner.song.REGISTER.get_center())
+	frame(g)
+	frame(g)
+	press(g,f.ENTRY.get_center())
+	frame(g)
+	assert(f.inside)
+	await shot("procession-start")
+	for r in P.ROWS:
+		for side in 2:
+			var at: Vector2 = f.source(line,v,g,r,bool(side))
+			assert(f.hit(line,v,g,at)==2*r+side,str([r,side,at]))
+	var shown := false
+	var trims := 0
+	var sampled := false
+	var steps := 0
+	var error := 0.
+	while P.count(s)<33 and steps<1500:
+		for r in P.ROWS:
+			if not P.ready(s,r): continue
+			var back := bool(r%2)
+			var t := P.track(s,r)
+			var reserve := t.has("live")
+			var a: Vector2 = f.source(line,v,g,r,back)
+			var i := P.street(r,P.next(s,r),back)
+			var b: Vector2 = f.pin(line,v,g,i,not back)
+			assert(f.hit(line,v,g,a)==2*r+int(back),str([r,i,a]))
+			gesture(g,a,b)
+			assert(P.track(s,r).has("queue" if reserve else "live"),str([i,f.message]))
+			if r==0 and reserve and i==1:
+				var money: float = s.brass
+				press(g,a)
+				assert(not P.track(s,r).has("queue") and s.brass==money+P.COST)
+				press(g,a)
+				assert(P.track(s,r).has("queue"))
+		g._process(.5)
+		steps += 1
+		var j := 0
+		for r in P.ROWS:
+			var t := P.track(s,r)
+			if not t.has("live"): continue
+			if P.can_trim(s,t.live):
+				if not sampled:
+					g.hud.queue_redraw()
+					await shot("procession-trim")
+					sampled = true
+				var prior := P.load_at(s)
+				press(g,f.midpoint(line,v,g,t.live.id))
+				assert(t.live.trim and P.load_at(s)<prior and not P.trim(s,r))
+				trims += 1
+			var b: Dictionary = line.bridge.links[t.live.id]
+			var reader = line.bridge.reader.runners[j]
+			var p: Vector3 = reader.root.position-b.node.position
+			var travel := P.distance(s,t.live)
+			var x: float = B.RADII[b.drums.x]*cos(b.angle)+(b.run-travel if t.back else travel)*sin(b.angle)
+			error = maxf(error,absf(p.x-x))
+			j += 1
+		if steps==18 or (not shown and P.count(s)>=18):
+			g.hud.queue_redraw()
+			if steps!=18: shown = true
+			await shot("procession-middle" if shown else "procession-live")
+	assert(trims==33 and P.count(s)==33 and not P.active(s) and error<.00002,str([steps,error]))
+	frame(g)
+	await shot("procession-done")
+	press(g,f.ENTRY.get_center())
+	frame(g)
+	assert(not f.inside and line.scores)
+	print("PASS: procession input | ",steps*.5," s | slip ",error," | ",P.reward(s)," trade")
+	g.free()
+	await process_frame
+	await create_timer(.4).timeout
+	quit()

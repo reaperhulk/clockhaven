@@ -8,6 +8,7 @@ var arm: Node3D
 var probe: Node3D
 var pickup: Node3D
 var installed := 0
+var runners := []
 
 func install(d,map,b):
 	var c = map.city
@@ -45,14 +46,28 @@ func sync(d,map,s,wide: bool):
 	var n := S.count(s)
 	while installed<(n+2)/3: install(d,map,d.links[installed])
 	for i in installed: d.links[i].chimes.visible = not wide
+	var used := 0
+	if s.Parade.active(s):
+		for t in s.fleet.procession.tracks:
+			if not t.has("live"): continue
+			if used==runners.size():
+				var reader = get_script().new()
+				reader.build(d,map)
+				runners.append(reader)
+			runners[used].root.visible = true
+			runners[used].pose(d,s,3*t.live.id+2,t.back,s.Parade.distance(s,t.live))
+			used += 1
+	for j in range(used,runners.size()): runners[j].root.visible = false
 	if root: root.visible = S.active(s)
 	if not S.active(s): return
 	if not root: build(d,map)
 	n = S.current(s)
+	pose(d,s,n,S.reverse(n),S.distance(s))
+
+func pose(d,s,n: int,back: bool,travel: float):
 	var b: Dictionary = d.links[n/3]
 	var a: Dictionary = b.loom
-	var back := S.reverse(n)
-	var p: Vector3 = d.path(b,(b.back if back else 0.)+S.distance(s))
+	var p: Vector3 = d.path(b,(b.back if back else 0.)+travel)
 	root.position = b.node.position+p+U*a.y
 	root.rotation.y = 0. if back else PI
 	var step := clampf((p.x-S.note_x(0))/S.Loom.WIDTH,0.,6.)

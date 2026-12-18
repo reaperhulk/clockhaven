@@ -19,6 +19,7 @@ var previous := -1
 var seen := -1
 var wide := false
 var scores := false
+var parade = preload("res://procession_view.gd").new()
 var contours = preload("res://song_map.gd").new()
 const LAYER := Rect2(259,126,162,47)
 var bridge := preload("res://skybridge_view.gd").new()
@@ -278,6 +279,7 @@ func enter(v,g,overview := false):
 	notice = ""
 	tuning = -1
 	source = -1
+	parade.inside = false
 	scores = overview and bridge.freight.banner.song.inside and g.state.Song.count(g.state)==g.state.Song.SIZE
 	bridge.inside = false
 	bridge.freight.inside = false
@@ -290,6 +292,7 @@ func enter(v,g,overview := false):
 func tick(v,g):
 	if not v.inside or v.close!=-13: return
 	var s = g.state
+	if wide and parade.inside: return parade.tick(g)
 	if bridge.inside: return bridge.tick(v,g)
 	if L.count(s)!=seen:
 		g.play_sound(g.FINISH if L.stage(s)==0 else g.LATCH,-8.)
@@ -311,6 +314,10 @@ func press(v,g,p: Vector2) -> bool:
 	elif BACK.has_point(p): held = 3
 	elif VIEW.has_point(p): held = 4
 	elif wide and g.state.Song.count(g.state)==g.state.Song.SIZE and LAYER.has_point(p): held = 61
+	elif wide and scores and parade.ENTRY.has_point(p): held = 62
+	elif wide and parade.inside:
+		held = 63
+		parade.press(self,v,g,p)
 	elif wide and scores:
 		var street_id := street_at(v,g,p)
 		if street_id>=0: held = 70+street_id
@@ -343,6 +350,14 @@ func release(v,g,p: Vector2):
 		return
 	if wide and pick==61 and LAYER.has_point(p):
 		scores = not scores
+		parade.inside = false
+		return
+	if wide and pick==62 and parade.ENTRY.has_point(p):
+		if parade.inside: parade.inside = false
+		else: parade.enter()
+		return
+	if wide and pick==63:
+		parade.release(self,v,g,p)
 		return
 	if wide and scores:
 		if pick>=70 and street_at(v,g,p)==pick-70:
@@ -406,7 +421,14 @@ func overlay(v,h) -> Array:
 		if s.Song.count(s)==s.Song.SIZE:
 			h.panel(259,126,162,47,h.INK,h.MINT,12)
 			h.label(259,157,"Gear seals" if scores else "Street music",16,h.MINT,true,162)
-			if scores: return score_map(v,h)
+			if scores:
+				h.panel(89,188,151,47,h.INK,h.GOLD,12)
+				h.label(89,219,"Melodies" if parade.inside else "Procession",16,h.GOLD,true,151)
+				if parade.inside:
+					bridge.freight.banner.song.cache_targets(s)
+					contours.draw(self,v,h,-1)
+					return parade.overlay(self,v,h)
+				return score_map(v,h)
 		var missing := L.count(s)/3-L.stars(s)
 		for i in L.count(s)/3:
 			if not L.missed(s,i): continue
@@ -541,6 +563,7 @@ func bench(v,h,title: String) -> Array:
 	return [title,notice if notice else help]
 
 func open_song(g,i: int):
+	parade.inside = false
 	wide = false
 	scores = false
 	bridge.inside = true

@@ -12,6 +12,7 @@ var size := -1.
 var viewport: Vector2
 var hover := -2
 var trade := -1
+var streets := -1
 
 func strip(a: int,b: int):
 	indices.append_array(PackedInt32Array([a,b,b+1,a,b+1,a+1]))
@@ -49,7 +50,8 @@ func draw(line,v,h,over: int):
 	var camera: Camera3D = g.camera
 	var frame := camera.get_viewport().get_visible_rect().size
 	var total: int = s.Song.reward(s)
-	if mesh and camera_pose==camera.global_transform and size==camera.size and viewport==frame and hover==over and trade==total:
+	var completed: int = s.Parade.count(s) if line.parade.inside else -1
+	if mesh and completed==streets and camera_pose==camera.global_transform and size==camera.size and viewport==frame and hover==over and trade==total:
 		h.draw_mesh(mesh,null)
 		return
 	camera_pose = camera.global_transform
@@ -57,6 +59,7 @@ func draw(line,v,h,over: int):
 	viewport = frame
 	hover = over
 	trade = total
+	streets = completed
 	vertices.clear()
 	colors.clear()
 	indices.clear()
@@ -64,7 +67,12 @@ func draw(line,v,h,over: int):
 	for i in targets.size():
 		var job: Dictionary = s.fleet.songlines.parts[3*i+2]
 		var done: bool = job.bonus==targets[i]
-		var ink: Color = Color.WHITE if i==over else line.MINT if done else line.GOLD
+		if completed>=0:
+			var r: int = s.Parade.START.bsearch(i,false)-1
+			var t: Dictionary = s.Parade.track(s,r)
+			var n: int = s.Parade.START[r+1]-1-i if t.get("back",false) else i-s.Parade.START[r]
+			done = n<t.get("done",0)
+		var ink: Color = Color.WHITE if i==over else line.MINT if done else Color("8095ad") if completed>=0 else line.GOLD
 		var path := PackedVector2Array()
 		for k in 7: path.append(line.score_point(v,g,i,k,job.notes[k]))
 		trace(path,ink,done or i==over)

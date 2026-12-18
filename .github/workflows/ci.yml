@@ -238,6 +238,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/opening.wav" "$RUNNER_TEMP/inspection/opening.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/opening.wav" --opening
 
+      - name: Concurrent Procession readers and map interaction
+        if: matrix.suite == 'input'
+        run: |
+          mkdir -p "$RUNNER_TEMP/inspection/procession"
+          XDG_DATA_HOME="$RUNNER_TEMP/procession-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: procession model" godot --headless --script tests/procession_model.gd
+          CHAPTER_SHOTS="$RUNNER_TEMP/inspection/procession" XDG_DATA_HOME="$RUNNER_TEMP/procession-input" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: procession input" godot --audio-driver Dummy --script tests/procession_input.gd
+
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'
         run: |

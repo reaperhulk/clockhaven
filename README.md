@@ -972,3 +972,9 @@ From the completed score list, select **Street map** or press **V**. Each banner
 Automatic street changes in Skybridges, Lantern Freight, Banner Looms and Songlines follow the shared shaft. For a new row the camera rises over the line and marks the arrival shaft. Tap the scene during the move to arrive immediately.
 
 To record a crossing locally, run `godot --fixed-fps 30 --audio-driver Dummy --write-movie /tmp/street.avi --script tests/street_capture.gd`. Append `-- --row` to record a row change.
+
+**Procession** opens when all 99 Songlines voices are complete. From the scores, press **V** and choose **Procession**. For a temporary session use **Display → Choose chapter → Songlines → Revisit completed streets** first.
+
+Drag a gold arrow to the next shaft, or tap it. The first crossing sets that row's direction. Hover over the two ends before choosing. Higher final notes pay more. Run up to three rows together and watch their shared load. Tap a moving street to hear its score. Tap its middle ring when it turns mint to engage the counterweight for the rest of the crossing.
+
+Reserve one street ahead on each row by tapping the next gold arrow while the reader moves. A white square lets you cancel and recover the cost until the reader arrives. Completed streets turn mint.

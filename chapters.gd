@@ -81,7 +81,9 @@ func title(g) -> String:
 	return "Crown Charter" if charter() else g.survey.PLACE[site()]
 
 func progress(g) -> String:
-	if songlines(): return "%d / 99 voices"%g.state.Song.count(g.state)
+	if songlines():
+		if g.state.Parade.count(g.state)>0: return "%d / 33 streets"%g.state.Parade.count(g.state)
+		return "%d / 99 voices"%g.state.Song.count(g.state)
 	if banner(): return "%d / 132 bands"%g.state.Banner.count(g.state)
 	if lantern(): return "%d / 99 deliveries"%g.state.Lantern.count(g.state)
 	if skybridge(): return "%d / 66 hauls"%g.state.Skybridge.count(g.state)
