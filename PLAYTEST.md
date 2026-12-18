@@ -354,3 +354,6 @@ Choose **Display → Choose chapter → Songlines** with sound on.
 2. Queue an answer from right to left. Can you tell which line you are editing and which is playing?
 3. Try a chorus with three different pitches in a column. Can you pick out your melody? Tap the middle bell as the reader crosses it and let the other two pass. Is the bonus clear?
 4. On the next street, try a level path. Do the changes in tension and trade affect how you compose?
+
+5. On a fresh street, tap seven notes in the same row. Switch to bass before pressing Play. Can you tell which torque number is the load and which is available? Compare the predicted time with the pass you hear.
+6. On another street queue the answer in bass, then cancel it. Can you put bass on the chorus instead? During the chorus, does a hand strike leave the other pitches audible?

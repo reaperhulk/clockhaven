@@ -25,8 +25,43 @@ static func solve(s,n: int) -> Array:
 	last.sort_custom(func(a,b): return a.score>b.score)
 	return last[0].path
 
+func registers(base):
+	var path := [1,1,1,1,1,1,1]
+	var treble := 0.
+	for deep in [false,true]:
+		var s = base.simulation_copy()
+		var job := S.program(s,0,path,deep)
+		var forecast := S.forecast(s,job)
+		assert(job.bonus==S.score(s,0,path)+(54 if deep else 0))
+		assert(S.send(s,path,deep))
+		assert(absf(s.North.cam_load(s)-forecast.x)<.001)
+		var next := S.forecast(s,S.program(s,1,path,not deep))
+		assert(S.send(s,path,not deep) and S.cancel(s))
+		assert(S.bass_free(s,1)==(not deep))
+		assert(S.send(s,path,not deep))
+		assert(s.save_game()==OK)
+		var restored = preload("res://kingdom.gd").new()
+		restored.restore(0.)
+		assert(S.low(restored,0)==deep)
+		var elapsed := 0.
+		while S.count(restored)==0 and elapsed<45.:
+			restored.advance(.1)
+			elapsed += .1
+		assert(absf(elapsed-forecast.z)<.25)
+		assert(S.count(restored)==1 and S.low(restored,1)!=deep)
+		assert(absf(s.North.cam_load(restored)-next.x)<.001)
+		var funds: float = restored.brass
+		assert(not S.send(restored,path,true) and restored.brass==funds)
+		assert(S.send(restored,path))
+		restored.advance_offline(120.)
+		assert(S.count(restored)==3 and S.bass_free(restored,3))
+		if deep: assert(elapsed>treble+3.)
+		else: treble = elapsed
+		print("Register | bass ",deep," | forecast ",forecast," | elapsed ",elapsed)
+
 func _initialize():
 	var initial = setup()
+	registers(initial)
 	for plain in [false,true]:
 		var s = initial.simulation_copy()
 		if plain: s.fleet.banner.rows.fill(0)

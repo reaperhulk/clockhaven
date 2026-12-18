@@ -158,7 +158,7 @@ func _ready():
 		push_error("Missing baked night sky")
 	# Start at the restored light level. Later unlocks still fade in.
 	update_sky(INF)
-	for i in 6:
+	for i in 10:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)
@@ -3427,6 +3427,15 @@ func sound_press(speed: float):
 	var gain := smoothstep(0.05,0.65,facing)*(1.0-smoothstep(3,12,zoom))
 	gain *= clampf(speed/3,0.15,1.0)
 	if gain>0.04: play_sound(PRESS_HIT,linear_to_db(gain))
+
+# Keep the three sustained parts and the player's strikes independent.
+func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
+	if state.muted: return
+	var channel: AudioStreamPlayer = sounds[6+part]
+	channel.pitch_scale = .5 if bass else 1.
+	channel.volume_db = gain
+	channel.stream = sample
+	channel.play()
 
 func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	if state.muted: return

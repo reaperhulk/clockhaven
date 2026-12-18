@@ -4,7 +4,7 @@ func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,23)
 	for n in 2:
-		assert(S.send(s,Music.solve(s,n)))
+		assert(S.send(s,[2,2,2,2,2,2,2],true) if n==0 else S.send(s,Music.solve(s,n)))
 		s.advance(90.)
 	set_meta("chapter",[23,s])
 	set_meta("playtest",true)

@@ -3602,8 +3602,8 @@ func controls_menu():
 				["Next pitch","Stay or move one row"],
 				["Gold spindle","Play for 400M brass"],
 				["Queue","Add the next voice"],
-				["Cancel queue","Refund 400M brass"],
-				["V","Crown overview"]
+				["Bass","Once per street, +5 N"],
+				["Bass payout","+18 and +6 per repeat"]
 			])
 		elif game.north.sunline.line.bridge.freight.banner.inside:
 			control_section(670,175,"Banner Looms",[

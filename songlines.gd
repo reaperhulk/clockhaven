@@ -64,19 +64,44 @@ static func score(s,n: int,notes: Array) -> int:
 		if k: total += step_bonus(notes[k],notes[k-1])
 	return total
 
-static func send(s,notes: Array) -> bool:
+# Each street has one low bell bank. A heavier hammer rewards sustained
+# bass notes and reflects its extra force back through the fitted drum.
+static func low(s,n: int) -> bool:
+	var part_data: Dictionary = s.fleet.songlines.parts[n] if n<count(s) else s.fleet.songlines.live
+	return part_data.get("bass",false)
+
+static func bass_free(s,n: int) -> bool:
+	for prior in range(n-n%3,n):
+		if low(s,prior): return false
+	return true
+
+static func program(s,n: int,notes: Array,bass: bool) -> Dictionary:
+	var belt: Dictionary = s.fleet.skybridge.journeys[n/3*2+1]
+	var rises := 0
+	for k in range(1,7): rises += absi(notes[k]-notes[k-1])
+	var extra := 18+6*(6-rises) if bass else 0
+	return {"notes":notes.duplicate(),"bonus":score(s,n,notes)+extra,"bass":bass,
+		"rate":belt.rate,"run":B.run(belt.drums),"accents":0,
+		"force":3.1+.27*rises+.38*(n%3)+(5. if bass else 0.)}
+
+static func forecast(s,job: Dictionary) -> Vector3:
+	# Queued hammers replace the current load at the handoff.
+	var extra: float = job.rate*job.force-load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) and s.couplings[4] else s.Honey.gear(s)
+	var f: Vector3 = s.Honey.forecast(s,gear,extra)
+	var speed: float = f.z*TAU/60.*job.rate
+	return Vector3(f.x,f.y,job.run/speed if speed>.001 and s.couplings[4] else INF)
+
+static func send(s,notes: Array,bass := false) -> bool:
 	var n := editing(s)
 	if not open(s) or n>=SIZE or not valid(notes) or s.brass<COST: return false
 	if active(s):
 		if not can_queue(s): return false
 	elif s.Post.busy(s): return false
+	if bass and not bass_free(s,n): return false
+	var job := program(s,n,notes,bass)
 	if not s.fleet.has("songlines"): s.fleet.songlines = {"live":{},"queue":{},"parts":[],"trade":0}
 	var data: Dictionary = s.fleet.songlines
-	var belt: Dictionary = s.fleet.skybridge.journeys[n/3*2+1]
-	var rises := 0
-	for k in range(1,7): rises += absi(notes[k]-notes[k-1])
-	var job := {"notes":notes.duplicate(),"bonus":score(s,n,notes),"rate":belt.rate,
-		"run":B.run(belt.drums),"accents":0,"force":3.1+.27*rises+.38*(n%3)}
 	s.brass -= COST
 	if active(s): data.queue = job
 	else:

@@ -6,6 +6,8 @@ const BACK := Rect2(64,126,174,47)
 const CANCEL := Rect2(1040,126,178,47)
 const PITCH := ["E","D","B","A"]
 const INK := Color("11273d")
+const REGISTER := CANCEL
+var bass := false
 var inside := false
 var held := -1
 var seen := -1
@@ -37,6 +39,7 @@ func prepare(s):
 	var next := S.editing(s)
 	if next==editing: return
 	editing = next
+	bass = false
 	draft.clear()
 	held = -1
 	note = ""
@@ -55,9 +58,11 @@ func tick(g):
 		# Coalesce unisons and late frames so pausing never produces a burst.
 		for layer in range(voice,voice-voice%3-1,-1):
 			var row: int = S.part(s,layer)[k]
-			if played&(1<<row): continue
-			g.play_sound(NOTES[4-row],-5. if layer==voice else -10.)
-			played |= 1<<row
+			var deep := S.low(s,layer)
+			var key := 1<<(row+4*int(deep))
+			if played&key: continue
+			g.play_chime(layer%3,NOTES[4-row],-5. if layer==voice else -10.,deep)
+			played |= key
 	heard = beats
 	if n==seen: return
 	seen = n
@@ -116,7 +121,7 @@ func sweep(d,line,v,g,p: Vector2):
 	draft.append(row)
 	dragging = true
 	if not S.active(g.state) and Time.get_ticks_msec()>=preview_at:
-		g.play_sound(NOTES[4-row],-15.)
+		g.play_chime(editing%3,NOTES[4-row],-15.,bass)
 		preview_at = Time.get_ticks_msec()+130
 	note = ""
 
@@ -129,11 +134,13 @@ func press(d,line,v,g,p: Vector2):
 	dragging = false
 	held = -1
 	if BACK.has_point(p): held = 2
+	elif REGISTER.has_point(p) and available(g.state):
+		if S.bass_free(g.state,editing): held = 4
 	elif CANCEL.has_point(p): held = 3
 	elif S.active(g.state) and S.count(g.state)%3==2:
 		for k in S.ACCENTS:
 			if p.distance_to(bell(d,line,v,g,k))<40. and S.accent(g.state,k):
-				g.play_sound(NOTES[0],-4.)
+				g.play_chime(3,NOTES[0],-4.)
 				g.save()
 				return
 	elif available(g.state):
@@ -148,14 +155,18 @@ func release(d,line,v,g,p: Vector2):
 	if pick==2 and BACK.has_point(p):
 		inside = false
 		travel(g)
+	elif pick==4 and REGISTER.has_point(p) and available(s) and S.bass_free(s,editing):
+		bass = not bass
+		if not S.active(s): g.play_chime(editing%3,NOTES[4-(draft.back() if draft else 2)],-12.,bass)
 	elif pick==3 and CANCEL.has_point(p):
 		if S.cancel(s):
 			g.play_sound(g.LATCH,-13.)
 			g.save()
 	elif pick==1 and available(s) and p.distance_to(hub(d,line,v,g))<64.:
 		if draft.size()!=7: note = "Choose one diamond in every column"
-		elif S.send(s,notes()):
+		elif S.send(s,notes(),bass):
 			draft.clear()
+			bass = false
 			prepare(s)
 			note = ""
 			g.play_sound(g.SEAT,-12.)
@@ -193,6 +204,11 @@ func overlay(d,line,v,h) -> Array:
 	var writing := available(s)
 	for prior in range(n-n%3,n+int(live)):
 		show_voice(d,line,v,h,prior,prior==n)
+	if writing:
+		var free := S.bass_free(s,editing)
+		var ink = h.GOLD if bass else h.MINT if free else h.FAINT
+		h.panel(1040,126,178,47,h.INK,ink,12)
+		h.label(1040,157,("Bass  →  Treble" if bass else "Treble  →  Bass") if free else "Bass in use",16,ink,true,178)
 	var info := "Trace seven diamonds   •   Finish at the gold spindle"
 	if live:
 		var rate: float = s.Honey.rpm(s)*TAU/60.*s.fleet.songlines.live.rate
@@ -231,11 +247,18 @@ func overlay(d,line,v,h) -> Array:
 				h.draw_circle(p,22. if hot else 16.,INK,false,7.,true)
 				h.draw_circle(p,22. if hot else 16.,tint,false,3.,true)
 				if done: h.label(p.x-32,p.y+40,"+12",16,h.MINT,true,64)
-	elif draft.size()==7: tip = "Finish at gold   •   +%d trade   •   400M brass"%S.score(s,editing,path)
 	elif note: tip = note
+	elif draft.size()==7:
+		var job := S.program(s,editing,path,bass)
+		var f := S.forecast(s,job)
+		var time := "~%.1f s"%f.z if is_finite(f.z) else "Stall"
+		pattern = "Next load %.1f N·m   •   Capacity %.1f N·m   •   %s"%[f.x,f.y,time]
+		tip = "Finish at gold   •   +%d trade   •   400M brass"%job.bonus
+	elif bass: tip = "Bass   •   +18 trade and +6 per repeated note   •   +5 N"
 	var direction := -1 if S.reverse(voice) else 1
 	var prev := Vector2.ZERO
-	var message := "%s   •   %s   •   %s"%[S.VOICES[voice%3],pattern,"←" if direction<0 else "→"]
+	var deep: bool = bass if writing else s.fleet.songlines.queue.get("bass",false) if booked else S.low(s,n)
+	var message := "%s   •   %s   •   %s"%[S.VOICES[voice%3]+(" (bass)" if deep else ""),pattern,"←" if direction<0 else "→"]
 	h.panel(200,517,880,51,h.INK,h.EDGE,12)
 	h.label(200,550,message,18,h.WHITE,false,880)
 	for j in 7:
@@ -252,6 +275,8 @@ func overlay(d,line,v,h) -> Array:
 			if j:
 				var previous: int = draft[j-1] if writing else path[S.column(voice,j-1)]
 				bonus += S.step_bonus(row,previous)
+				if deep and row==previous: bonus += 6
+			elif deep: bonus += 18
 			detail = "+%d trade"%bonus
 		h.label(x,639,detail,15,tint,false,119)
 		if filled:

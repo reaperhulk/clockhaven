@@ -30,6 +30,7 @@ func run():
 	var s = g.chapters.load_start(g.survey,23)
 	set_meta("chapter",[23,s])
 	set_meta("playtest",true)
+	s.muted = false
 	root.add_child(g)
 	g.set_process(false)
 	var v = g.north.sunline
@@ -47,9 +48,17 @@ func run():
 				assert(f.draft==[0])
 				gesture(g,f.point(d,v.line,v,g,0,0),f.point(d,v.line,v,g,6,3))
 				assert(f.draft.size()==7 and S.valid(f.notes()) and f.draft.back()==3)
+				press(g,f.REGISTER.get_center())
+				assert(f.bass and g.sounds[6].pitch_scale==.5)
+				frame(g)
+				await shot("song-bass")
 			draw_path(g,v,d,f,n,Music.solve(s,n))
 			frame(g)
 		assert(S.active(s) and S.count(s)==n)
+		if n==0:
+			assert(S.low(s,0) and not f.bass)
+			press(g,f.REGISTER.get_center())
+			assert(not f.bass)
 		if S.can_queue(s):
 			draw_path(g,v,d,f,n+1,Music.solve(s,n+1))
 			assert(not s.fleet.songlines.queue.is_empty())
@@ -73,6 +82,8 @@ func run():
 								if k==3: await shot("song-bells")
 								press(g,f.bell(d,v.line,v,g,k))
 								assert(not S.accent(s,k))
+								assert(g.sounds[9].stream==f.NOTES[0])
+								assert(g.sounds[6].pitch_scale==.5 and g.sounds[7].pitch_scale==1.)
 			else: s.advance(1.)
 		frame(g)
 		frame(g)
