@@ -40,6 +40,7 @@ func run():
 	game.act("close")
 	var s = game.state
 	s.levels[0] = 1  # The mill has engaged and the keys can play at full level.
+	game.island.populate(s)
 	for frame in 180:
 		music.tick(game,1./30.)
 		if music.players[0].playing: break
@@ -48,8 +49,12 @@ func run():
 	var p: Array = music.players
 	var parade = game.north.sunline.line.parade
 	for frame in 660:
-		if frame==75: s.levels[1] = 1
-		if frame==165: s.projects[0] = 3
+		if frame==75:
+			s.levels[1] = 1
+			game.island.populate(s)
+		if frame==165:
+			s.projects[0] = 3
+			game.island.populate(s)
 		if frame==235: game.play_sound(game.SEAT)
 		if frame==270: game.carillon.strike(game,0)
 		if frame==288: game.carillon.strike(game,1)
