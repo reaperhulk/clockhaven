@@ -58,6 +58,22 @@ static func load_for(n: int, rates: Array) -> float:
 static func turns(n: int, rates: Array) -> float:
 	return FEEDS[n][0]*(4+2*(n/4))/rates[0]
 
+# The first pair selects the scale. A pattern card sets the two
+# downstream ratios independently of the selected scale.
+static func card(n: int, first: int) -> Array:
+	var parts := [first]
+	for i in [1,2]:
+		var step: float = float(FEEDS[n][i])/FEEDS[n][i-1]
+		parts.append([0.,.5,1.,2.].find(step))
+	return parts
+
+static func estimate(s, n: int, rates: Array, load: float) -> float:
+	var slot: int = s.couplings[4]
+	if not slot: return INF
+	if s.governor: slot = N.governor_slot(s,load)
+	var rpm := N.forecast(s,slot,load).y
+	return 60*turns(n,rates)/rpm if rpm>0 else INF
+
 static func engage(s) -> bool:
 	if not editable(s): return false
 	var n: int = s.silk.size()

@@ -3803,9 +3803,9 @@ func controls_menu():
 		elif silk:
 			control_section(670,175,"East silk mill",[
 				["Pair → shaft","Fit or replace the pair"],
-				["Half","16 drives 32 teeth"],
-				["Equal","24 drives 24 teeth"],
-				["Double","32 drives 16 teeth"],
+				["First pair","Set speed and torque"],
+				["Shafts 1 → 3","Trace after the first silk"],
+				["Reels 1 → 3","Ease tension after one turn"],
 				["Clutch → 1","Weave or queue a silk"],
 				["Esc","Return to the map"]])
 		elif glass:

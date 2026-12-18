@@ -72,25 +72,33 @@ func choices(s,n: int) -> Array:
 	return options
 
 var laces := 0
+var flags := OS.get_cmdline_user_args()
+var cards := "--silk-cards" in flags
+var threading := cards or "--silk-thread" in flags
+var queue := threading or "--silk-queue" in flags
+var compare := queue or "--silk-gears" in flags
 
 func help_weave(t):
 	var m = t.map.mill
 	var s = t.game.state
-	if t.decision>1. or not S.can_lace(s): return
+	if (t.decision>1. and not threading) or not S.can_lace(s): return
 	var n := S.count(s)
 	m.pattern = n
 	if not laces:
 		t.pull(m.eye(t.game,0),m.eye(t.game,0))
 		assert(not s.silk[n].laced)
-	t.click(m.eye(t.game,0),true,false)
+	var anchor: Vector2 = m.eye(t.game,0)
+	t.click(anchor,true,false)
 	assert(m.holding==5 and m.threaded==1)
 	for j in [1,2]:
 		t.wait_for_drive(.35)
 		if S.count(s)!=n:
 			t.click(Vector2.ZERO,false,false)
 			return
+		assert(m.eye(t.game,0).distance_to(anchor)<.01)
 		t.move_to(m.eye(t.game,j))
 		assert(m.threaded==j+1)
+		if j==1 and laces==0: await t.capture("first-lace")
 		if j==1 and laces==7: await t.capture("thread")
 	var old: float = s.silk[n].load
 	t.click(m.eye(t.game,2),false,false)
@@ -116,15 +124,24 @@ func play(t):
 	var fast: bool = t.decision==1.
 	for n in 12:
 		for tick in 3000:
-			if S.editable(s) and (fast or S.current(s).is_empty()): break
+			if S.editable(s) and (fast or (queue and S.count(s)>0) or S.current(s).is_empty()): break
 			t.wait_for_drive(.2)
 			check(t)
 			await help_weave(t)
 		assert(S.editable(s),str([n,s.shafts[4],s.speed,s.couplings[4]]))
+		for first_pair in [1,2,3]:
+			var candidate := S.card(n,first_pair)
+			var rates := S.speed(candidate)
+			assert(candidate[0]==first_pair and not rates.has(0.))
+			assert(S.fault(n,rates).is_empty()==(rates.max()<=2.))
 		var options := choices(s,n)
 		assert(options.size()>0)
 		var parts: Array = options.front()[1]
-		if not fast:
+		for option in options:
+			assert(S.card(n,option[1][0])==option[1])
+			var rates := S.speed(option[1])
+			assert(is_equal_approx(option[0],S.estimate(s,n,rates,S.load_for(n,rates))))
+		if not fast and not compare:
 			for option in options:
 				if S.load_for(n,S.speed(option[1]))<S.load_for(n,S.speed(parts)): parts = option[1]
 		if n==0:
@@ -134,6 +151,23 @@ func play(t):
 			assert(s.silk.is_empty())
 		for j in 3:
 			t.wait_for_drive(t.decision)
+			if cards and n and j==1:
+				var start: Vector2 = m.center(game,0)
+				var end: Vector2 = m.center(game,2)
+				if n==1:
+					t.pull(start,m.center(game,1))
+					assert(s.shuttle==[parts[0],0,0])
+				t.click(start,true,false)
+				assert(m.holding==6)
+				if n%2:
+					t.move_to(m.center(game,1))
+					assert(m.threaded==2)
+					if n==7: await t.capture("card")
+				t.wait_for_drive(.6)
+				t.move_to(end)
+				t.click(end,false,false)
+				assert(s.shuttle==parts)
+				break
 			var a: Vector2 = m.tray(parts[j]).get_center()
 			var b: Vector2 = m.center(game,j)
 			assert(m.slot_at(game,b)==j)
@@ -178,7 +212,8 @@ func play(t):
 		check(t)
 		await help_weave(t)
 	assert(S.count(s)==12 and not S.engage(s))
-	assert((parallel>=6 and laces>=7) if fast else parallel==0)
+	assert(parallel>=6 if fast or queue else parallel==0)
+	assert(laces>=7 if fast or threading else laces==0)
 	print("Threaded ",laces)
 	await t.capture("silk")
 	var reset = s.simulation_copy()

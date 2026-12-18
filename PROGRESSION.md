@@ -142,6 +142,20 @@ A silk specifies the proportions of turns on the three bobbins. Double, Half, Eq
 
 The faster test compares the steady speeds of feasible pairs, reserves the next order while the last one runs and traces all twelve threads. The other route chooses the lowest load and finishes each silk before setting up the next, without threading. They spend 5:25 and 15:04 respectively in the mill. The difference includes all three choices. Both tests check gear centres, phase, signed bobbin travel, clearance at the Harbor connection, save recovery, offline progress and rewind.
 
+After one silk, fitting the first pair unlocks a pattern card. Trace the numbered shafts in order and release on 3. The first gear fixes the speed scale. The other two pairs follow the relative feed ratios. An incomplete trace or overspeed leaves the gears untouched. Separately, after one wrap on the fastest reel, trace the three reel centres to ease that job’s load by 60%.
+
+The following industrial replay options each include the preceding choices. Run one at a time alongside `--explore`. These are simulated times from entry to exit with four-second decisions.
+
+| Added choice | Flag | Mill time | Longest input gap |
+| --- | --- | ---: | ---: |
+| Lowest load, single orders | Default | 15:04 | 99.7 s |
+| Compare steady speeds | `--silk-gears` | 13:49 | 94.9 s |
+| Queue after the first silk | `--silk-queue` | 10:56 | 155.5 s |
+| Thread the reels | `--silk-thread` | 7:03 | 42.2 s |
+| Trace pattern cards | `--silk-cards` | 6:35 | 44.0 s |
+
+The long gap with queueing alone spans both final orders. Threading gives the player a reason to return to each live set of reels. Card tracing saves setup time without changing shaft travel, brass, or torque.
+
 To record a 24 fps inspection of the seventh silk, use the six-silk checkpoint left by the industrial test. Use a separate save directory for testing.
 
 ```sh
