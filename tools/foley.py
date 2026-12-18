@@ -53,12 +53,17 @@ def contact(body, name):
         out += .16*grain(.039,.009,4)
     else:
         assert name == "shift"
-        out = .25*body + .35*grain(0,.01,5) + .39*grain(0,.084,8,.027)
+        out = .25*body + .25*grain(0,.01,5) + .39*grain(0,.084,8,.027)
         for at in (.024,.062,.093,.117,.132):
             out += .21*grain(at,.006,5)
         out += .72*grain(.149,.014,11)+.33*grain(.15,.012,4)
         out += .64*metal(.149,148,.036)+.21*metal(.149,608,.045)
         out += .24*grain(.182,.014,16)
+        # The case damps the sliding fork after the first contact. Keep
+        # the upper band clear for workshop ticks during the shift.
+        felt = np.hanning(39)
+        low = np.convolve(out, felt / felt.sum(), "same")
+        out += np.clip((t-.035)/.025, 0, 1)*.9*(low-out)
     return out + np.pad(.17*out[:-228], (228,0)) + np.pad(.10*out[:-505], (505,0))
 
 # Two impacts per detent. The spring flexes and the pawl strikes the stop.

@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Clockhaven"
-config/version="0.13.405"
+config/version="0.13.406"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
 [display]
