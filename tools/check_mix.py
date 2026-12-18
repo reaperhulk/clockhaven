@@ -127,8 +127,8 @@ def check_weir(peak, log):
 
 def check_music(signal):
     # Align on the end so asynchronous loading cannot shift the measurements.
-    assert len(signal)>=480*1600
-    mix = signal[-480*1600:].reshape(480,-1)
+    assert len(signal)>=660*1600
+    mix = signal[-660*1600:].reshape(660,-1)
     def rms(first, stop):
         return np.sqrt(np.mean(mix[first:stop]**2))
     assert rms(30,70)>.004, "Missing opening accompaniment"
@@ -136,7 +136,15 @@ def check_music(signal):
     assert rms(277,300)>.008, "Missing carillon"
     assert rms(380,398)<.001, "Score returned before the bell decayed"
     assert rms(420,431)>.004, "Missing fade back in"
-    assert np.abs(mix[449:]).max()<.0001, "Master mute did not silence the score"
+    # Inspect each attack and the two earlier tails under the third bell.
+    for frame, minimum in [(451, [65, 0, 0]), (457, [30, 65, 0]),
+                           (464, [20, 18, 60]), (541, [65, 65, 65])]:
+        window = mix[frame:frame+5].ravel()
+        spectrum = abs(np.fft.rfft(window*np.hanning(len(window)), 48000))
+        bells = spectrum[[392, 494, 659]]
+        assert np.all(bells >= minimum), (frame, bells)
+    print("PASS: Canon bell attacks, overlapping tails and simultaneous arrivals")
+    assert np.abs(mix[629:]).max()<.0001, "Master mute did not silence the score"
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 

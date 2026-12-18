@@ -152,6 +152,9 @@ func play_trio(g,v,line,f,mode: String):
 		g._process(.05)
 		if f.canon and before!=f.strikes:
 			assert(f.strikes in [1,3,7])
+			for beat in 3:
+				if f.strikes & (1<<beat):
+					assert(g.sounds[9+beat].stream==f.NOTES[2*beat])
 			if f.strikes==3:
 				g.hud.queue_redraw()
 				await shot("canon-arrival")

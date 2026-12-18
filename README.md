@@ -478,7 +478,7 @@ The central wheel drives each 38-tooth workshop collar through a 15-tooth idler 
 
 **Music.** Press **Shift+M** to cycle through Soft, Full and Off, or open **Display** to choose a level. The setting persists across saves and playtests. **M** mutes everything. The plucked strings and celesta gain bowed strings when Brassworks opens and woodwinds when the Windmill turns. The score makes room for musical machinery, including the carillon and organ.
 
-Four original pieces play in shuffled sets with quiet breaks. The first piece is Lanterns. Rebuild the twelve stereo parts with `python3 tools/score.py` using NumPy, SciPy and FFmpeg. CI records the transition from the opening to the full ensemble, the carillon solo and the return of the score in `inspection-mechanics/chamber.wav`.
+Four original pieces play in shuffled sets with quiet breaks. The first piece is Lanterns. Rebuild the twelve stereo parts with `python3 tools/score.py` using NumPy, SciPy and FFmpeg. CI records the transition from the opening to the full ensemble, the carillon solo and the return of the score in `inspection-mechanics/chamber.wav`. At 15 seconds, listen for three Canon bells over the street chord. At 18 seconds all three strike together. CI checks for all three pitches in the recording and verifies that later strikes let earlier bells ring out.
 
 The mechanism uses original sampled impacts and bells. Rebuild the WAVs with `python3 tools/foley.py` and NumPy. At the workshops, the sound follows the lift shaft through hand fitting, payment and powered travel. Each eighth turn moves a 16-tooth roof wheel by two teeth. Two damped steel tongues alternate and powered clicks play 9 dB quieter than hand clicks. A reverse stroke holds the shaft still until the handle catches up.
 

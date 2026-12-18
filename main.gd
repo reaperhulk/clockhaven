@@ -162,7 +162,8 @@ func _ready():
 		push_error("Missing baked night sky")
 	# Start at the restored light level. Later unlocks still fade in.
 	update_sky(INF)
-	for i in 10:
+	# Six effects, three street voices and one channel per arrival bell.
+	for i in 12:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)

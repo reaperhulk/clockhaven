@@ -208,6 +208,12 @@ func position(d,s,t: Dictionary) -> Vector3:
 	var b: Dictionary = d.links[t.live.id]
 	return d.path(b,P.distance(s,t.live)+(b.back if t.back else 0.))
 
+func ring_arrivals(g,hit_mask: int):
+	for beat in 3:
+		if (hit_mask & ~strikes) & (1<<beat):
+			g.play_chime(3+beat,NOTES[2*beat],-3.)
+	strikes = hit_mask
+
 func tick(g):
 	var s = g.state
 	if P.trial(s): watch.inside = false
@@ -221,10 +227,7 @@ func tick(g):
 		if not performing: strikes = d.get("strikes",0)
 	if canon and performing:
 		var hit_mask: int = s.fleet.procession.trial.strikes if P.trial(s) else 7
-		for beat in 3:
-			if (hit_mask & ~strikes) & (1<<beat):
-				g.play_chime(3,NOTES[[0,2,4][beat]],-3.)
-		strikes = hit_mask
+		ring_arrivals(g,hit_mask)
 	if not P.active(s):
 		if performing:
 			performing = false

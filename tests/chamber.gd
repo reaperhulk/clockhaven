@@ -45,20 +45,30 @@ func run():
 		await process_frame
 	assert(music.players[0].playing and music.track==0)
 	var p: Array = music.players
-	for frame in 480:
+	var parade = game.north.sunline.line.parade
+	for frame in 660:
 		if frame==75: s.levels[1] = 1
 		if frame==165: s.projects[0] = 3
 		if frame==235: game.play_sound(game.SEAT)
 		if frame==270: game.carillon.strike(game,0)
 		if frame==288: game.carillon.strike(game,1)
-		if frame==435: game.act("mute")
+		# Three close arrivals over a street chord, then a tie in a single tick.
+		if frame==450:
+			for layer in 3: game.play_chime(layer,parade.NOTES[5-layer],-17.,true)
+			parade.ring_arrivals(game,1)
+		if frame==456: parade.ring_arrivals(game,3)
+		if frame==462: parade.ring_arrivals(game,7)
+		if frame==540:
+			parade.strikes = 0
+			parade.ring_arrivals(game,7)
+		if frame==615: game.act("mute")
 		music.tick(game,1./30.)
 		if frame==70: assert(p[0].volume_linear>.2 and p[1].volume_linear<.001)
 		if frame==150: assert(p[1].volume_linear>.15 and p[2].volume_linear<.001)
 		if frame==255: assert(p[2].volume_linear>.12)
 		if frame==302: assert(p.all(func(v): return v.volume_linear<.001))
 		if frame==432: assert(p[0].volume_linear>.1)
-		if frame==440: assert(not p.any(func(v):return v.playing))
+		if frame==620: assert(not p.any(func(v):return v.playing))
 		await process_frame
 	var key := InputEventKey.new()
 	key.pressed = true
