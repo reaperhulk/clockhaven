@@ -560,7 +560,7 @@ After ray 48 the exposed gear at the Sunline drive powers a new street. Drag fro
 
 The lifts run in series from the Crown Weir. Each local tower needs 4½ to 5½ turns and the bridge needs 5½ to 6½. The load increases by 0.19 N·m per installed wheel before the upstream transmission ratio. A lifted tower or bridge earns nine trade. Passing through the marked socket earns another fifteen per street unless you send its counterweight to the bridge for a 75% reduction in bridge load. Both routes reach all five terraces. The active replay uses the weights and the exploratory replay banks the trade.
 
-The test traverses every mesh from the Sunline, checks tooth phase on all branches and verifies that the drive angle matches travel under load. It also tests refund, saved queues, offline progress, a disconnected shaft and every transformation in the rendered overview. The overview uses two instanced meshes with the same 34 tooth positions and skips bevels at a distance.
+The test traverses every mesh from the Sunline, checks tooth phase on all branches and verifies that the drive angle matches travel under load. It also tests refund, saved queues, offline progress, a disconnected shaft and every transformation in the rendered overview. Set `EASTWORKS_FRAMES` to an output directory on a rendered replay to record the first bridge retraction at 24 fps. The replay checks that the deck remains seated in the bridge bearing. The overview uses two instanced meshes with the same 34 tooth positions and skips bevels at a distance.
 
 ## Four-second decisions with optional assists
 

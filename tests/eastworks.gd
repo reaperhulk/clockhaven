@@ -65,6 +65,9 @@ func play(t):
 	var v = t.map.sunline
 	var e = v.east
 	var start: float = t.elapsed
+	var film := OS.get_environment("EASTWORKS_FRAMES")
+	var frames := 0
+	if film: DirAccess.make_dir_recursive_absolute(film)
 	t.key(KEY_G)
 	t.settle()
 	assert(v.inside and v.close==-3 and E.open(s))
@@ -115,9 +118,18 @@ func play(t):
 			t.key(KEY_F1)
 			await t.capture("east-controls")
 			t.key(KEY_F1)
-		for step in 300:
+		var pivot: Vector3 = e.tile(n,E.EXIT)-Vector3.UP*1.96
+		for step in 2400:
 			if E.count(s)>n: break
-			t.wait_for_drive(.5)
+			var deck: Node3D = e.bays[n].deck
+			assert((deck.transform*pivot).distance_to(pivot)<.0001)
+			var record: bool = not film.is_empty() and n==0 and s.fleet.east.queue[0]==E.EXIT and E.progress(s)>.55
+			t.wait_for_drive(1./24. if record else .5)
+			if record:
+				await RenderingServer.frame_post_draw
+				var image: Image = t.root.get_texture().get_image()
+				assert(image.save_jpg(film.path_join("%04d.jpg"%frames),.96)==OK)
+				frames += 1
 		t.settle()
 		assert(E.count(s)==n+1)
 		if n%4==3: print("Streets ",n+1," | ",t.elapsed-start," | ",e.wheels.size()," gears")

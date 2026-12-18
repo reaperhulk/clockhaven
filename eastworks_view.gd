@@ -214,9 +214,13 @@ func sync(v,map,s,angle: float):
 				b.deck = null
 			elif s.fleet.east.queue[0]==E.EXIT:
 				var drop := smoothstep(.45,1.,E.progress(s))
-				var fold := smoothstep(.38,1.,drop)
-				b.deck.position = tile(n,17)*(.999*fold)-U*6.*drop
-				b.deck.scale = Vector3.ONE*.999*(1.-fold)+Vector3.ONE*.001
+				# Retract into the permanent bearing below the exit. The centre
+				# of the jig can be open sky between diverging gear paths.
+				var fold := smoothstep(.18,1.,drop)
+				var anchor := tile(n,E.EXIT)-U*1.96
+				var size := Vector3(1.-.999*fold,1.-.999*drop,1.-.999*fold)
+				b.deck.position = anchor*(Vector3.ONE-size)
+				b.deck.scale = size
 		while b.installed>path.size():
 			wheels.pop_back()[0].queue_free()
 			b.installed -= 1
