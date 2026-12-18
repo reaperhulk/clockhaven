@@ -3547,7 +3547,7 @@ func controls_menu():
 			["Scroll or pinch","Inspect or widen the view"],
 			["Esc","Zoom out or leave the map"],
 			["P   /   F3","Show frame times"],
-			["M","Toggle sound"]])
+			["M  /  Shift M","Sound  /  Music level"]])
 		if not game.state.complete(5):
 			control_section(670,175,"Find a lift",[
 				["Ring around a lift","Click to visit the drive"],
@@ -4624,7 +4624,7 @@ func controls_menu():
 		["+   /   −","Zoom around the pivot"],
 		["P   /   F3","Show frame times"],
 		["F11","Toggle fullscreen"],
-		["M","Toggle sound"]])
+		["M  /  Shift M","Sound  /  Music level"]])
 	panel(147,646,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
@@ -4645,7 +4645,7 @@ func display_menu():
 		game.chapters.draw(self)
 		return
 	panel(380,106,520,651,INK,EDGE,22)
-	label(380,166,"Display",34,GOLD,true,520)
+	label(380,166,"Display & sound",34,GOLD,true,520)
 	var d = game.display
 	var size: Vector2i = get_window().size
 	label(380,205,"Window   %d × %d pixels    •    HiDPI" % [size.x,size.y],17,WHITE,false,520)
@@ -4677,8 +4677,14 @@ func display_menu():
 		panel(646,600,219,46,PANEL,MINT,12,"chapters")
 		label(646,629,"Choose chapter",17,MINT,false,219)
 	label(414,669,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
-	panel(538,686,202,46,GOLD,GOLD,15,"close")
-	label(538,715,"Done",17,INK,false,202)
+	label(414,715,"Music",17,WHITE)
+	for i in 3:
+		var x := 480+85*i
+		var active: bool = game.chamber.level==i
+		panel(x,686,79,46,PANEL,MINT if active else EDGE,12,"music_level"+str(i))
+		label(x,715,game.chamber.LEVELS[i],16,MINT if active else WHITE,false,79)
+	panel(741,686,124,46,GOLD,GOLD,15,"close")
+	label(741,715,"Done",17,INK,false,124)
 	if game.playtest:
 		panel(921,169,313,558,INK,EDGE,22)
 		label(921,222,"Playtest   "+game.elapsed(),24,GOLD,true,313)

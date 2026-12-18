@@ -271,6 +271,7 @@ func sound(game,n: int,j: int):
 	played[j] = n
 	ringing[j] = .55
 	if game.state.muted: return
+	game.chamber.feature()
 	while voices.size()<9:
 		var v := AudioStreamPlayer.new()
 		v.stream = TONES[voices.size()%3]

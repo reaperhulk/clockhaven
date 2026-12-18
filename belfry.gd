@@ -225,6 +225,7 @@ func sync(map,s):
 
 func sound(g,i: int):
 	if g.state.muted: return
+	g.chamber.feature()
 	while players.size()<5:
 		var channel := AudioStreamPlayer.new()
 		channel.stream = g.BELL

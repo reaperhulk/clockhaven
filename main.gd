@@ -3,6 +3,7 @@ extends Node3D
 var state := preload("res://kingdom.gd").new()
 var island := preload("res://island.gd").new()
 var polar := 0.0
+var chamber := preload("res://chamber.gd").new()
 var carillon := preload("res://carillon.gd").new()
 var survey := preload("res://survey.gd").new()
 var north := preload("res://northreach.gd").new()
@@ -165,6 +166,7 @@ func _ready():
 		add_child(sound)
 		sounds.append(sound)
 	add_child(hud)
+	if not benchmarking and get_tree().current_scene==self: chamber.setup(self)
 	bezel.size = Vector2(1280,800)
 	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bezel.material = ShaderMaterial.new()
@@ -3243,6 +3245,7 @@ func update_world_layer():
 	if camera.get_cull_mask_value(1)!=show_city: camera.set_cull_mask_value(1,show_city)
 
 func _process(delta):
+	chamber.tick(self,delta)
 	update_world_layer()
 	pawl_cooldown = maxf(0,pawl_cooldown-delta)
 	if playtest and started_at>=0:
@@ -3440,6 +3443,7 @@ func sound_press(speed: float):
 # Keep the three sustained parts and the player's strikes independent.
 func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
 	if state.muted: return
+	chamber.feature()
 	var channel: AudioStreamPlayer = sounds[6+part]
 	channel.pitch_scale = .5 if bass else 1.
 	channel.volume_db = gain
@@ -3448,6 +3452,7 @@ func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
 
 func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	if state.muted: return
+	if sample in STARTER_NOTES or sample.resource_path.contains("sky_bell"): chamber.feature()
 	# Keep bell decay separate from the ratchet. Bound simultaneous
 	# short impacts so repeated winds never swamp the mechanism.
 	var slot := 4 if sample==BELL else 3
@@ -3478,6 +3483,9 @@ func act(action, hand_fitted := false):
 		if action=="close" or action=="controls": controls_open = false
 		return
 	if display.opened:
+		if action is String and action.begins_with("music_level"):
+			chamber.select_level(self,int(action.substr(11)))
+			return
 		if playtest and action=="copy_test":
 			DisplayServer.clipboard_set(gaps.report(self))
 			gaps.copied_until = Time.get_ticks_msec()+1800
@@ -3590,10 +3598,13 @@ func act(action, hand_fitted := false):
 		"mute":
 			lift_audio.reset()
 			state.muted = not state.muted
+			chamber.silence()
 			for sound in sounds: sound.stop()
 			for player in carillon.voices: player.stop()
 			for player in north.music.voices: player.stop()
 			for player in north.organ.voices: player.stop()
+			for player in north.choir.players: player.stop()
+			for player in north.hours.chorus.voices: player.stop()
 			play_sound(LATCH)
 		"focus_roof":
 			focus_roof()
@@ -3683,6 +3694,10 @@ func _input(event):
 			gaps.interrupt(Time.get_ticks_msec()-started_at)
 	if rewinding>0: return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode==KEY_M and event.shift_pressed and not event.ctrl_pressed and not event.meta_pressed:
+			chamber.select_level(self,(chamber.level+1)%3)
+			hud.notify("Music   •   "+chamber.LEVELS[chamber.level]+("   •   Sound muted" if state.muted else ""))
+			return
 		if event.keycode in [KEY_F3, KEY_P]:
 			overlay.toggle()
 			return

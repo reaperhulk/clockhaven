@@ -104,6 +104,7 @@ func listen(game):
 
 func strike(game,note: int):
 	if game.state.muted: return
+	game.chamber.feature()
 	if game.state.chimes[tune]==4 and replay and replay.is_running(): sounding = note
 	if voices.size()<3:
 		var player := AudioStreamPlayer.new()

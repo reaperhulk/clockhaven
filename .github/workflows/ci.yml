@@ -235,6 +235,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/mechanism.wav" "$RUNNER_TEMP/inspection/mechanism.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/mechanism.wav" --mechanism
 
+      - name: Check the adaptive score against the carillon
+        if: matrix.suite == 'mechanics'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/music-prefs" xvfb-run -a python3 tools/check_godot.py --expect 'PASS: chamber score' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/chamber.png" --script tests/chamber.gd
+          cp "$RUNNER_TEMP/sound/chamber.wav" "$RUNNER_TEMP/inspection/chamber.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/chamber.wav" --music
+
       - name: Measure workshop clicks against roof wheel travel
         if: matrix.suite == 'mechanics'
         run: |

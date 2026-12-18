@@ -108,7 +108,22 @@ def check_mechanism(peak):
     print("PASS: ratchet, seats, latches, sliding shift, finish and carillon")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False):
+def check_music(signal):
+    # Align on the end so asynchronous loading cannot shift the measurements.
+    assert len(signal)>=480*1600
+    mix = signal[-480*1600:].reshape(480,-1)
+    def rms(first, stop):
+        return np.sqrt(np.mean(mix[first:stop]**2))
+    assert rms(30,70)>.004, "Missing opening accompaniment"
+    assert rms(185,230)>.015, "Missing ensemble"
+    assert rms(277,300)>.008, "Missing carillon"
+    assert rms(380,398)<.001, "Score returned before the bell decayed"
+    assert rms(420,431)>.004, "Missing fade back in"
+    assert np.abs(mix[449:]).max()<.0001, "Master mute did not silence the score"
+    print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
+
+
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -126,6 +141,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if music:
+        return check_music(signal[::2])
     if mechanism:
         return check_mechanism(peak)
     if opening:
@@ -156,4 +173,4 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
 
 if __name__ == "__main__":
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
-          "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv)
+          "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv)

@@ -23,6 +23,7 @@ func showing(map, s) -> bool:
 
 func sound(game, row: int):
 	if game.state.muted: return
+	game.chamber.feature()
 	while voices.size()<4:
 		var player := AudioStreamPlayer.new()
 		player.stream = game.BELL
