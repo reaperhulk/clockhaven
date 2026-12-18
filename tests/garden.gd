@@ -123,6 +123,7 @@ func play(t):
 	var vents := 0
 	var last := start
 	var longest := 0.
+	var power := -1
 	for frame in 6000:
 		check(t)
 		if W.total(s)==18: break
@@ -196,6 +197,16 @@ func play(t):
 					assert(not W.captured(s,id) and not W.transfer(s,id,best))
 					returned += 1
 		if fast and tending:
+			var dial := W.power_dial(s)
+			if dial>=0:
+				assert(power<0)
+				power = dial
+				var torque: float = s.stall_torque()
+				await t.capture("garden-power")
+				tap(t,b.dial(power).get_center())
+				assert(is_equal_approx(s.stall_torque(),torque+s.Rose.TORQUE))
+				longest = maxf(longest,t.elapsed-last)
+				last = t.elapsed
 			var advice := W.boost(s)
 			if advice.z>0.:
 				var i := int(advice.x)
@@ -211,6 +222,7 @@ func play(t):
 					last = t.elapsed
 		t.wait_for_drive(.5)
 	assert(W.total(s)==18 and not is_finite(W.limit(s)) and W.load_at(s)==0.)
+	if power>=0: tap(t,b.dial(power).get_center())
 	if tending: assert(returned>=8 and vents>=8 and branches>0 and longest<50.)
 	else: assert(not returned and not vents and not branches)
 	print("Garden splits ",branches)

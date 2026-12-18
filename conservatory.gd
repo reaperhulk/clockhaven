@@ -363,6 +363,7 @@ func overlay(h) -> Array:
 	var forecast: Vector2 = s.North.forecast(s,s.couplings[4])
 	var stall := load>=forecast.x
 	var boost := W.boost(s)
+	var power := W.power_dial(s)
 	# Draw both paths under the destination labels so their text and
 	# levels stay readable as the pointer crosses them.
 	if held in range(40,58):
@@ -432,6 +433,7 @@ func overlay(h) -> Array:
 			var b := dial(j)
 			var setting: int = s.fleet.mounts[j]
 			var ink: Color = h.GOLD if not setting else h.MINT
+			if j==power: ink = h.GOLD
 			h.panel(b.position.x,b.position.y,79,42,h.INK,ink,10)
 			h.label(b.position.x,b.position.y+27,("Auto" if j<3 else "Eco") if setting else "+2 Nm",15,ink,true,79)
 	if total==18:
@@ -442,6 +444,8 @@ func overlay(h) -> Array:
 		h.label(797,601,"Right dial   •   Power or 25% less load",16,h.WHITE,false,430)
 		if boost.z>0.:
 			h.label(797,635,"Pump %d   •   Try %d cylinders for ~%.0f water/min total"%[int(boost.x)+1,int(boost.y),boost.z],16,h.MINT,true,430)
+		elif power>=0:
+			h.label(797,635,"Last buds   •   Switch pump %d from Auto to +2 N·m"%(power+1),16,h.GOLD,true,430)
 		else:
 			h.label(797,635,"V for a side view   •   F1 for controls",15,h.FAINT,false,430)
 	var release := false

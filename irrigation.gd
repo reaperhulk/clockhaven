@@ -184,3 +184,16 @@ static func boost(s) -> Vector3:
 			choice = Vector3(i,n,flow)
 			best = flow
 	return choice
+
+# Auto keeps the hose attached for the next flower. A final bud needs
+# no successor, so its dial can supply torque for the closing strokes.
+static func power_dial(s) -> int:
+	if total(s)!=15: return -1
+	var w: Dictionary = s.fleet.water
+	if w.beds!=[5,5,5]: return -1
+	for i in 3:
+		if not s.fleet.mounts[i]: return -1
+	for i in 3:
+		var j: int = w.dest[i]
+		if j>=0 and level(w,j,s.shafts[4])>=.70*NEED[j][5]: return i
+	return -1

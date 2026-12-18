@@ -104,7 +104,7 @@ Trace the four oil points in order without releasing to ease the load. Press V f
 
 **Grow the Conservatory.** After you mount the sixth dial, open Conservatory from the rose lathe. Drag a numbered pump to a bed or tap the pump to water its own bed. Pick one to three cylinders. Additional cylinders move more water per turn and add torque demand. Close a valve with Off or reduce the cylinder count to restart a stalled line. For the last three flowers, look for a teal cylinder setting after venting. It shows where another cylinder could increase total flow.
 
-Each pump has two of your lathe dials. Tap the left dial to switch between motor power and automatic watering of the next flower. The right dial switches between motor power and Eco, which reduces the pump’s load by a quarter. These changes also apply at the lathe.
+Each pump has two of your lathe dials. Tap the left dial to switch between motor power and automatic watering of the next flower. The right dial switches between motor power and Eco, which reduces the pump’s load by a quarter. These changes also apply at the lathe. When all three beds reach their last bud, watch for a gold Auto dial. You can switch it to +2 N·m because there is no next flower to water.
 
 At 25% full, pull the gold vent down to the teal stop to reduce back pressure. Drag a teal drop from an open flower to another colour to reuse some of its water. When a bed would overflow, drop on **Split** to send the excess along the teal arrow to the third bed. Press V to see the flower mechanisms from the side.
 
