@@ -411,6 +411,7 @@ jobs:
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/charter" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Crown Charter" godot --audio-driver Dummy --script tests/charter.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/queue" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: charter queue" godot --audio-driver Dummy --script tests/charter_queue.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/skywire" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Skywire" godot --audio-driver Dummy --script tests/skywire_input.gd
+          SKY_FILM=check XDG_DATA_HOME="$RUNNER_TEMP/skywire-flight" python3 tools/check_godot.py --timeout 120 --expect "PASS: Skywire film" godot --headless --script tests/skywire_input.gd
           XDG_DATA_HOME="$RUNNER_TEMP/manual-charter" python3 tools/check_godot.py --expect "PASS: manual charter" godot --headless --script tests/charter_queue.gd -- --manual
       - name: Publish camera checks
         # Diagnostics are optional. All test steps remain mandatory.

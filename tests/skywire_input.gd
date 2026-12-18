@@ -137,7 +137,9 @@ func record_cable(g,s,d,folder: String):
 		if flying: flying = g.flight.custom_step(1./30.)
 		g.update_camera()
 		g._process(1./30.)
-		if flying: assert(g.camera.get_cull_mask_value(1))
+		if g.flight and g.flight.is_running(): assert(g.camera.get_cull_mask_value(1))
+		if not g.camera.get_cull_mask_value(1): assert(is_equal_approx(g.zoom,124.))
+		if DisplayServer.get_name()=="headless": continue
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(folder.path_join("%04d.png"%frame))==OK)
 	assert(not W.active(s) and not d.detail and not g.camera.get_cull_mask_value(1))
