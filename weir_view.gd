@@ -20,6 +20,9 @@ var held := -1
 var order := -1
 var notice := ""
 var screw: Mesh
+const CHANNEL := 6.8
+var trough: Mesh
+var stream: Mesh
 var rings := {}
 var batches := []
 
@@ -115,6 +118,33 @@ func extend(map,tier: int):
 	map.Batch.bake_upright(frame,c.metal)
 	rows.append(line)
 
+# The channel runs above the pier and below the 34-tooth gears.
+# Its wet surface extends from the central intake with the screw lift.
+func spillway(map,d: Dictionary,side: int):
+	if not trough:
+		var m := M.new()
+		m.bar(PI/2,0.,CHANNEL,.74,0.,.16,DARK)
+		m.bar(PI/2,0.,CHANNEL,.67,.085,.032,JADE)
+		for k in 9:
+			var x := .63+k*.72
+			m.bar(PI/2,x,x+.075,.75,.19,.08,GOLD)
+		# Seat the intake on the 2.455 water plane and the other
+		# end on the lane pier, with room above for the gear train.
+		m.disk(.42,-.5025,.845,DARK,16,false)
+		m.bar(PI/2,5.56,6.3,.66,-.1225,.085,GOLD)
+		m.disk(.54,.04,.24,GOLD,16,false)
+		m.disk(.4,.2025,.085,MINT,16,false)
+		trough = m.bake()
+		m = M.new()
+		m.bar(PI/2,0.,CHANNEL,.51,.122,.04,MINT)
+		stream = m.bake()
+	var pos: Vector3 = d.p+U*3.38+Z*1.62
+	d.pipe = map.highlift.part(map.city,root,trough)
+	d.flow = map.highlift.part(map.city,root,stream)
+	for part in [d.pipe,d.flow]:
+		part.position = pos
+		part.rotation.y = PI if side==1 else 0.
+
 func build(map,n: int):
 	var c = map.city
 	var p := middle(map,n)
@@ -196,6 +226,10 @@ func sync(map,s):
 		d.pan.position = d.p+U*(5.95+W.LEAD*turns-rise)
 		var mass: int = s.fleet.weir.finished[n][0] if n<done else (s.fleet.weir.mass if links else 0)
 		d.pan.mesh = collar(mass)
+		var side := W.outlet(s,n)
+		if side:
+			if not d.has("pipe"): spillway(map,d,side)
+			d.flow.scale.x = maxf(.001,W.flow(s,n))
 		var phase: float = phases[n%4]
 		for j in 3:
 			phase = map.city.mesh_phase(PI/2,phase,34,34)
@@ -227,6 +261,9 @@ func press(g,p: Vector2) -> bool:
 	var s = g.state
 	if wide or W.count(s)==W.SIZE: return true
 	order = W.count(s)
+	if W.can_route(s) and hub(g,0).distance_to(p)<45:
+		held = 6
+		return true
 	for side in [1,2]:
 		if not W.links(s)&side and hub(g,side).distance_to(p)<46:
 			held = side
@@ -242,6 +279,14 @@ func release(g,p: Vector2):
 	held = -1
 	var s = g.state
 	if k<1 or order!=W.count(s): return
+	if k==6:
+		for side in [1,2]:
+			if hub(g,side).distance_to(p)<47 and W.route(s,side):
+				notice = ""
+				g.play_sound(g.LATCH,-4.)
+				g.save()
+				return
+		return
 	if k>2 and W.can_stage(s) and stop(g).distance_to(p)<44:
 		if not W.stage(s,k-2): return
 	elif hub(g,0).distance_to(p)>54: return
@@ -252,6 +297,36 @@ func release(g,p: Vector2):
 	elif not W.balance(s,k-2): return
 	g.play_sound(g.SEAT,-8.)
 	g.save()
+
+func outlet_tip(h,dst: Vector2,n: int) -> String:
+	var g = h.game
+	var s = g.state
+	var preview := ""
+	var help := "Pull the centre weight to a lane to ease the lift"
+	if W.joins(s,n,1): help = "Pull the weight left for +6 trade or right for less load"
+	elif n%4!=3: help = "Pull the weight right to offer the next gate a trade route"
+	for side in [1,2]:
+		var point := hub(g,side)
+		var join := W.joins(s,n,side)
+		var ink: Color = h.GOLD if join else h.MINT
+		h.draw_circle(point,33,h.INK)
+		h.ring(point,33,ink)
+		h.label(point.x-32,point.y-1,"+6" if join else "−30%",17,ink,true,64)
+		h.label(point.x-32,point.y+16,"trade" if join else "load",14,h.WHITE,false,64)
+		if held==6 and g.north.pointer.distance_to(point)<47:
+			h.ring(point,39,h.WHITE)
+			g.north.arrow(h,dst.move_toward(point,41),point.move_toward(dst,46),ink,false)
+			if join: preview = "Join both streams   •   +6 trade when the gate seats"
+			else:
+				var load := W.load_at(s)
+				preview = "Open spillway   •   %.1f → %.1f N·m"%[load,.7*load]
+				if side==2 and n%4!=3: preview += "   •   Next gate can join"
+		elif held<0:
+			var origin := dst.move_toward(point,41)
+			g.north.arrow(h,origin,origin.move_toward(point,31),ink,false)
+	if held==6 and not preview and g.north.pointer.distance_to(dst)>42:
+		g.north.arrow(h,dst.move_toward(g.north.pointer,38),g.north.pointer)
+	return preview if preview else help
 
 func overlay(h) -> Array:
 	var g = h.game
@@ -274,7 +349,7 @@ func overlay(h) -> Array:
 			h.draw_circle(point,19,h.INK)
 			h.draw_circle(point,13,h.GOLD)
 			h.draw_circle(point,6,h.INK)
-	if held>0:
+	if held>0 and held!=6:
 		var src := hub(g,held) if held<3 else tray(held-2).get_center()
 		if g.north.pointer.distance_to(src)>4: g.north.arrow(h,src,g.north.pointer)
 	h.panel(802,116,422,553,h.INK,h.EDGE,18)
@@ -310,10 +385,16 @@ func overlay(h) -> Array:
 			h.label(mark.x-22,mark.y+7,str(reserve) if reserve else "+",21,h.GOLD,true,44)
 			if mass==target:
 				help = "Stage the upper weight on the gold + before 50%" if not reserve else "Weight %d staged   •   Switches at 50%%"%reserve
+		if W.can_route(s):
+			help = outlet_tip(h,dst,done)
+		elif mass==target and W.outlet(s,done):
+			help = "Joined streams   •   +6 trade when the gate seats" if W.joins(s,done,W.outlet(s,done)) else "Spillway open   •   30% less water pressure"
 		if rpm<.01: help = "Stalled   •   Match the weight and select Reduction"
 	h.label(825,555,status,20,h.WHITE,true)
 	h.draw_rect(Rect2(825,581,375,9),h.EDGE)
 	h.draw_rect(Rect2(825,581,375*u,9),h.MINT)
 	h.draw_rect(Rect2(1010,576,5,19),h.GOLD)
-	h.label(825,632,"Balance at 50% and 100%   •   V to survey",16,h.GOLD)
+	var footer := "Balance at 50% and 100%   •   V to survey"
+	if W.can_route(s): footer = "Choose a spillway   •   Drag from the centre"
+	h.label(825,632,footer,16,h.GOLD)
 	return [title,notice if notice and order==done else help]

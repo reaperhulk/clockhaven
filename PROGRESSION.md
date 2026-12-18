@@ -553,7 +553,9 @@ Five equal-speed lanes feed eight tiers of four floodgates. Each gate closes a l
 
 The last lift pair fitted on each lane of the causeway sets the load pattern. A mismatch adds 3.4 N·m of resisting torque per weight step at the screw, reflected back through the feed ratio. The game forecasts the feed torque and screw rpm for each weight. A gate earns four trade points, plus three for matching the load at halfway and three at the top. From tier two the upper load differs from the lower one. Tier three adds the gold stop on the left screw. Drop an upper weight there before halfway to change it automatically, even while offline.
 
-The active replay balances every gate, switching manually on tier two and staging the upper weight on later tiers. It takes 22m11s. The exploratory replay keeps the first weight for each lift and takes 26m15s. Longest gaps between pointer gestures are 45s and 52.2s respectively. Set `WEIR_FRAMES` to a directory during the rendered active replay for five seconds of the automatic change at 24 fps. The test compares gate displacement to the centre wheel angle every frame.
+After halfway, match the upper weight and pull the centre weight to either lane to open a spillway. A free lane takes 30% off the remaining water pressure. The mismatch penalty still applies in full if you swap weights again. A right outlet lets the next gate in the tier join from the left for six extra trade at full pressure. Water advances with screw travel and stops if the drive stalls.
+
+The active replay pairs all 32 gates for 416 trade in 21m39s, with at most 23s between gestures. Pass `--dry-weir` to the same replay to balance every gate without spillways for 320 trade in 22m11s, with a 45s maximum gap. The exploratory campaign keeps the first weight for each lift and takes 26m15s with a maximum gap of 52.2s. Set `WEIR_FRAMES` to a directory during the rendered active replay for five seconds of the automatic change at 24 fps. The test compares gate displacement to the centre wheel angle every frame.
 
 ## Kingdom Clocks
 

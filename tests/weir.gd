@@ -40,15 +40,19 @@ func continuity(s):
 	idle.couplings[4] = 0
 	idle.advance_offline(250.)
 	assert(W.progress(idle)==W.progress(s))
+	assert(W.flow(idle,W.count(s))==W.flow(s,W.count(s)))
 	var a = s.simulation_copy()
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
 		assert(s.save_game()==OK)
 		a.restore(0.)
+		assert(W.outlet(a,W.count(s))==W.outlet(s,W.count(s)))
+		assert(is_equal_approx(W.flow(a,W.count(s)),W.flow(s,W.count(s))))
 		assert(absf(W.progress(a)-W.progress(s))<.000001)
 	var b = s.simulation_copy()
 	a.advance_offline(200.)
 	for i in 400: b.advance(.5)
 	assert(W.count(a)==W.count(s)+1 and W.count(a)==W.count(b))
+	assert(W.outlet(a,W.count(s))==W.outlet(s,W.count(s)))
 	assert(W.reward(a)==W.reward(b) and is_equal_approx(a.brass,b.brass))
 	assert(is_equal_approx(a.Honey.travel(a),b.Honey.travel(b)))
 
@@ -67,6 +71,7 @@ func play(t):
 	assert(g.controls_open)
 	await t.capture("weir-help")
 	t.key(KEY_ESCAPE)
+	var route := fast and "--dry-weir" not in OS.get_cmdline_user_args()
 	for n in W.SIZE:
 		t.settle()
 		assert(view.focus==n and not W.links(s))
@@ -91,6 +96,7 @@ func play(t):
 		t.pull(view.hub(g,3-side),view.hub(g,0))
 		assert(W.active(s) and is_equal_approx(cash-W.COST,s.brass))
 		t.wait_for_drive(.2)
+		assert(not W.route(s,1))
 		var staged := fast and n>=8
 		if staged:
 			t.wait_for_drive(t.decision)
@@ -121,6 +127,7 @@ func play(t):
 				if staged:
 					assert(s.fleet.weir.mass==W.target(s,n,true) and not s.fleet.weir.reserve)
 				elif fast:
+					assert(not W.route(s,1))
 					t.wait_for_drive(t.decision)
 					var before := W.progress(s)
 					var k := W.target(s,n,true)
@@ -128,14 +135,53 @@ func play(t):
 					assert(W.progress(s)==before and W.load_at(s)<load)
 					if n==5: await t.capture("weir-balanced")
 					continue
+			if route and W.can_route(s):
+				t.wait_for_drive(t.decision)
+				var side_out := 2 if n%2==0 else 1
+				var join := W.joins(s,n,side_out)
+				assert(join==(n%2==1))
+				assert(not W.route(s,0) and not W.route(s,3))
+				var at := W.progress(s)
+				var weight := W.load_at(s)
+				if n==1:
+					var relief = s.simulation_copy()
+					assert(W.route(relief,2) and is_equal_approx(W.load_at(relief),weight*.7))
+					var legacy = s.simulation_copy()
+					legacy.fleet.weir.finished[0].resize(3)
+					assert(not W.joins(legacy,n,1))
+				if n in [0,1,30]: await t.capture("outlet%d"%n)
+				t.click(view.hub(g,0),true,false)
+				var dest: Vector2 = view.hub(g,side_out)
+				t.move_to(dest)
+				if n<2: await t.capture("spillway%d"%n)
+				t.click(dest,false,false)
+				assert(W.outlet(s,n)==side_out and not W.route(s,3-side_out))
+				assert(is_equal_approx(W.load_at(s),weight*(1. if join else .7)))
+				assert(W.progress(s)==at and W.flow(s,n)==0.)
+				if n<2:
+					t.wait_for_drive(2.)
+					assert(W.flow(s,n)>0. and W.flow(s,n)<1.)
+					continuity(s)
+				continue
 			t.wait_for_drive(2.)
+			if route and n==1 and u<.75 and W.progress(s)>=.75: await t.capture("joined")
 			var delta: float = (s.Honey.travel(s)-travel)*s.Rime.ratio(s)
 			assert(delta>0. and absf(angle_difference(angle-delta,d.gears[0].rotation.y))<.0001)
 			if W.active(s): assert(absf((W.progress(s)-u)*TAU*W.turns(n)-delta)<.00001)
 		assert(W.count(s)==n+1,str([n,W.progress(s),W.load_at(s)]))
-		assert(W.reward(s)==10*(n+1)-(0 if fast else maxi(0,n-3)*3))
+		if route:
+			assert(W.outlet(s,n)==(2 if n%2==0 else 1) and not W.outlet(s,n+1))
+			var flow = view.bays[n].flow
+			assert(flow.scale.x==1.)
+			if n%2:
+				var other = view.bays[n-1].flow
+				var end: Vector3 = Vector3.RIGHT*view.CHANNEL
+				assert(other.to_global(end).distance_to(flow.to_global(end))<.0001)
+				assert(not W.joins(s,n+1,1))
+		assert(W.reward(s)==10*(n+1)-(0 if fast else maxi(0,n-3)*3)+(6*((n+1)/2) if route else 0))
 		check(t,n)
 		if n%4==3: print("Weir ",n+1," | ",snappedf(t.elapsed-start,.01))
+	if route and t.decision==1.: assert(t.gaps.all(func(gap):return gap[0]<30.))
 	clearance(view)
 	t.key(KEY_V)
 	t.settle()

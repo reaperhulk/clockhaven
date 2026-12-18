@@ -3771,7 +3771,7 @@ func controls_menu():
 				["Weight → centre","Balance the load"],
 				["Second lane","Starts both screws"],
 				["Tier 3   •   gold +","Stage the upper weight"],
-				["V","Survey the weir"],
+				["Centre → lane","Route water after 50%"],
 				["Esc","Return to the map"]])
 		elif game.north.road.inside:
 			control_section(670,175,"North Causeway   [7]",[
@@ -4520,7 +4520,7 @@ func controls_menu():
 			return
 		if game.north.weir.inside:
 			label(147,673,"Join the lanes on either side of the gate. Match the weight to the load to speed up the screws.",17,WHITE,false,986)
-			label(147,698,"From the second tier, the load changes halfway through each lift.",16,MINT,false,986)
+			label(147,698,"Send water right, then left on the next gate for +6 trade. A free lane cuts water pressure by 30%.",16,MINT,false,986)
 			return
 		if game.north.road.inside:
 			label(147,673,"Multiply the two ratios to find the press speed. The slower first pass lays finer paving.",17,WHITE,false,986)

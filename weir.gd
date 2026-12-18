@@ -39,9 +39,41 @@ static func progress(s) -> float:
 	var w: Dictionary = s.fleet.weir
 	return clampf((s.Honey.travel(s)-w.start)*s.Rime.ratio(s)/(TAU*turns(w.done)),0.,1.)
 
+# A right-facing spillway can meet its neighbour in the same tier.
+# Original saves store three values per finished gate and no spillway.
+static func outlet(s,n: int) -> int:
+	if n<0 or n>count(s) or not s.fleet.has("weir"): return 0
+	if n==count(s): return s.fleet.weir.get("outlet",0)
+	var record: Array = s.fleet.weir.finished[n]
+	return record[3] if record.size()>3 else 0
+
+static func joins(s,n: int,side: int) -> bool:
+	return side==1 and n%4!=0 and outlet(s,n-1)==2
+
+static func can_route(s) -> bool:
+	if not active(s) or not s.fleet.weir.upper: return false
+	var n := count(s)
+	return not outlet(s,n) and s.fleet.weir.mass==target(s,n,true)
+
+static func route(s,side: int) -> bool:
+	if side not in [1,2] or not can_route(s): return false
+	s.fleet.weir.outlet = side
+	s.fleet.weir.opened = progress(s)
+	s.Honey.tune(s)
+	return true
+
+static func flow(s,n: int) -> float:
+	if n<count(s): return 1.
+	if not outlet(s,n): return 0.
+	var start: float = s.fleet.weir.opened
+	return clampf((progress(s)-start)/minf(.14,maxf(.000001,1.-start)),0.,1.)
+
 static func load_for(s,n: int,upper: bool,mass: int) -> float:
 	var error := absi(target(s,n,upper)-mass)
-	return (4.+.45*(n/4)+3.4*error)*s.Rime.ratio(s)
+	var side := outlet(s,n)
+	var pressure := 4.+.45*(n/4)
+	if upper and side and not joins(s,n,side): pressure *= .7
+	return (pressure+3.4*error)*s.Rime.ratio(s)
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
@@ -94,7 +126,11 @@ static func finish(s):
 			w.reserve = 0
 	else:
 		w.reward += 4+3*int(matched)+3*int(w.lower)
-		w.finished.append([w.mass,w.lower,matched])
+		var side := outlet(s,w.done)
+		if joins(s,w.done,side): w.reward += 6
+		w.finished.append([w.mass,w.lower,matched,side])
+		w.erase("outlet")
+		w.erase("opened")
 		w.done += 1
 		w.links = 0
 		w.mass = 0
