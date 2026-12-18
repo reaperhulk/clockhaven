@@ -189,7 +189,16 @@ func present(wide: bool,complete: int):
 			var b: Dictionary = links[grouped]
 			collect(b.deck,"deck"+str(b.street),false)
 			collect(b.roof,"roof"+str(b.street),false,sections.distant[b.street])
+			# The two straight runs have equal length. Their transforms
+			# encode the external tangents, including the signed slope.
+			collect(b.rig,"cable"+str(absi(b.drums.x-b.drums.y))+":"+str(b.drums.x+b.drums.y),false)
 			for side in 2:
+				var n: int = b.ends[side]
+				var post: Node3D = supports[n]
+				if not post.has_meta("instanced"):
+					var style: int = (b.street+side)%HUES.size()
+					collect(post,"post"+str(style)+":"+str(n%4),false)
+					post.set_meta("instanced",true)
 				collect(b.wheels[side],"wheel"+str(b.drums[side]),true)
 			collect(b.car,"lamp",true)
 			if b.has("cars"):
@@ -287,13 +296,13 @@ func sync(line,v,map,s):
 		var wide: bool = line.distant(v)
 		if wide:
 			while loom.wide_count<amount_woven/4:
-				loom.overview(self,map,links[loom.wide_count],s.fleet.banner.rows,loom.wide_count)
+				loom.overview(self,links[loom.wide_count],s.fleet.banner.rows,loom.wide_count)
 				loom.wide_count += 1
 				far = false
+		if loom.cloth: loom.cloth.visible = wide
 		for i in loom.wide_count:
 			var a: Dictionary = links[i].loom
-			if a.flat.visible==wide and a.rows[0].visible!=wide: continue
-			a.flat.visible = wide
+			if a.rows[0].visible!=wide: continue
 			for row in a.rows: row.visible = not wide
 		reader.sync(self,map,s,wide)
 	present(line.distant(v),count/2)

@@ -15,6 +15,7 @@ const DYES := [Color("167081"),Color("913354"),Color("364aa0"),Color("19674c"),C
 var supports := {}
 var feed: ShaderMaterial
 var wide_count := 0
+var cloth: MultiMeshInstance3D
 
 func mast(map,b,n: int,k: int):
 	if supports.has(n): return
@@ -149,19 +150,33 @@ func update(d,map,b,s,i: int):
 	a.needle.visible = p.x>EDGE+.03 and p.x<B.SPAN-EDGE-.03
 	feed.set_shader_parameter("feed",(p.x-B.SPAN*.5)*(-1. if rows%2 else 1.))
 
-# In the overview the side stitching is subpixel. Keep every woven
-# colour and let the bridge renderer instance the moving parts.
-func overview(d,map,b,patterns: Array,i: int):
+# A finished banner never changes its weave. Keep a single draw for all
+# distant cloth and leave the moving shuttles and close stitches alone.
+func overview(d,b,patterns: Array,i: int):
 	var a: Dictionary = b.loom
-	var c = map.city
-	var flat = c.group(b.node,Vector3.ZERO)
-	c.box(flat,X*B.SPAN*.5+U*(TOP-2.*BAND),Vector3(7.*WIDTH,4.*BAND,.06),DYES[b.street])
-	for j in 4:
-		for k in 7:
-			var p := X*(EDGE+WIDTH*(k+.5))+U*row_y(j)+Z*.06
-			c.box(flat,p,Vector3(.37,.37,.05),GOLD if patterns[4*i+j]&(1<<k) else JADE).rotation.z = PI*.25
-	map.Batch.bake_upright(flat,c.metal)
-	a.flat = flat
+	if not cloth:
+		cloth = MultiMeshInstance3D.new()
+		var fabric := ShaderMaterial.new()
+		fabric.shader = preload("res://banner_distance.gdshader")
+		cloth.material_override = fabric
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.use_custom_data = true
+		batch.mesh = BoxMesh.new()
+		batch.instance_count = B.LINKS
+		batch.visible_instance_count = 0
+		cloth.multimesh = batch
+		d.root.add_child(cloth)
+	var mesh := cloth.multimesh
+	var center := X*B.SPAN*.5+U*(TOP-2.*BAND)
+	var scale := Vector3(7.*WIDTH,4.*BAND,.06)
+	mesh.set_instance_transform(i,b.node.transform*Transform3D(Basis.from_scale(scale),center))
+	mesh.set_instance_color(i,DYES[b.street])
+	var rows := Color()
+	for j in 4: rows[j] = float(patterns[4*i+j])/127.
+	mesh.set_instance_custom_data(i,rows)
+	mesh.visible_instance_count = i+1
 	for k in 2:
 		var node = supports[b.ends[k]]
 		if not node.has_meta("instanced"):

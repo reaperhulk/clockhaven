@@ -118,12 +118,46 @@ func run():
 	frame(g)
 	await shot("banner-wide")
 	assert(d.far and line.wide and d.loom.wide_count==33)
-	for b in d.links:
-		assert(b.loom.flat.visible and not b.loom.rows[0].visible)
+	assert(d.loom.cloth.visible and d.loom.cloth.multimesh.visible_instance_count==33)
+	for i in 33:
+		var b: Dictionary = d.links[i]
+		assert(not b.loom.rows[0].visible)
+		var xf: Transform3D = d.loom.cloth.multimesh.get_instance_transform(i)
+		var local: Vector3 = b.node.transform.affine_inverse()*xf.origin
+		assert(local.distance_to(Vector3(B.SPAN*.5,d.loom.TOP-2.*d.loom.BAND,0.))<.0001)
+		assert(xf.basis.get_scale().is_equal_approx(Vector3(7.*d.loom.WIDTH,4.*d.loom.BAND,.06)))
+		var data: Color = d.loom.cloth.multimesh.get_instance_custom_data(i)
+		for j in 4: assert(roundi(127.*data[j])==s.fleet.banner.rows[4*i+j])
+	var cables := 0
+	for key in d.batches:
+		if not key.begins_with("cable") and not key.begins_with("post"): continue
+		var batch: Dictionary = d.batches[key]
+		var mesh: MultiMesh = batch.draw.multimesh
+		assert(mesh.instance_count==batch.nodes.size())
+		for k in batch.nodes.size():
+			var node: MeshInstance3D = batch.nodes[k]
+			assert(not node.visible and batch.draw.visible)
+			assert((d.root.global_transform*mesh.get_instance_transform(k)).is_equal_approx(node.global_transform))
+			assert(mesh.mesh.get_aabb().is_equal_approx(node.mesh.get_aabb()))
+			if key.begins_with("cable"): cables += 1
+			else: assert(mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]==node.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR])
+	assert(cables==66)
 	if output:
-		assert(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)<810)
-		assert(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)<800000)
+		assert(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)<600)
+		assert(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)<785000)
 	print("Banner overview | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," calls | ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
+	g.hud.mouse = line.marker(v,g,0,true)
+	assert(line.nearest(v,g,g.hud.mouse,true)==0)
+	g.hud.queue_redraw()
+	await shot("banner-seal")
+	press(g,line.VIEW.get_center())
+	frame(g)
+	assert(not d.root.visible)
+	press(g,d.ENTRY.get_center())
+	frame(g)
+	assert(d.root.visible and not d.far and not d.loom.cloth.visible)
+	for b in d.links:
+		for row in b.loom.rows: assert(row.is_visible_in_tree())
 	print("PASS: banner input | slip ",slip)
 	g.free()
 	await process_frame

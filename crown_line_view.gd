@@ -9,6 +9,7 @@ const MINT := Color("6aefdf")
 const PAINT := [Color("086d72"),Color("a64730"),Color("354c8e"),Color("1f7561"),Color("824561")]
 const ENTRY := Rect2(879,636,303,50)
 const BACK := Rect2(89,126,151,47)
+const SEAL = preload("res://crown_seal.svg")
 const VIEW := Rect2(1033,126,157,47)
 const STRIDE := .78
 var root: Node3D
@@ -430,13 +431,14 @@ func overlay(v,h) -> Array:
 					return parade.overlay(self,v,h)
 				return score_map(v,h)
 		var missing := L.count(s)/3-L.stars(s)
+		var over := nearest(v,g,h.mouse,true)
 		for i in L.count(s)/3:
 			if not L.missed(s,i): continue
 			var pt := marker(v,g,i,true)
-			h.draw_circle(pt,14.,INK)
-			h.draw_circle(pt,13.,GOLD,false,2.,true)
-			h.draw_circle(pt,5.,GOLD)
-		if missing: help = "Tap a gold ring to recover a seal   •   %d missing"%missing
+			var extent := Vector2.ONE*(21. if i==over else 14.)
+			h.draw_texture_rect(SEAL,Rect2(pt-extent,extent*2.),false)
+		if over>=0: help = "%s   •   Recover this seal for +60 trade"%g.survey.PLACE[over]
+		elif missing: help = "Tap a gold ring to recover a seal   •   %d missing"%missing
 		else: help = "Surveying the Eastworks drive   •   V to return"
 		return [title,notice if notice else help]
 	if tuning>=0: return bench(v,h,title)

@@ -1065,6 +1065,8 @@ Each band costs 300 million brass. Tension starts at 3.2 N and increases by 0.44
 
 On the chapter fixture, with no input delays, an all-teal pattern takes 35m 16s and earns 6,860 trade. Matching all patterns takes 38m 05.5s and earns 14,520 trade. Replaying through the controls with exact solutions and one-second decisions takes 40m 16.5s. Four-second decisions take 46m 59s. The longest measured gap between inputs was 20.5s on both routes.
 
+The distant cloth uses one instanced box per finished banner. Each instance carries four seven-bit rows, so the shader can draw the actual weave without separate diamond meshes. The close camera still uses the individual panels and moving thread. In the Linux software renderer at 1280 × 800, the completed banner overview went from 784 draw calls and 793,021 primitives to 511 calls and 767,719 primitives. These counts include the seal markers. The transfer between streets 5 and 6 went from 558 to 452 calls. These measurements describe rendering work. Frame times on Apple hardware need a separate benchmark.
+
 ## Songlines
 
 At about 16h 59m on the active route, the 33 completed banners become scores. Each has four pitches and seven columns. The reader follows the fitted drums and stops when its shaft stops. The melody travels out, the answer returns and the chorus plays all three voices together. A player can queue the next voice on the same street.
