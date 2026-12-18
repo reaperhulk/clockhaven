@@ -387,6 +387,6 @@ Select **Display → Choose chapter → Songlines → Revisit completed streets*
 
 Choose **Display → Choose chapter → Songlines → Unison**.
 
-1. Start trio 1. Can you identify which two readers to park by watching the map and turn counters? Try releasing them when the white marker reaches the gold dot.
+1. Start trio 1. Can you identify which two readers to park by watching the map and turn counters? Tap their numbers to park them. Tap again when the circles fill with mint. Can you time both releases while looking at the streets?
 2. Try the same trio again in Reduction. Is landing a silver or gold easier to judge? Do you understand the difference between your last result and your best?
 3. Start a different trio. End the trial before it finishes and come back to trio 1. Check that its medal survived. Leave the temporary session and check that your campaign is unchanged.

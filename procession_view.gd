@@ -9,6 +9,7 @@ var focus := -1
 var message := ""
 var seen := -1
 var lever := -1
+var pressed_badge := Vector2.INF
 var trio := 0
 var performing := false
 var button := -1
@@ -65,16 +66,45 @@ func trial_button(s,p: Vector2) -> int:
 	if NEXT.has_point(p): return 3
 	return -1
 
+func reader_point(line,v,g,t: Dictionary) -> Vector2:
+	var link: Dictionary = line.bridge.links[t.live.id]
+	var local: Vector3 = link.node.position+position(line.bridge,g.state,t)+Vector3.UP*link.loom.y
+	return g.screen_point(v.root.to_global(local))
+
+func badge(at: Vector2) -> Vector2:
+	# Clear both the 24 px counterweight hit area and the top toolbar.
+	var top := 196. if at.x>1010. else 112.
+	return Vector2(at.x,maxf(top,at.y-53.))
+
+# Positive means the moving reference has further to go. The rail, badge
+# and caption share one window, measured in turns of the same shaft.
+static func release_cue(reference: float,turns: float) -> bool:
+	return reference>0. and absf(reference-turns)<=.1
+
+static func lead(s) -> float:
+	var reference := 0.
+	for t in s.fleet.procession.tracks:
+		if t.has("live") and not t.live.has("park"):
+			reference = maxf(reference,P.remaining(s,t.live))
+	return reference
+
 func press(line,v,g,p: Vector2):
 	message = ""
 	held = -1
 	lever = -1
+	pressed_badge = Vector2.INF
 	button = trial_button(g.state,p)
 	if button>=0: return
 	var index := 0
 	for r in P.ROWS:
 		var t := P.track(g.state,r)
 		if not t.has("live"): continue
+		if P.trial(g.state):
+			var center := badge(reader_point(line,v,g,t))
+			if center.distance_to(p)<=20.:
+				pressed_badge = center
+				lever = t.live.id
+				return
 		if clutch_box(index).has_point(p):
 			lever = t.live.id
 			return
@@ -113,7 +143,12 @@ func release(line,v,g,p: Vector2):
 		for row in P.ROWS:
 			var entry := P.track(g.state,row)
 			if not entry.has("live"): continue
-			if entry.live.id==target and clutch_box(index).has_point(p) and P.clutch(g.state,row):
+			var accepted := clutch_box(index).has_point(p)
+			if pressed_badge.is_finite():
+				# Let a reader advance under a stationary finger. A swipe
+				# away or an arrival during the press cancels the gesture.
+				accepted = pressed_badge.distance_to(p)<=20.
+			if entry.live.id==target and accepted and P.clutch(g.state,row):
 				focus = row
 				g.play_sound(g.LATCH,-12.)
 				g.save()
@@ -197,14 +232,12 @@ func overlay(line,v,h) -> Array:
 	var info := "Drag a gold ring to the next shaft   •   500M brass"
 	if P.active(s): info = "Gold starts or extends a row   •   Tap a white ring to cancel"
 	if message: info = message
-	var reference := 0.
+	var reference := lead(s) if P.trial(s) else 0.
 	var scale := 1.
 	if P.trial(s):
 		for t in s.fleet.procession.tracks:
 			if not t.has("live"): continue
-			var turns := P.remaining(s,t.live)
 			scale = maxf(scale,t.live.run/(t.live.rate*TAU))
-			if not t.live.has("park"): reference = maxf(reference,turns)
 	var cleared := 0
 	var hot_count := 0
 	var parked := 0
@@ -216,9 +249,7 @@ func overlay(line,v,h) -> Array:
 			var i: int = t.live.id
 			var a := pin(line,v,g,i,t.back)
 			var b := pin(line,v,g,i,not t.back)
-			var link: Dictionary = line.bridge.links[i]
-			var local: Vector3 = link.node.position+position(line.bridge,s,t)+Vector3.UP*link.loom.y
-			var at: Vector2 = g.screen_point(v.root.to_global(local))
+			var at := reader_point(line,v,g,t)
 			var mid := a.lerp(b,.5)
 			var paused: bool = t.live.has("park")
 			if paused: parked += 1
@@ -235,11 +266,14 @@ func overlay(line,v,h) -> Array:
 				var y := box.position.y+48.
 				h.draw_line(Vector2(60,y),Vector2(194,y),h.EDGE,3.)
 				var x := 60.+134.*reference/scale
+				var cue := paused and release_cue(reference,turns)
+				if paused and reference>0.:
+					var half := 13.4/scale
+					h.draw_rect(Rect2(x-half,y-3,2*half,6),h.MINT)
 				h.draw_line(Vector2(x,y-4),Vector2(x,y+4),h.WHITE,2.)
 				h.draw_circle(Vector2(60.+134.*turns/scale,y),4.,color)
-				if paused and reference>0 and absf(turns-reference)<=.1: caption = "Release now"
-				h.draw_circle(at+Vector2(0,-22),10.,h.INK)
-				h.label(at.x-20,at.y-17,str(r+1),15,h.WHITE,true,40)
+				if cue: caption = "Resume now"
+				draw_clutch(h,at,r,paused,cue,reference-turns)
 			h.label(45,box.position.y+39,caption,14,h.WHITE,false,164)
 			var ready := P.can_trim(s,t.live)
 			if ready: hot_count += 1
@@ -291,8 +325,8 @@ func overlay(line,v,h) -> Array:
 		draw_trial(line,v,h,s)
 		if not P.trial(s):
 			return results(s)
-		info = "Park shorter runs   •   Resume when turns left match"
-		if parked: info = "Resume each row as its gold dot meets the white mark"
+		info = "Tap row numbers to park the two shorter runs"
+		if parked: info = "Tap a parked number when it turns mint"
 		elif spread(s)<=.1: info = "Gold alignment   •   Keep the readers moving together"
 		if P.running(s)<3:
 			info = "First reader home   •   Finish within half a turn"
@@ -309,6 +343,20 @@ func overlay(line,v,h) -> Array:
 	if P.trial(s):
 		return ["Unison   •   Trio %d   •   %d / 3 home   •   %.2f turns apart"%[trio+1,3-P.running(s),spread(s)],info]
 	return ["Procession   •   %d / 33 streets   •   %d / 8 rows   •   %d engaged   •   %d parked"%[P.count(s),cleared,P.running(s)-parked,parked],info]
+
+func draw_clutch(h,at: Vector2,r: int,paused: bool,cue: bool,gap: float):
+	var center := badge(at)
+	var ink = h.MINT if cue else h.GOLD if paused else h.WHITE
+	h.draw_line(at,center,h.INK,5.,true)
+	h.draw_line(at,center,ink,2.,true)
+	h.draw_circle(center,18.,h.INK)
+	h.draw_circle(center,15.,ink,cue,-1. if cue else 2.,true)
+	if paused and gap>.1 and gap<1.1:
+		var top := -PI/2
+		h.draw_arc(center,15.,top,top+TAU*(1.1-gap),48,h.MINT,4.,true)
+	if cue or h.mouse.distance_to(center)<=20.:
+		h.draw_circle(center,19.,ink,false,2.,true)
+	h.label(center.x-17,center.y+6,str(r+1),17,h.INK if cue else ink,true,34)
 
 func spread(s) -> float:
 	var d: Dictionary = s.fleet.procession.trial

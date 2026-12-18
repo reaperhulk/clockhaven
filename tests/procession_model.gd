@@ -1,5 +1,6 @@
 extends SceneTree
 const P = preload("res://procession.gd")
+const V = preload("res://procession_view.gd")
 
 func replay(s,width: int,reverse: bool):
 	var dt := 0.
@@ -70,6 +71,7 @@ func _initialize():
 	assert(absf(P.distance(restored,held.live)-saved)<1e-7)
 	restored.advance_offline(400.)
 	assert(P.count(restored)==6 and not P.active(restored))
+	check_delays()
 	print("PASS: procession model")
 	quit()
 
@@ -120,3 +122,44 @@ func check_unison(s):
 		assert(P.count(s)==33 and P.reward(s)==trade)
 	assert(ids.size()==33)
 	print("PASS: Unison | 11 gold | ",elapsed," seconds | worst gap ",s.fleet.procession.records.max())
+
+# Two deliberate parks, then react to the same indication as the map.
+func check_delays():
+	var base = preload("res://chapters.gd").new().unison_start(preload("res://survey.gd").new(),23)
+	for delay in [4,6,9]:
+		replay_cues(base.simulation_copy(),delay)
+
+
+func replay_cues(s,delay: int):
+	var grades := [0,0,0,0]
+	var worst := 0.
+	var missed := 0
+	for n in P.TRIOS:
+		assert(P.begin(s,n))
+		var slots := []
+		for r in P.ROWS:
+			if P.track(s,r).has("live"): slots.append(r)
+		slots.sort_custom(func(a,b): return P.remaining(s,P.track(s,a).live)<P.remaining(s,P.track(s,b).live))
+		for r in [slots[0],slots[1]]:
+			s.advance(.45)
+			assert(P.clutch(s,r))
+		var pending := {}
+		for step in 1800:
+			if not P.active(s): break
+			s.advance(.05)
+			var lead := V.lead(s)
+			for r in slots:
+				var t := P.track(s,r)
+				if not t.has("live") or not t.live.has("park"): continue
+
+				if not pending.has(r) and V.release_cue(lead,P.remaining(s,t.live)): pending[r] = step+delay
+				if pending.get(r,-1)==step: assert(P.clutch(s,r))
+		if P.active(s):
+			missed += 1
+			assert(P.abandon(s))
+			continue
+		var gap: float = s.fleet.procession.last.gap
+		worst = maxf(worst,gap)
+		grades[P.medal(gap)] += 1
+	print("Cue | ",delay*50," ms | ",grades," | worst ",worst," | missed ",missed)
+	assert(grades[3]==P.TRIOS and missed==0)

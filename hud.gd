@@ -3601,9 +3601,9 @@ func controls_menu():
 				["<   /   >","Choose a trio of streets"],
 				["Start Unison","Launch three readers"],
 				["Turns left","Read remaining shaft turns"],
-				["Park row","Pause the shorter runs"],
-				["White mark","Longest moving run"],
-				["Resume row","Match gold dot to mark"]])
+				["Tap a number","Park a shorter run"],
+				["Gold number","Parked • watch its ring"],
+				["Mint number","Tap to resume now"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
 			control_section(670,175,"Procession",[
 				["Gold ring","Tap or drag to next shaft"],

@@ -1096,3 +1096,5 @@ This optional timing challenge opens at the end of Procession. Eleven trios cove
 Medals measure the difference between the first and last arrivals in turns of the shared shaft. Bronze requires at most 0.50 turns, silver 0.25 and gold 0.10. Each trio retains the smallest gap. There is no trade payout, resource cost or progression gate.
 
 The reference simulation samples the clutches every 150 ms. It completed all eleven gold medals in 4m 04s of simulated play on the completed street fixture. The widest gap was 0.0813 turns. The campaign timeline excludes these optional retries.
+
+The cue replay starts from the Unison chapter, parks the shortest reader after 450 ms and the second shortest after another 450 ms. It samples the visible release condition every 50 ms and waits 200, 300 or 450 ms before engaging the clutch. All three runs earned eleven gold medals. The worst gap was 0.087 turns. Waiting for exact marker overlap before starting a 300 ms response earned eleven silvers in the comparison run. The mint fill marks the start of the release window. These are controlled response delays, and actual playtest timing may differ.

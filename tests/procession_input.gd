@@ -98,6 +98,7 @@ func run():
 	assert(trims==33 and P.count(s)==33 and not P.active(s) and error<.00002,str([steps,error]))
 	frame(g)
 	await shot("procession-done")
+	check_markers(g,v,line,f)
 	press(g,f.PREV.get_center())
 	assert(f.trio==10)
 	press(g,f.PLAY.get_center())
@@ -110,28 +111,36 @@ func run():
 	press(g,f.PLAY.get_center())
 	frame(g)
 	assert(P.trial(s))
-	var longest := 0.
-	for t in s.fleet.procession.tracks:
-		if t.has("live"): longest = maxf(longest,P.remaining(s,t.live))
-	var slot := 0
-	for t in s.fleet.procession.tracks:
-		if not t.has("live"): continue
-		if P.remaining(s,t.live)<longest: press(g,f.clutch_box(slot).get_center())
-		slot += 1
-	for k in 500:
+	var rows := []
+	for r in P.ROWS:
+		if P.track(s,r).has("live"): rows.append(r)
+	rows.sort_custom(func(a,b): return P.remaining(s,P.track(s,a).live)<P.remaining(s,P.track(s,b).live))
+	for r in [rows[0],rows[1]]:
+		g._process(.45)
+		var t := P.track(s,r)
+		var at: Vector2 = f.badge(f.reader_point(line,v,g,t))
+		gesture(g,at,at+Vector2(42,0))
+		assert(not t.live.has("park"))
+		press(g,at)
+		assert(t.live.has("park"))
+	var pending := {}
+	for step in 1200:
 		if not P.active(s): break
-		g._process(.15)
-		var lead := 0.
-		for t in s.fleet.procession.tracks:
-			if t.has("live") and not t.live.has("park"): lead = maxf(lead,P.remaining(s,t.live))
-		slot = 0
-		for t in s.fleet.procession.tracks:
-			if not t.has("live"): continue
-			if t.live.has("park") and P.remaining(s,t.live)>=lead: press(g,f.clutch_box(slot).get_center())
-			slot += 1
-		if k==7:
+		g._process(.05)
+		for r in rows:
+			var t := P.track(s,r)
+			if not t.has("live") or not t.live.has("park"): continue
+			if not pending.has(r) and f.release_cue(f.lead(s),P.remaining(s,t.live)):
+				pending[r] = step+6
+				g.hud.queue_redraw()
+				await shot("unison-cue-"+str(r))
+			if pending.get(r,-1)==step:
+				press(g,f.badge(f.reader_point(line,v,g,t)))
+				assert(not t.live.has("park"))
+		if step==7:
 			g.hud.queue_redraw()
 			await shot("unison-live")
+	assert(pending.size()==2)
 	assert(not P.active(s) and P.medal(s.fleet.procession.last.gap)==3)
 	frame(g)
 	await shot("unison-gold")
@@ -144,3 +153,38 @@ func run():
 	await process_frame
 	await create_timer(.4).timeout
 	quit()
+
+# Sample both belt directions, including the travel behind each midpoint.
+func check_markers(g,v,line,f):
+	var min_gap := INF
+	var max_step := 0.
+	var edge := INF
+	var toolbar := INF
+	var markers := []
+	for i in 33:
+		var link: Dictionary = line.bridge.links[i]
+		var mid: Vector2 = f.midpoint(line,v,g,i)
+		var points := PackedVector2Array()
+		for side in 2:
+			var last := Vector2.INF
+			for step in 41:
+				var t := {"back":bool(side),"live":{"id":i,"park":link.run*step/40.}}
+				var at: Vector2 = f.reader_point(line,v,g,t)
+				var center: Vector2 = f.badge(at)
+				edge = minf(edge,center.y-90.)
+				for box in [Rect2(89,126,332,47),Rect2(1033,126,157,47),f.ENTRY,Rect2(89,249,151,138)]:
+					toolbar = minf(toolbar,center.distance_to(center.clamp(box.position,box.end)))
+				if step: max_step = maxf(max_step,center.distance_to(last))
+				last = center
+				min_gap = minf(min_gap,center.distance_to(mid))
+				points.append(center)
+		markers.append(points)
+	var separation := INF
+	for i in 22:
+		for j in range(i+11,33,11):
+			for a in markers[i]:
+				for b in markers[j]:
+					separation = minf(separation,a.distance_to(b))
+	print("Marker clearance | mid ",min_gap," | max step ",max_step," | edge ",edge," | pair ",separation," | toolbar ",toolbar)
+	assert(min_gap>44. and separation>40. and toolbar>20. and edge>20.)
+	assert(max_step<5.)
