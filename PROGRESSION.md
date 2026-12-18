@@ -531,6 +531,12 @@ The assisted replay finishes the North Causeway at 12:52:41 and the Crown Weir a
 
 The comparison holds other assists enabled in both runs, including the Fleet, Skyway, silk cards, rim stops, Highlift water, organ bellows, lock cams and Delta pumps. These five changes together removed 24 gaps over a minute and saved 23m16s through the causeway.
 
+## Revisiting the kingdom
+
+After the final timed section the replay tests every survey destination against its actual camera mode. The opening test checks a locked destination and cancellation on a new save. The restored replay checks keyboard travel, clicks, cancelled drags and the angular position of every Luminarium spindle after travel.
+
+The rendered campaign also records 64 samples of the main gameplay update after 16 warm-up steps in each of six views. Find `industry/survey-updates-us.json` in the seven-day `inspection-campaign` artifact. Each entry is a CPU callback duration in microseconds. The test advances the drive at 60 simulation steps per second and excludes rendering and presentation waits. Use the frame overlay in the downloaded build to check actual frame times.
+
 ## Finding long gaps between gestures
 
 The campaign job summary compares both routes. The standard active replay fails if any recorded section goes over a minute without a pointer gesture. The `inspection-campaign` CI artifact includes `industry/active.csv`, `industry/explore.csv` and `industry/pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to check the timelines and regenerate the comparison. The `duration_s` column measures that section alone. The `cumulative_s` column includes the opening and all earlier sections. To reproduce a report locally, set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd`. The first two rows give the Eternal Sun and Crown times with empty gesture fields. The remaining rows each cover one section from Crown freight onwards. The summary uses hours, minutes and seconds and compares the opening, cam plates, Lantern Arcade, Saltglass Delta and current endpoint to the first five time targets. These checkpoints measure pace. They do not establish that each phase is complete. Sort by `longest_s` and use `start_s` to find that gap on the cumulative campaign clock. The opening uses simulation commands and has no pointer trace.

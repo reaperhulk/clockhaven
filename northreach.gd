@@ -2118,6 +2118,7 @@ func action(game, id):
 	var s = game.state
 	assist.release()
 	match id:
+		"survey": game.act("survey")
 		"index":
 			if N.ring_complete(s):
 				selected = 0
@@ -2524,6 +2525,7 @@ func input(game, event):
 				elif bridge.inside: view_bridge(game,not bridge.wide)
 				elif yard.inside: view_yard(game,not yard.overlook)
 				elif following: follow_relay(game,next_relay(s))
+			KEY_9: game.act("survey")
 			KEY_8:
 				if s.Weir.open(s): view_weir(game)
 			KEY_7:
@@ -3079,47 +3081,13 @@ func overlay(h):
 	h.panel(22,20,1236,68,h.INK,h.EDGE,19)
 	h.label(48,64,"Northreach" if open or detail else "Kingdom",32,h.WHITE,true)
 	if N.ring_complete(s):
-		h.label(268,49,"CHAPTER  V" if weir.inside or road.inside or engraver.inside or choir.inside or span.inside or gallery.inside or junction.inside else ("CHAPTER  IV" if ice.inside or gale.inside or organ.inside or coast.inside or fjord.inside or sunpress.inside or ridge.inside or foundry.inside or opal.inside or loom.inside or dial.inside or highlift.inside or rain.inside else "CHAPTER  III"),14,h.GOLD)
-		var progress := "%d / 4 cams"%(s.cam_orders.size()-N.pending_cams(s))
-		if N.Index.done(s)<24: progress = "%d / 24 blanks"%N.Index.done(s)
-		if Relay.unlocked(s): progress = "%d / 12 tiers"%Relay.built(s)
-		if Rounds.available(s): progress = "%d / 8 scores"%s.movements
-		if s.movements==8: progress = "%d / 16 rings"%s.Glass.total(s)
-		if s.Silk.open(s): progress = "%d / 12 silks"%s.Silk.count(s)
-		if s.Air.open(s): progress = "%d / 12 rigged"%s.Air.total(s)
-		if s.Skyway.ready(s): progress = "%d / 12 spans"%s.Skyway.count(s)
-		if s.Rose.open(s): progress = "%d / 24 cuts"%s.Rose.count(s)
-		if s.Water.open(s): progress = "%d / 18 flowers"%s.Water.total(s)
-		if s.Peal.open(s) and not span.inside: progress = "%d / 55 voices"%s.Peal.count(s)
-		if weir.inside: progress = "%d / 32 gates"%s.Weir.count(s)
-		elif road.inside: progress = "%d / 60 arches"%(s.Road.count(s)/2)
-		elif engraver.inside: progress = "%d / 15 cuts"%s.Etch.count(s)
-		elif s.Sync.open(s): progress = "%d / 25 links"%(s.Sync.count(s)/2)
-		elif s.Optics.open(s): progress = "%d / 60 lenses"%s.Optics.count(s)
-		elif junction.inside or s.Ballast.count(s)==180: progress = "%d / 90 pairs"%s.Cross.count(s)
-		elif s.Ballast.open(s): progress = "%d / 180 trips"%s.Ballast.count(s)
-		elif s.Rain.open(s): progress = "%d / 30 stations"%s.Rain.count(s)
-		elif s.Dial.open(s): progress = "%d / 72 stars"%s.Dial.count(s)
-		elif s.Weave.open(s): progress = "%d / 36 tapestries"%s.Weave.count(s)
-		elif s.Orchard.open(s): progress = "%d / 72 trees"%s.Orchard.count(s)
-		elif s.Ember.open(s): progress = "%d / 60 furnaces"%s.Ember.count(s)
-		elif s.Rime.open(s): progress = "%d / 60 lifts"%s.Rime.count(s)
-		elif s.Helio.open(s): progress = "%d / 24 plates"%s.Helio.count(s)
-		elif s.Prism.open(s): progress = "%d / 12 beacons"%s.Prism.count(s)
-		elif s.Delta.open(s): progress = "%d / 36 stations"%s.Delta.count(s)
-		elif s.Organ.open(s): progress = "%d / 18 chords"%s.Organ.count(s)
-		elif s.Wind.open(s): progress = "%d / 18 towers"%s.Wind.count(s)
-		elif s.Locks.open(s): progress = "%d / 18 lifts"%s.Locks.count(s)
-		elif s.Ice.open(s): progress = "%d / 30 thawed"%s.Ice.count(s)
-		elif s.Stars.open(s): progress = "%d / 24 charts"%s.Stars.count(s)
-		elif s.Honey.count(s)==18: progress = "%d / 12 lamps"%s.Honey.lit(s)
-		elif s.Honey.open(s): progress = "%d / 18 cells"%s.Honey.count(s)
-		# Keep the inspected workshop in the header when its final
-		# part unlocks the next destination on the map.
-		if ice.inside and s.Locks.open(s): progress = "%d / 18 lifts"%s.Locks.count(s)
-		if coast.inside: progress = "%d / 36 stations"%s.Delta.count(s)
-		if yard.inside: progress = "%d / 12 rigged"%s.Air.total(s)
-		h.label(268,71,progress,15,h.FAINT)
+		var site: int = game.survey.inspected(self)
+		if site<0:
+			site = game.survey.access(s).rfind(true)
+			if site==26 and s.Ballast.count(s)<180: site = 25
+		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
+		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
+		h.label(268,71,game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
@@ -3154,8 +3122,10 @@ func overlay(h):
 	h.label(435,71,"+"+h.amount(s.rate())+" / sec",15,h.MINT)
 	h.panel(895,32,156,43,h.PANEL,h.EDGE,12,"wide")
 	h.label(895,60,"Kingdom [Esc]" if detail else "Inspect",17,h.WHITE,false,156)
-	h.panel(1063,32,174,43,h.PANEL,h.EDGE,12,"city")
-	h.label(1063,60,"Back [K]",17,h.WHITE,false,174)
+	h.panel(1063,32,93,43,h.PANEL,h.EDGE,12,"survey")
+	h.label(1063,60,"Survey [9]",16,h.GOLD,false,93)
+	h.panel(1163,32,84,43,h.PANEL,h.EDGE,12,"city")
+	h.label(1163,60,"Back [K]",16,h.WHITE,false,84)
 	var i := selected if detail else available(s)
 	if not detail and held<0:
 		if hovered>=0: i = hovered

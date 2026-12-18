@@ -2547,11 +2547,11 @@ func world():
 	if game.fit_shift: gear_text = "Fit → Torque 1:1" if s.drive else "Fit → Speed 2:1"
 	elif not starter: gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
-	for i in 4:
-		var x: int = [874,976,1056,1171][i]
-		var width: int = [96,74,109,86][i]
-		panel(x,37,width,46,INK,EDGE,16,["ledger","tour","controls","display"][i])
-		label(x,66,["Book [Tab]","Tour [T]","Controls [?]","Display"][i],15,WHITE,false,width)
+	for i in 5:
+		var x: int = [874,946,1005,1094,1182][i]
+		var width: int = [67,54,84,83,75][i]
+		panel(x,37,width,46,INK,EDGE,14,["ledger","tour","survey","controls","display"][i])
+		label(x,66,["Book","Tour","Survey [9]","Controls","Display"][i],15,WHITE,false,width)
 	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.inspecting and not game.region:
 		crank_guide(s)
 	workshop_area = Rect2()
@@ -3542,7 +3542,7 @@ func controls_menu():
 	label(1041,115,"Esc   ×",17,WHITE,false,86)
 	if game.north.browsing:
 		control_section(155,175,"Kingdom map",[
-			["K   /   R","Previous view   /   Overview"],
+			["K   /   R   /   9","Back   /   Overview   /   Survey"],
 			["Hover   /   Click","Trace drive   /   Inspect"],
 			["Scroll or pinch","Inspect or widen the view"],
 			["Esc","Zoom out or leave the map"],
@@ -4185,7 +4185,7 @@ func controls_menu():
 		["0","Open the district clutch"],
 		["Chime rises / falls","Load gets lighter / heavier"]])
 	control_section(670,423,"View and sound",[
-		["T   /   K   /   B","Tour   /   Map   /   Carillon"],
+		["T / K / B / 9","Tour / Map / Carillon / Survey"],
 		["←   /   →","Rotate the view"],
 		["+   /   −","Zoom around the pivot"],
 		["P   /   F3","Show frame times"],
@@ -4356,6 +4356,9 @@ func _draw():
 	pins = {}
 	var s = game.state
 	hits.clear()
+	if game.survey.opened:
+		game.survey.draw(self)
+		return
 	if game.carillon.open:
 		game.carillon.overlay(self)
 		return

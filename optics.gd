@@ -61,6 +61,19 @@ static func phase(s,n: int) -> float:
 	var saved: float = s.fleet.optics.rotors[n]
 	return saved+s.Sync.rotation(s,n)+(extra(s,n%6) if n/6==row(s) else 0.)
 
+# Take one sample of the input shaft for the whole gallery. The saved
+# offsets and the in-progress cuts still belong to individual rotors.
+static func phases(s,n: int) -> PackedFloat64Array:
+	var result := PackedFloat64Array()
+	result.resize(n)
+	var travel: float = s.Honey.travel(s)
+	var ratio: float = s.Rime.ratio(s)
+	var r := row(s)
+	var saved: Array = s.fleet.optics.rotors
+	for i in n:
+		result[i] = saved[i]+s.Sync.rotation_at(s,i,travel,ratio)+(extra(s,i%6) if i/6==r else 0.)
+	return result
+
 static func collect(s):
 	var o: Dictionary = s.fleet.optics
 	for i in o.jobs:

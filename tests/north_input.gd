@@ -605,6 +605,7 @@ func run():
 	game.set_process(false)
 	game._process(0)
 	await capture("opening")
+	await preload("res://tests/survey.gd").opening(self)
 	map = game.north
 	# Retrace the zoom through the old pop-in boundary, then open the
 	# map from a half-visible city without resetting its opacity.

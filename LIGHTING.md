@@ -210,3 +210,9 @@ Across six Linux runs on Godot 4.6.3, synchronous entry took a median 51.52 ms. 
 The same build step that bakes the city writes `night_sky.res`. This stores one 4096 × 96 single-channel aurora period and an indexed mesh for 440 stars. Time, twilight and the second polar ribbon remain live. A checkout without the asset uses the same generator at launch. The packaged smoke test checks that Godot loaded the resource.
 
 On Linux with Godot 4.6.3, six alternating measurements gave median times of 88.9 ms to generate the two resources and 1.43 ms to load them with resource reuse disabled. These timings cover CPU preparation with a warm file cache and exclude the texture upload. The compressed file takes 264 KiB. The lighting test checks the star mesh counts, compares the rendered result to the generator, and tests motion across the aurora wrap.
+
+## Kingdom survey
+
+The survey uses one 3200 × 1024 transparent orthographic render of the connected kingdom. The HUD tints a monochrome copy for dormant sections and draws the unlocked portion in colour. The drawing is a geographic reference. It does not reproduce a player's individual gear choices or animate the drive.
+
+To refresh the drawing after changing the layout, run `godot --fixed-fps 60 --audio-driver Dummy --script tools/bake_survey.gd` in a graphical session with a completed Crown Weir profile. On Linux, set `XDG_DATA_HOME` to a copy of the completed profile's data directory. The fixed frame rate makes the water animation repeatable. The tool restores the save without offline progression, renders two adjacent tiles and writes `survey.png`. Run `godot --headless --import` before testing. Use the survey captures in the Northreach and campaign CI jobs to check the markers and boundaries in `survey.gd`. The positions use a 960-unit-wide reference image.

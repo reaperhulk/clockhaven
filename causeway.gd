@@ -103,7 +103,10 @@ static func finish(s):
 # Index each crank at top dead centre as the press clutch engages.
 # After that the pin and output wheel keep the same angular offset.
 static func stroke(s,n: int) -> float:
-	return (s.Honey.travel(s)-s.fleet.road.anchors[n])*s.Rime.ratio(s)*gain(target(n))
+	return stroke_at(s,n,s.Honey.travel(s),s.Rime.ratio(s))
+
+static func stroke_at(s,n: int,travel: float,ratio: float) -> float:
+	return (travel-s.fleet.road.anchors[n])*ratio*gain(target(n))
 
 static func foil_available(s) -> bool:
 	if not active(s) or count(s)%2==0 or s.fleet.road.strikes.back()>=0.: return false

@@ -203,6 +203,8 @@ func sync(map,s):
 	if batches and (not inside or not wide or done<C.SIZE*2): ungroup()
 	while bays.size()<=C.bay(s): build(map,bays.size())
 	var pct := C.progress(s)
+	var travel: float = s.Honey.travel(s)
+	var ratio: float = s.Rime.ratio(s)
 	for n in bays.size():
 		var d: Dictionary = bays[n]
 		# Fractional output ratios require the full turn count through every upstream mesh.
@@ -228,15 +230,16 @@ func sync(map,s):
 			d.gears[j*2].rotation.y = fmod(a,TAU)
 			a = map.city.mesh_phase(PI/2,a,t,64-t)
 			d.gears[j*2+1].rotation.y = fmod(a,TAU)
-		d.foil.visible = false
-		d.crown.visible = false
 		if sliding:
-			var phase := C.stroke(s,n)
+			var phase := C.stroke_at(s,n,travel,ratio)
 			d.crank.rotation.y = fmod(phase-a,TAU)
 			d.slide.position = d.p+X*6.4+U*7.+Z*(cos(phase)*THROW)
 			var strike: float = s.fleet.road.strikes[n]
 			d.foil.visible = strike>=0. and phase<strike
 			d.crown.visible = strike>=0. and phase>=strike
+		else:
+			d.foil.visible = false
+			d.crown.visible = false
 	if inside and wide and done==C.SIZE*2:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)

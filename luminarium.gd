@@ -160,10 +160,11 @@ func sync(map,s):
 	for i in o.jobs:
 		var job: Dictionary = o.jobs[i]
 		forming[job.id] = smoothstep(.45,1.,O.fraction(s,i)) if job.step==2 else 0.
+	var phases := O.phases(s,stations.size())
 	for n in stations.size():
 		var b: Dictionary = stations[n]
 		var i := n%6
-		var phase := O.phase(s,n)
+		var phase := phases[n]
 		if phase!=b.last:
 			b.rotor.rotation.y = fmod(phase,TAU)
 			b.last = phase

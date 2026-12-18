@@ -69,8 +69,11 @@ static func fit(s,k: int) -> bool:
 # A friction clutch couples it to the running shaft without a phase jump.
 static func rotation(s,n: int) -> float:
 	if not s.fleet.has("sync") or not s.fleet.sync.anchors.has(n): return 0.
-	var travel: float = s.Honey.travel(s)-s.fleet.sync.anchors[n]
-	return travel*s.Rime.ratio(s)*s.Cross.factor(s.Cross.target(n+6))
+	return rotation_at(s,n,s.Honey.travel(s),s.Rime.ratio(s))
+
+static func rotation_at(s,n: int,travel: float,ratio: float) -> float:
+	if not s.fleet.has("sync") or not s.fleet.sync.anchors.has(n): return 0.
+	return (travel-s.fleet.sync.anchors[n])*ratio*s.Cross.factor(s.Cross.target(n+6))
 
 static func fraction(s) -> float:
 	if not active(s): return 0.

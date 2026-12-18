@@ -4,6 +4,7 @@ var state := preload("res://kingdom.gd").new()
 var island := preload("res://island.gd").new()
 var polar := 0.0
 var carillon := preload("res://carillon.gd").new()
+var survey := preload("res://survey.gd").new()
 var north := preload("res://northreach.gd").new()
 const Streets = preload("res://streets.gd")
 var streets: Node3D
@@ -1934,6 +1935,9 @@ func abort_drag():
 	north.rain.held = -1
 	north.highlift.held = -1
 	north.junction.held = -1
+	north.weir.held = -1
+	north.road.held = -1
+	north.engraver.held = -1
 	north.choir.held = -1
 	north.span.held = -1
 	north.gallery.held = -1
@@ -3461,6 +3465,9 @@ func act(action, hand_fitted := false):
 		"carillon":
 			carillon.enter(self)
 			return
+		"survey":
+			survey.enter(self)
+			return
 		"kingdom":
 			north.open_map(self)
 			return
@@ -3608,6 +3615,9 @@ func _input(event):
 			overlay.reset_history()
 			display.select(1 if get_window().mode == Window.MODE_FULLSCREEN else display.SIZES.size())
 			return
+	if survey.opened:
+		survey.input(self,event)
+		return
 	if linking_dawn:
 		if event is InputEventMouseMotion:
 			pointer = event.position
@@ -3671,6 +3681,7 @@ func _input(event):
 			moved = true
 		if event.keycode in [KEY_ESCAPE,KEY_T,KEY_R,KEY_TAB,KEY_G]: abort_drag()
 		match event.keycode:
+			KEY_9: act("survey")
 			KEY_K: act("kingdom")
 			KEY_B: act("carillon")
 			KEY_M:

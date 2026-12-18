@@ -76,7 +76,7 @@ static func external_load(s) -> bool:
 static func travel(s) -> float:
 	if not s.fleet.has("hive"): return 0.
 	var h: Dictionary = s.fleet.hive
-	return h.travel+((s.shafts[4]-h.anchor)*ratio(h.gear) if driving(s) or s.Ice.count(s)>0 else 0.)
+	return h.travel+((s.shafts[4]-h.anchor)*ratio(h.gear) if s.Ice.count(s)>0 or driving(s) else 0.)
 
 static func limit(s) -> float:
 	if not driving(s): return INF

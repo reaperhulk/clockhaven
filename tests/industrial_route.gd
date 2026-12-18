@@ -212,6 +212,7 @@ func run():
 	report("relays")
 	await preload("res://tests/rounds.gd").new().play(self)
 	if cadence: cadence.close()
+	await preload("res://tests/survey.gd").complete(self)
 	print("PASS: industrial route and automatic cams")
 	quit()
 
