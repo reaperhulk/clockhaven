@@ -368,3 +368,7 @@ Choose **Display → Choose chapter → Songlines → Revisit completed streets*
 
 4. Press **V** from the completed score list. Find a street with three missed bells and open it by tapping the line on its banner. Can you recognise the line when the camera moves closer?
 5. Ring a bell on the saved chorus, then press **V** after it finishes. Does the new diamond make the improvement clear? Try **Gear seals** and **Street music** to switch tasks.
+
+## Street changes
+
+Open Banner Looms and complete four bands. Can you follow the highlighted spindle into the next street? While moving to the third street, tap once over a loom key. Check that you arrive with the pattern unchanged. After the fifth banner, does the wider view make the start of the next row easy to find?

@@ -11,6 +11,9 @@ const BACK := Rect2(89,126,151,47)
 const EMPTY := Vector2i(-1,-1)
 const HUES := [Color("177D80"),Color("B95135"),Color("4D63AA"),Color("A33C60"),Color("187550")]
 var inside := false
+var transfer: Tween
+var departure := -1
+var destination := -1
 var reader := preload("res://song_reader.gd").new()
 var loom := preload("res://banner_loom.gd").new()
 var freight := preload("res://lantern_view.gd").new()
@@ -311,6 +314,32 @@ func enter(line,v,g):
 	g.north.view_rail(g,-13)
 	g.survey.arrive(g)
 
+func handoff(g,from: int,to: int):
+	if from==to: return
+	departure = from
+	destination = to
+	g.north.view_rail(g,-13,true)
+	transfer = g.flight
+
+func crossing(g) -> bool:
+	return transfer and transfer==g.flight and transfer.is_running()
+
+func transit(line,v,h) -> Array:
+	var g = h.game
+	var a := B.ends(departure)
+	var b := B.ends(destination)
+	var site := b.x if a.y==b.x else b.y if a.x==b.y else -1
+	var text := "Next row   •   "+str(g.survey.PLACE[b.x]) if site<0 else "Shared shaft   •   "+str(g.survey.PLACE[site])
+	h.panel(370,112,540,55,h.INK,h.EDGE,14)
+	h.label(370,147,text,19,h.GOLD,true,540)
+	var pin := site if site>=0 else b.x
+	var y: float = 14.+.67*(line.street(pin)%2) if freight.banner.inside else height(line,pin)
+	var p: Vector2 = g.screen_point(v.root.to_global(origin(line,v,pin)+U*y))
+	if Rect2(30,200,1220,458).has_point(p):
+		h.draw_circle(p,28.,INK,false,6.,true)
+		h.draw_circle(p,28.,MINT,false,2.5,true)
+	return ["%s   ↔   %s"%[g.survey.PLACE[b.x],g.survey.PLACE[b.y]],"Street %d of 33   •   Tap to arrive"%(destination+1)]
+
 func tick(v,g):
 	if not inside: return
 	if freight.inside: return freight.tick(g)
@@ -329,8 +358,7 @@ func tick(v,g):
 	note = ""
 	g.play_sound(g.FINISH if now%2==0 else g.LATCH,-9.)
 	if now%2==0 and now<66:
-		g.north.view_rail(g,-13)
-		g.survey.arrive(g)
+		handoff(g,now/2-1,now/2)
 
 func hit(line,v,g,p: Vector2) -> int:
 	for i in 2:
@@ -338,6 +366,11 @@ func hit(line,v,g,p: Vector2) -> int:
 	return -1
 
 func press(line,v,g,p: Vector2):
+	if crossing(g):
+		transfer.custom_step(3.)
+		g.update_camera()
+		held = 99
+		return
 	if freight.inside: return freight.press(self,line,v,g,p)
 	held = -1
 	note = ""
@@ -350,6 +383,9 @@ func press(line,v,g,p: Vector2):
 		if side>=0: held = 3+side
 
 func release(line,v,g,p: Vector2):
+	if held==99:
+		held = -1
+		return
 	if freight.inside: return freight.release(self,line,v,g,p)
 	var pick := held
 	held = -1
@@ -381,6 +417,7 @@ func release(line,v,g,p: Vector2):
 	else: note = "Finish the current job first" if s.Post.busy(s) else "Need 160M brass"
 
 func overlay(line,v,h) -> Array:
+	if crossing(h.game): return transit(line,v,h)
 	if freight.inside: return freight.overlay(self,line,v,h)
 	var g = h.game
 	var s = g.state

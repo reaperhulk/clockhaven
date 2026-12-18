@@ -2,6 +2,46 @@ extends "res://tests/bridge_input.gd"
 const M = preload("res://banner.gd")
 const LoomPolicy = preload("res://tests/banner_model.gd")
 
+# Sample the actual tween at 60 Hz. Keep the common spindle on screen
+# and limit camera jumps in screen units, including the longest row return.
+func travel_check(g,v,d,n: int):
+	assert(d.crossing(g))
+	var start: Vector3 = g.focus
+	var target: Vector3 = v.root.global_position+d.focus(v.line,v,g.state)
+	var span := start.distance_to(target)
+	var peak := 0.
+	var speed := 0.
+	var before := start
+	var last := 0.
+	var shared := B.ends(n-1).y==B.ends(n).x
+	for j in 130:
+		g.flight.custom_step(1./60.)
+		g.update_camera()
+		var t: float = start.distance_to(g.focus)/span
+		assert(t>=last-.0001 and t<1.0001)
+		last = t
+		peak = maxf(peak,g.zoom)
+		speed = maxf(speed,before.distance_to(g.focus)/g.zoom)
+		before = g.focus
+		if shared:
+			var site := B.ends(n).x
+			var pin: Vector3 = d.origin(v.line,v,site)+Vector3.UP*(14.+.67*(v.line.street(site)%2))
+			assert(Rect2(20,170,1240,510).has_point(g.screen_point(v.root.to_global(pin))))
+		if j in [10,28,48] and n==1 or j==49 and n==5:
+			g._process(.001)
+			g.hud.queue_redraw()
+			g.flight.set_speed_scale(0.)
+			await shot("street-%d-%02d"%[n,j])
+			g.flight.set_speed_scale(1.)
+			if n==5 and output:
+				assert(d.far)
+				print("Street overview | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," calls | ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
+		if t>.99999 and absf(g.zoom-19.2)<.001: break
+	assert(last>.9999 and peak>30. and speed<.06,str([n,last,peak,speed]))
+	print("Street transfer | ",n," | span ",span," | peak ",peak," | max step ",speed)
+	g.flight.custom_step(3.)
+	g.update_camera()
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,22)
@@ -52,6 +92,11 @@ func run():
 		var pending: int = f.draft
 		s.advance(90.)
 		frame(g)
+		if n in [3,19]: await travel_check(g,v,d,(n+1)/4)
+		if n==7:
+			assert(d.crossing(g))
+			press(g,f.card(1).get_center())
+			assert(not d.crossing(g) and f.draft==pending)
 		frame(g)
 		assert(f.draft==pending and M.count(s)==n+1 and M.reward(s)==110*(n+1))
 		if n==3: await shot("banner-second")

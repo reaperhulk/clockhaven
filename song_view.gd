@@ -118,7 +118,7 @@ func tick(g):
 	prepare(s)
 	if n%3==0:
 		g.play_sound(g.SEAT,-13.)
-		if n<S.SIZE: travel(g)
+		if n<S.SIZE: g.north.sunline.line.bridge.handoff(g,n/3-1,n/3)
 
 func point(d,line,v,g,k: int,row: int) -> Vector2:
 	var pair := S.B.ends(index(g.state))

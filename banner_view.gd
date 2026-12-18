@@ -51,7 +51,7 @@ func tick(g):
 	seen = n
 	prepare(g.state)
 	g.play_sound(g.FINISH if n%4==0 else g.SEAT,-10.)
-	if n%4==0 and n<M.SIZE: travel(g)
+	if n%4==0 and n<M.SIZE: g.north.sunline.line.bridge.handoff(g,n/4-1,n/4)
 
 func press(d,line,v,g,p: Vector2):
 	if song.inside: return song.press(d,line,v,g,p)

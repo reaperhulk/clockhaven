@@ -163,7 +163,8 @@ var groups := {}
 var batched := false
 
 func distant(v) -> bool:
-	if not wide or v.close!=-13 or not v.inside: return false
+	if v.close!=-13 or not v.inside: return false
+	if not wide and not (bridge.inside and bridge.transfer and bridge.transfer.is_running()): return false
 	var camera: Camera3D = v.root.get_viewport().get_camera_3d()
 	return camera!=null and camera.size>=40.
 

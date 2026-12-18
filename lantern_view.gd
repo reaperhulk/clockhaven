@@ -88,7 +88,7 @@ func tick(g):
 		if not planning:
 			selected = -1
 			held = -1
-			if now<L.SIZE: travel(g)
+			if now<L.SIZE and now>0: g.north.sunline.line.bridge.handoff(g,L.link(now-1),L.link(now))
 		planning = false
 		note = ""
 	var loaded: bool = L.active(s) and s.fleet.lantern.live.aboard

@@ -607,6 +607,16 @@ func tower_bounds(site: Dictionary, right: Vector3, up: Vector3) -> Rect2:
 # Both ends use the regular cameras so Esc can interrupt at any point.
 func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector3, finish: Vector3):
 	var arc := 4*t*(1-t)
+	if sunline.inside and sunline.close==-13:
+		# Pull out before crossing a row. The shared spindle stays in
+		# frame on short transfers, with zero velocity at both ends.
+		var span := origin.distance_to(target)
+		var pan := smoothstep(0.,1.,t)
+		game.focus = origin.lerp(target,pan)
+		game.yaw = lerpf(start.x,finish.x,t)
+		game.pitch = lerpf(start.y,finish.y,t)+(.98-(start.y+finish.y)*.5)*arc
+		game.zoom = lerpf(start.z,finish.z,t)+clampf(span*.76,6.,68.)*arc
+		return
 	game.focus = origin.lerp(target,t)
 	game.yaw = lerpf(start.x,finish.x,t)
 	game.pitch = lerpf(start.y,finish.y,t)+(.24 if selected in N.PRESSES else .49)*arc
@@ -1387,6 +1397,8 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		var duration := 1.1+absf(game.yaw-yaw)*.35
 		if sunline.inside and sunline.close==-12:
 			duration = minf(2.6,duration+game.focus.distance_to(pos)*.005)
+		if sunline.inside and sunline.close==-13:
+			duration = clampf(.74+game.focus.distance_to(pos)*.011,.86,1.7)
 		game.flight.tween_method(follow_tool.bind(game,game.focus,pos,start_view,end_view),0.,1.,duration)
 		return
 	game.flight.tween_property(game,"focus",pos,0.78)
@@ -2740,7 +2752,7 @@ func input(game, event):
 	# Rain Choir slides and freight bookings stay interactive during
 	# changeover. Freight projects the dock using the current camera.
 	var interactive := sunline.inside and (sunline.close==-9 or (
-		sunline.close==-13 and sunline.line.bridge.freight.inside))
+		sunline.close==-13 and (sunline.line.bridge.freight.inside or sunline.line.bridge.crossing(game))))
 	if not dormant or (game.flight and game.flight.is_running() and not interactive):
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed: start = event.position
@@ -3749,7 +3761,10 @@ func overlay(h):
 	if sunline.inside and busy and sunline.close==-12:
 		goal = "Duets   •   Pumps %d → %d"%[sunline.duet.a+1,sunline.duet.b+1]
 		help = "Following the next performance" if s.Duet.active(s) else "Approaching the music boxes"
-	if sunline.inside and not busy:
+	if sunline.inside and busy and sunline.close==-13:
+		goal = "Crown Line"
+		help = "Following the drive"
+	if sunline.inside and (not busy or (sunline.close==-13 and sunline.line.bridge.crossing(game))):
 		var tips := sunline.overlay(h)
 		goal = tips[0]
 		help = tips[1]

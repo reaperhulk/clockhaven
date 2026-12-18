@@ -968,3 +968,7 @@ Each street has one bass register. Use **Treble → Bass** before playing or que
 To try this in a temporary session, choose **Display → Choose chapter → Songlines → Revisit completed streets**.
 
 From the completed score list, select **Street map** or press **V**. Each banner shows the seven notes of its best chorus. Filled diamonds mark successful bell strikes. Gold lines can still improve, and mint lines have reached their maximum score. Hover to compare scores, then tap the line to replay it. **Gear seals** switches back to the mechanical refit view.
+
+Automatic street changes in Skybridges, Lantern Freight, Banner Looms and Songlines follow the shared shaft. For a new row the camera rises over the line and marks the arrival shaft. Tap the scene during the move to arrive immediately.
+
+To record a crossing locally, run `godot --fixed-fps 30 --audio-driver Dummy --write-movie /tmp/street.avi --script tests/street_capture.gd`. Append `-- --row` to record a row change.
