@@ -446,6 +446,11 @@ func draw_sky(h,can: Array,hover: int):
 		status = "Kingdom restored   •   %s   •   %s"%[text,progress(s,41)]
 		if s.Duet.count(s)>0:
 			var balance: int = s.fleet.duet.settings.values().count(s.Duet.BALANCE)
+			if s.Duet.Charter.crowned(s):
+				status += "   •   Crown earned"
+				balance = 0
+				for medal in s.fleet.duet.medals:
+					if medal%2==0: balance += 1
 			if balance: status += "   •   %d balanced channel%s"%[balance,"" if balance==1 else "s"]
 			if s.Duet.reward(s): status += "   •   +%d trade"%s.Duet.reward(s)
 	elif last>=SKY:

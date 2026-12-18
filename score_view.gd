@@ -105,6 +105,30 @@ func install(v,map,s,i: int,job: Array):
 		mark.quaternion = Quaternion(U,dir)
 	map.Batch.bake_upright(drum.pins,c.metal)
 
+# The final roof has a .26 radius cap at 8.33 and a .21 radius spire.
+# The crown rises from its lip, with open space around the spire.
+func crown(map,drum):
+	var c = map.city
+	var top = c.group(drum.body,U*8.33)
+	drum.crown = top
+	if castings.has("crown"):
+		var body := MeshInstance3D.new()
+		body.mesh = castings.crown
+		body.material_override = map.Batch.painted
+		top.add_child(body)
+		return
+	for j in 8:
+		var ray := Z.rotated(U,TAU*j/8.)
+		var stem = c.group(top,ray*.235)
+		stem.quaternion = Quaternion(U,(ray*.42+U*.34).normalized())
+		c.drum(stem,U*.27,.025,.54,GOLD,.084,6)
+		var p := ray*.655
+		c.drum(top,p+U*.53,.094,.39,GOLD,.045,8)
+		c.drum(top,p+U*.79,.09,.14,TONES[j%3],.012,8)
+		var edge = c.box(top,ray.rotated(U,PI/8.)*.605+U*.39,Vector3(.501,.17,.07),GOLD)
+		edge.rotation.y = TAU*(j+.5)/8.
+	shared(map,top,"crown")
+
 func sync(v,map,s):
 	var done := S.count(s)
 	var wide: bool = v.inside and v.close in [-7,-10,-11] and done==S.SIZE
@@ -123,7 +147,11 @@ func sync(v,map,s):
 			install(v,map,s,i,s.fleet.score.log[i])
 			drums[S.site(s,i)].rotor.rotation.y = 0.
 		built = done
-	if done==S.SIZE: v.duet.sync(v,map,s)
+	if done==S.SIZE:
+		v.duet.sync(v,map,s)
+		if s.Duet.Charter.crowned(s) and not drums[0].has("crown"):
+			if batches: ungroup()
+			for drum in drums.values(): crown(map,drum)
 	if wide:
 		if not batches: batches = map.Instances.districts(map,[root],true)
 		for batch in batches: batch.sync_group(true)

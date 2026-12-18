@@ -175,6 +175,7 @@ func _ready():
 	if chapters.active>=0:
 		chapters.initial = chapters.progress(self)
 		survey.visit(self,chapters.site())
+		if chapters.charter(): north.sunline.duet.open_plan(state)
 		started_at = Time.get_ticks_msec()
 	if asset_trial:
 		var ready_at := Time.get_ticks_usec()
@@ -3230,7 +3231,7 @@ func _process(delta):
 		if chapters.active>=0 and splits.is_empty() and chapters.progress(self)!=chapters.initial:
 			splits["First progress"] = elapsed()
 		var hidden := not test_focused or survey.opened or display.opened or controls_open or hud.confirm or rewinding>0 or tour_time>=0
-		gaps.sample(Time.get_ticks_msec()-started_at,"" if hidden else (survey.PLACE[chapters.site()] if chapters.active>=0 else gaps.context(state)))
+		gaps.sample(Time.get_ticks_msec()-started_at,"" if hidden else (chapters.title(self) if chapters.active>=0 else gaps.context(state)))
 	if orbiting():
 		orbit_feedback()
 	else:

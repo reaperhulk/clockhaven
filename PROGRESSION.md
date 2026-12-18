@@ -605,6 +605,14 @@ The water divides equally between the two cylinders. Together they consume 21 me
 
 The active and assisted routes tune every channel for Chord, using the second pump, then refit one channel for Balance. The exploratory route runs each channel on one pump for Chord, then adds the second pump on each Balance replay. The checks cover both input gestures, cylinder phase, a disconnected drive, changing pump load, save recovery, offline completion and repeat rewards.
 
+## Crown Charter
+
+This optional optimization puzzle opens after one duet. The 28 pumps and the waterways the player built form a bipartite graph. The smallest number of Balance channels covering all pumps equals 28 minus the size of a maximum matching. The rest of the channels can supply trade. A disconnected garden can still earn the crown because every pump is a destination on at least one route. The player can use any optimal layout.
+
+On the active layout, 14 Balance and 31 Chord links deliver 992 trade while protecting every pump. Signing fits known settings and never awards medals. The test starts with all Chord medals, earns and switches away from one Balance setting, then signs and runs the 13 missing arrangements. It takes about 7½ simulated minutes with a single pump per performance. This excludes the time to solve the layout and runs separately from the campaign timing tables.
+
+Completing a signed layout activates both bonuses on every channel where both medals have been earned, including medals acquired later. Switching arrangements preserves the crown. The reward is local to the restored kingdom.
+
 ## Four-second decisions with optional assists
 
 Run `python3 tools/fieldwork.py /tmp/clockhaven-fieldwork` from the project root. This uses a temporary save folder. CI runs the same test alongside the two standard routes and publishes `inspection-fieldwork` with a CSV timeline and a summary. The replay uses the slower route’s four-second decision setting and takes optional hands-on actions. It preserves the low ratios in Gale Reach and the slower lifts on the North Causeway. It fails if any section after the Crown beacon goes more than a minute between pointer gestures.

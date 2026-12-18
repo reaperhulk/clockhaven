@@ -17,6 +17,7 @@ const STARTS := [
 	[39,"canopy","12h 48m","Trace a path from Pump through every Dew stop to Bloom."],
 	[40,"score","13h 20m","Slide the rows to match each beat and play a score."],
 	[41,"duet","13h 49m","Drag along a channel and earn a medal with two pumps."],
+	[41,"charter","After Duets","Protect all 28 pumps with as few teal links as possible."],
 ]
 
 var choosing := false
@@ -38,7 +39,22 @@ func load_start(survey,index: int):
 func site() -> int:
 	return STARTS[active][0]
 
+func charter() -> bool:
+	return active>=0 and STARTS[active][1]=="charter"
+
+func title(g) -> String:
+	return "Crown Charter" if charter() else g.survey.PLACE[site()]
+
 func progress(g) -> String:
+	if charter():
+		var s = g.state
+		var plan := s.Duet.Charter.signed_plan(s) as Array
+		if s.Duet.Charter.crowned(s): return "Crown earned"
+		var matched := 0
+		if plan:
+			for id in s.fleet.duet.settings:
+				if s.Duet.mode(s,id)==int(id not in plan): matched += 1
+		return "%d / %d links"%[matched,s.Duet.count(s)]
 	return g.survey.progress(g.state,site())
 
 func draw(h):
@@ -48,12 +64,12 @@ func draw(h):
 	h.label(184,153,"Times show when an active run reaches each place. Your own save stays safe.",16,h.FAINT,false,912)
 	for i in STARTS.size():
 		var entry: Array = STARTS[i]
-		var x := 220+284*(i%3)
-		var y := 174+75*(i/3)
+		var x := 216+215*(i%4)
+		var y := 177+94*(i/4)
 		var lit := i==pick
-		h.panel(x,y,272,66,h.PANEL,h.MINT if lit else h.EDGE,13,"chapter_"+str(i))
-		h.label(x+18,y+28,survey.PLACE[entry[0]],21,h.MINT if lit else h.WHITE,true)
-		h.label(x+18,y+52,entry[2]+("   •   Optional" if entry[0]==41 else ""),16,h.FAINT)
+		h.panel(x,y,203,83,h.PANEL,h.MINT if lit else h.EDGE,13,"chapter_"+str(i))
+		h.label(x+13,y+33,"Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
+		h.label(x+13,y+62,entry[2]+("   •   Optional" if entry[0]==41 else ""),14,h.FAINT)
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 	h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")

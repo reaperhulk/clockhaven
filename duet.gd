@@ -1,6 +1,7 @@
 extends RefCounted
 ## A split stream delivers equal volumes to the paired cylinders. Only
 ## channels that the player actually laid can carry a duet.
+const Charter = preload("res://charter.gd")
 const BALANCE := 0
 const CHORD := 1
 
@@ -136,15 +137,21 @@ static func finish(s):
 	var w: Dictionary = s.fleet.duet
 	var job: Array = w.live
 	var id := key(job[0],job[1])
-	var old := mode(s,id)
 	var kind: int = job[3]
-	var change := int(kind==BALANCE)-int(old==BALANCE)
-	for n in [job[0],job[1]]: w.assists[n] += change
-	w.trade += 32*(int(kind==CHORD)-int(old==CHORD))
-	w.settings[id] = kind
+	install(s,id,kind)
 	w.medals[id*2+kind] = true
+	if Charter.signed_plan(s): Charter.check(s,links(s))
 	w.start = -1.
 	w.paired = false
 	w.filled = 0.
 	w.live = []
 	s.Honey.tune(s)
+
+
+static func install(s,id: int,kind: int):
+	var w: Dictionary = s.fleet.duet
+	var old := mode(s,id)
+	var change := int(kind==BALANCE)-int(old==BALANCE)
+	for n in [id/28,id%28]: w.assists[n] += change
+	w.trade += 32*(int(kind==CHORD)-int(old==CHORD))
+	w.settings[id] = kind

@@ -150,11 +150,15 @@ func run():
 			var primitives := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 			print("Duets chart | ",calls," calls | ",primitives," primitives")
 			assert(calls<240 and primitives<60000)
+		if g.chapters.charter():
+			assert(g.north.sunline.duet.planning)
+			assert(g.north.sunline.duet.budget>=14)
+			assert(g.state.Duet.count(g.state)==g.north.sunline.duet.links.size())
 		match site:
 			12: first_chart(g)
 			40: first_score(g)
-			41: first_duet(g)
-		if site in [40,41]:
+			41: if not g.chapters.charter(): first_duet(g)
+		if site in [40,41] and not g.chapters.charter():
 			await shot("playing"+str(i))
 			if site==41:
 				var line = g.north.sunline
@@ -174,7 +178,7 @@ func run():
 		assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
 		await tap("display")
 		assert(g.display.opened)
-		assert(g.gaps.report(g).contains(g.survey.PLACE[g.chapters.site()]))
+		assert(g.gaps.report(g).contains(g.chapters.title(g)))
 		await shot("results"+str(i))
 		await tap("playtest")
 		await scene_changed

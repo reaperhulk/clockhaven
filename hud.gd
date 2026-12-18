@@ -3999,7 +3999,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.north.sunline.close<=-11:
+		if game.north.sunline.inside and game.north.sunline.close==-11 and game.north.sunline.duet.planning:
+			control_section(670,423,"Crown Charter",[
+				["Tap a link","Change its assignment"],
+				["Teal","Protect both pumps"],
+				["Gold","Keep 32 trade"],
+				["Sign plan","Fit earned settings"],
+				["Play next","Learn a missing setting"],
+				["Revise","Edit the signed layout"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,423,"Channel settings",[
 				["Ring on partner","Toggle second pump"],
 				["Column","Multiply both counts"],
@@ -4230,7 +4238,7 @@ func controls_menu():
 			return
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)
-			label(147,698,"Balance reduces resistance at both pumps. Chord adds trade. Replaying a channel replaces its bonus.",16,MINT,false,986)
+			label(147,698,"Balance reduces pump load. Chord adds trade. Complete the Crown Charter to keep both earned bonuses.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			label(147,673,"Count the pins in each column. Slide a band horizontally to move all its pins together.",17,WHITE,false,986)
@@ -4429,7 +4437,7 @@ func display_menu():
 		panel(921,169,313,558,INK,EDGE,22)
 		label(921,222,"Playtest   "+game.elapsed(),24,GOLD,true,313)
 		if game.chapters.active>=0:
-			label(921,300,game.survey.PLACE[game.chapters.site()],22,WHITE,true,313)
+			label(921,300,game.chapters.title(game),22,WHITE,true,313)
 			label(921,346,"Start   "+game.chapters.initial,17,FAINT,false,313)
 			label(921,382,"Now   "+game.chapters.progress(game),17,MINT,false,313)
 		var y := 455 if game.chapters.active>=0 else 263

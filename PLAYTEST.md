@@ -10,6 +10,8 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?
 - In **Duets**, earn a medal and then aim for the opposite target on the same channel. What changes about your approach?
 
+- In **Crown Charter**, cover all 28 pumps with teal while meeting the trade goal. Can you tell which settings signing will change and which still need a performance?
+
 Use **Test → Display** in the upper left to copy results before ending the test. The clock starts when the chapter opens and includes time reading help. First progress records the first change in that destination’s counter. For example, Northreach counts completed beacons, including the work to build their bridges and towers.
 
 ## One timed run
@@ -229,10 +231,11 @@ After recording your times, try **Rewind** in the temporary playtest. What do yo
 
 ## Reproduce chapter starts
 
-From the project root, run the following with Godot 4.6.3 on Linux. The first command regenerates the checked-in chapter files from the active route. The second checks every start in isolation. The last uses a graphical session to capture the picker, machines and results, including a pointer-driven first chart.
+From the project root, run the following with Godot 4.6.3 on Linux. The first two commands regenerate the checked-in chapter files from the active route and a set of Chord performances. The third checks every start in isolation. The last uses a graphical session to capture the picker, machines and results, including a pointer-driven first chart.
 
 ```sh
 CLOCKHAVEN_CHAPTERS="$PWD/playtests" XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/industrial_route.gd
+CLOCKHAVEN_CHAPTERS="$PWD/playtests" XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/charter.gd
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/chapter_playtest.gd
 mkdir -p builds/chapters
 CHAPTER_SHOTS="$PWD/builds/chapters" XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/chapter_playtest.gd

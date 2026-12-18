@@ -5,6 +5,13 @@ const Z := Vector3.BACK
 const INK := Color("142940")
 const TEAL := Color("60edd8")
 const GOLD := Color("ffcb77")
+const Charter = preload("res://charter.gd")
+const PLAN := Rect2(713,109,232,45)
+var planning := false
+var draft := []
+var budget := 0
+const REVISE := Rect2(90,637,136,45)
+var revising := false
 const FIND := Rect2(970,109,224,45)
 const ENTRY := Rect2(492,621,304,55)
 const BACK := Rect2(548,106,184,45)
@@ -62,6 +69,9 @@ func sync(v,map,s):
 		bridges.clear()
 		lights.clear()
 		links.clear()
+		planning = false
+		revising = false
+		draft.clear()
 		return
 	if not links: links = D.links(s)
 	if s.fleet.has("duet"):
@@ -155,10 +165,24 @@ static func stop(k: int) -> Vector2:
 func handle(v,g) -> Vector2:
 	return g.screen_point(v.root.to_global(v.canopy.center(v,b)+U*3.6))
 
+func open_plan(s):
+	planning = true
+	a = -1
+	b = -1
+	budget = Charter.minimum(links).size()
+	if not draft or Charter.crowned(s):
+		draft = Charter.signed_plan(s).duplicate()
+		revising = false
+	note = ""
+
 func press(v,g,p: Vector2):
 	start = p
 	if v.close==-11:
-		v.held = 67 if FIND.has_point(p) and not D.active(g.state) and D.next_channel(g.state,links)>=0 else 60
+		if not D.active(g.state) and D.count(g.state) and PLAN.has_point(p): v.held = 68
+		elif planning and not D.active(g.state):
+			if REVISE.has_point(p) and Charter.signed_plan(g.state): v.held = 71
+			else: v.held = 69 if FIND.has_point(p) else 70
+		else: v.held = 67 if FIND.has_point(p) and not D.active(g.state) and D.next_channel(g.state,links)>=0 else 60
 	elif BACK.has_point(p): v.held = 61
 	elif D.active(g.state) and p.distance_to(handle(v,g))<68.: v.held = 66
 	elif not D.active(g.state):
@@ -169,6 +193,45 @@ func press(v,g,p: Vector2):
 
 func release(v,g,k: int,p: Vector2):
 	var s = g.state
+	if k>=68:
+		if D.active(s): return
+		if k==71 and REVISE.has_point(p) and not Charter.crowned(s):
+			revising = not revising
+			draft = Charter.signed_plan(s).duplicate()
+		elif k==68 and PLAN.has_point(p):
+			if planning: planning = false
+			else: open_plan(s)
+		elif k==69 and FIND.has_point(p):
+			if Charter.crowned(s): return
+			if not committed(s):
+				if Charter.sign_plan(s,draft):
+					revising = false
+					g.play_sound(g.BELL,-9.)
+					g.save()
+				return
+			var id := Charter.missing(s,links,draft)
+			if id<0: return
+			a = supply(s,id)
+			b = id%28 if a==id/28 else id/28
+			offset = 0
+			view(g,false)
+		elif k==70 and not Charter.crowned(s):
+			var x := nearest(v,g,start)
+			var y := nearest(v,g,p)
+			var id := D.key(x,y) if x>=0 and y>=0 else channel(v,g,start)
+			if id not in links or (x<0 and (start.distance_to(p)>10. or channel(v,g,p)!=id)): return
+			if committed(s):
+				if D.mode(s,id)==int(id not in draft): return
+				a = supply(s,id)
+				b = id%28 if a==id/28 else id/28
+				offset = 0
+				view(g,false)
+				return
+			if id in draft: draft.erase(id)
+			else: draft.append(id)
+			draft.sort()
+			g.play_sound(g.SEAT,-11.)
+		return
 	if k==66:
 		if p.distance_to(handle(v,g))<68. and D.couple(s):
 			g.play_sound(g.LATCH,-11.)
@@ -247,16 +310,25 @@ func dot(h,p: Vector2,r: float,tint: Color):
 		disc.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
 	h.draw_texture_rect(disc,Rect2(p-Vector2.ONE*r,Vector2.ONE*2.*r),false,tint)
 
+func committed(s) -> bool:
+	return not revising and not draft.is_empty() and draft==Charter.signed_plan(s)
+
 func overview(v,h,title: String) -> Array:
 	var g = h.game
 	var s = g.state
 	var active := D.active(s)
+	var chart := planning and not active
+	var covered := Charter.coverage(draft) if chart else {}
 	var pointer: Vector2 = g.north.pointer if v.held==60 else h.mouse
 	var hover := nearest(v,g,pointer)
 	var src := nearest(v,g,start) if v.held==60 else a
 	var edge := channel(v,g,pointer) if hover<0 and not active and v.held!=60 else -1
 	if active: edge = D.key(a,b)
 	elif src>=0 and hover>=0 and D.key(src,hover) in links: edge = D.key(src,hover)
+	if chart:
+		edge = -1
+		src = -1
+		hover = -1
 	var focus := src if src>=0 else hover
 	var targets := []
 	var points := PackedVector2Array()
@@ -264,15 +336,24 @@ func overview(v,h,title: String) -> Array:
 	var pipes := [PackedVector2Array(),PackedVector2Array(),PackedVector2Array(),PackedVector2Array()]
 	var all := PackedVector2Array()
 	h.panel(66,99,1148,592,Color("091a29df"),Color("59707a"),26)
-	h.label(136,138,"Pump channels",25,GOLD,true)
-	h.label(390,135,"Water / turn",16,GOLD)
-	h.label(531,135,"Load in N·m",16,h.WHITE)
-	h.label(685,135,"Rim scale   0 – 6 N·m",16,h.FAINT)
+	if chart:
+		h.label(100,138,"Crown Charter",24,GOLD,true)
+		h.label(303,136,"%d / 28 protected"%covered.size(),16,TEAL)
+		var trade := "Trade %d   •   Goal %d"%[32*(links.size()-draft.size()),32*(links.size()-budget)]
+		if Charter.crowned(s): trade = "+%d trade"%D.reward(s)
+		h.label(470,136,trade,16,GOLD)
+	else:
+		h.label(111,138,"Pump channels",25,GOLD,true)
+		h.label(353,135,"Water / turn",16,GOLD)
+		h.label(507,135,"Load in N·m",16,h.WHITE)
+	if D.count(s) and not active:
+		h.panel(PLAN.position.x,PLAN.position.y,PLAN.size.x,PLAN.size.y,h.INK,TEAL,12)
+		h.label(PLAN.position.x,138,"Pump channels" if chart else "Crown earned" if Charter.crowned(s) else "Crown Charter",17,TEAL,true,PLAN.size.x)
 	for id in links:
 		var x: Vector2 = points[id/28]
 		var y: Vector2 = points[id%28]
 		if focus in [id/28,id%28]: targets.append(id%28 if focus==id/28 else id/28)
-		var kind := D.mode(s,id)
+		var kind := int(id not in draft) if chart else D.mode(s,id)
 		var group := 3 if id==edge else kind+1
 		for point in [x,y]:
 			all.append(point)
@@ -314,6 +395,7 @@ func overview(v,h,title: String) -> Array:
 		var nearby: bool = n in targets and not active
 		var muted: bool = focus>=0 and not lit and not nearby
 		var rim := GOLD if lit else TEAL if nearby else dim if muted else Color("d7b070")
+		if chart: rim = GOLD if Charter.crowned(s) else TEAL if covered.has(n) else Color("ff8977")
 		tints.append(rim)
 		loads.append(D.demand(s,n))
 		var p := points[n]
@@ -323,6 +405,7 @@ func overview(v,h,title: String) -> Array:
 		dot(h,p,37.,Color("355367"))
 		dot(h,p,34.,Color("244e59") if lit or nearby else INK)
 		dot(h,p+Vector2.DOWN*35,3.,rim)
+	if chart: return draw_plan(h,s,points,covered)
 	for n in 28:
 		var end := .75*PI+1.5*PI*minf(1.,loads[n]/6.)
 		h.draw_arc(points[n],35,.75*PI,end,48,tints[n],3.,true)
@@ -334,6 +417,7 @@ func overview(v,h,title: String) -> Array:
 		h.label(p.x-39,p.y+17,"%.2f"%loads[n],15,h.WHITE if tints[n]!=dim else h.FAINT,false,78)
 	var complete := D.badges(s)==links.size()*2
 	var status := "All %d medals earned   •   Replay any channel to change its bonus"%D.badges(s) if complete else "%d / %d medals   •   Teal reduces load   •   Gold earns trade"%[D.badges(s),links.size()*2]
+	if Charter.crowned(s): status = "Crown earned   •   Both bonuses stay active on mastered links"
 	if inlet>=0:
 		var left := []
 		for k in 2:
@@ -345,6 +429,50 @@ func overview(v,h,title: String) -> Array:
 		h.label(FIND.position.x,138,"Find a medal",17,GOLD,true,FIND.size.x)
 	if active: return [title,"Duet playing   •   Tap to follow"]
 	return [title,note if note else "Tap a channel for lower load   •   Drag from a pump to choose supply"]
+
+func draw_plan(h,s,points: PackedVector2Array,covered: Dictionary) -> Array:
+	var signed := committed(s)
+	var won := Charter.crowned(s)
+	var ready := covered.size()==28 and draft.size()==budget
+	var pending := 0
+	var remaining := {}
+	for id in links:
+		if D.mode(s,id)==int(id not in draft): continue
+		pending += 1
+		for n in [id/28,id%28]: remaining[n] = remaining.get(n,0)+1
+	for n in 28:
+		var p := points[n]
+		var on := covered.has(n)
+		if won:
+			var outline := PackedVector2Array()
+			for offset in [Vector2(-19,-10),Vector2(-8,-3),Vector2(0,-16),Vector2(8,-3),Vector2(19,-10),Vector2(14,8),Vector2(-14,8)]:
+				outline.append(p+offset)
+			h.draw_colored_polygon(outline,GOLD)
+			h.draw_line(p+Vector2(-14,13),p+Vector2(14,13),GOLD,3.)
+		elif signed and remaining.has(n):
+			h.label(p.x-36,p.y+7,str(remaining[n]),22,GOLD,true,72)
+		else:
+			h.label(p.x-36,p.y+7,"✓" if on else "!",24,TEAL if on else Color("ff8977"),false,72)
+	if not won and Charter.signed_plan(s):
+		h.panel(REVISE.position.x,REVISE.position.y,REVISE.size.x,REVISE.size.y,INK,h.EDGE,12)
+		h.label(90,666,"Cancel" if revising else "Revise",16,h.WHITE,false,136)
+	var label := "Play next" if signed else "Sign plan"
+	if won: label = "Crowned"
+	h.panel(FIND.position.x,FIND.position.y,FIND.size.x,FIND.size.y,h.INK,GOLD if ready else h.EDGE,12)
+	h.label(FIND.position.x,138,label,17,GOLD if ready else h.FAINT,true,FIND.size.x)
+	var status := "Cover every pump with teal   •   %d links allowed   •   %d used"%[budget,draft.size()]
+	var hint := "Tap a link to switch it between Balance and Chord"
+	if won:
+		status = "Crown earned   •   Both bonuses stay active on every channel with two medals"
+		hint = "Return to Pump channels to collect any remaining medals"
+	elif signed:
+		status = "%d left   •   Numbers show unfinished links at each pump"%pending
+		hint = "Tap an unfinished link or choose Play next"
+	elif ready:
+		status = "Sign to fit earned settings   •   Play missing arrangements for the crown"
+		hint = "The crown keeps both bonuses on every link with two medals"
+	h.label(104,668,status,17,GOLD if ready else h.WHITE,true,1072)
+	return ["Crown Charter   •   "+("Complete" if won else "Signed" if signed else "Draft"),hint]
 
 func overlay(v,h) -> Array:
 	var g = h.game
@@ -391,7 +519,11 @@ func overlay(v,h) -> Array:
 	var missing := "Earn either medal" if mode<0 else "Both medals earned"
 	if mode>=0 and not D.earned(s,channel,1-mode):
 		missing = "Missing Chord" if mode==D.BALANCE else "Missing Balance"
-	h.label(212,648,"%s   •   %s   •   Switching changes the bonus and keeps your medals"%[line,missing],16,h.WHITE,false,856)
+	var info := "%s   •   %s   •   Switching keeps your medals"%[line,missing]
+	if Charter.crowned(s): info = "Crown earned   •   Both earned bonuses stay active"
+	elif planning and committed(s):
+		info = "Crown Charter   •   Play "+("Balance" if channel in draft else "Chord")+"   •   V to return to the plan"
+	h.label(212,648,info,16,h.WHITE,false,856)
 	if active:
 		h.draw_rect(Rect2(130,661,1020*f,5),TEAL)
 		var paired: bool = s.fleet.duet.paired
