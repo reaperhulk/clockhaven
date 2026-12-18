@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-3:
+			control_section(670,175,"Eastworks   [G]",[
+				["Drag from a gear","Lay a continuous path"],
+				["Teal ring","Tap to fit one gear"],
+				["Gold cross","Blocked shaft"],
+				["Undo","Refund the last idler"],
+				["V","Survey or return"],
+				["T","Return to Sunburst"]])
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			control_section(670,175,"Sunburst   [T]",[
 				["Tap or sweep","Toggle a press"],
@@ -3959,7 +3967,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.state.Mosaic.ready(game.state):
+		if game.north.sunline.inside and game.north.sunline.close<=-3:
+			control_section(670,423,"Street drive",[
+				["Gear","65M brass"],
+				["Two towers","Connect in either order"],
+				["Bridge","Opens the next street"],
+				["Each lift","+9 trade"],
+				["Weight","+15 trade if kept"],
+				["Weight → bridge","75% less bridge torque"]])
+		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			control_section(670,423,"Enamel presses",[
 				["Per ray","1B brass   •   +18 trade"],
 				["Ray 7","Two paired presses"],
@@ -4148,7 +4164,11 @@ func controls_menu():
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
-		if game.north.sunline.inside and game.state.Mosaic.ready(game.state):
+		if game.north.sunline.inside and game.north.sunline.close<=-3:
+			label(147,673,"Extend any turning gear up, down or sideways. Each tower locks its route. The second can queue behind the first.",17,WHITE,false,986)
+			label(147,698,"Reach +15 before fitting the bridge. Then drag the weight onto the bridge to spend the bonus on a faster lift.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			label(147,673,"Match Preview to the top row. Each press flips every marked tile, even if another press already flipped it.",17,WHITE,false,986)
 			label(147,698,"Set the next design during the trip. Send it early to depart automatically when the car returns.",16,MINT,false,986)
 			return

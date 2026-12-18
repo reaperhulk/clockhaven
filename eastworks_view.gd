@@ -1,0 +1,408 @@
+extends RefCounted
+const E = preload("res://eastworks.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const GOLD := Color("ffbd52")
+const DARK := Color("112645")
+const MINT := Color("71ffee")
+const PAINT := [Color("147779"),Color("a34128"),Color("535494"),Color("2d6592"),Color("995133")]
+const NAMES := ["Silk","Garden","Frost","Gale","Salt","Ember","Opal","Crown"]
+const VIEW := Rect2(53,608,153,53)
+const UNDO := Rect2(1075,608,150,53)
+const ENTRY := Rect2(920,625,200,49)
+var root: Node3D
+var bays := []
+var wheels := []
+var previous := -1
+var from := -1
+var sound := -1
+var drag_bay := -1
+
+# Continue north from the exposed Sunline spur. Fold every eight streets
+# back on the next terrace, leaving a two-pitch alley for the return.
+static func lattice(n: int,i: int) -> Vector2i:
+	var row := n/8
+	var x := (n%8)*7+i%7
+	return Vector2i(x if row%2==0 else 55-x,i/7-2-7*(row+1))
+
+static func pos(p: Vector2i) -> Vector3:
+	return Vector3(p.x,0,p.y)*3.4
+
+func tile(n: int,i: int) -> Vector3:
+	return pos(lattice(n,i))
+
+func at(g,i: int) -> Vector2:
+	return g.screen_point(root.to_global(tile(E.index(g.state),i)))
+
+func wheel(map,p: Vector2i):
+	var odd := (p.x+p.y)&1
+	var node = map.wheel(root,pos(p),34,map.city.BRASS if odd else map.city.COPPER)
+	wheels.append([node,odd])
+
+func tower(map,p: Vector3,n: int,j: int):
+	var c = map.city
+	var body = c.group(root,p+U*.21)
+	var tone: Color = PAINT[(n+j)%5]
+	var sides := 8 if j==0 else 12
+	c.drum(body,U*.22,.36,.44,GOLD)
+	c.drum(body,U*.51,1.11,.14,DARK,-1,sides)
+	c.drum(body,U*.62,1.15,.08,GOLD,-1,sides)
+	var floors := 1+((n/8+j)%3)
+	for k in floors:
+		var y := .66+k*.84
+		c.drum(body,U*(y+.36),.94,.72,tone,-1,sides)
+		c.drum(body,U*(y+.78),1.04,.12,GOLD,-1,sides)
+		for a in sides:
+			var beta := TAU*(a+.5)/sides
+			var lamp = c.box(body,Z.rotated(U,beta)*.937+U*(y+.36),Vector3(.23,.44,.09),MINT if k%2 else GOLD)
+			lamp.rotation.y = beta
+	var top := .66+floors*.84
+	c.drum(body,U*(top+.37),1.25,.74,tone,.37,sides)
+	c.drum(body,U*(top+.79),.41,.1,GOLD,-1,sides)
+	c.drum(body,U*(top+1.08),.33,.48,DARK,.04,sides)
+	c.drum(body,U*(top+1.39),.084,.14,GOLD,-1,8)
+	map.Batch.bake_upright(body,c.metal)
+	return body
+
+func scaffold(map,n: int,middle: Vector3,shade: Color):
+	var c = map.city
+	var frame = c.group(root,Vector3.ZERO)
+	# Vaulted foundations. A central bridge carries the end gears.
+	c.box(frame,middle-U*1.98,Vector3(23.8,1.42,3.1),DARK)
+	c.box(frame,middle-U*1.245,Vector3(23.8,.05,3.1),shade)
+	for f in [-1,1]:
+		var bay: Vector3 = middle+Z*f*1.53
+		c.box(frame,bay-U*1.14,Vector3(23.8,.14,.12),GOLD)
+		for k in [-1,1]:
+			var p: Vector3 = middle+Z*f*4.12+X*k*7.31
+			c.drum(frame,p-U*2.82,2.42,3.1,DARK,2.8,16)
+			c.drum(frame,p-U*1.245,2.8,.05,shade,-1,16)
+			c.drum(frame,p-U*4.39,2.53,.19,GOLD,-1,16)
+			c.drum(frame,p-U*5.11,.62,1.26,shade,2.41,16)
+		var end: Vector3 = middle+Z*f*6.8
+		var r := 2.08+.18*((n+int(f)+2)%5)
+		c.drum(frame,end-U*2.055,r,1.59,DARK,-1,32)
+		c.drum(frame,end-U*1.23,r,.06,shade,-1,32)
+		c.drum(frame,end-U*2.76,r+.06,.16,GOLD,-1,32)
+		for k in range(-2,3):
+			var edge: Vector3 = end+X*k*3.4
+			if k==0: continue
+			c.drum(frame,edge-U*2.185,1.62,1.79,DARK,1.76,16)
+			c.drum(frame,edge-U*1.247,1.76,.086,shade,-1,16)
+			c.drum(frame,edge-U*2.99,1.72,.16,GOLD,-1,16)
+			for j in range(-2,3):
+				var a := .42*j
+				var tip: Vector3 = edge+Vector3(sin(a),0.,f*cos(a))*1.59
+				c.drum(frame,tip-U*.91,.052,.6,GOLD,-1,8)
+				c.drum(frame,tip-U*.58,.085,.14,MINT,-1,8)
+	c.box(frame,middle-U*2.45,Vector3(17.2,2.29,13.62),DARK)
+	c.box(frame,middle-U*1.272,Vector3(17.2,.09,13.62),shade.darkened(.32))
+	for k in range(-2,3):
+		for j in range(-2,3):
+			var seat := middle+X*k*3.4+Z*j*3.4
+			for dir in [X,Z]:
+				if (dir==Z and j==2) or (dir==X and k==2): continue
+				c.box(frame,seat+dir*1.7-U*1.13,Vector3(.095,.078,.095)+dir*.86,GOLD)
+	var goals := E.targets(n)
+	for i in 35:
+		var p := tile(n,i)
+		if E.blocked(n,i):
+			if i%7 in [0,6]: continue
+			c.drum(frame,p-U*.79,1.31,.86,DARK,-1,8)
+			c.drum(frame,p-U*.32,1.34,.08,GOLD,-1,8)
+			c.drum(frame,p-U*.15,1.21,.27,shade,.84,8)
+			for f in [-1,1]:
+				c.box(frame,p+U*.02,Vector3(1.2,.06,.15),GOLD).rotation.y = PI*.25*f
+			continue
+		c.drum(frame,p-U*1.145,1.46,.15,DARK,-1,24)
+		c.drum(frame,p-U*1.027,.73,.086,GOLD if i in goals else shade,-1,20)
+		c.drum(frame,p-U*.55,.26,.86,GOLD,-1,12)
+		c.drum(frame,p-U*.29,.42,.12,DARK,-1,12)
+		c.drum(frame,p-U*.86,.53,.21,DARK,-1,16)
+		c.drum(frame,p-U*.74,.51,.045,GOLD,-1,16)
+
+
+	map.Batch.bake_upright(frame,c.metal)
+	return frame
+
+# Machined beams replace the temporary drilling jig. Leave a half span at
+# either end for the next street or turn. Each edge is cast only once.
+func truss(map,n: int,path: Array):
+	var c = map.city
+	var frame = c.group(root,Vector3.ZERO)
+	var shade: Color = PAINT[n/8]
+	for i in path:
+		var p := tile(n,i)
+		var depth := 1.4+float((i+n)%3)*.47
+		c.drum(frame,p-U*.58,.31,.92,GOLD,-1,12)
+		c.drum(frame,p-U*.91,.56,.24,DARK,-1,16)
+		c.drum(frame,p-U*1.09,1.31,.14,GOLD,-1,16)
+		c.drum(frame,p-U*(1.16+depth*.5),.74,depth,shade,1.29,16)
+		c.drum(frame,p-U*(1.24+depth),.82,.16,GOLD,-1,16)
+		c.drum(frame,p-U*(1.65+depth),.12,.68,DARK,.71,12)
+		for j in path:
+			if i>=j or not E.adjacent(i,j): continue
+			var dir := (tile(n,j)-p).normalized()
+			strut(c,frame,p,dir,3.4)
+		if i==E.SOURCE or i==E.EXIT:
+			var dir := X if n/8%2==0 else -X
+			if i==E.SOURCE: dir = Z if n%8==0 else -dir
+			elif n%8==7: dir = -Z
+			if i!=E.EXIT or n+1<E.SIZE: strut(c,frame,p,dir,1.7)
+	map.Batch.bake_upright(frame,c.metal)
+
+func strut(c,frame,p: Vector3,dir: Vector3,length: float):
+	var centre := p+dir*(length*.5)-U*1.55
+	var side := dir.cross(U)
+	var span := dir.abs()*length
+	c.box(frame,centre,span+Vector3(0.,.61,0.)+side.abs()*1.09,DARK)
+	for f in [-1,1]:
+		c.box(frame,centre+side*f*.48+U*.34,span+Vector3(0.,.07,0.)+side.abs()*.11,GOLD)
+
+func add_bay(map,n: int,done: bool):
+	var c = map.city
+	var frame = c.group(root,Vector3.ZERO)
+	var middle := tile(n,17)
+	var shade: Color = PAINT[n/8]
+	var towers := {}
+	if n%8==0:
+		for step in range(1,7):
+			var p := lattice(n,E.SOURCE)+Vector2i(0,step)
+			wheel(map,p)
+			var seat := pos(p)
+			c.drum(frame,seat-U*.5975,.32,.955,GOLD)
+			c.box(frame,seat-U*1.31,Vector3(1.7,.48,3.4),DARK)
+			for f in [-1,1]:
+				c.box(frame,seat-U*1.06+X*f*.76,Vector3(.1,.11,3.4),GOLD)
+		map.Batch.bake_upright(frame,c.metal)
+	else: frame.queue_free()
+	var goals := E.targets(n)
+	for j in 3: towers[goals[j]] = tower(map,tile(n,goals[j]),n,j)
+	var deck = null if done else scaffold(map,n,middle,shade)
+	var ballast = c.group(root,tile(n,E.cache(n))+U*.215)
+	c.drum(ballast,U*.46,.58,.92,DARK,-1,12)
+	for k in 3: c.drum(ballast,U*(.16+.3*k),.63,.15,GOLD,-1,12)
+	c.drum(ballast,U*.96,.54,.08,MINT,-1,12)
+	map.Batch.bake_upright(ballast,c.metal)
+	bays.append({"deck":deck,"truss":false,"towers":towers,"ballast":ballast,"installed":0})
+
+func sync(v,map,s,angle: float):
+	if not E.open(s):
+		if root:
+			root.queue_free()
+			root = null
+			wheels.clear()
+			distant.clear()
+			grouped = -1
+			bays.clear()
+			previous = -1
+		return
+	if not root: root = map.city.group(v.root,Vector3.ZERO)
+	var current := E.index(s)
+	var first := maxi(0,bays.size()-1)
+	while bays.size()<=current: add_bay(map,bays.size(),bays.size()<E.count(s))
+	for n in range(first,current+1):
+		var b: Dictionary = bays[n]
+		var path: Array = s.fleet.east.routes[n] if n<E.count(s) else E.path(s)
+		if not b.truss and E.EXIT in path:
+			truss(map,n,path)
+			b.truss = true
+		if b.deck and b.truss:
+			if n<E.count(s):
+				b.deck.queue_free()
+				b.deck = null
+			elif s.fleet.east.queue[0]==E.EXIT:
+				var drop := smoothstep(.45,1.,E.progress(s))
+				var fold := smoothstep(.38,1.,drop)
+				b.deck.position = tile(n,17)*(.999*fold)-U*6.*drop
+				b.deck.scale = Vector3.ONE*.999*(1.-fold)+Vector3.ONE*.001
+		while b.installed>path.size():
+			wheels.pop_back()[0].queue_free()
+			b.installed -= 1
+		while b.installed<path.size():
+			wheel(map,lattice(n,path[b.installed]))
+			b.installed += 1
+		for i in b.towers:
+			var t := 1. if i in path else 0.
+			if n==current and E.active(s):
+				var queue: Array = s.fleet.east.queue
+				if i in queue: t = E.progress(s) if i==queue[0] else 0.
+			b.towers[i].visible = t>.001
+			b.towers[i].scale.y = maxf(.001,t)
+		b.ballast.visible = E.cache(n) in path
+		if b.ballast.visible:
+			var height := 0.
+			if n in s.fleet.east.weights:
+				height = 1. if n<E.count(s) else E.progress(s) if s.fleet.east.queue[0]==E.EXIT else 0.
+			b.ballast.scale.y = 1.-.92*height
+	# Every right angle adds an integer number of teeth. All driven
+	# wheels therefore use just two phases regardless of branch order.
+	pose(map,v.inside and v.close==-4 and current>=4,angle)
+
+# At the full five-terrace view a tooth is under one pixel wide. Retain
+# all 34 caps and the enamel index. Skip hidden walls and bevels.
+func far_wheel(c,odd: int):
+	var m := preload("res://metalwork.gd").new(true)
+	var tint: Color = c.BRASS if odd else c.COPPER
+	m.ring(1.29,1.59,.013,.1,tint,34)
+	for i in 34:
+		var a := TAU*i/34.
+		m.quad(m.radial(a-.051,1.58)+U*.064,m.radial(a+.051,1.58)+U*.064,
+			m.radial(a+.027,1.79)+U*.064,m.radial(a-.027,1.79)+U*.064,tint)
+	for i in 8:
+		var a := TAU*i/8.
+		m.quad(m.radial(a-.21,.32)+U*.06,m.radial(a+.21,.32)+U*.06,
+			m.radial(a+.073,1.32)+U*.06,m.radial(a-.073,1.32)+U*.06,GOLD if i else MINT)
+	m.disk(.43,0.,.22,GOLD,10,true)
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.mesh = m.bake()
+	var part := MultiMeshInstance3D.new()
+	part.multimesh = mesh
+	part.material_override = c.metal
+	root.add_child(part)
+	return part
+
+var distant := []
+var grouped := -1
+
+func pose(map,wide: bool,angle: float):
+	var phases := [angle,fmod(map.city.mesh_phase(PI,angle,34,34),TAU)]
+	if not wide:
+		if grouped>=0:
+			for part in distant: part.visible = false
+			for item in wheels: item[0].visible = true
+			grouped = -1
+		for item in wheels: item[0].rotation.y = phases[item[1]]
+		return
+	if distant.is_empty(): distant = [far_wheel(map.city,0),far_wheel(map.city,1)]
+	var slots := [0,0]
+	if grouped!=wheels.size():
+		for item in wheels:
+			item[0].visible = false
+			slots[item[1]] += 1
+		for k in 2:
+			distant[k].multimesh.instance_count = slots[k]
+			distant[k].visible = true
+		grouped = wheels.size()
+		slots = [0,0]
+	var axes := [Basis(U,phases[0]),Basis(U,phases[1])]
+	for item in wheels:
+		var k: int = item[1]
+		distant[k].multimesh.set_instance_transform(slots[k],Transform3D(axes[k],item[0].position))
+		slots[k] += 1
+
+func view(g,wide := false):
+	var v = g.north.sunline
+	if not E.open(g.state): return
+	previous = E.index(g.state)
+	g.north.view_rail(g,-4 if wide else -3)
+	g.survey.arrive(g)
+	v.note = ""
+
+func tick(v,g):
+	if not v.inside or v.close>-3:
+		sound = -1
+		return
+	var s = g.state
+	if previous!=E.index(s) and v.close==-3:
+		previous = E.index(s)
+		g.north.view_rail(g,-3)
+	if sound>=0 and sound!=E.reward(s): g.play_sound(g.LATCH,-8.)
+	sound = E.reward(s)
+
+func hit(g,p: Vector2) -> int:
+	for i in 35:
+		if at(g,i).distance_to(p)<47.: return i
+	return -1
+
+func sweep(v,g,p: Vector2):
+	if drag_bay!=E.count(g.state): return
+	var i := hit(g,p)
+	if i<0: return
+	var s = g.state
+	if i in E.path(s):
+		from = i
+		return
+	if from>=0 and not E.adjacent(from,i): return
+	if E.fit(s,i):
+		from = i
+		v.note = ""
+		g.play_sound(g.SEAT,-10.)
+	elif i==E.EXIT: v.note = "Connect both towers and finish the first lift before the bridge"
+	elif E.blocked(E.index(s),i): v.note = "Route around the capped shafts"
+	elif s.brass<E.COST: v.note = "Need 65M brass per gear"
+	else: v.note = "Extend from a turning gear, one socket at a time"
+
+func press(v,g,p: Vector2):
+	from = -1
+	drag_bay = E.count(g.state)
+	if v.close==-4 or VIEW.has_point(p): v.held = 21
+	elif UNDO.has_point(p): v.held = 22
+	elif E.can_balance(g.state) and hit(g,p)==E.cache(drag_bay): v.held = 24
+	else:
+		v.held = 20
+		sweep(v,g,p)
+	return true
+
+func release(v,g,k: int,p: Vector2):
+	if k==21: view(g,v.close==-3)
+	elif k==22 and UNDO.has_point(p):
+		if not E.undo(g.state): v.note = "A seated lift locks the gears leading to it"
+	elif k==20 and E.count(g.state)==drag_bay: sweep(v,g,p)
+	elif k==24 and hit(g,p)==E.EXIT and E.count(g.state)==drag_bay and E.balance(g.state):
+		v.note = ""
+		g.play_sound(g.LATCH,-6.)
+	elif k==23 and ENTRY.has_point(p): view(g)
+	g.save()
+
+func overlay(v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var n := E.index(s)
+	var title := "Eastworks   •   %d / 40 streets   •   +%d trade"%[E.count(s),E.reward(s)]
+	if v.close==-4: return [title,"Tap anywhere or V to return"]
+	h.panel(53,608,153,53,h.INK,GOLD,13)
+	h.label(53,641,"Survey   [V]",17,GOLD,true,153)
+	if E.count(s)==E.SIZE: return [title,"All 120 towers restored   •   V to survey the drive"]
+	var path := E.path(s)
+	var targets := E.targets(n)
+	var goal := "Drag from a gear through the sockets to both towers, then the bridge"
+	for i in 35:
+		if E.EXIT in path or i in path or E.blocked(n,i): continue
+		var p := at(g,i)
+		var linked := E.allowed(s,i)
+		if linked: h.draw_arc(p,31,0,TAU,32,MINT,2.,true)
+		if i in targets or i==E.cache(n):
+			var caption := "Bridge" if i==E.EXIT else "+15" if i==E.cache(n) else "Tower"
+			h.panel(p.x-35,p.y-15,70,30,h.INK,GOLD if i!=E.cache(n) else MINT,10)
+			h.label(p.x-35,p.y+6,caption,15,h.WHITE,true,70)
+	h.panel(1075,608,150,53,h.INK,h.EDGE,13)
+	h.label(1075,641,"Undo",17,h.WHITE,true,150)
+	var info := "%s   •   %02d"%[NAMES[n%8],n+1]
+	h.panel(53,133,166,112,h.INK,h.EDGE,14)
+	h.label(53,165,info,17,GOLD,true,166)
+	h.label(53,195,"65M per gear",16,h.WHITE,false,166)
+	h.label(53,224,"%d installed"%path.size(),16,MINT,false,166)
+	if E.active(s):
+		var p := at(g,s.fleet.east.queue[0])
+		h.draw_arc(p,47,-PI/2,TAU*E.progress(s)-PI/2,48,MINT,4.,true)
+		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)
+		h.panel(1061,133,173,112,h.INK,h.EDGE,14)
+		h.label(1061,165,"%d%% raised"%(100.*E.progress(s)),17,GOLD,true,173)
+		h.label(1061,195,"%.1f rpm"%rpm,16,h.WHITE,false,173)
+		h.label(1061,224,"%.1f N·m"%E.load_at(s),16,MINT,false,173)
+		goal = "Extend another branch while the tower rises"
+		if E.EXIT in path: goal = "Bridge engaged   •   V to inspect the whole train"
+		elif s.fleet.east.queue.size()>1: goal = "Second tower queued   •   Prepare the bridge approach"
+		elif targets[0] in path and targets[1] in path: goal = "Connect the bridge now to queue the next street"
+	elif targets[0] in path and targets[1] in path: goal = "Connect the bridge to extend the drive to the next street"
+	if E.can_balance(s):
+		var weight := at(g,E.cache(n))
+		h.draw_arc(weight,39,0.,TAU,40,GOLD,3.,true)
+		h.draw_arc(at(g,E.EXIT),41,0.,TAU,40,GOLD,2.,true)
+		if v.held==24: h.draw_line(weight,g.north.pointer,GOLD,3.,true)
+		goal = "Drag the weight to the bridge for speed, or keep +15 trade"
+	elif E.balanced(s): goal = "Counterweight engaged   •   Bridge load reduced by 75%"
+	return [title,v.note if v.note else goal]
