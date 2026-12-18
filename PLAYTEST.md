@@ -381,3 +381,4 @@ Select **Display → Choose chapter → Songlines → Revisit completed streets*
 2. Start a second row. Does the speed change make sense alongside the line load? Tap the first mint centre ring. Can you see which readers benefit?
 3. Reserve the next street, cancel the reservation, then reserve again. Is it clear which shaft hands the music on?
 4. Finish the eight rows. Did you prefer working in parallel or listening to one street at a time?
+5. Start three rows on a fresh visit and select Overdrive with **2**. If the line stalls, use the torque readings to predict how many rows you need to park. Does the drive restart when you expect? Press **1** for Reduction and resume the parked rows. Check that the readers pick up at the same notes.

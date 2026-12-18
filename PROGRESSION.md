@@ -85,6 +85,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Lantern Freight | 978:46 | 1460:55 |
 | Banner Looms | 1019:02 | 1501:09 |
 | Songlines | 1048:49 | 1529:46 |
+| Procession | 1052:33 | 1533:12 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -1085,3 +1086,5 @@ The eight rows unlock together after Songlines, about 17h 29m into the active ro
 Each street costs 500 million brass and pays 65 trade. The final chorus note adds 0 for A, 5 for B, 10 for D or 15 for E. Bass adds 25 trade and 1.3 N to the base 3.25 N of tension. A reservation adds 30 trade on arrival. Engaging the counterweight between 35% and 65% travel reduces that reader's load by 40% until arrival.
 
 On the completed street fixture, without counterweights or input delays, one row at a time took 8m 43s, two took 5m 16.5s and three took 4m 09s. The pointer replay alternated direction by row and used counterweights. One-second decisions took 3m 44s and four-second decisions took 3m 56s. The longest gap between actions was 12.5s in both runs.
+
+In the continuous campaign the same crossings took 3m 44s on the active route and 3m 26s on the exploration route. The line inherits each campaign’s equipment. In the manual Overdrive test, three readers demanded 23.05 N·m against 19.55 N·m of available torque. Parking one left 20.10 N·m of load. Parking a second brought it down to 17.15 N·m and the line restarted. Parked readers stay at their saved rail distances until reconnected.

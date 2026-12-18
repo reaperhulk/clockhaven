@@ -3336,7 +3336,7 @@ func overlay(h):
 		var capacity: float = s.shaft_capacity(s.drive)/gear if gear else 0.0
 		capacity += assist.torque(s)
 		h.label(764,49,h.rpm_text(rpm),18,h.WHITE)
-		h.label(764,71,"%.1f N·m max"%capacity,15,h.MINT)
+		h.label(764,71,"%.2f N·m max"%capacity,15,h.MINT)
 		if s.north[3]==3 or s.north[4]==3:
 			var modes := "Both" if s.north[3]==3 and s.north[4]==3 else ("Reduction" if s.north[3]==3 else "Overdrive")
 			h.panel(590,33,160,43,h.PANEL,h.MINT if s.governor else h.EDGE,12,"auto")
@@ -3916,10 +3916,10 @@ func overlay(h):
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
 			h.panel(x,711,134,63,h.PANEL,edge,12,"reduction" if slot==1 else "overdrive")
 			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
-			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,1),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
+			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,2),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
 			if Rect2(x,711,134,63).has_point(h.mouse):
 				gear_hint = ""
-				help = "Without spring boost   •   %.1f N·m maximum   •   %s"%[preview.x,h.rpm_text(preview.y)+" at this load" if preview.y>0 else "Too heavy"]
+				help = "Without spring boost   •   %.2f N·m maximum   •   %s"%[preview.x,h.rpm_text(preview.y)+" at this load" if preview.y>0 else "Too heavy"]
 		var torque := recommend_main or suggested in [N.Shift.TORQUE,N.Shift.BOTH]
 		h.panel(1039,711,92,63,h.PANEL,h.GOLD if torque else h.EDGE,12,"main")
 		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)

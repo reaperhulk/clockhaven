@@ -8,6 +8,7 @@ var heard := {}
 var focus := -1
 var message := ""
 var seen := -1
+var lever := -1
 
 func enter():
 	inside = true
@@ -45,8 +46,21 @@ func hit(line,v,g,p: Vector2) -> int:
 func midpoint(line,v,g,i: int) -> Vector2:
 	return pin(line,v,g,i,false).lerp(pin(line,v,g,i,true),.5)
 
+func clutch_box(index: int) -> Rect2:
+	return Rect2(45,402+index*62,164,53)
+
 func press(line,v,g,p: Vector2):
 	message = ""
+	held = -1
+	lever = -1
+	var index := 0
+	for r in P.ROWS:
+		var t := P.track(g.state,r)
+		if not t.has("live"): continue
+		if clutch_box(index).has_point(p):
+			lever = t.live.id
+			return
+		index += 1
 	held = hit(line,v,g,p)
 	if held<0:
 		var i: int = line.street_at(v,g,p)
@@ -60,6 +74,20 @@ func press(line,v,g,p: Vector2):
 				message = "Counterweight engaged   •   40% less load on this reader"
 
 func release(line,v,g,p: Vector2):
+	if lever>=0:
+		var target := lever
+		lever = -1
+		var index := 0
+		for row in P.ROWS:
+			var entry := P.track(g.state,row)
+			if not entry.has("live"): continue
+			if entry.live.id==target and clutch_box(index).has_point(p) and P.clutch(g.state,row):
+				focus = row
+				g.play_sound(g.LATCH,-12.)
+				g.save()
+				return
+			index += 1
+		return
 	var id := held
 	held = -1
 	if id<0: return
@@ -129,6 +157,8 @@ func overlay(line,v,h) -> Array:
 	if message: info = message
 	var cleared := 0
 	var hot_count := 0
+	var parked := 0
+	var index := 0
 	for r in P.ROWS:
 		var t := P.track(s,r)
 		if t.get("done",0)==P.length_of(r): cleared += 1
@@ -140,15 +170,27 @@ func overlay(line,v,h) -> Array:
 			var local: Vector3 = link.node.position+position(line.bridge,s,t)+Vector3.UP*link.loom.y
 			var at: Vector2 = g.screen_point(v.root.to_global(local))
 			var mid := a.lerp(b,.5)
+			var paused: bool = t.live.has("park")
+			if paused: parked += 1
+			var box := clutch_box(index)
+			index += 1
+			var color = h.GOLD if paused else h.MINT
+			h.panel(box.position.x,box.position.y,164,53,h.INK,color if paused or box.has_point(h.mouse) else h.EDGE,10)
+			h.label(45,box.position.y+21,("Resume" if paused else "Park")+" row %d"%(r+1),15,color,true,164)
+			var load_nm: float = t.live.load*s.Honey.ratio(s.Honey.gear(s))
+			h.label(45,box.position.y+42,("Add " if paused else "Free ")+"%.2f N·m"%load_nm,14,h.WHITE,false,164)
 			var ready := P.can_trim(s,t.live)
 			if ready: hot_count += 1
 			h.draw_line(a,at,h.INK,7.,true)
 			h.draw_line(a,at,h.MINT,3.,true)
-			if not t.live.get("trim",false):
+			if not paused and not t.live.get("trim",false):
 				h.draw_circle(mid,16.,h.INK,false,6.,true)
 				h.draw_circle(mid,16.,h.MINT if ready else h.FAINT,false,3. if ready else 1.5,true)
 			h.draw_circle(at,10.,h.INK)
 			h.draw_circle(at,7.,h.GOLD if r==focus else h.MINT)
+			if paused:
+				h.draw_rect(Rect2(at-Vector2(10,10),Vector2(20,20)),h.INK)
+				for dx in [-5,2]: h.draw_rect(Rect2(at+Vector2(dx,-7),Vector2(3,14)),h.GOLD)
 			if r==focus: h.draw_circle(at,12.,h.WHITE,false,1.5,true)
 		if not t.has("queue") and not P.ready(s,r): continue
 		for side in 2:
@@ -175,12 +217,22 @@ func overlay(line,v,h) -> Array:
 	if P.active(s):
 		h.panel(89,249,151,138,h.INK,h.EDGE,10)
 		h.label(89,277,"Line load",15,h.FAINT,false,151)
-		h.label(89,306,"%.1f N·m"%s.North.cam_load(s),18,h.MINT,true,151)
+		h.label(89,306,"%.2f N·m"%s.North.cam_load(s),18,h.MINT,true,151)
 		if focus>=0 and P.track(s,focus).has("live"):
 			var speed: float = s.Honey.rpm(s)*TAU/60.*P.track(s,focus).live.rate
-			h.label(89,338,"Row %d   •   Listening"%(focus+1),14,h.FAINT,false,151)
+			var paused: bool = P.track(s,focus).live.has("park")
+			if paused: speed = 0.
+			h.label(89,338,"Row %d   •   %s"%[focus+1,"Parked" if paused else "Listening"],14,h.FAINT,false,151)
 			h.label(89,367,"%.2f m/s"%speed,18,h.GOLD,true,151)
 		if hot_count and selected<0: info = "Tap a mint ring to lighten the reader by 40%"
 	if P.count(s)==33: info = "All eight rows joined   •   +%d trade"%P.reward(s)
-	elif P.active(s) and s.Honey.rpm(s)<.001: info = "Drive stopped   •   Try Reduction"
-	return ["Procession   •   %d / 33 streets   •   %d / 8 rows   •   %d / 3 running"%[P.count(s),cleared,P.running(s)],info]
+	elif parked and parked==P.running(s): info = "All readers parked   •   Resume a row to continue"
+	elif P.active(s) and s.Honey.rpm(s)<.001:
+		if not s.couplings[4]: info = "Reconnect the line   •   1 for Reduction"
+		elif s.North.forecast(s,s.couplings[4]).y<=0.:
+			var deficit: float = s.North.cam_load(s)-s.North.forecast(s,s.couplings[4]).x
+			var shift := "Reduction [1]" if s.North.forecast(s,1).y>0. else "Torque [X]" if s.drive else ""
+			info = "Stalled   •   Park rows to free over %.2f N·m"%maxf(0.,deficit)
+			if shift: info += " or use "+shift
+	elif parked and not hot_count and selected<0: info = "Paused readers keep their place   •   Resume when ready"
+	return ["Procession   •   %d / 33 streets   •   %d / 8 rows   •   %d engaged   •   %d parked"%[P.count(s),cleared,P.running(s)-parked,parked],info]

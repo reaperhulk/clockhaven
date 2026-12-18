@@ -45,6 +45,30 @@ func run():
 				assert(not P.track(s,r).has("queue") and s.brass==money+P.COST)
 				press(g,a)
 				assert(P.track(s,r).has("queue"))
+		if steps==3:
+			var key := InputEventKey.new()
+			key.pressed = true
+			key.keycode = KEY_2
+			g._input(key)
+			for k in 10: g._process(.5)
+			assert(s.couplings[4]==2 and s.Honey.rpm(s)==0.)
+			g.hud.queue_redraw()
+			await shot("procession-stall")
+			key.keycode = KEY_1
+			g._input(key)
+			assert(s.couplings[4]==1)
+			var job: Dictionary = P.track(s,1).live
+			var held := P.distance(s,job)
+			var load_before := P.load_at(s)
+			press(g,f.clutch_box(1).get_center())
+			assert(job.has("park") and P.load_at(s)<load_before)
+			var first := P.distance(s,P.track(s,0).live)
+			g._process(1.)
+			assert(P.distance(s,job)==held and P.distance(s,P.track(s,0).live)>first)
+			g.hud.queue_redraw()
+			await shot("procession-park")
+			press(g,f.clutch_box(1).get_center())
+			assert(not job.has("park") and absf(P.distance(s,job)-held)<1e-7 and P.track(s,1).has("queue"))
 		g._process(.5)
 		steps += 1
 		var j := 0
@@ -77,7 +101,7 @@ func run():
 	press(g,f.ENTRY.get_center())
 	frame(g)
 	assert(not f.inside and line.scores)
-	print("PASS: procession input | ",steps*.5," s | slip ",error," | ",P.reward(s)," trade")
+	print("PASS: procession input | ",steps*.5+6.," s | slip ",error," | ",P.reward(s)," trade")
 	g.free()
 	await process_frame
 	await create_timer(.4).timeout

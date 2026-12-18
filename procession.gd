@@ -74,18 +74,34 @@ static func cancel(s,row: int) -> bool:
 	s.brass += COST
 	return true
 
+# A disconnected carriage keeps its place on the guide rail. Rebase
+# its start against the current shaft travel when the clutch closes.
+static func clutch(s,row: int) -> bool:
+	if row not in range(ROWS): return false
+	var t := track(s,row)
+	if not t.has("live"): return false
+	var j: Dictionary = t.live
+	if j.has("park"):
+		j.start = s.Honey.travel(s)-j.park/j.rate
+		j.erase("park")
+	else:
+		j.park = distance(s,j)
+	s.Honey.tune(s)
+	return true
+
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var total := 0.
 	for t in s.fleet.procession.tracks:
-		if t.has("live"): total += t.live.load
+		if t.has("live") and not t.live.has("park"): total += t.live.load
 	return total
 
 static func distance(s,j: Dictionary) -> float:
+	if j.has("park"): return j.park
 	return clampf((s.Honey.travel(s)-j.start)*j.rate,0.,j.run)
 
 static func can_trim(s,j: Dictionary) -> bool:
-	if j.get("trim",false): return false
+	if j.has("park") or j.get("trim",false): return false
 	var pct: float = distance(s,j)/j.run
 	return pct>=.35 and pct<=.65 and s.Honey.rpm(s)>.001
 
@@ -99,7 +115,7 @@ static func trim(s,row: int) -> bool:
 	return true
 
 static func stop(j: Dictionary) -> float:
-	return j.start+j.run/j.rate
+	return INF if j.has("park") else j.start+j.run/j.rate
 
 static func limit(s) -> float:
 	if not active(s): return INF

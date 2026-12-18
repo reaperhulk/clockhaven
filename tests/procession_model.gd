@@ -37,6 +37,19 @@ func _initialize():
 		assert(P.send(s,r,false) and not P.send(s,r,false))
 	assert(not P.send(s,3,true) and not s.Song.send(s,[1,1,1,1,1,1,1],false,2))
 	s.advance(2.)
+	var manual = s.simulation_copy()
+	manual.governor = false
+	manual.couplings[4] = 2
+	manual.fleet.hive.shift = false
+	manual.advance(5.)
+	assert(manual.Honey.rpm(manual)==0.)
+	for r in [2,1,0]:
+		assert(P.clutch(manual,r))
+		manual.advance(2.)
+		assert((manual.Honey.rpm(manual)>0.)==(r<2))
+	assert(P.load_at(manual)==0. and is_inf(P.limit(manual)))
+	assert(P.clutch(s,2))
+	var saved := P.distance(s,P.track(s,2).live)
 	var slot = s.couplings[4]
 	s.couplings[4] = 0
 	var at := P.distance(s,P.track(s,1).live)
@@ -46,6 +59,12 @@ func _initialize():
 	restored.advance_offline(400.)
 	assert(P.distance(restored,P.track(restored,1).live)==at)
 	restored.couplings[4] = slot
+	restored.advance_offline(400.)
+	assert(P.count(restored)==4 and P.active(restored))
+	var held := P.track(restored,2)
+	assert(held.has("queue") and absf(P.distance(restored,held.live)-saved)<1e-7)
+	assert(not P.can_trim(restored,held.live) and P.clutch(restored,2))
+	assert(absf(P.distance(restored,held.live)-saved)<1e-7)
 	restored.advance_offline(400.)
 	assert(P.count(restored)==6 and not P.active(restored))
 	print("PASS: procession model")

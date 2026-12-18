@@ -978,3 +978,5 @@ To record a crossing locally, run `godot --fixed-fps 30 --audio-driver Dummy --w
 Drag a gold arrow to the next shaft, or tap it. The first crossing sets that row's direction. Hover over the two ends before choosing. Higher final notes pay more. Run up to three rows together and watch their shared load. Tap a moving street to hear its score. Tap its middle ring when it turns mint to engage the counterweight for the rest of the crossing.
 
 Reserve one street ahead on each row by tapping the next gold arrow while the reader moves. A white square lets you cancel and recover the cost until the reader arrives. Completed streets turn mint.
+
+If the line stalls, compare the torque shortfall to the amount each **Park row** clutch frees. Park enough readers to restart the others, or press **1** for Reduction when it has enough torque. A parked reader holds its slot, place and reservation, even while offline. Press **Resume row** to rejoin the moving line.
