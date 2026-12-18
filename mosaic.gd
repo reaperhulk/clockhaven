@@ -28,12 +28,30 @@ static func index(s) -> int:
 static func stations(n: int) -> int:
 	return 3 if n<6 else 5 if n<16 else 6 if n<28 else 8
 
+static func tile(j: int) -> float:
+	return (j-2.5)*.77
+
+# The car's local +X is always the leading end, including on the return.
+static func contact(i: int,j: int) -> float:
+	return R.delivery(i)-R.LEAD-tile(j)
+
 static func stamp(plan: int,distance := R.LAP) -> int:
 	var result := 0
 	for i in 8:
-		if distance<R.delivery(i)-R.LEAD: break
-		if plan&(1<<i): result ^= DIES[i]
+		if distance<contact(i,5): break
+		if not plan&(1<<i): continue
+		if distance>=contact(i,0): result ^= DIES[i]
+		else:
+			for j in 6:
+				if DIES[i]&(1<<j) and distance>=contact(i,j): result ^= 1<<j
 	return result
+
+static func stroke(i: int,distance: float) -> float:
+	var travel := 0.
+	for j in 6:
+		if DIES[i]&(1<<j):
+			travel = maxf(travel,1.-smoothstep(.025,.36,absf(distance-contact(i,j))))
+	return travel
 
 static func toggle(s,i: int) -> bool:
 	if not ready(s) or index(s)>=SIZE or i not in range(stations(index(s))) or s.fleet.mosaic.queued: return false

@@ -551,7 +551,7 @@ When the last freight car returns, tap Sunburst or press **V**. The eight Sunlin
 
 The first six designs teach three individual presses. Designs 7 and 17 introduce paired dies. The last twenty have four solutions each. Holly and Ivy each earn six extra trade on top of the eighteen per ray and demand more torque. The lightest program can have more presses than the most profitable one. The one-second replay minimizes load and the four-second replay maximizes trade. Their earlier gearing choices affect the trip time.
 
-The car stamps each tile when it crosses the corresponding press. Delivery requires a full lap, even if the last press is near the start. The prepared program locks at dispatch. The replay checks the load of each trip, a disconnected drive, recovery of a queued trip from disk, offline advances versus half-second steps, all 48 finished patterns and the assembled halo.
+Each arm swings over the track and its ram drops as the assigned tile passes beneath it. The replay checks contact geometry and tile changes on both straights. Delivery requires a full lap, even if the last press is near the start. The prepared program locks at dispatch. The replay checks the load of each trip, a disconnected drive, recovery of a queued trip from disk, offline advances versus half-second steps, all 48 finished patterns and the assembled halo.
 
 ## Four-second decisions with optional assists
 

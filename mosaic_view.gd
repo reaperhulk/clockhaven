@@ -13,6 +13,7 @@ var panes: MeshInstance3D
 var fitted := -1
 var jewels := []
 var levers := []
+var punches := []
 var last_distance := -1.
 var visited := 0
 var hint := -1
@@ -77,6 +78,7 @@ func sync(v,map,s):
 	if not P.ready(s):
 		jewels.clear()
 		levers.clear()
+		punches.clear()
 		hint = -1
 		return
 	var c = map.city
@@ -86,18 +88,24 @@ func sync(v,map,s):
 		for i in 8:
 			var normal := Vector3.BACK*(1. if i<4 else -1.)
 			var foot: Vector3 = v.site(i)-normal*4.22-U*.88
-			c.drum(posts,foot+U*2.35,.19,4.70,GOLD,-1,12)
-			c.drum(posts,foot+U*4.64,.53,.29,DARK,-1,12)
-			var arm = c.group(v.root,foot+U*4.9)
+			c.drum(posts,foot+U*3.05,.19,6.10,GOLD,-1,12)
+			c.drum(posts,foot+U*6.04,.53,.29,DARK,-1,12)
+			var arm = c.group(v.root,foot+U*6.3)
 			c.drum(arm,Vector3.ZERO,.39,.23,GOLD,-1,12)
-			c.box(arm,normal*.75,Vector3(.26,.21,1.08),GOLD)
-			c.drum(arm,normal*1.29,.44,.39,GLASS[i%6],-1,12)
+			c.box(arm,normal*.94,Vector3(.26,.21,1.17),GOLD)
+			var end := normal*1.63
+			c.drum(arm,end,.39,.39,GLASS[i%6],-1,12)
 			map.Batch.bake_upright(arm,c.metal)
+			var punch = c.group(arm,end)
+			c.drum(punch,-U*.70,.115,1.40,GOLD,-1,12)
+			c.drum(punch,-U*1.4975,.29,.195,DARK,-1,12)
+			map.Batch.bake_upright(punch,c.metal)
+			punches.append(punch)
 			levers.append(arm)
 		map.Batch.bake_upright(posts,c.metal)
 		c.box(v.car,U*1.31,Vector3(4.72,.35,1.82),GOLD)
 		for i in 6:
-			var p := Vector3((i-2.5)*.77,1.59,0.)
+			var p := Vector3(P.tile(i),1.59,0.)
 			c.box(v.car,p,Vector3(.72,.21,1.78),DARK)
 			jewels.append(c.box(v.car,p+U*.17,Vector3(.66,.13,1.72),GLASS[i]))
 	var w: Dictionary = s.fleet.mosaic
@@ -107,9 +115,13 @@ func sync(v,map,s):
 	for i in 8:
 		var active := bool(w.aboard&(1<<i))
 		var d := absf(distance-R.delivery(i)+R.LEAD)
-		levers[i].rotation.y = -PI*(1.-smoothstep(.1,2.4,d)) if active else 0.
+		# Park parallel to the track. The ram stays clear of the cab until
+		# the first tile is underneath. At full stroke its face is at 3.825.
+		levers[i].rotation.y = -PI*.5*(1.+(1.-smoothstep(2.4,5.,d)) if active else 1.)
+		punches[i].position.y = 1.20*(1.-P.stroke(i,distance) if active else 1.)
 	var bits := P.stamp(w.aboard,distance)
-	for j in 6: jewels[j].visible = bool(bits&(1<<j))
+	for j in 6:
+		jewels[j].material_override = c.finish_for(GLASS[j] if bits&(1<<j) else DARK)
 
 func toggle_view(v,g):
 	if v.close>=0: g.north.view_rail(g)

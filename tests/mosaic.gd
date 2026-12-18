@@ -18,6 +18,22 @@ func continuity(s):
 	assert(a.fleet.mosaic==b.fleet.mosaic and P.count(a)==2)
 	assert(is_equal_approx(a.brass,b.brass) and is_equal_approx(a.Honey.travel(a),b.Honey.travel(b)))
 
+func registration(v):
+	# Check both straights in the rail frame. The stamp face and tile top
+	# must meet where the corresponding bit changes, including multi-dies.
+	for i in 8:
+		for j in 6:
+			var at := P.contact(i,j)
+			var change := P.stamp(1<<i,at)^P.stamp(1<<i,at-.001)
+			assert(change==(P.DIES[i]&(1<<j)))
+			if not change: continue
+			var tile: Vector3 = v.route(at)*(v.mosaic.jewels[j].position+Vector3.UP*.065)
+			var arm: Node3D = v.mosaic.levers[i]
+			var tip: Node3D = v.mosaic.punches[i]
+			var die := arm.position+Basis(Vector3.UP,-PI)*Vector3(tip.position.x,-1.595,tip.position.z)
+			assert(die.distance_to(tile)<.0001)
+			assert(P.stroke(i,at)==1. and P.stroke(i,at-.38)==0.)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -29,6 +45,7 @@ func play(t):
 	t.settle()
 	assert(P.ready(s) and not P.send(s))
 	t.wait_for_drive(.25)
+	registration(v)
 	await t.capture("sunburst")
 	var w: Dictionary = s.fleet.mosaic
 	t.pull(v.tag(g,0),v.tag(g,2))
