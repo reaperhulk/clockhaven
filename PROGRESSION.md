@@ -41,20 +41,20 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Four glassworks windows | 56:32 | 78:47 |
 | Twelve silks | 61:57 | 93:51 |
 | Three fully rigged airships | 64:03 | 99:49 |
-| Twelve Skyway spans | 69:01 | 113:44 |
-| Six dials | 74:37 | 124:52 |
-| Three flowering beds | 78:42 | 130:15 |
-| Eighteen honeycomb cells | 84:14 | 145:57 |
-| Twelve lanterns | 89:44 | 158:43 |
-| Twenty-four star charts | 107:03 | 186:40 |
-| Frostmere’s thirty works | 118:40 | 207:08 |
-| All three North Locks | 128:44 | 235:04 |
-| Eighteen Gale Reach towers | 136:31 | 252:47 |
-| Windglass Hall | 149:26 | 274:38 |
-| Saltglass Delta | 176:12 | 311:59 |
-| Prism Fjord | 201:52 | 353:26 |
-| Heliograph | 210:54 | 365:18 |
-| Rimeworks | 222:31 | 385:40 |
+| Twelve Skyway spans | 68:39 | 113:44 |
+| Six dials | 74:15 | 124:52 |
+| Three flowering beds | 78:24 | 130:15 |
+| Eighteen honeycomb cells | 83:56 | 145:57 |
+| Twelve lanterns | 89:25 | 158:43 |
+| Twenty-four star charts | 106:44 | 186:40 |
+| Frostmere’s thirty works | 118:19 | 207:08 |
+| All three North Locks | 128:25 | 235:04 |
+| Eighteen Gale Reach towers | 136:13 | 252:47 |
+| Windglass Hall | 149:08 | 274:38 |
+| Saltglass Delta | 175:06 | 311:59 |
+| Prism Fjord | 199:58 | 353:26 |
+| Heliograph | 208:59 | 365:18 |
+| Rimeworks | 220:36 | 385:40 |
 | Emberfall | 248:26 | 422:55 |
 | Opal Orchard | 286:26 | 475:49 |
 | Starloom | 348:17 | 552:40 |

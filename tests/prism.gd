@@ -302,7 +302,7 @@ func play(t):
 		# An unattended Conservatory reaches the fjord with extra brass
 		# already banked, so fewer facets wait for their purchase price.
 		var unattended := fast and "--unattended-garden" in OS.get_cmdline_user_args()
-		var expected := 1539.90 if fast else 2487.55
+		var expected := 1491.95 if fast else 2487.55
 		if hands_off:
 			expected = 1557.90 if fast else 2928.95
 			if unattended: expected = 1521.40
