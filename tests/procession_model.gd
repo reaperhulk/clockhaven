@@ -20,6 +20,7 @@ func replay(s,width: int,reverse: bool):
 		assert(P.count(s)>=prior and P.running(s)<=width)
 		prior = P.count(s)
 	assert(P.count(s)==33 and not P.active(s))
+	if width==3: check_unison(s.simulation_copy())
 	print("Procession | ",width," lanes | ",dt," seconds | longest ",longest," | ",P.reward(s)," trade")
 
 func _initialize():
@@ -27,6 +28,8 @@ func _initialize():
 	for i in P.ROWS:
 		for j in range(1,P.length_of(i)):
 			assert(P.B.ends(P.START[i]+j-1).y==P.B.ends(P.START[i]+j).x)
+	assert(not FileAccess.file_exists(s.SAVE))
+	assert(not P.begin(s,0))
 	for width in [1,2,3]: replay(s.simulation_copy(),width,width==2)
 	assert(not P.send(s,-1,false) and not P.send(s,8,true))
 	for r in 3:
@@ -53,7 +56,7 @@ func _initialize():
 	var slot = s.couplings[4]
 	s.couplings[4] = 0
 	var at := P.distance(s,P.track(s,1).live)
-	assert(at>0. and not FileAccess.file_exists(s.SAVE) and s.save_game()==OK)
+	assert(at>0. and s.save_game()==OK)
 	var restored = preload("res://kingdom.gd").new()
 	restored.restore(0.)
 	restored.advance_offline(400.)
@@ -69,3 +72,51 @@ func _initialize():
 	assert(P.count(restored)==6 and not P.active(restored))
 	print("PASS: procession model")
 	quit()
+
+func check_unison(s):
+	var trade := P.reward(s)
+	var ids := {}
+	var elapsed := 0.
+	assert(not P.begin(s,-1) and not P.begin(s,11))
+	assert(P.begin(s,0) and P.abandon(s) and not P.active(s) and not P.abandon(s))
+	for n in P.TRIOS:
+		assert(P.begin(s,n) and not P.begin(s,n))
+		var longest := 0.
+		for t in s.fleet.procession.tracks:
+			if not t.has("live"): continue
+			assert(not ids.has(t.live.id))
+			ids[t.live.id] = true
+			longest = maxf(longest,P.remaining(s,t.live))
+		for r in P.ROWS:
+			var t := P.track(s,r)
+			if t.has("live") and P.remaining(s,t.live)<longest: assert(P.clutch(s,r))
+		for k in 1000:
+			if not P.active(s): break
+			s.advance(.15)
+			elapsed += .15
+			var lead := 0.
+			for t in s.fleet.procession.tracks:
+				if t.has("live") and not t.live.has("park"): lead = maxf(lead,P.remaining(s,t.live))
+			for r in P.ROWS:
+				var t := P.track(s,r)
+				if t.has("live") and t.live.has("park") and P.remaining(s,t.live)>=lead: assert(P.clutch(s,r))
+		assert(not P.active(s) and P.medal(s.fleet.procession.records[n])==3)
+		var record: float = s.fleet.procession.records[n]
+		assert(P.begin(s,n))
+		if n==0:
+			assert(P.clutch(s,0))
+			s.advance(2.)
+			assert(s.save_game()==OK)
+			var saved = preload("res://kingdom.gd").new()
+			saved.restore(0.)
+			saved.advance_offline(300.)
+			assert(P.running(saved)==1 and saved.fleet.procession.trial.has("first"))
+			assert(P.clutch(saved,0))
+			saved.advance_offline(300.)
+			assert(not P.active(saved) and saved.fleet.procession.records[n]==record)
+			assert(P.clutch(s,0))
+		s.advance(200.)
+		assert(s.fleet.procession.last.gap>.5 and s.fleet.procession.records[n]==record)
+		assert(P.count(s)==33 and P.reward(s)==trade)
+	assert(ids.size()==33)
+	print("PASS: Unison | 11 gold | ",elapsed," seconds | worst gap ",s.fleet.procession.records.max())

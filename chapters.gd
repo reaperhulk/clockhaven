@@ -46,6 +46,19 @@ func load_start(survey,index: int,archive := false):
 	if not survey.access(s)[entry[0]]: return null
 	return s
 
+func unison_start(survey,index: int):
+	var s = load_start(survey,index,true)
+	if not s: return null
+	# Advance only the temporary chapter through real crossings. Alternate
+	# direction by avenue to exercise both sides of the installed belts.
+	for wave in 33:
+		if s.Parade.count(s)==33: return s
+		for row in s.Parade.ROWS:
+			while s.Parade.ready(s,row):
+				if not s.Parade.send(s,row,bool(row%2)): return null
+		s.advance(120.)
+	return null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -71,7 +84,7 @@ func postal() -> bool:
 	return active>=0 and STARTS[active][1] in ["post","skybells","encore"]
 
 func title(g) -> String:
-	if songlines(): return "Songlines"
+	if songlines(): return "Unison" if g.state.Parade.count(g.state)==33 else "Songlines"
 	if banner(): return "Banner Looms"
 	if lantern(): return "Lantern Freight"
 	if skybridge(): return "Skybridges"
@@ -82,6 +95,11 @@ func title(g) -> String:
 
 func progress(g) -> String:
 	if songlines():
+		if g.state.Parade.count(g.state)==33:
+			var won := 0
+			for gap in g.state.fleet.procession.get("records",[]):
+				if gap>=0. and g.state.Parade.medal(gap): won += 1
+			return "%d / 11 medals"%won
 		if g.state.Parade.count(g.state)>0: return "%d / 33 streets"%g.state.Parade.count(g.state)
 		return "%d / 99 voices"%g.state.Song.count(g.state)
 	if banner(): return "%d / 132 bands"%g.state.Banner.count(g.state)
@@ -123,7 +141,9 @@ func draw(h):
 	h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")
 	h.label(220,685,"Back",18,h.WHITE,false,162)
 	if STARTS[pick][1]=="songlines":
-		h.panel(403,651,341,54,h.PANEL,h.MINT,14,"archive")
-		h.label(403,685,"Revisit completed streets",18,h.MINT,false,341)
+		h.panel(403,651,235,54,h.PANEL,h.MINT,14,"archive")
+		h.label(403,685,"Revisit completed streets",16,h.MINT,false,235)
+		h.panel(650,651,105,54,h.PANEL,h.GOLD,14,"unison")
+		h.label(650,685,"Unison",18,h.GOLD,false,105)
 	h.panel(765,651,295,54,h.GOLD,h.GOLD,14,"begin")
 	h.label(765,685,"Start here",19,h.INK,false,295)

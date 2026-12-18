@@ -1088,3 +1088,11 @@ Each street costs 500 million brass and pays 65 trade. The final chorus note add
 On the completed street fixture, without counterweights or input delays, one row at a time took 8m 43s, two took 5m 16.5s and three took 4m 09s. The pointer replay alternated direction by row and used counterweights. One-second decisions took 3m 44s and four-second decisions took 3m 56s. The longest gap between actions was 12.5s in both runs.
 
 In the continuous campaign the same crossings took 3m 44s on the active route and 3m 26s on the exploration route. The line inherits each campaign’s equipment. In the manual Overdrive test, three readers demanded 23.05 N·m against 19.55 N·m of available torque. Parking one left 20.10 N·m of load. Parking a second brought it down to 17.15 N·m and the line restarted. Parked readers stay at their saved rail distances until reconnected.
+
+## Unison
+
+This optional timing challenge opens at the end of Procession. Eleven trios cover the 33 installed belts. Each uses the original row direction, score, drum radii and reflected load. The longest run starts at its shaft. The other two start 20% and 40% along their guides. The shared shaft advances while readers are parked. Each arrival records its exact travel limit, even when an offline update crosses several limits.
+
+Medals measure the difference between the first and last arrivals in turns of the shared shaft. Bronze requires at most 0.50 turns, silver 0.25 and gold 0.10. Each trio retains the smallest gap. There is no trade payout, resource cost or progression gate.
+
+The reference simulation samples the clutches every 150 ms. It completed all eleven gold medals in 4m 04s of simulated play on the completed street fixture. The widest gap was 0.0813 turns. The campaign timeline excludes these optional retries.

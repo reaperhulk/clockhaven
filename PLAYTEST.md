@@ -382,3 +382,11 @@ Select **Display → Choose chapter → Songlines → Revisit completed streets*
 3. Reserve the next street, cancel the reservation, then reserve again. Is it clear which shaft hands the music on?
 4. Finish the eight rows. Did you prefer working in parallel or listening to one street at a time?
 5. Start three rows on a fresh visit and select Overdrive with **2**. If the line stalls, use the torque readings to predict how many rows you need to park. Does the drive restart when you expect? Press **1** for Reduction and resume the parked rows. Check that the readers pick up at the same notes.
+
+## Unison
+
+Choose **Display → Choose chapter → Songlines → Unison**.
+
+1. Start trio 1. Can you identify which two readers to park by watching the map and turn counters? Try releasing them when the white marker reaches the gold dot.
+2. Try the same trio again in Reduction. Is landing a silver or gold easier to judge? Do you understand the difference between your last result and your best?
+3. Start a different trio. End the trial before it finishes and come back to trio 1. Check that its medal survived. Leave the temporary session and check that your campaign is unchanged.

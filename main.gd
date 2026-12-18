@@ -178,7 +178,14 @@ func _ready():
 		if chapters.skybridge() or chapters.lantern() or chapters.banner() or chapters.songlines(): north.sunline.line.bridge.enter(north.sunline.line,north.sunline,self)
 		if chapters.lantern() or chapters.banner() or chapters.songlines(): north.sunline.line.bridge.freight.enter(self)
 		if chapters.banner() or chapters.songlines(): north.sunline.line.bridge.freight.banner.enter(self)
-		if chapters.songlines(): north.sunline.line.bridge.freight.banner.song.entry(self)
+		if chapters.songlines():
+			north.sunline.line.bridge.freight.banner.song.entry(self)
+			if state.Parade.count(state)==33:
+				north.sunline.line.enter(north.sunline,self,true)
+				north.sunline.line.parade.enter()
+				# A temporary challenge opens on the playable view.
+				if flight and flight.is_running(): flight.custom_step(2.)
+				update_camera()
 		elif chapters.line(): north.sunline.line.enter(north.sunline,self)
 		elif chapters.postal(): north.sunline.wire.post.enter(self)
 		if chapters.charter(): north.sunline.duet.open_plan(state)
@@ -3487,9 +3494,9 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive"]: return
+			if action not in ["begin","archive","unison"]: return
 			chapters.choosing = false
-			trial = chapters.load_start(survey,chapters.pick,action=="archive")
+			trial = chapters.unison_start(survey,chapters.pick) if action=="unison" else chapters.load_start(survey,chapters.pick,action=="archive")
 			if trial==null:
 				display.opened = false
 				hud.notify("Could not open that chapter")

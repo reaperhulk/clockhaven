@@ -261,5 +261,22 @@ func run():
 	await tap("playtest")
 	await scene_changed
 	assert(not current_scene.playtest and current_scene.state.brass==817)
+	await tap("display")
+	await tap("chapters")
+	await tap("chapter_23")
+	await shot("unison-menu")
+	await tap("unison")
+	await scene_changed
+	trial = current_scene
+	var view = trial.north.sunline.line.parade
+	assert(trial.playtest and view.inside and trial.chapters.title(trial)=="Unison")
+	assert(trial.chapters.progress(trial)=="0 / 11 medals")
+	await shot("unison-start")
+	gesture(trial,view.PLAY.get_center(),view.PLAY.get_center())
+	assert(trial.state.Parade.trial(trial.state),str([view.message,trial.north.sunline.line.scores,trial.north.sunline.close,view.button]))
+	await tap("display")
+	await tap("playtest")
+	await scene_changed
+	assert(not current_scene.playtest and current_scene.state.brass==817)
 	print("PASS: chapter starts, progress reports and save isolation")
 	quit()

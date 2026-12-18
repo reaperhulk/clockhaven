@@ -9,10 +9,18 @@ var focus := -1
 var message := ""
 var seen := -1
 var lever := -1
+var trio := 0
+var performing := false
+var button := -1
+const PLAY := Rect2(45,608,164,52)
+const PREV := Rect2(45,544,46,48)
+const NEXT := Rect2(163,544,46,48)
+const MEDALS := ["Practice","Bronze","Silver","Gold"]
 
 func enter():
 	inside = true
 	held = -1
+	performing = false
 	focus = -1
 	heard.clear()
 	message = ""
@@ -49,10 +57,20 @@ func midpoint(line,v,g,i: int) -> Vector2:
 func clutch_box(index: int) -> Rect2:
 	return Rect2(45,402+index*62,164,53)
 
+func trial_button(s,p: Vector2) -> int:
+	if P.count(s)!=33: return -1
+	if PLAY.has_point(p): return 1 if P.trial(s) else 0
+	if P.trial(s): return -1
+	if PREV.has_point(p): return 2
+	if NEXT.has_point(p): return 3
+	return -1
+
 func press(line,v,g,p: Vector2):
 	message = ""
 	held = -1
 	lever = -1
+	button = trial_button(g.state,p)
+	if button>=0: return
 	var index := 0
 	for r in P.ROWS:
 		var t := P.track(g.state,r)
@@ -74,6 +92,20 @@ func press(line,v,g,p: Vector2):
 				message = "Counterweight engaged   •   40% less load on this reader"
 
 func release(line,v,g,p: Vector2):
+	if button>=0:
+		var chosen := button
+		button = -1
+		if trial_button(g.state,p)!=chosen: return
+		if chosen>=2:
+			trio = posmod(trio+(1 if chosen==3 else -1),P.TRIOS)
+		elif (P.abandon(g.state) if chosen else P.begin(g.state,trio)):
+			performing = chosen==0
+			focus = -1
+			heard.clear()
+			g.play_sound(g.LATCH,-12.)
+			g.save()
+		else: message = "Finish the current job first"
+		return
 	if lever>=0:
 		var target := lever
 		lever = -1
@@ -120,13 +152,23 @@ func tick(g):
 	if seen!=P.count(s):
 		seen = P.count(s)
 		message = ""
-	if not P.active(s): return
-	if focus<0 or not P.track(s,focus).has("live"):
+	if not P.active(s):
+		if performing:
+			performing = false
+			g.save()
+			if P.medal(s.fleet.procession.last.gap)>0: g.play_sound(g.BELL,-12.)
+		return
+	if P.trial(s):
+		performing = true
+		trio = s.fleet.procession.trial.index
+	if focus<0 or not P.track(s,focus).has("live") or P.track(s,focus).live.has("park"):
+		focus = -1
 		for r in P.ROWS:
 			if P.track(s,r).has("live"):
 				focus = r
-				break
+				if not P.track(s,r).live.has("park"): break
 	var t := P.track(s,focus)
+	if t.live.has("park"): return
 	var i: int = t.live.id
 	var point := position(g.north.sunline.line.bridge,s,t)
 	var last := -1
@@ -155,6 +197,14 @@ func overlay(line,v,h) -> Array:
 	var info := "Drag a gold ring to the next shaft   •   500M brass"
 	if P.active(s): info = "Gold starts or extends a row   •   Tap a white ring to cancel"
 	if message: info = message
+	var reference := 0.
+	var scale := 1.
+	if P.trial(s):
+		for t in s.fleet.procession.tracks:
+			if not t.has("live"): continue
+			var turns := P.remaining(s,t.live)
+			scale = maxf(scale,t.live.run/(t.live.rate*TAU))
+			if not t.live.has("park"): reference = maxf(reference,turns)
 	var cleared := 0
 	var hot_count := 0
 	var parked := 0
@@ -178,7 +228,19 @@ func overlay(line,v,h) -> Array:
 			h.panel(box.position.x,box.position.y,164,53,h.INK,color if paused or box.has_point(h.mouse) else h.EDGE,10)
 			h.label(45,box.position.y+21,("Resume" if paused else "Park")+" row %d"%(r+1),15,color,true,164)
 			var load_nm: float = t.live.load*s.Honey.ratio(s.Honey.gear(s))
-			h.label(45,box.position.y+42,("Add " if paused else "Free ")+"%.2f N·m"%load_nm,14,h.WHITE,false,164)
+			var caption := ("Add " if paused else "Free ")+"%.2f N·m"%load_nm
+			if P.trial(s):
+				caption = "%.2f turns left"%P.remaining(s,t.live)
+				var turns := P.remaining(s,t.live)
+				var y := box.position.y+48.
+				h.draw_line(Vector2(60,y),Vector2(194,y),h.EDGE,3.)
+				var x := 60.+134.*reference/scale
+				h.draw_line(Vector2(x,y-4),Vector2(x,y+4),h.WHITE,2.)
+				h.draw_circle(Vector2(60.+134.*turns/scale,y),4.,color)
+				if paused and reference>0 and absf(turns-reference)<=.1: caption = "Release now"
+				h.draw_circle(at+Vector2(0,-22),10.,h.INK)
+				h.label(at.x-20,at.y-17,str(r+1),15,h.WHITE,true,40)
+			h.label(45,box.position.y+39,caption,14,h.WHITE,false,164)
 			var ready := P.can_trim(s,t.live)
 			if ready: hot_count += 1
 			h.draw_line(a,at,h.INK,7.,true)
@@ -225,8 +287,17 @@ func overlay(line,v,h) -> Array:
 			h.label(89,338,"Row %d   •   %s"%[focus+1,"Parked" if paused else "Listening"],14,h.FAINT,false,151)
 			h.label(89,367,"%.2f m/s"%speed,18,h.GOLD,true,151)
 		if hot_count and selected<0: info = "Tap a mint ring to lighten the reader by 40%"
-	if P.count(s)==33: info = "All eight rows joined   •   +%d trade"%P.reward(s)
-	elif parked and parked==P.running(s): info = "All readers parked   •   Resume a row to continue"
+	if P.count(s)==33:
+		draw_trial(line,v,h,s)
+		if not P.trial(s):
+			return results(s)
+		info = "Park shorter runs   •   Resume when turns left match"
+		if parked: info = "Resume each row as its gold dot meets the white mark"
+		elif spread(s)<=.1: info = "Gold alignment   •   Keep the readers moving together"
+		if P.running(s)<3:
+			info = "First reader home   •   Finish within half a turn"
+			if spread(s)>.5: info = "Outside bronze   •   Finish for a record or end trial to retry"
+	if parked and parked==P.running(s): info = "All readers parked   •   Resume a row to continue"
 	elif P.active(s) and s.Honey.rpm(s)<.001:
 		if not s.couplings[4]: info = "Reconnect the line   •   1 for Reduction"
 		elif s.North.forecast(s,s.couplings[4]).y<=0.:
@@ -234,5 +305,62 @@ func overlay(line,v,h) -> Array:
 			var shift := "Reduction [1]" if s.North.forecast(s,1).y>0. else "Torque [X]" if s.drive else ""
 			info = "Stalled   •   Park rows to free over %.2f N·m"%maxf(0.,deficit)
 			if shift: info += " or use "+shift
-	elif parked and not hot_count and selected<0: info = "Paused readers keep their place   •   Resume when ready"
+	elif parked and not P.trial(s) and not hot_count and selected<0: info = "Paused readers keep their place   •   Resume when ready"
+	if P.trial(s):
+		return ["Unison   •   Trio %d   •   %d / 3 home   •   %.2f turns apart"%[trio+1,3-P.running(s),spread(s)],info]
 	return ["Procession   •   %d / 33 streets   •   %d / 8 rows   •   %d engaged   •   %d parked"%[P.count(s),cleared,P.running(s)-parked,parked],info]
+
+func spread(s) -> float:
+	var d: Dictionary = s.fleet.procession.trial
+	var low := INF
+	var high := 0.
+	if d.has("first"): low = (d.first-s.Honey.travel(s))/TAU
+	for t in s.fleet.procession.tracks:
+		if not t.has("live"): continue
+		var turns := P.remaining(s,t.live)
+		low = minf(low,turns)
+		high = maxf(high,turns)
+	return high-low
+
+func results(s) -> Array:
+	var d: Dictionary = s.fleet.procession
+	var title := "All eight rows joined   •   +%d trade"%P.reward(s)
+	if d.has("last") and d.last.index==trio:
+		var gap: float = d.last.gap
+		title = "Trio %d   •   %s   •   %.3f turns apart"%[trio+1,MEDALS[P.medal(gap)],gap]
+	return [title,message if message else "Unison   •   Bring three readers home within half a shaft turn"]
+
+func draw_trial(line,v,h,s):
+	var playing := P.trial(s)
+	var ink = h.FAINT if playing else h.GOLD
+	h.panel(45,608,164,52,h.INK,ink,12)
+	h.label(45,641,"End trial" if playing else "Start Unison",17,ink,true,164)
+	if playing: return
+	var records: Array = s.fleet.procession.get("records",[])
+	var best: float = records[trio] if records else -1.
+	var medals := 0
+	var gold := 0
+	for gap in records:
+		if gap<0.: continue
+		if P.medal(gap): medals += 1
+		if P.medal(gap)==3: gold += 1
+	h.panel(45,275,164,255,h.INK,h.EDGE,12)
+	h.label(45,306,"Unison",20,h.GOLD,true,164)
+	h.label(45,335,"%d / 11 medals"%medals,16,h.MINT,false,164)
+	h.label(45,358,"%d gold"%gold,15,h.GOLD,false,164)
+	h.label(45,396,"Arrival gap",15,h.FAINT,false,164)
+	for k in 3:
+		h.label(45,419+22*k,["Gold   ≤ 0.10","Silver   ≤ 0.25","Bronze   ≤ 0.50"][k],15,h.WHITE,false,164)
+	h.label(45,504,"No record" if best<0. else "%s   %.3f"%[MEDALS[P.medal(best)],best],16,h.MINT,true,164)
+	h.panel(45,544,164,48,h.INK,h.EDGE,10)
+	for side in [PREV,NEXT]:
+		h.panel(side.position.x,544,46,48,h.PANEL,h.EDGE,10)
+		h.label(side.position.x,576,"<" if side==PREV else ">",21,h.GOLD,false,46)
+	h.label(91,574,"Trio %d"%(trio+1),15,h.WHITE,false,72)
+	for k in 3:
+		var i := trio+k*P.TRIOS
+		var a := pin(line,v,h.game,i,false)
+		var b := pin(line,v,h.game,i,true)
+		for point in [a,b]:
+			h.draw_circle(point,8.,h.INK)
+			h.draw_circle(point,6.,h.GOLD,false,2.,true)

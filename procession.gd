@@ -133,6 +133,10 @@ static func finish(s):
 	for t in data.tracks:
 		if not t.has("live") or stop(t.live)>travel+1e-7: continue
 		var end := stop(t.live)
+		if data.has("trial"):
+			arrive(data,t,end)
+			changed = true
+			continue
 		data.trade += t.live.bonus
 		t.done = t.get("done",0)+1
 		data.done += 1
@@ -145,3 +149,65 @@ static func finish(s):
 			data.running -= 1
 		changed = true
 	if changed: s.Honey.tune(s)
+
+# Each column selects three distinct rows. Across eleven trios every
+# installed belt is used exactly once, with its actual drums and direction.
+const TRIOS := 11
+
+static func trial(s) -> bool:
+	return count(s)==33 and s.fleet.procession.has("trial")
+
+static func row_of(i: int) -> int:
+	return START.bsearch(i,false)-1
+
+static func remaining(s,j: Dictionary) -> float:
+	return (j.run-distance(s,j))/(j.rate*TAU)
+
+static func medal(gap: float) -> int:
+	if gap<=.1: return 3
+	if gap<=.25: return 2
+	if gap<=.5: return 1
+	return 0
+
+static func begin(s,n: int) -> bool:
+	if count(s)!=33 or n not in range(TRIOS) or active(s) or s.Post.busy(s): return false
+	var data: Dictionary = s.fleet.procession
+	var jobs := []
+	for k in 3:
+		var i := n+k*TRIOS
+		jobs.append(job(s,i,false,track(s,row_of(i)).back))
+	# Stage shorter journeys further along the guide. Even three identical
+	# drum pairs must be phased by the player.
+	jobs.sort_custom(func(a,b): return a.run/a.rate>b.run/b.rate)
+	for k in 3:
+		var j: Dictionary = jobs[k]
+		j.start = s.Honey.travel(s)-.2*k*j.run/j.rate
+		track(s,row_of(j.id)).live = j
+	data.trial = {"index":n}
+	data.running = 3
+	s.Honey.tune(s)
+	return true
+
+static func abandon(s) -> bool:
+	if not trial(s): return false
+	var data: Dictionary = s.fleet.procession
+	for t in data.tracks: t.erase("live")
+	data.erase("trial")
+	data.running = 0
+	s.Honey.tune(s)
+	return true
+
+static func arrive(data: Dictionary,t: Dictionary,end: float):
+	t.erase("live")
+	data.running -= 1
+	if not data.trial.has("first"): data.trial.first = end
+	if data.running: return
+	var n: int = data.trial.index
+	var gap := maxf(0.,end-data.trial.first)/TAU
+	if not data.has("records"):
+		data.records = []
+		for i in TRIOS: data.records.append(-1.)
+	var best: float = data.records[n]
+	if best<0. or gap<best: data.records[n] = gap
+	data.last = {"index":n,"gap":gap}
+	data.erase("trial")

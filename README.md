@@ -980,3 +980,11 @@ Drag a gold arrow to the next shaft, or tap it. The first crossing sets that row
 Reserve one street ahead on each row by tapping the next gold arrow while the reader moves. A white square lets you cancel and recover the cost until the reader arrives. Completed streets turn mint.
 
 If the line stalls, compare the torque shortfall to the amount each **Park row** clutch frees. Park enough readers to restart the others, or press **1** for Reduction when it has enough torque. A parked reader holds its slot, place and reservation, even while offline. Press **Resume row** to rejoin the moving line.
+
+### Unison
+
+Finish Procession to open eleven optional trios, or try **Display → Choose chapter → Songlines → Unison** in a temporary session. Pick a trio with the arrows. The three gold lines show which streets will play. Each reader starts at a different point on its belt.
+
+Press **Start Unison** and look at the shaft turns left. Park the two shorter runs. As the longest run catches up, resume each parked reader when the white mark meets its gold dot. Correct a mistimed release by parking the reader with fewer turns remaining. Bring all three home within half a shaft turn for bronze, a quarter for silver or a tenth for gold.
+
+Your closest finish on each trio stays on your campaign save. Trials spend no brass and award no additional trade. End a trial at any time to retry. Temporary chapter records disappear when you leave.

@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.state.Parade.count(game.state)==33:
+			control_section(670,175,"Unison",[
+				["<   /   >","Choose a trio of streets"],
+				["Start Unison","Launch three readers"],
+				["Turns left","Read remaining shaft turns"],
+				["Park row","Pause the shorter runs"],
+				["White mark","Longest moving run"],
+				["Resume row","Match gold dot to mark"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
 			control_section(670,175,"Procession",[
 				["Gold ring","Tap or drag to next shaft"],
@@ -4104,6 +4112,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.state.Parade.count(game.state)==33:
+			control_section(670,423,"Arrival gap",[
+				["Gold","Within 0.10 turns"],
+				["Silver","Within 0.25 turns"],
+				["Bronze","Within 0.50 turns"],
+				["End trial","Stop without a score"],
+				["Replay","Keep the best gap"],
+				["Medals","Optional • no trade cost"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
 			control_section(670,423,"Street rewards",[
 				["Every crossing","65 trade for 500M brass"],

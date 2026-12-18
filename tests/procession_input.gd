@@ -98,6 +98,44 @@ func run():
 	assert(trims==33 and P.count(s)==33 and not P.active(s) and error<.00002,str([steps,error]))
 	frame(g)
 	await shot("procession-done")
+	press(g,f.PREV.get_center())
+	assert(f.trio==10)
+	press(g,f.PLAY.get_center())
+	frame(g)
+	assert(P.trial(s) and P.running(s)==3)
+	press(g,f.PLAY.get_center())
+	assert(not P.active(s))
+	press(g,f.NEXT.get_center())
+	assert(f.trio==0)
+	press(g,f.PLAY.get_center())
+	frame(g)
+	assert(P.trial(s))
+	var longest := 0.
+	for t in s.fleet.procession.tracks:
+		if t.has("live"): longest = maxf(longest,P.remaining(s,t.live))
+	var slot := 0
+	for t in s.fleet.procession.tracks:
+		if not t.has("live"): continue
+		if P.remaining(s,t.live)<longest: press(g,f.clutch_box(slot).get_center())
+		slot += 1
+	for k in 500:
+		if not P.active(s): break
+		g._process(.15)
+		var lead := 0.
+		for t in s.fleet.procession.tracks:
+			if t.has("live") and not t.live.has("park"): lead = maxf(lead,P.remaining(s,t.live))
+		slot = 0
+		for t in s.fleet.procession.tracks:
+			if not t.has("live"): continue
+			if t.live.has("park") and P.remaining(s,t.live)>=lead: press(g,f.clutch_box(slot).get_center())
+			slot += 1
+		if k==7:
+			g.hud.queue_redraw()
+			await shot("unison-live")
+	assert(not P.active(s) and P.medal(s.fleet.procession.last.gap)==3)
+	frame(g)
+	await shot("unison-gold")
+	print("PASS: Unison input | ",s.fleet.procession.last.gap," turns")
 	press(g,f.ENTRY.get_center())
 	frame(g)
 	assert(not f.inside and line.scores)
