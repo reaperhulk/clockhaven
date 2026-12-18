@@ -1,5 +1,6 @@
 extends MeshInstance3D
 
+const SKY_LAYER := 1<<19
 const CACHE := "res://night_sky.res"
 var baked := false
 var sky := ShaderMaterial.new()
@@ -7,6 +8,8 @@ var starlight := ShaderMaterial.new()
 var stars := MeshInstance3D.new()
 
 func _ready():
+	layers = SKY_LAYER
+	stars.layers = SKY_LAYER
 	mesh = QuadMesh.new()
 	mesh.size = Vector2(94,60)
 	position.z = -67

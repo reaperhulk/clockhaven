@@ -72,7 +72,27 @@ func first_duet(g):
 	var s = g.state
 	var line = g.north.sunline
 	var d = line.duet
-	var id: int = s.Duet.links(s)[0]
+	assert(not g.camera.get_cull_mask_value(1) and g.camera.cull_mask & g.backdrop.layers)
+	var id: int = -1
+	for key in d.links:
+		var x: Vector2 = line.canopy.point(g,key/28)
+		var y: Vector2 = line.canopy.point(g,key%28)
+		var mid := x.lerp(y,.5)
+		assert(d.nearest(line,g,mid)<0 and d.channel(line,g,mid)==key)
+		if s.Duet.demand(s,key/28)>s.Duet.demand(s,key%28): id = key
+	assert(id>=0)
+	var center: Vector2 = line.canopy.point(g,id/28).lerp(line.canopy.point(g,id%28),.5)
+	gesture(g,center,center+Vector2(0,30))
+	assert(line.close==-11)
+	gesture(g,center,center)
+	assert(line.close==-12 and d.a==id%28 and d.b==id/28)
+	if g.flight: g.flight.custom_step(3.)
+	g._process(.01)
+	assert(g.camera.get_cull_mask_value(1))
+	gesture(g,d.BACK.get_center(),d.BACK.get_center())
+	if g.flight: g.flight.custom_step(3.)
+	g._process(.01)
+	assert(line.close==-11 and not g.camera.get_cull_mask_value(1))
 	var a := id/28
 	var b := id%28
 	gesture(g,line.canopy.point(g,a),line.canopy.point(g,b))
@@ -125,16 +145,31 @@ func run():
 		g.save()
 		assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
 		await shot("world"+str(i))
+		if site==41 and output:
+			var calls := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			var primitives := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			print("Duets chart | ",calls," calls | ",primitives," primitives")
+			assert(calls<240 and primitives<60000)
 		match site:
 			12: first_chart(g)
 			40: first_score(g)
 			41: first_duet(g)
 		if site in [40,41]:
 			await shot("playing"+str(i))
+			if site==41:
+				var line = g.north.sunline
+				gesture(g,line.duet.BACK.get_center(),line.duet.BACK.get_center())
+				if g.flight: g.flight.custom_step(3.)
+				g._process(.1)
+				assert(line.close==-11 and g.state.Duet.active(g.state))
+				await shot("channel-flow")
 			for step in 600:
 				g._process(.25)
 				if g.splits: break
 			assert(g.splits.has("First progress"))
+			if site==41:
+				assert(g.north.sunline.duet.a==-1 and g.north.sunline.duet.b==-1)
+				await shot("channel-medal")
 		g.save()
 		assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
 		await tap("display")

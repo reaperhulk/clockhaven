@@ -4229,7 +4229,7 @@ func controls_menu():
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
-			label(147,673,"Link any neighbouring cylinders that share an aqueduct. Start at the faster pump for a shorter duet.",17,WHITE,false,986)
+			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)
 			label(147,698,"Balance reduces resistance at both pumps. Chord adds trade. Replaying a channel replaces its bonus.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:

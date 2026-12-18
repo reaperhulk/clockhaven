@@ -3217,7 +3217,14 @@ func audible_workshop() -> int:
 	var point := screen_point(state.PLOTS[id]+Vector3.UP*0.5)
 	return id if get_viewport().get_visible_rect().has_point(point) else -1
 
+func update_world_layer():
+	# The channel chart projects the actual pump centres, but has its own
+	# symbols for every station. Keep all joints live for the return flight.
+	var show_city := not (north.browsing and north.sunline.inside and north.sunline.close==-11)
+	if camera.get_cull_mask_value(1)!=show_city: camera.set_cull_mask_value(1,show_city)
+
 func _process(delta):
+	update_world_layer()
 	pawl_cooldown = maxf(0,pawl_cooldown-delta)
 	if playtest and started_at>=0:
 		if chapters.active>=0 and splits.is_empty() and chapters.progress(self)!=chapters.initial:

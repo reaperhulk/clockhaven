@@ -5,7 +5,7 @@ const Z := Vector3.BACK
 const INK := Color("142940")
 const TEAL := Color("60edd8")
 const GOLD := Color("ffcb77")
-const FIND := Rect2(978,102,224,49)
+const FIND := Rect2(970,109,224,45)
 const ENTRY := Rect2(492,621,304,55)
 const BACK := Rect2(548,106,184,45)
 const STRIP := Rect2(411,527,458,59)
@@ -118,7 +118,11 @@ func tick(v,g):
 	var active := D.active(s)
 	if playing and not active and v.inside and v.close<=-11:
 		g.play_sound(g.LATCH,-11.)
-		note = "Duet complete   •   V to choose another channel"
+		if v.close==-11:
+			a = -1
+			b = -1
+			note = ""
+		else: note = "Duet complete   •   V to choose another channel"
 	playing = active
 	if not active:
 		heard = -1
@@ -173,12 +177,8 @@ func release(v,g,k: int,p: Vector2):
 		if not FIND.has_point(p) or D.active(s): return
 		var id := D.next_channel(s,links)
 		if id<0: return
-		a = id/28
-		b = id%28
-		if D.demand(s,b)<D.demand(s,a):
-			var swap := a
-			a = b
-			b = swap
+		a = supply(s,id)
+		b = id%28 if a==id/28 else id/28
 		offset = 0
 		view(g,false)
 	elif k==65: view(g)
@@ -189,7 +189,11 @@ func release(v,g,k: int,p: Vector2):
 			return
 		var source := nearest(v,g,start)
 		var end := nearest(v,g,p)
-		if source<0: return
+		if source<0:
+			var id := channel(v,g,start)
+			if id<0 or start.distance_to(p)>10. or channel(v,g,p)!=id: return
+			source = supply(s,id)
+			end = id%28 if source==id/28 else id/28
 		if source==end and a>=0 and a!=source: source = a
 		a = source
 		b = -1
@@ -212,49 +216,135 @@ func release(v,g,k: int,p: Vector2):
 			g.save()
 		else: note = "Slide the lower row until the pair count matches the target"
 
-func overview(v,h,title: String) -> Array:
-	var g = h.game
-	var s = g.state
-	h.draw_rect(Rect2(0,90,1280,605),Color(.02,.05,.09,.48))
-	var lines := [PackedVector2Array(),PackedVector2Array(),PackedVector2Array()]
-	var medals := [PackedVector2Array(),PackedVector2Array()]
-	var all := PackedVector2Array()
+# Pick the less demanding pump for a tap on the waterway itself. Dragging
+# still gives explicit control over the supply end, including the reverse.
+func supply(s,id: int) -> int:
+	var x := id/28
+	var y := id%28
+	return y if D.demand(s,y)<D.demand(s,x) else x
+
+func channel(v,g,p: Vector2) -> int:
 	for id in links:
 		var x: Vector2 = v.canopy.point(g,id/28)
 		var y: Vector2 = v.canopy.point(g,id%28)
+		if Geometry2D.get_closest_point_to_segment(p,x,y).distance_to(p)<16.: return id
+	return -1
+
+# One radial texture keeps the dial layers and the 90 medal lights in
+# a single canvas batch. Generate it only when someone opens the chart.
+var disc: GradientTexture2D
+
+func dot(h,p: Vector2,r: float,tint: Color):
+	if not disc:
+		disc = GradientTexture2D.new()
+		disc.width = 384
+		disc.height = 384
+		disc.fill = GradientTexture2D.FILL_RADIAL
+		disc.fill_from = Vector2(.5,.5)
+		disc.fill_to = Vector2(1.,.5)
+		disc.gradient = Gradient.new()
+		disc.gradient.offsets = PackedFloat32Array([.974,1.])
+		disc.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+	h.draw_texture_rect(disc,Rect2(p-Vector2.ONE*r,Vector2.ONE*2.*r),false,tint)
+
+func overview(v,h,title: String) -> Array:
+	var g = h.game
+	var s = g.state
+	var active := D.active(s)
+	var pointer: Vector2 = g.north.pointer if v.held==60 else h.mouse
+	var hover := nearest(v,g,pointer)
+	var src := nearest(v,g,start) if v.held==60 else a
+	var edge := channel(v,g,pointer) if hover<0 and not active and v.held!=60 else -1
+	if active: edge = D.key(a,b)
+	elif src>=0 and hover>=0 and D.key(src,hover) in links: edge = D.key(src,hover)
+	var focus := src if src>=0 else hover
+	var targets := []
+	var points := PackedVector2Array()
+	for n in 28: points.append(v.canopy.point(g,n))
+	var pipes := [PackedVector2Array(),PackedVector2Array(),PackedVector2Array(),PackedVector2Array()]
+	var all := PackedVector2Array()
+	h.panel(66,99,1148,592,Color("091a29df"),Color("59707a"),26)
+	h.label(136,138,"Pump channels",25,GOLD,true)
+	h.label(390,135,"Water / turn",16,GOLD)
+	h.label(531,135,"Load in N·m",16,h.WHITE)
+	h.label(685,135,"Rim scale   0 – 6 N·m",16,h.FAINT)
+	for id in links:
+		var x: Vector2 = points[id/28]
+		var y: Vector2 = points[id%28]
+		if focus in [id/28,id%28]: targets.append(id%28 if focus==id/28 else id/28)
 		var kind := D.mode(s,id)
-		all.append(x)
-		all.append(y)
-		lines[kind+1].append(x)
-		lines[kind+1].append(y)
-		if kind>=0:
-			for k in 2:
-				if not D.earned(s,id,k): continue
-				var p := x.lerp(y,.43+k*.14)
-				var bar := (y-x).normalized().orthogonal()*10.
-				medals[k].append(p-bar)
-				medals[k].append(p+bar)
-	if all: h.draw_multiline(all,INK,14.)
-	for k in 3:
-		if lines[k]: h.draw_multiline(lines[k],[h.FAINT,TEAL,GOLD][k],3. if k==0 else 7.)
-	for k in 2:
-		if medals[k]: h.draw_multiline(medals[k],TEAL if k==0 else GOLD,6.)
+		var group := 3 if id==edge else kind+1
+		for point in [x,y]:
+			all.append(point)
+			pipes[group].append(point)
+	if all:
+		h.draw_multiline(all,Color("395467"),15.)
+		h.draw_multiline(all,Color("061625"),11.)
+	for k in 4:
+		if pipes[k]: h.draw_multiline(pipes[k],[h.FAINT,TEAL,GOLD,h.WHITE][k],3. if k==0 else 6.)
+	for id in links:
+		var x: Vector2 = points[id/28]
+		var y: Vector2 = points[id%28]
+		for k in 2:
+			var p := x.lerp(y,.45+k*.1)
+			var color := TEAL if k==0 else GOLD
+			dot(h,p,5.5,INK)
+			dot(h,p,4.,color if D.earned(s,id,k) else Color("55707d"))
+	if active:
+		var f := D.progress(s)
+		for k in 4:
+			var t := fposmod(f*2.+.25*k,1.)
+			dot(h,points[a].lerp(points[b],t),5,GOLD)
+	if v.held==60 and src>=0 and not active and hover!=src:
+		var target: Vector2 = points[hover] if edge>=0 else pointer
+		h.draw_line(points[src],target,GOLD,3.,true)
+	var inlet := -1
+	if edge>=0 and not active:
+		inlet = src if hover>=0 and src in [edge/28,edge%28] else supply(s,edge)
+		var to := edge%28 if inlet==edge/28 else edge/28
+		var delta := points[inlet].direction_to(points[to])
+		var tip := points[to]-delta*45.
+		var wing := delta.orthogonal()*7.
+		h.draw_colored_polygon(PackedVector2Array([tip,tip-delta*10.+wing,tip-delta*10.-wing]),GOLD)
+	var loads := PackedFloat32Array()
+	var tints := PackedColorArray()
+	var dim := Color("637c8c")
 	for n in 28:
-		var p: Vector2 = v.canopy.point(g,n)
-		var selected: bool = n==a or n==b
-		h.panel(p.x-43,p.y-28,86,56,INK,GOLD if selected else TEAL,14)
-		h.label(p.x-43,p.y-5,"%.1f"%s.Canopy.flow(s,n),17,GOLD,true,86)
-		h.label(p.x-43,p.y+17,"%.2f Nm"%D.demand(s,n),14,h.WHITE,false,86)
-	if v.held==60: h.draw_line(start,g.north.pointer,GOLD,4.,true)
-	h.panel(281,635,718,47,h.INK,h.EDGE,13)
+		var lit: bool = n==focus or (edge>=0 and n in [edge/28,edge%28])
+		var nearby: bool = n in targets and not active
+		var muted: bool = focus>=0 and not lit and not nearby
+		var rim := GOLD if lit else TEAL if nearby else dim if muted else Color("d7b070")
+		tints.append(rim)
+		loads.append(D.demand(s,n))
+		var p := points[n]
+		dot(h,p,44.,Color("06131f"))
+		dot(h,p,41.,rim)
+		dot(h,p,38. if lit or nearby else 39.5,INK)
+		dot(h,p,37.,Color("355367"))
+		dot(h,p,34.,Color("244e59") if lit or nearby else INK)
+		dot(h,p+Vector2.DOWN*35,3.,rim)
+	for n in 28:
+		var end := .75*PI+1.5*PI*minf(1.,loads[n]/6.)
+		h.draw_arc(points[n],35,.75*PI,end,48,tints[n],3.,true)
+	for n in 28:
+		var p := points[n]
+		h.label(p.x-39,p.y-1,"%.1f"%s.Canopy.flow(s,n),18,GOLD if tints[n]!=dim else h.FAINT,true,78)
+	for n in 28:
+		var p := points[n]
+		h.label(p.x-39,p.y+17,"%.2f"%loads[n],15,h.WHITE if tints[n]!=dim else h.FAINT,false,78)
 	var complete := D.badges(s)==links.size()*2
 	var status := "All %d medals earned   •   Replay any channel to change its bonus"%D.badges(s) if complete else "%d / %d medals   •   Teal reduces load   •   Gold earns trade"%[D.badges(s),links.size()*2]
-	h.label(281,665,status,17,GOLD if complete else h.WHITE,true,718)
-	if not complete and not D.active(s):
+	if inlet>=0:
+		var left := []
+		for k in 2:
+			if not D.earned(s,edge,k): left.append(["Balance","Chord"][k])
+		status = "%.2f N·m   •   %.1f turns   •   %s"%[D.demand(s,inlet),D.turns(s,inlet),"Both medals earned" if not left else "Available   "+"  +  ".join(left)]
+	h.label(104,668,status,17,GOLD if complete else h.WHITE,true,1072)
+	if not complete and not active:
 		h.panel(FIND.position.x,FIND.position.y,FIND.size.x,FIND.size.y,h.INK,GOLD,12)
-		h.label(FIND.position.x,133,"Find a medal",17,GOLD,true,FIND.size.x)
-	if D.active(s): return [title,"Duet playing   •   Tap to follow"]
-	return [title,note if note else "Drag from the supply pump to its neighbour   •   Gold shows water per turn"]
+		h.label(FIND.position.x,138,"Find a medal",17,GOLD,true,FIND.size.x)
+	if active: return [title,"Duet playing   •   Tap to follow"]
+	return [title,note if note else "Tap a channel for lower load   •   Drag from a pump to choose supply"]
 
 func overlay(v,h) -> Array:
 	var g = h.game
