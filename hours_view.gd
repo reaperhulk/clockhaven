@@ -135,10 +135,14 @@ func press(g,p: Vector2) -> bool:
 	notice = ""
 	order = H.count(s)
 	if order==H.SIZE: return true
-	if not H.active(s) and hub(g).distance_to(p)<46:
+	if H.linked(s):
+		if hub(g).distance_to(p)<46: held = 5
+	elif H.aligned(s) and H.progress(s)>=.5 and nearest(g,p)==H.target(order):
+		held = 4
+	elif not H.active(s) and hub(g).distance_to(p)<46:
 		if H.fitted(s,focus)>=0: held = 3
 		else: notice = "Fit a pair first"
-	elif order+int(H.active(s))<H.SIZE:
+	elif order+int(H.active(s))<H.SIZE or (H.progress(s)>=.5 and not s.fleet.hours.has("dawn")):
 		for k in 3:
 			if tray(k).has_point(p): held = k
 	return true
@@ -151,7 +155,19 @@ func release(g,p: Vector2):
 	held = -1
 	var s = g.state
 	if k<0 or order!=H.count(s): return
-	if k<3:
+	if k==4:
+		if hub(g).distance_to(p)>51: return
+		if not H.link(s,H.target(order)):
+			if s.brass<H.COST: notice = "Need 280M brass to link the next clock"
+			return
+	elif k==5:
+		if nearest(g,p)!=H.target(order) or not H.unlink(s): return
+	elif k<3 and order==H.SIZE-1 and H.active(s):
+		if hub(g).distance_to(p)>51: return
+		if not s.Chorus.stage(s,k):
+			notice = "Match the hand travel shown for Dawn"
+			return
+	elif k<3:
 		if hub(g).distance_to(p)>51 or not H.fit(s,order+int(H.active(s)),k): return
 	else:
 		var j := nearest(g,p)
@@ -182,6 +198,8 @@ func overlay(h) -> Array:
 	var tip := "Drag a gear pair to the centre of the clock"
 	var hub_pos := hub(g)
 	var goal := H.target(n)
+	var linked := H.linked(s)
+	var ready_link := H.aligned(s) and H.progress(s)>=.5
 	var hover := nearest(g,g.north.pointer) if held==3 else -1
 	var predicted := posmod(hover+H.sweep(n,k),12) if hover>=0 else -1
 	for j in 12:
@@ -194,8 +212,23 @@ func overlay(h) -> Array:
 		if j==predicted: h.ring(at,25,h.MINT if j==goal else Color.SALMON)
 		if j==hover: h.ring(at,23,h.GOLD)
 	h.ring(hub_pos,32,h.GOLD if k<0 else h.MINT)
+	if ready_link:
+		var rim := hub(g,goal)
+		var tint: Color = h.GOLD if linked else h.MINT
+		h.ring(rim,25,tint)
+		var start := rim.move_toward(hub_pos,29)
+		var end := hub_pos.move_toward(rim,37)
+		if linked:
+			h.draw_line(start,end,h.INK,9,true)
+			h.draw_line(start,end,tint,3,true)
+			var pin := start.lerp(end,H.progress(s)*2.-1.)
+			h.draw_circle(pin,8,h.INK,true,-1,true)
+			h.draw_circle(pin,5,tint,true,-1,true)
+		elif held<0:
+			h.ring(hub_pos,38,h.MINT)
+			h.game.north.arrow(h,start,start.move_toward(end,39),tint)
 	if held>=0:
-		var src := hub_pos if held==3 else tray(held).get_center()
+		var src := hub(g,goal) if held==4 else hub_pos if held>=3 else tray(held).get_center()
 		var dst: Vector2 = g.north.pointer if hover<0 else hub(g,hover)
 		if hover>=0: dst = dst.move_toward(src,32.)
 		if dst.distance_to(src)>5: g.north.arrow(h,src,dst)
@@ -218,7 +251,19 @@ func overlay(h) -> Array:
 			var load := H.load_for(s,next,j)
 			var rpm: float = s.Rain.forecast(s,load-H.load_at(s)).z*absf(H.feed(s,next%3))*H.gain(j)
 			h.label(840,y+49,"%.1f N·m feed   •   %.1f rpm hand"%[load,rpm],16,h.FAINT)
-			if ready==j: h.label(1107,y+26,"Staged" if running else "Fitted",16,h.MINT,true)
+			if ready==j: h.label(1107,y+26,"Linked" if linked else "Staged" if running else "Fitted",16,h.MINT,true)
+	else:
+		var required: float = s.Chorus.sweep(s,focus,s.Chorus.part(0,focus))
+		h.label(824,276,"Grand Chime   •   Dawn needs %.2f turns"%(required/12.),18,h.WHITE,true)
+		for j in 3:
+			var y := tray(j).position.y
+			var chosen: bool = s.fleet.hours.get("dawn",-1)==j
+			var ink: Color = h.MINT if chosen else h.GOLD if held==j else h.EDGE
+			h.panel(824,y,377,64,h.PANEL,ink,12)
+			var teeth: int = H.TEETH[j]
+			h.label(840,y+26,"%d → %d"%[teeth,60-teeth],18,h.WHITE,true)
+			h.label(840,y+49,"%.2f hand turns at Dawn"%(s.Chorus.sweep(s,focus,j)/12.),16,h.FAINT)
+			if chosen: h.label(1107,y+26,"Staged",16,h.MINT,true)
 	if running:
 		var u := H.progress(s)
 		var rpm: float = s.Honey.rpm(s)*absf(H.feed(s,focus))*H.gain(k)
@@ -226,6 +271,18 @@ func overlay(h) -> Array:
 		h.draw_rect(Rect2(824,585,376,8),h.EDGE)
 		h.draw_rect(Rect2(824,585,376*u,8),h.MINT)
 		tip = "Drag the next pair to the hub to prepare the next clock" if next<H.SIZE else "Sending the final signal"
+		if next==H.SIZE:
+			tip = "At 50% drag a pair to the hub to prepare Dawn"
+			if u>=.5: tip = "Match Dawn’s hand turns   •   Drag the pair to the hub"
+			if s.fleet.hours.has("dawn"): tip = "Dawn pair ready   •   V after arrival to open the Grand Chime"
+		elif linked:
+			tip = "Linked   •   Pull hub → %d to cancel and recover 280M"%hour(goal)
+		elif ready_link:
+			tip = "Pull %d → hub to start %s on arrival   •   280M brass"%[hour(goal),H.NAME[next%3]]
+		elif H.aligned(s):
+			tip = "Pair aligned   •   At 50%% pull %d → hub to link clocks"%hour(goal)
+		elif next<H.SIZE and H.fitted(s,next%3)>=0:
+			tip = "Match the next pair to %d → %d to link clocks"%[hour(goal),hour(H.target(next))]
 		if rpm<.01: tip = "Stalled   •   Select Reduction"
 	else:
 		var status := "Gold departure   •   Teal arrival"
@@ -235,5 +292,8 @@ func overlay(h) -> Array:
 			if n<3: status = "Start at %d to arrive at %d"%[hour(H.launch(n,k)),hour(goal)]
 			if hover>=0: status = "Leave at %d   →   Arrive at %d"%[hour(hover),hour(predicted)]
 		h.label(824,564,status,19,h.MINT,true)
-	h.label(824,632,"+6 trade per signal   •   F1 for controls",17,h.WHITE)
+	var footer := "+6 trade per signal   •   F1 for controls"
+	if linked: footer = "280M paid   •   %s starts next"%H.NAME[next%3]
+	elif ready_link: footer = "Link ready   •   Pull the teal hour inward"
+	h.label(824,632,footer,17,h.GOLD if linked else h.WHITE)
 	return [title,notice if notice and order==n else tip]

@@ -63,8 +63,32 @@ static func load_for(s,n: int,k: int) -> float:
 static func load_at(s) -> float:
 	return load_for(s,count(s),fitted(s,site(count(s)))) if active(s) else 0.
 
+# A single prepaid handoff can be latched during the second half of
+# input travel. The outgoing dial must drive the next gold departure.
+static func linked(s) -> bool:
+	return active(s) and s.fleet.hours.get("linked",false)
+
+static func aligned(s) -> bool:
+	var n := count(s)+1
+	if not active(s) or n>=SIZE: return false
+	var k := fitted(s,site(n))
+	return k>=0 and launch(n,k)==target(n-1)
+
+static func link(s,hour: int) -> bool:
+	if linked(s) or not aligned(s) or hour!=target(count(s)): return false
+	if progress(s)<.5 or s.brass<COST: return false
+	s.brass -= COST
+	s.fleet.hours.linked = true
+	return true
+
+static func unlink(s) -> bool:
+	if not linked(s): return false
+	s.fleet.hours.erase("linked")
+	s.brass += COST
+	return true
+
 static func fit(s,n: int,k: int) -> bool:
-	if not open(s) or n>=SIZE or k not in range(3): return false
+	if linked(s) or not open(s) or n>=SIZE or k not in range(3): return false
 	if n!=count(s)+int(active(s)) or fitted(s,site(n))==k: return false
 	if not s.fleet.has("hours"):
 		s.fleet.hours = {"log":[],"pairs":[-1,-1,-1],"reward":0,"start":-1.,"hand":[0,0,0]}
@@ -101,9 +125,13 @@ static func finish(s):
 	var n := count(s)
 	var i := site(n)
 	var w: Dictionary = s.fleet.hours
+	var relay := unlink(s)
 	var perfect: bool = w.hand[i]==gold(n)
 	w.reward += 14 if perfect else 6
 	w.log.append([w.pairs[i],perfect])
 	w.hand[i] = target(n)
 	w.start = -1.
+	# Return the deposit before using the normal launch checks. If the
+	# machinery is unavailable, the next clock stays idle with a refund.
+	if relay and engage(s,target(n)): return
 	s.Honey.tune(s)

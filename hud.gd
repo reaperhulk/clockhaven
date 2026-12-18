@@ -3763,7 +3763,7 @@ func controls_menu():
 				["Hub → dial","Set departure and go"],
 				["Gold","Bonus departure"],
 				["Teal","Required arrival"],
-				["During a run","Stage the next pair"],
+				["Teal → hub at 50%","Link the next clock"],
 				["9","Kingdom survey"]])
 		elif game.north.weir.inside:
 			control_section(670,175,"Crown Weir   [8]",[
@@ -4516,7 +4516,7 @@ func controls_menu():
 			return
 		if game.north.hours.inside:
 			label(147,673,"Drag from the hub to preview your arrival. Release when the second ring lands on the teal hour.",17,WHITE,false,986)
-			label(147,698,"Emberfall turns backwards. During a signal, drop a pair on the hub to send it ahead.",16,MINT,false,986)
+			label(147,698,"Stage the next pair during a signal. Pull the teal hour to the hub to pay 280M. Reverse to refund.",16,MINT,false,986)
 			return
 		if game.north.weir.inside:
 			label(147,673,"Join the lanes on either side of the gate. Match the weight to the load to speed up the screws.",17,WHITE,false,986)

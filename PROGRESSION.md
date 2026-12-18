@@ -561,7 +561,9 @@ After the last gate, twelve watches relay the hour from Gale Reach to Emberfall 
 
 Each clock keys into a working shaft. Gale Reach runs directly from the Apiary train. Emberfall reverses the Rimeworks input and the Crown Weir retains its direction. The driver and follower have 60 teeth between them at a fixed centre distance. The 24, 30 and 36 tooth drivers multiply hand speed by ⅔, 1 and 1½. The load reflected back to the feed scales by the same ratio. The hand clutch disengages after 6½ to 9½ input turns. The spur gears keep turning. Players can fit the next pair during the current run without changing its load.
 
-The active replay preserves every handoff and stages the next pair. The exploratory replay changes pairs once per watch and accepts the ordinary reward when the departure differs. Set `HOURS_FRAMES` to an output directory on the rendered campaign to record 60 frames at 24 fps in each town. The test checks the input axle, tooth mesh and angular travel of the gear and hand on every frame.
+A matching pair can link two signals once the input shaft has made half its required turns. The incoming signal costs 280 million brass, reserved on linking and refundable until the handoff. A single reservation survives closing the game. A disconnected shaft holds the pin in place. On the last signal players can instead preselect the Weir’s first pair for Dawn. It goes into service when Grand Chime opens.
+
+The active replay stages the next pair and links every handoff. Use `--manual-clocks` to keep the same pair choices and start each signal by hand. In the saved Kingdom Clocks chapter, linking cut the 36 signals from 21m55s to 21m01s. The longest interval between gestures fell from 54 to 43 seconds. The exploratory replay changes pairs once per watch and accepts the ordinary reward when the departure differs. Set `HOURS_FRAMES` to an output directory on the rendered campaign to record 60 frames at 24 fps in each town. The test checks the input axle, tooth mesh and angular travel of the gear and hand on every frame.
 
 ## Grand Chime
 

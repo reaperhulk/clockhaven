@@ -14,10 +14,21 @@ static func open(s) -> bool:
 static func ready(s) -> bool:
 	return s.fleet.has("chorus")
 
+# The last signal can prepare the Weir's Dawn pair. Keep the live
+# transmission in place until the player actually opens Grand Chime.
+static func stage(s,k: int) -> bool:
+	if H.count(s)!=H.SIZE-1 or H.progress(s)<.5 or k!=part(0,2): return false
+	if s.fleet.hours.has("dawn"): return false
+	s.fleet.hours.dawn = k
+	return true
+
 static func begin(s) -> bool:
 	if not open(s) or ready(s): return false
 	s.fleet.chorus = {"start":-1.,"log":[],"bells":[0,4,8],"reward":0}
 	s.fleet.hours.pairs = [0,1,2]
+	if s.fleet.hours.has("dawn"):
+		swap(s,2,s.fleet.hours.dawn)
+		s.fleet.hours.erase("dawn")
 	return true
 
 static func count(s) -> int:
