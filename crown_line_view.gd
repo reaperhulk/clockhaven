@@ -190,6 +190,22 @@ func present(v,map):
 			for i in nodes.size(): mesh.set_instance_transform(i,nodes[i].transform)
 	batched = small
 
+# Equivalent gear trains turn at the same rate but may have different
+# tooth indexing. Clock the last gear on the hub at zero input angle.
+func hub_offset(c,s,n: int,parts: Array) -> float:
+	var original: Array = s.fleet.line.get("keyways",{}).get(n,[])
+	if original.is_empty():
+		if tuning!=n: return 0.
+		original = L.installed(s,n)
+	var shaft := 0.
+	var gear := 0.
+	for j in 3:
+		var t: int = L.TEETH[original[j]]
+		shaft = c.mesh_phase(PI/2,shaft,t,68-t)
+		t = parts[j][2]
+		gear = c.mesh_phase(PI/2,gear,t,68-t)
+	return angle_difference(gear,shaft)
+
 func sync(v,map,s,angle: float):
 	if not v.inside or v.close!=-13: tuning = -1
 	if not L.open(s):
@@ -217,6 +233,7 @@ func sync(v,map,s,angle: float):
 		b.gears[0].rotation.y = fmod(other,TAU)
 		b.gears[1].rotation.y = fmod(angle,TAU)
 		var phase := angle
+		var changed := false
 		for j in 3:
 			var id := 3*n+j
 			var pct := clampf(ready+fraction-id,0.,1.)
@@ -236,6 +253,7 @@ func sync(v,map,s,angle: float):
 				b.pairs[j] = []
 			if j==b.pairs.size(): b.pairs.append([])
 			if b.pairs[j].is_empty():
+				changed = true
 				var rise := U*(j+1)*STRIDE
 				var driver = map.wheel(b.body,axis(v,n,j)+rise,t,c.BRASS)
 				var driven = map.wheel(b.body,axis(v,n,j+1)+rise,68-t,c.COPPER)
@@ -245,7 +263,9 @@ func sync(v,map,s,angle: float):
 			b.pairs[j][0].rotation.y = fmod(phase,TAU)
 			phase = c.mesh_phase(PI/2,phase,t,68-t)
 			b.pairs[j][1].rotation.y = fmod(phase,TAU)
-			if j==2: b.stack[j].rotation.y = fmod(phase,TAU)
+			if j==2:
+				if changed: b.offset = hub_offset(c,s,n,b.pairs)
+				b.stack[j].rotation.y = fmod(phase+b.offset,TAU)
 
 	present(v,map)
 	bridge.sync(self,v,map,s)

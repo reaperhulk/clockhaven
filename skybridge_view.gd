@@ -115,6 +115,8 @@ func rig(map,b: Dictionary,drums: Vector2i):
 		for sign in [-1.,1.]:
 			c.drum(drum,U*sign*.13,r+.055,.07,GOLD,-1,32)
 		c.drum(drum,U*.19,r*.92,.05,HUES[drums[side]],-1,32)
+		# Index both floors of the shared spindle on the same radius.
+		c.box(drum,U*.224+Z*r*.42,Vector3(.068,.018,.32*r),MINT)
 		for j in 8:
 			c.drum(drum,Z.rotated(U,TAU*j/8.)*r*.73+U*.25,.058,.07,MINT if not j else c.LIT,-1,8)
 		map.Batch.bake_upright(drum,c.metal)

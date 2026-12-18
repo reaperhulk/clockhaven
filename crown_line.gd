@@ -140,6 +140,11 @@ static func refit(s,n: int,trial: Array) -> bool:
 	for k in trial:
 		if typeof(k)!=TYPE_INT or k<0 or k>2: return false
 	if gallery(trial)!=seal(n) or gallery(trial)+trial[2]-1!=target(n): return false
-	for j in 3: s.fleet.line.parts[3*n+j] = trial[j]
+	# The original three pairs define the keyway of the installed output
+	# shaft. Preserve it when replacing gears, including on older saves.
+	var line: Dictionary = s.fleet.line
+	if not line.has("keyways"): line.keyways = {}
+	if not line.keyways.has(n): line.keyways[n] = installed(s,n)
+	for j in 3: line.parts[3*n+j] = trial[j]
 	s.fleet.line.stars += 1
 	return true

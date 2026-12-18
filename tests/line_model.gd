@@ -116,4 +116,5 @@ func recover(s):
 	var again = preload("res://kingdom.gd").new()
 	again.restore(0.)
 	assert(L.stars(again)==42 and again.fleet.line.parts==s.fleet.line.parts)
+	assert(again.fleet.line.keyways==s.fleet.line.keyways and again.fleet.line.keyways.size()==missing)
 	print("Recovered ",missing," gallery seals")

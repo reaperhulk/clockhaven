@@ -42,8 +42,9 @@ func build(map,b):
 		c.drum(drum,Vector3.ZERO,r-.025,.134,INK,-1,24)
 		for sign in [-1.,1.]: c.drum(drum,U*.092*sign,r+.035,.05,GOLD,-1,24)
 		c.drum(drum,U*.14,r*.85,.045,DYES[b.street],-1,24)
+		c.box(drum,U*.1715+Z*r*.355,Vector3(.068,.018,.22*r),JADE)
 		for p in 4:
-			c.drum(drum,U*.18+X.rotated(U,p*PI*.5)*r*.64,.075,.04,JADE if p else GOLD,-1,8)
+			c.drum(drum,U*.1825+Z.rotated(U,p*PI*.5)*r*.64,.075,.04,GOLD if p else JADE,-1,8)
 		map.Batch.bake_upright(drum,c.metal)
 		wheels.append(drum)
 		var x := EDGE-.07 if k==0 else B.SPAN-EDGE+.07
