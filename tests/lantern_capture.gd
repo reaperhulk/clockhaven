@@ -24,9 +24,11 @@ func run():
 		if j==95:
 			var k := preload("res://tests/lantern_model.gd").pick(s,1,false)
 			press(g,f.plate(k).get_center())
+			assert(f.selected==k,"Reservation input lost during camera motion")
 		if j==118:
 			press(g,f.dock(d,line,v,g))
 			reserved = not s.fleet.lantern.queue.is_empty()
+			assert(reserved and not f.planning,"Dock input lost during camera motion")
 		if stamp<0 and s.Lantern.progress(s)>.47:
 			stamp = j
 			press(g,f.gate(d,line,v,g))
