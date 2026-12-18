@@ -275,7 +275,22 @@ func check_matches(s):
 			order.balanced.append(0)
 			assert(N.return_pressure(pump,table,press))
 			assert(order.balanced==range(mini(3,N.valves(press))) and not N.return_pressure(pump,table,press))
+			order.balanced = range(N.valves(press))
+			pump.speed = 1.
+			pump.shafts[4] = lerpf(order.start,order.transfer,.249)
+			assert(not N.fit_insert(pump,press,table))
+			pump.shafts[4] = lerpf(order.start,order.transfer,.26)
+			pump.couplings[4] = 0
+			assert(not N.fit_insert(pump,press,9))
+			pump.couplings[4] = 1
+			assert(N.fit_insert(pump,press,table))
+			assert(not N.fit_insert(pump,press,9))
+			pump.shafts[4] = lerpf(order.start,order.transfer,.76)
+			assert(N.fit_insert(pump,press,9))
+			assert(not N.fit_insert(pump,press,table))
 			pump.shafts[4] = order.transfer
+			assert(not N.insert_ready(pump,order))
+			assert(is_equal_approx(N.cam_load(pump),2.*N.tool_ratio(table)))
 			assert(not N.return_pressure(pump,table,press))
 			var halted = trial.simulation_copy()
 			halted.couplings[4] = 0
@@ -368,6 +383,32 @@ func run_cams():
 					resumed.advance_offline(150.)
 					assert(is_equal_approx(stepped.brass,resumed.brass))
 					assert(absf(stepped.shafts[4]-resumed.shafts[4])<.0001)
+			if not unattended and N.insert_ready(s,job):
+				wait_for_drive(decision)
+				spent += decision
+				if not N.insert_ready(s,job): continue
+				var roller := N.cam_seat(s,job)==1
+				var dest: int = 9 if roller else job.table
+				var load := N.cam_load(s)
+				var bonus := N.cam_bonus(job)
+				assert(not N.fit_insert(s,job.table,9))
+				assert(not N.fit_insert(s,head,head))
+				if head==1 and not roller: await capture("insert%d"%N.cam_seat(s,job))
+				click(map.tool_point(game,head),true,false)
+				var drop: Vector2 = map.tool_point(game,dest)
+				move_to(drop)
+				if head==1: await capture("fit%d"%N.cam_seat(s,job))
+				click(drop,false,false)
+				assert(not N.insert_ready(s,job) and not N.fit_insert(s,head,dest))
+				assert(is_equal_approx(N.cam_load(s),load*(.85 if roller else 1.)))
+				assert(N.cam_bonus(job)==bonus+(0 if roller else 3))
+				if head==1 and OS.get_environment("NORTH_SAVE_TEST")=="1":
+					assert(s.save_game()==OK)
+					var restored = s.get_script().new()
+					restored.restore(0.)
+					assert(is_equal_approx(N.cam_load(restored),N.cam_load(s)))
+					assert(N.cam_bonus(N.active_cam(restored))==N.cam_bonus(job))
+					assert(not N.insert_ready(restored,N.active_cam(restored)))
 			var work = map.sites[head].works
 			var before: float = work.rotor_angle
 			var shaft: float = s.shafts[4]
@@ -393,13 +434,13 @@ func run_cams():
 		assert(bounds.size.x<3.23 and bounds.size.z<3.23)
 		var job: Dictionary = s.cam_orders[i]
 		var gain := N.premium(s,job.table)/N.blanks(job.table)
-		assert(is_equal_approx(gain,.75+.01*job.batch))
+		assert(is_equal_approx(gain,.75+.01*(job.batch+3*job.get("profiles",0))))
 	var fresh = s.simulation_copy()
 	fresh.rewind()
 	assert(fresh.cam_orders.is_empty() and N.cam_load(fresh)==0)
-	var target := 2075. if decision==1. else (2804. if unattended else 2610.)
+	var target := 2058. if decision==1. else (2804. if unattended else 2602.)
 	assert(absf(crown+elapsed-index_time-target)<35)
-	if decision>1. and not unattended: assert(gaps.all(func(gap):return gap[0]<=60.))
+	if not unattended: assert(gaps.all(func(gap):return gap[0]<=40.))
 	await capture("drive")
 	print("PASS: automatic cams | %.2f seconds"%[crown+elapsed])
 
@@ -608,7 +649,7 @@ func run_relays():
 		else:
 			assert(hand_fits>=(30 if decision==1. else 12))
 			assert(gaps.all(func(gap):return gap[0]<50.))
-		if decision>1. and not unattended: target -= 193.5
+		if not unattended: target -= 11. if decision==1. else 201.5
 		assert(absf(crown+elapsed-index_time-target)<15.)
 	await capture("network")
 	visit(map.freight_point(game,3,true))

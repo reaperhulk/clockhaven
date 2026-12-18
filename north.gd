@@ -477,7 +477,7 @@ static func finished(s, i: int) -> int:
 static func premium(s, i: int) -> float:
 	var gain := FINISH_BONUS+(DIE_PREMIUM if tooled(s,i) else 0.)
 	var job := cam_for(s,i)
-	if not job.is_empty() and job.finish-s.shafts[4]<=1e-8: gain += job.batch*.01
+	if not job.is_empty() and job.finish-s.shafts[4]<=1e-8: gain += cam_bonus(job)*.01
 	return gain*finished(s,i)*tool_ratio(i)
 
 static func premium_total(s, exclude := -1) -> float:
@@ -591,6 +591,29 @@ static func return_pressure(s,table: int,press: int) -> bool:
 	govern(s)
 	return true
 
+static func cam_bonus(job: Dictionary) -> int:
+	return job.batch+3*job.get("profiles",0)
+
+# Each quarter of press travel exposes one seat until the next quarter.
+# Missing a seat never delays automatic handoff.
+static func cam_seat(s,job: Dictionary) -> int:
+	if job.is_empty() or cam_head(s,job)!=job.press: return 0
+	return mini(3,floori(4.*cam_fraction(s,job)))
+
+static func insert_ready(s,job: Dictionary) -> bool:
+	return cam_seat(s,job)>job.get("last_seat",0) and job.balanced.size()==valves(job.press) and s.couplings[4] and s.speed>.001
+
+static func fit_insert(s,press: int,target: int) -> bool:
+	var job := active_cam(s)
+	if not insert_ready(s,job) or press!=job.press or target not in [9,job.table]: return false
+	job.last_seat = cam_seat(s,job)
+	if target==9:
+		job.rollers = job.get("rollers",0)+1
+		govern(s)
+	else:
+		job.profiles = job.get("profiles",0)+1
+	return true
+
 static func cam_limit(s) -> float:
 	var cut := Index.active(s)
 	if cut: return cut.finish
@@ -605,8 +628,9 @@ static func cam_load(s) -> float:
 	if head<0: return (s.Rounds.LOAD if s.round_stop>0 else Relay.torque(s))+s.Glass.torque(s)+s.Silk.torque(s)+s.Air.load_at(s)+s.Skyway.load_at(s)+s.Rose.load_at(s)+s.Water.load_at(s)+s.Honey.load_at(s)
 	# Cutting force is measured at the tool and reflected to the line.
 	if head%2==0: return 2.*tool_ratio(head)
-	var balance: float = active_cam(s).balanced.size()/float(valves(head))
-	return (24.+valves(head))*(1.-.65*balance)*tool_ratio(head)
+	var job := active_cam(s)
+	var balance: float = job.balanced.size()/float(valves(head))
+	return (24.+valves(head))*(1.-.65*balance)*tool_ratio(head)*pow(.85,job.get("rollers",0))
 
 static func pending_cams(s) -> int:
 	var pending := 0

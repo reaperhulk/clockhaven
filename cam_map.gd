@@ -8,8 +8,9 @@ static func route(game, source: int, pointer: Vector2) -> bool:
 		if map.crown_drop(game): return Relay.cancel(game.state,source)
 		var town := dock_at(game,pointer)
 		return town>=0 and Relay.begin(game.state,map.sites[town].tram,source)
-	if map.crown_drop(game): return N.cancel_cam(game.state,source)
-	var target: int = map.die_at(game,pointer)
+	var target: int = 9 if map.crown_drop(game) else map.die_at(game,pointer)
+	if N.fit_insert(game.state,source,target): return true
+	if target==9: return N.cancel_cam(game.state,source)
 	if source in [2,4,6,8]: return N.return_pressure(game.state,source,target)
 	return N.program_cam(game.state,source,target)
 
@@ -18,15 +19,20 @@ static func status(s, job: Dictionary) -> Array:
 	if s.shafts[4]<job.start-1e-8:
 		return [title+"   •   Queued","Drag either queued gear to the Crown for a full refund"]
 	if s.shafts[4]>=job.finish-1e-8:
-		return [title+"   •   Cam fitted","+%d%% base value per blank at the %s"%[job.batch,N.NAMES[job.table]]]
+		return [title+"   •   Cam fitted","+%d%% base value per blank at the %s"%[N.cam_bonus(job),N.NAMES[job.table]]]
 	var cutting: bool = N.cam_head(s,job)==job.press
 	var progress := N.cam_fraction(s,job)
 	title += "   •   %s %d / %d"%["Pressing" if cutting else "Finishing",floori(progress*job.batch),job.batch]
 	var load := N.cam_load(s)
+	title += "   •   +%d%%"%N.cam_bonus(job)
 	var shift := N.required_shift(s,load)
 	if shift!=N.Shift.NONE:
 		return [title,"%.1f N·m needed   •   %.1f available   •   %s or A for auto"%[load,N.forecast(s,s.couplings[4]).x,N.ACTIONS[shift]]]
 	var next := "Drag another gold gear to a teal gear to queue" if N.pending_cams(s)<2 and s.cam_orders.size()<4 else "Governor shifts at handoff" if s.governor else "A for automatic shifts"
+	if N.insert_ready(s,job):
+		return [title,"Drag %s → %s for +3%% value   •   → Crown for −15%% load"%[N.NAMES[job.press],N.NAMES[job.table]]]
+	if cutting and job.balanced.size()==N.valves(job.press) and N.cam_seat(s,job)<3:
+		next = "Next insert at %d%% press travel"%(25*(N.cam_seat(s,job)+1))
 	if cutting and job.balanced.size()<N.valves(job.press):
 		if N.return_charge(s,job)>=1.:
 			next = "Drag %s → %s to ease load"%[N.NAMES[job.table],N.NAMES[job.press]]
@@ -40,7 +46,14 @@ static func tip(h, source: int) -> Array:
 	var s = game.state
 	if Relay.unlocked(s): return relay_tip(h,source)
 	var job := N.cam_for(s,source)
-	if not job.is_empty(): return status(s,job)
+	if not job.is_empty():
+		var lines := status(s,job)
+		if map.die_source==job.press and N.insert_ready(s,job):
+			if map.crown_drop(game):
+				lines[1] = "Release to fit a roller   •   Press load %.1f → %.1f N·m"%[N.cam_load(s),N.cam_load(s)*.85]
+			elif map.die_at(game,map.pointer)==job.table:
+				lines[1] = "Release to refine the profile   •   %s bonus +%d%% → +%d%%"%[N.NAMES[job.table],N.cam_bonus(job),N.cam_bonus(job)+3]
+		return lines
 	var active := N.active_cam(s)
 	if source<0 and not active.is_empty(): return status(s,active)
 	if s.cam_orders.size()==4 and active.is_empty():
@@ -77,6 +90,21 @@ static func draw(h, source: int):
 	if current and N.cam_head(s,current)==current.press and current.balanced.size()<N.valves(current.press):
 		draw_return(h,current)
 	var center: Vector2 = map.tool_point(game,9)
+	if N.insert_ready(s,current):
+		var origin: Vector2 = map.tool_point(game,current.press)
+		h.ring(origin,28,h.WHITE)
+		h.ring(map.tool_point(game,current.table),26,h.MINT)
+		h.ring(center,34,h.GOLD)
+		if map.die_source==current.press and origin.distance_to(map.pointer)>32:
+			var target: int = 9 if map.crown_drop(game) else map.die_at(game,map.pointer)
+			if target in [9,current.table]:
+				var avoid := PackedVector2Array()
+				for i in range(1,10):
+					if i!=target and i!=current.press: avoid.append(map.tool_point(game,i))
+				for town in Tram.ROUTES: avoid.append(map.freight_point(game,town,true))
+				trace(h,bend(origin,map.tool_point(game,target),avoid,true),true)
+			else:
+				map.arrow(h,origin.move_toward(map.pointer,27),map.pointer,h.WHITE,false)
 	for k in 4:
 		var angle := PI*.5*k-PI*.5+.05
 		var job := N.cam_for(s,N.PRESSES[k])
@@ -157,6 +185,7 @@ static func relay_status(s, town: int) -> Array:
 	if job.has("back"): action = "Counterweight engaged" if job.back-s.shafts[4]<=Relay.EPS else "Counterweight returning"
 	if Relay.waiting(s,town) and not Relay.can_balance(s,town): action = "Visit the teal ring to fit a pawl"
 	var load := Relay.torque(s)
+	title += "   •   +%d%%"%N.cam_bonus(job)
 	var shift := N.required_shift(s,load)
 	if shift!=N.Shift.NONE: action = N.ACTIONS[shift]+" or A for auto"
 	return [title+"   •   %s   •   %d / %d carts"%[N.NAMES[job.table],n,job.count],"%.1f N·m total   •   "%load+action]

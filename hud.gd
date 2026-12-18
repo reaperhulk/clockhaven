@@ -4591,8 +4591,8 @@ func controls_menu():
 			label(147,698,"Reach 26 rpm to release the return latch. You can shift down once the cart is booked.",16,MINT,false,986)
 			return
 		if cams:
-			label(147,673,"Each press and table can serve one cam per era. A bigger batch earns a larger premium.",17,WHITE,false,986)
-			label(147,698,"The governor can shift at every handoff. Orders continue offline while the drive turns.",16,MINT,false,986)
+			label(147,673,"Balance all valves to expose inserts at 25%, 50% and 75% of press travel.",17,WHITE,false,986)
+			label(147,698,"Drag the lit press to its table for +3% base value or to the Crown for 15% less press load. Orders also run unattended.",16,MINT,false,986)
 			return
 		label(147,673,"Gear choices show maximum torque and steady rpm at this load, without a spring boost.",17,WHITE,false,986)
 		label(147,698,"The governor checks the load at pickup and when it changes. You can still shift by hand.",16,MINT,false,986)
