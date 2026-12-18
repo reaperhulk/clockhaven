@@ -13,7 +13,7 @@ def replay(folder):
     trace = (folder / "fieldwork.csv").resolve()
     with tempfile.TemporaryDirectory() as saves:
         subprocess.run([
-            sys.executable, "tools/check_godot.py", "--timeout", "340",
+            sys.executable, "tools/check_godot.py", "--timeout", "430",
             "--expect", "PASS: industrial route and automatic cams",
             "godot", "--headless", "--script", "tests/industrial_route.gd", "--",
             "--explore", "--fieldwork", "--fleet-thread", "--sky-harness",
@@ -26,7 +26,7 @@ def replay(folder):
 
 def summarize(rows):
     traced = [row for row in rows if row["longest_s"]]
-    if len(traced) != len(rows) - 2 or rows[-1]["section"] != "canopy":
+    if len(traced) != len(rows) - 2 or rows[-1]["section"] != "score":
         raise ValueError("Incomplete fieldwork replay")
     traced.sort(key=lambda row: -float(row["longest_s"]))
     lines = ["## Four-second decisions with hands-on assists", "",

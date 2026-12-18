@@ -2746,7 +2746,7 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	update_light()
 	# Large orthographic views need depth on both sides of the focus.
 	var distance := 32.
-	if north.visible and (north.road.inside or north.weir.inside or (north.sunline.inside and north.sunline.close in [-4,-6,-7])):
+	if north.visible and (north.road.inside or north.weir.inside or (north.sunline.inside and north.sunline.close in [-4,-6,-7,-10])):
 		distance = maxf(distance,zoom*.64)
 	camera.far = distance*2.+8.
 	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*distance

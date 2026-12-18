@@ -126,7 +126,8 @@ func latest(g):
 	if g.state.Hours.open(g.state):
 		close(g)
 		if not g.north.browsing or not g.north.dormant: g.north.enter(g)
-		if g.state.Canopy.open(g.state): g.north.sunline.canopy.view(g)
+		if g.state.Score.open(g.state): g.north.sunline.score.view(g)
+		elif g.state.Canopy.open(g.state): g.north.sunline.canopy.view(g)
 		elif g.state.Falls.open(g.state): g.north.sunline.falls.view(g)
 		elif g.state.East.open(g.state): g.north.sunline.east.view(g)
 		elif g.state.Rail.open(g.state):
@@ -260,7 +261,7 @@ func draw(h):
 	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
 	h.label(423,62,"%d of %d destinations open"%[can.count(true),PLACE.size()],19,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
-	h.label(845,62,"Gardens   •   Enter" if h.game.state.Canopy.open(h.game.state) else "Twinfalls   •   Enter" if h.game.state.Falls.open(h.game.state) else "Eastworks   •   Enter" if h.game.state.East.open(h.game.state) else "Sunburst   •   Enter" if h.game.state.Mosaic.ready(h.game.state) else "Sunline   •   Enter" if h.game.state.Rail.open(h.game.state) else "Clocks   •   Enter" if h.game.state.Hours.open(h.game.state) else "Latest   •   Enter",18,h.GOLD,false,222)
+	h.label(845,62,"Rain Choir   •   Enter" if h.game.state.Score.open(h.game.state) else "Gardens   •   Enter" if h.game.state.Canopy.open(h.game.state) else "Twinfalls   •   Enter" if h.game.state.Falls.open(h.game.state) else "Eastworks   •   Enter" if h.game.state.East.open(h.game.state) else "Sunburst   •   Enter" if h.game.state.Mosaic.ready(h.game.state) else "Sunline   •   Enter" if h.game.state.Rail.open(h.game.state) else "Clocks   •   Enter" if h.game.state.Hours.open(h.game.state) else "Latest   •   Enter",18,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)
 	h.draw_texture_rect(dormant,MAP,false,Color("7397ae"))

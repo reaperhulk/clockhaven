@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-9:
+			control_section(670,175,"Rain Choir   [3]",[
+				["Coloured pins","One note per pin"],
+				["Slide a row","Shift all its notes"],
+				["Eight columns","Beats in one turn"],
+				["Need / Have","Target / current count"],
+				["Hint","Suggest a shift"],
+				["V / 4","Survey / gardens"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-7:
 			control_section(670,175,"Hanging Gardens   [4]",[
 				["Drag or tap","Connect adjacent sites"],
@@ -3983,7 +3991,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.north.sunline.close<=-7:
+		if game.north.sunline.inside and game.north.sunline.close<=-9:
+			control_section(670,423,"Water music",[
+				["Each score","875M brass"],
+				["One revolution","10.5 measures"],
+				["Pump ratios","Set cylinder speed"],
+				["Play","One turn for 9 trade"],
+				["Encore","Two turns for 24 trade"],
+				["Tap a gold ring","Encore harmony +4"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-7:
 			control_section(670,423,"Irrigation",[
 				["Each terrace","1.25B brass per garden"],
 				["Water per turn","Sum of both ratios"],
@@ -4196,7 +4212,11 @@ func controls_menu():
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
-		if game.north.sunline.inside and game.north.sunline.close<=-7:
+		if game.north.sunline.inside and game.north.sunline.close<=-9:
+			label(147,673,"Count the pins in each column. Slide a band horizontally to move all its pins together.",17,WHITE,false,986)
+			label(147,698,"Pins wrap around the cylinder. When all eight counts match, play once or choose an encore.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close<=-7:
 			label(147,673,"Use short routes to save water or collect fruit for an extra 12 trade.",17,WHITE,false,986)
 			label(147,698,"The two pump gears you left at the source determine flow. A stopped drive delivers no water.",16,MINT,false,986)
 			return

@@ -1088,7 +1088,13 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			yaw = -.035
 			tilt = 1.16
 			size = 23.5
-		if sunline.close==-7:
+		if sunline.close==-9:
+			var station: int = game.state.Score.site(game.state,game.state.Score.count(game.state))
+			pos = sunline.root.global_position+sunline.canopy.center(sunline,station)+Vector3(5.69,4.59,0.)
+			size = 14.65
+			yaw = 0.
+			tilt = .43
+		if sunline.close in [-7,-10]:
 			pos = sunline.root.global_position+sunline.canopy.center(sunline,0)+Vector3(71.4,0.,-35.7)
 			size = 124.
 			yaw = 0.
@@ -2578,10 +2584,13 @@ func input(game, event):
 				if s.Falls.open(s): sunline.falls.view(game)
 			KEY_G:
 				if s.East.open(s): sunline.east.view(game)
+			KEY_3:
+				if s.Score.open(s): sunline.score.view(game)
 			KEY_4:
 				if s.Canopy.open(s): sunline.canopy.view(game)
 			KEY_V:
-				if sunline.inside and sunline.close<=-7: sunline.canopy.view(game,sunline.close==-7)
+				if sunline.inside and sunline.close<=-9: sunline.score.view(game,sunline.close==-9)
+				elif sunline.inside and sunline.close<=-7: sunline.canopy.view(game,sunline.close==-7)
 				elif sunline.inside and sunline.close<=-5: sunline.falls.view(game,sunline.close==-5)
 				elif sunline.inside and sunline.close<=-3: sunline.east.view(game,sunline.close==-3)
 				elif sunline.inside: sunline.mosaic.toggle_view(sunline,game)
@@ -3190,7 +3199,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)

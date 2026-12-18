@@ -1,4 +1,5 @@
 extends RefCounted
+var score := preload("res://score_view.gd").new()
 var canopy := preload("res://canopy_view.gd").new()
 var falls := preload("res://twinfalls_view.gd").new()
 var east := preload("res://eastworks_view.gd").new()
@@ -298,6 +299,7 @@ func sync(map,s):
 	if not R.open(s):
 		falls.sync(self,map,s)
 		canopy.sync(self,map,s)
+		score.sync(self,map,s)
 		east.sync(self,map,s,0.)
 		mosaic.sync(self,map,s)
 		if root:
@@ -318,6 +320,7 @@ func sync(map,s):
 	east.sync(self,map,s,angle)
 	falls.sync(self,map,s)
 	canopy.sync(self,map,s)
+	score.sync(self,map,s)
 	# The feed turns with the weir even when the car is parked.
 	if not R.active(s) and parked==R.count(s): return
 	parked = -1 if R.active(s) else R.count(s)
@@ -390,6 +393,10 @@ func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	note = ""
 	held = -1
+	if close<=-9: return score.press(self,g,p)
+	if close==-7 and g.state.Score.open(g.state) and score.ENTRY.has_point(p):
+		held = 57
+		return true
 	if close<=-7: return canopy.press(self,g,p)
 	if close==-5 and g.state.Canopy.open(g.state) and canopy.ENTRY.has_point(p):
 		held = 46
@@ -423,6 +430,7 @@ func press(g,p: Vector2) -> bool:
 func release(g,p: Vector2):
 	var k := held
 	held = -1
+	if k>=50: return score.release(self,g,k,p)
 	if k>=40: return canopy.release(self,g,k,p)
 	if k>=30: return falls.release(self,g,k,p)
 	if k>=20: return east.release(self,g,k,p)
@@ -467,6 +475,7 @@ func release(g,p: Vector2):
 	g.save()
 
 func tick(g):
+	score.tick(self,g)
 	canopy.tick(self,g)
 	falls.tick(self,g)
 	east.tick(self,g)
@@ -481,6 +490,10 @@ func tick(g):
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
+	if close<=-9: return score.overlay(self,h)
+	if close==-7 and s.Score.open(s):
+		h.panel(465,632,350,48,h.INK,GOLD,12)
+		h.label(465,663,"Rain Choir   [3]",18,GOLD,true,350)
 	if close<=-7: return canopy.overlay(self,h)
 	if close==-5 and s.Canopy.open(s):
 		h.panel(468,610,344,54,h.INK,GOLD,12)
