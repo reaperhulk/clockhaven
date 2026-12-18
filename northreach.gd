@@ -1110,6 +1110,11 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			size = 124.
 			yaw = 0.
 			tilt = 1.1
+		if sunline.close==-10 and sunline.wire.post.riding:
+			pos = sunline.root.global_position+sunline.wire.post.location(sunline,game.state)+Vector3.UP*.5
+			size = 14.8
+			yaw = -.39
+			tilt = .6
 		if sunline.close==-10 and sunline.wire.detail:
 			var route: Array = sunline.wire.detail
 			var start_roof := sunline.wire.roof(sunline,route[0])
@@ -3232,7 +3237,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 78 stops"%s.Post.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened else "%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
@@ -3711,6 +3716,9 @@ func overlay(h):
 	if sunline.inside and busy and sunline.close==-10 and s.Duet.open(s):
 		goal = "Skywire   •   %d / 26 cables"%s.Wire.tree(s).size()
 		help = "Inspecting the lanterns" if sunline.wire.detail else "Returning to the grid"
+		if sunline.wire.post.opened:
+			goal = "Night Post   •   %d / 78 stops"%s.Post.count(s)
+			help = "Following the courier" if sunline.wire.post.riding else "Opening the route map"
 	if sunline.inside and busy and sunline.close==-12:
 		goal = "Duets   •   Pumps %d → %d"%[sunline.duet.a+1,sunline.duet.b+1]
 		help = "Following the next performance" if s.Duet.active(s) else "Approaching the music boxes"

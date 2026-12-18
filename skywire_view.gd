@@ -6,6 +6,7 @@ const INK := Color("102439")
 const BACK := Rect2(88,640,168,46)
 const CANCEL := Rect2(994,640,196,46)
 const LOOK := Rect2(521,640,238,46)
+var post := preload("res://post_view.gd").new()
 var detail := []
 var root
 var spans := {}
@@ -97,6 +98,7 @@ func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 
 func sync(v,map,s):
 	if not s.Duet.open(s):
+		post.sync(v,map,s)
 		if root:
 			root.queue_free()
 			root = null
@@ -125,6 +127,7 @@ func sync(v,map,s):
 				spans[n][2].free()
 				spans.erase(n)
 			if not spans.has(n): spans[n] = span(v,map,net[n],n,pump)
+	post.sync(v,map,s)
 	if not live: return
 	if not towers.has(live[1]): mast(v,map,live[1])
 	if not paying:
@@ -152,8 +155,14 @@ func hit(v,g,p: Vector2) -> int:
 		if point(v,g,n).distance_to(p)<47: return n
 	return -1
 
+func s_ready(s) -> bool:
+	return s.Post.open(s) and not W.active(s)
+
 func press(v,g,p: Vector2):
 	note = ""
+	if post.opened or (not detail and s_ready(g.state) and post.ENTRY.has_point(p)):
+		v.held = 84 if post.opened else 85
+		return true
 	v.held = 83 if detail or LOOK.has_point(p) else 82 if CANCEL.has_point(p) else 81 if BACK.has_point(p) else 80
 	deselect = selected>=0 and selected==hit(v,g,p)
 	if v.held==80 and selected<0: selected = hit(v,g,p)
@@ -161,6 +170,8 @@ func press(v,g,p: Vector2):
 
 func release(v,g,k: int,p: Vector2):
 	var s = g.state
+	if k==84: return post.release(v,g,p)
+	if k==85: return post.enter(g)
 	if k==83:
 		if detail:
 			detail = []
@@ -193,6 +204,7 @@ func release(v,g,k: int,p: Vector2):
 	if W.send(s,selected,b):
 		g.play_sound(g.SEAT,-10.)
 		g.save()
+	elif s.Post.active(s): note = "Wait for the courier to return"
 	elif W.queued(s): note = "One cable is already waiting"
 	elif s.Duet.active(s) or s.Peal.active(s) or s.Chorus.active(s) or s.Honey.pending(s): note = "Finish the current performance or delivery first"
 	elif W.source(net,selected)<0: note = "Start from a coloured tower"
@@ -203,6 +215,7 @@ func release(v,g,k: int,p: Vector2):
 	selected = -1
 
 func tick(v,g):
+	post.tick(v,g)
 	if not v.inside or v.close!=-10:
 		selected = -1
 		heard = -1
@@ -216,6 +229,7 @@ func tick(v,g):
 	heard = total
 
 func overlay(v,h) -> Array:
+	if post.opened: return post.overlay(v,h)
 	var g = h.game
 	var s = g.state
 	var net := W.planned(s)
@@ -311,6 +325,9 @@ func overlay(v,h) -> Array:
 		h.label(p.x-36,p.y+7,("W" if n==0 else "E" if n==27 else "")+str(W.weight(n)),20,tint,true,72)
 	h.panel(88,640,168,46,h.INK,h.EDGE,12)
 	h.label(88,670,"Choir   [V]",17,h.WHITE,true,168)
+	if s_ready(s):
+		h.panel(964,640,227,46,h.INK,h.MINT,12)
+		h.label(964,670,"Night Post   •   %d / 78"%s.Post.count(s),17,h.MINT,true,227)
 	if queue:
 		h.panel(994,640,196,46,h.INK,h.EDGE,12)
 		h.label(994,670,"Cancel queue",17,h.WHITE,true,196)

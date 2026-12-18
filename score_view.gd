@@ -161,6 +161,8 @@ func sync(v,map,s):
 	drums[S.site(s,done)].rotor.rotation.y = TAU*S.revolutions(s)
 
 func view(g,wide := false):
+	g.north.sunline.wire.post.opened = false
+	g.north.sunline.wire.post.riding = false
 	g.north.sunline.wire.selected = -1
 	g.north.sunline.wire.detail = []
 	if not S.open(g.state): return

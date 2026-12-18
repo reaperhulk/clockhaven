@@ -3604,6 +3604,14 @@ func controls_menu():
 				["Slide the teal row","Shift the second tune"],
 				["Balance / Chord","Choose a matching total"],
 				["Comma","Skywire after the Choir"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened:
+			control_section(670,175,"Night Post",[
+				["Number","Weight of one order"],
+				["Tap roofs in order","Pack one colour"],
+				["Tap a stop again","Remove from route"],
+				["W / E","Send from that winch"],
+				["White route","Your planned trip"],
+				["Red route","Trip in progress"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
 			control_section(670,175,"Skywire   [ , ]",[
 				["West and East","Two fixed winches"],
@@ -4031,6 +4039,14 @@ func controls_menu():
 				["Balance","Minimum pairs"],
 				["Chord","Maximum pairs"],
 				["Two medals per link","Keep both forever"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened:
+			control_section(670,423,"Courier",[
+				["Gold ring","Tap for 4 extra trade"],
+				["Ride along","Follow the loaded car"],
+				["During a run","Pack and send to queue"],
+				["Edit queue","Reopen the next load"],
+				["Round two","Toggle Express for speed"],
+				["Stalled","Use Standard or Reduction"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
 			control_section(670,423,"Balancing the grid",[
 				["Move an inlet","Transfer a whole branch"],
@@ -4263,6 +4279,10 @@ func controls_menu():
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)
 			label(147,698,"Balance reduces pump load. Chord adds trade. Complete the Crown Charter to keep both earned bonuses.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.north.sunline.wire.post.opened:
+			label(147,673,"Fewer spans make a faster trip. Pack roofs on one branch together to save the return journey.",17,WHITE,false,986)
+			label(147,698,"Express needs more torque. Delivery reduces the load at each stop. The second car waits for the drive.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
 			label(147,673,"Drag from a coloured tower to its neighbour. Follow the arrows to see which loads move together.",17,WHITE,false,986)

@@ -138,7 +138,8 @@ func run():
 		assert(g.chapters.initial.begins_with("0 / "),g.chapters.initial)
 		if site>1 and site<33: assert(g.survey.inspected(g.north)==site,str(site))
 		if site==33: assert(g.north.hours.inside)
-		if site>=37: assert(g.north.sunline.inside and g.north.sunline.close==-3-2*(site-37))
+		if g.chapters.postal(): assert(g.north.sunline.close==-10 and g.north.sunline.wire.post.opened)
+		elif site>=37: assert(g.north.sunline.inside and g.north.sunline.close==-3-2*(site-37))
 		if g.flight: g.flight.custom_step(3.)
 		g._process(.1)
 		assert(g.splits.is_empty())
@@ -156,7 +157,14 @@ func run():
 			assert(g.state.Duet.count(g.state)==g.north.sunline.duet.links.size())
 		match site:
 			12: first_chart(g)
-			40: first_score(g)
+			40:
+				if g.chapters.postal():
+					var line = g.north.sunline
+					for n in [1,0]:
+						var point: Vector2 = line.wire.point(line,g,n)
+						gesture(g,point,point)
+					assert(g.state.Post.active(g.state))
+				else: first_score(g)
 			41: if not g.chapters.charter(): first_duet(g)
 		if site in [40,41] and not g.chapters.charter():
 			await shot("playing"+str(i))

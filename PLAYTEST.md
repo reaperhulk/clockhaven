@@ -258,3 +258,14 @@ Choose Duets from the chapter picker and press comma. Try connecting the roofs w
 - What did you expect to happen when both sides reached 28?
 
 For a 30 fps capture of the Skywire inspection, point `SKY_FILM` at an empty directory and run `godot --audio-driver Dummy --script tests/skywire_input.gd` with a temporary `XDG_DATA_HOME`. The test saves 408 numbered PNGs. Frames 42 and 345 start the two camera moves. The clock measures clip time.
+
+### Night Post
+
+Open **Display → Choose chapter → Night Post**. This starts a temporary session without Duets. The first load holds four units.
+
+1. Pack the two roofs immediately east of W. Tap W to dispatch. Try to stamp both orders before the car returns.
+2. Choose **Ride along**. Does the gold ring make it clear where and when to tap? Does the trolley turn and unload smoothly?
+3. During a run, queue a trip on the other line and then edit it. Which car do you expect to move next?
+4. Try different stop orders. Can you predict the span count and tell when Express will cost too much torque?
+
+For a repeatable 11-second capture, set `POST_FILM` to an empty directory and use a fresh temporary `XDG_DATA_HOME` with `godot --audio-driver Dummy --script tests/post_input.gd`. The capture produces 330 PNG frames for playback at 30 fps. The clock measures clip time. The headless test repeats the same motion and input without writing images.

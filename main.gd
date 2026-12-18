@@ -174,7 +174,8 @@ func _ready():
 	resume_starter_view()
 	if chapters.active>=0:
 		chapters.initial = chapters.progress(self)
-		survey.visit(self,chapters.site())
+		survey.visit(self,chapters.site(),chapters.postal())
+		if chapters.postal(): north.sunline.wire.post.enter(self)
 		if chapters.charter(): north.sunline.duet.open_plan(state)
 		started_at = Time.get_ticks_msec()
 	if asset_trial:
@@ -3222,7 +3223,7 @@ func update_world_layer():
 	# The channel chart projects the actual pump centres, but has its own
 	# symbols for every station. Keep all joints live for the return flight.
 	var line = north.sunline
-	var grid: bool = line.close==-10 and state.Duet.open(state) and not line.wire.detail
+	var grid: bool = line.close==-10 and state.Duet.open(state) and not line.wire.detail and not line.wire.post.riding
 	if flight and flight.is_running(): grid = false
 	var show_city: bool = not (north.browsing and line.inside and (line.close==-11 or grid))
 	if camera.get_cull_mask_value(1)!=show_city: camera.set_cull_mask_value(1,show_city)
