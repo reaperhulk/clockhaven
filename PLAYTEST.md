@@ -345,3 +345,12 @@ Choose **Display → Choose chapter → Banner Looms**. The chapter starts with 
 2. While the first band is moving, set the next pattern. Did you expect your taps to affect the band in motion or the next one?
 3. Try a plain band and a perfect band. Were the changes in line torque, speed and payout clear enough to influence your next choice?
 4. At the third banner, hold a key before releasing. Does the preview make the pair of threads predictable?
+
+## Songlines
+
+Choose **Display → Choose chapter → Songlines** with sound on.
+
+1. Draw a melody and finish at the gold spindle. Does the first chime sound when you expect it to?
+2. Queue an answer from right to left. Can you tell which line you are editing and which is playing?
+3. Try a chorus with three different pitches in a column. Can you pick out your melody? Tap the middle bell as the reader crosses it and let the other two pass. Is the bonus clear?
+4. On the next street, try a level path. Do the changes in tension and trade affect how you compose?

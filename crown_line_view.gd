@@ -257,6 +257,7 @@ func enter(v,g,overview := false):
 	bridge.inside = false
 	bridge.freight.inside = false
 	bridge.freight.banner.inside = false
+	bridge.freight.banner.song.inside = false
 	wide = overview
 	g.north.view_rail(g,-13)
 	g.survey.arrive(g)

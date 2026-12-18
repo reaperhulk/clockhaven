@@ -138,7 +138,8 @@ func run():
 		assert(g.chapters.initial.begins_with("0 / "),g.chapters.initial)
 		if site>1 and site<33: assert(g.survey.inspected(g.north)==site,str(site))
 		if site==33: assert(g.north.hours.inside)
-		if g.chapters.banner(): assert(g.north.sunline.line.bridge.freight.banner.inside)
+		if g.chapters.songlines(): assert(g.north.sunline.line.bridge.freight.banner.song.inside)
+		elif g.chapters.banner(): assert(g.north.sunline.line.bridge.freight.banner.inside)
 		elif g.chapters.lantern(): assert(g.north.sunline.line.bridge.freight.inside)
 		elif g.chapters.skybridge(): assert(g.north.sunline.line.bridge.inside)
 		elif g.chapters.line(): assert(g.north.sunline.close==-13)
@@ -164,7 +165,17 @@ func run():
 		match site:
 			12: first_chart(g)
 			40:
-				if g.chapters.banner():
+				if g.chapters.songlines():
+					var rail = g.north.sunline
+					var d = rail.line.bridge
+					var song = d.freight.banner.song
+					for k in 7:
+						var point: Vector2 = song.point(d,rail.line,rail,g,k,2)
+						gesture(g,point,point)
+					var hub: Vector2 = song.hub(d,rail.line,rail,g)
+					gesture(g,hub,hub)
+					assert(g.state.Song.active(g.state))
+				elif g.chapters.banner():
 					var rail = g.north.sunline
 					var d = rail.line.bridge
 					var loom = d.freight.banner

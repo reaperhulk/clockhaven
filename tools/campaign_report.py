@@ -30,6 +30,7 @@ TITLES = {
     "skybridge": "Skybridges",
     "lantern_freight": "Lantern Freight",
     "banner": "Banner Looms",
+    "songlines": "Songlines",
     "optics": "Luminarium", "crossdrive": "Crossdrive", "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }

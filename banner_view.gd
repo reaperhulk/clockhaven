@@ -3,6 +3,7 @@ const M = preload("res://banner.gd")
 const B = preload("res://skybridge.gd")
 const ENTRY := Rect2(472,582,336,66)
 const BACK := Rect2(65,126,174,47)
+var song := preload("res://song_view.gd").new()
 var inside := false
 var held := -1
 var draft := 0
@@ -11,6 +12,7 @@ var seen := -1
 var note := ""
 
 func index(s) -> int:
+	if song.inside: return song.index(s)
 	return mini(B.LINKS-1,M.count(s)/4)
 
 func point(d,line,v,g,k: int) -> Vector2:
@@ -34,6 +36,7 @@ func travel(g):
 func enter(g):
 	if not M.open(g.state): return
 	inside = true
+	song.inside = false
 	held = -1
 	note = ""
 	editing = -1
@@ -42,6 +45,7 @@ func enter(g):
 	travel(g)
 
 func tick(g):
+	if song.inside: return song.tick(g)
 	var n := M.count(g.state)
 	if seen==n: return
 	seen = n
@@ -50,12 +54,15 @@ func tick(g):
 	if n%4==0 and n<M.SIZE: travel(g)
 
 func press(d,line,v,g,p: Vector2):
+	if song.inside: return song.press(d,line,v,g,p)
 	held = -1
 	note = ""
 	if BACK.has_point(p):
 		held = 9
 		return
-	if editing>=M.SIZE: return
+	if editing>=M.SIZE:
+		if song.ENTRY.has_point(p): held = 10
+		return
 	for k in 7:
 		if card(k).has_point(p): held = k
 	if not M.active(g.state):
@@ -63,8 +70,10 @@ func press(d,line,v,g,p: Vector2):
 			if p.distance_to(point(d,line,v,g,k))<70.: held = 7+k
 
 func release(d,line,v,g,p: Vector2):
+	if song.inside: return song.release(d,line,v,g,p)
 	var pick := held
 	held = -1
+	if pick==10 and song.ENTRY.has_point(p): return song.entry(g)
 	if pick==9 and BACK.has_point(p):
 		inside = false
 		travel(g)
@@ -94,6 +103,7 @@ func diamond(h,p: Vector2,lit: bool,r: float):
 	if lit: h.draw_circle(p,r*.39,color,true,-1.,true)
 
 func overlay(d,line,v,h) -> Array:
+	if song.inside: return song.overlay(d,line,v,h)
 	var g = h.game
 	var s = g.state
 	var count := M.count(s)
@@ -107,6 +117,8 @@ func overlay(d,line,v,h) -> Array:
 	var tip := "Pull gold to teal   •   300M brass"
 	var task := "Band %d of 4   •   Pull the shuttle across"%[1+count%4]
 	if count==M.SIZE:
+		h.panel(472,582,336,66,h.GOLD,d.INK,14)
+		h.label(472,624,"Songlines   •   %d / 33"%(song.S.count(s)/3),20,d.INK,true,336)
 		h.label(250,174,"All 33 banners fly above the streets",17,h.WHITE,false,780)
 		return [title,"V   •   See the whole line"]
 	if live:

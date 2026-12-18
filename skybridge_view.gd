@@ -11,6 +11,7 @@ const BACK := Rect2(89,126,151,47)
 const EMPTY := Vector2i(-1,-1)
 const HUES := [Color("177D80"),Color("B95135"),Color("4D63AA"),Color("A33C60"),Color("187550")]
 var inside := false
+var reader := preload("res://song_reader.gd").new()
 var loom := preload("res://banner_loom.gd").new()
 var freight := preload("res://lantern_view.gd").new()
 var root: Node3D
@@ -205,9 +206,11 @@ func present(wide: bool,complete: int):
 func sync(line,v,map,s):
 	if not B.open(s) or not inside or v.close!=-13 or not v.inside: freight.inside = false
 	if not freight.inside: freight.banner.inside = false
+	if not freight.banner.inside: freight.banner.song.inside = false
 	if not B.open(s):
 		if root:
 			loom = preload("res://banner_loom.gd").new()
+			reader = preload("res://song_reader.gd").new()
 			root.queue_free()
 			root = null
 			links.clear()
@@ -287,6 +290,7 @@ func sync(line,v,map,s):
 			if a.flat.visible==wide and a.rows[0].visible!=wide: continue
 			a.flat.visible = wide
 			for row in a.rows: row.visible = not wide
+		reader.sync(self,map,s,wide)
 	present(line.distant(v),count/2)
 
 func fitted(s) -> Vector2i:

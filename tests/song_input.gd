@@ -1,0 +1,95 @@
+extends "res://tests/bridge_input.gd"
+const S = preload("res://songlines.gd")
+const Music = preload("res://tests/song_model.gd")
+
+func draw_path(g,v,d,f,n: int,notes: Array):
+	var first: Vector2
+	for j in 7:
+		var k := S.column(n,j)
+		var p: Vector2 = f.point(d,v.line,v,g,k,notes[k])
+		if j==0:
+			first = p
+			var down := InputEventMouseButton.new()
+			down.button_index = MOUSE_BUTTON_LEFT
+			down.pressed = true
+			down.position = first
+			g._input(down)
+		else:
+			var motion := InputEventMouseMotion.new()
+			motion.position = p
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+			g._input(motion)
+	assert(f.notes()==notes,str([n,f.notes(),notes,f.note]))
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = f.hub(d,v.line,v,g)
+	g._input(up)
+
+func run():
+	var g = load("res://main.tscn").instantiate()
+	var s = g.chapters.load_start(g.survey,23)
+	set_meta("chapter",[23,s])
+	set_meta("playtest",true)
+	root.add_child(g)
+	g.set_process(false)
+	var v = g.north.sunline
+	var d = v.line.bridge
+	var f = d.freight.banner.song
+	frame(g)
+	assert(f.inside)
+	await shot("song-start")
+	var slip := 0.
+	for n in S.SIZE:
+		if not S.active(s):
+			if n==0:
+				press(g,f.point(d,v.line,v,g,0,0))
+				press(g,f.point(d,v.line,v,g,1,3))
+				assert(f.draft==[0])
+				gesture(g,f.point(d,v.line,v,g,0,0),f.point(d,v.line,v,g,6,3))
+				assert(f.draft.size()==7 and S.valid(f.notes()) and f.draft.back()==3)
+			draw_path(g,v,d,f,n,Music.solve(s,n))
+			frame(g)
+		assert(S.active(s) and S.count(s)==n)
+		if S.can_queue(s):
+			draw_path(g,v,d,f,n+1,Music.solve(s,n+1))
+			assert(not s.fleet.songlines.queue.is_empty())
+			if n==0:
+				press(g,f.CANCEL.get_center())
+				assert(S.can_queue(s))
+				draw_path(g,v,d,f,1,Music.solve(s,1))
+		for j in 160:
+			if S.count(s)>n: break
+			if n<3:
+				g._process(.2)
+				if S.count(s)==n:
+					var b: Dictionary = d.links[0]
+					var p: Vector3 = d.reader.root.position-b.node.position
+					slip = maxf(slip,absf(p.x-S.x(s)))
+					assert(f.heard==S.strikes(s))
+					if j==32: await shot("song-"+str(n))
+					if n==2:
+						for k in S.ACCENTS:
+							if S.ready(s,k):
+								if k==3: await shot("song-bells")
+								press(g,f.bell(d,v.line,v,g,k))
+								assert(not S.accent(s,k))
+			else: s.advance(1.)
+		frame(g)
+		frame(g)
+		assert(S.count(s)==n+1)
+		if n==2:
+			assert(S.M.bits(s.fleet.songlines.parts[2].accents)==3)
+			await shot("song-next")
+	assert(slip<.00002,str(slip))
+	await shot("song-done")
+	press(g,f.BACK.get_center())
+	frame(g)
+	assert(not f.inside)
+	press(g,f.ENTRY.get_center())
+	frame(g)
+	assert(f.inside)
+	print("PASS: song input | slip ",slip)
+	g.free()
+	await process_frame
+	await create_timer(.4).timeout
+	quit()

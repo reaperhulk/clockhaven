@@ -3596,6 +3596,15 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.line.bridge.freight.banner.song.inside:
+			control_section(670,175,"Songlines",[
+				["Trace or tap","One note per column"],
+				["Next pitch","Stay or move one row"],
+				["Gold spindle","Play for 400M brass"],
+				["Queue","Add the next voice"],
+				["Cancel queue","Refund 400M brass"],
+				["V","Crown overview"]
+			])
 		elif game.north.sunline.line.bridge.freight.banner.inside:
 			control_section(670,175,"Banner Looms",[
 				["Tap a key","Flip the thread below"],
@@ -4079,6 +4088,15 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.line.bridge.freight.banner.song.inside:
+			control_section(670,423,"Three voices",[
+				["Melody","Follow gold threads"],
+				["Answer","Return along teal"],
+				["Chorus","Alternate gold and teal"],
+				["New pitch","+4 per different voice"],
+				["Change row","+2 and more load"],
+				["Bell on cue","+12 trade"]
+			])
 		elif game.north.sunline.line.bridge.freight.banner.inside:
 			control_section(670,423,"Cloth and torque",[
 				["Banners 1 and 2","Single keys"],
@@ -4371,6 +4389,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.line.bridge.freight.banner.song.inside:
+			label(147,673,"Trace seven notes in the arrow direction. Finish on the gold spindle to start or queue a voice.",17,WHITE,false,986)
+			label(147,698,"During the chorus, tap each bell as the reader passes. Missed bells never interrupt the music.",16,MINT,false,986)
 			return
 		if game.north.sunline.line.bridge.freight.banner.inside:
 			label(147,673,"Match as many diamonds as you like. Each match pays 5 trade and any pattern advances the loom.",17,WHITE,false,986)

@@ -956,3 +956,7 @@ Choose **Next crossing** during a delivery to reserve the next car. Transfer tim
 **Weave the street banners.** After all 99 Lantern Freight deliveries, open **Banner Looms**. Tap the seven keys to match the top row of diamonds. Hold one to see which threads it changes. Pull from the gold spindle to the teal spindle to weave a band for 300 million brass. Reverse the pull on the next pass.
 
 The first two banners have independent keys. On banners 3–10 a key also flips its right neighbour. From banner 11 onward it flips both neighbours. Gold thread increases the load. Each match earns trade, and a perfect band earns an extra 40. Any pattern works. You can prepare the next band while the shuttle crosses, and your draft survives saving and leaving the loom.
+
+**Play the woven streets.** After weaving all 132 bands, open **Songlines**. Trace or tap seven diamonds in the arrow direction, staying level or moving one row per column. Finish on the gold spindle. Each voice costs 400 million brass. You can queue the next voice on that banner while the reader moves. Cancel the queue before it starts for a full refund.
+
+Follow gold for the melody, teal on the return, then alternate gold and teal for the chorus. A change in pitch adds tension. Different pitches in the same column earn harmony bonuses. During the chorus, tap the three bells as the reader crosses them for extra trade. The street plays through even if you miss every bell.
