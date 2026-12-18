@@ -515,7 +515,7 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | Artifact | Contents |
 | --- | --- |
 | `inspection-mechanics` | Shadows, central gear contact, Windmill sails and Tidal engagement |
-| `inspection-input` | Gear placement, crank motion and spring winding |
+| `inspection-input` | Gear placement, crank motion, spring winding, Crown Line through Songlines and Procession |
 | `inspection-map` | Navigation and camera views |
 | `inspection-northreach` | Towers, freight, workshops and the Crown ring |
 | `campaign-pacing` | Active and exploratory timing CSVs with their comparison in `pacing.md` |

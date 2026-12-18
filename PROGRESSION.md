@@ -85,7 +85,8 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Lantern Freight | 978:46 | 1460:55 |
 | Banner Looms | 1019:02 | 1501:09 |
 | Songlines | 1048:49 | 1529:46 |
-| Procession | 1052:33 | 1533:12 |
+| Procession | 1049:15 | 1533:05 |
+| Firewatch | 1064:47 | 1547:42 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
