@@ -191,7 +191,7 @@ func tick(g):
 		if performing:
 			performing = false
 			g.save()
-			if P.medal(s.fleet.procession.last.gap)>0: g.play_sound(g.BELL,-12.)
+			if s.fleet.procession.has("last") and P.medal(s.fleet.procession.last.gap)>0: g.play_sound(g.BELL,-12.)
 		return
 	if P.trial(s):
 		performing = true

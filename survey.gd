@@ -14,6 +14,7 @@ const PLACE := ["Clockhaven","Northreach","Crown mill","Musical clock",
 const AREA := ["Clockhaven","Silk Coast","Garden quarter","Gale Reach","Saltglass Delta","Opal Orchard","Highlift","Crown Weir","Clocks & rail","Upper city"]
 const FIRST := [0,4,8,12,16,20,24,28,33,37]
 const SKY := 33
+const Routes = preload("res://route_survey.gd")
 const TABS := [Rect2(448,562,208,47),Rect2(666,562,209,47),Rect2(885,562,208,47)]
 const TABS_TEXT := ["Kingdom map","Clocks & rail","Upper city"]
 const PREV := Rect2(1117,562,52,47)
@@ -63,7 +64,7 @@ func page_for(i: int) -> int:
 	return FIRST.bsearch(i,false)-1
 
 func browse(to: int):
-	page = posmod(to,FIRST.size())
+	page = posmod(to,FIRST.size()+1)
 	if page<8: region = page
 	note = ""
 
@@ -157,7 +158,7 @@ func enter(g):
 	pointer = g.hud.mouse
 	var target := page_for(access(g.state).rfind(true))
 	region = mini(7,target)
-	browse(target)
+	browse(Routes.PAGE if g.state.Wire.active(g.state) or g.state.Wire.tree(g.state) else target)
 
 func close(g):
 	opened = false
@@ -166,7 +167,9 @@ func close(g):
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func latest(g):
-	visit(g,access(g.state).rfind(true))
+	var route := Routes.current(g.state)
+	if route>=0: Routes.visit(g,route)
+	else: visit(g,access(g.state).rfind(true))
 
 func visit(g,i: int,wire := false):
 	if not access(g.state)[i]:
@@ -271,6 +274,8 @@ func hit(p: Vector2) -> int:
 	if FORWARD.has_point(p): return 103
 	for j in TABS.size():
 		if TABS[j].has_point(p): return 104+j
+	if Routes.TAB.has_point(p): return 121
+	if page==Routes.PAGE: return Routes.hit(p)
 	for i in count(page):
 		if card(i).has_point(p): return 8+FIRST[page]+i
 	if page>=8:
@@ -296,13 +301,18 @@ func input(g,e):
 			KEY_9,KEY_ESCAPE: close(g)
 			KEY_COMMA:
 				if g.state.Duet.open(g.state): visit(g,40,true)
+			KEY_R: browse(Routes.PAGE)
 			KEY_LEFT: browse(page-1)
 			KEY_RIGHT: browse(page+1)
 			KEY_ENTER,KEY_KP_ENTER: latest(g)
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 				var slot: int = e.keycode-KEY_1
-				if slot<count(page): visit(g,FIRST[page]+slot)
-	if e is InputEventMouseMotion: pointer = e.position
+				if page==Routes.PAGE:
+					if slot<4: Routes.visit(g,10+slot)
+				elif slot<count(page): visit(g,FIRST[page]+slot)
+	if e is InputEventMouseMotion:
+		if note and hit(e.position)!=hit(pointer): note = ""
+		pointer = e.position
 	if not e is InputEventMouseButton or e.button_index!=MOUSE_BUTTON_LEFT: return
 	pointer = e.position
 	if e.pressed:
@@ -320,6 +330,8 @@ func input(g,e):
 	elif i==104: browse(region)
 	elif i==120:
 		if g.state.Duet.open(g.state): visit(g,40,true)
+	elif i==121: browse(Routes.PAGE)
+	elif i>=Routes.BASE: Routes.visit(g,i-Routes.BASE)
 	elif i>=105: browse(8+i-105)
 	elif i>=8: visit(g,i-8)
 	else: browse(i)
@@ -334,20 +346,31 @@ func draw(h):
 	for j in 10:
 		h.draw_line(Vector2(16,113+j*48),Vector2(1264,113+j*48),Color("163142"),1)
 	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
-	h.label(423,62,"%d of %d destinations open"%[can.count(true),PLACE.size()],19,h.MINT)
+	var route := Routes.current(h.game.state)
+	var status := "%d / %d destinations   •   %d / 10 routes"%[can.count(true),PLACE.size(),Routes.unlocked(h.game.state).count(true)]
+	h.label(408,62,status,18,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
 	var resume: String = PLACE[last] if last>=SKY else "Latest"
+	if route>=0: resume = Routes.TITLES[route]
 	h.label(845,62,resume+"   •   Enter",16,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)
-	if page<8: draw_land(h,can,mini(last,SKY-1),hover)
-	else: draw_sky(h,can,hover)
-	h.label(49,596,AREA[page],26,h.GOLD,true)
+	var extra := page==Routes.PAGE
+	if not extra:
+		if page<8: draw_land(h,can,mini(last,SKY-1),hover)
+		else: draw_sky(h,can,hover)
+	h.label(49,596,"Challenges" if extra else AREA[page],26,h.GOLD,true)
+	button(h,Routes.TAB,"Routes   [R]",extra,hover==121)
 	for i in TABS.size():
 		var active := page<8 if i==0 else i==page-7
 		button(h,TABS[i],TABS_TEXT[i],active,hover==104+i)
 	button(h,PREV,"←",false,hover==102)
 	button(h,FORWARD,"→",false,hover==103)
+	if extra:
+		var text := Routes.draw(h,hover)
+		h.label(45,761,note if note else text,18,h.GOLD if note or hover>=Routes.BASE else h.FAINT,false,1190)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover>=0 else Input.CURSOR_ARROW)
+		return
 	for i in count(page):
 		var site: int = FIRST[page]+i
 		var box := card(i)

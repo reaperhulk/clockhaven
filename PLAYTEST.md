@@ -390,3 +390,9 @@ Choose **Display → Choose chapter → Songlines → Unison**.
 1. Start trio 1. Can you identify which two readers to park by watching the map and turn counters? Tap their numbers to park them. Tap again when the circles fill with mint. Can you time both releases while looking at the streets?
 2. Try the same trio again in Reduction. Is landing a silver or gold easier to judge? Do you understand the difference between your last result and your best?
 3. Start a different trio. End the trial before it finishes and come back to trio 1. Check that its medal survived. Leave the temporary session and check that your campaign is unchanged.
+
+## Survey routes
+
+1. From a new game, press **9**, then **R**. Find Skywire and check what opens it. Is it clear how far the city can grow?
+2. Start **Display → Choose chapter → Songlines → Unison**. Open Survey and use **3** to find a chorus with room for improvement. Reopen Survey and use **2** to inspect the missing seals.
+3. Return to Unison with **9**, then **Enter**. Start a trial, open Survey and press **Enter** again. Check that the same trio is still moving.

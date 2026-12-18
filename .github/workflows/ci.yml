@@ -245,6 +245,12 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/procession-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: procession model" godot --headless --script tests/procession_model.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/procession" XDG_DATA_HOME="$RUNNER_TEMP/procession-input" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: procession input" godot --audio-driver Dummy --script tests/procession_input.gd
 
+      - name: Survey routes, challenges and active trial navigation
+        if: matrix.suite == 'input'
+        run: |
+          mkdir -p "$RUNNER_TEMP/inspection/routes"
+          CHAPTER_SHOTS="$RUNNER_TEMP/inspection/routes" XDG_DATA_HOME="$RUNNER_TEMP/route-survey" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: route survey" godot --audio-driver Dummy --script tests/route_survey.gd
+
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'
         run: |

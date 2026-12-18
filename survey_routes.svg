@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 480 48" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <g transform="translate(0)">
+    <path d="M7 38h10L12 16zM31 38h10L36 16zM12 13q12 15 24 0M8 23h8m16 0h8"/>
+    <circle cx="12" cy="12" r="3"/><circle cx="36" cy="12" r="3"/>
+  </g>
+  <g transform="translate(48)">
+    <rect x="6" y="12" width="36" height="24" rx="3"/>
+    <path d="M7 14l17 13 17-13M8 35l12-11m20 11L28 24"/>
+  </g>
+  <g transform="translate(96)">
+    <path d="M8 33c10-7 0-21 16-21s6 14 16 21zM19 38q5 6 10 0M24 7v4M17 25q0-6 4-7"/>
+  </g>
+  <g transform="translate(144)">
+    <path d="M11 31L7 15l10 7 7-13 7 13 10-7-4 16zM12 37h24M24 23v3"/>
+  </g>
+  <g transform="translate(192)">
+    <path d="M5 28h38M9 35V13m30 22V13M6 14q18 19 36 0M16 22v6m16-6v6"/>
+  </g>
+  <g transform="translate(240)">
+    <path d="M24 12V6M12 17l12-6 12 6zM13 35h22M15 18l2 16m16-16-2 16M18 40h12"/>
+    <path d="M24 21l3 5-3 5-3-5z" fill="white"/>
+  </g>
+  <g transform="translate(288)">
+    <path d="M8 10h32M12 10v29l12-6 12 6V10M24 15l6 7-6 7-6-7z"/>
+  </g>
+  <g transform="translate(336)">
+    <path d="M17 34V14l20-5v21M17 20l20-5"/>
+    <ellipse cx="12" cy="35" rx="5.5" ry="4" fill="white"/><ellipse cx="32" cy="31" rx="5.5" ry="4" fill="white"/>
+  </g>
+  <g transform="translate(384)">
+    <path d="M6 13h36M6 24h36M6 35h36"/>
+    <circle cx="13" cy="13" r="3.6" fill="white"/><circle cx="25" cy="24" r="3.6" fill="white"/><circle cx="36" cy="35" r="3.6" fill="white"/>
+  </g>
+  <g transform="translate(432)">
+    <path d="M7 12h34M7 24h34M7 36h34M24 7v34"/>
+    <circle cx="24" cy="12" r="3.6" fill="white"/><circle cx="24" cy="24" r="3.6" fill="white"/><circle cx="24" cy="36" r="3.6" fill="white"/>
+  </g>
+</svg>
