@@ -2738,7 +2738,12 @@ func update_camera(target := Vector3.INF, angle := -1.0):
 	camera.size = zoom
 	island.wheel_detail(wheel_density(),island.force_fine)
 	update_light()
-	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*32
+	# Large orthographic views need depth on both sides of the focus.
+	var distance := 32.
+	if north.visible and north.road.inside:
+		distance = maxf(distance,zoom*.64)
+	camera.far = distance*2.+8.
+	camera.position = target + Vector3(sin(yaw)*cos(angle),sin(angle),cos(yaw)*cos(angle))*distance
 	camera.look_at(target)
 	view_sine = sin(angle)
 	for clock in island.clocks: clock.visibility(camera.basis.z,sun.shadow_enabled)

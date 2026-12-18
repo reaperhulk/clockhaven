@@ -116,7 +116,7 @@ static func pin(s,beat: int) -> bool:
 	return true
 
 static func replay(s,score: int) -> bool:
-	if s.Etch.active(s) or count(s)!=SIZE or score not in range(SCORES) or active(s) or s.Honey.pending(s): return false
+	if s.Road.active(s) or s.Etch.active(s) or count(s)!=SIZE or score not in range(SCORES) or active(s) or s.Honey.pending(s): return false
 	s.fleet.peal.replay = score
 	run(s,score,0)
 	return true

@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.road.inside:
+			control_section(670,175,"North Causeway   [7]",[
+				["Pair → gold hub","Drive the lift"],
+				["At 40%","Stage the press pair"],
+				["Output speed","Match the listed ratio"],
+				["Hub → anvil","Release on mint for foil"],
+				["V","Survey the five lanes"],
+				["Esc","Return to the map"]])
 		elif game.north.engraver.inside:
 			control_section(670,175,"Celestial engraver   [6]",[
 				["Wheel → carrier","Match lobes and turns"],
@@ -3911,14 +3919,22 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.engraver.inside:
+		if game.north.road.inside:
+			control_section(670,423,"Paving and trade",[
+				["24 → 40","0.60×   •   +7 trade first"],
+				["32 → 32","1.00×   •   +5 trade first"],
+				["40 → 24","1.67×   •   +3 trade first"],
+				["Foil","Adds 3 trade on delivery"],
+				["Five arches","Complete one row"],
+				["6","Visit the engraver"]])
+		elif game.north.engraver.inside:
 			control_section(670,423,"Reading the plate",[
 				["Sun gear","Fixed at the centre"],
 				["Carrier","Driven by the Belfry"],
 				["Planet gear","Rolls around the sun"],
 				["Rim stops","Fire at 35% of a turn"],
 				["Three curves","Finish one plate"],
-				["5","Return to the bells"]])
+				["7","North Causeway"]])
 		elif game.north.choir.inside:
 			control_section(670,423,"The score",[
 				["V","Survey all five bells"],
@@ -4051,6 +4067,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.road.inside:
+			label(147,673,"Multiply the two ratios to find the press speed. The slower first pass lays finer paving.",17,WHITE,false,986)
+			label(147,698,"With the press running, drag foil from the gold hub to the anvil while the ram is back.",16,MINT,false,986)
 			return
 		if game.north.engraver.inside:
 			label(147,673,"Reduce the sun and planet tooth counts to get the number of lobes and turns.",17,WHITE,false,986)

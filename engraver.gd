@@ -149,12 +149,15 @@ func sync(map,s):
 		if lines.size()==n: trace(n,job.bore)
 		lines[n].visible_instance_count = floori(a*SAMPLES/TAU)
 	var last = map.choir.drums.back().train.back()
+	var phase: float = map.choir.drums.back().phase
 	for i in beds.size():
 		var d: Dictionary = beds[i]
 		for wheel in d.drive:
 			var v: Vector3 = wheel.position-last.position
-			wheel.rotation.y = fmod(map.city.mesh_phase(atan2(v.x,v.z),last.rotation.y,34,34),TAU)
+			phase = map.city.mesh_phase(atan2(v.x,v.z),phase,34,34)
+			wheel.rotation.y = fmod(phase,TAU)
 			last = wheel
+		d.phase = phase
 		var done := n>=3*(i+1)
 		var k := E.index(3*i+2) if done else int(job.get("tooth",-1))
 		var angle := 0. if done else a
@@ -290,7 +293,7 @@ func overlay(h) -> Array:
 	h.label(37,177,"Plate %d   ·   %dT"%[focus+1,E.SUN[focus]],24,h.GOLD,true,218)
 	h.label(37,210,"%d / 15 cuts"%n,19,h.WHITE,false,218)
 	h.label(37,242,"+%d trade"%E.reward(s),16,h.MINT,false,218)
-	if n==E.SIZE: return ["Five plates engraved   •   +%d trade"%E.reward(s),"5 to return to the Belfry   •   Esc for the kingdom"]
+	if n==E.SIZE: return ["Five plates engraved   •   +%d trade"%E.reward(s),"7 for the North Causeway   •   5 for the Belfry"]
 	if s.Peal.active(s): return [title,"Waiting for the bells to finish"]
 	if E.active(s):
 		var revolutions := E.angle(s)/TAU

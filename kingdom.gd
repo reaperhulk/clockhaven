@@ -70,6 +70,7 @@ const Dial = preload("res://astrolabe.gd")
 const Sync = preload("res://synchronizer.gd")
 const Peal = preload("res://peal.gd")
 const Etch = preload("res://engraving.gd")
+const Road = preload("res://causeway.gd")
 const Optics = preload("res://optics.gd")
 const Cross = preload("res://crossdrive.gd")
 const Ballast = preload("res://ballast.gd")
@@ -2226,6 +2227,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				cam_stop = minf(cam_stop,minf(Optics.limit(self),Sync.limit(self)))
 				cam_stop = minf(cam_stop,Peal.limit(self))
 				cam_stop = minf(cam_stop,Etch.limit(self))
+				cam_stop = minf(cam_stop,Road.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
@@ -2300,6 +2302,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				Sync.finish(self)
 				Peal.finish(self)
 				Etch.finish(self)
+				Road.finish(self)
 			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.

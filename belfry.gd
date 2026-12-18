@@ -199,6 +199,7 @@ func sync(map,s):
 			else: angle = output
 			gear.rotation.y = fmod(angle,TAU)
 			link = gear
+		d.phase = angle
 		d.wheel.rotation.y = fmod(phase,TAU)
 		var mask := P.voice(s,i)
 		if mask!=d.mask:

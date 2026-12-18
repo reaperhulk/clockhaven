@@ -8,7 +8,7 @@ uniform sampler2D curtains : repeat_enable, filter_linear;
 // Cover the same screen as the star field, retaining the sky depth
 // behind both the stars and the city at every orthographic size.
 void vertex() {
-	POSITION = PROJECTION_MATRIX * vec4(0.0,0.0,-67.0,1.0);
+	POSITION = vec4(0.0,0.0,CLIP_SPACE_FAR+0.0001,1.0);
 	POSITION.xy = vec2(UV.x*2.0-1.0,1.0-UV.y*2.0);
 }
 

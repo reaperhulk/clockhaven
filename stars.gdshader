@@ -5,7 +5,7 @@ uniform float twilight = 0.0;
 varying vec3 light_color;
 
 void vertex() {
-	POSITION = PROJECTION_MATRIX * vec4(0.0,0.0,-66.0,1.0);
+	POSITION = vec4(0.0,0.0,CLIP_SPACE_FAR+0.0002,1.0);
 	POSITION.xy = vec2(VERTEX.x*2.0-1.0,1.0-VERTEX.y*2.0);
 	float pulse = 0.78+0.22*sin(world_time*COLOR.g*1.6+COLOR.r*6.28);
 	light_color = mix(vec3(0.62,0.8,1.0),vec3(1.0,0.88,0.58),COLOR.b)*pulse*twilight;
