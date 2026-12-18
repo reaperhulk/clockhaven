@@ -112,3 +112,34 @@ static func finish(s):
 		w.start = s.Honey.travel(s)
 	else: w.start = -1.
 	s.Honey.tune(s)
+
+# A transfer reverses one speed step on the source mesh and adds it
+# to the destination. The product of the three ratios stays constant.
+static func installed(s,n: int) -> Array:
+	if n<0 or n>=count(s)/3: return []
+	return s.fleet.line.parts.slice(n*3,n*3+3)
+
+static func gallery(parts: Array) -> int:
+	return parts[0]+parts[1]-2
+
+static func missed(s,n: int) -> bool:
+	if n<0 or n>=count(s)/3: return false
+	var parts: Array = s.fleet.line.parts
+	return parts[n*3]+parts[n*3+1]-2!=seal(n)
+
+static func transfer(parts: Array,source: int,dest: int) -> Array:
+	if parts.size()!=3 or source not in range(3) or dest not in range(3) or source==dest: return []
+	if parts[source]==0 or parts[dest]==2: return []
+	var trial := parts.duplicate()
+	trial[source] -= 1
+	trial[dest] += 1
+	return trial if absi(gallery(trial))<=1 else []
+
+static func refit(s,n: int,trial: Array) -> bool:
+	if not open(s) or active(s) or not missed(s,n) or trial.size()!=3: return false
+	for k in trial:
+		if typeof(k)!=TYPE_INT or k<0 or k>2: return false
+	if gallery(trial)!=seal(n) or gallery(trial)+trial[2]-1!=target(n): return false
+	for j in 3: s.fleet.line.parts[3*n+j] = trial[j]
+	s.fleet.line.stars += 1
+	return true

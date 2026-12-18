@@ -298,3 +298,11 @@ Open **Display → Choose chapter → Crown Line** to try the six streets withou
 2. While the plinth rises, queue **34 → 34** on the next shaft. Tap the queued pair to refund it, then fit it again. Did you notice when it engaged?
 3. Fit **40 → 28** for the beacon. Check that the first station earns a seal. On the next street, try prioritizing speed. Was it clear which earlier choices would cost a seal?
 4. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps, especially when you finish station five and cross to the next street.
+
+### Recovering a gallery seal
+
+In **Crown Line**, fit Overdrive, Direct, then Reduction at Clockhaven. This lights the first beacon without earning its seal.
+
+1. Press **V** after the lift stops. Can you find your way back to the unsealed gallery?
+2. Drag from the plinth driver to the beacon driver twice. Watch the gallery slow while the final beacon keeps its speed. Try **Reset preview** and repeat by tapping the two drivers in turn.
+3. Choose **Fit seal**. Did the new roof ornament and change in trade make the reward clear? Check that you can continue the next station by leaving the overview.

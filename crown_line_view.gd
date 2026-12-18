@@ -18,6 +18,9 @@ var selected := -1
 var previous := -1
 var seen := -1
 var wide := false
+var tuning := -1
+var draft := []
+var source := -1
 var notice := ""
 var held := -1
 
@@ -36,7 +39,7 @@ func axis(v,n: int,j: int) -> Vector3:
 	return start(v)+X*(takeoff(n)+j)*3.4-Z*6.8*(n-STREETS[street(n)]+1)
 
 func focus(v,s) -> Vector3:
-	return axis(v,L.site(s),1)+Vector3(1.7,1.,0.)
+	return axis(v,tuning if tuning>=0 else L.site(s),1)+Vector3(1.7,1.,0.)
 
 func socket(v,g) -> Vector2:
 	var s = g.state
@@ -138,7 +141,17 @@ func build_bay(v,map,n: int):
 			c.drum(tier,U*(2.07+cap),.17,.42,c.LIT,.01,12)
 		map.Batch.bake_upright(tier,c.metal)
 		stack.append(tier)
-	bays.append({"body":body,"gears":gears,"stack":stack,"pairs":[]})
+	# The seal rides the beacon spindle above the tip of its roof.
+	var badge = c.group(stack[2],U*(2.81+.19*(n%4)))
+	c.drum(badge,U*.055,.32,.11,GOLD,-1,12)
+	c.drum(badge,U*.156,.23,.092,MINT,.14,12)
+	for j in 8:
+		var ray = c.group(badge,Vector3.ZERO)
+		ray.rotation.y = TAU*j/8.
+		var length := .51 if j%2==0 else .30
+		c.box(ray,Z*(.31+.5*length)+U*.055,Vector3(.095,.075,length),GOLD)
+	map.Batch.bake_upright(badge,c.metal)
+	bays.append({"body":body,"gears":gears,"stack":stack,"pairs":[],"badge":badge})
 
 # Each size and metal has one draw. Keep the actual joint transforms
 # authoritative even when the camera switches to the distant castings.
@@ -173,6 +186,7 @@ func present(v,map):
 	batched = small
 
 func sync(v,map,s,angle: float):
+	if not v.inside or v.close!=-13: tuning = -1
 	if not L.open(s):
 		if root:
 			root.queue_free()
@@ -193,6 +207,7 @@ func sync(v,map,s,angle: float):
 	var fraction := L.progress(s)
 	for n in bays.size():
 		var b: Dictionary = bays[n]
+		b.badge.visible = ready>=3*n+3 and not L.missed(s,n)
 		b.gears[0].rotation.y = fmod(other,TAU)
 		b.gears[1].rotation.y = fmod(angle,TAU)
 		var phase := angle
@@ -203,14 +218,24 @@ func sync(v,map,s,angle: float):
 			b.stack[j].scale.y = maxf(.0001,pct)
 			if id>=ready+int(active): continue
 			var k: int = s.fleet.line.parts[id] if id<ready else s.fleet.line.k
+			if n==tuning: k = draft[j]
 			var t: int = L.TEETH[k]
-			if j==b.pairs.size():
+			if j<b.pairs.size() and b.pairs[j][2]!=t:
+				var pair: Array = b.pairs[j]
+				for side in 2:
+					var tooth: int = pair[2] if side==0 else 68-pair[2]
+					groups[Vector2i(tooth,1-side)].nodes.erase(pair[side])
+					pair[side].visible = false
+					pair[side].queue_free()
+				b.pairs[j] = []
+			if j==b.pairs.size(): b.pairs.append([])
+			if b.pairs[j].is_empty():
 				var rise := U*(j+1)*STRIDE
 				var driver = map.wheel(b.body,axis(v,n,j)+rise,t,c.BRASS)
 				var driven = map.wheel(b.body,axis(v,n,j+1)+rise,68-t,c.COPPER)
 				register(driver,t,true)
 				register(driven,68-t,false)
-				b.pairs.append([driver,driven])
+				b.pairs[j] = [driver,driven,t]
 			b.pairs[j][0].rotation.y = fmod(phase,TAU)
 			phase = c.mesh_phase(PI/2,phase,t,68-t)
 			b.pairs[j][1].rotation.y = fmod(phase,TAU)
@@ -224,6 +249,8 @@ func enter(v,g,overview := false):
 	seen = L.count(g.state)
 	previous = L.site(g.state)
 	notice = ""
+	tuning = -1
+	source = -1
 	wide = overview
 	g.north.view_rail(g,-13)
 	g.survey.arrive(g)
@@ -246,7 +273,16 @@ func press(v,g,p: Vector2) -> bool:
 	notice = ""
 	if BACK.has_point(p): held = 3
 	elif VIEW.has_point(p): held = 4
-	elif not wide:
+	elif wide:
+		held = nearest(v,g,p,true)
+		if held>=0: held += 10
+	elif tuning>=0:
+		if plate(1).has_point(p): held = 8
+		elif plate(0).has_point(p): held = 9
+		else:
+			var j := nearest(v,g,p,false)
+			if j>=0: held = 5+j
+	else:
 		for k in 3:
 			if plate(k).has_point(p): held = k
 	return true
@@ -261,7 +297,21 @@ func release(v,g,p: Vector2):
 	if pick==4 and VIEW.has_point(p):
 		enter(v,g,not wide)
 		return
-	if wide or L.count(s)==L.SIZE*3 or L.next_stage(s)==3: return
+	if wide:
+		if pick>=10 and nearest(v,g,p,true)==pick-10:
+			if L.active(s):
+				notice = "Finish the current lift first"
+				return
+			tuning = pick-10
+			draft = L.installed(s,tuning)
+			source = -1
+			wide = false
+			g.north.view_rail(g,-13)
+		return
+	if tuning>=0:
+		adjust(v,g,p,pick)
+		return
+	if L.count(s)==L.SIZE*3 or L.next_stage(s)==3: return
 	if L.queued(s):
 		if pick==1 and plate(1).has_point(p) and L.cancel(s):
 			g.play_sound(g.SEAT,-14.)
@@ -298,11 +348,22 @@ func overlay(v,h) -> Array:
 	h.label(89,157,"Sky Bells",17,h.WHITE,true,151)
 	h.panel(1033,126,157,47,h.INK,h.EDGE,12)
 	h.label(1033,157,"Close up" if wide else "Line   [V]",17,h.WHITE,true,157)
-	if wide: return [title,"Surveying the Eastworks drive   •   V to return"]
+	if wide:
+		var missing := L.count(s)/3-L.stars(s)
+		for i in L.count(s)/3:
+			if not L.missed(s,i): continue
+			var pt := marker(v,g,i,true)
+			h.draw_circle(pt,14.,INK)
+			h.draw_circle(pt,13.,GOLD,false,2.,true)
+			h.draw_circle(pt,5.,GOLD)
+		if missing: help = "Tap a gold ring to recover a seal   •   %d missing"%missing
+		else: help = "Surveying the Eastworks drive   •   V to return"
+		return [title,notice if notice else help]
+	if tuning>=0: return bench(v,h,title)
 	h.panel(282,110,716,83,h.INK,h.EDGE,17)
 	h.label(282,143,"%02d   •   %s"%[n+1,g.survey.PLACE[n]],23,GOLD,true,716)
 	h.label(282,173,"Crown Line restored" if done else "%s   •   Gallery seal %s   •   Beacon needs %s"%[L.PART[j],label_ratio(L.seal(n)),label_ratio(L.target(n))],17,h.WHITE,false,716)
-	if done: return [title,"All 42 stations powered   •   +%d trade"%L.reward(s)]
+	if done: return [title,"V   •   Recover missed seals for +60 trade each" if L.stars(s)<42 else "All 42 stations powered   •   +%d trade"%L.reward(s)]
 	var aim := socket(v,g) if L.next_stage(s)<3 else Vector2.ZERO
 	var p := L.progress(s)
 	if live:
@@ -342,4 +403,78 @@ func overlay(v,h) -> Array:
 			h.panel(r.position.x,577,258,93,h.INK,color if possible else h.EDGE,14)
 			h.label(r.position.x,606,"%d → %d   •   %s"%[L.TEETH[k],68-L.TEETH[k],L.NAMES[k]],17,color,true,258)
 			h.label(r.position.x,641,("Seal   •   " if stamp else "No seal   •   " if skip else "Output   ")+label_ratio(e) if possible else "Out of range",17,h.WHITE if possible else h.FAINT,false,258)
+	return [title,notice if notice else help]
+
+func marker(v,g,i: int,overview: bool) -> Vector2:
+	var p := axis(v,i,3)+U*4.6 if overview else axis(v,tuning,i)+U*((i+1)*STRIDE+.25)
+	return g.screen_point(v.root.to_global(p))
+
+func nearest(v,g,p: Vector2,overview: bool) -> int:
+	var best := -1
+	var radius := 23. if overview else 68.
+	for i in (L.count(g.state)/3 if overview else 3):
+		if overview and not L.missed(g.state,i): continue
+		var dist := marker(v,g,i,overview).distance_to(p)
+		if dist<radius:
+			best = i
+			radius = dist
+	return best
+
+func adjust(v,g,p: Vector2,pick: int):
+	if pick==9 and plate(0).has_point(p):
+		draft = L.installed(g.state,tuning)
+		source = -1
+		return
+	if pick==8 and plate(1).has_point(p):
+		if L.refit(g.state,tuning,draft):
+			g.play_sound(g.FINISH,-8.)
+			g.save()
+			enter(v,g,true)
+			notice = "Gallery sealed   •   +60 trade"
+		else: notice = "Match the gallery speed before fitting"
+		return
+	if pick not in range(5,8): return
+	var dest := nearest(v,g,p,false)
+	if dest<0: return
+	var start := pick-5
+	if start==dest:
+		if source<0 or source==dest:
+			source = dest if source<0 else -1
+			return
+		start = source
+	source = -1
+	var trial := L.transfer(draft,start,dest)
+	if trial.is_empty():
+		notice = "Out of range   •   Move from a larger driver to a smaller one"
+		return
+	draft = trial
+	g.play_sound(g.SEAT,-12.)
+
+func bench(v,h,title: String) -> Array:
+	var g = h.game
+	var e := L.gallery(draft)
+	var target := L.seal(tuning)
+	var ready := e==target
+	h.panel(264,110,752,85,h.INK,h.EDGE,14)
+	h.label(264,143,"Refit   •   "+g.survey.PLACE[tuning],22,GOLD,true,752)
+	h.label(264,174,"Gallery   %s → %s     •     Beacon locked at %s"%[label_ratio(e),label_ratio(target),label_ratio(L.target(tuning))],18,MINT if ready else h.WHITE,false,752)
+	for i in 3:
+		var p := marker(v,g,i,false)
+		var tint: Color = GOLD if source==i or held==5+i else MINT
+		h.draw_circle(p,43.,tint,false,3.,true)
+		h.draw_circle(p,22.,INK)
+		h.label(p.x-22,p.y+7,str(L.TEETH[draft[i]]),18,tint,true,44)
+		h.panel(p.x-52,p.y+48,104,31,INK,tint,10)
+		h.label(p.x-52,p.y+70,L.PART[i],16,h.WHITE,false,104)
+		if held==5+i: h.draw_line(p,h.mouse,GOLD,3.,true)
+	for i in 2:
+		var r := plate(i)
+		var color: Color = h.WHITE if not i else GOLD if ready else h.FAINT
+		h.panel(r.position.x,577,258,93,h.INK,color,14)
+		h.label(r.position.x,632,"Reset preview" if i==0 else "Fit seal   •   +60 trade",18,color,true,258)
+	h.panel(781,577,258,93,h.INK,h.EDGE,14)
+	h.label(781,612,"Preview   •   driver teeth",16,h.WHITE,true,258)
+	h.label(781,645,"28     ⇄     34     ⇄     40",18,MINT,true,258)
+	var help := "Drag a step to the beacon to slow the gallery" if e>target else "Drag a step from the beacon to speed up the gallery"
+	if ready: help = "Speeds matched   •   Fit the seal or press V to discard"
 	return [title,notice if notice else help]

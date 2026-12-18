@@ -80,7 +80,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Skywire (after Duets) | 855:49 | 1292:31 |
 | Night Post (after Duets) | 869:14 | 1315:29 |
 | Sky Bells | ~877:26 | 1345:36 |
-| Crown Line (estimated from the chapter save) | ~925:21 | ~1408:59 |
+| Crown Line | 925:21 | 1398:26 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -91,6 +91,8 @@ Treat these as repeatable simulation measurements. Compare with fresh playtest s
 A train of 34-tooth wheels carries power from the last Eastworks street to six branches. Each of the 42 stations has three pairs. Each pair costs 65 million brass and adds 22 trade on completion. A 28-tooth driver turning a 40-tooth wheel multiplies speed by 0.7. Reversing the pair cancels that reduction. Torque changes inversely for an ideal mesh. The load at the hive includes the upstream Rimeworks ratio. Each lift requires four to seven revolutions of its output shaft. A queued pair engages at the exact travel limit of the previous lift.
 
 The gallery target is optional and awards 60 trade when its beacon lights. The final output must match the beacon. The picker rules out ratios outside the operating range and combinations that cannot finish. It marks paths that lose a seal. A player can skip both Duets and Encore.
+
+After a beacon lights, press **V** to revisit an unsealed gallery. One transfer moves two drivers in opposite directions by one size each. Each step multiplies one ratio by 10/7 while multiplying the other by 7/10. This preserves the final output. No station can grant its seal twice. Recovery is optional and excluded from the campaign totals. The active route leaves 28 seals worth 1,680 trade available for refitting. The exploratory route earns all 42 during assembly.
 
 On the chapter save, sampling every half second without decision time, the fast route takes 45m 49.5s and earns 14 seals. A route matching all 42 galleries takes 54m 59s. Both peak at 42s per lift. Run `tests/line_model.gd` for these checks and `tests/line_input.gd` for rendered shaft, phase and input checks.
 

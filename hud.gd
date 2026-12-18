@@ -4062,7 +4062,7 @@ func controls_menu():
 				["34 → 34","Same speed"],
 				["40 → 28","Faster, less torque"],
 				["Pairs in series","Multiply the ratios"],
-				["No seal","Miss this gallery bonus"]])
+				["No seal","Refit later via V"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,423,"Channel settings",[
 				["Ring on partner","Toggle second pump"],
@@ -4326,7 +4326,7 @@ func controls_menu():
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13:
 			label(147,673,"Match the gallery for an optional seal. Each seal adds 60 trade. The beacon ratio is required.",17,WHITE,false,986)
-			label(147,698,"You can queue one pair on the next shaft during a lift. Tap the queued pair for a full refund.",16,MINT,false,986)
+			label(147,698,"Queue one pair during a lift. Tap to refund it. To refit, press V and choose a gold ring.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)

@@ -10,7 +10,34 @@ static func choice(s,seal: bool) -> int:
 	var e := L.seal(L.site(s))
 	return (e if m==1 else mini(e,0))-L.power(s)+1
 
+# Enumerate all legal combinations, including ones neither campaign
+# strategy picks. Every missed seal must be at most two moves away.
+func combinations():
+	var checked := 0
+	for n in L.SIZE:
+		for code in 27:
+			var parts := [code/9,(code/3)%3,code%3]
+			var e := L.gallery(parts)
+			if absi(e)>1 or e+parts[2]-1!=L.target(n): continue
+			checked += 1
+			var todo := [parts]
+			for step in 2:
+				var next := []
+				for row in todo:
+					if L.gallery(row)==L.seal(n): next.append(row)
+					for a in 3:
+						for b in 3:
+							var trial := L.transfer(row,a,b)
+							if trial.is_empty(): continue
+							assert(L.gallery(trial)+trial[2]-1==L.target(n))
+							assert(L.transfer(trial,b,a)==row)
+							next.append(trial)
+				todo = next
+			assert(todo.any(func(row):return L.gallery(row)==L.seal(n)))
+	print("Checked ",checked," legal gear trains")
+
 func _initialize():
+	combinations()
 	var menu = preload("res://chapters.gd").new()
 	var survey = preload("res://survey.gd").new()
 	assert(not L.fit(menu.load_start(survey,17),1))
@@ -59,5 +86,34 @@ func _initialize():
 		assert(not L.fit(s,1))
 		if seal: assert(L.stars(s)==42)
 		print("Crown Line | ",L.stars(s)," seals | ",total," s | longest ",worst)
+		if not seal: recover(s)
 	print("PASS: line model")
 	quit()
+
+func recover(s):
+	var missing := L.SIZE-L.stars(s)
+	assert(not L.refit(s,-1,[1,1,1]) and not L.refit(s,42,[1,1,1]))
+	var funds: float = s.brass
+	var trade := L.reward(s)
+	for n in L.SIZE:
+		var parts := L.installed(s,n)
+		assert(not L.refit(s,n,parts))
+		if not L.missed(s,n): continue
+		var steps := 0
+		while L.gallery(parts)!=L.seal(n):
+			var slow := L.gallery(parts)>L.seal(n)
+			var j := 0 if (parts[0]>0 if slow else parts[0]<2) else 1
+			parts = L.transfer(parts,j if slow else 2,2 if slow else j)
+			steps += 1
+			assert(parts and steps<=2)
+		var broken := parts.duplicate()
+		broken[2] = (broken[2]+1)%3
+		assert(not L.refit(s,n,broken))
+		assert(L.refit(s,n,parts) and not L.refit(s,n,parts))
+		assert(L.installed(s,n)==parts)
+	assert(L.stars(s)==42 and L.reward(s)==trade+60*missing and s.brass==funds)
+	assert(s.save_game()==OK)
+	var again = preload("res://kingdom.gd").new()
+	again.restore(0.)
+	assert(L.stars(again)==42 and again.fleet.line.parts==s.fleet.line.parts)
+	print("Recovered ",missing," gallery seals")
