@@ -289,3 +289,12 @@ Open **Display → Choose chapter → Encore**. The temporary kingdom has restor
 2. Choose start beat 1, tap those four roofs from left to right and send the car from W. After it returns, check the trip count and trade. The score should improve from 26 trips to 23 and earn 24 trade.
 3. Lift that new phrase and try **Restore best**. Did you expect to keep the bonus while editing?
 4. Try Counterpoint without **Suggest phrase**, then try it with the suggestion. Does the projected trip count help you spot a better route, or does it give away too much?
+
+### Crown Line
+
+Open **Display → Choose chapter → Crown Line** to try the six streets without changing your campaign save.
+
+1. Drag **28 → 40** to the ring. Can you tell which wheel drives the lift and how many turns it still needs?
+2. While the plinth rises, queue **34 → 34** on the next shaft. Tap the queued pair to refund it, then fit it again. Did you notice when it engaged?
+3. Fit **40 → 28** for the beacon. Check that the first station earns a seal. On the next street, try prioritizing speed. Was it clear which earlier choices would cost a seal?
+4. Press **V** and trace the turning wheels back to Eastworks. Report any gaps or jumps, especially when you finish station five and cross to the next street.

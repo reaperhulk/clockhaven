@@ -105,6 +105,9 @@ func release(v,g,p: Vector2,d):
 	var editing := Score.editing(s)
 	if M.count(s)==M.SIZE and not editing and not M.playing(s) and not d.riding:
 		if BACK.has_point(p): opened = false
+		if v.line.ENTRY.has_point(p):
+			v.line.enter(v,g)
+			return
 		for m in 3:
 			if movement_button(m).has_point(p):
 				open_score(s,m)
@@ -357,5 +360,7 @@ func score_cards(v,h,s):
 		if Score.best(s,k): known += 26-Score.best(s,k)
 	var advice := "Each trip saved adds 8 trade when the full score beats your previous best."
 	if known<s.fleet.post.harmony:
-		advice = "Previous bonus protected   •   Link more than %d strikes across three scores to earn more."%s.fleet.post.harmony
-	h.label(268,669,advice,17,h.WHITE,false,916)
+		advice = "Bonus kept   •   Beat %d links across all three scores."%s.fleet.post.harmony
+	h.label(249,669,advice,15,h.WHITE,false,612)
+	h.panel(879,636,303,50,GOLD,GOLD,13)
+	h.label(879,669,"Crown Line   •   %d / 42"%[s.Line.count(s)/3],19,INK,true,303)

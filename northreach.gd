@@ -1086,6 +1086,19 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		size = 45.
 		yaw = -.035
 		tilt = 1.15
+		if sunline.close==-13:
+			pos = sunline.root.global_position+sunline.line.focus(sunline,game.state)
+			yaw = -.18
+			tilt = .95
+			size = 16.
+			if sunline.line.wide:
+				var at: int = game.state.Line.site(game.state)
+				var width: float = (sunline.line.takeoff(at)+3)*3.4
+				var depth := 6.8*mini(at+1,9)
+				size = maxf(44.,maxf(depth+19.,(width+24.)*.72))
+				yaw = -.16
+				tilt = .93
+				pos = sunline.root.global_position+sunline.line.start(sunline)+Vector3(width*.5-2.,1.,-depth*.5+1.)
 		if sunline.close==-3:
 			pos = sunline.root.global_position+sunline.east.tile(game.state.East.index(game.state),17)
 			yaw = -.035
@@ -2619,7 +2632,8 @@ func input(game, event):
 			KEY_4:
 				if s.Canopy.open(s): sunline.canopy.view(game)
 			KEY_V:
-				if sunline.inside and sunline.close<=-11: sunline.duet.view(game,sunline.close==-12)
+				if sunline.inside and sunline.close==-13: sunline.line.enter(sunline,game,not sunline.line.wide)
+				elif sunline.inside and sunline.close<=-11: sunline.duet.view(game,sunline.close==-12)
 				elif sunline.inside and sunline.close<=-9: sunline.score.view(game,sunline.close==-9)
 				elif sunline.inside and sunline.close<=-7: sunline.canopy.view(game,sunline.close==-7)
 				elif sunline.inside and sunline.close<=-5: sunline.falls.view(game,sunline.close==-5)
@@ -3237,7 +3251,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d / 78 bells"%s.Post.Music.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened and sunline.wire.post.bells.opened else "%d / 78 stops"%s.Post.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened else "%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 42 beacons"%[s.Line.count(s)/3] if sunline.inside and sunline.close==-13 else "%d / 78 bells"%s.Post.Music.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened and sunline.wire.post.bells.opened else "%d / 78 stops"%s.Post.count(s) if sunline.inside and sunline.close==-10 and sunline.wire.post.opened else "%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)

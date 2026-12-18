@@ -138,7 +138,8 @@ func run():
 		assert(g.chapters.initial.begins_with("0 / "),g.chapters.initial)
 		if site>1 and site<33: assert(g.survey.inspected(g.north)==site,str(site))
 		if site==33: assert(g.north.hours.inside)
-		if g.chapters.postal():
+		if g.chapters.line(): assert(g.north.sunline.close==-13)
+		elif g.chapters.postal():
 			assert(g.north.sunline.close==-10 and g.north.sunline.wire.post.opened)
 			assert(g.north.sunline.wire.post.bells.opened==(menu.STARTS[i][1] in ["skybells","encore"]))
 		elif site>=37: assert(g.north.sunline.inside and g.north.sunline.close==-3-2*(site-37))
@@ -160,7 +161,11 @@ func run():
 		match site:
 			12: first_chart(g)
 			40:
-				if g.chapters.postal():
+				if g.chapters.line():
+					var v = g.north.sunline
+					gesture(g,v.line.plate(0).get_center(),v.line.socket(v,g))
+					assert(g.state.Line.active(g.state))
+				elif g.chapters.postal():
 					var line = g.north.sunline
 					var stops := [1,0]
 					if menu.STARTS[i][1]=="encore":

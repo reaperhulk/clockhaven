@@ -101,7 +101,7 @@ static func fraction(s) -> float:
 	return clampf(inverse_lerp(h.start,h.stop,travel(s)),0.,1.)
 
 static func torque(s) -> float:
-	return .16*s.Ice.count(s)+s.Optics.load_at(s)+s.Sync.load_at(s)+s.Peal.load_at(s)+s.Etch.load_at(s)+s.Road.load_at(s)+s.Weir.load_at(s)+s.Hours.load_at(s)+s.Chorus.load_at(s)+s.Rail.load_at(s)+s.East.load_at(s)+s.Falls.load_at(s)+s.Canopy.load_at(s)+s.Score.load_at(s)+s.Duet.load_at(s)+s.Wire.load_at(s)+s.Post.load_at(s)+s.Cross.load_at(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
+	return .16*s.Ice.count(s)+s.Optics.load_at(s)+s.Sync.load_at(s)+s.Peal.load_at(s)+s.Etch.load_at(s)+s.Road.load_at(s)+s.Weir.load_at(s)+s.Hours.load_at(s)+s.Chorus.load_at(s)+s.Rail.load_at(s)+s.East.load_at(s)+s.Falls.load_at(s)+s.Canopy.load_at(s)+s.Score.load_at(s)+s.Duet.load_at(s)+s.Wire.load_at(s)+s.Post.load_at(s)+s.Line.load_at(s)+s.Cross.load_at(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
 
 static func work(s) -> float:
 	if s.Ballast.active(s): return s.fleet.ballast.load
@@ -149,7 +149,7 @@ static func shift(s,k: int) -> bool:
 	return true
 
 static func submit(s,cell: int,path: Array) -> bool:
-	if external_load(s) or s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
+	if external_load(s) or s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s) or s.Line.active(s) or not open(s) or cell not in range(18) or pending(s)>=2: return false
 	if count(s)<18:
 		if cell!=count(s)+pending(s): return false
 	elif pending(s) or gold(s)&(1<<cell): return false
@@ -313,9 +313,9 @@ static func dispatch(s):
 	tune(s)
 
 static func tune(s):
-	if shifting(s) and s.Ice.count(s) and not driving(s) and not s.Cross.active(s) and not s.Optics.active(s) and not s.Sync.active(s) and not (s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s)):
+	if shifting(s) and s.Ice.count(s) and not driving(s) and not s.Cross.active(s) and not s.Optics.active(s) and not s.Sync.active(s) and not (s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s) or s.Line.active(s)):
 		if shift(s,0): return
-	if (running(s) or external_load(s) or s.Cross.active(s) or s.Optics.active(s) or s.Sync.active(s) or s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s)) and shifting(s) and s.couplings[4]:
+	if (running(s) or external_load(s) or s.Cross.active(s) or s.Optics.active(s) or s.Sync.active(s) or s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s) or s.Line.active(s)) and shifting(s) and s.couplings[4]:
 		var best := gear(s)
 		for k in 3:
 			if forecast(s,k).z>forecast(s,best).z: best = k

@@ -1,0 +1,114 @@
+extends RefCounted
+## Flat train from the last Eastworks street, then three compound
+## meshes per station. A pair always spans 68 teeth (3.4 world units).
+const SIZE := 42
+const TEETH := [28,34,40]
+const NAMES := ["Reduction","Direct","Overdrive"]
+const PART := ["Plinth","Gallery","Beacon"]
+const COST := 65000000
+
+static func open(s) -> bool:
+	return s.Post.Music.count(s)==78
+
+static func active(s) -> bool:
+	return s.fleet.has("line") and s.fleet.line.start>=0.
+
+static func count(s) -> int:
+	return s.fleet.line.parts.size() if s.fleet.has("line") else 0
+
+static func site(s) -> int:
+	return mini(SIZE-1,count(s)/3)
+
+static func stage(s) -> int:
+	return count(s)%3
+
+static func target(n: int) -> int:
+	return [0,1,-1,1,0,-1,-1,0,1][n%9]
+
+# A slower second shaft earns the seal at some sites. Others want a
+# fast intermediate and a reduction at the final takeoff.
+static func seal(n: int) -> int:
+	return clampi(target(n)+(-1 if (n/3+n)%2==0 else 1),-1,1)
+
+static func stars(s) -> int:
+	return s.fleet.line.stars if s.fleet.has("line") else 0
+
+static func reward(s) -> int:
+	return count(s)*22+stars(s)*60
+
+static func power(s) -> int:
+	var e := 0
+	for i in stage(s): e += s.fleet.line.parts[count(s)-stage(s)+i]-1
+	return e
+
+static func ratio(s,k: int) -> float:
+	return pow(40./28.,power(s)+k-1)
+
+static func next_stage(s) -> int:
+	return stage(s)+int(active(s))
+
+static func next_power(s) -> int:
+	return power(s)+(s.fleet.line.k-1 if active(s) else 0)
+
+static func queued(s) -> bool:
+	return active(s) and s.fleet.line.has("next")
+
+static func legal(s,k: int) -> bool:
+	if not open(s) or queued(s) or count(s)>=SIZE*3 or k not in range(3): return false
+	var e := next_power(s)+k-1
+	return absi(e)<=1 and absi(target(site(s))-e)<=2-next_stage(s)
+
+static func prepare(s,k: int) -> bool:
+	if not active(s) or not legal(s,k) or s.brass<COST: return false
+	s.brass -= COST
+	s.fleet.line.next = k
+	return true
+
+static func cancel(s) -> bool:
+	if not queued(s): return false
+	s.fleet.line.erase("next")
+	s.brass += COST
+	return true
+
+static func torque(s,k: int) -> float:
+	return (3.2+.34*stage(s)+.11*(site(s)%6))*ratio(s,k)*s.Rime.ratio(s)
+
+static func load_at(s) -> float:
+	return torque(s,s.fleet.line.k) if active(s) else 0.
+
+static func turns(s) -> float:
+	return 4.+stage(s)+float(site(s)%3)*.5
+
+static func travel(s) -> float:
+	return TAU*turns(s)/(ratio(s,s.fleet.line.k)*s.Rime.ratio(s))
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	return clampf((s.Honey.travel(s)-s.fleet.line.start)/travel(s),0.,1.)
+
+static func limit(s) -> float:
+	if not active(s): return INF
+	var h: Dictionary = s.fleet.hive
+	return h.anchor+(s.fleet.line.start+travel(s)-h.travel)/s.Honey.ratio(h.gear)
+
+static func fit(s,k: int) -> bool:
+	if not legal(s,k) or s.Post.busy(s) or s.brass<COST: return false
+	if not s.fleet.has("line"): s.fleet.line = {"parts":[],"stars":0}
+	var w: Dictionary = s.fleet.line
+	s.brass -= COST
+	w.k = k
+	w.start = s.Honey.travel(s)
+	s.Honey.tune(s)
+	return true
+
+static func finish(s):
+	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
+	var w: Dictionary = s.fleet.line
+	if stage(s)==2 and power(s)==seal(site(s)): w.stars += 1
+	w.parts.append(w.k)
+	if w.has("next"):
+		w.k = w.next
+		w.erase("next")
+		w.start = s.Honey.travel(s)
+	else: w.start = -1.
+	s.Honey.tune(s)

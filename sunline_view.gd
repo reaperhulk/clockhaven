@@ -4,6 +4,7 @@ var duet := preload("res://duet_view.gd").new()
 var score := preload("res://score_view.gd").new()
 var canopy := preload("res://canopy_view.gd").new()
 var falls := preload("res://twinfalls_view.gd").new()
+var line := preload("res://crown_line_view.gd").new()
 var east := preload("res://eastworks_view.gd").new()
 var mosaic := preload("res://mosaic_view.gd").new()
 const R = preload("res://sunline.gd")
@@ -303,6 +304,7 @@ func sync(map,s):
 		canopy.sync(self,map,s)
 		score.sync(self,map,s)
 		wire.sync(self,map,s)
+		line.sync(self,map,s,0.)
 		east.sync(self,map,s,0.)
 		mosaic.sync(self,map,s)
 		if root:
@@ -321,6 +323,9 @@ func sync(map,s):
 		angle = map.city.mesh_phase(PI,angle,34,34)
 		gear.rotation.y = fmod(angle,TAU)
 	east.sync(self,map,s,angle)
+	# 16 Weir meshes, six feed meshes and even Eastworks exit parity
+	# return the same phase. Preserve full turns for compound pinions.
+	line.sync(self,map,s,map.road.bays[55].phase if s.Line.open(s) else 0.)
 	falls.sync(self,map,s)
 	canopy.sync(self,map,s)
 	score.sync(self,map,s)
@@ -397,6 +402,7 @@ func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	note = ""
 	held = -1
+	if close==-13: return line.press(self,g,p)
 	if close==-10 and g.state.Duet.open(g.state): return wire.press(self,g,p)
 	if close<=-11: return duet.press(self,g,p)
 	if close==-9 and g.state.Duet.open(g.state) and duet.ENTRY.has_point(p):
@@ -439,6 +445,7 @@ func press(g,p: Vector2) -> bool:
 func release(g,p: Vector2):
 	var k := held
 	held = -1
+	if k==91: return line.release(self,g,p)
 	if k>=80: return wire.release(self,g,k,p)
 	if k>=60: return duet.release(self,g,k,p)
 	if k>=50: return score.release(self,g,k,p)
@@ -486,6 +493,7 @@ func release(g,p: Vector2):
 	g.save()
 
 func tick(g):
+	line.tick(self,g)
 	duet.tick(self,g)
 	wire.tick(self,g)
 	score.tick(self,g)
@@ -503,6 +511,7 @@ func tick(g):
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
+	if close==-13: return line.overlay(self,h)
 	if close==-10 and s.Duet.open(s): return wire.overlay(self,h)
 	if close<=-11: return duet.overlay(self,h)
 	if close==-9 and s.Duet.open(s):

@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13:
+			control_section(670,175,"Crown Line",[
+				["Drag pair to ring","Fit on the shaft"],
+				["Or tap pair, then ring","Same action"],
+				["One pair","65M brass"],
+				["Next ring","Queue during lift"],
+				["V","See the whole line"],
+				["Sky Bells","Return to scores"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,175,"Duets   [ . ]",[
 				["Drag along a link","Pair music boxes"],
@@ -4047,6 +4055,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13:
+			control_section(670,423,"Compound gearing",[
+				["Output","Speed vs Eastworks"],
+				["28 → 40","70% speed, more torque"],
+				["34 → 34","Same speed"],
+				["40 → 28","Faster, less torque"],
+				["Pairs in series","Multiply the ratios"],
+				["No seal","Miss this gallery bonus"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,423,"Channel settings",[
 				["Ring on partner","Toggle second pump"],
@@ -4307,6 +4323,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.inside and game.north.sunline.close==-13:
+			label(147,673,"Match the gallery for an optional seal. Each seal adds 60 trade. The beacon ratio is required.",17,WHITE,false,986)
+			label(147,698,"You can queue one pair on the next shaft during a lift. Tap the queued pair for a full refund.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)
