@@ -249,7 +249,7 @@ func gears(map,bank,k: int,setting: int,angle: float):
 	piston(pump,k,output)
 
 func sync(v,map,s):
-	var wide: bool = v.inside and v.close in [-4,-6]
+	var wide: bool = v.inside and v.close in [-4,-6,-7]
 	if batches and (not wide or F.count(s)!=F.SIZE): ungroup()
 	if not F.open(s):
 		if root:

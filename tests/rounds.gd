@@ -166,6 +166,7 @@ func play(t):
 	await t.chapter(preload("res://tests/mosaic.gd"))
 	await t.chapter(preload("res://tests/eastworks.gd"))
 	await t.chapter(preload("res://tests/twinfalls.gd"))
+	await t.chapter(preload("res://tests/canopy.gd"))
 	t.visit(map.freight_point(game,8,true))
 	assert(not map.tuning)
 	t.visit(music.hub(game))

@@ -82,9 +82,9 @@ static func prime(s,k: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
-static func load_for(s,pair: Array) -> float:
+static func load_for(s,pair: Array,n := -1) -> float:
 	# Reflect the resisting torque at each pump back to its driver.
-	var relief: int = s.fleet.falls.primed.get(site(s),-1)
+	var relief: int = s.fleet.falls.primed.get(site(s) if n<0 else n,-1)
 	var demand := 1.
 	for k in 2:
 		demand += 1.48*RATIOS[pair[k]]*(.25 if relief==k else 1.)

@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-7:
+			control_section(670,175,"Hanging Gardens   [4]",[
+				["Drag or tap","Connect adjacent sites"],
+				["Pump → Bloom","Start or queue irrigation"],
+				["Dew / Fruit","Required / extra trade"],
+				["Red cross","Closed sluice"],
+				["Earlier stop","Undo to this point"],
+				["V / Enter","Inspect / Twinfalls"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-5:
 			control_section(670,175,"Twinfalls   [Enter]",[
 				["Gear card → ring","Set a pump ratio"],
@@ -3975,7 +3983,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.north.sunline.close<=-5:
+		if game.north.sunline.inside and game.north.sunline.close<=-7:
+			control_section(670,423,"Irrigation",[
+				["Each terrace","1.25B brass per garden"],
+				["Water per turn","Sum of both ratios"],
+				["Each link","1.65 measures"],
+				["Planting","One extra input turn"],
+				["Prime","Reduces pump load"],
+				["Hint","Show the next stop"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-5:
 			control_section(670,423,"Two pump drives",[
 				["One basin","1.65B brass"],
 				["One output turn","One measure of water"],
@@ -4180,7 +4196,11 @@ func controls_menu():
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
-		if game.north.sunline.inside and game.north.sunline.close<=-5:
+		if game.north.sunline.inside and game.north.sunline.close<=-7:
+			label(147,673,"Use short routes to save water or collect fruit for an extra 12 trade.",17,WHITE,false,986)
+			label(147,698,"The two pump gears you left at the source determine flow. A stopped drive delivers no water.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close<=-5:
 			label(147,673,"Make both outputs match. A 20-tooth gear driving 40 teeth halves speed. Reversing the pair doubles it.",17,WHITE,false,986)
 			label(147,698,"Each completed aqueduct feeds its neighbour. Drag Prime to an output crank to assist it for the rest of that site.",16,MINT,false,986)
 			return
