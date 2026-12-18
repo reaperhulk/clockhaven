@@ -3598,7 +3598,7 @@ func controls_menu():
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.line.bridge.freight.inside:
 			control_section(670,175,"Lantern Freight",[
-				["Drag car to gold","Book for 200M brass"],
+				["Drag car, pin or card","Book at the gold ring"],
 				["Or tap car, then gold","Same action"],
 				["Tap Stamp at centre","+25 trade on delivery"],
 				["Next crossing","Reserve a transfer"],
@@ -4357,7 +4357,7 @@ func controls_menu():
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
 		if game.north.sunline.line.bridge.freight.inside:
-			label(147,673,"Each car returns once per loop. The time estimates follow the current shaft speed.",17,WHITE,false,986)
+			label(147,673,"Cards predict line torque after pickup. The maximum beside rpm follows the current drive.",17,WHITE,false,986)
 			label(147,698,"Stamp when the white dot crosses the teal zone. Unsealed cargo still arrives.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.bridge.inside:

@@ -331,7 +331,7 @@ The capture uses the Skybridges playtest fixture and checks all 20 latch events.
 
 Open **Display → Choose chapter → Lantern Freight**. Try three deliveries.
 
-1. Take the earliest pickup. Can you tell which moving car will collect your parcel and when the drive takes the load?
+1. Drag the numbered marker of the earliest pickup to the gold ring. Compare the card’s line torque with the maximum beside the rpm display. Can you tell which moving car will collect your parcel and when the drive takes the load?
 2. Use **Next crossing** to book Iris, cancel the booking, then reserve a different car. Is it clear when the transfer clock starts?
 3. Try stamping the parcel itself as it crosses the middle of the bridge. On the next delivery, skip the stamp. Did the trade difference make it worth watching the belt?
 

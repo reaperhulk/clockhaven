@@ -48,6 +48,13 @@ func _initialize():
 				assert(is_equal_approx(before,s.brass))
 				assert(L.send(s,pick(s,n+1,premium)))
 				assert(d.queue.pickup>=job.drop)
+				# Compare the prediction against a loaded dispatch on an
+				# second drive after letting the automatic gearbox engage.
+				var test = s.simulation_copy()
+				test.fleet.lantern.live = test.fleet.lantern.queue
+				test.fleet.lantern.live.aboard = true
+				test.Honey.tune(test)
+				assert(is_equal_approx(L.line_load(s,d.queue),test.North.cam_load(test)))
 			if n==0:
 				assert(s.save_game()==OK)
 				var copy = preload("res://kingdom.gd").new()
@@ -67,6 +74,7 @@ func _initialize():
 			for step in 300:
 				if L.count(s)>n: break
 				assert((L.load_at(s)>0.)==job.aboard)
+				if job.aboard: assert(is_equal_approx(L.line_load(s,job),s.North.cam_load(s)))
 				if n==33 and not premium and L.aligned(s) and not job.sealed:
 					assert(L.stamp(s) and s.save_game()==OK)
 					trade += 25

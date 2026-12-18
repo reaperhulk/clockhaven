@@ -95,11 +95,22 @@ static func stamp(s) -> bool:
 	s.fleet.lantern.live.bonus += 25
 	return true
 
+static func tension_load(job: Dictionary) -> float:
+	return job.rate*([3.6+.7*job.car,3.1,4.2][job.n/B.LINKS])
+
+# Reflect the new load to the same line as the top speed and torque readout.
+# A queued parcel replaces the current payload rather than stacking with it.
+static func line_load(s,job: Dictionary) -> float:
+	var extra := tension_load(job)-load_at(s)
+	var gear: int = s.Honey.gear(s)
+	if s.Honey.shifting(s) and s.couplings[4]: gear = s.Honey.best_gear(s,extra)
+	var other: float = s.North.cam_load(s)-s.Honey.load_at(s)
+	return other+(s.Honey.torque(s)+extra)*s.Honey.ratio(gear)
+
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var job: Dictionary = s.fleet.lantern.live
-	if not job.aboard: return 0.
-	return job.rate*([3.6+.7*job.car,3.1,4.2][job.n/B.LINKS])
+	return tension_load(job) if job.aboard else 0.
 
 static func limit(s) -> float:
 	if not active(s): return INF

@@ -28,6 +28,29 @@ func check_mounts(d):
 	print("Checked carrier mounts on ",checked.size()," drum pairs")
 
 
+func markers(g,d,f):
+	var b: Dictionary = d.links[0]
+	var v = g.north.sunline
+	var hub: Vector2 = f.dock(d,v.line,v,g)
+	var old := []
+	for car in b.cars: old.append(car.transform)
+	var last := Vector2.ZERO
+	var max_step := 0.
+	for j in 601:
+		for k in 4:
+			d.ride(b,b.cars[k],b.loop*(j/600.+k*.25))
+		for k in 4:
+			var q: Vector2 = f.marker(g,b.cars[k],hub)
+			assert(q.distance_to(hub)>87.)
+			assert(Rect2(18,214,1244,333).has_point(q),str([j,k,q]))
+			assert(f.pick_car(d,g,q,hub)==k,str([j,k,q]))
+			if k==0:
+				if j: max_step = maxf(max_step,last.distance_to(q))
+				last = q
+	for k in 4: b.cars[k].transform = old[k]
+	print("Badge motion | largest step ",max_step)
+	assert(max_step<23.)
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,21)
@@ -42,14 +65,25 @@ func run():
 	frame(g)
 	assert(f.inside)
 	check_mounts(d)
+	markers(g,d,f)
 	await shot("lantern-start")
 	for n in L.SIZE:
 		var p: Vector2 = f.dock(d,line,v,g)
 		assert(Rect2(64,305,1152,233).has_point(p),str([n,p]))
 		var k := Freight.pick(s,n,true)
+		var predicted := L.line_load(s,L.offer(s,n,k)) if n==0 else 0.
 		if not L.active(s):
-			press(g,f.plate(k).get_center())
-			press(g,p)
+			if n==0:
+				var car = d.links[0].cars[k]
+				press(g,f.car_point(g,car))
+				assert(f.selected==k and not L.active(s))
+				frame(g)
+				await shot("lantern-selected")
+				press(g,p)
+			else:
+				press(g,f.plate(k).get_center())
+				press(g,p)
+			assert(s.fleet.lantern.live.car==k)
 		assert(L.active(s) and s.fleet.lantern.live.n==n)
 		if L.can_book(s):
 			press(g,f.NEXT.get_center())
@@ -57,7 +91,8 @@ func run():
 			assert(f.planning)
 			if n in [0,33,66]: await shot("lantern-book-"+str(n))
 			var car := Freight.pick(s,n+1,true)
-			gesture(g,f.plate(car).get_center(),f.dock(d,line,v,g))
+			var badge: Vector2 = f.marker(g,d.links[L.link(n+1)].cars[car],f.dock(d,line,v,g))
+			gesture(g,badge if n%2==0 else f.plate(car).get_center(),f.dock(d,line,v,g))
 			frame(g)
 			assert(not f.planning and s.fleet.lantern.queue.car==car)
 			if n==1:
@@ -73,8 +108,9 @@ func run():
 				var distance: float = (s.Honey.travel(s)-job.pickup)*job.rate
 				assert(b.cars[job.car].position.distance_to(d.path(b,distance))<.0001)
 				if L.aligned(s) and not job.sealed:
+					assert(is_equal_approx(predicted,s.North.cam_load(s)),str([predicted,s.North.cam_load(s)]))
 					await shot("lantern-live")
-					press(g,f.gate(d,line,v,g))
+					press(g,g.screen_point(b.parcel.global_position+Vector3.UP*.88))
 					assert(job.sealed and not L.stamp(s))
 		frame(g)
 		frame(g)

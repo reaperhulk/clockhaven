@@ -7,16 +7,19 @@ const NAMES := ["Jade","Amber","Rose","Iris"]
 var inside := false
 var planning := false
 var held := -1
+var grab_point := Vector2.INF
 var selected := -1
 var seen := -1
 var aboard := false
 var note := ""
+var preview_key := []
+var loads := []
 
 func number(s) -> int:
 	return mini(L.SIZE-1,L.count(s)+int(planning and L.can_book(s)))
 
 func plate(k: int) -> Rect2:
-	return Rect2(170+k*238,579,226,88)
+	return Rect2(170+k*238,568,226,105)
 
 func dock(d,line,v,g) -> Vector2:
 	var n := number(g.state)
@@ -98,8 +101,35 @@ func hit_stamp(d,line,v,g,p: Vector2) -> bool:
 		if box.visible and p.distance_to(g.screen_point(box.global_position+Vector3.UP*.88))<48.: return true
 	return Rect2(gate(d,line,v,g)-Vector2(96,31),Vector2(192,62)).has_point(p)
 
+func car_point(g,car: Node3D) -> Vector2:
+	return g.screen_point(car.global_position+Vector3.UP*.80)
+
+# The shoe faces out along the belt normal. Follow it around the end
+# pulleys so the badge never jumps between sides of the car.
+func marker(g,car: Node3D,hub: Vector2) -> Vector2:
+	var p := car_point(g,car)
+	var normal := car.global_basis.x
+	var projected: Vector2 = g.screen_point(car.global_position+Vector3.UP*.80+normal)-p
+	var q := p+projected.normalized()*68.
+	if q.distance_to(hub)<88.: q = hub+(q-hub).normalized()*88.
+	return q
+
+func pick_car(d,g,p: Vector2,hub: Vector2) -> int:
+	var i := L.link(number(g.state))
+	if i>=d.links.size() or not d.links[i].has("cars"): return -1
+	var best := 30.
+	var hit := -1
+	for k in 4:
+		var car: Node3D = d.links[i].cars[k]
+		var distance := minf(p.distance_to(car_point(g,car)),p.distance_to(marker(g,car,hub)))
+		if distance<best:
+			hit = k
+			best = distance
+	return hit
+
 func press(d,line,v,g,p: Vector2):
 	held = -1
+	grab_point = Vector2.INF
 	note = ""
 	if d.BACK.has_point(p): held = 4
 	elif NEXT.has_point(p): held = 5
@@ -108,10 +138,20 @@ func press(d,line,v,g,p: Vector2):
 	elif planning or not L.active(g.state):
 		for k in 4:
 			if plate(k).has_point(p): held = k
-		if p.distance_to(dock(d,line,v,g))<74.: held = 6
+		if held>=0: return
+		var hub := dock(d,line,v,g)
+		var distance := p.distance_to(hub)
+		if distance<48. or (selected>=0 and distance<74.):
+			held = 6
+			return
+		held = pick_car(d,g,p,hub)
+		if held>=0: grab_point = p
+		elif distance<74.: held = 6
 
 func release(d,line,v,g,p: Vector2):
 	var pick := held
+	var tapped_car := grab_point.is_finite() and p.distance_to(grab_point)<10.
+	grab_point = Vector2.INF
 	held = -1
 	var s = g.state
 	if pick==4 and d.BACK.has_point(p):
@@ -135,7 +175,7 @@ func release(d,line,v,g,p: Vector2):
 		return
 	if pick in range(4): selected = pick
 	elif pick!=6: return
-	if selected<0 or p.distance_to(dock(d,line,v,g))>=74.: return
+	if tapped_car or selected<0 or p.distance_to(dock(d,line,v,g))>=74.: return
 	if L.send(s,selected):
 		g.play_sound(g.LATCH,-9.)
 		if planning: travel(g)
@@ -143,6 +183,17 @@ func release(d,line,v,g,p: Vector2):
 		selected = -1
 		g.save()
 	else: note = "Need 200M brass" if s.brass<L.COST else "Finish the current job first"
+
+# The car phase changes every frame. Only recompute the gearbox forecast
+# when the line changes, or at four Hz while the spring is winding down.
+func preview(s,n: int):
+	var key := [n,s.couplings[4],s.drive,s.governor,s.Honey.gear(s),s.Honey.shifting(s),
+		s.North.cam_load(s),Time.get_ticks_msec()/250]
+	if preview_key==key: return
+	preview_key = key
+	loads.clear()
+	for k in 4:
+		loads.append(L.line_load(s,L.offer(s,n,k)))
 
 func overlay(d,line,v,h) -> Array:
 	var g = h.game
@@ -166,7 +217,7 @@ func overlay(d,line,v,h) -> Array:
 	var task := "Heavier cargo earns more trade"
 	if side: task = "Mail request   •   %s   •   +45 trade"%NAMES[L.requested(n)]
 	elif n>=2*L.B.LINKS: task = "First pickup +24   •   Advance booking +32"
-	var tip := "Drag a car to the gold ring   •   200M brass"
+	var tip := "Drag a car or number to gold   •   200M brass"
 	var job: Dictionary = s.fleet.lantern.live if live else {}
 	if live:
 		var remain: float = (job.drop if job.aboard else job.pickup)-s.Honey.travel(s)
@@ -174,7 +225,7 @@ func overlay(d,line,v,h) -> Array:
 		if planning: tip = eta+"   •   Drag to gold to reserve"
 		else:
 			task = "%s   •   %s   •   +%d trade"%[NAMES[job.car],eta,job.bonus]
-			tip = "%.2f m/s   •   %.2f N·m at hive"%[omega*job.rate,L.load_at(s)]
+			tip = "%.2f m/s   •   %.1f N·m on line"%[omega*job.rate,s.North.cam_load(s)]
 		var booked: bool = not s.fleet.lantern.queue.is_empty()
 		if booked: tip += "   •   %s reserved"%NAMES[s.fleet.lantern.queue.car]
 		if booked or L.can_book(s):
@@ -182,8 +233,11 @@ func overlay(d,line,v,h) -> Array:
 			h.label(1041,157,"Cancel booking" if booked else "Watch current" if planning else "Next crossing",17,h.MINT,true,180)
 	h.label(250,174,task,17,h.WHITE,false,780)
 	var loading := not live or planning
+	var hub := dock(d,line,v,g) if loading else Vector2.ZERO
 	if loading:
-		var hub := dock(d,line,v,g)
+		preview(s,n)
+		if selected>=0:
+			tip = "Tap gold to %s %s   •   200M brass"%["reserve" if planning else "load",NAMES[selected]]
 		h.draw_circle(hub,57.,d.INK,false,11.,true)
 		h.draw_circle(hub,57.,h.GOLD,false,5.,true)
 		h.panel(hub.x-41,hub.y-18,82,36,h.GOLD,d.INK,11)
@@ -192,11 +246,12 @@ func overlay(d,line,v,h) -> Array:
 			var offer := L.offer(s,n,k)
 			var r := plate(k)
 			var tint: Color = h.GOLD if selected==k or held==k else COLORS[k]
-			h.panel(r.position.x,579,226,88,h.INK,tint,14)
-			h.label(r.position.x,611,"%d   %s   +%d"%[k+1,NAMES[k],offer.bonus],19,COLORS[k],true,226)
+			h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,tint,14)
+			h.label(r.position.x,598,"%d   %s   +%d"%[k+1,NAMES[k],offer.bonus],19,COLORS[k],true,226)
 			var wait: float = offer.pickup-(job.drop if planning else s.Honey.travel(s))
 			var label := ("Transfer" if planning else "Pickup")+" in %.1f s"%(wait/omega) if omega>.001 else "Stopped"
-			h.label(r.position.x,644,label,16,h.WHITE,false,226)
+			h.label(r.position.x,628,label,16,h.WHITE,false,226)
+			h.label(r.position.x,654,"%.1f N·m on line"%loads[k],16,h.FAINT,false,226)
 		if held in range(4): h.draw_circle(h.mouse,19.,COLORS[held],false,4.,true)
 	else:
 		var pad := gate(d,line,v,g)
@@ -213,8 +268,12 @@ func overlay(d,line,v,h) -> Array:
 		for k in 4:
 			if not loading and job.car!=k: continue
 			var car = d.links[i].cars[k]
-			var p: Vector2 = g.screen_point(car.global_position+Vector3.UP*.80)
-			var q := p+Vector2(0,-57 if loading and car.position.z<0. else 64)
+			var p := car_point(g,car)
+			var q := marker(g,car,hub) if loading else p+Vector2(0,64)
+			if loading and (held==k or selected==k):
+				h.draw_circle(p,21.,h.GOLD,false,3.,true)
+				h.draw_circle(q,23.,h.GOLD,false,3.,true)
+				if held==k: h.draw_line(p,h.mouse,h.GOLD,2.,true)
 			h.draw_line(p,q,COLORS[k],2.,true)
 			h.draw_circle(q,18.,COLORS[k],true,-1.,true)
 			h.label(q.x-18,q.y+6,str(k+1),17,d.INK,true,36)

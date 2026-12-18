@@ -312,14 +312,22 @@ static func dispatch(s):
 	plan(s)
 	tune(s)
 
+static func best_gear(s,extra := 0.) -> int:
+	var best := gear(s)
+	var speed := forecast(s,best,extra).z
+	for k in 3:
+		if k==best: continue
+		var trial := forecast(s,k,extra).z
+		if trial>speed:
+			best = k
+			speed = trial
+	return best
+
 static func tune(s):
 	if shifting(s) and s.Ice.count(s) and not driving(s) and not s.Cross.active(s) and not s.Optics.active(s) and not s.Sync.active(s) and not (s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s) or (s.Line.active(s) or s.Skybridge.busy(s))):
 		if shift(s,0): return
 	if (running(s) or external_load(s) or s.Cross.active(s) or s.Optics.active(s) or s.Sync.active(s) or s.Peal.active(s) or s.Etch.active(s) or s.Road.active(s) or s.Weir.active(s) or s.Hours.active(s) or s.Chorus.active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or s.Post.active(s) or (s.Line.active(s) or s.Skybridge.busy(s))) and shifting(s) and s.couplings[4]:
-		var best := gear(s)
-		for k in 3:
-			if forecast(s,k).z>forecast(s,best).z: best = k
-		if shift(s,best): return
+		if shift(s,best_gear(s)): return
 	s.North.govern(s)
 
 static func allocate(s,change: int) -> bool:
