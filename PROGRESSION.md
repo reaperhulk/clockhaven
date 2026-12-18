@@ -18,7 +18,7 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence, the Belfry, the celestial engraver, the North Causeway, the Crown Weir, the Kingdom Clocks, the Grand Chime, the Sunline, Sunburst, Eastworks, Twinfalls, the Hanging Gardens, the Rain Choir, optional Duets, Skywire, Night Post, Sky Bells, Crown Line, Skybridges, Lantern Freight, Banner Looms, Songlines and Procession are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:27.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence, the Belfry, the celestial engraver, the North Causeway, the Crown Weir, the Kingdom Clocks, the Grand Chime, the Sunline, Sunburst, Eastworks, Twinfalls, the Hanging Gardens, the Rain Choir, optional Duets, Skywire, Night Post, Sky Bells, Crown Line, Skybridges, Lantern Freight, Banner Looms, Songlines and Procession are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
@@ -33,7 +33,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Four charts and four returns | 27:18 | 32:41 |
 | Four quadrants with the last six leaves fitted by hand | 30:39 | 39:08 |
 | Four cam plates | 41:43 | 58:07 |
-| Four production cams | 45:27 | 62:21 |
+| Four production cams | 45:38 | 62:21 |
 | Four relay bearings | 46:34 | 63:42 |
 | Four cages | 48:01 | 65:39 |
 | Four relay beacons | 50:07 | 68:40 |
@@ -139,7 +139,7 @@ The press charges one return stroke per half revolution. A full stroke stays ava
 
 Once the valves balance, each quarter of press travel exposes a new seat for a single insert. The first opens at 25% and the last closes at handoff. Each roller multiplies the current press load by 0.85. Each refined profile adds three percentage points to the finished table bonus until rewind. Both choices leave the required shaft travel unchanged.
 
-In a prepared Crown replay, fitting a roller first and then refining profiles reduced the active route’s longest cam gesture gap from 53 to 28 seconds and the four orders from 231 to 219 seconds. On the four-second route the map gestures brought cam production from 455 to 254 seconds and the longest gap between gestures from 238 to 34 seconds. This comparison changes player actions. To measure the same queue left alone, run the industrial route with `--explore --unattended-cams` after Godot’s `--` separator.
+The active campaign spends every insert on table value. The longest gap between gestures fell from 53 to 29 seconds, with the last cam still fitted at 45:38. In a prepared Crown replay, fitting a roller first and then refining profiles reduced the active route’s longest cam gesture gap from 53 to 28 seconds and the four orders from 231 to 219 seconds. On the four-second route the map gestures brought cam production from 455 to 254 seconds and the longest gap between gestures from 238 to 34 seconds. This comparison changes player actions. To measure the same queue left alone, run the industrial route with `--explore --unattended-cams` after Godot’s `--` separator.
 
 ## Cable works
 

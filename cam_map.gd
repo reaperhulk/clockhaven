@@ -185,7 +185,6 @@ static func relay_status(s, town: int) -> Array:
 	if job.has("back"): action = "Counterweight engaged" if job.back-s.shafts[4]<=Relay.EPS else "Counterweight returning"
 	if Relay.waiting(s,town) and not Relay.can_balance(s,town): action = "Visit the teal ring to fit a pawl"
 	var load := Relay.torque(s)
-	title += "   •   +%d%%"%N.cam_bonus(job)
 	var shift := N.required_shift(s,load)
 	if shift!=N.Shift.NONE: action = N.ACTIONS[shift]+" or A for auto"
 	return [title+"   •   %s   •   %d / %d carts"%[N.NAMES[job.table],n,job.count],"%.1f N·m total   •   "%load+action]

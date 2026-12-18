@@ -387,7 +387,9 @@ func run_cams():
 				wait_for_drive(decision)
 				spent += decision
 				if not N.insert_ready(s,job): continue
-				var roller := N.cam_seat(s,job)==1
+				# Compare a full-value profile route with the slower route's
+				# mixed strategy of easing the press first.
+				var roller := decision>1. and N.cam_seat(s,job)==1
 				var dest: int = 9 if roller else job.table
 				var load := N.cam_load(s)
 				var bonus := N.cam_bonus(job)
@@ -438,7 +440,7 @@ func run_cams():
 	var fresh = s.simulation_copy()
 	fresh.rewind()
 	assert(fresh.cam_orders.is_empty() and N.cam_load(fresh)==0)
-	var target := 2058. if decision==1. else (2804. if unattended else 2602.)
+	var target := 2075. if decision==1. else (2804. if unattended else 2602.)
 	assert(absf(crown+elapsed-index_time-target)<35)
 	if not unattended: assert(gaps.all(func(gap):return gap[0]<=40.))
 	await capture("drive")
@@ -584,6 +586,9 @@ func run_relays():
 		for i in 4:
 			await program_relay(ROUTES[i],2+2*((i+tier)%4))
 		assert(Relay.built(s)==4*tier)
+		for town in ROUTES:
+			var status := preload("res://cam_map.gd").relay_status(s,town)
+			assert("carts" in status[0] and "N·m" in status[1])
 		await capture("cables%d"%tier)
 		if tier==0: await check_reservations(s)
 		if decision==1. or not skip_pawls:
@@ -649,7 +654,7 @@ func run_relays():
 		else:
 			assert(hand_fits>=(30 if decision==1. else 12))
 			assert(gaps.all(func(gap):return gap[0]<50.))
-		if not unattended: target -= 11. if decision==1. else 201.5
+		if decision>1. and not unattended: target -= 201.5
 		assert(absf(crown+elapsed-index_time-target)<15.)
 	await capture("network")
 	visit(map.freight_point(game,3,true))
