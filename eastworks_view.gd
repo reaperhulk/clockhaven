@@ -242,7 +242,7 @@ func sync(v,map,s,angle: float):
 			b.ballast.scale.y = 1.-.92*height
 	# Every right angle adds an integer number of teeth. All driven
 	# wheels therefore use just two phases regardless of branch order.
-	pose(map,v.inside and v.close==-4 and current>=4,angle)
+	pose(map,v.inside and v.close in [-4,-6] and current>=4,angle)
 
 # At the full five-terrace view a tooth is under one pixel wide. Retain
 # all 34 caps and the enamel index. Skip hidden walls and bevels.
@@ -306,7 +306,7 @@ func view(g,wide := false):
 	v.note = ""
 
 func tick(v,g):
-	if not v.inside or v.close>-3:
+	if not v.inside or v.close not in [-3,-4]:
 		sound = -1
 		return
 	var s = g.state

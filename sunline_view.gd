@@ -1,4 +1,5 @@
 extends RefCounted
+var falls := preload("res://twinfalls_view.gd").new()
 var east := preload("res://eastworks_view.gd").new()
 var mosaic := preload("res://mosaic_view.gd").new()
 const R = preload("res://sunline.gd")
@@ -294,6 +295,7 @@ func floor_piece(map,i: int,j: int,bake: bool):
 
 func sync(map,s):
 	if not R.open(s):
+		falls.sync(self,map,s)
 		east.sync(self,map,s,0.)
 		mosaic.sync(self,map,s)
 		if root:
@@ -312,6 +314,7 @@ func sync(map,s):
 		angle = map.city.mesh_phase(PI,angle,34,34)
 		gear.rotation.y = fmod(angle,TAU)
 	east.sync(self,map,s,angle)
+	falls.sync(self,map,s)
 	# The feed turns with the weir even when the car is parked.
 	if not R.active(s) and parked==R.count(s): return
 	parked = -1 if R.active(s) else R.count(s)
@@ -384,6 +387,10 @@ func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	note = ""
 	held = -1
+	if close<=-5: return falls.press(self,g,p)
+	if close==-3 and g.state.Falls.open(g.state) and falls.ENTRY.has_point(p):
+		held = 36
+		return true
 	if close<=-3: return east.press(self,g,p)
 	if close==-1 and g.state.East.open(g.state) and east.ENTRY.has_point(p):
 		held = 23
@@ -409,6 +416,7 @@ func press(g,p: Vector2) -> bool:
 func release(g,p: Vector2):
 	var k := held
 	held = -1
+	if k>=30: return falls.release(self,g,k,p)
 	if k>=20: return east.release(self,g,k,p)
 	if k>=10: return mosaic.release(self,g,k,p)
 	var s = g.state
@@ -451,6 +459,7 @@ func release(g,p: Vector2):
 	g.save()
 
 func tick(g):
+	falls.tick(self,g)
 	east.tick(self,g)
 	var s = g.state
 	if not inside:
@@ -463,6 +472,10 @@ func tick(g):
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
+	if close<=-5: return falls.overlay(self,h)
+	if close==-3 and s.Falls.open(s):
+		h.panel(483,605,314,56,h.INK,GOLD,13)
+		h.label(483,641,"Twinfalls   [Enter]",18,GOLD,true,314)
 	if close<=-3: return east.overlay(self,h)
 	if close==-1 and s.East.open(s):
 		h.panel(920,625,200,49,h.INK,GOLD,12)

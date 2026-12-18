@@ -1,0 +1,171 @@
+extends RefCounted
+const F = preload("res://twinfalls.gd")
+
+func continuity(s):
+	var idle = s.simulation_copy()
+	idle.couplings[4] = 0
+	idle.advance_offline(200.)
+	assert(F.progress(s)==F.progress(idle))
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a.restore(0.)
+		assert(a.fleet.falls==s.fleet.falls)
+	a.advance_offline(210.)
+	for i in 420: b.advance(.5)
+	assert(not F.active(a) and F.count(a)==2)
+	assert(a.fleet.falls==b.fleet.falls and is_equal_approx(a.brass,b.brass))
+
+func verify(v,s):
+	var n := F.site(s)
+	var bank: Dictionary = v.falls.sites[n]
+	for k in 2:
+		var pump: Dictionary = bank.pumps[k]
+		var source: Vector3 = v.falls.origin(v.east,n,k)
+		var lift = pump.lift if pump.lift else v.falls.sites[n-7].pumps[1].lift
+		var input = pump.pair[0]
+		var out = pump.pair[1]
+		assert(lift.global_position.distance_to(v.root.to_global(source+Vector3.UP*1.17))<.0002)
+		var phase: float = v.feed.back().rotation.y
+		if pump.odd: phase = PI-PI/34.-phase
+		assert(absf(angle_difference(phase,lift.rotation.y))<.0001)
+		var diff: Vector3 = pump.idler.position-Vector3.UP*1.17
+		assert(absf(diff.length()-3.4)<.0001 and absf(diff.x)<.00001)
+		var beta := PI if k==0 else 0.
+		assert(absf(angle_difference((beta-lift.rotation.y)*34+(beta+PI-pump.idler.rotation.y)*34,PI))<.0003)
+		assert(absf(angle_difference(pump.idler.rotation.y,input.rotation.y))<.00001)
+		assert(absf(input.position.distance_to(out.position)-3.)<.00001)
+		var bar: Node3D = pump.link[1]
+		var slide: Node3D = pump.link[2]
+		assert((bar.transform*(Vector3.BACK*2.1)).distance_to(slide.position)<.0001)
+		assert(absf(slide.position.x)<.0001)
+		assert(absf(angle_difference(out.rotation.y,pump.link[0].rotation.y))<.0001)
+		var teeth: int = F.TEETH[pump.setting]
+		assert(absf(angle_difference((beta-input.rotation.y)*teeth+(beta+PI-out.rotation.y)*(60-teeth),PI))<.0003)
+
+func motion(t,v,s):
+	verify(v,s)
+	var before: float = s.Honey.travel(s)
+	var bank: Dictionary = v.falls.sites[F.site(s)]
+	var angles := []
+	for p in bank.pumps: angles.append(p.pair[1].rotation.y)
+	t.wait_for_drive(.11)
+	verify(v,s)
+	for k in 2:
+		var p: Dictionary = bank.pumps[k]
+		var angle := absf(angle_difference(p.pair[1].rotation.y,angles[k]))
+		var expected: float = (s.Honey.travel(s)-before)*s.Rime.ratio(s)*F.RATIOS[p.setting]
+		assert(absf(angle-expected)<.00025,str([F.count(s),angle,expected]))
+
+func solution(s,i: int,fast: bool) -> Array:
+	var best := []
+	for turns in [2,4,6,8]:
+		for a in F.available(i):
+			for b in F.available(i):
+				if F.matches(s,i,[a,b],turns):
+					best = [a,b,turns]
+					if fast: return best
+	return best
+
+# Follow a 2× and a ½× output through entire revolutions and angle wraps.
+func inspect(t,v,s,folder: String):
+	var g = t.game
+	var f = v.falls
+	var pumps: Array = f.sites[0].pumps
+	var travel: float = s.Honey.travel(s)
+	var rates := [0.,0.]
+	var zoom: float = g.zoom
+	var yaw: float = g.yaw
+	if folder:
+		DirAccess.make_dir_recursive_absolute(folder)
+		g.hud.hide()
+	for i in (192 if folder else 48):
+		var before := []
+		for pump in pumps: before.append(pump.pair[1].rotation.y)
+		t.wait_for_drive(1./24. if folder else 1./6.)
+		verify(v,s)
+		for k in 2:
+			rates[k] += absf(angle_difference(pumps[k].pair[1].rotation.y,before[k]))
+			var expected: float = (s.Honey.travel(s)-travel)*s.Rime.ratio(s)*F.RATIOS[pumps[k].setting]
+			assert(absf(rates[k]-expected)<.0002)
+		if folder:
+			g.yaw = PI*.5-.15+i*.24/191.
+			g.zoom = 14.7
+			g.update_camera(v.root.to_global(f.center(v.east,0)+Vector3.UP*1.7),.81)
+			await RenderingServer.frame_post_draw
+			var image: Image = t.root.get_texture().get_image()
+			assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+	if folder:
+		g.hud.show()
+		g.yaw = yaw
+		g.zoom = zoom
+		g.update_camera()
+
+func play(t):
+	var g = t.game
+	var s = g.state
+	var v = t.map.sunline
+	var f = v.falls
+	var start: float = t.elapsed
+	var fast: bool = t.decision==1. or t.fieldwork
+	t.key(KEY_ENTER)
+	t.settle()
+	assert(v.inside and v.close==-5 and F.open(s))
+	await t.capture("falls-open")
+	assert(not F.send(s,4))
+	var multiples := 0
+	for i in F.SIZE:
+		assert(F.index(s)==i)
+		var plan := solution(s,i,fast)
+		assert(plan,str(i))
+		if solution(s,i,not fast)!=plan: multiples += 1
+		for k in 2:
+			t.wait_for_drive(t.decision)
+			t.pull(f.tray(plan[k]),f.socket(g,k))
+			assert(F.draft(s)[k]==plan[k],str([i,k,plan,F.draft(s),v.held,f.socket(g,k)]))
+		t.wait_for_drive(t.decision)
+		if i==0: await t.capture("falls-fit")
+		t.pull(f.SLIDER,f.stop(plan[2]))
+		assert(F.index(s)==i+1 and not F.send(s,plan[2]),str([i,s.fleet.falls,f.note]))
+		if i==1: continuity(s)
+		if fast and F.can_prime(s):
+			var live: Array = s.fleet.falls.live
+			var side := int(F.RATIOS[live[1]]>F.RATIOS[live[0]])
+			var load_before := F.load_at(s)
+			t.pull(f.head(g),f.outlet(g,side))
+			assert(not F.can_prime(s) and F.load_at(s)<load_before)
+		for step in 200:
+			if not s.fleet.falls.queue: break
+			t.wait_for_drive(.5)
+		if g.flight and g.flight.is_running(): t.settle()
+		assert(F.count(s)==i and F.active(s))
+		t.wait_for_drive(.05)
+		motion(t,v,s)
+		if i==3:
+			t.key(KEY_F1)
+			await t.capture("falls-help")
+			t.key(KEY_F1)
+			await inspect(t,v,s,OS.get_environment("FALLS_FRAMES"))
+		if i in [3,44,91]: await t.capture("falls-%d"%i)
+		if i%20==19: print("Basins ",i+1," at ",t.elapsed-start)
+	for step in 200:
+		if not F.active(s): break
+		t.wait_for_drive(.5)
+	assert(F.count(s)==F.SIZE and not F.fit(s,0,1) and not F.send(s,4))
+	assert(multiples>=27)
+	for i in F.SIZE:
+		var job: Array = s.fleet.falls.log[i]
+		assert(F.matches(s,i,job,job[2]))
+	await t.capture("falls-restored")
+	t.key(KEY_V)
+	t.settle()
+	await t.capture("falls-survey")
+	if t.output:
+		print("Twinfalls survey | ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," draws | ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
+	t.key(KEY_V)
+	t.settle()
+	assert(f.sites.all(func(bank): return not bank.wide))
+	t.key(KEY_ESCAPE)
+	t.settle()
+	print("PASS: Twinfalls | %.2f seconds | %.2f cumulative | %d trade | %d alternatives"%[t.elapsed-start,t.crown+t.elapsed,F.reward(s),multiples])

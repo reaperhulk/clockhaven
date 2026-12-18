@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-5:
+			control_section(670,175,"Twinfalls   [Enter]",[
+				["Gear card → ring","Set a pump ratio"],
+				["Pump output","Input turns × ratio"],
+				["Gold handle","Drag to preview turns"],
+				["Teal stop","Release to start or queue"],
+				["Prime → output","Assist one pump"],
+				["V / G","Overview / Eastworks"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			control_section(670,175,"Eastworks   [G]",[
 				["Drag from a gear","Lay a continuous path"],
@@ -3967,7 +3975,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.north.sunline.close<=-3:
+		if game.north.sunline.inside and game.north.sunline.close<=-5:
+			control_section(670,423,"Two pump drives",[
+				["One basin","1.65B brass"],
+				["One output turn","One measure of water"],
+				["First works","Always 4 input turns"],
+				["Second terrace","Unlock 1.5× gearing"],
+				["Longer cycle","+2 trade per turn"],
+				["Prime for 6 trade","75% less load on one side"]])
+		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			control_section(670,423,"Street drive",[
 				["Gear","65M brass"],
 				["Two towers","Connect in either order"],
@@ -4164,7 +4180,11 @@ func controls_menu():
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
-		if game.north.sunline.inside and game.north.sunline.close<=-3:
+		if game.north.sunline.inside and game.north.sunline.close<=-5:
+			label(147,673,"Make both outputs match. A 20-tooth gear driving 40 teeth halves speed. Reversing the pair doubles it.",17,WHITE,false,986)
+			label(147,698,"Each completed aqueduct feeds its neighbour. Drag Prime to an output crank to assist it for the rest of that site.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			label(147,673,"Extend any turning gear up, down or sideways. Each tower locks its route. The second can queue behind the first.",17,WHITE,false,986)
 			label(147,698,"Reach +15 before fitting the bridge. Then drag the weight onto the bridge to spend the bonus on a faster lift.",16,MINT,false,986)
 			return

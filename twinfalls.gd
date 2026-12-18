@@ -1,0 +1,137 @@
+extends RefCounted
+## Each pump displaces one measure per output turn. The two pumps share
+## an input turn counter but take power from opposing Eastworks streets.
+const ROW := 7
+const LOCKS := 28
+const COURSES := 5
+const SIZE := COURSES*LOCKS
+const TEETH := [20,30,40,36]
+const RATIOS := [.5,1.,2.,1.5]
+const PRICE := 1650000000
+
+static func open(s) -> bool:
+	return s.East.count(s)==s.East.SIZE
+
+static func count(s) -> int:
+	return s.fleet.falls.log.size() if s.fleet.has("falls") else 0
+
+static func active(s) -> bool:
+	return s.fleet.has("falls") and s.fleet.falls.start>=0.
+
+static func index(s) -> int:
+	return count(s)+int(active(s))+int(active(s) and not s.fleet.falls.queue.is_empty())
+
+static func site(s) -> int:
+	return mini(count(s)/COURSES,LOCKS-1)
+
+static func init(s):
+	if not s.fleet.has("falls"):
+		s.fleet.falls = {"log":[],"start":-1.,"live":[],"draft":[-1,-1],"queue":[],"reward":0,"primed":{}}
+
+static func street(n: int,k: int) -> int:
+	var row := n/ROW+k
+	var x := n%ROW+1
+	return row*8+(x if row%2==0 else 8-x)
+
+static func available(i: int) -> int:
+	return 3 if i<COURSES*7 else 4
+
+static func volume(k: int,turns: int) -> int:
+	return roundi(RATIOS[k]*turns)
+
+static func target(s,i: int) -> Vector2i:
+	if i<5: return [Vector2i(4,4),Vector2i(2,4),Vector2i(4,8),Vector2i(8,2),Vector2i(8,4)][i]
+	var n := i/COURSES
+	var serial: int = s.fleet.east.routes[street(n,0)].size()*7+s.fleet.east.routes[street(n,1)].size()
+	# Each row introduces a new pattern. Using a legal pair to derive
+	# the specification keeps every player-built street solvable.
+	var a := (n*3+serial+i%COURSES)%available(i)
+	var b := (i/2+n+serial/4)%available(i)
+	var turns := 4+2*((serial+i+n/2)%3)
+	if i%COURSES==4:
+		# An efficient run or a longer, more profitable reduction.
+		turns = 8
+		a = n%2
+		b = 1-a
+	return Vector2i(volume(a,turns),volume(b,turns))
+
+static func draft(s) -> Array:
+	return s.fleet.falls.draft if s.fleet.has("falls") else [-1,-1]
+
+static func editable(s) -> bool:
+	return open(s) and index(s)<SIZE and (not s.fleet.has("falls") or not s.fleet.falls.queue)
+
+static func fit(s,k: int,gear: int) -> bool:
+	if not editable(s) or k not in [0,1] or gear not in range(available(index(s))): return false
+	init(s)
+	s.fleet.falls.draft[k] = gear
+	return true
+
+static func matches(s,i: int,pair: Array,turns: int) -> bool:
+	if i>=SIZE or turns not in [2,4,6,8] or (i<COURSES and turns!=4): return false
+	if pair[0] not in range(available(i)) or pair[1] not in range(available(i)): return false
+	return Vector2i(volume(pair[0],turns),volume(pair[1],turns))==target(s,i)
+
+static func can_prime(s) -> bool:
+	return active(s) and site(s)%ROW!=0 and not s.fleet.falls.primed.has(site(s))
+
+static func prime(s,k: int) -> bool:
+	if not can_prime(s) or k not in [0,1]: return false
+	s.fleet.falls.primed[site(s)] = k
+	s.fleet.falls.reward -= 6
+	s.Honey.tune(s)
+	return true
+
+static func load_for(s,pair: Array) -> float:
+	# Reflect the resisting torque at each pump back to its driver.
+	var relief: int = s.fleet.falls.primed.get(site(s),-1)
+	var demand := 1.
+	for k in 2:
+		demand += 1.48*RATIOS[pair[k]]*(.25 if relief==k else 1.)
+	return demand*s.Rime.ratio(s)
+
+static func load_at(s) -> float:
+	return load_for(s,s.fleet.falls.live) if active(s) else 0.
+
+static func reward(s) -> int:
+	return s.fleet.falls.reward if s.fleet.has("falls") else 0
+
+static func start(s,job: Array):
+	var w: Dictionary = s.fleet.falls
+	w.start = s.Honey.travel(s)
+	w.live = job
+	w.queue = []
+
+static func send(s,turns: int) -> bool:
+	if not editable(s) or not matches(s,index(s),draft(s),turns): return false
+	if s.brass<PRICE or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
+	var w: Dictionary = s.fleet.falls
+	var job: Array = w.draft+[turns]
+	w.draft = [-1,-1]
+	s.brass -= PRICE
+	if active(s): w.queue = job
+	else:
+		start(s,job)
+		s.Honey.tune(s)
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	var w: Dictionary = s.fleet.falls
+	return clampf((s.Honey.travel(s)-w.start)*s.Rime.ratio(s)/(TAU*w.live[2]),0.,1.)
+
+static func limit(s) -> float:
+	if not active(s): return INF
+	var w: Dictionary = s.fleet.falls
+	var h: Dictionary = s.fleet.hive
+	return h.anchor+(w.start+TAU*w.live[2]/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
+
+static func finish(s):
+	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
+	var w: Dictionary = s.fleet.falls
+	w.reward += 5+2*w.live[2]
+	w.log.append(w.live)
+	w.live = []
+	w.start = -1.
+	if w.queue: start(s,w.queue)
+	s.Honey.tune(s)

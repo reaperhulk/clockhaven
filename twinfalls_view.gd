@@ -1,0 +1,439 @@
+extends RefCounted
+const F = preload("res://twinfalls.gd")
+const U := Vector3.UP
+const X := Vector3.RIGHT
+const Z := Vector3.BACK
+const DARK := Color("12293c")
+const GOLD := Color("f9b756")
+const EDGE := Color("ffe298")
+const HUES := [Color("22ded7"),Color("ff9142")]
+const PAINT := [Color("26637c"),Color("942f44"),Color("2c8170"),Color("785890")]
+const ENTRY := Rect2(483,605,314,56)
+const SLIDER := Vector2(418,559)
+const PLATE := Rect2(1013,615,197,53)
+var root: Node3D
+var sites := []
+var current := -1
+var heard := -1
+var note := ""
+var pressed_site := -1
+
+func origin(e,n: int,k: int) -> Vector3:
+	return e.tile(F.street(n,k),14)
+
+func center(e,n: int) -> Vector3:
+	return (origin(e,n,0)+origin(e,n,1))*.5
+
+func hall(map,parent,n: int,j: int):
+	var c = map.city
+	var body = c.group(parent,Vector3.ZERO)
+	var tone: Color = PAINT[(n/7+j)%4]
+	var top := 1.5+.47*(2-absi(2-j))
+	c.drum(body,U*.14,1.55,.28,DARK,-1,8)
+	c.drum(body,U*.35,1.59,.14,GOLD,-1,8)
+	c.drum(body,U*((top+.42)*.5),1.24,top-.42,tone,-1,8)
+	for i in 8:
+		var a := TAU*(i+.5)/8.
+		var p := Z.rotated(U,a)
+		var window = c.box(body,p*1.15+U*((top+.42)*.5),Vector3(.54,top-.75,.12),HUES[(j+n)%2])
+		window.rotation.y = a
+		c.drum(body,Z.rotated(U,TAU*i/8.)*1.31+U*((top+.42)*.5),.066,top-.42,EDGE,-1,8)
+	c.drum(body,U*(top+.07),1.54,.14,GOLD,-1,8)
+	c.drum(body,U*(top+.41),1.55,.54,tone,1.16,8)
+	c.drum(body,U*(top+.73),1.23,.10,GOLD,-1,8)
+	c.drum(body,U*(top+.83),1.14,.1,DARK,-1,12)
+	c.drum(body,U*(top+.91),.99,.06,HUES[(j+n)%2],-1,16)
+	c.drum(body,U*(top+1.05),.28,.22,GOLD,-1,12)
+	c.drum(body,U*(top+1.42),.16,.52,EDGE,.04,8)
+	map.Batch.bake_upright(body,c.metal)
+	return body
+
+func linkage(c,map,arm,z: Vector3,k: int):
+	var axis := -z*6.4+U*2.56
+	var pin = c.group(arm,axis)
+	var cap = c.group(pin,Vector3.ZERO)
+	c.drum(cap,-U*.205,.16,.20,GOLD,-1,12)
+	c.drum(cap,-U*.067,.59,.094,DARK,-1,20)
+	c.drum(cap,-U*.009,.52,.038,GOLD,-1,20)
+	c.drum(cap,Z*.42+U*.11,.115,.23,DARK,-1,12)
+	map.Batch.bake_upright(cap,c.metal)
+	var bar = c.group(arm,axis)
+	c.box(bar,Z*1.05,Vector3(.138,.09,2.1),EDGE)
+	for i in 2: c.drum(bar,i*Z*2.1,.165,.12,GOLD,-1,12)
+	map.Batch.bake_upright(bar,c.metal)
+	var slide = c.group(arm,axis)
+	c.box(slide,-z*.87,Vector3(.16,.17,1.74),HUES[k])
+	c.drum(slide,U*.084,.12,.14,DARK,-1,12)
+	map.Batch.bake_upright(slide,c.metal)
+	share(cap.get_child(0),"crank")
+	share(bar.get_child(0),"rod")
+	share(slide.get_child(0),"slide%d"%k)
+	return [pin,bar,slide]
+
+func piston(pump,k: int,theta: float):
+	var parts: Array = pump.link
+	var origin: Vector3 = parts[0].position+U*.11
+	var forward := -Z if k==0 else Z
+	var crank := Z.rotated(U,theta)*.42
+	# The connecting rod is rigid. Solve the other end on the slide axis.
+	var travel := forward.dot(crank)+sqrt(2.1*2.1-crank.x*crank.x)
+	var delta := forward*travel-crank
+	parts[0].rotation.y = theta
+	parts[1].position = origin+crank
+	parts[1].rotation.y = atan2(delta.x,delta.z)
+	parts[2].position = origin+forward*travel
+
+func build(v,map,n: int):
+	var c = map.city
+	var p := center(v.east,n)
+	var frame = c.group(root,p)
+	var bank := {"wide":false,"pumps":[],"towers":[],"water":[]}
+	# Join the previously completed aqueduct at its two sluices.
+	if n%7:
+		var joint := -X*11.9
+		c.box(frame,joint-U*1.18,Vector3(4.6,.72,4.82),DARK)
+		for f in [-1,1]:
+			var cross: Vector3 = joint+Z*f*2.19
+			c.box(frame,cross+U*.16,Vector3(4.65,.26,.66),DARK)
+			c.box(frame,cross+U*.33,Vector3(4.84,.08,.52),HUES[0 if f>0 else 1])
+			for side in [-1,1]:
+				c.box(frame,cross+U*.35+Z*side*.31,Vector3(4.6,.14,.075),GOLD)
+		for j in 7:
+			c.box(frame,joint+X*(j-3)*.65-U*.46,Vector3(.58,.72,3.74),PAINT[n/7])
+	c.box(frame,-U*.96,Vector3(19.2,1.48,5.18),DARK)
+	c.box(frame,-U*.145,Vector3(19.3,.15,5.2),GOLD)
+	c.box(frame,-U*.02,Vector3(19.22,.10,5.08),PAINT[n/7])
+	for k in 2:
+		var sign_z := 1.-2.*k
+		var z := Z*sign_z
+		var tint: Color = HUES[k]
+		var base := origin(v.east,n,k)
+		var delta := base-p
+		var transfer := delta-z*3.4
+		var output := delta-z*6.4
+		var arm = c.group(root,base)
+		var lift = null
+		if n<7 or k==1:
+			c.drum(frame,delta+U*.63,.21,.84,GOLD)
+			lift = map.wheel(arm,U*1.17,34,c.BRASS)
+		var idler = map.wheel(arm,U*1.17-z*3.4,34,c.COPPER)
+		c.box(frame,(transfer+delta)*.5+U*.62,Vector3(.82,.39,3.4),DARK)
+		c.box(frame,transfer-z*1.5+U*.66,Vector3(.92,.42,3.04),PAINT[n/7])
+		c.drum(frame,transfer+U*.93,.22,.24,GOLD)
+		c.drum(frame,transfer+U*1.66,.18,.56,GOLD)
+		# A stationary bearing shield separates the stacked wheels.
+		c.drum(frame,transfer+U*1.62,1.77,.12,DARK,-1,40)
+		c.drum(frame,transfer+U*1.69,1.69,.03,PAINT[n/7],-1,40)
+		for j in 12:
+			c.drum(frame,transfer+U*1.73+Z.rotated(U,j*TAU/12.)*1.56,.046,.05,GOLD,-1,6)
+		c.drum(frame,output+U*1.405,.38,1.07,GOLD)
+		for j in 3:
+			c.drum(frame,output+U*(.99+.19*j),.65,.15,DARK if j==1 else GOLD,-1,12)
+		c.box(frame,output-z*1.96+U*.78,Vector3(.64,.55,3.95),DARK)
+		c.box(frame,output-z*2.16+U*1.075,Vector3(.39,.065,3.84),tint)
+		var pipe := delta.x*X+z*1.85
+		c.drum(frame,pipe+U*1.19,.28,2.32,DARK,-1,12)
+		for j in 5: c.drum(frame,pipe+U*(.57+j*.39),.34,.12,GOLD,-1,12)
+		c.box(frame,pipe+U*2.67+z*.48,Vector3(.72,.65,1.63),DARK)
+		for j in 3: c.box(frame,pipe+U*2.67+z*(j*.72-.23),Vector3(.8,.73,.12),GOLD)
+		c.box(frame,pipe+U*3.015+z*.48,Vector3(.23,.048,1.28),tint)
+		c.box(frame,z*2.19+U*.16,Vector3(19.17,.26,.66),DARK)
+		for f in [-1,1]: c.box(frame,z*(2.19+.31*f)+U*.35,Vector3(19.2,.14,.075),GOLD)
+		var water = c.box(root,p+z*2.19+U*.33,Vector3(18.96,.08,.52),tint)
+		share(water,"canal")
+		bank.water.append(water)
+		var valve = c.drum(root,p+pipe+U*3.12,.25,.13,tint,-1,12)
+		var wheels := []
+		for j in 2:
+			var gear = MeshInstance3D.new()
+			arm.add_child(gear)
+			gear.material_override = c.metal
+			gear.position = U*2.06-z*(3.4+3.*j)
+			wheels.append(gear)
+		bank.pumps.append({"valve":valve,"link":linkage(c,map,arm,z,k),"lift":lift,"idler":idler,"pair":wheels,"setting":-2,
+			"odd":(v.east.lattice(F.street(n,k),14).x+v.east.lattice(F.street(n,k),14).y)&1})
+	for j in 5:
+		var foot := X*(j-2)*3.69
+		c.drum(frame,foot-U*1.82,1.62,.24,GOLD,-1,12)
+		c.drum(frame,foot-U*2.57,.63,1.26,PAINT[n/7],1.54,12)
+		c.drum(frame,foot-U*3.27,.56,.14,GOLD,-1,12)
+		var body = hall(map,root,n,j)
+		body.position = p+foot+U*.03
+		var pivot = c.group(root,body.position)
+		root.remove_child(body)
+		pivot.add_child(body)
+		body.position = Vector3.ZERO
+		var model = miniature(map,pivot,n,j)
+		share(model,[absi(2-j),(n/7+j)%4,(n+j)%2])
+		model.visible = false
+		bank.towers.append(pivot)
+	map.Batch.bake_upright(frame,c.metal)
+	sites.append(bank)
+
+# The wide view has roughly ten pixels per pump. Keep the joint and
+# orientation, replacing only the casting and its subpixel bevels.
+var castings := {}
+var repeated := {}
+var batches := []
+
+func share(part,key):
+	if repeated.has(key): part.mesh = repeated[key]
+	else: repeated[key] = part.mesh
+
+func ungroup():
+	for batch in batches:
+		batch.enable(false)
+		batch.free()
+	batches.clear()
+
+func distant(teeth: int,brass: bool,c) -> Mesh:
+	var key := teeth if brass else -teeth
+	if castings.has(key): return castings[key]
+	var m := preload("res://metalwork.gd").new(true)
+	var tint: Color = c.BRASS if brass else c.COPPER
+	var r := teeth*.05
+	m.disk(r-.105,0.,.14,tint,teeth,true)
+	for i in teeth:
+		var a := TAU*i/teeth
+		m.quad(m.radial(a-1.75/teeth,r-.12)+U*.071,m.radial(a+1.75/teeth,r-.12)+U*.071,
+			m.radial(a+.93/teeth,r+.095)+U*.071,m.radial(a-.93/teeth,r+.095)+U*.071,tint)
+	m.disk(.28,.092,.04,DARK,8,true)
+	m.bar(0.,.28,r-.13,.115,.082,.023,HUES[0])
+	castings[key] = m.bake()
+	return castings[key]
+
+func miniature(map,parent,n: int,j: int):
+	var m := preload("res://metalwork.gd").new(true)
+	var top := 1.5+.47*(2-absi(2-j))
+	var tone: Color = PAINT[(n/7+j)%4]
+	m.shell([[1.55,0.],[1.55,.42,GOLD],[1.21,.42,DARK],[1.21,top,tone],
+		[1.55,top+.14,GOLD],[1.16,top+.78,tone],[1.,top+.83,GOLD]])
+	m.disk(1.,top+.85,.04,HUES[(n+j)%2],8,true)
+	m.disk(.23,top+1.,.26,GOLD,8,true)
+	return m.attach(parent,map.city.metal)
+
+func detail(map,bank,wide: bool):
+	if bank.wide==wide: return
+	bank.wide = wide
+	for tower in bank.towers:
+		tower.get_child(0).visible = not wide
+		tower.get_child(1).visible = wide
+	for pump in bank.pumps:
+		for j in 2:
+			var node = pump.lift if j==0 else pump.idler
+			if node:
+				node.get_child(0).mesh = distant(34,j==0,map.city) if wide else map.city.castings(1.7,34,.15,map.city.BRASS if j==0 else map.city.COPPER,true,true)[1]
+		pump.setting = -2
+
+func gears(map,bank,k: int,setting: int,angle: float):
+	var pump: Dictionary = bank.pumps[k]
+	var beta := PI if k==0 else 0.
+	var phase: float = map.city.mesh_phase(PI,angle,34,34) if pump.odd else angle
+	if pump.lift: pump.lift.rotation.y = fmod(phase,TAU)
+	phase = map.city.mesh_phase(beta,phase,34,34)
+	pump.idler.rotation.y = fmod(phase,TAU)
+	if pump.setting!=setting:
+		pump.setting = setting
+		for part in pump.link: part.visible = setting>=0
+		for j in 2:
+			var part = pump.pair[j]
+			part.visible = setting>=0
+			if setting<0: continue
+			var teeth: int = F.TEETH[setting] if j==0 else 60-F.TEETH[setting]
+			part.mesh = distant(teeth,j==0,map.city) if bank.wide else map.city.castings(teeth*.05,teeth,.15,map.city.BRASS if j==0 else map.city.COPPER,true,true)[1]
+	if setting<0: return
+	var driver: int = F.TEETH[setting]
+	pump.pair[0].rotation.y = fmod(phase,TAU)
+	var output := fmod(float(map.city.mesh_phase(beta,phase,driver,60-driver)),TAU)
+	pump.pair[1].rotation.y = output
+	piston(pump,k,output)
+
+func sync(v,map,s):
+	var wide: bool = v.inside and v.close in [-4,-6]
+	if batches and (not wide or F.count(s)!=F.SIZE): ungroup()
+	if not F.open(s):
+		if root:
+			root.queue_free()
+			root = null
+			sites.clear()
+		return
+	if not root: root = map.city.group(v.root,Vector3.ZERO)
+	var n := F.site(s)
+	while sites.size()<=n: build(v,map,sites.size())
+	# The 16 Weir idlers and six Sunline meshes cancel in pairs.
+	# Keep the original angle unwrapped for nonintegral pump ratios.
+	var phase: float = map.road.bays[55].phase
+	var done := F.count(s)
+	var live := F.active(s)
+	var w: Dictionary = s.fleet.get("falls",{})
+	var fill := F.progress(s)
+	for i in sites.size():
+		var bank: Dictionary = sites[i]
+		detail(map,bank,wide)
+		var job: Array = w.log[5*i+4] if i<n or done==F.SIZE else w.live if live else F.draft(s)
+		for k in 2:
+			var setting: int = job[k]
+			if setting<0 and done%5: setting = w.log.back()[k]
+			gears(map,bank,k,setting,phase)
+			if bank.has("settled"): continue
+			bank.pumps[k].valve.visible = w and w.primed.get(i,-1)==k
+			var amount := clampf((done-5*i+fill)/5.,0.,1.)
+			bank.water[k].scale.x = maxf(.001,amount)
+			bank.water[k].position.x = center(v.east,i).x-9.48*(1.-amount)
+			bank.water[k].visible = amount>0.
+		if bank.has("settled"): continue
+		if i<n or done==F.SIZE: bank.settled = true
+		for j in 5:
+			var t := clampf(done+fill-(5*i+j),0.,1.)
+			bank.towers[j].visible = t>.001
+			bank.towers[j].scale.y = maxf(.001,t)
+
+	# A running order can replace gears on either shaft. Only group
+	# permanently installed gearboxes, after the last basin seats.
+	if wide and done==F.SIZE:
+		if not batches: batches = map.Instances.districts(map,[root],true)
+		for batch in batches: batch.sync_group(true)
+
+func view(g,wide := false):
+	if not F.open(g.state): return
+	current = F.site(g.state)
+	note = ""
+	g.north.view_rail(g,-6 if wide else -5)
+	g.survey.arrive(g)
+
+func tick(v,g):
+	if not v.inside or v.close>-5:
+		heard = -1
+		return
+	if current!=F.site(g.state) and v.close==-5:
+		current = F.site(g.state)
+		g.north.view_rail(g,-5)
+		if current%7==0: g.survey.arrive(g)
+	if heard>=0 and heard!=F.count(g.state):
+		g.play_sound(g.LATCH,-8.)
+		note = ""
+	heard = F.count(g.state)
+
+static func tray(j: int) -> Vector2:
+	return Vector2(305+198*j,642)
+
+static func stop(turns: int) -> Vector2:
+	return SLIDER+Vector2(111.*turns/2.,0.)
+
+func socket(g,k: int) -> Vector2:
+	return g.screen_point(sites[F.site(g.state)].pumps[k].pair[0].global_position)
+
+func outlet(g,k: int) -> Vector2:
+	return g.screen_point(sites[F.site(g.state)].pumps[k].pair[1].global_position)
+
+func head(g) -> Vector2:
+	return g.screen_point(root.to_global(center(g.north.sunline.east,F.site(g.state))+U*2.75))
+
+func press(v,g,p: Vector2):
+	note = ""
+	if v.close==-6 or PLATE.has_point(p): v.held = 35
+	elif F.can_prime(g.state) and head(g).distance_to(p)<42.:
+		v.held = 37
+		pressed_site = F.site(g.state)
+	elif F.editable(g.state):
+		for i in F.available(F.index(g.state)):
+			if Rect2(tray(i)-Vector2(90,28),Vector2(180,56)).has_point(p): v.held = 30+i
+		if SLIDER.distance_to(p)<40.: v.held = 34
+	return true
+
+func release(v,g,key: int,p: Vector2):
+	var s = g.state
+	if key==35: view(g,v.close==-5)
+	elif key==36: view(g)
+	elif key==37:
+		for k in 2:
+			if pressed_site==F.site(s) and outlet(g,k).distance_to(p)<58. and F.prime(s,k):
+				g.play_sound(g.LATCH,-7.)
+				g.save()
+				return
+	elif key==34:
+		for turns in [2,4,6,8]:
+			if stop(turns).distance_to(p)>47.: continue
+			if F.send(s,turns):
+				g.play_sound(g.LATCH,-8.)
+				g.save()
+			else:
+				note = "Match both tank volumes" if s.brass>=F.PRICE else "Need 1.65B brass"
+				if F.index(s)<5 and turns!=4: note = "Use 4 input turns for the first waterworks"
+			return
+	elif key>=30:
+		for k in 2:
+			if socket(g,k).distance_to(p)<85 and F.fit(s,k,key-30):
+				g.play_sound(g.SEAT,-8.)
+				g.save()
+				return
+
+func overlay(v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var n := F.site(s)
+	var i := F.index(s)
+	var title := "Twinfalls   •   %d / 140 basins   •   +%d trade"%[F.count(s),F.reward(s)]
+	if v.close==-6: return [title,"V or tap to return to the pumps"]
+	var w: Dictionary = s.fleet.get("falls",{})
+	h.panel(1013,615,197,53,h.INK,GOLD,12)
+	h.label(1013,648,"Overview   [V]",17,GOLD,true,197)
+	if F.count(s)==F.SIZE: return [title,"All 28 waterworks restored   •   V to survey the terraces"]
+	var help := "Drag a gear pair to each marked shaft   •   Each output turn fills one measure"
+	if F.editable(s):
+		var draft := F.draft(s)
+		var goal := F.target(s,i)
+		var turns := 4
+		if v.held==34: turns = clampi(roundi((g.north.pointer.x-SLIDER.x)/111.),1,4)*2
+		for k in 2:
+			var pos := socket(g,k)
+			var tint: Color = HUES[k]
+			h.draw_arc(pos,60,0.,TAU,56,tint,3.,true)
+			var x := 68+904*k
+			var amount := F.volume(draft[k],turns) if draft[k]>=0 else 0
+			h.panel(x,116,240,81,h.INK,tint,13)
+			h.label(x,148,("West" if k==0 else "East")+"   •   Need %d"%goal[k],18,tint,true,240)
+			h.label(x,177,"%s   →   %d at %d turns"%["—" if draft[k]<0 else "%s×"%F.RATIOS[draft[k]],amount,turns],16,h.WHITE,false,240)
+		for j in F.available(i):
+			var p := tray(j)
+			h.panel(p.x-90,p.y-28,180,56,h.INK,GOLD if v.held==30+j else h.EDGE,12)
+			h.label(p.x-90,p.y-4,"%s×    %d / %d"%[F.RATIOS[j],F.TEETH[j],60-F.TEETH[j]],17,GOLD,true,180)
+			h.label(p.x-90,p.y+18,"%d per 4 turns"%F.volume(j,4),15,h.WHITE,false,180)
+			if v.held==30+j: h.draw_line(p,g.north.pointer,GOLD,3.,true)
+		h.panel(366,526,548,66,h.INK,h.EDGE,16)
+		h.draw_line(SLIDER,stop(8),h.EDGE,6.)
+		for value in [2,4,6,8]:
+			var p := stop(value)
+			var valid := F.matches(s,i,draft,value)
+			h.draw_circle(p,22,h.MINT if valid else h.EDGE)
+			h.label(p.x-21,p.y+6,str(value),18,h.INK if valid else h.WHITE,true,42)
+		var pointer: Vector2 = SLIDER
+		if v.held==34: pointer.x = clampf(g.north.pointer.x,SLIDER.x,stop(8).x)
+		h.draw_circle(pointer,19,GOLD)
+		if -1 not in draft:
+			h.panel(461,475,358,40,h.INK,h.EDGE,12)
+			h.label(461,501,"Next basin   •   %d trade at %d turns"%[5+turns*2,turns],16,h.WHITE,true,358)
+			help = "Pull the gold handle to a teal turn count   •   1.65B brass" if [2,4,6,8].any(func(t): return F.matches(s,i,draft,t)) else "Adjust the gears until both volumes match"
+			if i<5: help = "Match the tank volumes at 4 turns, then drag the gold handle to 4"
+		if i>=5 and -1 in draft: help = "Set both ratios   •   Drag the handle to preview 2, 4, 6 or 8 turns"
+	if F.active(s):
+		var t := F.progress(s)
+		h.panel(387,107,506,71,h.INK,h.EDGE,14)
+		h.label(387,135,"Basin %d   •   %d%%   •   %.1f N·m   •   %.1f rpm"%[F.count(s)+1,t*100,F.load_at(s),s.Honey.rpm(s)*s.Rime.ratio(s)],17,h.WHITE,true,506)
+		h.draw_rect(Rect2(412,154,456*t,6),h.MINT)
+		if w.queue: help = "Basin %d staged   •   Automatic changeover on the next stop"%i
+		if F.can_prime(s):
+			var point := head(g)
+			h.panel(point.x-33,point.y-19,66,38,h.INK,GOLD,13)
+			h.label(point.x-33,point.y+6,"Prime",16,GOLD,true,66)
+			if v.held==37:
+				h.draw_line(point,g.north.pointer,GOLD,3.,true)
+				for k in 2: h.draw_arc(outlet(g,k),42,0.,TAU,44,HUES[k],3.,true)
+			if w.queue or v.held==37: help = "Drag Prime to an output   •   Spend 6 trade for 75% less pump load"
+		elif w.primed.has(n) and w.queue:
+			help = "%s pump primed   •   Basin %d queued"%["West" if w.primed[n]==0 else "East",i]
+		if i==F.SIZE: help = "Filling the last basin"
+	else:
+		h.panel(428,116,424,53,h.INK,h.EDGE,14)
+		h.label(428,149,"Waterworks %d   •   Basin %d of 5"%[n+1,i%5+1],18,h.WHITE,true,424)
+	return [title,note if note else help]
