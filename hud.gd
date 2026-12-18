@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
+			control_section(670,175,"Sunburst   [T]",[
+				["Tap or sweep","Toggle a press"],
+				["Filled dots","Tiles turned over"],
+				["Twice","Returns to blue"],
+				["Hint","Suggest one edit"],
+				["Left → right pulley","Send or queue"],
+				["V","Inspect the Sun"]])
 		elif game.north.sunline.inside:
 			control_section(670,175,"Sunline   [T]",[
 				["Goods → station","Book a delivery"],
@@ -3951,7 +3959,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside:
+		if game.north.sunline.inside and game.state.Mosaic.ready(game.state):
+			control_section(670,423,"Enamel presses",[
+				["Per ray","1B brass   •   +18 trade"],
+				["Ray 7","Two paired presses"],
+				["Ray 17","Sixth press"],
+				["Ray 29","Holly and Ivy"],
+				["Each heavy press","+6 trade, more torque"],
+				["One lap","One permanent ray"]])
+		elif game.north.sunline.inside:
 			control_section(670,423,"Freight and trade",[
 				["Per floor","195M brass"],
 				["Light","3 loads   •   +12 each"],
@@ -4132,7 +4148,11 @@ func controls_menu():
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
-		if game.north.sunline.inside:
+		if game.north.sunline.inside and game.state.Mosaic.ready(game.state):
+			label(147,673,"Match Preview to the top row. Each press flips every marked tile, even if another press already flipped it.",17,WHITE,false,986)
+			label(147,698,"Set the next design during the trip. Send it early to depart automatically when the car returns.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside:
 			label(147,673,"Fill the next car while this one travels. At 24 floors pull between the pulleys again to automate departure.",17,WHITE,false,986)
 			label(147,698,"Light runs faster and earns more per load. Heavy carries more. Finish neighbouring stations to open a market.",16,MINT,false,986)
 			return

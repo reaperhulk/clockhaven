@@ -1083,6 +1083,11 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		size = 45.
 		yaw = -.035
 		tilt = 1.15
+		if sunline.close==-2:
+			pos = sunline.mosaic.center(city)
+			yaw = -.34
+			tilt = 1.14
+			size = 11.6
 		if sunline.close>=0:
 			pos = sunline.root.global_position+sunline.site(sunline.close)+Vector3.UP*3.5
 			yaw = .33
@@ -2543,7 +2548,7 @@ func input(game, event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_V:
-				if sunline.inside: view_rail(game,-1 if sunline.close>=0 else 0)
+				if sunline.inside: sunline.mosaic.toggle_view(sunline,game)
 				elif hours.inside and s.Chorus.begin(s):
 					game.save()
 					view_hours(game,0)
@@ -2643,6 +2648,7 @@ func input(game, event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
+		if sunline.held==10: sunline.mosaic.sweep(sunline,game,pointer)
 		if pawl_index>=0: track_pawl(game)
 		if (held>=0 or die_source>=0) and start.distance_to(pointer)>=9: link_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
@@ -3146,7 +3152,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)

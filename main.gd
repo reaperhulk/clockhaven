@@ -3321,6 +3321,7 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
+	north.sunline.mosaic.sync_sun(island,state)
 	if roof_focused: follow_focus()
 	streets.sync(state,island.districts)
 	# Leave the northern streets in place when backing out of the map.

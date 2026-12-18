@@ -1,0 +1,231 @@
+extends RefCounted
+const P = preload("res://mosaic.gd")
+const R = P.R
+const M = preload("res://metalwork.gd")
+const GLASS := [Color("49fada"),Color("55bbff"),Color("b990ff"),Color("ff759a"),Color("ff9952"),Color("ffea78")]
+const GOLD := Color("ffc356")
+const DARK := Color("173767")
+const U := Vector3.UP
+const HELP := Rect2(930,625,124,49)
+const VIEW := Rect2(218,625,148,49)
+var halo: Node3D
+var panes: MeshInstance3D
+var fitted := -1
+var jewels := []
+var levers := []
+var last_distance := -1.
+var visited := 0
+var hint := -1
+
+
+static func center(c) -> Vector3:
+	return c.districts.location(5)+U*4.01
+
+# The Sun belongs to the central city, which can be loaded and viewed
+# before the industrial skyline is streamed in.
+func sync_sun(c,s):
+	if not P.ready(s):
+		if halo:
+			halo.queue_free()
+			halo = null
+			fitted = -1
+		return
+	if not halo:
+		halo = c.group(c,center(c))
+		var frame := M.new()
+		frame.ring(2.96,3.1,0.,.14,GOLD,96)
+		frame.ring(3.1,3.16,-.012,.095,DARK,96)
+		for j in 8:
+			var a := PI*j/4.
+			frame.bar(a,2.335,3.09,.09,-2.488,.10,GOLD)
+			frame.bar(a,2.99,3.09,.09,-1.254,2.368,GOLD)
+			frame.bar(a,2.965,3.115,.145,-.25,.12,DARK)
+		frame.attach(halo,c.metal)
+		panes = MeshInstance3D.new()
+		panes.material_override = c.metal
+		halo.add_child(panes)
+	if fitted==P.count(s): return
+	fitted = P.count(s)
+	if not fitted: return
+	var m := M.new()
+	for i in fitted:
+		# Lay opposite rays in pairs, filling all eight lantern bays in turn.
+		var sector: int = [0,4,2,6,1,5,3,7][i%8]*6+i/8
+		var a := sector*TAU/48.
+		var b := a+TAU/48.
+		var pattern := P.stamp(s.fleet.mosaic.log[i])
+		var length := 1.08+.145*absf(sector%6-2.5)
+		m.strip(m.radial(a,3.16+length),m.radial(b,3.16+length),3.16,0.,.08,GOLD)
+		for j in 6:
+			var r := 3.16+length*(j+.5)/6.
+			var color: Color = GLASS[j] if pattern&(1<<j) else DARK
+			var edge := length/12.-.017
+			var p := m.radial(a+.006,r+edge)
+			var q := m.radial(b-.006,r+edge)
+			m.strip(p,q,r-edge,.065,.05,color)
+			var points := [p.normalized()*(r-edge),q.normalized()*(r-edge),q,p]
+			for k in 4: points[k] += U*.09
+			var gem := m.radial((a+b)*.5,r)+U*.144
+			m.quad(points[0].lerp(gem,.95),points[1].lerp(gem,.95),points[2].lerp(gem,.95),points[3].lerp(gem,.95),color)
+			for k in 4:
+				var left: Vector3 = points[k]
+				var right: Vector3 = points[(k+1)%4]
+				m.quad(left,right,right.lerp(gem,.95),left.lerp(gem,.95),color.lightened(.09) if k==1 else color)
+	panes.mesh = m.bake()
+
+func sync(v,map,s):
+	if not P.ready(s):
+		jewels.clear()
+		levers.clear()
+		hint = -1
+		return
+	var c = map.city
+	if not levers:
+		last_distance = -1.
+		var posts = c.group(v.root,Vector3.ZERO)
+		for i in 8:
+			var normal := Vector3.BACK*(1. if i<4 else -1.)
+			var foot: Vector3 = v.site(i)-normal*4.22-U*.88
+			c.drum(posts,foot+U*2.35,.19,4.70,GOLD,-1,12)
+			c.drum(posts,foot+U*4.64,.53,.29,DARK,-1,12)
+			var arm = c.group(v.root,foot+U*4.9)
+			c.drum(arm,Vector3.ZERO,.39,.23,GOLD,-1,12)
+			c.box(arm,normal*.75,Vector3(.26,.21,1.08),GOLD)
+			c.drum(arm,normal*1.29,.44,.39,GLASS[i%6],-1,12)
+			map.Batch.bake_upright(arm,c.metal)
+			levers.append(arm)
+		map.Batch.bake_upright(posts,c.metal)
+		c.box(v.car,U*1.31,Vector3(4.72,.35,1.82),GOLD)
+		for i in 6:
+			var p := Vector3((i-2.5)*.77,1.59,0.)
+			c.box(v.car,p,Vector3(.72,.21,1.78),DARK)
+			jewels.append(c.box(v.car,p+U*.17,Vector3(.66,.13,1.72),GLASS[i]))
+	var w: Dictionary = s.fleet.mosaic
+	var distance := R.distance(s)
+	if distance==last_distance: return
+	last_distance = distance
+	for i in 8:
+		var active := bool(w.aboard&(1<<i))
+		var d := absf(distance-R.delivery(i)+R.LEAD)
+		levers[i].rotation.y = -PI*(1.-smoothstep(.1,2.4,d)) if active else 0.
+	var bits := P.stamp(w.aboard,distance)
+	for j in 6: jewels[j].visible = bool(bits&(1<<j))
+
+func toggle_view(v,g):
+	if v.close>=0: g.north.view_rail(g)
+	elif P.begin(g.state): g.save()
+	elif P.ready(g.state):
+		g.north.view_rail(g,-2 if v.close==-1 else -1)
+		g.survey.arrive(g)
+	else: g.north.view_rail(g,0)
+
+func sweep(v,g,p):
+	var i: int = v.stop(g,p)
+	if i<0:
+		for j in levers.size():
+			if g.screen_point(levers[j].global_position).distance_to(p)<24: i = j
+	if i<0 or visited&(1<<i): return
+	visited |= 1<<i
+	if P.toggle(g.state,i):
+		hint = -1
+		g.play_sound(g.SEAT,-10.)
+
+func press(v,g,p):
+	visited = 0
+	if v.close==-2 or VIEW.has_point(p): v.held = 11
+	elif g.state.fleet.mosaic.queued: v.held = 8
+	elif HELP.has_point(p): v.held = 12
+	elif P.count(g.state)==P.SIZE:
+		v.held = 6 if v.stop(g,p)>=0 else 8
+	elif v.hub(g,0).distance_to(p)<58: v.held = 13
+	else:
+		v.held = 10
+		sweep(v,g,p)
+	return true
+
+func suggest(s) -> int:
+	var best := -1
+	var cost := 9
+	for plan in 1<<P.stations(P.index(s)):
+		if P.stamp(plan)!=P.PANELS[P.index(s)]: continue
+		var diff: int = plan^s.fleet.mosaic.draft
+		var edits := 0
+		var next := -1
+		for j in 8:
+			if diff&(1<<j):
+				edits += 1
+				next = j
+		if edits<cost:
+			cost = edits
+			best = next
+	return best
+
+func release(v,g,k,p):
+	var s = g.state
+	if k==11 and (v.close==-2 or VIEW.has_point(p)): toggle_view(v,g)
+	elif k==12 and HELP.has_point(p) and P.index(s)<P.SIZE: hint = suggest(s)
+	elif k==10:
+		sweep(v,g,p)
+		if visited: g.save()
+	elif k==13 and v.hub(g,1).distance_to(p)<58:
+		if P.send(s):
+			g.play_sound(g.LATCH,-8.)
+			g.save()
+		else:
+			v.note = "Match the design before sending" if s.brass>=P.PRICE else "Need 1B brass"
+
+func cells(h,x,y,bits,step):
+	for j in 6:
+		var p := Vector2(x+(j-2.5)*step,y)
+		var r: float = step*.36
+		h.draw_circle(p,r,GLASS[j] if bits&(1<<j) else h.EDGE)
+		h.draw_circle(p,r,h.WHITE if bits&(1<<j) else h.FAINT,false,1.,true)
+		if bits&(1<<j): h.draw_circle(p,r*.32,h.INK)
+
+func overlay(v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var w: Dictionary = s.fleet.mosaic
+	var n := P.index(s)
+	var title := "Sunburst   •   %d / 48 rays   •   +%d trade"%[P.count(s),R.reward(s)]
+	if v.close>=0: return [title,"%s   •   Tap anywhere or press V to return"%R.STOPS[v.close]]
+	if v.close==-2: return [title,"Eternal Sun   •   Tap anywhere or press V to return"]
+	var help := "Tap or sweep presses to flip tiles   •   Match both rows   •   V to see the Sun"
+	if n<P.SIZE and not w.queued:
+		var design: int = P.PANELS[n]
+		var draft := P.stamp(w.draft)
+		var match_color: Color = h.MINT if design==draft else GOLD
+		h.panel(392,100,496,80,h.INK,match_color,16)
+		h.label(414,131,"Ray %d"%(n+1),18,GOLD,true)
+		h.label(414,163,"Preview",17,h.WHITE)
+		cells(h,594,125,design,32)
+		cells(h,594,157,draft,32)
+		h.label(710,131,"+%d trade   •   1B"%P.bonus(w.draft),16,h.WHITE)
+		h.label(710,163,"%.2f N·m"%(P.weight(w.draft)*s.Rime.ratio(s)),17,match_color)
+		for i in P.stations(n):
+			var p: Vector2 = v.tag(g,i)
+			var on := bool(w.draft&(1<<i))
+			var tint: Color = GOLD if hint==i else h.MINT if on else h.EDGE
+			h.panel(p.x-77,p.y-29,154,58,h.INK,tint,12)
+			h.label(p.x-77,p.y-5,R.STOPS[i]+("   ON" if on else "   off"),16,tint if on or hint==i else h.FAINT,true,154)
+			cells(h,p.x,p.y+12,P.DIES[i],21)
+		if hint>=0: help = "Flip the press at "+R.STOPS[hint]
+		if design==draft:
+			help = "Drag left pulley to right to "+("queue the next ray" if R.active(s) else "send the car")
+			for k in 2: h.draw_arc(v.hub(g,k),49,0.,TAU,64,GOLD,3.,true)
+			if v.held==13: h.draw_line(v.hub(g,0),g.north.pointer,GOLD,3.,true)
+		h.panel(HELP.position.x,625,124,49,h.INK,h.EDGE,12)
+		h.label(930,656,"Hint",17,h.WHITE,true,124)
+	elif w.queued: help = "Ray %d queued   •   V to inspect the Sun"% (n+1)
+	else: help = "Tap a station to inspect   •   V for the Sun" if not R.active(s) else "Final ray in production"
+	h.panel(218,625,148,49,h.INK,GOLD,12)
+	h.label(218,656,"Sun   [V]",17,GOLD,true,148)
+	h.panel(382,625,534,49,h.INK,h.EDGE,12)
+	if R.active(s):
+		var d := R.distance(s)
+		h.label(403,656,"On board",17,h.WHITE)
+		cells(h,573,650,P.stamp(w.aboard,d),25)
+		h.label(666,656,"%d%%   •   %.1f m/s"%[100.*d/R.LAP,s.Honey.rpm(s)*s.Rime.ratio(s)*R.R*TAU/60.],17,h.MINT)
+		h.draw_rect(Rect2(382,615,534*d/R.LAP,5),h.MINT)
+	else: h.label(382,656,"Presses ready" if n<P.SIZE else "Sunburst restored",17,h.MINT,true,534)
+	return [title,v.note if v.note else help]

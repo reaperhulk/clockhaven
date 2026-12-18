@@ -1,0 +1,75 @@
+extends RefCounted
+## Each reversible press turns over a fixed group of two-sided glass tiles.
+## The program on board is immutable. Edit the next one during the return.
+const R = preload("res://sunline.gd")
+const DIES := [1,2,4,9,18,36,27,54]
+const PANELS := [
+	4,1,5,3,6,7,
+	8,13,11,12,15,31,26,10,29,28,
+	57,59,62,51,48,49,60,53,58,42,61,56,
+	47,46,55,63,43,44,21,35,39,33,52,14,30,41,17,23,20,40,24,34]
+const SIZE := 48
+const PRICE := 1000000000
+
+static func ready(s) -> bool:
+	return s.fleet.has("mosaic")
+
+static func begin(s) -> bool:
+	if ready(s) or R.count(s)!=R.SIZE or R.active(s): return false
+	s.fleet.mosaic = {"log":[],"draft":0,"queued":0,"aboard":0}
+	return true
+
+static func count(s) -> int:
+	return s.fleet.mosaic.log.size() if ready(s) else 0
+
+static func index(s) -> int:
+	return count(s)+int(R.active(s))
+
+static func stations(n: int) -> int:
+	return 3 if n<6 else 5 if n<16 else 6 if n<28 else 8
+
+static func stamp(plan: int,distance := R.LAP) -> int:
+	var result := 0
+	for i in 8:
+		if distance<R.delivery(i)-R.LEAD: break
+		if plan&(1<<i): result ^= DIES[i]
+	return result
+
+static func toggle(s,i: int) -> bool:
+	if not ready(s) or index(s)>=SIZE or i not in range(stations(index(s))) or s.fleet.mosaic.queued: return false
+	s.fleet.mosaic.draft ^= 1<<i
+	return true
+
+static func weight(plan: int) -> float:
+	var total := 1.25
+	for i in 8:
+		if plan&(1<<i): total += .48 if i<6 else 1.96
+	return total
+
+static func bonus(plan: int) -> int:
+	return 18+6*int(bool(plan&64))+6*int(bool(plan&128))
+
+static func leave(s,plan: int):
+	s.fleet.rail.start = s.Honey.travel(s)
+	s.fleet.mosaic.aboard = plan
+	s.fleet.mosaic.queued = 0
+
+static func send(s) -> bool:
+	if not ready(s) or index(s)>=SIZE or s.brass<PRICE: return false
+	if s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
+	var w: Dictionary = s.fleet.mosaic
+	if w.queued or stamp(w.draft)!=PANELS[index(s)]: return false
+	s.brass -= PRICE
+	if R.active(s): w.queued = w.draft
+	else:
+		leave(s,w.draft)
+		s.Honey.tune(s)
+	w.draft = 0
+	return true
+
+static func finish(s):
+	var w: Dictionary = s.fleet.mosaic
+	w.log.append(w.aboard)
+	s.fleet.rail.reward += bonus(w.aboard)
+	w.aboard = 0
+	if w.queued: leave(s,w.queued)

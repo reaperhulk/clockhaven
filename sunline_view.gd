@@ -1,4 +1,5 @@
 extends RefCounted
+var mosaic := preload("res://mosaic_view.gd").new()
 const R = preload("res://sunline.gd")
 const M = preload("res://metalwork.gd")
 const U := Vector3.UP
@@ -292,6 +293,7 @@ func floor_piece(map,i: int,j: int,bake: bool):
 
 func sync(map,s):
 	if not R.open(s):
+		mosaic.sync(self,map,s)
 		if root:
 			root.queue_free()
 			root = null
@@ -302,6 +304,7 @@ func sync(map,s):
 			markets.clear()
 		return
 	if not root: build(map)
+	mosaic.sync(self,map,s)
 	var angle: float = map.weir.rows[7][0][1].rotation.y
 	for gear in feed:
 		angle = map.city.mesh_phase(PI,angle,34,34)
@@ -381,7 +384,11 @@ func press(g,p: Vector2) -> bool:
 	if close>=0:
 		held = 7
 		return true
+	if g.state.Mosaic.ready(g.state): return mosaic.press(self,g,p)
 	if R.count(g.state)==R.SIZE:
+		if not R.active(g.state) and mosaic.VIEW.has_point(p):
+			held = 11
+			return true
 		held = 6 if stop(g,p)>=0 else 8
 		return true
 	for k in 3:
@@ -395,6 +402,7 @@ func press(g,p: Vector2) -> bool:
 func release(g,p: Vector2):
 	var k := held
 	held = -1
+	if k>=10: return mosaic.release(self,g,k,p)
 	var s = g.state
 	var i := stop(g,p)
 	if k==8:
@@ -439,18 +447,23 @@ func tick(g):
 	if not inside:
 		heard = -1
 		return
-	if heard>=0 and R.count(s)>heard: g.play_sound(g.LATCH,-8.)
-	heard = R.count(s)
+	var progress: int = R.count(s)+s.Mosaic.count(s)
+	if heard>=0 and progress>heard: g.play_sound(g.LATCH,-8.)
+	heard = progress
 
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
+	if s.Mosaic.ready(s): return mosaic.overlay(self,h)
 	var n := R.count(s)
 	var w: Dictionary = s.fleet.get("rail",{})
 	var title := "Sunline   •   %d / 96 floors   •   +%d trade"%[n,R.reward(s)]
 	if close>=0:
 		return [title,"%s   •   Tap anywhere or press V to return"%R.STOPS[close]]
-	if n==R.SIZE and not R.active(s): return [title,"Eight stations restored   •   Tap a station to inspect"]
+	if n==R.SIZE and not R.active(s):
+		h.panel(218,625,148,49,h.INK,GOLD,12)
+		h.label(218,656,"Sunburst   [V]",16,GOLD,true,148)
+		return [title,"Eight stations restored   •   V to open Sunburst   •   Tap a station to inspect"]
 	var active := R.active(s)
 	var armed: bool = w and w.armed
 	var plan := R.manifest(s)
@@ -458,7 +471,7 @@ func overlay(h) -> Array:
 	var point: Vector2 = g.north.pointer
 	var help := "Drag materials to matching stations   •   195M brass per floor"
 	if n==R.SIZE:
-		help = "Eight stations restored   •   Tap a station to inspect"
+		help = "Eight stations restored   •   V to open Sunburst   •   Tap a station to inspect"
 	else:
 		for k in 3:
 			var p := tray(k).position
