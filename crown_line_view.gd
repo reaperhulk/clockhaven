@@ -65,6 +65,7 @@ func extend(v,map,at: int):
 		var p := start(v)+X*3.4*(i+1)
 		rail(map,bed,p,X)
 		lead.append(map.wheel(root,p,34,c.COPPER if i%2==0 else c.BRASS))
+		register(lead.back(),34,i%2==1)
 	map.Batch.bake_upright(bed,c.metal)
 
 func build_bay(v,map,n: int):
@@ -77,6 +78,7 @@ func build_bay(v,map,n: int):
 		var p := axis(v,n,0)+Z*3.4*(1-i)
 		rail(map,bed,p,-Z)
 		gears.append(map.wheel(body,p,34,c.COPPER if not i else c.BRASS))
+		register(gears.back(),34,i==1)
 	var p := axis(v,n,1)+X*1.7
 	c.box(bed,p-U*1.22,Vector3(13.7,.53,5.32),shade)
 	c.box(bed,p-U*.90,Vector3(13.74,.11,5.36),GOLD)
@@ -138,6 +140,38 @@ func build_bay(v,map,n: int):
 		stack.append(tier)
 	bays.append({"body":body,"gears":gears,"stack":stack,"pairs":[]})
 
+# Each size and metal has one draw. Keep the actual joint transforms
+# authoritative even when the camera switches to the distant castings.
+var groups := {}
+var batched := false
+
+func distant(v) -> bool:
+	if not wide or v.close!=-13 or not v.inside: return false
+	var camera: Camera3D = v.root.get_viewport().get_camera_3d()
+	return camera!=null and camera.size>=40.
+
+func register(node: Node3D,teeth: int,brass: bool):
+	var key := Vector2i(teeth,int(brass))
+	if not groups.has(key): groups[key] = {"nodes":[],"part":null}
+	groups[key].nodes.append(node)
+
+func present(v,map):
+	var small := distant(v)
+	if not small and not batched: return
+	for key in groups:
+		var group: Dictionary = groups[key]
+		if not group.part:
+			group.part = v.east.far_wheel(map.city,key.y,key.x,root)
+		var mesh: MultiMesh = group.part.multimesh
+		var nodes: Array = group.nodes
+		if small!=batched or mesh.instance_count!=nodes.size():
+			group.part.visible = small
+			mesh.instance_count = nodes.size()
+			for node in nodes: node.visible = not small
+		if small:
+			for i in nodes.size(): mesh.set_instance_transform(i,nodes[i].transform)
+	batched = small
+
 func sync(v,map,s,angle: float):
 	if not L.open(s):
 		if root:
@@ -145,6 +179,8 @@ func sync(v,map,s,angle: float):
 			root = null
 			bays.clear()
 			lead.clear()
+			groups.clear()
+			batched = false
 		return
 	var at := L.site(s)
 	if lead.size()<takeoff(at): extend(v,map,at)
@@ -172,11 +208,15 @@ func sync(v,map,s,angle: float):
 				var rise := U*(j+1)*STRIDE
 				var driver = map.wheel(b.body,axis(v,n,j)+rise,t,c.BRASS)
 				var driven = map.wheel(b.body,axis(v,n,j+1)+rise,68-t,c.COPPER)
+				register(driver,t,true)
+				register(driven,68-t,false)
 				b.pairs.append([driver,driven])
 			b.pairs[j][0].rotation.y = fmod(phase,TAU)
 			phase = c.mesh_phase(PI/2,phase,t,68-t)
 			b.pairs[j][1].rotation.y = fmod(phase,TAU)
 			if j==2: b.stack[j].rotation.y = fmod(phase,TAU)
+
+	present(v,map)
 
 func enter(v,g,overview := false):
 	if not L.open(g.state): return

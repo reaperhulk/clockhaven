@@ -94,9 +94,23 @@ func run():
 	settle(g)
 	g.update_camera()
 	await shot("line-wide")
+	if output:
+		print("Line overview | ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," calls | ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," primitives")
+		assert(d.batched and d.groups.size()==6)
+		assert(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)<500)
+		assert(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)<650000)
+		for group in d.groups.values():
+			for i in group.nodes.size():
+				assert(not group.nodes[i].visible)
+				assert(group.nodes[i].transform.is_equal_approx(group.part.multimesh.get_instance_transform(i)))
 	mesh(v.east.wheels.back()[0],d.lead.front(),34)
 	for i in range(1,d.lead.size()): mesh(d.lead[i-1],d.lead[i],34)
 	for n in 42: check(v,s,n)
+	press(g,d.VIEW.get_center())
+	settle(g)
+	g.update_camera()
+	g._process(.05)
+	assert(not d.batched and d.lead.front().visible)
 	print("Line motion error ",peak)
 	assert(peak<.0001)
 	print("PASS: line input")

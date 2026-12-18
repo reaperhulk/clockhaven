@@ -242,22 +242,25 @@ func sync(v,map,s,angle: float):
 			b.ballast.scale.y = 1.-.92*height
 	# Every right angle adds an integer number of teeth. All driven
 	# wheels therefore use just two phases regardless of branch order.
-	pose(map,v.inside and v.close in [-4,-6,-7,-10,-11] and current>=4,angle)
+	pose(map,v.inside and (v.close in [-4,-6,-7,-10,-11] or (v.close==-13 and v.line.distant(v))) and current>=4,angle)
 
 # At the full five-terrace view a tooth is under one pixel wide. Retain
 # all 34 caps and the enamel index. Skip hidden walls and bevels.
-func far_wheel(c,odd: int):
+func far_wheel(c,odd: int,teeth := 34,parent: Node3D = root):
 	var m := preload("res://metalwork.gd").new(true)
 	var tint: Color = c.BRASS if odd else c.COPPER
-	m.ring(1.29,1.59,.013,.1,tint,34)
-	for i in 34:
-		var a := TAU*i/34.
-		m.quad(m.radial(a-.051,1.58)+U*.064,m.radial(a+.051,1.58)+U*.064,
-			m.radial(a+.027,1.79)+U*.064,m.radial(a-.027,1.79)+U*.064,tint)
+	var pitch := .05*teeth
+	var base := 1.734/teeth
+	var tip := .918/teeth
+	m.ring(pitch-.41,pitch-.11,.013,.1,tint,teeth)
+	for i in teeth:
+		var a := TAU*i/teeth
+		m.quad(m.radial(a-base,pitch-.12)+U*.064,m.radial(a+base,pitch-.12)+U*.064,
+			m.radial(a+tip,pitch+.09)+U*.064,m.radial(a-tip,pitch+.09)+U*.064,tint)
 	for i in 8:
 		var a := TAU*i/8.
 		m.quad(m.radial(a-.21,.32)+U*.06,m.radial(a+.21,.32)+U*.06,
-			m.radial(a+.073,1.32)+U*.06,m.radial(a-.073,1.32)+U*.06,GOLD if i else MINT)
+			m.radial(a+.073,pitch-.38)+U*.06,m.radial(a-.073,pitch-.38)+U*.06,GOLD if i else MINT)
 	m.disk(.43,0.,.22,GOLD,10,true)
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -265,7 +268,7 @@ func far_wheel(c,odd: int):
 	var part := MultiMeshInstance3D.new()
 	part.multimesh = mesh
 	part.material_override = c.metal
-	root.add_child(part)
+	parent.add_child(part)
 	return part
 
 var distant := []
@@ -280,6 +283,8 @@ func pose(map,wide: bool,angle: float):
 			grouped = -1
 		for item in wheels: item[0].rotation.y = phases[item[1]]
 		return
+	# The Crown Line checks the exit joint while its mesh is batched.
+	if wheels: wheels.back()[0].rotation.y = phases[wheels.back()[1]]
 	if distant.is_empty(): distant = [far_wheel(map.city,0),far_wheel(map.city,1)]
 	var slots := [0,0]
 	if grouped!=wheels.size():
