@@ -409,6 +409,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/inspection/chapters"
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/rendered-chapters" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: chapter" godot --audio-driver Dummy --script tests/chapter_playtest.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/charter" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Crown Charter" godot --audio-driver Dummy --script tests/charter.gd
+          CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/queue" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: charter queue" godot --audio-driver Dummy --script tests/charter_queue.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/manual-charter" python3 tools/check_godot.py --expect "PASS: manual charter" godot --headless --script tests/charter_queue.gd -- --manual
       - name: Publish camera checks
         # Diagnostics are optional. All test steps remain mandatory.
         if: ${{ !cancelled() }}

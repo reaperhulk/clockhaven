@@ -610,7 +610,10 @@ func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector
 	game.focus = origin.lerp(target,t)
 	game.yaw = lerpf(start.x,finish.x,t)
 	game.pitch = lerpf(start.y,finish.y,t)+(.24 if selected in N.PRESSES else .49)*arc
-	game.zoom = lerpf(start.z,finish.z,t)+4.2*arc
+	var rise := 4.2
+	if sunline.inside and sunline.close==-12:
+		rise = clampf(origin.distance_to(target)*.34,6.,50.)
+	game.zoom = lerpf(start.z,finish.z,t)+rise*arc
 
 func view_yard(game,overlook: bool):
 	selected = 0
@@ -632,11 +635,11 @@ func view_garden(game,side: bool):
 	garden.side = side
 	frame(game,true,false,false,false,false,Extension.GARDEN)
 
-func view_rail(game,station := -1):
+func view_rail(game,station := -1,follow := false):
 	selected = 0
 	sunline.close = station
 	sunline.note = ""
-	frame(game,true,false,false,false,false,Extension.RAIL)
+	frame(game,true,false,follow,false,false,Extension.RAIL)
 
 func view_hours(game,which := -1):
 	selected = 0
@@ -1347,6 +1350,8 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		var start_view := Vector3(game.yaw,game.pitch,game.zoom)
 		var end_view := Vector3(yaw,tilt,size)
 		var duration := 1.1+absf(game.yaw-yaw)*.35
+		if sunline.inside and sunline.close==-12:
+			duration = minf(2.6,duration+game.focus.distance_to(pos)*.005)
 		game.flight.tween_method(follow_tool.bind(game,game.focus,pos,start_view,end_view),0.,1.,duration)
 		return
 	game.flight.tween_property(game,"focus",pos,0.78)
@@ -3692,6 +3697,9 @@ func overlay(h):
 		var tips := cutter.overlay(h)
 		goal = tips[0]
 		help = tips[1]
+	if sunline.inside and busy and sunline.close==-12:
+		goal = "Duets   •   Pumps %d → %d"%[sunline.duet.a+1,sunline.duet.b+1]
+		help = "Following the next performance" if s.Duet.active(s) else "Approaching the music boxes"
 	if sunline.inside and not busy:
 		var tips := sunline.overlay(h)
 		goal = tips[0]

@@ -4007,6 +4007,14 @@ func controls_menu():
 				["Sign plan","Fit earned settings"],
 				["Play next","Learn a missing setting"],
 				["Revise","Edit the signed layout"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-12 and game.north.sunline.duet.standby:
+			control_section(670,423,"Next charter duet",[
+				["Top lights","Live beats"],
+				["Ring on partner","Toggle second pump"],
+				["Teal row","Slide the next tune"],
+				["Queue","Start after this turn"],
+				["Cancel queue","Keep current turn"],
+				["New duet","Starts on one pump"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,423,"Channel settings",[
 				["Ring on partner","Toggle second pump"],

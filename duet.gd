@@ -102,12 +102,33 @@ static func couple(s) -> bool:
 	s.Honey.tune(s)
 	return true
 
-static func send(s,a: int,b: int,offset: int,kind: int) -> bool:
-	if active(s) or not open(s) or offset not in range(8) or kind not in [BALANCE,CHORD]: return false
+static func queued(s) -> Array:
+	return s.fleet.duet.get("queue",[]) if active(s) else []
+
+static func cancel(s) -> bool:
+	if not queued(s): return false
+	s.fleet.duet.erase("queue")
+	return true
+
+static func reserve(s,a: int,b: int,offset: int,kind: int) -> bool:
+	if not active(s) or queued(s) or Charter.crowned(s): return false
+	var plan := Charter.signed_plan(s)
+	var live: Array = s.fleet.duet.live
+	var id := key(a,b)
+	if not plan or id==key(live[0],live[1]) or mode(s,id)==kind: return false
+	if kind!=int(id not in plan) or not valid(s,a,b,offset,kind): return false
+	s.fleet.duet.queue = [a,b,offset,kind]
+	return true
+
+static func valid(s,a: int,b: int,offset: int,kind: int) -> bool:
+	if not open(s) or offset not in range(8) or kind not in [BALANCE,CHORD]: return false
 	if a not in range(28) or not s.Canopy.adjacent(a,b) or key(a,b) not in links(s): return false
 	if s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	var hits := profile(s,a,b)
-	if hits[offset]!=(hits.min() if kind==BALANCE else hits.max()): return false
+	return hits[offset]==(hits.min() if kind==BALANCE else hits.max())
+
+static func send(s,a: int,b: int,offset: int,kind: int) -> bool:
+	if active(s) or not valid(s,a,b,offset,kind): return false
 	if not s.fleet.has("duet"):
 		var assists := []
 		assists.resize(28)
@@ -141,10 +162,13 @@ static func finish(s):
 	install(s,id,kind)
 	w.medals[id*2+kind] = true
 	if Charter.signed_plan(s): Charter.check(s,links(s))
-	w.start = -1.
+	# Transfer at the shaft boundary, after the first fitting has changed
+	# pump demand. No free turn, shared clutch or idle governor step.
+	w.live = queued(s)
+	w.erase("queue")
+	w.start = s.Honey.travel(s) if w.live else -1.
 	w.paired = false
 	w.filled = 0.
-	w.live = []
 	s.Honey.tune(s)
 
 

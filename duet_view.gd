@@ -26,6 +26,10 @@ var start := Vector2.ZERO
 var note := ""
 var heard := -1
 var playing := false
+var standby := []
+var staged_for := -1
+var touched := false
+const CANCEL := Rect2(944,436,206,42)
 var bridges := {}
 var lights := []
 var bridge_meshes := {}
@@ -65,6 +69,7 @@ func bridge(v,map,id: int,kind: int):
 
 func sync(v,map,s):
 	if not D.open(s):
+		reset_standby()
 		previous.clear()
 		bridges.clear()
 		lights.clear()
@@ -108,31 +113,73 @@ func sync(v,map,s):
 		var t := fposmod(f*2.+.25*k,1.)
 		lights[k].position = v.canopy.center(v,pair[0]).lerp(v.canopy.center(v,pair[1]),.085+.83*t)+U*.32
 
-func view(g,wide := true):
+func reset_standby():
+	standby = []
+	staged_for = -1
+	touched = false
+
+func prepare(s):
+	if not D.active(s) or Charter.crowned(s): return
+	if not D.queued(s) and (not planning or not committed(s)): return
+	var job: Array = s.fleet.duet.live
+	var live := D.key(job[0],job[1])
+	if staged_for==live: return
+	reset_standby()
+	staged_for = live
+	if D.queued(s):
+		standby = D.queued(s).duplicate()
+		return
+	if job[3]!=int(live not in draft): return
+	for id in links:
+		var kind := int(id not in draft)
+		if id==live or D.mode(s,id)==kind: continue
+		var inlet := supply(s,id)
+		standby = [inlet,id%28 if inlet==id/28 else id/28,0,kind]
+		break
+
+func view(g,wide := true,follow := false):
+	reset_standby()
 	var s = g.state
 	if not D.open(s): return
 	if D.active(s):
 		var job: Array = s.fleet.duet.live
+		if D.queued(s) and not planning: open_plan(s)
 		a = job[0]
 		b = job[1]
 		offset = job[2]
+		if not wide: prepare(s)
 	elif wide:
 		a = -1
 		b = -1
 	note = ""
-	g.north.view_rail(g,-11 if wide or b<0 else -12)
-	g.survey.arrive(g)
+	g.north.view_rail(g,-11 if wide or b<0 else -12,follow)
+	if not follow: g.survey.arrive(g)
 
 func tick(v,g):
 	var s = g.state
 	var active := D.active(s)
+	if active:
+		var live: Array = s.fleet.duet.live
+		if v.inside and v.close<=-11 and (a!=live[0] or b!=live[1]):
+			heard = -1
+			if v.close==-12: view(g,false,true)
+			else:
+				a = live[0]
+				b = live[1]
+				offset = live[2]
+			g.play_sound(g.LATCH,-11.)
+		if v.inside and v.close==-12: prepare(s)
 	if playing and not active and v.inside and v.close<=-11:
 		g.play_sound(g.LATCH,-11.)
 		if v.close==-11:
 			a = -1
 			b = -1
 			note = ""
-		else: note = "Duet complete   •   V to choose another channel"
+		elif standby and (touched or v.held in [72,73,74]):
+			note = "Ready   •   Start the next duet when the pins match"
+		else:
+			reset_standby()
+			note = "Duet complete   •   V to choose another channel"
 	playing = active
 	if not active:
 		heard = -1
@@ -165,6 +212,13 @@ static func stop(k: int) -> Vector2:
 func handle(v,g) -> Vector2:
 	return g.screen_point(v.root.to_global(v.canopy.center(v,b)+U*3.6))
 
+func clutch_label(v,g) -> Rect2:
+	var point := handle(v,g)
+	return Rect2(minf(point.x+58.,1100.),clampf(point.y-29.,163.,364.),155.,58.)
+
+func clutch_hit(v,g,p: Vector2) -> bool:
+	return p.distance_to(handle(v,g))<68. or clutch_label(v,g).has_point(p)
+
 func open_plan(s):
 	planning = true
 	a = -1
@@ -184,7 +238,14 @@ func press(v,g,p: Vector2):
 			else: v.held = 69 if FIND.has_point(p) else 70
 		else: v.held = 67 if FIND.has_point(p) and not D.active(g.state) and D.next_channel(g.state,links)>=0 else 60
 	elif BACK.has_point(p): v.held = 61
-	elif D.active(g.state) and p.distance_to(handle(v,g))<68.: v.held = 66
+	elif D.active(g.state) and clutch_hit(v,g,p): v.held = 66
+	elif standby:
+		if D.queued(g.state):
+			if CANCEL.has_point(p): v.held = 75
+		elif STRIP.has_point(p): v.held = 72
+		else:
+			for k in 2:
+				if Rect2(stop(k)-Vector2(125,55),Vector2(250,110)).has_point(p): v.held = 73+k
 	elif not D.active(g.state):
 		if STRIP.has_point(p) or p.distance_to(v.canopy.point(g,b)-Vector2(0,97))<95.: v.held = 62
 		for k in 2:
@@ -193,6 +254,38 @@ func press(v,g,p: Vector2):
 
 func release(v,g,k: int,p: Vector2):
 	var s = g.state
+	if k>=72:
+		if not standby: return
+		if k==75:
+			if CANCEL.has_point(p) and D.cancel(s):
+				g.play_sound(g.LATCH,-11.)
+				g.save()
+			return
+		touched = true
+		if k==72:
+			standby[2] = posmod(standby[2]+roundi((p.x-start.x)/STEP),8)
+			note = ""
+			g.play_sound(g.SEAT,-11.)
+			return
+		if p.distance_to(start)>=48.: return
+		if k-73!=standby[3]:
+			note = "Choose the charter setting"
+			return
+		var x: int = standby[0]
+		var y: int = standby[1]
+		if D.active(s):
+			if not D.reserve(s,x,y,standby[2],standby[3]):
+				note = "Slide the teal row to match the target"
+				return
+		else:
+			if not D.send(s,x,y,standby[2],standby[3]):
+				note = "Slide the teal row to match the target"
+				return
+			view(g,false,true)
+		note = ""
+		g.save()
+		g.play_sound(g.LATCH,-9.)
+		return
 	if k>=68:
 		if D.active(s): return
 		if k==71 and REVISE.has_point(p) and not Charter.crowned(s):
@@ -233,7 +326,7 @@ func release(v,g,k: int,p: Vector2):
 			g.play_sound(g.SEAT,-11.)
 		return
 	if k==66:
-		if p.distance_to(handle(v,g))<68. and D.couple(s):
+		if clutch_hit(v,g,p) and D.couple(s):
 			g.play_sound(g.LATCH,-11.)
 			g.save()
 	elif k==67:
@@ -274,6 +367,7 @@ func release(v,g,k: int,p: Vector2):
 		g.play_sound(g.SEAT,-11.)
 	elif k in [63,64] and p.distance_to(start)<48.:
 		if D.send(s,a,b,offset,k-63):
+			prepare(s)
 			g.play_sound(g.LATCH,-9.)
 			note = ""
 			g.save()
@@ -482,25 +576,46 @@ func overlay(v,h) -> Array:
 	h.panel(548,106,184,45,h.INK,GOLD,12)
 	h.label(548,135,"Channels   [V]",17,GOLD,true,184)
 	h.panel(349,106,186,45,h.INK,GOLD,11)
-	h.label(349,135,"Supply   %.1f / turn"%s.Canopy.flow(s,a),16,GOLD,true,186)
-	h.panel(745,106,186,45,h.INK,TEAL,11)
-	h.label(745,135,"Partner   •   %d / 8"%offset,16,TEAL,true,186)
-	var d := offset
-	if v.held==62: d = posmod(offset+roundi((g.north.pointer.x-start.x)/STEP),8)
-	var x := D.rhythm(s,a)
-	var y := D.rhythm(s,b)
-	var values := D.profile(s,a,b)
+	var editing := not standby.is_empty()
 	var active := D.active(s)
 	var f := D.progress(s)
+	h.panel(745,106,186,45,h.INK,TEAL,11)
+	if editing and active:
+		h.label(349,135,"Live   •   Pumps %d → %d"%[a+1,b+1],16,GOLD,true,186)
+		# Pin centres cross the read head halfway through each eighth.
+		for j in 8:
+			var hit := f*8.-.5-j
+			var tint: Color = GOLD if hit>=0. and hit<1. else TEAL if hit>=0. else h.EDGE
+			h.draw_circle(Vector2(765+j*21,129),6 if tint==GOLD else 4,tint,true,-1,true)
+	else:
+		h.label(349,135,"Supply   %.1f / turn"%s.Canopy.flow(s,a),16,GOLD,true,186)
+		h.label(745,135,"Partner   •   %d / 8"%offset,16,TEAL,true,186)
+	var reserved := not D.queued(s).is_empty()
+	var source: int = standby[0] if editing else a
+	var partner: int = standby[1] if editing else b
+	var d: int = standby[2] if editing else offset
+	if v.held in [62,72]: d = posmod(d+roundi((g.north.pointer.x-start.x)/STEP),8)
+	var x := D.rhythm(s,source)
+	var y := D.rhythm(s,partner)
+	var values := D.profile(s,source,partner)
 	h.panel(101,431,1078,244,h.INK,h.EDGE,17)
 	var turns := D.period(s)*(1.-f) if active else D.turns(s,a)
 	var load := D.load_at(s) if active else D.demand(s,a)
-	h.label(372,463,"%d pairs   •   %.1f turns left   •   %.2f N·m"%[values[d],turns,load],18,h.WHITE,true,536)
+	if editing:
+		var head := "Queued" if reserved else "Prepare next" if active else "Next duet"
+		h.label(132,464,"%s   •   Pumps %d → %d"%[head,source+1,partner+1],18,TEAL,true)
+		h.label(411,463,"%d pairs   •   %s target"%[values[d],"Chord" if standby[3] else "Balance"],18,h.WHITE,true,458)
+		if reserved:
+			h.panel(CANCEL.position.x,CANCEL.position.y,CANCEL.size.x,CANCEL.size.y,h.INK,h.EDGE,10)
+			h.label(944,463,"Cancel queue",16,GOLD,false,206)
+		else: h.label(904,463,"Supply   •   %.1f / turn"%s.Canopy.flow(s,source),16,h.FAINT,false,260)
+	else:
+		h.label(372,463,"%d pairs   •   %.1f pump turns left   •   %.2f N·m"%[values[d],turns,load],18,h.WHITE,true,536)
 	h.panel(411,527,458,59,INK,TEAL,12)
 	for j in 8:
 		var beat := posmod(j-d,8)
 		var left := 444+j*STEP
-		if active and j==floori(f*8): h.draw_rect(Rect2(left-21,474,42,114),Color(1.,.85,.5,.24))
+		if active and not editing and j==floori(f*8): h.draw_rect(Rect2(left-21,474,42,114),Color(1.,.85,.5,.24))
 		h.label(left-22,510,str(x[j]),23,GOLD,true,44)
 		h.label(left-22,564,str(y[beat]),23,TEAL,true,44)
 		h.label(left-22,607,str(x[j]*y[beat]),15,h.FAINT,false,44)
@@ -508,11 +623,16 @@ func overlay(v,h) -> Array:
 		var target: int = values.max() if k else values.min()
 		var color := GOLD if k else TEAL
 		var p := stop(k)
+		if editing and k!=standby[3]: color = h.FAINT
 		h.panel(p.x-125,p.y-55,250,110,INK,color if target==values[d] else h.EDGE,13)
-		var earned := D.earned(s,D.key(a,b),k)
+		var earned := D.earned(s,D.key(source,partner),k)
 		h.label(p.x-125,p.y-22,("Chord" if k else "Balance")+("   •   Earned" if earned else "   •   New"),17,color,true,250)
 		h.label(p.x-125,p.y+9,"Target   %d pairs"%target,17,h.WHITE,true,250)
-		h.label(p.x-125,p.y+37,"+32 trade" if k else "−12% pump load",16,color,false,250)
+		var action := "+32 trade" if k else "−12% pump load"
+		if editing:
+			action = "Queued" if reserved else "Queue" if active else "Play"
+			if k!=standby[3]: action = "Outside plan"
+		h.label(p.x-125,p.y+37,action,16,color,false,250)
 	var mode := D.mode(s,D.key(a,b))
 	var line: String = ["Balance fitted","Chord fitted","Untuned"][mode if mode>=0 else 2]
 	var channel := D.key(a,b)
@@ -523,13 +643,24 @@ func overlay(v,h) -> Array:
 	if Charter.crowned(s): info = "Crown earned   •   Both earned bonuses stay active"
 	elif planning and committed(s):
 		info = "Crown Charter   •   Play "+("Balance" if channel in draft else "Chord")+"   •   V to return to the plan"
+	if editing:
+		info = "Starts after this turn   •   The second pump releases at changeover" if reserved else "Slide the teal row   •   Select the matching charter target"
+		if note: info = note
 	h.label(212,648,info,16,h.WHITE,false,856)
 	if active:
 		h.draw_rect(Rect2(130,661,1020*f,5),TEAL)
 		var paired: bool = s.fleet.duet.paired
 		var point := handle(v,g)
-		h.draw_arc(point,64,0.,TAU,64,GOLD if paired else TEAL,3.,true)
-		var action := "Release" if paired else "Engage"
+		var tint := GOLD if paired else TEAL
+		var tag := clutch_label(v,g)
+		h.draw_arc(point,64,0.,TAU,64,h.INK,7.,true)
+		h.draw_arc(point,64,0.,TAU,64,tint,3.,true)
+		h.panel(tag.position.x,tag.position.y,155,58,h.PANEL if clutch_hit(v,g,h.mouse) else INK,tint,13)
+		h.label(tag.position.x,tag.position.y+23,"Release pump 2" if paired else "Engage pump 2",16,tint,true,155)
+		h.label(tag.position.x,tag.position.y+44,("−" if paired else "+")+"%.2f N·m"%D.demand(s,b),15,h.WHITE,false,155)
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)/D.period(s)
-		return [title,"%d%%   •   %.1f rpm   •   Tap the ring   •   %s pump 2   %s%.2f N·m"%[f*100,rpm,action,"−" if paired else "+",D.demand(s,b)]]
+		var eta := "Stopped" if rpm<.01 else "≈ %d s left"%ceili((1.-f)*60./rpm)
+		if editing: title = "Live   •   %.1f pump turns left   •   %.2f N·m"%[turns,load]
+		return [title,"%d%%   •   Cylinder   %.1f rpm   •   %s"%[f*100,rpm,eta]]
+	if editing: return ["Next duet   •   %.2f N·m"%D.demand(s,source),"Finish the pattern and press Play to start"]
 	return [title,note if note else "Slide the teal row   •   Each column multiplies the two pin counts   •   Choose a matching target"]

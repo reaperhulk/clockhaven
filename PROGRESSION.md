@@ -613,6 +613,10 @@ On the active layout, 14 Balance and 31 Chord links deliver 992 trade while prot
 
 Completing a signed layout activates both bonuses on every channel where both medals have been earned, including medals acquired later. Switching arrangements preserves the crown. The reward is local to the restored kingdom.
 
+The chapter picker opens the charter with 45 Chord medals. Its 14 missing Balance performances can run in sequence. The player prepares one future arrangement at a time. Reserving the next pattern consumes no water or torque, and cancelling leaves the live cylinder phase unchanged. At the end of a turn the new fittings take effect before the next pump connects. A saved queue also runs during offline progress. An unsubmitted slide stays editable if the current duet ends during the gesture.
+
+The separate test in `tests/charter_queue.gd` follows these 14 performances with both pumps, allowing time for controls and tracking camera travel. It checks a cancellation, a stopped drive, recovery, a late release and the resulting 59 medals. Run the same test with `-- --manual` to visit the plan after each performance. With one-second decisions and both pumps, the queue took 5m 01s and the manual route took 5m 45s from first Play through the crown. These times exclude layout design. Both runs earned the same 59 medals.
+
 ## Four-second decisions with optional assists
 
 Run `python3 tools/fieldwork.py /tmp/clockhaven-fieldwork` from the project root. This uses a temporary save folder. CI runs the same test alongside the two standard routes and publishes `inspection-fieldwork` with a CSV timeline and a summary. The replay uses the slower route’s four-second decision setting and takes optional hands-on actions. It preserves the low ratios in Gale Reach and the slower lifts on the North Causeway. It fails if any section after the Crown beacon goes more than a minute between pointer gestures.

@@ -10,7 +10,7 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?
 - In **Duets**, earn a medal and then aim for the opposite target on the same channel. What changes about your approach?
 
-- In **Crown Charter**, cover all 28 pumps with teal while meeting the trade goal. Can you tell which settings signing will change and which still need a performance?
+- In **Crown Charter**, cover all 28 pumps with teal while meeting the trade goal. Can you tell which settings signing will change and which still need a performance? While the first duet plays, line up the second one and queue it. Which pumps are turning now? When the camera moves, does the change in speed make sense?
 
 Use **Test → Display** in the upper left to copy results before ending the test. The clock starts when the chapter opens and includes time reading help. First progress records the first change in that destination’s counter. For example, Northreach counts completed beacons, including the work to build their bridges and towers.
 
@@ -239,4 +239,12 @@ CLOCKHAVEN_CHAPTERS="$PWD/playtests" XDG_DATA_HOME="$(mktemp -d)" godot --headle
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/chapter_playtest.gd
 mkdir -p builds/chapters
 CHAPTER_SHOTS="$PWD/builds/chapters" XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/chapter_playtest.gd
+```
+
+To record nine seconds of the charter handoff at 30 simulation steps per second, run these commands in a graphical Linux session. The recording is silent. A fresh folder keeps the recovery test separate from your game.
+
+```sh
+mkdir -p builds/transfer
+CHARTER_FILM="$PWD/builds/transfer" XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/charter_queue.gd
+ffmpeg -framerate 30 -i builds/transfer/%04d.png -frames:v 270 -c:v libx264 -pix_fmt yuv420p -movflags +faststart builds/transfer.mp4
 ```
