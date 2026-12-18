@@ -44,6 +44,7 @@ func run():
 	var cursor = preload("res://tests/pointer.gd").new()
 	game.hud.add_child(cursor)
 	var driver: MeshInstance3D = game.island.works_pairs[0][0]
+	var initial_x: float = game.screen_point(driver.global_position).x
 	var angle := 0.0
 	var hand := 0
 	var motor := 0
@@ -59,6 +60,12 @@ func run():
 			move(grip(angle))
 		if i==72: button(grip(angle),false)
 		if i==90: s.brass = s.cost(site)
+		# Cross the stereo field with the motor running. Keep the
+		# original hand strokes and payment in the focused view.
+		if i>=73:
+			var x := lerpf(initial_x,224.,smoothstep(73,97,i))
+			x += 832.*smoothstep(115,129,i)-416.*smoothstep(147,160,i)
+			game.pan(Vector2(x-game.screen_point(driver.global_position).x,0))
 		if i==142: game.act("shift")
 		if i==185: game.act("mute")
 		cursor.show_at(grip(angle),i>=10 and i<72)

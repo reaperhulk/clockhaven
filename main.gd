@@ -37,6 +37,7 @@ var orbit_hint := 0.0
 var pivot_learned := false
 var start := Vector2.ZERO
 var sounds := []
+var panners: Array[AudioEffectPanner] = []
 var lift_audio := preload("res://lift_sound.gd").new()
 const STARTER_NOTES = [
 	preload("res://audio/starter0.wav"),
@@ -167,6 +168,16 @@ func _ready():
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)
+		# Give each short impact its own pan so overlapping mechanisms
+		# can strike on opposite sides without moving a previous tail.
+		if i<3:
+			var index := AudioServer.bus_count
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(index,"Impact_%d_%d"%[get_instance_id(),i])
+			sound.bus = AudioServer.get_bus_name(index)
+			var effect := AudioEffectPanner.new()
+			AudioServer.add_bus_effect(index,effect)
+			panners.append(effect)
 	add_child(hud)
 	if not benchmarking and get_tree().current_scene==self: chamber.setup(self)
 	bezel.size = Vector2(1280,800)
@@ -3287,7 +3298,12 @@ func _process(delta):
 	var load := pending_load()
 	var workshop := audible_workshop()
 	var shaft: float = state.shafts[region-1] if region else 0.0
-	if workshop>=0: shaft = lift_audio.workshop_angle(state,workshop)
+	# A completion can advance the level before its roof has been built.
+	# Remember the driver that is actually turning on this frame.
+	var driver := Vector3.ZERO
+	if workshop>=0:
+		shaft = lift_audio.workshop_angle(state,workshop)
+		driver = island.START_SOCKET if state.starting() else socket_face(workshop)
 	var previous_angle := state.output_angle
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.next_tool_price(region)
@@ -3335,7 +3351,9 @@ func _process(delta):
 		if island.press.strikes(previous_angle*ratio,state.output_angle*ratio,delta):
 			sound_press((state.output_angle-previous_angle)*ratio/delta)
 	var hit := lift_audio.sample(state,region,shaft,delta) if region else lift_audio.workshop(state,workshop,shaft,delta)
-	if hit: play_sound(hit,lift_audio.gain)
+	if hit:
+		if region: driver = island.districts.lines[region].origin
+		play_sound(hit,lift_audio.gain,screen_point(driver).x)
 	sound_load_change(load)
 	# The spire clutch changes direction when the final pawl unlocks.
 	# A held copper gear must not start turning the dial under the cursor.
@@ -3434,15 +3452,22 @@ func _notification(what):
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
 		save()
 
+func _exit_tree():
+	for i in panners.size():
+		var index := AudioServer.get_bus_index(sounds[i].bus)
+		if index>0: AudioServer.remove_bus(index)
+	panners.clear()
+
 func sound_press(speed: float):
 	var frame := island.press.frame
 	if not is_instance_valid(frame) or not frame.is_visible_in_tree(): return
 	var bed := frame.to_global(Vector3(0,island.press.BED,0.325))
-	if not get_viewport().get_visible_rect().has_point(screen_point(bed)): return
+	var point := screen_point(bed)
+	if not get_viewport().get_visible_rect().has_point(point): return
 	var facing := frame.global_basis.z.dot(camera.global_basis.z)
 	var gain := smoothstep(0.05,0.65,facing)*(1.0-smoothstep(3,12,zoom))
 	gain *= clampf(speed/3,0.15,1.0)
-	if gain>0.04: play_sound(PRESS_HIT,linear_to_db(gain))
+	if gain>0.04: play_sound(PRESS_HIT,linear_to_db(gain),point.x)
 
 # Keep the three sustained parts and the player's strikes independent.
 func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
@@ -3454,7 +3479,7 @@ func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
 	channel.stream = sample
 	channel.play()
 
-func play_sound(sample: AudioStreamWAV, gain := 0.0):
+func play_sound(sample: AudioStreamWAV, gain := 0.0, source_x := 640.0):
 	if state.muted: return
 	if sample.resource_path.contains("sky_bell"): chamber.feature()
 	# Keep bell decay separate from the ratchet. Bound simultaneous
@@ -3465,6 +3490,8 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	elif sample!=BELL and sample!=FINISH:
 		slot = voice
 		voice = (voice+1)%3
+		# Keep both ears in the mix. Center non-spatial sounds on reuse.
+		panners[slot].pan = clampf((source_x-640.)/1280.,-.5,.5)
 	var sound: AudioStreamPlayer = sounds[slot]
 	# Keep repeated contacts distinct. Reset pooled voices before playing
 	# a tuned sample, especially the six notes of the starter ring.

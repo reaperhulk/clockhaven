@@ -69,7 +69,17 @@ def check_workshop(signal):
         assert score.max() > .20, f"Missing workshop strike at {frame}"
         gains.append(score.max())
     assert max(gains[2:]) < min(gains[:2])*.6, "Motor masks hand strokes"
-    print("PASS: eight workshop contacts, quiet retrace, powered handoff and mute")
+    return np.array(gains)
+
+
+def check_workshop_stereo(signal):
+    # Correlate each tongue separately in both channels so the louder
+    # gear shift at 142 cannot hide a misplaced impact at 145.
+    left, right = [check_workshop(signal[channel::2]) for channel in range(2)]
+    pan = (right-left)/(right+left)
+    print("Workshop pan", pan.round(3))
+    assert np.all(abs(pan[2:]-[-.325,-.325,.325,.325,0,0]) < .045), pan
+    print("PASS: eight workshop contacts, quiet retrace, powered handoff, stereo tracking and mute")
 
 
 STARTER_PITCHES = [392, 440, 494, 587, 659, 784]
@@ -198,7 +208,7 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     if opening:
         return check_opening(signal[::2])
     if workshop:
-        return check_workshop(signal[::2])
+        return check_workshop_stereo(signal)
     if mint_log:
         return check_tables(signal[::2], mint_log)
     if cam:
@@ -217,6 +227,9 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     powered = onsets[onsets > 280]
     assert len(powered) == 3 and np.max(np.abs(powered-[284, 321, 357])) <= 2, powered
     assert peak[powered].mean() < peak[hand].mean(), "Motor masks hand strokes"
+    impacts = np.abs(signal[:frames*3200].reshape(frames, 1600, 2)[powered]).max(axis=1)
+    balance = (impacts[:,1]-impacts[:,0])/impacts.sum(axis=1)
+    assert np.allclose(balance, [-.25,.25,0], atol=.01), balance
     print(f"PASS: {len(hand)} hand ticks, quiet retrace and stall, "
           f"powered restart, {20*math.log10(peak.max()):.1f} dBFS peak")
 

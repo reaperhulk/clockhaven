@@ -54,6 +54,7 @@ func run():
 	var orbit := "--miter" in OS.get_cmdline_user_args()
 	if orbit: assert(folder and DisplayServer.get_name()!="headless")
 	var record := "--record" in OS.get_cmdline_user_args()
+	var buses := AudioServer.bus_count
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
 	root.add_child(game)
@@ -136,12 +137,24 @@ func run():
 	assert(game.voice==voice)
 	game.yaw -= PI
 	game.update_camera()
+	# Side-to-side anvil hits must not drag later centered cues with them.
+	for x in [160.,1120.,640.]:
+		var bed: Vector3 = press.frame.to_global(Vector3(0,press.BED,.325))
+		game.pan(Vector2(x-game.screen_point(bed).x,0))
+		game.sound_press(3)
+		assert(is_equal_approx(game.panners[voice].pan,(x-640.)/1280.))
+		voice = (voice+1)%3
+		assert(game.voice==voice)
+	game.play_sound(game.SEAT)
+	assert(game.panners[voice].pan==0.)
+	voice = game.voice
 	s.muted = true
 	game.sound_press(3)
 	assert(game.voice==voice)
 	assert(not press.strikes(0,10,0.5) and not press.strikes(10,0,DT))
 	print("PASS: 720 press poses, ",strikes," strikes, ",still," stalled frames and restart")
 	game.free()
+	assert(AudioServer.bus_count==buses)
 	await process_frame
 	await create_timer(0.4).timeout
 	quit()

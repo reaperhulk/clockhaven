@@ -129,6 +129,11 @@ func run():
 		if i==156: game.act("shift")
 		if i==222: game.build_project(3,1)
 		if i==266: game.act("shift")
+		# Move the live lift across the view after the overload clears.
+		if i in [275,310,345]:
+			var x := 640. if i==345 else (320. if i==275 else 960.)
+			var hub: Vector2 = game.screen_point(game.island.districts.lines[5].origin)
+			game.pan(Vector2(x-hub.x,0))
 		var slot: int = game.voice
 		game._process(DT)
 		var current: float = s.shafts[4]
