@@ -77,28 +77,55 @@ static func angle(s) -> float:
 	var j := job(s)
 	return clampf((s.Honey.travel(s)-j.start)*s.Rime.ratio(s),0.,TAU*turns(j.tooth))
 
-static func ready(s) -> bool:
-	if not active(s): return false
-	var turn := angle(s)/TAU
-	return floori(turn)>=job(s).balanced and fmod(turn,1.)>=.35 and s.Honey.rpm(s)>.01
+const TRIGGER := .35
 
-static func balance(s) -> bool:
-	if not ready(s): return false
+# A stop can be set before its turn. Only the carrier crossing the
+# corresponding cam (or fitting it while raised) releases the weight.
+static func pending(s) -> int:
+	return job(s).get("pending",0)
+
+static func capacity(s) -> int:
+	if not active(s) or pending(s): return 0
+	var j := job(s)
+	var next := maxi(j.balanced,floori(angle(s)/TAU))
+	return mini(1 if count(s)<3 else 3,turns(j.tooth)-next)
+
+static func ready(s) -> bool:
+	if not capacity(s): return false
+	var turn := angle(s)/TAU
+	return floori(turn)>=job(s).balanced and fmod(turn,1.)>=TRIGGER and s.Honey.rpm(s)>.01
+
+static func engage(s):
 	var j := job(s)
 	j.trim_start = angle(s)
 	j.adjustments += 1
-	j.balanced = floori(angle(s)/TAU)+1
+	j.balanced += 1
+	j.pending -= 1
 	j.load *= .85
 	s.Honey.tune(s)
+
+static func set_stops(s,amount: int) -> bool:
+	if amount<=0 or amount>capacity(s) or s.Honey.rpm(s)<=.01: return false
+	var j := job(s)
+	var now := ready(s)
+	j.balanced = maxi(j.balanced,floori(angle(s)/TAU))
+	j.pending = amount
+	if now: engage(s)
 	return true
 
 static func limit(s) -> float:
 	if not active(s): return INF
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+(job(s).stop-h.travel)/s.Honey.ratio(h.gear)
+	var j := job(s)
+	var target: float = j.stop
+	if pending(s): target = j.start+TAU*(j.balanced+TRIGGER)/s.Rime.ratio(s)
+	return h.anchor+(target-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
+	if pending(s):
+		engage(s)
+		return
 	var p: Dictionary = s.fleet.peal
 	if not p.has("cuts"): p.cuts = []
 	p.cuts.append(p.etch.bore)

@@ -17,6 +17,9 @@ var wide := false
 var focus := 0
 var held := -1
 var notice := ""
+var traced := 0
+var cut := -1
+var previous := Vector2.ZERO
 
 func axis(map,i: int) -> Vector3:
 	var a: Vector3 = map.choir.axis(map,4)
@@ -81,7 +84,13 @@ func build(map,i: int):
 	var pen = c.group(bed,Vector3.ZERO)
 	c.drum(pen,-U*.23,.089,.46,GOLD)
 	c.drum(pen,-U*.035,.123,.085,MINT)
-	beds.append({"drive":drive,"sun":sun,"arm":arm,"weight":weight,"planets":planets,"pen":pen,"bed":bed})
+	var stops := []
+	for h in 3:
+		var post = c.group(bed,Vector3.ZERO)
+		c.drum(post,U*.13,.17,.26,GOLD)
+		c.drum(post,U*.28,.20,.06,MINT)
+		stops.append(post)
+	beds.append({"drive":drive,"stops":stops,"sun":sun,"arm":arm,"weight":weight,"planets":planets,"pen":pen,"bed":bed})
 
 func offset(k: int,bore: int) -> Vector3:
 	return Z*(E.TEETH[k]*.05*(.78 if bore else -.48))
@@ -151,8 +160,12 @@ func sync(map,s):
 		var angle := 0. if done else a
 		d.arm.rotation.y = fmod(angle,TAU)
 		var trim: float = 0.
-		if not done and E.active(s) and job.balanced:
+		if not done and E.active(s) and job.adjustments:
 			trim = (job.adjustments-1+smoothstep(0.,.26,a-job.trim_start))/E.turns(k)
+		for h in 3:
+			var pin = d.stops[h]
+			pin.visible = not done and h<E.pending(s)
+			if pin.visible: pin.position = stop_position(n,job.adjustments+h)
 		d.weight.position.z = -2.28-.75*trim
 		for j in 3: d.planets[j].visible = i*3+j==k
 		d.pen.visible = not done and E.active(s)
@@ -173,10 +186,54 @@ func bearing(g,k: int) -> Vector2:
 func socket(g,k: int,b: int) -> Vector2:
 	return point(g,U*6.48+tip(k,b,0.))
 
-func trim_point(g) -> Vector2:
+func stop_position(n: int,index: int) -> Vector3:
+	var a := TAU*(n+index*5)/12.
+	return U*5.91+Z.rotated(U,a)*5.05
+
+func trim_point(g,index := 0) -> Vector2:
 	var s = g.state
-	var a: float = TAU*(E.count(s)+E.job(s).balanced*5)/12.
-	return point(g,U*5.91+Z.rotated(U,a)*5.05)
+	return point(g,stop_position(E.count(s),E.job(s).adjustments+index))
+
+func trace_stops(g,p: Vector2):
+	var s = g.state
+	if cut!=E.count(s) or not E.active(s):
+		held = -1
+		return
+	if traced<E.capacity(s):
+		var pin := trim_point(g,traced)
+		if Geometry2D.get_closest_point_to_segment(pin,previous,p).distance_to(pin)<38:
+			traced += 1
+			g.play_sound(g.SEAT,-15.)
+	previous = p
+
+func marks(h):
+	var g = h.game
+	var s = g.state
+	var origin := hub(g)
+	h.ring(origin,32,h.GOLD)
+	var selected := traced if held==24 else 0
+	for i in E.capacity(s):
+		var p := trim_point(g,i)
+		var on := i<selected
+		var next := i==selected
+		var tint: Color = h.GOLD if on else (h.MINT if next else h.FAINT)
+		var r := 21 if next else 17
+		h.draw_circle(p,r,h.INK)
+		h.ring(p,r,tint)
+		h.label(p.x-r,p.y+6,str(i+1),17,tint,true,r*2)
+		if on:
+			var v := origin.direction_to(p)
+			h.draw_line(origin+v*(34 if i==0 else 20),p-v*20,h.INK,6,true)
+			h.draw_dashed_line(origin+v*(34 if i==0 else 20),p-v*20,h.GOLD,2,9,true,true)
+		if next:
+			var dir := origin.direction_to(p)
+			var head := p-dir*29.
+			var wing := dir.orthogonal()*8
+			var tail := head-dir*13
+			var tri := PackedVector2Array([head,tail+wing,tail-wing])
+			h.draw_colored_polygon(tri,h.MINT)
+			h.draw_polyline(PackedVector2Array([head,tail+wing,tail-wing,head]),h.INK,2,true)
+		origin = p
 
 func tray(k: int) -> Rect2:
 	return Rect2(1010,211+119*(k%3),230,96)
@@ -187,8 +244,12 @@ func press(g,p: Vector2) -> bool:
 	held = -1
 	notice = ""
 	var s = g.state
-	if E.ready(s):
-		if hub(g).distance_to(p)<51: held = 24
+	if E.capacity(s) and s.Honey.rpm(s)>.01:
+		if hub(g).distance_to(p)<51:
+			held = 24
+			traced = 0
+			cut = E.count(s)
+			previous = p
 	elif E.active(s) or E.count(s)==E.SIZE or s.Peal.active(s): return true
 	elif E.job(s):
 		if hub(g).distance_to(p)<51: held = 23
@@ -203,7 +264,9 @@ func release(g,p: Vector2):
 	var s = g.state
 	var ok := false
 	if action==24:
-		if E.ready(s) and trim_point(g).distance_to(p)<45: ok = E.balance(s)
+		trace_stops(g,p)
+		if cut==E.count(s) and traced and E.active(s) and trim_point(g,traced-1).distance_to(p)<45:
+			ok = E.set_stops(s,traced)
 	elif action==23 and E.job(s):
 		for b in 2:
 			if socket(g,E.job(s).tooth,b).distance_to(p)<27: ok = E.start(s,b)
@@ -237,11 +300,21 @@ func overlay(h) -> Array:
 		h.label(992,237,"Carrier   %.1f rpm"%rpm,18,h.WHITE,false,258)
 		h.label(992,273,"Planet   %.1f rpm"%(rpm*(1.+float(E.SUN[k/3])/E.TEETH[k])),18,h.MINT,false,258)
 		title = "Cutting   •   %.1f N·m at the feed"%j.load
-		help = "Balance the carrier after 35% of each turn"
-		if E.ready(s):
-			h.ring(hub(g),32,h.GOLD)
-			h.ring(trim_point(g),24,h.MINT)
-			help = "Drag the gold centre to the mint rim mark to ease load by 15%"
+		var eta: float = maxf(0.,j.balanced+E.TRIGGER-revolutions)
+		help = "Balanced   •   Finishing the cut"
+		if rpm<=.01:
+			help = "Drive stopped   •   Use Reduction or enable the governor"
+		elif E.pending(s):
+			var pin := trim_point(g)
+			h.ring(pin,20,h.FAINT)
+			var progress := clampf(1.-eta,0.,1.)
+			if progress>.001: h.draw_arc(pin,20,-PI/2,-PI/2+TAU*progress,56,h.MINT,5,true)
+			help = "%d armed   •   Next stop in %.2f turns   •   Load falls 15%%"%[E.pending(s),eta]
+		elif E.capacity(s):
+			marks(h)
+			help = "Drag the centre to 1   •   Set a stop to ease load by 15%"
+			if E.capacity(s)>1: help = "Drag from the centre through the numbers   •   Each stop eases load by 15%"
+			if held==24 and traced: help = "Release on 1 to arm one stop" if traced==1 else "Release on %d to arm %d stops"%[traced,traced]
 	elif j:
 		h.ring(hub(g),32,h.GOLD)
 		for b in 2:
@@ -262,5 +335,9 @@ func overlay(h) -> Array:
 			h.label(1090,y+70,"%d lobes · %d turns"%[E.lobes(t),E.turns(t)],16,h.MINT)
 		if notice: help = notice
 	if held>=0:
-		g.north.arrow(h,hub(g) if held>=23 else tray(held).get_center(),g.north.pointer)
+		var start: Vector2 = hub(g) if held>=23 else tray(held).get_center()
+		if held==24 and traced:
+			if cut!=n or not E.active(s): return [title,help]
+			start = trim_point(g,traced-1)
+		if start.distance_to(g.north.pointer)>5: g.north.arrow(h,start,g.north.pointer)
 	return [title,help]

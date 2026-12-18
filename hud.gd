@@ -3602,7 +3602,7 @@ func controls_menu():
 				["Hub → stylus","Choose a radius to start"],
 				["Fine","Less torque, +4 trade"],
 				["Bold","More torque, +7 trade"],
-				["Hub → rim mark","Ease load by 15%"],
+				["Hub → number","Arm a stop for −15% load"],
 				["V","Survey the drive"]])
 		elif game.north.choir.inside:
 			control_section(670,175,"Belfry   [5]",[
@@ -3916,7 +3916,7 @@ func controls_menu():
 				["Sun gear","Fixed at the centre"],
 				["Carrier","Driven by the Belfry"],
 				["Planet gear","Rolls around the sun"],
-				["Rim mark","Once per turn after 35%"],
+				["Rim stops","Fire at 35% of a turn"],
 				["Three curves","Finish one plate"],
 				["5","Return to the bells"]])
 		elif game.north.choir.inside:
@@ -4054,7 +4054,7 @@ func controls_menu():
 			return
 		if game.north.engraver.inside:
 			label(147,673,"Reduce the sun and planet tooth counts to get the number of lobes and turns.",17,WHITE,false,986)
-			label(147,698,"A 36-tooth sun and 24-tooth planet give three lobes in two carrier turns.",16,MINT,false,986)
+			label(147,698,"After plate one, drag through up to three numbers in order. Release on the last number.",16,MINT,false,986)
 			return
 		if game.north.choir.inside:
 			label(147,673,"The last pin starts the drum. Tap the hammer as a pin passes to cut its load by 48%.",17,WHITE,false,986)
