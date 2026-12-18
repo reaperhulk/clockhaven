@@ -127,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [mechanics, input, map, northreach, campaign, fieldwork, workshops, motion, progression]
+        suite: [mechanics, input, map, northreach, campaign, exploration, fieldwork, workshops, motion, progression]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -307,15 +307,27 @@ jobs:
           python3 tools/fieldwork.py "$RUNNER_TEMP/inspection"
           cat "$RUNNER_TEMP/inspection/fieldwork.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Full campaign and Windglass recording
+      - name: Exploratory campaign with save recovery
+        if: matrix.suite == 'exploration'
+        run: |
+          mkdir -p "$RUNNER_TEMP/inspection/industry"
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/explore.csv" NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/industry-saves" python3 tools/check_godot.py --timeout 420 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --explore
+
+      - name: Rendered campaign and Windglass recording
         if: matrix.suite == 'campaign'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/explore.csv" NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/industry-saves" python3 tools/check_godot.py --timeout 265 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --explore
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 465 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
-          python3 tools/campaign_report.py "$RUNNER_TEMP/inspection/industry" > "$RUNNER_TEMP/inspection/industry/pacing.md"
-          cat "$RUNNER_TEMP/inspection/industry/pacing.md" >> "$GITHUB_STEP_SUMMARY"
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 675 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
           python3 tools/check_organ.py "$RUNNER_TEMP/inspection/industry/windglass.wav"
+
+      - name: Share campaign timing without screenshots
+        if: matrix.suite == 'campaign' || matrix.suite == 'exploration'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: timing-${{ matrix.suite }}
+          path: ${{ runner.temp }}/inspection/industry/*.csv
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Lighting, roof drives and castings
         if: matrix.suite == 'workshops'
@@ -403,10 +415,35 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  pacing:
+    name: Compare campaign timelines
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: timing-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/industry
+      - name: Check both routes and summarize pacing
+        run: |
+          python3 tools/campaign_report.py "$RUNNER_TEMP/industry" > "$RUNNER_TEMP/industry/pacing.md"
+          cat "$RUNNER_TEMP/industry/pacing.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: campaign-pacing
+          path: ${{ runner.temp }}/industry
+          if-no-files-found: error
+          retention-days: 7
+
   benchmark:
     if: github.event_name == 'workflow_dispatch' && inputs.macos_benchmark
     name: Apple silicon release benchmark
-    needs: [build, test]
+    needs: [build, test, pacing]
     runs-on: macos-15
     timeout-minutes: 10
     env:

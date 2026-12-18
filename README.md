@@ -472,6 +472,7 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | `inspection-input` | Gear placement, crank motion and spring winding |
 | `inspection-map` | Navigation and camera views |
 | `inspection-northreach` | Towers, freight, workshops and the Crown ring |
+| `campaign-pacing` | Active and exploratory timing CSVs with their comparison in `pacing.md` |
 | `inspection-campaign` | Full route screenshots and the Windglass keyboard recording in `industry/windglass.wav` |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
 | `inspection-motion` | Bench, Brassworks and winder frames |
