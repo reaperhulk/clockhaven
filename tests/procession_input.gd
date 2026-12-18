@@ -108,13 +108,35 @@ func run():
 	assert(not P.active(s))
 	press(g,f.NEXT.get_center())
 	assert(f.trio==0)
+	await play_trio(g,v,line,f,"unison")
+	var record: float = s.fleet.procession.records[0]
+	press(g,f.MODE.get_center())
+	assert(f.canon)
+	frame(g)
+	await shot("canon-start")
+	await play_trio(g,v,line,f,"canon")
+	assert(f.strikes==7 and P.medal(s.fleet.procession.canon_records[0])==3)
+	assert(s.fleet.procession.records[0]==record)
+	press(g,f.MODE.get_center())
+	assert(not f.canon)
+	press(g,f.ENTRY.get_center())
+	frame(g)
+	assert(not f.inside and line.scores)
+	print("PASS: procession input | ",steps*.5+6.," s | slip ",error," | ",P.reward(s)," trade")
+	g.free()
+	await process_frame
+	await create_timer(.4).timeout
+	quit()
+
+func play_trio(g,v,line,f,mode: String):
+	var s = g.state
 	press(g,f.PLAY.get_center())
 	frame(g)
 	assert(P.trial(s))
 	var rows := []
 	for r in P.ROWS:
 		if P.track(s,r).has("live"): rows.append(r)
-	rows.sort_custom(func(a,b): return P.remaining(s,P.track(s,a).live)<P.remaining(s,P.track(s,b).live))
+	rows.sort_custom(func(a,b): return P.phase_left(s,P.track(s,a).live)<P.phase_left(s,P.track(s,b).live))
 	for r in [rows[0],rows[1]]:
 		g._process(.45)
 		var t := P.track(s,r)
@@ -126,33 +148,31 @@ func run():
 	var pending := {}
 	for step in 1200:
 		if not P.active(s): break
+		var before: int = f.strikes
 		g._process(.05)
+		if f.canon and before!=f.strikes:
+			assert(f.strikes in [1,3,7])
+			if f.strikes==3:
+				g.hud.queue_redraw()
+				await shot("canon-arrival")
 		for r in rows:
 			var t := P.track(s,r)
 			if not t.has("live") or not t.live.has("park"): continue
-			if not pending.has(r) and f.release_cue(f.lead(s),P.remaining(s,t.live)):
+			if not pending.has(r) and f.release_cue(f.lead(s),P.phase_left(s,t.live),f.canon):
 				pending[r] = step+6
 				g.hud.queue_redraw()
-				await shot("unison-cue-"+str(r))
+				await shot(mode+"-cue-"+str(r))
 			if pending.get(r,-1)==step:
 				press(g,f.badge(f.reader_point(line,v,g,t)))
 				assert(not t.live.has("park"))
 		if step==7:
 			g.hud.queue_redraw()
-			await shot("unison-live")
+			await shot(mode+"-live")
 	assert(pending.size()==2)
 	assert(not P.active(s) and P.medal(s.fleet.procession.last.gap)==3)
 	frame(g)
-	await shot("unison-gold")
-	print("PASS: Unison input | ",s.fleet.procession.last.gap," turns")
-	press(g,f.ENTRY.get_center())
-	frame(g)
-	assert(not f.inside and line.scores)
-	print("PASS: procession input | ",steps*.5+6.," s | slip ",error," | ",P.reward(s)," trade")
-	g.free()
-	await process_frame
-	await create_timer(.4).timeout
-	quit()
+	await shot(mode+"-gold")
+	print("PASS: "+mode.capitalize()+" input | ",s.fleet.procession.last.gap," turns")
 
 # Sample both belt directions, including the travel behind each midpoint.
 func check_markers(g,v,line,f):

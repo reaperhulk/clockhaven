@@ -169,7 +169,14 @@ static func medal(gap: float) -> int:
 	if gap<=.5: return 1
 	return 0
 
-static func begin(s,n: int) -> bool:
+# Canon intervals are in quarter turns. The guides and clutches are
+# unchanged. Compare all three arrivals at the phase of the last beat.
+const RHYTHMS := [[2,2],[3,3],[4,4],[2,3],[3,2],[2,4],[4,2],[3,4],[4,3],[2,5],[5,2]]
+
+static func phase_left(s,j: Dictionary) -> float:
+	return remaining(s,j)+j.get("tail",0.)
+
+static func begin(s,n: int,canon := false) -> bool:
 	if count(s)!=33 or n not in range(TRIOS) or active(s) or s.Post.busy(s): return false
 	var data: Dictionary = s.fleet.procession
 	var jobs := []
@@ -179,11 +186,18 @@ static func begin(s,n: int) -> bool:
 	# Stage shorter journeys further along the guide. Even three identical
 	# drum pairs must be phased by the player.
 	jobs.sort_custom(func(a,b): return a.run/a.rate>b.run/b.rate)
+	data.trial = {"index":n}
+	if canon:
+		var rhythm: Array = RHYTHMS[n]
+		data.trial.canon = true
+		data.trial.strikes = 0
+		for k in 3:
+			jobs[k].beat = k
+			jobs[k].tail = [rhythm[0]+rhythm[1],rhythm[1],0][k]*.25
 	for k in 3:
 		var j: Dictionary = jobs[k]
 		j.start = s.Honey.travel(s)-.2*k*j.run/j.rate
 		track(s,row_of(j.id)).live = j
-	data.trial = {"index":n}
 	data.running = 3
 	s.Honey.tune(s)
 	return true
@@ -198,16 +212,23 @@ static func abandon(s) -> bool:
 	return true
 
 static func arrive(data: Dictionary,t: Dictionary,end: float):
+	var d: Dictionary = data.trial
+	var canon: bool = d.get("canon",false)
+	if canon:
+		d.strikes |= 1<<t.live.beat
+		end += TAU*t.live.tail
 	t.erase("live")
 	data.running -= 1
-	if not data.trial.has("first"): data.trial.first = end
+	d.first = minf(d.get("first",end),end)
+	d.latest = maxf(d.get("latest",end),end)
 	if data.running: return
-	var n: int = data.trial.index
-	var gap := maxf(0.,end-data.trial.first)/TAU
-	if not data.has("records"):
-		data.records = []
-		for i in TRIOS: data.records.append(-1.)
-	var best: float = data.records[n]
-	if best<0. or gap<best: data.records[n] = gap
-	data.last = {"index":n,"gap":gap}
+	var n: int = d.index
+	var gap: float = (d.latest-d.first)/TAU
+	var key := "canon_records" if canon else "records"
+	if not data.has(key):
+		data[key] = []
+		for i in TRIOS: data[key].append(-1.)
+	var best: float = data[key][n]
+	if best<0. or gap<best: data[key][n] = gap
+	data.last = {"index":n,"gap":gap,"canon":canon}
 	data.erase("trial")

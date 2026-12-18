@@ -1106,3 +1106,11 @@ Medals measure the difference between the first and last arrivals in turns of th
 The reference simulation samples the clutches every 150 ms. It completed all eleven gold medals in 4m 04s of simulated play on the completed street fixture. The widest gap was 0.0813 turns. The campaign timeline excludes these optional retries.
 
 The cue replay starts from the Unison chapter, parks the shortest reader after 450 ms and the second shortest after another 450 ms. It samples the visible release condition every 50 ms and waits 200, 300 or 450 ms before engaging the clutch. All three runs earned eleven gold medals. The worst gap was 0.087 turns. Waiting for exact marker overlap before starting a 300 ms response earned eleven silvers in the comparison run. The mint fill marks the start of the release window. These are controlled response delays, and actual playtest timing may differ.
+
+## Canon
+
+After Procession, players can switch freely between Unison and Canon. Canon uses the same drum speeds, loads, starting positions and clutches. The longest run plays beat one. The other two play successively higher bells. The first three trios teach equal intervals of half, three quarters and one turn. Eight more use unequal intervals. The player can change the tempo by shifting the drive. A stalled drive holds the rhythm.
+
+For intervals A and B, compare the first arrival plus A + B, the second plus B and the third as measured. The range of these three shaft positions is the timing error. All three must agree within 0.10 turns for gold, 0.25 for silver or 0.50 for bronze. A recording keeps the smallest error for each trio. The score survives a save after a single strike and an offline finish. Canon is optional and leaves trade and Unison records unchanged.
+
+The cue replay took 4m43s to 4m45s for all eleven trios. At response delays of 200, 300 and 450 ms, all eleven trios earned gold, with worst errors of 0.0735, 0.0547 and 0.0610 turns respectively. These are simulated responses. Canon cues open 0.125 turns ahead of the target and close 0.10 turns after it.

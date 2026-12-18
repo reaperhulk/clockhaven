@@ -128,31 +128,50 @@ func check_delays():
 	var base = preload("res://chapters.gd").new().unison_start(preload("res://survey.gd").new(),23)
 	for delay in [4,6,9]:
 		replay_cues(base.simulation_copy(),delay)
+		replay_cues(base.simulation_copy(),delay,true)
 
 
-func replay_cues(s,delay: int):
+func replay_cues(s,delay: int,canon := false):
 	var grades := [0,0,0,0]
 	var worst := 0.
 	var missed := 0
+	var duration := 0.
+	var checked := false
 	for n in P.TRIOS:
-		assert(P.begin(s,n))
+		assert(P.begin(s,n,canon))
 		var slots := []
 		for r in P.ROWS:
 			if P.track(s,r).has("live"): slots.append(r)
-		slots.sort_custom(func(a,b): return P.remaining(s,P.track(s,a).live)<P.remaining(s,P.track(s,b).live))
+		slots.sort_custom(func(a,b): return P.phase_left(s,P.track(s,a).live)<P.phase_left(s,P.track(s,b).live))
 		for r in [slots[0],slots[1]]:
+			duration += .45
 			s.advance(.45)
 			assert(P.clutch(s,r))
 		var pending := {}
 		for step in 1800:
 			if not P.active(s): break
 			s.advance(.05)
+			duration += .05
+			if canon and n==3 and delay==6 and P.running(s)==2:
+				var trial: Dictionary = s.fleet.procession.trial
+				assert(trial.strikes==1)
+				if not checked:
+					assert(s.save_game()==OK)
+					var restored = preload("res://kingdom.gd").new()
+					restored.restore(0.)
+					assert(restored.fleet.procession.trial.strikes==1)
+					var error := V.new().spread(s)
+					restored.advance_offline(90.)
+					assert(is_equal_approx(restored.fleet.procession.last.gap,error))
+					assert(restored.fleet.procession.last.canon)
+					assert(P.medal(restored.fleet.procession.canon_records[n])==3)
+					checked = true
 			var lead := V.lead(s)
 			for r in slots:
 				var t := P.track(s,r)
 				if not t.has("live") or not t.live.has("park"): continue
 
-				if not pending.has(r) and V.release_cue(lead,P.remaining(s,t.live)): pending[r] = step+delay
+				if not pending.has(r) and V.release_cue(lead,P.phase_left(s,t.live),canon): pending[r] = step+delay
 				if pending.get(r,-1)==step: assert(P.clutch(s,r))
 		if P.active(s):
 			missed += 1
@@ -161,5 +180,6 @@ func replay_cues(s,delay: int):
 		var gap: float = s.fleet.procession.last.gap
 		worst = maxf(worst,gap)
 		grades[P.medal(gap)] += 1
-	print("Cue | ",delay*50," ms | ",grades," | worst ",worst," | missed ",missed)
+	print("Canon | " if canon else "Cue | ",delay*50," ms | ",grades," | worst ",worst," | missed ",missed," | seconds ",duration)
+	if canon and delay==6: assert(checked)
 	assert(grades[3]==P.TRIOS and missed==0)

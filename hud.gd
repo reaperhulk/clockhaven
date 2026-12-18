@@ -3597,10 +3597,10 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.state.Parade.count(game.state)==33:
-			control_section(670,175,"Unison",[
+			control_section(670,175,"Unison & Canon",[
 				["<   /   >","Choose a trio of streets"],
-				["Start Unison","Launch three readers"],
-				["Turns left","Read remaining shaft turns"],
+				["Unison","Arrive together"],
+				["Canon","Park beat 3, then beat 2"],
 				["Tap a number","Park a shorter run"],
 				["Gold number","Parked • watch its ring"],
 				["Mint number","Tap to resume now"]])

@@ -1002,3 +1002,9 @@ Finish Procession to open eleven optional trios, or try **Display → Choose cha
 Press **Start Unison** and look at the shaft turns left. Tap the numbered markers on the two shorter runs to park them. A mint arc fills around each parked number as the longest run catches up. Tap again as soon as the number fills with mint, or use **Resume row** in the left panel. Correct a mistimed release by parking the reader with fewer turns remaining. Bring all three home within half a shaft turn for bronze, a quarter for silver or a tenth for gold.
 
 Your closest finish on each trio stays on your campaign save. Trials spend no brass and award no additional trade. End a trial at any time to retry. Temporary chapter records disappear when you leave.
+
+### Canon
+
+After Procession, choose **Switch to Canon** on the Unison panel. Each trio gives you two intervals in shaft turns. For example, 0.50 then 0.75 means the second bell should follow the first by half a turn, then the third should follow the second by three quarters of a turn. A faster drive plays the same rhythm sooner.
+
+Press **Start Canon**. Leave beat 1 moving. Tap **3**, then **2** on the readers to park them. Tap each again as its number fills with mint. Each clutch shows actual turns remaining. The dots on the rails include the target intervals, so aligned dots produce staggered arrivals. Each bell lights when it rings. Canon keeps eleven best scores separately from Unison. Switching modes is free.

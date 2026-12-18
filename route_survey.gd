@@ -104,6 +104,7 @@ static func visit(g,i: int):
 		line.enter(v,g,true)
 		line.parade.enter()
 		if i==13 and not s.Parade.trial(s):
+			line.parade.canon = false
 			var records: Array = s.fleet.procession.get("records",[])
 			for n in 11:
 				if records.is_empty() or records[n]<0. or s.Parade.medal(records[n])<3:
