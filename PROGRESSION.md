@@ -623,7 +623,7 @@ The comparison holds other assists enabled in both runs, including the Fleet, Sk
 
 ## Revisiting the kingdom
 
-After the final timed section the replay tests every survey destination against its actual camera mode. The opening test checks a locked destination and cancellation on a new save. The restored replay checks keyboard travel, clicks, cancelled drags and the angular position of every Luminarium spindle after travel.
+After the final timed section the replay tests every survey destination against its actual camera mode. The opening test checks all nine destinations beyond Crown Weir while locked, arrow navigation and cancellation on a new save. The assisted campaign uses the survey to begin Grand Chime and Sunburst at their unlock thresholds. The final checks cover all 42 destinations and verify that looking for a medal leaves the selected duet unplayed. The restored replay checks keyboard travel, clicks, cancelled drags and the angular position of every Luminarium spindle after travel.
 
 The rendered campaign also records 64 samples of the main gameplay update after 16 warm-up steps in each of six views. Find `industry/survey-updates-us.json` in the seven-day `inspection-campaign` artifact. Each entry is a CPU callback duration in microseconds. The test advances the drive at 60 simulation steps per second and excludes rendering and presentation waits. Use the frame overlay in the downloaded build to check actual frame times.
 

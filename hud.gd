@@ -3599,7 +3599,7 @@ func controls_menu():
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,175,"Duets   [ . ]",[
 				["Drag along a link","Pair music boxes"],
-				["First station","Supplies both"],
+				["Find a medal","Open an unfinished link"],
 				["Gold / white","Flow / load"],
 				["Slide the teal row","Shift the second tune"],
 				["Balance / Chord","Choose a matching total"],

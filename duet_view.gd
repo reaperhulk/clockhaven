@@ -5,6 +5,7 @@ const Z := Vector3.BACK
 const INK := Color("142940")
 const TEAL := Color("60edd8")
 const GOLD := Color("ffcb77")
+const FIND := Rect2(978,102,224,49)
 const ENTRY := Rect2(492,621,304,55)
 const BACK := Rect2(548,106,184,45)
 const STRIP := Rect2(411,527,458,59)
@@ -152,7 +153,8 @@ func handle(v,g) -> Vector2:
 
 func press(v,g,p: Vector2):
 	start = p
-	if v.close==-11: v.held = 60
+	if v.close==-11:
+		v.held = 67 if FIND.has_point(p) and not D.active(g.state) and D.next_channel(g.state,links)>=0 else 60
 	elif BACK.has_point(p): v.held = 61
 	elif D.active(g.state) and p.distance_to(handle(v,g))<68.: v.held = 66
 	elif not D.active(g.state):
@@ -167,6 +169,18 @@ func release(v,g,k: int,p: Vector2):
 		if p.distance_to(handle(v,g))<68. and D.couple(s):
 			g.play_sound(g.LATCH,-11.)
 			g.save()
+	elif k==67:
+		if not FIND.has_point(p) or D.active(s): return
+		var id := D.next_channel(s,links)
+		if id<0: return
+		a = id/28
+		b = id%28
+		if D.demand(s,b)<D.demand(s,a):
+			var swap := a
+			a = b
+			b = swap
+		offset = 0
+		view(g,false)
 	elif k==65: view(g)
 	elif k==61: view(g)
 	elif k==60:
@@ -215,7 +229,7 @@ func overview(v,h,title: String) -> Array:
 		lines[kind+1].append(y)
 		if kind>=0:
 			for k in 2:
-				if not s.fleet.duet.medals.has(2*id+k): continue
+				if not D.earned(s,id,k): continue
 				var p := x.lerp(y,.43+k*.14)
 				var bar := (y-x).normalized().orthogonal()*10.
 				medals[k].append(p-bar)
@@ -233,7 +247,12 @@ func overview(v,h,title: String) -> Array:
 		h.label(p.x-43,p.y+17,"%.2f Nm"%D.demand(s,n),14,h.WHITE,false,86)
 	if v.held==60: h.draw_line(start,g.north.pointer,GOLD,4.,true)
 	h.panel(281,635,718,47,h.INK,h.EDGE,13)
-	h.label(281,665,"%.0f / %d medals   •   Teal reduces load   •   Gold earns trade"%[D.badges(s),links.size()*2],17,h.WHITE,true,718)
+	var complete := D.badges(s)==links.size()*2
+	var status := "All %d medals earned   •   Replay any channel to change its bonus"%D.badges(s) if complete else "%d / %d medals   •   Teal reduces load   •   Gold earns trade"%[D.badges(s),links.size()*2]
+	h.label(281,665,status,17,GOLD if complete else h.WHITE,true,718)
+	if not complete and not D.active(s):
+		h.panel(FIND.position.x,FIND.position.y,FIND.size.x,FIND.size.y,h.INK,GOLD,12)
+		h.label(FIND.position.x,133,"Find a medal",17,GOLD,true,FIND.size.x)
 	if D.active(s): return [title,"Duet playing   •   Tap to follow"]
 	return [title,note if note else "Drag from the supply pump to its neighbour   •   Gold shows water per turn"]
 
@@ -272,12 +291,17 @@ func overlay(v,h) -> Array:
 		var color := GOLD if k else TEAL
 		var p := stop(k)
 		h.panel(p.x-125,p.y-55,250,110,INK,color if target==values[d] else h.EDGE,13)
-		h.label(p.x-125,p.y-21,"Chord" if k else "Balance",21,color,true,250)
+		var earned := D.earned(s,D.key(a,b),k)
+		h.label(p.x-125,p.y-22,("Chord" if k else "Balance")+("   •   Earned" if earned else "   •   New"),17,color,true,250)
 		h.label(p.x-125,p.y+9,"Target   %d pairs"%target,17,h.WHITE,true,250)
 		h.label(p.x-125,p.y+37,"+32 trade" if k else "−12% pump load",16,color,false,250)
 	var mode := D.mode(s,D.key(a,b))
 	var line: String = ["Balance fitted","Chord fitted","Untuned"][mode if mode>=0 else 2]
-	h.label(212,648,"%s   •   New setting replaces the old bonus   •   Both medals stay"%line,16,h.WHITE,false,856)
+	var channel := D.key(a,b)
+	var missing := "Earn either medal" if mode<0 else "Both medals earned"
+	if mode>=0 and not D.earned(s,channel,1-mode):
+		missing = "Missing Chord" if mode==D.BALANCE else "Missing Balance"
+	h.label(212,648,"%s   •   %s   •   Switching changes the bonus and keeps your medals"%[line,missing],16,h.WHITE,false,856)
 	if active:
 		h.draw_rect(Rect2(130,661,1020*f,5),TEAL)
 		var paired: bool = s.fleet.duet.paired

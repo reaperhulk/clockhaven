@@ -29,6 +29,17 @@ static func count(s) -> int:
 static func badges(s) -> int:
 	return s.fleet.duet.medals.size() if s.fleet.has("duet") else 0
 
+static func earned(s,id: int,kind: int) -> bool:
+	return s.fleet.has("duet") and s.fleet.duet.medals.has(2*id+kind)
+
+# Seek unplayed channels first, then revisit channels missing a setting.
+static func next_channel(s,paths: Array) -> int:
+	var revisit := -1
+	for id in paths:
+		if mode(s,id)<0: return id
+		if revisit<0 and not earned(s,id,1-mode(s,id)): revisit = id
+	return revisit
+
 static func reward(s) -> int:
 	return s.fleet.duet.trade if s.fleet.has("duet") else 0
 

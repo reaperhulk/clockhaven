@@ -64,9 +64,14 @@ func play(t):
 	assert(C.open(s) and not C.ready(s))
 	assert(C.strikes(0.,12.,0)==1 and C.strikes(0.,-12.,0)==1)
 	assert(C.strikes(0.,-1.,11)==1 and C.strikes(0.,11.99,0)==0)
-	t.key(KEY_0)
-	t.settle()
-	t.key(KEY_V)
+	if t.fieldwork:
+		t.key(KEY_9)
+		assert(g.survey.opened and g.survey.access(s).rfind(true)==34)
+		t.key(KEY_ENTER)
+	else:
+		t.key(KEY_0)
+		t.settle()
+		t.key(KEY_V)
 	t.settle()
 	assert(C.ready(s) and not C.begin(s))
 	routes(s)

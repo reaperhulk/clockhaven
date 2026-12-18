@@ -8,8 +8,16 @@ const PLACE := ["Clockhaven","Northreach","Crown mill","Musical clock",
 	"Saltglass Delta","Prism Fjord","Heliograph","Rimeworks",
 	"Emberfall","Opal Orchard","Starloom","Astrolabes",
 	"Rainworks","Highlift","Crossdrive","Luminarium",
-	"Confluence","Belfry","Celestial engraver","North Causeway","Crown Weir"]
-const AREA := ["Clockhaven","Silk Coast","Garden quarter","Gale Reach","Saltglass Delta","Opal Orchard","Highlift","Crown Weir"]
+	"Confluence","Belfry","Celestial engraver","North Causeway","Crown Weir",
+	"Kingdom Clocks","Grand Chime","Sunline","Sunburst","Eastworks",
+	"Twinfalls","Hanging Gardens","Rain Choir","Duets"]
+const AREA := ["Clockhaven","Silk Coast","Garden quarter","Gale Reach","Saltglass Delta","Opal Orchard","Highlift","Crown Weir","Clocks & rail","Upper city"]
+const FIRST := [0,4,8,12,16,20,24,28,33,37]
+const SKY := 33
+const TABS := [Rect2(448,562,208,47),Rect2(666,562,209,47),Rect2(885,562,208,47)]
+const TABS_TEXT := ["Kingdom map","Clocks & rail","Upper city"]
+const PREV := Rect2(1117,562,52,47)
+const FORWARD := Rect2(1179,562,52,47)
 const AIM := [Vector2(79,137),Vector2(145,220),Vector2(217,251),Vector2(282,173),Vector2(401,121),Vector2(521,146),Vector2(629,202),Vector2(814,182)]
 const TITLE_X := [132,156,324,375,542,593,774,1048]
 const TITLE_Y := [144,520,144,520,144,520,144,520]
@@ -22,12 +30,18 @@ const NEED := ["","Light the Eternal Sun","Finish the four Crown quadrants","Bui
 	"Play eighteen chords","Restore thirty-six Delta stations","Light twelve fjord beacons","Finish twenty-four heliograph plates",
 	"Complete sixty crane lifts","Fire sixty furnaces","Grow seventy-two trees","Weave thirty-six tapestries",
 	"Set seventy-two stars","Water all 180 beds","Make thirty Highlift deliveries","Finish Highlift and all ninety Crossdrive pairs",
-	"Polish sixty lenses","Complete all twenty-five links","Finish fifty-five voices","Engrave fifteen curves","Raise sixty arches"]
+	"Polish sixty lenses","Complete all twenty-five links","Finish fifty-five voices","Engrave fifteen curves","Raise sixty arches",
+	"Finish all thirty-two floodgates","Set all thirty-six clock signals","Play all twenty-four chimes",
+	"Deliver all ninety-six floors","Complete all forty-eight rays","Connect all forty streets",
+	"Fill all 140 basins","Plant all 112 gardens","Play all 112 Rain Choir scores"]
 const CLOSE := Rect2(1081,33,153,45)
 const NEXT := Rect2(845,33,222,45)
 const MAP := Rect2(40,129,1200,384)
 var opened := false
 var page := 0
+var region := 0
+var medal_total := 0
+
 var down := -1
 var start := Vector2.ZERO
 var art: Texture2D
@@ -35,8 +49,23 @@ var dormant: Texture2D
 var note := ""
 var pointer := Vector2(-1,-1)
 
+func medals(s) -> int:
+	# Once Rain Choir is complete the set of aqueducts is immutable.
+	# Opening the map resets this cache for a different era or save.
+	if medal_total==0 and s.Duet.open(s):
+		medal_total = 2*s.Duet.links(s).size()
+	return medal_total
+
 func count(page_id: int) -> int:
-	return 5 if page_id==7 else 4
+	return (FIRST[page_id+1] if page_id+1<FIRST.size() else PLACE.size())-FIRST[page_id]
+
+func page_for(i: int) -> int:
+	return FIRST.bsearch(i,false)-1
+
+func browse(to: int):
+	page = posmod(to,FIRST.size())
+	if page<8: region = page
+	note = ""
 
 func access(s) -> Array:
 	return [true,s.complete(5),s.North.ring_complete(s),s.Rounds.available(s),
@@ -46,7 +75,9 @@ func access(s) -> Array:
 		s.Delta.open(s),s.Prism.open(s),s.Helio.open(s),s.Rime.open(s),
 		s.Ember.open(s),s.Orchard.open(s),s.Weave.open(s),s.Dial.open(s),
 		s.Rain.open(s),s.Ballast.open(s),s.Cross.open(s),s.Optics.open(s),
-		s.Sync.open(s),s.Peal.open(s),s.Etch.open(s),s.Road.open(s),s.Weir.open(s)]
+		s.Sync.open(s),s.Peal.open(s),s.Etch.open(s),s.Road.open(s),s.Weir.open(s),
+		s.Hours.open(s),s.Chorus.open(s),s.Rail.open(s),s.Rail.count(s)==s.Rail.SIZE,
+		s.East.open(s),s.Falls.open(s),s.Canopy.open(s),s.Score.open(s),s.Duet.open(s)]
 
 func inspected(m) -> int:
 	if m.tuning: return 4 if m.glazing else 3
@@ -100,9 +131,19 @@ func progress(s,i: int) -> String:
 		30: return "%d / 15 cuts"%s.Etch.count(s)
 		31: return "%d / 60 arches"%(s.Road.count(s)/2)
 		32: return "%d / 32 gates"%s.Weir.count(s)
+		33: return "%d / 36 signals"%s.Hours.count(s)
+		34: return "%d / 24 scores"%s.Chorus.count(s)
+		35: return "%d / 96 floors"%s.Rail.count(s)
+		36: return "%d / 48 rays"%s.Mosaic.count(s)
+		37: return "%d / 40 streets"%s.East.count(s)
+		38: return "%d / 140 basins"%s.Falls.count(s)
+		39: return "%d / 112 gardens"%s.Canopy.count(s)
+		40: return "%d / 112 scores"%s.Score.count(s)
+		41: return "%d / %d medals"%[s.Duet.badges(s),medals(s)]
 	return ""
 
 func enter(g):
+	medal_total = 0
 	if not art:
 		art = load("res://survey.png")
 		var paper := art.get_image()
@@ -114,7 +155,9 @@ func enter(g):
 	down = -1
 	note = ""
 	pointer = g.hud.mouse
-	page = mini(7,access(g.state).rfind(true)/4)
+	var target := page_for(access(g.state).rfind(true))
+	region = mini(7,target)
+	browse(target)
 
 func close(g):
 	opened = false
@@ -123,19 +166,7 @@ func close(g):
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func latest(g):
-	if g.state.Hours.open(g.state):
-		close(g)
-		if not g.north.browsing or not g.north.dormant: g.north.enter(g)
-		if g.state.Duet.open(g.state): g.north.sunline.duet.view(g)
-		elif g.state.Score.open(g.state): g.north.sunline.score.view(g)
-		elif g.state.Canopy.open(g.state): g.north.sunline.canopy.view(g)
-		elif g.state.Falls.open(g.state): g.north.sunline.falls.view(g)
-		elif g.state.East.open(g.state): g.north.sunline.east.view(g)
-		elif g.state.Rail.open(g.state):
-			g.north.view_rail(g)
-			arrive(g)
-		else: g.north.view_hours(g)
-	else: visit(g,access(g.state).rfind(true))
+	visit(g,access(g.state).rfind(true))
 
 func visit(g,i: int):
 	if not access(g.state)[i]:
@@ -184,6 +215,32 @@ func visit(g,i: int):
 		30: m.view_engraver(g)
 		31: m.view_road(g)
 		32: m.view_weir(g)
+		33:
+			m.view_hours(g)
+			return
+		34:
+			if g.state.Chorus.begin(g.state): g.save()
+			m.view_hours(g,0)
+			return
+		35: m.view_rail(g,0 if g.state.Mosaic.ready(g.state) else -1)
+		36:
+			if g.state.Mosaic.begin(g.state): g.save()
+			m.view_rail(g)
+		37:
+			m.sunline.east.view(g)
+			return
+		38:
+			m.sunline.falls.view(g)
+			return
+		39:
+			m.sunline.canopy.view(g)
+			return
+		40:
+			m.sunline.score.view(g)
+			return
+		41:
+			m.sunline.duet.view(g)
+			return
 	arrive(g)
 
 func arrive(g):
@@ -210,11 +267,19 @@ func card(i: int) -> Rect2:
 func hit(p: Vector2) -> int:
 	if CLOSE.has_point(p): return 100
 	if NEXT.has_point(p): return 101
+	if PREV.has_point(p): return 102
+	if FORWARD.has_point(p): return 103
+	for j in TABS.size():
+		if TABS[j].has_point(p): return 104+j
 	for i in count(page):
-		if card(i).has_point(p): return 8+page*4+i
+		if card(i).has_point(p): return 8+FIRST[page]+i
+	if page>=8:
+		for i in range(SKY,PLACE.size()):
+			if plate(i).has_point(p): return 8+i
+		return -1
 	var result := -1
 	var distance := 88.
-	for i in AREA.size():
+	for i in AIM.size():
 		if title(i).has_point(p): return i
 		var d := anchor(i).distance_to(p)
 		if d<distance:
@@ -228,12 +293,12 @@ func input(g,e):
 		note = ""
 		match e.keycode:
 			KEY_9,KEY_ESCAPE: close(g)
-			KEY_LEFT: page = posmod(page-1,8)
-			KEY_RIGHT: page = (page+1)%8
+			KEY_LEFT: browse(page-1)
+			KEY_RIGHT: browse(page+1)
 			KEY_ENTER,KEY_KP_ENTER: latest(g)
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 				var slot: int = e.keycode-KEY_1
-				if slot<count(page): visit(g,page*4+slot)
+				if slot<count(page): visit(g,FIRST[page]+slot)
 	if e is InputEventMouseMotion: pointer = e.position
 	if not e is InputEventMouseButton or e.button_index!=MOUSE_BUTTON_LEFT: return
 	pointer = e.position
@@ -247,8 +312,12 @@ func input(g,e):
 	note = ""
 	if i==100: close(g)
 	elif i==101: latest(g)
+	elif i==102: browse(page-1)
+	elif i==103: browse(page+1)
+	elif i==104: browse(region)
+	elif i>=105: browse(8+i-105)
 	elif i>=8: visit(g,i-8)
-	else: page = i
+	else: browse(i)
 
 func draw(h):
 	var can := access(h.game.state)
@@ -262,9 +331,39 @@ func draw(h):
 	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
 	h.label(423,62,"%d of %d destinations open"%[can.count(true),PLACE.size()],19,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
-	h.label(845,62,"Duets   •   Enter" if h.game.state.Duet.open(h.game.state) else "Rain Choir   •   Enter" if h.game.state.Score.open(h.game.state) else "Gardens   •   Enter" if h.game.state.Canopy.open(h.game.state) else "Twinfalls   •   Enter" if h.game.state.Falls.open(h.game.state) else "Eastworks   •   Enter" if h.game.state.East.open(h.game.state) else "Sunburst   •   Enter" if h.game.state.Mosaic.ready(h.game.state) else "Sunline   •   Enter" if h.game.state.Rail.open(h.game.state) else "Clocks   •   Enter" if h.game.state.Hours.open(h.game.state) else "Latest   •   Enter",18,h.GOLD,false,222)
+	var resume: String = PLACE[last] if last>=SKY else "Latest"
+	h.label(845,62,resume+"   •   Enter",16,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)
+	if page<8: draw_land(h,can,mini(last,SKY-1),hover)
+	else: draw_sky(h,can,hover)
+	h.label(49,596,AREA[page],26,h.GOLD,true)
+	for i in TABS.size():
+		var active := page<8 if i==0 else i==page-7
+		button(h,TABS[i],TABS_TEXT[i],active,hover==104+i)
+	button(h,PREV,"←",false,hover==102)
+	button(h,FORWARD,"→",false,hover==103)
+	for i in count(page):
+		var site: int = FIRST[page]+i
+		var box := card(i)
+		var p := box.position
+		var ink: Color = h.MINT if can[site] else h.FAINT
+		h.panel(p.x,p.y,box.size.x,82,h.PANEL if hover==8+site else h.INK,h.WHITE if hover==8+site else h.EDGE,14)
+		var name: String = "North Locks" if site==13 and h.game.state.Locks.open(h.game.state) else PLACE[site]
+		h.label(p.x,p.y+33,name,18,h.WHITE if can[site] else h.FAINT,true,box.size.x)
+		h.label(p.x,p.y+62,(progress(h.game.state,site)+"    [%d]"%(i+1)) if can[site] else "Locked",16,ink,false,box.size.x)
+	var hint := note
+	if hover>=8 and hover<100 and not can[hover-8]: hint = NEED[hover-8]+" to unlock "+PLACE[hover-8]
+	h.label(45,761,hint if hint else "Select a destination   •   ← / → browse regions   •   9 to return",18,h.GOLD if hint else h.FAINT,false,1190)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover>=0 else Input.CURSOR_ARROW)
+
+
+func button(h,box: Rect2,text: String,active: bool,hover: bool):
+	var ink: Color = h.GOLD if active else h.WHITE if hover else h.MINT
+	h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL if active or hover else h.INK,ink,12)
+	h.label(box.position.x,box.position.y+30,text,17,ink,false,box.size.x)
+
+func draw_land(h,can: Array,last: int,hover: int):
 	h.draw_texture_rect(dormant,MAP,false,Color("7397ae"))
 	# A short feather along the advancing front keeps shared gear rims intact.
 	var x := 0.
@@ -277,7 +376,7 @@ func draw(h):
 		h.draw_texture_rect_region(art,rect,uv,Color(1,1,1,1.-float(j)/13.))
 		x = next
 		if x>=960.: break
-	for i in AREA.size():
+	for i in AIM.size():
 		var p := anchor(i)
 		var box := title(i)
 		var ink: Color = h.GOLD if page==i else (h.WHITE if hover==i else h.MINT if can[i*4] else h.FAINT)
@@ -288,18 +387,113 @@ func draw(h):
 		h.draw_circle(p,5,ink)
 		h.panel(box.position.x,box.position.y,178,42,h.PANEL if i==page else h.INK,ink,16)
 		h.label(box.position.x,box.position.y+27,AREA[i],18,ink,true,178)
-	h.label(49,601,AREA[page],27,h.GOLD,true)
-	h.label(868,600,"←   Browse regions   →",17,h.FAINT,false,362)
-	for i in count(page):
-		var site := page*4+i
-		var box := card(i)
-		var p := box.position
-		var ink: Color = h.MINT if can[site] else h.FAINT
-		h.panel(p.x,p.y,box.size.x,82,h.PANEL if hover==8+site else h.INK,h.WHITE if hover==8+site else h.EDGE,14)
-		var name: String = "North Locks" if site==13 and h.game.state.Locks.open(h.game.state) else PLACE[site]
-		h.label(p.x,p.y+33,name,18,h.WHITE if can[site] else h.FAINT,true,box.size.x)
-		h.label(p.x,p.y+62,(progress(h.game.state,site)+"    [%d]"%(i+1)) if can[site] else "Locked",16,ink,false,box.size.x)
-	var hint := note
-	if hover>=8 and hover<100 and not can[hover-8]: hint = NEED[hover-8]+" to unlock "+PLACE[hover-8]
-	h.label(45,761,hint if hint else "Select a region, then choose a destination   •   9 to return",18,h.GOLD if hint else h.FAINT,false,1190)
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover>=0 else Input.CURSOR_ARROW)
+
+func hub(i: int) -> Vector2:
+	if i<37: return Vector2(172+(i-SKY)*277,186)
+	return Vector2(1112-(i-37)*236,389)
+
+func plate(i: int) -> Rect2:
+	return Rect2(hub(i)-Vector2(109,71),Vector2(218,151))
+
+func draw_sky(h,can: Array,hover: int):
+	var s = h.game.state
+	var gold: Color = h.GOLD
+	var dim := Color("597281")
+	var night := Color("0a2133")
+	var totals := [36,24,96,48,40,140,112,112,medals(s)]
+	var done := [s.Hours.count(s),s.Chorus.count(s),s.Rail.count(s),s.Mosaic.count(s),
+		s.East.count(s),s.Falls.count(s),s.Canopy.count(s),s.Score.count(s),s.Duet.badges(s)]
+	var last := can.rfind(true)
+	for i in range(SKY,PLACE.size()):
+		var p := hub(i)
+		var prev := hub(i-1) if i>SKY else Vector2(46,p.y)
+		var path := PackedVector2Array([prev,p])
+		if i==37:
+			path = PackedVector2Array([prev,Vector2(1141,186)])
+			for j in 25:
+				var angle := PI*j/24.
+				path.append(Vector2(1141+64*sin(angle),250-64*cos(angle)))
+			path.append(Vector2(p.x,314))
+			path.append(p)
+		h.draw_polyline(path,dim,14.,true)
+		h.draw_polyline(path,night,11.,true)
+		h.draw_polyline(path,h.MINT if can[i] else dim,3.,true)
+		if i!=37:
+			var mid := prev.lerp(p,.5)
+			h.cog(mid,14,gold if can[i] else dim)
+	for i in range(SKY,PLACE.size()):
+		var p := hub(i)
+		var ink: Color = gold if can[i] else dim
+		var selected := hover==8+i
+		var color: Color = h.WHITE if selected else ink
+		h.draw_circle(p,58,night,true,-1,true)
+		h.draw_arc(p,56,0.,TAU,72,color,1.5,true)
+		for j in 24:
+			var ray := Vector2.RIGHT.rotated(j*TAU/24.)
+			h.draw_line(p+ray*49,p+ray*54,ink,2. if j%3==0 else 1.,true)
+		h.draw_arc(p,44,0.,TAU,64,dim,3.,true)
+		var k := i-SKY
+		if done[k]>0:
+			h.draw_arc(p,44,-PI*.5,TAU*done[k]/float(totals[k])-PI*.5,64,h.MINT,5.,true)
+		symbol(h,p,i,color)
+		h.label(p.x-108,p.y+81,PLACE[i],18,h.WHITE if can[i] or selected else h.FAINT,true,216)
+		if last==i and not s.Duet.open(s):
+			h.panel(p.x-43,p.y-71,86,23,h.INK,gold,8)
+			h.label(p.x-43,p.y-54,"Latest",14,gold,false,86)
+	var status := "Finish the Crown Weir to reach the Kingdom Clocks"
+	if last==41:
+		var text := "All duet medals earned" if done[8]==totals[8] else "Optional duets"
+		status = "Kingdom restored   •   %s   •   %s"%[text,progress(s,41)]
+		if s.Duet.count(s)>0:
+			var balance: int = s.fleet.duet.settings.values().count(s.Duet.BALANCE)
+			if balance: status += "   •   %d balanced channel%s"%[balance,"" if balance==1 else "s"]
+			if s.Duet.reward(s): status += "   •   +%d trade"%s.Duet.reward(s)
+	elif last>=SKY:
+		status = "%s   •   %s   •   Next   %s"%[PLACE[last],progress(s,last),PLACE[last+1]]
+	h.panel(128,497,1024,44,h.INK,h.EDGE,12)
+	h.label(128,526,status,17,h.MINT if last>=SKY else h.FAINT,false,1024)
+
+func symbol(h,p: Vector2,i: int,ink: Color):
+	match i:
+		33:
+			h.draw_arc(p,28,0.,TAU,48,ink,3.,true)
+			h.draw_line(p,p+Vector2(0,-20),ink,4.,true)
+			h.draw_line(p,p+Vector2(14,7),ink,4.,true)
+			h.draw_circle(p,5,ink)
+		34:
+			h.draw_circle(p+Vector2(0,-24),5,ink)
+			h.draw_circle(p+Vector2(0,19),7,ink)
+			h.draw_colored_polygon(PackedVector2Array([p+Vector2(-23,14),p+Vector2(-17,6),
+				p+Vector2(-15,-13),p+Vector2(-9,-20),p+Vector2(9,-20),p+Vector2(15,-13),
+				p+Vector2(17,6),p+Vector2(23,14)]),ink)
+		35:
+			h.draw_line(p+Vector2(-29,-16),p+Vector2(26,-26),ink,3.,true)
+			h.draw_line(p+Vector2(0,-21),p,ink,5.)
+			h.draw_rect(Rect2(p+Vector2(-22,-8),Vector2(44,31)),ink,false,4.)
+			for j in 3: h.draw_rect(Rect2(p+Vector2(-16+12*j,-2),Vector2(8,12)),ink)
+		36:
+			h.draw_circle(p,14,ink,true,-1,true)
+			for j in 12:
+				var ray := Vector2.RIGHT.rotated(j*TAU/12.)
+				h.draw_line(p+ray*19,p+ray*(32 if j%2 else 27),ink,3.,true)
+		37:
+			h.cog(p-Vector2(11,7),21,ink)
+			h.cog(p+Vector2(16,12),15,ink)
+		38:
+			for j in 2:
+				var x := -12+j*24
+				h.draw_line(p+Vector2(x,-22),p+Vector2(x,13),ink,5.,true)
+				h.draw_arc(p+Vector2(x,13),9,0.,PI,18,ink,4.,true)
+			h.draw_line(p+Vector2(-23,-22),p+Vector2(23,-22),ink,4.)
+		39:
+			h.draw_line(p,p+Vector2(0,30),ink,4.)
+			for j in 5:
+				var ray := Vector2.UP.rotated(j*TAU/5.)
+				h.draw_circle(p+Vector2.UP*6+ray*15,9,ink,true,-1,true)
+			h.draw_circle(p+Vector2.UP*6,5,ink)
+		40,41:
+			var span := 16 if i==41 else 0
+			for x in [-span,span] if span else [0]:
+				h.draw_circle(p+Vector2(x-6,17),9,ink,true,-1,true)
+				h.draw_line(p+Vector2(x+1,17),p+Vector2(x+1,-20),ink,4.)
+			h.draw_line(p+Vector2(-span,-19),p+Vector2(span if span else 19,-23),ink,7.,true)

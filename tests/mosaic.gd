@@ -39,9 +39,14 @@ func play(t):
 	var s = g.state
 	var v = t.map.sunline
 	var start: float = t.elapsed
-	t.key(KEY_T)
-	t.settle()
-	t.key(KEY_V)
+	if t.fieldwork:
+		t.key(KEY_9)
+		assert(g.survey.opened and g.survey.access(s).rfind(true)==36)
+		t.key(KEY_ENTER)
+	else:
+		t.key(KEY_T)
+		t.settle()
+		t.key(KEY_V)
 	t.settle()
 	assert(P.ready(s) and not P.send(s))
 	t.wait_for_drive(.25)
