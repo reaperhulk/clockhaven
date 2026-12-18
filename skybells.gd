@@ -4,6 +4,7 @@ extends RefCounted
 const TITLES := ["Prelude","Mirror","Counterpoint"]
 const RULES := ["+1 per span","−1 per span","+1 across, +2 vertically"]
 const SIZE := 78
+const Score = preload("res://bell_score.gd")
 
 static func ready(s) -> bool:
 	return s.Post.count(s)==s.Post.SIZE
@@ -15,9 +16,15 @@ static func count(s) -> int:
 	return s.fleet.post.get("bells",{}).size() if ready(s) else 0
 
 static func movement(s) -> int:
-	return s.fleet.post.music if playing(s) else mini(2,count(s)/26)
+	if playing(s): return s.fleet.post.music
+	if Score.editing(s): return s.fleet.post.encore
+	return mini(2,count(s)/26)
 
 static func done(s,n: int) -> bool:
+	if Score.editing(s):
+		var w: Dictionary = s.fleet.post
+		if playing(s) and n in w.performance and n not in w.stops: return true
+		return Score.find(Score.sheet(s,w.encore),n)>=0
 	return ready(s) and s.fleet.post.get("bells",{}).has(28*movement(s)+n)
 
 static func target(m: int,n: int) -> int:
@@ -61,6 +68,7 @@ static func send(s,stops: Array,beat: int,fast: bool) -> bool:
 	var w: Dictionary = s.fleet.post
 	w.music = movement(s)
 	w.beat = beat
+	w.performance = stops.duplicate()
 	if not w.has("bells"):
 		w.bells = {}
 		w.harmony = 0
@@ -75,9 +83,15 @@ static func finish_span(s,n: int):
 	assert(w.beat==target(w.music,n))
 	w.stops.pop_front()
 	w.cargo -= 1
-	w.bells[28*w.music+n] = w.beat
 	w.last_note = w.beat
+	if Score.editing(s):
+		w.replayed = w.get("replayed",0)+1
+		return
+	w.bells[28*w.music+n] = w.beat
 	w.harmony += int(w.cargo>0)
+
+static func strikes(s) -> int:
+	return count(s)+s.fleet.post.get("replayed",0) if ready(s) else 0
 
 static func reward(s) -> int:
 	return 18*count(s)+8*s.fleet.post.harmony if count(s) else 0

@@ -140,7 +140,7 @@ func run():
 		if site==33: assert(g.north.hours.inside)
 		if g.chapters.postal():
 			assert(g.north.sunline.close==-10 and g.north.sunline.wire.post.opened)
-			assert(g.north.sunline.wire.post.bells.opened==(menu.STARTS[i][1]=="skybells"))
+			assert(g.north.sunline.wire.post.bells.opened==(menu.STARTS[i][1] in ["skybells","encore"]))
 		elif site>=37: assert(g.north.sunline.inside and g.north.sunline.close==-3-2*(site-37))
 		if g.flight: g.flight.custom_step(3.)
 		g._process(.1)
@@ -162,7 +162,17 @@ func run():
 			40:
 				if g.chapters.postal():
 					var line = g.north.sunline
-					for n in [1,0]:
+					var stops := [1,0]
+					if menu.STARTS[i][1]=="encore":
+						var b = line.wire.post.bells
+						var choice: Vector2 = b.movement_button(0).get_center()
+						gesture(g,choice,choice)
+						for n in [1,2]:
+							var p: Vector2 = b.point(line,g,n)
+							gesture(g,p,p)
+						gesture(g,b.REVISE.get_center(),b.REVISE.get_center())
+						stops = [1,2,0]
+					for n in stops:
 						var point: Vector2 = line.wire.point(line,g,n)
 						gesture(g,point,point)
 					assert(g.state.Post.active(g.state))

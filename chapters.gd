@@ -20,6 +20,7 @@ const STARTS := [
 	[41,"charter","After Duets","Protect all 28 pumps with as few teal links as possible."],
 	[40,"post","13h 58m","Pack numbered roofs on one line, then tap W or E to send."],
 	[40,"skybells","After Night Post","Choose a start beat and tap ringed bells, then their winch."],
+	[40,"encore","After Sky Bells","Choose Prelude, select phrases A to D and lift them to link their bells."],
 ]
 
 var choosing := false
@@ -45,13 +46,18 @@ func charter() -> bool:
 	return active>=0 and STARTS[active][1]=="charter"
 
 func postal() -> bool:
-	return active>=0 and STARTS[active][1] in ["post","skybells"]
+	return active>=0 and STARTS[active][1] in ["post","skybells","encore"]
 
 func title(g) -> String:
+	if postal() and STARTS[active][1]=="encore": return "Encore"
 	if postal(): return "Sky Bells" if STARTS[active][1]=="skybells" else "Night Post"
 	return "Crown Charter" if charter() else g.survey.PLACE[site()]
 
 func progress(g) -> String:
+	if postal() and STARTS[active][1]=="encore":
+		var improved := 0
+		for trips in g.state.fleet.post.records.values(): improved += int(trips<26)
+		return "%d / 3 improved"%improved
 	if postal() and STARTS[active][1]=="skybells": return "%d / 78 bells"%g.state.Post.Music.count(g.state)
 	if postal(): return "%d / 78 deliveries"%g.state.Post.count(g.state)
 	if charter():
@@ -76,8 +82,8 @@ func draw(h):
 		var y := 168+79*(i/4)
 		var lit := i==pick
 		h.panel(x,y,203,70,h.PANEL,h.MINT if lit else h.EDGE,13,"chapter_"+str(i))
-		h.label(x+13,y+28,"Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
-		h.label(x+13,y+54,entry[2]+("   •   Optional" if entry[0]==41 else ""),14,h.FAINT)
+		h.label(x+13,y+28,"Encore" if entry[1]=="encore" else "Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
+		h.label(x+13,y+54,entry[2]+("   •   Optional" if entry[0]==41 or entry[1]=="encore" else ""),14,h.FAINT)
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 	h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")

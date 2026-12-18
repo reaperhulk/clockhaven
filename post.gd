@@ -270,8 +270,7 @@ static func finish(s):
 	if w.leg==w.path.size()-1:
 		w.start = -1.
 		if w.has("music"):
-			w.erase("music")
-			w.phrases += 1
+			Music.Score.finish(w)
 		else: w.runs += 1
 		if w.queue:
 			var next: Array = w.queue

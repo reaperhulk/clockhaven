@@ -79,7 +79,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Duets (optional) | 847:31 | 1283:22 |
 | Skywire (after Duets) | 855:49 | 1292:31 |
 | Night Post (after Duets) | 869:14 | 1315:29 |
-| Sky Bells | ~877:26 | See campaign-pacing |
+| Sky Bells | ~877:26 | 1345:36 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -624,6 +624,14 @@ After all three Night Post rounds, a six-position dial couples to the car wheel.
 The starting beat and destination order determine which combinations fit. A car carries up to four bells from a single winch. Passing an unselected roof never spends a bell. The route must match every selected target before departure. The player can make a single trip to any remaining roof by choosing its starting beat. No particular layout, Duet, prestige or linked strike is required.
 
 Each strike lights one collar on the mast and awards 18 trade. Each additional strike in a phrase earns 8 more. The separate chapter model test uses the same post routes with no Duets. Its grouped Express run plays 32 phrases in 359 seconds of drive time. Single-bell Standard trips take 880.5 seconds. The campaign report also includes time to choose beats, stops and winches.
+
+### Encore · optional optimization
+
+At the end of Sky Bells each movement keeps a score of the successful trips. Select any number of phrases to lift from that score, then send new combinations. The winch still needs torque, changes speed as the car unloads and waits for the return before registering the phrase. The restored collars stay in place. A record requires all 26 bells. A new personal best adds 8 trade per trip saved. Slower runs and ties pay nothing and leave the record intact. Encore is optional and its time is excluded from the first restoration timeline.
+
+Each bell fixes the six-position dial on arrival. The planner uses that property to enumerate playable sequences of one to four bells. It then searches for the fewest disjoint trips covering each winch's remaining roofs. A minimum is shown only when proven. For a costly search, the game offers a playable plan and labels it as a suggestion. The chapter fixture can finish each movement in eight trips. The alternate Skywire layout needs eleven trips for Counterpoint.
+
+Restoring a saved score reopens phrases that no longer work on the installed rails. Their old trade and record remain protected. Builds before 0.13.379 saved only total linked strikes. These saves keep the original bonus as a floor. New records must exceed the old combined link count before adding more trade. An old trip in flight can still finish.
 
 ## Duets
 

@@ -414,9 +414,11 @@ jobs:
           SKY_FILM=check XDG_DATA_HOME="$RUNNER_TEMP/skywire-flight" python3 tools/check_godot.py --timeout 120 --expect "PASS: Skywire film" godot --headless --script tests/skywire_input.gd
           XDG_DATA_HOME="$RUNNER_TEMP/post-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: postal routing" godot --headless --script tests/post_model.gd
           XDG_DATA_HOME="$RUNNER_TEMP/bell-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: skybells model" godot --headless --script tests/skybells_model.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/encore-model" python3 tools/check_godot.py --timeout 120 --expect "PASS: Encore scores" godot --headless --script tests/bell_score.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/post" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: courier input" godot --audio-driver Dummy --script tests/post_input.gd
           POST_FILM=check XDG_DATA_HOME="$RUNNER_TEMP/post-film" python3 tools/check_godot.py --timeout 120 --expect "PASS: courier film" godot --headless --script tests/post_input.gd
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/bell-map" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Sky Bells input" godot --audio-driver Dummy --script tests/skybells_input.gd
+          CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/encore-ui" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Encore input" godot --audio-driver Dummy --script tests/encore_input.gd
           XDG_DATA_HOME="$RUNNER_TEMP/bell-motion" python3 tools/check_godot.py --timeout 120 --expect "PASS: recorded four Sky Bells" godot --headless --script tests/skybells_input.gd -- --record
           XDG_DATA_HOME="$RUNNER_TEMP/manual-charter" python3 tools/check_godot.py --expect "PASS: manual charter" godot --headless --script tests/charter_queue.gd -- --manual
       - name: Publish camera checks
