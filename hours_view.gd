@@ -16,6 +16,7 @@ var held := -1
 var order := -1
 var notice := ""
 var clocks := []
+var chorus := preload("res://chorus_view.gd").new()
 
 func source(map,i: int):
 	match i:
@@ -101,6 +102,9 @@ func sync(map,s):
 			d.b.rotation.y = fmod(map.city.mesh_phase(-PI/2,unwrapped,H.TEETH[k],60-H.TEETH[k]),TAU)
 		var tick: float = s.fleet.hours.hand[i] if s.fleet.has("hours") else 0
 		if H.active(s) and n%3==i: tick += H.progress(s)*H.sweep(n,k)
+		if s.Chorus.ready(s):
+			chorus.sync(map,s,d,i)
+			tick = s.Chorus.tick(s,i)
 		d.hand.rotation.y = fmod(PI-tick*STEP,TAU)
 		while d.jewels.size()*3+i<n:
 			var j: int = d.jewels.size()
@@ -123,6 +127,9 @@ func tray(k: int) -> Rect2:
 
 func press(g,p: Vector2) -> bool:
 	if not inside: return false
+	if g.state.Chorus.ready(g.state):
+		chorus.press(self,g,p)
+		return true
 	var s = g.state
 	held = -1
 	notice = ""
@@ -137,6 +144,9 @@ func press(g,p: Vector2) -> bool:
 	return true
 
 func release(g,p: Vector2):
+	if g.state.Chorus.ready(g.state):
+		chorus.release(self,g,p)
+		return
 	var k := held
 	held = -1
 	var s = g.state
@@ -160,13 +170,14 @@ func hour(j: int) -> int:
 	return posmod(j-1,12)+1
 
 func overlay(h) -> Array:
+	if h.game.state.Chorus.ready(h.game.state): return chorus.overlay(self,h)
 	var g = h.game
 	var s = g.state
 	var n := H.count(s)
 	var running := H.active(s)
 	var next := n+int(running)
 	var title := "Kingdom Clocks   •   %d / 36 signals   •   +%d trade"%[n,H.reward(s)]
-	if n==H.SIZE: return [title,"All twelve watches complete   •   9 to survey the kingdom"]
+	if n==H.SIZE: return [title,"V to connect the three clocks for the Grand Chime"]
 	var k := H.fitted(s,focus)
 	var tip := "Drag a gear pair to the centre of the clock"
 	var hub_pos := hub(g)

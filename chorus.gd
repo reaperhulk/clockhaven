@@ -1,0 +1,121 @@
+extends RefCounted
+## Three simultaneous clocks. Count crossings in signed dial hours,
+## excluding a bell at the starting position and including the endpoint.
+const H = preload("res://hours.gd")
+const SIZE := 24
+const PRICE := 480000000
+const PERM := [[0,1,2],[1,2,0],[2,0,1],[2,1,0],[0,2,1],[1,0,2]]
+const NAMES := ["Dawn","Market","Vespers","Moonrise"]
+const NOTES := [[0,4,7],[2,5,9],[-3,0,4],[-5,2,7]]
+
+static func open(s) -> bool:
+	return H.count(s)==H.SIZE
+
+static func ready(s) -> bool:
+	return s.fleet.has("chorus")
+
+static func begin(s) -> bool:
+	if not open(s) or ready(s): return false
+	s.fleet.chorus = {"start":-1.,"log":[],"bells":[0,4,8],"reward":0}
+	s.fleet.hours.pairs = [0,1,2]
+	return true
+
+static func count(s) -> int:
+	return s.fleet.chorus.log.size() if ready(s) else 0
+
+static func active(s) -> bool:
+	return ready(s) and s.fleet.chorus.start>=0.
+
+static func reward(s) -> int:
+	return s.fleet.chorus.reward if ready(s) else 0
+
+static func measure(n: int) -> float:
+	return [4.375,5.25,5.625,6.125,6.75,7.375][n%6]
+
+static func part(n: int,i: int) -> int:
+	return PERM[(1+n*5+n/6*2)%6][i]
+
+static func accent(n: int,i: int) -> int:
+	return posmod(2+n*5+i*(3+n/6)+n/3,12)
+
+static func sweep(s,i: int,k: int) -> float:
+	return 12.*H.feed(s,i)*H.gain(k)*measure(mini(count(s),SIZE-1))
+
+static func strikes(hand: float,delta: float,bell: int) -> int:
+	var a := (hand-bell)*signf(delta)/12.
+	return floori(a+absf(delta)/12.+1e-8)-floori(a+1e-8)
+
+static func target(s,i: int) -> int:
+	var n := count(s)
+	return strikes(s.fleet.hours.hand[i],sweep(s,i,part(n,i)),accent(n,i))
+
+static func forecast(s,i: int,bell: int) -> int:
+	return strikes(s.fleet.hours.hand[i],sweep(s,i,H.fitted(s,i)),bell)
+
+static func load_for(s,a := -1,b := -1) -> float:
+	var load := 0.
+	for i in 3:
+		load += (1.1+.15*i+.16*(count(s)/6))*absf(H.feed(s,i))*H.gain(H.fitted(s,a+b-i if i==a or i==b else i))
+	return load
+
+static func load_at(s) -> float:
+	return load_for(s) if active(s) else 0.
+
+static func swap(s,i: int,j: int) -> bool:
+	if not ready(s) or active(s) or i==j or i not in range(3) or j not in range(3): return false
+	var pairs: Array = s.fleet.hours.pairs
+	var prev: int = pairs[i]
+	pairs[i] = pairs[j]
+	pairs[j] = prev
+	return true
+
+static func hang(s,i: int,j: int) -> bool:
+	if not ready(s) or active(s) or i not in range(3) or j not in range(12): return false
+	if s.fleet.chorus.bells[i]==j: return false
+	s.fleet.chorus.bells[i] = j
+	return true
+
+static func matched(s) -> bool:
+	if not ready(s): return false
+	if count(s)==SIZE: return true
+	for i in 3:
+		if forecast(s,i,s.fleet.chorus.bells[i])!=target(s,i): return false
+	return true
+
+static func play(s) -> bool:
+	if active(s) or not matched(s) or s.Honey.pending(s) or s.Peal.active(s): return false
+	if count(s)<SIZE:
+		if s.brass<PRICE: return false
+		s.brass -= PRICE
+	s.fleet.chorus.start = s.Honey.travel(s)
+	s.Honey.tune(s)
+	return true
+
+static func progress(s) -> float:
+	if not active(s): return 0.
+	return clampf((s.Honey.travel(s)-s.fleet.chorus.start)/(TAU*measure(mini(count(s),SIZE-1))),0.,1.)
+
+static func tick(s,i: int) -> float:
+	var base: float = s.fleet.hours.hand[i]
+	if not active(s): return base
+	return base+12.*H.feed(s,i)*H.gain(H.fitted(s,i))*(s.Honey.travel(s)-s.fleet.chorus.start)/TAU
+
+static func limit(s) -> float:
+	if not active(s): return INF
+	var h: Dictionary = s.fleet.hive
+	var stop: float = s.fleet.chorus.start+TAU*measure(mini(count(s),SIZE-1))
+	return h.anchor+(stop-h.travel)/s.Honey.ratio(h.gear)
+
+static func finish(s):
+	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
+	var n := count(s)
+	var w: Dictionary = s.fleet.chorus
+	var bonus := 0
+	for i in 3:
+		if w.bells[i]==accent(n,i): bonus += 1
+		s.fleet.hours.hand[i] = fposmod(s.fleet.hours.hand[i]+sweep(s,i,H.fitted(s,i)),12.)
+	if n<SIZE:
+		w.reward += 15+5*bonus
+		w.log.append([s.fleet.hours.pairs.duplicate(),w.bells.duplicate(),bonus])
+	w.start = -1.
+	s.Honey.tune(s)

@@ -630,9 +630,9 @@ func view_garden(game,side: bool):
 	garden.side = side
 	frame(game,true,false,false,false,false,Extension.GARDEN)
 
-func view_hours(game):
+func view_hours(game,which := -1):
 	selected = 0
-	hours.focus = mini(game.state.Hours.count(game.state),35)%3
+	hours.focus = which if which>=0 else mini(game.state.Hours.count(game.state),35)%3
 	hours.notice = ""
 	hours.prior = game.state.Hours.count(game.state)
 	frame(game,true,false,false,false,false,Extension.HOURS)
@@ -1365,11 +1365,12 @@ func tick(game, delta: float):
 		ice.yard.heard = n
 	else: ice.yard.heard = -1
 	choir.tick(game,delta)
+	hours.chorus.tick(game,delta)
 	if hours.inside:
 		var done: int = game.state.Hours.count(game.state)
 		if done==hours.prior+1: game.play_sound(game.BELL,-10.)
 		hours.prior = done
-		if hours.focus!=mini(done,35)%3: view_hours(game)
+		if not game.state.Chorus.ready(game.state) and hours.focus!=mini(done,35)%3: view_hours(game)
 	if weir.inside and not weir.wide and weir.focus!=game.state.Weir.index(game.state): view_weir(game)
 	if road.inside and not road.wide and road.focus!=game.state.Road.bay(game.state): view_road(game)
 	if engraver.inside and not engraver.wide and engraver.focus!=game.state.Etch.station(game.state): view_engraver(game)
@@ -2521,7 +2522,10 @@ func input(game, event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_V:
-				if weir.inside: view_weir(game,not weir.wide)
+				if hours.inside and s.Chorus.begin(s):
+					game.save()
+					view_hours(game,0)
+				elif weir.inside: view_weir(game,not weir.wide)
 				elif road.inside: view_road(game,not road.wide)
 				elif engraver.inside: view_engraver(game,not engraver.wide)
 				elif choir.inside: view_belfry(game,not choir.wide)
@@ -3115,7 +3119,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)
@@ -3576,6 +3580,9 @@ func overlay(h):
 		if s.Hours.open(s):
 			goal = "Kingdom Clocks   •   %d / 36 signals"%s.Hours.count(s)
 			help = "0 to set the clocks   •   9 for the kingdom survey"
+		if s.Chorus.open(s):
+			goal = "Grand Chime   •   %d / 24 scores"%s.Chorus.count(s)
+			help = "0 to visit the clocks   •   V there to link them" if not s.Chorus.ready(s) else "0 to play all three clocks"
 	if (overview or chart.visible(self,s)) and not busy and N.ring_complete(s) and N.Index.done(s)<24:
 		h.panel(832,575,291,54,h.INK,h.GOLD,16)
 		h.label(832,610,"Crown mill   [I]",20,h.GOLD,true,291)

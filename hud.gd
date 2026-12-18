@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.hours.inside and game.state.Chorus.ready(game.state):
+			control_section(670,175,"Grand Chime   [0]",[
+				["Tap town","Visit its clock"],
+				["Town → town","Swap transmissions"],
+				["Bell → rim","Move the bell"],
+				["Teal sockets","Correct strike count"],
+				["Hub → bell","Play all three"],
+				["9","Kingdom survey"]])
 		elif game.north.hours.inside:
 			control_section(670,175,"Kingdom Clocks   [0]",[
 				["Pair → hub","Change the ratio"],
@@ -3935,7 +3943,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.hours.inside:
+		if game.north.hours.inside and game.state.Chorus.ready(game.state):
+			control_section(670,423,"One shared drive",[
+				["24 → 36","Two-thirds speed"],
+				["30 → 30","Direct drive"],
+				["36 → 24","One and a half speed"],
+				["Per score","480M brass"],
+				["Three in tune","+15 trade"],
+				["Each gold bell","+5 trade"]])
+		elif game.north.hours.inside:
 			control_section(670,423,"Reading the dial",[
 				["Offset","Hours past full turns"],
 				["+ / −","Clockwise / reverse"],
@@ -4099,6 +4115,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.hours.inside and game.state.Chorus.ready(game.state):
+			label(147,673,"Each pass of a hand rings its bell. Drag between towns to preview a gear swap before you release.",17,WHITE,false,986)
+			label(147,698,"Match all three strike counts. After the last score you can play any combination for free.",16,MINT,false,986)
 			return
 		if game.north.hours.inside:
 			label(147,673,"Drag from the hub to preview your arrival. Release when the second ring lands on the teal hour.",17,WHITE,false,986)
