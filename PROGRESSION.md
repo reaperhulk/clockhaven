@@ -18,13 +18,13 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence, the Belfry, the celestial engraver and the North Causeway are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence, the Belfry, the celestial engraver, the North Causeway and the Crown Weir are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
 - `tests/tooling.gd` starts with prepared workshops and checks eight tooling directions. Turning time can overlap construction, so adding all eight durations to a campaign would overstate its length.
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
-- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds, 180 Highlift deliveries, 90 Crossdrive gear pairs, 60 lenses, 25 Confluence links, 55 Belfry voices, 15 engraved curves and 60 causeway arches. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
+- `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds, 180 Highlift deliveries, 90 Crossdrive gear pairs, 60 lenses, 25 Confluence links, 55 Belfry voices, 15 engraved curves, 60 causeway arches and 32 floodgates. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -64,9 +64,10 @@ The central city, Northreach, the Crown mill, the first automatic production que
 | Crossdrive | 492:26 | 722:50 |
 | Luminarium | 514:18 | 747:27 |
 | Confluence | 521:32 | 760:43 |
-| Belfry | 539:28 | 797:30 |
-| Celestial engraver | 544:57 | 806:00 |
-| North Causeway | 581:19 | 852:05 |
+| Belfry | 539:24 | 797:30 |
+| Celestial engraver | 545:01 | 806:00 |
+| North Causeway | 581:22 | 852:05 |
+| Crown Weir | 603:33 | 878:20 |
 
 The faster route balances each valve at the press. The four-second route returns pressure on the map. Both deliberately stall for six seconds to test recovery. The tested order is Forge → Exchange, Foundry → Mint, Quarry → Vault and Kiln → Harbor. Queueing and refund checks use the same funds as the game.
 
@@ -506,11 +507,19 @@ At 40% lift the second bearing becomes available. Stage the press to start it au
 
 The active replay stages all 60 presses and gilds every arch in 36m22s. The exploratory replay takes 46m05s with slower lifts, separate starts and plain stonework. Their longest gesture gaps are 27.4s and 34.5s respectively. Set `CAUSEWAY_FRAMES` to a directory on the rendered active industrial replay to capture six seconds at 24 fps.
 
+## Crown Weir
+
+Five equal-speed lanes feed eight tiers of four floodgates. Each gate closes a loop of four 34-tooth meshes between neighbouring lanes. A link costs 76M brass per end. Fit the first link from either side, balance the gate and connect the second lane to engage the lift. The three clutches release when the gate seats. The gears continue driving the network. The outer screws raise the gate by 0.32 units per turn while the middle screw lowers the weight by the same distance.
+
+The last lift pair fitted on each lane of the causeway sets the load pattern. A mismatch adds 3.4 N·m of resisting torque per weight step at the screw, reflected back through the feed ratio. The game forecasts the feed torque and screw rpm for each weight. A gate earns four trade points, plus three for matching the load at halfway and three at the top. From tier two the upper load differs from the lower one. Tier three adds the gold stop on the left screw. Drop an upper weight there before halfway to change it automatically, even while offline.
+
+The active replay balances every gate, switching manually on tier two and staging the upper weight on later tiers. It takes 22m11s. The exploratory replay keeps the first weight for each lift and takes 26m15s. Longest gaps between pointer gestures are 45s and 52.2s respectively. Set `WEIR_FRAMES` to a directory during the rendered active replay for five seconds of the automatic change at 24 fps. The test compares gate displacement to the centre wheel angle every frame.
+
 ## Four-second decisions with optional assists
 
 Run `python3 tools/fieldwork.py /tmp/clockhaven-fieldwork` from the project root. This uses a temporary save folder. CI runs the same test alongside the two standard routes and publishes `inspection-fieldwork` with a CSV timeline and a summary. The replay uses the slower route’s four-second decision setting and takes optional hands-on actions. It preserves the low ratios in Gale Reach and the slower lifts on the North Causeway. It fails if any section after the Crown beacon goes more than a minute between pointer gestures.
 
-Two runs reached the end of the North Causeway at 12:52:41 with identical traces. The longest recorded gap was 60 seconds at the Apiary. The opening and Crown have no pointer trace. A script knows when each action becomes available, so these numbers cannot measure how easily players find the controls.
+The assisted replay finishes the North Causeway at 12:52:41 and the Crown Weir at 13:16:31. The longest recorded gap was 60 seconds at the Apiary. The opening and Crown have no pointer trace. A script knows when each action becomes available, so these numbers cannot measure how easily players find the controls.
 
 | Section | Optional action | Longest gap before | With action |
 | --- | --- | ---: | ---: |

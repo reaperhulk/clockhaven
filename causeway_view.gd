@@ -290,7 +290,7 @@ func overlay(h) -> Array:
 	var n := C.bay(s)
 	var title := "North Causeway   •   %d / 60 arches   •   +%d trade"%[done/2,C.reward(s)]
 	if wide: return [title,"Five plate drives   •   V to return to the press"]
-	if done==C.SIZE*2: return [title,"All lanes joined   •   V to survey the causeway"]
+	if done==C.SIZE*2: return [title,"8 to build the Crown Weir   •   V to survey the causeway"]
 	var id := C.fitted(s)
 	var live := C.active(s)
 	var waiting := id==done+2
