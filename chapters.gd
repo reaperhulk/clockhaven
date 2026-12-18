@@ -73,6 +73,22 @@ func signals_start(survey,index: int):
 			s.advance(90.)
 	return s if s.Beacons.count(s)==33 else null
 
+# Leave room for improvement on each span by waiting for the lamp
+# before assigning its next colour. Use the normal simulation and payouts.
+func replay_start(survey,index: int):
+	var s = signals_start(survey,index)
+	if not s: return null
+	var signals = s.Beacons.Signals
+	for row in 8:
+		while signals.next(s,row)>=0:
+			if not signals.begin(s,row,0): return null
+			var d: Dictionary = s.fleet.beacons.relay
+			for k in range(1,d.total):
+				s.advance(60.)
+				if not signals.pick(s,k,1 if signals.allowed(d,k,1) else 2): return null
+			s.advance(60.)
+	return s if signals.count(s)==signals.SIZE else null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -99,6 +115,7 @@ func postal() -> bool:
 
 func title(g) -> String:
 	if songlines():
+		if preset=="replays": return "Signal replays"
 		if preset=="signals": return "Night Signals"
 		if preset=="firewatch": return "Firewatch"
 		if preset=="canon": return "Canon"
@@ -157,15 +174,15 @@ func draw(h):
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 	var late: bool = STARTS[pick][1]=="songlines"
-	var back := 104 if late else 162
+	var back := 80 if late else 162
 	h.panel(220,651,back,54,h.PANEL,h.EDGE,14,"back")
 	h.label(220,685,"Back",18,h.WHITE,false,back)
 	if late:
-		for k in 5:
-			var x := 334+117*k
+		for k in 6:
+			var x := 308+105*k
 			var ink = h.MINT if k<3 else h.GOLD
-			h.panel(x,651,109,54,h.PANEL,ink,14,["archive","firewatch","signals","unison","canon"][k])
-			h.label(x,685,["Choruses","Firewatch","Signals","Unison","Canon"][k],17,ink,false,109)
-	var start := 920 if late else 765
+			h.panel(x,651,98,54,h.PANEL,ink,14,["archive","firewatch","signals","replays","unison","canon"][k])
+			h.label(x,685,["Choruses","Firewatch","Signals","Replays","Unison","Canon"][k],16,ink,false,98)
+	var start := 938 if late else 765
 	h.panel(start,651,1060-start,54,h.GOLD,h.GOLD,14,"begin")
 	h.label(start,685,"Start here",19,h.INK,false,1060-start)

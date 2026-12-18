@@ -271,6 +271,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/routes"
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/routes" XDG_DATA_HOME="$RUNNER_TEMP/route-survey" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: route survey" godot --audio-driver Dummy --script tests/route_survey.gd
+          CHAPTER_SHOTS="$RUNNER_TEMP/inspection/routes" XDG_DATA_HOME="$RUNNER_TEMP/signal-replay" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: signal replay" godot --audio-driver Dummy --script tests/signal_replay.gd
 
       - name: Placement, pickup and crank motion
         if: matrix.suite == 'input'

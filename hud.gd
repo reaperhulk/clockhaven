@@ -3597,7 +3597,15 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			if game.state.Beacons.count(game.state)==33:
+			if game.state.Beacons.Signals.count(game.state)==25:
+				control_section(670,175,"Signal replays",[
+					["Beam centre","Select a link to replay"],
+					["Mint dot","Perfect in either direction"],
+					["Drag lamp","Start from the better end"],
+					["Trade","Earn only the improvement"],
+					["Record only","Old credit is preserved"],
+					["Missed reply","Drag a colour to resume"]])
+			elif game.state.Beacons.count(game.state)==33:
 				control_section(670,175,"Night Signals",[
 					["Gold rings","Drag from either lamp"],
 					["Return","Drag colour to the ring"],

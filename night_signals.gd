@@ -49,8 +49,9 @@ static func launch(s,d: Dictionary,color: int,start: float):
 	d.load = load_for(s,d,d.step,color)
 	d.queued = 0
 
-static func message(s,row: int,i: int,side: int) -> Dictionary:
-	var n := 3+mini(3,count(s)/6)
+static func message(s,row: int,i: int,side: int,record := -1) -> Dictionary:
+	# Completion order fixes the original quota even in older two-field saves.
+	var n := 3+mini(3,(count(s) if record<0 else record)/6)
 	return {"id":i,"side":side,"step":0,"total":n+1,"amber":1+(i+row)%(n-1),"sent":0,"gain":0}
 
 # With free ordering, each available match can be made independently.
@@ -79,6 +80,30 @@ static func begin(s,row: int,side: int) -> bool:
 	var data: Dictionary = s.fleet.beacons
 	if not data.has("rays"): data.rays = []
 	var d := message(s,row,i,side)
+	data.relay = d
+	launch(s,d,0,s.Honey.travel(s))
+	s.Honey.tune(s)
+	return true
+
+static func best(pair: Array) -> int:
+	return pair[2] if pair.size()>2 else 0
+
+static func archived(pair: Array) -> bool:
+	return pair.size()==2 or pair.size()>3
+
+static func target(s,record: int) -> int:
+	var i: int = s.fleet.beacons.rays[record][0]
+	var d := message(s,s.Parade.row_of(i),i,0,record)
+	var first := ceiling(s,d)
+	d.side = 1
+	return maxi(first,ceiling(s,d))
+
+static func replay(s,record: int,side: int) -> bool:
+	if count(s)!=SIZE or record not in range(SIZE) or side not in [0,1] or s.Post.busy(s): return false
+	var data: Dictionary = s.fleet.beacons
+	var i: int = data.rays[record][0]
+	var d := message(s,s.Parade.row_of(i),i,side,record)
+	d.record = record
 	data.relay = d
 	launch(s,d,0,s.Honey.travel(s))
 	s.Honey.tune(s)
@@ -113,10 +138,21 @@ static func finish(s):
 	d.heard = d.color
 	d.step += 1
 	if d.step==d.total:
-		var t: Dictionary = s.Parade.track(s,s.Parade.row_of(d.id))
-		t.rays = t.get("rays",0)+1
-		data.rays.append([d.id,d.color])
-		data.trade += d.gain
+		if d.has("record"):
+			var pair: Array = data.rays[d.record]
+			var previous := best(pair)
+			data.result = {"index":d.record,"score":d.gain,"previous":previous}
+			# Old links have no individual payout. Preserve the original credit.
+			if pair.size()==2: pair.append_array([0,true])
+			if d.gain>previous:
+				if not archived(pair): data.trade += d.gain-previous
+				pair[1] = d.color
+				pair[2] = d.gain
+		else:
+			var t: Dictionary = s.Parade.track(s,s.Parade.row_of(d.id))
+			t.rays = t.get("rays",0)+1
+			data.rays.append([d.id,d.color,d.gain])
+			data.trade += d.gain
 		data.erase("relay")
 	elif d.queued:
 		d.gain += EARLY

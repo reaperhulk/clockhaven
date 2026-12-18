@@ -1026,3 +1026,9 @@ Hover over a gold ring or hold it to compare both starting directions. The panel
 Drag a Jade or Amber card to the outlined lamp to set its reply. The counts show how many of each colour the message still needs. The cards include the early bonus while the signal is moving. You can replace a queued colour before the signal arrives. If the signal arrives first it waits at the lamp and releases its load. Use **1** for Reduction if the drive stalls. Press **9** and **Enter** to return to a message after visiting another district.
 
 Each coloured pass earns 30 trade, plus 25 for matching the sending lens and 10 for queuing before arrival. A jade lamp reduces outgoing load by 30%. An amber lamp adds 10 trade per coloured pass. A clear lamp works with both colours. The cards forecast the line load and crossing time at steady speed. Finishing the message banks the trade and leaves a beam in the final colour.
+
+### Signal replays
+
+After all 25 beams connect, select a marker in the middle of a beam. Compare both starting directions and drag from one lamp to the other. The original message keeps its colour quotas. A mint dot marks the highest possible score across both directions. To practice on a completed network, choose **Display → Choose chapter → Songlines → Replays**.
+
+Beating your record changes the beam to the new final colour and adds the difference to trade. Matching or missing your record keeps the old colour and payout. Saves made before 0.13.417 stored only the total trade for completed links. Those links show **Record only** and retain their existing credit. You can still earn perfect marks on them.

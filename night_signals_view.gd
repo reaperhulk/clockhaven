@@ -6,6 +6,11 @@ var held := -1
 var step := -1
 var seen := -1
 var last := -1
+var selected := -1
+var pressed := -1
+var targets := []
+var perfect := 0
+var result := ""
 var rays := []
 var runner: MeshInstance3D
 var trail: MeshInstance3D
@@ -49,17 +54,30 @@ func sync(w,line,map,s):
 			ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			origin.add_child(ray)
 			rays.append(ray)
-	if last!=S.count(s):
+	var key := S.count(s)
+	var moving := -1
+	if S.active(s) and s.fleet.beacons.relay.has("record"):
+		moving = s.fleet.beacons.relay.id
+		key += moving+1
+	if last!=key:
 		var totals := [0,0]
 		for pair in s.fleet.beacons.get("rays",[]):
 			var i: int = pair[0]
+			if i==moving: continue
 			var k: int = pair[1]-1
 			var a := tip(w,i)
 			var b := tip(w,i+1)
 			rays[k].multimesh.set_instance_transform(totals[k],span(a,b))
 			totals[k] += 1
 		for k in 2: rays[k].multimesh.visible_instance_count = totals[k]
-		last = S.count(s)
+		last = key
+		if S.count(s)==S.SIZE and (moving<0 or targets.is_empty()):
+			targets.clear()
+			perfect = 0
+			for record in S.SIZE:
+				var goal := S.target(s,record)
+				targets.append(goal)
+				if S.best(s.fleet.beacons.rays[record])==goal: perfect += 1
 	trail.visible = false
 	runner.visible = S.active(s)
 	if runner.visible:
@@ -88,6 +106,9 @@ func reset():
 	pool.clear()
 	origin = null
 	last = -1
+	selected = -1
+	result = ""
+	pressed = -1
 	seen = -1
 	held = -1
 
@@ -95,6 +116,13 @@ func tick(g):
 	var s = g.state
 	if not S.active(s):
 		if seen>=0:
+			if s.fleet.beacons.has("result"):
+				var r: Dictionary = s.fleet.beacons.result
+				var difference: int = r.score-r.previous
+				result = "Link %d   •   %d points   •   "%[r.index+1,r.score]
+				if difference<=0: result += "Best kept"
+				elif S.archived(s.fleet.beacons.rays[r.index]): result += "New record"
+				else: result += "+%d trade"%difference
 			g.play_sound(g.BELL,-7.)
 			g.north.view_rail(g,-13)
 			g.save()
@@ -110,7 +138,28 @@ func tick(g):
 func tray(k: int) -> Rect2:
 	return Rect2(431+218*(k-1),540,200,90)
 
+func midpoint(w,g,record: int) -> Vector2:
+	var i: int = g.state.fleet.beacons.rays[record][0]
+	return (screen(w,g,i)+screen(w,g,i+1))*.5
+
+func marker(w,g,p: Vector2) -> int:
+	var index := -1
+	var gap := 21.
+	for record in S.SIZE:
+		var dist := midpoint(w,g,record).distance_to(p)
+		if dist<gap:
+			gap = dist
+			index = record
+	return index
+
+func link(s,row: int) -> int:
+	if selected<0: return S.next(s,row)
+	var i: int = s.fleet.beacons.rays[selected][0]
+	return i if s.Parade.row_of(i)==row else -1
+
 func press(w,g,p: Vector2):
+	result = ""
+	pressed = -1
 	held = -1
 	var s = g.state
 	if S.active(s):
@@ -121,13 +170,16 @@ func press(w,g,p: Vector2):
 		return
 	step = -1
 	held = nearest(w,g,p)
+	if held<0 and S.count(s)==S.SIZE:
+		pressed = marker(w,g,p)
+		if selected>=0 and selected!=pressed: pressed = -1
 
 func nearest(w,g,p: Vector2) -> int:
 	var s = g.state
 	var pick := -1
 	var best := 21.
 	for row in 8:
-		var i := S.next(s,row)
+		var i := link(s,row)
 		if i<0: continue
 		for side in 2:
 			var dist := p.distance_to(screen(w,g,i+side))
@@ -139,12 +191,20 @@ func nearest(w,g,p: Vector2) -> int:
 func release(w,g,p: Vector2):
 	var pick := held
 	held = -1
-	if pick<0: return
 	var s = g.state
+	if pick<0:
+		if pressed>=0 and not S.active(s) and marker(w,g,p)==pressed:
+			selected = -1 if selected==pressed else pressed
+			g.play_sound(g.LATCH,-13.)
+		pressed = -1
+		return
 	if step<0:
-		var i := S.next(s,pick/2)
+		var i := link(s,pick/2)
 		if i<0 or p.distance_to(screen(w,g,i+1-pick%2))>25.: return
-		if not S.begin(s,pick/2,pick%2): return
+		if selected>=0:
+			if not S.replay(s,selected,pick%2): return
+			selected = -1
+		elif not S.begin(s,pick/2,pick%2): return
 		seen = 0
 		g.north.view_rail(g,-13)
 	else:
@@ -160,8 +220,8 @@ func duration(plan: Vector2) -> String:
 func compare(w,h,pick: int):
 	var g = h.game
 	var s = g.state
-	var row := pick/2
-	var i := S.next(s,row)
+	var row: int = g.state.Parade.row_of(g.state.fleet.beacons.rays[selected][0]) if selected>=0 else pick/2
+	var i := link(s,row)
 	if i<0: return
 	var a := screen(w,g,i)
 	var b := screen(w,g,i+1)
@@ -169,29 +229,51 @@ func compare(w,h,pick: int):
 	var vertical := absf(a.y-b.y)>absf(a.x-b.x)
 	var reverse := a.y>b.y if vertical else a.x>b.x
 	h.panel(327,y,626,136,h.INK,h.EDGE,16)
-	var order := S.message(s,row,i,0)
+	var order := S.message(s,row,i,0,selected)
 	h.label(327,y+29,"Message   •   %d jade   +   %d amber"%[order.total-1-order.amber,order.amber],18,h.WHITE,true,626)
 	for slot in 2:
 		var side := 1-slot if reverse else slot
 		var x := 340+slot*306
-		var d := S.message(s,row,i,side)
+		var d := S.message(s,row,i,side,selected)
 		var plan := S.forecast(s,d,0,0)
-		var ink = h.GOLD if side==pick%2 else h.FAINT
+		var ink = h.GOLD if pick>=0 and side==pick%2 else h.WHITE
 		h.panel(x,y+41,294,83,h.PANEL,ink,11)
 		var end: String = ["Top","Bottom"][slot] if vertical else ["Left","Right"][slot]
 		var lens: String = ["Clear","Jade","Amber"][S.lens(s,i+side)]
 		h.label(x,y+66,"%s lamp   •   %s"%[end,lens],17,ink,true,294)
 		h.label(x,y+90,"First pass   %s   •   %.1f N·m"%[duration(plan),plan.x],15,h.WHITE,false,294)
-		h.label(x,y+112,"Up to +%d trade"%S.ceiling(s,d),16,h.MINT,false,294)
+		var cap := S.ceiling(s,d)
+		var offer := "Up to +%d trade"%cap
+		if selected>=0:
+			var pair: Array = s.fleet.beacons.rays[selected]
+			offer = "%d points   •   "%cap+("Record only" if S.archived(pair) else "+%d trade"%maxi(0,cap-S.best(pair)))
+		h.label(x,y+112,offer,16,h.MINT,false,294)
 
 func overlay(w,h) -> Array:
 	var g = h.game
 	var s = g.state
 	var title := "Night Signals   •   %d / 25 links   •   +%d trade"%[S.count(s),s.Beacons.reward(s)]
 	if not S.active(s):
+		if S.count(s)==S.SIZE:
+			var hot := marker(w,g,h.mouse)
+			title = "Night Signals   •   All 25 links perfect" if perfect==S.SIZE else "Night Signals   •   %d / 25 perfect"%perfect
+			for record in S.SIZE:
+				if selected>=0: break
+				var at := midpoint(w,g,record)
+				var done: bool = S.best(s.fleet.beacons.rays[record])==targets[record]
+				var tint = h.WHITE if hot==record else h.MINT if done else h.GOLD
+				h.draw_circle(at,12.,h.INK)
+				h.draw_circle(at,10.,tint,false,2.,true)
+				if done: h.draw_circle(at,5.,tint)
+			var index := selected if selected>=0 else hot
+			if index<0:
+				return [title,result if result else "Select a beam to replay   •   Mint marks a perfect score"]
+			var pair: Array = s.fleet.beacons.rays[index]
+			title = "Link %d   •   Best %d / %d   •   %d perfect"%[index+1,S.best(pair),targets[index],perfect]
+			if selected<0: return [title,"Select the beam   •   Your best score is safe"]
 		var pick := held if held>=0 else nearest(w,g,h.mouse)
 		for row in 8:
-			var i := S.next(s,row)
+			var i := link(s,row)
 			if i<0 or (held>=0 and row!=held/2): continue
 			var a := screen(w,g,i)
 			var b := screen(w,g,i+1)
@@ -207,14 +289,27 @@ func overlay(w,h) -> Array:
 					var dest := b if j==0 else a
 					if at.distance_to(dest)>60.:
 						g.north.arrow(h,at.lerp(dest,.38),at.lerp(dest,.62),h.MINT,false)
+		if selected>=0:
+			if pick<0:
+				var centre := midpoint(w,g,selected)
+				h.draw_circle(centre,13.,h.INK)
+				for side in [-1,1]:
+					var line := Vector2(5.,side*5.)
+					h.draw_line(centre-line,centre+line,h.WHITE,2.,true)
+			compare(w,h,pick)
+			return [title,"Drag between lamps to replay   •   Tap the centre to close"]
 		if pick>=0:
 			compare(w,h,pick)
 			return [title,"Drag to the other ring   •   Match lenses and queue early"]
-		return [title,"All eight avenues connected   •   Trials opens the bells" if S.count(s)==S.SIZE else "Hold a gold ring to compare   •   Drag to the other ring to send"]
+		return [title,"Hold a gold ring to compare   •   Drag to the other ring to send"]
 	var d: Dictionary = s.fleet.beacons.relay
 	var next: int = d.step+int(d.color>=0)
 	var i := S.sender(d,next)
 	var at := screen(w,g,i)
+	var replay := d.has("record")
+	if replay:
+		var pair: Array = s.fleet.beacons.rays[d.record]
+		title = "Replay   •   Best %d / %d   •   %s"%[S.best(pair),targets[d.record],"Record only" if S.archived(pair) else "Earn the difference"]
 	var waiting: bool = d.color<0
 	var amber: int = d.amber-d.sent
 	var help := "Drag a colour to the ring   •   Includes +10 for queuing early"
@@ -243,13 +338,13 @@ func overlay(w,h) -> Array:
 				var time := duration(plan)
 				h.label(x,593,"%.1f N·m   •   %s"%[plan.x,time],15,tint,false,200)
 				var hint := "Queued" if d.queued==k else "Lens match" if S.lens(s,i)==k else "Send"
-				h.label(x,616,"%s   •   +%d trade"%[hint,S.offer(s,d,next,k)],14,h.WHITE,false,200)
+				h.label(x,616,"%s   •   +%d %s"%[hint,S.offer(s,d,next,k),"pts" if replay else "trade"],14,h.WHITE,false,200)
 			else: h.label(x,606,"All sent",15,h.FAINT,false,200)
 		if waiting: help = "Signal held   •   Drag a colour to the ring to continue"
 		elif d.queued: help = NAMES[d.queued]+" queued   •   Includes +10 for queuing early"
-	else: help = "Final signal   •   The last colour sets the permanent beam"
+	else: help = "Final signal   •   A new best replaces the beam" if replay else "Final signal   •   The last colour sets the permanent beam"
 	if not waiting and rpm<.001: help = "Stalled   •   Press 1 for Reduction"
 	h.panel(433,144,414,76,h.INK,h.EDGE,14)
-	h.label(433,175,"Pass %d / %d   •   +%d trade"%[d.step+1,d.total,d.gain],20,h.GOLD,true,414)
+	h.label(433,175,"Pass %d / %d   •   %d %s"%[d.step+1,d.total,d.gain,"points" if replay else "trade"],20,h.GOLD,true,414)
 	h.label(433,204,status,17,h.WHITE,false,414)
 	return [title,help]

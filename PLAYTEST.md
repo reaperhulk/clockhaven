@@ -421,3 +421,11 @@ Choose **Display → Choose chapter → Songlines → Signals**.
 2. Send the next two replies before arrival. Change one queued colour. Can you follow the direction and colour of the moving light against the looms?
 3. Start the next link from the other end. Compare the two cards and the installed lenses. Which colour would you save for the return trip, and why?
 4. Open Survey and visit Night Post during a crossing. Return with **9** and **Enter**. Is it clear what the message still needs?
+
+## Signal replays
+
+Choose **Display → Choose chapter → Songlines → Replays**.
+
+1. Select the beam between the first two lamps in the lowest avenue. Compare the two starting directions. How much trade do you expect to earn by improving the record from 160 to 205?
+2. Drag from the right lamp to the left. Queue jade, amber and jade before each arrival. Which part of the result tells you the link is perfect?
+3. Try a slower run on the same beam. Did the beam colour and trade total behave as you expected? Exit the temporary session and check your campaign.
