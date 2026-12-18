@@ -275,7 +275,14 @@ func overlay(h) -> Array:
 		tip = "All thirty drives connected" if done==C.SIZE else "Supply the next tower to uncover its input gear"
 		h.label(810,210,"All drives ready" if done==C.SIZE else "Waiting for Highlift",21,h.MINT,true)
 		h.label(810,258,"%d completed gear pairs"%done,18,h.WHITE)
-		if s.Optics.open(s):
+		if s.Ballast.can_fill(s):
+			var left: int = s.Ballast.reserves(s)
+			h.panel(810,303,390,125,h.PANEL,h.EDGE,12)
+			h.label(810,340,"Water ballast   •   %d left"%left,20,h.MINT,true,390)
+			h.label(810,374,"Screws   %.1f → ~%.1f rpm"%[s.Ballast.rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)
+			h.label(810,407,"One charge offsets 9 N·m this trip",17,h.FAINT,false,390)
+			tip = "Press B and drag the cistern to the descending tray"
+		elif s.Optics.open(s):
 			h.panel(810,308,390,62,h.PANEL,h.GOLD,11)
 			h.label(810,346,"Luminarium   [S]",19,h.GOLD,true,390)
 	else:

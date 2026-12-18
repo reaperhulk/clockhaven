@@ -82,6 +82,7 @@ static func limit(s) -> float:
 	if not driving(s): return INF
 	var h: Dictionary = s.fleet.hive
 	var stop: float = s.fleet.ice.raising.trip if s.Locks.active(s) else h.stop
+	if s.Ballast.active(s): stop = minf(stop,s.Ballast.next_port(s))
 	return h.anchor+(stop-h.travel)/ratio(h.gear)
 
 static func plan(s):
@@ -170,6 +171,9 @@ static func submit(s,cell: int,path: Array) -> bool:
 static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var h: Dictionary = s.fleet.hive
+	if s.Ballast.active(s) and s.Ballast.next_port(s)<h.stop:
+		s.Ballast.meter(s)
+		return
 	if s.Locks.active(s) and s.fleet.ice.raising.trip<h.stop:
 		s.Locks.relieve(s,s.Locks.valve(s))
 		return

@@ -3641,8 +3641,8 @@ func controls_menu():
 			control_section(670,175,"Highlift   [B]",[
 				["Carrier → gold tray","Send the next load"],
 				["Ore","Offsets freight torque"],
-				["Revolutions","Distance to the floor"],
 				["After 1 tower","Stage a second load"],
+				["Tower 6 onward","Cistern → tray for −9 N·m"],
 				["After 6 towers","Queue five  •  F for gears"],
 				["V","See the ridge"],
 				["Esc","Return to the map"]])

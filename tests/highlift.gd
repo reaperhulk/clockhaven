@@ -82,6 +82,61 @@ func order(s,n: int) -> Array:
 			if not best.has(m) or score<best[m][0]: best[m] = [score,plan+[k]]
 	return best[31][1]
 
+var fills := 0
+var water := "--lift-water" in OS.get_cmdline_user_args()
+
+func pour(t):
+	var g = t.game
+	var s = g.state
+	var view = t.map.highlift
+	if t.map.junction.inside:
+		if fills==1: await t.capture("water-link")
+		t.key(KEY_B)
+		t.settle()
+	assert(view.inside)
+	if t.decision>1.:
+		t.wait_for_drive(t.decision)
+		if not B.can_fill(s) or B.turns(B.bay(s),B.count(s)%5)-B.arc(s)/TAU<.5: return
+	var trip := B.count(s)
+	var p: Vector2 = view.valve(g)
+	assert(Rect2(52,133,680,530).has_point(p),str([trip,p]))
+	if not fills:
+		t.pull(p,Vector2(40,630))
+		assert(not s.fleet.ballast.has("water"))
+		await t.capture("reservoir")
+	var stores := B.reserves(s)
+	t.click(p,true,false)
+	t.wait_for_drive(.36)
+	var target: Vector2 = view.target(g)
+	t.move_to(target)
+	if not fills: await t.capture("water-route")
+	var a := B.arc(s)
+	var old: float = s.fleet.ballast.load
+	t.click(target,false,false)
+	assert(trip==B.count(s) and B.reserves(s)==stores-1 and not B.fill(s))
+	assert(B.arc(s)==a and s.fleet.ballast.load==old)
+	fills += 1
+	if fills==1:
+		var forecast := B.filled_rpm(s)
+		var clone = s.simulation_copy()
+		for port in B.PORTS:
+			var stop: float = clone.Honey.limit(clone)
+			clone.shafts[4] = stop-.0001
+			clone.Honey.finish(clone)
+			assert(clone.fleet.ballast.ports==port)
+			clone.shafts[4] = stop
+			clone.Honey.finish(clone)
+			assert(clone.fleet.ballast.ports==port+1)
+			assert(is_equal_approx(clone.fleet.ballast.load,old-(port+1)*B.RELIEF/B.PORTS*s.Rime.ratio(s)))
+		assert(is_equal_approx(forecast,clone.Rain.forecast(clone,0.).z*clone.Rime.ratio(clone)))
+		var folder := OS.get_environment("BALLAST_FRAMES")
+		if folder: await record_fill(t,folder)
+		while B.fraction(s)<.45: t.wait_for_drive(.05)
+		assert(view.stream.visible and view.water.visible)
+		continuity(s)
+		await t.capture("ballast")
+		check(t)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -147,6 +202,11 @@ func play(t):
 					t.settle()
 				await parallel.seat(t)
 				continue
+			if (water or (fast and n==5 and not fills)) and B.can_fill(s) and (fast or B.count(s)%5>=3) and (not t.map.junction.inside or not s.Cross.ready(s)):
+				var remaining := B.turns(n,B.count(s)%5)-B.arc(s)/TAU
+				if remaining>.55:
+					await pour(t)
+					continue
 			var before: float = s.Honey.travel(s)
 			var phase := B.position(s,n)
 			var gear: float = view.bays[n].gears[0].rotation.y
@@ -167,6 +227,8 @@ func play(t):
 			t.settle()
 		check(t)
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
+	if water or fast: assert(fills>0)
+	print("Cisterns ",fills)
 	assert(not B.assign(s,0) and not B.undo(s))
 	await t.capture("summit")
 	t.key(KEY_V)
@@ -209,4 +271,30 @@ func film(t,folder: String):
 	t.elapsed = elapsed
 	g.hud.show()
 	g.update_camera()
+	t.wait_for_drive(0.)
+
+func record_fill(t,folder: String):
+	DirAccess.make_dir_recursive_absolute(folder)
+	var g = t.game
+	var saved = g.state
+	var elapsed: float = t.elapsed
+	var view = t.map.highlift
+	g.state = saved.simulation_copy()
+	var last := 0.
+	for i in 96:
+		t.wait_for_drive(1./24.)
+		check(t)
+		var amount := B.fraction(g.state)
+		assert(amount>=last)
+		last = amount
+		if view.stream.visible:
+			var bottom: float = view.stream.position.y-view.stream.scale.y*.5
+			assert(absf(bottom-view.water.position.y-view.water.scale.y*.5)<.00001)
+			assert(absf(bottom+view.stream.scale.y-view.height(B.bay(g.state))-2.164)<.00001)
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+	assert(last==1. and not view.stream.visible)
+	g.state = saved
+	t.elapsed = elapsed
 	t.wait_for_drive(0.)

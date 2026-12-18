@@ -82,11 +82,58 @@ static func undo(s) -> bool:
 	s.brass += COST
 	return true
 
+# Rainworks supplies two cisterns per tower. The screw opens four
+# metering ports in a quarter turn, including when advancing offline.
+const RELIEF := 9.
+const PORTS := 4
+const STROKE := TAU*.25
+
+static func reserves(s) -> int:
+	if count(s)<25 or count(s)>=SIZE*5: return 0
+	return (1 if count(s)<30 else 2)-s.fleet.ballast.get("spent",0)
+
+static func can_fill(s) -> bool:
+	if not active(s) or not reserves(s): return false
+	var b: Dictionary = s.fleet.ballast
+	return not b.has("water") and weight(bay(s),count(s)%5)-ORE[b.queue[0]]>RELIEF and turns(bay(s),count(s)%5)*TAU-arc(s)>STROKE+.001
+
+static func filled_rpm(s) -> float:
+	var ratio: float = s.Rime.ratio(s)
+	return s.Rain.forecast(s,-RELIEF*ratio).z*ratio
+
+static func fill(s) -> bool:
+	if not can_fill(s): return false
+	var b: Dictionary = s.fleet.ballast
+	b.spent = b.get("spent",0)+1
+	b.water = s.Honey.travel(s)
+	b.ports = 0
+	return true
+
+static func fraction(s) -> float:
+	var b: Dictionary = s.fleet.ballast
+	if not b.has("water"): return 0.
+	return clampf((s.Honey.travel(s)-b.water)*s.Rime.ratio(s)/STROKE,0.,1.)
+
+static func next_port(s) -> float:
+	var b: Dictionary = s.fleet.ballast
+	if not b.has("water") or b.ports==PORTS: return INF
+	return b.water+STROKE*(b.ports+1)/(PORTS*s.Rime.ratio(s))
+
+static func meter(s):
+	var b: Dictionary = s.fleet.ballast
+	b.ports += 1
+	b.load = load_for(s,bay(s),count(s)%5,b.queue[0])-RELIEF*b.ports/PORTS*s.Rime.ratio(s)
+	s.Honey.tune(s)
+
 static func finish(s):
 	var b: Dictionary = s.fleet.ballast
+	b.erase("water")
+	b.erase("ports")
 	b.picks.append(b.queue.pop_front())
 	b.done += 1
 	b.load = 0.
-	if b.done%5==0: b.picks.clear()
+	if b.done%5==0:
+		b.picks.clear()
+		b.erase("spent")
 	if b.queue: engage(s)
 	else: s.Honey.tune(s)

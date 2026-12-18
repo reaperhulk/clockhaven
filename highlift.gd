@@ -28,6 +28,12 @@ var screws := {}
 var cages := []
 var floors := []
 var batches := []
+var cistern: Node3D
+var column: MeshInstance3D
+var water: MeshInstance3D
+var stream: MeshInstance3D
+var trip := -1
+const SPOUT := Vector3(1.6,0.,1.12)
 
 func center(map,n: int) -> Vector3:
 	return map.rain.anchor(map,n/6)+X*(33.6+6.4*(n%6))
@@ -73,6 +79,14 @@ func cage(side: int) -> Mesh:
 	m.bar(0.,.56,1.434,.85,.04,.29,DARK)
 	for j in 3:
 		m.bar(0.,.564+.3*j,.835+.3*j,.76,.224,.12,BLUE if side==0 else LAMP)
+	if side:
+		# Brass lips and rails keep the water inside the descending pan.
+		for z in [.75,1.44]:
+			m.bar(0.,z,z+.05,.87,.405,.35,GOLD)
+		for sign in [-1,1]:
+			var first := m.vertices.size()
+			m.bar(0.,.8,1.44,.046,.405,.35,GOLD)
+			for i in range(first,m.vertices.size()): m.vertices[i] += X*(sign*.411)
 	cages.append(m.bake())
 	return cages[side]
 
@@ -126,12 +140,68 @@ func trestle(map,a: Vector3,n: int):
 			c.drum(node,post-U*.796,.11,.51,GOLD,.182,8)
 	map.Batch.bake_upright(node,c.metal)
 
+# The tank sits between the two roof caps. A short brass elbow
+# carries the stream out beyond the rotating screw and its guide rods.
+func header(c,fixed,high: float):
+	var base := U*high
+	c.drum(fixed,base+U*.26,.658,.15,DARK)
+	c.drum(fixed,base+U*.35,.696,.06,GOLD)
+	c.drum(fixed,base+U*.405,.61,.053,JADE)
+	for j in 8:
+		var foot := base+Z.rotated(U,j*PI/4)*.61
+		c.drum(fixed,foot+U*.85,.042,.93,GOLD,-1,8)
+		c.drum(fixed,foot+U*1.34,.062,.089,LAMP,-1,8)
+	var rings := M.new()
+	for y in [.86,1.27]:
+		rings.ring(.552,.66,high+y,.063,GOLD,24)
+	rings.attach(fixed,c.metal)
+	c.box(fixed,base+U*.36+Z*.83,Vector3(.18,.18,.74),JADE)
+	c.box(fixed,base+U*.36+Z*1.12+X*.80,Vector3(1.64,.18,.18),GOLD)
+	for x in [0.,.42,1.18,1.6]:
+		c.drum(fixed,base+U*.36+Z*1.12+X*x,.154,.24,JADE,-1,12)
+	c.drum(fixed,base+U*.20+SPOUT,.174,.132,GOLD,-1,12)
+
+func sync_water(map,s):
+	var n := B.bay(s)
+	if n<5 or B.count(s)==180:
+		if cistern: cistern.visible = false
+		return
+	if not cistern:
+		var c = map.city
+		cistern = c.group(root,Vector3.ZERO)
+		column = c.drum(cistern,Vector3.ZERO,.536,1.,BLUE,-1,24)
+		var jet := M.new()
+		jet.shell([[.145,-.5,BLUE],[.069,-.48,LAMP],[.058,-.42,BLUE],[.077,.16,BLUE],[.093,.5,Color("a1fff4")]],12)
+		stream = jet.attach(cistern,c.metal)
+		water = c.box(cistern,Vector3.ZERO,Vector3(.75,1.,.61),BLUE)
+	cistern.visible = true
+	cistern.position = center(map,n)
+	var high := height(n)+2.03
+	var fraction := B.fraction(s)
+	var amount := float(B.reserves(s))
+	if s.fleet.ballast.has("water"): amount += 1.-fraction
+	column.visible = amount>.001
+	column.scale.y = maxf(.001,.399*amount)
+	column.position.y = high+.432+column.scale.y*.5
+	var base: float = bays[n].trays[1].position.y-cistern.position.y+.284
+	water.visible = fraction>.001
+	water.scale.y = maxf(.001,.28*fraction)
+	water.position = SPOUT+U*(base+water.scale.y*.5)
+	var surface := base+water.scale.y
+	stream.visible = fraction>0. and fraction<1.
+	stream.scale.y = high+.134-surface
+	stream.position = SPOUT+U*(surface+stream.scale.y*.5)
+
+func valve(g) -> Vector2:
+	return g.screen_point(cistern.global_position+U*(height(B.bay(g.state))+2.94))
+
 func build(map,n: int):
 	var c = map.city
 	var a := center(map,n)
 	var fixed = c.group(root,a)
 	if n>=6 and (n+n/6)%2==0: trestle(map,a,n)
 	var high := height(n)+2.03
+	if n>=5: header(c,fixed,high)
 	var levels := []
 	for j in 5:
 		var level = part(c,root,storey(map,j))
@@ -189,6 +259,7 @@ func sync(map,s):
 			ungroup()
 			root.queue_free()
 			root = null
+			cistern = null
 			bays.clear()
 			feeds.clear()
 		return
@@ -220,6 +291,7 @@ func sync(map,s):
 				unit.shafts[side].rotation.y = fmod(angle*(2*side-1),TAU)
 				var rise := B.LEAD*angle/TAU
 				unit.trays[side].position = unit.shafts[side].position+U*(1.19+(rise if not side else height(n)-rise))
+	sync_water(map,s)
 	if ((inside and wide) or (map.gallery.inside and map.gallery.wide) or (map.span.inside and map.span.wide) or (map.choir.inside and map.choir.wide)) and B.count(s)==B.SIZE*5:
 		if not batches: batches = map.Instances.districts(map,[root])
 		for batch in batches: batch.sync_group(true)
@@ -244,6 +316,10 @@ func press(game,p: Vector2) -> bool:
 		held = 11
 		return true
 	stage = B.bay(s)
+	if B.can_fill(s) and valve(game).distance_to(p)<44:
+		held = 7
+		trip = B.count(s)
+		return true
 	for k in 5:
 		if card(k).has_point(p) and B.available(s,k): held = k
 	if card(6).has_point(p): held = 6
@@ -258,7 +334,9 @@ func release(game,p: Vector2):
 		if k==11 or LINK.has_point(p): game.north.view_lift(game)
 		return
 	if not inside or stage!=B.bay(s): return
-	if k==6:
+	if k==7:
+		if trip!=B.count(s) or target(game).distance_to(p)>53 or not B.fill(s): return
+	elif k==6:
 		if not card(6).has_point(p) or not B.undo(s): return
 	elif k==5:
 		if not card(5).has_point(p) or not B.active(s) or s.Honey.forecast(s,s.Honey.gear(s)).z>0: return
@@ -341,6 +419,20 @@ func overlay(h) -> Array:
 	if not live:
 		h.label(813,584,"Each carrier can be used once per tower",16,h.FAINT)
 		h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
+	if B.can_fill(s):
+		var v := valve(g)
+		h.ring(v,35,h.MINT)
+		h.ring(p,34,h.MINT)
+		var y := maxf(106.,v.y-87)
+		h.panel(v.x-88,y,176,36,h.INK,h.MINT,10)
+		h.label(v.x-88,y+24,"Water   %d   •   −9 N·m"%B.reserves(s),16,h.MINT,true,176)
+		if held==7:
+			if v.distance_to(g.north.pointer)>4: g.north.arrow(h,v,g.north.pointer,h.MINT)
+		if not can or held==7:
+			hint = "Drag the cistern to the gold tray   •   %.1f → ~%.1f rpm"%[B.rpm(s),B.filled_rpm(s)]
+	elif b.has("water"):
+		title = "Tower %d   •   Water ballast   −%.2f N·m   •   %d left"%[n+1,B.RELIEF*b.ports/B.PORTS,B.reserves(s)]
+		if b.ports<B.PORTS: hint = "Filling the tray   •   %d / 4 ports open"%b.ports
 	if live and s.Honey.forecast(s,s.Honey.gear(s)).z<=0:
 		h.panel(813,555,396,49,h.PANEL,h.GOLD,9)
 		h.label(813,585,"Stalled   •   Engage reduction",17,h.GOLD,true,396)

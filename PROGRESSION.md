@@ -448,6 +448,10 @@ A tower has five freight loads, each requiring 23 to 34 N·m at the screw. Assig
 
 Tower two adds a second dispatch slot. At the second ridge, a player can line up the whole tower. The active route tests all orders using a dynamic program over available carriers and stages the next load halfway through a lift. The exploratory route spends the heaviest carrier first and fills the queue as soon as possible. Filling the queue trades active control for longer stretches of unattended work.
 
+The sixth tower has one charge of water from Rainworks. Each subsequent tower gets two. Drag from the roof cistern to the descending tray on an active trip. A trip can take one charge, provided it has more than a quarter turn left and the remaining load exceeds 9 N·m at the screw. Water opens four ports at sixteenth-turn intervals. Each offsets 2.25 N·m before reflection to the drive. The charge drains at delivery. No extra travel is granted. Crossdrive shows the estimated speed with water when the gears are fitted and freight is still moving.
+
+On the exploratory route, `--lift-water` returns from Crossdrive for late loads, waits four seconds to decide and spends 0.36s dragging. The replay uses 30 charges. Highlift with parallel gear fitting takes 66m37s, down from 68m56s. The longest gap falls from 82 to 58 seconds. This is simulated timing. The active test uses one charge on tower six. Set `BALLAST_FRAMES` to an empty folder on a rendered assisted route to record 96 frames of the first fill at 24 fps.
+
 The campaign checks screw travel against the displayed rpm, tooth phase across every gear contact, matching floor heights, queue refunds, offline progress and save restoration. Set `LIFT_FILM` to an empty directory on a rendered active run to record six seconds of paired motion at 30 fps.
 
 ## Crossdrive
