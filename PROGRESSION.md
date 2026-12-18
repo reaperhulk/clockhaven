@@ -18,7 +18,7 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## What the current checks measure
 
-The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence and the Belfry are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
+The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence, the Belfry and the celestial engraver are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
 
 - `tests/pacing.gd` records 378 approaches to the Eternal Sun. Compare the direct route with and without hand assistance and the longest gaps within projects.
 - `tests/north.gd` measures ten beacons from a fresh northern drive. The baseline routes skip the optional workshop work. Their starting brass and ratios are independent of the first chapter.
@@ -483,6 +483,14 @@ Each of the five gallery outputs feeds a pin drum. Fit the pair that brings its 
 Pin two to five beats per voice. Each number offers a gold downbeat or a teal offbeat. Each completed voice adds two trade points plus one for every gold pin. Each gold pin adds 1.65 N·m at the drum before reflection through the gearing. A voice takes two to three and a quarter revolutions. Catch the hammer on a pinned beat to engage the counterweight once and cut the reflected Belfry load by 48%. A stalled shaft needs a lower gear before you can catch it.
 
 Both campaign checks play all eleven scores and replay Comets once. The active route drags to the lighter offbeats and catches each hammer. The exploratory route taps the heavier downbeats and lets the shaft carry the load. Replays preserve the pin arrangements and grant no extra trade.
+
+## Celestial engraver
+
+Finishing the eleven scores opens five plates beyond the last bell. Each plate receives its drive through four equal 34-tooth meshes. A clutch turns the carrier around a fixed sun. The stylus on the rolling planet traces a closed curve. Reduce the ratio of sun teeth to planet teeth to read the lobes and carrier turns. For example, 36 to 24 reduces to three lobes in two turns. In the stationary frame the planet turns 2.5 times as fast as the carrier in the same direction.
+
+Each wheel costs 54M brass. A fine stroke adds four trade points and a bold stroke adds seven. The outer stylus doubles the tool’s drag component. After 35% of each turn, dragging from the hub to the rim mark eases the remaining load by 15%. Missing a mark leaves the cut running. The motor supplies every degree of travel.
+
+The active test makes all 15 fine cuts with balancing in 5m37s. The exploratory test makes all 15 bold cuts without balancing in 8m30s. The longest gaps are 5.5s and 62.6s respectively. The latter is the nine-turn, fourteen-lobed pattern on the fourth plate. Both routes check mesh phase, signed rotation, stylus position, closure, drive stops, gear shifts, offline completion and rewind. To record six seconds of the third cut, set `ENGRAVER_FRAMES` to a directory for the rendered active industrial route. The test samples the mechanism at 24 fps.
 
 ## Finding long gaps between gestures
 

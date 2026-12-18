@@ -358,7 +358,7 @@ func overlay(h) -> Array:
 			var r := score_card(i)
 			h.panel(r.position.x,r.position.y,r.size.x,50,h.INK,h.EDGE,10)
 			h.label(r.position.x,r.position.y+32,P.NAMES[i],17,h.WHITE,true,r.size.x)
-		return ["Belfry complete   •   11 scores","Replay any arrangement   •   V for overview"]
+		return ["Belfry complete   •   11 scores","6 for the celestial engraver   •   V for overview"]
 	if P.built(s)<=focus:
 		var power := P.input(s,focus)
 		var a := handle(g)

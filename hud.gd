@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.engraver.inside:
+			control_section(670,175,"Celestial engraver   [6]",[
+				["Wheel → carrier","Match lobes and turns"],
+				["Hub → stylus","Choose a radius to start"],
+				["Fine","Less torque, +4 trade"],
+				["Bold","More torque, +7 trade"],
+				["Hub → rim mark","Ease load by 15%"],
+				["V","Survey the drive"]])
 		elif game.north.choir.inside:
 			control_section(670,175,"Belfry   [5]",[
 				["Gold → ratio","Match the common shaft"],
@@ -3903,7 +3911,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.choir.inside:
+		if game.north.engraver.inside:
+			control_section(670,423,"Reading the plate",[
+				["Sun gear","Fixed at the centre"],
+				["Carrier","Driven by the Belfry"],
+				["Planet gear","Rolls around the sun"],
+				["Rim mark","Once per turn after 35%"],
+				["Three curves","Finish one plate"],
+				["5","Return to the bells"]])
+		elif game.north.choir.inside:
 			control_section(670,423,"The score",[
 				["V","Survey all five bells"],
 				["One row","One bell, twelve beats"],
@@ -4035,6 +4051,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.engraver.inside:
+			label(147,673,"Reduce the sun and planet tooth counts to get the number of lobes and turns.",17,WHITE,false,986)
+			label(147,698,"A 36-tooth sun and 24-tooth planet give three lobes in two carrier turns.",16,MINT,false,986)
 			return
 		if game.north.choir.inside:
 			label(147,673,"The last pin starts the drum. Tap the hammer as a pin passes to cut its load by 48%.",17,WHITE,false,986)

@@ -11,6 +11,7 @@ TITLES = {
     "organ": "Windglass Hall", "delta": "Saltglass Delta", "prism": "Prism Fjord",
     "synchronizer": "Confluence",
     "peal": "Belfry",
+    "engraving": "Celestial engraver",
     "optics": "Luminarium", "crossdrive": "Crossdrive", "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }
