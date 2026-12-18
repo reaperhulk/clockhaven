@@ -417,7 +417,7 @@ Choose **Display → Choose chapter → Songlines → Canon**.
 
 Choose **Display → Choose chapter → Songlines → Signals**.
 
-1. Drag from a jade lamp to its neighbour. Let the white signal arrive. Can you tell which lamp is waiting and how to restart it?
+1. Hold a gold ring. Which direction takes less torque and which earns more trade? Drag to the neighbouring ring. Let the white signal arrive. Can you tell which lamp is waiting and how to restart it?
 2. Send the next two replies before arrival. Change one queued colour. Can you follow the direction and colour of the moving light against the looms?
 3. Start the next link from the other end. Compare the two cards and the installed lenses. Which colour would you save for the return trip, and why?
 4. Open Survey and visit Night Post during a crossing. Return with **9** and **Enter**. Is it clear what the message still needs?

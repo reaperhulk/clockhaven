@@ -1,6 +1,24 @@
 extends RefCounted
 const S = preload("res://night_signals.gd")
 
+# Brute force the legal messages independently of the overview calculation.
+func best(s,d: Dictionary) -> int:
+	var result := 0
+	var n: int = d.total-1
+	for bits in 1<<n:
+		var amber := 0
+		var trade := 0
+		for j in n:
+			var colour := 1+((bits>>j)&1)
+			amber += colour-1
+			trade += S.points(s,d,j+1,colour)+S.EARLY
+		if amber==d.amber: result = maxi(result,trade)
+	return result
+
+func check_drive(s,d: Dictionary,plan: Vector2):
+	var rpm: float = s.North.forecast(s,s.couplings[4]).y*s.Honey.ratio(s.Honey.gear(s))*s.Beacons.ratio(s,S.sender(d,d.step))
+	assert(absf(plan.x-s.North.cam_load(s))<.001 and absf(plan.y-rpm)<.001,str([d,plan,rpm,s.North.cam_load(s)]))
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -17,12 +35,20 @@ func play(t):
 			var b: Vector2 = f.screen(w,g,i+1-n%2)
 			var reward: int = s.Beacons.reward(s)
 			t.wait_for_drive(t.decision)
-			t.pull(a,b)
+			for side in 2:
+				var order := S.message(s,row,i,side)
+				assert(S.ceiling(s,order)==best(s,order))
+			var proof := S.forecast(s,S.message(s,row,i,n%2),0,0)
+			t.click(a,true,false)
+			assert(f.held==2*row+n%2 and not S.active(s))
+			if n in [0,9]: await t.capture("signals-compare%d"%n)
+			t.click(b,false)
 			assert(S.active(s),str([row,i,a,b,f.held]))
 			assert(not S.begin(s,row,0) and not s.Parade.begin(s,1))
 			t.settle()
 			var d: Dictionary = s.fleet.beacons.relay
 			assert(d.side==n%2 and d.id==i)
+			check_drive(s,d,proof)
 			var total: int = d.total
 			assert(not S.pick(s,1,0) and not S.pick(s,2,1))
 			assert(not S.pick(s,1,3))
@@ -32,6 +58,8 @@ func play(t):
 				if n==0 and k==1:
 					var paused = s.simulation_copy()
 					paused.couplings[4] = 0
+					var idle := S.forecast(paused,d,1,1)
+					assert(idle.x>0. and idle.y==0. and f.duration(idle)=="Stall")
 					paused.advance_offline(100.)
 					assert(is_equal_approx(S.progress(paused),S.progress(s)))
 					for tick in 75:
@@ -61,8 +89,8 @@ func play(t):
 				assert(Rect2(180,245,920,270).has_point(point),str([n,k,point]))
 				var color := 2 if S.lens(s,send)==2 else 1
 				if not S.allowed(d,k,color): color = 3-color
-				if d.color>=0: gain += 10
-				gain += S.points(s,d,k,color)
+				var plan := S.forecast(s,d,k,color)
+				gain += S.offer(s,d,k,color)
 				t.pull(f.tray(color).get_center(),point)
 				assert(d.queued==color or (d.step==k and d.color==color),str([n,k,color,d]))
 				if n==1 and k==1:
@@ -81,7 +109,8 @@ func play(t):
 				for j in 150:
 					if d.step>=k: break
 					t.wait_for_drive(.5)
-				assert(d.step==k and d.color==color,str([n,k,d]))
+				assert(d.step==k and d.color==color and d.gain==gain,str([n,k,d,gain]))
+				check_drive(s,d,plan)
 				if n==2 and k==total-1:
 					t.wait_for_drive(2.)
 					await t.capture("signals-final")

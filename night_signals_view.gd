@@ -120,6 +120,11 @@ func press(w,g,p: Vector2):
 			if tray(k).has_point(p) and S.allowed(d,step,k): held = k
 		return
 	step = -1
+	held = nearest(w,g,p)
+
+func nearest(w,g,p: Vector2) -> int:
+	var s = g.state
+	var pick := -1
 	var best := 21.
 	for row in 8:
 		var i := S.next(s,row)
@@ -128,7 +133,8 @@ func press(w,g,p: Vector2):
 			var dist := p.distance_to(screen(w,g,i+side))
 			if dist<best:
 				best = dist
-				held = 2*row+side
+				pick = 2*row+side
+	return pick
 
 func release(w,g,p: Vector2):
 	var pick := held
@@ -148,14 +154,45 @@ func release(w,g,p: Vector2):
 	g.play_sound(g.LATCH,-8.)
 	g.save()
 
+func duration(plan: Vector2) -> String:
+	return "%.1f s"%(120./plan.y) if plan.y>.01 else "Stall"
+
+func compare(w,h,pick: int):
+	var g = h.game
+	var s = g.state
+	var row := pick/2
+	var i := S.next(s,row)
+	if i<0: return
+	var a := screen(w,g,i)
+	var b := screen(w,g,i+1)
+	var y := 513 if maxf(a.y,b.y)<480 else 255
+	var vertical := absf(a.y-b.y)>absf(a.x-b.x)
+	var reverse := a.y>b.y if vertical else a.x>b.x
+	h.panel(327,y,626,136,h.INK,h.EDGE,16)
+	var order := S.message(s,row,i,0)
+	h.label(327,y+29,"Message   •   %d jade   +   %d amber"%[order.total-1-order.amber,order.amber],18,h.WHITE,true,626)
+	for slot in 2:
+		var side := 1-slot if reverse else slot
+		var x := 340+slot*306
+		var d := S.message(s,row,i,side)
+		var plan := S.forecast(s,d,0,0)
+		var ink = h.GOLD if side==pick%2 else h.FAINT
+		h.panel(x,y+41,294,83,h.PANEL,ink,11)
+		var end: String = ["Top","Bottom"][slot] if vertical else ["Left","Right"][slot]
+		var lens: String = ["Clear","Jade","Amber"][S.lens(s,i+side)]
+		h.label(x,y+66,"%s lamp   •   %s"%[end,lens],17,ink,true,294)
+		h.label(x,y+90,"First pass   %s   •   %.1f N·m"%[duration(plan),plan.x],15,h.WHITE,false,294)
+		h.label(x,y+112,"Up to +%d trade"%S.ceiling(s,d),16,h.MINT,false,294)
+
 func overlay(w,h) -> Array:
 	var g = h.game
 	var s = g.state
 	var title := "Night Signals   •   %d / 25 links   •   +%d trade"%[S.count(s),s.Beacons.reward(s)]
 	if not S.active(s):
+		var pick := held if held>=0 else nearest(w,g,h.mouse)
 		for row in 8:
 			var i := S.next(s,row)
-			if i<0: continue
+			if i<0 or (held>=0 and row!=held/2): continue
 			var a := screen(w,g,i)
 			var b := screen(w,g,i+1)
 			h.draw_line(a,b,h.INK,6.,true)
@@ -165,15 +202,22 @@ func overlay(w,h) -> Array:
 				h.draw_circle(at,14.,h.INK)
 				h.draw_circle(at,11.,h.GOLD if held<0 or held==row*2+j else h.MINT,false,2.,true)
 				h.draw_circle(at,5.,COLORS[S.lens(s,i+j)])
-				if held==row*2+j: h.draw_line(at,h.mouse,h.MINT,3.,true)
-		return [title,"All eight avenues connected   •   Trials opens the bells" if S.count(s)==S.SIZE else "Drag between two gold rings   •   Either lantern can send first"]
+				if pick==row*2+j:
+					h.draw_circle(at,18.,h.GOLD,false,2.,true)
+					var dest := b if j==0 else a
+					if at.distance_to(dest)>60.:
+						g.north.arrow(h,at.lerp(dest,.38),at.lerp(dest,.62),h.MINT,false)
+		if pick>=0:
+			compare(w,h,pick)
+			return [title,"Drag to the other ring   •   Match lenses and queue early"]
+		return [title,"All eight avenues connected   •   Trials opens the bells" if S.count(s)==S.SIZE else "Hold a gold ring to compare   •   Drag to the other ring to send"]
 	var d: Dictionary = s.fleet.beacons.relay
 	var next: int = d.step+int(d.color>=0)
 	var i := S.sender(d,next)
 	var at := screen(w,g,i)
 	var waiting: bool = d.color<0
 	var amber: int = d.amber-d.sent
-	var help := "Drag a colour to the ring   •   Queue before arrival for +10 trade"
+	var help := "Drag a colour to the ring   •   Includes +10 for queuing early"
 	var rpm: float = s.Honey.rpm(s)*s.Beacons.ratio(s,S.sender(d,d.step))
 	var status := "Ready for the next colour" if waiting else "%s   •   %.1f rpm   •   %d%%"%[NAMES[d.color],rpm,100*S.progress(s)]
 	if not waiting:
@@ -195,16 +239,14 @@ func overlay(w,h) -> Array:
 			h.panel(x,540,200,90,h.INK,tint,14)
 			h.label(x,568,"%s   × %d"%[NAMES[k],left],19,tint,true,200)
 			if left:
-				var force := S.load_for(s,d,next,k)
-				var plan: Vector3 = s.Rain.forecast(s,force-d.load)
-				var rate: float = plan.z*s.Beacons.ratio(s,i)
-				var time := "%.1f s"%(120./rate) if rate>.01 else "Stall"
+				var plan := S.forecast(s,d,next,k)
+				var time := duration(plan)
 				h.label(x,593,"%.1f N·m   •   %s"%[plan.x,time],15,tint,false,200)
 				var hint := "Queued" if d.queued==k else "Lens match" if S.lens(s,i)==k else "Send"
-				h.label(x,616,"%s   •   +%d trade"%[hint,S.points(s,d,next,k)],14,h.WHITE,false,200)
+				h.label(x,616,"%s   •   +%d trade"%[hint,S.offer(s,d,next,k)],14,h.WHITE,false,200)
 			else: h.label(x,606,"All sent",15,h.FAINT,false,200)
 		if waiting: help = "Signal held   •   Drag a colour to the ring to continue"
-		elif d.queued: help = NAMES[d.queued]+" queued   •   Match the sending lens for +25 trade"
+		elif d.queued: help = NAMES[d.queued]+" queued   •   Includes +10 for queuing early"
 	else: help = "Final signal   •   The last colour sets the permanent beam"
 	if not waiting and rpm<.001: help = "Stalled   •   Press 1 for Reduction"
 	h.panel(433,144,414,76,h.INK,h.EDGE,14)

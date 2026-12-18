@@ -2,6 +2,7 @@ extends RefCounted
 ## Each span carries a proof flash and a short two-colour message. The
 ## outgoing spindle advances the shutter two turns per crossing.
 const SIZE := 25
+const EARLY := 10
 
 static func count(s) -> int:
 	return s.fleet.beacons.get("rays",[]).size() if s.Beacons.count(s)==33 else 0
@@ -48,13 +49,36 @@ static func launch(s,d: Dictionary,color: int,start: float):
 	d.load = load_for(s,d,d.step,color)
 	d.queued = 0
 
+static func message(s,row: int,i: int,side: int) -> Dictionary:
+	var n := 3+mini(3,count(s)/6)
+	return {"id":i,"side":side,"step":0,"total":n+1,"amber":1+(i+row)%(n-1),"sent":0,"gain":0}
+
+# With free ordering, each available match can be made independently.
+# The proof uses the selected spindle but awards no trade.
+static func ceiling(s,d: Dictionary) -> int:
+	var slots := [0,0,0]
+	for k in range(1,d.total): slots[lens(s,sender(d,k))] += 1
+	var matched := mini(d.amber,slots[2])+mini(d.total-1-d.amber,slots[1])
+	return (30+EARLY)*(d.total-1)+10*slots[2]+25*matched
+
+static func forecast(s,d: Dictionary,k: int,color: int) -> Vector2:
+	var extra: float = load_for(s,d,k,color)-s.Beacons.load_at(s)
+	if not s.couplings[4]:
+		var line_load: float = (s.Honey.torque(s)+extra)*s.Honey.ratio(s.Honey.gear(s))
+		return Vector2(line_load,0.)
+	var plan: Vector3 = s.Rain.forecast(s,extra)
+	var rpm: float = plan.z*s.Beacons.ratio(s,sender(d,k))
+	return Vector2(plan.x,rpm)
+
+static func offer(s,d: Dictionary,k: int,color: int) -> int:
+	return points(s,d,k,color)+(EARLY if d.color>=0 else 0)
+
 static func begin(s,row: int,side: int) -> bool:
 	var i := next(s,row)
 	if i<0 or side not in [0,1] or s.Post.busy(s): return false
 	var data: Dictionary = s.fleet.beacons
 	if not data.has("rays"): data.rays = []
-	var n := 3+mini(3,count(s)/6)
-	var d := {"id":i,"side":side,"step":0,"total":n+1,"amber":1+(i+row)%(n-1),"sent":0,"gain":0}
+	var d := message(s,row,i,side)
 	data.relay = d
 	launch(s,d,0,s.Honey.travel(s))
 	s.Honey.tune(s)
@@ -95,7 +119,7 @@ static func finish(s):
 		data.trade += d.gain
 		data.erase("relay")
 	elif d.queued:
-		d.gain += 10
+		d.gain += EARLY
 		launch(s,d,d.queued,d.start+d.run)
 	else:
 		d.color = -1
