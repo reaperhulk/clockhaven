@@ -352,9 +352,12 @@ func release(v,g,p: Vector2):
 	if wide and pick==61 and LAYER.has_point(p):
 		scores = not scores
 		parade.inside = false
+		if parade.watch.inside and s.Beacons.active(s): g.north.view_rail(g,-13)
 		return
 	if wide and pick==62 and parade.ENTRY.has_point(p):
-		if parade.inside: parade.inside = false
+		if parade.inside:
+			parade.inside = false
+			if parade.watch.inside and s.Beacons.active(s): g.north.view_rail(g,-13)
 		else: parade.enter()
 		return
 	if wide and pick==63:
@@ -427,7 +430,7 @@ func overlay(v,h) -> Array:
 				h.label(89,219,"Melodies" if parade.inside else "Procession",16,h.GOLD,true,151)
 				if parade.inside:
 					bridge.freight.banner.song.cache_targets(s)
-					contours.draw(self,v,h,-1)
+					if not parade.watch.inside: contours.draw(self,v,h,-1)
 					return parade.overlay(self,v,h)
 				return score_map(v,h)
 		var missing := L.count(s)/3-L.stars(s)

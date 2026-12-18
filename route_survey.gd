@@ -103,6 +103,9 @@ static func visit(g,i: int):
 	if route>=8 and i!=12:
 		line.enter(v,g,true)
 		line.parade.enter()
+		if route==9 and i!=13 and s.Beacons.active(s):
+			line.parade.watch.inside = true
+			g.north.view_rail(g,-13)
 		if i==13 and not s.Parade.trial(s):
 			line.parade.canon = false
 			var records: Array = s.fleet.procession.get("records",[])

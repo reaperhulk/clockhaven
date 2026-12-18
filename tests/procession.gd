@@ -38,6 +38,4 @@ func play(t):
 		t.wait_for_drive(.5)
 	assert(P.count(s)==33 and P.reward(s)>=65*33)
 	await t.capture("procession-done")
-	t.key(KEY_ESCAPE)
-	t.settle()
 	print("PASS: Procession | %.2f seconds | %.2f cumulative | %d trade"%[t.elapsed-start,t.elapsed+t.crown,P.reward(s)])

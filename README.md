@@ -1008,3 +1008,11 @@ Your closest finish on each trio stays on your campaign save. Trials spend no br
 After Procession, choose **Switch to Canon** on the Unison panel. Each trio gives you two intervals in shaft turns. For example, 0.50 then 0.75 means the second bell should follow the first by half a turn, then the third should follow the second by three quarters of a turn. A faster drive plays the same rhythm sooner.
 
 Press **Start Canon**. Leave beat 1 moving. Tap **3**, then **2** on the readers to park them. Tap each again as its number fills with mint. Each clutch shows actual turns remaining. The dots on the rails include the target intervals, so aligned dots produce staggered arrivals. Each bell lights when it rings. Canon keeps eleven best scores separately from Unison. Switching modes is free.
+
+### Firewatch
+
+After Procession, select **Firewatch** beside **Melodies**. For a temporary playtest use **Display → Choose chapter → Songlines → Unison**, then **Firewatch**. You can build without earning any medals. Pick any avenue and drag its gold hub to the mint socket. The camera follows the receiving spindle as its jack raises the beacon. Each lift costs 6B brass.
+
+At 35%, drag a lens onto the lantern. The two trays forecast the resulting line load and beacon rpm. Jade lightens this jack and takes one percentage point off the effort of every later jack. Amber pays more trade. Alternate colours on the same avenue for 30 extra trade per change. Leaving the lens clear still completes the lift. If the drive stalls, select Reduction with **1**. The camera returns to the city as the jack releases.
+
+Select **Trials** to return to Unison or Canon. While a lift is underway, **Survey → Routes → Unison** returns you to the working lantern.

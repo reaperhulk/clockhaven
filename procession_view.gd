@@ -3,6 +3,7 @@ const P = preload("res://procession.gd")
 const NOTES = preload("res://skybells_view.gd").NOTES
 const ENTRY := Rect2(89,188,151,47)
 var inside := false
+var watch := preload("res://beacon_view.gd").new()
 var held := -1
 var heard := {}
 var focus := -1
@@ -22,6 +23,8 @@ const NEXT := Rect2(163,544,46,48)
 const MEDALS := ["Practice","Bronze","Silver","Gold"]
 
 func enter():
+	watch.inside = false
+	watch.seen = -1
 	inside = true
 	held = -1
 	performing = false
@@ -99,6 +102,13 @@ func press(line,v,g,p: Vector2):
 	held = -1
 	lever = -1
 	pressed_badge = Vector2.INF
+	if P.count(g.state)==33 and not P.trial(g.state):
+		if watch.TAB.has_point(p):
+			button = 5
+			return
+		if watch.inside:
+			watch.press(line,v,g,p)
+			return
 	button = trial_button(g.state,p)
 	if button>=0: return
 	var index := 0
@@ -131,6 +141,12 @@ func release(line,v,g,p: Vector2):
 	if button>=0:
 		var chosen := button
 		button = -1
+		if chosen==5:
+			if watch.TAB.has_point(p) and not P.trial(g.state):
+				watch.inside = not watch.inside
+				watch.seen = g.state.Beacons.count(g.state)
+				if g.state.Beacons.active(g.state): g.north.view_rail(g,-13)
+			return
 		if trial_button(g.state,p)!=chosen: return
 		if chosen==4:
 			canon = not canon
@@ -145,6 +161,7 @@ func release(line,v,g,p: Vector2):
 			g.save()
 		else: message = "Finish the current job first"
 		return
+	if watch.inside: return watch.release(line,v,g,p)
 	if lever>=0:
 		var target := lever
 		lever = -1
@@ -193,6 +210,8 @@ func position(d,s,t: Dictionary) -> Vector3:
 
 func tick(g):
 	var s = g.state
+	if P.trial(s): watch.inside = false
+	if watch.inside: return watch.tick(g)
 	if seen!=P.count(s):
 		seen = P.count(s)
 		message = ""
@@ -248,6 +267,10 @@ func tick(g):
 func overlay(line,v,h) -> Array:
 	var g = h.game
 	var s = g.state
+	if P.count(s)==33 and not P.trial(s):
+		h.panel(259,188,162,47,h.INK,h.MINT,12)
+		h.label(259,219,"Trials" if watch.inside else "Firewatch   %d/33"%s.Beacons.count(s),16,h.MINT,true,162)
+		if watch.inside: return watch.overlay(line,v,h)
 	var current := hit(line,v,g,h.mouse)
 	var selected := held if held>=0 else current
 	var info := "Drag a gold ring to the next shaft   •   500M brass"

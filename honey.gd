@@ -101,7 +101,7 @@ static func fraction(s) -> float:
 	return clampf(inverse_lerp(h.start,h.stop,travel(s)),0.,1.)
 
 static func torque(s) -> float:
-	return .16*s.Ice.count(s)+s.Optics.load_at(s)+s.Sync.load_at(s)+s.Peal.load_at(s)+s.Etch.load_at(s)+s.Road.load_at(s)+s.Weir.load_at(s)+s.Hours.load_at(s)+s.Chorus.load_at(s)+s.Rail.load_at(s)+s.East.load_at(s)+s.Falls.load_at(s)+s.Canopy.load_at(s)+s.Score.load_at(s)+s.Duet.load_at(s)+s.Wire.load_at(s)+s.Post.load_at(s)+s.Line.load_at(s)+s.Skybridge.load_at(s)+s.Lantern.load_at(s)+s.Banner.load_at(s)+s.Song.load_at(s)+s.Parade.load_at(s)+s.Cross.load_at(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
+	return .16*s.Ice.count(s)+s.Optics.load_at(s)+s.Sync.load_at(s)+s.Peal.load_at(s)+s.Etch.load_at(s)+s.Road.load_at(s)+s.Weir.load_at(s)+s.Hours.load_at(s)+s.Chorus.load_at(s)+s.Rail.load_at(s)+s.East.load_at(s)+s.Falls.load_at(s)+s.Canopy.load_at(s)+s.Score.load_at(s)+s.Duet.load_at(s)+s.Wire.load_at(s)+s.Post.load_at(s)+s.Line.load_at(s)+s.Skybridge.load_at(s)+s.Lantern.load_at(s)+s.Banner.load_at(s)+s.Song.load_at(s)+s.Parade.load_at(s)+s.Beacons.load_at(s)+s.Cross.load_at(s)+work(s)+s.Wind.drag(s)+s.Delta.idle_load(s)
 
 static func work(s) -> float:
 	if s.Ballast.active(s): return s.fleet.ballast.load

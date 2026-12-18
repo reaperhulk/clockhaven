@@ -305,6 +305,7 @@ func sync(line,v,map,s):
 			if a.rows[0].visible!=wide: continue
 			for row in a.rows: row.visible = not wide
 		reader.sync(self,map,s,wide)
+		line.parade.watch.sync(line,v,map,s)
 	present(line.distant(v),count/2)
 
 func fitted(s) -> Vector2i:

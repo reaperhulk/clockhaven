@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
+			control_section(670,175,"Firewatch",[
+				["Gold → mint","Power a beacon for 6B"],
+				["Mast","Follows the loom spindle"],
+				["At 35%","Drag a lens to the ring"],
+				["1   Reduction","Restart a stalled jack"],
+				["Trials","Return to Unison or Canon"],
+				["9   Survey","Visit another district"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.state.Parade.count(game.state)==33:
 			control_section(670,175,"Unison & Canon",[
 				["<   /   >","Choose a trio of streets"],
@@ -4112,6 +4120,14 @@ func controls_menu():
 				["Queue","Start after this turn"],
 				["Cancel queue","Keep current turn"],
 				["New duet","Starts on one pump"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
+			control_section(670,423,"Lens choices",[
+				["Plain","80 trade unattended"],
+				["Jade","110 trade • lighter lift"],
+				["Each jade lens","−1% load on later jacks"],
+				["Amber","150 trade • heavier lift"],
+				["Alternate colours","+30 on the same avenue"],
+				["At the top","Clutch releases"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.state.Parade.count(game.state)==33:
 			control_section(670,423,"Arrival gap",[
 				["Gold","Within 0.10 turns"],
@@ -4439,6 +4455,10 @@ func controls_menu():
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside:
+			if game.state.Parade.count(game.state)==33:
+				label(147,673,"Firewatch follows each avenue in the direction you picked during Procession.",17,WHITE,false,986)
+				label(147,698,"Trials are optional. Play the three bells together in Unison or in sequence in Canon.",16,MINT,false,986)
+				return
 			label(147,673,"Start a row from either end. Tap the next gold ring while a reader moves to reserve its next crossing.",17,WHITE,false,986)
 			label(147,698,"Tap the centre ring when it turns mint to reduce the load until that reader arrives. Missing it is fine.",16,MINT,false,986)
 			return
