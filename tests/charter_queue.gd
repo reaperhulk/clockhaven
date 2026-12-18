@@ -84,6 +84,9 @@ func manual(g,s,d,plan: Array):
 		elapsed += 4.1
 	assert(C.crowned(s) and D.badges(s)==59)
 	print("PASS: manual charter | ",elapsed," seconds | ",D.badges(s)," medals")
+	g.free()
+	await process_frame
+	await create_timer(.4).timeout
 	quit()
 
 func run():
@@ -108,7 +111,7 @@ func run():
 	row(g,d,d.a,d.b)
 	press(g,d.stop(0))
 	if "--manual" in OS.get_cmdline_user_args():
-		manual(g,s,d,plan)
+		await manual(g,s,d,plan)
 		return
 	var elapsed := 0.
 	for i in plan.size():
@@ -212,4 +215,7 @@ func run():
 			assert(is_equal_approx(D.load_at(s),D.demand(s,s.fleet.duet.live[0])))
 		else: assert(not D.active(s) and C.crowned(s))
 	print("PASS: charter queue | ",plan.size()," fittings | ",elapsed," seconds | ",D.badges(s)," medals")
+	g.free()
+	await process_frame
+	await create_timer(.4).timeout
 	quit()
