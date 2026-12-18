@@ -93,7 +93,22 @@ def check_opening(signal):
     print("PASS: six starter pitches, gear placement, twelve motor ticks, completion and order")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False):
+def check_mechanism(peak):
+    # Keep a quiet gap between detents. Distinguish the loaded shift
+    # from a single click by its delayed, heavier second contact.
+    for frame in range(5, 46, 5):
+        assert peak[frame-2:frame+1].max() > .06, frame
+        assert peak[frame+2] < .01, frame
+    for frame in [57, 71, 86, 100, 115, 129, 158]:
+        assert peak[frame-2:frame+2].max() > .10, frame
+    slide = peak[141:144].max()
+    assert slide > .03 and peak[145:149].max() > slide*1.5
+    for frame in [204, 217, 229, 242]:
+        assert peak[frame-2:frame+3].max() > .04, frame
+    print("PASS: ratchet, seats, latches, sliding shift, finish and carillon")
+
+
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -111,6 +126,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False):
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if mechanism:
+        return check_mechanism(peak)
     if opening:
         return check_opening(signal[::2])
     if workshop:
@@ -139,4 +156,4 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False):
 
 if __name__ == "__main__":
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
-          "--workshop" in sys.argv, "--opening" in sys.argv)
+          "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv)

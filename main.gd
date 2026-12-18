@@ -57,6 +57,8 @@ const BELL = preload("res://audio/bell.wav")
 var ratchet := 0
 var pawl_cooldown := 0.0
 var voice := 0
+const CONTACT_PITCH := [1.,.957,1.032,.981,1.014]
+var contact_index := 0
 
 var overlay := preload("res://performance_overlay.gd").new()
 var benchmarking := false
@@ -3455,6 +3457,12 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0):
 		slot = voice
 		voice = (voice+1)%3
 	var sound: AudioStreamPlayer = sounds[slot]
+	# Keep repeated contacts distinct. Reset pooled voices before playing
+	# a tuned sample, especially the six notes of the starter ring.
+	sound.pitch_scale = 1.
+	if sample==SEAT or sample==LATCH:
+		sound.pitch_scale = CONTACT_PITCH[contact_index]
+		contact_index = (contact_index+1)%CONTACT_PITCH.size()
 	sound.volume_db = gain
 	sound.stream = sample
 	sound.play()

@@ -23,19 +23,57 @@ def hit(length, start, modes, grit=.17, attack=.0007):
         out += gain * np.sin(2*np.pi*(hz*dt + rng.random())) * np.exp(-dt/decay)
     return out * (1 - np.exp(-dt/attack))
 
+# Preserve the tuned body of each impact under an independent layer
+# of sliding friction, spring recoil and short frame reflections.
+contact_rng = np.random.default_rng(405)
+
+def contact(body, name):
+    t = np.arange(len(body)) / RATE
+    def grain(at, decay, width, attack=.0002):
+        dt = np.maximum(t-at, 0)
+        noise = contact_rng.normal(size=len(t))
+        band = np.convolve(noise, np.ones(width)/np.sqrt(width), "same")
+        band -= np.convolve(band, np.ones(3*width)/(3*width), "same")
+        return band*(1-np.exp(-dt/attack))*np.exp(-dt/decay)
+    def metal(at, hz, decay):
+        dt = np.maximum(t-at,0)
+        return np.sin(2*np.pi*hz*dt)*np.exp(-dt/decay)
+    if name.startswith("pawl"):
+        stop = .012 + int(name[-1])*.0015
+        out = .24*body + .44*grain(0,.005,4) + .28*grain(stop,.006,7)
+        out += .15*metal(stop,1970,.009) + .18*metal(0,3340,.005)
+    elif name == "seat":
+        out = .32*body + .18*grain(0,.012,4)
+        out += .6*grain(.029,.018,17) + .42*grain(.03,.008,4)
+        out += .73*metal(.031,106,.061)+.22*metal(.033,863,.031)
+        out += .33*grain(.068,.014,7) + .13*grain(.095,.016,9)
+    elif name == "latch":
+        out = .21*body + .4*grain(0,.008,5) + .52*grain(.019,.008,3)
+        out += .16*metal(.019,3167,.016)+.35*metal(.019,1363,.016)
+        out += .16*grain(.039,.009,4)
+    else:
+        assert name == "shift"
+        out = .25*body + .35*grain(0,.01,5) + .39*grain(0,.084,8,.027)
+        for at in (.024,.062,.093,.117,.132):
+            out += .21*grain(at,.006,5)
+        out += .72*grain(.149,.014,11)+.33*grain(.15,.012,4)
+        out += .64*metal(.149,148,.036)+.21*metal(.149,608,.045)
+        out += .24*grain(.182,.014,16)
+    return out + np.pad(.17*out[:-228], (228,0)) + np.pad(.10*out[:-505], (505,0))
+
 # Two impacts per detent. The spring flexes and the pawl strikes the stop.
 for i in range(3):
     pitch = [1.,.946,1.06][i]
     click = hit(.145,0,[(580*pitch,.4,.011),(1670*pitch,.46,.008),(3360,.17,.014)],.38)
     click += hit(.145,.016+i*.001,[(281,.31,.022),(920,.26,.019),(2206,.15,.021)])
-    write("pawl"+str(i),click,.086)
+    write("pawl"+str(i),contact(click,"pawl"+str(i)),.11)
 
 for name, pitch, peak, gap in [("seat",1.,.21,.032),("shift",.8,.17,.061),("latch",1.46,.135,.018)]:
     knock = hit(.42,0,[(160,.28,.025),(370,.22,.016),(1440,.11,.028)],.25)
     knock += hit(.42,gap,[(118*pitch,.47,.054),(245*pitch,.44,.048),
                           (546*pitch,.25,.073),(1350*pitch,.16,.056),(2850,.07,.019)],.39)
     knock += .24*hit(.42,gap+.048,[(830,.19,.032),(1760,.17,.04)])
-    write(name,knock,peak)
+    write(name,contact(knock,name),peak*(1. if name=="seat" else 1.3))
 
 # Split modes decay separately in the bell casting. The high partials
 # lose energy first and leave the lower pair gently beating.

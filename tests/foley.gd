@@ -58,6 +58,23 @@ func check_cadence():
 			cases += 1
 	print("Pallet cadence ",cases," traces at 24–144 fps")
 
+# Fixed 30 fps listening reference, independent of render throughput.
+func sampler():
+	game.state.muted = false
+	game.contact_index = 0
+	for frame in 360:
+		if frame in range(5,46,5): game.play_sound(game.PAWLS[(frame-5)/5%3])
+		if frame in [57,71,86]: game.play_sound(game.SEAT)
+		if frame in [100,115,129]: game.play_sound(game.LATCH)
+		if frame==143: game.play_sound(game.SHIFT)
+		if frame==158: game.play_sound(game.FINISH)
+		if frame in [204,217,229,242]: game.carillon.strike(game,[204,217,229,242].find(frame))
+		await process_frame
+	print("PASS: mechanism sampler")
+	game.free()
+	await process_frame
+	quit()
+
 func run():
 	check_rates()
 	check_cadence()
@@ -66,6 +83,9 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	if "--sampler" in OS.get_cmdline_user_args():
+		await sampler()
+		return
 	var s = game.state
 	s.muted = true
 	s.levels = [3,2,3,1]
@@ -130,6 +150,19 @@ func run():
 		if recording: await process_frame
 	print("Hand ",hand," motor ",ticks," stop ",stops)
 	assert(stops==1 and hand>=10 and ticks>=3 and s.speed>0)
+	if not recording:
+		for impact in [game.SEAT,game.LATCH]:
+			var prior := 0.
+			for i in 6:
+				var slot: int = game.voice
+				game.play_sound(impact)
+				var pitch: float = game.sounds[slot].pitch_scale
+				assert(pitch!=prior and pitch>.95 and pitch<1.05)
+				prior = pitch
+		for note in game.STARTER_NOTES:
+			var slot: int = game.voice
+			game.play_sound(note)
+			assert(game.sounds[slot].pitch_scale==1.)
 	game.sound_bell()
 	game.play_sound(game.FINISH)
 	assert(game.sounds[4].stream==game.BELL and game.sounds[3].stream==game.FINISH)
