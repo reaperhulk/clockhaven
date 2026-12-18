@@ -39,6 +39,7 @@ func run():
 	assert(music.level==2)
 	game.act("close")
 	var s = game.state
+	s.levels[0] = 1  # The mill has engaged and the keys can play at full level.
 	for frame in 180:
 		music.tick(game,1./30.)
 		if music.players[0].playing: break

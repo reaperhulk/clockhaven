@@ -72,6 +72,24 @@ def check_workshop(signal):
     print("PASS: eight workshop contacts, quiet retrace, powered handoff and mute")
 
 
+STARTER_PITCHES = [392, 440, 494, 587, 659, 784]
+
+
+def check_scored_opening(signal):
+    # Same 24 fps gestures, with Lanterns already playing at Full.
+    frames = signal[:405*2000].reshape(405, 2000)
+    for frame, hz in zip(range(35,111,15), STARTER_PITCHES):
+        tail = frames[frame+1:frame+5].ravel()
+        # A bass note may legitimately dominate the whole spectrum.
+        band = abs(np.fft.rfft(tail, 48000))[350:900]
+        assert abs(band.argmax()+350-hz) <= 3, (frame, hz, band.argmax()+350)
+    # Between notes and before the player picks up the loose wheel.
+    for start, end in [(45,49), (56,63), (129,153)]:
+        assert np.sqrt(np.mean(frames[start:end]**2)) > .002, "Accompaniment dropped out"
+    assert np.abs(frames[155:162]).max() > .15, "Missing gear placement"
+    assert np.sqrt(np.mean(frames[220:250]**2)) > .009, "Missing assembly crescendo"
+
+
 def check_opening(signal):
     # Opening film is 24 fps. The mixer gets input one frame before draw.
     assert len(signal) >= 405*2000
@@ -79,7 +97,7 @@ def check_opening(signal):
     onsets = np.flatnonzero((peak > .015) & (peak > 2*np.roll(peak, 1)))
     hand = onsets[onsets < 150]
     assert len(hand) == 6 and np.max(abs(hand-np.arange(35,111,15))) <= 2, hand
-    for frame, hz in zip(hand, [392, 440, 494, 587, 659, 784]):
+    for frame, hz in zip(hand, STARTER_PITCHES):
         tail = signal[(frame+1)*2000:(frame+5)*2000]
         pitch = np.argmax(abs(np.fft.rfft(tail, 48000)))
         assert abs(pitch-hz) <= 3, (frame, pitch, hz)
@@ -148,7 +166,7 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -172,6 +190,11 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
         return check_music(signal[::2])
     if mechanism:
         return check_mechanism(peak)
+    if scored:
+        for channel in range(2):
+            check_scored_opening(signal[channel::2])
+        print("PASS: continuous accompaniment, six crank pitches and Gearmill crescendo at Full")
+        return
     if opening:
         return check_opening(signal[::2])
     if workshop:
@@ -201,4 +224,4 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
 if __name__ == "__main__":
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
-          sys.argv[3] if "--weir" in sys.argv else None)
+          sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv)

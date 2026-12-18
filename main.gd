@@ -3456,7 +3456,7 @@ func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
 
 func play_sound(sample: AudioStreamWAV, gain := 0.0):
 	if state.muted: return
-	if sample in STARTER_NOTES or sample.resource_path.contains("sky_bell"): chamber.feature()
+	if sample.resource_path.contains("sky_bell"): chamber.feature()
 	# Keep bell decay separate from the ratchet. Bound simultaneous
 	# short impacts so repeated winds never swamp the mechanism.
 	var slot := 4 if sample==BELL else 3

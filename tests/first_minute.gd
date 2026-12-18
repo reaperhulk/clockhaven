@@ -133,6 +133,18 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.muted = not mix
+	if mix and "--score" in OS.get_cmdline_user_args():
+		game.chamber.setup(game)
+		game.chamber.level = 2
+		game.chamber.rest = 0.
+		game.chamber.request()
+		# Hold the movie clock still until the three stems are ready.
+		for attempt in 5000:
+			game.chamber.start_if_ready()
+			assert(game.chamber.enabled)
+			if game.chamber.pending.is_empty(): break
+			OS.delay_msec(1)
+		assert(game.chamber.players[0].playing)
 	game._process(0.1)
 	if recording:
 		if not mix: DirAccess.make_dir_recursive_absolute(film)
@@ -173,6 +185,9 @@ func run():
 	await capture("05-plan")
 	if recording:
 		for j in 20: await record(pointer.position,false)
+		if game.chamber.enabled:
+			game.chamber.silence()
+			for j in 4: await process_frame
 		print("PASS: opening film through first upgrade plan")
 		quit()
 		return

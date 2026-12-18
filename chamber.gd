@@ -101,6 +101,9 @@ func tick(game,dt: float):
 		if enabled: start_if_ready()
 		return
 	var gain: float = GAIN[level] if not quiet else 0.
+	# Leave space for all six pitches without cutting off a phrase on every click.
+	if s.starting(): gain *= .21
+	elif not s.levels[0]: gain *= .45  # Keep the first motor ticks audible during assembly.
 	for i in players.size():
 		var target := gain
 		if i==1: target *= .76 if s.levels[1] else 0.
