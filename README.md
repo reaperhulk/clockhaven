@@ -962,3 +962,7 @@ The first two banners have independent keys. On banners 3–10 a key also flips 
 Follow gold for the melody, teal on the return, then alternate gold and teal for the chorus. A change in pitch adds tension. Different pitches in the same column earn harmony bonuses. During the chorus, tap the three bells as the reader crosses them for extra trade. The street plays through even if you miss every bell.
 
 Each street has one bass register. Use **Treble → Bass** before playing or queueing a voice. The bass sounds one octave lower, pulls with 5 N more force and earns 18 extra trade plus 6 for each consecutive repeat. You can save it for a later voice. Cancelling a queued bass frees it again. After seven notes, compare the projected line torque against capacity and the estimated pass time before committing.
+
+**Revisit completed streets.** Once all 99 voices have played, select any street in Songlines. The list shows each chorus's best score, highest possible score and number of bell strikes on the best take. A mint score marks a perfect performance. Your original melody, answer and woven threads stay fixed. Redraw the chorus or play the saved line again. Each attempt costs 400 million brass and awards only the increase over your previous best. Lower scores leave your best performance in place.
+
+To try this in a temporary session, choose **Display → Choose chapter → Songlines → Revisit completed streets**.

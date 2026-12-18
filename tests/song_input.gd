@@ -93,6 +93,30 @@ func run():
 			await shot("song-next")
 	assert(slip<.00002,str(slip))
 	await shot("song-done")
+	for i in [32,14,1]:
+		var voice: int = i*3+2
+		press(g,f.street(i).get_center())
+		frame(g)
+		assert(f.index(s)==i and f.notes()==S.part(s,voice) and f.available(s))
+		if i==1:
+			var before := S.reward(s)
+			await shot("song-revise")
+			press(g,f.hub(d,v.line,v,g))
+			assert(S.current(s)==voice and not S.can_queue(s))
+			for j in 180:
+				g._process(.2)
+				if not S.active(s): break
+				var offset: Vector3 = d.reader.root.position-d.links[i].node.position
+				assert(absf(offset.x-S.x(s))<.00002)
+				for k in S.ACCENTS:
+					if S.ready(s,k): press(g,f.bell(d,v.line,v,g,k))
+			frame(g)
+			assert(S.reward(s)==before+36 and f.editing==voice and S.count(s)==S.SIZE)
+			await shot("song-best")
+		press(g,f.BACK.get_center())
+		frame(g)
+		assert(f.inside and f.revise==-1)
+	await shot("song-archive")
 	press(g,f.BACK.get_center())
 	frame(g)
 	assert(not f.inside)

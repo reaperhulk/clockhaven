@@ -244,5 +244,22 @@ func run():
 		assert(not current_scene.playtest and current_scene.state.brass==817)
 		assert(current_scene.chapters.active==-1)
 		print("Restored after ",i)
+	await tap("display")
+	await tap("chapters")
+	await tap("chapter_23")
+	await tap("archive")
+	await scene_changed
+	var trial = current_scene
+	assert(trial.playtest and trial.chapters.songlines() and trial.state.Song.count(trial.state)==99)
+	var song = trial.north.sunline.line.bridge.freight.banner.song
+	assert(song.inside and song.revise==-1)
+	await shot("chorus-archive")
+	var at: Vector2 = song.street(0).get_center()
+	gesture(trial,at,at)
+	assert(song.revise==2)
+	await tap("display")
+	await tap("playtest")
+	await scene_changed
+	assert(not current_scene.playtest and current_scene.state.brass==817)
 	print("PASS: chapter starts, progress reports and save isolation")
 	quit()

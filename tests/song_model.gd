@@ -59,9 +59,51 @@ func registers(base):
 		else: treble = elapsed
 		print("Register | bass ",deep," | forecast ",forecast," | elapsed ",elapsed)
 
+# Independently score every legal seven-note path on a sample street.
+func exhaustive(s,n: int,bass: bool,path: Array) -> int:
+	if path.size()==7: return S.program(s,n,path,bass).bonus+36
+	var best := 0
+	for r in 4:
+		if path and absi(path.back()-r)>1: continue
+		best = maxi(best,exhaustive(s,n,bass,path+[r]))
+	return best
+
+func revisions(s):
+	var n := 5
+	assert(S.ceiling(s,n)==exhaustive(s,n,true,[]))
+	var fixed = s.simulation_copy()
+	fixed.fleet.songlines.parts[n-1].bass = true
+	assert(S.ceiling(fixed,n)==exhaustive(fixed,n,false,[]))
+	var total := S.reward(s)
+	var path := S.part(s,n).duplicate()
+	var money: float = s.brass
+	for invalid in [-2,0,1,3,S.SIZE,S.SIZE+2]:
+		assert(not S.send(s,path,false,invalid))
+	assert(s.brass==money)
+	assert(S.send(s,path,false,n) and not S.send(s,path,false,n))
+	assert(s.brass==money-S.COST and S.current(s)==n and not S.can_queue(s))
+	for j in 120:
+		s.advance(.25)
+		if S.accent(s,1): break
+	assert(s.fleet.songlines.live.accents==2)
+	assert(s.save_game()==OK)
+	var restored = preload("res://kingdom.gd").new()
+	restored.restore(0.)
+	assert(S.current(restored)==n and not S.accent(restored,1))
+	restored.advance_offline(100.)
+	assert(S.reward(restored)==total+12 and S.count(restored)==S.SIZE)
+	assert(S.send(restored,path,false,n))
+	restored.advance_offline(100.)
+	assert(S.reward(restored)==total+12 and restored.fleet.songlines.last_take.gain==0)
+	assert(restored.fleet.songlines.parts[n].accents==2)
+	var sum := 0
+	for job in restored.fleet.songlines.parts: sum += int(job.bonus)
+	assert(sum==S.reward(restored))
+
 func _initialize():
 	var initial = setup()
 	registers(initial)
+	assert(not S.send(initial,[1,1,1,1,1,1,1],false,2))
 	for plain in [false,true]:
 		var s = initial.simulation_copy()
 		if plain: s.fleet.banner.rows.fill(0)
@@ -115,6 +157,7 @@ func _initialize():
 			if n==2: assert(job.accents==2)
 			longest = maxf(longest,total-start)
 		assert(not S.send(s,[0,0,0,0,0,0,0]))
+		revisions(s)
 		print("Songlines | ",total," seconds | longest ",longest," | trade ",trade," | beats ",beats)
 	print("PASS: song model")
 	quit()

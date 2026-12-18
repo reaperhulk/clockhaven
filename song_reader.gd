@@ -48,6 +48,7 @@ func sync(d,map,s,wide: bool):
 	if root: root.visible = S.active(s)
 	if not S.active(s): return
 	if not root: build(d,map)
+	n = S.current(s)
 	var b: Dictionary = d.links[n/3]
 	var a: Dictionary = b.loom
 	var back := S.reverse(n)

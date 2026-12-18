@@ -1072,3 +1072,7 @@ Each note pays 5 trade plus 6 for matching the thread colour and 4 for each prec
 On the chapter fixture, automated input with one-second decisions took 29m 46.5s and four-second decisions took 33m 54s. Both earned 11,963 trade with all bells. The longest gap between inputs was 21.5s on the faster route and 14s on the slower one. The model test also covers all-teal cloth, interrupted drive, queue refunds and a save midway through the first chorus.
 
 One voice on each street may use the bass register. Its heavier hammer adds 5 N, 18 trade and another 6 trade per consecutive repeat. The line torque forecast includes the fitted drum and any automatic gear change. It assumes steady speed. On the chapter fixture a seven-note level melody took 18.1s in treble and 22.3s in bass. The corresponding forecasts were 18.13s and 22.32s. The campaign replay keeps all voices in treble for timing continuity.
+
+## Optional chorus challenges
+
+After the last street, each of the 33 choruses can be replayed independently on its own drive. Each target is computed from that player's cloth, fixed melody and answer, and available bass register. The calculation keeps the highest scoring path ending at each pitch after each column and includes the three manual bell strikes. A replay replaces the stored chorus only on a higher score. It adds the difference to trade, preserving the sum of all recorded scores. These optional challenges add no required time to the campaign.

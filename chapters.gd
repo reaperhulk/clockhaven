@@ -34,11 +34,13 @@ var active := -1
 var initial := ""
 var press
 
-func load_start(survey,index: int):
+func load_start(survey,index: int,archive := false):
 	if index<0 or index>=STARTS.size(): return null
 	var entry: Array = STARTS[index]
 	var cfg := ConfigFile.new()
-	if cfg.load("res://playtests/%s.cfg"%("encore" if entry[1]=="crown_line" else entry[1]))!=OK: return null
+	if archive and entry[1]!="songlines": return null
+	var file: String = "chorus_archive" if archive else "encore" if entry[1]=="crown_line" else entry[1]
+	if cfg.load("res://playtests/%s.cfg"%file)!=OK: return null
 	var s := preload("res://kingdom.gd").new()
 	s.restore_config(cfg,0.)
 	if not survey.access(s)[entry[0]]: return null
@@ -118,5 +120,8 @@ func draw(h):
 	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 	h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")
 	h.label(220,685,"Back",18,h.WHITE,false,162)
+	if STARTS[pick][1]=="songlines":
+		h.panel(403,651,341,54,h.PANEL,h.MINT,14,"archive")
+		h.label(403,685,"Revisit completed streets",18,h.MINT,false,341)
 	h.panel(765,651,295,54,h.GOLD,h.GOLD,14,"begin")
 	h.label(765,685,"Start here",19,h.INK,false,295)

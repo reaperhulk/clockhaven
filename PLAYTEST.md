@@ -357,3 +357,11 @@ Choose **Display → Choose chapter → Songlines** with sound on.
 
 5. On a fresh street, tap seven notes in the same row. Switch to bass before pressing Play. Can you tell which torque number is the load and which is available? Compare the predicted time with the pass you hear.
 6. On another street queue the answer in bass, then cancel it. Can you put bass on the chorus instead? During the chorus, does a hand strike leave the other pitches audible?
+
+## Completed streets
+
+Choose **Display → Choose chapter → Songlines → Revisit completed streets**.
+
+1. Pick Clockhaven to East silk mill. Play the loaded line and ring all three bells. Does the result explain the difference between your score and the trade you earned?
+2. Switch to bass and try a level line. Can you improve the score by moving a few notes to other rows? Is the target useful without giving away the solution?
+3. Return to **All streets** and try a different crossing. Check the previous record again after playing a lower score.

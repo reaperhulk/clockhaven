@@ -3487,9 +3487,9 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action!="begin": return
+			if action not in ["begin","archive"]: return
 			chapters.choosing = false
-			trial = chapters.load_start(survey,chapters.pick)
+			trial = chapters.load_start(survey,chapters.pick,action=="archive")
 			if trial==null:
 				display.opened = false
 				hud.notify("Could not open that chapter")

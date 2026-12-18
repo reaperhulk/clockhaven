@@ -7,6 +7,8 @@ const CANCEL := Rect2(1040,126,178,47)
 const PITCH := ["E","D","B","A"]
 const INK := Color("11273d")
 const REGISTER := CANCEL
+var revise := -1
+var targets := PackedInt32Array()
 var bass := false
 var inside := false
 var held := -1
@@ -19,12 +21,50 @@ var dragging := false
 var preview_at := 0
 
 func index(s) -> int:
-	return mini(S.B.LINKS-1,S.count(s)/3)
+	return revise/3 if revise>=0 else mini(S.B.LINKS-1,S.count(s)/3)
+
+func street(i: int) -> Rect2:
+	return Rect2(66+385*(i/11),209+42*(i%11),378,39)
+
+func cache_targets(s):
+	if targets.is_empty():
+		for i in S.B.LINKS: targets.append(S.ceiling(s,3*i+2))
+
+func select_street(g,n: int):
+	revise = n
+	editing = n
+	var best: Dictionary = g.state.fleet.songlines.parts[n]
+	cache_targets(g.state)
+	draft = best.notes.duplicate()
+	bass = best.get("bass",false)
+	note = ""
+	held = -1
+	travel(g)
+
+func archive(h,title: String) -> Array:
+	var g = h.game
+	var data: Dictionary = g.state.fleet.songlines
+	cache_targets(g.state)
+	h.label(250,174,"Choose a chorus   •   Best / possible score   •   Bells struck",17,h.WHITE,false,780)
+	var full := 0
+	for i in S.B.LINKS:
+		var box := street(i)
+		var job: Dictionary = data.parts[3*i+2]
+		var hits := S.M.bits(job.accents)
+		if job.bonus==targets[i]: full += 1
+		var pair := S.B.ends(i)
+		var ink = h.MINT if job.bonus==targets[i] else h.GOLD
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.INK,h.WHITE if box.has_point(h.mouse) else h.EDGE,9)
+		h.label(box.position.x+9,box.position.y+25,"%s → %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],14,h.WHITE,false,244)
+		h.label(box.position.x+258,box.position.y+25,"%d/%d    %d/3"%[job.bonus,targets[i],hits],14,ink,false,113)
+	return [title,"%d / 33 perfect choruses   •   Only improvements pay trade"%full]
 
 func entry(g):
 	if not S.open(g.state): return
 	inside = true
-	seen = S.count(g.state)
+	targets.clear()
+	seen = S.current(g.state)
+	revise = seen if S.count(g.state)==S.SIZE and S.active(g.state) else -1
 	heard = S.strikes(g.state)
 	held = -1
 	editing = -1
@@ -49,7 +89,13 @@ func available(s) -> bool:
 
 func tick(g):
 	var s = g.state
-	var n := S.count(s)
+	var n := S.current(s)
+	if revise>=0 and seen==revise and not S.active(s):
+		seen = S.SIZE
+		heard = S.strikes(s)
+		select_street(g,revise)
+		g.play_sound(g.FINISH if s.fleet.songlines.last_take.gain else g.SEAT,-10.)
+		return
 	var beats := S.strikes(s)
 	if beats>heard:
 		var voice := (beats-1)/7
@@ -134,10 +180,13 @@ func press(d,line,v,g,p: Vector2):
 	dragging = false
 	held = -1
 	if BACK.has_point(p): held = 2
+	elif S.count(g.state)==S.SIZE and revise<0:
+		for i in S.B.LINKS:
+			if street(i).has_point(p): held = 10+i
 	elif REGISTER.has_point(p) and available(g.state):
 		if S.bass_free(g.state,editing): held = 4
 	elif CANCEL.has_point(p): held = 3
-	elif S.active(g.state) and S.count(g.state)%3==2:
+	elif S.active(g.state) and S.current(g.state)%3==2:
 		for k in S.ACCENTS:
 			if p.distance_to(bell(d,line,v,g,k))<40. and S.accent(g.state,k):
 				g.play_chime(3,NOTES[0],-4.)
@@ -152,7 +201,13 @@ func release(d,line,v,g,p: Vector2):
 	if pick==1: sweep(d,line,v,g,p)
 	held = -1
 	var s = g.state
-	if pick==2 and BACK.has_point(p):
+	if pick>=10 and street(pick-10).has_point(p):
+		select_street(g,(pick-10)*3+2)
+	elif pick==2 and BACK.has_point(p) and revise>=0 and not S.active(s):
+		revise = -1
+		prepare(s)
+		travel(g)
+	elif pick==2 and BACK.has_point(p):
 		inside = false
 		travel(g)
 	elif pick==4 and REGISTER.has_point(p) and available(s) and S.bass_free(s,editing):
@@ -164,7 +219,10 @@ func release(d,line,v,g,p: Vector2):
 			g.save()
 	elif pick==1 and available(s) and p.distance_to(hub(d,line,v,g))<64.:
 		if draft.size()!=7: note = "Choose one diamond in every column"
-		elif S.send(s,notes(),bass):
+		elif S.send(s,notes(),bass,revise):
+			if revise>=0:
+				seen = revise
+				heard = S.strikes(s)
 			draft.clear()
 			bass = false
 			prepare(s)
@@ -189,16 +247,16 @@ func show_voice(d,line,v,h,voice: int,playing: bool):
 func overlay(d,line,v,h) -> Array:
 	var g = h.game
 	var s = g.state
-	var n := S.count(s)
+	var n := revise if revise>=0 else S.count(s)
 	var pair := S.B.ends(index(s))
-	var title := "Songlines   •   %d / 99 voices   •   +%d trade"%[n,S.reward(s)]
+	var title := "Songlines   •   %d / 99 voices   •   +%d trade"%[S.count(s),S.reward(s)]
 	h.panel(64,126,174,47,h.INK,h.EDGE,12)
-	h.label(64,157,"Banner Looms",16,h.WHITE,true,174)
+	h.label(64,157,"All streets" if revise>=0 and not S.active(s) else "Banner Looms",16,h.WHITE,true,174)
 	h.panel(250,110,780,85,h.INK,h.EDGE,14)
-	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],21,h.GOLD,true,780)
 	if n==S.SIZE:
-		h.label(250,174,"All 33 streets are ringing",17,h.WHITE,false,780)
-		return [title,"V   •   See the whole line"]
+		h.label(250,144,"All 33 streets are ringing",21,h.GOLD,true,780)
+		return archive(h,title)
+	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],21,h.GOLD,true,780)
 	var live := S.active(s)
 	var booked: bool = live and not s.fleet.songlines.queue.is_empty()
 	var writing := available(s)
@@ -210,6 +268,10 @@ func overlay(d,line,v,h) -> Array:
 		h.panel(1040,126,178,47,h.INK,ink,12)
 		h.label(1040,157,("Bass  →  Treble" if bass else "Treble  →  Bass") if free else "Bass in use",16,ink,true,178)
 	var info := "Trace seven diamonds   •   Finish at the gold spindle"
+	if revise>=0 and not live:
+		var last: Dictionary = s.fleet.songlines.get("last_take",{})
+		info = "Best %d / %d   •   "%[s.fleet.songlines.parts[n].bonus,targets[n/3]]
+		info += "Last %d   •   +%d trade   •   Redraw to retry"%[last.score,last.gain] if last.get("voice",-1)==n else "Redraw the white line or replay it and strike the bells"
 	if live:
 		var rate: float = s.Honey.rpm(s)*TAU/60.*s.fleet.songlines.live.rate
 		info = "%s   •   %d / 7 notes   •   %.2f m/s   •   %.1f N·m on line"%[S.VOICES[n%3],S.strikes(s)-n*7,rate,s.North.cam_load(s)]
@@ -254,6 +316,7 @@ func overlay(d,line,v,h) -> Array:
 		var time := "~%.1f s"%f.z if is_finite(f.z) else "Stall"
 		pattern = "Next load %.1f N·m   •   Capacity %.1f N·m   •   %s"%[f.x,f.y,time]
 		tip = "Finish at gold   •   +%d trade   •   400M brass"%job.bonus
+		if revise>=0: tip = "Score %d   •   Up to %d with bells   •   400M brass"%[job.bonus,job.bonus+36]
 	elif bass: tip = "Bass   •   +18 trade and +6 per repeated note   •   +5 N"
 	var direction := -1 if S.reverse(voice) else 1
 	var prev := Vector2.ZERO
@@ -277,7 +340,7 @@ func overlay(d,line,v,h) -> Array:
 				bonus += S.step_bonus(row,previous)
 				if deep and row==previous: bonus += 6
 			elif deep: bonus += 18
-			detail = "+%d trade"%bonus
+			detail = "+%d pts"%bonus if revise>=0 else "+%d trade"%bonus
 		h.label(x,639,detail,15,tint,false,119)
 		if filled:
 			var p := point(d,line,v,g,k,row)

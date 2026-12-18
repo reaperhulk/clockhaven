@@ -16,6 +16,13 @@ static func count(s) -> int:
 static func active(s) -> bool:
 	return s.fleet.has("songlines") and not s.fleet.songlines.live.is_empty()
 
+# A repeat uses the original street's drive without reopening progression.
+static func current(s) -> int:
+	return s.fleet.songlines.live.get("repeat",count(s)) if active(s) else count(s)
+
+static func record(s,n: int) -> Dictionary:
+	return s.fleet.songlines.live if n==current(s) else s.fleet.songlines.parts[n]
+
 static func reward(s) -> int:
 	return s.fleet.songlines.trade if s.fleet.has("songlines") else 0
 
@@ -26,7 +33,7 @@ static func column(n: int,beat: int) -> int:
 	return 6-beat if reverse(n) else beat
 
 static func can_queue(s) -> bool:
-	return active(s) and count(s)%3<2 and s.fleet.songlines.queue.is_empty()
+	return active(s) and current(s)%3<2 and s.fleet.songlines.queue.is_empty()
 
 static func editing(s) -> int:
 	return count(s)+int(active(s))
@@ -39,7 +46,7 @@ static func wanted(n: int,k: int) -> bool:
 
 # Notes are stored in physical left-to-right order, even on a return pass.
 static func part(s,n: int) -> Array:
-	return s.fleet.songlines.parts[n].notes if n<count(s) else s.fleet.songlines.live.notes
+	return record(s,n).notes
 
 static func value(s,n: int,k: int,row: int) -> int:
 	var score := 5+int(gold(s,n/3,k,row)==wanted(n,k))*6
@@ -67,13 +74,32 @@ static func score(s,n: int,notes: Array) -> int:
 # Each street has one low bell bank. A heavier hammer rewards sustained
 # bass notes and reflects its extra force back through the fitted drum.
 static func low(s,n: int) -> bool:
-	var part_data: Dictionary = s.fleet.songlines.parts[n] if n<count(s) else s.fleet.songlines.live
-	return part_data.get("bass",false)
+	return record(s,n).get("bass",false)
 
 static func bass_free(s,n: int) -> bool:
 	for prior in range(n-n%3,n):
 		if low(s,prior): return false
 	return true
+
+# The cloth and the first two voices are fixed. Keep only the best
+# prefix ending on each pitch. Bass dominates treble for score whenever
+# that register is still free. All three hand strikes are attainable.
+static func ceiling(s,n: int) -> int:
+	var deep := bass_free(s,n)
+	var last := PackedInt32Array()
+	for k in 7:
+		var next := PackedInt32Array()
+		for row in 4:
+			var best := 18 if deep and k==0 else 0
+			for prev in last.size():
+				if absi(row-prev)>1: continue
+				var bonus := 6 if deep and row==prev else step_bonus(row,prev)
+				best = maxi(best,last[prev]+bonus)
+			next.append(best+value(s,n,k,row))
+		last = next
+	var total := 0
+	for result in last: total = maxi(total,result)
+	return total+12*ACCENTS.size()
 
 static func program(s,n: int,notes: Array,bass: bool) -> Dictionary:
 	var belt: Dictionary = s.fleet.skybridge.journeys[n/3*2+1]
@@ -92,14 +118,16 @@ static func forecast(s,job: Dictionary) -> Vector3:
 	var speed: float = f.z*TAU/60.*job.rate
 	return Vector3(f.x,f.y,job.run/speed if speed>.001 and s.couplings[4] else INF)
 
-static func send(s,notes: Array,bass := false) -> bool:
-	var n := editing(s)
+static func send(s,notes: Array,bass := false,revise := -1) -> bool:
+	if revise!=-1 and (count(s)!=SIZE or active(s) or revise not in range(2,SIZE,3)): return false
+	var n := editing(s) if revise==-1 else revise
 	if not open(s) or n>=SIZE or not valid(notes) or s.brass<COST: return false
 	if active(s):
 		if not can_queue(s): return false
 	elif s.Post.busy(s): return false
 	if bass and not bass_free(s,n): return false
 	var job := program(s,n,notes,bass)
+	if revise!=-1: job.repeat = revise
 	if not s.fleet.has("songlines"): s.fleet.songlines = {"live":{},"queue":{},"parts":[],"trade":0}
 	var data: Dictionary = s.fleet.songlines
 	s.brass -= COST
@@ -131,7 +159,7 @@ static func note_x(k: int) -> float:
 
 # Read the shuttle's horizontal coordinate along the actual external tangent.
 static func x(s) -> float:
-	var n := count(s)
+	var n := current(s)
 	var drums: Vector2i = s.fleet.skybridge.journeys[n/3*2+1].drums
 	var offset: float = B.RADII[drums.x]*(B.RADII[drums.x]-B.RADII[drums.y])/B.SPAN
 	var j: Dictionary = s.fleet.songlines.live
@@ -140,14 +168,16 @@ static func x(s) -> float:
 static func strikes(s) -> int:
 	if not active(s): return count(s)*7
 	var p := x(s)
-	var total := count(s)*7
-	for k in 7: total += int(p<=note_x(k) if reverse(count(s)) else p>=note_x(k))
+	var n := current(s)
+	var total := n*7
+	var back := reverse(n)
+	for k in 7: total += int(p<=note_x(k) if back else p>=note_x(k))
 	return total
 
 # The three bass bells are played by hand on the final pass. Their
 # timing window is measured on the belt, so it follows the governor.
 static func ready(s,k: int) -> bool:
-	if not active(s) or count(s)%3!=2 or k not in ACCENTS: return false
+	if not active(s) or current(s)%3!=2 or k not in ACCENTS: return false
 	if s.fleet.songlines.live.accents&(1<<k): return false
 	return s.Honey.rpm(s)>.001 and absf(x(s)-note_x(k))<=1.
 
@@ -167,8 +197,15 @@ static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var data: Dictionary = s.fleet.songlines
 	var j: Dictionary = data.live
-	data.trade += j.bonus
-	data.parts.append(j)
+	if j.has("repeat"):
+		var old: int = data.parts[j.repeat].bonus
+		data.last_take = {"voice":j.repeat,"score":j.bonus,"gain":maxi(0,j.bonus-old)}
+		if j.bonus>old:
+			data.trade += j.bonus-old
+			data.parts[j.repeat] = j
+	else:
+		data.trade += j.bonus
+		data.parts.append(j)
 	data.live = data.queue
 	data.queue = {}
 	if active(s): data.live.start = j.start+j.run/j.rate
