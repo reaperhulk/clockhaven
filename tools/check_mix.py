@@ -108,6 +108,23 @@ def check_mechanism(peak):
     print("PASS: ratchet, seats, latches, sliding shift, finish and carillon")
 
 
+def check_weir(peak, log):
+    line = next(x for x in Path(log).read_text().splitlines() if x.startswith("PASS: spillway mix"))
+    arrival, seat = map(int, line.split("|")[1:])
+    # Initial scene load can add extra frames. Align to the recorded tail.
+    peak = peak[-660:]
+    assert len(peak) == 660
+    # A latch on release, water at the lane and one impact at the sill.
+    # Include the entire drive interruption in the silence check.
+    for frame, length, minimum in [(30, 14, .07), (arrival, 39, .09), (seat, 25, .14)]:
+        start, stop = frame-2, frame+length
+        assert peak[start:frame+2].max() > .02, f"Missing onset near {frame}"
+        assert peak[start:stop].max() > minimum, f"Weak cue at {frame}"
+        peak[start:stop] = 0
+    assert peak.max() < .0001, f"Unexpected spillway audio at {peak.argmax()}"
+    print(f"PASS: latch, stalled drive, water at {arrival}, sill at {seat}")
+
+
 def check_music(signal):
     # Align on the end so asynchronous loading cannot shift the measurements.
     assert len(signal)>=480*1600
@@ -123,7 +140,7 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -141,6 +158,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if weir_log:
+        return check_weir(peak, weir_log)
     if music:
         return check_music(signal[::2])
     if mechanism:
@@ -173,4 +192,5 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
 
 if __name__ == "__main__":
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
-          "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv)
+          "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
+          sys.argv[3] if "--weir" in sys.argv else None)

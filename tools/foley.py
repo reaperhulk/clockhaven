@@ -194,3 +194,28 @@ for i, spectrum in enumerate([(1., .43, .22, .09), (.9, .16, .51, .06, .13), (1.
         tone += gain*np.sin(k*phase+.73*k)*np.exp(-t*k*.47)
     tone *= (1-np.exp(-t/.03))**2 * np.exp(-np.maximum(0,t-.51)/.26)
     write(f"pipe{i}", tone, .134)
+
+# Crown Weir. A short turbulent surge breaks into separate droplets as
+# the leading edge pours over the lip. The tail leaves room for the gate.
+water_rng = np.random.default_rng(409)
+t = np.arange(round(1.18*RATE))/RATE
+noise = water_rng.normal(size=t.size)
+def smoothed(width):
+    window = np.hanning(width)
+    return np.convolve(noise, window/window.sum(), 'same')
+
+spray = smoothed(14) - smoothed(40)
+surge = smoothed(53) - smoothed(150)
+water = (1-np.exp(-t/.05))*np.exp(-t/.23)*(spray + 4*surge)
+for onset in water_rng.exponential(.009, 80).cumsum():
+    u = np.maximum(0, t-onset)
+    hz = water_rng.uniform(330, 1650)
+    drop = np.sin(2*np.pi*hz*(u+1.8*u*u))
+    water += drop*(1-np.exp(-u/.001))*np.exp(-u/.015-onset/.31)*water_rng.uniform(.05,.37)
+write("spill", water, .14)
+
+# The leaf meets the sill, then the two retaining hooks drop into place.
+gate = hit(.74, 0, [(82,1.,.099),(175,.64,.07),(459,.23,.043)],.22,.003)
+for onset, pitch in [(.072,681),(.114,820)]:
+    gate += .44*hit(.74,onset,[(pitch,.6,.045),(pitch*2.7,.4,.018)],.5)
+write("sluice", gate, .21)

@@ -835,6 +835,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	hours.inside = extension==Extension.HOURS
 	hours.held = -1
 	weir.inside = extension==Extension.WEIR
+	if weir.inside: weir.listen(game.state)
 	weir.held = -1
 	road.inside = extension==Extension.ROAD
 	road.held = -1
@@ -1489,7 +1490,10 @@ func tick(game, delta: float):
 		if done==hours.prior+1: game.play_sound(game.BELL,-10.)
 		hours.prior = done
 		if not game.state.Chorus.ready(game.state) and hours.focus!=mini(done,35)%3: view_hours(game)
-	if weir.inside and not weir.wide and weir.focus!=game.state.Weir.index(game.state): view_weir(game)
+	if weir.inside:
+		var cue := weir.listen(game.state)
+		if cue: game.play_sound(cue,-5. if weir.wide else 0.)
+		if not weir.wide and weir.focus!=game.state.Weir.index(game.state): view_weir(game)
 	if road.inside and not road.wide and road.focus!=game.state.Road.bay(game.state): view_road(game)
 	if engraver.inside and not engraver.wide and engraver.focus!=game.state.Etch.station(game.state): view_engraver(game)
 	if span.inside:

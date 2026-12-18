@@ -26,6 +26,25 @@ var stream: Mesh
 var rings := {}
 var batches := []
 
+const SPILL = preload("res://audio/spill.wav")
+const SLUICE = preload("res://audio/sluice.wav")
+var prior_gate := -1
+var poured := false
+
+# Snapshot on entry so restoring a raised gate or returning from the
+# map never replays an impact. Listen to travel even while muted.
+func listen(s) -> AudioStreamWAV:
+	var n := W.count(s)
+	var full := W.flow(s,n)>=1.
+	var cue: AudioStreamWAV
+	if prior_gate>=0 and n==prior_gate+1:
+		cue = SLUICE
+	elif n==prior_gate and full and not poured:
+		cue = SPILL
+	prior_gate = n
+	poured = full
+	return cue
+
 func axis(map,lane: int,tier: int) -> Vector3:
 	var p: Vector3 = map.road.origin(map,55+lane)
 	for i in 2*tier+2: p -= Z*3.4
