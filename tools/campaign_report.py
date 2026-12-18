@@ -16,6 +16,7 @@ TITLES = {
     "weir": "Crown Weir",
     "hours": "Kingdom Clocks",
     "chorus": "Grand Chime",
+    "sunline": "Sunline",
     "optics": "Luminarium", "crossdrive": "Crossdrive", "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }

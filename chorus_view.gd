@@ -222,7 +222,7 @@ func overlay(v,h) -> Array:
 		if s.Honey.rpm(s)<.01: tip = "Stalled   •   Select Reduction"
 	else:
 		if not needs_gears: tip = "Move the bell around the rim   •   Teal sockets match the requested count"
-		if ok: tip = "Drag the clock hub to its bell to play   •   "+("Free rehearsal" if encore else "480M brass")
+		if ok: tip = "Drag hub to bell for rehearsal   •   T to open the Sunline" if encore else "Drag the clock hub to its bell to play   •   480M brass"
 		h.ring(center,32,h.MINT if ok else h.EDGE)
 		for j in 12:
 			var pos: Vector2 = v.hub(g,j)

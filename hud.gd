@@ -3596,6 +3596,14 @@ func controls_menu():
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
+		elif game.north.sunline.inside:
+			control_section(670,175,"Sunline   [T]",[
+				["Goods → station","Book a delivery"],
+				["Left → right pulley","Send the car"],
+				["Undo","Refund last load"],
+				["Tap station","Inspect its buildings"],
+				["Chassis at 4 floors","Light or Heavy"],
+				["24 floors","Arm the next trip"]])
 		elif game.north.hours.inside and game.state.Chorus.ready(game.state):
 			control_section(670,175,"Grand Chime   [0]",[
 				["Tap town","Visit its clock"],
@@ -3943,7 +3951,15 @@ func controls_menu():
 			["Rising chime","The load has eased"],
 			["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.hours.inside and game.state.Chorus.ready(game.state):
+		if game.north.sunline.inside:
+			control_section(670,423,"Freight and trade",[
+				["Per floor","195M brass"],
+				["Light","3 loads   •   +12 each"],
+				["Heavy","4 loads   •   +8 each"],
+				["48 floors","Two loads per stop"],
+				["Adjacent stations","+12 per market"],
+				["V","Inspect or return"]])
+		elif game.north.hours.inside and game.state.Chorus.ready(game.state):
 			control_section(670,423,"One shared drive",[
 				["24 → 36","Two-thirds speed"],
 				["30 → 30","Direct drive"],
@@ -4115,6 +4131,10 @@ func controls_menu():
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)
+			return
+		if game.north.sunline.inside:
+			label(147,673,"Fill the next car while this one travels. At 24 floors pull between the pulleys again to automate departure.",17,WHITE,false,986)
+			label(147,698,"Light runs faster and earns more per load. Heavy carries more. Finish neighbouring stations to open a market.",16,MINT,false,986)
 			return
 		if game.north.hours.inside and game.state.Chorus.ready(game.state):
 			label(147,673,"Each pass of a hand rings its bell. Drag between towns to preview a gear swap before you release.",17,WHITE,false,986)

@@ -126,7 +126,10 @@ func latest(g):
 	if g.state.Hours.open(g.state):
 		close(g)
 		if not g.north.browsing or not g.north.dormant: g.north.enter(g)
-		g.north.view_hours(g)
+		if g.state.Rail.open(g.state):
+			g.north.view_rail(g)
+			arrive(g)
+		else: g.north.view_hours(g)
 	else: visit(g,access(g.state).rfind(true))
 
 func visit(g,i: int):
@@ -254,7 +257,7 @@ func draw(h):
 	h.label(46,67,"Kingdom survey",36,h.WHITE,true)
 	h.label(423,62,"%d of %d destinations open"%[can.count(true),PLACE.size()],19,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
-	h.label(845,62,"Clocks   •   Enter" if h.game.state.Hours.open(h.game.state) else "Latest   •   Enter",18,h.GOLD,false,222)
+	h.label(845,62,"Sunline   •   Enter" if h.game.state.Rail.open(h.game.state) else "Clocks   •   Enter" if h.game.state.Hours.open(h.game.state) else "Latest   •   Enter",18,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)
 	h.draw_texture_rect(dormant,MAP,false,Color("7397ae"))

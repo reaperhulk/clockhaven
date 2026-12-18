@@ -39,7 +39,7 @@ static func complete(t):
 	assert(a.opened)
 	t.key(KEY_ENTER)
 	t.settle()
-	assert(not a.opened and m.hours.inside)
+	assert(not a.opened and m.sunline.inside)
 	if t.output:
 		await t.capture("survey-arrival")
 		var again: Vector2 = g.hud.hits.survey.get_center()
