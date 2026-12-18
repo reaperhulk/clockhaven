@@ -83,7 +83,7 @@ static func matched(s) -> bool:
 	return true
 
 static func play(s) -> bool:
-	if active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or not matched(s) or s.Honey.pending(s) or s.Peal.active(s): return false
+	if active(s) or s.Rail.active(s) or s.East.active(s) or s.Falls.active(s) or s.Canopy.active(s) or s.Score.active(s) or s.Duet.active(s) or s.Wire.active(s) or not matched(s) or s.Honey.pending(s) or s.Peal.active(s): return false
 	if count(s)<SIZE:
 		if s.brass<PRICE: return false
 		s.brass -= PRICE

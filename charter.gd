@@ -72,7 +72,7 @@ static func check(s,paths: Array):
 # Recall only fittings that were actually played. Unlearned arrangements
 # still require a full shaft-driven duet and never get a free medal.
 static func sign_plan(s,plan: Array) -> bool:
-	if not s.Duet.count(s) or s.Duet.active(s) or crowned(s): return false
+	if s.Wire.active(s) or not s.Duet.count(s) or s.Duet.active(s) or crowned(s): return false
 	var paths: Array = s.Duet.links(s)
 	if not solved(paths,plan): return false
 	s.fleet.duet.charter = plan.duplicate()

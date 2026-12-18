@@ -1,0 +1,317 @@
+extends RefCounted
+const W = preload("res://skywire.gd")
+const U := Vector3.UP
+const TINT := [Color("61f7de"),Color("ffbc60")]
+const INK := Color("102439")
+const BACK := Rect2(88,640,168,46)
+const CANCEL := Rect2(994,640,196,46)
+const LOOK := Rect2(521,640,238,46)
+var detail := []
+var root
+var spans := {}
+var towers := {}
+var selected := -1
+var note := ""
+var heard := -1
+var paying := []
+var castings := {}
+var previous := {}
+var deselect := false
+
+# Cache both painted metal and the separate emissive glass surface.
+func reuse(body,key: int) -> bool:
+	if not castings.has(key): return false
+	for model in castings[key]:
+		var part := MeshInstance3D.new()
+		part.mesh = model[0]
+		part.material_override = model[1]
+		part.cast_shadow = model[2]
+		body.add_child(part)
+	return true
+
+func store_casting(map,body,key: int):
+	map.Batch.bake_upright(body,map.city.metal)
+	castings[key] = []
+	for part in body.get_children():
+		castings[key].append([part.mesh,part.material_override,part.cast_shadow])
+
+
+func roof(v,n: int) -> Vector3:
+	return v.canopy.center(v,n)+U*10.6
+
+func point(v,g,n: int) -> Vector2:
+	return g.screen_point(v.root.to_global(roof(v,n)))
+
+func mast(v,map,n: int):
+	var c = map.city
+	var body = c.group(root,roof(v,n))
+	towers[n] = body
+	if reuse(body,-1): return
+	# The spar passes through the optional crown inside its open centre.
+	c.drum(body,-U*1.13,.115,2.26,TINT[1],-1,8)
+	c.drum(body,-U*.44,.42,.6,INK,.31,8)
+	c.drum(body,Vector3.ZERO,.62,.36,TINT[1],-1,12)
+	c.drum(body,U*.7,.52,1.04,c.LIT,.77,8)
+	c.drum(body,U*1.43,.95,.42,TINT[1],.22,8)
+	c.drum(body,U*1.85,.19,.42,TINT[1],.01,8)
+	store_casting(map,body,-1)
+
+func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
+	var c = map.city
+	var body = c.group(root,roof(v,a))
+	var delta := roof(v,b)-roof(v,a)
+	var length := delta.length()
+	body.rotation.y = atan2(-delta.z,delta.x)
+	var tint: Color = TINT[pump/27]
+	var key := roundi(length*100.)*2+pump/27
+	if not moving and reuse(body,key): return [a,pump,body,[]]
+	var prev := Vector3.ZERO
+	var pieces := []
+	for j in range(1,13):
+		var f := j/12.
+		var p := Vector3(length*f,-5.*f*(1.-f),0.)
+		var part = c.group(body,prev) if moving else body
+		var cord = c.drum(body,(p+prev)*.5,.11,p.distance_to(prev),tint,-1,6)
+		cord.quaternion = Quaternion(U,(p-prev).normalized())
+		if moving:
+			cord.reparent(part,false)
+			cord.position -= prev
+			pieces.append(part)
+		if j%2:
+			var lamp = c.group(body,p) if moving else body
+			if moving: pieces.append(lamp)
+			var mount := Vector3.ZERO if moving else p
+			c.drum(lamp,mount-U*.23,.13,.46,TINT[1],-1,6)
+			c.drum(lamp,mount-U*.46,.59,.32,c.GOLD,.14,8)
+			c.drum(lamp,mount-U*.68,.57,.12,INK,-1,8)
+			c.drum(lamp,mount-U*1.13,.39,.78,c.LIT if pump else "54ebed",.48,8)
+			for side in 4:
+				var ray := Vector3.RIGHT.rotated(U,side*PI*.5+PI*.25)
+				c.drum(lamp,mount+ray*.44-U*1.13,.045,.81,c.GOLD,-1,5)
+			c.drum(lamp,mount-U*1.6,.36,.16,INK,.54,8)
+			c.drum(lamp,mount-U*1.81,.05,.26,c.GOLD,.3,8)
+			if moving: map.Batch.bake_upright(lamp,c.metal)
+		prev = p
+	if not moving: store_casting(map,body,key)
+	return [a,pump,body,pieces]
+
+func sync(v,map,s):
+	if not s.Duet.open(s):
+		if root:
+			root.queue_free()
+			root = null
+			spans.clear()
+			previous.clear()
+			towers.clear()
+			paying.clear()
+			detail.clear()
+		return
+	if not root and not s.fleet.has("wire") and not (v.inside and v.close==-10): return
+	if not root:
+		root = map.city.group(v.root,Vector3.ZERO)
+		for n in [0,27]: mast(v,map,n)
+	root.visible = not v.inside or v.close in [-10,-11,-7]
+	var net := W.tree(s)
+	var live: Array = s.fleet.wire.live if W.active(s) else []
+	if paying and (not live or paying[0]!=live[0] or paying[4]!=live[1]):
+		paying[2].free()
+		paying.clear()
+	if net!=previous:
+		previous = net.duplicate()
+		for n in net:
+			if not towers.has(n): mast(v,map,n)
+			var pump := W.source(net,n)
+			if spans.has(n) and (spans[n][0]!=net[n] or spans[n][1]!=pump):
+				spans[n][2].free()
+				spans.erase(n)
+			if not spans.has(n): spans[n] = span(v,map,net[n],n,pump)
+	if not live: return
+	if not towers.has(live[1]): mast(v,map,live[1])
+	if not paying:
+		paying = span(v,map,live[0],live[1],s.fleet.wire.pump,true)
+		paying.append(live[1])
+	# Pay out only the leading segment. Previously seated lanterns
+	# stay fixed at the same arclength until the cable is fully baked.
+	var steps := W.progress(s)*12.
+	var i := 0
+	for j in 12:
+		var part = paying[3][i]
+		part.visible = steps>j
+		if part.visible:
+			var cord = part.get_child(0)
+			var f := clampf(steps-j,.0001,1.)
+			cord.scale.y = f
+			cord.position = cord.transform.basis.y*cord.mesh.height*.5
+		i += 1
+		if j%2==0:
+			paying[3][i].visible = steps>=j+1
+			i += 1
+
+func hit(v,g,p: Vector2) -> int:
+	for n in 28:
+		if point(v,g,n).distance_to(p)<47: return n
+	return -1
+
+func press(v,g,p: Vector2):
+	note = ""
+	v.held = 83 if detail or LOOK.has_point(p) else 82 if CANCEL.has_point(p) else 81 if BACK.has_point(p) else 80
+	deselect = selected>=0 and selected==hit(v,g,p)
+	if v.held==80 and selected<0: selected = hit(v,g,p)
+	return true
+
+func release(v,g,k: int,p: Vector2):
+	var s = g.state
+	if k==83:
+		if detail:
+			detail = []
+		elif W.active(s):
+			detail = s.fleet.wire.live.duplicate()
+		elif W.tree(s):
+			var n: int = W.tree(s).keys().back()
+			detail = [W.tree(s)[n],n]
+		else: return
+		selected = -1
+		g.north.view_rail(g,-10)
+		return
+	if k==81:
+		selected = -1
+		v.score.view(g)
+		return
+	if k==82:
+		if W.queued(s) and CANCEL.has_point(p):
+			s.fleet.wire.queue = []
+			g.save()
+		return
+	var b := hit(v,g,p)
+	var net := W.planned(s)
+	if b<0 or selected<0:
+		selected = -1
+		return
+	if b==selected and W.source(net,b)>=0:
+		if deselect: selected = -1
+		return
+	if W.send(s,selected,b):
+		g.play_sound(g.SEAT,-10.)
+		g.save()
+	elif W.queued(s): note = "One cable is already waiting"
+	elif s.Duet.active(s) or s.Peal.active(s) or s.Chorus.active(s) or s.Honey.pending(s): note = "Finish the current performance or delivery first"
+	elif W.source(net,selected)<0: note = "Start from a coloured tower"
+	elif b in [0,27]: note = "The two winches are fixed"
+	elif net.get(b,-1)==selected: note = "That wire is already fitted"
+	elif s.Canopy.adjacent(selected,b): note = "A branch cannot drive itself"
+	else: note = "Pick a neighbour in the same row or column"
+	selected = -1
+
+func tick(v,g):
+	if not v.inside or v.close!=-10:
+		selected = -1
+		heard = -1
+		detail = []
+		return
+	var s = g.state
+	var total := W.reward(s)
+	if heard>=0 and total>heard:
+		g.play_sound(g.LATCH,-10.)
+		note = ""
+	heard = total
+
+func overlay(v,h) -> Array:
+	var g = h.game
+	var s = g.state
+	var net := W.planned(s)
+	var queue := W.queued(s)
+	var title := "Skywire   •   %d / 26 cables   •   +%d trade"%[W.tree(s).size(),W.reward(s)]
+	var help := "Drag a coloured tower to a neighbour   •   Numbers show lamp load"
+	if W.active(s):
+		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)/W.turns(s)
+		help = "%d%%   •   %.2f N·m   •   "%[int(W.progress(s)*100),W.load_at(s)]+("≈ %d s left"%ceili(60.*(1.-W.progress(s))/rpm) if rpm>.001 else "Drive stopped")
+		help += "   •   "+("Next cable queued" if queue else "Drag to queue one cable")
+	elif net.size()==26: help = "Balanced   •   Star earned" if W.balanced(net) else "Move a branch to even the load"
+	if not detail:
+		h.panel(65,96,1150,596,Color("081b2cca"),Color("536579"),24)
+		var guides := PackedVector2Array()
+		for n in 28:
+			for step in [1,7]:
+				if not s.Canopy.adjacent(n,n+step): continue
+				var a := point(v,g,n)
+				var b := point(v,g,n+step)
+				guides.append(a)
+				guides.append(b)
+				var dir := a.direction_to(b).orthogonal()
+				for k in range(3,10):
+					var mid := a.lerp(b,k/12.)
+					var tick := dir*(5. if k==6 else 2.)
+					guides.append(mid-tick)
+					guides.append(mid+tick)
+		h.draw_multiline(guides,Color("39526a"),1.5)
+	if detail or W.active(s) or W.tree(s):
+		h.panel(521,640,238,46,h.INK,h.GOLD,12)
+		h.label(521,670,"Return to grid" if detail else "Inspect cable",17,h.GOLD,true,238)
+	if detail:
+		return [title,"Tap to return to the grid" if not W.active(s) else help.get_slice("   •   Drag",0)]
+	var hover := hit(v,g,h.mouse)
+	var preview := not queue and selected>=0 and W.valid(net,selected,hover)
+	var paths := [PackedVector2Array(),PackedVector2Array()]
+	var bulbs := [PackedVector2Array(),PackedVector2Array()]
+	var lead := Vector2.ZERO
+	for n in net:
+		var a := point(v,g,net[n])
+		var b := point(v,g,n)
+		var k := W.source(net,n)/27
+		var f := W.progress(s) if W.active(s) and s.fleet.wire.live[1]==n else 1.
+		paths[k].append(a)
+		paths[k].append(a.lerp(b,f))
+		for j in [3,5,7,9]:
+			if j/12.>f: break
+			bulbs[k].append(a.lerp(b,j/12.))
+		if f<1.: lead = a.lerp(b,f)
+		if f<.58: continue
+		var dir := a.direction_to(b)
+		for sign in [-1,1]:
+			var p := a.lerp(b,.54)
+			paths[k].append(p)
+			paths[k].append(p-dir*10.+dir.orthogonal()*sign*7.)
+	for k in 2:
+		if paths[k]: h.draw_multiline(paths[k],TINT[k],3.)
+	for k in 2:
+		for light in bulbs[k]:
+			v.duet.dot(h,light,5.,INK)
+			v.duet.dot(h,light,3.,TINT[k])
+	if lead!=Vector2.ZERO: v.duet.dot(h,lead,7.,h.WHITE)
+	if queue:
+		h.draw_dashed_line(point(v,g,queue[0]),point(v,g,queue[1]),h.WHITE,3.,8.)
+		net[queue[1]] = queue[0]
+	elif preview:
+		net[hover] = selected
+		h.draw_dashed_line(point(v,g,selected),point(v,g,hover),h.WHITE,3.,8.)
+	var loads := W.loads(net)
+	if preview: help = "After fitting   •   West %d   /   East %d"%loads
+	elif queue: help = help.replace("Next cable queued","Loads include queue")
+	for k in 2:
+		var x := 238+536*k
+		h.panel(x,105,268,45,h.INK,TINT[k],12)
+		h.label(x,134,("West" if k==0 else "East")+"   •   %d / 28 load"%loads[k],18,TINT[k],true,268)
+	h.panel(525,105,230,45,h.INK,h.GOLD,12)
+	h.label(525,134,"Star earned" if s.fleet.has("wire") and s.fleet.wire.star else "Equal loads   +180",17,h.GOLD,true,230)
+	for n in 28:
+		var p := point(v,g,n)
+		var pump := W.source(net,n)
+		var tint: Color = TINT[pump/27] if pump>=0 else h.FAINT
+		var r := 29. if n in [0,27] else 21.
+		v.duet.dot(h,p,r+1.5,tint)
+		v.duet.dot(h,p,r-1.5,INK)
+		if selected>=0 and not queue and W.valid(net,selected,n) and not preview:
+			h.draw_circle(p,r+7.,h.GOLD,false,2.,true)
+		if n==selected or n==hover: h.draw_circle(p,r+6.,h.WHITE,false,2.,true)
+
+	for n in 28:
+		var p := point(v,g,n)
+		var pump := W.source(net,n)
+		var tint: Color = TINT[pump/27] if pump>=0 else h.FAINT
+		h.label(p.x-36,p.y+7,("W" if n==0 else "E" if n==27 else "")+str(W.weight(n)),20,tint,true,72)
+	h.panel(88,640,168,46,h.INK,h.EDGE,12)
+	h.label(88,670,"Choir   [V]",17,h.WHITE,true,168)
+	if queue:
+		h.panel(994,640,196,46,h.INK,h.EDGE,12)
+		h.label(994,670,"Cancel queue",17,h.WHITE,true,196)
+	return [title,note if note else help]

@@ -80,6 +80,7 @@ const Falls = preload("res://twinfalls.gd")
 const Canopy = preload("res://canopy.gd")
 const Score = preload("res://score.gd")
 const Duet = preload("res://duet.gd")
+const Wire = preload("res://skywire.gd")
 const Road = preload("res://causeway.gd")
 const Optics = preload("res://optics.gd")
 const Cross = preload("res://crossdrive.gd")
@@ -2247,6 +2248,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				cam_stop = minf(cam_stop,Canopy.limit(self))
 				cam_stop = minf(cam_stop,Score.limit(self))
 				cam_stop = minf(cam_stop,Duet.limit(self))
+				cam_stop = minf(cam_stop,Wire.limit(self))
 			if round_stop>0: cam_stop = minf(cam_stop,round_stop)
 			limit = (cam_stop-shafts[4])/gearing(couplings[4])
 		if watch==WATCH_FREIGHT:
@@ -2331,6 +2333,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				Canopy.finish(self)
 				Score.finish(self)
 				Duet.finish(self)
+				Wire.finish(self)
 			North.govern(self)
 		if north_delivery>=0 and couplings[4] and angle>0:
 			# Round the last fraction of a shaft step onto the exact dock.

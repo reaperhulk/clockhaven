@@ -161,6 +161,8 @@ func sync(v,map,s):
 	drums[S.site(s,done)].rotor.rotation.y = TAU*S.revolutions(s)
 
 func view(g,wide := false):
+	g.north.sunline.wire.selected = -1
+	g.north.sunline.wire.detail = []
 	if not S.open(g.state): return
 	current = S.count(g.state)
 	last = current
@@ -252,7 +254,7 @@ func overlay(v,h) -> Array:
 	var title := "Rain Choir   •   %d / 112   •   +%d trade"%[done,S.reward(s)]
 	if v.close==-10: return [title,"V or tap to return to the cylinder"]
 	h.panel(175,624,232,51,h.INK,GOLD,12)
-	h.label(175,656,"Survey   [V]",18,GOLD,true,232)
+	h.label(175,656,"Skywire   [V]" if done==S.SIZE else "Survey   [V]",18,GOLD,true,232)
 	if done==S.SIZE: return [title,"All 28 music boxes restored   •   4 for the gardens"]
 	var msg := "Finish the performance to seat the cylinder"
 	if S.active(s):

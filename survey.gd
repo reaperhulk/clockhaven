@@ -168,7 +168,7 @@ func close(g):
 func latest(g):
 	visit(g,access(g.state).rfind(true))
 
-func visit(g,i: int):
+func visit(g,i: int,wire := false):
 	if not access(g.state)[i]:
 		note = "%s   •   %s to unlock"%[PLACE[i],NEED[i]]
 		return
@@ -236,7 +236,7 @@ func visit(g,i: int):
 			m.sunline.canopy.view(g)
 			return
 		40:
-			m.sunline.score.view(g)
+			m.sunline.score.view(g,wire)
 			return
 		41:
 			m.sunline.duet.view(g)
@@ -274,6 +274,7 @@ func hit(p: Vector2) -> int:
 	for i in count(page):
 		if card(i).has_point(p): return 8+FIRST[page]+i
 	if page>=8:
+		if Rect2(409,266,462,48).has_point(p): return 120
 		for i in range(SKY,PLACE.size()):
 			if plate(i).has_point(p): return 8+i
 		return -1
@@ -293,6 +294,8 @@ func input(g,e):
 		note = ""
 		match e.keycode:
 			KEY_9,KEY_ESCAPE: close(g)
+			KEY_COMMA:
+				if g.state.Duet.open(g.state): visit(g,40,true)
 			KEY_LEFT: browse(page-1)
 			KEY_RIGHT: browse(page+1)
 			KEY_ENTER,KEY_KP_ENTER: latest(g)
@@ -315,6 +318,8 @@ func input(g,e):
 	elif i==102: browse(page-1)
 	elif i==103: browse(page+1)
 	elif i==104: browse(region)
+	elif i==120:
+		if g.state.Duet.open(g.state): visit(g,40,true)
 	elif i>=105: browse(8+i-105)
 	elif i>=8: visit(g,i-8)
 	else: browse(i)
@@ -443,7 +448,9 @@ func draw_sky(h,can: Array,hover: int):
 	var status := "Finish the Crown Weir to reach the Kingdom Clocks"
 	if last==41:
 		var text := "All duet medals earned" if done[8]==totals[8] else "Optional duets"
-		status = "Kingdom restored   •   %s   •   %s"%[text,progress(s,41)]
+		status = "%s   •   %s"%[text,progress(s,41)]
+		h.panel(409,266,462,48,h.INK,h.WHITE if hover==120 else h.MINT,14)
+		h.label(409,297,"Skywire   [ , ]   •   %d / 26 cables"%s.Wire.tree(s).size(),19,h.MINT,true,462)
 		if s.Duet.count(s)>0:
 			var balance: int = s.fleet.duet.settings.values().count(s.Duet.BALANCE)
 			if s.Duet.Charter.crowned(s):

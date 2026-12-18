@@ -1,4 +1,5 @@
 extends RefCounted
+var wire := preload("res://skywire_view.gd").new()
 var duet := preload("res://duet_view.gd").new()
 var score := preload("res://score_view.gd").new()
 var canopy := preload("res://canopy_view.gd").new()
@@ -301,6 +302,7 @@ func sync(map,s):
 		falls.sync(self,map,s)
 		canopy.sync(self,map,s)
 		score.sync(self,map,s)
+		wire.sync(self,map,s)
 		east.sync(self,map,s,0.)
 		mosaic.sync(self,map,s)
 		if root:
@@ -322,6 +324,7 @@ func sync(map,s):
 	falls.sync(self,map,s)
 	canopy.sync(self,map,s)
 	score.sync(self,map,s)
+	wire.sync(self,map,s)
 	# The feed turns with the weir even when the car is parked.
 	if not R.active(s) and parked==R.count(s): return
 	parked = -1 if R.active(s) else R.count(s)
@@ -394,6 +397,7 @@ func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	note = ""
 	held = -1
+	if close==-10 and g.state.Duet.open(g.state): return wire.press(self,g,p)
 	if close<=-11: return duet.press(self,g,p)
 	if close==-9 and g.state.Duet.open(g.state) and duet.ENTRY.has_point(p):
 		held = 65
@@ -435,6 +439,7 @@ func press(g,p: Vector2) -> bool:
 func release(g,p: Vector2):
 	var k := held
 	held = -1
+	if k>=80: return wire.release(self,g,k,p)
 	if k>=60: return duet.release(self,g,k,p)
 	if k>=50: return score.release(self,g,k,p)
 	if k>=40: return canopy.release(self,g,k,p)
@@ -482,6 +487,7 @@ func release(g,p: Vector2):
 
 func tick(g):
 	duet.tick(self,g)
+	wire.tick(self,g)
 	score.tick(self,g)
 	canopy.tick(self,g)
 	falls.tick(self,g)
@@ -497,6 +503,7 @@ func tick(g):
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
+	if close==-10 and s.Duet.open(s): return wire.overlay(self,h)
 	if close<=-11: return duet.overlay(self,h)
 	if close==-9 and s.Duet.open(s):
 		h.panel(492,621,304,55,h.INK,GOLD,13)

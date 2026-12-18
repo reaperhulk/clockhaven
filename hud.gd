@@ -3603,7 +3603,15 @@ func controls_menu():
 				["Gold / white","Flow / load"],
 				["Slide the teal row","Shift the second tune"],
 				["Balance / Chord","Choose a matching total"],
-				["V / 3","Channels / Rain Choir"]])
+				["Comma","Skywire after the Choir"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
+			control_section(670,175,"Skywire   [ , ]",[
+				["West and East","Two fixed winches"],
+				["Drag or tap twice","Connect neighbours"],
+				["Coloured tower","Start here"],
+				["Number","Lamp load"],
+				["Arrows","Direction of supply"],
+				["V / period","Rain Choir / Duets"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,175,"Rain Choir   [3]",[
 				["Coloured pins","One note per pin"],
@@ -4023,6 +4031,14 @@ func controls_menu():
 				["Balance","Minimum pairs"],
 				["Chord","Maximum pairs"],
 				["Two medals per link","Keep both forever"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
+			control_section(670,423,"Balancing the grid",[
+				["Move an inlet","Transfer a whole branch"],
+				["28 on each side","Earn 180 extra trade"],
+				["Dashed cable","Next in line"],
+				["Cancel queue","Keep the current wire"],
+				["Inspect cable","View the lanterns"],
+				["Tap close-up","Return to grid"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			control_section(670,423,"Water music",[
 				["Each score","875M brass"],
@@ -4247,6 +4263,10 @@ func controls_menu():
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)
 			label(147,698,"Balance reduces pump load. Chord adds trade. Complete the Crown Charter to keep both earned bonuses.",16,MINT,false,986)
+			return
+		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
+			label(147,673,"Drag from a coloured tower to its neighbour. Follow the arrows to see which loads move together.",17,WHITE,false,986)
+			label(147,698,"Your Twinfalls pumps set the winding speed. A heavier branch adds torque demand.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			label(147,673,"Count the pins in each column. Slide a band horizontally to move all its pins together.",17,WHITE,false,986)

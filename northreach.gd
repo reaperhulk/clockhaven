@@ -1106,9 +1106,18 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			tilt = .61
 		if sunline.close in [-7,-10,-11]:
 			pos = sunline.root.global_position+sunline.canopy.center(sunline,0)+Vector3(71.4,0.,-35.7)
+			if sunline.close==-10 and game.state.Duet.open(game.state): pos.y += 10.6
 			size = 124.
 			yaw = 0.
 			tilt = 1.1
+		if sunline.close==-10 and sunline.wire.detail:
+			var route: Array = sunline.wire.detail
+			var start_roof := sunline.wire.roof(sunline,route[0])
+			var end_roof := sunline.wire.roof(sunline,route[1])
+			pos = sunline.root.global_position+(start_roof+end_roof)*.5-Vector3.UP*2.6
+			size = 20.8
+			yaw = atan2(start_roof.z-end_roof.z,end_roof.x-start_roof.x)
+			tilt = .77
 		if sunline.close==-8:
 			pos = sunline.root.global_position+sunline.canopy.center(sunline,sunline.canopy.focus)
 			size = 24.
@@ -2596,6 +2605,8 @@ func input(game, event):
 				if s.Falls.open(s): sunline.falls.view(game)
 			KEY_G:
 				if s.East.open(s): sunline.east.view(game)
+			KEY_COMMA:
+				if s.Duet.open(s): sunline.score.view(game,true)
 			KEY_PERIOD:
 				if s.Duet.open(s): sunline.duet.view(game)
 			KEY_3:
@@ -3221,7 +3232,7 @@ func overlay(h):
 			if site==26 and s.Ballast.count(s)<180: site = 25
 		var chapter := "V" if site>=26 else ("IV" if site>=13 else "III")
 		h.label(268,49,"CHAPTER  "+chapter,14,h.GOLD)
-		h.label(268,71,"%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
+		h.label(268,71,"%d / 26 cables"%s.Wire.tree(s).size() if sunline.inside and sunline.close==-10 and s.Duet.open(s) else "%d medals"%s.Duet.badges(s) if sunline.inside and sunline.close<=-11 else "%d / 112 scores"%s.Score.count(s) if sunline.inside and sunline.close<=-9 else "%d / 112 gardens"%s.Canopy.count(s) if sunline.inside and sunline.close<=-7 else "%d / 140 basins"%s.Falls.count(s) if sunline.inside and sunline.close<=-5 else "%d / 40 streets"%s.East.count(s) if sunline.inside and sunline.close<=-3 else "%d / 48 rays"%s.Mosaic.count(s) if sunline.inside and s.Mosaic.ready(s) else "%d / 96 floors"%s.Rail.count(s) if sunline.inside else "%d / 24 scores"%s.Chorus.count(s) if hours.inside and s.Chorus.ready(s) else "%d / 36 signals"%s.Hours.count(s) if hours.inside else game.survey.progress(s,site),15,h.FAINT)
 	elif open or detail:
 		h.label(268,49,"CHAPTER  II" if open else "PREVIEW",14,h.GOLD)
 		h.label(268,71,"%d / 10 beacons"%s.north.count(3),15,h.FAINT)

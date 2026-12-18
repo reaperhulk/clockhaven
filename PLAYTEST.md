@@ -248,3 +248,11 @@ mkdir -p builds/transfer
 CHARTER_FILM="$PWD/builds/transfer" XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/charter_queue.gd
 ffmpeg -framerate 30 -i builds/transfer/%04d.png -frames:v 270 -c:v libx264 -pix_fmt yuv420p -movflags +faststart builds/transfer.mp4
 ```
+
+### Skywire
+
+Choose Duets from the chapter picker and press comma. Try connecting the roofs without earning a duet medal. Drag from W or E to an adjacent roof, then extend the line while the first cable is still winding. Inspect the cable and return to the grid. Try moving a branch between drives.
+
+- Can you tell which lamps will switch sides before you release the mouse?
+- Is it clear when a future cable is queued and when it actually starts pulling on the drive?
+- What did you expect to happen when both sides reached 28?
