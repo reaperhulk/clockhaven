@@ -97,16 +97,22 @@ func run():
 			if length: assert(absf(length-stream.get_length())<.001)
 			length = stream.get_length()
 		total += length
-	assert(total>420.)
+	assert(total>700.)
 	var chooser = music.get_script().new()
 	var history := []
+	chooser.restore_shuffle("user://trial.cfg")
 	for cycle in 12:
 		var seen := []
 		for i in music.PIECES.size():
 			var selected: int = chooser.choose()
 			assert(selected not in history and selected not in seen)
+			chooser.remember_shuffle()
+			chooser = music.get_script().new()
+			chooser.restore_shuffle("user://trial.cfg")
+			assert(chooser.track==selected and chooser.cycle==cycle+1)
+			assert(chooser.bag.size()==music.PIECES.size()-i-1)
 			history.append(selected)
-			if history.size()>4: history.pop_front()
+			if history.size()>music.PIECES.size()/2: history.pop_front()
 			seen.append(selected)
 			chooser.track = selected
 	game.act("display")
@@ -131,6 +137,9 @@ func run():
 		if music.players[0].playing: break
 		await process_frame
 	assert(music.players[0].playing and music.track==0)
+	var resumed = music.get_script().new()
+	resumed.restore_shuffle("user://score.cfg")
+	assert(resumed.track==0 and resumed.choose()!=0)
 	var p: Array = music.players
 	var parade = game.north.sunline.line.parade
 	var wheel = parade.watch.chimes
@@ -182,5 +191,5 @@ func run():
 	var cfg := ConfigFile.new()
 	assert(cfg.load(game.display.FILE)==OK and cfg.get_value("audio","music")==0)
 	assert(cfg.get_value("audio","gears")==2)
-	print("PASS: chamber score, eight arrangements, fades, solo, mute and preferences")
+	print("PASS: chamber score, eleven arrangements, shuffle recovery, fades, solo, mute and preferences")
 	quit()

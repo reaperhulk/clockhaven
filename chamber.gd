@@ -1,7 +1,7 @@
 extends RefCounted
 ## Three synchronized, pre-rendered parts. Use audio time for playback and
 ## real frame time for fades. The simulation never advances the soundtrack.
-const PIECES = ["lanterns","frost","wings","river","foundry","sluices","canopy","meridian"]
+const PIECES = ["lanterns","frost","wings","river","foundry","sluices","canopy","meridian","escapement","quayside","afterglow"]
 const PARTS = ["keys","strings","wind"]
 const LEVELS = ["Off","Soft","Full"]
 const GAIN = [0.,.18,.34]
@@ -16,10 +16,46 @@ var foreground := 0.
 var level := 1
 var enabled := false
 var cycle := 0
+var history_file := ""
+
+# Music is shared across kingdoms. Store only a shuffle position, never
+# playback time. Ignore stale history if the catalogue changes.
+func restore_shuffle(path: String):
+	history_file = path
+	var cfg := ConfigFile.new()
+	if cfg.load(path)!=OK or cfg.get_value("set","titles",[])!=PIECES: return
+	var round_number = cfg.get_value("set","cycle")
+	var left = cfg.get_value("set","remaining")
+	var heard = cfg.get_value("set","recent")
+	if not round_number is int or round_number<1 or round_number>1000000000: return
+	var n := PIECES.size()
+	if not left is Array or left.size()>=n or not heard is Array: return
+	var drawn: int = n-left.size()
+	if heard.size()!=mini(n/2,drawn if round_number==1 else n): return
+	for items in [left,heard]:
+		for i in items:
+			if not i is int or i<0 or i>=n or items.count(i)!=1: return
+	for i in mini(drawn,heard.size()):
+		if heard[-1-i] in left: return
+	cycle = round_number
+	bag.assign(left)
+	recent.assign(heard)
+	track = recent.back()
+
+func remember_shuffle():
+	if history_file.is_empty(): return
+	var cfg := ConfigFile.new()
+	cfg.set_value("set","titles",PIECES)
+	cfg.set_value("set","cycle",cycle)
+	cfg.set_value("set","remaining",bag)
+	cfg.set_value("set","recent",recent)
+	if cfg.save(history_file)!=OK: history_file = ""
+
 
 func setup(game):
 	enabled = true
 	random.randomize()
+	if game.get_tree().current_scene==game: restore_shuffle("user://score.cfg")
 	var cfg := ConfigFile.new()
 	if cfg.load(game.display.FILE)==OK:
 		level = clampi(cfg.get_value("audio","music",1),0,2)
@@ -87,6 +123,7 @@ func start_if_ready():
 		players[i].volume_linear = 0.
 	pending.clear()
 	for player in players: player.play()
+	remember_shuffle()
 
 func tick(game,dt: float):
 	if not enabled: return
