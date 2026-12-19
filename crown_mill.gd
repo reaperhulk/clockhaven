@@ -17,6 +17,11 @@ var held := -1
 var stage := -1
 const LINK := Rect2(832,575,291,54)
 var previous := -1
+var serviced := false
+const VALVE = preload("res://audio/oil_valve.wav")
+const SCREW = preload("res://audio/feed_screw.wav")
+const TRIP = preload("res://audio/mill_trip.wav")
+const EJECT = preload("res://audio/eject.wav")
 var line := []
 var heads := []
 var cups := []
@@ -154,6 +159,32 @@ func sync(map,s):
 		painting = n
 		for i in 24: cycles[i].material_override = c.finish_for("54ebed" if i<n else "253646")
 
+# Sample the live job only. Opening the mill or restoring a save must
+# not replay the clicks for a trip that has already occurred.
+func listen(game):
+	if not inside:
+		previous = -1
+		return
+	var s = game.state
+	var n := I.done(s)
+	var job := I.active(s)
+	var checked := job.has("checked")
+	if previous>=0 and n==previous+1 and n<=s.index_cuts.size():
+		if n%6==0:
+			game.play_sound(game.BELL,-9.)
+		else:
+			var cut: Dictionary = s.index_cuts[n-1]
+			var alloy := I.material(n-1,cut.pin)
+			game.play_sound(EJECT,-7.,point(game,feed[cut.head]).x,[1.12,1.,.89][alloy])
+	elif n==previous and checked and not serviced:
+		var valve := job.has("auto_oil")
+		var screw := job.has("auto_feed")
+		if valve or screw:
+			var cue: AudioStreamWAV = TRIP if valve and screw else VALVE if valve else SCREW
+			game.play_sound(cue,-7.,point(game,feed[job.head]).x)
+	previous = n
+	serviced = checked
+
 func point(game,node) -> Vector2:
 	return game.screen_point(node.global_position)
 
@@ -220,7 +251,14 @@ func release(game,p: Vector2):
 			if i<6: ok = I.fit(s,i,k)
 			elif n==stage and I.active(s) and I.active(s).head==k: ok = I.oil(s,i-6)
 	if ok:
-		game.play_sound(game.SEAT,-6.)
+		if i==11 or i==12:
+			game.play_sound(SCREW,-7.,p.x,1. if I.active(s).coarse else 1.28)
+		elif i==9:
+			game.play_sound(game.LATCH,-8.,p.x)
+		elif i>=6:
+			game.play_sound(VALVE,-7.,p.x)
+		else:
+			game.play_sound(game.SEAT,-6.,p.x)
 		game.save()
 
 func overlay(h) -> Array:

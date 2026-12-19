@@ -282,6 +282,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/orchard.wav" "$RUNNER_TEMP/inspection/orchard.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/orchard.wav" --orchard
 
+      - name: Check Crown mill oil, feed and plate sounds
+        if: matrix.suite == 'audio'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/mill-prefs" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: Crown mill mix' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/mill.png" --script tests/mill_audio.gd
+          cp "$RUNNER_TEMP/sound/mill.wav" "$RUNNER_TEMP/inspection/mill.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/mill.wav" --mill
+
       - name: Measure workshop clicks against roof wheel travel
         if: matrix.suite == 'audio'
         run: |

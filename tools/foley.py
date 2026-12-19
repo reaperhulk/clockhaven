@@ -295,3 +295,26 @@ stone += hit(.8,.019,[(659,.45,.145),(662,.17,.112),(1815,.071,.054)],.045,.002)
 write("opal",stone.copy(),.145)
 stone += hit(.8,.128,[(988,.32,.14),(991,.097,.106),(2410,.04,.055)],.018,.004)
 write("opal_match",stone,.145)
+
+# Crown mill. A sprung valve expels two drops before the feed screw
+# seats. Offset the second contact when both trips share a shaft angle.
+valve = hit(.39,0,[(1210,.19,.012),(288,.26,.022)],.29)
+t = np.arange(len(valve))/RATE
+for at, hz, gain in [(.027,416,.48),(.103,558,.34)]:
+    u = np.maximum(0,t-at)
+    valve += gain*np.sin(2*np.pi*hz*(u+1.3*u*u))*(1-np.exp(-u/.002))*np.exp(-u/.035)
+write("oil_valve",valve,.123)
+feed = hit(.35,0,[(636,.16,.014),(1070,.08,.01)],.36)
+feed += hit(.35,.04,[(168,.52,.058),(330,.24,.032),(1213,.15,.014)],.24)
+write("feed_screw",feed,.153)
+combined = np.zeros(round(RATE*.56))
+combined[:len(valve)] = valve
+delay = round(RATE*.21)
+combined[delay:delay+len(feed)] += .93*feed
+write("mill_trip",combined,.143)
+
+# The collet springs open, followed by the blank landing in a lined tray.
+eject = hit(.51,0,[(820,.17,.013),(1624,.13,.009)],.28)
+eject += hit(.51,.081,[(294,.47,.083),(732,.21,.054),(1480,.074,.02)],.14)
+eject += hit(.51,.134,[(178,.18,.033),(590,.086,.018)],.086)
+write("eject",eject,.129)

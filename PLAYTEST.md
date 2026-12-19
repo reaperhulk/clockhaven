@@ -10,6 +10,7 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - In **Star Atlas**, align Ember for the first chart. Before releasing the sun, can you tell where the moon will land?
 - After five charts, select Iris alone and pull to four turns. Release, then tap Ember’s **+**. Can you tell when Ember will start moving? Try cancelling before it does. How does that compare with using a brake key?
 - In **Twinfalls**, finish the first five basins. Can you fill another with a single pull of the gold handle? Find a final basin with two teal stops and compare their rewards. Which pair would you leave installed for the Hanging Gardens, and why?
+- On the third plate at the **Crown mill**, switch between coarse and fine feed, then leave the next dry cut to the governor. Can you hear which feed it selects without looking at the label? Can you distinguish the last blank on a plate by sound?
 - On plate two at the **Crown mill**, let one dry cut run with the governor on. Can you tell when the oil will arrive? On plate three, change the feed before halfway. Does it stay where you set it?
 - At the **Crown mill**, oil a steel cut, then watch the idle cutters at halfway. Which would you use if you were short on brass? Try the other one on your next steel blank. Does the difference in cut time justify the choice?
 - In **Kingdom Clocks**, follow the gold departures and link the first two signals. When you reach Crown Weir, can you lower the feed load without replacing the next pair? Which readout tells you it worked? Try linking afterwards.

@@ -1490,11 +1490,7 @@ const DIES = [preload("res://audio/die0.wav"),preload("res://audio/die1.wav")]
 
 func tick(game, delta: float):
 	if pawl_index>=0: track_pawl(game)
-	if cutter.inside:
-		var n := N.Index.done(game.state)
-		if n==cutter.previous+1: game.play_sound(game.BELL,-8.)
-		cutter.previous = n
-	else: cutter.previous = -1
+	cutter.listen(game)
 	if coast.inside:
 		var n: int = game.state.Delta.count(game.state)
 		if coast.prior>=0 and n>coast.prior: game.play_sound(game.BELL,-8.)
