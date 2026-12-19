@@ -125,26 +125,34 @@ func play(t):
 	t.settle()
 	assert(v.inside and O.open(s))
 	var o: Dictionary = s.fleet.optics
-	var p: Vector2 = v.point(t.game,1)
-	var funds: float = s.brass
-	t.pull(v.RACK.get_center(),p)
-	assert(is_equal_approx(s.brass,funds-O.COST) and not O.feed(s,0))
-	t.wait_for_drive(.5)
-	var prev: float = t.map.junction.boxes[1].angles[2]
-	var angle := O.phase(s,1)
-	t.wait_for_drive(1.)
-	var delta: float = t.map.junction.boxes[1].angles[2]-prev
-	assert(delta>0. and absf(delta-O.phase(s,1)+angle)<.00002)
-	assert(absf(angle_difference(v.stations[1].rotor.rotation.y,O.phase(s,1)))<.00001)
-	continuity(s)
-	t.pull(p,v.point(t.game,0))
-	assert(o.jobs.has(1))
-	t.pull(p,p)
-	angle = O.phase(s,1)
-	t.wait_for_drive(t.decision)
-	assert(o.jobs[1].brake and O.phase(s,1)==angle)
-	t.pull(p,p)
-	assert(not o.jobs[1].brake)
+	if o.jobs or o.done:
+		assert(o.done<=1)
+		for tick in 600:
+			if o.done: break
+			assert(O.active(s))
+			check_motion(t,.5)
+		assert(o.done==1 and o.paths[1]==[1,0,2] and o.routed==2)
+	else:
+		var p: Vector2 = v.point(t.game,1)
+		var funds: float = s.brass
+		t.pull(v.RACK.get_center(),p)
+		assert(is_equal_approx(s.brass,funds-O.COST) and not O.feed(s,0))
+		t.wait_for_drive(.5)
+		var prev: float = t.map.junction.boxes[1].angles[2]
+		var angle := O.phase(s,1)
+		t.wait_for_drive(1.)
+		var delta: float = t.map.junction.boxes[1].angles[2]-prev
+		assert(delta>0. and absf(delta-O.phase(s,1)+angle)<.00002)
+		assert(absf(angle_difference(v.stations[1].rotor.rotation.y,O.phase(s,1)))<.00001)
+		continuity(s)
+		t.pull(p,v.point(t.game,0))
+		assert(o.jobs.has(1))
+		t.pull(p,p)
+		angle = O.phase(s,1)
+		t.wait_for_drive(t.decision)
+		assert(o.jobs[1].brake and O.phase(s,1)==angle)
+		t.pull(p,p)
+		assert(not o.jobs[1].brake)
 	var multi := false
 	for tick in 12000:
 		if o.done==60: break

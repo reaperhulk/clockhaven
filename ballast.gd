@@ -214,4 +214,5 @@ static func finish(s):
 			b.queue.append(b.ahead)
 			b.erase("ahead")
 	if b.queue: engage(s)
+	elif b.done==SIZE*5 and s.Optics.engage_first(s): return
 	else: s.Honey.tune(s)

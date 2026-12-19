@@ -3832,6 +3832,8 @@ func controls_menu():
 		elif game.north.gallery.inside:
 			control_section(670,175,"Luminarium   [S]",[
 				["Glass blank","Drag to a spindle"],
+				["Before delivery","Drag between spindles"],
+				["Tap last stop","Undo a planned step"],
 				["Finished cut","Drag to a free spindle"],
 				["Working spindle","Tap to brake or resume"],
 				["Auto routing","Repeat a learned path"],

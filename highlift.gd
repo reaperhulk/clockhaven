@@ -530,6 +530,7 @@ func overlay(h) -> Array:
 			if B.booked(s,k): hint = "Tap to cancel water   •   Estimated saving %.1f s"%savings[k]
 			elif B.free_water(s)>0: hint = "Tap to reserve water for this carrier   •   Opens when its lift starts"
 			else: hint = "All charges reserved   •   Tap a teal carrier to release one"
+	if s.Optics.preparing(s) and held<0: hint = "Press S to plan the first lens while the last freight climbs"
 	if live and s.Honey.forecast(s,s.Honey.gear(s)).z<=0:
 		h.panel(813,555,396,49,h.PANEL,h.GOLD,9)
 		h.label(813,585,"Stalled   •   Engage reduction",17,h.GOLD,true,396)

@@ -12,7 +12,9 @@ const RED := Color("bc482a")
 const GLOW := Color("57ffd8")
 const DYE := [Color("08cbd1"),Color("ff5c39"),Color("9180ff"),Color("1bef90"),Color("ffbe2d")]
 const LINK := Rect2(810,308,390,62)
+const EARLY := Rect2(810,445,390,62)
 const RACK := Rect2(60,589,222,71)
+const LIFT := Rect2(946,589,270,71)
 const ROUTE := Rect2(996,589,224,71)
 const RECOVER := Rect2(490,590,300,66)
 var root: Node3D
@@ -169,7 +171,11 @@ func sync(map,s):
 			b.rotor.rotation.y = fmod(phase,TAU)
 			b.last = phase
 		var working: bool = r==n/6 and o.jobs.has(i)
-		b.blank.visible = working
+		var staged: bool = o.has("layout") and o.layout[0]==i
+		b.blank.visible = working or staged
+		if staged:
+			b.cut.mesh = mesh[3]
+			b.blank.scale = Vector3(.805,.25,.805)
 		if working:
 			b.cut.mesh = mesh[3+o.jobs[i].id%5]
 			var amount: float = (o.jobs[i].step+O.fraction(s,i))/3.
@@ -193,10 +199,13 @@ func hit(g,p: Vector2) -> int:
 		if point(g,i).distance_to(p)<68: return i
 	return -1
 
+func entry(s) -> Rect2:
+	return EARLY if O.preparing(s) else LINK
+
 func press(g,p: Vector2) -> bool:
 	held = -1
 	if not inside:
-		if g.north.junction.inside and O.open(g.state) and LINK.has_point(p):
+		if g.north.junction.inside and O.open(g.state) and entry(g.state).has_point(p):
 			held = 10
 			return true
 		return false
@@ -206,6 +215,12 @@ func press(g,p: Vector2) -> bool:
 	var s = g.state
 	stage = O.row(s)
 	if O.count(s)>=O.SIZE: return true
+	if O.preparing(s):
+		var path: Array = s.fleet.optics.get("layout",[])
+		if LIFT.has_point(p): held = 12
+		elif not path and RACK.has_point(p): held = 26
+		elif path and hit(g,p)==path.back(): held = 20+path.back()
+		return true
 	if RACK.has_point(p): held = 6
 	elif ROUTE.has_point(p): held = 7
 	elif RECOVER.has_point(p) and stalled(s): held = 8
@@ -228,8 +243,16 @@ func release(g,p: Vector2):
 	var k := held
 	held = -1
 	var s = g.state
+	if k==12:
+		if LIFT.has_point(p): g.north.view_lift(g)
+		return
+	if k>=20:
+		if not inside or not O.stage(s,k-20,hit(g,p)): return
+		g.play_sound(g.SEAT if k==26 else g.LATCH,-7.)
+		g.save()
+		return
 	if k>=10:
-		if k==11 or LINK.has_point(p): g.north.view_optics(g)
+		if k==11 or entry(s).has_point(p): g.north.view_optics(g)
 		return
 	if not inside or k<0 or stage!=O.row(s): return
 	var dest := hit(g,p)
@@ -264,6 +287,7 @@ func overlay(h) -> Array:
 	var done := O.count(s)
 	var title := "Luminarium   •   Gallery %d / 5   •   %d / 60 lenses"%[row+1,done]
 	if wide: return [title,"V or tap to return to the spindles"]
+	if O.preparing(s): return preparation(h,o.get("layout",[]))
 	if done>=60:
 		h.panel(445,584,390,65,h.INK,h.GOLD,14)
 		h.label(445,624,"Confluence   [C]",21,h.GOLD,true,390)
@@ -282,7 +306,7 @@ func overlay(h) -> Array:
 	if source>=0:
 		step = jobs[source].step+1
 		tip = "Drag the finished cut to another spindle to %s"%O.TASK[step].to_lower()
-		if jobs[source].route and o.auto: tip = "Route busy   •   Drag to a free spindle to redirect or wait"
+		if jobs[source].route.size()>step and o.auto: tip = "Route busy   •   Drag to a free spindle to redirect or wait"
 	elif not can: tip = "Tap a working spindle to brake or resume   •   All spindles share torque"
 	var prospective := -1
 	var pointer: Vector2 = g.north.pointer if held>=0 else h.mouse
@@ -302,7 +326,10 @@ func overlay(h) -> Array:
 			status = "%.1f rpm"%(s.Honey.rpm(s)*O.gain(s,i))
 			if job.ready: status = "Move to "+O.TASK[job.step+1]
 			elif job.brake: status = "Tap to resume"
-			elif o.auto and job.route and job.step<2: status = "Auto → %d"%(1+job.route[job.step+1])
+			elif o.auto and job.route.size()>job.step+1:
+				status += "   →   %d"%(1+job.route[job.step+1])
+				if jobs.size()==1 or target==i:
+					draw_route(h,job.route,job.step)
 			h.draw_arc(p,53,-PI/2,-PI/2+TAU*f,48,col,4,true)
 			if job.ready: h.ring(p,58,h.MINT)
 		elif source>=0 or can:
@@ -343,3 +370,75 @@ func overlay(h) -> Array:
 	if Time.get_ticks_msec()<until: tip = notice
 	if can and s.brass<O.COST: tip = "Need 48M brass for a blank"
 	return [title,tip]
+
+func preparation(h,path: Array) -> Array:
+	var g = h.game
+	var s = g.state
+	var step := path.size()
+	var title := "Luminarium   •   First lens   •   Freight %d / 180"%s.Ballast.count(s)
+	var tip := "Drag a blank to a spindle   •   Grinding starts on the final delivery"
+	if step==1: tip = "Drag from spindle %d to plan the bevel   •   Tap it for a refund"%(path.back()+1)
+	if step==2: tip = "Drag from spindle %d to plan the polish   •   Tap it to undo"%(path.back()+1)
+	if step==3: tip = "Starts on delivery   •   Tap spindle %d to undo the last step"%(path.back()+1)
+	if not step and s.brass<O.COST: tip = "Need 48M brass to reserve a blank"
+	var origin: Vector2 = point(g,path.back()) if step else RACK.get_center()
+	var current := hit(g,g.north.pointer if held>=20 else h.mouse)
+	draw_route(h,path)
+	for i in 6:
+		var p := point(g,i)
+		var selected: bool = step>0 and path.back()==i
+		var color: Color = h.MINT if selected else (h.GOLD if path.has(i) else h.WHITE)
+		var status := "%.2f× speed"%s.Cross.factor(s.Cross.target(6+i))
+		if selected: status = "Tap to undo"
+		elif step<3:
+			var added: float = O.torque(s,i,step)-s.fleet.ballast.load
+			var rpm: float = s.Rain.forecast(s,added).z*O.gain(s,i)
+			status = "%s  ~%.0f s"%[O.TASK[step],60.*O.TURNS[step]/rpm] if rpm>0. else "Would stall"
+		if selected or (held>=20 and step<3): h.ring(p,54,color,1. if selected or current==i else .5)
+		h.panel(p.x-83,p.y+64,166,61,h.INK,color,12)
+		h.label(p.x-83,p.y+88,"Spindle %d"%(i+1),17,color,true,166)
+		h.label(p.x-83,p.y+111,status,16,h.FAINT,false,166)
+	h.panel(47,575,1186,99,h.INK,h.EDGE,18)
+	h.panel(60,589,222,71,h.PANEL,h.MINT if step else h.GOLD,12)
+	h.label(60,618,"Blank seated" if step else "Glass blank",20,h.MINT if step else h.GOLD,true,222)
+	h.label(60,643,"Waiting for freight" if step else "48M brass",16,h.FAINT,false,222)
+	for j in 3:
+		var x := 302+j*210
+		var ink: Color = h.MINT if j<step else (h.GOLD if j==step else h.FAINT)
+		h.label(x,618,"%d   %s"%[j+1,O.TASK[j]],17,ink,true,196)
+		h.label(x,644,"Spindle %d"%(path[j]+1) if j<step else "Choose a spindle" if j==step else "—",16,h.WHITE,false,196)
+	var n: int = s.Ballast.bay(s)
+	var progress: float = s.Ballast.position(s,n)/(TAU*s.Ballast.travel(n,5))
+	h.panel(946,589,270,71,h.PANEL,h.EDGE,12)
+	var freight := "Tower 36   •   %d%%"%(progress*100)
+	if not s.Ballast.active(s):
+		freight = "Dispatch freight"
+		if step: tip = "Press B to dispatch the remaining freight   •   Your route is saved"
+	elif s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: freight = "Lift stalled"
+	h.label(952,618,freight,17,h.MINT,true,260)
+	h.label(952,644,"Return to lift   [B]",16,h.FAINT,false,260)
+	if held>=20 and step<3: g.north.arrow(h,origin,g.north.pointer,h.MINT)
+	return [title,tip]
+
+
+# Separate lanes keep both transfers legible even when polish returns
+# to the grinding spindle. Stop each arrow at the edge of the collet.
+func draw_route(h,path: Array,completed := 0):
+	var g = h.game
+	for j in range(1+completed,path.size()):
+		var a := point(g,path[j-1])
+		var b := point(g,path[j])
+		var lane := Vector2.UP*(88. if j==1 else 148.)
+		var offset := Vector2.RIGHT*(24. if j==1 else -24.)
+		var start := a+offset+Vector2.UP*50.
+		var end := b+offset+Vector2.UP*50.
+		var arc := PackedVector2Array()
+		for i in 41:
+			arc.append(start.bezier_interpolate(start+lane,end+lane,end,i/40.))
+		var color: Color = h.GOLD if j==1 else h.MINT
+		h.draw_polyline(arc,h.INK,8,true)
+		h.draw_polyline(arc,color,3,true)
+		h.draw_circle(start,7,h.INK,true,-1,true)
+		h.draw_circle(start,4,color,true,-1,true)
+		h.draw_colored_polygon(PackedVector2Array([end+Vector2.DOWN*8,end+Vector2(-13,-16),end+Vector2(13,-16)]),h.INK)
+		h.draw_colored_polygon(PackedVector2Array([end+Vector2.DOWN*3,end+Vector2(-9,-14),end+Vector2(9,-14)]),color)

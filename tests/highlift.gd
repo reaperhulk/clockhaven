@@ -177,6 +177,64 @@ func full_queue(state):
 		assert(B.count(s)==done+1)
 	assert(B.free_water(s)==2 and not s.fleet.ballast.has("bookings"))
 
+func plan_glass(t):
+	var g = t.game
+	var s = g.state
+	var v = t.map.gallery
+	if t.map.junction.inside:
+		t.pull(v.EARLY.get_center(),v.EARLY.get_center())
+	else: t.key(KEY_S)
+	t.settle()
+	assert(v.inside and not s.Optics.can_feed(s))
+	var o: Dictionary = s.fleet.optics
+	var poor = s.simulation_copy()
+	poor.brass = 0.
+	assert(not s.Optics.stage(poor,6,1))
+	var rack: Vector2 = v.RACK.get_center()
+	var start: Vector2 = v.point(g,1)
+	var initial: float = s.brass
+	t.pull(rack,start)
+	assert(is_equal_approx(initial-s.brass,s.Optics.COST))
+	var single = s.simulation_copy()
+	single.advance_offline(600.)
+	assert(single.fleet.optics.jobs[1].ready and single.fleet.optics.routed==0)
+	assert(not single.Optics.engage_first(single))
+	t.pull(start,start)
+	assert(not o.has("layout") and is_equal_approx(initial,s.brass))
+	var path := [1,0,2]
+	var source := rack
+	for j in 3:
+		t.wait_for_drive(t.decision)
+		var dest: Vector2 = v.point(g,path[j])
+		t.pull(source,dest)
+		source = dest
+		assert(o.layout==path.slice(0,j+1))
+		assert(not s.Optics.active(s) and s.Optics.phase(s,1)==0.)
+		if j==1:
+			await t.capture("first-bevel")
+			var partial = s.simulation_copy()
+			partial.advance_offline(600.)
+			assert(partial.fleet.optics.jobs[0].ready and partial.fleet.optics.routed==1)
+			assert(s.Optics.transfer(partial,0,2))
+	t.wait_for_drive(.1)
+	assert(v.stations[1].blank.visible)
+	await t.capture("first-route")
+	var copy = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		copy = s.get_script().new()
+		copy.restore(0.)
+	assert(copy.fleet.optics.layout==path)
+	copy.couplings[4] = 0
+	copy.advance_offline(600.)
+	assert(copy.fleet.optics.layout==path and not copy.Optics.active(copy))
+	var idle = s.simulation_copy()
+	idle.advance_offline(600.)
+	assert(idle.Optics.count(idle)==1 and idle.fleet.optics.paths[1]==path)
+	t.pull(v.LIFT.get_center(),v.LIFT.get_center())
+	t.settle()
+	assert(t.map.highlift.inside)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -202,6 +260,7 @@ func play(t):
 	assert(not B.assign(poor,0) and not B.assign(s,5))
 	check(t)
 	await t.capture("highlift")
+	var glass := false
 	for n in B.SIZE:
 		var plan := order(s,n) if fast else [4,3,2,1,0]
 		assert(B.count(s)==n*5)
@@ -315,6 +374,10 @@ func play(t):
 				dispatched = true
 				sent_ahead += 1
 				continue
+			if concurrent and not water and not glass and s.Optics.preparing(s) and B.position(s,n)>=TAU*lerpf(B.travel(n,3),B.travel(n,5),.45):
+				await plan_glass(t)
+				glass = true
+				continue
 			var booked_next: bool = b.queue.size()>1 and B.booked(s,b.queue[1])
 			var done := B.count(s)
 			var before: float = s.Honey.travel(s)
@@ -345,7 +408,9 @@ func play(t):
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if water or fast: assert(fills>0)
 	assert(bookings==opened and (bookings>=20 if fast else bookings==0),str([bookings,opened]))
-	if concurrent and not water: assert(sent_ahead>=24,str(sent_ahead))
+	if concurrent and not water:
+		assert(sent_ahead>=24,str(sent_ahead))
+		assert(glass and s.Optics.active(s) and not s.fleet.optics.has("layout"))
 	print("Sent ahead ",sent_ahead)
 	print("Cisterns ",fills,"   Reserved ",bookings)
 	assert(not B.assign(s,0) and not B.undo(s))

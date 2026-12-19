@@ -282,6 +282,11 @@ func overlay(h) -> Array:
 			h.label(810,374,"Screws   %.1f → ~%.1f rpm"%[s.Ballast.rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)
 			h.label(810,407,"One charge offsets 9 N·m this trip",17,h.FAINT,false,390)
 			tip = "Press B and drag the cistern to the descending tray"
+		if s.Optics.preparing(s):
+			var entry: Rect2 = g.north.gallery.EARLY
+			h.panel(entry.position.x,entry.position.y,entry.size.x,entry.size.y,h.PANEL,h.GOLD,11)
+			h.label(810,483,"Plan the first lens   [S]",19,h.GOLD,true,390)
+			tip = "Lay out the lens route while the final freight climbs"
 		elif s.Optics.open(s):
 			h.panel(810,308,390,62,h.PANEL,h.GOLD,11)
 			h.label(810,346,"Luminarium   [S]",19,h.GOLD,true,390)

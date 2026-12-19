@@ -527,9 +527,11 @@ To compare equivalent orders, repeat the exploratory campaign with `--explore --
 
 Complete the 180 deliveries and 90 gear pairs to power five galleries of twelve lenses each. Press **S** from Northreach. Each blank costs 48M brass. The first gallery needs one spindle revolution to grind, one and a half to bevel and two and a half to polish. The tools require 17, 9 and 4 N·m at the spindle. Faster outputs draw more torque from the common line. Each successive gallery adds 7.5% of the original travel and makes one of the three operations 32% heavier. The shared load changes as tools engage and release.
 
+With all 90 gear pairs connected, delivery 178 opens the first six spindles for planning. Pay for one blank at the rack. Each drag adds a cut, and tapping the last spindle removes one. Only undoing the first cut refunds the blank. Estimates assume the freight has finished. The blank stays still until delivery 180. The final clutch releases before grinding takes over the drive. A partial route pauses for a manual transfer after its last cut. A complete route teaches the spindle when polishing ends.
+
 The first lens unlocks a second work slot. Completing galleries one and two opens a third and a fourth. A finished lens adds two to the trade bonus term and teaches its starting spindle the path through the other tools. Each gallery has its own transmissions and learns its own paths. A busy destination holds the finished cut until the tool clears or the player redirects it. Tapping a running spindle releases its load and preserves its angle.
 
-The active test fills available slots and chooses spindles by their combined predicted speed. The exploratory test uses up to two slots and varies the starting position. Both routes include a brake and resume. The tests also compare clutch motion with the final Crossdrive gear, reload a partially cut lens and exercise simultaneous finishes and a blocked route on copies.
+The active test fills available slots and chooses spindles by their combined predicted speed. The exploratory test uses up to two slots and varies the starting position. The exploratory route plans the first lens during Highlift. The active route tests braking and resuming the first cut. The tests also compare clutch motion with the final Crossdrive gear, reload a partially cut lens and exercise simultaneous finishes and a blocked route on copies.
 
 ## Confluence
 

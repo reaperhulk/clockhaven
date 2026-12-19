@@ -8,7 +8,40 @@ const LOAD := [17.,9.,4.]
 const TURNS := [1.,1.5,2.5]
 
 static func open(s) -> bool:
-	return s.Cross.count(s)==s.Cross.SIZE and s.Ballast.count(s)==180
+	return s.Cross.count(s)==s.Cross.SIZE and s.Ballast.count(s)>=178
+
+static func preparing(s) -> bool:
+	return open(s) and s.Ballast.count(s)<180
+
+# The first glass blank sits in the collet while the last freight
+# arrives. Planning a transfer never engages a clutch.
+static func stage(s,source: int,dest: int) -> bool:
+	if not preparing(s) or dest not in range(6): return false
+	init(s)
+	var o: Dictionary = s.fleet.optics
+	var path: Array = o.get("layout",[])
+	if not path:
+		if source!=6 or s.brass<COST or s.Honey.pending(s): return false
+		s.brass -= COST
+		o.layout = [dest]
+	elif source==path.back() and source==dest:
+		path.pop_back()
+		if not path:
+			o.erase("layout")
+			s.brass += COST
+	elif source==path.back() and path.size()<3:
+		path.append(dest)
+	else: return false
+	return true
+
+static func engage_first(s) -> bool:
+	if not s.fleet.has("optics") or not open(s) or preparing(s): return false
+	var o: Dictionary = s.fleet.optics
+	if not o.has("layout"): return false
+	var route: Array = o.layout
+	o.erase("layout")
+	start(s,route[0],route)
+	return true
 
 static func init(s):
 	if not open(s) or s.fleet.has("optics"): return
@@ -101,7 +134,7 @@ static func plan(s):
 			for i in 6:
 				if not o.jobs.has(i): continue
 				var job: Dictionary = o.jobs[i]
-				if not job.ready or not job.route: continue
+				if not job.ready or job.route.size()<=job.step+1: continue
 				var dest: int = job.route[job.step+1]
 				if o.jobs.has(dest): continue
 				advance_job(o,i,dest)
@@ -120,7 +153,7 @@ static func plan(s):
 	s.Honey.tune(s)
 
 static func can_feed(s) -> bool:
-	if not open(s) or count(s)>=SIZE: return false
+	if not open(s) or preparing(s) or count(s)>=SIZE: return false
 	init(s)
 	var size: int = s.fleet.optics.jobs.size()
 	return size<capacity(s) and count(s)%12+size<12
@@ -129,12 +162,15 @@ static func feed(s,i: int) -> bool:
 	if i not in range(6) or not can_feed(s) or s.brass<COST or s.Honey.pending(s): return false
 	var o: Dictionary = s.fleet.optics
 	if o.jobs.has(i): return false
-	collect(s)
-	var route: Array = o.paths.get(i,[]).duplicate() if o.auto else []
-	o.jobs[i] = {"id":o.done+o.jobs.size(),"path":[i],"route":route,"step":0,"angle":0.,"ready":false,"brake":false}
 	s.brass -= COST
-	plan(s)
+	start(s,i,o.paths.get(i,[]).duplicate() if o.auto else [])
 	return true
+
+static func start(s,i: int,route: Array):
+	var o: Dictionary = s.fleet.optics
+	collect(s)
+	o.jobs[i] = {"id":o.done+o.jobs.size(),"path":[i],"route":route,"step":0,"angle":0.,"ready":false,"brake":false}
+	plan(s)
 
 static func transfer(s,i: int,dest: int) -> bool:
 	if not s.fleet.has("optics") or dest not in range(6): return false
