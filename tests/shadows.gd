@@ -25,7 +25,14 @@ func run():
 		game.act("display")
 		if output:
 			await photo("menu")
-			assert(game.hud.target(Vector2(568+i*86,555))=="shadow"+str(i))
+			var action := "shadow"+str(i)
+			var box: Rect2 = game.hud.hits[action]
+			assert(game.hud.target(box.get_center())==action)
+			for prefix in ["gear_level","music_level"]:
+				for j in 3:
+					var key: String = prefix+str(j)
+					var button: Rect2 = game.hud.hits[key]
+					assert(game.hud.target(button.get_center())==key)
 		game.act("shadow"+str(i))
 		assert(game.display.opened and game.display.shadows==i)
 		game.act("close")
