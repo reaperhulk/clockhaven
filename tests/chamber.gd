@@ -160,6 +160,16 @@ func browser(game):
 	await browser_frame(game)
 	click(game,"score_back")
 	assert(not music.browsing and game.display.opened)
+	# Unmuting plays a latch. Let the audio thread release the final
+	# sample and the three music streams before tearing down the buses.
+	music.silence()
+	for player in game.sounds: player.stop()
+	game.queue_free()
+	await process_frame
+	var until := Time.get_ticks_msec()+400
+	while Time.get_ticks_msec()<until:
+		OS.delay_msec(5)
+		await process_frame
 	print("PASS: soundtrack browser, fades, last request, shuffle isolation, mute and back")
 	quit()
 
