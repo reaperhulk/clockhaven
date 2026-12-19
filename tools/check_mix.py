@@ -250,6 +250,34 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
+def check_orchard(signal):
+    stereo = signal.reshape(-1, 1600, 2)
+    peaks = abs(stereo).max(axis=(1, 2))
+    quiet = peaks.copy()
+    pans = []
+    for frame, hz, tail in [(30, 131, 16), (64, 147, 16), (98, 165, 16),
+                            (132, 147, 16), (166, 131, 16), (210, 659, 26),
+                            (239, 196, 21), (263, 217, 13), (300, 659, 26),
+                            (344, 196, len(stereo)-344)]:
+        clip = stereo[frame-2:frame+tail].reshape(-1, 2)
+        level = abs(clip).max(axis=0)
+        assert .045 < level.max() < .14, (frame, level)
+        pans.append((level[1]-level[0])/level.sum())
+        spectrum = abs(np.fft.rfft(clip.mean(axis=1), 48000))
+        assert abs(spectrum.argmax()-hz) <= 4, (frame, spectrum.argmax())
+        if frame == 210:
+            assert spectrum[988] < 2
+        if frame == 300:
+            assert spectrum[988] > 55
+        quiet[frame-2:frame+tail] = 0
+    # Left-to-right planting, centred row bell, silent rejected drop.
+    assert min(np.diff(pans[:5])) > .03 and abs(pans[-1]) < .01, pans
+    assert quiet.max() < .0001, quiet.argmax()
+    assert any(peaks[i-1] > .045 and peaks[i] < .03 and peaks[i+1] > .045 for i in range(262, 265))
+    assert peaks[358:362].max() > .01
+    print("PASS: Orchard socket pitch, spring clips, opal harmony and row bell")
+
+
 def check_twinfalls(signal, log):
     line = next(x for x in Path(log).read_text().splitlines() if x.startswith("PASS: Twinfalls mix"))
     end = int(line.split("|")[-1])
@@ -274,7 +302,7 @@ def check_twinfalls(signal, log):
     print("PASS: Twinfalls latch, west pump, east hoist and basin arrival")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, orchard=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -292,6 +320,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if orchard:
+        return check_orchard(signal)
     if falls_log:
         return check_twinfalls(signal, falls_log)
     if daybreak_log:
@@ -376,4 +406,4 @@ if __name__ == "__main__":
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
           sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None,
-          sys.argv[3] if "--twinfalls" in sys.argv else None)
+          sys.argv[3] if "--twinfalls" in sys.argv else None, orchard="--orchard" in sys.argv)

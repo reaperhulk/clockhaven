@@ -275,6 +275,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/twinfalls.wav" "$RUNNER_TEMP/inspection/twinfalls.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/twinfalls.wav" --twinfalls "$RUNNER_TEMP/sound/twinfalls.log"
 
+      - name: Check Orchard sockets, spring clips, opals and completed rows
+        if: matrix.suite == 'audio'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/orchard-prefs" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: Orchard mix' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/orchard.png" --script tests/orchard_audio.gd
+          cp "$RUNNER_TEMP/sound/orchard.wav" "$RUNNER_TEMP/inspection/orchard.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/orchard.wav" --orchard
+
       - name: Measure workshop clicks against roof wheel travel
         if: matrix.suite == 'audio'
         run: |

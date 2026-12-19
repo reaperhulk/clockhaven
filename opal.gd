@@ -1,4 +1,9 @@
 extends RefCounted
+const MATURE = preload("res://audio/resonator.wav")
+const PLANT = preload("res://audio/plant.wav")
+const GRAFT = preload("res://audio/graft.wav")
+const OPAL = preload("res://audio/opal.wav")
+const MATCHED = preload("res://audio/opal_match.wav")
 const O = preload("res://orchard.gd")
 const E = preload("res://emberfall.gd")
 const M = preload("res://metalwork.gd")
@@ -347,6 +352,19 @@ func sync(map,s):
 
 	overview(map)
 
+func listen(g):
+	if not inside:
+		heard = -1
+		return
+	var n := O.count(g.state)
+	if heard>=0 and n>heard:
+		if n/6>heard/6:
+			g.play_sound(g.BELL,-9.)
+		else:
+			var kind: int = g.state.fleet.orchard.trees[n-1]
+			g.play_sound(MATURE,-10.,point(g,n-1).x,[1.5,1.25,1.][kind])
+	heard = n
+
 func card(k: int) -> Rect2:
 	return Rect2(812,216+k*68,394,61)
 
@@ -412,17 +430,19 @@ func release(g,p: Vector2):
 			warn("Drop the opal on a waiting tree with an empty ring")
 			return
 		warn("Socket %d   •   %d%% less load when it turns"%[dest%6+1,O.reduction(dest,O.weight(s,dest))])
-		g.play_sound(g.SEAT,-7.,p.x)
+		g.play_sound(MATCHED if O.weight(s,dest)==O.climate(dest) else OPAL,-7.,point(g,dest).x)
 		g.save()
 		return
 	if k==99:
 		if not UNDO.has_point(p) or not O.undo(s): return
+		g.play_sound(g.LATCH,-7.,p.x)
 	elif k>=90:
 		if not g.north.organ.button(k-86).has_point(p): return
 		if k==93: s.Honey.allocate(s,0)
 		else:
 			if s.Honey.shifting(s): s.Honey.allocate(s,0)
 			s.Honey.shift(s,k-90)
+		g.play_sound(g.SEAT,-6.,p.x)
 	elif k>=80:
 		if hit(g,p)!=o.trees.size():
 			warn("Drag a tree onto the gold socket")
@@ -432,6 +452,7 @@ func release(g,p: Vector2):
 			elif s.Honey.pending(s): warn("Wait for the bee to finish")
 			else: warn("Need more brass or a free slot")
 			return
+		g.play_sound(PLANT,-6.,point(g,o.trees.size()-1).x,[1.12,1.,.89][k-80])
 	else:
 		var id := hit(g,p)
 		var before := O.varieties(s)
@@ -440,7 +461,7 @@ func release(g,p: Vector2):
 			return
 		var discovered := O.varieties(s)>before
 		warn(("New variety   •   " if discovered else "Grafted   •   ")+O.TREE[o.trees[id]]+" × "+O.TREE[o.trees[k]])
-	g.play_sound(g.SEAT if k>=80 else g.LATCH,-6.)
+		g.play_sound(GRAFT,-6.,point(g,id).x,[1.08,1.,.93][o.trees[k]])
 	g.save()
 
 func overlay(h) -> Array:

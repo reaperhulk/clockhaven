@@ -278,3 +278,20 @@ wood = hit(.65,0,[(158,.28,.025),(926,.11,.012),(1539,.08,.009)],.16)
 wood += hit(.65,.006,[(196,.65,.13),(587,.12,.057),(1010,.07,.034)],.018,.002)
 wood += hit(.65,.025,[(193,.1,.086),(327,.08,.026)],.025)
 write("resonator",wood,.18)
+
+# Orchard. The socket catches the shaft, the graft closes a pair of
+# spring clips, and an opal rings on a brass collar. A climate match
+# excites a second mode a fifth above the first after the initial impact.
+socket = hit(.39,0,[(710,.28,.012),(1340,.12,.009)],.38)
+socket += hit(.39,.036,[(147,.65,.072),(299,.28,.035),(834,.12,.024)],.23)
+socket += hit(.39,.078,[(148,.14,.048),(622,.13,.018)],.09)
+write("plant",socket,.17)
+clips = hit(.29,0,[(393,.26,.021),(1112,.14,.012)],.43)
+clips += hit(.29,.082,[(490,.3,.032),(1566,.18,.014)],.31)
+clips += hit(.29,.094,[(234,.28,.041),(912,.1,.022)],.08)
+write("graft",clips,.155)
+stone = hit(.8,0,[(246,.53,.033),(1250,.12,.01)],.19)
+stone += hit(.8,.019,[(659,.45,.145),(662,.17,.112),(1815,.071,.054)],.045,.002)
+write("opal",stone.copy(),.145)
+stone += hit(.8,.128,[(988,.32,.14),(991,.097,.106),(2410,.04,.055)],.018,.004)
+write("opal_match",stone,.145)

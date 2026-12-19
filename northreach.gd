@@ -1575,10 +1575,7 @@ func tick(game, delta: float):
 	else: loom.heard = -1
 	if opal.inside:
 		if opal.focus!=game.state.Orchard.row(game.state): view_opal(game,opal.wide)
-		var n: int = game.state.Orchard.count(game.state)
-		if opal.heard>=0 and n>opal.heard: game.play_sound(game.BELL,-8.)
-		opal.heard = n
-	else: opal.heard = -1
+	opal.listen(game)
 	if foundry.inside:
 		if foundry.focus!=foundry.row(game.state): view_ember(game,foundry.wide)
 		if foundry.sounded>=0 and game.state.Ember.count(game.state)>foundry.sounded: game.play_sound(game.BELL,-8.)

@@ -502,6 +502,8 @@ Eight original pieces total 7 minutes 35 seconds. Each session starts with Lante
 
 The mechanism uses original sampled impacts and bells. Rebuild the WAVs with `python3 tools/foley.py` and NumPy. At the workshops, the sound follows the lift shaft through hand fitting, payment and powered travel. Each eighth turn moves a 16-tooth roof wheel by two teeth. Two damped steel tongues alternate and powered clicks play 9 dB quieter than hand clicks. A reverse stroke holds the shaft still until the handle catches up.
 
+**Orchard.** The heavier the tree, the lower the socket knock. Listen for two spring clips closing on a graft. A single glass note confirms a counterweight and a second higher note means its climate matches. Each tree finishes with a quiet wooden note. The bell marks a completed row. The CI audio artifact includes `orchard.wav` with an ordinary opal at 7 seconds and a climate match at 10 seconds.
+
 At Twinfalls, the handle clicks when you commit a pair. Listen for bubbles at the pump you prime and a low double knock at the crank when you disconnect a hoist. Water spills when the basin fills. CI records the four cues in `inspection-audio/twinfalls.wav` and checks stereo placement, timing and silence on a missed release.
 
 At Crown Weir, listen for a latch as you open a spillway, a splash when the water reaches the lane and a low thump followed by two hooks when the gate seats. The survey plays these sounds 5 dB quieter. CI records the first lift in `inspection-audio/weir.wav` and checks the two-second interruption for silence. The mixer test compares the splash and impact to the frames where the water reaches the outlet and the gate seats.
