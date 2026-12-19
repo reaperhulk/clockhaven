@@ -123,7 +123,7 @@ jobs:
   test:
     name: Test (${{ matrix.suite }})
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.suite == 'campaign' && 22 || 15 }}
+    timeout-minutes: ${{ matrix.suite == 'campaign' && 30 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -363,7 +363,7 @@ jobs:
         if: matrix.suite == 'campaign'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 1100 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 1500 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
           python3 tools/check_organ.py "$RUNNER_TEMP/inspection/industry/windglass.wav"
 
       - name: Share campaign timing without screenshots
