@@ -196,6 +196,8 @@ At half air, tap a gold wheel to hear the note and reduce its pumping load by 18
 
 **Water the terraces.** After Eastworks press **Enter** in Northreach for Twinfalls. Drag gear pairs onto the two coloured shafts. Move the gold handle to see how many measures each pump delivers. Release at a teal stop to fill both tanks. Stage the next pair during a run. Later, drag **Prime** onto one output crank to spend six trade on pressure assistance. **V** shows the network and **G** returns to Eastworks.
 
+After five basins, Twinfalls remembers the west and east ratios from each completed run. With both slots empty, pull the gold handle to a teal stop to recall a pair. Compare the trade rewards and drag to preview the load and time, then release on a stop to spend 1.65B brass. Release away from the stops to cancel. Fitting either gear manually overrides recall. The final pair at each waterworks stays connected to the Hanging Gardens. Check the flow before you choose.
+
 **Plant the Hanging Gardens.** After the last basin, press **4** in Northreach. Trace a route from Pump through every Dew stop to Bloom. Tap any previous stop to undo. Collect Fruit for extra trade or take a shorter path to save water. The gears you installed in Twinfalls determine the flow. Plan one route ahead, use **Hint** if stuck, and press **V** to see the trees grow.
 
 **Conduct the Rain Choir.** Press **3** after the last garden. Slide the coloured bands to match the number of pins on each beat. Play the cylinder once or choose Encore for a second turn. Tap a gold ring during the first turn to add a harmony note on the second. Press **V** for an overview or **4** for the Hanging Gardens.

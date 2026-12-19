@@ -405,7 +405,7 @@ func press(v,g,p: Vector2):
 	elif F.editable(g.state):
 		for i in F.available(F.index(g.state)):
 			if Rect2(tray(i)-Vector2(90,28),Vector2(180,56)).has_point(p): v.held = 30+i
-		if SLIDER.distance_to(p)<40.: v.held = 34
+		if SLIDER.distance_to(p)<40.: v.held = 38 if F.presets(g.state) else 34
 	return true
 
 func release(v,g,key: int,p: Vector2):
@@ -415,23 +415,24 @@ func release(v,g,key: int,p: Vector2):
 	elif key==37:
 		for k in 2:
 			if pressed_site==F.site(s) and outlet(g,k).distance_to(p)<58. and F.prime(s,k):
-				g.play_sound(g.LATCH,-7.)
+				g.play_sound(g.LATCH,-7.,p.x)
 				g.save()
 				return
-	elif key==34:
+	elif key in [34,38]:
 		for turns in [2,4,6,8]:
 			if stop(turns).distance_to(p)>47.: continue
-			if F.send(s,turns):
-				g.play_sound(g.LATCH,-8.)
+			if F.send(s,turns,key==38):
+				g.play_sound(g.LATCH,-8.,p.x)
 				g.save()
 			else:
 				note = "Match both tank volumes" if s.brass>=F.PRICE else "Need 1.65B brass"
+				if key==38 and s.brass>=F.PRICE: note = "Pull to a teal stop or fit both gears by hand"
 				if F.index(s)<5 and turns!=4: note = "Use 4 input turns for the first waterworks"
 			return
 	elif key>=30:
 		for k in 2:
 			if socket(g,k).distance_to(p)<85 and F.fit(s,k,key-30):
-				g.play_sound(g.SEAT,-8.)
+				g.play_sound(g.SEAT,-8.,p.x)
 				g.save()
 				return
 
@@ -451,7 +452,10 @@ func overlay(v,h) -> Array:
 		var draft := F.draft(s)
 		var goal := F.target(s,i)
 		var turns := 4
-		if v.held==34: turns = clampi(roundi((g.north.pointer.x-SLIDER.x)/111.),1,4)*2
+		var saved := F.presets(s)
+		if saved: turns = int(saved.keys().min())
+		if v.held in [34,38] and g.north.pointer.x>SLIDER.x+55.: turns = clampi(roundi((g.north.pointer.x-SLIDER.x)/111.),1,4)*2
+		if saved.has(turns): draft = saved[turns]
 		for k in 2:
 			var pos := socket(g,k)
 			var tint: Color = HUES[k]
@@ -467,22 +471,38 @@ func overlay(v,h) -> Array:
 			h.label(p.x-90,p.y-4,"%s×    %d / %d"%[F.RATIOS[j],F.TEETH[j],60-F.TEETH[j]],17,GOLD,true,180)
 			h.label(p.x-90,p.y+18,"%d per 4 turns"%F.volume(j,4),15,h.WHITE,false,180)
 			if v.held==30+j: h.draw_line(p,g.north.pointer,GOLD,3.,true)
-		h.panel(366,526,548,66,h.INK,h.EDGE,16)
+		if saved: h.panel(366,462,548,130,h.INK,h.EDGE,16)
+		else: h.panel(366,526,548,66,h.INK,h.EDGE,16)
 		h.draw_line(SLIDER,stop(8),h.EDGE,6.)
 		for value in [2,4,6,8]:
 			var p := stop(value)
-			var valid := F.matches(s,i,draft,value)
+			var valid := saved.has(value) if saved else F.matches(s,i,draft,value)
+			if saved.has(value):
+				h.label(p.x-50,521,"+%d trade"%(5+2*value),15,h.MINT,false,100)
 			h.draw_circle(p,22,h.MINT if valid else h.EDGE)
 			h.label(p.x-21,p.y+6,str(value),18,h.INK if valid else h.WHITE,true,42)
 		var pointer: Vector2 = SLIDER
-		if v.held==34: pointer.x = clampf(g.north.pointer.x,SLIDER.x,stop(8).x)
+		if v.held in [34,38]: pointer.x = clampf(g.north.pointer.x,SLIDER.x,stop(8).x)
 		h.draw_circle(pointer,19,GOLD)
-		if -1 not in draft:
+		if pointer.distance_to(stop(turns))<24:
+			h.label(pointer.x-19,pointer.y+6,str(turns),18,h.INK,true,38)
+		var final_pair := i%F.COURSES==F.COURSES-1
+		if saved:
+			var caption := "Recall   •   Pull to a teal stop"
+			if saved.has(turns):
+				var eta := F.seconds(s,draft,turns)
+				var time := "~%.1f s"%eta if is_finite(eta) else "Stalled"
+				caption = "Recall for basin %d   •   %d turns   •   %.1f N·m   •   %s"%[i+1,turns,F.load_for(s,draft,i/F.COURSES),time]
+			h.label(366,488,caption,17,h.MINT,true,548)
+			help = "Pull gold to teal to reuse a finished pair   •   Or fit new gears   •   1.65B brass"
+		elif -1 not in draft:
 			h.panel(461,475,358,40,h.INK,h.EDGE,12)
 			h.label(461,501,"Next basin   •   %d trade at %d turns"%[5+turns*2,turns],16,h.WHITE,true,358)
 			help = "Pull the gold handle to a teal turn count   •   1.65B brass" if [2,4,6,8].any(func(t): return F.matches(s,i,draft,t)) else "Adjust the gears until both volumes match"
 			if i<5: help = "Match the tank volumes at 4 turns, then drag the gold handle to 4"
-		if i>=5 and -1 in draft: help = "Set both ratios   •   Drag the handle to preview 2, 4, 6 or 8 turns"
+		if final_pair and -1 not in draft and F.matches(s,i,draft,turns):
+			help = "Final pair   •   Gardens get %.1f measures per turn   •   1.65B brass"%F.flow(draft)
+		if not saved and i>=5 and -1 in draft: help = "Set both ratios   •   Drag the handle to preview 2, 4, 6 or 8 turns"
 	if F.active(s):
 		var t := F.progress(s)
 		h.panel(387,107,506,71,h.INK,h.EDGE,14)

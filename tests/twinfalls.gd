@@ -102,6 +102,19 @@ func inspect(t,v,s,folder: String):
 		g.zoom = zoom
 		g.update_camera()
 
+func check_recall(s,plan: Array):
+	var seconds := F.seconds(s,plan,plan[2])
+	var trial = s.simulation_copy()
+	assert(F.send(trial,plan[2],true))
+	if trial.fleet.falls.queue:
+		trial.shafts[4] = F.limit(trial)
+		F.finish(trial)
+	assert(trial.fleet.falls.live==plan)
+	var rpm: float = trial.Honey.forecast(trial,trial.Honey.gear(trial)).z*trial.Rime.ratio(trial)
+	assert(is_equal_approx(seconds*rpm,60.*plan[2]))
+	trial.couplings[4] = 0
+	assert(is_inf(F.seconds(trial,plan,plan[2])))
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -115,19 +128,59 @@ func play(t):
 	await t.capture("falls-open")
 	assert(not F.send(s,4))
 	var multiples := 0
+	var recalls := 0
+	var choices := 0
+	var garden := false
 	for i in F.SIZE:
 		assert(F.index(s)==i)
 		var plan := solution(s,i,fast)
 		assert(plan,str(i))
 		if solution(s,i,not fast)!=plan: multiples += 1
-		for k in 2:
+		var saved := F.presets(s)
+		if i<F.COURSES: assert(saved.is_empty())
+		for turns in saved:
+			assert(F.matches(s,i,saved[turns],turns))
+			assert(s.fleet.falls.log.any(func(job):return job.slice(0,2)==saved[turns]))
+		if t.decision==1. and saved.has(plan[2]):
 			t.wait_for_drive(t.decision)
-			t.pull(f.tray(plan[k]),f.socket(g,k))
-			assert(F.draft(s)[k]==plan[k],str([i,k,plan,F.draft(s),v.held,f.socket(g,k)]))
-		t.wait_for_drive(t.decision)
-		if i==0: await t.capture("falls-fit")
-		t.pull(f.SLIDER,f.stop(plan[2]))
+			var before: float = s.brass
+			if not recalls or i%5==0: check_recall(s,plan)
+			if not recalls:
+				var poor = s.simulation_copy()
+				poor.brass = 0.
+				assert(not F.send(poor,plan[2],true))
+				t.pull(f.SLIDER,Vector2.ZERO)
+				assert(s.brass==before and F.draft(s)==[-1,-1])
+				await t.capture("falls-recall")
+			t.click(f.SLIDER,true,false)
+			assert(v.held==38)
+			t.move_to(f.stop(plan[2]))
+			if saved.size()>1:
+				if not choices: await t.capture("falls-choice")
+				choices += 1
+			if not garden and i%5==4 and saved.size()>1:
+				garden = true
+				var other: int = saved.keys().max()
+				assert(other>plan[2] and F.flow(saved[other])<F.flow(plan))
+				t.move_to(f.stop(other))
+				await t.capture("falls-trade")
+				assert(s.brass==before and F.index(s)==i)
+				t.move_to(f.stop(plan[2]))
+				await t.capture("falls-garden")
+			t.click(f.stop(plan[2]),false,false)
+			assert(s.brass==before-F.PRICE and F.draft(s)==[-1,-1])
+			recalls += 1
+		else:
+			for k in 2:
+				t.wait_for_drive(t.decision)
+				t.pull(f.tray(plan[k]),f.socket(g,k))
+				assert(F.draft(s)[k]==plan[k],str([i,k,plan,F.draft(s),v.held,f.socket(g,k)]))
+				assert(not F.presets(s))
+			t.wait_for_drive(t.decision)
+			if i==0: await t.capture("falls-fit")
+			t.pull(f.SLIDER,f.stop(plan[2]))
 		assert(F.index(s)==i+1 and not F.send(s,plan[2]),str([i,s.fleet.falls,f.note]))
+		assert((s.fleet.falls.queue if s.fleet.falls.queue else s.fleet.falls.live)==plan)
 		if i==1: continuity(s)
 		if fast and F.can_prime(s):
 			var live: Array = s.fleet.falls.live
@@ -145,6 +198,7 @@ func play(t):
 		if i==3:
 			t.key(KEY_F1)
 			await t.capture("falls-help")
+			t.check_controls("Twinfalls   [Enter]")
 			t.key(KEY_F1)
 			await inspect(t,v,s,OS.get_environment("FALLS_FRAMES"))
 		if i in [3,44,91]: await t.capture("falls-%d"%i)
@@ -153,10 +207,18 @@ func play(t):
 		if not F.active(s): break
 		t.wait_for_drive(.5)
 	assert(F.count(s)==F.SIZE and not F.fit(s,0,1) and not F.send(s,4))
+	print("Recall ",recalls," | choices ",choices)
 	assert(multiples>=27)
+	if t.decision==1.:
+		assert(recalls>=100 and choices>=27 and garden)
+		assert(t.gaps.all(func(gap): return gap[0]<45.))
+
 	for i in F.SIZE:
 		var job: Array = s.fleet.falls.log[i]
 		assert(F.matches(s,i,job,job[2]))
+		if i%5==4:
+			var amount := F.target(s,i)
+			assert(is_equal_approx(s.Canopy.flow(s,i/5),float(amount.x+amount.y)/job[2]))
 	await t.capture("falls-restored")
 	t.key(KEY_V)
 	t.settle()

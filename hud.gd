@@ -3817,7 +3817,7 @@ func controls_menu():
 		elif game.north.sunline.inside and game.north.sunline.close<=-5:
 			control_section(670,175,"Twinfalls   [Enter]",[
 				["Gear card → ring","Set a pump ratio"],
-				["Pump output","Input turns × ratio"],
+				["After five basins","Recall pairs at teal stops"],
 				["Gold handle","Drag to preview turns"],
 				["Teal stop","Release to start or queue"],
 				["Prime → output","Assist one pump"],
@@ -4647,7 +4647,10 @@ func controls_menu():
 			label(147,698,"The two pump gears you left at the source determine flow. A stopped drive delivers no water.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-5:
-			label(147,673,"Make both outputs match. A 20-tooth gear driving 40 teeth halves speed. Reversing the pair doubles it.",17,WHITE,false,986)
+			var tip := "Each tank gets input turns × pump ratio. A 20-tooth gear driving 40 teeth halves speed."
+			if game.state.Falls.count(game.state)>=5:
+				tip = "Pull the gold handle to reuse a finished pair. Fitting either gear by hand overrides recall."
+			label(147,673,tip,17,WHITE,false,986)
 			label(147,698,"Each completed aqueduct feeds its neighbour. Drag Prime to an output crank to assist it for the rest of that site.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:

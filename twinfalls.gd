@@ -55,6 +55,9 @@ static func target(s,i: int) -> Vector2i:
 		b = 1-a
 	return Vector2i(volume(a,turns),volume(b,turns))
 
+static func flow(pair: Array) -> float:
+	return RATIOS[pair[0]]+RATIOS[pair[1]]
+
 static func draft(s) -> Array:
 	return s.fleet.falls.draft if s.fleet.has("falls") else [-1,-1]
 
@@ -71,6 +74,19 @@ static func matches(s,i: int,pair: Array,turns: int) -> bool:
 	if i>=SIZE or turns not in [2,4,6,8] or (i<COURSES and turns!=4): return false
 	if pair[0] not in range(available(i)) or pair[1] not in range(available(i)): return false
 	return Vector2i(volume(pair[0],turns),volume(pair[1],turns))==target(s,i)
+
+# The waterworks remember ratios, not the number of turns. Each stop
+# fixes both required ratios uniquely. A partial manual fit takes priority.
+static func presets(s) -> Dictionary:
+	var results := {}
+	if count(s)<COURSES or not editable(s) or draft(s)!=[-1,-1]: return results
+	var goal := target(s,index(s))
+	for job in s.fleet.falls.log:
+		var turns := int(goal.x/RATIOS[job[0]])
+		if turns not in [2,4,6,8] or results.has(turns): continue
+		if volume(job[0],turns)==goal.x and volume(job[1],turns)==goal.y:
+			results[turns] = [job[0],job[1]]
+	return results
 
 static func can_prime(s) -> bool:
 	return active(s) and site(s)%ROW!=0 and not s.fleet.falls.primed.has(site(s))
@@ -93,6 +109,15 @@ static func load_for(s,pair: Array,n := -1) -> float:
 static func load_at(s) -> float:
 	return load_for(s,s.fleet.falls.live) if active(s) else 0.
 
+# Predict a separate stroke. The current pair comes off the drive
+# before the queued pair takes its place, including at a site boundary.
+static func seconds(s,pair: Array,turns: int) -> float:
+	if not s.couplings[4]: return INF
+	var extra := load_for(s,pair,index(s)/COURSES)-load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	var rpm: float = s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)
+	return 60.*turns/rpm if rpm>0. else INF
+
 static func reward(s) -> int:
 	return s.fleet.falls.reward if s.fleet.has("falls") else 0
 
@@ -102,11 +127,13 @@ static func start(s,job: Array):
 	w.live = job
 	w.queue = []
 
-static func send(s,turns: int) -> bool:
-	if not editable(s) or not matches(s,index(s),draft(s),turns): return false
+static func send(s,turns: int,recall := false) -> bool:
+	if not editable(s): return false
+	var pair: Array = presets(s).get(turns,[]) if recall else draft(s)
+	if not pair or not matches(s,index(s),pair,turns): return false
 	if s.brass<PRICE or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	var w: Dictionary = s.fleet.falls
-	var job: Array = w.draft+[turns]
+	var job: Array = pair+[turns]
 	w.draft = [-1,-1]
 	s.brass -= PRICE
 	if active(s): w.queue = job

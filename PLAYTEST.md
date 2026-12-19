@@ -9,6 +9,7 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - After **Glassworks**, visit the East silk mill. Thread Chevron and drag the gold weight onto a reel when it appears. Can you predict which reel saves the most torque? On Aurora, would you pick a different first pair if you planned to thread it?
 - In **Star Atlas**, align Ember for the first chart. Before releasing the sun, can you tell where the moon will land?
 - After five charts, select Iris alone and pull to four turns. Release, then tap Ember’s **+**. Can you tell when Ember will start moving? Try cancelling before it does. How does that compare with using a brake key?
+- In **Twinfalls**, finish the first five basins. Can you fill another with a single pull of the gold handle? Find a final basin with two teal stops and compare their rewards. Which pair would you leave installed for the Hanging Gardens, and why?
 - In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?
 - In **Duets**, earn a medal and then aim for the opposite target on the same channel. What changes about your approach?
 

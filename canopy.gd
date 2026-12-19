@@ -89,7 +89,7 @@ static func draft(s) -> Array:
 
 static func flow(s,n: int) -> float:
 	var pair: Array = s.fleet.falls.log[n*5+4]
-	return s.Falls.RATIOS[pair[0]]+s.Falls.RATIOS[pair[1]]
+	return s.Falls.flow(pair)
 
 static func turns(s,path: Array) -> float:
 	return 1.+1.65*(path.size()-1)/flow(s,path[0])
