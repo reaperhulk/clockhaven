@@ -64,7 +64,21 @@ func prepare(c):
 	base.ring(1.5,1.64,.364,.05,GOLD,48)
 	for j in 48:
 		base.bar(j*TAU/48.,1.46,1.58,.045,.541,.033,GOLD if j%4 else RED)
+	# Mount behind the largest Confluence gear, on the rail at y=.2775.
+	base.bar(PI,2.29,2.55,.26,1.02375,1.4925,TEAL)
 	mesh[0] = base.bake()
+	var yoke := M.new()
+	yoke.bar(0.,0.,1.,.28,1.85,.16,GOLD)
+	yoke.bar(0.,.05,.8,.16,1.96,.06,TEAL)
+	mesh[8] = yoke.bake()
+	var cap := M.new()
+	cap.disk(.21,1.995,.13,INK,20,false)
+	cap.disk(.146,2.10,.08,PALE,20,false)
+	mesh[10] = cap.bake()
+	var plunger := M.new()
+	plunger.disk(.135,.075,.15,PALE,20,false)
+	plunger.disk(.09,.575,.85,TEAL,16,false)
+	mesh[9] = plunger.bake()
 	var disk := M.new(true)
 	disk.disk(1.38,.416,.189,TEAL,48,true)
 	disk.ring(1.222,1.381,.529,.069,GOLD,48)
@@ -134,7 +148,11 @@ func build(map,n: int):
 	part(rotor,Vector3.ZERO,1)
 	var blank = c.group(rotor,U*.712)
 	var cut := part(blank,Vector3.ZERO,3,true)
-	stations.append({"cut":cut,"rotor":rotor,"blank":blank,"panes":panes,"last":-1.})
+	var head := part(root,a-Z*2.55,8)
+	head.scale.z = .26
+	var cap := part(root,a-Z*2.42,10)
+	var pad := part(root,a,9)
+	stations.append({"head":head,"cap":cap,"reach":0.,"home":a,"pad":pad,"cut":cut,"rotor":rotor,"blank":blank,"panes":panes,"last":-1.})
 
 func ungroup():
 	for batch in batches:
@@ -173,6 +191,17 @@ func sync(map,s):
 		var working: bool = r==n/6 and o.jobs.has(i)
 		var staged: bool = o.has("layout") and o.layout[0]==i
 		b.blank.visible = working or staged
+		var polishing: bool = working and o.jobs[i].step==2
+		var reach: float = smoothstep(0.,.16,O.fraction(s,i)) if polishing else 0.
+		# A spring retracts the empty slide. Park before coupling the
+		# gallery to the bridge shafts or building the overview batches.
+		if not polishing and o.done<O.SIZE and n/6==r:
+			reach = move_toward(b.reach,0.,root.get_process_delta_time()*4.)
+		if b.reach!=reach:
+			b.reach = reach
+			b.head.scale.z = .26+2.42*reach
+			b.cap.position.z = b.home.z-2.42*(1.-reach)
+		b.pad.visible = polishing and reach>=1.
 		if staged:
 			b.cut.mesh = mesh[3]
 			b.blank.scale = Vector3(.805,.25,.805)
@@ -180,6 +209,13 @@ func sync(map,s):
 			b.cut.mesh = mesh[3+o.jobs[i].id%5]
 			var amount: float = (o.jobs[i].step+O.fraction(s,i))/3.
 			b.blank.scale = Vector3(.805+.08*amount,.25+.74*amount,.805+.08*amount)
+			if b.pad.visible:
+				var top: float = b.blank.position.y+.5995*b.blank.scale.y
+				var gap := .22 if O.faces(o.jobs[i])==1 else 0.
+				var drop := smoothstep(.16,.20,O.fraction(s,i))
+				gap = lerpf(1.77-top-.001,gap,drop)
+				b.pad.position.y = b.home.y+top+gap
+				b.pad.scale.y = 1.77-top-gap
 		for k in 2:
 			var id := 2*n+k
 			var fill: float = forming.get(id,1. if id<o.done+o.jobs.size() else 0.)
@@ -193,6 +229,9 @@ func sync(map,s):
 
 func point(g,i: int) -> Vector2:
 	return g.screen_point(root.global_position+axis(g.north,6*row+i)+U*.97)
+
+func pad_point(g,i: int) -> Vector2:
+	return point(g,i)+Vector2(65,-29)
 
 func hit(g,p: Vector2) -> int:
 	for i in 6:
@@ -227,6 +266,7 @@ func press(g,p: Vector2) -> bool:
 	else:
 		var i := hit(g,p)
 		if s.fleet.optics.jobs.has(i):
+			if O.pad_ready(s,i) and p.distance_to(pad_point(g,i))<26.: return true
 			held = i
 			serial = 3*s.fleet.optics.jobs[i].id+s.fleet.optics.jobs[i].step
 	return true
@@ -272,7 +312,13 @@ func release(g,p: Vector2):
 	else:
 		var o: Dictionary = s.fleet.optics
 		if not o.jobs.has(k) or 3*o.jobs[k].id+o.jobs[k].step!=serial: return
+		if O.pad_ready(s,k) and p.distance_to(pad_point(g,k))<26. and g.north.start.distance_to(p)>30.:
+			if not O.pad(s,k): return
+			g.play_sound(g.LATCH,-7.,p.x,1.14 if O.faces(o.jobs[k])==2 else .88)
+			g.save()
+			return
 		if dest==k:
+			if g.north.start.distance_to(p)>14.: return
 			if not O.brake(s,k): return
 		elif not O.transfer(s,k,dest):
 			explain("Choose an empty spindle" if o.jobs[k].ready else "Wait for the cut to finish")
@@ -308,6 +354,7 @@ func overlay(h) -> Array:
 		tip = "Drag the finished cut to another spindle to %s"%O.TASK[step].to_lower()
 		if jobs[source].route.size()>step and o.auto: tip = "Route busy   •   Drag to a free spindle to redirect or wait"
 	elif not can: tip = "Tap a working spindle to brake or resume   •   All spindles share torque"
+	var pad_preview := -1
 	var prospective := -1
 	var pointer: Vector2 = g.north.pointer if held>=0 else h.mouse
 	var target := hit(g,pointer)
@@ -330,6 +377,19 @@ func overlay(h) -> Array:
 				status += "   →   %d"%(1+job.route[job.step+1])
 				if jobs.size()==1 or target==i:
 					draw_route(h,job.route,job.step)
+			if O.pad_ready(s,i):
+				var dual := O.faces(job)==2
+				var dot := pad_point(g,i)
+				var tint: Color = h.GOLD if dual else h.MINT
+				h.draw_line(p+(dot-p).normalized()*28.,dot,tint,2.,true)
+				h.draw_circle(dot,21,h.INK)
+				h.ring(dot,20,tint)
+				h.label(dot.x-20,dot.y+6,"1×" if dual else "2×",16,tint,false,40)
+				if dual: label = "Polish ×2  %d%%"%(f*100)
+				if held==i or (held<0 and (target==i or pointer.distance_to(dot)<23.)):
+					pad_preview = i
+				elif held<0 and source<0 and not dual:
+					tip = "Pull the lens to 2×   •   Two pads double polishing torque and work per turn"
 			h.draw_arc(p,53,-PI/2,-PI/2+TAU*f,48,col,4,true)
 			if job.ready: h.ring(p,58,h.MINT)
 		elif source>=0 or can:
@@ -346,6 +406,24 @@ func overlay(h) -> Array:
 		h.panel(p.x-83,p.y+64,166,61,h.INK,col,12)
 		h.label(p.x-83,p.y+88,label,17,col,true,166)
 		h.label(p.x-83,p.y+111,status,16,h.FAINT,false,166)
+	if pad_preview>=0:
+		var i := pad_preview
+		var dual := O.faces(jobs[i])==2
+		forecast = O.pad_forecast(s,i)
+		var rate := forecast.z*O.gain(s,i)*(1. if dual else 2.)
+		var left := O.travel(row,2)*(1.-O.fraction(s,i))/TAU
+		var action := "Lift pad" if dual else "Add pad"
+		tip = action+"   •   "+("Would stall" if rate<=0 else "~%.1f s left   •   %.1f spindle rpm"%[left*60./rate,forecast.z*O.gain(s,i)])
+		var baseline := O.throughput(s)
+		if rate>0 and baseline>0:
+			tip += "   •   Gallery %+.0f%%"%[100.*(O.throughput(s,i)/baseline-1.)]
+		if jobs[i].brake: tip = action+"   •   Tap to resume after adjustment"
+		if held==i:
+			var start := point(g,i)
+			var end := pointer
+			if pointer.distance_to(pad_point(g,i))<26.:
+				end = pad_point(g,i).move_toward(start,26.)
+			if start.distance_to(end)>12.: g.north.arrow(h,start,end,h.MINT)
 	if held==6 or (source>=0 and held==source):
 		var a: Vector2 = RACK.get_center() if held==6 else point(g,held)
 		g.north.arrow(h,a,pointer,h.MINT)
@@ -355,12 +433,12 @@ func overlay(h) -> Array:
 	h.label(60,643,"48M brass" if can else ("Finish this gallery" if done%12+jobs.size()==12 else "All slots in use"),16,h.FAINT,false,222)
 	h.label(297,618,"Lenses in work",16,h.FAINT,false,169)
 	h.label(297,647,"%d / %d"%[jobs.size(),O.capacity(s)],20,h.WHITE,true,169)
-	if stalled(s):
+	if stalled(s) and pad_preview<0:
 		h.panel(490,590,300,66,h.PANEL,h.GOLD,10)
 		h.label(490,629,"Engage reduction",18,h.GOLD,true,300)
 		tip = "Stall   •   Tap a spindle to free torque or engage reduction"
 	else:
-		h.label(470,618,"After handoff" if prospective>=0 else "Drive torque",16,h.FAINT,false,325)
+		h.label(470,618,"After pad change" if pad_preview>=0 else "After handoff" if prospective>=0 else "Drive torque",16,h.FAINT,false,325)
 		h.label(470,647,"%.1f / %.1f N·m"%[forecast.x,forecast.y],21,h.MINT if forecast.z>0 else h.GOLD,true,325)
 	h.label(799,618,"Learned routes",16,h.FAINT,false,184)
 	h.label(799,647,"%d / 6"%o.paths.size(),20,h.WHITE,true,184)

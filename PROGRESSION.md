@@ -542,6 +542,10 @@ With all 90 gear pairs connected, delivery 178 opens the first six spindles for 
 
 The first lens unlocks a second work slot. Completing galleries one and two opens a third and a fourth. A finished lens adds two to the trade bonus term and teaches its starting spindle the path through the other tools. Each gallery has its own transmissions and learns its own paths. A busy destination holds the finished cut until the tool clears or the player redirects it. Tapping a running spindle releases its load and preserves its angle.
 
+After the first fifth of polishing, an optional upper pad doubles polishing work per spindle revolution and doubles the tool load. Engaging or lifting it preserves spindle angle and work already done. The preview uses steady shaft speed at the proposed load. Gallery gain compares the sum of fractions of cuts completed per second across running tools. It cannot predict a future handoff or a change in gearing.
+
+Run `godot --headless --script tests/optics_capture.gd` to replay from the same chapter save. With one pad throughout (`-- --single-pad`) the active route took 21m52s. Adding a pad whenever it increased both local and combined work rates took 21m07s with 59 pulls. Requiring a gallery gain above 20% (`-- --selective`) took 21m38s with 14 pulls. These are simulated times.
+
 The active test fills available slots and chooses spindles by their combined predicted speed. The exploratory test uses up to two slots and varies the starting position. The exploratory route plans the first lens during Highlift. The active route tests braking and resuming the first cut. The tests also compare clutch motion with the final Crossdrive gear, reload a partially cut lens and exercise simultaneous finishes and a blocked route on copies.
 
 ## Confluence

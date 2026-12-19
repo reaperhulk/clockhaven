@@ -4231,6 +4231,11 @@ func controls_menu():
 				["N·m","Torque at the selected gear"],
 				["RPM","Revolutions per minute"],
 				["Stall","Load exceeds capacity"]])
+		elif game.north.gallery.inside:
+			control_section(670,515,"Polishing pads",[
+				["At 20% polish","Pull lens to 2× to add a pad"],
+				["Lens → 1×","Lift the second pad"],
+				["Gallery %","Change in combined work rate"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-11 and game.north.sunline.duet.planning:
 			control_section(670,423,"Crown Charter",[
 				["Tap a link","Change its assignment"],
@@ -4582,6 +4587,10 @@ func controls_menu():
 				["Pin left after Mint","Balance a western tower"],
 				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
+		if game.north.gallery.inside:
+			label(147,673,"Two pads double polishing work per turn and double the torque needed by that spindle.",17,WHITE,false,986)
+			label(147,698,"Check the gallery forecast before releasing. Higher tool pressure can slow the other cuts.",16,MINT,false,986)
+			return
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			if game.state.fleet.beacons.aurora.day.has("noon"):
 				label(147,673,"Targets use the pipes you built. Faster shafts take fewer turns to open a shutter and draw more torque.",17,WHITE,false,986)

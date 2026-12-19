@@ -86,9 +86,48 @@ static func extra(s,i: int) -> float:
 	if not o.jobs.has(i) or not running(o.jobs[i]): return 0.
 	return (s.Honey.travel(s)-o.start)*gain(s,i)
 
+# The second face doubles work per radian and tool torque. Keep the
+# physical spindle angle separate so a pad change never moves the glass.
+static func faces(job: Dictionary) -> int:
+	return 2 if job.get("pad",false) else 1
+
+static func work(job: Dictionary) -> float:
+	return job.get("work",job.angle)
+
+static func pad_ready(s,i: int) -> bool:
+	if not s.fleet.has("optics"): return false
+	var job: Dictionary = s.fleet.optics.jobs.get(i,{})
+	return not job.is_empty() and job.step==2 and fraction(s,i)>=.20
+
+static func pad_forecast(s,i: int) -> Vector3:
+	var job: Dictionary = s.fleet.optics.jobs[i]
+	var delta := torque(s,i,2)*(1. if faces(job)==1 else -1.)
+	return s.Rain.forecast(s,delta if running(job) else 0.)
+
+# Sum fractions of cuts per drive radian. This is an instantaneous
+# comparison for the current set of jobs, not a completion schedule.
+static func throughput(s,change := -1) -> float:
+	var o: Dictionary = s.fleet.optics
+	var progress := 0.
+	for i in o.jobs:
+		var job: Dictionary = o.jobs[i]
+		if not running(job): continue
+		var tools := 3-faces(job) if change==i else faces(job)
+		progress += gain(s,i)*tools/travel(row(s),job.step)
+	var forecast: Vector3 = pad_forecast(s,change) if change>=0 else s.Rain.forecast(s,0.)
+	return progress*forecast.z*TAU/60.
+
+static func pad(s,i: int) -> bool:
+	if not pad_ready(s,i): return false
+	collect(s)
+	var job: Dictionary = s.fleet.optics.jobs[i]
+	job.pad = faces(job)==1
+	plan(s)
+	return true
+
 static func fraction(s,i: int) -> float:
 	var job: Dictionary = s.fleet.optics.jobs[i]
-	return clampf((job.angle+extra(s,i))/travel(row(s),job.step),0.,1.)
+	return clampf((work(job)+extra(s,i)*faces(job))/travel(row(s),job.step),0.,1.)
 
 static func phase(s,n: int) -> float:
 	var saved: float = s.fleet.optics.rotors[n]
@@ -112,7 +151,9 @@ static func collect(s):
 	for i in o.jobs:
 		var delta := extra(s,i)
 		o.rotors[row(s)*6+i] += delta
-		o.jobs[i].angle += delta
+		var job: Dictionary = o.jobs[i]
+		if job.step==2: job.work = work(job)+delta*faces(job)
+		job.angle += delta
 	o.start = s.Honey.travel(s)
 
 static func advance_job(o: Dictionary,i: int,dest: int):
@@ -146,8 +187,8 @@ static func plan(s):
 	for i in o.jobs:
 		var job: Dictionary = o.jobs[i]
 		if not running(job): continue
-		o.load += torque(s,i,job.step)
-		var left: float = travel(row(s),job.step)-job.angle
+		o.load += torque(s,i,job.step)*faces(job)
+		var left: float = (travel(row(s),job.step)-work(job))/faces(job)
 		o.stop = minf(o.stop,o.start+left/gain(s,i))
 	if not o.load: o.stop = o.start
 	s.Honey.tune(s)
@@ -211,7 +252,7 @@ static func finish(s):
 	for i in 6:
 		if not o.jobs.has(i): continue
 		var job: Dictionary = o.jobs[i]
-		if not running(job) or job.angle<travel(r,job.step)-.000001: continue
+		if not running(job) or work(job)<travel(r,job.step)-.000001: continue
 		if job.step<2: job.ready = true
 		else:
 			o.paths[job.path[0]] = job.path.duplicate()

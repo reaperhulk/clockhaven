@@ -65,6 +65,33 @@ func continuity(s):
 	pair.rewind()
 	assert(O.count(pair)==0)
 
+func pad_check(s,i: int):
+	var a = s.simulation_copy()
+	var n := 6*O.row(a)+i
+	var angle := O.phase(a,n)
+	var fraction := O.fraction(a,i)
+	var load := O.load_at(a)
+	a.advance(.15)
+	var travel := O.phase(a,n)-angle
+	assert(travel>0 and is_equal_approx(O.fraction(a,i),fraction+2.*travel/O.travel(O.row(a),2)))
+	var b = a.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(a.save_game()==OK)
+		b.restore(0.)
+	assert(O.faces(b.fleet.optics.jobs[i])==2 and is_equal_approx(O.fraction(a,i),O.fraction(b,i)))
+	var stopped = b.simulation_copy()
+	assert(O.brake(stopped,i))
+	stopped.advance_offline(25.)
+	assert(is_equal_approx(O.phase(stopped,n),O.phase(b,n)))
+	assert(O.pad(stopped,i) and O.brake(stopped,i))
+	assert(is_equal_approx(O.load_at(stopped),load-O.torque(stopped,i,2)))
+	assert(is_equal_approx(O.fraction(stopped,i),O.fraction(b,i)))
+	for j in 160: a.advance(.1)
+	b.advance_offline(16.)
+	assert(O.count(a)==1 and O.count(b)==1)
+	assert(is_equal_approx(O.phase(a,n),O.phase(b,n)) and is_equal_approx(a.brass,b.brass))
+	assert(is_equal_approx(O.phase(b,n)-angle,(1.-fraction)*O.travel(0,2)*.5))
+
 func choose(s,step: int,fast: bool) -> int:
 	var o: Dictionary = s.fleet.optics
 	var best := -1
@@ -102,6 +129,12 @@ func check_motion(t,dt: float):
 		assert(motion>=-.00001 and motion<=shaft+.00002)
 		assert(absf(angle_difference(output,v.stations[n].rotor.rotation.y))<.00002)
 		var unit: Dictionary = v.stations[n]
+		if unit.pad.visible:
+			var job: Dictionary = s.fleet.optics.jobs[i]
+			assert(job.step==2 and unit.reach==1.)
+			var gap: float = unit.pad.position.y-unit.home.y-unit.blank.position.y-.5995*unit.blank.scale.y
+			assert(gap>=-.00001 and absf(unit.pad.position.y-unit.home.y+unit.pad.scale.y-1.77)<.00001)
+			if O.faces(job)==2: assert(absf(gap)<.00001)
 		for k in 2:
 			var id := 2*n+k
 			if id>=s.fleet.optics.done+s.fleet.optics.jobs.size(): continue
@@ -153,6 +186,9 @@ func play(t):
 		assert(o.jobs[1].brake and O.phase(s,1)==angle)
 		t.pull(p,p)
 		assert(not o.jobs[1].brake)
+	var threshold := 1.2 if "--selective" in OS.get_cmdline_user_args() else 1.
+	var pads := 0
+	var captured := false
 	var multi := false
 	for tick in 12000:
 		if o.done==60: break
@@ -182,6 +218,36 @@ func play(t):
 				t.pull(v.point(t.game,i),v.point(t.game,dest))
 				moved = true
 			if moved: break
+		if not moved and fast and "--single-pad" not in OS.get_cmdline_user_args():
+			for i in 6:
+				if not O.pad_ready(s,i) or O.faces(o.jobs[i])==2 or not O.running(o.jobs[i]): continue
+				var forecast := O.pad_forecast(s,i)
+				if forecast.z*2.<=s.Honey.rpm(s): continue
+				if "--all-pads" not in OS.get_cmdline_user_args() and O.throughput(s,i)<=O.throughput(s)*threshold: continue
+				var f := O.fraction(s,i)
+				var phase := O.phase(s,v.row*6+i)
+				var load := O.load_at(s)
+				if not pads:
+					await t.capture("pad-before")
+					t.key(KEY_F1)
+					await t.capture("pad-help")
+					t.check_controls("Polishing pads")
+					t.key(KEY_F1)
+					var edge: Vector2 = v.pad_point(t.game,i)-Vector2(12,0)
+					t.pull(edge,edge)
+					assert(not o.jobs[i].brake and O.faces(o.jobs[i])==1)
+					t.pull(v.point(t.game,i),v.point(t.game,i)+Vector2(34,0))
+					assert(not o.jobs[i].brake and O.faces(o.jobs[i])==1)
+				t.click(v.point(t.game,i),true,false)
+				t.move_to(v.pad_point(t.game,i))
+				if not pads: await t.capture("pad-forecast")
+				t.click(v.pad_point(t.game,i),false)
+				assert(O.faces(o.jobs[i])==2 and is_equal_approx(O.load_at(s),load+O.torque(s,i,2)))
+				assert(is_equal_approx(f,O.fraction(s,i)) and is_equal_approx(phase,O.phase(s,v.row*6+i)))
+				if not pads and o.done==0: pad_check(s,i)
+				pads += 1
+				moved = true
+				break
 		if not moved and O.can_feed(s) and (fast or o.jobs.size()<2):
 			var dest := choose(s,0,fast)
 			if dest>=0:
@@ -189,6 +255,10 @@ func play(t):
 				moved = true
 		assert(O.active(s) or moved)
 		check_motion(t,t.decision if moved else 2.)
+		if pads==1 and moved and not captured:
+			await t.capture("pad-after")
+			captured = true
+	print("Polishing pads ",pads)
 	assert(o.done==60 and o.routed>0 and not O.can_feed(s))
 	for station in v.stations:
 		assert(not station.blank.visible and station.panes[0].visible and station.panes[1].visible)
