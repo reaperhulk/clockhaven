@@ -47,6 +47,18 @@ func load_start(survey,index: int,archive := false):
 	if not survey.access(s)[entry[0]]: return null
 	return s
 
+func sunburst_start(survey,index: int):
+	if index not in range(STARTS.size()) or STARTS[index][1]!="eastworks": return null
+	var s = load_start(survey,index)
+	if not s or s.Mosaic.count(s)!=48 or s.Rail.active(s): return null
+	# Keep the installed railway, unwind the completed glass deliveries.
+	var w: Dictionary = s.fleet.rail
+	for plan in s.fleet.mosaic.log: w.reward -= s.Mosaic.bonus(plan)
+	w.reward -= 6*s.fleet.mosaic.get("crowns",[]).size()
+	w.laps -= s.Mosaic.SIZE
+	s.fleet.erase("mosaic")
+	return s
+
 func unison_start(survey,index: int):
 	var s = load_start(survey,index,true)
 	if not s: return null
@@ -185,6 +197,7 @@ func aurora_start(survey,index: int):
 	return s if sky.Aurora.enter(s) else null
 
 func site() -> int:
+	if preset=="sunburst": return 36
 	return STARTS[active][0]
 
 func charter() -> bool:
@@ -285,6 +298,9 @@ func draw(h):
 		h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 		h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")
 		h.label(220,685,"Back",18,h.WHITE,false,162)
+	if STARTS[pick][1]=="eastworks":
+		h.panel(422,651,303,54,h.PANEL,h.MINT,14,"sunburst")
+		h.label(422,685,"Previous chapter   •   Sunburst",17,h.MINT,false,303)
 	var start := 938 if late else 765
 	h.panel(start,662 if late else 651,1060-start,49 if late else 54,h.GOLD,h.GOLD,14,"begin")
 	h.label(start,693 if late else 685,"Start here",19,h.INK,false,1060-start)

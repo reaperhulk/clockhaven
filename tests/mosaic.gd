@@ -34,6 +34,53 @@ func registration(v):
 			assert(die.distance_to(tile)<.0001)
 			assert(P.stroke(i,at)==1. and P.stroke(i,at-.38)==0.)
 
+class SoundProbe:
+	var state
+	var clicks := 0
+	const LATCH = preload("res://audio/latch.wav")
+	func screen_point(p): return Vector2(p.x,p.z)
+	func play_sound(sample,db,x,pitch):
+		assert(sample==LATCH and db<0. and is_finite(x) and pitch>0.)
+		clicks += 1
+
+func verify_trips(s,v):
+	# Ray six uses all three starter dies. The first two release at
+	# separate shaft angles, the third always waits for the player.
+	var a = s.simulation_copy()
+	assert(a.fleet.mosaic.aboard==7 and a.fleet.mosaic.trained==7)
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a.restore(0.)
+	var b = a.simulation_copy()
+	var parked = a.simulation_copy()
+	parked.couplings[4] = 0
+	parked.advance_offline(120.)
+	assert(parked.fleet.mosaic.released==0 and is_equal_approx(R.distance(parked),R.distance(s)))
+	var ear := preload("res://mosaic_view.gd").new()
+	var probe := SoundProbe.new()
+	probe.state = a
+	var expected := 0
+	for step in 800:
+		var before := expected
+		var distance := R.distance(a)
+		for i in 2:
+			if distance>=P.contact(i,i)+.36: expected |= 1<<i
+		assert(a.fleet.mosaic.released==expected)
+		assert(ear.listen(v,probe)==(expected^before))
+		assert(ear.listen(v,probe)==0)
+		if expected!=before:
+			ear.heard_ray = -1
+			assert(ear.listen(v,probe)==0)
+		assert(is_equal_approx(R.load_at(a),P.weight(7^expected)*a.Rime.ratio(a)))
+		if P.releasable(a):
+			assert(expected==3 and P.releasable(a)==4 and probe.clicks==2)
+			b.advance_offline(step*.05)
+			assert(b.fleet.mosaic==a.fleet.mosaic and is_equal_approx(R.distance(a),R.distance(b)))
+			assert(is_equal_approx(a.brass,b.brass))
+			return
+		a.advance(.05)
+	assert(false,"Missing manual crown release")
+
 var released := 0
 
 func unload(t):
@@ -119,7 +166,7 @@ func play(t):
 		t.wait_for_drive(t.decision)
 		t.pull(v.hub(g,0),v.hub(g,1))
 		assert(w.draft==0 and R.active(s),str([v.note,w]))
-		assert(is_equal_approx(R.load_at(s),P.weight(w.aboard)*s.Rime.ratio(s)))
+		assert(is_equal_approx(R.load_at(s),P.weight(w.aboard & ~w.released)*s.Rime.ratio(s)))
 		if n==1: continuity(s)
 		if n==3:
 			t.key(KEY_F1)
@@ -133,11 +180,14 @@ func play(t):
 			await t.capture("presses-%d"%n)
 		for k in 240:
 			if not w.queued: break
+			if n==33 and k==0: await t.capture("auto-cams")
 			if n==33 and P.releasable(s) and not captured:
 				captured = true
 				await t.capture("release-die")
 			unload(t)
 		assert(not w.queued and P.index(s)==n+1)
+		if n==5 and released:
+			verify_trips(s,v)
 		if n==23:
 			t.key(KEY_V)
 			t.settle()
@@ -161,7 +211,7 @@ func play(t):
 	assert(not P.releasable(old) and R.reward(old)==reward+6*P.SIZE)
 	assert(old.fleet.mosaic.crowns.size()==P.SIZE)
 	if t.decision==1. and "--keep-dies" not in OS.get_cmdline_user_args():
-		assert(released>=140 and w.crowns.size()>=40)
+		assert(released in range(48,58) and w.crowns.size()>=40)
 	for i in P.SIZE: assert(P.stamp(w.log[i])==P.PANELS[i])
 	t.key(KEY_V)
 	t.settle()

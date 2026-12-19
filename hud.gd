@@ -3846,7 +3846,7 @@ func controls_menu():
 			control_section(670,175,"Sunburst   [T]",[
 				["Tap or sweep","Toggle a press"],
 				["Filled dots","Tiles turned over"],
-				["Twice","Returns to blue"],
+				["Teal circle","Automatic release"],
 				["Hint","Suggest one edit"],
 				["Left → right pulley","Send or queue"],
 				["V","Inspect the Sun"]])
@@ -4675,7 +4675,7 @@ func controls_menu():
 			return
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			label(147,673,"Match Preview to the top row. Each press flips every marked tile, even if another press already flipped it.",17,WHITE,false,986)
-			label(147,698,"Queue the next design. Drag a gold roller to its teal press after stamping to reduce the load.",16,MINT,false,986)
+			label(147,698,"Gold roller → teal press teaches automatic release. Seal the last press by hand for a crown.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside:
 			label(147,673,"Load the next car while moving. At 24 floors, pull between the pulleys again to arm its departure.",17,WHITE,false,986)

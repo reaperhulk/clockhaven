@@ -71,6 +71,25 @@ static func clear_at(i: int) -> float:
 	while not DIES[i]&(1<<j): j += 1
 	return contact(i,j)+.36
 
+# Press indices follow the haul rope in stamping order. The final
+# press stays engaged until the player seals the crown or the lap ends.
+static func cams_for(plan: int,trained: int) -> int:
+	if not plan: return 0
+	var last := 7
+	while not plan&(1<<last): last -= 1
+	return plan & trained & ~(1<<last)
+
+static func automatic(w: Dictionary) -> int:
+	return w.get("cams",0)
+
+static func next_trip(s) -> int:
+	if not ready(s): return -1
+	var w: Dictionary = s.fleet.mosaic
+	var pending := automatic(w) & ~int(w.get("released",0))
+	for i in 8:
+		if pending&(1<<i): return i
+	return -1
+
 static func releasable(s) -> int:
 	if not ready(s): return 0
 	if count(s)==SIZE:
@@ -81,7 +100,7 @@ static func releasable(s) -> int:
 		return spent & ~int(m.get("serviced",0))
 	if not R.active(s): return 0
 	var w: Dictionary = s.fleet.mosaic
-	var remaining: int = w.aboard & ~int(w.get("released",0))
+	var remaining: int = w.aboard & ~int(w.get("released",0)) & ~automatic(w)
 	var distance := R.distance(s)
 	var available := 0
 	for i in 8:
@@ -104,6 +123,7 @@ static func release_die(s,lane: int,i: int,ray: int) -> bool:
 			s.fleet.rail.reward += 6*(SIZE-w.get("crowns",[]).size())
 			w.crowns = range(SIZE)
 		return true
+	w.trained = int(w.get("trained",0)) | (1<<i)
 	w.released = int(w.get("released",0)) | (1<<i)
 	s.Honey.tune(s)
 	return true
@@ -114,6 +134,7 @@ static func bonus(plan: int) -> int:
 static func leave(s,plan: int):
 	s.fleet.rail.start = s.Honey.travel(s)
 	s.fleet.mosaic.aboard = plan
+	s.fleet.mosaic.cams = cams_for(plan,s.fleet.mosaic.get("trained",0))
 	s.fleet.mosaic.released = 0
 	s.fleet.mosaic.queued = 0
 
@@ -140,4 +161,5 @@ static func finish(s):
 	w.log.append(w.aboard)
 	s.fleet.rail.reward += bonus(w.aboard)
 	w.aboard = 0
+	w.cams = 0
 	if w.queued: leave(s,w.queued)

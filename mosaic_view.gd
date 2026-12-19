@@ -19,6 +19,25 @@ var last_distance := -1.
 var visited := 0
 var hint := -1
 var clutch_ray := -1
+var heard_ray := -1
+var heard_cams := 0
+
+# Establish a baseline on entry. Never play contacts from a previous
+# lap, a saved trip, or a camera visit to another part of the railway.
+func listen(v,g) -> int:
+	var s = g.state
+	if not v.inside or v.close!=-1 or not P.ready(s) or not R.active(s):
+		heard_ray = -1
+		return 0
+	var w: Dictionary = s.fleet.mosaic
+	var tripped := P.automatic(w) & int(w.get("released",0))
+	var fresh := tripped & ~heard_cams if heard_ray==P.count(s) else 0
+	heard_ray = P.count(s)
+	heard_cams = tripped
+	for i in 8:
+		if fresh&(1<<i):
+			g.play_sound(g.LATCH,-13.,v.guide(g,R.lane(i)).x,1.16 if i<6 else .87)
+	return fresh
 
 
 static func center(c) -> Vector3:
@@ -261,7 +280,29 @@ func overlay(v,h) -> Array:
 		var caption := "Ray %d   •   %d / 48 crowns"%[P.count(s)+1,w.get("crowns",[]).size()]
 		if service: caption = "Service the rollers to recover missed crowns" if ready else "All 48 crowns fitted"
 		elif w.queued: caption += "   •   Ray %d queued"%(n+1)
-		h.panel(395,103,490,48,h.INK,h.EDGE,14)
+		h.panel(395,103,490,48 if service else 80,h.INK,h.EDGE,14)
+		if not service:
+			var free: int = w.get("released",0)
+			var auto := P.automatic(w)
+			var next := -1
+			var tripped := 0
+			var trips := 0
+			for i in 8:
+				if auto&(1<<i):
+					trips += 1
+					if free&(1<<i): tripped += 1
+				elif next<0 and w.aboard&(1<<i) and not free&(1<<i):
+					next = i
+			var cue := "Crown ready"
+			if next>=0:
+				var trained := bool(w.get("trained",0)&(1<<next))
+				cue = ("Seal at " if trained else "Teach ")+R.STOPS[next]
+				if not ready:
+					var p: Vector2 = v.tag(g,next)
+					h.panel(p.x-64,p.y-20,128,40,h.INK,GOLD,12)
+					h.label(p.x-64,p.y+6,R.STOPS[next],16,GOLD,false,128)
+			var status := "Auto   %d / %d"%[tripped,trips] if trips else "Manual"
+			h.label(395,165,status+"    •    "+cue,17,h.MINT,false,490)
 		h.label(395,133,caption,17,h.WHITE,false,490)
 	var pulling: bool = v.held in range(14,18) and clutch_ray==P.count(s)
 	if ready:
@@ -282,7 +323,7 @@ func overlay(v,h) -> Array:
 			h.draw_colored_polygon(PackedVector2Array([point,point-dir*12.+wing,point-dir*12.-wing]),h.MINT)
 			if w.queued or n==P.SIZE:
 				h.panel(target.x-77,target.y-26,154,52,h.INK,h.MINT,12)
-				h.label(target.x-77,target.y+6,("Service " if service else "Release ")+R.STOPS[i],16,h.MINT,false,154)
+				h.label(target.x-77,target.y+6,("Service " if service else "Seal " if w.get("trained",0)&(1<<i) else "Teach ")+R.STOPS[i],16,h.MINT,false,154)
 			else:
 				h.draw_rect(Rect2(target-Vector2(79,31),Vector2(158,62)),h.MINT,false,2.)
 		if pulling:
@@ -290,8 +331,9 @@ func overlay(v,h) -> Array:
 		if pulling or w.queued or n==P.SIZE:
 			help = "Gold roller → teal press to shed load   •   Release all for +6 trade"
 			if service: help = "Drag each gold hub to its teal stations   •   V to inspect the Sun"
-	elif R.active(s) and w.get("released",0)==w.aboard and (w.queued or n==P.SIZE):
-		help = "All presses free   •   Turquoise crown and +6 trade on arrival"
+	elif R.active(s) and (w.queued or n==P.SIZE):
+		if w.get("released",0)==w.aboard: help = "All presses free   •   Turquoise crown and +6 trade on arrival"
+		else: help = "Trained presses release automatically   •   Seal the last by hand"
 	h.panel(218,625,148,49,h.INK,GOLD,12)
 	h.label(218,656,"Sun   [V]",17,GOLD,true,148)
 	h.panel(382,625,534,49,h.INK,h.EDGE,12)
@@ -300,11 +342,17 @@ func overlay(v,h) -> Array:
 		h.label(396,656,"%.2f N·m"%(P.running_weight(s)*s.Rime.ratio(s)),16,h.WHITE)
 		cells(h,573,650,P.stamp(w.aboard,d),25)
 		h.label(666,656,"%d%%   •   %.1f m/s"%[100.*d/R.LAP,s.Honey.rpm(s)*s.Rime.ratio(s)*R.R*TAU/60.],17,h.MINT)
+		h.draw_rect(Rect2(382,615,534,5),h.EDGE)
 		h.draw_rect(Rect2(382,615,534*d/R.LAP,5),h.MINT)
 		for i in 8:
+			if P.automatic(w)&(1<<i) and d>=P.clear_at(i) and d<P.clear_at(i)+3.:
+				var phase := (d-P.clear_at(i))/3.
+				h.ring(v.guide(g,R.lane(i)),18.+phase*29.,h.MINT,1.-phase)
 			if w.aboard&(1<<i):
 				var tick := Vector2(382.+534.*P.clear_at(i)/R.LAP,617.)
 				h.draw_circle(tick,7.,h.INK)
-				h.draw_circle(tick,5.,h.MINT if w.get("released",0)&(1<<i) else GOLD)
+				if w.get("released",0)&(1<<i): h.draw_circle(tick,5.,h.MINT)
+				elif P.automatic(w)&(1<<i): h.draw_circle(tick,4.,h.MINT,false,2.,true)
+				else: h.draw_circle(tick,5.,GOLD)
 	else: h.label(382,656,"Presses ready" if n<P.SIZE else "Sunburst restored",17,h.MINT,true,534)
 	return [title,v.note if v.note else help]

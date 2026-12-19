@@ -626,7 +626,17 @@ Each arm swings over the track and its ram drops as the assigned tile passes ben
 
 After the last tile clears a punch, drag the roller in its column to the station to disengage it for this lap. This removes 0.48 N·m per standard press or 1.96 N·m per heavy press before reflection through the shaft ratio. The car keeps its base 1.25 N·m load. Finishing with all presses disengaged adds a turquoise crown and six trade. After the 48th ray, servicing each used station once restores all missing crowns and their trade. This also works on earlier saves.
 
-Run `godot --headless --script tests/mosaic_capture.gd` and repeat with `-- --keep-dies` to compare the same 48 designs on the Eastworks fixture. With one-second decisions, releasing 164 dies reduced simulated time from 20m24s to 19m03s. The longest gap between pointer gestures fell from 47s to 19.5s and the 95th percentile fell from 22.5s to 9s. The test measures known solutions. These figures exclude end-of-run servicing. For screenshots, set `NORTH_SHOTS` to an output directory and use a graphical Godot session.
+The first manual release teaches a press to trip its own clutch. At departure the car takes the trained cams for its design, leaving the last active press under player control. A queued design inherits releases taught during the preceding lap. Each cam trips at the shaft angle where the punch clears its last tile. The solver splits the step there, sheds the load and reevaluates the governor. The same events apply to offline travel. The final press needs a manual pull for the crown.
+
+Run `godot --headless --script tests/mosaic_capture.gd` and repeat with `-- --keep-dies` to compare the same 48 designs on the Eastworks fixture. The replay uses one-second decisions.
+
+| Sunburst strategy | Manual releases | Duration | 95th percentile gap | Longest gap |
+| --- | ---: | ---: | ---: | ---: |
+| Leave all presses engaged | 0 | 20m24s | 22.5s | 47s |
+| Manual release in 0.13.467 | 164 | 19m03s | 9s | 19.5s |
+| Train the cams | 48 | 18m56s | 14s | 26s |
+
+Both hands-on runs earned 48 crowns. The test measures known solutions. These figures exclude end-of-run servicing. For screenshots, set `NORTH_SHOTS` to an output directory and use a graphical Godot session.
 
 ## Eastworks
 

@@ -545,6 +545,7 @@ func release(g,p: Vector2):
 	g.save()
 
 func tick(g):
+	mosaic.listen(self,g)
 	line.tick(self,g)
 	duet.tick(self,g)
 	wire.tick(self,g)

@@ -118,13 +118,19 @@ static func limit(s) -> float:
 	var w: Dictionary = s.fleet.rail
 	var h: Dictionary = s.fleet.hive
 	var meters := delivery(w.car[0]) if w.car else LAP
+	var trip: int = s.Mosaic.next_trip(s)
+	if trip>=0: meters = s.Mosaic.clear_at(trip)
 	var stop: float = w.start+meters/(s.Rime.ratio(s)*R)
 	return h.anchor+(stop-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.rail
-	if w.car:
+	var trip: int = s.Mosaic.next_trip(s)
+	if trip>=0:
+		var m: Dictionary = s.fleet.mosaic
+		m.released = int(m.get("released",0)) | (1<<trip)
+	elif w.car:
 		var i: int = w.car[0]
 		while w.car and w.car[0]==i:
 			w.car.pop_front()

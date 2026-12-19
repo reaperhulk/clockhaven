@@ -106,6 +106,38 @@ func first_duet(g):
 	gesture(g,d.stop(1),d.stop(1))
 	assert(s.Duet.active(s))
 
+func sunburst(s):
+	await tap("display")
+	await tap("chapters")
+	await tap("chapter_10")
+	await shot("sunburst-picker")
+	await tap("sunburst")
+	var saved := FileAccess.get_file_as_bytes(s.SAVE)
+	await scene_changed
+	var g = current_scene
+	assert(g.playtest and g.chapters.site()==36 and g.chapters.initial=="0 / 48 rays")
+	assert(g.state.Rail.reward(g.state)==868 and g.state.Mosaic.ready(g.state))
+	if g.flight: g.flight.custom_step(3.)
+	g._process(.1)
+	var v = g.north.sunline
+	assert(v.inside and v.close==-1)
+	await shot("sunburst-start")
+	gesture(g,v.tag(g,2),v.tag(g,2))
+	gesture(g,v.hub(g,0),v.hub(g,1))
+	assert(g.state.Rail.active(g.state))
+	for i in 120:
+		g._process(.25)
+		if g.state.Mosaic.releasable(g.state): break
+	gesture(g,v.guide(g,2),v.tag(g,2))
+	assert(g.state.fleet.mosaic.trained==4)
+	g.save()
+	assert(FileAccess.get_file_as_bytes(s.SAVE)==saved)
+	await tap("display")
+	await tap("playtest")
+	await scene_changed
+	assert(not current_scene.playtest and current_scene.state.brass==817)
+	print("PASS: Sunburst playtest, train first press, save isolation")
+
 func run():
 	var s := preload("res://kingdom.gd").new()
 	if FileAccess.file_exists(s.SAVE):
@@ -119,6 +151,10 @@ func run():
 	await scene_changed
 	if "--late-only" in OS.get_cmdline_user_args():
 		await late_routes(s)
+		quit()
+		return
+	await sunburst(s)
+	if "--sunburst-only" in OS.get_cmdline_user_args():
 		quit()
 		return
 	var menu = current_scene.chapters

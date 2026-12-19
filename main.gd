@@ -3563,9 +3563,10 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive","unison","canon","firewatch","signals","replays","echoes","high","starfall","aurora","daybreak","high_noon"]: return
+			if action not in ["begin","sunburst","archive","unison","canon","firewatch","signals","replays","echoes","high","starfall","aurora","daybreak","high_noon"]: return
 			chapters.choosing = false
-			if action=="high_noon": trial = chapters.high_noon_start(survey,chapters.pick)
+			if action=="sunburst": trial = chapters.sunburst_start(survey,chapters.pick)
+			elif action=="high_noon": trial = chapters.high_noon_start(survey,chapters.pick)
 			elif action=="daybreak": trial = chapters.daybreak_start(survey,chapters.pick)
 			elif action=="aurora": trial = chapters.aurora_start(survey,chapters.pick)
 			elif action=="starfall": trial = chapters.starfall_start(survey,chapters.pick)
