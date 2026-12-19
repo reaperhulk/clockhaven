@@ -1,5 +1,8 @@
 extends RefCounted
 const F = preload("res://twinfalls.gd")
+const HOIST_STOP = preload("res://audio/catch.wav")
+const PRIME = preload("res://audio/return.wav")
+const FILL = preload("res://audio/spill.wav")
 const U := Vector3.UP
 const X := Vector3.RIGHT
 const Z := Vector3.BACK
@@ -419,8 +422,8 @@ func tick(v,g):
 		current = F.site(g.state)
 		g.north.view_rail(g,-5)
 		if current%7==0: g.survey.arrive(g)
-	if heard>=0 and heard!=F.count(g.state):
-		g.play_sound(g.LATCH,-8.)
+	if heard>=0 and heard<F.count(g.state):
+		g.play_sound(FILL,-8.)
 		note = ""
 	heard = F.count(g.state)
 
@@ -464,12 +467,12 @@ func release(v,g,key: int,p: Vector2):
 	elif key==36: view(g)
 	elif key==39:
 		if pressed_basin==F.count(s) and outlet(g,bypass_side).distance_to(p)<48 and F.bypass(s,pressed_basin,bypass_side):
-			g.play_sound(g.LATCH,-8.,p.x)
+			g.play_sound(HOIST_STOP,-9.,outlet(g,bypass_side).x)
 			g.save()
 	elif key==37:
 		for k in 2:
 			if pressed_site==F.site(s) and outlet(g,k).distance_to(p)<58. and F.prime(s,k):
-				g.play_sound(g.LATCH,-7.,p.x)
+				g.play_sound(PRIME,-8.,outlet(g,k).x)
 				g.save()
 				return
 	elif key in [34,38]:

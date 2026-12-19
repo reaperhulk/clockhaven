@@ -250,7 +250,31 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None):
+def check_twinfalls(signal, log):
+    line = next(x for x in Path(log).read_text().splitlines() if x.startswith("PASS: Twinfalls mix"))
+    end = int(line.split("|")[-1])
+    stereo = signal.reshape(-1, 1600, 2)
+    peaks = abs(stereo).max(axis=(1, 2))
+    # The wrong crank at 142, setup and idle frames must all be silent.
+    quiet = peaks.copy()
+    for frame, tail, pan in [(30, 16, .086), (78, 18, -.146), (165, 20, .146), (end, 40, 0.)]:
+        clip = stereo[frame-2:frame+tail].reshape(-1, 2)
+        level = abs(clip).max(axis=0)
+        assert .025 < peaks[frame-2:frame+3].max() < .11, (frame, level)
+        assert abs((level[1]-level[0])/level.sum()-pan) < .02, (frame, level)
+        quiet[frame-2:frame+tail] = 0
+    assert quiet.max() < .0001, quiet.argmax()
+    # Distinguish the low hoist catch from a repeated latch click, and
+    # the sustained cascade from the short bubbles of pressure transfer.
+    catch = stereo[163:181].reshape(-1, 2).mean(axis=1)
+    dominant = abs(np.fft.rfft(catch, 48000)).argmax()
+    assert abs(dominant-112) <= 3, dominant
+    assert peaks[81:85].max() > .025 and peaks[92:96].max() < .001
+    assert peaks[end+12:end+17].min() > .004
+    print("PASS: Twinfalls latch, west pump, east hoist and basin arrival")
+
+
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -268,6 +292,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if falls_log:
+        return check_twinfalls(signal, falls_log)
     if daybreak_log:
         return check_daybreak(signal, daybreak_log)
     if aurora_log:
@@ -349,4 +375,5 @@ if __name__ == "__main__":
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
-          sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None)
+          sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None,
+          sys.argv[3] if "--twinfalls" in sys.argv else None)

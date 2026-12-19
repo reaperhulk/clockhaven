@@ -263,6 +263,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/weir.wav" "$RUNNER_TEMP/inspection/weir.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/weir.wav" --weir "$RUNNER_TEMP/sound/weir.log"
 
+      - name: Check Twinfalls pump and hoist sounds against basin travel
+        if: matrix.suite == 'audio'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/twinfalls-prefs" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: Twinfalls mix' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/twinfalls.png" --script tests/twinfalls_audio.gd | tee "$RUNNER_TEMP/sound/twinfalls.log"
+          cp "$RUNNER_TEMP/sound/twinfalls.wav" "$RUNNER_TEMP/inspection/twinfalls.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/twinfalls.wav" --twinfalls "$RUNNER_TEMP/sound/twinfalls.log"
+
       - name: Measure workshop clicks against roof wheel travel
         if: matrix.suite == 'audio'
         run: |
