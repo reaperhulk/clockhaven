@@ -154,8 +154,18 @@ func play(t):
 			assert(w.heavy)
 		load_car(t)
 		if fast and R.count(s)>=24 and w.next:
+			var order: Array = w.next.duplicate()
 			dispatch(t)
-			assert(w.armed)
+			assert(R.active(s))
+			if w.laps==lap:
+				assert(w.armed and w.next==order)
+			else:
+				# A lighter chassis can arrive during the loading gestures.
+				# Dispatch now leaves immediately with the exact same order.
+				order.sort()
+				print("Departed after return on trip ",w.laps)
+				assert(w.laps==lap+1 and not w.armed and w.next.is_empty())
+				assert(w.car==order and R.distance(s)==0.)
 			if lap==9: continuity(s)
 			if lap==17: doubles(s)
 		var began: float = t.elapsed
