@@ -696,6 +696,8 @@ After the last Rain Choir score, use the comma key in Northreach or select Skywi
 
 The next connection can start at the tower currently being wired. It has no mechanical cost until its winch engages. A lamp load of one, two or three requires 10, 12 or 14 measures of water for the span. The projected load on the supplying tree sets the resistance. The two winches share the drive with the music boxes. Balance medals earned on the corner pumps lower their resistance, but Duets and the Crown Charter are optional.
 
+In the 3D inspection view, the six lanterns attach on odd twelfths of the span. The leading segment is split at the carriage between cable and pilot line. Its wheel turns by the distance along the sagging span divided by wheel radius. Inspection follows a queued cable automatically. The camera takes the nearer of the two side views and pulls back for the transfer.
+
 Six finished cables unlock separate winch ratios. The gear pair multiplies both pump speed and reflected torque by 1, 5 or 9. A shift preserves paid-out length. The new ratio applies to subsequent shaft travel. A stationary drive cannot pay out cable. A setting persists across queued spans on that side. Estimates use steady speed at the proposed load and include automatic transmission shifts.
 
 Run `godot --headless --script tests/skywire_capture.gd` to replay the two branches from the chapter save. Four shifts took 5m05s. Keeping direct drive (`-- --direct`) took 8m28s. The longest interval between gestures fell from 46s to 23s. Both runs earned the star. These simulated times exclude the optional Duet assists.

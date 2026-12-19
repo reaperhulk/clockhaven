@@ -22,6 +22,14 @@ var paid := 0
 var stopped := false
 var outlet := 640.
 var paying := []
+var carriage: Node3D
+var roller: Node3D
+var shade: MeshInstance3D
+var shade_material: StandardMaterial3D
+var halos := []
+var halo_material: ShaderMaterial
+var distances := PackedFloat64Array()
+const WHEEL := .23
 var castings := {}
 var previous := {}
 var deselect := false
@@ -64,6 +72,31 @@ func mast(v,map,n: int):
 	c.drum(body,U*1.85,.19,.42,TINT[1],.01,8)
 	store_casting(map,body,-1)
 
+# A captive wheel rolls along the thick cable, just behind the
+# crimp. The thinner pilot line continues from there to the far mast.
+func make_carriage(map,body):
+	var c = map.city
+	carriage = c.group(body,Vector3.ZERO)
+	var chassis = c.group(carriage,Vector3.ZERO)
+	var axis := Vector3(-.29,.11+WHEEL,0.)
+	var jaw := Vector3(.02,0.,0.)
+	c.drum(chassis,jaw,.17,.34,INK,-1,12).rotation.z = PI/2
+	for side in [-1,1]:
+		c.drum(chassis,jaw+Vector3(.14*side,0.,0.),.19,.06,c.GOLD,-1,12).rotation.z = PI/2
+		var arm = c.box(chassis,(axis+jaw)*.5+Vector3.BACK*.21*side,Vector3(.14,(axis-jaw).length(),.08),c.GOLD)
+		arm.rotation.z = atan2(jaw.x-axis.x,axis.y)
+		c.box(chassis,axis+Vector3(0.,.15,.21*side),Vector3(.09,.3,.08),c.GOLD)
+	c.box(chassis,axis+U*.3,Vector3(.25,.09,.5),INK)
+	c.drum(chassis,axis,.075,.56,c.GOLD,-1,10).rotation.x = PI/2
+	c.drum(chassis,axis+U*.445,.13,.2,c.LIT,-1,10)
+	map.Batch.bake_upright(chassis,c.metal)
+	roller = c.group(carriage,axis)
+	c.drum(roller,Vector3.ZERO,WHEEL,.32,INK,-1,16).rotation.x = PI/2
+	for side in [-1,1]:
+		c.drum(roller,Vector3.BACK*.16*side,.18,.02,c.GOLD,-1,12).rotation.x = PI/2
+		c.drum(roller,Vector3(.12,0.,.18*side),.04,.02,c.LIT,-1,8).rotation.x = PI/2
+	map.Batch.bake_upright(roller,c.metal)
+
 func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 	var c = map.city
 	var body = c.group(root,roof(v,a))
@@ -73,6 +106,9 @@ func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 	var tint: Color = TINT[pump/27]
 	var key := roundi(length*100.)*2+pump/27
 	if not moving and reuse(body,key): return [a,pump,body,[]]
+	if moving:
+		make_carriage(map,body)
+		distances = PackedFloat64Array([0.])
 	var prev := Vector3.ZERO
 	var pieces := []
 	for j in range(1,13):
@@ -84,6 +120,9 @@ func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 		if moving:
 			cord.reparent(part,false)
 			cord.position -= prev
+			var pilot = c.drum(part,cord.position,.038,cord.mesh.height,c.GOLD,-1,6)
+			pilot.quaternion = cord.quaternion
+			distances.append(distances[-1]+cord.mesh.height)
 			pieces.append(part)
 		if j%2:
 			var lamp = c.group(body,p) if moving else body
@@ -103,12 +142,63 @@ func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 	if not moving: store_casting(map,body,key)
 	return [a,pump,body,pieces]
 
+# A single translucent plane below the lowest pendant quiets the
+# distant rooftops. Fade it before the camera leaves the span.
+func frame_span(v,g):
+	if not root: return
+	var returning: bool = shade and shade.visible and g.flight and g.flight.is_running() and not post.opened
+	if (not detail and not returning) or not v.inside or v.close!=-10:
+		for halo in halos: halo.visible = false
+		if shade: shade.visible = false
+		return
+	if not shade:
+		shade = MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(190.,190.)
+		shade.mesh = plane
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shade_material = StandardMaterial3D.new()
+		shade_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shade_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shade.material_override = shade_material
+		root.add_child(shade)
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE*3.4
+		halo_material = ShaderMaterial.new()
+		halo_material.shader = preload("res://halo.gdshader")
+		halo_material.set_shader_parameter("front_offset",.56)
+		for i in 6:
+			var halo := MeshInstance3D.new()
+			halo.mesh = quad
+			halo.material_override = halo_material
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(halo)
+			halos.append(halo)
+	var fade := 1.-smoothstep(21.,34.,g.zoom)
+	shade.visible = fade>.001
+	if shade.visible: shade_material.albedo_color = Color(.016,.044,.105,.58*fade)
+	halo_material.set_shader_parameter("saturation",fade)
+	if not detail: return
+	var a := roof(v,detail[0])
+	var b := roof(v,detail[1])
+	shade.position = (a+b)*.5-U*3.55
+	var s = g.state
+	var live: bool = W.active(s) and detail==s.fleet.wire.live
+	var pump: int = s.fleet.wire.pump if live else W.source(W.tree(s),detail[1])
+	halo_material.set_shader_parameter("tint",TINT[pump/27])
+	for i in 6:
+		var f := (2*i+1)/12.
+		halos[i].visible = shade.visible and (not live or W.progress(s)>=f)
+		halos[i].position = a.lerp(b,f)-U*(5.*f*(1.-f)+1.13)
+
 func sync(v,map,s):
 	if not s.Duet.open(s):
 		post.sync(v,map,s)
 		if root:
 			root.queue_free()
 			root = null
+			shade = null
+			halos.clear()
 			spans.clear()
 			previous.clear()
 			towers.clear()
@@ -146,12 +236,26 @@ func sync(v,map,s):
 	var i := 0
 	for j in 12:
 		var part = paying[3][i]
-		part.visible = steps>j
-		if part.visible:
-			var cord = part.get_child(0)
-			var f := clampf(steps-j,.0001,1.)
+		var cord = part.get_child(0)
+		var pilot = part.get_child(1)
+		var f := clampf(steps-j,0.,1.)
+		var delta: Vector3 = cord.quaternion*U*cord.mesh.height
+		cord.visible = f>0.
+		pilot.visible = f<1.
+		if cord.visible:
 			cord.scale.y = f
-			cord.position = cord.transform.basis.y*cord.mesh.height*.5
+			cord.position = delta*(f*.5)
+		if pilot.visible:
+			pilot.scale.y = 1.-f
+			pilot.position = delta*((1.+f)*.5)
+		if j==mini(11,int(steps)):
+			var distance := lerpf(distances[j],distances[j+1],f)
+			var clearance := minf(distance,distances[-1]-distance)
+			carriage.visible = clearance>.67
+			carriage.position = part.position+delta*f
+			carriage.rotation.z = atan2(delta.y,delta.x)
+			carriage.scale = Vector3.ONE*maxf(.001,smoothstep(.67,1.28,clearance))
+			roller.rotation.z = -fmod(distance/WHEEL,TAU)
 		i += 1
 		if j%2==0:
 			paying[3][i].visible = steps>=j+1
@@ -252,11 +356,16 @@ func tick(v,g):
 		selected = -1
 		heard = -1
 		detail = []
+		frame_span(v,g)
 		return
 	var s = g.state
 	# Use the same arclength thresholds as the six physical lanterns.
 	# Discard skipped contacts on re-entry and during offline catch-up.
 	var active := W.active(s)
+	if detail and active and detail!=s.fleet.wire.live:
+		detail = s.fleet.wire.live.duplicate()
+		g.north.view_rail(g,-10,true)
+	frame_span(v,g)
 	var dest: int = s.fleet.wire.live[1] if active else -1
 	var source: int = s.fleet.wire.live[0] if active else -1
 	var lamps := floori((12.*W.progress(s)+1.)*.5) if active else 0
@@ -351,7 +460,12 @@ func overlay(v,h) -> Array:
 		h.panel(521,640,238,46,h.INK,h.GOLD,12)
 		h.label(521,670,"Return to grid" if detail else "Inspect cable",17,h.GOLD,true,238)
 	if detail:
-		return [title,"Tap to return to the grid" if not W.active(s) else help.get_slice("   •   Drag",0)]
+		if not W.active(s): return [title,"Tap to return to the grid"]
+		var pump: int = s.fleet.wire.pump
+		var ratio: float = W.RATIOS[W.gear(s,pump)]
+		var lamps := floori((12.*W.progress(s)+1.)*.5)
+		title = "%s winch   •   %d×   •   %d / 6 lanterns"%["East" if pump else "West",ratio,lamps]
+		return [title,help.get_slice("   •   Drag",0)]
 	var hover := hit(v,g,h.mouse)
 	var preview := not queue and selected>=0 and W.valid(net,selected,hover)
 	var paths := [PackedVector2Array(),PackedVector2Array()]

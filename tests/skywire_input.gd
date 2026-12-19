@@ -1,6 +1,29 @@
 extends "res://tests/charter.gd"
 const W = preload("res://skywire.gd")
 
+func check_carriage(d,s):
+	var steps := W.progress(s)*12.
+	var j := mini(11,int(steps))
+	var link = d.paying[3][j+(j+1)/2]
+	var cord = link.get_child(0)
+	var pilot = link.get_child(1)
+	var tip: Vector3 = cord.position+cord.basis.y*cord.mesh.height*.5
+	var start: Vector3 = pilot.position-pilot.basis.y*pilot.mesh.height*.5
+	assert(tip.distance_to(start)<.0001)
+	assert(d.carriage.position.distance_to(link.position+tip)<.0001)
+	var travel := lerpf(d.distances[j],d.distances[j+1],steps-j)
+	assert(absf(angle_difference(d.roller.rotation.z,-travel/d.WHEEL))<.0001)
+	var count := 0
+	for k in 6:
+		if d.paying[3][3*k+1].visible: count += 1
+	assert(count==d.paid and count==floori((steps+1.)*.5))
+	if d.shade.visible:
+		for k in 6:
+			assert(d.halos[k].visible==(k<count))
+			if k<count:
+				var lamp = d.paying[3][3*k+1]
+				assert(d.halos[k].global_position.distance_to(lamp.global_position-Vector3.UP*1.13)<.001)
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,14)
@@ -122,6 +145,44 @@ func run():
 				var arm = d.paying[3][segment+(segment+1)/2].get_child(0)
 				assert(is_equal_approx(arm.scale.y,fposmod(W.progress(s)*12.,1.)))
 				await shot("wire-detail")
+				var start_yaw: float = g.yaw
+				var anchor: Vector3 = g.focus
+				assert(d.shade.visible and d.carriage.visible)
+				var next := W.queued(s).duplicate()
+				for tick in 600:
+					if not W.queued(s): break
+					g._process(.05)
+					elapsed += .05
+					if W.queued(s): check_carriage(d,s)
+				assert(d.detail==next and d.detail==s.fleet.wire.live and g.flight.is_running())
+				assert(g.focus.distance_to(anchor)<.001)
+				# Keep the screenshot between simulation steps from advancing the tween.
+				paused = true
+				g.flight.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+				var last := anchor
+				var peak := 0.
+				for frame in 120:
+					if not g.flight.is_running(): break
+					g.flight.custom_step(1./60.)
+					g.update_camera()
+					g._process(1./60.)
+					elapsed += 1./60.
+					assert(g.camera.get_cull_mask_value(1))
+					peak = maxf(peak,g.zoom)
+					if g.zoom>34.: assert(not d.shade.visible)
+					if frame==40: await shot("wire-crossing")
+					assert(g.focus.distance_to(last)/g.zoom<.065)
+					last = g.focus
+				paused = false
+				assert(peak>26. and absf(angle_difference(start_yaw,g.yaw))<.001)
+				assert(d.shade.visible and not g.flight.is_running())
+				for tick in 200:
+					if W.progress(s)>.54: break
+					g._process(.1)
+					elapsed += .1
+					check_carriage(d,s)
+				assert(d.detail==next and d.paid==3)
+				await shot("wire-handoff")
 				press(g,d.LOOK.get_center())
 				g._process(0.)
 				assert(g.camera.get_cull_mask_value(1))

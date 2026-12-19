@@ -607,7 +607,7 @@ func tower_bounds(site: Dictionary, right: Vector3, up: Vector3) -> Rect2:
 # Both ends use the regular cameras so Esc can interrupt at any point.
 func follow_tool(t: float, game, origin: Vector3, target: Vector3, start: Vector3, finish: Vector3):
 	var arc := 4*t*(1-t)
-	if sunline.inside and sunline.close==-13:
+	if sunline.inside and sunline.close in [-13,-10]:
 		# Pull out before crossing a row. The shared spindle stays in
 		# frame on short transfers, with zero velocity at both ends.
 		var span := origin.distance_to(target)
@@ -1185,10 +1185,14 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			var route: Array = sunline.wire.detail
 			var start_roof := sunline.wire.roof(sunline,route[0])
 			var end_roof := sunline.wire.roof(sunline,route[1])
-			pos = sunline.root.global_position+(start_roof+end_roof)*.5-Vector3.UP*2.6
+			pos = sunline.root.global_position+(start_roof+end_roof)*.5-Vector3.UP*1.65
 			size = 20.8
 			yaw = atan2(start_roof.z-end_roof.z,end_roof.x-start_roof.x)
-			tilt = .77
+			# A line looks the same from either side. Avoid flipping the
+			# city around when a queued cable runs the other way.
+			yaw += .23
+			if absf(angle_difference(game.yaw,yaw))>PI*.5: yaw += PI
+			tilt = .55
 		if sunline.close==-8:
 			pos = sunline.root.global_position+sunline.canopy.center(sunline,sunline.canopy.focus)
 			size = 24.
@@ -1432,7 +1436,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 		var duration := 1.1+absf(game.yaw-yaw)*.35
 		if sunline.inside and sunline.close==-12:
 			duration = minf(2.6,duration+game.focus.distance_to(pos)*.005)
-		if sunline.inside and sunline.close==-13:
+		if sunline.inside and sunline.close in [-13,-10]:
 			duration = clampf(.74+game.focus.distance_to(pos)*.011,.86,1.7)
 		game.flight.tween_method(follow_tool.bind(game,game.focus,pos,start_view,end_view),0.,1.,duration)
 		return
