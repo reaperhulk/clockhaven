@@ -67,6 +67,12 @@ func axes(v) -> Dictionary:
 func refit(t,g,v):
 	if DisplayServer.get_name()=="headless": return
 	var s = g.state
+	var roll = g.race_sound
+	var muted: bool = s.muted
+	var sounded := 0
+	var isolated := 0
+	s.muted = false
+	if not roll.player: roll.setup(g)
 	var peak := 0.
 	var error := 0.
 	var samples := 0
@@ -99,6 +105,26 @@ func refit(t,g,v):
 				error = maxf(error,absf(turn-step))
 				if side==0: step *= -float(H.TEETH[draft[j]])/H.TEETH[2-draft[j]]
 		if not draft.has(-1): check_train(v,0)
+		g.north.pointer = slot
+		g._process(1./30.)
+		var pose := axes(v)
+		g._process(1./30.)
+		var current := axes(v)
+		var rotation := absf(pose[2*k].signed_angle_to(current[2*k],Vector3.UP))
+		if rotation<.000001:
+			isolated += 1
+			assert(not roll.player.playing)
+		else:
+			sounded += 1
+			assert(roll.player.playing and roll.player.stream==roll.ARBOR)
+			var hz: float = roll.player.pitch_scale*32./roll.ARBOR.get_length()
+			assert(absf(hz-rotation*30*H.TEETH[draft[k]]/TAU)<.001)
+	assert(sounded==8 and isolated==4)
+	print("PASS: High Line sound | ",sounded," tooth rates | ",isolated," disconnected pairs")
+	g.state.muted = true
+	g._process(1./30.)
+	assert(not roll.player.playing)
+	g.state.muted = muted
 	assert(samples>75 and peak<.00001 and error<.00001,str([samples,peak,error]))
 	print("PASS: High Line refits | ",samples," unchanged wheels | peak jump ",rad_to_deg(peak)," degrees | first frame error ",rad_to_deg(error)," degrees")
 

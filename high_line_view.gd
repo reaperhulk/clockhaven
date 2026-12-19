@@ -23,6 +23,7 @@ var root: Node3D
 var groups := {}
 var seen := -1
 var moving := []
+var drivers := PackedFloat64Array([0.,0.,0.,0.,0.,0.])
 var cache := []
 var origin := Vector3.ZERO
 
@@ -144,15 +145,18 @@ func sync(w,parent,map,s,show: bool):
 	# Keep the phase unwrapped until each ratio is applied. A gap leaves
 	# the remaining teeth aligned but isolated from the live spindle.
 	var travel: float = s.Honey.travel(s)
-	for link in moving:
+	for index in moving.size():
+		var link: Array = moving[index]
 		var phase: float = -travel*link[0]
-		for pair in link[1]:
+		for j in link[1].size():
+			var pair: Array = link[1][j]
 			if pair.is_empty():
 				phase = 0.
 				continue
 			var k: int = pair[0]
 			var p: Vector3 = pair[3]
 			phase += pair[4]
+			if index==at: drivers[j] = phase
 			groups[k].set_instance_transform(pair[1],Transform3D(Basis(U,fmod(phase,TAU)),p))
 			phase = H.output(phase,k)
 			groups[5-k].set_instance_transform(pair[2],Transform3D(Basis(U,fmod(phase,TAU)),p+X*PITCH))

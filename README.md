@@ -1074,8 +1074,14 @@ The 25 gaps between neighboring towers each fit six gear pairs. Drag a pair onto
 
 The numbers below the bridge show the speed after each pair, relative to the common drive. **Reduce** uses 28 teeth driving 40 and **Boost** uses 40 driving 28. These cancel exactly. **Direct** uses two 34-tooth gears and preserves the speed. For example, a ×0.70 input followed by Boost gives ×1.00. Keep every shaft between ×0.49 and ×2.04.
 
-Hover over a fitted pair to see its tooth counts and current input and output RPM. Drag a replacement over the same seat to preview the change at the current drive speed. A disconnected pair identifies the first gap upstream. Refitting a pair preserves the position of every other wheel.
+Hover over a fitted pair to see its tooth counts and current input and output RPM. Listen for the rhythm of the teeth passing through the mesh. Away from the seats you hear the last connected pair. A stalled shaft or an isolated pair falls silent. Adjust this layer in **Display → Gears**. Drag a replacement over the same seat to preview the change at the current drive speed. A disconnected pair identifies the first gap upstream. Refitting a pair preserves the position of every other wheel.
 
 Match the right arrow to enable the 18B brass test. Each star above a pair is an optional intermediate speed. Matching one adds 180 trade to the 400 for coupling the shafts. Slower intermediate shafts need less torque. The load panel compares required torque with available torque and predicts the receiving speed under test load. The governor can shift down when the test begins. The test takes one real input revolution under load. Refit earlier spans for free and earn only improvements to the best trade on each span.
 
 To inspect all 25 bridges, use the Echo Rings capture command above with `-- --high` after the script path. This skips the audio recording and checks pitch distances, gear phase and shaft motion on the rendered bridges.
+
+To record a 19-second sound check with music off and gears at Full, run the following command with a fresh save directory. Listen for the second pair clicking into place without rolling, then the first pair closing the gap, shifting from Direct to Reduce to Boost, and the load settling as the clutch engages.
+
+```sh
+XDG_DATA_HOME="$(mktemp -d)" HIGH_WAV="$PWD/high.wav" godot --headless --audio-driver Dummy --script tests/echo_capture.gd -- --high
+```

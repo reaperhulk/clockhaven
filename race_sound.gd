@@ -1,6 +1,6 @@
 extends RefCounted
 ## One voice follows the 18-tooth race driver or the nearest connected
-## 32-tooth Northreach hub, independent of the selected reduction.
+## 32-tooth Northreach hub, or one mesh on the High Line.
 const ROLL = preload("res://audio/race.wav")
 const ARBOR = preload("res://audio/arbor.wav")
 const GAIN = [0.,.026,.052]
@@ -50,7 +50,34 @@ func tick(game, travel: float, dt: float):
 	var load := .64+.36*minf(1.,(s.levels[1]+s.levels[2]+s.levels[3])/5.)
 	var start: float = game.island.motion-travel
 	var sample := ROLL
-	if game.north.browsing:
+	if game.north.browsing and s.Beacons.High.inside(s):
+		var view = game.north.sunline.line.parade.watch.chimes.high
+		var h: Dictionary = s.fleet.beacons.high
+		var draft: Array = h.drafts[h.at]
+		var j: int = view.slot(game,game.north.pointer)
+		var gap := draft.find(-1)
+		if gap<0: gap = draft.size()
+		if j<0: j = gap-1
+		if j<0 or j>=gap:
+			stop()
+			return
+		# One arbor loop has 32 contacts. Use the unwrapped driver pose
+		# so the envelope crosses one peak per tooth, in either direction.
+		var teeth: int = s.Beacons.High.TEETH[draft[j]]
+		var now: float = (view.drivers[j]-PI/2)*teeth/32.*(-1 if j%2==0 else 1)
+		var key: int = -2-(h.at*6+j)*3-draft[j]
+		if hub!=key:
+			hub = key
+			phase = now
+			quiet()
+			return
+		start = phase
+		travel = absf(now-phase)
+		phase = now
+		sample = ARBOR
+		proximity = 1.
+		load = 1.2
+	elif game.north.browsing:
 		# Sample the posed hub after Northreach sync. Each mesh reverses
 		# its parent, so adjacent streets can have opposite handedness.
 		var nearest := -1
