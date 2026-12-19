@@ -260,6 +260,8 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/music-prefs" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: chamber score' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/chamber.png" --script tests/chamber.gd
           cp "$RUNNER_TEMP/sound/chamber.wav" "$RUNNER_TEMP/inspection/chamber.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/chamber.wav" --music
+          mkdir -p "$RUNNER_TEMP/inspection/soundtrack"
+          XDG_DATA_HOME="$RUNNER_TEMP/browser-prefs" SCORE_DIR="$RUNNER_TEMP/inspection/soundtrack" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect 'PASS: soundtrack browser' godot --audio-driver Dummy --script tests/chamber.gd -- --browser
 
       - name: Check water and gate sounds against screw travel
         if: matrix.suite == 'audio'

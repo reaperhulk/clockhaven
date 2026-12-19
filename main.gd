@@ -3524,12 +3524,20 @@ func act(action, hand_fitted := false):
 	if controls_open:
 		if action=="close" or action=="controls": controls_open = false
 		return
-	if display.opened:
+	if display.opened and action!="mute":
 		if action is String and action.begins_with("gear_level"):
 			race_sound.select_level(self,int(action.substr(10)))
 			return
 		if action is String and action.begins_with("music_level"):
 			chamber.select_level(self,int(action.substr(11)))
+			return
+		if action=="soundtrack":
+			chamber.browsing = true
+			return
+		if chamber.browsing:
+			if action=="score_back": chamber.browsing = false
+			elif action is String and action.begins_with("piece_") and not state.muted:
+				chamber.play_once(int(action.trim_prefix("piece_")))
 			return
 		if playtest and action=="copy_test":
 			DisplayServer.clipboard_set(gaps.report(self))
@@ -3756,8 +3764,12 @@ func _input(event):
 		if event.keycode in [KEY_F3, KEY_P]:
 			overlay.toggle()
 			return
+		if event.keycode==KEY_M and display.opened and chamber.browsing:
+			act("mute")
+			return
 		if event.keycode == KEY_ESCAPE and display.opened:
-			if chapters.choosing: chapters.choosing = false
+			if chamber.browsing: chamber.browsing = false
+			elif chapters.choosing: chapters.choosing = false
 			else: display.opened = false
 			return
 		if event.keycode == KEY_F11:

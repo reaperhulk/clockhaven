@@ -4813,11 +4813,55 @@ func controls_menu():
 			2: tip = "Slide a blue end inward at 4,100 brass. At 6,350, join the axle halves. Press F to see both ends."
 	label(147,698,tip,16,MINT,false,986)
 
+func soundtrack_menu():
+	var music = game.chamber
+	var muted: bool = game.state.muted
+	var available: bool = music.enabled and music.level>0 and not muted
+	var playing: bool = music.enabled and music.players[0].playing
+	panel(342,42,596,716,INK,EDGE,22)
+	label(342,96,"Clockhaven",33,GOLD,true,596)
+	label(342,129,"CHAMBER MUSIC",14,FAINT,false,596)
+	label(342,178,music.caption(muted),25,MINT,true,596)
+	var seconds := int(music.elapsed())
+	var length := int(music.SECONDS[music.track]) if playing else 0
+	var progress := clampf(float(seconds)/maxi(1,length),0.,1.)
+	draw_rect(Rect2(429,207,422,4),EDGE)
+	draw_rect(Rect2(429,207,422*progress,4),MINT)
+	label(366,215,"%d:%02d"%[seconds/60,seconds%60],15,WHITE,false,58)
+	label(856,215,"%d:%02d"%[length/60,length%60],15,WHITE,false,58)
+	for i in music.PIECES.size():
+		var x : int = 372+275*(i/6)
+		var y : int = 246+58*(i%6)
+		var active: bool = i==music.queued or (music.queued<0 and playing and i==music.track)
+		var color := MINT if active else WHITE if available else FAINT
+		panel(x,y,261,48,PANEL,MINT if active else EDGE,12,"piece_"+str(i) if available else null)
+		label(x+15,y+30,"%02d"%(i+1),14,GOLD if active else FAINT)
+		label(x+47,y+30,music.PIECES[i].capitalize(),17,color)
+		var duration: int = music.SECONDS[i]
+		label(x+193,y+30,"%d:%02d"%[duration/60,duration%60],15,FAINT,false,62)
+	label(647,566,"11 pieces   •   12 min 42 sec",15,FAINT,false,261)
+	var hint := "Select a piece to play it once. Shuffle resumes afterward."
+	if muted: hint = "Press M to unmute the game."
+	elif music.level==0: hint = "Choose Soft or Full to listen."
+	elif music.yielding_to_solo: hint = "Music resumes when the city finishes its solo."
+	label(342,629,hint,16,WHITE,false,596)
+	label(372,699,"Music",17,WHITE)
+	for i in 3:
+		var x := 438+85*i
+		var active: bool = music.level==i
+		panel(x,670,79,46,PANEL,MINT if active else EDGE,12,"music_level"+str(i))
+		label(x,699,music.LEVELS[i],16,MINT if active else WHITE,false,79)
+	panel(736,670,172,46,GOLD,GOLD,14,"score_back")
+	label(736,699,"Back   [Esc]",17,INK,false,172)
+
 func display_menu():
 	hits.clear()
 	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
 	if game.chapters.choosing:
 		game.chapters.draw(self)
+		return
+	if game.chamber.browsing:
+		soundtrack_menu()
 		return
 	panel(380,48,520,709,INK,EDGE,22)
 	label(380,108,"Display & sound",34,GOLD,true,520)
@@ -4864,6 +4908,8 @@ func display_menu():
 		var active: bool = game.chamber.level==i
 		panel(x,686,79,46,PANEL,MINT if active else EDGE,12,"music_level"+str(i))
 		label(x,715,game.chamber.LEVELS[i],16,MINT if active else WHITE,false,79)
+	panel(741,628,124,46,PANEL,GOLD,12,"soundtrack")
+	label(741,657,"Soundtrack",16,GOLD,false,124)
 	panel(741,686,124,46,GOLD,GOLD,15,"close")
 	label(741,715,"Done",17,INK,false,124)
 	if game.playtest:

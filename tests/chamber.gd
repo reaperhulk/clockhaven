@@ -78,6 +78,91 @@ func check_arbors(game):
 	game.chamber.level = 2
 	print("PASS: northern hubs reverse, stall and leave earshot")
 
+func click(game,action: String):
+	var pos: Vector2 = game.hud.hits[action].get_center()
+	assert(game.hud.target(pos)==action)
+	for down in [true,false]:
+		var ev := InputEventMouseButton.new()
+		ev.position = pos
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		game._input(ev)
+
+func browser_frame(game,photo := ""):
+	game.hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	if photo and OS.get_environment("SCORE_DIR"):
+		assert(root.get_texture().get_image().save_png(OS.get_environment("SCORE_DIR")+"/"+photo+".png")==OK)
+
+func wait_for_music(game,index: int):
+	var music = game.chamber
+	for i in 200:
+		music.tick(game,1./30.)
+		if music.track==index and music.players[0].playing and music.queued<0: return
+		await process_frame
+	assert(false,"Track failed to start")
+
+func browser(game):
+	var music = game.chamber
+	game.act("display")
+	await browser_frame(game,"settings")
+	click(game,"soundtrack")
+	assert(music.browsing)
+	await browser_frame(game)
+	# A selection during the first threaded load must leave Lanterns unspent.
+	music.request()
+	assert(music.track==0 and not music.pending.is_empty())
+	click(game,"piece_8")
+	await wait_for_music(game,8)
+	assert(music.manual and music.recent.is_empty())
+	for i in 40: music.tick(game,1./30.)
+	assert(music.players[1].volume_linear>.07 and music.players[2].volume_linear>.06)
+	for player in music.players: player.seek(37.)
+	await process_frame
+	await browser_frame(game,"escapement")
+	click(game,"piece_9")
+	music.tick(game,1./30.)
+	assert(music.players[0].playing and music.switching>0.)
+	click(game,"piece_10")
+	await wait_for_music(game,10)
+	assert(music.manual and music.recent.is_empty())
+	for player in music.players:
+		assert(player.stream.resource_path.contains("afterglow"))
+	click(game,"music_level0")
+	await browser_frame(game,"off")
+	assert(not game.hud.hits.has("piece_0") and not music.players[0].playing)
+	click(game,"music_level1")
+	await wait_for_music(game,0)
+	assert(not music.manual and music.recent==[0])
+	var before: Array = music.bag.duplicate()
+	await browser_frame(game)
+	click(game,"piece_9")
+	await wait_for_music(game,9)
+	await browser_frame(game,"quayside")
+	assert(music.bag==before and music.recent==[0])
+	click(game,"score_back")
+	for i in 220: music.tick(game,1./30.)
+	assert(music.players[1].volume_linear<.001 and music.players[2].volume_linear<.001)
+	await browser_frame(game)
+	click(game,"soundtrack")
+	var ev := InputEventKey.new()
+	ev.pressed = true
+	ev.keycode = KEY_M
+	game._input(ev)
+	assert(game.state.muted and game.display.opened and music.browsing)
+	game._input(ev)
+	assert(not game.state.muted)
+	ev.keycode = KEY_ESCAPE
+	game._input(ev)
+	assert(not music.browsing and game.display.opened)
+	await browser_frame(game)
+	click(game,"soundtrack")
+	await browser_frame(game)
+	click(game,"score_back")
+	assert(not music.browsing and game.display.opened)
+	print("PASS: soundtrack browser, fades, last request, shuffle isolation, mute and back")
+	quit()
+
 func run():
 	if FileAccess.file_exists("user://display.cfg") or FileAccess.file_exists("user://kingdom.cfg"):
 		quit(1)
@@ -88,12 +173,16 @@ func run():
 	game.set_process(false)
 	var music = game.chamber
 	assert(music.enabled and music.players.size()==3 and music.level==1)
+	if "--browser" in OS.get_cmdline_user_args():
+		await browser(game)
+		return
 	var total := 0.
 	for title in music.PIECES:
 		var length := 0.
 		for stem in music.PARTS:
 			var stream = load("res://audio/score/%s_%s.ogg"%[title,stem])
 			assert(not stream.loop and stream.get_length()>30.)
+			assert(absf(stream.get_length()-music.SECONDS[music.PIECES.find(title)])<.51)
 			if length: assert(absf(length-stream.get_length())<.001)
 			length = stream.get_length()
 		total += length

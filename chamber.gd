@@ -2,6 +2,7 @@ extends RefCounted
 ## Three synchronized, pre-rendered parts. Use audio time for playback and
 ## real frame time for fades. The simulation never advances the soundtrack.
 const PIECES = ["lanterns","frost","wings","river","foundry","sluices","canopy","meridian","escapement","quayside","afterglow"]
+const SECONDS = [43,52,36,47,70,57,58,93,85,90,133]
 const PARTS = ["keys","strings","wind"]
 const LEVELS = ["Off","Soft","Full"]
 const GAIN = [0.,.18,.34]
@@ -17,6 +18,33 @@ var level := 1
 var enabled := false
 var cycle := 0
 var history_file := ""
+var browsing := false
+var manual := false
+var queued := -1
+var discard_pending := false
+var switching := 0.
+var yielding_to_solo := false
+
+func play_once(index: int):
+	if not enabled or level==0 or index not in range(PIECES.size()): return
+	queued = index
+	rest = 0.
+	if players[0].playing and switching<=0.: switching = .22
+
+func caption(muted: bool) -> String:
+	if muted: return "Sound muted"
+	if level==0: return "Music off"
+	if not enabled: return "Music unavailable"
+	if queued>=0: return "Next   •   "+PIECES[queued].capitalize()
+	if not pending.is_empty(): return "Loading   •   "+PIECES[track].capitalize()
+	if yielding_to_solo: return "Listening to the city"
+	if not players[0].playing: return "Next piece in %d s"%maxi(0,ceili(rest))
+	return PIECES[track].capitalize()
+
+func elapsed() -> float:
+	if players.is_empty() or not players[0].playing: return 0.
+	return players[0].get_playback_position()
+
 
 # Music is shared across kingdoms. Store only a shuffle position, never
 # playback time. Ignore stale history if the catalogue changes.
@@ -67,7 +95,7 @@ func setup(game):
 	players[0].finished.connect(pause_between_pieces)
 
 func pause_between_pieces():
-	rest = random.randf_range(24.,54.)
+	rest = 0. if queued>=0 else random.randf_range(24.,54.)
 
 func select_level(game,value: int):
 	level = clampi(value,0,2)
@@ -79,6 +107,9 @@ func select_level(game,value: int):
 	if cfg.save(game.display.FILE)!=OK: game.hud.notify("Could not save music setting")
 
 func silence():
+	discard_pending = not pending.is_empty()
+	queued = -1
+	switching = 0.
 	for player in players:
 		player.stop()
 		player.volume_linear = 0.
@@ -87,21 +118,26 @@ func feature():
 	# Leave a little space for the last bell or pipe to decay.
 	foreground = 4.
 
-func choose() -> int:
+func choose(commit := true) -> int:
 	if bag.is_empty():
 		for i in PIECES.size(): bag.append(i)
 		cycle += 1
 	# Leave at least half a set between repeats across a shuffle.
 	# Each draw also removes a title from the previous set's history.
 	var eligible := bag.filter(func(i): return i not in recent)
-	var next: int = eligible.front() if track<0 else eligible[random.randi_range(0,eligible.size()-1)]
+	var next: int = eligible.front() if recent.is_empty() else eligible[random.randi_range(0,eligible.size()-1)]
+	if commit: advance_shuffle(next)
+	return next
+
+func advance_shuffle(next: int):
 	bag.erase(next)
 	recent.append(next)
 	if recent.size()>PIECES.size()/2: recent.pop_front()
-	return next
 
 func request():
-	track = choose()
+	manual = queued>=0
+	track = queued if manual else choose(false)
+	queued = -1
 	for part in PARTS:
 		var path := "res://audio/score/%s_%s.ogg"%[PIECES[track],part]
 		if ResourceLoader.load_threaded_request(path)!=OK:
@@ -122,8 +158,16 @@ func start_if_ready():
 		players[i].stream = ResourceLoader.load_threaded_get(pending[i])
 		players[i].volume_linear = 0.
 	pending.clear()
+	# Always collect threaded requests. A newer selection or mute can
+	# supersede an unheard piece without using up its shuffle position.
+	if queued>=0 or discard_pending:
+		discard_pending = false
+		rest = 0.
+		return
 	for player in players: player.play()
-	remember_shuffle()
+	if not manual:
+		advance_shuffle(track)
+		remember_shuffle()
 
 func tick(game,dt: float):
 	if not enabled: return
@@ -135,6 +179,15 @@ func tick(game,dt: float):
 	var quiet: bool = foreground>0 or game.carillon.open or (game.north.browsing and (
 		game.north.organ.inside or game.north.choir.inside or game.north.music.showing(game.north,s)
 		or (game.north.hours.inside and s.Chorus.ready(s))))
+	if browsing and foreground<=0.: quiet = false
+	yielding_to_solo = quiet
+	if switching>0.:
+		var fraction := maxf(0.,1.-dt/switching)
+		switching = maxf(0.,switching-dt)
+		for player in players:
+			player.volume_linear *= fraction
+			if switching<=0.: player.stop()
+		if switching>0.: return
 	if not players[0].playing:
 		if quiet: return
 		rest -= dt
@@ -144,16 +197,17 @@ func tick(game,dt: float):
 		return
 	var gain: float = GAIN[level] if not quiet else 0.
 	# Leave space for all six pitches without cutting off a phrase on every click.
-	if s.starting(): gain *= .21
-	elif not s.levels[0]: gain *= .45  # Keep the first motor ticks audible during assembly.
-	# Keep valve and feed clicks clear without pulsing the score on every cut.
-	if game.north.browsing and game.north.cutter.inside: gain *= .5
+	# The browser previews the full arrangement even in a new kingdom.
+	if not browsing:
+		if s.starting(): gain *= .21
+		elif not s.levels[0]: gain *= .45
+		if game.north.browsing and game.north.cutter.inside: gain *= .5
 	for i in players.size():
 		var target := gain
-		if i==1: target *= .76 if s.levels[1] else 0.
-		if i==2: target *= .62 if s.complete(1) else 0.
+		if i==1: target *= .76 if browsing or s.levels[1] else 0.
+		if i==2: target *= .62 if browsing or s.complete(1) else 0.
 		# Thin the orchestration on return visits to a restored city.
-		if cycle>1 and (track+cycle)%4==i and s.complete(1): target *= .18
+		if not browsing and cycle>1 and (track+cycle)%4==i and s.complete(1): target *= .18
 		var player := players[i]
 		var fade := 16. if quiet else .75
 		player.volume_linear = lerpf(player.volume_linear,target,1.-exp(-fade*dt))
