@@ -183,6 +183,7 @@ func play(t):
 	await t.chapter(preload("res://tests/dawn_carillon.gd"))
 	await t.chapter(preload("res://tests/echo_rings.gd"))
 	await t.chapter(preload("res://tests/high_line.gd"))
+	await t.chapter(preload("res://tests/starfall.gd"))
 	t.key(KEY_ESCAPE)
 	t.settle()
 	t.visit(map.freight_point(game,8,true))

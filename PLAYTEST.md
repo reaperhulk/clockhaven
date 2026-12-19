@@ -464,3 +464,10 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 1. After linking span 25, select Economy. Try moving a reduction earlier without missing either arrow. Does the torque readout tell you whether this helped?
 2. Earn the teal seal, then switch to Sprint on the same span. Can you increase the combined turns while keeping both marked speeds?
 3. Tap the starred Economy tab. Do the gear arrangement and the load return to the values you expected? Try Next seal and check that you reach an unfinished challenge.
+
+### Starfall
+
+1. Choose **Display → Choose chapter → Songlines → Starfall**. Set the fifth dial first. What do you expect the hollow ring to do when you turn the hand?
+2. Engage the first map and watch the hands. Can you tell which turns fastest and why its neighbors turn the other way?
+3. On map 5, get the fixed hand aligned. Was it clear what you could adjust?
+4. After a few maps, back out through High Line and Echo Rings. Can you pick out the spans you completed?

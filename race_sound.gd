@@ -53,7 +53,7 @@ func tick(game, travel: float, dt: float):
 	if game.north.browsing and s.Beacons.High.inside(s):
 		var view = game.north.sunline.line.parade.watch.chimes.high
 		var h: Dictionary = s.fleet.beacons.high
-		var draft: Array = h.drafts[h.at]
+		var draft: Array = h.built[h.at].parts if s.Beacons.High.Stars.inside(s) else h.drafts[h.at]
 		var j: int = view.slot(game,game.north.pointer)
 		var gap := draft.find(-1)
 		if gap<0: gap = draft.size()

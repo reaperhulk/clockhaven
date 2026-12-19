@@ -115,6 +115,21 @@ func high_start(survey,index: int):
 		s.advance(60.)
 	return s if s.Beacons.High.enter(s,0) else null
 
+func starfall_start(survey,index: int):
+	var s = high_start(survey,index)
+	if not s: return null
+	var high = s.Beacons.High
+	for i in high.SIZE:
+		if not high.enter(s,i): return null
+		var prior: int = high.level(s,i)
+		for j in 6:
+			var step := clampi(high.target(s,i,j|1)-prior,-1,1)
+			if not high.put(s,i,j,step+1): return null
+			prior += step
+		if not high.engage(s,i): return null
+		s.advance(60.)
+	return s if high.Stars.enter(s) else null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -200,17 +215,22 @@ func draw(h):
 		h.label(x+13,y+24,"Songlines" if entry[1]=="songlines" else "Banner Looms" if entry[1]=="banner" else "Lantern Freight" if entry[1]=="lantern_freight" else "Skybridges" if entry[1]=="skybridge" else "Crown Line" if entry[1]=="crown_line" else "Encore" if entry[1]=="encore" else "Sky Bells" if entry[1]=="skybells" else "Night Post" if entry[1]=="post" else "Crown Charter" if entry[1]=="charter" else survey.PLACE[entry[0]],18,h.MINT if lit else h.WHITE,true)
 		h.label(x+13,y+47,entry[2]+("   •   Optional" if entry[0]==41 or entry[1]=="encore" else ""),14,h.FAINT)
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
-	h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 	var late: bool = STARTS[pick][1]=="songlines"
-	var back := 80 if late else 162
-	h.panel(220,651,back,54,h.PANEL,h.EDGE,14,"back")
-	h.label(220,685,"Back",18,h.WHITE,false,back)
 	if late:
-		for k in 8:
-			var x := 306+79*k
+		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall"]
+		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall"]
+		for k in actions.size():
+			var x := 220+142*(k%5)
+			var y := 605+57*(k/5)
 			var ink = h.MINT if k<3 else h.GOLD
-			h.panel(x,651,74,54,h.PANEL,ink,14,["archive","firewatch","signals","replays","unison","canon","echoes","high"][k])
-			h.label(x,685,["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line"][k],13,ink,false,74)
+			h.panel(x,y,132,49,h.PANEL,ink,12,actions[k])
+			h.label(x,y+31,names[k],17,ink,false,132)
+		h.panel(788,662,132,49,h.PANEL,h.EDGE,12,"back")
+		h.label(788,693,"Back",17,h.WHITE,false,132)
+	else:
+		h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
+		h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")
+		h.label(220,685,"Back",18,h.WHITE,false,162)
 	var start := 938 if late else 765
-	h.panel(start,651,1060-start,54,h.GOLD,h.GOLD,14,"begin")
-	h.label(start,685,"Start here",19,h.INK,false,1060-start)
+	h.panel(start,662 if late else 651,1060-start,49 if late else 54,h.GOLD,h.GOLD,14,"begin")
+	h.label(start,693 if late else 685,"Start here",19,h.INK,false,1060-start)

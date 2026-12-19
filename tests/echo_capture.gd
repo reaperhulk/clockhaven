@@ -14,7 +14,9 @@ func run():
 	decision = 4. if "--explore" in OS.get_cmdline_user_args() else 1.
 	if high and OS.has_environment("HIGH_WAV"):
 		await record_high(OS.get_environment("HIGH_WAV"))
-	elif high: await chapter(preload("res://tests/high_line.gd"))
+	elif high:
+		await chapter(preload("res://tests/high_line.gd"))
+		if "--stars" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/starfall.gd"))
 	else:
 		await chapter(preload("res://tests/dawn_carillon.gd"))
 		await chapter(preload("res://tests/echo_rings.gd"))

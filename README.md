@@ -1096,3 +1096,15 @@ After linking all 25 spans you can revisit any one of them for two optional chal
 Test the layout for one input turn. Each first success earns 300 trade and adds a row of enamel studs to the span. Teal marks Economy and red marks Sprint. Retests cost no brass. Tap a starred mode to recall the certified arrangement, then test to couple it. **Next seal** skips to an unfinished span in the selected mode. **Standard** returns to the original trade stars.
 
 To replay all 50 challenges and inspect both certified layouts, add `--seals` after `--high` in the visual capture command. This optional replay is separate from the main campaign timings.
+
+### Starfall
+
+Connect all 25 High Line spans, then open **Starfall**. Economy and Sprint are optional. To try it in a temporary game, choose **Display → Choose chapter → Songlines → Starfall**.
+
+Each dial sits on an intermediate shaft. Drag its hand around the rim to set the starting angle. A hollow ring shows where it will land when the input finishes its stroke. Bring that ring to the gold star and release. Mint means aligned. The numbers above the dials show revolutions for the chosen stroke. CW means clockwise and CCW means counterclockwise.
+
+On map 5 one hand is fixed. Choose the number of input turns that puts its ring on the star before setting the others. Map 13 adds two more stroke lengths. The gears you last tested on this span determine how far the hands move. Changing the tested layout resets the unfinished map on that span.
+
+**Engage** couples the five sleeves. A slower drive takes longer and a stalled drive stops the hands. Each completed map awards 650 trade and leaves a constellation above the span in the skyline. Press **Next map** to move on. From the last map, return through High Line and Echo Rings to see the lights across the city.
+
+To inspect Starfall, add `--stars` after `--high` in the visual capture command. The replay checks hand motion against the individual tooth counts, interrupts the drive, restores a saved stroke and counts the 125 lanterns and 100 connecting beams.

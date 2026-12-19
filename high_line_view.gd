@@ -1,6 +1,7 @@
 extends RefCounted
 const H = preload("res://high_line.gd")
 const M = preload("res://metalwork.gd")
+var stars = preload("res://starfall_view.gd").new()
 const ENTRY := Rect2(89,238,190,47)
 const BACK := Rect2(62,118,170,46)
 const PREV := Rect2(960,118,64,46)
@@ -30,6 +31,8 @@ var cache := []
 var origin := Vector3.ZERO
 
 func reset():
+	stars.held = -1
+	stars.seen = false
 	if is_instance_valid(root): root.queue_free()
 	root = null
 	cache.clear()
@@ -71,6 +74,7 @@ func bed() -> Mesh:
 
 func casting(c,key: int) -> Mesh:
 	if key==6: return bed()
+	if key>=11: return stars.mesh(self,key)
 	if key>=9:
 		var m := M.new()
 		for j in 6:
@@ -98,10 +102,11 @@ func add(c,key: int,pose: Transform3D) -> int:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = casting(c,key)
-		mm.instance_count = H.SIZE*6 if key<6 else 33
+		mm.instance_count = H.SIZE*6 if key<6 or key>=11 else 33
 		mm.visible_instance_count = 0
 		batch.multimesh = mm
-		batch.material_override = c.metal
+		batch.material_override = stars.glow() if key>=13 else c.metal
+		if key>=13: batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(batch)
 		groups[key] = mm
 	var multi: MultiMesh = groups[key]
@@ -120,19 +125,21 @@ func sync(w,parent,map,s,show: bool):
 	root.visible = show or not w.chimes.inside
 	if not root.is_visible_in_tree(): return
 	var at: int = h.at if show or H.active(s) else -1
-	var draft: Array = h.drafts[at] if at>=0 else []
-	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h)]
+	var sky := H.Stars.inside(s)
+	var draft: Array = h.drafts[at] if at>=0 and not sky else []
+	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s)]
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()
 		for group in groups.values(): group.visible_instance_count = 0
 		var shafts := {}
 		for index in maxi(at+1,H.count(s)):
-			var parts: Array = draft if index==at else h.built[index].parts
-			var mount: Array = H.offsets(h,index) if index==at else h.built[index].get("mount",H.ZERO)
+			var parts: Array = draft if index==at and not sky else h.built[index].parts
+			var mount: Array = H.offsets(h,index) if index==at and not sky else h.built[index].get("mount",H.ZERO)
 			var i: int = H.SPANS[index]
 			var start: Vector3 = w.towers[i].rod.position+U*LIFT
 			if index==at: origin = start
+			if sky or at<0: stars.build(self,map.city,s,index,start,at<0)
 			add(map.city,6,Transform3D(Basis.IDENTITY,start))
 			if index<h.built.size():
 				for mode in [1,2]:
@@ -159,6 +166,7 @@ func sync(w,parent,map,s,show: bool):
 			add(map.city,8,Transform3D(Basis.IDENTITY,pos+U*LIFT))
 	# Keep the phase unwrapped until each ratio is applied. A gap leaves
 	# the remaining teeth aligned but isolated from the live spindle.
+	if sky: stars.pose(self,s)
 	var travel: float = s.Honey.travel(s)
 	for index in moving.size():
 		var link: Array = moving[index]
@@ -189,7 +197,7 @@ func slot(g,p: Vector2) -> int:
 	return -1
 
 func visit(g,index: int):
-	if not H.active(g.state) and not H.enter(g.state,index): return
+	if not H.Stars.inside(g.state) and not H.active(g.state) and not H.enter(g.state,index): return
 	notice = ""
 	seen = -1
 	g.north.view_rail(g,-13)
@@ -199,6 +207,7 @@ func tab(mode: int) -> Rect2:
 	return Rect2(56,200+mode*54,174,45)
 
 func press(g,p: Vector2):
+	if H.Stars.inside(g.state): return stars.press(self,g,p)
 	held = -1
 	if H.active(g.state): return
 	owner = g.state.fleet.beacons.high.at
@@ -208,11 +217,13 @@ func press(g,p: Vector2):
 		if H.count(g.state)==H.SIZE and tab(k).has_point(p): held = 14+k
 	for k in 4:
 		if [BACK,PREV,NEXT,CLUTCH][k].has_point(p): held = 10+k
+	if H.count(g.state)==H.SIZE and stars.ENTRY.has_point(p): held = 18
 	if MISSING.has_point(p) and H.next_missing(g.state.fleet.beacons.high)>=0: held = 17
 	var j := slot(g,p)
 	if j>=0: held = 20+j
 
 func release(v,g,p: Vector2):
+	if H.Stars.inside(g.state): return stars.release(self,g,p)
 	var s = g.state
 	var b: Dictionary = s.fleet.beacons
 	var h: Dictionary = b.high
@@ -220,6 +231,10 @@ func release(v,g,p: Vector2):
 	held = -1
 	if pick<0 or owner!=h.at or H.active(s): return
 	var parts: Array = h.drafts[owner]
+	if pick==18:
+		if stars.ENTRY.has_point(p) and H.Stars.enter(s):
+			visit(g,h.at)
+		return
 	if pick==17:
 		var missing := H.next_missing(h)
 		if missing>=0 and MISSING.has_point(p): visit(g,missing)
@@ -250,11 +265,12 @@ func release(v,g,p: Vector2):
 		g.save()
 
 func tick(g):
+	if H.Stars.inside(g.state): return stars.tick(g)
 	var s = g.state
 	if H.active(s): seen = s.fleet.beacons.proof.index
 	elif seen>=0:
 		seen = -1
-		notice = "Try Economy or Sprint   •   Earn 300 trade per seal" if H.count(s)==H.SIZE else "Shafts coupled   •   Choose + for the next span"
+		notice = "Open Starfall   •   Or try Economy and Sprint" if H.count(s)==H.SIZE else "Shafts coupled   •   Choose + for the next span"
 		if s.fleet.beacons.high.get("mode",0):
 			notice = "Seal earned   •   +300 trade" if earned else "Certified layout coupled"
 			if H.certificates(s.fleet.beacons.high)==50: notice = "All 50 seals earned   •   Both layouts saved"
@@ -300,6 +316,7 @@ func overlay(v,h) -> Array:
 	var i: int = data.at
 	if not is_instance_valid(root): return ["High Line","Opening span"]
 	focus(h)
+	if H.Stars.inside(s): return stars.overlay(self,v,h)
 	var parts: Array = data.drafts[i]
 	var hover := slot(g,g.north.pointer)
 	var sel := hover if held in range(3) else -1
@@ -316,6 +333,7 @@ func overlay(v,h) -> Array:
 	var value := H.reward(s,i,path)
 	var certified: bool = mode!=0 and data.built[i].has(mode)
 	if H.count(s)==H.SIZE:
+		v.button(h,stars.ENTRY,"Starfall",not live)
 		for m in 3:
 			var r := tab(m)
 			var text: String = H.MODES[m]

@@ -270,7 +270,7 @@ func run():
 	quit()
 
 func late_routes(s):
-	for mode in ["unison","canon","firewatch","echoes","high","signals"]:
+	for mode in ["unison","canon","firewatch","echoes","high","starfall","signals"]:
 		await tap("display")
 		await tap("chapters")
 		await tap("chapter_23")
@@ -288,6 +288,13 @@ func late_routes(s):
 			assert(w.inside and trial.chapters.progress(trial)=="0 / 25 links")
 			gesture(trial,w.signals.screen(w,trial,0),w.signals.screen(w,trial,1))
 			assert(trial.state.Beacons.Signals.active(trial.state))
+		elif mode=="starfall":
+			var line = view.watch.chimes.high
+			var d: Dictionary = trial.state.fleet.beacons.high.sky
+			assert(trial.chapters.progress(trial)=="0 / 25 maps")
+			var stars = trial.state.Beacons.High.Stars
+			gesture(trial,line.stars.point(line,trial,0,d.angles[0]),line.stars.point(line,trial,0,stars.star(0,0)-stars.travel(d,0)))
+			assert(stars.aligned(d,0,0))
 		elif mode=="high":
 			var v_high = view.watch.chimes.high
 			assert(trial.chapters.progress(trial)=="0 / 25 spans")

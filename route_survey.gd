@@ -157,7 +157,8 @@ static func draw(h,hover: int) -> String:
 		var signals_open: bool = i==9 and s.Beacons.count(s)==33
 		var chimes: bool = signals_open and s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s)
 		var fraction: float = s.Beacons.Signals.count(s)/25. if signals_open else float(done[i])/TOTAL[i]
-		if chimes and s.Beacons.High.inside(s): fraction = s.Beacons.High.count(s)/25.
+		if chimes and s.Beacons.High.Stars.inside(s): fraction = s.Beacons.High.Stars.count(s)/25.
+		elif chimes and s.Beacons.High.inside(s): fraction = s.Beacons.High.count(s)/25.
 		elif chimes: fraction = (s.Beacons.Chimes.Echo.count(s) if s.Beacons.Chimes.Echo.enabled(s) else s.Beacons.Chimes.count(s))/33.
 		if fraction>0: h.draw_arc(center,32.,-PI*.5,TAU*fraction-PI*.5,56,color,4.,true)
 		h.draw_texture_rect_region(SYMBOLS,Rect2(center-Vector2(23,23),Vector2(46,46)),Rect2(i*96,0,96,96),color if can[i] else h.FAINT)

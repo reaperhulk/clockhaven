@@ -3597,7 +3597,17 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.inside(game.state):
+			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.inside(game.state):
+				control_section(670,175,"Starfall",[
+					["Drag a hand","Set its starting angle"],
+					["White ring","Predicted landing"],
+					["Gold star","Required landing"],
+					["CW / CCW","Clockwise / anticlockwise"],
+					["Turns","Set input shaft travel"],
+					["Fixed hand","Match with turns first"],
+					["Engage","Drive all five hands"],
+					["High Line","Return to the spans"]])
+			elif game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.inside(game.state):
 				control_section(670,175,"High Line",[
 					["Drag gear pair","Fit a numbered stage"],
 					["Tap a stage","Cycle its gear pair"],

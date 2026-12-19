@@ -1,6 +1,7 @@
 extends RefCounted
 ## Six external meshes preserve direction. A step is an exact power of
 ## 40/28, the ratio already used by the Crown Line below the towers.
+const Stars = preload("res://starfall.gd")
 const Train = preload("res://drive_train.gd")
 const ZERO := [0.,0.,0.,0.,0.,0.]
 const CERTIFICATE := 300
@@ -23,7 +24,7 @@ static func count(s) -> int:
 	return s.fleet.beacons.get("high",{}).get("built",[]).size() if s.fleet.has("beacons") else 0
 
 static func enter(s,index: int) -> bool:
-	if not open(s) or s.Post.busy(s) or index<0 or index>=SIZE or index>count(s): return false
+	if Stars.inside(s) or not open(s) or s.Post.busy(s) or index<0 or index>=SIZE or index>count(s): return false
 	var b: Dictionary = s.fleet.beacons
 	if not b.has("high"): b.high = {"built":[],"drafts":{}}
 	var h: Dictionary = b.high
@@ -40,7 +41,7 @@ static func offsets(h: Dictionary,index: int) -> Array:
 	return h.mounts.get(index,ZERO) if h.has("mounts") else ZERO
 
 static func put(s,index: int,k: int,gear: int) -> bool:
-	if not inside(s) or s.Post.busy(s) or k not in range(6) or gear not in range(3): return false
+	if Stars.inside(s) or not inside(s) or s.Post.busy(s) or k not in range(6) or gear not in range(3): return false
 	var h: Dictionary = s.fleet.beacons.high
 	if index!=h.at: return false
 	var parts: Array = h.drafts[index]
@@ -122,7 +123,7 @@ static func optimum(s,index: int,mode: int) -> Array:
 	return result
 
 static func select(s,mode: int) -> bool:
-	if not inside(s) or count(s)!=SIZE or s.Post.busy(s) or mode not in range(3): return false
+	if Stars.inside(s) or not inside(s) or count(s)!=SIZE or s.Post.busy(s) or mode not in range(3): return false
 	var h: Dictionary = s.fleet.beacons.high
 	h.mode = mode
 	if mode and h.built[h.at].has(mode):
@@ -149,7 +150,7 @@ static func certificates(h: Dictionary) -> int:
 	return n
 
 static func engage(s,index: int) -> bool:
-	if not inside(s) or s.Post.busy(s): return false
+	if Stars.inside(s) or not inside(s) or s.Post.busy(s): return false
 	var b: Dictionary = s.fleet.beacons
 	if index!=b.high.at: return false
 	var path := levels(s,index,b.high.drafts[index])
@@ -166,18 +167,19 @@ static func engage(s,index: int) -> bool:
 static func progress(s) -> float:
 	if not active(s): return 0.
 	var p: Dictionary = s.fleet.beacons.proof
-	return clampf((s.Honey.travel(s)-p.start)*s.Beacons.ratio(s,SPANS[p.index])/TAU,0.,1.)
+	return clampf((s.Honey.travel(s)-p.start)*s.Beacons.ratio(s,SPANS[p.index])/(TAU*p.get("stroke",1.)),0.,1.)
 
 static func limit(s) -> float:
 	var p: Dictionary = s.fleet.beacons.proof
 	var h: Dictionary = s.fleet.hive
-	var stop: float = p.start+TAU/s.Beacons.ratio(s,SPANS[p.index])
+	var stop: float = p.start+TAU*p.get("stroke",1.)/s.Beacons.ratio(s,SPANS[p.index])
 	return h.anchor+(stop-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var b: Dictionary = s.fleet.beacons
 	var h: Dictionary = b.high
+	if b.proof.has("stroke"): return Stars.finish(s)
 	var i: int = b.proof.index
 	var draft: Array = h.drafts[i]
 	var mode: int = h.get("mode",0)
