@@ -14,9 +14,11 @@ static func count(s) -> int:
 	return s.fleet.beacons.get("songs",[]).size() if s.fleet.has("beacons") else 0
 
 static func title(s) -> String:
+	if s.Beacons.High.inside(s): return "High Line"
 	return "Echo Rings" if Echo.enabled(s) else "Dawn Carillon"
 
 static func progress(s) -> String:
+	if s.Beacons.High.inside(s): return "%d / 25 spans"%s.Beacons.High.count(s)
 	return "%d / 33 echoes"%Echo.count(s) if Echo.enabled(s) else "%d / 33 wheels"%count(s)
 
 static func active(s) -> bool:
@@ -91,7 +93,7 @@ static func load_for(s,i: int,pins: Array) -> float:
 	return torque*s.Beacons.ratio(s,i)
 
 static func play(s,i: int) -> bool:
-	if not open(s) or i<0 or i>count(s) or i>=SIZE or s.Post.busy(s): return false
+	if s.Beacons.High.inside(s) or not open(s) or i<0 or i>count(s) or i>=SIZE or s.Post.busy(s): return false
 	var b: Dictionary = s.fleet.beacons
 	if b.get("dial",-1)!=i or b.sheets[i].has(-1): return false
 	var echo := Echo.enabled(s)

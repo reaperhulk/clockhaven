@@ -1,6 +1,8 @@
 extends RefCounted
 const D = preload("res://dawn_carillon.gd")
 const E = D.Echo
+const H = preload("res://high_line.gd")
+var high = preload("res://high_line_view.gd").new()
 const MODE := Rect2(89,182,190,47)
 const INNER := 1.265
 const M = preload("res://metalwork.gd")
@@ -38,6 +40,7 @@ var moving := []
 var notice := ""
 
 func reset():
+	high.reset()
 	if is_instance_valid(base): base.queue_free()
 	base = null
 	batches.clear()
@@ -152,6 +155,7 @@ func sync(w,line,map,s):
 		base = map.city.group(line.bridge.root,Vector3.ZERO)
 		batches.clear()
 		cache.clear()
+	high.sync(w,base,map,s,inside and H.inside(s))
 	var d: int = b.dial
 	var angle := D.angle(s)
 	# Keep per-mesh indices for the selected wheel. Only its moving
@@ -228,6 +232,10 @@ func hole(w,g,p: Vector2) -> int:
 	return -1
 
 func visit(g,i: int,echo = null):
+	if H.inside(g.state):
+		inside = true
+		high.visit(g,g.state.fleet.beacons.high.at)
+		return
 	if not D.active(g.state):
 		if echo==null: echo = E.enabled(g.state)
 		if echo:
@@ -255,10 +263,12 @@ func press(w,g,p: Vector2):
 	if not inside:
 		if ENTRY.has_point(p): held = 20
 		return
+	if H.inside(s): return high.press(g,p)
 	grabbed = p
 	owner_id = s.fleet.beacons.dial
 	if D.active(s): return
 	if D.count(s)==D.SIZE and MODE.has_point(p): held = 26
+	if H.open(s) and high.ENTRY.has_point(p): held = 27
 	for j in 4:
 		if [BACK,PREV,NEXT,PLAY][j].has_point(p): held = 21+j
 	if E.enabled(s):
@@ -290,7 +300,11 @@ func release(w,g,p: Vector2):
 	if pick==20 and ENTRY.has_point(p):
 		visit(g,s.fleet.beacons.get("dial",mini(D.count(s),D.SIZE-1)))
 		return
+	if inside and H.inside(s): return high.release(self,g,p)
 	if pick<0 or not inside or D.active(s): return
+	if pick==27:
+		if high.ENTRY.has_point(p): high.visit(g,mini(H.count(s),H.SIZE-1))
+		return
 	var i: int = s.fleet.beacons.dial
 	if i!=owner_id: return
 	if pick==26:
@@ -364,6 +378,7 @@ func tick(g):
 	var s = g.state
 	var b: Dictionary = s.fleet.beacons
 	if not inside or not b.has("dial"): return
+	if H.inside(s): return high.tick(g)
 	var i: int = b.dial
 	var pins: Array = b.sheets[i]
 	# Audition on the audio timescale. A paused or resumed view must
@@ -383,7 +398,7 @@ func tick(g):
 		sound_until(g,pins,pins.size())
 		heard = -1
 		if E.enabled(s):
-			notice = "All 33 echoes restored   •   Replay to improve trade" if E.count(s)==D.SIZE else "Echo played   •   Use + for the next tower"
+			notice = "All echoes restored   •   Open High Line to link the towers" if E.count(s)==D.SIZE else "Echo played   •   Use + for the next tower"
 		elif D.count(s)==D.SIZE: notice = "All wheels restored   •   Choose Echo Rings to add bass"
 		else: notice = "Wheel %d restored   •   Choose the next tower"%(i+1) if D.count(s)>last_count and D.count(s)<D.SIZE else "Performance complete   •   Best trade kept"
 		g.save()
@@ -398,6 +413,7 @@ func overlay(w,h) -> Array:
 	var b: Dictionary = s.fleet.beacons
 	var i: int = b.dial
 	var pins: Array = b.sheets[i]
+	if H.inside(s): return high.overlay(self,h)
 	var pattern := D.score(i)
 	var live := D.active(s)
 	var known := i<D.count(s)
@@ -405,6 +421,7 @@ func overlay(w,h) -> Array:
 	var tip := "Drag a note onto each socket   •   Tap a pin to remove it"
 	h.panel(823,111,386,557,h.INK,h.EDGE,20)
 	button(h,BACK,"Night Signals",not live)
+	if H.open(s): button(h,high.ENTRY,"High Line",not live)
 	if D.count(s)==D.SIZE:
 		button(h,MODE,"Outer melody" if E.enabled(s) else "Echo Rings",not live)
 		if E.enabled(s): return echo_overlay(w,h,i,pins,live)

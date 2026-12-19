@@ -1125,6 +1125,11 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 					yaw = 0.
 					tilt = 1.24
 					size = 9.2
+					if s.Beacons.High.inside(s):
+						var a: int = s.Beacons.High.SPANS[s.fleet.beacons.high.at]
+						pos = sunline.root.global_position+sunline.line.axis(sunline,s.Beacons.hub(s,a),3)+Vector3(10.2,25.,0.)
+						size = 23.8
+						tilt = .92
 				elif sunline.line.parade.inside and sunline.line.parade.watch.inside and game.state.Beacons.active(game.state):
 					var i: int = game.state.fleet.beacons.jack.id
 					var hub: int = game.state.Beacons.hub(game.state,i)

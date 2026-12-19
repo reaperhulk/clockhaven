@@ -270,7 +270,7 @@ func run():
 	quit()
 
 func late_routes(s):
-	for mode in ["unison","canon","firewatch","echoes","signals"]:
+	for mode in ["unison","canon","firewatch","echoes","high","signals"]:
 		await tap("display")
 		await tap("chapters")
 		await tap("chapter_23")
@@ -281,13 +281,18 @@ func late_routes(s):
 		var trial = current_scene
 		var v = trial.north.sunline
 		var view = v.line.parade
-		assert(trial.playtest and view.inside and trial.chapters.title(trial)==("Night Signals" if mode=="signals" else "Echo Rings" if mode=="echoes" else mode.capitalize()))
+		assert(trial.playtest and view.inside and trial.chapters.title(trial)==("Night Signals" if mode=="signals" else "Echo Rings" if mode=="echoes" else "High Line" if mode=="high" else mode.capitalize()))
 		await shot(mode+"-start")
 		if mode=="signals":
 			var w = view.watch
 			assert(w.inside and trial.chapters.progress(trial)=="0 / 25 links")
 			gesture(trial,w.signals.screen(w,trial,0),w.signals.screen(w,trial,1))
 			assert(trial.state.Beacons.Signals.active(trial.state))
+		elif mode=="high":
+			var v_high = view.watch.chimes.high
+			assert(trial.chapters.progress(trial)=="0 / 25 spans")
+			gesture(trial,v_high.tray(0).get_center(),v_high.seat(trial,0))
+			assert(trial.state.fleet.beacons.high.drafts[0][0]==0)
 		elif mode=="echoes":
 			var w = view.watch
 			var wheel = w.chimes

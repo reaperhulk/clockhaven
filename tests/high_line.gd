@@ -1,0 +1,139 @@
+extends RefCounted
+const H = preload("res://high_line.gd")
+
+func proof(s,i: int):
+	var cfg := ConfigFile.new()
+	for key in s.SAVE_KEYS: cfg.set_value("town",key,s.get(key))
+	var saved := ConfigFile.new()
+	assert(saved.parse(cfg.encode_to_text())==OK)
+	var copy = s.simulation_copy()
+	copy.restore_config(saved,0.)
+	assert(H.inside(copy) and is_equal_approx(H.progress(copy),H.progress(s)))
+	var stalled = copy.simulation_copy()
+	stalled.couplings[4] = 0
+	stalled.advance_offline(60.)
+	assert(is_equal_approx(H.progress(stalled),H.progress(s)))
+	copy.advance_offline(90.)
+	assert(not H.active(copy) and H.count(copy)==i+1)
+	var trade: int = copy.fleet.beacons.trade
+	var balance: float = copy.brass
+	assert(H.engage(copy,i) and copy.brass==balance)
+	copy.advance_offline(90.)
+	assert(copy.fleet.beacons.trade==trade)
+	# A less efficient path still couples and cannot pay a second time.
+	var first: int = H.level(copy,i)
+	var alt := 2 if first<1 else 0
+	assert(H.put(copy,i,0,alt) and H.put(copy,i,1,2-alt))
+	assert(H.engage(copy,i))
+	copy.advance_offline(90.)
+	assert(copy.fleet.beacons.trade==trade)
+	copy.rewind()
+	assert(not H.open(copy) and H.count(copy)==0)
+
+func check_train(v,i: int):
+	var chain: Array = v.moving[i][1]
+	var last := 0.
+	for j in chain.size():
+		var pair: Array = chain[j]
+		var k: int = pair[0]
+		var a: Transform3D = v.groups[k].get_instance_transform(pair[1])
+		var z: Transform3D = v.groups[5-k].get_instance_transform(pair[2])
+		var t: int = H.TEETH[k]
+		assert(absf(a.origin.distance_to(z.origin)-.05*68)<.0001)
+		var phase := a.basis.z.signed_angle_to(Vector3.BACK,Vector3.DOWN)
+		var other := z.basis.z.signed_angle_to(Vector3.BACK,Vector3.DOWN)
+		if j: assert(absf(angle_difference(last,phase))<.0001)
+		var offset := (phase-PI/2)*t+(other-PI*1.5)*(68-t)
+		assert(absf(angle_difference(offset,PI))<.001,str([i,j,phase,other,offset]))
+		last = other
+
+func play(t):
+	var g = t.game
+	var s = g.state
+	var w = t.map.sunline.line.parade.watch
+	var c = w.chimes
+	var v = c.high
+	var start: float = t.elapsed
+	assert(H.open(s) and H.count(s)==0 and not H.enter(s,1))
+	if not H.inside(s):
+		t.visit(c.ENTRY.get_center())
+		t.settle()
+		t.visit(v.ENTRY.get_center())
+		t.settle()
+	var h: Dictionary = s.fleet.beacons.high
+	for i in H.SIZE:
+		if i:
+			t.visit(v.NEXT.get_center())
+			t.settle()
+		assert(h.at==i and not H.engage(s,i))
+		var left: int = H.SPANS[i]
+		var delta: Vector3 = w.towers[left+1].rod.position-w.towers[left].rod.position
+		assert(delta.distance_to(Vector3.RIGHT*20.4)<.001)
+		if i==0:
+			await t.capture("high-start")
+			var side: Vector2 = v.seat(g,1)
+			t.pull(v.tray(1).get_center(),side)
+			t.wait_for_drive(.1)
+			var pair: Array = v.moving[0][1][1]
+			var fixed: Transform3D = v.groups[1].get_instance_transform(pair[1])
+			t.wait_for_drive(.2)
+			if DisplayServer.get_name()!="headless":
+				assert(fixed==v.groups[1].get_instance_transform(pair[1]))
+		var level := H.level(s,i)
+		for j in 6:
+			var target := H.target(s,i,j|1)
+			var k := 1+clampi(target-level,-1,1)
+			var dest: Vector2 = v.seat(g,j)
+			assert(Rect2(190,220,900,310).has_point(dest))
+			t.wait_for_drive(t.decision)
+			t.pull(v.tray(k).get_center(),dest)
+			assert(h.drafts[i][j]==k,str([i,j,dest,h.drafts[i]]))
+			level += k-1
+		t.wait_for_drive(.1)
+		var path := H.levels(s,i,h.drafts[i])
+		assert(H.valid(s,i,path) and H.reward(s,i,path)==760)
+		if i==0:
+			var p: Vector2 = v.seat(g,5)
+			var end: int = h.drafts[i][5]
+			t.pull(p,p)
+			assert(not H.engage(s,i))
+			t.pull(v.tray(end).get_center(),p)
+			var poor = s.simulation_copy()
+			poor.brass = H.COST-1
+			assert(not H.engage(poor,i))
+		var trade: int = s.fleet.beacons.trade
+		var funds: float = s.brass
+		var clutch: Vector2 = v.CLUTCH.get_center()
+		t.pull(clutch,clutch)
+		assert(H.active(s) and is_equal_approx(funds-s.brass,H.COST))
+		assert(not H.put(s,i,0,1) and not H.enter(s,i))
+		for step in 300:
+			if not H.active(s): break
+			var before: float = s.Honey.travel(s)
+			var angle: float = w.towers[left+1].head.rotation.y
+			var pair: Array = v.moving[i][1][5]
+			var driven: MultiMesh = v.groups[5-pair[0]]
+			var last: Transform3D = driven.get_instance_transform(pair[2])
+			t.wait_for_drive(.2)
+			if not H.active(s): break
+			var travel: float = (s.Honey.travel(s)-before)*s.Beacons.ratio(s,left+1)
+			assert(absf(angle_difference(angle-travel,w.towers[left+1].head.rotation.y))<.0001)
+			if DisplayServer.get_name()!="headless":
+				check_train(v,i)
+				var actual := last.basis.z.signed_angle_to(driven.get_instance_transform(pair[2]).basis.z,Vector3.UP)
+				assert(absf(angle_difference(actual,-travel))<.0001)
+			if i==0 and step==1: proof(s,i)
+			if step==4 and i in [0,7,15,24]: await t.capture("high-run%d"%i)
+		assert(H.count(s)==i+1 and s.fleet.beacons.trade==trade+760)
+	assert(v.groups.size()<=9)
+	await t.capture("high-done")
+	if t.output:
+		print("High Line completed draws ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," | batches ",v.groups.size())
+	t.visit(v.BACK.get_center())
+	t.settle()
+	assert(not H.inside(s))
+	t.visit(c.BACK.get_center())
+	t.settle()
+	assert(not c.inside)
+	await t.capture("high-skyline")
+	print("PASS: High Line | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.elapsed+t.crown])

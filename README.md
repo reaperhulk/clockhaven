@@ -1065,3 +1065,15 @@ XDG_DATA_HOME="$out" NORTH_SHOTS="$out" ECHO_WAV="$out/echo.wav" \
   godot --audio-driver Dummy --script tests/echo_capture.gd
 python3 tools/check_mix.py "$out/echo.wav" --echo
 ```
+
+### High Line
+
+Restore all 33 Echo Rings, then select **High Line** on the left of the wheel. For a temporary game, choose **Display → Choose chapter → Songlines → High Line**.
+
+The 25 gaps between neighboring towers each fit six gear pairs. Drag a pair onto a numbered seat, or tap an installed pair to cycle it. Motion reaches only as far as the first gap. The two shafts on either side of a mesh turn in opposite directions. Six meshes put the output back in the same direction as the receiving tower.
+
+The numbers below the bridge show the speed after each pair, relative to the common drive. **Reduce** uses 28 teeth driving 40 and **Boost** uses 40 driving 28. These cancel exactly. **Direct** uses two 34-tooth gears and preserves the speed. For example, a ×0.70 input followed by Boost gives ×1.00. Keep every shaft between ×0.49 and ×2.04.
+
+Match the right arrow to enable the 18B brass test. Each star above a pair is an optional intermediate speed. Matching one adds 180 trade to the 400 for coupling the shafts. Slower intermediate shafts need less torque. The test takes one real input revolution under load. Refit earlier spans for free and earn only improvements to the best trade on each span.
+
+To inspect all 25 bridges, use the Echo Rings capture command above with `-- --high` after the script path. This skips the audio recording and checks pitch distances, gear phase and shaft motion on the rendered bridges.

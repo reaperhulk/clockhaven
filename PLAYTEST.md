@@ -450,3 +450,11 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 3. Watch the gold strikers as both rows turn. Can you pick out the lower melody? Does the added load make the change in tempo clear?
 4. Compare towers 5 and 15. Can you work out which direction to read on each without opening the guide?
 5. Leave a few notes mismatched and play. Fix them and replay. Does the trade reward match the improvement you expected?
+
+## High Line
+
+1. Choose **Display → Choose chapter → Songlines → High Line**. Fit the second gear pair before the first. When does it start turning?
+2. On span 1, try Direct in the first five positions and Boost in the last. Can you tell why the receiving speed matches?
+3. Replace two adjacent Direct pairs with Reduce followed by Boost. Compare the intermediate speeds, torque and stars. Is the trade preview clear?
+4. Start a test and watch the joint between each pair. Do the teeth stay aligned through a shift? Can you see how far the test has progressed?
+5. Retest an earlier span after matching another star. Did the reward match your expectation?

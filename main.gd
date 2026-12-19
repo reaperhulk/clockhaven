@@ -203,9 +203,9 @@ func _ready():
 			if state.Parade.count(state)==33:
 				north.sunline.line.enter(north.sunline,self,true)
 				north.sunline.line.parade.enter()
-				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals","replays","echoes"]
+				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals","replays","echoes","high"]
 				north.sunline.line.parade.canon = chapters.preset=="canon"
-				if chapters.preset=="echoes":
+				if chapters.preset in ["echoes","high"]:
 					north.sunline.line.parade.watch.chimes.visit(self,0,true)
 					chapters.initial = chapters.progress(self)
 				# A temporary challenge opens on the playable view.
@@ -3553,9 +3553,10 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive","unison","canon","firewatch","signals","replays","echoes"]: return
+			if action not in ["begin","archive","unison","canon","firewatch","signals","replays","echoes","high"]: return
 			chapters.choosing = false
-			if action=="echoes": trial = chapters.echo_start(survey,chapters.pick)
+			if action=="high": trial = chapters.high_start(survey,chapters.pick)
+			elif action=="echoes": trial = chapters.echo_start(survey,chapters.pick)
 			elif action=="replays": trial = chapters.replay_start(survey,chapters.pick)
 			elif action=="signals": trial = chapters.signals_start(survey,chapters.pick)
 			elif action in ["unison","canon","firewatch"]: trial = chapters.unison_start(survey,chapters.pick)

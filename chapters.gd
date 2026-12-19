@@ -103,6 +103,18 @@ func echo_start(survey,index: int):
 		s.advance(60.)
 	return s if d.Echo.prepare(s,0) else null
 
+func high_start(survey,index: int):
+	var s = echo_start(survey,index)
+	if not s: return null
+	var d = s.Beacons.Chimes
+	for i in d.SIZE:
+		if not d.Echo.prepare(s,i): return null
+		for j in d.slots(i)/2:
+			if not d.Echo.fit(s,i,j,j): return null
+		if not d.play(s,i): return null
+		s.advance(60.)
+	return s if s.Beacons.High.enter(s,0) else null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -194,11 +206,11 @@ func draw(h):
 	h.panel(220,651,back,54,h.PANEL,h.EDGE,14,"back")
 	h.label(220,685,"Back",18,h.WHITE,false,back)
 	if late:
-		for k in 7:
-			var x := 308+90*k
+		for k in 8:
+			var x := 306+79*k
 			var ink = h.MINT if k<3 else h.GOLD
-			h.panel(x,651,84,54,h.PANEL,ink,14,["archive","firewatch","signals","replays","unison","canon","echoes"][k])
-			h.label(x,685,["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes"][k],14,ink,false,84)
+			h.panel(x,651,74,54,h.PANEL,ink,14,["archive","firewatch","signals","replays","unison","canon","echoes","high"][k])
+			h.label(x,685,["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line"][k],13,ink,false,74)
 	var start := 938 if late else 765
 	h.panel(start,651,1060-start,54,h.GOLD,h.GOLD,14,"begin")
 	h.label(start,685,"Start here",19,h.INK,false,1060-start)

@@ -85,7 +85,7 @@ static func visit(g,i: int):
 	if not unlocked(s)[route]:
 		map.note = reason(s,route)
 		return
-	if i>=13 and (s.Beacons.active(s) or s.Beacons.Signals.active(s) or s.Beacons.Chimes.active(s)):
+	if i>=13 and (s.Beacons.active(s) or s.Beacons.Signals.active(s) or s.Beacons.Chimes.active(s) or s.Beacons.High.active(s)):
 		map.note = "Finish Firewatch work before starting a trial   •   Enter to resume"
 		return
 	if route==9 and s.Parade.trial(s) and i!=current(s):
@@ -157,7 +157,8 @@ static func draw(h,hover: int) -> String:
 		var signals_open: bool = i==9 and s.Beacons.count(s)==33
 		var chimes: bool = signals_open and s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s)
 		var fraction: float = s.Beacons.Signals.count(s)/25. if signals_open else float(done[i])/TOTAL[i]
-		if chimes: fraction = (s.Beacons.Chimes.Echo.count(s) if s.Beacons.Chimes.Echo.enabled(s) else s.Beacons.Chimes.count(s))/33.
+		if chimes and s.Beacons.High.inside(s): fraction = s.Beacons.High.count(s)/25.
+		elif chimes: fraction = (s.Beacons.Chimes.Echo.count(s) if s.Beacons.Chimes.Echo.enabled(s) else s.Beacons.Chimes.count(s))/33.
 		if fraction>0: h.draw_arc(center,32.,-PI*.5,TAU*fraction-PI*.5,56,color,4.,true)
 		h.draw_texture_rect_region(SYMBOLS,Rect2(center-Vector2(23,23),Vector2(46,46)),Rect2(i*96,0,96,96),color if can[i] else h.FAINT)
 		h.label(p.x,p.y+108,s.Beacons.Chimes.title(s) if chimes else "Night Signals" if signals_open else TITLES[i],19,h.WHITE if can[i] or active else h.FAINT,true,215)
