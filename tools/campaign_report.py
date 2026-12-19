@@ -91,7 +91,7 @@ def report(folder):
         raise ValueError("Incomplete campaign trace")
     print("## Simulated campaign pacing\n")
     print("Times run from the first wind in h:mm:ss. Active uses one-second decisions. "
-          "Assisted and exploratory use four seconds. Assisted also uses optional hands-on tools.\n")
+          "Assisted and exploratory use four seconds. Assisted uses optional hands-on tools and revisits missed Aurora stars after linking all clocks.\n")
     print("### Campaign milestones\n")
     print("| Target (h:mm) | Checkpoint | Active | Assisted | Exploratory |")
     print("| ---: | --- | ---: | ---: | ---: |")

@@ -33,6 +33,7 @@ var cache := []
 var origin := Vector3.ZERO
 
 func reset():
+	aurora.markers = true
 	aurora.held = -1
 	aurora.seen = -1
 	aurora.note = ""
@@ -134,7 +135,7 @@ func sync(w,parent,map,s,show: bool):
 	var sky := H.Stars.inside(s)
 	var relay := H.Stars.Aurora.inside(s)
 	var draft: Array = h.drafts[at] if at>=0 and not sky else []
-	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s),relay,H.Stars.Aurora.count(s)]
+	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s),relay,H.Stars.Aurora.count(s),s.fleet.beacons.get("aurora",{}).get("extras",{}).size()]
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()

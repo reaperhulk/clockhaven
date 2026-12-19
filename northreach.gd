@@ -1131,8 +1131,8 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 						size = 23.8
 						tilt = .92
 						if s.Beacons.High.Stars.Aurora.inside(s):
-							pos = sunline.root.global_position+sunline.line.start(sunline)+Vector3(68.,28.95,-30.6)
-							size = 84.
+							pos = sunline.root.global_position+sunline.line.start(sunline)+Vector3(68.,28.95,-32.8)
+							size = 89.
 							tilt = 1.45
 				elif sunline.line.parade.inside and sunline.line.parade.watch.inside and game.state.Beacons.active(game.state):
 					var i: int = game.state.fleet.beacons.jack.id

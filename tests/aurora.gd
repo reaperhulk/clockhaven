@@ -34,7 +34,12 @@ func resume(s):
 	stalled.advance_offline(90.)
 	assert(is_equal_approx(A.position(stalled),A.position(copy)))
 	copy.advance_offline(90.)
-	assert(not H.active(copy) and A.count(copy)==A.count(s)+1)
+	assert(not H.active(copy))
+	if A.count(s)==A.SIZE:
+		assert(A.earned(copy.fleet.beacons.aurora,A.current(s)))
+		assert(A.current(copy)==A.SIZE and A.count(copy)==A.SIZE)
+		assert(copy.fleet.beacons.trade==s.fleet.beacons.trade+A.BONUS)
+	else: assert(A.count(copy)==A.count(s)+1)
 	var trade: int = copy.fleet.beacons.trade
 	A.finish(copy)
 	assert(copy.fleet.beacons.trade==trade)
@@ -56,16 +61,20 @@ func play(t):
 	var points := PackedVector2Array()
 	for k in 25:
 		var p: Vector2 = a.point(v,g,k)
-		assert(Rect2(188,170,904,485).has_point(p),str([k,p]))
+		# Include the live 27 px progress arc and the full hit area.
+		assert(Rect2(188,198,904,467).has_point(p),str([k,p]))
+		assert(not a.CLEAR.grow(28).has_point(p))
 		for other in points: assert(p.distance_to(other)>52)
 		points.append(p)
 	var samples := 0
+	var hunts := {}
 	for i in A.SIZE:
 		var solutions := [[],[]]
 		search(i,[A.JOBS[i][0]],solutions)
 		assert(A.valid(i,solutions[0]),str([i,solutions]))
 		var bonus: bool = A.JOBS[i][2]>=0
 		if bonus:
+			hunts[i] = solutions[1]
 			assert(A.valid(i,solutions[1]) and solutions[0].size()<solutions[1].size(),str([i,solutions]))
 		var path: Array = solutions[int(bonus and not t.fieldwork)]
 		assert(not A.start(s) and not A.extend(s,25))
@@ -102,6 +111,9 @@ func play(t):
 		assert(A.count(s)==i+1 and s.fleet.beacons.trade==trade+A.reward(i,path),str([i,s.speed,s.fleet.beacons.get("proof",{})]))
 	assert(samples>100 and v.groups[15].visible_instance_count==25 and v.groups[16].visible_instance_count>=24)
 	assert(not A.start(s))
+	if t.fieldwork: await recover(t,v,points,hunts)
+	assert(v.groups[17].visible_instance_count==19)
+	for i in A.SIZE: assert(not A.hunt(s,i))
 	await t.capture("aurora-done")
 	t.visit(a.BACK.get_center())
 	t.visit(v.BACK.get_center())
@@ -110,3 +122,52 @@ func play(t):
 	assert(not A.inside(s) and not H.inside(s) and not c.inside)
 	await t.capture("aurora-skyline")
 	print("PASS: Aurora | %.2f seconds | %.2f cumulative | %d shutter samples"%[t.elapsed-start,t.crown+t.elapsed,samples])
+
+func recover(t,v,points: PackedVector2Array,hunts: Dictionary):
+	var s = t.game.state
+	var a = v.aurora
+	var d: Dictionary = s.fleet.beacons.aurora
+	var original := d.routes.duplicate(true) as Array
+	var wires: int = v.groups[16].visible_instance_count
+	var start: float = t.elapsed
+	await t.capture("aurora-missing")
+	t.pull(a.SEND.get_center(),a.SEND.get_center())
+	t.pull(points[A.ORDER[6]],points[A.ORDER[6]])
+	assert(not a.markers and A.current(s)==A.SIZE)
+	await t.capture("aurora-clear")
+	t.pull(a.SEND.get_center(),a.SEND.get_center())
+	assert(a.markers)
+	assert(not A.hunt(s,-1) and not A.hunt(s,0) and not A.hunt(s,A.SIZE))
+	var keys := hunts.keys()
+	keys.reverse()
+	for i in keys:
+		var path: Array = hunts[i]
+		var goal := points[path.back()]
+		t.wait_for_drive(t.decision)
+		t.pull(goal,goal)
+		assert(A.current(s)==i and not A.hunt(s,5))
+		if i==23:
+			for k in original[i].slice(1,-1): assert(A.extend(s,k))
+			assert(not A.extend(s,path.back()) and not A.start(s))
+			t.pull(a.BACK.get_center(),a.BACK.get_center())
+			assert(A.current(s)==A.SIZE and A.inside(s))
+			t.pull(goal,goal)
+			assert(d.path==[path[0]])
+		for j in range(1,path.size()):
+			t.wait_for_drive(t.decision)
+			t.pull(points[path[j-1]],points[path[j]])
+			assert(d.path==path.slice(0,j+1))
+		if i==23: await t.capture("aurora-hunt")
+		var trade: int = s.fleet.beacons.trade
+		t.pull(a.SEND.get_center(),a.SEND.get_center())
+		assert(H.active(s) and not A.cancel(s) and not A.leave(s))
+		for j in 300:
+			t.wait_for_drive(.2)
+			if not H.active(s): break
+			if j==1 and i in [23,5]: resume(s)
+		assert(A.current(s)==A.SIZE and d.routes==original and d.extras[i]==path)
+		assert(A.earned(d,i) and not A.hunt(s,i) and s.fleet.beacons.trade==trade+A.BONUS)
+		assert(v.groups[16].visible_instance_count>=wires)
+		wires = v.groups[16].visible_instance_count
+		assert(v.groups[17].visible_instance_count==d.extras.size())
+	print("PASS: Aurora recovered %d stars | %.2f seconds | %d pipes"%[d.extras.size(),t.elapsed-start,wires])

@@ -1120,3 +1120,7 @@ Drag from the mint S along dashed links to the gold arrow, or tap relays one at 
 Add `--high --stars --aurora` to the Echo Rings capture command to inspect the complete transition. The replay searches for direct and star routes, checks motion against tooth counts and resumes a saved transmission with and without a working drive.
 
 Each relay has a pitch from the G major pentatonic scale. The glass sleeve sounds when light passes through it. Pulling wire back produces a short descending ratchet. A resumed route stays quiet until the next handoff. Listen to route six in `inspection-mechanics/aurora.wav`. CI compares four note attacks, frequencies and stereo positions with the shutter crossings.
+
+After all 25 clocks are linked, choose **Hide stars** for an unobstructed view or tap a gold star on the skyline to recover it. Wire the original numbered stops and include the star before the arrow. **All clocks** cancels the draft. Sending the light adds the extra pipes permanently and pays the remaining 250 trade once. A gold collar marks each completed star. Existing saves retain every original pipe.
+
+To capture the recovery path, add `--explore --fieldwork` to the Aurora capture command. The assisted replay takes all 19 shortcuts first, then recovers the stars in reverse order.

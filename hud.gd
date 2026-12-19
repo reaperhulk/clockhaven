@@ -3605,6 +3605,7 @@ func controls_menu():
 					["Gold star","Earn 250 extra trade"],
 					["Earlier relay","Undo to that point"],
 					["Unwind","Clear this route"],
+					["After 25 clocks","Tap a missed star"],
 					["Send light","Quarter turn per link"],
 					["Stalled","Shift to reduction"]])
 			elif game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.inside(game.state):

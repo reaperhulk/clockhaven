@@ -25,6 +25,34 @@ static func inside(s) -> bool:
 static func count(s) -> int:
 	return s.fleet.beacons.get("aurora",{}).get("routes",[]).size() if s.fleet.has("beacons") else 0
 
+# A completed network can gain additional pipes. Keep every original
+# connection, including the short routes in saves from before star hunts.
+static func current(s) -> int:
+	return s.fleet.beacons.aurora.get("hunt",count(s))
+
+static func earned(d: Dictionary,i: int) -> bool:
+	return i>=0 and i<d.routes.size() and JOBS[i][2]>=0 and (
+		JOBS[i][2] in d.routes[i] or d.get("extras",{}).has(i))
+
+static func missing(d: Dictionary,i: int) -> bool:
+	return i>=0 and i<d.routes.size() and JOBS[i][2]>=0 and not earned(d,i)
+
+static func hunt(s,i: int) -> bool:
+	if not inside(s) or s.Post.busy(s) or current(s)!=SIZE: return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if not missing(d,i): return false
+	d.hunt = i
+	d.path = [JOBS[i][0]]
+	return true
+
+static func cancel(s) -> bool:
+	if not inside(s) or s.Post.busy(s): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if not d.has("hunt"): return false
+	d.erase("hunt")
+	d.path = []
+	return true
+
 static func enter(s) -> bool:
 	var sky = s.Beacons.High.Stars
 	if not sky.inside(s) or sky.count(s)!=sky.SIZE or s.Post.busy(s): return false
@@ -55,11 +83,13 @@ static func allowed(i: int,path: Array,k: int) -> bool:
 	return path.size()<job[1]
 
 static func extend(s,k: int) -> bool:
-	var i := count(s)
-	if not inside(s) or s.Post.busy(s) or i==SIZE: return false
+	if not inside(s) or s.Post.busy(s): return false
+	var i := current(s)
+	if i==SIZE: return false
 	var path: Array = s.fleet.beacons.aurora.path
 	if k in path:
 		path.resize(path.find(k)+1)
+	elif k==ORDER[i+1] and count(s)==SIZE and JOBS[i][2] not in path: return false
 	elif allowed(i,path,k): path.append(k)
 	else: return false
 	return true
@@ -89,7 +119,9 @@ static func start(s) -> bool:
 	if not inside(s) or s.Post.busy(s): return false
 	var b: Dictionary = s.fleet.beacons
 	var path: Array = b.aurora.path
-	if not valid(count(s),path): return false
+	var i := current(s)
+	if not valid(i,path): return false
+	if count(s)==SIZE and (not missing(b.aurora,i) or JOBS[i][2] not in path): return false
 	var stops := [0.]
 	for j in path.size()-1: stops.append(stops.back()+TAU*.25/ratio(s,path[j]))
 	var reference: float = s.Beacons.ratio(s,s.Beacons.High.SPANS[path.front()])
@@ -110,8 +142,15 @@ static func finish(s):
 	var b: Dictionary = s.fleet.beacons
 	if not b.get("proof",{}).has("stops") or s.Beacons.High.progress(s)<.999999: return
 	var d: Dictionary = b.aurora
-	b.trade += reward(count(s),d.path)
-	d.routes.append(d.path)
-	if count(s)<SIZE: d.path = [JOBS[count(s)][0]]
+	if d.has("hunt"):
+		if not d.has("extras"): d.extras = {}
+		d.extras[d.hunt] = d.path
+		b.trade += BONUS
+		d.erase("hunt")
+		d.path = []
+	else:
+		b.trade += reward(count(s),d.path)
+		d.routes.append(d.path)
+		if count(s)<SIZE: d.path = [JOBS[count(s)][0]]
 	b.erase("proof")
 	s.Honey.tune(s)
