@@ -17,16 +17,54 @@ func settle():
 	game.update_camera()
 	game._process(0.01)
 
+var capture_count := 0
+var draw_us := 0
+var extra_us := 0
+var png_us := 0
+var writer: Thread
+var pending_file := ""
+
+# One private image in flight at most. Join before starting another
+# write because some chapter probes deliberately reuse the same name.
+func finish_png():
+	if writer and writer.is_started():
+		var result = writer.wait_to_finish()
+		assert(result==OK,"Could not write "+pending_file)
+
+func report_captures():
+	if not output: return
+	var start := Time.get_ticks_usec()
+	finish_png()
+	png_us += Time.get_ticks_usec()-start
+	print("Captures %d | render %.2fs | audit draw %.2fs | PNG wait %.2fs"%[
+		capture_count,draw_us/1e6,extra_us/1e6,png_us/1e6])
+
 func capture(title: String):
 	if not output: return
+	var started := Time.get_ticks_usec()
 	game.hud.queue_redraw()
 	await RenderingServer.frame_post_draw
 	var first: Image
 	if audit_frames and single_frame: first = root.get_texture().get_image()
+	var drawn := Time.get_ticks_usec()
 	if not single_frame or first: await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
+	var ready := Time.get_ticks_usec()
 	if first: assert(first.get_data()==image.get_data(),"Unsettled frame: "+title)
-	assert(image.save_png(output.path_join(title+".png"))==OK)
+	var saving := Time.get_ticks_usec()
+	var path := output.path_join(title+".png")
+	if writer:
+		finish_png()
+		pending_file = path
+		var result := writer.start(image.save_png.bind(path))
+		assert(result==OK,"Could not start PNG writer for "+path)
+	else:
+		assert(image.save_png(path)==OK)
+	capture_count += 1
+	draw_us += (drawn if first else ready)-started
+	if first: extra_us += ready-drawn
+	png_us += Time.get_ticks_usec()-saving
+	if audit_frames and capture_count%100==0: print("Audited ",capture_count," | ",title)
 
 # The slides translate without rotating, so a single cross-section
 # checks the fit over the whole stroke. Measure the actual shell and

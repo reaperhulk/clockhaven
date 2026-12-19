@@ -63,9 +63,12 @@ func chapter(suite: Script):
 	var id := suite.resource_path.get_file().get_basename()
 	for entry in preload("res://chapters.gd").STARTS:
 		if entry[1]==id: snapshot(id,game.state)
-	# The lagoon shader animates independently of simulation steps.
-	if suite==preload("res://tests/organ.gd"): single_frame = false
+	# The late skyline can change between consecutive draws, even
+	# with the lagoon frozen. Preserve the second draw from here on.
+	if suite==preload("res://tests/dawn_carillon.gd"): single_frame = false
+	var started := Time.get_ticks_usec()
 	await suite.new().play(self)
+	if output: print("Replay wall time | %s | %.2fs"%[id,(Time.get_ticks_usec()-started)/1e6])
 	report(suite.resource_path.get_file().get_basename())
 
 func prepare(s):
@@ -152,9 +155,13 @@ func run():
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
 		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s","held_s","beyond_15s"])
-	# The stationary captures through Gale Reach are pixel-identical
-	# on consecutive draws. NORTH_FRAME_AUDIT rechecks each comparison.
 	single_frame = true
+	if output: writer = Thread.new()
+	if audit_frames:
+		# Only the audit freezes the shader clock, in memory, so the two
+		# renders see the same water even when the renderer runs slowly.
+		var lagoon: Shader = preload("res://lagoon.gdshader")
+		lagoon.code = lagoon.code.replace("TIME","1.0")
 	await route()
 	report("freight")
 	var s = game.state
@@ -238,6 +245,7 @@ func run():
 	await preload("res://tests/rounds.gd").new().play(self)
 	if cadence: cadence.close()
 	await preload("res://tests/survey.gd").complete(self)
+	report_captures()
 	print("PASS: industrial route and automatic cams")
 	quit()
 
