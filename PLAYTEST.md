@@ -440,3 +440,13 @@ Choose **Display → Choose chapter → Songlines → Replays**, then **Dawn Car
 2. Tap the centre clutch. Does each bell sound as the gold striker touches its pin and the matching key lights up? Try two identical notes in a row. Can you hear the first ring through the second?
 3. On tower 5, try matching the requested pitch at the end. Can you tell why two tunes with the same steps earn different trade?
 4. Replay an earlier wheel in a lower key. Check the speed and trade before and after. Was the difference worth changing your tune?
+
+## Echo Rings
+
+Jump directly to the first ring with **Display → Choose chapter → Songlines → Echoes**.
+
+1. After all 33 Dawn Carillon wheels are restored, open **Echo Rings**. Can you tell which end of a two-note bar goes into the first socket?
+2. Fit a bar, tap it to reverse it, then drag a checked bar onto it. Does the swap make sense?
+3. Watch the gold strikers as both rows turn. Can you pick out the lower melody? Does the added load make the change in tempo clear?
+4. Compare towers 5 and 15. Can you work out which direction to read on each without opening the guide?
+5. Leave a few notes mismatched and play. Fix them and replay. Does the trade reward match the improvement you expected?

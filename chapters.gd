@@ -89,6 +89,20 @@ func replay_start(survey,index: int):
 			s.advance(60.)
 	return s if signals.count(s)==signals.SIZE else null
 
+func echo_start(survey,index: int):
+	var s = replay_start(survey,index)
+	if not s: return null
+	var d = s.Beacons.Chimes
+	for i in d.SIZE:
+		if not d.edit(s,i): return null
+		var tune: Array = d.score(i)
+		var shift: int = d.request(i)-tune[d.anchor(i)] if i>=4 else 2
+		for k in tune.size():
+			if not d.put(s,i,k,tune[k]+shift): return null
+		if not d.play(s,i): return null
+		s.advance(60.)
+	return s if d.Echo.prepare(s,0) else null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -115,7 +129,7 @@ func postal() -> bool:
 
 func title(g) -> String:
 	if songlines():
-		if g.north.sunline.line.parade.watch.chimes.inside: return "Dawn Carillon"
+		if g.north.sunline.line.parade.watch.chimes.inside: return g.state.Beacons.Chimes.title(g.state)
 		if preset=="replays": return "Signal replays"
 		if preset=="signals": return "Night Signals"
 		if preset=="firewatch": return "Firewatch"
@@ -132,7 +146,7 @@ func title(g) -> String:
 func progress(g) -> String:
 	if songlines():
 		if g.state.Parade.count(g.state)==33:
-			if g.north.sunline.line.parade.watch.chimes.inside: return "%d / 33 wheels"%g.state.Beacons.Chimes.count(g.state)
+			if g.north.sunline.line.parade.watch.chimes.inside: return g.state.Beacons.Chimes.progress(g.state)
 			if g.state.Beacons.count(g.state)==33: return "%d / 25 links"%g.state.Beacons.Signals.count(g.state)
 			if preset=="firewatch": return "%d / 33 beacons"%g.state.Beacons.count(g.state)
 			var won: int = g.survey.Routes.medals(g.state,false,preset=="canon")
@@ -180,11 +194,11 @@ func draw(h):
 	h.panel(220,651,back,54,h.PANEL,h.EDGE,14,"back")
 	h.label(220,685,"Back",18,h.WHITE,false,back)
 	if late:
-		for k in 6:
-			var x := 308+105*k
+		for k in 7:
+			var x := 308+90*k
 			var ink = h.MINT if k<3 else h.GOLD
-			h.panel(x,651,98,54,h.PANEL,ink,14,["archive","firewatch","signals","replays","unison","canon"][k])
-			h.label(x,685,["Choruses","Firewatch","Signals","Replays","Unison","Canon"][k],16,ink,false,98)
+			h.panel(x,651,84,54,h.PANEL,ink,14,["archive","firewatch","signals","replays","unison","canon","echoes"][k])
+			h.label(x,685,["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes"][k],14,ink,false,84)
 	var start := 938 if late else 765
 	h.panel(start,651,1060-start,54,h.GOLD,h.GOLD,14,"begin")
 	h.label(start,685,"Start here",19,h.INK,false,1060-start)

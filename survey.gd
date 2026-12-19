@@ -351,7 +351,7 @@ func draw(h):
 	h.label(408,62,status,18,h.MINT)
 	h.panel(845,33,222,45,h.PANEL,h.GOLD if hover==101 else h.EDGE,14)
 	var resume: String = PLACE[last] if last>=SKY else "Latest"
-	if route>=0: resume = "Dawn Carillon" if route==9 and h.game.state.Beacons.Chimes.open(h.game.state) and not h.game.state.Beacons.Signals.active(h.game.state) else "Night Signals" if route==9 and h.game.state.Beacons.count(h.game.state)==33 else Routes.resume_title(route)
+	if route>=0: resume = h.game.state.Beacons.Chimes.title(h.game.state) if route==9 and h.game.state.Beacons.Chimes.open(h.game.state) and not h.game.state.Beacons.Signals.active(h.game.state) else "Night Signals" if route==9 and h.game.state.Beacons.count(h.game.state)==33 else Routes.resume_title(route)
 	h.label(845,62,resume+"   •   Enter",16,h.GOLD,false,222)
 	h.panel(1081,33,153,45,h.PANEL,h.WHITE if hover==100 else h.EDGE,14)
 	h.label(1081,62,"Close   [Esc]",17,h.WHITE,false,153)

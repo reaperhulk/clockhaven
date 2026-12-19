@@ -164,8 +164,8 @@ func _ready():
 		push_error("Missing baked night sky")
 	# Start at the restored light level. Later unlocks still fade in.
 	update_sky(INF)
-	# Six effects, three street voices and one channel per arrival bell.
-	for i in 12:
+	# Six effects, six street and bell voices, and six slower bass tails.
+	for i in 18:
 		var sound := AudioStreamPlayer.new()
 		add_child(sound)
 		sounds.append(sound)
@@ -203,8 +203,11 @@ func _ready():
 			if state.Parade.count(state)==33:
 				north.sunline.line.enter(north.sunline,self,true)
 				north.sunline.line.parade.enter()
-				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals","replays"]
+				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals","replays","echoes"]
 				north.sunline.line.parade.canon = chapters.preset=="canon"
+				if chapters.preset=="echoes":
+					north.sunline.line.parade.watch.chimes.visit(self,0,true)
+					chapters.initial = chapters.progress(self)
 				# A temporary challenge opens on the playable view.
 				if flight and flight.is_running(): flight.custom_step(2.)
 				update_camera()
@@ -3550,9 +3553,10 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive","unison","canon","firewatch","signals","replays"]: return
+			if action not in ["begin","archive","unison","canon","firewatch","signals","replays","echoes"]: return
 			chapters.choosing = false
-			if action=="replays": trial = chapters.replay_start(survey,chapters.pick)
+			if action=="echoes": trial = chapters.echo_start(survey,chapters.pick)
+			elif action=="replays": trial = chapters.replay_start(survey,chapters.pick)
 			elif action=="signals": trial = chapters.signals_start(survey,chapters.pick)
 			elif action in ["unison","canon","firewatch"]: trial = chapters.unison_start(survey,chapters.pick)
 			else: trial = chapters.load_start(survey,chapters.pick,action=="archive")

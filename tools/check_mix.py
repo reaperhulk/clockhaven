@@ -271,7 +271,38 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
           f"powered restart, {20*math.log10(peak.max()):.1f} dBFS peak")
 
 
+def check_echo(path):
+    # Tower 16 in the active route starts its bass at the second note
+    # and reads backward. Use measured attacks since shaft speed can vary.
+    with wave.open(str(path), "rb") as stream:
+        assert stream.getsampwidth() == 2
+        rate = stream.getframerate()
+        samples = np.frombuffer(stream.readframes(stream.getnframes()), "<i2")
+        signal = samples[::stream.getnchannels()].astype(float) / 32768
+    assert np.max(abs(signal)) < .8, "Echo mix lacks headroom"
+    step = rate // 100
+    peaks = abs(signal[:len(signal)//step*step].reshape(-1, step)).max(axis=1)
+    hits = []
+    for index in peaks.argsort()[::-1]:
+        if all(abs(index-other) > 45 for other in hits):
+            hits.append(index)
+        if len(hits) == 8:
+            break
+    assert len(hits) == 8
+    melody = [784, 587, 494, 659, 587, 784, 587, 659]
+    bass = [294, 392, 330, 294, 392, 294, 330, 247]
+    for index, high, low in zip(sorted(hits), melody, bass):
+        window = signal[index*step:index*step+rate//4]
+        spectrum = abs(np.fft.rfft(window*np.hanning(len(window)), rate))
+        for freq in (high, low):
+            amplitude = spectrum[freq-2:freq+3].max()
+            assert amplitude > 35, (index, freq, amplitude)
+    print("PASS: all eight outer pitches and their reversed bass echoes")
+
+
 if __name__ == "__main__":
+    if "--echo" in sys.argv:
+        sys.exit(check_echo(sys.argv[1]))
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv)

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Tune a pin wheel above each beacon. The clutch takes exactly one
 ## revolution from the local spindle, regardless of upstream shifts.
+const Echo = preload("res://echo_rings.gd")
 const SIZE := 33
 const COST := 9000000000
 const NOTES := 6
@@ -11,6 +12,12 @@ const MOTIFS := [
 
 static func count(s) -> int:
 	return s.fleet.beacons.get("songs",[]).size() if s.fleet.has("beacons") else 0
+
+static func title(s) -> String:
+	return "Echo Rings" if Echo.enabled(s) else "Dawn Carillon"
+
+static func progress(s) -> String:
+	return "%d / 33 echoes"%Echo.count(s) if Echo.enabled(s) else "%d / 33 wheels"%count(s)
 
 static func active(s) -> bool:
 	return s.fleet.has("beacons") and s.fleet.beacons.has("concert")
@@ -39,11 +46,12 @@ static func edit(s,i: int) -> bool:
 		pins.resize(slots(i))
 		pins.fill(-1)
 		b.sheets[i] = pins
+	b.echo_mode = false
 	b.dial = i
 	return true
 
 static func put(s,i: int,k: int,note: int) -> bool:
-	if not open(s) or s.Post.busy(s) or note< -1 or note>=NOTES: return false
+	if Echo.enabled(s) or not open(s) or s.Post.busy(s) or note< -1 or note>=NOTES: return false
 	var b: Dictionary = s.fleet.beacons
 	if b.get("dial",-1)!=i or i<0 or k<0 or k>=slots(i): return false
 	b.sheets[i][k] = note
@@ -86,10 +94,16 @@ static func play(s,i: int) -> bool:
 	if not open(s) or i<0 or i>count(s) or i>=SIZE or s.Post.busy(s): return false
 	var b: Dictionary = s.fleet.beacons
 	if b.get("dial",-1)!=i or b.sheets[i].has(-1): return false
-	if i==count(s):
-		if s.brass<COST: return false
-		s.brass -= COST
-	b.concert = {"id":i,"start":s.Honey.travel(s),"load":load_for(s,i,b.sheets[i])}
+	var echo := Echo.enabled(s)
+	var load := load_for(s,i,b.sheets[i])
+	if echo:
+		if i>Echo.count(s) or b.pairs[i].has(-1): return false
+		load += Echo.load_extra(s,i,Echo.notes(i,b.sheets[i],b.pairs[i]))
+	if i==(Echo.count(s) if echo else count(s)):
+		var cost := Echo.COST if echo else COST
+		if s.brass<cost: return false
+		s.brass -= cost
+	b.concert = {"id":i,"start":s.Honey.travel(s),"load":load,"echo":echo}
 	s.Honey.tune(s)
 	return true
 
@@ -109,9 +123,13 @@ static func finish(s):
 	var b: Dictionary = s.fleet.beacons
 	var i: int = b.concert.id
 	var earned := value(i,b.sheets[i])
-	var previous: int = b.songs[i] if i<count(s) else 0
-	if i==count(s): b.songs.append(0)
-	b.songs[i] = maxi(previous,earned)
-	b.trade += b.songs[i]-previous
+	var records: Array = b.songs
+	if b.concert.get("echo",false):
+		records = b.echo_scores
+		earned = Echo.value(i,b.sheets[i],Echo.notes(i,b.sheets[i],b.pairs[i]))
+	if i==records.size(): records.append(0)
+	var previous: int = records[i]
+	records[i] = maxi(previous,earned)
+	b.trade += records[i]-previous
 	b.erase("concert")
 	s.Honey.tune(s)

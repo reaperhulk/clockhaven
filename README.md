@@ -1044,3 +1044,24 @@ Once all 25 Night Signals links are lit, select **Dawn Carillon** beside the bea
 Press a coloured note to hear it and drag it onto a socket. The wheel reads counterclockwise from **Start**. If you start on 3 and the next steps are +1, +1 and −1, your tune is 3, 4, 5, 4. Tap a pin to remove it, or drag a new note over it. On later wheels, work back from the starred note to find a starting pitch that fits the whole phrase.
 
 Tap the centre clutch to play one turn. Each first performance costs 9B brass. The tower's drive sets the tempo and higher notes add both load and trade. Any complete tune opens the next tower with **+**. Use **−** to revisit an earlier wheel. A replay is free and pays the improvement over your best score.
+
+### Echo Rings
+
+For a temporary game with all 33 outer melodies already fitted, choose **Display → Choose chapter → Songlines → Echoes**.
+
+After the 33rd Dawn Carillon performance, choose **Echo Rings**. The new inner ring shares the wheel’s drive and adds a second striker. It plays an octave below the outer melody. Both strikers add load, so check the torque and speed before engaging the clutch.
+
+Read the outer notes from the star. On the first four towers the star lines up with the inner start. It moves on tower 5. From tower 15, read the outer notes clockwise. Always fill the inner ring counterclockwise from **1**.
+
+Drag a two-note bar from the tray to either socket of a linked pair. Its left note goes first. Tap a fitted pair to reverse it. Drag a checked bar from the tray onto another fitted pair to swap them. Mint outlines show matches. A complete ring can play even with mismatches. Each correct note earns 65 trade, with another 160 for matching every note.
+
+Each first performance costs 12B brass. Replays are free and pay only improvements. **Outer melody** lets you change the source tune. The bass bars follow your edits and your best scores stay on record.
+
+For a rendered inspection of both chapters, run these commands from the project root. The audio check expects the one-second decision route on tower 16.
+
+```sh
+out=$(mktemp -d)
+XDG_DATA_HOME="$out" NORTH_SHOTS="$out" ECHO_WAV="$out/echo.wav" \
+  godot --audio-driver Dummy --script tests/echo_capture.gd
+python3 tools/check_mix.py "$out/echo.wav" --echo
+```

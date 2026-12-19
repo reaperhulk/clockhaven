@@ -3597,7 +3597,17 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			if game.north.sunline.line.parade.watch.chimes.inside:
+			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.Chimes.Echo.enabled(game.state):
+				control_section(670,175,"Echo Rings",[
+					["Star","Read the outer tune here"],
+					["Inner 1","Start the bass here"],
+					["Drag from tray","Fit a pair of notes"],
+					["Tap fitted pair","Flip the two notes"],
+					["Reuse tray pair","Swap with another pair"],
+					["Centre clutch","Play both rings for 12B"],
+					["Outer melody","Edit the upper voice"],
+					["− and +","Change towers"]])
+			elif game.north.sunline.line.parade.watch.chimes.inside:
 				control_section(670,175,"Dawn Carillon",[
 					["Drag note → hole","Fit or replace a pin"],
 					["Tap a pin","Remove the pin"],

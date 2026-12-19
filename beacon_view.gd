@@ -224,7 +224,7 @@ func overlay(line,v,h) -> Array:
 	var s = g.state
 	var title := "Firewatch   •   %d / 33 beacons   •   +%d trade"%[B.count(s),B.reward(s)]
 	if B.Chimes.open(s) and not B.Signals.active(s) and signals.selected<0:
-		chimes.button(h,chimes.ENTRY,"Dawn Carillon",true)
+		chimes.button(h,chimes.ENTRY,B.Chimes.title(s),true)
 	if B.count(s)==33: return signals.overlay(self,h)
 	var d: Dictionary = s.fleet.get("beacons",{})
 	var help := "Drag a gold hub to its mint socket   •   6B brass"
