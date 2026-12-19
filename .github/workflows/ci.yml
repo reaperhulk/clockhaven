@@ -127,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [mechanics, input, map, northreach, campaign, exploration, fieldwork, workshops, motion, progression]
+        suite: [mechanics, audio, input, map, northreach, campaign, exploration, fieldwork, workshops, motion, progression]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -187,8 +187,8 @@ jobs:
           python3 tools/check_godot.py --expect "PASS: Tidal axle" godot --headless --script tests/axle.gd
           python3 tools/check_godot.py --expect "PASS: Bell ring" godot --headless --script tests/bell_ring.gd
           python3 tools/check_godot.py --expect "PASS: overlapping Skyport controls" godot --headless --script tests/overlap.gd
-      - name: Install image inspection tools
-        if: matrix.suite == 'mechanics' || matrix.suite == 'progression'
+      - name: Install recording and image inspection tools
+        if: matrix.suite == 'mechanics' || matrix.suite == 'audio' || matrix.suite == 'progression'
         run: |
           python3.12 -m pip install --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/optical" -r tools/inspection-ci.txt
       - name: Measure central gear contact, sail travel and Tideforge engagement
@@ -219,7 +219,7 @@ jobs:
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_roller.py "$ROLLER_FILM"
 
       - name: Check the lift soundtrack
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           # Godot writes the uncompressed stereo mix next to its PNG sequence.
           # Keep only the WAV in the seven-day inspection artifact.
@@ -229,42 +229,42 @@ jobs:
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
 
       - name: Record a mechanism listening reference
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: mechanism sampler' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/mechanism.png" --script tests/foley.gd -- --sampler
           cp "$RUNNER_TEMP/sound/mechanism.wav" "$RUNNER_TEMP/inspection/mechanism.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/mechanism.wav" --mechanism
 
       - name: Check Aurora shutter timing and stereo placement
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/aurora-prefs" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect 'PASS: Aurora audio' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/aurora.png" --script tests/aurora_audio.gd | tee "$RUNNER_TEMP/sound/aurora.log"
           cp "$RUNNER_TEMP/sound/aurora.wav" "$RUNNER_TEMP/inspection/aurora.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/aurora.wav" --aurora "$RUNNER_TEMP/sound/aurora.log"
 
       - name: Check Daybreak paired shutter pitches and stereo placement
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/daybreak-prefs" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect 'PASS: Daybreak audio' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/daybreak.png" --script tests/daybreak_audio.gd | tee "$RUNNER_TEMP/sound/daybreak.log"
           cp "$RUNNER_TEMP/sound/daybreak.wav" "$RUNNER_TEMP/inspection/daybreak.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/daybreak.wav" --daybreak "$RUNNER_TEMP/sound/daybreak.log"
 
       - name: Check the adaptive score against the carillon
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/music-prefs" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: chamber score' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/chamber.png" --script tests/chamber.gd
           cp "$RUNNER_TEMP/sound/chamber.wav" "$RUNNER_TEMP/inspection/chamber.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/chamber.wav" --music
 
       - name: Check water and gate sounds against screw travel
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/weir-prefs" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect 'PASS: spillway mix' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/weir.png" --script tests/weir_sound.gd | tee "$RUNNER_TEMP/sound/weir.log"
           cp "$RUNNER_TEMP/sound/weir.wav" "$RUNNER_TEMP/inspection/weir.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/weir.wav" --weir "$RUNNER_TEMP/sound/weir.log"
 
       - name: Measure workshop clicks against roof wheel travel
-        if: matrix.suite == 'mechanics'
+        if: matrix.suite == 'audio'
         run: |
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: workshop ratchet' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/workshop.png" --script tests/workshop_sound.gd
           cp "$RUNNER_TEMP/sound/workshop.wav" "$RUNNER_TEMP/inspection/workshop.wav"
