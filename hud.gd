@@ -3861,6 +3861,7 @@ func controls_menu():
 				["Pump → bed","Water that bank"],
 				["Tap pump","Brake one of two lifts"],
 				["Blue → pump","Route runoff across"],
+				["Flower → pump","Return at 50% for −32%"],
 				["After 10 sets","Automatic runoff"],
 				["V","View six terraces"],
 				["Esc","Return to the map"]])

@@ -1,4 +1,5 @@
 extends RefCounted
+const SPILL = preload("res://audio/spill.wav")
 const R = preload("res://rainworks.gd")
 const M = preload("res://metalwork.gd")
 const U := Vector3.UP
@@ -310,6 +311,9 @@ func press(g,p: Vector2) -> bool:
 	if stage==R.SIZE: return true
 	for k in 3:
 		if card(k).has_point(p): held = 10+k
+	for id in g.state.fleet.rain.pump:
+		if held<0 and R.can_return(g.state,id) and target(g,stage,id).distance_to(p)<33:
+			held = 20+id
 	if held<0: held = hit(g,stage,p)
 	return true
 
@@ -335,6 +339,10 @@ func release(g,p: Vector2):
 		else:
 			if s.Honey.shifting(s): s.Honey.allocate(s,0)
 			s.Honey.shift(s,k-30)
+	elif k>=20:
+		var id := k-20
+		if hit(g,stage,p)!=id/3 or not R.return_flow(s,id): return
+		warn("Return open   •   32% less load on this pump")
 	elif k>=10:
 		if hub(g,stage).distance_to(p)>51:
 			warn("Fit the gears on the central shaft")
@@ -369,7 +377,8 @@ func release(g,p: Vector2):
 			elif s.Honey.pending(s): warn("Wait for the bee to finish")
 			else: warn("Need 12M brass to plant")
 			return
-	g.play_sound(g.SEAT if k>=10 else g.LATCH,-7.)
+	if k>=20 and k<30: g.play_sound(SPILL,-7.)
+	else: g.play_sound(g.SEAT if k>=10 else g.LATCH,-7.)
 	g.save()
 
 # Reuse the same drivetrain forecasts for the drag path and the six beds.
@@ -400,6 +409,8 @@ func overlay(h) -> Array:
 	var title := "Rainworks   •   Terrace %d / 6   •   %d / 30 stations"%[R.bay(s)+1,n]
 	if wide: return [title,"V or tap to return to the pumps"]
 	var forecast_id := -1
+	var returning := -1
+	var ready := false
 	var path_color: Color = h.MINT
 	var tip := "Drag a gear set onto the gold socket between the pumps"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
@@ -425,6 +436,26 @@ func overlay(h) -> Array:
 				h.ring(p,36,color)
 				if r.pump[j]>=0:
 					h.draw_arc(p,41,-PI/2,TAU*R.fraction(s,j)-PI/2,48,h.MINT,4,true)
+					var growing: int = r.pump[j]
+					var flower := target(g,n,growing)
+					if R.can_return(s,growing):
+						ready = true
+						h.ring(flower,26,AQUA)
+						var under: bool = flower.distance_to(h.mouse)<33
+						if held==20+growing or (held<0 and under):
+							returning = j
+							h.ring(p,33,h.GOLD)
+							if held>=20:
+								g.north.arrow(h,flower,g.north.pointer,AQUA)
+						if held<0:
+							g.north.arrow(h,flower.move_toward(p,26),p.move_toward(flower,43),AQUA,false)
+					elif R.returning(s,j):
+						# The water marker follows actual pump travel through
+						# a brake, a change of gearing or a stalled shaft.
+						var phase := fposmod(R.lift(s,j)*2./TAU,1.)
+						var drop := flower.move_toward(p,21).lerp(p.move_toward(flower,22),phase)
+						h.draw_circle(drop,6,h.INK,true,-1,true)
+						h.draw_circle(drop,4,AQUA,true,-1,true)
 				for k in 3:
 					var id := j*3+k
 					if r.beds[n] & (1<<id) or r.pump[j]>=0: continue
@@ -449,6 +480,8 @@ func overlay(h) -> Array:
 				if r.park==j:
 					h.panel(p.x-34,p.y-17,68,34,h.INK,h.GOLD,10)
 					h.label(p.x-34,p.y+5,"Brake",15,h.GOLD,true,68)
+			if ready and (held<0 or held in range(20,26)):
+				tip = "Drag a flower back to its pump for −32% load or save runoff for the other bank"
 			if held in [0,1]:
 				var a := port(g,n,held)
 				var dest: Vector2 = g.north.pointer
@@ -484,26 +517,36 @@ func overlay(h) -> Array:
 			label += "   •   %s %d%%"%[R.FLOWER[R.kind(n,id)],100.*R.fraction(s,j)]
 			if r.park==j: label += "   •   Braked"
 			else: label += "   •   %.1f rpm"%(shaft_rpm*R.gain(s,kit))
-			if r.reuse[j]: label += "   •   Runoff"
+			if R.returning(s,j): label += "   •   Return"
+			elif r.reuse[j]: label += "   •   Runoff"
 		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
 		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
 	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
-	if forecast_id>=0:
+	if returning>=0:
+		var after := R.forecast(s,-R.demand(s,returning)*R.RETURN_RELIEF)
+		h.label(812,517,"Return   %.1f → %.1f / %.1f N·m"%[v.x,after.x,after.y],17,h.MINT)
+		footer = "Steady   %.1f → %.1f rpm   •   No runoff saved"%[v.z*R.gain(s,kit),after.z*R.gain(s,kit)]
+		var future := R.reserve_for(s,returning)
+		if future>=0:
+			tip = "Return to this pump for −32%% now or save runoff for %s at −38%%"%R.FLOWER[future]
+		else:
+			tip = "Return to this pump for −32%   •   No new beds need this runoff"
+	elif forecast_id>=0:
 		var test := bed_reading(s,forecast_id)
 		var color: Color = h.MINT if test.z>0 else h.GOLD
 		h.label(812,517,"After opening   %.1f / %.1f N·m"%[test.x,test.y],17,color)
 		footer = "%s   •   %.2f pump rpm"%[R.FLOWER[R.kind(n,forecast_id)],test.z*R.gain(s,kit)]
 		if test.z<=0.:
 			footer = "Would stall   •   Let the other pump finish" if R.active(s) else "Would stall   •   Fit a slower set"
-	else:
+	elif n<R.SIZE:
 		h.label(812,517,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,shaft_rpm],17,h.MINT)
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	else:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
 		h.label(812,536,"Balance the lifts   [B]",18,h.GOLD,true,396)
 	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
-	if held<0 and notice and Time.get_ticks_msec()<until: tip = notice
-	if R.active(s) and v.z<=0.:
+	if held<0 and returning<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	if R.active(s) and v.z<=0. and not ready:
 		tip = "Stalled   •   Select Torque and press 1 for reduction"
 		if R.running(s,0) and R.running(s,1): tip = "Stalled   •   Tap a pump to brake it and free torque"
 		elif s.Honey.gear(s)==0: tip = "Stalled   •   Press 1 for reduction"

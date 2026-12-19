@@ -8,6 +8,7 @@ const FLOWER := ["Flax","Iris","Lotus"]
 const LOAD := [5.,11.,18.]
 const TURNS := [3.25,3.5,3.75]
 const SEED := 12000000
+const RETURN_RELIEF := .32
 
 static func open(s) -> bool:
 	return s.Dial.count(s)==s.Dial.SIZE
@@ -87,6 +88,43 @@ static func collect(s):
 	h.anchor = s.shafts[4]
 	h.start = h.travel
 
+# The same measure of water can help this pump or be saved for the
+# opposite bank on completion. An open return follows the bed, even
+# if the pump is braked and resumed.
+static func returning(s,j: int) -> bool:
+	return bool(s.fleet.rain.get("returns",0) & (1<<j))
+
+static func can_return(s,id: int) -> bool:
+	if id not in range(6) or not active(s): return false
+	var j := id/3
+	return s.fleet.rain.pump[j]==id and running(s,j) and not returning(s,j) and fraction(s,j)>=.5
+
+static func demand(s,j: int) -> float:
+	var r: Dictionary = s.fleet.rain
+	var base := pressure(r.done,r.pump[j])*gain(s,r.kits.back())
+	return base*(.62 if r.reuse[j] else 1.)*(1.-RETURN_RELIEF if returning(s,j) else 1.)
+
+# Show what could still use the next measure. A lift already under
+# way may finish before this one, so only promise unopened beds.
+static func reserve_for(s,j: int) -> int:
+	var r: Dictionary = s.fleet.rain
+	var other := 1-j
+	var best := -1
+	var remaining := 0
+	for id in range(3*other,3*other+3):
+		if id==r.pump[other] or r.beds[r.done] & (1<<id): continue
+		remaining += 1
+		best = maxi(best,kind(r.done,id))
+	return best if remaining>r.water[j] else -1
+
+static func return_flow(s,id: int) -> bool:
+	if not can_return(s,id): return false
+	var r: Dictionary = s.fleet.rain
+	collect(s)
+	r.returns = r.get("returns",0) | (1<<(id/3))
+	plan(s)
+	return true
+
 static func plan(s):
 	var r: Dictionary = s.fleet.rain
 	var h: Dictionary = s.fleet.hive
@@ -97,7 +135,7 @@ static func plan(s):
 		if not running(s,j): continue
 		var id: int = r.pump[j]
 		var ratio := gain(s,r.kits.back())
-		torque += pressure(r.done,id)*ratio*(.62 if r.reuse[j] else 1.)
+		torque += demand(s,j)
 		distance = minf(distance,(TAU*turns(r.done,id)-r.angles[j])/ratio)
 	r.load = torque
 	h.stop = h.start+distance if torque else h.start
@@ -159,7 +197,8 @@ static func finish(s):
 		var id: int = r.pump[j]
 		if r.angles[j]<TAU*turns(r.done,id)-.0000001: continue
 		r.beds[r.done] |= 1<<id
-		r.water[j] = mini(3,r.water[j]+1)
+		if returning(s,j): r.returns &= ~(1<<j)
+		else: r.water[j] = mini(3,r.water[j]+1)
 		r.pump[j] = -1
 		r.angles[j] = 0.
 		r.reuse[j] = false

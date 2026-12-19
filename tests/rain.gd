@@ -43,11 +43,17 @@ func move(t,dt: float):
 		spin.append(unit.pumps[j].rotation.y)
 		input.append(unit.gears[j+1].rotation.y)
 	var orders: Array = r.pump.duplicate()
+	var water: Array = r.water.duplicate()
+	var returns: int = r.get("returns",0)
 	var park: int = r.park
 	t.wait_for_drive(dt)
 	var arc: float = (s.Honey.travel(s)-before)*R.gain(s,r.kits[n])
 	for j in 2:
 		assert(absf(angle_difference(unit.gears[j+1].rotation.y,input[j]-arc))<.0001,str([n,j,arc]))
+		if r.done==n and orders[j]>=0 and r.pump[j]<0:
+			var earned := 0 if returns & (1<<j) else 1
+			assert(r.water[j]==mini(3,water[j]+earned))
+			assert(not R.return_flow(s,orders[j]))
 		if r.done==n and orders==r.pump and park==r.park:
 			var angle: float = spin[j]-arc if R.running(s,j) else spin[j]
 			assert(absf(angle_difference(unit.pumps[j].rotation.y,angle))<.0001)
@@ -60,6 +66,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		b = s.get_script().new()
 		b.restore(0.)
+		assert(s.fleet.rain.get("returns",0)==b.fleet.rain.get("returns",0))
 		for key in ["done","kits","beds","pump","park","water","reuse"]:
 			assert(b.fleet.rain[key]==s.fleet.rain[key])
 	var idle = s.simulation_copy()
@@ -96,6 +103,7 @@ func play(t):
 	check(t)
 	await t.capture("rain")
 	var reused := 0
+	var returned := 0
 	var stops := 0
 	var plans := [0,0,0]
 	for n in R.SIZE:
@@ -142,6 +150,7 @@ func play(t):
 				assert(actual.is_equal_approx(predicted),str([n,j,predicted,actual]))
 				assert(r.pump[j]==next and absf(s.brass-funds+R.SEED)<.01,str([n,j,next,b.notice]))
 				assert(not R.fit(s,(kit+1)%3) and not R.feed(s,next))
+				assert(not R.return_flow(s,next))
 				if r.reuse[j]: reused += 1
 				move(t,.1)
 				if n==0 and j==1 and r.beds[n]==0:
@@ -166,6 +175,36 @@ func play(t):
 						reused += 1
 						if reused==1: await t.capture("runoff")
 						if reused==3: continuity(s)
+			if fast or t.fieldwork:
+				for j in 2:
+					var id: int = r.pump[j]
+					if not R.can_return(s,id): continue
+					# Save light-bed runoff for the heavier opposite bank.
+					var bank: int = (r.beds[n]>>(3*j)) & 7
+					if fast and R.kind(n,id)!=2 and bank not in [3,5,6]: continue
+					if t.fieldwork and n>=10 and j==0: continue
+					var drop := R.demand(s,j)*R.RETURN_RELIEF
+					var before_load := R.load_at(s)
+					var preview := R.forecast(s,-drop)
+					var arc := R.lift(s,j)
+					var from: Vector2 = b.target(g,n,id)
+					var to: Vector2 = b.port(g,n,j)
+					if not returned:
+						t.pull(from,b.port(g,n,1-j))
+						assert(not R.returning(s,j) and R.load_at(s)==before_load)
+					t.click(from,true,false)
+					assert(b.held==20+id,str([n,j,id,b.held,from]))
+					t.move_to(from.lerp(to,.57))
+					if returned==4: await t.capture("return-preview")
+					if returned==10: await t.capture("return-choice")
+					t.click(to,false,false)
+					assert(R.returning(s,j) and not R.return_flow(s,id))
+					assert(is_equal_approx(before_load-drop,R.load_at(s)) and R.lift(s,j)==arc)
+					assert(preview.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
+					if returned==4:
+						continuity(s)
+						await t.capture("return-open")
+					returned += 1
 			if not R.active(s): break
 			if s.Honey.forecast(s,s.Honey.gear(s)).z==0:
 				var p: Vector2 = b.port(g,n,0)
@@ -176,9 +215,12 @@ func play(t):
 				await film(t,OS.get_environment("RAIN_FILM"))
 			if n==12 and tick==24: await t.capture("garden-lift")
 			move(t,1. if fast else 2.)
+		assert(not R.returning(s,0) and not R.returning(s,1))
 		assert(r.done==n+1 and r.beds[n]==63,str([n,r.pump,r.load,r.beds[n]]))
 		check(t)
 		if n%5==4: print("Terrace ",n/5+1," | ",t.elapsed-start," | ",s.brass)
+	assert(returned>=60 if fast or t.fieldwork else returned==0)
+	print("Rainworks returns ",returned)
 	assert(not R.fit(s,0) and not R.feed(s,0))
 	await t.capture("bloom")
 	t.key(KEY_V)
