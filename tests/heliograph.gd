@@ -73,6 +73,24 @@ func motion(t,dt := .2):
 		prev = b.gears[j]
 	assert(absf(angle_difference(angle-delta,prev.rotation.y))<.00008)
 
+func check_inlet(t):
+	var b = t.map.ridge
+	var s = t.game.state
+	var gauge = preload("res://tests/delta.gd").new()
+	var prev = t.map.sunpress.gears.back()
+	assert(b.moving_bed.visible!=b.fixed_bed.visible)
+	assert(b.fixed_bed.get_child_count()==1)
+	for j in 5:
+		if b.line[j].visible:
+			assert(prev.visible and b.posts[j].scale.y==1.)
+			gauge.mesh(prev,b.line[j],112 if j==0 else 32,32)
+		prev = b.line[j]
+	if H.active(s):
+		assert(not b.deployed and not s.Rime.open(s) and b.sun.rotation.y==0.)
+	else:
+		assert(b.deployed and b.fixed_bed.visible and b.works.scale.y==1.)
+		assert(b.line.all(func(w): return w.visible and w.get_child(0).scale.y==1.))
+
 func check_save(s):
 	var a = s.simulation_copy()
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
@@ -148,6 +166,7 @@ func play(t):
 	var focused := 0
 	for tick in 500:
 		if not H.active(s): break
+		if f.printed==23: check_inlet(t)
 		if assist and H.can_focus(s):
 			var i: int = f.printed-22
 			var a := b.source_point(g,i) as Vector2
@@ -183,6 +202,7 @@ func play(t):
 			await film(t,OS.get_environment("HELIO_FILM"))
 			recorded = true
 		t.wait_for_drive(1.)
+	check_inlet(t)
 	assert(focused==(2 if assist else 0) and not f.has("heated"))
 	assert(not b.trim.visible and b.beams.all(func(beam):return not beam.visible))
 	assert(f.printed==24 and foils==f.quick)
@@ -214,6 +234,7 @@ func film(t,folder: String):
 	var costs := []
 	for i in 240:
 		motion(t,.10)
+		check_inlet(t)
 		var u := smoothstep(0.,239.,i)
 		g.yaw = lerpf(-.77,.08,u)
 		g.pitch = lerpf(.52,1.13,u)

@@ -17,6 +17,12 @@ const LINK := Rect2(814,360,391,46)
 const BRAKE := Rect2(814,522,392,46)
 var root: Node3D
 var line := []
+var moving_bed: Node3D
+var fixed_bed: Node3D
+var bridge: MeshInstance3D
+var posts := []
+var works: Node3D
+var deployed := false
 var sun: Node3D
 var ring: Node3D
 var carrier: Node3D
@@ -116,27 +122,33 @@ func terrain(map,base):
 			var foot := p.lerp(q,j/9.)-U*4.5
 			foot += foot.slide(U).normalized()*rng.randf_range(-1.46,1.07)
 			map.coast.shoal(ice,foot,rng.randf_range(1.23,2.59),rng.randf_range(2.2,3.96),[DARK,SEA,Color("243b58")][j%3],Vector3.ZERO,7)
-	ice.attach(root,c.metal)
+	ice.attach(works,c.metal)
 
 func gearbox(map,base):
 	var c = map.city
+	moving_bed = c.group(root,Vector3.ZERO)
 	for j in 5:
 		var p := X*(j-4)*3.2
 		line.append(map.wheel(root,p,32,c.COPPER if j%2==0 else c.BRASS))
-		c.drum(base,p-U*.54,.192,1.,GOLD,.192,10)
-	c.box(base,-X*7.-U*1.33,Vector3(14.,.65,1.23),DARK)
+		posts.append(c.drum(moving_bed,p-U*.54,.192,1.,GOLD,.192,10))
+	bridge = c.box(moving_bed,-X*7.-U*1.33,Vector3(14.,.65,1.23),DARK)
+	# Submit one rigid casting for the rest of the campaign. Keep the
+	# individual parts for rewinds, replay and earlier save snapshots.
+	fixed_bed = moving_bed.duplicate()
+	root.add_child(fixed_bed)
+	map.Batch.bake_upright(fixed_bed,c.metal)
 	c.drum(base,U*.61,.215,1.23,GOLD,.21,16)
 	c.drum(base,U*.71,.49,.71,SEA,3.43,48)
 	c.drum(base,U*1.1,3.46,.13,GOLD,3.45,48)
 	c.drum(base,U*1.2,3.4,.08,DARK,3.38,48)
 	var deck := U*1.39
-	sun = map.wheel(root,deck,24,c.BRASS)
-	ring = c.group(root,deck)
+	sun = map.wheel(works,deck,24,c.BRASS)
+	ring = c.group(works,deck)
 	var rim := MeshInstance3D.new()
 	rim.mesh = Yard.annulus()
 	rim.material_override = c.metal
 	ring.add_child(rim)
-	carrier = c.group(root,deck)
+	carrier = c.group(works,deck)
 	var frame := M.new(true)
 	frame.disk(.41,.35,.17,SEA,24,true)
 	for j in 3:
@@ -152,10 +164,11 @@ func gearbox(map,base):
 func build(map):
 	var c = map.city
 	root = c.group(map,Vector3.ZERO)
-	var base = c.group(root,Vector3.ZERO)
+	works = c.group(root,Vector3.ZERO)
+	var base = c.group(works,Vector3.ZERO)
 	terrain(map,base)
 	gearbox(map,base)
-	arm = c.group(root,Vector3.ZERO)
+	arm = c.group(works,Vector3.ZERO)
 	var mast = c.group(arm,Vector3.ZERO)
 	c.drum(mast,U*4.32,.24,5.08,GOLD,.19,16)
 	for y in [2.,2.44,4.17,6.57,6.97]:
@@ -189,11 +202,38 @@ func build(map):
 		if node==trolley: continue
 		map.Batch.bake_upright(node,c.metal)
 
+# The last exposure pays out a telescoping bed. Each bearing rises
+# from the bed before its wheel seats at full pitch diameter. Keep
+# the actual joints on the pitch plane, even during the reveal.
+func deploy(u: float):
+	var span := smoothstep(.02,.64,u)
+	bridge.visible = span>0.
+	bridge.scale.x = maxf(.001,span)
+	bridge.position.x = -14.+7.*span
+	for j in 5:
+		var at := .16+.125*j
+		var lift := smoothstep(at,at+.08,u)
+		posts[j].visible = lift>0.
+		posts[j].scale.y = maxf(.001,lift)
+		posts[j].position.y = -1.04+.5*lift
+		var seat := smoothstep(at+.08,at+.18,u)
+		line[j].visible = seat>0.
+		line[j].get_child(0).scale.y = maxf(.001,seat)
+	fixed_bed.visible = u>=.74
+	moving_bed.visible = not fixed_bed.visible
+	var raise := smoothstep(.84,1.,u)
+	works.visible = raise>0.
+	works.scale.y = maxf(.001,raise)
+	# Keep the rising planetary stage clear of the seated input wheel.
+	works.position.y = .18*(1.-raise)
+	deployed = u>=1.
+
 func sync(map,s):
-	if not R.open(s):
+	var ready := R.open(s)
+	if not ready and not (s.Helio.count(s)==23 and s.Helio.active(s)):
 		if root: root.hide()
 		return
-	R.init(s)
+	if ready: R.init(s)
 	if not root: build(map)
 	root.show()
 	root.position = map.sunpress.root.position+OFFSET
@@ -201,12 +241,25 @@ func sync(map,s):
 	for j in 5:
 		phi = map.city.mesh_phase(PI/2,phi,112 if not j else 32,32)
 		line[j].rotation.y = fmod(phi,TAU)
-	var phase := R.angles(s)
+	if not ready or not deployed: deploy(1. if ready else s.Helio.progress(s))
+	# The planetary clutch is open until the exposure ends.
+	var phase := R.angles(s) if ready else [0.,0.,0.]
 	sun.rotation.y = fmod(phase[0],TAU)
 	ring.rotation.y = fmod(phase[1],TAU)
 	carrier.rotation.y = fmod(phase[2],TAU)
 	for k in 3:
 		planets[k].rotation.y = fmod(map.city.mesh_phase(k*TAU/3,phase[0]-phase[2],24,18),TAU)
+	if not ready:
+		if not last_order.is_empty() and last_order[0]!=-1:
+			for town in towns:
+				for part in town: part.hide()
+			last_order = [-1]
+		arm.rotation.y = R.HOME*R.STEP
+		trolley.position.z = 3.2
+		hook.position.y = 5.917
+		rope.position.y = (6.064+5.917)*.5
+		rope.scale.y = 6.064-5.917
+		return
 	var r: Dictionary = s.fleet.rime
 	# Landed sections keep their transforms until another delivery or
 	# a restored save changes the skyline.

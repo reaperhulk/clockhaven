@@ -446,7 +446,9 @@ Press **H** after the twelfth beacon. The beam enters from the left. Tap mirrors
 
 ## Rimeworks
 
-Press **N** after printing all 24 plates. The 112-tooth press wheel drives a line of five 32-tooth gears. The final shaft carries a 24-tooth sun. Three 18-tooth planets mesh with a 60-tooth internal ring. Press **V** for a closer view.
+During the final exposure the Heliograph extends the bed toward the Rimeworks. The bearings rise in sequence and the five 32-tooth gears seat at full pitch diameter. Each joint takes its phase from its predecessor, starting with the 112-tooth press wheel. Stopping the shaft holds both the deployment and the gear train. Once all the posts have risen, the renderer combines the bed and five posts into one mesh. The planetary clutch remains open until the final plate finishes.
+
+Press **N** after printing all 24 plates. The final shaft carries a 24-tooth sun. Three 18-tooth planets mesh with a 60-tooth internal ring. Press **V** for a closer view.
 
 - Lock the ring to turn the carrier at 2/7 of sun speed, or lock the carrier to reverse the ring at 2/5 of sun speed. Each mode reflects the load back through its own ratio. The winch uses output travel before and after the sweep. Only the middle stroke turns the boom.
 - Build from either side of the inlet. A new foundation extends from a neighbour. Upper floors need a neighbour as high as the current floor. A queued lift can supply this support. The lower of the neighbouring towers determines wind exposure. Distance from the mast increases the torque needed.
