@@ -47,6 +47,7 @@ func continuity(s):
 		b = s.get_script().new()
 		b.restore(0.)
 		for field in ["done","picks","queue"]: assert(b.fleet.ballast[field]==s.fleet.ballast[field])
+		assert(b.fleet.ballast.get("ahead",-1)==s.fleet.ballast.get("ahead",-1))
 		assert(b.fleet.ballast.get("bookings",0)==s.fleet.ballast.get("bookings",0))
 		assert(is_equal_approx(b.fleet.ballast.load,s.fleet.ballast.load))
 		assert(absf(B.arc(b)-B.arc(s))<.00001)
@@ -83,6 +84,7 @@ func order(s,n: int) -> Array:
 			if not best.has(m) or score<best[m][0]: best[m] = [score,plan+[k]]
 	return best[31][1]
 
+var sent_ahead := 0
 var bookings := 0
 var opened := 0
 var fills := 0
@@ -156,6 +158,15 @@ func full_queue(state):
 	assert(not B.toggle_charge(s,1) and B.free_water(s)==0)
 	assert(B.toggle_charge(s,0) and B.toggle_charge(s,1))
 	for k in [4,0,1,2,3]:
+		if k==2:
+			var copy = s.simulation_copy()
+			var before: float = copy.brass
+			copy.brass = 0.
+			assert(not B.send_ahead(copy,4))
+			copy.brass = before
+			assert(B.send_ahead(copy,4) and B.undo(copy))
+			assert(not copy.fleet.ballast.has("ahead") and is_equal_approx(copy.brass,before+B.COST))
+			assert(not B.send_ahead(copy,4))
 		assert(s.fleet.ballast.queue[0]==k)
 		assert(s.fleet.ballast.has("water") == (k in [1,2]))
 		assert(B.free_water(s)==0)
@@ -195,7 +206,9 @@ func play(t):
 		var plan := order(s,n) if fast else [4,3,2,1,0]
 		assert(B.count(s)==n*5)
 		if fast and n==7: full_queue(s)
-		var sent := 0
+		var sent: int = b.queue.size()
+		var dispatched := false
+		if sent: assert(sent==1 and b.queue[0]==plan[0])
 		for tick in 300:
 			if B.count(s)==(n+1)*5: break
 			var stage_now: bool = not fast or not B.active(s) or (b.queue.size()==1 and B.arc(s)>TAU*.5*B.turns(n,B.count(s)%5))
@@ -271,6 +284,37 @@ func play(t):
 				if remaining>.55:
 					await pour(t)
 					continue
+			if concurrent and not water and not b.has("ahead") and B.can_send(s,4) and B.position(s,n)>=TAU*lerpf(B.travel(n,3),B.travel(n,5),.5):
+				if t.map.junction.inside:
+					t.key(KEY_B)
+					t.settle()
+				t.wait_for_drive(t.decision)
+				if n!=B.bay(s): continue
+				var src: Vector2 = view.card(4).get_center()
+				var funds: float = s.brass
+				var angle := B.arc(s)
+				var load: float = b.load
+				var roof: Vector2 = view.dispatch(g)
+				assert(Rect2(62,136,535,487).has_point(roof),str([n,roof]))
+				t.click(src,true,false)
+				t.move_to(roof)
+				if not sent_ahead: await t.capture("dispatch")
+				t.click(roof,false,false)
+				assert(b.ahead==4 and is_equal_approx(funds-B.COST,s.brass))
+				assert(B.arc(s)==angle and b.load==load)
+				if not sent_ahead:
+					await t.capture("ahead")
+					assert(not B.send_ahead(s,b.queue[0]))
+					var other: Vector2 = view.card(3).get_center()
+					t.pull(other,other)
+					assert(b.ahead==3 and is_equal_approx(funds-B.COST,s.brass))
+					t.pull(other,other)
+					assert(not b.has("ahead") and is_equal_approx(funds,s.brass))
+					t.pull(src,src)
+					continuity(s)
+				dispatched = true
+				sent_ahead += 1
+				continue
 			var booked_next: bool = b.queue.size()>1 and B.booked(s,b.queue[1])
 			var done := B.count(s)
 			var before: float = s.Honey.travel(s)
@@ -283,7 +327,9 @@ func play(t):
 				opened += 1
 			var delta: float = (s.Honey.travel(s)-before)*s.Rime.ratio(s)
 			assert(absf(angle_difference(view.bays[n].gears[0].rotation.y,gear-delta))<.0001)
-			if B.active(s): assert(absf(B.position(s,n)-phase-delta)<.00001)
+			if B.active(s):
+				var carry := B.arc(s) if B.bay(s)!=n else 0.
+				assert(absf(B.position(s,n)-phase+carry-delta)<.00001)
 			if g.flight and g.flight.is_running(): t.settle()
 			if tick==3 and B.active(s):
 				speed_check(s)
@@ -291,7 +337,7 @@ func play(t):
 			if n==7 and tick==12 and fast and OS.get_environment("LIFT_FILM"):
 				await film(t,OS.get_environment("LIFT_FILM"))
 			if n==14 and tick==40: await t.capture("climb")
-		assert(B.count(s)==(n+1)*5 and sent==5 and not B.active(s))
+		assert(B.count(s)==(n+1)*5 and sent==5 and not b.has("ahead") and B.active(s)==dispatched)
 		if t.map.junction.inside:
 			t.key(KEY_B)
 			t.settle()
@@ -299,6 +345,8 @@ func play(t):
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if water or fast: assert(fills>0)
 	assert(bookings==opened and (bookings>=20 if fast else bookings==0),str([bookings,opened]))
+	if concurrent and not water: assert(sent_ahead>=24,str(sent_ahead))
+	print("Sent ahead ",sent_ahead)
 	print("Cisterns ",fills,"   Reserved ",bookings)
 	assert(not B.assign(s,0) and not B.undo(s))
 	await t.capture("summit")

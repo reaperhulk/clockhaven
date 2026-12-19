@@ -302,6 +302,11 @@ func target(game) -> Vector2:
 	var b: Dictionary = bays[B.bay(game.state)]
 	return game.screen_point(b.trays[1].global_position+Z*1.01+U*.22)
 
+func dispatch(game) -> Vector2:
+	var n := B.bay(game.state)
+	var roof: Vector3 = bays[n].shafts[1].global_position+U*(height(n)+3.38)
+	return game.screen_point(roof)
+
 func card(k: int) -> Rect2:
 	return Rect2(813,280+56*k,396,49)
 
@@ -330,6 +335,7 @@ func press(game,p: Vector2) -> bool:
 	for k in 5:
 		if not card(k).has_point(p): continue
 		if B.available(s,k): held = k
+		elif B.can_send(s,k): held = 30+k
 		elif B.eligible(s,k):
 			held = 20+k
 			trip = B.count(s)
@@ -345,7 +351,12 @@ func release(game,p: Vector2):
 		if k==11 or LINK.has_point(p): game.north.view_lift(game)
 		return
 	if not inside or stage!=B.bay(s): return
-	if k>=20:
+	if k>=30:
+		var carrier := k-30
+		if not card(carrier).has_point(p):
+			if dispatch(game).distance_to(p)>45 or s.fleet.ballast.get("ahead",-1)==carrier: return
+		if not B.send_ahead(s,carrier): return
+	elif k>=20:
 		if trip!=B.count(s) or not card(k-20).has_point(p) or not B.toggle_charge(s,k-20): return
 	elif k==7:
 		if trip!=B.count(s): return
@@ -368,6 +379,7 @@ func release(game,p: Vector2):
 	game.play_sound(SPILL if k==7 else game.LATCH,-7.)
 	game.save()
 
+var forward_times := {}
 var savings := {}
 var rates := []
 var key := []
@@ -395,6 +407,11 @@ func overlay(h) -> Array:
 		key = current
 		rates.clear()
 		savings.clear()
+		forward_times.clear()
+		for k in b.picks:
+			if not B.can_send(s,k): continue
+			var est: Vector3 = s.Rain.forecast(s,B.load_for(s,n+1,0,k)-b.load)
+			forward_times[k] = 60.*B.turns(n+1,0)/(est.z*s.Rime.ratio(s)) if est.z>0. else INF
 		for k in b.queue:
 			if B.eligible(s,k): savings[k] = B.saving(s,k)
 		for k in 5:
@@ -407,7 +424,17 @@ func overlay(h) -> Array:
 		for k in savings:
 			if not B.booked(s,k) and card(k).has_point(g.north.pointer): drop = k
 	h.label(813,147,"Ore carriers" if s.Cross.open(s) else "Highlift   •   Ore carriers",24,h.WHITE,true)
+	var ahead: int = b.get("ahead",-1)
 	h.label(813,178,"Freight load and travel   •   18M per trip",17,h.FAINT)
+	if forward_times:
+		var cap := dispatch(g)
+		var shade: Color = h.MINT if ahead>=0 or held>=30 else h.GOLD
+		h.ring(cap,30,shade)
+		var x := cap.x+39
+		h.panel(x,cap.y-27,190,56,h.INK,shade,10)
+		var flag := "Tower %d   •   18M"%(n+2) if ahead<0 else "Tower %d   •   −%d N·m"%[n+2,B.ORE[ahead]]
+		h.label(x,cap.y-4,flag,16,shade,true,190)
+		h.label(x,cap.y+18,"%d N·m   •   %.2f rev"%[B.weight(n+1,0),B.turns(n+1,0)],15,h.WHITE,false,190)
 	for i in 5:
 		var ink: Color = h.MINT if i<j or i<next else (h.GOLD if i==next else h.FAINT)
 		var x := 813+80*i
@@ -423,13 +450,19 @@ func overlay(h) -> Array:
 		var ink: Color = h.MINT if k==held else (h.WHITE if ok else h.FAINT)
 		var saved := B.booked(s,k)
 		var offer := savings.has(k) and B.free_water(s)>0
-		if saved or drop==k: ink = h.MINT
+		var forward := forward_times.has(k)
+		if saved or drop==k or ahead==k: ink = h.MINT
+		elif forward: ink = h.WHITE
 		elif offer: ink = h.GOLD
-		h.panel(813,y,396,49,h.PANEL,ink if k==held or saved or offer else h.EDGE,10)
+		h.panel(813,y,396,49,h.PANEL,ink if k==held or saved or offer or ahead==k else h.EDGE,10)
 		var label := "Empty" if k==0 else "Ore   −%d N·m"%B.ORE[k]
 		h.label(828,y+31,label,18,ink,true)
 		var status := "Used" if b.picks.has(k) else "Waiting"
 		if b.queue.has(k): status = "Lifting" if b.queue[0]==k else "Staged"
+		if forward:
+			status = "Tower %d   •   ~%.0f s"%[n+2,forward_times[k]]
+			if is_inf(forward_times[k]): status = "Would stall"
+			if ahead==k: status = "Sent ahead   ×"
 		if saved: status = "Water reserved  ×"
 		elif offer:
 			var action := "Release" if drop==k else ("Water" if held==7 else "Tap for water")
@@ -452,7 +485,8 @@ func overlay(h) -> Array:
 		if b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
 	if b.queue.size()>1:
 		h.panel(813,616,396,42,h.PANEL,h.EDGE,9)
-		h.label(813,644,"Recall last carrier   •   Refund 18M",17,h.WHITE,true,396)
+		var refund := "Recall both   •   Refund 36M" if ahead>=0 else "Recall last carrier   •   Refund 18M"
+		h.label(813,644,refund,17,h.WHITE,true,396)
 	if not live:
 		h.label(813,584,"Each carrier can be used once per tower",16,h.FAINT)
 		h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
@@ -479,6 +513,17 @@ func overlay(h) -> Array:
 	if b.has("water"):
 		title = "Tower %d   •   Water ballast   −%.2f N·m   •   %d left"%[n+1,B.RELIEF*b.ports/B.PORTS,B.free_water(s)]
 		if b.ports<B.PORTS and held!=7: hint = "Filling the tray   •   %d / 4 ports open"%b.ports
+	if forward_times and held==-1 and not card(6).has_point(h.mouse):
+		if ahead>=0:
+			hint = "Tap a different carrier to switch   •   Tap the sent carrier for a full refund"
+		elif s.brass<B.COST: hint = "Need 18M brass to send a carrier ahead"
+		else: hint = "Drag an unloaded carrier to the roof to start Tower %d on delivery"%(n+2)
+	if held>=30 and forward_times.has(held-30):
+		var cap := dispatch(g)
+		var point: Vector2 = g.north.pointer
+		var dest := cap if cap.distance_to(point)<=45 else point
+		g.north.arrow(h,Vector2(812,card(held-30).get_center().y),dest,h.MINT)
+		hint = "Tap the sent carrier to recall it" if ahead==held-30 else "Release on the roof ring to send this carrier to Tower %d"%(n+2)
 	if held==-1 and not savings.is_empty():
 		for k in savings:
 			if not card(k).has_point(h.mouse): continue

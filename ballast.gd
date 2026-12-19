@@ -80,9 +80,31 @@ static func assign(s,k: int) -> bool:
 	if not active(s): engage(s)
 	return true
 
+# Only carriers that have already unloaded can travel ahead. The next
+# tower stays disconnected until the final screw travel of this one.
+static func can_send(s,k: int) -> bool:
+	if not active(s) or bay(s)<5 or bay(s)>=SIZE-1: return false
+	var b: Dictionary = s.fleet.ballast
+	return b.picks.size()>=3 and b.picks.size()+b.queue.size()==5 and b.picks.has(k)
+
+static func send_ahead(s,k: int) -> bool:
+	if not can_send(s,k): return false
+	var b: Dictionary = s.fleet.ballast
+	if b.get("ahead",-1)==k:
+		b.erase("ahead")
+		s.brass += COST
+	else:
+		if not b.has("ahead"):
+			if s.brass<COST: return false
+			s.brass -= COST
+		b.ahead = k
+	return true
+
 static func undo(s) -> bool:
 	if not active(s) or s.fleet.ballast.queue.size()<2: return false
-	release_charge(s,s.fleet.ballast.queue.pop_back())
+	var b: Dictionary = s.fleet.ballast
+	if b.has("ahead"): send_ahead(s,b.ahead)
+	release_charge(s,b.queue.pop_back())
 	s.brass += COST
 	return true
 
@@ -188,5 +210,8 @@ static func finish(s):
 	if b.done%5==0:
 		b.picks.clear()
 		b.erase("spent")
+		if b.has("ahead"):
+			b.queue.append(b.ahead)
+			b.erase("ahead")
 	if b.queue: engage(s)
 	else: s.Honey.tune(s)

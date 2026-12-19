@@ -323,7 +323,12 @@ func overlay(h) -> Array:
 			var rpm: float = s.Honey.rpm(s)*C.ratio(s,s.fleet.cross.kits.back())
 			tip = "The new pair seats after %.2f turns   •   %.1f rpm"%[C.turns(s),rpm]
 			if stalled(s): tip = "Stalled   •   Engage reduction to increase available torque"
-	var queue: int = s.fleet.ballast.queue.size()
+	var freight: Dictionary = s.fleet.ballast
+	if not ready and freight.has("ahead"):
+		tip = "First carrier ready for Tower %d   •   B to change it"%(s.Ballast.bay(s)+2)
+	elif not ready and freight.picks and s.Ballast.can_send(s,freight.picks[0]):
+		tip = "Press B to send an unloaded carrier ahead to Tower %d"%(s.Ballast.bay(s)+2)
+	var queue: int = freight.queue.size()
 	if stalled(s):
 		h.panel(810,527,390,64,h.PANEL,h.GOLD,10)
 		h.label(810,566,"Stalled   •   Engage reduction",18,h.GOLD,true,390)
