@@ -130,6 +130,24 @@ func starfall_start(survey,index: int):
 		s.advance(60.)
 	return s if high.Stars.enter(s) else null
 
+func daybreak_start(survey,index: int):
+	var s = aurora_start(survey,index)
+	if not s: return null
+	var a = s.Beacons.High.Stars.Aurora
+	var routes := [
+		[0,1],[0,1,2],[0,1,2,3],[0,1,2,3,7],
+		[1,2,3,7,6],[3,2,6,5],[2,1,5,4],[2,1,5,4,8],
+		[4,5,9],[6,5,4,8,9,10],[10,9,5,6,7,11],[5,1,2,6,10,11,15],
+		[6,2,3,7,11,10,14],[11,15,14,10,9,13],[10,6,7,11,15,14,13,12],[5,6,2,1,0,4,8,12,16],
+		[14,15,11,7,6,10,9,13,17],[13,12,8,4,5,9,10,14,18],[12,8,9,13,14,10,11,15,19],[9,8,12,13,14,15,19,18,21],
+		[5,4,8,9,13,12,16,17,20],[4,8,12,16,17,18,21,20,22],[13,9,8,12,16,17,20,22,23],[23,21,18,14,13,17,20,22,24]]
+	for path in routes:
+		for k in path.slice(1):
+			if not a.extend(s,k): return null
+		if not a.start(s): return null
+		s.advance(90.)
+	return s if a.Day.enter(s) else null
+
 func aurora_start(survey,index: int):
 	var s = starfall_start(survey,index)
 	if not s: return null
@@ -234,14 +252,14 @@ func draw(h):
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	var late: bool = STARTS[pick][1]=="songlines"
 	if late:
-		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall","aurora"]
-		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall","Aurora"]
+		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall","aurora","daybreak"]
+		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall","Aurora","Daybreak"]
 		for k in actions.size():
-			var x := 220+142*(k%5)
-			var y := 605+57*(k/5)
+			var x := 213+120*(k%6)
+			var y := 605+57*(k/6)
 			var ink = h.MINT if k<3 else h.GOLD
-			h.panel(x,y,132,49,h.PANEL,ink,12,actions[k])
-			h.label(x,y+31,names[k],17,ink,false,132)
+			h.panel(x,y,114,49,h.PANEL,ink,12,actions[k])
+			h.label(x,y+31,names[k],16,ink,false,114)
 		h.panel(938,605,122,49,h.PANEL,h.EDGE,12,"back")
 		h.label(938,636,"Back",17,h.WHITE,false,122)
 	else:

@@ -18,6 +18,7 @@ func run():
 		await chapter(preload("res://tests/high_line.gd"))
 		if "--stars" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/starfall.gd"))
 		if "--aurora" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/aurora.gd"))
+		if "--daybreak" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/daybreak.gd"))
 	else:
 		await chapter(preload("res://tests/dawn_carillon.gd"))
 		await chapter(preload("res://tests/echo_rings.gd"))

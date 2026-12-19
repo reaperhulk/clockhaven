@@ -1,6 +1,7 @@
 extends RefCounted
 ## The light pipes connect the central spindles of the 25 Starfall spans.
 ## Each shutter opens over one quarter revolution of the departing spindle.
+const Day = preload("res://daybreak.gd")
 const ORDER := [0,1,2,3,7,6,5,4,8,9,10,11,15,14,13,12,16,17,18,19,21,20,22,23,24]
 const EDGES := [
 	[0,1],[1,2],[2,3],[4,5],[5,6],[6,7],[0,4],[1,5],[2,6],[3,7],
@@ -38,7 +39,7 @@ static func missing(d: Dictionary,i: int) -> bool:
 	return i>=0 and i<d.routes.size() and JOBS[i][2]>=0 and not earned(d,i)
 
 static func hunt(s,i: int) -> bool:
-	if not inside(s) or s.Post.busy(s) or current(s)!=SIZE: return false
+	if not inside(s) or Day.inside(s) or s.Post.busy(s) or current(s)!=SIZE: return false
 	var d: Dictionary = s.fleet.beacons.aurora
 	if not missing(d,i): return false
 	d.hunt = i
@@ -46,7 +47,7 @@ static func hunt(s,i: int) -> bool:
 	return true
 
 static func cancel(s) -> bool:
-	if not inside(s) or s.Post.busy(s): return false
+	if not inside(s) or Day.inside(s) or s.Post.busy(s): return false
 	var d: Dictionary = s.fleet.beacons.aurora
 	if not d.has("hunt"): return false
 	d.erase("hunt")
@@ -62,7 +63,7 @@ static func enter(s) -> bool:
 	return true
 
 static func leave(s) -> bool:
-	if not inside(s) or s.Post.busy(s): return false
+	if not inside(s) or Day.inside(s) or s.Post.busy(s): return false
 	s.fleet.beacons.aurora.inside = false
 	return true
 
@@ -83,7 +84,7 @@ static func allowed(i: int,path: Array,k: int) -> bool:
 	return path.size()<job[1]
 
 static func extend(s,k: int) -> bool:
-	if not inside(s) or s.Post.busy(s): return false
+	if not inside(s) or Day.inside(s) or s.Post.busy(s): return false
 	var i := current(s)
 	if i==SIZE: return false
 	var path: Array = s.fleet.beacons.aurora.path
@@ -116,7 +117,7 @@ static func load_for(s,path: Array) -> float:
 	return effort
 
 static func start(s) -> bool:
-	if not inside(s) or s.Post.busy(s): return false
+	if not inside(s) or Day.inside(s) or s.Post.busy(s): return false
 	var b: Dictionary = s.fleet.beacons
 	var path: Array = b.aurora.path
 	var i := current(s)
@@ -130,16 +131,17 @@ static func start(s) -> bool:
 	s.Honey.tune(s)
 	return true
 
-static func position(s) -> float:
+static func position(s,returning := false) -> float:
 	var proof: Dictionary = s.fleet.beacons.proof
 	var dist: float = s.Honey.travel(s)-proof.start
-	var stops: Array = proof.stops
+	var stops: Array = proof.return_stops if returning else proof.stops
 	for j in stops.size()-1:
 		if dist<=stops[j+1]: return j+clampf(inverse_lerp(stops[j],stops[j+1],dist),0.,1.)
 	return stops.size()-1
 
 static func finish(s):
 	var b: Dictionary = s.fleet.beacons
+	if b.get("proof",{}).has("return_stops"): return Day.finish(s)
 	if not b.get("proof",{}).has("stops") or s.Beacons.High.progress(s)<.999999: return
 	var d: Dictionary = b.aurora
 	if d.has("hunt"):
@@ -189,7 +191,7 @@ static func duration(s,angle: float,steady: float,resistance: float) -> float:
 
 # Each slot gets its own load, capacity, steady hive RPM and seconds
 # to the destination. Never change the player's gear to test a route.
-static func forecast(s,path: Array) -> Array:
+static func forecast(s,path: Array,stroke := -1.) -> Array:
 	var live: bool = s.Beacons.High.active(s)
 	var torque: float = s.Honey.torque(s)
 	var gear: int = s.Honey.gear(s)
@@ -199,6 +201,7 @@ static func forecast(s,path: Array) -> Array:
 	if live:
 		var proof: Dictionary = s.fleet.beacons.proof
 		travel = maxf(0.,proof.stops.back()-(s.Honey.travel(s)-proof.start))
+	elif stroke>=0.: travel = stroke
 	else:
 		for j in path.size()-1: travel += TAU*.25/ratio(s,path[j])
 	var r: float = s.ratio(s.drive)

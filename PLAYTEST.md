@@ -479,3 +479,10 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 3. From route 18 onward, compare the two travel times before sending. Can you predict which gear the governor will choose? During the run, follow the mint ring and listen for the handoffs. Can you tell which shaft drives the light? Does the sound become tiring over several routes?
 4. After the last connection, look back at the skyline. Can you trace what you built?
 5. Take the shorter route on at least one map from route six onward. After linking all 25 clocks, can you find the skipped challenge, cancel a draft and finish it without losing the first route? Check the trade balance and the collar on the destination clock.
+
+### Daybreak
+
+1. Choose **Display → Choose chapter → Songlines → Daybreak**. Try the first launch without opening F1. Which light do you expect to wait, and why?
+2. On the third run, try two meeting clocks. Can you predict the faster one before tapping it?
+3. On a run with double rings, shift gears after launch. Can you track both lights and tell when the waiting light starts moving?
+4. Leave a sun unearned. After all 23 runs, try to recover it. Was the bonus worth revisiting the route?

@@ -60,7 +60,10 @@ func tick(game, travel: float, dt: float):
 				stop()
 				return
 			var route: Array = s.fleet.beacons.aurora.path
-			source = route[mini(route.size()-2,floori(s.Beacons.High.Stars.Aurora.position(s)))]
+			var a = s.Beacons.High.Stars.Aurora
+			if a.Day.inside(s) and s.Honey.travel(s)-s.fleet.beacons.proof.start<s.fleet.beacons.proof.stops[0]:
+				source = route[-1-floori(a.position(s,true))]
+			else: source = route[mini(route.size()-2,floori(a.position(s)))]
 		var draft: Array = h.built[source].parts if s.Beacons.High.Stars.inside(s) else h.drafts[h.at]
 		var j: int = 3 if remote else view.slot(game,game.north.pointer)
 		var gap := draft.find(-1)

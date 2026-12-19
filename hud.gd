@@ -3597,7 +3597,18 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.inside(game.state):
+			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
+				control_section(670,175,"Daybreak",[
+					["A and B","Lights start at both ends"],
+					["Tap a number","Choose a meeting clock"],
+					["Single ring","Quarter turn to leave"],
+					["Double ring","Half turn to leave"],
+					["Meeting clock","No turn to leave"],
+					["Slide pin to ring","Wait on the shorter side"],
+					["Launch","Earn 900 trade"],
+					["Fastest meeting","+250 and a sun"],
+					["After 23 pairs","Tap + to revisit"]])
+			elif game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.inside(game.state):
 				control_section(670,175,"Aurora",[
 					["Drag or tap","Wire S to the arrow"],
 					["Dashed lines","Available links"],
@@ -4184,7 +4195,12 @@ func controls_menu():
 			["Top bar","Current drive speed"] if watch_open else ["Rising chime","The load has eased"],
 			["Space","Wind the spring"] if watch_open else ["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if aurora:
+		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
+			control_section(670,515,"Reading the delay",[
+				["Turns","Shared drive travel"],
+				["Pin left of centre","B waits before leaving"],
+				["Pin right","A waits before leaving"]])
+		elif aurora:
 			control_section(670,515,"Reading the forecast",[
 				["Load / capacity","Required / available torque"],
 				["Start shaft","Loaded speed at S"],
@@ -4540,6 +4556,10 @@ func controls_menu():
 				["Pin left after Mint","Balance a western tower"],
 				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
+		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
+			label(147,673,"Pick a clock that keeps the longer journey as short as possible. Each shaft has its own speed.",17,WHITE,false,986)
+			label(147,698,"Both lights follow the same drive. You can change gears without losing alignment.",16,MINT,false,986)
+			return
 		if aurora:
 			label(147,673,"Finish the wire to compare both gears. Auto shows the governor’s choice for this load.",17,WHITE,false,986)
 			label(147,698,"Send light to engage the drive. Each quarter turn hands the light to the next shaft.",16,MINT,false,986)

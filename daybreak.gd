@@ -1,0 +1,119 @@
+extends RefCounted
+## Two shutters meet on one of the player's original Aurora runs.
+## All times here are angles on the common input shaft, including the delay.
+const SIZE := 23
+const BASE := 900
+const BONUS := 250
+
+static func inside(s) -> bool:
+	return s.Beacons.High.Stars.Aurora.inside(s) and s.fleet.beacons.aurora.get("day",{}).get("inside",false)
+
+static func count(s) -> int:
+	return s.fleet.beacons.get("aurora",{}).get("day",{}).get("records",[]).size()
+
+static func select_route(d: Dictionary,i: int):
+	d.day.at = i
+	d.path = d.routes[i+1].duplicate() if i<SIZE else []
+	d.day.meet = 1 if i<2 else -1
+	d.day.delay = 0.
+	d.day.aligned = false
+
+static func enter(s) -> bool:
+	var a = s.Beacons.High.Stars.Aurora
+	if not a.inside(s) or a.current(s)!=a.SIZE or inside(s) or s.Post.busy(s): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if not d.has("day"):
+		d.day = {"records":[]}
+		select_route(d,0)
+	elif d.day.at<SIZE: d.path = d.routes[d.day.at+1].duplicate()
+	d.day.inside = true
+	return true
+
+static func back(s) -> bool:
+	if not inside(s) or s.Post.busy(s): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if d.day.at<count(s): select_route(d,SIZE)
+	else:
+		d.day.inside = false
+		d.path = []
+	return true
+
+static func retry(s,i: int) -> bool:
+	if not inside(s) or s.Post.busy(s) or i not in range(SIZE): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if d.day.at!=SIZE or d.day.records[i].gold: return false
+	select_route(d,i)
+	return true
+
+static func choose(s,j: int) -> bool:
+	if not inside(s) or s.Post.busy(s): return false
+	var d: Dictionary = s.fleet.beacons.aurora
+	if j<=0 or j>=d.path.size()-1: return false
+	if d.day.meet!=j:
+		d.day.meet = j
+		d.day.aligned = false
+		d.day.delay = 0.
+	return true
+
+static func double_gate(i: int,j: int,n: int) -> bool:
+	return (i>=6 and j==1+i%(n-2)) or (i>=14 and j==0)
+
+static func plan(s) -> Dictionary:
+	var d: Dictionary = s.fleet.beacons.aurora
+	var n: int = d.path.size()
+	var costs := []
+	for j in n:
+		var beats := 2 if double_gate(d.day.at,j,n) else 1
+		costs.append(beats*TAU*.25/s.Beacons.High.Stars.Aurora.ratio(s,d.path[j]))
+	var left := [0.]
+	var right := [0.]
+	for j in n-1:
+		left.append(left.back()+costs[j])
+		right.append(right.back()+costs[n-1-j])
+	var best := INF
+	for j in range(1,n-1): best = minf(best,maxf(left[j],right[n-1-j]))
+	var m: int = d.day.meet
+	if m<0: return {"angle":best}
+	var a: float = left[m]
+	var b: float = right[n-1-m]
+	var angle := maxf(a,b)
+	return {"angle":angle,"gold":is_equal_approx(best,angle),"offset":b-a,
+		"left":left.slice(0,m+1),"right":right.slice(0,n-m)}
+
+static func adjust(s,fraction: float,snap: float) -> bool:
+	if not inside(s) or s.Post.busy(s) or s.fleet.beacons.aurora.day.meet<0: return false
+	var day: Dictionary = s.fleet.beacons.aurora.day
+	var p := plan(s)
+	day.aligned = absf(fraction-p.offset/p.angle)<=snap
+	day.delay = p.offset if day.aligned else clampf(fraction,-1.,1.)*p.angle
+	return true
+
+static func start(s) -> bool:
+	if not inside(s) or s.Post.busy(s): return false
+	var b: Dictionary = s.fleet.beacons
+	var d: Dictionary = b.aurora
+	if not d.day.aligned or d.day.meet<1: return false
+	var p := plan(s)
+	if not is_equal_approx(d.day.delay,p.offset) or (d.day.at<count(s) and not p.gold): return false
+	for j in p.left.size(): p.left[j] += maxf(0.,p.offset)
+	for j in p.right.size(): p.right[j] += maxf(0.,-p.offset)
+	var ref_speed: float = s.Beacons.ratio(s,s.Beacons.High.SPANS[d.path.front()])
+	b.proof = {"index":d.path.front(),"start":s.Honey.travel(s),
+		"load":s.Beacons.High.Stars.Aurora.load_for(s,d.path),"stroke":p.angle*ref_speed/TAU,
+		"stops":p.left,"return_stops":p.right,"gold":p.gold}
+	s.Honey.tune(s)
+	return true
+
+static func finish(s):
+	var b: Dictionary = s.fleet.beacons
+	if not b.get("proof",{}).has("return_stops") or s.Beacons.High.progress(s)<.999999: return
+	var d: Dictionary = b.aurora
+	var record := {"meet":d.day.meet,"gold":b.proof.gold}
+	if d.day.at==count(s):
+		d.day.records.append(record)
+		b.trade += BASE
+	else: d.day.records[d.day.at] = record
+	if record.gold: b.trade += BONUS
+	b.erase("proof")
+	select_route(d,count(s))
+	s.Honey.tune(s)

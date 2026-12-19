@@ -1130,3 +1130,13 @@ Each relay has a pitch from the G major pentatonic scale. The glass sleeve sound
 After all 25 clocks are linked, choose **Hide stars** for an unobstructed view or tap a gold star on the skyline to recover it. Wire the original numbered stops and include the star before the arrow. **All clocks** cancels the draft. Sending the light adds the extra pipes permanently and pays the remaining 250 trade once. A gold collar marks each completed star. Existing saves retain every original pipe.
 
 To capture the recovery path, add `--explore --fieldwork` to the Aurora capture command. The assisted replay takes all 19 shortcuts first, then recovers the stars in reverse order.
+
+### Daybreak
+
+After linking all 25 Aurora clocks, choose **Daybreak**. You can leave missed Aurora stars for later. For a temporary game, choose **Display → Choose chapter → Songlines → Daybreak**.
+
+Each of the 23 runs with interior clocks uses the pipe you originally built. Choose a meeting clock, then slide the brass pin into the ring to delay the shorter journey. The numbers at each end measure shared drive turns. A single ring takes a quarter turn of its own shaft to release a light. Double rings take half a turn. The meeting clock never has to release either light.
+
+Launch both lights for 900 trade. The fastest meeting on that pipe earns a sun and another 250. Try different clocks to minimize the longer journey. After all 23 meetings, tap a + to revisit a missed sun. You can shift gear during a launch. If the drive stalls, the delay and both lights stop together.
+
+Add `--daybreak` to the `--high --stars --aurora` capture to test the full sequence. The replay solves each pair from the installed tooth counts and checks both rendered positions, an offline stall, a shift during travel and a missed bonus.

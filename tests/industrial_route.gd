@@ -34,7 +34,7 @@ func report(section: String):
 	gaps.sort_custom(func(a,b): return a[0]<b[0])
 	var worst: Array = gaps.back()
 	var long_count := gaps.filter(func(x): return x[0]>60.).size()
-	if section in ["post","skybells","crown_line","skybridge","lantern_freight","banner","songlines","procession","firewatch","night_signals","dawn_carillon","echo_rings","high_line","starfall","aurora"] or (decision==1. and "--skip-pawls" not in OS.get_cmdline_user_args()):
+	if section in ["post","skybells","crown_line","skybridge","lantern_freight","banner","songlines","procession","firewatch","night_signals","dawn_carillon","echo_rings","high_line","starfall","aurora","daybreak"] or (decision==1. and "--skip-pawls" not in OS.get_cmdline_user_args()):
 		assert(long_count==0,str([section,worst]))
 	var excess := 0.
 	for gap in gaps: excess += maxf(0.,gap[0]-15.)

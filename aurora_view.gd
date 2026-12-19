@@ -15,6 +15,11 @@ const CONDUIT := 19
 const LIGHT := 20
 const SPARK := 21
 const SHADE := 23
+const AMBER := 24
+const FLAME := 25
+const SUN := 26
+const DAY := Rect2(462,119,356,49)
+var day = preload("res://daybreak_view.gd").new()
 var pads := PackedVector3Array()
 var markers := true
 var held := -1
@@ -50,10 +55,14 @@ func mesh(v,key: int) -> Mesh:
 	elif key==CONDUIT:
 		m.bar(0.,0.,1.,.62,0.,.12,v.NAVY)
 		m.bar(0.,0.,1.,.42,.09,.06,v.GOLD)
+	elif key==SUN:
+		for j in 12: m.bar(j*TAU/12,1.43,1.9,.13,.32,.08,Color("ffc249"))
+	elif key==AMBER:
+		m.bar(0.,0.,1.,.41,.145,.05,Color("ff8544"))
 	elif key==LIGHT:
 		m.bar(0.,0.,1.,.41,.145,.05,Color("50ffd5"))
-	elif key==SPARK:
-		m.disk(.78,.56,.08,Color("40fcd9"),20,false)
+	elif key==SPARK or key==FLAME:
+		m.disk(.78,.56,.08,Color("40fcd9") if key==SPARK else Color("ff8544"),20,false)
 		m.disk(.53,.63,.06,Color("fffbe0"),20,false)
 	elif key==17:
 		m.ring(1.,1.39,.225,.09,Color("ffc249"),24)
@@ -86,7 +95,9 @@ func build(v,c,s,sending: bool):
 			var b: int = d.path[j+1]
 			used[25*mini(a,b)+maxi(a,b)] = true
 			v.add(c,CONDUIT,pipe(a,b))
-			v.add(c,LIGHT,Transform3D.IDENTITY)
+			var returning: bool = A.Day.inside(s) and j>=d.day.meet
+			v.add(c,AMBER if returning else LIGHT,Transform3D.IDENTITY)
+		if A.Day.inside(s): v.add(c,FLAME,Transform3D.IDENTITY)
 		v.add(c,SPARK,Transform3D.IDENTITY)
 		var bounds := AABB(pads[0],Vector3.ZERO)
 		for p in pads: bounds = bounds.expand(p)
@@ -95,6 +106,9 @@ func build(v,c,s,sending: bool):
 		v.add(c,ROTOR,Transform3D.IDENTITY)
 		v.add(c,15,Transform3D(Basis.IDENTITY,pads[A.ORDER[k]]))
 		if k>0 and A.earned(d,k-1): v.add(c,17,Transform3D(Basis.IDENTITY,pads[A.ORDER[k]]))
+	var records: Array = d.get("day",{}).get("records",[])
+	for j in records.size():
+		if records[j].gold: v.add(c,SUN,Transform3D(Basis.IDENTITY,pads[A.ORDER[j+2]]))
 	for route in d.routes+d.get("extras",{}).values():
 		for k in route.size()-1:
 			var a: int = mini(route[k],route[k+1])
@@ -110,11 +124,19 @@ func pose(v,s,sending: bool):
 		wheels.set_instance_transform(j,Transform3D(Basis(Vector3.UP,fmod(v.shutters[k],TAU)),pads[k]))
 	if not sending: return
 	var path: Array = s.fleet.beacons.aurora.path
-	var pos := A.position(s)
+	if A.Day.inside(s):
+		var meet: int = s.fleet.beacons.aurora.day.meet
+		var reverse := path.slice(meet)
+		reverse.reverse()
+		illuminate(v,reverse,A.position(s,true),AMBER,FLAME)
+		path = path.slice(0,meet+1)
+	illuminate(v,path,A.position(s),LIGHT,SPARK)
+
+func illuminate(v,path: Array,pos: float,light: int,spark: int):
 	var leg := mini(floori(pos),path.size()-2)
-	var beam: MultiMesh = v.groups[LIGHT]
+	var beam: MultiMesh = v.groups[light]
 	var at := pads[path[leg]].lerp(pads[path[leg+1]],pos-leg)
-	v.groups[SPARK].set_instance_transform(0,Transform3D(Basis.IDENTITY,at))
+	v.groups[spark].set_instance_transform(0,Transform3D(Basis.IDENTITY,at))
 	for j in leg+1:
 		var segment := pipe(path[j],path[j+1])
 		if j==leg:
@@ -136,6 +158,7 @@ func hit(v,g,p: Vector2) -> int:
 	return -1
 
 func press(v,g,p: Vector2):
+	if A.Day.inside(g.state): return day.press(self,v,g,p)
 	held = -1
 	touched = -1
 	note = ""
@@ -143,6 +166,7 @@ func press(v,g,p: Vector2):
 	if BACK.has_point(p): held = 0
 	elif SEND.has_point(p): held = 5 if A.current(g.state)==A.SIZE else 1
 	elif CLEAR.has_point(p): held = 2
+	elif A.current(g.state)==A.SIZE and DAY.has_point(p): held = 6
 	elif A.current(g.state)==A.SIZE:
 		touched = hit(v,g,p)
 		if markers and touched>=0: held = 4
@@ -151,6 +175,7 @@ func press(v,g,p: Vector2):
 		drag(v,g,p)
 
 func drag(v,g,p: Vector2):
+	if A.Day.inside(g.state): return day.drag(self,v,g,p)
 	if held!=3: return
 	var k := hit(v,g,p)
 	if k<0 or touched==k: return
@@ -172,6 +197,7 @@ func drag(v,g,p: Vector2):
 	else: note = "Visit the numbered stops in order"
 
 func release(v,g,p: Vector2):
+	if A.Day.inside(g.state): return day.release(self,v,g,p)
 	if held==3: drag(v,g,p)
 	var pick := held
 	held = -1
@@ -179,6 +205,8 @@ func release(v,g,p: Vector2):
 	if pick<0 or s.Beacons.High.active(s): return
 	if pick==0 and BACK.has_point(p):
 		if not A.cancel(s) and A.leave(s): g.north.view_rail(g,-13)
+	elif pick==6 and DAY.has_point(p) and A.Day.enter(s):
+		day.reset()
 	elif pick==5 and SEND.has_point(p):
 		markers = not markers
 		return
@@ -195,6 +223,7 @@ func release(v,g,p: Vector2):
 	g.save()
 
 func tick(v,g):
+	if A.Day.inside(g.state): return day.tick(self,v,g)
 	var s = g.state
 	var d: Dictionary = s.fleet.beacons.aurora
 	if s.Beacons.High.active(s):
@@ -217,6 +246,7 @@ func tick(v,g):
 		g.save()
 
 func overlay(v,c,h) -> Array:
+	if A.Day.inside(h.game.state): return day.overlay(self,v,c,h)
 	var g = h.game
 	var s = g.state
 	var d: Dictionary = s.fleet.beacons.aurora
@@ -226,6 +256,7 @@ func overlay(v,c,h) -> Array:
 	var hunt := d.has("hunt")
 	c.button(h,BACK,"All clocks" if hunt else "Starfall",not live)
 	if i==A.SIZE:
+		c.button(h,DAY,"Daybreak   →",true)
 		var left := 0
 		var total := 0
 		for k in A.SIZE:
@@ -294,12 +325,15 @@ func overlay(v,c,h) -> Array:
 	var title := "Star hunt   •   Route %d"%(i+1) if hunt else "Aurora   •   Route %d / 24"%(i+1)
 	return [title,tip,plans if ready else []]
 
-func draw_plan(h,g,points: PackedVector2Array,path: Array,i: int,job: Array,goal: int,ready: bool):
+func shade_plan(h):
 	var shade := Color("03152688")
 	var clear := Color(shade,0.)
 	h.draw_polygon(PackedVector2Array([Vector2(0,114),Vector2(1280,114),Vector2(1280,180),Vector2(0,180)]),PackedColorArray([clear,clear,shade,shade]))
 	h.draw_rect(Rect2(0,180,1280,430),shade)
 	h.draw_polygon(PackedVector2Array([Vector2(0,610),Vector2(1280,610),Vector2(1280,664),Vector2(0,664)]),PackedColorArray([shade,shade,clear,clear]))
+
+func draw_plan(h,g,points: PackedVector2Array,path: Array,i: int,job: Array,goal: int,ready: bool):
+	shade_plan(h)
 	for edge in A.EDGES:
 		var a: int = edge[0]
 		var b: int = edge[1]

@@ -26,7 +26,7 @@ def replay(folder):
 
 def summarize(rows):
     traced = [row for row in rows if row["longest_s"]]
-    if len(traced) != len(rows) - 2 or rows[-1]["section"] != "aurora":
+    if len(traced) != len(rows) - 2 or rows[-1]["section"] != "daybreak":
         raise ValueError("Incomplete fieldwork replay")
     traced.sort(key=lambda row: -float(row["longest_s"]))
     lines = ["## Four-second decisions with hands-on assists", "",
