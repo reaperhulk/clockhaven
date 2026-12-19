@@ -2,6 +2,12 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Listen to the city
+
+With the clock restored, choose **Display → Soundtrack → Quayside** and close settings. Press **B** and play the carillon for half a minute. Can you pick out the bell attacks? When you close the carillon, does the accompaniment sound like it picks up the same phrase?
+
+After 20 minutes, try lowering Music and Gears separately in Display. Which sound, if any, did you want to turn down first?
+
 ## Try a later machine
 
 Open **Display → Choose chapter**, select a card and choose **Start here**. Each card opens a temporary copy of an automated run just as the machine becomes available. Its time is an approximate point on the active route. It takes seconds to jump there. No unlocks carry back to your own kingdom, which receives its usual offline progress.

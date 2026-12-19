@@ -3,6 +3,7 @@ extends RefCounted
 ## real frame time for fades. The simulation never advances the soundtrack.
 const PIECES = ["lanterns","frost","wings","river","foundry","sluices","canopy","meridian","escapement","quayside","afterglow"]
 const SECONDS = [43,52,36,47,70,57,58,93,85,90,133]
+const SPACING := 8
 const PARTS = ["keys","strings","wind"]
 const LEVELS = ["Off","Soft","Full"]
 const GAIN = [0.,.18,.34]
@@ -29,7 +30,11 @@ func play_once(index: int):
 	if not enabled or level==0 or index not in range(PIECES.size()): return
 	queued = index
 	rest = 0.
-	if players[0].playing and switching<=0.: switching = .22
+	if players[0].stream_paused:
+		for player in players:
+			player.stop()
+			player.stream_paused = false
+	elif players[0].playing and switching<=0.: switching = .22
 
 func caption(muted: bool) -> String:
 	if muted: return "Sound muted"
@@ -41,8 +46,11 @@ func caption(muted: bool) -> String:
 	if not players[0].playing: return "Next piece in %d s"%maxi(0,ceili(rest))
 	return PIECES[track].capitalize()
 
+func has_piece() -> bool:
+	return not players.is_empty() and (players[0].playing or players[0].stream_paused)
+
 func elapsed() -> float:
-	if players.is_empty() or not players[0].playing: return 0.
+	if not has_piece(): return 0.
 	return players[0].get_playback_position()
 
 
@@ -59,7 +67,10 @@ func restore_shuffle(path: String):
 	var n := PIECES.size()
 	if not left is Array or left.size()>=n or not heard is Array: return
 	var drawn: int = n-left.size()
-	if heard.size()!=mini(n/2,drawn if round_number==1 else n): return
+	# Earlier saves kept five titles. Let them grow to the new spacing
+	# one draw at a time without starting their current set over.
+	var available := drawn if round_number==1 else n
+	if heard.size()<mini(5,available) or heard.size()>mini(SPACING,available): return
 	for items in [left,heard]:
 		for i in items:
 			if not i is int or i<0 or i>=n or items.count(i)!=1: return
@@ -100,7 +111,7 @@ func pause_between_pieces():
 func select_level(game,value: int):
 	level = clampi(value,0,2)
 	if level==0: silence()
-	elif not players.is_empty() and not players[0].playing: rest = 0.
+	elif not has_piece(): rest = 0.
 	var cfg := ConfigFile.new()
 	cfg.load(game.display.FILE)
 	cfg.set_value("audio","music",level)
@@ -112,6 +123,7 @@ func silence():
 	switching = 0.
 	for player in players:
 		player.stop()
+		player.stream_paused = false
 		player.volume_linear = 0.
 
 func feature():
@@ -122,7 +134,7 @@ func choose(commit := true) -> int:
 	if bag.is_empty():
 		for i in PIECES.size(): bag.append(i)
 		cycle += 1
-	# Leave at least half a set between repeats across a shuffle.
+	# Keep the last eight titles out of the draw across set boundaries.
 	# Each draw also removes a title from the previous set's history.
 	var eligible := bag.filter(func(i): return i not in recent)
 	var next: int = eligible.front() if recent.is_empty() else eligible[random.randi_range(0,eligible.size()-1)]
@@ -132,7 +144,7 @@ func choose(commit := true) -> int:
 func advance_shuffle(next: int):
 	bag.erase(next)
 	recent.append(next)
-	if recent.size()>PIECES.size()/2: recent.pop_front()
+	if recent.size()>SPACING: recent.pop_front()
 
 func request():
 	manual = queued>=0
@@ -174,7 +186,7 @@ func tick(game,dt: float):
 	var s = game.state
 	foreground = maxf(0.,foreground-dt)
 	if s.muted or level==0:
-		if players[0].playing: silence()
+		if has_piece(): silence()
 		return
 	var quiet: bool = foreground>0 or game.carillon.open or (game.north.browsing and (
 		game.north.organ.inside or game.north.choir.inside or game.north.music.showing(game.north,s)
@@ -188,6 +200,11 @@ func tick(game,dt: float):
 			player.volume_linear *= fraction
 			if switching<=0.: player.stop()
 		if switching>0.: return
+	# Hold all parts on the same audio frame throughout a solo. A long
+	# performance should never consume a song the player cannot hear.
+	if players[0].stream_paused:
+		if quiet: return
+		for player in players: player.stream_paused = false
 	if not players[0].playing:
 		if quiet: return
 		rest -= dt
@@ -211,3 +228,5 @@ func tick(game,dt: float):
 		var player := players[i]
 		var fade := 16. if quiet else .75
 		player.volume_linear = lerpf(player.volume_linear,target,1.-exp(-fade*dt))
+	if quiet and players.all(func(part): return part.volume_linear<.0001):
+		for player in players: player.stream_paused = true

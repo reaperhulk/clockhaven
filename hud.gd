@@ -4826,7 +4826,7 @@ func soundtrack_menu():
 	var music = game.chamber
 	var muted: bool = game.state.muted
 	var available: bool = music.enabled and music.level>0 and not muted
-	var playing: bool = music.enabled and music.players[0].playing
+	var playing: bool = music.enabled and music.has_piece()
 	panel(342,42,596,716,INK,EDGE,22)
 	label(342,96,"Clockhaven",33,GOLD,true,596)
 	label(342,129,"CHAMBER MUSIC",14,FAINT,false,596)

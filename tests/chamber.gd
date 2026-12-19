@@ -136,7 +136,11 @@ func browser(game):
 	assert(not music.manual and music.recent==[0])
 	var before: Array = music.bag.duplicate()
 	await browser_frame(game)
+	music.feature()
+	for i in 30: music.tick(game,1./30.)
+	assert(music.players.all(func(part): return part.stream_paused))
 	click(game,"piece_9")
+	assert(music.players.all(func(part): return not part.stream_paused))
 	await wait_for_music(game,9)
 	await browser_frame(game,"quayside")
 	assert(music.bag==before and music.recent==[0])
@@ -173,6 +177,33 @@ func browser(game):
 	print("PASS: soundtrack browser, fades, last request, shuffle isolation, mute and back")
 	quit()
 
+func check_rotation():
+	var chooser = preload("res://chamber.gd").new()
+	chooser.random.seed = 477
+	var starts := {}
+	var gaps := []
+	var clock := 0.
+	while clock<20.*3600.:
+		var id: int = chooser.choose()
+		if id in starts: gaps.append(clock-starts[id])
+		starts[id] = clock
+		chooser.pause_between_pieces()
+		clock += chooser.SECONDS[id]+chooser.rest
+	gaps.sort()
+	assert(gaps.size()>600 and gaps.front()>=9.*(36.+24.))
+	print("20h shuffle | %d repeats | shortest %.1fs | median %.1fs"%[gaps.size(),gaps.front(),gaps[gaps.size()/2]])
+	# Simulate a save made with only the last five titles recorded.
+	chooser.recent = chooser.recent.slice(-5)
+	chooser.history_file = "user://legacy.cfg"
+	chooser.remember_shuffle()
+	var restored = chooser.get_script().new()
+	restored.restore_shuffle(chooser.history_file)
+	assert(restored.recent==chooser.recent and restored.bag==chooser.bag and restored.cycle==chooser.cycle)
+	for step in 3:
+		var heard: Array = restored.recent.duplicate()
+		var next: int = restored.choose()
+		assert(next not in heard and restored.recent.size()==6+step)
+
 func run():
 	if FileAccess.file_exists("user://display.cfg") or FileAccess.file_exists("user://kingdom.cfg"):
 		quit(1)
@@ -186,6 +217,7 @@ func run():
 	if "--browser" in OS.get_cmdline_user_args():
 		await browser(game)
 		return
+	check_rotation()
 	var total := 0.
 	for title in music.PIECES:
 		var length := 0.
@@ -211,7 +243,7 @@ func run():
 			assert(chooser.track==selected and chooser.cycle==cycle+1)
 			assert(chooser.bag.size()==music.PIECES.size()-i-1)
 			history.append(selected)
-			if history.size()>music.PIECES.size()/2: history.pop_front()
+			if history.size()>music.SPACING: history.pop_front()
 			seen.append(selected)
 			chooser.track = selected
 	game.act("display")
@@ -244,6 +276,7 @@ func run():
 	var wheel = parade.watch.chimes
 	var pins := [1,1,3,5]
 	wheel.heard = 0
+	var held := 0.
 	for frame in 780:
 		if frame==75:
 			s.levels[1] = 1
@@ -277,7 +310,19 @@ func run():
 		if frame==70: assert(p[0].volume_linear>.2 and p[1].volume_linear<.001)
 		if frame==150: assert(p[1].volume_linear>.15 and p[2].volume_linear<.001)
 		if frame==255: assert(p[2].volume_linear>.12)
-		if frame==302: assert(p.all(func(v): return v.volume_linear<.001))
+		if frame==302:
+			assert(p.all(func(v): return v.volume_linear<.001))
+		if frame==314:
+			assert(p.all(func(v): return v.stream_paused))
+			held = music.elapsed()
+			assert(held>8.)
+		if frame==403:
+			assert(p.all(func(v): return v.stream_paused and absf(v.get_playback_position()-held)<.001))
+		if frame==440:
+			var resumed_at: float = music.elapsed()
+			assert(resumed_at>held+.9 and resumed_at<held+1.25)
+			assert(p.all(func(v): return not v.stream_paused and absf(v.get_playback_position()-resumed_at)<.001))
+			print("PASS: three parts held at ",held," through the solo and resumed at ",resumed_at)
 		if frame==432: assert(p[0].volume_linear>.1)
 		if frame==740: assert(not p.any(func(v):return v.playing))
 		await process_frame
