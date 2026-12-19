@@ -4,6 +4,7 @@ const M = preload("res://metalwork.gd")
 const ENTRY := Rect2(56,425,174,45)
 const HEIGHT := .64
 const R := 1.19
+const ELBOW := 22
 var held := -1
 var owner := -1
 var seen := false
@@ -24,7 +25,10 @@ func glow() -> StandardMaterial3D:
 
 func mesh(v,key: int) -> Mesh:
 	var m := M.new()
-	if key==14:
+	if key==ELBOW:
+		m.disk(.17,0.,.16,v.GOLD,12,false)
+		m.disk(.105,.10,.04,Color("a0fcff"),12,false)
+	elif key==14:
 		m.bar(0,0.,1.,.18,0.,.08,Color("6efbf4"))
 	elif key==13:
 		m.disk(.055,-.32,.64,v.GOLD,8,false)
@@ -50,6 +54,28 @@ func mesh(v,key: int) -> Mesh:
 func hub(v,start: Vector3,j: int) -> Vector3:
 	return start+Vector3((j+1)*v.PITCH,(j+1)*v.STEP+HEIGHT,0.)
 
+func beam(v,c,a: Vector3,b: Vector3):
+	var z := b-a
+	var x := Vector3.UP.cross(z).normalized()
+	v.add(c,14,Transform3D(Basis(x,z.cross(x).normalized(),z),a))
+
+# Reserve clearance for the central spindle even before Aurora unlocks.
+# An offset ferrule keeps the beam on the same slope past the shaft.
+func connect_tips(v,c,a: Vector3,b: Vector3,axis: Vector3):
+	var z := b-a
+	var flat := Vector2(z.x,z.z)
+	var t := clampf(Vector2(axis.x-a.x,axis.z-a.z).dot(flat)/flat.length_squared(),0.,1.)
+	var near := a.lerp(b,t)
+	var offset := Vector3(near.x-axis.x,0.,near.z-axis.z)
+	if offset.length()>=.25:
+		beam(v,c,a,b)
+		return
+	var side := offset.normalized() if offset.length()>.001 else Vector3.UP.cross(z).normalized()
+	var corner := near-offset+side*.46
+	beam(v,c,a,corner)
+	beam(v,c,corner,b)
+	v.add(c,ELBOW,Transform3D(Basis.IDENTITY,corner))
+
 func build(v,c,s,i: int,start: Vector3,overview: bool):
 	var d: Dictionary = s.fleet.beacons.high.get("sky",{})
 	if not d or (i>=d.maps.size() and not (d.inside and d.has("angles") and i==d.maps.size())): return
@@ -65,10 +91,7 @@ func build(v,c,s,i: int,start: Vector3,overview: bool):
 			var tip := pos+Vector3(sin(angle)*R,.82,cos(angle)*R)
 			v.add(c,13,Transform3D(Basis.IDENTITY,tip))
 			if j:
-				var z := tip-previous
-				var x := Vector3.UP.cross(z).normalized()
-				var y := z.cross(x).normalized()
-				v.add(c,14,Transform3D(Basis(x,y,z),previous))
+				connect_tips(v,c,previous,tip,hub(v,start,2))
 			previous = tip
 
 func point(v,g,j: int,a: float,r := R) -> Vector2:

@@ -10,6 +10,11 @@ const BACK := Rect2(50,119,168,49)
 const SEND := Rect2(1056,119,178,49)
 const CLEAR := Rect2(50,183,168,46)
 const OFFSET := Vector3(10.2,5.35,0.)
+const ROTOR := 18
+const CONDUIT := 19
+const LIGHT := 20
+const SPARK := 21
+const SHADE := 23
 var pads := PackedVector3Array()
 var markers := true
 var held := -1
@@ -20,37 +25,107 @@ var note := ""
 
 func mesh(v,key: int) -> Mesh:
 	var m := M.new()
-	if key==17:
-		m.ring(.59,1.21,.225,.09,Color("ffc249"),24)
+	if key==SHADE:
+		# A soft falloff below the route leaves the glass and shutters
+		# clear. The screen only appears during a transmission.
+		var shade := Color("031526ad")
+		var xs := [-88.,-51.,51.,88.]
+		var zs := [-57.,-28.,28.,57.]
+		for i in 3:
+			for j in 3:
+				var n := m.vertices.size()
+				m.quad(Vector3(xs[i],0,zs[j]),Vector3(xs[i+1],0,zs[j]),
+					Vector3(xs[i+1],0,zs[j+1]),Vector3(xs[i],0,zs[j+1]),shade)
+				for k in 4:
+					var p := m.vertices[n+k]
+					if absf(p.x)>51. or absf(p.z)>28.: m.colors[n+k].a = 0.
+	elif key==ROTOR:
+		# The keyed brass blade makes one full revolution identifiable.
+		m.disk(.15,.32,.24,v.GOLD,16,false)
+		m.disk(.09,.46,.04,v.NAVY,12,false)
+		for j in 4:
+			var angle := j*TAU/4
+			m.bar(angle,.13,.88,.27,.35,.10,v.NAVY)
+			m.bar(angle,.18,.85,.13,.415,.03,v.GOLD if j==0 else v.JADE)
+	elif key==CONDUIT:
+		m.bar(0.,0.,1.,.62,0.,.12,v.NAVY)
+		m.bar(0.,0.,1.,.42,.09,.06,v.GOLD)
+	elif key==LIGHT:
+		m.bar(0.,0.,1.,.41,.145,.05,Color("50ffd5"))
+	elif key==SPARK:
+		m.disk(.78,.56,.08,Color("40fcd9"),20,false)
+		m.disk(.53,.63,.06,Color("fffbe0"),20,false)
+	elif key==17:
+		m.ring(1.,1.39,.225,.09,Color("ffc249"),24)
 		for j in 8:
 			var first := m.vertices.size()
 			m.disk(.12,.32,.1,Color("ffeda0"),6,false)
-			v.shift(m,first,Vector3.RIGHT.rotated(Vector3.UP,j*TAU/8)*.94)
+			v.shift(m,first,Vector3.RIGHT.rotated(Vector3.UP,j*TAU/8)*1.2)
 	elif key==15:
 		m.disk(.105,-1.34,2.68,v.GOLD,12,false)
-		m.disk(.68,-.13,.18,v.JADE,16,false)
-		m.ring(.50,.73,.065,.23,v.GOLD,16)
-		m.disk(.50,.08,.26,Color("a0fcff"),12,false)
+		m.disk(1.06,-.13,.18,v.JADE,24,false)
+		m.ring(.95,1.08,.065,.23,v.GOLD,24)
+		m.disk(.95,.08,.26,Color("a0fcff"),24,false)
 	else:
 		m.bar(0,0.,1.,.24,0.,.12,Color("faac52"))
 		m.bar(0,0.,1.,.13,.09,.06,Color("c6ffef"))
 	return m.bake()
 
-func build(v,c,s):
+func pipe(a: int,b: int) -> Transform3D:
+	var z := pads[b]-pads[a]
+	var axis := z.normalized()
+	# End the pipe under the glass, never across the spindle centre.
+	return Transform3D(Basis(Vector3.UP.cross(axis),Vector3.UP,z-axis*1.62),pads[a]+axis*.81)
+
+func build(v,c,s,sending: bool):
 	var d: Dictionary = s.fleet.beacons.aurora
-	for k in d.routes.size()+1:
+	var used := {}
+	if sending:
+		for j in d.path.size()-1:
+			var a: int = d.path[j]
+			var b: int = d.path[j+1]
+			used[25*mini(a,b)+maxi(a,b)] = true
+			v.add(c,CONDUIT,pipe(a,b))
+			v.add(c,LIGHT,Transform3D.IDENTITY)
+		v.add(c,SPARK,Transform3D.IDENTITY)
+		var bounds := AABB(pads[0],Vector3.ZERO)
+		for p in pads: bounds = bounds.expand(p)
+		v.add(c,SHADE,Transform3D(Basis.IDENTITY,bounds.get_center()-Vector3.UP*.32))
+	for k in mini(25,d.routes.size()+1+int(sending)):
+		v.add(c,ROTOR,Transform3D.IDENTITY)
 		v.add(c,15,Transform3D(Basis.IDENTITY,pads[A.ORDER[k]]))
 		if k>0 and A.earned(d,k-1): v.add(c,17,Transform3D(Basis.IDENTITY,pads[A.ORDER[k]]))
-	var used := {}
 	for route in d.routes+d.get("extras",{}).values():
 		for k in route.size()-1:
 			var a: int = mini(route[k],route[k+1])
 			var b: int = maxi(route[k],route[k+1])
 			if used.has(25*a+b): continue
 			used[25*a+b] = true
-			var z := pads[b]-pads[a]
-			var x := Vector3.UP.cross(z).normalized()
-			v.add(c,16,Transform3D(Basis(x,Vector3.UP,z),pads[a]))
+			v.add(c,16,pipe(a,b))
+
+func pose(v,s,sending: bool):
+	var wheels: MultiMesh = v.groups[ROTOR]
+	for j in wheels.visible_instance_count:
+		var k: int = A.ORDER[j]
+		wheels.set_instance_transform(j,Transform3D(Basis(Vector3.UP,fmod(v.shutters[k],TAU)),pads[k]))
+	if not sending: return
+	var path: Array = s.fleet.beacons.aurora.path
+	var pos := A.position(s)
+	var leg := mini(floori(pos),path.size()-2)
+	var beam: MultiMesh = v.groups[LIGHT]
+	var at := pads[path[leg]].lerp(pads[path[leg+1]],pos-leg)
+	v.groups[SPARK].set_instance_transform(0,Transform3D(Basis.IDENTITY,at))
+	for j in leg+1:
+		var segment := pipe(path[j],path[j+1])
+		if j==leg:
+			var axis := segment.basis.z.normalized()
+			var dist := clampf((at-segment.origin).dot(axis),0.,segment.basis.z.length())
+			if dist<.001:
+				beam.visible_instance_count = j
+				return
+			segment.basis.z = axis*dist
+		beam.set_instance_transform(j,segment)
+	beam.visible_instance_count = leg+1
 
 func point(v,g,k: int) -> Vector2:
 	return g.screen_point(v.root.to_global(pads[k]))
@@ -177,44 +252,14 @@ func overlay(v,c,h) -> Array:
 	var pos := A.position(s) if live else 0.
 	var points := PackedVector2Array()
 	for k in 25: points.append(point(v,g,k))
-	var shade := Color("03152688")
-	var clear := Color(shade,0.)
-	h.draw_polygon(PackedVector2Array([Vector2(0,114),Vector2(1280,114),Vector2(1280,180),Vector2(0,180)]),PackedColorArray([clear,clear,shade,shade]))
-	h.draw_rect(Rect2(0,180,1280,430),shade)
-	h.draw_polygon(PackedVector2Array([Vector2(0,610),Vector2(1280,610),Vector2(1280,664),Vector2(0,664)]),PackedColorArray([shade,shade,clear,clear]))
-	for edge in A.EDGES:
-		var a: int = edge[0]
-		var b: int = edge[1]
-		if A.ORDER.find(a)>i+1 or A.ORDER.find(b)>i+1: continue
-		h.draw_line(points[a],points[b],h.INK,8.,true)
-		h.draw_dashed_line(points[a],points[b],h.FAINT,2.,7.,true,true)
-	for j in path.size()-1:
-		var a := points[path[j]]
-		var b := points[path[j+1]]
-		h.draw_line(a,b,h.INK,10.,true)
-		h.draw_line(a,b,h.GOLD,5.,true)
-		if pos>j: h.draw_line(a,a.lerp(b,minf(1.,pos-j)),h.MINT,6.,true)
-	if held==3 and not ready: h.draw_line(points[path.back()],g.north.pointer,Color(h.GOLD,.7),3.,true)
-	for n in i+2:
-		var k: int = A.ORDER[n]
-		var p := points[k]
-		var label := ""
-		if k==job[0]: label = "S"
-		elif k==goal: label = "→"
-		elif k==job[2]: label = "★"
-		elif job.find(k,3)>=3: label = str(job.find(k,3)-2)
-		var col: Color = h.MINT if k in path else h.GOLD if label else h.FAINT
-		var r := 21. if label else 14.
-		h.draw_circle(p,r,h.INK)
-		h.ring(p,r,col)
-		if label: h.label(p.x-23,p.y+7,label,20,col,true,46)
-		else: h.draw_circle(p,6,col)
-		if not live and k==path.back(): h.ring(p,r+5,h.MINT)
+	if not live:
+		draw_plan(h,g,points,path,i,job,goal,ready)
 	if live:
 		var j := mini(floori(pos),path.size()-2)
 		var beam := points[path[j]].lerp(points[path[j+1]],pos-j)
-		h.draw_circle(beam,19,Color(h.MINT,.35))
-		h.draw_circle(beam,10,h.WHITE)
+		h.draw_circle(beam,17,Color(h.MINT,.24))
+		h.ring(points[goal],19,h.GOLD)
+		h.ring(points[path[j]],27,h.INK)
 		h.draw_arc(points[path[j]],27,-PI/2,-PI/2+TAU*(pos-j),48,h.MINT,3.,true)
 	var tip := "Drag from S to the arrow   •   Tap an earlier relay to unwind"
 	if job.size()>3: tip = "Pass the numbers in order   •   Tap a relay to unwind"
@@ -235,3 +280,37 @@ func overlay(v,c,h) -> Array:
 	h.label(242,151,"Wire %d / %d     •     Load %.1f / %.1f N·m     •     Shaft %.1f RPM"%[path.size()-1,job[1],drive.x,drive.y,rpm],20,h.WHITE,true,790)
 	if hunt: return ["Star hunt   •   Route %d"%(i+1),tip]
 	return ["Aurora   •   Route %d / 24"%(i+1),tip]
+
+func draw_plan(h,g,points: PackedVector2Array,path: Array,i: int,job: Array,goal: int,ready: bool):
+	var shade := Color("03152688")
+	var clear := Color(shade,0.)
+	h.draw_polygon(PackedVector2Array([Vector2(0,114),Vector2(1280,114),Vector2(1280,180),Vector2(0,180)]),PackedColorArray([clear,clear,shade,shade]))
+	h.draw_rect(Rect2(0,180,1280,430),shade)
+	h.draw_polygon(PackedVector2Array([Vector2(0,610),Vector2(1280,610),Vector2(1280,664),Vector2(0,664)]),PackedColorArray([shade,shade,clear,clear]))
+	for edge in A.EDGES:
+		var a: int = edge[0]
+		var b: int = edge[1]
+		if A.ORDER.find(a)>i+1 or A.ORDER.find(b)>i+1: continue
+		h.draw_line(points[a],points[b],h.INK,8.,true)
+		h.draw_dashed_line(points[a],points[b],h.FAINT,2.,7.,true,true)
+	for j in path.size()-1:
+		var a := points[path[j]]
+		var b := points[path[j+1]]
+		h.draw_line(a,b,h.INK,10.,true)
+		h.draw_line(a,b,h.GOLD,5.,true)
+	if held==3 and not ready: h.draw_line(points[path.back()],g.north.pointer,Color(h.GOLD,.7),3.,true)
+	for n in i+2:
+		var k: int = A.ORDER[n]
+		var p := points[k]
+		var label := ""
+		if k==job[0]: label = "S"
+		elif k==goal: label = "→"
+		elif k==job[2]: label = "★"
+		elif job.find(k,3)>=3: label = str(job.find(k,3)-2)
+		var col: Color = h.MINT if k in path else h.GOLD if label else h.FAINT
+		var r := 21. if label else 14.
+		h.draw_circle(p,r,h.INK)
+		h.ring(p,r,col)
+		if label: h.label(p.x-23,p.y+7,label,20,col,true,46)
+		else: h.draw_circle(p,6,col)
+		if k==path.back(): h.ring(p,r+5,h.MINT)

@@ -1107,7 +1107,7 @@ On map 5 one hand is fixed. Choose the number of input turns that puts its ring 
 
 **Engage** couples the five sleeves. A slower drive takes longer and a stalled drive stops the hands. Each completed map awards 650 trade and leaves a constellation above the span in the skyline. Press **Next map** to move on. From the last map, return through High Line and Echo Rings to see the lights across the city.
 
-To inspect Starfall, add `--stars` after `--high` in the visual capture command. The replay checks hand motion against the individual tooth counts, interrupts the drive, restores a saved stroke and counts the 125 lanterns and 100 connecting beams.
+To inspect Starfall, add `--stars` after `--high` in the visual capture command. The replay checks hand motion against the individual tooth counts, interrupts the drive, restores a saved stroke and counts the 125 lanterns and 100 links. Five links use elbows to clear the central shafts.
 
 ### Aurora
 
@@ -1115,9 +1115,11 @@ After the 25 Starfall maps, choose **Aurora** on the last map. For a temporary g
 
 Drag from the mint S along dashed links to the gold arrow, or tap relays one at a time. Follow numbered stops in order. The wire counter measures links. Tap an earlier relay to undo everything beyond it, or choose **Unwind** to start over. Each of the 24 routes earns 600 trade. From route six, detouring through the star earns another 250.
 
-**Send light** commits the wire. Each shutter draws torque according to its gearing. The ring and beam advance one link per quarter turn of the departing shaft. The RPM readout and gear sound follow that shaft until the next handoff. If the drive stalls, shift to reduction. The finished pipes stay on the skyline.
+**Send light** commits the wire. Each shutter draws torque according to its gearing. The wiring guides clear when the drive engages. Watch the keyed brass blade on the departing shutter. Each quarter turn carries light along one pipe to the next clock. A gold ring marks the final destination. The RPM readout and gear sound follow that shaft until the next handoff. If the drive stalls, shift to reduction. The finished pipes stay on the skyline.
 
 Add `--high --stars --aurora` to the Echo Rings capture command to inspect the complete transition. The replay searches for direct and star routes, checks motion against tooth counts and resumes a saved transmission with and without a working drive.
+
+To record the sixth route with sound, run `XDG_DATA_HOME="$(mktemp -d)" godot --fixed-fps 30 --write-movie /tmp/aurora.avi --script tests/aurora_audio.gd`.
 
 Each relay has a pitch from the G major pentatonic scale. The glass sleeve sounds when light passes through it. Pulling wire back produces a short descending ratchet. A resumed route stays quiet until the next handoff. Listen to route six in `inspection-mechanics/aurora.wav`. CI compares four note attacks, frequencies and stereo positions with the shutter crossings.
 

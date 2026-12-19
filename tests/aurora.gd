@@ -44,6 +44,61 @@ func resume(s):
 	A.finish(copy)
 	assert(copy.fleet.beacons.trade==trade)
 
+# Check the rendered centerline against its own spindle, including
+# both halves of each elbow. Other spans may overlap in projection.
+func check_clearance(v):
+	var beams: MultiMesh = v.groups[14]
+	var n := 0
+	for i in 25:
+		var axis: Vector3 = v.aurora.pads[i]
+		for j in 4:
+			var tip: Transform3D = v.groups[13].get_instance_transform(i*5+j+1)
+			for half in 2:
+				assert(n<beams.visible_instance_count)
+				var beam := beams.get_instance_transform(n)
+				n += 1
+				var end := beam.origin+beam.basis.z
+				var nearest := Geometry2D.get_closest_point_to_segment(Vector2(axis.x,axis.z),
+					Vector2(beam.origin.x,beam.origin.z),Vector2(end.x,end.z))
+				assert(nearest.distance_to(Vector2(axis.x,axis.z))>.22,str([i,j,nearest]))
+				if end.distance_to(tip.origin)<.001: break
+				assert(half==0)
+	assert(n==105)
+
+func check_stall(t,v,s):
+	var stopped = s.simulation_copy()
+	stopped.couplings[4] = 0
+	var wheel: MultiMesh = v.groups[v.aurora.ROTOR]
+	var poses := []
+	for i in wheel.visible_instance_count: poses.append(wheel.get_instance_transform(i))
+	var spark: Transform3D = v.groups[v.aurora.SPARK].get_instance_transform(0)
+	stopped.advance_offline(60.)
+	var watch = t.map.sunline.line.parade.watch
+	v.sync(watch,watch.chimes.base,t.map,stopped,true)
+	assert(v.groups[v.aurora.SPARK].get_instance_transform(0)==spark)
+	for i in poses.size(): assert(wheel.get_instance_transform(i)==poses[i])
+	v.sync(watch,watch.chimes.base,t.map,s,true)
+
+func inspect(v,path: Array,pos: float):
+	var a = v.aurora
+	var rotors: MultiMesh = v.groups[a.ROTOR]
+	var j := mini(floori(pos),path.size()-2)
+	var k: int = path[j]
+	var rotor := rotors.get_instance_transform(A.ORDER.find(k))
+	var pair: Array = v.moving[k][1][3]
+	var driver: Transform3D = v.groups[pair[0]].get_instance_transform(pair[1])
+	assert(rotor.basis.z.distance_to(driver.basis.z)<.0001)
+	assert(rotor.origin.distance_to(driver.origin+Vector3.UP*(a.OFFSET.y-3*v.STEP))<.001)
+	var spark: Transform3D = v.groups[a.SPARK].get_instance_transform(0)
+	var expected: Vector3 = a.pads[k].lerp(a.pads[path[j+1]],pos-j)
+	assert(spark.origin.distance_to(expected)<.001)
+	var lit: MultiMesh = v.groups[a.LIGHT]
+	assert(lit.visible_instance_count in [j,j+1])
+	if lit.visible_instance_count==j+1:
+		var beam := lit.get_instance_transform(j)
+		assert((beam.origin+beam.basis.z).distance_to(expected)<.812)
+	else: assert(rotor.origin.distance_to(expected)<.812)
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -66,6 +121,8 @@ func play(t):
 		assert(not a.CLEAR.grow(28).has_point(p))
 		for other in points: assert(p.distance_to(other)>52)
 		points.append(p)
+	var rendered := DisplayServer.get_name()!="headless"
+	if rendered: check_clearance(v)
 	var samples := 0
 	var hunts := {}
 	for i in A.SIZE:
@@ -101,6 +158,9 @@ func play(t):
 			if j==1 and i in [5,23]: resume(s)
 			if j==9 and i in [5,12,23]: await t.capture("aurora-run%d"%i)
 			var next := A.position(s)
+			if rendered:
+				inspect(v,path,next)
+				if i==5 and j==3: check_stall(t,v,s)
 			if floori(prior)!=floori(next): continue
 			var k: int = path[floori(prior)]
 			var ratio: float = s.Beacons.ratio(s,H.SPANS[k])
@@ -111,6 +171,9 @@ func play(t):
 		assert(A.count(s)==i+1 and s.fleet.beacons.trade==trade+A.reward(i,path),str([i,s.speed,s.fleet.beacons.get("proof",{})]))
 	assert(samples>100 and v.groups[15].visible_instance_count==25 and v.groups[16].visible_instance_count>=24)
 	assert(not A.start(s))
+	assert(v.groups[a.ROTOR].visible_instance_count==25)
+	for key in [a.SPARK,a.SHADE,a.CONDUIT,a.LIGHT]:
+		assert(v.groups[key].visible_instance_count==0)
 	if t.fieldwork: await recover(t,v,points,hunts)
 	assert(v.groups[17].visible_instance_count==19)
 	for i in A.SIZE: assert(not A.hunt(s,i))

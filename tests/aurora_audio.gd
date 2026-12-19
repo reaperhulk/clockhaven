@@ -24,6 +24,8 @@ func run():
 	var steps := [2,3,7,6,2,1,5,-1]
 	var leg := 0
 	for frame in 360:
+		# Show the recorded play time even on a slow software renderer.
+		game.started_at = Time.get_ticks_msec()-roundi(frame*1000./30.)
 		game._process(1./30.)
 		if steps and frame>=12 and (frame-12)%13==0:
 			var k: int = steps.pop_front()

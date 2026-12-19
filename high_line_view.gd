@@ -80,6 +80,7 @@ func bed() -> Mesh:
 
 func casting(c,key: int) -> Mesh:
 	if key==6: return bed()
+	if key==stars.ELBOW: return stars.mesh(self,key)
 	if key>=15: return aurora.mesh(self,key)
 	if key>=11: return stars.mesh(self,key)
 	if key>=9:
@@ -113,6 +114,11 @@ func add(c,key: int,pose: Transform3D) -> int:
 		mm.visible_instance_count = 0
 		batch.multimesh = mm
 		batch.material_override = stars.glow() if key>=13 else c.metal
+		if key==aurora.SHADE:
+			var shade: StandardMaterial3D = stars.glow().duplicate()
+			shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			shade.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			batch.material_override = shade
 		if key>=13: batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(batch)
 		groups[key] = mm
@@ -134,8 +140,10 @@ func sync(w,parent,map,s,show: bool):
 	var at: int = h.at if show or H.active(s) else -1
 	var sky := H.Stars.inside(s)
 	var relay := H.Stars.Aurora.inside(s)
+	var sending := relay and H.active(s)
+	var network := relay or (at<0 and H.Stars.Aurora.count(s)>0)
 	var draft: Array = h.drafts[at] if at>=0 and not sky else []
-	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s),relay,H.Stars.Aurora.count(s),s.fleet.beacons.get("aurora",{}).get("extras",{}).size()]
+	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s),relay,sending,H.Stars.Aurora.count(s),s.fleet.beacons.get("aurora",{}).get("extras",{}).size()]
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()
@@ -170,7 +178,7 @@ func sync(w,parent,map,s,show: bool):
 				var b := add(map.city,5-k,Transform3D(Basis.IDENTITY,p+X*PITCH))
 				chain.append([k,a,b,p,mount[j]])
 			moving.append([s.Beacons.ratio(s,i),chain])
-		if relay or (at<0 and H.Stars.Aurora.count(s)>0): aurora.build(self,map.city,s)
+		if network: aurora.build(self,map.city,s,sending)
 		for i in shafts:
 			var pos: Vector3 = w.towers[i].rod.position
 			var bottom: float = 4.40+s.Beacons.LEAD*s.Beacons.turns(s,i)
@@ -191,11 +199,13 @@ func sync(w,parent,map,s,show: bool):
 			var k: int = pair[0]
 			var p: Vector3 = pair[3]
 			phase += pair[4]
-			if relay and j==3: shutters[index] = phase
+			if network and j==3: shutters[index] = phase
 			if index==at: drivers[j] = phase
 			groups[k].set_instance_transform(pair[1],Transform3D(Basis(U,fmod(phase,TAU)),p))
 			phase = H.output(phase,k)
 			groups[5-k].set_instance_transform(pair[2],Transform3D(Basis(U,fmod(phase,TAU)),p+X*PITCH))
+
+	if network: aurora.pose(self,s,sending)
 
 func tray(k: int) -> Rect2:
 	return Rect2(73+194*k,575,183,69)

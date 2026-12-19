@@ -102,6 +102,7 @@ func play(t):
 	t.visit(v.BACK.get_center())
 	t.visit(c.BACK.get_center())
 	assert(not S.inside(s) and not H.inside(s) and not c.inside)
-	assert(v.groups[13].visible_instance_count==125 and v.groups[14].visible_instance_count==100)
+	assert(v.groups[13].visible_instance_count==125 and v.groups[14].visible_instance_count==105)
+	assert(v.groups[v.stars.ELBOW].visible_instance_count==5)
 	await t.capture("stars-skyline")
 	print("PASS: Starfall | %.2f seconds | %.2f cumulative | %d samples | %.6f degrees"%[t.elapsed-start,t.crown+t.elapsed,samples,rad_to_deg(error)])
