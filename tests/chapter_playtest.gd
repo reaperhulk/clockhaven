@@ -265,7 +265,7 @@ func run():
 	await tap("playtest")
 	await scene_changed
 	assert(not current_scene.playtest and current_scene.state.brass==817)
-	await late_routes(s)
+	if "--core-only" not in OS.get_cmdline_user_args(): await late_routes(s)
 	print("PASS: chapter starts, progress reports and save isolation")
 	quit()
 
