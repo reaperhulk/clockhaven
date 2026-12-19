@@ -32,6 +32,17 @@ func run():
 	assert(I.fit(s,0,2))
 	settle()
 	s.muted = false
+	var ensemble := "--ensemble" in OS.get_cmdline_user_args()
+	var music = game.chamber
+	if ensemble:
+		if not music.enabled: music.setup(game)
+		music.level = 2
+		# Start the same full arrangement on every run.
+		for part in music.PARTS.size():
+			var player = music.players[part]
+			player.stream = load("res://audio/score/foundry_%s.ogg"%music.PARTS[part])
+			player.volume_linear = music.GAIN[2]*[1.,.76,.62][part]
+			player.play(8.)
 	for frame in 420:
 		if frame==30:
 			for i in 120:
@@ -65,6 +76,13 @@ func run():
 			wait_for_drive(100.)
 			assert(I.done(s)==18)
 		b.listen(game)
+		if ensemble:
+			if frame==345: b.inside = false
+			music.tick(game,1./30.)
+			var keys: float = music.players[0].volume_linear
+			if frame==0: assert(keys>.33 and keys<.34)
+			if frame==330: assert(absf(keys-.17)<.001)
+			if frame==419: assert(keys>.30 and keys<.34)
 		await process_frame
 	print("PASS: Crown mill mix")
 	game.free()

@@ -250,6 +250,28 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
+def check_mill_ensemble(effects, path):
+    with wave.open(str(path), "rb") as stream:
+        assert stream.getparams()[:3] == (2, 4, 48000)
+        pcm = stream.readframes(stream.getnframes())
+    mix = np.frombuffer(pcm, dtype="<i4").astype(np.float64) / 2**31
+    assert mix.shape == effects.shape and abs(mix).max() < .6
+    # The same 30 Hz performance with Foundry playing at Full. Verify
+    # both parts of the governor trip separately, before the bell.
+    for frame in [30, 70, 110, 150, 190, 197, 285]:
+        section = slice((frame-1)*3200, (frame+5)*3200)
+        cue = effects[section]
+        music = mix[section]-cue
+        power = np.mean(cue**2)
+        projection = np.mean(cue*mix[section])/power
+        assert .75 < projection < 1.25, (frame, projection)
+        background = np.mean(music**2)
+        assert background > .00001, frame
+        margin = 10*math.log10(power/background)
+        assert margin > (2 if frame == 285 else -5), (frame, margin)
+    print("PASS: Crown mill contacts over Foundry at Full")
+
+
 def check_mill(signal):
     stereo = signal.reshape(-1, 1600, 2)
     peaks = abs(stereo).max(axis=(1, 2))
@@ -326,7 +348,7 @@ def check_twinfalls(signal, log):
     print("PASS: Twinfalls latch, west pump, east hoist and basin arrival")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, orchard=False, mill=False):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, orchard=False, mill=False, ensemble=None):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -345,7 +367,10 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
     if mill:
-        return check_mill(signal)
+        check_mill(signal)
+        if ensemble:
+            check_mill_ensemble(signal, ensemble)
+        return
     if orchard:
         return check_orchard(signal)
     if falls_log:
@@ -432,4 +457,5 @@ if __name__ == "__main__":
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
           sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None,
-          sys.argv[3] if "--twinfalls" in sys.argv else None, orchard="--orchard" in sys.argv, mill="--mill" in sys.argv)
+          sys.argv[3] if "--twinfalls" in sys.argv else None, orchard="--orchard" in sys.argv, mill="--mill" in sys.argv,
+          ensemble=sys.argv[sys.argv.index("--ensemble")+1] if "--ensemble" in sys.argv else None)

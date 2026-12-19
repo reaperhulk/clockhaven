@@ -109,6 +109,8 @@ func tick(game,dt: float):
 	# Leave space for all six pitches without cutting off a phrase on every click.
 	if s.starting(): gain *= .21
 	elif not s.levels[0]: gain *= .45  # Keep the first motor ticks audible during assembly.
+	# Keep valve and feed clicks clear without pulsing the score on every cut.
+	if game.north.browsing and game.north.cutter.inside: gain *= .5
 	for i in players.size():
 		var target := gain
 		if i==1: target *= .76 if s.levels[1] else 0.

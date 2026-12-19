@@ -181,7 +181,7 @@ func listen(game):
 		var screw := job.has("auto_feed")
 		if valve or screw:
 			var cue: AudioStreamWAV = TRIP if valve and screw else VALVE if valve else SCREW
-			game.play_sound(cue,-7.,point(game,feed[job.head]).x)
+			game.play_sound(cue,-5. if valve and screw else -7.,point(game,feed[job.head]).x)
 	previous = n
 	serviced = checked
 
