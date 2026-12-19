@@ -3921,6 +3921,7 @@ func controls_menu():
 				["Tap last stop","Undo a planned step"],
 				["Finished cut","Drag to a free spindle"],
 				["Working spindle","Tap to brake or resume"],
+				["Drag while cutting","Queue or clear a handoff"],
 				["Auto routing","Repeat a learned path"],
 				["Gallery →","Plan ahead after blank 12"],
 				["V","Survey the galleries"]])

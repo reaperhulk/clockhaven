@@ -332,6 +332,12 @@ func release(g,p: Vector2):
 		if dest==k:
 			if g.north.start.distance_to(p)>14.: return
 			if not O.brake(s,k): return
+		elif O.can_queue(s,k):
+			if not O.queue_cut(s,k,dest):
+				explain("Drag to a free spindle to queue the next cut")
+				return
+			var job: Dictionary = o.jobs[k]
+			explain("Remaining route cleared" if not job.route else "%s queued on spindle %d"%[O.TASK[job.step+1],dest+1])
 		elif not O.transfer(s,k,dest):
 			explain("Choose an empty spindle" if o.jobs[k].ready else "Wait for the cut to finish")
 			return
@@ -355,7 +361,11 @@ func overlay(h) -> Array:
 	var tip := "Drag a glass blank to a spindle   •   Grind, bevel, then polish"
 	var can := O.can_feed(s)
 	var source := -1
-	if held in range(6) and jobs.has(held) and jobs[held].ready: source = held
+	var pointer: Vector2 = g.north.pointer if held>=0 else h.mouse
+	var target := hit(g,pointer)
+	var queuing := O.can_queue(s,held)
+	var clearing := queuing and O.planned(jobs[held],target)
+	if held in range(6) and jobs.has(held) and (jobs[held].ready or queuing): source = held
 	if held<0:
 		for i in 6:
 			if jobs.has(i) and jobs[i].ready:
@@ -365,11 +375,19 @@ func overlay(h) -> Array:
 		step = jobs[source].step+1
 		tip = "Drag the finished cut to another spindle to %s"%O.TASK[step].to_lower()
 		if jobs[source].route.size()>step and o.auto: tip = "Route busy   •   Drag to a free spindle to redirect or wait"
-	elif not can: tip = "Tap a working spindle to brake or resume   •   All spindles share torque"
+		if queuing:
+			tip = "Drag to a free spindle to queue "+O.TASK[step].to_lower()
+			if clearing: tip = "Release to clear the remaining route"
+			elif target!=held and jobs.has(target): tip = "Spindle busy   •   Choose a free tool"
+	elif not can:
+		tip = "Tap a working spindle to brake or resume   •   All spindles share torque"
+		if held<0 and done and o.auto:
+			for i in jobs:
+				if O.can_queue(s,i) and jobs[i].route.size()<=jobs[i].step+1:
+					tip = "Drag a turning lens to a free spindle to queue its next cut"
+					break
 	var pad_preview := -1
 	var prospective := -1
-	var pointer: Vector2 = g.north.pointer if held>=0 else h.mouse
-	var target := hit(g,pointer)
 	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var forecast := current
 	for i in 6:
@@ -387,7 +405,7 @@ func overlay(h) -> Array:
 			elif job.brake: status = "Tap to resume"
 			elif o.auto and job.route.size()>job.step+1:
 				status += "   →   %d"%(1+job.route[job.step+1])
-				if jobs.size()==1 or target==i:
+				if (jobs.size()==1 or target==i) and not queuing:
 					draw_route(h,job.route,job.step)
 			if O.pad_ready(s,i):
 				var dual := O.faces(job)==2
@@ -405,15 +423,22 @@ func overlay(h) -> Array:
 					if job.get("pad_checked",false): tip = "One pad   •   Pull the lens toward 2× to check the new gallery rate"
 			h.draw_arc(p,53,-PI/2,-PI/2+TAU*f,48,col,4,true)
 			if job.ready: h.ring(p,58,h.MINT)
+			label = "%d · %s"%[i+1,label]
 		elif source>=0 or can:
-			var test: Vector3 = s.Rain.forecast(s,O.torque(s,i,step))
+			var test: Vector3 = O.handoff(s,source,i) if queuing else s.Rain.forecast(s,O.torque(s,i,step))
 			var rpm: float = test.z*O.gain(s,i)
 			status = "%s  ~%.0f s"%[O.TASK[step],O.travel(row,step)*60./(rpm*TAU)] if rpm>0. else "Would stall"
 			if step==0 and o.auto and o.paths.has(i):
 				label = "Route %d → %d → %d"%[i+1,o.paths[i][1]+1,o.paths[i][2]+1]
-			if target==i:
+			if target==i and clearing:
+				status = "Clear route"
+				col = h.GOLD
+			elif target==i:
 				prospective = i
 				forecast = test
+				if queuing:
+					tip = "Queue %s on spindle %d   •   Other loads held steady"%[O.TASK[step].to_lower(),i+1]
+					if rpm<=0.: tip = "Would stall at current loads   •   Choose a slower spindle"
 				col = h.MINT if rpm>0 else h.GOLD
 			if held==6 or source>=0 or target==i: h.ring(p,54,col,.9 if i==target else .45)
 		h.panel(p.x-83,p.y+64,166,61,h.INK,col,12)
@@ -439,7 +464,9 @@ func overlay(h) -> Array:
 			if start.distance_to(end)>12.: g.north.arrow(h,start,end,h.MINT)
 	if held==6 or (source>=0 and held==source):
 		var a: Vector2 = RACK.get_center() if held==6 else point(g,held)
-		g.north.arrow(h,a,pointer,h.MINT)
+		if queuing and target>=0 and (clearing or not jobs.has(target)):
+			draw_route(h,[held,target])
+		elif a.distance_to(pointer)>8.: g.north.arrow(h,a,pointer,h.MINT)
 	h.panel(47,575,1186,99,h.INK,h.EDGE,18)
 	var ahead := O.can_stage_next(s)
 	h.panel(60,589,222,71,h.PANEL,h.GOLD if can or ahead else h.EDGE,12)
@@ -469,8 +496,8 @@ func overlay(h) -> Array:
 	h.panel(996,589,224,71,h.PANEL,h.MINT if done and o.auto else h.EDGE,12)
 	h.label(996,618,"Auto routing" if done else "Route memory",18,h.MINT if done and o.auto else h.FAINT,true,224)
 	h.label(996,643,("%s   •   %d/6 learned"%["On" if o.auto else "Off",o.paths.size()]) if done else "Finish a lens",16,h.FAINT,false,224)
-	if Time.get_ticks_msec()<until: tip = notice
-	if can and s.brass<O.COST: tip = "Need 48M brass for a blank"
+	if held<0 and Time.get_ticks_msec()<until: tip = notice
+	if can and source<0 and s.brass<O.COST: tip = "Need 48M brass for a blank"
 	return [title,tip]
 
 func preparation(h,path: Array) -> Array:

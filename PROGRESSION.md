@@ -547,6 +547,8 @@ With all 90 gear pairs connected, delivery 178 opens the first six spindles for 
 
 The first lens unlocks a second work slot. Completing galleries one and two opens a third and a fourth. A finished lens adds two to the trade bonus term and teaches its starting spindle the path through the other tools. Each gallery has its own transmissions and learns its own paths. A busy destination holds the finished cut until the tool clears or the player redirects it. Tapping a running spindle releases its load and preserves its angle.
 
+Once Auto routing is available, a drag from a running grind or bevel to a free spindle replaces the rest of that lens’s route with a single handoff. Repeating the drag clears it. The preview subtracts the outgoing cut’s torque and adds the incoming tool’s demand, holding other jobs fixed. Choosing a destination changes neither spindle angle nor load. When the cut finishes, the existing routing mechanism resolves simultaneous transfers in spindle order. A completed lens teaches its actual path to the starting spindle.
+
 After the first fifth of polishing, an optional upper pad doubles polishing work per spindle revolution and doubles the tool load. Engaging or lifting it preserves spindle angle and work already done. The preview uses steady shaft speed at the proposed load. Gallery gain compares the sum of fractions of cuts completed per second across running tools. It cannot predict a future handoff or a change in gearing.
 
 Run `godot --headless --script tests/optics_capture.gd` to replay from the same chapter save. With one pad throughout (`-- --single-pad`) the active route took 21m52s. Adding a pad by hand whenever it increased both local and combined work rates (`-- --manual`) took 21m07s with 59 pulls.
@@ -559,7 +561,7 @@ The active test fills available slots and chooses spindles by their combined pre
 
 Loading the twelfth blank in each of the first four galleries opens the next row for planning. The projected times use the incoming row’s gearing, load and travel with the current tools released. A reserved blank has no shaft load and cannot move until the preceding row finishes. The last lens releases its clutch before the first planned grind takes over. A partial route waits at its final spindle.
 
-The active replay now visits all four rows early and plans the fastest unloaded tool for each operation. It took 20m51s with 47 automatic transfers. The longest gap fell to 43s and the 95th percentile rose from 21s to 23s. Use `-- --no-plan` to repeat the earlier Any gain comparison, or `-- --no-plan --selective` for the earlier 20% threshold.
+The active replay visits each new gallery early and plans the fastest unloaded tool for each operation. It also queues cuts during quiet intervals when the rack is full. Six early choices gave 51 automatic transfers in 20m57s. Without them (`-- --no-queue`), the same save gave 47 transfers in 20m51s. The longest input gap fell from 43s to 35s and the 95th percentile from 23s to 21s. The early choices can cost time when other tools change speed before the handoff. Use `-- --no-plan --no-queue` to repeat the earlier Any gain comparison, or add `--selective` for the 20% threshold.
 
 ## Confluence
 

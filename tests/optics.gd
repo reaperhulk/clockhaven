@@ -1,6 +1,34 @@
 extends RefCounted
 const O = preload("res://optics.gd")
 
+func check_queue(s):
+	# One blank alone gives a controlled comparison between the
+	# projected handoff and the load when the new tool takes over.
+	var single = s.simulation_copy()
+	assert(O.feed(single,4))
+	var o: Dictionary = single.fleet.optics
+	var forecast := O.handoff(single,4,2)
+	assert(O.queue_cut(single,4,0) and O.queue_cut(single,4,2))
+	assert(o.jobs[4].route==[4,2])
+	var saved = single.simulation_copy()
+	saved.couplings[4] = 0
+	saved.advance_offline(600.)
+	assert(saved.fleet.optics.jobs[4].route==[4,2] and O.fraction(saved,4)==0.)
+	var blocked = single.simulation_copy()
+	assert(O.feed(blocked,2) and O.brake(blocked,2))
+	assert(not O.queue_cut(blocked,2,5))
+	blocked.advance_offline(600.)
+	assert(blocked.fleet.optics.jobs[4].ready and blocked.fleet.optics.jobs[2].brake)
+	assert(O.transfer(blocked,4,3))
+	for tick in 1200:
+		single.advance(.1)
+		if o.jobs.has(2): break
+	assert(o.jobs[2].path==[4,2] and o.jobs[2].step==1)
+	assert(forecast.is_equal_approx(single.Rain.forecast(single,0.)))
+	assert(O.queue_cut(single,2,4))
+	single.advance_offline(600.)
+	assert(o.done==2 and o.paths[4]==[4,2,4] and not o.jobs)
+
 func continuity(s):
 	var b = s.simulation_copy()
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
@@ -37,6 +65,7 @@ func continuity(s):
 	pair.advance_offline(600.)
 	assert(O.transfer(pair,0,2))
 	pair.advance_offline(600.)
+	check_queue(pair)
 	assert(O.count(pair)==1 and O.toggle(pair))
 	assert(O.feed(pair,1) and O.feed(pair,4))
 	pair.advance_offline(600.)
@@ -260,6 +289,72 @@ func plan_next(t):
 	check_motion(t,t.decision)
 	return path
 
+# When the rack is full, use a quiet interval to route an unfinished
+# cut. Prefer the lens nearest release, then the best combined speed.
+func route_cut(t,first: bool) -> bool:
+	var s = t.game.state
+	var v = t.map.gallery
+	var o: Dictionary = s.fleet.optics
+	var i := -1
+	var soonest := INF
+	# Let an imminent transfer settle before choosing its neighbour.
+	if o.stop-s.Honey.travel(s)<s.Honey.rpm(s)*TAU*6./60.: return false
+	var assigned := []
+	for k in 6:
+		if not O.can_queue(s,k): continue
+		var job: Dictionary = o.jobs[k]
+		if job.route.size()>job.step+1:
+			assigned.append(job.route[job.step+1])
+			continue
+		var left := (O.travel(v.row,job.step)*(1.-O.fraction(s,k)))/O.gain(s,k)
+		if left<soonest:
+			soonest = left
+			i = k
+	if i<0: return false
+	var spinning := 0.
+	for k in o.jobs:
+		if k!=i and O.running(o.jobs[k]): spinning += O.gain(s,k)
+	var dest := -1
+	var best := 0.
+	for k in 6:
+		if o.jobs.has(k) or k in assigned: continue
+		var rate := O.handoff(s,i,k).z*(spinning+O.gain(s,k))
+		if rate>best:
+			dest = k
+			best = rate
+	if dest<0: return false
+	var a: Vector2 = v.point(t.game,i)
+	var b: Vector2 = v.point(t.game,dest)
+	var phase := O.phase(s,v.row*6+i)
+	var load := O.load_at(s)
+	var paid: float = s.brass
+	t.click(a,true,false)
+	t.move_to(b)
+	if first: await t.capture("queue-cut")
+	t.click(b,false,false)
+	assert(O.planned(o.jobs[i],dest))
+	assert(O.phase(s,v.row*6+i)==phase and O.load_at(s)==load and s.brass==paid)
+	if first:
+		print("First queued cut ",t.elapsed," | spindle ",i+1," → ",dest+1)
+		var copy = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			copy = s.get_script().new()
+			copy.restore(0.)
+		assert(O.planned(copy.fleet.optics.jobs[i],dest))
+		assert(O.queue_cut(copy,i,dest) and not copy.fleet.optics.jobs[i].route)
+		assert(not O.queue_cut(copy,i,i))
+		assert(O.toggle(copy) and not O.queue_cut(copy,i,dest))
+		await t.capture("queued-cut")
+		t.click(a,true,false)
+		t.move_to(b)
+		await t.capture("cancel-cut")
+		t.click(b,false,false)
+		assert(not o.jobs[i].route)
+		t.pull(a,b)
+		assert(O.planned(o.jobs[i],dest))
+	return true
+
 func play(t):
 	var s = t.game.state
 	var start: float = t.elapsed
@@ -304,6 +399,8 @@ func play(t):
 	var threshold := 1.2 if "--selective" in OS.get_cmdline_user_args() else 1.
 	var pads := 0
 	var automate := fast and not ("--manual" in OS.get_cmdline_user_args() or "--all-pads" in OS.get_cmdline_user_args() or "--single-pad" in OS.get_cmdline_user_args())
+	var early := automate and "--no-queue" not in OS.get_cmdline_user_args()
+	var queued := 0
 	var captured := false
 	var multi := false
 	var plans := []
@@ -316,7 +413,8 @@ func play(t):
 			var path: Array = plans[checked]
 			assert(not o.has("layout") and o.jobs.size()==1 and o.jobs[path[0]].route==path)
 			checked += 1
-		if automate and "--no-plan" not in OS.get_cmdline_user_args() and O.can_stage_next(s) and not o.has("layout") and o.jobs.size()<=3:
+		var plan_now: bool = o.jobs.size()<=2 or (o.jobs.size()==3 and t.elapsed-t.released>=12.)
+		if automate and plan_now and "--no-plan" not in OS.get_cmdline_user_args() and O.can_stage_next(s) and not o.has("layout"):
 			plans.append(await plan_next(t))
 			continue
 		if automate and O.pads_learned(s) and not o.get("policy",0):
@@ -398,11 +496,16 @@ func play(t):
 			if dest>=0:
 				t.pull(v.RACK.get_center(),v.point(t.game,dest))
 				moved = true
+		if not moved and early and t.elapsed-t.released>=10. and not O.can_feed(s):
+			moved = await route_cut(t,queued==0)
+			if moved: queued += 1
 		assert(O.active(s) or moved)
 		check_motion(t,t.decision if moved else 2.)
 		if pads==1 and moved and not captured:
 			await t.capture("pad-after")
 			captured = true
+	if early: assert(queued>0)
+	print("Queued cuts ",queued)
 	print("Polishing pads ",pads," manual, ",o.get("trips",0)," automatic")
 	if automate: assert(pads and o.get("trips",0)>0)
 	if automate and "--no-plan" not in OS.get_cmdline_user_args():

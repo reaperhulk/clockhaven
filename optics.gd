@@ -259,6 +259,32 @@ static func start(s,i: int,route: Array):
 	o.jobs[i] = {"id":o.done+o.jobs.size(),"path":[i],"route":route,"step":0,"angle":0.,"ready":false,"brake":false}
 	plan(s)
 
+static func can_queue(s,i: int) -> bool:
+	if not count(s): return false
+	var o: Dictionary = s.fleet.optics
+	return o.auto and o.jobs.has(i) and o.jobs[i].step<2 and running(o.jobs[i])
+
+static func planned(job: Dictionary,dest: int) -> bool:
+	return job.route.size()>job.step+1 and job.route[job.step+1]==dest
+
+# This only edits the moving lens's route. The destination remains
+# available until the clutch actually releases at the end of the cut.
+static func queue_cut(s,i: int,dest: int) -> bool:
+	if not can_queue(s,i) or dest not in range(6) or dest==i: return false
+	var o: Dictionary = s.fleet.optics
+	var job: Dictionary = o.jobs[i]
+	if planned(job,dest):
+		job.route = []
+	elif not o.jobs.has(dest):
+		job.route = job.path+[dest]
+	else: return false
+	return true
+
+# Project the instant of handoff, holding the other jobs fixed.
+static func handoff(s,i: int,dest: int) -> Vector3:
+	var step: int = s.fleet.optics.jobs[i].step
+	return s.Rain.forecast(s,torque(s,dest,step+1)-torque(s,i,step))
+
 static func transfer(s,i: int,dest: int) -> bool:
 	if not s.fleet.has("optics") or dest not in range(6): return false
 	var o: Dictionary = s.fleet.optics

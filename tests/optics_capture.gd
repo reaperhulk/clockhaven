@@ -15,6 +15,9 @@ func run():
 	settle()
 	await chapter(preload("res://tests/optics.gd"))
 	report_captures()
-	game.free()
+	for player in game.sounds: player.stop()
+	game.queue_free()
+	await process_frame
+	await create_timer(.35).timeout
 	await process_frame
 	quit()
