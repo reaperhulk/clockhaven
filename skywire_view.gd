@@ -22,11 +22,16 @@ var paid := 0
 var stopped := false
 var outlet := 640.
 var paying := []
+var split_link := 0
+var last_steps := -1.
 var carriage: Node3D
 var roller: Node3D
 var shade: MeshInstance3D
 var shade_material: StandardMaterial3D
-var halos := []
+var halos: MultiMeshInstance3D
+var halo_span := []
+var line_batches := []
+var lamp_batches := []
 var halo_material: ShaderMaterial
 var distances := PackedFloat64Array()
 const WHEEL := .23
@@ -97,6 +102,20 @@ func make_carriage(map,body):
 		c.drum(roller,Vector3(.12,0.,.18*side),.04,.02,c.LIT,-1,8).rotation.x = PI/2
 	map.Batch.bake_upright(roller,c.metal)
 
+# Keep instance transforms local to the span. The two lines grow from
+# opposite ends and all the lamp surfaces share one visibility count.
+func copies(parent,mesh: Mesh,material: Material,count: int) -> MultiMeshInstance3D:
+	var part := MultiMeshInstance3D.new()
+	var group := MultiMesh.new()
+	group.transform_format = MultiMesh.TRANSFORM_3D
+	group.mesh = mesh
+	group.instance_count = count
+	group.visible_instance_count = 0
+	part.multimesh = group
+	part.material_override = material
+	parent.add_child(part)
+	return part
+
 func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 	var c = map.city
 	var body = c.group(root,roof(v,a))
@@ -108,25 +127,38 @@ func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 	if not moving and reuse(body,key): return [a,pump,body,[]]
 	if moving:
 		make_carriage(map,body)
+		for pilot in [false,true]:
+			var mesh := CylinderMesh.new()
+			mesh.radial_segments = 6
+			mesh.rings = 0
+			mesh.top_radius = .038 if pilot else .11
+			mesh.bottom_radius = mesh.top_radius
+			mesh.height = 1.
+			line_batches.append(copies(body,mesh,c.finish_for(c.GOLD if pilot else tint),12))
+		# Visible instances form a prefix. Reverse the pilot indices so
+		# the thin line retracts from the near end as the cable grows.
 		distances = PackedFloat64Array([0.])
 	var prev := Vector3.ZERO
-	var pieces := []
+	var pieces: Array[Transform3D] = []
 	for j in range(1,13):
 		var f := j/12.
 		var p := Vector3(length*f,-5.*f*(1.-f),0.)
-		var part = c.group(body,prev) if moving else body
-		var cord = c.drum(body,(p+prev)*.5,.11,p.distance_to(prev),tint,-1,6)
-		cord.quaternion = Quaternion(U,(p-prev).normalized())
 		if moving:
-			cord.reparent(part,false)
-			cord.position -= prev
-			var pilot = c.drum(part,cord.position,.038,cord.mesh.height,c.GOLD,-1,6)
-			pilot.quaternion = cord.quaternion
-			distances.append(distances[-1]+cord.mesh.height)
-			pieces.append(part)
+			var pose := Transform3D(Basis(Quaternion(U,(p-prev).normalized())),(p+prev)*.5)
+			pose.basis.y = p-prev
+			line_batches[0].multimesh.set_instance_transform(j-1,pose)
+			line_batches[1].multimesh.set_instance_transform(12-j,pose)
+			distances.append(distances[-1]+p.distance_to(prev))
+			pieces.append(pose)
+		else:
+			var cord = c.drum(body,(p+prev)*.5,.11,p.distance_to(prev),tint,-1,6)
+			cord.quaternion = Quaternion(U,(p-prev).normalized())
 		if j%2:
+			if moving and lamp_batches:
+				for batch in lamp_batches: batch.multimesh.set_instance_transform(j/2,Transform3D(Basis.IDENTITY,p))
+				prev = p
+				continue
 			var lamp = c.group(body,p) if moving else body
-			if moving: pieces.append(lamp)
 			var mount := Vector3.ZERO if moving else p
 			c.drum(lamp,mount-U*.23,.13,.46,TINT[1],-1,6)
 			c.drum(lamp,mount-U*.46,.59,.32,c.GOLD,.14,8)
@@ -137,7 +169,14 @@ func span(v,map,a: int,b: int,pump: int,moving := false) -> Array:
 				c.drum(lamp,mount+ray*.44-U*1.13,.045,.81,c.GOLD,-1,5)
 			c.drum(lamp,mount-U*1.6,.36,.16,INK,.54,8)
 			c.drum(lamp,mount-U*1.81,.05,.26,c.GOLD,.3,8)
-			if moving: map.Batch.bake_upright(lamp,c.metal)
+			if moving:
+				map.Batch.bake_upright(lamp,c.metal)
+				for surface in lamp.get_children():
+					var batch := copies(body,surface.mesh,surface.material_override,6)
+					batch.cast_shadow = surface.cast_shadow
+					batch.multimesh.set_instance_transform(0,lamp.transform)
+					lamp_batches.append(batch)
+				lamp.free()
 		prev = p
 	if not moving: store_casting(map,body,key)
 	return [a,pump,body,pieces]
@@ -148,7 +187,7 @@ func frame_span(v,g):
 	if not root: return
 	var returning: bool = shade and shade.visible and g.flight and g.flight.is_running() and not post.opened
 	if (not detail and not returning) or not v.inside or v.close!=-10:
-		for halo in halos: halo.visible = false
+		if halos: halos.visible = false
 		if shade: shade.visible = false
 		return
 	if not shade:
@@ -167,13 +206,8 @@ func frame_span(v,g):
 		halo_material = ShaderMaterial.new()
 		halo_material.shader = preload("res://halo.gdshader")
 		halo_material.set_shader_parameter("front_offset",.56)
-		for i in 6:
-			var halo := MeshInstance3D.new()
-			halo.mesh = quad
-			halo.material_override = halo_material
-			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(halo)
-			halos.append(halo)
+		halos = copies(root,quad,halo_material,6)
+		halos.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fade := 1.-smoothstep(21.,34.,g.zoom)
 	shade.visible = fade>.001
 	if shade.visible: shade_material.albedo_color = Color(.016,.044,.105,.58*fade)
@@ -186,10 +220,14 @@ func frame_span(v,g):
 	var live: bool = W.active(s) and detail==s.fleet.wire.live
 	var pump: int = s.fleet.wire.pump if live else W.source(W.tree(s),detail[1])
 	halo_material.set_shader_parameter("tint",TINT[pump/27])
-	for i in 6:
-		var f := (2*i+1)/12.
-		halos[i].visible = shade.visible and (not live or W.progress(s)>=f)
-		halos[i].position = a.lerp(b,f)-U*(5.*f*(1.-f)+1.13)
+	halos.visible = shade.visible
+	halos.multimesh.visible_instance_count = W.lanterns(12.*W.progress(s)) if live else 6
+	if halo_span!=detail:
+		halo_span = detail.duplicate()
+		for i in 6:
+			var f := (2*i+1)/12.
+			var p := a.lerp(b,f)-U*(5.*f*(1.-f)+1.13)
+			halos.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
 
 func sync(v,map,s):
 	if not s.Duet.open(s):
@@ -198,7 +236,10 @@ func sync(v,map,s):
 			root.queue_free()
 			root = null
 			shade = null
-			halos.clear()
+			halos = null
+			halo_span.clear()
+			line_batches.clear()
+			lamp_batches.clear()
 			spans.clear()
 			previous.clear()
 			towers.clear()
@@ -213,6 +254,8 @@ func sync(v,map,s):
 	var net := W.tree(s)
 	var live: Array = s.fleet.wire.live if W.active(s) else []
 	if paying and (not live or paying[0]!=live[0] or paying[4]!=live[1]):
+		line_batches.clear()
+		lamp_batches.clear()
 		paying[2].free()
 		paying.clear()
 	if net!=previous:
@@ -230,36 +273,37 @@ func sync(v,map,s):
 	if not paying:
 		paying = span(v,map,live[0],live[1],s.fleet.wire.pump,true)
 		paying.append(live[1])
+		split_link = 0
+		last_steps = -1.
 	# Pay out only the leading segment. Previously seated lanterns
 	# stay fixed at the same arclength until the cable is fully baked.
 	var steps := W.progress(s)*12.
-	var i := 0
-	for j in 12:
-		var part = paying[3][i]
-		var cord = part.get_child(0)
-		var pilot = part.get_child(1)
-		var f := clampf(steps-j,0.,1.)
-		var delta: Vector3 = cord.quaternion*U*cord.mesh.height
-		cord.visible = f>0.
-		pilot.visible = f<1.
-		if cord.visible:
-			cord.scale.y = f
-			cord.position = delta*(f*.5)
-		if pilot.visible:
-			pilot.scale.y = 1.-f
-			pilot.position = delta*((1.+f)*.5)
-		if j==mini(11,int(steps)):
-			var distance := lerpf(distances[j],distances[j+1],f)
-			var clearance := minf(distance,distances[-1]-distance)
-			carriage.visible = clearance>.67
-			carriage.position = part.position+delta*f
-			carriage.rotation.z = atan2(delta.y,delta.x)
-			carriage.scale = Vector3.ONE*maxf(.001,smoothstep(.67,1.28,clearance))
-			roller.rotation.z = -fmod(distance/WHEEL,TAU)
-		i += 1
-		if j%2==0:
-			paying[3][i].visible = steps>=j+1
-			i += 1
+	if steps==last_steps: return
+	last_steps = steps
+	var j := mini(11,int(steps))
+	var f := steps-j
+	var cord: MultiMesh = line_batches[0].multimesh
+	var pilot: MultiMesh = line_batches[1].multimesh
+	var full: Transform3D = paying[3][j]
+	var start := full.origin-full.basis.y*.5
+	var tip := start+full.basis.y*f
+	# Restore the old split if a large step crossed one or more links.
+	if split_link!=j:
+		cord.set_instance_transform(split_link,paying[3][split_link])
+		pilot.set_instance_transform(11-split_link,paying[3][split_link])
+		split_link = j
+	cord.visible_instance_count = ceili(steps)
+	pilot.visible_instance_count = 12-int(steps)
+	if f>0.: cord.set_instance_transform(j,Transform3D(full.basis.scaled_local(Vector3(1.,f,1.)),start.lerp(tip,.5)))
+	if f<1.: pilot.set_instance_transform(11-j,Transform3D(full.basis.scaled_local(Vector3(1.,1.-f,1.)),tip+full.basis.y*((1.-f)*.5)))
+	for batch in lamp_batches: batch.multimesh.visible_instance_count = W.lanterns(steps)
+	var distance := lerpf(distances[j],distances[j+1],f)
+	var clearance := minf(distance,distances[-1]-distance)
+	carriage.visible = clearance>.67
+	carriage.position = tip
+	carriage.rotation.z = atan2(full.basis.y.y,full.basis.y.x)
+	carriage.scale = Vector3.ONE*maxf(.001,smoothstep(.67,1.28,clearance))
+	roller.rotation.z = -fmod(distance/WHEEL,TAU)
 
 func hit(v,g,p: Vector2) -> int:
 	for n in 28:
@@ -368,7 +412,7 @@ func tick(v,g):
 	frame_span(v,g)
 	var dest: int = s.fleet.wire.live[1] if active else -1
 	var source: int = s.fleet.wire.live[0] if active else -1
-	var lamps := floori((12.*W.progress(s)+1.)*.5) if active else 0
+	var lamps := W.lanterns(12.*W.progress(s)) if active else 0
 	var stalled: bool = active and s.speed==0. and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.
 	if dest!=heard or inlet!=source:
 		if heard>=0 and W.tree(s).has(heard):
@@ -463,7 +507,7 @@ func overlay(v,h) -> Array:
 		if not W.active(s): return [title,"Tap to return to the grid"]
 		var pump: int = s.fleet.wire.pump
 		var ratio: float = W.RATIOS[W.gear(s,pump)]
-		var lamps := floori((12.*W.progress(s)+1.)*.5)
+		var lamps := W.lanterns(12.*W.progress(s))
 		title = "%s winch   •   %d×   •   %d / 6 lanterns"%["East" if pump else "West",ratio,lamps]
 		return [title,help.get_slice("   •   Drag",0)]
 	var hover := hit(v,g,h.mouse)

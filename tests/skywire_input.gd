@@ -4,25 +4,60 @@ const W = preload("res://skywire.gd")
 func check_carriage(d,s):
 	var steps := W.progress(s)*12.
 	var j := mini(11,int(steps))
-	var link = d.paying[3][j+(j+1)/2]
-	var cord = link.get_child(0)
-	var pilot = link.get_child(1)
-	var tip: Vector3 = cord.position+cord.basis.y*cord.mesh.height*.5
-	var start: Vector3 = pilot.position-pilot.basis.y*pilot.mesh.height*.5
-	assert(tip.distance_to(start)<.0001)
-	assert(d.carriage.position.distance_to(link.position+tip)<.0001)
+	var cord: MultiMesh = d.line_batches[0].multimesh
+	var pilot: MultiMesh = d.line_batches[1].multimesh
+	assert(cord.visible_instance_count==ceili(steps) and pilot.visible_instance_count==12-int(steps))
+	var end := Vector3.ZERO
+	for i in 12:
+		for mesh in [cord,pilot]:
+			var index := i if mesh==cord else 11-i
+			if index>=mesh.visible_instance_count: continue
+			var pose: Transform3D = mesh.get_instance_transform(index)
+			assert(end.distance_to(pose.origin-pose.basis.y*.5)<.0001)
+			end = pose.origin+pose.basis.y*.5
+			if i==j and mesh==cord: assert(d.carriage.position.distance_to(end)<.0001)
+	var last: Transform3D = d.paying[3][11]
+	assert(end.distance_to(last.origin+last.basis.y*.5)<.0001)
 	var travel := lerpf(d.distances[j],d.distances[j+1],steps-j)
 	assert(absf(angle_difference(d.roller.rotation.z,-travel/d.WHEEL))<.0001)
-	var count := 0
-	for k in 6:
-		if d.paying[3][3*k+1].visible: count += 1
-	assert(count==d.paid and count==floori((steps+1.)*.5))
+	var count := floori((steps+1.)*.5)
+	assert(count==d.paid)
+	for batch in d.lamp_batches: assert(batch.multimesh.visible_instance_count==count)
 	if d.shade.visible:
-		for k in 6:
-			assert(d.halos[k].visible==(k<count))
-			if k<count:
-				var lamp = d.paying[3][3*k+1]
-				assert(d.halos[k].global_position.distance_to(lamp.global_position-Vector3.UP*1.13)<.001)
+		assert(d.halos.multimesh.visible_instance_count==count)
+		for k in count:
+			var lamp: Vector3 = d.lamp_batches[0].multimesh.get_instance_transform(k).origin
+			var halo: Vector3 = d.halos.multimesh.get_instance_transform(k).origin
+			assert(d.halos.to_global(halo).distance_to(d.paying[2].to_global(lamp)-Vector3.UP*1.13)<.001)
+
+func stats() -> Array:
+	return [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)]
+
+func compare(d,label: String):
+	if not output: return
+	var grouped := stats()
+	var reference := root.get_texture().get_image()
+	var singles := []
+	var groups: Array = d.line_batches+d.lamp_batches+[d.halos]
+	for batch in groups:
+		batch.hide()
+		for i in batch.multimesh.visible_instance_count:
+			var part := MeshInstance3D.new()
+			part.mesh = batch.multimesh.mesh
+			part.material_override = batch.material_override
+			part.cast_shadow = batch.cast_shadow
+			batch.get_parent().add_child(part)
+			part.transform = batch.multimesh.get_instance_transform(i)
+			singles.append(part)
+	await shot(label+"-individual")
+	var ungrouped := stats()
+	var metrics := reference.compute_image_metrics(root.get_texture().get_image(),false)
+	print("Skywire ",label," | grouped ",grouped," | separate ",ungrouped," | pixel error ",metrics.max," / ",metrics.mean)
+	assert(grouped[0]<ungrouped[0] and grouped[1]==ungrouped[1])
+	assert(metrics.max<=3. and metrics.mean<.001, str(metrics))
+	for part in singles: part.free()
+	for batch in groups: batch.show()
 
 func run():
 	var g = load("res://main.tscn").instantiate()
@@ -142,9 +177,10 @@ func run():
 				g._process(5.)
 				elapsed += 5.1
 				var segment: int = floori(W.progress(s)*12.)
-				var arm = d.paying[3][segment+(segment+1)/2].get_child(0)
-				assert(is_equal_approx(arm.scale.y,fposmod(W.progress(s)*12.,1.)))
+				var arm: Transform3D = d.line_batches[0].multimesh.get_instance_transform(segment)
+				assert(is_equal_approx(arm.basis.y.length()/d.paying[3][segment].basis.y.length(),fposmod(W.progress(s)*12.,1.)))
 				await shot("wire-detail")
+				await compare(d,"wire-detail")
 				var start_yaw: float = g.yaw
 				var anchor: Vector3 = g.focus
 				assert(d.shade.visible and d.carriage.visible)
@@ -183,6 +219,7 @@ func run():
 					check_carriage(d,s)
 				assert(d.detail==next and d.paid==3)
 				await shot("wire-handoff")
+				await compare(d,"wire-handoff")
 				press(g,d.LOOK.get_center())
 				g._process(0.)
 				assert(g.camera.get_cull_mask_value(1))
@@ -206,8 +243,16 @@ func run():
 	settle(g)
 	g.update_camera()
 	await shot("wire-lamps")
+	await compare(d,"wire-lamps")
 	assert(g.camera.get_cull_mask_value(1))
-	if output: print("Skywire inspection draws ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	if output:
+		var all = g.north.Instances.districts(g.north,d.towers.values()+d.spans.values().map(func(row): return row[2]))
+		for batch in all: batch.sync_group(true)
+		await shot("wire-all")
+		print("Skywire network grouped ",stats())
+		for batch in all:
+			batch.enable(false)
+			batch.free()
 	press(g,d.LOOK.get_center())
 	g._process(0.)
 	assert(g.camera.get_cull_mask_value(1))

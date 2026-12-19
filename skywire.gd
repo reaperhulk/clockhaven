@@ -111,6 +111,9 @@ static func progress(s) -> float:
 	if not active(s): return 0.
 	return clampf(s.fleet.wire.get("base",0.)+(s.Honey.travel(s)-s.fleet.wire.start)*s.Rime.ratio(s)/(TAU*turns(s)),0.,1.)
 
+static func lanterns(steps: float) -> int:
+	return floori((steps+1.)*.5)
+
 static func limit(s) -> float:
 	if not active(s): return INF
 	var h: Dictionary = s.fleet.hive
