@@ -208,6 +208,8 @@ func _ready():
 				if chapters.preset in ["echoes","high","starfall"]:
 					north.sunline.line.parade.watch.chimes.visit(self,0,true)
 					chapters.initial = chapters.progress(self)
+				# Position the selected span before the first pointer event.
+				if chapters.preset in ["high","starfall"]: north.sunline.sync(north,state)
 				# A temporary challenge opens on the playable view.
 				if flight and flight.is_running(): flight.custom_step(2.)
 				update_camera()

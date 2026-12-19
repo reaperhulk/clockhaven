@@ -414,6 +414,7 @@ func inspect_drag(g,line,d):
 	var original: float = d.angles[j]
 	var landing: Vector2 = v.point(line,g,j,original+stars.travel(d,j))
 	var target: Vector2 = v.point(line,g,j,stars.star(0,j))
+	assert(Rect2(0,0,1280,800).has_point(landing) and Rect2(0,0,1280,800).has_point(target))
 	var down := InputEventMouseButton.new()
 	# A drop at the spindle or beyond the dial cancels the edit.
 	for invalid in [v.point(line,g,j,0.,0.),target+Vector2(0,-112)]:
