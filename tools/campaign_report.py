@@ -135,6 +135,17 @@ def report(folder):
         totals = " | ".join(clock(r["beyond_15s"]) for r in group)
         print(f"| {title(group[0])} | {totals} | {clock(group[0]['start_s'])} |")
 
+    if all("update_s" in rows[0] for rows in routes):
+        print("\n### Most expensive replay sections by update time\n")
+        print("Wall time includes test setup, input checks and any captures. Updates measure "
+              "synchronous game processing during drive steps. GPU frame times require a rendered benchmark.\n")
+        print("| Route | Section | Wall | Updates | Update time | p95 per update |")
+        print("| --- | --- | ---: | ---: | ---: | ---: |")
+        for name, rows in zip(names, routes):
+            for row in sorted(rows[2:], key=lambda r: -float(r["update_s"]))[:4]:
+                print(f"| {name} | {title(row)} | {row['wall_s']} s | {row['updates']} "
+                      f"| {row['update_s']} s | {row['update_p95_ms']} ms |")
+
     print("\n### All sections\n")
     print("| Section | Active | Assisted | Exploratory | Longest gaps in route order |")
     print("| --- | ---: | ---: | ---: | --- |")

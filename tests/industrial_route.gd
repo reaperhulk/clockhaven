@@ -13,12 +13,16 @@ var released := 0.
 var gaps := []
 var section_start := 0.
 var cadence: FileAccess
+var update_us := PackedInt64Array()
+var wall_start := 0
 var pointer_down := false
 var holding_seconds := 0.
 
 func wait_for_drive(dt: float):
 	if pointer_down: holding_seconds += dt
+	var start := Time.get_ticks_usec()
 	super.wait_for_drive(dt)
+	update_us.append(Time.get_ticks_usec()-start)
 
 func click(point: Vector2, down: bool, shift := true):
 	pointer_down = down
@@ -41,9 +45,20 @@ func report(section: String):
 	assert(holding_seconds+excess<=elapsed-section_start+.01,str([section,holding_seconds,excess]))
 	var p95: float = gaps[ceili(.95*gaps.size())-1][0]
 	print("Pointer gaps | %s | p95 %.2f | max %.2f at %.2f | over60 %d"%[section,p95,worst[0],worst[1],long_count])
+	var now := Time.get_ticks_usec()
+	var wall := (now-wall_start)/1e6
+	wall_start = now
+	update_us.sort()
+	var samples := update_us.size()
+	var p95_ms := update_us[ceili(.95*samples)-1]/1000. if samples else 0.
+	var total := 0
+	for us in update_us: total += us
+	update_us.clear()
+	print("Replay wall time | %s | %.2fs | %d updates | %.2fs in updates | p95 %.3f ms"%[section,wall,samples,total/1e6,p95_ms])
 	if cadence:
 		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count),
-			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed),"%.2f"%holding_seconds,"%.2f"%excess])
+			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed),"%.2f"%holding_seconds,"%.2f"%excess,
+			"%.3f"%wall,str(samples),"%.3f"%(total/1e6),"%.3f"%p95_ms])
 		cadence.flush()
 	holding_seconds = 0.
 	section_start = elapsed
@@ -66,10 +81,9 @@ func chapter(suite: Script):
 	# The late skyline can change between consecutive draws, even
 	# with the lagoon frozen. Preserve the second draw from here on.
 	if suite==preload("res://tests/dawn_carillon.gd"): single_frame = false
-	var started := Time.get_ticks_usec()
+	if not wall_start: wall_start = Time.get_ticks_usec()
 	await suite.new().play(self)
-	if output: print("Replay wall time | %s | %.2fs"%[id,(Time.get_ticks_usec()-started)/1e6])
-	report(suite.resource_path.get_file().get_basename())
+	report(id)
 
 func prepare(s):
 	var opening := Campaign.campaign(Campaign.DIRECT,5,false,s)
@@ -91,8 +105,8 @@ func prepare(s):
 	crown = opening+industry_time
 	if cadence:
 		# The opening uses simulation commands, so leave gesture data blank.
-		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"",""])
-		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"",""])
+		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"","","","","",""])
+		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"","","","","",""])
 	print("Sun %.1f | Crown %.1f | brass %.0f"%[opening,crown,s.brass])
 
 func move_to(p: Vector2):
@@ -154,7 +168,8 @@ func run():
 	if path:
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
-		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s","held_s","beyond_15s"])
+		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s","held_s","beyond_15s",
+			"wall_s","updates","update_s","update_p95_ms"])
 	single_frame = true
 	if output: writer = Thread.new()
 	if audit_frames:
@@ -162,6 +177,7 @@ func run():
 		# renders see the same water even when the renderer runs slowly.
 		var lagoon: Shader = preload("res://lagoon.gdshader")
 		lagoon.code = lagoon.code.replace("TIME","1.0")
+	wall_start = Time.get_ticks_usec()
 	await route()
 	report("freight")
 	var s = game.state

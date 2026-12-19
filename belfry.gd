@@ -176,7 +176,10 @@ func sync(map,s):
 			drums.clear()
 		return
 	if not root: root = map.city.group(map,Vector3.ZERO)
-	root.position = map.span.root.position
+	# Reassigning the transform dirties every descendant, including
+	# Eastworks, the Crown Line and the entire Skybridge network.
+	var origin: Vector3 = map.span.root.position
+	if root.position!=origin: root.position = origin
 	while drums.size()<P.built(s): build(map,s,drums.size())
 	var phase := P.phase(s)
 	var link = null
