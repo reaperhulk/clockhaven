@@ -3,6 +3,22 @@ extends RefCounted
 ## has one parent. Moving its inlet transfers the entire downstream load.
 const WEIGHTS := [2,1,3,3,1,2,1,3,2,1,2,3,1,3]
 const SIZE := 26
+const RATIOS := [1.,5.,9.]
+
+static func gear(s,pump: int) -> int:
+	return s.fleet.wire.get("gears",[0,0])[pump/27] if s.fleet.has("wire") else 0
+
+static func change(s,pump: int,k: int) -> bool:
+	if tree(s).size()<6 or pump not in [0,27] or k not in range(3) or k==gear(s,pump): return false
+	var w: Dictionary = s.fleet.wire
+	var live: bool = active(s) and w.pump==pump
+	if live:
+		w.base = progress(s)
+		w.start = s.Honey.travel(s)
+	if not w.has("gears"): w.gears = [0,0]
+	w.gears[pump/27] = k
+	if live: s.Honey.tune(s)
+	return true
 
 static func weight(n: int) -> int:
 	return WEIGHTS[mini(n,27-n)]
@@ -60,30 +76,45 @@ static func send(s,a: int,b: int) -> bool:
 static func start(s,job: Array):
 	var w: Dictionary = s.fleet.wire
 	w.live = job
+	w.base = 0.
 	w.start = s.Honey.travel(s)
 	w.pump = source(w.tree,job[0])
 	var net := planned(s)
 	w.mass = loads(net)[w.pump/27]
 	s.Honey.tune(s)
 
-static func turns(s) -> float:
+# The input pair drives the whole hydraulic winch, including its pump.
+# Reflect both resistance terms through it exactly once.
+static func direct_turns(s) -> float:
 	var w: Dictionary = s.fleet.wire
 	return (8.+weight(w.live[1])*2.)/s.Canopy.flow(s,w.pump)
+
+static func turns(s) -> float:
+	return direct_turns(s)/RATIOS[gear(s,s.fleet.wire.pump)]
+
+static func forecast(s,k: int) -> Vector3:
+	var w: Dictionary = s.fleet.wire
+	var ratio: float = RATIOS[k]
+	var extra: float = load_at(s)*(ratio/RATIOS[gear(s,w.pump)]-1.)
+	var f: Vector3 = s.Rain.forecast(s,extra)
+	var rate: float = f.z*s.Rime.ratio(s)*ratio/direct_turns(s)
+	return Vector3(f.x,f.y,60.*(1.-progress(s))/rate if rate>0 else INF)
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var w: Dictionary = s.fleet.wire
 	var pump: Array = s.fleet.falls.log[5*w.pump+4]
-	return s.Duet.relief(s,w.pump)*s.Falls.load_for(s,pump,w.pump)+(1.+w.mass*.18)*s.Rime.ratio(s)/turns(s)
+	var base: float = s.Duet.relief(s,w.pump)*s.Falls.load_for(s,pump,w.pump)+(1.+w.mass*.18)*s.Rime.ratio(s)/direct_turns(s)
+	return base*RATIOS[gear(s,w.pump)]
 
 static func progress(s) -> float:
 	if not active(s): return 0.
-	return clampf((s.Honey.travel(s)-s.fleet.wire.start)*s.Rime.ratio(s)/(TAU*turns(s)),0.,1.)
+	return clampf(s.fleet.wire.get("base",0.)+(s.Honey.travel(s)-s.fleet.wire.start)*s.Rime.ratio(s)/(TAU*turns(s)),0.,1.)
 
 static func limit(s) -> float:
 	if not active(s): return INF
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+(s.fleet.wire.start+TAU*turns(s)/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
+	return h.anchor+(s.fleet.wire.start+(1.-s.fleet.wire.get("base",0.))*TAU*turns(s)/s.Rime.ratio(s)-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return

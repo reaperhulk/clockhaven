@@ -158,11 +158,25 @@ func hit(v,g,p: Vector2) -> int:
 func s_ready(s) -> bool:
 	return s.Post.open(s) and not W.active(s)
 
+func stop(pump: int,k: int) -> Vector2:
+	return Vector2(106,530-90*k) if pump==0 else Vector2(1174,266+90*k)
+
+func slot(pump: int,p: Vector2) -> int:
+	for k in 3:
+		if p.distance_to(stop(pump,k))<34.: return k
+	return -1
+
 func press(v,g,p: Vector2):
 	note = ""
 	if post.opened or (not detail and s_ready(g.state) and post.ENTRY.has_point(p)):
 		v.held = 84 if post.opened else 85
 		return true
+	if not detail and W.tree(g.state).size()>=6:
+		for pump in [0,27]:
+			if slot(pump,p)>=0:
+				v.held = 86+pump/27
+				selected = -1
+				return true
 	v.held = 83 if detail or LOOK.has_point(p) else 82 if CANCEL.has_point(p) else 81 if BACK.has_point(p) else 80
 	deselect = selected>=0 and selected==hit(v,g,p)
 	if v.held==80 and selected<0: selected = hit(v,g,p)
@@ -170,6 +184,13 @@ func press(v,g,p: Vector2):
 
 func release(v,g,k: int,p: Vector2):
 	var s = g.state
+	if k in [86,87]:
+		var pump := (k-86)*27
+		var choice := slot(pump,p)
+		if W.change(s,pump,choice):
+			g.play_sound(g.LATCH,-8.,p.x,.86+.14*choice)
+			g.save()
+		return
 	if k==84: return post.release(v,g,p)
 	if k==85: return post.enter(g)
 	if k==83:
@@ -227,6 +248,47 @@ func tick(v,g):
 		g.play_sound(g.LATCH,-10.)
 		note = ""
 	heard = total
+
+func selector(v,h,help: String) -> String:
+	var g = h.game
+	var s = g.state
+	var pointer: Vector2 = g.north.pointer if v.held in [86,87] else h.mouse
+	for i in 2:
+		var pump := 27*i
+		var tint: Color = TINT[i]
+		var current := W.gear(s,pump)
+		var hover := slot(pump,pointer)
+		var live: bool = W.active(s) and s.fleet.wire.pump==pump
+		var hub := point(v,g,pump)
+		var a := stop(pump,0)
+		var b := stop(pump,2)
+		h.draw_line(hub.move_toward(a,39.),a,tint,2.,true)
+		h.draw_line(a,b,h.INK,10.,true)
+		h.draw_line(a,b,tint,2.,true)
+		if live:
+			# One complete hand revolution pays out the whole span.
+			var ray := Vector2.UP.rotated(TAU*W.progress(s))
+			h.draw_arc(hub,36.,-PI/2,TAU*W.progress(s)-PI/2,64,tint,3.,true)
+			h.draw_circle(hub+ray*36.,5.,h.WHITE)
+		for k in 3:
+			var p := stop(pump,k)
+			if live:
+				var time := W.forecast(s,k).z
+				var y := p.y+44. if i else p.y-44.
+				h.panel(p.x-35,y-13,70,26,h.INK,h.EDGE,8)
+				h.label(p.x-35,y+6,"Stall" if is_inf(time) else "%.1f s"%time,15,h.GOLD if is_inf(time) else h.WHITE,true,70)
+			v.duet.dot(h,p,27.,h.WHITE if k==hover else tint)
+			v.duet.dot(h,p,24.,tint if k==current else INK)
+			h.label(p.x-25,p.y+6,"%d×"%W.RATIOS[k],17,INK if k==current else h.WHITE,true,50)
+		if selected>=0 or hover<0 or (v.held in [86,87] and v.held!=86+i): continue
+		var target := "%s %d×"%["East" if i else "West",W.RATIOS[hover]]
+		if not live:
+			help = target+"   •   Set the ratio for this winch’s next cable"
+			continue
+		var f := W.forecast(s,hover)
+		var time := "Would stall" if is_inf(f.z) else "~%.1f s left"%f.z
+		help = target+"   •   "+time+"   •   %.1f / %.1f N·m"%[f.x,f.y]
+	return help
 
 func overlay(v,h) -> Array:
 	if post.opened: return post.overlay(v,h)
@@ -301,6 +363,11 @@ func overlay(v,h) -> Array:
 	var loads := W.loads(net)
 	if preview: help = "After fitting   •   West %d   /   East %d"%loads
 	elif queue: help = help.replace("Next cable queued","Loads include queue")
+	if W.active(s) and W.tree(s).size()>=6 and not preview:
+		var side := "East" if s.fleet.wire.pump else "West"
+		var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+		help = "%s %d%%   •   %.1f / %.1f N·m   •   %s"%[side,100*W.progress(s),drive.x,drive.y,"Tap a ratio to shift" if queue else "Drag to queue"]
+		if drive.z<=0.: help = side+" stalled   •   Shift to 1× or engage reduction"
 	for k in 2:
 		var x := 238+536*k
 		h.panel(x,105,268,45,h.INK,TINT[k],12)
@@ -323,6 +390,7 @@ func overlay(v,h) -> Array:
 		var pump := W.source(net,n)
 		var tint: Color = TINT[pump/27] if pump>=0 else h.FAINT
 		h.label(p.x-36,p.y+7,("W" if n==0 else "E" if n==27 else "")+str(W.weight(n)),20,tint,true,72)
+	if W.tree(s).size()>=6: help = selector(v,h,help)
 	h.panel(88,640,168,46,h.INK,h.EDGE,12)
 	h.label(88,670,"Choir   [V]",17,h.WHITE,true,168)
 	if s_ready(s):

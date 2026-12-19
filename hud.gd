@@ -3804,7 +3804,7 @@ func controls_menu():
 				["White / red","Planned / running"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
 			control_section(670,175,"Skywire   [ , ]",[
-				["West and East","Two fixed winches"],
+				["After 6 cables","Tap or slide to a winch ratio"],
 				["Drag or tap twice","Connect neighbours"],
 				["Coloured tower","Start here"],
 				["Number","Lamp load"],
@@ -4661,7 +4661,7 @@ func controls_menu():
 			return
 		elif game.north.sunline.inside and game.north.sunline.close==-10 and game.state.Duet.open(game.state):
 			label(147,673,"Drag from a coloured tower to its neighbour. Follow the arrows to see which loads move together.",17,WHITE,false,986)
-			label(147,698,"Your Twinfalls pumps set the winding speed. A heavier branch adds torque demand.",16,MINT,false,986)
+			label(147,698,"Compare times beside the active winch. Higher ratios demand more torque and can slow the drive.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-9:
 			label(147,673,"Count the pins in each column. Slide a band horizontally to move all its pins together.",17,WHITE,false,986)
