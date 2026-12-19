@@ -92,6 +92,56 @@ func continuity(s):
 	a.rewind()
 	assert(not O.open(a) and O.count(a)==0)
 
+var deliveries := 0
+var matched := 0
+var choices := 0
+
+func move_opal(t,b,s):
+	var n := O.count(s)
+	var k := O.fruit(s,n)
+	var target := -1
+	var options := 0
+	for i in range(n+1,s.fleet.orchard.trees.size()):
+		if not O.waiting(s,i): continue
+		options += 1
+		if target<0 or O.reduction(i,k)>O.reduction(target,k): target = i
+	assert(target>n)
+	var from: Vector2 = b.tip_point(t.game,n)
+	var to: Vector2 = b.point(t.game,target)
+	var held := O.load_at(s)
+	var before := O.progress(s)
+	assert(not O.send(s,n-1,target) and not O.send(s,n,n))
+	assert(not O.send(s,n,s.fleet.orchard.trees.size()))
+	var inspect := options>1 and not matched and O.climate(target)==k
+	if inspect:
+		b.notice = ""
+		await t.capture("opal-ripe")
+	t.click(from,true,false)
+	assert(b.held==103,str([n,from,b.held]))
+	t.move_to(to)
+	if inspect: await t.capture("opal-aim")
+	t.click(to,false,false)
+	assert(O.weight(s,target)==k and O.picked(s,n))
+	assert(not O.send(s,n,target) and O.progress(s)==before and O.load_at(s)==held)
+	if not deliveries:
+		var undo = s.simulation_copy()
+		while undo.fleet.orchard.trees.size()>target: assert(O.undo(undo))
+		assert(not O.picked(undo,n) and O.weight(undo,target)<0)
+		continuity(s)
+	motion(t,.05)
+	assert(b.wheels[n].picked)
+	if not deliveries:
+		var ahead = s.simulation_copy()
+		ahead.advance_offline(600.)
+		assert(O.count(ahead)>n+1)
+		b.sync(t.map,ahead)
+		assert(b.wheels[n].tree.scale.is_equal_approx(Vector3.ONE))
+		b.sync(t.map,s)
+	if inspect: await t.capture("opal-loaded")
+	if options>1: choices += 1
+	if O.climate(target)==k: matched += 1
+	deliveries += 1
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -140,6 +190,10 @@ func play(t):
 				b.notice = ""
 				await t.capture("grafted")
 			if n==22: continuity(s)
+		if fast and O.ripe(s): await move_opal(t,b,s)
+		if O.active(s) and O.weight(s,n)>=0:
+			var expected := O.demand(s,n,o.trees[n])*(1.-O.relief(n,o.grafts[n])*.01)
+			assert(is_equal_approx(O.load_at(s),expected*(.6 if O.weight(s,n)==O.climate(n) else .8)))
 		var stage: bool = t.fieldwork and n%6==0 and O.active(s) and o.trees.size()==n+1 and O.progress(s)>=.45
 		if O.fits(s) and (fast or stage or not O.active(s)):
 			motion(t,t.decision)
@@ -166,6 +220,9 @@ func play(t):
 			if not fast and id==22: continuity(s)
 		else: motion(t,1.)
 	assert(O.count(s)==72 and not O.plant(s,0))
+	if fast: assert(deliveries>=40 and matched>=8 and choices>=30)
+	else: assert(deliveries==0)
+	print("Opals ",deliveries," | matches ",matched," | choices ",choices)
 	# Even a player who skips every graft can complete the book
 	# using just the final row, with the motor disconnected.
 	var late = s.simulation_copy()

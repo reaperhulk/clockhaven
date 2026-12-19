@@ -3965,7 +3965,7 @@ func controls_menu():
 				["Card → socket","Plant two of each tree"],
 				["Match climate","21% fewer turns"],
 				["Tree → tree","Graft at 30% growth"],
-				["Match donor","43% less load, else 25%"],
+				["Opal → queue","Drag at 60% from row 2"],
 				["Every 3 crosses","One more queue slot"],
 				["V","See all twelve rows"]])
 		elif game.north.foundry.inside:

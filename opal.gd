@@ -11,6 +11,7 @@ const BARK := Color("743f35")
 const LAKE := Color("104354")
 const GREEN := Color("159c84")
 const PALETTE := [Color("fb6793"),Color("ff9933"),Color("46cef1")]
+const HEIGHT := [1.9,2.17,2.88]
 const LINK := Rect2(814,532,392,42)
 const UNDO := Rect2(814,515,392,42)
 var root: Node3D
@@ -24,10 +25,13 @@ var batches := []
 var starts := []
 var terraces := []
 var meshes := {}
+var counterweights := {}
 var glass: ShaderMaterial
 var slots := []
 var layout := []
 var prior := -1
+var loaded := 0
+var picked_at := -1
 var notice := ""
 var until := 0
 
@@ -60,13 +64,13 @@ func jewel(m,at: Vector3,r: float,tint: Color):
 		[.7*r,.75*r,tint],[.001,r,tint]],7)
 	for j in range(start,m.vertices.size()): m.vertices[j] += at
 
-func crown(k: int,pollen: int) -> Mesh:
-	var id := k*4+pollen+1
+func crown(k: int,pollen: int,picked := false) -> Mesh:
+	var id := k*4+pollen+1+12*int(picked)
 	if meshes.has(id): return meshes[id]
 	var m := M.new()
 	var tone: Color = PALETTE[k]
 	var fruit := Color(PALETTE[pollen],.015) if pollen>=0 else BRASS
-	var height: float = [1.9,2.17,2.88][k]
+	var height: float = HEIGHT[k]
 	m.shell([[.34,0.,LAKE],[.38,.14,GOLD],[.25,.24,BARK],[.145,.53,GOLD],
 		[.085,height-.17,BARK],[.105,height,GOLD]],10)
 	var layers := 5 if k==2 else 3
@@ -94,7 +98,7 @@ func crown(k: int,pollen: int) -> Mesh:
 			var place := end+U*(.12 if not k else -.104)
 			jewel(m,place,.133 if k==1 else .082,fruit if pollen>=0 or k!=1 else tone)
 	m.ring(.04,.23,height,.08,GOLD,10)
-	jewel(m,U*(height+.17),.184,fruit if pollen>=0 else tone)
+	if not picked: jewel(m,U*(height+.17),.184,fruit if pollen>=0 else tone)
 	meshes[id] = m.bake()
 	return meshes[id]
 
@@ -201,7 +205,7 @@ func terrace(map,i: int):
 		map.Batch.bake_upright(spans,c.metal)
 	terraces.append(bed)
 
-func build(map,n: int,k: int):
+func build(map,n: int,k: int,weight: int):
 	var c = map.city
 	var at: Vector3 = slots[n]
 	var prev: Vector3 = slots[n-1] if n%6 else inlet(n/6)
@@ -234,6 +238,16 @@ func build(map,n: int,k: int):
 		c.drum(collar,U*.126,.38,.18,LAKE,.43,12)
 		c.drum(collar,U*.232,.448,.044,BRASS,.42,12)
 		map.Batch.bake_upright(collar,c.metal)
+	if weight>=0:
+		if not counterweights.has(weight):
+			var cap := M.new()
+			cap.ring(.407,.62,.169,.12,GOLD,16)
+			for i in 4: jewel(cap,Z.rotated(U,i*PI*.5)*.535+U*.245,.084,PALETTE[weight])
+			counterweights[weight] = cap.bake()
+		var ring := MeshInstance3D.new()
+		ring.mesh = counterweights[weight]
+		ring.material_override = glass
+		gear.add_child(ring)
 	var tree := MeshInstance3D.new()
 	tree.material_override = glass
 	tree.position.y = .254
@@ -258,13 +272,23 @@ func arrange(map,s):
 		old.gear.queue_free()
 	layout = o.trees.duplicate()
 	prior = o.done
+	# A long integration step can finish several queued trees at once.
+	# Settle every completed tree, including a half-grown one from before.
+	for i in keep:
+		if i<prior: wheels[i].tree.scale = Vector3.ONE
 	slots.clear()
 	for i in (row+1)*6:
 		var prev: Vector3 = slots.back() if i%6 else inlet(i/6)
 		var source: int = O.TEETH[layout[i-1]] if i%6 and i<=layout.size() else 32
 		var teeth: int = O.TEETH[layout[i]] if i<layout.size() else 32
 		slots.append(step(prev,i,source,teeth))
-	for n in range(keep,fitted): build(map,n,layout[n])
+	for n in range(keep,fitted):
+		build(map,n,layout[n],O.weight(s,n))
+	for n in fitted:
+		var w: Dictionary = wheels[n]
+		var picked := O.picked(s,n)
+		if w.get("picked",false)!=picked: w.pollen = -2
+		w.picked = picked
 
 # Both districts fit in the wide camera. Close views retain per-part
 # culling. Never group joints by name or assume they share a phase.
@@ -297,7 +321,9 @@ func sync(map,s):
 	root.position = map.foundry.root.position
 	root.show()
 	var o: Dictionary = s.fleet.orchard
-	if prior!=o.done or layout!=o.trees:
+	var cargo: int = o.get("weights",{}).size()
+	if prior!=o.done or layout!=o.trees or loaded!=cargo:
+		loaded = cargo
 		if batches: ungroup()
 		arrange(map,s)
 	for i in O.row(s)+1:
@@ -314,7 +340,7 @@ func sync(map,s):
 			if w.pollen!=o.grafts[n]:
 				if batches: ungroup()
 				w.pollen = o.grafts[n]
-				w.tree.mesh = crown(layout[n],w.pollen)
+				w.tree.mesh = crown(layout[n],w.pollen,w.picked)
 			if n>=o.done-1:
 				var u := O.progress(s) if n==o.done else 1.
 				w.tree.scale = Vector3.ONE*(.02+.98*smoothstep(0.,1.,u))
@@ -326,6 +352,10 @@ func card(k: int) -> Rect2:
 
 func point(g,i: int) -> Vector2:
 	return g.screen_point(root.global_position+slots[i]+U*.46)
+
+func tip_point(g,n: int) -> Vector2:
+	var tree: MeshInstance3D = wheels[n].tree
+	return g.screen_point(tree.to_global(U*(HEIGHT[layout[n]]+.17)))
 
 func hit(g,p: Vector2) -> int:
 	var row := O.row(g.state)
@@ -354,6 +384,9 @@ func press(g,p: Vector2) -> bool:
 	if UNDO.has_point(p): held = 99
 	var id := hit(g,p)
 	if id>=0 and id<O.count(s): held = id
+	elif O.ripe(s) and (id==O.count(s) or tip_point(g,O.count(s)).distance_to(p)<32.):
+		held = 103
+		picked_at = O.count(s)
 	return true
 
 func warn(message: String):
@@ -373,6 +406,15 @@ func release(g,p: Vector2):
 	if k<0 or not inside: return
 	var o: Dictionary = s.fleet.orchard
 	notice = ""
+	if k==103:
+		var dest := hit(g,p)
+		if not O.send(s,picked_at,dest):
+			warn("Drop the opal on a waiting tree with an empty ring")
+			return
+		warn("Socket %d   •   %d%% less load when it turns"%[dest%6+1,O.reduction(dest,O.weight(s,dest))])
+		g.play_sound(g.SEAT,-7.,p.x)
+		g.save()
+		return
 	if k==99:
 		if not UNDO.has_point(p) or not O.undo(s): return
 	elif k>=90:
@@ -424,6 +466,10 @@ func overlay(h) -> Array:
 	if n==72:
 		tip = "Drag between trees to complete the catalogue   •   V for orchard view"
 		if O.varieties(s)==9: tip = "All nine varieties found   •   V for orchard view"
+	var ripe := O.ripe(s)
+	var aiming := ripe and held==103 and picked_at==n
+	if ripe and held in [-1,103]:
+		tip = "Drag the opal to a queued tree   •   Match climate for 40% less load" if not aiming else "Choose a socket   •   Load falls when its gear engages"
 	var colors := [Color("ff9dbb"),Color("ffcd77"),Color("86e7ff")]
 	for id in range(row*6,row*6+6):
 		var p := point(g,id)
@@ -433,7 +479,19 @@ func overlay(h) -> Array:
 			h.draw_circle(p,23,h.INK)
 			h.ring(p,23,tint)
 			h.label(p.x-23,p.y+6,str(id%6+1),18,tint,true,46)
-			if id<next: text = O.TREE[o.trees[id]]
+			if id<next:
+				text = O.TREE[o.trees[id]]
+				var weight := O.weight(s,id)
+				if weight>=0:
+					h.ring(p,28,colors[weight])
+					h.draw_circle(p+Vector2(17,-17),7,colors[weight])
+				elif aiming:
+					var saving := O.reduction(id,O.fruit(s,n))
+					tint = h.GOLD if saving==40 else h.MINT
+					h.ring(p,31,tint)
+					text = "−%d%%"%saving
+					h.panel(p.x-34,p.y-72,68,30,h.INK,tint,9)
+					h.label(p.x-34,p.y-51,O.CLIMATE[O.climate(id)],15,tint,true,68)
 		elif id==n:
 			var u := O.progress(s)
 			h.draw_arc(p,35,-PI/2,TAU*u-PI/2,48,h.GOLD,4,true)
@@ -444,11 +502,22 @@ func overlay(h) -> Array:
 			text = O.TREE[o.trees[id]]
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
+	if ripe:
+		var opal := tip_point(g,n)
+		var color: Color = colors[O.fruit(s,n)]
+		h.ring(opal,17,GOLD)
+		h.panel(opal.x-68,opal.y-58,104,30,h.INK,color,9)
+		h.label(opal.x-68,opal.y-37,O.TREE[O.fruit(s,n)]+" opal",15,color,true,104)
+		if aiming:
+			g.north.arrow(h,opal,g.north.pointer,color)
+			h.draw_circle(g.north.pointer,10,color)
 	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
 	if held in range(72): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Opal Orchard",25,h.WHITE,true)
 	var caption := "All twelve rows planted" if n==72 else "Growing   •   %d / %d slots in use"%[next-n,O.capacity(s)]
+	if O.active(s) and O.weight(s,n)>=0:
+		h.label(814,584,"Counterweight −%d%%   •   Tree load %.1f N·m"%[O.reduction(n,O.weight(s,n)),O.load_at(s)],16,h.MINT)
 	if free:
 		var kind := O.climate(next)
 		caption = "%s   •   %s needs 21%% fewer turns"%[O.CLIMATE[kind],O.TREE[kind]]

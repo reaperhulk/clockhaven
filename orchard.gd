@@ -56,11 +56,46 @@ static func demand(s,n: int,k: int) -> float:
 static func relief(n: int,pollen: int) -> int:
 	return 0 if pollen<0 else (43 if climate(n)==pollen else 25)
 
+# A ripe crown supplies one counterweight. Capture the fruit colour
+# when picked so later grafts cannot change a weight already in transit.
+static func fruit(s,n: int) -> int:
+	var o: Dictionary = s.fleet.orchard
+	return o.grafts[n] if o.grafts[n]>=0 else o.trees[n]
+
+static func weight(s,n: int) -> int:
+	return s.fleet.orchard.get("weights",{}).get(n,Vector2i(-1,-1)).y
+
+static func picked(s,n: int) -> bool:
+	var weights: Dictionary = s.fleet.orchard.get("weights",{})
+	for i in range(n+1,(n/6+1)*6):
+		if weights.has(i) and weights[i].x==n: return true
+	return false
+
+static func reduction(n: int,k: int) -> int:
+	return 0 if k<0 else 40 if climate(n)==k else 20
+
+static func waiting(s,i: int) -> bool:
+	return i>count(s) and i<s.fleet.orchard.trees.size() and weight(s,i)<0
+
+static func ripe(s) -> bool:
+	var n := count(s)
+	if n<6 or not active(s) or progress(s)<.6 or picked(s,n): return false
+	for i in range(n+1,s.fleet.orchard.trees.size()):
+		if waiting(s,i): return true
+	return false
+
+static func send(s,n: int,i: int) -> bool:
+	if n!=count(s) or not ripe(s) or not waiting(s,i): return false
+	var o: Dictionary = s.fleet.orchard
+	if not o.has("weights"): o.weights = {}
+	o.weights[i] = Vector2i(n,fruit(s,n))
+	return true
+
 static func load_at(s) -> float:
 	var o: Dictionary = s.fleet.orchard
 	var n: int = o.done
 	var pollen: int = o.grafts[n]
-	return demand(s,n,o.trees[n])*((100-relief(n,pollen))/100.)
+	return demand(s,n,o.trees[n])*((100-relief(n,pollen))/100.)*(1.-reduction(n,weight(s,n))*.01)
 
 static func forecast(s,n: int,k: int) -> Vector3:
 	var v: Vector3 = s.Delta.output(s,demand(s,n,k))
@@ -93,6 +128,7 @@ static func undo(s) -> bool:
 	if o.trees.size()<=o.done+1: return false
 	s.brass += PRICE[o.trees.pop_back()]
 	o.grafts.pop_back()
+	if o.has("weights"): o.weights.erase(o.trees.size())
 	return true
 
 static func progress(s) -> float:
