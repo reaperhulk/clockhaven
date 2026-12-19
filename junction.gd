@@ -276,7 +276,7 @@ func overlay(h) -> Array:
 		h.label(810,210,"All drives ready" if done==C.SIZE else "Waiting for Highlift",21,h.MINT,true)
 		h.label(810,258,"%d completed gear pairs"%done,18,h.WHITE)
 		if s.Ballast.can_fill(s):
-			var left: int = s.Ballast.reserves(s)
+			var left: int = s.Ballast.free_water(s)
 			h.panel(810,303,390,125,h.PANEL,h.EDGE,12)
 			h.label(810,340,"Water ballast   •   %d left"%left,20,h.MINT,true,390)
 			h.label(810,374,"Screws   %.1f → ~%.1f rpm"%[s.Ballast.rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)

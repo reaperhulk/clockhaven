@@ -47,6 +47,7 @@ func continuity(s):
 		b = s.get_script().new()
 		b.restore(0.)
 		for field in ["done","picks","queue"]: assert(b.fleet.ballast[field]==s.fleet.ballast[field])
+		assert(b.fleet.ballast.get("bookings",0)==s.fleet.ballast.get("bookings",0))
 		assert(is_equal_approx(b.fleet.ballast.load,s.fleet.ballast.load))
 		assert(absf(B.arc(b)-B.arc(s))<.00001)
 	var idle = s.simulation_copy()
@@ -82,6 +83,8 @@ func order(s,n: int) -> Array:
 			if not best.has(m) or score<best[m][0]: best[m] = [score,plan+[k]]
 	return best[31][1]
 
+var bookings := 0
+var opened := 0
 var fills := 0
 var water := "--lift-water" in OS.get_cmdline_user_args()
 
@@ -137,6 +140,32 @@ func pour(t):
 		await t.capture("ballast")
 		check(t)
 
+func delivery_time(s) -> float:
+	var end: int = B.count(s)+s.fleet.ballast.queue.size()
+	for tick in 1200:
+		if B.count(s)==end: return tick*.1
+		s.advance(.1)
+	assert(false,"Timed out measuring staged delivery")
+	return INF
+
+func full_queue(state):
+	var s = state.simulation_copy()
+	for k in [4,0,1,2,3]: assert(B.assign(s,k))
+	assert(not B.toggle_charge(s,4))
+	assert(B.toggle_charge(s,0) and B.toggle_charge(s,2))
+	assert(not B.toggle_charge(s,1) and B.free_water(s)==0)
+	assert(B.toggle_charge(s,0) and B.toggle_charge(s,1))
+	for k in [4,0,1,2,3]:
+		assert(s.fleet.ballast.queue[0]==k)
+		assert(s.fleet.ballast.has("water") == (k in [1,2]))
+		assert(B.free_water(s)==0)
+		var done := B.count(s)
+		for tick in 180:
+			s.advance(1.)
+			if B.count(s)!=done: break
+		assert(B.count(s)==done+1)
+	assert(B.free_water(s)==2 and not s.fleet.ballast.has("bookings"))
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -165,6 +194,7 @@ func play(t):
 	for n in B.SIZE:
 		var plan := order(s,n) if fast else [4,3,2,1,0]
 		assert(B.count(s)==n*5)
+		if fast and n==7: full_queue(s)
 		var sent := 0
 		for tick in 300:
 			if B.count(s)==(n+1)*5: break
@@ -187,6 +217,40 @@ func play(t):
 					assert(b.queue.size()==1 and s.brass==balance)
 					t.pull(from,pos)
 					assert(b.queue.back()==k)
+				if fast and n>=6 and B.eligible(s,k) and B.free_water(s)>0 and B.turns(n,sent)>2.5:
+					var free := B.free_water(s)
+					var amount := B.reserves(s)
+					var cost: float = s.brass
+					var load: float = b.load
+					var arc := B.arc(s)
+					assert(B.saving(s,k)>0.)
+					if not bookings: await t.capture("water-offer")
+					t.pull(from,from)
+					assert(B.booked(s,k) and B.free_water(s)==free-1 and B.reserves(s)==amount)
+					assert(b.load==load and B.arc(s)==arc and s.brass==cost)
+					if not B.free_water(s): assert(not B.fill(s))
+					if not bookings:
+						await t.capture("water-booked")
+						t.pull(from,from)
+						assert(not B.booked(s,k) and B.free_water(s)==free)
+						var valve: Vector2 = view.valve(g)
+						t.click(valve,true,false)
+						t.move_to(from)
+						await t.capture("water-reserve")
+						t.click(from,false,false)
+						assert(B.booked(s,k))
+						t.pull(valve,from)
+						assert(B.booked(s,k) and B.free_water(s)==free-1)
+						var dry = s.simulation_copy()
+						assert(B.toggle_charge(dry,k))
+						var actual := delivery_time(dry)-delivery_time(s.simulation_copy())
+						print("Water estimate %.2f s   measured %.2f s"%[B.saving(s,k),actual])
+						assert(absf(actual-B.saving(s,k))<1.)
+						var copy = s.simulation_copy()
+						assert(B.undo(copy) and B.free_water(copy)==free and not B.booked(copy,k))
+						assert(not B.toggle_charge(copy,k) and is_equal_approx(copy.brass,cost+B.COST))
+						continuity(s)
+					bookings += 1
 				sent += 1
 				t.wait_for_drive(t.decision)
 				if n==6 and sent==(2 if fast else 5):
@@ -202,15 +266,21 @@ func play(t):
 					t.settle()
 				await parallel.seat(t)
 				continue
-			if (water or (fast and n==5 and not fills)) and B.can_fill(s) and (fast or B.count(s)%5>=3) and (not t.map.junction.inside or not s.Cross.ready(s)):
+			if (water or (fast and (n==5 and not fills or n>5 and B.count(s)%5==0 and B.turns(n,0)>2.5))) and B.can_fill(s) and (fast or B.count(s)%5>=3) and (not t.map.junction.inside or not s.Cross.ready(s)):
 				var remaining := B.turns(n,B.count(s)%5)-B.arc(s)/TAU
 				if remaining>.55:
 					await pour(t)
 					continue
+			var booked_next: bool = b.queue.size()>1 and B.booked(s,b.queue[1])
+			var done := B.count(s)
 			var before: float = s.Honey.travel(s)
 			var phase := B.position(s,n)
 			var gear: float = view.bays[n].gears[0].rotation.y
 			t.wait_for_drive(1.)
+			if booked_next and done!=B.count(s):
+				assert(b.has("water") and not B.booked(s,b.queue[0]))
+				if not opened: await t.capture("water-auto")
+				opened += 1
 			var delta: float = (s.Honey.travel(s)-before)*s.Rime.ratio(s)
 			assert(absf(angle_difference(view.bays[n].gears[0].rotation.y,gear-delta))<.0001)
 			if B.active(s): assert(absf(B.position(s,n)-phase-delta)<.00001)
@@ -228,7 +298,8 @@ func play(t):
 		check(t)
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if water or fast: assert(fills>0)
-	print("Cisterns ",fills)
+	assert(bookings==opened and (bookings>=20 if fast else bookings==0),str([bookings,opened]))
+	print("Cisterns ",fills,"   Reserved ",bookings)
 	assert(not B.assign(s,0) and not B.undo(s))
 	await t.capture("summit")
 	t.key(KEY_V)

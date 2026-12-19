@@ -68,6 +68,10 @@ static func engage(s):
 	b.load = load_for(s,bay(s),j,b.queue[0])
 	h.stop = h.start+turns(bay(s),j)*TAU/s.Rime.ratio(s)
 	s.Honey.tune(s)
+	var carrier: int = b.queue[0]
+	if booked(s,carrier):
+		release_charge(s,carrier)
+		fill(s)
 
 static func assign(s,k: int) -> bool:
 	if not available(s,k) or s.brass<COST or s.Honey.pending(s): return false
@@ -78,7 +82,7 @@ static func assign(s,k: int) -> bool:
 
 static func undo(s) -> bool:
 	if not active(s) or s.fleet.ballast.queue.size()<2: return false
-	s.fleet.ballast.queue.pop_back()
+	release_charge(s,s.fleet.ballast.queue.pop_back())
 	s.brass += COST
 	return true
 
@@ -92,8 +96,57 @@ static func reserves(s) -> int:
 	if count(s)<25 or count(s)>=SIZE*5: return 0
 	return (1 if count(s)<30 else 2)-s.fleet.ballast.get("spent",0)
 
+# A carrier is unique within a tower. Its reservation follows it when
+# earlier trips finish, without drawing down the visible tank.
+static func booked(s,k: int) -> bool:
+	return bool(s.fleet.ballast.get("bookings",0) & (1<<k))
+
+static func free_water(s) -> int:
+	var left := reserves(s)
+	for k in s.fleet.ballast.queue:
+		if booked(s,k): left -= 1
+	return left
+
+static func release_charge(s,k: int):
+	if not booked(s,k): return
+	var b: Dictionary = s.fleet.ballast
+	b.bookings &= ~(1<<k)
+	if not b.bookings: b.erase("bookings")
+
+static func eligible(s,k: int) -> bool:
+	var offset: int = s.fleet.ballast.queue.find(k)
+	return offset>0 and reserves(s)>0 and weight(bay(s),count(s)%5+offset)-ORE[k]>RELIEF
+
+static func toggle_charge(s,k: int) -> bool:
+	if not eligible(s,k): return false
+	if booked(s,k):
+		release_charge(s,k)
+	elif free_water(s)>0:
+		var b: Dictionary = s.fleet.ballast
+		b.bookings = b.get("bookings",0) | (1<<k)
+	else: return false
+	return true
+
+# Compare steady travel times under the same external load. During
+# admission each sixteenth of a turn uses the previous port setting.
+static func saving(s,k: int) -> float:
+	if not eligible(s,k): return 0.
+	var b: Dictionary = s.fleet.ballast
+	var j: int = count(s)%5+b.queue.find(k)
+	var ratio: float = s.Rime.ratio(s)
+	var delta: float = load_for(s,bay(s),j,k)-b.load
+	var dry: float = s.Rain.forecast(s,delta).z*ratio
+	if dry<=0.: return 0.
+	var seconds := 0.
+	for i in range(1,PORTS+1):
+		var wet: float = s.Rain.forecast(s,delta-RELIEF*ratio*i/PORTS).z*ratio
+		if wet<=0.: return 0.
+		var distance := STROKE/(TAU*PORTS) if i<PORTS else turns(bay(s),j)-STROKE/TAU
+		seconds += distance*60.*(1./dry-1./wet)
+	return seconds
+
 static func can_fill(s) -> bool:
-	if not active(s) or not reserves(s): return false
+	if not active(s) or free_water(s)<=0: return false
 	var b: Dictionary = s.fleet.ballast
 	return not b.has("water") and weight(bay(s),count(s)%5)-ORE[b.queue[0]]>RELIEF and turns(bay(s),count(s)%5)*TAU-arc(s)>STROKE+.001
 

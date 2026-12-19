@@ -3852,6 +3852,7 @@ func controls_menu():
 				["Ore","Offsets freight torque"],
 				["After 1 tower","Stage a second load"],
 				["Tower 6 onward","Cistern → tray for −9 N·m"],
+				["Tap staged carrier","Reserve or release water"],
 				["After 6 towers","Queue five  •  F for gears"],
 				["V","See the ridge"],
 				["Esc","Return to the map"]])
