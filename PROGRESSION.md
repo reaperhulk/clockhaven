@@ -467,7 +467,8 @@ After Opal Orchard, press **W** to follow the twelve output gears into six weavi
 - Each bobbin uses Dawn (4M brass), Mist (6M) and Night (8M) once. Matching live colours reduces reflected load by 24%. Each completed tapestry adds 0.85 to the trade bonus term.
 - Drag between bobbins once both first bands are half woven to reduce load by 22%. Draw the shuttle across and back at 1.35 and 2.26 bands on both sides for gold embroidery and a further 14% then 28% reduction. Matching, linking and embroidery multiply together.
 - After two tapestries each bobbin holds two bands including its live one. After six, queue all three individually or copy the last pattern for 18M per side. Undo refunds the last waiting band.
-- The active simulation takes 61m51s with 36 links, 72 shuttle passes and 40 copied bobbins. The exploratory route takes 76m50s with single bands and no links. The longest gaps between gestures are 38s and 45.1s. These are simulated routes. Human timing remains unverified.
+- A linked loom exposes three inlay slots at 0.92, 1.81 and 2.64 bands on both sides. A matching offcut adds 0.20 to the trade bonus. Each contrast takes six percentage points off the remaining load after the other reductions. A completed tapestry retains its inlays and trade, and the next one starts at full tension.
+- In the active replay, matching the first and last bands and contrasting the middle one took 61m20s. This included 36 links, 72 shuttle passes, 108 inlays and 40 copied bobbins. The longest gap fell from 38s to 24.1s. Time beyond 15s per gap fell from 22m33s to 4m34s. The exploratory route can still skip every inlay. Human timing remains unverified.
 - Set `LOOM_FILM` to an empty directory during a rendered active campaign to record eight seconds at 30 fps. The campaign checks phase, clutch motion, cloth travel, saves, offline weaving and the grouped overview.
 
 ## Astrolabes

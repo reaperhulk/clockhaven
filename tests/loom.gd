@@ -60,6 +60,8 @@ func continuity(s):
 		a.restore(0.)
 		for field in ["done","cuts","park","joined","stitches","threads"]:
 			assert(a.fleet.weaving[field]==s.fleet.weaving[field])
+		for field in ["inlays","relief","premiums"]:
+			assert(a.fleet.weaving.get(field)==s.fleet.weaving.get(field))
 		for j in 2: assert(absf(W.angle(s,j)-W.angle(a,j))<.000001)
 	var idle = a.simulation_copy()
 	var old := [W.angle(idle,0),W.angle(idle,1)]
@@ -82,6 +84,7 @@ func play(t):
 	var s = g.state
 	var b = t.map.loom
 	var fast: bool = t.decision==1.
+	var decorating: bool = fast or t.fieldwork
 	if fast: t.key(KEY_W)
 	else:
 		t.key(KEY_O)
@@ -98,12 +101,13 @@ func play(t):
 	var linked := 0
 	var copies := 0
 	var stitched := 0
+	var inlaid := 0
 	var refunded := false
 	var braked := false
 	for tick in 18000:
 		var n := W.count(s)
 		if n==36: break
-		if fast and W.ready(s):
+		if decorating and W.ready(s):
 			var load := W.load_at(s)
 			var arc := W.angle(s,0)
 			if n==4: await t.capture("link")
@@ -112,7 +116,7 @@ func play(t):
 			assert(W.angle(s,0)==arc and not W.join(s))
 			linked += 1
 		var pass_id := W.shuttle(s)
-		if fast and pass_id>=0:
+		if decorating and pass_id>=0:
 			var old := W.load_at(s)
 			var angle := W.angle(s,1)
 			if n==9 and not pass_id: await t.capture("shuttle")
@@ -122,6 +126,31 @@ func play(t):
 				await film(t,OS.get_environment("LOOM_FILM"))
 			stitched += 1
 			if n==11 and pass_id: continuity(s)
+		var slot := W.inlay_slot(s)
+		if decorating and slot>=0:
+			var target: Vector2 = b.eye(g,n)
+			assert(Rect2(38,135,712,538).has_point(target) and b.hit(g,target)<0,str([n,target]))
+			var cash: float = s.brass
+			var old_load := W.load_at(s)
+			var old_angle := W.angle(s,1)
+			var old_trade := W.reward(s)
+			var match_yarn: int = W.spool(s,1)[slot]
+			var dye := (match_yarn+1)%3 if slot==1 else match_yarn
+			assert(not W.inlay(s,slot,3))
+			if n==9 and slot==2: await t.capture("inlay")
+			t.pull(b.card(dye).get_center(),target)
+			assert(s.brass==cash)
+			assert(w.inlays[n].size()==slot+1 and w.inlays[n][slot]==dye)
+			assert(not W.inlay(s,slot,dye) and W.angle(s,1)==old_angle)
+			if slot==1:
+				assert(is_equal_approx(W.load_at(s),old_load*.94) and W.reward(s)==old_trade)
+			else:
+				assert(is_equal_approx(W.reward(s),old_trade+W.PREMIUM) and W.load_at(s)==old_load)
+			if n==9 and slot==2:
+				t.wait_for_drive(0.)
+				await t.capture("inlaid")
+				continuity(s)
+			inlaid += 1
 		var fed := false
 		for j in 2:
 			if not W.fits(s,j): continue
@@ -167,7 +196,13 @@ func play(t):
 		if not fed: motion(t,1.)
 	assert(W.count(s)==36 and not W.active(s),str([W.count(s),w.cuts,w.park,W.load_at(s)]))
 	assert(not W.thread(s,0,1) and not W.copy_order(s,0))
-	assert(not fast or (braked and refunded and linked==36 and copies==40 and stitched==72))
+	assert(not fast or (braked and refunded and copies==40))
+	if decorating:
+		assert(linked==36 and stitched==72 and inlaid==108)
+		assert(w.premiums==72 and w.relief==0)
+		for i in 72:
+			var motif: Vector3 = b.stations[i].cloth.material_override.get_shader_parameter("inlays")
+			for j in 3: assert(motif[j]==w.inlays[i/2][j]+1)
 	for order in w.threads:
 		assert(order.size()==3 and order.has(0) and order.has(1) and order.has(2))
 	check(t)

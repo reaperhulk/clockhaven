@@ -3879,6 +3879,7 @@ func controls_menu():
 				["Match yarns","24% less load"],
 				["Tap wheel","Brake or resume"],
 				["Teal → teal","Link for 22% less load"],
+				["Yarn → diamond","Trade or lower tension"],
 				["Copy → wheel","After six tapestries"],
 				["V","See every bay"]])
 		elif game.north.opal.inside:

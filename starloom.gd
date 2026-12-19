@@ -21,6 +21,7 @@ var wide := false
 var focus := -1
 var held := -1
 var stage := -1
+var picked_slot := -1
 var heard := -1
 var inlets := []
 var stations := []
@@ -163,6 +164,12 @@ func wind(s,n: int,j: int,unit: Dictionary):
 		unit.tint = dye
 	var details := int(bool(w.stitches[0] & (1<<n)))+int(bool(w.stitches[1] & (1<<n)))
 	unit.cloth.material_override.set_shader_parameter("stitches",float(details))
+	var accents: Array = w.get("inlays",{}).get(n,[])
+	if unit.get("inlaid",0)!=accents.size():
+		unit.inlaid = accents.size()
+		var pattern := Vector3.ZERO
+		for k in accents.size(): pattern[k] = 1+accents[k]
+		unit.cloth.material_override.set_shader_parameter("inlays",pattern)
 	unit.bar.position = unit.start+unit.path*fill/3.
 	unit.cloth.visible = fill>0.
 	unit.cloth.material_override.set_shader_parameter("woven",fill)
@@ -230,6 +237,9 @@ func point(g,n: int,j: int) -> Vector2:
 func post(g,n: int,k: int) -> Vector2:
 	return g.screen_point(root.global_position+mounts[n]+X*(2*k-1)*1.36)
 
+func eye(g,n: int) -> Vector2:
+	return g.screen_point(root.global_position+mounts[n])
+
 func hit(g,p: Vector2) -> int:
 	var n := W.count(g.state)
 	if n>=W.SIZE: return -1
@@ -248,6 +258,7 @@ func press(g,p: Vector2) -> bool:
 		held = 51
 		return true
 	stage = W.count(g.state)
+	picked_slot = W.inlay_slot(g.state)
 	for k in 4:
 		if g.north.organ.button(k+4).has_point(p): held = 30+k
 	if stage==W.SIZE: return true
@@ -295,6 +306,10 @@ func release(g,p: Vector2):
 		if not W.copy_order(s,j):
 			warn("Copy after six tapestries onto an empty bobbin for 18M")
 			return
+	elif k>=10 and picked_slot>=0 and eye(g,stage).distance_to(p)<36:
+		if not W.inlay(s,picked_slot,k-10): return
+		if W.spool(s,1)[picked_slot]==k-10: warn("Matched inlay   •   +0.20 trade")
+		else: warn("Contrast   •   %d%% less tension on this tapestry"%[6*s.fleet.weaving.relief])
 	elif k>=10:
 		if j<0:
 			warn("Drag yarn to the upper or lower bobbin")
@@ -329,16 +344,23 @@ func overlay(h) -> Array:
 	var tip := "Drag yarn onto either gold bobbin   •   Use each colour once per side"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Starloom",26,h.WHITE,true)
+	if w.get("premiums",0):
+		h.label(993,155,"Inlays   +%.2f trade"%(W.PREMIUM*w.premiums),16,h.MINT,false,215)
 	var sub := "%d slot per bobbin" % W.capacity(s) if n<2 else "%d slots per bobbin"%W.capacity(s)
 	if n>=6: sub += "   •   Copy for 18M"
 	if n==W.SIZE: sub = "All six bays complete"
+	elif w.get("relief",0): sub = "%d slots   •   Inlay load −%d%%"%[W.capacity(s),6*w.relief]
 	h.label(812,191,sub,17,h.GOLD,true)
+	var slot := W.inlay_slot(s)
+	var match_dye: int = W.spool(s,1)[slot] if slot>=0 else -1
 	for k in 3:
 		var box := card(k)
 		var y := box.position.y
 		h.panel(811,y,397,52,h.PANEL,h.GOLD if held==10+k else TEXT[k],10)
 		h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
 		h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(mini(n,35),k),W.LOAD[k]],15,h.WHITE)
+		if slot>=0:
+			h.label(1015,y+22,"+0.20 trade" if k==match_dye else "−6% load",15,h.MINT if k==match_dye else h.GOLD,true)
 		for j in 2:
 			var used := n==W.SIZE or k in W.spool(s,j)
 			var p := Vector2(1146+j*35,y+25)
@@ -379,18 +401,25 @@ func overlay(h) -> Array:
 		h.label(pos.x-28,pos.y+6,label,15,ink,true,56)
 	if n<W.SIZE:
 		var pass_id := W.shuttle(s)
-		if pass_id>=0:
+		if pass_id>=0 and not (slot>=0 and held in range(10,13)):
 			var a := post(g,n,pass_id)
 			var b := post(g,n,1-pass_id)
 			for p in [a,b]:
 				h.draw_circle(p,16,h.INK)
 				h.ring(p,16,h.MINT if p==a else h.GOLD)
 			g.north.arrow(h,a,g.north.pointer if held>=40 else b,h.MINT)
+		if slot>=0 and held<40:
+			var center := eye(g,n)
+			var tint: Color = TEXT[held-10 if held in range(10,13) else match_dye]
+			var points := PackedVector2Array([center+Vector2.UP*21,center+Vector2.RIGHT*21,center+Vector2.DOWN*21,center+Vector2.LEFT*21,center+Vector2.UP*21])
+			h.draw_circle(center,25,h.INK,true,-1,true)
+			h.draw_polyline(points,tint,3,true)
+			h.label(center.x-15,center.y+6,str(slot+1),16,tint,true,30)
 		if held in [0,1]: g.north.arrow(h,point(g,n,held),g.north.pointer,h.MINT)
 		elif held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,TEXT[held-10])
 		elif held in [20,21]: g.north.arrow(h,strip(held-20).get_center(),g.north.pointer,h.MINT)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	h.label(812,530,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	if n<W.SIZE: h.label(812,530,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
 	var info := "Match yarns to reduce load by 24%"
 	if n==W.SIZE:
 		info = "All 216 bands woven"
@@ -403,9 +432,10 @@ func overlay(h) -> Array:
 		if w.park>=0: tip = "Tap the braked bobbin to resume both"
 		if W.ready(s): tip = "Drag between the two teal bobbins to link their tensioners"
 		if W.embroidery(s): info += "   •   Gold −%d%%"%(14*W.embroidery(s))
+		if slot>=0: tip = "Free offcut   •   Drag %s to the diamond for trade or another colour for less load"%W.YARN[match_dye]
 		if W.active(s) and v.z<=0.: tip = "Stalled   •   Brake one bobbin or use 24 → 40 and press 1"
 		if W.shuttle(s)>=0: tip = "Draw the shuttle from teal to gold to embroider the cloth"
-		if held<0 and not W.ready(s) and W.shuttle(s)<0 and notice and Time.get_ticks_msec()<until: tip = notice
+		if held<0 and slot<0 and not W.ready(s) and W.shuttle(s)<0 and notice and Time.get_ticks_msec()<until: tip = notice
 	if n==W.SIZE:
 		h.panel(812,521,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,553,"Set the stars   •   Astrolabes [Q]",18,h.GOLD,true,395)

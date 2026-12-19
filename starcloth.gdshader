@@ -6,6 +6,7 @@ uniform vec3 third : source_color;
 uniform float woven = 0.0;
 uniform float stitches = 0.0;
 uniform float motif = 0.0;
+uniform vec3 inlays = vec3(0.0);
 varying vec2 coord;
 void vertex() {
 	coord = vec2(VERTEX.x*.5+.5, VERTEX.z);
@@ -21,7 +22,11 @@ void fragment() {
 	float wave = abs(q.x - .18*cos(12.*q.y+motif));
 	float edge = min(p.x,1.-p.x);
 	float line = abs(fract(3.*diamond+.23*motif)-.5);
-	float aa = max(.002, fwidth(diamond));
+	// Limit the footprint of the gilt lines before they merge into
+	// a solid sheet at map scale. Keep the average thread coverage.
+	float footprint = max(.002, fwidth(diamond));
+	float aa = min(.042,footprint);
+	float distant = smoothstep(.045,.16,footprint);
 	float filigree = 1.-smoothstep(.03,.03+aa*2.,line);
 	float star = max(q.x,q.y)+.12*min(q.x,q.y);
 	float crest = min(star, diamond*.71);
@@ -43,7 +48,18 @@ void fragment() {
 		float starline = min(knot.y+.45*knot.x,knot.x+.45*knot.y);
 		wire = max(wire,1.-smoothstep(.153,.153+aa*2.,starline));
 	}
-	float metal = max(.32*filigree,wire);
+	// Paired enamel lozenges on both faces of each woven band.
+	float dye = row<1. ? inlays.x : (row<2. ? inlays.y : inlays.z);
+	if (dye>.5) {
+		float jewel = abs(abs(p.x-.5)-.305)*2.8 + abs(fract(row)-.4);
+		float rim = 1.-smoothstep(.245,.245+aa*2.,jewel);
+		float core = 1.-smoothstep(.17,.17+aa*2.,jewel);
+		vec3 stone = dye<1.5 ? vec3(1.,.07,.10) : (dye<2.5 ? vec3(.03,.88,.86) : vec3(.45,.12,1.));
+		base = mix(base,stone*(1.15-jewel*3.),core);
+		wire = mix(wire,1.,rim)*(1.-core);
+		filigree *= 1.-core;
+	}
+	float metal = mix(max(.32*filigree,wire),.17,distant);
 	ALBEDO = mix(base,vec3(.98,.65,.23),metal);
 	METALLIC = metal*.55;
 	ROUGHNESS = mix(.74,.31,metal);

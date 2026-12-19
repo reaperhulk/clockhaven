@@ -96,6 +96,7 @@ static func plan(s):
 	if matching(s): torque *= .76
 	if w.joined & (1<<w.done): torque *= .78
 	torque *= 1.-.14*embroidery(s)
+	torque *= 1.-.06*w.get("relief",0)
 	w.load = torque
 	h.stop = h.start+distance if torque else h.start
 	s.Honey.tune(s)
@@ -176,7 +177,37 @@ static func finish(s):
 			w.cuts[j] += 1
 	if w.cuts==[3,3]:
 		w.done += 1
+		w.relief = 0
 		w.cuts = [0,0]
 		w.angle = [0.,0.]
 		w.park = -1
 	plan(s)
+
+# Each pair of bands exposes a socket between shuttle passes. The
+# inserted yarn comes from the offcuts, independent of the feed queues.
+const INLAY_AT := [.92,1.81,2.64]
+const PREMIUM := .20
+
+static func inlay_slot(s) -> int:
+	if not active(s): return -1
+	var w: Dictionary = s.fleet.weaving
+	if not (w.joined & (1<<w.done)): return -1
+	var k: int = w.get("inlays",{}).get(w.done,[]).size()
+	if k>=3 or minf(progress(s,0),progress(s,1))<INLAY_AT[k]: return -1
+	return k
+
+static func inlay(s, slot: int, dye: int) -> bool:
+	if slot not in range(3) or dye not in range(3) or inlay_slot(s)!=slot: return false
+	var w: Dictionary = s.fleet.weaving
+	collect(s)
+	if not w.has("inlays"): w.inlays = {}
+	if not w.inlays.has(w.done): w.inlays[w.done] = []
+	w.inlays[w.done].append(dye)
+	if dye==spool(s,1)[slot]: w.premiums = w.get("premiums",0)+1
+	else: w.relief = w.get("relief",0)+1
+	plan(s)
+	return true
+
+static func reward(s) -> float:
+	if not s.fleet.has("weaving"): return 0.
+	return .85*count(s)+PREMIUM*s.fleet.weaving.get("premiums",0)
