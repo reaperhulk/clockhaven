@@ -691,10 +691,11 @@ func view_sync(game,wide := false):
 	span.link = mini(24,game.state.Sync.count(game.state)/2)
 	frame(game,true,false,false,false,false,Extension.SYNC)
 
-func view_optics(game,wide := false):
+func view_optics(game,wide := false,ahead := false):
 	selected = 0
 	gallery.wide = wide
 	gallery.row = game.state.Optics.row(game.state)
+	if ahead and game.state.Optics.can_stage_next(game.state): gallery.row += 1
 	frame(game,true,false,false,false,false,Extension.OPTICS)
 
 func view_cross(game):
@@ -1534,7 +1535,9 @@ func tick(game, delta: float):
 	else: span.heard = -1
 	if gallery.inside:
 		var n: int = game.state.Optics.count(game.state)
-		if gallery.row!=game.state.Optics.row(game.state): view_optics(game,gallery.wide)
+		var active_row: int = game.state.Optics.row(game.state)
+		if gallery.row!=active_row and not (gallery.row==active_row+1 and game.state.Optics.can_stage_next(game.state)):
+			view_optics(game,gallery.wide)
 		if gallery.heard>=0 and n>gallery.heard: game.play_sound(game.BELL,-11.)
 		var trips: int = game.state.fleet.get("optics",{}).get("trips",0)
 		if gallery.heard_pads>=0 and trips>gallery.heard_pads and not gallery.wide:

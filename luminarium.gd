@@ -176,7 +176,8 @@ func sync(map,s):
 		prepare(map.city)
 	root.position = map.junction.root.position
 	var r := O.row(s)
-	while stations.size()<6*(r+1): build(map,stations.size())
+	var last := r+1 if O.can_stage_next(s) else r
+	while stations.size()<6*(last+1): build(map,stations.size())
 	var o: Dictionary = s.fleet.optics
 	var forming := {}
 	for i in o.jobs:
@@ -191,7 +192,7 @@ func sync(map,s):
 			b.rotor.rotation.y = fmod(phase,TAU)
 			b.last = phase
 		var working: bool = r==n/6 and o.jobs.has(i)
-		var staged: bool = o.has("layout") and o.layout[0]==i
+		var staged: bool = o.has("layout") and n==last*6+o.layout[0]
 		b.blank.visible = working or staged
 		var polishing: bool = working and o.jobs[i].step==2
 		var reach: float = smoothstep(0.,.16,O.fraction(s,i)) if polishing else 0.
@@ -256,13 +257,13 @@ func press(g,p: Vector2) -> bool:
 	var s = g.state
 	stage = O.row(s)
 	if O.count(s)>=O.SIZE: return true
-	if O.preparing(s):
+	if O.preparing(s) or row>stage:
 		var path: Array = s.fleet.optics.get("layout",[])
 		if LIFT.has_point(p): held = 12
 		elif not path and RACK.has_point(p): held = 26
 		elif path and hit(g,p)==path.back(): held = 20+path.back()
 		return true
-	if RACK.has_point(p): held = 6
+	if RACK.has_point(p): held = 13 if O.can_stage_next(s) else 6
 	elif ROUTE.has_point(p): held = 7
 	elif PADS.has_point(p) and O.pads_learned(s): held = 9
 	elif RECOVER.has_point(p) and stalled(s): held = 8
@@ -286,11 +287,16 @@ func release(g,p: Vector2):
 	var k := held
 	held = -1
 	var s = g.state
+	if k==13:
+		if stage==O.row(s) and RACK.has_point(p) and O.can_stage_next(s): g.north.view_optics(g,false,true)
+		return
 	if k==12:
-		if LIFT.has_point(p): g.north.view_lift(g)
+		if not LIFT.has_point(p) or stage!=O.row(s): return
+		if row>stage: g.north.view_optics(g)
+		elif O.preparing(s): g.north.view_lift(g)
 		return
 	if k>=20:
-		if not inside or not O.stage(s,k-20,hit(g,p)): return
+		if not inside or stage!=O.row(s) or not O.stage(s,k-20,hit(g,p)): return
 		g.play_sound(g.SEAT if k==26 else g.LATCH,-7.)
 		g.save()
 		return
@@ -339,7 +345,7 @@ func overlay(h) -> Array:
 	var done := O.count(s)
 	var title := "Luminarium   •   Gallery %d / 5   •   %d / 60 lenses"%[row+1,done]
 	if wide: return [title,"V or tap to return to the spindles"]
-	if O.preparing(s): return preparation(h,o.get("layout",[]))
+	if O.preparing(s) or row>O.row(s): return preparation(h,o.get("layout",[]))
 	if done>=60:
 		h.panel(445,584,390,65,h.INK,h.GOLD,14)
 		h.label(445,624,"Confluence   [C]",21,h.GOLD,true,390)
@@ -435,9 +441,12 @@ func overlay(h) -> Array:
 		var a: Vector2 = RACK.get_center() if held==6 else point(g,held)
 		g.north.arrow(h,a,pointer,h.MINT)
 	h.panel(47,575,1186,99,h.INK,h.EDGE,18)
-	h.panel(60,589,222,71,h.PANEL,h.GOLD if can else h.EDGE,12)
-	h.label(60,618,"Glass blank",20,h.GOLD if can else h.FAINT,true,222)
-	h.label(60,643,"48M brass" if can else ("Finish this gallery" if done%12+jobs.size()==12 else "All slots in use"),16,h.FAINT,false,222)
+	var ahead := O.can_stage_next(s)
+	h.panel(60,589,222,71,h.PANEL,h.GOLD if can or ahead else h.EDGE,12)
+	h.label(60,618,"Gallery %d →"%(row+2) if ahead else "Glass blank",20,h.GOLD if can or ahead else h.FAINT,true,222)
+	var rack := "48M brass" if can else ("Finish this gallery" if done%12+jobs.size()==12 else "All slots in use")
+	if ahead: rack = "Edit first lens" if o.has("layout") else "Plan first lens"
+	h.label(60,643,rack,16,h.FAINT,false,222)
 	h.label(297,618,"Lenses in work",16,h.FAINT,false,169)
 	h.label(297,647,"%d / %d"%[jobs.size(),O.capacity(s)],20,h.WHITE,true,169)
 	if stalled(s) and pad_preview<0:
@@ -470,9 +479,16 @@ func preparation(h,path: Array) -> Array:
 	var step := path.size()
 	var title := "Luminarium   •   First lens   •   Freight %d / 180"%s.Ballast.count(s)
 	var tip := "Drag a blank to a spindle   •   Grinding starts on the final delivery"
+	var ahead := row>O.row(s)
+	if ahead:
+		var left := 12-O.count(s)%12
+		title = "Plan gallery %d   •   %d %s left in gallery %d"%[row+1,left,"lens" if left==1 else "lenses",row]
+		tip = "Drag a blank to choose the first grinder   •   The current gallery keeps turning"
 	if step==1: tip = "Drag from spindle %d to plan the bevel   •   Tap it for a refund"%(path.back()+1)
 	if step==2: tip = "Drag from spindle %d to plan the polish   •   Tap it to undo"%(path.back()+1)
 	if step==3: tip = "Starts on delivery   •   Tap spindle %d to undo the last step"%(path.back()+1)
+	if ahead and step==3: tip = "Starts when gallery %d finishes   •   Tap spindle %d to undo the polish"%[row,path.back()+1]
+	if ahead and step>1 and not s.fleet.optics.auto: tip = "Routing off   •   Turn on Auto routing in the current gallery to follow this path"
 	if not step and s.brass<O.COST: tip = "Need 48M brass to reserve a blank"
 	var origin: Vector2 = point(g,path.back()) if step else RACK.get_center()
 	var current := hit(g,g.north.pointer if held>=20 else h.mouse)
@@ -481,12 +497,12 @@ func preparation(h,path: Array) -> Array:
 		var p := point(g,i)
 		var selected: bool = step>0 and path.back()==i
 		var color: Color = h.MINT if selected else (h.GOLD if path.has(i) else h.WHITE)
-		var status := "%.2f× speed"%s.Cross.factor(s.Cross.target(6+i))
+		var status := "%.2f× speed"%s.Cross.factor(s.Cross.target(6+row*6+i))
 		if selected: status = "Tap to undo"
 		elif step<3:
-			var added: float = O.torque(s,i,step)-s.fleet.ballast.load
-			var rpm: float = s.Rain.forecast(s,added).z*O.gain(s,i)
-			status = "%s  ~%.0f s"%[O.TASK[step],60.*O.TURNS[step]/rpm] if rpm>0. else "Would stall"
+			var added: float = O.torque_at(s,row,i,step)-(O.load_at(s) if ahead else s.fleet.ballast.load)
+			var rpm: float = s.Rain.forecast(s,added).z*O.gain_at(s,row,i)
+			status = "%s  ~%.0f s"%[O.TASK[step],60.*O.travel(row,step)/(TAU*rpm)] if rpm>0. else "Would stall"
 		if selected or (held>=20 and step<3): h.ring(p,54,color,1. if selected or current==i else .5)
 		h.panel(p.x-83,p.y+64,166,61,h.INK,color,12)
 		h.label(p.x-83,p.y+88,"Spindle %d"%(i+1),17,color,true,166)
@@ -494,12 +510,22 @@ func preparation(h,path: Array) -> Array:
 	h.panel(47,575,1186,99,h.INK,h.EDGE,18)
 	h.panel(60,589,222,71,h.PANEL,h.MINT if step else h.GOLD,12)
 	h.label(60,618,"Blank seated" if step else "Glass blank",20,h.MINT if step else h.GOLD,true,222)
-	h.label(60,643,"Waiting for freight" if step else "48M brass",16,h.FAINT,false,222)
+	h.label(60,643,("Awaiting drive" if ahead else "Waiting for freight") if step else "48M brass",16,h.FAINT,false,222)
 	for j in 3:
 		var x := 302+j*210
 		var ink: Color = h.MINT if j<step else (h.GOLD if j==step else h.FAINT)
 		h.label(x,618,"%d   %s"%[j+1,O.TASK[j]],17,ink,true,196)
 		h.label(x,644,"Spindle %d"%(path[j]+1) if j<step else "Choose a spindle" if j==step else "—",16,h.WHITE,false,196)
+	if held>=20 and step<3: g.north.arrow(h,origin,g.north.pointer,h.MINT)
+	if ahead:
+		var status := "Running"
+		for job in s.fleet.optics.jobs.values():
+			if job.ready or job.brake: status = "Check tools"
+		if stalled(s): status = "Stalled"
+		h.panel(946,589,270,71,h.PANEL,h.GOLD if status!="Running" else h.EDGE,12)
+		h.label(952,618,"Gallery %d   •   %s"%[row,status],17,h.MINT if status=="Running" else h.GOLD,true,260)
+		h.label(952,644,"Return to tools",16,h.WHITE,false,260)
+		return [title,tip]
 	var n: int = s.Ballast.bay(s)
 	var progress: float = s.Ballast.position(s,n)/(TAU*s.Ballast.travel(n,5))
 	h.panel(946,589,270,71,h.PANEL,h.EDGE,12)
@@ -510,7 +536,6 @@ func preparation(h,path: Array) -> Array:
 	elif s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: freight = "Lift stalled"
 	h.label(952,618,freight,17,h.MINT,true,260)
 	h.label(952,644,"Return to lift   [B]",16,h.FAINT,false,260)
-	if held>=20 and step<3: g.north.arrow(h,origin,g.north.pointer,h.MINT)
 	return [title,tip]
 
 
@@ -521,10 +546,16 @@ func draw_route(h,path: Array,completed := 0):
 	for j in range(1+completed,path.size()):
 		var a := point(g,path[j-1])
 		var b := point(g,path[j])
-		var lane := Vector2.UP*(88. if j==1 else 148.)
-		var offset := Vector2.RIGHT*(24. if j==1 else -24.)
+		# Nest a return journey outside the shorter curve. On a
+		# through route, leave the shared spindle on the opposite side.
+		var outer := false
+		if path.size()==3 and (path[1]-path[0])*(path[2]-path[1])<0:
+			var longer := 1 if abs(path[1]-path[0])>abs(path[2]-path[1]) else 2
+			outer = j==longer
+		var lane := Vector2.UP*(155. if outer else 88.)
+		var offset := Vector2.RIGHT*signf(b.x-a.x)*(-24. if outer else 24.)
 		var start := a+offset+Vector2.UP*50.
-		var end := b+offset+Vector2.UP*50.
+		var end := b-offset+Vector2.UP*50.
 		var arc := PackedVector2Array()
 		for i in 41:
 			arc.append(start.bezier_interpolate(start+lane,end+lane,end,i/40.))

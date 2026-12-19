@@ -13,10 +13,13 @@ static func open(s) -> bool:
 static func preparing(s) -> bool:
 	return open(s) and s.Ballast.count(s)<180
 
-# The first glass blank sits in the collet while the last freight
-# arrives. Planning a transfer never engages a clutch.
+static func can_stage_next(s) -> bool:
+	if not s.fleet.has("optics") or row(s)>=4: return false
+	return count(s)%12+s.fleet.optics.jobs.size()==12
+
+# A blank waits in the next gallery until the previous load releases.
 static func stage(s,source: int,dest: int) -> bool:
-	if not preparing(s) or dest not in range(6): return false
+	if (not preparing(s) and not can_stage_next(s)) or dest not in range(6): return false
 	init(s)
 	var o: Dictionary = s.fleet.optics
 	var path: Array = o.get("layout",[])
@@ -37,7 +40,7 @@ static func stage(s,source: int,dest: int) -> bool:
 static func engage_first(s) -> bool:
 	if not s.fleet.has("optics") or not open(s) or preparing(s): return false
 	var o: Dictionary = s.fleet.optics
-	if not o.has("layout"): return false
+	if not o.has("layout") or o.jobs or o.done%12 or o.done>=SIZE: return false
 	var route: Array = o.layout
 	o.erase("layout")
 	start(s,route[0],route)
@@ -68,15 +71,20 @@ static func load_at(s) -> float:
 	return s.fleet.optics.load if active(s) else 0.
 
 static func gain(s,i: int) -> float:
-	return s.Rime.ratio(s)*s.Cross.factor(s.Cross.target(6+row(s)*6+i))
+	return gain_at(s,row(s),i)
+
+static func gain_at(s,r: int,i: int) -> float:
+	return s.Rime.ratio(s)*s.Cross.factor(s.Cross.target(6+r*6+i))
 
 static func travel(r: int,j: int) -> float:
 	return TURNS[j]*(1.+.075*r)*TAU
 
 static func torque(s,i: int,j: int) -> float:
 	# Deeper, harder blanks change which tool is most expensive.
-	var r := row(s)
-	return LOAD[j]*gain(s,i)*(1.32 if r>0 and (r-1)%3==j else 1.)
+	return torque_at(s,row(s),i,j)
+
+static func torque_at(s,r: int,i: int,j: int) -> float:
+	return LOAD[j]*gain_at(s,r,i)*(1.32 if r>0 and (r-1)%3==j else 1.)
 
 static func running(job: Dictionary) -> bool:
 	return not job.ready and not job.brake
@@ -297,5 +305,7 @@ static func finish(s):
 			o.paths[job.path[0]] = job.path.duplicate()
 			o.jobs.erase(i)
 			o.done += 1
-	if row(s)!=r: o.paths.clear()
+	if row(s)!=r:
+		o.paths.clear()
+		if engage_first(s): return
 	plan(s)

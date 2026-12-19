@@ -552,6 +552,10 @@ Any gain took 20m59s with one manual and 54 automatic engagements. Gain > 20% (`
 
 The active test fills available slots and chooses spindles by their combined predicted speed. The exploratory test uses up to two slots and varies the starting position. The exploratory route plans the first lens during Highlift. The active route tests braking and resuming the first cut. The tests also compare clutch motion with the final Crossdrive gear, reload a partially cut lens and exercise simultaneous finishes and a blocked route on copies.
 
+Loading the twelfth blank in each of the first four galleries opens the next row for planning. The projected times use the incoming row’s gearing, load and travel with the current tools released. A reserved blank has no shaft load and cannot move until the preceding row finishes. The last lens releases its clutch before the first planned grind takes over. A partial route waits at its final spindle.
+
+The active replay now visits all four rows early and plans the fastest unloaded tool for each operation. It took 20m51s with 47 automatic transfers. The longest gap fell to 43s and the 95th percentile rose from 21s to 23s. Use `-- --no-plan` to repeat the earlier Any gain comparison, or `-- --no-plan --selective` for the earlier 20% threshold.
+
 ## Confluence
 
 Polish all 60 lenses to unlock **C** in Northreach. Each gallery has six spindles. Link each neighbour through a common intermediate shaft. The first mesh reverses direction and the second restores it. Choose between 24 driving 40 teeth, 32 driving 32, or 40 driving 24 for 42M, 54M or 72M brass. The product of the ratios must match the next spindle's transmission. Each completed link adds five to the northern trade bonus term.

@@ -178,6 +178,8 @@ At half air, tap a gold wheel to hear the note and reduce its pumping load by 18
 
 Finish a lens with both pads engaged to teach the machine. Tap **Polishing pads** to cycle between **Manual**, **Any gain** and **Gain > 20%**. At one fifth of each polish, the machine checks the combined rate of the running tools once. Listen for a soft latch and look for **Auto ×2**. Dragging a lens to change pads takes control for the rest of that lens. Routing remains independent.
 
+**Plan the next gallery.** Once all twelve blanks are loaded, the rack points to the next gallery. Select it to visit the idle tools. Drag a blank to a grinder and draw up to two transfers. Tap the last stop to undo it. Removing the blank returns 48M brass. **Return to tools** takes you back to the running gallery without losing the plan. Once the current gallery finishes, the next grinder starts. Leave **Auto routing** on to follow the planned transfers.
+
 **Connect the galleries.** After all 60 lenses, press **C** in Northreach or open Confluence from the Luminarium. Drag the gold hub to preview a gear pair. Release to buy it, or pull away to cancel. Match the next spindle's speed in two steps. If the line stalls, shift to Reduction. Drag from gold to the moving teal pin to seat the keeper sooner. Press **V** to inspect the network.
 
 **Play the Belfry.** With all 25 links running, press **5** in Northreach. Match each gallery to the shared drive at 1×. Tap a lit socket or drag from the drum’s centre. Choose one pin per number. Gold earns extra trade and teal needs less torque. Tap a seated pin to remove it before the last one starts the drum. Catch the hammer when its ring turns teal to engage the counterweight. Finish all 11 scores to replay your arrangements.

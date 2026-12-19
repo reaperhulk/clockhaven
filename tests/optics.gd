@@ -180,6 +180,86 @@ func check_motion(t,dt: float):
 					break
 			if ready: assert(unit.panes[k].visible and is_equal_approx(unit.panes[k].scale.x,1.))
 
+func plan_next(t):
+	var s = t.game.state
+	var v = t.map.gallery
+	var o: Dictionary = s.fleet.optics
+	var r := O.row(s)+1
+	var rack: Vector2 = v.RACK.get_center()
+	t.pull(rack,rack)
+	t.settle()
+	assert(v.row==r and O.can_stage_next(s))
+	var funds: float = s.brass
+	var path := []
+	var source := rack
+	for step in 3:
+		var best := -1
+		var speed := 0.
+		for i in 6:
+			if path and i==path.back(): continue
+			var forecast: Vector3 = s.Rain.forecast(s,O.torque_at(s,r,i,step)-O.load_at(s))
+			var rpm := forecast.z*O.gain_at(s,r,i)
+			if rpm>speed:
+				speed = rpm
+				best = i
+		assert(best>=0)
+		var dest: Vector2 = v.point(t.game,best)
+		if step==0 and r==1:
+			t.pull(source,dest)
+			t.pull(dest,dest)
+			assert(not o.has("layout") and is_equal_approx(funds,s.brass))
+		var load := O.load_at(s)
+		t.pull(source,dest)
+		assert(is_equal_approx(load,O.load_at(s)))
+		if not step: assert(is_equal_approx(funds-O.COST,s.brass))
+		path.append(best)
+		assert(o.layout==path and not O.engage_first(s))
+		source = dest
+		var n: int = 6*r+path[0]
+		var phase := O.phase(s,n)
+		check_motion(t,t.decision)
+		assert(O.row(s)<r and O.phase(s,n)==phase and v.stations[n].blank.visible)
+		if r==1 and not step: await t.capture("queued-blank")
+	if r==1:
+		var copy = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			copy.restore(0.)
+		assert(copy.fleet.optics.layout==path)
+		var offline = copy.simulation_copy()
+		for i in 6:
+			if not offline.fleet.optics.jobs.has(i): continue
+			var job: Dictionary = offline.fleet.optics.jobs[i]
+			if job.brake: assert(O.brake(offline,i))
+		for tick in 20:
+			if O.row(offline)==r: break
+			offline.advance_offline(5.)
+			if O.row(offline)==r: break
+			for i in 6:
+				if not offline.fleet.optics.jobs.has(i) or not offline.fleet.optics.jobs[i].ready: continue
+				var dest := choose(offline,offline.fleet.optics.jobs[i].step+1,true)
+				if dest>=0: assert(O.transfer(offline,i,dest))
+		assert(O.row(offline)==r and not offline.fleet.optics.has("layout"))
+		offline.advance_offline(120.)
+		assert(O.count(offline)==13 and offline.fleet.optics.paths[path[0]]==path)
+		# A press from the old gallery cannot undo or edit a new layout.
+		var stale = v.get_script().new()
+		stale.inside = true
+		stale.stage = r-1
+		stale.held = 26
+		stale.release({"state":offline},Vector2.ZERO)
+		assert(not offline.fleet.optics.has("layout") and not O.active(offline))
+		copy.couplings[4] = 0
+		copy.advance_offline(60.)
+		assert(copy.fleet.optics.layout==path and O.count(copy)==O.count(s))
+	await t.capture("queued-gallery%d"%(r+1))
+	var back: Vector2 = v.LIFT.get_center()
+	t.pull(back,back)
+	t.settle()
+	assert(v.row==r-1 and o.layout==path)
+	check_motion(t,t.decision)
+	return path
+
 func play(t):
 	var s = t.game.state
 	var start: float = t.elapsed
@@ -226,10 +306,19 @@ func play(t):
 	var automate := fast and not ("--manual" in OS.get_cmdline_user_args() or "--all-pads" in OS.get_cmdline_user_args() or "--single-pad" in OS.get_cmdline_user_args())
 	var captured := false
 	var multi := false
+	var plans := []
+	var checked := 0
 	var tripped := false
 	for tick in 12000:
 		if o.done==60: break
 		if t.game.flight and t.game.flight.is_running(): t.settle()
+		if checked<plans.size() and O.row(s)>checked:
+			var path: Array = plans[checked]
+			assert(not o.has("layout") and o.jobs.size()==1 and o.jobs[path[0]].route==path)
+			checked += 1
+		if automate and "--no-plan" not in OS.get_cmdline_user_args() and O.can_stage_next(s) and not o.has("layout") and o.jobs.size()<=3:
+			plans.append(await plan_next(t))
+			continue
 		if automate and O.pads_learned(s) and not o.get("policy",0):
 			var button: Vector2 = v.PADS.get_center()
 			t.pull(button,button)
@@ -316,6 +405,9 @@ func play(t):
 			captured = true
 	print("Polishing pads ",pads," manual, ",o.get("trips",0)," automatic")
 	if automate: assert(pads and o.get("trips",0)>0)
+	if automate and "--no-plan" not in OS.get_cmdline_user_args():
+		assert(checked==4)
+		print("Planned gallery routes ",plans)
 	assert(o.done==60 and o.routed>0 and not O.can_feed(s))
 	for station in v.stations:
 		assert(not station.blank.visible and station.panes[0].visible and station.panes[1].visible)
