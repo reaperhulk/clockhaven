@@ -294,6 +294,7 @@ func late_routes(s):
 			assert(wheel.inside and trial.chapters.progress(trial)=="0 / 33 echoes")
 			gesture(trial,wheel.tray(1).get_center(),wheel.socket(w,trial,0,wheel.INNER))
 			assert(trial.state.fleet.beacons.pairs[0][0]==2)
+			await check_echo_edit(trial,w)
 		elif mode=="firewatch":
 			var w = view.watch
 			assert(w.inside and trial.chapters.progress(trial)=="0 / 33 beacons")
@@ -314,3 +315,80 @@ func late_routes(s):
 		await scene_changed
 		assert(not current_scene.playtest and current_scene.state.brass==817)
 		print("PASS: isolated ",mode)
+
+func echo_jump(g,at: Vector2):
+	gesture(g,at,at)
+	if g.flight and g.flight.is_running(): g.flight.custom_step(3.)
+	g.update_camera()
+	g._process(.01)
+
+func check_echo_edit(g,w):
+	var wheel = w.chimes
+	var b: Dictionary = g.state.fleet.beacons
+	var row: Array = b.pairs[0]
+	var a: Vector2 = wheel.socket(w,g,0,wheel.INNER)
+	var bar: Vector2 = a.lerp(wheel.socket(w,g,1,wheel.INNER),.5)
+	var other: Vector2 = wheel.socket(w,g,2,wheel.INNER)
+	assert(row==[2,-1] and wheel.hole(w,g,bar)==0)
+	var outer: Vector2 = wheel.socket(w,g,2)
+	var brass: float = g.state.brass
+	var muted: bool = g.state.muted
+	g.state.muted = false
+	var high: int = wheel.voice
+	var low: int = wheel.bass_voice
+	gesture(g,outer,outer)
+	assert(wheel.cue_pin==2 and g.sounds[6+high].stream==wheel.NOTES[b.sheets[0][2]])
+	wheel.cue_time = Time.get_ticks_msec()-340
+	wheel.tick(g)
+	assert(g.sounds[12+low].stream==g.sounds[6+high].stream and g.sounds[12+low].pitch_scale==.5)
+	wheel.tick(g)
+	assert(wheel.bass_voice==(low+1)%6 and row==[2,-1] and g.state.brass==brass)
+	g.state.muted = muted
+	await shot("echoes-listen")
+	gesture(g,bar,bar)
+	assert(row==[3,-1])
+	gesture(g,bar,other)
+	assert(row==[-1,3])
+	gesture(g,wheel.tray(0).get_center(),bar)
+	assert(row==[0,3])
+	gesture(g,bar,Vector2(725,440))
+	assert(row==[0,3])
+	gesture(g,bar,a)
+	assert(row==[0,3])
+	var down := InputEventMouseButton.new()
+	down.position = bar
+	down.pressed = true
+	down.button_index = MOUSE_BUTTON_LEFT
+	g._input(down)
+	var drag := InputEventMouseMotion.new()
+	drag.position = other
+	drag.relative = other-bar
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	g._input(drag)
+	await shot("echoes-swap")
+	assert(row==[0,3])
+	down.pressed = false
+	down.position = other
+	g._input(down)
+	assert(row==[3,0])
+	gesture(g,a,a)
+	assert(row==[2,0])
+	gesture(g,wheel.PLAY.get_center(),wheel.PLAY.get_center())
+	assert(b.has("concert"))
+	g.state.advance_offline(60.)
+	g._process(.01)
+	assert(b.echo_scores.size()==1)
+	# Leave an old melody unfinished and approach it from the next echo.
+	echo_jump(g,wheel.MODE.get_center())
+	var note: Vector2 = wheel.socket(w,g,0)
+	gesture(g,note,note)
+	assert(b.sheets[0][0]==-1)
+	echo_jump(g,wheel.NEXT.get_center())
+	echo_jump(g,wheel.MODE.get_center())
+	assert(b.echo_mode and b.dial==1)
+	echo_jump(g,wheel.PREV.get_center())
+	assert(not b.echo_mode and b.dial==0 and wheel.notice.contains("outer"))
+	gesture(g,wheel.keycap(2).get_center(),wheel.socket(w,g,0))
+	echo_jump(g,wheel.MODE.get_center())
+	assert(b.echo_mode and b.dial==0 and b.pairs[0]==[2,0])
+	print("PASS: direct echo moves, cancellation, swap preview and melody repair")

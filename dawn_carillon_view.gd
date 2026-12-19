@@ -20,6 +20,10 @@ const R := 1.91
 var inside := false
 var held := -1
 var owner_id := -1
+var grabbed := Vector2.ZERO
+var cue_pin := -1
+var cue_time := 0
+var cue_pending := false
 var heard := -1
 var voice := 0
 var bass_voice := 0
@@ -40,6 +44,7 @@ func reset():
 	groups.clear()
 	cache.clear()
 	inside = false
+	cue_pin = -1
 	held = -1
 	heard = -1
 	last_count = -1
@@ -212,8 +217,11 @@ func tray(k: int) -> Rect2:
 
 func hole(w,g,p: Vector2) -> int:
 	if E.enabled(g.state):
-		for k in D.slots(g.state.fleet.beacons.dial):
-			if socket(w,g,k,INNER).distance_to(p)<=37: return k/2
+		for j in D.slots(g.state.fleet.beacons.dial)/2:
+			var a := socket(w,g,2*j,INNER)
+			var z := socket(w,g,2*j+1,INNER)
+			if minf(a.distance_to(p),z.distance_to(p))<=37: return j
+			if Geometry2D.get_closest_point_to_segment(p,a,z).distance_to(p)<=16: return j
 		return -1
 	for k in D.slots(g.state.fleet.beacons.dial):
 		if socket(w,g,k).distance_to(p)<=39: return k
@@ -224,10 +232,15 @@ func visit(g,i: int,echo = null):
 		if echo==null: echo = E.enabled(g.state)
 		if echo:
 			if not E.prepare(g.state,i):
-				if i>=0 and i<D.SIZE and i<=E.count(g.state): notice = "Finish the outer melody on tower %d first"%(i+1)
+				# Older wheels can be left half edited. Open the actual
+				# missing melody instead of stranding the player next door.
+				if i>=0 and i<D.SIZE and i<=E.count(g.state) and g.state.fleet.beacons.sheets[i].has(-1):
+					visit(g,i,false)
+					notice = "Fill the outer sockets, then choose Echo Rings"
 				return
 		elif not D.edit(g.state,i): return
 	inside = true
+	cue_pin = -1
 	notice = ""
 	heard = floori(D.angle(g.state)*D.slots(g.state.fleet.beacons.dial)/TAU+.5) if D.active(g.state) else -1
 	last_count = E.count(g.state) if E.enabled(g.state) else D.count(g.state)
@@ -235,12 +248,14 @@ func visit(g,i: int,echo = null):
 	g.save()
 
 func press(w,g,p: Vector2):
+	cue_pin = -1
 	held = -1
 	notice = ""
 	var s = g.state
 	if not inside:
 		if ENTRY.has_point(p): held = 20
 		return
+	grabbed = p
 	owner_id = s.fleet.beacons.dial
 	if D.active(s): return
 	if D.count(s)==D.SIZE and MODE.has_point(p): held = 26
@@ -250,6 +265,13 @@ func press(w,g,p: Vector2):
 		var b: Dictionary = s.fleet.beacons
 		for j in b.pairs[b.dial].size():
 			if tray(j).has_point(p): held = j
+		for k in D.slots(b.dial):
+			if socket(w,g,k).distance_to(p)<=25:
+				cue_pin = k
+				cue_pending = not s.muted
+				cue_time = Time.get_ticks_msec()
+				if cue_pending: ring(g,b.sheets[b.dial][k],-6.)
+				return
 	else:
 		for j in 6:
 			if keycap(j).has_point(p):
@@ -257,7 +279,9 @@ func press(w,g,p: Vector2):
 				ring(g,j,-6.)
 	if hub(w,g).distance_to(p)<=43.: held = 25
 	var k := hole(w,g,p)
-	if k>=0: held = 10+k
+	if k>=0:
+		if E.enabled(s) and s.fleet.beacons.pairs[owner_id][k]<0: return
+		held = 10+k
 
 func release(w,g,p: Vector2):
 	var pick := held
@@ -273,11 +297,7 @@ func release(w,g,p: Vector2):
 		if MODE.has_point(p):
 			if E.enabled(s): visit(g,i,false)
 			else:
-				var next := mini(E.count(s),D.SIZE-1)
-				if s.fleet.beacons.sheets[next].has(-1):
-					visit(g,next,false)
-					notice = "Finish this outer melody before fitting its echo"
-				else: visit(g,next,true)
+				visit(g,mini(i,E.count(s)),true)
 		return
 	if pick>=21:
 		if pick==25:
@@ -302,10 +322,20 @@ func release(w,g,p: Vector2):
 	else:
 		var k := hole(w,g,p)
 		if k<0: return
-		if pick>=10 and pick!=k+10: return
 		if E.enabled(s):
-			if not E.fit(s,i,k,pick if pick<6 else -1): return
-		elif not D.put(s,i,k,pick if pick<6 else -1): return
+			var row: Array = s.fleet.beacons.pairs[i]
+			var id := pick
+			if pick>=10:
+				var from := pick-10
+				if row[from]<0: return
+				if from==k:
+					if p.distance_to(grabbed)>12.: return
+					id = -1
+				else: id = row[from]/2
+			if not E.fit(s,i,k,id): return
+		else:
+			if pick>=10 and pick!=k+10: return
+			if not D.put(s,i,k,pick if pick<6 else -1): return
 		g.play_sound(g.SEAT,-10.)
 	g.save()
 
@@ -336,6 +366,15 @@ func tick(g):
 	if not inside or not b.has("dial"): return
 	var i: int = b.dial
 	var pins: Array = b.sheets[i]
+	# Audition on the audio timescale. A paused or resumed view must
+	# never replay an old hint over the next performance.
+	if cue_pin>=0:
+		var age := Time.get_ticks_msec()-cue_time
+		if age>=1600 or D.active(s) or i!=owner_id or not E.enabled(s):
+			cue_pin = -1
+		elif cue_pending and age>=320:
+			cue_pending = false
+			if age<650 and not s.muted: ring(g,pins[cue_pin],-7.,true)
 	if D.active(s):
 		var struck := floori(D.angle(s)*pins.size()/TAU+.5)
 		sound_until(g,pins,struck)
@@ -436,6 +475,17 @@ func echo_overlay(w,h,i: int,outer: Array,live: bool) -> Array:
 	var s = g.state
 	var b: Dictionary = s.fleet.beacons
 	var row: Array = b.pairs[i]
+	var pointer: Vector2 = g.north.pointer
+	var source := held-10 if held in range(10,10+row.size()) else -1
+	var id := held if held in range(row.size()) else -1
+	if source>=0 and row[source]>=0: id = row[source]/2
+	var dragging := id>=0 and pointer.distance_to(grabbed)>12.
+	var hot := hole(w,g,pointer) if dragging else -1
+	var preview := hot>=0 and hot!=source
+	var swap: bool = preview and row[hot]>=0 and row[hot]/2!=id and (row.has(2*id) or row.has(2*id+1))
+	if preview:
+		row = row.duplicate()
+		E.arrange(row,hot,id)
 	var pins := E.notes(i,outer,row)
 	var known := i<E.count(s)
 	var hub_at := hub(w,g)
@@ -451,24 +501,32 @@ func echo_overlay(w,h,i: int,outer: Array,live: bool) -> Array:
 		h.label(844,413,"Place the left note first.",17,h.WHITE)
 		h.label(844,437,"Tap a fitted pair to reverse it.",17,h.WHITE)
 	h.label(844,293,"Matched %d / %d   •   +160 for all"%[E.matched(i,outer,pins),n],16,h.MINT)
-	var hot := hole(w,g,g.north.pointer) if held in range(4) else -1
 	if not live:
 		for j in row.size():
 			var a := socket(w,g,j*2,INNER)
 			var z := socket(w,g,j*2+1,INNER)
 			h.draw_line(a,z,h.INK,14.,true)
 			h.draw_line(a,z,h.WHITE if hot==j else h.GOLD,5.,true)
+			if j==hot:
+				h.ring(a,27,h.WHITE)
+				h.ring(z,27,h.WHITE)
 		for k in n:
 			var p := socket(w,g,k)
 			var q := socket(w,g,k,INNER)
 			h.draw_circle(p,18,COLORS[outer[k]])
 			h.label(p.x-20,p.y+6,str(outer[k]+1),17,h.INK,true,40)
+			if k==cue_pin: h.ring(p,29,h.WHITE)
 			if k==E.start(i):
 				h.ring(p,25,h.GOLD)
 				var star := p+(p-hub_at).normalized()*49.
 				h.draw_circle(star,17,h.INK)
 				h.label(star.x-18,star.y+7,"★",20,h.GOLD,true,36)
-			var ok: bool = pins[k]==outer[E.source(i,k,n)]
+			var origin := E.source(i,k,n)
+			var ok: bool = pins[k]==outer[origin]
+			if origin==cue_pin:
+				h.ring(q,29,h.WHITE)
+				h.ring(q,26,COLORS[outer[origin]])
+				tip = "Note %d   •   Find its lower voice in slot %d"%[outer[origin]+1,k+1]
 			h.draw_circle(q,22,h.INK)
 			h.ring(q,22,h.MINT if ok else h.GOLD)
 			if pins[k]>=0: h.draw_circle(q,16,COLORS[pins[k]])
@@ -483,7 +541,7 @@ func echo_overlay(w,h,i: int,outer: Array,live: bool) -> Array:
 		var slot := maxi(row.find(j*2),row.find(j*2+1))
 		var pair := E.pair(i,outer,row[slot] if slot>=0 else j*2)
 		var sounding := live and heard>0 and (heard-1)/2==slot
-		h.panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,h.PANEL,h.WHITE if sounding else (h.GOLD if slot<0 else h.EDGE),10)
+		h.panel(rect.position.x,rect.position.y,rect.size.x,rect.size.y,h.PANEL,h.WHITE if sounding or id==j else (h.GOLD if slot<0 else h.EDGE),10)
 		h.draw_line(at-Vector2(31,0),at+Vector2(31,0),h.GOLD,4.)
 		for k in 2:
 			var pos := at+Vector2(31 if k else -31,0)
@@ -496,17 +554,36 @@ func echo_overlay(w,h,i: int,outer: Array,live: bool) -> Array:
 	var drive: Vector3 = s.Rain.forecast(s,0. if live else load)
 	var rpm: float = (s.Honey.rpm(s) if live else drive.z)*s.Beacons.ratio(s,i)
 	h.label(844,484,"%.1f / %.1f N·m   •   %.1f rpm"%[drive.x,drive.y,rpm],18,h.MINT if rpm>0 else h.GOLD)
-	h.label(844,518,"Trade %d   •   Best %d"%[value,best],18,h.WHITE,true)
-	h.label(844,552,"Drag a checked pair to swap" if not live else "Bass sounds one octave lower",16,h.FAINT)
+	var payout := "Trade %d   •   Best %d"%[value,best]
+	if preview:
+		var prior := E.value(i,outer,E.notes(i,outer,b.pairs[i]))
+		payout = "Trade %d → %d   (%+d)"%[prior,value,value-prior]
+	h.label(844,518,payout,18,h.WHITE,true)
+	var advice := "Tap an outer note to hear its echo"
+	if live: advice = "Bass sounds one octave lower"
+	elif preview: advice = "Release to swap pairs" if swap else "Release to fit this pair"
+	h.label(844,552,advice,16,h.MINT if preview else h.FAINT)
 	var label := "Replay   •   +%d trade"%maxi(value-best,0) if known else "Play both rings   •   12B brass"
 	if live:
 		label = "Playing   •   %d%%"%(100.*D.angle(s)/TAU)
 		tip = "Two strikers   •   One shaft" if rpm>0 else "Stalled   •   Shift to reduction"
-	elif notice: tip = notice
-	elif row.has(-1): label = "1 pair left" if row.count(-1)==1 else "%d pairs left"%row.count(-1)
 	else:
-		h.ring(hub_at,38,h.GOLD)
-		tip = "Tap the centre to play   •   Tap a pair to reverse it"
+		if row.has(-1): label = "1 pair left" if row.count(-1)==1 else "%d pairs left"%row.count(-1)
+		else:
+			h.ring(hub_at,38,h.GOLD)
+			if cue_pin<0: tip = "Tap the centre to play   •   Tap a pair to reverse it"
+		if notice: tip = notice
 	button(h,PLAY,label,not live and not row.has(-1))
-	if held in range(4): g.north.arrow(h,tray(held).get_center(),g.north.pointer,h.GOLD)
+	if dragging:
+		tip = "Drop outside the ring to cancel"
+		if hot<0:
+			tip = "Drag to the inner ring   •   Release elsewhere to cancel"
+			var slot := maxi(row.find(id*2),row.find(id*2+1))
+			var carried := E.pair(i,outer,row[slot] if slot>=0 else id*2)
+			h.draw_line(pointer-Vector2(20,0),pointer+Vector2(20,0),h.GOLD,6.,true)
+			for k in 2:
+				var at := pointer+Vector2(20 if k else -20,0)
+				h.draw_circle(at,19,h.INK)
+				h.draw_circle(at,16,COLORS[carried[k]])
+				h.label(at.x-18,at.y+6,str(carried[k]+1),17,h.INK,true,36)
 	return ["Echo Rings   •   %d / 33"%E.count(s),tip]

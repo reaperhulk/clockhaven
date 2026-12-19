@@ -1051,9 +1051,9 @@ For a temporary game with all 33 outer melodies already fitted, choose **Display
 
 After the 33rd Dawn Carillon performance, choose **Echo Rings**. The new inner ring shares the wheel’s drive and adds a second striker. It plays an octave below the outer melody. Both strikers add load, so check the torque and speed before engaging the clutch.
 
-Read the outer notes from the star. On the first four towers the star lines up with the inner start. It moves on tower 5. From tower 15, read the outer notes clockwise. Always fill the inner ring counterclockwise from **1**.
+Read the outer notes from the star. On the first four towers the star lines up with the inner start. It moves on tower 5. From tower 15, read the outer notes clockwise. Always fill the inner ring counterclockwise from **1**. Tap an outer note to hear it followed by the bass echo. The corresponding inner socket lights up, even when muted.
 
-Drag a two-note bar from the tray to either socket of a linked pair. Its left note goes first. Tap a fitted pair to reverse it. Drag a checked bar from the tray onto another fitted pair to swap them. Mint outlines show matches. A complete ring can play even with mismatches. Each correct note earns 65 trade, with another 160 for matching every note.
+Drag a two-note bar from the tray to either socket of a linked pair. Its left note goes first. Tap a fitted pair to reverse it. Drag a fitted bar directly to another slot to move it or exchange two bars. You can also drag its checked copy from the tray. The trade preview shows the change in score before you release. Drop outside the ring to cancel. Mint outlines show matches. A complete ring can play even with mismatches. Each correct note earns 65 trade, with another 160 for matching every note.
 
 Each first performance costs 12B brass. Replays are free and pay only improvements. **Outer melody** lets you change the source tune. The bass bars follow your edits and your best scores stay on record.
 

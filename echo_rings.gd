@@ -44,9 +44,9 @@ static func notes(i: int,outer: Array,row: Array) -> Array:
 	for code in row: pins.append_array(pair(i,outer,code))
 	return pins
 
-static func fit(s,i: int,slot: int,id: int) -> bool:
-	if not enabled(s) or s.Post.busy(s) or s.fleet.beacons.dial!=i: return false
-	var row: Array = s.fleet.beacons.pairs[i]
+# The drag preview works on a copy. Commit the same move on release so
+# even a reversed pair keeps its orientation when exchanging places.
+static func arrange(row: Array,slot: int,id: int) -> bool:
 	if slot<0 or slot>=row.size() or id< -1 or id>=row.size(): return false
 	if id<0:
 		if row[slot]<0: return false
@@ -60,6 +60,10 @@ static func fit(s,i: int,slot: int,id: int) -> bool:
 				break
 		row[slot] = code
 	return true
+
+static func fit(s,i: int,slot: int,id: int) -> bool:
+	if not enabled(s) or s.Post.busy(s) or s.fleet.beacons.dial!=i: return false
+	return arrange(s.fleet.beacons.pairs[i],slot,id)
 
 static func matched(i: int,outer: Array,pins: Array) -> int:
 	var n := 0
