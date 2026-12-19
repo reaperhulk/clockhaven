@@ -7,6 +7,7 @@ const COURSES := 5
 const SIZE := COURSES*LOCKS
 const TEETH := [20,30,40,36]
 const RATIOS := [.5,1.,2.,1.5]
+const BYPASS_COST := 3
 const PRICE := 1650000000
 
 static func open(s) -> bool:
@@ -98,22 +99,45 @@ static func prime(s,k: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+static func resistance(pair: Array,k: int,primed: int) -> float:
+	return 1.48*RATIOS[pair[k]]*(.25 if primed==k else 1.)
+
 static func load_for(s,pair: Array,n := -1) -> float:
 	# Reflect the resisting torque at each pump back to its driver.
 	var relief: int = s.fleet.falls.primed.get(site(s) if n<0 else n,-1)
-	var demand := 1.
-	for k in 2:
-		demand += 1.48*RATIOS[pair[k]]*(.25 if relief==k else 1.)
-	return demand*s.Rime.ratio(s)
+	return (1.+resistance(pair,0,relief)+resistance(pair,1,relief))*s.Rime.ratio(s)
+
+# On long strokes the freight hoist can disengage once the tank is
+# half full. Only this stroke loses the hoist's trade and resistance.
+static func can_bypass(s) -> bool:
+	if not active(s): return false
+	var w: Dictionary = s.fleet.falls
+	return w.live[2]>=6 and not w.has("bypass") and progress(s)>=.5
+
+static func saving(s,k: int) -> float:
+	var w: Dictionary = s.fleet.falls
+	return .6*resistance(w.live,k,w.primed.get(site(s),-1))*s.Rime.ratio(s)
+
+static func bypass(s,basin: int,k: int) -> bool:
+	if k not in [0,1] or count(s)!=basin or not can_bypass(s): return false
+	s.fleet.falls.bypass_at = progress(s)
+	s.fleet.falls.bypass = k
+	s.Honey.tune(s)
+	return true
 
 static func load_at(s) -> float:
-	return load_for(s,s.fleet.falls.live) if active(s) else 0.
+	if not active(s): return 0.
+	var w: Dictionary = s.fleet.falls
+	return load_for(s,w.live)-(saving(s,w.bypass) if w.has("bypass") else 0.)
 
 # Predict a separate stroke. The current pair comes off the drive
 # before the queued pair takes its place, including at a site boundary.
 static func seconds(s,pair: Array,turns: int) -> float:
-	if not s.couplings[4]: return INF
 	var extra := load_for(s,pair,index(s)/COURSES)-load_at(s)
+	return duration(s,turns,extra)
+
+static func duration(s,turns: float,extra: float) -> float:
+	if not s.couplings[4]: return INF
 	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
 	var rpm: float = s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)
 	return 60.*turns/rpm if rpm>0. else INF
@@ -157,6 +181,9 @@ static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.falls
 	w.reward += 5+2*w.live[2]
+	if w.erase("bypass"):
+		w.erase("bypass_at")
+		w.reward -= BYPASS_COST
 	w.log.append(w.live)
 	w.live = []
 	w.start = -1.

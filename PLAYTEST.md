@@ -10,6 +10,7 @@ Open **Display → Choose chapter**, select a card and choose **Start here**. Ea
 - In **Star Atlas**, align Ember for the first chart. Before releasing the sun, can you tell where the moon will land?
 - After five charts, select Iris alone and pull to four turns. Release, then tap Ember’s **+**. Can you tell when Ember will start moving? Try cancelling before it does. How does that compare with using a brake key?
 - In **Twinfalls**, finish the first five basins. Can you fill another with a single pull of the gold handle? Find a final basin with two teal stops and compare their rewards. Which pair would you leave installed for the Hanging Gardens, and why?
+- On a long **Twinfalls** fill, leave both lifts running. On another, try stopping one halfway. Which would you choose to disconnect, and how can you tell what you gained and gave up?
 - In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?
 - In **Duets**, earn a medal and then aim for the opposite target on the same channel. What changes about your approach?
 

@@ -115,6 +115,56 @@ func check_recall(s,plan: Array):
 	trial.couplings[4] = 0
 	assert(is_inf(F.seconds(trial,plan,plan[2])))
 
+var bypasses := 0
+
+func unload(t,v,s):
+	if t.decision!=1. or not F.can_bypass(s): return
+	var n := F.count(s)
+	var f = v.falls
+	var side := int(F.saving(s,1)>F.saving(s,0))
+	var from: Vector2 = f.freight(t.game,side)
+	var to: Vector2 = f.outlet(t.game,side)
+	assert(from.distance_to(to)>65)
+	var prior := F.reward(s)
+	if not bypasses:
+		assert(not F.bypass(s,n-1,side))
+		t.pull(from,f.outlet(t.game,1-side))
+		assert(F.can_bypass(s))
+		await t.capture("falls-bypass")
+	t.click(from,true,false)
+	assert(v.held==39)
+	t.move_to(to)
+	t.wait_for_drive(.55)
+	if not bypasses: await t.capture("falls-release")
+	var old := F.load_at(s)
+	var before := F.progress(s)
+	var saved := F.saving(s,side)
+	t.click(to,false,false)
+	assert(not F.bypass(s,n,1-side) and F.reward(s)==prior)
+	assert(is_equal_approx(old-saved,F.load_at(s)) and is_equal_approx(before,F.progress(s)))
+	verify(v,s)
+	assert(is_equal_approx(s.fleet.falls.bypass_at,before))
+	if not bypasses:
+		var held: float = f.hoists[side].cargo.position.y
+		var moving: float = f.hoists[1-side].cargo.position.y
+		t.wait_for_drive(.5)
+		assert(f.hoists[side].cargo.position.y==held and f.hoists[1-side].cargo.position.y>moving)
+		await t.capture("falls-lifted")
+		var a = s.simulation_copy()
+		var b = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			a.restore(0.)
+		assert(a.fleet.falls==s.fleet.falls)
+		var job: Array = a.fleet.falls.live
+		var next: Array = a.fleet.falls.queue
+		a.advance_offline(180.)
+		for i in 360: b.advance(.5)
+		assert(a.fleet.falls==b.fleet.falls and is_equal_approx(a.brass,b.brass))
+		assert(not a.fleet.falls.has("bypass") and not a.fleet.falls.has("bypass_at"))
+		assert(F.reward(a)==prior+5+job[2]*2-F.BYPASS_COST+(5+next[2]*2 if next else 0))
+	bypasses += 1
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -190,11 +240,14 @@ func play(t):
 			assert(not F.can_prime(s) and F.load_at(s)<load_before)
 		for step in 200:
 			if not s.fleet.falls.queue: break
+			if F.can_bypass(s): await unload(t,v,s)
 			t.wait_for_drive(.5)
 		if g.flight and g.flight.is_running(): t.settle()
 		assert(F.count(s)==i and F.active(s))
 		t.wait_for_drive(.05)
 		motion(t,v,s)
+		assert(not F.can_bypass(s) and not F.bypass(s,i,0))
+		assert(f.hoists.all(func(lift): return lift.mount.visible==(plan[2]>=6)))
 		if i==3:
 			t.key(KEY_F1)
 			await t.capture("falls-help")
@@ -205,20 +258,25 @@ func play(t):
 		if i%20==19: print("Basins ",i+1," at ",t.elapsed-start)
 	for step in 200:
 		if not F.active(s): break
+		if F.can_bypass(s): await unload(t,v,s)
 		t.wait_for_drive(.5)
 	assert(F.count(s)==F.SIZE and not F.fit(s,0,1) and not F.send(s,4))
-	print("Recall ",recalls," | choices ",choices)
+	print("Bypasses ",bypasses," | Recall ",recalls," | choices ",choices)
 	assert(multiples>=27)
 	if t.decision==1.:
-		assert(recalls>=100 and choices>=27 and garden)
-		assert(t.gaps.all(func(gap): return gap[0]<45.))
+		assert(bypasses>=50 and recalls>=100 and choices>=27 and garden)
+		assert(t.gaps.all(func(gap): return gap[0]<33.) and t.elapsed-t.released<33.)
+	else: assert(bypasses==0)
 
+	var earned: int = -6*s.fleet.falls.primed.size()-F.BYPASS_COST*bypasses
 	for i in F.SIZE:
 		var job: Array = s.fleet.falls.log[i]
+		earned += 5+2*job[2]
 		assert(F.matches(s,i,job,job[2]))
 		if i%5==4:
 			var amount := F.target(s,i)
 			assert(is_equal_approx(s.Canopy.flow(s,i/5),float(amount.x+amount.y)/job[2]))
+	assert(F.reward(s)==earned)
 	await t.capture("falls-restored")
 	t.key(KEY_V)
 	t.settle()

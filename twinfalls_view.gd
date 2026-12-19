@@ -17,6 +17,8 @@ var current := -1
 var heard := -1
 var note := ""
 var pressed_site := -1
+var pressed_basin := -1
+var bypass_side := -1
 
 func origin(e,n: int,k: int) -> Vector3:
 	return e.tile(F.street(n,k),14)
@@ -303,6 +305,45 @@ func gears(map,bank,k: int,setting: int,inputs: Array):
 	parts[1].transform = stroke.rod
 	parts[2].position = stroke.slide
 
+# One travelling pair serves all 28 waterworks. The hydraulic ram tracks
+# the filled fraction and holds its height when its clutch is released.
+var hoists := []
+
+func make_hoist(map,k: int):
+	var c = map.city
+	var mount = c.group(root,Vector3.ZERO)
+	var base = c.group(mount,Vector3.ZERO)
+	c.box(base,-Z*(1.-2.*k)*.34-U*.55,Vector3(.84,.38,.68),DARK)
+	c.drum(base,U*.32,.41,1.36,DARK,-1,12)
+	for y in [-.27,.18,.94]: c.drum(base,U*y,.45,.12,GOLD,-1,12)
+	map.Batch.bake_upright(base,c.metal)
+	var ram = c.drum(mount,U,.18,1.,GOLD,-1,12)
+	var cargo = c.group(mount,Vector3.ZERO)
+	c.box(cargo,U*.07,Vector3(1.08,.14,1.2),DARK)
+	c.box(cargo,U*.18,Vector3(1.,.08,1.12),GOLD)
+	c.box(cargo,U*.57,Vector3(.88,.7,1.),PAINT[k])
+	for side in [-1,1]:
+		c.box(cargo,U*.57+Z*.32*side,Vector3(.92,.76,.09),EDGE)
+		c.box(cargo,U*.57+X*.28*side,Vector3(.09,.78,1.04),GOLD)
+	c.drum(cargo,U*.96,.195,.08,HUES[k],-1,8)
+	map.Batch.bake_upright(cargo,c.metal)
+	hoists.append({"mount":mount,"cargo":cargo,"ram":ram})
+
+func lift_freight(v,map,n: int,w: Dictionary,fill: float):
+	var lifting: bool = w and w.live and w.live[2]>=6
+	if lifting and not hoists:
+		for k in 2: make_hoist(map,k)
+	for k in hoists.size():
+		var lift: Dictionary = hoists[k]
+		lift.mount.visible = lifting
+		if not lifting: continue
+		lift.mount.position = center(v.east,n)+(Z*3.2-X*1.8)*(1.-2.*k)
+		var travel: float = w.bypass_at if w.get("bypass",-1)==k else fill
+		var height := .18+1.84*travel
+		lift.ram.scale.y = height
+		lift.ram.position.y = 1.+height*.5
+		lift.cargo.position.y = 1.+height
+
 func sync(v,map,s):
 	var wide: bool = v.inside and v.close in [-4,-6,-7,-10,-11]
 	if batches and (not wide or F.count(s)!=F.SIZE or not root.is_visible_in_tree()): ungroup()
@@ -311,6 +352,7 @@ func sync(v,map,s):
 			root.queue_free()
 			root = null
 			sites.clear()
+			hoists.clear()
 			halls.clear()
 		return
 	if not root: root = map.city.group(v.root,Vector3.ZERO)
@@ -325,6 +367,7 @@ func sync(v,map,s):
 	var live := F.active(s)
 	var w: Dictionary = s.fleet.get("falls",{})
 	var fill := F.progress(s)
+	lift_freight(v,map,n,w,fill)
 	for i in sites.size():
 		var bank: Dictionary = sites[i]
 		detail(map,bank,wide)
@@ -393,6 +436,9 @@ func socket(g,k: int) -> Vector2:
 func outlet(g,k: int) -> Vector2:
 	return g.screen_point(sites[F.site(g.state)].pumps[k].pair[1].global_position)
 
+func freight(g,k: int) -> Vector2:
+	return g.screen_point(hoists[k].cargo.to_global(U*.64))
+
 func head(g) -> Vector2:
 	return g.screen_point(root.to_global(center(g.north.sunline.east,F.site(g.state))+U*2.75))
 
@@ -402,6 +448,10 @@ func press(v,g,p: Vector2):
 	elif F.can_prime(g.state) and head(g).distance_to(p)<42.:
 		v.held = 37
 		pressed_site = F.site(g.state)
+	elif F.can_bypass(g.state) and (freight(g,0).distance_to(p)<34 or freight(g,1).distance_to(p)<34):
+		v.held = 39
+		pressed_basin = F.count(g.state)
+		bypass_side = 0 if freight(g,0).distance_to(p)<34 else 1
 	elif F.editable(g.state):
 		for i in F.available(F.index(g.state)):
 			if Rect2(tray(i)-Vector2(90,28),Vector2(180,56)).has_point(p): v.held = 30+i
@@ -412,6 +462,10 @@ func release(v,g,key: int,p: Vector2):
 	var s = g.state
 	if key==35: view(g,v.close==-5)
 	elif key==36: view(g)
+	elif key==39:
+		if pressed_basin==F.count(s) and outlet(g,bypass_side).distance_to(p)<48 and F.bypass(s,pressed_basin,bypass_side):
+			g.play_sound(g.LATCH,-8.,p.x)
+			g.save()
 	elif key==37:
 		for k in 2:
 			if pressed_site==F.site(s) and outlet(g,k).distance_to(p)<58. and F.prime(s,k):
@@ -435,6 +489,36 @@ func release(v,g,key: int,p: Vector2):
 				g.play_sound(g.SEAT,-8.,p.x)
 				g.save()
 				return
+
+func bypass_guide(v,h) -> String:
+	var g = h.game
+	var s = g.state
+	var aiming: bool = v.held==39 and pressed_basin==F.count(s)
+	var aligned: bool = aiming and outlet(g,bypass_side).distance_to(g.north.pointer)<48.
+	for k in 2:
+		if aiming and k!=bypass_side: continue
+		var from := freight(g,k)
+		var to := outlet(g,k)
+		var dir := from.direction_to(to)
+		h.ring(from,30,GOLD)
+		h.ring(to,42,h.MINT)
+		if aligned:
+			h.draw_circle(to,38,Color(h.MINT,.24))
+			h.ring(to,48,h.MINT)
+		elif aiming:
+			h.draw_line(from,g.north.pointer,GOLD,3.,true)
+		g.north.arrow(h,from+dir*30,to-dir*26,h.MINT,false)
+		var pos := from+(Vector2(0.,-59.) if k==0 else Vector2(103.,0.))
+		h.panel(pos.x-59,pos.y-17,118,34,h.INK,GOLD,12)
+		h.label(pos.x-59,pos.y+6,"−%.1f N·m"%F.saving(s,k),16,GOLD,true,118)
+	if aiming:
+		var remaining: float = s.fleet.falls.live[2]*(1.-F.progress(s))
+		var eta := F.duration(s,remaining,-F.saving(s,bypass_side))
+		var load := F.load_at(s)-F.saving(s,bypass_side)
+		var time := "~%.1f s left"%eta if is_finite(eta) else "Stalled"
+		var cue := "Release to bypass" if aligned else "Drag to teal crank"
+		return "%s   •   %.1f N·m   •   %s   •   −%d trade"%[cue,load,time,F.BYPASS_COST]
+	return "Drag one crate to its crank   •   Reduce load for %d less trade"%F.BYPASS_COST
 
 func overlay(v,h) -> Array:
 	var g = h.game
@@ -520,6 +604,12 @@ func overlay(v,h) -> Array:
 		elif w.primed.has(n) and w.queue:
 			help = "%s pump primed   •   Basin %d queued"%["West" if w.primed[n]==0 else "East",i]
 		if i==F.SIZE: help = "Filling the last basin"
+		if F.can_bypass(s) and v.held in [-1,39]:
+			help = bypass_guide(v,h)
+		elif w.has("bypass"):
+			h.ring(freight(g,w.bypass),25,h.MINT)
+			if w.queue or i==F.SIZE:
+				help = "%s hoist bypassed   •   +%d trade on completion"%["West" if w.bypass==0 else "East",5+2*w.live[2]-F.BYPASS_COST]
 	else:
 		h.panel(428,116,424,53,h.INK,h.EDGE,14)
 		h.label(428,149,"Waterworks %d   •   Basin %d of 5"%[n+1,i%5+1],18,h.WHITE,true,424)

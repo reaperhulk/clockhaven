@@ -4651,7 +4651,7 @@ func controls_menu():
 			if game.state.Falls.count(game.state)>=5:
 				tip = "Pull the gold handle to reuse a finished pair. Fitting either gear by hand overrides recall."
 			label(147,673,tip,17,WHITE,false,986)
-			label(147,698,"Each completed aqueduct feeds its neighbour. Drag Prime to an output crank to assist it for the rest of that site.",16,MINT,false,986)
+			label(147,698,"Prime assists one pump here. Halfway through long fills, drag a crate to its crank to shed load for 3 trade.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			label(147,673,"Extend any turning gear up, down or sideways. Each tower locks its route. The second can queue behind the first.",17,WHITE,false,986)
