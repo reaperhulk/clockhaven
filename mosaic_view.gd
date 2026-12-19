@@ -11,12 +11,14 @@ const VIEW := Rect2(218,625,148,49)
 var halo: Node3D
 var panes: MeshInstance3D
 var fitted := -1
+var crowned := -1
 var jewels := []
 var levers := []
 var punches := []
 var last_distance := -1.
 var visited := 0
 var hint := -1
+var clutch_ray := -1
 
 
 static func center(c) -> Vector3:
@@ -45,7 +47,9 @@ func sync_sun(c,s):
 		panes = MeshInstance3D.new()
 		panes.material_override = c.metal
 		halo.add_child(panes)
-	if fitted==P.count(s): return
+	var total: int = s.fleet.mosaic.get("crowns",[]).size()
+	if fitted==P.count(s) and crowned==total: return
+	crowned = total
 	fitted = P.count(s)
 	if not fitted: return
 	var m := M.new()
@@ -57,6 +61,10 @@ func sync_sun(c,s):
 		var pattern := P.stamp(s.fleet.mosaic.log[i])
 		var length := 1.08+.145*absf(sector%6-2.5)
 		m.strip(m.radial(a,3.16+length),m.radial(b,3.16+length),3.16,0.,.08,GOLD)
+		if i in s.fleet.mosaic.get("crowns",[]):
+			var tip := 3.16+length
+			m.strip(m.radial(a+.003,tip+.17),m.radial(b-.003,tip+.17),tip,0.,.08,GOLD)
+			m.strip(m.radial(a+.024,tip+.14),m.radial(b-.024,tip+.14),tip+.03,.064,.048,GLASS[0])
 		for j in 6:
 			var r := 3.16+length*(j+.5)/6.
 			var color: Color = GLASS[j] if pattern&(1<<j) else DARK
@@ -142,9 +150,20 @@ func sweep(v,g,p):
 		hint = -1
 		g.play_sound(g.SEAT,-10.)
 
+func pull_clutch(v,g,p) -> bool:
+	var ready := P.releasable(g.state)
+	for i in 8:
+		var lane := R.lane(i)
+		if ready&(1<<i) and v.guide(g,lane).distance_to(p)<37.:
+			clutch_ray = P.count(g.state)
+			v.held = 14+lane
+			return true
+	return false
+
 func press(v,g,p):
 	visited = 0
 	if v.close==-2 or VIEW.has_point(p): v.held = 11
+	elif pull_clutch(v,g,p): return true
 	elif g.state.fleet.mosaic.queued: v.held = 8
 	elif HELP.has_point(p): v.held = 12
 	elif P.count(g.state)==P.SIZE:
@@ -174,7 +193,13 @@ func suggest(s) -> int:
 
 func release(v,g,k,p):
 	var s = g.state
-	if k==11 and (v.close==-2 or VIEW.has_point(p)): toggle_view(v,g)
+	if k in range(14,18):
+		var i: int = v.stop(g,p)
+		if P.release_die(s,k-14,i,clutch_ray):
+			g.play_sound(g.LATCH,-7.,p.x)
+			g.save()
+		clutch_ray = -1
+	elif k==11 and (v.close==-2 or VIEW.has_point(p)): toggle_view(v,g)
 	elif k==12 and HELP.has_point(p) and P.index(s)<P.SIZE: hint = suggest(s)
 	elif k==10:
 		sweep(v,g,p)
@@ -230,14 +255,56 @@ func overlay(v,h) -> Array:
 		h.label(930,656,"Hint",17,h.WHITE,true,124)
 	elif w.queued: help = "Ray %d queued   •   V to inspect the Sun"% (n+1)
 	else: help = "Tap a station to inspect   •   V for the Sun" if not R.active(s) else "Final ray in production"
+	var ready := P.releasable(s)
+	var service := P.count(s)==P.SIZE
+	if w.queued or n==P.SIZE:
+		var caption := "Ray %d   •   %d / 48 crowns"%[P.count(s)+1,w.get("crowns",[]).size()]
+		if service: caption = "Service the rollers to recover missed crowns" if ready else "All 48 crowns fitted"
+		elif w.queued: caption += "   •   Ray %d queued"%(n+1)
+		h.panel(395,103,490,48,h.INK,h.EDGE,14)
+		h.label(395,133,caption,17,h.WHITE,false,490)
+	var pulling: bool = v.held in range(14,18) and clutch_ray==P.count(s)
+	if ready:
+		for i in 8:
+			if not ready&(1<<i): continue
+			var lane := R.lane(i)
+			if pulling and v.held!=14+lane: continue
+			var source: Vector2 = v.guide(g,lane)
+			var target: Vector2 = v.tag(g,i)
+			var dir := (target-source).normalized()
+			h.draw_circle(source,25,h.INK)
+			h.ring(source,23,GOLD)
+			h.draw_circle(source,10,GOLD)
+			h.draw_line(source+dir*25.,target-dir*36.,h.INK,7.,true)
+			h.draw_dashed_line(source+dir*25.,target-dir*36.,h.MINT,3.,6.)
+			var point := target-dir*32.
+			var wing := dir.orthogonal()*8.
+			h.draw_colored_polygon(PackedVector2Array([point,point-dir*12.+wing,point-dir*12.-wing]),h.MINT)
+			if w.queued or n==P.SIZE:
+				h.panel(target.x-77,target.y-26,154,52,h.INK,h.MINT,12)
+				h.label(target.x-77,target.y+6,("Service " if service else "Release ")+R.STOPS[i],16,h.MINT,false,154)
+			else:
+				h.draw_rect(Rect2(target-Vector2(79,31),Vector2(158,62)),h.MINT,false,2.)
+		if pulling:
+			h.draw_line(v.guide(g,v.held-14),g.north.pointer,GOLD,3.,true)
+		if pulling or w.queued or n==P.SIZE:
+			help = "Gold roller → teal press to shed load   •   Release all for +6 trade"
+			if service: help = "Drag each gold hub to its teal stations   •   V to inspect the Sun"
+	elif R.active(s) and w.get("released",0)==w.aboard and (w.queued or n==P.SIZE):
+		help = "All presses free   •   Turquoise crown and +6 trade on arrival"
 	h.panel(218,625,148,49,h.INK,GOLD,12)
 	h.label(218,656,"Sun   [V]",17,GOLD,true,148)
 	h.panel(382,625,534,49,h.INK,h.EDGE,12)
 	if R.active(s):
 		var d := R.distance(s)
-		h.label(403,656,"On board",17,h.WHITE)
+		h.label(396,656,"%.2f N·m"%(P.running_weight(s)*s.Rime.ratio(s)),16,h.WHITE)
 		cells(h,573,650,P.stamp(w.aboard,d),25)
 		h.label(666,656,"%d%%   •   %.1f m/s"%[100.*d/R.LAP,s.Honey.rpm(s)*s.Rime.ratio(s)*R.R*TAU/60.],17,h.MINT)
 		h.draw_rect(Rect2(382,615,534*d/R.LAP,5),h.MINT)
+		for i in 8:
+			if w.aboard&(1<<i):
+				var tick := Vector2(382.+534.*P.clear_at(i)/R.LAP,617.)
+				h.draw_circle(tick,7.,h.INK)
+				h.draw_circle(tick,5.,h.MINT if w.get("released",0)&(1<<i) else GOLD)
 	else: h.label(382,656,"Presses ready" if n<P.SIZE else "Sunburst restored",17,h.MINT,true,534)
 	return [title,v.note if v.note else help]

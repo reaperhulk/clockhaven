@@ -34,10 +34,51 @@ func registration(v):
 			assert(die.distance_to(tile)<.0001)
 			assert(P.stroke(i,at)==1. and P.stroke(i,at-.38)==0.)
 
+var released := 0
+
+func unload(t):
+	var s = t.game.state
+	var v = t.map.sunline
+	var ray := P.count(s)
+	var ready := P.releasable(s)
+	if not ready or t.decision!=1. or "--keep-dies" in OS.get_cmdline_user_args():
+		t.wait_for_drive(.5)
+		return
+	t.wait_for_drive(1.)
+	if ray!=P.count(s): return
+	for i in 8:
+		if not ready&(1<<i): continue
+		var lane := R.lane(i)
+		var before := R.load_at(s)
+		var position := R.distance(s)
+		assert(not P.release_die(s,(lane+1)%4,i,ray))
+		assert(not P.release_die(s,lane,i,ray-1))
+		t.pull(v.guide(t.game,lane),v.tag(t.game,i))
+		assert(not P.releasable(s)&(1<<i) and R.load_at(s)<before,str([ray,i,v.held]))
+		assert(is_equal_approx(position,R.distance(s)))
+		assert(not P.release_die(s,lane,i,ray))
+		if released==0:
+			var restored = s.simulation_copy()
+			if OS.get_environment("NORTH_SAVE_TEST")=="1":
+				assert(s.save_game()==OK)
+				restored.restore(0.)
+			assert(is_equal_approx(R.load_at(restored),R.load_at(s)))
+			assert(not P.release_die(restored,lane,i,ray))
+			var paused = restored.simulation_copy()
+			paused.couplings[4] = 0
+			paused.advance_offline(100.)
+			assert(is_equal_approx(R.distance(paused),position))
+			restored.advance_offline(180.)
+			assert(restored.fleet.mosaic.crowns==[0])
+			assert(restored.fleet.mosaic.released==0)
+		released += 1
+		return
+
 func play(t):
 	var g = t.game
 	var s = g.state
 	var v = t.map.sunline
+	var captured := false
 	var start: float = t.elapsed
 	if t.fieldwork:
 		t.key(KEY_9)
@@ -84,6 +125,7 @@ func play(t):
 			t.key(KEY_F1)
 			assert(g.controls_open)
 			await t.capture("sunburst-help")
+			t.check_controls("Sunburst   [T]")
 			t.key(KEY_F1)
 		if n==32:
 			await t.capture("paired")
@@ -91,7 +133,10 @@ func play(t):
 			await t.capture("presses-%d"%n)
 		for k in 240:
 			if not w.queued: break
-			t.wait_for_drive(.5)
+			if n==33 and P.releasable(s) and not captured:
+				captured = true
+				await t.capture("release-die")
+			unload(t)
 		assert(not w.queued and P.index(s)==n+1)
 		if n==23:
 			t.key(KEY_V)
@@ -102,8 +147,21 @@ func play(t):
 		if n%8==7: print("Ray ",n+1," at ",t.elapsed-start)
 	for k in 240:
 		if not R.active(s): break
-		t.wait_for_drive(.5)
+		unload(t)
+	print("Released ",released," dies | crowns ",w.get("crowns",[]).size())
 	assert(P.count(s)==48 and not P.send(s) and not P.toggle(s,0))
+	var old = s.simulation_copy()
+	old.fleet.mosaic.erase("crowns")
+	old.fleet.mosaic.erase("released")
+	var reward := R.reward(old)
+	for i in 8:
+		if not P.releasable(old)&(1<<i): continue
+		assert(P.release_die(old,R.lane(i),i,P.SIZE))
+		assert(not P.release_die(old,R.lane(i),i,P.SIZE))
+	assert(not P.releasable(old) and R.reward(old)==reward+6*P.SIZE)
+	assert(old.fleet.mosaic.crowns.size()==P.SIZE)
+	if t.decision==1. and "--keep-dies" not in OS.get_cmdline_user_args():
+		assert(released>=140 and w.crowns.size()>=40)
 	for i in P.SIZE: assert(P.stamp(w.log[i])==P.PANELS[i])
 	t.key(KEY_V)
 	t.settle()

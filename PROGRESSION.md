@@ -624,6 +624,10 @@ The first six designs teach three individual presses. Designs 7 and 17 introduce
 
 Each arm swings over the track and its ram drops as the assigned tile passes beneath it. The replay checks contact geometry and tile changes on both straights. Delivery requires a full lap, even if the last press is near the start. The prepared program locks at dispatch. The replay checks the load of each trip, a disconnected drive, recovery of a queued trip from disk, offline advances versus half-second steps, all 48 finished patterns and the assembled halo.
 
+After the last tile clears a punch, drag the roller in its column to the station to disengage it for this lap. This removes 0.48 N·m per standard press or 1.96 N·m per heavy press before reflection through the shaft ratio. The car keeps its base 1.25 N·m load. Finishing with all presses disengaged adds a turquoise crown and six trade. After the 48th ray, servicing each used station once restores all missing crowns and their trade. This also works on earlier saves.
+
+Run `godot --headless --script tests/mosaic_capture.gd` and repeat with `-- --keep-dies` to compare the same 48 designs on the Eastworks fixture. With one-second decisions, releasing 164 dies reduced simulated time from 20m24s to 19m03s. The longest gap between pointer gestures fell from 47s to 19.5s and the 95th percentile fell from 22.5s to 9s. The test measures known solutions. These figures exclude end-of-run servicing. For screenshots, set `NORTH_SHOTS` to an output directory and use a graphical Godot session.
+
 ## Eastworks
 
 After ray 48 the exposed gear at the Sunline drive powers a new street. Drag from a turning gear to seat adjacent idlers for 65 million brass each. You can branch from any wheel. Both towers must be connected before the bridge, and the first must finish rising before the bridge can queue. A lift locks the preceding route. Undo refunds loose idlers. The temporary deck folds away as the bridge rises, leaving only the player's train and the truss supporting it.

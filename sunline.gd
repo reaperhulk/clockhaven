@@ -90,7 +90,7 @@ static func load_for(s,car: Array,heavy: bool,queued: bool) -> float:
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var w: Dictionary = s.fleet.rail
-	if s.Mosaic.ready(s): return s.Mosaic.weight(s.fleet.mosaic.aboard)*s.Rime.ratio(s)
+	if s.Mosaic.ready(s): return s.Mosaic.running_weight(s)*s.Rime.ratio(s)
 	return load_for(s,w.car,w.rig,false)
 
 static func leave(s):

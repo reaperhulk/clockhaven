@@ -64,12 +64,57 @@ static func weight(plan: int) -> float:
 		if plan&(1<<i): total += .48 if i<6 else 1.96
 	return total
 
+# Wait until the last affected tile clears the punch on the actual shaft.
+# A freewheeling die no longer loads this lap, but its stamp stays aboard.
+static func clear_at(i: int) -> float:
+	var j := 0
+	while not DIES[i]&(1<<j): j += 1
+	return contact(i,j)+.36
+
+static func releasable(s) -> int:
+	if not ready(s): return 0
+	if count(s)==SIZE:
+		var m: Dictionary = s.fleet.mosaic
+		if m.get("crowns",[]).size()==SIZE: return 0
+		var spent := 0
+		for plan in m.log: spent |= plan
+		return spent & ~int(m.get("serviced",0))
+	if not R.active(s): return 0
+	var w: Dictionary = s.fleet.mosaic
+	var remaining: int = w.aboard & ~int(w.get("released",0))
+	var distance := R.distance(s)
+	var available := 0
+	for i in 8:
+		if not remaining&(1<<i): continue
+		if distance>=clear_at(i): available |= 1<<i
+	return available
+
+static func running_weight(s) -> float:
+	var w: Dictionary = s.fleet.mosaic
+	return weight(w.aboard & ~int(w.get("released",0)))
+
+static func release_die(s,lane: int,i: int,ray: int) -> bool:
+	if i not in range(8) or lane!=R.lane(i) or ray!=count(s) or not releasable(s)&(1<<i): return false
+	var w: Dictionary = s.fleet.mosaic
+	if ray==SIZE:
+		# A single service at each used station recovers missed trim,
+		# including rays stamped before clutches were available.
+		w.serviced = int(w.get("serviced",0)) | (1<<i)
+		if not releasable(s):
+			s.fleet.rail.reward += 6*(SIZE-w.get("crowns",[]).size())
+			w.crowns = range(SIZE)
+		return true
+	w.released = int(w.get("released",0)) | (1<<i)
+	s.Honey.tune(s)
+	return true
+
 static func bonus(plan: int) -> int:
 	return 18+6*int(bool(plan&64))+6*int(bool(plan&128))
 
 static func leave(s,plan: int):
 	s.fleet.rail.start = s.Honey.travel(s)
 	s.fleet.mosaic.aboard = plan
+	s.fleet.mosaic.released = 0
 	s.fleet.mosaic.queued = 0
 
 static func send(s) -> bool:
@@ -87,6 +132,11 @@ static func send(s) -> bool:
 
 static func finish(s):
 	var w: Dictionary = s.fleet.mosaic
+	if w.get("released",0)==w.aboard:
+		if not w.has("crowns"): w.crowns = []
+		w.crowns.append(count(s))
+		s.fleet.rail.reward += 6
+	w.released = 0
 	w.log.append(w.aboard)
 	s.fleet.rail.reward += bonus(w.aboard)
 	w.aboard = 0
