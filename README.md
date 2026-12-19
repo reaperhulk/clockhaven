@@ -1140,3 +1140,5 @@ Each of the 23 runs with interior clocks uses the pipe you originally built. Cho
 Launch both lights for 900 trade. The fastest meeting on that pipe earns a sun and another 250. Try different clocks to minimize the longer journey. After all 23 meetings, tap a + to revisit a missed sun. You can shift gear during a launch. If the drive stalls, the delay and both lights stop together.
 
 Add `--daybreak` to the `--high --stars --aurora` capture to test the full sequence. The replay solves each pair from the installed tooth counts and checks both rendered positions, an offline stall, a shift during travel and a missed bonus.
+
+Mint plays the Aurora glass shutter. Amber strikes a shorter wooden resonator an octave below the glass, so the two contacts remain distinct even when they play the same note together. CI records the ninth and tenth meetings in `inspection-mechanics/daybreak.wav` and checks the pitch and stereo position of each simultaneous contact.

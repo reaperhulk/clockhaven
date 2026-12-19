@@ -1,5 +1,6 @@
 extends RefCounted
 const D = preload("res://daybreak.gd")
+const RESONATOR = preload("res://audio/resonator.wav")
 const RAIL := Rect2(412,119,456,49)
 const WIDTH := 210.
 const ORANGE := Color("ffa367")
@@ -51,7 +52,7 @@ func tick(a,v,g):
 			var j := floori(a.A.position(s,side==1))
 			if pulse[side]>=0 and j>pulse[side]:
 				var k: int = path[j if side==0 else -1-j]
-				g.play_sound(a.SHUTTER,-12.,a.point(v,g,k).x,pow(2.,a.SEMITONES[k]/12.))
+				g.play_sound(a.SHUTTER if side==0 else RESONATOR,-12.,a.point(v,g,k).x,pow(2.,a.SEMITONES[k]/12.))
 			pulse[side] = j
 	elif pulse[0]>=0:
 		reset()

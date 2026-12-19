@@ -242,6 +242,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/aurora.wav" "$RUNNER_TEMP/inspection/aurora.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/aurora.wav" --aurora "$RUNNER_TEMP/sound/aurora.log"
 
+      - name: Check Daybreak paired shutter pitches and stereo placement
+        if: matrix.suite == 'mechanics'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/daybreak-prefs" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect 'PASS: Daybreak audio' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/daybreak.png" --script tests/daybreak_audio.gd | tee "$RUNNER_TEMP/sound/daybreak.log"
+          cp "$RUNNER_TEMP/sound/daybreak.wav" "$RUNNER_TEMP/inspection/daybreak.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/daybreak.wav" --daybreak "$RUNNER_TEMP/sound/daybreak.log"
+
       - name: Check the adaptive score against the carillon
         if: matrix.suite == 'mechanics'
         run: |

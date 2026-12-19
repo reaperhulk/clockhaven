@@ -271,3 +271,10 @@ reel = np.zeros(int(.24*RATE))
 for at, gain, hz in [(0,1.,840),(.029,.76,672),(.073,.54,490)]:
     reel += gain*hit(.24,at,[(hz,.3,.016),(hz*2.2,.18,.008),(202,.23,.032)],.44)
 write("reel",reel,.155)
+
+# Daybreak's returning pulse strikes a wooden resonator one octave below
+# the glass. Keep the attack short even at G3 so paired contacts stay in time.
+wood = hit(.65,0,[(158,.28,.025),(926,.11,.012),(1539,.08,.009)],.16)
+wood += hit(.65,.006,[(196,.65,.13),(587,.12,.057),(1010,.07,.034)],.018,.002)
+wood += hit(.65,.025,[(193,.1,.086),(327,.08,.026)],.025)
+write("resonator",wood,.18)
