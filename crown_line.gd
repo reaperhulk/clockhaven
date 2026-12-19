@@ -2,6 +2,7 @@ extends RefCounted
 ## Flat train from the last Eastworks street, then three compound
 ## meshes per station. A pair always spans 68 teeth (3.4 world units).
 const SIZE := 42
+const STREETS := [0,5,13,22,30,37]
 const TEETH := [28,34,40]
 const NAMES := ["Reduction","Direct","Overdrive"]
 const PART := ["Plinth","Gallery","Beacon"]
@@ -44,11 +45,21 @@ static func power(s) -> int:
 static func ratio(s,k: int) -> float:
 	return pow(40./28.,power(s)+k-1)
 
+# The next plinth has its own 1:1 takeoff from this street. At a street
+# boundary there is no adjoining shaft, so the next run starts by hand.
+static func adjoining(s) -> bool:
+	if not active(s) or stage(s)!=2: return false
+	var n := site(s)+1
+	return n<SIZE and n not in STREETS
+
+static func next_site(s) -> int:
+	return site(s)+int(adjoining(s))
+
 static func next_stage(s) -> int:
-	return stage(s)+int(active(s))
+	return 0 if adjoining(s) else stage(s)+int(active(s))
 
 static func next_power(s) -> int:
-	return power(s)+(s.fleet.line.k-1 if active(s) else 0)
+	return 0 if adjoining(s) else power(s)+(s.fleet.line.k-1 if active(s) else 0)
 
 static func queued(s) -> bool:
 	return active(s) and s.fleet.line.has("next")
@@ -56,7 +67,7 @@ static func queued(s) -> bool:
 static func legal(s,k: int) -> bool:
 	if not open(s) or queued(s) or count(s)>=SIZE*3 or k not in range(3): return false
 	var e := next_power(s)+k-1
-	return absi(e)<=1 and absi(target(site(s))-e)<=2-next_stage(s)
+	return absi(e)<=1 and absi(target(next_site(s))-e)<=2-next_stage(s)
 
 static func prepare(s,k: int) -> bool:
 	if not active(s) or not legal(s,k) or s.brass<COST: return false

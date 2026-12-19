@@ -1101,7 +1101,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			pos = sunline.root.global_position+sunline.line.focus(sunline,game.state)
 			yaw = -.18
 			tilt = .95
-			size = 16.
+			size = 22. if game.state.Line.adjoining(game.state) else 16.
 			if sunline.line.bridge.inside:
 				pos = sunline.root.global_position+sunline.line.bridge.focus(sunline.line,sunline,game.state)
 				size = 19.2
@@ -1113,7 +1113,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			elif sunline.line.wide:
 				var at: int = game.state.Line.site(game.state)
 				var width: float = (sunline.line.takeoff(at)+3)*3.4
-				var depth := 6.8*mini(at+1,9)
+				var depth: float = sunline.line.depth(at)
 				size = maxf(44.,maxf(depth+19.,(width+24.)*.72))
 				yaw = -.16
 				tilt = .93

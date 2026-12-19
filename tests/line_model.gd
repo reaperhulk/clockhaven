@@ -49,6 +49,7 @@ func _initialize():
 			var k := choice(s,seal)
 			assert(L.fit(s,k),str([i,k,s.brass]))
 			assert(not L.fit(s,k) and not s.Wire.send(s,1,8))
+			if seal and i%3==2: check_neighbour(s,i)
 			var start := total
 			if i==1 and seal:
 				s.advance(.5)
@@ -118,3 +119,37 @@ func recover(s):
 	assert(L.stars(again)==42 and again.fleet.line.parts==s.fleet.line.parts)
 	assert(again.fleet.line.keyways==s.fleet.line.keyways and again.fleet.line.keyways.size()==missing)
 	print("Recovered ",missing," gallery seals")
+
+func check_neighbour(s,i: int):
+	var n := i/3+1
+	var adjacent := n<L.SIZE and n not in L.STREETS
+	assert(L.adjoining(s)==adjacent)
+	if not adjacent:
+		for k in 3: assert(not L.prepare(s,k))
+		return
+	assert(L.next_site(s)==n and L.next_stage(s)==0 and L.next_power(s)==0)
+	var cost: float = s.brass
+	var old := L.load_at(s)
+	for k in 3:
+		assert(L.prepare(s,k) and not L.prepare(s,k))
+		assert(L.load_at(s)==old and s.brass==cost-L.COST)
+		assert(L.cancel(s) and s.brass==cost)
+	if i!=2: return
+	var trial = s.simulation_copy()
+	trial.advance(1.)
+	assert(L.prepare(trial,0) and trial.save_game()==OK)
+	var saved = preload("res://kingdom.gd").new()
+	saved.restore(0.)
+	assert(L.queued(saved) and saved.fleet.line.next==0)
+	var slot = saved.couplings[4]
+	saved.couplings[4] = 0
+	var progress := L.progress(saved)
+	saved.advance_offline(120.)
+	assert(is_equal_approx(progress,L.progress(saved)) and L.queued(saved))
+	saved.couplings[4] = slot
+	var stepped = saved.simulation_copy()
+	saved.advance_offline(150.)
+	for j in 300: stepped.advance(.5)
+	assert(L.count(saved)==4 and not L.active(saved) and L.stars(saved)==1)
+	assert(saved.fleet.line.parts[3]==0 and saved.fleet.line==stepped.fleet.line)
+	assert(is_equal_approx(saved.brass,stepped.brass))

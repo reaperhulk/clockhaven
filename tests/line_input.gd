@@ -47,6 +47,8 @@ func run():
 	assert(v.close==-13)
 	press(g,d.VIEW.get_center())
 	settle(g)
+	var end: Vector2 = g.screen_point(v.root.to_global(d.axis(v,d.STREETS[1]-1,0)))
+	assert(Rect2(70,125,1140,523).has_point(end),str(end))
 	await shot("line-origin")
 	press(g,d.VIEW.get_center())
 	settle(g)
@@ -71,6 +73,12 @@ func run():
 				var angle: float = bay.pairs.back()[1].rotation.y
 				g._process(1./30.)
 				check(v,s,0)
+				check(v,s,1)
+				var neighbour: Dictionary = d.bays[1]
+				var fold := clampf(2.-i-L.progress(s),0.,1.)
+				var expected := -PI*.5*smoothstep(0.,1.,fold)
+				assert(absf(neighbour.deck.rotation.z-expected)<.00001)
+				assert((neighbour.deck.transform*neighbour.hinge).distance_to(neighbour.hinge)<.0002)
 				var turns: float = absf(s.Honey.travel(s)-travel)*s.Rime.ratio(s)*L.ratio(s,k)
 				var moved := absf(angle_difference(angle,bay.pairs.back()[1].rotation.y))
 				peak = maxf(peak,absf(turns-moved))
@@ -81,6 +89,24 @@ func run():
 				await shot("line-queue")
 				press(g,d.plate(1).get_center())
 				assert(not L.queued(s))
+			if i==1:
+				var deck: Node3D = d.bays[1].deck
+				var pose := deck.transform
+				var slot: int = s.couplings[4]
+				s.couplings[4] = 0
+				g._process(1.)
+				assert(deck.transform==pose)
+				s.couplings[4] = slot
+			if i==2:
+				settle(g)
+				g.update_camera()
+				var aim: Vector2 = d.socket(v,g)
+				var funds: float = s.brass
+				gesture(g,d.plate(2).get_center(),aim)
+				assert(L.queued(s) and s.brass==funds-L.COST)
+				assert(d.bays[1].pairs.is_empty())
+				press(g,d.plate(1).get_center())
+				assert(s.brass==funds and not L.queued(s))
 		g._process(65.)
 		assert(L.count(s)==i+1)
 		check(v,s,i/3)
