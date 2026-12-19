@@ -92,6 +92,41 @@ func pad_check(s,i: int):
 	assert(is_equal_approx(O.phase(a,n),O.phase(b,n)) and is_equal_approx(a.brass,b.brass))
 	assert(is_equal_approx(O.phase(b,n)-angle,(1.-fraction)*O.travel(0,2)*.5))
 
+	assert(not O.pads_learned(s) and O.pads_learned(a))
+	assert(O.cycle_pads(a))
+	var source: int = a.fleet.optics.paths.keys()[0]
+	assert(O.feed(a,source))
+	for j in 1000:
+		if a.fleet.optics.jobs.has(i) and a.fleet.optics.jobs[i].step==2: break
+		a.advance(.1)
+	assert(O.fraction(a,i)<.2)
+	b = a.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(a.save_game()==OK)
+		b.restore(0.)
+	assert(b.fleet.optics.policy==1 and O.pads_learned(b))
+	var before := O.phase(a,n)
+	var remaining := (.2-O.fraction(a,i))*O.travel(0,2)
+	for j in 200:
+		if a.fleet.optics.get("trips",0): break
+		a.advance(.05)
+	assert(a.fleet.optics.trips==1 and O.faces(a.fleet.optics.jobs[i])==2)
+	var delta := O.phase(a,n)-before
+	assert(delta>=remaining and is_equal_approx(O.fraction(a,i),.2+2.*(delta-remaining)/O.travel(0,2)))
+	var override = a.simulation_copy()
+	assert(O.pad(override,i))
+	assert(O.cycle_pads(override) and O.cycle_pads(override) and override.fleet.optics.policy==0)
+	assert(O.cycle_pads(override) and O.faces(override.fleet.optics.jobs[i])==1)
+	override.advance_offline(60.)
+	assert(override.fleet.optics.trips==1 and O.count(override)==2)
+	b.advance_offline(60.)
+	for j in 300:
+		if O.count(a)==2: break
+		a.advance(.1)
+	assert(O.count(a)==2 and O.count(b)==2 and b.fleet.optics.trips==1)
+	assert(is_equal_approx(O.phase(b,n),O.phase(a,n)))
+	assert(is_equal_approx(O.phase(b,n)-before,remaining+.4*O.travel(0,2)))
+
 func choose(s,step: int,fast: bool) -> int:
 	var o: Dictionary = s.fleet.optics
 	var best := -1
@@ -188,14 +223,35 @@ func play(t):
 		assert(not o.jobs[1].brake)
 	var threshold := 1.2 if "--selective" in OS.get_cmdline_user_args() else 1.
 	var pads := 0
+	var automate := fast and not ("--manual" in OS.get_cmdline_user_args() or "--all-pads" in OS.get_cmdline_user_args() or "--single-pad" in OS.get_cmdline_user_args())
 	var captured := false
 	var multi := false
+	var tripped := false
 	for tick in 12000:
 		if o.done==60: break
 		if t.game.flight and t.game.flight.is_running(): t.settle()
+		if automate and O.pads_learned(s) and not o.get("policy",0):
+			var button: Vector2 = v.PADS.get_center()
+			t.pull(button,button)
+			assert(o.policy==1)
+			if threshold>1.:
+				t.pull(button,button)
+				assert(o.policy==2)
+			await t.capture("pad-policy")
+			check_motion(t,t.decision)
+			continue
+		if not tripped and o.get("trips",0):
+			assert(s.Honey.rpm(s)>0.)
+			await t.capture("pad-trip")
+			tripped = true
 		if not multi and o.jobs.size()==3:
 			multi = true
 			await t.capture("spindles")
+		if "--trace-pads" in OS.get_cmdline_user_args():
+			var trace := []
+			for id in o.jobs:
+				trace.append([id,o.jobs[id].step,snappedf(O.fraction(s,id),.01),O.faces(o.jobs[id])])
+			print("Lenses | seconds %.2f | finished %d | rpm %.2f | spindle, step, fraction, pads "%[t.elapsed-start,o.done,s.Honey.rpm(s)],trace)
 		if v.stalled(s):
 			if s.Honey.gear(s)!=0: t.pull(v.RECOVER.get_center(),v.RECOVER.get_center())
 			else:
@@ -218,7 +274,7 @@ func play(t):
 				t.pull(v.point(t.game,i),v.point(t.game,dest))
 				moved = true
 			if moved: break
-		if not moved and fast and "--single-pad" not in OS.get_cmdline_user_args():
+		if not moved and fast and not o.get("policy",0) and "--single-pad" not in OS.get_cmdline_user_args():
 			for i in 6:
 				if not O.pad_ready(s,i) or O.faces(o.jobs[i])==2 or not O.running(o.jobs[i]): continue
 				var forecast := O.pad_forecast(s,i)
@@ -258,7 +314,8 @@ func play(t):
 		if pads==1 and moved and not captured:
 			await t.capture("pad-after")
 			captured = true
-	print("Polishing pads ",pads)
+	print("Polishing pads ",pads," manual, ",o.get("trips",0)," automatic")
+	if automate: assert(pads and o.get("trips",0)>0)
 	assert(o.done==60 and o.routed>0 and not O.can_feed(s))
 	for station in v.stations:
 		assert(not station.blank.visible and station.panes[0].visible and station.panes[1].visible)

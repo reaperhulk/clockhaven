@@ -544,7 +544,11 @@ The first lens unlocks a second work slot. Completing galleries one and two open
 
 After the first fifth of polishing, an optional upper pad doubles polishing work per spindle revolution and doubles the tool load. Engaging or lifting it preserves spindle angle and work already done. The preview uses steady shaft speed at the proposed load. Gallery gain compares the sum of fractions of cuts completed per second across running tools. It cannot predict a future handoff or a change in gearing.
 
-Run `godot --headless --script tests/optics_capture.gd` to replay from the same chapter save. With one pad throughout (`-- --single-pad`) the active route took 21m52s. Adding a pad whenever it increased both local and combined work rates took 21m07s with 59 pulls. Requiring a gallery gain above 20% (`-- --selective`) took 21m38s with 14 pulls. These are simulated times.
+Run `godot --headless --script tests/optics_capture.gd` to replay from the same chapter save. With one pad throughout (`-- --single-pad`) the active route took 21m52s. Adding a pad by hand whenever it increased both local and combined work rates (`-- --manual`) took 21m07s with 59 pulls.
+
+Finishing a lens with both pads engaged unlocks an independent pad control. The default remains manual. The active replay selects Any gain after the first lens. The cam tests the shared load at 20% polish, or on enabling automation if a cut has already passed that point. It checks each lens once. Manual adjustments take priority. Simultaneous checks run in spindle order and include the torque committed by earlier spindles. Spindle travel drives the same event during offline progress.
+
+Any gain took 20m59s with one manual and 54 automatic engagements. Gain > 20% (`-- --selective`) took 21m34s with one manual and 18 automatic engagements. These are simulated times. The longest interval between inputs rose from 39s on the manual route to 49s with Any gain as the last four lenses in gallery four finished. Use `-- --trace-pads` to inspect spindle progress and drive rpm throughout the replay.
 
 The active test fills available slots and chooses spindles by their combined predicted speed. The exploratory test uses up to two slots and varies the starting position. The exploratory route plans the first lens during Highlift. The active route tests braking and resuming the first cut. The tests also compare clutch motion with the final Crossdrive gear, reload a partially cut lens and exercise simultaneous finishes and a blocked route on copies.
 

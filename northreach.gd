@@ -1536,8 +1536,14 @@ func tick(game, delta: float):
 		var n: int = game.state.Optics.count(game.state)
 		if gallery.row!=game.state.Optics.row(game.state): view_optics(game,gallery.wide)
 		if gallery.heard>=0 and n>gallery.heard: game.play_sound(game.BELL,-11.)
+		var trips: int = game.state.fleet.get("optics",{}).get("trips",0)
+		if gallery.heard_pads>=0 and trips>gallery.heard_pads and not gallery.wide:
+			game.play_sound(game.LATCH,-12.,640.,1.14)
+		gallery.heard_pads = trips
 		gallery.heard = n
-	else: gallery.heard = -1
+	else:
+		gallery.heard = -1
+		gallery.heard_pads = -1
 	if junction.inside:
 		var s = game.state
 		var n: int = s.Cross.count(s)

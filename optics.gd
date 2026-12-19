@@ -97,7 +97,7 @@ static func work(job: Dictionary) -> float:
 static func pad_ready(s,i: int) -> bool:
 	if not s.fleet.has("optics"): return false
 	var job: Dictionary = s.fleet.optics.jobs.get(i,{})
-	return not job.is_empty() and job.step==2 and fraction(s,i)>=.20
+	return not job.is_empty() and job.step==2 and fraction(s,i)>=.20-1e-7
 
 static func pad_forecast(s,i: int) -> Vector3:
 	var job: Dictionary = s.fleet.optics.jobs[i]
@@ -122,6 +122,8 @@ static func pad(s,i: int) -> bool:
 	collect(s)
 	var job: Dictionary = s.fleet.optics.jobs[i]
 	job.pad = faces(job)==1
+	job.pad_checked = true
+	job.erase("auto_pad")
 	plan(s)
 	return true
 
@@ -165,6 +167,40 @@ static func advance_job(o: Dictionary,i: int,dest: int):
 	job.path.append(dest)
 	o.jobs[dest] = job
 
+static func cycle_pads(s) -> bool:
+	if not pads_learned(s): return false
+	collect(s)
+	var o: Dictionary = s.fleet.optics
+	o.policy = (o.get("policy",0)+1)%3
+	plan(s)
+	return true
+
+static func pads_learned(s) -> bool:
+	return count(s)<SIZE and s.fleet.has("optics") and s.fleet.optics.get("trained",false)
+
+# A cam trips once per lens at 20% polish. Resolve simultaneous trips in
+# spindle order so the next decision sees the load of the previous one.
+static func set_pads(s) -> float:
+	var o: Dictionary = s.fleet.optics
+	var policy: int = o.get("policy",0)
+	if not policy: return INF
+	var stop := INF
+	for i in 6:
+		if not o.jobs.has(i): continue
+		var job: Dictionary = o.jobs[i]
+		if job.step!=2 or not running(job) or job.get("pad_checked",false) or faces(job)==2: continue
+		var left := .2*travel(row(s),2)-work(job)
+		if left>.000001:
+			stop = minf(stop,o.start+left/gain(s,i))
+			continue
+		job.pad_checked = true
+		if throughput(s,i)<=throughput(s)*(1.2 if policy==2 else 1.): continue
+		job.pad = true
+		job.auto_pad = true
+		o.load += torque(s,i,2)
+		o.trips = o.get("trips",0)+1
+	return stop
+
 static func plan(s):
 	var o: Dictionary = s.fleet.optics
 	# A free spindle may unblock another route. Scan in station order
@@ -183,11 +219,13 @@ static func plan(s):
 				moved = true
 			if not moved: break
 	o.load = 0.
-	o.stop = INF
+	for i in o.jobs:
+		var job: Dictionary = o.jobs[i]
+		if running(job): o.load += torque(s,i,job.step)*faces(job)
+	o.stop = set_pads(s)
 	for i in o.jobs:
 		var job: Dictionary = o.jobs[i]
 		if not running(job): continue
-		o.load += torque(s,i,job.step)*faces(job)
 		var left: float = (travel(row(s),job.step)-work(job))/faces(job)
 		o.stop = minf(o.stop,o.start+left/gain(s,i))
 	if not o.load: o.stop = o.start
@@ -255,6 +293,7 @@ static func finish(s):
 		if not running(job) or work(job)<travel(r,job.step)-.000001: continue
 		if job.step<2: job.ready = true
 		else:
+			if faces(job)==2: o.trained = true
 			o.paths[job.path[0]] = job.path.duplicate()
 			o.jobs.erase(i)
 			o.done += 1

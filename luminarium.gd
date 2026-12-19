@@ -15,6 +15,7 @@ const LINK := Rect2(810,308,390,62)
 const EARLY := Rect2(810,445,390,62)
 const RACK := Rect2(60,589,222,71)
 const LIFT := Rect2(946,589,270,71)
+const PADS := Rect2(803,589,181,71)
 const ROUTE := Rect2(996,589,224,71)
 const RECOVER := Rect2(490,590,300,66)
 var root: Node3D
@@ -24,6 +25,7 @@ var row := -1
 var inside := false
 var wide := false
 var heard := -1
+var heard_pads := -1
 var held := -1
 var stage := -1
 var serial := -1
@@ -262,6 +264,7 @@ func press(g,p: Vector2) -> bool:
 		return true
 	if RACK.has_point(p): held = 6
 	elif ROUTE.has_point(p): held = 7
+	elif PADS.has_point(p) and O.pads_learned(s): held = 9
 	elif RECOVER.has_point(p) and stalled(s): held = 8
 	else:
 		var i := hit(g,p)
@@ -300,6 +303,9 @@ func release(g,p: Vector2):
 		if not RECOVER.has_point(p) or not stalled(s): return
 		s.Honey.shift(s,0)
 		g.north.action(g,"reduction")
+	elif k==9:
+		if not PADS.has_point(p) or not O.cycle_pads(s): return
+		explain(["Manual pads   •   Pull each lens to 2×","At 20% polish, add a pad for any gallery gain","At 20% polish, add a pad for more than 20% gallery gain"][s.fleet.optics.policy])
 	elif k==7:
 		if not ROUTE.has_point(p) or not O.toggle(s): return
 	elif k==6:
@@ -369,7 +375,7 @@ func overlay(h) -> Array:
 			var job: Dictionary = jobs[i]
 			col = h.MINT if job.ready else h.GOLD
 			var f := O.fraction(s,i)
-			label = O.TASK[job.step]+"  %d%%"%(f*100)
+			label = O.TASK[job.step]+"  %d%%"%(100 if job.ready else int(f*100))
 			status = "%.1f rpm"%(s.Honey.rpm(s)*O.gain(s,i))
 			if job.ready: status = "Move to "+O.TASK[job.step+1]
 			elif job.brake: status = "Tap to resume"
@@ -385,11 +391,12 @@ func overlay(h) -> Array:
 				h.draw_circle(dot,21,h.INK)
 				h.ring(dot,20,tint)
 				h.label(dot.x-20,dot.y+6,"1×" if dual else "2×",16,tint,false,40)
-				if dual: label = "Polish ×2  %d%%"%(f*100)
+				if dual: label = "%s ×2  %d%%"%["Auto" if job.get("auto_pad",false) else "Polish",f*100]
 				if held==i or (held<0 and (target==i or pointer.distance_to(dot)<23.)):
 					pad_preview = i
 				elif held<0 and source<0 and not dual:
 					tip = "Pull the lens to 2×   •   Two pads double polishing torque and work per turn"
+					if job.get("pad_checked",false): tip = "One pad   •   Pull the lens toward 2× to check the new gallery rate"
 			h.draw_arc(p,53,-PI/2,-PI/2+TAU*f,48,col,4,true)
 			if job.ready: h.ring(p,58,h.MINT)
 		elif source>=0 or can:
@@ -440,11 +447,19 @@ func overlay(h) -> Array:
 	else:
 		h.label(470,618,"After pad change" if pad_preview>=0 else "After handoff" if prospective>=0 else "Drive torque",16,h.FAINT,false,325)
 		h.label(470,647,"%.1f / %.1f N·m"%[forecast.x,forecast.y],21,h.MINT if forecast.z>0 else h.GOLD,true,325)
-	h.label(799,618,"Learned routes",16,h.FAINT,false,184)
-	h.label(799,647,"%d / 6"%o.paths.size(),20,h.WHITE,true,184)
+	if O.pads_learned(s):
+		var mode: int = o.get("policy",0)
+		h.panel(803,589,181,71,h.PANEL,h.MINT if mode else h.GOLD,12)
+		h.label(803,618,"Polishing pads",18,h.MINT if mode else h.GOLD,true,181)
+		h.label(803,643,["Manual","Any gain","Gain > 20%"][mode],16,h.WHITE,false,181)
+		if held==9 or (held<0 and PADS.has_point(pointer)):
+			tip = "Tap to cycle   •   Auto pads check gallery gain at 20% polish"
+	else:
+		h.label(803,618,"Auto pads",18,h.FAINT,true,181)
+		h.label(803,643,"Finish at 2×",16,h.FAINT,false,181)
 	h.panel(996,589,224,71,h.PANEL,h.MINT if done and o.auto else h.EDGE,12)
 	h.label(996,618,"Auto routing" if done else "Route memory",18,h.MINT if done and o.auto else h.FAINT,true,224)
-	h.label(996,643,("On" if o.auto else "Off") if done else "Finish a lens",16,h.FAINT,false,224)
+	h.label(996,643,("%s   •   %d/6 learned"%["On" if o.auto else "Off",o.paths.size()]) if done else "Finish a lens",16,h.FAINT,false,224)
 	if Time.get_ticks_msec()<until: tip = notice
 	if can and s.brass<O.COST: tip = "Need 48M brass for a blank"
 	return [title,tip]
