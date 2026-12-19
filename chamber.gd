@@ -1,13 +1,14 @@
 extends RefCounted
 ## Three synchronized, pre-rendered parts. Use audio time for playback and
 ## real frame time for fades. The simulation never advances the soundtrack.
-const PIECES = ["lanterns","frost","wings","river"]
+const PIECES = ["lanterns","frost","wings","river","foundry","sluices","canopy","meridian"]
 const PARTS = ["keys","strings","wind"]
 const LEVELS = ["Off","Soft","Full"]
 const GAIN = [0.,.18,.34]
 var players: Array[AudioStreamPlayer] = []
 var pending: Array[String] = []
 var bag: Array[int] = []
+var recent: Array[int] = []
 var random := RandomNumberGenerator.new()
 var track := -1
 var rest := 4.
@@ -54,10 +55,14 @@ func choose() -> int:
 	if bag.is_empty():
 		for i in PIECES.size(): bag.append(i)
 		cycle += 1
-	if track<0: return bag.pop_front()
-	var slot := random.randi_range(0,bag.size()-1)
-	if bag[slot]==track: slot = (slot+1)%bag.size()
-	return bag.pop_at(slot)
+	# Leave at least half a set between repeats across a shuffle.
+	# Each draw also removes a title from the previous set's history.
+	var eligible := bag.filter(func(i): return i not in recent)
+	var next: int = eligible.front() if track<0 else eligible[random.randi_range(0,eligible.size()-1)]
+	bag.erase(next)
+	recent.append(next)
+	if recent.size()>PIECES.size()/2: recent.pop_front()
+	return next
 
 func request():
 	track = choose()

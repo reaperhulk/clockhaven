@@ -88,6 +88,7 @@ func run():
 	game.set_process(false)
 	var music = game.chamber
 	assert(music.enabled and music.players.size()==3 and music.level==1)
+	var total := 0.
 	for title in music.PIECES:
 		var length := 0.
 		for stem in music.PARTS:
@@ -95,12 +96,17 @@ func run():
 			assert(not stream.loop and stream.get_length()>30.)
 			if length: assert(absf(length-stream.get_length())<.001)
 			length = stream.get_length()
+		total += length
+	assert(total>420.)
 	var chooser = music.get_script().new()
+	var history := []
 	for cycle in 12:
 		var seen := []
-		for i in 4:
+		for i in music.PIECES.size():
 			var selected: int = chooser.choose()
-			assert(selected!=chooser.track and selected not in seen)
+			assert(selected not in history and selected not in seen)
+			history.append(selected)
+			if history.size()>4: history.pop_front()
 			seen.append(selected)
 			chooser.track = selected
 	game.act("display")
@@ -176,5 +182,5 @@ func run():
 	var cfg := ConfigFile.new()
 	assert(cfg.load(game.display.FILE)==OK and cfg.get_value("audio","music")==0)
 	assert(cfg.get_value("audio","gears")==2)
-	print("PASS: chamber score, four arrangements, fades, solo, mute and preferences")
+	print("PASS: chamber score, eight arrangements, fades, solo, mute and preferences")
 	quit()

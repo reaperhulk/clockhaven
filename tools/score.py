@@ -17,7 +17,7 @@ VOICES = {
     "B": (35, 54, 59, 62), "b": (35, 57, 63, 66),
     "F": (41, 57, 60, 65), "S": (38, 55, 62, 69),
 }
-# Each bar has six subdivisions. A dash sustains a note, a dot leaves space.
+# Each character is one eighth note. A dash sustains a note, a dot leaves space.
 SCALE = [59,60,62,64,66,67,69,71,72,74,76,78,79]
 PIECES = [
     ("lanterns", 74, "GdECgADSGBeCaSDG", [
@@ -32,6 +32,27 @@ PIECES = [
     ("river", 68, "gCGeaBCEcDgCAaSG", [
         "..2-0-", "1--35-", "2---..", "0---..", "1-3-6-", "7--42-", "3--.1-", "0-----",
         "5--3--", "4--.62", "7-652-", "3---..", "1-3-5-", "6--8--", "9-7-6-", "5-----"]),
+    # The second set changes meter and articulation between districts.
+    # Foundry, in four. The upper strings answer the bass on the offbeats.
+    ("foundry", 88, "EeCgAcDb" "ECGdaCDS" "EgCaBbeE", [
+        "3--.7-54", "3-2-0-..", ".13-5--3", "2---..0-", "1-36--53", "5--31-..", "2-4-69-6", "4---.20-",
+        "7--9:-97", "8-5-3---", "9-75--2-", "4--.6-9-", "8--6:--8", "5-3-1-..", "4-6-9-:9", "6---5---",
+        "3--.7-54", "2-0-.25-", ".13-5--8", "6-53--1-", "2-4-7--2", "4---..0-", "3-57--54", "3-------"]),
+    # Sluices, five eighths grouped 3+2. A brief answer reverses the grouping.
+    ("sluices", 69, "aECGADSG" "CBaEFCSD" "aECgADSG", [
+        "6--31", "0-3--", ".13-5", "2--..", "1--36", "4-26-", "5-2--", "0----",
+        "8-5-3", "7-4-2", "6-3-1", "5----", "6-81-", "3-5--", "2-5-6", "4---.",
+        "6--38", "7-53-", ".13-5", "2--70", "1--36", "4-69-", "6--25", "5----"]),
+    # Canopy, two swaying dotted quarters. A reed takes the second phrase.
+    ("canopy", 81, "CeGDCaSG" "eBaCGdSD" "CeGDAaSG", [
+        "8--5-3", "7--5--", "2-57-9", "6---..", "8-53-1", "3-16--", "5-2-6-", "7-----",
+        "3-57-:", "9--74-", "6-8-:-", "8--.53", "2-5-7-", "6--4-2", "5--96-", "4-----",
+        "3--5-8", "7--3--", "2-57-9", "6--.42", "1-36-8", "6-35-1", "2--5-6", "5-----"]),
+    # Meridian, a slow hymn in four with a low register opening.
+    ("meridian", 65, "GcEaCDSG" "CBaEeCDS" "GcEaCSDG", [
+        "2---.0-2", "3-----..", "5---4-3-", "1-------", "3--5--8-", "6---4---", "5-6-5-2-", "0-------",
+        "8---5-3-", "7---4-2-", "6--8:---", "7-----..", "5-7-:-9-", "8---3---", "4-6-9--:", "9---6---",
+        "7---.5-7", "8-----..", "7---5-3-", "6-----1-", "3--5--8-", "9---5---", "6-4-2-4-", "5-------"]),
 ]
 
 
@@ -39,11 +60,13 @@ def render(index):
     name, tempo, chords, melody = PIECES[index]
     rng = np.random.default_rng(1771 + index)
     beat = 60 / tempo
-    size = int((48*beat + 4.5)*RATE)
+    ticks_per_bar = len(melody[0])
+    bars = len(chords)
+    size = int((bars*ticks_per_bar/2*beat + 4.5)*RATE)
     parts = np.zeros((3, size, 2), dtype=np.float32)
 
     def voice(layer, note, start, length, gain, pan, kind):
-        note += (0, 0, 2, -5)[index]
+        note += (0, 0, 2, -5, 3, -2, 5, -4)[index]
         hz = 440 * 2**((note-69)/12)
         start = max(0, int((start + rng.normal(0, .009))*RATE))
         t = np.arange(min(size-start, int((length+1.8)*RATE))) / RATE
@@ -79,39 +102,53 @@ def render(index):
         parts[layer,start:start+len(t)] += sound[:,None]*np.sqrt([1-pan,pan])
 
     for bar,(chord,motif) in enumerate(zip(chords,melody,strict=True)):
-        assert len(motif)==6
+        assert len(motif)==ticks_per_bar
         line = VOICES[chord]
-        at = bar*3*beat + .18
+        at = bar*ticks_per_bar/2*beat + .18
         swell = .78 + .24*np.sin(np.pi*(bar%8)/8)
-        if bar==15: swell *= .74
+        if bar==bars-1: swell *= .74
         voice(0,line[0],at,beat*1.6,.67*swell,.47,"pluck")
-        pattern = [(1,2,3,2), (2,1,3), (1,2,3,1,2), (2,3,1,2)][index]
+        if name=="foundry":
+            pattern = [(1,2),(3,3),(4,1),(6,2)]
+        elif name=="sluices":
+            pattern = [(1,1),(3,3),(4,2)] if bar//8!=1 else [(2,3),(3,2)]
+        elif name=="canopy":
+            pattern = [(1,2),(2,1),(3,3),(5,2)]
+        elif name=="meridian":
+            pattern = [(2,1),(4,2),(5,3)] if bar%2==0 else [(3,2),(4,1)]
+        else:
+            notes = [(1,2,3,2), (2,1,3), (1,2,3,1,2), (2,3,1,2)][index]
+            pattern = list(enumerate(notes,1))
         if bar%4==3: pattern = pattern[:2]
-        for step,j in enumerate(pattern,1):
-            moment = at + step*beat/2
-            voice(0,line[j],moment,beat*.9,.29*swell,.3+.11*j,"pluck")
+        for step,j in pattern:
+            voice(0,line[j],at+step*beat/2,beat*.9,.29*swell,.3+.11*j,"pluck")
         for j,pitch in enumerate(line):
             for seat in range(3):
                 pan = .13+.23*j+seat*.04
-                if name=="wings" and bar%4!=3 and j!=0:
-                    for step in (1.,2.):
+                accents = ()
+                if bar%4!=3 and j:
+                    if name=="wings": accents = (1.,2.)
+                    elif name=="foundry": accents = (.5,2.5) if j==1 else (1.5,3.5)
+                    elif name=="sluices": accents = (0.,1. if bar//8==1 else 1.5)
+                if accents:
+                    for step in accents:
                         voice(1,pitch,at+step*beat,beat*.36,.115*swell,pan,"short")
                 else:
-                    voice(1,pitch,at+rng.uniform(-.09,.09),beat*2.82,
+                    voice(1,pitch,at+rng.uniform(-.09,.09),beat*(ticks_per_bar/2-.18),
                           (.21 if not j else .12)*swell,pan,"bow")
         for pos,char in enumerate(motif):
             if char in ".-": continue
             pitch = SCALE[ord(char)-48]
             ticks = 1
-            while pos+ticks<6 and motif[pos+ticks]=="-": ticks += 1
+            while pos+ticks<ticks_per_bar and motif[pos+ticks]=="-": ticks += 1
             moment = at+pos*beat/2
             length = ticks*beat/2
-            if bar%8<4 or bar>=14:
-                voice(0,pitch+(0 if name=="river" else 12),moment,length,.28*swell,.38,"key")
-            if bar%8>=3 or bar>=8:
+            if bar%8<4 or bar>=bars-2:
+                voice(0,pitch+(0 if name in ("river","meridian","canopy") else 12),moment,length,.28*swell,.38,"key")
+            if bar%8>=3 or 8<=bar<16:
                 voice(2,pitch,moment,length*.93,.46*swell,.6,"wind")
         if bar%8<3:
-            voice(2,line[3],at+beat*.45,beat*2,.31*swell,.62,"wind")
+            voice(2,line[3],at+beat*.45,beat*(ticks_per_bar/2-1),.31*swell,.62,"wind")
     # Stereo room reflections and a diffuse tail, baked once per channel.
     for channel in range(2):
         t = np.arange(int(2.4*RATE))/RATE
