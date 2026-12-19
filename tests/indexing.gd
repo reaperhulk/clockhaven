@@ -70,6 +70,32 @@ func check_feed(s):
 	assert(is_equal_approx(copy.brass,sim.brass))
 	assert(absf(copy.shafts[4]-sim.shafts[4])<.0001)
 
+func check_shavings(s):
+	var job := I.active(s)
+	var fast := I.fast_idle(job)
+	var slow: int = 3-job.head-fast
+	var stopped = s.simulation_copy()
+	stopped.couplings[4] = 0
+	assert(not I.route(stopped,slow) and stopped.brass==s.brass)
+	for k in [fast,slow]:
+		var a = s.simulation_copy()
+		var cash: float = a.brass
+		assert(not I.route(a,job.head) and I.route(a,k))
+		assert(not I.route(a,slow) and not I.route(a,fast))
+		assert(is_equal_approx(a.brass,cash+(0 if k==fast else I.SALVAGE)))
+		assert(is_equal_approx(I.active(a).load,job.load*(I.CLEARED if k==fast else 1.)))
+		assert(I.progress(a,I.active(a))==I.progress(s,job))
+		assert(a.index_cuts.back().finish==s.index_cuts.back().finish)
+		var b = a.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(a.save_game()==OK)
+			b.restore(0.)
+			assert(I.active(b).chips==k and not I.route(b,slow))
+		a.advance_offline(180.)
+		for i in 360: b.advance(.5)
+		assert(I.done(a)==s.index_cuts.size() and I.done(a)==I.done(b))
+		assert(absf(a.shafts[4]-b.shafts[4])<.0001 and is_equal_approx(a.brass,b.brass))
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -95,6 +121,8 @@ func play(t):
 	var offset := 0.
 	var aided := 0
 	var shifted := 0
+	var routed := 0
+	var cleared := 0
 	for tick in 5000:
 		var n := I.done(s)
 		if n==24: break
@@ -149,6 +177,39 @@ func play(t):
 			if j==n+2: assert(job.finish==s.index_cuts.back().start)
 			if not shifted: check_feed(s)
 			shifted += 1
+		if fast and I.swarf(s):
+			if not routed: check_shavings(s)
+			var k := I.fast_idle(job)
+			var saved := I.seconds(s,job,1.)-I.seconds(s,job,1.,I.CLEARED)
+			if saved<3.: k = 3-job.head-k
+			var src: Vector2 = b.point(g,b.feed[job.head])
+			var dst: Vector2 = b.point(g,b.feed[k])
+			if routed in [0,6]:
+				b.sync(t.map,s)
+				assert(b.shavings[job.head].visible)
+				await t.capture("swarf-%d"%routed)
+				var finish: float = job.finish
+				t.click(src,true,false)
+				t.move_to(dst)
+				t.move_to(src)
+				t.click(src,false,false)
+				assert(I.swarf(s) and job.finish==finish)
+				if I.adjustable(s):
+					t.pull(src,src)
+					assert(not job.coarse)
+					t.pull(src,src)
+					assert(job.coarse and is_equal_approx(job.finish,finish))
+			t.click(src,true,false)
+			assert(b.held==12)
+			t.move_to(dst)
+			if not routed:
+				b.sync(t.map,s)
+				assert(not b.shavings[job.head].visible)
+				await t.capture("swarf-drag")
+			t.click(dst,false,false)
+			assert(job.chips==k and not I.swarf(s))
+			cleared += int(k==I.fast_idle(job))
+			routed += 1
 		t.wait_for_drive(1.)
 		if tick%9==0: check(t)
 		if I.done(s)>n:
@@ -162,8 +223,11 @@ func play(t):
 	elif t.fieldwork: assert(aided>0)
 	else: assert(aided==0)
 	await t.capture("index-done")
+	print("Mill duration ",t.elapsed-start," | shavings ",routed," | cleared ",cleared)
+	assert(routed==(8 if fast else 0))
+	if fast: assert(cleared>0 and cleared<routed and t.gaps.all(func(gap): return gap[0]<=32.))
 	assert(shifted==(12 if fast else 0))
-	assert(absf(t.elapsed-start-(664. if fast else (954. if t.fieldwork else 1139.)))<12.)
+	assert(absf(t.elapsed-start-(647. if fast else (954. if t.fieldwork else 1139.)))<12.)
 	print("PASS: Crown mill | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
 	t.key(KEY_2)
 	t.key(KEY_ESCAPE)

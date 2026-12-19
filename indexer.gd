@@ -88,6 +88,30 @@ static func oil(s,k: int) -> bool:
 	s.North.govern(s)
 	return true
 
+# The two unused spindles sort steel chips. The faster one clears
+# the flutes under suction, the slower one presses the chips for sale.
+const SALVAGE := 50000
+const CLEARED := .65
+
+static func swarf(s) -> bool:
+	var job := active(s)
+	return job.has("oiled") and not job.has("chips") and material(done(s),job.pin)==2 and progress(s,job)>=.5
+
+static func fast_idle(job: Dictionary) -> int:
+	return 1 if job.head==0 else 0
+
+static func route(s,k: int) -> bool:
+	if k not in range(3) or not swarf(s) or not s.couplings[4]: return false
+	var job := active(s)
+	if job.head==k: return false
+	job.chips = k
+	if k==fast_idle(job):
+		job.load *= CLEARED
+		s.North.govern(s)
+	else:
+		s.brass += SALVAGE
+	return true
+
 # A lubricated cutter can shift the feed screw into a coarser pitch
 # after the pilot groove. The line must supply proportionally more torque.
 const COARSE := 1.5
@@ -104,9 +128,11 @@ static func adjustable(s) -> bool:
 static func factor(job: Dictionary) -> float:
 	return 1./COARSE if job.get("coarse",false) else COARSE
 
-static func seconds(s,job: Dictionary,ratio: float) -> float:
+# Feed pitch changes both load and travel. Clearing chips changes
+# friction only, so the same number of shaft turns remains.
+static func seconds(s,job: Dictionary,ratio: float,friction := 1.) -> float:
 	if not s.couplings[4]: return INF
-	var load: float = job.load*ratio
+	var load: float = job.load*ratio*friction
 	var slot: int = s.North.governor_slot(s,load) if s.governor else s.couplings[4]
 	var rpm: float = s.North.forecast(s,slot,load).y
 	return (job.finish-s.shafts[4])*60./(TAU*rpm*ratio) if rpm>0. else INF

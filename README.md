@@ -66,6 +66,8 @@ Each pair can fit one set at a time. Dies add 50% of the base blank value on tha
 
 While a cut runs, drag a second blank to queue it. Cancel the queued cut for a full refund. After three idle turns a cutter fills its oil cup. Drag the teal cup to the active hub to reduce its load. After plate one, queue the same cutter to keep its oil. After plate two, the same material also carries oil across cutters.
 
+**Recover steel shavings.** At 50% depth on an oiled steel blank, drag the steel hub to either idle cutter. Teal clears the tool for 35% less load. Gold presses the shavings for 50k brass. Compare the estimated remaining times before choosing. You can leave the cut running without either action.
+
 On plates three and four, an oiled cutter can switch to coarse feed once it reaches 25% depth. Compare both times beside the gear and tap its numbered hub to shift. Coarse feed cuts 50% deeper per turn and requires 50% more torque. Tap again to return to fine feed if the drive slows. Four completed plates unlock automatic cams. Saves with cams already programmed keep their progress.
 
 **Program a cam.** Once all four plates are cut, drag a gold press to any teal table on the map. Hover before releasing to compare brass cost, batch size and premium. Every press and table can serve one cam per era. Match the numbers on the gears to follow an order. Queue another pair while the first runs. Drag either queued gear back to the Crown for a refund before cutting starts.
@@ -531,6 +533,15 @@ python3 tools/check_mix.py "$capture/mint.avi" --mint "$capture/mint.log"
 Once the Great Bell opens Tideforge and Cloudspire, watch the other district tab while the first lift runs. **Build in parallel** means you can pay now. **Plan in parallel** means the remaining shaft turns should pay for the second lift before the first finishes. **Need … brass** shows the shortfall when the two lifts would miss each other. You can still plan ahead and fit parts by hand. Drag a gear pair to preview how much the extra load would slow the first lift. A heavy load can stall both. If you see **X Torque → 1 Reduction**, keep holding the pair and press **X**, then **1**. The number key commits the choice and releasing the mouse keeps it. The displayed time covers both lifts. Gear suggestions account for the entire lift, including any heavier second stage.
 
 ## Inspection and pacing
+
+**Replay a single chapter.** Use `indexing`, `orchard` or `hours` to run the campaign gestures from the corresponding playtest save. The clock starts at zero for that chapter. The log identifies pauses longer than 20 simulated seconds by completion count and drive setting. Append `--explore` to take the slower route. The replay mutes audio.
+
+```sh
+godot --headless --script tests/focused_route.gd -- hours
+NORTH_SHOTS="/tmp/clockhaven-mill-shots" godot --script tests/focused_route.gd -- indexing
+```
+
+The second command captures the steel options and the drag in `swarf-0.png`, `swarf-6.png` and `swarf-drag.png`. Use an isolated save directory when enabling `NORTH_SAVE_TEST=1`.
 
 Run `godot --headless --script tests/crown_route.gd` for a first-era Crown visit with all four cables unbooked. The replay dispatches four shipments, traces 24 stars and brings four empty carts home. It allows one second per decision and 0.8 seconds per camera flight. Append `-- --explore` for four seconds per decision. Both start with 200,000 brass and use the standard campaign workshop levels. This measures optional work after the tenth beacon when no shipments were made earlier.
 

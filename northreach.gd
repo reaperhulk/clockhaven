@@ -2808,7 +2808,7 @@ func input(game, event):
 		if sunline.held==20: sunline.east.sweep(sunline,game,pointer)
 		if sunline.held==10: sunline.mosaic.sweep(sunline,game,pointer)
 		if pawl_index>=0: track_pawl(game)
-		if (held>=0 or die_source>=0) and start.distance_to(pointer)>=9: link_dragged = true
+		if (held>=0 or die_source>=0 or cutter.held==12) and start.distance_to(pointer)>=9: link_dragged = true
 		if selector_down and start.distance_to(pointer)>=9: selector_down = false
 		if assist.held: assist.move(game,pointer)
 		mill.draw_thread(game,pointer)

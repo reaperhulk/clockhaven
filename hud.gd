@@ -3598,7 +3598,7 @@ func controls_menu():
 				["Drag blank","Choose one of three cutters"],
 				["Small gear","More speed and higher load"],
 				["Large gear","Less torque needed"],
-				["Gold lights","Slots left on each cutter"],
+				["Steel at 50%","Drag oiled hub to clear or sell"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])

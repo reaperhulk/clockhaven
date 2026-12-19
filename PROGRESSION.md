@@ -138,7 +138,9 @@ Each plate takes two brass, two bronze and two steel blanks, with two slots per 
 
 The third and fourth plates allow a coarser feed once an oiled pilot groove reaches 25% depth. Tapping the hub trades 50% more cutting torque for 50% more travel per turn. The estimate uses loaded line speed for both settings. Switching feed preserves the cut depth and the next blank’s travel. The next blank starts when the current tool reaches its new stop.
 
-The active route queues work, oils cuts, groups alloys on the last two plates and shifts when the estimate improves. It takes 11m04s. The longest gap between gestures fell from 74 to 37 seconds. The exploratory route fills each head in sequence without oil or a queue and takes 18m59s. Both are scripted. The longest individual interval in the latter run was 73 seconds including decision time.
+An oiled steel blank sheds shavings at 50% depth. Drag its hub to the faster idle spindle to clear the tool and reduce the remaining load by 35%, or to the slower one to press the shavings for 50k brass. Either choice leaves the shaft travel, feed pitch and queued cut unchanged. Returning a drag to the original hub cancels it. A tap still shifts the feed.
+
+The active route queues work, oils cuts, groups alloys on the last two plates and shifts when the estimate improves. It clears the tool when that saves at least three seconds and sells the shavings otherwise. This took 10m47s, including four sales for 200k brass. The longest gap between gestures fell from 37 to 31 seconds. The exploratory route fills each head in sequence without oil or a queue and takes 18m59s. Both are scripted. The longest individual interval in the latter run was 73 seconds including decision time.
 
 Run `INDEX_FILM=/tmp/mill godot --audio-driver Dummy -s tests/industrial_route.gd` with an isolated save directory to record 375 frames at 30 fps. The replay checks nine gear contacts and all three cutter velocities on every frame, including engagement and oiling. The main route resumes from the pre-replay simulation state.
 

@@ -26,6 +26,8 @@ var feed := []
 var cycles := []
 var painting := -1
 var stock := []
+var shavings := []
+const FLUSH = preload("res://audio/reel.wav")
 
 func origin() -> Vector3:
 	return N.center(9)+N.table_offset(9)+OFFSET
@@ -88,6 +90,11 @@ func build(map):
 		blank.ring(.228,.489,.438,.119,GOLD)
 		for j in 16: blank.bar(j*TAU/16,.466,.53,.086,.446,.102,GOLD)
 		stock.append(blank.attach(gear,c.metal))
+		var chips := M.new()
+		for j in 24:
+			var a := TAU*j/24
+			chips.bar(a,.31,.456,.046,.512+.013*(j%3),.042,BLANKS[2] if j%2 else STEEL,.065)
+		shavings.append(chips.attach(stock[k],c.metal))
 		var cup := Z*(r*.713)+U*.37
 		c.drum(gear,cup,.135,.18,RUST,.159)
 		cups.append(c.drum(gear,cup+U*.106,.117,.062,GOLD))
@@ -132,6 +139,7 @@ func sync(map,s):
 		cups[k].material_override = c.finish_for("54ebed" if I.ready(s,k) else "a54e31")
 		var cutting: bool = job and job.head==k
 		stock[k].visible = cutting
+		shavings[k].visible = cutting and I.swarf(s) and not (inside and held==12 and stage==n)
 		if cutting:
 			stock[k].material_override = c.finish_for(BLANKS[I.material(n,job.pin)])
 			stock[k].position.y = .3*I.progress(s,job)
@@ -163,6 +171,9 @@ func press(game,p: Vector2) -> bool:
 	if s.index_cuts.size()==stage+2 and Rect2(813,599,388,55).has_point(p):
 		held = 9
 		return true
+	if I.swarf(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
+		held = 12
+		return true
 	if I.adjustable(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
 		held = 11
 		return true
@@ -186,7 +197,19 @@ func release(game,p: Vector2):
 	var n := I.done(s)
 	if i<0 or stage/6!=n/6: return
 	var ok := false
-	if i==11:
+	if i==12:
+		if stage!=n or not I.swarf(s): return
+		var job := I.active(s)
+		for k in 3:
+			if point(game,feed[k]).distance_to(p)>46: continue
+			if k==job.head:
+				if not game.north.link_dragged and point(game,feed[k]).distance_to(p)<38: ok = I.shift(s)
+				break
+			elif I.route(s,k):
+				game.play_sound(FLUSH if k==I.fast_idle(job) else game.PRESS_HIT,-7.,p.x)
+				game.save()
+				return
+	elif i==11:
 		if n==stage and I.adjustable(s) and point(game,feed[I.active(s).head]).distance_to(p)<38:
 			ok = I.shift(s)
 	elif i==9:
@@ -227,6 +250,8 @@ func overlay(h) -> Array:
 		for i in 3: h.label(815+i*134,242,I.MATERIAL[i],18,BLANKS[i],true)
 	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60./TAU
 	var oil := false
+	var chips := I.swarf(s) and not aiming
+	var dragging := chips and held==12 and stage==n
 	for k in 3:
 		var p := point(game,feed[k])
 		var left := I.slots(s,k)
@@ -244,7 +269,15 @@ func overlay(h) -> Array:
 			var slot: int = N.governor_slot(s,load) if s.governor else s.couplings[4]
 			var speed := N.forecast(s,slot,load).y if slot else 0.
 			sub = "%.1f N·m on line   •   "%load+("~%.0f s"%[I.turns(n,tip)*60.*teeth/(32.*speed)] if speed>.01 else "Stall")
-		h.label(815,y+26,sub,17,h.FAINT)
+		if chips and not cutting:
+			var fast := k==I.fast_idle(job)
+			color = h.MINT if fast else h.GOLD
+			var time := I.seconds(s,job,1.,I.CLEARED if fast else 1.)
+			sub = "Clear   •   −35% load" if fast else "Press   •   +%dk brass"%(I.SALVAGE/1000)
+			sub += "   •   Stall" if is_inf(time) else "   •   ~%.0f s left"%time
+			h.ring(p,40,color)
+			if dragging and p.distance_to(game.north.pointer)<=46: h.ring(p,46,color)
+		h.label(815,y+26,sub,17,color if chips and not cutting else h.FAINT)
 		h.panel(p.x-27,p.y-17,54,34,h.INK,color,16)
 		h.label(p.x-27,p.y+6,str(teeth),17,color,true,54)
 		if cutting:
@@ -269,7 +302,7 @@ func overlay(h) -> Array:
 		if job.has("oiled"):
 			help = "Oiled   •   Cutting load reduced by 45%"
 			if n>=6 and not queue and n%6!=5: help = "Queue the same cutter to reuse oil" if n<12 else "Queue the same cutter or alloy to reuse oil"
-			if n>=12 and not aiming and held not in range(6,9):
+			if n>=12 and not dragging and not aiming and held not in range(6,9):
 				if I.adjustable(s):
 					var now := I.seconds(s,job,1.)
 					var alt := I.seconds(s,job,I.factor(job))
@@ -287,7 +320,21 @@ func overlay(h) -> Array:
 					help = "Tap hub for %s feed   •   %.1f → %.1f N·m"%[mode.to_lower(),job.load,job.load*I.factor(job)]
 					if is_inf(alt): help = "Coarse feed would stall   •   Try Reduction"
 				else: help = "At 25% depth, tap the cutting hub to change feed"
-		if rpm<.01 and not job.get("coarse",false): help = "Stalled   •   Press 1 for Reduction or A for the governor"
+		if chips:
+			var src := point(game,feed[job.head])
+			h.ring(src,33,h.WHITE)
+			help = "Drag steel hub to teal for less load or gold for brass"
+			if dragging:
+				var dst: Vector2 = game.north.pointer
+				if src.distance_to(dst)>12: game.north.arrow(h,src,dst,h.WHITE)
+				for i in 12:
+					var a := Vector2.from_angle(i*TAU/12.)
+					h.draw_line(dst+a*9.,dst+a*16.+a.orthogonal()*6.,h.INK,6,true)
+					h.draw_line(dst+a*9.,dst+a*16.+a.orthogonal()*6.,BLANKS[2],3,true)
+		elif job.has("chips") and not aiming:
+			help = "Flutes clear   •   35% less load" if job.chips==I.fast_idle(job) else "Shavings pressed   •   +50k brass"
+			if I.adjustable(s): help += "   •   Tap hub to shift"
+		if rpm<.01 and (not job.get("coarse",false) or not s.couplings[4]): help = "Stalled   •   Press 1 for Reduction or A for the governor"
 	if aiming and not queue and s.brass<I.COST[I.material(n,tip)]:
 		help = "Need %s more brass for this blank"%h.amount(ceili(I.COST[I.material(n,tip)]-s.brass))
 	h.label(815,510,text,20,h.GOLD,true)

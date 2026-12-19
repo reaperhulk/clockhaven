@@ -1,0 +1,54 @@
+extends "res://tests/industrial_route.gd"
+## Run the campaign's actual gestures against one shipped chapter save.
+## The opening view and the entry gesture are part of each test.
+const FOCUSED_SUITES := {
+	"indexing": preload("res://tests/indexing.gd"),
+	"orchard": preload("res://tests/orchard.gd"),
+	"hours": preload("res://tests/hours.gd"),
+}
+var section := ""
+
+func run():
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or not FOCUSED_SUITES.has(args[0]):
+		printerr("Choose a chapter after -- from ",FOCUSED_SUITES.keys())
+		quit(2)
+		return
+	section = args[0]
+	if output:
+		if DisplayServer.get_name()=="headless":
+			printerr("NORTH_SHOTS needs a rendered session")
+			quit(2)
+			return
+		DirAccess.make_dir_recursive_absolute(output)
+	game = load("res://main.tscn").instantiate()
+	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==section)
+	var s = game.chapters.load_start(game.survey,index)
+	assert(s!=null)
+	s.muted = true
+	set_meta("chapter",[index,s,""])
+	set_meta("playtest",true)
+	root.add_child(game)
+	game.set_process(false)
+	map = game.north
+	settle()
+	decision = 4. if "--explore" in args else 1.
+	key(KEY_ESCAPE)
+	settle()
+	await chapter(FOCUSED_SUITES[section])
+	report_captures()
+	game.free()
+	await process_frame
+	quit()
+
+func click(point: Vector2,down: bool,shift := true):
+	if down and elapsed-released>20.:
+		var s = game.state
+		var completed: int
+		match section:
+			"indexing": completed = N.Index.done(s)
+			"orchard": completed = s.Orchard.count(s)
+			"hours": completed = s.Hours.count(s)
+		print("Pause %.2fs ending at %.2fs | %s | %d complete | clutch %d"%[
+			elapsed-released,elapsed,section,completed,s.couplings[4]])
+	super.click(point,down,shift)
