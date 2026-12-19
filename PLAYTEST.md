@@ -458,3 +458,9 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 3. Replace two adjacent Direct pairs with Reduce followed by Boost. Compare the preview RPM with the fitted pair. Hover over each pair with **Display → Gears → Full**. Can you hear the change in speed? Watch the cyan marks on the other wheels for jumps. Is the trade preview clear?
 4. Start a test and watch the joint between each pair. Do the teeth stay aligned through a shift? Can you see how far the test has progressed?
 5. Retest an earlier span after matching another star. Did the reward match your expectation?
+
+### High Line seals
+
+1. After linking span 25, select Economy. Try moving a reduction earlier without missing either arrow. Does the torque readout tell you whether this helped?
+2. Earn the teal seal, then switch to Sprint on the same span. Can you increase the combined turns while keeping both marked speeds?
+3. Tap the starred Economy tab. Do the gear arrangement and the load return to the values you expected? Try Next seal and check that you reach an unfinished challenge.

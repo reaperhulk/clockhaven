@@ -3602,11 +3602,15 @@ func controls_menu():
 					["Drag gear pair","Fit a numbered stage"],
 					["Tap a stage","Cycle its gear pair"],
 					["Direct","Keep the current speed"],
-					["Reduce / Boost","Step down / up one ratio"],
+					["Reduce / Boost","Step down / up one ratio"]] + ([
+					["Match arrows","Keep required speeds"],
+					["Economy","Minimize span torque"],
+					["Sprint","Maximize turns per input"],
+					["Starred mode","Recall certified layout"]] if game.state.Beacons.High.count(game.state)==25 else [
 					["Stars","Match for extra trade"],
 					["Right arrow","Match to allow a test"],
 					["Test drive","Run one turn for 18B"],
-					["− and +","Change spans"]])
+					["− and +","Change spans"]]))
 			elif game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.Chimes.Echo.enabled(game.state):
 				control_section(670,175,"Echo Rings",[
 					["Tap outer note","Hear and locate its echo"],

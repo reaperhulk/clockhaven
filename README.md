@@ -1085,3 +1085,14 @@ To record a 19-second sound check with music off and gears at Full, run the foll
 ```sh
 XDG_DATA_HOME="$(mktemp -d)" HIGH_WAV="$PWD/high.wav" godot --headless --audio-driver Dummy --script tests/echo_capture.gd -- --high
 ```
+
+### High Line seals
+
+After linking all 25 spans you can revisit any one of them for two optional challenges. Both require you to match the two arrows and stay between ×0.49 and ×2.04 at every shaft.
+
+* **Economy** asks for the least torque the span can draw. Try reducing early and boosting only when you need to reach a mark. Aim for 100% of the minimum load.
+* **Sprint** asks for the most combined revolutions of the six driven gears per input revolution. Try boosting early and reducing late. The governor may slow the input under the heavier load.
+
+Test the layout for one input turn. Each first success earns 300 trade and adds a row of enamel studs to the span. Teal marks Economy and red marks Sprint. Retests cost no brass. Tap a starred mode to recall the certified arrangement, then test to couple it. **Next seal** skips to an unfinished span in the selected mode. **Standard** returns to the original trade stars.
+
+To replay all 50 challenges and inspect both certified layouts, add `--seals` after `--high` in the visual capture command. This optional replay is separate from the main campaign timings.

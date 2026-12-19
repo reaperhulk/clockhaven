@@ -3,6 +3,8 @@ extends RefCounted
 ## 40/28, the ratio already used by the Crown Line below the towers.
 const Train = preload("res://drive_train.gd")
 const ZERO := [0.,0.,0.,0.,0.,0.]
+const CERTIFICATE := 300
+const MODES := ["Standard","Economy","Sprint"]
 const SIZE := 25
 const COST := 18000000000
 const TEETH := [28,34,40]
@@ -91,10 +93,60 @@ static func reward(s,index: int,path: Array) -> int:
 		if path[k]==target(s,index,k): trade += 180
 	return trade
 
+static func travel_sum(path: Array) -> float:
+	var turns := 0.
+	for step in path: turns += factor(step)
+	return turns
+
 static func load_for(s,path: Array) -> float:
-	var effort := 1.
-	for step in path: effort += .8*factor(step)
-	return effort*s.Rime.ratio(s)
+	return (1.+.8*travel_sum(path))*s.Rime.ratio(s)
+
+# Each stage can move at most one step relative to its neighbour.
+# The envelope reachable from all three fixed shafts is itself a
+# feasible train. Every intermediate speed contributes positive load.
+static func station(index: int) -> int:
+	return 1+index%3
+
+static func required(index: int) -> int:
+	return (index/3+index)%3-1
+
+static func optimum(s,index: int,mode: int) -> Array:
+	var direction := -1 if mode==1 else 1
+	var first := level(s,index)*direction
+	var fixed := required(index)*direction
+	var end := level(s,index,true)*direction
+	var result := []
+	for k in 6:
+		var bound := mini(2,mini(first+k+1,end+5-k))
+		result.append(direction*mini(bound,fixed+absi(station(index)-k)))
+	return result
+
+static func select(s,mode: int) -> bool:
+	if not inside(s) or count(s)!=SIZE or s.Post.busy(s) or mode not in range(3): return false
+	var h: Dictionary = s.fleet.beacons.high
+	h.mode = mode
+	if mode and h.built[h.at].has(mode):
+		var path := optimum(s,h.at,mode)
+		var prior := level(s,h.at)
+		for j in 6:
+			put(s,h.at,j,1+path[j]-prior)
+			prior = path[j]
+	return true
+
+static func next_missing(h: Dictionary) -> int:
+	var mode: int = h.get("mode",0)
+	if not mode: return -1
+	for offset in range(1,SIZE):
+		var i: int = (h.at+offset)%SIZE
+		if not h.built[i].has(mode): return i
+	return -1
+
+static func certificates(h: Dictionary) -> int:
+	var n := 0
+	for span in h.built:
+		for m in [1,2]:
+			if span.has(m): n += 1
+	return n
 
 static func engage(s,index: int) -> bool:
 	if not inside(s) or s.Post.busy(s): return false
@@ -102,6 +154,8 @@ static func engage(s,index: int) -> bool:
 	if index!=b.high.at: return false
 	var path := levels(s,index,b.high.drafts[index])
 	if not valid(s,index,path): return false
+	var mode: int = b.high.get("mode",0)
+	if mode and (count(s)!=SIZE or path!=optimum(s,index,mode)): return false
 	if index==count(s):
 		if s.brass<COST: return false
 		s.brass -= COST
@@ -126,10 +180,17 @@ static func finish(s):
 	var h: Dictionary = b.high
 	var i: int = b.proof.index
 	var draft: Array = h.drafts[i]
-	var earned := reward(s,i,levels(s,i,draft))
+	var mode: int = h.get("mode",0)
+	var earned := 0 if mode else reward(s,i,levels(s,i,draft))
 	var best: int = 0 if i==count(s) else h.built[i].best
 	if i==count(s): h.built.append({})
-	h.built[i] = {"parts":draft.duplicate(),"mount":offsets(h,i).duplicate(),"best":maxi(best,earned)}
+	var span: Dictionary = h.built[i]
+	span.parts = draft.duplicate()
+	span.mount = offsets(h,i).duplicate()
+	span.best = maxi(best,earned)
+	if mode and not span.has(mode):
+		span[mode] = true
+		b.trade += CERTIFICATE
 	b.trade += maxi(0,earned-best)
 	b.erase("proof")
 	s.Honey.tune(s)

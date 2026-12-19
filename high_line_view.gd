@@ -5,6 +5,7 @@ const ENTRY := Rect2(89,238,190,47)
 const BACK := Rect2(62,118,170,46)
 const PREV := Rect2(960,118,64,46)
 const NEXT := Rect2(1154,118,64,46)
+const MISSING := Rect2(56,362,174,45)
 const CLUTCH := Rect2(911,575,296,69)
 const PITCH := 3.4
 const STEP := .62
@@ -22,6 +23,7 @@ var notice := ""
 var root: Node3D
 var groups := {}
 var seen := -1
+var earned := false
 var moving := []
 var drivers := PackedFloat64Array([0.,0.,0.,0.,0.,0.])
 var cache := []
@@ -69,6 +71,15 @@ func bed() -> Mesh:
 
 func casting(c,key: int) -> Mesh:
 	if key==6: return bed()
+	if key>=9:
+		var m := M.new()
+		for j in 6:
+			var first := m.vertices.size()
+			m.disk(.42,.04,.16,GOLD,12,false)
+			m.disk(.33,.14,.05,JADE if key==9 else Color("cb4929"),12,false)
+			m.disk(.14,.18,.04,PALE,6,false)
+			shift(m,first,X*(j+.5)*PITCH)
+		return m.bake()
 	if key==7:
 		var m := M.new()
 		m.disk(.127,.5,1.,NAVY,16,false)
@@ -110,7 +121,7 @@ func sync(w,parent,map,s,show: bool):
 	if not root.is_visible_in_tree(): return
 	var at: int = h.at if show or H.active(s) else -1
 	var draft: Array = h.drafts[at] if at>=0 else []
-	var stamp := [at,draft,H.offsets(h,at),H.count(s)]
+	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h)]
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()
@@ -123,6 +134,10 @@ func sync(w,parent,map,s,show: bool):
 			var start: Vector3 = w.towers[i].rod.position+U*LIFT
 			if index==at: origin = start
 			add(map.city,6,Transform3D(Basis.IDENTITY,start))
+			if index<h.built.size():
+				for mode in [1,2]:
+					if h.built[index].has(mode):
+						add(map.city,8+mode,Transform3D(Basis.IDENTITY,start+Vector3.BACK*(2.53 if mode==1 else -2.53)))
 			for side in 2:
 				var top: float = LIFT+5*STEP*side+.17
 				shafts[i+side] = maxf(top,shafts.get(i+side,0.))
@@ -180,6 +195,9 @@ func visit(g,index: int):
 	g.north.view_rail(g,-13)
 	g.save()
 
+func tab(mode: int) -> Rect2:
+	return Rect2(56,200+mode*54,174,45)
+
 func press(g,p: Vector2):
 	held = -1
 	if H.active(g.state): return
@@ -187,8 +205,10 @@ func press(g,p: Vector2):
 	notice = ""
 	for k in 3:
 		if tray(k).has_point(p): held = k
+		if H.count(g.state)==H.SIZE and tab(k).has_point(p): held = 14+k
 	for k in 4:
 		if [BACK,PREV,NEXT,CLUTCH][k].has_point(p): held = 10+k
+	if MISSING.has_point(p) and H.next_missing(g.state.fleet.beacons.high)>=0: held = 17
 	var j := slot(g,p)
 	if j>=0: held = 20+j
 
@@ -200,6 +220,15 @@ func release(v,g,p: Vector2):
 	held = -1
 	if pick<0 or owner!=h.at or H.active(s): return
 	var parts: Array = h.drafts[owner]
+	if pick==17:
+		var missing := H.next_missing(h)
+		if missing>=0 and MISSING.has_point(p): visit(g,missing)
+		return
+	if pick in range(14,17):
+		if tab(pick-14).has_point(p) and H.select(s,pick-14):
+			g.play_sound(g.LATCH,-10.,p.x)
+			g.save()
+		return
 	if pick in range(10,14):
 		if not [BACK,PREV,NEXT,CLUTCH][pick-10].has_point(p): return
 		if pick==10:
@@ -208,6 +237,7 @@ func release(v,g,p: Vector2):
 		elif pick<13: visit(g,owner+(-1 if pick==11 else 1))
 		elif H.engage(s,owner):
 			seen = owner
+			earned = h.get("mode",0)!=0 and not h.built[owner].has(h.mode)
 			g.play_sound(g.LATCH,-7.)
 			g.save()
 		elif H.valid(s,owner,H.levels(s,owner,parts)):
@@ -224,7 +254,11 @@ func tick(g):
 	if H.active(s): seen = s.fleet.beacons.proof.index
 	elif seen>=0:
 		seen = -1
-		notice = "All 25 spans linked   •   Refit any span to improve trade" if H.count(s)==H.SIZE else "Shafts coupled   •   Choose + for the next span"
+		notice = "Try Economy or Sprint   •   Earn 300 trade per seal" if H.count(s)==H.SIZE else "Shafts coupled   •   Choose + for the next span"
+		if s.fleet.beacons.high.get("mode",0):
+			notice = "Seal earned   •   +300 trade" if earned else "Certified layout coupled"
+			if H.certificates(s.fleet.beacons.high)==50: notice = "All 50 seals earned   •   Both layouts saved"
+		earned = false
 		g.play_sound(g.BELL,-8.)
 		g.save()
 
@@ -277,7 +311,18 @@ func overlay(v,h) -> Array:
 	var live := H.active(s)
 	var known := i<H.count(s)
 	var goal := H.level(s,i,true)
+	var mode: int = data.get("mode",0)
+	var best := H.optimum(s,i,mode) if mode else []
 	var value := H.reward(s,i,path)
+	var certified: bool = mode!=0 and data.built[i].has(mode)
+	if H.count(s)==H.SIZE:
+		for m in 3:
+			var r := tab(m)
+			var text: String = H.MODES[m]
+			if data.built[i].has(m): text = "★ "+text
+			h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,h.MINT if m==mode else h.EDGE,12)
+			h.label(r.position.x,r.position.y+29,text,18,h.MINT if m==mode else h.GOLD,true,r.size.x)
+	if mode and H.next_missing(data)>=0: v.button(h,MISSING,"Next seal",not live)
 	var tip := "Drag a pair to a number   •   Tap a fitted pair to change it"
 	v.button(h,BACK,"Echo Rings",not live)
 	v.button(h,PREV,"−",not live and i>0)
@@ -285,16 +330,26 @@ func overlay(v,h) -> Array:
 	h.panel(1028,118,122,46,h.INK,h.EDGE,12)
 	h.label(1025,148,"Span %d"%(i+1),20,h.WHITE,true,127)
 	h.panel(253,112,685,64,h.INK,h.EDGE,14)
-	h.label(263,140,"Match the right shaft   •   %s  →  %s"%[speed(H.level(s,i)),speed(goal)],21,h.WHITE,true,665)
-	h.label(263,164,reading(s,i,hover,parts,path,sel>=0),16,h.GOLD,true,665)
+	var title := "Match the right shaft   •   %s  →  %s"%[speed(H.level(s,i)),speed(goal)]
+	var subtitle := reading(s,i,hover,parts,path,sel>=0)
+	if mode:
+		if mode==1:
+			title = "Minimize span torque   •   %.1f%% of minimum"%(100*H.load_for(s,path)/H.load_for(s,best))
+		else:
+			var source := H.factor(H.level(s,i))
+			title = "Shaft turns per input turn   •   %.2f / %.2f"%[H.travel_sum(path)/source,H.travel_sum(best)/source]
+		if hover<0: subtitle = "Keep both marked shafts at the requested speeds"
+	h.label(263,140,title,21,h.WHITE,true,665)
+	h.label(263,164,subtitle,16,h.GOLD,true,665)
 	for k in 6:
 		var p := seat(g,k)
 		var mark := H.target(s,i,k)
-		if k%2:
+		if mode and k!=5: mark = H.required(i)
+		if k==5 or (k==H.station(i) if mode else k%2!=0):
 			var lit: bool = k<path.size() and path[k]==mark
 			var tint: Color = h.MINT if lit else h.GOLD
 			h.panel(p.x-51,p.y-128,102,33,h.INK,tint,10)
-			h.label(p.x-51,p.y-105,("★ " if k<5 else "→ ")+speed(mark),17,tint,true,102)
+			h.label(p.x-51,p.y-105,("★ " if k<5 and not mode else "→ ")+speed(mark),17,tint,true,102)
 		if parts[k]<0 or sel==k:
 			h.draw_circle(p,25,h.INK)
 			h.ring(p,25,h.WHITE if sel==k else h.GOLD)
@@ -323,18 +378,28 @@ func overlay(v,h) -> Array:
 	h.label(656,629,(("Receiving" if live else "Under test load")+" %.1f rpm")%(rpm*H.factor(goal)),16,h.WHITE,true,243)
 	var label := "Test drive   •   18B brass"
 	if known: label = "Retest   •   +%d trade"%maxi(0,value-data.built[i].best)
+	if mode:
+		valid = valid and path==best
+		label = "Test saved layout" if certified else "Test   •   +%d trade"%H.CERTIFICATE
+		if not valid: label = "Refit the train"
+		tip = "Seal ready   •   Test one turn" if not certified else "Saved layout   •   Test to couple"
+		if path[5]!=goal or path[H.station(i)]!=H.required(i): tip = "Match both arrows to qualify"
+		elif not valid: tip = "Reduce earlier and boost later" if mode==1 else "Boost earlier and reduce later"
+		if not H.valid(s,i,path) and path[5]==goal: tip = "Keep every shaft between ×0.49 and ×2.04"
+	elif not live and valid: tip = "Shaft speeds match   •   Test to couple"
 	if live:
 		label = "Testing   •   %d%%"%(100.*H.progress(s))
 		tip = "One turn of the input shaft" if rpm>0 else "Stalled   •   Shift to reduction"
-	elif not valid:
+	elif not valid and not mode:
 		if parts.has(-1): label = "Fit all six pairs"
 		else:
 			label = "Check the ratios"
 			tip = "Output too fast   •   Reduce one pair" if path.back()>goal else "Output too slow   •   Boost one pair"
 			if path.back()==goal: tip = "Keep each stage between ×0.49 and ×2.04"
-	else: tip = "Shaft speeds match   •   %d trade   •   Test to couple"%value
+	elif not mode and not known: tip = "Shaft speeds match   •   %d trade   •   Test to couple"%value
 	if sel>=0: tip = "Preview   •   %s   •   Release to fit"%(NAMES[held])
 	if notice: tip = notice
 	v.button(h,CLUTCH,label,valid and not live)
 	if held in range(3): g.north.arrow(h,tray(held).get_center(),g.north.pointer,h.GOLD)
+	if H.count(s)==H.SIZE: return ["High Line   •   %d / 50 seals"%H.certificates(data),tip]
 	return ["High Line   •   %d / 25 spans"%H.count(s),tip]
