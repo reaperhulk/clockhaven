@@ -130,6 +130,25 @@ func starfall_start(survey,index: int):
 		s.advance(60.)
 	return s if high.Stars.enter(s) else null
 
+func high_noon_start(survey,index: int):
+	var s = daybreak_start(survey,index)
+	if not s: return null
+	var day = s.Beacons.High.Stars.Aurora.Day
+	for i in day.SIZE:
+		var pairs: Array = day.plan(s).pairs
+		var best := INF
+		var meet := 1
+		for j in pairs.size():
+			var turns := maxf(pairs[j].x,pairs[j].y)
+			if turns<best:
+				meet = j+1
+				best = turns
+		if not day.choose(s,meet): return null
+		var plan: Dictionary = day.plan(s)
+		if not day.adjust(s,plan.offset/plan.angle,.01) or not day.start(s): return null
+		s.advance_offline(90.)
+	return s if day.Noon.select(s,0) else null
+
 func daybreak_start(survey,index: int):
 	var s = aurora_start(survey,index)
 	if not s: return null
@@ -252,8 +271,8 @@ func draw(h):
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	var late: bool = STARTS[pick][1]=="songlines"
 	if late:
-		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall","aurora","daybreak"]
-		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall","Aurora","Daybreak"]
+		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall","aurora","daybreak","high_noon"]
+		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall","Aurora","Daybreak","High Noon"]
 		for k in actions.size():
 			var x := 213+120*(k%6)
 			var y := 605+57*(k/6)

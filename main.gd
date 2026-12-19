@@ -203,13 +203,13 @@ func _ready():
 			if state.Parade.count(state)==33:
 				north.sunline.line.enter(north.sunline,self,true)
 				north.sunline.line.parade.enter()
-				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals","replays","echoes","high","starfall","aurora","daybreak"]
+				north.sunline.line.parade.watch.inside = chapters.preset in ["firewatch","signals","replays","echoes","high","starfall","aurora","daybreak","high_noon"]
 				north.sunline.line.parade.canon = chapters.preset=="canon"
-				if chapters.preset in ["echoes","high","starfall","aurora","daybreak"]:
+				if chapters.preset in ["echoes","high","starfall","aurora","daybreak","high_noon"]:
 					north.sunline.line.parade.watch.chimes.visit(self,0,true)
 					chapters.initial = chapters.progress(self)
 				# Position the selected span before the first pointer event.
-				if chapters.preset in ["high","starfall","aurora","daybreak"]: north.sunline.sync(north,state)
+				if chapters.preset in ["high","starfall","aurora","daybreak","high_noon"]: north.sunline.sync(north,state)
 				# A temporary challenge opens on the playable view.
 				if flight and flight.is_running(): flight.custom_step(2.)
 				update_camera()
@@ -3555,9 +3555,10 @@ func act(action, hand_fitted := false):
 			if action is String and action.begins_with("chapter_"):
 				chapters.pick = int(action.substr(8))
 				return
-			if action not in ["begin","archive","unison","canon","firewatch","signals","replays","echoes","high","starfall","aurora","daybreak"]: return
+			if action not in ["begin","archive","unison","canon","firewatch","signals","replays","echoes","high","starfall","aurora","daybreak","high_noon"]: return
 			chapters.choosing = false
-			if action=="daybreak": trial = chapters.daybreak_start(survey,chapters.pick)
+			if action=="high_noon": trial = chapters.high_noon_start(survey,chapters.pick)
+			elif action=="daybreak": trial = chapters.daybreak_start(survey,chapters.pick)
 			elif action=="aurora": trial = chapters.aurora_start(survey,chapters.pick)
 			elif action=="starfall": trial = chapters.starfall_start(survey,chapters.pick)
 			elif action=="high": trial = chapters.high_start(survey,chapters.pick)

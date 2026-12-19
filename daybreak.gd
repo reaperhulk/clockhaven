@@ -1,6 +1,7 @@
 extends RefCounted
 ## Two shutters meet on one of the player's original Aurora runs.
 ## All times here are angles on the common input shaft, including the delay.
+const Noon = preload("res://noon.gd")
 const SIZE := 23
 const BASE := 900
 const BONUS := 250
@@ -32,7 +33,9 @@ static func enter(s) -> bool:
 static func back(s) -> bool:
 	if not inside(s) or s.Post.busy(s): return false
 	var d: Dictionary = s.fleet.beacons.aurora
-	if d.day.at<count(s): select_route(d,SIZE)
+	if d.day.at<count(s):
+		d.day.erase("noon")
+		select_route(d,SIZE)
 	else:
 		d.day.inside = false
 		d.path = []
@@ -48,6 +51,7 @@ static func retry(s,i: int) -> bool:
 static func choose(s,j: int) -> bool:
 	if not inside(s) or s.Post.busy(s): return false
 	var d: Dictionary = s.fleet.beacons.aurora
+	if d.day.has("noon") and not Noon.connected(d): return false
 	if j<=0 or j>=d.path.size()-1: return false
 	if d.day.meet!=j:
 		d.day.meet = j
@@ -99,15 +103,17 @@ static func start(s) -> bool:
 	if not inside(s) or s.Post.busy(s): return false
 	var b: Dictionary = s.fleet.beacons
 	var d: Dictionary = b.aurora
+	if d.day.has("noon") and not Noon.connected(d): return false
 	if not d.day.aligned or d.day.meet<1: return false
 	var p := plan(s)
-	if not is_equal_approx(d.day.delay,p.offset) or (d.day.at<count(s) and not p.gold): return false
+	if not is_equal_approx(d.day.delay,p.offset) or (not d.day.has("noon") and d.day.at<count(s) and not p.gold): return false
 	for j in p.left.size(): p.left[j] += maxf(0.,p.offset)
 	for j in p.right.size(): p.right[j] += maxf(0.,-p.offset)
 	var ref_speed: float = s.Beacons.ratio(s,s.Beacons.High.SPANS[d.path.front()])
 	b.proof = {"index":d.path.front(),"start":s.Honey.travel(s),
 		"load":s.Beacons.High.Stars.Aurora.load_for(s,d.path),"stroke":p.angle*ref_speed/TAU,
 		"stops":p.left,"return_stops":p.right,"gold":p.gold}
+	if d.day.has("noon"): b.proof.noon = Noon.medals(s,p.angle)
 	s.Honey.tune(s)
 	return true
 
@@ -115,12 +121,18 @@ static func finish(s):
 	var b: Dictionary = s.fleet.beacons
 	if not b.get("proof",{}).has("return_stops") or s.Beacons.High.progress(s)<.999999: return
 	var d: Dictionary = b.aurora
-	var record := {"meet":d.day.meet,"gold":b.proof.gold}
-	if d.day.at==count(s):
-		d.day.records.append(record)
-		b.trade += BASE
-	else: d.day.records[d.day.at] = record
-	if record.gold: b.trade += BONUS
+	var trial: int = d.day.noon.index if b.proof.has("noon") else -1
+	if trial>=0:
+		Noon.award(s,b.proof.noon)
+	else:
+		var record := {"meet":d.day.meet,"gold":b.proof.gold}
+		if d.day.at==count(s):
+			d.day.records.append(record)
+			b.trade += BASE
+		else: d.day.records[d.day.at] = record
+		if record.gold: b.trade += BONUS
 	b.erase("proof")
 	select_route(d,count(s))
+	if trial>=0 and Noon.total(d.day)<2*Noon.RUNS.size():
+		Noon.select(s,Noon.next(d.day) if Noon.earned(d.day,trial)==3 else trial)
 	s.Honey.tune(s)

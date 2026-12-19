@@ -1173,3 +1173,11 @@ After 25 links, each Firewatch tower can carry a pin wheel. Towers 1–4 have fo
 The wheel draws 2 N·m plus 0.25 per pin and 0.18 per pitch step above note 1, reflected through the selected beacon. The clutch releases after one turn. A pin reaches the pickup halfway through its division of the wheel. A saved performance tracks unwrapped input travel. Disconnecting the shaft stops the wheel. Offline travel settles trade without playing old notes on return.
 
 The campaign checks all 33 wheels with pointer input and tests the active wheel's rotation against the beacon spindle. Set `CARILLON_WAV` to a writable WAV path on a run with an audio driver to record tower 21 in real time.
+
+## High Noon · optional optimization after Daybreak
+
+Complete all 23 Daybreak meetings to open twelve crossings. Missed suns stay available. Each crossing uses two endpoints from the existing city. Trace up to ten installed pipes without visiting a clock twice, choose an interior meeting clock and delay the shorter trip until both lights arrive together. The proof leaves the installed routes and original meeting records intact.
+
+Each clock draws 0.55 N·m times its shaft speed relative to the drive. Its shutter takes a quarter or half of a local revolution. A faster shaft opens sooner and costs more torque. Teal rewards the lowest total pipe load. Gold rewards the smallest number of drive turns until the lights meet. Switching gear changes real time and stall margin while the turn target stays fixed. The game searches the player's connected paths and meeting points for both optima. Each medal pays 300 trade once, up to 7,200 total. No further unlock depends on these medals.
+
+On the chapter save, five crossings require separate routes to achieve both targets. The rendered test earned 24 medals in 17 launches over 171 simulated seconds with known solutions and one second per action. This measures execution only. Time spent exploring branches and comparing clock loads needs player testing. Track this challenge separately from time to Daybreak.

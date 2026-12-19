@@ -3604,16 +3604,28 @@ func controls_menu():
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
 			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
-				control_section(670,175,"Daybreak",[
-					["A and B","Lights start at both ends"],
-					["Tap a clock or row","Choose where to meet"],
-					["Single ring","Quarter turn to leave"],
-					["Double ring","Half turn to leave"],
-					["Meeting clock","No turn to leave"],
-					["Slide pin to ring","Wait on the shorter side"],
-					["Launch","Earn 900 trade"],
-					["Fastest meeting","+250 and a sun"],
-					["After 23 pairs","Tap + to revisit"]])
+				if game.state.fleet.beacons.aurora.day.has("noon"):
+					control_section(670,175,"High Noon",[
+						["Crossing number","Switch routes"],
+						["Trace A to B","Use up to ten pipes"],
+						["Tap earlier clock","Unwind to that clock"],
+						["Redraw","Start the path again"],
+						["Interior clock","Pick a meeting point"],
+						["Slide pin to ring","Delay the shorter run"],
+						["Teal medal","Lowest pipe torque"],
+						["Gold medal","Fewest drive turns"],
+						["Each medal","+300 trade once"]])
+				else:
+					control_section(670,175,"Daybreak",[
+						["A and B","Lights start at both ends"],
+						["Tap a clock or row","Choose where to meet"],
+						["Single ring","Quarter turn to leave"],
+						["Double ring","Half turn to leave"],
+						["Meeting clock","No turn to leave"],
+						["Slide pin to ring","Wait on the shorter side"],
+						["Launch","Earn 900 trade"],
+						["Fastest meeting","+250 and a sun"],
+						["After 23 pairs","Tap + to revisit"]])
 			elif game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.inside(game.state):
 				control_section(670,175,"Aurora",[
 					["Drag or tap","Wire S to the arrow"],
@@ -4571,6 +4583,10 @@ func controls_menu():
 				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
+			if game.state.fleet.beacons.aurora.day.has("noon"):
+				label(147,673,"Targets use the pipes you built. Faster shafts take fewer turns to open a shutter and draw more torque.",17,WHITE,false,986)
+				label(147,698,"Earn the two medals on separate paths if needed. Your original Aurora routes stay in place.",16,MINT,false,986)
+				return
 			label(147,673,"Compare the bright numbers. The lowest earns a sun. The ring around the waiting light counts down.",17,WHITE,false,986)
 			label(147,698,"Both lights follow the same drive. You can change gears without losing alignment.",16,MINT,false,986)
 			return

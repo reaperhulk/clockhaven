@@ -14,14 +14,17 @@ static func count(s) -> int:
 	return s.fleet.beacons.get("songs",[]).size() if s.fleet.has("beacons") else 0
 
 static func title(s) -> String:
-	if s.Beacons.High.Stars.Aurora.Day.inside(s): return "Daybreak"
+	if s.Beacons.High.Stars.Aurora.Day.inside(s): return "High Noon" if s.fleet.beacons.aurora.day.has("noon") else "Daybreak"
 	if s.Beacons.High.Stars.Aurora.inside(s): return "Aurora"
 	if s.Beacons.High.Stars.inside(s): return "Starfall"
 	if s.Beacons.High.inside(s): return "High Line"
 	return "Echo Rings" if Echo.enabled(s) else "Dawn Carillon"
 
 static func progress(s) -> String:
-	if s.Beacons.High.Stars.Aurora.Day.inside(s): return "%d / 23 meetings"%s.Beacons.High.Stars.Aurora.Day.count(s)
+	if s.Beacons.High.Stars.Aurora.Day.inside(s):
+		var day: Dictionary = s.fleet.beacons.aurora.day
+		if day.has("noon"): return "%d / 24 medals"%s.Beacons.High.Stars.Aurora.Day.Noon.total(day)
+		return "%d / 23 meetings"%s.Beacons.High.Stars.Aurora.Day.count(s)
 	if s.Beacons.High.Stars.Aurora.inside(s): return "%d / 25 clocks"%(s.Beacons.High.Stars.Aurora.count(s)+1)
 	if s.Beacons.High.Stars.inside(s): return "%d / 25 maps"%s.Beacons.High.Stars.count(s)
 	if s.Beacons.High.inside(s): return "%d / 25 spans"%s.Beacons.High.count(s)

@@ -1182,3 +1182,13 @@ Launch both lights for 900 trade. The fastest meeting on that pipe earns a sun a
 Use `--daybreak` alone with `tests/echo_capture.gd` for a short replay from the chapter preset. Add `--daybreak` to the `--high --stars --aurora` capture to test the full sequence. The replay solves each pair from the installed tooth counts and checks both rendered positions, an offline stall, a shift during travel and a missed bonus.
 
 Mint plays the Aurora glass shutter. Amber strikes a shorter wooden resonator an octave below the glass, so the two contacts remain distinct even when they play the same note together. CI records the ninth and tenth meetings in `inspection-audio/daybreak.wav` and checks the pitch and stereo position of each simultaneous contact.
+
+### High Noon
+
+After all 23 Daybreak meetings, choose **High Noon**. Missed suns can wait. To try it immediately, use **Display → Choose chapter → Songlines → High Noon**. This temporary session leaves your main save untouched.
+
+Follow existing pipes from A to B with taps or a drag. Leave at least one clock between them and use at most ten pipes. Tap an earlier clock to unwind, or choose **Redraw** after you reach B. Hover over clocks to compare them. A faster shaft opens a shutter in fewer turns of the shared drive but draws more torque.
+
+Pick an interior clock to meet, slide the brass pin into the ring, and launch. The teal medal rewards the lowest total pipe torque. Gold rewards the fewest drive turns until both lights meet. The two targets can require different routes. Each medal pays 300 trade once. A crossing stays open until you have both, then the next unfinished one opens. Select another number to switch crossings. **All suns** takes you back to Daybreak.
+
+Run `godot --headless --script tests/noon.gd` to solve all twelve crossings on the chapter save. For visual inspection, omit `--headless` and set `NORTH_SHOTS` to a capture folder.

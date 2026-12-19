@@ -4,6 +4,8 @@ const RESONATOR = preload("res://audio/resonator.wav")
 const RAIL := Rect2(412,119,456,49)
 const WIDTH := 210.
 const ORANGE := Color("ffa367")
+const N = D.Noon
+var noon = preload("res://noon_view.gd").new()
 var held := -1
 var pulse := [-1,-1]
 
@@ -26,14 +28,27 @@ func clock_at(a,v,g,p: Vector2) -> int:
 func press(a,v,g,p: Vector2):
 	held = -1
 	if g.state.Beacons.High.active(g.state): return
+	var d: Dictionary = g.state.fleet.beacons.aurora
 	if a.BACK.has_point(p): held = 25
+	elif d.day.at==D.SIZE and a.DAY.has_point(p): held = 28
+	elif d.day.has("noon") and noon.REDRAW.has_point(p): held = 29
+	elif d.day.has("noon") and not N.connected(d):
+		for i in N.RUNS.size():
+			if noon.card(i).has_point(p):
+				held = 30+i
+				return
+		if a.hit(v,g,p)>=0:
+			held = 42
+			noon.last = -1
+			noon.trace(a,v,g,p)
 	elif a.SEND.has_point(p): held = 26
 	elif RAIL.has_point(p):
 		held = 27
 		drag(a,v,g,p)
 	else: held = clock_at(a,v,g,p)
 
-func drag(_a,_v,g,p: Vector2):
+func drag(a,v,g,p: Vector2):
+	if held==42: return noon.trace(a,v,g,p)
 	if held!=27: return
 	var d: Dictionary = g.state.fleet.beacons.aurora.day
 	var before: bool = d.aligned
@@ -48,6 +63,14 @@ func release(a,v,g,p: Vector2):
 	if pick==27: drag(a,v,g,p)
 	held = -1
 	if pick==25 and a.BACK.has_point(p): D.back(s)
+	elif pick==28 and a.DAY.has_point(p):
+		if N.select(s,N.next(d.day)):
+			d.day.erase("last_noon")
+			noon.note = ""
+	elif pick==29 and noon.REDRAW.has_point(p):
+		if N.extend(s,d.path.front()): noon.note = ""
+	elif pick in range(30,42) and noon.card(pick-30).has_point(p):
+		if N.select(s,pick-30): noon.note = ""
 	elif pick==26 and a.SEND.has_point(p) and D.start(s):
 		pulse = [0,0]
 		g.play_sound(g.LATCH,-10.)
@@ -77,9 +100,15 @@ func overlay(a,v,c,h) -> Array:
 	var d: Dictionary = s.fleet.beacons.aurora
 	var day: Dictionary = d.day
 	var live: bool = s.Beacons.High.active(s)
-	var retry: bool = day.at<D.count(s)
-	c.button(h,a.BACK,"All suns" if retry else "Aurora",not live)
+	var challenge := day.has("noon")
+	var retry: bool = not challenge and day.at<D.count(s)
+	c.button(h,a.BACK,"All suns" if retry or challenge else "Aurora",not live)
 	if day.at==D.SIZE:
+		c.button(h,a.DAY,"High Noon   •   %d / 24 medals   →"%N.total(day),true)
+		if N.total(day)==24:
+			h.panel(1048,180,194,80,h.INK,h.GOLD,12)
+			h.label(1048,210,"All 24 medals",18,h.GOLD,true,194)
+			h.label(1048,239,"+7,200 trade",17,h.MINT,true,194)
 		var total := 0
 		for i in D.SIZE:
 			if day.records[i].gold:
@@ -90,13 +119,19 @@ func overlay(a,v,c,h) -> Array:
 			h.ring(p,20,h.GOLD)
 			h.label(p.x-22,p.y+7,"+",22,h.GOLD,true,44)
 		return ["Daybreak   •   %d / 23 suns"%total,"Tap + to find a faster meeting and earn 250 trade" if total<D.SIZE else "Every pair meets at its fastest clock"]
+	if challenge and not live:
+		c.button(h,noon.REDRAW,"Redraw",d.path.size()>1)
+		if not N.connected(d):
+			var info := noon.board(a,v,h,d)
+			noon.targets(h,d)
+			return info
 	var path: Array = d.path
 	var m: int = day.meet
 	var plan := D.plan(s)
 	var plans: Array = a.A.forecast(s,path,plan.angle)
 	var drive: Vector4 = plans[a.A.selected(s,plans)]
 	var ready: bool = day.aligned and (not retry or plan.gold)
-	var title := "Daybreak   •   %d / 23"%(day.at+1)
+	var title := "High Noon   •   Crossing %d / 12"%(day.noon.index+1) if challenge else "Daybreak   •   %d / 23"%(day.at+1)
 	var tip := "Tap a clock between A and B to meet"
 	if day.at>=6: tip = "Pick a meeting clock   •   Double rings take twice as long to leave"
 	var send := "Launch"
@@ -128,13 +163,15 @@ func overlay(a,v,c,h) -> Array:
 		var hover := path.find(clock_at(a,v,g,h.mouse))
 		draw_path(a,v,h,d,hover)
 		if plan.pairs.size()>1: draw_turns(h,plan.pairs,m,hover)
+		if challenge: noon.targets(h,d,plan.angle if m>=0 else -1.)
 		if m<0:
 			var prompt := "Compare the larger number in each row   •   Lowest wins   •   Sun +250"
+			if challenge: prompt = "Choose a meeting clock   •   Match either target for +300 trade"
 			if plan.pairs.size()==1: prompt = "Tap the only clock between A and B"
 			h.label(242,151,prompt,18,h.GOLD,true,796)
 		else:
 			draw_rail(h,day,plan)
-			title += "   •   Fastest" if plan.gold else "   •   Try another clock for +250"
+			if not challenge: title += "   •   Fastest" if plan.gold else "   •   Try another clock for +250"
 			tip = "Slide the brass pin into the ring to delay the shorter run"
 			if retry and not plan.gold: tip = "Tap a different clock to find the fastest meeting"
 			elif held==27 or ready:
@@ -142,6 +179,9 @@ func overlay(a,v,c,h) -> Array:
 				tip = wait+"   •   Slide to the ring"
 				if ready:
 					send = "Launch   +%d"%((0 if retry else D.BASE)+(D.BONUS if plan.gold else 0))
+					if challenge:
+						var gains := N.medals(s,plan.angle)&~N.earned(day,day.noon.index)
+						send = "Launch   +%d"%(N.PRIZE*((gains&1)+(gains>>1)))
 					tip = wait+"   •   Load %.1f / %.1f N·m   •   "%[drive.x,drive.y]+("%.1f s"%drive.w if is_finite(drive.w) else "Try Reduction")
 	c.button(h,a.SEND,send,ready and not live)
 	return [title,tip,plans if m>=0 else []]

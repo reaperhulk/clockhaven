@@ -1,0 +1,94 @@
+extends RefCounted
+const N = preload("res://noon.gd")
+const REDRAW := Rect2(1056,183,178,46)
+var last := -1
+var note := ""
+
+func card(i: int) -> Rect2:
+	return Rect2(34+(i%2)*101,224+(i/2)*63,94,54)
+
+func trace(a,v,g,p: Vector2):
+	var d: Dictionary = g.state.fleet.beacons.aurora
+	if N.connected(d): return
+	var k: int = a.hit(v,g,p)
+	if k<0 or k==last: return
+	last = k
+	if k==d.path.back(): return
+	var undo: bool = k in d.path
+	if N.extend(g.state,k):
+		note = ""
+		g.play_sound(a.REEL if undo else g.SEAT,-12.,p.x)
+	elif d.path.size()>N.LIMIT: note = "Ten pipes used   •   Tap an earlier clock to unwind"
+	elif d.path.size()==1 and k==d.day.noon.end: note = "Leave at least one clock between A and B"
+	else: note = "Trace the dashed pipes from the end of the teal line"
+
+func board(a,v,h,d: Dictionary) -> Array:
+	var g = h.game
+	var t: Dictionary = d.day.noon
+	var path: Array = d.path
+	a.shade_plan(h)
+	h.panel(242,119,796,49,h.INK,h.EDGE,12)
+	var hover: int = a.hit(v,g,h.mouse)
+	var heading := "Trace A to B   •   %d / 10 pipes   •   Hover over a clock to compare shafts"%(path.size()-1)
+	if hover>=0:
+		var rate: float = a.A.ratio(g.state,hover)
+		heading = "%d / 10 pipes   •   This clock draws %.3f N·m   •   Single gate %.3f turns"%[path.size()-1,.55*rate,.25/rate]
+	h.label(242,151,heading,18,h.WHITE,true,796)
+	h.label(34,204,"Crossings",19,h.WHITE,true,195)
+	for i in N.RUNS.size():
+		var box := card(i)
+		var mask := N.earned(d.day,i)
+		h.panel(box.position.x,box.position.y,94,54,h.PANEL,h.GOLD if i==t.index else h.EDGE,10)
+		h.label(box.position.x,box.position.y+23,str(i+1),17,h.GOLD if i==t.index else h.WHITE,true,94)
+		for j in 2:
+			var col: Color = h.MINT if j==0 else h.GOLD
+			var pos := box.get_center()+Vector2(25*j-12,12)
+			h.ring(pos,6,col)
+			if mask&(1<<j): h.draw_circle(pos,4,col)
+	var points := PackedVector2Array()
+	for k in 25: points.append(a.point(v,g,k))
+	for i in 25:
+		for j in t.links[i]:
+			if i>=j: continue
+			h.draw_line(points[i],points[j],h.INK,8.,true)
+			h.draw_dashed_line(points[i],points[j],h.FAINT,2.,6.,true,true)
+	for j in path.size()-1:
+		h.draw_line(points[path[j]],points[path[j+1]],h.MINT,5.,true)
+	for k in 25:
+		var p := points[k]
+		var label := "A" if k==path.front() else "B" if k==t.end else ""
+		var col: Color = h.GOLD if k==t.end else h.MINT if k in path or k in t.links[path.back()] else h.FAINT
+		var r := 21 if label else 13
+		h.draw_circle(p,r,h.INK)
+		h.ring(p,r,col)
+		if label: h.label(p.x-20,p.y+7,label,19,col,true,40)
+		else: h.draw_circle(p,5,col)
+		if k==path.back(): h.ring(p,r+5,h.MINT)
+		if k==hover: h.ring(p,r+8,h.WHITE)
+	return ["High Noon   •   Crossing %d / 12   •   %d / 24 medals"%[t.index+1,N.total(d.day)],note if note else "Follow built pipes   •   Tap an earlier clock to unwind"]
+
+func targets(h,d: Dictionary,angle := -1.):
+	var t: Dictionary = d.day.noon
+	var mask := N.earned(d.day,t.index)
+	h.panel(1048,250,194,192,h.INK,h.EDGE,14)
+	var load: float = h.game.state.Beacons.High.Stars.Aurora.load_for(h.game.state,d.path)
+	for j in 2:
+		var col: Color = h.MINT if not j else h.GOLD
+		var y := 279+j*83
+		var value := load if not j else angle/TAU
+		var target: float = t.load if not j else t.turns
+		var name := "Pipe N·m" if not j else "Drive turns"
+		h.label(1054,y,name,17,col,true,182)
+		var actual := "—" if value<0 else "%.3f"%value
+		h.label(1054,y+24,actual+" / %.3f"%target,17,h.WHITE,true,182)
+		var line := "Target met" if N.connected(d) and is_equal_approx(target,value) else "Lowest wins"
+		if mask&(1<<j): line = "Medal earned"
+		h.label(1054,y+46,line,15,col,false,182)
+
+	if d.day.has("last_noon"):
+		var last: Array = d.day.last_noon
+		var result := ["No new medal","Load medal","Turns medal","Both medals"][last[2]] as String
+		h.panel(1048,460,194,96,h.INK,h.EDGE,12)
+		h.label(1048,486,"Crossing %d"%(last[0]+1),16,h.FAINT,false,194)
+		h.label(1048,512,result,18,h.GOLD,true,194)
+		h.label(1048,537,"+%d trade"%(last[1]*N.PRIZE) if last[1] else "Try another path",16,h.MINT,true,194)
