@@ -277,6 +277,8 @@ func sync(map,s):
 const PAIRS := ["Empty","16 → 32","24 → 24","32 → 16"]
 const RATIO := ["—","Half","Equal","Double"]
 var inside := false
+const GLASS := Rect2(44,101,382,50)
+var return_town := 8
 
 func mark(game) -> Rect2:
 	var p: Vector2 = game.screen_point(origin()+X*2.4+UP*2)
@@ -299,6 +301,9 @@ func slot_at(game,p: Vector2) -> int:
 func press(game,p: Vector2):
 	if not inside: return false
 	var s = game.state
+	if not S.open(s) and GLASS.has_point(p):
+		holding = 8
+		return true
 	if S.can_balance(s) and keeper(s).distance_to(p)<=32:
 		holding = 7
 		pattern = S.count(s)
@@ -319,7 +324,7 @@ func press(game,p: Vector2):
 			return true
 		for i in range(1,4):
 			if tray(i).has_point(p): holding = i
-		if clutch(game).distance_to(p)<52: holding = 4
+		if S.open(s) and clutch(game).distance_to(p)<52: holding = 4
 	return true
 
 func release(game,p: Vector2):
@@ -329,6 +334,11 @@ func release(game,p: Vector2):
 	var slot := slot_at(game,p)
 	var s = game.state
 	var changed := false
+	if pair==8:
+		if GLASS.has_point(p):
+			game.north.selected = return_town
+			game.north.frame(game,true,true,false,true,true)
+		return
 	if pair==7:
 		changed = S.balance(s,pattern,spool_at(game,p))
 	elif pair==5:
@@ -392,15 +402,23 @@ func overlay(h) -> Array:
 	var now := "East silk mill"
 	var load := S.load_for(selected,rates)
 	var best := N.forecast(s,1,load)
-	var ready: bool = enabled and not fault and best.x>load and s.brass>=S.price(selected)
+	var preparing := not S.open(s)
+	var ready: bool = not preparing and enabled and not fault and best.x>load and s.brass>=S.price(selected)
 	if current:
 		var fill: float = (s.shafts[4]-current.start)/(current.finish-current.start)
 		now = "%s   •   %d%%   •   %.1f N·m"%[S.TITLES[n],floori(fill*100),current.load]
 		h.draw_rect(Rect2(85,154,300,5),h.EDGE)
 		h.draw_rect(Rect2(85,154,300*fill,5),h.MINT)
-	h.panel(44,101,382,50,h.INK,h.EDGE,12)
+	if preparing:
+		var panes := 0
+		for line in s.windows.values():
+			for ring in line: panes += s.Glass.panes(s,ring)
+		h.draw_rect(Rect2(85,154,300,5),h.EDGE)
+		h.draw_rect(Rect2(85,154,300.*panes/128.,5),h.GOLD)
+		now = "← Glassworks   •   %d / 128 panes"%panes
+	h.panel(44,101,382,50,h.INK,h.GOLD if preparing else h.EDGE,12)
 	h.label(44,134,now,20,h.GOLD,true,382)
-	var stage := "Next" if current else "Weave"
+	var stage := "Plan" if preparing else "Next" if current else "Weave"
 	if not enabled: stage = "Queued" if page>n+1 else ("Weaving" if current else "Complete")
 	h.panel(833,101,404,50,h.INK,h.EDGE,12)
 	h.label(833,133,"%s   •   %s   •   %d ∶ %d ∶ %d"%[stage,S.TITLES[selected],feeds[0],feeds[1],feeds[2]],18,h.WHITE,true,404)
@@ -476,6 +494,11 @@ func overlay(h) -> Array:
 		else:
 			title = "Weaving the final silk"
 			help = "Finish Aurora to open the Silk fleet"
+	if preparing:
+		if not fault:
+			help = "Gears fitted   •   Engage the clutch after the last pane seats"
+		elif rates.has(0.):
+			help = "Match the three reel speeds while the glass fires   •   Fitting is free"
 	if S.can_lace(s) and holding in [0,5]:
 		lace_marks(h)
 		var guide := "Trace reels 1 → 2 → 3   •   −60% load"

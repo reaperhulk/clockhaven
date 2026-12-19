@@ -2,6 +2,8 @@ extends RefCounted
 const G = preload("res://glass.gd")
 const R = preload("res://rounds.gd")
 const N = preload("res://north.gd")
+const CLOCK := Rect2(772,640,222,46)
+const HARBOR := Rect2(1006,640,222,46)
 const SWITCH := Rect2(772,640,456,46)
 var page := -1
 var pressed := -1
@@ -27,11 +29,17 @@ func target(game,p: Vector2) -> int:
 		if point(game,j).distance_to(p)<56: return j
 	return -1
 
+func clock_button(game) -> Rect2:
+	return CLOCK if game.north.glazing and game.state.Silk.accessible(game.state) else SWITCH
+
 func press(game,p: Vector2) -> bool:
 	var map = game.north
 	var s = game.state
 	if not map.tuning or s.movements<8: return false
-	if SWITCH.has_point(p):
+	if map.glazing and s.Silk.accessible(s) and HARBOR.has_point(p):
+		pressed = 5
+		return true
+	if clock_button(game).has_point(p):
 		pressed = 4
 		return true
 	if not map.glazing: return false
@@ -56,7 +64,11 @@ func place(s,town: int,slot: int) -> bool:
 
 func release(game,p: Vector2):
 	var map = game.north
-	if pressed==4 and SWITCH.has_point(p):
+	if pressed==5 and HARBOR.has_point(p) and game.state.Silk.accessible(game.state):
+		map.mill.return_town = map.selected
+		map.selected = 0
+		map.frame(game,true,false,false,false,false,map.Extension.MILL)
+	elif pressed==4 and clock_button(game).has_point(p):
 		map.frame(game,true,true,false,true,not map.glazing)
 	elif pressed in range(4) and tab(pressed).has_point(p):
 		map.selected = R.TOWNS[pressed]
@@ -68,6 +80,12 @@ func release(game,p: Vector2):
 
 func switch_label(h):
 	var active: bool = h.game.north.glazing
+	if active and h.game.state.Silk.accessible(h.game.state):
+		h.panel(772,640,222,46,h.INK,h.MINT,13)
+		h.label(772,669,"Musical clock",18,h.MINT,true,222)
+		h.panel(1006,640,222,46,h.INK,h.GOLD,13)
+		h.label(1006,669,"East silk mill →" if h.game.state.Silk.open(h.game.state) else "Fit silk gears →",18,h.GOLD,true,222)
+		return
 	h.panel(SWITCH.position.x,SWITCH.position.y,SWITCH.size.x,46,h.INK,h.MINT,13)
 	h.label(772,669,"Return to the musical clock" if active else "Open the glassworks   →",19,h.MINT,true,456)
 
@@ -166,7 +184,8 @@ func overlay(h) -> Array:
 				var eta := "stall" if is_inf(guess.y) else "~%.0f s"%guess.y
 				var mode := "Balance" if option==0 else "Heat"
 				h.label(767+option*230,591,"%s  %.1f rpm  %s"%[mode,guess.x,eta],16,h.MINT if not option else h.CORAL,true,230)
-			help = "Drag gold to teal for balance or red to reuse heat"
+			var turns := 7-G.panes(s,active)
+			help = "Gold → teal −55%% load   •   Red −25%% and %d fewer %s"%[turns,"turn" if turns==1 else "turns"]
 	elif active and page<0 and active.has("heat"):
 		help = "Heat recovery   •   25% less load and shorter firing cycles"
 	elif active and page<0 and active.balanced:

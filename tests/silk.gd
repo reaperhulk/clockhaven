@@ -141,6 +141,7 @@ func play(t):
 	var s = game.state
 	var m = t.map.mill
 	var first: float = t.elapsed
+	var prepared: bool = not s.shuttle.has(0)
 	assert(S.open(s) and not t.map.detail)
 	await t.capture("east")
 	t.visit(m.mark(game).get_center())
@@ -182,12 +183,13 @@ func play(t):
 		if not fast and not compare:
 			for option in options:
 				if S.load_for(n,S.speed(option[1]))<S.load_for(n,S.speed(parts)): parts = option[1]
-		if n==0:
+		var fitted: bool = n==0 and s.shuttle==parts
+		if n==0 and not prepared:
 			t.pull(m.tray(1).get_center(),Vector2(20,130))
 			assert(s.shuttle==[0,0,0])
 			t.pull(m.clutch(game),m.center(game,0))
 			assert(s.silk.is_empty())
-		for j in 3:
+		for j in (0 if fitted else 3):
 			t.wait_for_drive(t.decision)
 			if cards and n and j==1:
 				var start: Vector2 = m.center(game,0)
@@ -254,7 +256,7 @@ func play(t):
 	assert(laces>=7 if fast or threading else laces==0)
 	print("Threaded ",laces," | Weights ",weights)
 	if fast:
-		assert(weights==6 and absf(t.elapsed-first-303.9)<6.)
+		assert(weights==6 and absf(t.elapsed-first-(299.7 if prepared else 303.9))<6.)
 		assert(t.gaps.all(func(gap):return gap[0]<31.))
 		assert(t.elapsed-t.released<31.)
 	await t.capture("silk")

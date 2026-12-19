@@ -2252,7 +2252,7 @@ func inspect_at(game, p: Vector2) -> bool:
 		view_lathe(game,false)
 		return true
 	if sunline.inside or hours.inside or weir.inside or road.inside or engraver.inside or yard.inside or bridge.inside or lathe.inside or garden.inside or hive.inside or arcade.inside or atlas.inside or ice.inside or gale.inside or organ.inside or cutter.inside or coast.inside or fjord.inside or sunpress.inside or ridge.inside or foundry.inside or opal.inside or loom.inside or dial.inside or choir.inside or span.inside or gallery.inside or junction.inside or highlift.inside or rain.inside: return false
-	if not detail and game.state.Silk.open(game.state) and mill.mark(game).has_point(p):
+	if not detail and game.state.Silk.accessible(game.state) and mill.mark(game).has_point(p):
 		selected = 0
 		frame(game,true,false,false,false,false,Extension.MILL)
 		return true
@@ -3690,7 +3690,7 @@ func overlay(h):
 			if chart.complete(s)<4: draw_tag(h,9,h.GOLD,true)
 		for town in Tram.ROUTES:
 			if s.north[town]==3: draw_terminal(h,town)
-	if overview and s.Silk.open(s):
+	if overview and s.Silk.accessible(s):
 		var tag := mill.mark(game)
 		h.panel(tag.position.x,tag.position.y,154,46,h.INK,h.GOLD,19)
 		h.label(tag.position.x,tag.position.y+30,"East silk mill",18,h.GOLD,true,154)

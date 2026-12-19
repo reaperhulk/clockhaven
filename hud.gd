@@ -3584,7 +3584,7 @@ func controls_menu():
 		var cables: bool = game.north.Relay.unlocked(game.state)
 		var musical: bool = game.north.Rounds.available(game.state) and (not game.north.detail or game.north.following)
 		var glass: bool = musical and game.state.movements==8
-		var silk: bool = game.north.mill.inside or (not game.north.detail and game.state.Silk.open(game.state))
+		var silk: bool = game.north.mill.inside or (not game.north.detail and game.state.Silk.accessible(game.state))
 		var fleet: bool = game.north.yard.inside or (not game.north.detail and game.state.Air.open(game.state))
 		var skyway: bool = game.north.bridge.inside
 		var rose: bool = game.north.lathe.inside
@@ -4760,7 +4760,7 @@ func controls_menu():
 			return
 		if glass:
 			label(147,673,"Choose four different scores for each window. One can fire while another waits.",17,WHITE,false,986)
-			label(147,698,"All four terminals draw on the same shaft. Fewer matching colours leave more torque for other rings.",16,MINT,false,986)
+			label(147,698,"After assigning all sixteen rings, fit the first silk gears while the last panes fire.",16,MINT,false,986)
 			return
 		if musical:
 			label(147,673,"Fill all eight beats. Each voice has a fixed rhythm that you can rotate until the last row is set.",17,WHITE,false,986)

@@ -25,7 +25,7 @@ const TITLE_Y := [144,520,144,520,144,520,144,520]
 const EDGE := [100,111,114,117,120,123,128,184,201,215,226,232,248,257,328,355,
 	421,443,466,502,522,544,566,593,619,652,681,715,730,744,760,834,960]
 const NEED := ["","Light the Eternal Sun","Finish the four Crown quadrants","Build all twelve relay tiers",
-	"Play all eight movements","Finish the four windows","Weave all twelve silks","Fit twelve airship parts",
+	"Play all eight movements","Assign all sixteen rings","Weave all twelve silks","Fit twelve airship parts",
 	"Build twelve Skyway spans","Mount six dials","Grow eighteen flowers","Fill all eighteen cells",
 	"Light twelve lanterns","Chart twenty-four stars","Complete the eighteen North Locks lifts","Raise eighteen wind towers",
 	"Play eighteen chords","Restore thirty-six Delta stations","Light twelve fjord beacons","Finish twenty-four heliograph plates",
@@ -70,7 +70,7 @@ func browse(to: int):
 
 func access(s) -> Array:
 	return [true,s.complete(5),s.North.ring_complete(s),s.Rounds.available(s),
-		s.movements==8,s.Silk.open(s),s.Air.open(s),s.Skyway.ready(s),
+		s.movements==8,s.Silk.accessible(s),s.Air.open(s),s.Skyway.ready(s),
 		s.Rose.open(s),s.Water.open(s),s.Honey.open(s),s.Honey.count(s)==18,
 		s.Stars.open(s),s.Ice.open(s),s.Wind.open(s),s.Organ.open(s),
 		s.Delta.open(s),s.Prism.open(s),s.Helio.open(s),s.Rime.open(s),
@@ -102,7 +102,7 @@ func progress(s,i: int) -> String:
 			return "%d / 4 cams"%(s.cam_orders.size()-s.North.pending_cams(s))
 		3: return "%d / 8 scores"%s.movements
 		4: return "%d / 16 rings"%s.Glass.total(s)
-		5: return "%d / 12 silks"%s.Silk.count(s)
+		5: return "Fit the first pairs" if s.Silk.accessible(s) and not s.Silk.open(s) else "%d / 12 silks"%s.Silk.count(s)
 		6: return "%d / 12 rigged"%s.Air.total(s)
 		7: return "%d / 12 spans"%s.Skyway.count(s)
 		8: return "%d / 24 cuts"%s.Rose.count(s)

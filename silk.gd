@@ -12,6 +12,14 @@ const N = preload("res://north.gd")
 static func open(s) -> bool:
 	return s.windows.size()==4 and s.Glass.total(s)==16
 
+# The last four scores expose the gear trays. The clutch still waits
+# for every pane, and fitting parts alone never starts a weave.
+static func accessible(s) -> bool:
+	if s.windows.size()!=4: return false
+	for line in s.windows.values():
+		if line.size()!=4: return false
+	return true
+
 static func count(s) -> int:
 	var n: int = s.silk.size()
 	while n and s.silk[n-1].finish>s.shafts[4]+1e-8: n -= 1
@@ -36,7 +44,7 @@ static func price(n: int) -> int:
 	return 250000+50000*n
 
 static func editable(s) -> bool:
-	return open(s) and s.silk.size()<TITLES.size() and s.silk.size()-count(s)<2
+	return accessible(s) and s.silk.size()<TITLES.size() and s.silk.size()-count(s)<2
 
 static func set_pair(s, slot: int, pair: int) -> bool:
 	if not editable(s) or slot not in range(3) or pair not in range(1,4): return false
@@ -75,7 +83,7 @@ static func estimate(s, n: int, rates: Array, load: float) -> float:
 	return 60*turns(n,rates)/rpm if rpm>0 else INF
 
 static func engage(s) -> bool:
-	if not editable(s): return false
+	if not open(s) or not editable(s): return false
 	var n: int = s.silk.size()
 	var rates := speed(s.shuttle)
 	if fault(n,rates) or s.brass<price(n): return false

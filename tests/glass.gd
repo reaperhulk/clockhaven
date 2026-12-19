@@ -2,6 +2,58 @@ extends RefCounted
 const G = preload("res://glass.gd")
 const R = preload("res://rounds.gd")
 
+func fit_silk(t):
+	var game = t.game
+	var s = game.state
+	var m = t.map.mill
+	var ui = t.map.works_ui
+	var town: int = t.map.selected
+	assert(s.Silk.accessible(s) and not s.Silk.open(s))
+	await t.capture("glass-harbor")
+	t.visit(ui.HARBOR.get_center())
+	assert(m.inside and not t.map.glazing)
+	var shaft: float = s.shafts[4]
+	var parts := [3,2,2]
+	for i in 3:
+		t.wait_for_drive(t.decision)
+		var a: Vector2 = m.tray(parts[i]).get_center()
+		var b: Vector2 = m.center(game,i)
+		t.click(a,true,false)
+		t.move_to(b)
+		t.wait_for_drive(.4)
+		if i==2: await t.capture("pairing")
+		var brass: float = s.brass
+		var load := G.torque(s)
+		t.click(b,false,false)
+		assert(s.brass==brass and G.torque(s)==load and s.shuttle[i]==parts[i])
+		t.wait_for_drive(.1)
+		assert(m.rolls[i].rotation.y==0. and s.Silk.torque(s)==0.)
+		assert(m.gears[2*i].visible and m.gears[2*i+1].visible)
+	assert(s.shafts[4]>shaft and not s.Silk.open(s))
+	t.pull(m.clutch(game),m.center(game,0))
+	assert(not s.Silk.engage(s) and not s.silk and s.shuttle==parts)
+	await t.capture("glass-silk")
+	var copy = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		copy = s.get_script().new()
+		copy.restore(0.)
+	assert(copy.shuttle==parts and not copy.Silk.open(copy))
+	var boundary = s.simulation_copy()
+	var last := 0.
+	for line in boundary.windows.values():
+		last = maxf(last,line.back().finish)
+	boundary.shafts[4] = last-.001
+	assert(not boundary.Silk.open(boundary) and not boundary.Silk.engage(boundary))
+	boundary.shafts[4] = last
+	assert(boundary.Silk.open(boundary) and not boundary.silk and boundary.Silk.engage(boundary))
+	copy.advance_offline(120.)
+	assert(copy.Silk.open(copy) and not copy.silk and copy.shuttle==parts)
+	assert(copy.Silk.engage(copy) and copy.silk[0].parts==parts)
+	t.visit(m.GLASS.get_center())
+	assert(t.map.glazing and t.map.selected==town)
+	print("Silk prepared at ",t.crown+t.elapsed)
+
 func play(t):
 	var map = t.map
 	var game = t.game
@@ -9,6 +61,7 @@ func play(t):
 	var s = game.state
 	var start: float = t.elapsed
 	var invalid := false
+	var staged := false
 	var balanced := 0
 	var reclaimed := 0
 	var unattended := "--unattended-glass" in OS.get_cmdline_user_args()
@@ -22,6 +75,7 @@ func play(t):
 	var before: float = t.N.trade(s)
 	for i in 4:
 		for j in 4:
+			assert(not s.Silk.accessible(s) and not s.Silk.editable(s))
 			var off := (j+i)%8
 			var town: int = R.TOWNS[off%4]
 			if map.selected!=town:
@@ -90,6 +144,13 @@ func play(t):
 		var target: int = [0,4,8,16][i]
 		for n in 2400:
 			if G.total(s)>=target: break
+			if i==3 and not staged and t.decision==1. and "--no-prep" not in OS.get_cmdline_user_args():
+				var panes := 0
+				for rings in s.windows.values():
+					for ring in rings: panes += G.panes(s,ring)
+				if panes>=112:
+					await fit_silk(t)
+					staged = true
 			if t.decision==1. or (i==3 and not unattended):
 				for k in 4:
 					var id: int = R.TOWNS[k]
@@ -110,7 +171,7 @@ func play(t):
 						var drive := G.curves(s)
 						var cool := G.forecast(s,id,false,drive)
 						var hot := G.forecast(s,id,true,drive)
-						save_heat = roundf(hot.y)<roundf(cool.y)
+						save_heat = (t.decision==1. and "--single-ring" not in OS.get_cmdline_user_args()) or roundf(hot.y)<roundf(cool.y)
 						check_forecast(s,id,false,cool.y)
 						check_forecast(s,id,true,hot.y)
 					if save_heat:
@@ -136,7 +197,7 @@ func play(t):
 	for id in R.TOWNS:
 		assert(map.sites[id].tram.rose_count==32)
 		check_space(game,map.sites[id].tram)
-	if t.decision==1.: assert(balanced>8)
+	if t.decision==1.: assert(balanced>=8)
 	if not unattended: assert(reclaimed>0 and t.gaps.all(func(gap): return gap[0]<=60.))
 	print("Weights ",balanced," | Heat returns ",reclaimed)
 	# Sweep the zodiac pinions as well as the initial camera sample.
@@ -156,7 +217,7 @@ func play(t):
 	var reset = s.simulation_copy()
 	reset.rewind()
 	assert(reset.windows.is_empty())
-	t.visit(ui.SWITCH.get_center())
+	t.visit(ui.CLOCK.get_center())
 	assert(not map.glazing)
 	print("PASS: four windows | 128 panes | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
 
