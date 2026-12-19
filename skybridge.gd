@@ -70,10 +70,23 @@ static func limit(s) -> float:
 	var h: Dictionary = s.fleet.hive
 	return h.anchor+(d.start+run(d.drums)/d.rate-h.travel)/s.Honey.ratio(h.gear)
 
+# The first span can be rigged before Skybridges is open. Keep the drum
+# sizes with the line until the first paid haul takes ownership of them.
+static func first_drums(s) -> Vector2i:
+	if not s.fleet.has("line"): return Vector2i(-1,-1)
+	return s.fleet.line.get("first_drums",Vector2i(-1,-1))
+
+static func stage_first(s,drums: Vector2i) -> bool:
+	if not L.last_beacon(s) and not open(s): return false
+	if active(s) or count(s)>0 or drums.x not in range(-1,3) or drums.y not in range(-1,3): return false
+	s.fleet.line.first_drums = drums
+	return true
+
 static func launch(s,drums: Vector2i) -> bool:
 	if not open(s) or count(s)>=LINKS*2 or s.Post.busy(s) or s.brass<COST: return false
 	var pair := ends(index(s))
 	if not match_pair(pair,drums): return false
+	if not count(s): s.fleet.line.erase("first_drums")
 	if not s.fleet.has("skybridge"): s.fleet.skybridge = {"journeys":[],"trade":0}
 	var d: Dictionary = s.fleet.skybridge
 	s.brass -= COST

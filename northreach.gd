@@ -1112,6 +1112,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 					yaw = -.025
 			elif sunline.line.wide:
 				var at: int = game.state.Line.site(game.state)
+				if at+1 in sunline.line.STREETS and game.state.Line.stage(game.state)>=1: at += 1
 				var width: float = (sunline.line.takeoff(at)+3)*3.4
 				var depth: float = sunline.line.depth(at)
 				size = maxf(44.,maxf(depth+19.,(width+24.)*.72))

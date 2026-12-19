@@ -20,6 +20,8 @@ func play(t):
 	assert(v.close==-13)
 	await t.capture("line-start")
 	var reservations := 0
+	var crossings := 0
+	var rigged := false
 	var staged: bool = t.decision==1. and not t.fieldwork
 	for i in 126:
 		var k := 2 if L.active(s) else Policy.choice(s,t.decision>1. or t.fieldwork)
@@ -30,22 +32,63 @@ func play(t):
 		for step in 240:
 			if L.count(s)!=i: break
 			if i==1 and L.progress(s)>.42 and L.progress(s)<.6: await t.capture("line-hinge")
-			if staged and L.adjoining(s) and not L.queued(s) and L.progress(s)>=.55:
+			if staged and L.last_beacon(s) and L.progress(s)>=.45 and not rigged:
+				t.settle()
+				await t.capture("line-last")
+				var hub: Vector2 = d.route_point(v,g)
+				t.pull(hub,hub)
+				t.settle()
+				var b = d.bridge
+				assert(b.inside and not s.Skybridge.open(s))
+				var drums := preload("res://tests/bridge_model.gd").pick(0,false)
+				for side in 2:
+					t.wait_for_drive(t.decision)
+					t.pull(b.plate(drums[side]).get_center(),b.point(d,v,g,side))
+				t.settle()
+				assert(b.links[0].drums==drums and b.B.first_drums(s)==drums)
+				var balance: float = s.brass
+				t.pull(b.point(d,v,g,0),b.point(d,v,g,1))
+				assert(b.draft==drums and s.brass==balance and not s.Skybridge.active(s))
+				await t.capture("line-drums")
+				rigged = true
+			if staged and L.staging(s) and not L.queued(s) and L.progress(s)>=.55:
+				if L.crossing(s):
+					t.settle()
+					if not crossings: await t.capture("line-route")
+					var hub: Vector2 = d.route_point(v,g)
+					t.pull(hub,hub)
+					t.settle()
+					assert(d.scouting)
+					if not crossings: await t.capture("line-scout")
+					crossings += 1
 				t.settle()
 				var aim: Vector2 = d.socket(v,g)
 				assert(Rect2(85,196,1110,333).has_point(aim),str(aim))
 				if not reservations: await t.capture("line-neighbour")
 				t.pull(d.plate(2).get_center(),aim)
 				assert(L.queued(s) and d.bays[i/3+1].pairs.is_empty())
+				if crossings==1 and L.crossing(s):
+					var label: Vector2 = d.route_label(d.route_point(v,g)).get_center()
+					t.pull(label,label)
+					t.settle()
+					assert(not d.scouting and L.queued(s))
+					label = d.route_label(d.route_point(v,g)).get_center()
+					t.pull(label,label)
+					t.settle()
+					assert(d.scouting and L.queued(s))
 				if not reservations: await t.capture("line-reserved")
 				reservations += 1
 			t.wait_for_drive(2. if L.progress(s)<.80 else .5)
 		assert(L.count(s)==i+1)
 		if i%3==2: t.settle()
 		if i in [2,62,125]: await t.capture("line-"+str(i))
-	assert(reservations==(L.SIZE-L.STREETS.size() if staged else 0))
-	if staged: assert(t.gaps.filter(func(gap): return gap[0]>34.).size()<=6)
-	print("Plinths staged ",reservations)
+	assert(reservations==(L.SIZE-1 if staged else 0))
+	assert(crossings==(L.STREETS.size()-1 if staged else 0) and rigged==staged)
+	if staged:
+		assert(d.bridge.inside and s.Skybridge.open(s))
+		await t.capture("line-ready")
+	if staged: assert(t.gaps.all(func(gap): return gap[0]<34.) and t.elapsed-t.released<34.)
+	print("Plinths staged ",reservations," | crossings ",crossings," | drums ",rigged)
 	assert(L.stars(s)==(42 if t.decision>1. or t.fieldwork else 14))
 	t.key(KEY_ESCAPE)
 	t.settle()

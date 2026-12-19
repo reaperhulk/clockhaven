@@ -4616,7 +4616,7 @@ func controls_menu():
 			return
 		if game.north.sunline.inside and game.north.sunline.close==-13:
 			label(147,673,"Match the gallery for an optional seal. Each seal adds 60 trade. The beacon ratio is required.",17,WHITE,false,986)
-			label(147,698,"Queue the next plinth as the beacon rises. Tap the queued pair to refund it. V opens the refit map.",16,MINT,false,986)
+			label(147,698,"Tap the gold drive at street ends to queue across streets or fit bridge drums. Tap a queued pair to refund it.",16,MINT,false,986)
 			return
 		if game.north.sunline.inside and game.north.sunline.close<=-11:
 			label(147,673,"Tap a channel to use less torque. Drag from the pump with more water per turn for a shorter duet.",17,WHITE,false,986)

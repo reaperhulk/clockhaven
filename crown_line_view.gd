@@ -37,6 +37,8 @@ func start(v) -> Vector3:
 const STREETS = L.STREETS
 var showing_next := false
 var pressed_pair := -1
+var scouting := false
+
 func street(n: int) -> int:
 	return STREETS.bsearch(n,false)-1
 
@@ -56,7 +58,22 @@ func takeoff(n: int) -> int:
 func axis(v,n: int,j: int) -> Vector3:
 	return start(v)+X*(takeoff(n)+j)*3.4-Z*6.8*(n-STREETS[street(n)]+1)
 
+func route_point(v,g) -> Vector2:
+	var n := L.next_site(g.state) if scouting else L.site(g.state)
+	return g.screen_point(v.root.to_global(axis(v,n,0)))
+
+func route_label(hub: Vector2) -> Rect2:
+	return Rect2(hub-Vector2(263,21),Vector2(172,42))
+
+func route_hit(v,g,p: Vector2) -> bool:
+	var hub := route_point(v,g)
+	return hub.distance_to(p)<65. or route_label(hub).has_point(p)
+
+func route_available(s) -> bool:
+	return L.crossing(s) or L.last_beacon(s)
+
 func focus(v,s) -> Vector3:
+	if scouting and L.crossing(s): return axis(v,L.next_site(s),1)+Vector3(1.7,1.,0.)
 	var origin := axis(v,tuning if tuning>=0 else L.site(s),1)+Vector3(1.7,1.,0.)
 	return origin-Z*2.65 if L.adjoining(s) else origin
 
@@ -244,9 +261,11 @@ func sync(v,map,s,angle: float):
 			batched = false
 		return
 	var at := L.site(s)
-	if lead.size()<takeoff(at): extend(v,map,at)
+	# Mount the new street's idle train while its first platform unfolds.
+	var reach := at+int(at+1 in STREETS and L.stage(s)>=1)
+	if lead.size()<takeoff(reach): extend(v,map,reach)
 	var c = map.city
-	while bays.size()<=at:
+	while bays.size()<=reach:
 		var spine = c.group(root,Vector3.ZERO)
 		var end := street_end(bays.size())
 		while bays.size()<end: build_bay(v,map,bays.size(),spine)
@@ -312,6 +331,7 @@ func enter(v,g,overview := false):
 	seen = L.count(g.state)
 	previous = L.site(g.state)
 	showing_next = L.adjoining(g.state)
+	scouting = false
 	notice = ""
 	tuning = -1
 	source = -1
@@ -337,6 +357,7 @@ func tick(v,g):
 		notice = ""
 	if L.site(s)!=previous or showing_next!=L.adjoining(s):
 		previous = L.site(s)
+		scouting = false
 		showing_next = L.adjoining(s)
 		g.north.view_rail(g,-13)
 
@@ -372,7 +393,9 @@ func press(v,g,p: Vector2) -> bool:
 		else:
 			var j := nearest(v,g,p,false)
 			if j>=0: held = 5+j
-	else:
+	elif route_available(g.state) and route_hit(v,g,p):
+		held = 65
+	elif not route_available(g.state) or scouting:
 		for k in 3:
 			if plate(k).has_point(p): held = k
 	return true
@@ -425,7 +448,16 @@ func release(v,g,p: Vector2):
 	if tuning>=0:
 		adjust(v,g,p,pick)
 		return
-	if pressed_pair!=L.count(s) or L.count(s)==L.SIZE*3 or L.next_stage(s)==3: return
+	if pressed_pair!=L.count(s) or L.count(s)==L.SIZE*3: return
+	if route_available(s):
+		if pick==65 and route_hit(v,g,p):
+			selected = -1
+			if L.last_beacon(s): return bridge.enter(self,v,g)
+			scouting = not scouting
+			g.north.view_rail(g,-13,true)
+			return
+		if not scouting: return
+	if L.next_stage(s)==3: return
 	if L.queued(s):
 		if pick==1 and plate(1).has_point(p) and L.cancel(s):
 			g.play_sound(g.SEAT,-14.)
@@ -489,7 +521,7 @@ func overlay(v,h) -> Array:
 		return [title,notice if notice else help]
 	if tuning>=0: return bench(v,h,title)
 	h.panel(282,110,716,83,h.INK,h.EDGE,17)
-	var upcoming := L.next_site(s)
+	var upcoming := n if L.crossing(s) and not scouting else L.next_site(s)
 	var across := upcoming!=n
 	var location := "%02d   •   %s"%[n+1,g.survey.PLACE[n]]
 	if across: location += "   →   %02d   •   %s"%[upcoming+1,g.survey.PLACE[upcoming]]
@@ -508,11 +540,23 @@ func overlay(v,h) -> Array:
 		var turns := L.turns(s)*p
 		help = "%.1f / %.1f turns   •   %.1f rpm   •   %.2f N·m at hive"%[turns,L.turns(s),rpm,L.load_at(s)]
 		if rpm<=.001: help = "Drive stopped   •   Try Reduction"
-		var y := 563 if L.next_stage(s)<3 else 630
+		var y := 563 if j<2 or across else 630
 		h.panel(302,y-9,676,18,h.INK,h.EDGE,9)
 		h.draw_line(Vector2(323,y),Vector2(957,y),h.EDGE,8.,true)
 		h.draw_line(Vector2(323,y),Vector2(323+634*p,y),MINT,8.,true)
 		h.draw_circle(Vector2(323+634*p,y),8.,GOLD,true,-1.,true)
+	if route_available(s):
+		var hub := route_point(v,g)
+		var caption := "First bridge" if L.last_beacon(s) else "Back to beacon" if scouting else "Street %d"%(street(n)+2)
+		var r := route_label(hub)
+		var tint: Color = MINT if route_hit(v,g,h.mouse) or held==65 else GOLD
+		h.ring(hub,62,tint)
+		h.draw_line(r.get_center(),hub-Vector2(62,0),tint,3.,true)
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,INK,tint,12)
+		h.label(r.position.x,hub.y+6,caption,17,tint,true,r.size.x)
+		if not scouting:
+			var action := "Fit bridge drums" if L.last_beacon(s) else "Check reservation" if L.queued(s) else "Plan next street"
+			return [title,action+"   •   "+help]
 	if across:
 		help = "Beacon rising   •   "+help
 	if L.queued(s):

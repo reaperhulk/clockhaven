@@ -11,6 +11,7 @@ const BACK := Rect2(89,126,151,47)
 const EMPTY := Vector2i(-1,-1)
 const HUES := [Color("177D80"),Color("B95135"),Color("4D63AA"),Color("A33C60"),Color("187550")]
 var inside := false
+var preparing := false
 var transfer: Tween
 var departure := -1
 var destination := -1
@@ -221,7 +222,8 @@ func sync(line,v,map,s):
 	if not B.open(s) or not inside or v.close!=-13 or not v.inside: freight.inside = false
 	if not freight.inside: freight.banner.inside = false
 	if not freight.banner.inside: freight.banner.song.inside = false
-	if not B.open(s):
+	if not B.open(s) and not B.L.last_beacon(s):
+		preparing = false
 		if root:
 			loom = preload("res://banner_loom.gd").new()
 			reader = preload("res://song_reader.gd").new()
@@ -312,13 +314,14 @@ func fitted(s) -> Vector2i:
 	return s.fleet.skybridge.journeys.back().drums if B.count(s)%2 else EMPTY
 
 func enter(line,v,g):
-	if not B.open(g.state): return
+	if not B.open(g.state) and not B.L.last_beacon(g.state): return
 	inside = true
 	freight.inside = false
 	freight.banner.inside = false
 	line.wide = false
 	line.tuning = -1
-	draft = fitted(g.state)
+	draft = B.first_drums(g.state) if not B.count(g.state) else fitted(g.state)
+	preparing = B.L.last_beacon(g.state)
 	seen = B.count(g.state)
 	locks = -1
 	selected = -1
@@ -355,6 +358,10 @@ func transit(line,v,h) -> Array:
 func tick(v,g):
 	if not inside: return
 	if freight.inside: return freight.tick(g)
+	if preparing and B.open(g.state):
+		g.play_sound(g.FINISH,-8.)
+		note = ""
+		preparing = false
 	var now := B.count(g.state)
 	if now==seen:
 		if B.active(g.state):
@@ -414,6 +421,7 @@ func release(line,v,g,p: Vector2):
 	if side<0: return
 	if selected>=0:
 		draft[side] = selected
+		if B.stage_first(s,draft): g.save()
 		selected = -1
 		g.play_sound(g.SEAT,-10.)
 		return
@@ -423,6 +431,8 @@ func release(line,v,g,p: Vector2):
 		note = "Fit drums with matching rim speeds"
 	elif side==B.count(s)%2:
 		note = "Pull from the gold ring to the teal ring"
+	elif not B.open(s):
+		note = "Ready   •   Wait for the final beacon to seat"
 	elif B.launch(s,draft):
 		g.play_sound(g.LATCH,-8.)
 		g.save()
@@ -444,6 +454,8 @@ func overlay(line,v,h) -> Array:
 	h.panel(250,110,780,85,h.INK,h.EDGE,14)
 	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],22,GOLD,true,780)
 	var task := "Return the canopy   •   Reuse the drums or refit for speed" if back else "Haul the deck   •   Smaller drums carry more freight"
+	if not B.open(s):
+		task = "First span   •   Final beacon %d%%"%roundi(100.*B.L.progress(s))
 	h.label(250,174,"The six streets are joined" if count==66 else task,17,h.WHITE,false,780)
 	if count==66:
 		h.panel(472,588,336,66,h.GOLD,h.GOLD,14)
@@ -474,7 +486,9 @@ func overlay(line,v,h) -> Array:
 		h.draw_circle(p,58.,tint,false,3.,true)
 		h.panel(p.x-115,p.y-107,230,38,h.INK,tint,11)
 		h.label(p.x-115,p.y-81,info,17,h.WHITE,false,230)
-	if ready:
+	if ready and not B.open(s):
+		help = "Speeds matched   •   The final beacon releases the haul"
+	elif ready:
 		var a := point(line,v,g,back)
 		var b := point(line,v,g,1-back)
 		var center := a.lerp(b,.50)

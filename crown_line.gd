@@ -45,21 +45,27 @@ static func power(s) -> int:
 static func ratio(s,k: int) -> float:
 	return pow(40./28.,power(s)+k-1)
 
-# The next plinth has its own 1:1 takeoff from this street. At a street
-# boundary there is no adjoining shaft, so the next run starts by hand.
+# The six wheels between streets leave the next takeoff at 1:1.
+static func staging(s) -> bool:
+	return active(s) and stage(s)==2 and site(s)<SIZE-1
+
+static func crossing(s) -> bool:
+	return staging(s) and site(s)+1 in STREETS
+
 static func adjoining(s) -> bool:
-	if not active(s) or stage(s)!=2: return false
-	var n := site(s)+1
-	return n<SIZE and n not in STREETS
+	return staging(s) and not crossing(s)
+
+static func last_beacon(s) -> bool:
+	return active(s) and count(s)==3*SIZE-1
 
 static func next_site(s) -> int:
-	return site(s)+int(adjoining(s))
+	return site(s)+int(staging(s))
 
 static func next_stage(s) -> int:
-	return 0 if adjoining(s) else stage(s)+int(active(s))
+	return 0 if staging(s) else stage(s)+int(active(s))
 
 static func next_power(s) -> int:
-	return 0 if adjoining(s) else power(s)+(s.fleet.line.k-1 if active(s) else 0)
+	return 0 if staging(s) else power(s)+(s.fleet.line.k-1 if active(s) else 0)
 
 static func queued(s) -> bool:
 	return active(s) and s.fleet.line.has("next")

@@ -124,7 +124,21 @@ func check_neighbour(s,i: int):
 	var n := i/3+1
 	var adjacent := n<L.SIZE and n not in L.STREETS
 	assert(L.adjoining(s)==adjacent)
-	if not adjacent:
+	assert(L.crossing(s)==(n in L.STREETS))
+	if n==L.SIZE:
+		assert(L.last_beacon(s))
+		var b = s.Skybridge
+		var trial = s.simulation_copy()
+		var drums := Vector2i(1,2)
+		assert(not b.stage_first(trial,Vector2i(1,3)))
+		assert(b.stage_first(trial,drums) and not b.launch(trial,drums))
+		assert(trial.save_game()==OK)
+		var restored = preload("res://kingdom.gd").new()
+		restored.restore(0.)
+		assert(b.first_drums(restored)==drums and not b.open(restored))
+		restored.advance_offline(180.)
+		assert(b.first_drums(restored)==drums and b.launch(restored,drums))
+		assert(b.first_drums(restored)==Vector2i(-1,-1) and not b.stage_first(restored,drums))
 		for k in 3: assert(not L.prepare(s,k))
 		return
 	assert(L.next_site(s)==n and L.next_stage(s)==0 and L.next_power(s)==0)
@@ -134,7 +148,7 @@ func check_neighbour(s,i: int):
 		assert(L.prepare(s,k) and not L.prepare(s,k))
 		assert(L.load_at(s)==old and s.brass==cost-L.COST)
 		assert(L.cancel(s) and s.brass==cost)
-	if i!=2: return
+	if i not in [2,14]: return
 	var trial = s.simulation_copy()
 	trial.advance(1.)
 	assert(L.prepare(trial,0) and trial.save_game()==OK)
@@ -150,6 +164,6 @@ func check_neighbour(s,i: int):
 	var stepped = saved.simulation_copy()
 	saved.advance_offline(150.)
 	for j in 300: stepped.advance(.5)
-	assert(L.count(saved)==4 and not L.active(saved) and L.stars(saved)==1)
-	assert(saved.fleet.line.parts[3]==0 and saved.fleet.line==stepped.fleet.line)
+	assert(L.count(saved)==i+2 and not L.active(saved) and L.stars(saved)==n)
+	assert(saved.fleet.line.parts[i+1]==0 and saved.fleet.line==stepped.fleet.line)
 	assert(is_equal_approx(saved.brass,stepped.brass))
