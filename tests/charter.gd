@@ -3,6 +3,18 @@ extends "res://tests/chapter_playtest.gd"
 const D = preload("res://duet.gd")
 const C = preload("res://charter.gd")
 
+func finish_capture(g):
+	if DisplayServer.get_name()=="headless":
+		# --fixed-fps accelerates SceneTree timers, but the dummy audio driver
+		# drains queued samples on a wall clock. Keep pumping the main thread.
+		for player in g.sounds: player.stop()
+		g.free()
+		var until := Time.get_ticks_msec()+400
+		while Time.get_ticks_msec()<until:
+			OS.delay_msec(5)
+			await process_frame
+	quit()
+
 func perform(s,id: int,k: int):
 	var hits := D.profile(s,id/28,id%28)
 	assert(D.send(s,id/28,id%28,hits.find(hits.max() if k else hits.min()),k))

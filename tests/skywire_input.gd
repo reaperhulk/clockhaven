@@ -144,4 +144,4 @@ func record_cable(g,s,d,folder: String):
 		assert(root.get_texture().get_image().save_png(folder.path_join("%04d.png"%frame))==OK)
 	assert(not W.active(s) and not d.detail and not g.camera.get_cull_mask_value(1))
 	print("PASS: Skywire film")
-	quit()
+	await finish_capture(g)
