@@ -2796,6 +2796,9 @@ func input(game, event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
+		if sunline.inside and sunline.close==-13 and game.state.Beacons.High.Stars.inside(game.state):
+			var high = sunline.line.parade.watch.chimes.high
+			high.stars.drag(high,game,pointer)
 		if sunline.held==91 and sunline.line.bridge.freight.banner.song.inside:
 			sunline.line.bridge.freight.banner.song.sweep(sunline.line.bridge,sunline.line,sunline,game,pointer)
 		if sunline.held==40: sunline.canopy.sweep(sunline,game,pointer)

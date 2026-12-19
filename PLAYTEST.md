@@ -467,7 +467,7 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 
 ### Starfall
 
-1. Choose **Display → Choose chapter → Songlines → Starfall**. Set the fifth dial first. What do you expect the hollow ring to do when you turn the hand?
+1. Choose **Display → Choose chapter → Songlines → Starfall**. On the fifth dial, drag the hollow ring to the star. On the fourth, drag the hand instead. Did either control jump when you took hold or let go?
 2. Engage the first map and watch the hands. Can you tell which turns fastest and why its neighbors turn the other way?
 3. On map 5, get the fixed hand aligned. Was it clear what you could adjust?
 4. After a few maps, back out through High Line and Echo Rings. Can you pick out the spans you completed?

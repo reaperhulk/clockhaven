@@ -3600,7 +3600,7 @@ func controls_menu():
 			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.inside(game.state):
 				control_section(670,175,"Starfall",[
 					["Drag a hand","Set its starting angle"],
-					["White ring","Predicted landing"],
+					["Drag white ring","Set its landing point"],
 					["Gold star","Required landing"],
 					["CW / CCW","Clockwise / anticlockwise"],
 					["Turns","Set input shaft travel"],

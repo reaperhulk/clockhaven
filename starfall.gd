@@ -64,12 +64,15 @@ static func travel(d: Dictionary,j: int) -> float:
 static func aligned(d: Dictionary,i: int,j: int) -> bool:
 	return absf(angle_difference(d.angles[j]+travel(d,j),star(i,j)))<.00001
 
+static func snap(d: Dictionary,i: int,j: int,angle: float) -> float:
+	var target := star(i,j)-travel(d,j)
+	return fposmod(target if absf(angle_difference(angle,target))<.18 else angle,TAU)
+
 static func set_hand(s,j: int,angle: float) -> bool:
 	var i := count(s)
 	if not inside(s) or s.Post.busy(s) or i==SIZE or s.fleet.beacons.high.at!=i or j not in range(5) or j==fixed(i) or not is_finite(angle): return false
 	var d: Dictionary = s.fleet.beacons.high.sky
-	var target := star(i,j)-travel(d,j)
-	d.angles[j] = fposmod(target if absf(angle_difference(angle,target))<.18 else angle,TAU)
+	d.angles[j] = snap(d,i,j,angle)
 	return true
 
 static func matches(d: Dictionary,i: int) -> int:

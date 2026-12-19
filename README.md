@@ -1101,7 +1101,7 @@ To replay all 50 challenges and inspect both certified layouts, add `--seals` af
 
 Connect all 25 High Line spans, then open **Starfall**. Economy and Sprint are optional. To try it in a temporary game, choose **Display → Choose chapter → Songlines → Starfall**.
 
-Each dial sits on an intermediate shaft. Drag its hand around the rim to set the starting angle. A hollow ring shows where it will land when the input finishes its stroke. Bring that ring to the gold star and release. Mint means aligned. The numbers above the dials show revolutions for the chosen stroke. CW means clockwise and CCW means counterclockwise.
+Each dial sits on an intermediate shaft. Drag its hand around the rim to set the starting angle, or drag the hollow ring directly to its star. Releasing at the spindle or well outside the dial cancels the change. A hollow ring shows where it will land when the input finishes its stroke. Bring that ring to the gold star and release. Mint means aligned. The numbers above the dials show revolutions for the chosen stroke. CW means clockwise and CCW means counterclockwise.
 
 On map 5 one hand is fixed. Choose the number of input turns that puts its ring on the star before setting the others. Map 13 adds two more stroke lengths. The gears you last tested on this span determine how far the hands move. Changing the tested layout resets the unfinished map on that span.
 

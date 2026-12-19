@@ -295,6 +295,7 @@ func late_routes(s):
 			var stars = trial.state.Beacons.High.Stars
 			gesture(trial,line.stars.point(line,trial,0,d.angles[0]),line.stars.point(line,trial,0,stars.star(0,0)-stars.travel(d,0)))
 			assert(stars.aligned(d,0,0))
+			await inspect_drag(trial,line,d)
 		elif mode=="high":
 			var v_high = view.watch.chimes.high
 			assert(trial.chapters.progress(trial)=="0 / 25 spans")
@@ -405,3 +406,44 @@ func check_echo_edit(g,w):
 	echo_jump(g,wheel.MODE.get_center())
 	assert(b.echo_mode and b.dial==0 and b.pairs[0]==[2,0])
 	print("PASS: direct echo moves, cancellation, swap preview and melody repair")
+
+func inspect_drag(g,line,d):
+	var v = line.stars
+	var stars = g.state.Beacons.High.Stars
+	var j := 4
+	var original: float = d.angles[j]
+	var landing: Vector2 = v.point(line,g,j,original+stars.travel(d,j))
+	var target: Vector2 = v.point(line,g,j,stars.star(0,j))
+	var down := InputEventMouseButton.new()
+	# A drop at the spindle or beyond the dial cancels the edit.
+	for invalid in [v.point(line,g,j,0.,0.),target+Vector2(0,-112)]:
+		gesture(g,landing,invalid)
+		assert(d.angles[j]==original)
+	down.position = landing+Vector2(-3,2)
+	down.pressed = true
+	down.button_index = MOUSE_BUTTON_LEFT
+	g._input(down)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = target+Vector2(3,-2)
+	move.relative = move.position-landing
+	g._input(move)
+	g._process(.016)
+	assert(v.landing and d.angles[j]==original)
+	if DisplayServer.get_name()=="headless":
+		down.position = move.position
+		down.pressed = false
+		g._input(down)
+		assert(stars.aligned(d,0,j))
+		return
+	var basis: Basis = line.groups[12].get_instance_transform(j).basis
+	var angle := Vector3.BACK.signed_angle_to(basis.z,Vector3.UP)
+	var error := absf(angle_difference(angle+stars.travel(d,j),stars.star(0,j)))
+	assert(error<.00001)
+	await shot("landing")
+	down.position = move.position
+	down.pressed = false
+	g._input(down)
+	assert(stars.aligned(d,0,j))
+	assert(absf(angle_difference(d.angles[j],angle))<.00001)
+	print("PASS: Starfall off-center drag | first frame error ",rad_to_deg(error)," degrees")

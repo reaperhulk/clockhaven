@@ -34,6 +34,8 @@ func play(t):
 	var d: Dictionary = h.sky
 	var error := 0.
 	var samples := 0
+	var rings := 0
+	var hands := 0
 	for i in S.SIZE:
 		if i: t.visit(v.CLUTCH.get_center())
 		assert(h.at==i and S.count(s)==i and not S.start(s))
@@ -42,6 +44,10 @@ func play(t):
 		var fixed := S.fixed(i)
 		if fixed>=0:
 			assert(not S.set_hand(s,fixed,0.))
+			var before: float = d.angles[fixed]
+			var p0: Vector2 = sky.point(v,g,fixed,before)
+			t.pull(p0,sky.point(v,g,fixed,before+PI))
+			assert(d.angles[fixed]==before)
 			for k in S.choices(i):
 				if S.aligned(d,i,fixed): break
 				var p: Vector2 = sky.option(k).get_center()
@@ -52,6 +58,14 @@ func play(t):
 			if j==fixed: continue
 			var a: Vector2 = sky.point(v,g,j,d.angles[j])
 			var b: Vector2 = sky.point(v,g,j,S.star(i,j)-S.travel(d,j))
+			var landing: Vector2 = sky.point(v,g,j,d.angles[j]+S.travel(d,j))
+			if landing.distance_to(a)>14 and (i+j)%2==0:
+				a = landing+Vector2(2,-2)
+				b = sky.point(v,g,j,S.star(i,j))
+				rings += 1
+			else: hands += 1
+			# Aim slightly inside or outside the exact center of the mark.
+			b += Vector2.from_angle(i+j)*3.
 			t.wait_for_drive(t.decision)
 			t.pull(a,b)
 			assert(S.aligned(d,i,j),str([i,j,a,b,d]))
@@ -80,6 +94,8 @@ func play(t):
 		assert(S.count(s)==i+1 and s.fleet.beacons.trade==trade+S.TRADE)
 		for j in 5: assert(absf(angle_difference(d.maps[i][j],S.star(i,j)))<.00001)
 		if i in [0,24]: await t.capture("stars-lit%d"%i)
+	assert(rings>10 and hands+rings==104)
+	print("PASS: Starfall input | ",rings," rings | ",hands," hands | 21 fixed")
 	assert(v.groups[11].visible_instance_count==125 and v.groups[12].visible_instance_count==125)
 	assert(error<.0001,str(error))
 	t.visit(v.BACK.get_center())

@@ -8,6 +8,10 @@ var held := -1
 var owner := -1
 var seen := false
 var preview := 0.
+var landing := false
+var grabbed := Vector2.ZERO
+var cancelled := false
+var near_handle := false
 var lights: StandardMaterial3D
 
 func glow() -> StandardMaterial3D:
@@ -103,9 +107,32 @@ func press(v,g,p: Vector2):
 		for j in 5:
 			if j!=S.fixed(owner) and point(v,g,j,0.,0.).distance_to(p)<53:
 				held = j
-				preview = s.fleet.beacons.high.sky.angles[j]
+				var d: Dictionary = s.fleet.beacons.high.sky
+				preview = d.angles[j]
+				grabbed = p
+				cancelled = false
+				var hand_distance := point(v,g,j,preview).distance_to(p)
+				var ring_distance := point(v,g,j,preview+S.travel(d,j)).distance_to(p)
+				near_handle = minf(hand_distance,ring_distance)<=16
+				landing = near_handle and ring_distance<hand_distance
+
+# Update before the next 3D pose, even if the HUD has not drawn yet.
+func drag(v,g,p: Vector2):
+	if held not in range(5): return
+	var data: Dictionary = g.state.fleet.beacons.high
+	if data.at!=owner or owner!=data.sky.maps.size(): return
+	var d: Dictionary = data.sky
+	var radius := point(v,g,held,0.,0.).distance_to(p)
+	cancelled = radius<8 or radius>93
+	if cancelled or (near_handle and p.distance_to(grabbed)<2.):
+		preview = d.angles[held]
+		return
+	var a := aim(v,g,held,p)
+	if landing: a -= S.travel(d,held)
+	preview = S.snap(d,owner,held,a)
 
 func release(v,g,p: Vector2):
+	drag(v,g,p)
 	var pick := held
 	held = -1
 	var s = g.state
@@ -123,9 +150,8 @@ func release(v,g,p: Vector2):
 	elif pick>=20 and option(pick-20).has_point(p):
 		if S.select(s,pick-20): g.play_sound(g.LATCH,-10.,p.x)
 	elif pick in range(5):
-		var r := point(v,g,pick,0.,0.).distance_to(p)
-		if r<8 or r>93: return
-		if S.set_hand(s,pick,aim(v,g,pick,p)): g.play_sound(g.SEAT,-10.,p.x)
+		if cancelled or is_equal_approx(preview,s.fleet.beacons.high.sky.angles[pick]): return
+		if S.set_hand(s,pick,preview): g.play_sound(g.SEAT,-10.,p.x)
 	else: return
 	g.save()
 
@@ -146,13 +172,19 @@ func overlay(v,c,h) -> Array:
 	var done: bool = i<d.maps.size()
 	var live: bool = high.active(s)
 	var fixed := S.fixed(i)
-	var ready: bool = done or S.matches(d,i)==5
+	var editing := held in range(5) and not done and not live
+	var aligned := 5 if done else S.matches(d,i)
+	var on_star := false
+	if editing:
+		on_star = absf(angle_difference(preview+S.travel(d,held),S.star(i,held)))<.00001
+		aligned += int(on_star)-int(S.aligned(d,i,held))
+	var ready := aligned==5 and not editing
 	var previous := Vector2.ZERO
 	var connected := false
 	var title := "Set the hands so all five lights land on their stars"
-	var tip := "Drag a hand   •   The hollow ring predicts its landing"
+	var tip := "Drag a hand or pull its hollow ring to the star"
 	var subtitle := "Match each hollow ring to a gold star"
-	var label := "Aligned   •   %d / 5"%S.matches(d,i) if not done else ""
+	var label := "Aligned   •   %d / 5"%aligned if not done else ""
 	if fixed>=0:
 		title = "Match the fixed hand first   •   Then set the others"
 		subtitle = "Choose a stroke that lands the fixed hand on its star"
@@ -166,6 +198,9 @@ func overlay(v,c,h) -> Array:
 		h.panel(710,577,191,56,h.INK,h.EDGE,12)
 		h.label(710,599,"Load / capacity",15,h.FAINT,true,191)
 		h.label(710,622,"%.1f / %.1f N·m"%[drive.x,drive.y],17,h.MINT if drive.z>0 else h.GOLD,true,191)
+		if editing:
+			tip = "Release to set" if on_star else "Guide the ring to its star"
+			if cancelled: tip = "Release to cancel   •   Return to the dial to keep adjusting"
 		if ready:
 			label = "Engage   •   +650 trade"
 			tip = "All five aligned   •   Engage the sleeves"
@@ -188,9 +223,13 @@ func overlay(v,c,h) -> Array:
 		var mid := point(v,g,j,0.,0.)
 		var target := point(v,g,j,S.star(i,j))
 		var match_star: bool = done or S.aligned(d,i,j)
-		if held==j:
-			preview = aim(v,g,j,g.north.pointer)
-			match_star = absf(angle_difference(preview+S.travel(d,j),S.star(i,j)))<.18
+		if editing and held==j:
+			match_star = on_star
+			if not cancelled:
+				var end := point(v,g,j,preview+S.travel(d,j))
+				var start := point(v,g,j,preview)
+				if start.distance_to(end)>25:
+					h.draw_dashed_line(start,end,Color(h.WHITE,.75),2.,5.,true,true)
 		if j and connected and match_star and not live:
 			h.draw_line(previous,target,Color(h.MINT,.18),7.,true)
 			h.draw_line(previous,target,h.MINT,1.5,true)
