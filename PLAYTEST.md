@@ -471,3 +471,10 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 2. Engage the first map and watch the hands. Can you tell which turns fastest and why its neighbors turn the other way?
 3. On map 5, get the fixed hand aligned. Was it clear what you could adjust?
 4. After a few maps, back out through High Line and Echo Rings. Can you pick out the spans you completed?
+
+### Aurora
+
+1. Choose **Display → Choose chapter → Songlines → Aurora**. Try dragging the first wire and tapping individual relays on the second. Can you tell which way the light will travel?
+2. On route six, wire the shortest path, then undo part of it and visit the star. Do the trade reward and torque cost make the choice clear before you send?
+3. From route 18 onward, follow the mint ring and listen for the handoffs. Can you tell which shaft drives the light? Does the sound become tiring over several routes?
+4. After the last connection, look back at the skyline. Can you trace what you built?

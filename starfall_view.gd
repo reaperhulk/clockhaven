@@ -142,7 +142,7 @@ func release(v,g,p: Vector2):
 	elif pick==11 and v.CLUTCH.has_point(p):
 		if owner<S.count(s):
 			if S.count(s)==S.SIZE:
-				if S.leave(s): v.visit(g,owner)
+				if S.Aurora.enter(s): g.north.view_rail(g,-13)
 			elif S.enter(s): g.north.view_rail(g,-13)
 		elif S.start(s):
 			seen = true
@@ -211,7 +211,7 @@ func overlay(v,c,h) -> Array:
 			tip = "Sleeves engaged" if s.speed>0 else "Stalled   •   Shift to reduction"
 	else:
 		title = "All 25 constellations lit" if d.maps.size()==S.SIZE else "Constellation %d lit"%(i+1)
-		label = "High Line" if d.maps.size()==S.SIZE else "Next map"
+		label = "Aurora" if d.maps.size()==S.SIZE else "Next map"
 		subtitle = "Sleeves released   •   +650 trade"
 		tip = "The stars stay lit above the working shafts"
 	c.button(h,v.BACK,"High Line",not live)

@@ -17,6 +17,7 @@ func run():
 	elif high:
 		await chapter(preload("res://tests/high_line.gd"))
 		if "--stars" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/starfall.gd"))
+		if "--aurora" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/aurora.gd"))
 	else:
 		await chapter(preload("res://tests/dawn_carillon.gd"))
 		await chapter(preload("res://tests/echo_rings.gd"))

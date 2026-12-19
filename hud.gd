@@ -3597,7 +3597,17 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.inside(game.state):
+			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.inside(game.state):
+				control_section(670,175,"Aurora",[
+					["Drag or tap","Wire S to the arrow"],
+					["Dashed lines","Available links"],
+					["Numbers","Visit in order"],
+					["Gold star","Earn 250 extra trade"],
+					["Earlier relay","Undo to that point"],
+					["Unwind","Clear this route"],
+					["Send light","Quarter turn per link"],
+					["Stalled","Shift to reduction"]])
+			elif game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.inside(game.state):
 				control_section(670,175,"Starfall",[
 					["Drag a hand","Set its starting angle"],
 					["Drag white ring","Set its landing point"],

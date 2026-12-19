@@ -130,6 +130,23 @@ func starfall_start(survey,index: int):
 		s.advance(60.)
 	return s if high.Stars.enter(s) else null
 
+func aurora_start(survey,index: int):
+	var s = starfall_start(survey,index)
+	if not s: return null
+	var sky = s.Beacons.High.Stars
+	for i in sky.SIZE:
+		if not sky.enter(s): return null
+		var d: Dictionary = s.fleet.beacons.high.sky
+		var fixed: int = sky.fixed(i)
+		if fixed>=0:
+			for k in sky.choices(i):
+				if sky.select(s,k) and sky.aligned(d,i,fixed): break
+		for j in 5:
+			if j!=fixed and not sky.set_hand(s,j,sky.star(i,j)-sky.travel(d,j)): return null
+		if not sky.start(s): return null
+		s.advance(60.)
+	return s if sky.Aurora.enter(s) else null
+
 func site() -> int:
 	return STARTS[active][0]
 
@@ -217,16 +234,16 @@ func draw(h):
 	h.label(184,588,STARTS[pick][3],19,h.WHITE,false,912)
 	var late: bool = STARTS[pick][1]=="songlines"
 	if late:
-		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall"]
-		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall"]
+		var actions := ["archive","firewatch","signals","replays","unison","canon","echoes","high","starfall","aurora"]
+		var names := ["Choruses","Firewatch","Signals","Replays","Unison","Canon","Echoes","High Line","Starfall","Aurora"]
 		for k in actions.size():
 			var x := 220+142*(k%5)
 			var y := 605+57*(k/5)
 			var ink = h.MINT if k<3 else h.GOLD
 			h.panel(x,y,132,49,h.PANEL,ink,12,actions[k])
 			h.label(x,y+31,names[k],17,ink,false,132)
-		h.panel(788,662,132,49,h.PANEL,h.EDGE,12,"back")
-		h.label(788,693,"Back",17,h.WHITE,false,132)
+		h.panel(938,605,122,49,h.PANEL,h.EDGE,12,"back")
+		h.label(938,636,"Back",17,h.WHITE,false,122)
 	else:
 		h.label(184,619,"Temporary session   •   Test progress disappears on exit",15,h.FAINT,false,912)
 		h.panel(220,651,162,54,h.PANEL,h.EDGE,14,"back")

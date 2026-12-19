@@ -270,7 +270,7 @@ func run():
 	quit()
 
 func late_routes(s):
-	for mode in ["unison","canon","firewatch","echoes","high","starfall","signals"]:
+	for mode in ["unison","canon","firewatch","echoes","high","starfall","aurora","signals"]:
 		await tap("display")
 		await tap("chapters")
 		await tap("chapter_23")
@@ -288,6 +288,29 @@ func late_routes(s):
 			assert(w.inside and trial.chapters.progress(trial)=="0 / 25 links")
 			gesture(trial,w.signals.screen(w,trial,0),w.signals.screen(w,trial,1))
 			assert(trial.state.Beacons.Signals.active(trial.state))
+		elif mode=="aurora":
+			var line = view.watch.chimes.high
+			var a = line.aurora
+			assert(trial.chapters.progress(trial)=="1 / 25 clocks")
+			gesture(trial,a.point(line,trial,0),a.point(line,trial,1))
+			assert(trial.state.fleet.beacons.aurora.path==[0,1])
+			gesture(trial,a.SEND.get_center(),a.SEND.get_center())
+			assert(trial.state.Beacons.High.active(trial.state))
+			var roll = trial.race_sound
+			if not roll.player: roll.setup(trial)
+			var muted: bool = trial.state.muted
+			trial.state.muted = false
+			roll.level = 1
+			var dt := 1./60.
+			trial._process(dt)
+			var phase: float = line.shutters[0]
+			trial._process(dt)
+			var parts: Array = trial.state.fleet.beacons.high.built[0].parts
+			var teeth: int = trial.state.Beacons.High.TEETH[parts[3]]
+			var pitch: float = absf(line.shutters[0]-phase)*teeth*roll.ARBOR.get_length()/(32.*TAU*dt)
+			assert(roll.player.stream==roll.ARBOR and is_equal_approx(roll.player.pitch_scale,pitch),str([pitch,roll.player.pitch_scale,roll.hub]))
+			roll.stop()
+			trial.state.muted = muted
 		elif mode=="starfall":
 			var line = view.watch.chimes.high
 			var d: Dictionary = trial.state.fleet.beacons.high.sky

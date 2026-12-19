@@ -1108,3 +1108,13 @@ On map 5 one hand is fixed. Choose the number of input turns that puts its ring 
 **Engage** couples the five sleeves. A slower drive takes longer and a stalled drive stops the hands. Each completed map awards 650 trade and leaves a constellation above the span in the skyline. Press **Next map** to move on. From the last map, return through High Line and Echo Rings to see the lights across the city.
 
 To inspect Starfall, add `--stars` after `--high` in the visual capture command. The replay checks hand motion against the individual tooth counts, interrupts the drive, restores a saved stroke and counts the 125 lanterns and 100 connecting beams.
+
+### Aurora
+
+After the 25 Starfall maps, choose **Aurora** on the last map. For a temporary game, choose **Display → Choose chapter → Songlines → Aurora**.
+
+Drag from the mint S along dashed links to the gold arrow, or tap relays one at a time. Follow numbered stops in order. The wire counter measures links. Tap an earlier relay to undo everything beyond it, or choose **Unwind** to start over. Each of the 24 routes earns 600 trade. From route six, detouring through the star earns another 250.
+
+**Send light** commits the wire. Each shutter draws torque according to its gearing. The ring and beam advance one link per quarter turn of the departing shaft. The RPM readout and gear sound follow that shaft until the next handoff. If the drive stalls, shift to reduction. The finished pipes stay on the skyline.
+
+Add `--high --stars --aurora` to the Echo Rings capture command to inspect the complete transition. The replay searches for direct and star routes, checks motion against tooth counts and resumes a saved transmission with and without a working drive.

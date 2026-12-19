@@ -1,6 +1,7 @@
 extends RefCounted
 ## The sleeve on each intermediate shaft grips for a measured number
 ## of input revolutions. Released hands stay on the finished star map.
+const Aurora = preload("res://aurora.gd")
 const STROKES := [1.,1.5,1.25,1.75]
 const SIZE := 25
 const TRADE := 650
@@ -48,7 +49,7 @@ static func enter(s) -> bool:
 	return true
 
 static func leave(s) -> bool:
-	if not inside(s) or s.Post.busy(s): return false
+	if Aurora.inside(s) or not inside(s) or s.Post.busy(s): return false
 	var d: Dictionary = s.fleet.beacons.high.sky
 	d.inside = false
 	return true

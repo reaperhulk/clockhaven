@@ -1130,6 +1130,10 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 						pos = sunline.root.global_position+sunline.line.axis(sunline,s.Beacons.hub(s,a),3)+Vector3(10.2,25.,0.)
 						size = 23.8
 						tilt = .92
+						if s.Beacons.High.Stars.Aurora.inside(s):
+							pos = sunline.root.global_position+sunline.line.start(sunline)+Vector3(68.,28.95,-30.6)
+							size = 84.
+							tilt = 1.45
 				elif sunline.line.parade.inside and sunline.line.parade.watch.inside and game.state.Beacons.active(game.state):
 					var i: int = game.state.fleet.beacons.jack.id
 					var hub: int = game.state.Beacons.hub(game.state,i)
@@ -2798,7 +2802,8 @@ func input(game, event):
 		pointer = event.position
 		if sunline.inside and sunline.close==-13 and game.state.Beacons.High.Stars.inside(game.state):
 			var high = sunline.line.parade.watch.chimes.high
-			high.stars.drag(high,game,pointer)
+			if game.state.Beacons.High.Stars.Aurora.inside(game.state): high.aurora.drag(high,game,pointer)
+			else: high.stars.drag(high,game,pointer)
 		if sunline.held==91 and sunline.line.bridge.freight.banner.song.inside:
 			sunline.line.bridge.freight.banner.song.sweep(sunline.line.bridge,sunline.line,sunline,game,pointer)
 		if sunline.held==40: sunline.canopy.sweep(sunline,game,pointer)

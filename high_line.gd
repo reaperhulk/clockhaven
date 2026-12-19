@@ -179,6 +179,7 @@ static func finish(s):
 	if s.shafts[4]<limit(s)-1e-8: return
 	var b: Dictionary = s.fleet.beacons
 	var h: Dictionary = b.high
+	if b.proof.has("stops"): return Stars.Aurora.finish(s)
 	if b.proof.has("stroke"): return Stars.finish(s)
 	var i: int = b.proof.index
 	var draft: Array = h.drafts[i]

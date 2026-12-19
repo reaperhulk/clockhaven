@@ -1,6 +1,7 @@
 extends RefCounted
 const H = preload("res://high_line.gd")
 const M = preload("res://metalwork.gd")
+var aurora = preload("res://aurora_view.gd").new()
 var stars = preload("res://starfall_view.gd").new()
 const ENTRY := Rect2(89,238,190,47)
 const BACK := Rect2(62,118,170,46)
@@ -26,11 +27,15 @@ var groups := {}
 var seen := -1
 var earned := false
 var moving := []
+var shutters := PackedFloat64Array()
 var drivers := PackedFloat64Array([0.,0.,0.,0.,0.,0.])
 var cache := []
 var origin := Vector3.ZERO
 
 func reset():
+	aurora.held = -1
+	aurora.seen = -1
+	aurora.note = ""
 	stars.held = -1
 	stars.seen = false
 	if is_instance_valid(root): root.queue_free()
@@ -74,6 +79,7 @@ func bed() -> Mesh:
 
 func casting(c,key: int) -> Mesh:
 	if key==6: return bed()
+	if key>=15: return aurora.mesh(self,key)
 	if key>=11: return stars.mesh(self,key)
 	if key>=9:
 		var m := M.new()
@@ -126,20 +132,24 @@ func sync(w,parent,map,s,show: bool):
 	if not root.is_visible_in_tree(): return
 	var at: int = h.at if show or H.active(s) else -1
 	var sky := H.Stars.inside(s)
+	var relay := H.Stars.Aurora.inside(s)
 	var draft: Array = h.drafts[at] if at>=0 and not sky else []
-	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s)]
+	var stamp := [at,draft,H.offsets(h,at),H.count(s),H.certificates(h),sky,H.Stars.count(s),relay,H.Stars.Aurora.count(s)]
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()
 		for group in groups.values(): group.visible_instance_count = 0
 		var shafts := {}
+		aurora.pads.resize(H.SIZE)
+		shutters.resize(H.SIZE)
 		for index in maxi(at+1,H.count(s)):
 			var parts: Array = draft if index==at and not sky else h.built[index].parts
 			var mount: Array = H.offsets(h,index) if index==at and not sky else h.built[index].get("mount",H.ZERO)
 			var i: int = H.SPANS[index]
 			var start: Vector3 = w.towers[i].rod.position+U*LIFT
 			if index==at: origin = start
-			if sky or at<0: stars.build(self,map.city,s,index,start,at<0)
+			aurora.pads[index] = start+aurora.OFFSET
+			if sky or at<0: stars.build(self,map.city,s,index,start,at<0 or relay)
 			add(map.city,6,Transform3D(Basis.IDENTITY,start))
 			if index<h.built.size():
 				for mode in [1,2]:
@@ -159,6 +169,7 @@ func sync(w,parent,map,s,show: bool):
 				var b := add(map.city,5-k,Transform3D(Basis.IDENTITY,p+X*PITCH))
 				chain.append([k,a,b,p,mount[j]])
 			moving.append([s.Beacons.ratio(s,i),chain])
+		if relay or (at<0 and H.Stars.Aurora.count(s)>0): aurora.build(self,map.city,s)
 		for i in shafts:
 			var pos: Vector3 = w.towers[i].rod.position
 			var bottom: float = 4.40+s.Beacons.LEAD*s.Beacons.turns(s,i)
@@ -179,6 +190,7 @@ func sync(w,parent,map,s,show: bool):
 			var k: int = pair[0]
 			var p: Vector3 = pair[3]
 			phase += pair[4]
+			if relay and j==3: shutters[index] = phase
 			if index==at: drivers[j] = phase
 			groups[k].set_instance_transform(pair[1],Transform3D(Basis(U,fmod(phase,TAU)),p))
 			phase = H.output(phase,k)
@@ -207,6 +219,7 @@ func tab(mode: int) -> Rect2:
 	return Rect2(56,200+mode*54,174,45)
 
 func press(g,p: Vector2):
+	if H.Stars.Aurora.inside(g.state): return aurora.press(self,g,p)
 	if H.Stars.inside(g.state): return stars.press(self,g,p)
 	held = -1
 	if H.active(g.state): return
@@ -223,6 +236,7 @@ func press(g,p: Vector2):
 	if j>=0: held = 20+j
 
 func release(v,g,p: Vector2):
+	if H.Stars.Aurora.inside(g.state): return aurora.release(self,g,p)
 	if H.Stars.inside(g.state): return stars.release(self,g,p)
 	var s = g.state
 	var b: Dictionary = s.fleet.beacons
@@ -265,6 +279,7 @@ func release(v,g,p: Vector2):
 		g.save()
 
 func tick(g):
+	if H.Stars.Aurora.inside(g.state): return aurora.tick(self,g)
 	if H.Stars.inside(g.state): return stars.tick(g)
 	var s = g.state
 	if H.active(s): seen = s.fleet.beacons.proof.index
@@ -315,6 +330,7 @@ func overlay(v,h) -> Array:
 	var data: Dictionary = s.fleet.beacons.high
 	var i: int = data.at
 	if not is_instance_valid(root): return ["High Line","Opening span"]
+	if H.Stars.Aurora.inside(s): return aurora.overlay(self,v,h)
 	focus(h)
 	if H.Stars.inside(s): return stars.overlay(self,v,h)
 	var parts: Array = data.drafts[i]

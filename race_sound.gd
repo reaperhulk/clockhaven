@@ -53,8 +53,16 @@ func tick(game, travel: float, dt: float):
 	if game.north.browsing and s.Beacons.High.inside(s):
 		var view = game.north.sunline.line.parade.watch.chimes.high
 		var h: Dictionary = s.fleet.beacons.high
-		var draft: Array = h.built[h.at].parts if s.Beacons.High.Stars.inside(s) else h.drafts[h.at]
-		var j: int = view.slot(game,game.north.pointer)
+		var source: int = h.at
+		var remote: bool = s.Beacons.High.Stars.Aurora.inside(s)
+		if remote:
+			if not s.Beacons.High.active(s) or view.shutters.size()!=s.Beacons.High.SIZE:
+				stop()
+				return
+			var route: Array = s.fleet.beacons.aurora.path
+			source = route[mini(route.size()-2,floori(s.Beacons.High.Stars.Aurora.position(s)))]
+		var draft: Array = h.built[source].parts if s.Beacons.High.Stars.inside(s) else h.drafts[h.at]
+		var j: int = 3 if remote else view.slot(game,game.north.pointer)
 		var gap := draft.find(-1)
 		if gap<0: gap = draft.size()
 		if j<0: j = gap-1
@@ -64,8 +72,8 @@ func tick(game, travel: float, dt: float):
 		# One arbor loop has 32 contacts. Use the unwrapped driver pose
 		# so the envelope crosses one peak per tooth, in either direction.
 		var teeth: int = s.Beacons.High.TEETH[draft[j]]
-		var now: float = (view.drivers[j]-PI/2)*teeth/32.*(-1 if j%2==0 else 1)
-		var key: int = -2-(h.at*6+j)*3-draft[j]
+		var now: float = ((view.shutters[source] if remote else view.drivers[j])-PI/2)*teeth/32.*(-1 if j%2==0 else 1)
+		var key: int = -2-(source*6+j)*3-draft[j]
 		if hub!=key:
 			hub = key
 			phase = now
@@ -76,7 +84,7 @@ func tick(game, travel: float, dt: float):
 		phase = now
 		sample = ARBOR
 		proximity = 1.
-		load = 1.2
+		load = .6 if remote else 1.2
 	elif game.north.browsing:
 		# Sample the posed hub after Northreach sync. Each mesh reverses
 		# its parent, so adjacent streets can have opposite handedness.
