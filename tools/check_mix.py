@@ -156,7 +156,7 @@ def check_weir(peak, log):
 def check_race(signal):
     # Measure tooth passages in the rendered audio, independently of
     # the engine's pitch property. RMS windows sample the envelope at 120 Hz.
-    assert len(signal) >= 1020*1600
+    assert len(signal) >= (360+210+780)*1600
     roll = signal[:360*1600].reshape(360, 1600)
     for start, stop, expected in [(25,116,6.71), (164,236,12.45)]:
         samples = roll[start:stop].reshape(-1,400)
@@ -169,6 +169,17 @@ def check_race(signal):
     far = np.sqrt(np.mean(roll[272:299]**2))
     assert .14 < far/near < .23, "Zoom attenuation changed"
     assert np.max(abs(roll[310:349])) < .0001, "Rolling after mute"
+    # A quarter turn per second on two opposite-handed 32-tooth hubs.
+    street = signal[360*1600:570*1600].reshape(210, 1600)
+    for start, end in [(20, 87), (106, 148)]:
+        samples = street[start:end].reshape(-1, 400)
+        envelope = np.sqrt(np.mean(samples**2, axis=1))
+        spectrum = abs(np.fft.rfft((envelope-envelope.mean())*np.hanning(len(envelope)), 12000))
+        hz = (spectrum[300:1700].argmax()+300)/100
+        assert abs(hz-8) < .35, (start, hz)
+        assert .002 < envelope.mean() < .007, (start, envelope.mean())
+    assert np.max(abs(street[155:206])) < .0001, "Audible stalled or distant hub"
+    print("PASS: both Northreach streets at 8 teeth/s, stall and distance cutoff")
     print(f"PASS: gear roll at both ratios, zoom {20*math.log10(far/near):.1f} dB and mute")
 
 

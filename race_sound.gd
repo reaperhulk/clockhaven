@@ -1,8 +1,11 @@
 extends RefCounted
-## A fixed-cost rolling layer on the main race. Each revolution of its
-## driver passes eighteen teeth, independent of the selected reduction.
+## One voice follows the 18-tooth race driver or the nearest connected
+## 32-tooth Northreach hub, independent of the selected reduction.
 const ROLL = preload("res://audio/race.wav")
+const ARBOR = preload("res://audio/arbor.wav")
 const GAIN = [0.,.026,.052]
+var hub := -1
+var phase := 0.
 var level := 1
 var player: AudioStreamPlayer
 
@@ -24,6 +27,10 @@ func select_level(game, value: int):
 	if cfg.save(game.display.FILE)!=OK: game.hud.notify("Could not save gear sound setting")
 
 func stop():
+	hub = -1
+	quiet()
+
+func quiet():
 	if player and player.playing:
 		player.stop()
 		player.volume_linear = 0.
@@ -31,22 +38,55 @@ func stop():
 func tick(game, travel: float, dt: float):
 	if not player: return
 	var s = game.state
-	if not level or s.muted or not s.levels[0] or game.north.browsing or game.carillon.open or game.chamber.foreground>0:
+	if not level or s.muted or not s.levels[0] or game.carillon.open or game.chamber.foreground>0:
 		stop()
 		return
 	# Discard catch-up frames and stop at a locked shaft. Never let a
 	# free-running audio loop imply that a stalled lift is advancing.
-	if dt<=0 or dt>.25 or travel<=0 or s.speed<=0:
+	if dt<=0 or dt>.25 or s.speed<=0:
 		stop()
 		return
-	var rate := travel/dt*ROLL.get_length()/TAU
-	if rate<.05:
-		stop()
-		return
-	player.pitch_scale = rate
-	if not player.playing:
-		player.play(fposmod(game.island.motion-travel,TAU)*ROLL.get_length()/TAU)
 	var proximity := 1.-.82*smoothstep(4.,21.,game.zoom)
 	var load := .64+.36*minf(1.,(s.levels[1]+s.levels[2]+s.levels[3])/5.)
+	var start: float = game.island.motion-travel
+	var sample := ROLL
+	if game.north.browsing:
+		# Sample the posed hub after Northreach sync. Each mesh reverses
+		# its parent, so adjacent streets can have opposite handedness.
+		var nearest := -1
+		var distance := 13.
+		for i in game.north.sites.size():
+			if s.north[i]<1: continue
+			var site: Dictionary = game.north.sites[i]
+			var d: float = game.focus.distance_to(site.hub.global_position)
+			if d<distance:
+				nearest = i
+				distance = d
+		if nearest<0:
+			stop()
+			return
+		var now: float = game.north.sites[nearest].phase
+		if hub!=nearest:
+			hub = nearest
+			phase = now
+			quiet()
+			return
+		travel = absf(now-phase)
+		start = phase*game.north.N.direction_at(hub)
+		phase = now
+		sample = ARBOR
+		load = .65*(1.-smoothstep(3.,13.,distance))
+	else:
+		hub = -1
+	var rate := travel/dt*sample.get_length()/TAU
+	if rate<.05:
+		quiet()
+		return
+	if player.stream!=sample:
+		quiet()
+		player.stream = sample
+	player.pitch_scale = rate
+	if not player.playing:
+		player.play(fposmod(start,TAU)*sample.get_length()/TAU)
 	var gain: float = GAIN[level]*proximity*load*smoothstep(.05,.85,rate)
 	player.volume_linear = lerpf(player.volume_linear,gain,1.-exp(-dt*6.))

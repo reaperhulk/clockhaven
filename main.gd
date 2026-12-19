@@ -3391,7 +3391,6 @@ func _process(delta):
 	# Pose the sliding faces before the overview copies their transforms.
 	if connected_drag: preview_clutch(delta)
 	island.tick(delta,state)
-	race_sound.tick(self,island.motion-prior_motion,delta)
 	north.sunline.mosaic.sync_sun(island,state)
 	if roof_focused: follow_focus()
 	streets.sync(state,island.districts)
@@ -3428,6 +3427,7 @@ func _process(delta):
 		play_sound(FINISH)
 		hud.notify("Northreach   •   Lift complete   [K]")
 		save()
+	race_sound.tick(self,island.motion-prior_motion,delta)
 	if not state.freight.is_empty(): north.receipt(self,prior_meridian)
 	if placing and not state.starting():
 		var site := mount_at(pointer)

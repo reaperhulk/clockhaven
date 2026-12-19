@@ -173,6 +173,8 @@ At your usual resolution, press **P** in the finished kingdom. Try **Display →
 
 ### Northreach and the next era
 
+**Listen to the streets.** With **Display → Gears** on Full, move from Dawn Gate to a connected Forge and zoom out. Does the rolling sound track the teeth? Can you still hear individual press strokes? Try Soft for a few minutes and flag any distracting repetition.
+
 **After Meridian**, find the first northern connection. When did the next gear start moving? Were you able to predict whether the next lift needed more torque or more speed?
 
 **Follow the Forge drive.** Watch the beacon light up close. Can you follow the power from the tower into the press and find the first valve? On the next beacon, press Esc during the move. Where do you land?

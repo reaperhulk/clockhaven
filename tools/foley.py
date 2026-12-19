@@ -220,30 +220,38 @@ for onset, pitch in [(.072,681),(.114,820)]:
     gate += .44*hit(.74,onset,[(pitch,.6,.045),(pitch*2.7,.4,.018)],.5)
 write("sluice", gate, .21)
 
-# One three-second revolution of the 18-tooth race driver. Synthesize
+# One three-second revolution of each driver. Synthesize
 # circular noise in frequency space so every band wraps without a seam.
-def race():
+def race(north=False):
     n = 3 * RATE
     phase = np.arange(n) * (2*np.pi/n)
     freq = np.fft.rfftfreq(n, 1/RATE)
-    noise = np.random.default_rng(420)
+    noise = np.random.default_rng(421 if north else 420)
 
     def band(hz, spread):
         shape = np.exp(-.5*((freq-hz)/spread)**2)
         samples = np.fft.irfft(shape*np.exp(2j*np.pi*noise.random(len(freq))))
         return samples / samples.std()
 
-    # Dull case resonance under a softer brush of metal at each mesh.
-    bed = .49*band(148, 36) + .3*band(295, 65)
-    brush = .32*band(625, 122) + .16*band(1280, 270)
-    contact = (.5+.5*np.cos(18*phase))**2
+    if north:
+        # Larger cast hubs under an open street. A lower rumble and a
+        # shorter contact leave space for the nearby stamps and dies.
+        bed = .38*band(106, 26) + .22*band(232, 48)
+        brush = .42*band(506, 102) + .13*band(995, 170)
+        contact = (.5+.5*np.cos(32*phase))**3
+    else:
+        # Dull case resonance under a softer brush of metal at each mesh.
+        bed = .49*band(148, 36) + .3*band(295, 65)
+        brush = .32*band(625, 122) + .16*band(1280, 270)
+        contact = (.5+.5*np.cos(18*phase))**2
     body = (bed + brush*(.35+contact))*(1+.1*np.sin(phase)+.2*contact)
     side = .18*band(470, 115) + .09*band(910, 160)
     stereo = np.column_stack((body+side, body-side))
     pcm = np.rint(stereo*(.65*32767/np.max(abs(stereo))))
-    with wave.open(str(ROOT / "race.wav"), "wb") as out:
+    with wave.open(str(ROOT / ("arbor.wav" if north else "race.wav")), "wb") as out:
         out.setparams((2, 2, RATE, 0, "NONE", ""))
         out.writeframes(pcm.astype("<i2").tobytes())
 
 
 race()
+race(north=True)

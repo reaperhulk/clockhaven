@@ -34,6 +34,50 @@ func check_race(game):
 	game.chamber.level = 2
 	print("PASS: race pitch follows 18 teeth through shift, zoom and mute")
 
+func check_arbors(game):
+	var s = game.state
+	var map = game.north
+	var roll = game.race_sound
+	var focus: Vector3 = game.focus
+	var zoom: float = game.zoom
+	var sun: float = s.shafts[4]
+	var project: int = s.projects[4]
+	s.projects[4] = s.PROJECTS[4].size()
+	map.build(game.island)
+	map.show()
+	map.browsing = true
+	game.zoom = 4.
+	game.chamber.level = 0
+	s.north[0] = 3
+	s.north[1] = 1
+	map.sync(s)
+	for frame in 210:
+		var site: int = 0 if frame<90 else 1
+		var gear: Node3D = map.sites[site].hub
+		game.focus = gear.global_position
+		if frame>=180: game.focus += Vector3.RIGHT*60.
+		var angle := gear.rotation.y
+		if frame<150 or frame>=180: s.shafts[4] += TAU/120.
+		map.sync(s)
+		roll.tick(game,0.,1./30.)
+		if frame in [55,125]:
+			var motion := angle_difference(angle,gear.rotation.y)
+			assert(motion*map.N.direction_at(site)>0.)
+			assert(roll.hub==site and roll.player.playing and roll.player.stream==roll.ARBOR)
+			assert(absf(roll.player.pitch_scale*32./roll.ARBOR.get_length()-absf(motion)*30*32/TAU)<.001)
+		if frame>=150: assert(not roll.player.playing)
+		await process_frame
+	s.north[0] = 0
+	s.north[1] = 0
+	s.projects[4] = project
+	s.shafts[4] = sun
+	map.browsing = false
+	map.hide()
+	game.focus = focus
+	game.zoom = zoom
+	game.chamber.level = 2
+	print("PASS: northern hubs reverse, stall and leave earshot")
+
 func run():
 	if FileAccess.file_exists("user://display.cfg") or FileAccess.file_exists("user://kingdom.cfg"):
 		quit(1)
@@ -75,6 +119,7 @@ func run():
 	s.levels[0] = 1  # The mill has engaged and the keys can play at full level.
 	game.island.populate(s)
 	await check_race(game)
+	await check_arbors(game)
 	for frame in 180:
 		music.tick(game,1./30.)
 		if music.players[0].playing: break
