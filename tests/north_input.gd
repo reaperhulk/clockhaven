@@ -24,6 +24,11 @@ var png_us := 0
 var writer: Thread
 var pending_file := ""
 
+# A Callable targeting image.save_png only holds the image's object ID.
+# Bind the Image as an argument to keep it alive until the worker runs.
+static func write_png(image: Image,path: String) -> Error:
+	return image.save_png(path)
+
 # One private image in flight at most. Join before starting another
 # write because some chapter probes deliberately reuse the same name.
 func finish_png():
@@ -56,7 +61,9 @@ func capture(title: String):
 	if writer:
 		finish_png()
 		pending_file = path
-		var result := writer.start(image.save_png.bind(path))
+		var save := write_png.bind(image,path)
+		image = null # Exercise ownership before the worker can start.
+		var result := writer.start(save)
 		assert(result==OK,"Could not start PNG writer for "+path)
 	else:
 		assert(image.save_png(path)==OK)
