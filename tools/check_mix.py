@@ -183,6 +183,26 @@ def check_race(signal):
     print(f"PASS: gear roll at both ratios, zoom {20*math.log10(far/near):.1f} dB and mute")
 
 
+def check_aurora(mix, log):
+    # Route six visits the right and centre columns alternately. The
+    # mixer can deliver an impact one frame before its displayed crossing.
+    events = [int(line.split()[-1]) for line in Path(log).read_text().splitlines()
+              if line.startswith("Shutter ")]
+    assert len(events) == 4, events
+    frames = mix.reshape(-1, 1600, 2)
+    for frame, hz, right in zip(events, [659, 587, 494, 440], [True, False, True, False]):
+        assert abs(frames[frame-4:frame-1]).max() < .02, frame
+        assert abs(frames[frame-1:frame+1]).max() > .03, frame
+        window = frames[frame:frame+6].reshape(-1, 2)
+        spectrum = abs(np.fft.rfft(window*np.hanning(len(window))[:, None], 48000, axis=0))
+        peaks = spectrum.argmax(axis=0)
+        assert np.all(abs(peaks-hz) <= 3), (frame, hz, peaks)
+        left, right_level = spectrum[hz]
+        ratio = right_level/left
+        assert abs(ratio-(1.36 if right else 1.)) < .08, (frame, ratio)
+    print("PASS: four Aurora handoffs synchronized to shutter motion, pitch and stereo position")
+
+
 def check_music(signal):
     # Align on the end so asynchronous loading cannot shift the measurements.
     assert len(signal)>=780*1600
@@ -211,7 +231,7 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -229,6 +249,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if aurora_log:
+        return check_aurora(signal, aurora_log)
     if weir_log:
         return check_weir(peak, weir_log)
     if music:
@@ -305,4 +327,5 @@ if __name__ == "__main__":
         sys.exit(check_echo(sys.argv[1]))
     check(sys.argv[1], "--cam" in sys.argv, sys.argv[3] if "--mint" in sys.argv else None,
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
-          sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv)
+          sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
+          sys.argv[3] if "--aurora" in sys.argv else None)

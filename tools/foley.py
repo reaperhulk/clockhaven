@@ -255,3 +255,19 @@ def race(north=False):
 
 race()
 race(north=True)
+
+# Light-pipe shutter. A felted brass tongue opens just before the split
+# G4 resonance of the glass sleeve. Playback transposes the whole assembly.
+glass = hit(.9, 0, [(210,.36,.024),(875,.19,.014),(1970,.09,.012)], .22)
+glass += hit(.9,.012,[(392,.54,.19),(394,.23,.15),(784,.19,.11),
+                      (1178,.12,.083),(2098,.055,.041)], .035,.004)
+glass += hit(.9,.048,[(191,.15,.028),(505,.08,.032)], .06)
+for delay, gain in [(943,.11),(1829,.063)]:
+    glass[delay:] += gain*glass[:-delay]
+write("shutter",glass,.18)
+
+# Pulling wire back through the guide releases three teeth in quick succession.
+reel = np.zeros(int(.24*RATE))
+for at, gain, hz in [(0,1.,840),(.029,.76,672),(.073,.54,490)]:
+    reel += gain*hit(.24,at,[(hz,.3,.016),(hz*2.2,.18,.008),(202,.23,.032)],.44)
+write("reel",reel,.155)

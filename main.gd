@@ -3490,7 +3490,7 @@ func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
 	channel.stream = sample
 	channel.play()
 
-func play_sound(sample: AudioStreamWAV, gain := 0.0, source_x := 640.0):
+func play_sound(sample: AudioStreamWAV, gain := 0.0, source_x := 640.0, pitch := 1.):
 	if state.muted: return
 	if sample.resource_path.contains("sky_bell"): chamber.feature()
 	# Keep bell decay separate from the ratchet. Bound simultaneous
@@ -3506,7 +3506,7 @@ func play_sound(sample: AudioStreamWAV, gain := 0.0, source_x := 640.0):
 	var sound: AudioStreamPlayer = sounds[slot]
 	# Keep repeated contacts distinct. Reset pooled voices before playing
 	# a tuned sample, especially the six notes of the starter ring.
-	sound.pitch_scale = 1.
+	sound.pitch_scale = pitch
 	if sample==SEAT or sample==LATCH:
 		sound.pitch_scale = CONTACT_PITCH[contact_index]
 		contact_index = (contact_index+1)%CONTACT_PITCH.size()

@@ -1118,3 +1118,5 @@ Drag from the mint S along dashed links to the gold arrow, or tap relays one at 
 **Send light** commits the wire. Each shutter draws torque according to its gearing. The ring and beam advance one link per quarter turn of the departing shaft. The RPM readout and gear sound follow that shaft until the next handoff. If the drive stalls, shift to reduction. The finished pipes stay on the skyline.
 
 Add `--high --stars --aurora` to the Echo Rings capture command to inspect the complete transition. The replay searches for direct and star routes, checks motion against tooth counts and resumes a saved transmission with and without a working drive.
+
+Each relay has a pitch from the G major pentatonic scale. The glass sleeve sounds when light passes through it. Pulling wire back produces a short descending ratchet. A resumed route stays quiet until the next handoff. Listen to route six in `inspection-mechanics/aurora.wav`. CI compares four note attacks, frequencies and stereo positions with the shutter crossings.

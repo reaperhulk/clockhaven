@@ -1,6 +1,11 @@
 extends RefCounted
 const A = preload("res://aurora.gd")
 const M = preload("res://metalwork.gd")
+const SHUTTER = preload("res://audio/shutter.wav")
+const REEL = preload("res://audio/reel.wav")
+# G major pentatonic. Across a row the sleeves shorten to the right.
+# Stagger the rows so vertical and horizontal moves both change note.
+const SEMITONES := [0,2,4,7, 2,4,7,9, 4,7,9,12, 2,4,7,9, 0,2,4,7, 4,7, 7,9, 12]
 const BACK := Rect2(50,119,168,49)
 const SEND := Rect2(1056,119,178,49)
 const CLEAR := Rect2(50,183,168,46)
@@ -69,9 +74,10 @@ func drag(v,g,p: Vector2):
 	if i==A.SIZE: return
 	var path: Array = s.fleet.beacons.aurora.path
 	if k==path.back(): return
+	var undo := k in path
 	if A.extend(s,k):
 		note = ""
-		g.play_sound(g.SEAT,-12.,p.x)
+		g.play_sound(REEL if undo else g.SEAT,-12.,p.x)
 	elif A.ORDER.find(k)>i+1: note = "Dark relay   •   Connect the gold destination first"
 	elif not A.adjacent(path.back(),k): note = "Follow a lit guide from the loose end"
 	elif path.size()>=A.JOBS[i][1]: note = "Out of wire   •   Tap an earlier relay to unwind"
@@ -91,18 +97,23 @@ func release(v,g,p: Vector2):
 		pulse = 0
 		g.play_sound(g.LATCH,-9.)
 	elif pick==2 and CLEAR.has_point(p) and A.count(s)<A.SIZE:
-		A.extend(s,A.JOBS[A.count(s)][0])
+		if s.fleet.beacons.aurora.path.size()>1 and A.extend(s,A.JOBS[A.count(s)][0]):
+			g.play_sound(REEL,-12.,p.x)
 	g.save()
 
 func tick(v,g):
 	var s = g.state
 	var d: Dictionary = s.fleet.beacons.aurora
 	if s.Beacons.High.active(s):
+		# Restoring a moving or stalled route establishes the current leg
+		# silently. Only a forward crossing should sound a shutter.
+		var resumed := seen<0
 		seen = A.count(s)
-		var j := floori(A.position(s))
-		if j!=pulse:
-			pulse = j
-			if j>0: g.play_sound(g.SEAT,-12.,point(v,g,d.path[j]).x)
+		var j := mini(floori(A.position(s)),d.path.size()-2)
+		if not resumed and j>pulse:
+			var k: int = d.path[j]
+			g.play_sound(SHUTTER,-11.,point(v,g,k).x,pow(2.,SEMITONES[k]/12.))
+		pulse = j
 	elif seen>=0:
 		var path: Array = d.routes[seen]
 		note = "Relay lit   •   +%d trade   •   Start at the mint ring"%A.reward(seen,path)
