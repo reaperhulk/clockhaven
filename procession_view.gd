@@ -24,6 +24,7 @@ const MEDALS := ["Practice","Bronze","Silver","Gold"]
 
 func enter():
 	watch.inside = false
+	watch.chimes.inside = false
 	watch.seen = -1
 	watch.waiting = -1
 	inside = true

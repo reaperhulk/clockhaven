@@ -1036,3 +1036,11 @@ Each coloured pass earns 30 trade, plus 25 for matching the sending lens and 10 
 After all 25 beams connect, select a marker in the middle of a beam. Compare both starting directions and drag from one lamp to the other. The original message keeps its colour quotas. A mint dot marks the highest possible score across both directions. To practice on a completed network, choose **Display → Choose chapter → Songlines → Replays**.
 
 Beating your record changes the beam to the new final colour and adds the difference to trade. Matching or missing your record keeps the old colour and payout. Saves made before 0.13.417 stored only the total trade for completed links. Those links show **Record only** and retain their existing credit. You can still earn perfect marks on them.
+
+### Dawn Carillon
+
+Once all 25 Night Signals links are lit, select **Dawn Carillon** beside the beams. To jump there in a temporary game, choose **Display → Choose chapter → Songlines → Replays**, then **Dawn Carillon**.
+
+Press a coloured note to hear it and drag it onto a socket. The wheel reads counterclockwise from **Start**. If you start on 3 and the next steps are +1, +1 and −1, your tune is 3, 4, 5, 4. Tap a pin to remove it, or drag a new note over it. On later wheels, work back from the starred note to find a starting pitch that fits the whole phrase.
+
+Tap the centre clutch to play one turn. Each first performance costs 9B brass. The tower's drive sets the tempo and higher notes add both load and trade. Any complete tune opens the next tower with **+**. Use **−** to revisit an earlier wheel. A replay is free and pays the improvement over your best score.

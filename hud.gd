@@ -3597,8 +3597,19 @@ func controls_menu():
 				["Teal cup","Drag to active hub to oil"],
 				["Plates 3 and 4","Tap oiled hub at 25%"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
-			if game.state.Beacons.Signals.count(game.state)==25:
+			if game.north.sunline.line.parade.watch.chimes.inside:
+				control_section(670,175,"Dawn Carillon",[
+					["Drag note → hole","Fit or replace a pin"],
+					["Tap a pin","Remove the pin"],
+					["Start","Read counterclockwise"],
+					["Signed steps","Add to the previous note"],
+					["Marked socket","Match the requested key"],
+					["Play","Drive one turn for 9B"],
+					["Replay","Improve your best trade"],
+					["− and +","Change towers"]])
+			elif game.state.Beacons.Signals.count(game.state)==25:
 				control_section(670,175,"Signal replays",[
+					["Dawn Carillon","Tune the beacon wheels"],
 					["Beam centre","Select a link to replay"],
 					["Mint dot","Perfect in either direction"],
 					["Drag lamp","Start from the better end"],

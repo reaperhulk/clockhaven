@@ -115,6 +115,7 @@ func postal() -> bool:
 
 func title(g) -> String:
 	if songlines():
+		if g.north.sunline.line.parade.watch.chimes.inside: return "Dawn Carillon"
 		if preset=="replays": return "Signal replays"
 		if preset=="signals": return "Night Signals"
 		if preset=="firewatch": return "Firewatch"
@@ -131,6 +132,7 @@ func title(g) -> String:
 func progress(g) -> String:
 	if songlines():
 		if g.state.Parade.count(g.state)==33:
+			if g.north.sunline.line.parade.watch.chimes.inside: return "%d / 33 wheels"%g.state.Beacons.Chimes.count(g.state)
 			if g.state.Beacons.count(g.state)==33: return "%d / 25 links"%g.state.Beacons.Signals.count(g.state)
 			if preset=="firewatch": return "%d / 33 beacons"%g.state.Beacons.count(g.state)
 			var won: int = g.survey.Routes.medals(g.state,false,preset=="canon")

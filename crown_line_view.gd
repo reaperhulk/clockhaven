@@ -306,6 +306,10 @@ func tick(v,g):
 
 func press(v,g,p: Vector2) -> bool:
 	v.held = 91
+	if wide and parade.inside and parade.watch.inside and parade.watch.chimes.inside:
+		held = 64
+		parade.watch.chimes.press(parade.watch,g,p)
+		return true
 	if bridge.inside:
 		bridge.press(self,v,g,p)
 		return true
@@ -341,6 +345,7 @@ func release(v,g,p: Vector2):
 	if bridge.inside: return bridge.release(self,v,g,p)
 	var pick := held
 	held = -1
+	if pick==64: return parade.watch.chimes.release(parade.watch,g,p)
 	if pick==60 and bridge.ENTRY.has_point(p): return bridge.enter(self,v,g)
 	if pick==3 and BACK.has_point(p):
 		v.wire.post.enter(g)
@@ -409,6 +414,7 @@ func label_ratio(e: int) -> String:
 
 func overlay(v,h) -> Array:
 	if bridge.inside: return bridge.overlay(self,v,h)
+	if wide and parade.inside and parade.watch.inside and parade.watch.chimes.inside: return parade.watch.chimes.overlay(parade.watch,h)
 	var g = h.game
 	var s = g.state
 	var n := L.site(s)

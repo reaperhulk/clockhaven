@@ -18,7 +18,7 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## Reading the campaign timing report
 
-The `campaign-pacing` artifact compares three simulated routes through Night Signals. Active uses one-second decisions. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All three play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.
+The `campaign-pacing` artifact compares three simulated routes through Dawn Carillon. Active uses one-second decisions. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All three play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.
 
 Pointer traces start after the Crown beacon. A drag counts as one gesture. The held-time column measures simulated seconds while the pointer is down, so a drag performed within a single simulation step can register zero seconds. For a gap between release and the next press, `beyond_15s` counts only the portion after 15 seconds. This highlights repeated stretches without input even when no individual gap exceeds a minute. Keyboard actions, travel and thinking can all occur during those stretches.
 
@@ -32,7 +32,7 @@ The central city, Northreach, the Crown mill, the first automatic production que
 - `tests/crown_route.gd` starts with the Crown lit, four unbooked cables and 200,000 brass. It measures shipping, charts and returns. Deliveries made earlier shorten this phase.
 - `tests/industrial_route.gd` carries one save's worth of state from zero through all four Crown quadrants, 24 cam blanks, four automatic cams, twelve cable upgrades, eight musical movements, four stained-glass windows, twelve silk patterns, three airships, twelve Skyway spans, twenty-four engravings, eighteen mechanical flowers, eighteen pollen routes, twelve lanterns, twenty-four star charts, thirty Frostmere works, eighteen lock lifts, eighteen wind towers, eighteen chords across 42 organ pipes, thirty-six delta stations, twelve fjord beacons, twenty-four heliograph plates, sixty crane lifts, sixty Emberfall furnaces, seventy-two orchard trees, thirty-six tapestries, seventy-two astrolabe stars, 180 flower beds, 180 Highlift deliveries, 90 Crossdrive gear pairs, 60 lenses, 25 Confluence links, 55 Belfry voices, 15 engraved curves, 60 causeway arches, 32 floodgates, 36 clock signals, 24 Grand Chime scores, 96 Sunline deliveries, 48 Sunburst rays, 40 Eastworks streets, 140 Twinfalls basins, 112 Hanging Gardens, 112 Rain Choir scores, every connected duet, 26 Skywire cables, 78 postal deliveries, 78 Sky Bells, 126 Crown Line pairs, 66 Skybridge hauls, 99 Lantern Freight deliveries, 132 woven bands, 99 Songlines voices, 33 Procession crossings and 33 Firewatch beacons. Opening and lifts use simulation commands. Freight, charts, workshop fitting and the Crown use pointer input. Both runs start with the same direct campaign and finish the eight workshops after freight. The faster route winds during lifts and enables the governor when available.
 
-These splits are a historical baseline through Firewatch. For the current routes through Night Signals, use the campaign timelines from CI. They include the optional Rainworks returns and Highlift reservations on the active route.
+These splits are a historical baseline through Firewatch. For the current routes through Dawn Carillon, use the campaign timelines from CI. They include the optional Rainworks returns and Highlift reservations on the active route.
 
 | Cumulative milestone | 1 s decisions | 4 s decisions |
 | --- | ---: | ---: |
@@ -1140,3 +1140,11 @@ Procession fixes the direction of all eight avenues. Each of the 33 receiving sp
 A clear lantern takes 5 N·m at the spindle and earns 80 trade. From 35% travel, jade reduces the load to 3 N·m and earns 110 trade. Amber increases it to 7 N·m for 150 trade. Each completed jade beacon reduces all later jack loads by one percent of their original value. Consecutive opposite colours on the same avenue add 30 trade. A clear lantern breaks that sequence.
 
 On the temporary Unison chapter, alternating lenses earned 5,020 trade in 15m32s with one-second decisions and 17m11s with four-second decisions. Both replays include camera travel and hand fitting on every jack. The longest gap between gestures was under 27 seconds.
+
+## Dawn Carillon
+
+After 25 links, each Firewatch tower can carry a pin wheel. Towers 1–4 have four pins, 5–14 have six, and 15–33 have eight. Each pin adds 20 trade plus 3 per pitch step above note 1. Each correct interval adds 35. From tower 5 onward, matching every interval and the starred note adds another 120. The requested pitch moves from the last socket to an interior socket at tower 15. A transposed melody still earns the interval bonuses. Players can move on without a perfect performance.
+
+The wheel draws 2 N·m plus 0.25 per pin and 0.18 per pitch step above note 1, reflected through the selected beacon. The clutch releases after one turn. A pin reaches the pickup halfway through its division of the wheel. A saved performance tracks unwrapped input travel. Disconnecting the shaft stops the wheel. Offline travel settles trade without playing old notes on return.
+
+The campaign checks all 33 wheels with pointer input and tests the active wheel's rotation against the beacon spindle. Set `CARILLON_WAV` to a writable WAV path on a run with an audio driver to record tower 21 in real time.

@@ -180,6 +180,7 @@ func play(t):
 	await t.chapter(preload("res://tests/procession.gd"))
 	await t.chapter(preload("res://tests/firewatch.gd"))
 	await t.chapter(preload("res://tests/night_signals.gd"))
+	await t.chapter(preload("res://tests/dawn_carillon.gd"))
 	t.key(KEY_ESCAPE)
 	t.settle()
 	t.visit(map.freight_point(game,8,true))

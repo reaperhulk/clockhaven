@@ -1,6 +1,7 @@
 extends RefCounted
 ## Beacon jacks sit on the receiving spindle of each Procession crossing.
 const Signals = preload("res://night_signals.gd")
+const Chimes = preload("res://dawn_carillon.gd")
 const COST := 6000000000
 const OPEN := .35
 const LEAD := .40
@@ -53,6 +54,7 @@ static func load_for(s,lens: int) -> float:
 	return [5.,3.,7.][lens]*(1.-.01*d.jade)*ratio(s,d.jack.id)
 
 static func load_at(s) -> float:
+	if Chimes.active(s): return s.fleet.beacons.concert.load
 	if Signals.active(s): return s.fleet.beacons.relay.load
 	return load_for(s,s.fleet.beacons.jack.lens) if active(s) else 0.
 
@@ -75,6 +77,7 @@ static func bonus(s,lens: int) -> int:
 	return [80,110,150][lens]+(30 if match_pair else 0)
 
 static func limit(s) -> float:
+	if Chimes.active(s): return Chimes.limit(s)
 	if Signals.active(s): return Signals.limit(s)
 	if not active(s): return INF
 	var j: Dictionary = s.fleet.beacons.jack
@@ -83,6 +86,7 @@ static func limit(s) -> float:
 	return h.anchor+(end-h.travel)/s.Honey.ratio(h.gear)
 
 static func finish(s):
+	if Chimes.active(s): return Chimes.finish(s)
 	if Signals.active(s): return Signals.finish(s)
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var d: Dictionary = s.fleet.beacons

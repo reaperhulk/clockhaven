@@ -85,7 +85,7 @@ static func visit(g,i: int):
 	if not unlocked(s)[route]:
 		map.note = reason(s,route)
 		return
-	if i>=13 and (s.Beacons.active(s) or s.Beacons.Signals.active(s)):
+	if i>=13 and (s.Beacons.active(s) or s.Beacons.Signals.active(s) or s.Beacons.Chimes.active(s)):
 		map.note = "Finish Firewatch work before starting a trial   •   Enter to resume"
 		return
 	if route==9 and s.Parade.trial(s) and i!=current(s):
@@ -118,7 +118,9 @@ static func visit(g,i: int):
 		line.parade.enter()
 		if i==9:
 			line.parade.watch.inside = true
-			if s.Beacons.active(s) or s.Beacons.Signals.active(s): g.north.view_rail(g,-13)
+			if s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s):
+				line.parade.watch.chimes.visit(g,s.fleet.beacons.get("dial",0))
+			elif s.Beacons.active(s) or s.Beacons.Signals.active(s): g.north.view_rail(g,-13)
 		elif i>=13 and not s.Parade.trial(s):
 			var canon := i==14
 			line.parade.canon = canon
@@ -153,12 +155,15 @@ static func draw(h,hover: int) -> String:
 		var center := p+Vector2(107,49)
 		h.draw_arc(center,32.,0.,TAU,56,ink,3.,true)
 		var signals_open: bool = i==9 and s.Beacons.count(s)==33
+		var chimes: bool = signals_open and s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s)
 		var fraction: float = s.Beacons.Signals.count(s)/25. if signals_open else float(done[i])/TOTAL[i]
+		if chimes: fraction = s.Beacons.Chimes.count(s)/33.
 		if fraction>0: h.draw_arc(center,32.,-PI*.5,TAU*fraction-PI*.5,56,color,4.,true)
 		h.draw_texture_rect_region(SYMBOLS,Rect2(center-Vector2(23,23),Vector2(46,46)),Rect2(i*96,0,96,96),color if can[i] else h.FAINT)
-		h.label(p.x,p.y+108,"Night Signals" if signals_open else TITLES[i],19,h.WHITE if can[i] or active else h.FAINT,true,215)
+		h.label(p.x,p.y+108,"Dawn Carillon" if chimes else "Night Signals" if signals_open else TITLES[i],19,h.WHITE if can[i] or active else h.FAINT,true,215)
 		var text := "%d / %d %s"%[done[i],TOTAL[i],UNITS[i]] if can[i] else "Locked"
-		if signals_open:
+		if chimes: text = "%d / 33 wheels"%s.Beacons.Chimes.count(s)
+		elif signals_open:
 			text = "%d / 25 links"%s.Beacons.Signals.count(s)
 		if i==9 and s.Beacons.active(s):
 			text = "%d lit   •   %d%% raised"%[done[i],s.Beacons.progress(s)*100.]
@@ -176,6 +181,7 @@ static func draw(h,hover: int) -> String:
 	if hover>=BASE:
 		var i := hover-BASE
 		if not can[required(i)]: return reason(s,required(i))
+		if i==9 and s.Beacons.Chimes.open(s) and not s.Beacons.Signals.active(s): return "Visit Dawn Carillon"
 		if i==9 and s.Beacons.count(s)==33: return "Visit Night Signals"
 		if i==9 and s.Beacons.active(s): return "Resume beacon %d   •   %d%% raised"%[done[i]+1,s.Beacons.progress(s)*100.]
 		if i>=10: return HINT[i-10]

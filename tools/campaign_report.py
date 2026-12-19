@@ -33,6 +33,7 @@ TITLES = {
     "banner": "Banner Looms",
     "songlines": "Songlines",
     "procession": "Procession", "firewatch": "Firewatch", "night_signals": "Night Signals",
+    "dawn_carillon": "Dawn Carillon",
     "optics": "Luminarium", "crossdrive": "Crossdrive", "highlift": "Highlift", "rain": "Rainworks", "dials": "Astrolabes", "loom": "Starloom", "orchard": "Opal Orchard", "rime": "Rimeworks", "ember": "Emberfall", "silk": "East silk mill",
     "glass": "Glassworks", "arcade": "Lantern Arcade", "fleet": "Silk fleet",
 }
@@ -86,7 +87,7 @@ def report(folder):
     sections = [row["section"] for row in routes[0]]
     if any([r["section"] for r in rows] != sections for rows in routes[1:]):
         raise ValueError("Campaign routes covered different sections")
-    if sections[:2] != ["sun", "crown"] or sections[-1] != "night_signals":
+    if sections[:2] != ["sun", "crown"] or sections[-1] != "dawn_carillon":
         raise ValueError("Incomplete campaign trace")
     print("## Simulated campaign pacing\n")
     print("Times run from the first wind in h:mm:ss. Active uses one-second decisions. "

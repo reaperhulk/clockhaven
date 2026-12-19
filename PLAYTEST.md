@@ -429,3 +429,12 @@ Choose **Display → Choose chapter → Songlines → Replays**.
 1. Select the beam between the first two lamps in the lowest avenue. Compare the two starting directions. How much trade do you expect to earn by improving the record from 160 to 205?
 2. Drag from the right lamp to the left. Queue jade, amber and jade before each arrival. Which part of the result tells you the link is perfect?
 3. Try a slower run on the same beam. Did the beam colour and trade total behave as you expected? Exit the temporary session and check your campaign.
+
+## Dawn Carillon
+
+Choose **Display → Choose chapter → Songlines → Replays**, then **Dawn Carillon**.
+
+1. Start the first wheel on note 3. Can you complete its four-note phrase without looking up the controls?
+2. Tap the centre clutch. Watch the gold pickup. Does each bell sound at the moment its pin arrives?
+3. On tower 5, try matching the requested pitch at the end. Can you tell why two tunes with the same steps earn different trade?
+4. Replay an earlier wheel in a lower key. Check the speed and trade before and after. Was the difference worth changing your tune?
