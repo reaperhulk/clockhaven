@@ -109,7 +109,7 @@ func sync(w,parent,map,s,show: bool):
 	if not root.is_visible_in_tree(): return
 	var at: int = h.at if show or H.active(s) else -1
 	var draft: Array = h.drafts[at] if at>=0 else []
-	var stamp := [at,draft,H.count(s)]
+	var stamp := [at,draft,H.offsets(h,at),H.count(s)]
 	if cache!=stamp:
 		cache = stamp.duplicate(true)
 		moving.clear()
@@ -117,6 +117,7 @@ func sync(w,parent,map,s,show: bool):
 		var shafts := {}
 		for index in maxi(at+1,H.count(s)):
 			var parts: Array = draft if index==at else h.built[index].parts
+			var mount: Array = H.offsets(h,index) if index==at else h.built[index].get("mount",H.ZERO)
 			var i: int = H.SPANS[index]
 			var start: Vector3 = w.towers[i].rod.position+U*LIFT
 			if index==at: origin = start
@@ -133,7 +134,7 @@ func sync(w,parent,map,s,show: bool):
 				var p := start+X*j*PITCH+U*j*STEP
 				var a := add(map.city,k,Transform3D(Basis.IDENTITY,p))
 				var b := add(map.city,5-k,Transform3D(Basis.IDENTITY,p+X*PITCH))
-				chain.append([k,a,b,p])
+				chain.append([k,a,b,p,mount[j]])
 			moving.append([s.Beacons.ratio(s,i),chain])
 		for i in shafts:
 			var pos: Vector3 = w.towers[i].rod.position
@@ -151,8 +152,9 @@ func sync(w,parent,map,s,show: bool):
 				continue
 			var k: int = pair[0]
 			var p: Vector3 = pair[3]
+			phase += pair[4]
 			groups[k].set_instance_transform(pair[1],Transform3D(Basis(U,fmod(phase,TAU)),p))
-			phase = map.city.mesh_phase(PI/2,phase,H.TEETH[k],H.TEETH[2-k])
+			phase = H.output(phase,k)
 			groups[5-k].set_instance_transform(pair[2],Transform3D(Basis(U,fmod(phase,TAU)),p+X*PITCH))
 
 func tray(k: int) -> Rect2:
@@ -243,6 +245,16 @@ func focus(h):
 		h.draw_polygon(PackedVector2Array([inset[k],inset[j],frame[j],frame[k]]),PackedColorArray([clear,clear,shade,shade]))
 		h.draw_colored_polygon(PackedVector2Array([frame[k],frame[j],edge[j],edge[k]]),shade)
 
+func reading(s,i: int,k: int,parts: Array,path: Array,preview: bool) -> String:
+	if k<0 or parts[k]<0: return "Match each star for +180 trade   •   Direct keeps the same speed"
+	var title := ("Preview" if preview else "Stage")+" %d   •   "%(k+1)
+	var teeth: int = H.TEETH[parts[k]]
+	title += "%d → %d teeth   •   "%[teeth,68-teeth]
+	if k>=path.size(): return title+"Stopped   •   Fit pair %d first"%(path.size()+1)
+	var source: float = s.Honey.rpm(s)*s.Beacons.ratio(s,H.SPANS[i])
+	var input := source*H.factor((H.level(s,i) if k==0 else int(path[k-1]))-H.level(s,i))
+	return title+"%.2f → %.2f rpm"%[input,input*teeth/(68-teeth)]
+
 func overlay(v,h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -251,7 +263,8 @@ func overlay(v,h) -> Array:
 	if not is_instance_valid(root): return ["High Line","Opening span"]
 	focus(h)
 	var parts: Array = data.drafts[i]
-	var sel := slot(g,g.north.pointer) if held in range(3) else -1
+	var hover := slot(g,g.north.pointer)
+	var sel := hover if held in range(3) else -1
 	if sel>=0:
 		parts = parts.duplicate()
 		parts[sel] = held
@@ -269,7 +282,7 @@ func overlay(v,h) -> Array:
 	h.label(1025,148,"Span %d"%(i+1),20,h.WHITE,true,127)
 	h.panel(253,112,685,64,h.INK,h.EDGE,14)
 	h.label(263,140,"Match the right shaft   •   %s  →  %s"%[speed(H.level(s,i)),speed(goal)],21,h.WHITE,true,665)
-	h.label(263,164,"Match each star for +180 trade   •   Direct keeps the same speed",16,h.GOLD,true,665)
+	h.label(263,164,reading(s,i,hover,parts,path,sel>=0),16,h.GOLD,true,665)
 	for k in 6:
 		var p := seat(g,k)
 		var mark := H.target(s,i,k)
@@ -282,7 +295,7 @@ func overlay(v,h) -> Array:
 			h.draw_circle(p,25,h.INK)
 			h.ring(p,25,h.WHITE if sel==k else h.GOLD)
 			h.label(p.x-25,p.y+7,str(k+1),20,h.WHITE,true,50)
-		elif not live and seat(g,k).distance_to(g.north.pointer)<52:
+		elif not live and hover==k:
 			h.ring(p,24,h.WHITE)
 			h.draw_circle(p,21,h.INK)
 			h.label(p.x-20,p.y+6,str(H.TEETH[parts[k]]),16,h.WHITE,true,40)
@@ -301,9 +314,9 @@ func overlay(v,h) -> Array:
 		h.label(r.position.x,r.position.y+53,"%d → %d teeth"%[t,68-t],16,h.GOLD,true,r.size.x)
 	var drive: Vector3 = s.Rain.forecast(s,0. if live else H.load_for(s,path))
 	h.panel(656,575,243,69,h.INK,h.EDGE,12)
-	h.label(656,604,"%.1f / %.1f N·m"%[drive.x,drive.y],18,h.MINT if drive.z>0 else h.GOLD,true,243)
+	h.label(656,604,"Load %.1f / %.1f N·m"%[drive.x,drive.y],16,h.MINT if drive.z>0 else h.GOLD,true,243)
 	var rpm: float = (s.Honey.rpm(s) if live else drive.z)*s.Rime.ratio(s)
-	h.label(656,629,"Target %.1f rpm"%(rpm*H.factor(goal)),16,h.WHITE,true,243)
+	h.label(656,629,(("Receiving" if live else "Under test load")+" %.1f rpm")%(rpm*H.factor(goal)),16,h.WHITE,true,243)
 	var label := "Test drive   •   18B brass"
 	if known: label = "Retest   •   +%d trade"%maxi(0,value-data.built[i].best)
 	if live:

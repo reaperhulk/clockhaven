@@ -453,8 +453,8 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 
 ## High Line
 
-1. Choose **Display → Choose chapter → Songlines → High Line**. Fit the second gear pair before the first. When does it start turning?
+1. Choose **Display → Choose chapter → Songlines → High Line**. Fit the second gear pair before the first. Hover over it. Does the readout explain why it is stopped?
 2. On span 1, try Direct in the first five positions and Boost in the last. Can you tell why the receiving speed matches?
-3. Replace two adjacent Direct pairs with Reduce followed by Boost. Compare the intermediate speeds, torque and stars. Is the trade preview clear?
+3. Replace two adjacent Direct pairs with Reduce followed by Boost. Compare the preview RPM with the fitted pair. Watch the cyan marks on the other wheels for jumps. Is the trade preview clear?
 4. Start a test and watch the joint between each pair. Do the teeth stay aligned through a shift? Can you see how far the test has progressed?
 5. Retest an earlier span after matching another star. Did the reward match your expectation?

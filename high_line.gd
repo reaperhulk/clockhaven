@@ -1,6 +1,8 @@
 extends RefCounted
 ## Six external meshes preserve direction. A step is an exact power of
 ## 40/28, the ratio already used by the Crown Line below the towers.
+const Train = preload("res://drive_train.gd")
+const ZERO := [0.,0.,0.,0.,0.,0.]
 const SIZE := 25
 const COST := 18000000000
 const TEETH := [28,34,40]
@@ -28,11 +30,31 @@ static func enter(s,index: int) -> bool:
 	if not h.drafts.has(index): h.drafts[index] = [-1,-1,-1,-1,-1,-1]
 	return true
 
+static func output(phase: float,gear: int) -> float:
+	if gear<0: return 0.
+	return Train.mesh_phase(PI/2,phase,TEETH[gear],TEETH[2-gear])
+
+static func offsets(h: Dictionary,index: int) -> Array:
+	return h.mounts.get(index,ZERO) if h.has("mounts") else ZERO
+
 static func put(s,index: int,k: int,gear: int) -> bool:
 	if not inside(s) or s.Post.busy(s) or k not in range(6) or gear not in range(3): return false
 	var h: Dictionary = s.fleet.beacons.high
 	if index!=h.at: return false
-	h.drafts[index][k] = gear
+	var parts: Array = h.drafts[index]
+	if parts[k]==gear: return true
+	# The next pinion clamps to the shaft at its current angle. Register
+	# that collar once on installation, including when filling a gap.
+	# Every later pair keeps both its old pose and its exact tooth contact.
+	if k<5 and parts[k+1]>=0:
+		var mount := offsets(h,index).duplicate()
+		var phase: float = -s.Honey.travel(s)*s.Beacons.ratio(s,SPANS[index])
+		for j in k: phase = output(phase+mount[j],parts[j])
+		phase += mount[k]
+		mount[k+1] += output(phase,parts[k])-output(phase,gear)
+		if not h.has("mounts"): h.mounts = {}
+		h.mounts[index] = mount
+	parts[k] = gear
 	return true
 
 static func level(s,index: int,right := false) -> int:
@@ -107,7 +129,7 @@ static func finish(s):
 	var earned := reward(s,i,levels(s,i,draft))
 	var best: int = 0 if i==count(s) else h.built[i].best
 	if i==count(s): h.built.append({})
-	h.built[i] = {"parts":draft.duplicate(),"best":maxi(best,earned)}
+	h.built[i] = {"parts":draft.duplicate(),"mount":offsets(h,i).duplicate(),"best":maxi(best,earned)}
 	b.trade += maxi(0,earned-best)
 	b.erase("proof")
 	s.Honey.tune(s)

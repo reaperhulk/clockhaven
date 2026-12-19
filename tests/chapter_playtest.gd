@@ -293,6 +293,7 @@ func late_routes(s):
 			assert(trial.chapters.progress(trial)=="0 / 25 spans")
 			gesture(trial,v_high.tray(0).get_center(),v_high.seat(trial,0))
 			assert(trial.state.fleet.beacons.high.drafts[0][0]==0)
+			preload("res://tests/high_line.gd").new().refit(self,trial,v_high)
 		elif mode=="echoes":
 			var w = view.watch
 			var wheel = w.chimes

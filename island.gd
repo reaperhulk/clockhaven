@@ -294,7 +294,7 @@ var engaged := -1
 var mesh_offset := 0.0
 
 static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
-	return angle+PI-(PI-(angle-phase)*from)/to
+	return Train.mesh_phase(angle,phase,from,to)
 
 # Thin toothed races leave the building core and columns clear.
 func cast_race(radius: float, teeth: int, tint: Color, detail := Metalwork.Detail.FULL) -> ArrayMesh:

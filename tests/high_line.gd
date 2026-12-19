@@ -9,12 +9,16 @@ func proof(s,i: int):
 	var copy = s.simulation_copy()
 	copy.restore_config(saved,0.)
 	assert(H.inside(copy) and is_equal_approx(H.progress(copy),H.progress(s)))
+	var saved_mount := H.offsets(copy.fleet.beacons.high,i)
+	for j in 6:
+		assert(absf(saved_mount[j]-H.offsets(s.fleet.beacons.high,i)[j])<.00001)
 	var stalled = copy.simulation_copy()
 	stalled.couplings[4] = 0
 	stalled.advance_offline(60.)
 	assert(is_equal_approx(H.progress(stalled),H.progress(s)))
 	copy.advance_offline(90.)
 	assert(not H.active(copy) and H.count(copy)==i+1)
+	assert(copy.fleet.beacons.high.built[i].mount==saved_mount)
 	var trade: int = copy.fleet.beacons.trade
 	var balance: float = copy.brass
 	assert(H.engage(copy,i) and copy.brass==balance)
@@ -24,6 +28,7 @@ func proof(s,i: int):
 	var first: int = H.level(copy,i)
 	var alt := 2 if first<1 else 0
 	assert(H.put(copy,i,0,alt) and H.put(copy,i,1,2-alt))
+	assert(copy.fleet.beacons.high.built[i].mount==saved_mount)
 	assert(H.engage(copy,i))
 	copy.advance_offline(90.)
 	assert(copy.fleet.beacons.trade==trade)
@@ -42,10 +47,60 @@ func check_train(v,i: int):
 		assert(absf(a.origin.distance_to(z.origin)-.05*68)<.0001)
 		var phase := a.basis.z.signed_angle_to(Vector3.BACK,Vector3.DOWN)
 		var other := z.basis.z.signed_angle_to(Vector3.BACK,Vector3.DOWN)
-		if j: assert(absf(angle_difference(last,phase))<.0001)
+		if j: assert(absf(angle_difference(last+pair[4],phase))<.0001)
 		var offset := (phase-PI/2)*t+(other-PI*1.5)*(68-t)
 		assert(absf(angle_difference(offset,PI))<.001,str([i,j,phase,other,offset]))
 		last = other
+
+# Inspect the actual MultiMesh transforms. The cyan index on each wheel
+# must stay fixed across an edit, then move at the new ratio on frame one.
+func axes(v) -> Dictionary:
+	var out := {}
+	for j in 6:
+		var pair: Array = v.moving[0][1][j]
+		if pair.is_empty(): continue
+		for side in 2:
+			var batch: MultiMesh = v.groups[pair[0] if side==0 else 5-pair[0]]
+			out[2*j+side] = batch.get_instance_transform(pair[1+side]).basis.z
+	return out
+
+func refit(t,g,v):
+	if DisplayServer.get_name()=="headless": return
+	var s = g.state
+	var peak := 0.
+	var error := 0.
+	var samples := 0
+	g._process(.05)
+	for k in [5,4,3,2,1,0,3,1,2,0,1,0]:
+		var before := axes(v)
+		var slot: Vector2 = v.seat(g,k)
+		var draft: Array = s.fleet.beacons.high.drafts[0]
+		var prior: int = draft[k]
+		t.gesture(g,slot,slot)
+		g._process(0.)
+		assert(draft[k]==(prior+1)%3)
+		var seated := axes(v)
+		for tooth in before:
+			if tooth/2!=k:
+				peak = maxf(peak,before[tooth].angle_to(seated[tooth]))
+				samples += 1
+		var travel: float = s.Honey.travel(s)
+		g._process(1./30.)
+		var step: float = (travel-s.Honey.travel(s))*s.Beacons.ratio(s,0)
+		assert(absf(step)>.0001)
+		var after := axes(v)
+		for j in 6:
+			if draft[j]<0:
+				step = 0.
+				continue
+			for side in 2:
+				var tooth := 2*j+side
+				var turn: float = seated[tooth].signed_angle_to(after[tooth],Vector3.UP)
+				error = maxf(error,absf(turn-step))
+				if side==0: step *= -float(H.TEETH[draft[j]])/H.TEETH[2-draft[j]]
+		if not draft.has(-1): check_train(v,0)
+	assert(samples>75 and peak<.00001 and error<.00001,str([samples,peak,error]))
+	print("PASS: High Line refits | ",samples," unchanged wheels | peak jump ",rad_to_deg(peak)," degrees | first frame error ",rad_to_deg(error)," degrees")
 
 func play(t):
 	var g = t.game
@@ -75,6 +130,7 @@ func play(t):
 			t.pull(v.tray(1).get_center(),side)
 			t.wait_for_drive(.1)
 			var pair: Array = v.moving[0][1][1]
+			assert(v.reading(s,i,1,h.drafts[i],H.levels(s,i,h.drafts[i]),false).ends_with("Fit pair 1 first"))
 			var fixed: Transform3D = v.groups[1].get_instance_transform(pair[1])
 			t.wait_for_drive(.2)
 			if DisplayServer.get_name()!="headless":
@@ -98,6 +154,9 @@ func play(t):
 			t.pull(p,p)
 			assert(not H.engage(s,i))
 			t.pull(v.tray(end).get_center(),p)
+			assert(v.reading(s,i,5,h.drafts[i],path,false).ends_with("%.2f rpm"%(s.Honey.rpm(s)*s.Beacons.ratio(s,left+1))))
+			g.north.pointer = v.seat(g,4)
+			await t.capture("high-reading")
 			var poor = s.simulation_copy()
 			poor.brass = H.COST-1
 			assert(not H.engage(poor,i))

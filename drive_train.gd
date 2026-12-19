@@ -59,6 +59,11 @@ var steps := PackedFloat64Array([1.0])
 var speeds := PackedFloat64Array([1.0])
 var engaged := [true]
 
+# Keep angles unwrapped through compound meshes. One whole turn at
+# the input need not produce a whole turn at the output.
+static func mesh_phase(angle: float, phase: float, from: int, to: int) -> float:
+	return angle+PI-(PI-(angle-phase)*from)/to
+
 func connect_shaft(parent: int, step := 1.0) -> int:
 	assert(parent>=0 and parent<steps.size() and step!=0 and is_finite(step))
 	parents.append(parent)
