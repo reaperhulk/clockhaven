@@ -13,8 +13,15 @@ var released := 0.
 var gaps := []
 var section_start := 0.
 var cadence: FileAccess
+var pointer_down := false
+var holding_seconds := 0.
+
+func wait_for_drive(dt: float):
+	if pointer_down: holding_seconds += dt
+	super.wait_for_drive(dt)
 
 func click(point: Vector2, down: bool, shift := true):
+	pointer_down = down
 	if down:
 		gaps.append([elapsed-released,crown+released])
 	else:
@@ -29,12 +36,16 @@ func report(section: String):
 	var long_count := gaps.filter(func(x): return x[0]>60.).size()
 	if section in ["post","skybells","crown_line","skybridge","lantern_freight","banner","songlines","procession","firewatch","night_signals"] or (decision==1. and "--skip-pawls" not in OS.get_cmdline_user_args()):
 		assert(long_count==0,str([section,worst]))
+	var excess := 0.
+	for gap in gaps: excess += maxf(0.,gap[0]-15.)
+	assert(holding_seconds+excess<=elapsed-section_start+.01,str([section,holding_seconds,excess]))
 	var p95: float = gaps[ceili(.95*gaps.size())-1][0]
 	print("Pointer gaps | %s | p95 %.2f | max %.2f at %.2f | over60 %d"%[section,p95,worst[0],worst[1],long_count])
 	if cadence:
 		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count),
-			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed)])
+			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed),"%.2f"%holding_seconds,"%.2f"%excess])
 		cadence.flush()
+	holding_seconds = 0.
 	section_start = elapsed
 	gaps.clear()
 
@@ -77,8 +88,8 @@ func prepare(s):
 	crown = opening+industry_time
 	if cadence:
 		# The opening uses simulation commands, so leave gesture data blank.
-		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening])
-		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown])
+		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"",""])
+		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"",""])
 	print("Sun %.1f | Crown %.1f | brass %.0f"%[opening,crown,s.brass])
 
 func move_to(p: Vector2):
@@ -140,7 +151,7 @@ func run():
 	if path:
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
-		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s"])
+		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s","held_s","beyond_15s"])
 	# The stationary captures through Gale Reach are pixel-identical
 	# on consecutive draws. NORTH_FRAME_AUDIT rechecks each comparison.
 	single_frame = true

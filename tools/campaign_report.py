@@ -1,5 +1,6 @@
 """Compare full campaign traces in the Actions job summary."""
 import csv
+import math
 import sys
 from pathlib import Path
 
@@ -55,14 +56,22 @@ def read(path):
     previous = None
     for row in rows:
         end = float(row["cumulative_s"])
-        start = end - float(row["duration_s"])
+        duration = float(row["duration_s"])
+        start = end - duration
+        if not math.isfinite(end) or not math.isfinite(duration) or duration <= 0:
+            raise ValueError(f"Invalid clock at {row['section']}")
         if previous is not None and abs(start - previous) > 0.02:
             raise ValueError(f"Non-contiguous campaign clock at {row['section']}")
         if row["section"] in ("sun", "crown"):
-            if any(row[key] for key in ("gestures", "p95_s", "longest_s", "start_s", "over_60s")):
+            if any(row[key] for key in ("gestures", "p95_s", "longest_s", "start_s", "over_60s", "held_s", "beyond_15s")):
                 raise ValueError(f"Unexpected gesture data in {row['section']}")
         elif not start - 0.02 <= float(row["start_s"]) <= end - float(row["longest_s"]) + 0.02:
             raise ValueError(f"Gap outside {row['section']}")
+        else:
+            held, excess = float(row["held_s"]), float(row["beyond_15s"])
+            minimum = max(0., float(row["longest_s"])-15.)
+            if not (held >= 0 and excess >= minimum-.01 and held+excess <= duration+.02):
+                raise ValueError(f"Invalid pointer durations at {row['section']}")
         previous = end
     return rows
 
@@ -72,39 +81,69 @@ def gap(row):
 
 
 def report(folder):
-    active = read(folder / "active.csv")
-    explore = read(folder / "explore.csv")
-    if [x["section"] for x in active] != [x["section"] for x in explore]:
+    names = ["Active", "Assisted", "Exploratory"]
+    routes = [read(folder / f"{name}.csv") for name in ("active", "fieldwork", "explore")]
+    sections = [row["section"] for row in routes[0]]
+    if any([r["section"] for r in rows] != sections for rows in routes[1:]):
         raise ValueError("Campaign routes covered different sections")
+    if sections[:2] != ["sun", "crown"] or sections[-1] != "night_signals":
+        raise ValueError("Incomplete campaign trace")
     print("## Simulated campaign pacing\n")
-    print("Times use h:mm:ss from the first wind. Gaps include keyboard use. A dash means there was no pointer trace.\n")
-    if active[0]["section"] == "sun":
-        routes = [{r["section"]: r for r in rows} for rows in (active, explore)]
-        last = active[-1]["section"]
-        regional = "highlift" if "highlift" in routes[0] else last
-        checkpoints = [
-            ("0:15", "sun"), ("0:45", "indexing"), ("1:30", "arcade"),
-            ("3:00", "delta"), ("8:00", regional),
-        ]
-        if last != regional:
-            checkpoints.append(("Current", last))
-        print("### Campaign milestones\n")
-        if "crossdrive" in routes[0]:
-            print("The active route balances valves at each press and finishes freight before fitting transmissions. The exploratory route returns pressure on the map and fits transmissions during freight.\n")
-        print("| Target (h:mm) | Checkpoint | Active | Exploratory |")
-        print("| ---: | --- | ---: | ---: |")
-        for target, key in checkpoints:
-            a, b = (route[key] for route in routes)
-            print(f"| {target} | {title(a)} | {clock(a['cumulative_s'])} | {clock(b['cumulative_s'])} |")
-        print("\n### All sections\n")
-    print("| Section | Active | Exploratory | Longest active gap | Longest exploratory gap |")
+    print("Times run from the first wind in h:mm:ss. Active uses one-second decisions. "
+          "Assisted and exploratory use four seconds. Assisted also uses optional hands-on tools.\n")
+    print("### Campaign milestones\n")
+    print("| Target (h:mm) | Checkpoint | Active | Assisted | Exploratory |")
+    print("| ---: | --- | ---: | ---: | ---: |")
+    for hours, key in [(.25, "sun"), (.75, "indexing"), (1.5, "arcade"),
+                       (3, "delta"), (8, "highlift"), (20, sections[-1])]:
+        index = sections.index(key)
+        times = [clock(rows[index]["cumulative_s"]) for rows in routes]
+        print(f"| {clock(hours*3600)[:-3]} | {title(routes[0][index])} | {' | '.join(times)} |")
+
+    print("\n### Distance from the 20-hour target\n")
+    print("All routes include optional Duets. The last column subtracts only time spent in "
+          "that chapter. It does not simulate the downstream effects of skipping it.\n")
+    print("| Route | Difference from 20 h | Duets | Time outside Duets |")
+    print("| --- | ---: | ---: | ---: |")
+    for name, rows in zip(names, routes):
+        total = float(rows[-1]["cumulative_s"])
+        duet = float(rows[sections.index("duet")]["duration_s"])
+        delta = total - 20*3600
+        direction = "over" if delta > 0 else "under" if delta < 0 else "on target"
+        print(f"| {name} | {clock(abs(delta))} {direction} | {clock(duet)} | {clock(total-duet)} |")
+
+    print("\n### Pointer activity after the Crown beacon\n")
+    print("Held time counts simulated time with the pointer down. For each gap, only seconds "
+          "after the first 15 count toward long gaps. A 24-second gap contributes nine seconds. "
+          "Gaps can include keyboard input, planning and travel.\n")
+    print("| Route | Gestures | Held time | Long gaps | Share of traced time |")
     print("| --- | ---: | ---: | ---: | ---: |")
-    for a, b in zip(active, explore):
-        print(f"| {title(a)} | {clock(a['cumulative_s'])} | {clock(b['cumulative_s'])} "
-              f"| {gap(a)} | {gap(b)} |")
-    for name, rows in [("Active", active), ("Exploratory", explore)]:
-        gaps = [row for row in rows if row["over_60s"] and int(row["over_60s"])]
-        print(f"\n**{name} gaps over one minute** · {sum(int(row['over_60s']) for row in gaps)}\n")
+    for name, rows in zip(names, routes):
+        traced = rows[2:]
+        duration = sum(float(r["duration_s"]) for r in traced)
+        held = sum(float(r["held_s"]) for r in traced)
+        excess = sum(float(r["beyond_15s"]) for r in traced)
+        count = sum(int(r["gestures"]) for r in traced)
+        print(f"| {name} | {count:,} | {clock(held)} | {clock(excess)} | {excess/duration:.1%} |")
+
+    print("\n### Largest contributions to long gaps on the active route\n")
+    print("| Section | Active | Assisted | Exploratory | Longest active gap starts at |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    groups = list(zip(*routes))
+    for group in sorted(groups[2:], key=lambda g: -float(g[0]["beyond_15s"]))[:8]:
+        totals = " | ".join(clock(r["beyond_15s"]) for r in group)
+        print(f"| {title(group[0])} | {totals} | {clock(group[0]['start_s'])} |")
+
+    print("\n### All sections\n")
+    print("| Section | Active | Assisted | Exploratory | Longest gaps in route order |")
+    print("| --- | ---: | ---: | ---: | --- |")
+    for group in groups:
+        times = " | ".join(clock(r["cumulative_s"]) for r in group)
+        gaps = " / ".join(gap(r) for r in group) if group[0]["longest_s"] else "—"
+        print(f"| {title(group[0])} | {times} | {gaps} |")
+    for name, rows in zip(names, routes):
+        gaps = [r for r in rows[2:] if int(r["over_60s"])]
+        print(f"\n**{name} gaps over one minute** · {sum(int(r['over_60s']) for r in gaps)}\n")
         for row in sorted(gaps, key=lambda x: -float(x["longest_s"])):
             print(f"- {title(row)} had {row['over_60s']}. The longest began at "
                   f"{clock(row['start_s'])} and lasted {row['longest_s']} s.")

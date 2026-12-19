@@ -512,7 +512,7 @@ Run `godot --headless --script tests/crown_route.gd` for a first-era Crown visit
 
 Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_fork.gd` to generate `active-fork.csv`. Each row compares two runs that alternate between the two districts. One waits for each lift to finish. The other leaves after payment and at least two seconds at the site, finishing the current hand stroke first. Only the foreground site receives input. The report measures elapsed seconds through the Eternal Sun, time from the Bell until both districts finish, and quarter-second samples with two funded lifts. Travel and planning can overlap even when funding prevents simultaneous lifting. The last two columns record elapsed time through the Dawn Gate beacon. These runs keep the gearing, spring and balance from the Sun and allow the same reaction delay for selecting the Sun and each of the three northern gestures. They let the motor lift the tower without hand assistance.
 
-[Progression notes](PROGRESSION.md) cover the long-term targets, resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. Six Linux suites run alongside packaging. Each uploads its own inspection artifact for seven days. A failed test fails the run while the other suites continue. Diagnostic transfers are optional.
+[Progression notes](PROGRESSION.md) cover the long-term targets, resource model, tradeoffs and simulation results. CI checks camera sightlines, sampled tooth clearances and shaft motion. Ten Linux suites run alongside packaging. Each uploads its own inspection artifact for seven days. A failed test fails the run while the other suites continue. Diagnostic transfers are optional.
 
 | Artifact | Contents |
 | --- | --- |
@@ -520,13 +520,13 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | `inspection-input` | Gear placement, crank motion, spring winding, Crown Line through Songlines and Procession |
 | `inspection-map` | Navigation and camera views |
 | `inspection-northreach` | Towers, freight, workshops and the Crown ring |
-| `campaign-pacing` | Active and exploratory timing CSVs with their comparison in `pacing.md` |
+| `campaign-pacing` | Active, assisted and exploratory timing CSVs with milestones, gesture counts and long gaps in `pacing.md` |
 | `inspection-campaign` | Full route screenshots and the Windglass keyboard recording in `industry/windglass.wav` |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
 | `inspection-motion` | Bench, Brassworks and winder frames |
 | `inspection-progression` | Pacing, branch comparisons, district lifts and route data |
 
-To retrieve all six into one folder, use `gh run download RUN_ID --pattern 'inspection-*' --dir inspection`. Each suite gets its own subdirectory.
+To retrieve the inspection artifacts together, use `gh run download RUN_ID --pattern 'inspection-*' --dir inspection`. Each suite gets its own subdirectory.
 
 To repeat on a graphical display with the imported project, run
 

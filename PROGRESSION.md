@@ -16,6 +16,12 @@ These are cumulative first-play targets. A player can reach every location in on
 | 8–20 hours | Connect the entire kingdom | Integrate the regional drives so the original city becomes part of a much larger mechanism. |
 | 20+ hours | Pursue optional challenges | Optimize routes, try alternate specializations and complete collections. |
 
+## Reading the campaign timing report
+
+The `campaign-pacing` artifact compares three simulated routes through Night Signals. Active uses one-second decisions. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All three play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.
+
+Pointer traces start after the Crown beacon. A drag counts as one gesture. The held-time column measures simulated seconds while the pointer is down, so a drag performed within a single simulation step can register zero seconds. For a gap between release and the next press, `beyond_15s` counts only the portion after 15 seconds. This highlights repeated stretches without input even when no individual gap exceeds a minute. Keyboard actions, travel and thinking can all occur during those stretches.
+
 ## What the current checks measure
 
 The central city, Northreach, the Crown mill, the first automatic production queue, four cable relays, the musical clock, the glassworks, the East silk mill, the Silk fleet, twelve Skyway spans, six rose lathe dials, the Conservatory, the Apiary, the Lantern Arcade, the Star Atlas, Frostmere, the North Locks, Gale Reach, Windglass Hall, Saltglass Delta, Prism Fjord, the Heliograph, Rimeworks, Emberfall, Opal Orchard, Starloom, the Astrolabes, Rainworks, Highlift, Crossdrive, the Luminarium, Confluence, the Belfry, the celestial engraver, the North Causeway, the Crown Weir, the Kingdom Clocks, the Grand Chime, the Sunline, Sunburst, Eastworks, Twinfalls, the Hanging Gardens, the Rain Choir, optional Duets, Skywire, Night Post, Sky Bells, Crown Line, Skybridges, Lantern Freight, Banner Looms, Songlines, Procession and Firewatch are playable. The Atlas begins mechanical specialization. The remaining specializations and regional progression are still design goals. The Crown beacon marks the start of industrial commissioning. The active route now finishes cutting the four cam plates at 41:43 and installs the last automatic cam at 45:38.
