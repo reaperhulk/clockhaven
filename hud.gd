@@ -3524,7 +3524,12 @@ func job_status(id: int) -> String:
 	var s = game.state
 	return "%s   %d%%" % [s.job_name(id),floori(s.progress(id)*100+0.000001)]
 
+# Bounds of the last rendered help sections, used by capture tests.
+const CONTROL_FOOTER := 646
+var control_bounds := {}
+
 func control_section(x: int, y: int, title: String, rows: Array):
+	control_bounds[title] = Rect2(x,y-24,450,42+33*(rows.size()-1)+30)
 	label(x,y,title,24,GOLD,true)
 	draw_line(Vector2(x,y+12),Vector2(x+450,y+12),EDGE)
 	for i in rows.size():
@@ -3533,6 +3538,7 @@ func control_section(x: int, y: int, title: String, rows: Array):
 		label(x+178,line,rows[i][1],16,WHITE)
 
 func controls_menu():
+	control_bounds.clear()
 	hits.clear()
 	draw_rect(Rect2(0,0,1280,800),Color("06121cd9"))
 	panel(113,62,1054,676,INK,EDGE,24)
@@ -3570,7 +3576,7 @@ func controls_menu():
 				["Available","Torque to start from rest"],
 				["Needed","Torque to lift from rest"],
 				["Paused","The clutch is open"]])
-			panel(147,646,986,67,PANEL,EDGE,12)
+			panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 			label(147,673,"When stalled, click the marked gear for Torque or visit a district to change its gear pair.",17,WHITE,false,986)
 			label(147,698,"Light the Eternal Sun in Meridian to reach the northern beacons.",16,MINT,false,986)
 			return
@@ -3838,8 +3844,8 @@ func controls_menu():
 				["Left → right pulley","Send the car"],
 				["Undo","Refund last load"],
 				["Tap station","Inspect its buildings"],
-				["Chassis at 4 floors","Light or Heavy"],
-				["24 floors","Arm the next trip"]])
+				["Gold gear → roller","Fit a bearing"],
+				["Each bearing","−1.5% base chassis drag"]])
 		elif game.north.hours.inside and game.state.Chorus.ready(game.state):
 			control_section(670,175,"Grand Chime   [0]",[
 				["Tap town","Visit its clock"],
@@ -4446,6 +4452,11 @@ func controls_menu():
 				["Tap a crank","Release its load"],
 				["Prepare next chord","Queue unused stops"],
 				["V","Inspect the pipe ranks"]])
+		elif ice and game.state.Locks.open(game.state):
+			control_section(670,515,"Gate upgrades",[
+				["West","Less torque needed"],
+				["Crown","Fewer turns per lift"],
+				["East","More trade"]])
 		elif ice:
 			control_section(670,423,"Keys and works",[
 				["Route +","Heat one extra site"],
@@ -4558,7 +4569,7 @@ func controls_menu():
 				["Exchange","Automatic upshifts"],
 				["Pin left after Mint","Balance a western tower"],
 				["Pin left after Forge","Balance an eastern lens"]])
-		panel(147,646,986,67,PANEL,EDGE,12)
+		panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			label(147,673,"Compare the bright numbers. The lowest earns a sun. The ring around the waiting light counts down.",17,WHITE,false,986)
 			label(147,698,"Both lights follow the same drive. You can change gears without losing alignment.",16,MINT,false,986)
@@ -4648,8 +4659,8 @@ func controls_menu():
 			label(147,698,"Set the next design during the trip. Send it early to depart automatically when the car returns.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside:
-			label(147,673,"Fill the next car while this one travels. At 24 floors pull between the pulleys again to automate departure.",17,WHITE,false,986)
-			label(147,698,"Light runs faster and earns more per load. Heavy carries more. Finish neighbouring stations to open a market.",16,MINT,false,986)
+			label(147,673,"Load the next car while moving. At 24 floors, pull between the pulleys again to arm its departure.",17,WHITE,false,986)
+			label(147,698,"After four floors, tap the chassis to switch between Light and Heavy. Bearings reduce chassis drag.",16,MINT,false,986)
 			return
 		if game.north.hours.inside and game.state.Chorus.ready(game.state):
 			label(147,673,"Each pass of a hand rings its bell. Drag between towns to preview a gear swap before you release.",17,WHITE,false,986)
@@ -4678,6 +4689,10 @@ func controls_menu():
 		if game.north.organ.inside:
 			label(147,673,"Each pair of bellows adds one air unit per turn. More load can slow all three ranks.",17,WHITE,false,986)
 			label(147,698,"Preview air per minute before releasing. The valve closes when the rank loses its last stop.",16,MINT,false,986)
+			return
+		if ice and game.state.Locks.open(game.state):
+			label(147,673,"Opened valves store one pressure charge. Drag the gold gear toward T or S to preview the effect.",17,WHITE,false,986)
+			label(147,698,"Pull away to keep the charge. Trained valves open automatically, even while you plan the next lift.",16,MINT,false,986)
 			return
 		if ice:
 			label(147,673,"Assign three Atlas keys between routes. Each extra stop on a route saves 9% more heat.",17,WHITE,false,986)
@@ -4766,7 +4781,7 @@ func controls_menu():
 		["P   /   F3","Show frame times"],
 		["F11","Toggle fullscreen"],
 		["M  /  Shift M","Sound  /  Music level"]])
-	panel(147,646,986,67,PANEL,EDGE,12)
+	panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 	label(147,673,"RPM measures speed. A lift starts when available torque in N·m exceeds the amount needed.",17,WHITE,false,986)
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
 	if game.state.starting():

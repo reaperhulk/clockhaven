@@ -36,6 +36,46 @@ var parked := -1
 var heard := -1
 
 var wheel_mesh: Mesh
+var guides := []
+var guide_meshes := {}
+var fitted := -1
+
+# The rope runs from y=1.84 to 2.16. Keep the rim below the trolley
+# kingpin (bottom at 2.075) and the crown between the two car paths.
+func guide_mesh(front: int,rear: int) -> Mesh:
+	var key := front*7+rear
+	if guide_meshes.has(key): return guide_meshes[key]
+	var m := M.new()
+	m.disk(.31,-1.15,1.94,GOLD,16,false)
+	m.disk(.72,0.,.36,TEAL,32,false)
+	m.disk(.48,.24,.12,GOLD,24,false)
+	m.disk(.30,.36,.12,LIT,20,false)
+	m.ring(2.95,R.GUIDE_RADIUS,0.,.18,TEAL,96)
+	m.ring(2.85,3.11,.105,.03,GOLD,96)
+	m.ring(1.7,1.83,.075,.08,GOLD,48)
+	for j in 12:
+		var angle := j*TAU/12.
+		m.bar(angle,.67,2.99,.15,-.025,.13,INK)
+		var built := j/2<(front if j%2==0 else rear)
+		if built:
+			m.bar(angle,.71,2.85,.30,.06,.07,GOLD if j%2==0 else IVORY)
+			m.bar(angle,.78,1.65,.10,.10,.04,LIT if j%2 else TEAL)
+		m.bar(angle,2.88,3.09,.11,.14,.04,LIT if built else INK)
+	guide_meshes[key] = m.bake()
+	return guide_meshes[key]
+
+func guide(g,lane: int) -> Vector2:
+	return g.screen_point(guides[lane].global_position+U*.36)
+
+func sync_guides(s,travel: float):
+	var parts := R.bearings(s)
+	var total := R.fitted(s)
+	for lane in 4:
+		var wheel: MeshInstance3D = guides[lane]
+		if total!=fitted: wheel.mesh = guide_mesh(parts[lane],parts[7-lane])
+		wheel.rotation.y = fmod(travel/R.GUIDE_RADIUS,TAU)
+	fitted = total
+
 
 # +Z straight runs east. Positive yaw rotates the trolley around the
 # right sheave onto the -Z return, then around the driven sheave.
@@ -101,6 +141,9 @@ func build(map):
 			c.drum(frame,p+Z*f*1.86-U*.79,.084,.15,IVORY,-1,8)
 	for lane in 4:
 		var p := X*(6.8+13.6*lane)
+		var guide_wheel = map.highlift.part(c,root,guide_mesh(0,0))
+		guide_wheel.position = p+U*1.90
+		guides.append(guide_wheel)
 		for f in [-1,1]:
 			c.box(frame,p+Z*f*4.67-U*1.15,Vector3(4.9,.31,3.4),PAINT[lane])
 			for k in 7:
@@ -312,6 +355,8 @@ func sync(map,s):
 			root = null
 			feed.clear()
 			wheels.clear()
+			guides.clear()
+			fitted = -1
 			buildings.clear()
 			crates.clear()
 			markets.clear()
@@ -331,10 +376,11 @@ func sync(map,s):
 	score.sync(self,map,s)
 	wire.sync(self,map,s)
 	# The feed turns with the weir even when the car is parked.
-	if not R.active(s) and parked==R.count(s): return
+	if not R.active(s) and parked==R.count(s) and fitted==R.fitted(s): return
 	parked = -1 if R.active(s) else R.count(s)
 	var dist := R.distance(s)
 	var laps: int = s.fleet.rail.laps if s.fleet.has("rail") else 0
+	sync_guides(s,laps*R.LAP+dist)
 	for wheel in wheels: wheel.rotation.y = fmod((laps*R.LAP+dist)/R.R,TAU)
 	car.transform = route(dist)
 	if dist!=last_distance:
@@ -465,6 +511,12 @@ func release(g,p: Vector2):
 		g.north.view_rail(g)
 		return
 	if k==6:
+		var source := stop(g,g.north.start)
+		if R.available(s,source) and guide(g,R.lane(source)).distance_to(p)<43.:
+			if R.fit(s,source,R.lane(source)):
+				g.play_sound(g.SEAT,-9.,p.x)
+				g.save()
+			return
 		if i>=0 and i==stop(g,g.north.start): g.north.view_rail(g,i)
 		return
 	if k==5:
@@ -540,9 +592,10 @@ func overlay(h) -> Array:
 	if close>=0:
 		return [title,"%s   •   Tap anywhere or press V to return"%R.STOPS[close]]
 	if n==R.SIZE and not R.active(s):
+		var waiting := draw_guides(h)
 		h.panel(218,625,148,49,h.INK,GOLD,12)
 		h.label(218,656,"Sunburst   [V]",16,GOLD,true,148)
-		return [title,"Eight stations restored   •   V to open Sunburst   •   Tap a station to inspect"]
+		return [title,"Fit the last bearings or press V to have Sunburst finish them" if waiting else "Eight stations restored   •   V to open Sunburst   •   Tap a station to inspect"]
 	var active := R.active(s)
 	var armed: bool = w and w.armed
 	var plan := R.manifest(s)
@@ -582,6 +635,12 @@ func overlay(h) -> Array:
 		var caption: String = R.GOODS[good] if hot else "Restored" if level==12 else "On board" if next>level else "Full car"
 		if hot and next>level: caption = "+ "+caption
 		h.label(pos.x-78,pos.y+17,caption,15,tint,false,156)
+	var spares := draw_guides(h)
+	if held==6 and R.available(s,stop(g,g.north.start)):
+		var saved := 100.*R.SAVING*R.fitted(s)
+		help = "Chassis drag   %.1f%% → %.1f%%   •   Release on the teal roller"%[100.-saved,100.-saved-100.*R.SAVING]
+	elif spares and (armed or (active and n<24 and plan.size()==cap) or not plan):
+		help = "Drag a gold station gear to its teal roller   •   %d / 48 bearings"%R.fitted(s)
 	var cargo := PackedStringArray()
 	for i in plan: cargo.append(R.STOPS[i])
 	var order := "  ·  ".join(cargo) if cargo else "Empty"
@@ -596,7 +655,30 @@ func overlay(h) -> Array:
 	h.panel(213,626,854,49,h.INK,h.EDGE,14)
 	h.label(231,657,status,17,h.WHITE,true)
 	h.label(775,657,"%.1f N·m   •   %.1f m/s   •   F1 help"%[load,rpm*R.R*TAU*s.Rime.ratio(s)/60.],16,h.MINT)
-	if not active and not plan and n>=4 and n<R.SIZE:
+	if not active and not plan and not spares and n>=4 and n<R.SIZE:
 		help = "Tap the chassis to switch   •   Light earns more per load   •   Heavy carries four"
 	if active and rpm<.01: help = "Stalled   •   Select Reduction"
 	return [title,note if note else help]
+
+func draw_guides(h) -> bool:
+	var g = h.game
+	var any := false
+	var source := stop(g,g.north.start) if held==6 else -1
+	for i in 8:
+		if not R.available(g.state,i): continue
+		any = true
+		var pos := tag(g,i)
+		var src := pos+Vector2(-57,0)
+		var dest := guide(g,R.lane(i))
+		h.draw_circle(src,15,h.INK)
+		h.cog(src,13,h.GOLD)
+		if source<0 or source==i: h.ring(dest,27,h.MINT)
+		if source==i:
+			var p: Vector2 = g.north.pointer
+			if p.distance_to(dest)<43.:
+				p = dest
+				h.ring(dest,34,h.GOLD)
+			h.draw_line(src,p,h.GOLD,3.,true)
+			h.draw_circle(p,20,h.INK)
+			h.cog(p,16,h.GOLD)
+	return any

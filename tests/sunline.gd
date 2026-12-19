@@ -17,6 +17,17 @@ func check(t):
 	assert(v.car.position.distance_to(v.route(R.distance(s)).origin)<.0001)
 	assert(absf(v.wheels[0].rotation.y-v.wheels[1].rotation.y)<.00001)
 
+func clearance(v):
+	for wheel in v.guides:
+		var outer := 0.
+		# The axle sits directly on the top of the original bearing plate.
+		assert(is_equal_approx(wheel.position.y+wheel.get_aabb().position.y,-.29+.14/2.))
+		for point in wheel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var r := Vector2(point.x,point.z).length()
+			outer = maxf(outer,r)
+			if r>R.R-.30: assert(wheel.position.y+point.y<2.075)
+		assert(absf(outer+.08-R.R)<.00001)
+
 func continuity(s):
 	var idle = s.simulation_copy()
 	idle.couplings[4] = 0
@@ -27,6 +38,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		a.restore(0.)
 		assert(is_equal_approx(R.distance(a),R.distance(s)))
+		assert(R.bearings(a)==R.bearings(s))
 	var b = s.simulation_copy()
 	a.advance_offline(230.)
 	for i in 460: b.advance(.5)
@@ -62,6 +74,34 @@ func load_car(t):
 		t.pull(v.tray(good).get_center(),v.tag(t.game,station))
 		assert(R.next_level(s,station)==before+1,str([station,before,s.fleet.rail,v.note]))
 
+func install(t):
+	var g = t.game
+	var s = g.state
+	var v = t.map.sunline
+	for i in 8:
+		if not R.available(s,i): continue
+		var lane := R.lane(i)
+		var src: Vector2 = v.tag(g,i)-Vector2(57,0)
+		var dest: Vector2 = v.guide(g,lane)
+		assert(v.stop(g,src)==i and v.stop(g,dest)==-1)
+		var count := R.fitted(s)
+		if count==0:
+			await t.capture("rail-offer")
+			t.pull(src,v.guide(g,(lane+1)%4))
+			assert(R.fitted(s)==0)
+		var before := R.distance(s)
+		var load := R.load_at(s)
+		t.click(src,true,false)
+		t.move_to(dest)
+		if count in [0,24,47]: await t.capture("rail-bearing%d"%count)
+		t.click(dest,false,false)
+		assert(R.fitted(s)==count+1 and not R.available(s,i))
+		assert(is_equal_approx(before,R.distance(s)))
+		if R.active(s):
+			var chassis := 2.7 if s.fleet.rail.rig else 1.25
+			assert(is_equal_approx(load-R.load_at(s),chassis*.015*s.Rime.ratio(s)))
+		if count==3 and R.active(s) and s.fleet.rail.car: continuity(s)
+
 func dispatch(t):
 	var v = t.map.sunline
 	t.wait_for_drive(t.decision)
@@ -81,10 +121,12 @@ func play(t):
 	t.settle()
 	assert(v.inside and R.open(s) and R.count(s)==0)
 	check(t)
+	clearance(v)
 	await t.capture("rail")
 	t.key(KEY_F1)
 	assert(g.controls_open)
 	await t.capture("rail-help")
+	t.check_controls("Sunline   [T]")
 	t.key(KEY_ESCAPE)
 	for i in 8:
 		assert(v.stop(g,v.tag(g,i))==i)
@@ -122,10 +164,14 @@ func play(t):
 			var angle: float = v.wheels[0].rotation.y
 			var dist := R.distance(s)
 			var before_load := R.load_at(s)
+			var phase: float = v.guides[0].rotation.y
 			var record: bool = film!="" and lap==23 and frames<168
 			var drive: float = s.Honey.travel(s)
 			t.wait_for_drive(1./24. if record else .5)
 			var delta := R.distance(s)-dist+(R.LAP if lap!=w.laps else 0.)
+			for wheel in v.guides:
+				assert(absf(angle_difference(wheel.rotation.y-phase,delta/(R.R-.08)))<.00001)
+			if fast: await install(t)
 			if delta>.00001 and lap==w.laps: assert(R.load_at(s)<=before_load+.0001)
 			assert(absf(angle_difference(v.wheels[0].rotation.y-angle,delta/R.R))<.00001)
 			if lap==w.laps: assert(absf(delta-(s.Honey.travel(s)-drive)*R.R*s.Rime.ratio(s))<.00001)
@@ -141,10 +187,17 @@ func play(t):
 		assert(w.laps==lap+1,str([lap,w,R.distance(s)]))
 		check(t)
 		if w.laps%4==0: print("Trip ",w.laps," | floors ",R.count(s)," | time ",t.elapsed-start)
+	if fast: await install(t)
+	assert(R.fitted(s)==(48 if fast else 0))
+	if fast and t.decision==1. and heavy:
+		for gap in t.gaps: assert(gap[0]<35.,str(gap))
+	var halo = s.simulation_copy()
+	assert(halo.Mosaic.begin(halo) and R.fitted(halo)==48 and not R.fit(halo,0,0))
 	assert(w.levels.count(12)==8 and not R.dispatch(s))
 	assert(v.markets.size()==6 and R.reward(s)==(868 if heavy else 1224))
 	for b in v.buildings:
 		assert(b.floors.is_empty() and b.frame.get_child_count()<=2)
+	clearance(v)
 	await t.capture("rail-complete")
 	t.pull(v.tag(g,1),v.tag(g,1))
 	t.settle()

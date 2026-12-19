@@ -140,6 +140,7 @@ func play(t):
 	await t.capture("locks")
 	t.key(KEY_F1)
 	await t.capture("locks-help")
+	t.check_controls("North Locks")
 	t.key(KEY_ESCAPE)
 	for j in 18:
 		var g: int = [1,0,2][j%3] if fast else 2-j/6

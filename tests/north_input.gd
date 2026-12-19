@@ -44,6 +44,15 @@ func report_captures():
 	print("Captures %d | render %.2fs | audit draw %.2fs | PNG wait %.2fs"%[
 		capture_count,draw_us/1e6,extra_us/1e6,png_us/1e6])
 
+func check_controls(section: String):
+	if not output: return
+	var bounds: Dictionary = game.hud.control_bounds
+	assert(game.controls_open and bounds.has(section),str(bounds))
+	for key in bounds:
+		assert(bounds[key].end.y<game.hud.CONTROL_FOOTER,key)
+		for other in bounds:
+			if other!=key: assert(not bounds[key].intersects(bounds[other]),str([key,other]))
+
 func capture(title: String):
 	if not output: return
 	var started := Time.get_ticks_usec()

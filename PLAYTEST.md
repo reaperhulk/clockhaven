@@ -492,3 +492,9 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 1. After thawing Frostmere, raise the three gates in rotation. Train valves with the cam and queue the next pipe while the previous lift runs.
 2. Watch for a gold gear between T and S. Hold it over each letter. Can you predict which choice helps a struggling pump? Try pulling away and returning.
 3. Use pressure on one lift and leave the next unattended. Does the decision feel worthwhile once all the valves on a pipe are automatic?
+
+### Sunline guide rollers
+
+1. Dispatch the first two loads. When the gold gear appears at Ash, can you tell which roller it belongs to?
+2. Drag it to a different roller and release. Check that the part is still available. Fit it at Ash while the car runs.
+3. Try a Heavy car with a few more bearings installed. Does the drag preview explain what changes? Can you still plan and arm the next trip comfortably?

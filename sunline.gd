@@ -78,7 +78,7 @@ static func change(s) -> bool:
 	return true
 
 static func load_for(s,car: Array,heavy: bool,queued: bool) -> float:
-	var base := 2.7 if heavy else 1.25
+	var base := (2.7 if heavy else 1.25)*(1.-SAVING*fitted(s))
 	var seen := []
 	for i in car:
 		var level: int = s.fleet.rail.levels[i]+seen.count(i)
@@ -141,3 +141,34 @@ static func finish(s):
 		if w.armed: leave(s)
 		elif s.Mosaic.ready(s): s.Mosaic.finish(s)
 	s.Honey.tune(s)
+
+# Both runs of the rope touch each guide at the inside face of the links.
+const SAVING := .015
+const GUIDE_RADIUS := R-.08
+const EMPTY := [0,0,0,0,0,0,0,0]
+const FULL := [6,6,6,6,6,6,6,6]
+
+static func lane(i: int) -> int:
+	return i if i<4 else 7-i
+
+static func bearings(s) -> Array:
+	if s.Mosaic.ready(s): return FULL
+	return s.fleet.rail.get("bearings",EMPTY) if s.fleet.has("rail") else EMPTY
+
+static func fitted(s) -> int:
+	var total := 0
+	for n in bearings(s): total += n
+	return total
+
+static func available(s,i: int) -> bool:
+	if i not in range(8) or not s.fleet.has("rail") or s.Mosaic.ready(s): return false
+	# Neighbouring workshops alternate so each shipment yields parts.
+	return s.fleet.rail.levels[i]>=2*bearings(s)[i]+1+i%2
+
+static func fit(s,i: int,target: int) -> bool:
+	if not available(s,i) or lane(i)!=target: return false
+	var w: Dictionary = s.fleet.rail
+	if not w.has("bearings"): w.bearings = EMPTY.duplicate()
+	w.bearings[i] += 1
+	if active(s): s.Honey.tune(s)
+	return true
