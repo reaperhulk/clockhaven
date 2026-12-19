@@ -61,7 +61,27 @@ static func load_for(s,n: int,k: int) -> float:
 	return (3.+.25*(n/3))*gain(k)*absf(feed(s,site(n)))
 
 static func load_at(s) -> float:
-	return load_for(s,count(s),fitted(s,site(count(s)))) if active(s) else 0.
+	if not active(s): return 0.
+	var load := load_for(s,count(s),fitted(s,site(count(s))))
+	return load*.6 if released(s) else load
+
+# The setter shares the feed until the player parks it. Only a pair
+# already aligned before launch can skip its setting stroke.
+static func released(s) -> bool:
+	return active(s) and s.fleet.hours.get("parked",false)
+
+static func return_slot(s) -> int:
+	if not active(s) or linked(s) or released(s) or not s.fleet.hours.get("reuse",false): return -1
+	var n := count(s)+1
+	if n==SIZE:
+		return -1 if s.fleet.hours.has("dawn") else fitted(s,site(n-1))
+	return fitted(s,site(n)) if aligned(s) else -1
+
+static func park(s,k: int) -> bool:
+	if k<0 or k!=return_slot(s): return false
+	s.fleet.hours.parked = true
+	s.Honey.tune(s)
+	return true
 
 # A single prepaid handoff can be latched during the second half of
 # input travel. The outgoing dial must drive the next gold departure.
@@ -92,6 +112,11 @@ static func fit(s,n: int,k: int) -> bool:
 	if n!=count(s)+int(active(s)) or fitted(s,site(n))==k: return false
 	if not s.fleet.has("hours"):
 		s.fleet.hours = {"log":[],"pairs":[-1,-1,-1],"reward":0,"start":-1.,"hand":[0,0,0]}
+	if active(s):
+		s.fleet.hours.erase("reuse")
+		var retune := released(s)
+		s.fleet.hours.erase("parked")
+		if retune: s.Honey.tune(s)
 	s.fleet.hours.pairs[site(n)] = k
 	return true
 
@@ -104,6 +129,7 @@ static func engage(s,hour: int) -> bool:
 	var w: Dictionary = s.fleet.hours
 	w.hand[i] = hour
 	w.start = s.Honey.travel(s)
+	if n==SIZE-1 or aligned(s): w.reuse = true
 	s.brass -= COST
 	s.Honey.tune(s)
 	return true
@@ -131,6 +157,8 @@ static func finish(s):
 	w.log.append([w.pairs[i],perfect])
 	w.hand[i] = target(n)
 	w.start = -1.
+	w.erase("reuse")
+	w.erase("parked")
 	# Return the deposit before using the normal launch checks. If the
 	# machinery is unavailable, the next clock stays idle with a refund.
 	if relay and engage(s,target(n)): return

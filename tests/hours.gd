@@ -18,7 +18,7 @@ func continuity(s):
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
 		assert(s.save_game()==OK)
 		a.restore(0.)
-		assert(is_equal_approx(H.progress(a),H.progress(s)))
+		assert(is_equal_approx(H.progress(a),H.progress(s)) and H.released(a)==H.released(s))
 	var b = s.simulation_copy()
 	a.advance_offline(150.)
 	for i in 300: b.advance(.5)
@@ -57,6 +57,7 @@ func play(t):
 	assert(g.controls_open)
 	await t.capture("hours-help")
 	t.key(KEY_ESCAPE)
+	var parked := 0
 	var staged: bool = t.decision==1. or t.fieldwork
 	for n in H.SIZE:
 		t.settle()
@@ -95,6 +96,34 @@ func play(t):
 			continuity(s)
 			if OS.get_environment("HOURS_FRAMES"): await film(t,i,k,OS.get_environment("HOURS_FRAMES"))
 		if n in [0,1,2,35]: await t.capture("hours-%d"%n)
+		var slot := H.return_slot(s)
+		if slot>=0 and staged and "--manual-clocks" not in OS.get_cmdline_user_args():
+			t.wait_for_drive(t.decision)
+			var load := H.load_at(s)
+			var u := H.progress(s)
+			var angle: float = v.clocks[i].hand.rotation.y
+			if not parked:
+				t.pull(point,v.tray((slot+1)%3).get_center())
+				v.sync(t.map,s)
+				assert(not H.released(s) and v.clocks[i].setter.visible)
+				await t.capture("setter")
+			t.click(point,true,false)
+			t.move_to(v.tray(slot).get_center())
+			v.sync(t.map,s)
+			assert(not v.clocks[i].setter.visible)
+			if not parked: await t.capture("setter-drag")
+			t.click(v.tray(slot).get_center(),false,false)
+			assert(H.released(s) and not H.park(s,slot))
+			assert(is_equal_approx(H.load_at(s),.6*load) and is_equal_approx(H.progress(s),u))
+			assert(v.clocks[i].hand.rotation.y==angle)
+			if not parked:
+				var changed = s.simulation_copy()
+				assert(H.fit(changed,n+1,(slot+1)%3))
+				assert(not H.released(changed) and is_equal_approx(H.load_at(changed),load))
+				continuity(s)
+				await t.capture("parked")
+			parked += 1
+			motion(t,i,k)
 		if staged and n+1<H.SIZE:
 			var other := best(n+1)
 			if H.fitted(s,(n+1)%3)!=other:
@@ -122,7 +151,7 @@ func play(t):
 	t.settle()
 	await t.capture("hours-complete")
 	if t.decision==1. and "--manual-clocks" not in OS.get_cmdline_user_args():
-		assert(t.gaps.all(func(gap): return gap[0]<45.))
+		assert(parked==6 and t.gaps.all(func(gap): return gap[0]<32.))
 	t.key(KEY_ESCAPE)
 	t.settle()
 	if s.fleet.hours.has("dawn"):
@@ -131,6 +160,7 @@ func play(t):
 	var fresh = s.simulation_copy()
 	fresh.rewind()
 	assert(not H.open(fresh) and not H.count(fresh))
+	print("Parked setters ",parked)
 	print("PASS: Kingdom Clocks | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
 
 func handoff(t,n: int):

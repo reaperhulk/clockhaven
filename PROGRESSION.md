@@ -590,7 +590,9 @@ Each clock keys into a working shaft. Gale Reach runs directly from the Apiary t
 
 A matching pair can link two signals once the input shaft has made half its required turns. The incoming signal costs 280 million brass, reserved on linking and refundable until the handoff. A single reservation survives closing the game. A disconnected shaft holds the pin in place. On the last signal players can instead preselect the Weir’s first pair for Dawn. It goes into service when Grand Chime opens.
 
-The active replay stages the next pair and links every handoff. Use `--manual-clocks` to keep the same pair choices and start each signal by hand. In the saved Kingdom Clocks chapter, linking cut the 36 signals from 21m55s to 21m01s. The longest interval between gestures fell from 54 to 43 seconds. The exploratory replay changes pairs once per watch and accepts the ordinary reward when the departure differs. Set `HOURS_FRAMES` to an output directory on the rendered campaign to record 60 frames at 24 fps in each town. The test checks the input axle, tooth mesh and angular travel of the gear and hand on every frame.
+If the next pair already matches at launch, players can park the gear setter before linking. The dial keeps 60% of the signal load. Changing the pair re-engages the setter for the rest of that signal. On the final signal the player can return the collar to the current pair independently of choosing the first Dawn ratio.
+
+The active replay stages the next pair and links every handoff. Use `--manual-clocks` to keep the same pair choices and start each signal by hand. In the saved Kingdom Clocks chapter, manual starts took 21m55s. Linking took 21m01s with the setter engaged throughout and 20m36s with six opportunities to park it. The longest intervals between gestures were 54s, 42.9s and 27.4s respectively. The exploratory replay changes pairs once per watch and accepts the ordinary reward when the departure differs. Set `HOURS_FRAMES` to an output directory on the rendered campaign to record 60 frames at 24 fps in each town. The test checks the input axle, tooth mesh and angular travel of the gear and hand on every frame.
 
 ## Grand Chime
 

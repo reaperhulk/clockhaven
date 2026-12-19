@@ -3861,7 +3861,7 @@ func controls_menu():
 				["Gold","Bonus departure"],
 				["Teal","Required arrival"],
 				["Teal → hub at 50%","Link the next clock"],
-				["9","Kingdom survey"]])
+				["Hub → gold card","Park setter for −40% load"]])
 		elif game.north.weir.inside:
 			control_section(670,175,"Crown Weir   [8]",[
 				["Gold hub → centre","Fit a lane link"],
