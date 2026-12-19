@@ -324,6 +324,47 @@ def check_orchard(signal):
     print("PASS: Orchard socket pitch, spring clips, opal harmony and row bell")
 
 
+def check_skywire(signal, log):
+    events = [line.split() for line in Path(log).read_text().splitlines() if line.startswith("Wire ")]
+    clips = [[], []]
+    docks = []
+    stops = []
+    for _, kind, frame, *pump in events:
+        if kind == "clip":
+            clips[int(pump[0]) // 27].append(int(frame))
+        elif kind == "dock":
+            docks.append(int(frame))
+        elif kind == "stop":
+            stops.append(int(frame))
+    assert len(docks) == 2 and stops == [200] and list(map(len, clips)) == [6, 6], events
+    stereo = signal.reshape(-1, 1600, 2)
+    quiet = abs(stereo).max(axis=(1, 2))
+
+    def contact(frame, hz, pan, tail):
+        window = stereo[frame-2:frame+5].reshape(-1, 2)
+        peaks = abs(window).max(axis=0)
+        balance = (peaks[1]-peaks[0])/peaks.sum()
+        assert abs(balance-pan) < .025, (frame, balance)
+        measured = np.argmax(abs(np.fft.rfft(window.mean(axis=1), 48000)))
+        assert abs(measured-hz) <= 4, (frame, measured, hz)
+        assert .015 < peaks.max() < .12, (frame, peaks)
+        quiet[frame-2:frame+tail] = 0
+
+    # High, low, then direct-pitch latch. The second winch is queued
+    # while the west cable runs. The catch must ring only once.
+    for frame, hz in [(30, 196), (60, 148), (90, 172)]:
+        contact(frame, hz, -.417, 17)
+    contact(120, 106, -.322, 15)
+    contact(150, 208, .322, 10)
+    contact(200, 112, -.322, 17)
+    for side, pan in enumerate([-.322, .322]):
+        for index, frame in enumerate(clips[side]):
+            contact(frame, 319 if index % 2 else 283, pan, 8)
+        contact(docks[side], 106, pan, 15)
+    assert quiet.max() < .0001, (quiet.argmax(), quiet.max())
+    print("PASS: Skywire selector pitches, brake, twelve lantern clips and stereo handoff")
+
+
 def check_twinfalls(signal, log):
     line = next(x for x in Path(log).read_text().splitlines() if x.startswith("PASS: Twinfalls mix"))
     end = int(line.split("|")[-1])
@@ -348,7 +389,7 @@ def check_twinfalls(signal, log):
     print("PASS: Twinfalls latch, west pump, east hoist and basin arrival")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, orchard=False, mill=False, ensemble=None):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, wire_log=None, orchard=False, mill=False, ensemble=None):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -373,6 +414,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
         return
     if orchard:
         return check_orchard(signal)
+    if wire_log:
+        return check_skywire(signal, wire_log)
     if falls_log:
         return check_twinfalls(signal, falls_log)
     if daybreak_log:
@@ -457,5 +500,6 @@ if __name__ == "__main__":
           "--workshop" in sys.argv, "--opening" in sys.argv, "--mechanism" in sys.argv, "--music" in sys.argv,
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
           sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None,
-          sys.argv[3] if "--twinfalls" in sys.argv else None, orchard="--orchard" in sys.argv, mill="--mill" in sys.argv,
+          sys.argv[3] if "--twinfalls" in sys.argv else None, wire_log=sys.argv[3] if "--skywire" in sys.argv else None,
+          orchard="--orchard" in sys.argv, mill="--mill" in sys.argv,
           ensemble=sys.argv[sys.argv.index("--ensemble")+1] if "--ensemble" in sys.argv else None)

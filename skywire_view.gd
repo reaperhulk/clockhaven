@@ -6,6 +6,9 @@ const INK := Color("102439")
 const BACK := Rect2(88,640,168,46)
 const CANCEL := Rect2(994,640,196,46)
 const LOOK := Rect2(521,640,238,46)
+const CLIP = preload("res://audio/pallet0.wav")
+const BRAKE = preload("res://audio/catch.wav")
+const SPOOL = preload("res://audio/reel.wav")
 var post := preload("res://post_view.gd").new()
 var detail := []
 var root
@@ -14,6 +17,10 @@ var towers := {}
 var selected := -1
 var note := ""
 var heard := -1
+var inlet := -1
+var paid := 0
+var stopped := false
+var outlet := 640.
 var paying := []
 var castings := {}
 var previous := {}
@@ -223,7 +230,8 @@ func release(v,g,k: int,p: Vector2):
 		if deselect: selected = -1
 		return
 	if W.send(s,selected,b):
-		g.play_sound(g.SEAT,-10.)
+		var pump := W.source(net,selected)
+		g.play_sound(SPOOL if W.queued(s) else g.SEAT,-11.,side(pump))
 		g.save()
 	elif s.Post.active(s): note = "Wait for the courier to return"
 	elif W.queued(s): note = "One cable is already waiting"
@@ -235,6 +243,9 @@ func release(v,g,k: int,p: Vector2):
 	else: note = "Pick a neighbour in the same row or column"
 	selected = -1
 
+func side(pump: int) -> float:
+	return 228. if pump==0 else 1052.
+
 func tick(v,g):
 	post.tick(v,g)
 	if not v.inside or v.close!=-10:
@@ -243,11 +254,27 @@ func tick(v,g):
 		detail = []
 		return
 	var s = g.state
-	var total := W.reward(s)
-	if heard>=0 and total>heard:
-		g.play_sound(g.LATCH,-10.)
-		note = ""
-	heard = total
+	# Use the same arclength thresholds as the six physical lanterns.
+	# Discard skipped contacts on re-entry and during offline catch-up.
+	var active := W.active(s)
+	var dest: int = s.fleet.wire.live[1] if active else -1
+	var source: int = s.fleet.wire.live[0] if active else -1
+	var lamps := floori((12.*W.progress(s)+1.)*.5) if active else 0
+	var stalled: bool = active and s.speed==0. and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.
+	if dest!=heard or inlet!=source:
+		if heard>=0 and W.tree(s).has(heard):
+			g.play_sound(g.SEAT,-9.,outlet,1.)
+			note = ""
+		if active: outlet = side(s.fleet.wire.pump)
+	elif active:
+		if stalled and not stopped:
+			g.play_sound(BRAKE,-10.,outlet)
+		if lamps==paid+1 and g.race_sound.level:
+			g.play_sound(CLIP,-11. if g.race_sound.level==1 else -6.,outlet,.94 if lamps%2 else 1.06)
+	heard = dest
+	inlet = source
+	paid = lamps
+	stopped = stalled
 
 func selector(v,h,help: String) -> String:
 	var g = h.game
