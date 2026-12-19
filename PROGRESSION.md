@@ -192,9 +192,11 @@ The mill takes colour as the four glassworks windows fill. Once all 128 panes ar
 
 A silk specifies the proportions of turns on the three bobbins. Double, Half, Equal produces 2 ∶ 1 ∶ 1. Equal, Half, Equal produces the same fabric with half the load but needs twice as many turns of the Harbor shaft. The faster option depends on how much torque remains at that load. A pattern costs 250,000 brass plus 50,000 per earlier silk. The mill can run one pattern and reserve another. A completed silk shaves another 1.5 percentage points off the original northern bearing drag.
 
-The faster test compares the steady speeds of feasible pairs, reserves the next order while the last one runs and traces all twelve threads. The other route chooses the lowest load and finishes each silk before setting up the next, without threading. They spend 5:25 and 15:04 respectively in the mill. The difference includes all three choices. Both tests check gear centres, phase, signed bobbin travel, clearance at the Harbor connection, save recovery, offline progress and rewind.
+The faster test compares times with threading, reserves the next order while the last one runs, traces all twelve threads and balances the last six silks. The other route chooses the lowest load and finishes each silk before setting up the next, without threading. They spend 5:04 and 15:04 respectively in the mill. Both tests check gear centres, phase, signed bobbin travel, clearance at the Harbor connection, save recovery, offline progress and rewind.
 
 After one silk, fitting the first pair unlocks a pattern card. Trace the numbered shafts in order and release on 3. The first gear fixes the speed scale. The other two pairs follow the relative feed ratios. An incomplete trace or overspeed leaves the gears untouched. Separately, after one wrap on the fastest reel, trace the three reel centres to ease that job’s load by 60%.
+
+After six silks, the weight becomes available halfway through a threaded pattern. It halves the tension on one reel until the next handoff. The reduction in input torque is half the threaded tension multiplied by that reel’s speed ratio. Crown braid at Half saves 1.6 N·m on its centre reel and 0.8 N·m on either outside reel. The active replay’s longest interval between gestures fell from 47.4 to 27.6 seconds with the updated forecasts and weights.
 
 The following industrial replay options each include the preceding choices. Run one at a time alongside `--explore`. These are simulated times from entry to exit with four-second decisions.
 

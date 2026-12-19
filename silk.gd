@@ -101,3 +101,28 @@ static func lace(s, index: int) -> bool:
 	job.load *= .40
 	N.govern(s)
 	return true
+
+# The first wrap takes full tension. Threading changes the load, so the
+# governor may select a different gear for the remainder of the weave.
+static func threaded_time(s,n: int,rates: Array,load: float,plain: float) -> float:
+	if not is_finite(plain): return INF
+	var anchor: float = 1./(rates.max()*turns(n,rates))
+	return plain*anchor+estimate(s,n,rates,load*.4)*(1.-anchor)
+
+# The keeper takes half the tension of one laced reel. Its effect on
+# input torque scales with the actual speed ratio of that spindle.
+static func can_balance(s) -> bool:
+	var job := current(s)
+	return count(s)>=6 and job and job.laced and not job.has("keeper") and s.shafts[4]-job.start>=(job.finish-job.start)*.5
+
+static func relief(s,i: int) -> float:
+	var job := current(s)
+	return speed(job.parts)[i]*DRAG[count(s)]*.4*.5
+
+static func balance(s,n: int,i: int) -> bool:
+	if n!=count(s) or i not in range(3) or not can_balance(s): return false
+	var job := current(s)
+	job.load -= relief(s,i)
+	job.keeper = i
+	N.govern(s)
+	return true

@@ -72,6 +72,7 @@ func choices(s,n: int) -> Array:
 	return options
 
 var laces := 0
+var weights := 0
 var flags := OS.get_cmdline_user_args()
 var cards := "--silk-cards" in flags
 var threading := cards or "--silk-thread" in flags
@@ -81,6 +82,36 @@ var compare := queue or "--silk-gears" in flags
 func help_weave(t):
 	var m = t.map.mill
 	var s = t.game.state
+	if t.decision==1. and S.can_balance(s):
+		var index := S.count(s)
+		var job := S.current(s)
+		var rates := S.speed(job.parts)
+		var reel := rates.find(rates.max())
+		var before: float = job.load
+		var point: Vector2 = m.keeper(s)
+		var to: Vector2 = m.spool(t.game,reel)
+		if not weights:
+			t.pull(point,Vector2.ZERO)
+			assert(job.load==before and not S.balance(s,index-1,reel))
+			await t.capture("keeper")
+		t.click(point,true,false)
+		assert(m.holding==7)
+		t.move_to(to)
+		t.wait_for_drive(.65)
+		if index==10: await t.capture("keeper-drag")
+		t.click(to,false,false)
+		assert(job.keeper==reel and not S.balance(s,index,reel))
+		assert(is_equal_approx(before-job.load,.2*S.DRAG[index]*rates.max()))
+		if index==6:
+			var off = s.simulation_copy()
+			assert(off.silk==s.silk and not S.can_balance(off))
+			var copy = s.simulation_copy()
+			off.advance_offline(60.)
+			for tick in 240: copy.advance(.25)
+			assert(S.count(off)==S.count(copy) and is_equal_approx(copy.shafts[4],off.shafts[4]))
+		weights += 1
+		if index==11: await t.capture("aurora-weave")
+		return
 	if (t.decision>1. and not threading) or not S.can_lace(s): return
 	var n := S.count(s)
 	m.pattern = n
@@ -119,6 +150,7 @@ func play(t):
 	t.key(KEY_F1)
 	assert(game.controls_open)
 	await t.capture("mill-help")
+	t.check_controls("East silk mill")
 	t.key(KEY_ESCAPE)
 	var parallel := 0
 	var fast: bool = t.decision==1.
@@ -137,9 +169,15 @@ func play(t):
 		var options := choices(s,n)
 		assert(options.size()>0)
 		var parts: Array = options.front()[1]
+		var fastest := INF
 		for option in options:
 			assert(S.card(n,option[1][0])==option[1])
 			var rates := S.speed(option[1])
+			var laced := S.threaded_time(s,n,rates,S.load_for(n,rates),option[0])
+			assert(laced>0 and laced<option[0])
+			if fast and laced<fastest:
+				fastest = laced
+				parts = option[1]
 			assert(is_equal_approx(option[0],S.estimate(s,n,rates,S.load_for(n,rates))))
 		if not fast and not compare:
 			for option in options:
@@ -178,7 +216,7 @@ func play(t):
 			t.click(b,false,false)
 			assert(s.shuttle[j]==parts[j])
 		t.wait_for_drive(t.decision)
-		if n in [0,7]: await t.capture("drive%d"%n)
+		if n in [0,7,9,11]: await t.capture("drive%d"%n)
 		var price: float = s.brass
 		t.pull(m.clutch(game),m.center(game,0))
 		assert(s.silk.size()==n+1,str([n,parts,s.shuttle,s.brass]))
@@ -214,7 +252,11 @@ func play(t):
 	assert(S.count(s)==12 and not S.engage(s))
 	assert(parallel>=6 if fast or queue else parallel==0)
 	assert(laces>=7 if fast or threading else laces==0)
-	print("Threaded ",laces)
+	print("Threaded ",laces," | Weights ",weights)
+	if fast:
+		assert(weights==6 and absf(t.elapsed-first-303.9)<6.)
+		assert(t.gaps.all(func(gap):return gap[0]<31.))
+		assert(t.elapsed-t.released<31.)
 	await t.capture("silk")
 	var reset = s.simulation_copy()
 	reset.rewind()

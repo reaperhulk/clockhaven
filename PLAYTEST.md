@@ -6,6 +6,7 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 Open **Display → Choose chapter**, select a card and choose **Start here**. Each card opens a temporary copy of an automated run just as the machine becomes available. Its time is an approximate point on the active route. It takes seconds to jump there. No unlocks carry back to your own kingdom, which receives its usual offline progress.
 
+- After **Glassworks**, visit the East silk mill. Thread Chevron and drag the gold weight onto a reel when it appears. Can you predict which reel saves the most torque? On Aurora, would you pick a different first pair if you planned to thread it?
 - In **Star Atlas**, align Ember for the first chart. Before releasing the sun, can you tell where the moon will land?
 - After five charts, select Iris alone and pull to four turns. Release, then tap Ember’s **+**. Can you tell when Ember will start moving? Try cancelling before it does. How does that compare with using a brake key?
 - In **Rain Choir**, match the first score. Can you tell which pins make each sound and predict the effect of sliding a row?

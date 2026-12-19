@@ -36,6 +36,9 @@ var previous := Vector2.ZERO
 
 func eye(game,idx: int) -> Vector2:
 	var spindle := idx if pattern%2==0 else 2-idx
+	return spool(game,spindle)
+
+func spool(game,spindle: int) -> Vector2:
 	return game.screen_point(rolls[spindle].to_global(Vector3(0,2.99,0)))
 
 func draw_thread(game,p: Vector2):
@@ -51,7 +54,7 @@ func draw_thread(game,p: Vector2):
 		if pin.distance_to(hit)>33: break
 		previous = hit
 		threaded += 1
-		game.play_sound(game.SEAT,-12.)
+		game.play_sound(game.SEAT,-12.,pin.x)
 	previous = p
 
 func lace_marks(h):
@@ -218,7 +221,7 @@ func sync(map,s):
 		for part in root.find_children("*","MeshInstance3D",true,false):
 			if part.material_override is ShaderMaterial: patina.append(part)
 			else: lamps.append(part)
-	if holding==5 and pattern!=S.count(s): holding = 0
+	if holding in [5,7] and pattern!=S.count(s): holding = 0
 	root.visible = true
 	var a: float = map.sites[6].phase
 	for wheel in fixed:
@@ -296,6 +299,10 @@ func slot_at(game,p: Vector2) -> int:
 func press(game,p: Vector2):
 	if not inside: return false
 	var s = game.state
+	if S.can_balance(s) and keeper(s).distance_to(p)<=32:
+		holding = 7
+		pattern = S.count(s)
+		return true
 	if S.can_lace(s):
 		pattern = S.count(s)
 		if eye(game,0).distance_to(p)<=33:
@@ -322,7 +329,9 @@ func release(game,p: Vector2):
 	var slot := slot_at(game,p)
 	var s = game.state
 	var changed := false
-	if pair==5:
+	if pair==7:
+		changed = S.balance(s,pattern,spool_at(game,p))
+	elif pair==5:
 		changed = threaded==3 and S.lace(s,pattern)
 	elif pair==6:
 		if threaded==3 and slot==2 and S.editable(s):
@@ -334,7 +343,7 @@ func release(game,p: Vector2):
 		if slot==0: changed = S.engage(s)
 	elif slot>=0: changed = S.set_pair(s,slot,pair)
 	if changed:
-		game.play_sound(game.SEAT,-6.)
+		game.play_sound(game.LATCH if pair==7 else game.SEAT,-8.,p.x)
 		game.save()
 
 func can_trace(s) -> bool:
@@ -343,20 +352,25 @@ func can_trace(s) -> bool:
 	return card!=s.shuttle and not S.fault(page,S.speed(card))
 
 func preview(h,s,page: int):
-	h.panel(44,169,301,151,h.INK,h.EDGE,12)
-	h.label(45,197,"Shaft 1    •    "+S.TITLES[page],17,h.WHITE,true,299)
+	h.panel(44,169,305,155,h.INK,h.EDGE,12)
+	h.label(57,198,"Pair 1",16,h.WHITE,true)
+	h.label(122,198,"N·m",15,h.WHITE,false,53)
+	h.label(176,198,"Full load",15,h.WHITE,false,78)
+	h.label(254,198,"Threaded",15,h.MINT,false,88)
 	for i in range(1,4):
 		var rates := S.speed(S.card(page,i))
 		var load := S.load_for(page,rates)
 		var y := 198+i*35
 		var tint: Color = h.GOLD if s.shuttle[0]==i else h.MINT
-		h.label(60,y,RATIO[i],17,tint,true)
+		h.label(57,y,RATIO[i],16,tint,true)
 		if rates.max()>2.:
 			h.label(138,y,"Above double speed",16,h.FAINT,false,198)
 			continue
 		var seconds := S.estimate(s,page,rates,load)
-		h.label(138,y,"%.1f N·m"%load,16,h.WHITE,false,98)
-		h.label(237,y,"%.1f s"%seconds if is_finite(seconds) else "Stalled",16,tint,false,96)
+		var laced := S.threaded_time(s,page,rates,load,seconds)
+		h.label(122,y,"%.1f"%load,16,h.WHITE,false,53)
+		h.label(176,y,"%.1f s"%seconds if is_finite(seconds) else "Stalled",16,h.WHITE,false,78)
+		h.label(254,y,"%.1f s"%laced if is_finite(laced) else "—",16,tint,false,88)
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -387,7 +401,7 @@ func overlay(h) -> Array:
 	h.panel(44,101,382,50,h.INK,h.EDGE,12)
 	h.label(44,134,now,20,h.GOLD,true,382)
 	var stage := "Next" if current else "Weave"
-	if not enabled: stage = "Queued" if current else "Complete"
+	if not enabled: stage = "Queued" if page>n+1 else ("Weaving" if current else "Complete")
 	h.panel(833,101,404,50,h.INK,h.EDGE,12)
 	h.label(833,133,"%s   •   %s   •   %d ∶ %d ∶ %d"%[stage,S.TITLES[selected],feeds[0],feeds[1],feeds[2]],18,h.WHITE,true,404)
 	var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
@@ -452,10 +466,16 @@ func overlay(h) -> Array:
 			else:
 				var seconds := S.estimate(s,selected,rates,load)
 				help = "Drag the clutch to 1 to "+("queue" if current else "weave")
-				help += "   •   Estimate %.1f s"%seconds if is_finite(seconds) else "   •   Press 1 to carry this load"
+				if is_finite(seconds):
+					help += "   •   %.1f s if threaded"%S.threaded_time(s,selected,rates,load,seconds)
+				else: help += "   •   Press 1 to carry this load"
 	else:
-		title = S.TITLES[selected]+" queued   •   Automatic handoff"
-		help = "The shaft will engage the next set when the silk is wound"
+		if page>n+1:
+			title = S.TITLES[selected]+" queued   •   Automatic handoff"
+			help = "The shaft will engage the next set when the silk is wound"
+		else:
+			title = "Weaving the final silk"
+			help = "Finish Aurora to open the Silk fleet"
 	if S.can_lace(s) and holding in [0,5]:
 		lace_marks(h)
 		var guide := "Trace reels 1 → 2 → 3   •   −60% load"
@@ -463,6 +483,48 @@ func overlay(h) -> Array:
 		var y := 335 if enabled else 200
 		h.panel(44,y,305,50,h.INK,h.GOLD,12)
 		h.label(44,y+31,guide,14,h.GOLD,false,305)
+	if current and current.has("keeper"):
+		h.ring(spool(game,current.keeper),22,h.GOLD)
+	elif S.can_balance(s) and holding in [0,7]:
+		balance_marks(h,s)
 	if current and N.required_shift(s,N.cam_load(s))!=N.Shift.NONE:
 		help = "Drive overloaded   •   "+N.ACTIONS[N.required_shift(s,N.cam_load(s))]
 	return [title,help]
+
+func keeper(s) -> Vector2:
+	return Vector2(85,379 if S.editable(s) else 229)
+
+func spool_at(game,p: Vector2) -> int:
+	for i in 3:
+		if spool(game,i).distance_to(p)<44: return i
+	return -1
+
+func balance_marks(h,s):
+	var game = h.game
+	var from := keeper(s)
+	var p: Vector2 = game.north.pointer
+	var target := spool_at(game,p) if holding==7 else -1
+	var tip := "Pull the weight to a reel"
+	var detail := "Faster reels save more torque"
+	if holding==7:
+		if from.distance_to(p)>28: game.north.arrow(h,from,p,h.GOLD,false)
+		if target>=0:
+			var load: float = S.torque(s)
+			tip = "%.1f → %.1f N·m"%[load,load-S.relief(s,target)]
+			detail = "Release to ease reel %d"%(target+1)
+	h.panel(44,from.y-39,305,78,h.INK,h.GOLD,15)
+	h.label(119,from.y-6,tip,16,h.GOLD,true,216)
+	h.label(119,from.y+20,detail,14,h.WHITE,false,216)
+	for i in 3:
+		var at := spool(game,i)
+		var tint: Color = h.GOLD if target==i else h.MINT
+		h.ring(at,32,tint)
+		h.panel(at.x-50,at.y+35,100,30,h.INK,tint,10)
+		h.label(at.x-50,at.y+56,"−%.1f N·m"%S.relief(s,i),15,tint,false,100)
+	if holding==7:
+		h.ring(from,28,h.EDGE)
+		from = p
+	h.draw_circle(from,28,h.INK)
+	h.ring(from,28,h.GOLD)
+	h.draw_circle(from+Vector2.UP*9,7,h.GOLD,false,4,true)
+	h.draw_colored_polygon(PackedVector2Array([from+Vector2(-10,-4),from+Vector2(10,-4),from+Vector2(16,13),from+Vector2(-16,13)]),h.GOLD)
