@@ -4003,7 +4003,8 @@ func controls_menu():
 				["Teal eye","Drag to choose a plate"],
 				["Copper","Free and lighter"],
 				["Foil","Faster, heavier, 4M brass"],
-				["Queue","Plan during printing"]])
+				["Queue","Plan during printing"],
+				["Last two plates","Drag gold light to teal at 40%"]])
 		elif game.north.fjord.inside:
 			control_section(670,175,"Prism Fjord   [L]",[
 				["Drag glass","Match the bed for speed"],

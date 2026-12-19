@@ -144,15 +144,50 @@ func play(t):
 		if n==5: check_save(s)
 		if n in [9,18]: await t.capture("press%d"%n)
 	var recorded := false
+	var assist := fast and "--skip-focus" not in OS.get_cmdline_user_args()
+	var focused := 0
 	for tick in 500:
 		if not H.active(s): break
+		if assist and H.can_focus(s):
+			var i: int = f.printed-22
+			var a := b.source_point(g,i) as Vector2
+			var dest := b.receiver(g,i) as Vector2
+			print("Focus ",i," at ",t.elapsed-start," ",a," → ",dest)
+			assert(Rect2(31,116,722,550).has_point(a) and a.distance_to(dest)>64.)
+			t.wait_for_drive(t.decision)
+			await t.capture("focus%d"%i)
+			assert(b.press(g,a) and b.held==27)
+			b.release(g,a)
+			assert(not H.heated(s) and not H.focus(s,f.printed-1))
+			var stalled = s.simulation_copy()
+			stalled.couplings[4] = 0
+			var at := H.progress(stalled)
+			assert(H.focus(stalled,f.printed))
+			stalled.advance_offline(120.)
+			assert(is_equal_approx(at,H.progress(stalled)))
+			var progress := H.progress(s)
+			var load := H.load_at(s)
+			t.click(a,true,false)
+			t.move_to(dest)
+			t.click(dest,false,false)
+			assert(H.heated(s) and not H.focus(s,f.printed))
+			assert(is_equal_approx(H.progress(s),progress) and is_equal_approx(H.load_at(s),load*H.HEAT_LOAD))
+			motion(t)
+			assert(b.beams[i].visible and not b.beams[1-i].visible)
+			assert(b.trim.visible==(i==0) and b.face.visible==(i==1))
+			assert(is_equal_approx(H.load_at(s),H.pressure(s)*H.ratio(s)))
+			check_save(s)
+			await t.capture("heated%d"%i)
+			focused += 1
 		if f.printed==23 and not recorded and OS.get_environment("HELIO_FILM"):
 			await film(t,OS.get_environment("HELIO_FILM"))
 			recorded = true
 		t.wait_for_drive(1.)
+	assert(focused==(2 if assist else 0) and not f.has("heated"))
+	assert(not b.trim.visible and b.beams.all(func(beam):return not beam.visible))
 	assert(f.printed==24 and foils==f.quick)
 	assert(b.face.visible and not b.sockets.visible and b.face.get_parent()==b.gears.back())
-	if t.crown>0: assert(absf(t.elapsed-start-(541.92 if fast else 711.52))<4.)
+	if t.crown>0: assert(absf(t.elapsed-start-(536.32 if assist else 541.92 if fast else 711.52))<4.)
 	await t.capture("press24")
 	t.key(KEY_V)
 	t.settle()

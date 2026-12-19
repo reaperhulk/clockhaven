@@ -15,6 +15,11 @@ var root: Node3D
 var face: Node3D
 var courses := []
 var sockets: Node3D
+var trim: Node3D
+var beams := []
+var ports := []
+var exposure := -1
+const FINS := [3,20]
 var side := false
 var gears := []
 var output_phase := 0.
@@ -135,7 +140,10 @@ func build(map):
 	for j in 48:
 		var angle := TAU*j/48
 		scroll.bar(angle,4.36 if j%4 else 4.21,4.51,.064,.62,.066,LIGHT if j%4==0 else INK)
-	scroll.attach(base,c.metal)
+	# The engraved guide retracts with the sockets before the wider
+	# calendar sleeve rises through its radius.
+	trim = c.group(root,U*.59)
+	scroll.attach(trim,c.metal).position.y = -.59
 	for i in 25:
 		var p := cell(i)
 		c.drum(sockets,p-U*.84,.664,.15,INK,.648,8)
@@ -173,6 +181,17 @@ func build(map):
 		c.drum(stone,U*.88,.287,.52,c.LIT,.01,6)
 		map.Batch.bake_upright(stone,c.metal)
 		lamps.append(stone)
+		if i in FINS:
+			# Fixed receivers sit between the outer calendar (4.68)
+			# and the lip of the stationary table (4.85).
+			var port := p.normalized()*4.78+U*.72
+			ports.append(port)
+			c.drum(base,port-U*.08,.069,.10,GOLD,.069,16)
+			c.drum(base,port-U*.014,.060,.032,LIGHT,.060,16)
+			var source := p+U*1.35
+			var ray = c.box(root,(source+port)*.5,Vector3(.054,.054,source.distance_to(port)),c.LIT)
+			ray.basis = Basis.looking_at(source-port)
+			beams.append(ray)
 		if i:
 			var rib = c.group(base,-Z.rotated(U,a-.0515)*6.63)
 			rib.rotation.y = a-.0515
@@ -240,6 +259,10 @@ func sync(map,s):
 	var reveal := 1. if H.count(s)==H.TOTAL else (u if H.count(s)==H.TOTAL-1 else 0.)
 	sockets.visible = reveal<.3
 	sockets.scale.y = maxf(.001,1.-smoothstep(0.,.3,reveal))
+	trim.visible = sockets.visible
+	trim.scale.y = sockets.scale.y
+	for i in 2:
+		beams[i].visible = H.heated(s) and H.count(s)==H.TOTAL-2+i
 	face.visible = reveal>.3
 	if face.visible:
 		for j in courses.size():
@@ -261,6 +284,12 @@ func eye(game) -> Vector2:
 func slot(j: int) -> Rect2:
 	return Rect2(814+j*202,355,191,84)
 
+func source_point(game,i: int) -> Vector2:
+	return game.screen_point(lamps[FINS[i]].global_position+U*1.065)
+
+func receiver(game,i: int) -> Vector2:
+	return game.screen_point(root.global_position+ports[i])
+
 func hit(game,p: Vector2) -> int:
 	if n<H.TOTAL:
 		if p.distance_to(eye(game))<31: return 25
@@ -279,6 +308,11 @@ func press(game,p: Vector2) -> bool:
 			return true
 		return false
 	pressed = n
+	if not side and H.can_focus(game.state):
+		exposure = H.count(game.state)
+		if source_point(game,exposure-H.TOTAL+2).distance_to(p)<31:
+			held = 27
+			return true
 	held = 51 if side else hit(game,p)
 	return true
 
@@ -297,6 +331,11 @@ func release(game,p: Vector2):
 		return
 	if not inside or a<0 or pressed!=n: return
 	var s = game.state
+	if a==27:
+		if receiver(game,exposure-H.TOTAL+2).distance_to(p)<32 and H.focus(s,exposure):
+			game.play_sound(game.SEAT,-6.)
+			game.save()
+		return
 	if a==25:
 		var k := 0 if slot(0).has_point(p) else (1 if slot(1).has_point(p) else -1)
 		if not trace.solved: warn("Send the beam through every star to the teal eye")
@@ -366,6 +405,28 @@ func overlay(h) -> Array:
 		h.label(814,255,"All twenty-four paths aligned",22,h.GOLD,true)
 		h.label(814,311,"%d foil plates printed"%f.quick,18,h.WHITE)
 		tip = "Printing the final plates" if H.active(s) else "The heliograph is complete   •   V to inspect the sun dial"
+	if n==H.TOTAL and H.active(s):
+		var i: int = f.printed-H.TOTAL+2
+		var a := source_point(g,i)
+		var b := receiver(g,i)
+		var ready := H.can_focus(s)
+		var hot := H.heated(s)
+		var label := "Focus at 40%%   •   Plate %d"%(f.printed+1)
+		if hot:
+			label = "Focused   •   40% less press torque"
+			tip = "Auto can trade the saved torque for more speed" if s.Honey.shifting(s) else "Less torque needed   •   Check a faster gear"
+		elif ready:
+			h.ring(a,24,h.GOLD)
+			h.ring(b,20,h.MINT)
+			var to: Vector2 = g.north.pointer if held==27 else b
+			if to.distance_squared_to(a)>16.: g.north.arrow(h,a,to,h.GOLD)
+			label = "Drag the gold light to the teal rim"
+			tip = "Focus heat to soften the plate   •   Printing continues on its own"
+		h.panel(814,352,391,86,h.PANEL,h.MINT if hot else h.GOLD,12)
+		h.label(814,383,label,18,h.MINT if hot else h.GOLD,true,391)
+		var load := H.pressure(s)
+		var note := "Press   %.1f → %.1f N·m"%[load,load*H.HEAT_LOAD] if not hot else "Press   %.1f N·m"%load
+		h.label(814,418,note,17,h.WHITE,false,391)
 	if f.printed==H.TOTAL:
 		h.panel(814,360,391,46,h.PANEL,h.GOLD,11)
 		h.label(814,390,"Rimeworks   [N]",18,h.GOLD,true,391)
@@ -379,7 +440,11 @@ func overlay(h) -> Array:
 	if H.active(s) and v.z<=0.: tip = "Stalled   •   Choose 24 → 40 and press 1"
 	if held<0 and Time.get_ticks_msec()<until: tip = feedback
 	h.label(814,487,info,18,h.WHITE,true)
-	h.label(814,563,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	if H.active(s):
+		var share: float = H.load_at(s)*s.Honey.ratio(s.Honey.gear(s))
+		var rpm: float = s.Honey.rpm(s)*H.ratio(s)
+		h.label(814,543,"Press   %.2f rpm   •   Draws %.1f N·m at drive"%[rpm,share],16,h.WHITE)
+	h.label(814,575,"Total drive load   %.1f / %.1f N·m"%[v.x,v.y],17,h.MINT)
 	for k in 4:
 		var r: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)

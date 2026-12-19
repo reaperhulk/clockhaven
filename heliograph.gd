@@ -100,8 +100,25 @@ static func turn(s,i: int) -> bool:
 	s.fleet.helio.mask ^= 1<<k
 	return true
 
+const HEAT_LOAD := .60
+
+static func heated(s) -> bool:
+	return active(s) and s.fleet.helio.get("heated",false)
+
+static func can_focus(s) -> bool:
+	return active(s) and draft(s)==TOTAL and not heated(s) and progress(s)>=.4
+
+static func focus(s,plate: int) -> bool:
+	if count(s)!=plate or not can_focus(s): return false
+	s.fleet.helio.heated = true
+	s.Honey.tune(s)
+	return true
+
+static func pressure(s) -> float:
+	return (45. if s.fleet.helio.jobs.front() else 26.)*(HEAT_LOAD if heated(s) else 1.)
+
 static func load_at(s) -> float:
-	return ratio(s)*(45. if s.fleet.helio.jobs.front() else 26.)
+	return ratio(s)*pressure(s)
 
 static func cycles(n: int,foil: bool) -> float:
 	return (1.35+.16*(n/8))*(.55 if foil else 1.)
@@ -132,6 +149,7 @@ static func progress(s) -> float:
 
 static func finish(s):
 	var f: Dictionary = s.fleet.helio
+	f.erase("heated")
 	if f.jobs.pop_front(): f.quick += 1
 	f.printed += 1
 	if f.jobs: plan(s)
