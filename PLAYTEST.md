@@ -483,6 +483,6 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 ### Daybreak
 
 1. Choose **Display → Choose chapter → Songlines → Daybreak**. Try the first launch without opening F1. Which light do you expect to wait, and why?
-2. On the third run, try two meeting clocks. Can you predict the faster one before tapping it?
-3. On a run with double rings, shift gears after launch. Can you track both lights and tell when the waiting light starts moving?
+2. On the third run, predict the fastest meeting from the drive turns before tapping. Try one clock on the pipe and another from the table. Does the highlight make it clear which clock each row represents?
+3. On a run with double rings, shift gears after launch. Does the countdown ring make it clear why one light is waiting? Does it respond as you expect when you shift?
 4. Leave a sun unearned. After all 23 runs, try to recover it. Was the bonus worth revisiting the route?

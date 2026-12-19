@@ -11,6 +11,18 @@ func reset():
 	held = -1
 	pulse = [-1,-1]
 
+const ROW := Rect2(38,252,186,44)
+
+func row(j: int) -> Rect2:
+	return Rect2(ROW.position+Vector2.DOWN*ROW.size.y*(j-1),ROW.size)
+
+func clock_at(a,v,g,p: Vector2) -> int:
+	var path: Array = g.state.fleet.beacons.aurora.path
+	if path.size()>3:
+		for j in range(1,path.size()-1):
+			if row(j).has_point(p): return path[j]
+	return a.hit(v,g,p)
+
 func press(a,v,g,p: Vector2):
 	held = -1
 	if g.state.Beacons.High.active(g.state): return
@@ -19,7 +31,7 @@ func press(a,v,g,p: Vector2):
 	elif RAIL.has_point(p):
 		held = 27
 		drag(a,v,g,p)
-	else: held = a.hit(v,g,p)
+	else: held = clock_at(a,v,g,p)
 
 func drag(_a,_v,g,p: Vector2):
 	if held!=27: return
@@ -39,7 +51,7 @@ func release(a,v,g,p: Vector2):
 	elif pick==26 and a.SEND.has_point(p) and D.start(s):
 		pulse = [0,0]
 		g.play_sound(g.LATCH,-10.)
-	elif pick<25 and pick==a.hit(v,g,p):
+	elif pick<25 and pick==clock_at(a,v,g,p):
 		if D.retry(s,a.A.ORDER.find(pick)-2) or D.choose(s,d.path.find(pick)):
 			g.play_sound(g.SEAT,-13.,p.x)
 	g.save()
@@ -92,6 +104,8 @@ func overlay(a,v,c,h) -> Array:
 	if live:
 		send = "Joining   %d%%"%(100*s.Beacons.High.progress(s))
 		var eta := "%.1f s left"%drive.w if is_finite(drive.w) else "Stalled"
+		var proof: Dictionary = s.fleet.beacons.proof
+		var swept: float = s.Honey.travel(s)-proof.start
 		h.label(242,151,"Load %.1f / %.1f N·m     •     %.1f rpm     •     %s"%[drive.x,drive.y,s.Honey.rpm(s),eta],18,h.WHITE,true,796)
 		tip = "Both lights follow the same drive" if is_finite(drive.w) else "Reconnect the drive or shift to Reduction"
 		h.ring(a.point(v,g,path[m]),21,h.GOLD)
@@ -104,18 +118,31 @@ func overlay(a,v,c,h) -> Array:
 			var color: Color = ORANGE if side else h.MINT
 			h.draw_circle(at,20,Color(color,.18))
 			h.ring(at,14,color)
+			var delay: float = proof.return_stops[0] if side else proof.stops[0]
+			if delay>0. and swept<delay:
+				h.ring(at,26,h.INK)
+				h.draw_arc(at,26,-PI/2,-PI/2+TAU*(1.-swept/delay),48,color,4.,true)
+				if is_finite(drive.w):
+					tip = "%s releases in %.2f drive turns"%["B" if side else "A",(delay-swept)/TAU]
 	else:
-		draw_path(a,v,h,d)
+		var hover := path.find(clock_at(a,v,g,h.mouse))
+		draw_path(a,v,h,d,hover)
+		if plan.pairs.size()>1: draw_turns(h,plan.pairs,m,hover)
 		if m<0:
-			h.label(242,151,"Choose where the lights meet   •   Fastest clock earns a sun and +250",18,h.GOLD,true,796)
+			var prompt := "Compare the larger number in each row   •   Lowest wins   •   Sun +250"
+			if plan.pairs.size()==1: prompt = "Tap the only clock between A and B"
+			h.label(242,151,prompt,18,h.GOLD,true,796)
 		else:
 			draw_rail(h,day,plan)
 			title += "   •   Fastest" if plan.gold else "   •   Try another clock for +250"
 			tip = "Slide the brass pin into the ring to delay the shorter run"
 			if retry and not plan.gold: tip = "Tap a different clock to find the fastest meeting"
-			elif ready:
-				send = "Launch   +%d"%((0 if retry else D.BASE)+(D.BONUS if plan.gold else 0))
-				tip = "Aligned   •   Load %.1f / %.1f N·m   •   "%[drive.x,drive.y]+("%.1f s"%drive.w if is_finite(drive.w) else "Try Reduction")
+			elif held==27 or ready:
+				var wait := "Together" if is_zero_approx(day.delay) else "%s waits %.2f turns"%["A" if day.delay>0 else "B",absf(day.delay)/TAU]
+				tip = wait+"   •   Slide to the ring"
+				if ready:
+					send = "Launch   +%d"%((0 if retry else D.BASE)+(D.BONUS if plan.gold else 0))
+					tip = wait+"   •   Load %.1f / %.1f N·m   •   "%[drive.x,drive.y]+("%.1f s"%drive.w if is_finite(drive.w) else "Try Reduction")
 	c.button(h,a.SEND,send,ready and not live)
 	return [title,tip,plans if m>=0 else []]
 
@@ -133,7 +160,7 @@ func draw_rail(h,day: Dictionary,p: Dictionary):
 	h.draw_circle(pin,10,h.MINT if day.aligned else h.GOLD)
 	h.ring(goal,15,h.MINT if day.aligned else h.WHITE)
 
-func draw_path(a,v,h,d: Dictionary):
+func draw_path(a,v,h,d: Dictionary,hover: int):
 	var path: Array = d.path
 	var m: int = d.day.meet
 	a.shade_plan(h)
@@ -146,8 +173,35 @@ func draw_path(a,v,h,d: Dictionary):
 		var at: Vector2 = a.point(v,h.game,path[j])
 		var gate := D.double_gate(d.day.at,j,path.size())
 		var col: Color = h.GOLD if j==m else h.MINT if j==0 else ORANGE if j==path.size()-1 else h.WHITE
-		var mark := "A" if j==0 else "B" if j==path.size()-1 else "★" if j==m else str(j)
-		h.draw_circle(at,19,h.INK)
+		var mark := "A" if j==0 else "B" if j==path.size()-1 else str(j)
+		if j==hover and j>0 and j<path.size()-1: h.ring(at,28,h.GOLD)
+		h.draw_circle(at,19,h.GOLD if j==m else h.INK)
 		h.ring(at,19,col)
 		if gate: h.ring(at,24,col)
-		h.label(at.x-20,at.y+7,mark,19,col,true,40)
+		h.label(at.x-20,at.y+7,mark,19,h.INK if j==m else col,true,40)
+
+# Draw opposed distances at a shared scale. The brighter value is
+# the time-limiting side, even when a double gate shifts the optimum.
+func draw_turns(h,pairs: Array,m: int,hover: int):
+	var scale := maxf(pairs.back().x,pairs.front().y)
+	h.panel(30,184,202,76+44*pairs.size(),h.INK,h.EDGE,14)
+	h.label(30,210,"Drive turns",18,h.WHITE,true,202)
+	h.label(38,239,"A",16,h.MINT,true,74)
+	h.label(105,239,"Clock",15,h.FAINT,false,52)
+	h.label(150,239,"B",16,ORANGE,true,74)
+	for i in pairs.size():
+		var j := i+1
+		var pair: Vector2 = pairs[i]
+		var box := row(j)
+		var y := box.get_center().y
+		if j==m or j==hover:
+			h.panel(box.position.x,box.position.y,box.size.x,box.size.y,Color(h.GOLD,.1),h.GOLD,9)
+		h.label(111,y+6,str(j),18,h.GOLD if j==m else h.WHITE,true,40)
+		for side in 2:
+			var col: Color = h.MINT if side==0 else ORANGE
+			if pair[side]<pair[1-side]: col = col.lerp(h.INK,.30)
+			var x := 109. if side==0 else 153.
+			var length: float = pair[side]*64./scale
+			var end := x-length if side==0 else x+length
+			h.draw_line(Vector2(x,y+11),Vector2(end,y+11),col,3.,true)
+			h.label(38 if side==0 else 150,y+2,"%.2f"%pair[side],16,col,false,74)

@@ -3600,7 +3600,7 @@ func controls_menu():
 			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 				control_section(670,175,"Daybreak",[
 					["A and B","Lights start at both ends"],
-					["Tap a number","Choose a meeting clock"],
+					["Tap a clock or row","Choose where to meet"],
 					["Single ring","Quarter turn to leave"],
 					["Double ring","Half turn to leave"],
 					["Meeting clock","No turn to leave"],
@@ -4197,7 +4197,7 @@ func controls_menu():
 			["A","Toggle the governor"]])
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			control_section(670,515,"Reading the delay",[
-				["Turns","Shared drive travel"],
+				["Bright number","Longer journey in turns"],
 				["Pin left of centre","B waits before leaving"],
 				["Pin right","A waits before leaving"]])
 		elif aurora:
@@ -4557,7 +4557,7 @@ func controls_menu():
 				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
-			label(147,673,"Pick a clock that keeps the longer journey as short as possible. Each shaft has its own speed.",17,WHITE,false,986)
+			label(147,673,"Compare the bright numbers. The lowest earns a sun. The ring around the waiting light counts down.",17,WHITE,false,986)
 			label(147,698,"Both lights follow the same drive. You can change gears without losing alignment.",16,MINT,false,986)
 			return
 		if aurora:

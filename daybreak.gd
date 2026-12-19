@@ -14,7 +14,7 @@ static func count(s) -> int:
 static func select_route(d: Dictionary,i: int):
 	d.day.at = i
 	d.path = d.routes[i+1].duplicate() if i<SIZE else []
-	d.day.meet = 1 if i<2 else -1
+	d.day.meet = 1 if i<2 or d.path.size()==3 else -1
 	d.day.delay = 0.
 	d.day.aligned = false
 
@@ -71,13 +71,20 @@ static func plan(s) -> Dictionary:
 		left.append(left.back()+costs[j])
 		right.append(right.back()+costs[n-1-j])
 	var best := INF
-	for j in range(1,n-1): best = minf(best,maxf(left[j],right[n-1-j]))
+	# Keep both cumulative distances for the planning view. Neither
+	# journey pays the gate cost of the clock where it stops.
+	var pairs := []
+	for j in range(1,n-1):
+		var a_turns: float = left[j]/TAU
+		var b_turns: float = right[n-1-j]/TAU
+		pairs.append(Vector2(a_turns,b_turns))
+		best = minf(best,maxf(left[j],right[n-1-j]))
 	var m: int = d.day.meet
-	if m<0: return {"angle":best}
+	if m<0: return {"angle":best,"pairs":pairs}
 	var a: float = left[m]
 	var b: float = right[n-1-m]
 	var angle := maxf(a,b)
-	return {"angle":angle,"gold":is_equal_approx(best,angle),"offset":b-a,
+	return {"angle":angle,"pairs":pairs,"gold":is_equal_approx(best,angle),"offset":b-a,
 		"left":left.slice(0,m+1),"right":right.slice(0,n-m)}
 
 static func adjust(s,fraction: float,snap: float) -> bool:

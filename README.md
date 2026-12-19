@@ -1136,10 +1136,12 @@ To capture the recovery path, add `--explore --fieldwork` to the Aurora capture 
 
 After linking all 25 Aurora clocks, choose **Daybreak**. You can leave missed Aurora stars for later. For a temporary game, choose **Display → Choose chapter → Songlines → Daybreak**.
 
-Each of the 23 runs with interior clocks uses the pipe you originally built. Choose a meeting clock, then slide the brass pin into the ring to delay the shorter journey. The numbers at each end measure shared drive turns. A single ring takes a quarter turn of its own shaft to release a light. Double rings take half a turn. The meeting clock never has to release either light.
+Each of the 23 runs with interior clocks uses the pipe you originally built. When several meeting clocks are available, the table shows how far the shared drive must turn to bring A and B to each one. The brighter number in each row is the longer journey. Hover over a row to locate its clock, then tap the clock or row to select it. A single possible meeting is selected automatically.
+
+Slide the brass pin into the ring to delay the shorter journey. A countdown ring follows the remaining drive turns at the waiting light. The numbers at each end measure shared drive turns. A single ring takes a quarter turn of its own shaft to release a light. Double rings take half a turn. The meeting clock never has to release either light.
 
 Launch both lights for 900 trade. The fastest meeting on that pipe earns a sun and another 250. Try different clocks to minimize the longer journey. After all 23 meetings, tap a + to revisit a missed sun. You can shift gear during a launch. If the drive stalls, the delay and both lights stop together.
 
-Add `--daybreak` to the `--high --stars --aurora` capture to test the full sequence. The replay solves each pair from the installed tooth counts and checks both rendered positions, an offline stall, a shift during travel and a missed bonus.
+Use `--daybreak` alone with `tests/echo_capture.gd` for a short replay from the chapter preset. Add `--daybreak` to the `--high --stars --aurora` capture to test the full sequence. The replay solves each pair from the installed tooth counts and checks both rendered positions, an offline stall, a shift during travel and a missed bonus.
 
 Mint plays the Aurora glass shutter. Amber strikes a shorter wooden resonator an octave below the glass, so the two contacts remain distinct even when they play the same note together. CI records the ninth and tenth meetings in `inspection-audio/daybreak.wav` and checks the pitch and stereo position of each simultaneous contact.

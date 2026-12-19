@@ -71,8 +71,16 @@ func play(t):
 		var worst := 0.
 		var m := -1
 		var slow := -1
+		var pairs: Array = D.plan(s).pairs
+		assert(pairs.size()==path.size()-2)
+		assert(a.day.row(pairs.size()).end.y<660.)
+		for k in path: assert(a.point(v,g,k).x>232+28)
 		for j in range(1,path.size()-1):
-			var angle := maxf(travel(s,path,i,0,j),travel(s,path,i,path.size()-1,j))
+			var dist_a := travel(s,path,i,0,j)
+			var dist_b := travel(s,path,i,path.size()-1,j)
+			assert(pairs[j-1].is_equal_approx(Vector2(dist_a,dist_b)/TAU))
+			if pairs.size()>1: assert(a.day.clock_at(a,v,g,a.day.row(j).get_center())==path[j])
+			var angle := maxf(dist_a,dist_b)
 			if angle<best:
 				best = angle
 				m = j
@@ -87,8 +95,11 @@ func play(t):
 		assert(not D.start(s) and not D.choose(s,0))
 		if i in [0,15]: await t.capture("daybreak-start%d"%i)
 		var target: Vector2 = a.point(v,g,path[m])
-		t.wait_for_drive(t.decision)
-		t.pull(target,target)
+		if pairs.size()==1: assert(d.day.meet==1)
+		if pairs.size()>1 and i%2: target = a.day.row(m).get_center()
+		if d.day.meet!=m:
+			t.wait_for_drive(t.decision)
+			t.pull(target,target)
 		assert(d.day.meet==m)
 		var left := travel(s,path,i,0,m)
 		var right := travel(s,path,i,path.size()-1,m)
@@ -112,6 +123,9 @@ func play(t):
 		for j in 400:
 			t.wait_for_drive(.15)
 			if not H.active(s): break
+			if not gold and j==1:
+				assert(s.Honey.travel(s)-proof.start<maxf(proof.stops[0],proof.return_stops[0]))
+				await t.capture("daybreak-release")
 			if j==1 and i==15: resume(s)
 			if i==22 and not shot and H.progress(s)>.8:
 				shot = true

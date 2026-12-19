@@ -3,22 +3,30 @@ extends "res://tests/industrial_route.gd"
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var high := "--high" in OS.get_cmdline_user_args()
-	var s = game.chapters.high_start(game.survey,23) if high else game.chapters.replay_start(game.survey,23)
-	set_meta("chapter",[23,s,"high" if high else "replays"])
+	var args := OS.get_cmdline_user_args()
+	var high := "--high" in args
+	var solo := "--daybreak" in args and not high
+	var s
+	if solo: s = game.chapters.daybreak_start(game.survey,23)
+	elif high: s = game.chapters.high_start(game.survey,23)
+	else: s = game.chapters.replay_start(game.survey,23)
+	assert(s!=null)
+	set_meta("chapter",[23,s,"daybreak" if solo else "high" if high else "replays"])
 	set_meta("playtest",true)
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
 	settle()
-	decision = 4. if "--explore" in OS.get_cmdline_user_args() else 1.
-	if high and OS.has_environment("HIGH_WAV"):
+	decision = 4. if "--explore" in args else 1.
+	if solo:
+		await chapter(preload("res://tests/daybreak.gd"))
+	elif high and OS.has_environment("HIGH_WAV"):
 		await record_high(OS.get_environment("HIGH_WAV"))
 	elif high:
 		await chapter(preload("res://tests/high_line.gd"))
-		if "--stars" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/starfall.gd"))
-		if "--aurora" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/aurora.gd"))
-		if "--daybreak" in OS.get_cmdline_user_args(): await chapter(preload("res://tests/daybreak.gd"))
+		if "--stars" in args: await chapter(preload("res://tests/starfall.gd"))
+		if "--aurora" in args: await chapter(preload("res://tests/aurora.gd"))
+		if "--daybreak" in args: await chapter(preload("res://tests/daybreak.gd"))
 	else:
 		await chapter(preload("res://tests/dawn_carillon.gd"))
 		await chapter(preload("res://tests/echo_rings.gd"))
