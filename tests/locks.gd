@@ -87,6 +87,41 @@ func cam_check(t,route: Array):
 	sequence.advance_offline(240.)
 	assert(sequence.fleet.ice.valves==((1<<site)|(1<<route[2])))
 
+func pressure(t,k: int):
+	var b = t.map.ice
+	var s = t.game.state
+	var f: Dictionary = s.fleet.ice
+	var h: Dictionary = s.fleet.hive
+	var j := L.pressure(s)
+	var gate: int = f.raising.gate
+	var route: Array = f.raising.path
+	var step := 1 if k%2 else -1
+	var origin: Vector2 = b.point(t.game,route[j])
+	var target: Vector2 = b.point(t.game,route[j+step])
+	assert(not L.divert(s,route[j],route[j]))
+	if k==0:
+		await t.capture("locks-charged")
+		t.pull(origin,origin)
+		assert(L.pressure(s)==j)
+	t.click(origin,true,false)
+	assert(b.held==14)
+	t.move_to(target)
+	assert(b.yard.aimed(b,t.game,j)==step)
+	if k in [0,1]: await t.capture("locks-pressure%d"%k)
+	var before := L.progress(s,gate)
+	var pump: float = s.Honey.work(s)
+	var shaft: float = s.Honey.travel(s)
+	var remaining: float = h.stop-shaft
+	t.click(target,false,false)
+	assert(L.pressure(s)<0 and not L.divert(s,route[j],route[j+step]))
+	assert(is_equal_approx(before,L.progress(s,gate)) and is_equal_approx(shaft,s.Honey.travel(s)))
+	assert(is_equal_approx(pump*(.75 if step<0 else 1.),s.Honey.work(s)))
+	assert(is_equal_approx(remaining*(.85 if step>0 else 1.),h.stop-shaft))
+	assert(f.raising.trip>shaft)
+	if k in [0,1]:
+		continuity(s)
+		await t.capture("locks-assisted%d"%k)
+
 func play(t):
 	var b = t.map.ice
 	var y = b.yard
@@ -95,6 +130,7 @@ func play(t):
 	var f: Dictionary = s.fleet.ice
 	var fast: bool = t.decision==1.
 	var hits := 0
+	var boosts := 0
 	var cams := not fast and "--lock-cams" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
 	t.key(KEY_J)
@@ -146,6 +182,9 @@ func play(t):
 			await t.capture("lockqueue")
 		for k in 300:
 			if not L.active(s) or (fast and not f.has("waiting") and j<17): break
+			if (fast or cams) and L.pressure(s)>0:
+				await pressure(t,boosts)
+				boosts += 1
 			if cams and L.socket(s)>=0:
 				var socket := L.socket(s)
 				var source: Vector2 = b.point(game,f.raising.path[0])
@@ -175,13 +214,16 @@ func play(t):
 			await t.capture("raising")
 			t.key(KEY_V)
 			t.settle()
-	print("Valves ",hits)
+	print("Valves ",hits," | pressure ",boosts," | time ",t.elapsed-start)
 	if cams:
-		assert(hits==26 and absf(t.elapsed-start-950.3)<10.)
+		assert(hits==26 and boosts==33 and absf(t.elapsed-start-891.3)<10.)
 		for gap in t.gaps: assert(gap[0]<60.)
 	else:
 		assert(hits==(26 if fast else 0))
-		assert(absf(t.elapsed-start-(603.5 if fast else 1676.))<18.)
+		if fast:
+			assert(boosts==35 and absf(t.elapsed-start-530.5)<18.)
+			for gap in t.gaps: assert(gap[0]<25.)
+		else: assert(absf(t.elapsed-start-1676.)<18. and boosts==0)
 	assert(L.count(s)==18 and not L.active(s))
 	t.key(KEY_V)
 	t.settle()

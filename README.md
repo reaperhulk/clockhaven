@@ -126,6 +126,8 @@ If a moon is about to pass its target, tap it when the gold ring appears to brak
 
 During a lift, drag the gold cam from the start of the pipe to the next teal ring. The cam waits for the shaft to turn, opens the valve and returns for reuse. Tap a placed cam to recall it early. You can also tap the valve directly when its teal center fills. A brass collar marks a trained valve. It opens automatically on future routes, even offline. Select another gate to queue a lift while the first runs. **Clear path** returns you to the moving pulse. Press V to see the gates rise, click to switch between close and wide views, and press V again to return to the pipes.
 
+**Reuse lock pressure.** The second valve to open charges a gold gear, then each third opening can refill it. The gear holds one charge for the current lift. Once the remaining valves can run by themselves, drag that gear along the pipe. Pull back to **T** to cut pump torque by 25% for the rest of this lift, or push forward to **S** to remove 15% of the remaining turns. Preview the change by holding over a target. Release elsewhere to keep the charge. Use T if the clutch is near a stall and S when the drive has torque to spare. The lift can run unattended.
+
 **Rig Gale Reach.** Once all three locks are open, follow the link from the locks or press Y in Northreach. Drag gear pairs from the tray into the numbered slots, starting at the drive. Multiply their ratios to reach the target. Replace any pair by dropping another onto that slot.
 
 Watch the intermediate shaft limits. Tower 3 needs approximately 1× speed. Two equal pairs would put 12 N·m on a shaft rated for 9. Try 48 → 24 followed by 24 → 48. The output still turns at 1× while the middle shaft carries only 6 N·m.

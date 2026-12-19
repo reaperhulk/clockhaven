@@ -486,3 +486,9 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 2. On the third run, predict the fastest meeting from the drive turns before tapping. Try one clock on the pipe and another from the table. Does the highlight make it clear which clock each row represents?
 3. On a run with double rings, shift gears after launch. Does the countdown ring make it clear why one light is waiting? Does it respond as you expect when you shift?
 4. Leave a sun unearned. After all 23 runs, try to recover it. Was the bonus worth revisiting the route?
+
+### North Locks
+
+1. After thawing Frostmere, raise the three gates in rotation. Train valves with the cam and queue the next pipe while the previous lift runs.
+2. Watch for a gold gear between T and S. Hold it over each letter. Can you predict which choice helps a struggling pump? Try pulling away and returning.
+3. Use pressure on one lift and leave the next unattended. Does the decision feel worthwhile once all the valves on a pipe are automatic?

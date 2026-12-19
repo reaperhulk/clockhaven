@@ -256,6 +256,9 @@ func release(game,p: Vector2):
 	var k := held
 	held = -1
 	var s = game.state
+	if k==14:
+		yard.drop_pressure(self,game,p)
+		return
 	if k==13:
 		yard.drop_cam(self,game,p)
 		return

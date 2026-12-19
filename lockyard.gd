@@ -18,6 +18,7 @@ var last := []
 var planning := false
 var cam_lift := -1
 var cam_target := -1
+var pressure_site := -1
 var wide := false
 var collars := []
 var installed := -1
@@ -190,7 +191,12 @@ func press(b,game,p: Vector2):
 			return
 	if L.active(s) and not planning:
 		var site: int = b.hit(game,p)
-		if site==s.fleet.ice.raising.path[0] and L.socket(s)>=0:
+		var bank := L.pressure(s)
+		if bank>=0 and site==s.fleet.ice.raising.path[bank]:
+			b.held = 14
+			cam_lift = L.count(s)
+			pressure_site = site
+		elif site==s.fleet.ice.raising.path[0] and L.socket(s)>=0:
 			b.held = 13
 			cam_lift = L.count(s)
 			cam_target = L.socket(s)
@@ -217,6 +223,23 @@ func press(b,game,p: Vector2):
 		return
 	b.held = 12
 	add(b,game,b.hit(game,p))
+
+func aimed(b,game,bank: int) -> int:
+	var s = game.state
+	if b.held!=14 or cam_lift!=L.count(s): return 0
+	var path: Array = s.fleet.ice.raising.path
+	if pressure_site!=path[bank]: return 0
+	var target: int = b.hit(game,game.north.pointer)
+	for step in [-1,1]:
+		if target==path[bank+step]: return step
+	return 0
+
+func drop_pressure(b,game,p: Vector2):
+	var s = game.state
+	if cam_lift!=L.count(s): return
+	if L.divert(s,pressure_site,b.hit(game,p)):
+		game.play_sound(game.LATCH,-10.,p.x)
+		game.save()
 
 func drop_cam(b,game,p: Vector2):
 	var s = game.state
@@ -300,6 +323,20 @@ func overlay(b,h) -> Array:
 				help = "Once opened, this valve remembers its timing"
 			if b.held==13:
 				help = "Release on teal to set the cam   •   Pull away to cancel" if cam_target==next and cam_lift==L.count(s) else "Pulse passed   •   Release to try again"
+		var charge := L.pressure(s)
+		if charge>0:
+			var choice := aimed(b,game,charge)
+			detail = "Drag the gold gear to T or S"
+			help = "T   −25% pump load     •     S   −15% remaining turns"
+			if choice<0:
+				var pump: float = s.Honey.work(s)
+				detail = "Pump torque   %.2f → %.2f N·m"%[pump,pump*L.LOAD_FACTOR]
+			elif choice>0:
+				var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
+				detail = "Turns left   %.2f → %.2f"%[turns,turns*L.STROKE_FACTOR]
+			if choice: help = "Release to use stored pressure   •   Pull away to cancel"
+		elif next<0 and cam<0 and f.raising.has("used"):
+			detail = "Pump %.1f N·m   •   %.2f turns left"%[s.Honey.work(s),(s.fleet.hive.stop-s.Honey.travel(s))/TAU]
 		h.label(792,432,detail,17,h.FAINT,false,444)
 	elif L.count(s)==18:
 		h.label(792,340,"The northern pass is clear",19,h.WHITE,true,444)
@@ -352,4 +389,26 @@ func overlay(b,h) -> Array:
 					if pointer.distance_to(origin)>52: game.north.arrow(h,origin.move_toward(pointer,26),pointer.move_toward(origin,20),h.GOLD,false)
 					h.draw_circle(pointer,17,h.INK)
 					h.cog(pointer,14,h.GOLD)
+		var bank := L.pressure(s)
+		if bank>0:
+			var choice := aimed(b,game,bank)
+			var source: Vector2 = b.point(game,route[bank])
+			h.draw_circle(source,22,h.INK)
+			h.ring(source,23,h.GOLD)
+			h.cog(source,16,h.GOLD)
+			for step in [-1,1]:
+				var at_site: Vector2 = b.point(game,route[bank+step])
+				var tone: Color = h.MINT if step<0 else h.GOLD
+				var mark := "T" if step<0 else "S"
+				if choice==step:
+					h.draw_line(source.move_toward(at_site,24),at_site.move_toward(source,24),tone,6.,true)
+					h.ring(at_site,30,tone)
+				h.draw_circle(at_site,22,tone if choice==step else h.INK)
+				h.ring(at_site,23,tone)
+				h.label(at_site.x-22,at_site.y+7,mark,20,h.INK if choice==step else tone,true,44)
+			if not choice and b.held==14 and pressure_site==route[bank]:
+				var pointer: Vector2 = game.north.pointer
+				h.draw_line(source,pointer,h.GOLD,3.,true)
+				h.draw_circle(pointer,16,h.INK)
+				h.cog(pointer,13,h.GOLD)
 	return [title,help]

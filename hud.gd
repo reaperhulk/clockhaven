@@ -4025,7 +4025,10 @@ func controls_menu():
 				["Gold cam → ring","Set a valve in advance"],
 				["Retrace","Undo one step"],
 				["Next step","Hint for a short route"],
-				["Teal valve","Tap to boost a lift"]])
+				["Teal valve","Tap to boost a lift"],
+				["Pressure → T","Cut pump load by 25%"],
+				["Pressure → S","Cut turns left by 15%"],
+				["V","Watch the gates rise"]])
 		elif ice:
 			control_section(670,175,"Frostmere",[
 				["Teal ring","Begin a heating route"],

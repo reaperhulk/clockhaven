@@ -84,6 +84,8 @@ static func relieve(s,i: int) -> bool:
 	var steps: int = job.path.size()-1
 	job.last = int(job.base*steps)
 	job.hits += 1
+	if job.hits%3==2 and not job.has("bank"):
+		job.bank = job.last+1
 	if job.get("cam",-1)==i:
 		job.erase("cam")
 		job.erase("cam_start")
@@ -170,3 +172,37 @@ static func finish(s):
 		f.erase("waiting")
 		start(s,job)
 	else: s.Honey.tune(s)
+
+# Opened outlets feed one accumulator. The first pair charges it, then
+# every third outlet refills it. It cannot bank several charges while idle.
+const LOAD_FACTOR := .75
+const STROKE_FACTOR := .85
+
+static func pressure(s) -> int:
+	if not active(s): return -1
+	var job: Dictionary = s.fleet.ice.raising
+	if job.hits<2 or job.has("cam") or socket(s)>=0: return -1
+	var index: int = job.get("bank",-1)
+	return index if index>0 and index<job.path.size()-1 else -1
+
+static func divert(s,source: int,target: int) -> bool:
+	var j := pressure(s)
+	if j<0: return false
+	var job: Dictionary = s.fleet.ice.raising
+	if job.path[j]!=source or target not in [job.path[j-1],job.path[j+1]]: return false
+	var h: Dictionary = s.fleet.hive
+	job.erase("bank")
+	job.used = true
+	if target==job.path[j-1]:
+		job.assist = job.get("assist",1.)*LOAD_FACTOR
+	else:
+		# Re-anchor the stroke at its current height before shortening
+		# the remaining travel. Future valve trips use the same mapping.
+		job.base = progress(s,job.gate)
+		h.travel = s.Honey.travel(s)
+		h.anchor = s.shafts[4]
+		h.start = h.travel
+		h.stop = lerpf(h.start,h.stop,STROKE_FACTOR)
+		plan_trip(s)
+	s.Honey.tune(s)
+	return true

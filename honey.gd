@@ -118,7 +118,7 @@ static func work(s) -> float:
 	if s.Wind.active(s): return s.Wind.work(s)
 	if s.Locks.active(s):
 		var job: Dictionary = s.fleet.ice.raising
-		return s.Locks.torque(s,job.gate,job.path)*(1.-.04*job.hits)
+		return s.Locks.torque(s,job.gate,job.path)*(1.-.04*job.hits)*job.get("assist",1.)
 	if s.Ice.active(s): return s.Ice.torque(s)
 	if s.Stars.active(s): return s.Stars.effort(s,s.fleet.atlas.mask)
 	if not pending(s): return 0.
