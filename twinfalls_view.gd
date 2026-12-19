@@ -24,7 +24,15 @@ func origin(e,n: int,k: int) -> Vector3:
 func center(e,n: int) -> Vector3:
 	return (origin(e,n,0)+origin(e,n,1))*.5
 
-func hall(map,parent,n: int,j: int):
+# Each style is baked once. The lift pivot and its reveal remain local.
+var halls := {}
+
+func hall(map,parent,n: int,j: int,key: Array):
+	if halls.has(key):
+		var copy: Node3D = halls[key].duplicate(0)
+		parent.add_child(copy)
+		copy.visible = true
+		return copy
 	var c = map.city
 	var body = c.group(parent,Vector3.ZERO)
 	var tone: Color = PAINT[(n/7+j)%4]
@@ -42,10 +50,23 @@ func hall(map,parent,n: int,j: int):
 	c.drum(body,U*(top+.41),1.55,.54,tone,1.16,8)
 	c.drum(body,U*(top+.73),1.23,.10,GOLD,-1,8)
 	c.drum(body,U*(top+.83),1.14,.1,DARK,-1,12)
-	c.drum(body,U*(top+.91),.99,.06,HUES[(j+n)%2],-1,16)
-	c.drum(body,U*(top+1.05),.28,.22,GOLD,-1,12)
-	c.drum(body,U*(top+1.42),.16,.52,EDGE,.04,8)
+	# Enamel rosette, raised hour markers and a stepped brass finial.
+	var face := preload("res://metalwork.gd").new(true)
+	var enamel: Color = HUES[(j+n)%2]
+	face.disk(1.055,top+.914,.068,EDGE,24,true)
+	face.disk(.965,top+.959,.022,DARK,24,true)
+	face.disk(.66,top+.989,.038,enamel,24,true)
+	for i in 12:
+		var a := TAU*i/12.
+		var major := i%3==0
+		face.bar(a,.69 if major else .75,.918,.108 if major else .068,top+.994,.048,GOLD)
+		if i%2==0: face.bar(a,.29,.596,.07,top+1.025,.034,EDGE)
+	face.disk(.285,top+1.073,.13,GOLD,12,true)
+	face.disk(.201,top+1.174,.072,DARK,12,true)
+	face.attach(body,c.metal)
+	c.drum(body,U*(top+1.445),.155,.47,EDGE,.04,8)
 	map.Batch.bake_upright(body,c.metal)
+	halls[key] = body
 	return body
 
 func linkage(c,map,arm,z: Vector3,k: int):
@@ -70,18 +91,30 @@ func linkage(c,map,arm,z: Vector3,k: int):
 	share(slide.get_child(0),"slide%d"%k)
 	return [pin,bar,slide]
 
-func piston(pump,k: int,theta: float):
-	var parts: Array = pump.link
-	var origin: Vector3 = parts[0].position+U*.11
-	var forward := -Z if k==0 else Z
-	var crank := Z.rotated(U,theta)*.42
-	# The connecting rod is rigid. Solve the other end on the slide axis.
-	var travel := forward.dot(crank)+sqrt(2.1*2.1-crank.x*crank.x)
-	var delta := forward*travel-crank
-	parts[0].rotation.y = theta
-	parts[1].position = origin+crank
-	parts[1].rotation.y = atan2(delta.x,delta.z)
-	parts[2].position = origin+forward*travel
+# All 56 pump arms share four input phases (two sides and two street
+# parities). Solve each fitted ratio only once for the current shaft pose.
+class Stroke:
+	var rotation: Vector3
+	var rod: Transform3D
+	var slide: Vector3
+
+	var sample := -1
+
+	func solve(frame: int,forward: Vector3,origin: Vector3,theta: float):
+		sample = frame
+		var crank := Z.rotated(U,theta)*.42
+		# The connecting rod is rigid. Solve the other end on the slide axis.
+		var travel := forward.dot(crank)+sqrt(2.1*2.1-crank.x*crank.x)
+		var delta := forward*travel-crank
+		rotation = U*theta
+		rod = Transform3D(Basis(U,atan2(delta.x,delta.z)),origin+crank)
+		slide = origin+forward*travel
+
+var sample := 0
+var strokes: Array[Stroke] = []
+
+func _init():
+	for i in 4*F.TEETH.size(): strokes.append(Stroke.new())
 
 func build(v,map,n: int):
 	var c = map.city
@@ -140,7 +173,7 @@ func build(v,map,n: int):
 		c.box(frame,z*2.19+U*.16,Vector3(19.17,.26,.66),DARK)
 		for f in [-1,1]: c.box(frame,z*(2.19+.31*f)+U*.35,Vector3(19.2,.14,.075),GOLD)
 		var water = c.box(root,p+z*2.19+U*.33,Vector3(18.96,.08,.52),tint)
-		share(water,"canal")
+		share(water,"canal",true)
 		bank.water.append(water)
 		var valve = c.drum(root,p+pipe+U*3.12,.25,.13,tint,-1,12)
 		var wheels := []
@@ -157,14 +190,14 @@ func build(v,map,n: int):
 		c.drum(frame,foot-U*1.82,1.62,.24,GOLD,-1,12)
 		c.drum(frame,foot-U*2.57,.63,1.26,PAINT[n/7],1.54,12)
 		c.drum(frame,foot-U*3.27,.56,.14,GOLD,-1,12)
-		var body = hall(map,root,n,j)
+		var style := [absi(2-j),(n/7+j)%4,(n+j)%2]
+		var body = hall(map,root,n,j,style)
 		body.position = p+foot+U*.03
 		var pivot = c.group(root,body.position)
 		root.remove_child(body)
 		pivot.add_child(body)
 		body.position = Vector3.ZERO
-		var model = miniature(map,pivot,n,j)
-		share(model,[absi(2-j),(n/7+j)%4,(n+j)%2])
+		var model = miniature(map,pivot,n,j,style)
 		model.visible = false
 		bank.towers.append(pivot)
 	map.Batch.bake_upright(frame,c.metal)
@@ -175,16 +208,22 @@ func build(v,map,n: int):
 var castings := {}
 var repeated := {}
 var batches := []
+var fixed_meshes := {}
+var moving := []
+var placed_at: Transform3D
 
-func share(part,key):
+
+func share(part,key,fixed := false):
 	if repeated.has(key): part.mesh = repeated[key]
 	else: repeated[key] = part.mesh
+	if fixed: fixed_meshes[part.mesh] = true
 
 func ungroup():
 	for batch in batches:
 		batch.enable(false)
 		batch.free()
 	batches.clear()
+	moving.clear()
 
 func distant(teeth: int,brass: bool,c) -> Mesh:
 	var key := teeth if brass else -teeth
@@ -202,7 +241,13 @@ func distant(teeth: int,brass: bool,c) -> Mesh:
 	castings[key] = m.bake()
 	return castings[key]
 
-func miniature(map,parent,n: int,j: int):
+func miniature(map,parent,n: int,j: int,key: Array):
+	if repeated.has(key):
+		var part := MeshInstance3D.new()
+		part.mesh = repeated[key]
+		part.material_override = map.city.metal
+		parent.add_child(part)
+		return part
 	var m := preload("res://metalwork.gd").new(true)
 	var top := 1.5+.47*(2-absi(2-j))
 	var tone: Color = PAINT[(n/7+j)%4]
@@ -210,7 +255,9 @@ func miniature(map,parent,n: int,j: int):
 		[1.55,top+.14,GOLD],[1.16,top+.78,tone],[1.,top+.83,GOLD]])
 	m.disk(1.,top+.85,.04,HUES[(n+j)%2],8,true)
 	m.disk(.23,top+1.,.26,GOLD,8,true)
-	return m.attach(parent,map.city.metal)
+	var model := m.attach(parent,map.city.metal)
+	share(model,key,true)
+	return model
 
 func detail(map,bank,wide: bool):
 	if bank.wide==wide: return
@@ -225,13 +272,14 @@ func detail(map,bank,wide: bool):
 				node.get_child(0).mesh = distant(34,j==0,map.city) if wide else map.city.castings(1.7,34,.15,map.city.BRASS if j==0 else map.city.COPPER,true,true)[1]
 		pump.setting = -2
 
-func gears(map,bank,k: int,setting: int,angle: float):
+func gears(map,bank,k: int,setting: int,inputs: Array):
 	var pump: Dictionary = bank.pumps[k]
 	var beta := PI if k==0 else 0.
-	var phase: float = map.city.mesh_phase(PI,angle,34,34) if pump.odd else angle
-	if pump.lift: pump.lift.rotation.y = fmod(phase,TAU)
+	var phase: float = inputs[pump.odd]
+	if pump.lift: pump.lift.rotation = U*fmod(phase,TAU)
 	phase = map.city.mesh_phase(beta,phase,34,34)
-	pump.idler.rotation.y = fmod(phase,TAU)
+	var idler := U*fmod(phase,TAU)
+	pump.idler.rotation = idler
 	if pump.setting!=setting:
 		pump.setting = setting
 		for part in pump.link: part.visible = setting>=0
@@ -242,20 +290,28 @@ func gears(map,bank,k: int,setting: int,angle: float):
 			var teeth: int = F.TEETH[setting] if j==0 else 60-F.TEETH[setting]
 			part.mesh = distant(teeth,j==0,map.city) if bank.wide else map.city.castings(teeth*.05,teeth,.15,map.city.BRASS if j==0 else map.city.COPPER,true,true)[1]
 	if setting<0: return
-	var driver: int = F.TEETH[setting]
-	pump.pair[0].rotation.y = fmod(phase,TAU)
-	var output := fmod(float(map.city.mesh_phase(beta,phase,driver,60-driver)),TAU)
-	pump.pair[1].rotation.y = output
-	piston(pump,k,output)
+	var key: int = 4*setting+2*k+pump.odd
+	var parts: Array = pump.link
+	var stroke := strokes[key]
+	if stroke.sample!=sample:
+		var driver: int = F.TEETH[setting]
+		var output := fmod(float(map.city.mesh_phase(beta,phase,driver,60-driver)),TAU)
+		stroke.solve(sample,-Z if k==0 else Z,parts[0].position+U*.11,output)
+	pump.pair[0].rotation = idler
+	pump.pair[1].rotation = stroke.rotation
+	parts[0].rotation = stroke.rotation
+	parts[1].transform = stroke.rod
+	parts[2].position = stroke.slide
 
 func sync(v,map,s):
 	var wide: bool = v.inside and v.close in [-4,-6,-7,-10,-11]
-	if batches and (not wide or F.count(s)!=F.SIZE): ungroup()
+	if batches and (not wide or F.count(s)!=F.SIZE or not root.is_visible_in_tree()): ungroup()
 	if not F.open(s):
 		if root:
 			root.queue_free()
 			root = null
 			sites.clear()
+			halls.clear()
 		return
 	if not root: root = map.city.group(v.root,Vector3.ZERO)
 	var n := F.site(s)
@@ -263,6 +319,8 @@ func sync(v,map,s):
 	# The 16 Weir idlers and six Sunline meshes cancel in pairs.
 	# Keep the original angle unwrapped for nonintegral pump ratios.
 	var phase: float = map.road.bays[55].phase
+	var inputs := [phase,map.city.mesh_phase(PI,phase,34,34)]
+	sample += 1
 	var done := F.count(s)
 	var live := F.active(s)
 	var w: Dictionary = s.fleet.get("falls",{})
@@ -274,7 +332,7 @@ func sync(v,map,s):
 		for k in 2:
 			var setting: int = job[k]
 			if setting<0 and done%5: setting = w.log.back()[k]
-			gears(map,bank,k,setting,phase)
+			gears(map,bank,k,setting,inputs)
 			if bank.has("settled"): continue
 			bank.pumps[k].valve.visible = w and w.primed.get(i,-1)==k
 			var amount := clampf((done-5*i+fill)/5.,0.,1.)
@@ -290,9 +348,18 @@ func sync(v,map,s):
 
 	# A running order can replace gears on either shaft. Only group
 	# permanently installed gearboxes, after the last basin seats.
-	if wide and done==F.SIZE:
-		if not batches: batches = map.Instances.districts(map,[root],true)
-		for batch in batches: batch.sync_group(true)
+	if wide and done==F.SIZE and root.is_visible_in_tree():
+		# Completed towers and canals stay fixed relative to the aqueduct.
+		# The batches use world transforms, so refresh them if it moves.
+		var first := batches.is_empty()
+		if first:
+			batches = map.Instances.districts(map,[root],true)
+			for batch in batches:
+				batch.enable(true)
+				if not fixed_meshes.has(batch.multimesh.mesh): moving.append(batch)
+		var moved := first or placed_at!=root.global_transform
+		if moved: placed_at = root.global_transform
+		for batch in (batches if moved else moving): batch.sync()
 
 func view(g,wide := false):
 	if not F.open(g.state): return

@@ -631,6 +631,8 @@ Each basin costs 1.65 billion brass and earns five trade plus two per input turn
 
 The active and assisted routes minimize input turns and prime a pump. The exploratory route maximizes trade and leaves the pressure gates shut. The replay measures shaft travel and gear phase, checks each connecting rod and piston, and compares offline operation with a stepped simulation after a save. It also checks the volume of every finished basin against the original order. Set `FALLS_FRAMES` to an output directory on a rendered replay to record eight seconds of the two pumps at 24 fps.
 
+Run `godot --script tests/bench_falls.gd` for a repeatable CPU comparison on the restored terraces. The probe holds the input stationary for 16 samples, then accelerates and decelerates through four turns in 256 samples. It checks the signed travel of every pump, gear contact, rod alignment and the positions submitted to the renderer across close and wide views. The output gives median and p95 update times in microseconds for each district. Use the same machine and renderer for comparisons. With `--headless` the dummy renderer skips checks of submitted instance matrices. Set `NORTH_SHOTS` to an existing directory for close and wide screenshots with a display.
+
 ## Hanging Gardens
 
 After Twinfalls, press 4 in Northreach or select Hanging Gardens above the final basin. Draw between adjacent waterworks or tap one stop at a time. Visit all the dew stops in any order and end at Bloom. Returning to a previous stop retracts the route. Hint searches for a short solution from the current path and suggests a step back if the path is blocked. Later terraces add more dew stops and closed sluices.

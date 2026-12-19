@@ -17,8 +17,8 @@ func continuity(s):
 	assert(not F.active(a) and F.count(a)==2)
 	assert(a.fleet.falls==b.fleet.falls and is_equal_approx(a.brass,b.brass))
 
-func verify(v,s):
-	var n := F.site(s)
+func verify(v,s,n := -1):
+	if n<0: n = F.site(s)
 	var bank: Dictionary = v.falls.sites[n]
 	for k in 2:
 		var pump: Dictionary = bank.pumps[k]

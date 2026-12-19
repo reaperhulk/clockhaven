@@ -14,6 +14,10 @@ const ENTRY := Rect2(920,625,200,49)
 var root: Node3D
 var bays := []
 var wheels := []
+# Maintain insertion order for the route and two independent rotation
+# lists for its alternating 34-tooth wheels.
+var even_wheels: Array[Node3D] = []
+var odd_wheels: Array[Node3D] = []
 var previous := -1
 var from := -1
 var sound := -1
@@ -39,6 +43,7 @@ func wheel(map,p: Vector2i):
 	var odd := (p.x+p.y)&1
 	var node = map.wheel(root,pos(p),34,map.city.BRASS if odd else map.city.COPPER)
 	wheels.append([node,odd])
+	(odd_wheels if odd else even_wheels).append(node)
 
 func tower(map,p: Vector3,n: int,j: int):
 	var c = map.city
@@ -193,6 +198,8 @@ func sync(v,map,s,angle: float):
 			root.queue_free()
 			root = null
 			wheels.clear()
+			even_wheels.clear()
+			odd_wheels.clear()
 			distant.clear()
 			grouped = -1
 			bays.clear()
@@ -222,7 +229,9 @@ func sync(v,map,s,angle: float):
 				b.deck.position = anchor*(Vector3.ONE-size)
 				b.deck.scale = size
 		while b.installed>path.size():
-			wheels.pop_back()[0].queue_free()
+			var removed: Array = wheels.pop_back()
+			(odd_wheels if removed[1] else even_wheels).pop_back()
+			removed[0].queue_free()
 			b.installed -= 1
 		while b.installed<path.size():
 			wheel(map,lattice(n,path[b.installed]))
@@ -274,33 +283,34 @@ func far_wheel(c,odd: int,teeth := 34,parent: Node3D = root):
 var distant := []
 var grouped := -1
 
+func submit_wheels(mesh: MultiMesh,nodes: Array[Node3D],angle: float):
+	var axis := Basis(U,angle)
+	for i in nodes.size():
+		mesh.set_instance_transform(i,Transform3D(axis,nodes[i].position))
+
 func pose(map,wide: bool,angle: float):
-	var phases := [angle,fmod(map.city.mesh_phase(PI,angle,34,34),TAU)]
+	var opposite := fmod(map.city.mesh_phase(PI,angle,34,34),TAU)
 	if not wide:
 		if grouped>=0:
 			for part in distant: part.visible = false
 			for item in wheels: item[0].visible = true
 			grouped = -1
-		for item in wheels: item[0].rotation.y = phases[item[1]]
+		var a := U*angle
+		var b := U*opposite
+		for node in even_wheels: node.rotation = a
+		for node in odd_wheels: node.rotation = b
 		return
 	# The Crown Line checks the exit joint while its mesh is batched.
-	if wheels: wheels.back()[0].rotation.y = phases[wheels.back()[1]]
+	if wheels: wheels.back()[0].rotation.y = opposite if wheels.back()[1] else angle
 	if distant.is_empty(): distant = [far_wheel(map.city,0),far_wheel(map.city,1)]
-	var slots := [0,0]
 	if grouped!=wheels.size():
-		for item in wheels:
-			item[0].visible = false
-			slots[item[1]] += 1
+		for item in wheels: item[0].visible = false
 		for k in 2:
-			distant[k].multimesh.instance_count = slots[k]
+			distant[k].multimesh.instance_count = odd_wheels.size() if k else even_wheels.size()
 			distant[k].visible = true
 		grouped = wheels.size()
-		slots = [0,0]
-	var axes := [Basis(U,phases[0]),Basis(U,phases[1])]
-	for item in wheels:
-		var k: int = item[1]
-		distant[k].multimesh.set_instance_transform(slots[k],Transform3D(axes[k],item[0].position))
-		slots[k] += 1
+	submit_wheels(distant[0].multimesh,even_wheels,angle)
+	submit_wheels(distant[1].multimesh,odd_wheels,opposite)
 
 func view(g,wide := false):
 	var v = g.north.sunline
