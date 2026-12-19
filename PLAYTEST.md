@@ -475,7 +475,7 @@ Jump directly to the first ring with **Display → Choose chapter → Songlines 
 ### Aurora
 
 1. Choose **Display → Choose chapter → Songlines → Aurora**. Try dragging the first wire and tapping individual relays on the second. Can you tell which way the light will travel?
-2. On route six, wire the shortest path, then undo part of it and visit the star. Do the trade reward and torque cost make the choice clear before you send?
-3. From route 18 onward, follow the mint ring and listen for the handoffs. Can you tell which shaft drives the light? Does the sound become tiring over several routes?
+2. On route six, wire the shortest path, then undo part of it and visit the star. Do the trade reward and torque cost make the choice clear before you send? Press F1 to check the forecast guide, then Esc to return to the same wire.
+3. From route 18 onward, compare the two travel times before sending. Can you predict which gear the governor will choose? During the run, follow the mint ring and listen for the handoffs. Can you tell which shaft drives the light? Does the sound become tiring over several routes?
 4. After the last connection, look back at the skyline. Can you trace what you built?
 5. Take the shorter route on at least one map from route six onward. After linking all 25 clocks, can you find the skipped challenge, cancel a draft and finish it without losing the first route? Check the trade balance and the collar on the destination clock.

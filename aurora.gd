@@ -154,3 +154,80 @@ static func finish(s):
 		if count(s)<SIZE: d.path = [JOBS[count(s)][0]]
 	b.erase("proof")
 	s.Honey.tune(s)
+
+# Time to sweep the requested input angle with a constant load. Include
+# flywheel run-down, stopping at zero instead of integrating backwards.
+static func sweep(s,angle: float,initial: float,steady: float,tau: float) -> float:
+	if angle<=0.: return 0.
+	if steady<=0. and initial<=0.: return INF
+	var hi := 0.
+	if steady>0.:
+		hi = angle/steady+tau
+	elif steady<0.:
+		hi = tau*log(1.-initial/steady)
+		if s.integrated_angle(hi,initial,steady,tau)<angle: return INF
+	else:
+		if angle>=initial*tau: return INF
+		return -tau*log(1.-angle/(initial*tau))
+	var lo := 0.
+	for j in 28:
+		var mid := (lo+hi)*.5
+		if s.integrated_angle(mid,initial,steady,tau)<angle: lo = mid
+		else: hi = mid
+	return hi
+
+static func duration(s,angle: float,steady: float,resistance: float) -> float:
+	var r: float = s.ratio(s.drive)
+	var tau: float = (s.FLYWHEEL+s.ROTOR*r*r)/resistance
+	var charged := minf(angle,s.reserve*s.CHARGE_ANGLE)
+	if charged<=0.: return sweep(s,angle,s.speed,steady,tau)
+	var boosted: float = steady+(s.motor_torque()-s.stall_torque())/resistance
+	var first := sweep(s,charged,s.speed,boosted,tau)
+	if not is_finite(first) or charged>=angle: return first
+	var speed: float = boosted+(s.speed-boosted)*exp(-first/tau)
+	return first+sweep(s,angle-charged,speed,steady,tau)
+
+# Each slot gets its own load, capacity, steady hive RPM and seconds
+# to the destination. Never change the player's gear to test a route.
+static func forecast(s,path: Array) -> Array:
+	var live: bool = s.Beacons.High.active(s)
+	var torque: float = s.Honey.torque(s)
+	var gear: int = s.Honey.gear(s)
+	var fixed: float = s.North.cam_load(s)-torque*s.Honey.ratio(gear)
+	if not live: torque += load_for(s,path)
+	var travel := 0.
+	if live:
+		var proof: Dictionary = s.fleet.beacons.proof
+		travel = maxf(0.,proof.stops.back()-(s.Honey.travel(s)-proof.start))
+	else:
+		for j in path.size()-1: travel += TAU*.25/ratio(s,path[j])
+	var r: float = s.ratio(s.drive)
+	var current: float = s.gearing(s.couplings[4])
+	var drag: float = s.drag()
+	var line: float = s.North.line_drag(s)
+	var motor: float = s.stall_torque()
+	var result := [Vector4(fixed+torque*s.Honey.ratio(gear),0.,0.,INF)]
+	for slot in [1,2]:
+		var g: float = s.gearing(slot)
+		var resistance: float = motor/s.FREE_SPEED+(drag+line*(g*g-current*current))*r*r
+		var capacity: float = s.North.forecast(s,slot,0.).x
+		var ratio_h: float = s.Honey.ratio(gear)
+		var load: float = fixed+torque*ratio_h
+		if not live and s.Honey.shifting(s):
+			for k in 3:
+				var other: float = s.Honey.ratio(k)
+				var weight: float = fixed+torque*other
+				if (capacity-weight)*other>maxf(0.,(capacity-load)*ratio_h):
+					ratio_h = other
+					load = weight
+		var steady := (capacity-load)*g*r/resistance
+		var rpm := maxf(0.,steady)*r*g*ratio_h*60./TAU
+		var seconds := duration(s,travel/(r*g*ratio_h),steady,resistance)
+		result.append(Vector4(load,capacity,rpm,seconds))
+	return result
+
+static func selected(s,plans: Array) -> int:
+	var slot: int = s.couplings[4]
+	if slot and s.governor and not s.Beacons.High.active(s):
+		if plans[3-slot].z>plans[slot].z: slot = 3-slot
+	return slot

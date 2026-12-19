@@ -4175,14 +4175,26 @@ func controls_menu():
 			["Tower lifts","Turn copper along the arrow"],
 			["Lens pickup at 50%","Turn the rim below the lens"],
 			["Space","Wind the spring"]])
+		var watch_open: bool = game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside
+		var aurora: bool = watch_open and game.state.Beacons.High.Stars.Aurora.inside(game.state)
 		control_section(155,423,"Transmission",[
 			["X","Switch Torque and Speed"],
 			["1   /   Reduction","Lift heavy loads"],
 			["2   /   Overdrive","Run light gears faster"],
-			["Rising chime","The load has eased"],
-			["Falling chime","The lens adds weight"],
+			["Top bar","Current drive speed"] if watch_open else ["Rising chime","The load has eased"],
+			["Space","Wind the spring"] if watch_open else ["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
-		if game.north.sunline.inside and game.north.sunline.close==-11 and game.north.sunline.duet.planning:
+		if aurora:
+			control_section(670,515,"Reading the forecast",[
+				["Load / capacity","Required / available torque"],
+				["Start shaft","Loaded speed at S"],
+				["1 and 2","Compare travel times"]])
+		elif watch_open:
+			control_section(670,515,"Reading the drive",[
+				["N·m","Torque at the selected gear"],
+				["RPM","Revolutions per minute"],
+				["Stall","Load exceeds capacity"]])
+		elif game.north.sunline.inside and game.north.sunline.close==-11 and game.north.sunline.duet.planning:
 			control_section(670,423,"Crown Charter",[
 				["Tap a link","Change its assignment"],
 				["Teal","Protect both pumps"],
@@ -4528,6 +4540,14 @@ func controls_menu():
 				["Pin left after Mint","Balance a western tower"],
 				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,646,986,67,PANEL,EDGE,12)
+		if aurora:
+			label(147,673,"Finish the wire to compare both gears. Auto shows the governor’s choice for this load.",17,WHITE,false,986)
+			label(147,698,"Send light to engage the drive. Each quarter turn hands the light to the next shaft.",16,MINT,false,986)
+			return
+		if watch_open:
+			label(147,673,"The top bar shows the current drive. A heavier load slows the gears.",17,WHITE,false,986)
+			label(147,698,"Press A for manual control, then 1 for more torque or 2 for higher speed under light loads.",16,MINT,false,986)
+			return
 		if game.north.chart.visible(game.north,game.state):
 			label(147,673,"Each passing pin lights a star. Finish all four charts to see 24 stars on the kingdom map.",17,WHITE,false,986)
 			label(147,698,"Finish a chart to keep it. Choose one at the Bell for your next era. Each delivery still adds 0.2×.",16,MINT,false,986)

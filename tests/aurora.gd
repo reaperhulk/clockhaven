@@ -99,6 +99,62 @@ func inspect(v,path: Array,pos: float):
 		assert((beam.origin+beam.basis.z).distance_to(expected)<.812)
 	else: assert(rotor.origin.distance_to(expected)<.812)
 
+# Bracket the actual completion on the same drive without borrowing
+# the forecast's timing math. Check the spring running out mid-flight.
+func check_quote(s,i: int,slot: int,charged: bool) -> bool:
+	var x = s.simulation_copy()
+	x.governor = slot==0
+	if slot: x.couplings[4] = slot
+	x.reserve = .25 if charged else 0.
+	x.queued_winds = 0
+	if charged: x.shift(i%2==1)
+	var path: Array = x.fleet.beacons.aurora.path
+	var plans := A.forecast(x,path)
+	var selected := A.selected(x,plans)
+	var quote: Vector4 = plans[selected]
+	assert(A.start(x))
+	assert(selected==x.couplings[4],str(["selection",i,slot,selected,x.couplings[4],plans]))
+	assert(absf(quote.x-x.North.cam_load(x))<.0001,str(["load",i,quote,x.North.cam_load(x)]))
+	if not is_finite(quote.w):
+		x.advance(90.)
+		assert(H.active(x) and x.speed<.0001)
+		return false
+	x.advance(quote.w*.5)
+	assert(H.active(x))
+	var remaining: Vector4 = A.forecast(x,path)[selected]
+	assert(absf(remaining.w-quote.w*.5)<.005,str(["remaining",i,slot,quote,remaining]))
+	x.advance(quote.w*.5-.005)
+	assert(H.active(x),str(["early",i,slot,quote]))
+	x.advance(.01)
+	assert(not H.active(x),str(["late",i,slot,quote]))
+	return true
+
+func check_overload(s):
+	var x = s.simulation_copy()
+	x.governor = false
+	x.reserve = 0.
+	x.speed = 0.
+	x.shift(true)
+	x.fleet.hive.shift = false
+	x.Honey.shift(x,2)
+	var path: Array = x.fleet.beacons.aurora.path
+	x.couplings[4] = 0
+	var plans := A.forecast(x,path)
+	assert(A.selected(x,plans)==0 and not is_finite(plans[0].w))
+	x.couplings[4] = 2
+	plans = A.forecast(x,path)
+	assert(plans[2].x>plans[2].y and not is_finite(plans[2].w),str(plans))
+	assert(A.start(x))
+	x.advance(30.)
+	assert(A.position(x)==0. and x.speed==0.)
+	x.couplings[4] = 1
+	x.shift(false)
+	x.Honey.shift(x,0)
+	var eta: float = A.forecast(x,path)[1].w
+	assert(is_finite(eta))
+	x.advance(eta+.005)
+	assert(not H.active(x))
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -124,6 +180,7 @@ func play(t):
 	var rendered := DisplayServer.get_name()!="headless"
 	if rendered: check_clearance(v)
 	var samples := 0
+	var timed := 0
 	var hunts := {}
 	for i in A.SIZE:
 		var solutions := [[],[]]
@@ -146,6 +203,16 @@ func play(t):
 			t.pull(points[path[k-1]],points[path[k]])
 			assert(d.path==path.slice(0,k+1),str([i,k,d.path,path,points]))
 		if i in [5,23]: await t.capture("aurora-route%d"%i)
+		if i==5:
+			t.key(KEY_F1)
+			assert(g.controls_open)
+			await t.capture("aurora-help")
+			t.key(KEY_ESCAPE)
+			assert(not g.controls_open and d.path==path)
+		if i==23: check_overload(s)
+		for slot in 3:
+			for charged in [false,true]:
+				timed += int(check_quote(s,i,slot,charged))
 		var trade: int = s.fleet.beacons.trade
 		var clutch: Vector2 = a.SEND.get_center()
 		t.pull(clutch,clutch)
@@ -184,6 +251,7 @@ func play(t):
 	t.visit(c.BACK.get_center())
 	assert(not A.inside(s) and not H.inside(s) and not c.inside)
 	await t.capture("aurora-skyline")
+	print("PASS: Aurora forecasts | %d timed | %d stalled"%[timed,A.SIZE*6-timed])
 	print("PASS: Aurora | %.2f seconds | %.2f cumulative | %d shutter samples"%[t.elapsed-start,t.crown+t.elapsed,samples])
 
 func recover(t,v,points: PackedVector2Array,hunts: Dictionary):

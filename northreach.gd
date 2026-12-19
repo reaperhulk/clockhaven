@@ -3368,6 +3368,7 @@ func overlay(h):
 	var gear_hint := ""
 	var recommend_main := false
 	var recommend_slot := 0
+	var relay_plans := []
 	var goal := "Light the Eternal Sun in Meridian"
 	var help := "Restore Clockhaven to drive the northern gears   •   Click a district to inspect it"
 	if open:
@@ -3807,6 +3808,8 @@ func overlay(h):
 		help = "Following the drive"
 	if sunline.inside and (not busy or (sunline.close==-13 and sunline.line.bridge.crossing(game))):
 		var tips := sunline.overlay(h)
+		if tips.size()==3 and s.Beacons.High.Stars.Aurora.inside(s):
+			relay_plans = tips[2]
 		goal = tips[0]
 		help = tips[1]
 	if hours.inside and not busy:
@@ -3950,17 +3953,32 @@ func overlay(h):
 		for slot in [1,2]:
 			var x: int = 34+139*(slot-1)
 			var chosen: bool = s.couplings[4]==slot
-			var preview := N.forecast(s,slot)
-			var speed: String = h.rpm_text(preview.y) if preview.y>0 else "Stall"
+			var preview: Vector2
+			var speed: String
+			var hover: String
+			var stalled := false
+			if relay_plans:
+				var plan: Vector4 = relay_plans[slot]
+				chosen = s.Beacons.High.Stars.Aurora.selected(s,relay_plans)==slot
+				preview = Vector2(plan.y,plan.z)
+				stalled = not is_finite(plan.w)
+				speed = "Stall" if stalled else "%.1f s"%plan.w
+				hover = "%.1f N·m required   •   %.1f N·m available"%[plan.x,plan.y]
+				if s.governor: hover += "   •   A for manual"
+			else:
+				preview = N.forecast(s,slot)
+				stalled = preview.y<=0.
+				speed = "Stall" if stalled else h.rpm_text(preview.y)
+				hover = "Without spring boost   •   %.2f N·m maximum   •   %s"%[preview.x,speed+" at this load" if not stalled else "Too heavy"]
 			var label := "1  Reduction" if slot==1 else "2  Overdrive"
 			var recommend: bool = slot==recommend_slot or (slot==1 and suggested==N.Shift.REDUCTION)
 			var edge: Color = h.GOLD if recommend else (h.MINT if chosen else h.EDGE)
 			h.panel(x,711,134,63,h.PANEL,edge,12,"reduction" if slot==1 else "overdrive")
 			h.label(x,736,label,16,edge if chosen or recommend else h.WHITE,false,134)
-			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,2),speed],13,h.FAINT if preview.y>0 else h.GOLD,false,134)
+			h.label(x,760,"%s N·m · %s"%[String.num(preview.x,2),speed],13,h.GOLD if stalled else h.FAINT,false,134)
 			if Rect2(x,711,134,63).has_point(h.mouse):
 				gear_hint = ""
-				help = "Without spring boost   •   %.2f N·m maximum   •   %s"%[preview.x,h.rpm_text(preview.y)+" at this load" if preview.y>0 else "Too heavy"]
+				help = hover
 		var torque := recommend_main or suggested in [N.Shift.TORQUE,N.Shift.BOTH]
 		h.panel(1039,711,92,63,h.PANEL,h.GOLD if torque else h.EDGE,12,"main")
 		h.label(1039,736,"Speed" if s.drive else "Torque",15,h.MINT,false,92)

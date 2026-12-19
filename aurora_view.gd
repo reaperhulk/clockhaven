@@ -273,13 +273,26 @@ func overlay(v,c,h) -> Array:
 		tip = "Each leg takes a quarter turn of its starting shaft" if s.speed>0 else "Stalled   •   Shift to reduction"
 	c.button(h,SEND,button,ready and not live)
 	c.button(h,CLEAR,"Unwind",not live and path.size()>1)
-	var drive: Vector3 = s.Rain.forecast(s,0. if live else A.load_for(s,path))
-	var shaft: int = path[mini(floori(pos),path.size()-2)] if live else path.back()
-	var rpm: float = s.Honey.rpm(s)*A.ratio(s,shaft)
+	var plans := A.forecast(s,path)
+	var slot := A.selected(s,plans)
+	var drive: Vector4 = plans[slot]
+	var shaft: int = path[mini(floori(pos),path.size()-2)] if live else path.front()
+	var rpm: float = (s.Honey.rpm(s) if live else drive.z)*A.ratio(s,shaft)
+	var gear: String = ["Open","Reduction","Overdrive"][slot]
+	if not live and slot and s.governor: gear = "Auto → "+gear
+	var status := "Wire %d / %d   •   %s   •   Load %.1f / %.1f N·m   •   %s %.1f rpm"%[
+		path.size()-1,job[1],gear,drive.x,drive.y,"Shaft" if live else "Start shaft",rpm]
+	if ready:
+		if is_finite(drive.w): status += "   •   %.1f s"%drive.w
+		else:
+			status += "   •   Stall" if slot else "   •   Disconnected"
+			if is_finite(plans[1].w): tip = "Press 1 for Reduction to carry this load"
+			elif is_finite(plans[2].w): tip = "Press 2 for Overdrive to reconnect the shaft"
+			else: tip = "Press X for Torque" if s.drive else "Wind the spring or shorten the route"
 	h.panel(242,119,790,49,h.INK,h.EDGE,12)
-	h.label(242,151,"Wire %d / %d     •     Load %.1f / %.1f N·m     •     Shaft %.1f RPM"%[path.size()-1,job[1],drive.x,drive.y,rpm],20,h.WHITE,true,790)
-	if hunt: return ["Star hunt   •   Route %d"%(i+1),tip]
-	return ["Aurora   •   Route %d / 24"%(i+1),tip]
+	h.label(242,151,status,17,h.GOLD if ready and not is_finite(drive.w) else h.WHITE,true,790)
+	var title := "Star hunt   •   Route %d"%(i+1) if hunt else "Aurora   •   Route %d / 24"%(i+1)
+	return [title,tip,plans if ready else []]
 
 func draw_plan(h,g,points: PackedVector2Array,path: Array,i: int,job: Array,goal: int,ready: bool):
 	var shade := Color("03152688")

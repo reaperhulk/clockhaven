@@ -1115,6 +1115,10 @@ After the 25 Starfall maps, choose **Aurora** on the last map. For a temporary g
 
 Drag from the mint S along dashed links to the gold arrow, or tap relays one at a time. Follow numbered stops in order. The wire counter measures links. Tap an earlier relay to undo everything beyond it, or choose **Unwind** to start over. Each of the 24 routes earns 600 trade. From route six, detouring through the star earns another 250.
 
+When you reach the arrow, compare **Reduction** and **Overdrive** at the bottom. Each shows the torque available and the time to deliver the light. Hover to see the torque required. **Auto** marks the gear the governor will select for the new load. Press **A** to take manual control.
+
+The top bar shows the drive running now. The route panel shows the expected load, capacity and steady speed at the starting shaft. During transmission it switches to the current shaft and time remaining. The estimate includes flywheel momentum and any charge already in the spring. Winding or shifting changes it.
+
 **Send light** commits the wire. Each shutter draws torque according to its gearing. The wiring guides clear when the drive engages. Watch the keyed brass blade on the departing shutter. Each quarter turn carries light along one pipe to the next clock. A gold ring marks the final destination. The RPM readout and gear sound follow that shaft until the next handoff. If the drive stalls, shift to reduction. The finished pipes stay on the skyline.
 
 Add `--high --stars --aurora` to the Echo Rings capture command to inspect the complete transition. The replay searches for direct and star routes, checks motion against tooth counts and resumes a saved transmission with and without a working drive.
