@@ -65,6 +65,10 @@ func play(t):
 			t.settle()
 		assert(b.dial==i and not D.play(s,i))
 		var pattern := D.score(i)
+		for k in pattern.size():
+			var contact := TAU*(k+.5)/pattern.size()
+			assert(is_equal_approx(.43-v.stroke(contact,pattern.size()),.362))
+			assert(v.stroke(TAU*k/pattern.size(),pattern.size())==0.)
 		if i==0: await t.capture("carillon-start")
 		for k in pattern.size():
 			var transpose: int = D.request(i)-pattern[D.anchor(i)] if i>=4 else 2
@@ -91,6 +95,7 @@ func play(t):
 		t.pull(clutch,clutch)
 		assert(D.active(s) and is_equal_approx(funds-s.brass,D.COST))
 		assert(not D.put(s,i,0,0) and not s.Beacons.Signals.replay(s,0,0))
+		var voice: int = v.voice
 		if i==20 and OS.get_environment("CARILLON_WAV"):
 			await record(t,OS.get_environment("CARILLON_WAV"))
 		for j in 300:
@@ -105,11 +110,15 @@ func play(t):
 				var transform: Transform3D = v.batches[plate[0]].get_instance_transform(plate[1])
 				if DisplayServer.get_name()!="headless":
 					assert(transform.basis.is_equal_approx(Basis(Vector3.UP,-D.angle(s))))
+					var foot: Transform3D = v.batches[1].get_instance_transform(v.hammer)
+					assert(foot.origin.distance_to(v.foot(v.centre(w,i),D.angle(s),D.slots(i)).origin)<.0001)
+				assert(v.heard==floori(D.angle(s)*pattern.size()/TAU+.5))
 				assert(absf(angle_difference(phase-travel,w.towers[i].head.rotation.y))<.0001,str([i,travel,phase,w.towers[i].head.rotation.y]))
 				if j==1 and i in [0,15]: continuity(s,i)
 				if i==0 and j==4: await t.capture("carillon-playing")
+		assert(v.heard==-1 and v.voice==(voice+pattern.size())%6)
 		assert(D.count(s)==i+1 and b.trade-previous==D.value(i,b.sheets[i]))
-	assert(v.batches.size()<=10)
+	assert(v.batches.size()<=11)
 	var wheels := 0
 	for size in [4,6,8]: wheels += v.batches[size].visible_instance_count
 	assert(wheels==33)

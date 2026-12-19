@@ -82,7 +82,10 @@ func run():
 	assert(music.players[0].playing and music.track==0)
 	var p: Array = music.players
 	var parade = game.north.sunline.line.parade
-	for frame in 660:
+	var wheel = parade.watch.chimes
+	var pins := [1,1,3,5]
+	wheel.heard = 0
+	for frame in 780:
 		if frame==75:
 			s.levels[1] = 1
 			game.island.populate(s)
@@ -101,14 +104,23 @@ func run():
 		if frame==540:
 			parade.strikes = 0
 			parade.ring_arrivals(game,7)
-		if frame==615: game.act("mute")
+		if frame==615: wheel.sound_until(game,pins,1)
+		if frame==624: wheel.sound_until(game,pins,2)
+		if frame==628:
+			assert(game.sounds[6].playing and game.sounds[7].playing)
+			assert(game.sounds[6].stream==game.sounds[7].stream)
+		if frame==648: wheel.sound_until(game,pins,4)
+		if frame==649:
+			wheel.sound_until(game,pins,4)
+			assert(wheel.voice==4)
+		if frame==735: game.act("mute")
 		music.tick(game,1./30.)
 		if frame==70: assert(p[0].volume_linear>.2 and p[1].volume_linear<.001)
 		if frame==150: assert(p[1].volume_linear>.15 and p[2].volume_linear<.001)
 		if frame==255: assert(p[2].volume_linear>.12)
 		if frame==302: assert(p.all(func(v): return v.volume_linear<.001))
 		if frame==432: assert(p[0].volume_linear>.1)
-		if frame==620: assert(not p.any(func(v):return v.playing))
+		if frame==740: assert(not p.any(func(v):return v.playing))
 		await process_frame
 	var key := InputEventKey.new()
 	key.pressed = true

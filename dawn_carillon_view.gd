@@ -18,6 +18,8 @@ var inside := false
 var held := -1
 var owner_id := -1
 var heard := -1
+var voice := 0
+var hammer := -1
 var last_count := -1
 var base: Node3D
 var batches := {}
@@ -45,8 +47,14 @@ func shape(key: int) -> Mesh:
 		m.ring(.17,.32,-.39,.24,INK,24)
 		m.bar(PI,.32,2.7,.15,-.39,.13,JADE)
 		m.bar(PI,2.58,2.7,.15,.09,.84,GOLD)
-		m.bar(PI,1.79,2.7,.15,.55,.08,PALE)
-		m.bar(PI,1.82,2.0,.19,.47,.08,GOLD)
+		m.bar(PI,2.01,2.7,.15,.55,.08,PALE)
+		var first := m.vertices.size()
+		m.ring(.060,.118,.55,.08,PALE,16)
+		for j in range(first,m.vertices.size()): m.vertices[j].z -= R
+	elif key==1:
+		# Spring foot suspended from the underside of the fixed arm.
+		m.disk(.102,.47,.08,GOLD,16,false)
+		m.disk(.052,.596,.172,JADE,16,false)
 	elif key<10:
 		m.disk(.38,.02,.28,INK,32,false)
 		m.ring(.38,.54,.02,.17,GOLD,32)
@@ -111,6 +119,13 @@ func add(map,key: int,pose: Transform3D) -> int:
 func centre(w,i: int) -> Vector3:
 	return w.towers[i].head.position+U*4.10
 
+func stroke(angle: float,n: int) -> float:
+	# At half a pitch the foot meets the pin crown at y=.362.
+	return .068*(1.-smoothstep(0.,.22,absf(fposmod(angle*n/TAU,1.)-.5)))
+
+func foot(p: Vector3,angle: float,n: int) -> Transform3D:
+	return Transform3D(Basis.IDENTITY,p+Vector3(0,-stroke(angle,n),-R))
+
 func sync(w,line,map,s):
 	var b: Dictionary = s.fleet.beacons
 	if not b.has("sheets"): return
@@ -126,6 +141,7 @@ func sync(w,line,map,s):
 	if cache.get("show")==visible and cache.get("id")==d and cache.get("pins")==b.sheets[d]:
 		if cache.angle!=angle:
 			cache.angle = angle
+			batches[1].set_instance_transform(hammer,foot(centre(w,d),angle,D.slots(d)))
 			var pose := Transform3D(Basis(U,-angle),centre(w,d))
 			for part in moving:
 				batches[part[0]].set_instance_transform(part[1],pose.translated_local(part[2]))
@@ -138,6 +154,8 @@ func sync(w,line,map,s):
 		var pins: Array = b.sheets[i]
 		var pose := Transform3D(Basis.IDENTITY,centre(w,i))
 		add(map,0,pose)
+		var h := add(map,1,foot(centre(w,i),angle if i==d else 0.,pins.size()))
+		if i==d: hammer = h
 		if i==d: pose.basis = Basis(U,-angle)
 		var index := add(map,pins.size(),pose)
 		if i==d: moving.append([pins.size(),index,Vector3.ZERO])
@@ -188,7 +206,7 @@ func press(w,g,p: Vector2):
 	for j in 6:
 		if keycap(j).has_point(p):
 			held = j
-			g.play_chime(j,NOTES[j],-6.)
+			ring(g,j,-6.)
 	if hub(w,g).distance_to(p)<=43.: held = 25
 	var k := hole(w,g,p)
 	if k>=0: held = 10+k
@@ -217,6 +235,7 @@ func release(w,g,p: Vector2):
 				return
 			notice = ""
 			heard = 0
+			g.chamber.feature()
 			last_count = D.count(s)
 			g.play_sound(g.LATCH,-9.)
 	else:
@@ -227,6 +246,19 @@ func release(w,g,p: Vector2):
 		g.play_sound(g.SEAT,-10.)
 	g.save()
 
+func ring(g,pitch: int,gain: float):
+	# A repeated pitch needs its own voice until the earlier bell decays.
+	g.play_chime(voice,NOTES[pitch],gain)
+	voice = (voice+1)%NOTES.size()
+
+func sound_until(g,pins: Array,struck: int):
+	if heard>=0:
+		# Recover adjacent contacts on a slow frame. After a long suspension
+		# resume at the current pin without dumping the whole phrase at once.
+		var first := heard if struck-heard<=2 else struck-1
+		for k in range(first,struck): ring(g,pins[k],-3.)
+	heard = struck
+
 func tick(g):
 	var s = g.state
 	var b: Dictionary = s.fleet.beacons
@@ -235,11 +267,10 @@ func tick(g):
 	var pins: Array = b.sheets[i]
 	if D.active(s):
 		var struck := floori(D.angle(s)*pins.size()/TAU+.5)
-		if heard>=0 and struck>heard:
-			var pitch: int = pins[struck-1]
-			g.play_chime(pitch,NOTES[pitch],-3.)
-		heard = struck
+		sound_until(g,pins,struck)
 	elif heard>=0:
+		# The simulation removes the concert on the final revolution.
+		sound_until(g,pins,pins.size())
 		heard = -1
 		notice = "Wheel %d restored   •   Choose the next tower"%(i+1) if D.count(s)>last_count and D.count(s)<D.SIZE else "Performance complete   •   Best trade kept"
 		g.save()
@@ -297,7 +328,8 @@ func overlay(w,h) -> Array:
 		var r := keycap(pitch)
 		var a := r.get_center()
 		var col: Color = COLORS[pitch]
-		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL,col if not live else h.EDGE,12)
+		var playing: bool = live and heard>0 and pins[heard-1]==pitch
+		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.PANEL.lerp(col,.32 if playing else 0.),col if playing or not live else h.EDGE,12)
 		h.draw_circle(a-Vector2(20,0),10.,col)
 		h.label(a.x-7,a.y+8,str(pitch+1),22,h.WHITE,true,45)
 	var value := D.value(i,pins)

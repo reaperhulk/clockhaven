@@ -435,6 +435,6 @@ Choose **Display → Choose chapter → Songlines → Replays**.
 Choose **Display → Choose chapter → Songlines → Replays**, then **Dawn Carillon**.
 
 1. Start the first wheel on note 3. Can you complete its four-note phrase without looking up the controls?
-2. Tap the centre clutch. Watch the gold pickup. Does each bell sound at the moment its pin arrives?
+2. Tap the centre clutch. Does each bell sound as the gold striker touches its pin and the matching key lights up? Try two identical notes in a row. Can you hear the first ring through the second?
 3. On tower 5, try matching the requested pitch at the end. Can you tell why two tunes with the same steps earn different trade?
 4. Replay an earlier wheel in a lower key. Check the speed and trade before and after. Was the difference worth changing your tune?

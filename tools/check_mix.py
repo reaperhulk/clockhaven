@@ -174,8 +174,8 @@ def check_race(signal):
 
 def check_music(signal):
     # Align on the end so asynchronous loading cannot shift the measurements.
-    assert len(signal)>=660*1600
-    mix = signal[-660*1600:].reshape(660,-1)
+    assert len(signal)>=780*1600
+    mix = signal[-780*1600:].reshape(780,-1)
     def rms(first, stop):
         return np.sqrt(np.mean(mix[first:stop]**2))
     assert rms(30,70)>.004, "Missing opening accompaniment"
@@ -191,7 +191,12 @@ def check_music(signal):
         bells = spectrum[[392, 494, 659]]
         assert np.all(bells >= minimum), (frame, bells)
     print("PASS: Canon bell attacks, overlapping tails and simultaneous arrivals")
-    assert np.abs(mix[629:]).max()<.0001, "Master mute did not silence the score"
+    for frame, frequencies in [(616, [440]), (625, [440]), (649, [587, 784])]:
+        window = mix[frame:frame+5].ravel()
+        spectrum = abs(np.fft.rfft(window*np.hanning(len(window)), 48000))
+        assert np.all(spectrum[frequencies] > 60), (frame, spectrum[frequencies])
+    print("PASS: repeated Dawn Carillon pitch and two contacts in one frame")
+    assert np.abs(mix[749:]).max()<.0001, "Master mute did not silence the score"
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
