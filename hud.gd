@@ -3597,7 +3597,7 @@ func controls_menu():
 			control_section(670,175,"Crown mill   [I]",[
 				["Drag blank","Choose one of three cutters"],
 				["Small gear","More speed and higher load"],
-				["Large gear","Less torque needed"],
+				["A","Governor oils from plate 2"],
 				["Steel at 50%","Drag oiled hub to clear or sell"],
 				["Next blank","Queue while cutting"],
 				["Teal cup","Drag to active hub to oil"],

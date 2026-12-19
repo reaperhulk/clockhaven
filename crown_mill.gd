@@ -242,7 +242,20 @@ func overlay(h) -> Array:
 	h.label(815,164,"Cam plate   %d / 4"%(1+n/6),26,h.WHITE,true)
 	for i in 6:
 		h.draw_circle(Vector2(1046+27*i,155),9,h.MINT if i<n%6 else h.EDGE,true,-1,true)
-	h.label(815,201,"Each cutter has two slots per plate",18,h.FAINT)
+	var status := "Each cutter has two slots per plate"
+	var trip := I.trip(s,job)
+	if is_finite(trip):
+		var depth: float = (trip-job.start)/(job.finish-job.start)
+		var action := "Check feed" if job.has("oiled") else "Oil + check feed" if n>=12 else "Oil"
+		status = "Governor   •   %s at %d%%"%[action,ceili(depth*100.-.00001)]
+		h.draw_rect(Rect2(814+385*depth,522,3,18),h.GOLD)
+	elif job.has("auto_oil") or job.has("auto_feed"):
+		status = "Governor   •   "+("Oiled" if job.has("auto_oil") else "Manual oil")
+		if job.has("auto_feed"): status += "   •   "+("Coarse" if job.coarse else "Fine")
+	elif n>=6 and not job:
+		status = "Governor   •   Automatic oil" if s.governor else "A   •   Enable automatic oil"
+		if n>=12: status += " + feed"
+	h.label(815,201,status,18,h.MINT if n>=6 else h.FAINT)
 	if aiming:
 		var m := I.material(n,tip)
 		h.label(815,242,"%s  •  %dk brass  •  %d turns  •  %.0f N·m"%[I.MATERIAL[m],I.COST[m]/1000,I.turns(n,tip),I.FORCE[m]],17,BLANKS[m],true)
@@ -265,10 +278,10 @@ func overlay(h) -> Array:
 		h.label(1093,y,"1 slot" if left==1 else "%d slots"%left,17,h.FAINT)
 		var sub := ["Fastest   •   1.60× load","Direct   •   1.00× load","Reduction   •   0.73× load"][k] as String
 		if aiming and left and not queue:
-			var load := I.load_at(n,tip,k)*(.55 if I.reuse(n,job,tip,k) else 1.)
-			var slot: int = N.governor_slot(s,load) if s.governor else s.couplings[4]
-			var speed := N.forecast(s,slot,load).y if slot else 0.
-			sub = "%.1f N·m on line   •   "%load+("~%.0f s"%[I.turns(n,tip)*60.*teeth/(32.*speed)] if speed>.01 else "Stall")
+			var reuse := I.reuse(n,job,tip,k)
+			var load := I.load_at(n,tip,k)*(.55 if reuse else 1.)
+			var estimate := I.estimate(s,n,tip,k,reuse)
+			sub = "%.1f N·m to start   •   "%load+("Stall" if is_inf(estimate) else "~%.0f s"%estimate)
 		if chips and not cutting:
 			var fast := k==I.fast_idle(job)
 			color = h.MINT if fast else h.GOLD
@@ -287,6 +300,11 @@ func overlay(h) -> Array:
 		if I.ready(s,k):
 			oil = true
 			h.ring(point(game,cups[k]),15,h.MINT)
+		elif job and not cutting and not job.has("oiled"):
+			var cup := point(game,cups[k])
+			var amount := I.pump(s,job,k)
+			h.ring(cup,14,h.INK)
+			if amount>.001: h.draw_arc(cup,14,-PI/2,TAU*amount-PI/2,32,h.MINT,3,true)
 	if held in range(9):
 		var at := point(game,pins[held] if held<6 else cups[held-6])
 		h.draw_line(at,game.north.pointer,h.MINT,3,true)
@@ -298,7 +316,13 @@ func overlay(h) -> Array:
 		text = "%s   •   %d teeth   •   %d%%"%[I.MATERIAL[I.material(n,job.pin)],I.TEETH[job.head],floori(100*progress)]
 		if job.get("coarse",false): text += "   •   1.5× feed"
 		help = "Drag another blank to queue the next cut" if not queue and n%6!=5 else "Three idle turns fill an oil cup"
-		if oil: help = "Drag a teal oil cup to the cutting hub to ease the load"
+		if oil:
+			help = "Drag a teal cup to the active hub now   •   −45% load"
+			if not aiming and held<0:
+				var k := I.fast_idle(job)
+				var cup := point(game,cups[k])
+				var hub := point(game,feed[job.head])
+				game.north.arrow(h,cup.move_toward(hub,19),cup.move_toward(hub,51),h.MINT,false)
 		if job.has("oiled"):
 			help = "Oiled   •   Cutting load reduced by 45%"
 			if n>=6 and not queue and n%6!=5: help = "Queue the same cutter to reuse oil" if n<12 else "Queue the same cutter or alloy to reuse oil"

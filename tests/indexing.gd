@@ -54,6 +54,9 @@ func check_feed(s):
 	var copy = s.simulation_copy()
 	var depth := I.progress(copy,I.active(copy))
 	assert(I.shift(copy) and not I.active(copy).coarse)
+	var fine = copy.simulation_copy()
+	fine.advance_offline(120.)
+	assert(not fine.index_cuts[n].coarse and not fine.index_cuts[n].has("auto_feed"))
 	assert(absf(I.progress(copy,I.active(copy))-depth)<.000001)
 	assert(I.shift(copy))
 	assert(is_equal_approx(I.active(copy).finish,job.finish))
@@ -96,6 +99,55 @@ func check_shavings(s):
 		assert(I.done(a)==s.index_cuts.size() and I.done(a)==I.done(b))
 		assert(absf(a.shafts[4]-b.shafts[4])<.0001 and is_equal_approx(a.brass,b.brass))
 
+func service(s):
+	var a = s.simulation_copy()
+	var n := I.done(a)
+	var job := I.active(a)
+	var stop := I.trip(a,job)
+	assert(stop>job.start and stop<job.finish)
+	var idle = s.simulation_copy()
+	idle.couplings[4] = 0
+	idle.advance_offline(180.)
+	assert(not I.active(idle).has("oiled") and idle.shafts[4]==s.shafts[4])
+	var manual = s.simulation_copy()
+	manual.governor = false
+	assert(is_inf(I.trip(manual,I.active(manual))))
+	manual.advance_offline(180.)
+	assert(not manual.index_cuts[n].has("checked"))
+	# A governor re-enabled after the trip should service once without
+	# moving the shaft backwards or processing a second queued blank.
+	var late = s.simulation_copy()
+	late.governor = false
+	for j in 600:
+		late.advance(.125)
+		if late.shafts[4]>stop: break
+	var shaft: float = late.shafts[4]
+	late.governor = true
+	late.advance(.01)
+	assert(late.shafts[4]>=shaft and late.index_cuts[n].has("auto_oil"))
+	var b = s.simulation_copy()
+	for j in 600:
+		b.advance(.125)
+		if b.index_cuts[n].has("checked"): break
+	var order: Dictionary = b.index_cuts[n]
+	assert(order.has("auto_oil") and order.oiled!=job.head)
+	assert(b.shafts[4]>=stop-1e-8)
+	if order.get("coarse",false): assert(is_equal_approx(order.anchor,stop))
+	var copy = b.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(b.save_game()==OK)
+		copy.restore(0.)
+		assert(I.active(copy).checked and I.active(copy).auto_oil)
+	for j in 1440: b.advance(.125)
+	copy.advance_offline(180.)
+	assert(is_equal_approx(copy.brass,b.brass) and absf(copy.shafts[4]-b.shafts[4])<.0001)
+	var stepped = a.simulation_copy()
+	a.advance_offline(180.)
+	for j in 720: stepped.advance(.25)
+	assert(I.done(a)==s.index_cuts.size() and I.done(a)==I.done(stepped))
+	assert(absf(a.shafts[4]-stepped.shafts[4])<.0001 and is_equal_approx(a.brass,stepped.brass))
+	assert(is_equal_approx(a.index_cuts[n].finish,stepped.index_cuts[n].finish))
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -122,6 +174,7 @@ func play(t):
 	var aided := 0
 	var shifted := 0
 	var routed := 0
+	var seen := 0
 	var cleared := 0
 	for tick in 5000:
 		var n := I.done(s)
@@ -143,6 +196,7 @@ func play(t):
 			t.click(q,false,false)
 			assert(s.index_cuts.size()==j+1)
 			assert(is_equal_approx(funds-s.brass,I.COST[I.material(n,pin)]))
+			if (fast and j in [7,13,17]) or (not fast and j==22): service(s)
 			if j==7 and fast:
 				assert(s.index_cuts[6].head!=head and not s.index_cuts[7].has("oiled"))
 			if j==1 and fast:
@@ -156,6 +210,13 @@ func play(t):
 			check(t)
 			continue
 		var job := I.active(s)
+		if not fast and n==22 and job:
+			if seen==0 and I.progress(s,job)>.3:
+				await t.capture("mill-pump")
+				seen = 1
+			if seen==1 and job.has("checked"):
+				await t.capture("mill-governor")
+				seen = 2
 		if job and (fast or (t.fieldwork and I.progress(s,job)>=.45)) and not job.has("oiled"):
 			var k := 1 if job.head==0 else 0
 			if I.ready(s,k):
@@ -223,11 +284,15 @@ func play(t):
 	elif t.fieldwork: assert(aided>0)
 	else: assert(aided==0)
 	await t.capture("index-done")
+	print("Automatic oil ",s.index_cuts.filter(func(c): return c.has("auto_oil")).size()," | automatic feed ",s.index_cuts.filter(func(c): return c.has("auto_feed")).size())
 	print("Mill duration ",t.elapsed-start," | shavings ",routed," | cleared ",cleared)
 	assert(routed==(8 if fast else 0))
+	assert(s.index_cuts.filter(func(c): return c.has("auto_oil")).size()==(0 if fast or t.fieldwork else 18))
+	assert(s.index_cuts.filter(func(c): return c.has("auto_feed")).size()==(0 if fast else 11))
+	assert(t.gaps.all(func(gap): return gap[0]<=57.))
 	if fast: assert(cleared>0 and cleared<routed and t.gaps.all(func(gap): return gap[0]<=32.))
 	assert(shifted==(12 if fast else 0))
-	assert(absf(t.elapsed-start-(647. if fast else (954. if t.fieldwork else 1139.)))<12.)
+	assert(absf(t.elapsed-start-(647. if fast else (925. if t.fieldwork else 974.)))<12.)
 	print("PASS: Crown mill | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])
 	t.key(KEY_2)
 	t.key(KEY_ESCAPE)

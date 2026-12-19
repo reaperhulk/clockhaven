@@ -616,7 +616,7 @@ static func fit_insert(s,press: int,target: int) -> bool:
 
 static func cam_limit(s) -> float:
 	var cut := Index.active(s)
-	if cut: return cut.finish
+	if cut: return minf(cut.finish,maxf(s.shafts[4],Index.trip(s,cut)))
 	var job := active_cam(s)
 	if job.is_empty(): return INF
 	return job.transfer if cam_head(s,job)==job.press else job.finish

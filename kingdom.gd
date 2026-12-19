@@ -2329,6 +2329,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 				turns[i][couplings[i]-1] -= angle/r*path.speeds[Train.BRANCH]
 				shafts[i] += angle/r*path.speeds[Train.DRUM]
 		if shafts[4]>=cam_stop-1e-8:
+			if index_cuts and not cam_orders: North.Index.service(self)
 			Rounds.finish(self)
 			North.Relay.dispatch(self)
 			if fleet: Water.finish(self)

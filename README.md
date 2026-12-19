@@ -66,6 +66,8 @@ Each pair can fit one set at a time. Dies add 50% of the base blank value on tha
 
 While a cut runs, drag a second blank to queue it. Cancel the queued cut for a full refund. After three idle turns a cutter fills its oil cup. Drag the teal cup to the active hub to reduce its load. After plate one, queue the same cutter to keep its oil. After plate two, the same material also carries oil across cutters.
 
+**Automate the mill.** Press **A** to toggle the governor. From plate two it oils each dry cut at halfway, or as soon as the faster idle cup fills if that comes later. The gold mark on the progress bar shows when. From plate three it also checks whether coarse feed will finish sooner. You can oil or shift earlier. If you select a feed by hand the governor keeps that choice for the rest of the cut.
+
 **Recover steel shavings.** At 50% depth on an oiled steel blank, drag the steel hub to either idle cutter. Teal clears the tool for 35% less load. Gold presses the shavings for 50k brass. Compare the estimated remaining times before choosing. You can leave the cut running without either action.
 
 On plates three and four, an oiled cutter can switch to coarse feed once it reaches 25% depth. Compare both times beside the gear and tap its numbered hub to shift. Coarse feed cuts 50% deeper per turn and requires 50% more torque. Tap again to return to fine feed if the drive slows. Four completed plates unlock automatic cams. Saves with cams already programmed keep their progress.

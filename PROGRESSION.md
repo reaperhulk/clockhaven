@@ -140,7 +140,9 @@ The third and fourth plates allow a coarser feed once an oiled pilot groove reac
 
 An oiled steel blank sheds shavings at 50% depth. Drag its hub to the faster idle spindle to clear the tool and reduce the remaining load by 35%, or to the slower one to press the shavings for 50k brass. Either choice leaves the shaft travel, feed pitch and queued cut unchanged. Returning a drag to the original hub cancels it. A tap still shifts the feed.
 
-The active route queues work, oils cuts, groups alloys on the last two plates and shifts when the estimate improves. It clears the tool when that saves at least three seconds and sells the shavings otherwise. This took 10m47s, including four sales for 200k brass. The longest gap between gestures fell from 37 to 31 seconds. The exploratory route fills each head in sequence without oil or a queue and takes 18m59s. Both are scripted. The longest individual interval in the latter run was 73 seconds including decision time.
+The active route queues work, oils cuts, groups alloys on the last two plates and shifts when the estimate improves. It clears the tool when that saves at least three seconds and sells the shavings otherwise. This took 10m47s, including four sales for 200k brass. The longest gap between gestures fell from 37 to 31 seconds. The scripted exploratory route fills each head in sequence without a queue or manual oil. The governor oiled 18 blanks and selected coarse feed 11 times. This reduced the time from 18m59s to 16m14s and the longest interval from 73 to 56 seconds including decision time. The assisted route oils earlier and takes 15m25s.
+
+With the governor on, plates two through four check the oil supply at half stroke. If both idle pumps are still filling, the trip waits for three revolutions of the faster one. From plate three the governor also compares both feed times at this stop. An explicit feed choice prevents a later override, even when the player switches back to fine. The simulation splits at the same shaft angle during offline play.
 
 Run `INDEX_FILM=/tmp/mill godot --audio-driver Dummy -s tests/industrial_route.gd` with an isolated save directory to record 375 frames at 30 fps. The replay checks nine gear contacts and all three cutter velocities on every frame, including engagement and oiling. The main route resumes from the pre-replay simulation state.
 
@@ -733,7 +735,7 @@ The assisted replay finishes the North Causeway at 12:52:41, the Crown Weir at 1
 
 | Section | Optional action | Longest gap before | With action |
 | --- | --- | ---: | ---: |
-| Crown mill | Oil each cut around 45% depth | 73s | 31s |
+| Crown mill | Oil each cut around 45% depth | 56s | 31s |
 | Lantern Arcade | Pass power from the teal lamp to the gold lamp | 73s | 31s |
 | Frostmere | Split seams while raising one site at a time | 63s | 21.5s |
 | Gale Reach | Trim each sail near halfway through the lift | 90.48s | 41.08s |

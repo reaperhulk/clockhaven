@@ -75,9 +75,34 @@ static func cancel(s) -> bool:
 	return true
 
 # The idle wheel's pump needs three revolutions to fill its oil cup.
+static func pump(s,job: Dictionary,k: int) -> float:
+	if not job or job.head==k or job.has("oiled"): return 0.
+	return clampf((s.shafts[4]-job.start)*32./(TEETH[k]*TAU*3),0.,1.)
+
 static func ready(s,k: int) -> bool:
+	return pump(s,active(s),k)>=1.-1e-9
+
+# The first finished plate trips an oil valve at half stroke. The
+# second also lets the governor select feed, unless the player shifted.
+# Split at the physical trip angle so offline play makes the same choice.
+static func trip_angle(n: int,head: int,travel: float,oiled: bool) -> float:
+	if n<6 or (n<12 and oiled): return INF
+	var half := travel*.5
+	if oiled: return half
+	return maxf(half,TAU*3*TEETH[1 if head==0 else 0]/32.)
+
+static func trip(s,job: Dictionary) -> float:
+	if not s.governor or not job or job.has("coarse") or job.has("checked"): return INF
+	return job.start+trip_angle(done(s),job.head,job.finish-job.start,job.has("oiled"))
+
+static func service(s):
+	if not s.couplings[4]: return
 	var job := active(s)
-	return job and job.head!=k and not job.has("oiled") and (s.shafts[4]-job.start)*32./TEETH[k]>=TAU*3
+	if s.shafts[4]+1e-8<trip(s,job): return
+	job.checked = true
+	if not job.has("oiled") and oil(s,fast_idle(job)): job.auto_oil = true
+	if adjustable(s) and seconds(s,job,COARSE)<seconds(s,job,1.):
+		if shift(s): job.auto_feed = true
 
 static func oil(s,k: int) -> bool:
 	if k not in range(3) or not ready(s,k): return false
@@ -131,11 +156,24 @@ static func factor(job: Dictionary) -> float:
 # Feed pitch changes both load and travel. Clearing chips changes
 # friction only, so the same number of shaft turns remains.
 static func seconds(s,job: Dictionary,ratio: float,friction := 1.) -> float:
+	return duration(s,job.finish-s.shafts[4],job.load*ratio*friction,ratio)
+
+static func duration(s,travel: float,load: float,ratio := 1.) -> float:
 	if not s.couplings[4]: return INF
-	var load: float = job.load*ratio*friction
 	var slot: int = s.North.governor_slot(s,load) if s.governor else s.couplings[4]
 	var rpm: float = s.North.forecast(s,slot,load).y
-	return (job.finish-s.shafts[4])*60./(TAU*rpm*ratio) if rpm>0. else INF
+	return travel*60./(TAU*rpm*ratio) if rpm>0. else INF
+
+static func estimate(s,n: int,pin: int,k: int,oiled: bool) -> float:
+	var travel: float = TAU*turns(n,pin)*TEETH[k]/32.
+	var load := load_at(n,pin,k)*(.55 if oiled else 1.)
+	var split := trip_angle(n,k,travel,oiled) if s.governor else INF
+	if split>=travel: return duration(s,travel,load)
+	var first := duration(s,split,load)
+	if not oiled: load *= .55
+	var rest := duration(s,travel-split,load)
+	if n>=12: rest = minf(rest,duration(s,travel-split,load*COARSE,COARSE))
+	return first+rest
 
 static func shift(s) -> bool:
 	if not adjustable(s): return false
