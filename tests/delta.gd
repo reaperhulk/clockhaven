@@ -366,8 +366,9 @@ func play(t):
 	if assist:
 		assert(aids==56)
 		for gap in t.gaps: assert(gap[0]<60.)
-	# The active route refines all cam profiles, funding diversions earlier.
-	var expected_seconds := 1557.82 if fast else (1452.30 if pumps else (1725.62 if assist else 2240.70))
+	# Earlier chapters affect the brass available to fund each diversion.
+	# The active route now uses delayed Atlas clutches and releases both keys.
+	var expected_seconds := 1588.82 if fast else (1452.30 if pumps else (1725.62 if assist else 2240.70))
 	assert(absf(t.elapsed-start-expected_seconds)<12.)
 	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
 
