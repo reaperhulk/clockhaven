@@ -4049,7 +4049,7 @@ func controls_menu():
 				["Coloured ring","Moon’s destination"],
 				["Pull the sun","Choose 1, 2, 4 or 8 turns"],
 				["Hold","Preview the landing"],
-				["Release","Drive selected moons"],
+				["Tap + after chart 5","Join on the final turns"],
 				["V","Inspect the gear stack"]])
 		elif arcade:
 			control_section(670,175,"Lantern Arcade",[

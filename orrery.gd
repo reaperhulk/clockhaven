@@ -175,6 +175,9 @@ func point(game,i: int,t: float) -> Vector2:
 func moon(game,i: int) -> Vector2:
 	return point(game,i,E.angle(game.state,i))
 
+func badge(game,at: Vector2) -> Vector2:
+	return at+center(game).direction_to(at).orthogonal()*31.
+
 func notch(game,k: int) -> Vector2:
 	return center(game)+Vector2.UP.rotated(PI*.5*k)*79
 
@@ -205,9 +208,12 @@ func press(game,p: Vector2) -> bool:
 			return true
 	if E.active(s):
 		for j in 3:
-			if moon(game,j).distance_to(p)<38 and E.catch_moon(s,j):
-				game.play_sound(game.LATCH,-7.)
+			var at := moon(game,j)
+			if at.distance_to(p)>=38 and (E.join_in(s,j)<=1e-6 or badge(game,at).distance_to(p)>14): continue
+			if E.catch_moon(s,j) or E.queue(s,j):
+				game.play_sound(game.LATCH if s.fleet.atlas.mask&(1<<j) else game.SEAT,-8.,p.x)
 				game.save()
+				break
 		return true
 	if E.count(s)==24 or s.Honey.pending(s): return true
 	for i in 3:
@@ -263,6 +269,8 @@ func overlay(h) -> Array:
 	var title := "Star Atlas   •   %d / 24 alignments"%a.chart
 	if side: return [title,"Click the orrery or press V to return"]
 	var help := "V for a side view   •   F1 for controls"
+	var offer := false
+	var queued := false
 	var selected: int = a.mask if busy else mask
 	var preview := detent(game,game.north.pointer) if held==3 else -1
 	h.panel(778,111,465,551,h.PANEL,h.EDGE,20)
@@ -295,6 +303,21 @@ func overlay(h) -> Array:
 					label = "Catch!"
 					help = "Tap a gold-ringed moon now to brake at its target"
 				elif a.manual&(1<<j): label = "Braking"
+			var delay := E.join_in(s,j)
+			if delay>1e-6 or (preview>=0 and E.can_join(s,j,selected,E.STEPS[preview])):
+				var waiting: bool = (a.get("waiting",0)&(1<<j))!=0
+				offer = true
+				queued = queued or waiting
+				label = "In %.1f turns"%delay if waiting else "Join   •   %d"%left
+				h.ring(at,31,h.MINT)
+				if preview>=0: label = "Join later"
+				if waiting:
+					h.ring(at,37,h.INK)
+					h.draw_arc(at,37,-PI/2,-PI/2+TAU*delay/(a.stroke-left),48,h.MINT,4.,true)
+				else:
+					var plus := badge(game,at)
+					h.draw_circle(plus,14,h.MINT)
+					h.label(plus.x-14,plus.y+7,"+",22,h.INK,true,28)
 			if checked and preview>=0:
 				var d := E.distance(s,j,E.STEPS[preview])
 				var dest := point(game,j,E.angle(s,j)+TAU*d/E.PERIOD[j])
@@ -308,6 +331,11 @@ func overlay(h) -> Array:
 		h.panel(802,407,418,88,h.INK,h.GOLD,14)
 		h.label(802,448,"Frostmere   →",22,h.GOLD,true,418)
 		h.label(802,476,"Take all three keys north",16,h.MINT,false,418)
+	elif offer:
+		var tip := "Tap again to cancel" if queued else "Tap a + moon to join this stroke"
+		if preview>=0: tip = "After release, tap + to join in late"
+		h.label(795,453,tip,18,h.MINT,false,427)
+		h.label(792,485,"Its clutch waits for just enough turns to finish",16,h.WHITE,false,430)
 	else:
 		var keys := "First brake key after chart 3"
 		if E.keys(s): keys = "%d spare keys   •   %d%% less load"%[E.spares(s),E.spares(s)*22]
@@ -341,6 +369,7 @@ func overlay(h) -> Array:
 		help = "Hold to preview   •   Release between numbers to cancel"
 	if not busy and a.chart<24:
 		title = status
+		if a.chart in [5,6,7] and not mask: help = "Try the longest orbit alone   •   Watch for +"
 		if not mask and not s.Honey.pending(s): status = "Each ring marks a destination"
 		elif mask: status = "Load at clutch   •   %.1f N·m"%E.effort(s,mask)
 	h.label(791,558,status,19,h.MINT,false,429)

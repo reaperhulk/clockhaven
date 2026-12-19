@@ -73,32 +73,41 @@ func play(t):
 	await t.capture("atlas")
 	t.key(KEY_F1)
 	await t.capture("atlas-help")
+	t.check_controls("Star Atlas")
 	t.key(KEY_ESCAPE)
 	var prior := -1
 	var checked := false
 	var catches := 0
+	var joins := 0
 	for frame in 200:
 		mesh(t)
 		if a.chart!=prior:
 			print("Chart ",a.chart," | ",snappedf(t.elapsed-start,.01))
 			prior = a.chart
 		if a.chart==24: break
-		if fast and a.chart>=7 and not a.brakes&1:
+		if fast and a.chart>=7 and a.chart<17 and not a.brakes&1:
 			tap(t,b.brake(0).get_center())
 			assert(a.brakes==1 and not E.brake(s,1))
-		if fast and a.chart>=16 and not a.brakes&2:
+		if fast and a.chart==16 and not a.brakes&2:
 			tap(t,b.brake(1).get_center())
 			assert(a.brakes==3)
+		if fast and a.chart==17 and a.brakes:
+			for j in 2: tap(t,b.brake(j).get_center())
+			assert(E.spares(s)==2)
 		var max_gap := 0
 		for j in 3:
 			if E.gap(s,j) and (fast or not max_gap): max_gap = maxi(max_gap,E.gap(s,j))
 		var k := 0
 		while k<3 and E.STEPS[k+1]<=max_gap: k += 1
 		var mask := 0
+		var pending := 0
 		for j in 3:
 			var left := E.gap(s,j)
 			if not left: continue
 			if fast and left>E.STEPS[k] and not (left&E.STEPS[k]): continue
+			if fast and a.chart>=8 and left<E.STEPS[k]:
+				pending |= 1<<j
+				continue
 			mask |= 1<<j
 			tap(t,b.moon(game,j))
 			if not fast: break
@@ -114,10 +123,12 @@ func play(t):
 		assert(not E.start(s,mask,1) and not E.brake(s,0))
 		var angle: float = s.Honey.travel(s)
 		var phase: Array = a.phase.duplicate()
+		var delays := {}
 		var expected := 0
 		var next := []
 		for j in 3:
-			var steps := mini(E.gap(s,j),E.STEPS[k]) if mask&(1<<j) else 0
+			var steps := mini(E.gap(s,j),E.STEPS[k]) if (mask|pending)&(1<<j) else 0
+			if pending&(1<<j): delays[j] = E.STEPS[k]-steps
 			expected = maxi(expected,steps)
 			next.append((phase[j]+steps)%E.PERIOD[j])
 		advance(t,.16)
@@ -136,6 +147,29 @@ func play(t):
 			if not E.active(s): break
 			if fast:
 				for j in 3:
+					if pending&(1<<j) and E.join_in(s,j)<=1.5:
+						assert(E.join_in(s,j)>0.,str([j,a]))
+						var point: Vector2 = b.moon(game,j)
+						var plus: Vector2 = b.badge(game,point)
+						point = plus+point.direction_to(plus)*10.
+						assert(Rect2(10,94,756,595).has_point(point))
+						var left := E.gap(s,j)
+						var stop: float = s.fleet.hive.stop
+						var pos := E.angle(s,j)
+						if joins==0:
+							await t.capture("atlas-offer")
+							t.pull(point,point)
+							assert(a.waiting&(1<<j))
+							t.pull(point,point)
+							assert(a.waiting==0 and s.fleet.hive.stop==stop)
+						t.pull(point,point)
+						assert(a.waiting&(1<<j) and E.angle(s,j)==pos)
+						assert(a.step<=a.remaining-left)
+						if joins==0:
+							await t.capture("atlas-wait")
+							continuity(t)
+						joins += 1
+						pending &= ~(1<<j)
 					if E.window(s,j):
 						if catches==3: await t.capture("catch")
 						var p: Vector2 = b.moon(game,j)
@@ -143,10 +177,18 @@ func play(t):
 						assert(a.manual&(1<<j) and not E.catch_moon(s,j))
 						catches += 1
 			advance(t,.5)
+			var swept: float = (s.Honey.travel(s)-angle)/TAU
+			for j in delays:
+				var ticks: float = phase[j]+maxf(0.,swept-delays[j])
+				assert(absf(angle_difference(-ticks*TAU/E.PERIOD[j],b.arms[j].rotation.y))<.00001)
+		assert(pending==0 and a.waiting==0)
 		assert(not E.active(s) and a.phase==next,str([next,a]))
 		assert(absf(s.Honey.travel(s)-angle-TAU*expected)<.00001)
-	if fast: assert(catches>=4)
-	assert(absf(t.elapsed-start-(1038.8 if fast else 1677.52))<20.)
+	print("Atlas timing ",t.elapsed-start," | joins ",joins," | catches ",catches)
+	if fast:
+		assert(catches>=4 and joins==31)
+		assert(t.gaps.all(func(gap):return gap[0]<38.))
+	assert(absf(t.elapsed-start-(848.8 if fast else 1677.52))<20.)
 	assert(checked and a.chart==24 and not E.start(s,1,1))
 	await t.capture("charted")
 	t.key(KEY_V)

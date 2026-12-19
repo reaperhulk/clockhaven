@@ -79,15 +79,45 @@ static func catch_moon(s,j: int) -> bool:
 	s.fleet.hive.stop = s.fleet.hive.start+TAU*a.step
 	return true
 
-static func plan(s):
+# An idle arm can join the tail of a stroke when another arm is
+# committed to the entire stroke. Its clutch closes on a shaft turn.
+static func can_join(s,j: int,mask: int,remaining: int) -> bool:
+	if count(s)<5 or j not in range(3) or mask&(1<<j): return false
+	var left := gap(s,j)
+	if not left or left>=remaining: return false
+	for k in 3:
+		if mask&(1<<k) and gap(s,k)>=remaining: return true
+	return false
+
+static func join_in(s,j: int) -> float:
+	if not active(s): return -1.
+	var a: Dictionary = s.fleet.atlas
+	if not can_join(s,j,a.mask,a.remaining): return -1.
+	return a.remaining-gap(s,j)-motion(s)
+
+static func queue(s,j: int) -> bool:
+	if join_in(s,j)<=1e-6: return false
+	var a: Dictionary = s.fleet.atlas
+	a.waiting = a.get("waiting",0)^(1<<j)
+	# Preserve the current reference angle when adding or cancelling
+	# a future stop. Re-anchoring here would rewind the moving arms.
+	next_stop(s)
+	return true
+
+static func next_stop(s):
 	var a: Dictionary = s.fleet.atlas
 	var h: Dictionary = s.fleet.hive
 	a.step = a.remaining
 	for j in 3:
 		if a.mask&(1<<j) and (a.brakes|a.manual)&(1<<j): a.step = mini(gap(s,j),a.step)
+		if a.get("waiting",0)&(1<<j): a.step = mini(a.remaining-gap(s,j),a.step)
+	h.stop = h.start+TAU*a.step
+
+static func plan(s):
+	var h: Dictionary = s.fleet.hive
 	h.anchor = s.shafts[4]
 	h.start = h.travel
-	h.stop = h.travel+TAU*a.step
+	next_stop(s)
 	s.Honey.tune(s)
 
 static func start(s,mask: int,stroke: int) -> bool:
@@ -99,6 +129,7 @@ static func start(s,mask: int,stroke: int) -> bool:
 	var a: Dictionary = s.fleet.atlas
 	a.mask = mask
 	a.manual = 0
+	a.waiting = 0
 	a.stroke = stroke
 	a.remaining = stroke
 	a.strokes += 1
@@ -113,6 +144,10 @@ static func finish(s):
 		if not (a.mask&(1<<j)): continue
 		a.phase[j] = (a.phase[j]+a.step)%PERIOD[j]
 		if (a.brakes|a.manual)&(1<<j) and not gap(s,j): a.mask &= ~(1<<j)
+	for j in 3:
+		if a.get("waiting",0)&(1<<j) and gap(s,j)==a.remaining:
+			a.mask |= 1<<j
+			a.waiting &= ~(1<<j)
 	if a.remaining and a.mask:
 		plan(s)
 		return
