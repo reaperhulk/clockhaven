@@ -4243,7 +4243,8 @@ func controls_menu():
 				["Card → socket","Plant two of each tree"],
 				["Match climate","21% fewer turns"],
 				["Tree → tree","Graft at 30% growth"],
-				["Opal → queue","Drag at 60% from row 2"],
+				["All 9 crosses","Graft early at 10%"],
+				["Opal → queue","Drag at 60% growth"],
 				["Opal → mature","Help now from row 3"],
 				["Every 3 crosses","One more queue slot"],
 				["V","See all twelve rows"]])

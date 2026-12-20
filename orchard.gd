@@ -88,7 +88,7 @@ static func returning(s,i: int) -> bool:
 
 static func ripe(s) -> bool:
 	var n := count(s)
-	if n<6 or not active(s) or progress(s)<.6 or picked(s,n): return false
+	if not active(s) or progress(s)<.6 or picked(s,n): return false
 	for i in range(n/6*6,s.fleet.orchard.trees.size()):
 		if waiting(s,i) or returning(s,i): return true
 	return false
@@ -148,8 +148,11 @@ static func progress(s) -> float:
 	var h: Dictionary = s.fleet.hive
 	return clampf((s.Honey.travel(s)-h.start)/(h.stop-h.start),0.,1.)
 
+static func graft_percent(s) -> int:
+	return 10 if varieties(s)==9 else 30
+
 static func ready(s) -> bool:
-	return active(s) and count(s)>0 and (progress(s)>=.3 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+	return active(s) and count(s)>0 and (progress(s)>=graft_percent(s)*.01 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
 
 # Only the first growing tree can draw pollen across the walkway.
 static func donor_start(n: int) -> int:

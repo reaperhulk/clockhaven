@@ -120,9 +120,11 @@ func continuity(s):
 
 var deliveries := 0
 var matched := 0
+var inspected_match := false
 var choices := 0
 var returns := 0
 var forks := 0
+var early_grafts := 0
 
 func move_opal(t,b,s):
 	var n := O.count(s)
@@ -147,13 +149,18 @@ func move_opal(t,b,s):
 	var before := O.progress(s)
 	assert(not O.send(s,n-1,target) and not O.send(s,n,n))
 	assert(not O.send(s,n,s.fleet.orchard.trees.size()))
-	var inspect := options>1 and not matched and O.climate(target)==k
+	var inspect := n>=6 and options>1 and not inspected_match and O.climate(target)==k
 	if inspect:
+		inspected_match = true
 		b.notice = ""
 		await t.capture("opal-ripe")
+	if n==0:
+		b.notice = ""
+		await t.capture("first-opal")
 	t.click(from,true,false)
 	assert(b.held==103,str([n,from,b.held]))
 	t.move_to(to)
+	if n==0: await t.capture("first-aim")
 	if inspect: await t.capture("opal-aim")
 	if back and not returns: await t.capture("opal-return")
 	if not back and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
@@ -196,6 +203,7 @@ func move_opal(t,b,s):
 		b.sync(t.map,ahead)
 		assert(b.wheels[n].tree.scale.is_equal_approx(Vector3.ONE))
 		b.sync(t.map,s)
+	if n==0: await t.capture("first-loaded")
 	if inspect: await t.capture("opal-loaded")
 	if back:
 		if not returns: await t.capture("opal-assist")
@@ -224,12 +232,14 @@ func play(t):
 	poor.brass = 0.
 	assert(not O.plant(poor,0))
 	await t.capture("opal")
+	var first_max := 0.
 	var refunded := false
 	var crossed := 0
 	var walkway: bool = t.hands_on or "--walkway" in OS.get_cmdline_user_args()
 	for tick in 14000:
 		var n := O.count(s)
 		if n==72: break
+		if n<6: first_max = maxf(first_max,t.elapsed-t.released)
 		if (fast or t.fieldwork) and (n%6 or walkway) and O.ready(s) and o.grafts[n]<0:
 			var donor := -1
 			var best := -1
@@ -242,6 +252,15 @@ func play(t):
 					donor = i
 			var u := O.progress(s)
 			var load := O.load_at(s)
+			if u<.3 and s.Honey.forecast(s,s.Honey.gear(s)).z>0.:
+				assert(u>=.1 and O.varieties(s)==9)
+				if not early_grafts:
+					var partial = s.simulation_copy()
+					partial.fleet.orchard.book &= ~1
+					assert(not O.ready(partial) and not O.graft(partial,donor,n))
+					b.notice = ""
+					await t.capture("early-graft")
+				early_grafts += 1
 			if n==22:
 				b.notice = ""
 				await t.capture("graft")
@@ -295,17 +314,25 @@ func play(t):
 				continue
 			motion(t,.5)
 			check(t)
-			if id==1: assert(not O.graft(s,0,1))
+			if id==1:
+				assert(not O.graft(s,0,1))
+				# Assisted play may queue after the first crown has ripened.
+				var ripe := O.count(s)==0 and O.progress(s)>=.6
+				assert(O.send(s.simulation_copy(),0,1)==ripe)
+				if fast: await t.capture("first-growing")
 			if not fast and id==22: continuity(s)
 		else: motion(t,1.)
 	assert(O.count(s)==72 and not O.plant(s,0))
-	if fast: assert(deliveries>=40 and matched>=8 and choices>=30)
+	if fast:
+		assert(deliveries>=50 and matched>=8 and choices>=30 and inspected_match)
+		assert(first_max<20. and early_grafts>=45)
 	else: assert(deliveries==0)
 	var excess := maxf(0.,t.elapsed-t.released-15.)
 	for gap in t.gaps: excess += maxf(0.,gap[0]-15.)
+	print("First row gap ",first_max," | early grafts ",early_grafts)
 	print("Return opals ",returns," | two-way choices ",forks," | excess beyond 15s ",excess)
 	if fast and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
-		assert(returns>=15 and forks>=20 and excess<275.)
+		assert(returns>=15 and forks>=20 and excess<65.)
 	print("Opals ",deliveries," | matches ",matched," | choices ",choices)
 	# Even a player who skips every graft can complete the book
 	# using just the final row, with the motor disconnected.

@@ -526,11 +526,11 @@ Press **O** after all twelve Emberfall streets are running. Each street’s last
 
 - Plant two of each tree per row. Cherry costs 3M brass, citron 4M and fir 5M. Refund the last waiting tree to change the plan. Every mature tree adds 0.30 to the trade bonus term.
 - Cinder, rain and frost demand different torques. Matching cherry to cinder, citron to rain or fir to frost saves 21% of the required turns. A faster gear increases the load reflected to the drive.
-- Once a tree reaches 30% growth or stalls, drag a mature tree onto it. The first sapling in each new row accepts pollen from the row below. The next five take pollen from their own row. The donor cuts remaining torque by 43% if it matches the climate and 25% otherwise. Changing the donor replaces the effect. The catalogue keeps every cross, including discoveries from grafting between mature trees. Start with two slots including the live tree. Discoveries 3, 6 and 9 each add one slot.
-- From row two, a crown opal ripens at 60%. Move it to one queued tree. The graft donor determines its colour, falling back to the tree itself. A match to the recipient’s climate cuts its load by 40%, otherwise 20%. This multiplies with any later graft reduction. Refunding the recipient restores the donor’s jewel. Only a still-growing donor can send it again.
+- Once a tree reaches 30% growth or stalls, drag a mature tree onto it. The first sapling in each new row accepts pollen from the row below. The next five take pollen from their own row. The donor cuts remaining torque by 43% if it matches the climate and 25% otherwise. Changing the donor replaces the effect. The catalogue keeps every cross, including discoveries from grafting between mature trees. Start with two slots including the live tree. Discoveries 3, 6 and 9 each add one slot. Completing all nine also lets you graft from 10% growth.
+- A crown opal ripens at 60% growth, starting with the first tree. Move it to one queued tree. The graft donor determines its colour, falling back to the tree itself. A match to the recipient’s climate cuts its load by 40%, otherwise 20%. This multiplies with any later graft reduction. Refunding the recipient restores the donor’s jewel. Only a still-growing donor can send it again.
 - From row three, a mature tree with an empty ring in the same row can take the opal instead. The receiver’s climate determines the same 20% or 40% reduction, applied to the current load until the growing tree finishes. The ring stays occupied. A second opal cannot reuse it.
-- Adding `--return-opals` to the `--walkway` replay keeps all 47 forward deliveries, offers both directions 33 times and sends 17 spare opals back. The hands-on route takes 33m24s. The 95th percentile gap falls from 24.05s to 22.05s. The longest pause is still 28s in the first row.
-- The active simulation matches every climate, fills the queue, grafts 60 growing trees and transfers 47 opals in 34m53s. With `--walkway`, grafting the first tree in each subsequent row brings the total to 71 grafts in 33m42s from the same save. Starting from the chapter save, the exploratory route plants one tree at a time in a fixed cycle and skips grafts and opals in 58m01s. Longest gaps between gestures are 28s and 75.5s.
+- Adding `--return-opals` to the `--walkway` replay keeps all 52 forward deliveries, offers both directions 33 times and sends 17 spare opals back. The hands-on route takes 31m49s. The 95th percentile gap falls from 23s to 17s. The longest pause is 18.05s in the first row and 22s across the orchard.
+- The active simulation matches every climate, fills the queue, grafts 60 growing trees and transfers 52 opals in 33m33s. With `--walkway`, grafting the first tree in each subsequent row brings the total to 71 grafts in 32m05s from the same save. Starting from the chapter save, the exploratory route plants one tree at a time in a fixed cycle and skips grafts and opals in 58m01s. Longest gaps between gestures are 28s and 75.5s.
 - The campaign checks 90 planting orders per row, gear phase, angular travel, bed separation, offline completion, refunds, stalls and save recovery. The final row alone can yield all nine crosses. Set `OPAL_FILM` to an empty directory during a rendered active campaign for an eight-second replay at 30 fps.
 
 ## Starloom
@@ -868,9 +868,9 @@ The assisted replay finishes the North Causeway at 12:52:41, the Crown Weir at 1
 | Lantern Arcade | Pass power from the teal lamp to the gold lamp | 73s | 31s |
 | Frostmere | Split seams while raising one site at a time | 63s | 21.5s |
 | Gale Reach | Trim each sail near halfway through the lift | 90.48s | 41.08s |
-| Opal Orchard | Queue the second tree during each row’s first lift and graft the rest | 71.5s | 43.5s |
+| Opal Orchard (chapter save) | Queue the second tree during each row’s first lift and graft the rest | 75.5s | 51s |
 
-The comparison holds other assists enabled in both runs, including the Fleet, Skyway, silk cards, rim stops, Highlift water, organ bellows, lock cams and Delta pumps. These five changes together removed 24 gaps over a minute and saved 23m16s through the causeway.
+The full campaign comparison holds other assists enabled in both runs, including the Fleet, Skyway, silk cards, rim stops, Highlift water, organ bellows, lock cams and Delta pumps. These five changes together removed 24 gaps over a minute and saved 23m16s through the causeway.
 
 ## Revisiting the kingdom
 

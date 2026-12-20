@@ -485,10 +485,11 @@ func release(g,p: Vector2):
 		var id := hit(g,p)
 		var before := O.varieties(s)
 		if not O.graft(s,k,id):
-			warn("Drag to another tree after 30% growth")
+			warn("Drag to another tree after %d%% growth"%O.graft_percent(s))
 			return
 		var discovered := O.varieties(s)>before
 		warn(("New variety   •   " if discovered else "Grafted   •   ")+O.TREE[o.trees[id]]+" × "+O.TREE[o.trees[k]])
+		if discovered and O.varieties(s)==9: warn("Catalogue complete   •   Graft at 10% growth")
 		g.play_sound(GRAFT,-6.,point(g,id).x,[1.08,1.,.93][o.trees[k]])
 	g.save()
 
@@ -506,6 +507,8 @@ func overlay(h) -> Array:
 	if not free: tip = "V for orchard view   •   Graft between mature trees to find new varieties"
 	if O.active(s) and n%6==0 and free:
 		tip = "Queue the next tree while the first one grows"
+	if O.active(s) and n>0 and not O.ready(s) and not free:
+		tip = "Graft at %d%% growth   •   Drag a mature tree onto the sprout"%O.graft_percent(s)
 	if O.ready(s):
 		var pollen: int = o.grafts[n]
 		if pollen<0: tip = "Drag a mature tree onto the growing tree to graft it"
@@ -519,6 +522,9 @@ func overlay(h) -> Array:
 	if across and o.grafts[n]<0: tip = "Drag a tree from the previous row to graft the first sapling"
 	var ripe := O.ripe(s)
 	var aiming := ripe and held==103 and picked_at==n
+	var first_pair := n==0 and next==2
+	if first_pair and not ripe:
+		tip = "Drag the crown opal to the second gear at 60% growth" if not O.picked(s,0) else "Graft the first tree onto the second when it reaches 30%"
 	var assist := O.destination(s,n) if O.active(s) else -1
 	if assist>=n: assist = -1
 	if ripe and held in [-1,103]:
@@ -528,6 +534,7 @@ func overlay(h) -> Array:
 		for i in range(row*6,next):
 			if O.returning(s,i): back = true
 			if O.waiting(s,i): ahead = true
+		if first_pair: tip = "Drag the opal from the crown to the ring on the second gear"
 		if back:
 			tip = "Drag the opal to a mature tree for help now"
 			if ahead: tip = "Drag the opal back for help now or ahead for later"
@@ -548,7 +555,7 @@ func overlay(h) -> Array:
 		var p := point(g,id)
 		var tint: Color = h.GOLD if id==next and free else (h.MINT if id<next else h.FAINT)
 		var text: String = O.CLIMATE[O.climate(id)]
-		if aiming and (O.returning(s,id) or O.waiting(s,id)):
+		if (aiming or (first_pair and ripe)) and (O.returning(s,id) or O.waiting(s,id)):
 			var saving := O.reduction(id,O.fruit(s,n))
 			tint = h.GOLD if saving==40 else h.MINT
 			h.ring(p,31,tint)
@@ -585,9 +592,11 @@ func overlay(h) -> Array:
 		h.ring(opal,17,GOLD)
 		# Clear the climate plates of both neighbours during a drag.
 		var top := opal.y-58.
-		if aiming:
+		if aiming or first_pair:
 			for i in range(maxi(row*6,n-1),mini(next,n+2)):
 				if O.returning(s,i) or O.waiting(s,i): top = minf(top,point(g,i).y-110.)
+		if top+30<opal.y-21:
+			h.draw_line(Vector2(opal.x,top+30),opal-Vector2(0,17),color,2.,true)
 		h.panel(opal.x-52,top,104,30,h.INK,color,9)
 		h.label(opal.x-52,top+21,O.TREE[O.fruit(s,n)]+" opal",15,color,true,104)
 		if aiming:
@@ -614,7 +623,23 @@ func overlay(h) -> Array:
 		var kind := O.climate(next)
 		caption = "%s   •   %s needs 21%% fewer turns"%[O.CLIMATE[kind],O.TREE[kind]]
 	h.label(812,193,caption,17,h.GOLD)
-	for k in 3:
+	if first_pair:
+		# The donor cards are empty until the first tree matures.
+		var picked := O.picked(s,0)
+		var saving := O.reduction(1,o.trees[0])
+		var load := O.demand(s,1,o.trees[1])
+		var ink: Color = colors[o.trees[0]]
+		h.panel(812,216,394,197,h.PANEL,ink,11)
+		h.label(831,248,O.TREE[o.trees[0]]+" opal",21,ink,true)
+		var status := "Ready to move" if ripe else "Ripens at 60% growth"
+		if picked: status = "Fitted to the second gear"
+		h.label(831,275,status,17,h.WHITE)
+		h.draw_line(Vector2(831,295),Vector2(1186,295),h.EDGE)
+		h.label(831,325,"%s   •   %s socket"%[O.TREE[o.trees[1]],O.CLIMATE[O.climate(1)]],18,h.WHITE,true)
+		h.label(831,355,"%.1f → %.1f N·m   •   −%d%% load"%[load,load*(1.-saving*.01),saving],18,h.MINT)
+		var match_text := "%s opals save 40%% in %s"%[O.TREE[o.trees[0]],O.CLIMATE[o.trees[0]]]
+		h.label(831,389,match_text,16,h.GOLD)
+	for k in range(0 if first_pair else 3):
 		var box := card(k)
 		var y := box.position.y
 		var left := O.stock(s,k)
@@ -642,7 +667,7 @@ func overlay(h) -> Array:
 		h.label(825,y+48,sub,16,tint)
 	var total := O.varieties(s)
 	h.label(814,443,"Catalogue   %d / 9"%total,18,h.WHITE,true)
-	h.label(814,473,"Every 3 add a slot",16,h.MINT)
+	h.label(814,473,"Graft at 10% growth" if total==9 else "Every 3 add a slot",16,h.MINT)
 	h.label(814,499,"Tree ↓   •   Donor →",15,h.FAINT)
 	for i in 3:
 		for j in 3:
