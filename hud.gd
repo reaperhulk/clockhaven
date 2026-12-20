@@ -3832,13 +3832,22 @@ func controls_menu():
 				["Canopy","Larger drums pay more"],
 				["V","Crown Line overview"]])
 		elif game.north.sunline.inside and game.north.sunline.close==-13:
-			control_section(670,175,"Crown Line",[
-				["Drag pair to ring","Fit on the shaft"],
-				["Or tap pair, then ring","Same action"],
-				["One pair","65M brass"],
-				["Next ring","Queue during lift"],
-				["V","See the whole line"],
-				["Sky Bells","Return to scores"]])
+			if game.north.sunline.line.tuning>=0:
+				control_section(670,175,"Gallery refit",[
+					["Drag or tap two","Move six driver teeth"],
+					["To beacon","Slow the gallery"],
+					["From beacon","Speed up the gallery"],
+					["Reset preview","Restore original pairs"],
+					["Fit seal","Earn 60 trade"],
+					["V","Discard preview"]])
+			else:
+				control_section(670,175,"Crown Line",[
+					["Drag pair to ring","Fit for 65M brass"],
+					["Or tap pair, then ring","Same action"],
+					["Next ring","Queue during lift"],
+					["Refit","Recover a seal during a lift"],
+					["V","See the whole line"],
+					["Sky Bells","Return to scores"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-11:
 			control_section(670,175,"Duets   [ . ]",[
 				["Drag along a link","Pair music boxes"],

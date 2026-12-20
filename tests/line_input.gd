@@ -24,6 +24,79 @@ func check(v,s,n: int):
 		mesh(pair[0],pair[1],L.TEETH[k])
 		input = pair[1]
 
+func live_refit(g,v,s):
+	var d = v.line
+	assert(L.missed(s,0) and L.site(s)==1 and L.stage(s)==1)
+	var parts := L.installed(s,0)
+	var load := L.load_at(s)
+	var end := L.limit(s)
+	var tile: Vector2 = d.plate(L.target(1)-L.next_power(s)+1).get_center()
+	gesture(g,tile,d.socket(v,g))
+	assert(L.queued(s))
+	g._process(2.)
+	await shot("line-working")
+	press(g,d.REFIT.get_center())
+	settle(g)
+	g.update_camera()
+	assert(d.tuning==0 and d.return_to_lift)
+	gesture(g,d.marker(v,g,0,false),d.marker(v,g,2,false))
+	settle(g)
+	g.update_camera()
+	assert(L.installed(s,0)==parts and L.gallery(d.draft)==0)
+	assert(L.load_at(s)==load and L.limit(s)==end and L.queued(s))
+	await shot("line-parallel")
+	var key := InputEventKey.new()
+	key.keycode = KEY_V
+	key.pressed = true
+	g._input(key)
+	settle(g)
+	g.update_camera()
+	assert(d.tuning<0 and not d.wide and L.installed(s,0)==parts and L.queued(s))
+	press(g,d.VIEW.get_center())
+	settle(g)
+	g.update_camera()
+	press(g,d.marker(v,g,0,true))
+	settle(g)
+	g.update_camera()
+	assert(d.tuning==0 and d.draft==parts)
+	gesture(g,d.marker(v,g,0,false),d.marker(v,g,2,false))
+	settle(g)
+	# A queued beacon can engage between press and release. Keep the
+	# draft, grip and camera even as the adjacent deck becomes available.
+	var a: Vector2 = d.marker(v,g,1,false)
+	var b: Vector2 = d.marker(v,g,2,false)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = a
+	g._input(down)
+	assert(d.held==6,str([a,b,d.held,v.held]))
+	for step in 90:
+		if L.count(s)!=4: break
+		g._process(.5)
+	assert(L.count(s)==5 and L.active(s) and not L.queued(s))
+	settle(g)
+	g.update_camera()
+	assert(b.distance_to(d.marker(v,g,2,false))<.01 and d.tuning==0)
+	assert(d.held==6,str([d.held,v.held]))
+	down.pressed = false
+	down.position = b
+	g._input(down)
+	settle(g)
+	g.update_camera()
+	assert(L.gallery(d.draft)==L.seal(0))
+	var limit := L.limit(s)
+	var reward := L.reward(s)
+	var progress := L.progress(s)
+	press(g,d.plate(1).get_center())
+	settle(g)
+	g.update_camera()
+	assert(L.progress(s)>progress and L.limit(s)==limit and L.reward(s)==reward+60)
+	assert(not d.wide and d.tuning<0 and d.bays[0].badge.visible)
+	check(v,s,0)
+	check(v,s,1)
+	await shot("line-return")
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,19)
@@ -55,7 +128,7 @@ func run():
 	g.update_camera()
 	var peak := 0.
 	for i in 126:
-		var k := Policy.choice(s,true)
+		var k := Policy.choice(s,i>=3)
 		var socket: Vector2 = d.socket(v,g)
 		assert(Rect2(60,205,1160,357).has_point(socket),str([i,socket]))
 		var tile: Vector2 = d.plate(k).get_center()
@@ -63,7 +136,7 @@ func run():
 			press(g,tile)
 			assert(d.selected==k and not L.active(s))
 			press(g,socket)
-		else: gesture(g,tile,socket)
+		elif i!=5: gesture(g,tile,socket)
 		assert(L.active(s),str([i,socket,d.notice]))
 		g._process(.05)
 		var bay: Dictionary = d.bays[i/3]
@@ -107,6 +180,9 @@ func run():
 				assert(d.bays[1].pairs.is_empty())
 				press(g,d.plate(1).get_center())
 				assert(s.brass==funds and not L.queued(s))
+		if i==4:
+			await live_refit(g,v,s)
+			continue
 		g._process(65.)
 		assert(L.count(s)==i+1)
 		check(v,s,i/3)

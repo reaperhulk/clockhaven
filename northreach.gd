@@ -1102,7 +1102,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			pos = sunline.root.global_position+sunline.line.focus(sunline,game.state)
 			yaw = -.18
 			tilt = .95
-			size = 22. if game.state.Line.adjoining(game.state) else 16.
+			size = 22. if sunline.line.tuning<0 and game.state.Line.adjoining(game.state) else 16.
 			if sunline.line.bridge.inside:
 				pos = sunline.root.global_position+sunline.line.bridge.focus(sunline.line,sunline,game.state)
 				size = 19.2
@@ -2696,8 +2696,7 @@ func input(game, event):
 				if s.Canopy.open(s): sunline.canopy.view(game)
 			KEY_V:
 				if sunline.inside and sunline.close==-13:
-					if sunline.line.wide and sunline.line.scores: sunline.line.open_song(game,-1)
-					else: sunline.line.enter(sunline,game,not sunline.line.wide)
+					sunline.line.toggle(sunline,game)
 				elif sunline.inside and sunline.close<=-11: sunline.duet.view(game,sunline.close==-12)
 				elif sunline.inside and sunline.close<=-9: sunline.score.view(game,sunline.close==-9)
 				elif sunline.inside and sunline.close<=-7: sunline.canopy.view(game,sunline.close==-7)

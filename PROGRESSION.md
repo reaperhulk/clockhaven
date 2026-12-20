@@ -110,7 +110,17 @@ The last beacon enables a preview of the first Skybridge. Both spindles belong t
 
 The gallery target is optional and awards 60 trade when its beacon lights. The final output must match the beacon. The picker rules out ratios outside the operating range and combinations that cannot finish. It marks paths that lose a seal. A player can skip both Duets and Encore.
 
-After a beacon lights, press **V** to revisit an unsealed gallery. One transfer moves two drivers in opposite directions by one size each. Each step multiplies one ratio by 10/7 while multiplying the other by 7/10. This preserves the final output. No station can grant its seal twice. Recovery is optional and excluded from the campaign totals. The active route leaves 28 seals worth 1,680 trade available for refitting. The exploratory route earns all 42 during assembly.
+After a beacon lights, press **V** to revisit an unsealed gallery. One transfer moves two drivers in opposite directions by one size each. Each step multiplies one ratio by 10/7 while multiplying the other by 7/10. This preserves the final output. No station can grant its seal twice. Recovery is optional. During a lift, **Refit** opens the most recent missed seal. The active station and its reserved pair keep their shaft travel and load. The camera stays on the draft when the next pair engages. Fit the seal to return to the lift, or press **V** to abandon the draft. Skybridge hauls still lock the gears.
+
+Three replays from the same Crown Line chapter save used one-second decisions and staged all 41 adjoining plinths. The active campaign uses the third approach. The exploratory route earns all 42 seals during assembly.
+
+| When to recover the previous seal | Chapter time | Seals | Pointer actions | Time beyond 15 s between actions |
+| --- | ---: | ---: | ---: | ---: |
+| Skip recovery | 47m 04.5s | 14 | 139 | 15m 41.5s |
+| During the gallery lift | 46m 57.5s | 41 | 225 | 13m 39s |
+| During the plinth lift | 47m 02.5s | 41 | 225 | 10m 43.5s |
+
+The plinth lift follows the reservation made during the previous beacon. Refitting here breaks up a longer interval between gestures. The 27 recovered seals add 1,620 trade. The last station has no following plinth, so its missing seal is available through the overview. The small differences in chapter time reflect when the replay samples completion.
 
 On the chapter save, sampling every half second without decision time, the fast route takes 45m 49.5s and earns 14 seals. A route matching all 42 galleries takes 54m 59s. Both peak at 42s per lift. Run `tests/line_model.gd` for these checks and `tests/line_input.gd` for rendered shaft, phase and input checks.
 

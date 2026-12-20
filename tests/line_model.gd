@@ -49,6 +49,7 @@ func _initialize():
 			var k := choice(s,seal)
 			assert(L.fit(s,k),str([i,k,s.brass]))
 			assert(not L.fit(s,k) and not s.Wire.send(s,1,8))
+			if i==3 and not seal: check_live_save(s.simulation_copy())
 			if seal and i%3==2: check_neighbour(s,i)
 			var start := total
 			if i==1 and seal:
@@ -90,6 +91,27 @@ func _initialize():
 		if not seal: recover(s)
 	print("PASS: line model")
 	quit()
+
+func check_live_save(s):
+	s.advance(2.)
+	assert(L.prepare(s,1))
+	var before := L.installed(s,0)
+	var phase := L.progress(s)
+	var limit := L.limit(s)
+	var load := L.load_at(s)
+	var funds: float = s.brass
+	assert(not L.refit(s,1,[1,2,1]))
+	assert(L.refit(s,0,[1,0,2]))
+	assert(s.save_game()==OK)
+	var loaded = preload("res://kingdom.gd").new()
+	loaded.restore(0.)
+	assert(L.queued(loaded) and loaded.fleet.line.next==1)
+	assert(loaded.fleet.line.keyways[0]==before and L.installed(loaded,0)==[1,0,2])
+	assert(L.stars(loaded)==1 and not L.refit(loaded,0,[1,0,2]))
+	assert(is_equal_approx(phase,L.progress(loaded)) and is_equal_approx(limit,L.limit(loaded)))
+	assert(L.load_at(loaded)==load and is_equal_approx(funds,loaded.brass))
+	loaded.advance_offline(120.)
+	assert(L.count(loaded)==5 and L.stars(loaded)==1 and not L.active(loaded))
 
 func recover(s):
 	var missing := L.SIZE-L.stars(s)

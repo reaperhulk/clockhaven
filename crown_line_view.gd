@@ -11,6 +11,7 @@ const ENTRY := Rect2(879,636,303,50)
 const BACK := Rect2(89,126,151,47)
 const SEAL = preload("res://crown_seal.svg")
 const VIEW := Rect2(1033,126,157,47)
+const REFIT := Rect2(1033,185,157,76)
 const STRIDE := .78
 var root: Node3D
 var bays := []
@@ -25,6 +26,7 @@ var contours = preload("res://song_map.gd").new()
 const LAYER := Rect2(259,126,162,47)
 var bridge := preload("res://skybridge_view.gd").new()
 var tuning := -1
+var return_to_lift := false
 var draft := []
 var source := -1
 var notice := ""
@@ -73,8 +75,9 @@ func route_available(s) -> bool:
 	return L.crossing(s) or L.last_beacon(s)
 
 func focus(v,s) -> Vector3:
+	if tuning>=0: return axis(v,tuning,1)+Vector3(1.7,1.,0.)
 	if scouting and L.crossing(s): return axis(v,L.next_site(s),1)+Vector3(1.7,1.,0.)
-	var origin := axis(v,tuning if tuning>=0 else L.site(s),1)+Vector3(1.7,1.,0.)
+	var origin := axis(v,L.site(s),1)+Vector3(1.7,1.,0.)
 	return origin-Z*2.65 if L.adjoining(s) else origin
 
 func socket(v,g) -> Vector2:
@@ -334,6 +337,7 @@ func enter(v,g,overview := false):
 	scouting = false
 	notice = ""
 	tuning = -1
+	return_to_lift = false
 	source = -1
 	parade.inside = false
 	scores = overview and bridge.freight.banner.song.inside and g.state.Song.count(g.state)==g.state.Song.SIZE
@@ -359,7 +363,28 @@ func tick(v,g):
 		previous = L.site(s)
 		scouting = false
 		showing_next = L.adjoining(s)
-		g.north.view_rail(g,-13)
+		if tuning<0: g.north.view_rail(g,-13)
+
+func latest_missed(s) -> int:
+	if not L.active(s) or L.count(s)/3==L.stars(s): return -1
+	for n in range(L.count(s)/3-1,-1,-1):
+		if L.missed(s,n): return n
+	return -1
+
+func open_refit(v,g,n: int):
+	if g.state.Skybridge.busy(g.state):
+		notice = "Finish the current haul first"
+		return
+	tuning = n
+	draft = L.installed(g.state,n)
+	source = -1
+	return_to_lift = L.active(g.state)
+	wide = false
+	g.north.view_rail(g,-13)
+
+func toggle(v,g):
+	if wide and scores: open_song(g,-1)
+	else: enter(v,g,not wide and not return_to_lift)
 
 func press(v,g,p: Vector2) -> bool:
 	v.held = 91
@@ -393,6 +418,7 @@ func press(v,g,p: Vector2) -> bool:
 		else:
 			var j := nearest(v,g,p,false)
 			if j>=0: held = 5+j
+	elif REFIT.has_point(p) and latest_missed(g.state)>=0: held = 66
 	elif route_available(g.state) and route_hit(v,g,p):
 		held = 65
 	elif not route_available(g.state) or scouting:
@@ -411,8 +437,7 @@ func release(v,g,p: Vector2):
 		v.wire.post.enter(g)
 		return
 	if pick==4 and VIEW.has_point(p):
-		if wide and scores: open_song(g,-1)
-		else: enter(v,g,not wide)
+		toggle(v,g)
 		return
 	if wide and pick==61 and LAYER.has_point(p):
 		scores = not scores
@@ -436,19 +461,16 @@ func release(v,g,p: Vector2):
 		return
 	if wide:
 		if pick>=10 and nearest(v,g,p,true)==pick-10:
-			if L.active(s) or s.Skybridge.busy(s):
-				notice = "Finish the current haul first"
-				return
-			tuning = pick-10
-			draft = L.installed(s,tuning)
-			source = -1
-			wide = false
-			g.north.view_rail(g,-13)
+			open_refit(v,g,pick-10)
 		return
 	if tuning>=0:
 		adjust(v,g,p,pick)
 		return
 	if pressed_pair!=L.count(s) or L.count(s)==L.SIZE*3: return
+	if pick==66 and REFIT.has_point(p):
+		var n := latest_missed(s)
+		if n>=0: open_refit(v,g,n)
+		return
 	if route_available(s):
 		if pick==65 and route_hit(v,g,p):
 			selected = -1
@@ -495,7 +517,7 @@ func overlay(v,h) -> Array:
 	h.panel(89,126,151,47,h.INK,h.EDGE,12)
 	h.label(89,157,"Sky Bells",17,h.WHITE,true,151)
 	h.panel(1033,126,157,47,h.INK,h.EDGE,12)
-	h.label(1033,157,"Scores" if wide and scores else "Close up" if wide else "Line   [V]",17,h.WHITE,true,157)
+	h.label(1033,157,"Scores" if wide and scores else "Close up" if wide else "Lift   [V]" if return_to_lift else "Line   [V]",17,h.WHITE,true,157)
 	if wide:
 		if s.Song.count(s)==s.Song.SIZE:
 			h.panel(259,126,162,47,h.INK,h.MINT,12)
@@ -532,6 +554,12 @@ func overlay(v,h) -> Array:
 		h.panel(472,588,336,66,GOLD,GOLD,15)
 		h.label(472,630,"Skybridges   •   %d / 33"%(s.Skybridge.count(s)/2),21,INK,true,336)
 		return [title,"V   •   Recover missed seals for +60 trade each" if L.stars(s)<42 else "All 42 stations powered   •   +%d trade"%L.reward(s)]
+	var missed := latest_missed(s)
+	if missed>=0:
+		var tint: Color = MINT if held==66 or REFIT.has_point(h.mouse) else GOLD
+		h.panel(REFIT.position.x,REFIT.position.y,REFIT.size.x,REFIT.size.y,h.INK,tint,12)
+		h.label(1033,214,"Refit   •   %02d"%(missed+1),17,tint,true,157)
+		h.label(1033,243,"+60 trade",16,MINT,false,157)
 	var aim := socket(v,g) if L.next_stage(s)<3 else Vector2.ZERO
 	var p := L.progress(s)
 	if live:
@@ -615,7 +643,7 @@ func adjust(v,g,p: Vector2,pick: int):
 		if L.refit(g.state,tuning,draft):
 			g.play_sound(g.FINISH,-8.)
 			g.save()
-			enter(v,g,true)
+			enter(v,g,not return_to_lift)
 			notice = "Gallery sealed   •   +60 trade"
 		else: notice = "Match the gallery speed before fitting"
 		return
@@ -638,6 +666,15 @@ func adjust(v,g,p: Vector2,pick: int):
 
 func bench(v,h,title: String) -> Array:
 	var g = h.game
+	if return_to_lift:
+		var s = g.state
+		var live := L.active(s)
+		var caption := "%02d   •   %s"%[L.site(s)+1,L.PART[L.stage(s)]] if live else "Lift complete"
+		var status := "%d%%"%floori(100*L.progress(s)) if live else "Ready"
+		if L.queued(s): status += "   •   queued"
+		h.panel(REFIT.position.x,REFIT.position.y,REFIT.size.x,REFIT.size.y,h.INK,MINT,12)
+		h.label(1033,214,caption,16,h.WHITE,true,157)
+		h.label(1033,243,status,16,MINT,false,157)
 	var e := L.gallery(draft)
 	var target := L.seal(tuning)
 	var ready := e==target
