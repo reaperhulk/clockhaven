@@ -292,7 +292,7 @@ func tick(race_angle: float, state, shafts: Array, turns: Array):
 		lines[i].winder.rotation.y = -fmod(city.crank_angle,TAU)
 		if lines[i].visible:
 			var input: int = 0 if i==state.order else state.couplings[i-1]
-			lines[i].tick(motion,turns[i-1],input,state.output_slot(i),shafts[i-1],state.roller_ready(i),city.time)
+			lines[i].tick(motion,turns[i-1],input,state.output_slot(i),shafts[i-1],state.roller_ready(i),city.time,state.payment_shift and state.order==i)
 	update_bridges()
 	for item in spinners:
 		if not item[0].is_visible_in_tree(): continue

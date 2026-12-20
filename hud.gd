@@ -1496,6 +1496,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 		var edge := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([tip,endpoint]),outline)
 		if not edge.is_empty(): draw_line(edge[0][-1],endpoint,tint,1.5,true)
 		var hit = "restart" if restart else null
+		var payment: bool = selected==i+1 and not game.connected_drag and payment_offer(s,region)
+		if payment: hit = "payment_pair"
 		if after==i+1 or (timed and not suggested): hit = "cam"+str(i+1)
 		panel(x,y,142,72,Color("402433") if stuck and current else INK,tint,12,hit)
 		var title: String = ["1   Reduction","2   Overdrive"][i]
@@ -1523,6 +1525,7 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			if not is_finite(funding.x): result = "Funding stalled"
 			label(x,y+41,result,14,CORAL if stuck else WHITE,false,142)
 			var note := "Planned" if selected==i+1 else "Swap pair"
+			if payment: note = "Tap to disarm" if s.payment_shift else "Tap for Speed"
 			if region!=s.order:
 				if not is_finite(funding.x): note = "Reduce load"
 				elif stuck: note = "Check torque"
@@ -1542,7 +1545,8 @@ func fittings(s, times: Vector2, stroke: PackedVector2Array):
 			var prompt := "Tap to shift at %d%%" % percent
 			if risk: prompt = "Timed shift stalls"
 			if armed: prompt = "Tap to cancel"
-			var now := "Now · "+duration_text(times[i]) if not stuck else "Now · Stall"
+			# This estimate covers the current phase. The panel also includes the next load.
+			var now := action+" · "+duration_text(times[i]) if not stuck else "Now · Stall"
 			if next_stall[i]: now = "Now · Stall %d%%" % lift_paths[0][i].stop_percent
 			if armed:
 				var until: float = lift_paths[0][selected-1].seconds
@@ -1892,7 +1896,7 @@ func stages(s, region: int):
 		var armed: bool = s.payment_shift
 		panel(34,top+142,279,48,PANEL,MINT if armed else GOLD,7,"payment")
 		label(34,top+161,"Speed now   →   Torque at payment",14,MINT if armed else GOLD,false,279)
-		var line := "Armed   ·   Cancel [C]" if armed else "Set [C]   ·   Finish "+duration_text(payment_gain)+" sooner"
+		var line := "Tap pair or [C] to cancel" if armed else "Tap pair or [C]   ·   Save "+duration_text(payment_gain)
 		label(34,top+181,line,14,WHITE,false,279)
 	if mill_option(s,region):
 		top -= 50

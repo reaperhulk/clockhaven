@@ -345,6 +345,8 @@ var releasing := false
 var spare_pair := 0
 var restart_pick := 0
 var cam_pick := Vector2i.ZERO
+var payment_pick := Vector3i.ZERO
+var payment_label := false
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
@@ -2053,6 +2055,8 @@ func abort_drag():
 	spare_pair = 0
 	restart_pick = 0
 	cam_pick = Vector2i.ZERO
+	payment_pick = Vector3i.ZERO
+	payment_label = false
 	connected_drag = 0
 	if placing: island.preview_roof(0,0)
 	placing = false
@@ -3083,6 +3087,14 @@ func uncouple():
 		hud.notify("Clutch open   •   Turn the rim clockwise" if rim_ready() else "Lift paused   •   Load released",region)
 		save()
 
+# A held tap must never cross payment and operate the next load cam.
+# Snapshot both the selected pair and whether the catch was already set.
+func payment_target() -> Vector3i:
+	if not region or state.order!=region: return Vector3i.ZERO
+	hud.lift_times(state,region)
+	if not hud.payment_offer(state,region): return Vector3i.ZERO
+	return Vector3i(region,state.ordered_slot,int(state.payment_shift))
+
 func set_cam():
 	if region and state.order==region:
 		hud.lift_times(state,region)
@@ -3978,6 +3990,9 @@ func _input(event):
 		# Keep a trackpad scroll from cancelling the held rim.
 		return
 	var blocked := display.opened
+	if event is InputEventMouseMotion and payment_label:
+		if start.distance_to(event.position)>=8: moved = true
+		return
 	if event is InputEventMouseMotion and (connected_drag or placing):
 		update_drag(event.position)
 		return
@@ -4010,6 +4025,11 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if is_same(hit,"payment_pair") and not blocked and not ledger and not inspecting:
+					dragging = false
+					payment_pick = payment_target()
+					payment_label = true
+					return
 				if region and hit is String and hit in ["cam1","cam2"] and not blocked and not ledger and not inspecting:
 					dragging = false
 					cam_pick = Vector2i(region,1 if hit=="cam1" else 2)
@@ -4128,6 +4148,8 @@ func _input(event):
 							dragging = false
 							return
 						releasing = slot!=0 and ((state.jobs.has(region+3) and slot==state.couplings[region-1]) or (state.order==region and slot==state.ordered_slot))
+						if releasing and state.order==region and is_same(hit,"pair"):
+							payment_pick = payment_target()
 						spare_pair = slot if not releasing else 0
 						restart_pick = region if spare_pair==1 and state.can_tap_reduction(region) else 0
 						if slot or at_hub:
@@ -4149,6 +4171,13 @@ func _input(event):
 				wheel_sample = wheel_vector(start)
 				if winding: grab_crank()
 			else:
+				if payment_label:
+					payment_label = false
+					var payment := payment_pick
+					payment_pick = Vector3i.ZERO
+					if payment.x and not moved and start.distance_to(event.position)<8 and is_same(hud.target(event.position),"payment_pair") and payment==payment_target():
+						set_cam()
+					return
 				if cam_pick.x:
 					var picked := cam_pick
 					cam_pick = Vector2i.ZERO
@@ -4176,11 +4205,14 @@ func _input(event):
 					var slot := pair_drop(event.position)
 					var docked := hub_drop(event.position)
 					var detach: bool = releasing and docked
+					var payment := payment_pick
 					var spare := spare_pair
 					var restart := restart_pick
 					var tap: bool = not moved and event.position.distance_to(start) < 8
 					abort_drag()
 					if detach and not tap: uncouple()
+					elif tap and payment.x:
+						if port_at(event.position)==payment.y and payment==payment_target(): set_cam()
 					elif tap and restart:
 						# Do not arm a cam if the drive restarted during the gesture.
 						if restart==region and port_at(event.position)==1 and state.can_tap_reduction(region):

@@ -5,6 +5,7 @@ const Batch = preload("res://batch.gd")
 const State = preload("res://kingdom.gd")
 const Metal = preload("res://metalwork.gd")
 const UP = Vector3.UP
+const PAYMENT_CAP := 4
 const PAD_TOP = -0.0795
 const TOOTH_HEIGHT = 0.105
 const INPUT_TOP := -0.05
@@ -106,7 +107,7 @@ func build(c, ends: PackedVector3Array, pin_top: float, region: int):
 	c.box(tie,Vector3.ZERO,Vector3(0.24,0.10,2.54),c.GOLD)
 	Batch.bake_upright(tie)
 	if not c.wheel_meshes.has("selector"):
-		c.wheel_meshes["selector"] = [selector(c,false),selector(c,true),selector(c,true,true),selector(c,false,true)]
+		c.wheel_meshes["selector"] = [selector(c,false),selector(c,true),selector(c,true,true),selector(c,false,true),payment_cap(c)]
 	selector_castings = c.wheel_meshes["selector"]
 	for slot in [1,2]:
 		var target := ends[1]+UP*0.76+tangent*(-1.05 if slot==1 else 1.05)
@@ -243,6 +244,17 @@ func selector(c, powered: bool, rolling := false) -> ArrayMesh:
 	else:
 		cap.ring(0,0.097,0.118,0.012,c.INK,16,Metal.SEATED)
 		cap.ring(0,0.073,0.132,0.016,Color("ffab29"),16,Metal.SEATED)
+	return cap.bake()
+
+# The automatic clutch sits on the same output journal as the hand
+# selector. A double gold index distinguishes it from the motor cap.
+func payment_cap(c) -> ArrayMesh:
+	var cap := Metal.new(true)
+	cap.ring(0,.108,(HUB_TOP+.112)/2,.112-HUB_TOP,c.BRASS,16,Metal.SEATED)
+	cap.ring(0,.097,.128,.032,Color("54ebed"),16,Metal.SEATED)
+	cap.ring(0,.082,.149,.01,c.INK,16,Metal.SEATED)
+	for angle in [0.,PI]:
+		cap.bar(angle,.012,.066,.036,.159,.01,c.EDGE,0,false,false,true)
 	return cap.bake()
 
 # The punch's shoulder clears the index marks even at bottom dead
@@ -407,7 +419,7 @@ func approach(slot: int, fraction: float):
 	hand_on_fork = true
 	if slot: preview[slot-1] = clampf(fraction,0,1)
 
-func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling: bool, now: float):
+func tick(angle: float, turns: Array, input: int, output: int, drum: float, rolling: bool, now: float, payment := false):
 	# The hand owns the slide during a drag. Afterwards the spring
 	# returns only the open faces. A coupled face always seats immediately.
 	if hand_on_fork:
@@ -439,6 +451,7 @@ func tick(angle: float, turns: Array, input: int, output: int, drum: float, roll
 			if rolling and j==1:
 				if punch and punch.mesh!=stamp_castings[index]: punch.mesh = stamp_castings[index]
 				index = 3-index
+			elif payment: index = PAYMENT_CAP
 			var casting: ArrayMesh = selector_castings[index]
 			if pin.mesh!=casting: pin.mesh = casting
 		sleeves[j].rotation.z = wheels[j][0].rotation.y
