@@ -168,13 +168,17 @@ static func plan(s):
 	h.stop = h.start+distance if torque else h.start
 	s.Honey.tune(s)
 
-# Use the same governor choices as tune() without changing the coupling.
-static func preview(s,id: int) -> Vector3:
+# At station eleven the inlet valve starts drawing saved water on its own.
+static func with_runoff(s,id: int,prime: bool) -> bool:
+	return (prime or count(s)>=10) and s.fleet.rain.water[1-id/3]>0
+
+static func preview(s,id: int,prime := false) -> Vector3:
 	var r: Dictionary = s.fleet.rain
-	var recycled: bool = r.done>=10 and r.water[1-id/3]>0
+	var recycled := with_runoff(s,id,prime)
 	var extra := pressure(r.done,id)*gain(s,r.kits.back())*(.62 if recycled else 1.)
 	return forecast(s,extra)
 
+# Use the same governor choices as tune() without changing the coupling.
 static func forecast(s,extra: float) -> Vector3:
 	var best: Vector3 = s.Honey.forecast(s,s.Honey.gear(s),extra)
 	if s.Honey.shifting(s) and s.couplings[4]:
@@ -183,15 +187,19 @@ static func forecast(s,extra: float) -> Vector3:
 			if test.z>best.z: best = test
 	return best
 
-static func feed(s,id: int) -> bool:
+static func feed(s,id: int,prime := false) -> bool:
 	if not fitted(s) or id not in range(6) or s.Honey.pending(s) or s.brass<SEED: return false
 	var r: Dictionary = s.fleet.rain
 	var j := id/3
 	if r.pump[j]>=0 or r.beds[r.done] & (1<<id): return false
+	# Apply the saved water before engaging, so a heavy pair never
+	# sees an unassisted load or an intermediate governor shift.
+	var recycled := with_runoff(s,id,prime)
+	if prime and not recycled: return false
 	collect(s)
 	r.pump[j] = id
 	s.brass -= SEED
-	if r.done>=10 and r.water[1-j]>0:
+	if recycled:
 		r.water[1-j] -= 1
 		r.reuse[j] = true
 	plan(s)

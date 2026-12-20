@@ -105,9 +105,11 @@ func play(t):
 	assert(b.lines.size()==6)
 	check(t)
 	await t.capture("rain")
+	if "--prime" in OS.get_cmdline_user_args(): await prime_check(t)
 	share = t.hands_on or "--share" in OS.get_cmdline_user_args()
 	var shared := 0
 	var reused := 0
+	var automatic := 0
 	var returned := 0
 	var stops := 0
 	var plans := [0,0,0]
@@ -156,7 +158,10 @@ func play(t):
 				assert(r.pump[j]==next and absf(s.brass-funds+R.SEED)<.01,str([n,j,next,b.notice]))
 				assert(not R.fit(s,(kit+1)%3) and not R.feed(s,next))
 				assert(not R.return_flow(s,next))
-				if r.reuse[j]: reused += 1
+				if r.reuse[j]:
+					assert(n>=10)
+					automatic += 1
+					reused += 1
 				move(t,.1)
 				if n==0 and j==1 and r.beds[n]==0:
 					var p: Vector2 = b.port(g,n,0)
@@ -259,7 +264,8 @@ func play(t):
 	if share and fast: assert(shared==43 and returned==46)
 	else: assert(returned>=60 if fast or t.fieldwork else returned==0)
 	print("Rainworks shared ",shared)
-	print("Rainworks returns ",returned)
+	print("Rainworks returns ",returned," | automatic runoff ",automatic)
+	if fast: assert(automatic>0)
 	assert(not R.fit(s,0) and not R.feed(s,0))
 	await t.capture("bloom")
 	t.key(KEY_V)
@@ -294,6 +300,78 @@ func priority(n: int,id: int) -> int:
 	if id>=3 and (n/5+n%5)%3==2: return [0,2,1][k]
 	return k
 
+
+func prime_check(t):
+	var g = t.game
+	var b = t.map.rain
+	var original = g.state
+	var s = original.simulation_copy()
+	g.state = s
+	# Reach the first ridge with two real harvests.
+	for n in 2:
+		assert(R.fit(s,0))
+		for id in 6:
+			assert(R.feed(s,id))
+			s.advance_offline(180.)
+	assert(R.count(s)==2 and R.fit(s,2))
+	var r: Dictionary = s.fleet.rain
+	var lotus := [-1,-1]
+	var flax := -1
+	for id in 6:
+		if R.kind(2,id)==2: lotus[id/3] = id
+		if R.kind(2,id)==0 and id<3: flax = id
+	assert(not R.feed(s,lotus[1],true))
+	assert(R.feed(s,flax))
+	s.advance_offline(180.)
+	assert(r.water==[1,0] and R.feed(s,lotus[0]))
+	t.wait_for_drive(0.)
+	t.settle()
+	var a: Vector2 = b.reservoir(g,2,0)
+	var dest: Vector2 = b.target(g,2,lotus[1])
+	var funds: float = s.brass
+	var arc := R.lift(s,0)
+	await t.capture("stored")
+	t.pull(a,b.target(g,2,flax))
+	t.pull(a,a)
+	assert(s.brass==funds and r.water==[1,0] and r.pump[1]<0)
+	s.brass = R.SEED-1
+	t.pull(a,dest)
+	assert(r.water==[1,0] and r.pump[1]<0)
+	s.brass = funds
+	b.refresh(s,2,2)
+	var cold: Vector3 = b.bed_reading(s,lotus[1])
+	var warm: Vector3 = b.bed_reading(s,lotus[1],true)
+	assert(cold.z==0. and warm.z>0.,str([cold,warm]))
+	t.click(a,true,false)
+	assert(b.held==b.RESERVOIR)
+	t.move_to(dest)
+	await t.capture("prime")
+	t.click(dest,false,false)
+	assert(s.brass==funds-R.SEED and r.water==[0,0] and r.reuse[1])
+	assert(r.pump==lotus and is_equal_approx(R.lift(s,0),arc))
+	assert(warm.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
+	assert(not R.feed(s,lotus[1],true))
+	g._process(1.)
+	await t.capture("primed")
+	continuity(s)
+	s.advance_offline(360.)
+	assert(not R.active(s) and r.water==[1,1])
+	# Reverse the route, using the other reservoir on the remaining iris.
+	g._process(0.)
+	var iris: int = 3-flax-lotus[0]
+	var back: Vector2 = b.reservoir(g,2,1)
+	t.pull(back,b.target(g,2,lotus[0]))
+	assert(r.water==[1,1] and r.pump==[-1,-1])
+	t.pull(back,b.target(g,2,iris))
+	assert(r.water==[1,0] and r.reuse[0] and r.pump[0]==iris)
+	assert(R.feed(s,4 if lotus[1]==3 else 3))
+	g._process(0.)
+	t.pull(a,b.port(g,2,1))
+	assert(r.water==[0,0] and r.reuse==[true,true])
+	print("Rainworks priming | two lotus lifts | ",cold," → ",warm)
+	g.state = original
+	t.wait_for_drive(0.)
+	t.settle()
 
 func test_stall(t,s):
 	var b = t.map.rain

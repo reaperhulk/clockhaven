@@ -295,6 +295,11 @@ func hit(g,n: int,p: Vector2) -> int:
 		if port(g,n,j).distance_to(p)<39: return j
 	return -1
 
+const RESERVOIR := 40
+
+func reservoir(g,n: int,j: int) -> Vector2:
+	return port(g,n,j)+Vector2(-64,0)
+
 func press(g,p: Vector2) -> bool:
 	held = -1
 	if not inside:
@@ -314,12 +319,31 @@ func press(g,p: Vector2) -> bool:
 	for id in g.state.fleet.rain.pump:
 		if held<0 and (R.can_return(g.state,id) or R.can_share(g.state,id)) and target(g,stage,id).distance_to(p)<33:
 			held = 20+id
+	for j in 2:
+		if held<0 and g.state.fleet.rain.water[j] and reservoir(g,stage,j).distance_to(p)<24.:
+			held = RESERVOIR+j
 	if held<0: held = hit(g,stage,p)
 	return true
 
 func warn(message: String):
 	notice = message
 	until = Time.get_ticks_msec()+2500
+
+func plant(g,p: Vector2,bank: int,prime: bool) -> bool:
+	var s = g.state
+	for id in range(3*bank,3*bank+3):
+		if target(g,stage,id).distance_to(p)>=38: continue
+		if R.feed(s,id,prime):
+			if prime: warn("Primed with runoff   •   38% less load")
+			return true
+		if s.fleet.rain.beds[stage] & (1<<id): warn("Already flowering")
+		elif s.fleet.rain.pump[bank]>=0: warn("This pump is occupied")
+		elif s.Honey.pending(s): warn("Wait for the bee to finish")
+		elif s.brass<R.SEED: warn("Need 12M brass to plant")
+		else: warn("No runoff left")
+		return false
+	if not prime: warn("Drag a pump to a bed on its own bank")
+	return false
 
 func release(g,p: Vector2):
 	var k := held
@@ -333,7 +357,16 @@ func release(g,p: Vector2):
 	var s = g.state
 	if not inside or k<0 or stage!=R.count(s): return
 	notice = ""
-	if k>=30:
+	var prime := k in [RESERVOIR,RESERVOIR+1]
+	if prime:
+		var bank := 1-(k-RESERVOIR)
+		if hit(g,stage,p)==bank:
+			if not R.divert(s,1-bank):
+				warn("Choose a working pump without runoff")
+				return
+			warn("Runoff diverted   •   38% less load on the receiving pump")
+		elif not plant(g,p,bank,true): return
+	elif k>=30:
 		if not g.north.organ.button(k-26).has_point(p): return
 		if k==33: s.Honey.allocate(s,0)
 		else:
@@ -369,20 +402,8 @@ func release(g,p: Vector2):
 			warn("Route runoff to a working pump with no supply")
 			return
 		warn("Runoff diverted   •   38% less load on the receiving pump")
-	else:
-		var id := -1
-		for i in range(3*k,3*k+3):
-			if target(g,stage,i).distance_to(p)<38: id = i
-		if id<0:
-			warn("Drag a pump to a bed on its own bank")
-			return
-		if not R.feed(s,id):
-			if s.fleet.rain.beds[stage] & (1<<id): warn("Already flowering")
-			elif s.fleet.rain.pump[k]>=0: warn("This pump is occupied")
-			elif s.Honey.pending(s): warn("Wait for the bee to finish")
-			else: warn("Need 12M brass to plant")
-			return
-	if k>=20 and k<30: g.play_sound(SPILL,-7.)
+	elif not plant(g,p,k,false): return
+	if prime or (k>=20 and k<30): g.play_sound(SPILL,-7.)
 	else: g.play_sound(g.SEAT if k>=10 else g.LATCH,-7.)
 	g.save()
 
@@ -402,9 +423,10 @@ func refresh(s,n: int,kit: int):
 	refresh_at = now+160
 	readings.clear()
 
-func bed_reading(s,id: int) -> Vector3:
-	if not readings.has(id): readings[id] = R.preview(s,id)
-	return readings[id]
+func bed_reading(s,id: int,prime := false) -> Vector3:
+	var key := id+10 if prime else id
+	if not readings.has(key): readings[key] = R.preview(s,id,prime)
+	return readings[key]
 
 # Route around the input hub. The receiving clutch meters the flow,
 # so the beads stop when that pump is braked or its shaft stalls.
@@ -431,6 +453,7 @@ func overlay(h) -> Array:
 	var n := R.count(s)
 	var title := "Rainworks   •   Terrace %d / 6   •   %d / 30 stations"%[R.bay(s)+1,n]
 	if wide: return [title,"V or tap to return to the pumps"]
+	var source := held-RESERVOIR if held in [RESERVOIR,RESERVOIR+1] else -1
 	var forecast_id := -1
 	var returning := -1
 	var ready := false
@@ -498,12 +521,14 @@ func overlay(h) -> Array:
 					if r.beds[n] & (1<<id) or r.pump[j]>=0: continue
 					var dest := target(g,n,id)
 					var ink: Color = DYE[R.kind(n,id)].lightened(.29)
-					var test := bed_reading(s,id)
+					var prime := source==1-j
+					var test := bed_reading(s,id,prime)
+					if prime: ink = AQUA
 					var rate := test.z*R.gain(s,kit)
 					var speed := "%.1f rpm"%rate if rate>0 else "Stall"
 					if rate<=0: ink = h.GOLD
-					var cursor: Vector2 = g.north.pointer if held==j else h.mouse
-					if (held==j or held<0) and dest.distance_to(cursor)<38:
+					var cursor: Vector2 = g.north.pointer if held==j or prime else h.mouse
+					if (held==j or held<0 or prime) and dest.distance_to(cursor)<38:
 						forecast_id = id
 						path_color = h.MINT if rate>0 else h.GOLD
 						ink = path_color
@@ -513,7 +538,19 @@ func overlay(h) -> Array:
 					h.label(dest.x-40,dest.y+15,speed,14,h.WHITE,false,80)
 				if r.water[j] and not r.reuse[1-j] and r.pump[1-j]>=0:
 					tip = "Drag the pump with blue drops to the opposite pump for 38% less load"
-				for drop in r.water[j]: h.draw_circle(p+Vector2(-54,14*(drop-1)),5,h.MINT)
+				if r.water[j]:
+					var tank := reservoir(g,n,j)
+					h.draw_circle(tank,21,h.INK)
+					h.draw_arc(tank,20,0,TAU,40,AQUA if source==j else h.EDGE,2,true)
+					for drop in r.water[j]:
+						var center := tank+Vector2(11*(drop-.5*(r.water[j]-1)),2)
+						var radius := 6. if r.water[j]==1 else 4.5
+						h.draw_colored_polygon(PackedVector2Array([center+Vector2.UP*radius*1.9,
+							center+Vector2.LEFT*radius,center+Vector2.RIGHT*radius]),AQUA)
+						h.draw_circle(center,radius,AQUA,true,-1,true)
+						h.draw_circle(center+Vector2(-1,-1),1.5,h.WHITE,true,-1,true)
+					if n<10 and r.pump[1-j]<0 and ((r.beds[n]>>(3*(1-j))) & 7)!=7:
+						tip = "Drag blue drops to a bed across the channel for 38% less load"
 				if r.park==j:
 					h.panel(p.x-34,p.y-17,68,34,h.INK,h.GOLD,10)
 					h.label(p.x-34,p.y+5,"Brake",15,h.GOLD,true,68)
@@ -523,6 +560,31 @@ func overlay(h) -> Array:
 				tip = "Flower to opposite pump   −38%   •   To its own pump at 50%   −32%"
 			elif cross and held<0:
 				tip = "Drag a ringed flower to the opposite pump for −38% load or save the runoff"
+			if source>=0:
+				var bank := 1-source
+				var a := reservoir(g,n,source)
+				var pump := port(g,n,bank)
+				if r.reuse[bank]:
+					tip = "The opposite pump already has runoff"
+				elif r.pump[bank]<0 and ((r.beds[n]>>(3*bank)) & 7)==7:
+					tip = "All beds across the channel are flowering"
+				elif r.pump[bank]<0:
+					tip = "Prime a bed across the channel   •   One drop cuts its load by 38%"
+					var elbow := reservoir(g,n,bank)
+					var start := a.move_toward(elbow,21.)
+					var bend := Vector2.LEFT*64.
+					var path := PackedVector2Array()
+					for i in 25:
+						path.append(start.bezier_interpolate(start+bend,elbow+bend,elbow,i/24.))
+					h.draw_polyline(path,h.INK,9.,true)
+					h.draw_polyline(path,AQUA,3.,true)
+					a = elbow
+				else:
+					tip = "Send the drop to the working pump across the channel"
+					h.ring(pump,39,AQUA)
+				var dest: Vector2 = g.north.pointer
+				if forecast_id>=0: dest = target(g,n,forecast_id).move_toward(a,38.)
+				if dest.distance_to(a)>1.: g.north.arrow(h,a,dest,AQUA)
 			if held in [0,1]:
 				var a := port(g,n,held)
 				var dest: Vector2 = g.north.pointer
@@ -583,10 +645,16 @@ func overlay(h) -> Array:
 		else:
 			tip = "Return to this pump for −32%   •   No new beds need this runoff"
 	elif forecast_id>=0:
-		var test := bed_reading(s,forecast_id)
+		var test := bed_reading(s,forecast_id,source>=0)
 		var color: Color = h.MINT if test.z>0 else h.GOLD
-		h.label(812,517,"After opening   %.1f / %.1f N·m"%[test.x,test.y],17,color)
+		var load := "After opening   %.1f / %.1f N·m"%[test.x,test.y]
+		if source>=0 and n<10:
+			var plain := bed_reading(s,forecast_id)
+			load = "Runoff   %.1f → %.1f / %.1f N·m"%[plain.x,test.x,test.y]
+		h.label(812,517,load,17,color)
 		footer = "%s   •   %.2f pump rpm"%[R.FLOWER[R.kind(n,forecast_id)],test.z*R.gain(s,kit)]
+		if source>=0:
+			footer = "%s   −38%%   •   %.2f pump rpm"%[R.FLOWER[R.kind(n,forecast_id)],test.z*R.gain(s,kit)]
 		if test.z<=0.:
 			footer = "Would stall   •   Let the other pump finish" if R.active(s) else "Would stall   •   Fit a slower set"
 	elif n<R.SIZE:
