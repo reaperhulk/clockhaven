@@ -345,7 +345,7 @@ func press(game,p: Vector2) -> bool:
 	if overlook:
 		held = 6
 		return true
-	if game.state.Skyway.ready(game.state) and game.north.bridge.LINK.has_point(p):
+	if game.state.Skyway.accessible(game.state) and game.north.bridge.LINK.has_point(p):
 		held = 7
 		return true
 	var id := hit(game,p)
@@ -504,9 +504,12 @@ func overlay(h) -> Array:
 			h.ring(eye,29,h.GOLD if target==threaded else h.MINT)
 			h.label(eye.x-16,eye.y+6,str(threaded+1),17,h.WHITE,true,32)
 		else: map.arrow(h,source,end)
-	if level==12:
+	if s.Skyway.accessible(s):
 		h.panel(810,595,399,50,h.INK,h.GOLD,12)
-		h.label(810,627,"Skyway   •   %d / 12 spans   →"%s.Skyway.count(s),19,h.GOLD,true,399)
+		var link := "Skyway   •   %d / 12 spans   →"%s.Skyway.count(s)
+		if level<12: link = "Try Skyway gears   →"
+		elif s.Skyway.trial(s)>=0: link = "Skyway   •   Engage the hoist   →"
+		h.label(810,627,link,19,h.GOLD,true,399)
 	else:
 		h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
 		var tip := "Drag silk through a dock to its pin for a lighter lift"
@@ -548,6 +551,7 @@ func overlay(h) -> Array:
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
 		title = "Carrier %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
 		help = "Fill another dock or move the clutch to change speed" if level<3 else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
+		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
 		for i in 3:
 			if A.can_tie(s,i): help = "Drag a teal pin to the matching dock to cut its load by 70%"
 		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:

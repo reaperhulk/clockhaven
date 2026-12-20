@@ -21,6 +21,9 @@ var block: Node3D
 var cable: Node3D
 var crossed := 0
 var seated := false
+var testing := false
+var bed: Node3D
+var deployed := false
 var samples := []
 var approach := [0.,0.,0.]
 
@@ -72,6 +75,7 @@ func create(map):
 	var c = map.city
 	root = c.group(map.yard.base,Vector3.ZERO)
 	var body = c.group(root,Vector3.ZERO)
+	bed = body
 	body.rotation.y = PI/2
 	rail(c,body,6.4,COPPER)
 	for j in [1,2]:
@@ -240,12 +244,21 @@ func add_span(map,s,n: int):
 	decks.append({"drum":drum,"out":out,"foot":foot,"beam":beam,"screw":screw,"k":k})
 
 func sync(map,s):
-	if not S.ready(s):
+	var progress := S.beacon_progress(s)
+	if progress<=0.:
 		approach.fill(0.)
 		if root: root.hide()
 		return
 	if not root: create(map)
 	root.show()
+	if progress<.35 or not deployed:
+		# Raise the support first. Each casting keeps its pitch radius.
+		bed.scale.y = maxf(.001,smoothstep(0.,.15,progress))
+		for i in 2:
+			var rise := smoothstep(.15+.10*i,.25+.10*i,progress)
+			inlet[i].visible = rise>0.
+			inlet[i].get_child(0).scale.y = maxf(.001,rise)
+		deployed = progress>=.35
 	var last: float = map.yard.drive_phase
 	for g in inlet:
 		last = map.city.mesh_phase(PI/2,last,32,32)
@@ -273,17 +286,26 @@ func sync(map,s):
 		d.beam.position.y = -S.RISE*(1.-lift)
 		d.screw.rotation.y = fmod(-TAU*S.TURNS[n]*lift,TAU)
 	drive_phase = last
-	if inside and held in range(3) and line.size()==S.count(s) and line.size()<S.LOAD.size():
+	var choice := held if inside and held in range(3) else S.trial(s)
+	if choice>=0 and line.size()==S.count(s) and line.size()<S.LOAD.size():
 		if not samples:
 			for teeth in S.TEETH: samples.append(map.wheel(root,Vector3.ZERO,teeth,map.city.COPPER))
 		var angle := bearing(line.size())
-		var wheel = samples[held]
-		wheel.position = end(s,line.size())+Vector3.BACK.rotated(UP,angle)*length_of(held)*.5
-		wheel.rotation.y = fmod(map.city.mesh_phase(angle,last,32,S.TEETH[held]),TAU)
-		for k in 3: samples[k].visible = k==held
+		var wheel = samples[choice]
+		wheel.position = end(s,line.size())+Vector3.BACK.rotated(UP,angle)*length_of(choice)*.5
+		wheel.rotation.y = fmod(map.city.mesh_phase(angle,last,32,S.TEETH[choice]),TAU)
+		for k in 3: samples[k].visible = k==choice
 	else:
 		for wheel in samples: wheel.hide()
-	rig(map,s)
+	if progress>=1.:
+		rig(map,s)
+	else:
+		# The fleet still owns the beacon meshes until all are seated.
+		block.hide()
+		cable.hide()
+		for i in 3:
+			ships[i].hide()
+			ropes[i].hide()
 
 func card(i: int) -> Rect2:
 	return Rect2(808,195+i*83,406,74)
@@ -296,17 +318,27 @@ func point(game,k: int,tip := false) -> Vector2:
 	if tip and S.working(s): p.y -= S.RISE*(1.-S.fraction(s))
 	return game.screen_point(p)
 
+func lift_button(hub: Vector2) -> Rect2:
+	return Rect2(hub+Vector2(122,-21),Vector2(84,42))
+
+func lift_hit(game,k: int,p: Vector2) -> bool:
+	var hub := point(game,k)
+	return hub.distance_to(p)<45 or lift_button(hub).has_point(p)
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	var s = game.state
 	toast = ""
 	seated = false
+	# A free drag stays free even if the last beacon seats mid-gesture.
+	testing = not S.ready(s) or S.trial(s)>=0
 	held = -1
 	if wide: held = 9
 	elif LINK.has_point(p): held = 8
 	elif s.Rose.open(s) and game.north.lathe.LINK.has_point(p): held = 10
 	elif S.count(s)<S.LOAD.size():
 		if S.spans(s).size()==S.count(s):
+			if S.trial(s)>=0 and S.ready(s) and lift_hit(game,S.trial(s),p): held = 11
 			for k in 3:
 				if card(k).has_point(p): held = k
 		elif S.working(s):
@@ -334,7 +366,12 @@ func release(game,p: Vector2):
 		if LINK.has_point(p): game.north.view_yard(game,false)
 		return
 	if from<0 or S.count(s)>=S.LOAD.size(): return
-	if from==7:
+	if from==11:
+		var k := S.trial(s)
+		if k>=0 and lift_hit(game,k,p):
+			ok = S.place(s,k)
+			if not ok: toast = "Save more brass or refit a ship for Trade"
+	elif from==7:
 		if crossed==3: ok = S.link(s)
 	elif from<3:
 		for wheel in samples: wheel.hide()
@@ -342,7 +379,7 @@ func release(game,p: Vector2):
 		var outer := p.distance_to(point(game,from,true))
 		var recall := seated and outer<42 and outer<distance
 		if recall or distance<60:
-			ok = S.place(s,from,recall)
+			ok = S.fit(s,from) if testing else S.place(s,from,recall)
 			if not ok: toast = "Save more brass or refit a ship for Trade"
 	elif S.spans(s).size()>S.count(s):
 		var k: int = S.spans(s).back().gear
@@ -374,10 +411,16 @@ func overlay(h) -> Array:
 	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
 	h.label(812,156,title,26,h.WHITE,true)
 	h.panel(810,595,399,50,h.INK,h.MINT,12)
-	h.label(810,627,"Silk fleet   •   Refit ships",18,h.MINT,true,399)
-	var lift: int = s.Air.total(s,0)/4
+	if S.ready(s): h.label(810,627,"Silk fleet   •   Refit ships",18,h.MINT,true,399)
+	var lift: int = s.fleet.roles.count(0)
 	h.label(798,546,"%d Lift   •   %d Trade   •   %d%% off gears"%[lift,3-lift,(3-lift)*20],17,h.GOLD,false,424)
-	h.label(798,572,"Refit ships for more torque or lower prices",15,h.FAINT,false,424)
+	var waiting := not S.ready(s)
+	var test := S.trial(s)
+	var note := "Refit ships for more torque or lower prices"
+	if waiting:
+		note = "Last beacon   %d%%   •   Estimates use current motor"%floori(S.beacon_progress(s)*100.)
+		h.label(810,627,"← Silk fleet   •   Check beacons",18,h.MINT,true,399)
+	h.label(798,572,note,15,h.FAINT,false,424)
 	if n==S.LOAD.size():
 		h.panel(808,452,406,61,h.INK,h.GOLD,13)
 		h.label(808,490,"Rose lathe   →",21,h.GOLD,true,406)
@@ -394,14 +437,14 @@ func overlay(h) -> Array:
 			var f := S.forecast(s,k,0)
 			var linked := S.linked(s,k)
 			var price := S.price(s,k)
-			h.panel(808,y,406,74,h.INK,h.GOLD if held==k else h.EDGE,12)
+			h.panel(808,y,406,74,h.INK,h.GOLD if held==k or test==k else h.EDGE,12)
 			h.cog(Vector2(844,y+37),13+k*4,h.GOLD)
 			h.label(880,y+21,"%d teeth   •   %s brass"%[S.TEETH[k],h.amount(price)],18,h.WHITE if s.brass>=price else h.CORAL,true)
 			h.label(880,y+44,"Solo",15,h.FAINT)
 			h.label(959,y+44,"%.1f / %.1f N·m   •   %s"%[f.x,f.y,estimate(n,f.z)],15,h.MINT if f.z else h.CORAL)
 			h.label(880,y+64,"Linked",15,h.FAINT)
 			h.label(959,y+64,"%.1f / %.1f N·m   •   %s"%[linked.x,linked.y,estimate(n,linked.z)],15,h.GOLD if linked.z else h.CORAL)
-		var choice := held if held in range(3) else 1
+		var choice := held if held in range(3) else (test if test>=0 else 1)
 		var hub := point(game,choice)
 		var tip := point(game,choice,true)
 		var guided := trained and held in range(3) and seated
@@ -415,7 +458,25 @@ func overlay(h) -> Array:
 				h.draw_circle(tip,26,h.INK)
 				h.ring(tip,28,h.GOLD if pulling else h.MINT)
 				h.label(tip.x-27,tip.y+6,"Tow",16,h.MINT,true,54)
-		target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
+		if testing and held in range(3):
+			help = "Release on the hub to try this wheel for free   •   Hoist idle"
+		elif waiting or test>=0:
+			if held not in range(3):
+				var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*S.ratio(choice)*60./TAU
+				title = "Try a wheel on the bearing" if test<0 else "%d teeth   •   %.1f rpm   •   Hoist idle"%[S.TEETH[choice],rpm]
+			help = "Try wheels for free   •   The hoist unlocks when all three beacons seat"
+			if not waiting: help = "Tap the hub to start for %s brass   •   Drag another wheel to swap"%h.amount(S.price(s,test))
+		if test>=0 and held not in range(3):
+			if not waiting:
+				var button := lift_button(hub)
+				h.draw_line(hub+Vector2(14,0),button.get_center(),h.GOLD,2,true)
+				h.ring(hub,14,h.GOLD)
+				h.panel(button.position.x,button.position.y,84,42,h.INK,h.GOLD,12)
+				h.label(button.position.x,hub.y+6,"Lift",18,h.GOLD,true,84)
+		elif testing and held in range(3):
+			h.ring(hub,16,h.MINT)
+		else:
+			target(h,hub,str(S.TEETH[choice]) if held in range(3) else "+")
 		h.label(798,483,"%d turns   •   %.0f N·m at drum   •   Estimated time"%[S.TURNS[n],S.LOAD[n]],16,h.WHITE,false,424)
 	elif S.working(s):
 		var a: Dictionary = line.back()

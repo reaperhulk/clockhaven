@@ -135,6 +135,59 @@ func thread_test(t):
 	t.released = released
 	t.gaps.resize(gestures)
 
+func try_landing(t):
+	var g = t.game
+	var s = g.state
+	var b = t.map.bridge
+	assert(not s.Skyway.ready(s) and not s.Skyway.place(s,0))
+	await t.capture("trial-link")
+	t.visit(b.LINK.get_center())
+	assert(b.inside and not b.decks)
+	# The final beacon can seat between mouse down and mouse up.
+	var late = s.simulation_copy()
+	assert(b.press(g,b.card(1).get_center()))
+	late.advance_offline(90.)
+	var before: float = late.brass
+	g.state = late
+	b.release(g,b.point(g,1))
+	g.state = s
+	assert(late.Skyway.ready(late) and late.Skyway.trial(late)==1)
+	assert(late.brass==before and not late.Skyway.spans(late))
+	for k in [2,0]:
+		t.wait_for_drive(t.decision)
+		var hub: Vector2 = b.point(g,k)
+		var load := A.load_at(s)
+		var funds: float = s.brass
+		t.pull(b.card(k).get_center(),hub)
+		assert(s.Skyway.trial(s)==k and s.brass==funds and load==A.load_at(s))
+		t.wait_for_drive(.1)
+		var wheel: Node3D = b.samples[k]
+		assert(wheel.visible and not s.Skyway.working(s))
+		var angle := wheel.rotation.y
+		var shaft: float = s.shafts[4]
+		t.wait_for_drive(.6)
+		var delta: float = (s.shafts[4]-shaft)*s.Skyway.ratio(k)
+		assert(delta>0. and absf(angle_difference(angle-delta,wheel.rotation.y))<.00001)
+		train.mesh(b.inlet.back(),wheel,32,s.Skyway.TEETH[k])
+		t.pull(hub,hub)
+		assert(not s.Skyway.spans(s))
+		await t.capture("trial%d"%k)
+	var copy = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		copy = s.get_script().new()
+		copy.restore(0.)
+	assert(copy.Skyway.trial(copy)==0 and not copy.Skyway.ready(copy))
+	copy.advance_offline(90.)
+	assert(copy.Skyway.ready(copy) and not copy.Skyway.spans(copy))
+	var fee: int = copy.Skyway.price(copy,0)
+	var balance: float = copy.brass
+	assert(copy.Skyway.place(copy,0) and copy.brass==balance-fee)
+	assert(copy.Skyway.trial(copy)==-1 and not copy.Skyway.fit(copy,1))
+	t.visit(b.LINK.get_center())
+	assert(t.map.yard.inside)
+	print("PASS: two free Skyway trials during beacon lift")
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -238,6 +291,8 @@ func play(t):
 				y.sync(t.map,s)
 				assert(is_equal_approx(y.coils[i].scale.z,y.TRAVEL))
 		for frame in 2000:
+			if n==3 and fast and s.Skyway.trial(s)<0 and s.Skyway.beacon_progress(s)>=.5 and "--no-trial" not in OS.get_cmdline_user_args():
+				await try_landing(t)
 			var old := A.angles(s)
 			var shaft: float = s.shafts[4]
 			var fast_drive := A.high(s)

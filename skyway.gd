@@ -12,6 +12,27 @@ const COURSE := [.12,.44,.75,.95,.58,.22,-.15,-.56,-.25,.14,.46,.8]
 static func ready(s) -> bool:
 	return s.Air.total(s)==12
 
+# The last beacon sets the pace. Each hoist has its own start angle.
+static func beacon_progress(s) -> float:
+	if s.fleet.has("spans"): return 1.
+	if not s.fleet.has("docks"): return 0.
+	var progress := 1.
+	for i in 3:
+		if s.fleet.docks[i].size()!=4: return 0.
+		if s.Air.active(s,i): progress = minf(progress,s.Air.fraction(s,i))
+	return progress
+
+static func accessible(s) -> bool:
+	return beacon_progress(s)>=.35
+
+static func trial(s) -> int:
+	return s.fleet.get("landing_wheel",-1)
+
+static func fit(s,k: int) -> bool:
+	if not accessible(s) or k not in range(3) or spans(s): return false
+	s.fleet.landing_wheel = k
+	return true
+
 static func spans(s) -> Array:
 	return s.fleet.get("spans",[])
 
@@ -30,7 +51,7 @@ static func fraction(s) -> float:
 	return inverse_lerp(a.start,a.stop,s.shafts[4])
 
 static func price(s,k: int) -> int:
-	return (3+k*2)*(4+count(s))*50000*(10-s.Air.total(s,1)/4*2)/10
+	return (3+k*2)*(4+count(s))*50000*(10-s.fleet.get("roles",[]).count(1)*2)/10
 
 static func ratio(k: int) -> float:
 	return 32./TEETH[k]
@@ -77,6 +98,7 @@ static func place(s,k: int,recall := false) -> bool:
 	var n := count(s)
 	if n>=LOAD.size() or spans(s).size()!=n or s.brass<price(s,k): return false
 	s.brass -= price(s,k)
+	s.fleet.erase("landing_wheel")
 	if not s.fleet.has("spans"): s.fleet.spans = []
 	s.fleet.spans.append({"gear":k,"start":s.shafts[4],"stop":s.shafts[4]+TAU*TURNS[n]/ratio(k),"latched":false,"mask":7 if recall else 0,"harness":recall})
 	s.North.govern(s)

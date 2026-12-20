@@ -4099,15 +4099,15 @@ func controls_menu():
 				["V","Lift the cutting head"]])
 		elif skyway:
 			control_section(670,175,"Skyway",[
-				["Wheel → bearing","Start a solo lift"],
-				["Ship → pier","Tow the platform"],
-				["Trace ships 1–2–3","Join all three lines"],
+				["Wheel → bearing","Test during beacon lift"],
+				["Tap trial hub","Pay and start the lift"],
+				["Ship → pier","Tow or trace all 3 ships"],
 				["Output → pier","Connect the next span"],
 				["Bearing → Tow","Recall a linked fleet"],
 				["V","See the whole bridge"]])
 		elif fleet:
 			control_section(670,175,"Silk fleet",[
-				["Spool → dock","Lift or Trade for the ship"],
+				["Beacons at 35%","Try Skyway gears for free"],
 				["Spool → dock → pin","Fit and tie in one drag"],
 				["Teal pin → dock","Match the ship or row"],
 				["Dock → next pin","Chain ties before release"],

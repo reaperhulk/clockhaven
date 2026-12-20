@@ -256,6 +256,10 @@ The fleet replay also compares copies of the same three-beacon lift after stall 
 
 ## Skyway
 
+The slowest beacon drives the inlet assembly. The support rises over the first 15% of travel, then each 32-tooth wheel takes another 10%. At 35% the player can mesh a trial wheel. Its speed follows the actual shaft while the hoist remains disengaged. The choice survives saving and offline progress. Only a tap on the seated hub after all three beacons finish spends brass. A drag begun during the trial stays free even if the last beacon finishes before release.
+
+Use `--no-trial` in the fleet replay to compare the direct purchase route. From the same Silk fleet save, testing 48 then 16 teeth reduced the longest gap between inputs from 39 to 26.8 seconds. Both runs took 126.1 seconds through the fleet.
+
 The twelve spans are the first specialization challenge. A chosen gear remains part of the bridge. It sets both hoist speed and span length. The output gear seats only when the player connects it after the lift. Each 32-tooth output restores the original shaft speed and direction.
 
 | Hoist | Span length | Speed and reflected load |

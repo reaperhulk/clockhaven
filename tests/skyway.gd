@@ -139,7 +139,18 @@ func play(t):
 			t.gaps.resize(gestures)
 			t.game._process(0.)
 		var recall := assist and S.trained(s)
-		if recall:
+		if n==0 and S.trial(s)>=0:
+			if S.trial(s)!=k: t.pull(b.card(k).get_center(),p)
+			assert(S.trial(s)==k)
+			b.sync(t.map,s)
+			var funds: float = s.brass
+			var angle: float = b.samples[k].rotation.y
+			assert(b.lift_hit(t.game,k,b.lift_button(p).get_center()))
+			t.pull(p,p)
+			assert(s.brass==funds-fee and S.trial(s)==-1)
+			b.sync(t.map,s)
+			assert(absf(angle_difference(angle,b.decks[0].drum.rotation.y))<.00001)
+		elif recall:
 			await try_recall(t,k,n==4)
 		else:
 			t.pull(b.card(k).get_center(),p)
