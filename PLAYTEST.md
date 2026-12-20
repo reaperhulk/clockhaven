@@ -8,6 +8,8 @@ With the clock restored, choose **Display → Soundtrack → Quayside** and clos
 
 On a district lift, turn Music off and let the motor run. Change gear, then try a hand stroke. Can you hear the speed change and tell your own strokes from powered ones? Does a particular click stand out enough to get irritating?
 
+Zoom in on the Brassworks press and leave the controls alone for 40 seconds. Can you still hear the rhythm? Open **Display → Soundtrack**, listen to a piece and return to the press. Does the machinery come back too loudly?
+
 After 20 minutes, try lowering Music and Gears separately in Display. Which sound, if any, did you want to turn down first?
 
 ## Try a later machine

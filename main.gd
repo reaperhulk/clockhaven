@@ -3268,6 +3268,7 @@ func update_world_layer():
 	if camera.get_cull_mask_value(1)!=show_city: camera.set_cull_mask_value(1,show_city)
 
 func _process(delta):
+	race_sound.idle_seconds = minf(36.,race_sound.idle_seconds+delta)
 	chamber.tick(self,delta)
 	update_world_layer()
 	pawl_cooldown = maxf(0,pawl_cooldown-delta)
@@ -3469,7 +3470,11 @@ func _exit_tree():
 		if index>0: AudioServer.remove_bus(index)
 	panners.clear()
 
+# Slight differences in successive blanks, indexed by the real stroke
+# so moving the camera cannot restart the pattern.
+const PRESS_PITCH := [1.,.987,1.019,1.006,.979,1.013,.994]
 func sound_press(speed: float):
+	if race_sound.listening(self): return
 	var frame := island.press.frame
 	if not is_instance_valid(frame) or not frame.is_visible_in_tree(): return
 	var bed := frame.to_global(Vector3(0,island.press.BED,0.325))
@@ -3478,7 +3483,9 @@ func sound_press(speed: float):
 	var facing := frame.global_basis.z.dot(camera.global_basis.z)
 	var gain := smoothstep(0.05,0.65,facing)*(1.0-smoothstep(3,12,zoom))
 	gain *= clampf(speed/3,0.15,1.0)
-	if gain>0.04: play_sound(PRESS_HIT,linear_to_db(gain),point.x)
+	if gain>0.04:
+		var stroke := floori(state.output_angle/TAU)
+		play_sound(PRESS_HIT,linear_to_db(gain)+race_sound.ambient_db(),point.x,PRESS_PITCH[posmod(stroke,PRESS_PITCH.size())])
 
 # Keep the three sustained parts and the player's strikes independent.
 func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
@@ -3754,9 +3761,12 @@ func act(action, hand_fitted := false):
 	save()
 
 func _input(event):
-	if playtest and started_at>=0:
-		if event is InputEventMouseButton or event is InputEventGesture or (event is InputEventKey and not event.echo) or (event is InputEventMouseMotion and event.button_mask):
-			gaps.interrupt(Time.get_ticks_msec()-started_at)
+	if (event is InputEventMouseButton or event is InputEventGesture
+			or (event is InputEventKey and not event.echo)
+			or (event is InputEventMouseMotion and event.button_mask)
+			or event is InputEventScreenTouch or event is InputEventScreenDrag):
+		race_sound.idle_seconds = 0.
+		if playtest and started_at>=0: gaps.interrupt(Time.get_ticks_msec()-started_at)
 	if rewinding>0: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_M and event.shift_pressed and not event.ctrl_pressed and not event.meta_pressed:

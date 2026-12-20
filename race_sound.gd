@@ -8,6 +8,15 @@ var hub := -1
 var phase := 0.
 var level := 1
 var player: AudioStreamPlayer
+# Only the continuously repeating machinery recedes. A completed job,
+# a shift or a stall must still be audible after a long wait.
+var idle_seconds := 0.
+
+func ambient_db() -> float:
+	return -9.*smoothstep(12.,36.,idle_seconds)
+
+func listening(game) -> bool:
+	return game.chamber.browsing or game.carillon.open or game.chamber.foreground>0
 
 func setup(game):
 	var cfg := ConfigFile.new()
@@ -38,7 +47,7 @@ func quiet():
 func tick(game, travel: float, dt: float):
 	if not player: return
 	var s = game.state
-	if not level or s.muted or not s.levels[0] or game.carillon.open or game.chamber.foreground>0:
+	if not level or s.muted or not s.levels[0] or listening(game):
 		stop()
 		return
 	# Discard catch-up frames and stop at a locked shaft. Never let a
@@ -126,5 +135,5 @@ func tick(game, travel: float, dt: float):
 	player.pitch_scale = rate
 	if not player.playing:
 		player.play(fposmod(start,TAU)*sample.get_length()/TAU)
-	var gain: float = GAIN[level]*proximity*load*smoothstep(.05,.85,rate)
+	var gain: float = GAIN[level]*proximity*load*smoothstep(.05,.85,rate)*db_to_linear(ambient_db())
 	player.volume_linear = lerpf(player.volume_linear,gain,1.-exp(-dt*6.))

@@ -44,6 +44,57 @@ func check_geometry():
 		var gap: float = press.ram.position.y+ram_bottom-bed
 		assert(gap>=-0.000001 and absf(gap-0.18*(1-cos(angle)))<0.000001)
 
+# Leave the camera on the working press. Verify that the sound follows
+# real strokes throughout the fade and never queues hits during a solo.
+func check_idle():
+	var roll = game.race_sound
+	var s = game.state
+	roll.setup(game)
+	roll.level = 1
+	roll.idle_seconds = 0.
+	game.focus = press.frame.to_global(Vector3(0,1.08,.23))
+	game.yaw = press.frame.get_parent().rotation.y
+	game.pitch = .33
+	game.zoom = game.CLOSE_ZOOM
+	game.update_camera()
+	s.shift(true)
+	var active := 0.
+	var early := 0.
+	var impacts := 0
+	var skipped := 0
+	var prior_pitch := 0.
+	for i in 500:
+		game.chamber.browsing = i>=420 and i<470
+		var before: float = s.output_angle
+		var slot_id: int = game.voice
+		game._process(.1)
+		if i==100: early = roll.player.volume_db
+		if i==410: assert(absf(roll.player.volume_db-early+9.)<.02)
+		var hit := floori(s.output_angle/TAU)>floori(before/TAU)
+		if game.chamber.browsing:
+			assert(not roll.player.playing and game.voice==slot_id)
+			if hit: skipped += 1
+			continue
+		assert(hit==(game.voice!=slot_id))
+		if hit:
+			var sound: AudioStreamPlayer = game.sounds[slot_id]
+			assert(sound.stream==game.PRESS_HIT)
+			if i<420: assert(prior_pitch!=sound.pitch_scale)
+			prior_pitch = sound.pitch_scale
+			if i<110: active = sound.volume_db
+			if i>=360: assert(absf(sound.volume_db-active+9.)<.02)
+			impacts += 1
+	assert(impacts>=12 and skipped>=1 and roll.player.playing)
+	game._input(InputEventMouseMotion.new())
+	assert(roll.ambient_db()==-9.)
+	game._input(InputEventKey.new())
+	assert(roll.ambient_db()==0.)
+	var slot_id: int = game.voice
+	game.chamber.feature()
+	game.sound_press(3.)
+	assert(game.voice==slot_id)
+	print("PASS: idle press and gears recede 9 dB and yield to the soundtrack")
+
 func run():
 	var trace: FileAccess
 	var folder := OS.get_environment("CAPTURE_DIR")
@@ -147,6 +198,7 @@ func run():
 		assert(game.voice==voice)
 	game.play_sound(game.SEAT)
 	assert(game.panners[voice].pan==0.)
+	if not record and not orbit: check_idle()
 	voice = game.voice
 	s.muted = true
 	game.sound_press(3)
