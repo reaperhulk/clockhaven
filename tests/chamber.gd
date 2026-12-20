@@ -142,6 +142,27 @@ func browser(game):
 	click(game,"soundtrack")
 	assert(music.browsing)
 	await browser_frame(game)
+	assert(music.spacing==1)
+	var initial: float = music.rest
+	click(game,"music_spacing2")
+	assert(music.spacing==2 and music.rest==initial)
+	music.pause_between_pieces()
+	assert(music.rest>=120. and music.rest<=240.)
+	music.tick(game,8.)
+	await browser_frame(game,"quiet")
+	var draw: float = music.break_draw
+	click(game,"music_spacing1")
+	assert(is_equal_approx(music.rest,lerpf(24.,54.,draw)-8.))
+	click(game,"music_level2")
+	assert(is_equal_approx(music.rest,lerpf(24.,54.,draw)-8.))
+	click(game,"music_spacing0")
+	assert(music.rest==0. and music.recent.is_empty())
+	click(game,"music_level1")
+	music.pause_between_pieces()
+	assert(music.rest>=2. and music.rest<=5.)
+	await browser_frame(game)
+	click(game,"score_resume")
+	assert(music.rest==0. and music.queued<0 and music.recent.is_empty())
 	# A selection during the first threaded load must leave Lanterns unspent.
 	music.request()
 	assert(music.track==0 and not music.pending.is_empty())
@@ -152,7 +173,13 @@ func browser(game):
 	assert(music.players[1].volume_linear>.07 and music.players[2].volume_linear>.06)
 	for player in music.players: player.seek(37.)
 	await process_frame
+	click(game,"music_spacing2")
+	assert(music.track==8 and music.has_piece() and music.switching==0.)
+	var settings := ConfigFile.new()
+	assert(settings.load(game.display.FILE)==OK)
+	assert(settings.get_value("audio","music_spacing")==2 and settings.get_value("audio","music")==1)
 	await browser_frame(game,"escapement")
+	assert(not game.hud.hits.has("score_resume"))
 	click(game,"piece_9")
 	music.tick(game,1./30.)
 	assert(music.players[0].playing and music.switching>0.)
@@ -211,7 +238,11 @@ func browser(game):
 	quit()
 
 func check_rotation():
+	for mode in 3: check_spacing(mode)
+
+func check_spacing(mode: int):
 	var chooser = preload("res://chamber.gd").new()
+	chooser.spacing = mode
 	chooser.random.seed = 477
 	var starts := {}
 	var gaps := []
@@ -221,10 +252,12 @@ func check_rotation():
 		if id in starts: gaps.append(clock-starts[id])
 		starts[id] = clock
 		chooser.pause_between_pieces()
+		assert(chooser.rest>=chooser.BREAKS[mode].x and chooser.rest<=chooser.BREAKS[mode].y)
 		clock += chooser.SECONDS[id]+chooser.rest
 	gaps.sort()
-	assert(gaps.size()>600 and gaps.front()>=9.*(36.+24.))
-	print("20h shuffle | %d repeats | shortest %.1fs | median %.1fs"%[gaps.size(),gaps.front(),gaps[gaps.size()/2]])
+	assert(gaps.size()>[900,600,250][mode] and gaps.front()>=9.*(36.+chooser.BREAKS[mode].x))
+	print("20h shuffle | %s | %d plays | shortest %.1fs | median %.1fs"%[chooser.BREAK_LABELS[mode],gaps.size()+starts.size(),gaps.front(),gaps[gaps.size()/2]])
+	if mode!=1: return
 	# Simulate a save made with only the last five titles recorded.
 	chooser.recent = chooser.recent.slice(-5)
 	chooser.history_file = "user://legacy.cfg"

@@ -3583,6 +3583,9 @@ func act(action, hand_fitted := false):
 			return
 		if chamber.browsing:
 			if action=="score_back": chamber.browsing = false
+			elif action=="score_resume": chamber.rest = 0.
+			elif action is String and action.begins_with("music_spacing"):
+				chamber.select_spacing(self,int(action.trim_prefix("music_spacing")))
 			elif action is String and action.begins_with("piece_") and not state.muted:
 				chamber.play_once(int(action.trim_prefix("piece_")))
 			return

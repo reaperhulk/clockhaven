@@ -4972,13 +4972,17 @@ func soundtrack_menu():
 	label(342,96,"Clockhaven",33,GOLD,true,596)
 	label(342,129,"CHAMBER MUSIC",14,FAINT,false,596)
 	label(342,178,music.caption(muted),25,MINT,true,596)
-	var seconds := int(music.elapsed())
-	var length := int(music.SECONDS[music.track]) if playing else 0
-	var progress := clampf(float(seconds)/maxi(1,length),0.,1.)
-	draw_rect(Rect2(429,207,422,4),EDGE)
-	draw_rect(Rect2(429,207,422*progress,4),MINT)
-	label(366,215,"%d:%02d"%[seconds/60,seconds%60],15,WHITE,false,58)
-	label(856,215,"%d:%02d"%[length/60,length%60],15,WHITE,false,58)
+	if playing:
+		var seconds := int(music.elapsed())
+		var length := int(music.SECONDS[music.track])
+		var progress := clampf(float(seconds)/maxi(1,length),0.,1.)
+		draw_rect(Rect2(429,207,422,4),EDGE)
+		draw_rect(Rect2(429,207,422*progress,4),MINT)
+		label(366,215,"%d:%02d"%[seconds/60,seconds%60],15,WHITE,false,58)
+		label(856,215,"%d:%02d"%[length/60,length%60],15,WHITE,false,58)
+	elif available and music.rest>0. and not music.yielding_to_solo:
+		panel(540,190,200,42,PANEL,GOLD,12,"score_resume")
+		label(540,217,"Play next now",17,GOLD,false,200)
 	for i in music.PIECES.size():
 		var x : int = 372+275*(i/6)
 		var y : int = 246+58*(i%6)
@@ -4994,7 +4998,13 @@ func soundtrack_menu():
 	if muted: hint = "Press M to unmute the game."
 	elif music.level==0: hint = "Choose Soft or Full to listen."
 	elif music.yielding_to_solo: hint = "Music resumes when the city finishes its solo."
-	label(342,629,hint,16,WHITE,false,596)
+	label(342,606,hint,16,WHITE,false,596)
+	label(372,650,"Between pieces",16,WHITE)
+	for i in music.BREAKS.size():
+		var x: int = 520+132*i
+		var active: bool = music.spacing==i
+		panel(x,622,124,42,PANEL,MINT if active else EDGE,12,"music_spacing"+str(i))
+		label(x,649,music.BREAK_LABELS[i],16,MINT if active else WHITE,false,124)
 	label(372,699,"Music",17,WHITE)
 	for i in 3:
 		var x := 438+85*i

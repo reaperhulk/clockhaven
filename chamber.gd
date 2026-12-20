@@ -13,7 +13,12 @@ var bag: Array[int] = []
 var recent: Array[int] = []
 var random := RandomNumberGenerator.new()
 var track := -1
+const BREAKS := [Vector2(2,5),Vector2(24,54),Vector2(120,240)]
+const BREAK_LABELS := ["2–5 sec","24–54 sec","2–4 min"]
+var spacing := 1
 var rest := 4.
+var break_length := 0.
+var break_draw := 0.
 var foreground := 0.
 var level := 1
 var enabled := false
@@ -43,7 +48,9 @@ func caption(muted: bool) -> String:
 	if queued>=0: return "Next   •   "+PIECES[queued].capitalize()
 	if not pending.is_empty(): return "Loading   •   "+PIECES[track].capitalize()
 	if yielding_to_solo: return "Listening to the city"
-	if not players[0].playing: return "Next piece in %d s"%maxi(0,ceili(rest))
+	if not players[0].playing:
+		var left := maxi(0,ceili(rest))
+		return "Next piece in %d:%02d"%[left/60,left%60]
 	return PIECES[track].capitalize()
 
 func has_piece() -> bool:
@@ -98,6 +105,8 @@ func setup(game):
 	var cfg := ConfigFile.new()
 	if cfg.load(game.display.FILE)==OK:
 		level = clampi(cfg.get_value("audio","music",1),0,2)
+		var saved = cfg.get_value("audio","music_spacing",1)
+		if saved is int and saved in range(BREAKS.size()): spacing = saved
 	for part in PARTS:
 		var player := AudioStreamPlayer.new()
 		player.volume_linear = 0.
@@ -106,15 +115,39 @@ func setup(game):
 	players[0].finished.connect(pause_between_pieces)
 
 func pause_between_pieces():
-	rest = 0. if queued>=0 else random.randf_range(24.,54.)
+	if queued>=0:
+		rest = 0.
+		return
+	break_draw = random.randf()
+	break_length = duration()
+	rest = break_length
+
+func duration() -> float:
+	var bounds: Vector2 = BREAKS[spacing]
+	return lerpf(bounds.x,bounds.y,break_draw)
+
+func select_spacing(game,value: int):
+	if value==spacing or value not in range(BREAKS.size()): return
+	spacing = value
+	# Preserve time already spent waiting and the original random draw.
+	# Leave the initial four seconds and a queued manual selection alone.
+	if break_length>0. and rest>0.:
+		var elapsed_break := break_length-rest
+		break_length = duration()
+		rest = maxf(0.,break_length-elapsed_break)
+	save_setting(game,"music_spacing",spacing)
 
 func select_level(game,value: int):
+	var was_off := level==0
 	level = clampi(value,0,2)
 	if level==0: silence()
-	elif not has_piece(): rest = 0.
+	elif was_off or break_length==0.: rest = 0.
+	save_setting(game,"music",level)
+
+func save_setting(game,key: String,value: int):
 	var cfg := ConfigFile.new()
 	cfg.load(game.display.FILE)
-	cfg.set_value("audio","music",level)
+	cfg.set_value("audio",key,value)
 	if cfg.save(game.display.FILE)!=OK: game.hud.notify("Could not save music setting")
 
 func silence():
