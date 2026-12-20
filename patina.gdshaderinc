@@ -6,7 +6,9 @@ uniform bool deck_light = false;
 // Octahedral reflection lookup. The four soft panels are convolved offline.
 vec2 studio_uv(vec3 r) {
 	r /= dot(abs(r),vec3(1.));
-	return 0.5+0.5*(r.z<0.0 ? (1.0-abs(r.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xy)) : r.xy);
+	vec2 uv = 0.5+0.5*(r.z<0.0 ? (1.0-abs(r.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xy)) : r.xy);
+	// Half-texel inset keeps bilinear reads inside each atlas tile.
+	return (uv*127.0+0.5)/vec2(128.0,256.0);
 }
 
 // Local coordinates keep the grain attached to the moving and rotating parts.
@@ -106,11 +108,16 @@ void fragment() {
 	ALBEDO = base*(0.858 + 0.085*wear + 0.05*fleck + 0.023*bands);
 	EMISSION = ALBEDO*bounce;
 	vec3 reflected = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
-	vec3 softbox = texture(studio_light,studio_uv(reflected)).rgb;
+	vec2 uv_studio = studio_uv(reflected);
+	// Bright grains expose polished metal. Keep the original finish on paint.
 	float metal = smoothstep(0.30,0.78,finish);
-	float grazing = 1.0-max(0.,dot(NORMAL,VIEW));
-	vec3 conductor = mix(ALBEDO,vec3(1.),0.12+0.45*grazing*grazing);
-	EMISSION += softbox*conductor*metal*(0.34+0.16*wear);
+	float rough = mix(0.59 - 0.27*finish + 0.06*wear,0.78 - 0.39*finish - 0.20*wear,metal);
+	vec3 sharp = texture(studio_light,uv_studio).rgb;
+	vec3 broad = texture(studio_light,uv_studio+vec2(0.0,0.5)).rgb;
+	vec3 softbox = mix(sharp,broad,clamp((rough-0.25)/0.30,0.0,1.0));
+	float grazing = 1.0-clamp(dot(NORMAL,VIEW),0.0,1.0);
+	vec3 conductor = mix(ALBEDO,vec3(1.),0.12+0.88*grazing*grazing*grazing*grazing*grazing);
+	EMISSION += softbox*conductor*metal*(0.92-0.45*rough);
 	if (deck_light && abs(local_point.y-0.021)<0.0005) {
 		vec3 pool = texture(lamp_light,local_point.xz/10.24+0.5).rgb;
 		ALBEDO = mix(ALBEDO,vec3(.72,.43,.16),pool.b*.82)*(1.0-pool.g*.64);
@@ -120,9 +127,9 @@ void fragment() {
 	ALBEDO = mix(ALBEDO, vec3(0.02,0.25,0.26), edge_light);
 	EMISSION += vec3(0.08,0.94,0.79)*edge_light;
 #endif
-	ROUGHNESS = 0.59 - 0.27*finish + 0.06*wear;
+	ROUGHNESS = rough;
 	SPECULAR = 0.12 + finish*0.31;
-	METALLIC = finish*0.57;
+	METALLIC = finish*(0.57+0.21*metal);
 #ifdef TERRACE
 	// The two lowest polish tags identify window and spire glass.
 	if (COLOR.a < 0.02) {

@@ -926,6 +926,8 @@ The aurora, halos and pulsing socket rings follow simulation time so a slower ca
 python3 tools/compare_gallery.py /tmp/before /tmp/after --diff /tmp/differences
 ```
 
+Add `--viewer /tmp/compare.html` for a standalone slider with every PNG embedded. Use `--lighting` to compare mean RGB and the fraction of pixels with a channel at 255. Both figures use the same pixels where any RGB channel changed by more than 2/255.
+
 For numerical checks alone, omit the environment variable and add `--headless`. The inspection uses seeded states and leaves your save untouched. The separate route test starts with zero brass and uses pointer events.
 
 ## Export from Linux

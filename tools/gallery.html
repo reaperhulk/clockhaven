@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clockhaven · Lighting comparison</title>
+<style>
+:root{color-scheme:dark;--gold:#ffce80;--teal:#6be4ce;--split:50%}
+body{background:#081824;color:#fff6e4;font:16px/1.5 system-ui,sans-serif;max-width:1280px;margin:auto;padding:1.4rem}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1{font:normal clamp(1.5rem,3vw,2.25rem) Georgia,serif;margin:0}
+select{background:#102b39;border:1px solid #456373;border-radius:8px;padding:.5rem;font:inherit;color:inherit}
+p{color:#b3ced6}
+main{position:relative;cursor:ew-resize;touch-action:pan-y;user-select:none}
+img{display:block;width:100%;pointer-events:none}
+#new{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split))}
+main:after{content:"";position:absolute;top:0;bottom:0;left:var(--split);width:1px;background:white;box-shadow:0 0 3px black}
+footer{margin-top:1rem;color:var(--gold);flex-wrap:nowrap}
+input{flex:1;min-width:0;accent-color:var(--teal)}
+span{color:var(--teal)}
+</style>
+<header><h1>Clockhaven · Lighting comparison</h1><select aria-label="Camera view" id="view"></select></header>
+<p>Drag across the image to compare identical poses. Use the slider’s arrow keys for fine adjustments.</p>
+<main><img id="old" alt="Before"><img id="new" alt="After"></main>
+<footer>Before<input aria-label="Before and after split" type="range" min="0" max="100" value="50" step=".1"><span>After</span></footer>
+<script>
+const pairs=/*DATA*/;
+const view=document.querySelector("select"),slider=document.querySelector("input"),surface=document.querySelector("main");
+for(const [name] of pairs)view.add(new Option(name));
+function show(){
+ const [,before,after]=pairs[view.selectedIndex];
+ document.getElementById("old").src=before;
+ document.getElementById("new").src=after;
+}
+function split(){surface.style.setProperty("--split",slider.value+"%")}
+function drag(event){
+ const box=surface.getBoundingClientRect();
+ slider.value=100*(event.clientX-box.left)/box.width;
+ split();
+}
+surface.onpointerdown=e=>{surface.setPointerCapture(e.pointerId);drag(e)};
+surface.onpointermove=e=>{if(surface.hasPointerCapture(e.pointerId))drag(e)};
+view.onchange=show;
+slider.oninput=split;
+show();
+</script>
+</html>

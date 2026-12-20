@@ -3,6 +3,7 @@ extends "res://tests/inspection.gd"
 ## lighting across the two boundaries. This isolates exposure changes
 ## from silhouette motion, aliasing and rear dial culling.
 func run():
+	check_studio()
 	assert(output and DisplayServer.get_name()!="headless")
 	DirAccess.make_dir_recursive_absolute(output)
 	game = preload("res://main.tscn").instantiate()
@@ -133,3 +134,28 @@ func check_sun_direction():
 		print(shader.resource_path," facade ",values)
 		assert(values.min()>5 and values.max()-values.min()<=2)
 	print("PASS: constant sunlight while orbiting")
+
+# Sample the imported pixels, including the duplicated edges where a
+# reflection crosses the octahedral fold on the back of the probe.
+func check_studio():
+	var image := preload("res://studio.png").get_image()
+	assert(image.get_size()==Vector2i(128,256))
+	var total := [0.,0.]
+	var detail := [0.,0.]
+	for tile in 2:
+		var top := tile*128
+		for i in 128:
+			for edge in [0,127]:
+				assert(image.get_pixel(edge,top+i)==image.get_pixel(edge,top+127-i))
+				assert(image.get_pixel(i,top+edge)==image.get_pixel(127-i,top+edge))
+			for x in 128:
+				var c := image.get_pixel(x,top+i)
+				assert(c.v<1.)
+				total[tile] += c.get_luminance()
+				if x:
+					var d := c.get_luminance()-image.get_pixel(x-1,top+i).get_luminance()
+					detail[tile] += d*d
+	# Wider reflections spread roughly the same light over more surface.
+	assert(total[0]>0 and absf(total[1]/total[0]-1.)<.05)
+	assert(detail[0]>3.*detail[1] and detail[1]>0)
+	print("PASS: studio folds, highlight headroom and roughness response ", detail)
