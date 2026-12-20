@@ -4,6 +4,11 @@ const D = preload("res://delta.gd")
 # Check every possible choice at a fork, not just the played route.
 func clearance(b):
 	var pairs := 0
+	var pump = b.Pump
+	assert(pump.PIN<pump.BORE*cos(PI/12))
+	assert(pump.CLOSED>pump.GUIDE-pump.DEPTH*.5)
+	assert(pump.OPEN<pump.GUIDE+pump.DEPTH*.5)
+	assert(pump.CLOSED+pump.KNOB-.029>pump.GUIDE+pump.DEPTH*.5)
 	for i in 37:
 		for j in D.SIZE:
 			if not D.adjacent(i,j): continue
@@ -154,6 +159,10 @@ func inspect(t):
 	t.game.update_camera()
 	t.wait_for_drive(0.)
 
+func draw_cost(t,label: String):
+	if not t.output: return
+	print("Delta ",label," | calls ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," | primitives ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+
 func engage(t,keep: bool):
 	var g = t.game
 	var s = g.state
@@ -163,7 +172,12 @@ func engage(t,keep: bool):
 	var dest: Vector2 = b.lever(g,job)
 	assert(p.distance_to(dest)>34. and b.point(g,job.parent).distance_to(dest)>34.)
 	assert(not D.engage(s,job.parent,true))
-	t.click(p,true,false)
+	var tap: bool = keep and "delta" in OS.get_cmdline_user_args()
+	if tap and job.site==0:
+		t.pull(dest,dest+Vector2.RIGHT*30.)
+		assert(not D.doubled(s))
+	t.click(dest if tap else p,true,false)
+	if tap: assert(b.held==b.VALVE)
 	if keep: t.wait_for_drive(.75)
 	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var quote := D.preview(s)
@@ -184,8 +198,9 @@ func engage(t,keep: bool):
 		t.wait_for_drive(0.)
 		await t.capture("pump-on")
 		inspect(t)
-		assert(b.inspecting(s))
+		assert(b.inspecting(s) and b.fittings.visible)
 		await t.capture("piston")
+		draw_cost(t,"piston")
 		var handle: Vector2 = b.handle(g)
 		assert(Rect2(75,190,1130,420).has_point(handle))
 		t.pull(handle,handle+Vector2.DOWN*32.)
@@ -202,6 +217,12 @@ func engage(t,keep: bool):
 		t.click(handle+Vector2.DOWN*34.,false,false)
 		assert(D.doubled(s) and absf(D.progress(s)-u)<.000001)
 		inspect(t)
+		assert(not b.fittings.visible)
+		if tap:
+			t.pull(dest,dest)
+			assert(not D.doubled(s))
+			t.pull(p,dest)
+			assert(D.doubled(s))
 	if not keep or 2.*quote.z<=current.z:
 		t.pull(p,dest)
 		assert(not D.doubled(s) and absf(s.fleet.hive.stop-stop)<.000001)
@@ -267,6 +288,7 @@ func play(t):
 				assert(progress==D.progress(s))
 			if n in [10,23,36]:
 				await t.capture("delta%d"%n)
+				if n==36: draw_cost(t,"network")
 				t.key(KEY_V)
 				t.settle()
 				await t.capture("coast%d"%n)

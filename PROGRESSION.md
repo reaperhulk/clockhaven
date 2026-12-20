@@ -453,6 +453,8 @@ Run `godot --headless --script tests/focused_route.gd -- delta` with the flags b
 | `--recover` | Collect at all 36 outlets | 22m 28s | 22.22s |
 | `--crew` | Collect three times, then enable the crew | 22m 18s | 25.44s |
 
+On the chapter pump routes, press the shaft marker to compare the estimated finish time and drive torque. Release on it to shift or slide off to cancel. The first station also exercises the original drag and the close-up valve. The full campaign keeps using the drag. The drain prompt shows the potential brass recovery before the player opens the gate. Collecting still requires uninterrupted twin flow and a full screen.
+
 Twin pumps speed up individual jobs enough to exhaust the starting brass. Recovery trades some of that speed for funding the next branch. CI checks each payment, the remaining lift travel, an invalid outlet, repeated collection, save continuity and a maximum gap under 25 seconds on the recovery route.
 
 The optional crew unlocks after three completed recoveries. At the exact shaft angle where the screen fills, compare the current brass balance against all unpaid sites. The queue has already been paid for. The decision includes brass minted up to that angle, even in a long offline update. The replay collects 28 times automatically and keeps both pumps on for the final five stations. A disengaged clutch or an open bypass prevents collection. CI compares saved and continuous play and checks that the player can cancel automation without changing the queue.

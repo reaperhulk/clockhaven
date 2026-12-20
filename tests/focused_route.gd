@@ -16,6 +16,9 @@ func run():
 		quit(2)
 		return
 	section = args[0]
+	if audit_frames and section=="delta":
+		var lagoon: Shader = preload("res://lagoon.gdshader")
+		lagoon.code = lagoon.code.replace("TIME","1.0")
 	if output:
 		if DisplayServer.get_name()=="headless":
 			printerr("NORTH_SHOTS needs a rendered session")

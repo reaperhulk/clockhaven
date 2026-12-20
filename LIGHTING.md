@@ -281,3 +281,11 @@ On Linux with Godot 4.6.3, six alternating measurements gave median times of 88.
 The survey uses one 3200 × 1024 transparent orthographic render of the connected kingdom. The HUD tints a monochrome copy for dormant sections and draws the unlocked portion in colour. The drawing is a geographic reference. It does not reproduce a player's individual gear choices or animate the drive.
 
 To refresh the drawing after changing the layout, run `godot --fixed-fps 60 --audio-driver Dummy --script tools/bake_survey.gd` in a graphical session with a completed Crown Weir profile. On Linux, set `XDG_DATA_HOME` to a copy of the completed profile's data directory. The fixed frame rate makes the water animation repeatable. The tool restores the save without offline progression, renders two adjacent tiles and writes `survey.png`. Run `godot --headless --import` before testing. Use the survey captures in the Northreach and campaign CI jobs to check the markers and boundaries in `survey.gd`. The positions use a 960-unit-wide reference image.
+
+## Saltglass inspection
+
+One set of tie rods, collars and seals follows the inspected pump. The guide bore stays open at every distance. The crank, crosshead and valve can omit downward faces because they stay upright throughout their travel. The horizontal cylinder retains both ends.
+
+Run the rendered chapter replay with `NORTH_FRAME_AUDIT=1 NORTH_SHOTS=/tmp/delta godot --audio-driver Dummy --script tests/focused_route.gd -- delta --recover`. The audit fixes the lagoon clock for comparisons. Exclude the first 100 rows containing the live playtest timer at 1280 × 800.
+
+On Godot 4.8 with Mesa llvmpipe the completed map stayed at 211 calls. The original pumps used 472,610 primitives. The hollow guides with full faces used 474,338 and removing hidden faces brought this to 468,002. All 21 captures below the timer matched exactly between the two hollow guide variants. In inspection the first pump went from 99 calls and 92,345 primitives to 103 calls and 96,417 primitives including the new forecast. These figures measure submitted geometry and draws. Measure GPU time separately on target hardware.

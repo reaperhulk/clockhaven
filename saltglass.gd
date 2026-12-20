@@ -18,12 +18,17 @@ const LINK := Rect2(802,464,423,49)
 const UNDO := Rect2(814,552,183,41)
 const CREW := Rect2(1006,552,200,41)
 var root: Node3D
+var fittings: MeshInstance3D
 var line := []
 var sites := []
 var edges := {}
 var inside := false
 var wide := false
 var focus := 0
+const VALVE := 58
+const VALVE_RADIUS := 17.
+var valve_site := -1
+var valve_on := false
 var held := -1
 var source := -1
 var target := -1
@@ -509,6 +514,12 @@ func sync(map,s):
 		edge.crossing.position.y = -.88*(1.-smoothstep(0.,.23,u))
 		edge.tower.scale.y = .025+.975*smoothstep(0.,1.,u)
 
+	if inside and inspecting(s):
+		var pump: Dictionary = edges[focus]
+		if not fittings: fittings = part(map.city,root,63,Pump.fittings)
+		fittings.transform = Transform3D(Basis(U,pump.angle),pump.axis+U*pump.y)
+		fittings.show()
+	elif fittings: fittings.hide()
 	if dirty: batch_draws(map)
 	for batch in batches:
 		batch.sync_group(inside and (not wide or small_castings.has(batch.multimesh.mesh)))
@@ -533,15 +544,20 @@ func inspection(h,s) -> Array:
 	var state := "Both pumps" if on else "Bypass open"
 	var action := "Lift the teal valve to bypass" if on else "Push the teal valve down to engage"
 	if not on and current.z<=0.: action = "Stalled   •   Return to select 24 → 40"
+	var quote := D.preview(s)
+	var alt := "1×" if on else "2×"
+	var label := "Preview   •   %s   •   %s   •   %.1f / %.1f N·m"%[alt,estimate(s,quote,true),quote.x,quote.y]
+	var ink: Color = h.CORAL if quote.z<=0 else h.MINT
+	h.panel(420,106,440,45,h.INK,ink,14)
+	h.label(420,135,label,18,ink,true,440)
 	var center: Vector2 = g.screen_point(edges[focus].valve.to_global(U*Pump.KNOB))
 	h.ring(center,34,h.MINT)
 	var dir := Vector2.UP if on else Vector2.DOWN
 	g.north.arrow(h,center+dir*40.,center+dir*78.,h.MINT,false)
 	if held==56:
 		action = "Release to shift" if stroke(g,g.north.pointer)>=.62 else "Keep pulling up" if on else "Keep pushing down"
-		state = "Bypass" if on else "Both pumps"
-		current = D.preview(s)
-	var title := "%s   •   %.1f / %.1f N·m   •   %s"%[state,current.x,current.y,estimate(s,current,held==56)]
+
+	var title := "%s   •   %.1f / %.1f N·m   •   %s"%[state,current.x,current.y,estimate(s,current,false)]
 	return [title,action+"   •   V to return"]
 
 func estimate(s,quote: Vector3,change: bool) -> String:
@@ -559,19 +575,24 @@ func pump_hint(h,s,job: Dictionary,current: Vector3,quote: Vector3) -> String:
 	var g = h.game
 	var on := D.doubled(s)
 	var dest := lever(g,job)
-	var aim: bool = held==job.site and dest.distance_to(g.north.pointer)<20.
+	var tap: bool = held==VALVE and valve_site==job.site and valve_on==on
+	var aim: bool = on_valve(g,g.north.pointer) if tap else held==job.site and dest.distance_to(g.north.pointer)<20.
 	var tint: Color = h.GOLD if aim else h.MINT
 	h.draw_circle(dest,15,h.INK)
 	h.ring(dest,16,tint)
 	h.label(dest.x-17,dest.y+5,"1×" if on else "2×",14,tint,true,34)
-	if held!=job.site:
+	if tap and not aim: return "Release to cancel"
+	if aim and on and D.salvage(s)>0: return "Bypass loses %s brass   •   Drag gold to the arrow instead"%h.amount(D.salvage(s))
+	if held!=job.site and not tap:
 		if on:
 			if D.screen_ready(job)<1.:
 				return "Brass screen ready at %d%%   •   Keep both pumps running"%ceili(D.screen_ready(job)*100.)
-			return "Drag gold to 1× to bypass" if job.has("outlet") else "At 55%, drain with both pumps to collect brass"
+			return "Tap 1× to bypass" if job.has("outlet") else "At 55%, drain with both pumps to collect brass"
 		if quote.z<=0.: return "2× would stall   •   Keep one pump"
 		if 2.*quote.z<=current.z: return "One pump finishes sooner"
-		return "Drag gold to 2× to run both pumps"
+		if not job.has("outlet") and D.progress(s)<.55:
+			return "Tap 2×   •   Drain at 55%% for %s brass"%h.amount(D.price(job.site)/5)
+		return "Tap 2× on the shaft to run both pumps"
 	var before := estimate(s,current,false)
 	var after := estimate(s,quote,true)
 	return "%s   •   %s → %s   •   %.1f / %.1f N·m"%["Bypass" if on else "Both pumps",before,after,quote.x,quote.y]
@@ -586,6 +607,12 @@ func hit(game,p: Vector2) -> int:
 
 func card(k: int) -> Rect2:
 	return Rect2(813,219+k*78,395,68)
+
+func on_valve(game,p: Vector2) -> bool:
+	var s = game.state
+	if target>=0 or not D.auxiliary(s): return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	return edges.has(job.site) and edges[job.site].has("rod") and lever(game,job).distance_to(p)<=VALVE_RADIUS
 
 func press(game,p: Vector2) -> bool:
 	var s = game.state
@@ -615,6 +642,11 @@ func press(game,p: Vector2) -> bool:
 		if game.north.organ.button(k+4).has_point(p):
 			held = 44+k
 			return true
+	if on_valve(game,p):
+		held = VALVE
+		valve_site = s.fleet.delta.queue.front().site
+		valve_on = D.doubled(s)
+		return true
 	held = hit(game,p)
 	if held<0:
 		source = -1
@@ -633,6 +665,14 @@ func release(game,p: Vector2):
 			game.play_sound(game.LATCH,-5.)
 			feedback = "Crew collects until all Delta stations are funded" if D.automatic(s) else "Manual collection   •   Drag gold to the full ring"
 			until = Time.get_ticks_msec()+2600
+			game.save()
+		return
+	if a==VALVE:
+		# A handoff or automatic recovery can occur while the pointer is down.
+		if inside and not wide and on_valve(game,p) and D.doubled(s)==valve_on and D.engage(s,valve_site,not valve_on):
+			focus = valve_site
+			source = -1
+			game.play_sound(game.SHIFT,-7.)
 			game.save()
 		return
 	if a==56:
@@ -834,7 +874,7 @@ func overlay(h) -> Array:
 							help = "Divert a second teal hub to cut the load"
 							break
 			if D.draining(s):
-				help = "Gold hub → arrow   •   Drain and catch brass" if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
+				help = "Gold hub → arrow   •   Drain for %s brass"%h.amount(D.price(j.site)/5) if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
 			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
 		if j.has("recovered") and target<0:
 			var action := "Crew recovered" if j.has("automatic") else "Recovered"
@@ -849,16 +889,17 @@ func overlay(h) -> Array:
 				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if change else h.GOLD)
 				var text := "%d× %s"%[slot+1,estimate(s,output,change)]
 				h.label(1009+slot*103,158,text,16,ink,true,103)
-			if D.automatic(s) and D.screen_ready(j)<1.:
+			if held!=VALVE and D.automatic(s) and D.screen_ready(j)<1.:
 				hint = "Delta funded   •   Keep both pumps" if D.unfunded(s)==0. else "Crew will collect at %d%%"%ceili(D.screen_ready(j)*100.)
 			var salvage := D.salvage(s)
-			if salvage and D.automatic(s) and j.has("passed") and held!=j.site:
+			if held==VALVE: help = hint
+			elif salvage and D.automatic(s) and j.has("passed") and held!=j.site:
 				help = "Delta funded   •   Crew kept both pumps running"
 			elif salvage and (held!=j.site or lever(g,j).distance_to(g.north.pointer)>=20.):
 				help = "Gold hub → arrow   •   +%s brass   •   Finish at 1×"%h.amount(salvage)
 			elif held==j.site: help = hint
 			elif v.z<=0.:
-				if D.doubled(s): help = "Stalled   •   Drag gold to 1× or shift to 24 → 40"
+				if D.doubled(s): help = "Stalled   •   Tap 1× or shift to 24 → 40"
 			elif not D.draining(s) and not second: help = hint+"   •   V to inspect"
 			if D.doubled(s): title = "Twin pumps   •   %d / 36 stations"%n
 	elif n==D.SIZE: state = "All thirty-six stations running"
