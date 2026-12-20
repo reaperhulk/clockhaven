@@ -4238,12 +4238,13 @@ func controls_menu():
 		elif game.north.opal.inside:
 			advice = [
 				"Graft from the row below for the first tree in a new row. Use the same row for the next five.",
-				"The graft sets the opal colour. Move it to a waiting gear with a matching climate for twice the relief."]
+				"Grafts set opal colour. Match the socket climate for 40% relief. Other sockets save 20%."]
 			control_section(670,175,"Opal Orchard   [O]",[
 				["Card → socket","Plant two of each tree"],
 				["Match climate","21% fewer turns"],
 				["Tree → tree","Graft at 30% growth"],
 				["Opal → queue","Drag at 60% from row 2"],
+				["Opal → mature","Help now from row 3"],
 				["Every 3 crosses","One more queue slot"],
 				["V","See all twelve rows"]])
 		elif game.north.foundry.inside:

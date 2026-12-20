@@ -568,7 +568,7 @@ jobs:
       - name: Inspect queued Orchard gears and first grafts across walkways
         if: matrix.suite == 'chapters'
         run: |
-          XDG_DATA_HOME="$RUNNER_TEMP/orchard-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --walkway
+          XDG_DATA_HOME="$RUNNER_TEMP/orchard-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/orchard" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Opal Orchard" godot --audio-driver Dummy --script tests/focused_route.gd -- orchard --walkway --return-opals
       - name: Check Rainworks crossflow and inspect both banks
         if: matrix.suite == 'chapters'
         run: |

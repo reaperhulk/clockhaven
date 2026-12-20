@@ -454,9 +454,10 @@ func release(g,p: Vector2):
 	if k==103:
 		var dest := hit(g,p)
 		if not O.send(s,picked_at,dest):
-			warn("Drop the opal on a waiting tree with an empty ring")
+			warn("Drop the opal on a highlighted empty ring")
 			return
-		warn("Socket %d   •   %d%% less load during growth"%[dest%6+1,O.reduction(dest,O.weight(s,dest))])
+		var timing := "now" if dest<picked_at else "when growth starts"
+		warn("Socket %d   •   %d%% less load %s"%[dest%6+1,O.reduction(dest,O.weight(s,dest)),timing])
 		g.play_sound(MATCHED if O.weight(s,dest)==O.climate(dest) else OPAL,-7.,point(g,dest).x)
 		g.save()
 		return
@@ -518,8 +519,26 @@ func overlay(h) -> Array:
 	if across and o.grafts[n]<0: tip = "Drag a tree from the previous row to graft the first sapling"
 	var ripe := O.ripe(s)
 	var aiming := ripe and held==103 and picked_at==n
+	var assist := O.destination(s,n) if O.active(s) else -1
+	if assist>=n: assist = -1
 	if ripe and held in [-1,103]:
 		tip = "Drag the opal to a queued tree   •   Match climate for 40% less load" if not aiming else "Choose a socket   •   Load falls when growth starts"
+		var back := false
+		var ahead := false
+		for i in range(row*6,next):
+			if O.returning(s,i): back = true
+			if O.waiting(s,i): ahead = true
+		if back:
+			tip = "Drag the opal to a mature tree for help now"
+			if ahead: tip = "Drag the opal back for help now or ahead for later"
+			elif aiming: tip = "Choose a mature tree to help the growing tree now"
+		if aiming:
+			var to := hit(g,g.north.pointer)
+			if O.returning(s,to) or O.waiting(s,to):
+				var saving := O.reduction(to,O.fruit(s,n))
+				var load := O.load_at(s) if to<n else O.demand(s,to,o.trees[to])
+				var when := "Now" if to<n else "At socket %d"%[to%6+1]
+				tip = "%s   •   %.1f → %.1f N·m   •   −%d%% load"%[when,load,load*(1.-.01*saving),saving]
 	var colors := [Color("ff9dbb"),Color("ffcd77"),Color("86e7ff")]
 	if across and (o.grafts[n]<0 or held in range(n-6,n)):
 		for donor in range(n-6,n):
@@ -529,7 +548,14 @@ func overlay(h) -> Array:
 		var p := point(g,id)
 		var tint: Color = h.GOLD if id==next and free else (h.MINT if id<next else h.FAINT)
 		var text: String = O.CLIMATE[O.climate(id)]
-		if id>=n and (id>n or not O.active(s)):
+		if aiming and (O.returning(s,id) or O.waiting(s,id)):
+			var saving := O.reduction(id,O.fruit(s,n))
+			tint = h.GOLD if saving==40 else h.MINT
+			h.ring(p,31,tint)
+			text = "−%d%%"%saving
+			h.panel(p.x-34,p.y-72,68,30,h.INK,tint,9)
+			h.label(p.x-34,p.y-51,O.CLIMATE[O.climate(id)],15,tint,true,68)
+		elif id>=n and (id>n or not O.active(s)):
 			if id>=next:
 				h.draw_circle(p,23,h.INK)
 				h.ring(p,23,tint)
@@ -540,20 +566,16 @@ func overlay(h) -> Array:
 				if weight>=0:
 					h.ring(p,28,colors[weight])
 					h.draw_circle(p+Vector2(17,-17),7,colors[weight])
-				elif aiming:
-					var saving := O.reduction(id,O.fruit(s,n))
-					tint = h.GOLD if saving==40 else h.MINT
-					h.ring(p,31,tint)
-					text = "−%d%%"%saving
-					h.panel(p.x-34,p.y-72,68,30,h.INK,tint,9)
-					h.label(p.x-34,p.y-51,O.CLIMATE[O.climate(id)],15,tint,true,68)
 		elif id==n:
 			var u := O.progress(s)
 			h.draw_arc(p,35,-PI/2,TAU*u-PI/2,48,h.GOLD,4,true)
 			if O.ready(s): h.ring(p,31,h.MINT)
 			text = "%d%%"%(u*100)
 		else:
-			if O.ready(s) or held in range(72): h.ring(p,30,colors[o.trees[id]])
+			if id==assist and held<0:
+				h.ring(p,32,h.GOLD)
+				tint = h.GOLD
+			elif not aiming and (O.ready(s) or held in range(72)): h.ring(p,30,colors[o.trees[id]])
 			text = O.TREE[o.trees[id]]
 		h.panel(p.x-34,p.y+42,68,30,h.INK,tint,9)
 		h.label(p.x-34,p.y+63,text,15,tint,true,68)
@@ -561,8 +583,13 @@ func overlay(h) -> Array:
 		var opal := tip_point(g,n)
 		var color: Color = colors[O.fruit(s,n)]
 		h.ring(opal,17,GOLD)
-		h.panel(opal.x-68,opal.y-58,104,30,h.INK,color,9)
-		h.label(opal.x-68,opal.y-37,O.TREE[O.fruit(s,n)]+" opal",15,color,true,104)
+		# Clear the climate plates of both neighbours during a drag.
+		var top := opal.y-58.
+		if aiming:
+			for i in range(maxi(row*6,n-1),mini(next,n+2)):
+				if O.returning(s,i) or O.waiting(s,i): top = minf(top,point(g,i).y-110.)
+		h.panel(opal.x-52,top,104,30,h.INK,color,9)
+		h.label(opal.x-52,top+21,O.TREE[O.fruit(s,n)]+" opal",15,color,true,104)
 		if aiming:
 			g.north.arrow(h,opal,g.north.pointer,color)
 			h.draw_circle(g.north.pointer,10,color)
@@ -581,6 +608,7 @@ func overlay(h) -> Array:
 		var rpm: float = s.Honey.rpm(s)*O.speed(s,o.trees[n])
 		var load_text := "%s   %.1f rpm   •   Shaft +%.1f N·m"%[O.TREE[o.trees[n]],rpm,O.load_at(s)]
 		if O.weight(s,n)>=0: load_text += "   •   Opal −%d%%"%O.reduction(n,O.weight(s,n))
+		if assist>=0: caption = "Socket %d helping now   •   −%d%% load"%[assist%6+1,O.reduction(assist,O.weight(s,assist))]
 		h.label(814,584,load_text,16,h.MINT)
 	if free:
 		var kind := O.climate(next)

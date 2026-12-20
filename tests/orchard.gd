@@ -121,6 +121,8 @@ func continuity(s):
 var deliveries := 0
 var matched := 0
 var choices := 0
+var returns := 0
+var forks := 0
 
 func move_opal(t,b,s):
 	var n := O.count(s)
@@ -131,7 +133,12 @@ func move_opal(t,b,s):
 		if not O.waiting(s,i): continue
 		options += 1
 		if target<0 or O.reduction(i,k)>O.reduction(target,k): target = i
-	assert(target>n)
+	if target<0:
+		if not t.hands_on and "--return-opals" not in OS.get_cmdline_user_args(): return
+		for i in range(n/6*6,n):
+			if O.returning(s,i) and (target<0 or O.reduction(i,k)>O.reduction(target,k)): target = i
+		assert(target>=0 and not O.send(s,n,n/6*6-1))
+	var back := target<n
 	var gear: Node3D = b.wheels[target].gear
 	var phase: float = b.wheels[target].phase
 	var from: Vector2 = b.tip_point(t.game,n)
@@ -148,9 +155,25 @@ func move_opal(t,b,s):
 	assert(b.held==103,str([n,from,b.held]))
 	t.move_to(to)
 	if inspect: await t.capture("opal-aim")
+	if back and not returns: await t.capture("opal-return")
+	if not back and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
+		for i in range(n/6*6,n):
+			if not O.returning(s,i): continue
+			if not forks:
+				var alt = s.simulation_copy()
+				assert(O.send(alt,n,i) and not O.send(alt,n,target))
+				assert(O.load_at(alt)<held and O.weight(alt,target)<0)
+				await t.capture("opal-choice")
+			forks += 1
+			break
 	t.click(to,false,false)
 	assert(O.weight(s,target)==k and O.picked(s,n))
-	assert(not O.send(s,n,target) and O.progress(s)==before and O.load_at(s)==held)
+	assert(not O.send(s,n,target) and O.progress(s)==before)
+	assert(O.destination(s,n)==target)
+	if back:
+		assert(is_equal_approx(O.load_at(s),held*(1.-.01*O.reduction(target,k))))
+		if not returns: continuity(s)
+	else: assert(O.load_at(s)==held)
 	b.sync(t.map,s)
 	assert(b.wheels[target].gear==gear and b.wheels[target].phase==phase)
 	assert(b.wheels[target].ring.get_parent()==gear and b.wheels[target].weight==k)
@@ -174,6 +197,10 @@ func move_opal(t,b,s):
 		assert(b.wheels[n].tree.scale.is_equal_approx(Vector3.ONE))
 		b.sync(t.map,s)
 	if inspect: await t.capture("opal-loaded")
+	if back:
+		if not returns: await t.capture("opal-assist")
+		returns += 1
+		return
 	if options>1: choices += 1
 	if O.climate(target)==k: matched += 1
 	deliveries += 1
@@ -242,6 +269,8 @@ func play(t):
 		if fast and O.ripe(s): await move_opal(t,b,s)
 		if O.active(s) and O.weight(s,n)>=0:
 			var expected := O.demand(s,n,o.trees[n])*(1.-O.relief(n,o.grafts[n])*.01)
+			var dest := O.destination(s,n)
+			if dest>=0 and dest<n: expected *= 1.-O.reduction(dest,O.weight(s,dest))*.01
 			assert(is_equal_approx(O.load_at(s),expected*(.6 if O.weight(s,n)==O.climate(n) else .8)))
 		var stage: bool = t.fieldwork and n%6==0 and O.active(s) and o.trees.size()==n+1 and O.progress(s)>=.45
 		if O.fits(s) and (fast or stage or not O.active(s)):
@@ -272,6 +301,11 @@ func play(t):
 	assert(O.count(s)==72 and not O.plant(s,0))
 	if fast: assert(deliveries>=40 and matched>=8 and choices>=30)
 	else: assert(deliveries==0)
+	var excess := maxf(0.,t.elapsed-t.released-15.)
+	for gap in t.gaps: excess += maxf(0.,gap[0]-15.)
+	print("Return opals ",returns," | two-way choices ",forks," | excess beyond 15s ",excess)
+	if fast and (t.hands_on or "--return-opals" in OS.get_cmdline_user_args()):
+		assert(returns>=15 and forks>=20 and excess<275.)
 	print("Opals ",deliveries," | matches ",matched," | choices ",choices)
 	# Even a player who skips every graft can complete the book
 	# using just the final row, with the motor disconnected.

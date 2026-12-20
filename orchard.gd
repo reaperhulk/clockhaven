@@ -65,11 +65,16 @@ static func fruit(s,n: int) -> int:
 static func weight(s,n: int) -> int:
 	return s.fleet.orchard.get("weights",{}).get(n,Vector2i(-1,-1)).y
 
-static func picked(s,n: int) -> bool:
+# A jewel can travel either way along this row. Its destination
+# retains the jewel, even after its one growth cycle of assistance.
+static func destination(s,n: int) -> int:
 	var weights: Dictionary = s.fleet.orchard.get("weights",{})
-	for i in range(n+1,(n/6+1)*6):
-		if weights.has(i) and weights[i].x==n: return true
-	return false
+	for i in range(n/6*6,(n/6+1)*6):
+		if weights.has(i) and weights[i].x==n: return i
+	return -1
+
+static func picked(s,n: int) -> bool:
+	return destination(s,n)>=0
 
 static func reduction(n: int,k: int) -> int:
 	return 0 if k<0 else 40 if climate(n)==k else 20
@@ -77,25 +82,32 @@ static func reduction(n: int,k: int) -> int:
 static func waiting(s,i: int) -> bool:
 	return i>count(s) and i<s.fleet.orchard.trees.size() and weight(s,i)<0
 
+static func returning(s,i: int) -> bool:
+	var n := count(s)
+	return n>=12 and i>=n/6*6 and i<n and weight(s,i)<0
+
 static func ripe(s) -> bool:
 	var n := count(s)
 	if n<6 or not active(s) or progress(s)<.6 or picked(s,n): return false
-	for i in range(n+1,s.fleet.orchard.trees.size()):
-		if waiting(s,i): return true
+	for i in range(n/6*6,s.fleet.orchard.trees.size()):
+		if waiting(s,i) or returning(s,i): return true
 	return false
 
 static func send(s,n: int,i: int) -> bool:
-	if n!=count(s) or not ripe(s) or not waiting(s,i): return false
+	if n!=count(s) or not ripe(s) or not (waiting(s,i) or returning(s,i)): return false
 	var o: Dictionary = s.fleet.orchard
 	if not o.has("weights"): o.weights = {}
 	o.weights[i] = Vector2i(n,fruit(s,n))
+	if i<n: s.Honey.tune(s)
 	return true
 
 static func load_at(s) -> float:
 	var o: Dictionary = s.fleet.orchard
 	var n: int = o.done
 	var pollen: int = o.grafts[n]
-	return demand(s,n,o.trees[n])*((100-relief(n,pollen))/100.)*(1.-reduction(n,weight(s,n))*.01)
+	var target := destination(s,n)
+	var assist := reduction(target,weight(s,target)) if target>=0 and target<n else 0
+	return (1.-assist*.01)*demand(s,n,o.trees[n])*((100-relief(n,pollen))/100.)*(1.-reduction(n,weight(s,n))*.01)
 
 static func forecast(s,n: int,k: int) -> Vector3:
 	var v: Vector3 = s.Delta.output(s,demand(s,n,k))
