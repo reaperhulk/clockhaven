@@ -53,6 +53,11 @@ with (folder / "pacing.csv").open() as stream:
         assert 0 <= actions <= clicks <= 6*actions and changes >= 0
         if policy == "Payment clutch":
             assert changes in (0, 2) and not clicks
+        elif policy == "Combined":
+            if not job.startswith(("Gearmill", "Brassworks", "Skyport", "Great Bell")):
+                # One shift can restore Torque on entry. An armed payment
+                # clutch always adds two more, without workshop winding.
+                assert not clicks and changes <= 3
         elif policy not in {"Workshop advice", "Small gains"}:
             assert changes == 0 and clicks == actions
             assert not clicks or policy == "Wind every 6s"
@@ -92,12 +97,21 @@ with (folder / "pacing.csv").open() as stream:
         stages.append([html.escape(job), start, wait, lift, end, travel, gap,
                        int(shifted), roof, tool, clicks, actions, changes, second, grips, intervals, manual, quiet, onset])
 
-assert len(runs) == 378
+policies = {"Automatic", "No roof", "Hand only", "Wind every 6s", "Payment clutch",
+            "Workshop advice", "Small gains", "Combined"}
+assert {key.split("|")[1] for key in runs} == policies
+assert len(runs) == 54 * len(policies)
 assert all(shaft_starts.values()), shaft_starts
 print("Windmill shaft pickups", shaft_starts)
 for key, stages in runs.items():
     if "|Hand only|" in key:
         assert sum(bool(row[8]) for row in stages) >= 3
+    if "|Combined|" in key:
+        tips = runs[key.replace("|Combined|", "|Workshop advice|")]
+        # The first district is the earliest opportunity to use the
+        # payment clutch. Every workshop action before it must match.
+        first = next(i for i, row in enumerate(stages) if row[0] == "Terraces")
+        assert stages[:first] == tips[:first] and stages[first][1] == tips[first][1]
     held = runs[key.rsplit("|", 1)[0] + "|Hold"]
     assert [row[0] for row in held] == [row[0] for row in stages]
     # Every difference in elapsed time must be accounted for by saving or lifting.
@@ -278,12 +292,13 @@ for key, stages in runs.items():
     assert stages[:6] == upgrade[:6] and stages[5][0] == "Roof spires"
     assert upgrade[6][0] == "Gearmill 3" and stages[6][0] == "Windmill"
     savings.append(stages[-1][4] - upgrade[-1][4])
-assert len(savings) == 63 and min(savings) > 0
+assert len(savings) == 9 * len(policies) and min(savings) > 0
 print(f"Mill before Windmill saves {min(savings)} to {max(savings)} s through Meridian")
 
 # Measure effects within the same route, reaction delay and gearing.
 for baseline, alternative in (("Automatic", "Hand only"), ("Hand only", "Wind every 6s"),
-                              ("Hand only", "Payment clutch"), ("Workshop advice", "Small gains")):
+                              ("Hand only", "Payment clutch"), ("Workshop advice", "Small gains"),
+                              ("Workshop advice", "Combined")):
     gains = []
     for key, stages in runs.items():
         if f"|{baseline}|" not in key:
@@ -292,7 +307,7 @@ for baseline, alternative in (("Automatic", "Hand only"), ("Hand only", "Wind ev
         gains.append(stages[-1][4] - other[-1][4])
     assert len(gains) == 54
     print(f"{baseline} to {alternative} | paired savings {min(gains)} to {max(gains)} s, median {median(gains)} s")
-    if alternative == "Payment clutch":
+    if alternative in {"Payment clutch", "Combined"}:
         assert min(gains) >= 0 and median(gains) >= 15
 
 # A faster cam should carry its saving through subsequent purchases.
@@ -300,7 +315,7 @@ for baseline, alternative in (("Automatic", "Hand only"), ("Hand only", "Wind ev
 for strategy in ("Lift", "Next"):
     savings = [runs[key.rsplit("|", 1)[0] + "|Hold"][-1][4] - stages[-1][4]
                for key, stages in runs.items() if key.endswith("|" + strategy)]
-    assert len(savings) == 126 and min(savings) >= 0 and median(savings) >= 8
+    assert len(savings) == 18 * len(policies) and min(savings) >= 0 and median(savings) >= 8
     print(f"{strategy} vs Reduction | {len(savings)} paired routes, "
           f"{min(savings)} to {max(savings)} s saved, median {median(savings)} s")
 
@@ -352,7 +367,7 @@ summary = [
     "| Assistance | Finish | Longest gap | Project | Gap starts after placement |",
     "| --- | ---: | ---: | --- | ---: |",
 ]
-for policy in ("Automatic", "Hand only", "Payment clutch", "Wind every 6s", "Workshop advice"):
+for policy in ("Automatic", "Hand only", "Payment clutch", "Wind every 6s", "Workshop advice", "Combined"):
     stages = runs[f"Direct|{policy}|2|Hold"]
     peak = max(stages, key=lambda row: row[17])
     summary.append(f"| {policy} | {clock(stages[-1][4])} | {peak[17]:g} s | {peak[0]} | {peak[18]:g} s |")

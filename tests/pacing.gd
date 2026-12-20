@@ -28,7 +28,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 	var longest := 0.0
 	var peak := ""
 	var spring := 0.0
-	var advice := policy in ["Workshop advice","Small gains"]
+	var advice := policy in ["Workshop advice","Small gains","Combined"]
 	var cutoff := 0.15 if policy=="Small gains" else Kingdom.WORKSHOP_SAVING
 	var timing := Timing.new()
 	var remaining := 8
@@ -69,7 +69,7 @@ func replay(route: Array, name: String, policy: String, delay: float, gears: Str
 			assert(s.plan_workshop(id) if id<4 else s.stage(region,1))
 		else:
 			assert(s.buy(id) if id<4 else s.invest(region,s.projects[id-4]))
-		var check_payment: bool = policy=="Payment clutch" and id>=4 and funded<0
+		var check_payment: bool = policy in ["Payment clutch","Combined"] and id>=4 and funded<0
 		var reaction := 0.0
 		var shift_due := INF
 		var shifted := false
@@ -359,7 +359,7 @@ func _initialize():
 	file.store_csv_line(["Route","Policy","Delay","Project","Placement","Funding time","Lift time","Completion","Hand travel","Longest time without input","Powered roof lead","First tool after rim during funding","Gearing","Shifted","Spring clicks","Wind actions","Main shifts","Second grip during funding","Named grips","Effective input intervals"])
 	for gears in GEARS:
 		for delay in [1.0,2.0,4.0]:
-			for policy in ["Automatic","No roof","Hand only","Payment clutch","Wind every 6s","Workshop advice","Small gains"]:
+			for policy in ["Automatic","No roof","Hand only","Payment clutch","Wind every 6s","Workshop advice","Small gains","Combined"]:
 				replay(Start.DIRECT,"Direct",policy,delay,gears)
 				replay(mill_opening,"Mill before Works",policy,delay,gears)
 				replay(press,"Second press",policy,delay,gears)
@@ -367,5 +367,5 @@ func _initialize():
 				replay(Start.TRADE,"Trade",policy,delay,gears)
 				replay(Mill.MILL_FIRST,"Early mill",policy,delay,gears)
 	file.close()
-	print("PASS: 378 timed routes through the Eternal Sun")
+	print("PASS: 432 timed routes through the Eternal Sun")
 	quit()

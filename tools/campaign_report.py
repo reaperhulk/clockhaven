@@ -91,7 +91,7 @@ def openings(folder):
         return len({tuple(row[col] for col in columns) for row in rows})
 
     plan = ("Route", "Policy", "Delay", "Gearing")
-    if (len(finishes) != 378 or unique(finishes, plan) != 378
+    if (len(finishes) != 432 or unique(finishes, plan) != 432
             or len(paired) != 72 or unique(paired, plan + ("First",)) != 72):
         raise ValueError("Incomplete opening traces")
 
@@ -111,6 +111,19 @@ def openings(folder):
         if len(times) != 54:
             raise ValueError(f"Incomplete policy sweep for {policy}")
         print(f"| {policy} | {len(times)} | {spread(times)} | {sum(t < 720 for t in times)} |")
+
+    print("\n### Opening by purchase order\n")
+    print("Each order uses the same eight policies, three placement delays and three gearing choices. "
+          "The last column compares the same run with and without the payment clutch while following workshop advice.\n")
+    print("| Order | Fastest | Median | Slowest | Under 12 min | Median clutch saving |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
+    for route in dict.fromkeys(row["Route"] for row in finishes):
+        times = {(r["Policy"], r["Delay"], r["Gearing"]): float(r["Completion"])
+                 for r in finishes if r["Route"] == route}
+        saved = [times["Workshop advice", d, g] - t for (p, d, g), t in times.items() if p == "Combined"]
+        if len(times) != 72 or len(saved) != 9:
+            raise ValueError(f"Incomplete purchase order sweep for {route}")
+        print(f"| {route} | {spread(times.values())} | {sum(t < 720 for t in times.values())} | {median(saved):g} s |")
 
     print("\n### Carrying the opening into Northreach\n")
     print("72 matched pairs alternate Tideforge and Cloudspire. One waits for each lift, "
