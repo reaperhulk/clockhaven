@@ -3,6 +3,7 @@ const B = preload("res://ballast.gd")
 const Lift = preload("res://tests/highlift.gd")
 
 func run():
+	if output: assert(DirAccess.make_dir_recursive_absolute(output)==OK)
 	game = load("res://main.tscn").instantiate()
 	var s = game.chapters.load_start(game.survey,7)
 	assert(B.open(s) and not B.count(s))
