@@ -146,6 +146,8 @@ Watch the intermediate shaft limits. Tower 3 needs approximately 1× speed. Two 
 
 Tap the teal rotor to engage a fitted train. You can queue two more while it rises. Press V or select the lift percentage to follow the active tower. At 10% deployment drag the gold hub toward the teal wind marker to take 65% of the lift torque off the drive. Press Y to resume fitting, or V when idle for the ridge panorama.
 
+Once a trimmed tower reaches 45%, pull its gold hub up to **2×** to wind twice as much cable per revolution. This doubles the remaining lift torque. Compare the two finish estimates and the projected drive load before shifting. Pull down to **1×** to return to the lighter drum. Each new tower starts at 1×.
+
 **Play Windglass Hall.** Finish all eighteen Gale Reach towers, then press **U**. Drag a numbered stop to a lit Bass, Reed or Flute wheel. Each stop draws air from the tower you built. A faster tower supplies more air and takes more torque. Drag again to reroute it or tap to disconnect. The air already delivered stays in the pipes. For more air, drag a teal crank to a neighboring rank that is already pumping. Compare the current and projected air per minute before releasing. The extra torque can slow the other ranks. Tap the crank to disconnect.
 
 At half air, tap a gold wheel to hear the note and reduce its pumping load by 18% for the rest of the chord. Use **Prepare next chord** to program unused stops while the current chord finishes. Press **V** for a side view or **F1** for controls. Once all 42 pipes are up, tap any key to play its chord.

@@ -6,6 +6,10 @@ var train := preload("res://tests/silk.gd").new()
 # A player may fit an invalid draft next to any working gearbox.
 func clearance(b):
 	var gears := []
+	# Clear the top of the gear boss and the underside of the stowed sail.
+	assert(b.DRUM_BASE>.15*(1.21+.35/2))
+	assert(b.DRUM_TOP<.36+.19-.095*.08)
+	assert(b.STEP_RADIUS*2.+.032<3.6-2.5)
 	for i in W.SIZE:
 		gears.append([b.shaft(i,0),1.7,-1])
 		for j in W.PLAN[i][0]:
@@ -104,12 +108,84 @@ func offline(s):
 			if delta>0: print("Saved rotor ",i," | phase delta ",String.num(delta,16))
 			assert(delta<1e-9)
 		assert(absf(W.progress(a)-W.progress(s))<1e-9)
+		assert(W.high(a)==W.high(s) and absf(W.origin(a)-W.origin(s))<1e-9)
 	a.advance_offline(400.)
 	for j in 1600: b.advance(.25)
 	assert(not W.active(a) and W.count(a)==W.count(b))
 	assert(is_equal_approx(a.brass,b.brass) and is_equal_approx(a.Honey.travel(a),b.Honey.travel(b)))
 	a.rewind()
 	assert(not W.count(a) and not W.open(a))
+
+var origins := {}
+var stalls := 0
+
+func manual_shifts(s):
+	for slot in [1,2]:
+		for k in 3:
+			var m = s.simulation_copy()
+			m.governor = false
+			m.fleet.hive.shift = false
+			m.couplings[4] = slot
+			m.Honey.shift(m,k)
+			var normal: Vector3 = m.Honey.forecast(m,k)
+			var high := W.preview(m)
+			var id := W.count(m)
+			assert(W.shift(m,id,true))
+			assert(high.is_equal_approx(m.Honey.forecast(m,k)))
+			if normal.z<=0. or high.z>0.: continue
+			var u := W.progress(m)
+			var coast = m.simulation_copy()
+			coast.advance_offline(5.)
+			assert(coast.speed<1e-8 and W.progress(coast)>=u)
+			m.speed = 0. # Check breakaway torque without stored rotor momentum.
+			m.advance_offline(3.)
+			assert(absf(W.progress(m)-u)<1e-8)
+			assert(W.shift(m,id,false))
+			m.advance_offline(1.)
+			assert(W.progress(m)>u)
+			stalls += 1
+
+func shift_hoist(t):
+	var game = t.game
+	var b = t.map.gale
+	var s = game.state
+	var w: Dictionary = s.fleet.wind
+	manual_shifts(s)
+	var id := W.count(s)
+	var src: Vector2 = b.vane(game,id)
+	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var forecast := W.preview(s)
+	if forecast.z*2.<=current.z: return
+	var u := W.progress(s)
+	var angle: float = s.Honey.travel(s)
+	var origin := W.origin(s)
+	var load := W.work(s)
+	var phase: float = b.rows[id].sail.rotation.y
+	origins[id] = origin
+	assert(not W.shift(s,id+1,true))
+	if origins.size()==1:
+		t.pull(src,src+Vector2.RIGHT*70.)
+		assert(not W.high(s))
+	if id==9: await t.capture("hoist")
+	t.pull(src,src+Vector2.UP*82.)
+	assert(W.high(s) and not W.shift(s,id,true))
+	t.wait_for_drive(0.)
+	assert(absf(u-W.progress(s))<1e-9 and W.origin(s)==origin)
+	assert(is_equal_approx(W.work(s),2.*load) and s.Honey.travel(s)==angle)
+	assert(absf(angle_difference(phase,b.rows[id].sail.rotation.y))<.00001)
+	assert(forecast.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
+	assert(is_equal_approx(b.band.scale.x,2.))
+	if DisplayServer.get_name()!="headless":
+		assert(b.drums.get_instance_transform(id).basis.is_equal_approx(Basis(Vector3.UP,phase)))
+	if id==9: await t.capture("hoist-fast")
+	if origins.size()==1:
+		t.pull(src,src+Vector2.DOWN*80.)
+		assert(not W.high(s) and absf(u-W.progress(s))<1e-9)
+		t.pull(src,src+Vector2.UP*82.)
+		assert(W.high(s))
+		offline(s)
+	sample(t)
+	assert(absf(W.progress(s)-u-2.*(s.Honey.travel(s)-angle)*W.ratio(w.orders[0])/(TAU*(5.+id/4)))<1e-8)
 
 func play(t):
 	var b = t.map.gale
@@ -118,6 +194,7 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var halfway: bool = t.fieldwork
 	var trims := 0
+	var assisted := "--hoist" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
 	if fast: t.key(KEY_Y)
 	else:
@@ -192,8 +269,10 @@ func play(t):
 				t.pull(src,src+dir*92.)
 				assert(w.trim and W.work(s)<load and angle==s.Honey.travel(s))
 				assert(not W.trim(s,id,W.bearing(id)))
+				if W.progress(s)<.44: assert(not W.shift(s,id,true))
 				trims += 1
 				sample(t)
+			if assisted and W.can_shift(s) and not W.high(s): await shift_hoist(t)
 			t.wait_for_drive(1.)
 		if b.wide:
 			t.key(KEY_V)
@@ -213,5 +292,10 @@ func play(t):
 	t.settle()
 	print("Trims ",trims)
 	assert(trims==(18 if fast or halfway else 0))
-	assert(absf(finish-start-(467.68 if fast else (890.48 if halfway else 1063.04)))<18.)
+	if assisted:
+		print("Hoists ",origins.size()," | manual stalls ",stalls)
+		assert(origins.size()==W.SIZE and not b.band.visible and stalls>0)
+		for id in origins: assert(w.built[id].start==origins[id])
+		assert(finish-start<420. and t.gaps.all(func(gap): return gap[0]<20.))
+	else: assert(absf(finish-start-(467.68 if fast else (890.48 if halfway else 1063.04)))<18.)
 	print("PASS: Gale Reach | %.2f seconds | %.2f cumulative"%[finish-start,t.crown+finish])

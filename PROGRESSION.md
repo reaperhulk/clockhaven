@@ -399,6 +399,10 @@ Each lift needs five to nine rotor turns. A queued tower starts from rest at the
 
 The active simulation chooses the fastest valid ratio, queues two lifts and trims all 18 sails in 7:48. The exploratory run chooses the lowest ratios, waits for each lift and leaves the wind unused, taking 17:43. The solver verifies at least one solution for each tower. Neither strategy establishes the fastest possible completion time.
 
+After trimming a sail, the player can shift at 45% deployment. The outer drum winds twice the cable per revolution and doubles the trimmed lift load to 70% of the original. Shaft ratings still cover this load. The governor can change gearing under the new load. The comparison above the active tower predicts remaining time at each settled speed and shows the proposed drive load and capacity. Pull up for the outer drum and down to return. The original rotor angle is saved independently from the remaining lift travel. Every new tower starts on the inner drum.
+
+Run `godot --headless --script tests/focused_route.gd -- gale` for the standard route. Append `--hoist` to shift whenever the predicted lift rate improves. Both runs start from a temporary copy of the Delta chapter with Windglass Hall, Gale Reach and the Delta removed. The standard route took 467.68 seconds with a 38.48 second maximum input gap. Shifting on all eighteen lifts took 409.12 seconds and reduced the longest gap to 18.48 seconds. The full campaign retains the standard route for comparison. CI also tests all six manual drive combinations at each shift, including coasting to rest, restarting and resuming saved travel.
+
 To inspect the completed gears at 30 fps, run `GALE_FILM=/tmp/gale godot --audio-driver Dummy -s tests/industrial_route.gd` in a test profile. The last eight seconds produce 240 JPEGs while the test checks gear contacts, shaft velocities and rotor travel every frame.
 
 ## Windglass Hall

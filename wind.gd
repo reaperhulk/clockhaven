@@ -77,6 +77,8 @@ static func start(s):
 	var h: Dictionary = s.fleet.hive
 	var w: Dictionary = s.fleet.wind
 	w.trim = false
+	w.erase("origin")
+	w.erase("high")
 	h.travel = s.Honey.travel(s)
 	h.anchor = s.shafts[4]
 	h.start = h.travel
@@ -88,7 +90,39 @@ static func drag(s) -> float:
 
 static func work(s) -> float:
 	if not active(s): return 0.
-	return PLAN[count(s)][3]*ratio(s.fleet.wind.orders[0])*(.35 if s.fleet.wind.trim else 1.)
+	return PLAN[count(s)][3]*ratio(s.fleet.wind.orders[0])*(.35 if s.fleet.wind.trim else 1.)*(2. if high(s) else 1.)
+
+# A stepped hoist takes twice the cable and twice the load per turn on
+# its outer drum. Keep the rotor clutch angle separate from the lift scale.
+const SHIFT_AT := .45
+
+static func high(s) -> bool:
+	return active(s) and s.fleet.wind.get("high",false)
+
+static func origin(s) -> float:
+	return s.fleet.wind.get("origin",s.fleet.hive.start)
+
+static func can_shift(s) -> bool:
+	return active(s) and s.fleet.wind.trim and progress(s)>=SHIFT_AT-1e-9
+
+static func preview(s) -> Vector3:
+	if not can_shift(s) or not s.couplings[4]: return Vector3.ZERO
+	var extra := work(s)*(-.5 if high(s) else 1.)
+	var k: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	return s.Honey.forecast(s,k,extra)
+
+static func shift(s,i: int,outer: bool) -> bool:
+	if not can_shift(s) or i!=count(s) or outer==high(s): return false
+	var h: Dictionary = s.fleet.hive
+	var w: Dictionary = s.fleet.wind
+	var at: float = s.Honey.travel(s)
+	var scale := .5 if outer else 2.
+	w.origin = origin(s)
+	w.high = outer
+	h.start = at+(h.start-at)*scale
+	h.stop = at+(h.stop-at)*scale
+	s.Honey.tune(s)
+	return true
 
 static func bearing(i: int) -> float:
 	return (i*137+32)*PI/180.
@@ -108,7 +142,9 @@ static func progress(s) -> float:
 static func finish(s):
 	var w: Dictionary = s.fleet.wind
 	var path: Array = w.orders.pop_front()
-	w.built.append({"path":path,"start":s.fleet.hive.start})
+	w.built.append({"path":path,"start":origin(s)})
+	w.erase("origin")
+	w.erase("high")
 	w.drag += .11*ratio(path)
 	if w.orders: start(s)
 	else: s.Honey.tune(s)

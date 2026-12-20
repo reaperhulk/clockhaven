@@ -4309,8 +4309,8 @@ func controls_menu():
 				"Try 48 → 24 followed by 24 → 48. The faster middle shaft carries half the torque."]
 			control_section(670,175,"Gale Reach",[
 				["Drag a pair","Fit a numbered slot"],
-				["Replace","Drop onto a fitted pair"],
 				["Speed","Multiply all ratios"],
+				["Trimmed at 45%","Pull up for 2×, down for 1×"],
 				["Shaft load","Rotor × ratios after it"],
 				["Tap teal rotor","Start or queue a lift"],
 				["V   /   Y","Trim sails / workbench"]])

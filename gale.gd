@@ -18,6 +18,10 @@ var watching := -1
 var held := -1
 var hint := -1
 var trimming := -1
+var outer := false
+var grip := Vector2.ZERO
+var drums: MultiMesh
+var band: MeshInstance3D
 
 func side(i: int) -> int:
 	return -1 if i%2==0 else 1
@@ -51,9 +55,35 @@ func sail(c,i: int):
 	m.shell([[.21,1.9,GOLD],[.38,1.98,GOLD],[.29,2.08,BLUE],[.09,2.32,tone],[0.,2.49,GOLD]],12)
 	return m.attach(root,c.metal)
 
+# The lower step winds twice as much cable per shaft turn. Leave the
+# center open for the telescoping mast. All 18 drums share one mesh.
+const STEP_RADIUS := .33
+const DRUM_BASE := .222
+const DRUM_TOP := .502
+func make_hoist(c):
+	var m := Metal.new(true)
+	var r := STEP_RADIUS
+	m.shell([[2*r+.032,DRUM_BASE,GOLD],[2*r+.032,.243,GOLD],
+		[2*r,.243,GOLD],[2*r,.333,BLUE],[2*r+.032,.333,GOLD],
+		[2*r+.032,.36,GOLD],[r,.36,GOLD],[r,.473,BLUE],
+		[r+.023,.473,GOLD],[r+.023,DRUM_TOP,GOLD],[.128,DRUM_TOP,GOLD]],24)
+	for k in 8: m.bar(k*PI/4,.38,.59,.056,.366,.012,BLUE)
+	var batch := MultiMeshInstance3D.new()
+	drums = MultiMesh.new()
+	drums.transform_format = MultiMesh.TRANSFORM_3D
+	drums.mesh = m.bake()
+	drums.instance_count = W.SIZE
+	batch.multimesh = drums
+	batch.material_override = c.metal
+	root.add_child(batch)
+	m = Metal.new(true)
+	m.ring(r-.004,r+.014,0.,.065,Color("58eee0"),24)
+	band = m.attach(root,c.metal)
+
 func build(map):
 	var c = map.city
 	root = c.group(map,Vector3.ZERO)
+	make_hoist(c)
 	var base = c.group(root,Vector3.ZERO)
 	for i in range(-2,W.SIZE):
 		var p := shaft(i,0)
@@ -107,7 +137,7 @@ func build(map):
 				c.drum(base,q+UP*(y*.5-.3),.49,y+.22,BLUE,.38,10)
 				c.drum(base,q+UP*(y-.28),.56,.12,GOLD,.52,10)
 			if j<n: c.drum(base,q+UP*(y+.52),.18,1.04,GOLD)
-			else: c.drum(base,q+UP*(y+.21),.275,.37,BLUE)
+			else: c.drum(base,q+UP*(y+.126),.185,.252,BLUE)
 		var rod = c.group(root,shaft(i,n)+UP*(height(i,n-1)+.36))
 		c.drum(rod,UP*.5,.133,1.,GOLD)
 		rows.append({"rod":rod,"sail":sail(c,i),"pairs":[],"path":[]})
@@ -154,7 +184,7 @@ func sync(map,s):
 		elif i<W.next(s):
 			path = w.orders[i-done]
 			if i==done:
-				turns = travel-s.fleet.hive.start
+				turns = travel-W.origin(s)
 				u = W.progress(s)
 		elif i==W.next(s): path = w.draft
 		if path!=row.path: fit(map,i,path)
@@ -174,6 +204,13 @@ func sync(map,s):
 		row.sail.position = row.rod.position+UP*span
 		row.sail.scale.y = .08+(1.27+.12*(i%3))*u
 		row.sail.rotation.y = fmod(phase-zero,TAU)
+		var center: Vector3 = row.rod.position-UP*.36
+		drums.set_instance_transform(i,Transform3D(Basis(UP,row.sail.rotation.y),center))
+		if i==done and W.active(s):
+			band.position = center+UP*(.288 if W.high(s) else .416)
+			band.rotation.y = row.sail.rotation.y
+			band.scale = Vector3(2.,1.,2.) if W.high(s) else Vector3.ONE
+	band.visible = W.active(s)
 
 func index(s) -> int:
 	return mini(W.next(s),W.SIZE-1)
@@ -203,7 +240,14 @@ func press(game,p: Vector2) -> bool:
 	held = -1
 	if wide:
 		trimming = W.count(game.state)
-		held = 12 if ready(game.state) and vane(game,trimming).distance_to(p)<41 else 11
+		held = 11
+		if W.active(game.state) and vane(game,trimming).distance_to(p)<41:
+			held = -1
+			if ready(game.state): held = 12
+			elif W.can_shift(game.state):
+				held = 14
+				outer = not W.high(game.state)
+				grip = p
 		return true
 	for k in 4:
 		if button(k).has_point(p):
@@ -233,6 +277,12 @@ func release(game,p: Vector2):
 	held = -1
 	if k==13:
 		game.north.view_gale(game,true)
+		return
+	if k==14:
+		var delta := p-grip
+		if wide and delta.y*(-1 if outer else 1)>=55 and absf(delta.x)<absf(delta.y)*.7 and W.shift(s,trimming,outer):
+			game.play_sound(game.SHIFT,-7.)
+			game.save()
 		return
 	if k==12:
 		if not ready(s) or trimming!=W.count(s): return
@@ -292,7 +342,38 @@ func overlay(h) -> Array:
 		help = "Wind assist   •   65% less lift torque   •   V to return" if w.trim else "The sail opens at 10%   •   V to return"
 		h.draw_circle(p,19,ink,false,3,true)
 		h.draw_line(p,center,ink,2,true)
-		if ready(s):
+		if W.can_shift(s):
+			var high := W.high(s)
+			var forecast := W.preview(s)
+			var live: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+			var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
+			var now := ceili(60.*turns/live.z) if live.z>0 else -1
+			var after := ceili(60.*turns*(2. if high else .5)/forecast.z) if forecast.z>0 else -1
+			var text := "%s → %s   •   Drive %.1f / %.1f N·m"%["%d s"%now if now>0 else "Stall","%d s"%after if after>0 else "Stall",forecast.x,forecast.y]
+			var tint: Color = h.MINT if after>0 and (now<0 or after<now) else h.GOLD
+			h.panel(430,109,420,48,h.INK,tint,14)
+			h.label(430,140,text,19,tint,true,420)
+			var dir := Vector2.DOWN if high else Vector2.UP
+			var target := center+dir*85.
+			game.north.arrow(h,center,target,tint)
+			h.draw_circle(center,21,h.INK)
+			h.cog(center,17,h.GOLD)
+			h.draw_circle(target,23,h.INK)
+			h.ring(target,23,tint)
+			h.label(target.x-23,target.y+6,"1×" if high else "2×",18,tint,true,46)
+			if held==14 and trimming==done:
+				var tip: Vector2 = center+(game.north.pointer-grip).limit_length(85)
+				h.draw_line(center,tip,h.GOLD,5,true)
+				h.draw_circle(tip,9,h.GOLD)
+			title += "   •   %d× hoist"%(2 if high else 1)
+			help = "Pull down to halve lift load   •   V to return" if high else "Pull up for twice the travel and torque   •   V to return"
+			if not s.couplings[4]: help = "Drive disconnected   •   V to return"
+			elif after<=0: help = "Shift would stall   •   V to change gearing"
+			elif high and now<0: help = "Stalled   •   Pull down to 1× to restart"
+			elif not high and now>0 and after>=now: help = "Stay at 1×   •   No time saved by shifting"
+		elif w.trim:
+			help = "Wind assist   •   At 45% pull up for the fast hoist"
+		elif ready(s):
 			help = "Drag the gold hub to the teal wind marker   •   V to return"
 			game.north.arrow(h,center,dest,h.MINT)
 			h.draw_circle(center,22,h.INK)
@@ -312,7 +393,7 @@ func overlay(h) -> Array:
 	var speed: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 	var status := "Sails deployed"
 	if W.active(s):
-		var action := "Wind assist" if w.trim else ("Trim sail [V]" if ready(s) else "Sail at 10%")
+		var action := ("2× hoist" if W.high(s) else "Hoist [V]" if W.can_shift(s) else "Wind assist") if w.trim else ("Trim sail [V]" if ready(s) else "Sail at 10%")
 		status = "%s   •   %d%%"%[action,W.progress(s)*100.]
 		h.draw_rect(Rect2(805,168,415,6),h.EDGE)
 		h.draw_rect(Rect2(805,168,415*W.progress(s),6),h.GOLD)
@@ -375,7 +456,9 @@ func overlay(h) -> Array:
 		if done==W.SIZE:
 			h.panel(804,411,417,95,h.INK,h.GOLD,15)
 			h.label(804,468,"Windglass Hall   [U]",23,h.GOLD,true,417)
-	if W.active(s) and W.next(s)==W.SIZE:
+	if W.can_shift(s) and (W.next(s)==W.SIZE or w.orders.size()>=3):
+		help = "Fast hoist   •   V to inspect" if W.high(s) else "Press V and pull up to try the fast hoist"
+	elif W.active(s) and W.next(s)==W.SIZE:
 		help = "Press V to watch the lift" if w.trim else "Press V to trim the rising sail"
 	if w.orders.size()>1: title += "   •   %d queued"%(w.orders.size()-1)
 	h.label(800,585,"%.1f / %.1f N·m   •   %.1f rpm"%[speed.x,speed.y,speed.z],18,h.MINT if speed.z>0 else h.CORAL,false,428)
@@ -385,5 +468,5 @@ func overlay(h) -> Array:
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(r.position.x,r.position.y,97,44,h.INK,h.GOLD if on else h.EDGE,10)
 		h.label(r.position.x,r.position.y+28,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,97)
-	if speed.z<=0: help = "Stalled   •   Engage 24 → 40 and press 1 for Reduction"
+	if speed.z<=0: help = "Stalled   •   V then pull down to 1×" if W.high(s) and W.preview(s).z>0. else "Stalled   •   Engage 24 → 40 and press 1 for Reduction"
 	return [title,help]
