@@ -312,7 +312,7 @@ func press(g,p: Vector2) -> bool:
 	for k in 3:
 		if card(k).has_point(p): held = 10+k
 	for id in g.state.fleet.rain.pump:
-		if held<0 and R.can_return(g.state,id) and target(g,stage,id).distance_to(p)<33:
+		if held<0 and (R.can_return(g.state,id) or R.can_share(g.state,id)) and target(g,stage,id).distance_to(p)<33:
 			held = 20+id
 	if held<0: held = hit(g,stage,p)
 	return true
@@ -341,8 +341,13 @@ func release(g,p: Vector2):
 			s.Honey.shift(s,k-30)
 	elif k>=20:
 		var id := k-20
-		if hit(g,stage,p)!=id/3 or not R.return_flow(s,id): return
-		warn("Return open   •   32% less load on this pump")
+		var dest := hit(g,stage,p)
+		if dest==1-id/3:
+			if not R.share(s,id): return
+			warn("Crossflow   •   38% less load on the opposite pump")
+		elif dest==id/3 and R.return_flow(s,id):
+			warn("Return open   •   32% less load on this pump")
+		else: return
 	elif k>=10:
 		if hub(g,stage).distance_to(p)>51:
 			warn("Fit the gears on the central shaft")
@@ -401,6 +406,24 @@ func bed_reading(s,id: int) -> Vector3:
 	if not readings.has(id): readings[id] = R.preview(s,id)
 	return readings[id]
 
+# Route around the input hub. The receiving clutch meters the flow,
+# so the beads stop when that pump is braked or its shaft stalls.
+func crossflow(h,a: Vector2,b: Vector2,angle: float):
+	var bend := Vector2.RIGHT*minf(112.,a.distance_to(b)*.38)
+	var start := a.move_toward(a.lerp(b,.25)+bend,40.)
+	var end := b.move_toward(b.lerp(a,.25)+bend,40.)
+	var path := PackedVector2Array()
+	for i in 25:
+		path.append(start.bezier_interpolate(start+bend,end+bend,end,i/24.))
+	h.draw_polyline(path,h.INK,12.,true)
+	h.draw_polyline(path,h.GOLD,7.,true)
+	h.draw_polyline(path,SEA,4.,true)
+	for i in 3:
+		var u := fposmod(angle/TAU+i/3.,1.)
+		var p := start.bezier_interpolate(start+bend,end+bend,end,u)
+		h.draw_circle(p,6,h.INK)
+		h.draw_circle(p,4,AQUA)
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -411,6 +434,8 @@ func overlay(h) -> Array:
 	var forecast_id := -1
 	var returning := -1
 	var ready := false
+	var cross := false
+	var sharing := -1
 	var path_color: Color = h.MINT
 	var tip := "Drag a gear set onto the gold socket between the pumps"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
@@ -438,18 +463,30 @@ func overlay(h) -> Array:
 					h.draw_arc(p,41,-PI/2,TAU*R.fraction(s,j)-PI/2,48,h.MINT,4,true)
 					var growing: int = r.pump[j]
 					var flower := target(g,n,growing)
-					if R.can_return(s,growing):
-						ready = true
-						h.ring(flower,26,AQUA)
+					var local := R.can_return(s,growing)
+					var across := R.can_share(s,growing)
+					if local or across:
+						ready = ready or local
+						cross = cross or across
+						var other := port(g,n,1-j)
+						h.ring(flower,26,AQUA if local else h.GOLD)
 						var under: bool = flower.distance_to(h.mouse)<33
 						if held==20+growing or (held<0 and under):
-							returning = j
-							h.ring(p,33,h.GOLD)
-							if held>=20:
-								g.north.arrow(h,flower,g.north.pointer,AQUA)
-						if held<0:
+							if local: h.ring(p,33,AQUA)
+							if across:
+								h.ring(other,33,h.GOLD)
+								h.panel(other.x-42,other.y-15,84,30,h.INK,h.GOLD,10)
+								h.label(other.x-42,other.y+5,"−38%",16,h.GOLD,true,84)
+							var cursor: Vector2 = g.north.pointer
+							var send := across and (not local or (held>=20 and cursor.distance_to(other)<cursor.distance_to(p)))
+							if send: sharing = j
+							else: returning = j
+							if held>=20: g.north.arrow(h,flower,cursor,h.GOLD if send else AQUA)
+						if held<0 and local:
 							g.north.arrow(h,flower.move_toward(p,26),p.move_toward(flower,43),AQUA,false)
-					elif R.returning(s,j):
+					if R.assisted(s,j):
+						crossflow(h,port(g,n,1-j),p,R.lift(s,j))
+					if R.returning(s,j):
 						# The water marker follows actual pump travel through
 						# a brake, a change of gearing or a stalled shaft.
 						var phase := fposmod(R.lift(s,j)*2./TAU,1.)
@@ -482,6 +519,10 @@ func overlay(h) -> Array:
 					h.label(p.x-34,p.y+5,"Brake",15,h.GOLD,true,68)
 			if ready and (held<0 or held in range(20,26)):
 				tip = "Drag a flower back to its pump for −32% load or save runoff for the other bank"
+			if cross and ready and held<0:
+				tip = "Flower to opposite pump   −38%   •   To its own pump at 50%   −32%"
+			elif cross and held<0:
+				tip = "Drag a ringed flower to the opposite pump for −38% load or save the runoff"
 			if held in [0,1]:
 				var a := port(g,n,held)
 				var dest: Vector2 = g.north.pointer
@@ -517,17 +558,27 @@ func overlay(h) -> Array:
 			label += "   •   %s %d%%"%[R.FLOWER[R.kind(n,id)],100.*R.fraction(s,j)]
 			if r.park==j: label += "   •   Braked"
 			else: label += "   •   %.1f rpm"%(shaft_rpm*R.gain(s,kit))
-			if R.returning(s,j): label += "   •   Return"
+			if R.assisted(s,j): label += "   •   Cross + return" if R.returning(s,j) else "   •   Crossflow"
+			elif R.sent(s,j): label += "   •   Sent"
+			elif R.returning(s,j): label += "   •   Return"
 			elif r.reuse[j]: label += "   •   Runoff"
 		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
 		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
 	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
-	if returning>=0:
+	if sharing>=0:
+		var dest := 1-sharing
+		var after := R.forecast(s,-R.demand(s,dest)*R.SHARE_RELIEF)
+		h.label(812,517,"Crossflow   %.1f → %.1f / %.1f N·m"%[v.x,after.x,after.y],17,h.GOLD)
+		footer = "Steady   %.1f → %.1f rpm   •   No runoff saved"%[v.z*R.gain(s,kit),after.z*R.gain(s,kit)]
+		tip = "Send to the %s pump for −38%%   •   This flower gives up its return"%("upper" if dest else "lower")
+	elif returning>=0:
 		var after := R.forecast(s,-R.demand(s,returning)*R.RETURN_RELIEF)
 		h.label(812,517,"Return   %.1f → %.1f / %.1f N·m"%[v.x,after.x,after.y],17,h.MINT)
 		footer = "Steady   %.1f → %.1f rpm   •   No runoff saved"%[v.z*R.gain(s,kit),after.z*R.gain(s,kit)]
 		var future := R.reserve_for(s,returning)
-		if future>=0:
+		if R.can_share(s,r.pump[returning]):
+			tip = "This pump   −32%   •   Drag to the opposite pump for −38% on its lift"
+		elif future>=0:
 			tip = "Return to this pump for −32%% now or save runoff for %s at −38%%"%R.FLOWER[future]
 		else:
 			tip = "Return to this pump for −32%   •   No new beds need this runoff"
@@ -545,7 +596,7 @@ func overlay(h) -> Array:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
 		h.label(812,536,"Balance the lifts   [B]",18,h.GOLD,true,396)
 	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
-	if held<0 and returning<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	if held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until: tip = notice
 	if R.active(s) and v.z<=0. and not ready:
 		tip = "Stalled   •   Select Torque and press 1 for reduction"
 		if R.running(s,0) and R.running(s,1): tip = "Stalled   •   Tap a pump to brake it and free torque"

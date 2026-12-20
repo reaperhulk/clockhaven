@@ -9,6 +9,7 @@ const LOAD := [5.,11.,18.]
 const TURNS := [3.25,3.5,3.75]
 const SEED := 12000000
 const RETURN_RELIEF := .32
+const SHARE_RELIEF := .38
 
 static func open(s) -> bool:
 	return s.Dial.count(s)==s.Dial.SIZE
@@ -94,14 +95,40 @@ static func collect(s):
 static func returning(s,j: int) -> bool:
 	return bool(s.fleet.rain.get("returns",0) & (1<<j))
 
+# A growing bed can spend its one measure before the lift finishes.
+static func sent(s,j: int) -> bool:
+	return bool(s.fleet.rain.get("sent",0) & (1<<j))
+
+static func assisted(s,j: int) -> bool:
+	return bool(s.fleet.rain.get("assist",0) & (1<<j))
+
+# A single crossover pipe links the two pumps. The donor spends
+# its runoff. The charge stays with the receiving lift until it ends.
+static func can_share(s,id: int) -> bool:
+	if id not in range(6) or not active(s) or count(s)<5: return false
+	var j := id/3
+	if s.fleet.rain.pump[j]!=id or not running(s,j) or not running(s,1-j): return false
+	if sent(s,j) or returning(s,j) or s.fleet.rain.get("assist",0): return false
+	return fraction(s,j)>=.30
+
+static func share(s,id: int) -> bool:
+	if not can_share(s,id): return false
+	collect(s)
+	var r: Dictionary = s.fleet.rain
+	r.sent = r.get("sent",0) | (1<<(id/3))
+	r.assist = 1<<(1-id/3)
+	plan(s)
+	return true
+
 static func can_return(s,id: int) -> bool:
 	if id not in range(6) or not active(s): return false
 	var j := id/3
-	return s.fleet.rain.pump[j]==id and running(s,j) and not returning(s,j) and fraction(s,j)>=.5
+	return s.fleet.rain.pump[j]==id and running(s,j) and not returning(s,j) and not sent(s,j) and fraction(s,j)>=.5
 
 static func demand(s,j: int) -> float:
 	var r: Dictionary = s.fleet.rain
 	var base := pressure(r.done,r.pump[j])*gain(s,r.kits.back())
+	if assisted(s,j): base *= 1.-SHARE_RELIEF
 	return base*(.62 if r.reuse[j] else 1.)*(1.-RETURN_RELIEF if returning(s,j) else 1.)
 
 # Show what could still use the next measure. A lift already under
@@ -198,7 +225,9 @@ static func finish(s):
 		if r.angles[j]<TAU*turns(r.done,id)-.0000001: continue
 		r.beds[r.done] |= 1<<id
 		if returning(s,j): r.returns &= ~(1<<j)
+		elif sent(s,j): r.sent &= ~(1<<j)
 		else: r.water[j] = mini(3,r.water[j]+1)
+		if assisted(s,j): r.assist = 0
 		r.pump[j] = -1
 		r.angles[j] = 0.
 		r.reuse[j] = false

@@ -4196,8 +4196,8 @@ func controls_menu():
 				["V","See the ridge"]])
 		elif game.north.rain.inside:
 			advice = [
-				"Compare both pump speeds before opening the second bank. Stagger heavy lifts to avoid a stall.",
-				"Tap a running pump to brake it. Drag blue runoff to the opposite bank to reuse its water."]
+				"From terrace two, send a flower at 30% to the opposite running pump for 38% less load there.",
+				"Sending water spends the flower’s return and runoff. Try sending flax water to a heavier lift."]
 			control_section(670,175,"Rainworks   [Z]",[
 				["Gears → hub","Fit or exchange the set"],
 				["Pump → bed","Water that bank"],

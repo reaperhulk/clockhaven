@@ -1,5 +1,6 @@
 extends RefCounted
 const R = preload("res://rainworks.gd")
+var share := false
 var gauge = preload("res://tests/ember.gd").new()
 
 func check(t):
@@ -44,14 +45,14 @@ func move(t,dt: float):
 		input.append(unit.gears[j+1].rotation.y)
 	var orders: Array = r.pump.duplicate()
 	var water: Array = r.water.duplicate()
-	var returns: int = r.get("returns",0)
+	var spent: int = r.get("returns",0) | r.get("sent",0)
 	var park: int = r.park
 	t.wait_for_drive(dt)
 	var arc: float = (s.Honey.travel(s)-before)*R.gain(s,r.kits[n])
 	for j in 2:
 		assert(absf(angle_difference(unit.gears[j+1].rotation.y,input[j]-arc))<.0001,str([n,j,arc]))
 		if r.done==n and orders[j]>=0 and r.pump[j]<0:
-			var earned := 0 if returns & (1<<j) else 1
+			var earned := 0 if spent & (1<<j) else 1
 			assert(r.water[j]==mini(3,water[j]+earned))
 			assert(not R.return_flow(s,orders[j]))
 		if r.done==n and orders==r.pump and park==r.park:
@@ -67,6 +68,8 @@ func continuity(s):
 		b = s.get_script().new()
 		b.restore(0.)
 		assert(s.fleet.rain.get("returns",0)==b.fleet.rain.get("returns",0))
+		assert(s.fleet.rain.get("sent",0)==b.fleet.rain.get("sent",0))
+		assert(s.fleet.rain.get("assist",0)==b.fleet.rain.get("assist",0))
 		for key in ["done","kits","beds","pump","park","water","reuse"]:
 			assert(b.fleet.rain[key]==s.fleet.rain[key])
 	var idle = s.simulation_copy()
@@ -102,6 +105,8 @@ func play(t):
 	assert(b.lines.size()==6)
 	check(t)
 	await t.capture("rain")
+	share = t.hands_on or "--share" in OS.get_cmdline_user_args()
+	var shared := 0
 	var reused := 0
 	var returned := 0
 	var stops := 0
@@ -175,6 +180,37 @@ func play(t):
 						reused += 1
 						if reused==1: await t.capture("runoff")
 						if reused==3: continuity(s)
+			if fast and share:
+				for j in 2:
+					var id: int = r.pump[j]
+					if n<5 or R.fraction(s,j)<.30: assert(not R.can_share(s,id))
+					if not R.can_share(s,id): continue
+					var last: bool = ((r.beds[n]>>(3*j)) & 7) in [3,5,6]
+					if not last and R.kind(n,id)>=R.kind(n,r.pump[1-j]): continue
+					if last and R.kind(n,r.pump[1-j])!=2: continue
+					if not shared:
+						var braked = s.simulation_copy()
+						assert(R.brake(braked,1-j) and not R.share(braked,id))
+						assert(R.brake(braked,1-j) and R.can_share(braked,id))
+					var arc := R.lift(s,j)
+					var predicted := R.forecast(s,-R.demand(s,1-j)*R.SHARE_RELIEF)
+					var from: Vector2 = b.target(g,n,id)
+					var to: Vector2 = b.port(g,n,1-j)
+					if shared==0 and OS.get_environment("CROSSFLOW_FILM"):
+						await film_crossflow(t,OS.get_environment("CROSSFLOW_FILM"),from,to,1-j)
+					t.click(from,true,false)
+					t.move_to(from.lerp(to,.75))
+					assert(b.held==20+id)
+					if shared==0: await t.capture("share")
+					t.click(to,false,false)
+					assert(R.sent(s,j) and R.assisted(s,1-j) and not R.share(s,id))
+					assert(not R.share(s,r.pump[1-j]))
+					assert(R.lift(s,j)==arc and not R.return_flow(s,r.pump[j]))
+					assert(predicted.is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s))))
+					if shared==0:
+						continuity(s)
+						await t.capture("shared")
+					shared += 1
 			if fast or t.fieldwork:
 				for j in 2:
 					var id: int = r.pump[j]
@@ -216,10 +252,13 @@ func play(t):
 			if n==12 and tick==24: await t.capture("garden-lift")
 			move(t,1. if fast else 2.)
 		assert(not R.returning(s,0) and not R.returning(s,1))
+		assert(not r.get("sent",0) and not r.get("assist",0))
 		assert(r.done==n+1 and r.beds[n]==63,str([n,r.pump,r.load,r.beds[n]]))
 		check(t)
 		if n%5==4: print("Terrace ",n/5+1," | ",t.elapsed-start," | ",s.brass)
-	assert(returned>=60 if fast or t.fieldwork else returned==0)
+	if share and fast: assert(shared==43 and returned==46)
+	else: assert(returned>=60 if fast or t.fieldwork else returned==0)
+	print("Rainworks shared ",shared)
 	print("Rainworks returns ",returned)
 	assert(not R.fit(s,0) and not R.feed(s,0))
 	await t.capture("bloom")
@@ -251,6 +290,7 @@ func play(t):
 
 func priority(n: int,id: int) -> int:
 	var k := R.kind(n,id)
+	if share and n>=5 and id>=3 and (n/5+n%5)%3==2: return [2,0,1][k]
 	if id>=3 and (n/5+n%5)%3==2: return [0,2,1][k]
 	return k
 
@@ -285,6 +325,36 @@ func test_stall(t,s):
 	assert(R.brake(copy,0))
 	copy.advance_offline(360.)
 	assert(not R.active(copy) and copy.fleet.rain.park==-1)
+
+# Inspect the live HUD and clutch with a separate copy of the chapter.
+func film_crossflow(t,folder: String,source: Vector2,dest: Vector2,receiver: int):
+	var g = t.game
+	var b = t.map.rain
+	var original = g.state
+	var pointer: Vector2 = t.map.pointer
+	DirAccess.make_dir_recursive_absolute(folder)
+	g.state = original.simulation_copy()
+	var stopped := 0.
+	for i in 180:
+		if i==12: b.press(g,source)
+		t.map.pointer = source.lerp(dest,smoothstep(12.,48.,i))
+		if i==56:
+			b.release(g,dest)
+			assert(R.assisted(g.state,receiver))
+		if i in [100,130]:
+			b.press(g,dest)
+			b.release(g,dest)
+			if i==100: stopped = R.lift(g.state,receiver)
+		g._process(1./30.)
+		if i>=100 and i<130: assert(is_equal_approx(stopped,R.lift(g.state,receiver)))
+		if i>130: assert(R.lift(g.state,receiver)>stopped)
+		await RenderingServer.frame_post_draw
+		var image: Image = t.root.get_texture().get_image()
+		assert(image.save_jpg(folder.path_join("%03d.jpg"%i),.96)==OK)
+	g.state = original
+	t.map.pointer = pointer
+	b.notice = ""
+	g._process(0.)
 
 func film(t,folder: String):
 	var g = t.game
