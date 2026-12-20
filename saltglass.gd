@@ -554,7 +554,7 @@ func lever(g,job: Dictionary) -> Vector2:
 	var e: Dictionary = edges[job.site]
 	return g.screen_point(root.global_position+e.axis+U*(e.y+1.21))
 
-func pump_hint(h,s,job: Dictionary,current: Vector3) -> String:
+func pump_hint(h,s,job: Dictionary,current: Vector3,quote: Vector3) -> String:
 	var g = h.game
 	var on := D.doubled(s)
 	var dest := lever(g,job)
@@ -564,8 +564,13 @@ func pump_hint(h,s,job: Dictionary,current: Vector3) -> String:
 	h.ring(dest,16,tint)
 	h.label(dest.x-17,dest.y+5,"1×" if on else "2×",14,tint,true,34)
 	if held!=job.site:
-		return "Drag gold to %s to %s"%["1×" if on else "2×","bypass the extra pump" if on else "run both pumps"]
-	var quote := D.preview(s)
+		if on:
+			if D.screen_ready(job)<1.:
+				return "Brass screen ready at %d%%   •   Keep both pumps running"%ceili(D.screen_ready(job)*100.)
+			return "Drag gold to 1× to bypass" if job.has("outlet") else "At 55%, drain with both pumps to collect brass"
+		if quote.z<=0.: return "2× would stall   •   Keep one pump"
+		if 2.*quote.z<=current.z: return "One pump finishes sooner"
+		return "Drag gold to 2× to run both pumps"
 	var before := estimate(s,current,false)
 	var after := estimate(s,quote,true)
 	return "%s   •   %s → %s   •   %.1f / %.1f N·m"%["Bypass" if on else "Both pumps",before,after,quote.x,quote.y]
@@ -663,6 +668,9 @@ func release(game,p: Vector2):
 		if not D.engage(s,a,not D.doubled(s)): return
 		focus = a
 		game.play_sound(game.SHIFT,-7.)
+	elif target<0 and D.recover(s,a,i):
+		focus = a
+		game.play_sound(game.SHIFT,-7.)
 	elif D.drain(s,a,i):
 		game.play_sound(game.LATCH,-6.)
 	elif i>=0 and D.active(s) and i==d.queue.front().site and D.divert(s,a):
@@ -705,7 +713,10 @@ func board(h,s,d):
 				h.draw_line(from,to,h.INK,7,true)
 				var open: bool = job.get("outlet",-1)==a
 				h.draw_line(from,to,h.GOLD if open else h.MINT,5 if open else 3,true)
-				if D.draining(s):
+				if open and D.screen_ready(job)<1.:
+					var fill := inverse_lerp(job.screen_at,D.screen_ready(job),D.progress(s))
+					h.draw_arc(inlet,26,-PI/2,TAU*clampf(fill,0.,1.)-PI/2,40,h.GOLD,4,true)
+				if D.draining(s) or (open and D.salvage(s)>0):
 					h.draw_circle(inlet,27,h.INK,false,7,true)
 					h.ring(inlet,27,h.GOLD)
 					h.draw_circle(inlet,18,h.INK)
@@ -798,6 +809,7 @@ func overlay(h) -> Array:
 		if v.z>0:
 			var turns: float = (s.fleet.hive.stop-s.Honey.travel(s))/TAU
 			state += "   •   ~%d s"%ceili(turns*60/v.z)
+		var second := false
 		if target<0:
 			if D.progress(s)>=.15 and j.help.size()<2: help = "Drag a teal neighbour to the gold hub to divert water"
 			if d.queue.size()==D.capacity(s) and D.progress(s)<.15: help = "Queue full   •   Return the last pair to free a slot"
@@ -806,17 +818,31 @@ func overlay(h) -> Array:
 				if j.help.size()==1:
 					for a in [D.GATE]+d.order:
 						if D.can_help(s,a):
-							help += "   •   Drag a second teal hub"
+							second = true
+							help = "Divert a second teal hub to cut the load"
 							break
-			if D.draining(s): help = "Drag from the pump to a gold arrow to open the drain"
+			if D.draining(s):
+				help = "Gold hub → arrow   •   Drain and catch brass" if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
 			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
+		if j.has("recovered") and target<0:
+			help = "Recovered %s brass   •   One pump finishes this station"%h.amount(j.recovered)
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
 		if target<0 and D.auxiliary(s):
-			var hint := pump_hint(h,s,j,v)
-			if held==j.site: help = hint
+			var quote := D.preview(s)
+			var hint := pump_hint(h,s,j,v,quote)
+			for slot in 2:
+				var change := bool(slot)!=D.doubled(s)
+				var output := quote if change else v
+				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if change else h.GOLD)
+				var text := "%d× %s"%[slot+1,estimate(s,output,change)]
+				h.label(1009+slot*103,158,text,16,ink,true,103)
+			var salvage := D.salvage(s)
+			if salvage and (held!=j.site or lever(g,j).distance_to(g.north.pointer)>=20.):
+				help = "Gold hub → arrow   •   +%s brass   •   Finish at 1×"%h.amount(salvage)
+			elif held==j.site: help = hint
 			elif v.z<=0.:
 				if D.doubled(s): help = "Stalled   •   Drag gold to 1× or shift to 24 → 40"
-			elif not D.draining(s): help = hint+"   •   V to inspect"
+			elif not D.draining(s) and not second: help = hint+"   •   V to inspect"
 			if D.doubled(s): title = "Twin pumps   •   %d / 36 stations"%n
 	elif n==D.SIZE: state = "All thirty-six stations running"
 	if target>=0 and d.queue.size()>=D.capacity(s): help = "Queue full   •   Refund the last pair or let a station finish"

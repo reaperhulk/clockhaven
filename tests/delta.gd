@@ -213,7 +213,10 @@ func play(t):
 	var b = t.map.coast
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
-	var pumps := not fast and "--delta-pumps" in OS.get_cmdline_user_args()
+	var chapter := "--delta-chapter" in OS.get_cmdline_user_args()
+	var salvage := chapter and "--recover" in OS.get_cmdline_user_args()
+	var pumps := salvage or ((chapter or not fast) and "--delta-pumps" in OS.get_cmdline_user_args())
+	var screens := 0
 	var assist := fast or pumps or "--delta-divert" in OS.get_cmdline_user_args()
 	var engaged := 0
 	if fast: t.key(KEY_D)
@@ -228,6 +231,7 @@ func play(t):
 	for i in 37: assert(Rect2(24,106,730,575).has_point(b.point(g,i)),str([i,b.point(g,i)]))
 	t.key(KEY_F1)
 	await t.capture("delta-help")
+	t.check_controls("Brass screen")
 	t.key(KEY_ESCAPE)
 	await t.capture("delta")
 	assert(not D.lend(s,1,0))
@@ -273,7 +277,7 @@ func play(t):
 				t.pull(b.point(g,a),b.point(g,d.queue[0].site))
 				assert(load>D.load_at(s) and not D.divert(s,a))
 				aids += 1
-				if n==1: overload(s)
+				if n==1 and not D.doubled(s): overload(s)
 				if n==10 and d.queue.front().help.size()==1:
 					t.wait_for_drive(0.)
 					await t.capture("watercourse")
@@ -283,6 +287,23 @@ func play(t):
 			if n==0 or pumps:
 				await engage(t,pumps)
 				if D.doubled(s): engaged += 1
+		if salvage and D.salvage(s):
+			var job: Dictionary = d.queue.front()
+			var before: float = s.brass
+			var rotation: float = s.Honey.travel(s)
+			var u := D.progress(s)
+			assert(u>=.75 and not D.recover(s,job.site,-1))
+			if n==10: await t.capture("screen-ready")
+			t.pull(b.point(g,job.site),b.point(g,job.outlet))
+			assert(job.recovered==D.price(job.site)/5 and s.brass==before+job.recovered)
+			assert(is_equal_approx(u,D.progress(s)) and rotation==s.Honey.travel(s))
+			assert(not D.recover(s,job.site,job.outlet) and not D.engage(s,job.site,true))
+			screens += 1
+			if n==10:
+				t.wait_for_drive(0.)
+				continuity(s)
+				check(t)
+				await t.capture("screen-cleared")
 		if assist and D.draining(s):
 			var job: Dictionary = d.queue.front()
 			var load := D.load_at(s)
@@ -292,6 +313,7 @@ func play(t):
 			t.pull(b.point(g,job.site),b.point(g,job.help[0]))
 			assert(job.outlet==job.help[0] and not D.drain(s,job.site,job.help[0]))
 			assert(D.load_at(s)<load and D.progress(s)==u)
+			assert(not D.recover(s,job.site,job.outlet))
 			drains += 1
 			if n==10:
 				continuity(s)
@@ -369,6 +391,12 @@ func play(t):
 	# Earlier chapters affect the brass available to fund each diversion.
 	# The active route now uses delayed Atlas clutches and releases both keys.
 	var expected_seconds := 1588.82 if fast else (1452.30 if pumps else (1725.62 if assist else 2240.70))
+	if chapter:
+		expected_seconds = 1347.5 if salvage else (1471.28 if pumps else 1606.04)
+		if salvage:
+			assert(screens==36)
+			for gap in t.gaps: assert(gap[0]<25.)
+			print("PASS: 36 brass screens")
 	assert(absf(t.elapsed-start-expected_seconds)<12.)
 	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
 

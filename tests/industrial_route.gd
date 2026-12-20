@@ -163,7 +163,32 @@ func fit(i: int):
 	settle()
 	wait_for_drive(.8)
 
+# Use the shipped chapter save to compare the same stations and funds.
+func delta_chapter():
+	game = load("res://main.tscn").instantiate()
+	var index := 4
+	assert(game.chapters.STARTS[index][1]=="delta")
+	var s = game.chapters.load_start(game.survey,index)
+	assert(s)
+	set_meta("chapter",[index,s,""])
+	set_meta("playtest",true)
+	root.add_child(game)
+	game.set_process(false)
+	map = game.north
+	settle()
+	key(KEY_ESCAPE)
+	settle()
+	await chapter(preload("res://tests/delta.gd"))
+	report_captures()
+	for voice in game.sounds: voice.stop()
+	game.free()
+	await process_frame
+	quit()
+
 func run():
+	if "--delta-chapter" in OS.get_cmdline_user_args():
+		await delta_chapter()
+		return
 	var path := OS.get_environment("NORTH_CADENCE")
 	if path:
 		cadence = FileAccess.open(path,FileAccess.WRITE)

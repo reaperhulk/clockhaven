@@ -145,7 +145,7 @@ static func load_at(s) -> float:
 # Opening the bypass leaves the yoke coupled but recirculates its water.
 # With the bypass closed both pumps work against the same head.
 static func auxiliary(s) -> bool:
-	return active(s) and not s.fleet.delta.queue.front().help.is_empty()
+	return active(s) and not s.fleet.delta.queue.front().help.is_empty() and not s.fleet.delta.queue.front().has("recovered")
 
 static func doubled(s) -> bool:
 	return auxiliary(s) and s.fleet.delta.queue.front().get("boost",false)
@@ -172,6 +172,8 @@ static func engage(s,site: int,enabled: bool) -> bool:
 	h.start = at+(h.start-at)*scale
 	h.stop = at+(h.stop-at)*scale
 	job.boost = enabled
+	if enabled and job.has("outlet"): job.screen_at = progress(s)
+	elif not enabled: job.erase("screen_at")
 	s.Honey.tune(s)
 	return true
 
@@ -190,7 +192,31 @@ static func drain(s,i: int,a: int) -> bool:
 	var job: Dictionary = s.fleet.delta.queue.front()
 	if job.site!=i or a not in job.help: return false
 	job.outlet = a
+	# Twin flow through an open drain washes brass cuttings into a
+	# screen. Opening the bypass early loses the collected material.
+	if doubled(s): job.screen_at = progress(s)
 	s.Honey.tune(s)
+	return true
+
+static func screen_ready(job: Dictionary) -> float:
+	return maxf(.75,job.screen_at+.15) if job.has("screen_at") else INF
+
+static func salvage(s) -> int:
+	if not doubled(s): return 0
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if progress(s)<screen_ready(job): return 0
+	return price(job.site)/5
+
+static func recover(s,site: int,outlet: int) -> bool:
+	var brass := salvage(s)
+	if not brass: return false
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if site!=job.site or outlet!=job.outlet: return false
+	# Reuse the normal valve transition to preserve both shaft phase
+	# and work already done. The screen occupies the bypass until dry.
+	if not engage(s,site,false): return false
+	job.recovered = brass
+	s.brass += brass
 	return true
 
 static func can_help(s,a: int) -> bool:

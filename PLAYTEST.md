@@ -16,6 +16,7 @@ After 20 minutes, try lowering Music and Gears separately in Display. Which soun
 
 Open **Display → Choose chapter**, select a card and choose **Start here**. Each card opens a temporary copy of an automated run just as the machine becomes available. Its time is an approximate point on the active route. It takes seconds to jump there. No unlocks carry back to your own kingdom, which receives its usual offline progress.
 
+- In **Saltglass Delta**, run both pumps and open a drain. When the gold arrow returns, check both finish estimates. Can you tell what you gain and what you give up by dragging to the arrow again? Try recovering brass on one station and leaving the pumps running on the next.
 - In **Silk fleet**, rig all three beacons and try the largest and smallest Skyway wheels while they rise. Which wheel spins faster? When do you expect to pay for it? Start the first lift and check that prediction.
 - In **Heliograph**, queue the final foil plate and leave Auto enabled. Can you spot the two opportunities to focus heat? Watch press speed and total drive load. Does the readout explain why both can rise when the plate softens?
 - In **Glassworks**, assign all sixteen rings. Can you find the silk mill while the outer panes fire? Fit Double, Equal, Equal for Plain silk and return to the same window. What tells you when the clutch is ready and what it will cost to start?

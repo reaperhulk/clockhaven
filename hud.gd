@@ -4463,6 +4463,14 @@ func controls_menu():
 				["Each gold pin","One extra trade point"],
 				["Five voices","Complete one score"],
 				["After 11 scores","Tap a title to replay it"]])
+		elif game.north.coast.inside:
+			control_section(670,423,"Brass screen",[
+				["Gold time","Current pump setting"],
+				["Teal time","Other pump setting"],
+				["2× and open drain","Fill the outlet ring"],
+				["Full ring","Drag gold hub to arrow"],
+				["Recover 20%","Finish with one pump"],
+				["V","Inspect or return"]])
 		elif game.north.organ.inside:
 			control_section(670,423,"Paired bellows",[
 				["Teal crank → wheel","Send air to a working pipe"],
@@ -4589,6 +4597,10 @@ func controls_menu():
 				["Pin left after Mint","Balance a western tower"],
 				["Pin left after Forge","Balance an eastern lens"]])
 		panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
+		if game.north.coast.inside:
+			label(147,673,"Use both pumps with the drain open for 15% of the job. The screen fills at 75% or later.",17,WHITE,false,986)
+			label(147,698,"Recover brass to fund another station, or leave both pumps running. A bypass empties the screen.",16,MINT,false,986)
+			return
 		if game.north.gallery.inside:
 			label(147,673,"Two pads double polishing work per turn and double the torque needed by that spindle.",17,WHITE,false,986)
 			label(147,698,"Finish at 2× to unlock automatic pads. Tap Polishing pads to choose a minimum gallery gain.",16,MINT,false,986)
