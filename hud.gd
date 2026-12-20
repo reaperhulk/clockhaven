@@ -569,6 +569,20 @@ func map_advice(id: int, option: int) -> String:
 	if not option:
 		return "Reduction  %s   •   Overdrive  %s" % [map_forecast(0),map_forecast(1)]
 	var i := option-1
+	if game.map_project>=0:
+		var project: int = game.map_project
+		var price: int = s.PROJECT_COSTS[id-1][project]
+		var cost := "%d brass" % price if s.brass>=price else "%d more brass" % ceili(price-s.brass)
+		var path = lift_paths[0][i]
+		if is_finite(path.finish):
+			var torque: float = path.start_torque if s.waiting_for_brass(id) else s.drum_capacity(id,option)
+			return "%s   •   %.1f N·m at start   •   Finish in %s" % [cost,torque,map_forecast(i)]
+		if path.stop_percent<0: return cost+"   •   Funding stalled"
+		var precision := torque_format(path.stop_capacity,path.stop_need)
+		var tip := "Stall at %d%%   •   %s of %s N·m" % [path.stop_percent,precision%path.stop_capacity,precision%path.stop_need]
+		if is_finite(lift_paths[0][1-i].finish): tip += "   •   Try "+PAIRS[1-i]
+		elif is_finite(lift_paths[1][i].finish): tip += "   •   Shift [X]"
+		return tip
 	var need: float = s.holding(s.jobs[id+3].drag)
 	var capacity: float = s.drum_capacity(id,option)
 	var fmt := torque_format(capacity,need)
@@ -2994,6 +3008,7 @@ func world():
 					help = "Select the bridge to watch   •   Fit gears at 100%"
 				else:
 					help = "Select the "+s.REGIONS[district]+" bridge to fit a gear pair"
+					if game.map_buildable(district): help = "Drag a bridge hub to a gear pair   •   Tap to zoom in"
 				break
 		if s.levels[0] and s.jobs.is_empty() and not s.order and not game.dragging and not game.ledger:
 			var site = target(mouse)
@@ -3479,7 +3494,14 @@ func world():
 		var option := map_option(id,drop)
 		help = map_advice(id,option)
 		goal = s.REGIONS[id]+"   •   "+("Choose a gear pair" if not option else PAIRS[option-1])
-		if option and option==s.couplings[id-1]: goal += "   •   Already fitted"
+		if game.map_project>=0:
+			goal = s.job_name(id+3)+"   •   "+(PAIRS[option-1] if option else "Choose a gear pair")
+			if option and not is_finite(lift_paths[0][option-1].finish):
+				help_tint = CORAL
+				goal += "   •   "+str(s.PROJECT_COSTS[id-1][game.map_project])+" brass"
+			elif drop: goal += "   •   Release to plan" if s.waiting_for_brass(id) else "   •   Release to fit"
+			elif option: goal += "   •   Drag to hub"
+		elif option and option==s.couplings[id-1]: goal += "   •   Already fitted"
 		elif drop: goal += "   •   Release to fit"
 		elif option: goal += "   •   Drag to hub"
 	elif game.connected_drag and game.region:

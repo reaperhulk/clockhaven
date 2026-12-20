@@ -341,6 +341,7 @@ var winding := false
 var winding_hub := 0
 var wheel_sample := Vector2.ZERO
 var connected_drag := 0
+var map_project := -1
 var releasing := false
 var spare_pair := 0
 var restart_pick := 0
@@ -1922,7 +1923,13 @@ func map_reduction(id: int) -> bool:
 		and state.overloaded() and state.holding(state.jobs[id+3].drag)>0 \
 		and not island.districts.deploying.has(id)
 
+# Fresh placements from Overview must never displace an existing order.
+func map_buildable(id: int) -> bool:
+	return id>0 and state.region_open(id) and not state.complete(id) and state.jobs.is_empty() \
+		and state.planned_job()<0 and not island.districts.deploying.has(id)
+
 func map_ready(id: int) -> bool:
+	if map_project>=0: return map_buildable(id) and state.projects[id-1]==map_project
 	return id>0 and state.jobs.has(id+3) and (not state.couplings[id-1] or map_reduction(id))
 
 # Keep the camera and the clutch still until the pointer reaches the
@@ -1930,12 +1937,14 @@ func map_ready(id: int) -> bool:
 func map_pickup(hit, p: Vector2) -> bool:
 	if region or not (hit is String and hit.begins_with("visit")): return false
 	var id := int(hit.substr(5))
-	if not map_ready(id): return false
+	var fresh := map_buildable(id)
+	if not fresh and not map_ready(id): return false
 	if island.districts.deploying.has(id) or hud.pins.get(hit,Rect2()).has_point(p): return false
 	var part := hud.bridge_part(p,id)
 	if part<0: return false
 	# Pulling from the engaged pair is like pulling from its hub.
-	spare_pair = 0 if part==state.couplings[id-1] else part
+	if fresh: map_project = state.projects[id-1]
+	spare_pair = 0 if map_project<0 and part==state.couplings[id-1] else part
 	connected_drag = id
 	pointer = p
 	return true
@@ -1947,14 +1956,16 @@ func map_drop(p: Vector2) -> int:
 	var part := hud.bridge_part(p,connected_drag)
 	var slot := maxi(0,part)
 	if spare_pair: slot = spare_pair if part==0 else 0
-	return 0 if slot==state.couplings[connected_drag-1] else slot
+	return 0 if map_project<0 and slot==state.couplings[connected_drag-1] else slot
 
 func release_map_pair(p: Vector2):
 	var id := connected_drag
 	var tap := not moved and start.distance_to(p)<9
 	var slot := map_drop(p)
+	var project := map_project
 	abort_drag()
 	if tap: fly_to(id)
+	elif slot and project>=0: fit_project(id,project,slot)
 	elif slot: fit_pair(id,slot)
 
 # Aim between the bearing and the sleeping tower so both accept the drop.
@@ -2058,6 +2069,7 @@ func abort_drag():
 	payment_pick = Vector3i.ZERO
 	payment_label = false
 	connected_drag = 0
+	map_project = -1
 	if placing: island.preview_roof(0,0)
 	placing = false
 	fit_shift = false
@@ -3130,17 +3142,20 @@ func build_project(step: int, slot := 1):
 	if state.jobs.has(region+3):
 		fit_pair(region,slot)
 		return
-	if not state.invest(region,step,slot):
-		var cost: int = state.PROJECT_COSTS[region-1][state.projects[region-1]]
-		if state.brass < cost and step == state.projects[region-1]:
-			var replaced: bool = state.planned_job()>=0 and state.order!=region
-			if state.stage(region,slot):
+	fit_project(region,step,slot)
+
+func fit_project(district: int, step: int, slot: int):
+	if not state.invest(district,step,slot):
+		var cost: int = state.PROJECT_COSTS[district-1][state.projects[district-1]]
+		if state.brass < cost and step == state.projects[district-1]:
+			var replaced: bool = state.planned_job()>=0 and state.order!=district
+			if state.stage(district,slot):
 				island.sample_builds(state)
 				hud.notify("Previous plan replaced" if replaced else "Fitted   •   Starts automatically when funded")
 				save()
 		return
 	island.sync_sections(state)
-	hud.notify(state.job_name(region+3)+" engaged")
+	hud.notify(state.job_name(district+3)+" engaged")
 	play_sound(SEAT)
 	save()
 

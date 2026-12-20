@@ -1586,6 +1586,7 @@ class StageQuote:
 	var change_ready := INF
 	var stop_percent := -1
 	var stop_capacity := 0.0
+	var stop_need := 0.0
 	var seconds := INF
 	var minted := 0.0
 	var balance := 0.0
@@ -1998,6 +1999,7 @@ func lift_path(trial, id: int, compare_change := false, follow := false) -> Stag
 	if not is_finite(path.finish):
 		path.stop_percent = floori(trial.progress(id)*100+0.000001)
 		path.stop_capacity = trial.drum_capacity(id-3,trial.couplings[id-4])
+		path.stop_need = holding(trial.jobs[id].drag)
 	return path
 
 # Only test charges a player can actually add. More clicks extend
