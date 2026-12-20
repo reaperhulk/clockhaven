@@ -207,6 +207,9 @@ func rebuild(map,s):
 		var old: Dictionary = shops.pop_back()
 		for key in ["a","b","ram","tower"]: old[key].queue_free()
 	for i in range(common,visible_count): shops.append(casting(map,i,f.parts[i]))
+	# Once installed, the Orchard overview owns visibility while it
+	# groups these towers. Never reshow individual meshes on each tick.
+	for n in shops.size(): shops[n].tower.visible = n<=f.done
 	installed = f.parts.duplicate()
 	picks = E.options(installed)
 	prior = f.done
@@ -240,7 +243,6 @@ func sync(map,s):
 		unit.b.rotation.y = fmod(phi,TAU)
 		unit.phase = phi
 		unit.ram.position.z = unit.at.z+THROW*cos(phi)
-		unit.tower.visible = n<=f.done
 		if n>f.done: continue
 		var u := 1. if n<f.done else E.progress(s)
 		unit.tower.scale.y = .002+.998*smoothstep(0.,1.,u)

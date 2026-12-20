@@ -251,6 +251,7 @@ func play(t):
 	motion(t,.25)
 	for batch in b.batches:
 		assert(batch.visible and batch.multimesh.visible_instance_count==batch.parts.size())
+		for part in batch.live: assert(not part.visible)
 		if DisplayServer.get_name()=="headless": continue
 		for j in batch.live.size():
 			assert(batch.multimesh.get_instance_transform(j).is_equal_approx(batch.live[j].global_transform))
