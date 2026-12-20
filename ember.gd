@@ -9,6 +9,8 @@ const HIGH := [1.,1.5,2.,2.]
 const STREET := ["03333","23333","01123","21203","02013","10123","22103","00213","12013","00223","11113","21023"]
 const TOTAL := 60
 const COST := 1500000
+const DIRECT := .58
+const STORED := .78
 
 static func open(s) -> bool:
 	return s.Rime.count(s)==60
@@ -81,7 +83,7 @@ static func demand(s,n: int,r: float,cooled := false) -> float:
 static func load_at(s) -> float:
 	var f: Dictionary = s.fleet.ember
 	var n: int = f.done
-	return demand(s,n,relative(f.parts,n)*gain(f.parts[n]),f.cold)
+	return demand(s,n,relative(f.parts,n)*gain(f.parts[n]),f.cold)*f.get("steam",{}).get(n,1.)
 
 static func forecast(s,n: int,r: float) -> Vector3:
 	var v: Vector3 = s.Delta.output(s,demand(s,n,r))
@@ -110,7 +112,10 @@ static func fit(s,k: int) -> bool:
 
 static func refund(s) -> bool:
 	if not active(s) or s.fleet.ember.parts.size()<=count(s)+1: return false
-	s.fleet.ember.parts.pop_back()
+	var f: Dictionary = s.fleet.ember
+	f.parts.pop_back()
+	# Removing a charged cassette vents its accumulator.
+	clear_charge(f,f.parts.size())
 	s.brass += COST
 	return true
 
@@ -128,8 +133,50 @@ static func quench(s,n: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+# One exhaust pulse per casting, available on the return stroke
+# after quenching. A queued accumulator loses pressure in storage.
+static func pressure(s) -> bool:
+	if not active(s) or count(s)<5: return false
+	var f: Dictionary = s.fleet.ember
+	return f.cold and not f.has("vented") and progress(s)>=.60
+
+static func accepts(s,id: int) -> bool:
+	if not pressure(s): return false
+	var f: Dictionary = s.fleet.ember
+	return id>=f.done and id<f.parts.size() and not f.get("steam",{}).has(id)
+
+static func divert(s,source: int,id: int) -> bool:
+	if source!=count(s) or not accepts(s,id): return false
+	var f: Dictionary = s.fleet.ember
+	if not f.has("steam"): f.steam = {}
+	f.steam[id] = DIRECT if id==source else STORED
+	f.vented = true
+	if id==source: s.Honey.tune(s)
+	return true
+
+# Compare the same remaining shaft travel, using best steady gears.
+# Assume a queued casting will be quenched at 30 percent.
+static func estimate(s,id: int,assist: bool) -> float:
+	var f: Dictionary = s.fleet.ember
+	var r := relative(f.parts,id)*gain(f.parts[id])
+	var now := id==count(s)
+	var factor := (DIRECT if now else STORED) if assist else 1.
+	var scale := 60.*turns(id)/speed(s,r)
+	var cold: float = s.Delta.output(s,demand(s,id,r,true)*factor).z
+	if cold<=0.: return INF
+	if now: return scale*(1.-progress(s))/cold
+	var hot: float = s.Delta.output(s,demand(s,id,r)*factor).z
+	return scale*(.3/hot+.7/cold) if hot>0. else scale/cold
+
+static func clear_charge(f: Dictionary,id: int):
+	if f.has("steam"):
+		f.steam.erase(id)
+		if not f.steam: f.erase("steam")
+
 static func finish(s):
 	var f: Dictionary = s.fleet.ember
+	f.erase("vented")
+	clear_charge(f,f.done)
 	f.done += 1
 	f.cold = false
 	if active(s): plan(s)

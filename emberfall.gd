@@ -196,7 +196,8 @@ func casting(map,n: int,k: int):
 
 func rebuild(map,s):
 	var f: Dictionary = s.fleet.ember
-	var visible_count: int = f.done+int(E.active(s))
+	# Installed gears idle on the common shaft until their die takes load.
+	var visible_count: int = f.parts.size()
 	while floors.size()<=row(s): street(map,floors.size())
 	for i in floors.size(): floors[i].visible = i<=row(s)
 	for j in spine.size(): spine[j].visible = j<=2*row(s)
@@ -239,6 +240,8 @@ func sync(map,s):
 		unit.b.rotation.y = fmod(phi,TAU)
 		unit.phase = phi
 		unit.ram.position.z = unit.at.z+THROW*cos(phi)
+		unit.tower.visible = n<=f.done
+		if n>f.done: continue
 		var u := 1. if n<f.done else E.progress(s)
 		unit.tower.scale.y = .002+.998*smoothstep(0.,1.,u)
 
@@ -269,9 +272,23 @@ func press(game,p: Vector2) -> bool:
 	for k in 4:
 		if game.north.organ.button(k+4).has_point(p): held = 10+k
 	if UNDO.has_point(p): held = 20
-	if E.ready(s) and target(game,E.count(s)).distance_to(p)<43:
+	if outlet_open(s) and hearth(game,E.count(s)).distance_to(p)<40:
+		held = 200+E.count(s)
+	elif E.ready(s) and target(game,E.count(s)).distance_to(p)<43:
 		held = 100+E.count(s)
 	return true
+
+func outlet_open(s) -> bool:
+	if not E.pressure(s): return false
+	for id in range(E.count(s),s.fleet.ember.parts.size()):
+		if E.accepts(s,id): return true
+	return false
+
+func receiver(game,p: Vector2) -> int:
+	var s = game.state
+	for id in range(E.count(s),s.fleet.ember.parts.size()):
+		if E.accepts(s,id) and target(game,id).distance_to(p)<46.: return id
+	return -1
 
 func warn(message: String):
 	notice = message
@@ -289,7 +306,11 @@ func release(game,p: Vector2):
 	if k<0 or not inside: return
 	var s = game.state
 	var f: Dictionary = s.fleet.ember
-	if k>=100:
+	if k>=200:
+		var to := receiver(game,p)
+		if not E.divert(s,k-200,to): return
+		warn("Steam engaged   •   42% less load" if to==f.done else "Steam stored   •   22%% less load on machine %d"%(to%5+1))
+	elif k>=100:
 		if hearth(game,k-100).distance_to(p)>46 or not E.quench(s,k-100): return
 		warn("Quenched   •   38% less load")
 	elif k==20:
@@ -318,6 +339,37 @@ func release(game,p: Vector2):
 		notice = ""
 	game.play_sound(game.SEAT if k<5 else game.LATCH,-6.)
 	game.save()
+
+func steam_guide(h,n: int) -> String:
+	var g = h.game
+	var s = g.state
+	var source := hearth(g,n)
+	var dragging := held==200+n
+	var selected := receiver(g,g.north.pointer) if dragging else -1
+	if dragging:
+		var end: Vector2 = g.north.pointer
+		if selected>=0: end = target(g,selected)
+		if source.distance_to(end)>53.: g.north.arrow(h,source.move_toward(end,40.),end,h.MINT)
+	for id in range(n,s.fleet.ember.parts.size()):
+		if not E.accepts(s,id): continue
+		var p := target(g,id)
+		h.ring(p,33,h.MINT if id==selected else h.GOLD)
+		if dragging:
+			var before := E.estimate(s,id,false)
+			var after := E.estimate(s,id,true)
+			var time := "−%.1f s"%maxf(0.,before-after) if is_finite(before) else "Start"
+			if not is_finite(after): time = "Stall"
+			h.panel(p.x-46,p.y-81,92,32,h.INK,h.MINT if id==selected else h.GOLD,10)
+			h.label(p.x-46,p.y-59,time,16,h.WHITE,true,92)
+	h.panel(source.x-41,source.y-18,82,36,h.INK,h.MINT,14)
+	h.label(source.x-41,source.y+6,"Steam",17,h.MINT,true,82)
+	if dragging:
+		if selected==n: return "Steam now   •   42% less load for the remaining turns"
+		if selected>=0: return "Store on %d   •   22%% less load   •   Estimate assumes quench at 30%%"%(selected%5+1)
+		return "Gold rings show estimated seconds saved   •   Release elsewhere to cancel"
+	if not E.accepts(s,n): return "Drag Steam to a queued crank   •   This machine is already charged"
+	if s.fleet.ember.parts.size()==n+1: return "Drag Steam back to the gold crank to cut its load by 42%"
+	return "Drag Steam to a gold crank   •   Assist now or store for a queued casting"
 
 func overlay(h) -> Array:
 	var g = h.game
@@ -349,6 +401,9 @@ func overlay(h) -> Array:
 			var label: String = E.MARK[E.kind(id)]
 			if id<next:
 				label = "%d%%"%(100*E.progress(s)) if id==n else "Queued"
+			if f.get("steam",{}).has(id):
+				h.ring(p,32,h.MINT)
+				if id>n: label = "Charged"
 			var x := p.x-52
 			h.panel(x,p.y+54,104,33,h.INK,tint,10)
 			h.label(x,p.y+77,label,16,tint,true,104)
@@ -380,6 +435,9 @@ func overlay(h) -> Array:
 				h.label(930,y+28,"%d → %d"%[a,60-a],16,tint)
 				h.label(1038,y+28,"%.2f×"%(E.relative(f.parts,id)*E.gain(f.parts[id])),16,tint)
 				var status := "Running" if id<n else ("%d%%"%(E.progress(s)*100) if id==n else "Queued")
+				if id>n and f.get("steam",{}).has(id):
+					status = "Charged"
+					tint = h.MINT
 				h.label(1121,y+28,status,16,tint)
 			else: h.label(930,y+28,"Open when slot clears",16,h.FAINT)
 			continue
@@ -400,7 +458,8 @@ func overlay(h) -> Array:
 	h.label(813,521,booking,16,h.FAINT)
 	if next-n>1:
 		h.panel(814,532,392,42,h.PANEL,h.EDGE,10)
-		h.label(814,559,"Refund last pair",17,h.WHITE,false,392)
+		var charged: bool = f.get("steam",{}).has(next-1)
+		h.label(814,559,"Refund last pair and vent steam" if charged else "Refund last pair",17,h.WHITE,false,392)
 	elif E.active(s):
 		var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 		h.label(814,560,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
@@ -415,6 +474,13 @@ func overlay(h) -> Array:
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
 		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
 	if can and held not in range(5): tip = "Drag the teal crank to the hot furnace to quench it"
+	if n>=5 and cold and E.progress(s)<.6 and held<0:
+		var source := hearth(g,n)
+		h.ring(source,30,h.EDGE)
+		h.draw_arc(source,30,-PI/2,TAU*clampf((E.progress(s)-.3)/.3,0.,1.)-PI/2,36,h.MINT,4,true)
+		if not free: tip = "Building steam   •   At 60%, drag from the furnace to a crank"
+	if outlet_open(s) and (held<0 or held==200+n):
+		tip = steam_guide(h,n)
 	if E.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.: tip = "Stalled   •   Select 24 → 40 and press 1"
 	if n<60 and held<0 and notice and Time.get_ticks_msec()<until: tip = notice
 	return [title,tip]

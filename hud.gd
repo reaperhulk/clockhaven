@@ -4245,7 +4245,7 @@ func controls_menu():
 		elif game.north.foundry.inside:
 			advice = [
 				"Each machine drives the next. A 20 → 40 pair halves speed and doubles ideal output torque.",
-				"Teal choices leave a way to finish the street with the remaining pairs."]
+				"From street 2, quench and reach 60%. Drag Steam to a crank. Refunding a charged pair vents its steam."]
 			control_section(670,175,"Emberfall   [E]",[
 				["Pair → socket","Fit in street order"],
 				["Output","Speed relative to inlet"],

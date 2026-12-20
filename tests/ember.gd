@@ -119,6 +119,10 @@ func play(t):
 	var f: Dictionary = s.fleet.ember
 	var plan := []
 	var quenches := 0
+	var direct := 0
+	var stored := 0
+	var steam: bool = t.hands_on or "--steam" in OS.get_cmdline_user_args()
+	var immediate := "--direct" in OS.get_cmdline_user_args()
 	var refunded := false
 	var film_path := OS.get_environment("EMBER_FILM")
 	for tick in 12000:
@@ -129,6 +133,51 @@ func play(t):
 			t.pull(b.target(g,f.done),b.hearth(g,f.done))
 			assert(is_equal_approx(E.load_at(s),before*.62))
 			quenches += 1
+		if steam and E.pressure(s):
+			var best := -1
+			var saving := -INF
+			for id in range(f.done,f.parts.size()):
+				if not E.accepts(s,id): continue
+				var delta := E.estimate(s,id,false)-E.estimate(s,id,true)
+				if immediate and id!=f.done: continue
+				if delta>saving:
+					saving = delta
+					best = id
+			if best>=0:
+				var n: int = f.done
+				var source: Vector2 = b.hearth(g,n)
+				var dest: Vector2 = b.target(g,best)
+				var prior := E.load_at(s)
+				var phase: float = s.Honey.travel(s)
+				if not direct and not stored:
+					assert(not E.divert(s,n-1,best) and not E.divert(s,n,f.parts.size()))
+					t.pull(source,source)
+					assert(E.accepts(s,best))
+				t.click(source,true,false)
+				assert(b.held==200+n)
+				t.move_to(dest)
+				if not stored and best!=n: await t.capture("steam-preview")
+				if not direct and best==n: await t.capture("steam-direct")
+				t.click(dest,false,false)
+				assert(f.steam.has(best) and not E.divert(s,n,best))
+				assert(is_equal_approx(E.load_at(s),prior*(E.DIRECT if best==n else 1.)))
+				assert(s.Honey.travel(s)==phase)
+				if best>n and not stored:
+					var copy = s.simulation_copy()
+					var k: int = f.parts[best]
+					assert(best==f.parts.size()-1 and E.refund(copy))
+					assert(not copy.fleet.ember.get("steam",{}).has(best))
+					assert(E.fit(copy,k) and not E.divert(copy,n,best))
+					check_save(s)
+					var driven = s.simulation_copy()
+					driven.advance_offline(E.estimate(s,n,false)+1.)
+					assert(E.count(driven)==best and not E.divert(driven,n,best))
+					var ratio := E.relative(f.parts,best)*E.gain(k)
+					assert(is_equal_approx(E.load_at(driven),E.demand(driven,best,ratio)*E.STORED))
+				if best==n and not direct: check_save(s)
+				if best==n: direct += 1
+				else: stored += 1
+				if stored==1 and best!=n: await t.capture("steam-reserved")
 		if E.fits(s) and (fast or not E.active(s)):
 			motion(t,t.decision)
 			var id: int = f.parts.size()
@@ -153,12 +202,19 @@ func play(t):
 				refunded = true
 				continue
 			motion(t,.5)
+			assert(b.shops.size()==f.parts.size())
+			for j in range(f.done+1,b.shops.size()): assert(not b.shops[j].tower.visible)
 			check(t)
 			if id==12: check_save(s)
 			if id==34 and film_path: await film(t,film_path)
 			if id==34: await t.capture("smelt")
 		else:
 			motion(t,1.)
+	assert(not f.has("steam") and not f.has("vented"))
+	if steam:
+		assert(direct>0 and (immediate or stored>0))
+		assert(t.gaps.all(func(gap): return gap[0]<29.) and t.elapsed-t.released<29.)
+	print("Steam direct ",direct," stored ",stored)
 	assert(f.done==60 and not E.fit(s,1))
 	assert(not fast or (refunded and quenches==60))
 	check(t)
