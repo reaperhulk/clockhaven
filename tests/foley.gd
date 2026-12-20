@@ -98,6 +98,35 @@ func sampler():
 	await process_frame
 	quit()
 
+# Repeat identical events at each setting, including two isolated
+# references that must stay audible when effects are turned off.
+func levels():
+	game.state.muted = false
+	game.chamber.setup(game)
+	game.race_sound.setup(game)
+	var keys: AudioStreamPlayer = game.chamber.players[0]
+	keys.stream = load("res://audio/score/lanterns_keys.ogg")
+	keys.volume_linear = .34
+	var gears: AudioStreamPlayer = game.race_sound.player
+	gears.volume_linear = .052
+	for level in [2,1,0]:
+		game.set_effects(level,false)
+		for frame in 192:
+			match frame:
+				9: game.play_sound(game.PRESS_HIT,-3.,230.)
+				24: game.play_sound(game.PAWLS[1],-2.,1010.)
+				39: game.carillon.strike(game,1)
+				88: game.carillon.voices.back().stop()
+				96: gears.play()
+				125: gears.stop()
+				132: keys.play()
+				186: keys.stop()
+			await process_frame
+	print("PASS: effects comparison")
+	game.free()
+	await process_frame
+	quit()
+
 func run():
 	check_timbre()
 	check_rates()
@@ -107,6 +136,9 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	if "--levels" in OS.get_cmdline_user_args():
+		await levels()
+		return
 	if "--sampler" in OS.get_cmdline_user_args():
 		await sampler()
 		return

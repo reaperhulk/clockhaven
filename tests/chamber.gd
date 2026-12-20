@@ -102,10 +102,43 @@ func wait_for_music(game,index: int):
 		await process_frame
 	assert(false,"Track failed to start")
 
+func mixer(game):
+	var bus := AudioServer.get_bus_index(game.effects_bus)
+	assert(bus>0 and game.effects_level==2)
+	for i in game.sounds.size():
+		var target: StringName = game.sounds[i].bus
+		if i<3: target = AudioServer.get_bus_send(AudioServer.get_bus_index(target))
+		assert(target==game.effects_bus)
+	assert(game.race_sound.player.bus==&"Master")
+	for part in game.chamber.players: assert(part.bus==&"Master")
+	click(game,"effects_level1")
+	assert(AudioServer.get_bus_volume_db(bus)==-9.)
+	var prefs := ConfigFile.new()
+	assert(prefs.load(game.display.FILE)==OK and prefs.get_value("audio","effects")==1)
+	click(game,"effects_level0")
+	assert(AudioServer.is_bus_mute(bus))
+	game.carillon.strike(game,0)
+	assert(game.carillon.voices[0].bus==game.effects_bus)
+	game.chamber.tick(game,.1)
+	assert(not game.chamber.yielding_to_solo and game.chamber.level==1)
+	for player in game.carillon.voices: player.stop()
+	game.chamber.foreground = 0.
+	click(game,"effects_level2")
+	assert(not AudioServer.is_bus_mute(bus) and AudioServer.get_bus_volume_db(bus)==0.)
+	click(game,"mute")
+	assert(game.state.muted and game.display.opened)
+	var unmute := InputEventKey.new()
+	unmute.pressed = true
+	unmute.keycode = KEY_M
+	game._input(unmute)
+	assert(not game.state.muted and game.display.opened)
+	print("PASS: independent city effects, pan sends, solo priority and master mute")
+
 func browser(game):
 	var music = game.chamber
 	game.act("display")
 	await browser_frame(game,"settings")
+	mixer(game)
 	click(game,"soundtrack")
 	assert(music.browsing)
 	await browser_frame(game)

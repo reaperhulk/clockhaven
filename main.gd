@@ -38,6 +38,8 @@ var orbit_hint := 0.0
 var pivot_learned := false
 var start := Vector2.ZERO
 var sounds := []
+var effects_bus: StringName
+var effects_level := 2
 var panners: Array[AudioEffectPanner] = []
 var lift_audio := preload("res://lift_sound.gd").new()
 const STARTER_NOTES = [
@@ -164,9 +166,20 @@ func _ready():
 		push_error("Missing baked night sky")
 	# Start at the restored light level. Later unlocks still fade in.
 	update_sky(INF)
+	# Sends run from higher bus indices to lower ones. Keep this city's
+	# effects after the master and before the individual impact panners.
+	var mix := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(mix,"City_%d"%get_instance_id())
+	effects_bus = AudioServer.get_bus_name(mix)
+	var audio_cfg := ConfigFile.new()
+	if audio_cfg.load(display.FILE)==OK:
+		var value = audio_cfg.get_value("audio","effects",2)
+		if value is int: set_effects(value,false)
 	# Six effects, six street and bell voices, and six slower bass tails.
 	for i in 18:
 		var sound := AudioStreamPlayer.new()
+		sound.bus = effects_bus
 		add_child(sound)
 		sounds.append(sound)
 		# Give each short impact its own pan so overlapping mechanisms
@@ -175,6 +188,7 @@ func _ready():
 			var index := AudioServer.bus_count
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(index,"Impact_%d_%d"%[get_instance_id(),i])
+			AudioServer.set_bus_send(index,effects_bus)
 			sound.bus = AudioServer.get_bus_name(index)
 			var effect := AudioEffectPanner.new()
 			AudioServer.add_bus_effect(index,effect)
@@ -3469,6 +3483,19 @@ func _exit_tree():
 		var index := AudioServer.get_bus_index(sounds[i].bus)
 		if index>0: AudioServer.remove_bus(index)
 	panners.clear()
+	var mix := AudioServer.get_bus_index(effects_bus)
+	if mix>0: AudioServer.remove_bus(mix)
+
+func set_effects(value: int,persist := true):
+	effects_level = clampi(value,0,2)
+	var mix := AudioServer.get_bus_index(effects_bus)
+	AudioServer.set_bus_volume_db(mix,-9. if effects_level==1 else 0.)
+	AudioServer.set_bus_mute(mix,effects_level==0)
+	if not persist: return
+	var cfg := ConfigFile.new()
+	cfg.load(display.FILE)
+	cfg.set_value("audio","effects",effects_level)
+	if cfg.save(display.FILE)!=OK: hud.notify("Could not save effects setting")
 
 # Slight differences in successive blanks, indexed by the real stroke
 # so moving the camera cannot restart the pattern.
@@ -3533,6 +3560,9 @@ func act(action, hand_fitted := false):
 		if action=="close" or action=="controls": controls_open = false
 		return
 	if display.opened and action!="mute":
+		if action is String and action.begins_with("effects_level"):
+			set_effects(int(action.trim_prefix("effects_level")))
+			return
 		if action is String and action.begins_with("gear_level"):
 			race_sound.select_level(self,int(action.substr(10)))
 			return
@@ -3776,7 +3806,7 @@ func _input(event):
 		if event.keycode in [KEY_F3, KEY_P]:
 			overlay.toggle()
 			return
-		if event.keycode==KEY_M and display.opened and chamber.browsing:
+		if event.keycode==KEY_M and display.opened:
 			act("mute")
 			return
 		if event.keycode == KEY_ESCAPE and display.opened:

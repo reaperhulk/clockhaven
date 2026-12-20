@@ -108,6 +108,7 @@ func strike(game,note: int):
 	if game.state.chimes[tune]==4 and replay and replay.is_running(): sounding = note
 	if voices.size()<3:
 		var player := AudioStreamPlayer.new()
+		player.bus = game.effects_bus
 		player.stream = game.BELL
 		player.volume_db = -9
 		game.add_child(player)

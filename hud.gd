@@ -4891,51 +4891,51 @@ func display_menu():
 	if game.chamber.browsing:
 		soundtrack_menu()
 		return
-	panel(380,48,520,709,INK,EDGE,22)
-	label(380,108,"Display & sound",34,GOLD,true,520)
+	panel(380,23,520,734,INK,EDGE,22)
+	label(380,79,"Display & sound",34,GOLD,true,520)
 	var d = game.display
 	var size: Vector2i = get_window().size
-	label(380,147,"Window   %d × %d pixels    •    HiDPI" % [size.x,size.y],17,WHITE,false,520)
+	label(380,114,"Window   %d × %d pixels    •    HiDPI" % [size.x,size.y],17,WHITE,false,520)
 	for i in d.SIZES.size():
 		var option: Vector2i = d.SIZES[i]
 		var x: int = 414+232*(i%2)
-		var y := 175+60*floori(i/2.0)
+		var y := 134+56*floori(i/2.0)
 		var fits: bool = d.fits(option)
 		panel(x,y,219,48,PANEL,MINT if size==option else EDGE,12,"size"+str(i) if fits else "size_off")
 		label(x,y+31,"%d × %d" % [option.x,option.y],17,WHITE if fits else FAINT.darkened(0.43),false,219)
-	panel(414,357,451,48,PANEL,EDGE,12,"size"+str(d.SIZES.size()))
-	label(414,388,"Native fullscreen   [F11]",17,WHITE,false,451)
-	label(414,449,"Edge smoothing",17,WHITE)
+	panel(414,301,451,48,PANEL,EDGE,12,"size"+str(d.SIZES.size()))
+	label(414,332,"Native fullscreen   [F11]",17,WHITE,false,451)
+	label(414,393,"Edge smoothing",17,WHITE)
 	for i in 3:
 		var active: bool = get_window().msaa_3d==d.SAMPLES[i]
 		var x := 568+i*101
-		panel(x,420,95,46,PANEL,MINT if active else EDGE,12,"aa"+str(i))
-		label(x,449,["Off","2×","4×"][i],17,MINT if active else WHITE,false,95)
-	label(414,507,"Shadows",17,WHITE)
+		panel(x,364,95,46,PANEL,MINT if active else EDGE,12,"aa"+str(i))
+		label(x,393,["Off","2×","4×"][i],17,MINT if active else WHITE,false,95)
+	label(414,451,"Shadows",17,WHITE)
 	for i in 4:
 		var x := 528+i*86
 		var active: bool = d.shadows==i
-		panel(x,478,80,46,PANEL,MINT if active else EDGE,12,"shadow"+str(i))
-		label(x,507,["Off","Auto","4K","8K"][i],17,MINT if active else WHITE,false,80)
+		panel(x,422,80,46,PANEL,MINT if active else EDGE,12,"shadow"+str(i))
+		label(x,451,["Off","Auto","4K","8K"][i],17,MINT if active else WHITE,false,80)
 	var width := 451 if game.playtest else 222
-	panel(414,542,width,46,PANEL,GOLD,12,"playtest")
-	label(414,571,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,width)
+	panel(414,486,width,46,PANEL,GOLD,12,"playtest")
+	label(414,515,"End test and return to save" if game.playtest else "Start a fresh playtest",17,GOLD,false,width)
 	if not game.playtest:
-		panel(646,542,219,46,PANEL,MINT,12,"chapters")
-		label(646,571,"Choose chapter",17,MINT,false,219)
-	label(414,611,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
-	label(414,657,"Gears",17,WHITE)
-	for i in 3:
-		var x := 480+85*i
-		var active: bool = game.race_sound.level==i
-		panel(x,628,79,46,PANEL,MINT if active else EDGE,12,"gear_level"+str(i))
-		label(x,657,game.chamber.LEVELS[i],16,MINT if active else WHITE,false,79)
-	label(414,715,"Music",17,WHITE)
-	for i in 3:
-		var x := 480+85*i
-		var active: bool = game.chamber.level==i
-		panel(x,686,79,46,PANEL,MINT if active else EDGE,12,"music_level"+str(i))
-		label(x,715,game.chamber.LEVELS[i],16,MINT if active else WHITE,false,79)
+		panel(646,486,219,46,PANEL,MINT,12,"chapters")
+		label(646,515,"Choose chapter",17,MINT,false,219)
+	label(414,555,"Test progress disappears on exit. Your save stays safe.",14,FAINT,false,451)
+	var levels := [game.effects_level,game.race_sound.level,game.chamber.level]
+	for row in 3:
+		var y := 570+58*row
+		label(407,y+29,["Effects","Gears","Music"][row],17,WHITE)
+		for i in 3:
+			var x := 480+85*i
+			var active: bool = levels[row]==i
+			var action: String = ["effects_level","gear_level","music_level"][row]+str(i)
+			panel(x,y,79,46,PANEL,MINT if active else EDGE,12,action)
+			label(x,y+29,game.chamber.LEVELS[i],16,MINT if active else WHITE,false,79)
+	panel(741,570,124,46,PANEL,EDGE,12,"mute")
+	label(741,599,"Unmute [M]" if game.state.muted else "Mute [M]",16,WHITE,false,124)
 	panel(741,628,124,46,PANEL,GOLD,12,"soundtrack")
 	label(741,657,"Soundtrack",16,GOLD,false,124)
 	panel(741,686,124,46,GOLD,GOLD,15,"close")

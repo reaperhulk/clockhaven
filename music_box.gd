@@ -26,6 +26,7 @@ func sound(game, row: int):
 	game.chamber.feature()
 	while voices.size()<4:
 		var player := AudioStreamPlayer.new()
+		player.bus = game.effects_bus
 		player.stream = game.BELL
 		player.volume_db = -11.
 		player.max_polyphony = 6

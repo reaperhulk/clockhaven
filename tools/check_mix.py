@@ -8,6 +8,24 @@ import wave
 import numpy as np
 
 
+def check_levels(signal):
+    # Same five sounds of the game mix on three successive passes.
+    takes = signal[:3*192*3200].reshape(3, 192, 1600, 2)
+    for name, start, end in [("press", 6, 22), ("ratchet", 22, 37),
+                             ("bell", 37, 89), ("gears", 98, 124),
+                             ("score", 136, 185)]:
+        rms = np.sqrt(np.mean(takes[:, start:end]**2, axis=(1, 2)))
+        assert rms[0].min() > .0001, (name, rms)
+        delta = 20 * np.log10(np.maximum(rms[1:], 1e-10) / rms[0])
+        if name in ("gears", "score"):
+            assert np.all(abs(delta) < .15), (name, delta)
+        else:
+            assert np.all(abs(delta[0] + 9) < .15), (name, delta)
+            assert rms[2].max() < .000001, (name, rms)
+        print(name, "Soft and Off relative to Full (dB)", delta.astype(float).round(2).tolist())
+    print("PASS: effects levels and independent score and gears")
+
+
 def check_cam(signal):
     # Each four-second scene crosses its cam 1.5 seconds in. Isolate
     # the two strikes in the actual mix, including the moving pallets.
@@ -402,7 +420,7 @@ def check_twinfalls(signal, log):
     print("PASS: Twinfalls latch, west pump, east hoist and basin arrival")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, wire_log=None, orchard=False, mill=False, ensemble=None):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, wire_log=None, orchard=False, mill=False, ensemble=None, levels=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -420,6 +438,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if levels:
+        return check_levels(signal)
     if mill:
         check_mill(signal)
         if ensemble:
@@ -514,5 +534,5 @@ if __name__ == "__main__":
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
           sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None,
           sys.argv[3] if "--twinfalls" in sys.argv else None, wire_log=sys.argv[3] if "--skywire" in sys.argv else None,
-          orchard="--orchard" in sys.argv, mill="--mill" in sys.argv,
+          orchard="--orchard" in sys.argv, mill="--mill" in sys.argv, levels="--levels" in sys.argv,
           ensemble=sys.argv[sys.argv.index("--ensemble")+1] if "--ensemble" in sys.argv else None)

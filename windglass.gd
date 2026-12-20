@@ -274,6 +274,7 @@ func sound(game,n: int,j: int):
 	game.chamber.feature()
 	while voices.size()<9:
 		var v := AudioStreamPlayer.new()
+		v.bus = game.effects_bus
 		v.stream = TONES[voices.size()%3]
 		game.add_child(v)
 		voices.append(v)

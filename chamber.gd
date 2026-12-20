@@ -191,7 +191,7 @@ func tick(game,dt: float):
 	var quiet: bool = foreground>0 or game.carillon.open or (game.north.browsing and (
 		game.north.organ.inside or game.north.choir.inside or game.north.music.showing(game.north,s)
 		or (game.north.hours.inside and s.Chorus.ready(s))))
-	if browsing and foreground<=0.: quiet = false
+	if not game.effects_level or (browsing and foreground<=0.): quiet = false
 	yielding_to_solo = quiet
 	if switching>0.:
 		var fraction := maxf(0.,1.-dt/switching)

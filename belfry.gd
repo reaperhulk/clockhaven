@@ -231,6 +231,7 @@ func sound(g,i: int):
 	g.chamber.feature()
 	while players.size()<5:
 		var channel := AudioStreamPlayer.new()
+		channel.bus = g.effects_bus
 		channel.stream = g.BELL
 		channel.volume_db = -14.
 		channel.pitch_scale = pow(2.,P.NOTES[players.size()]/12.)

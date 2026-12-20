@@ -28,7 +28,7 @@ func run():
 			var action := "shadow"+str(i)
 			var box: Rect2 = game.hud.hits[action]
 			assert(game.hud.target(box.get_center())==action)
-			for prefix in ["gear_level","music_level"]:
+			for prefix in ["effects_level","gear_level","music_level"]:
 				for j in 3:
 					var key: String = prefix+str(j)
 					var button: Rect2 = game.hud.hits[key]

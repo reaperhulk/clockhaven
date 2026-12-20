@@ -76,6 +76,7 @@ func sound(g,i: int,n: int):
 	g.chamber.feature()
 	while voices.size()<3:
 		var channel := AudioStreamPlayer.new()
+		channel.bus = g.effects_bus
 		channel.stream = g.BELL
 		channel.volume_db = -10.
 		g.add_child(channel)

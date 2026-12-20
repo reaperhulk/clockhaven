@@ -235,6 +235,13 @@ jobs:
           cp "$RUNNER_TEMP/sound/mechanism.wav" "$RUNNER_TEMP/inspection/mechanism.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/mechanism.wav" --mechanism
 
+      - name: Measure effects gain and isolation from the score and gears
+        if: matrix.suite == 'audio'
+        run: |
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: effects comparison' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/levels.png" --script tests/foley.gd -- --levels
+          cp "$RUNNER_TEMP/sound/levels.wav" "$RUNNER_TEMP/inspection/levels.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/levels.wav" --levels
+
       - name: Check Aurora shutter timing and stereo placement
         if: matrix.suite == 'audio'
         run: |

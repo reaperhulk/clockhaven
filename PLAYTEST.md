@@ -10,7 +10,7 @@ On a district lift, turn Music off and let the motor run. Change gear, then try 
 
 Zoom in on the Brassworks press and leave the controls alone for 40 seconds. Can you still hear the rhythm? Open **Display → Soundtrack**, listen to a piece and return to the press. Does the machinery come back too loudly?
 
-After 20 minutes, try lowering Music and Gears separately in Display. Which sound, if any, did you want to turn down first?
+With the Gearmill running, open **Display** and switch **Effects** between Full, Soft and Off. Can you still tell when a part seats on Soft? Which setting would you leave on for an hour? Try turning Gears off too and check whether the music continues through a carillon solo.
 
 ## Try a later machine
 
