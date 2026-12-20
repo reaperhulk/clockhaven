@@ -4361,7 +4361,7 @@ func controls_menu():
 			control_section(670,175,"Conservatory",[
 				["Pump → bed","Connect or reroute"],
 				["Tap a pump","Start locally or stop"],
-				["1–3 cylinders","Set flow and torque"],
+				["Teal latch","Extra cylinders for one bud"],
 				["Gold valve ↓","Vent at 25% full"],
 				["Drop → other bed","Reuse captured water"],
 				["Split","Fill both other beds"]])

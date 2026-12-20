@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"garden": preload("res://tests/garden.gd"),
 	"gale": preload("res://tests/gale.gd"),
 	"delta": preload("res://tests/delta.gd"),
 	"indexing": preload("res://tests/indexing.gd"),
@@ -27,7 +28,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture := "delta" if section=="gale" else section
+	var fixture: String = {"garden":"atlas","gale":"delta"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -35,13 +36,19 @@ func run():
 		# Back out the three systems installed after the locks in this save.
 		for subsystem in ["delta","organ","wind"]: s.fleet.erase(subsystem)
 		assert(s.Wind.open(s))
+	if section=="garden":
+		for subsystem in ["atlas","hive","water"]: s.fleet.erase(subsystem)
+		assert(s.Water.open(s))
+		s.fleet.mounts = [0,0,1,1,1,1]
+		s.North.govern(s)
 	s.muted = true
-	set_meta("chapter",[-1 if section=="gale" else index,s,""])
+	set_meta("chapter",[-1 if section!=fixture else index,s,""])
 	set_meta("playtest",true)
 	root.add_child(game)
 	game.set_process(false)
 	map = game.north
 	if section=="gale": game.survey.visit(game,14)
+	if section=="garden": game.survey.visit(game,8)
 	settle()
 	decision = 4. if "--explore" in args else 1.
 	key(KEY_ESCAPE)
@@ -57,6 +64,7 @@ func click(point: Vector2,down: bool,shift := true):
 		var s = game.state
 		var completed: int
 		match section:
+			"garden": completed = s.Water.total(s)
 			"gale": completed = s.Wind.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)

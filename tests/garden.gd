@@ -79,10 +79,103 @@ func tap(t,p: Vector2):
 	t.wait_for_drive(t.decision)
 	t.pull(p,p)
 
+# Reproduce the original fixed-gear policy for campaign timing.
+# Once only the final buds remain, look for a vented bed that can
+# take an extra cylinder without reducing total water per minute.
+func baseline_boost(s) -> Vector3:
+	if not s.couplings[4] or W.total(s)<15 or W.total(s)>=18: return Vector3.ZERO
+	var w: Dictionary = s.fleet.water
+	var cylinders := 0
+	for i in 3:
+		if w.dest[i]>=0: cylinders += w.bores[i]
+	var load: float = s.North.cam_load(s)
+	var slot: int = s.couplings[4]
+	var free: Vector2 = s.North.forecast(s,slot,0.)
+	if free.x<=load: return Vector3.ZERO
+	var current := cylinders*free.y*(1.-load/free.x)
+	var best := current*1.05
+	var choice := Vector3.ZERO
+	for i in 3:
+		var bed: int = w.dest[i]
+		if bed<0 or not (w.vented & (1<<bed)): continue
+		for n in range(w.bores[i]+1,4):
+			var extra: int = n-w.bores[i]
+			var next: float = load+W.cost(s,i)*extra/w.bores[i]
+			var flow: float = (cylinders+extra)*free.y*(1.-next/free.x)
+			if flow<=best: continue
+			choice = Vector3(i,n,flow)
+			best = flow
+	return choice
+
+var latched := 0
+var rejected := 0
+
+func try_latch(t,i: int,n: int):
+	var s = t.game.state
+	var b = t.map.garden
+	var w: Dictionary = s.fleet.water
+	var bed: int = w.dest[i]
+	var bud: int = w.beds[bed]
+	var normal := W.normal_bore(w,i)
+	var point: Vector2 = b.lever(t.game,i)
+	var quote := W.preview(s,i,n)
+	var at: float = s.shafts[4]
+	assert(absf(quote.z-W.suggest(s).z)<.001)
+	var before := water(s)
+	assert(not W.latch(s,i,n,bed,bud+1))
+	# A different bed can discharge and start a higher-pressure bud.
+	var changed = s.simulation_copy()
+	var other: Dictionary = changed.fleet.water
+	for j in 3:
+		if j==bed or other.beds[j]==6: continue
+		W.settle(changed)
+		other.flow[j] = W.NEED[j][other.beds[j]]
+		W.unfurl(changed)
+		changed.North.govern(changed)
+		if not W.improves(changed,i,n):
+			assert(not W.latch(changed,i,n,bed,bud))
+			rejected += 1
+			break
+	if not latched:
+		t.pull(point,point+Vector2.LEFT*57.)
+		assert(w.bores[i]==normal)
+	t.click(point,true,false)
+	assert(b.held==b.LATCH+i)
+	if not latched: await t.capture("latch")
+	t.click(point,false,false)
+	assert(w.bores[i]==n and W.temporary(w,i)==normal)
+	assert(s.shafts[4]==at and absf(water(s)-before)<1e-7)
+	var running: Vector2 = s.North.forecast(s,s.couplings[4])
+	var cylinders := 0
+	for k in 3:
+		if w.dest[k]>=0: cylinders += w.bores[k]
+	assert(quote.is_equal_approx(Vector3(s.North.cam_load(s),running.x,running.y*cylinders)),str([quote,running,cylinders]))
+	if not latched:
+		var copy = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			copy = s.get_script().new()
+			copy.restore(0.)
+		assert(W.temporary(copy.fleet.water,i)==normal)
+		var timed = copy.simulation_copy()
+		for tick in 400: timed.advance(.25)
+		copy.advance_offline(100.)
+		assert(timed.fleet.water.beds==copy.fleet.water.beds and timed.fleet.water.bores==copy.fleet.water.bores)
+		assert(absf(water(timed)-water(copy))<.0001)
+		copy.advance_offline(900.)
+		assert(copy.fleet.water.beds[bed]>bud and copy.fleet.water.bores[i]==normal)
+		assert(not W.temporary(copy.fleet.water,i))
+		t.pull(point,point)
+		assert(w.bores[i]==normal and not W.temporary(w,i))
+		t.pull(point,point)
+		assert(w.bores[i]==n and W.temporary(w,i)==normal)
+	latched += 1
+
 func play(t):
 	var s = t.game.state
 	var b = t.map.garden
 	var fast: bool = t.decision==1.
+	var early := "--latch" in OS.get_cmdline_user_args()
 	var tending := "--unattended-garden" not in OS.get_cmdline_user_args()
 	var branches := 0
 	var start: float = t.elapsed
@@ -91,6 +184,11 @@ func play(t):
 	t.visit(b.LINK.get_center())
 	assert(b.inside)
 	train.clearance(t.game,b,t.map.lathe.fixed.back())
+	# Both risers and branch pipes clear the cast pot rims. At full
+	# extension the face of the moving piston stays short of its end stop.
+	assert(b.RISER-.085>.81 and 1.87-b.RISER-.085>.81)
+	assert(1.02-.133>.81)
+	assert(W.ROD+W.RADIUS+2.7+.07<6.61-.06)
 	await t.capture("dry")
 	t.key(KEY_F1)
 	await t.capture("garden-help")
@@ -207,12 +305,17 @@ func play(t):
 				assert(is_equal_approx(s.stall_torque(),torque+s.Rose.TORQUE))
 				longest = maxf(longest,t.elapsed-last)
 				last = t.elapsed
-			var advice := W.boost(s)
+			var advice := W.suggest(s) if early else baseline_boost(s)
 			if advice.z>0.:
 				var i := int(advice.x)
 				var n := int(advice.y)
 				t.wait_for_drive(t.decision)
-				if W.boost(s)==advice:
+				if early:
+					if W.suggest(s)==advice:
+						await try_latch(t,i,n)
+						longest = maxf(longest,t.elapsed-last)
+						last = t.elapsed
+				elif baseline_boost(s)==advice:
 					await t.capture("pump-speed")
 					var point: Vector2 = b.bore(i,n).get_center()
 					t.pull(point,point)
@@ -225,6 +328,10 @@ func play(t):
 	if power>=0: tap(t,b.dial(power).get_center())
 	if tending: assert(returned>=8 and vents>=8 and branches>0 and longest<50.)
 	else: assert(not returned and not vents and not branches)
+	if early:
+		print("Temporary settings ",latched," | stale offers rejected ",rejected)
+		assert(not w.has("backup") and latched>=6 and rejected>0)
+		assert(t.gaps.all(func(gap): return gap[0]<28.) and t.elapsed-start<240.)
 	print("Garden splits ",branches)
 	print("Vents ",vents," | longest ",maxf(longest,t.elapsed-last))
 	await t.capture("garden")

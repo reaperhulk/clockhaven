@@ -97,7 +97,9 @@ static func unfurl(s):
 		w.beds[j] += 1
 		w.flow[j] = 0.
 		for i in 3:
-			if w.dest[i]==j and (w.beds[j]==6 or not s.fleet.mounts[i]): w.dest[i] = -1
+			if w.dest[i]!=j: continue
+			restore_bore(w,i)
+			if w.beds[j]==6 or not s.fleet.mounts[i]: w.dest[i] = -1
 	plan(w)
 
 static func route(s,i: int,j: int,bores: int) -> bool:
@@ -105,8 +107,9 @@ static func route(s,i: int,j: int,bores: int) -> bool:
 	init(s)
 	var w: Dictionary = s.fleet.water
 	if j>=0 and w.beds[j]>=6: return false
-	if w.dest[i]==j and w.bores[i]==bores: return false
+	if w.dest[i]==j and w.bores[i]==bores and not temporary(w,i): return false
 	settle(s)
+	restore_bore(w,i)
 	w.dest[i] = j
 	w.bores[i] = bores
 	plan(w)
@@ -158,31 +161,86 @@ static func bleed(s,j: int,n: int) -> bool:
 	s.North.govern(s)
 	return true
 
-# Once only the final buds remain, look for a vented bed that can
-# take an extra cylinder without reducing total water per minute.
-static func boost(s) -> Vector3:
-	if not s.couplings[4] or total(s)<15 or total(s)>=18: return Vector3.ZERO
+# A latch on the pump opens extra cylinders for this bud only.
+static func temporary(w: Dictionary,i: int) -> int:
+	return w.backup[i] if w.has("backup") else 0
+
+static func normal_bore(w: Dictionary,i: int) -> int:
+	var original := temporary(w,i)
+	return original if original else w.bores[i]
+
+static func restore_bore(w: Dictionary,i: int):
+	if not temporary(w,i): return
+	w.bores[i] = w.backup[i]
+	w.backup[i] = 0
+	if w.backup==[0,0,0]: w.erase("backup")
+
+static func latch(s,i: int,n: int,bed: int,bud: int) -> bool:
+	if not s.fleet.has("water") or i not in range(3) or bed not in range(3): return false
 	var w: Dictionary = s.fleet.water
-	var cylinders := 0
-	for i in 3:
-		if w.dest[i]>=0: cylinders += w.bores[i]
-	var load: float = s.North.cam_load(s)
-	var slot: int = s.couplings[4]
-	var free: Vector2 = s.North.forecast(s,slot,0.)
-	if free.x<=load: return Vector3.ZERO
-	var current := cylinders*free.y*(1.-load/free.x)
-	var best := current*1.05
+	if w.dest[i]!=bed or w.beds[bed]!=bud or not (w.vented & (1<<bed)): return false
+	var prior := normal_bore(w,i)
+	if n<prior or n>3 or n==w.bores[i]: return false
+	if n>prior and not improves(s,i,n): return false
+	if not route(s,i,bed,n): return false
+	if n!=prior:
+		if not w.has("backup"): w.backup = [0,0,0]
+		w.backup[i] = prior
+	return true
+
+# Return projected drive load, capacity, and combined water per minute.
+static func preview(s,i: int,n: int) -> Vector3:
+	if not s.couplings[4] or not s.fleet.has("water"): return Vector3.ZERO
+	var w: Dictionary = s.fleet.water
+	if w.dest[i]<0: return Vector3.ZERO
+	var extra: int = n-w.bores[i]
+	var cylinders := extra
+	for k in 3:
+		if w.dest[k]>=0: cylinders += w.bores[k]
+	var load: float = s.North.cam_load(s)+cost(s,i)*extra/w.bores[i]
+	var slot: int = s.North.governor_slot(s,load) if s.governor else s.couplings[4]
+	var f: Vector2 = s.North.forecast(s,slot,load)
+	return Vector3(load,f.x,cylinders*f.y)
+
+# Recheck the displayed setting on release. A different bed may have
+# opened and changed the pressure while the player was holding the latch.
+static func improves(s,i: int,n: int) -> bool:
+	return preview(s,i,n).z>1.05*preview(s,i,s.fleet.water.bores[i]).z
+
+# The steady speed curve for each clutch is linear until stall. Sample
+# each available clutch once per draw, then compare all bore combinations.
+static func rpm(free: Vector2,load: float) -> float:
+	return free.y*(1.-load/free.x) if free.x>load else 0.
+
+static func suggest(s) -> Vector3:
+	if not s.couplings[4] or total(s)<3 or total(s)>=18: return Vector3.ZERO
+	var w: Dictionary = s.fleet.water
 	var choice := Vector3.ZERO
+	var best := -1.
+	var cylinders := 0
+	var load := 0.
+	var current := Vector2.ZERO
+	var other := Vector2.ZERO
 	for i in 3:
 		var bed: int = w.dest[i]
-		if bed<0 or not (w.vented & (1<<bed)): continue
+		if bed<0 or not (w.vented & (1<<bed)) or w.bores[i]==3: continue
+		if level(w,bed,s.shafts[4])<.5*NEED[bed][w.beds[bed]]: continue
+		if best<0.:
+			for k in 3:
+				if w.dest[k]>=0: cylinders += w.bores[k]
+			load = s.North.cam_load(s)
+			var slot: int = s.couplings[4]
+			current = s.North.forecast(s,slot,0.)
+			if s.governor and s.north[5-slot]==3:
+				other = s.North.forecast(s,3-slot,0.)
+			best = cylinders*maxf(rpm(current,load),rpm(other,load))*1.05
 		for n in range(w.bores[i]+1,4):
 			var extra: int = n-w.bores[i]
 			var next: float = load+cost(s,i)*extra/w.bores[i]
-			var flow: float = (cylinders+extra)*free.y*(1.-next/free.x)
-			if flow<=best: continue
-			choice = Vector3(i,n,flow)
-			best = flow
+			var rate := (cylinders+extra)*maxf(rpm(current,next),rpm(other,next))
+			if rate<=best: continue
+			choice = Vector3(i,n,rate)
+			best = rate
 	return choice
 
 # Auto keeps the hose attached for the next flower. A final bud needs

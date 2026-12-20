@@ -539,6 +539,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Verify Conservatory pump settings, flow and release on bloom
+        if: matrix.suite == 'chapters'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/garden-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/garden" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: conservatory" godot --audio-driver Dummy --script tests/focused_route.gd -- garden --latch
+
       - name: Check both Gale Reach hoist speeds and stall recovery
         if: matrix.suite == 'chapters'
         run: |

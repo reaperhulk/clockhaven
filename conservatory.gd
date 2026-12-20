@@ -97,6 +97,23 @@ func cast(c):
 	for k in 6: tube.bar(k*PI/3,.084,.098,.019,.5,1.,Color(GOLD))
 	stems = copies(tube.bake(),c.metal,18)
 
+# Each row is fed from the aisle between the two ranks of pots. The
+# riser occupies the narrow gap between the middle and right pots.
+const RISER := .935
+func distribute(c,body,i: int):
+	var bed = c.group(body,pivot(i))
+	var tint: Color = TINT[i]
+	c.box(bed,Vector3(RISER,.397,-9.67),Vector3(.117,.114,1.86),tint)
+	c.box(bed,Vector3(0,.397,-10.6),Vector3(3.74,.125,.135),tint)
+	for k in [-1,0,1]:
+		var x: float = 1.87*k
+		for side_z in [-1,1]:
+			c.box(bed,Vector3(x,.397,-10.6+side_z*.136),Vector3(.115,.113,.272),tint)
+		c.drum(bed,Vector3(x,.411,-10.6),.133,.202,GOLD,.133,10)
+		c.drum(bed,Vector3(x,.531,-10.6),.097,.038,DEEP,.097,8)
+	for z in [-9.09,-10.08,-10.6]:
+		c.drum(bed,Vector3(RISER,.413,z),.107,.203,GOLD,.107,8)
+
 func garden(c,body,i: int):
 	var count: int = [7,9,8][i]
 	var leaves := copies(blade(TINT[i],i),c.metal,count*6)
@@ -109,7 +126,7 @@ func garden(c,body,i: int):
 		c.drum(pot,UP*.29,.57,.02,DEEP)
 		for k in 12:
 			var t := k*PI/6
-			c.drum(pot,Z.rotated(UP,t)*.485+UP*.318,.031,.04,GOLD)
+			c.drum(pot,Z.rotated(UP,t)*.485+UP*.318,.031,.04,GOLD,.031,6)
 		beds.append({"id":beds.size(),"count":count,"petals":leaves,"value":-1.,"pos":p})
 
 func bloom(b: Dictionary,amount: float):
@@ -176,7 +193,10 @@ func pump(c,body,i: int):
 			c.box(tray,a+Vector3(sign_x*.242,RAIL,-5.40),Vector3(.079,.36,2.34),GOLD)
 		c.box(tray,a+Vector3(0,.26,-5.40),Vector3(.39,.105,2.34),DEEP)
 		c.box(tray,a+Vector3(0,.42,-6.61),Vector3(.61,.33,.12),GOLD)
-		var light = c.drum(root,p+a+Vector3(0,.68,-6.61),.129,.18,INLAY)
+		# The collector is downstream of the swept piston envelope.
+		c.box(tray,a+Vector3(0,.407,-6.785),Vector3(.111,.124,.32),SEA)
+		c.drum(tray,a+Vector3(0,.631,-6.61),.166,.092,DEEP,.166,10)
+		var light = c.drum(root,p+a+Vector3(0,.704,-6.61),.124,.054,INLAY)
 		valves.append(light)
 	for piece in [head,crank,rod]: preload("res://batch.gd").bake_upright(piece,c.metal)
 	heads.append(head)
@@ -187,7 +207,9 @@ func pump(c,body,i: int):
 		var joint = c.drum(root,point,.173,.27,INLAY)
 		gates.append(joint)
 		c.drum(body,point-UP*.19,.205,.105,GOLD)
-	c.box(tray,Vector3(0,.25,-7.67),Vector3(.18,.1,2.26),GOLD)
+	c.box(tray,Vector3(0,.391,-6.94),Vector3(1.63,.135,.142),GOLD)
+	c.box(tray,Vector3(0,.25,-7.53),Vector3(.18,.1,1.35),GOLD)
+	c.drum(tray,Vector3(0,.306,-6.94),.129,.25,SEA,.129,10)
 
 func build(map):
 	var c = map.city
@@ -218,7 +240,8 @@ func build(map):
 			c.box(body,p+Vector3(0,.24,-10.61+2.08*edge),Vector3(5.66,.14,.09),GOLD)
 		var pipe_z := -7.23-j*.42
 		c.box(body,Vector3(0,.39,pipe_z),Vector3(15.,.11,.14),TINT[j])
-		var outlet := Vector3(p.x+1.03,.603,pipe_z)
+		distribute(c,body,j)
+		var outlet := Vector3(p.x+RISER,.603,pipe_z)
 		c.box(body,outlet,Vector3(.17,.42,.16),GOLD)
 		c.box(body,outlet-Z*(8.71+pipe_z)*.5+UP*.15,Vector3(.14,.11,8.71+pipe_z),TINT[j])
 		c.box(body,Vector3(outlet.x,.55,-8.74),Vector3(.16,.47,.16),GOLD)
@@ -281,6 +304,24 @@ func stop(game,j: int) -> Vector2:
 func branch(game,j: int) -> Vector2:
 	return receiver(game,j)+Vector2(-18,62)
 
+const LATCH := 70
+var latch_bed := -1
+var latch_count := 0
+var latch_from := 0
+
+func lever(game,i: int) -> Vector2:
+	return game.screen_point(root.to_global(pivot(i)+UP*.62-Z*4.85))
+
+func setting(w: Dictionary,i: int,choice: Vector3) -> int:
+	if choice.z>0. and int(choice.x)==i: return int(choice.y)
+	return W.temporary(w,i)
+
+func valid_latch(game,i: int,p: Vector2) -> bool:
+	var w: Dictionary = game.state.fleet.water
+	if lever(game,i).distance_to(p)>=32. or w.dest[i]!=latch_bed: return false
+	if w.beds[latch_bed]!=tapped or w.bores[i]!=latch_from: return false
+	return latch_count<latch_from or W.improves(game.state,i,latch_count)
+
 func press(game,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
@@ -299,6 +340,15 @@ func press(game,p: Vector2) -> bool:
 			held = 31+i
 			tapped = game.state.fleet.water.beds[i]
 			return true
+		if lever(game,i).distance_to(p)<32. and game.state.fleet.has("water"):
+			var w: Dictionary = game.state.fleet.water
+			latch_count = setting(w,i,W.suggest(game.state))
+			if latch_count:
+				latch_bed = w.dest[i]
+				tapped = w.beds[latch_bed]
+				latch_from = w.bores[i]
+				held = LATCH+i
+				return true
 		if intake(game,i).distance_to(p)<43: held = i
 		for v in 4:
 			if bore(i,v).has_point(p): held = 3+i*4+v
@@ -320,6 +370,12 @@ func release(game,p: Vector2):
 	W.init(s)
 	var w: Dictionary = s.fleet.water
 	var ok := false
+	if from>=LATCH:
+		var i := from-LATCH
+		if valid_latch(game,i,p) and W.latch(s,i,latch_count,latch_bed,tapped):
+			game.play_sound(game.LATCH,-7.)
+			game.save()
+		return
 	if from>=40:
 		for j in 3:
 			var gap := p-branch(game,j)
@@ -333,18 +389,20 @@ func release(game,p: Vector2):
 		var j := from-31
 		if stop(game,j).distance_to(p)<41: ok = W.bleed(s,j,tapped)
 	elif from<3:
+		var normal: int = W.normal_bore(w,from)
 		for j in 3:
 			var d := p-receiver(game,j)
 			if absf(d.x)<=90 and d.y>=-158 and d.y<=38:
-				ok = W.route(s,from,j,w.bores[from])
+				ok = W.route(s,from,j,normal)
 		if intake(game,from).distance_to(p)<35:
-			ok = W.route(s,from,from if w.dest[from]<0 else -1,w.bores[from])
+			ok = W.route(s,from,from if w.dest[from]<0 else -1,normal)
 	elif from<15:
 		var i := (from-3)/4
 		for v in 4:
 			if bore(i,v).has_point(p):
 				var j: int = w.dest[i] if w.dest[i]>=0 else i
-				ok = W.route(s,i,j if v else -1,v if v else w.bores[i])
+				var normal: int = W.normal_bore(w,i)
+				ok = W.route(s,i,j if v else -1,v if v else normal)
 	elif dial(from-15).has_point(p):
 		var i := from-15
 		ok = s.Rose.mount(s,i,1-s.fleet.mounts[i])
@@ -362,7 +420,7 @@ func overlay(h) -> Array:
 	var load: float = s.North.cam_load(s)
 	var forecast: Vector2 = s.North.forecast(s,s.couplings[4])
 	var stall := load>=forecast.x
-	var boost := W.boost(s)
+	var boost := W.suggest(s)
 	var power := W.power_dial(s)
 	# Draw both paths under the destination labels so their text and
 	# levels stay readable as the pointer crosses them.
@@ -415,6 +473,14 @@ func overlay(h) -> Array:
 				var on := absf(d.x)<62 and absf(d.y)<23
 				h.panel(end.x-62,end.y-21,124,42,h.PANEL if on else h.INK,h.MINT if on else (h.GOLD if excess>0. else h.EDGE),12)
 				h.label(end.x-62,end.y+6,label,16,h.GOLD if excess>0. else h.MINT,true,124)
+		if w and dest>=0:
+			var choice := setting(w,i,boost)
+			if held==LATCH+i and w.beds[dest]==tapped and latch_bed==dest: choice = latch_count
+			if choice>0:
+				var pos := lever(game,i)
+				var ink: Color = h.MINT if choice>v else h.GOLD
+				h.panel(pos.x-34,pos.y-21,68,42,h.INK,ink,16)
+				h.label(pos.x-34,pos.y+6,"%d → %d"%[v,choice],17,ink,true,68)
 		var y := 239+i*116
 		h.label(816,y,"Pump %d   •   %s"%[i+1,"Idle" if dest<0 else W.NAMES[dest]],19,tint,true)
 		var force := W.cost(s,i)
@@ -422,10 +488,10 @@ func overlay(h) -> Array:
 		for k in 4:
 			var b := bore(i,k)
 			var selected := k==v if dest>=0 else k==0
-			var suggested := boost.z>0. and i==int(boost.x) and k==int(boost.y)
-			var ink: Color = h.MINT if suggested else (tint if selected else h.FAINT)
-			h.panel(b.position.x,b.position.y,50,42,h.PANEL.lightened(.1) if selected else h.INK,ink if selected or suggested else h.EDGE,10)
-			if suggested:
+			var latched := k==v and w and W.temporary(w,i)>0
+			var ink: Color = h.MINT if latched else (tint if selected else h.FAINT)
+			h.panel(b.position.x,b.position.y,50,42,h.PANEL.lightened(.1) if selected else h.INK,ink if selected or latched else h.EDGE,10)
+			if latched:
 				var mark := b.position+Vector2(25,45)
 				h.draw_colored_polygon(PackedVector2Array([mark,mark+Vector2(-6,7),mark+Vector2(6,7)]),h.MINT)
 			h.label(b.position.x,b.position.y+27,str(k) if k else "Off",16,ink,true,50)
@@ -443,7 +509,7 @@ func overlay(h) -> Array:
 		h.label(797,575,"Left dial   •   Power or automatic watering",16,h.WHITE,false,430)
 		h.label(797,601,"Right dial   •   Power or 25% less load",16,h.WHITE,false,430)
 		if boost.z>0.:
-			h.label(797,635,"Pump %d   •   Try %d cylinders for ~%.0f water/min total"%[int(boost.x)+1,int(boost.y),boost.z],16,h.MINT,true,430)
+			h.label(797,635,"Tap pump %d latch   •   %d cylinders   •   ~%.0f/min"%[int(boost.x)+1,int(boost.y),boost.z],16,h.MINT,true,430)
 		elif power>=0:
 			h.label(797,635,"Last buds   •   Switch pump %d from Auto to +2 N·m"%(power+1),16,h.GOLD,true,430)
 		else:
@@ -473,7 +539,15 @@ func overlay(h) -> Array:
 			h.draw_circle(point,10,h.INK)
 			h.ring(point,10,h.MINT)
 			h.draw_circle(point,5,h.MINT)
-	if held>=40 and held<60:
+	if held>=LATCH:
+		var pump := held-LATCH
+		if valid_latch(game,pump,game.north.pointer):
+			var next := W.preview(s,pump,latch_count)
+			var current := W.preview(s,pump,latch_from)
+			title = "Total %.0f → %.0f water/min   •   %.1f / %.1f N·m"%[current.z,next.z,next.x,next.y]
+			help = "Release for this bud only   •   Slide away to cancel" if latch_count>latch_from else "Release to restore the original cylinders"
+		else: help = "Release to cancel"
+	elif held>=40 and held<60:
 		title = "Return %.1f water to another bed"%W.captured(s,held-40)
 		help = "Release on another colour to fill its bud"
 		for i in 3:
