@@ -49,12 +49,14 @@ def check_tables(signal, log):
     print(f"PASS: {len(events)} coin impacts within {max(errors):.2f} frames of contact")
 
 
-def check_workshop(signal):
+def check_workshop_stereo(signal):
+    stereo = signal.reshape(-1, 2)
     # Every second tooth of the 16-tooth roof input. The grip reverses
     # after the first hit, payment occurs at frame 90, mute at 185.
     for start, stop in [(0, 23), (35, 64), (76, 86), (191, 209)]:
-        assert np.max(abs(signal[1600*start:1600*stop])) < .0001, (start, stop)
+        assert np.max(abs(stereo[1600*start:1600*stop])) < .0001, (start, stop)
     gains = []
+    pitches = []
     for index, frame in enumerate([27, 68, 99, 114, 130, 145, 162, 181]):
         sample = Path(__file__).resolve().parents[1] / "audio" / f"workshop{1-index%2}.wav"
         with wave.open(str(sample)) as stream:
@@ -62,20 +64,31 @@ def check_workshop(signal):
             raw = np.frombuffer(stream.readframes(1000), dtype="<i2") / 32768
         # Resample to 48 kHz. Differencing removes the low shift tail
         # that would mask a quiet mechanical contact at frame 145.
-        ref = np.diff(np.interp(np.arange(1440)*2/3, np.arange(len(raw)), raw))
-        window = np.diff(signal[frame*1600-2000:frame*1600+3200])
-        score = np.correlate(window, ref) / np.dot(ref, ref)
+        # Identify the played pitch from the recording independently of
+        # the game's torque calculation. Keep the original gain threshold.
+        segment = stereo[frame*1600-2000:frame*1600+3200]
+        window = np.diff(segment.mean(axis=1))
+
+        def match(pitch):
+            ref = np.diff(np.interp(np.arange(1440)*2/3*pitch, np.arange(len(raw)), raw))
+            return np.correlate(window, ref) / np.dot(ref, ref), ref
+
+        candidates = ((p, *match(p)) for p in np.arange(.90, 1.021, .002))
+        pitch, score, ref = max(candidates, key=lambda pair: pair[1].max())
+        pitches.append(pitch)
         assert abs(score.argmax()-2000) <= 1600, f"Late or early contact at {frame}"
         assert score.max() > .20, f"Missing workshop strike at {frame}"
-        gains.append(score.max())
-    assert max(gains[2:]) < min(gains[:2])*.6, "Motor masks hand strokes"
-    return np.array(gains)
-
-
-def check_workshop_stereo(signal):
-    # Correlate each tongue separately in both channels so the louder
-    # gear shift at 142 cannot hide a misplaced impact at 145.
-    left, right = [check_workshop(signal[channel::2]) for channel in range(2)]
+        # Both channels must contain the same event at the same
+        # pitch and time, including under the gear shift at frame 145.
+        start = score.argmax()
+        gains.append(ref @ np.diff(segment[start:start+len(ref)+1], axis=0) / (ref @ ref))
+    left, right = np.array(gains).T
+    for channel in (left, right):
+        assert min(channel) > .20, channel
+        assert max(channel[2:]) < min(channel[:2])*.6, "Motor masks hand strokes"
+    print("Workshop pitches", np.round(pitches, 3))
+    assert np.allclose(pitches[:2], [1.014, 1.009], atol=.003)
+    assert max(pitches[2:]) < 1., "Missing torque response"
     pan = (right-left)/(right+left)
     print("Workshop pan", pan.round(3))
     assert np.all(abs(pan[2:]-[-.325,-.325,.325,.325,0,0]) < .045), pan

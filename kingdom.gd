@@ -1555,9 +1555,10 @@ func wind() -> bool:
 static func integrated_angle(t: float, initial: float, steady: float, tau: float) -> float:
 	return steady*t + (initial-steady)*tau*(1.0-exp(-t/tau))
 
-func lift_torque(id: int) -> float:
+func lift_torque(id: int, powered := true) -> float:
 	var resistance: float = jobs[id].drag
 	var load := jack_torque() if id==2 and levels[2]>0 else holding(resistance)
+	if not powered: return load
 	return load+damping(resistance)*speed*ratio(drive)*local_ratio(id)
 
 func lift_rpm(id: int) -> float:

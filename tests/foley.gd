@@ -4,6 +4,29 @@ const DT := 1.0/30
 const Sound = preload("res://lift_sound.gd")
 var recording := false
 
+func check_timbre():
+	var s = preload("res://kingdom.gd").new()
+	s.muted = false
+	s.speed = 1.
+	s.couplings[0] = 1
+	s.jobs[4] = {"drag":2.}
+	var tones := []
+	for drag in [2.,32.]:
+		s.jobs[4].drag = drag
+		var listener := Sound.new()
+		var cycle := []
+		# At 20 contacts/s the limiter sounds only odd teeth.
+		for i in 24:
+			s.shafts[0] = (i+1)*Sound.NOTCH
+			if listener.sample(s,1,i*Sound.NOTCH,.05):
+				assert(listener.pitch>.89 and listener.pitch<1.02)
+				cycle.append(listener.pitch)
+		assert(cycle.size()==12 and cycle.slice(0,6)==cycle.slice(6))
+		for i in 6: assert(cycle.count(cycle[i])==2)
+		tones.append(cycle)
+	for i in 12: assert(tones[1][i]<tones[0][i])
+	print("PASS: six distinct contacts per turn at a two-tooth stride, lower under load")
+
 func check_rates():
 	# Two revolutions at the same speed yield the same alternating hits
 	# at different frame rates. Navigation and elapsed time earn none.
@@ -76,6 +99,7 @@ func sampler():
 	quit()
 
 func run():
+	check_timbre()
 	check_rates()
 	check_cadence()
 	recording = "--record" in OS.get_cmdline_user_args()
@@ -148,10 +172,12 @@ func run():
 		if game.voice!=slot:
 			var player: AudioStreamPlayer = game.sounds[slot]
 			if player.stream==Sound.STOP:
+				assert(player.pitch_scale==1.)
 				stops += 1
 				print("Load caught at ",i)
 				assert(s.overloaded() and s.speed==0)
 			else:
+				assert(is_equal_approx(player.pitch_scale,game.lift_audio.pitch))
 				assert(crossed and player.stream==Sound.PALLETS[floori(current/Sound.NOTCH)%2])
 				if i>=24 and i<126: hand += 1
 				else: ticks += 1

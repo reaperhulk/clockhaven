@@ -84,6 +84,7 @@ func run():
 		elif contact:
 			var player: AudioStreamPlayer = game.sounds[slot]
 			assert(slot!=game.voice and player.stream==Audio.TONGUES[tooth%2])
+			assert(is_equal_approx(player.pitch_scale,game.lift_audio.pitch))
 			print("Workshop strike ",i," ",tooth%2," ",player.volume_db)
 			if i<90: hand += 1
 			else: motor += 1

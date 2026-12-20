@@ -3363,7 +3363,7 @@ func _process(delta):
 	var hit := lift_audio.sample(state,region,shaft,delta) if region else lift_audio.workshop(state,workshop,shaft,delta)
 	if hit:
 		if region: driver = island.districts.lines[region].origin
-		play_sound(hit,lift_audio.gain,screen_point(driver).x)
+		play_sound(hit,lift_audio.gain,screen_point(driver).x,lift_audio.pitch)
 	sound_load_change(load)
 	# The spire clutch changes direction when the final pawl unlocks.
 	# A held copper gear must not start turning the dial under the cursor.

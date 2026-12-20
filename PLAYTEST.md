@@ -6,6 +6,8 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 With the clock restored, choose **Display → Soundtrack → Quayside** and close settings. Press **B** and play the carillon for half a minute. Can you pick out the bell attacks? When you close the carillon, does the accompaniment sound like it picks up the same phrase?
 
+On a district lift, turn Music off and let the motor run. Change gear, then try a hand stroke. Can you hear the speed change and tell your own strokes from powered ones? Does a particular click stand out enough to get irritating?
+
 After 20 minutes, try lowering Music and Gears separately in Display. Which sound, if any, did you want to turn down first?
 
 ## Try a later machine
