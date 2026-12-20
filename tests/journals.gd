@@ -20,7 +20,7 @@ func check_fit(city, shaft: MeshInstance3D, driver: bool):
 			radius = maxf(radius,r)
 			if c.r<.1 and p.y>city.OUTPUT_SEAT-.0001: marker += 1
 	assert(marker==4 and absf(top-city.OUTPUT_SEAT)<.00001)
-	assert(absf(inside-(.021 if driver else city.CLUTCH_Y))<.00001)
+	assert(absf(inside-(city.INPUT_SEAT if driver else city.CLUTCH_Y))<.00001)
 	assert(shoulder<city.BEARING_FLOOR-.002)
 	var gap: float = city.bore_radius(driver)*cos(PI/24)-radius
 	assert(absf(gap-city.JOURNAL_GAP)<.00001)

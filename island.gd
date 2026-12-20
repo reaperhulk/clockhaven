@@ -331,6 +331,10 @@ func shaft_bridge(parent,output: Vector3):
 # change the tooth phase of the new pair without moving either arbor.
 var input_arbor: MeshInstance3D
 var output_arbor: MeshInstance3D
+var lower_bearing: MeshInstance3D
+const INPUT_SEAT := .038
+const BENCH_TOP := -.02
+const DECK_TOP := .021
 const BEARING_FLOOR := 0.833
 const JOURNAL_GAP := 0.004
 
@@ -346,7 +350,7 @@ func bridge_journal(parent: Node3D, position_on_deck: Vector3, driver: bool) -> 
 	var profile: Array
 	if driver:
 		# Pass through the silver idler, then widen in the gap below the driver.
-		profile = [[.059,.021,bronze],[.059,.357,bronze],[.095,.357,BRASS],
+		profile = [[.059,INPUT_SEAT,bronze],[.059,.357,bronze],[.095,.357,BRASS],
 			[.095,.416,BRASS],[.077,.416,BRASS],[.077,shoulder,bronze]]
 	else:
 		profile = [[.055,CLUTCH_Y,bronze],[.055,shoulder,bronze]]
@@ -369,12 +373,28 @@ func bridge_journal(parent: Node3D, position_on_deck: Vector3, driver: bool) -> 
 	part.set_meta("joint",true)
 	return part
 
+# A short thrust bearing between the idler and the rising support.
+# The closed top carries the shaft. The stepped foot follows the plate.
+func build_lower_bearing(parent: Node3D):
+	var m := Metalwork.new(true)
+	m.shell([[.153,0.,BRASS],[.153,.26,BRASS],[.129,.34,Color(BRONZE)],
+		[.129,.73,INK],[.134,.80,BRASS],[.134,1.,BRASS]],24)
+	m.bushing(.068,.134,.94,.12,EDGE,24,Metalwork.INLAY|Metalwork.SHAFT)
+	for i in 24:
+		var a := UP+m.radial(TAU*i/24.,.068)
+		var b := UP+m.radial(TAU*(i+1)/24.,.068)
+		m.prev_top = m.cap(UP,UP,b,a,UP,INK,m.prev_top)
+	lower_bearing = m.attach(parent,metal)
+	lower_bearing.set_meta("joint",true)
+	lower_bearing.position = LIFT_AXIS
+
 func gearbox(parent, origin):
 	const WIND := Train.WINDING_TEETH
 	var idler: Vector3 = origin + Vector3.FORWARD*(WIND.x+WIND.y)*0.047
 	var fixed := mesh_phase(PI,0,WIND.x,WIND.y)
 	var input := idler+UP*0.46
 	var output := input+Vector3.FORWARD*AXLE_SPAN
+	build_lower_bearing(parent)
 	input_arbor = bridge_journal(parent,input,true)
 	output_arbor = bridge_journal(parent,output,false)
 	winding_idler = gear(parent,idler,WIND.y*0.047,WIND.y,false,Train.INPUT_RATIO,fixed,
@@ -877,6 +897,8 @@ func terrain():
 			die.ring(0.282,0.296,0.005,0.01,BRASS,48)
 			die.attach(bench,metal).position=p+UP*0.095
 			drum(bench,p+UP*0.23,0.041,0.27,BRONZE,-1,8)
+	# The boss and the rail share their top plane at deployment.
+	drum(bench,LIFT_AXIS-bench.position+UP*BENCH_TOP*.5,.18,-BENCH_TOP,BRONZE)
 	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE)
 	build_winding_lift()
 	build_lamps()
@@ -2291,11 +2313,22 @@ func sample_opening(state, first: bool):
 	winding_rail.visible = first and sole< -0.001
 	winding_rail.position.y = sole
 	winding_rail.scale.y = maxf(0.001,-sole)
-	var foot := deck.position.y+deck.scale.y*0.021
+	var foot := deck.position.y+deck.scale.y*DECK_TOP
 	var span := sole-0.95*(1-fold)-foot
 	lift_column.visible = first and span>0.001
 	lift_column.position.y = foot
 	lift_column.scale = Vector3(maxf(0.001,deploy),maxf(0.001,span),maxf(0.001,deploy))
+	# Keep contact through the bench, rail and column handoffs. The
+	# backed plate overtakes the column in the last part of the lift.
+	var support := foot
+	if winding_rail.visible:
+		support = winding_rail.position.y+winding_rail.scale.y
+	elif bench.visible:
+		support = bench.position.y
+	elif lift_column.visible:
+		support = lift_column.position.y+lift_column.scale.y
+	lower_bearing.position.y = support
+	lower_bearing.scale.y = INPUT_SEAT-support
 	# Lift the journals with the deck. The sliding pinions themselves
 	# are keyed to input travel, independent of output gear changes.
 	var journals := smoothstep(0.15,0.21,state.progress(0)) if first else 1.0

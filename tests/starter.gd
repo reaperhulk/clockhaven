@@ -108,6 +108,32 @@ var rim_top := -INF
 var pinion_floor := INF
 var pinion_reach := 0.0
 
+# Raycast against the actual plate or rail that carries the idler.
+# Sample the support and bearing on both sides of each handoff.
+func check_thrust(city):
+	var bed: Node3D = city.deck
+	if city.winding_rail.visible: bed = city.winding_rail
+	elif city.bench.visible: bed = city.bench
+	elif city.lift_column.visible: bed = city.lift_column
+	var pedestal: MeshInstance3D = city.lower_bearing
+	var foot := pedestal.global_transform*pedestal.get_aabb().position
+	var tip := pedestal.global_transform*pedestal.get_aabb().end
+	var arbor: MeshInstance3D = city.input_arbor
+	var stop := arbor.global_transform*arbor.get_aabb().position
+	assert(absf(tip.y-stop.y)<.00001)
+	assert(pedestal.global_position.slide(Vector3.UP).distance_to(arbor.global_position.slide(Vector3.UP))<.00001)
+	var ray := bed.to_local(pedestal.global_position)+Vector3(.003,1.,.008)
+	var level := -INF
+	for part in bed.get_children():
+		if not part is MeshInstance3D: continue
+		var faces: PackedVector3Array = part.transform*part.mesh.get_faces()
+		for j in range(0,faces.size(),3):
+			var hit = Geometry3D.ray_intersects_triangle(ray,Vector3.DOWN,faces[j],faces[j+1],faces[j+2])
+			if hit!=null: level = maxf(level,hit.y)
+	assert(is_finite(level))
+	var surface := bed.to_global(Vector3(0,level,0))
+	assert(absf(foot.y-surface.y)<.0001,str(bed," seat error ",foot.y-surface.y))
+
 func check_gearbox(city):
 	var lower: Node3D = city.deck_pinion
 	var scale_px: float = city.pixel_scale
@@ -152,6 +178,7 @@ func check_pickup(city, mode: int):
 		s.jobs[0].left = s.jobs[0].angle*(1-output)
 		s.input_angle = s.jobs[0].wing_origin+t*span
 		city.sample_opening(s,true)
+		if mode==0 and i%100==0: check_thrust(city)
 		city.motion = output*span
 		city.drive_takeoffs(s)
 		var stop := maxf(city.STARTER_DEPLOYED,output)*span
@@ -307,6 +334,7 @@ func run():
 	game._process(0)
 	for i in 6: game.act("wind")
 	game._process(1)
+	check_thrust(city)
 	check_drop(city)
 	if not path: check_short_throws(city)
 	var start: Vector2 = game.screen_point(city.spare.global_position)
@@ -375,6 +403,7 @@ func run():
 	assert(not city.bench.visible)
 	assert(peak<22.0)
 	if not path:
+		check_thrust(city)
 		check_gearbox(city)
 		for mode in 3: check_pickup(city,mode)
 		game.free()
