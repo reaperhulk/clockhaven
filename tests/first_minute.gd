@@ -120,9 +120,38 @@ func place(id: int):
 	assert(game.state.jobs.has(id) or game.state.planned_job()==id)
 	assert(game.hud.first_fit_path().is_empty())
 
+func check_lift_readings():
+	var hud = game.hud
+	var s = game.state
+	hud.first_lift_seconds(s)
+	for slot in 2:
+		var sim = s.simulation_copy()
+		sim.shift(bool(slot))
+		assert(sim.buy(0))
+		var start: float = sim.output_angle
+		var origin: float = sim.input_angle
+		var elapsed := 0.
+		for frame in 2400:
+			sim.advance(1./240.)
+			elapsed += 1./240.
+			if sim.levels[0]: break
+		assert(sim.levels[0]==1)
+		var turns: float = (sim.output_angle-start)/TAU
+		var measured := turns*60./elapsed
+		assert(absf(sim.output_angle-start-(sim.input_angle-origin)*(1+slot))<.0001)
+		assert(absf(measured-hud.prime_rpm[slot])<.02)
+		assert(absf(elapsed-hud.prime_times[slot])<.005)
+		print("First shaft ",1+slot,":1 | %.2f average rpm | %.2f s"%[measured,elapsed])
+	assert(is_equal_approx(hud.prime_torque.x,2.*hud.prime_torque.y))
+
 func wait_for_level(id: int, level: int):
 	for j in 1200:
 		await record(Vector2(194,612),false)
+		if id==0 and level==1 and not recording and j==48:
+			await capture("03-drive")
+			if OS.get_environment("CAPTURE_DIR"):
+				assert(game.hud.workshop_area.has_area())
+				for rect in game.hud.controls: assert(not game.hud.workshop_area.intersects(rect))
 		if game.state.levels[id]>=level: return
 	assert(false,"Opening stalled")
 
@@ -174,6 +203,7 @@ func run():
 		if click==1: await capture("02-regrip")
 	check_projection()
 	await capture("03-socket")
+	if not recording: check_lift_readings()
 	await place(0)
 	await wait_for_level(0,1)
 	game._process(0.1)

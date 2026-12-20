@@ -61,6 +61,25 @@ func straight_throws():
 	game.yaw = old.z
 	game.update_camera()
 
+func check_drive(i: int):
+	var pair: Array = game.island.pairs[i]
+	var s = game.state
+	var teeth: Vector2i = s.PAIRS[i]
+	for frame in 24:
+		var motor: float = s.input_angle
+		var output: float = s.output_angle
+		var driver: float = pair[1].rotation.y
+		var driven: float = pair[2].rotation.y
+		var prior: float = s.speed
+		game._process(1./120.)
+		var step := angle_difference(driver,pair[1].rotation.y)
+		var reverse := angle_difference(driven,pair[2].rotation.y)
+		assert(step>0. and reverse<0.)
+		assert(absf(step-(s.input_angle-motor))<.00001)
+		assert(absf(reverse+s.output_angle-output)<.00001)
+		assert(absf(step*teeth.x+reverse*teeth.y)<.0001)
+		assert(absf(step*120.-(prior+s.speed)*.5)<.001)
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -127,6 +146,10 @@ func run():
 	for i in range(70,94): await sample(i,end.lerp(Vector2(311,599),smoothstep(70,90,i)))
 	assert(game.island.engaged==1)
 	await shot("lift",end)
+	if folder:
+		assert(game.hud.workshop_area.has_area())
+		assert(is_equal_approx(s.lift_rpm(0),2.*s.speed*60./TAU))
+		for rect in game.hud.controls: assert(not game.hud.workshop_area.intersects(rect))
 	for i in 540:
 		game._process(1./60.)
 		if s.levels[0]: break
@@ -161,5 +184,16 @@ func run():
 	assert(not s.drive and game.shifts==2 and s.workshop_order==0)
 	game._process(.1)
 	await shot("planned",end)
+	if folder:
+		game.act("inspect")
+		for i in 2:
+			game._process(.2)
+			check_drive(i)
+			var center: Vector2 = game.hud.selector_center()
+			await shot("gearbox-%d"%i,center)
+			assert(s.drive==bool(i) and game.hud.workshop_area.has_area())
+			assert(not game.hud.workshop_area.intersects(game.hud.gearbox_bounds()))
+			button(center,true)
+			button(center,false)
 	print("PASS: first shift")
 	quit()

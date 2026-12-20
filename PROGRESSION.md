@@ -839,6 +839,12 @@ The report counts time between releasing a pointer and pressing it again. It inc
 
 Torque is instantaneous. The spring stores up to three revolutions of assisted input travel. A heavy load stretches that assistance over more time. A stall preserves the remaining charge. Only brass is spent. The live N·m reading during a lift is its load torque, while the Book shows output torque. A 24-to-16 pair turns the drum 1.5 times per shaft revolution and reflects 2.25 times its drag. The 16-to-24 pair reflects 4/9. Compare estimated completion times since the faster ratio can slow the motor more than it helps the drum.
 
+## First shaft readings
+
+The first-fit comparison divides the required shaft turns by the simulated lift time, including acceleration. A fresh Gearmill takes 1.59 turns. With no added winding, the 18 → 18 pair averaged 14.46 rpm over 6.61 seconds and the 24 → 12 pair averaged 15.99 rpm over 5.97 seconds. Starting torque falls from 7 to 3.5 N·m. The faster pair doubles output speed for a given motor speed, and the increased load slows the motor.
+
+The live gauge includes shaft drag. The gearbox inspection compares steady speeds at the current load and spring boost. `tests/first_minute.gd` checks average rpm and lift time against a 240 Hz replay. `tests/first_shift.gd` checks the visible driver and driven wheel against travel on both shafts, including acceleration after a shift.
+
 ## Workshop returns
 
 At Gearmill level two in Torque, the next mill costs 27 and recovers its price in 27.3 seconds of steady production. The first Brassworks costs 38 and pays back in 8.7 seconds. A shorter payback can still mean reaching Sunwheel later. In Speed, buying the cheaper mill first opens the bridge in 25.40 seconds versus 26.95 seconds for Brassworks first in the scripted opening. Those two timings use Gearmill 3 and Brassworks 1. The hover estimate divides the price by the added brass per second with the spring empty and the current ratio held. The placement test measures the extra production over that interval on two independent drives after they settle.

@@ -2,6 +2,10 @@
 
 Open **Display → Start a fresh playtest**. Your regular save stays intact. The timer starts on the first wind. Stop at the Eternal Sun or 15 minutes, whichever comes first.
 
+## Read the first gearbox
+
+Before fitting the first copper gear, predict which setting will finish sooner and how much starting torque it leaves. Try the teal hub on the way to the socket. During the lift, can you tell which number measures speed and which measures turning force? Press **G** after the lift and tap the copper gear. What changed on the motor and on the shaft?
+
 ## Listen to the city
 
 With the clock restored, choose **Display → Soundtrack → Quayside** and close settings. Press **B** and play the carillon for half a minute. Can you pick out the bell attacks? When you close the carillon, does the accompaniment sound like it picks up the same phrase?

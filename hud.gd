@@ -605,6 +605,7 @@ func map_connection(id: int, slot: int):
 var prime_key := []
 var prime_times := Vector2.ZERO
 var prime_torque := Vector2.ZERO
+var prime_rpm := Vector2.ZERO
 var prime_covered := false
 
 func first_lift_seconds(s) -> float:
@@ -620,7 +621,11 @@ func first_lift_seconds(s) -> float:
 			if slot==int(s.drive):
 				prime_covered = s.reserve*s.CHARGE_ANGLE*s.ratio(s.drive)*s.local_ratio(0)>=trial.jobs[0].angle
 			prime_torque[slot] = trial.shaft_capacity(bool(slot))
+			# workshop_elapsed consumes the job, including any pending
+			# spring clicks. Measure the complete lift on the output shaft.
+			var turns: float = trial.jobs[0].left/(TAU*trial.local_ratio(0))
 			prime_times[slot] = trial.workshop_elapsed(0).y
+			prime_rpm[slot] = turns*60./prime_times[slot]
 		prime_key = key
 	return prime_times[int(s.drive)]
 
@@ -2028,9 +2033,7 @@ func draw_turn(arc: PackedVector2Array, tint: Color):
 	draw_circle(arc[0],8,INK)
 	draw_circle(arc[0],6,tint)
 
-# Keep transient news out of the player's current targets. In particular,
-# returning from Starwatch puts the crown price in the usual message slot.
-func notice_area() -> Rect2:
+func gearbox_bounds() -> Rect2:
 	var gearbox := Rect2()
 	if game.inspecting:
 		var pair: Array = game.island.pairs[int(game.state.drive)]
@@ -2039,6 +2042,12 @@ func notice_area() -> Rect2:
 		gearbox = gearbox.expand(game.screen_point(game.island.handwheel.global_position))
 		# Include the starter wheel's tooth tips at any camera angle.
 		gearbox = gearbox.grow(800*1.45/game.zoom)
+	return gearbox
+
+# Keep transient news out of the player's current targets. In particular,
+# returning from Starwatch puts the crown price in the usual message slot.
+func notice_area() -> Rect2:
+	var gearbox := gearbox_bounds()
 	var orbit := 0.0
 	var center := Vector2.ZERO
 	if game.state.complete(5) or game.state.solar_cage(5):
@@ -2280,23 +2289,73 @@ func preview_first_fit(s):
 	var radius: float = game.fit_shift_radius()
 	if radius>0 and not game.fit_passed: ring(game.fit_hub(),radius,MINT)
 	reserve_controls()
-	var area := Rect2(949,115,307,130)
+	var area := Rect2(912,115,344,177)
 	if not preview_space(area):
 		area.position.x = 24
 		if not preview_space(area): return
 	workshop_area = area
 	var x := area.position.x
-	panel(x,115,307,130,INK,EDGE,16)
-	label(x+15,143,"Gearmill lift",19,GOLD,true)
-	label(x+190,143,"Shift  [X]",15,MINT,false,100)
-	draw_line(Vector2(x+14,156),Vector2(x+293,156),EDGE,1)
+	panel(x,115,344,177,INK,EDGE,16)
+	label(x+15,143,"Gearmill shaft",19,GOLD,true)
+	label(x+230,143,"Undo  [X]" if game.fit_shift else "Shift  [X]",15,MINT,false,100)
+	draw_line(Vector2(x+14,155),Vector2(x+330,155),EDGE,1)
+	label(x+25,177,"Drive",14,FAINT)
+	label(x+99,177,"Max N·m",14,FAINT,false,80)
+	label(x+179,177,"Avg rpm",14,FAINT,false,80)
+	label(x+259,177,"Lift time",14,FAINT,false,74)
 	for i in 2:
-		var y := 188+i*34
-		var tint := MINT if slot==i else FAINT
-		if slot==i: draw_circle(Vector2(x+17,y-6),4,MINT,true,-1,true)
-		label(x+29,y,"Speed" if i else "Torque",16,tint)
-		label(x+94,y,"%.2f N·m"%prime_torque[i],16,tint,false,112)
-		label(x+207,y,"%.2f s"%prime_times[i],16,tint,false,84)
+		var y := 205+i*29
+		var tint := MINT if slot==i else WHITE
+		if slot==i: draw_circle(Vector2(x+14,y-6),4,MINT,true,-1,true)
+		label(x+25,y,"Speed" if i else "Torque",16,tint)
+		label(x+99,y,"%.2f"%prime_torque[i],16,tint,false,80)
+		label(x+179,y,"%.1f"%prime_rpm[i],16,tint,false,80)
+		label(x+259,y,"%.2f s"%prime_times[i],16,tint,false,74)
+	draw_line(Vector2(x+14,247),Vector2(x+330,247),EDGE,1)
+	label(x,274,"Speed halves the torque available to start",14,FAINT,false,344)
+
+func shaft_readings(s):
+	var area := Rect2(912,115,344,263 if game.inspecting else 154)
+	if game.inspecting:
+		var gears := gearbox_bounds()
+		if area.intersects(gears): area.position.x = 24
+		if area.intersects(gears): return
+	elif area.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(0))): return
+	if not forecast_clear(area): return
+	workshop_area = area
+	var x := area.position.x
+	panel(x,115,344,area.size.y,INK,EDGE,16)
+	label(x+15,143,"Main shaft" if game.inspecting else "Gearmill shaft",19,GOLD,true)
+	label(x+230,143,"Shift  [X]",15,MINT,false,100)
+	draw_line(Vector2(x+14,155),Vector2(x+330,155),EDGE,1)
+	var motor: float = s.speed*60./TAU
+	var shaft: float = motor*s.ratio(s.drive)
+	label(x+15,182,"Motor   "+rpm_text(motor),16,WHITE)
+	label(x+167,182,"→   Shaft   "+rpm_text(shaft),16,MINT)
+	var cap: float = s.shaft_capacity(s.drive)
+	# The torque delivered by a stopped motor is capped. Show the
+	# uncapped requirement here so a stalled player can see the deficit.
+	var load: float = s.gravity()+s.drag()*s.speed*s.ratio(s.drive)
+	var stalled: bool = s.overloaded()
+	var tint := CORAL if stalled else GOLD if load>=cap else MINT
+	label(x+15,213,"Load  %.2f N·m"%load,16,CORAL if stalled else WHITE)
+	label(x+189,213,"Max  %.2f N·m"%cap,16,WHITE)
+	draw_rect(Rect2(x+15,224,314,5),EDGE)
+	draw_rect(Rect2(x+15,224,314*clampf(load/cap,0.,1.),5),tint)
+	label(x,254,"Speed 2:1   •   Twice motor rpm, half torque" if s.drive else "Torque 1:1   •   Shaft matches motor rpm",14,FAINT,false,344)
+	if not game.inspecting: return
+	draw_line(Vector2(x+14,268),Vector2(x+330,268),EDGE,1)
+	label(x+15,291,"Teeth",14,FAINT)
+	label(x+109,291,"Max N·m",14,FAINT,false,86)
+	label(x+199,291,"Steady shaft",14,FAINT,false,138)
+	for i in 2:
+		var teeth: Vector2i = s.PAIRS[i]
+		var rpm: float = s.steady_speed(bool(i))*s.ratio(bool(i))*60./TAU
+		var color := MINT if bool(i)==s.drive else WHITE
+		var y := 321+30*i
+		label(x+15,y,"%d → %d"%[teeth.x,teeth.y],16,color)
+		label(x+109,y,"%.2f"%s.shaft_capacity(bool(i)),16,color,false,86)
+		label(x+199,y,rpm_text(rpm) if rpm>0. else "Stall",16,color if rpm>0. else CORAL,false,138)
 
 # Reuse the same simulated handoffs as the site cards. Rows stay in
 # geographic order (mill first, then works) as funding changes.
@@ -2556,6 +2615,11 @@ func world():
 		crank_guide(s)
 	workshop_area = Rect2()
 	socket_area = Rect2()
+	# The camera follows the first shaft during deployment. Keep its
+	# instrument visible even when the other workshop pins are hidden.
+	if (game.inspecting or (not s.levels[0] and s.jobs.has(0))) and not s.starting() and not game.island.taps_pending() and not game.region:
+		reserve_controls()
+		shaft_readings(s)
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
 		if game.region == 0 and not game.placing and not pulling:
 			var grip: int = live if s.can_push_roof(live) else s.grip_site()
@@ -2695,6 +2759,9 @@ func world():
 		var tip := "X to shift" if fast == s.drive else "X for "+("Speed" if fast else "Torque")
 		if id>=4:
 			goal = "%s   •   Drum speed %s" % [job_status(id),rpm_text(rpm)]
+		elif id==0 and not s.levels[0] and workshop_area.has_area():
+			var job: Dictionary = s.jobs[0]
+			goal = "%s   •   %.2f / %.2f lift turns"%[job_status(id),(job.angle-job.left)/TAU,job.angle/TAU]
 		else:
 			goal = "%s   •   %s   •   Load %.1f N·m" % [job_status(id),rpm_text(rpm),s.lift_torque(id)]
 		var assist := "%d lifts   •   Space to assist" % s.jobs.size() if s.jobs.size()>1 else "Space winds the spring"
@@ -4862,7 +4929,7 @@ func controls_menu():
 		["Tab   /   Book","See upgrades and production"]])
 	control_section(155,423,"Transmission",[
 		["X","Switch Torque and Speed"],
-		["G","Inspect the gearbox"],
+		["G","Inspect shaft rpm and torque"],
 		["1   /   Reduction","More torque at the drum"],
 		["2   /   Overdrive","More speed under light load"],
 		["0","Open the district clutch"],
