@@ -50,7 +50,7 @@ func run():
 			assert(O.weight(s,7)==2)
 		if frame==239:
 			for i in 100:
-				if O.ready(s): break
+				if O.count(s)==7 and O.ready(s): break
 				route.motion(self,1.)
 			assert(O.count(s)==7 and O.ready(s))
 		if frame==263:
