@@ -944,6 +944,22 @@ func survey():
 	map.sync(s)
 	print("City survey | ",wheels.size()," wheels | minimum free gap ",gap," | ",strokes," crank poses | ",deliveries," cable loads")
 
+# Match every visible casting to its individual moving joint.
+func check_station_poses() -> int:
+	var saved := 0
+	for batch in map.station_batches:
+		var n := 0
+		for part in batch.parts:
+			assert(not part.visible)
+			if not part.get_parent().is_visible_in_tree(): continue
+			assert(batch.live[n]==part and batch.multimesh.mesh==part.mesh)
+			assert(batch.material_override==part.material_override)
+			assert(batch.multimesh.get_instance_transform(n).is_equal_approx(part.global_transform))
+			n += 1
+		assert(n==batch.multimesh.visible_instance_count)
+		saved += maxi(0,n-1)
+	return saved
+
 # Toggle only the submission path. The camera, world clock, movement,
 # labels and lighting are unchanged during this comparison.
 func compare_instances(stage: int):
@@ -957,23 +973,42 @@ func compare_instances(stage: int):
 		if s.north[i]>=1: expected += 6
 		if s.north[i]>=3 and map.sites[i].tram: expected += 8
 	assert(visible==expected)
+	var saved := check_station_poses()
+	if stage==9:
+		if map.Library.hits and map.Library.misses==0: assert(saved>=37)
+		# Exercise forward motion, a stop and reverse motion on the wide
+		# camera before comparing the exact original pose.
+		var shaft: float = s.shafts[4]
+		for step in [1,2,3,3,2,1,0]:
+			s.shafts[4] = shaft+step*.187
+			map.sync(s)
+			assert(check_station_poses()==saved)
 	if not output: return
 	var reference: Image
 	var separate_calls := 0
 	var separate_faces := 0
-	for grouped in [false,true]:
-		map.submit(grouped,s.north)
+	var train_calls := 0
+	for mode in 3:
+		if mode==2: map.submit(false,s.north)
+		map.submit(mode!=0,s.north)
+		if mode==1:
+			for batch in map.station_batches: batch.enable(false)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var image := root.get_texture().get_image()
 		var calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		var faces := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
-		if not grouped:
+		if mode==0:
 			reference = image
 			separate_calls = calls
 			separate_faces = faces
 			continue
 		var diff = preload("res://benchmark.gd").pixel_difference(image,reference)
+		if mode==1:
+			train_calls = calls
+		else:
+			print("Station draws saved ",train_calls-calls," at site ",stage)
+			assert(train_calls-calls==saved)
 		print("Northreach ",stage," | ",visible," instances | ",separate_calls," -> ",calls," draws | ",separate_faces," -> ",faces," primitives | ",diff)
 		assert(diff.changed==0)
 		assert(faces==separate_faces and calls<separate_calls)

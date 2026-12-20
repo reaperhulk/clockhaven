@@ -13,6 +13,7 @@ var sites := []
 var source: Node3D
 const Instances = preload("res://bridge_batch.gd")
 var batches: Array[Instances.Draw] = []
+var station_batches: Array[Instances.Draw] = []
 var grouped := false
 var route := PackedInt32Array()
 var trace_finish := ShaderMaterial.new()
@@ -213,6 +214,14 @@ func build(c, baking := false):
 				for cart in site.tram.loads:
 					Instances.collect(groups,cart.get_child(0))
 		batches = Instances.assemble(self,groups)
+		# Only rigid castings with visibility controlled by their parents.
+		# Leave the traced rails, sliding counterweights and payloads alone.
+		var stations := []
+		for site in sites:
+			stations.append_array([site.bed,site.beacon])
+			if site.works: stations.append(site.works.root)
+			if site.tram: stations.append(site.tram.driver)
+		station_batches.assign(Instances.districts(self,stations))
 
 # Only the wide map sees every installed district. In a close-up,
 # preserve the renderer's ability to cull each drive independently.
@@ -222,8 +231,10 @@ func submit(wide: bool, stages: Array):
 		grouped = wide
 		installed = stages.duplicate()
 		for batch in batches: batch.enable(wide)
+		for batch in station_batches: batch.enable(wide)
 	if wide:
 		for batch in batches: batch.sync()
+		for batch in station_batches: batch.sync()
 
 
 # The four idlers share a viaduct. Each journal sits on a transverse
@@ -1676,7 +1687,10 @@ func tick(game, delta: float):
 
 # Workshop rings follow the tool, leaving its tower free for the next link.
 # Every segment represents one valve or coin station.
-const TOOL_RING := 15.
+const WorkshopRing = preload("res://workshop_ring.gd")
+const TOOL_RING := WorkshopRing.RADIUS
+var tool_rings := WorkshopRing.new()
+
 func tool_point(game, i: int) -> Vector2:
 	# Keep the Mint clear of the projecting Exchange cable terminal.
 	return game.screen_point(sites[i].works.root.global_position+UP*(1.65 if i==2 else 1.))
@@ -1810,14 +1824,7 @@ func draw_workshops(h, hovered: int):
 		var count := tool_counts(s,i)
 		if count.x==count.y: continue
 		var p := tool_point(h.game,i)
-		var pitch := TAU/count.y
-		var r := TOOL_RING
-		h.draw_circle(p,r,h.INK,false,6,true)
-		for j in count.y:
-			var a := j*pitch-PI/2
-			var color: Color = h.MINT if j<count.x else h.GOLD
-			h.draw_arc(p,r,a+.12,a+pitch-.12,16,color,4 if hovered==i else 2.5,true)
-		if hovered==i: h.draw_circle(p,r+5,h.WHITE,false,1.5,true)
+		h.draw_mesh(tool_rings.mesh(h,count,hovered==i),null,Transform2D(0.,p))
 
 # Once the tool is finished, its last working handle becomes a second
 # way to lay the same outbound links as the hub on the kingdom map.

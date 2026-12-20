@@ -62,6 +62,14 @@ At city scale High submitted 1,026,128 primitives against Auto's 570,982. Auto r
 
 For each candidate, compare the same gear poses and a moving camera at 1280 × 800 and 2560 × 1600. Record p95 frame time, GPU memory and visible artifacts. At 60 Hz the entire frame has 16.67 ms. At 120 Hz it has 8.33 ms. A software rasterizer or virtual Mac cannot establish either budget on a player's GPU.
 
+### Northreach overview in 0.13.498
+
+On Godot 4.8 Compatibility at 1280 × 800, the ten-beacon benchmark with eight unfinished workshops went from 817 to 629 draws. Of the 188 saved draws, 151 came from rendering each segmented workshop ring with one cached canvas mesh. A comparison against 0.13.497 showed pixel changes confined to the eight ring footprints. The remaining 37 came from drawing 53 matching station parts in 16 groups. Each part still takes its transform from its own joint. Close views and active construction retain individual draws.
+
+The station comparison in `tests/north_input.gd` holds the pose fixed at one, five and ten beacons and requires identical pixels and primitive counts. It also checks joint transforms through forward motion, a stop and reversal. `tests/workshop_rings.gd` samples progress, gaps and hover outlines at 1× and 2×. Set `NORTH_SHOTS` to an output directory to capture both inspections.
+
+Four runs per version interleaved on Linux llvmpipe (five warmup frames and 15 measured frames per run) gave overlapping frame-time medians of 269–291 ms before and 258–290 ms after. This demonstrates fewer draws. A frame-time gain on Apple silicon remains unverified.
+
 ## Reproduce the comparison
 
 Use the export instructions in README for the ordinary bake. The pinned lighting packages target Linux x86-64 and CPython 3.12. They run only on the build host. To compare storage strategies, generate the individual meshes and an extra packed library in a development checkout.
