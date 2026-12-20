@@ -35,7 +35,7 @@ var glass: ShaderMaterial
 var slots := []
 var layout := []
 var prior := -1
-var loaded := 0
+var loaded := {}
 var picked_at := -1
 var notice := ""
 var until := 0
@@ -210,7 +210,13 @@ func terrace(map,i: int):
 		map.Batch.bake_upright(spans,c.metal)
 	terraces.append(bed)
 
-func build(map,n: int,k: int,weight: int):
+const SEED := .20
+const SEAT := .254
+const HUB_TOP := .15*1.385 # North gear face × bushing height
+const RING_BORE := .43
+const RING_SIDES := 24
+
+func build(map,n: int,k: int):
 	var c = map.city
 	var at: Vector3 = slots[n]
 	var prev: Vector3 = slots[n-1] if n%6 else inlet(n/6)
@@ -240,24 +246,40 @@ func build(map,n: int,k: int,weight: int):
 		gear.add_child(collar)
 	else:
 		collar = c.group(gear,Vector3.ZERO)
-		c.drum(collar,U*.126,.38,.18,LAKE,.43,12)
-		c.drum(collar,U*.232,.448,.044,BRASS,.42,12)
+		# The rotating tray seats on the gilt hub, above the spokes.
+		c.drum(collar,U*(HUB_TOP+SEAT)*.5,.66,SEAT-HUB_TOP,LAKE,.65,24)
 		map.Batch.bake_upright(collar,c.metal)
-	if weight>=0:
-		if not counterweights.has(weight):
-			var cap := M.new()
-			cap.ring(.407,.62,.169,.12,GOLD,16)
-			for i in 4: jewel(cap,Z.rotated(U,i*PI*.5)*.535+U*.245,.084,PALETTE[weight])
-			counterweights[weight] = cap.bake()
-		var ring := MeshInstance3D.new()
-		ring.mesh = counterweights[weight]
-		ring.material_override = glass
-		gear.add_child(ring)
 	var tree := MeshInstance3D.new()
 	tree.material_override = glass
-	tree.position.y = .254
+	tree.position.y = SEAT
 	gear.add_child(tree)
-	wheels.append({"fixed":fixed,"collar":collar,"gear":gear,"tree":tree,"pollen":-2,"bearing":bearing})
+	wheels.append({"fixed":fixed,"collar":collar,"gear":gear,"tree":tree,"pollen":-2,"bearing":bearing,"weight":-1})
+
+# The counterweight belongs to the wheel, independent of the growing
+# crown. Fit or remove it without replacing the gear or resetting phase.
+func fit_ring(w: Dictionary,weight: int):
+	if w.weight==weight: return
+	if w.has("ring"):
+		w.gear.remove_child(w.ring)
+		w.ring.free()
+		w.erase("ring")
+	w.weight = weight
+	if weight<0: return
+	if not counterweights.has(weight):
+		var cap := M.new(true)
+		cap.ring(RING_BORE,.63,SEAT+.012,.024,GOLD,RING_SIDES,M.SEATED)
+		# Low cabochons clear the lowest fir leaves at every growth stage.
+		for i in 4:
+			var start := cap.vertices.size()
+			jewel(cap,Z.rotated(U,i*PI*.5)*.54,.084,PALETTE[weight])
+			for j in range(start,cap.vertices.size()):
+				cap.vertices[j].y = SEAT+.024+.022*(1.+cap.vertices[j].y/.084)
+		counterweights[weight] = cap.bake()
+	var ring := MeshInstance3D.new()
+	ring.mesh = counterweights[weight]
+	ring.material_override = glass
+	w.gear.add_child(ring)
+	w.ring = ring
 
 func arrange(map,s):
 	var o: Dictionary = s.fleet.orchard
@@ -268,7 +290,7 @@ func arrange(map,s):
 	for i in starts.size():
 		starts[i].visible = i<=row
 		terraces[i].visible = i<=row
-	var fitted := O.count(s)+int(O.active(s))
+	var fitted: int = o.trees.size()
 	var keep := 0
 	while keep<mini(wheels.size(),fitted) and layout[keep]==o.trees[keep]: keep += 1
 	while wheels.size()>keep:
@@ -277,10 +299,6 @@ func arrange(map,s):
 		old.gear.queue_free()
 	layout = o.trees.duplicate()
 	prior = o.done
-	# A long integration step can finish several queued trees at once.
-	# Settle every completed tree, including a half-grown one from before.
-	for i in keep:
-		if i<prior: wheels[i].tree.scale = Vector3.ONE
 	slots.clear()
 	for i in (row+1)*6:
 		var prev: Vector3 = slots.back() if i%6 else inlet(i/6)
@@ -288,9 +306,12 @@ func arrange(map,s):
 		var teeth: int = O.TEETH[layout[i]] if i<layout.size() else 32
 		slots.append(step(prev,i,source,teeth))
 	for n in range(keep,fitted):
-		build(map,n,layout[n],O.weight(s,n))
+		build(map,n,layout[n])
 	for n in fitted:
 		var w: Dictionary = wheels[n]
+		# A long offline step may have completed several queued trees.
+		if n<prior: w.tree.scale = Vector3.ONE
+		fit_ring(w,O.weight(s,n))
 		var picked := O.picked(s,n)
 		if w.get("picked",false)!=picked: w.pollen = -2
 		w.picked = picked
@@ -326,9 +347,9 @@ func sync(map,s):
 	root.position = map.foundry.root.position
 	root.show()
 	var o: Dictionary = s.fleet.orchard
-	var cargo: int = o.get("weights",{}).size()
+	var cargo: Dictionary = o.get("weights",{})
 	if prior!=o.done or layout!=o.trees or loaded!=cargo:
-		loaded = cargo
+		loaded = cargo.duplicate()
 		if batches: ungroup()
 		arrange(map,s)
 	for i in O.row(s)+1:
@@ -346,9 +367,9 @@ func sync(map,s):
 				if batches: ungroup()
 				w.pollen = o.grafts[n]
 				w.tree.mesh = crown(layout[n],w.pollen,w.picked)
-			if n>=o.done-1:
-				var u := O.progress(s) if n==o.done else 1.
-				w.tree.scale = Vector3.ONE*(.02+.98*smoothstep(0.,1.,u))
+			if n>=o.done:
+				var u := O.progress(s) if n==o.done else 0.
+				w.tree.scale = Vector3.ONE*lerpf(SEED,1.,smoothstep(0.,1.,u))
 
 	overview(map)
 
@@ -401,6 +422,12 @@ func press(g,p: Vector2) -> bool:
 		if g.north.organ.button(k+4).has_point(p): held = 90+k
 	if UNDO.has_point(p): held = 99
 	var id := hit(g,p)
+	var n := O.count(s)
+	if id<0 and n%6==0 and O.ready(s):
+		for donor in range(n-6,n):
+			if point(g,donor).distance_to(p)<=35:
+				held = donor
+				return true
 	if id>=0 and id<O.count(s): held = id
 	elif O.ripe(s) and (id==O.count(s) or tip_point(g,O.count(s)).distance_to(p)<32.):
 		held = 103
@@ -429,7 +456,7 @@ func release(g,p: Vector2):
 		if not O.send(s,picked_at,dest):
 			warn("Drop the opal on a waiting tree with an empty ring")
 			return
-		warn("Socket %d   •   %d%% less load when it turns"%[dest%6+1,O.reduction(dest,O.weight(s,dest))])
+		warn("Socket %d   •   %d%% less load during growth"%[dest%6+1,O.reduction(dest,O.weight(s,dest))])
 		g.play_sound(MATCHED if O.weight(s,dest)==O.climate(dest) else OPAL,-7.,point(g,dest).x)
 		g.save()
 		return
@@ -487,20 +514,27 @@ func overlay(h) -> Array:
 	if n==72:
 		tip = "Drag between trees to complete the catalogue   •   V for orchard view"
 		if O.varieties(s)==9: tip = "All nine varieties found   •   V for orchard view"
+	var across := n%6==0 and O.ready(s)
+	if across and o.grafts[n]<0: tip = "Drag a tree from the previous row to graft the first sapling"
 	var ripe := O.ripe(s)
 	var aiming := ripe and held==103 and picked_at==n
 	if ripe and held in [-1,103]:
-		tip = "Drag the opal to a queued tree   •   Match climate for 40% less load" if not aiming else "Choose a socket   •   Load falls when its gear engages"
+		tip = "Drag the opal to a queued tree   •   Match climate for 40% less load" if not aiming else "Choose a socket   •   Load falls when growth starts"
 	var colors := [Color("ff9dbb"),Color("ffcd77"),Color("86e7ff")]
+	if across and (o.grafts[n]<0 or held in range(n-6,n)):
+		for donor in range(n-6,n):
+			var tint: Color = colors[o.trees[donor]]
+			h.ring(point(g,donor),30,tint)
 	for id in range(row*6,row*6+6):
 		var p := point(g,id)
 		var tint: Color = h.GOLD if id==next and free else (h.MINT if id<next else h.FAINT)
 		var text: String = O.CLIMATE[O.climate(id)]
 		if id>=n and (id>n or not O.active(s)):
-			h.draw_circle(p,23,h.INK)
-			h.ring(p,23,tint)
-			h.label(p.x-23,p.y+6,str(id%6+1),18,tint,true,46)
-			if id<next:
+			if id>=next:
+				h.draw_circle(p,23,h.INK)
+				h.ring(p,23,tint)
+				h.label(p.x-23,p.y+6,str(id%6+1),18,tint,true,46)
+			else:
 				text = O.TREE[o.trees[id]]
 				var weight := O.weight(s,id)
 				if weight>=0:
@@ -533,12 +567,21 @@ func overlay(h) -> Array:
 			g.north.arrow(h,opal,g.north.pointer,color)
 			h.draw_circle(g.north.pointer,10,color)
 	if held in range(80,83): g.north.arrow(h,card(held-80).get_center(),g.north.pointer,h.GOLD)
-	if held in range(72): g.north.arrow(h,point(g,held),g.north.pointer,h.MINT)
+	if held in range(72):
+		var start := point(g,held)
+		if start.distance_to(g.north.pointer)>8.: g.north.arrow(h,start,g.north.pointer,h.MINT)
+		if O.ready(s) and held>=O.donor_start(n) and held<n:
+			var donor: int = o.trees[held]
+			var discovery: bool = not o.book & (1<<(o.trees[n]*3+donor))
+			tip = "%s graft   •   %d%% less load   •   %s"%[O.TREE[donor],O.relief(n,donor),"New variety" if discovery else "Known variety"]
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Opal Orchard",25,h.WHITE,true)
 	var caption := "All twelve rows planted" if n==72 else "Growing   •   %d / %d slots in use"%[next-n,O.capacity(s)]
-	if O.active(s) and O.weight(s,n)>=0:
-		h.label(814,584,"Counterweight −%d%%   •   Tree load %.1f N·m"%[O.reduction(n,O.weight(s,n)),O.load_at(s)],16,h.MINT)
+	if O.active(s):
+		var rpm: float = s.Honey.rpm(s)*O.speed(s,o.trees[n])
+		var load_text := "%s   %.1f rpm   •   Shaft +%.1f N·m"%[O.TREE[o.trees[n]],rpm,O.load_at(s)]
+		if O.weight(s,n)>=0: load_text += "   •   Opal −%d%%"%O.reduction(n,O.weight(s,n))
+		h.label(814,584,load_text,16,h.MINT)
 	if free:
 		var kind := O.climate(next)
 		caption = "%s   •   %s needs 21%% fewer turns"%[O.CLIMATE[kind],O.TREE[kind]]
@@ -552,11 +595,11 @@ func overlay(h) -> Array:
 		if not free:
 			var parent := -1
 			if O.active(s):
-				for id in range(row*6,n):
+				for id in range(O.donor_start(n),n):
 					if o.trees[id]==k: parent = id
 			var hint := "Drag between mature trees"
 			if O.active(s):
-				if parent<0: hint = "No mature donor in this row"
+				if parent<0: hint = "No mature donor available"
 				elif o.grafts[n]==k: hint = "Grafted on the active tree"
 				else: hint = ("Match   •   " if O.climate(n)==k else "")+"%d%% less torque"%O.relief(n,k)
 			var info: Color = colors[k] if parent>=0 or n==72 else h.FAINT

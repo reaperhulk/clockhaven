@@ -137,13 +137,19 @@ static func progress(s) -> float:
 	return clampf((s.Honey.travel(s)-h.start)/(h.stop-h.start),0.,1.)
 
 static func ready(s) -> bool:
-	return active(s) and count(s)%6>0 and (progress(s)>=.3 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+	return active(s) and count(s)>0 and (progress(s)>=.3 or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.)
+
+# Only the first growing tree can draw pollen across the walkway.
+static func donor_start(n: int) -> int:
+	return maxi(0,n-(6 if n%6==0 else n%6))
 
 # Mature trees can be grafted again. The catalogue records discoveries,
 # so the last six trees are sufficient to fill any missing entry.
 static func graft(s,a: int,b: int) -> bool:
-	if not open(s) or a<0 or b<0 or a==b or a/6!=b/6 or a>=count(s) or b>count(s): return false
-	if b==count(s) and not ready(s): return false
+	if not open(s) or a<0 or b<0 or a==b or a>=count(s) or b>count(s): return false
+	if b==count(s):
+		if not ready(s) or a<donor_start(b): return false
+	elif a/6!=b/6: return false
 	var o: Dictionary = s.fleet.orchard
 	var k: int = o.trees[a]
 	if o.grafts[b]==k: return false

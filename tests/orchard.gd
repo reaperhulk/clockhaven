@@ -40,10 +40,32 @@ func clearance(b):
 			var box: AABB = b.crown(k,v).get_aabb()
 			assert(box.size.x<.10*O.TEETH[k] and box.size.z<.10*O.TEETH[k])
 
+# The trunk is inside the ring bore. Every triangle reaching past
+# the trunk stays above this cone, even under uniform growth scaling.
+func check_seat(b,w):
+	var ring: AABB = w.ring.mesh.get_aabb()
+	assert(is_equal_approx(ring.position.y,b.SEAT))
+	var radius: float = b.RING_BORE*cos(PI/b.RING_SIDES)
+	assert(ring.end.y-b.SEAT<radius*.16)
+	for k in 3:
+		var arrays: Array = b.crown(k,0).surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for j in range(0,indices.size(),3):
+			var outside := false
+			var above := true
+			for corner in 3:
+				var p := points[indices[j+corner]]
+				var r := Vector2(p.x,p.z).length()
+				if r>=radius: outside = true
+				if p.y<.16*r: above = false
+			assert(not outside or above)
+
 func check(t):
 	var b = t.map.opal
 	var s = t.game.state
 	var o: Dictionary = s.fleet.orchard
+	assert(b.wheels.size()==o.trees.size())
 	for i in b.starts.size():
 		gauge.axle(t.map.foundry.shops[5*i+4].b,b.starts[i])
 		var prev = b.starts[i]
@@ -54,6 +76,10 @@ func check(t):
 			gauge.mesh(prev,unit.gear,teeth,out)
 			assert(unit.gear==unit.tree.get_parent())
 			assert(unit.pollen==o.grafts[j])
+			assert(unit.weight==O.weight(s,j))
+			if unit.weight>=0: assert(unit.ring.get_parent()==unit.gear)
+			else: assert(not unit.has("ring"))
+			if j>o.done: assert(unit.tree.scale.is_equal_approx(Vector3.ONE*b.SEED))
 			if j<o.done: assert(unit.tree.scale.is_equal_approx(Vector3.ONE))
 			prev = unit.gear
 			teeth = out
@@ -106,6 +132,8 @@ func move_opal(t,b,s):
 		options += 1
 		if target<0 or O.reduction(i,k)>O.reduction(target,k): target = i
 	assert(target>n)
+	var gear: Node3D = b.wheels[target].gear
+	var phase: float = b.wheels[target].phase
 	var from: Vector2 = b.tip_point(t.game,n)
 	var to: Vector2 = b.point(t.game,target)
 	var held := O.load_at(s)
@@ -123,10 +151,18 @@ func move_opal(t,b,s):
 	t.click(to,false,false)
 	assert(O.weight(s,target)==k and O.picked(s,n))
 	assert(not O.send(s,n,target) and O.progress(s)==before and O.load_at(s)==held)
+	b.sync(t.map,s)
+	assert(b.wheels[target].gear==gear and b.wheels[target].phase==phase)
+	assert(b.wheels[target].ring.get_parent()==gear and b.wheels[target].weight==k)
 	if not deliveries:
+		check_seat(b,b.wheels[target])
 		var undo = s.simulation_copy()
 		while undo.fleet.orchard.trees.size()>target: assert(O.undo(undo))
 		assert(not O.picked(undo,n) and O.weight(undo,target)<0)
+		b.sync(t.map,undo)
+		assert(b.wheels.size()==target and not b.wheels[n].picked)
+		b.sync(t.map,s)
+		assert(b.wheels[target].weight==k and b.wheels[n].picked)
 		continuity(s)
 	motion(t,.05)
 	assert(b.wheels[n].picked)
@@ -163,13 +199,14 @@ func play(t):
 	await t.capture("opal")
 	var refunded := false
 	var crossed := 0
+	var walkway: bool = t.hands_on or "--walkway" in OS.get_cmdline_user_args()
 	for tick in 14000:
 		var n := O.count(s)
 		if n==72: break
-		if (fast or t.fieldwork) and O.ready(s) and o.grafts[n]<0:
+		if (fast or t.fieldwork) and (n%6 or walkway) and O.ready(s) and o.grafts[n]<0:
 			var donor := -1
 			var best := -1
-			for i in range(n-n%6,n):
+			for i in range(O.donor_start(n),n):
 				var k: int = o.trees[i]
 				var score := 2 if not o.book & (1<<(o.trees[n]*3+k)) else 0
 				if k==O.climate(n): score += 1
@@ -182,7 +219,19 @@ func play(t):
 				b.notice = ""
 				await t.capture("graft")
 			if n==40 and OS.get_environment("OPAL_FILM"): await film(t,OS.get_environment("OPAL_FILM"))
-			t.pull(b.point(g,donor),b.point(g,n))
+			if n%6==0:
+				var a: Vector2 = b.point(g,donor)
+				var dest: Vector2 = b.point(g,n)
+				assert(a.y>90 and a.y<660 and a.x<790)
+				assert(not O.graft(s,n-7,n))
+				t.click(a,true,false)
+				assert(b.held==donor)
+				t.move_to(dest)
+				if n==6: await t.capture("pollen")
+				t.click(dest,false,false)
+			else:
+				if n>6 and n%6==1: assert(not O.graft(s,n-2,n))
+				t.pull(b.point(g,donor),b.point(g,n))
 			assert(o.grafts[n]==o.trees[donor] and not O.graft(s,donor,n))
 			assert(load>O.load_at(s) and O.progress(s)==u)
 			crossed += 1
@@ -209,6 +258,7 @@ func play(t):
 			t.pull(b.card(k).get_center(),p)
 			assert(o.trees.size()==id+1,str([id,k,b.notice,s.brass]))
 			assert(absf(s.brass+O.PRICE[k]-cash)<.01)
+			if id>=6 and id%6==0 and not O.ready(s): assert(not O.graft(s,id-1,id))
 			if not refunded and id==1 and fast:
 				t.pull(b.UNDO.get_center(),b.UNDO.get_center())
 				assert(absf(s.brass-cash)<.01 and o.trees.size()==1)
@@ -234,7 +284,7 @@ func play(t):
 			if i!=j: O.graft(late,i,j)
 	assert(O.varieties(late)==9 and O.capacity(late)==5)
 	assert(not O.active(late) and O.count(late)==72)
-	assert(crossed==(60 if fast or t.fieldwork else 0))
+	assert(crossed==((71 if walkway else 60) if fast or t.fieldwork else 0))
 	assert(not O.graft(s,65,66) and not O.graft(s,71,71))
 	check(t)
 	if fast:
