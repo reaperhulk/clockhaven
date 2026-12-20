@@ -23,6 +23,65 @@ func check_orders(s):
 	locked.governor = false
 	for plan in B.dry_orders(locked,false).values(): assert(is_inf(plan.seconds))
 
+# Compare the steady preview to the actual governor, clutches and ports.
+func measure(s,k: int) -> Vector2:
+	var sim = s.simulation_copy()
+	var done := B.count(sim)
+	var pair := 0.
+	var delivery := 0.
+	if k>=0: assert(sim.Cross.fit(sim,k))
+	for i in range(1,1201):
+		sim.advance(.1)
+		if not delivery and B.count(sim)>done: delivery = i*.1
+		if not pair and not sim.Cross.active(sim): pair = i*.1
+		if delivery and pair: return Vector2(pair,delivery)
+	assert(false,"Shared lift stalled")
+	return Vector2.ZERO
+
+func compare_shared(s):
+	var alone := measure(s,-1).y
+	var spans := B.freight_spans(s)
+	var rates := {}
+	for k in 3:
+		assert(s.Cross.legal(s,k))
+		var estimate: Vector3 = s.Cross.overlap(s,k,spans,rates)
+		var actual := measure(s,k)
+		print("Pair ",k," predicted ",estimate," actual ",actual," solo ",alone)
+		assert(absf(estimate.x-actual.x)<.5 and absf(estimate.y-actual.y)<.5 and absf(estimate.z-alone)<.5)
+
+func shared_lift(s):
+	var trial = s.simulation_copy()
+	assert(B.fill(trial))
+	trial.advance(.2)
+	compare_shared(trial)
+	# Finish the pair after the next carrier takes up a reserved charge.
+	assert(B.toggle_charge(trial,2) and B.toggle_charge(trial,0))
+	for i in 500:
+		if B.count(trial)==31 and B.arc(trial)/TAU>=B.turns(6,1)-.15: break
+		trial.advance(.1)
+	assert(B.count(trial)==31)
+	compare_shared(trial)
+	assert(trial.Cross.fit(trial,0))
+	trial.advance(4.)
+	assert(trial.Cross.active(trial) and B.count(trial)==32)
+	var eta: Vector3 = trial.Cross.overlap(trial,0,B.freight_spans(trial),{})
+	var measured := measure(trial,-1)
+	assert(absf(eta.x-measured.x)<.5 and absf(eta.y-measured.y)<.5)
+	trial.couplings[4] = 0
+	var locked: Vector3 = trial.Cross.overlap(trial,0,B.freight_spans(trial),{})
+	assert(is_inf(locked.x) and is_inf(locked.y))
+	key(KEY_F)
+	settle()
+	var view = map.junction
+	assert(view.inside)
+	click(view.card(2).get_center(),true,false)
+	move_to(view.hub(game))
+	await capture("shared-drive")
+	click(Vector2(60,320),false,false)
+	assert(not s.Cross.active(s))
+	key(KEY_B)
+	settle()
+
 func run():
 	if output: assert(DirAccess.make_dir_recursive_absolute(output)==OK)
 	game = load("res://main.tscn").instantiate()
@@ -116,6 +175,7 @@ func run():
 	check_controls("Highlift   [B]")
 	await check_help()
 	key(KEY_ESCAPE)
+	await shared_lift(s)
 	click(a,true,false)
 	while B.count(s)==30: wait_for_drive(.25)
 	var staged: Array = b.queue.duplicate()
@@ -142,6 +202,12 @@ func run():
 	await capture("forward")
 	click(view.dispatch(game),false,false)
 	assert(b.ahead==first)
+	var late = s.simulation_copy()
+	for i in 500:
+		if B.count(late)==34 and B.arc(late)/TAU>=B.turns(6,4)-.2: break
+		late.advance(.25)
+	assert(B.count(late)==34)
+	compare_shared(late)
 	for step in 280:
 		if B.count(s)>=35: break
 		wait_for_drive(.5)
@@ -150,6 +216,13 @@ func run():
 	for k in plans[first].order.slice(1): assert(B.assign(s,k))
 	var time := timer.delivery_time(s.simulation_copy())
 	assert(absf(time-plans[first].seconds)<1.5,str([time,plans[first]]))
+	key(KEY_F)
+	settle()
+	var cross = map.junction
+	pull(cross.card(1).get_center(),cross.hub(game))
+	wait_for_drive(4.)
+	assert(s.Cross.active(s) and B.active(s))
+	await capture("shared-running")
 	report_captures()
 	for player in game.sounds: player.stop()
 	game.free()

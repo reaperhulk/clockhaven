@@ -4015,7 +4015,7 @@ func controls_menu():
 				["24 → 40","Multiply speed by 0.6"],
 				["40 → 24","Multiply speed by 1.67"],
 				["Three pairs","Match output speed"],
-				["Freight","Shares drive torque"],
+				["Lift +","Delay to current delivery"],
 				["B","Return to Highlift"],
 				["Esc","Return to the map"]])
 		elif game.north.highlift.inside:

@@ -290,3 +290,33 @@ static func finish(s):
 	if b.queue: engage(s)
 	elif b.done==SIZE*5 and s.Optics.engage_first(s): return
 	else: s.Honey.tune(s)
+
+# Remaining screw turns at each load, including the first carrier
+# sent ahead. Mark the end of the live delivery with the third field.
+static func freight_spans(s) -> Array[Vector3]:
+	var spans: Array[Vector3] = []
+	if not active(s): return spans
+	var b: Dictionary = s.fleet.ballast
+	var ratio: float = s.Rime.ratio(s)
+	for offset in range(b.queue.size()+int(b.has("ahead"))):
+		var id := count(s)+offset
+		var n := id/5
+		var j := id%5
+		var k: int = b.queue[offset] if offset<b.queue.size() else b.ahead
+		var left := turns(n,j)
+		var load := load_for(s,n,j,k)
+		var ports := PORTS if booked(s,k) else 0
+		var step := STROKE/(TAU*PORTS)
+		if offset==0:
+			left -= arc(s)/TAU
+			load = b.load
+			ports = PORTS-b.ports if b.has("water") else 0
+			if ports: step = maxf(0.,(next_port(s)-s.Honey.travel(s))*ratio/TAU)
+		for port in ports:
+			spans.append(Vector3(step,load,0.))
+			load -= RELIEF*ratio/PORTS
+			left -= step
+			step = STROKE/(TAU*PORTS)
+		spans.append(Vector3(maxf(0.,left),load,float(offset==0)))
+	spans.append(Vector3(INF,0.,0.))
+	return spans

@@ -78,3 +78,36 @@ static func finish(s):
 	b.load = 0.
 	b.done += 1
 	s.Honey.tune(s)
+
+# Both jobs consume turns on the same line. Split the first delivery
+# at the pair stop or continue the pair through later freight changes.
+# Return seconds to seat, to deliver with the pair and to deliver alone.
+static func overlap(s,k: int,spans: Array[Vector3],rates: Dictionary) -> Vector3:
+	var remaining := turns(s)*(1.-fraction(s))/factor(step(s)+k-1)
+	var clock := 0.
+	var result := Vector3(INF if remaining>0. else 0.,INF,0.)
+	var live := true
+	var extra := load_for(s,k)
+	for span in spans:
+		var together := minf(remaining,span.x)
+		var alone := span.x-together
+		if together>0.:
+			clock += together*seconds_per_turn(s,span.y+extra,rates)
+			remaining -= together
+			if remaining<=0.: result.x = clock
+		if live:
+			var dry := seconds_per_turn(s,span.y,rates)
+			if alone>0.: clock += alone*dry
+			if span.x>0.: result.z += span.x*dry
+			if span.z>0.:
+				result.y = clock
+				live = false
+		if not live and (remaining<=0. or is_inf(clock)): break
+	return result
+
+static func seconds_per_turn(s,load: float,rates: Dictionary) -> float:
+	if not rates.has(load):
+		var delta: float = load-s.fleet.ballast.load-load_at(s)
+		var rpm: float = s.Rain.forecast(s,delta).z*s.Rime.ratio(s) if s.couplings[4] else 0.
+		rates[load] = 60./rpm if rpm>0. else INF
+	return rates[load]

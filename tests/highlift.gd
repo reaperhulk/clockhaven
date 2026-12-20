@@ -330,7 +330,10 @@ func play(t):
 					await t.capture("staged")
 				continue
 			assert(B.active(s))
-			if concurrent and sent==5 and s.Cross.ready(s) and not s.Cross.active(s):
+			# There is no roof dispatch beyond the final tower. Use its
+			# last trip to start the next transmission on the shared shaft.
+			var handoff := fast and B.count(s)==B.SIZE*5-1
+			if (concurrent or handoff) and sent==5 and s.Cross.ready(s) and not s.Cross.active(s):
 				if not t.map.junction.inside:
 					if s.Cross.count(s)==0:
 						t.pull(t.map.junction.LINK.get_center(),t.map.junction.LINK.get_center())
@@ -427,6 +430,7 @@ func play(t):
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
 	if fast:
 		assert(sent_ahead>=24)
+		assert(s.Cross.count(s)>0)
 		assert(not B.dry_orders(s,false))
 	if water or fast: assert(fills>0)
 	assert(bookings==opened and (bookings>=20 if fast else bookings==0),str([bookings,opened]))
