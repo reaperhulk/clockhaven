@@ -737,6 +737,8 @@ Run `STARTER_FILM=/tmp/starter godot --audio-driver Dummy -s tests/starter.gd` t
 
 Replay that recording with `godot --headless -s tests/starter_motion.gd -- /tmp/starter`. The checker measures the five cyan marks at full wheel size. Each mark needs 50 readings, a 95th percentile error at or below 2° and a peak at or below 3°. Append `--delay` to simulate a one-frame delay, which should fail. The checker accepts both JPEG captures and numbered PNGs decoded from the video, starting with frame 000 at 1280×800.
 
+For a close view of the two gearbox shafts, run `CAPTURE_DIR=/tmp/journals godot --audio-driver Dummy --script tests/journals.gd`. The camera tracks both enamel marks through a 1× → 2× → 1× sequence with stops and pawl slack. Replay all 144 PNGs with `CAPTURE_DIR=/tmp/journals godot --headless --script tests/journals.gd -- --replay`. The checker measures both marks in every frame against the drive angles. It requires the 95th percentile error below 2° and the worst error below 3°. CI checks all frames and saves every 24th in `inspection-motion/journals`.
+
 Run `godot --headless -s tests/feed_fit.gd` for eight Brassworks and Skyport drops. The test checks for capture by neighboring roofs, alignment on release and clearance through the journal, moving rim and closing workshop cover.
 
 To compare two imported project directories on the same display, install Pillow and run the following from the newer checkout. Choose a fresh output directory.

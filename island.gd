@@ -189,7 +189,7 @@ var roof_finish := Finish.new()
 static func gear_height(r: float) -> float:
 	return minf(0.15,r*0.21)
 
-func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false, bore := 0.0, shaft := Vector2.ZERO) -> Node3D:
+func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false, bore := 0.0, shaft := Vector2.ZERO, on_spindle := false) -> Node3D:
 	var axle := group(parent,pos)
 	if upright:
 		axle.rotation.x = PI/2
@@ -208,7 +208,7 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 		wheel_parts.back().append(Metalwork.fold_casting(part,parent,bore*1.12,bore))
 	elif shaft.y>shaft.x:
 		drum(axle,UP*(shaft.x+shaft.y)*0.5,r*0.089,shaft.y-shaft.x,BRONZE,-1,8)
-	elif parent!=loose:
+	elif parent!=loose and not on_spindle:
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
 
@@ -217,7 +217,7 @@ static func wheel_index(r: float, teeth: int) -> Vector3:
 	return Vector3(0,gear_height(r)*(0.97+0.32/2),r*(1.0-3.5/teeth)*(0.69+0.94)/2)
 
 func cast_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0) -> ArrayMesh:
-	var key := "wheel_%d_%d_%d_%s_%d%d%d%d_%d"%[teeth,roundi(r*1e6),roundi(h*1e6),tint.to_html(),int(meshed),int(horizontal),int(small),int(compact),roundi(bore*1e6)]
+	var key := "wheel_hub2_%d_%d_%d_%s_%d%d%d%d_%d"%[teeth,roundi(r*1e6),roundi(h*1e6),tint.to_html(),int(meshed),int(horizontal),int(small),int(compact),roundi(bore*1e6)]
 	return Library.lookup(key,make_wheel.bind(r,teeth,h,tint,meshed,horizontal,small,compact,bore))
 
 func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horizontal: bool, small := false, compact := false, bore := 0.0, mill := false) -> ArrayMesh:
@@ -240,20 +240,20 @@ func make_wheel(r: float, teeth: int, h: float, tint: Color, meshed: bool, horiz
 		for side in [-1,1]:
 			m.bar(a,maxf(r*0.14,bore),edge*0.95,r*0.071,0,h*0.8,tint,side*r*0.115,true,true)
 		m.bar(a,edge*0.85,edge,r*0.077,h*0.95,h*0.3,INK)
+	burnish(m,r,teeth,h)
 	if bore>0:
-		m.ring(bore,r*0.28,0,h*1.6,tint,24)
-		m.ring(r*0.19,r*0.26,h*0.87,h*0.14,INK,24,Metalwork.SEATED)
-		m.ring(r*0.20,r*0.22,h*0.96,h*0.04,EDGE,24,Metalwork.SEATED)
+		m.bushing(bore,r*0.28,0,h*1.6,tint,24)
+		m.bushing(r*0.19,r*0.26,h*0.87,h*0.14,INK,24,Metalwork.SEATED)
+		m.bushing(r*0.20,r*0.22,h*0.96,h*0.04,EDGE,24,Metalwork.SEATED)
 	else:
 		# Both bores sit entirely inside the eight-sided axle. The enamel
 		# tier is inset into the hub, just like the gilt edge on the rim.
-		m.ring(r*0.07,r*0.28,0,h*1.6,tint,8 if compact else (12 if small else 24),Metalwork.SHAFT)
-		m.ring(r*0.11,r*0.23,h*0.89,h*0.36,INK,8 if compact else (12 if small else 24),Metalwork.SEATED)
-		m.ring(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,8 if small else 12,Metalwork.SHAFT)
+		m.bushing(r*0.07,r*0.28,0,h*1.6,tint,8 if compact else (12 if small else 24),Metalwork.SHAFT)
+		m.bushing(r*0.11,r*0.23,h*0.89,h*0.36,INK,8 if compact else (12 if small else 24),Metalwork.SEATED)
+		m.bushing(r*0.04,r*0.15,h*1.21,h*0.35,EDGE,8 if small else 12,Metalwork.SHAFT)
 	# A single enamel index makes the true rotation readable even
 	# when identical spokes advance by a full period between frames.
 	m.bar(0,edge*0.69,edge*0.94,r*0.093,h*0.97,h*0.32,Color("58eee1"))
-	burnish(m,r,teeth,h)
 	if mill:
 		# Machine the shaft with the wheel. Keep the enamel line keyed
 		# to the face on both sides of the stationary bearing.
@@ -317,9 +317,9 @@ var deck_pinion: Node3D
 func shaft_bridge(parent,output: Vector3):
 	for i in 2:
 		var bearing := Metalwork.new(true)
-		var bore := 0.092 if i else 0.074
-		bearing.ring(bore,0.165,0.844,0.022,Color(BRONZE),24)
-		bearing.ring(bore,0.130,0.858,0.006,EDGE,24,Metalwork.SEATED)
+		var bore := bore_radius(i==1)
+		bearing.bushing(bore,0.165,BEARING_FLOOR+.011,0.022,Color(BRONZE),24)
+		bearing.bushing(bore,0.130,0.858,0.006,EDGE,24,Metalwork.SEATED)
 		bearing.bar(-PI/2,0.135,0.36,0.078,0.8445,0.019,BRASS)
 		bearing.attach(parent,metal).position = output.slide(UP)+Vector3.BACK*AXLE_SPAN*i
 	var bridge := Metalwork.new(true)
@@ -327,27 +327,66 @@ func shaft_bridge(parent,output: Vector3):
 	bridge.bar(0,0.04,AXLE_SPAN-0.04,0.043,0.861,0.004,EDGE)
 	bridge.attach(parent,metal).position = output.slide(UP)+Vector3.LEFT*0.36
 
+# The sliding pairs share two permanent arbors. Switching ratios can
+# change the tooth phase of the new pair without moving either arbor.
+var input_arbor: MeshInstance3D
+var output_arbor: MeshInstance3D
+const BEARING_FLOOR := 0.833
+const JOURNAL_GAP := 0.004
+
+static func bore_radius(driver: bool) -> float:
+	return .092 if driver else .074
+
+func bridge_journal(parent: Node3D, position_on_deck: Vector3, driver: bool) -> MeshInstance3D:
+	var m := Metalwork.new(true)
+	# Allow for chord sag in the fixed 24-sided bore at every phase.
+	var outer := bore_radius(driver)*cos(PI/24)-JOURNAL_GAP
+	var shoulder := BEARING_FLOOR-.003
+	var bronze := Color(BRONZE)
+	var profile: Array
+	if driver:
+		# Pass through the silver idler, then widen in the gap below the driver.
+		profile = [[.059,.021,bronze],[.059,.357,bronze],[.095,.357,BRASS],
+			[.095,.416,BRASS],[.077,.416,BRASS],[.077,shoulder,bronze]]
+	else:
+		profile = [[.055,CLUTCH_Y,bronze],[.055,shoulder,bronze]]
+	profile.append([outer,shoulder,INK])
+	profile.append([outer,OUTPUT_SEAT,BRASS])
+	m.shell(profile,16)
+	# One flush enamel sector makes the arbor's phase visible.
+	var center := UP*OUTPUT_SEAT
+	var inner := -1
+	var rim := -1
+	var face := -1
+	for i in 16:
+		var a := m.radial(TAU*i/16.,outer)
+		var b := m.radial(TAU*(i+1)/16.,outer)
+		inner = m.cap(center,center,center+b*.29,center+a*.29,UP,bronze,inner)
+		face = m.cap(center+a*.29,center+b*.29,center+b*.87,center+a*.87,UP,INK if i==0 else EDGE,face)
+		rim = m.cap(center+a*.87,center+b*.87,center+b,center+a,UP,bronze,rim)
+	var part := m.attach(parent,metal)
+	part.position = position_on_deck.slide(UP)
+	part.set_meta("joint",true)
+	return part
+
 func gearbox(parent, origin):
 	const WIND := Train.WINDING_TEETH
 	var idler: Vector3 = origin + Vector3.FORWARD*(WIND.x+WIND.y)*0.047
 	var fixed := mesh_phase(PI,0,WIND.x,WIND.y)
-	# Expose the lower contact against the blue plate below the copper driver.
-	winding_idler = gear(parent,idler,WIND.y*0.047,WIND.y,false,Train.INPUT_RATIO,fixed,Color("bedce4"),true,true)
 	var input := idler+UP*0.46
 	var output := input+Vector3.FORWARD*AXLE_SPAN
-	drum(parent,idler+UP*0.23,0.095,0.52,GOLD)
+	input_arbor = bridge_journal(parent,input,true)
+	output_arbor = bridge_journal(parent,output,false)
+	winding_idler = gear(parent,idler,WIND.y*0.047,WIND.y,false,Train.INPUT_RATIO,fixed,
+		Color("bedce4"),true,true,0.,Vector2.ZERO,true)
 	shaft_bridge(parent,output)
 	for teeth in Transmission.PAIRS:
 		var set_root := group(parent,Vector3.ZERO)
 		set_root.set_meta("joint",true)
-		var driver := gear(set_root,input,0.04*teeth.x,teeth.x,false,0,0,COPPER,true)
-		var shaft := Vector2(CLUTCH_Y-output.y,0.02+1.5*gear_height(0.04*teeth.y))
-		var driven := gear(set_root,output,0.04*teeth.y,teeth.y,false,0,0,BRASS,true,false,0.,shaft)
-		# The smaller speed wheel has a shorter hub. Fit a collar up
-		# to the same pulley seat, independent of the selected ratio.
-		var top := output.y+shaft.y
-		if top<OUTPUT_SEAT-0.00001:
-			drum(driven,UP*((top+OUTPUT_SEAT)/2-output.y),0.069,OUTPUT_SEAT-top,BRONZE,-1,12)
+		var driver := gear(set_root,input,0.04*teeth.x,teeth.x,false,0,0,COPPER,true,
+			false,0.,Vector2.ZERO,true)
+		var driven := gear(set_root,output,0.04*teeth.y,teeth.y,false,0,0,BRASS,true,
+			false,0.,Vector2.ZERO,true)
 		# These two shafts are animated by the clutch, not the scenery clock.
 		gears.resize(gears.size()-2)
 		pairs.append([set_root,driver,driven])
@@ -360,7 +399,9 @@ func turn_shafts(input: float, output: float, fast: bool):
 		pairs[0][0].visible = not fast
 		pairs[1][0].visible = fast
 		mesh_offset = output-input*Transmission.ratio(fast)
-	pairs[index][1].rotation.y = fmod(input,TAU)
+	input_arbor.rotation.y = fmod(input,TAU)
+	output_arbor.rotation.y = fmod(-output,TAU)
+	pairs[index][1].rotation.y = input_arbor.rotation.y
 	pairs[index][2].rotation.y = fmod(pair_phase[index]-output+mesh_offset,TAU)
 
 # Set each pinion half a tooth out of phase at the contact point.
@@ -1721,7 +1762,7 @@ func prepare_workshops(lead: float):
 			mill_castings[n] = []
 			for small in [false,true]:
 				var make := make_wheel.bind(radius,n,0.092,tint,true,false,small,false,0.0,true)
-				mill_castings[n].append(Library.lookup("mill_%d_%d" % [n,int(small)],make))
+				mill_castings[n].append(Library.lookup("mill_hub2_%d_%d" % [n,int(small)],make))
 	if works_castings.is_empty():
 		for n in [WORKS_TEETH.x,WORKS_TEETH.y]:
 			var radius: float = WORKS_PITCH*n

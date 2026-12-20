@@ -485,6 +485,11 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/skyport-assist" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Skyport assist" godot --audio-driver Dummy --script tests/jack_assist.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/winder.gd
 
+      - name: Measure both gearbox shafts through two clutch changes
+        if: matrix.suite == 'motion'
+        run: |
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/journals" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: two keyed arbors" godot --audio-driver Dummy --script tests/journals.gd -- --sample
+
       - name: Bench, Brassworks and winders
         if: matrix.suite == 'motion'
         run: |

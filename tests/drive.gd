@@ -131,7 +131,28 @@ func check_powered_taps():
 	assert(is_equal_approx(resumed.reserve,stalled.reserve))
 	assert(is_equal_approx(resumed.output_angle,stalled.output_angle))
 
+# Reusing the ring topology keeps the shaft clear at all detail levels.
+func check_bushings():
+	for sides in [8,12,24]:
+		for flags in [0,Metal.SEATED,Metal.SHAFT]:
+			var ring := Metal.new()
+			var hub := Metal.new()
+			var tint := Color(.7,.4,.1,.79)
+			ring.ring(.07,.28,.08,.16,tint,sides,flags)
+			hub.bushing(.07,.28,.08,.16,tint,sides,flags)
+			assert(hub.vertices==ring.vertices and hub.indices==ring.indices)
+			for i in hub.vertices.size():
+				var n := hub.normals[i]
+				assert(n.is_normalized() and n.dot(ring.normals[i])>.8)
+				assert(hub.colors[i].a==ring.colors[i].a)
+				if ring.normals[i]!=Vector3.UP: continue
+				var radial := hub.vertices[i].slide(Vector3.UP)
+				var inner := radial.length()<.1
+				assert((radial.dot(n)<0)==inner)
+				assert((hub.colors[i].r<tint.r)==inner)
+
 func _initialize():
+	check_bushings()
 	check_planets()
 	check_powered_taps()
 	check_shared_caps()

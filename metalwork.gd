@@ -96,6 +96,32 @@ func ring(inner: float, outer: float, y: float, h: float, color: Color, count :=
 	for i in count:
 		strip(radial(TAU*i/count,outer),radial(TAU*(i+1)/count,outer),inner,y,h,color,buried)
 
+# Turn the highlight around the journal without changing its clearance.
+# The cap dips at the bore and rounds over at the lip. Shade from the
+# original local radius so the result follows the shaft through a lift.
+func bushing(inner: float, outer: float, y: float, h: float, color: Color, count: int, buried := 0):
+	var start := vertices.size()
+	ring(inner,outer,y,h,color,count,buried)
+	var middle := (inner+outer)*0.5
+	for i in range(start,vertices.size()):
+		var p := vertices[i]
+		var radial := Vector3(p.x,0,p.z)
+		var outside := radial.length_squared()>middle*middle
+		var axis := radial.normalized()*(1. if outside else -1.)
+		var n := normals[i]
+		var light: float
+		if n.y>0.99:
+			normals[i] = (n+axis*(.33 if outside else .42)).normalized()
+			light = 1.01 if outside else .48
+		elif n.y<-.99:
+			continue
+		else:
+			var top := p.y>y
+			normals[i] = (axis+Vector3.UP*(.35 if top else -.15)).normalized()
+			light = (.96 if top else .50) if outside else (.48 if top else .28)
+		var c := colors[i]
+		colors[i] = Color(c.r*light,c.g*light,c.b*light,c.a)
+
 # A solid cap has a single centre. Preserve the triangle order and
 # separate side normals, including the last edge at the angular seam.
 func disk(radius: float, y: float, h: float, color: Color, count: int, open: bool):

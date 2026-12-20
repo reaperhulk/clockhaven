@@ -753,8 +753,14 @@ func check_belt(city):
 					obstacle = str(item.get_path(),points)
 	print("Belt clearance ",nearest)
 	assert(is_finite(nearest) and nearest>0.05,obstacle)
+	# Both output wheels now slide onto one full-length, keyed arbor.
 	for pair in city.pairs:
-		check_seat(pair[2].get_parent(),belt.drums[0])
+		var hub: Node3D = pair[2]
+		var axis: Vector3 = city.output_arbor.to_local(hub.global_position)
+		assert(axis.slide(Vector3.UP).length()<.00001)
+		var limits: AABB = city.output_arbor.get_aabb()
+		assert(axis.y>limits.position.y and axis.y<limits.end.y)
+	check_seat(city.output_arbor,belt.drums[0])
 	check_seat(city.race_driver,belt.drums[1])
 	var handle: Node3D = city.handle
 	for part in handle.find_children("*","MeshInstance3D",true,false):
@@ -765,7 +771,9 @@ func check_seat(shaft: Node3D, pulley: Node3D):
 	var seat := shaft.to_local(pulley.global_position)
 	assert(seat.slide(Vector3.UP).length()<0.00001)
 	var tip := -INF
-	for p in layer_points(shaft): tip = maxf(tip,p.y)
+	var points := layer_points(shaft)
+	if shaft is MeshInstance3D: points.append_array(shaft.mesh.get_faces())
+	for p in points: tip = maxf(tip,p.y)
 	var foot := INF
 	for p in layer_points(pulley): foot = minf(foot,p.y)
 	assert(absf(tip-seat.y-foot)<0.00001,"Pulley seat gap %s"%(seat.y+foot-tip))
