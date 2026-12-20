@@ -265,13 +265,15 @@ func reserve_controls():
 	if game.region==0:
 		var anchor: Vector2 = game.screen_point(game.bench_source())
 		var r: float = maxf(26,500/game.zoom)+5
-		controls.append(Rect2(anchor-Vector2.ONE*r,Vector2.ONE*2*r))
+		if not game.inspecting: controls.append(Rect2(anchor-Vector2.ONE*r,Vector2.ONE*2*r))
 		var hub: Vector2 = game.screen_point(game.island.handle.global_position+Vector3.UP*game.island.GRIP.y)
 		var extent: Vector2 = Vector2(1,game.view_sine)*game.island.GRIP.x*800.0/float(game.zoom)+Vector2.ONE*maxf(17,155/game.zoom)
 		controls.append(Rect2(hub-extent,extent*2))
 		var selector := selector_center()
 		var shift_radius: float = selector_radius()+4
 		controls.append(Rect2(selector-Vector2.ONE*shift_radius,Vector2.ONE*2*shift_radius))
+		# Remote clutch and lift controls are hidden in the gearbox.
+		if game.inspecting: return
 		for job in game.state.jobs:
 			if job<4: continue
 			var id: int = job-3
@@ -1884,7 +1886,7 @@ func stages(s, region: int):
 			elif stop<0 and available<=required:
 				status = "Coasting"
 				tint = GOLD
-		var caption := "Available now" if s.jobs.has(id) else "Available to start"
+		var caption := "Max at rest" if s.jobs.has(id) else "Available to start"
 		if not slot:
 			status = "Clutch open" if s.jobs.has(id) else "Choose a pair"
 			tint = FAINT
@@ -2482,14 +2484,76 @@ func shaft_graph(x: float, lines: Vector4, speed: float):
 	label(x+108,367,caption,14,WHITE,false,140)
 	label(x+257,367,rpm_text(end*60./TAU),14,FAINT,false,80)
 
+# Use the actual local mesh for speed and the inverse ratio for torque.
+# The highlighted row explains the main shaft share left after other loads.
+const DRUM_ROW := 44
+
+func drum_readings(s,x: float,regions: Array[int]):
+	var selected := regions[0]
+	var highest := -1.
+	var hover := 0
+	draw_line(Vector2(x+14,478),Vector2(x+330,478),EDGE,1)
+	label(x+15,499,"Visit drum",14,FAINT)
+	label(x+118,499,"rpm",14,FAINT,false,63)
+	label(x+182,499,"Max / need   N·m",14,FAINT,false,145)
+	var y := 505
+	for region in regions:
+		var id := region+3
+		var slot: int = s.couplings[region-1]
+		var need: float = s.holding(s.jobs[id].drag)
+		var load: float = need*s.local_ratio(id)
+		if slot and load>highest:
+			selected = region
+			highest = load
+		var action := "visit"+str(region)
+		panel(x+11,y,322,DRUM_ROW-4,PANEL,EDGE,7,action,true)
+		if pins[action].has_point(mouse): hover = region
+		var cap: float = s.drum_capacity(region,slot)
+		var ink := FAINT if not slot else (MINT if cap>need else CORAL)
+		var fmt := "%.2f" if torque_format(cap,need)!="%.3f" else "%.3f"
+		label(x+18,y+25,s.REGIONS[region]+"  ›",15,WHITE)
+		label(x+118,y+25,"%.2f"%s.lift_rpm(id) if slot else "—",14,ink,false,63)
+		var text := (fmt%cap+" / "+fmt%need) if slot else "Clutch open"
+		label(x+182,y+25,text,14,ink,false,145)
+		y += DRUM_ROW
+	if hover: selected = hover
+	draw_rect(Rect2(x+11,512+DRUM_ROW*regions.find(selected),3,26),GOLD)
+	var slot: int = s.couplings[selected-1]
+	if not slot:
+		label(x,y+23,"Visit "+s.REGIONS[selected]+" to reconnect the drum",15,GOLD,false,344)
+		return
+	var cap: float = s.shaft_capacity(s.drive)
+	var others: float = s.other_shaft_load(selected)
+	var left := maxf(0.,cap-others)
+	var teeth: Vector2i = s.Train.LOCAL[slot-1]
+	var note := "Other loads use all starting torque"
+	if others<.00001:
+		var rpm: float = s.speed*s.ratio(s.drive)*60./TAU
+		if rpm>0.:
+			note = "Shaft %.3f × %d/%d ≈ %.2f rpm"%[rpm,teeth.x,teeth.y,s.lift_rpm(selected+3)]
+		else:
+			note = "%d → %d teeth   •   Drum speed ×%.2f"%[teeth.x,teeth.y,s.gearing(slot)]
+	elif cap>others:
+		note = "%.2f − %.2f for other loads = %.2f N·m"%[cap,others,left]
+	label(x,y+18,note,14,FAINT,false,344)
+	label(x,y+40,"%s   %.2f × %d/%d ≈ %.2f N·m"%[s.REGIONS[selected],left,teeth.y,teeth.x,s.drum_capacity(selected,slot)],15,GOLD,false,344)
+
 func shaft_readings(s):
 	var area := Rect2(912,115,344,373 if game.inspecting else 154)
+	var regions: Array[int] = []
 	if game.inspecting:
+		for region in range(1,6):
+			if s.jobs.has(region+3): regions.append(region)
+		# Full inspector first, then the shaft alone at tight camera angles.
 		var gears := gearbox_bounds()
-		if area.intersects(gears): area.position.x = 24
-		if area.intersects(gears): return
-	elif area.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(0))): return
-	if not forecast_clear(area): return
+		while true:
+			area.size.y = 373+(70+DRUM_ROW*regions.size() if regions else 0)
+			area.position.x = 912
+			if area.intersects(gears) or not forecast_clear(area): area.position.x = 24
+			if not area.intersects(gears) and forecast_clear(area): break
+			if not regions: return
+			regions.clear()
+	elif area.grow(900/game.zoom).has_point(game.screen_point(game.mount_point(0))) or not forecast_clear(area): return
 	workshop_area = area
 	var x := area.position.x
 	panel(x,115,344,area.size.y,INK,EDGE,16)
@@ -2530,6 +2594,8 @@ func shaft_readings(s):
 		label(x+15,y,"%d → %d"%[teeth.x,teeth.y],16,color)
 		label(x+109,y,"%.2f"%s.shaft_capacity(bool(i)),16,color,false,86)
 		label(x+199,y,rpm_text(rpm) if rpm>0. else "Stall",16,color if rpm>0. else CORAL,false,138)
+
+	if regions: drum_readings(s,x,regions)
 
 # Reuse the same simulated handoffs as the site cards. Rows stay in
 # geographic order (mill first, then works) as funding changes.

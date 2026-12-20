@@ -152,6 +152,52 @@ func check_stall():
 	check_curve(s)
 	print("Shaft balance | stop, restart and overspeed")
 
+func check_drums():
+	var s = game.state
+	var hud = game.hud
+	assert(s.invest(4,3,2))
+	game.island.populate(s)
+	game._process(0.)
+	await shot("shared",hud.selector_center())
+	assert(s.jobs.has(6) and s.jobs.has(7))
+	for region in [3,4]:
+		var name := "visit"+str(region)
+		assert(hud.pins.has(name))
+		var point: Vector2 = hud.pins[name].get_center()
+		assert(hud.target(point)==name)
+		hud.mouse = point
+		await shot("drum-"+str(region),point)
+		var other: int = 7-region
+		var load: float = s.holding(s.jobs[other+3].drag)*1.5
+		assert(is_equal_approx(s.other_shaft_load(region),load))
+		for slot in [1,2]:
+			var ratio := 1.5 if slot==2 else 2./3.
+			for fast in [false,true]:
+				var remaining := maxf(0.,s.shaft_capacity(fast)-load)
+				assert(is_equal_approx(s.drum_capacity(region,slot,fast),remaining/ratio))
+	assert(s.fit(4,1))
+	game._process(.02)
+	var travel: Array = s.shafts.duplicate()
+	var rpm := Vector2(s.lift_rpm(6),s.lift_rpm(7))
+	game._process(.0001)
+	for i in 2:
+		var measured: float = (s.shafts[2+i]-travel[2+i])*60./(TAU*.0001)
+		assert(absf(measured-(rpm[i]+s.lift_rpm(6+i))*.5)<.0001)
+	hud.mouse = hud.pins["visit4"].get_center()
+	await shot("reduced",hud.mouse)
+	assert(s.uncouple(4))
+	game._process(0.)
+	assert(is_zero_approx(s.other_shaft_load(3)))
+	assert(s.lift_rpm(7)==0. and s.drum_capacity(4,0)==0.)
+	hud.mouse = hud.pins["visit4"].get_center()
+	await shot("open",hud.mouse)
+	var p: Vector2 = hud.pins["visit4"].get_center()
+	button(p,true)
+	button(p,false)
+	settle()
+	assert(game.region==4 and not game.inspecting and not s.couplings[3])
+	print("Drum readout | two loads, clutch release and visit")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -280,5 +326,6 @@ func run():
 		game._process(.05)
 		assert(game.state.speed>0.)
 		await shot("restarted",game.hud.selector_center())
+		await check_drums()
 	print("PASS: first shift")
 	quit()

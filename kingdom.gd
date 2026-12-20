@@ -1356,12 +1356,15 @@ func gravity() -> float:
 
 # Compare a proposed drum against the torque left after other lifts.
 # Subtract the current path before trying either replacement clutch.
-func drum_capacity(region: int, slot: int, fast: bool = drive) -> float:
-	if slot==0: return 0.0
+func other_shaft_load(region: int) -> float:
 	var others := gravity()
 	var id := region+3
 	if jobs.has(id): others -= holding(jobs[id].drag)*local_ratio(id)
-	var input := maxf(0,motor_torque()-others*ratio(fast))
+	return maxf(0.,others)
+
+func drum_capacity(region: int, slot: int, fast: bool = drive) -> float:
+	if slot==0: return 0.0
+	var input := maxf(0,motor_torque()-other_shaft_load(region)*ratio(fast))
 	return trains[int(fast)][slot].available(Train.DRUM,input)
 
 func overloaded() -> bool:
