@@ -244,7 +244,10 @@ func _ready():
 	elif run_benchmark:
 		set_process(false)
 		set_process_input(false)
-		preload("res://benchmark.gd").measure.call_deferred(self)
+		if "--quality-sweep" in OS.get_cmdline_user_args():
+			preload("res://quality_sweep.gd").run.call_deferred(self)
+		else:
+			preload("res://benchmark.gd").measure.call_deferred(self)
 	if gain > 1:
 		hud.notify("Welcome back!   +%d brass" % gain)
 

@@ -24,13 +24,32 @@ def check_press(signal):
     print("PASS: 21 distinct press strikes within 0.5 dB of the reference")
 
 
+def settled_pan(clip):
+    # Godot 4.8 ramps the previous impact's pan over the first mixer block.
+    # Measure the stereo position on the sustained part of this mono sample.
+    onset = np.flatnonzero(abs(clip).max(axis=1) > .001)
+    assert onset.size, "Silent contact"
+    left, right = abs(clip[onset[0]+512:]).max(axis=0)
+    assert left+right > .001, "Missing tail after pan interpolation"
+    return (right-left)/(right+left)
+
+
 def check_levels(signal):
     # Same five sounds of the game mix on three successive passes.
     takes = signal[:3*192*3200].reshape(3, 192, 1600, 2)
     for name, start, end in [("press", 6, 22), ("ratchet", 22, 37),
                              ("bell", 37, 89), ("gears", 98, 124),
                              ("score", 136, 185)]:
-        rms = np.sqrt(np.mean(takes[:, start:end]**2, axis=(1, 2)))
+        clips = takes[:, start:end]
+        if name in ("press", "ratchet"):
+            expected = ((230 if name == "press" else 1010)-640)/1280
+            assert abs(clips[2]).max() < .000001, name
+            for clip in clips[:2]:
+                assert abs(settled_pan(clip.reshape(-1, 2))-expected) < .01, name
+            # Panning preserves the sum. Compare gain across the full attack
+            # even when the earlier strike on this pooled voice was elsewhere.
+            clips = clips.mean(axis=3, keepdims=True)
+        rms = np.sqrt(np.mean(clips**2, axis=(1, 2)))
         assert rms[0].min() > .0001, (name, rms)
         delta = 20 * np.log10(np.maximum(rms[1:], 1e-10) / rms[0])
         if name in ("gears", "score"):
@@ -90,6 +109,7 @@ def check_workshop_stereo(signal):
     for start, stop in [(0, 23), (35, 64), (76, 86), (191, 209)]:
         assert np.max(abs(stereo[1600*start:1600*stop])) < .0001, (start, stop)
     gains = []
+    sustained = []
     pitches = []
     for index, frame in enumerate([27, 68, 99, 114, 130, 145, 162, 181]):
         sample = Path(__file__).resolve().parents[1] / "audio" / f"workshop{1-index%2}.wav"
@@ -115,7 +135,11 @@ def check_workshop_stereo(signal):
         # Both channels must contain the same event at the same
         # pitch and time, including under the gear shift at frame 145.
         start = score.argmax()
-        gains.append(ref @ np.diff(segment[start:start+len(ref)+1], axis=0) / (ref @ ref))
+        event = np.diff(segment[start:start+len(ref)+1], axis=0)
+        gains.append(ref @ event / (ref @ ref))
+        # Match both channels after the first panner block, still rejecting
+        # the overlapping gear shift by correlating with the pitched tooth.
+        sustained.append((np.hanning(len(ref)-512)*ref[512:]) @ event[512:])
     left, right = np.array(gains).T
     for channel in (left, right):
         assert min(channel) > .20, channel
@@ -123,6 +147,7 @@ def check_workshop_stereo(signal):
     print("Workshop pitches", np.round(pitches, 3))
     assert np.allclose(pitches[:2], [1.014, 1.009], atol=.003)
     assert max(pitches[2:]) < 1., "Missing torque response"
+    left, right = np.array(sustained).T
     pan = (right-left)/(right+left)
     print("Workshop pan", pan.round(3))
     assert np.all(abs(pan[2:]-[-.325,-.325,.325,.325,0,0]) < .045), pan
@@ -351,7 +376,7 @@ def check_mill(signal):
         clip = stereo[frame-2:frame+tail].reshape(-1, 2)
         level = abs(clip).max(axis=0)
         assert .045 < level.max() < .12, (frame, level)
-        pan = (level[1]-level[0])/level.sum()
+        pan = settled_pan(clip)
         assert abs(pan-(0 if frame==285 else -.26)) < .025, (frame, pan)
         spectrum = abs(np.fft.rfft(clip.mean(axis=1), 48000))
         assert abs(spectrum.argmax()-hz) <= 5, (frame, spectrum.argmax())
@@ -376,7 +401,7 @@ def check_orchard(signal):
         clip = stereo[frame-2:frame+tail].reshape(-1, 2)
         level = abs(clip).max(axis=0)
         assert .045 < level.max() < .14, (frame, level)
-        pans.append((level[1]-level[0])/level.sum())
+        pans.append(settled_pan(clip))
         spectrum = abs(np.fft.rfft(clip.mean(axis=1), 48000))
         assert abs(spectrum.argmax()-hz) <= 4, (frame, spectrum.argmax())
         if frame == 210:
@@ -411,7 +436,7 @@ def check_skywire(signal, log):
     def contact(frame, hz, pan, tail):
         window = stereo[frame-2:frame+5].reshape(-1, 2)
         peaks = abs(window).max(axis=0)
-        balance = (peaks[1]-peaks[0])/peaks.sum()
+        balance = settled_pan(window)
         assert abs(balance-pan) < .025, (frame, balance)
         measured = np.argmax(abs(np.fft.rfft(window.mean(axis=1), 48000)))
         assert abs(measured-hz) <= 4, (frame, measured, hz)
@@ -444,7 +469,7 @@ def check_twinfalls(signal, log):
         clip = stereo[frame-2:frame+tail].reshape(-1, 2)
         level = abs(clip).max(axis=0)
         assert .025 < peaks[frame-2:frame+3].max() < .11, (frame, level)
-        assert abs((level[1]-level[0])/level.sum()-pan) < .02, (frame, level)
+        assert abs(settled_pan(clip)-pan) < .02, (frame, level)
         quiet[frame-2:frame+tail] = 0
     assert quiet.max() < .0001, quiet.argmax()
     # Distinguish the low hoist catch from a repeated latch click, and

@@ -628,6 +628,9 @@ jobs:
           python3 tools/render_summary.py > "$CAPTURE_DIR/summary.md"
           cat "$CAPTURE_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$CAPTURE_DIR/summary.md"
+      - name: Compare shadow and sampling settings
+        run: |
+          CAPTURE_DIR="$CAPTURE_DIR/quality" python3 tools/check_godot.py --timeout 240 --expect 'PASS: quality sweep' builds/Clockhaven.app/Contents/MacOS/Clockhaven --audio-driver Dummy -- --benchmark --quality-sweep
       - name: Publish benchmark data and screenshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
