@@ -3593,6 +3593,7 @@ func controls_menu():
 		var arcade: bool = game.north.arcade.inside
 		var atlas: bool = game.north.atlas.inside
 		var ice: bool = game.north.ice.inside
+		var advice := []
 		if game.north.cutter.inside or (cams and game.north.N.Index.done(game.state)<24):
 			control_section(670,175,"Crown mill   [I]",[
 				["Drag blank","Choose one of three cutters"],
@@ -3908,6 +3909,9 @@ func controls_menu():
 				["Tap a seated pin","Remove it before casting"],
 				["Hammer on teal","Engage counterweight"]])
 		elif game.north.span.inside:
+			advice = [
+				"Match the next spindle in two steps. Drag from the gold hub to preview each pair.",
+				"Pull away to cancel. Once the gears turn, chase the teal pin to seat the keeper sooner."]
 			control_section(670,175,"Confluence   [C]",[
 				["Gold → ratio","Fit the first pair"],
 				["Second pair","Match the next spindle"],
@@ -3927,6 +3931,9 @@ func controls_menu():
 				["Gallery →","Plan ahead after blank 12"],
 				["V","Survey the galleries"]])
 		elif game.north.junction.inside:
+			advice = [
+				"Multiply the three speed ratios to match the next shaft. A large driving wheel speeds up a smaller wheel.",
+				"Highlift and Crossdrive share torque. If fitting slows down, balance the freight or try Reduction."]
 			control_section(670,175,"Crossdrive   [F]",[
 				["Pair → bearing","Fit connected gears"],
 				["24 → 40","Multiply speed by 0.6"],
@@ -3936,6 +3943,9 @@ func controls_menu():
 				["B","Return to Highlift"],
 				["Esc","Return to the map"]])
 		elif game.north.highlift.inside:
+			advice = [
+				"From tower seven, drag between two waiting loads in the top row to compare their travel times.",
+				"Water follows the carrier. If the new load is too light, tap the carrier to cancel its water first."]
 			control_section(670,175,"Highlift   [B]",[
 				["Carrier → gold tray","Send the next load"],
 				["Ore","Offsets freight torque"],
@@ -3944,9 +3954,12 @@ func controls_menu():
 				["Tap staged carrier","Reserve or release water"],
 				["Used ore → roof","Start next tower on delivery"],
 				["After 6 towers","Queue five  •  F for gears"],
-				["V","See the ridge"],
-				["Esc","Return to the map"]])
+				["Drag load to load","Swap staged carriers"],
+				["V","See the ridge"]])
 		elif game.north.rain.inside:
+			advice = [
+				"Compare both pump speeds before opening the second bank. Stagger heavy lifts to avoid a stall.",
+				"Tap a running pump to brake it. Drag blue runoff to the opposite bank to reuse its water."]
 			control_section(670,175,"Rainworks   [Z]",[
 				["Gears → hub","Fit or exchange the set"],
 				["Pump → bed","Water that bank"],
@@ -3957,6 +3970,9 @@ func controls_menu():
 				["V","View six terraces"],
 				["Esc","Return to the map"]])
 		elif game.north.dial.inside:
+			advice = [
+				"Sun turns clockwise and Ring turns back. Hover to compare both routes before you set the drive.",
+				"When the pointer stops, drag between the two drives to seat the star."]
 			control_section(670,175,"Astrolabes   [Q]",[
 				["Hover","Preview the path"],
 				["Sun → gold","Turn clockwise"],
@@ -3966,6 +3982,9 @@ func controls_menu():
 				["V","View six dials"],
 				["Esc","Return to the map"]])
 		elif game.north.loom.inside:
+			advice = [
+				"Link the two glowing rings to release tension. Then pull a yarn card onto each numbered diamond.",
+				"Match the upper band for trade or use a contrasting colour to ease the load."]
 			control_section(670,175,"Starloom   [W]",[
 				["Yarn → wheel","One of each per side"],
 				["Match yarns","24% less load"],
@@ -3975,6 +3994,9 @@ func controls_menu():
 				["Copy → wheel","After six tapestries"],
 				["V","See every bay"]])
 		elif game.north.opal.inside:
+			advice = [
+				"Graft from a neighbouring tree to change the colour of the opal. Queue another tree before 60% growth.",
+				"From row two, move the opal onto a queued socket. Match its climate for twice the relief."]
 			control_section(670,175,"Opal Orchard   [O]",[
 				["Card → socket","Plant two of each tree"],
 				["Match climate","21% fewer turns"],
@@ -3983,6 +4005,9 @@ func controls_menu():
 				["Every 3 crosses","One more queue slot"],
 				["V","See all twelve rows"]])
 		elif game.north.foundry.inside:
+			advice = [
+				"Each machine drives the next. A 20 → 40 pair halves speed and doubles ideal output torque.",
+				"Teal choices leave a way to finish the street with the remaining pairs."]
 			control_section(670,175,"Emberfall   [E]",[
 				["Pair → socket","Fit in street order"],
 				["Output","Speed relative to inlet"],
@@ -3991,6 +4016,9 @@ func controls_menu():
 				["Refund","Remove last queued pair"],
 				["V","See the whole district"]])
 		elif game.north.ridge.inside:
+			advice = [
+				"Tap a pier to compare both paths. Check the live drive before choosing a faster or stronger lift.",
+				"After 12% travel, pull a teal neighbour onto the gold pier to brace it."]
 			control_section(670,175,"Rimeworks   [N]",[
 				["Tap pier","Compare both routes"],
 				["Drag handle","Book the numbered pier"],
@@ -3999,6 +4027,9 @@ func controls_menu():
 				["Six lifts","Earn an upgrade pin"],
 				["V","Inspect the planetary gear"]])
 		elif game.north.sunpress.inside:
+			advice = [
+				"Route the beam through every star and out through the teal eye. Drag the eye to a plate.",
+				"Use free copper to ease the load or pay 4M brass for faster foil. Aim the next ray while printing."]
 			control_section(670,175,"Heliograph   [H]",[
 				["Tap mirror","Reflect the ray"],
 				["Stars","Light all on the way"],
@@ -4008,6 +4039,9 @@ func controls_menu():
 				["Queue","Plan during printing"],
 				["Last two plates","Drag gold light to teal at 40%"]])
 		elif game.north.fjord.inside:
+			advice = [
+				"Match glass to its bed for a shorter cut. Move coolant to a busy bed to lower its load.",
+				"At 20%, drag a lit beacon to the glass. Match colours to save turns or use another to ease torque."]
 			control_section(670,175,"Prism Fjord   [L]",[
 				["Drag glass","Match the bed for speed"],
 				["Tap bed","Route coolant to ease load"],
@@ -4032,6 +4066,9 @@ func controls_menu():
 				["Auto returns","Reroute freed stops"],
 				["Spare pins","Lower pump torque"]])
 		elif game.north.gale.inside:
+			advice = [
+				"Check each intermediate shaft. Two equal pairs can overload it even at the correct final speed.",
+				"Try 48 → 24 followed by 24 → 48. The faster middle shaft carries half the torque."]
 			control_section(670,175,"Gale Reach",[
 				["Drag a pair","Fit a numbered slot"],
 				["Replace","Drop onto a fitted pair"],
@@ -4216,9 +4253,18 @@ func controls_menu():
 			["X","Switch Torque and Speed"],
 			["1   /   Reduction","Lift heavy loads"],
 			["2   /   Overdrive","Run light gears faster"],
-			["Top bar","Current drive speed"] if watch_open else ["Rising chime","The load has eased"],
-			["Space","Wind the spring"] if watch_open else ["Falling chime","The lens adds weight"],
+			["Top bar","Current drive speed"] if watch_open or advice else ["Rising chime","The load has eased"],
+			["Space","Wind the spring"] if watch_open or advice else ["Falling chime","The lens adds weight"],
 			["A","Toggle the governor"]])
+		if advice:
+			control_section(670,515,"Reading the drive",[
+				["N·m","Load and available torque"],
+				["rpm","Revolutions per minute"],
+				["Stalled","Try Reduction or ease load"]])
+			panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
+			label(147,673,advice[0],17,WHITE,false,986)
+			label(147,698,advice[1],16,MINT,false,986)
+			return
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			control_section(670,515,"Reading the delay",[
 				["Bright number","Longer journey in turns"],

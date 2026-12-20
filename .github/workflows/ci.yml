@@ -422,6 +422,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Highlift swaps, timing forecasts and regional controls
+        if: matrix.suite == 'workshops'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/lift-order-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-order" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift swaps" godot --audio-driver Dummy --script tests/lift_order.gd
+
       - name: High Noon and Double Watch routing, independent medal targets and save recovery
         if: matrix.suite == 'workshops'
         run: |

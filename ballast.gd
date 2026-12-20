@@ -149,28 +149,67 @@ static func toggle_charge(s,k: int) -> bool:
 	else: return false
 	return true
 
-# Compare steady travel times under the same external load. During
-# admission each sixteenth of a turn uses the previous port setting.
+# Estimate a future trip at today's external load. A booked charge
+# opens in four steps, with the first sixteenth of a turn running dry.
+static func trip_time(s,j: int,k: int,wet: bool) -> float:
+	var ratio: float = s.Rime.ratio(s)
+	var delta: float = load_for(s,bay(s),j,k)-s.fleet.ballast.load
+	var left := turns(bay(s),j)
+	var seconds := 0.
+	for i in (PORTS+1 if wet else 1):
+		var rpm: float = s.Rain.forecast(s,delta-RELIEF*ratio*i/PORTS).z*ratio
+		if rpm<=0.: return INF
+		var distance := STROKE/(TAU*PORTS) if wet and i<PORTS else left
+		seconds += distance*60./rpm
+		left -= distance
+	return seconds
+
 static func saving(s,k: int) -> float:
 	if not eligible(s,k): return 0.
-	var b: Dictionary = s.fleet.ballast
-	var j: int = count(s)%5+b.queue.find(k)
-	var ratio: float = s.Rime.ratio(s)
-	var delta: float = load_for(s,bay(s),j,k)-b.load
-	var dry: float = s.Rain.forecast(s,delta).z*ratio
-	if dry<=0.: return 0.
-	var seconds := 0.
-	for i in range(1,PORTS+1):
-		var wet: float = s.Rain.forecast(s,delta-RELIEF*ratio*i/PORTS).z*ratio
-		if wet<=0.: return 0.
-		var distance := STROKE/(TAU*PORTS) if i<PORTS else turns(bay(s),j)-STROKE/TAU
-		seconds += distance*60.*(1./dry-1./wet)
-	return seconds
+	var j: int = count(s)%5+s.fleet.ballast.queue.find(k)
+	var dry := trip_time(s,j,k,false)
+	return dry-trip_time(s,j,k,true) if is_finite(dry) else 0.
+
+# Slots are tower storeys, not offsets into the shrinking queue.
+# Keep reservations with their carriers. Never silently discard a charge.
+static func can_swap(s,a: int,b: int) -> bool:
+	if not active(s) or a==b: return false
+	var queue: Array = s.fleet.ballast.queue
+	var first := count(s)%5
+	for j in [a,b]:
+		var offset: int = j-first
+		if offset<=0 or offset>=queue.size(): return false
+		var k: int = queue[offset]
+		if booked(s,k) and weight(bay(s),b if j==a else a)-ORE[k]<=RELIEF: return false
+	return true
+
+static func swap_times(s,a: int,b: int) -> Vector2:
+	var queue: Array = s.fleet.ballast.queue
+	var first := count(s)%5
+	var times := Vector2.ZERO
+	for j in [a,b]:
+		var k: int = queue[j-first]
+		var wet := booked(s,k)
+		times.x += trip_time(s,j,k,wet)
+		times.y += trip_time(s,b if j==a else a,k,wet)
+	return times
+
+static func swap(s,a: int,b: int) -> bool:
+	if not can_swap(s,a,b): return false
+	var queue: Array = s.fleet.ballast.queue
+	var first := count(s)%5
+	var k: int = queue[a-first]
+	queue[a-first] = queue[b-first]
+	queue[b-first] = k
+	return true
 
 static func can_fill(s) -> bool:
 	if not active(s) or free_water(s)<=0: return false
 	var b: Dictionary = s.fleet.ballast
 	return not b.has("water") and weight(bay(s),count(s)%5)-ORE[b.queue[0]]>RELIEF and turns(bay(s),count(s)%5)*TAU-arc(s)>STROKE+.001
+
+static func dry_rpm(s) -> float:
+	return s.Rain.forecast(s,0.).z*s.Rime.ratio(s)
 
 static func filled_rpm(s) -> float:
 	var ratio: float = s.Rime.ratio(s)

@@ -279,7 +279,7 @@ func overlay(h) -> Array:
 			var left: int = s.Ballast.free_water(s)
 			h.panel(810,303,390,125,h.PANEL,h.EDGE,12)
 			h.label(810,340,"Water ballast   •   %d left"%left,20,h.MINT,true,390)
-			h.label(810,374,"Screws   %.1f → ~%.1f rpm"%[s.Ballast.rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)
+			h.label(810,374,"Steady   ~%.1f → %.1f rpm"%[s.Ballast.dry_rpm(s),s.Ballast.filled_rpm(s)],18,h.WHITE,false,390)
 			h.label(810,407,"One charge offsets 9 N·m this trip",17,h.FAINT,false,390)
 			tip = "Press B and drag the cistern to the descending tray"
 		if s.Optics.preparing(s):

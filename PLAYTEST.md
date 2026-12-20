@@ -16,6 +16,7 @@ With the Gearmill running, open **Display** and switch **Effects** between Full,
 
 Open **Display → Choose chapter**, select a card and choose **Start here**. Each card opens a temporary copy of an automated run just as the machine becomes available. Its time is an approximate point on the active route. It takes seconds to jump there. No unlocks carry back to your own kingdom, which receives its usual offline progress.
 
+- On **Highlift** tower seven, stage all five loads. Can you find a swap that saves time? Reserve water, move the carrier and check which load gets it. Try releasing a swap as the current delivery finishes.
 - In **Saltglass Delta**, run both pumps and open a drain. When the gold arrow returns, check both finish estimates. Can you tell what you gain and what you give up by dragging to the arrow again? Try recovering brass on one station and leaving the pumps running on the next.
 - After three completed recoveries, enable **Screen crew**. Can you tell which operations it handles and why it leaves both pumps running when the Delta is fully funded?
 - In **Silk fleet**, rig all three beacons and try the largest and smallest Skyway wheels while they rise. Which wheel spins faster? When do you expect to pay for it? Start the first lift and check that prediction.
