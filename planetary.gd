@@ -229,6 +229,11 @@ func make_part(stage: int,role: int) -> ArrayMesh:
 	return m.bake()
 
 func sync(map,s):
+	if not inside or overlook:
+		if request>=0:
+			if WorkerThreadPool.is_task_completed(request): finish_request()
+			else: pending.key.clear()
+		times = null
 	if not A.open(s):
 		if base: base.visible = false
 		return
@@ -389,11 +394,71 @@ func release(game,p: Vector2):
 		game.play_sound(game.SHIFT if from==2 else game.SEAT,-6.)
 		game.save()
 
+# The worker only sees a private simulation and a copy of the proposed
+# stays. Keep one request in flight even when the pointer crosses all rows.
+class DockTimes:
+	var key: Array
+	var arrivals := Vector3.ZERO
+	var assisted := Vector3.ZERO
+	var direct := Vector3.ZERO
+
+	func calculate(trial,active: bool,rigging: Dictionary,dock: int,role: int):
+		if active: arrivals = A.arrivals(trial)
+		direct = arrivals
+		assisted = arrivals
+		if dock>=0:
+			direct = A.arrivals(trial,{},dock,role)
+			assisted = A.arrivals(trial,{},dock,role,true)
+		elif A.valid_run(trial,rigging):
+			assisted = A.arrivals(trial,rigging)
+
+var request := -1
+var pending: DockTimes
+var times: DockTimes
+var refresh_at := 0
+
+func finish_request():
+	if request<0: return
+	WorkerThreadPool.wait_for_task_completion(request)
+	request = -1
+	times = pending
+	pending = null
+
+func update_times(s):
+	var loose := {}
+	var active := 0
+	for i in 3:
+		if A.active(s,i): active |= 1<<i
+		if A.can_tie(s,i): loose[i] = A.count(s,i)
+	var dock := threaded if held in [0,1] else -1
+	var rigging: Dictionary = rig if held in [3,4,5] else loose
+	if dock>=0 and s.brass<A.PRICE[stage_at_pickup]: dock = -1
+	var now := Time.get_ticks_msec()
+	var key := [s.get_instance_id(),active,A.total(s),A.weight(s),A.high(s),A.automatic(s),s.drive,s.governor,
+		s.couplings[4],s.stall_torque(),s.speed==0.,s.reserve>0.,s.queued_winds,held,dock,rigging]
+	if request>=0 and WorkerThreadPool.is_task_completed(request): finish_request()
+	if times and times.key!=key: times = null
+	if request>=0 or (times and now<refresh_at) or (not active and dock<0): return
+	pending = DockTimes.new()
+	pending.key = key.duplicate(true)
+	refresh_at = now+250
+	var work := pending.calculate.bind(s.simulation_copy(),active!=0,rigging.duplicate(),dock,held)
+	request = WorkerThreadPool.add_task(work,false,"Silk fleet arrivals")
+
+func eta(seconds: float) -> String:
+	return "~%.0fs"%ceilf(seconds) if is_finite(seconds) else "Stalled"
+
+func fleet_eta(times: Vector3) -> String:
+	return eta(times[times.max_axis_index()])
+
 func overlay(h) -> Array:
 	var game = h.game
 	var map = game.north
 	var s = game.state
 	if overlook: return ["Silk fleet   •   %d / 12 parts"%A.total(s),"Click the fleet or press V to return to the gearbox"]
+	update_times(s)
+	var arrivals := times.arrivals if times else Vector3.ZERO
+	var assisted := times.assisted if times else Vector3.ZERO
 	var fast := A.high(s)
 	var level := A.total(s)
 	var want := hit(game,map.pointer) if held in [0,1] or held>=3 else -1
@@ -431,7 +496,7 @@ func overlay(h) -> Array:
 			var untied := A.can_tie(s,i)
 			if untied: loose += 1
 			var tension: float = A.WEIGHT[n]*(1. if untied and not (tying and rig.has(i)) else .30)
-			price = "%d%%   %.1f N·m"%[int(A.fraction(s,i)*100.),tension]
+			price = "%.1f N·m"%tension
 		h.draw_circle(p,18,ink)
 		h.ring(p,19,tint)
 		h.label(p.x-16,p.y+6,str(i+1),17,tint,true,32)
@@ -453,8 +518,13 @@ func overlay(h) -> Array:
 		if held in [0,1] and not active: h.ring(p,29,h.MINT if i==want else h.GOLD)
 		h.panel(810,y,399,48,ink,h.MINT if (tying and held==i+3) or (not tying and want==i) else h.EDGE,11)
 		h.label(821,y+31,str(i+1),18,tint,true,25)
-		h.label(862,y+31,type,18,h.WHITE,true)
-		h.label(1002,y+31,price,16,h.FAINT,false,134)
+		h.label(854,y+31,type,17,h.WHITE,true)
+		if active:
+			var due := assisted[i] if tying and A.valid_run(s,rig) else arrivals[i]
+			if times: h.label(986,y+31,eta(due),15,h.CORAL if is_inf(due) else h.MINT,false,68)
+			h.draw_rect(Rect2(817,y+42,384*A.fraction(s,i),2),h.MINT)
+			h.label(939,y+31,"%d%%"%int(A.fraction(s,i)*100.),14,h.FAINT,false,48)
+		h.label(1054 if active else 1002,y+31,price,15 if active else 16,h.FAINT,false,80 if active else 134)
 		if n or active:
 			var role: int = s.fleet.roles[i]
 			h.label(1135,y+31,"Lift" if not role else "Trade",15,h.GOLD if not role else h.MINT,false,70)
@@ -522,6 +592,7 @@ func overlay(h) -> Array:
 		var after := A.preview(s,rig)
 		var before := A.forecast(s,fast)
 		title = "Line %.1f → %.1f N·m   •   Carrier %.1f → %.1f rpm"%[before.x,after.x,before.z,after.z]
+		if times: title = "All docks %s → %s   •   %.1f → %.1f rpm"%[fleet_eta(arrivals),fleet_eta(assisted),before.z,after.z]
 		help = "Release on ship %d or row %d   •   Pull away to cancel"%[held-2,held-2]
 		if not A.valid_run(s,rig):
 			title = "Part finished   •   Release and start a new line"
@@ -537,7 +608,7 @@ func overlay(h) -> Array:
 		help = "Drag through a numbered dock or row, then back to its teal pin"
 		if routing:
 			var load: float = A.WEIGHT[stage_at_pickup]
-			title = "Dock %d   •   %.1f N·m direct   •   %.1f N·m tied"%[threaded+1,load,.3*load]
+			title = "Dock %d   •   Direct %.1f N·m %s   •   Tied %.1f N·m %s"%[threaded+1,load,eta(times.direct[threaded]) if times else "",.3*load,eta(assisted[threaded]) if times else ""]
 			help = "Release on the dock for a direct lift or on the teal pin to tie"
 			if target==threaded: help = "Release to fit the part and tie its spring   •   70% less load"
 			elif target>=0: help = "Wrong pin   •   Return to pin %d or release to cancel"%(threaded+1)
@@ -554,6 +625,11 @@ func overlay(h) -> Array:
 		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
 		for i in 3:
 			if A.can_tie(s,i): help = "Drag a teal pin to the matching dock to cut its load by 70%"
+		if times and loose and assisted.is_finite():
+			var current_eta := "All docks "+fleet_eta(arrivals) if arrivals.is_finite() else "Stalled"
+			title = "%s   •   With springs %s   •   %.1f rpm"%[current_eta,fleet_eta(assisted),rpm*A.ratio(s)]
 		if s.North.required_shift(s,s.North.cam_load(s))!=s.North.Shift.NONE:
 			help = "Overloaded   •   Drag the gold clutch to Sun" if fast else "Press X for Torque and 1 for Reduction"
+		if not arrivals.is_finite() and assisted.is_finite():
+			help = "Tie each teal pin to its dock to restart"
 	return [title,help]

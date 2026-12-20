@@ -5175,8 +5175,8 @@ func controls_menu():
 			label(147,698,"Link all three ships once. On later spans, drag the gear through its bearing to Tow.",16,MINT,false,986)
 			return
 		if fleet:
-			label(147,673,"All three docks share the load. Drag the gold clutch to Sun when the platform stalls.",17,WHITE,false,986)
-			label(147,698,"Drag a teal pin to the ship or row with the same number to reduce that part’s load by 70%.",16,MINT,false,986)
+			label(147,673,"Rows show time left. The footer compares when all docks finish with and without extra springs.",17,WHITE,false,986)
+			label(147,698,"If stalled, shift to Sun or drag a teal pin to its matching ship or row to cut that load by 70%.",16,MINT,false,986)
 			return
 		if silk:
 			label(147,673,"For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Slow the first pair to keep that pattern with less torque.",17,WHITE,false,986)

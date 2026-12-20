@@ -1594,6 +1594,7 @@ class StageQuote:
 	var overlap: Overlap
 	var funding_target := INF
 	var shaft_target := INF
+	var parts := 0
 	var start_torque := 0.0
 	var finish := INF
 	var change_finish := INF
@@ -1620,6 +1621,16 @@ func simulation_copy():
 
 const WATCH_NORTH := -3
 const WATCH_FREIGHT := -4
+const WATCH_DOCK := -5
+
+# Consume a simulation copy up to the next docking event. A fixed shaft
+# target would drift when Auto changes between sun and ring drive.
+func advance_to_dock() -> float:
+	if not couplings[4] or not fleet or Air.weight(self)==0.: return INF
+	var quote := StageQuote.new()
+	quote.parts = Air.total(self)
+	_integrate(28800.,WATCH_DOCK,quote)
+	return quote.seconds
 
 # Forecast on a copy so a future governor shift never changes the live train.
 func freight_seconds(i: int, back := false) -> float:
@@ -2442,6 +2453,7 @@ func _integrate_motor(seconds: float, watch: int, estimate: StageQuote = null, h
 		# Commit the entire shaft stroke before returning a forecast.
 		# Another lift can change cam or finish on the same stroke.
 		var reached := watch==WATCH_NORTH and north_site<0
+		if watch==WATCH_DOCK: reached = Air.total(self)>estimate.parts
 		if watch==WATCH_FREIGHT: reached = shafts[4]>=estimate.shaft_target-1e-8
 		for id in jobs.keys():
 			jobs[id].left -= angle*local_ratio(id)

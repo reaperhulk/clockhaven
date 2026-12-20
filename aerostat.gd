@@ -156,6 +156,25 @@ static func preview(s,run: Dictionary) -> Vector3:
 		if other.z>next.z or (other.z==next.z and high(s)): return other
 	return next
 
+# Seconds until each currently ordered part lands, including changes in
+# torque and clutch selection as the other ships finish. Idle docks use 0.
+static func arrivals(s,run: Dictionary = {},dock := -1,role := -1,tied := false) -> Vector3:
+	var trial = s.simulation_copy()
+	if dock>=0 and not fit(trial,dock,role,count(trial,dock) if tied else -1): return Vector3.INF
+	if run and not tie_all(trial,run): return Vector3.INF
+	var times := Vector3.ZERO
+	for i in 3:
+		if active(trial,i): times[i] = INF
+	var elapsed := 0.
+	for event in 3:
+		if times.is_finite(): break
+		var dt: float = trial.advance_to_dock()
+		if not is_finite(dt): break
+		elapsed += dt
+		for i in 3:
+			if is_inf(times[i]) and not active(trial,i): times[i] = elapsed
+	return times
+
 static func tie_all(s,run: Dictionary) -> bool:
 	if not valid_run(s,run): return false
 	for i in run: seat(s,i,run[i])

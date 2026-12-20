@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"fleet": preload("res://tests/fleet.gd"),
 	"garden": preload("res://tests/garden.gd"),
 	"gale": preload("res://tests/gale.gd"),
 	"delta": preload("res://tests/delta.gd"),
@@ -33,10 +34,14 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
+	var fixture: String = {"fleet":"atlas","garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
+	if section=="fleet":
+		s.fleet.clear()
+		s.North.govern(s)
+		assert(s.Air.open(s))
 	if section=="gale":
 		# Back out the three systems installed after the locks in this save.
 		for subsystem in ["delta","organ","wind"]: s.fleet.erase(subsystem)
@@ -74,6 +79,7 @@ func run():
 	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
 	if section=="garden": game.survey.visit(game,8)
+	if section=="fleet": game.survey.visit(game,6)
 	settle()
 	decision = 4. if "--explore" in args else 1.
 	key(KEY_ESCAPE)
@@ -94,6 +100,7 @@ func click(point: Vector2,down: bool,shift := true):
 		var s = game.state
 		var completed: int
 		match section:
+			"fleet": completed = s.Air.total(s)
 			"garden": completed = s.Water.total(s)
 			"gale": completed = s.Wind.count(s)
 			"delta": completed = s.fleet.delta.order.size()

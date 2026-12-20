@@ -2,6 +2,82 @@ extends RefCounted
 const A = preload("res://aerostat.gd")
 const N = preload("res://north.gd")
 
+var audit := "--check-arrivals" in OS.get_cmdline_user_args()
+var checked := 0
+var worst := 0.
+var peak_us := 0
+
+func capture(t,title: String):
+	var y = t.map.yard
+	if t.output and y.inside and not y.overlook:
+		# The replay pauses processing between gestures. Resolve the same
+		# forecast the HUD would normally pick up on a later frame.
+		y.finish_request()
+		y.refresh_at = 0
+		y.update_times(t.game.state)
+		y.finish_request()
+	await t.capture(title)
+
+func check_worker(s):
+	var y = preload("res://planetary.gd").new()
+	var before := A.angles(s)
+	var balance: float = s.brass
+	var start := Time.get_ticks_usec()
+	y.update_times(s)
+	var submit := Time.get_ticks_usec()-start
+	assert(y.request>=0 and not y.times)
+	for i in 3:
+		y.held = i+3
+		y.rig[i] = 3
+		y.update_times(s)
+		assert(not y.times)
+		y.finish_request()
+		y.update_times(s)
+		y.finish_request()
+		assert(y.times.assisted==A.arrivals(s,y.rig))
+	y.held = -1
+	y.rig.clear()
+	y.update_times(s)
+	assert(not y.times)
+	y.finish_request()
+	assert(y.times.arrivals==A.arrivals(s))
+	assert(y.times.assisted==A.arrivals(s,{0:3,1:3,2:3}))
+	assert(A.angles(s)==before and A.weight(s)==90. and s.brass==balance)
+	print("Dock arrivals | first submission ",submit," us | changed and cancelled rig verified")
+
+func check_arrivals(s,run := {},dock := -1,role := -1,tied := false):
+	var before := A.angles(s)
+	var balance: float = s.brass
+	var start := Time.get_ticks_usec()
+	var predicted := A.arrivals(s,run,dock,role,tied)
+	peak_us = maxi(peak_us,Time.get_ticks_usec()-start)
+	if "--time-docks" in OS.get_cmdline_user_args():
+		var times := []
+		for sample in 48:
+			var begin := Time.get_ticks_usec()
+			assert(A.arrivals(s,run,dock,role,tied)==predicted)
+			times.append(Time.get_ticks_usec()-begin)
+		times.sort()
+		print("Quote ",predicted," median ",times[24]," p95 ",times[45])
+	assert(A.angles(s)==before and balance==s.brass)
+	var trial = s.simulation_copy()
+	if run: assert(A.tie_all(trial,run))
+	if dock>=0: assert(A.fit(trial,dock,role,A.count(trial,dock) if tied else -1))
+	var pending := []
+	for i in 3:
+		if A.active(trial,i): pending.append(i)
+		else: assert(predicted[i]==0.)
+	for tick in range(1,2401):
+		trial.advance(.1)
+		for i in pending.duplicate():
+			if A.active(trial,i): continue
+			checked += 1
+			pending.erase(i)
+			worst = maxf(worst,absf(predicted[i]-tick*.1))
+			assert(worst<.11,str([tick,i,predicted,worst]))
+		if not pending: return
+	assert(false,"A forecast lift never finished")
+
 var train = preload("res://tests/silk.gd").new()
 
 func check(t):
@@ -75,7 +151,9 @@ func rigging(t):
 			assert(y.held==3+i and y.rig.size()==i+1)
 			t.move_to(y.socket(game,i) if i!=1 else y.row(i).get_center())
 			assert(y.reached and A.weight(s)==90.)
-			if not cancel and i==1: await t.capture("fleet-chain")
+			if not cancel and i==1: await capture(t,"fleet-chain")
+			if not cancel and i==2: await capture(t,"fleet-all")
+		if audit and not cancel: check_arrivals(s,y.rig)
 		var quote := A.preview(s,y.rig)
 		assert(quote.z>0.)
 		if cancel:
@@ -115,7 +193,7 @@ func thread_test(t):
 		t.move_to(y.row(0).get_center() if target==1 else y.socket(game,0))
 		if target==1: t.move_to(y.socket(game,1))
 		assert(y.threaded==0 and s.fleet.is_empty())
-		if target==0: await t.capture("fleet-thread")
+		if target==0: await capture(t,"fleet-thread")
 		s.advance(.6)
 		y.sync(t.map,s)
 		var point: Vector2 = y.spring(game,target) if target>=0 else Vector2(92,392)
@@ -140,7 +218,7 @@ func try_landing(t):
 	var s = g.state
 	var b = t.map.bridge
 	assert(not s.Skyway.ready(s) and not s.Skyway.place(s,0))
-	await t.capture("trial-link")
+	await capture(t,"trial-link")
 	t.visit(b.LINK.get_center())
 	assert(b.inside and not b.decks)
 	# The final beacon can seat between mouse down and mouse up.
@@ -171,7 +249,7 @@ func try_landing(t):
 		train.mesh(b.inlet.back(),wheel,32,s.Skyway.TEETH[k])
 		t.pull(hub,hub)
 		assert(not s.Skyway.spans(s))
-		await t.capture("trial%d"%k)
+		await capture(t,"trial%d"%k)
 	var copy = s.simulation_copy()
 	if OS.get_environment("NORTH_SAVE_TEST")=="1":
 		assert(s.save_game()==OK)
@@ -194,14 +272,14 @@ func play(t):
 	var y = t.map.yard
 	var start: float = t.elapsed
 	assert(A.open(s) and s.fleet.is_empty())
-	await t.capture("fleet-map")
+	await capture(t,"fleet-map")
 	t.visit(y.mark(game).get_center())
 	assert(y.inside)
 	train.clearance(game,{"root":y.base,"fixed":y.fixed},t.map.mill.fixed.back())
-	await t.capture("fleet")
+	await capture(t,"fleet")
 	t.key(KEY_F1)
 	assert(game.controls_open)
-	await t.capture("fleet-help")
+	await capture(t,"fleet-help")
 	t.key(KEY_ESCAPE)
 	assert(not A.shift(s,2))
 	var base: float = s.stall_torque()
@@ -229,7 +307,10 @@ func play(t):
 			t.wait_for_drive(.5)
 			var p: Vector2 = y.socket(game,i) if i!=1 else y.row(i).get_center()
 			t.move_to(p)
-			if n==1 and i==1: await t.capture("fit-silk")
+			if n==1 and i==1: await capture(t,"fit-silk")
+			if audit and i==2 and n in [0,3]:
+				check_arrivals(s,{},i,role,false)
+				check_arrivals(s,{},i,role,true)
 			if thread:
 				assert(y.threaded==i)
 				t.wait_for_drive(.75)
@@ -237,7 +318,7 @@ func play(t):
 				for step in 12: t.move_to(p.lerp(end,(step+1)/12.))
 				p = end
 				assert(y.threaded==i,str([y.threaded,i,n,p]))
-				if n==3 and i==2: await t.capture("fleet-tied")
+				if n==3 and i==2: await capture(t,"fleet-tied")
 			var price: float = s.brass
 			t.click(p,false,false)
 			assert(A.can_tie(s,i)!=thread)
@@ -270,8 +351,15 @@ func play(t):
 			var idle := A.angles(s)
 			t.wait_for_drive(3.)
 			assert(A.angles(s)==idle)
-			await t.capture("fleet-stall")
+			await capture(t,"fleet-stall")
+			if audit:
+				assert(not A.arrivals(s).is_finite())
+				check_arrivals(s,{0:3,1:3,2:3})
+				var off = s.simulation_copy()
+				off.couplings[4] = 0
+				assert(A.arrivals(off)==Vector3.INF)
 			shift(t,2 if fast else 0)
+			if audit: check_worker(s)
 			await rigging(t)
 		if fast:
 			for i in 3:
@@ -285,7 +373,7 @@ func play(t):
 				t.wait_for_drive(.4)
 				var dest: Vector2 = y.row(i).get_center() if i==2 else y.socket(game,i)
 				t.move_to(dest)
-				if n==2 and i==1: await t.capture("tie")
+				if n==2 and i==1: await capture(t,"tie")
 				t.click(dest,false,false)
 				assert(not A.can_tie(s,i) and not A.tie(s,i,n) and A.weight(s)<weight)
 				y.sync(t.map,s)
@@ -303,17 +391,17 @@ func play(t):
 			assert(absf(turns[0]+turns[1]-old[0]-old[1]-delta)<.00001)
 			if fast_drive==A.high(s):
 				assert(absf(turns[2]-old[2]-A.ratio(s)*delta)<.00001)
-			if frame==29: await t.capture("fleet%d"%n)
+			if frame==29: await capture(t,"fleet%d"%n)
 			if A.total(s)==3*(n+1): break
 		assert(A.total(s)==3*(n+1))
 	assert(A.total(s)==12 and s.stall_torque()>base and N.trade(s)>trade)
 	if A.high(s): shift(t,0)
 	t.wait_for_drive(.5)
-	await t.capture("airships")
+	await capture(t,"airships")
 	t.pull(y.socket(game,0),y.socket(game,0))
 	t.settle()
 	assert(y.overlook)
-	await t.capture("side")
+	await capture(t,"side")
 	t.key(KEY_V)
 	t.settle()
 	assert(y.inside and not y.overlook)
@@ -330,4 +418,7 @@ func play(t):
 	assert(reset.fleet.is_empty())
 	t.key(KEY_ESCAPE)
 	t.settle()
+	if audit:
+		assert(checked>=18)
+		print("Dock arrivals | ",checked," measured | worst error ",worst," s | peak quote ",peak_us," us")
 	print("PASS: silk fleet | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])

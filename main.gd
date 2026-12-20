@@ -3522,6 +3522,7 @@ func _notification(what):
 		save()
 
 func _exit_tree():
+	north.yard.finish_request()
 	for i in panners.size():
 		var index := AudioServer.get_bus_index(sounds[i].bus)
 		if index>0: AudioServer.remove_bus(index)
