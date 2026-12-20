@@ -244,6 +244,8 @@ func sync(map,s):
 	if not root: root = map.city.group(map,Vector3.ZERO)
 	root.position = map.dial.root.position
 	var done := R.count(s)
+	for j in 2:
+		if pins[j]>=0 and (focus!=done or not vacant(s,pins[j])): pins[j] = -1
 	var ready := R.open(s)
 	while lines.size()<s.Dial.count(s)/12: build(map,lines.size())
 	for i in lines.size():
@@ -296,6 +298,17 @@ func hit(g,n: int,p: Vector2) -> int:
 	return -1
 
 const RESERVOIR := 40
+const COMPARE := 60
+var pins: Array[int] = [-1,-1]
+
+func vacant(s,id: int) -> bool:
+	var r: Dictionary = s.fleet.rain
+	return id in range(6) and r.done<R.SIZE and r.pump[id/3]!=id and not (r.beds[r.done] & (1<<id))
+
+func bed_at(g,p: Vector2) -> int:
+	for id in 6:
+		if vacant(g.state,id) and target(g,stage,id).distance_to(p)<38: return id
+	return -1
 
 func reservoir(g,n: int,j: int) -> Vector2:
 	return port(g,n,j)+Vector2(-64,0)
@@ -323,6 +336,9 @@ func press(g,p: Vector2) -> bool:
 		if held<0 and g.state.fleet.rain.water[j] and reservoir(g,stage,j).distance_to(p)<24.:
 			held = RESERVOIR+j
 	if held<0: held = hit(g,stage,p)
+	if held<0:
+		var id := bed_at(g,p)
+		if id>=0: held = COMPARE+id
 	return true
 
 func warn(message: String):
@@ -357,6 +373,10 @@ func release(g,p: Vector2):
 	var s = g.state
 	if not inside or k<0 or stage!=R.count(s): return
 	notice = ""
+	if k>=COMPARE:
+		var id := k-COMPARE
+		if bed_at(g,p)==id: pins[id/3] = -1 if pins[id/3]==id else id
+		return
 	var prime := k in [RESERVOIR,RESERVOIR+1]
 	if prime:
 		var bank := 1-(k-RESERVOIR)
@@ -423,6 +443,13 @@ func refresh(s,n: int,kit: int):
 	refresh_at = now+160
 	readings.clear()
 
+func comparison(s,id: int,k: int,other := -1) -> Vector4:
+	# Include the future supply even if the other pump is currently braked.
+	var supply := int(R.next_water(s,id))+2*int(other>=0 and R.next_water(s,other))
+	var key := Vector4i(id,k,other,supply)
+	if not readings.has(key): readings[key] = R.compare(s,id,k,other)
+	return readings[key]
+
 func bed_reading(s,id: int,prime := false) -> Vector3:
 	var key := id+10 if prime else id
 	if not readings.has(key): readings[key] = R.preview(s,id,prime)
@@ -446,6 +473,29 @@ func crossflow(h,a: Vector2,b: Vector2,angle: float):
 		h.draw_circle(p,6,h.INK)
 		h.draw_circle(p,4,AQUA)
 
+# Project the pitch circles in the same plane as mount(). They touch
+# at the two pitch points for every removable set, even at an incline.
+func pitch_guides(h,n: int,k: int):
+	var g = h.game
+	var center := root.global_position+axis(g.north,n)+U*.58
+	var origin: Vector2 = g.screen_point(center)
+	var right: Vector2 = g.screen_point(center+X)-origin
+	var down: Vector2 = g.screen_point(center+Z)-origin
+	var radius: float = R.TEETH[k]*.05
+	for j in 3:
+		var p := origin+down*(0. if j==0 else (3.2 if j==1 else -3.2))
+		var size := radius if j==0 else 3.2-radius
+		var circle := PackedVector2Array()
+		for i in 65:
+			var a := i*TAU/64.
+			circle.append(p+size*(right*cos(a)+down*sin(a)))
+		h.draw_polyline(circle,h.INK,6.,true)
+		h.draw_polyline(circle,h.GOLD if j==0 else AQUA,2.,true)
+	for side in [-1,1]:
+		var contact: Vector2 = origin+side*down*radius
+		h.draw_circle(contact,6,h.INK)
+		h.draw_circle(contact,4,h.WHITE)
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -467,14 +517,38 @@ func overlay(h) -> Array:
 	var shaft_rpm: float = s.Honey.rpm(s)
 	var kit := int(r.kits.back()) if R.fitted(s) else -1
 	refresh(s,n,kit)
+	var lower := pins[0] if vacant(s,pins[0]) else -1
+	var upper := pins[1] if vacant(s,pins[1]) else -1
+	var pick := lower if lower>=0 else upper
+	var pair := upper if lower>=0 else -1
 	if n==R.SIZE:
 		h.label(812,191,"All 180 flowers in bloom",18,h.GOLD,true)
 		tip = "Six terraces restored   •   V for the aqueducts"
 	else:
 		var terrain: String = ["Marsh","Meadow","Ridge"][(n/5+n%5)%3]
-		h.label(812,190,"%s   •   12M brass per bed"%terrain,18,h.GOLD,true)
+		var subtitle := "%s   •   12M brass per bed"%terrain
+		if pick>=0:
+			subtitle = "%s %s alone"%["Upper" if pick>=3 else "Lower",R.FLOWER[R.kind(n,pick)]]
+			if pair>=0:
+				subtitle = "%s + %s   •   First finish"%[R.FLOWER[R.kind(n,pick)],R.FLOWER[R.kind(n,pair)]]
+			elif R.next_water(s,pick): subtitle += "   •   Auto runoff"
+		h.label(812,190,subtitle,18,h.GOLD,true)
+		if held in range(10,13) and not R.active(s):
+			pitch_guides(h,n,held-10)
 		if kit<0 or held in range(10,13):
 			h.ring(hub(g,n),41,h.GOLD)
+		if kit<0:
+			tip = "Tap a bed to compare times   •   Drag gears onto the gold socket"
+		for id in 6:
+			if not vacant(s,id): continue
+			var dest := target(g,n,id)
+			if id in pins: h.panel(dest.x-44,dest.y-28,88,57,h.GOLD,h.GOLD,14)
+			if kit>=0 and r.pump[id/3]<0: continue
+			var kind := R.kind(n,id)
+			var ink: Color = DYE[kind].lightened(.29)
+			h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
+			h.label(dest.x-40,dest.y-4,R.FLOWER[kind],16,ink,true,80)
+			h.label(dest.x-40,dest.y+15,"Pinned" if id in pins else "%.2f turns"%R.turns(n,id),14,h.GOLD if id in pins else h.FAINT,false,80)
 		if kit>=0:
 			tip = "Drag either pump to a bed on its bank   •   Run both if torque allows"
 			if r.pump[0]>=0 and r.pump[1]>=0: tip = "Tap a pump to brake it or release the brake"
@@ -591,6 +665,14 @@ func overlay(h) -> Array:
 				if forecast_id>=0: dest = target(g,n,forecast_id).move_toward(a,44.)
 				g.north.arrow(h,a,dest,path_color)
 		if held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,h.MINT)
+	var fastest := -1
+	var shortest := INF
+	if pick>=0:
+		for k in 3:
+			var eta := comparison(s,pick,k,pair).w
+			if eta<shortest:
+				shortest = eta
+				fastest = k
 	for k in 3:
 		var y := card(k).position.y
 		var teeth: int = R.TEETH[k]
@@ -608,6 +690,13 @@ func overlay(h) -> Array:
 		elif cost<0: info += "Return %dM brass"%(-cost)
 		else: info += "%dM brass"%cost
 		h.label(828,y+26,info,18,ink,true)
+		if pick>=0:
+			var q := comparison(s,pick,k,pair)
+			var time := "~%.1fs"%q.w if is_finite(q.w) else "Stall"
+			var color: Color = h.MINT if k==fastest else h.GOLD if not is_finite(q.w) else h.WHITE
+			h.label(1101,y+26,time,18,color,true,100)
+			h.label(828,y+49,"%.1f / %.1f N·m   •   %.2f pump rpm"%[q.x,q.y,q.z],16,h.FAINT)
+			continue
 		if not readings.has(6+k):
 			var peak := R.pressure(n,(2-n%3+3)%3)
 			readings[6+k] = R.forecast(s,peak*R.gain(s,k)-R.load_at(s))
@@ -627,6 +716,12 @@ func overlay(h) -> Array:
 		else: label += "   •   Ready" if n<R.SIZE else "   •   Complete"
 		h.label(812,447+j*32,label,17,h.MINT if id>=0 else h.FAINT)
 	var footer := "Automatic runoff" if n>=10 else "Refit between lifts for the price difference"
+	if pick>=0:
+		footer = "After pumps stop   •   Tap again to unpin" if R.active(s) else "12M per bed   •   Tap again to unpin"
+		if kit<0 and pair<0: tip = "Tap the other bank to compare a pair   •   Drag gears to fit"
+		if pair>=0: footer = "Times until the first bed finishes"
+		if held in range(10,13) and not R.active(s):
+			tip = "White dots mark where the gear teeth meet   •   Release on gold"
 	if sharing>=0:
 		var dest := 1-sharing
 		var after := R.forecast(s,-R.demand(s,dest)*R.SHARE_RELIEF)
@@ -647,7 +742,7 @@ func overlay(h) -> Array:
 	elif forecast_id>=0:
 		var test := bed_reading(s,forecast_id,source>=0)
 		var color: Color = h.MINT if test.z>0 else h.GOLD
-		var load := "After opening   %.1f / %.1f N·m"%[test.x,test.y]
+		var load := "Open now   %.1f / %.1f N·m"%[test.x,test.y]
 		if source>=0 and n<10:
 			var plain := bed_reading(s,forecast_id)
 			load = "Runoff   %.1f → %.1f / %.1f N·m"%[plain.x,test.x,test.y]

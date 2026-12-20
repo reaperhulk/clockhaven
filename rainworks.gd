@@ -172,6 +172,28 @@ static func plan(s):
 static func with_runoff(s,id: int,prime: bool) -> bool:
 	return (prime or count(s)>=10) and s.fleet.rain.water[1-id/3]>0
 
+# Plan a single lift after both clutches open. A bed that spends its
+# water on return or crossflow no longer supplies the next bank.
+static func next_water(s,id: int) -> bool:
+	if count(s)<10: return false
+	var other := 1-id/3
+	var r: Dictionary = s.fleet.rain
+	return r.water[other]>0 or (r.pump[other]>=0 and not sent(s,other) and not returning(s,other))
+
+# Input torque, available torque, pump rpm and seconds to the first
+# clutch release. After that release the governor can change ratio again.
+static func compare(s,id: int,k: int,other := -1) -> Vector4:
+	var n := count(s)
+	var ratio := gain(s,k)
+	var torque := pressure(n,id)*(.62 if next_water(s,id) else 1.)
+	var travel := turns(n,id)
+	if other>=0:
+		torque += pressure(n,other)*(.62 if next_water(s,other) else 1.)
+		travel = minf(travel,turns(n,other))
+	var v := forecast(s,torque*ratio-load_at(s))
+	var rpm := v.z*ratio
+	return Vector4(v.x,v.y,rpm,travel*60./rpm if rpm>0. else INF)
+
 static func preview(s,id: int,prime := false) -> Vector3:
 	var r: Dictionary = s.fleet.rain
 	var recycled := with_runoff(s,id,prime)
@@ -181,6 +203,7 @@ static func preview(s,id: int,prime := false) -> Vector3:
 # Use the same governor choices as tune() without changing the coupling.
 static func forecast(s,extra: float) -> Vector3:
 	var best: Vector3 = s.Honey.forecast(s,s.Honey.gear(s),extra)
+	if not s.couplings[4]: return Vector3(best.x,0.,0.)
 	if s.Honey.shifting(s) and s.couplings[4]:
 		for k in 3:
 			var test: Vector3 = s.Honey.forecast(s,k,extra)

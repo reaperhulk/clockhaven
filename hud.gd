@@ -4201,14 +4201,14 @@ func controls_menu():
 		elif game.north.rain.inside:
 			advice = [
 				"From terrace two, send a flower at 30% to the opposite running pump for 38% less load there.",
-				"Sending water spends the flower’s return and runoff. Try sending flax water to a heavier lift."]
+				"Sending spends that flower’s runoff. From station 11, new lifts draw saved runoff automatically."]
 			control_section(670,175,"Rainworks   [Z]",[
 				["Gears → hub","Fit or exchange the set"],
 				["Pump → bed","Water that bank"],
 				["Tap pump","Brake one of two lifts"],
 				["Drops → bed","Prime across for −38%"],
 				["Flower → pump","Return at 50% for −32%"],
-				["After 10 sets","Automatic runoff"],
+				["Tap beds","Compare one or both"],
 				["V","View six terraces"],
 				["Esc","Return to the map"]])
 		elif game.north.dial.inside:

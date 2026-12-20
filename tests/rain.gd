@@ -85,6 +85,34 @@ func continuity(s):
 	a.rewind()
 	assert(not R.open(a) and not R.count(a))
 
+func pin(t,n: int,id: int):
+	var b = t.map.rain
+	var s = t.game.state
+	var p: Vector2 = b.target(t.game,n,id)
+	if id in b.pins: return
+	var funds: float = s.brass
+	var before: Dictionary = s.fleet.rain.duplicate(true)
+	t.pull(p,p)
+	assert(id in b.pins,str([n,id,b.pins,p]))
+	assert(s.brass==funds and before==s.fleet.rain)
+
+# Check the next lift before and after spending the current flower's water.
+func runoff_check(b,s,n: int,k: int):
+	var copy = s.simulation_copy()
+	b.refresh(copy,n,k)
+	var assisted: Vector4 = b.comparison(copy,3,k)
+	assert(R.next_water(copy,3) and R.return_flow(copy,0))
+	assert(not R.next_water(copy,3))
+	b.refresh(copy,n,k)
+	var dry: Vector4 = b.comparison(copy,3,k)
+	assert(dry!=assisted)
+	copy.advance_offline(180.)
+	assert(R.feed(copy,3))
+	var actual: Vector3 = copy.Honey.forecast(copy,copy.Honey.gear(copy))
+	assert(Vector3(dry.x,dry.y,dry.z).is_equal_approx(Vector3(actual.x,actual.y,actual.z*R.gain(copy,k))))
+	copy.couplings[4] = 0
+	assert(not is_finite(R.compare(copy,1,k).w))
+
 func play(t):
 	var g = t.game
 	var b = t.map.rain
@@ -113,11 +141,49 @@ func play(t):
 	var returned := 0
 	var stops := 0
 	var plans := [0,0,0]
+	var compare := "--compare" in OS.get_cmdline_user_args()
+	var errors := []
+	var chosen: Vector4
+	var began := 0.
 	for n in R.SIZE:
 		assert(n==r.done and not R.fitted(s))
 		var center: Vector2 = b.hub(g,n)
 		for id in 6: assert(Rect2(55,108,687,551).has_point(b.target(g,n,id)),str([n,id,b.target(g,n,id)]))
 		var kit := (1 if (n/5+n%5)%3==2 else 2) if fast else n%3
+		if compare:
+			assert(not fast and not t.fieldwork)
+			# Use the fastest forecast for a lower-bank lotus at each station.
+			var lotus := posmod(2-n,3)
+			pin(t,n,lotus)
+			b.refresh(s,n,-1)
+			var best := INF
+			for k in 3:
+				var q: Vector4 = b.comparison(s,lotus,k)
+				if q.w<best:
+					best = q.w
+					kit = k
+			if n==2:
+				await t.capture("compare")
+				var upper := 3
+				while R.kind(n,upper)!=2: upper += 1
+				pin(t,n,upper)
+				for k in 3:
+					var pair: Vector4 = b.comparison(s,lotus,k,upper)
+					var copy = s.simulation_copy()
+					assert(R.fit(copy,k) and R.feed(copy,lotus) and R.feed(copy,upper))
+					var actual: Vector3 = copy.Honey.forecast(copy,copy.Honey.gear(copy))
+					assert(Vector3(pair.x,pair.y,pair.z).is_equal_approx(Vector3(actual.x,actual.y,actual.z*R.gain(copy,k))))
+					assert(is_finite(pair.w)==(k!=2))
+				await t.capture("pair")
+				var p: Vector2 = b.target(g,n,upper)
+				t.pull(p,p)
+				assert(b.pins==[lotus,-1])
+				t.click(b.card(kit).get_center(),true,false)
+				t.move_to(center+Vector2(125,26))
+				await t.capture("pitch")
+				t.click(center+Vector2(125,26),false,false)
+				assert(not R.fitted(s))
+			assert(is_finite(best))
 		plans[kit] += 1
 		var before: float = s.brass
 		if n==0:
@@ -143,6 +209,11 @@ func play(t):
 					if r.beds[n] & (1<<id): continue
 					if next<0 or (fast and priority(n,id)<priority(n,next)): next = id
 				if next<0: continue
+				if compare:
+					pin(t,n,next)
+					b.refresh(s,n,kit)
+					chosen = b.comparison(s,next,kit)
+					began = t.elapsed
 				var funds: float = s.brass
 				b.refresh(s,n,kit)
 				var predicted: Vector3 = b.bed_reading(s,next)
@@ -154,6 +225,8 @@ func play(t):
 					t.click(b.target(g,n,next),false)
 				else: t.pull(b.port(g,n,j),b.target(g,n,next))
 				var actual: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+				if compare:
+					assert(Vector3(chosen.x,chosen.y,chosen.z).is_equal_approx(Vector3(actual.x,actual.y,actual.z*R.gain(s,kit))))
 				assert(actual.is_equal_approx(predicted),str([n,j,predicted,actual]))
 				assert(r.pump[j]==next and absf(s.brass-funds+R.SEED)<.01,str([n,j,next,b.notice]))
 				assert(not R.fit(s,(kit+1)%3) and not R.feed(s,next))
@@ -176,6 +249,12 @@ func play(t):
 				did = true
 				break
 			if did: continue
+			if compare and R.active(s) and b.pins==[-1,-1]:
+				var current: int = maxi(r.pump[0],r.pump[1])
+				if current<5 and R.fraction(s,current/3)>=.5:
+					pin(t,n,current+1)
+					if n==10 and current==0: runoff_check(b,s,n,kit)
+					if n==21 and current==2: await t.capture("next")
 			if fast:
 				for j in 2:
 					if r.water[j] and r.pump[1-j]>=0 and not r.reuse[1-j]:
@@ -256,6 +335,8 @@ func play(t):
 				await film(t,OS.get_environment("RAIN_FILM"))
 			if n==12 and tick==24: await t.capture("garden-lift")
 			move(t,1. if fast else 2.)
+			if compare and not R.active(s):
+				errors.append(absf(t.elapsed-began-chosen.w))
 		assert(not R.returning(s,0) and not R.returning(s,1))
 		assert(not r.get("sent",0) and not r.get("assist",0))
 		assert(r.done==n+1 and r.beds[n]==63,str([n,r.pump,r.load,r.beds[n]]))
@@ -263,6 +344,10 @@ func play(t):
 		if n%5==4: print("Terrace ",n/5+1," | ",t.elapsed-start," | ",s.brass)
 	if share and fast: assert(shared==43 and returned==46)
 	else: assert(returned>=60 if fast or t.fieldwork else returned==0)
+	if compare:
+		errors.sort()
+		assert(errors.size()==180 and errors.back()<2.25)
+		print("Rainworks estimates | ",errors.size()," lifts | median ",errors[90]," | p95 ",errors[171]," | worst ",errors.back())
 	print("Rainworks shared ",shared)
 	print("Rainworks returns ",returned," | automatic runoff ",automatic)
 	if fast: assert(automatic>0)
