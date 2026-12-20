@@ -2,6 +2,7 @@ extends RefCounted
 ## A square lattice of 34-tooth idlers. Any closed loop has even parity.
 ## The main shaft takes the two local hoists in either order, then the bridge.
 const SIZE := 40
+const BONUS := 15
 const COST := 65000000
 const SOURCE := 14
 const EXIT := 20
@@ -59,14 +60,38 @@ static func load_at(s) -> float:
 	return (1.8+.19*path(s).size()+.12*(count(s)/8))*s.Rime.ratio(s)*factor
 
 static func balanced(s) -> bool:
-	return s.fleet.has("east") and count(s) in s.fleet.east.weights
+	return s.fleet.has("east") and count(s) in s.fleet.east.weights and not caught(s,count(s))
 
 static func can_balance(s) -> bool:
-	return active(s) and not balanced(s) and EXIT in path(s) and cache(count(s)) in path(s)
+	return active(s) and count(s) not in s.fleet.east.weights and EXIT in path(s) and cache(count(s)) in path(s)
 
 static func balance(s) -> bool:
 	if not can_balance(s): return false
 	s.fleet.east.weights.append(count(s))
+	s.Honey.tune(s)
+	return true
+
+static func caught(s,n: int) -> bool:
+	return s.fleet.has("east") and s.fleet.east.get("catches",{}).has(n)
+
+static func remaining_trade(fraction: float) -> int:
+	return clampi(floori(BONUS*(1.-fraction)+1e-8),0,BONUS)
+
+static func recoverable(s) -> int:
+	if not active(s) or not balanced(s) or s.fleet.east.queue[0]!=EXIT: return 0
+	return remaining_trade(progress(s))
+
+static func catch_rpm(s) -> float:
+	if not recoverable(s) or not s.couplings[4]: return 0.
+	var extra := load_at(s)*3.
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	return s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)
+
+static func catch_weight(s) -> bool:
+	if not recoverable(s): return false
+	var w: Dictionary = s.fleet.east
+	if not w.has("catches"): w.catches = {}
+	w.catches[count(s)] = progress(s)
 	s.Honey.tune(s)
 	return true
 
@@ -116,7 +141,8 @@ static func finish(s):
 	w.start = s.Honey.travel(s) if w.queue else -1.
 	var gain := 9
 	if i==EXIT:
-		if cache(count(s)) in w.gears and not balanced(s): gain += 15
+		if caught(s,count(s)): gain += remaining_trade(w.catches[count(s)])
+		elif cache(count(s)) in w.gears and not balanced(s): gain += BONUS
 		w.routes.append(w.gears)
 		w.gears = [SOURCE]
 	w.reward += gain

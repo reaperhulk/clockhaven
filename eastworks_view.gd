@@ -246,7 +246,8 @@ func sync(v,map,s,angle: float):
 		b.ballast.visible = E.cache(n) in path
 		if b.ballast.visible:
 			var height := 0.
-			if n in s.fleet.east.weights:
+			if E.caught(s,n): height = s.fleet.east.catches[n]
+			elif n in s.fleet.east.weights:
 				height = 1. if n<E.count(s) else E.progress(s) if s.fleet.east.queue[0]==E.EXIT else 0.
 			b.ballast.scale.y = 1.-.92*height
 	# Every right angle adds an integer number of teeth. All driven
@@ -360,6 +361,7 @@ func press(v,g,p: Vector2):
 	if v.close==-4 or VIEW.has_point(p): v.held = 21
 	elif UNDO.has_point(p): v.held = 22
 	elif E.can_balance(g.state) and hit(g,p)==E.cache(drag_bay): v.held = 24
+	elif E.recoverable(g.state) and hit(g,p)==E.EXIT: v.held = 25
 	else:
 		v.held = 20
 		sweep(v,g,p)
@@ -371,6 +373,9 @@ func release(v,g,k: int,p: Vector2):
 		if not E.undo(g.state): v.note = "A seated lift locks the gears leading to it"
 	elif k==20 and E.count(g.state)==drag_bay: sweep(v,g,p)
 	elif k==24 and hit(g,p)==E.EXIT and E.count(g.state)==drag_bay and E.balance(g.state):
+		v.note = ""
+		g.play_sound(g.LATCH,-6.)
+	elif k==25 and E.count(g.state)==drag_bay and hit(g,p)==E.cache(drag_bay) and E.catch_weight(g.state):
 		v.note = ""
 		g.play_sound(g.LATCH,-6.)
 	elif k==23 and ENTRY.has_point(p): view(g)
@@ -423,5 +428,21 @@ func overlay(v,h) -> Array:
 		h.draw_arc(at(g,E.EXIT),41,0.,TAU,40,GOLD,2.,true)
 		if v.held==24: h.draw_line(weight,g.north.pointer,GOLD,3.,true)
 		goal = "Drag the weight to the bridge for speed, or keep +15 trade"
+	elif E.recoverable(s):
+		var weight := at(g,E.cache(n))
+		var trade := E.recoverable(s)
+		var step := TAU/E.BONUS
+		h.draw_circle(weight,34,h.INK,true,-1.,true)
+		for i in E.BONUS:
+			var a := i*step-PI/2
+			h.draw_arc(weight,28,a+.04,a+step-.04,6,GOLD if i<trade else h.EDGE,5.,true)
+		h.label(weight.x-22,weight.y+6,"+%d"%trade,18,GOLD,true,44)
+		var bridge := at(g,E.EXIT)
+		if v.held==25: h.draw_line(bridge,g.north.pointer,MINT,3.,true)
+		var rpm := E.catch_rpm(s)
+		var forecast := "%.1f rpm"%rpm if rpm>0. else "Stall"
+		goal = "Drag bridge → weight   •   +%d trade   •   %s at full load"%[trade,forecast]
+	elif E.caught(s,n):
+		goal = "Weight caught   •   +%d trade at completion   •   Full bridge load"%E.remaining_trade(s.fleet.east.catches[n])
 	elif E.balanced(s): goal = "Counterweight engaged   •   Bridge load reduced by 75%"
 	return [title,v.note if v.note else goal]
