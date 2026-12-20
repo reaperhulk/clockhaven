@@ -269,7 +269,7 @@ After recording your times, try **Rewind** in the temporary playtest. What do yo
 
 ## Reproduce chapter starts
 
-From the project root, run the following with Godot 4.6.3 on Linux. The first two commands regenerate the checked-in chapter files from the active route and a set of Chord performances. The third checks every start in isolation. The last uses a graphical session to capture the picker, machines and results, including a pointer-driven first chart.
+From the project root, run the following with Godot 4.8 on Linux. The first two commands regenerate the checked-in chapter files from the active route and a set of Chord performances. The third checks every start in isolation. The last uses a graphical session to capture the picker, machines and results, including a pointer-driven first chart.
 
 ```sh
 CLOCKHAVEN_CHAPTERS="$PWD/playtests" XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/industrial_route.gd

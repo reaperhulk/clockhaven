@@ -52,7 +52,7 @@ jobs:
       - name: Export and verify ad hoc signed Apple silicon app
         run: |
           mkdir -p builds
-          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
+          python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.8.stable/macos.zip"
           python3 tools/check_godot.py godot --headless --export-release macOS builds/Clockhaven-macOS-arm64.zip
           unzip -tq builds/Clockhaven-macOS-arm64.zip
           python3 tools/verify_mac.py builds/Clockhaven-macOS-arm64.zip

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/reaperhulk/clockhaven/actions/workflows/ci.yml?query=branch%3Amain)
 
-A miniature clockwork kingdom built with Godot 4.6.3. Turn a winding bench into an island city, power five sky districts and use the Eternal Sun to awaken Northreach.
+A miniature clockwork kingdom built with Godot 4.8. Turn a winding bench into an island city, power five sky districts and use the Eternal Sun to awaken Northreach.
 
 ## Explore the kingdom
 Read [Building a working city](CITY.md) for the layout rules, machine types and inspection checks. [Lighting and geometry](LIGHTING.md) describes the asset bake and comparison tools.
@@ -918,10 +918,10 @@ For numerical checks alone, omit the environment variable and add `--headless`. 
 
 ## Export from Linux
 
-Install Godot 4.6.3, its matching official export templates, and a Python 3.12 virtual environment. From the repository root run
+Install Godot 4.8, its matching official export templates, and a Python 3.12 virtual environment. From the repository root run
 
 ```sh
-python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.6.3.stable/macos.zip"
+python3 tools/mac_template.py "$HOME/.local/share/godot/export_templates/4.8.stable/macos.zip"
 godot --headless --import
 godot --headless --script tools/bake_dormant.gd
 python3 -m pip install --require-hashes -r tools/bake-ci.txt
@@ -986,7 +986,7 @@ The `intervals_us` section of `render.json` stores every measured frame in order
 
 ## Credits
 
-[Godot Engine](https://godotengine.org/license/) and [third-party notices](https://github.com/godotengine/godot/blob/4.6.3-stable/COPYRIGHT.txt). Liberation Serif is distributed under the [SIL Open Font License](fonts/LICENSE.txt).
+[Godot Engine](https://godotengine.org/license/) and [third-party notices](https://github.com/godotengine/godot/blob/4.8-stable/COPYRIGHT.txt). Liberation Serif is distributed under the [SIL Open Font License](fonts/LICENSE.txt).
 
 To repeat the CI rendering comparison, append `--profile-render` after `--benchmark`. After the three animated workloads, Clockhaven holds the final pose steady. The full scene uses the gameplay settings. In the wide overview, matching bridge parts share a draw while each keeps its own position and rotation. During deployment and close inspection, individual parts render separately so the camera can cull them. The first comparison separates the bridge draws. The second groups matching clock faces and hands, workshop collars, Tideforge wheels and Cloudspire balloons. This second grouping stays in the benchmark because it added work to the game update and showed no consistent frame time benefit. CI checks that grouping preserves every pixel and the triangle count while saving draws. The next comparison forces the gears behind opaque Bell faces on. CI requires identical pixels and fewer submitted primitives with culling in both passes. It then measures full wheel trim and hides the workshop roof wheels in a separate pass before removing grain, hiding the sky, requesting 2× MSAA, disabling MSAA and finally drawing the HUD alone. A second pass reverses the order. Each mode gets 10 warmup frames and 30 measured frames. Six additional paired measurements alternate the order of grouped and individual clock, workshop and district draws. These skip image readback and report the median difference in frame interval and game update time. The console and `render.json` include both passes. Compare each mode with the full scene on that pass and check whether both passes agree. The diagnostic leaves normal display settings untouched.
 
@@ -1033,7 +1033,7 @@ The same replay measures tooth alignment on the exposed front arcs of both gears
 
 For the workshop sequence use the same commands with `tests/bench_motion.gd` and the `bench` recording directory. The clip starts with a level-two mill and 32.6 brass. It fits a Brassworks gear, turns it by hand to its stop and waits for automatic purchase. From pointer contact until the bearing retracts under the cover, CI compares the visible index to the clockwise stroke plus shaft travel past the funding threshold. The run must include at least five visible powered frames and stay within four degrees.
 
-The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.6.3 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
+The inspection gallery compares the signed movement of the cyan enamel mark on Sunwheel's central gear to the average live RPM during reduction, overdrive and disconnection. Each interval spans a mix of 30, 60 and 144 Hz updates. A difference of 0.8 rpm or more fails CI. For a denser check, record six seconds of gameplay at 30 frames per simulated second. Use Godot 4.8 with a graphical display at 1280 × 800. Choose an empty capture directory because recording writes frames 000.jpg through 179.jpg.
 
 ```sh
 export CAPTURE_DIR="$(mktemp -d)"

@@ -4,7 +4,7 @@ The sun direction stays fixed. The sky and key intensity change as the city wake
 
 ## Renderer decisions
 
-Clockhaven ships Godot 4.6.3 Compatibility. [Godot 4.8](https://godotengine.org/releases/4.8/) adds directional lightmap specular lighting, screen-space contact shadows and a Forward+ approximation of multi-bounce occlusion. [Godot 4.7](https://godotengine.org/releases/4.7/) introduced rectangular area lights. [Renderer support](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html) varies. A renderer change would require retesting shadow passes, post-processing, native resolution and mobile performance.
+Clockhaven ships Godot 4.8 Compatibility. [Godot 4.8](https://godotengine.org/releases/4.8/) adds directional lightmap specular lighting, screen-space contact shadows and a Forward+ approximation of multi-bounce occlusion. [Godot 4.7](https://godotengine.org/releases/4.7/) introduced rectangular area lights. [Renderer support](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html) varies. A renderer change would require retesting shadow passes, post-processing, native resolution and mobile performance.
 
 [LightmapGI](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_lightmap_gi.html) is a candidate for stable buildings. It requires a second UV set for baked surfaces. Clockhaven merges rigid groups at different stages, and folded components can occupy different positions on the same shaft. A single lightmap of the finished city would leave shadows from absent parts.
 
