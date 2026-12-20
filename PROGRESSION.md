@@ -426,15 +426,18 @@ After Windglass Hall, press **D** to follow the organ shaft into the delta. Each
 
 ### Saltglass chapter comparison
 
-Run `godot --headless --script tests/focused_route.gd -- delta` with the flags below. All three replays start with the shipped Delta chapter save, choose the same station order and make 56 diversions. The complete campaign reaches the Delta with a different brass balance, so the timing checks use separate baselines.
+Run `godot --headless --script tests/focused_route.gd -- delta` with the flags below. All four replays start with the shipped Delta chapter save, choose the same station order and make 56 diversions. The complete campaign reaches the Delta with a different brass balance, so the timing checks use separate baselines.
 
 | Additional flag | Route | Time | Longest input gap |
 | --- | --- | ---: | ---: |
 | None | Single displacement | 26m 46s | 46.44s |
 | `--delta-pumps` | Keep twin pumps | 24m 31s | 51.44s |
 | `--recover` | Collect at all 36 outlets | 22m 28s | 22.22s |
+| `--crew` | Collect three times, then enable the crew | 22m 18s | 25.44s |
 
 Twin pumps speed up individual jobs enough to exhaust the starting brass. Recovery trades some of that speed for funding the next branch. CI checks each payment, the remaining lift travel, an invalid outlet, repeated collection, save continuity and a maximum gap under 25 seconds on the recovery route.
+
+The optional crew unlocks after three completed recoveries. At the exact shaft angle where the screen fills, compare the current brass balance against all unpaid sites. The queue has already been paid for. The decision includes brass minted up to that angle, even in a long offline update. The replay collects 28 times automatically and keeps both pumps on for the final five stations. A disengaged clutch or an open bypass prevents collection. CI compares saved and continuous play and checks that the player can cancel automation without changing the queue.
 
 ## Prism Fjord
 

@@ -172,7 +172,9 @@ static func engage(s,site: int,enabled: bool) -> bool:
 	h.start = at+(h.start-at)*scale
 	h.stop = at+(h.stop-at)*scale
 	job.boost = enabled
-	if enabled and job.has("outlet"): job.screen_at = progress(s)
+	if enabled and job.has("outlet"):
+		job.erase("passed")
+		job.screen_at = progress(s)
 	elif not enabled: job.erase("screen_at")
 	s.Honey.tune(s)
 	return true
@@ -201,10 +203,53 @@ static func drain(s,i: int,a: int) -> bool:
 static func screen_ready(job: Dictionary) -> float:
 	return maxf(.75,job.screen_at+.15) if job.has("screen_at") else INF
 
+# Count completed stations only. Old saves already keep the amount
+# recovered on each link, so no separate unlock counter is necessary.
+static func trained(s) -> int:
+	var screens := 0
+	for job in s.fleet.delta.links.values():
+		if job.has("recovered"):
+			screens += 1
+			if screens==3: break
+	return screens
+
+static func unfunded(s) -> float:
+	var total := 0
+	for i in SIZE:
+		if rank_at(s,i)<0: total += price(i)
+	return maxf(0.,total-s.brass)
+
+static func automatic(s) -> bool:
+	return s.fleet.delta.get("crew",false)
+
+static func toggle(s) -> bool:
+	if not s.fleet.has("delta") or count(s)==SIZE or trained(s)<3: return false
+	s.fleet.delta.crew = not automatic(s)
+	if automatic(s) and salvage(s)>0: collect(s)
+	return true
+
+# Split a continuous motor step at the same physical angle online or
+# offline. Decide affordability after minting up to that exact point.
+static func screen_stop(s) -> float:
+	if not automatic(s): return INF
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if job.has("passed"): return INF
+	var at := screen_ready(job)
+	if at>=1.: return INF
+	var h: Dictionary = s.fleet.hive
+	return lerpf(h.start,h.stop,at)
+
+static func collect(s):
+	var job: Dictionary = s.fleet.delta.queue.front()
+	if unfunded(s)>0. and recover(s,job.site,job.outlet):
+		job.automatic = true
+	else:
+		job.passed = true
+
 static func salvage(s) -> int:
 	if not doubled(s): return 0
 	var job: Dictionary = s.fleet.delta.queue.front()
-	if progress(s)<screen_ready(job): return 0
+	if progress(s)+1e-8<screen_ready(job): return 0
 	return price(job.site)/5
 
 static func recover(s,site: int,outlet: int) -> bool:

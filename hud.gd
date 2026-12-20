@@ -4470,7 +4470,7 @@ func controls_menu():
 				["2× and open drain","Fill the outlet ring"],
 				["Full ring","Drag gold hub to arrow"],
 				["Recover 20%","Finish with one pump"],
-				["V","Inspect or return"]])
+				["3 recoveries","Unlock the screen crew"]])
 		elif game.north.organ.inside:
 			control_section(670,423,"Paired bellows",[
 				["Teal crank → wheel","Send air to a working pipe"],
@@ -4599,7 +4599,7 @@ func controls_menu():
 		panel(147,CONTROL_FOOTER,986,67,PANEL,EDGE,12)
 		if game.north.coast.inside:
 			label(147,673,"Use both pumps with the drain open for 15% of the job. The screen fills at 75% or later.",17,WHITE,false,986)
-			label(147,698,"Recover brass to fund another station, or leave both pumps running. A bypass empties the screen.",16,MINT,false,986)
+			label(147,698,"Auto collects until you can pay for all remaining stations. V inspects the valve. Bypass empties the screen.",16,MINT,false,986)
 			return
 		if game.north.gallery.inside:
 			label(147,673,"Two pads double polishing work per turn and double the torque needed by that spindle.",17,WHITE,false,986)

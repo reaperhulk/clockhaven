@@ -113,6 +113,7 @@ func continuity(s):
 		assert(s.save_game()==OK)
 		a = s.get_script().new()
 		a.restore(0.)
+		assert(D.automatic(a)==D.automatic(s))
 		for field in ["links","order","queue","levels","loans"]: assert(a.fleet.delta[field]==s.fleet.delta[field])
 		assert(absf(a.fleet.delta.drag-s.fleet.delta.drag)<1e-10 and absf(start-D.progress(a))<.000001)
 	var stop: int = D.count(s)+s.fleet.delta.queue.size()
@@ -214,9 +215,11 @@ func play(t):
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
 	var chapter := fast and "delta" in OS.get_cmdline_user_args()
-	var salvage := chapter and "--recover" in OS.get_cmdline_user_args()
+	var crew := chapter and "--crew" in OS.get_cmdline_user_args()
+	var salvage := crew or (chapter and "--recover" in OS.get_cmdline_user_args())
 	var pumps := salvage or ((chapter or not fast) and "--delta-pumps" in OS.get_cmdline_user_args())
 	var screens := 0
+	var captured := []
 	var assist := fast or pumps or "--delta-divert" in OS.get_cmdline_user_args()
 	var engaged := 0
 	if fast: t.key(KEY_D)
@@ -269,7 +272,19 @@ func play(t):
 				await t.capture("coast%d"%n)
 				t.key(KEY_V)
 				t.settle()
+		if crew and n<3: assert(not D.toggle(s))
+		if crew and n==3 and not D.automatic(s):
+			await t.capture("crew-unlocked")
+			var button: Vector2 = b.CREW.get_center()
+			var queue: Array = d.queue.duplicate(true)
+			t.pull(button,b.UNDO.get_center())
+			assert(not D.automatic(s) and queue==d.queue)
+			t.pull(button,button)
+			assert(D.automatic(s) and queue==d.queue)
 		if n==D.SIZE: break
+		if crew and D.active(s) and n in [10,34] and n not in captured and (d.queue[0].has("automatic") or d.queue[0].has("passed")):
+			captured.append(n)
+			await t.capture("crew-result%d"%n)
 		if assist and D.active(s) and D.progress(s)>.16:
 			for a in [D.GATE]+d.order:
 				if not D.can_help(s,a): continue
@@ -287,7 +302,7 @@ func play(t):
 			if n==0 or pumps:
 				await engage(t,pumps)
 				if D.doubled(s): engaged += 1
-		if salvage and D.salvage(s):
+		if salvage and D.salvage(s) and not D.automatic(s):
 			var job: Dictionary = d.queue.front()
 			var before: float = s.brass
 			var rotation: float = s.Honey.travel(s)
@@ -319,6 +334,26 @@ func play(t):
 				continuity(s)
 				t.wait_for_drive(0.)
 				await t.capture("drained")
+				if crew:
+					assert(D.screen_stop(s)<s.fleet.hive.stop)
+					var full = s.simulation_copy()
+					# One more brass will be minted before the screen fills.
+					# Check the balance at collection, not at drain opening.
+					full.brass += D.unfunded(full)-1.
+					assert(is_equal_approx(D.unfunded(full),1.))
+					full.advance_offline(200.)
+					assert(full.fleet.delta.links[job.site].has("passed") and not full.fleet.delta.links[job.site].has("recovered"))
+					var stopped = s.simulation_copy()
+					stopped.couplings[4] = 0
+					stopped.advance_offline(200.)
+					assert(not stopped.fleet.delta.queue.front().has("recovered"))
+					assert(is_equal_approx(D.progress(stopped),D.progress(s)))
+					var cut = s.simulation_copy()
+					assert(D.toggle(cut) and D.screen_stop(cut)==INF)
+					assert(D.toggle(cut) and D.engage(cut,job.site,false))
+					assert(D.screen_stop(cut)==INF)
+					cut.advance_offline(200.)
+					assert(not cut.fleet.delta.links[job.site].has("recovered"))
 		var i: int = n+d.queue.size()
 		if i==5 or i==6: i = 11-i
 		if i<D.SIZE and d.queue.size()<(D.capacity(s) if fast else 1) and s.brass>=D.price(i):
@@ -393,7 +428,16 @@ func play(t):
 	var expected_seconds := 1588.82 if fast else (1452.30 if pumps else (1725.62 if assist else 2240.70))
 	if chapter:
 		expected_seconds = 1347.5 if salvage else (1471.28 if pumps else 1606.04)
-		if salvage:
+		if crew:
+			var taken: int = d.links.values().filter(func(j): return j.has("automatic")).size()
+			var passed: int = d.links.values().filter(func(j): return j.has("passed")).size()
+			print("Crew ",taken," passed ",passed," time ",t.elapsed-start)
+			assert(screens==3 and taken==28 and passed==5)
+			assert(not D.toggle(s))
+			for gap in t.gaps: assert(gap[0]<27.)
+			expected_seconds = 1337.5
+			print("PASS: Delta crew")
+		elif salvage:
 			assert(screens==36)
 			for gap in t.gaps: assert(gap[0]<25.)
 			print("PASS: 36 brass screens")

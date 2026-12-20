@@ -15,7 +15,8 @@ const MATERIAL := [Color("ffcf87"),Color("95e5ca"),Color("beabed")]
 const PAINT := [Color("21b1bd"),Color("ec7339"),Color("9c79d9")]
 const DECK := .42
 const LINK := Rect2(802,464,423,49)
-const UNDO := Rect2(814,552,392,41)
+const UNDO := Rect2(814,552,183,41)
+const CREW := Rect2(1006,552,200,41)
 var root: Node3D
 var line := []
 var sites := []
@@ -594,6 +595,7 @@ func press(game,p: Vector2) -> bool:
 			held = 50
 			return true
 		return false
+	until = 0
 	if wide:
 		held = 51
 		if inspecting(s) and handle(game).distance_to(p)<54: held = 56
@@ -603,6 +605,9 @@ func press(game,p: Vector2) -> bool:
 			if card(k).has_point(p):
 				held = (40 if target>=0 else 53)+k
 				return true
+	if CREW.has_point(p) and D.count(s)<D.SIZE and D.trained(s)==3:
+		held = 57
+		return true
 	if UNDO.has_point(p):
 		held = 43
 		return true
@@ -622,6 +627,13 @@ func release(game,p: Vector2):
 	held = -1
 	if a==50:
 		if LINK.has_point(p): game.north.view_delta(game,false)
+		return
+	if a==57:
+		if CREW.has_point(p) and D.toggle(s):
+			game.play_sound(game.LATCH,-5.)
+			feedback = "Crew collects until all Delta stations are funded" if D.automatic(s) else "Manual collection   •   Drag gold to the full ring"
+			until = Time.get_ticks_msec()+2600
+			game.save()
 		return
 	if a==56:
 		if inspecting(s) and stroke(game,p)>=.62 and D.engage(s,focus,not D.doubled(s)):
@@ -770,7 +782,7 @@ func overlay(h) -> Array:
 	if n==D.SIZE: help = "Delta restored   •   Tap a station and press V to inspect"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(814,158,"Saltglass Delta",26,h.WHITE,true)
-	var sub := "Train a crew for every three stations"
+	var sub := "Three matching stations train a guild crew"
 	if n>=9: sub = "Drag to lend a crew   •   %d / %d on loan"%[d.loans.size(),mini(3,n/9)]
 	if target>=0:
 		sub = "%s   •   %dM brass   •   %.1f turns"%[D.TERRAIN[D.SOIL[target]],D.price(target)/1000000,D.turns(s,target)]
@@ -825,7 +837,8 @@ func overlay(h) -> Array:
 				help = "Gold hub → arrow   •   Drain and catch brass" if D.doubled(s) else "Drag from the pump to a gold arrow to open the drain"
 			if n>=9 and d.loans and D.progress(s)<.15: help = "Loan   •   "+D.WORKS[d.loans[0].x]+" to "+D.WORKS[d.loans[0].y]+"   •   Drag back to return"
 		if j.has("recovered") and target<0:
-			help = "Recovered %s brass   •   One pump finishes this station"%h.amount(j.recovered)
+			var action := "Crew recovered" if j.has("automatic") else "Recovered"
+			help = "%s %s brass   •   Finish at 1×"%[action,h.amount(j.recovered)]
 		if v.z<=0: help = "Stalled   •   Select 24 → 40 and press 1"
 		if target<0 and D.auxiliary(s):
 			var quote := D.preview(s)
@@ -836,8 +849,12 @@ func overlay(h) -> Array:
 				var ink: Color = h.CORAL if output.z<=0 else (h.MINT if change else h.GOLD)
 				var text := "%d× %s"%[slot+1,estimate(s,output,change)]
 				h.label(1009+slot*103,158,text,16,ink,true,103)
+			if D.automatic(s) and D.screen_ready(j)<1.:
+				hint = "Delta funded   •   Keep both pumps" if D.unfunded(s)==0. else "Crew will collect at %d%%"%ceili(D.screen_ready(j)*100.)
 			var salvage := D.salvage(s)
-			if salvage and (held!=j.site or lever(g,j).distance_to(g.north.pointer)>=20.):
+			if salvage and D.automatic(s) and j.has("passed") and held!=j.site:
+				help = "Delta funded   •   Crew kept both pumps running"
+			elif salvage and (held!=j.site or lever(g,j).distance_to(g.north.pointer)>=20.):
 				help = "Gold hub → arrow   •   +%s brass   •   Finish at 1×"%h.amount(salvage)
 			elif held==j.site: help = hint
 			elif v.z<=0.:
@@ -857,13 +874,23 @@ func overlay(h) -> Array:
 		h.label(814,527,"Pump %.1f N·m   •   Drive %.1f / %.1f N·m"%[local,v.x,v.y],17,h.MINT)
 	else:
 		h.label(814,527,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
-	if d.queue.size()>1:
-		h.panel(814,552,392,41,h.PANEL,h.EDGE,10)
-		h.label(814,579,"Refund last   •   %dM brass"%(D.price(d.queue.back().site)/1000000),16,h.WHITE,false,392)
-	elif n==D.SIZE:
+	if n==D.SIZE:
 		h.panel(814,540,392,49,h.PANEL,h.GOLD,10)
 		h.label(814,571,"Prism Fjord   [L]",19,h.GOLD,true,392)
-	else: h.label(814,580,"Shared clutch",17,h.FAINT)
+	else:
+		if d.queue.size()>1:
+			h.panel(814,552,183,41,h.PANEL,h.EDGE,10)
+			h.label(814,579,"Refund last   %dM"%(D.price(d.queue.back().site)/1000000),16,h.WHITE,false,183)
+		else:
+			var due := D.unfunded(s)
+			h.label(814,579,"Delta funded" if due==0. else "Delta needs %s"%h.amount(ceili(due)),16,h.FAINT,false,183)
+		var trained := D.trained(s)
+		if trained<3:
+			h.label(1006,579,"Recoveries   %d / 3"%trained,16,h.FAINT,false,200)
+		else:
+			var crew: Color = h.MINT if D.automatic(s) else h.WHITE
+			h.panel(1006,552,200,41,h.PANEL,crew,10)
+			h.label(1006,579,"Screen crew   "+("Auto" if D.automatic(s) else "Off"),16,crew,true,200)
 	for k in 4:
 		var r: Rect2 = g.north.organ.button(k+4)
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
