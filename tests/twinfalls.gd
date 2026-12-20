@@ -116,6 +116,7 @@ func check_recall(s,plan: Array):
 	assert(is_inf(F.seconds(trial,plan,plan[2])))
 
 var bypasses := 0
+var checked_order := false
 
 func unload(t,v,s):
 	if t.decision!=1. or not F.can_bypass(s): return
@@ -144,6 +145,15 @@ func unload(t,v,s):
 	assert(is_equal_approx(old-saved,F.load_at(s)) and is_equal_approx(before,F.progress(s)))
 	verify(v,s)
 	assert(is_equal_approx(s.fleet.falls.bypass_at,before))
+	# Compare the same live stroke with the hoist released first.
+	if not checked_order and s.fleet.falls.primed.get(F.site(s),-1)==F.BOTH:
+		var trial = s.simulation_copy()
+		trial.fleet.falls.primed[F.site(s)] = 1-side
+		trial.fleet.east.reward += F.LINK_COST
+		var expected := F.load_at(trial)-F.relief(trial,1-side)
+		assert(F.link(trial,F.site(s),1-side))
+		assert(is_equal_approx(expected,F.load_at(s)) and is_equal_approx(expected,F.load_at(trial)))
+		checked_order = true
 	if not bypasses:
 		var held: float = f.hoists[side].cargo.position.y
 		var moving: float = f.hoists[1-side].cargo.position.y
@@ -165,6 +175,52 @@ func unload(t,v,s):
 		assert(F.reward(a)==prior+5+job[2]*2-F.BYPASS_COST+(5+next[2]*2 if next else 0))
 	bypasses += 1
 
+func link_pumps(t,v,s,side: int,first: bool):
+	var f = v.falls
+	var g = t.game
+	t.wait_for_drive(t.decision)
+	var n := F.site(s)
+	var from: Vector2 = f.outlet(g,side)
+	var dest: Vector2 = f.outlet(g,1-side)
+	var relief := F.relief(s,side)
+	var prior := F.load_at(s)
+	var before: int = s.East.surplus(s)
+	if first:
+		var trial = s.simulation_copy()
+		assert(not F.link(trial,n+1,side) and not F.link(trial,n,1-side))
+		trial.fleet.east.reward += F.LINK_COST-before-1
+		assert(not F.link(trial,n,side))
+		trial.fleet.east.reward += 1
+		assert(F.link(trial,n,side) and trial.East.surplus(trial)==0)
+		t.pull(from,from)
+		assert(s.East.surplus(s)==before and F.link_source(s)==side)
+		await t.capture("line-ready")
+	var progress := F.progress(s)
+	var queue: Array = s.fleet.falls.queue.duplicate()
+	t.click(from,true,false)
+	assert(v.held==37 and f.link_source==side)
+	t.move_to(dest)
+	if first: await t.capture("line-drag")
+	t.click(dest,false,false)
+	assert(F.link_source(s)==-1 and s.East.surplus(s)==before-F.LINK_COST)
+	assert(is_equal_approx(prior-F.load_at(s),relief))
+	assert(not F.link(s,n,side))
+	assert(F.progress(s)==progress and s.fleet.falls.queue==queue)
+	if first:
+		f.sync(v,t.map,s)
+		for pump in f.sites[n].pumps: assert(pump.valve.visible)
+		await t.capture("line-on")
+		var a = s.simulation_copy()
+		var b = s.simulation_copy()
+		if OS.get_environment("NORTH_SAVE_TEST")=="1":
+			assert(s.save_game()==OK)
+			a.restore(0.)
+		assert(a.fleet.falls==s.fleet.falls and a.East.surplus(a)==before-F.LINK_COST)
+		a.advance_offline(180.)
+		for i in 360: b.advance(.5)
+		assert(a.fleet.falls==b.fleet.falls and is_equal_approx(a.brass,b.brass))
+
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -177,6 +233,9 @@ func play(t):
 	assert(v.inside and v.close==-5 and F.open(s))
 	await t.capture("falls-open")
 	assert(not F.send(s,4))
+	var linking := "--link" in OS.get_cmdline_user_args()
+	var budget: int = s.East.surplus(s)
+	var linked := 0
 	var multiples := 0
 	var recalls := 0
 	var choices := 0
@@ -238,6 +297,9 @@ func play(t):
 			var load_before := F.load_at(s)
 			t.pull(f.head(g),f.outlet(g,side))
 			assert(not F.can_prime(s) and F.load_at(s)<load_before)
+			if linking and F.link_source(s)>=0:
+				await link_pumps(t,v,s,side,linked==0)
+				linked += 1
 		for step in 200:
 			if not s.fleet.falls.queue: break
 			if F.can_bypass(s): await unload(t,v,s)
@@ -261,6 +323,10 @@ func play(t):
 		if F.can_bypass(s): await unload(t,v,s)
 		t.wait_for_drive(.5)
 	assert(F.count(s)==F.SIZE and not F.fit(s,0,1) and not F.send(s,4))
+	if linking:
+		assert(checked_order and linked>0 and linked==mini(budget/F.LINK_COST,F.LOCKS-F.LOCKS/F.ROW))
+	assert(s.East.surplus(s)==budget-linked*F.LINK_COST)
+	print("Links ",linked," | trade left ",s.East.surplus(s))
 	print("Bypasses ",bypasses," | Recall ",recalls," | choices ",choices)
 	assert(multiples>=27)
 	if t.decision==1.:

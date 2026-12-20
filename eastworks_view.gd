@@ -478,7 +478,7 @@ func tick(v,g):
 	if previous!=E.index(s) and v.close==-3:
 		previous = E.index(s)
 		g.north.view_rail(g,-3)
-	if sound>=0 and sound!=E.reward(s): g.play_sound(g.LATCH,-8.)
+	if sound>=0 and sound<E.reward(s): g.play_sound(g.LATCH,-8.)
 	sound = E.reward(s)
 
 # At full height a spire projects above the gear plane. Track the
@@ -547,6 +547,8 @@ func overlay(v,h) -> Array:
 	if v.close==-4: return [title,"Tap anywhere or V to return"]
 	h.panel(53,608,153,53,h.INK,GOLD,13)
 	h.label(53,641,"Survey   [V]",17,GOLD,true,153)
+	if E.count(s)==E.SIZE and E.surplus(s)>=s.Falls.LINK_COST:
+		return [title,"%d bonus trade   •   Enter Twinfalls to prime both pumps for %d per site"%[E.surplus(s),s.Falls.LINK_COST]]
 	if E.count(s)==E.SIZE: return [title,"All 120 towers restored   •   V to survey the drive"]
 	var path := E.path(s)
 	var targets := E.targets(n)
@@ -595,7 +597,7 @@ func overlay(v,h) -> Array:
 			var tip := bridge-dir*56.
 			h.draw_circle(tip-dir*3.,14.,DARK,true,-1.,true)
 			g.north.arrow(h,weight+dir*43.,tip,GOLD,false)
-		goal = "Queue weight → bridge before the tower finishes, or keep +15 trade" if queued else "Drag the weight to the bridge for speed, or keep +15 trade"
+		goal = "Queue weight → bridge before the tower finishes, or keep +15 trade" if queued else "Weight → bridge for speed, or keep +15 for a second pump line"
 	elif E.recoverable(s):
 		var weight := at(g,E.cache(n))
 		var trade := E.recoverable(s)

@@ -20,6 +20,7 @@ var current := -1
 var heard := -1
 var note := ""
 var pressed_site := -1
+var link_source := -1
 var pressed_basin := -1
 var bypass_side := -1
 
@@ -431,7 +432,7 @@ func sync(v,map,s):
 			if setting<0 and done%5: setting = w.log.back()[k]
 			gears(map,bank,k,setting,inputs)
 			if bank.has("settled"): continue
-			bank.pumps[k].valve.visible = w and w.primed.get(i,-1)==k
+			bank.pumps[k].valve.visible = w and w.primed.get(i,-1) in [k,F.BOTH]
 			var amount := clampf((done-5*i+fill)/5.,0.,1.)
 			bank.water[k].scale.x = maxf(.001,amount)
 			bank.water[k].position.x = center(v.east,i).x-9.48*(1.-amount)
@@ -498,6 +499,7 @@ func head(g) -> Vector2:
 
 func press(v,g,p: Vector2):
 	note = ""
+	link_source = F.link_source(g.state)
 	if v.close==-6 or PLATE.has_point(p): v.held = 35
 	elif F.can_prime(g.state) and head(g).distance_to(p)<42.:
 		v.held = 37
@@ -506,6 +508,9 @@ func press(v,g,p: Vector2):
 		v.held = 39
 		pressed_basin = F.count(g.state)
 		bypass_side = 0 if freight(g,0).distance_to(p)<34 else 1
+	elif link_source>=0 and outlet(g,link_source).distance_to(p)<39.:
+		v.held = 37
+		pressed_site = F.site(g.state)
 	elif F.editable(g.state):
 		for i in F.available(F.index(g.state)):
 			if Rect2(tray(i)-Vector2(90,28),Vector2(180,56)).has_point(p): v.held = 30+i
@@ -521,6 +526,12 @@ func release(v,g,key: int,p: Vector2):
 			g.play_sound(HOIST_STOP,-9.,outlet(g,bypass_side).x)
 			g.save()
 	elif key==37:
+		if link_source>=0:
+			var target := outlet(g,1-link_source)
+			if target.distance_to(p)<42. and F.link(s,pressed_site,link_source):
+				g.play_sound(PRIME,-7.,target.x)
+				g.save()
+			return
 		for k in 2:
 			if pressed_site==F.site(s) and outlet(g,k).distance_to(p)<58. and F.prime(s,k):
 				g.play_sound(PRIME,-8.,outlet(g,k).x)
@@ -573,6 +584,9 @@ func bypass_guide(v,h) -> String:
 		var cue := "Release to bypass" if aligned else "Drag to teal crank"
 		return "%s   •   %.1f N·m   •   %s   •   −%d trade"%[cue,load,time,F.BYPASS_COST]
 	return "Drag one crate to its crank   •   Reduce load for %d less trade"%F.BYPASS_COST
+
+func estimate(seconds: float) -> String:
+	return "~%.1f s"%seconds if is_finite(seconds) else "Stalled"
 
 func overlay(v,h) -> Array:
 	var g = h.game
@@ -647,6 +661,7 @@ func overlay(v,h) -> Array:
 		h.label(387,135,"Basin %d   •   %d%%   •   %.1f N·m   •   %.1f rpm"%[F.count(s)+1,t*100,F.load_at(s),s.Honey.rpm(s)*s.Rime.ratio(s)],17,h.WHITE,true,506)
 		h.draw_rect(Rect2(412,154,456*t,6),h.MINT)
 		if w.queue: help = "Basin %d staged   •   Automatic changeover on the next stop"%i
+		var source := F.link_source(s)
 		if F.can_prime(s):
 			var point := head(g)
 			h.panel(point.x-33,point.y-19,66,38,h.INK,GOLD,13)
@@ -655,14 +670,39 @@ func overlay(v,h) -> Array:
 				h.draw_line(point,g.north.pointer,GOLD,3.,true)
 				for k in 2: h.draw_arc(outlet(g,k),42,0.,TAU,44,HUES[k],3.,true)
 			if w.queue or v.held==37: help = "Drag Prime to an output   •   Spend 6 trade for 75% less pump load"
+		elif source>=0:
+			var k := source
+			var start := outlet(g,k)
+			var end := outlet(g,1-k)
+			var aiming: bool = v.held==37 and pressed_site==n and link_source==k
+			var turns: float = w.live[2]*(1.-t)
+			var relief := F.relief(s,k)
+			var eta := estimate(F.duration(s,turns,-relief))
+			var before := estimate(F.duration(s,turns,0.))
+			var balance: int = s.East.surplus(s)
+			var left := F.COURSES-F.count(s)%F.COURSES
+			h.panel(387,181,506,64,h.INK,GOLD,12)
+			h.label(387,206,"Drag gold to the other crank   •   %d of %d Eastworks trade"%[F.LINK_COST,balance],17,GOLD,true,506)
+			h.label(387,230,"This fill   %s → %s   •   %d %s left here"%[before,eta,left,"basin" if left==1 else "basins"],16,h.WHITE,false,506)
+			h.draw_arc(start,36,0.,TAU,48,DARK,9.,true)
+			h.draw_arc(start,36,0.,TAU,48,GOLD,4.,true)
+			if aiming:
+				h.draw_line(start,g.north.pointer,DARK,7.,true)
+				h.draw_line(start,g.north.pointer,GOLD,3.,true)
+				h.draw_arc(end,42,0.,TAU,48,DARK,8.,true)
+				h.draw_arc(end,42,0.,TAU,48,h.MINT,3.,true)
+				help = "Release on the other crank   •   −%.1f N·m   •   %d bonus trade left"%[relief,balance-F.LINK_COST]
+			elif w.queue: help = "Prime both for 75% less pump load, or keep the trade income"
+		elif w.primed.get(n,-1)==F.BOTH and w.queue:
+			help = "Both pumps primed   •   %d Eastworks bonus trade left"%s.East.surplus(s)
 		elif w.primed.has(n) and w.queue:
 			help = "%s pump primed   •   Basin %d queued"%["West" if w.primed[n]==0 else "East",i]
-		if i==F.SIZE: help = "Filling the last basin"
+		if i==F.SIZE and v.held!=37: help = "Filling the last basin"
 		if F.can_bypass(s) and v.held in [-1,39]:
 			help = bypass_guide(v,h)
 		elif w.has("bypass"):
 			h.ring(freight(g,w.bypass),25,h.MINT)
-			if w.queue or i==F.SIZE:
+			if (w.queue or i==F.SIZE) and v.held!=37:
 				help = "%s hoist bypassed   •   +%d trade on completion"%["West" if w.bypass==0 else "East",5+2*w.live[2]-F.BYPASS_COST]
 	else:
 		h.panel(428,116,424,53,h.INK,h.EDGE,14)

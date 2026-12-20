@@ -230,6 +230,8 @@ Finish a lens with both pads engaged to teach the machine. Tap **Polishing pads*
 
 **Water the terraces.** After Eastworks press **Enter** in Northreach for Twinfalls. Drag gear pairs onto the two coloured shafts. Move the gold handle to see how many measures each pump delivers. Release at a teal stop to fill both tanks. Stage the next pair during a run. Later, drag **Prime** onto one output crank to spend six trade on pressure assistance. **V** shows the network and **G** returns to Eastworks.
 
+**Link the pumps.** After the first waterworks on each terrace, drag Prime to a crank to relieve one pump for six local trade. If you kept or recovered at least 15 bonus trade in Eastworks, drag that gold-ringed crank to the other crank. Check the fill time and basins remaining before releasing. Each link spends 15 bonus trade, so you can save it for heavier gearing or keep the income. Both valves stay open for the rest of this waterworks.
+
 After five basins, Twinfalls remembers the west and east ratios from each completed run. With both slots empty, pull the gold handle to a teal stop to recall a pair. Compare the trade rewards and drag to preview the load and time, then release on a stop to spend 1.65B brass. Release away from the stops to cancel. Fitting either gear manually overrides recall. The final pair at each waterworks stays connected to the Hanging Gardens. Check the flow before you choose.
 
 On six- and eight-turn fills, watch the two freight crates rise. Halfway up, drag a crate to its crank to preview the lighter load. Release on the crank to stop that lift and earn three less trade this basin. Leave both running for full pay.

@@ -2,6 +2,7 @@ extends RefCounted
 ## A square lattice of 34-tooth idlers. Any closed loop has even parity.
 ## The main shaft takes the two local hoists in either order, then the bridge.
 const SIZE := 40
+const LIFT_TRADE := 9
 const BONUS := 15
 const COST := 65000000
 const SOURCE := 14
@@ -139,7 +140,7 @@ static func finish(s):
 	var w: Dictionary = s.fleet.east
 	var i: int = w.queue.pop_front()
 	w.start = s.Honey.travel(s) if w.queue else -1.
-	var gain := 9
+	var gain := LIFT_TRADE
 	if i==EXIT:
 		if caught(s,count(s)): gain += remaining_trade(w.catches[count(s)])
 		elif cache(count(s)) in w.gears and not balanced(s): gain += BONUS
@@ -150,3 +151,8 @@ static func finish(s):
 
 static func reward(s) -> int:
 	return s.fleet.east.reward if s.fleet.has("east") else 0
+
+# Only detours and recovered weights can fund the second pump line.
+# Keep the nine trade from every ordinary lift permanently in service.
+static func surplus(s) -> int:
+	return maxi(0,reward(s)-SIZE*3*LIFT_TRADE) if count(s)==SIZE else 0

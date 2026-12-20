@@ -8,6 +8,10 @@ const SIZE := COURSES*LOCKS
 const TEETH := [20,30,40,36]
 const RATIOS := [.5,1.,2.,1.5]
 const BYPASS_COST := 3
+const LINK_COST := 15
+const PRIME_FACTOR := .25
+const HOIST_SHARE := .6
+const BOTH := 2
 const PRICE := 1650000000
 
 static func open(s) -> bool:
@@ -99,8 +103,29 @@ static func prime(s,k: int) -> bool:
 	s.Honey.tune(s)
 	return true
 
+# The first valve draws from the previous station. Eastworks can
+# supply a second line without a second diversion from that neighbour.
+static func link_source(s) -> int:
+	if not active(s) or s.East.surplus(s)<LINK_COST: return -1
+	var k: int = s.fleet.falls.primed.get(site(s),-1)
+	return k if k in [0,1] else -1
+
+static func link(s,n: int,k: int) -> bool:
+	if k not in [0,1] or n!=site(s) or link_source(s)!=k: return false
+	s.fleet.falls.primed[n] = BOTH
+	s.fleet.east.reward -= LINK_COST
+	s.Honey.tune(s)
+	return true
+
+# Only the unassisted side changes. A bypassed freight hoist already
+# removed part of its load, so apply the relief to what remains.
+static func relief(s,k: int) -> float:
+	var w: Dictionary = s.fleet.falls
+	var saving: float = resistance(w.live,1-k,k)*(1.-PRIME_FACTOR)*s.Rime.ratio(s)
+	return saving*(1.-HOIST_SHARE if w.get("bypass",-1)==1-k else 1.)
+
 static func resistance(pair: Array,k: int,primed: int) -> float:
-	return 1.48*RATIOS[pair[k]]*(.25 if primed==k else 1.)
+	return 1.48*RATIOS[pair[k]]*(PRIME_FACTOR if primed==k or primed==BOTH else 1.)
 
 static func load_for(s,pair: Array,n := -1) -> float:
 	# Reflect the resisting torque at each pump back to its driver.
@@ -116,7 +141,7 @@ static func can_bypass(s) -> bool:
 
 static func saving(s,k: int) -> float:
 	var w: Dictionary = s.fleet.falls
-	return .6*resistance(w.live,k,w.primed.get(site(s),-1))*s.Rime.ratio(s)
+	return HOIST_SHARE*resistance(w.live,k,w.primed.get(site(s),-1))*s.Rime.ratio(s)
 
 static func bypass(s,basin: int,k: int) -> bool:
 	if k not in [0,1] or count(s)!=basin or not can_bypass(s): return false

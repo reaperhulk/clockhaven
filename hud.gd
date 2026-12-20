@@ -4072,7 +4072,7 @@ func controls_menu():
 				["After five basins","Recall pairs at teal stops"],
 				["Gold handle","Drag to preview turns"],
 				["Teal stop","Release to start or queue"],
-				["Prime → output","Assist one pump"],
+				["Prime → output","Gold crank → other crank"],
 				["V / G","Overview / Eastworks"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			control_section(670,175,"Eastworks   [G]",[
@@ -4682,7 +4682,7 @@ func controls_menu():
 				["Two towers","Connect in either order"],
 				["Bridge","Opens the next street"],
 				["Each lift","+9 trade"],
-				["Weight","+15 trade if kept"],
+				["Weight","+15 for twin pumps"],
 				["Weight → bridge","75% less bridge torque"]])
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			control_section(670,423,"Enamel presses",[
@@ -4979,11 +4979,11 @@ func controls_menu():
 			if game.state.Falls.count(game.state)>=5:
 				tip = "Pull the gold handle to reuse a finished pair. Fitting either gear by hand overrides recall."
 			label(147,673,tip,17,WHITE,false,986)
-			label(147,698,"Prime assists one pump here. Halfway through long fills, drag a crate to its crank to shed load for 3 trade.",16,MINT,false,986)
+			label(147,698,"Prime one pump, then drag gold to the other for 15 Eastworks trade. Halfway through long fills, drag crate to crank.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			label(147,673,"Extend any turning gear up, down or sideways. Each tower locks its route. The second can queue behind the first.",17,WHITE,false,986)
-			label(147,698,"Reach +15 before fitting the bridge. Drag the weight to the bridge for speed. Drag back to keep unspent trade.",16,MINT,false,986)
+			label(147,698,"Weight → bridge for speed. Drag back to recover trade. Keep 15 to prime a second pump at Twinfalls.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			label(147,673,"Match Preview to the top row. Each press flips every marked tile, even if another press already flipped it.",17,WHITE,false,986)

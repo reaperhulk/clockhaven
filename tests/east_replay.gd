@@ -19,6 +19,10 @@ func run():
 	if "--catch-weights" in OS.get_cmdline_user_args():
 		assert(excess<240. and gaps.all(func(gap): return gap[0]<24.))
 	report("eastworks")
+	if "--link" in OS.get_cmdline_user_args():
+		assert("--catch-weights" in OS.get_cmdline_user_args())
+		await chapter(preload("res://tests/twinfalls.gd"))
+		print("PASS: Eastworks pump links")
 	report_captures()
 	print("PASS: Eastworks replay")
 	quit()

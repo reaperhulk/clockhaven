@@ -493,7 +493,7 @@ jobs:
       - name: Bench, Brassworks and winders
         if: matrix.suite == 'motion'
         run: |
-          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/east-route-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/east-route" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Eastworks replay" godot --audio-driver Dummy --script tests/east_replay.gd -- --catch-weights
+          NORTH_SAVE_TEST=1 XDG_DATA_HOME="$RUNNER_TEMP/east-route-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/east-route" xvfb-run -a python3 tools/check_godot.py --timeout 420 --expect "PASS: Eastworks pump links" godot --audio-driver Dummy --script tests/east_replay.gd -- --catch-weights --link
           NORTH_SHOTS="$RUNNER_TEMP/inspection/east-survey" xvfb-run -a python3 tools/check_godot.py --expect "PASS: Eastworks architecture" godot --audio-driver Dummy --script tests/east_survey.gd
           NORTH_SHOTS="$RUNNER_TEMP/inspection/falls-motion" xvfb-run -a python3 tools/check_godot.py --expect "PASS: restored pump motion" godot --audio-driver Dummy --script tests/bench_falls.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/bench" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/bench_motion.gd
