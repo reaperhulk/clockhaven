@@ -4004,8 +4004,8 @@ func controls_menu():
 					["V","Discard preview"]])
 			else:
 				control_section(670,175,"Crown Line",[
-					["Drag pair to ring","Fit for 65M brass"],
-					["Or tap pair, then ring","Same action"],
+					["Pull ring ← / ↓ / →","Slow / Direct / Fast"],
+					["One valid pair","Tap ring for 65M"],
 					["Next ring","Queue during lift"],
 					["Refit","Recover a seal during a lift"],
 					["V","See the whole line"],

@@ -386,6 +386,26 @@ func toggle(v,g):
 	if wide and scores: open_song(g,-1)
 	else: enter(v,g,not wide and not return_to_lift)
 
+const SHAFT := 67
+const DIRECTIONS := [Vector2.LEFT,Vector2.DOWN,Vector2.RIGHT]
+var grip := Vector2.ZERO
+
+func only_pair(s) -> int:
+	var choice := -1
+	for k in 3:
+		if not L.legal(s,k): continue
+		if choice>=0: return -1
+		choice = k
+	return choice
+
+func shaft_choice(s,p: Vector2) -> int:
+	var delta := p-grip
+	if delta.length()<12.: return only_pair(s)
+	if delta.length()<38. or delta.length()>192.: return -1
+	for k in 3:
+		if delta.normalized().dot(DIRECTIONS[k])>.72 and L.legal(s,k): return k
+	return -1
+
 func press(v,g,p: Vector2) -> bool:
 	v.held = 91
 	pressed_pair = L.count(g.state)
@@ -422,6 +442,10 @@ func press(v,g,p: Vector2) -> bool:
 	elif route_available(g.state) and route_hit(v,g,p):
 		held = 65
 	elif not route_available(g.state) or scouting:
+		if selected<0 and L.count(g.state)<L.SIZE*3 and not L.queued(g.state) and p.distance_to(socket(v,g))<=52.:
+			grip = p
+			held = SHAFT
+			return true
 		for k in 3:
 			if plate(k).has_point(p): held = k
 	return true
@@ -485,6 +509,11 @@ func release(v,g,p: Vector2):
 			g.play_sound(g.SEAT,-14.)
 			g.save()
 		return
+	if pick==SHAFT:
+		selected = shaft_choice(s,p)
+		if selected<0:
+			notice = "Pull left for Reduction, down for Direct or right for Overdrive"
+			return
 	if pick in range(3):
 		if not L.legal(s,pick):
 			notice = "That pair cannot reach the required ratio"
@@ -493,7 +522,7 @@ func release(v,g,p: Vector2):
 		if plate(pick).has_point(p):
 			g.play_sound(g.SEAT,-14.)
 			return
-	if selected<0 or p.distance_to(socket(v,g))>74.: return
+	if selected<0 or (pick!=SHAFT and p.distance_to(socket(v,g))>74.): return
 	if (L.prepare(s,selected) if L.active(s) else L.fit(s,selected)):
 		g.play_sound(g.LATCH,-9.)
 		selected = -1
@@ -599,12 +628,29 @@ func overlay(v,h) -> Array:
 		var step := L.next_stage(s)
 		if live: help = "Queue "+L.PART[step]+"   •   "+help
 		var choice := held if held in range(3) else selected
-		h.draw_circle(aim,52.,Color(MINT,.15))
-		h.draw_circle(aim,52.,MINT,false,3.,true)
+		var gripping := held==SHAFT and pressed_pair==L.count(s)
+		if gripping: choice = shaft_choice(s,g.north.pointer)
+		var cue := live and p>=L.cue(s)
+		var rim := GOLD if cue else MINT
+		h.draw_circle(aim,52.,Color(rim,.15))
+		h.draw_circle(aim,52.,rim,false,3.,true)
 		h.draw_circle(aim,46.,GOLD,false,1.,true)
+		var single := only_pair(s)
+		if gripping:
+			h.draw_line(aim,g.north.pointer,GOLD,3.,true)
+			for k in 3:
+				if not L.legal(s,k): continue
+				var pos: Vector2 = aim+DIRECTIONS[k]*115.
+				var tint: Color = GOLD if k==choice else MINT
+				h.panel(pos.x-54,pos.y-19,108,38,INK,tint,13)
+				h.label(pos.x-54,pos.y+6,L.NAMES[k],16,tint,true,108)
+		elif selected<0:
+			var hint := ("Tap to queue" if live else "Tap to fit") if single>=0 else "Pull to queue" if cue else "Pull ring"
+			h.panel(aim.x-48,aim.y-16,96,32,INK,rim,11)
+			h.label(aim.x-48,aim.y+6,hint,15,rim,true,96)
 		if choice>=0 and L.legal(s,choice):
 			help = ("Queue " if live else "Fit ")+L.PART[step]+"   •   %d and %d teeth   •   65M brass"%[L.TEETH[choice],68-L.TEETH[choice]]
-			if held>=0:
+			if held in range(3):
 				h.draw_line(h.mouse,aim,Color(GOLD,.8),3.,true)
 				h.draw_circle(h.mouse,17.,GOLD,false,4.,true)
 		for k in 3:
@@ -615,8 +661,12 @@ func overlay(v,h) -> Array:
 			var skip := step<2 and absi(e-L.seal(upcoming))>1-step
 			var color: Color = GOLD if possible and (k==choice or stamp) else MINT if possible else h.FAINT
 			h.panel(r.position.x,577,258,93,h.INK,color if possible else h.EDGE,14)
-			h.label(r.position.x,606,"%d → %d   •   %s"%[L.TEETH[k],68-L.TEETH[k],L.NAMES[k]],17,color,true,258)
-			h.label(r.position.x,641,("Seal   •   " if stamp else "No seal   •   " if skip else "Output   ")+label_ratio(e) if possible else "Out of range",17,h.WHITE if possible else h.FAINT,false,258)
+			h.label(r.position.x,601,"%s  %d → %d   •   %s"%[["←","↓","→"][k],L.TEETH[k],68-L.TEETH[k],L.NAMES[k]],17,color,true,258)
+			h.label(r.position.x,627,("Seal   •   " if stamp else "No seal   •   " if skip else "Output   ")+label_ratio(e) if possible else "Out of range",17,h.WHITE if possible else h.FAINT,false,258)
+			if possible:
+				var forecast := L.preview(s,k)
+				var speed := "%.1f rpm"%forecast.y if forecast.y>.001 else "Stopped" if not s.couplings[4] else "Stall"
+				h.label(r.position.x,654,"%s   •   %.2f N·m"%[speed,forecast.x],16,MINT if forecast.y>.001 else GOLD,false,258)
 	return [title,notice if notice else help]
 
 func marker(v,g,i: int,overview: bool) -> Vector2:

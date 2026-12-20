@@ -106,6 +106,8 @@ Treat these as repeatable simulation measurements. Compare with fresh playtest s
 
 A train of 34-tooth wheels carries power from the last Eastworks street to six branches. Each of the 42 stations has three pairs. Each pair costs 65 million brass and adds 22 trade on completion. A 28-tooth driver turning a 40-tooth wheel multiplies speed by 0.7. Reversing the pair cancels that reduction. Torque changes inversely for an ideal mesh. The load at the hive includes the upstream Rimeworks ratio. Each lift requires four to seven revolutions of its output shaft. A queued pair engages at the exact travel limit of the previous lift.
 
+Pull a shaft ring left for Reduction, down for Direct or right for Overdrive. Only legal choices appear while dragging. If only one pair fits, tap the ring. The picker estimates settled output RPM and the load in N·m at the hive for each option. For a queued pair it subtracts the lifting pair’s load, then forecasts the next stage with the current governor settings. Changing the drive before handoff can change the result.
+
 The six streets have 36 adjoining pairs of stations. Each street has a fixed 34-tooth gear train. Gallery travel swings the next deck up around a hinge below the rail. The next takeoff has the same speed and phase as the current input. During beacon assembly the player can reserve the adjoining plinth. Its gears and load engage at the beacon’s travel limit. Cancelling the reservation returns the full 65 million brass. At each of the five street boundaries, the last gallery raises the next street’s first platform. Six 34-tooth wheels carry the drive between streets. Tap the gold input ring during the beacon lift to stage a pair at the new takeoff. This brings the total to 41 possible reservations between stations.
 
 The last beacon enables a preview of the first Skybridge. Both spindles belong to completed stations. The first pair of drum sizes survives a save, including a partial fit. Drawing the belt cannot spend brass or engage a haul until all 42 beacons have seated.
@@ -121,6 +123,10 @@ Three replays from the same Crown Line chapter save used one-second decisions an
 | Skip recovery | 47m 04.5s | 14 | 139 | 15m 41.5s |
 | During the gallery lift | 46m 57.5s | 41 | 225 | 13m 39s |
 | During the plinth lift | 47m 02.5s | 41 | 225 | 10m 43.5s |
+
+The optional ring replay uses the same one-second decision policy, with all 84 gallery and beacon pairs queued during the preceding lifts. It reserves at 80% of plinth and gallery travel and 50% of beacon travel. The gold ring is a reminder. Earlier reservations are valid. Run `godot --headless --script tests/line_replay.gd` for the active baseline and append `-- --early` to use the ring reminders. The main campaign comparison still uses the baseline.
+
+On the same chapter save, following the reminders took 45m 21s against 47m 02.5s for the baseline. Both routes earned 41 seals. The longest pointer gap fell from 31s to 28.5s, and total time beyond 15s per gap fell from 10m 43.5s to 9m 52s.
 
 The plinth lift follows the reservation made during the previous beacon. Refitting here breaks up a longer interval between gestures. The 27 recovered seals add 1,620 trade. The last station has no following plinth, so its missing seal is available through the overview. The small differences in chapter time reflect when the replay samples completion.
 

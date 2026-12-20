@@ -97,6 +97,24 @@ func live_refit(g,v,s):
 	check(v,s,1)
 	await shot("line-return")
 
+func pull_ring(g,d,point: Vector2,k: int):
+	var press_event := InputEventMouseButton.new()
+	press_event.button_index = MOUSE_BUTTON_LEFT
+	press_event.position = point
+	press_event.pressed = true
+	g._input(press_event)
+	assert(d.held==d.SHAFT)
+	var drag := InputEventMouseMotion.new()
+	drag.relative = d.DIRECTIONS[k]*108.
+	drag.position = point+drag.relative
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	g._input(drag)
+	g.hud.queue_redraw()
+	await shot("line-pull")
+	press_event.position = drag.position
+	press_event.pressed = false
+	g._input(press_event)
+
 func run():
 	var g = load("res://main.tscn").instantiate()
 	var s = g.chapters.load_start(g.survey,19)
@@ -132,11 +150,25 @@ func run():
 		var socket: Vector2 = d.socket(v,g)
 		assert(Rect2(60,205,1160,357).has_point(socket),str([i,socket]))
 		var tile: Vector2 = d.plate(k).get_center()
-		if i==1:
+		if i==0:
+			var funds: float = s.brass
+			press(g,socket)
+			gesture(g,socket,socket+Vector2.UP*95.)
+			gesture(g,socket,socket+Vector2.RIGHT*240.)
+			assert(not L.active(s) and s.brass==funds)
+			await pull_ring(g,d,socket,k)
+			assert(s.brass==funds-L.COST)
+		elif i==1:
 			press(g,tile)
 			assert(d.selected==k and not L.active(s))
 			press(g,socket)
+		elif i==2:
+			assert(d.only_pair(s)==k)
+			press(g,socket)
+		elif i>=6 and i%2==0:
+			gesture(g,socket,socket+d.DIRECTIONS[k]*104.)
 		elif i!=5: gesture(g,tile,socket)
+		assert(s.fleet.line.k==k)
 		assert(L.active(s),str([i,socket,d.notice]))
 		g._process(.05)
 		var bay: Dictionary = d.bays[i/3]
@@ -157,7 +189,11 @@ func run():
 				peak = maxf(peak,absf(turns-moved))
 			await shot("line-pair"+str(i))
 			if i==0:
-				gesture(g,d.plate(1).get_center(),d.socket(v,g))
+				var aim: Vector2 = d.socket(v,g)
+				var funds: float = s.brass
+				gesture(g,aim,aim+Vector2.RIGHT*110.)
+				assert(not L.queued(s) and s.brass==funds)
+				gesture(g,aim,aim+Vector2.DOWN*110.)
 				assert(L.queued(s))
 				await shot("line-queue")
 				press(g,d.plate(1).get_center())

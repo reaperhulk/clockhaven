@@ -248,7 +248,7 @@ On six- and eight-turn fills, watch the two freight crates rise. Halfway up, dra
 
 **Arrange an Encore.** After the final car returns, open any of the three scores. Each letter marks a trip. Select letters and choose **Lift** to put their bells back on the map. Play them in fewer trips to earn more trade. **Suggest phrase** previews one combination. You still choose whether to send it. **Restore best** recalls the best performance that fits the current rails.
 
-**Build the Crown Line.** From the completed Sky Bells score, choose **Crown Line**. Drag a pair onto the highlighted shaft, or tap a pair and then the shaft. A smaller driver slows the next wheel and gives it more torque. Output shows the combined speed relative to Eastworks. Match the optional gallery ratio for 60 extra trade and the required beacon ratio to light each station. Queue one pair during a lift and tap it to refund its 65M brass before it engages. Press **V** to follow the drive across six streets.
+**Build the Crown Line.** From the completed Sky Bells score, choose **Crown Line**. Pull the highlighted ring left for Reduction, down for Direct or right for Overdrive. With one legal pair, tap the ring. The figures predict output RPM and load at the hive after engagement. You can also drag a pair to the shaft or tap the pair and then the shaft. A smaller driver slows the next wheel and gives it more torque. Output shows the combined speed relative to Eastworks. Match the optional gallery ratio for 60 extra trade and the required beacon ratio to light each station. Queue one pair at any point during a lift. A gold ring reminds you at 80% of the plinth and gallery lifts and halfway through a beacon lift with an adjoining station. Tap the queued pair to refund its 65M brass before it engages. Press **V** to follow the drive across six streets.
 
 While a gallery rises, the next platform on that street unfolds beside it. During the beacon lift, drag a pair onto the new plinth to reserve it. The ratio hints switch to the next station. Its plinth starts from the street’s direct drive when the beacon seats. At the end of a street, tap the gold ring on its drive to visit the next street and reserve its first plinth. Tap **Back to beacon** to watch the lift finish. You can also wait for the camera to follow it automatically.
 
@@ -616,7 +616,8 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | `campaign-pacing` | Active, assisted and exploratory timing CSVs with milestones, gesture counts and long gaps in `pacing.md` |
 | `inspection-campaign` | Full route screenshots and the Windglass keyboard recording in `industry/windglass.wav` |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
-| `inspection-motion` | Bench, Brassworks and winder frames |
+| `inspection-motion` | Eastworks, Twinfalls crank inspection, Bench, Brassworks and winder frames |
+| `inspection-chapters` | Chapter picker, Duets, Night Post, Sky Bells, Encore and the Crown Line reservation replay |
 | `inspection-progression` | Pacing, branch comparisons, district lifts and route data |
 
 To retrieve the inspection artifacts together, use `gh run download RUN_ID --pattern 'inspection-*' --dir inspection`. Each suite gets its own subdirectory.

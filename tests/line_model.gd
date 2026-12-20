@@ -36,6 +36,23 @@ func combinations():
 			assert(todo.any(func(row):return L.gallery(row)==L.seal(n)))
 	print("Checked ",checked," legal gear trains")
 
+func forecast(s,k: int):
+	var estimate := L.preview(s,k)
+	var trial = s.simulation_copy()
+	if L.active(trial):
+		assert(L.prepare(trial,k))
+		var count_before := L.count(trial)
+		for j in 140:
+			if L.count(trial)>count_before: break
+			trial.advance(.5)
+		assert(L.count(trial)==count_before+1)
+	else: assert(L.fit(trial,k))
+	assert(is_equal_approx(estimate.x,L.load_at(trial)))
+	trial.advance(4.)
+	assert(L.active(trial))
+	var speed: float = trial.Honey.rpm(trial)*trial.Rime.ratio(trial)*L.ratio(trial,k)
+	assert(absf(estimate.y-speed)<.1,str([L.count(s),k,estimate.y,speed]))
+
 func _initialize():
 	combinations()
 	var menu = preload("res://chapters.gd").new()
@@ -47,8 +64,16 @@ func _initialize():
 		var worst := 0.
 		for i in 126:
 			var k := choice(s,seal)
+			if i<6 or i in [14,15,65,125]:
+				forecast(s,k)
+				var stopped = s.simulation_copy()
+				stopped.couplings[4] = 0
+				assert(L.preview(stopped,k).y==0.)
 			assert(L.fit(s,k),str([i,k,s.brass]))
 			assert(not L.fit(s,k) and not s.Wire.send(s,1,8))
+			if i<6 or i in [14,15,65]:
+				for pair in 3:
+					if L.legal(s,pair): forecast(s,pair)
 			if i==3 and not seal: check_live_save(s.simulation_copy())
 			if seal and i%3==2: check_neighbour(s,i)
 			var start := total

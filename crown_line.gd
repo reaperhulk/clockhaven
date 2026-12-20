@@ -67,6 +67,10 @@ static func next_stage(s) -> int:
 static func next_power(s) -> int:
 	return 0 if staging(s) else power(s)+(s.fleet.line.k-1 if active(s) else 0)
 
+# A reminder only. The player may reserve any time during the lift.
+static func cue(s) -> float:
+	return .5 if staging(s) else .8
+
 static func queued(s) -> bool:
 	return active(s) and s.fleet.line.has("next")
 
@@ -87,8 +91,22 @@ static func cancel(s) -> bool:
 	s.brass += COST
 	return true
 
+static func demand(s,n: int,j: int,r: float) -> float:
+	return (3.2+.34*j+.11*(n%6))*r*s.Rime.ratio(s)
+
 static func torque(s,k: int) -> float:
-	return (3.2+.34*stage(s)+.11*(site(s)%6))*ratio(s,k)*s.Rime.ratio(s)
+	return demand(s,site(s),stage(s),ratio(s,k))
+
+# Replace the current lift's load at the next handoff. The six street
+# takeoff wheels reset the input ratio before the next plinth starts.
+static func preview(s,k: int) -> Vector2:
+	if not legal(s,k): return Vector2.ZERO
+	var r := pow(40./28.,next_power(s)+k-1)
+	var load := demand(s,next_site(s),next_stage(s),r)
+	if not s.couplings[4]: return Vector2(load,0.)
+	var extra := load-load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	return Vector2(load,s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)*r)
 
 static func load_at(s) -> float:
 	return torque(s,s.fleet.line.k) if active(s) else 0.

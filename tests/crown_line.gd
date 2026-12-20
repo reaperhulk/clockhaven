@@ -23,21 +23,22 @@ func refit(t,d,v,n: int):
 	t.settle()
 	assert(d.tuning<0 and not d.wide and not L.missed(s,n) and L.active(s))
 
-func play(t):
+func play(t,from_chapter := false,early := false):
 	var g = t.game
 	var s = g.state
 	var v = t.map.sunline
 	var d = v.line
 	var start: float = t.elapsed
-	t.key(KEY_COMMA)
-	t.settle()
-	var p: Vector2 = v.wire.post.ENTRY.get_center()
-	t.pull(p,p)
-	t.settle()
-	assert(v.wire.post.bells.opened)
-	p = d.ENTRY.get_center()
-	t.pull(p,p)
-	t.settle()
+	if not from_chapter:
+		t.key(KEY_COMMA)
+		t.settle()
+		var p: Vector2 = v.wire.post.ENTRY.get_center()
+		t.pull(p,p)
+		t.settle()
+		assert(v.wire.post.bells.opened)
+		p = d.ENTRY.get_center()
+		t.pull(p,p)
+		t.settle()
 	assert(v.close==-13)
 	await t.capture("line-start")
 	var recovered := 0
@@ -45,11 +46,15 @@ func play(t):
 	var crossings := 0
 	var rigged := false
 	var staged: bool = t.decision==1. and not t.fieldwork
+	var pending := -1
 	for i in 126:
-		var k := 2 if L.active(s) else Policy.choice(s,t.decision>1. or t.fieldwork)
+		var k := pending if pending>=0 else Policy.choice(s,t.decision>1. or t.fieldwork)
+		assert(L.active(s)==(pending>=0))
+		pending = -1
 		if not L.active(s):
 			t.wait_for_drive(t.decision)
-			t.pull(d.plate(k).get_center(),d.socket(v,g))
+			var target: Vector2 = d.socket(v,g)
+			t.pull(target if early else d.plate(k).get_center(),target+d.DIRECTIONS[k]*100. if early else target)
 		assert(L.active(s) and s.fleet.line.k==k,str([i,d.notice]))
 		for step in 240:
 			if L.count(s)!=i: break
@@ -57,6 +62,15 @@ func play(t):
 			if staged and i%3==0 and L.progress(s)>=.12 and L.missed(s,i/3-1):
 				refit(t,d,v,i/3-1)
 				recovered += 1
+			if early and i%3<2 and not L.queued(s) and L.progress(s)>=L.cue(s):
+				if i==0: await t.capture("line-cue")
+				var socket: Vector2 = d.socket(v,g)
+				for pair in [2,1,0]:
+					if L.legal(s,pair):
+						t.pull(socket,socket if d.only_pair(s)>=0 else socket+d.DIRECTIONS[pair]*100.)
+						pending = pair
+						assert(L.queued(s) and s.fleet.line.next==pair)
+						break
 			if staged and L.last_beacon(s) and L.progress(s)>=.45 and not rigged:
 				t.settle()
 				await t.capture("line-last")
@@ -76,7 +90,7 @@ func play(t):
 				assert(b.draft==drums and s.brass==balance and not s.Skybridge.active(s))
 				await t.capture("line-drums")
 				rigged = true
-			if staged and L.staging(s) and not L.queued(s) and L.progress(s)>=.55:
+			if staged and L.staging(s) and not L.queued(s) and L.progress(s)>=(L.cue(s) if early else .55):
 				if L.crossing(s):
 					t.settle()
 					if not crossings: await t.capture("line-route")
@@ -90,7 +104,9 @@ func play(t):
 				var aim: Vector2 = d.socket(v,g)
 				assert(Rect2(85,196,1110,333).has_point(aim),str(aim))
 				if not reservations: await t.capture("line-neighbour")
-				t.pull(d.plate(2).get_center(),aim)
+				if early: t.pull(aim,aim+Vector2.RIGHT*100.)
+				else: t.pull(d.plate(2).get_center(),aim)
+				pending = 2
 				assert(L.queued(s) and d.bays[i/3+1].pairs.is_empty())
 				if crossings==1 and L.crossing(s):
 					var label: Vector2 = d.route_label(d.route_point(v,g)).get_center()
@@ -117,6 +133,7 @@ func play(t):
 		assert(t.gaps.all(func(gap): return gap[0]<34.) and t.elapsed-t.released<34.)
 		var excess := maxf(0.,t.elapsed-t.released-15.)
 		for gap in t.gaps: excess += maxf(0.,gap[0]-15.)
+		print("Crown Line excess beyond 15s ",excess)
 		assert(excess<.25*(t.elapsed-start),str(excess))
 		assert(L.stars(s)==L.SIZE-int(L.missed(s,L.SIZE-1)))
 		print("Recovered during lifts ",recovered)

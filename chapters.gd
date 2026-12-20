@@ -21,7 +21,7 @@ const STARTS := [
 	[40,"post","13h 58m","Pack numbered roofs on one line, then tap W or E to send."],
 	[40,"skybells","After Night Post","Choose a start beat and tap ringed bells, then their winch."],
 	[40,"encore","After Sky Bells","Choose Prelude, select phrases A to D and lift them to link their bells."],
-	[40,"crown_line","After Sky Bells","Drag a gear pair onto the glowing socket. Match the beacon ratio on the third shaft."],
+	[40,"crown_line","After Sky Bells","Pull the ring left, down or right to choose gears. Match the beacon on the third shaft."],
 	[40,"skybridge","15h 25m","Match the two rim speeds. Drag from the gold ring to the teal ring to haul the deck."],
 	[40,"lantern_freight","15h 47m","Drag a car to the gold ring. Book the next crossing while your cargo travels."],
 	[40,"banner","16h 19m","Tap keys to match the target. Pull the gold spindle to the teal one."],
