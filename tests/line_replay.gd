@@ -10,15 +10,23 @@ func run():
 	game.set_process(false)
 	map = game.north
 	settle()
-	var early := "--early" in OS.get_cmdline_user_args()
+	var sleeve := hands_on or "--drum" in OS.get_cmdline_user_args()
+	var early := sleeve or "--early" in OS.get_cmdline_user_args()
 	await preload("res://tests/crown_line.gd").new().play(self,true,early)
-	assert(s.Line.count(s)==126 and s.Line.stars(s)==41)
+	assert(s.Line.count(s)==126 and s.Line.stars(s)==(42 if sleeve else 41))
 	if early:
 		assert(gaps.all(func(gap): return gap[0]<30.) and elapsed-released<30.)
 		var excess := maxf(0.,elapsed-released-15.)
 		for gap in gaps: excess += maxf(0.,gap[0]-15.)
-		assert(excess<610. and elapsed<2750.)
+		if sleeve: assert(excess<330. and elapsed<2570.)
+		else: assert(excess<610. and elapsed<2750.)
 	report("crown_line")
 	report_captures()
 	print("PASS: Crown Line replay")
 	quit()
+
+func click(p: Vector2,down: bool,shift := true):
+	if down and elapsed-released>15. and OS.get_environment("LINE_GAPS")=="1":
+		var s = game.state
+		print("Gap %.2f ending at %.2f | %d complete | %.2f travel | %s queued"%[elapsed-released,elapsed,s.Line.count(s),s.Line.progress(s),s.Line.queued(s)])
+	super.click(p,down,shift)

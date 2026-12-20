@@ -258,6 +258,7 @@ func sync(v,map,s,angle: float):
 		if root:
 			root.queue_free()
 			root = null
+			drum = null
 			bays.clear()
 			lead.clear()
 			groups.clear()
@@ -326,6 +327,7 @@ func sync(v,map,s,angle: float):
 				b.stack[j].rotation.y = fmod(phase+b.offset,TAU)
 
 	present(v,map)
+	sync_drum(map,s)
 	bridge.sync(self,v,map,s)
 
 func enter(v,g,overview := false):
@@ -387,6 +389,86 @@ func toggle(v,g):
 	else: enter(v,g,not wide and not return_to_lift)
 
 const SHAFT := 67
+const DRUM := 68
+const RADIUS := .54
+const PULL := 66.
+const Metal = preload("res://metalwork.gd")
+var drum: MeshInstance3D
+var drums := {}
+
+func drum_point(v,g) -> Vector2:
+	var s = g.state
+	var j := L.stage(s)+1
+	return g.screen_point(v.root.to_global(axis(v,L.site(s),j)+U*(j*STRIDE+.21)))
+
+# One stepped winding drum follows the active driven hub. Keep its
+# flanges above the spokes and below the rotating beacon foot.
+func winding(teeth: int,large: bool) -> Mesh:
+	var key := teeth*2+int(large)
+	if drums.has(key): return drums[key]
+	var m := Metal.new()
+	var bore := teeth*.05*.245
+	m.ring(bore,RADIUS,.149,.058,INK,32,Metal.SEATED)
+	m.ring(RADIUS,RADIUS*L.WIDE,.149,.046,MINT if large else GOLD,32,Metal.SHAFT)
+	m.ring(.48,.54,.191,.026,GOLD if large else MINT,32,Metal.SEATED)
+	m.ring(.75,.81,.188,.032,GOLD,32,Metal.SEATED)
+	for i in 12:
+		m.bar(i*TAU/12.,.57,.73,.052,.184,.024,INK if i else Color.WHITE)
+	drums[key] = m.bake()
+	return drums[key]
+
+func sync_drum(map,s):
+	if not L.active(s) or L.site(s)<L.FIRST_DRUM:
+		if drum: drum.hide()
+		return
+	var pair: Array = bays[L.site(s)].pairs[L.stage(s)]
+	var gear: Node3D = pair[1]
+	if not drum:
+		drum = MeshInstance3D.new()
+		root.add_child(drum)
+		drum.material_override = map.city.metal
+	var mesh := winding(68-pair[2],L.wide(s))
+	if drum.mesh!=mesh: drum.mesh = mesh
+	drum.transform = gear.transform
+	drum.visible = gear.visible
+
+func drum_overlay(v,h,s):
+	if not L.active(s) or scouting or L.site(s)<L.FIRST_DRUM: return
+	var center := drum_point(v,h.game)
+	if L.wide(s):
+		h.ring(center,38,MINT)
+		return
+	if not L.available(s): return
+	var open := L.progress(s)>=L.PICKUP
+	var pulling := held==DRUM and pressed_pair==L.count(s)
+	if held>=0 and not pulling: return
+	var tint: Color = MINT if open else h.FAINT
+	h.ring(center,37,tint)
+	var cursor: Vector2 = h.game.north.pointer
+	var over: bool = h.mouse.distance_to(center)<=38.
+	if pulling:
+		h.ring(center,PULL,GOLD)
+		if cursor.distance_to(center)>5: h.game.north.arrow(h,center,cursor,GOLD)
+	if not pulling and not over:
+		if open:
+			var badge := center+Vector2(-61.,-79.)
+			h.panel(badge.x,badge.y,122,32,h.INK,tint,10)
+			h.label(badge.x,badge.y+22,"Pull outward",15,tint,true,122)
+		return
+	var normal := L.drum_preview(s,false)
+	var large := L.drum_preview(s,true)
+	var hint := "Pull past the gold ring" if pulling else "One wide drum per station"
+	if not open: hint = "Ready at 25% lift"
+	elif pulling and cursor.distance_to(center)>=PULL: hint = "Release for 1.5× cable per turn"
+	if large.x<=0.: hint = "Drive stopped" if not s.couplings[4] else "Not enough torque"
+	elif large.z>=normal.z: hint = "Keep the narrow drum for speed"
+	h.panel(82,207,281,144,h.INK,tint,12)
+	h.label(96,235,"Wide drum   •   "+L.PART[L.stage(s)],18,tint,true)
+	h.label(96,261,"Load   %.2f → %.2f N·m"%[normal.y,large.y],16,h.WHITE)
+	var eta := "%.1f → %.1f s"%[normal.z,large.z] if large.x>0. and normal.x>0. else "Stopped"
+	h.label(96,285,"Shaft   %.1f → %.1f rpm"%[normal.x,large.x],16,h.WHITE)
+	h.label(96,309,"Lift remaining   "+eta,16,h.WHITE)
+	h.label(96,334,hint,15,GOLD)
 const DIRECTIONS := [Vector2.LEFT,Vector2.DOWN,Vector2.RIGHT]
 var grip := Vector2.ZERO
 
@@ -439,6 +521,8 @@ func press(v,g,p: Vector2) -> bool:
 			var j := nearest(v,g,p,false)
 			if j>=0: held = 5+j
 	elif REFIT.has_point(p) and latest_missed(g.state)>=0: held = 66
+	elif not scouting and L.available(g.state) and L.progress(g.state)>=L.PICKUP and drum_point(v,g).distance_to(p)<=38.:
+		held = DRUM
 	elif route_available(g.state) and route_hit(v,g,p):
 		held = 65
 	elif not route_available(g.state) or scouting:
@@ -491,6 +575,11 @@ func release(v,g,p: Vector2):
 		adjust(v,g,p,pick)
 		return
 	if pressed_pair!=L.count(s) or L.count(s)==L.SIZE*3: return
+	if pick==DRUM:
+		if drum_point(v,g).distance_to(p)>=PULL and L.widen(s):
+			g.play_sound(g.LATCH,-8.)
+			g.save()
+		return
 	if pick==66 and REFIT.has_point(p):
 		var n := latest_missed(s)
 		if n>=0: open_refit(v,g,n)
@@ -594,14 +683,17 @@ func overlay(v,h) -> Array:
 	if live:
 		var k: int = s.fleet.line.k
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)*L.ratio(s,k)
-		var turns := L.turns(s)*p
-		help = "%.1f / %.1f turns   •   %.1f rpm   •   %.2f N·m at hive"%[turns,L.turns(s),rpm,L.load_at(s)]
+		var turns := L.revolutions(s)
+		help = "%.1f / %.1f turns   •   %.1f rpm   •   %.2f N·m at hive"%[turns,L.stroke(s)*L.turns(s)/L.travel(s),rpm,L.load_at(s)]
+		if L.wide(s): help = "Wide   •   "+help
 		if rpm<=.001: help = "Drive stopped   •   Try Reduction"
 		var y := 563 if j<2 or across else 630
 		h.panel(302,y-9,676,18,h.INK,h.EDGE,9)
 		h.draw_line(Vector2(323,y),Vector2(957,y),h.EDGE,8.,true)
 		h.draw_line(Vector2(323,y),Vector2(323+634*p,y),MINT,8.,true)
 		h.draw_circle(Vector2(323+634*p,y),8.,GOLD,true,-1.,true)
+	drum_overlay(v,h,s)
+	var pulling_drum := held==DRUM and pressed_pair==L.count(s)
 	if route_available(s):
 		var hub := route_point(v,g)
 		var caption := "First bridge" if L.last_beacon(s) else "Back to beacon" if scouting else "Street %d"%(street(n)+2)
@@ -611,7 +703,7 @@ func overlay(v,h) -> Array:
 		h.draw_line(r.get_center(),hub-Vector2(62,0),tint,3.,true)
 		h.panel(r.position.x,r.position.y,r.size.x,r.size.y,INK,tint,12)
 		h.label(r.position.x,hub.y+6,caption,17,tint,true,r.size.x)
-		if not scouting:
+		if not scouting and not pulling_drum:
 			var action := "Fit bridge drums" if L.last_beacon(s) else "Check reservation" if L.queued(s) else "Plan next street"
 			return [title,action+"   •   "+help]
 	if across:
@@ -667,6 +759,8 @@ func overlay(v,h) -> Array:
 				var forecast := L.preview(s,k)
 				var speed := "%.1f rpm"%forecast.y if forecast.y>.001 else "Stopped" if not s.couplings[4] else "Stall"
 				h.label(r.position.x,654,"%s   •   %.2f N·m"%[speed,forecast.x],16,MINT if forecast.y>.001 else GOLD,false,258)
+	if pulling_drum:
+		return [title,"One wide drum per station   •   Release inside the ring to cancel"]
 	return [title,notice if notice else help]
 
 func marker(v,g,i: int,overview: bool) -> Vector2:

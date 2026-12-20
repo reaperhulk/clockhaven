@@ -4003,10 +4003,14 @@ func controls_menu():
 					["Fit seal","Earn 60 trade"],
 					["V","Discard preview"]])
 			else:
+				advice = [
+					"From station four, pull the turning hub outward after 25% lift. Release inside the gold ring to cancel.",
+					"One wide drum per station pulls 50% more cable per turn and needs 50% more torque. Compare times first."]
 				control_section(670,175,"Crown Line",[
 					["Pull ring ← / ↓ / →","Slow / Direct / Fast"],
 					["One valid pair","Tap ring for 65M"],
 					["Next ring","Queue during lift"],
+					["Turning hub","Pull out for a wide drum"],
 					["Refit","Recover a seal during a lift"],
 					["V","See the whole line"],
 					["Sky Bells","Return to scores"]])

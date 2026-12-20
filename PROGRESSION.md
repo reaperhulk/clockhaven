@@ -18,7 +18,7 @@ These are cumulative first-play targets. A player can reach every location in on
 
 ## Reading the campaign timing report
 
-The `campaign-pacing` artifact compares four simulated routes through Daybreak. Active and Hands-on use one-second decisions. Hands-on combines temporary pump settings, fast hoists, brass recovery, earlier polishing passes, steam recovery, grafts across walkways, Rainworks crossflow, Highlift water planning and shaft reservations in one run. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All four play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.
+The `campaign-pacing` artifact compares four simulated routes through Daybreak. Active and Hands-on use one-second decisions. Hands-on combines temporary pump settings, fast hoists, brass recovery, earlier polishing passes, steam recovery, grafts across walkways, Rainworks crossflow, Highlift water planning, shaft reservations and wide winding drums in one run. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All four play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.
 
 The first 16:09 in all four full campaigns comes from one fixed script. Use the opening tables to evaluate the fifteen-minute target. The first table varies six routes, seven assistance policies, three placement delays and three gearing policies. The second compares 72 pairs of runs through Tideforge and Cloudspire. These carry their own balance and shaft state through all ten beacons. After Exchange each run tries both holding the current drum ratio and enabling automatic shifts. These trials stop at Crown. Their times cannot simply replace the opening in a full campaign because later play depends on resources and upgrades.
 
@@ -104,7 +104,7 @@ Treat these as repeatable simulation measurements. Compare with fresh playtest s
 
 ## Crown Line after Sky Bells
 
-A train of 34-tooth wheels carries power from the last Eastworks street to six branches. Each of the 42 stations has three pairs. Each pair costs 65 million brass and adds 22 trade on completion. A 28-tooth driver turning a 40-tooth wheel multiplies speed by 0.7. Reversing the pair cancels that reduction. Torque changes inversely for an ideal mesh. The load at the hive includes the upstream Rimeworks ratio. Each lift requires four to seven revolutions of its output shaft. A queued pair engages at the exact travel limit of the previous lift.
+A train of 34-tooth wheels carries power from the last Eastworks street to six branches. Each of the 42 stations has three pairs. Each pair costs 65 million brass and adds 22 trade on completion. A 28-tooth driver turning a 40-tooth wheel multiplies speed by 0.7. Reversing the pair cancels that reduction. Torque changes inversely for an ideal mesh. The load at the hive includes the upstream Rimeworks ratio. A narrow drum takes four to seven revolutions of its output shaft per lift. A queued pair engages at the exact travel limit of the previous lift.
 
 Pull a shaft ring left for Reduction, down for Direct or right for Overdrive. Only legal choices appear while dragging. If only one pair fits, tap the ring. The picker estimates settled output RPM and the load in N·m at the hive for each option. For a queued pair it subtracts the lifting pair’s load, then forecasts the next stage with the current governor settings. Changing the drive before handoff can change the result.
 
@@ -124,9 +124,13 @@ Three replays from the same Crown Line chapter save used one-second decisions an
 | During the gallery lift | 46m 57.5s | 41 | 225 | 13m 39s |
 | During the plinth lift | 47m 02.5s | 41 | 225 | 10m 43.5s |
 
-The optional ring replay uses the same one-second decision policy, with all 84 gallery and beacon pairs queued during the preceding lifts. It reserves at 80% of plinth and gallery travel and 50% of beacon travel. The gold ring is a reminder. Earlier reservations are valid. Run `godot --headless --script tests/line_replay.gd` for the active baseline and append `-- --early` to use the ring reminders. The main campaign comparison still uses the baseline.
+The optional ring replay uses the same one-second decision policy, with all 84 gallery and beacon pairs queued during the preceding lifts. It reserves at 80% of plinth and gallery travel and 50% of beacon travel. The gold ring is a reminder. Earlier reservations are valid. Run `godot --headless --script tests/line_replay.gd` for the active baseline and append `-- --early` to use the ring reminders. The Active campaign uses the baseline.
 
 On the same chapter save, following the reminders took 45m 21s against 47m 02.5s for the baseline. Both routes earned 41 seals. The longest pointer gap fell from 31s to 28.5s, and total time beyond 15s per gap fell from 10m 43.5s to 9m 52s.
+
+Starting at station four, pull outward from a turning hub at or after 25% travel. Release beyond the gold ring to engage a wider drum for the rest of the lift. Each station has one sleeve. The wider groove takes up 1.5 times as much cable per turn and reflects 1.5 times the torque. The gear teeth and beacon ratio stay the same. The preview compares steady shaft speed, load and remaining time. The lift keeps the travel already wound when the governor shifts. The sleeve clears at the next station.
+
+The Hands-on route (`tests/line_replay.gd -- --early --drum`) tries each drum position in order, then saves the sleeve for each beacon. It spends one second on each pull. The queue reminder moves to 68% on widened beacon lifts. At the final station the route chooses Direct, Reduction and Direct to earn the last seal during construction. Reminders come at 68% and 54% on that station’s direct plinth and slow gallery. The same chapter save reached all 42 seals in 42m19.4s. The longest gap was 27.5s and the sum of time beyond 15s per gap fell to 5m02.5s. Set `LINE_GAPS=1` to log each long interval with shaft progress and queue state.
 
 The plinth lift follows the reservation made during the previous beacon. Refitting here breaks up a longer interval between gestures. The 27 recovered seals add 1,620 trade. The last station has no following plinth, so its missing seal is available through the overview. The small differences in chapter time reflect when the replay samples completion.
 

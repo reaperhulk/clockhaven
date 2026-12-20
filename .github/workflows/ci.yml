@@ -581,7 +581,7 @@ jobs:
       - name: Replay Crown Line shaft gestures and reservations
         if: matrix.suite == 'chapters'
         run: |
-          XDG_DATA_HOME="$RUNNER_TEMP/line-replay" NORTH_SHOTS="$RUNNER_TEMP/inspection/crown-line" xvfb-run -a python3 tools/check_godot.py --timeout 200 --expect "PASS: Crown Line replay" godot --audio-driver Dummy --script tests/line_replay.gd -- --early
+          XDG_DATA_HOME="$RUNNER_TEMP/line-replay" NORTH_SHOTS="$RUNNER_TEMP/inspection/crown-line" xvfb-run -a python3 tools/check_godot.py --timeout 200 --expect "PASS: Crown Line replay" godot --audio-driver Dummy --script tests/line_replay.gd -- --early --drum
 
       - name: Exercise chapter picker and check Duets rendering cost
         if: matrix.suite == 'chapters'

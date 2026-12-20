@@ -23,8 +23,44 @@ func refit(t,d,v,n: int):
 	t.settle()
 	assert(d.tuning<0 and not d.wide and not L.missed(s,n) and L.active(s))
 
+func drum(t,d,v,record: bool):
+	var s = t.game.state
+	var g = t.game
+	t.settle()
+	var p: Vector2 = d.drum_point(v,g)
+	var end := p+Vector2.RIGHT*92.
+	var id := L.count(s)
+	assert(Rect2(80,196,1100,344).has_point(p),str([p,id]))
+	if record:
+		t.pull(p,p+Vector2.RIGHT*46.)
+		assert(not L.wide(s))
+	t.click(p,true,false)
+	assert(d.held==d.DRUM,str([p,id,d.held]))
+	t.move_to(end)
+	t.wait_for_drive(t.decision)
+	assert(id==L.count(s))
+	var angle: float = d.drum.rotation.y
+	var start := L.progress(s)
+	var turns := L.revolutions(s)
+	var load := L.load_at(s)
+	var after := L.drum_preview(s,true)
+	if record: await t.capture("drum-preview-"+str(L.stage(s)))
+	t.click(end,false,false)
+	assert(L.wide(s) and not L.widen(s))
+	assert(is_equal_approx(L.load_at(s),load*L.WIDE))
+	assert(is_equal_approx(start,L.progress(s)) and is_equal_approx(turns,L.revolutions(s)))
+	assert(is_equal_approx(s.Honey.forecast(s,s.Honey.gear(s)).z*s.Rime.ratio(s)*L.ratio(s,s.fleet.line.k),after.x))
+	t.wait_for_drive(.1)
+	var delta := L.revolutions(s)-turns
+	assert(absf((L.progress(s)-start)*L.turns(s)-L.WIDE*delta)<.00001)
+	var moved := absf(angle_difference(angle,d.drum.rotation.y))
+	assert(absf(moved-TAU*delta)<.0003,str([id,moved,delta*TAU]))
+	assert(d.drum.transform.is_equal_approx(d.bays[L.site(s)].pairs[L.stage(s)][1].transform))
+	if record: await t.capture("drum-wide-"+str(L.stage(s)))
+
 func play(t,from_chapter := false,early := false):
-	early = early or t.hands_on
+	var use_drum: bool = t.hands_on or "--drum" in OS.get_cmdline_user_args()
+	early = early or use_drum
 	var g = t.game
 	var s = g.state
 	var v = t.map.sunline
@@ -48,6 +84,7 @@ func play(t,from_chapter := false,early := false):
 	var rigged := false
 	var staged: bool = t.decision==1. and not t.fieldwork
 	var pending := -1
+	var sleeves := 0
 	for i in 126:
 		var k := pending if pending>=0 else Policy.choice(s,t.decision>1. or t.fieldwork)
 		assert(L.active(s)==(pending>=0))
@@ -63,10 +100,17 @@ func play(t,from_chapter := false,early := false):
 			if staged and i%3==0 and L.progress(s)>=.12 and L.missed(s,i/3-1):
 				refit(t,d,v,i/3-1)
 				recovered += 1
+			if use_drum and L.available(s) and L.progress(s)>=L.PICKUP:
+				# Try the first two shaft positions, then save the wide
+				# drum for the longest lift at each subsequent station.
+				if i%3==mini(2,sleeves):
+					await drum(t,d,v,sleeves<3)
+					sleeves += 1
 			if early and i%3<2 and not L.queued(s) and L.progress(s)>=L.cue(s):
 				if i==0: await t.capture("line-cue")
 				var socket: Vector2 = d.socket(v,g)
 				for pair in [2,1,0]:
+					if use_drum and i/3==L.SIZE-1 and i%3==0 and L.next_power(s)+pair-1!=L.seal(L.SIZE-1): continue
 					if L.legal(s,pair):
 						t.pull(socket,socket if d.only_pair(s)>=0 else socket+d.DIRECTIONS[pair]*100.)
 						pending = pair
@@ -105,9 +149,10 @@ func play(t,from_chapter := false,early := false):
 				var aim: Vector2 = d.socket(v,g)
 				assert(Rect2(85,196,1110,333).has_point(aim),str(aim))
 				if not reservations: await t.capture("line-neighbour")
-				if early: t.pull(aim,aim+Vector2.RIGHT*100.)
-				else: t.pull(d.plate(2).get_center(),aim)
-				pending = 2
+				# Plan the final seal now. There is no following plinth for a refit.
+				pending = 1 if use_drum and L.next_site(s)==L.SIZE-1 else 2
+				if early: t.pull(aim,aim+d.DIRECTIONS[pending]*100.)
+				else: t.pull(d.plate(pending).get_center(),aim)
 				assert(L.queued(s) and d.bays[i/3+1].pairs.is_empty())
 				if crossings==1 and L.crossing(s):
 					var label: Vector2 = d.route_label(d.route_point(v,g)).get_center()
@@ -124,6 +169,9 @@ func play(t,from_chapter := false,early := false):
 		assert(L.count(s)==i+1)
 		if i%3==2: t.settle()
 		if i in [2,62,125]: await t.capture("line-"+str(i))
+	if use_drum:
+		print("Wide drums ",sleeves)
+		assert(sleeves==L.SIZE-L.FIRST_DRUM)
 	assert(reservations==(L.SIZE-1 if staged else 0))
 	assert(crossings==(L.STREETS.size()-1 if staged else 0) and rigged==staged)
 	if staged:
@@ -138,7 +186,7 @@ func play(t,from_chapter := false,early := false):
 		assert(excess<.25*(t.elapsed-start),str(excess))
 		assert(L.stars(s)==L.SIZE-int(L.missed(s,L.SIZE-1)))
 		print("Recovered during lifts ",recovered)
-	assert(L.stars(s)==(42 if t.decision>1. or t.fieldwork else 14+recovered))
+	assert(L.stars(s)==(42 if t.decision>1. or t.fieldwork else 14+recovered+int(use_drum)))
 	t.key(KEY_ESCAPE)
 	t.settle()
 	print("PASS: Crown Line | %.2f seconds | %.2f cumulative | %d seals"%[t.elapsed-start,t.elapsed+t.crown,L.stars(s)])

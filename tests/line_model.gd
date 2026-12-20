@@ -53,6 +53,55 @@ func forecast(s,k: int):
 	var speed: float = trial.Honey.rpm(trial)*trial.Rime.ratio(trial)*L.ratio(trial,k)
 	assert(absf(estimate.y-speed)<.1,str([L.count(s),k,estimate.y,speed]))
 
+# Shift with a reservation in place, then stop, save, reload and cross
+# the clutch boundary both offline and in half-second steps.
+func check_drum(s):
+	var id := L.count(s)
+	assert(not L.widen(s))
+	for tick in 120:
+		if L.progress(s)>=.31: break
+		s.advance(.25)
+	var stopped = s.simulation_copy()
+	stopped.couplings[4] = 0
+	assert(not L.widen(stopped))
+	var next := -1
+	for k in 3:
+		if L.legal(s,k):
+			next = k
+			break
+	assert(L.prepare(s,next))
+	var before := L.progress(s)
+	var rotation := L.revolutions(s)
+	var eta := L.drum_preview(s,true)
+	var stroke := L.stroke(s)
+	var funds: float = s.brass
+	assert(L.widen(s) and L.queued(s) and not L.widen(s))
+	assert(is_equal_approx(eta.y,L.load_at(s)) and L.stroke(s)<stroke)
+	assert(is_equal_approx(L.progress(s),before) and is_equal_approx(rotation,L.revolutions(s)))
+	assert(s.brass==funds and s.save_game()==OK)
+	var loaded = preload("res://kingdom.gd").new()
+	loaded.restore(0.)
+	assert(L.wide(loaded) and L.queued(loaded) and is_equal_approx(L.progress(loaded),before))
+	assert(is_equal_approx(L.limit(s),L.limit(loaded)))
+	var slot: int = loaded.couplings[4]
+	loaded.couplings[4] = 0
+	loaded.advance_offline(90.)
+	assert(is_equal_approx(before,L.progress(loaded)))
+	loaded.couplings[4] = slot
+	var stepped = loaded.simulation_copy()
+	var time := 0.
+	for tick in 300:
+		stepped.advance(.5)
+		if L.count(stepped)==id or time: continue
+		time = .5*(tick+1)
+		assert(not L.wide(stepped) and L.available(stepped)==(id%3==2))
+		assert(stepped.fleet.line.k==next)
+	assert(time and absf(time-eta.z)<1.,str([id,time,eta]))
+	loaded.advance_offline(150.)
+	assert(L.count(loaded)==id+2 and loaded.fleet.line==stepped.fleet.line)
+	assert(is_equal_approx(loaded.brass,stepped.brass))
+	print("Drum trip ",id," predicted ",eta.z," measured ",time)
+
 func _initialize():
 	combinations()
 	var menu = preload("res://chapters.gd").new()
@@ -74,6 +123,7 @@ func _initialize():
 			if i<6 or i in [14,15,65]:
 				for pair in 3:
 					if L.legal(s,pair): forecast(s,pair)
+			if i in [9,10,11,14] and not seal: check_drum(s.simulation_copy())
 			if i==3 and not seal: check_live_save(s.simulation_copy())
 			if seal and i%3==2: check_neighbour(s,i)
 			var start := total

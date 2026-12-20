@@ -7,6 +7,9 @@ const TEETH := [28,34,40]
 const NAMES := ["Reduction","Direct","Overdrive"]
 const PART := ["Plinth","Gallery","Beacon"]
 const COST := 65000000
+const WIDE := 1.5
+const FIRST_DRUM := 3
+const PICKUP := .25
 
 static func open(s) -> bool:
 	return s.Post.Music.count(s)==78
@@ -69,6 +72,12 @@ static func next_power(s) -> int:
 
 # A reminder only. The player may reserve any time during the lift.
 static func cue(s) -> float:
+	if wide(s) and staging(s): return .68
+	# The last seal path has a direct plinth and a slow gallery.
+	# Prompt sooner so the last beacon can be staged mid-rise.
+	if site(s)==SIZE-1 and active(s):
+		if stage(s)==0 and s.fleet.line.k==1: return .68
+		if stage(s)==1 and power(s)==0: return .54
 	return .5 if staging(s) else .8
 
 static func queued(s) -> bool:
@@ -108,8 +117,37 @@ static func preview(s,k: int) -> Vector2:
 	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
 	return Vector2(load,s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)*r)
 
+# One detachable sleeve per station. The cable moves farther per
+# output turn in the same proportion as the extra reflected torque.
+static func wide(s) -> bool:
+	return active(s) and s.fleet.line.has("pickup")
+
+static func available(s) -> bool:
+	return active(s) and site(s)>=FIRST_DRUM and not s.fleet.line.has("sleeve")
+
 static func load_at(s) -> float:
-	return torque(s,s.fleet.line.k) if active(s) else 0.
+	if not active(s): return 0.
+	return torque(s,s.fleet.line.k)*(WIDE if wide(s) else 1.)
+
+# Settled shaft rpm, reflected load, seconds left for each drum size.
+static func drum_preview(s,large: bool) -> Vector3:
+	if not active(s): return Vector3.ZERO
+	var k: int = s.fleet.line.k
+	var factor := WIDE if large else 1.
+	var load := torque(s,k)*factor
+	var extra := load-load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	var rpm: float = s.Honey.forecast(s,gear,extra).z*s.Rime.ratio(s)*ratio(s,k) if s.couplings[4] else 0.
+	return Vector3(rpm,load,60.*turns(s)*(1.-progress(s))/(rpm*factor) if rpm>0. else INF)
+
+static func widen(s) -> bool:
+	if not available(s) or progress(s)<PICKUP or progress(s)>=1.: return false
+	if drum_preview(s,true).x<=0.: return false
+	var w: Dictionary = s.fleet.line
+	w.pickup = s.Honey.travel(s)-w.start
+	w.sleeve = stage(s)
+	s.Honey.tune(s)
+	return true
 
 static func turns(s) -> float:
 	return 4.+stage(s)+float(site(s)%3)*.5
@@ -119,12 +157,24 @@ static func travel(s) -> float:
 
 static func progress(s) -> float:
 	if not active(s): return 0.
-	return clampf((s.Honey.travel(s)-s.fleet.line.start)/travel(s),0.,1.)
+	var w: Dictionary = s.fleet.line
+	var arc: float = s.Honey.travel(s)-w.start
+	if wide(s): arc = w.pickup+(arc-w.pickup)*WIDE
+	return clampf(arc/travel(s),0.,1.)
+
+static func revolutions(s) -> float:
+	if not active(s): return 0.
+	return (s.Honey.travel(s)-s.fleet.line.start)*turns(s)/travel(s)
+
+static func stroke(s) -> float:
+	if not wide(s): return travel(s)
+	var pickup: float = s.fleet.line.pickup
+	return pickup+(travel(s)-pickup)/WIDE
 
 static func limit(s) -> float:
 	if not active(s): return INF
 	var h: Dictionary = s.fleet.hive
-	return h.anchor+(s.fleet.line.start+travel(s)-h.travel)/s.Honey.ratio(h.gear)
+	return h.anchor+(s.fleet.line.start+stroke(s)-h.travel)/s.Honey.ratio(h.gear)
 
 static func fit(s,k: int) -> bool:
 	if not legal(s,k) or s.Post.busy(s) or s.brass<COST: return false
@@ -140,6 +190,8 @@ static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.line
 	if stage(s)==2 and power(s)==seal(site(s)): w.stars += 1
+	w.erase("pickup")
+	if stage(s)==2: w.erase("sleeve")
 	w.parts.append(w.k)
 	if w.has("next"):
 		w.k = w.next

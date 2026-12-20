@@ -150,7 +150,7 @@ def openings(folder):
 def compare(active, hands_on):
     print("\n### One-second decisions with the new controls\n")
     print("Hands-on uses temporary cylinders, two-speed hoists, brass recovery, "
-          "earlier polishing passes, steam recovery, grafts across walkways, Rainworks crossflow, Highlift water planning and Crown Line reservations. The same save carries "
+          "earlier polishing passes, steam recovery, grafts across walkways, Rainworks crossflow, Highlift water planning, Crown Line reservations and wide winding drums. The same save carries "
           "forward through every section of each run. Time saved is local to the section. "
           "Brass is the balance when leaving it.\n")
     print("| Section | Time saved | Longest gap, active → hands-on | Brass, active → hands-on |")
