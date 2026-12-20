@@ -92,6 +92,9 @@ void fragment() {
 #ifdef HANDWHEEL
 	if (surface_detail) base = engrave(base,local_point,footprint);
 #endif
+#ifdef BENCH_PLATE
+	if (abs(local_point.y + .02) < .0005) base = plate_finish(base,local_point.xz,footprint,surface_detail);
+#endif
 	float wear = 0.5;
 	float fleck = 0.5;
 	float bands = 0.0;

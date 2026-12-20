@@ -70,6 +70,12 @@ At city scale High submitted 1,026,128 primitives against Auto's 570,982. Auto r
 
 For each candidate, compare the same gear poses and a moving camera at 1280 × 800 and 2560 × 1600. Record p95 frame time, GPU memory and visible artifacts. At 60 Hz the entire frame has 16.67 ms. At 120 Hz it has 8.33 ms. A software rasterizer or virtual Mac cannot establish either budget on a player's GPU.
 
+### Winding bench in 0.13.521
+
+The bench uses a single painted batch for the fixed sockets, base and brass fittings. Its shader estimates occlusion on the top face from the distance to each fixed seat. The field follows the plate as it folds. The removable wheel and moving gears only cast live shadows. Keep the socket, compass and rim dimensions in `bench_plate.gdshader` in sync with `Island.terrain`. The input bearing takes its position from the lift axis.
+
+The fine inlay fades as the footprint grows from 0.006 to 0.025 bench units. With detail off the recess remains. Run `CAPTURE_DIR=/tmp/lighting godot --audio-driver Dummy --script tests/lighting.gd` for a fixed pair with directional shadows disabled. The test checks contact luminance, the red minus blue response of the inlay and the open plate beyond it. On Godot 4.8 with llvmpipe at 1280 × 800 the two captures each submitted 24 draws and 48,002 primitives. Rounding the sockets and compass roses to 64 segments and the larger plate and scale to 128 added 2,616 primitives to this opening view. The bench stops drawing once it folds away. The socket edge went from 0.273 to 0.116 luminance while the open paint stayed at 0.277. These measurements do not establish GPU frame time.
+
 ### Input handwheel in 0.13.499
 
 The handwheel finish uses part coordinates for the paired channels, inset pins and enamel rosette. Its polished tooth edge follows a three-sample approximation of the cutter profile. The existing mesh still determines tooth contact and silhouette. The shader fades the engraving between pixel footprints of 0.6% and 1.7% of the pitch radius. The footprint combines the squared lengths of the two screen derivatives so rotation alone cannot change the fade.

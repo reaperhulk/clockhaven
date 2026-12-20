@@ -10,6 +10,7 @@ func run():
 	game.benchmarking = true
 	root.add_child(game)
 	game.set_process(false)
+	await check_plate()
 	game.state.levels = [5,5,5,1]
 	game.state.projects = [3,3,4,4,4]
 	game.state.couplings = [1,2,1,2,1]
@@ -159,3 +160,48 @@ func check_studio():
 	assert(total[0]>0 and absf(total[1]/total[0]-1.)<.05)
 	assert(detail[0]>3.*detail[1] and detail[1]>0)
 	print("PASS: studio folds, highlight headroom and roughness response ", detail)
+
+# Sample the front of the raised socket, where the camera can see the
+# plate up to its edge. Nothing movable should shade these measurements.
+func check_plate():
+	var view: Array = [game.focus,game.pitch,game.yaw,game.zoom,game.display.shadows]
+	game.hud.hide()
+	game.focus = Vector3(1.39,0.,2.56)
+	game.pitch = 1.18
+	game.yaw = -.22
+	game.zoom = 3.3
+	game.display.shadow_quality(0,false)
+	var bench: Node3D = game.island.bench
+	var plate: MeshInstance3D
+	for node in bench.get_children():
+		if node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.shader==preload("res://bench_plate.gdshader"):
+			plate = node
+	assert(plate)
+	var material := plate.material_override
+	var costs := []
+	var readings := []
+	for applied in [false,true]:
+		plate.material_override = material if applied else preload("res://batch.gd").painted
+		await capture("bench-seat" if applied else "bench-flat")
+		costs.append([Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+		var frame := root.get_texture().get_image()
+		var values := Vector3.ZERO
+		var radii := PackedFloat32Array([.754,.803,.92])
+		for i in 3:
+			for j in 21:
+				var p: Vector3 = Vector3(1.88,-.02,0.)+Vector3.BACK.rotated(Vector3.UP,-.70+.03*j)*radii[i]
+				var pixel: Vector2i = Vector2i(game.screen_point(bench.to_global(p)))
+				var color := frame.get_pixelv(pixel)
+				# Detect brass by warmth, independent of overall exposure.
+				values[i] += (color.r-color.b if i==1 else color.get_luminance())/21.
+		readings.append(values)
+	print("Bench contact, brass line and open plate ",readings," draws and primitives ",costs)
+	assert(costs[0]==costs[1])
+	assert(readings[1].x<readings[0].x*.90 and readings[1].y>readings[0].y+.10)
+	assert(absf(readings[1].z-readings[0].z)<.002)
+	game.display.shadow_quality(view[4],false)
+	game.focus = view[0]
+	game.pitch = view[1]
+	game.yaw = view[2]
+	game.zoom = view[3]
+	game.update_camera()

@@ -827,14 +827,14 @@ func build_handwheel(movement: Node3D, origin: Vector3):
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
-		drum(bench,UP*l[0],l[1],l[2],l[3],-1,64)
+		drum(bench,UP*l[0],l[1],l[2],l[3],-1,128)
 	for i in 36:
 		var a := TAU*i/36
 		box(bench,ring_point(a,2.76,-0.03),Vector3(0.055,0.05,0.15),GOLD).rotation.y = a
 	# The starter plate carries two sockets and an engraved scale.
 	var etching := Metalwork.new(true)
-	etching.ring(2.58,2.62,-0.009,0.025,BRASS)
-	etching.ring(2.82,2.88,-0.009,0.025,BRASS)
+	etching.ring(2.58,2.62,-0.009,0.025,BRASS,128)
+	etching.ring(2.82,2.88,-0.009,0.025,BRASS,128)
 	for i in 120:
 		var a := i*TAU/120
 		var mark := ring_point(a,2.69)
@@ -848,9 +848,9 @@ func terrain():
 	for side in [-1,1]:
 		var rose := Metalwork.new(true)
 		var brass := Color("ad874c")
-		rose.ring(0,0.51,0.003,0.006,INK,48)
-		rose.ring(0.49,0.51,0.011,0.01,brass,48)
-		rose.ring(0.365,0.378,0.011,0.01,brass,48)
+		rose.ring(0,0.51,0.003,0.006,INK,64)
+		rose.ring(0.49,0.51,0.011,0.01,brass,64)
+		rose.ring(0.365,0.378,0.011,0.01,brass,64)
 		for j in 32:
 			var a := TAU*j/32
 			rose.bar(a,0.405 if j%4==0 else 0.442,0.475,0.018,0.011,0.01,brass)
@@ -867,8 +867,8 @@ func terrain():
 	etching.attach(bench,metal)
 	for side in [-1,1]:
 		var p := Vector3(1.88*side,0.01,0)
-		drum(bench,p,0.74,0.1,GOLD)
-		drum(bench,p+UP*0.06,0.67,0.07,DARK)
+		drum(bench,p,0.74,0.1,GOLD,-1,64)
+		drum(bench,p+UP*0.06,0.67,0.07,DARK,-1,64)
 		for j in 10:
 			drum(bench,p+ring_point(j*TAU/10,0.62,0.12),0.035,0.045,GOLD,-1,6)
 		if side == 1:
@@ -899,11 +899,17 @@ func terrain():
 			drum(bench,p+UP*0.23,0.041,0.27,BRONZE,-1,8)
 	# The boss and the rail share their top plane at deployment.
 	drum(bench,LIFT_AXIS-bench.position+UP*BENCH_TOP*.5,.18,-BENCH_TOP,BRONZE)
-	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE)
+	drum(bench,Vector3(0,0.026,-2.1),0.74,0.1,BRONZE,-1,64)
 	build_winding_lift()
 	build_lamps()
 	bench.set_meta("joint",true)
 	Batch.bake_upright(bench)
+	for part in bench.get_children():
+		if part is MeshInstance3D and part.material_override==Batch.painted:
+			part.material_override = ShaderMaterial.new()
+			part.material_override.shader = preload("res://bench_plate.gdshader")
+			part.material_override.set_shader_parameter("painted_batch",true)
+			part.material_override.set_shader_parameter("boss_z",LIFT_AXIS.z-bench.position.z)
 	deck = group(self,Vector3.ZERO)
 	deck.set_meta("joint",true)
 	village = group(self,Vector3.ZERO)
