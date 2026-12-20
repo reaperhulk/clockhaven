@@ -71,9 +71,31 @@ static func demand(s,mode: int) -> float:
 static func load_at(s) -> float:
 	return demand(s,s.fleet.dials.mode)
 
+# Signed speeds in the same coordinates as angles(). The two clutch
+# inputs continue to turn even when their outputs below are locked.
+static func speeds(s) -> Vector3:
+	if not active(s) or not s.couplings[4]: return Vector3.ZERO
+	var mode: int = s.fleet.dials.mode
+	var inlet: float = s.Honey.rpm(s)*s.Rime.ratio(s)
+	var sun := inlet*input(mode,0)
+	var ring := inlet*input(mode,1)
+	return Vector3(sun,ring,carrier(sun,ring))
+
+# Input torque, available torque, settled pointer rpm and gearbox index.
+# Predict the gear that will actually engage, including a manual hold.
+static func forecast(s,mode: int) -> Vector4:
+	var extra: float = demand(s,mode)-s.Honey.work(s)
+	var k: int = s.Honey.gear(s)
+	if s.Honey.shifting(s) and s.couplings[4]: k = s.Honey.best_gear(s,extra)
+	var v: Vector3 = s.Honey.forecast(s,k,extra)
+	if not s.couplings[4]: return Vector4(v.x,0.,0.,k)
+	return Vector4(v.x,v.y,v.z*gain(s,mode),k)
+
+static func seconds(s,mode: int,rpm: float) -> float:
+	return distance(s,mode)*60./(TAU*absf(rpm)) if rpm!=0. else INF
+
 static func estimate(s,mode: int) -> float:
-	var rpm: float = s.Delta.output(s,demand(s,mode)).z*absf(gain(s,mode))
-	return distance(s,mode)*60./(TAU*rpm) if rpm>0. else INF
+	return seconds(s,mode,forecast(s,mode).z)
 
 static func automatic(s) -> bool:
 	return count(s)>=48 and s.fleet.dials.lessons>=LEARN
@@ -86,7 +108,8 @@ static func engage(s,mode: int) -> bool:
 	if not d.trim:
 		if s.brass<PRICE: return false
 		d.armed = automatic(s)
-		d.efficient = count(s)>=24 and estimate(s,mode)<=estimate(s,1-mode)
+		var eta := estimate(s,mode) if count(s)>=24 else INF
+		d.efficient = is_finite(eta) and eta<=estimate(s,1-mode)
 		s.brass -= PRICE
 	var h: Dictionary = s.fleet.hive
 	h.travel = s.Honey.travel(s)

@@ -284,6 +284,18 @@ func route(g,mode: int) -> PackedVector2Array:
 		path.append(origin+right*sin(theta)+down*cos(theta))
 	return path
 
+# Viewed from above, rotation about +Y carries the downward index right.
+func indicator(h,p: Vector2,theta: float,color: Color):
+	var axis := Vector2(sin(theta),cos(theta))
+	h.draw_circle(p,19,h.INK)
+	h.draw_arc(p,18,0.,TAU,40,h.EDGE,2.,true)
+	for i in 12:
+		var tick := Vector2.DOWN.rotated(i*TAU/12.)
+		h.draw_line(p+tick*14.,p+tick*17.,h.FAINT,1.,true)
+	h.draw_line(p,p+axis*15.,color,3.,true)
+	h.draw_circle(p+axis*15.,3.,color)
+	h.draw_circle(p,4.,color)
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -326,39 +338,52 @@ func overlay(h) -> Array:
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,156,"Astrolabes",27,h.WHITE,true)
 	h.label(812,192,"24M brass per star" if n<A.SIZE else "Six constellations restored",19,h.GOLD,true)
+	var phase := A.angles(s,A.bay(s))
+	var rpm := A.speeds(s)
+	var live := A.active(s)
 	for j in 3:
 		var y := 211+86*j
-		var on: bool = d.mode==j or (d.armed and j==2)
-		var selected := preview==j
-		var ink: Color = h.MINT if on or selected else h.WHITE
-		h.panel(812,y,395,76,h.PANEL,ink if on or selected else h.EDGE,11)
-		h.label(828,y+29,["Sun   •   24 teeth","Ring   •   60 teeth","Both   •   Fine motion"][j],18,ink,true)
-		var r := A.gain(s,j)
-		h.label(828,y+57,"%+.3f turns per drive turn"%r,16,h.FAINT)
-		if n==A.SIZE: continue
+		var engaged: bool = live and (j==2 or d.mode==2 or d.mode==j)
+		var selected: bool = preview==j or (not live and d.trim and j==2)
+		var ink: Color = h.MINT if engaged or selected else h.WHITE
+		h.panel(812,y,395,76,h.PANEL,ink if engaged or selected else h.EDGE,11)
+		indicator(h,Vector2(843,y+38),phase[j],h.GOLD if j==2 else ink)
+		h.label(875,y+29,["Sun   •   24T","Ring   •   60T","Pointer"][j],18,ink,true)
+		var sub := "Ready for fine motion" if n<A.SIZE else "At rest"
 		var detail := ""
-		if d.mode==j: detail = "%d%%"%int(A.fraction(s)*100.)
-		elif on: detail = "Armed"
-		elif not A.active(s) and d.trim==(j==2):
-			detail = "~%.1fs"%A.estimate(s,j)
-		h.label(1092,y+43,detail,18,h.GOLD,false,104)
-	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	h.label(812,509,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+		if live:
+			sub = "Locked" if not engaged else "%.2f rpm"%absf(rpm[j])
+			if rpm[j]!=0.: sub += "   •   "+("CW" if rpm[j]<0. else "CCW")
+			if d.mode==j: detail = "%d%%"%int(A.fraction(s)*100.)
+			elif d.armed and j==2: detail = "Armed"
+		elif n<A.SIZE and d.trim==(j==2):
+			var f := A.forecast(s,j)
+			var eta := A.seconds(s,j,f.z)
+			sub = "%.1f / %.1f N·m input"%[f.x,f.y] if s.couplings[4] else "Drive disconnected"
+			detail = "~%.1fs"%eta if is_finite(eta) else "Stall" if s.couplings[4] else "Off"
+		elif j==2 and n<A.SIZE: sub = "Both drives for fine motion"
+		h.label(875,y+56,sub,16,h.FAINT)
+		h.label(1092,y+39,detail,18,h.GOLD,false,104)
+	var k_now: int = s.Honey.gear(s)
+	var v: Vector3 = s.Honey.forecast(s,k_now)
+	var teeth: int = s.Honey.TEETH[k_now]
+	var drive := "Input   %.1f / %.1f N·m   •   %d → %d"%[v.x,v.y,teeth,64-teeth]
+	h.label(812,509,drive if s.couplings[4] else "Drive disconnected",17,h.MINT)
 	var text := "Hover over a drive to preview its path"
 	if preview>=0:
 		var direction := "Clockwise" if preview==0 else "Counterclockwise"
 		text = "%s   •   %.1f° to the stop"%[direction,rad_to_deg(A.distance(s,preview))]
 	if A.active(s):
-		text = "Pointer   %+.2f rpm"%[v.z*A.gain(s,d.mode)]
-		if v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
+		text = "Fine motion   •   Both drives engaged" if d.trim else "Aiming   •   "+("Sun" if d.mode==0 else "Ring")+" engaged"
+		if not s.couplings[4] or v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
 	if n==A.SIZE:
 		h.panel(812,523,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,556,"Irrigate the terraces   •   Rainworks [Z]",17,h.GOLD,true,395)
 	else: h.label(812,539,text,17,h.FAINT)
-	if n<24 and not A.active(s):
-		h.label(812,572,"Times assume automatic gearing",16,h.FAINT)
+	if n<24:
+		h.label(812,572,"CW clockwise   •   CCW counterclockwise",16,h.FAINT)
 	if n>=24 and n<A.SIZE:
 		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons
 		if A.automatic(s): lesson = "Fine motion runs automatically"

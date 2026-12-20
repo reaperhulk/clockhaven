@@ -550,10 +550,11 @@ After Opal Orchard, press **W** to follow the twelve output gears into six weavi
 
 Each pair of loom outputs drives an astrolabe. Its pointer stays still until a clutch engages. After weaving all 36 tapestries press **Q** to set 12 stars on each of the six dials.
 
-- Drag either drive to the gold socket. Each star costs 24M brass and adds 0.4 to the trade bonus term. Hover over a drive or start dragging its label to preview the path. The Sun drive moves the pointer clockwise and the Ring drive moves it counterclockwise. The panel estimates travel time for each approach using automatic gearing.
+- Drag either drive to the gold socket. Each star costs 24M brass and adds 0.4 to the trade bonus term. Hover over a drive or start dragging its label to preview the path. The Sun drive moves the pointer clockwise and the Ring drive moves it counterclockwise. Before engagement the panel shows required and available input torque and estimates travel time at settled speed. Manual selection holds the chosen pair. Auto predicts the shift for each stroke separately. Stalled routes earn no faster-route credit. During motion the three indices follow actual shaft positions and speeds, including acceleration.
 - The pointer stops 22.5° before the final setting stroke. Drag between the two drives to engage both inputs. Their opposing motion gives a slow, high-torque output that raises the star as the pointer arrives.
 - The third dial unlocks linking the drives while aiming. Each faster approach from this dial onward teaches the mechanism one step. After twelve such steps, fine motion runs automatically starting with the fifth dial. All stars can also be placed manually.
 - Relative to the last 32-tooth transfer shaft, the input speeds are 32/24 through the idler and −32/68 through the outer race. The pointer turns at (24 × sun speed + 60 × ring speed) / 84. With both drives engaged the carrier turns 16/357 of a revolution per transfer turn. Reflected load uses this net ratio in the ideal lossless model.
+- Run `godot --headless --script tests/focused_route.gd -- dials --check-drives` to compare 48 forecasts with engaged gear pairs and measure rotation over the first millisecond. Add `--explore` for the alternating route.
 - The active simulation selects the faster path and arms fine motion 24 times. The exploratory route alternates directions and waits for each stop until automation unlocks. Run a rendered active campaign with `DIAL_FILM` set to an empty directory to record a twelve-second clutch transition at 30 fps.
 
 ## Rainworks

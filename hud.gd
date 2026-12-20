@@ -4213,7 +4213,7 @@ func controls_menu():
 				["Esc","Return to the map"]])
 		elif game.north.dial.inside:
 			advice = [
-				"Sun turns clockwise and Ring turns back. Hover to compare both routes before you set the drive.",
+				"Compare required and available input torque in N·m. Pick a gear pair to hold it or use Auto.",
 				"When the pointer stops, drag between the two drives to seat the star."]
 			control_section(670,175,"Astrolabes   [Q]",[
 				["Hover","Preview the path"],

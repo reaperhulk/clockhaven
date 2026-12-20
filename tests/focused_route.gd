@@ -6,6 +6,7 @@ const FOCUSED_SUITES := {
 	"gale": preload("res://tests/gale.gd"),
 	"delta": preload("res://tests/delta.gd"),
 	"indexing": preload("res://tests/indexing.gd"),
+	"dials": preload("res://tests/dials.gd"),
 	"loom": preload("res://tests/loom.gd"),
 	"orchard": preload("res://tests/orchard.gd"),
 	"rain": preload("res://tests/rain.gd"),
@@ -31,7 +32,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"garden":"atlas","gale":"delta","loom":"orchard"}.get(section,section)
+	var fixture: String = {"garden":"atlas","gale":"delta","loom":"orchard","dials":"rain"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -50,6 +51,10 @@ func run():
 			assert(s.Orchard.plant(s,s.Orchard.climate(i)))
 			s.advance_offline(120.)
 			assert(s.Orchard.count(s)==i+1)
+	if section=="dials":
+		# Keep the feeder rows and all 36 woven tapestries.
+		for subsystem in ["rain","dials"]: s.fleet.erase(subsystem)
+		assert(s.Dial.open(s))
 	s.muted = true
 	set_meta("chapter",[-1 if section!=fixture else index,s,""])
 	set_meta("playtest",true)
@@ -57,6 +62,7 @@ func run():
 	game.set_process(false)
 	map = game.north
 	if section=="gale": game.survey.visit(game,14)
+	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
 	if section=="garden": game.survey.visit(game,8)
 	settle()
@@ -83,6 +89,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"gale": completed = s.Wind.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
+			"dials": completed = s.Dial.count(s)
 			"loom": completed = preload("res://weaving.gd").count(s)
 			"orchard": completed = s.Orchard.count(s)
 			"rain": completed = s.Rain.count(s)

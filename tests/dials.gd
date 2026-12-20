@@ -64,6 +64,54 @@ func motion(t,dt: float):
 	inspect(t,i)
 	if t.game.flight and t.game.flight.is_running(): t.settle()
 
+func select_pair(t,index: int):
+	var p: Vector2 = t.game.north.organ.button(index).get_center()
+	t.pull(p,p)
+
+func drive_checks(s):
+	var trim = s.simulation_copy()
+	assert(A.engage(trim,0))
+	trim.advance_offline(90.)
+	assert(trim.fleet.dials.trim)
+	var worst := 0.
+	var cases := 0
+	var stalls := 0
+	for governor in [false,true]:
+		for slot in [1,2]:
+			for pair in 4:
+				for mode in 3:
+					var test = (trim if mode==2 else s).simulation_copy()
+					test.governor = governor
+					test.fleet.hive.shift = pair==3
+					if pair<3: test.Honey.shift(test,pair)
+					test.couplings[4] = slot
+					var f := A.forecast(test,mode)
+					var eta := A.estimate(test,mode)
+					assert(A.engage(test,mode))
+					var k: int = test.Honey.gear(test)
+					var v: Vector3 = test.Honey.forecast(test,k)
+					assert(f.is_equal_approx(Vector4(v.x,v.y,v.z*A.gain(test,mode),k)),str([governor,slot,pair,mode,f,v,k]))
+					assert(is_finite(eta)==(v.z!=0.))
+					if v.z==0.: stalls += 1
+					var start := A.angles(test,0)
+					var initial := A.speeds(test)
+					test.advance(.001)
+					var end := A.angles(test,0)
+					var speed := A.speeds(test)
+					assert(absf(84.*speed.z-24.*speed.x-60.*speed.y)<.0002)
+					for j in 3:
+						var measured: float = (end[j]-start[j])*60./(TAU*.001)
+						var diff := absf(measured-(initial[j]+speed[j])*.5)
+						worst = maxf(worst,diff)
+						assert(diff<.002,str([governor,slot,pair,mode,j,measured,initial,speed]))
+					cases += 1
+	var off = s.simulation_copy()
+	off.couplings[4] = 0
+	assert(not is_finite(A.estimate(off,0)))
+	assert(A.engage(off,0) and A.speeds(off)==Vector3.ZERO)
+	assert(cases==48 and stalls>0)
+	print("Astrolabe checks | %d drives | %d stalls | max rpm error %.6f"%[cases,stalls,worst])
+
 func offline(s):
 	var a = s.simulation_copy()
 	var b = s.simulation_copy()
@@ -105,6 +153,16 @@ func play(t):
 	var closest := INF
 	var error := []
 	await t.capture("dial")
+	if "--check-drives" in OS.get_cmdline_user_args():
+		drive_checks(s)
+		var previous: int = s.Honey.gear(s)
+		var automatic: bool = s.Honey.shifting(s)
+		select_pair(t,6)
+		assert(not s.Honey.shifting(s) and s.Honey.gear(s)==2)
+		await t.capture("manual")
+		select_pair(t,4+previous)
+		if automatic: select_pair(t,7)
+		assert(s.Honey.shifting(s)==automatic and s.Honey.gear(s)==previous)
 	for n in 72:
 		assert(n==d.done and not d.trim and not A.active(s))
 		assert(not A.engage(s,2) and not A.arm(s))
@@ -131,6 +189,7 @@ func play(t):
 		assert(not A.engage(s,1-k))
 		motion(t,.1)
 		if d.mode==k: check_path(t,k)
+		if n==0: await t.capture("coarse")
 		if A.automatic(s):
 			assert(d.armed and not A.arm(s))
 			auto += 1
@@ -155,7 +214,9 @@ func play(t):
 			t.pull(b.port(g,1),b.port(g,0))
 		assert(d.mode==2)
 		check_path(t,2)
-		if n==2: offline(s)
+		if n==2:
+			offline(s)
+			await t.capture("fine")
 		for tick in 120:
 			if not A.active(s): break
 			motion(t,.5)
