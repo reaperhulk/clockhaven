@@ -123,8 +123,7 @@ func scaffold(map,n: int,middle: Vector3,shade: Color):
 			c.drum(frame,pin-U*1.08,.41,.16,DARK,-1,8)
 			c.drum(frame,pin-U*.96,.28,.08,GOLD,-1,8)
 			c.drum(frame,pin-U*.87,.15,.1,MINT,-1,8)
-			c.drum(frame,p-U*4.39,2.53,.19,GOLD,-1,16)
-			c.drum(frame,p-U*5.11,.62,1.26,shade,2.41,16)
+			c.drum(frame,p-U*4.34,2.53,.12,GOLD,-1,16)
 		var end: Vector3 = middle+Z*f*6.8
 		var r := 2.08+.18*((n+int(f)+2)%5)
 		c.drum(frame,end-U*2.055,r,1.59,DARK,-1,32)
@@ -173,12 +172,101 @@ func scaffold(map,n: int,middle: Vector3,shade: Color):
 	map.Batch.bake_upright(frame,c.metal)
 	return frame
 
+const BED := -4.45
+const STONE := Color("122539")
+const BRONZE := Color("b27238")
+
+# Sweep the street from west to east. Each shaft needs a clear bearing
+# below it. A tower spreads its load across a wider section of masonry.
+func bearings(n: int,path: Array) -> PackedVector3Array:
+	var zones := PackedVector3Array()
+	var goals := E.targets(n)
+	var center := tile(n,17)
+	for i in path:
+		var p := tile(n,i)-center
+		p.y = 4.7 if i in goals else 3.55
+		zones.append(p)
+	return zones
+
+func bank(zones: PackedVector3Array,x: float,f: int) -> float:
+	var width := 3.55
+	for p in zones:
+		var r := p.y
+		var dx := absf(x-p.x)
+		# Continue each arc along its tangent for a smooth shoulder.
+		var rise := sqrt(r*r-dx*dx) if dx<.8*r else (r-.8*dx)/.6
+		width = maxf(width,p.z*f+rise)
+	return minf(width,minf(11.65,3.55+1.65*(11.9-absf(x))))
+
+func foundation(c,frame,n: int,path: Array,shade: Color):
+	var m := Metal.new(true)
+	var origin := tile(n,17)+U*BED
+	var zones := bearings(n,path)
+	var last := []
+	var slate := Color(shade.lerp(STONE,.47).lerp(PAINT[(n*3+1)%5],.19),.21)
+	var fields := [STONE,BRONZE,STONE,shade,BRONZE,GOLD,DARK,BRONZE,slate,
+		BRONZE,DARK,GOLD,BRONZE,shade,STONE,BRONZE,STONE]
+	for j in 15:
+		var x := (j-7)*1.7
+		var p := origin+X*x
+		var section := []
+		for f in [-1,1]:
+			var z: Vector3 = Z*f
+			var edge := p+z*bank(zones,x,f)
+			var rim := [edge-z*1.04-U*3.36,edge-z*.41-U*2.64,edge-z*.41-U*2.41,
+				edge-z*.41-U*.64,edge-U*.38,edge-U*.15,edge-z*.24,edge-z*.68,edge-z*.8]
+			if f==1: rim.reverse()
+			section.append_array(rim)
+		if last:
+			for k in fields.size():
+				m.quad(last[k],section[k],section[k+1],last[k+1],fields[k])
+			for k in [2,14]:
+				var a: Vector3 = last[k]
+				var b: Vector3 = section[k]
+				var out := (b-a).cross(U).normalized()*.035
+				var delta: Vector3 = section[k+1]-b
+				if k==2: out = -out
+				var glass := Color("ffd586") if (n+j)%3 else MINT
+				m.quad(a.lerp(b,.29)+out+delta*.28,a.lerp(b,.71)+out+delta*.28,
+					a.lerp(b,.71)+out+delta*.73,a.lerp(b,.29)+out+delta*.73,glass)
+		if j==0 or j==14:
+			for k in 6:
+				var a: Vector3 = section[k]
+				var b: Vector3 = section[k+1]
+				var d: Vector3 = section[-1-k]
+				var e: Vector3 = section[-2-k]
+				if j==14: m.quad(a,d,e,b,fields[k])
+				else: m.quad(a,b,e,d,fields[k])
+		last = section
+	for i in path:
+		var seat := tile(n,i)+U*(BED+.045)
+		for j in 10:
+			var a := m.radial(TAU*j/10,1.)
+			var b := m.radial(TAU*(j+1)/10,1.)
+			m.quad(seat+a,seat+b,seat+b*1.37,seat+a*1.37,BRONZE)
+			m.quad(seat+a*1.37,seat+b*1.37,seat+b*1.48-U*.045,seat+a*1.48-U*.045,DARK)
+	m.attach(frame,c.metal)
+	if n<8: return
+	# Link facing hoists on consecutive terraces under the future pump bed.
+	var previous := n/8*8-1-n%8
+	var a := tile(previous,E.targets(previous)[0])
+	var b := tile(n,E.targets(n)[1])
+	var span = c.group(frame,(a+b)*.5+U*(BED-.44))
+	span.rotation.y = atan2(a.x-b.x,a.z-b.z)
+	var length := a.distance_to(b)
+	c.box(span,-U*.75,Vector3(3.4,1.5,length),STONE)
+	c.box(span,U*.045,Vector3(2.98,.09,length),shade)
+	for f in [-1,1]:
+		c.box(span,X*f*1.5+U*.12,Vector3(.24,.24,length),GOLD)
+		c.box(span,X*f*.98+U*.1,Vector3(.17,.05,length),MINT)
+
 # Machined beams replace the temporary drilling jig. Leave a half span at
 # either end for the next street or turn. Each edge is cast only once.
-func truss(map,n: int,path: Array):
+func truss(map,n: int,path: Array,building: bool):
 	var c = map.city
 	var frame = c.group(root,Vector3.ZERO)
 	var shade: Color = PAINT[n/8]
+	if not building: foundation(c,frame,n,path,shade)
 	for i in path:
 		var p := tile(n,i)
 		var depth := 1.4+float((i+n)%3)*.47
@@ -187,7 +275,8 @@ func truss(map,n: int,path: Array):
 		c.drum(frame,p-U*1.09,1.31,.14,GOLD,-1,16)
 		c.drum(frame,p-U*(1.16+depth*.5),.74,depth,shade,1.29,16)
 		c.drum(frame,p-U*(1.24+depth),.82,.16,GOLD,-1,16)
-		c.drum(frame,p-U*(1.65+depth),.12,.68,DARK,.71,12)
+		var foot := -BED-1.32-depth
+		c.drum(frame,p+U*(BED+foot*.5),1.05,foot,DARK,.71,12)
 		for j in path:
 			if i>=j or not E.adjacent(i,j): continue
 			var dir := (tile(n,j)-p).normalized()
@@ -198,6 +287,13 @@ func truss(map,n: int,path: Array):
 			elif n%8==7: dir = -Z
 			if i!=E.EXIT or n+1<E.SIZE: strut(c,frame,p,dir,1.7)
 	map.Batch.bake_upright(frame,c.metal)
+	if building:
+		var bed = c.group(frame,Vector3.ZERO)
+		foundation(c,bed,n,path,shade)
+		map.Batch.bake_upright(bed,c.metal)
+		bed.visible = false
+		bays[n].bed = bed
+	return frame
 
 func strut(c,frame,p: Vector3,dir: Vector3,length: float):
 	var centre := p+dir*(length*.5)-U*1.55
@@ -232,7 +328,7 @@ func add_bay(map,n: int,done: bool):
 	for k in 3: c.drum(ballast,U*(.16+.3*k),.63,.15,GOLD,-1,12)
 	c.drum(ballast,U*.96,.54,.08,MINT,-1,12)
 	map.Batch.bake_upright(ballast,c.metal)
-	bays.append({"deck":deck,"truss":false,"towers":towers,"ballast":ballast,"installed":0})
+	bays.append({"deck":deck,"truss":null,"bed":null,"towers":towers,"ballast":ballast,"installed":0})
 
 func sync(v,map,s,angle: float):
 	if not E.open(s):
@@ -255,14 +351,25 @@ func sync(v,map,s,angle: float):
 		var b: Dictionary = bays[n]
 		var path: Array = s.fleet.east.routes[n] if n<E.count(s) else E.path(s)
 		if not b.truss and E.EXIT in path:
-			truss(map,n,path)
-			b.truss = true
+			b.truss = truss(map,n,path,b.deck!=null)
 		if b.deck and b.truss:
 			if n<E.count(s):
+				# The final tick can be crossed by offline travel. Seat the
+				# casting exactly before merging the two rigid meshes.
+				b.bed.transform = Transform3D.IDENTITY
+				b.bed.visible = true
+				map.Batch.bake_upright(b.truss,map.city.metal)
+				b.bed = null
 				b.deck.queue_free()
 				b.deck = null
 			elif s.fleet.east.queue[0]==E.EXIT:
-				var drop := smoothstep(.45,1.,E.progress(s))
+				var travel := E.progress(s)
+				var spread := smoothstep(0.,.48,travel)
+				var pivot := tile(n,E.SOURCE)
+				b.bed.visible = spread>.001
+				b.bed.scale = Vector3(maxf(.001,spread),1.,maxf(.001,spread))
+				b.bed.position = pivot*(Vector3.ONE-b.bed.scale)
+				var drop := smoothstep(.45,1.,travel)
 				# Retract into the permanent bearing below the exit. The centre
 				# of the jig can be open sky between diverging gear paths.
 				var fold := smoothstep(.18,1.,drop)

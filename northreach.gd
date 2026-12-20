@@ -1219,7 +1219,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			var extent: int = mini(7,game.state.East.index(game.state))*7+6
 			pos = sunline.root.global_position+Vector3(extent*1.7,0.,-23.8-11.9*tier)
 			size = maxf(45.,maxf(extent*2.52,41.+tier*23.))
-			yaw = -.092
+			yaw = -.13 if sunline.close==-4 else -.092
 			tilt = .78
 		if sunline.close==-2:
 			pos = sunline.mosaic.center(city)

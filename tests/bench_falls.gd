@@ -24,6 +24,7 @@ func check_wide(v):
 		slots[k] += 1
 
 func run():
+	if output: DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
 	var s = game.chapters.load_start(game.survey,CANOPY)
 	assert(s!=null and s.Falls.count(s)==s.Falls.SIZE)

@@ -129,6 +129,11 @@ func play(t):
 				if n==0: await t.capture("east-catch")
 				t.pull(e.lift_center(g,n,E.EXIT),e.at(g,E.cache(n)))
 				assert(E.caught(s,n))
+			var bed: Node3D = e.bays[n].bed
+			var inlet: Vector3 = e.tile(n,E.SOURCE)
+			assert((bed.transform*inlet).distance_to(inlet)<.0001)
+			if s.fleet.east.queue[0]!=E.EXIT: assert(not bed.visible)
+			elif E.progress(s)>.49: assert(bed.transform.is_equal_approx(Transform3D.IDENTITY))
 			var deck: Node3D = e.bays[n].deck
 			assert((deck.transform*pivot).distance_to(pivot)<.0001)
 			var record: bool = not film.is_empty() and n==0 and s.fleet.east.queue[0]==E.EXIT and E.progress(s)>.55
@@ -145,7 +150,7 @@ func play(t):
 	check(v)
 	t.key(KEY_V)
 	t.settle()
-	assert(e.bays.all(func(b): return b.truss and not b.deck))
+	assert(e.bays.all(func(b): return b.truss and not b.deck and not b.bed and b.truss.get_child_count()==1))
 	assert(E.reward(s)==(1680 if bonus else 1360 if halfway else 1080))
 	assert(e.grouped==e.wheels.size())
 	var slots := [0,0]
