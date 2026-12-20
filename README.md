@@ -530,6 +530,8 @@ The central wheel drives each 38-tooth workshop collar through a 15-tooth idler 
 
 **Music.** Press **Shift+M** to cycle through Soft, Full and Off, or open **Display** to choose a level. The setting persists across saves and playtests. **M** mutes everything. In stereo, the press, workshop ratchets and district lifts follow their position on screen. The accompaniment starts quietly under the six crank notes, rises when you fit the Gearmill and reaches the selected level when the mill starts producing brass. The plucked strings and celesta gain bowed strings when Brassworks opens and woodwinds when the Windmill turns. The score makes room for musical machinery, including the carillon and organ.
 
+The brass press cycles through three strikes and seven subtle pitch changes. Each impact follows the ram. The audio CI artifact includes `press.wav`, a comparison at two strikes per second. The first 21 hits use the original sample. The second set starts at 11.5 seconds and uses all three.
+
 After 12 seconds without input, the automatic brass press and the continuous gear sound gradually recede by 9 dB over the next 24 seconds. Click, drag, scroll or use a key to bring them back. Moving the pointer alone keeps them quiet. These two sounds pause during musical solos and while you browse the soundtrack. A stall, shift or completion keeps its usual volume.
 
 Open **Display → Soundtrack** to identify the current piece, see elapsed time or select a piece to play once. While the browser is open you can hear all three instrumental parts. Press **Esc** to return to settings. The music adapts to your kingdom again and the shuffle continues after the selected piece ends. Manual selections leave the saved shuffle order intact.

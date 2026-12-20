@@ -181,6 +181,16 @@ func start_if_ready():
 		advance_shuffle(track)
 		remember_shuffle()
 
+# Shared with the press and gear loops even when music is switched off.
+func solo(game) -> bool:
+	if not game.effects_level: return false
+	if foreground>0.: return true
+	if browsing: return false
+	var map = game.north
+	return game.carillon.open or (map.browsing and (
+		map.organ.inside or map.choir.inside or map.music.showing(map,game.state)
+		or (map.hours.inside and game.state.Chorus.ready(game.state))))
+
 func tick(game,dt: float):
 	if not enabled: return
 	var s = game.state
@@ -188,10 +198,7 @@ func tick(game,dt: float):
 	if s.muted or level==0:
 		if has_piece(): silence()
 		return
-	var quiet: bool = foreground>0 or game.carillon.open or (game.north.browsing and (
-		game.north.organ.inside or game.north.choir.inside or game.north.music.showing(game.north,s)
-		or (game.north.hours.inside and s.Chorus.ready(s))))
-	if not game.effects_level or (browsing and foreground<=0.): quiet = false
+	var quiet := solo(game)
 	yielding_to_solo = quiet
 	if switching>0.:
 		var fraction := maxf(0.,1.-dt/switching)

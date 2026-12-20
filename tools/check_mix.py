@@ -8,6 +8,22 @@ import wave
 import numpy as np
 
 
+def check_press(signal):
+    # Align by audible onset. The mixer can start a block before the picture.
+    for channel in range(2):
+        samples = signal[channel::2]
+        audible = np.flatnonzero(abs(samples) > .001)
+        starts = audible[np.diff(audible, prepend=-5000) > 2000]
+        assert len(starts) == 42, starts
+        hits = np.array([samples[t:t+18000] for t in starts])
+        levels = 20*np.log10(np.std(hits, axis=1))
+        assert np.ptp(levels) < .5 and abs(hits).max() < .2, levels
+        # Each seventh strike has the same tuning in both takes.
+        repeats = np.diag(np.corrcoef(hits), 7)
+        assert repeats[:14].min() > .99 and repeats[21:].max() < .9, repeats
+    print("PASS: 21 distinct press strikes within 0.5 dB of the reference")
+
+
 def check_levels(signal):
     # Same five sounds of the game mix on three successive passes.
     takes = signal[:3*192*3200].reshape(3, 192, 1600, 2)
@@ -441,7 +457,7 @@ def check_twinfalls(signal, log):
     print("PASS: Twinfalls latch, west pump, east hoist and basin arrival")
 
 
-def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, wire_log=None, orchard=False, mill=False, ensemble=None, levels=False):
+def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechanism=False, music=False, weir_log=None, scored=False, aurora_log=None, daybreak_log=None, falls_log=None, wire_log=None, orchard=False, mill=False, ensemble=None, levels=False, press=False):
     if Path(path).suffix == ".wav":
         # Godot's PNG writer stores the stereo mix alongside the frames.
         with wave.open(str(path), "rb") as stream:
@@ -459,6 +475,8 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     assert frames >= minimum, f"Short recording at {frames} frames"
     peak = np.abs(signal[:3200*frames].reshape(frames, -1)).max(axis=1)
     assert np.isfinite(peak).all() and peak.max() < 0.8, "No mix headroom"
+    if press:
+        return check_press(signal)
     if levels:
         return check_levels(signal)
     if mill:
@@ -558,5 +576,5 @@ if __name__ == "__main__":
           sys.argv[3] if "--weir" in sys.argv else None, "--scored" in sys.argv,
           sys.argv[3] if "--aurora" in sys.argv else None, sys.argv[3] if "--daybreak" in sys.argv else None,
           sys.argv[3] if "--twinfalls" in sys.argv else None, wire_log=sys.argv[3] if "--skywire" in sys.argv else None,
-          orchard="--orchard" in sys.argv, mill="--mill" in sys.argv, levels="--levels" in sys.argv,
+          orchard="--orchard" in sys.argv, mill="--mill" in sys.argv, levels="--levels" in sys.argv, press="--press" in sys.argv,
           ensemble=sys.argv[sys.argv.index("--ensemble")+1] if "--ensemble" in sys.argv else None)

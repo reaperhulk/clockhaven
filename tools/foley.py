@@ -325,3 +325,14 @@ coupling = hit(.32, 0, [(157,.58,.052), (365,.32,.039), (1095,.18,.014)], .31)
 coupling += hit(.32, .027, [(201,.48,.047), (653,.29,.068), (1841,.15,.023)], .24)
 coupling += hit(.32, .047, [(2640,.10,.011), (977,.12,.019)], .13)
 write("coupling", coupling, .19)
+
+# Same anvil modes, two more strikes. Vary where the blank lands and
+# how quickly the die rebounds. Match the energy of the original hit.
+for name, delay, bed, edge in [("press_edge", .014, .84, 1.24),
+                               ("press_bed", .009, 1.18, .74)]:
+    blow = hit(.32, 0, [(165,.64,.049),(347,.41,.032),(717,.27*edge,.021),
+                        (2190,.18*edge,.012),(3642,.055,.008)],.24*edge,.0006)
+    blow += bed*hit(.32, delay, [(116,.42,.063),(235,.26,.057),(912,.10,.029)],.08,.002)
+    blow += hit(.32, .04+delay, [(347,.085,.019),(717,.045,.013)],.075)
+    gain = .135 * np.linalg.norm(strike) / np.max(abs(strike))
+    write(name, blow, gain*np.max(abs(blow))/np.linalg.norm(blow))

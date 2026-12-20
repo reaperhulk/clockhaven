@@ -234,6 +234,9 @@ jobs:
           xvfb-run -a python3 tools/check_godot.py --expect 'PASS: mechanism sampler' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/mechanism.png" --script tests/foley.gd -- --sampler
           cp "$RUNNER_TEMP/sound/mechanism.wav" "$RUNNER_TEMP/inspection/mechanism.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/mechanism.wav" --mechanism
+          xvfb-run -a python3 tools/check_godot.py --expect 'PASS: press comparison' godot --disable-render-loop --fixed-fps 30 --write-movie "$RUNNER_TEMP/sound/press.png" --script tests/press.gd -- --compare
+          cp "$RUNNER_TEMP/sound/press.wav" "$RUNNER_TEMP/inspection/press.wav"
+          PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/press.wav" --press
 
       - name: Measure effects gain and isolation from the score and gears
         if: matrix.suite == 'audio'

@@ -89,7 +89,7 @@ func run():
 			if i<90: hand += 1
 			else: motor += 1
 		elif slot!=game.voice:
-			assert(game.sounds[slot].stream==(game.SEAT if i==90 else game.PRESS_HIT))
+			assert(game.sounds[slot].stream==game.SEAT if i==90 else game.sounds[slot].stream in game.PRESS_HITS)
 		await process_frame
 	assert(hand==2 and motor>=3 and s.jobs.has(site))
 	print("PASS: workshop ratchet | ",hand," hand and ",motor," powered impacts through shift")

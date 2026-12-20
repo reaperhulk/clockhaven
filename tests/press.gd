@@ -63,6 +63,7 @@ func check_idle():
 	var impacts := 0
 	var skipped := 0
 	var prior_pitch := 0.
+	var prior_hit: AudioStreamWAV
 	for i in 500:
 		game.chamber.browsing = i>=420 and i<470
 		var before: float = s.output_angle
@@ -78,8 +79,9 @@ func check_idle():
 		assert(hit==(game.voice!=slot_id))
 		if hit:
 			var sound: AudioStreamPlayer = game.sounds[slot_id]
-			assert(sound.stream==game.PRESS_HIT)
-			if i<420: assert(prior_pitch!=sound.pitch_scale)
+			assert(sound.stream in game.PRESS_HITS)
+			if i<420: assert(prior_pitch!=sound.pitch_scale and sound.stream!=prior_hit)
+			prior_hit = sound.stream
 			prior_pitch = sound.pitch_scale
 			if i<110: active = sound.volume_db
 			if i>=360: assert(absf(sound.volume_db-active+9.)<.02)
@@ -90,10 +92,52 @@ func check_idle():
 	game._input(InputEventKey.new())
 	assert(roll.ambient_db()==0.)
 	var slot_id: int = game.voice
+	var combinations := []
+	for stroke in 21:
+		s.output_angle = TAU*(stroke+.01)
+		game.sound_press(3.)
+		var sound: AudioStreamPlayer = game.sounds[slot_id]
+		var key := [sound.stream,sound.pitch_scale]
+		assert(sound.stream in game.PRESS_HITS and key not in combinations)
+		combinations.append(key)
+		slot_id = (slot_id+1)%3
+	assert(game.voice==slot_id)
+	game.north.browsing = true
+	for view in [game.north.organ,game.north.choir]:
+		view.inside = true
+		assert(roll.listening(game))
+		roll.tick(game,.1,.1)
+		game.sound_press(3.)
+		assert(not roll.player.playing and game.voice==slot_id)
+		game.effects_level = 0
+		assert(not roll.listening(game))
+		game.effects_level = 2
+		view.inside = false
+		assert(not roll.listening(game))
+	game.north.browsing = false
 	game.chamber.feature()
 	game.sound_press(3.)
 	assert(game.voice==slot_id)
 	print("PASS: idle press and gears recede 9 dB and yield to the soundtrack")
+
+# Accelerated listening reference. Compare identical pitches and framing
+# with one anvil sample, then the live set. One second separates takes.
+func compare():
+	game.focus = press.frame.to_global(Vector3(0,press.BED,.325))
+	game.yaw = press.frame.get_parent().rotation.y
+	game.pitch = .33
+	game.zoom = game.CLOSE_ZOOM
+	game.update_camera()
+	for take in 2:
+		for i in 21:
+			game.state.output_angle = TAU*(i+.01)
+			var slot_id: int = game.voice
+			if take: game.sound_press(3.)
+			else: game.play_sound(game.PRESS_HIT,0.,640.,game.PRESS_PITCH[i%7])
+			assert(game.voice!=slot_id and absf(game.sounds[slot_id].volume_db)<.01)
+			for frame in 15: await process_frame
+		for frame in 30: await process_frame
+	print("PASS: press comparison")
 
 func run():
 	var trace: FileAccess
@@ -121,6 +165,13 @@ func run():
 	game.hud.hide()
 	game.automatic = false
 	press = game.island.press
+	if "--compare" in OS.get_cmdline_user_args():
+		s.muted = false
+		await compare()
+		game.free()
+		await process_frame
+		quit()
+		return
 	check_geometry()
 	var strikes := 0
 	var still := 0
@@ -156,7 +207,7 @@ func run():
 		assert(absf(press.ram.position.y-(1.21-0.18*cos(s.output_angle)))<0.000001)
 		assert((game.voice!=slot_id)==crossing)
 		if crossing:
-			assert(game.sounds[slot_id].stream==game.PRESS_HIT)
+			assert(game.sounds[slot_id].stream in game.PRESS_HITS)
 			print("Anvil ",i)
 			strikes += 1
 		if s.speed==0:

@@ -16,7 +16,7 @@ func ambient_db() -> float:
 	return -9.*smoothstep(12.,36.,idle_seconds)
 
 func listening(game) -> bool:
-	return game.chamber.browsing or (game.effects_level>0 and (game.carillon.open or game.chamber.foreground>0))
+	return game.chamber.browsing or game.chamber.solo(game)
 
 func setup(game):
 	var cfg := ConfigFile.new()

@@ -3504,6 +3504,7 @@ func set_effects(value: int,persist := true):
 
 # Slight differences in successive blanks, indexed by the real stroke
 # so moving the camera cannot restart the pattern.
+const PRESS_HITS := [PRESS_HIT,preload("res://audio/press_edge.wav"),preload("res://audio/press_bed.wav")]
 const PRESS_PITCH := [1.,.987,1.019,1.006,.979,1.013,.994]
 func sound_press(speed: float):
 	if race_sound.listening(self): return
@@ -3517,7 +3518,10 @@ func sound_press(speed: float):
 	gain *= clampf(speed/3,0.15,1.0)
 	if gain>0.04:
 		var stroke := floori(state.output_angle/TAU)
-		play_sound(PRESS_HIT,linear_to_db(gain)+race_sound.ambient_db(),point.x,PRESS_PITCH[posmod(stroke,PRESS_PITCH.size())])
+		# Three strikes and seven tunings give 21 combinations without
+		# advancing a separate sound clock during stalls or camera cuts.
+		var hit: AudioStreamWAV = PRESS_HITS[posmod(stroke,PRESS_HITS.size())]
+		play_sound(hit,linear_to_db(gain)+race_sound.ambient_db(),point.x,PRESS_PITCH[posmod(stroke,PRESS_PITCH.size())])
 
 # Keep the three sustained parts and the player's strikes independent.
 func play_chime(part: int,sample: AudioStreamWAV,gain: float,bass := false):
