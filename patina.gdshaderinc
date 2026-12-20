@@ -92,7 +92,7 @@ void fragment() {
 #ifdef HANDWHEEL
 	if (surface_detail) {
 		vec2 tilt;
-		base = engrave(base,local_point,footprint,tilt);
+		base = engrave(base,local_point,footprint,saturation,tilt);
 		if (any(notEqual(tilt,vec2(0.)))) {
 			vec3 local = vec3(tilt.x,0.,tilt.y);
 			NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*MODEL_NORMAL_MATRIX*local);

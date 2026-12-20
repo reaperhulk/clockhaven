@@ -1,5 +1,5 @@
 extends "res://tests/inspection.gd"
-## Compare the engraved input wheel with the same casting in plain brass.
+## Compare each engraved winding wheel with the same casting in plain brass.
 ## Probe the center of each recessed channel in the moving wheel's frame.
 
 func snap() -> Image:
@@ -35,8 +35,9 @@ func check_relief(title: String, finish, worked: Image):
 	assert(mini(brighter,darker)>pixels*.00025,title)
 	assert(white*100<brighter,title)
 
-func compare_pose(title: String, distance: float, detailed: bool):
-	var wheel = game.island.handwheel
+func compare_pose(title: String, distance: float, detailed: bool, wheel = null):
+	if wheel==null: wheel = game.island.handwheel
+	game.focus = wheel.global_position
 	var part = wheel.get_child(0)
 	var finish = part.material_override
 	game.zoom = distance
@@ -52,20 +53,47 @@ func compare_pose(title: String, distance: float, detailed: bool):
 	if not detailed:
 		assert(plain.get_data()==worked.get_data(),title)
 		return
-	await check_relief(title,finish,worked)
+	var center: bool = wheel==game.island.handwheel
+	if center: await check_relief(title,finish,worked)
+	var spokes := 8 if center else 5
+	var teeth := 28 if center else 16
 	var hits := 0
 	var pitch: float = finish.get_shader_parameter("pitch")
-	for i in 8:
+	assert(is_equal_approx(pitch,teeth*.047))
+	for i in spokes:
 		for side in [-1,1]:
-			var spoke := Vector3(.115*side*.5,0.,lerpf(.14,.95*.875,.5))*pitch
+			var spoke := Vector3(.115*side*.5,0.,lerpf(.14,.95*(1.-3.5/teeth),.5))*pitch
 			spoke.y = .4*game.island.gear_height(pitch)
-			var p := Vector2i(root.get_final_transform()*game.screen_point(wheel.to_global(spoke.rotated(Vector3.UP,i*TAU/8))))
+			var p := Vector2i(root.get_final_transform()*game.screen_point(wheel.to_global(spoke.rotated(Vector3.UP,i*TAU/spokes))))
 			var a := plain.get_pixelv(p)
 			var b := worked.get_pixelv(p)
 			if a.r-b.r>.12: hits += 1
 	# The crank can hide a pair of spokes as it sweeps across the wheel.
-	assert(hits>=12,str(title," ",hits))
+	assert(hits>=(12 if center else 10),str(title," ",hits))
 	print(title," | ",hits," channels | ",baseline.x," draws | ",baseline.y," primitives")
+
+func check_train():
+	var city = game.island
+	var s = game.state
+	s.brass = 12
+	assert(s.buy(0))
+	var span: float = s.jobs[0].angle/s.local_ratio(0)
+	var wheels: Array = city.flank_wheels
+	var material = wheels[0].get_child(0).material_override
+	for i in 4:
+		var wheel = wheels[i]
+		var t := .58+.046*i
+		s.jobs[0].left = s.jobs[0].angle*(1.-t)
+		s.input_angle = s.jobs[0].wing_origin+t*span
+		city.tick(0.,s)
+		assert(wheel.is_visible_in_tree())
+		var part = wheel.get_child(0)
+		var finish = part.material_override
+		assert(finish==city.flank_finish.paints[material])
+		assert(is_equal_approx(finish.get_shader_parameter("saturation"),1.))
+		await compare_pose("train-%d"%i,2.5,true,wheel)
+	city.turn_flanks(s,s.input_angle,false)
+	for wheel in wheels: assert(wheel.get_child(0).material_override==material)
 
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
@@ -76,7 +104,6 @@ func run():
 	game._process(1./60.)
 	game.hud.hide()
 	game.automatic = false
-	game.focus = game.island.handwheel.global_position
 	for i in 4:
 		if i:
 			game.state.turn_crank(.213)
@@ -89,6 +116,8 @@ func run():
 	await compare_pose("survey",32.,false)
 	RenderingServer.global_shader_parameter_set("surface_detail",false)
 	await compare_pose("plain",3.,false)
+	RenderingServer.global_shader_parameter_set("surface_detail",true)
+	await check_train()
 	print("PASS: handwheel engraving")
 	game.free()
 	quit()

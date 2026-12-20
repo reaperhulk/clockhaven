@@ -440,6 +440,7 @@ func train(parent, pos, teeth: int, links: Array, pitch := 0.047):
 		drum(parent,base+UP*0.013,0.181,0.026,INK,-1,16)
 		drum(parent,base+UP*0.029,0.142,0.006,GOLD,-1,16)
 		flank_wheels.append(gear(parent,pos,next*pitch,next,false,speed,phase,link[2],true,true))
+		flank_wheels.back().get_child(0).material_override = wheel_finish(next,pitch)
 		flank_drives.append(gears.pop_back())
 		teeth = next
 
@@ -811,18 +812,28 @@ func build_handwheel(movement: Node3D, origin: Vector3):
 	const UNIT := .047
 	const PITCH := TEETH*UNIT
 	handwheel = gear(movement,origin,PITCH,TEETH,false,-1,0,BRASS,true,true)
-	var enamel := ShaderMaterial.new()
-	enamel.shader = preload("res://handwheel.gdshader")
-	enamel.set_shader_parameter("use_mesh_color",true)
-	enamel.set_shader_parameter("polish",.79)
-	enamel.set_shader_parameter("pitch",PITCH)
-	enamel.set_shader_parameter("thickness",gear_height(PITCH))
-	enamel.set_shader_parameter("teeth",float(TEETH))
-	enamel.set_shader_parameter("flank_widths",Vector3(
-		Metalwork.half_width(TEETH,PITCH,PITCH-2.5*UNIT),
-		Metalwork.half_width(TEETH,PITCH,PITCH),
-		Metalwork.half_width(TEETH,PITCH,PITCH+2.*UNIT)))
-	handwheel.get_child(0).material_override = enamel
+	handwheel.get_child(0).material_override = wheel_finish(TEETH,UNIT)
+
+# One material per cutter. Both winding trains share their 16-tooth finish.
+var wheel_finishes := {}
+
+func wheel_finish(teeth: int, unit: float) -> ShaderMaterial:
+	var key := Vector2(teeth,unit)
+	if not wheel_finishes.has(key):
+		var pitch := teeth*unit
+		var enamel := ShaderMaterial.new()
+		enamel.shader = preload("res://handwheel.gdshader")
+		enamel.set_shader_parameter("use_mesh_color",true)
+		enamel.set_shader_parameter("polish",.79)
+		enamel.set_shader_parameter("pitch",pitch)
+		enamel.set_shader_parameter("thickness",gear_height(pitch))
+		enamel.set_shader_parameter("teeth",float(teeth))
+		enamel.set_shader_parameter("flank_widths",Vector3(
+			Metalwork.half_width(teeth,pitch,pitch-2.5*unit),
+			Metalwork.half_width(teeth,pitch,pitch),
+			Metalwork.half_width(teeth,pitch,pitch+2.*unit)))
+		wheel_finishes[key] = enamel
+	return wheel_finishes[key]
 
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
@@ -2361,7 +2372,6 @@ func turn_flanks(state, input: float, fitting: bool):
 		stroke = (input-job.wing_origin)/span if job.has("wing_origin") else state.progress(0)
 		if flank_finish.originals.is_empty():
 			flank_finish.attach([wings])
-			flank_finish.paints[metal].shader = preload("res://seating.gdshader")
 		flank_finish.sample(clampf(inverse_lerp(PICKUP[0],0.50,stroke),0,1))
 	elif seating:
 		flank_finish.clear()
