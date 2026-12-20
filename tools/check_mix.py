@@ -142,14 +142,22 @@ def check_opening(signal):
         tail = signal[(frame+1)*2000:(frame+5)*2000]
         pitch = np.argmax(abs(np.fft.rfft(tail, 48000)))
         assert abs(pitch-hz) <= 3, (frame, pitch, hz)
-    motor = onsets[(onsets >= 170) & (onsets < 313)]
+    # The lower pinion engages once, between the fourth and fifth ticks.
+    coupled = onsets[abs(onsets-222) <= 2]
+    assert len(coupled) == 1, onsets
+    motor = onsets[(onsets >= 170) & (onsets < 313) & (onsets != coupled[0])]
+    frames = signal[:405*2000].reshape(405, 2000)
+    assert np.max(abs(frames[213:216])) < .0001, "Rolling before contact"
+    for gap in (frames[234:238], frames[267:271], frames[301:304]):
+        assert .0003 < np.sqrt(np.mean(gap**2)) < .003, "Check the roll between ticks"
     expected = [181,194,206,218,229,241,252,263,274,285,296,307]
     assert len(motor) == 12 and np.max(abs(motor-expected)) <= 2, motor
     assert peak[motor].max() < .5*peak[hand].min()
     seat = peak[155:162].max()
+    assert 1.8*peak[motor].max() < peak[coupled[0]] < .6*seat
     assert seat > 1.6*peak[hand].max(), "Gear placement lost in starter sounds"
     assert peak[313:320].max() > .12 and peak[358:364].max() > .10
-    print("PASS: six starter pitches, gear placement, twelve motor ticks, completion and order")
+    print("PASS: six starter pitches, gear placement, pinion engagement, twelve motor ticks and completion")
 
 
 def check_mechanism(peak):
@@ -281,11 +289,24 @@ def check_music(signal):
     print(f"PASS: chamber mix, solo, return and mute, {20*math.log10(abs(mix).max()):.1f} dBFS peak")
 
 
-def check_mill_ensemble(effects, path):
+def check_ensemble(effects, path, opening=False):
     with wave.open(str(path), "rb") as stream:
         assert stream.getparams()[:3] == (2, 4, 48000)
         pcm = stream.readframes(stream.getnframes())
     mix = np.frombuffer(pcm, dtype="<i4").astype(np.float64) / 2**31
+    if opening:
+        # The same gestures with Lanterns at Full. Check the coupling
+        # and both adjacent ticks in each ear, before the crescendo.
+        for frame in (218, 222, 229):
+            for ear in range(2):
+                section = slice(frame*4000+ear, (frame+2)*4000, 2)
+                cue, heard = effects[section], mix[section]
+                power = np.mean(cue**2)
+                projection = np.mean(cue*heard)/power
+                assert .75 < projection < 1.25, (frame, ear, projection)
+                assert power > np.mean((heard-cue)**2), (frame, ear)
+        print("PASS: gearbox coupling and adjacent ticks over Lanterns at Full")
+        return
     assert mix.shape == effects.shape and abs(mix).max() < .6
     # The same 30 Hz performance with Foundry playing at Full. Verify
     # both parts of the governor trip separately, before the bell.
@@ -443,7 +464,7 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
     if mill:
         check_mill(signal)
         if ensemble:
-            check_mill_ensemble(signal, ensemble)
+            check_ensemble(signal, ensemble)
         return
     if orchard:
         return check_orchard(signal)
@@ -469,7 +490,10 @@ def check(path, cam=False, mint_log=None, workshop=False, opening=False, mechani
         print("PASS: continuous accompaniment, six crank pitches and Gearmill crescendo at Full")
         return
     if opening:
-        return check_opening(signal[::2])
+        check_opening(signal[::2])
+        if ensemble:
+            check_ensemble(signal, ensemble, opening=True)
+        return
     if workshop:
         return check_workshop_stereo(signal)
     if mint_log:

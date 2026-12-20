@@ -1511,6 +1511,9 @@ func fit_takeoff(branch: Takeoff, site: int, travel: float):
 	support.scale.y = raised*(1+(TAKEOFF_Y-RACE_TOP)*(1-fitted)/(RACE_TOP-sole))
 	support.position.y = sole*(1-support.scale.y)
 
+func deck_engaged(state) -> bool:
+	return state.levels[0]>0 or (state.jobs.has(0) and state.progress(0)>=STARTER_DEPLOYED)
+
 func deck_angle(state) -> float:
 	# While the deck is yawed away from the upper shaft the lower pair
 	# waits at its engagement angle. Derive that angle from remaining

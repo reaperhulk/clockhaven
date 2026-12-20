@@ -1,5 +1,5 @@
 extends RefCounted
-## One voice follows the 18-tooth race driver or the nearest connected
+## One voice follows the 18-tooth deck pinion or the nearest connected
 ## 32-tooth Northreach hub, or one mesh on the High Line.
 const ROLL = preload("res://audio/race.wav")
 const ARBOR = preload("res://audio/arbor.wav")
@@ -47,7 +47,7 @@ func quiet():
 func tick(game, travel: float, dt: float):
 	if not player: return
 	var s = game.state
-	if not level or s.muted or not s.levels[0] or listening(game):
+	if not level or s.muted or not game.island.deck_engaged(s) or listening(game):
 		stop()
 		return
 	# Discard catch-up frames and stop at a locked shaft. Never let a

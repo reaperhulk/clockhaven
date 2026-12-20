@@ -11,10 +11,18 @@ var frame := 0
 const DT := 1.0/24
 
 func record(p: Vector2, held: bool):
+	var prior: float = game.island.deck_pinion.rotation.y
 	game._process(DT)
 	if not recording: return
 	pointer.show_at(p,held)
 	if mix:
+		var roll: AudioStreamPlayer = game.race_sound.player
+		if not game.state.levels[0]:
+			var engaged: bool = game.state.jobs.has(0) and game.state.progress(0)>=game.island.STARTER_DEPLOYED
+			assert(roll.playing==engaged)
+			if engaged:
+				var travel := angle_difference(game.island.deck_pinion.rotation.y,prior)
+				assert(absf(roll.pitch_scale-travel*roll.stream.get_length()/(TAU*DT))<0.0001)
 		await process_frame
 		frame += 1
 		return
@@ -162,6 +170,9 @@ func run():
 	game.set_process(false)
 	var s = game.state
 	s.muted = not mix
+	if mix:
+		game.race_sound.setup(game)
+		game.race_sound.level = 1
 	if mix and "--score" in OS.get_cmdline_user_args():
 		game.chamber.setup(game)
 		game.chamber.level = 2
@@ -215,8 +226,9 @@ func run():
 	await capture("05-plan")
 	if recording:
 		for j in 20: await record(pointer.position,false)
-		if game.chamber.enabled:
-			game.chamber.silence()
+		if mix:
+			game.race_sound.stop()
+			if game.chamber.enabled: game.chamber.silence()
 			for j in 4: await process_frame
 		print("PASS: opening film through first upgrade plan")
 		quit()

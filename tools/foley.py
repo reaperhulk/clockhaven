@@ -318,3 +318,10 @@ eject = hit(.51,0,[(820,.17,.013),(1624,.13,.009)],.28)
 eject += hit(.51,.081,[(294,.47,.083),(732,.21,.054),(1480,.074,.02)],.14)
 eject += hit(.51,.134,[(178,.18,.033),(590,.086,.018)],.086)
 write("eject",eject,.129)
+
+# A steel dog bottoms in a bronze socket. The short return of the
+# spring clip should die away before the next escapement tick.
+coupling = hit(.32, 0, [(157,.58,.052), (365,.32,.039), (1095,.18,.014)], .31)
+coupling += hit(.32, .027, [(201,.48,.047), (653,.29,.068), (1841,.15,.023)], .24)
+coupling += hit(.32, .047, [(2640,.10,.011), (977,.12,.019)], .13)
+write("coupling", coupling, .19)

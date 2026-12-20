@@ -51,6 +51,7 @@ const STARTER_NOTES = [
 	preload("res://audio/starter5.wav"),
 ]
 const PAWLS = [preload("res://audio/pawl0.wav"),preload("res://audio/pawl1.wav"),preload("res://audio/pawl2.wav")]
+const COUPLING = preload("res://audio/coupling.wav")
 const SEAT = preload("res://audio/seat.wav")
 const PRESS_HIT = preload("res://audio/press.wav")
 const SHIFT = preload("res://audio/shift.wav")
@@ -3329,7 +3330,9 @@ func _process(delta):
 		shaft = lift_audio.workshop_angle(state,workshop)
 		driver = island.START_SOCKET if state.starting() else socket_face(workshop)
 	var previous_angle := state.output_angle
-	var prior_motion := island.motion
+	# The upper shaft can turn while the lower pinion waits for its seat.
+	var approaching_seat: bool = not island.deck_engaged(state) and state.jobs.has(0)
+	var prior_motion := island.deck_angle(state) if approaching_seat else island.motion
 	var press_running: bool = state.levels[1]>0
 	var unlock: int = state.next_tool_price(region)
 	if unlock>0 and state.brass>=unlock and state.pinion_stage(region): unlock = state.tooling_price(region)
@@ -3447,6 +3450,8 @@ func _process(delta):
 		play_sound(FINISH)
 		hud.notify("Northreach   •   Lift complete   [K]")
 		save()
+	if approaching_seat and delta<=0.25 and not state.levels[0] and island.deck_engaged(state):
+		play_sound(COUPLING,-7.,screen_point(island.deck_pinion.global_position).x)
 	race_sound.tick(self,island.motion-prior_motion,delta)
 	if not state.freight.is_empty(): north.receipt(self,prior_meridian)
 	if placing and not state.starting():
