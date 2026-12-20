@@ -1476,6 +1476,7 @@ func enter(game, close := false, stream := false):
 	var initial: float = dormant.reveal if dormant and dormant.is_visible_in_tree() else 0.0
 	browsing = true
 	quote_age = 0
+	governor_age = 0
 	game.abort_drag()
 	game.ledger = false
 	game.inspecting = false
@@ -1633,6 +1634,7 @@ func tick(game, delta: float):
 		dormant.set_reveal(1.0)
 	hint_age -= delta
 	quote_age -= delta
+	governor_age -= delta
 	tower_age -= delta
 	chart.tick(game,delta)
 	trip_refresh -= delta
@@ -4000,7 +4002,9 @@ func overlay(h):
 		h.panel(1139,711,105,63,h.PANEL,h.EDGE,12,"cancel" if cancel else "spring")
 		h.label(1139,748,"Cancel plan" if cancel else "Wind [Space]",14,h.WHITE,false,105)
 	var show_lift: bool = (selected==i if detail else hovered==i) and hint_age<=0 and not governor_hover
-	if offering and focus_link>=0:
+	if governor_hover and live>=0 and recovery==N.Shift.NONE and held<0 and not assist.held:
+		draw_governor(h,s,live)
+	elif offering and focus_link>=0:
 		draw_link_choice(h,focus_link,aiming,"crank pin" if selected in N.PRESSES else "blue lamp")
 	elif shipping and not governor_hover:
 		var dest: int = N.SUPPLIES[selected]
@@ -4183,6 +4187,26 @@ var light_eta := Vector2(INF,INF)
 var lift_shifts := [N.Shift.NONE,N.Shift.NONE]
 var beacon_hint := ""
 var beacon_shift := N.Shift.NONE
+
+# Keep this cache separate from the running shift recommendation so
+# hovering does not evict either forecast every frame.
+var governor_age := 0.
+var governor_key := []
+var governor_times := Vector2.INF
+
+func draw_governor(h,s,site: int):
+	var key := [site,s.north[site],s.north_left>0,s.north_delivery,s.drive,s.couplings[4],s.governor,s.queued_winds,s.reserve>0,N.force(s,site)]
+	if key!=governor_key or governor_age<=0:
+		governor_times = s.governor_comparison()
+		governor_key = key
+		governor_age = .25
+	var drive := "Reduction" if s.couplings[4]==1 else "Overdrive"
+	var fixed: String = h.duration_text(governor_times.x) if is_finite(governor_times.x) else "stalls"
+	var auto: String = h.duration_text(governor_times.y) if is_finite(governor_times.y) else "stalls"
+	var caption := "%s %s   •   Time to finish"%[N.NAMES[site],N.STAGES[s.north[site]].to_lower()]
+	var action := "A for manual" if s.governor else "A to enable"
+	h.label(321,731,caption,21,h.GOLD,true,710)
+	h.label(321,756,"Hold %s   %s     •     Governor   %s     •     %s"%[drive,fixed,auto,action],16,h.WHITE,false,710)
 
 var timing
 

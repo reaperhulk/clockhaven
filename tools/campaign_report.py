@@ -3,6 +3,7 @@ import csv
 import math
 import sys
 from pathlib import Path
+from statistics import median
 
 
 TITLES = {
@@ -81,6 +82,57 @@ def gap(row):
     return row["longest_s"] + " s" if row["longest_s"] else "—"
 
 
+def openings(folder):
+    with (folder / "pacing.csv").open(newline="", encoding="utf-8") as source:
+        finishes = [row for row in csv.DictReader(source) if row["Project"] == "Eternal sun"]
+    with (folder / "active-fork.csv").open(newline="", encoding="utf-8") as source:
+        paired = list(csv.DictReader(source))
+    def unique(rows, columns):
+        return len({tuple(row[col] for col in columns) for row in rows})
+
+    plan = ("Route", "Policy", "Delay", "Gearing")
+    if (len(finishes) != 378 or unique(finishes, plan) != 378
+            or len(paired) != 72 or unique(paired, plan + ("First",)) != 72):
+        raise ValueError("Incomplete opening traces")
+
+    def spread(values):
+        if not values or not all(math.isfinite(x) and x > 0 for x in values):
+            raise ValueError("Invalid opening times")
+        return f"{clock(min(values))} | {clock(median(values))} | {clock(max(values))}"
+
+    print("\n### How much the opening varies\n")
+    print("All three full campaigns start with the same scripted purchases and winding. "
+          "The separate trials below vary placement delay, upgrade order and assistance. "
+          "Each combination counts once. The ranges describe simulated strategies.\n")
+    print("| Opening policy | Runs | Fastest | Median | Slowest | Under 12 min |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
+    for policy in dict.fromkeys(row["Policy"] for row in finishes):
+        times = [float(row["Completion"]) for row in finishes if row["Policy"] == policy]
+        if len(times) != 54:
+            raise ValueError(f"Incomplete policy sweep for {policy}")
+        print(f"| {policy} | {len(times)} | {spread(times)} | {sum(t < 720 for t in times)} |")
+
+    print("\n### Carrying the opening into Northreach\n")
+    print("72 matched pairs alternate Tideforge and Cloudspire. One waits for each lift, "
+          "the other leaves once funding and the current hand stroke allow. Both carry the "
+          "actual drive and balance through Dawn Gate. After Exchange, each state branches "
+          "again to compare a fixed drum with automatic shifts, including time to enable them.\n")
+    print("| Milestone | Fastest | Median | Slowest | Overlap finished first |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    def column(stage):
+        return [float(row[mode + " " + stage]) for row in paired for mode in ("Serial", "Overlap")]
+
+    for stage, label in [("sun", "Eternal Sun"), ("Dawn Gate", "Dawn Gate"),
+                         ("Exchange", "Exchange"), ("Crown", "Crown, fixed drum"),
+                         ("governed", "Crown, governor")]:
+        times = column(stage)
+        wins = sum(b < a for a, b in zip(times[::2], times[1::2]))
+        print(f"| {label} | {spread(times)} | {wins} / 72 |")
+    savings = [a-b for a, b in zip(column("Crown"), column("governed"))]
+    print(f"\nThe governor saved a median {median(savings):.1f} s "
+          f"across {len(savings)} runs (range {min(savings):.1f} to {max(savings):.1f} s).")
+
+
 def report(folder):
     names = ["Active", "Assisted", "Exploratory"]
     routes = [read(folder / f"{name}.csv") for name in ("active", "fieldwork", "explore")]
@@ -101,6 +153,7 @@ def report(folder):
         times = [clock(rows[index]["cumulative_s"]) for rows in routes]
         print(f"| {clock(hours*3600)[:-3]} | {title(routes[0][index])} | {' | '.join(times)} |")
 
+    openings(folder)
     print("\n### Distance from the 20-hour target\n")
     print("All routes include optional Duets. The last column subtracts only time spent in "
           "that chapter. It does not simulate the downstream effects of skipping it.\n")

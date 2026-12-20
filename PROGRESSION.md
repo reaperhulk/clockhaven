@@ -20,6 +20,8 @@ These are cumulative first-play targets. A player can reach every location in on
 
 The `campaign-pacing` artifact compares three simulated routes through Daybreak. Active uses one-second decisions. Assisted and exploratory both use four seconds, with optional hands-on interventions enabled on the assisted route. All three play Duets. The report separates the time spent there from the remaining sections. Skipping Duets could also change subsequent resources.
 
+The first 16:09 in all three full campaigns comes from one fixed script. Use the opening tables to evaluate the fifteen-minute target. The first table varies six routes, seven assistance policies, three placement delays and three gearing policies. The second compares 72 pairs of runs through Tideforge and Cloudspire. These carry their own balance and shaft state through all ten beacons. After Exchange each run tries both holding the current drum ratio and enabling automatic shifts. These trials stop at Crown. Their times cannot simply replace the opening in a full campaign because later play depends on resources and upgrades.
+
 Pointer traces start after the Crown beacon. A drag counts as one gesture. The held-time column measures simulated seconds while the pointer is down, so a drag performed within a single simulation step can register zero seconds. For a gap between release and the next press, `beyond_15s` counts only the portion after 15 seconds. This highlights repeated stretches without input even when no individual gap exceeds a minute. Keyboard actions, travel and thinking can all occur during those stretches.
 
 ## What the current checks measure
@@ -830,7 +832,7 @@ The rendered campaign also records 64 samples of the main gameplay update after 
 
 ## Finding long gaps between gestures
 
-The Compare campaign timelines job compares the active, assisted and exploratory replays. The standard active replay fails if any recorded section goes over a minute without a pointer gesture. Download the `campaign-pacing` artifact for `active.csv`, `fieldwork.csv`, `explore.csv` and `pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to regenerate the comparison. Set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd` to record a route locally.
+The Compare campaign timelines job compares the active, assisted and exploratory replays. The standard active replay fails if any recorded section goes over a minute without a pointer gesture. Download the `campaign-pacing` artifact for `active.csv`, `fieldwork.csv`, `explore.csv`, `pacing.csv`, `active-fork.csv` and `pacing.md`. Run `python3 tools/campaign_report.py path/to/industry` to regenerate the comparison. Set `NORTH_CADENCE` to a writable CSV path when running `tests/industrial_route.gd` to record a route locally.
 
 The first two rows give simulated Eternal Sun and Crown times with empty gesture fields. The remaining rows each cover one section from Crown freight onwards. The `duration_s` column measures that section alone. The `cumulative_s` column includes the opening and all earlier sections. Sort by `longest_s` and use `start_s` to locate that gap on the campaign clock. The summary compares six milestones through Daybreak with the pacing targets. Those times alone cannot establish that each phase is complete.
 

@@ -1781,6 +1781,21 @@ func north_timing() -> NorthTiming:
 				result.best = seconds
 	return result
 
+# Compare holding the current drum ratio against automatic shifts for
+# the rest of this job. Switching on evaluates the load immediately.
+# An already enabled governor respects manual overrides to the next cam.
+func governor_comparison() -> Vector2:
+	if north_site<0: return Vector2.INF
+	var times := Vector2.INF
+	for i in 2:
+		var trial = simulation_copy()
+		trial.governor = bool(i)
+		if trial.governor and not governor: North.govern(trial)
+		var quote := StageQuote.new()
+		trial._integrate(28800.,WATCH_NORTH,quote)
+		times[i] = quote.seconds
+	return times
+
 func north_seconds(slot: int, fast: bool = drive, start_site := -1) -> float:
 	if north_site<0 and start_site<0: return INF
 	var trial = simulation_copy()
