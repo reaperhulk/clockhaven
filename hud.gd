@@ -4024,7 +4024,7 @@ func controls_menu():
 				"Water follows the carrier. If the new load is too light, tap the carrier to cancel its water first."]
 			control_section(670,175,"Highlift   [B]",[
 				["Carrier → gold tray","Send the next load"],
-				["Ore","Offsets freight torque"],
+				["Hover over ore","Compare trips without water"],
 				["After 1 tower","Stage a second load"],
 				["Tower 6 onward","Cistern → tray for −9 N·m"],
 				["Tap staged carrier","Reserve or release water"],

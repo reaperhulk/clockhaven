@@ -27,6 +27,8 @@ var bays := []
 var feeds := []
 var screws := {}
 var cages := []
+var loads := {}
+var cargo: MeshInstance3D
 var floors := []
 var batches := []
 var cistern: Node3D
@@ -90,6 +92,35 @@ func cage(side: int) -> Mesh:
 			for i in range(first,m.vertices.size()): m.vertices[i] += X*(sign*.411)
 	cages.append(m.bake())
 	return cages[side]
+
+# One carrier is in motion at a time. The counterweights clip onto the
+# front lip, outside the pan so they can travel with a full water charge.
+func counterweight(k: int) -> Mesh:
+	if loads.has(k): return loads[k]
+	var m := M.new()
+	m.bar(0.,1.52,1.92,1.14,-.16,.105,DARK)
+	m.bar(0.,1.52,1.93,1.16,-.095,.025,GOLD)
+	for i in k:
+		var start := m.vertices.size()
+		var w := .225
+		m.bar(0.,1.55,1.89,w,-.005,.155,RED)
+		m.bar(0.,1.55,1.89,w,.0925,.04,GOLD)
+		m.bar(0.,1.55,1.89,w,.19,.155,RED)
+		m.bar(0.,1.58,1.86,w-.05,.28,.025,LAMP)
+		for j in range(start,m.vertices.size()):
+			m.vertices[j] += X*((i-.5*(k-1))*.274)
+	loads[k] = m.bake()
+	return loads[k]
+
+func sync_cargo(map,s):
+	var k: int = s.fleet.ballast.queue[0] if B.active(s) else 0
+	if not k:
+		if cargo: cargo.visible = false
+		return
+	if not cargo: cargo = part(map.city,root,counterweight(k))
+	cargo.visible = true
+	if cargo.mesh!=loads.get(k): cargo.mesh = counterweight(k)
+	cargo.position = bays[B.bay(s)].trays[1].position
 
 func part(c,parent,mesh):
 	var node := MeshInstance3D.new()
@@ -261,6 +292,7 @@ func sync(map,s):
 			root.queue_free()
 			root = null
 			cistern = null
+			cargo = null
 			bays.clear()
 			feeds.clear()
 		return
@@ -292,6 +324,7 @@ func sync(map,s):
 				unit.shafts[side].rotation.y = fmod(angle*(2*side-1),TAU)
 				var rise := B.LEAD*angle/TAU
 				unit.trays[side].position = unit.shafts[side].position+U*(1.19+(rise if not side else height(n)-rise))
+	sync_cargo(map,s)
 	sync_water(map,s)
 	if ((inside and wide) or (map.gallery.inside and map.gallery.wide) or (map.span.inside and map.span.wide) or (map.choir.inside and map.choir.wide)) and B.count(s)==B.SIZE*5:
 		if not batches: batches = map.Instances.districts(map,[root])
@@ -399,6 +432,7 @@ func release(game,p: Vector2):
 	game.play_sound(SPILL if k==7 else game.LATCH,-7.)
 	game.save()
 
+var plans := {}
 var exchanges := {}
 var forward_times := {}
 var savings := {}
@@ -423,9 +457,10 @@ func overlay(h) -> Array:
 	var live := B.active(s)
 	var can: bool = next<5 and b.queue.size()<B.depth(s)
 	var p := target(g)
-	var current := [done,next,s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load,b.queue.duplicate(),b.get("bookings",0),s.Rime.ratio(s),s.Honey.torque(s)]
+	var current := [done,next,s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load,b.picks.duplicate(),b.queue.duplicate(),b.get("bookings",0),s.Rime.ratio(s),s.Honey.torque(s)]
 	if key!=current:
 		key = current
+		plans.clear()
 		exchanges.clear()
 		rates.clear()
 		savings.clear()
@@ -469,7 +504,21 @@ func overlay(h) -> Array:
 					var result := "Same time" if absf(gain)<.05 else ("Save %.1f s"%gain if gain>0. else "Add %.1f s"%-gain)
 					exchange_hint = "Release to swap   •   "+result+"   •   Water follows the ore"
 				prompt = "Both trips   •   %s  →  %s"%[before,after]
-	h.label(813,178,prompt,17,h.MINT if sorting else h.FAINT)
+	# Dry previews leave staged carriers, live ballast and water untouched.
+	var preview := held if held in range(5) else -1
+	if held in range(30,35): preview = held-30
+	if held<0:
+		for k in 5:
+			if card(k).has_point(h.mouse): preview = k
+	var future := forward_times.has(preview)
+	if preview>=0 and not future and not B.available(s,preview): preview = -1
+	var begin := 0 if future else next
+	var tower := n+int(future)
+	if preview>=0 and begin<4:
+		if plans.is_empty(): plans = B.dry_orders(s,future)
+		prompt = "Tower %d   •   Trips %d–5   •   No water"%[tower+1,begin+1]
+	else: preview = -1
+	h.label(813,178,prompt,17,h.MINT if sorting or preview>=0 else h.FAINT)
 	if forward_times:
 		var cap := dispatch(g)
 		var shade: Color = h.MINT if ahead>=0 or held in range(30,35) else h.GOLD
@@ -484,15 +533,20 @@ func overlay(h) -> Array:
 		var x := freight(i).position.x
 		if sorting and i>j and i<next and (source==i or dest_slot==i or source<0 and freight(i).has_point(h.mouse)):
 			ink = h.GOLD
+		if preview>=0 and i>=begin:
+			ink = h.GOLD if i==begin else h.MINT
 		h.panel(x,192,75,76,h.PANEL,ink,8)
-		h.label(x,214,"%d N·m"%B.weight(n,i),15,ink,true,75)
-		h.label(x,237,"%.2f rev"%B.turns(n,i),14,h.WHITE,false,75)
+		h.label(x,214,"%d N·m"%B.weight(tower,i),15,ink,true,75)
+		h.label(x,237,"%.2f rev"%B.turns(tower,i),14,h.WHITE,false,75)
 		var mark := "Done" if i<j else ("Next" if i==next else "")
 		if i>=j and i<next:
 			var carrier: int = b.queue[i-j]
-			mark = "−%d"%B.ORE[carrier]
+			mark = "−%d"%B.ORE[carrier] if carrier else "Empty"
 			if B.booked(s,carrier): mark += " + H₂O"
 			if i==j: mark = "Live "+mark
+		if preview>=0 and i>=begin:
+			var pick: int = plans[preview].order[i-begin]
+			mark = ("−%d N·m"%B.ORE[pick] if pick else "Empty") if is_finite(plans[preview].seconds) else "Stall"
 		h.label(x,257,mark,14,ink,false,75)
 	for k in 5:
 		var y := card(k).position.y
@@ -504,7 +558,8 @@ func overlay(h) -> Array:
 		if saved or drop==k or ahead==k: ink = h.MINT
 		elif forward: ink = h.WHITE
 		elif offer: ink = h.GOLD
-		h.panel(813,y,396,49,h.PANEL,ink if k==held or saved or offer or ahead==k else h.EDGE,10)
+		if preview==k: ink = h.GOLD
+		h.panel(813,y,396,49,h.PANEL,ink if preview==k or k==held or saved or offer or ahead==k else h.EDGE,10)
 		var label := "Empty" if k==0 else "Ore   −%d N·m"%B.ORE[k]
 		h.label(828,y+31,label,18,ink,true)
 		var status := "Used" if b.picks.has(k) else "Waiting"
@@ -520,6 +575,13 @@ func overlay(h) -> Array:
 		if ok:
 			var rpm: float = rates[k]
 			status = "%.1f rpm   •   ~%.0f s"%[rpm,60.*B.turns(n,next)/rpm] if rpm>0 else "Would stall"
+		if preview>=0 and (ok or forward):
+			var total: float = plans[k].seconds
+			var first := INF
+			if future: first = forward_times[k]
+			elif rates[k]>0.: first = 60.*B.turns(n,next)/rates[k]
+			status = "Next %.0fs   •   Total %.1fs"%[first,total] if is_finite(total) else "Would stall"
+			if ahead==k: status = "Sent   •   Total %.1fs   ×"%total if is_finite(total) else "Sent   •   Stall   ×"
 		h.label(982,y+31,status,17,ink,false,220)
 	if live:
 		var fraction := B.arc(s)/(TAU*B.turns(n,j))
@@ -583,6 +645,9 @@ func overlay(h) -> Array:
 	if s.Optics.preparing(s) and held<0: hint = "Press S to plan the first lens while the last freight climbs"
 	if source>=0:
 		hint = exchange_hint if exchange_hint else "The live carrier stays locked   •   Drop outside to cancel"
+	if preview>=0 and held<0:
+		hint = "Gold goes first   •   Teal shows the fastest order without water"
+		if ahead==preview: hint = "Tap to recall   •   Teal shows the fastest order without water"
 	if live and s.Honey.forecast(s,s.Honey.gear(s)).z<=0:
 		h.panel(813,555,396,49,h.PANEL,h.GOLD,9)
 		h.label(813,585,"Stalled   •   Engage reduction",17,h.GOLD,true,396)

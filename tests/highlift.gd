@@ -70,7 +70,7 @@ func order(s,n: int) -> Array:
 	for j in 5:
 		var row := []
 		for k in 5:
-			var v: Vector3 = s.Rain.forecast(s,B.load_for(s,n,j,k))
+			var v: Vector3 = s.Rain.forecast(s,B.load_for(s,n,j,k)-s.fleet.ballast.load)
 			assert(v.z>0.)
 			row.append(B.turns(n,j)/v.z)
 		costs.append(row)
@@ -343,6 +343,25 @@ func play(t):
 				if remaining>.55:
 					await pour(t)
 					continue
+			if fast and n>=7 and n<B.SIZE-1 and not dispatched and B.count(s)%5==4 and B.arc(s)>TAU*.46*B.turns(n,4):
+				# Compare the five trips together. Leave this dispatch until
+				# arrival if the best carrier is still on the descending tray.
+				var options := B.dry_orders(s,true)
+				var proposed := order(s,n+1)
+				var first: int = proposed[0]
+				for alternative in options.values():
+					assert(alternative.seconds>=options[first].seconds-.0001)
+				if B.can_send(s,first):
+					var src: Vector2 = view.card(first).get_center()
+					t.click(src,true,false)
+					t.move_to(view.dispatch(g))
+					t.wait_for_drive(t.decision)
+					assert(B.bay(s)==n)
+					t.click(view.dispatch(g),false,false)
+					assert(b.ahead==first)
+					dispatched = true
+					sent_ahead += 1
+					continue
 			if concurrent and not water and not b.has("ahead") and B.can_send(s,4) and B.position(s,n)>=TAU*lerpf(B.travel(n,3),B.travel(n,5),.5):
 				if t.map.junction.inside:
 					t.key(KEY_B)
@@ -406,6 +425,9 @@ func play(t):
 			t.settle()
 		check(t)
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
+	if fast:
+		assert(sent_ahead>=24)
+		assert(not B.dry_orders(s,false))
 	if water or fast: assert(fills>0)
 	assert(bookings==opened and (bookings>=20 if fast else bookings==0),str([bookings,opened]))
 	if concurrent and not water:

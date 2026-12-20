@@ -164,6 +164,41 @@ static func trip_time(s,j: int,k: int,wet: bool) -> float:
 		left -= distance
 	return seconds
 
+# For each possible first carrier, find the fastest dry order for the
+# remaining slots. A set of unused carriers uniquely determines the
+# next floor. Reuse its result across all the possible first choices.
+static func dry_orders(s,ahead: bool) -> Dictionary:
+	if not s.fleet.has("ballast") or count(s)>=SIZE*5: return {}
+	var b: Dictionary = s.fleet.ballast
+	var n := bay(s)+int(ahead)
+	if n>=SIZE: return {}
+	var available_mask := 31
+	if not ahead:
+		for k in b.picks: available_mask &= ~(1<<k)
+		for k in b.queue: available_mask &= ~(1<<k)
+	var rpm := {}
+	var ratio: float = s.Rime.ratio(s)
+	var best := {0:{"seconds":0.,"order":[]}}
+	var plans := {}
+	for mask in range(1,available_mask+1):
+		if (mask & available_mask)!=mask: continue
+		var j := 5
+		for k in 5:
+			if mask & (1<<k): j -= 1
+		for k in 5:
+			if not (mask & (1<<k)): continue
+			var rest: Dictionary = best[mask^(1<<k)]
+			var load: int = weight(n,j)-ORE[k]
+			if not rpm.has(load):
+				rpm[load] = s.Rain.forecast(s,load*ratio-b.load).z*ratio
+			var seconds: float = 60.*turns(n,j)/rpm[load] if rpm[load]>0. else INF
+			var total: float = seconds+rest.seconds
+			if mask==available_mask or not best.has(mask) or total<best[mask].seconds:
+				var option := {"seconds":total,"order":[k]+rest.order}
+				if mask==available_mask: plans[k] = option
+				else: best[mask] = option
+	return plans
+
 static func saving(s,k: int) -> float:
 	if not eligible(s,k): return 0.
 	var j: int = count(s)%5+s.fleet.ballast.queue.find(k)

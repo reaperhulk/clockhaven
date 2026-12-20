@@ -2,6 +2,27 @@ extends "res://tests/industrial_route.gd"
 const B = preload("res://ballast.gd")
 const Lift = preload("res://tests/highlift.gd")
 
+func check_orders(s):
+	var plans := B.dry_orders(s,false)
+	assert(plans.size()==5)
+	var peak := 0.
+	var timer := Lift.new()
+	for k in 5:
+		var trial = s.simulation_copy()
+		var plan: Dictionary = plans[k]
+		assert(plan.order.size()==5 and plan.order[0]==k)
+		for carrier in plan.order: assert(B.assign(trial,carrier))
+		var seconds := timer.delivery_time(trial)
+		print("First ",k," plan ",plan.order," estimated ",plan.seconds," measured ",seconds)
+		peak = maxf(peak,absf(seconds-plan.seconds))
+	print("Dry tower peak error ",peak)
+	assert(peak<.25)
+	assert(plans[2].seconds<plans[4].seconds-4.)
+	var locked = s.simulation_copy()
+	locked.couplings[4] = 0
+	locked.governor = false
+	for plan in B.dry_orders(locked,false).values(): assert(is_inf(plan.seconds))
+
 func run():
 	if output: assert(DirAccess.make_dir_recursive_absolute(output)==OK)
 	game = load("res://main.tscn").instantiate()
@@ -12,6 +33,7 @@ func run():
 			assert(B.assign(s,k))
 			s.advance_offline(90.)
 	assert(B.count(s)==30)
+	check_orders(s)
 	var baseline := compare(s,false)
 	var revised := compare(s,true)
 	assert(revised.x<baseline.x and revised.y<baseline.y and revised.z>0)
@@ -23,7 +45,25 @@ func run():
 	settle()
 	var view = map.highlift
 	assert(view.inside)
+	click(view.card(4).get_center(),true,false)
+	move_to(view.target(game))
+	await capture("order")
+	click(Vector2(55,460),false,false)
+	assert(not B.active(s))
 	for k in [1,4,0,2,3]:
+		if k==0:
+			game._process(.05)
+			game.hud.mouse = view.card(k).get_center()
+			await capture("remaining")
+			game.hud.mouse = Vector2.ZERO
+			var remaining := B.dry_orders(s,false)
+			assert(remaining.size()==3 and not remaining.has(1) and not remaining.has(4))
+			assert(remaining[0].order.size()==3 and remaining[0].order[0]==0)
+			var partial = s.simulation_copy()
+			var timer := Lift.new()
+			var queued := timer.delivery_time(s.simulation_copy())
+			for k2 in remaining[0].order: assert(B.assign(partial,k2))
+			assert(absf(timer.delivery_time(partial)-queued-remaining[0].seconds)<.25)
 		pull(view.card(k).get_center(),view.target(game))
 	var b: Dictionary = s.fleet.ballast
 	assert(b.queue==[1,4,0,2,3])
@@ -81,6 +121,35 @@ func run():
 	var staged: Array = b.queue.duplicate()
 	click(z,false,false)
 	assert(b.queue==staged)
+	var seen_cargo := false
+	for step in 280:
+		if B.count(s)>=33: break
+		wait_for_drive(.5)
+		var k: int = b.queue[0]
+		assert(view.cargo.visible==(k!=0))
+		if k:
+			assert(view.cargo.mesh==view.loads[k])
+			assert(view.cargo.position==view.bays[6].trays[1].position)
+			if k==4 and B.arc(s)/TAU>1.5 and not seen_cargo:
+				await capture("cargo")
+				seen_cargo = true
+	assert(seen_cargo)
+	assert(B.count(s)==33)
+	var plans := B.dry_orders(s,true)
+	var first: int = b.picks[0]
+	click(view.card(first).get_center(),true,false)
+	move_to(view.dispatch(game))
+	await capture("forward")
+	click(view.dispatch(game),false,false)
+	assert(b.ahead==first)
+	for step in 280:
+		if B.count(s)>=35: break
+		wait_for_drive(.5)
+	assert(B.count(s)==35)
+	assert(B.active(s) and b.queue==[first])
+	for k in plans[first].order.slice(1): assert(B.assign(s,k))
+	var time := timer.delivery_time(s.simulation_copy())
+	assert(absf(time-plans[first].seconds)<1.5,str([time,plans[first]]))
 	report_captures()
 	for player in game.sounds: player.stop()
 	game.free()
