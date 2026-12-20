@@ -176,7 +176,7 @@ At half air, tap a gold wheel to hear the note and reduce its pumping load by 18
 
 **Balance the growing tree.** From row three, drag the opal back to a mature tree with an empty ring in the same row. This reduces the load for the rest of the current growth cycle. Drag over a ring to compare torque before releasing. Each jewel fits one ring, so check whether a waiting tree could use it more.
 
-**Weave Starloom.** After the last orchard row, press **W** in Northreach. Drag Dawn, Mist and Night onto each bobbin in any order. Matching the two colours reduces the load. Tap one bobbin to brake it if the drive stalls. When both rings glow teal, drag between them to link the tensioners. Follow the shuttle arrows across the cloth to embroider gold and ease the load further. After six tapestries drag a Copy strip onto its empty bobbin to repeat a pattern. Press **V** to see the whole mill.
+**Weave Starloom.** After the last orchard row, press **W** in Northreach. Drag Dawn, Mist and Night onto each bobbin in any order. The plates above and below the gears show tooth count and live bobbin speed. Hold yarn or a Copy strip over an empty bobbin to preview the gear pair, input load, available torque and settled bobbin speed. Matching the two colours reduces the load. Tap one bobbin to brake it if the drive stalls. When both rings glow teal, drag between them to link the tensioners. Follow the shuttle arrows across the cloth to embroider gold and ease the load further. After six tapestries drag a Copy strip onto its empty bobbin to repeat a pattern. Press **V** to see the whole mill.
 
 **Inlay the cloth.** Once the bobbins are linked, each pair of bands reveals a numbered diamond. Drag a yarn card to it. The loom uses free offcuts, so the brass price applies only to threading a bobbin. Match the upper band for +0.20 trade or use another colour to reduce load by 6% for the rest of this tapestry. Contrasts stack up to 18%. Both sides keep the coloured inlays. You can leave the loom running without them.
 
@@ -603,7 +603,7 @@ Once the Great Bell opens Tideforge and Cloudspire, watch the other district tab
 
 ## Inspection and pacing
 
-**Replay a single chapter.** Use `indexing`, `orchard` or `hours` to run the campaign gestures from the corresponding playtest save. The clock starts at zero for that chapter. The log identifies pauses longer than 20 simulated seconds by completion count and drive setting. Append `--explore` to take the slower route. The replay mutes audio.
+**Replay a single chapter.** Use `indexing`, `orchard`, `loom` or `hours` to run the campaign gestures from a playtest save. The loom replay grows its feeder gears from the orchard save. The clock starts at zero for that chapter. The log identifies pauses longer than 20 simulated seconds by completion count and drive setting. Append `--explore` to take the slower route. The replay mutes audio.
 
 ```sh
 godot --headless --script tests/focused_route.gd -- hours

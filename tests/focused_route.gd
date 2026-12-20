@@ -6,6 +6,7 @@ const FOCUSED_SUITES := {
 	"gale": preload("res://tests/gale.gd"),
 	"delta": preload("res://tests/delta.gd"),
 	"indexing": preload("res://tests/indexing.gd"),
+	"loom": preload("res://tests/loom.gd"),
 	"orchard": preload("res://tests/orchard.gd"),
 	"rain": preload("res://tests/rain.gd"),
 	"highlift": preload("res://tests/highlift.gd"),
@@ -30,7 +31,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"garden":"atlas","gale":"delta"}.get(section,section)
+	var fixture: String = {"garden":"atlas","gale":"delta","loom":"orchard"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -43,6 +44,12 @@ func run():
 		assert(s.Water.open(s))
 		s.fleet.mounts = [0,0,1,1,1,1]
 		s.North.govern(s)
+	if section=="loom":
+		# Grow the actual feeder trains from the orchard checkpoint.
+		for i in 72:
+			assert(s.Orchard.plant(s,s.Orchard.climate(i)))
+			s.advance_offline(120.)
+			assert(s.Orchard.count(s)==i+1)
 	s.muted = true
 	set_meta("chapter",[-1 if section!=fixture else index,s,""])
 	set_meta("playtest",true)
@@ -50,6 +57,7 @@ func run():
 	game.set_process(false)
 	map = game.north
 	if section=="gale": game.survey.visit(game,14)
+	if section=="loom": game.survey.visit(game,21)
 	if section=="garden": game.survey.visit(game,8)
 	settle()
 	decision = 4. if "--explore" in args else 1.
@@ -70,6 +78,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"gale": completed = s.Wind.count(s)
 			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
+			"loom": completed = preload("res://weaving.gd").count(s)
 			"orchard": completed = s.Orchard.count(s)
 			"rain": completed = s.Rain.count(s)
 			"highlift": completed = s.Ballast.count(s)

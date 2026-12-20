@@ -78,6 +78,40 @@ func continuity(s):
 	a.rewind()
 	assert(not W.open(a) and not W.count(a))
 
+func check_forecast(s,j: int,p: Vector4):
+	var actual: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	var expected := Vector4(actual.x,actual.y,actual.z*W.gain(s,W.count(s),j),s.Honey.gear(s))
+	assert(p.is_equal_approx(expected),str([W.count(s),j,p,expected]))
+
+# Cross-check predictions against real clutch engagement with both
+# governor modes and every pair of colours, without changing the route.
+func forecasts(s):
+	var checked := 0
+	var stalled := 0
+	for gear in 4:
+		for j in 2:
+			for dye in 3:
+				for other in [-1,0,1,2]:
+					var test = s.simulation_copy()
+					test.fleet.hive.shift = gear==3
+					if gear<3: test.Honey.shift(test,gear)
+					if other>=0: assert(W.thread(test,1-j,other))
+					var before := W.load_at(test)
+					var p := W.preview(test,j,dye)
+					assert(W.load_at(test)==before and W.spool(test,j).is_empty())
+					assert(W.thread(test,j,dye))
+					check_forecast(test,j,p)
+					if p.z==0.: stalled += 1
+					checked += 1
+	var off = s.simulation_copy()
+	off.couplings[4] = 0
+	var stop := W.preview(off,0,0)
+	assert(stop.y==0. and stop.z==0. and W.thread(off,0,0))
+	assert(W.rpm(off,0)==0. and stalled>0 and checked==96)
+	off.advance_offline(60.)
+	assert(W.angle(off,0)==0.)
+	print("Starloom forecasts ",checked," | stalls ",stalled)
+
 func play(t):
 	var start: float = t.elapsed
 	var g = t.game
@@ -95,6 +129,7 @@ func play(t):
 	var w: Dictionary = s.fleet.weaving
 	check(t)
 	await t.capture("loom")
+	if "--check-drives" in OS.get_cmdline_user_args(): forecasts(s)
 	var poor = s.simulation_copy()
 	poor.brass = 0.
 	assert(not W.thread(poor,0,0) and not W.brake(s,0))
@@ -159,17 +194,29 @@ func play(t):
 			assert(W.count(s)==n)
 			var before: float = s.brass
 			var pos: Vector2 = b.point(g,n,j)
-			assert(pos.x>43 and pos.x<748 and b.hit(g,pos)==j)
+			# Keep the tree driving the idler and the outer speed plate in frame.
+			var source: Vector2 = t.map.opal.point(g,(n/6*2+j)*6+5)
+			assert(source.x>60 and pos.x+68<781 and b.hit(g,pos)==j,str([n,j,source,pos]))
 			var order := W.spool(s,j)
 			var size := order.size()
 			if fast and n>=6 and n%3 and size==0:
-				t.pull(b.strip(j).get_center(),pos)
+				var copy := W.preview(s,j,w.threads[(n-1)*2+j][0])
+				t.click(b.strip(j).get_center(),true,false)
+				t.move_to(pos)
+				if n==7 and j==1: await t.capture("copy-drive")
+				t.click(pos,false,false)
+				check_forecast(s,j,copy)
 				assert(order==w.threads[(n-1)*2+j] and order.size()==3)
 				assert(absf(s.brass+18000000-before)<.01)
 				copies += 1
 			else:
 				var dye: int = (size+(n/3 if fast else j))%3
-				t.pull(b.card(dye).get_center(),pos)
+				var forecast := W.preview(s,j,dye) if size==w.cuts[j] else Vector4.ZERO
+				t.click(b.card(dye).get_center(),true,false)
+				t.move_to(pos)
+				if n==0 and j==1 and size==0: await t.capture("forecast")
+				t.click(pos,false,false)
+				if forecast!=Vector4.ZERO: check_forecast(s,j,forecast)
 				assert(order.size()==size+1 and order.back()==dye,str([n,j,dye,b.notice]))
 				assert(absf(s.brass+W.PRICE[dye]-before)<.01)
 				assert(not W.thread(s,j,dye))
@@ -180,16 +227,19 @@ func play(t):
 			motion(t,.1)
 			if fast and not braked and W.matching(s):
 				t.pull(pos,pos)
-				assert(w.park==j)
+				assert(w.park==j and W.rpm(s,j)==0. and W.rpm(s,1-j)>0.)
 				var arc := W.angle(s,j)
 				var other := W.angle(s,1-j)
 				motion(t,3.)
+				await t.capture("braked")
 				assert(W.angle(s,j)==arc and W.angle(s,1-j)>other)
 				continuity(s)
 				t.pull(pos,pos)
 				assert(w.park<0 and W.matching(s))
+				assert(is_equal_approx(W.rpm(s,0)*W.teeth(n,0),W.rpm(s,1)*W.teeth(n,1)))
 				braked = true
 			if n==7 and j==1 and size==0: continuity(s)
+			if n==35 and size==0 and j==1: await t.capture("last-drive")
 			check(t)
 			fed = true
 			break

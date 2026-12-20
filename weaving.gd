@@ -67,6 +67,10 @@ static func matching(s) -> bool:
 	var w: Dictionary = s.fleet.weaving
 	return running(s,0) and running(s,1) and spool(s,0)[w.cuts[0]]==spool(s,1)[w.cuts[1]]
 
+# The gear always turns with the row. The clutch drives only a live band.
+static func rpm(s,j: int) -> float:
+	return s.Honey.rpm(s)*gain(s,count(s),j) if count(s)<SIZE and running(s,j) else 0.
+
 static func load_at(s) -> float:
 	return s.fleet.weaving.load
 
@@ -81,24 +85,42 @@ static func collect(s):
 	h.anchor = s.shafts[4]
 	h.start = travel
 
+static func live_yarn(s,j: int) -> int:
+	return spool(s,j)[s.fleet.weaving.cuts[j]] if running(s,j) else -1
+
+# Both the drag forecast and the live motor reflect these loads to the same shaft.
+static func tension(s,lower: int,upper: int) -> float:
+	var w: Dictionary = s.fleet.weaving
+	var torque := 0.
+	if lower>=0: torque += LOAD[lower]*gain(s,w.done,0)
+	if upper>=0: torque += LOAD[upper]*gain(s,w.done,1)
+	if lower==upper: torque *= .76
+	if w.joined & (1<<w.done): torque *= .78
+	torque *= 1.-.14*embroidery(s)
+	return torque*(1.-.06*w.get("relief",0))
+
+# For an empty clutch. Queued bands leave the drive unchanged until engaged.
+# Input torque, available torque, settled bobbin rpm, gear index.
+static func preview(s,j: int,dye: int) -> Vector4:
+	var lower := dye if j==0 else live_yarn(s,0)
+	var upper := dye if j==1 else live_yarn(s,1)
+	var extra := tension(s,lower,upper)-load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) and s.couplings[4] else s.Honey.gear(s)
+	var drive: Vector3 = s.Honey.forecast(s,gear,extra)
+	return Vector4(drive.x,drive.y if s.couplings[4] else 0.,drive.z*gain(s,count(s),j) if s.couplings[4] else 0.,gear)
+
 static func plan(s):
 	var w: Dictionary = s.fleet.weaving
 	var h: Dictionary = s.fleet.hive
 	if w.park>=0 and not running(s,1-w.park): w.park = -1
 	var distance := INF
-	var torque := 0.
 	for j in 2:
 		if not running(s,j): continue
 		var c: int = w.cuts[j]
 		var ratio := gain(s,w.done,j)
-		torque += LOAD[spool(s,j)[c]]*ratio
 		distance = minf(distance,(end(s,j,c+1)-w.angle[j])/ratio)
-	if matching(s): torque *= .76
-	if w.joined & (1<<w.done): torque *= .78
-	torque *= 1.-.14*embroidery(s)
-	torque *= 1.-.06*w.get("relief",0)
-	w.load = torque
-	h.stop = h.start+distance if torque else h.start
+	w.load = tension(s,live_yarn(s,0),live_yarn(s,1))
+	h.stop = h.start+distance if w.load else h.start
 	s.Honey.tune(s)
 
 static func thread(s,j: int,k: int) -> bool:

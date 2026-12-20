@@ -334,6 +334,16 @@ func release(g,p: Vector2):
 	g.play_sound(g.LATCH if k<2 else g.SEAT,-6.)
 	g.save()
 
+func pair(s,k: int) -> String:
+	var teeth: int = s.Honey.TEETH[k]
+	return "%d → %d"%[teeth,64-teeth]
+
+func forecast_hint(s,j: int,dye: int) -> String:
+	var f := W.preview(s,j,dye)
+	if not s.couplings[4]: return "Drive disconnected   •   Press 1 to engage"
+	var speed := "%.1f rpm"%f.z if f.z>0. else "Stall"
+	return "%s   •   %.1f / %.1f N·m   •   %s → %s"%[pair(s,int(f.w)),f.x,f.y,"Upper" if j else "Lower",speed]
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -396,9 +406,13 @@ func overlay(h) -> Array:
 		h.ring(pos,36,ink)
 		var u := W.progress(s,j)
 		if u>0: h.draw_arc(pos,41,-PI/2,TAU*u/3.-PI/2,64,h.MINT,4,true)
-		var label := "%dT"%W.teeth(n,j) if w.park!=j else "Brake"
-		h.panel(pos.x-28,pos.y-15,56,30,h.INK,ink,10)
-		h.label(pos.x-28,pos.y+6,label,15,ink,true,56)
+		# Leave the gilt pointer visible even while the clutch is open.
+		var label := "%dT   •   %.1f rpm"%[W.teeth(n,j),W.rpm(s,j)]
+		if w.park==j: label = "%dT   •   Braked"%W.teeth(n,j)
+		var anchor := pos+Vector2(0,-71 if j else 78)
+		h.draw_line(pos+Vector2(0,-42 if j else 42),anchor,ink,2.,true)
+		h.panel(anchor.x-68,anchor.y-15,136,30,h.INK,ink,10)
+		h.label(anchor.x-68,anchor.y+6,label,15,h.WHITE,true,136)
 	if n<W.SIZE:
 		var pass_id := W.shuttle(s)
 		if pass_id>=0 and not (slot>=0 and held in range(10,13)):
@@ -416,10 +430,12 @@ func overlay(h) -> Array:
 			h.draw_polyline(points,tint,3,true)
 			h.label(center.x-15,center.y+6,str(slot+1),16,tint,true,30)
 		if held in [0,1]: g.north.arrow(h,point(g,n,held),g.north.pointer,h.MINT)
-		elif held in range(10,13): g.north.arrow(h,card(held-10).get_center(),g.north.pointer,TEXT[held-10])
-		elif held in [20,21]: g.north.arrow(h,strip(held-20).get_center(),g.north.pointer,h.MINT)
+		elif held in range(10,13): g.north.arrow(h,card(held-10).get_center()-Vector2(198,0),g.north.pointer,TEXT[held-10])
+		elif held in [20,21]: g.north.arrow(h,strip(held-20).get_center()-Vector2(156,0),g.north.pointer,h.MINT)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
-	if n<W.SIZE: h.label(812,530,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,v.z],17,h.MINT)
+	if n<W.SIZE:
+		var drive := "Input   %.1f / %.1f N·m   •   %s"%[v.x,v.y,pair(s,s.Honey.gear(s))]
+		h.label(812,530,drive if s.couplings[4] else "Drive disconnected",17,h.MINT)
 	var info := "Match yarns to reduce load by 24%"
 	if n==W.SIZE:
 		info = "All 216 bands woven"
@@ -428,14 +444,32 @@ func overlay(h) -> Array:
 		if W.matching(s): info = "Matching   −24%"
 		if w.joined & (1<<n): info = ("Matching   −24%   •   " if W.matching(s) else "")+"Linked   −22%"
 		if n>=6 and (W.spool(s,0).is_empty() or W.spool(s,1).is_empty()): tip = "Drag a Copy strip to its bobbin to repeat the previous pattern"
-		if W.running(s,0) and W.running(s,1): tip = "Tap a bobbin to brake it   •   Drag yarn to queue the next band"
+		if W.running(s,0) and W.running(s,1):
+			tip = "Tap a bobbin to brake it"
+			if W.fits(s,0) or W.fits(s,1): tip += "   •   Drag yarn to queue the next band"
 		if w.park>=0: tip = "Tap the braked bobbin to resume both"
 		if W.ready(s): tip = "Drag between the two teal bobbins to link their tensioners"
 		if W.embroidery(s): info += "   •   Gold −%d%%"%(14*W.embroidery(s))
 		if slot>=0: tip = "Free offcut   •   Drag %s to the diamond for trade or another colour for less load"%W.YARN[match_dye]
-		if W.active(s) and v.z<=0.: tip = "Stalled   •   Brake one bobbin or use 24 → 40 and press 1"
 		if W.shuttle(s)>=0: tip = "Draw the shuttle from teal to gold to embroider the cloth"
 		if held<0 and slot<0 and not W.ready(s) and W.shuttle(s)<0 and notice and Time.get_ticks_msec()<until: tip = notice
+		if W.active(s) and (v.z<=0. or not s.couplings[4]):
+			tip = "Stalled   •   Select 24 → 40 and press 1"
+			if W.running(s,0) and W.running(s,1): tip = "Stalled   •   Brake one bobbin or use 24 → 40 and press 1"
+		if held in range(10,13) and stage==n:
+			var j := hit(g,g.north.pointer)
+			var dye := held-10
+			if j>=0:
+				if dye in W.spool(s,j): tip = "Already used   •   Choose a different colour"
+				elif not W.fits(s,j): tip = "Bobbin full   •   Wait for the current band"
+				elif s.brass<W.PRICE[dye]: tip = "Need more brass"
+				elif W.running(s,j) or w.park==j: tip = "Queue %s   •   The current load stays the same"%W.YARN[dye]
+				else: tip = forecast_hint(s,j,dye)
+		elif held in [20,21] and stage==n and n>=6:
+			var j := held-20
+			if not W.spool(s,j).is_empty(): tip = "Copy onto an empty bobbin"
+			elif s.brass<18000000: tip = "Copy requires 18M brass"
+			elif hit(g,g.north.pointer)==j: tip = forecast_hint(s,j,w.threads[2*(n-1)+j][0])
 	if n==W.SIZE:
 		h.panel(812,521,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,553,"Set the stars   •   Astrolabes [Q]",18,h.GOLD,true,395)
@@ -445,5 +479,5 @@ func overlay(h) -> Array:
 		var on: bool = s.Honey.shifting(s) if k==3 else k==s.Honey.gear(s)
 		var ink: Color = h.GOLD if on else h.WHITE
 		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,ink if on else h.EDGE,11)
-		h.label(box.position.x,box.position.y+29,["24 → 40","32 → 32","40 → 24","Auto"][k],16,ink,false,box.size.x)
+		h.label(box.position.x,box.position.y+29,pair(s,k) if k<3 else "Auto",16,ink,false,box.size.x)
 	return [title,tip]

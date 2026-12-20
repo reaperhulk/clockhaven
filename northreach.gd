@@ -1344,8 +1344,8 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 			yaw = -1.42
 	if loom.inside:
 		var origin: Vector3 = opal.root.global_position
-		pos = origin+Vector3(55.35,4.16,-3.6-loom.focus*12.8)
-		size = 23.5
+		pos = origin+Vector3(54.25,4.16,-3.6-loom.focus*12.8)
+		size = 29.8
 		tilt = 1.09
 		yaw = 0.
 		if loom.wide:
