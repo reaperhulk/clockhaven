@@ -90,7 +90,14 @@ void fragment() {
 	vec3 dy = dFdy(local_point);
 	float footprint = sqrt(dot(dx,dx)+dot(dy,dy));
 #ifdef HANDWHEEL
-	if (surface_detail) base = engrave(base,local_point,footprint);
+	if (surface_detail) {
+		vec2 tilt;
+		base = engrave(base,local_point,footprint,tilt);
+		if (any(notEqual(tilt,vec2(0.)))) {
+			vec3 local = vec3(tilt.x,0.,tilt.y);
+			NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*MODEL_NORMAL_MATRIX*local);
+		}
+	}
 #endif
 #ifdef BENCH_PLATE
 	if (abs(local_point.y + .02) < .0005) base = plate_finish(base,local_point.xz,footprint,surface_detail);
