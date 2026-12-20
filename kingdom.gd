@@ -1873,6 +1873,23 @@ func workshop_preview(id: int, bridge: Dictionary = {}) -> Array[Vector2]:
 			bridge[second] = total
 	return rows
 
+# Compare two motor-only routes from the same Windmill footing.
+# Keep the main gear, fit Reduction, then build the first Skyport.
+# The copy carries any brass, spring charge and momentum between lifts.
+func windmill_route(upgrade: bool) -> Vector2:
+	var trial = simulation_copy()
+	var elapsed := 0.0
+	if upgrade:
+		if not trial.buy(0,true) and not trial.plan_workshop(0): return Vector2(INF,INF)
+		elapsed = trial.workshop_elapsed(0).y
+	if not is_finite(elapsed): return Vector2(INF,INF)
+	elapsed += trial._wait_for_price(PROJECT_COSTS[0][2])
+	if not is_finite(elapsed) or not trial.invest(1,2,1): return Vector2(INF,INF)
+	elapsed += lift_path(trial,4).finish
+	if not is_finite(elapsed): return Vector2(INF,INF)
+	if not trial.buy(2,true) and not trial.plan_workshop(2): return Vector2(elapsed,INF)
+	return Vector2(elapsed,elapsed+trial.workshop_elapsed(2).y)
+
 # Keep every quote visible, but reserve prompts for gains large enough
 # to justify interrupting a hand stroke. A finite finish beats a stall.
 const WORKSHOP_SAVING := 1.0

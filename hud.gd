@@ -25,6 +25,8 @@ var timer := 0.0
 var mouse := Vector2.ZERO
 var funding := Vector2.ZERO
 var payment_gain := 0.0
+var mill_routes: Array[Vector2] = []
+var mill_visit := 0.0
 var rim_gain := 0.0
 var last_reserve := 0.0
 var workshop_area := Rect2()
@@ -93,6 +95,8 @@ func notify(s, district := 0):
 	timer = 2.2
 
 func tick(delta):
+	if mill_visit>0:
+		mill_visit = maxf(0,mill_visit-delta) if not game.region and mill_option(game.state,1) else 0.0
 	timer -= delta
 	if not game.winding_hub: key_hold -= delta
 	if notice_region and notice_region!=game.region: timer = 0
@@ -745,7 +749,7 @@ func clockwise_arrow(center: Vector2, radius: float, angle: float, travel := 0.0
 func first_fit_path(carry := false) -> PackedVector2Array:
 	var s = game.state
 	var partner: int = s.sunwheel_partner()
-	if (s.levels[0]>1 and partner<0) or game.island.taps_pending(): return []
+	if (s.levels[0]>1 and partner<0 and mill_visit<=0) or game.island.taps_pending(): return []
 	var id := maxi(0,partner)
 	if carry:
 		if not game.placing or not game.island.loose.visible or game.mount_at(game.pointer)>=0: return []
@@ -1751,7 +1755,7 @@ func torque_panel() -> Rect2:
 	var stages: bool = s.LIFTS[region-1][s.projects[region-1]].size()>2
 	var height := 290 if stages else 173
 	if payment_offer(s,region): height += 52
-	if mill_option(s,region): height += 50
+	if mill_option(s,region): height += 136
 	if stages and shift_cue(s,region): height += 50 if is_finite(purchase_gain(s,region)) else 30
 	return Rect2(23,107,301,height)
 
@@ -1899,10 +1903,22 @@ func stages(s, region: int):
 		var line := "Tap pair or [C] to cancel" if armed else "Tap pair or [C]   ·   Save "+duration_text(payment_gain)
 		label(34,top+181,line,14,WHITE,false,279)
 	if mill_option(s,region):
-		top -= 50
-		panel(34,top+142,279,47,PANEL,EDGE,7)
-		label(34,top+161,"Gearmill 3   ·   %d brass   ·   Overview [R]" % s.cost(0),14,GOLD,false,279)
-		label(34,top+181,mill_drum_tip(s),14,MINT,false,279)
+		top -= 136
+		var y := top+142
+		panel(34,y,279,133,PANEL,EDGE,7,"mill_detour")
+		label(34,y+19,"Gearmill 3   ·   %d brass   ·   Visit →" % s.cost(0),14,GOLD,false,279)
+		label(34,y+39,mill_drum_tip(s),14,MINT,false,279)
+		label(43,y+63,"Motor only",13,FAINT)
+		label(131,y+63,"Windmill",13,FAINT,false,86)
+		label(217,y+63,"Skyport 1",13,FAINT,false,91)
+		for i in mill_routes.size():
+			var row := y+84+i*21
+			label(43,row,"Mill first" if i else "Direct",14,WHITE)
+			for j in 2:
+				var t := mill_routes[i][j]
+				var tint := MINT if t+.05<mill_routes[1-i][j] else WHITE
+				label(131+j*86,row,duration_text(t) if is_finite(t) else "Stall",14,tint if is_finite(t) else CORAL,false,86)
+		label(34,y+124,"Includes saving   ·   No hand assists",13,FAINT,false,279)
 	if cue:
 		var gain := purchase_gain(s,region)
 		var extra := 50 if is_finite(gain) else 30
@@ -1958,11 +1974,14 @@ func lift_times(s, region: int) -> Vector2:
 	# stay the same. Invalidate as soon as the next target changes.
 	var target: int = s.next_tool_price(region) if s.order==region else 0
 	if s.brass>=target or s.hand_remaining(region)>1e-7: target = 0
-	var key := [region,show_next,target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
+	var key := [region,show_next,mill_option(s,region),target,s.cam_slot(region),s.cam_slot(7-region) if region in [3,4] else 0,s.queued_winds,s.prepared[region-1]>0,s.hand_remaining(region)>1e-7,s.projects[region-1],s.couplings[region-1],s.drive,
 		s.order,s.workshop_order,s.ordered_slot,s.payment_shift,s.jobs.has(region+3),s.phase_index(region+3),s.drag(),s.gravity(),s.motor_torque(),
 		s.brass>=s.PROJECT_COSTS[region-1][s.projects[region-1]],s.overloaded()]
 	if quote_age>=0.1 or key!=quote_key or s.reserve>last_reserve:
 		var comparison = s.compare_drop(region,show_next)
+		mill_routes.clear()
+		if mill_option(s,region):
+			for upgrade in [false,true]: mill_routes.append(s.windmill_route(upgrade))
 		quote = comparison.times
 		minted = comparison.totals
 		common = comparison.common
@@ -2967,6 +2986,9 @@ func world():
 					var choice := branch_preview(s,target(mouse))
 					goal = choice[0]
 					help = choice[1]
+				elif district==1 and mill_visit>0:
+					goal = "Gearmill 3   •   %d brass   •   %s max" % [s.cost(0),mill_reward(s)]
+					help = "Drag the drive gear to the Gearmill roof"
 				elif game.island.districts.deploying.has(district):
 					goal = bridge_title(s,district)
 					help = "Select the bridge to watch   •   Fit gears at 100%"

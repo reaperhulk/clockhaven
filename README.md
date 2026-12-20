@@ -462,7 +462,7 @@ When the roof guide appears at Sunwheel or Starwatch, try the copper pinion at t
 
 During Roof spires at Sunwheel, seat the rim at 25%. At 210 brass, pull the blue center of the sunburst upward to 52%. At 330 brass the motor starts. Catch the moving crown and lift it to 72% to help, or let the motor finish. If power arrives during a pull you can keep lifting in one motion. Releasing the grip returns control to the motor. A disconnected pair stays disconnected.
 
-If the second press opened Sunwheel and the Gearmill is still at level 2, check the drum panel before fitting the Windmill. It shows how Gearmill 3 would change available torque in Reduction under the current main gear and spring charge. Press **R** to return to the workshops if you want the upgrade.
+If the second press opened Sunwheel and the Gearmill is still at level 2, check the drum panel before fitting the Windmill. It shows how Gearmill 3 would change available torque in Reduction under the current main gear and spring charge. Compare **Direct** with **Mill first** to see when the Windmill and first Skyport will each finish. Both estimates include saving and construction in your current main gear with Reduction at the Windmill. They assume immediate placement and no further winding or hand work. Tap **Visit** to fly back to the workshops and follow the arrow to drag the drive gear onto the Gearmill roof. Visiting alone costs nothing. You can also press **R** for the overview.
 
 At Sunwheel, fit the Windmill and turn the outer rim to seat the foundation at 25%. The mint notch on the brass bar marks the next tool. While saving, you can do three more things by hand.
 

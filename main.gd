@@ -3673,6 +3673,11 @@ func act(action, hand_fitted := false):
 		"sun":
 			if state.complete(5): north.enter(self,state.North.resume_site(state)>=0)
 			return
+		"mill_detour":
+			if hud.mill_option(state,region):
+				fly_to(0)
+				flight.tween_callback(func(): hud.mill_visit = 6.0)
+			return
 		"payment":
 			set_cam()
 			return

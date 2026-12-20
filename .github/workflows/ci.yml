@@ -366,6 +366,7 @@ jobs:
           PAIR_TEST_SAVES=1 XDG_DATA_HOME="$RUNNER_TEMP/pair-saves" CAPTURE_DIR="$RUNNER_TEMP/inspection/final-pairs" xvfb-run -a python3 tools/check_godot.py --expect "PASS: final pairs" godot --audio-driver Dummy --script tests/final_pair.gd
           python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/clearance.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/inspection.gd
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/mill-detour" xvfb-run -a python3 tools/check_godot.py --expect "PASS: 72 Windmill" godot --audio-driver Dummy --script tests/mill_detour.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/payment-pair" xvfb-run -a python3 tools/check_godot.py --expect "PASS: payment pair" godot --audio-driver Dummy --script tests/payment_pair.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/choices" xvfb-run -a python3 tools/check_godot.py --expect "PASS: clutch pickup" godot --audio-driver Dummy --script tests/choices.gd
           XDG_DATA_HOME="$RUNNER_TEMP/carillon-saves" CARILLON_TEST_SAVES=1 CAPTURE_DIR="$RUNNER_TEMP/inspection/carillon" xvfb-run -a python3 tools/check_godot.py --expect "PASS: carillon" godot --audio-driver Dummy --script tests/carillon.gd
