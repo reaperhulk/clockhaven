@@ -13,11 +13,15 @@ func check_stroke(axis: Transform3D,slide: Vector3):
 	var p := axis.inverse()*slide
 	assert(Vector2(p.x,p.z).length()<.0001)
 	assert(p.y-View.PIN_RADIUS>View.MOUTH+.1)
+	assert(p.y-View.COLLAR_END>View.MOUTH+.03)
 	var tip := p.y-View.ROD_REACH
 	assert(tip>View.STOP+.1 and tip<View.MOUTH-.25)
 
 func check_limits(v):
-	assert(Vector2(.08,.085).length()<View.BORE*cos(PI/12.))
+	assert(View.PISTON_RADIUS+.03<View.BORE*cos(PI/12.))
+	assert(View.COLLAR_START>View.PIN_RADIUS)
+	assert(View.BEAM_BOTTOM>View.RAIL_TOP+.08)
+	assert(View.PIER_Z+View.PIER_DEPTH*.5<View.RAIL_Z-View.RAIL_OFFSET-View.RAIL_WIDTH*.5)
 	var stroke = View.Stroke.new()
 	for bank in v.falls.sites:
 		for pump in bank.pumps:
@@ -43,6 +47,60 @@ func check_wide(v):
 		if k: angle = PI-PI/34.-angle
 		assert(absf(angle_difference(tr.basis.get_euler().y,angle))<.0001)
 		slots[k] += 1
+
+# Sample the dark pin caps on the rendered frame. Predict their centers
+# from crank phase and rod length independently of the linkage transforms.
+func check_pixels(image: Image,center: Vector3,phase: float):
+	var offset := Vector3.BACK.rotated(Vector3.UP,phase)*.42
+	var reach := sqrt(2.1*2.1-offset.x*offset.x)-offset.z
+	var crank := center+offset+Vector3.UP*.225
+	var slide := center-Vector3.BACK*reach+Vector3.UP*.264
+	for pin in [crank,slide]:
+		var point := Vector2i(game.screen_point(pin))
+		var hits := 0
+		for dx in range(-2,3):
+			for dy in range(-2,3):
+				var pixel := image.get_pixelv(point+Vector2i(dx,dy))
+				if pixel.v<.48 and pixel.b>pixel.r: hits += 1
+		assert(hits>=21,str([phase,point,hits]))
+
+# Turn the common shaft through a complete crank revolution. Inspect
+# the moving rod and its actual sleeve at both limits and in between.
+func inspect_pump(v,s):
+	v.falls.view(game,false)
+	settle()
+	game.hud.visible = false
+	var pump: Dictionary = v.falls.sites.back().pumps[0]
+	var center: Vector3 = pump.link[0].global_position-Vector3.BACK*1.82
+	game.zoom = 4.7
+	game.yaw = PI*.43
+	game.update_camera(center,.55)
+	var drive: Dictionary = map.road.bays[55]
+	var origin: float = drive.phase
+	var start: float = pump.pair[1].rotation.y
+	var ratio: float = s.Falls.RATIOS[pump.setting]*(-1. if pump.odd else 1.)
+	var film := OS.get_environment("PUMP_FRAMES")
+	if film: DirAccess.make_dir_recursive_absolute(film)
+	var turns := 2 if film else 1
+	var frames := 240 if film else 8
+	print("Pump inspection | ",ratio," crank turns per shaft revolution")
+	for j in frames:
+		var target := TAU*j*turns/frames*signf(ratio)
+		drive.phase = origin+(target-start)/ratio
+		v.feed.back().rotation.y = fmod(drive.phase,TAU)
+		v.east.sync(v,map,s,v.feed.back().rotation.y)
+		v.falls.sync(v,map,s)
+		assert(absf(angle_difference(target,pump.pair[1].rotation.y))<.00001)
+		check_stroke(pump.axis,pump.link[2].position)
+		if film:
+			await RenderingServer.frame_post_draw
+			var image := root.get_texture().get_image()
+			check_pixels(image,pump.link[0].global_position,target)
+			assert(image.save_jpg(film.path_join("%04d.jpg"%j),.98)==OK)
+		else:
+			await capture("piston-%d"%j)
+			check_pixels(root.get_texture().get_image(),pump.link[0].global_position,target)
+	drive.phase = origin
 
 func run():
 	if output: DirAccess.make_dir_recursive_absolute(output)
@@ -105,6 +163,8 @@ func run():
 			v.falls.view(game,wide)
 			settle()
 			await capture("falls-wide" if wide else "falls-close")
+		await inspect_pump(v,s)
+		report_captures()
 	print("PASS: restored pump motion | ",v.east.wheels.size()," gears | ",v.falls.sites.size()*2," pumps")
 	game.free()
 	await process_frame

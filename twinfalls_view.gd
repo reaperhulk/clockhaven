@@ -81,6 +81,18 @@ const STOP := -.46
 const BORE := .16
 const ROD_REACH := 1.46
 const PIN_RADIUS := .165
+const PISTON_RADIUS := .11
+const COLLAR_START := .18
+const COLLAR_END := .27
+const RAIL_OFFSET := .31
+const RAIL_WIDTH := .075
+const PIPE_Z := 1.85
+const RAIL_Z := 2.19
+const RAIL_TOP := .42
+const BEAM_BOTTOM := .505
+const BEAM_TOP := 1.055
+const PIER_Z := 1.58
+const PIER_DEPTH := .41
 var barrel: ArrayMesh
 
 func sleeve() -> ArrayMesh:
@@ -101,14 +113,24 @@ func linkage(c,map,arm,z: Vector3,k: int):
 	c.drum(cap,-U*.205,.16,.20,GOLD,-1,12)
 	c.drum(cap,-U*.067,.59,.094,DARK,-1,20)
 	c.drum(cap,-U*.009,.52,.038,GOLD,-1,20)
+	# A counterpoise sits opposite the crank pin. Its inset and studs
+	# turn with the shaft even when the connecting rod hides the pin.
+	c.drum(cap,-Z*.308+U*.025,.17,.03,DARK,-1,12)
+	for side in [-1.,1.]:
+		c.drum(cap,-Z*.308+X*side*.082+U*.047,.044,.014,EDGE,-1,8)
+	c.drum(cap,U*.03,.107,.04,DARK,-1,12)
 	c.drum(cap,Z*.42+U*.11,.115,.23,DARK,-1,12)
 	map.Batch.bake_upright(cap,c.metal)
 	var bar = c.group(arm,axis)
 	c.box(bar,Z*1.05,Vector3(.138,.09,2.1),EDGE)
+	c.box(bar,Z*1.05+U*.05,Vector3(.062,.01,1.66),DARK)
 	for i in 2: c.drum(bar,i*Z*2.1,PIN_RADIUS,.12,GOLD,-1,12)
 	map.Batch.bake_upright(bar,c.metal)
 	var slide = c.group(arm,axis)
-	c.box(slide,-z*(ROD_REACH*.5),Vector3(.16,.17,ROD_REACH),HUES[k])
+	var piston = c.drum(slide,-z*(ROD_REACH*.5),PISTON_RADIUS,ROD_REACH,EDGE,-1,12)
+	piston.rotation.x = PI*.5
+	var collar = c.drum(slide,-z*((COLLAR_START+COLLAR_END)*.5),.138,COLLAR_END-COLLAR_START,HUES[k],-1,12)
+	collar.rotation.x = PI*.5
 	c.drum(slide,U*.084,.12,.14,DARK,-1,12)
 	map.Batch.bake_upright(slide,c.metal)
 	share(cap.get_child(0),"crank")
@@ -187,18 +209,26 @@ func build(v,map,n: int):
 		c.drum(frame,output+U*1.405,.38,1.07,GOLD)
 		for j in 3:
 			c.drum(frame,output+U*(.99+.19*j),.65,.15,DARK if j==1 else GOLD,-1,12)
-		c.box(frame,output-z*1.96+U*.78,Vector3(.64,.55,3.95),DARK)
-		c.box(frame,output-z*2.16+U*1.075,Vector3(.39,.065,3.84),tint)
-		var pipe := delta.x*X+z*1.85
-		c.drum(frame,pipe+U*1.19,.28,2.32,DARK,-1,12)
-		for j in 5: c.drum(frame,pipe+U*(.57+j*.39),.34,.12,GOLD,-1,12)
+		# The inlet sits on top of a lintel spanning the open water.
+		# Neither the support pier nor the pipe cuts through the rail.
+		var pipe := delta.x*X+z*PIPE_Z
+		var pier := delta.x*X+z*PIER_Z
+		c.box(frame,pier+U*((BEAM_BOTTOM+.03)*.5),Vector3(.54,BEAM_BOTTOM-.03,PIER_DEPTH),DARK)
+		var end := PIER_Z-PIER_DEPTH*.5
+		var span := z.dot(output)-end
+		c.box(frame,output-z*(span*.5)+U*((BEAM_TOP+BEAM_BOTTOM)*.5),Vector3(.71,BEAM_TOP-BEAM_BOTTOM,span),DARK)
+		var stripe := z.dot(output)-.69-PIPE_Z-.38
+		c.box(frame,pipe+z*(.38+stripe*.5)+U*(BEAM_TOP+.025),Vector3(.34,.05,stripe),tint)
+		c.drum(frame,pipe+U*((BEAM_TOP+2.35)*.5),.28,2.35-BEAM_TOP,DARK,-1,12)
+		for y in [BEAM_TOP+.06,1.66,2.14]:
+			c.drum(frame,pipe+U*y,.34,.12,GOLD,-1,12)
 		var cylinder = c.mount_casting(frame,sleeve())
 		cylinder.position = pipe+U*2.67
 		cylinder.rotation.x = sign_z*PI*.5
 		c.box(frame,pipe+U*3.015,Vector3(.23,.08,.62),tint)
-		c.box(frame,z*2.19+U*.16,Vector3(19.17,.26,.66),DARK)
-		for f in [-1,1]: c.box(frame,z*(2.19+.31*f)+U*.35,Vector3(19.2,.14,.075),GOLD)
-		var water = c.box(root,p+z*2.19+U*.33,Vector3(18.96,.08,.52),tint)
+		c.box(frame,z*RAIL_Z+U*.16,Vector3(19.17,.26,.66),DARK)
+		for f in [-1,1]: c.box(frame,z*(RAIL_Z+RAIL_OFFSET*f)+U*(RAIL_TOP-.07),Vector3(19.2,.14,RAIL_WIDTH),GOLD)
+		var water = c.box(root,p+z*RAIL_Z+U*.33,Vector3(18.96,.08,.52),tint)
 		share(water,"canal",true)
 		bank.water.append(water)
 		var valve = c.drum(root,p+pipe+U*3.12,.25,.13,tint,-1,12)

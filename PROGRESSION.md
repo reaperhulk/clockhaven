@@ -727,7 +727,14 @@ Six- and eight-turn fills carry freight. Once the basin is half full, the player
 
 The active and assisted routes minimize input turns and prime a pump. The exploratory route maximizes trade and leaves the pressure gates shut. The replay measures shaft travel and gear phase, checks each connecting rod and piston, and compares offline operation with a stepped simulation after a save. It also checks the volume of every finished basin against the original order. Set `FALLS_FRAMES` to an output directory on a rendered replay to record eight seconds of the two pumps at 24 fps.
 
-Run `godot --script tests/bench_falls.gd` for a repeatable CPU comparison on the restored terraces. The probe holds the input stationary for 16 samples, then accelerates and decelerates through four turns in 256 samples. It checks the signed travel of every pump, gear contact, rod alignment and the positions submitted to the renderer across close and wide views. The output gives median and p95 update times in microseconds for each district. Use the same machine and renderer for comparisons. With `--headless` the dummy renderer skips checks of submitted instance matrices. Set `NORTH_SHOTS` to an existing directory for close and wide screenshots with a display.
+Run `godot --script tests/bench_falls.gd` for a repeatable CPU comparison on the restored terraces. The probe holds the input stationary for 16 samples, then accelerates and decelerates through four turns in 256 samples. It checks the signed travel of every pump, gear contact, rod alignment and the positions submitted to the renderer across close and wide views. The output gives median and p95 update times in microseconds for each district. Use the same machine and renderer for comparisons. With `--headless` the dummy renderer skips checks of submitted instance matrices. With a display, set `NORTH_SHOTS` to a directory to capture the close and wide views plus eight crank positions. The inspection camera follows the first pump of the last station. Its output turns twice per shaft revolution. The test projects the crank and slide pins from shaft phase and rod length and checks their dark caps in the rendered image. It also measures rod insertion and collar clearance on all 56 pumps.
+
+To record the same assembly over a complete input turn, set both `NORTH_SHOTS` and `PUMP_FRAMES`. The probe writes 240 JPEG frames in place of the eight stills. At 30 fps this shows a steady input of 7.5 rpm and an output of 15 rpm.
+
+```sh
+NORTH_SHOTS=inspection PUMP_FRAMES=inspection/pump godot --script tests/bench_falls.gd
+ffmpeg -framerate 30 -i inspection/pump/%04d.jpg -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart twinfalls.mp4
+```
 
 ## Hanging Gardens
 
