@@ -1435,6 +1435,13 @@ func drag() -> float:
 	var bearings: float = (0.2 + works + 1.48*levels[2] + 2.6*levels[3])/FREE_SPEED
 	return extra + bearings*(0.4 if guide==Chart.SCALES else 1.0)
 
+# Main shaft torque as a function of output speed in radians per second.
+# The return spring can expire while the flywheel is still overspeed.
+# Keep negative motor torque and the full load even when the pawl holds.
+func shaft_lines() -> Vector4:
+	var r := ratio(drive)
+	return Vector4(shaft_capacity(drive),gravity(),-stall_torque()/(FREE_SPEED*r*r),drag())
+
 func torque() -> float:
 	if speed==0: return minf(gravity(),motor_torque()/ratio(drive))
 	return gravity()+drag()*speed*ratio(drive)

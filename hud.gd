@@ -2441,8 +2441,49 @@ func starter_readings(s):
 	first_lift_table(x,345,int(s.drive))
 	label(x,431,"RPM is speed   •   N·m is turning force",14,FAINT,false,344)
 
+static func shaft_status(lines: Vector4, speed: float) -> String:
+	if lines.y>=lines.x: return "Stalled" if speed<=0. else "Slowing to a stop"
+	var net := lines.x-lines.y+speed*(lines.z-lines.w)
+	if speed>0. and absf(net)<.005: return "Steady speed"
+	return "Speeding up" if net>0. else "Slowing down"
+
+# Torque versus output speed. The dots share the current speed. The
+# intersection is the equilibrium for this gear, load and spring charge.
+func shaft_graph(x: float, lines: Vector4, speed: float):
+	var end := maxf(speed,lines.x/maxf(.000001,-lines.z))
+	if end<=0.: return
+	# Heavy drums can settle at a fraction of free speed. Scale to
+	# the working range while keeping the live cursor on the graph.
+	if lines.w>0.:
+		var window := (1.5*maxf(lines.x,lines.y)-lines.y)/lines.w
+		end = maxf(speed,minf(end,window))
+	var peak := maxf(lines.x,lines.y+end*lines.w)
+	var floor_nm := minf(lines.y,lines.x+end*lines.z)
+	var scale := Vector2(300./end,-68./(peak-floor_nm))
+	var zero := Vector2(x+22,274-peak*scale.y)
+	var drive := zero+Vector2(0.,lines.x*scale.y)
+	var load := zero+Vector2(0.,lines.y*scale.y)
+	var slope := Vector2(scale.x,lines.z*scale.y)
+	var drag := Vector2(scale.x,lines.w*scale.y)
+	if floor_nm<=0.: draw_line(zero,zero+Vector2(300.,0.),EDGE,1.)
+	draw_line(drive,drive+slope*end,MINT,2.,true)
+	draw_line(load,load+drag*end,GOLD,2.,true)
+	var cursor := x+22+speed*scale.x
+	draw_line(Vector2(cursor,269),Vector2(cursor,347),WHITE,1.,true)
+	draw_circle(drive+slope*speed,5.,MINT,true,-1,true)
+	draw_circle(load+drag*speed,3.,GOLD,true,-1,true)
+	var steady := (lines.x-lines.y)/(lines.w-lines.z)
+	var caption := "Load too high"
+	if steady>0.:
+		draw_circle(drive+slope*steady,7.,WHITE,false,1.5,true)
+		caption = "Steady "+rpm_text(steady*60./TAU)
+	label(x+15,367,"0 rpm",14,FAINT)
+	if steady>0.: draw_circle(Vector2(x+100,362),5.,WHITE,false,1.5,true)
+	label(x+108,367,caption,14,WHITE,false,140)
+	label(x+257,367,rpm_text(end*60./TAU),14,FAINT,false,80)
+
 func shaft_readings(s):
-	var area := Rect2(912,115,344,263 if game.inspecting else 154)
+	var area := Rect2(912,115,344,373 if game.inspecting else 154)
 	if game.inspecting:
 		var gears := gearbox_bounds()
 		if area.intersects(gears): area.position.x = 24
@@ -2459,27 +2500,33 @@ func shaft_readings(s):
 	var shaft: float = motor*s.ratio(s.drive)
 	label(x+15,182,"Motor   "+rpm_text(motor),16,WHITE)
 	label(x+167,182,"→   Shaft   "+rpm_text(shaft),16,MINT)
-	var cap: float = s.shaft_capacity(s.drive)
-	# The torque delivered by a stopped motor is capped. Show the
-	# uncapped requirement here so a stalled player can see the deficit.
-	var load: float = s.gravity()+s.drag()*s.speed*s.ratio(s.drive)
-	var stalled: bool = s.overloaded()
-	var tint := CORAL if stalled else GOLD if load>=cap else MINT
-	label(x+15,213,"Load  %.2f N·m"%load,16,CORAL if stalled else WHITE)
-	label(x+189,213,"Max  %.2f N·m"%cap,16,WHITE)
-	draw_rect(Rect2(x+15,224,314,5),EDGE)
-	draw_rect(Rect2(x+15,224,314*clampf(load/cap,0.,1.),5),tint)
-	label(x,254,"Speed 2:1   •   Twice motor rpm, half torque" if s.drive else "Torque 1:1   •   Shaft matches motor rpm",14,FAINT,false,344)
+	var lines: Vector4 = s.shaft_lines()
+	var speed: float = s.speed*s.ratio(s.drive)
+	var live := lines.x+speed*lines.z
+	var demand := lines.y+speed*lines.w
+	var status := shaft_status(lines,speed)
+	var hint := "Speed 2:1   •   Twice motor rpm, half torque" if s.drive else "Torque 1:1   •   Shaft matches motor rpm"
+	if lines.y>=lines.x and s.drive and s.shaft_capacity(false)>lines.y:
+		hint = "Shift to Torque [X] for %.2f N·m at rest"%s.shaft_capacity(false)
+	elif live < -.005: status = "Motor braking"
+	draw_circle(Vector2(x+20,203),5.,MINT,true,-1,true)
+	label(x+32,209,"Drive  %.2f N·m"%live,15,MINT)
+	draw_circle(Vector2(x+180,203),3.,GOLD,true,-1,true)
+	label(x+190,209,"Load  %.2f N·m"%demand,15,GOLD)
+	label(x+15,233,"Max  %.2f N·m"%lines.x,15,WHITE)
+	label(x+140,233,status,15,CORAL if lines.y>=lines.x else WHITE,false,193)
+	label(x,256,hint,14,FAINT,false,344)
 	if not game.inspecting: return
-	draw_line(Vector2(x+14,268),Vector2(x+330,268),EDGE,1)
-	label(x+15,291,"Teeth",14,FAINT)
-	label(x+109,291,"Max N·m",14,FAINT,false,86)
-	label(x+199,291,"Steady shaft",14,FAINT,false,138)
+	shaft_graph(x,lines,speed)
+	draw_line(Vector2(x+14,378),Vector2(x+330,378),EDGE,1)
+	label(x+15,401,"Teeth",14,FAINT)
+	label(x+109,401,"Max N·m",14,FAINT,false,86)
+	label(x+199,401,"Steady shaft",14,FAINT,false,138)
 	for i in 2:
 		var teeth: Vector2i = s.PAIRS[i]
 		var rpm: float = s.steady_speed(bool(i))*s.ratio(bool(i))*60./TAU
 		var color := MINT if bool(i)==s.drive else WHITE
-		var y := 321+30*i
+		var y := 431+30*i
 		label(x+15,y,"%d → %d"%[teeth.x,teeth.y],16,color)
 		label(x+109,y,"%.2f"%s.shaft_capacity(bool(i)),16,color,false,86)
 		label(x+199,y,rpm_text(rpm) if rpm>0. else "Stall",16,color if rpm>0. else CORAL,false,138)
@@ -5125,6 +5172,8 @@ func controls_menu():
 	var tip := "C sets or cancels a shift at payment while saving, or at the chime during a lift. X shifts the main gear now."
 	if game.state.starting():
 		tip = "Carry copper through the teal hub or press X to plan a shift. Drop in the gold ring to fit, elsewhere to cancel."
+	elif game.inspecting:
+		tip = "The dots show torque at your current rpm. The white ring marks the speed where drive meets load."
 	elif game.first_roof_fit():
 		tip = "Pass through the teal hub or press X to plan a shift. Drop on the Gearmill roof to fit, elsewhere to cancel."
 	elif game.region==3:
@@ -5589,7 +5638,7 @@ func book(s):
 		first_lift_seconds(s)
 		label(987,646,"After fitting the Gearmill",16,GOLD,false,247)
 	else:
-		label(987,646,"%s    Load %.1f N·m" % [rpm_text(s.speed*s.ratio(s.drive)*60/TAU),s.torque()],16,GOLD,false,247)
+		label(987,646,"%s    Load %.1f N·m" % [rpm_text(s.speed*s.ratio(s.drive)*60/TAU),s.gravity()+s.drag()*s.speed*s.ratio(s.drive)],16,GOLD,false,247)
 	for i in 2:
 		var selected: bool = s.drive == bool(i)
 		var x := 878+i*183
@@ -5599,7 +5648,7 @@ func book(s):
 			label(x,709,"%.2f N·m max"%prime_torque[i],15,WHITE,false,172)
 			label(x,730,"%.2f s lift"%prime_times[i],14,GOLD,false,172)
 			continue
-		label(x,709,"%s N·m to start" % amount(s.shaft_capacity(bool(i))),15,WHITE,false,172)
+		label(x,709,"%s N·m max" % amount(s.shaft_capacity(bool(i))),15,WHITE,false,172)
 		label(x,730,"%.2f brass/sec" % s.forecast(bool(i)),14,GOLD,false,172)
 	if s.guide>=0:
 		var sky = game.north.chart

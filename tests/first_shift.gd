@@ -9,7 +9,33 @@ func shot(id: String, p: Vector2):
 	game.hud.queue_redraw()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	assert(root.get_texture().get_image().save_png(folder.path_join(id+".png"))==OK)
+	var frame := root.get_texture().get_image()
+	assert(frame.save_png(folder.path_join(id+".png"))==OK)
+	if id.begins_with("gearbox-"): check_cursor(frame)
+
+# In a light workshop the horizontal axis reaches free speed. Find
+# the white cursor independently of the torque curves and check its RPM.
+func check_cursor(frame: Image):
+	var area: Rect2 = game.hud.workshop_area
+	var scale := root.get_final_transform()
+	var left: int = roundi((scale*Vector2(area.position.x+22,0)).x)
+	var top: int = roundi((scale*Vector2(0,269)).y)
+	var width := roundi(300.*scale.x.x)
+	var height := roundi(78.*scale.y.y)
+	var strongest := 0
+	var marker_x := -1
+	for x in range(left,left+width):
+		var light := 0
+		for y in range(top,top+height):
+			var color := frame.get_pixel(x,y)
+			if minf(color.r,minf(color.g,color.b))>.45: light += 1
+		if light>strongest:
+			strongest = light
+			marker_x = x
+	var s = game.state
+	var expected: float = left+width*s.speed/(s.FREE_SPEED*s.spring_multiplier())
+	assert(strongest>height*.60 and absf(marker_x-expected)<2.,str([marker_x,expected,strongest]))
+	print("Shaft cursor | ",marker_x," px | expected ",expected)
 
 func sample(index: int, p: Vector2):
 	game._process(1./24.)
@@ -80,6 +106,52 @@ func check_drive(i: int):
 		assert(absf(step*teeth.x+reverse*teeth.y)<.0001)
 		assert(absf(step*120.-(prior+s.speed)*.5)<.001)
 
+func check_curve(s):
+	var lines: Vector4 = s.shaft_lines()
+	var r: float = s.ratio(s.drive)
+	var output: float = s.speed*r
+	var live := lines.x+output*lines.z
+	var demand := lines.y+output*lines.w
+	var target := maxf(0.,(lines.x-lines.y)/(lines.w-lines.z))
+	assert(absf(target-r*s.steady_speed(s.drive))<.00001)
+	assert(is_equal_approx(lines.x,s.shaft_capacity(s.drive)))
+	var probe = s.simulation_copy()
+	probe.advance(.0001)
+	var change: float = (probe.speed-s.speed)*r
+	if s.speed==0. and live<=demand:
+		assert(change==0. and game.hud.shaft_status(lines,0.)=="Stalled")
+	else:
+		# Reflect motor inertia to the output independently of the HUD.
+		var measured: float = change*(s.FLYWHEEL/(r*r)+s.ROTOR)/.0001
+		# Sample the mean torque across the step, since viscous drag
+		# changes quickly on a loaded drum after the spring runs out.
+		var mean := live-demand+.5*change*(lines.z-lines.w)
+		assert(absf(measured-mean)<.001,str([measured,mean]))
+
+func jammed_drive():
+	var s = preload("res://kingdom.gd").new()
+	s.levels = [3,2,3,1]
+	s.projects = [3,3,2,3,0]
+	s.brass = 100000.
+	assert(s.invest(3,2,2))
+	s.shift(true)
+	s.advance(120.)
+	assert(s.overloaded() and s.speed==0.)
+	return s
+
+func check_stall():
+	var s = jammed_drive()
+	check_curve(s)
+	s.shift(false)
+	assert(not s.overloaded())
+	check_curve(s)
+	s.advance(.1)
+	assert(s.speed>0.)
+	check_curve(s)
+	s.speed = s.FREE_SPEED*1.15
+	check_curve(s)
+	print("Shaft balance | stop, restart and overspeed")
+
 func run():
 	game = preload("res://main.tscn").instantiate()
 	game.benchmarking = true
@@ -93,6 +165,7 @@ func run():
 	var s = game.state
 	s.muted = true
 	game._process(0)
+	check_stall()
 	for i in 6: game.act("wind")
 	game._process(1.)
 	straight_throws()
@@ -145,6 +218,7 @@ func run():
 	assert(s.drive and s.jobs.has(0) and game.shifts==1 and s.brass==0)
 	for i in range(70,94): await sample(i,end.lerp(Vector2(311,599),smoothstep(70,90,i)))
 	assert(game.island.engaged==1)
+	check_curve(s)
 	await shot("lift",end)
 	if folder:
 		assert(game.hud.workshop_area.has_area())
@@ -189,11 +263,22 @@ func run():
 		for i in 2:
 			game._process(.2)
 			check_drive(i)
+			check_curve(s)
 			var center: Vector2 = game.hud.selector_center()
 			await shot("gearbox-%d"%i,center)
 			assert(s.drive==bool(i) and game.hud.workshop_area.has_area())
 			assert(not game.hud.workshop_area.intersects(game.hud.gearbox_bounds()))
 			button(center,true)
 			button(center,false)
+		game.hud.timer = 0.
+		game.state = jammed_drive()
+		game.island.populate(game.state)
+		game._process(0.)
+		await shot("stopped",game.hud.selector_center())
+		assert(game.hud.workshop_area.has_area())
+		shift_key()
+		game._process(.05)
+		assert(game.state.speed>0.)
+		await shot("restarted",game.hud.selector_center())
 	print("PASS: first shift")
 	quit()
