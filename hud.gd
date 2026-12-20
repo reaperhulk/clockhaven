@@ -559,9 +559,15 @@ func bridge_guide(hover):
 		draw_polyline(arc,INK,5,true)
 		draw_polyline(arc,color,2.5,true)
 
+func map_finish(i: int) -> float:
+	var path = lift_paths[0][i]
+	return maxf(path.finish,path.overlap.together) if path.overlap else path.finish
+
 func map_forecast(i: int) -> String:
 	var path = lift_paths[0][i]
-	if not is_finite(path.finish): return "Stall at %d%%" % path.stop_percent
+	if path.overlap:
+		return duration_text(map_finish(i)) if is_finite(map_finish(i)) else "Stall"
+	if not is_finite(path.finish): return "Stall at %d%%" % path.stop_percent if path.stop_percent>=0 else "No funding"
 	return duration_text(path.finish)
 
 func map_advice(id: int, option: int) -> String:
@@ -574,6 +580,7 @@ func map_advice(id: int, option: int) -> String:
 		var price: int = s.PROJECT_COSTS[id-1][project]
 		var cost := "%d brass" % price if s.brass>=price else "%d more brass" % ceili(price-s.brass)
 		var path = lift_paths[0][i]
+		if path.overlap: return overlap_tip(lift_paths[0],i,true)
 		if is_finite(path.finish):
 			var torque: float = path.start_torque if s.waiting_for_brass(id) else s.drum_capacity(id,option)
 			return "%s   •   %.1f N·m at start   •   Finish in %s" % [cost,torque,map_forecast(i)]
@@ -607,18 +614,38 @@ func map_connection(id: int, slot: int):
 	var hub: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
 	var end: Vector2 = hub if slot and game.spare_pair else game.pointer
 	var candidate: int = map_option(id,slot)
-	var tint := CORAL if candidate and not is_finite(lift_paths[0][candidate-1].finish) else MINT
+	var tint := CORAL if candidate and not is_finite(map_finish(candidate-1)) else MINT
 	for i in 2:
 		var path := pair_outline(line,i)
 		draw_polyline(path,INK,4,true)
 		var color := GOLD
 		if game.map_reduction(id): color = MINT if is_finite(lift_paths[0][i].finish) else CORAL
 		draw_polyline(path,tint if i+1==candidate else color,2,true)
-	ring(hub,0.72*800/game.zoom+4,tint if slot else GOLD)
+	if lift_paths[0][0].overlap:
+		var other = game.island.districts.lines[7-id]
+		shared_hub(other,tint)
+		shared_hub(line,tint if slot else GOLD)
+	else:
+		ring(hub,0.72*800/game.zoom+4,tint if slot else GOLD)
 	if game.start.distance_to(end)>4:
 		draw_line(game.start,end,INK,5,true)
 		draw_dashed_line(game.start,end,tint,2,6,true,true)
 		ring(end,7,tint)
+
+# Track the enamel index on each input spindle. The surrounding
+# winding key has its own sleeve and may be completely stationary.
+func shared_hub(line, tint: Color):
+	var center: Vector2 = game.screen_point(line.origin+Vector3.UP*line.GRIP_Y)
+	var radius: float = 0.72*800/game.zoom+4
+	if not Rect2(0,105,1280,598).grow(-radius-5).has_point(center): return
+	var rim := PackedVector2Array()
+	for i in 49:
+		rim.append(center+Vector2.from_angle(i*TAU/48)*Vector2(radius,radius*game.view_sine))
+	draw_polyline(rim,INK,5,true)
+	draw_polyline(rim,tint,2,true)
+	var tick: Vector2 = game.screen_point(line.head.to_global(Vector3(0,line.GRIP_Y,radius*game.zoom/800)))
+	draw_circle(tick,5,INK,true,-1,true)
+	draw_circle(tick,3,tint,true,-1,true)
 
 var prime_key := []
 var prime_times := Vector2.ZERO
@@ -1246,7 +1273,7 @@ func time_difference(gain: float) -> String:
 	if not is_finite(gain): return "Other pair stalls"
 	return "Same time" if absf(gain)<0.05 else "%s %s" % [duration_text(absf(gain)),"faster" if gain>0 else "slower"]
 
-func overlap_tip(paths: Array, i: int) -> String:
+func overlap_tip(paths: Array, i: int, overview := false) -> String:
 	var path = paths[i]
 	var effect = path.overlap
 	var other = paths[1-i]
@@ -1257,6 +1284,7 @@ func overlap_tip(paths: Array, i: int) -> String:
 		var best := i if effect.torque_finish<=other.overlap.torque_finish else 1-i
 		var torque: float = paths[best].overlap.torque_finish
 		if torque+1.0<minf(effect.serial,alternative):
+			if overview: return "%s   •   X for Torque → %s" % [risk,PAIRS[best]]
 			return "%s   •   X Torque → %d %s   •   Both %s" % [risk,best+1,PAIRS[best],duration_text(torque)]
 		if is_finite(alternative) and alternative<=effect.serial: return risk+"   •   Fit "+PAIRS[1-i]+" instead"
 		if is_finite(effect.serial): return risk+"   •   Wait for the first lift"
@@ -1267,7 +1295,8 @@ func overlap_tip(paths: Array, i: int) -> String:
 	var gain: float = effect.serial-finish
 	var total := "Same total time"
 	if finish-alternative>maxf(30,finish*0.25):
-		total = "%s [%d] saves %s" % [PAIRS[1-i],2-i,duration_text(finish-alternative)]
+		var pair: String = PAIRS[1-i] if overview else "%s [%d]" % [PAIRS[1-i],2-i]
+		total = "%s saves %s" % [pair,duration_text(finish-alternative)]
 	elif not is_finite(gain): total = "Waiting would stall"
 	elif absf(gain)>=0.05: total = "Both done %s %s" % [duration_text(absf(gain)),"sooner" if gain>0 else "later"]
 	return first+"   •   "+total
@@ -3496,7 +3525,17 @@ func world():
 		goal = s.REGIONS[id]+"   •   "+("Choose a gear pair" if not option else PAIRS[option-1])
 		if game.map_project>=0:
 			goal = s.job_name(id+3)+"   •   "+(PAIRS[option-1] if option else "Choose a gear pair")
-			if option and not is_finite(lift_paths[0][option-1].finish):
+			if option and lift_paths[0][option-1].overlap:
+				var price: int = s.PROJECT_COSTS[id-1][game.map_project]
+				goal += "   •   "+("%d brass" % price if s.brass>=price else "%d left" % ceili(price-s.brass))
+				var finish := map_finish(option-1)
+				if not is_finite(finish): help_tint = CORAL
+				else:
+					var full := goal+"   •   Both "+duration_text(finish)
+					if ThemeDB.fallback_font.get_string_size(full,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x<=475: goal = full
+			elif not option and lift_paths[0][0].overlap:
+				goal = s.job_name(id+3)+"   •   Time for both lifts"
+			elif option and not is_finite(lift_paths[0][option-1].finish):
 				help_tint = CORAL
 				goal += "   •   "+str(s.PROJECT_COSTS[id-1][game.map_project])+" brass"
 			elif drop: goal += "   •   Release to plan" if s.waiting_for_brass(id) else "   •   Release to fit"

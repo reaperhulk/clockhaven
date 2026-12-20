@@ -1925,8 +1925,14 @@ func map_reduction(id: int) -> bool:
 
 # Fresh placements from Overview must never displace an existing order.
 func map_buildable(id: int) -> bool:
-	return id>0 and state.region_open(id) and not state.complete(id) and state.jobs.is_empty() \
-		and state.planned_job()<0 and not island.districts.deploying.has(id)
+	if id<=0 or not state.region_open(id) or state.complete(id): return false
+	if state.planned_job()>=0 or island.districts.deploying.has(id): return false
+	if state.jobs.is_empty(): return true
+	# Only the two Bell branches can share a live drive here. A plan
+	# that funds after the other lift finishes is safe to place too.
+	var other := 7-id
+	return id in [3,4] and state.jobs.size()==1 and state.jobs.has(other+3) \
+		and state.couplings[other-1]!=0 and not (state.speed==0 and state.overloaded())
 
 func map_ready(id: int) -> bool:
 	if map_project>=0: return map_buildable(id) and state.projects[id-1]==map_project
