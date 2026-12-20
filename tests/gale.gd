@@ -194,7 +194,7 @@ func play(t):
 	var fast: bool = t.decision==1.
 	var halfway: bool = t.fieldwork
 	var trims := 0
-	var assisted := "--hoist" in OS.get_cmdline_user_args()
+	var assisted: bool = t.hands_on or "--hoist" in OS.get_cmdline_user_args()
 	var start: float = t.elapsed
 	if fast: t.key(KEY_Y)
 	else:

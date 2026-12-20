@@ -417,6 +417,18 @@ func release(game,p: Vector2):
 	game.play_sound(game.LATCH if a>=10 else game.SEAT,-6.)
 	game.save()
 
+func cut_comparison(h,s,k: int):
+	for mode in [-1,1]:
+		var quote := P.preview(s,k,piece,mode,true)
+		var x := 55 if mode<0 else 410
+		var ink: Color = h.MINT if mode<0 else h.GOLD
+		var engaged: bool = sweep*mode>.1
+		var label := "Light   •   Counterclockwise" if mode<0 else "Deep   •   Clockwise"
+		var time := "~%.1f s"%quote.z if is_finite(quote.z) else "Stall"
+		h.panel(x,112,340,74,h.PANEL if engaged else h.INK,ink,14)
+		h.label(x,140,label,18,ink,true,340)
+		h.label(x,168,"%s   •   %.1f / %.1f N·m"%[time,quote.x,quote.y],17,h.WHITE if is_finite(quote.z) else h.CORAL,false,340)
+
 func finishing_guide(h,s) -> String:
 	var offered := false
 	if held in range(80,83):
@@ -427,6 +439,7 @@ func finishing_guide(h,s) -> String:
 		var p := point(h.game,k)
 		if held==80+k:
 			if off_rim: return "Release and start again on the rim"
+			cut_comparison(h,s,k)
 			for direction in [-1,1]:
 				var ink: Color = h.GOLD if direction>0 else h.MINT
 				var end: float = origin_angle+direction*SWEEP
@@ -447,7 +460,7 @@ func finishing_guide(h,s) -> String:
 			h.draw_arc(p,38,PI/2,end,32,ink,3,true)
 			h.game.north.arrow(h,p+Vector2.from_angle(end-direction*.34)*38.,p+Vector2.from_angle(end)*38.,ink,false)
 		h.draw_circle(p+Vector2.DOWN*38.,6,h.WHITE)
-	return "Sweep rim from white dot   •   Gold cuts faster   •   Teal eases load" if offered else ""
+	return "Sweep rim from white dot   •   Gold saves turns   •   Teal eases load" if offered else ""
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -521,11 +534,8 @@ func overlay(h) -> Array:
 	if rim_tip: tip = rim_tip
 	var info := "First pin at two beacons"
 	if f.lit>=2: info = "%d free pins   •   Tap to fit or transfer"%P.spare(s)
-	if held in range(80,83) and not off_rim and absf(sweep)>.1:
-		var queue: Array = f.beds[held-80]
-		if queue and queue[0]==piece:
-			var v := P.preview(s,held-80,piece,1 if sweep>0. else -1)
-			info = "Best gears   •   %.1f / %.1f N·m   •   ~%.0f s"%[v.x,v.y,v.z] if not is_inf(v.z) else "Overloaded   •   Try a light cut"
+	if held in range(80,83) and not off_rim:
+		info = "Current drive   •   Torque needed / available"
 	h.label(815,460,info,17,h.FAINT)
 	for k in 2:
 		var r := pin(k)

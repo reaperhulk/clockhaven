@@ -175,7 +175,7 @@ func play(t):
 	var s = t.game.state
 	var b = t.map.garden
 	var fast: bool = t.decision==1.
-	var early := "--latch" in OS.get_cmdline_user_args()
+	var early: bool = t.hands_on or "--latch" in OS.get_cmdline_user_args()
 	var tending := "--unattended-garden" not in OS.get_cmdline_user_args()
 	var branches := 0
 	var start: float = t.elapsed

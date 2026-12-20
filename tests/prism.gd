@@ -115,6 +115,7 @@ func sweep(t,k: int,mode: int):
 		await t.capture("grind")
 	t.click(start,true,false)
 	assert(b.held==80+k)
+	if not sampled_pass: await t.capture("cut-choice")
 	var cursor := start
 	for j in 12:
 		cursor = p+Vector2.DOWN.rotated((j+1)*mode*.19)*38.
@@ -122,11 +123,16 @@ func sweep(t,k: int,mode: int):
 		if j==6 and not sampled_pass: await t.capture("sweep")
 	var u := P.progress(s,i)
 	var forecast := P.preview(s,k,i,mode)
+	var installed := P.preview(s,k,i,mode,true)
 	var load_before := P.load_of(s,k,i)
 	var turns := P.turns(s,k,i)
 	t.click(cursor,false,false)
 	assert(P.finish_mode(s,i)==mode and not P.polish(s,k,i,-mode))
 	assert(is_equal_approx(u,P.progress(s,i)))
+	var actual: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	assert(absf(installed.x-actual.x)<.0001 and absf(installed.y-actual.y)<.0001)
+	if actual.z>0.: assert(absf(60.*P.turns(s,k,i)*(1.-u)/(actual.z*P.ratio(s,k))-installed.z)<.001)
+	else: assert(is_inf(installed.z))
 	var v: Vector3 = s.Delta.output(s,P.load_at(s))
 	assert(absf(v.x-forecast.x)<.0001 and absf(v.y-forecast.y)<.0001)
 	assert(absf(60.*P.turns(s,k,i)*(1.-u)/(v.z*P.ratio(s,k))-forecast.z)<.001)
@@ -185,7 +191,9 @@ func play(t):
 	var sampled := false
 	for n in P.TOTAL:
 		if P.spare(s):
+			# Prioritize speed until pressure requires a lighter cut.
 			var k: int = [1,0,1,0,0][n/2-1] if fast else int(f.pins[0]>=3)
+			if t.hands_on: k = [0,1,0,1,0][n/2-1]
 			t.pull(b.pin(k).get_center(),b.pin(k).get_center())
 			assert(not P.spare(s))
 			record(t)
@@ -271,9 +279,15 @@ func play(t):
 					var i: int = f.beds[k][0]
 					var rpm: float = s.Honey.forecast(s,s.Honey.gear(s)).z*P.ratio(s,k)
 					var left := 60.*P.turns(s,k,i)*(1.-P.progress(s,i))/maxf(.01,rpm)
-					if left<10.: continue
+					if left<(5. if t.hands_on else 10.): continue
 					var mode := 1
-					if fast and P.load_of(s,k,i)>P.load_at(s)*.35 and f.beds.filter(func(bed): return not bed.is_empty()).size()>1: mode = -1
+					if t.hands_on:
+						# Allow up to 40% more time on one facet to reduce shared load.
+						var busy: int = f.beds.filter(func(bed): return not bed.is_empty()).size()
+						var deep := P.preview(s,k,i,1,true)
+						var light := P.preview(s,k,i,-1,true)
+						if light.z<=deep.z*(1.4 if busy>1 else 1.): mode = -1
+					elif fast and P.load_of(s,k,i)>P.load_at(s)*.35 and f.beds.filter(func(bed): return not bed.is_empty()).size()>1: mode = -1
 					t.wait_for_drive(.8)
 					if P.can_finish(s,k) and f.beds[k][0]==i: await sweep(t,k,mode)
 					break
@@ -302,7 +316,7 @@ func play(t):
 		# An unattended Conservatory reaches the fjord with extra brass
 		# already banked, so fewer facets wait for their purchase price.
 		var unattended := fast and "--unattended-garden" in OS.get_cmdline_user_args()
-		var expected := 1491.95 if fast else 2487.55
+		var expected := 1428.40 if t.hands_on else 1491.95 if fast else 2487.55
 		if hands_off:
 			expected = 1557.90 if fast else 2928.95
 			if unattended: expected = 1521.40

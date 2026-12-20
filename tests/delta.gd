@@ -172,7 +172,7 @@ func engage(t,keep: bool):
 	var dest: Vector2 = b.lever(g,job)
 	assert(p.distance_to(dest)>34. and b.point(g,job.parent).distance_to(dest)>34.)
 	assert(not D.engage(s,job.parent,true))
-	var tap: bool = keep and "delta" in OS.get_cmdline_user_args()
+	var tap: bool = keep and ("delta" in OS.get_cmdline_user_args() or t.hands_on)
 	if tap and job.site==0:
 		t.pull(dest,dest+Vector2.RIGHT*30.)
 		assert(not D.doubled(s))
@@ -236,7 +236,7 @@ func play(t):
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
 	var chapter := fast and "delta" in OS.get_cmdline_user_args()
-	var crew := chapter and "--crew" in OS.get_cmdline_user_args()
+	var crew: bool = t.hands_on or (chapter and "--crew" in OS.get_cmdline_user_args())
 	var salvage := crew or (chapter and "--recover" in OS.get_cmdline_user_args())
 	var pumps := salvage or ((chapter or not fast) and "--delta-pumps" in OS.get_cmdline_user_args())
 	var screens := 0
@@ -463,7 +463,10 @@ func play(t):
 			assert(screens==36)
 			for gap in t.gaps: assert(gap[0]<25.)
 			print("PASS: 36 brass screens")
-	assert(absf(t.elapsed-start-expected_seconds)<12.)
+	if t.hands_on:
+		print("Crew collections ",d.links.values().filter(func(j): return j.has("automatic")).size()," | manual ",screens)
+		assert(screens==3 and absf(t.elapsed-start-1341.5)<12.)
+	else: assert(absf(t.elapsed-start-expected_seconds)<12.)
 	print("PASS: Saltglass | %.2f seconds | %.2f cumulative | %d diversions"%[t.elapsed-start,t.crown+t.elapsed,aids])
 
 func film(t,folder: String):

@@ -1,5 +1,6 @@
 """Compare full campaign traces in the Actions job summary."""
 import csv
+import json
 import math
 import sys
 from pathlib import Path
@@ -101,7 +102,7 @@ def openings(folder):
         return f"{clock(min(values))} | {clock(median(values))} | {clock(max(values))}"
 
     print("\n### How much the opening varies\n")
-    print("All three full campaigns start with the same scripted purchases and winding. "
+    print("All four full campaigns start with the same scripted purchases and winding. "
           "The separate trials below vary placement delay, upgrade order and assistance. "
           "Each combination counts once. The ranges describe simulated strategies.\n")
     print("| Opening policy | Runs | Fastest | Median | Slowest | Under 12 min |")
@@ -146,26 +147,57 @@ def openings(folder):
           f"across {len(savings)} runs (range {min(savings):.1f} to {max(savings):.1f} s).")
 
 
+def compare(active, hands_on):
+    print("\n### One-second decisions with the new controls\n")
+    print("Hands-on uses temporary cylinders, two-speed hoists, brass recovery, "
+          "earlier polishing passes and Crown Line reservations. The same save carries "
+          "forward through every section of each run. Time saved is local to the section. "
+          "Brass is the balance when leaving it.\n")
+    print("| Section | Time saved | Longest gap, active → hands-on | Brass, active → hands-on |")
+    print("| --- | ---: | ---: | ---: |")
+    for a, b in zip(active, hands_on):
+        if a["section"] not in ("garden", "gale", "delta", "prism", "crown_line"):
+            continue
+        saved = float(a["duration_s"]) - float(b["duration_s"])
+        print(f"| {title(a)} | {saved:+.1f} s | {gap(a)} → {gap(b)} | "
+              f"{float(a['brass']):,.0f} → {float(b['brass']):,.0f} |")
+
+
+def explorer(folder, names, routes):
+    data = {}
+    fields = ("cumulative_s", "duration_s", "longest_s", "beyond_15s", "brass", "gestures")
+    for name, rows in zip(names, routes):
+        data[name] = [
+            [title(row), *(float(row[key]) if row[key] else None for key in fields)]
+            for row in rows
+        ]
+    template = Path(__file__).with_name("campaign.html").read_text(encoding="utf-8")
+    payload = json.dumps(data, allow_nan=False).replace("<", "\\u003c")
+    (folder / "campaign.html").write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
+
+
 def report(folder):
-    names = ["Active", "Assisted", "Exploratory"]
-    routes = [read(folder / f"{name}.csv") for name in ("active", "fieldwork", "explore")]
+    names = ["Active", "Hands-on", "Assisted", "Exploratory"]
+    routes = [read(folder / f"{name}.csv") for name in ("active", "hands-on", "fieldwork", "explore")]
     sections = [row["section"] for row in routes[0]]
     if any([r["section"] for r in rows] != sections for rows in routes[1:]):
         raise ValueError("Campaign routes covered different sections")
     if sections[:2] != ["sun", "crown"] or sections[-1] != "daybreak":
         raise ValueError("Incomplete campaign trace")
     print("## Simulated campaign pacing\n")
-    print("Times run from the first wind in h:mm:ss. Active uses one-second decisions. "
+    print("Times run from the first wind in h:mm:ss. Active and hands-on use one-second decisions. "
           "Assisted and exploratory use four seconds. Assisted uses optional hands-on tools and revisits missed Aurora stars after linking all clocks.\n")
     print("### Campaign milestones\n")
-    print("| Target (h:mm) | Checkpoint | Active | Assisted | Exploratory |")
-    print("| ---: | --- | ---: | ---: | ---: |")
+    print("| Target (h:mm) | Checkpoint | Active | Hands-on | Assisted | Exploratory |")
+    print("| ---: | --- | ---: | ---: | ---: | ---: |")
     for hours, key in [(.25, "sun"), (.75, "indexing"), (1.5, "arcade"),
                        (3, "delta"), (8, "highlift"), (20, sections[-1])]:
         index = sections.index(key)
         times = [clock(rows[index]["cumulative_s"]) for rows in routes]
         print(f"| {clock(hours*3600)[:-3]} | {title(routes[0][index])} | {' | '.join(times)} |")
 
+    compare(routes[0], routes[1])
+    explorer(folder, names, routes)
     openings(folder)
     print("\n### Distance from the 20-hour target\n")
     print("All routes include optional Duets. The last column subtracts only time spent in "
@@ -194,8 +226,8 @@ def report(folder):
         print(f"| {name} | {count:,} | {clock(held)} | {clock(excess)} | {excess/duration:.1%} |")
 
     print("\n### Largest contributions to long gaps on the active route\n")
-    print("| Section | Active | Assisted | Exploratory | Longest active gap starts at |")
-    print("| --- | ---: | ---: | ---: | ---: |")
+    print("| Section | Active | Hands-on | Assisted | Exploratory | Longest active gap starts at |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
     groups = list(zip(*routes))
     for group in sorted(groups[2:], key=lambda g: -float(g[0]["beyond_15s"]))[:8]:
         totals = " | ".join(clock(r["beyond_15s"]) for r in group)
@@ -213,8 +245,8 @@ def report(folder):
                       f"| {row['update_s']} s | {row['update_p95_ms']} ms |")
 
     print("\n### All sections\n")
-    print("| Section | Active | Assisted | Exploratory | Longest gaps in route order |")
-    print("| --- | ---: | ---: | ---: | --- |")
+    print("| Section | Active | Hands-on | Assisted | Exploratory | Longest gaps in route order |")
+    print("| --- | ---: | ---: | ---: | ---: | --- |")
     for group in groups:
         times = " | ".join(clock(r["cumulative_s"]) for r in group)
         gaps = " / ".join(gap(r) for r in group) if group[0]["longest_s"] else "—"

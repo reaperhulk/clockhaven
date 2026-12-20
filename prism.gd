@@ -77,9 +77,18 @@ static func can_finish(s,k: int) -> bool:
 	var bed: Array = s.fleet.prism.beds[k]
 	return bed and not finish_mode(s,bed[0]) and progress(s,bed[0])>=.45
 
-static func preview(s,k: int,i: int,mode: int) -> Vector3:
+# The safety check considers all available gears. A player choosing a
+# finish needs the load and speed their current drive will actually use.
+static func preview(s,k: int,i: int,mode: int,installed := false) -> Vector3:
 	var load_after := load_at(s)+(.22 if mode>0 else -.38)*load_of(s,k,i)
-	var output: Vector3 = s.Delta.output(s,load_after)
+	var output: Vector3
+	if installed:
+		if not s.couplings[4]: return Vector3(0.,0.,INF)
+		var extra := load_after-load_at(s)
+		var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+		output = s.Honey.forecast(s,gear,extra)
+	else:
+		output = s.Delta.output(s,load_after)
 	var turns_left := turns(s,k,i)*(1.-progress(s,i))*(.62 if mode>0 else 1.)
 	var seconds := 60.*turns_left/(output.z*ratio(s,k)) if output.z>0. else INF
 	return Vector3(output.x,output.y,seconds)

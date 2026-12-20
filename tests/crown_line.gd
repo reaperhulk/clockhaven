@@ -24,6 +24,7 @@ func refit(t,d,v,n: int):
 	assert(d.tuning<0 and not d.wide and not L.missed(s,n) and L.active(s))
 
 func play(t,from_chapter := false,early := false):
+	early = early or t.hands_on
 	var g = t.game
 	var s = g.state
 	var v = t.map.sunline

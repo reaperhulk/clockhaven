@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clockhaven · Campaign comparison</title>
+<style>
+:root{color-scheme:dark;--gold:#ffce80;--teal:#6be4ce;--ink:#081824;--line:#2c495a}
+*{box-sizing:border-box}
+body{background:var(--ink);color:#fff6e4;font:16px/1.55 system-ui,sans-serif;margin:auto;max-width:1070px;padding:4vw 3vw;font-variant-numeric:tabular-nums}
+h1{font:normal clamp(2rem,5vw,3.6rem)/1.1 Georgia,serif;margin:.2em 0}
+p,small,label,th{color:#b3ced6}
+strong{color:var(--gold);letter-spacing:.14em;font-size:.84rem}
+form,.stats{display:flex;flex-wrap:wrap;gap:16px;margin:24px 0}
+label{font-size:.88rem;flex:1}
+select,input{font:inherit;display:block;width:100%;border:1px solid #456373;padding:10px;margin-top:4px;border-radius:8px;color:#fff6e4;background:#102b39;min-width:155px}
+.stats{background:#102b39;padding:22px;border-radius:14px}
+.stats div{flex:1;min-width:150px}
+b{display:block;font:normal 1.9rem Georgia,serif;margin-top:6px}
+.a{color:var(--gold)}.b{color:var(--teal)}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th{position:sticky;top:0;background:var(--ink);font-weight:500}
+td,th{padding:12px 6px;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left;width:24%}
+td:nth-child(2){width:35%}
+tr:hover td{background:#122f3e}
+i{display:block;background:currentColor;height:6px;border-radius:3px;margin:4px 0}
+@media(max-width:650px){td:nth-child(2),th:nth-child(2){display:none}td,th{font-size:.77rem;padding:10px 3px}.stats{padding:14px}.stats div{min-width:105px}b{font-size:1.35rem}}
+</style>
+<strong>CLOCKHAVEN &nbsp; / &nbsp; REPLAY LAB</strong>
+<h1>From first wind to Daybreak</h1>
+<p>Compare scripted routes through the same kingdom. Active and Hands-on allow one second per decision. Hands-on adds pump latches, fast hoists, brass recovery, earlier polishing passes and shaft reservations.</p>
+<form onsubmit="return false">
+<label>First route<select id="a"></select></label>
+<label>Second route<select id="b"></select></label>
+<label>Compare<select id="metric">
+<option value="2">Section duration</option><option value="1">Time since first wind</option>
+<option value="3">Longest pointer gap</option><option value="4">Time beyond 15 s per gap</option>
+<option value="5">Brass at exit</option><option value="6">Pointer gestures</option>
+</select></label>
+<label>Order<select id="sort"><option>Campaign order</option><option>Largest change</option><option>Highest on second route</option></select></label>
+</form>
+<div class="stats" id="stats" aria-live="polite"></div>
+<label>Find a section<input type="search" id="filter" placeholder="Search by name"></label>
+<table><thead><tr><th>Section</th><th></th><th class="a" id="first"></th><th class="b" id="second"></th><th>Change</th></tr></thead><tbody></tbody></table>
+<p>Change is the second route minus the first. Figures are rounded after subtraction. Pointer traces begin after Crown beacon. Gaps can include keyboard input and planning. A 24-second gap contributes nine seconds beyond 15. All routes include optional Duets.</p>
+<script>
+const data=/*DATA*/;
+const get=id=>document.getElementById(id);
+for(const id of ["a","b"])for(const name of Object.keys(data))get(id).add(new Option(name));
+get("b").selectedIndex=1;
+if(Object.keys(data).length>2)document.querySelector("p").append(" Assisted and Exploratory allow four seconds per decision. Assisted also uses optional tools and recovers missed Aurora stars.");
+const clock=n=>new Date(Math.round(n)*1000).toISOString().slice(11,19).replace(/^../,Math.floor(Math.round(n)/3600));
+const count=new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:2});
+const format=(n,m)=>n==null?"—":m===5?count.format(n):m===6?n.toLocaleString("en"):m===3?n.toFixed(2)+" s":clock(n);
+function draw(){
+ const a=get("a").value,b=get("b").value,A=data[a],B=data[b],m=+get("metric").value;
+ get("first").textContent=a;get("second").textContent=b;
+ const stats=get("stats");stats.replaceChildren();
+ for(const [name,rows,cls] of [[a,A,"a"],[b,B,"b"]]){
+  const div=document.createElement("div"),value=document.createElement("b");
+  div.textContent=name+" · Daybreak";value.textContent=clock(rows.at(-1)[1]);value.className=cls;div.append(value);stats.append(div);
+ }
+ const diff=B.at(-1)[1]-A.at(-1)[1];
+ const summary=document.createElement("div"),value=document.createElement("b");
+ summary.textContent=diff===0?"Same time":diff<0?"Earlier finish":"Later finish";value.textContent=clock(Math.abs(diff));summary.append(value);stats.append(summary);
+ const q=get("filter").value.trim().toLowerCase(),order=get("sort").selectedIndex;
+ const rows=A.map((row,j)=>[row[0],row[m],B[j][m]]).filter(r=>r[0].toLowerCase().includes(q));
+ const peak=Math.max(1,...rows.flatMap(r=>r.slice(1)));
+ const rank=([name,x,y])=>x==null||y==null?-1:order===1?Math.abs(y-x):y;
+ if(order)rows.sort((r,s)=>rank(s)-rank(r));
+ const table=document.querySelector("tbody");table.replaceChildren();
+ for(const [name,x,y] of rows){
+  const tr=table.insertRow();tr.insertCell().textContent=name;
+  const bars=tr.insertCell();
+  for(const [v,cls] of [[x,"a"],[y,"b"]]){
+   const bar=document.createElement("i");bar.className=cls;bar.style.width=100*v/peak+"%";bars.append(bar);
+   const cell=tr.insertCell();cell.textContent=format(v,m);cell.className=cls;if(v!=null)cell.title=v.toLocaleString("en")+(m<5?" s":"");
+  }
+  const delta=y-x;
+  tr.insertCell().textContent=x==null||y==null?"—":delta===0?"·":(delta<0?"−":"+")+format(Math.abs(delta),m);
+ }
+ if(!rows.length)table.insertRow().insertCell().textContent="No matching sections";
+}
+document.addEventListener("input",draw);draw();
+</script>
+</html>

@@ -5,6 +5,7 @@ var industry_time := 0.
 var crown := 0.
 var index_time := 0.
 var fieldwork := "--fieldwork" in OS.get_cmdline_user_args() and "--explore" in OS.get_cmdline_user_args()
+var hands_on := "--hands-on" in OS.get_cmdline_user_args()
 var unattended := "--unattended-cams" in OS.get_cmdline_user_args()
 
 # Measure gaps between pointer gestures on the campaign clock. A held
@@ -58,7 +59,7 @@ func report(section: String):
 	if cadence:
 		cadence.store_csv_line([section,str(gaps.size()-1),"%.2f"%p95,"%.2f"%worst[0],"%.2f"%worst[1],str(long_count),
 			"%.2f"%(elapsed-section_start),"%.2f"%(crown+elapsed),"%.2f"%holding_seconds,"%.2f"%excess,
-			"%.3f"%wall,str(samples),"%.3f"%(total/1e6),"%.3f"%p95_ms])
+			"%.3f"%wall,str(samples),"%.3f"%(total/1e6),"%.3f"%p95_ms,"%.2f"%game.state.brass])
 		cadence.flush()
 	holding_seconds = 0.
 	section_start = elapsed
@@ -105,8 +106,8 @@ func prepare(s):
 	crown = opening+industry_time
 	if cadence:
 		# The opening uses simulation commands, so leave gesture data blank.
-		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"","","","","",""])
-		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"","","","","",""])
+		cadence.store_csv_line(["sun","","","","","","%.2f"%opening,"%.2f"%opening,"","","","","","",""])
+		cadence.store_csv_line(["crown","","","","","","%.2f"%industry_time,"%.2f"%crown,"","","","","","","%.2f"%s.brass])
 	print("Sun %.1f | Crown %.1f | brass %.0f"%[opening,crown,s.brass])
 
 func move_to(p: Vector2):
@@ -169,7 +170,7 @@ func run():
 		cadence = FileAccess.open(path,FileAccess.WRITE)
 		assert(cadence!=null)
 		cadence.store_csv_line(["section","gestures","p95_s","longest_s","start_s","over_60s","duration_s","cumulative_s","held_s","beyond_15s",
-			"wall_s","updates","update_s","update_p95_ms"])
+			"wall_s","updates","update_s","update_p95_ms","brass"])
 	single_frame = true
 	if output: writer = Thread.new()
 	if audit_frames:
