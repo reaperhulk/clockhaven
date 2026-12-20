@@ -138,8 +138,146 @@ func run():
 	assert(D.adjust(s,plan.offset/plan.angle,.01) and D.start(s))
 	wait_for_drive(90.)
 	assert(s.fleet.beacons.trade==trade+24*Trial.PRIZE and d.day.last_noon[1]==0)
+	await watch(s,d,v,a)
+	assert(d.routes==original and d.day.records==saved)
 	report_captures()
 	print("PASS: High Noon | 24 medals | ",split," split crossings | ",launches," launches | ",duration," seconds")
 	game.free()
 	await process_frame
 	quit()
+
+# Enumerate actual route pairs independently of the runtime bit masks.
+# For each path, keep the meeting with the fewest combined drive turns.
+func routes(s,trial: Dictionary,path: Array,options: Array):
+	if path.back()==trial.end:
+		if path.size()<3: return
+		var edges := []
+		for i in path.size()-1:
+			edges.append(25*mini(path[i],path[i+1])+maxi(path[i],path[i+1]))
+		var candidate := {"path":path,"edges":edges,"turns":INF,"load":A.load_for(s,path)}
+		for j in range(1,path.size()-1):
+			var run: int = Trial.RUNS[trial.index]
+			var turns := maxf(physical.travel(s,path,run,0,j),physical.travel(s,path,run,path.size()-1,j))/TAU
+			if turns<candidate.turns:
+				candidate.turns = turns
+				candidate.meet = j
+		options.append(candidate)
+		return
+	if path.size()>Trial.LIMIT: return
+	for k in trial.links[path.back()]:
+		if k not in path: routes(s,trial,path+[k],options)
+
+func solve_pair(s,d: Dictionary) -> Array:
+	var t: Dictionary = d.day.noon
+	var options := []
+	routes(s,t,d.path.duplicate(),options)
+	var quick := []
+	var light := []
+	var both := []
+	for i in options.size():
+		var a: Dictionary = options[i]
+		for j in i:
+			var b: Dictionary = options[j]
+			if a.edges.any(func(e): return e in b.edges): continue
+			var peak := maxf(a.load,b.load)
+			var duration: float = a.turns+b.turns
+			assert(peak>=t.load-.000001 and duration>=t.turns-.000001)
+			var speed := is_equal_approx(duration,t.turns)
+			var low := is_equal_approx(peak,t.load)
+			if speed: quick = [a,b]
+			if low: light = [a,b]
+			if speed and low: both = [a,b]
+	assert(quick and light)
+	return [both] if both else [quick,light]
+
+func check_watch(s):
+	var copy = s.simulation_copy()
+	var city: Dictionary = copy.fleet.beacons.aurora
+	var trade: int = copy.fleet.beacons.trade
+	assert(Trial.select(copy,0,true))
+	# This path would leave no disjoint partner. Stop before reaching B.
+	for k in [1,5,9,10,11,7]: assert(Trial.extend(copy,k))
+	assert(not Trial.extend(copy,6) and city.path.back()==7 and not D.start(copy))
+	assert(Trial.extend(copy,0))
+	for steps in [[4,5,6,2],[1,2]]:
+		for k in steps: assert(Trial.extend(copy,k))
+		assert(D.choose(copy,1))
+		var plan := D.plan(copy)
+		assert(D.adjust(copy,plan.offset/plan.angle,.01) and D.start(copy))
+		copy.advance_offline(90.)
+	assert(copy.fleet.beacons.trade==trade and city.day.last_noon[1]==0)
+	var sparse := {"routes":[[0,1,2]],"path":[0,4,5,6,2]}
+	Trial.install(sparse)
+	sparse.path.reverse()
+	Trial.install(sparse)
+	assert(sparse.spares.size()==4 and Trial.network(sparse)[0]==[1])
+
+func watch(s,d: Dictionary,v,a):
+	var trade: int = s.fleet.beacons.trade
+	var started := elapsed
+	var runs := 0
+	assert(D.inside(s) and d.day.at==D.SIZE)
+	await capture("watch-entry")
+	tap(a.day.WATCH.get_center())
+	assert(Trial.first(d.day.noon))
+	for i in Trial.RUNS.size():
+		assert(d.day.noon.index==i)
+		var choices := solve_pair(s,d)
+		for j in choices.size():
+			for leg in 2:
+				assert(Trial.first(d.day.noon)==(leg==0))
+				var route: Dictionary = choices[j][leg]
+				if leg:
+					var first: Array = choices[j][0].path
+					assert(d.day.noon.first_path==first)
+					assert(not Trial.extend(s,first[1]))
+					for k in first.size()-1:
+						assert(first[k] not in d.day.noon.links[first[k+1]])
+					if i==1 and j==0:
+						await capture("watch-reserved")
+						key(KEY_F1)
+						await capture("watch-help")
+						if output: assert(game.hud.control_bounds.has("Double Watch"))
+						key(KEY_ESCAPE)
+						if OS.get_environment("NORTH_SAVE_TEST")=="1":
+							assert(s.save_game()==OK)
+							var saved = s.get_script().new()
+							saved.restore(0.)
+							assert(saved.fleet.beacons.aurora.day.noon.first_path==first)
+				for k in route.path.slice(1):
+					wait_for_drive(decision)
+					tap(a.point(v,game,k))
+					assert(d.path.back()==k,str([i,leg,k,d.path]))
+				wait_for_drive(decision)
+				tap(a.point(v,game,route.path[route.meet]))
+				assert(d.day.meet==route.meet)
+				var p := D.plan(s)
+				var rail: Vector2 = a.day.RAIL.get_center()
+				wait_for_drive(decision)
+				pull(rail,rail+Vector2.RIGHT*a.day.WIDTH*p.offset/p.angle)
+				assert(d.day.aligned)
+				if i==1 and leg==1 and j==0: await capture("watch-plan")
+				var prior: int = s.fleet.beacons.trade
+				wait_for_drive(decision)
+				tap(a.SEND.get_center())
+				assert(s.Beacons.High.active(s) and not Trial.select(s,0,true))
+				assert(is_equal_approx(s.fleet.beacons.proof.load,route.load))
+				runs += 1
+				if i==1 and leg==1 and j==0:
+					var copy = s.simulation_copy()
+					copy.advance_offline(90.)
+					wait_for_drive(.1)
+					await capture("watch-live")
+					assert(Trial.earned(copy.fleet.beacons.aurora.day,i,true)>0)
+				for step in 400:
+					if not s.Beacons.High.active(s): break
+					wait_for_drive(.15)
+				assert(not s.Beacons.High.active(s))
+				if leg==0: assert(prior==s.fleet.beacons.trade)
+				else: assert(Trial.earned(d.day,i,true)==(2 if not j and choices.size()==2 else 3))
+	assert(Trial.total(d.day,true)==24 and Trial.total(d.day)==24)
+	assert(s.fleet.beacons.trade==trade+24*Trial.PRIZE)
+	assert(not d.day.has("noon"))
+	check_watch(s)
+	await capture("watch-done")
+	print("PASS: Double Watch | 24 medals | ",runs," launches | ",elapsed-started," seconds")

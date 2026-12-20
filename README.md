@@ -1226,3 +1226,11 @@ Follow existing pipes from A to B with taps or a drag. Leave at least one clock 
 Pick an interior clock to meet, slide the brass pin into the ring, and launch. The teal medal rewards the lowest total pipe torque. Gold rewards the fewest drive turns until both lights meet. The two targets can require different routes. Each medal pays 300 trade once. A crossing stays open until you have both, then the next unfinished one opens. Select another number to switch crossings. **All suns** takes you back to Daybreak.
 
 Run `godot --headless --script tests/noon.gd` to solve all twelve crossings on the chapter save. For visual inspection, omit `--headless` and set `NORTH_SHOTS` to a capture folder.
+
+### Double Watch
+
+Finish the 23 Daybreak meetings and choose **Double Watch** beside High Noon. For a shortcut, open **Display → Choose chapter → Songlines → High Noon**, then **All suns → Double Watch**.
+
+Connect A to B twice. Follow teal clocks to leave room for both routes. Each route can use up to ten pipes. Pick a meeting clock, align the delay and launch. The first route turns gold. You can revisit its clocks on the second route if you reach them by different pipes. A completed run fits any missing pipes onto spare mounts.
+
+Teal rewards the lowest possible peak torque across the two launches. Gold rewards the fewest total drive turns. You can earn the medals on different attempts. Each pays 300 trade once. **Redraw** clears the current route. While tracing, tap the crossing number to restart both routes.

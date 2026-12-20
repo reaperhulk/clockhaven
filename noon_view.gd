@@ -20,11 +20,14 @@ func trace(a,v,g,p: Vector2):
 		g.play_sound(a.REEL if undo else g.SEAT,-12.,p.x)
 	elif d.path.size()>N.LIMIT: note = "Ten pipes used   •   Tap an earlier clock to unwind"
 	elif d.path.size()==1 and k==d.day.noon.end: note = "Leave at least one clock between A and B"
+	elif N.paired(d.day.noon) and k in d.day.noon.links[d.path.back()]:
+		note = "No valid pair that way   •   Follow a teal clock"
 	else: note = "Trace the dashed pipes from the end of the teal line"
 
 func board(a,v,h,d: Dictionary) -> Array:
 	var g = h.game
 	var t: Dictionary = d.day.noon
+	var watch := N.paired(t)
 	var path: Array = d.path
 	a.shade_plan(h)
 	h.panel(242,119,796,49,h.INK,h.EDGE,12)
@@ -37,7 +40,7 @@ func board(a,v,h,d: Dictionary) -> Array:
 	h.label(34,204,"Crossings",19,h.WHITE,true,195)
 	for i in N.RUNS.size():
 		var box := card(i)
-		var mask := N.earned(d.day,i)
+		var mask := N.earned(d.day,i,watch)
 		h.panel(box.position.x,box.position.y,94,54,h.PANEL,h.GOLD if i==t.index else h.EDGE,10)
 		h.label(box.position.x,box.position.y+23,str(i+1),17,h.GOLD if i==t.index else h.WHITE,true,94)
 		for j in 2:
@@ -52,12 +55,19 @@ func board(a,v,h,d: Dictionary) -> Array:
 			if i>=j: continue
 			h.draw_line(points[i],points[j],h.INK,8.,true)
 			h.draw_dashed_line(points[i],points[j],h.FAINT,2.,6.,true,true)
+	if t.has("first_path"):
+		for j in t.first_path.size()-1:
+			var a1 := points[t.first_path[j]]
+			var b1 := points[t.first_path[j+1]]
+			h.draw_line(a1,b1,h.INK,8.,true)
+			h.draw_line(a1,b1,h.GOLD,3.,true)
 	for j in path.size()-1:
 		h.draw_line(points[path[j]],points[path[j+1]],h.MINT,5.,true)
 	for k in 25:
 		var p := points[k]
 		var label := "A" if k==path.front() else "B" if k==t.end else ""
-		var col: Color = h.GOLD if k==t.end else h.MINT if k in path or k in t.links[path.back()] else h.FAINT
+		var reachable: bool = k in t.links[path.back()] and k not in path and N.possible(a.A.EDGES,t,path,k)
+		var col: Color = h.GOLD if k==t.end else h.MINT if k in path or reachable else h.FAINT
 		var r := 21 if label else 13
 		h.draw_circle(p,r,h.INK)
 		h.ring(p,r,col)
@@ -65,27 +75,40 @@ func board(a,v,h,d: Dictionary) -> Array:
 		else: h.draw_circle(p,5,col)
 		if k==path.back(): h.ring(p,r+5,h.MINT)
 		if k==hover: h.ring(p,r+8,h.WHITE)
+	if watch:
+		var leg := 1 if N.first(t) else 2
+		var guide := "Leave a second route open   •   Ten pipes per run" if leg==1 else "Gold pipes reserved   •   Tap this crossing to restart"
+		return ["Double Watch   •   %d / 12   •   Route %d / 2   •   %d / 24 medals"%[t.index+1,leg,N.total(d.day,true)],note if note else guide]
 	return ["High Noon   •   Crossing %d / 12   •   %d / 24 medals"%[t.index+1,N.total(d.day)],note if note else "Follow built pipes   •   Tap an earlier clock to unwind"]
 
 func targets(h,d: Dictionary,angle := -1.):
 	var t: Dictionary = d.day.noon
-	var mask := N.earned(d.day,t.index)
+	var watch := N.paired(t)
+	var mask := N.earned(d.day,t.index,watch)
 	h.panel(1048,250,194,192,h.INK,h.EDGE,14)
 	var load: float = h.game.state.Beacons.High.Stars.Aurora.load_for(h.game.state,d.path)
+	var score := N.score(t,load,angle/TAU)
 	for j in 2:
 		var col: Color = h.MINT if not j else h.GOLD
 		var y := 279+j*83
-		var value := load if not j else angle/TAU
+		var value := score.x if not j else (score.y if angle>=0 else -1.)
 		var target: float = t.load if not j else t.turns
 		var name := "Pipe N·m" if not j else "Drive turns"
+		if watch: name = "Peak N·m" if not j else "Total turns"
 		h.label(1054,y,name,17,col,true,182)
 		var actual := "—" if value<0 else "%.3f"%value
 		h.label(1054,y+24,actual+" / %.3f"%target,17,h.WHITE,true,182)
 		var line := "Target met" if N.connected(d) and is_equal_approx(target,value) else "Lowest wins"
+		if N.first(t): line = "First of two"
 		if mask&(1<<j): line = "Medal earned"
 		h.label(1054,y+46,line,15,col,false,182)
 
-	if d.day.has("last_noon"):
+	if t.has("first_path"):
+		h.panel(1048,460,194,96,h.INK,h.EDGE,12)
+		h.label(1048,486,"First route",16,h.FAINT,false,194)
+		h.label(1048,512,"%.3f N·m"%t.first_load,18,h.GOLD,true,194)
+		h.label(1048,537,"%.3f turns"%t.first_turns,16,h.MINT,true,194)
+	elif d.day.has("last_noon"):
 		var last: Array = d.day.last_noon
 		var result := ["No new medal","Load medal","Turns medal","Both medals"][last[2]] as String
 		h.panel(1048,460,194,96,h.INK,h.EDGE,12)

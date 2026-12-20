@@ -3605,15 +3605,16 @@ func controls_menu():
 		elif game.north.sunline.inside and game.north.sunline.close==-13 and game.north.sunline.line.scores and game.north.sunline.line.parade.inside and game.north.sunline.line.parade.watch.inside:
 			if game.north.sunline.line.parade.watch.chimes.inside and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 				if game.state.fleet.beacons.aurora.day.has("noon"):
-					control_section(670,175,"High Noon",[
-						["Crossing number","Switch routes"],
+					var paired: bool = game.state.Beacons.High.Stars.Aurora.Day.Noon.paired(game.state.fleet.beacons.aurora.day.noon)
+					control_section(670,175,"Double Watch" if paired else "High Noon",[
+						["Crossing number","Restart or switch pairs" if paired else "Switch routes"],
 						["Trace A to B","Use up to ten pipes"],
 						["Tap earlier clock","Unwind to that clock"],
 						["Redraw","Start the path again"],
 						["Interior clock","Pick a meeting point"],
 						["Slide pin to ring","Delay the shorter run"],
-						["Teal medal","Lowest pipe torque"],
-						["Gold medal","Fewest drive turns"],
+						["Teal medal","Lowest peak torque" if paired else "Lowest pipe torque"],
+						["Gold medal","Fewest total turns" if paired else "Fewest drive turns"],
 						["Each medal","+300 trade once"]])
 				else:
 					control_section(670,175,"Daybreak",[
@@ -4607,6 +4608,10 @@ func controls_menu():
 			return
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			if game.state.fleet.beacons.aurora.day.has("noon"):
+				if game.state.Beacons.High.Stars.Aurora.Day.Noon.paired(game.state.fleet.beacons.aurora.day.noon):
+					label(147,673,"Trace two paths between the same clocks. Gold pipes belong to the first path and cannot be reused.",17,WHITE,false,986)
+					label(147,698,"The higher load counts once. Drive turns add up. Tap the crossing number to start the pair again.",16,MINT,false,986)
+					return
 				label(147,673,"Targets use the pipes you built. Faster shafts take fewer turns to open a shutter and draw more torque.",17,WHITE,false,986)
 				label(147,698,"Earn the two medals on separate paths if needed. Your original Aurora routes stay in place.",16,MINT,false,986)
 				return

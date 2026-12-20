@@ -122,6 +122,15 @@ static func finish(s):
 	if not b.get("proof",{}).has("return_stops") or s.Beacons.High.progress(s)<.999999: return
 	var d: Dictionary = b.aurora
 	var trial: int = d.day.noon.index if b.proof.has("noon") else -1
+	var watch := trial>=0 and Noon.paired(d.day.noon)
+	if watch:
+		Noon.install(d)
+		if Noon.first(d.day.noon):
+			var turns: float = maxf(b.proof.stops.back(),b.proof.return_stops.back())/TAU
+			Noon.reserve(s.Beacons.High.Stars.Aurora.EDGES,d,b.proof.load,turns)
+			b.erase("proof")
+			s.Honey.tune(s)
+			return
 	if trial>=0:
 		Noon.award(s,b.proof.noon)
 	else:
@@ -133,6 +142,6 @@ static func finish(s):
 		if record.gold: b.trade += BONUS
 	b.erase("proof")
 	select_route(d,count(s))
-	if trial>=0 and Noon.total(d.day)<2*Noon.RUNS.size():
-		Noon.select(s,Noon.next(d.day) if Noon.earned(d.day,trial)==3 else trial)
+	if trial>=0 and Noon.total(d.day,watch)<2*Noon.RUNS.size():
+		Noon.select(s,Noon.next(d.day,watch) if Noon.earned(d.day,trial,watch)==3 else trial,watch)
 	s.Honey.tune(s)

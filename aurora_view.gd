@@ -109,7 +109,7 @@ func build(v,c,s,sending: bool):
 	var records: Array = d.get("day",{}).get("records",[])
 	for j in records.size():
 		if records[j].gold: v.add(c,SUN,Transform3D(Basis.IDENTITY,pads[A.ORDER[j+2]]))
-	for route in d.routes+d.get("extras",{}).values():
+	for route in d.routes+d.get("extras",{}).values()+d.get("spares",[]):
 		for k in route.size()-1:
 			var a: int = mini(route[k],route[k+1])
 			var b: int = maxi(route[k],route[k+1])

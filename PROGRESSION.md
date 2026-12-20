@@ -1240,3 +1240,11 @@ Complete all 23 Daybreak meetings to open twelve crossings. Missed suns stay ava
 Each clock draws 0.55 N·m times its shaft speed relative to the drive. Its shutter takes a quarter or half of a local revolution. A faster shaft opens sooner and costs more torque. Teal rewards the lowest total pipe load. Gold rewards the smallest number of drive turns until the lights meet. Switching gear changes real time and stall margin while the turn target stays fixed. The game searches the player's connected paths and meeting points for both optima. Each medal pays 300 trade once, up to 7,200 total. No further unlock depends on these medals.
 
 On the chapter save, five crossings require separate routes to achieve both targets. The rendered test earned 24 medals in 17 launches over 171 simulated seconds with known solutions and one second per action. This measures execution only. Time spent exploring branches and comparing clock loads needs player testing. Track this challenge separately from time to Daybreak.
+
+## Double Watch · optional optimization after Daybreak
+
+Double Watch opens alongside High Noon. The two challenges keep separate records and neither gates further play. All 38 Aurora pipe mounts are available here, so a player who skipped optional stars can still find a pair. Completed launches install spare pipes without changing High Noon targets or Daybreak records.
+
+A pair connects the same endpoints twice without sharing a pipe in either direction. The two runs use the same drive in sequence. Peak torque is the greater of their loads and total turns are the sum of their meeting times in drive revolutions. One of the twelve chapter crossings requires different pairs to optimize both. Another 24 medals pay up to 7,200 trade.
+
+The automated chapter replay took 26 launches and 274 simulated seconds with the solutions known and one second per action. Measure player planning time separately. Exclude this optional challenge from time to Daybreak.

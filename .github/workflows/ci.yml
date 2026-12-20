@@ -415,10 +415,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: High Noon routing, independent medal targets and save recovery
+      - name: High Noon and Double Watch routing, independent medal targets and save recovery
         if: matrix.suite == 'workshops'
         run: |
-          XDG_DATA_HOME="$RUNNER_TEMP/noon-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/noon" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: High Noon | 24 medals" godot --audio-driver Dummy --script tests/noon.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/noon-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/noon" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: Double Watch | 24 medals" godot --audio-driver Dummy --script tests/noon.gd
 
       - name: High Line optional seals and layout recall
         if: matrix.suite == 'workshops'

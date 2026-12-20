@@ -13,6 +13,7 @@ func reset():
 	held = -1
 	pulse = [-1,-1]
 
+const WATCH := Rect2(833,119,357,49)
 const ROW := Rect2(38,252,186,44)
 
 func row(j: int) -> Rect2:
@@ -31,6 +32,7 @@ func press(a,v,g,p: Vector2):
 	var d: Dictionary = g.state.fleet.beacons.aurora
 	if a.BACK.has_point(p): held = 25
 	elif d.day.at==D.SIZE and a.DAY.has_point(p): held = 28
+	elif d.day.at==D.SIZE and WATCH.has_point(p): held = 43
 	elif d.day.has("noon") and noon.REDRAW.has_point(p): held = 29
 	elif d.day.has("noon") and not N.connected(d):
 		for i in N.RUNS.size():
@@ -63,14 +65,15 @@ func release(a,v,g,p: Vector2):
 	if pick==27: drag(a,v,g,p)
 	held = -1
 	if pick==25 and a.BACK.has_point(p): D.back(s)
-	elif pick==28 and a.DAY.has_point(p):
-		if N.select(s,N.next(d.day)):
+	elif (pick==28 and a.DAY.has_point(p)) or (pick==43 and WATCH.has_point(p)):
+		var watch := pick==43
+		if N.select(s,N.next(d.day,watch),watch):
 			d.day.erase("last_noon")
 			noon.note = ""
 	elif pick==29 and noon.REDRAW.has_point(p):
 		if N.extend(s,d.path.front()): noon.note = ""
 	elif pick in range(30,42) and noon.card(pick-30).has_point(p):
-		if N.select(s,pick-30): noon.note = ""
+		if N.select(s,pick-30,N.paired(d.day.noon)): noon.note = ""
 	elif pick==26 and a.SEND.has_point(p) and D.start(s):
 		pulse = [0,0]
 		g.play_sound(g.LATCH,-10.)
@@ -101,14 +104,17 @@ func overlay(a,v,c,h) -> Array:
 	var day: Dictionary = d.day
 	var live: bool = s.Beacons.High.active(s)
 	var challenge := day.has("noon")
+	var watch := challenge and N.paired(day.noon)
 	var retry: bool = not challenge and day.at<D.count(s)
 	c.button(h,a.BACK,"All suns" if retry or challenge else "Aurora",not live)
 	if day.at==D.SIZE:
 		c.button(h,a.DAY,"High Noon   •   %d / 24 medals   →"%N.total(day),true)
-		if N.total(day)==24:
+		c.button(h,WATCH,"Double Watch   •   %d / 24 medals   →"%N.total(day,true),true)
+		if N.total(day)==24 or N.total(day,true)==24:
 			h.panel(1048,180,194,80,h.INK,h.GOLD,12)
-			h.label(1048,210,"All 24 medals",18,h.GOLD,true,194)
-			h.label(1048,239,"+7,200 trade",17,h.MINT,true,194)
+			var complete := N.total(day)+N.total(day,true)==48
+			h.label(1048,210,"All 48 medals" if complete else ("Watch complete" if N.total(day,true)==24 else "Noon complete"),18,h.GOLD,true,194)
+			h.label(1048,239,"+14,400 trade" if complete else "+7,200 trade",17,h.MINT,true,194)
 		var total := 0
 		for i in D.SIZE:
 			if day.records[i].gold:
@@ -132,6 +138,7 @@ func overlay(a,v,c,h) -> Array:
 	var drive: Vector4 = plans[a.A.selected(s,plans)]
 	var ready: bool = day.aligned and (not retry or plan.gold)
 	var title := "High Noon   •   Crossing %d / 12"%(day.noon.index+1) if challenge else "Daybreak   •   %d / 23"%(day.at+1)
+	if watch: title = "Double Watch   •   %d / 12   •   Route %d / 2"%[day.noon.index+1,1 if N.first(day.noon) else 2]
 	var tip := "Tap a clock between A and B to meet"
 	if day.at>=6: tip = "Pick a meeting clock   •   Double rings take twice as long to leave"
 	var send := "Launch"
@@ -167,6 +174,7 @@ func overlay(a,v,c,h) -> Array:
 		if m<0:
 			var prompt := "Compare the larger number in each row   •   Lowest wins   •   Sun +250"
 			if challenge: prompt = "Choose a meeting clock   •   Match either target for +300 trade"
+			if watch and N.first(day.noon): prompt = "Pick a meeting   •   The next route must use different pipes"
 			if plan.pairs.size()==1: prompt = "Tap the only clock between A and B"
 			h.label(242,151,prompt,18,h.GOLD,true,796)
 		else:
@@ -180,8 +188,9 @@ func overlay(a,v,c,h) -> Array:
 				if ready:
 					send = "Launch   +%d"%((0 if retry else D.BASE)+(D.BONUS if plan.gold else 0))
 					if challenge:
-						var gains := N.medals(s,plan.angle)&~N.earned(day,day.noon.index)
+						var gains := N.medals(s,plan.angle)&~N.earned(day,day.noon.index,watch)
 						send = "Launch   +%d"%(N.PRIZE*((gains&1)+(gains>>1)))
+					if watch and N.first(day.noon): send = "Run first route"
 					tip = wait+"   •   Load %.1f / %.1f N·m   •   "%[drive.x,drive.y]+("%.1f s"%drive.w if is_finite(drive.w) else "Try Reduction")
 	c.button(h,a.SEND,send,ready and not live)
 	return [title,tip,plans if m>=0 else []]

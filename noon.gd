@@ -6,21 +6,21 @@ const RUNS := [0,2,6,8,10,13,14,17,18,19,20,21]
 const LIMIT := 10
 const PRIZE := 300
 
-static func earned(day: Dictionary,i: int) -> int:
-	return day.get("medals",{}).get(i,0)
+static func earned(day: Dictionary,i: int,paired := false) -> int:
+	return day.get("watch" if paired else "medals",{}).get(i,0)
 
-static func total(day: Dictionary) -> int:
+static func total(day: Dictionary,paired := false) -> int:
 	var count := 0
 	for i in RUNS.size():
-		var mask := earned(day,i)
+		var mask := earned(day,i,paired)
 		count += (mask&1)+(mask>>1)
 	return count
 
-static func next(day: Dictionary) -> int:
+static func next(day: Dictionary,paired := false) -> int:
 	for i in RUNS.size():
-		if not earned(day,i): return i
+		if not earned(day,i,paired): return i
 	for i in RUNS.size():
-		if earned(day,i)!=3: return i
+		if earned(day,i,paired)!=3: return i
 	return 0
 
 static func network(d: Dictionary) -> Array:
@@ -37,7 +37,34 @@ static func network(d: Dictionary) -> Array:
 
 # Search once on selecting a crossing. Both objectives use the same
 # installed shaft ratios as the live proof, not the player's gear setting.
-static func search(s,trial: Dictionary,path: Array,rates: Array):
+# Each of the 38 physical pipe segments gets one bit, independent
+# of direction. The second watch can visit a clock via different pipes.
+static func pipes(edges: Array,path: Array) -> int:
+	var mask := 0
+	for i in path.size()-1:
+		var a: int = path[i]
+		var b: int = path[i+1]
+		mask |= 1<<edges.find([mini(a,b),maxi(a,b)])
+	return mask
+
+static func first(t: Dictionary) -> bool:
+	return t.has("viable") and not t.has("first_path")
+
+static func paired(t: Dictionary) -> bool:
+	return first(t) or t.has("first_path")
+
+static func combine(t: Dictionary,options: Array):
+	for i in options.size():
+		var a: Dictionary = options[i]
+		for j in i:
+			var b: Dictionary = options[j]
+			if a.mask&b.mask: continue
+			t.viable[a.mask] = true
+			t.viable[b.mask] = true
+			t.load = minf(t.load,maxf(a.load,b.load))
+			t.turns = minf(t.turns,a.turns+b.turns)
+
+static func search(s,trial: Dictionary,path: Array,rates: Array,options: Array):
 	if path.back()==trial.end:
 		if path.size()<3: return
 		var cost := 0.
@@ -49,20 +76,25 @@ static func search(s,trial: Dictionary,path: Array,rates: Array):
 			var gate := .5 if s.Beacons.High.Stars.Aurora.Day.double_gate(RUNS[trial.index],j,path.size()) else .25
 			gates.append(gate/rate)
 			turns += gate/rate
-		trial.load = minf(trial.load,cost)
+		var best := INF
 		var left: float = gates[0]
 		for j in range(1,path.size()-1):
-			trial.turns = minf(trial.turns,maxf(left,turns-left-gates[j]))
+			best = minf(best,maxf(left,turns-left-gates[j]))
 			left += gates[j]
+		if first(trial):
+			options.append({"mask":pipes(s.Beacons.High.Stars.Aurora.EDGES,path),"load":cost,"turns":best})
+		else:
+			trial.load = minf(trial.load,cost)
+			trial.turns = minf(trial.turns,best)
 		return
 	if path.size()>LIMIT: return
 	for k in trial.links[path.back()]:
 		if k in path: continue
 		path.append(k)
-		search(s,trial,path,rates)
+		search(s,trial,path,rates,options)
 		path.pop_back()
 
-static func select(s,i: int) -> bool:
+static func select(s,i: int,watch := false) -> bool:
 	var a = s.Beacons.High.Stars.Aurora
 	if i not in range(RUNS.size()) or not a.Day.inside(s) or s.Post.busy(s): return false
 	var d: Dictionary = s.fleet.beacons.aurora
@@ -70,10 +102,20 @@ static func select(s,i: int) -> bool:
 	if d.day.at!=a.Day.SIZE and not d.day.has("noon"): return false
 	var run: Array = d.routes[RUNS[i]+1]
 	var trial := {"index":i,"end":run.back(),"links":network(d),"load":INF,"turns":INF}
+	# The optional challenge can lay spare pipes on Aurora's existing
+	# mounts. Even a sparse original build has two feasible routes.
+	if watch:
+		trial.viable = {}
+		for edge in a.EDGES:
+			if edge[1] not in trial.links[edge[0]]:
+				trial.links[edge[0]].append(edge[1])
+				trial.links[edge[1]].append(edge[0])
+	var options := []
 	var rates := []
 	for k in 25: rates.append(a.ratio(s,k))
 	var path := [run.front()]
-	search(s,trial,path,rates)
+	search(s,trial,path,rates,options)
+	if watch: combine(trial,options)
 	if not is_finite(trial.turns): return false
 	d.day.noon = trial
 	d.day.at = RUNS[i]
@@ -86,6 +128,15 @@ static func select(s,i: int) -> bool:
 static func connected(d: Dictionary) -> bool:
 	return d.day.has("noon") and d.path.size()>=3 and d.path.back()==d.day.noon.end
 
+# A simple path starting at A can only contain this connected prefix
+# in one order. Reject dead ends before the player commits another pipe.
+static func possible(edges: Array,t: Dictionary,path: Array,k: int) -> bool:
+	if not paired(t): return true
+	var prefix := pipes(edges,path+[k])
+	for mask in t.viable:
+		if mask&prefix==prefix: return true
+	return false
+
 static func extend(s,k: int) -> bool:
 	if k not in range(25) or not s.Beacons.High.Stars.Aurora.Day.inside(s) or s.Post.busy(s): return false
 	var d: Dictionary = s.fleet.beacons.aurora
@@ -95,25 +146,63 @@ static func extend(s,k: int) -> bool:
 		path.resize(path.find(k)+1)
 	elif connected(d) or path.size()>LIMIT or k not in d.day.noon.links[path.back()]: return false
 	elif k==d.day.noon.end and path.size()==1: return false
+	elif not possible(s.Beacons.High.Stars.Aurora.EDGES,d.day.noon,path,k):
+		return false
 	else: path.append(k)
 	d.day.meet = 1 if connected(d) and path.size()==3 else -1
 	d.day.delay = 0.
 	d.day.aligned = false
 	return true
 
+static func score(t: Dictionary,load: float,turns: float) -> Vector2:
+	return Vector2(maxf(load,t.get("first_load",0.)),turns+t.get("first_turns",0.))
+
 static func medals(s,angle: float) -> int:
 	var d: Dictionary = s.fleet.beacons.aurora
-	var load: float = s.Beacons.High.Stars.Aurora.load_for(s,d.path)
-	return int(is_equal_approx(load,d.day.noon.load))+2*int(is_equal_approx(angle/TAU,d.day.noon.turns))
+	var t: Dictionary = d.day.noon
+	if first(t): return 0
+	var result := score(t,s.Beacons.High.Stars.Aurora.load_for(s,d.path),angle/TAU)
+	return int(is_equal_approx(result.x,t.load))+2*int(is_equal_approx(result.y,t.turns))
+
+# Only completed launches install a spare. Neither the original routes
+# nor the High Noon targets change when a watch is attempted.
+static func install(d: Dictionary):
+	if not d.has("spares"): d.spares = []
+	var built := network(d)
+	for j in d.path.size()-1:
+		var a: int = d.path[j]
+		var b: int = d.path[j+1]
+		var edge := [mini(a,b),maxi(a,b)]
+		if b not in built[a] and edge not in d.spares: d.spares.append(edge)
+
+static func reserve(edges: Array,d: Dictionary,load: float,turns: float):
+	var t: Dictionary = d.day.noon
+	var used := pipes(edges,d.path)
+	for mask in t.viable.keys():
+		if mask&used: t.viable.erase(mask)
+	t.first_path = d.path
+	t.first_load = load
+	t.first_turns = turns
+	for i in d.path.size()-1:
+		var a: int = d.path[i]
+		var b: int = d.path[i+1]
+		t.links[a].erase(b)
+		t.links[b].erase(a)
+	d.path = [d.path.front()]
+	d.day.meet = -1
+	d.day.aligned = false
+	d.day.delay = 0.
 
 static func award(s,mask: int):
 	var b: Dictionary = s.fleet.beacons
 	var day: Dictionary = b.aurora.day
 	var i: int = day.noon.index
-	var before := total(day)
-	var gained := mask&~earned(day,i)
-	if not day.has("medals"): day.medals = {}
-	day.medals[i] = mask|earned(day,i)
-	day.last_noon = [i,total(day)-before,gained]
+	var watch := paired(day.noon)
+	var key := "watch" if watch else "medals"
+	var previous := earned(day,i,watch)
+	var gained := mask&~previous
+	if not day.has(key): day[key] = {}
+	day[key][i] = mask|previous
+	day.last_noon = [i,(gained&1)+(gained>>1),gained]
 	b.trade += PRIZE*day.last_noon[1]
 	day.erase("noon")
