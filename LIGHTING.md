@@ -62,6 +62,14 @@ At city scale High submitted 1,026,128 primitives against Auto's 570,982. Auto r
 
 For each candidate, compare the same gear poses and a moving camera at 1280 × 800 and 2560 × 1600. Record p95 frame time, GPU memory and visible artifacts. At 60 Hz the entire frame has 16.67 ms. At 120 Hz it has 8.33 ms. A software rasterizer or virtual Mac cannot establish either budget on a player's GPU.
 
+### Input handwheel in 0.13.499
+
+The handwheel finish uses part coordinates for the paired channels, inset pins and enamel rosette. Its polished tooth edge follows a three-sample approximation of the cutter profile. The existing mesh still determines tooth contact and silhouette. The shader fades the engraving between pixel footprints of 0.6% and 1.7% of the pitch radius. The footprint combines the squared lengths of the two screen derivatives so rotation alone cannot change the fade.
+
+All patinated parts now sample one tiling 256 × 256 scalar texture at two scales instead of hashing integer cells. Linear filtering softens the square cell boundaries visible at high magnification. Explicit mip selection suppresses unresolved variation. Regenerate the source with `godot --headless --script tools/grain.gd` and reimport with mipmaps enabled.
+
+Run `CAPTURE_DIR=/tmp/wheel godot --resolution 2560x1600 --audio-driver Dummy --script tests/handwheel.gd` on a graphical display. Repeat at 1280x800. The test compares the engraved and plain versions of the same wheel at fixed crank poses, checks channel positions after the 2:1 input speed increase, and requires pixel identity at survey distance and when surface detail is disabled. The opening close view used 30 draws and 55,482 primitives either way. The test checks submission and geometry costs only. GPU shading time requires a hardware measurement.
+
 ### Northreach overview in 0.13.498
 
 On Godot 4.8 Compatibility at 1280 × 800, the ten-beacon benchmark with eight unfinished workshops went from 817 to 629 draws. Of the 188 saved draws, 151 came from rendering each segmented workshop ring with one cached canvas mesh. A comparison against 0.13.497 showed pixel changes confined to the eight ring footprints. The remaining 37 came from drawing 53 matching station parts in 16 groups. Each part still takes its transform from its own joint. Close views and active construction retain individual draws.

@@ -444,6 +444,7 @@ jobs:
       - name: Lighting, roof drives and castings
         if: matrix.suite == 'workshops'
         run: |
+          CAPTURE_DIR="$RUNNER_TEMP/inspection/handwheel" xvfb-run -a python3 tools/check_godot.py --expect "PASS: handwheel engraving" godot --audio-driver Dummy --script tests/handwheel.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd -- --reference
           CAPTURE_DIR="$RUNNER_TEMP/inspection/castings" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/castings.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/spring.gd

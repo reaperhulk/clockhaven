@@ -744,6 +744,24 @@ func cast_distribution(detail: int) -> ArrayMesh:
 		race.bar(i*TAU/72,5.09,5.23,0.067,0.043,0.016,EDGE if i%6==0 else COPPER)
 	return race.bake()
 
+func build_handwheel(movement: Node3D, origin: Vector3):
+	const TEETH := 28
+	const UNIT := .047
+	const PITCH := TEETH*UNIT
+	handwheel = gear(movement,origin,PITCH,TEETH,false,-1,0,BRASS,true,true)
+	var enamel := ShaderMaterial.new()
+	enamel.shader = preload("res://handwheel.gdshader")
+	enamel.set_shader_parameter("use_mesh_color",true)
+	enamel.set_shader_parameter("polish",.79)
+	enamel.set_shader_parameter("pitch",PITCH)
+	enamel.set_shader_parameter("thickness",gear_height(PITCH))
+	enamel.set_shader_parameter("teeth",float(TEETH))
+	enamel.set_shader_parameter("flank_widths",Vector3(
+		Metalwork.half_width(TEETH,PITCH,PITCH-2.5*UNIT),
+		Metalwork.half_width(TEETH,PITCH,PITCH),
+		Metalwork.half_width(TEETH,PITCH,PITCH+2.*UNIT)))
+	handwheel.get_child(0).material_override = enamel
+
 func terrain():
 	bench = group(self,Vector3(0,0,3.02))
 	for l in [[-0.64,2.69,0.62,DARK],[-0.35,2.91,0.12,GOLD],[-0.21,2.87,0.23,BRONZE],[-0.07,2.85,0.1,"294551"]]:
@@ -909,7 +927,7 @@ func terrain():
 		var bearing := (terminal-core).normalized()
 		add_feed(core+bearing*1.64,terminal-bearing*FEED_INSET,i if i<3 else 1,[0.28,0.0,0.0,0.36][i])
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
-	handwheel = gear(movement,origin,28*0.047,28,false,-1,0,BRASS,true,true)
+	build_handwheel(movement,origin)
 	for sign_x in [-1,1]:
 		train(wings,origin,28,[[1.88*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
 	gearbox(movement,origin)

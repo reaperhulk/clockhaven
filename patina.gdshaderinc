@@ -42,13 +42,14 @@ void vertex() {
 	window_heat = COLOR.a > 0.01 ? 1.0 : smoothstep(0.92,1.0,rise);
 #endif
 	local_point = VERTEX;
+#ifdef HANDWHEEL
+	cap = NORMAL.y;
+#endif
 }
 
-float grain(vec3 p) {
-	p = fract(p * vec3(.1031,.1030,.0973));
-	p += dot(p,p.yzx + 33.33);
-	return fract((p.x+p.y)*p.z);
-}
+// Oblique projection keeps texture variation on horizontal and upright
+// faces without UV seams. Select mips explicitly inside the detail branch.
+global uniform sampler2D metal_grain : filter_linear_mipmap, repeat_enable;
 
 #ifdef RESTORING
 #include "res://chalk.gdshaderinc"
@@ -81,14 +82,24 @@ void fragment() {
 	base = mix(vec3(dot(base,vec3(0.299,0.587,0.114))),base,tint);
 #endif
 	// Fade unresolved tool marks before they shimmer during camera moves.
-	float footprint = length(fwidth(local_point));
+	// Measure both axes independently. Componentwise fwidth would pulse
+	// each quarter turn as a spoke crosses a screen diagonal.
+	vec3 dx = dFdx(local_point);
+	vec3 dy = dFdy(local_point);
+	float footprint = sqrt(dot(dx,dx)+dot(dy,dy));
+#ifdef HANDWHEEL
+	if (surface_detail) base = engrave(base,local_point,footprint);
+#endif
 	float wear = 0.5;
 	float fleck = 0.5;
 	float bands = 0.0;
 	if (surface_detail && footprint < 0.055) {
-		wear = mix(grain(floor(local_point*42.0)),0.5,smoothstep(0.012,0.055,footprint));
+		vec2 uv = (local_point.xz + local_point.y*vec2(.61,-.79))/256.;
+		float lod = log2(max(1.,footprint*130.));
+		float brushed = textureLod(metal_grain,uv*42.,max(0.,lod-log2(130./42.))).r;
+		wear = mix(brushed,0.5,smoothstep(0.012,0.055,footprint));
 		if (footprint < 0.02) {
-			fleck = mix(grain(floor(local_point*130.0)),0.5,smoothstep(0.004,0.02,footprint));
+			fleck = mix(textureLod(metal_grain,uv.yx*130.,lod).r,0.5,smoothstep(0.004,0.02,footprint));
 		}
 		bands = sin(local_point.y*73.0+sin(local_point.z*9.0))*(1.0-smoothstep(0.018,0.05,footprint));
 	}
