@@ -2,6 +2,8 @@ extends RefCounted
 ## Ideal rigid transmission. The motor is the only root. Each connection
 ## stores signed output radians per input radian. Positive tooth counts
 ## describe external meshes and worm starts describe screw travel.
+const WINDING_TEETH := Vector2i(28,14)
+const INPUT_RATIO := float(WINDING_TEETH.x)/WINDING_TEETH.y
 const PAIRS = [Vector2i(18,18), Vector2i(24,12)]
 const LOCAL = [Vector2i(16,24),Vector2i(24,16)]
 const RACE_TEETH := 144

@@ -328,10 +328,11 @@ func shaft_bridge(parent,output: Vector3):
 	bridge.attach(parent,metal).position = output.slide(UP)+Vector3.LEFT*0.36
 
 func gearbox(parent, origin):
-	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
-	var fixed := mesh_phase(PI,0,28,14)
+	const WIND := Train.WINDING_TEETH
+	var idler: Vector3 = origin + Vector3.FORWARD*(WIND.x+WIND.y)*0.047
+	var fixed := mesh_phase(PI,0,WIND.x,WIND.y)
 	# Expose the lower contact against the blue plate below the copper driver.
-	winding_idler = gear(parent,idler,14*0.047,14,false,2.0,fixed,Color("bedce4"),true,true)
+	winding_idler = gear(parent,idler,WIND.y*0.047,WIND.y,false,Train.INPUT_RATIO,fixed,Color("bedce4"),true,true)
 	var input := idler+UP*0.46
 	var output := input+Vector3.FORWARD*AXLE_SPAN
 	drum(parent,idler+UP*0.23,0.095,0.52,GOLD)
@@ -655,7 +656,7 @@ func take_taps(state, travel: float) -> float:
 # Starter taps are credited on input. The rendered pawl can still be
 # taking up slack, which never counts as shaft rotation.
 func pending_input() -> float:
-	return 2.0*maxf(0,tap_target-maxf(crank_angle,pawl_contact))
+	return Train.INPUT_RATIO*maxf(0,tap_target-maxf(crank_angle,pawl_contact))
 
 func starter_slack(state) -> float:
 	return maxf(0,pawl_contact-crank_angle) if taps_pending() else state.crank_slack
@@ -664,7 +665,7 @@ func starter_clicks(state) -> int:
 	return floori(starter_credit(state)+0.00001)
 
 func starter_credit(state) -> float:
-	var owed := pending_input()*0.5
+	var owed := pending_input()/Train.INPUT_RATIO
 	var clicks: float = state.brass/state.starter_value()+state.stroke/state.CLICK
 	if not state.starting() or not state.accepts_wind(): clicks = ceilf(state.cost(0)/state.starter_value())
 	return maxf(0,clicks-owed/state.CLICK)
@@ -745,7 +746,7 @@ func cast_distribution(detail: int) -> ArrayMesh:
 	return race.bake()
 
 func build_handwheel(movement: Node3D, origin: Vector3):
-	const TEETH := 28
+	const TEETH := Train.WINDING_TEETH.x
 	const UNIT := .047
 	const PITCH := TEETH*UNIT
 	handwheel = gear(movement,origin,PITCH,TEETH,false,-1,0,BRASS,true,true)
@@ -929,7 +930,7 @@ func terrain():
 		if i in [1,2]: make_bearing(i,terminal.slide(UP))
 	build_handwheel(movement,origin)
 	for sign_x in [-1,1]:
-		train(wings,origin,28,[[1.88*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
+		train(wings,origin,Train.WINDING_TEETH.x,[[1.88*sign_x,16,COPPER],[1.94*sign_x,16,BRASS]])
 	gearbox(movement,origin)
 	for x in [-1,1]:
 		for j in 2:
@@ -2524,7 +2525,7 @@ func build(state):
 
 func turn_gears(state, input: float, shafts: Array):
 	for g in central_gears:
-		var angle: float = input*0.5 if g[3] else motion
+		var angle: float = input/Train.INPUT_RATIO if g[3] else motion
 		g[0].rotation.y = fmod(angle*g[1]+g[2],TAU)
 	for i in dock_gears.size():
 		var shaft: float = shafts[i]

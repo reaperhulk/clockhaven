@@ -2299,20 +2299,67 @@ func preview_first_fit(s):
 	label(x+15,143,"Gearmill shaft",19,GOLD,true)
 	label(x+230,143,"Undo  [X]" if game.fit_shift else "Shift  [X]",15,MINT,false,100)
 	draw_line(Vector2(x+14,155),Vector2(x+330,155),EDGE,1)
-	label(x+25,177,"Drive",14,FAINT)
-	label(x+99,177,"Max N·m",14,FAINT,false,80)
-	label(x+179,177,"Avg rpm",14,FAINT,false,80)
-	label(x+259,177,"Lift time",14,FAINT,false,74)
+	first_lift_table(x,177,slot)
+	draw_line(Vector2(x+14,247),Vector2(x+330,247),EDGE,1)
+	label(x,274,"Speed halves the torque available to start",14,FAINT,false,344)
+
+func first_lift_table(x: float, top: float, slot: int):
+	label(x+25,top,"Drive",14,FAINT)
+	label(x+99,top,"Max N·m",14,FAINT,false,80)
+	label(x+179,top,"Avg rpm",14,FAINT,false,80)
+	label(x+259,top,"Lift time",14,FAINT,false,74)
 	for i in 2:
-		var y := 205+i*29
+		var y := top+28+i*29
 		var tint := MINT if slot==i else WHITE
 		if slot==i: draw_circle(Vector2(x+14,y-6),4,MINT,true,-1,true)
 		label(x+25,y,"Speed" if i else "Torque",16,tint)
 		label(x+99,y,"%.2f"%prime_torque[i],16,tint,false,80)
 		label(x+179,y,"%.1f"%prime_rpm[i],16,tint,false,80)
 		label(x+259,y,"%.2f s"%prime_times[i],16,tint,false,74)
-	draw_line(Vector2(x+14,247),Vector2(x+330,247),EDGE,1)
-	label(x,274,"Speed halves the torque available to start",14,FAINT,false,344)
+
+# Count only travel that has passed the pawl. Queued taps have already
+# been saved, and shifting midway must preserve the shaft's prior travel.
+func starter_travel(s) -> Vector3:
+	var pending: float = game.island.pending_input()
+	var input: float = maxf(0.,s.input_angle-pending)
+	return Vector3(input/s.Train.INPUT_RATIO,input,maxf(0.,s.output_angle-pending*s.ratio(s.drive)))
+
+func starter_readings(s):
+	var area := Rect2(912,115,344,332)
+	var gears := gearbox_bounds()
+	if area.intersects(gears) or not forecast_clear(area):
+		area.position.x = 24
+		if area.intersects(gears) or not forecast_clear(area): return
+	if not is_finite(first_lift_seconds(s)): return
+	workshop_area = area
+	var x := area.position.x
+	panel(x,115,344,area.size.y,INK,EDGE,16)
+	label(x+15,143,"Winding train",19,GOLD,true)
+	label(x+230,143,"Shift  [X]",15,MINT,false,100)
+	draw_line(Vector2(x+14,155),Vector2(x+330,155),EDGE,1)
+	label(x+15,178,"Part",14,FAINT)
+	label(x+143,178,"Teeth",14,FAINT,false,90)
+	label(x+244,178,"Turned",14,FAINT,false,80)
+	var pair: Vector2i = s.PAIRS[int(s.drive)]
+	var wind: Vector2i = s.Train.WINDING_TEETH
+	var teeth := [str(wind.x),str(wind.y),"%d → %d"%[pair.x,pair.y]]
+	var travel := starter_travel(s)
+	for i in 3:
+		var y := 204+25*i
+		var tint := MINT if i==2 else WHITE
+		label(x+15,y,["Handwheel","Input pinion","Gearbox"][i],16,tint)
+		label(x+143,y,teeth[i],16,tint,false,90)
+		label(x+244,y,"%d°"%roundi(rad_to_deg(travel[i])),16,tint,false,80)
+	var step: float = rad_to_deg(s.CLICK)
+	var input_step: float = step*s.Train.INPUT_RATIO
+	var caption := "Per click   %.0f°  →  %.0f°  →  %.0f° shaft"%[step,input_step,input_step*s.ratio(s.drive)]
+	if not s.accepts_wind() and not game.island.taps_pending():
+		caption = "Speed trades half the torque for more rpm"
+	label(x,281,caption,15,GOLD,false,344)
+	draw_line(Vector2(x+14,294),Vector2(x+330,294),EDGE,1)
+	label(x+15,320,"First Gearmill lift",19,GOLD,true)
+	first_lift_table(x,345,int(s.drive))
+	label(x,431,"RPM is speed   •   N·m is turning force",14,FAINT,false,344)
 
 func shaft_readings(s):
 	var area := Rect2(912,115,344,263 if game.inspecting else 154)
@@ -2604,6 +2651,11 @@ func world():
 	label(691,55,winding_text,16,GOLD)
 	var gear_text := "Speed  2:1" if s.drive else "Torque  1:1"
 	if game.fit_shift: gear_text = "Fit → Torque 1:1" if s.drive else "Fit → Speed 2:1"
+	elif starter and not game.inspecting and not game.placing and (s.accepts_wind() or game.island.taps_pending()):
+		var degrees: float = rad_to_deg(s.CLICK)
+		var total := ceili(s.cost(0)/s.starter_value())
+		var turned := minf(total,game.island.starter_credit(s))
+		gear_text = "Turn   %d° / %d°" % [floori(turned*degrees+.0001),roundi(total*degrees)]
 	elif not starter: gear_text += "   ·   X"
 	label(691,80,gear_text,15,FAINT)
 	for i in 5:
@@ -2611,13 +2663,16 @@ func world():
 		var width: int = [67,54,84,83,75][i]
 		panel(x,37,width,46,INK,EDGE,14,["ledger","tour","survey","controls","display"][i])
 		label(x,66,["Book","Tour","Survey [9]","Controls","Display"][i],15,WHITE,false,width)
-	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.inspecting and not game.region:
+	if s.starting() and (s.accepts_wind() or game.island.taps_pending()) and not game.region:
 		crank_guide(s)
 	workshop_area = Rect2()
 	socket_area = Rect2()
 	# The camera follows the first shaft during deployment. Keep its
 	# instrument visible even when the other workshop pins are hidden.
-	if (game.inspecting or (not s.levels[0] and s.jobs.has(0))) and not s.starting() and not game.island.taps_pending() and not game.region:
+	if game.inspecting and s.starting() and not game.region:
+		reserve_controls()
+		starter_readings(s)
+	elif (game.inspecting or (not s.levels[0] and s.jobs.has(0))) and not s.starting() and not game.island.taps_pending() and not game.region:
 		reserve_controls()
 		shaft_readings(s)
 	if not game.inspecting and not (game.flight and game.flight.is_running()):
@@ -2715,7 +2770,7 @@ func world():
 		var x: int = 42+[0,51,105,227][i]
 		var w := 45 if i<2 else 115
 		panel(x,724,w,41,PANEL,EDGE,13,["wider","closer","home","inspect"][i])
-		label(x,751,["−","+","Overview","Gears  [G]"][i],17,WHITE,false,w)
+		label(x,751,["−","+","Overview","Back  [G]" if game.inspecting else "Gears  [G]"][i],17,WHITE,false,w)
 	district_tabs(s)
 	var goal: String = s.next_goal()
 	var help_tint := FAINT
@@ -3358,7 +3413,13 @@ func world():
 				help = "Turn copper counterclockwise   •   12 → 32 teeth"
 			elif game.turning_pinion or (not game.turning_rim and game.on_roof_pinion(mouse)):
 				help = "Copper gear   •   Counterclockwise   •   3:1 reduction"
-	elif game.inspecting: help = "Tap copper to shift   •   Shift + drag to pan"
+	elif game.inspecting:
+		help = "Tap copper to shift   •   Shift + drag to pan"
+		if s.starting():
+			if game.island.taps_pending(): help = "Follow the gold handle   •   X to shift"
+			elif not s.accepts_wind(): help = "Press G to return and fit the copper gear"
+			elif s.crank_slack>0.0001: help = stroke_tip(s)
+			else: help = "Drag the gold handle clockwise   •   X to shift"
 	var rescue := running_route(s)
 	if s.overloaded():
 		var warning := stall_warning(s,game.region)

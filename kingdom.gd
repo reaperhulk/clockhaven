@@ -1530,8 +1530,8 @@ func turn_crank(radians: float) -> int:
 		var funding := starting() and not priming_spring()
 		var travel := minf(CLICK-stroke,radians)
 		if funding:
-			input_angle += 2*travel
-			output_angle += 2*travel*ratio(drive)
+			input_angle += Train.INPUT_RATIO*travel
+			output_angle += Train.INPUT_RATIO*travel*ratio(drive)
 		stroke += travel
 		radians -= travel
 		if stroke<CLICK-0.00001: break

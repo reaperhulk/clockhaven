@@ -41,6 +41,7 @@ func check_return(taps: int, fps: int):
 		var angle: float = -city.handwheel.rotation.y
 		assert(angle>=previous-0.00002,"Ratchet drove the wheel backwards during take-up")
 		assert(absf(angle-maxf(forward,city.crank_angle))<0.00002)
+		assert(absf(game.hud.starter_travel(s).x-angle)<0.00002)
 		assert(absf(city.last_charge-angle/TAU)<0.00002)
 		previous = angle
 	assert(is_equal_approx(previous,taps*s.CLICK))
@@ -110,6 +111,8 @@ func check_tap_shifts(fps: int):
 		game._process(1.0/fps)
 		var travel := maxf(0,city.crank_angle)
 		output += (travel-forward)*2*s.ratio(s.drive)
+		var readout: Vector3 = game.hud.starter_travel(s)
+		assert(readout.is_equal_approx(Vector3(travel,2*travel,output)))
 		assert(city.motion>=before-1e-8 and absf(city.motion-output)<0.00001)
 		var pair: Array = city.pairs[int(s.drive)]
 		var teeth: Vector2i = s.PAIRS[int(s.drive)]
