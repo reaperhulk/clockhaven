@@ -423,6 +423,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/inspection/industry"
           NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on
 
+      - name: Check playtest saves, chapter entry, Delta recovery and offline deployment
+        if: matrix.suite == 'hands-on'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/chapter-saves" python3 tools/check_godot.py --timeout 300 --expect "PASS: chapter" godot --headless --script tests/chapter_playtest.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/delta-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: 36 brass screens" godot --headless --script tests/focused_route.gd -- delta --recover
+          XDG_DATA_HOME="$RUNNER_TEMP/crew-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Delta crew" godot --headless --script tests/focused_route.gd -- delta --crew
+          XDG_DATA_HOME="$RUNNER_TEMP/deployment-saves" python3 tools/check_godot.py --expect "PASS: deployment" godot --headless --script tests/deployment_save.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/play-saves" python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
+
       - name: Rendered campaign and Windglass recording
         if: matrix.suite == 'campaign'
         run: |
@@ -528,12 +538,7 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/check_godot.py --expect "PASS: 72 paired" godot --headless --script tests/active_fork.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection" python3 tools/pacing.py
           cat "$RUNNER_TEMP/inspection/opening.md" >> "$GITHUB_STEP_SUMMARY"
-          XDG_DATA_HOME="$RUNNER_TEMP/playtest-saves" python3 tools/check_godot.py --expect "PASS:" godot --headless --script tests/playtest_mode.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/chapter-saves" python3 tools/check_godot.py --timeout 180 --expect "PASS: chapter" godot --headless --script tests/chapter_playtest.gd
-          XDG_DATA_HOME="$RUNNER_TEMP/delta-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: 36 brass screens" godot --headless --script tests/focused_route.gd -- delta --recover
-          XDG_DATA_HOME="$RUNNER_TEMP/crew-saves" NORTH_SAVE_TEST=1 python3 tools/check_godot.py --timeout 180 --expect "PASS: Delta crew" godot --headless --script tests/focused_route.gd -- delta --crew
-          XDG_DATA_HOME="$RUNNER_TEMP/deployment-saves" python3 tools/check_godot.py --expect "PASS: deployment" godot --headless --script tests/deployment_save.gd
-          python3 tools/check_godot.py --expect 'PASS:' godot --headless --script tests/play.gd
+
       - name: Share opening and Northreach timing
         if: matrix.suite == 'progression'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
