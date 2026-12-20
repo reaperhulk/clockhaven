@@ -426,7 +426,7 @@ After Windglass Hall, press **D** to follow the organ shaft into the delta. Each
 
 ### Saltglass chapter comparison
 
-Run `godot --headless --script tests/industrial_route.gd -- --delta-chapter` with the flags below. All three replays start with the shipped Delta chapter save, choose the same station order and make 56 diversions. The complete campaign reaches the Delta with a different brass balance, so the timing checks use separate baselines.
+Run `godot --headless --script tests/focused_route.gd -- delta` with the flags below. All three replays start with the shipped Delta chapter save, choose the same station order and make 56 diversions. The complete campaign reaches the Delta with a different brass balance, so the timing checks use separate baselines.
 
 | Additional flag | Route | Time | Longest input gap |
 | --- | --- | ---: | ---: |

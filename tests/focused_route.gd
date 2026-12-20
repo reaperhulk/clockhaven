@@ -2,6 +2,7 @@ extends "res://tests/industrial_route.gd"
 ## Run the campaign's actual gestures against one shipped chapter save.
 ## The opening view and the entry gesture are part of each test.
 const FOCUSED_SUITES := {
+	"delta": preload("res://tests/delta.gd"),
 	"indexing": preload("res://tests/indexing.gd"),
 	"orchard": preload("res://tests/orchard.gd"),
 	"hours": preload("res://tests/hours.gd"),
@@ -46,6 +47,7 @@ func click(point: Vector2,down: bool,shift := true):
 		var s = game.state
 		var completed: int
 		match section:
+			"delta": completed = s.fleet.delta.order.size()
 			"indexing": completed = N.Index.done(s)
 			"orchard": completed = s.Orchard.count(s)
 			"hours": completed = s.Hours.count(s)

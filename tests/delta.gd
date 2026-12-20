@@ -213,7 +213,7 @@ func play(t):
 	var b = t.map.coast
 	var start: float = t.elapsed
 	var fast: bool = t.decision==1.
-	var chapter := "--delta-chapter" in OS.get_cmdline_user_args()
+	var chapter := fast and "delta" in OS.get_cmdline_user_args()
 	var salvage := chapter and "--recover" in OS.get_cmdline_user_args()
 	var pumps := salvage or ((chapter or not fast) and "--delta-pumps" in OS.get_cmdline_user_args())
 	var screens := 0
