@@ -83,7 +83,7 @@ static func assign(s,k: int) -> bool:
 # Only carriers that have already unloaded can travel ahead. The next
 # tower stays disconnected until the final screw travel of this one.
 static func can_send(s,k: int) -> bool:
-	if not active(s) or bay(s)<5 or bay(s)>=SIZE-1: return false
+	if not active(s) or bay(s)<1 or bay(s)>=SIZE-1: return false
 	var b: Dictionary = s.fleet.ballast
 	return b.picks.size()>=3 and b.picks.size()+b.queue.size()==5 and b.picks.has(k)
 
@@ -114,9 +114,12 @@ const RELIEF := 9.
 const PORTS := 4
 const STROKE := TAU*.25
 
+static func capacity(n: int) -> int:
+	return clampi(n-4,0,2)
+
 static func reserves(s) -> int:
 	if count(s)<25 or count(s)>=SIZE*5: return 0
-	return (1 if count(s)<30 else 2)-s.fleet.ballast.get("spent",0)
+	return capacity(bay(s))-s.fleet.ballast.get("spent",0)
 
 # A carrier is unique within a tower. Its reservation follows it when
 # earlier trips finish, without drawing down the visible tank.
@@ -152,22 +155,30 @@ static func toggle_charge(s,k: int) -> bool:
 # Estimate a future trip at today's external load. A booked charge
 # opens in four steps, with the first sixteenth of a turn running dry.
 static func trip_time(s,j: int,k: int,wet: bool) -> float:
+	return estimate(s,bay(s),j,k,wet,{})
+
+static func estimate(s,n: int,j: int,k: int,wet: bool,rates: Dictionary) -> float:
 	var ratio: float = s.Rime.ratio(s)
-	var delta: float = load_for(s,bay(s),j,k)-s.fleet.ballast.load
-	var left := turns(bay(s),j)
+	var left := turns(n,j)
 	var seconds := 0.
 	for i in (PORTS+1 if wet else 1):
-		var rpm: float = s.Rain.forecast(s,delta-RELIEF*ratio*i/PORTS).z*ratio
+		var load: float = weight(n,j)-ORE[k]-RELIEF*i/PORTS
+		if not rates.has(load):
+			var delta: float = load*ratio-s.fleet.ballast.load
+			rates[load] = s.Rain.forecast(s,delta).z*ratio
+		var rpm: float = rates[load]
 		if rpm<=0.: return INF
 		var distance := STROKE/(TAU*PORTS) if wet and i<PORTS else left
 		seconds += distance*60./rpm
 		left -= distance
 	return seconds
 
-# For each possible first carrier, find the fastest dry order for the
-# remaining slots. A set of unused carriers uniquely determines the
-# next floor. Reuse its result across all the possible first choices.
 static func dry_orders(s,ahead: bool) -> Dictionary:
+	return orders(s,ahead,false)
+
+# Compare all first choices. Each subproblem is determined by the
+# unused ore mask and how many uncommitted charges remain.
+static func orders(s,ahead: bool,use_water := true) -> Dictionary:
 	if not s.fleet.has("ballast") or count(s)>=SIZE*5: return {}
 	var b: Dictionary = s.fleet.ballast
 	var n := bay(s)+int(ahead)
@@ -176,27 +187,36 @@ static func dry_orders(s,ahead: bool) -> Dictionary:
 	if not ahead:
 		for k in b.picks: available_mask &= ~(1<<k)
 		for k in b.queue: available_mask &= ~(1<<k)
-	var rpm := {}
-	var ratio: float = s.Rime.ratio(s)
-	var best := {0:{"seconds":0.,"order":[]}}
+	var budget := capacity(n) if ahead else free_water(s)
+	if not use_water: budget = 0
+	var trips := {}
+	var rates := {}
+	var best := {}
 	var plans := {}
-	for mask in range(1,available_mask+1):
-		if (mask & available_mask)!=mask: continue
-		var j := 5
-		for k in 5:
-			if mask & (1<<k): j -= 1
-		for k in 5:
-			if not (mask & (1<<k)): continue
-			var rest: Dictionary = best[mask^(1<<k)]
-			var load: int = weight(n,j)-ORE[k]
-			if not rpm.has(load):
-				rpm[load] = s.Rain.forecast(s,load*ratio-b.load).z*ratio
-			var seconds: float = 60.*turns(n,j)/rpm[load] if rpm[load]>0. else INF
-			var total: float = seconds+rest.seconds
-			if mask==available_mask or not best.has(mask) or total<best[mask].seconds:
-				var option := {"seconds":total,"order":[k]+rest.order}
-				if mask==available_mask: plans[k] = option
-				else: best[mask] = option
+	for left in range(budget+1):
+		best[left*32] = {"seconds":0.,"order":[],"water":0}
+		for mask in range(1,available_mask+1):
+			if (mask & available_mask)!=mask: continue
+			var j := 5
+			for k in 5:
+				if mask & (1<<k): j -= 1
+			var key := left*32+mask
+			for k in 5:
+				if not (mask & (1<<k)): continue
+				var choice := mask==available_mask and left==budget
+				var wet: bool = left>0 and weight(n,j)-ORE[k]>RELIEF
+				for cost in (2 if wet else 1):
+					var rest: Dictionary = best[(left-cost)*32+(mask^(1<<k))]
+					var trip := (j*5+k)*2+cost
+					if not trips.has(trip): trips[trip] = estimate(s,n,j,k,cost==1,rates)
+					var first: float = trips[trip]
+					var total: float = first+rest.seconds
+					if choice and plans.has(k) and total>=plans[k].seconds: continue
+					if not choice and best.has(key) and total>=best[key].seconds: continue
+					var option := {"seconds":total,"first":first,"order":[k]+rest.order,
+						"water":rest.water | (cost<<k)}
+					if choice: plans[k] = option
+					else: best[key] = option
 	return plans
 
 static func saving(s,k: int) -> float:

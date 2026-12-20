@@ -18,10 +18,28 @@ func check_orders(s):
 	print("Dry tower peak error ",peak)
 	assert(peak<.25)
 	assert(plans[2].seconds<plans[4].seconds-4.)
+	var wet := B.orders(s,false)
+	var error := 0.
+	for k in 5:
+		var trial = s.simulation_copy()
+		var plan: Dictionary = wet[k]
+		assert(plan.seconds<plans[k].seconds and plan.order[0]==k)
+		for carrier in plan.order:
+			assert(B.assign(trial,carrier))
+			if plan.water & (1<<carrier):
+				if carrier==k: assert(B.fill(trial))
+				else: assert(B.toggle_charge(trial,carrier))
+		assert(B.free_water(trial)==0)
+		var seconds := timer.delivery_time(trial)
+		error = maxf(error,absf(seconds-plan.seconds))
+	print("Wet tower peak error ",error)
+	assert(error<.25)
 	var locked = s.simulation_copy()
 	locked.couplings[4] = 0
 	locked.governor = false
+	assert(s.North.forecast(locked,0)==Vector2.ZERO)
 	for plan in B.dry_orders(locked,false).values(): assert(is_inf(plan.seconds))
+	for plan in B.orders(locked,false).values(): assert(is_inf(plan.seconds))
 
 # Compare the steady preview to the actual governor, clutches and ports.
 func measure(s,k: int) -> Vector2:
@@ -166,8 +184,38 @@ func run():
 	assert(b.queue[src]==original.queue[dst] and b.queue[dst]==original.queue[src])
 	assert(B.booked(s,2) and B.free_water(s)==1 and b.load==original.load)
 	assert(s.brass==cost and B.arc(s)==angle)
+	view.sync(map,s)
 	await capture("ordered")
+	assert(view.waiting.size()==4)
+	for i in 4:
+		var piece: MeshInstance3D = view.waiting[i]
+		assert(piece.visible and piece.mesh==view.loads[b.queue[i+1]])
+		var box: AABB = piece.transform*piece.mesh.get_aabb()
+		assert(is_equal_approx(box.position.y,view.center(map,6).y+view.shelf(i)))
+		assert(box.size.x<2*view.POST-view.WIDTH and box.size.y<view.SLOT-.134)
+		for tray in view.bays[6].trays:
+			var moving: AABB = tray.transform*tray.mesh.get_aabb()
+			assert(absf(moving.get_center().x-box.get_center().x)>box.size.x*.5+.58)
+	# The posts pass through gear height. Check all three pitch centers
+	# against the nearest edge of each post, including tooth addendum.
+	for offset in [view.DOCK,3.2-view.DOCK]:
+		var gap: Vector2 = Vector2(1.6-view.POST,offset)-Vector2.ONE*view.WIDTH*.5
+		assert(gap.length()>1.70)
 	timer.continuity(s)
+	var lower: Vector2 = view.pallet(game,2)
+	var upper: Vector2 = view.pallet(game,1)
+	assert(view.rack_slot(game,lower)==3 and view.rack_slot(game,upper)==2)
+	pull(upper,upper)
+	assert(not B.booked(s,2))
+	pull(view.valve(game),upper)
+	assert(B.booked(s,2))
+	click(upper,true,false)
+	move_to(lower)
+	await capture("rack-swap")
+	click(lower,false,false)
+	assert(b==original)
+	pull(lower,upper)
+	assert(b.queue[src]==original.queue[dst])
 	pull(z,a)
 	assert(b==original)
 	key(KEY_F1)

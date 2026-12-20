@@ -8,6 +8,7 @@ const FOCUSED_SUITES := {
 	"indexing": preload("res://tests/indexing.gd"),
 	"orchard": preload("res://tests/orchard.gd"),
 	"rain": preload("res://tests/rain.gd"),
+	"highlift": preload("res://tests/highlift.gd"),
 	"hours": preload("res://tests/hours.gd"),
 }
 var section := ""
@@ -71,6 +72,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"indexing": completed = N.Index.done(s)
 			"orchard": completed = s.Orchard.count(s)
 			"rain": completed = s.Rain.count(s)
+			"highlift": completed = s.Ballast.count(s)
 			"hours": completed = s.Hours.count(s)
 		print("Pause %.2fs ending at %.2fs | %s | %d complete | clutch %d"%[
 			elapsed-released,elapsed,section,completed,s.couplings[4]])

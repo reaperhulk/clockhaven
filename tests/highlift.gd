@@ -84,6 +84,12 @@ func order(s,n: int) -> Array:
 			if not best.has(m) or score<best[m][0]: best[m] = [score,plan+[k]]
 	return best[31][1]
 
+func best_plan(plans: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	for plan in plans.values():
+		if not best or plan.seconds<best.seconds: best = plan
+	return best
+
 var sent_ahead := 0
 var bookings := 0
 var opened := 0
@@ -261,16 +267,27 @@ func play(t):
 	check(t)
 	await t.capture("highlift")
 	var glass := false
+	var incoming := {}
+	var optimize: bool = fast and (t.hands_on or "--plan-water" in OS.get_cmdline_user_args())
 	for n in B.SIZE:
 		var plan := order(s,n) if fast else [4,3,2,1,0]
+		var wet := 0
+		if optimize and n>=5:
+			var plans := B.orders(s,false) if not b.queue else {}
+			var best := best_plan(plans) if not b.queue else incoming
+			plan = best.order
+			wet = best.water
 		assert(B.count(s)==n*5)
-		if fast and n==7: full_queue(s)
+		if fast and n==7 and not b.queue: full_queue(s)
 		var sent: int = b.queue.size()
 		var dispatched := false
 		if sent: assert(sent==1 and b.queue[0]==plan[0])
 		for tick in 300:
 			if B.count(s)==(n+1)*5: break
-			var stage_now: bool = not fast or not B.active(s) or (b.queue.size()==1 and B.arc(s)>TAU*.5*B.turns(n,B.count(s)%5))
+			# Space the two actions on a wet transfer over the current rise.
+			var charge: bool = sent<5 and bool(wet & (1<<plan[sent]))
+			var travel := TAU*B.turns(n,B.count(s)%5)
+			var stage_now: bool = not fast or not B.active(s) or (b.queue.size()==1 and B.arc(s)>travel*(.33 if charge else .5))
 			if sent<5 and b.queue.size()<B.depth(s) and stage_now:
 				var k: int = plan[sent]
 				var pos: Vector2 = view.target(g)
@@ -289,7 +306,16 @@ func play(t):
 					assert(b.queue.size()==1 and s.brass==balance)
 					t.pull(from,pos)
 					assert(b.queue.back()==k)
-				if fast and n>=6 and B.eligible(s,k) and B.free_water(s)>0 and B.turns(n,sent)>2.5:
+				var reserve: bool = charge if optimize else (n>=6 and B.turns(n,sent)>2.5)
+				if fast and reserve and B.eligible(s,k) and B.free_water(s)>0:
+					if optimize:
+						var trip := B.count(s)
+						for step in 100:
+							if B.arc(s)>=travel*.66 or B.count(s)!=trip: break
+							t.wait_for_drive(t.decision)
+						assert(B.count(s)==trip and view.waiting[0].visible)
+						from = view.pallet(g,0)
+						assert(view.rack_slot(g,from)==1)
 					var free := B.free_water(s)
 					var amount := B.reserves(s)
 					var cost: float = s.brass
@@ -341,23 +367,31 @@ func play(t):
 					t.settle()
 				await parallel.seat(t)
 				continue
-			if (water or (fast and (n==5 and not fills or n>5 and B.count(s)%5==0 and B.turns(n,0)>2.5))) and B.can_fill(s) and (fast or B.count(s)%5>=3) and (not t.map.junction.inside or not s.Cross.ready(s)):
+			var planned: bool = bool(wet & (1<<b.queue[0])) if optimize else (n==5 and not fills or n>5 and B.count(s)%5==0 and B.turns(n,0)>2.5)
+			if (water or (fast and planned)) and B.can_fill(s) and (fast or B.count(s)%5>=3) and (not t.map.junction.inside or not s.Cross.ready(s)):
 				var remaining := B.turns(n,B.count(s)%5)-B.arc(s)/TAU
 				if remaining>.55:
 					await pour(t)
 					continue
-			if fast and n>=7 and n<B.SIZE-1 and not dispatched and B.count(s)%5==4 and B.arc(s)>TAU*.46*B.turns(n,4):
+			if fast and n>=(1 if optimize else 7) and n<B.SIZE-1 and not dispatched and B.count(s)%5==4 and B.arc(s)>TAU*.46*B.turns(n,4):
 				# Compare the five trips together. Leave this dispatch until
 				# arrival if the best carrier is still on the descending tray.
-				var options := B.dry_orders(s,true)
+				var options := B.orders(s,true,optimize)
 				var proposed := order(s,n+1)
-				var first: int = proposed[0]
+				var first: int = best_plan(options).order[0] if optimize and n>=4 else proposed[0]
+				incoming = options[first]
 				for alternative in options.values():
 					assert(alternative.seconds>=options[first].seconds-.0001)
+				if optimize and n==6 and not dispatched and B.can_send(s,first):
+					var empty = s.simulation_copy()
+					empty.advance_offline(90.)
+					full_queue(empty)
 				if B.can_send(s,first):
 					var src: Vector2 = view.card(first).get_center()
 					t.click(src,true,false)
 					t.move_to(view.dispatch(g))
+					if optimize and n==1: await t.capture("early-roof")
+					if optimize and n==7: await t.capture("next-water")
 					t.wait_for_drive(t.decision)
 					assert(B.bay(s)==n)
 					t.click(view.dispatch(g),false,false)
@@ -365,7 +399,7 @@ func play(t):
 					dispatched = true
 					sent_ahead += 1
 					continue
-			if concurrent and not water and not b.has("ahead") and B.can_send(s,4) and B.position(s,n)>=TAU*lerpf(B.travel(n,3),B.travel(n,5),.5):
+			if concurrent and not water and n>=5 and not b.has("ahead") and B.can_send(s,4) and B.position(s,n)>=TAU*lerpf(B.travel(n,3),B.travel(n,5),.5):
 				if t.map.junction.inside:
 					t.key(KEY_B)
 					t.settle()
@@ -428,6 +462,8 @@ func play(t):
 			t.settle()
 		check(t)
 		if n%6==5: print("Highlift row ",n/6+1," | ",t.elapsed-start," | ",s.brass)
+	if optimize:
+		assert(sent_ahead==34 and bookings+fills==61)
 	if fast:
 		assert(sent_ahead>=24)
 		assert(s.Cross.count(s)>0)

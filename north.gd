@@ -267,6 +267,7 @@ static func forecast(s, slot: int, next_load := -1.0) -> Vector2:
 	var r: float = s.ratio(s.drive)
 	var current: float = s.gearing(s.couplings[4])
 	var g: float = s.gearing(slot)
+	if g==0.: return Vector2.ZERO
 	var load := line_drag(s) if s.north[0]==3 else 0.0
 	var weight := cam_load(s)
 	if s.north_left>0:

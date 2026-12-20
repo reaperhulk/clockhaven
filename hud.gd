@@ -4182,14 +4182,14 @@ func controls_menu():
 				["Esc","Return to the map"]])
 		elif game.north.highlift.inside:
 			advice = [
-				"From tower seven, drag between two waiting loads in the top row to compare their travel times.",
+				"From tower seven, drag between rack shelves to compare trips. Start at the top and work down.",
 				"Water follows the carrier. If the new load is too light, tap the carrier to cancel its water first."]
 			control_section(670,175,"Highlift   [B]",[
 				["Carrier → gold tray","Send the next load"],
-				["Hover over ore","Compare trips without water"],
+				["Hover over ore","H₂O suggests a fill"],
 				["After 1 tower","Stage a second load"],
 				["Tower 6 onward","Cistern → tray for −9 N·m"],
-				["Tap staged carrier","Reserve or release water"],
+				["Tap shelf or carrier","Reserve or release water"],
 				["Used ore → roof","Start next tower on delivery"],
 				["After 6 towers","Queue five  •  F for gears"],
 				["Drag load to load","Swap staged carriers"],
