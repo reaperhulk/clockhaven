@@ -74,6 +74,26 @@ func hall(map,parent,n: int,j: int,key: Array):
 	halls[key] = body
 	return body
 
+# The sleeve axis points from the pipe toward the crank. The outer wall,
+# brass collars and bore share edges so the rod enters an open mouth.
+const MOUTH := .82
+const STOP := -.46
+const BORE := .16
+const ROD_REACH := 1.46
+const PIN_RADIUS := .165
+var barrel: ArrayMesh
+
+func sleeve() -> ArrayMesh:
+	if barrel: return barrel
+	var m := preload("res://metalwork.gd").new()
+	m.disk(.36,STOP-.06,.12,GOLD,12,false)
+	m.shell([[.36,STOP],[.33,STOP+.04,EDGE],[.33,.32,DARK],
+		[.36,.35,GOLD],[.36,.43,GOLD],[.33,.46,EDGE],[.33,.67,DARK],
+		[.37,.71,GOLD],[.37,.79,GOLD],[.34,MOUTH,EDGE],
+		[.19,MOUTH,GOLD],[BORE,MOUTH-.03,EDGE],[BORE,STOP,DARK]],12)
+	barrel = m.bake()
+	return barrel
+
 func linkage(c,map,arm,z: Vector3,k: int):
 	var axis := -z*6.4+U*2.56
 	var pin = c.group(arm,axis)
@@ -85,10 +105,10 @@ func linkage(c,map,arm,z: Vector3,k: int):
 	map.Batch.bake_upright(cap,c.metal)
 	var bar = c.group(arm,axis)
 	c.box(bar,Z*1.05,Vector3(.138,.09,2.1),EDGE)
-	for i in 2: c.drum(bar,i*Z*2.1,.165,.12,GOLD,-1,12)
+	for i in 2: c.drum(bar,i*Z*2.1,PIN_RADIUS,.12,GOLD,-1,12)
 	map.Batch.bake_upright(bar,c.metal)
 	var slide = c.group(arm,axis)
-	c.box(slide,-z*.87,Vector3(.16,.17,1.74),HUES[k])
+	c.box(slide,-z*(ROD_REACH*.5),Vector3(.16,.17,ROD_REACH),HUES[k])
 	c.drum(slide,U*.084,.12,.14,DARK,-1,12)
 	map.Batch.bake_upright(slide,c.metal)
 	share(cap.get_child(0),"crank")
@@ -172,9 +192,10 @@ func build(v,map,n: int):
 		var pipe := delta.x*X+z*1.85
 		c.drum(frame,pipe+U*1.19,.28,2.32,DARK,-1,12)
 		for j in 5: c.drum(frame,pipe+U*(.57+j*.39),.34,.12,GOLD,-1,12)
-		c.box(frame,pipe+U*2.67+z*.48,Vector3(.72,.65,1.63),DARK)
-		for j in 3: c.box(frame,pipe+U*2.67+z*(j*.72-.23),Vector3(.8,.73,.12),GOLD)
-		c.box(frame,pipe+U*3.015+z*.48,Vector3(.23,.048,1.28),tint)
+		var cylinder = c.mount_casting(frame,sleeve())
+		cylinder.position = pipe+U*2.67
+		cylinder.rotation.x = sign_z*PI*.5
+		c.box(frame,pipe+U*3.015,Vector3(.23,.08,.62),tint)
 		c.box(frame,z*2.19+U*.16,Vector3(19.17,.26,.66),DARK)
 		for f in [-1,1]: c.box(frame,z*(2.19+.31*f)+U*.35,Vector3(19.2,.14,.075),GOLD)
 		var water = c.box(root,p+z*2.19+U*.33,Vector3(18.96,.08,.52),tint)
@@ -188,7 +209,7 @@ func build(v,map,n: int):
 			gear.material_override = c.metal
 			gear.position = U*2.06-z*(3.4+3.*j)
 			wheels.append(gear)
-		bank.pumps.append({"valve":valve,"link":linkage(c,map,arm,z,k),"lift":lift,"idler":idler,"pair":wheels,"setting":-2,
+		bank.pumps.append({"axis":cylinder.transform.translated(-delta),"valve":valve,"link":linkage(c,map,arm,z,k),"lift":lift,"idler":idler,"pair":wheels,"setting":-2,
 			"odd":(v.east.lattice(F.street(n,k),14).x+v.east.lattice(F.street(n,k),14).y)&1})
 	for j in 5:
 		var foot := X*(j-2)*3.69

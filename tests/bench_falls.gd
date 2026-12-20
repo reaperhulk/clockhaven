@@ -5,6 +5,27 @@ const CANOPY := 12
 var gears = preload("res://tests/eastworks.gd").new()
 var pumps = preload("res://tests/twinfalls.gd").new()
 
+const View = preload("res://twinfalls_view.gd")
+
+# Measure in the actual sleeve frame, with +Y pointing out of the bore.
+# The pin stays outside while the piston remains inside at both extremes.
+func check_stroke(axis: Transform3D,slide: Vector3):
+	var p := axis.inverse()*slide
+	assert(Vector2(p.x,p.z).length()<.0001)
+	assert(p.y-View.PIN_RADIUS>View.MOUTH+.1)
+	var tip := p.y-View.ROD_REACH
+	assert(tip>View.STOP+.1 and tip<View.MOUTH-.25)
+
+func check_limits(v):
+	assert(Vector2(.08,.085).length()<View.BORE*cos(PI/12.))
+	var stroke = View.Stroke.new()
+	for bank in v.falls.sites:
+		for pump in bank.pumps:
+			var center: Vector3 = pump.link[0].position+Vector3.UP*.11
+			for phase in [0.,PI]:
+				stroke.solve(0,-pump.axis.basis.y,center,phase)
+				check_stroke(pump.axis,stroke.slide)
+
 func check_wide(v):
 	var f = v.falls
 	assert(f.moving and f.batches.size()>f.moving.size())
@@ -38,6 +59,7 @@ func run():
 	var last: Dictionary = map.road.bays[55]
 	var origin: Vector3 = v.root.position
 	assert(v.falls.sites.size()==s.Falls.LOCKS)
+	check_limits(v)
 	var initial: float = last.phase
 	for wide in [false,true,false]:
 		v.close = -6 if wide else -5
@@ -63,6 +85,7 @@ func run():
 			var index := 0
 			for bank in v.falls.sites:
 				for pump in bank.pumps:
+					check_stroke(pump.axis,pump.link[2].position)
 					var actual: float = pump.pair[1].rotation.y
 					if j==0: start.append(actual)
 					var ratio: float = s.Falls.RATIOS[pump.setting]
