@@ -4181,6 +4181,8 @@ func controls_menu():
 				["24 → 40","Multiply speed by 0.6"],
 				["40 → 24","Multiply speed by 1.67"],
 				["Three pairs","Match output speed"],
+				["Total","Remaining pairs in sequence"],
+				["CW / CCW","Rotation seen from above"],
 				["Lift +","Delay to current delivery"],
 				["B","Return to Highlift"],
 				["Esc","Return to the map"]])

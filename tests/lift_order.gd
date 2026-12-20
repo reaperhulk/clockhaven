@@ -118,10 +118,44 @@ func compare_shared(s):
 		print("Pair ",k," predicted ",estimate," actual ",actual," solo ",alone)
 		assert(absf(estimate.x-actual.x)<.5 and absf(estimate.y-actual.y)<.5 and absf(estimate.z-alone)<.5)
 
+# Independently play every ratio-neutral route on tower seven.
+func compare_routes(s):
+	var plans: Dictionary = s.Cross.plans(s,B.freight_spans(s),{})
+	var tested := 0
+	var worst := 0.
+	for first in 3:
+		var best := INF
+		var selected := INF
+		for second in 3:
+			var last := 3-first-second
+			if last not in range(3): continue
+			var trial = s.simulation_copy()
+			var elapsed := 0.
+			var order := [first,second,last]
+			for k in order:
+				assert(trial.Cross.fit(trial,k))
+				for tick in 1800:
+					trial.advance(.1)
+					elapsed += .1
+					if not trial.Cross.active(trial): break
+				assert(not trial.Cross.active(trial))
+			if plans[first].order==order:
+				selected = elapsed
+				var cost := 0
+				for k in order: cost += trial.Cross.PRICE[k]
+				assert(cost==plans[first].price)
+			best = minf(best,elapsed)
+			tested += 1
+		worst = maxf(worst,absf(selected-plans[first].seconds))
+		assert(selected-best<.5)
+	assert(tested==7 and worst<.6)
+	print("Crossdrive routes ",tested," | worst forecast error ",worst)
+
 func shared_lift(s):
 	var trial = s.simulation_copy()
 	assert(B.fill(trial))
 	trial.advance(.2)
+	compare_routes(trial)
 	compare_shared(trial)
 	# Finish the pair after the next carrier takes up a reserved charge.
 	assert(B.toggle_charge(trial,2) and B.toggle_charge(trial,0))

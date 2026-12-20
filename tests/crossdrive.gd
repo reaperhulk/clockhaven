@@ -1,5 +1,7 @@
 extends RefCounted
 const C = preload("res://crossdrive.gd")
+var audit := "--check-plans" in OS.get_cmdline_user_args()
+var worst := 0.
 var gauge = preload("res://tests/ember.gd").new()
 
 func check(t):
@@ -52,6 +54,7 @@ func continuity(s):
 	var idle = s.simulation_copy()
 	idle.couplings[4] = 0
 	idle.advance_offline(600.)
+	assert(C.speeds(idle)==Vector3.ZERO)
 	assert(is_equal_approx(C.fraction(idle),C.fraction(s)))
 	a.advance_offline(600.)
 	for tick in 600: b.advance(1.)
@@ -87,10 +90,10 @@ func seat(t):
 		assert(not C.fit(poor,pick))
 		await t.capture("crossdrive")
 	var prediction: Vector3 = s.Rain.forecast(s,C.load_for(s,pick))
-	if id==0:
+	if id==0 or (audit and id==1):
 		t.click(src,true,false)
 		t.move_to(dest)
-		await t.capture("pitch")
+		await t.capture("pitch" if id==0 else "follow")
 		t.click(dest,false)
 	else: t.pull(src,dest)
 	assert(C.active(s) and not C.fit(s,pick))
@@ -101,7 +104,19 @@ func seat(t):
 	var start: float = unit.angles[j]
 	var input: float = s.Honey.travel(s)
 	var ratio := C.ratio(s,pick)
-	t.wait_for_drive(t.decision)
+	if audit:
+		var rates := C.speeds(s)
+		var angles = unit.angles.duplicate()
+		t.wait_for_drive(.002)
+		var average := (rates+C.speeds(s))*.5
+		for i in 3:
+			if i>j:
+				assert(average[i]==0.)
+				continue
+			var measured: float = (unit.angles[i]-angles[i])*60./(.002*TAU)
+			worst = maxf(worst,absf(measured-average[i]))
+			assert(worst<.003,str([n,j,i,measured,average[i]]))
+	t.wait_for_drive(t.decision-(.002 if audit else 0.))
 	var delta: float = (s.Honey.travel(s)-input)*ratio
 	assert(absf(unit.angles[j]-start-delta*(1 if j%2==0 else -1))<.0001)
 	check(t)
@@ -111,6 +126,8 @@ func seat(t):
 		# Recreate the overloaded manual drive on a copy. Neither
 		# switching the load nor engaging reduction may reset travel.
 		var stalled = s.simulation_copy()
+		stalled.couplings[4] = 0
+		assert(view.stalled(stalled) and view.drive_now(stalled).y==0.)
 		stalled.governor = false
 		stalled.couplings[4] = 2
 		stalled.Honey.shift(stalled,2)
@@ -166,4 +183,5 @@ func play(t):
 		assert(grouped<separate and triangles==RenderingServer.get_rendering_info(faces))
 	t.key(KEY_ESCAPE)
 	t.settle()
+	if audit: print("Crossdrive worst RPM error ",worst)
 	print("PASS: Crossdrive | %.2f seconds | %.2f cumulative"%[t.elapsed-start,t.crown+t.elapsed])

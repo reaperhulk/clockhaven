@@ -43,12 +43,68 @@ static func factor(power: int) -> float:
 static func ratio(s,k: int) -> float:
 	return s.Rime.ratio(s)*factor(step(s)+k-1)
 
+static func resistance(n: int,i: int) -> float:
+	return [4.,7.,6.][(i+n)%3]
+
 static func load_for(s,k: int) -> float:
-	var n := tower(s)
-	return [4.,7.,6.][(count(s)%3+n%3)%3]*ratio(s,k)
+	return resistance(tower(s),count(s)%3)*ratio(s,k)
+
+static func work_turns(n: int,i: int) -> float:
+	return 2.+.25*((n+i)%4)
 
 static func turns(s) -> float:
-	return 2.+.25*((tower(s)+count(s)%3)%4)
+	return work_turns(tower(s),count(s)%3)
+
+# The first mesh reverses the Highlift takeoff. Each new pair
+# reverses again. Positive Y rotation is counterclockwise from above.
+static func speeds(s) -> Vector3:
+	var out := Vector3.ZERO
+	var base := (tower(s)-6)*3
+	var rpm: float = -s.Honey.rpm(s)*s.Rime.ratio(s)
+	for i in count(s)+int(active(s))-base:
+		var k: int = s.fleet.cross.kits[base+i]
+		rpm *= -factor(k-1)
+		out[i] = rpm
+	return out
+
+# Return the quickest valid continuation for each first choice.
+# Freight and seating both advance in input-shaft turns. Split at every
+# water port and delivery, carrying fractional travel into the next pair.
+static func plans(s,spans: Array[Vector3],rates: Dictionary) -> Dictionary:
+	var result := {}
+	if not ready(s) or active(s): return result
+	extend_plan(s,spans,rates,result,step(s),[],0.,0.,0)
+	return result
+
+static func extend_plan(s,spans: Array[Vector3],rates: Dictionary,result: Dictionary,power: int,path: Array,start: float,elapsed: float,price: int):
+	var n := tower(s)
+	var i := count(s)%3+path.size()
+	for k in 3:
+		var output := power+k-1
+		if absi(target(n)-output)>2-i: continue
+		var gain := factor(output)
+		var distance := work_turns(n,i)/gain
+		var extra: float = resistance(n,i)*gain*s.Rime.ratio(s)
+		var duration := 0.
+		var cursor := 0.
+		for span in spans:
+			var end := cursor+span.x
+			var shared := minf(end,start+distance)-maxf(cursor,start)
+			if shared>0.: duration += shared*seconds_per_turn(s,span.y+extra,rates)
+			if end>=start+distance: break
+			cursor = end
+		if spans.is_empty(): duration = distance*seconds_per_turn(s,extra,rates)
+		var order := path+[k]
+		var cost: int = price+PRICE[k]
+		var seconds := elapsed+duration
+		if i<2:
+			extend_plan(s,spans,rates,result,output,order,start+distance,seconds,cost)
+		else:
+			var first: int = order[0]
+			if result.has(first):
+				var old: Dictionary = result[first]
+				if seconds>old.seconds or (seconds==old.seconds and cost>=old.price): continue
+			result[first] = {"order":order,"price":cost,"seconds":seconds}
 
 static func fit(s,k: int) -> bool:
 	if not legal(s,k) or s.brass<PRICE[k] or s.Honey.pending(s): return false

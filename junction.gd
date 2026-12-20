@@ -31,6 +31,8 @@ var inside := false
 var heard := -1
 var rate_key := []
 var rates := {}
+var plans := {}
+var plan_spans: Array[Vector3] = []
 
 func origin(map,n: int) -> Vector3:
 	return map.highlift.center(map,n)+X*1.6+Z*3.2
@@ -217,8 +219,13 @@ func preview(h,n: int,j: int,k: int):
 		h.label(p.x-18,p.y+6,str(teeth),16,color,true,36)
 		if not i: phase = g.north.city.mesh_phase(PI/2 if j==1 else 0.,phase,teeth,64-teeth)
 
+func drive_now(s) -> Vector3:
+	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
+	if not s.couplings[4]: return Vector3(current.x,0.,0.)
+	return current
+
 func stalled(s) -> bool:
-	return C.active(s) and s.Honey.forecast(s,s.Honey.gear(s)).z<=0.
+	return C.active(s) and drive_now(s).z<=0.
 
 func press(g,p: Vector2) -> bool:
 	held = -1
@@ -276,13 +283,14 @@ func overlay(h) -> Array:
 	var spans: Array[Vector3] = []
 	var delivery := INF
 	var proposed := INF
-	if ready and s.Ballast.active(s):
+	if ready:
 		spans = s.Ballast.freight_spans(s)
 		var key := [done,C.load_at(s),s.Ballast.count(s),s.fleet.ballast.load,s.Honey.gear(s),s.Honey.shifting(s),s.governor,
 			s.drive,s.couplings[4],s.Rime.ratio(s),s.Honey.torque(s),s.stall_torque(),s.gravity(),s.drag()]
 		if key!=rate_key:
 			rate_key = key
 			rates.clear()
+			plans.clear()
 	if not ready:
 		tip = "All thirty drives connected" if done==C.SIZE else "Supply the next tower to uncover its input gear"
 		h.label(810,210,"All drives ready" if done==C.SIZE else "Waiting for Highlift",21,h.MINT,true)
@@ -304,13 +312,33 @@ func overlay(h) -> Array:
 			h.label(810,346,"Luminarium   [S]",19,h.GOLD,true,390)
 	else:
 		var goal := C.factor(C.target(n))
-		h.label(810,185,"Input %.2f×   •   Output needed %.2f×"%[C.factor(C.step(s)),goal],18,h.GOLD)
+		if not active and (plans.is_empty() or spans!=plan_spans):
+			plans = C.plans(s,spans,rates)
+			plan_spans = spans
+		var pick := -1
+		for k in plans:
+			if held==k or (held<0 and card(k).has_point(h.mouse)): pick = k
+		var header := "Input %.2f×   •   Output needed %.2f×"%[C.factor(C.step(s)),goal]
+		if pick>=0:
+			header = "Target %.2f×   •   Plan %dM brass"%[goal,plans[pick].price/1000000]
+			tip = "Gold fits next   •   Total assumes fitting the shown pairs back to back"
+		elif not active: tip = "Hover for a full route   •   Drag one pair to the gold bearing"
+		h.label(810,185,header,18,h.GOLD)
+		var speeds := C.speeds(s)
 		for i in 3:
 			var x := 810+134*i
 			var k: int = s.fleet.cross.kits[done-j+i] if i<j+int(active) else -1
 			var ink: Color = h.MINT if i<j else (h.GOLD if i==j else h.FAINT)
-			h.panel(x,203,121,44,h.PANEL,ink,9)
-			h.label(x,232,("%d → %d"%[C.TEETH[k],64-C.TEETH[k]]) if k>=0 else "Pair %d"%(i+1),16,ink,true,121)
+			var mounted := k>=0
+			if not mounted and pick>=0:
+				k = plans[pick].order[i-j]
+				ink = h.GOLD if i==j else h.MINT
+			h.panel(x,197,121,56,h.PANEL,ink,9)
+			var label := "%d → %d"%[C.TEETH[k],64-C.TEETH[k]] if k>=0 else "Pair %d"%(i+1)
+			h.label(x,219 if mounted else 231,label,16,ink,true,121)
+			if mounted:
+				var rate := "%.1f rpm %s"%[absf(speeds[i]),"CW" if speeds[i]<0 else "CCW"] if speeds[i]!=0. else "Stopped"
+				h.label(x,242,rate,14,h.WHITE,false,121)
 		if active:
 			var p := hub(g)
 			h.draw_arc(p,39,-PI/2,-PI/2+TAU*C.fraction(s),48,h.MINT,4,true)
@@ -329,7 +357,11 @@ func overlay(h) -> Array:
 			var ink: Color = h.MINT if k==held or chosen else (h.WHITE if legal else h.FAINT)
 			h.panel(810,y,390,78,h.PANEL,ink if held==k or chosen else h.EDGE,10)
 			var ratio := C.factor(C.step(s)+k-1)
-			h.label(824,y+27,"%d → %d   •   %.2f× out   •   %dM brass"%[teeth,64-teeth,ratio,C.PRICE[k]/1000000],17,ink,true)
+			h.label(824,y+27,"%d → %d   •   %.2f×   •   %dM"%[teeth,64-teeth,ratio,C.PRICE[k]/1000000],17,ink,true)
+			if legal:
+				var total: float = plans[k].seconds
+				var text := "Total ~%.1fs"%total if is_finite(total) else "Route stalls"
+				h.label(1062,y+27,text,16,h.GOLD if k==pick or is_inf(total) else h.WHITE,false,132)
 			var label := "Would miss the final ratio"
 			if active:
 				label = "Locked during seating"
@@ -341,13 +373,13 @@ func overlay(h) -> Array:
 						left = times.x
 						delivery = times.y
 					else:
-						var speed: float = s.Honey.forecast(s,s.Honey.gear(s)).z*C.ratio(s,k)
+						var speed: float = drive_now(s).z*C.ratio(s,k)
 						if speed>0.: left = (1.-C.fraction(s))*60*C.turns(s)/speed
 					if is_finite(left): label += "   •   ~%.1fs left"%left
 			elif legal:
 				var v: Vector3 = s.Rain.forecast(s,C.load_for(s,k))
 				var speed := v.z*C.ratio(s,k)
-				label = "%.1f / %.1f N·m   •   ~%.0f s"%[v.x,v.y,60*C.turns(s)/speed] if speed>0 else "Stall   •   Shift to reduction"
+				label = "%.1f / %.1f N·m   •   Pair ~%.1fs"%[v.x,v.y,60*C.turns(s)/speed] if speed>0 else "Stall   •   Shift to reduction"
 				if spans and speed>0.:
 					var times := C.overlap(s,k,spans,rates)
 					if is_finite(times.x) and is_finite(times.y):
@@ -357,28 +389,28 @@ func overlay(h) -> Array:
 					else: label = "Would stall before both finish"
 			h.label(824,y+58,label,16,ink)
 		if active:
-			var rpm: float = s.Honey.rpm(s)*C.ratio(s,s.fleet.cross.kits.back())
-			tip = "The new pair seats after %.2f turns   •   %.1f rpm"%[C.turns(s),rpm]
-			if stalled(s): tip = "Stalled   •   Engage reduction to increase available torque"
+			tip = "Pair %d   •   %.2f / %.2f turns   •   %.1f rpm"%[j+1,C.fraction(s)*C.turns(s),C.turns(s),absf(speeds[j])]
+			if stalled(s): tip = "Stalled   •   Engage reduction to increase available torque" if s.couplings[4] else "Reconnect the drive to resume seating"
 	var freight: Dictionary = s.fleet.ballast
 	if not ready and freight.has("ahead"):
 		tip = "First carrier ready for Tower %d   •   B to change it"%(s.Ballast.bay(s)+2)
 	elif not ready and freight.picks and s.Ballast.can_send(s,freight.picks[0]):
 		tip = "Press B to send an unloaded carrier ahead to Tower %d"%(s.Ballast.bay(s)+2)
 	var queue: int = freight.queue.size()+int(freight.has("ahead"))
+	var current: Vector3 = drive_now(s)
 	if stalled(s):
 		h.panel(810,527,390,64,h.PANEL,h.GOLD,10)
-		h.label(810,566,"Stalled   •   Engage reduction",18,h.GOLD,true,390)
+		h.label(810,554,"Stalled   •   %.1f / %.1f N·m"%[current.x,current.y],17,h.GOLD,true,390)
+		h.label(810,578,"Engage reduction" if s.couplings[4] else "Reconnect the drive",16,h.WHITE,false,390)
 	else:
-		h.label(810,553,"Highlift   •   %d / 180 delivered"%s.Ballast.count(s),18,h.MINT)
+		h.label(810,553,"Highlift   %d / 180   •   %.1f / %.1f N·m"%[s.Ballast.count(s),current.x,current.y],17,h.MINT)
 		var status := "%d waiting"%(queue-1) if queue>1 else "Lifting" if queue else "Freight idle"
-		var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 		if is_finite(delivery):
 			var eta := "Delivery ~%.1fs"%delivery
 			if is_finite(proposed): eta += " → ~%.1fs"%proposed
 			h.label(810,580,"%s   •   %s"%[status,eta],16,h.WHITE)
-			if not active: tip = "Lift + shows the extra time on the current delivery"
-		else: h.label(810,580,"%s   •   Drive %.1f / %.1f N·m"%[status,current.x,current.y],16,h.FAINT)
+			if not active and is_inf(proposed): tip = "Lift + shows the extra time on the current delivery"
+		else: h.label(810,580,status+"   •   Required / available torque",16,h.FAINT)
 	h.panel(810,600,390,50,h.PANEL,h.GOLD,11)
 	h.label(810,632,"Return to Highlift   [B]",18,h.GOLD,true,390)
 	return [title,tip]

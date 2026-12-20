@@ -10,6 +10,7 @@ const FOCUSED_SUITES := {
 	"loom": preload("res://tests/loom.gd"),
 	"orchard": preload("res://tests/orchard.gd"),
 	"rain": preload("res://tests/rain.gd"),
+	"crossdrive": preload("res://tests/crossdrive.gd"),
 	"highlift": preload("res://tests/highlift.gd"),
 	"hours": preload("res://tests/hours.gd"),
 }
@@ -32,7 +33,7 @@ func run():
 			return
 		DirAccess.make_dir_recursive_absolute(output)
 	game = load("res://main.tscn").instantiate()
-	var fixture: String = {"garden":"atlas","gale":"delta","loom":"orchard","dials":"rain"}.get(section,section)
+	var fixture: String = {"garden":"atlas","gale":"delta","loom":"orchard","dials":"rain","crossdrive":"highlift"}.get(section,section)
 	var index: int = game.chapters.STARTS.find_custom(func(entry): return entry[1]==fixture)
 	var s = game.chapters.load_start(game.survey,index)
 	assert(s!=null)
@@ -51,6 +52,13 @@ func run():
 			assert(s.Orchard.plant(s,s.Orchard.climate(i)))
 			s.advance_offline(120.)
 			assert(s.Orchard.count(s)==i+1)
+	if section=="crossdrive":
+		# Leave the last freight moving under the first three pairs.
+		for n in 36:
+			for k in [4,3,2,1,0]:
+				assert(s.Ballast.assign(s,k))
+				if n<35 or k>0: s.advance_offline(180.)
+		assert(s.Ballast.count(s)==179 and s.Ballast.active(s))
 	if section=="dials":
 		# Keep the feeder rows and all 36 woven tapestries.
 		for subsystem in ["rain","dials"]: s.fleet.erase(subsystem)
@@ -62,6 +70,7 @@ func run():
 	game.set_process(false)
 	map = game.north
 	if section=="gale": game.survey.visit(game,14)
+	if section=="crossdrive": game.survey.visit(game,25)
 	if section=="dials": game.survey.visit(game,22)
 	if section=="loom": game.survey.visit(game,21)
 	if section=="garden": game.survey.visit(game,8)
@@ -93,6 +102,7 @@ func click(point: Vector2,down: bool,shift := true):
 			"loom": completed = preload("res://weaving.gd").count(s)
 			"orchard": completed = s.Orchard.count(s)
 			"rain": completed = s.Rain.count(s)
+			"crossdrive": completed = s.Cross.count(s)
 			"highlift": completed = s.Ballast.count(s)
 			"hours": completed = s.Hours.count(s)
 		print("Pause %.2fs ending at %.2fs | %s | %d complete | clutch %d"%[
