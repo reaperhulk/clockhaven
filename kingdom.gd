@@ -1375,6 +1375,12 @@ func can_tap_reduction(region: int) -> bool:
 	var need := holding(jobs[region+3].drag)
 	return need>0 and drum_capacity(region,1)>need
 
+# Both Bell branches must be connected. A main downshift must
+# actually produce positive acceleration before we promise a restart.
+func shared_restart() -> bool:
+	return drive and speed==0 and jobs.has(6) and jobs.has(7) and couplings[2]!=0 and couplings[3]!=0 \
+		and overloaded() and steady_speed(false)>0
+
 # Pick a mechanical adjustment that keeps all hoists engaged if possible.
 # "restart" means positive acceleration from rest at the current loads.
 class Recovery:

@@ -28,6 +28,64 @@ func check_marks(color: Color):
 		var ink := frame.get_pixelv(sample)
 		assert(Vector3(ink.r,ink.g,ink.b).distance_to(Vector3(color.r,color.g,color.b))<.12,str([id,sample,ink,color]))
 
+# Let Tideforge get ahead so the wheel reaches the heavy cam before
+# the Trade fleet can release the mast load. Neither fork alone suffices.
+func shared_restart():
+	var s = game.state
+	var hud = game.hud
+	s.projects = [3,3,2,3,0]
+	s.brass = 150000
+	s.speed = 0
+	s.shift(true)
+	assert(s.invest(3,2,2))
+	s.advance(3)
+	assert(s.invest(4,3,2))
+	game.island.populate(s)
+	game.act("home")
+	game._process(120)
+	await capture("both-stalled")
+	assert(s.shared_restart() and not s.can_tap_reduction(3) and not s.can_tap_reduction(4))
+	await check_marks(hud.CORAL)
+	var center: Vector2 = hud.selector_center()
+	assert(hud.selector_visible())
+	var tip: String = hud.stall_warning(s,0)[1]
+	assert(tip.contains("center gear") and tip.contains("%.1f N·m restarts both"%s.drum_capacity(3,2,false)))
+	assert(ThemeDB.fallback_font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<=480)
+	var pose: Transform3D = game.camera.transform
+	game.camera.position += game.camera.global_basis.x*game.zoom
+	assert(not hud.selector_visible())
+	assert(hud.stall_warning(s,0)[1].begins_with("Press X for Torque"))
+	game.camera.transform = pose
+	var slots: Array = s.couplings.duplicate()
+	var funds: float = s.brass
+	var shafts: Array = s.shafts.duplicate()
+	button(center,true)
+	move(center+Vector2(30,0))
+	assert(game.camera.transform!=pose)
+	move(center)
+	button(center,false)
+	assert(s.shared_restart() and not game.shared_pick and not game.dragging)
+	center = hud.selector_center()
+	button(center,true)
+	var key := InputEventKey.new()
+	key.keycode = KEY_X
+	key.pressed = true
+	game._input(key)
+	assert(not s.drive)
+	button(center,false)
+	assert(not s.drive)
+	game._input(key)
+	assert(s.shared_restart())
+	button(center,true)
+	assert(game.shared_pick)
+	button(center,false)
+	assert(not game.shared_pick and not s.shared_restart() and not s.drive)
+	assert(s.couplings==slots and s.brass==funds and s.shafts==shafts)
+	var progress := Vector2(s.progress(6),s.progress(7))
+	game._process(.5)
+	await capture("both-restarted")
+	assert(s.speed>0 and s.progress(6)>progress.x and s.progress(7)>progress.y)
+
 func run():
 	var folder := OS.get_environment("BRANCH_SHOTS")
 	if folder: DirAccess.make_dir_recursive_absolute(folder)
@@ -123,6 +181,7 @@ func run():
 	assert(not s.jobs.is_empty())
 	s.advance(.002)
 	assert(s.jobs.is_empty() and s.complete(4))
+	await shared_restart()
 	game.free()
 	print("PASS: overview parallel funding, shared stall forecast and live downshift")
 	quit()

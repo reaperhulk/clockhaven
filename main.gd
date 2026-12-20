@@ -348,6 +348,7 @@ var restart_pick := 0
 var cam_pick := Vector2i.ZERO
 var payment_pick := Vector3i.ZERO
 var payment_label := false
+var shared_pick := false
 var pair_pan := Vector2.ZERO
 var pair_progress := 0.0
 var pair_shift := Vector2.ZERO
@@ -2074,6 +2075,7 @@ func abort_drag():
 	cam_pick = Vector2i.ZERO
 	payment_pick = Vector3i.ZERO
 	payment_label = false
+	shared_pick = false
 	connected_drag = 0
 	map_project = -1
 	if placing: island.preview_roof(0,0)
@@ -4051,6 +4053,9 @@ func _input(event):
 					return
 				dragging = not blocked and (not ledger or start.x < 850)
 				var hit = hud.target(start)
+				if not region and is_same(hit,"shift") and not blocked and not ledger and not inspecting and state.shared_restart():
+					shared_pick = true
+					return
 				if is_same(hit,"payment_pair") and not blocked and not ledger and not inspecting:
 					dragging = false
 					payment_pick = payment_target()
@@ -4269,10 +4274,14 @@ func _input(event):
 					else: hud.notify("Drop the gear on a marked site")
 					return
 				if dragging and not winding: camera_motion(event.position)
+				var restart_both := shared_pick
 				abort_drag()
 				if not moved and event.position.distance_to(start) < 9:
 					var hit = hud.target(event.position)
-					if not ledger and hit is int and state.available(hit):
+					# X or a queued spring click can restart the shaft during a tap.
+					if restart_both:
+						if not region and is_same(hit,"shift") and state.shared_restart(): act("shift")
+					elif not ledger and hit is int and state.available(hit):
 						hud.notify("Drag the drive gear here to build")
 					elif hit is String and hit in ["hub","pair"]:
 						hud.notify("Drag from the glowing bridge hub")

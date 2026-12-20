@@ -523,6 +523,11 @@ func bridge_guide(hover):
 	if game.region or game.ledger or game.inspecting or game.placing or game.panning or (game.dragging and game.moved): return
 	if confirm or game.controls_open or game.display.opened or (game.flight and game.flight.is_running()): return
 	var s = game.state
+	if s.shared_restart() and not game.connected_drag:
+		for branch in [3,4]:
+			shared_hub(game.island.districts.lines[branch],CORAL)
+		mark_selector()
+		return
 	var id := 0
 	if hover is String and hover.begins_with("visit"):
 		id = int(hover.substr(5))
@@ -1758,6 +1763,10 @@ func stall_warning(s, region: int) -> Array:
 	var available: float = s.drum_capacity(target,s.couplings[target-1])
 	var fmt := torque_format(available,need)
 	var title := "%s   •   %s drum   •   %s of %s N·m" % [status,s.REGIONS[target],fmt%available,fmt%need]
+	if not region and s.shared_restart():
+		var after: float = s.drum_capacity(target,s.couplings[target-1],false)
+		var control := "Tap the center gear or press X" if not game.inspecting and selector_visible() else "Press X for Torque"
+		return [title,control+"   •   "+(torque_format(after,need)%after)+" N·m restarts both"]
 	if target==region and region==game.region and s.can_tap_reduction(region):
 		var after: float = s.drum_capacity(region,1)
 		return [title,"Tap Reduction or press 1   •   %s → %s N·m" % [fmt%available,torque_format(after,need)%after]]
@@ -2296,12 +2305,17 @@ func update_workshop_times(s, id: int):
 
 # The next available grip and the fastest finish are different events.
 # Keep the countdown visible when a pin obscures the comparison table.
-func mark_selector() -> bool:
+func selector_visible() -> bool:
 	var center := selector_center()
 	var radius := selector_radius()+5
 	var bounds := Rect2(center-Vector2.ONE*radius,Vector2.ONE*2*radius)
 	if not Rect2(0,105,1280,599).encloses(bounds) or workshop_area.intersects(bounds): return false
-	if game.ledger or not is_same(target(center),"shift"): return false
+	return not game.ledger and is_same(target(center),"shift")
+
+func mark_selector() -> bool:
+	if not selector_visible(): return false
+	var center := selector_center()
+	var radius := selector_radius()+5
 	for side in [0.0,PI]:
 		var arc := PackedVector2Array()
 		for j in 21:
@@ -2807,7 +2821,7 @@ func world():
 			preview_workshop(s)
 			workshop_forecast(s,s.workshop_order if s.workshop_order>=0 else live)
 			roof_button()
-			if game.offer_driver():
+			if game.offer_driver() and not s.shared_restart():
 				var pickup: Vector2 = game.screen_point(game.bench_source())
 				ring(pickup,game.pickup_radius()-1,MINT)
 				if not priming or not game.winding: first_fit_guide()
