@@ -36,6 +36,10 @@ static func weight(n: int,j: int) -> int:
 static func load_for(s,n: int,j: int,k: int) -> float:
 	return (weight(n,j)-ORE[k])*s.Rime.ratio(s)
 
+# Even a reserved fill needs enough input torque for its dry start.
+static func starting_drive(s,n: int,j: int,k: int) -> Vector3:
+	return s.Rain.forecast(s,load_for(s,n,j,k)-s.fleet.ballast.load)
+
 static func arc(s) -> float:
 	if not active(s): return 0.
 	return (s.Honey.travel(s)-s.fleet.hive.start)*s.Rime.ratio(s)

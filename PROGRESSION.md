@@ -578,6 +578,12 @@ Each restored astrolabe feeds a terrace through its 68-tooth outer race. Ten mes
 
 Press **B** after Rainworks. Each terrace drives six pairs of 32-tooth gears. A clutch engages the selected pair of screws for one storey at a time. Each turn moves the freight and ore trays by 0.56 units in opposite directions. The building rises by the distance the freight tray travels. Uncoupling the drive stops both.
 
+Each roof hand is part of its screw mesh. Its dial has sixteen divisions. During a fill, every sixteenth of a turn from the start of the pour opens a port. The hands stop with the screws when the clutch opens, even while the lower gears keep turning. The live equation shows the remaining torque at the screw, while the drive reading includes gearing and other loads. A reserved fill starts dry.
+
+With `NORTH_SHOTS` set to a capture directory, run `godot --audio-driver Dummy --script tests/focused_route.gd -- highlift --lift-audit` to compare draw calls and primitives at the first tower, the last tower under load and the full overview.
+
+The Highlift order test checks 80 starting torque forecasts and restarts an overloaded drive through the reduction control. The chapter replay checks the hand geometry and tray travel. Set `BALLAST_FRAMES` to an empty directory on a rendered `tests/focused_route.gd -- highlift --plan-water` run for 96 frames of the first manual fill at 24 fps. Set `LIFT_FILM` for a six-second moving view at 30 fps.
+
 A tower has five freight loads, each requiring 23 to 34 N·m at the screw. Assign each descending carrier once. Its ore offsets 0, 4, 9, 15 or 20 N·m before the load is reflected upstream. Compare both turns and load when reserving the heaviest ore. A long trip can benefit more than a short, heavy one. A dispatch costs 18M brass and contributes 0.4 to the trade bonus term on delivery. The last queued carrier can be recalled until its clutch engages.
 
 Tower two adds a second dispatch slot. At the second ridge, a player can line up the whole tower. The active route tests all orders using a dynamic program over available carriers and stages the next load halfway through a lift. From tower eight it uses the last trip to send the next tower’s best opening carrier ahead when available. The exploratory route spends the heaviest carrier first and fills the queue as soon as possible. Filling the queue trades active control for longer stretches of unattended work.

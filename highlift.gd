@@ -45,6 +45,28 @@ func center(map,n: int) -> Vector3:
 static func height(n: int) -> float:
 	return B.LEAD*B.travel(n,5)
 
+# Each hand is cast into the lead screw. Sixteen fixed divisions show
+# the spacing of the ballast ports and one quarter turn spans four.
+const DIAL := 1.06
+const TIP := .627
+const BEZEL := .68
+
+func crown(c,fixed,local: Vector3,high: float):
+	var m := M.new(true)
+	# Spin a single hollow case. Only the top faces of the inlaid
+	# divisions are exposed, so each mark costs two triangles.
+	m.shell([[.71,.186,DARK],[.78,.29,GOLD],[.7,.39,DARK],[.65,.80,JADE],
+		[.8,.92,GOLD],[.79,1.045,DARK],[.76,1.076,GOLD],[BEZEL,1.076,GOLD],
+		[.665,1.026,JADE],[.122,1.026,DARK]],24)
+	for k in 16:
+		var big := k%4==0
+		var a := k*TAU/16.
+		var offset := m.radial(a+PI/2,.035 if big else .0215)
+		var inner := m.radial(a,.435 if big else .54)+U*1.035
+		var outer := m.radial(a,.652)+U*1.035
+		m.quad(inner-offset,inner+offset,outer+offset,outer-offset,LAMP if big else GOLD)
+	m.attach(fixed,c.metal).position = local+U*high
+
 func screw(n: int) -> Mesh:
 	if screws.has(n/6): return screws[n/6]
 	var m := M.new()
@@ -64,6 +86,12 @@ func screw(n: int) -> Mesh:
 		m.quad(lo+a*.3,lo+a*.3+lip,hi+b*.3+lip,hi+b*.3,GOLD)
 		m.quad(lo+a*.205+lip,hi+b*.205+lip,hi+b*.3+lip,lo+a*.3+lip,LAMP)
 		m.quad(lo+a*.3,hi+b*.3,hi+b*.205,lo+a*.205,RED)
+	var face := height(n)+2.03+DIAL
+	m.disk(.101,face-.54,1.3,JADE,12,true)
+	m.disk(.179,face+.08,.12,GOLD,16,true)
+	m.bar(0.,.15,TIP,.116,face+.055,.056,LAMP)
+	m.bar(PI,.15,.32,.095,face+.055,.056,GOLD)
+	m.disk(.123,face+.164,.058,BLUE,12,true)
 	screws[n/6] = m.bake()
 	return screws[n/6]
 
@@ -300,10 +328,7 @@ func build(map,n: int):
 		shafts.back().position = p
 		trays.append(part(c,root,cage(side)))
 		c.drum(fixed,local-U*.086,.185,.69,GOLD)
-		c.drum(fixed,local+U*(high+.36),.76,.34,DARK,.65,12)
-		c.drum(fixed,local+U*(high+.58),.785,.103,GOLD,-1,12)
-		c.drum(fixed,local+U*(high+.97),.78,.712,JADE,.064,12)
-		c.drum(fixed,local+U*(high+1.35),.115,.185,LAMP,-1,10)
+		crown(c,fixed,local,high)
 		for f in [-1,1]:
 			var rail: Vector3 = local+X*(RAIL*f)
 			c.drum(fixed,rail+U*((high+.399)*.5),.082,high-.399,GOLD,-1,10)
@@ -374,7 +399,7 @@ func target(game) -> Vector2:
 
 func dispatch(game) -> Vector2:
 	var n := B.bay(game.state)
-	var roof: Vector3 = bays[n].shafts[1].global_position+U*(height(n)+3.38)
+	var roof: Vector3 = bays[n].shafts[1].global_position+U*(height(n)+2.03+DIAL+.164)
 	return game.screen_point(roof)
 
 func card(k: int) -> Rect2:
@@ -518,6 +543,7 @@ func overlay(h) -> Array:
 	var next: int = j+b.queue.size()
 	var hint := "Drag an ore carrier to the gold tray   •   Save heavy ore for longer trips"
 	var live := B.active(s)
+	var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s)) if live else Vector3.ZERO
 	var can: bool = next<5 and b.queue.size()<B.depth(s)
 	var p := target(g)
 	var current := [done,next,B.free_water(s),s.Honey.gear(s),s.Honey.shifting(s),s.couplings[4],s.governor,s.drive,b.load,b.picks.duplicate(),b.queue.duplicate(),b.get("bookings",0),s.Rime.ratio(s),s.Honey.torque(s)]
@@ -530,12 +556,12 @@ func overlay(h) -> Array:
 		forward_times.clear()
 		for k in b.picks:
 			if not B.can_send(s,k): continue
-			var est: Vector3 = s.Rain.forecast(s,B.load_for(s,n+1,0,k)-b.load)
+			var est := B.starting_drive(s,n+1,0,k)
 			forward_times[k] = 60.*B.turns(n+1,0)/(est.z*s.Rime.ratio(s)) if est.z>0. else INF
 		for k in b.queue:
 			if B.eligible(s,k): savings[k] = B.saving(s,k)
 		for k in 5:
-			var v: Vector3 = s.Rain.forecast(s,B.load_for(s,n,mini(4,next),k)-b.load)
+			var v := B.starting_drive(s,n,mini(4,next),k)
 			rates.append(v.z*s.Rime.ratio(s))
 	if can: h.ring(p,42,h.GOLD)
 	if held in range(5): g.north.arrow(h,card(held).get_center(),g.north.pointer,h.MINT)
@@ -555,6 +581,12 @@ func overlay(h) -> Array:
 		dest_slot = j+slot if slot>0 else -1
 	var exchange_hint := ""
 	var prompt := "Drag between staged loads to swap" if sorting else "Freight load and travel   •   18M per trip"
+	if live:
+		var dry := B.weight(n,j)-int(B.ORE[b.queue[0]])
+		var water_load: float = B.RELIEF*b.get("ports",0)/B.PORTS
+		prompt = "Screw   %d − %d ore"%[B.weight(n,j),B.ORE[b.queue[0]]]
+		if water_load>0.: prompt += " − %.2f water"%water_load
+		prompt += " = %.2f N·m"%(dry-water_load)
 	if source>=0:
 		prompt = "Release over another staged load"
 		if trip!=done: prompt = "Delivery changed   •   Drag again"
@@ -636,7 +668,9 @@ func overlay(h) -> Array:
 		var label := "Empty" if k==0 else "Ore   −%d N·m"%B.ORE[k]
 		h.label(828,y+31,label,18,ink,true)
 		var status := "Used" if b.picks.has(k) else "Waiting"
-		if b.queue.has(k): status = "Lifting" if b.queue[0]==k else "Staged"
+		if b.queue.has(k):
+			status = "Staged"
+			if b.queue[0]==k: status = "Lifting" if drive.z>0. else "Stalled"
 		if forward:
 			status = "Tower %d   •   ~%.0f s"%[n+2,forward_times[k]]
 			if is_inf(forward_times[k]): status = "Would stall"
@@ -660,9 +694,8 @@ func overlay(h) -> Array:
 		h.panel(815,567,maxf(10,392*fraction),12,h.MINT,h.MINT,6)
 		hint = "Stage the next carrier on the descending tray" if can else "The freight climbs one screw lead per revolution"
 		if not can and s.Cross.ready(s): hint = "Press F to fit a transmission while the lift runs"
-		if not done: hint = "Watch the two screws   •   The next tower unlocks staging"
+		if not done: hint = "Roof hands follow the screws   •   One turn lifts the freight by one thread"
 	if live:
-		var drive: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
 		var rpm: float = B.rpm(s)
 		if drive.z>0: h.label(813,606,"Drive %.1f / %.1f N·m   •   Screws %.1f rpm"%[drive.x,drive.y,rpm],16,h.MINT)
 		if b.queue.size()==1 and can: h.label(813,643,"Stage up to %d more   •   Drag to the tray"%mini(5-next,B.depth(s)-1),16,h.FAINT)
@@ -672,7 +705,10 @@ func overlay(h) -> Array:
 		h.label(813,644,refund,17,h.WHITE,true,396)
 	if not live:
 		h.label(813,584,"Each carrier can be used once per tower",16,h.FAINT)
-		h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
+		if preview>=0:
+			var input := B.starting_drive(s,tower,begin,preview)
+			h.label(813,624,"Start   %d N·m at screw   •   %.1f / %.1f at drive"%[B.weight(tower,begin)-B.ORE[preview],input.x,input.y],16,h.MINT)
+		else: h.label(813,624,"Ore reduces the load on the lift screw",16,h.MINT)
 	var hover_rack := rack_slot(g,h.mouse)
 	for i in b.queue.size()-1:
 		var center := pallet(g,i)
@@ -712,8 +748,9 @@ func overlay(h) -> Array:
 		if drop>=0: hint = "Release to reserve water   •   Tap the carrier to cancel"
 		elif held==7 and trip!=done: hint = "Delivery changed   •   Drag again for this trip"
 	if b.has("water"):
-		title = "Tower %d   •   Water ballast   −%.2f N·m   •   %d left"%[n+1,B.RELIEF*b.ports/B.PORTS,B.free_water(s)]
-		if b.ports<B.PORTS and held!=7: hint = "Filling the tray   •   %d / 4 ports open"%b.ports
+		var relief := "Valve open" if not b.ports else "−%.2f N·m"%(B.RELIEF*b.ports/B.PORTS)
+		title = "Tower %d   •   Water   %d / %d ports   •   %s"%[n+1,b.ports,B.PORTS,relief]
+		if b.ports<B.PORTS and held!=7: hint = "Each 1/16 turn opens a port   •   2.25 N·m less per port"
 	if forward_times and held==-1 and not card(6).has_point(h.mouse):
 		if ahead>=0:
 			hint = "Tap a different carrier to switch   •   Tap the sent carrier for a full refund"
@@ -747,9 +784,9 @@ func overlay(h) -> Array:
 		hint = "Gold goes first   •   Teal shows the remaining carriers in order"
 		if plans[preview].water: hint = "H₂O marks suggested fills   •   Tap a staged carrier or pour on the live tray"
 		if ahead==preview: hint = "Tap to recall   •   The next tower starts after this delivery run"
-	if live and s.Honey.forecast(s,s.Honey.gear(s)).z<=0:
-		h.panel(813,555,396,49,h.PANEL,h.GOLD,9)
-		h.label(813,585,"Stalled   •   Engage reduction",17,h.GOLD,true,396)
-		hint = "Use reduction to free more torque"
+	if live and drive.z<=0:
+		h.panel(813,card(5).position.y,396,49,h.PANEL,h.GOLD,9)
+		h.label(813,590,"%.1f / %.1f N·m   •   Engage reduction"%[drive.x,drive.y],17,h.GOLD,true,396)
+		hint = "Stalled   •   Tap the gold panel to shift both drives into reduction"
 	elif can and s.brass<B.COST: hint = "Need 18M brass to dispatch another carrier"
 	return [title,hint]

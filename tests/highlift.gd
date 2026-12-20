@@ -25,6 +25,32 @@ func check(t):
 				assert(absf(y+angle*B.LEAD/TAU-side*view.height(n))<.00001)
 				assert(y>-.00001 and y<view.height(n)+.00001)
 
+# Check the cast hand tip, not just its transform. The four ports
+# span one quarter turn and each hand follows the actual screw.
+func check_hands(t):
+	var view = t.map.highlift
+	var s = t.game.state
+	var n := B.bay(s)
+	var unit: Dictionary = view.bays[n]
+	var face: float = view.height(n)+2.03+view.DIAL
+	var points: PackedVector3Array = unit.shafts[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var tip := Vector3.ZERO
+	for p in points:
+		if p.y<=face: continue
+		assert(Vector2(p.x,p.z).length()<view.BEZEL)
+		if absf(p.z-view.TIP)<.0001:
+			assert(p.y>face+.016)
+			tip = Vector3(0.,p.y,p.z)
+	assert(tip.z>0.)
+	for side in 2:
+		var shaft: Node3D = unit.shafts[side]
+		var actual := shaft.transform*tip-shaft.position
+		var theta := B.position(s,n)*(2*side-1)
+		assert(absf(angle_difference(theta,atan2(actual.x,actual.z)))<.0001)
+		var y: float = unit.trays[side].position.y-shaft.position.y-1.19
+		var from_tray: float = (side*view.height(n)-y)*TAU/B.LEAD
+		assert(absf(angle_difference(theta,from_tray))<.0001)
+
 func speed_check(s):
 	var sim = s.simulation_copy()
 	var start := B.arc(sim)
@@ -241,6 +267,39 @@ func plan_glass(t):
 	t.settle()
 	assert(t.map.highlift.inside)
 
+# Compare the same views across revisions without timing an entire campaign.
+func audit(t):
+	assert(DisplayServer.get_name()!="headless" and t.output)
+	var s = t.game.state
+	for pose in ["first","last","ridges"]:
+		if pose=="last":
+			for n in B.SIZE-1:
+				for k in 5:
+					assert(B.assign(s,k))
+					s.advance_offline(180.)
+			assert(B.count(s)==175)
+			assert(B.assign(s,4))
+			s.advance(2.)
+		elif pose=="ridges":
+			s.advance_offline(180.)
+			for k in 4:
+				assert(B.assign(s,k))
+				s.advance_offline(180.)
+			assert(B.count(s)==180)
+		t.wait_for_drive(0.)
+		t.settle()
+		# The overview replaces individual storeys with grouped meshes.
+		check(t)
+		if pose=="ridges":
+			t.key(KEY_V)
+			t.settle()
+			assert(t.map.highlift.batches.size()>0)
+		await t.capture(pose)
+		var calls := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		var faces := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		print("Highlift geometry | %s | %d calls | %d primitives"%[pose,calls,faces])
+	print("PASS: Highlift geometry")
+
 func play(t):
 	var g = t.game
 	var s = g.state
@@ -256,6 +315,9 @@ func play(t):
 		t.visit(view.LINK.get_center())
 	t.settle()
 	assert(view.inside and B.open(s))
+	if "--lift-audit" in OS.get_cmdline_user_args():
+		await audit(t)
+		return
 	var reach: float = .05*(s.Rain.TEETH.max()+2.)
 	assert(3.2-view.RAIL-view.HALF_FOOT>reach+.04)
 	assert(view.SILL>.58+s.North.FACE*.5)
@@ -452,6 +514,7 @@ func play(t):
 			if g.flight and g.flight.is_running(): t.settle()
 			if tick==3 and B.active(s):
 				speed_check(s)
+				check_hands(t)
 				if not n: check(t)
 			if n==7 and tick==12 and fast and OS.get_environment("LIFT_FILM"):
 				await film(t,OS.get_environment("LIFT_FILM"))
@@ -530,6 +593,7 @@ func record_fill(t,folder: String):
 	for i in 96:
 		t.wait_for_drive(1./24.)
 		check(t)
+		check_hands(t)
 		var amount := B.fraction(g.state)
 		assert(amount>=last)
 		last = amount

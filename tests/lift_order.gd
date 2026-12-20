@@ -2,6 +2,57 @@ extends "res://tests/industrial_route.gd"
 const B = preload("res://ballast.gd")
 const Lift = preload("res://tests/highlift.gd")
 
+func check_drives(s):
+	var stalls := 0
+	var cases := 0
+	for governor in [true,false]:
+		for slot in [1,2]:
+			for pair in 4:
+				for carrier in 5:
+					var test = s.simulation_copy()
+					test.governor = governor
+					test.fleet.hive.shift = pair==3
+					if pair<3: test.Honey.shift(test,pair)
+					test.couplings[4] = slot
+					var predicted := B.starting_drive(test,B.bay(test),0,carrier)
+					assert(B.assign(test,carrier))
+					var actual: Vector3 = test.Honey.forecast(test,test.Honey.gear(test))
+					assert(predicted.is_equal_approx(actual),str([predicted,actual,governor,slot,pair,carrier]))
+					if actual.z==0.: stalls += 1
+					cases += 1
+	assert(cases==80 and stalls>0)
+	print("Highlift starts | %d forecasts | %d stalls"%[cases,stalls])
+
+# Test the actual reduction button from a stopped, overloaded drive.
+func stall_recovery():
+	var saved = game.state
+	var s = saved.simulation_copy()
+	var view = map.highlift
+	game.state = s
+	s.governor = false
+	s.fleet.hive.shift = false
+	s.Honey.shift(s,2)
+	s.couplings[4] = 2
+	s.speed = 0.
+	var v := B.starting_drive(s,B.bay(s),0,0)
+	assert(v.x>v.y and v.z==0.)
+	pull(view.card(0).get_center(),view.target(game))
+	assert(B.active(s))
+	game._process(.5)
+	assert(B.arc(s)==0. and B.rpm(s)==0.)
+	Lift.new().check_hands(self)
+	await capture("stalled")
+	var button: Vector2 = view.card(5).get_center()
+	pull(button,button)
+	assert(s.couplings[4]==1 and s.Honey.gear(s)==0)
+	game._process(1.)
+	assert(B.arc(s)>0. and B.rpm(s)>0.)
+	Lift.new().check_hands(self)
+	await capture("restart")
+	print("Highlift recovery | %.1f / %.1f N·m | %.2f rpm after shift"%[v.x,v.y,B.rpm(s)])
+	game.state = saved
+	game._process(0.)
+
 func check_orders(s):
 	var plans := B.dry_orders(s,false)
 	assert(plans.size()==5)
@@ -110,6 +161,7 @@ func run():
 			assert(B.assign(s,k))
 			s.advance_offline(90.)
 	assert(B.count(s)==30)
+	check_drives(s)
 	check_orders(s)
 	var baseline := compare(s,false)
 	var revised := compare(s,true)
@@ -122,6 +174,7 @@ func run():
 	settle()
 	var view = map.highlift
 	assert(view.inside)
+	await stall_recovery()
 	click(view.card(4).get_center(),true,false)
 	move_to(view.target(game))
 	await capture("order")

@@ -454,6 +454,11 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/lift-order-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-order" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift swaps" godot --audio-driver Dummy --script tests/lift_order.gd
 
+      - name: Record Highlift geometry for both ends of the ridge and the overview
+        if: matrix.suite == 'workshops'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/lift-geometry-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/lift-geometry" xvfb-run -a python3 tools/check_godot.py --timeout 150 --expect "PASS: Highlift geometry" godot --audio-driver Dummy --script tests/focused_route.gd -- highlift --lift-audit
+
       - name: High Noon and Double Watch routing, independent medal targets and save recovery
         if: matrix.suite == 'workshops'
         run: |
