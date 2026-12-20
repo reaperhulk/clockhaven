@@ -162,6 +162,10 @@ func wind(s,n: int,j: int,unit: Dictionary):
 		if batches: ungroup()
 		unit.spool.mesh = drum(dye)
 		unit.tint = dye
+	var trim := W.edge(s,n)
+	if unit.get("edge",-1)!=trim:
+		unit.edge = trim
+		unit.cloth.material_override.set_shader_parameter("selvedge",float(trim))
 	var details := int(bool(w.stitches[0] & (1<<n)))+int(bool(w.stitches[1] & (1<<n)))
 	unit.cloth.material_override.set_shader_parameter("stitches",float(details))
 	var accents: Array = w.get("inlays",{}).get(n,[])
@@ -326,13 +330,18 @@ func release(g,p: Vector2):
 			warn("Thread both bobbins before braking one")
 			return
 	elif j>=0:
-		if not W.join(s):
-			warn("Link once both first bands reach 50%")
+		if not W.join(s,k):
+			warn("Link once both first bands reach %d%%"%roundi(100*W.link_at(stage)))
 			return
-		warn("Linked   •   22% less load until this tapestry is complete")
+		warn(link_name(W.edge(s,stage)))
 	else: return
 	g.play_sound(g.LATCH if k<2 else g.SEAT,-6.)
 	g.save()
+
+func link_name(kind: int) -> String:
+	if kind==W.BROCADE: return "Brocade   •   −22% load   •   +0.35 trade"
+	if kind==W.LIGHT: return "Light trim   •   −34% load"
+	return "Linked   •   −22% load"
 
 func pair(s,k: int) -> String:
 	var teeth: int = s.Honey.TEETH[k]
@@ -354,8 +363,9 @@ func overlay(h) -> Array:
 	var tip := "Drag yarn onto either gold bobbin   •   Use each colour once per side"
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,155,"Starloom",26,h.WHITE,true)
-	if w.get("premiums",0):
-		h.label(993,155,"Inlays   +%.2f trade"%(W.PREMIUM*w.premiums),16,h.MINT,false,215)
+	var bonus := W.bonus(s)
+	if bonus>0.:
+		h.label(993,155,"Trim + inlays   +%.2f trade"%bonus,16,h.MINT,false,215)
 	var sub := "%d slot per bobbin" % W.capacity(s) if n<2 else "%d slots per bobbin"%W.capacity(s)
 	if n>=6: sub += "   •   Copy for 18M"
 	if n==W.SIZE: sub = "All six bays complete"
@@ -401,7 +411,7 @@ func overlay(h) -> Array:
 		if n==W.SIZE: continue
 		var pos := point(g,n,j)
 		var ink: Color = h.GOLD if W.fits(s,j) else h.FAINT
-		if W.ready(s): ink = h.MINT
+		if W.ready(s): ink = h.GOLD if W.style(n,j)==W.BROCADE else h.MINT
 		h.draw_circle(pos,36,h.INK,false,8,true)
 		h.ring(pos,36,ink)
 		var u := W.progress(s,j)
@@ -409,6 +419,8 @@ func overlay(h) -> Array:
 		# Leave the gilt pointer visible even while the clutch is open.
 		var label := "%dT   •   %.1f rpm"%[W.teeth(n,j),W.rpm(s,j)]
 		if w.park==j: label = "%dT   •   Braked"%W.teeth(n,j)
+		if W.ready(s) and n>=6:
+			label = "Light  −34%" if W.style(n,j)==W.LIGHT else "Gold  +0.35"
 		var anchor := pos+Vector2(0,-71 if j else 78)
 		h.draw_line(pos+Vector2(0,-42 if j else 42),anchor,ink,2.,true)
 		h.panel(anchor.x-68,anchor.y-15,136,30,h.INK,ink,10)
@@ -429,7 +441,9 @@ func overlay(h) -> Array:
 			h.draw_circle(center,25,h.INK,true,-1,true)
 			h.draw_polyline(points,tint,3,true)
 			h.label(center.x-15,center.y+6,str(slot+1),16,tint,true,30)
-		if held in [0,1]: g.north.arrow(h,point(g,n,held),g.north.pointer,h.MINT)
+		if held in [0,1]:
+			var gold := W.ready(s) and W.style(n,held)==W.BROCADE
+			g.north.arrow(h,point(g,n,held),g.north.pointer,h.GOLD if gold else h.MINT)
 		elif held in range(10,13): g.north.arrow(h,card(held-10).get_center()-Vector2(198,0),g.north.pointer,TEXT[held-10])
 		elif held in [20,21]: g.north.arrow(h,strip(held-20).get_center()-Vector2(156,0),g.north.pointer,h.MINT)
 	var v: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -442,13 +456,24 @@ func overlay(h) -> Array:
 		tip = "Starloom restored   •   V to see all six bays"
 	else:
 		if W.matching(s): info = "Matching   −24%"
-		if w.joined & (1<<n): info = ("Matching   −24%   •   " if W.matching(s) else "")+"Linked   −22%"
+		if w.joined & (1<<n):
+			var trim := W.edge(s,n)
+			var name := ["Link","Light","Brocade"][trim] as String
+			info = ("Match −24%   •   " if W.matching(s) else "")+"%s −%d%%"%[name,W.link_relief(trim)]
 		if n>=6 and (W.spool(s,0).is_empty() or W.spool(s,1).is_empty()): tip = "Drag a Copy strip to its bobbin to repeat the previous pattern"
 		if W.running(s,0) and W.running(s,1):
 			tip = "Tap a bobbin to brake it"
 			if W.fits(s,0) or W.fits(s,1): tip += "   •   Drag yarn to queue the next band"
+			elif not (w.joined & (1<<n)):
+				var pct := mini(100,int(100.*minf(W.progress(s,0),W.progress(s,1))/W.link_at(n)))
+				tip = "Tensioners   %d%%   •   Link when both rings light"%pct
 		if w.park>=0: tip = "Tap the braked bobbin to resume both"
-		if W.ready(s): tip = "Drag between the two teal bobbins to link their tensioners"
+		if W.ready(s):
+			tip = "Drag between the two teal bobbins to link their tensioners"
+			if n>=6:
+				tip = "Drag between bobbins   •   Start at teal for speed or gold for trade"
+				info = "Light trim −34%   •   Brocade −22% and +0.35 trade"
+				if held in [0,1]: tip = link_name(W.style(n,held))+"   •   Release on the other bobbin"
 		if W.embroidery(s): info += "   •   Gold −%d%%"%(14*W.embroidery(s))
 		if slot>=0: tip = "Free offcut   •   Drag %s to the diamond for trade or another colour for less load"%W.YARN[match_dye]
 		if W.shuttle(s)>=0: tip = "Draw the shuttle from teal to gold to embroider the cloth"

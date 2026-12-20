@@ -70,6 +70,11 @@ func run():
 	quit()
 
 func click(point: Vector2,down: bool,shift := true):
+	if down and section=="loom" and OS.get_environment("LOOM_TRACE"):
+		var s = game.state
+		var L = s.Weave
+		var n = L.count(s)
+		if n<36: print("Gesture %d gap %.2f at %.2f | %.2f %.2f | link %s pass %d inlay %d | %s"%[n,elapsed-released,elapsed,L.progress(s,0),L.progress(s,1),L.ready(s),L.shuttle(s),L.inlay_slot(s),point])
 	if down and elapsed-released>20.:
 		var s = game.state
 		var completed: int

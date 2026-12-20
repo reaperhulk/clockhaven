@@ -150,13 +150,13 @@ def openings(folder):
 def compare(active, hands_on):
     print("\n### One-second decisions with the new controls\n")
     print("Hands-on uses temporary cylinders, two-speed hoists, brass recovery, "
-          "earlier polishing passes, steam recovery, grafts across walkways, opals returned to mature trees, Rainworks crossflow, Highlift water planning, Crown Line reservations and wide winding drums. The same save carries "
+          "earlier polishing passes, steam recovery, grafts across walkways, opals returned to mature trees, light trim instead of brocade in Starloom, Rainworks crossflow, Highlift water planning, Crown Line reservations and wide winding drums. The same save carries "
           "forward through every section of each run. Time saved is local to the section. "
           "Brass is the balance when leaving it.\n")
     print("| Section | Time saved | Longest gap, active → hands-on | Brass, active → hands-on |")
     print("| --- | ---: | ---: | ---: |")
     for a, b in zip(active, hands_on):
-        if a["section"] not in ("garden", "gale", "delta", "prism", "ember", "orchard", "rain", "highlift", "crown_line"):
+        if a["section"] not in ("garden", "gale", "delta", "prism", "ember", "orchard", "loom", "rain", "highlift", "crown_line"):
             continue
         saved = float(a["duration_s"]) - float(b["duration_s"])
         print(f"| {title(a)} | {saved:+.1f} s | {gap(a)} → {gap(b)} | "

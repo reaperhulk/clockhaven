@@ -5,6 +5,7 @@ uniform vec3 second : source_color;
 uniform vec3 third : source_color;
 uniform float woven = 0.0;
 uniform float stitches = 0.0;
+uniform float selvedge = 0.0;
 uniform float motif = 0.0;
 uniform vec3 inlays = vec3(0.0);
 varying vec2 coord;
@@ -47,6 +48,22 @@ void fragment() {
 		vec2 knot = abs(vec2(fract(p.x*3.)-.5,(p.y-.59)*3.));
 		float starline = min(knot.y+.45*knot.x,knot.x+.45*knot.y);
 		wire = max(wire,1.-smoothstep(.153,.153+aa*2.,starline));
+	}
+	// The two link directions leave different woven edges, with the
+	// same repeat on either side of the centre seam.
+	if (selvedge>.5) {
+		float band = 1.-smoothstep(.137,.137+aa,edge);
+		float braid = abs(fract(row*2.)-.5);
+		float gold = 1.-smoothstep(.008,.008+aa,abs(edge-.113));
+		vec3 trim = mix(vec3(.002,.049,.091),vec3(.021,.75,.72),smoothstep(.02,.085,edge));
+		if (selvedge>1.5) {
+			trim = vec3(.33,.075,.035);
+			float knot = abs(edge-.069)+braid*.108;
+			gold = max(1.-smoothstep(.054,.054+aa,knot),smoothstep(.10,.10+aa,edge));
+		}
+		base = mix(base,trim,band);
+		wire = mix(wire,gold,band);
+		filigree *= 1.-band;
 	}
 	// Paired enamel lozenges on both faces of each woven band.
 	float dye = row<1. ? inlays.x : (row<2. ? inlays.y : inlays.z);

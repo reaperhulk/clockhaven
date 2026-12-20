@@ -95,7 +95,7 @@ static func tension(s,lower: int,upper: int) -> float:
 	if lower>=0: torque += LOAD[lower]*gain(s,w.done,0)
 	if upper>=0: torque += LOAD[upper]*gain(s,w.done,1)
 	if lower==upper: torque *= .76
-	if w.joined & (1<<w.done): torque *= .78
+	if w.joined & (1<<w.done): torque *= 1.-link_relief(edge(s,w.done))*.01
 	torque *= 1.-.14*embroidery(s)
 	return torque*(1.-.06*w.get("relief",0))
 
@@ -157,14 +157,40 @@ static func brake(s,j: int) -> bool:
 	plan(s)
 	return true
 
+# The first bay teaches a plain link. A narrower selvedge frees more
+# tension. Brocade leaves the original load and earns a trade premium.
+const PLAIN := 0
+const LIGHT := 1
+const BROCADE := 2
+const BORDER_TRADE := .35
+
+static func edge(s,n: int) -> int:
+	return s.fleet.weaving.get("edges",{}).get(n,PLAIN)
+
+static func style(n: int,source: int) -> int:
+	if n<6: return PLAIN
+	return LIGHT if teeth(n,source)==28 else BROCADE
+
+static func link_relief(kind: int) -> int:
+	return 34 if kind==LIGHT else 22
+
+static func link_at(n: int) -> float:
+	return .5 if n<6 else .34
+
 static func ready(s) -> bool:
 	if not active(s) or s.fleet.weaving.joined & (1<<count(s)): return false
-	return minf(progress(s,0),progress(s,1))>=.5
+	return minf(progress(s,0),progress(s,1))>=link_at(count(s))
 
-static func join(s) -> bool:
-	if not ready(s): return false
+static func join(s,source: int) -> bool:
+	if source not in [0,1] or not ready(s): return false
 	collect(s)
-	s.fleet.weaving.joined |= 1<<count(s)
+	var w: Dictionary = s.fleet.weaving
+	var kind := style(w.done,source)
+	if kind!=PLAIN:
+		if not w.has("edges"): w.edges = {}
+		w.edges[w.done] = kind
+		if kind==BROCADE: w.brocades = w.get("brocades",0)+1
+	w.joined |= 1<<w.done
 	plan(s)
 	return true
 
@@ -177,7 +203,9 @@ static func shuttle(s) -> int:
 	var w: Dictionary = s.fleet.weaving
 	if not (w.joined & (1<<w.done)): return -1
 	var k := embroidery(s)
-	if k==2 or minf(progress(s,0),progress(s,1))<1.35+.91*k: return -1
+	if k==2: return -1
+	var at := 1.35+.91*k if w.done<6 else 1.12+.81*k
+	if minf(progress(s,0),progress(s,1))<at: return -1
 	return k
 
 static func stitch(s,k: int) -> bool:
@@ -208,6 +236,7 @@ static func finish(s):
 # Each pair of bands exposes a socket between shuttle passes. The
 # inserted yarn comes from the offcuts, independent of the feed queues.
 const INLAY_AT := [.92,1.81,2.64]
+const EARLY_INLAY := [.75,1.54,2.42]
 const PREMIUM := .20
 
 static func inlay_slot(s) -> int:
@@ -215,7 +244,7 @@ static func inlay_slot(s) -> int:
 	var w: Dictionary = s.fleet.weaving
 	if not (w.joined & (1<<w.done)): return -1
 	var k: int = w.get("inlays",{}).get(w.done,[]).size()
-	if k>=3 or minf(progress(s,0),progress(s,1))<INLAY_AT[k]: return -1
+	if k>=3 or minf(progress(s,0),progress(s,1))<(INLAY_AT if w.done<6 else EARLY_INLAY)[k]: return -1
 	return k
 
 static func inlay(s, slot: int, dye: int) -> bool:
@@ -230,6 +259,9 @@ static func inlay(s, slot: int, dye: int) -> bool:
 	plan(s)
 	return true
 
+static func bonus(s) -> float:
+	var w: Dictionary = s.fleet.weaving
+	return PREMIUM*w.get("premiums",0)+BORDER_TRADE*w.get("brocades",0)
+
 static func reward(s) -> float:
-	if not s.fleet.has("weaving"): return 0.
-	return .85*count(s)+PREMIUM*s.fleet.weaving.get("premiums",0)
+	return .85*count(s)+bonus(s) if s.fleet.has("weaving") else 0.

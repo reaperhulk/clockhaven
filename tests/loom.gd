@@ -60,7 +60,7 @@ func continuity(s):
 		a.restore(0.)
 		for field in ["done","cuts","park","joined","stitches","threads"]:
 			assert(a.fleet.weaving[field]==s.fleet.weaving[field])
-		for field in ["inlays","relief","premiums"]:
+		for field in ["inlays","relief","premiums","edges","brocades"]:
 			assert(a.fleet.weaving.get(field)==s.fleet.weaving.get(field))
 		for j in 2: assert(absf(W.angle(s,j)-W.angle(a,j))<.000001)
 	var idle = a.simulation_copy()
@@ -146,15 +146,37 @@ func play(t):
 			var load := W.load_at(s)
 			var arc := W.angle(s,0)
 			if n==4: await t.capture("link")
-			t.pull(b.point(g,n,0),b.point(g,n,1))
-			assert(not W.ready(s) and is_equal_approx(W.load_at(s),load*.78))
-			assert(W.angle(s,0)==arc and not W.join(s))
+			var source := 0
+			if n>=6:
+				var light: bool = t.hands_on or "--light" in OS.get_cmdline_user_args()
+				if "--mixed" in OS.get_cmdline_user_args(): light = n%2==0
+				if light!=(W.teeth(n,0)==28): source = 1
+			var kind := W.style(n,source)
+			var trade := W.reward(s)
+			assert(not W.join(s,-1) and not W.join(s,2))
+			var a: Vector2 = b.point(g,n,source)
+			var dest: Vector2 = b.point(g,n,1-source)
+			if n==6:
+				b.notice = ""
+				await t.capture("trim-choice")
+				t.pull(a,Vector2(700,125))
+				assert(W.ready(s) and W.reward(s)==trade)
+			t.click(a,true,false)
+			t.move_to(dest)
+			if n==6 or n==7: await t.capture("trim-"+str(n))
+			t.click(dest,false,false)
+			assert(not W.ready(s) and is_equal_approx(W.load_at(s),load*(.66 if kind==W.LIGHT else .78)))
+			assert(W.edge(s,n)==kind)
+			assert(is_equal_approx(W.reward(s),trade+(.35 if kind==W.BROCADE else 0.)))
+			assert(W.angle(s,0)==arc and not W.join(s,1-source))
+			if n==6 or n==7: continuity(s)
 			linked += 1
 		var pass_id := W.shuttle(s)
 		if decorating and pass_id>=0:
 			var old := W.load_at(s)
 			var angle := W.angle(s,1)
 			if n==9 and not pass_id: await t.capture("shuttle")
+			if n==11 and pass_id==1: await t.capture("trim-woven")
 			t.pull(b.post(g,n,pass_id),b.post(g,n,1-pass_id))
 			assert(W.load_at(s)<old and W.angle(s,1)==angle and not W.stitch(s,pass_id))
 			if n==15 and pass_id==0 and OS.get_environment("LOOM_FILM"):
@@ -244,6 +266,9 @@ func play(t):
 			fed = true
 			break
 		if not fed: motion(t,1.)
+	var excess := maxf(0.,t.elapsed-t.released-15.)
+	for gap in t.gaps: excess += maxf(0.,gap[0]-15.)
+	print("Starloom excess ",excess," | trade ",W.reward(s))
 	assert(W.count(s)==36 and not W.active(s),str([W.count(s),w.cuts,w.park,W.load_at(s)]))
 	assert(not W.thread(s,0,1) and not W.copy_order(s,0))
 	assert(not fast or (braked and refunded and copies==40))
@@ -253,6 +278,15 @@ func play(t):
 		for i in 72:
 			var motif: Vector3 = b.stations[i].cloth.material_override.get_shader_parameter("inlays")
 			for j in 3: assert(motif[j]==w.inlays[i/2][j]+1)
+			var border = b.stations[i].cloth.material_override.get_shader_parameter("selvedge")
+			assert(int(border)==W.edge(s,i/2))
+		assert(w.edges.size()==30 and (not fast or excess<90.))
+		assert(w.get("brocades",0)==w.edges.values().count(W.BROCADE))
+		# Older saves have no border history. Their links retain 22% relief.
+		var legacy = s.simulation_copy()
+		legacy.fleet.weaving.erase("edges")
+		legacy.fleet.weaving.erase("brocades")
+		assert(W.edge(legacy,35)==W.PLAIN and is_equal_approx(W.reward(legacy),45.))
 	for order in w.threads:
 		assert(order.size()==3 and order.has(0) and order.has(1) and order.has(2))
 	check(t)

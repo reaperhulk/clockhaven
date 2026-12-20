@@ -4225,13 +4225,13 @@ func controls_menu():
 				["Esc","Return to the map"]])
 		elif game.north.loom.inside:
 			advice = [
-				"Link the two glowing rings to release tension. Then pull a yarn card onto each numbered diamond.",
-				"Match the upper band for trade or use a contrasting colour to ease the load."]
+				"Link the glowing rings. From bay two, start at teal for −34% load or gold for −22% and +0.35 trade.",
+				"Drag yarn to a diamond. Match the upper band for trade or use a contrasting colour to ease the load."]
 			control_section(670,175,"Starloom   [W]",[
 				["Yarn → wheel","One of each per side"],
 				["Match yarns","24% less load"],
 				["Tap wheel","Brake or resume"],
-				["Teal → teal","Link for 22% less load"],
+				["Ring → ring","Link the tensioners"],
 				["Yarn → diamond","Trade or lower tension"],
 				["Copy → wheel","After six tapestries"],
 				["V","See every bay"]])
