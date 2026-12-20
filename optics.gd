@@ -114,15 +114,15 @@ static func pad_forecast(s,i: int) -> Vector3:
 
 # Sum fractions of cuts per drive radian. This is an instantaneous
 # comparison for the current set of jobs, not a completion schedule.
-static func throughput(s,change := -1) -> float:
+static func throughput(s,change := -1,held := -1) -> float:
 	var o: Dictionary = s.fleet.optics
 	var progress := 0.
 	for i in o.jobs:
 		var job: Dictionary = o.jobs[i]
-		if not running(job): continue
+		if i==held or not running(job): continue
 		var tools := 3-faces(job) if change==i else faces(job)
 		progress += gain(s,i)*tools/travel(row(s),job.step)
-	var forecast: Vector3 = pad_forecast(s,change) if change>=0 else s.Rain.forecast(s,0.)
+	var forecast: Vector3 = pad_forecast(s,change) if change>=0 else s.Rain.forecast(s,-torque(s,held,0) if held>=0 else 0.)
 	return progress*forecast.z*TAU/60.
 
 static func pad(s,i: int) -> bool:
@@ -295,12 +295,49 @@ static func transfer(s,i: int,dest: int) -> bool:
 	plan(s)
 	return true
 
+# At steady rpm and the current pad settings, how long until a cut ends?
+static func next_cut(s,held := -1) -> float:
+	var jobs: Dictionary = s.fleet.optics.jobs
+	var rpm: float = s.Rain.forecast(s,-torque(s,held,0) if held>=0 else 0.).z
+	if rpm<=0.: return INF
+	var left := INF
+	for i in jobs:
+		if i==held or not running(jobs[i]): continue
+		var turns := travel(row(s),jobs[i].step)*(1.-fraction(s,i))/TAU
+		left = minf(left,turns/(gain(s,i)*faces(jobs[i])))
+	return left*60./rpm
+
+static func can_rest(s,i: int) -> bool:
+	if count(s)<24: return false
+	var o: Dictionary = s.fleet.optics
+	if o.has("rest") or not o.jobs.has(i) or o.jobs[i].step!=0 or not running(o.jobs[i]): return false
+	for k in o.jobs:
+		if k!=i and running(o.jobs[k]): return true
+	return false
+
+# Free the grinder's torque until a real cut completes. A pad
+# engagement also trips finish(), but does not end the pause.
+static func rest(s,i: int) -> bool:
+	if not can_rest(s,i): return false
+	collect(s)
+	var o: Dictionary = s.fleet.optics
+	o.rest = i
+	o.jobs[i].brake = true
+	plan(s)
+	return true
+
+static func resume_rest(o: Dictionary):
+	if o.has("rest"):
+		o.jobs[o.rest].brake = false
+		o.erase("rest")
+
 static func brake(s,i: int) -> bool:
 	if not s.fleet.has("optics"): return false
 	var o: Dictionary = s.fleet.optics
 	if not o.jobs.has(i) or o.jobs[i].ready: return false
 	collect(s)
 	o.jobs[i].brake = not o.jobs[i].brake
+	if o.has("rest") and (i==o.rest or not o.jobs.values().any(running)): resume_rest(o)
 	plan(s)
 	return true
 
@@ -325,6 +362,7 @@ static func finish(s):
 		if not o.jobs.has(i): continue
 		var job: Dictionary = o.jobs[i]
 		if not running(job) or work(job)<travel(r,job.step)-.000001: continue
+		resume_rest(o)
 		if job.step<2: job.ready = true
 		else:
 			if faces(job)==2: o.trained = true

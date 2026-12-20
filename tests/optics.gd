@@ -355,6 +355,55 @@ func route_cut(t,first: bool) -> bool:
 		assert(O.planned(o.jobs[i],dest))
 	return true
 
+func pause_grinder(t,i: int,first: bool):
+	var g = t.game
+	var v = t.map.gallery
+	var s = g.state
+	var o: Dictionary = s.fleet.optics
+	var n: int = v.row*6+i
+	var angle := O.phase(s,n)
+	var work := O.fraction(s,i)
+	var load := O.load_at(s)
+	var p: Vector2 = v.point(g,i)
+	var dot: Vector2 = v.pad_point(g,i)
+	if first:
+		t.pull(dot-Vector2(12,0),dot)
+		assert(O.can_rest(s,i))
+	t.click(p,true,false)
+	t.move_to(dot)
+	if first: await t.capture("grinder-preview")
+	t.click(dot,false,false)
+	assert(o.rest==i and o.jobs[i].brake and not O.rest(s,i))
+	assert(O.phase(s,n)==angle and O.fraction(s,i)==work)
+	assert(is_equal_approx(load-O.torque(s,i,0),O.load_at(s)))
+	if not first: return
+	await t.capture("grinder-paused")
+	var a = s.simulation_copy()
+	var b = s.simulation_copy()
+	if OS.get_environment("NORTH_SAVE_TEST")=="1":
+		assert(s.save_game()==OK)
+		a.restore(0.)
+	assert(a.fleet.optics.rest==i and is_equal_approx(O.phase(a,n),angle))
+	var cut = a.simulation_copy()
+	cut.couplings[4] = 0
+	cut.advance_offline(120.)
+	assert(cut.fleet.optics.rest==i and is_equal_approx(O.phase(cut,n),angle))
+	assert(O.brake(cut,i) and not cut.fleet.optics.has("rest"))
+	var stopped = s.simulation_copy()
+	for k in o.jobs:
+		if O.running(o.jobs[k]): assert(O.brake(stopped,k))
+	assert(not stopped.fleet.optics.has("rest") and O.running(stopped.fleet.optics.jobs[i]))
+	var secs := 0.
+	while b.fleet.optics.has("rest") and secs<120.:
+		assert(is_equal_approx(O.phase(b,n),angle) and is_equal_approx(O.fraction(b,i),work))
+		b.advance(.1)
+		secs += .1
+	assert(not b.fleet.optics.has("rest") and O.running(b.fleet.optics.jobs[i]))
+	a.advance_offline(secs)
+	assert(not a.fleet.optics.has("rest") and is_equal_approx(O.phase(a,n),O.phase(b,n)))
+	assert(is_equal_approx(O.load_at(a),O.load_at(b)))
+	assert(is_equal_approx(a.brass,b.brass))
+
 func play(t):
 	var s = t.game.state
 	var start: float = t.elapsed
@@ -403,6 +452,8 @@ func play(t):
 	var queued := 0
 	var captured := false
 	var multi := false
+	var timed := "--rest" in OS.get_cmdline_user_args()
+	var rests := 0
 	var plans := []
 	var checked := 0
 	var tripped := false
@@ -452,7 +503,7 @@ func play(t):
 		for i in 6:
 			if not o.jobs.has(i): continue
 			var job: Dictionary = o.jobs[i]
-			if job.brake and s.Rain.forecast(s,O.torque(s,i,job.step)).z>0:
+			if job.brake and i!=o.get("rest",-1) and s.Rain.forecast(s,O.torque(s,i,job.step)).z>0:
 				t.pull(v.point(t.game,i),v.point(t.game,i))
 				moved = true
 			elif job.ready:
@@ -499,12 +550,29 @@ func play(t):
 		if not moved and early and t.elapsed-t.released>=10. and not O.can_feed(s):
 			moved = await route_cut(t,queued==0)
 			if moved: queued += 1
+		if not moved and timed and t.elapsed-t.released>=5.:
+			var best := -1
+			var soonest := O.next_cut(s)-3.
+			for k in 6:
+				if not O.can_rest(s,k): continue
+				var test := O.next_cut(s,k)
+				if test<soonest and O.throughput(s,-1,k)>O.throughput(s):
+					soonest = test
+					best = k
+			if best>=0:
+				await pause_grinder(t,best,rests==0)
+				moved = true
+				rests += 1
 		assert(O.active(s) or moved)
 		check_motion(t,t.decision if moved else 2.)
 		if pads==1 and moved and not captured:
 			await t.capture("pad-after")
 			captured = true
 	if early: assert(queued>0)
+	if timed:
+		assert(rests>0 and not o.has("rest"))
+		assert(t.gaps.all(func(gap): return gap[0]<31.) and t.elapsed-t.released<31.)
+	print("Timed brakes ",rests)
 	print("Queued cuts ",queued)
 	print("Polishing pads ",pads," manual, ",o.get("trips",0)," automatic")
 	if automate: assert(pads and o.get("trips",0)>0)

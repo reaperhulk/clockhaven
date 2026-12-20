@@ -236,6 +236,11 @@ func point(g,i: int) -> Vector2:
 func pad_point(g,i: int) -> Vector2:
 	return point(g,i)+Vector2(65,-29)
 
+func pause_mark(h,p: Vector2,tint: Color):
+	h.draw_circle(p,21,h.INK)
+	h.ring(p,20,tint)
+	for x in [-6,2]: h.draw_rect(Rect2(p+Vector2(x,-8),Vector2(4,16)),tint)
+
 func hit(g,p: Vector2) -> int:
 	for i in 6:
 		if point(g,i).distance_to(p)<68: return i
@@ -270,7 +275,7 @@ func press(g,p: Vector2) -> bool:
 	else:
 		var i := hit(g,p)
 		if s.fleet.optics.jobs.has(i):
-			if O.pad_ready(s,i) and p.distance_to(pad_point(g,i))<26.: return true
+			if (O.pad_ready(s,i) or O.can_rest(s,i)) and p.distance_to(pad_point(g,i))<26.: return true
 			held = i
 			serial = 3*s.fleet.optics.jobs[i].id+s.fleet.optics.jobs[i].step
 	return true
@@ -324,6 +329,12 @@ func release(g,p: Vector2):
 	else:
 		var o: Dictionary = s.fleet.optics
 		if not o.jobs.has(k) or 3*o.jobs[k].id+o.jobs[k].step!=serial: return
+		if O.can_rest(s,k) and p.distance_to(pad_point(g,k))<26. and g.north.start.distance_to(p)>30.:
+			if not O.rest(s,k): return
+			explain("Grinder %d paused until the next cut   •   Tap to resume early"%(k+1))
+			g.play_sound(g.LATCH,-7.,p.x,.86)
+			g.save()
+			return
 		if O.pad_ready(s,k) and p.distance_to(pad_point(g,k))<26. and g.north.start.distance_to(p)>30.:
 			if not O.pad(s,k): return
 			g.play_sound(g.LATCH,-7.,p.x,1.14 if O.faces(o.jobs[k])==2 else .88)
@@ -386,6 +397,7 @@ func overlay(h) -> Array:
 				if O.can_queue(s,i) and jobs[i].route.size()<=jobs[i].step+1:
 					tip = "Drag a turning lens to a free spindle to queue its next cut"
 					break
+	var rest_preview := -1
 	var pad_preview := -1
 	var prospective := -1
 	var current: Vector3 = s.Honey.forecast(s,s.Honey.gear(s))
@@ -402,11 +414,24 @@ func overlay(h) -> Array:
 			label = O.TASK[job.step]+"  %d%%"%(100 if job.ready else int(f*100))
 			status = "%.1f rpm"%(s.Honey.rpm(s)*O.gain(s,i))
 			if job.ready: status = "Move to "+O.TASK[job.step+1]
+			elif o.get("rest",-1)==i:
+				status = "Until next cut"
+				pause_mark(h,p,h.GOLD)
 			elif job.brake: status = "Tap to resume"
 			elif o.auto and job.route.size()>job.step+1:
 				status += "   →   %d"%(1+job.route[job.step+1])
 				if (jobs.size()==1 or target==i) and not queuing:
 					draw_route(h,job.route,job.step)
+			if O.can_rest(s,i):
+				var dot := pad_point(g,i)
+				var aiming: bool = held==i and pointer.distance_to(dot)<26.
+				var tint: Color = h.MINT if aiming else h.GOLD
+				h.draw_line(p+(dot-p).normalized()*28.,dot,tint,2.,true)
+				pause_mark(h,dot,tint)
+				if held==i or (held<0 and (target==i or pointer.distance_to(dot)<23.)):
+					rest_preview = i
+				elif held<0 and source<0 and not can:
+					tip = "Pull a grinder to its pause mark to free torque until the next cut"
 			if O.pad_ready(s,i):
 				var dual := O.faces(job)==2
 				var dot := pad_point(g,i)
@@ -444,6 +469,19 @@ func overlay(h) -> Array:
 		h.panel(p.x-83,p.y+64,166,61,h.INK,col,12)
 		h.label(p.x-83,p.y+88,label,17,col,true,166)
 		h.label(p.x-83,p.y+111,status,16,h.FAINT,false,166)
+	if rest_preview>=0 and (held<0 or target==held or pointer.distance_to(pad_point(g,held))<26.):
+		var i := rest_preview
+		var eta := O.next_cut(s,i)
+		var before := O.next_cut(s)
+		var left := "~%.1f s"%before if is_finite(before) else "Stall"
+		var right := "~%.1f s"%eta if is_finite(eta) else "Stall"
+		var rate := O.throughput(s)
+		forecast = s.Rain.forecast(s,-O.torque(s,i,0))
+		tip = "Pause %d   •   Next cut %s → %s"%[i+1,left,right]
+		if rate>0.: tip += "   •   Gallery %+.0f%%"%[100.*(O.throughput(s,-1,i)/rate-1.)]
+		if held==i and not queuing and pointer.distance_to(pad_point(g,i))>=26. and point(g,i).distance_to(pointer)>8.:
+			g.north.arrow(h,point(g,i),pointer,h.GOLD)
+	else: rest_preview = -1
 	if pad_preview>=0:
 		var i := pad_preview
 		var dual := O.faces(jobs[i])==2
@@ -462,7 +500,10 @@ func overlay(h) -> Array:
 			if pointer.distance_to(pad_point(g,i))<26.:
 				end = pad_point(g,i).move_toward(start,26.)
 			if start.distance_to(end)>12.: g.north.arrow(h,start,end,h.MINT)
-	if held==6 or (source>=0 and held==source):
+	if held>=0 and rest_preview>=0 and pointer.distance_to(pad_point(g,held))<26.:
+		var a := point(g,held)
+		g.north.arrow(h,a,pad_point(g,held).move_toward(a,26.),h.MINT)
+	elif held==6 or (source>=0 and held==source):
 		var a: Vector2 = RACK.get_center() if held==6 else point(g,held)
 		if queuing and target>=0 and (clearing or not jobs.has(target)):
 			draw_route(h,[held,target])
@@ -476,12 +517,12 @@ func overlay(h) -> Array:
 	h.label(60,643,rack,16,h.FAINT,false,222)
 	h.label(297,618,"Lenses in work",16,h.FAINT,false,169)
 	h.label(297,647,"%d / %d"%[jobs.size(),O.capacity(s)],20,h.WHITE,true,169)
-	if stalled(s) and pad_preview<0:
+	if stalled(s) and pad_preview<0 and rest_preview<0:
 		h.panel(490,590,300,66,h.PANEL,h.GOLD,10)
 		h.label(490,629,"Engage reduction",18,h.GOLD,true,300)
 		tip = "Stall   •   Tap a spindle to free torque or engage reduction"
 	else:
-		h.label(470,618,"After pad change" if pad_preview>=0 else "After handoff" if prospective>=0 else "Drive torque",16,h.FAINT,false,325)
+		h.label(470,618,"After pause" if rest_preview>=0 else "After pad change" if pad_preview>=0 else "After handoff" if prospective>=0 else "Drive torque",16,h.FAINT,false,325)
 		h.label(470,647,"%.1f / %.1f N·m"%[forecast.x,forecast.y],21,h.MINT if forecast.z>0 else h.GOLD,true,325)
 	if O.pads_learned(s):
 		var mode: int = o.get("policy",0)
@@ -496,7 +537,7 @@ func overlay(h) -> Array:
 	h.panel(996,589,224,71,h.PANEL,h.MINT if done and o.auto else h.EDGE,12)
 	h.label(996,618,"Auto routing" if done else "Route memory",18,h.MINT if done and o.auto else h.FAINT,true,224)
 	h.label(996,643,("%s   •   %d/6 learned"%["On" if o.auto else "Off",o.paths.size()]) if done else "Finish a lens",16,h.FAINT,false,224)
-	if held<0 and Time.get_ticks_msec()<until: tip = notice
+	if held<0 and rest_preview<0 and Time.get_ticks_msec()<until: tip = notice
 	if can and source<0 and s.brass<O.COST: tip = "Need 48M brass for a blank"
 	return [title,tip]
 

@@ -565,6 +565,11 @@ jobs:
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/gale-saves" NORTH_SHOTS="$RUNNER_TEMP/inspection/gale" NORTH_SAVE_TEST=1 xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Gale Reach" godot --audio-driver Dummy --script tests/focused_route.gd -- gale --hoist
 
+      - name: Replay timed grinder brakes through all five galleries
+        if: matrix.suite == 'chapters'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/grinder-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/grinders" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Luminarium" godot --audio-driver Dummy --script tests/optics_capture.gd -- --hands-on --rest
+
       - name: Replay Crown Line shaft gestures and reservations
         if: matrix.suite == 'chapters'
         run: |

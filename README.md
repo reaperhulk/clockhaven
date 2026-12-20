@@ -192,6 +192,8 @@ At half air, tap a gold wheel to hear the note and reduce its pumping load by 18
 
 **Queue the next cut.** After the first lens, leave **Auto routing** on. While a lens is grinding or beveling, drag it to a free spindle. Compare the estimated cut time and drive torque before releasing. The lens keeps turning on the original spindle until the current cut finishes. Drag to a different spindle to replace the remaining route, or repeat the same drag to clear it. The destination stays available to other lenses. If it fills, the finished cut waits until the spindle clears or you redirect it.
 
+**Give another spindle priority.** From gallery three, pull a moving grinder to its pause symbol. Compare the time to the next cut and the change in total gallery output. Faster cuts can still cost you time if the grinder falls behind. Release on the symbol to pause until another cut ends. Tap the stopped lens to resume early. A plain tap on a moving spindle still applies the manual brake.
+
 **Polish both sides.** At 20% polish, pull the lens toward **2×**. Check the predicted time and the **Gallery** percentage before releasing. The second pad doubles work per turn and doubles that tool’s torque demand. A lens can finish sooner while the gallery as a whole slows down. Pull toward **1×** to lift the extra pad.
 
 Finish a lens with both pads engaged to teach the machine. Tap **Polishing pads** to cycle between **Manual**, **Any gain** and **Gain > 20%**. At one fifth of each polish, the machine checks the combined rate of the running tools once. Listen for a soft latch and look for **Auto ×2**. Dragging a lens to change pads takes control for the rest of that lens. Routing remains independent.

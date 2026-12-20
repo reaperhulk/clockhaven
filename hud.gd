@@ -4887,8 +4887,8 @@ func controls_menu():
 			label(147,698,"Auto collects until you can pay for all remaining stations. V inspects the valve. Bypass empties the screen.",16,MINT,false,986)
 			return
 		if game.north.gallery.inside:
-			label(147,673,"Two pads double polishing work per turn and double the torque needed by that spindle.",17,WHITE,false,986)
-			label(147,698,"Finish at 2× to unlock automatic pads. Tap Polishing pads to choose a minimum gallery gain.",16,MINT,false,986)
+			label(147,673,"From gallery 3, drag a grinder to pause until the next cut. Tap to resume early.",17,WHITE,false,986)
+			label(147,698,"Two pads double polishing work and torque. Finish at 2× to unlock automatic pads.",16,MINT,false,986)
 			return
 		if aurora and game.state.Beacons.High.Stars.Aurora.Day.inside(game.state):
 			if game.state.fleet.beacons.aurora.day.has("noon"):
