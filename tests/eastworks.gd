@@ -79,6 +79,7 @@ func play(t):
 	t.pull(back,back)
 	assert(E.path(s)==[14] and s.brass==cash)
 	var bonus: bool = t.decision>1. and not t.fieldwork
+	var halfway := "--catch-weights" in OS.get_cmdline_user_args() and not bonus
 	for n in E.SIZE:
 		assert(n==E.count(s))
 		var goals := E.targets(n)
@@ -102,11 +103,13 @@ func play(t):
 			await t.capture("east-weight")
 		if not bonus and E.can_balance(s):
 			for step in 160:
-				if s.fleet.east.queue[0]==E.EXIT: break
+				if s.fleet.east.queue[0]==E.EXIT or (halfway and E.progress(s)>=.75): break
 				t.wait_for_drive(.5)
+			if halfway and n==0: await t.capture("east-queue")
 			var before := E.load_at(s)
+			var factor := .25 if s.fleet.east.queue[0]==E.EXIT else 1.
 			t.pull(e.at(g,E.cache(n)),e.at(g,E.EXIT))
-			assert(E.balanced(s) and is_equal_approx(before*.25,E.load_at(s)))
+			assert(E.balanced(s) and is_equal_approx(before*factor,E.load_at(s)))
 		var angle: float = v.feed.back().rotation.y
 		var travel: float = s.Honey.travel(s)
 		t.wait_for_drive(.2)
@@ -121,6 +124,11 @@ func play(t):
 		var pivot: Vector3 = e.tile(n,E.EXIT)-Vector3.UP*1.96
 		for step in 2400:
 			if E.count(s)>n: break
+			if halfway and E.recoverable(s) and E.progress(s)>=.5:
+				assert(E.recoverable(s)==7)
+				if n==0: await t.capture("east-catch")
+				t.pull(e.lift_center(g,n,E.EXIT),e.at(g,E.cache(n)))
+				assert(E.caught(s,n))
 			var deck: Node3D = e.bays[n].deck
 			assert((deck.transform*pivot).distance_to(pivot)<.0001)
 			var record: bool = not film.is_empty() and n==0 and s.fleet.east.queue[0]==E.EXIT and E.progress(s)>.55
@@ -138,7 +146,7 @@ func play(t):
 	t.key(KEY_V)
 	t.settle()
 	assert(e.bays.all(func(b): return b.truss and not b.deck))
-	assert(E.reward(s)==(1680 if bonus else 1080))
+	assert(E.reward(s)==(1680 if bonus else 1360 if halfway else 1080))
 	assert(e.grouped==e.wheels.size())
 	var slots := [0,0]
 	for item in e.wheels:

@@ -707,6 +707,8 @@ The lifts run in series from the Crown Weir. Each local tower needs 4½ to 5½ t
 
 On the Eastworks chapter save, `tests/east_weight.gd` compares all 40 bridges with matching starting states and 0.25-second steps. Bridge motion alone took 14m 20s with full assistance, 16m 06s with a halfway catch and 17m 50s with the weights untouched. Including tower rewards, those choices earn 1,080, 1,360 and 1,680 trade respectively. The main campaign timings still use the original two routes.
 
+Run `godot --headless --script tests/east_replay.gd` with and without `-- --catch-weights` to compare complete streets at one-second decisions. The catch route queues each weight when the second tower is at least 75% raised and pulls it back at half bridge travel. The weight only assists the bridge. Across 40 streets, the catch route takes 48m 59s versus 47m 17s for the active route. Summing only the part of each pointer gap beyond 15 seconds gives 3m 44s versus 11m 28s. The 95th percentile gap falls from 23.5s to 17.7s. These are scripted timings. A player can queue the weight earlier or leave it alone.
+
 The test traverses every mesh from the Sunline, checks tooth phase on all branches and verifies that the drive angle matches travel under load. It also tests refund, saved queues, offline progress, a disconnected shaft and every transformation in the rendered overview. Set `EASTWORKS_FRAMES` to an output directory on a rendered replay to record the first bridge retraction at 24 fps. The replay checks that the deck remains seated in the bridge bearing. The overview uses two instanced meshes with the same 34 tooth positions and skips bevels at a distance.
 
 ## Twinfalls

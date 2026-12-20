@@ -1,4 +1,5 @@
 extends RefCounted
+const Metal = preload("res://metalwork.gd")
 const E = preload("res://eastworks.gd")
 const U := Vector3.UP
 const X := Vector3.RIGHT
@@ -45,6 +46,40 @@ func wheel(map,p: Vector2i):
 	wheels.append([node,odd])
 	(odd_wheels if odd else even_wheels).append(node)
 
+# Fold each roof panel between two brass seams. The seams share edges
+# with the enamel so no separate trim can flicker through the slopes.
+func roof(tone: Color,sides: int) -> ArrayMesh:
+	var m = Metal.new(true)
+	m.shell([[1.04,0.],[1.25,.04,GOLD],[1.25,.11,DARK],[1.17,.16,GOLD]],sides)
+	for i in sides:
+		var a := m.radial(TAU*i/sides,1.)
+		var b := m.radial(TAU*(i+1)/sides,1.)
+		var edge := a*1.17+U*.16
+		var crown := a*.37+U*.74
+		for f in [.075,.925,1.]:
+			var dir := a.lerp(b,f)
+			var next_edge := dir*1.17+U*.16
+			var next_crown := dir*.37+U*.74
+			m.quad(edge,crown,next_crown,next_edge,tone if f==.925 else GOLD)
+			edge = next_edge
+			crown = next_crown
+	return m.bake()
+
+# A turned socket plate sits beneath the 34-tooth wheel. One casting
+# is reused across the jig and baked into its single retracting mesh.
+func socket_plate() -> ArrayMesh:
+	var m = Metal.new(true)
+	m.shell([[1.46,-1.07],[1.4,-1.01,Color("ac6d34")],[1.34,-1.01,GOLD],
+		[1.27,-1.055,DARK],[.83,-1.055,Color("193651")],[.76,-1.01,Color("bd8547")],
+		[.71,-1.01,GOLD]],24)
+	for j in 12:
+		m.bar(TAU*j/12,1.01 if j%3==0 else 1.14,1.26,.075,-1.04,.03,
+			MINT if j%3==0 else Color("bf9760"))
+	return m.bake()
+
+func floors(n: int,j: int) -> int:
+	return 1+((n/8+j)%3)
+
 func tower(map,p: Vector3,n: int,j: int):
 	var c = map.city
 	var body = c.group(root,p+U*.21)
@@ -53,8 +88,8 @@ func tower(map,p: Vector3,n: int,j: int):
 	c.drum(body,U*.22,.36,.44,GOLD)
 	c.drum(body,U*.51,1.11,.14,DARK,-1,sides)
 	c.drum(body,U*.62,1.15,.08,GOLD,-1,sides)
-	var floors := 1+((n/8+j)%3)
-	for k in floors:
+	var levels := floors(n,j)
+	for k in levels:
 		var y := .66+k*.84
 		c.drum(body,U*(y+.36),.94,.72,tone,-1,sides)
 		c.drum(body,U*(y+.78),1.04,.12,GOLD,-1,sides)
@@ -62,8 +97,8 @@ func tower(map,p: Vector3,n: int,j: int):
 			var beta := TAU*(a+.5)/sides
 			var lamp = c.box(body,Z.rotated(U,beta)*.937+U*(y+.36),Vector3(.23,.44,.09),MINT if k%2 else GOLD)
 			lamp.rotation.y = beta
-	var top := .66+floors*.84
-	c.drum(body,U*(top+.37),1.25,.74,tone,.37,sides)
+	var top := .66+levels*.84
+	c.mount_casting(body,roof(tone,sides)).position = U*top
 	c.drum(body,U*(top+.79),.41,.1,GOLD,-1,sides)
 	c.drum(body,U*(top+1.08),.33,.48,DARK,.04,sides)
 	c.drum(body,U*(top+1.39),.084,.14,GOLD,-1,8)
@@ -82,7 +117,12 @@ func scaffold(map,n: int,middle: Vector3,shade: Color):
 		for k in [-1,1]:
 			var p: Vector3 = middle+Z*f*4.12+X*k*7.31
 			c.drum(frame,p-U*2.82,2.42,3.1,DARK,2.8,16)
-			c.drum(frame,p-U*1.245,2.8,.05,shade,-1,16)
+			c.drum(frame,p-U*1.245,2.8,.05,GOLD,-1,16)
+			c.drum(frame,p-U*1.19,2.69,.06,shade,-1,16)
+			var pin: Vector3 = p+X*k*2.03
+			c.drum(frame,pin-U*1.08,.41,.16,DARK,-1,8)
+			c.drum(frame,pin-U*.96,.28,.08,GOLD,-1,8)
+			c.drum(frame,pin-U*.87,.15,.1,MINT,-1,8)
 			c.drum(frame,p-U*4.39,2.53,.19,GOLD,-1,16)
 			c.drum(frame,p-U*5.11,.62,1.26,shade,2.41,16)
 		var end: Vector3 = middle+Z*f*6.8
@@ -110,6 +150,7 @@ func scaffold(map,n: int,middle: Vector3,shade: Color):
 				if (dir==Z and j==2) or (dir==X and k==2): continue
 				c.box(frame,seat+dir*1.7-U*1.13,Vector3(.095,.078,.095)+dir*.86,GOLD)
 	var goals := E.targets(n)
+	var plate := socket_plate()
 	for i in 35:
 		var p := tile(n,i)
 		if E.blocked(n,i):
@@ -120,6 +161,7 @@ func scaffold(map,n: int,middle: Vector3,shade: Color):
 			for f in [-1,1]:
 				c.box(frame,p+U*.02,Vector3(1.2,.06,.15),GOLD).rotation.y = PI*.25*f
 			continue
+		c.mount_casting(frame,plate).position = p
 		c.drum(frame,p-U*1.145,1.46,.15,DARK,-1,24)
 		c.drum(frame,p-U*1.027,.73,.086,GOLD if i in goals else shade,-1,20)
 		c.drum(frame,p-U*.55,.26,.86,GOLD,-1,12)
@@ -332,7 +374,16 @@ func tick(v,g):
 	if sound>=0 and sound!=E.reward(s): g.play_sound(g.LATCH,-8.)
 	sound = E.reward(s)
 
+# At full height a spire projects above the gear plane. Track the
+# eaves as the lift rises so its progress arc clears the roof.
+func lift_center(g,n: int,i: int) -> Vector2:
+	var j := E.targets(n).find(i)
+	var roof_y := 1.03+floors(n,j)*.84
+	return g.screen_point(bays[n].towers[i].to_global(U*roof_y))
+
 func hit(g,p: Vector2) -> int:
+	if E.active(g.state) and g.state.fleet.east.queue[0]==E.EXIT:
+		if lift_center(g,E.index(g.state),E.EXIT).distance_to(p)<43.: return E.EXIT
 	for i in 35:
 		if at(g,i).distance_to(p)<47.: return i
 	return -1
@@ -395,7 +446,7 @@ func overlay(v,h) -> Array:
 	var goal := "Drag from a gear through the sockets to both towers, then the bridge"
 	for i in 35:
 		if E.EXIT in path or i in path or E.blocked(n,i): continue
-		var p := at(g,i)
+		var p: Vector2 = g.screen_point(root.to_global(tile(n,i)-U*1.04))
 		var linked := E.allowed(s,i)
 		if linked: h.draw_arc(p,31,0,TAU,32,MINT,2.,true)
 		if i in targets or i==E.cache(n):
@@ -410,7 +461,8 @@ func overlay(v,h) -> Array:
 	h.label(53,195,"65M per gear",16,h.WHITE,false,166)
 	h.label(53,224,"%d installed"%path.size(),16,MINT,false,166)
 	if E.active(s):
-		var p := at(g,s.fleet.east.queue[0])
+		var p := lift_center(g,n,s.fleet.east.queue[0])
+		h.draw_arc(p,47,-PI/2,TAU*E.progress(s)-PI/2,48,DARK,7.,true)
 		h.draw_arc(p,47,-PI/2,TAU*E.progress(s)-PI/2,48,MINT,4.,true)
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)
 		h.panel(1061,133,173,112,h.INK,h.EDGE,14)
@@ -424,10 +476,19 @@ func overlay(v,h) -> Array:
 	elif targets[0] in path and targets[1] in path: goal = "Connect the bridge to extend the drive to the next street"
 	if E.can_balance(s):
 		var weight := at(g,E.cache(n))
+		h.draw_arc(weight,39,0.,TAU,40,DARK,8.,true)
 		h.draw_arc(weight,39,0.,TAU,40,GOLD,3.,true)
-		h.draw_arc(at(g,E.EXIT),41,0.,TAU,40,GOLD,2.,true)
+		var queued: bool = s.fleet.east.queue[0]!=E.EXIT
+		var bridge := at(g,E.EXIT) if queued else lift_center(g,n,E.EXIT)
+		h.draw_arc(bridge,40,0.,TAU,40,DARK,7.,true)
+		h.draw_arc(bridge,40,0.,TAU,40,GOLD,3.,true)
 		if v.held==24: h.draw_line(weight,g.north.pointer,GOLD,3.,true)
-		goal = "Drag the weight to the bridge for speed, or keep +15 trade"
+		elif queued and E.progress(s)>=.75:
+			var dir := weight.direction_to(bridge)
+			var tip := bridge-dir*56.
+			h.draw_circle(tip-dir*3.,14.,DARK,true,-1.,true)
+			g.north.arrow(h,weight+dir*43.,tip,GOLD,false)
+		goal = "Queue weight → bridge before the tower finishes, or keep +15 trade" if queued else "Drag the weight to the bridge for speed, or keep +15 trade"
 	elif E.recoverable(s):
 		var weight := at(g,E.cache(n))
 		var trade := E.recoverable(s)
@@ -437,12 +498,13 @@ func overlay(v,h) -> Array:
 			var a := i*step-PI/2
 			h.draw_arc(weight,28,a+.04,a+step-.04,6,GOLD if i<trade else h.EDGE,5.,true)
 		h.label(weight.x-22,weight.y+6,"+%d"%trade,18,GOLD,true,44)
-		var bridge := at(g,E.EXIT)
+		var bridge := lift_center(g,n,E.EXIT)
 		if v.held==25: h.draw_line(bridge,g.north.pointer,MINT,3.,true)
 		var rpm := E.catch_rpm(s)
 		var forecast := "%.1f rpm"%rpm if rpm>0. else "Stall"
 		goal = "Drag bridge → weight   •   +%d trade   •   %s at full load"%[trade,forecast]
 	elif E.caught(s,n):
 		goal = "Weight caught   •   +%d trade at completion   •   Full bridge load"%E.remaining_trade(s.fleet.east.catches[n])
-	elif E.balanced(s): goal = "Counterweight engaged   •   Bridge load reduced by 75%"
+	elif E.balanced(s):
+		goal = "Counterweight queued   •   The bridge lifts after this tower" if s.fleet.east.queue[0]!=E.EXIT else "Counterweight engaged   •   Bridge load reduced by 75%"
 	return [title,v.note if v.note else goal]
