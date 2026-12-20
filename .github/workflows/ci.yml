@@ -127,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [mechanics, audio, input, map, northreach, campaign, exploration, fieldwork, workshops, motion, progression]
+        suite: [mechanics, audio, input, map, northreach, campaign, exploration, fieldwork, workshops, motion, chapters, progression]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -540,7 +540,7 @@ jobs:
           retention-days: 7
 
       - name: Exercise chapter picker and check Duets rendering cost
-        if: matrix.suite == 'motion'
+        if: matrix.suite == 'chapters'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/chapters"
           CHAPTER_SHOTS="$RUNNER_TEMP/inspection/chapters" XDG_DATA_HOME="$RUNNER_TEMP/rendered-chapters" xvfb-run -a python3 tools/check_godot.py --timeout 240 --expect "PASS: chapter" godot --audio-driver Dummy --script tests/chapter_playtest.gd -- --core-only
