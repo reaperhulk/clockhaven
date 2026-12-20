@@ -2,6 +2,12 @@
 
 Clockhaven grows from the winding bench. Meridian carries that motion north to a branching production line. In the wide view the silhouette should tell the player which district does what. In a close view the player should be able to trace a tooth, follow its shaft and see the work it performs.
 
+## From the winding bench to the city
+
+The winding idler drives either the 18-to-18 pair or the 24-to-12 pair. A bridge holds the upper output shaft while the city deck rises. The steel pinion on the deck forms at full pitch once it clears the winding idler. Until the two shafts align at 34% of the first Gearmill lift, the pinion and the central wheel hold their engagement angle. After contact, one output turn drives the 40-tooth wheel through 18/40 of a turn in the opposite direction.
+
+Run `tests/starter.gd` to check the swept clearance of the lower pinion against both detail levels and replay the lift across a shift and reload. `tests/network.gd` checks tooth contact from the pinion through the central wheel to the three branches during operation.
+
 ## From drive to street
 
 1. Choose the service the district provides. Give it a recognizable moving part and a useful reading. The western presses add stall torque. The eastern tables process brass. The Crown carries the large polar instrument.

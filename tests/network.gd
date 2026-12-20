@@ -142,6 +142,7 @@ func run():
 		if i==120: s.shift(true)
 		if i==240: s.wind()
 		game._process(1.0/60)
+		contact(game.island.deck_pinion,core,18,40)
 		for site in 3:
 			var parts = game.island.takeoffs[site]
 			var teeth := 12 if site==2 else 15

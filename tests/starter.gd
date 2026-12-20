@@ -104,6 +104,35 @@ func check_flanks(city):
 	last_angles = angles
 	last_steps = steps
 
+var rim_top := -INF
+var pinion_floor := INF
+var pinion_reach := 0.0
+
+func check_gearbox(city):
+	var lower: Node3D = city.deck_pinion
+	var scale_px: float = city.pixel_scale
+	var fine: bool = city.force_fine
+	var gap := INF
+	for detail in [false,true]:
+		city.wheel_detail(0.,detail)
+		var span := local_range(lower)
+		var top := lower.global_position.y+span.y*lower.scale.y
+		pinion_floor = minf(pinion_floor,span.x)
+		for v in lower.get_child(0).mesh.get_faces():
+			pinion_reach = maxf(pinion_reach,v.slide(Vector3.UP).length())
+		var idler: Node3D = city.winding_idler
+		for v in idler.get_child(0).mesh.get_faces():
+			if v.slide(Vector3.UP).length()>0.50:
+				rim_top = maxf(rim_top,idler.to_global(v).y)
+		assert(top<city.CLUTCH_Y)
+		for pair in city.pairs:
+			assert(lower.global_position.slide(Vector3.UP).distance_to(pair[2].global_position.slide(Vector3.UP))<0.00001)
+			for wheel in [pair[1],pair[2]]:
+				gap = minf(gap,wheel.global_position.y+local_range(wheel).x-top)
+	city.wheel_detail(scale_px,fine)
+	print("Gearbox minimum vertical gap ",gap)
+	assert(gap>0.009 and rim_top>0 and pinion_reach>0.75)
+
 func check_pickup(city, mode: int):
 	var s = preload("res://kingdom.gd").new()
 	s.brass = 12
@@ -123,6 +152,17 @@ func check_pickup(city, mode: int):
 		s.jobs[0].left = s.jobs[0].angle*(1-output)
 		s.input_angle = s.jobs[0].wing_origin+t*span
 		city.sample_opening(s,true)
+		city.motion = output*span
+		city.drive_takeoffs(s)
+		var stop := maxf(city.STARTER_DEPLOYED,output)*span
+		var pinion: Node3D = city.deck_pinion
+		assert(absf(angle_difference(pinion.rotation.y,-stop))<0.00001)
+		var phase: float = 18*(PI-pinion.rotation.y)+40*(TAU-city.core_wheel.rotation.y)
+		assert(absf(angle_difference(phase,PI))<0.0001)
+		if pinion.visible:
+			var delta: Vector3 = pinion.global_position-city.winding_idler.global_position
+			assert(delta.slide(Vector3.UP).length()-pinion_reach>0.50)
+			assert(pinion.to_global(Vector3.UP*pinion_floor).y>rim_top)
 		city.handwheel.rotation.y = -fmod(s.input_angle/2,TAU)
 		city.turn_flanks(s,s.input_angle,true)
 		check_flanks(city)
@@ -335,6 +375,7 @@ func run():
 	assert(not city.bench.visible)
 	assert(peak<22.0)
 	if not path:
+		check_gearbox(city)
 		for mode in 3: check_pickup(city,mode)
 		game.free()
 		game = preload("res://main.tscn").instantiate()

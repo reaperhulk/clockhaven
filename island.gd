@@ -189,7 +189,7 @@ var roof_finish := Finish.new()
 static func gear_height(r: float) -> float:
 	return minf(0.15,r*0.21)
 
-func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false, bore := 0.0) -> Node3D:
+func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, phase := 0.0, tint := BRASS, meshed := false, input_driven := false, bore := 0.0, shaft := Vector2.ZERO) -> Node3D:
 	var axle := group(parent,pos)
 	if upright:
 		axle.rotation.x = PI/2
@@ -206,6 +206,8 @@ func gear(parent, pos, r: float, teeth: int, upright := false, speed := 0.0, pha
 	wheel.add_child(part)
 	if bore>0:
 		wheel_parts.back().append(Metalwork.fold_casting(part,parent,bore*1.12,bore))
+	elif shaft.y>shaft.x:
+		drum(axle,UP*(shaft.x+shaft.y)*0.5,r*0.089,shaft.y-shaft.x,BRONZE,-1,8)
 	elif parent!=loose:
 		drum(axle,UP*(-0.05),r*0.089,0.14+h*3,BRONZE,-1,8)
 	return wheel
@@ -305,23 +307,44 @@ func cast_race(radius: float, teeth: int, tint: Color, detail := Metalwork.Detai
 	rim.bar(0,bore,radius,0.075,0.081,0.021,Color("58eee1"))
 	return rim.bake()
 
+# The output is suspended from a bridge until the lower arbor rises to
+# its seat. Keep the middle of the mesh open to show the passing teeth.
+const CLUTCH_Y := 0.496
+const AXLE_SPAN := 1.44
+var winding_idler: Node3D
+var deck_pinion: Node3D
+
+func shaft_bridge(parent,output: Vector3):
+	for i in 2:
+		var bearing := Metalwork.new(true)
+		var bore := 0.092 if i else 0.074
+		bearing.ring(bore,0.165,0.844,0.022,Color(BRONZE),24)
+		bearing.ring(bore,0.130,0.858,0.006,EDGE,24,Metalwork.SEATED)
+		bearing.bar(-PI/2,0.135,0.36,0.078,0.8445,0.019,BRASS)
+		bearing.attach(parent,metal).position = output.slide(UP)+Vector3.BACK*AXLE_SPAN*i
+	var bridge := Metalwork.new(true)
+	bridge.bar(0,-0.044,AXLE_SPAN+0.044,0.092,0.839,0.04,Color(BRONZE))
+	bridge.bar(0,0.04,AXLE_SPAN-0.04,0.043,0.861,0.004,EDGE)
+	bridge.attach(parent,metal).position = output.slide(UP)+Vector3.LEFT*0.36
+
 func gearbox(parent, origin):
 	var idler: Vector3 = origin + Vector3.FORWARD*42*0.047
 	var fixed := mesh_phase(PI,0,28,14)
 	# Expose the lower contact against the blue plate below the copper driver.
-	gear(parent,idler,14*0.047,14,false,2.0,fixed,Color("bedce4"),true,true)
+	winding_idler = gear(parent,idler,14*0.047,14,false,2.0,fixed,Color("bedce4"),true,true)
 	var input := idler+UP*0.46
-	var output := input+Vector3.FORWARD*1.44
+	var output := input+Vector3.FORWARD*AXLE_SPAN
 	drum(parent,idler+UP*0.23,0.095,0.52,GOLD)
-	drum(parent,output-UP*0.3,0.095,0.65,GOLD)
+	shaft_bridge(parent,output)
 	for teeth in Transmission.PAIRS:
 		var set_root := group(parent,Vector3.ZERO)
 		set_root.set_meta("joint",true)
 		var driver := gear(set_root,input,0.04*teeth.x,teeth.x,false,0,0,COPPER,true)
-		var driven := gear(set_root,output,0.04*teeth.y,teeth.y,false,0,0,BRASS,true)
+		var shaft := Vector2(CLUTCH_Y-output.y,0.02+1.5*gear_height(0.04*teeth.y))
+		var driven := gear(set_root,output,0.04*teeth.y,teeth.y,false,0,0,BRASS,true,false,0.,shaft)
 		# The smaller speed wheel has a shorter hub. Fit a collar up
 		# to the same pulley seat, independent of the selected ratio.
-		var top := output.y+0.02+1.5*minf(0.15,0.04*teeth.y*0.21)
+		var top := output.y+shaft.y
 		if top<OUTPUT_SEAT-0.00001:
 			drum(driven,UP*((top+OUTPUT_SEAT)/2-output.y),0.069,OUTPUT_SEAT-top,BRONZE,-1,12)
 		# These two shafts are animated by the clutch, not the scenery clock.
@@ -537,11 +560,12 @@ func update_bearings(state):
 		insert.position.y = SEATED_Y if prefit else SEATED_Y+0.42*(1.0-smoothstep(0.0,0.055,t))
 
 func drive_feeds(state):
+	var input := deck_angle(state)
 	for feed in feeds:
 		var shaft: Node3D = feed[0]
 		var site: int = feed[2]
 		var extent := 1.0
-		var turn: float = motion+state.feed_phase[site]
+		var turn: float = input+state.feed_phase[site]
 		shaft.position = feed[5]
 		if not state.levels[site]:
 			var active: bool = state.jobs.has(site)
@@ -682,14 +706,14 @@ func build_winding_lift():
 	Batch.bake_upright(lift_column)
 	winding_rail = group(self,LIFT_AXIS)
 	winding_rail.set_meta("joint",true)
-	for z in [-1.44,0.0,42*0.047]:
+	# Leave the underside of the suspended output free for the rising arbor.
+	var length := 42*0.047
+	for z in [0.0,length]:
 		drum(winding_rail,Vector3(0,0.5,z),0.32,1.0,DARK,-1,24)
 		for h in [0.12,0.88]:
 			drum(winding_rail,Vector3(0,h,z),0.34,0.12,GOLD,-1,24)
-	for side in [-1,1]:
-		var length := (1.44 if side<0 else 42*0.047)
-		for x in [-0.12,0.12]:
-			box(winding_rail,Vector3(x,0.5,side*length/2),Vector3(0.11,0.56,length-0.54),BRONZE)
+	for x in [-0.12,0.12]:
+		box(winding_rail,Vector3(x,0.5,length/2),Vector3(0.11,0.56,length-0.54),BRONZE)
 	Batch.bake_upright(winding_rail)
 
 const KEEL_Y := -2.14
@@ -868,11 +892,15 @@ func terrain():
 	drum(socket,UP*0.07,1.41,0.075,DARK,-1,48)
 	# A second pinion, keyed below the change gears, drives the
 	# central wheel without changing center distance on a shift.
-	var output := Vector3(0,0.39,4.34-42*0.047-1.44)
+	var output := LIFT_AXIS+UP*TAKEOFF_Y+Vector3.FORWARD*AXLE_SPAN
 	deck.add_child(belt)
 	belt.build(self,output.slide(UP)+UP*OUTPUT_SEAT,race_driver.position.slide(UP)+UP*districts.PIN_TOP)
 	var pitch := (output.z-core.z)/58.0
-	gear(deck,output,18*pitch,18,false,-1,0,STEEL,true)
+	# The raised timing mark must pass below the 24T driver. Shallow
+	# faces retain the same pitch and enamel profile in both LODs.
+	deck_pinion = gear(deck,output,18*pitch,18,false,0,0,STEEL,true,false,0.,
+		Vector2(-TAKEOFF_Y,CLUTCH_Y-TAKEOFF_Y))
+	gears.pop_back()
 	core_wheel = gear(socket,UP*0.20,40*pitch,40,false,0,0,COPPER,true)
 	gears.pop_back()
 	for i in 3: build_takeoff(i,pitch)
@@ -1483,9 +1511,20 @@ func fit_takeoff(branch: Takeoff, site: int, travel: float):
 	support.scale.y = raised*(1+(TAKEOFF_Y-RACE_TOP)*(1-fitted)/(RACE_TOP-sole))
 	support.position.y = sole*(1-support.scale.y)
 
+func deck_angle(state) -> float:
+	# While the deck is yawed away from the upper shaft the lower pair
+	# waits at its engagement angle. Derive that angle from remaining
+	# shaft travel so a shift or reload cannot move an unseated pinion.
+	var engaged_angle := motion
+	if not state.levels[0] and state.jobs.has(0):
+		engaged_angle += maxf(0.,STARTER_DEPLOYED-state.progress(0))*state.jobs[0].angle/state.local_ratio(0)
+	return engaged_angle
+
 func drive_takeoffs(state):
+	var engaged_angle := deck_angle(state)
+	deck_pinion.rotation.y = fmod(-engaged_angle,TAU)
 	var train: Train = Transmission.trains[0][0]
-	core_wheel.rotation.y = fmod(mesh_phase(PI,0,18,40)+motion*train.speeds[Train.CENTER],TAU)
+	core_wheel.rotation.y = fmod(mesh_phase(PI,0,18,40)+engaged_angle*train.speeds[Train.CENTER],TAU)
 	for i in takeoffs.size():
 		var branch := takeoffs[i]
 		var travel: float = 1.0 if state.levels[i] else (state.progress(i) if state.jobs.has(i) else 0.0)
@@ -2174,6 +2213,11 @@ func sample_opening(state, first: bool):
 	bench.position.z = lerpf(3.02,LIFT_AXIS.z,fold)
 	if bench.visible: light_lamps(state)
 	deck.visible = first or state.levels[0] > 0
+	# Form the teeth at full pitch only once the arbor has cleared the
+	# lower winding idler. Keep the spindle visible throughout the lift.
+	var face := smoothstep(0.31,STARTER_DEPLOYED,state.progress(0)) if first else 1.0
+	deck_pinion.visible = face>0.001
+	deck_pinion.scale.y = 0.48*maxf(0.001,face)
 	var deploy := smoothstep(0.0,0.14,lift)
 	deck.scale = Vector3.ONE*maxf(0.001,deploy*lerpf(0.42,1.0,lift))
 	bench.position.y = -0.25*fold
