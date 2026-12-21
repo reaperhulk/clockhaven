@@ -166,6 +166,10 @@ func play(t):
 	var inlaid := 0
 	var refunded := false
 	var braked := false
+	# The focused manual run earns the same pattern two tapestries early.
+	var earn_at := 9 if cards and "--bank-card" in OS.get_cmdline_user_args() else 11
+	var test_early := cards and "--check-drives" in OS.get_cmdline_user_args()
+	var early := false
 	for tick in 18000:
 		var n := W.count(s)
 		if n==36: break
@@ -215,6 +219,12 @@ func play(t):
 				if n==12:
 					continuity(s)
 					await t.capture("punch%d"%pass_id)
+		# Start the third offcut while the eye is still closed. A drop is
+		# judged on the current tapestry when the pointer is released.
+		if test_early and n==earn_at and not early and minf(W.progress(s,0),W.progress(s,1))>=2.32:
+			assert(W.inlay_slot(s)==-1 and W.embroidery(s)==2)
+			t.click(b.card(W.spool(s,1)[2]).get_center(),true,false)
+			early = true
 		var slot := W.inlay_slot(s)
 		if decorating and slot>=0:
 			var target: Vector2 = b.eye(g,n)
@@ -224,12 +234,22 @@ func play(t):
 			var old_angle := W.angle(s,1)
 			var old_trade := W.reward(s)
 			var match_yarn: int = W.spool(s,1)[slot]
-			var contrast := (slot==1 and not (cards and n==11)) or (cards and n>=12)
+			var contrast := (slot==1 and not (cards and n==earn_at)) or (cards and n>=12)
 			var dye := (match_yarn+1)%3 if contrast else match_yarn
-			if cards and n==11 and slot==2: await t.capture("punch")
+			if cards and n==earn_at and slot==2: await t.capture("punch")
 			assert(not W.inlay(s,slot,3))
 			if n==9 and slot==2: await t.capture("inlay")
-			t.pull(b.card(dye).get_center(),target)
+			if cards and n==earn_at and slot in [1,2]:
+				assert(b.card_result(s,w.inlays[n][0])=="No card")
+				assert(b.card_result(s,dye)==("New card" if slot==2 else "2/3 colours"))
+				if not (early and slot==2): t.click(b.card(dye).get_center(),true,false)
+				t.move_to(target)
+				assert(b.held==10+dye and W.reward(s)==old_trade and s.brass==cash)
+				await t.capture("offcut%d"%slot)
+				t.click(target,false,false)
+			else:
+				if n==0 and slot==0: await t.capture("first-inlay")
+				t.pull(b.card(dye).get_center(),target)
 			assert(s.brass==cash)
 			assert(w.inlays[n].size()==slot+1 and w.inlays[n][slot]==dye)
 			assert(not W.inlay(s,slot,dye) and W.angle(s,1)==old_angle)
@@ -237,7 +257,7 @@ func play(t):
 				assert(is_equal_approx(W.load_at(s),old_load*((100.-18.*(slot+1))/(100.-18.*slot) if cards and n>=12 else .94)) and W.reward(s)==old_trade)
 			else:
 				assert(is_equal_approx(W.reward(s),old_trade+W.PREMIUM) and W.load_at(s)==old_load)
-			if cards and n==11 and slot==2:
+			if cards and n==earn_at and slot==2:
 				t.wait_for_drive(0.)
 				assert(W.tricolour(w.inlays[n]) and not W.card_available(s))
 				await t.capture("rosette")
@@ -246,6 +266,10 @@ func play(t):
 				await t.capture("inlaid")
 				continuity(s)
 			inlaid += 1
+		if cards and n>earn_at and n<12 and not W.spool(s,0) and not W.spool(s,1):
+			assert(W.pattern(s)==w.inlays[earn_at] and not W.card_available(s))
+			assert(not W.feed_card(s,0,true) and not W.automatic(s))
+			await t.capture("banked%d"%n)
 		if cards and n>=12 and not W.spool(s,0) and not W.spool(s,1):
 			assert(W.card_available(s))
 			var j := 0 if auto_inlay else n%2
@@ -365,7 +389,7 @@ func play(t):
 		assert(linked==36 and stitched==72 and inlaid==(36 if auto_inlay else 108))
 		assert(w.premiums==(97 if auto_inlay else 25 if cards else 72) and w.relief==0)
 		if cards:
-			assert(loaded==24 and not W.card_available(s))
+			assert(loaded==24 and not W.card_available(s) and (not test_early or early))
 			print("Pattern cards ",loaded," | manual inlays ",inlaid)
 			assert(not W.automatic(s))
 		for i in 72:
@@ -374,7 +398,7 @@ func play(t):
 			var border = b.stations[i].cloth.material_override.get_shader_parameter("selvedge")
 			assert(int(border)==W.edge(s,i/2))
 			var seal = b.stations[i].cloth.material_override.get_shader_parameter("tricolour")
-			assert(seal==(cards and i/2>=11))
+			assert(seal==(cards and (i/2==earn_at or i/2>=12)))
 		assert(w.edges.size()==30 and (not fast or excess<90.))
 		assert(w.get("brocades",0)==w.edges.values().count(W.BROCADE))
 		# Older saves have no border history. Their links retain 22% relief.

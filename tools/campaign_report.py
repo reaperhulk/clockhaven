@@ -153,17 +153,20 @@ def openings(folder):
 def compare(active, hands_on):
     print("\n### One-second decisions with the new controls\n")
     print("Hands-on uses temporary cylinders, two-speed hoists, brass recovery, "
-          "earlier polishing passes, steam recovery, grafts across walkways, opals returned to mature trees, light trim instead of brocade in Starloom, Rainworks crossflow, Highlift water planning, Crown Line reservations and wide winding drums. The same save carries "
-          "forward through every section of each run. Time saved is local to the section. "
-          "Brass is the balance when leaving it.\n")
-    print("| Section | Time saved | Longest gap, active → hands-on | Brass, active → hands-on |")
-    print("| --- | ---: | ---: | ---: |")
-    for a, b in zip(active, hands_on):
+          "earlier polishing passes, steam recovery, grafts across walkways, opals returned to mature trees, light trim and manual contrasts in Starloom instead of brocade and automatic matches, Rainworks crossflow, Highlift water planning, Crown Line reservations and wide winding drums. The same save carries "
+          "forward through every section of each run. Both routes earn a Starloom card on tapestry twelve and use double rows from bay three. Time saved is local to the section. "
+          "Gestures and net brass compare active → hands-on. Net brass includes spending and earnings during the section. "
+          "Earlier choices still affect income.\n")
+    print("| Section | Time saved | Gestures | Longest gap | Net brass |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for i, (a, b) in enumerate(zip(active, hands_on)):
         if a["section"] not in ("garden", "gale", "delta", "prism", "ember", "orchard", "loom", "rain", "highlift", "crown_line"):
             continue
         saved = float(a["duration_s"]) - float(b["duration_s"])
-        print(f"| {title(a)} | {saved:+.1f} s | {gap(a)} → {gap(b)} | "
-              f"{float(a['brass']):,.0f} → {float(b['brass']):,.0f} |")
+        earned_a = float(a["brass"]) - float(active[i-1]["brass"])
+        earned_b = float(b["brass"]) - float(hands_on[i-1]["brass"])
+        print(f"| {title(a)} | {saved:+.1f} s | {a['gestures']} → {b['gestures']} | "
+              f"{gap(a)} → {gap(b)} | {earned_a:+,.0f} → {earned_b:+,.0f} |")
 
 
 def explorer(folder, names, routes):

@@ -484,7 +484,7 @@ jobs:
         if: matrix.suite == 'hands-on'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/hands-on.csv" python3 tools/check_godot.py --timeout 780 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --headless --script tests/industrial_route.gd -- --hands-on --pattern-card
 
       - name: Check playtest saves, chapter entry, Delta recovery and offline deployment
         if: matrix.suite == 'saves'
@@ -505,7 +505,7 @@ jobs:
         if: matrix.suite == 'saves'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/loom-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed
-          XDG_DATA_HOME="$RUNNER_TEMP/loom-card-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom-cards" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed --pattern-card
+          XDG_DATA_HOME="$RUNNER_TEMP/loom-card-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom-cards" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed --pattern-card --bank-card
           XDG_DATA_HOME="$RUNNER_TEMP/loom-auto-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom-auto" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed --pattern-card --auto-inlays
       - name: Verify Astrolabe torque, gear selection and live planetary speeds
         if: matrix.suite == 'saves'
@@ -525,7 +525,7 @@ jobs:
         if: matrix.suite == 'campaign'
         run: |
           mkdir -p "$RUNNER_TEMP/inspection/industry"
-          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 1500 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd
+          NORTH_CADENCE="$RUNNER_TEMP/inspection/industry/active.csv" ORGAN_WAV="$RUNNER_TEMP/inspection/industry/windglass.wav" NORTH_SHOTS="$RUNNER_TEMP/inspection/industry" xvfb-run -a python3 tools/check_godot.py --timeout 1500 --idle-timeout 180 --expect "PASS: industrial route and automatic cams" godot --audio-driver Dummy --script tests/industrial_route.gd -- --pattern-card --auto-inlays
           python3 tools/check_organ.py "$RUNNER_TEMP/inspection/industry/windglass.wav"
 
       - name: Share campaign timing without screenshots

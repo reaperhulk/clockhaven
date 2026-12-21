@@ -4,7 +4,7 @@ Open **Display → Start a fresh playtest**. Your regular save stays intact. The
 
 ## Starloom in Northreach
 
-1. At the end of bay two, try to earn a pattern card. What tells you that the pattern worked?
+1. Try to earn a pattern card before the end of bay two. Hold a repeated colour over the diamond. Can you predict what it will cost and whether it will make a new card? After finishing the cloth, how many tapestries are left before you can use your card?
 2. Hold the card over each bobbin and then over the diamond. Which drop would you choose for a faster finish? Which would you choose for more income?
 3. Use the diamond. Can you tell when the first inlay will land and what still needs your hand? Brake a bobbin and resume it. Is the next reward easy to spot?
 4. After another bay, which parts of weaving still feel worth doing yourself?

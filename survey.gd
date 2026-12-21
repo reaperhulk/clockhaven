@@ -300,7 +300,7 @@ func goal(s,site: int,route: int) -> Array:
 	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
 		if s.Weave.card_available(s): return ["Drag the card to the diamond","Auto inlays   •   Bobbins keep manual control"]
 		if s.Weave.shuttle(s)>=0: return ["Draw the shuttle from teal to gold","Embroider the cloth to cut tension"]
-		if s.Weave.inlay_slot(s)>=0: return ["Drag a free offcut to the diamond","Three distinct inlay colours make a pattern card"]
+		if s.Weave.inlay_slot(s)>=0: return ["Drag a free offcut to the diamond","3 colours unlock double rows from bay 3"]
 		if s.Weave.ready(s): return ["Drag between the two bobbins","Link the tensioners to unlock inlays"]
 		if s.fleet.weaving.park>=0: return ["Tap the braked bobbin","Resume weaving on both sides"]
 		if s.Weave.fits(s,0) or s.Weave.fits(s,1): return ["Drag yarn onto a gold ring","Match colours to cut load by 24%"]

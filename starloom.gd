@@ -22,7 +22,6 @@ var wide := false
 var focus := -1
 var held := -1
 var stage := -1
-var picked_slot := -1
 var heard := -1
 var inlets := []
 var stations := []
@@ -264,7 +263,6 @@ func press(g,p: Vector2) -> bool:
 		held = 51
 		return true
 	stage = W.count(g.state)
-	picked_slot = W.inlay_slot(g.state)
 	for k in 4:
 		if g.north.organ.button(k+4).has_point(p): held = 30+k
 	if stage==W.SIZE: return true
@@ -323,7 +321,8 @@ func release(g,p: Vector2):
 		if not W.copy_order(s,j):
 			warn("Copy after six tapestries onto an empty bobbin for 18M")
 			return
-	elif k>=10 and picked_slot>=0 and eye(g,stage).distance_to(p)<36:
+	elif k>=10 and eye(g,stage).distance_to(p)<36 and W.inlay_slot(s)>=0:
+		var picked_slot := W.inlay_slot(s)
 		if not W.inlay(s,picked_slot,k-10): return
 		if W.tricolour(s.fleet.weaving.inlays[stage]):
 			if stage<W.CARD_AT-1: warn("Pattern card woven   •   Use from bay three")
@@ -370,6 +369,16 @@ func forecast_hint(s,j: int,dye: int) -> String:
 	var speed := "%.1f rpm"%f.z if f.z>0. else "Stall"
 	return "%s   •   %.1f / %.1f N·m   •   %s → %s"%[pair(s,int(f.w)),f.x,f.y,"Upper" if j else "Lower",speed]
 
+# An offcut can still pay trade or save tension when it rules out a card.
+# Keep the previously earned pattern visible in the explanation.
+func card_result(s,dye: int) -> String:
+	var n := W.count(s)
+	if n==W.SIZE-1: return "Final cloth"
+	var used: Array = s.fleet.weaving.get("inlays",{}).get(n,[])
+	if dye in used or (used.size()==2 and used[0]==used[1]):
+		return "No card" if W.pattern(s).is_empty() else "Keep card"
+	return "New card" if used.size()==2 else "%d/3 colours"%(used.size()+1)
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
@@ -409,25 +418,39 @@ func overlay(h) -> Array:
 			var center := Vector2(1115+i*33,184)
 			h.draw_circle(center,10,TEXT[W.spool(s,1)[i]] if i<punched else h.EDGE)
 			if i==punched: h.ring(center,12,h.MINT)
-	elif slot>=0 and n>=6:
+	elif slot>=0:
 		var accents: Array = w.get("inlays",{}).get(n,[])
-		var possible: bool = slot<2 or accents[0]!=accents[1]
-		h.label(812,191,("3 colours → card in bay 3" if n<W.CARD_AT else "3 colours → new card") if possible else "Repeat   •   No new card",16,h.GOLD,true)
+		var goal := "3 colours → 2× rows in bay 3" if n<W.CARD_AT else "3 colours → new pattern"
+		if n==W.SIZE-1: goal = "Last inlays   •   Trade or speed"
+		elif slot==2 and accents[0]==accents[1]: goal = "Repeat   •   No new card"
+		h.label(812,191,goal,16,h.GOLD,true)
 		for i in 3:
 			var center := Vector2(1115+i*33,184)
 			h.draw_circle(center,10,TEXT[accents[i]] if i<slot else h.EDGE)
 			if i==slot: h.ring(center,12,h.MINT)
+	elif n<W.SIZE-1 and W.tricolour(w.get("inlays",{}).get(n,[])):
+		var when := "Bay 3" if n<W.CARD_AT-1 else "Next cloth"
+		h.label(812,191,"%s   •   2× rows and auto inlays"%when,17,h.MINT,true)
+	elif n<W.CARD_AT and not W.spool(s,0) and not W.spool(s,1) and not W.pattern(s).is_empty():
+		var saved := W.pattern(s)
+		var remaining := W.CARD_AT-n
+		h.label(812,191,"Card saved   •   2× in %d %s"%[remaining,"cloth" if remaining==1 else "cloths"],16,h.MINT,true)
+		for i in 3: h.draw_circle(Vector2(1115+i*33,184),10,TEXT[saved[i]])
 	else: h.label(812,191,sub,17,h.GOLD,true)
 	var match_dye: int = W.spool(s,1)[slot] if slot>=0 else -1
 	for k in 3:
 		var box := card(k)
 		var y := box.position.y
 		h.panel(811,y,397,52,h.PANEL,h.GOLD if held==10+k else TEXT[k],10)
-		h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
-		h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(s,mini(n,35),k),W.LOAD[k]],15,h.WHITE)
-		if slot>=0:
-			var amount := "+%s/turn"%h.amount(roundi(trade*W.PREMIUM)) if trade>0 else "+0.20 trade"
-			h.label(1015,y+22,amount if k==match_dye else "−%d%% load"%W.contrast(s),15,h.MINT if k==match_dye else h.GOLD,true)
+		if slot>=0 and not (held in range(10,13) and hit(g,g.north.pointer)>=0):
+			h.label(824,y+22,"%s   •   Free inlay"%W.YARN[k],17,TEXT[k],true)
+			var amount := "+%s brass/turn"%h.amount(roundi(trade*W.PREMIUM)) if trade>0 else "+0.20 trade"
+			h.label(824,y+43,amount if k==match_dye else "−%d%% load"%W.contrast(s),15,h.MINT if k==match_dye else h.GOLD,true)
+			var result := card_result(s,k)
+			h.label(1003,y+32,result,15,h.FAINT if result in ["No card","Keep card"] else h.WHITE,true)
+		else:
+			h.label(824,y+22,"%s   •   %dM brass"%[W.YARN[k],W.PRICE[k]/1000000],17,TEXT[k],true)
+			h.label(824,y+43,"%.1f turns   •   %.0f N·m at the bobbin"%[W.turns(s,mini(n,35),k),W.LOAD[k]],15,h.WHITE)
 		for j in 2:
 			var used := n==W.SIZE or k in W.spool(s,j)
 			var p := Vector2(1146+j*35,y+25)
@@ -524,14 +547,14 @@ func overlay(h) -> Array:
 				if held in [0,1]: tip = link_name(W.style(n,held))+"   •   Release on the other bobbin"
 		if W.embroidery(s): info += "   •   Gold −%d%%"%(14*W.embroidery(s))
 		if slot>=0:
-			tip = "Free inlay   •   %s for trade or another colour for less load"%W.YARN[match_dye]
+			tip = "Drag to diamond   •   %s for trade, others for less load"%W.YARN[match_dye]
 			if n>=6 and n<W.SIZE-1 and held<0:
 				var used: Array = w.get("inlays",{}).get(n,[])
 				if slot==2 and used[0]!=used[1]:
 					tip = "Drag %s to the diamond for a new pattern card"%W.YARN[3-used[0]-used[1]]
 				elif slot<2 and W.pattern(s).is_empty():
 					tip = "Drag yarn to the diamond   •   Use three different colours for a card"
-		if W.shuttle(s)>=0: tip = "Draw the shuttle from teal to gold to embroider the cloth"
+		if W.shuttle(s)>=0 and not (slot>=0 and held in range(10,13)): tip = "Draw the shuttle from teal to gold to embroider the cloth"
 		if held<0 and slot<0 and not W.ready(s) and W.shuttle(s)<0 and notice and Time.get_ticks_msec()<until: tip = notice
 		if W.active(s) and (v.z<=0. or not s.couplings[4]):
 			tip = "Stalled   •   Select 24 → 40 and press 1"
@@ -539,11 +562,15 @@ func overlay(h) -> Array:
 		if held in range(10,13) and stage==n:
 			var j := hit(g,g.north.pointer)
 			var dye := held-10
-			if j>=0:
+			if slot>=0 and eye(g,n).distance_to(g.north.pointer)<36:
+				var gain := "−%d%% load"%W.contrast(s)
+				if dye==match_dye: gain = "+%s brass/turn"%h.amount(trade*W.PREMIUM) if trade>0 else "+0.20 trade"
+				tip = "Free %s   •   %s   •   %s"%[W.YARN[dye],gain,card_result(s,dye)]
+			elif j>=0:
 				if dye in W.spool(s,j): tip = "Already used   •   Choose a different colour"
 				elif not W.fits(s,j): tip = "Bobbin full   •   Wait for the current band"
 				elif s.brass<W.PRICE[dye]: tip = "Need more brass"
-				elif W.running(s,j) or w.park==j: tip = "Queue %s   •   The current load stays the same"%W.YARN[dye]
+				elif W.running(s,j) or w.park==j: tip = "Queue %s   •   %dM brass   •   No load change"%[W.YARN[dye],W.PRICE[dye]/1000000]
 				else: tip = forecast_hint(s,j,dye)
 		elif held in [20,21] and stage==n and n>=6:
 			var j := held-20
