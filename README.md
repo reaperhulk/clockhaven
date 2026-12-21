@@ -650,6 +650,7 @@ Run `CAPTURE_DIR=/tmp/clockhaven-inspection godot --headless -s tests/active_for
 | `inspection-fieldwork` | Highlift, silk mill and fleet, North Locks, Crossdrive, High Noon and High Line |
 | `inspection-workshops` | Castings, lighting, roofs and Skyport |
 | `inspection-motion` | Eastworks, Twinfalls crank inspection, Bench, Brassworks and winder frames |
+| `inspection-saves` | Orchard, Starloom, Astrolabe and Rainworks chapter replays with save checks |
 | `inspection-chapters` | Chapter picker, Duets, Night Post, Sky Bells, Encore and the Crown Line reservation replay |
 | `inspection-progression` | Pacing, branch comparisons, district lifts and route data |
 
