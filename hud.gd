@@ -3894,11 +3894,13 @@ const CONTROL_FOOTER := 646
 var control_bounds := {}
 
 func control_section(x: int, y: int, title: String, rows: Array):
-	control_bounds[title] = Rect2(x,y-24,450,42+33*(rows.size()-1)+30)
+	# Seven rows share the same vertical space as six above the second heading.
+	var spacing := 28 if rows.size()==7 else 33
+	control_bounds[title] = Rect2(x,y-24,450,42+spacing*(rows.size()-1)+30)
 	label(x,y,title,24,GOLD,true)
 	draw_line(Vector2(x,y+12),Vector2(x+450,y+12),EDGE)
 	for i in rows.size():
-		var line := y+42+i*33
+		var line := y+42+i*spacing
 		label(x,line,rows[i][0],16,MINT)
 		label(x+178,line,rows[i][1],16,WHITE)
 
@@ -4245,6 +4247,7 @@ func controls_menu():
 				["Bell → rim","Move the bell"],
 				["Teal sockets","Correct strike count"],
 				["Hub → bell","Play all three"],
+				["Gold bell → +","Mark next after first strike"],
 				["9","Kingdom survey"]])
 		elif game.north.hours.inside:
 			control_section(670,175,"Kingdom Clocks   [0]",[
@@ -5144,7 +5147,7 @@ func controls_menu():
 			return
 		if game.north.hours.inside and game.state.Chorus.ready(game.state):
 			label(147,673,"Each pass of a hand rings its bell. Drag between towns to preview a gear swap before you release.",17,WHITE,false,986)
-			label(147,698,"Match all three strike counts. After the last score you can play any combination for free.",16,MINT,false,986)
+			label(147,698,"Pull a ringing gold bell to + to mark its next socket. Tap the check to undo before the score ends.",16,MINT,false,986)
 			return
 		if game.north.hours.inside:
 			label(147,673,"Drag from the hub to preview your arrival. Release when the second ring lands on the teal hour.",17,WHITE,false,986)

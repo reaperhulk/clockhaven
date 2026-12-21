@@ -841,6 +841,10 @@ Once all twelve watches have passed, link the clocks with V. Each town takes one
 
 Dawn, Market, Vespers and Moonrise each have six scores with a different chord per movement. The three hands share one load and the same input travel. Each performance costs 480 million brass, earns 15 trade plus five per gold bell, and adds a new enamel ornament to every dial. Open rehearsal after the last score lets players arrange their own rhythms without further costs or rewards.
 
+After a gold bell’s first strike, the player can mark the next score’s gold socket while the current score plays. Any subset of the three bells can be marked or cleared. The final strike, trade and enamel use the original sockets. Only then do the marked bells move. The player still chooses the next gear arrangement. The last score has no successor and opens the Sunline alongside free rehearsal.
+
+The rendered replay in `tests/chime_capture.gd` prepares 69 sockets across 23 transitions. It checks the original strike counts against audio events during Dawn, cancellation, invalid placements, save and reload, a stopped drive, offline completion, control panel bounds and entry into the Sunline.
+
 The active replay matches every gold accent. The exploratory replay accepts the first socket giving the right count. Tests solve every score on all three Delta feeds, compare the first performance’s audio events to the requested strike counts, and verify phase, stalling, reload and offline completion. Set `CHORUS_FRAMES` to a directory on the rendered replay to capture a twelve-second rehearsal. Run `python3 tools/chime_movie.py DIRECTORY chime.mp4` with FFmpeg installed to mix the bell sample at the recorded pitches, gains and frame times.
 
 ## Sunline

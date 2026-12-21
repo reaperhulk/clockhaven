@@ -228,6 +228,11 @@ jobs:
           cp "$RUNNER_TEMP/sound/lift.wav" "$RUNNER_TEMP/inspection/lift.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
 
+      - name: Mark the next gold bells across all Grand Chime movements
+        if: matrix.suite == 'audio'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/chime-echoes" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/chime-echoes" xvfb-run -a python3 tools/check_godot.py --timeout 210 --expect "PASS: Chime echoes" godot --audio-driver Dummy --script tests/chime_capture.gd
+
       - name: Follow early links through the three Kingdom Clocks
         if: matrix.suite == 'motion'
         run: |

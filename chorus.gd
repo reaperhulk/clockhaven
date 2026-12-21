@@ -86,6 +86,60 @@ static func hang(s,i: int,j: int) -> bool:
 	s.fleet.chorus.bells[i] = j
 	return true
 
+# A gold strike frees the next socket on this dial. The live bell
+# remains on its current pin through the last crossing of the score.
+static func echoes(s) -> int:
+	return s.fleet.chorus.get("echoes",0) if active(s) else 0
+
+static func gold(s,i: int) -> bool:
+	return count(s)<SIZE and s.fleet.chorus.bells[i]==accent(count(s),i)
+
+static func sounded(s,i: int) -> int:
+	var hand: float = s.fleet.hours.hand[i]
+	return strikes(hand,tick(s,i)-hand,s.fleet.chorus.bells[i])
+
+static func can_mark(s,i: int) -> bool:
+	return active(s) and count(s)+1<SIZE and i in range(3) and gold(s,i) and sounded(s,i)>0 and not echoes(s)&(1<<i)
+
+static func mark(s,i: int,j: int) -> bool:
+	if not can_mark(s,i) or j!=accent(count(s)+1,i): return false
+	s.fleet.chorus.echoes = echoes(s)|(1<<i)
+	return true
+
+static func unmark(s,i: int) -> bool:
+	if i not in range(3) or not echoes(s)&(1<<i): return false
+	s.fleet.chorus.echoes = echoes(s)&~(1<<i)
+	return true
+
+static func fits(s,i: int,k: int) -> bool:
+	var delta := sweep(s,i,k)
+	var wanted := target(s,i)
+	for j in 12:
+		if strikes(s.fleet.hours.hand[i],delta,j)==wanted: return true
+	return false
+
+static func exchange(s) -> Array:
+	for i in 3:
+		if not fits(s,i,H.fitted(s,i)):
+			return [i,s.fleet.hours.pairs.find(part(count(s),i))]
+	return []
+
+static func lesson(s) -> Array:
+	if not ready(s): return ["Open the Grand Chime","Bring the three clocks together"]
+	var n := count(s)
+	if n==SIZE: return ["Follow the Sunline   [T]","Or rehearse any rhythm for free"]
+	if active(s):
+		for i in 3:
+			if can_mark(s,i): return ["Visit %s"%H.NAME[i],"Pull the bell to the next gold ring"]
+		return ["Playing %s"%NAMES[n/6],"Each pass rings a bell"]
+	if matched(s): return ["Pull the hub to the bell","480M brass   •   +15 trade, +5 per gold"]
+	var pair := exchange(s)
+	if pair: return ["Drag %s"%H.NAME[pair[0]],"Onto %s to change gears"%H.NAME[pair[1]]]
+	for i in 3:
+		if forecast(s,i,s.fleet.chorus.bells[i])!=target(s,i):
+			return ["Visit %s"%H.NAME[i],"Drag the bell to a matching socket"]
+	return []
+
 static func matched(s) -> bool:
 	if not ready(s): return false
 	if count(s)==SIZE: return true
@@ -128,5 +182,8 @@ static func finish(s):
 	if n<SIZE:
 		w.reward += 15+5*bonus
 		w.log.append([s.fleet.hours.pairs.duplicate(),w.bells.duplicate(),bonus])
+		for i in 3:
+			if echoes(s)&(1<<i): w.bells[i] = accent(n+1,i)
+	w.erase("echoes")
 	w.start = -1.
 	s.Honey.tune(s)

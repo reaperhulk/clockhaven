@@ -1,6 +1,7 @@
 extends RefCounted
 const C = preload("res://chorus.gd")
 const H = preload("res://hours.gd")
+const RAIL := Rect2(824,543,376,53)
 const STEP := TAU/12.
 const U := Vector3.UP
 const Z := Vector3.BACK
@@ -105,7 +106,8 @@ func tick(g,delta: float):
 		for i in 3:
 			var now := C.tick(s,i)
 			var step: float = angle_difference(previous[i]*STEP,now*STEP)/STEP
-			if C.strikes(previous[i],step,w.bells[i]): sound(g,i,seen if finished else n)
+			var bell: int = w.log[seen][1][i] if finished and seen>=0 and n==seen+1 else w.bells[i]
+			if C.strikes(previous[i],step,bell): sound(g,i,seen if finished else n)
 	if playing:
 		for i in 3: previous[i] = C.tick(s,i)
 	else: previous.clear()
@@ -130,7 +132,11 @@ func press(v,g,p: Vector2):
 	v.order = C.count(s)
 	var i := at(p)
 	if i>=0: v.held = i
-	elif not C.active(s):
+	elif v.order==C.SIZE and RAIL.has_point(p): v.held = 7
+	elif C.active(s):
+		if C.can_mark(s,v.focus) and v.hub(g,s.fleet.chorus.bells[v.focus]).distance_to(p)<44: v.held = 5
+		elif C.echoes(s)&(1<<v.focus) and v.hub(g,C.accent(v.order+1,v.focus)).distance_to(p)<38: v.held = 6
+	else:
 		if v.hub(g).distance_to(p)<45: v.held = 3
 		elif v.hub(g,s.fleet.chorus.bells[v.focus]).distance_to(p)<44: v.held = 4
 		else: note = "Drag the bell around the rim"
@@ -146,6 +152,13 @@ func release(v,g,p: Vector2):
 			g.north.view_hours(g,k)
 			return
 		if not C.swap(s,k,j): return
+	elif k==7:
+		if RAIL.has_point(p): g.north.view_rail(g)
+		return
+	elif k==6:
+		if v.nearest(g,p)!=C.accent(v.order+1,v.focus) or not C.unmark(s,v.focus): return
+	elif k==5:
+		if not C.mark(s,v.focus,v.nearest(g,p)): return
 	elif k==4:
 		if not C.hang(s,v.focus,v.nearest(g,p)): return
 	elif v.hub(g,s.fleet.chorus.bells[v.focus]).distance_to(p)>45: return
@@ -190,6 +203,9 @@ func overlay(v,h) -> Array:
 	h.label(823,156,name,24,h.GOLD,true)
 	h.label(823,187,"Tap to visit   •   Drag between rows to swap" if not live else "Tap a town to see its clock",17,h.WHITE)
 	var needs_gears := false
+	var in_tune := 0
+	var bonus := 0
+	var projected := H.fitted(s,focus)
 	var swap_to := at(pointer) if not live and v.held in range(3) else -1
 	var preview: bool = swap_to>=0 and swap_to!=v.held
 	for i in 3:
@@ -200,10 +216,11 @@ func overlay(v,h) -> Array:
 		var travel := C.sweep(s,i,k)
 		var count := C.strikes(s.fleet.hours.hand[i],travel,slot)
 		var want := count if encore else C.target(s,i)
-		var can := count==want
-		if not can:
-			for j in 12:
-				if C.strikes(s.fleet.hours.hand[i],travel,j)==want: can = true
+		if i==focus: projected = k
+		if count==want:
+			in_tune += 1
+			if not encore and slot==C.accent(n,i): bonus += 5
+		var can := count==want or C.fits(s,i,k)
 		needs_gears = needs_gears or not can
 		var y := row(i).position.y
 		h.panel(821,y,384,101,h.PANEL,h.GOLD if changed else h.MINT if i==focus else h.EDGE,13)
@@ -211,38 +228,92 @@ func overlay(v,h) -> Array:
 		h.label(929,y+29,H.NAME[i],19,h.WHITE,true)
 		var status := "Move bell" if can else "Swap gears"
 		if live:
-			count = C.strikes(s.fleet.hours.hand[i],C.tick(s,i)-s.fleet.hours.hand[i],slot)
-			status = "Playing"
+			count = C.sounded(s,i)
+			status = "Marked" if C.echoes(s)&(1<<i) else "Mark next" if C.can_mark(s,i) else "Playing"
 		elif count==want: status = "In tune"
 		h.label(929,y+57,"%d → %d    •    %s"%[pair,60-pair,status],16,h.FAINT)
 		h.label(929,y+84,"%d / %d strikes"%[count,want],17,h.MINT if live or count==want else h.GOLD)
-		if not encore and w.bells[i]==C.accent(n,i): h.label(1117,y+84,"+5",17,h.GOLD,true)
+		if not encore and slot==C.accent(n,i) and (live or count==want): h.label(1117,y+84,"+5",17,h.GOLD,true)
 	if live:
 		tip = "Each pass rings one bell   •   All three hands share the drive"
 		h.draw_rect(Rect2(825,569,375,9),h.EDGE)
 		h.draw_rect(Rect2(825,569,375*C.progress(s),9),h.MINT)
+		if n+1<C.SIZE: tip = guide(v,h,s,focus,n,bell,tip)
 		if s.Honey.rpm(s)<.01: tip = "Stalled   •   Select Reduction"
 	else:
 		if not needs_gears: tip = "Move the bell around the rim   •   Teal sockets match the requested count"
 		if ok: tip = "Drag hub to bell for rehearsal   •   T to open the Sunline" if encore else "Drag the clock hub to its bell to play   •   480M brass"
-		h.ring(center,32,h.MINT if ok else h.EDGE)
+		h.ring(center,32,h.MINT if in_tune==3 else h.EDGE)
+		var sweep := C.sweep(s,focus,projected)
 		for j in 12:
 			var pos: Vector2 = v.hub(g,j)
-			var valid := encore or C.forecast(s,focus,j)==C.target(s,focus)
-			var gold := not encore and j==C.accent(n,focus)
+			var valid := encore or C.strikes(s.fleet.hours.hand[focus],sweep,j)==C.target(s,focus)
+			var gold := valid and not encore and j==C.accent(n,focus)
 			var ink: Color = h.GOLD if gold else h.MINT if valid else h.FAINT
 			if j!=bell:
 				h.draw_circle(pos,15,h.INK)
 				h.draw_circle(pos,6 if valid else 3,ink)
 			h.ring(pos,29 if j==bell else 16,ink)
 			if hover==j: h.ring(pos,34,h.WHITE)
-		var text := "+5 trade per gold socket" if not encore else "Try any rhythm   •   No trade cost"
-		h.label(825,577,text,18,h.GOLD,true)
+		if not encore:
+			var text := "15 trade   •   +5 per gold bell"
+			if preview: text = "After swap   •   %d of 3 in tune"%in_tune
+			elif ok:
+				text = "%d trade   •   Mark gold bells live"%(15+bonus) if n+1<C.SIZE else "%d trade   •   Unlock the Sunline"%(15+bonus)
+				if bonus<15 and n+1<C.SIZE: tip = "Hub to bell to play   •   480M   •   Or move a bell to gold"
+			if needs_gears and not preview:
+				var pair := C.exchange(s)
+				tip = "Drag %s onto %s to swap gears"%[H.NAME[pair[0]],H.NAME[pair[1]]] if n<2 else "Swap gears to match strike counts   •   Goals for a hint"
+			elif not ok and not preview:
+				for i in 3:
+					if C.forecast(s,i,w.bells[i])!=C.target(s,i):
+						tip = "Drag the bell to a teal or gold socket" if i==focus else "Tap %s to move its bell"%H.NAME[i]
+						break
+			if hover>=0:
+				var hits_here := C.forecast(s,focus,hover)
+				if hits_here==C.target(s,focus):
+					text = "%d strikes   •   "%hits_here+("Gold   +5 trade" if hover==C.accent(n,focus) else "In tune")
+					tip = "Release to place   •   Mark the next bell after the first strike" if n+1<C.SIZE and hover==C.accent(n,focus) else "Release to place"
+				else:
+					text = "%d strikes   •   Need %d"%[hits_here,C.target(s,focus)]
+					tip = "Aim for teal or gold   •   Release off the rim to cancel"
+			h.label(825,577,text,18,h.GOLD,true)
 	if preview: tip = "Gold frames show the result   •   Release outside the rows to cancel"
-	if v.held>=0:
+	if v.held in range(6) and v.order==n:
 		var src := home(v.held) if v.held<3 else center if v.held==3 else Vector2(v.hub(g,bell))
-		if src.distance_to(pointer)>8: g.north.arrow(h,src,pointer)
+		var end := pointer
+		if v.held in [4,5] and v.nearest(g,pointer)>=0:
+			end = v.hub(g,v.nearest(g,pointer)).move_toward(src,35.)
+		if src.distance_to(end)>8: g.north.arrow(h,src,end)
+	if encore:
+		h.panel(824,543,376,53,h.PANEL,h.GOLD,13)
+		h.label(824,577,"Sunline   [T]   →",20,h.GOLD,true,376)
 	var load := C.load_for(s,swap_to,v.held) if preview else C.load_for(s)
 	var rpm: float = s.Honey.rpm(s) if live else s.Rain.forecast(s,load).z
 	h.label(825,631,"%.1f N·m feed    •    %.1f rpm    •    F1 help"%[load,rpm],16,h.WHITE)
 	return [title,note if note else tip]
+
+func guide(v,h,s,i: int,n: int,bell: int,fallback: String) -> String:
+	var marked := C.echoes(s)&(1<<i)
+	var tip := fallback
+	if marked or C.can_mark(s,i):
+		var src: Vector2 = v.hub(h.game,bell)
+		var dst: Vector2 = v.hub(h.game,C.accent(n+1,i))
+		h.draw_circle(dst,25,h.INK)
+		h.ring(dst,25,h.MINT if marked else h.GOLD)
+		h.label(dst.x-24,dst.y+7,"✓" if marked else "+",22,h.MINT if marked else h.GOLD,true,48)
+		if marked:
+			tip = "Next bell marked   •   Tap the check to undo"
+		else:
+			h.ring(src,30,h.GOLD)
+			if v.held<0:
+				var a := src.move_toward(dst,34)
+				h.game.north.arrow(h,a,a.move_toward(dst,36),h.GOLD,false)
+			if v.held==5 and dst.distance_to(h.game.north.pointer)<39:
+				h.ring(dst,30,h.WHITE)
+				return "Release to mark   •   The bell moves after the last note"
+			return "Drag the ringing bell to +   •   Set its next gold socket"
+	for j in 3:
+		if C.can_mark(s,j): return "Tap %s to mark its next bell"%H.NAME[j]
+	if not marked and C.gold(s,i): return "After the first strike, pull this bell to its next gold socket"
+	return tip
