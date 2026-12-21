@@ -20,8 +20,8 @@ func trace(a,v,g,p: Vector2):
 		g.play_sound(a.REEL if undo else g.SEAT,-12.,p.x)
 	elif d.path.size()>N.LIMIT: note = "Ten pipes used   •   Tap an earlier clock to unwind"
 	elif d.path.size()==1 and k==d.day.noon.end: note = "Leave at least one clock between A and B"
-	elif N.paired(d.day.noon) and k in d.day.noon.links[d.path.back()]:
-		note = "No valid pair that way   •   Follow a teal clock"
+	elif k in d.day.noon.links[d.path.back()]:
+		note = "No valid pair that way   •   Follow a teal pipe" if N.paired(d.day.noon) else "No way to B within ten pipes   •   Follow a teal pipe"
 	else: note = "Trace the dashed pipes from the end of the teal line"
 
 func board(a,v,h,d: Dictionary) -> Array:
@@ -29,11 +29,17 @@ func board(a,v,h,d: Dictionary) -> Array:
 	var t: Dictionary = d.day.noon
 	var watch := N.paired(t)
 	var path: Array = d.path
-	a.shade_plan(h)
+	a.shade_plan(h,Color("031526c4"),650)
+	var exits := N.exits(a.A.EDGES,t,path)
 	h.panel(242,119,796,49,h.INK,h.EDGE,12)
 	var hover: int = a.hit(v,g,h.mouse)
 	var heading := "Trace A to B   •   %d / 10 pipes   •   Hover over a clock to compare shafts"%(path.size()-1)
-	if hover>=0:
+	if hover in exits:
+		var load: float = a.A.load_for(g.state,path+[hover])
+		var kind := "Peak" if watch else "Pipe"
+		var gate: float = .25/a.A.ratio(g.state,hover)
+		heading = "Next %d / 10   •   %s %.3f / %.3f N·m   •   Single gate %.3f turns"%[path.size(),kind,N.score(t,load,0.).x,t.load,gate]
+	elif hover>=0:
 		var rate: float = a.A.ratio(g.state,hover)
 		heading = "%d / 10 pipes   •   This clock draws %.3f N·m   •   Single gate %.3f turns"%[path.size()-1,.55*rate,.25/rate]
 	h.label(242,151,heading,18,h.WHITE,true,796)
@@ -54,7 +60,9 @@ func board(a,v,h,d: Dictionary) -> Array:
 		for j in t.links[i]:
 			if i>=j: continue
 			h.draw_line(points[i],points[j],h.INK,8.,true)
-			h.draw_dashed_line(points[i],points[j],h.FAINT,2.,6.,true,true)
+			var next: bool = (i==path.back() and j in exits) or (j==path.back() and i in exits)
+			if next: h.draw_dashed_line(points[i],points[j],h.MINT,4.,8.,true,true)
+			else: h.draw_dashed_line(points[i],points[j],h.FAINT,2.,6.,true,true)
 	if t.has("first_path"):
 		for j in t.first_path.size()-1:
 			var a1 := points[t.first_path[j]]
@@ -66,7 +74,7 @@ func board(a,v,h,d: Dictionary) -> Array:
 	for k in 25:
 		var p := points[k]
 		var label := "A" if k==path.front() else "B" if k==t.end else ""
-		var reachable: bool = k in t.links[path.back()] and k not in path and N.possible(a.A.EDGES,t,path,k)
+		var reachable := k in exits
 		var col: Color = h.GOLD if k==t.end else h.MINT if k in path or reachable else h.FAINT
 		var r := 21 if label else 13
 		h.draw_circle(p,r,h.INK)
@@ -74,12 +82,14 @@ func board(a,v,h,d: Dictionary) -> Array:
 		if label: h.label(p.x-20,p.y+7,label,19,col,true,40)
 		else: h.draw_circle(p,5,col)
 		if k==path.back(): h.ring(p,r+5,h.MINT)
+		if reachable: h.ring(p,r+4,h.MINT)
 		if k==hover: h.ring(p,r+8,h.WHITE)
+	if exits.is_empty(): note = "No route left   •   Tap an earlier clock to unwind or choose Redraw"
 	if watch:
 		var leg := 1 if N.first(t) else 2
 		var guide := "Leave a second route open   •   Ten pipes per run" if leg==1 else "Gold pipes reserved   •   Tap this crossing to restart"
 		return ["Double Watch   •   %d / 12   •   Route %d / 2   •   %d / 24 medals"%[t.index+1,leg,N.total(d.day,true)],note if note else guide]
-	return ["High Noon   •   Crossing %d / 12   •   %d / 24 medals"%[t.index+1,N.total(d.day)],note if note else "Follow built pipes   •   Tap an earlier clock to unwind"]
+	return ["High Noon   •   Crossing %d / 12   •   %d / 24 medals"%[t.index+1,N.total(d.day)],note if note else "Trace a teal pipe   •   Tap an earlier clock to unwind"]
 
 func targets(h,d: Dictionary,angle := -1.):
 	var t: Dictionary = d.day.noon

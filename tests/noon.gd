@@ -2,6 +2,10 @@ extends "res://tests/industrial_route.gd"
 const A = preload("res://aurora.gd")
 const D = A.Day
 const Trial = D.Noon
+var continuations := {}
+var rejected := false
+var checked := 0
+var blocked := 0
 var fastest := []
 var lightest := []
 var shared := []
@@ -11,6 +15,10 @@ var physical = preload("res://tests/daybreak.gd").new()
 func solve(s,trial: Dictionary,path: Array):
 	if path.back()==trial.end:
 		if path.size()<3: return
+		for i in range(1,path.size()):
+			var prefix := path.slice(0,i)
+			if not continuations.has(prefix): continuations[prefix] = []
+			if path[i] not in continuations[prefix]: continuations[prefix].append(path[i])
 		var effort := A.load_for(s,path)
 		for j in range(1,path.size()-1):
 			var angle := maxf(physical.travel(s,path,Trial.RUNS[trial.index],0,j),physical.travel(s,path,Trial.RUNS[trial.index],path.size()-1,j))
@@ -24,6 +32,18 @@ func solve(s,trial: Dictionary,path: Array):
 	if path.size()>Trial.LIMIT: return
 	for k in trial.links[path.back()]:
 		if k not in path: solve(s,trial,path+[k])
+
+# Compare the highlighted neighbors with all complete simple routes,
+# independently of the board's reverse search and remaining-pipe count.
+func check_exits(t: Dictionary):
+	for prefix in continuations:
+		var available := Trial.exits(A.EDGES,t,prefix)
+		var valid: Array = continuations[prefix]
+		assert(available.size()==valid.size())
+		for k in t.links[prefix.back()]:
+			assert((k in available)==(k in valid))
+			if k not in prefix and k not in valid: blocked += 1
+		checked += 1
 
 func tap(p: Vector2):
 	pull(p,p)
@@ -69,7 +89,26 @@ func run():
 		fastest = []
 		lightest = []
 		shared = []
+		continuations.clear()
 		solve(s,d.day.noon,d.path.duplicate())
+		check_exits(d.day.noon)
+		# Try a connected but unfinishable branch through the real input
+		# path. The last valid clock must remain available for undo.
+		if not rejected:
+			for prefix in continuations:
+				if prefix.size()<2 or prefix.size()>=Trial.LIMIT: continue
+				for k in d.day.noon.links[prefix.back()]:
+					if k in prefix or k in continuations[prefix]: continue
+					for point in prefix.slice(1): tap(a.point(v,game,point))
+					assert(d.path==prefix)
+					tap(a.point(v,game,k))
+					assert(d.path==prefix and a.day.noon.note.begins_with("No way"))
+					await capture("noon-blocked")
+					tap(a.point(v,game,prefix.front()))
+					assert(d.path==[prefix.front()] and not a.day.noon.note)
+					rejected = true
+					break
+				if rejected: break
 		assert(fastest and lightest)
 		if not shared: split += 1
 		var goals := [shared] if shared else [fastest,lightest]
@@ -78,6 +117,7 @@ func run():
 			var path: Array = goals[j][0]
 			var m: int = goals[j][1]
 			if i==1 and not j:
+				game.hud.mouse = a.point(v,game,path[1])
 				await capture("noon-trace")
 				key(KEY_F1)
 				await capture("noon-help")
@@ -126,6 +166,8 @@ func run():
 				wait_for_drive(.15)
 			assert(not s.Beacons.High.active(s))
 			assert(Trial.earned(d.day,i)==(3 if shared or j else 2))
+	assert(rejected and blocked>0)
+	print("High Noon | ",checked," route prefixes | ",blocked," blocked continuations")
 	assert(split==5 and Trial.total(d.day)==24 and not d.day.has("noon"))
 	assert(s.fleet.beacons.trade==trade+24*Trial.PRIZE)
 	assert(d.routes==original and d.day.records==saved)

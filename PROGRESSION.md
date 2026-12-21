@@ -1355,6 +1355,8 @@ Complete all 23 Daybreak meetings to open twelve crossings. Missed suns stay ava
 
 Each clock draws 0.55 N·m times its shaft speed relative to the drive. Its shutter takes a quarter or half of a local revolution. A faster shaft opens sooner and costs more torque. Teal rewards the lowest total pipe load. Gold rewards the smallest number of drive turns until the lights meet. Switching gear changes real time and stall margin while the turn target stays fixed. The game searches the player's connected paths and meeting points for both optima. Each medal pays 300 trade once, up to 7,200 total. No further unlock depends on these medals.
 
+During High Noon, the board searches back from B through unused clocks. It highlights a neighbor only if the trip through it can still finish within ten pipes. The same check guards taps and drags. Earlier clocks still undo steps, including on old saves that already reached a dead end. The replay independently enumerates all complete paths and checks every partial route against the board.
+
 On the chapter save, five crossings require separate routes to achieve both targets. The rendered test earned 24 medals in 17 launches over 171 simulated seconds with known solutions and one second per action. This measures execution only. Time spent exploring branches and comparing clock loads needs player testing. Track this challenge separately from time to Daybreak.
 
 ## Double Watch · optional optimization after Daybreak

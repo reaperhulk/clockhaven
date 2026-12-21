@@ -325,12 +325,11 @@ func overlay(v,c,h) -> Array:
 	var title := "Star hunt   •   Route %d"%(i+1) if hunt else "Aurora   •   Route %d / 24"%(i+1)
 	return [title,tip,plans if ready else []]
 
-func shade_plan(h):
-	var shade := Color("03152688")
+func shade_plan(h,shade := Color("03152688"),bottom := 610):
 	var clear := Color(shade,0.)
 	h.draw_polygon(PackedVector2Array([Vector2(0,114),Vector2(1280,114),Vector2(1280,180),Vector2(0,180)]),PackedColorArray([clear,clear,shade,shade]))
-	h.draw_rect(Rect2(0,180,1280,430),shade)
-	h.draw_polygon(PackedVector2Array([Vector2(0,610),Vector2(1280,610),Vector2(1280,664),Vector2(0,664)]),PackedColorArray([shade,shade,clear,clear]))
+	h.draw_rect(Rect2(0,180,1280,bottom-180),shade)
+	h.draw_polygon(PackedVector2Array([Vector2(0,bottom),Vector2(1280,bottom),Vector2(1280,bottom+54),Vector2(0,bottom+54)]),PackedColorArray([shade,shade,clear,clear]))
 
 func draw_plan(h,g,points: PackedVector2Array,path: Array,i: int,job: Array,goal: int,ready: bool):
 	shade_plan(h)

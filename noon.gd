@@ -128,14 +128,40 @@ static func select(s,i: int,watch := false) -> bool:
 static func connected(d: Dictionary) -> bool:
 	return d.day.has("noon") and d.path.size()>=3 and d.path.back()==d.day.noon.end
 
-# A simple path starting at A can only contain this connected prefix
-# in one order. Reject dead ends before the player commits another pipe.
-static func possible(edges: Array,t: Dictionary,path: Array,k: int) -> bool:
-	if not paired(t): return true
-	var prefix := pipes(edges,path+[k])
-	for mask in t.viable:
-		if mask&prefix==prefix: return true
-	return false
+# Flood back from B through unused clocks. A neighbor one pipe away
+# must still be able to complete the crossing inside the remaining budget.
+static func exits(edges: Array,t: Dictionary,path: Array) -> Array:
+	var options := []
+	if path.size()>LIMIT or path.back()==t.end: return options
+	if paired(t):
+		# Each viable mask is a simple route with a disjoint partner.
+		# It can only contain this prefix in one order starting at A.
+		var prefix := pipes(edges,path)
+		for k in t.links[path.back()]:
+			if k in path: continue
+			var need := prefix|pipes(edges,[path.back(),k])
+			for mask in t.viable:
+				if mask&need==need:
+					options.append(k)
+					break
+		return options
+	var distance := PackedInt32Array()
+	distance.resize(t.links.size())
+	distance.fill(-1)
+	var queue := [t.end]
+	distance[t.end] = 0
+	var index := 0
+	while index<queue.size():
+		var at: int = queue[index]
+		index += 1
+		if distance[at]>=LIMIT-path.size(): break
+		for k in t.links[at]:
+			if k in path or distance[k]>=0: continue
+			distance[k] = distance[at]+1
+			queue.append(k)
+	for k in t.links[path.back()]:
+		if distance[k]>=0 and (k!=t.end or path.size()>1): options.append(k)
+	return options
 
 static func extend(s,k: int) -> bool:
 	if k not in range(25) or not s.Beacons.High.Stars.Aurora.Day.inside(s) or s.Post.busy(s): return false
@@ -144,9 +170,7 @@ static func extend(s,k: int) -> bool:
 	var path: Array = d.path
 	if k in path:
 		path.resize(path.find(k)+1)
-	elif connected(d) or path.size()>LIMIT or k not in d.day.noon.links[path.back()]: return false
-	elif k==d.day.noon.end and path.size()==1: return false
-	elif not possible(s.Beacons.High.Stars.Aurora.EDGES,d.day.noon,path,k):
+	elif k not in exits(s.Beacons.High.Stars.Aurora.EDGES,d.day.noon,path):
 		return false
 	else: path.append(k)
 	d.day.meet = 1 if connected(d) and path.size()==3 else -1

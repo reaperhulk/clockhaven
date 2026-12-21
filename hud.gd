@@ -3974,7 +3974,7 @@ func controls_menu():
 					var paired: bool = game.state.Beacons.High.Stars.Aurora.Day.Noon.paired(game.state.fleet.beacons.aurora.day.noon)
 					control_section(670,175,"Double Watch" if paired else "High Noon",[
 						["Crossing number","Restart or switch pairs" if paired else "Switch routes"],
-						["Trace A to B","Use up to ten pipes"],
+						["Trace teal pipes","A to B in ten pipes or less"],
 						["Tap earlier clock","Unwind to that clock"],
 						["Redraw","Start the path again"],
 						["Interior clock","Pick a meeting point"],

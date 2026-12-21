@@ -1272,7 +1272,7 @@ Mint plays the Aurora glass shutter. Amber strikes a shorter wooden resonator an
 
 After all 23 Daybreak meetings, choose **High Noon**. Missed suns can wait. To try it immediately, use **Display → Choose chapter → Songlines → High Noon**. This temporary session leaves your main save untouched.
 
-Follow existing pipes from A to B with taps or a drag. Leave at least one clock between them and use at most ten pipes. Tap an earlier clock to unwind, or choose **Redraw** after you reach B. Hover over clocks to compare them. A faster shaft opens a shutter in fewer turns of the shared drive but draws more torque.
+Follow existing pipes from A to B with taps or a drag. Teal dashes and double rings show the next clocks that still allow a complete route. Hover to preview the new total torque against the medal target. Leave at least one clock between them and use at most ten pipes. Tap an earlier clock to unwind, or choose **Redraw** after you reach B. Hover over clocks to compare them. A faster shaft opens a shutter in fewer turns of the shared drive but draws more torque.
 
 Pick an interior clock to meet, slide the brass pin into the ring, and launch. The teal medal rewards the lowest total pipe torque. Gold rewards the fewest drive turns until both lights meet. The two targets can require different routes. Each medal pays 300 trade once. A crossing stays open until you have both, then the next unfinished one opens. Select another number to switch crossings. **All suns** takes you back to Daybreak.
 
