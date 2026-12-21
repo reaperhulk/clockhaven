@@ -304,7 +304,7 @@ For a 30 fps capture of the Skywire inspection, point `SKY_FILM` at an empty dir
 
 Open **Display → Choose chapter → Night Post**. This starts a temporary session without Duets. The first load holds four units.
 
-1. Pack the two roofs immediately east of W. Tap W to dispatch. Try to stamp both orders before the car returns.
+1. Pack the two roofs immediately east of W. Note the trade and time. Unpack both, then tap the farther one first. Can you add the nearer one using its badge? Which order would you send? Tap W and try to stamp both deliveries.
 2. Choose **Ride along**. Does the gold ring make it clear where and when to tap? Does the trolley turn and unload smoothly?
 3. During a run, queue a trip on the other line and then edit it. Which car do you expect to move next?
 4. On a fresh map, count out four roofs east from W and select the fourth. Select the third roof from the left one row above, then the first roof east of W. Try **Save 2 spans** and **Undo sort**. Can you see which part of the trip changed? Compare the two time estimates.

@@ -4180,6 +4180,7 @@ func controls_menu():
 			control_section(670,175,"Night Post",[
 				["Number","Weight of one order"],
 				["Tap roofs in order","Pack one colour"],
+				["+0 spans","Return delivery earns 6 extra"],
 				["Tap a stop again","Remove from route"],
 				["W / E","Send from that winch"],
 				["Save spans","Sort to cut detours"],

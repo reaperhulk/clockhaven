@@ -38,6 +38,7 @@ func play(t):
 	assert(d.opened)
 	await t.capture("post")
 	var total := 0
+	var returns := 0
 	var last := -1
 	for j in 78:
 		if P.count(s)==P.SIZE: break
@@ -67,9 +68,10 @@ func play(t):
 				assert(s.fleet.post.mark)
 			t.wait_for_drive(.5)
 		total += order.size()
+		returns += P.returns(s.Wire.tree(s),order)
 		assert(P.count(s)==total and not P.active(s),str([j,order,total,s.fleet.post]))
 	assert(total==78 and d.flags.size()==78)
-	assert(P.reward(s)==(1248 if t.decision==1. or t.fieldwork else 936))
+	assert(P.reward(s)==(1248 if t.decision==1. or t.fieldwork else 936)+6*returns)
 	await t.capture("post-done")
 	t.key(KEY_ESCAPE)
 	t.settle()

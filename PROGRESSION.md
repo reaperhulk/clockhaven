@@ -994,11 +994,13 @@ Each of three rounds serves every roof once. Letters fit four units, parcels fit
 
 Each tray upgrade changes the pinion. Letters use 1.2 measures of water per span at cruise, parcels 0.9 and instruments 0.6. Express unlocks in round two and halves those amounts at a higher torque requirement. Shifting preserves shaft progress within the span. A loaded car costs more torque until its parcels are unloaded. A stop costs an extra 0.22 spans of input for each acceleration and braking ramp and 0.44 for the stationary turntable. Straight junctions preserve velocity unless the next order is due. Runs saved with the earlier drive finish on the old gearing.
 
+A badge shows the extra spans from appending a stop. Every edge from the new address to the current return path adds two spans. A roof on that path adds none. Its delivery earns 6 extra trade when the car arrives from a child roof. Carrying it outbound adds weight and the extra halt takes time. On the opening line, the nearest two roofs earn 24 trade outbound or 30 farthest first, before postmarks. Swapping the order or sorting updates the prediction. The receipt follows the actual direction of arrival, including during offline progress.
+
 The map estimates travel at steady speed, accounting for turns, each load drop and automatic gear selection. The estimate excludes time waiting in the queue. The optional sort follows each branch out and back once, unloading on the outward leg. This minimizes spans on the installed tree. The fastest order can differ because turns and cargo change the timing.
 
 At a delivery the roof lowers the parcels, then the paired hatch leaves close. Wheel rotation follows the actual distance travelled, including acceleration and braking. The next car starts only after the first returns home.
 
-The chapter test took about 13m 22s with one queued trip and 78 postmarks. The independent comparison in `tests/post_model.gd` uses the same layout, no postmarks and Express whenever available. One order at a time took 16m 30s across 588 spans. Grouping them into 30 trips took 11m 57s across 374 spans. Both earned 936 trade. The comparison excludes decision time and measures each trip to the next whole second.
+The chapter test took about 13m 22s with one queued trip and 78 postmarks. The 31 trips earned 1,452 trade. Run the chapter alone with `godot --headless --script tests/focused_route.gd -- post` and add `--explore` for the reverse packing order with slower decisions. The independent comparison in `tests/post_model.gd` uses the same layout, no postmarks and Express whenever available. One order at a time took 16m 30s across 588 spans. Grouping them into 30 trips took 11m 57s across 374 spans. Single trips earned 936 trade. The grouped route earned 1,140 including 34 return bonuses. The comparison excludes decision time and measures each trip to the next whole second.
 
 ## Sky Bells
 

@@ -34,6 +34,12 @@ func _initialize():
 	assert(P.distance_fraction(legacy)==smoothstep(0.,.8,P.phase(legacy)))
 	legacy.advance_offline(240.)
 	assert(P.count(legacy)==1)
+	var home = s.simulation_copy()
+	assert(P.send(home,[2,1],false) and P.reward(home)==0)
+	for step in 100:
+		if P.incoming(home)==1: break
+		home.advance(.25)
+	assert(P.incoming(home)==1 and P.reward(home)==12 and P.stamp(home,1))
 	var single := compare(s,false)
 	var packed := compare(s,true)
 	for field in 3: assert(packed[field]<single[field])
@@ -91,6 +97,12 @@ func _initialize():
 	s.advance_offline(240.)
 	assert(not P.send(s,[1,7],false))
 	assert(P.send(s,[7],false) and s.fleet.post.path[0]==27)
+	assert(P.reward(home)==12 and home.save_game()==OK)
+	var restored = preload("res://kingdom.gd").new()
+	restored.restore(0.)
+	restored.advance_offline(300.)
+	restored.advance_offline(300.)
+	assert(P.reward(restored)==34 and restored.fleet.post.returns==1)
 	print("PASS: postal routing, pump continuity and load")
 	quit()
 
@@ -99,6 +111,7 @@ func _initialize():
 func compare(origin,grouped: bool) -> Array:
 	var s = origin.simulation_copy()
 	var elapsed := 0.
+	var returns := 0
 	for j in 78:
 		if P.count(s)==P.SIZE: break
 		var stops := preload("res://tests/post.gd").pack(s,false)
@@ -108,7 +121,17 @@ func compare(origin,grouped: bool) -> Array:
 		var path := P.route(net,stops)
 		assert(not P.problem(s,sorted) and sorted.size()==stops.size())
 		assert(P.route(net,sorted).size()<=path.size())
+		if grouped:
+			for k in range(1,stops.size()+1):
+				var draft := stops.slice(0,k)
+				var extras := P.additions(s,draft)
+				var spans := P.route(net,draft).size()
+				for roof in net:
+					var trial := draft+[roof]
+					if P.problem(s,trial): assert(not extras.has(roof))
+					else: assert(extras[roof]==P.route(net,trial).size()-spans)
 		var eta := P.estimate(s,path,stops,P.tier(s)>0)
+		returns += P.returns(net,stops)
 		var start := elapsed
 		assert(P.send(s,stops,P.tier(s)>0))
 		for step in 300:
@@ -117,7 +140,8 @@ func compare(origin,grouped: bool) -> Array:
 			elapsed += 1.
 		assert(not P.active(s))
 		assert(absf(elapsed-start-eta)<maxf(3.,eta*.25),str([stops,elapsed-start,eta]))
-	assert(P.reward(s)==936)
+	assert(s.fleet.post.get("returns",0)==returns and P.reward(s)==936+6*returns)
+	print("Return deliveries ",returns," | ",P.reward(s)," trade")
 	return [s.fleet.post.runs,s.fleet.post.distance,elapsed]
 
 # Each edge in the union of the requested paths must be crossed twice.

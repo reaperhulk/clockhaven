@@ -24,7 +24,18 @@ func run():
 	g.update_camera()
 	assert(d.opened)
 	await shot("post-start")
-	for n in [4,9,1]: press(g,v.wire.point(v,g,n))
+	press(g,v.wire.point(v,g,4))
+	g.hud.queue_redraw()
+	await shot("post-choices")
+	if output:
+		assert(d.additions[1]==0 and d.additions[5]==2 and d.additions[9]==6 and not d.additions.has(26))
+		press(g,v.wire.point(v,g,1)+Vector2(49,-22))
+		assert(d.stops==[4,1])
+		g.hud.queue_redraw()
+		await shot("post-return")
+		assert(d.premium==6 and not P.reward(s))
+		press(g,v.wire.point(v,g,1))
+	for n in [9,1]: press(g,v.wire.point(v,g,n))
 	assert(d.stops==[4,9,1])
 	g.hud.queue_redraw()
 	await shot("post-detour")
@@ -61,6 +72,9 @@ func run():
 	if folder:
 		await film(g,s,d,folder)
 		return
+	assert(P.incoming(s)<0)
+	press(g,d.CAR)
+	assert(d.riding and not s.fleet.post.mark)
 	var clock := 1.05
 	var start := P.phase(s)
 	var pos: Vector3 = d.tram.position
@@ -97,7 +111,7 @@ func run():
 			clock += .5
 			assert(clock<5400.)
 		assert(not P.active(s))
-		if j==0: assert(P.count(s)==3 and s.fleet.post.mileage==[4,2])
+		if j==0: assert(P.count(s)==3 and s.fleet.post.mileage==[4,2] and P.reward(s)==54)
 		if P.count(s)==78: break
 		var parcel := Route.pack(s,false)
 		for n in parcel:
@@ -108,6 +122,15 @@ func run():
 		if P.tier(s)>0 and not changed:
 			g.hud.queue_redraw()
 			await shot("post-upgrade")
+			if output:
+				assert(d.other.begins_with("Express"))
+				press(g,d.ALTERNATE.get_center())
+				assert(d.fast)
+				g.hud.queue_redraw()
+				await shot("post-express")
+				assert(d.other.begins_with("Standard"))
+				press(g,d.ALTERNATE.get_center())
+				assert(not d.fast)
 			press(g,d.SHIFT.get_center())
 			assert(d.fast)
 			changed = true
@@ -116,7 +139,8 @@ func run():
 		press(g,v.wire.point(v,g,s.Wire.source(s.Wire.tree(s),parcel[0])))
 		assert(P.active(s))
 	assert(P.count(s)==78 and d.flags.size()==78)
-	assert(s.fleet.post.seals==78 and P.reward(s)==1248)
+	assert(s.fleet.post.seals==78 and P.reward(s)==1248+6*s.fleet.post.returns)
+	print("Postmarks and returns | ",s.fleet.post.returns," returns | ",P.reward(s)," trade")
 	await shot("post-done")
 	if output: print("Post map draw calls ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	print("PASS: courier input | ",clock," seconds | ",s.fleet.post.seals," seals | ",s.fleet.post.runs," runs")
@@ -142,6 +166,8 @@ func film(g,s,d,folder: String):
 		if frame==33:
 			press(g,Vector2(640,340))
 			assert(s.fleet.post.mark)
+			press(g,d.CAR)
+			assert(d.riding and s.fleet.post.mark)
 		g._process(1./60.)
 		var bay: Array = d.cars[0][2][3]
 		if s.fleet.post.leg==1:

@@ -3,6 +3,7 @@ extends RefCounted
 ## returns empty. Deliveries and load changes occur exactly at the mast.
 const Music = preload("res://skybells.gd")
 const SIZE := 78
+const RETURN_PAY := 6
 const NAMES := ["Letters","Parcels","Instruments"]
 
 static func open(s) -> bool:
@@ -15,7 +16,7 @@ static func count(s) -> int:
 	return s.fleet.post.done.size() if s.fleet.has("post") else 0
 
 static func reward(s) -> int:
-	return 12*count(s)+4*s.fleet.post.seals+Music.reward(s) if count(s) else 0
+	return 12*count(s)+4*s.fleet.post.seals+RETURN_PAY*s.fleet.post.get("returns",0)+Music.reward(s) if count(s) else 0
 
 static func tier(s) -> int:
 	return s.fleet.post.round if active(s) else mini(2,count(s)/26)
@@ -77,6 +78,32 @@ static func compact(net: Dictionary,stops: Array) -> Array:
 static func visit(branches: Dictionary,n: int,stops: Array,order: Array):
 	if n in stops: order.append(n)
 	for child in branches.get(n,[]): visit(branches,child,stops,order)
+
+# An appended delivery replaces the empty return from the last stop.
+# Only the edges outside that return path are travelled twice more.
+static func additions(s,stops: Array) -> Dictionary:
+	var result := {}
+	if not stops or mass(s,stops)>=capacity(s): return result
+	var net: Dictionary = s.Wire.tree(s)
+	var home := ancestors(net,stops.back())
+	for n in net:
+		if problem(s,stops+[n]): continue
+		var branch: int = n
+		var extra := 0
+		while branch not in home:
+			branch = net[branch]
+			extra += 2
+		result[n] = extra
+	return result
+
+# An ancestor of the previous delivery lies on its way back to the
+# winch. The train will enter that roof from a child, even on a trip
+# that continues down a different branch afterwards.
+static func returns(net: Dictionary,stops: Array) -> int:
+	var total := 0
+	for i in range(1,stops.size()):
+		if stops[i] in ancestors(net,stops[i-1]): total += 1
+	return total
 
 static func pending(s,n: int) -> bool:
 	return active(s) and n in s.fleet.post.stops
@@ -262,6 +289,8 @@ static func finish(s):
 		w.cargo -= weight(s,n)
 		w.done[28*w.round+n] = w.mark
 		w.seals += int(w.mark)
+		if s.Wire.tree(s).get(w.path[w.leg],-1)==n:
+			w.returns = w.get("returns",0)+1
 	w.mark = false
 	w.leg += 1
 	w.distance += 1

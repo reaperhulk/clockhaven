@@ -19,6 +19,11 @@ var stops := []
 var original := []
 var quote_key := []
 var quote := ""
+var other := ""
+var premium := 0
+var additions := {}
+const ALTERNATE := Rect2(758,640,196,46)
+const CAR := Vector2(640,340)
 var note := ""
 var fast := false
 var heard := -1
@@ -300,15 +305,17 @@ func release(v,g,p: Vector2):
 	if not riding and not P.active(s) and P.Music.ready(s) and bells.ENTRY.has_point(p):
 		bells.enter(s)
 		return
-	if SHIFT.has_point(p) and P.tier(s)>0:
+	var compare: bool = not riding and (stops.size()>0 or P.queued(s).size()>0) and ALTERNATE.has_point(p)
+	if (SHIFT.has_point(p) or compare) and P.tier(s)>0:
 		if P.active(s): P.shift(s)
 		fast = not fast
 		g.play_sound(g.SEAT,-10.)
 		g.save()
 		return
-	if riding and p.distance_to(Vector2(640,340))<135 and P.stamp(s,P.incoming(s)):
-		g.play_sound(g.SEAT,-10.)
-		g.save()
+	if riding and P.active(s) and p.distance_to(CAR)<135:
+		if P.stamp(s,P.incoming(s)):
+			g.play_sound(g.SEAT,-10.)
+			g.save()
 		return
 	if riding or RIDE.has_point(p):
 		riding = not riding
@@ -336,6 +343,12 @@ func release(v,g,p: Vector2):
 		g.play_sound(g.SEAT,-12.)
 		return
 	var n: int = v.wire.hit(v,g,p)
+	if stops and not P.queued(s):
+		for roof in additions:
+			var center: Vector2 = v.wire.point(v,g,roof)+Vector2(49,-22)
+			if Rect2(center-Vector2(25,20),Vector2(50,40)).has_point(p):
+				n = roof
+				break
 	if n<0: return
 	if P.stamp(s,n):
 		g.play_sound(g.SEAT,-10.)
@@ -377,7 +390,7 @@ func overlay(v,h) -> Array:
 	var job: Dictionary = s.fleet.post if live else {}
 	var k := P.tier(s)
 	var title := "Night Post   •   %d / 78 deliveries   •   +%d trade"%[P.count(s),P.reward(s)-P.Music.reward(s)]
-	var help := "Tap numbered roofs in order, then tap their winch to send"
+	var help := "Pick one colour   •   Numbers are weights   •   12 trade each"
 	var queue := P.queued(s)
 	var draft := queue if queue else stops
 	var path := P.route(net,draft)
@@ -395,7 +408,7 @@ func overlay(v,h) -> Array:
 	elif path:
 		tint = v.wire.TINT[path[0]/27]
 		help = "Tap %s to send   •   %d halts   •   %.2f N·m"%["E" if path[0] else "W",P.cams(path,draft).count(true)-1,P.demand(s,path[0],mass,fast)]
-	elif P.count(s)==P.SIZE: help = "All three rounds delivered   •   %d postmarks"%s.fleet.post.seals
+	elif P.count(s)==P.SIZE: help = "All delivered   •   Open Sky Bells for the next route"
 	if not riding: h.panel(65,96,1150,596,Color("081b2cf2"),Color("536579"),24)
 	h.panel(528,640,224,46,h.INK,GOLD,12)
 	h.label(528,670,"Route map" if riding else "Ride along",17,GOLD,true,224)
@@ -403,7 +416,14 @@ func overlay(v,h) -> Array:
 		h.panel(961,640,228,46,h.INK,GOLD,12)
 		h.label(961,670,"Express   ×2" if fast else "Standard   ×1",17,GOLD,true,228)
 	if riding:
-		if P.incoming(s)>=0 and not job.mark: h.draw_circle(Vector2(640,340),135.,GOLD,false,3.,true)
+		if live and job.stops:
+			if P.incoming(s)>=0 and not job.mark:
+				h.draw_circle(CAR,135.,GOLD,false,3.,true)
+				h.draw_arc(CAR,142.,-PI/2,TAU*(1.-P.phase(s))-PI/2,80,h.WHITE,4.,true)
+			elif not job.mark:
+				var away: int = job.path.find(job.stops[0],job.leg+1)-job.leg-1
+				help = "Stamp in %d span%s   •   Tap the car when the ring turns gold"%[away,"" if away==1 else "s"]
+				h.draw_circle(CAR,135.,Color(h.WHITE,.35),false,2.,true)
 		return [title,help if live else "Tap to return to the map"]
 	var action := "Sky Bells" if not live and P.Music.ready(s) else "Edit queue" if queue else "Undo sort" if original else ""
 	if not action and stops.size()>1:
@@ -414,18 +434,34 @@ func overlay(v,h) -> Array:
 		h.label(274,670,action,17,GOLD,true,217)
 	h.panel(88,640,168,46,h.INK,h.EDGE,12)
 	h.label(88,670,"Skywire",17,h.WHITE,true,168)
-	h.label(103,137,"Night Post",24,GOLD,true)
+	if not path:
+		h.label(103,137,"Night Post",24,GOLD,true)
+		if live and P.incoming(s)>=0 and net.get(job.path[job.leg],-1)==P.incoming(s):
+			h.label(79,157,"Return   +6 on delivery",14,CYAN,false,206)
 	h.label(320,136,"Round %d   •   %s"%[k+1,P.NAMES[k]],18,h.WHITE)
 	h.label(641,136,("Queued" if queue else "Next load")+"   %d / %d"%[mass,P.capacity(s)],17,tint)
 	var summary := "Tap a roof to pack"
-	if P.count(s)==P.SIZE: summary = "%d postmarks"%s.fleet.post.seals
+	if P.count(s)==P.SIZE: summary = "%d stamps   •   %d returns"%[s.fleet.post.seals,s.fleet.post.get("returns",0)]
 	elif path:
-		var key := [path,draft.duplicate(),fast,k,s.drive,s.governor,s.couplings[4],s.Honey.gear(s),P.legacy(s)]
+		var key := [path,draft.duplicate(),fast,k,s.drive,s.governor,s.couplings[4],s.Honey.gear(s),P.legacy(s),P.count(s),live,not queue.is_empty()]
 		if key!=quote_key:
 			quote_key = key
+			premium = P.RETURN_PAY*P.returns(net,draft)
+			additions = {} if queue else P.additions(s,draft)
+			if k:
+				var alt := P.estimate(s,path,draft,not fast)
+				other = ("Standard" if fast else "Express")+"   "+("~%d s"%ceili(alt) if is_finite(alt) else "Stall")
 			var eta := P.estimate(s,path,draft,fast)
 			quote = "%d spans   •   "%(path.size()-1)+("~%d s"%ceili(eta) if is_finite(eta) else "Stalled")
 		summary = quote
+		h.label(100,136,"+%d trade"%(12*draft.size()+premium),19,GOLD,true,165)
+		if premium: h.label(79,157,"Return bonus   +%d"%premium,14,CYAN,false,206)
+		if k:
+			h.panel(768,640,176,46,h.INK,h.EDGE,12)
+			h.label(758,669,other,16,h.WHITE,false,196)
+		if additions and not live:
+			help = "Send %s   •   %.2f N·m   •   "%["E" if path[0] else "W",P.demand(s,path[0],mass,fast)]
+			help += "+0 spans   +6 trade" if 0 in additions.values() else "Badges show extra spans"
 	h.label(892,136,summary,17,h.WHITE,false,238)
 	var points := PackedVector2Array()
 	for n in 28: points.append(v.wire.point(v,g,n))
@@ -456,6 +492,13 @@ func overlay(v,h) -> Array:
 		var pump := n in [0,27]
 		var done := P.delivered(s,n)
 		if done: color = GOLD if s.fleet.post.done[k*28+n] else Color("648096")
+		if path and not queue and not pump and not done and n not in draft and not P.pending(s,n):
+			if additions.has(n):
+				var extra: int = additions[n]
+				var ink: Color = CYAN if not extra else h.WHITE
+				h.panel(p.x+28,p.y-35,42,25,NAVY,ink,8)
+				h.label(p.x+28,p.y-17,"+%d"%extra,15,ink,true,42)
+			else: color = Color("546379")
 		var radius := 30. if pump else 22.
 		if pump or done:
 			v.duet.dot(h,p,radius+5.,color)
