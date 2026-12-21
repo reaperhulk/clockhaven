@@ -17,6 +17,8 @@ var root: Node3D
 var inside := false
 var wide := false
 var held := -1
+var crossed := false
+var last_point := Vector2.ZERO
 var focus := -1
 var heard := -1
 var units := []
@@ -221,7 +223,18 @@ func hit(g,p: Vector2) -> int:
 		if center.distance_to(p)<35 or Rect2(center-Vector2(100,16),Vector2(64,32)).has_point(p): return j
 	return -1
 
+func trace(g,p: Vector2):
+	if crossed or held not in [0,1] or wide: return
+	var s = g.state
+	if stamp!=A.count(s) or not A.can_link(s) or A.active(s) or s.fleet.dials.trim: return
+	var socket := target(g)
+	var near := Geometry2D.get_closest_point_to_segment(socket,last_point,p)
+	crossed = near.distance_to(socket)<=25.
+	last_point = p
+
 func press(g,p: Vector2) -> bool:
+	crossed = false
+	last_point = p
 	held = -1
 	if not inside:
 		if g.north.loom.inside and not g.north.loom.wide and A.open(g.state) and LINK.has_point(p):
@@ -261,6 +274,8 @@ func release(g,p: Vector2):
 			if not A.arm(s): return
 		elif d.trim:
 			if not join or not A.engage(s,2): return
+		elif crossed and join and target(g).distance_to(p)>32:
+			if not A.engage(s,k,true): return
 		elif target(g).distance_to(p)>32 or not A.engage(s,k):
 			return
 	g.play_sound(g.LATCH,-6.)
@@ -305,6 +320,7 @@ func overlay(h) -> Array:
 	if wide: return [title,"V or tap to return to the dial"]
 	var tip := "Drag either drive to the gold socket to aim the pointer"
 	var preview := -1
+	var planning: bool = A.active(s) and (d.trim or d.armed) and n%12!=11
 	var setting: bool = d.trim or (n>=24 and A.active(s) and not d.armed)
 	if A.active(s):
 		tip = "Aiming   •   The pointer stops just ahead of the star"
@@ -316,6 +332,12 @@ func overlay(h) -> Array:
 	elif not A.active(s) and not d.trim:
 		if s.brass<A.PRICE: tip = "Need 24M brass for a star"
 		elif s.Honey.pending(s): tip = "Wait for the bee to finish"
+		elif A.can_link(s):
+			tip = "Drag a drive through gold to the other drive to set the star"
+			if held in [0,1] and crossed:
+				tip = "Release on %s to queue fine motion"%("Ring" if held==0 else "Sun")
+				if not is_finite(A.estimate(s,held)) or not is_finite(A.estimate(s,2)):
+					tip = "Cannot link   •   Restore torque or shift to reduction"
 	if n<A.SIZE:
 		if not A.active(s) and not d.trim:
 			preview = held if held in [0,1] else hit(g,h.mouse)
@@ -323,6 +345,9 @@ func overlay(h) -> Array:
 		if mode>=0:
 			var path := route(g,mode)
 			if path[0].distance_to(path[-1])>15.: h.arc_guide(path)
+		if planning:
+			var star = units[A.bay(s)].stars[A.socket(n+1)]
+			h.ring(g.screen_point(star.global_position),13,h.MINT)
 		var end := target(g)
 		h.draw_circle(end,23,Color(1.,.72,.16,.23))
 		h.ring(end,17,h.GOLD)
@@ -333,11 +358,18 @@ func overlay(h) -> Array:
 			h.ring(point,23,color)
 			h.panel(point.x-100,point.y-16,64,32,h.INK,color,11)
 			h.label(point.x-102,point.y+6,"Sun" if not j else "Ring",17,color,true,68)
-		if held in [0,1]: g.north.arrow(h,port(g,held),g.north.pointer,h.MINT)
+		if held in [0,1]:
+			var start := port(g,held)
+			if crossed:
+				g.north.arrow(h,start,end,h.MINT)
+				start = end
+				h.ring(port(g,1-held),30,h.MINT)
+			if start.distance_to(g.north.pointer)>5.: g.north.arrow(h,start,g.north.pointer,h.MINT)
 		elif setting and not A.active(s): g.north.arrow(h,port(g,0),port(g,1),h.MINT)
 	h.panel(791,116,440,550,h.INK,h.EDGE,20)
 	h.label(812,156,"Astrolabes",27,h.WHITE,true)
-	h.label(812,192,"24M brass per star" if n<A.SIZE else "Six constellations restored",19,h.GOLD,true)
+	var payout := "24M brass   •   +%s brass / turn"%h.amount(s.North.trade_gain(s,.4))
+	h.label(812,192,payout if n<A.SIZE else "Six constellations restored",19,h.GOLD,true)
 	var phase := A.angles(s,A.bay(s))
 	var rpm := A.speeds(s)
 	var live := A.active(s)
@@ -361,7 +393,10 @@ func overlay(h) -> Array:
 			var eta := A.seconds(s,j,f.z)
 			sub = "%.1f / %.1f N·m input"%[f.x,f.y] if s.couplings[4] else "Drive disconnected"
 			detail = "~%.1fs"%eta if is_finite(eta) else "Stall" if s.couplings[4] else "Off"
-		elif j==2 and n<A.SIZE: sub = "Both drives for fine motion"
+		elif j==2 and n<A.SIZE:
+			var fine := A.estimate(s,2)
+			sub = "Both drives for fine motion"
+			detail = "~%.1fs"%fine if is_finite(fine) else "Stall"
 		h.label(875,y+56,sub,16,h.FAINT)
 		h.label(1092,y+39,detail,18,h.GOLD,false,104)
 	var k_now: int = s.Honey.gear(s)
@@ -370,20 +405,34 @@ func overlay(h) -> Array:
 	var drive := "Input   %.1f / %.1f N·m   •   %d → %d"%[v.x,v.y,teeth,64-teeth]
 	h.label(812,509,drive if s.couplings[4] else "Drive disconnected",17,h.MINT)
 	var text := "Hover over a drive to preview its path"
+	if n<12 and not live and not d.trim:
+		var sun := A.estimate(s,0)
+		var ring := A.estimate(s,1)
+		if is_finite(sun) and is_finite(ring) and absf(sun-ring)>=.1:
+			sun = snappedf(sun,.1)
+			ring = snappedf(ring,.1)
+			text = "%s saves ~%.1fs on this approach"%["Sun" if sun<ring else "Ring",absf(sun-ring)]
 	if preview>=0:
 		var direction := "Clockwise" if preview==0 else "Counterclockwise"
 		text = "%s   •   %.1f° to the stop"%[direction,rad_to_deg(A.distance(s,preview))]
 	if A.active(s):
 		text = "Fine motion   •   Both drives engaged" if d.trim else "Aiming   •   "+("Sun" if d.mode==0 else "Ring")+" engaged"
+		if planning:
+			var times := []
+			for j in 2:
+				var eta := A.upcoming(s,j)
+				times.append("~%.1fs"%eta if is_finite(eta) else "stall")
+			text = "Next (teal)   •   Sun %s   •   Ring %s"%times
 		if not s.couplings[4] or v.z<=0.: tip = "Stalled   •   Shift to 24 → 40 and press 1"
 	elif n==A.SIZE: text = "All stars seated"
 	elif d.trim: text = "Connect both drives to finish"
 	if n==A.SIZE:
 		h.panel(812,523,395,52,h.PANEL,h.GOLD,11)
 		h.label(812,556,"Irrigate the terraces   •   Rainworks [Z]",17,h.GOLD,true,395)
-	else: h.label(812,539,text,17,h.FAINT)
+	else: h.label(812,539,text,17,h.MINT if planning else h.FAINT)
 	if n<24:
-		h.label(812,572,"CW clockwise   •   CCW counterclockwise",16,h.FAINT)
+		var unlock := "Dial 2   •   Link both drives in one stroke" if n<12 else "Dial 3   •   Faster routes teach auto fine motion"
+		h.label(812,572,unlock,16,h.GOLD)
 	if n>=24 and n<A.SIZE:
 		var lesson := "Faster routes   %d / 12   •   Auto from dial 5"%d.lessons
 		if A.automatic(s): lesson = "Fine motion runs automatically"

@@ -277,6 +277,17 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Orchard.can_spread(s): return ["Drag "+kind+" to the last queued gear","Graft several trees at once"]
 			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
 		if s.Orchard.fits(s): return ["Queue the next tree","Match its climate for 21% fewer turns"]
+	if site==23 and s.fleet.has("dials") and s.Dial.count(s)<s.Dial.SIZE:
+		var dial: Dictionary = s.fleet.dials
+		if not s.couplings[4]: return ["Press 1 to engage reduction","Reconnect the drive to the dial"]
+		if s.Dial.active(s):
+			if not s.Honey.forecast(s,s.Honey.gear(s)).z: return ["Shift to 24 → 40 and press 1","Restore torque to the pointer"]
+			if dial.trim or dial.armed: return ["Watch the pointer set the star","Each star earns more brass per turn"]
+			if dial.done>=24: return ["Drag between drives while aiming","Queue fine motion before the stop"]
+			return ["Wait for the pointer to stop","Then drag between drives to set the star"]
+		if dial.trim: return ["Drag from Sun to Ring","Engage both drives to set the star"]
+		if s.Dial.can_link(s): return ["Drag through gold to the other drive","Aim and queue fine motion in one stroke"]
+		return ["Drag the faster drive to gold","Each star earns more brass per turn"]
 	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
 		if s.Weave.card_available(s): return ["Drag the card to either bobbin","Both for 36M   •   Upper reverses the pattern"]
 		if s.Weave.shuttle(s)>=0: return ["Draw the shuttle from teal to gold","Embroider the cloth to cut tension"]

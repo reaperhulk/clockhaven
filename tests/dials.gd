@@ -150,6 +150,8 @@ func play(t):
 	var picks := [0,0]
 	var armed := 0
 	var auto := 0
+	var strokes := 0
+	var link := "--link-drives" in OS.get_cmdline_user_args()
 	var closest := INF
 	var error := []
 	await t.capture("dial")
@@ -178,7 +180,35 @@ func play(t):
 		var before: float = s.brass
 		var guess := A.estimate(s,k)
 		var began: float = t.elapsed
-		if n in [0,1]:
+		var linked := link and A.can_link(s)
+		if n in [0,48] and not linked and not A.can_link(s): assert(not A.engage(s,k,true))
+		if linked:
+			if n==12:
+				await t.capture("unlock")
+				t.pull(b.port(g,k)-Vector2(68,0),b.port(g,1-k)-Vector2(68,0))
+				assert(not A.active(s) and s.brass==before)
+				t.click(b.port(g,k),true,false)
+				t.move_to(b.target(g))
+				assert(b.crossed)
+				t.click(Vector2(400,100),false)
+				assert(not A.active(s) and s.brass==before)
+				var idle = s.simulation_copy()
+				idle.couplings[4] = 0
+				assert(not A.engage(idle,k,true) and idle.brass==before)
+				idle = s.simulation_copy()
+				idle.brass = 0
+				assert(not A.engage(idle,k,true) and idle.brass==0)
+			var end: Vector2 = b.port(g,1-k)-Vector2(68 if n%2 else 0,0)
+			t.click(b.port(g,k),true,false)
+			assert(not b.crossed)
+			t.move_to(b.target(g))
+			t.move_to(b.target(g).lerp(end,.55))
+			assert(b.crossed and not d.armed and s.brass==before)
+			if n in [12,13,28]: await t.capture("link%d"%n)
+			t.click(end,false)
+			assert(d.armed and not A.arm(s))
+			strokes += 1
+		elif n in [0,1]:
 			t.click(b.port(g,k)-Vector2(68,0),true,false)
 			t.move_to(b.port(g,k))
 			assert(b.held==k and not A.active(s) and s.brass==before)
@@ -193,12 +223,12 @@ func play(t):
 		if A.automatic(s):
 			assert(d.armed and not A.arm(s))
 			auto += 1
-		elif fast and n>=24:
+		elif fast and n>=24 and not linked:
 			motion(t,.9)
 			t.pull(b.port(g,0),b.port(g,1))
 			assert(d.armed and not A.arm(s))
 			armed += 1
-		if n in [0,29,57]: offline(s)
+		if n in [0,29,57] or (linked and n==12): offline(s)
 		if n==32:
 			await t.capture("armed")
 			if fast and OS.get_environment("DIAL_FILM"):
@@ -213,6 +243,7 @@ func play(t):
 			motion(t,t.decision)
 			t.pull(b.port(g,1),b.port(g,0))
 		assert(d.mode==2)
+		var next := [A.upcoming(s,0),A.upcoming(s,1)]
 		check_path(t,2)
 		if n==2:
 			offline(s)
@@ -221,10 +252,16 @@ func play(t):
 			if not A.active(s): break
 			motion(t,.5)
 		assert(n+1==A.count(s))
+		for j in 2:
+			if n%12==11: assert(is_inf(next[j]))
+			else: assert(absf(next[j]-A.estimate(s,j))<.001,str([n,j,next[j],A.estimate(s,j)]))
 		var theta: float = A.angles(s,n/12)[2]
 		assert(absf(angle_difference(theta,A.socket(n)*TAU/12.))<.00001)
 	assert(not A.engage(s,0) and not A.active(s))
-	assert(not fast or (armed==24 and auto==24))
+	assert(not fast or (armed==(0 if link else 24) and auto==24))
+	if link:
+		assert(strokes>=36)
+		print("Linked approaches | ",strokes)
 	assert(closest>40.)
 	error.sort()
 	# The simulation samples the stop twice a second.

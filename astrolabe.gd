@@ -57,7 +57,10 @@ static func fraction(s) -> float:
 
 static func distance(s,mode: int) -> float:
 	if mode==2: return TRIM
-	var offset: float = socket(count(s))*TAU/12.+TRIM-angles(s,bay(s))[2]
+	return approach(s,mode,count(s),angles(s,bay(s))[2])
+
+static func approach(s,mode: int,n: int,start: float) -> float:
+	var offset: float = socket(n)*TAU/12.+TRIM-start
 	var arc := fposmod(offset*signf(gain(s,mode)),TAU)
 	return TAU if arc<.000001 else arc
 
@@ -97,17 +100,29 @@ static func seconds(s,mode: int,rpm: float) -> float:
 static func estimate(s,mode: int) -> float:
 	return seconds(s,mode,forecast(s,mode).z)
 
+# Only project within one dial. The next bay starts with different loads.
+static func upcoming(s,mode: int) -> float:
+	var n := count(s)
+	if n>=SIZE or n%12==11: return INF
+	var rpm := absf(forecast(s,mode).z)
+	if not rpm: return INF
+	return approach(s,mode,n+1,socket(n)*TAU/12.)*60./(TAU*rpm)
+
 static func automatic(s) -> bool:
 	return count(s)>=48 and s.fleet.dials.lessons>=LEARN
 
-static func engage(s,mode: int) -> bool:
+static func can_link(s) -> bool:
+	return count(s)>=12 and count(s)<SIZE and not automatic(s)
+
+static func engage(s,mode: int,linked := false) -> bool:
 	if not open(s) or active(s) or count(s)>=SIZE or mode not in range(3) or s.Honey.pending(s): return false
 	init(s)
 	var d: Dictionary = s.fleet.dials
 	if d.trim!=(mode==2): return false
+	if linked and (d.trim or not can_link(s) or not is_finite(estimate(s,mode)) or not is_finite(estimate(s,2))): return false
 	if not d.trim:
 		if s.brass<PRICE: return false
-		d.armed = automatic(s)
+		d.armed = linked or automatic(s)
 		var eta := estimate(s,mode) if count(s)>=24 else INF
 		d.efficient = is_finite(eta) and eta<=estimate(s,1-mode)
 		s.brass -= PRICE
