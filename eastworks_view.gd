@@ -24,6 +24,10 @@ var from := -1
 var sound := -1
 var drag_bay := -1
 var proposal := []
+var clutch := -1
+var estimate_key := []
+var estimate_until := 0
+var speeds := Vector2.ZERO
 
 # Continue north from the exposed Sunline spur. Fold every eight streets
 # back on the next terrace, leaving a two-pitch alley for the return.
@@ -78,9 +82,6 @@ func socket_plate() -> ArrayMesh:
 			MINT if j%3==0 else Color("bf9760"))
 	return m.bake()
 
-func floors(n: int,j: int) -> int:
-	return 1+((n/8+j)%3)
-
 func tower(map,p: Vector3,n: int,j: int):
 	var c = map.city
 	var body = c.group(root,p+U*.21)
@@ -89,7 +90,7 @@ func tower(map,p: Vector3,n: int,j: int):
 	c.drum(body,U*.22,.36,.44,GOLD)
 	c.drum(body,U*.51,1.11,.14,DARK,-1,sides)
 	c.drum(body,U*.62,1.15,.08,GOLD,-1,sides)
-	var levels := floors(n,j)
+	var levels := E.floors(n,j)
 	for k in levels:
 		var y := .66+k*.84
 		c.drum(body,U*(y+.36),.94,.72,tone,-1,sides)
@@ -390,7 +391,7 @@ func sync(v,map,s,angle: float):
 			var t := 1. if i in path else 0.
 			if n==current and E.active(s):
 				var queue: Array = s.fleet.east.queue
-				if i in queue: t = E.progress(s) if i==queue[0] else 0.
+				if i in queue: t = E.progress(s) if i==queue[0] else E.second_height(s)
 			b.towers[i].visible = t>.001
 			b.towers[i].scale.y = maxf(.001,t)
 		b.ballast.visible = E.cache(n) in path
@@ -486,7 +487,7 @@ func tick(v,g):
 # eaves as the lift rises so its progress arc clears the roof.
 func lift_center(g,n: int,i: int) -> Vector2:
 	var j := E.targets(n).find(i)
-	var roof_y := 1.03+floors(n,j)*.84
+	var roof_y := 1.03+E.floors(n,j)*.84
 	return g.screen_point(bays[n].towers[i].to_global(U*roof_y))
 
 func hit(g,p: Vector2) -> int:
@@ -501,6 +502,7 @@ func sweep(v,g,p: Vector2):
 	var i := hit(g,p)
 	if i<0: return
 	var s = g.state
+	if i!=clutch: clutch = -1
 	if i in E.path(s):
 		from = i
 		return
@@ -526,6 +528,7 @@ func sweep(v,g,p: Vector2):
 func press(v,g,p: Vector2):
 	from = -1
 	proposal = []
+	clutch = -1
 	drag_bay = E.count(g.state)
 	if v.close==-4 or VIEW.has_point(p): v.held = 21
 	elif UNDO.has_point(p): v.held = 22
@@ -538,6 +541,7 @@ func press(v,g,p: Vector2):
 			v.held = 26
 		else:
 			v.held = 20
+			if i>=0 and i==E.second(g.state): clutch = i
 			sweep(v,g,p)
 	return true
 
@@ -555,7 +559,10 @@ func release(v,g,k: int,p: Vector2):
 	elif k==21: view(g,v.close==-3)
 	elif k==22 and UNDO.has_point(p):
 		if not E.undo(g.state): v.note = "A seated lift locks the gears leading to it"
-	elif k==20 and E.count(g.state)==drag_bay: sweep(v,g,p)
+	elif k==20 and E.count(g.state)==drag_bay:
+		if clutch>=0 and clutch==hit(g,p) and clutch==E.second(g.state) and E.toggle(g.state):
+			g.play_sound(g.LATCH,-7.)
+		else: sweep(v,g,p)
 	elif k==24 and hit(g,p)==E.EXIT and E.count(g.state)==drag_bay and E.balance(g.state):
 		v.note = ""
 		g.play_sound(g.LATCH,-6.)
@@ -564,6 +571,25 @@ func release(v,g,k: int,p: Vector2):
 		g.play_sound(g.LATCH,-6.)
 	elif k==23 and ENTRY.has_point(p): view(g)
 	g.save()
+
+func landmark(n: int,i: int) -> String:
+	if i==E.EXIT: return "Bridge"
+	if i==E.cache(n): return "+15"
+	if n<8: return "Tower"
+	var count := E.floors(n,E.targets(n).find(i))
+	return "1 floor" if count==1 else "%d floors"%count
+
+# Each forecast searches the upstream transmissions. Reuse the two
+# steady speeds between edits, but refresh for changing spring torque.
+func estimate(s,extra: float,moving: bool) -> Vector2:
+	var key := [E.count(s),E.second(s),E.path(s).size(),moving,s.drive,s.couplings[4],s.governor,s.Honey.gear(s),s.Honey.shifting(s)]
+	var now := Time.get_ticks_msec()
+	if key!=estimate_key or now>=estimate_until:
+		estimate_key = key
+		estimate_until = now+200
+		speeds.x = s.Rain.forecast(s,-extra if moving else 0.).z*s.Rime.ratio(s)
+		speeds.y = s.Rain.forecast(s,0. if moving else extra).z*s.Rime.ratio(s)
+	return speeds
 
 func overlay(v,h) -> Array:
 	var g = h.game
@@ -579,6 +605,8 @@ func overlay(v,h) -> Array:
 	var path := E.path(s)
 	var targets := E.targets(n)
 	var goal := "Hold a tower to plan its path   •   Or drag from the turning gear"
+	if n>=8 and targets[0] not in path and targets[1] not in path:
+		goal = "Hold the taller tower first   •   Fewer floors on the second save torque when linked"
 	for i in 35:
 		if E.EXIT in path or i in path or E.blocked(n,i): continue
 		if v.held==26 and i in proposal: continue
@@ -586,7 +614,7 @@ func overlay(v,h) -> Array:
 		var linked := E.allowed(s,i)
 		if linked: h.draw_arc(p,31,0,TAU,32,MINT,2.,true)
 		if i in targets or i==E.cache(n):
-			var caption := "Bridge" if i==E.EXIT else "+15" if i==E.cache(n) else "Tower"
+			var caption := landmark(n,i)
 			h.panel(p.x-35,p.y-15,70,30,h.INK,GOLD if i!=E.cache(n) else MINT,10)
 			h.label(p.x-35,p.y+6,caption,15,h.WHITE,true,70)
 	h.panel(1075,608,150,53,h.INK,h.EDGE,13)
@@ -615,6 +643,7 @@ func overlay(v,h) -> Array:
 		h.label(1061,195,"%.1f rpm"%rpm,16,h.WHITE,false,173)
 		h.label(1061,224,"%.1f N·m"%E.load_at(s),16,MINT,false,173)
 		goal = "Hold the other tower or +15 to plan another branch"
+		if n>=8: goal = "Fit the other tower before this one finishes to unlock Link"
 		if E.EXIT in path: goal = "Bridge engaged   •   V to inspect the whole train"
 		elif s.fleet.east.queue.size()>1: goal = "Second tower queued   •   Prepare the bridge approach"
 		elif targets[0] in path and targets[1] in path: goal = "Connect the bridge now to queue the next street"
@@ -652,6 +681,30 @@ func overlay(v,h) -> Array:
 		goal = "Weight caught   •   +%d trade at completion   •   Full bridge load"%E.remaining_trade(s.fleet.east.catches[n])
 	elif E.balanced(s):
 		goal = "Counterweight queued   •   The bridge lifts after this tower" if s.fleet.east.queue[0]!=E.EXIT else "Counterweight engaged   •   Bridge load reduced by 75%"
+	if E.second(s)>=0:
+		var moving := E.paired(s)
+		var pos := at(g,E.second(s))
+		var tint := GOLD if moving else MINT
+		h.draw_arc(pos,44,0.,TAU,48,DARK,7.,true)
+		var height := E.second_height(s)
+		if height>0.: h.draw_arc(pos,44,-PI/2,TAU*height-PI/2,48,tint,4.,true)
+		h.panel(pos.x-33,pos.y-15,66,30,DARK,tint,10)
+		h.label(pos.x-33,pos.y+6,"Split" if moving else "Link",16,tint,true,66)
+		if v.held!=26:
+			var extra := E.extra_load(s)
+			var rates := estimate(s,extra,moving)
+			var rpm := rates.x if moving else rates.y
+			var saved := E.savings(s,rates.x,rates.y)
+			var timing := "Link saves ~%ds"%roundi(saved) if saved>=0. else "Split saves ~%ds"%roundi(-saved)
+			if rates.y<=0.: timing = "Link stalls"
+			if rates.x<=0.: timing = "Shaft stopped"
+			h.panel(53,258,166,166,h.INK,tint,14)
+			h.label(53,403,timing,15,h.WHITE,false,166)
+			h.label(53,288,"Both lifting" if moving else "Lift together",17,tint,true,166)
+			h.label(53,316,"Second   %d%%"%(height*100.),16,h.WHITE,false,166)
+			h.label(53,345,"%+.2f N·m"%(-extra if moving else extra),16,tint,false,166)
+			h.label(53,373,("Split" if moving else "Link")+"   "+("%.1f rpm"%rpm if rpm>.01 else "Stall"),16,h.WHITE,false,166)
+			goal = "Tap Split to pause the second tower and keep its height" if moving else "Tap Link on the second tower to share the drive   •   Or lift in sequence"
 	if v.held==26 and proposal and drag_bay==n: goal = trace(h,n,proposal)
 	return [title,v.note if v.note else goal]
 
@@ -680,7 +733,8 @@ func trace(h,n: int,route: Array) -> String:
 	h.label(anchor.x-28,anchor.y+6,"Fit" if ok else "Wait",16,ink,true,56)
 	var tip := at(g,goal)
 	h.draw_circle(tip,36,DARK)
-	h.label(tip.x-35,tip.y+6,"+15" if goal==E.cache(n) else "Bridge" if goal==E.EXIT else "Tower",16,GOLD,true,70)
+	var caption := landmark(n,goal)
+	h.label(tip.x-35,tip.y+6,caption,16,GOLD,true,70)
 	var load := E.quote(s,route)
 	var rpm: float = s.Rain.forecast(s,load-E.load_at(s)).z*s.Rime.ratio(s)
 	h.panel(53,258,166,137,h.INK,ink,14)

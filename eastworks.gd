@@ -55,8 +55,55 @@ static func progress(s) -> float:
 	if not active(s): return 0.
 	return clampf((s.Honey.travel(s)-s.fleet.east.start)*s.Rime.ratio(s)/(turns(s)*TAU),0.,1.)
 
+# After the first terrace a second clutch can pick up the waiting
+# tower. Record travel in hive radians so a stop or gear change never
+# advances either cable by itself.
+static func second(s) -> int:
+	if count(s)<8 or not active(s): return -1
+	var q: Array = s.fleet.east.queue
+	return q[1] if q.size()==2 and q[1]!=EXIT else -1
+
+static func paired(s) -> bool:
+	return second(s)>=0 and s.fleet.east.has("clutch")
+
+static func credit(s) -> float:
+	if second(s)<0: return 0.
+	var w: Dictionary = s.fleet.east
+	return w.get("credit",0.)+(s.Honey.travel(s)-w.clutch if paired(s) else 0.)
+
+static func second_height(s) -> float:
+	return clampf(credit(s)*s.Rime.ratio(s)/(turns(s)*TAU),0.,1.) if second(s)>=0 else 0.
+
+static func toggle(s) -> bool:
+	if second(s)<0: return false
+	var w: Dictionary = s.fleet.east
+	if paired(s):
+		w.credit = credit(s)
+		w.erase("clutch")
+	else:
+		w.clutch = s.Honey.travel(s)
+	s.Honey.tune(s)
+	return true
+
+static func floors(n: int,j: int) -> int:
+	return 1+((n/8+j)%3)
+
+static func extra_load(s) -> float:
+	if second(s)<0: return 0.
+	# The two drums share their idlers. Only the second cable and
+	# its tower add resistance. Taller spires need more torque.
+	var n := count(s)
+	var j := targets(n).find(second(s))
+	return (1.8+.12*(n/8)+1.2*(floors(n,j)-1))*s.Rime.ratio(s)
+
+# With both drums coupled, a turn replaces two sequential turns.
+# Compare only the overlap. The final stretch costs the same either way.
+static func savings(s,single: float,dual: float) -> float:
+	if single<=0. or dual<=0. or second(s)<0: return 0.
+	return 60.*turns(s)*(1.-progress(s))*(2./single-1./dual)
+
 static func full_load(s,gears: int) -> float:
-	return (1.8+.19*gears+.12*(count(s)/8))*s.Rime.ratio(s)
+	return (1.8+.19*gears+.12*(count(s)/8))*s.Rime.ratio(s)+(extra_load(s) if paired(s) else 0.)
 
 static func load_at(s) -> float:
 	if not active(s): return 0.
@@ -165,8 +212,13 @@ static func lesson(s) -> Array:
 	if can_balance(s): return ["Drag weight to bridge for speed","Or keep +15 trade for Twinfalls"]
 	if recoverable(s): return ["Pull the bridge back to the weight","Save +%d trade at full load"%recoverable(s)]
 	if EXIT in path(s): return ["Bridge connected","The next street opens when it rises"]
+	if second(s)>=0:
+		if paired(s): return ["Both towers lifting","Tap Split to pause the second"]
+		return ["Tap Link to raise both","Extra load slows the shared shaft"]
 	var goals := targets(n)
 	if goals[0] not in path(s) or goals[1] not in path(s):
+		if n>=8 and goals[0] not in path(s) and goals[1] not in path(s):
+			return ["Start with the taller tower","A lighter second hoist draws less torque"]
 		return ["Hold a tower to trace a branch","Release on the teal gear to build"]
 	if active(s) and s.fleet.east.queue.size()>1:
 		return ["First tower lifting","Plan the bridge while it rises" if cache(n) in path(s) else "Connect +15 while the bridge waits"]
@@ -197,9 +249,14 @@ static func undo(s) -> bool:
 static func finish(s):
 	if not active(s) or s.shafts[4]<limit(s)-1e-8: return
 	var w: Dictionary = s.fleet.east
+	var advanced := credit(s)
+	var together := second_height(s)>=1.-1e-10
 	var i: int = w.queue.pop_front()
-	w.start = s.Honey.travel(s) if w.queue else -1.
-	var gain := LIFT_TRADE
+	w.erase("clutch")
+	w.erase("credit")
+	if together: w.queue.pop_front()
+	w.start = s.Honey.travel(s)-advanced if w.queue else -1.
+	var gain := LIFT_TRADE*2 if together else LIFT_TRADE
 	if i==EXIT:
 		if caught(s,count(s)): gain += remaining_trade(w.catches[count(s)])
 		elif cache(count(s)) in w.gears and not balanced(s): gain += BONUS

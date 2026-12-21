@@ -22,6 +22,8 @@ func run():
 	var start := elapsed
 	var gears := 0
 	var builds := 0
+	var links := 0
+	var tandem := "--serial" not in OS.get_cmdline_user_args()
 	await capture("first")
 	key(KEY_F1)
 	await capture("help")
@@ -45,6 +47,7 @@ func run():
 			goals.reverse()
 			goals.append(goals.pop_front())
 		goals.insert(2,E.cache(n))
+		if n==8: await capture("choice")
 		for goal in goals:
 			if goal in E.path(s): continue
 			var route := E.branch(s,goal)
@@ -88,10 +91,48 @@ func run():
 			gears += added
 			builds += 1
 			wait_for_drive(.1)
+			if goal==goals[1] and n<8: assert(E.second(s)<0 and not E.toggle(s))
+			if goal==goals[1] and n>=8 and tandem:
+				assert(E.second(s)==goal)
+				if n==8:
+					await capture("unlock")
+					var simultaneous = s.simulation_copy()
+					simultaneous.fleet.east.start = s.Honey.travel(s)
+					assert(E.toggle(simultaneous))
+					simultaneous.advance_offline(90.)
+					assert(not E.active(simultaneous) and E.reward(simultaneous)==E.reward(s)+18)
+					assert(E.banked(simultaneous)==E.banked(s))
+				var extra := E.extra_load(s)
+				var base := E.load_at(s)
+				var first := E.progress(s)
+				var start_second := e.at(game,goal) as Vector2
+				pull(start_second,start_second)
+				links += 1
+				assert(E.paired(s) and is_equal_approx(E.load_at(s),base+extra))
+				wait_for_drive(3.)
+				assert(E.second_height(s)>0. and absf(E.progress(s)-first-E.second_height(s))<1e-7)
+				if n==8:
+					await capture("paired")
+					gauge.continuity(s)
+					var idle = s.simulation_copy()
+					idle.couplings[4] = 0
+					idle.advance_offline(180.)
+					assert(E.second_height(s)==E.second_height(idle))
+					pull(start_second,start_second)
+					assert(not E.paired(s) and is_equal_approx(E.load_at(s),base))
+					var height := E.second_height(s)
+					wait_for_drive(2.)
+					assert(height==E.second_height(s))
+					await capture("pause")
+					assert(is_equal_approx(e.bays[n].towers[goal].scale.y,height))
+					gauge.continuity(s)
+					pull(start_second,start_second)
+					assert(E.paired(s) and E.second_height(s)==height)
+				if n in [16,24,32]: await capture("pair%d"%n)
 			if n==0 and goal==goals[0]:
 				assert(not E.undo(s))
 				await capture("built")
-		assert(E.can_balance(s))
+		assert(E.can_balance(s) and not E.paired(s) and not s.fleet.east.has("credit"))
 		assert(E.banked(s)==7*n and not E.surplus(s))
 		if not n: gauge.continuity(s)
 		wait_for_drive(decision)
@@ -119,6 +160,8 @@ func run():
 	visit(v.falls.ENTRY.get_center())
 	assert(v.close==-5)
 	await capture("falls")
+	assert(links==(32 if tandem else 0))
+	print("Twin hoists ",links)
 	print("PASS: Traced streets | ",builds," branches | ",gears," gears | ",E.reward(s)," trade | ",elapsed-start," s")
 	report_captures()
 	for player in game.sounds: player.stop()

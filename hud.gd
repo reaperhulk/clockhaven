@@ -4223,8 +4223,8 @@ func controls_menu():
 				["Teal ring","Tap to fit one gear"],
 				["Gold cross","Blocked shaft"],
 				["Undo","Refund the last idler"],
-				["V","Survey or return"],
-				["T","Return to Sunburst"]])
+				["Link / Split","Share torque from street 9"],
+				["V / T","Survey / Sunburst"]])
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			control_section(670,175,"Sunburst   [T]",[
 				["Tap or sweep","Toggle a press"],
@@ -5140,7 +5140,7 @@ func controls_menu():
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			label(147,673,"Hold a tower, +15 or bridge. Drag to Fit to build. Release on empty ground to cancel. A lift locks its route.",17,WHITE,false,986)
-			label(147,698,"Weight → bridge for speed. Drag back to recover trade. Keep 15 to prime a second pump at Twinfalls.",16,MINT,false,986)
+			label(147,698,"Link lifts both towers. Split pauses the second. Drag weight to bridge for speed or keep 15 for twin pumps.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
 			label(147,673,"Match Preview to the top row. Each press flips every marked tile, even if another press already flipped it.",17,WHITE,false,986)
