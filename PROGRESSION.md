@@ -186,7 +186,7 @@ Drum radii of 49, 70 and 100 centimetres compensate for the three Crown Line out
 
 Each crossing has ten hinged bays. On the outbound pass the travelling head feeds the two leaves of a bay, which swing up around the central girder. On the return pass it raises each rigid canopy on telescoping posts. The five roof profiles follow the streets from the Glasshouse to the Winter garden. The mechanism measures the lantern’s position along the bridge, including the offset from the tangent of each drum. The latch sound and counter advance when a pair of leaves or posts seats. These operations share the original haul time.
 
-Each haul costs 160 million brass. A smaller matched pair earns more trade per freight run, while a larger one earns more for express service. Every span keeps its first drum pair ready for the return. The active campaign uses the largest compatible drums both ways. The exploratory campaign prioritizes freight, then refits for speed where possible.
+Each haul costs 160 million brass. A smaller matched pair earns more trade per freight run, while a larger one earns more for express service. Every span keeps its first drum pair ready for the return. One completed haul teaches all matching pairs for that shaft ratio in either orientation, including hauls on older saves. Time estimates account for the load on the governor once the belt engages. The active campaign uses the largest compatible drums both ways. The exploratory campaign prioritizes freight, then refits for speed where possible. At the Skybridges checkpoint the two routes took about 19 and 23 minutes of simulated hauling respectively, with the extra four minutes earning 1,008 more trade.
 
 ## Crown ring
 

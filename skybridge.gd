@@ -39,6 +39,22 @@ static func factor(n: int) -> float:
 static func match_pair(pair: Vector2i,drums: Vector2i) -> bool:
 	return drums.x in range(3) and drums.y in range(3) and L.target(pair.x)+drums.x==L.target(pair.y)+drums.y
 
+# A completed haul teaches the ratio between the two shafts. Swapping
+# the sides reverses the same reduction. Old saves already store drums.
+static func learned(s,pair: Vector2i) -> bool:
+	var steps := absi(L.target(pair.x)-L.target(pair.y))
+	for i in range(0,count(s),2):
+		var used: Vector2i = s.fleet.skybridge.journeys[i].drums
+		if absi(used.x-used.y)==steps: return true
+	return false
+
+static func options(pair: Vector2i) -> Array[Vector2i]:
+	var matches: Array[Vector2i] = []
+	for left in 3:
+		var drums := Vector2i(left,left+L.target(pair.x)-L.target(pair.y))
+		if match_pair(pair,drums): matches.append(drums)
+	return matches
+
 static func speed(pair: Vector2i,drums: Vector2i) -> float:
 	return factor(pair.x)*RADII[drums.x]
 
@@ -50,10 +66,24 @@ static func bonus(drums: Vector2i,back: bool) -> int:
 	var total := drums.x+drums.y
 	return 45+12*(total if back else 4-total)
 
+static func tension(s) -> float:
+	return 4.1 if count(s)%2 else 5.8
+
+# North demand and capacity, settled belt speed, and full travel time.
+# During early rigging, replace the last beacon at the handoff.
+static func forecast(s,pair: Vector2i,drums: Vector2i) -> Vector4:
+	if not match_pair(pair,drums): return Vector4(0.,0.,0.,INF)
+	var rate: float = s.Rime.ratio(s)*speed(pair,drums)
+	var extra := rate*tension(s)-load_at(s)-L.load_at(s)
+	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) else s.Honey.gear(s)
+	var drive: Vector3 = s.Honey.forecast(s,gear,extra)
+	var belt := drive.z*TAU*rate/60. if s.couplings[4] else 0.
+	return Vector4(drive.x,drive.y if s.couplings[4] else 0.,belt,run(drums)/belt if belt>.0001 else INF)
+
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var d: Dictionary = s.fleet.skybridge
-	return d.rate*(4.1 if count(s)%2 else 5.8)
+	return d.rate*tension(s)
 
 static func run(drums: Vector2i) -> float:
 	var delta: float = RADII[drums.x]-RADII[drums.y]

@@ -384,6 +384,21 @@ func hit(line,v,g,p: Vector2) -> int:
 		if p.distance_to(point(line,v,g,i))<73.: return i
 	return -1
 
+const SET := 7
+
+func option(i: int,total: int) -> Rect2:
+	return Rect2(640-100*total+200*i+3,204,194,68)
+
+func radius(k: int) -> int:
+	return roundi(B.RADII[k]*100.)
+
+func correction(pair: Vector2i) -> String:
+	for drums in B.options(pair):
+		if drums.x==draft.x: return "Keep left   •   Fit %d cm on the right"%radius(drums.y)
+		if drums.y==draft.y: return "Fit %d cm on the left   •   Keep right"%radius(drums.x)
+	var match_drums := B.options(pair)[0]
+	return "Fit %d cm left and %d cm right"%[radius(match_drums.x),radius(match_drums.y)]
+
 func press(line,v,g,p: Vector2):
 	if crossing(g):
 		transfer.custom_step(3.)
@@ -396,6 +411,18 @@ func press(line,v,g,p: Vector2):
 	if freight.L.open(g.state) and freight.ENTRY.has_point(p): held = 6
 	if BACK.has_point(p): held = 5
 	elif not B.active(g.state) and B.count(g.state)<66:
+		var pair := B.ends(B.index(g.state))
+		var learned := B.learned(g.state,pair)
+		if learned or (draft.x>=0 and draft.y>=0):
+			var plans := B.options(pair)
+			for j in plans.size():
+				if option(j,plans.size()).has_point(p):
+					if learned:
+						held = SET+j
+					else:
+						selected = -1
+						note = "Fit individual drums for the first haul   •   Then drag pairs for this ratio"
+					return
 		for k in 3:
 			if plate(k).has_point(p): held = k
 		var side := hit(line,v,g,p)
@@ -415,20 +442,25 @@ func release(line,v,g,p: Vector2):
 	var s = g.state
 	if B.active(s) or B.count(s)==66: return
 	var side := hit(line,v,g,p)
-	if pick in range(3):
-		selected = pick
-		if side<0: return
+	var pair := B.ends(B.index(s))
+	if pick in range(3) or pick>=SET:
+		var on_card := plate(pick).has_point(p) if pick<SET else option(pick-SET,B.options(pair).size()).has_point(p)
+		if on_card:
+			selected = -1 if selected==pick else pick
+			return
+		selected = pick if side>=0 else -1
 	if side<0: return
 	if selected>=0:
-		draft[side] = selected
+		if selected>=SET:
+			draft = B.options(pair)[selected-SET]
+		else: draft[side] = selected
 		if B.stage_first(s,draft): g.save()
 		selected = -1
 		g.play_sound(g.SEAT,-10.)
 		return
 	if pick not in [3,4] or pick==side+3: return
-	var pair := B.ends(B.index(s))
 	if not B.match_pair(pair,draft):
-		note = "Fit drums with matching rim speeds"
+		note = correction(pair)
 	elif side==B.count(s)%2:
 		note = "Pull from the gold ring to the teal ring"
 	elif not B.open(s):
@@ -453,7 +485,9 @@ func overlay(line,v,h) -> Array:
 	h.label(89,157,"Crown Line",17,h.WHITE,true,151)
 	h.panel(250,110,780,85,h.INK,h.EDGE,14)
 	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],22,GOLD,true,780)
-	var task := "Return the canopy   •   Reuse the drums or refit for speed" if back else "Haul the deck   •   Smaller drums carry more freight"
+	var learned := B.learned(s,pair)
+	var task := "Return canopy   •   Larger drums earn more trade" if back else "Haul deck   •   Smaller drums earn more trade"
+	if not live and learned: task += "   •   Drag a pair to either ring"
 	if not B.open(s):
 		task = "First span   •   Final beacon %d%%"%roundi(100.*B.L.progress(s))
 	h.label(250,174,"The six streets are joined" if count==66 else task,17,h.WHITE,false,780)
@@ -464,12 +498,14 @@ func overlay(line,v,h) -> Array:
 	var chosen: Vector2i = s.fleet.skybridge.drums if live else draft
 	var ready := B.match_pair(pair,chosen)
 	var omega: float = s.Honey.rpm(s)*s.Rime.ratio(s)*TAU/60.
-	var help := "Fit a drum on each shaft   •   Match the two rim speeds"
+	var help := "Drag a drum to each ring   •   Match belt speeds   •   160M brass"
 	if live:
 		var metres := B.distance(s)
 		var ratio := metres/B.run(chosen)
 		help = "%.1f m   •   %.2f m/s   •   %.2f N·m at hive"%[metres,omega*B.speed(pair,chosen),B.load_at(s)]
 		help = "%d / 10 bays   •   "%maxi(0,locks)+help
+		if omega>.001:
+			title = "%d / 33 spans   •   ~%.0f s left   •   +%d trade on arrival"%[count/2,(B.run(chosen)-metres)/(omega*B.speed(pair,chosen)),B.bonus(chosen,back==1)]
 		if omega<=.001: help = "Drive stopped   •   Try Reduction"
 		h.panel(300,605,680,44,h.INK,h.EDGE,14)
 		h.draw_line(Vector2(325,627),Vector2(955,627),h.EDGE,7.,true)
@@ -477,15 +513,30 @@ func overlay(line,v,h) -> Array:
 		h.draw_line(Vector2(955 if back else 325,627),Vector2(x,627),MINT,7.,true)
 		h.draw_circle(Vector2(x,627),8.,GOLD)
 		return [title,help]
+	var plans := B.options(pair)
+	var choice := held if held in range(3) or held in range(SET,SET+3) else selected
+	var loaded := Vector4.ZERO
+	if learned or (chosen.x>=0 and chosen.y>=0):
+		for j in plans.size():
+			var drums := plans[j]
+			var forecast := B.forecast(s,pair,drums)
+			var r := option(j,plans.size())
+			var ink: Color = GOLD if choice==SET+j or (choice<SET and drums==chosen) else MINT if learned else h.WHITE
+			h.panel(r.position.x,204,194,68,h.INK,ink,13)
+			h.label(r.position.x,230,"L %d   •   R %d cm"%[radius(drums.x),radius(drums.y)],16,ink,true,194)
+			var duration := "~%.1f s"%forecast.w if is_finite(forecast.w) else "Stall"
+			h.label(r.position.x,255,"%s   •   +%d trade"%[duration,B.bonus(drums,back==1)],16,h.WHITE,false,194)
+			if drums==chosen: loaded = forecast
 	for side in 2:
 		var p := point(line,v,g,side)
 		var tint: Color = GOLD if side==back else MINT
 		var rate: float = omega*B.factor(pair[side])
 		var info := "%.1f rpm"%[rate*60./TAU]
+		if chosen[side]>=0: info = "%d cm   •   "%radius(chosen[side])+info
 		if chosen[side]>=0: info += "   •   %.2f m/s"%(rate*B.RADII[chosen[side]])
 		h.draw_circle(p,58.,tint,false,3.,true)
 		h.panel(p.x-115,p.y-107,230,38,h.INK,tint,11)
-		h.label(p.x-115,p.y-81,info,17,h.WHITE,false,230)
+		h.label(p.x-115,p.y-81,info,15,h.WHITE,false,230)
 	if ready and not B.open(s):
 		help = "Speeds matched   •   The final beacon releases the haul"
 	elif ready:
@@ -498,16 +549,29 @@ func overlay(line,v,h) -> Array:
 		h.draw_line(center-direction*56.,center+direction*55.,GOLD,4.,true)
 		for sign in [-1.,1.]:
 			h.draw_line(center+direction*55.,center+direction*39.+perp*sign*12.,GOLD,4.,true)
-		help = "Pull gold → teal   •   160M brass   •   +%d trade"%B.bonus(chosen,back==1)
-	elif chosen.x>=0 and chosen.y>=0:
-		help = "Rims slipping   •   Use a smaller drum on the faster shaft"
+		title = "Pull gold → teal   •   160M brass   •   +%d trade"%B.bonus(chosen,back==1)
+		var mode := "Reduction" if is_equal_approx(loaded.y,s.North.forecast(s,1,loaded.x).x) else "Overdrive"
+		help = "On pull   •   %s   •   %.2f of %.2f N·m   •   %.2f m/s"%[mode,loaded.x,loaded.y,loaded.z]
+		if not is_finite(loaded.w): help = "Stall   •   Try Reduction" if s.couplings[4] else "Reconnect the drive"
+	elif chosen!=EMPTY:
+		help = correction(pair)
+		if chosen.x>=0 and chosen.y>=0: title = "Rim speeds differ   •   Smaller drum on the faster shaft"
+	if choice>=SET:
+		help = "Fit this pair at either ring   •   Tap again to cancel"
+	elif choice>=0:
+		help = "Fit the %d cm drum on a ring   •   Tap again to cancel"%radius(choice)
 	for k in 3:
 		var r := plate(k)
 		var color: Color = GOLD if k==selected or k==held else MINT
 		h.panel(r.position.x,577,258,93,h.INK,color,14)
-		h.label(r.position.x,609,"%d cm radius"%roundi(100*B.RADII[k]),19,color,true,258)
-		h.label(r.position.x,644,"%.2f    /    %.2f m/s"%[omega*B.factor(pair.x)*B.RADII[k],omega*B.factor(pair.y)*B.RADII[k]],16,h.WHITE,false,258)
+		h.label(r.position.x,605,"%d cm radius"%radius(k),18,color,true,258)
+		h.label(r.position.x,631,"Left %.2f   •   Right %.2f m/s"%[omega*B.factor(pair.x)*B.RADII[k],omega*B.factor(pair.y)*B.RADII[k]],16,h.WHITE,false,258)
+		var fitted_here := "Both rings" if chosen==Vector2i(k,k) else "Left ring" if chosen.x==k else "Right ring" if chosen.y==k else ""
+		h.label(r.position.x,656,fitted_here,15,GOLD,false,258)
 	if held in [3,4]:
-		h.draw_line(point(line,v,g,held-3),h.mouse,GOLD,4.,true)
-	elif held in range(3): h.draw_circle(h.mouse,20.+18.*B.RADII[held],GOLD,false,4.,true)
+		h.draw_line(point(line,v,g,held-3),g.north.pointer,GOLD,4.,true)
+	elif held in range(3): h.draw_circle(g.north.pointer,20.+18.*B.RADII[held],GOLD,false,4.,true)
+	elif held in range(SET,SET+3):
+		for side in 2:
+			h.draw_circle(g.north.pointer+Vector2.RIGHT*(side*46.-23.),16.+10.*B.RADII[plans[held-SET][side]],GOLD,false,3.,true)
 	return [title,note if note else help]

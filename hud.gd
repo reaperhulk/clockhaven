@@ -4127,6 +4127,7 @@ func controls_menu():
 			control_section(670,175,"Build a skybridge",[
 				["Drag drum to ring","Fit to a spindle"],
 				["Or tap, then tap ring","Fit the same drum"],
+				["After first haul","Drag pair to either ring"],
 				["Drag gold to teal","Start a 160M haul"],
 				["Deck","Smaller drums pay more"],
 				["Canopy","Larger drums pay more"],

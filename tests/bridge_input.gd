@@ -85,12 +85,46 @@ func run():
 			assert(Rect2(64,305,1152,233).has_point(p),str([i,p]))
 			points.append(p)
 		if i==0:
-			for k in 2: gesture(g,d.plate(1).get_center(),points[k])
+			var middle: Vector2 = d.plate(1).get_center()
+			press(g,middle)
+			assert(d.selected==1)
+			press(g,middle)
+			assert(d.selected==-1)
+			gesture(g,middle,Vector2(647,303))
+			assert(d.selected==-1 and d.draft==d.EMPTY)
+			gesture(g,middle,points[0])
+			frame(g)
+			await shot("bridges-first")
+			gesture(g,middle,points[1])
 			gesture(g,points[0],points[1])
 			assert(not B.active(s))
 			frame(g)
 			await shot("bridges-slip")
+			press(g,d.option(0,2).get_center())
+			assert(d.selected==-1 and d.draft==Vector2i(1,1) and d.note.contains("first haul"))
 		if i%2: assert(d.draft==Policy.pick(i-1,true))
+		var pair := B.ends(i/2)
+		var plans := B.options(pair)
+		if i==1:
+			frame(g)
+			await shot("bridges-return")
+			var card: Vector2 = d.option(1,plans.size()).get_center()
+			press(g,card)
+			assert(d.selected==d.SET+1)
+			press(g,card)
+			assert(d.selected==-1)
+		if i>1 and B.learned(s,pair):
+			var card: Vector2 = d.option(plans.find(drums),plans.size()).get_center()
+			var funds: float = s.brass
+			if i%2:
+				press(g,card)
+				press(g,points[1])
+			else:
+				gesture(g,card,points[0])
+			assert(d.draft==drums and s.brass==funds and not B.active(s))
+			if i==2 or plans.size()==3 and i<10:
+				frame(g)
+				await shot("bridges-pair-"+str(i))
 		for k in 2:
 			if d.draft[k]==drums[k]: continue
 			var p: Vector2 = d.plate(drums[k]).get_center()
@@ -101,6 +135,7 @@ func run():
 		assert(d.draft==drums,str([i,d.draft,drums]))
 		frame(g)
 		if i==0: await shot("bridges-ready")
+		if i==1: await shot("bridges-express")
 		gesture(g,points[i%2],points[1-i%2])
 		assert(B.active(s),str([i,d.note]))
 		g._process(.05)

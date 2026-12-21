@@ -362,7 +362,7 @@ In **Crown Line**, fit Overdrive, Direct, then Reduction at Clockhaven. This lig
 Open **Display → Choose chapter → Skybridges**. Try the first two crossings.
 
 1. Fit two 70 cm drums. Can you tell why the belt will slip, and which pulley should be smaller? Match the rim speeds and drag from gold to teal.
-2. On the return haul, compare leaving the drums in place with fitting a faster pair. Is the trade difference clear before committing?
+2. On the return haul, compare leaving the drums in place with fitting a faster pair. How many seconds and how much trade would you gain? Try using the comparison card to refit both rings. Can you predict when that shortcut will work again?
 3. Watch the lantern at both ends of the route. Does it round the pulleys smoothly? Press **V**, choose an unsealed gallery, and confirm you can reach its gears below the bridges.
 
 ### Skybridge assembly

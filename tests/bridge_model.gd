@@ -18,8 +18,42 @@ static func pick(i: int,freight: bool) -> Vector2i:
 		if B.match_pair(pair,trial): return trial
 	return Vector2i(-1,-1)
 
+func forecasts(s):
+	var learned := {}
+	var checked := 0
+	var peak := 0.
+	for i in 66:
+		var pair := B.ends(i/2)
+		var plans := B.options(pair)
+		var steps := absi(B.L.target(pair.x)-B.L.target(pair.y))
+		assert(B.learned(s,pair)==learned.has(steps))
+		assert(B.learned(s,Vector2i(pair.y,pair.x))==learned.has(steps))
+		assert(plans.size()==3-steps)
+		for plan in plans:
+			var estimate := B.forecast(s,pair,plan)
+			var trial = s.simulation_copy()
+			assert(B.launch(trial,plan))
+			var drive: Vector3 = trial.Honey.forecast(trial,trial.Honey.gear(trial))
+			assert(is_equal_approx(estimate.x,drive.x) and is_equal_approx(estimate.y,drive.y))
+			var elapsed := 0.
+			while B.active(trial) and elapsed<120.:
+				trial.advance(.25)
+				elapsed += .25
+			peak = maxf(peak,absf(elapsed-estimate.w))
+			assert(absf(elapsed-estimate.w)<.6,str([i,plan,elapsed,estimate]))
+			assert(B.reward(trial)-B.reward(s)==B.bonus(plan,i%2==1))
+			checked += 1
+		assert(B.launch(s,plans[0]))
+		s.advance(120.)
+		learned[steps] = true
+	print("Skybridge forecasts | ",checked," options | peak time error ",peak)
+
 func _initialize():
 	var state = setup()
+	forecasts(state.simulation_copy())
+	var disconnected = state.simulation_copy()
+	disconnected.couplings[4] = 0
+	assert(is_inf(B.forecast(disconnected,B.ends(0),pick(0,true)).w))
 	var pairs := []
 	for i in B.LINKS:
 		var pair := B.ends(i)
