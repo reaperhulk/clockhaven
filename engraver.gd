@@ -9,6 +9,11 @@ const BLUE := Color("122948")
 const MINT := Color("58fbe6")
 const INK := [Color("52fff2"),Color("ffad51"),Color("ff74ae")]
 const SAMPLES := 256
+const LINK := Rect2(1016,537,173,50)
+const ROAD := Rect2(940,563,298,63)
+var exhibit := -1
+var curves := {}
+var small := {}
 var root: Node3D
 var beds := []
 var lines := []
@@ -241,12 +246,124 @@ func marks(h):
 func tray(k: int) -> Rect2:
 	return Rect2(1010,211+119*(k%3),230,96)
 
+# Both the preview and the collection use the same orbit, socket
+# offset and sampling interval as the actual cut.
+func path(k: int,bore: int) -> PackedVector2Array:
+	var key := k*2+bore
+	if not curves.has(key):
+		var data := PackedVector2Array()
+		for j in E.turns(k)*SAMPLES+1:
+			var pos := tip(k,bore,j*TAU/SAMPLES)
+			data.append(Vector2(pos.x,pos.z))
+		curves[key] = data
+	return curves[key]
+
+func preview(h,k: int,bore: int):
+	var g = h.game
+	var centre := U*(6.86+.029*(E.count(g.state)%3))
+	var p := point(g,centre)
+	var lens := Transform2D(point(g,centre+X)-p,point(g,centre+Z)-p,p)
+	var points := lens*path(k,bore)
+	h.draw_polyline(points,Color("091725ac"),4.,true)
+	h.draw_polyline(points,INK[E.count(g.state)%3],1.8,true)
+
+func plate(i: int) -> Rect2:
+	return Rect2(37,291+70*i,218,58)
+
+func option(bore: int) -> Rect2:
+	return Rect2(997,197+148*bore,251,124)
+
+# On small planets the two hit circles can touch. Preview and commit
+# the same nearest socket, including after a zoom.
+func stylus(g,k: int,p: Vector2) -> int:
+	var selected := -1
+	var distance := 27.
+	for b in 2:
+		if option(b).has_point(p): return b
+		var d := socket(g,k,b).distance_to(p)
+		if d<distance:
+			selected = b
+			distance = d
+	return selected
+
+func stroke(i: int) -> Rect2:
+	return Rect2(942,287+48*i,282,41)
+
+# The small medallions need far fewer segments than the full plate.
+func miniature(n: int,bore: int) -> PackedVector2Array:
+	var key := n*2+bore
+	if not small.has(key):
+		var data := PackedVector2Array()
+		var full := path(E.index(n),bore)
+		var centre := Vector2(68,plate(n/3).get_center().y)
+		for j in range(0,full.size(),8): data.append(centre+full[j]*5.)
+		small[key] = data
+	return small[key]
+
+func collection(h,s):
+	var cuts := E.cuts(s)
+	var total := cuts.size()/3
+	if not total: return
+	for i in total:
+		var box := plate(i)
+		var y := box.position.y
+		var color: Color = h.GOLD if exhibit==i or box.has_point(h.mouse) else h.MINT
+		h.panel(37,y,218,58,h.INK,color,12)
+		h.label(88,y+35,"Plate %d   %s"%[i+1,"Close" if exhibit==i else "Inspect"],17,color,true,158)
+		for j in 3:
+			var n := 3*i+j
+			h.draw_polyline(miniature(n,cuts[n]),INK[j],1.,true)
+	if exhibit<0 or exhibit>=total: return
+	var centre := Vector2(624,391)
+	h.draw_circle(centre,270,Color("071827"))
+	h.draw_arc(centre,267,0.,TAU,192,h.GOLD,3.,true)
+	h.draw_arc(centre,247,0.,TAU,192,h.MINT,1.,true)
+	for j in 60:
+		var ray := Vector2.RIGHT.rotated(TAU*j/60.)
+		h.draw_line(centre+ray*251,centre+ray*(264 if j%5==0 else 257),h.GOLD,2.,true)
+	h.panel(925,182,316,334,h.INK,h.EDGE,16)
+	h.label(925,228,"Plate %d"%(exhibit+1),25,h.GOLD,true,316)
+	h.label(925,262,"Causeway lane %d"%(exhibit+1),18,h.WHITE,false,316)
+	var value := 0
+	for j in 3:
+		var n := 3*exhibit+j
+		var k := E.index(n)
+		var bore: int = cuts[n]
+		var picked := held==40+j
+		if held<40 or picked:
+			var scale := Transform2D(Vector2(54,0),Vector2(0,54),centre)
+			var line := scale*path(k,bore)
+			h.draw_polyline(line,Color(INK[j],.085),6.,true)
+			h.draw_polyline(line,INK[j],2.3 if bore else 1.5,true)
+		var box := stroke(j)
+		h.panel(box.position.x,box.position.y,box.size.x,box.size.y,h.PANEL,INK[j] if picked or box.has_point(h.mouse) else h.EDGE,10)
+		h.label(925,314+48*j,"%s   •   %s"%["Bold" if bore else "Fine",E.pattern(k)],17,INK[j],false,316)
+		value += 4+3*bore
+	h.label(925,473,"+%d trade"%value,21,h.GOLD,true,316)
+
 func press(g,p: Vector2) -> bool:
-	if not inside: return false
+	if not inside:
+		if g.north.choir.inside and not g.north.choir.wide and E.open(g.state) and not g.state.Peal.active(g.state) and LINK.has_point(p):
+			held = 25
+			return true
+		return false
 	if wide: return true
 	held = -1
 	notice = ""
 	var s = g.state
+	if not E.active(s):
+		if E.count(s)==E.SIZE and ROAD.has_point(p):
+			held = 26
+			return true
+		for i in range(E.count(s)/3):
+			if plate(i).has_point(p):
+				held = 30+i
+				return true
+		if exhibit>=0:
+			held = 27
+			for i in 3:
+				if stroke(i).has_point(p): held = 40+i
+			return true
 	if E.capacity(s) and s.Honey.rpm(s)>.01:
 		if hub(g).distance_to(p)<51:
 			held = 24
@@ -265,14 +382,22 @@ func release(g,p: Vector2):
 	var action := held
 	held = -1
 	var s = g.state
+	if action>=25:
+		if action==25 and LINK.has_point(p): g.north.view_engraver(g)
+		elif action==26 and ROAD.has_point(p): g.north.view_road(g)
+		elif action==27: exhibit = -1
+		elif action in range(30,35) and plate(action-30).has_point(p): exhibit = -1 if exhibit==action-30 else action-30
+		return
 	var ok := false
 	if action==24:
 		trace_stops(g,p)
 		if cut==E.count(s) and traced and E.active(s) and trim_point(g,traced-1).distance_to(p)<45:
 			ok = E.set_stops(s,traced)
 	elif action==23 and E.job(s):
-		for b in 2:
-			if socket(g,E.job(s).tooth,b).distance_to(p)<27: ok = E.start(s,b)
+		var b := stylus(g,E.job(s).tooth,p)
+		if b>=0:
+			ok = E.start(s,b)
+			if not ok and s.Honey.pending(s): notice = "Finish the Apiary queue before cutting"
 	elif action in range(E.SIZE) and bearing(g,action).distance_to(p)<56:
 		ok = E.mount(s,action)
 		if not ok: notice = "Need 54M brass" if s.brass<E.PRICE else "Try another tooth count"
@@ -289,20 +414,28 @@ func overlay(h) -> Array:
 	var title := "Celestial engraver   •   Plate %d / 5"%[focus+1]
 	if wide: return [title,"V to return to the carrier"]
 	var help := "Drag a gear onto the carrier   •   V to follow the drive"
+	if exhibit>=0: h.draw_rect(Rect2(0,99,1280,602),Color("051624f3"))
 	h.panel(37,139,218,126,h.INK,h.EDGE,14)
-	h.label(37,177,"Plate %d   ·   %dT"%[focus+1,E.SUN[focus]],24,h.GOLD,true,218)
+	var heading := "Collection" if exhibit>=0 else "Plate %d   ·   %dT"%[focus+1,E.SUN[focus]]
+	h.label(37,177,heading,24,h.GOLD,true,218)
 	h.label(37,210,"%d / 15 cuts"%n,19,h.WHITE,false,218)
 	h.label(37,242,"+%d trade"%E.reward(s),16,h.MINT,false,218)
-	if n==E.SIZE: return ["Five plates engraved   •   +%d trade"%E.reward(s),"7 for the North Causeway   •   5 for the Belfry"]
+	if n==E.SIZE:
+		h.panel(940,563,298,63,h.INK,h.GOLD,14)
+		h.label(940,603,"North Causeway   [7]   →",19,h.GOLD,true,298)
+	if not E.active(s):
+		collection(h,s)
+		if exhibit>=0: return ["Plate collection   •   %d / 5"%(n/3),"Hold a stroke to isolate it   •   Tap the design to return"]
+	if n==E.SIZE: return ["Five plates engraved   •   +%d trade"%E.reward(s),"Inspect a plate or open the Causeway   •   One plate drives each lane"]
 	if s.Peal.active(s): return [title,"Waiting for the bells to finish"]
 	if E.active(s):
 		var revolutions := E.angle(s)/TAU
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)
 		h.panel(992,161,258,143,h.INK,h.EDGE,14)
-		h.label(992,200,"%.2f / %d turns"%[revolutions,E.turns(k)],21,h.GOLD,true,258)
+		h.label(992,200,"%.2f / %d %s"%[revolutions,E.turns(k),"turn" if E.turns(k)==1 else "turns"],21,h.GOLD,true,258)
 		h.label(992,237,"Carrier   %.1f rpm"%rpm,18,h.WHITE,false,258)
 		h.label(992,273,"Planet   %.1f rpm"%(rpm*(1.+float(E.SUN[k/3])/E.TEETH[k])),18,h.MINT,false,258)
-		title = "Cutting   •   %.1f N·m at the feed"%j.load
+		title = "%s   •   +%d trade   •   %.1f N·m at the feed"%["Bold" if j.bore else "Fine",4+3*j.bore,j.load]
 		var eta: float = maxf(0.,j.balanced+E.TRIGGER-revolutions)
 		help = "Balanced   •   Finishing the cut"
 		if rpm<=.01:
@@ -319,15 +452,26 @@ func overlay(h) -> Array:
 			if E.capacity(s)>1: help = "Drag from the centre through the numbers   •   Each stop eases load by 15%"
 			if held==24 and traced: help = "Release on 1 to arm one stop" if traced==1 else "Release on %d to arm %d stops"%[traced,traced]
 	elif j:
+		var aim: Vector2 = g.north.pointer if held==23 else h.mouse
+		var selected := stylus(g,k,aim)
+		if selected>=0: preview(h,k,selected)
 		h.ring(hub(g),32,h.GOLD)
 		for b in 2:
 			var p := socket(g,k,b)
 			h.ring(p,19,h.MINT if b==0 else h.GOLD)
-			h.panel(p.x+30,p.y-18,157,36,h.INK,h.EDGE,9)
-			h.label(p.x+30,p.y+6,"Bold   +7 trade" if b else "Fine   +4 trade",16,h.WHITE,false,157)
-		help = "Drag the centre to a stylus socket   •   Bold cuts draw more torque"
+			var tint: Color = h.GOLD if b else h.MINT
+			var quote := E.quote(s,b)
+			var rpm: float = quote.z*s.Rime.ratio(s)
+			var y := option(b).position.y
+			h.panel(997,y,251,124,h.INK,tint if b==selected else h.EDGE,12)
+			h.label(997,y+35,"Bold   +7 trade" if b else "Fine   +4 trade",19,tint,true,251)
+			h.label(997,y+69,"%.1f / %.1f N·m"%[quote.x,quote.y],17,h.WHITE,false,251)
+			h.label(997,y+101,"~%.0f s before stops"%(60.*E.turns(k)/rpm) if rpm>0. else "Would stall",16,h.FAINT,false,251)
+		help = "Drag the centre to a coloured ring to preview the cut"
+		if held==23 and selected>=0: help = "Release to cut   •   Pull away to cancel"
+		if notice: help = notice
 	else:
-		title = "Engrave %d lobes in %d turns   •   54M brass"%[E.lobes(k),E.turns(k)]
+		title = "Engrave "+E.pattern(k)+"   •   54M brass"
 		h.ring(bearing(g,held if held in range(E.SIZE) else k),39,h.GOLD)
 		for t in range(focus*3,focus*3+3):
 			var r := tray(t)
@@ -335,9 +479,9 @@ func overlay(h) -> Array:
 			h.panel(1010,y,230,96,h.INK,h.GOLD if held==t else h.EDGE,14)
 			h.cog(Vector2(1051,y+48),E.TEETH[t]*.96,h.GOLD)
 			h.label(1090,y+39,"%d teeth"%E.TEETH[t],21,h.WHITE,true)
-			h.label(1090,y+70,"%d lobes · %d turns"%[E.lobes(t),E.turns(t)],16,h.MINT)
+			h.label(1090,y+70,E.pattern(t),16,h.MINT)
 		if notice: help = notice
-	if held>=0:
+	if held>=0 and held<=24:
 		var start: Vector2 = hub(g) if held>=23 else tray(held).get_center()
 		if held==24 and traced:
 			if cut!=n or not E.active(s): return [title,help]

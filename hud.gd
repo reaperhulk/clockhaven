@@ -4273,7 +4273,8 @@ func controls_menu():
 		elif game.north.engraver.inside:
 			control_section(670,175,"Celestial engraver   [6]",[
 				["Wheel → carrier","Match lobes and turns"],
-				["Hub → stylus","Choose a radius to start"],
+				["Hub → stylus","Preview then release to cut"],
+				["Plate collection","Inspect finished designs"],
 				["Fine","Less torque, +4 trade"],
 				["Bold","More torque, +7 trade"],
 				["Hub → number","Arm a stop for −15% load"],

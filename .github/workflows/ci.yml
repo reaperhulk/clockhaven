@@ -427,6 +427,11 @@ jobs:
           python3 tools/fieldwork.py "$RUNNER_TEMP/inspection/industry"
           cat "$RUNNER_TEMP/inspection/industry/fieldwork.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Preview stylus orbits and inspect the five engraved plates
+        if: matrix.suite == 'exploration'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/plate-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/plates" xvfb-run -a python3 tools/check_godot.py --timeout 160 --expect "PASS: Engraver collection" godot --audio-driver Dummy --script tests/plates_capture.gd
+
       - name: Exploratory campaign with save recovery
         if: matrix.suite == 'exploration'
         run: |

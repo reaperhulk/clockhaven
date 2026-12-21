@@ -409,6 +409,9 @@ func overlay(h) -> Array:
 			var r := score_card(i)
 			h.panel(r.position.x,r.position.y,r.size.x,50,h.INK,h.EDGE,10)
 			h.label(r.position.x,r.position.y+32,P.NAMES[i],17,h.WHITE,true,r.size.x)
+		var link: Rect2 = g.north.engraver.LINK
+		h.panel(link.position.x,link.position.y,link.size.x,link.size.y,h.INK,h.GOLD,10)
+		h.label(link.position.x,link.position.y+32,"Engrave [6]  →",16,h.GOLD,true,link.size.x)
 		h.label(812,629,"+%d trade   •   Celestial engraver unlocked"%P.reward(s),17,h.MINT,false,396)
 		return ["Belfry complete   •   11 scores","6 for the celestial engraver   •   V for overview"]
 	if P.built(s)<=focus:

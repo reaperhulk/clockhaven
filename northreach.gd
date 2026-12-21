@@ -853,6 +853,7 @@ func frame(game, close: bool, cable := false, to_tool := false, play_clock := fa
 	road.held = -1
 	engraver.inside = extension==Extension.ETCH
 	engraver.held = -1
+	engraver.exhibit = -1
 	choir.inside = extension==Extension.CHOIR
 	choir.held = -1
 	span.inside = extension==Extension.SYNC

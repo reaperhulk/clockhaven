@@ -59,14 +59,35 @@ static func mount(s,k: int) -> bool:
 	s.fleet.peal.etch = {"tooth":k}
 	return true
 
+static func demand(s,k: int,bore: int) -> float:
+	# Tool drag reflects through the planet's absolute speed ratio.
+	return (4.+(2.+2.*bore)*(1.+float(SUN[k/3])/TEETH[k]))*s.Rime.ratio(s)
+
+static func quote(s,bore: int) -> Vector3:
+	return s.Rain.forecast(s,demand(s,index(count(s)),bore))
+
+static func pattern(k: int) -> String:
+	return "%d lobes in %d %s"%[lobes(k),turns(k),"turn" if turns(k)==1 else "turns"]
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE: return ["Open the North Causeway   [7]","Five plates drive five lanes"]
+	if s.Peal.active(s): return ["Wait for the bells to finish","The carrier shares their drive"]
+	var k := index(n)
+	if not job(s): return ["Drag a gear to the carrier","Match "+pattern(k)+"   •   54M brass"]
+	if not active(s): return ["Drag from the centre to preview","Fine earns +4 trade   •   Bold earns +7"]
+	if not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.:
+		return ["Use Reduction or the governor","The stylus holds its position"]
+	if capacity(s): return ["Drag from the centre to 1","Each stop cuts the tool load by 15%"]
+	return ["Cutting plate %d"%(station(s)+1),"%.1f / %d turns   •   +%d trade"%[angle(s)/TAU,turns(k),4+3*job(s).bore]]
+
 static func start(s,bore: int) -> bool:
 	var j := job(s)
 	if not j or active(s) or s.Peal.active(s) or s.Honey.pending(s) or bore not in [0,1]: return false
 	j.bore = bore
 	j.start = s.Honey.travel(s)
 	j.stop = j.start+TAU*turns(j.tooth)/s.Rime.ratio(s)
-	# The tool drag on the planet reflects through its absolute speed ratio.
-	j.load = (4.+(2.+2.*bore)*(1.+float(SUN[j.tooth/3])/TEETH[j.tooth]))*s.Rime.ratio(s)
+	j.load = demand(s,j.tooth,bore)
 	j.balanced = 0
 	j.adjustments = 0
 	s.Honey.tune(s)
