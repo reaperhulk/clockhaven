@@ -300,11 +300,13 @@ After twelve silk patterns, Harbor drives three docks on one planetary carrier. 
 
 Each completed part contributes 0.8 N·m at the motor for Lift or 12% of base northern trade for Trade. The latest silk choice applies to every part on that ship. Completed ships can switch for free until rewind.
 
-Both routes deliberately stall the final lift for seven seconds. The faster route rigs two Lift ships, one Trade ship, enables Auto and ties spring stays to reduce each active load by 70%. It adds 2:06. The slower route uses one Lift ship, two Trade ships and the sun drive without springs. It adds 5:57. These runs vary several choices together.
+A successful spring tie trains that dock for the rest of the run. Switching to Auto attaches springs to trained docks at their current extension and rigs later lifts at departure. Returning to manual leaves the current stays in place. Training uses the last stage tied at each dock, including in older saves.
+
+In focused replays with four-second decisions, two Trade ships and one Lift ship, both players engaged Auto after three parts. The player who never tied a spring took 347.5 seconds with a longest pause of 144.6 seconds. Teaching all three docks on the gondolas took 142.35 seconds including the gestures, with a longest pause of 37.4 seconds. Compare `--explore --fleet-auto` and `--explore --fleet-crew` in the fleet replay. The one-second route with two Lift ships teaches the crew after fitting the gondolas and takes 107.3 seconds including the Skyway trials.
 
 Route silk from a spool through the numbered dock or its row and release on the highlighted planet pin to attach the spring before the governor shifts. Release on the dock for the ordinary lift. The bottom bar compares both loads and estimates when that part would land with each choice. An incorrect pin or a drop in empty space cancels the order. The spring moves with the carrier and the envelope fills by volume.
 
-The optional `--explore --fleet-thread` route uses the same silk roles and sun gearing as the ordinary exploratory route. It adds 0.75 seconds to each drag and skips the deliberate seven-second stall, since three tied beacons can turn on the ring. The fleet took 2:54 and the longest gap between gestures fell from 145.5 to 43.7 seconds. Neither baseline uses this shortcut.
+The optional `--explore --fleet-thread` route uses the same silk roles and sun gearing as the ordinary exploratory route. It adds 0.75 seconds to each drag and skips the deliberate seven-second stall, since three tied beacons can turn on the ring. The fleet took 2:54 and the longest gap between gestures fell from 145.5 to 43.7 seconds. The ordinary exploratory replay deliberately stalls for seven seconds and takes 357.3 seconds.
 
 Set `FLEET_FRAMES` to an output directory for a rendered run of `tests/industrial_route.gd` to capture a six-second close-up at 24 fps. The inspection follows one planet, attaches the springs after 15 frames and records shaft angle, carrier angle, lift fraction and spring length in `motion.csv`. It runs on a copy of the campaign state.
 
@@ -312,7 +314,7 @@ You can tie multiple springs in one drag. Connect a teal pin to its numbered shi
 
 Estimates assume no further input. A background task simulates the drive up to each landing, including automatic shifts when the load drops. The HUD requests a fresh estimate every quarter second and discards previews for other gestures. Run `godot --headless --script tests/focused_route.gd -- fleet --explore --check-arrivals` to compare predictions against 100 ms simulation steps. Omit `--explore` for the Auto route.
 
-The fleet replay also compares copies of the same three-beacon lift after stall recovery. At quarter-second resolution, the exploratory lift took 145 seconds without springs and 45.5 with all three tied. The active setup with Auto took 138.75 and 40.75 seconds respectively. This comparison excludes time spent dragging and leaves both full campaign routes unchanged.
+The fleet replay also compares copies of the same three-beacon lift after stall recovery. At quarter-second resolution, the exploratory lift took 145 seconds without springs and 45.5 with all three tied. This comparison excludes time spent dragging.
 
 ## Skyway
 

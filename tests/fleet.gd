@@ -266,6 +266,34 @@ func try_landing(t):
 	assert(t.map.yard.inside)
 	print("PASS: two free Skyway trials during beacon lift")
 
+func check_crew(original):
+	var s = original.simulation_copy()
+	for i in 3: assert(A.fit(s,i,i%2,0 if i==0 else -1))
+	s.advance_offline(200.)
+	assert(A.total(s)==3)
+	for i in 3: assert(A.fit(s,i,i%2))
+	s.advance(1.)
+	var initial := A.angles(s)
+	var at := A.fraction(s,0)
+	assert(at>0. and A.shift(s,2))
+	for i in 3: assert(absf(initial[i]-A.angles(s)[i])<1e-7)
+	assert(s.fleet.tie_start[0]==at and not A.can_tie(s,0))
+	assert(A.can_tie(s,1) and A.can_tie(s,2))
+	assert(not A.tie_all(s,{1:1,2:0}) and not A.trained(s,1))
+	if audit: check_arrivals(s)
+	assert(A.shift(s,0) and not A.can_tie(s,0))
+	s.advance_offline(200.)
+	var trial = s.simulation_copy()
+	assert(A.shift(trial,2))
+	if audit: check_arrivals(trial,{},0,1)
+	var before: float = trial.yield_per_turn()
+	var expected: float = N.trade_gain(trial,2*A.TRADE)
+	assert(A.fit(trial,0,1) and not A.can_tie(trial,0))
+	assert(is_equal_approx(trial.yield_per_turn()-before,expected))
+	assert(A.fit(s,0,0) and A.trained(s,0) and A.can_tie(s,0))
+	assert(A.shift(s,2) and not A.can_tie(s,0))
+	if audit: check_arrivals(s,{},1,1)
+
 func play(t):
 	var game = t.game
 	var s = game.state
@@ -289,8 +317,10 @@ func play(t):
 	var frames := OS.get_environment("FLEET_FRAMES")
 	if frames: await preload("res://tests/fleet_motion.gd").new().record(t,frames)
 	await thread_test(t)
+	check_crew(s)
 	var fast: bool = t.decision==1.
 	var thread := not fast and "--fleet-thread" in OS.get_cmdline_user_args()
+	var learn := "--fleet-crew" in OS.get_cmdline_user_args()
 	if fast: shift(t,1)
 	var drive = t.map.mill.fixed.back()
 	var probe = preload("res://tests/silk.gd").new()
@@ -298,7 +328,9 @@ func play(t):
 		probe.mesh(drive,g,32,32)
 		drive = g
 	for n in 4:
-		if fast and n==1: shift(t,2)
+		if (fast or learn or "--fleet-auto" in OS.get_cmdline_user_args()) and n==1:
+			shift(t,2)
+			await capture(t,"fleet-crew")
 		for i in 3:
 			var role := i%2 if fast else int(i!=2)
 			var handle: Vector2 = y.spool(role).get_center()
@@ -311,7 +343,8 @@ func play(t):
 			if audit and i==2 and n in [0,3]:
 				check_arrivals(s,{},i,role,false)
 				check_arrivals(s,{},i,role,true)
-			if thread:
+			var manual := thread or (learn and n==0)
+			if manual:
 				assert(y.threaded==i)
 				t.wait_for_drive(.75)
 				var end: Vector2 = y.spring(game,i)
@@ -321,7 +354,8 @@ func play(t):
 				if n==3 and i==2: await capture(t,"fleet-tied")
 			var price: float = s.brass
 			t.click(p,false,false)
-			assert(A.can_tie(s,i)!=thread)
+			assert(A.can_tie(s,i)==(not manual and not A.crew(s,i)))
+			if learn or (fast and n>0): assert(A.trained(s,i) and not A.can_tie(s,i))
 			assert(A.active(s,i) and s.fleet.roles[i]==role and is_equal_approx(price-s.brass,A.PRICE[n]))
 			assert(not A.fit(s,i,1-role))
 			assert(is_equal_approx(A.load_at(s)*1.,A.weight(s)*A.ratio(s)))
@@ -333,6 +367,7 @@ func play(t):
 				copy.fleet.clear()
 				copy.restore(0.)
 				assert(A.automatic(copy)==A.automatic(s))
+				assert(copy.fleet.stays==s.fleet.stays and is_equal_approx(A.weight(copy),A.weight(s)))
 			var parked = s.simulation_copy()
 			parked.couplings[4] = 0
 			var pos := A.angles(parked)
@@ -344,7 +379,7 @@ func play(t):
 			assert(A.total(copy)==9 and A.total(sample)==9)
 			assert(is_equal_approx(copy.brass,sample.brass) and is_equal_approx(copy.shafts[4],sample.shafts[4]))
 			for k in 3: assert(is_equal_approx(A.angles(copy)[k],A.angles(sample)[k]))
-		if n==3 and not thread:
+		if n==3 and not thread and not A.automatic(s):
 			shift(t,1)
 			t.wait_for_drive(4.)
 			assert(s.speed<.00001)
@@ -361,7 +396,7 @@ func play(t):
 			shift(t,2 if fast else 0)
 			if audit: check_worker(s)
 			await rigging(t)
-		if fast:
+		if fast and not A.automatic(s):
 			for i in 3:
 				t.wait_for_drive(t.decision)
 				if not A.can_tie(s,i): continue
@@ -373,11 +408,12 @@ func play(t):
 				t.wait_for_drive(.4)
 				var dest: Vector2 = y.row(i).get_center() if i==2 else y.socket(game,i)
 				t.move_to(dest)
-				if n==2 and i==1: await capture(t,"tie")
+				if n==0 and i==1: await capture(t,"tie")
 				t.click(dest,false,false)
 				assert(not A.can_tie(s,i) and not A.tie(s,i,n) and A.weight(s)<weight)
 				y.sync(t.map,s)
 				assert(is_equal_approx(y.coils[i].scale.z,y.TRAVEL))
+		var wait_start: float = t.elapsed
 		for frame in 2000:
 			if n==3 and fast and s.Skyway.trial(s)<0 and s.Skyway.beacon_progress(s)>=.5 and "--no-trial" not in OS.get_cmdline_user_args():
 				await try_landing(t)
@@ -394,6 +430,7 @@ func play(t):
 			if frame==29: await capture(t,"fleet%d"%n)
 			if A.total(s)==3*(n+1): break
 		assert(A.total(s)==3*(n+1))
+		if learn: assert(t.elapsed-wait_start<60.)
 	assert(A.total(s)==12 and s.stall_torque()>base and N.trade(s)>trade)
 	if A.high(s): shift(t,0)
 	t.wait_for_drive(.5)
@@ -409,7 +446,13 @@ func play(t):
 	var yield_before: float = N.trade(s)
 	var motor: float = s.stall_torque()
 	var role: int = s.fleet.roles[0]
-	t.pull(y.spool(1-role).get_center(),y.row(0).get_center())
+	var before_turn: float = s.yield_per_turn()
+	var expected: float = s.North.trade_gain(s,4.*A.TRADE)*(1-2*role)
+	t.click(y.spool(1-role).get_center(),true,false)
+	t.move_to(y.row(0).get_center())
+	await capture(t,"fleet-refit")
+	t.click(y.row(0).get_center(),false,false)
+	assert(is_equal_approx(s.yield_per_turn()-before_turn,expected))
 	assert(s.fleet.roles[0]!=role and balance==s.brass)
 	assert(is_equal_approx(s.stall_torque()-motor,4*A.LIFT*(2*role-1)))
 	assert((N.trade(s)>yield_before)==(role==0))

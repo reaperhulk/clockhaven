@@ -408,7 +408,7 @@ class DockTimes:
 		assisted = arrivals
 		if dock>=0:
 			direct = A.arrivals(trial,{},dock,role)
-			assisted = A.arrivals(trial,{},dock,role,true)
+			assisted = direct if A.crew(trial,dock) else A.arrivals(trial,{},dock,role,true)
 		elif A.valid_run(trial,rigging):
 			assisted = A.arrivals(trial,rigging)
 
@@ -468,6 +468,10 @@ func overlay(h) -> Array:
 	var tying := held in [3,4,5]
 	var more := false
 	var loose := 0
+	var trained := 0
+	for dock in 3:
+		if A.trained(s,dock): trained += 1
+	var per_part: float = s.North.trade_gain(s,A.TRADE)
 	h.panel(784,113,456,550,h.PANEL,h.EDGE,20)
 	h.label(812,154,"Silk fleet",28,h.WHITE,true)
 	h.label(1046,153,"%d / 12 parts"%level,18,h.MINT,false,166)
@@ -509,6 +513,8 @@ func overlay(h) -> Array:
 		elif A.can_tie(s,i) and (held<0 or held==3+i or (tying and reached)):
 			if tying and held!=3+i: more = true
 			var eye := spring(game,i)
+			if held<0 and eye.distance_to(p)>65.:
+				map.arrow(h,eye.move_toward(p,18),p.move_toward(eye,30),h.MINT,false)
 			h.draw_circle(eye,14,ink)
 			h.ring(eye,15,h.MINT)
 			h.label(eye.x-16,eye.y+6,str(i+1),16,h.MINT,true,32)
@@ -519,6 +525,8 @@ func overlay(h) -> Array:
 		h.panel(810,y,399,48,ink,h.MINT if (tying and held==i+3) or (not tying and want==i) else h.EDGE,11)
 		h.label(821,y+31,str(i+1),18,tint,true,25)
 		h.label(854,y+31,type,17,h.WHITE,true)
+		if A.trained(s,i) and n<4:
+			h.draw_circle(Vector2(843,y+13),4,h.GOLD if A.automatic(s) else h.MINT)
 		if active:
 			var due := assisted[i] if tying and A.valid_run(s,rig) else arrivals[i]
 			if times: h.label(986,y+31,eta(due),15,h.CORAL if is_inf(due) else h.MINT,false,68)
@@ -538,7 +546,7 @@ func overlay(h) -> Array:
 		for k in [500,541]:
 			h.draw_rect(Rect2(x+14,k,43,6),color)
 		h.label(x+63,518,"Trade" if role else "Lift",20,color,true,116)
-		h.label(x+63,544,"+12% / part" if role else "+0.8 N·m",16,h.WHITE,false,116)
+		h.label(x+63,544,"+"+h.amount(per_part)+"/turn" if role else "+0.8 N·m",16,h.WHITE,false,116)
 	var current := 2 if A.automatic(s) else int(fast)
 	var from := handle(game,current)
 	for mode in (3 if level>=3 else 2):
@@ -567,7 +575,7 @@ func overlay(h) -> Array:
 			map.arrow(h,Vector2(810,start.y) if through_row else source,p.move_toward(start,30),silk)
 			h.draw_line(edge,eye,ink,7,true)
 			h.draw_dashed_line(edge,eye,h.MINT,3,7,true,true)
-			if target!=threaded and edge.distance_to(end)>12 and end.distance_to(p)>30:
+			if want!=threaded and target!=threaded and edge.distance_to(end)>12 and end.distance_to(p)>30:
 				map.arrow(h,edge,end)
 			h.draw_circle(eye,18,ink)
 			h.ring(eye,20,h.MINT)
@@ -581,13 +589,24 @@ func overlay(h) -> Array:
 		elif s.Skyway.trial(s)>=0: link = "Skyway   •   Engage the hoist   →"
 		h.label(810,627,link,19,h.GOLD,true,399)
 	else:
-		h.label(800,616,"Motor +%.1f N·m   •   Northern trade +%d%%"%[A.total(s,0)*A.LIFT,12*A.total(s,1)],18,h.MINT,false,424)
-		var tip := "Drag silk through a dock to its pin for a lighter lift"
-		if loose: tip = "Each spring carries 70% of its part’s weight"
-		if loose>1: tip = "Drag pin → dock → next pin to tie several springs"
+		var earnings := "Motor +%.1f N·m   •   +%s brass / turn"%[A.total(s,0)*A.LIFT,h.amount(per_part*A.total(s,1))]
+		if routing and stage_at_pickup>0 and s.fleet.roles[threaded]!=held:
+			var torque := A.LIFT*stage_at_pickup
+			var lost: String = h.amount(per_part*stage_at_pickup)
+			earnings = ("Switch now   +%s / turn   −%.1f N·m"%[lost,torque]) if held else ("Switch now   +%.1f N·m   −%s / turn"%[torque,lost])
+		h.label(800,616,earnings,17,h.MINT,false,424)
+		var tip := "Route silk through a dock to its pin to train it"
+		if loose: tip = "Drag teal pin → dock   •   Train the spring crew"
+		if trained:
+			var lesson := "Tie a new dock to teach it"
+			if current==2: lesson = "Auto ties trained docks"
+			elif level>=3: lesson = "Shift to Auto to rig for you"
+			elif trained==3: lesson = "Auto opens after 3 parts"
+			tip = "%d / 3 trained   •   %s"%[trained,lesson]
 		h.label(800,641,tip,15,h.FAINT,false,424)
 	var title := "Drag silk onto a dock or its numbered row"
 	var help := "Drag the clutch between Sun and Ring   •   Auto unlocks at 3 parts" if level<3 else "Drag the gold clutch to Auto to follow the fastest drive"
+	if current==2: help = "Lift adds motor torque   •   Trade earns more brass per turn"
 	if tying:
 		var after := A.preview(s,rig)
 		var before := A.forecast(s,fast)
@@ -606,13 +625,24 @@ func overlay(h) -> Array:
 	elif held in [0,1]:
 		title = "Trade silk boosts northern earnings" if held else "Lift silk adds torque to the motor"
 		help = "Drag through a numbered dock or row, then back to its teal pin"
+		if current==2 and trained==3: help = "Drop on any open dock or row   •   Auto ties the spring"
 		if routing:
 			var load: float = A.WEIGHT[stage_at_pickup]
 			title = "Dock %d   •   Direct %.1f N·m %s   •   Tied %.1f N·m %s"%[threaded+1,load,eta(times.direct[threaded]) if times else "",.3*load,eta(assisted[threaded]) if times else ""]
 			help = "Release on the dock for a direct lift or on the teal pin to tie"
 			if target==threaded: help = "Release to fit the part and tie its spring   •   70% less load"
 			elif target>=0: help = "Wrong pin   •   Return to pin %d or release to cancel"%(threaded+1)
+			if A.crew(s,threaded) and target in [-1,threaded]:
+				title = "Auto ties dock %d   •   %.1f N·m   %s"%[threaded+1,.3*load,eta(assisted[threaded]) if times else ""]
+				help = "Release on the dock   •   Your trained crew attaches the spring"
 			if s.brass<A.PRICE[stage_at_pickup]: title = "Save more brass for this part"
+		elif want>=0 and A.count(s,want)==4:
+			if s.fleet.roles[want]==held:
+				title = "Ship %d already has this role"%(want+1)
+			else:
+				var trade: String = h.amount(4.*per_part)
+				title = ("+%s brass / turn   •   −3.2 N·m"%trade) if held else ("+3.2 N·m   •   −%s brass / turn"%trade)
+			help = "Change all four parts for free   •   Pull away to cancel"
 		elif want>=0 and A.active(s,want): title = "This dock is busy"
 		elif want>=0 and A.count(s,want)<4 and s.brass<A.PRICE[A.count(s,want)]: title = "Save more brass for this part"
 	elif level==12:
@@ -622,6 +652,7 @@ func overlay(h) -> Array:
 		var rpm: float = s.speed*s.ratio(s.drive)*s.gearing(s.couplings[4])*60/TAU
 		title = "Carrier %.1f rpm   •   %.1f N·m on the line"%[rpm*A.ratio(s),A.load_at(s)]
 		help = "Fill another dock or move the clutch to change speed" if level<3 else ("Auto selects the fastest drive at each load change" if current==2 else "Drag the gold clutch to Auto to follow the fastest drive")
+		if trained and level>=3 and current!=2: help = "Drag the clutch to Auto to tie trained docks and shift gears"
 		if s.Skyway.accessible(s): help = "Test the first Skyway wheel while the beacons rise"
 		for i in 3:
 			if A.can_tie(s,i): help = "Drag a teal pin to the matching dock to cut its load by 70%"

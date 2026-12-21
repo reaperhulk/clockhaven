@@ -497,7 +497,7 @@ static func trade(s, extra_blanks := 0.0, exclude := -1, extra_premium := 0.0, e
 
 # Quote an additive trade reward at fixed gearing. This isolates the
 # permanent change in yield from the speedup when a job disengages.
-static func trade_gain(s,points: int) -> float:
+static func trade_gain(s,points: float) -> float:
 	if s.north[0]!=3: return 0.
 	return s.yield_per_turn()*(trade(s,0.,-1,0.,points)/trade(s)-1.)
 

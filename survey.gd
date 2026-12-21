@@ -210,6 +210,10 @@ func goal(s,site: int,route: int) -> Array:
 	if site==5 and s.Silk.can_lace(s):
 		return ["Drag through reels 1, 2 and 3","Release on 3 to take 60% off the current load"]
 	if site==6:
+		if not s.Air.automatic(s) and s.Air.total(s)>=3:
+			for dock in 3:
+				if s.Air.trained(s,dock) and s.Air.count(s,dock)<4:
+					return ["Drag the gold clutch to Auto","Trained docks will tie their own springs"]
 		for dock in 3:
 			if s.Air.can_tie(s,dock):
 				return ["Drag the teal pin to dock %d"%(dock+1),"Tie the spring to take 70% off that part’s weight"]

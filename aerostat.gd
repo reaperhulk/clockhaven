@@ -44,6 +44,14 @@ static func init(s):
 static func automatic(s) -> bool:
 	return s.fleet.get("auto",false)
 
+# A stay keeps the last successfully tied stage after landing. That
+# gives each dock a persistent lesson without migrating existing saves.
+static func trained(s,i: int) -> bool:
+	return i in range(3) and s.fleet.get("stays",[]).size()==3 and s.fleet.stays[i]>=0
+
+static func crew(s,i: int) -> bool:
+	return automatic(s) and trained(s,i)
+
 static func set_input(s,fast: bool):
 	if high(s)==fast: return
 	var f: Dictionary = s.fleet
@@ -57,6 +65,10 @@ static func shift(s,mode: int) -> bool:
 	init(s)
 	s.fleet.auto = mode==2
 	if mode!=2: set_input(s,mode==1)
+	else:
+		# Attach at the current extension before reassessing the drive.
+		for i in 3:
+			if trained(s,i) and can_tie(s,i): seat(s,i,count(s,i))
 	s.North.govern(s)
 	return true
 
@@ -125,7 +137,7 @@ static func fit(s,i: int,role: int,tied_stage := -1) -> bool:
 		init(s)
 		s.fleet.docks[i].append(travel(s)+TAU*TURNS[stage])
 		s.brass -= PRICE[stage]
-		if tied_stage>=0: seat(s,i,stage)
+		if tied_stage>=0 or crew(s,i): seat(s,i,stage)
 	s.fleet.roles[i] = role
 	s.North.govern(s)
 	return true

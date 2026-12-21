@@ -4974,7 +4974,7 @@ func controls_menu():
 				["Drag gold clutch","Change the driving gear"],
 				["Sun","Heavy loads at 2/7 speed"],
 				["Ring","Light loads at 5/7 speed"],
-				["Auto after 3 parts","Choose the faster input"],
+				["Auto after 3 parts","Shift and rig trained docks"],
 				["Lift per part","+0.8 N·m at the motor"],
 				["Trade per part","+12% base northern trade"]])
 		elif silk:
@@ -5198,8 +5198,8 @@ func controls_menu():
 			label(147,698,"Drag from either outer beacon through the middle to the far beacon. Later, pull a gear through its bearing to Tow.",16,MINT,false,986)
 			return
 		if fleet:
-			label(147,673,"Rows show time left. The footer compares when all docks finish with and without extra springs.",17,WHITE,false,986)
-			label(147,698,"If stalled, shift to Sun or drag a teal pin to its matching ship or row to cut that load by 70%.",16,MINT,false,986)
+			label(147,673,"Drag a teal pin to its matching dock to take 70% off the load and train that crew.",17,WHITE,false,986)
+			label(147,698,"A dot marks each trained dock. Shift to Auto to tie its spring on this lift and future lifts.",16,MINT,false,986)
 			return
 		if silk:
 			label(147,673,"For 2 ∶ 1 ∶ 1, try Double, Half, Equal. Slow the first pair to keep that pattern with less torque.",17,WHITE,false,986)
