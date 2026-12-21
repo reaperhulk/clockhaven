@@ -18,6 +18,7 @@ var rows := []
 var bays := []
 var held := -1
 var order := -1
+var staging := false
 var notice := ""
 var screw: Mesh
 const CHANNEL := 6.8
@@ -273,13 +274,22 @@ func stop(g) -> Vector2:
 func tray(k: int) -> Rect2:
 	return Rect2(823,273+80*(k-1),379,67)
 
+const CLOCKS := Rect2(444,587,392,65)
+
 func press(g,p: Vector2) -> bool:
 	if not inside: return false
 	held = -1
 	notice = ""
 	var s = g.state
-	if wide or W.count(s)==W.SIZE: return true
+	if wide: return true
 	order = W.count(s)
+	staging = W.can_stage(s)
+	if order==W.SIZE:
+		if CLOCKS.has_point(p): held = 8
+		return true
+	if W.order(s) and hub(g,1).distance_to(p)<47:
+		held = 7
+		return true
 	if W.can_route(s) and hub(g,0).distance_to(p)<45:
 		held = 6
 		return true
@@ -298,6 +308,14 @@ func release(g,p: Vector2):
 	held = -1
 	var s = g.state
 	if k<1 or order!=W.count(s): return
+	if k==8:
+		if CLOCKS.has_point(p): g.north.view_hours(g)
+		return
+	if k==7:
+		if hub(g,1).distance_to(p)<47 and W.cancel(s):
+			g.play_sound(g.LATCH,-8.)
+			g.save()
+		return
 	if k==6:
 		for side in [1,2]:
 			if hub(g,side).distance_to(p)<47 and W.route(s,side):
@@ -306,8 +324,15 @@ func release(g,p: Vector2):
 				g.save()
 				return
 		return
-	if k>2 and W.can_stage(s) and stop(g).distance_to(p)<44:
-		if not W.stage(s,k-2): return
+	if k>2 and W.can_prime(s) and hub(g,1).distance_to(p)<47:
+		if not W.prime(s,k-2):
+			if not W.order(s): notice = "Need 152M brass to prime both links"
+			return
+	elif k>2 and staging and stop(g).distance_to(p)<44:
+		# A player can still be holding the reserve as the nut passes halfway.
+		if W.can_stage(s):
+			if not W.stage(s,k-2): return
+		elif not W.balance(s,k-2): return
 	elif hub(g,0).distance_to(p)>54: return
 	elif k<=2:
 		if not W.connect_side(s,k):
@@ -335,7 +360,7 @@ func outlet_tip(h,dst: Vector2,n: int) -> String:
 		if held==6 and g.north.pointer.distance_to(point)<47:
 			h.ring(point,39,h.WHITE)
 			g.north.arrow(h,dst.move_toward(point,41),point.move_toward(dst,46),ink,false)
-			if join: preview = "Join both streams   •   +6 trade when the gate seats"
+			if join: preview = "Join for +6 trade" if n==W.SIZE-1 else "Join for +6 trade   •   Prime the next gate here"
 			else:
 				var load := W.load_at(s)
 				preview = "Open spillway   •   %.1f → %.1f N·m"%[load,.7*load]
@@ -347,13 +372,36 @@ func outlet_tip(h,dst: Vector2,n: int) -> String:
 		g.north.arrow(h,dst.move_toward(g.north.pointer,38),g.north.pointer)
 	return preview if preview else help
 
+func priming(h,dst: Vector2,n: int) -> String:
+	var g = h.game
+	var s = g.state
+	var paid := W.order(s)
+	var goal := W.target(s,n+1,false)
+	var aim: bool = held in range(3,6) and g.north.pointer.distance_to(dst)<47
+	h.draw_circle(dst,41,h.INK)
+	h.ring(dst,42,h.GOLD if aim else h.MINT)
+	h.label(dst.x-41,dst.y-3,"Cancel" if paid else "Prime",16,h.WHITE,true,82)
+	h.label(dst.x-41,dst.y+17,"+152M" if paid else "152M",15,h.GOLD,false,82)
+	if aim:
+		var load := W.load_for(s,n+1,false,held-2)
+		var rpm: float = s.Rain.forecast(s,load-W.load_at(s)).z*s.Rime.ratio(s)
+		var action := "Replace free" if paid else "Buy both links"
+		var effect := "Balanced" if held-2==goal else "Off balance"
+		return "%s   •   %s   •   %.1f N·m   •   %.1f rpm"%[action,effect,load,rpm]
+	if paid==goal: return "Both links paid   •   Next gate starts with weight %d   •   Tap Cancel for a refund"%paid
+	if paid: return "Drag weight %d to the left hub to rebalance the next gate for free"%goal
+	return "Drag weight %d to Prime on the left   •   Start the next gate for 152M"%goal
+
 func overlay(h) -> Array:
 	var g = h.game
 	var s = g.state
 	var done := W.count(s)
 	var title := "Crown Weir   •   %d / 32 gates   •   +%d trade"%[done,W.reward(s)]
 	if wide: return [title,"V to return to the gate"]
-	if done==W.SIZE: return [title,"0 to set the Kingdom Clocks   •   V to survey the waterway"]
+	if done==W.SIZE:
+		h.panel(444,587,392,65,h.INK,h.GOLD,14)
+		h.label(444,627,"Kingdom Clocks   [0]   →",21,h.GOLD,true,392)
+		return [title,"Eight tiers complete   •   V to survey the waterway"]
 	var upper: bool = W.active(s) and s.fleet.weir.upper
 	var mass: int = s.fleet.weir.mass if W.links(s) else 0
 	var target := W.target(s,done,upper)
@@ -368,46 +416,63 @@ func overlay(h) -> Array:
 			h.draw_circle(point,19,h.INK)
 			h.draw_circle(point,13,h.GOLD)
 			h.draw_circle(point,6,h.INK)
-	if held>0 and held!=6:
+	if held in range(1,6):
 		var src := hub(g,held) if held<3 else tray(held-2).get_center()
 		if g.north.pointer.distance_to(src)>4: g.north.arrow(h,src,g.north.pointer)
 	h.panel(802,116,422,553,h.INK,h.EDGE,18)
-	h.label(823,156,"Tier %d   •   Gate %d / 4"%[done/4+1,done%4+1],24,h.GOLD,true)
-	h.label(823,199,"Lower load   %d     →     Upper load   %d"%[W.target(s,done,false),W.target(s,done,true)],18,h.WHITE)
-	h.label(823,243,"Balance now   %d   •   %s"%[target,"Upper" if upper else "Lower"],20,h.MINT,true)
+	var aiming: bool = W.can_prime(s) and held in range(3,6) and g.north.pointer.distance_to(hub(g,1))<47
+	var gate := done+1 if aiming else done
+	var heading := "Tier %d   •   Gate %d / 4"%[gate/4+1,gate%4+1]
+	h.label(823,156,("Next   •   " if aiming else "")+heading,24,h.GOLD,true)
+	h.label(823,199,"Lower load   %d     →     Upper load   %d"%[W.target(s,gate,false),W.target(s,gate,true)],18,h.WHITE)
+	var instruction := "Balance now   %d   •   %s"%[target,"Upper" if upper else "Lower"]
+	if aiming: instruction = "Prime with weight %d"%W.target(s,gate,false)
+	elif not W.links(s): instruction = "Connect a gold hub first"
+	elif mass==target: instruction = "Balanced   •   %s"%("Upper" if upper else "Lower")
+	h.label(823,243,instruction,20,h.MINT,true)
+	var fitted := W.order(s) if aiming else mass
 	for k in range(1,4):
 		var y := tray(k).position.y
-		var ink: Color = h.MINT if k==mass else h.GOLD if k==held-2 else h.EDGE
+		var ink: Color = h.MINT if k==fitted else h.GOLD if k==held-2 else h.EDGE
 		h.panel(823,y,379,67,h.PANEL,ink,12)
 		for j in k:
 			h.draw_rect(Rect2(841,y+41-j*13,36,11),TINT[k-1])
 			h.draw_rect(Rect2(841,y+41-j*13,36,2),GOLD)
 		h.label(891,y+28,"Weight %d"%k,18,h.WHITE,true)
-		var load := W.load_for(s,done,upper,k)
+		var load := W.load_for(s,gate,upper and not aiming,k)
 		var rpm: float = s.Rain.forecast(s,load-W.load_at(s)).z*s.Rime.ratio(s)
 		h.label(891,y+51,"%.1f N·m feed   •   %.1f rpm"%[load,rpm],16,h.FAINT)
-		if k==mass: h.label(1098,y+27,"Fitted",16,h.MINT,true)
+		if k==fitted: h.label(1086,y+27,"Paid" if aiming else "Fitted",16,h.MINT,true)
+		if not aiming and W.can_prime(s) and k==W.target(s,done+1,false):
+			h.label(1144,y+27,"Next",16,h.GOLD,true)
 	var status := "Join either lane"
 	if W.links(s):
 		status = "One lane connected"
 		help = "Drag a weight to the centre, then connect the other lane" if not mass else "Connect the second lane to start both screws"
 	if W.active(s):
 		var rpm: float = s.Honey.rpm(s)*s.Rime.ratio(s)
-		status = "Gate %d%%   •   %.1f rpm"%[u*100.,rpm]
+		status = "Current gate %d%%   •   %.1f rpm"%[u*100.,rpm]
 		help = "Drag the matching weight to the centre for a lighter load"
 		if mass==target: help = "Balanced   •   +3 trade at the next mark"
-		if W.can_stage(s):
+		if not upper and done in range(4,8) and mass==target:
+			help = "At halfway switch to weight %d   •   +3 trade at the top"%W.target(s,done,true)
+		if W.can_stage(s) or (staging and order==done and held in range(3,6)):
 			var mark := stop(g)
 			var reserve: int = s.fleet.weir.reserve
 			h.draw_circle(mark,24,h.INK)
 			h.ring(mark,24,h.GOLD)
 			h.label(mark.x-22,mark.y+7,str(reserve) if reserve else "+",21,h.GOLD,true,44)
-			if mass==target:
+			if not upper and mass==target:
 				help = "Stage the upper weight on the gold + before 50%" if not reserve else "Weight %d staged   •   Switches at 50%%"%reserve
+				if reserve and reserve!=W.target(s,done,true):
+					help = "Weight %d staged   •   Replace with %d before halfway"%[reserve,W.target(s,done,true)]
 		if W.can_route(s):
 			help = outlet_tip(h,dst,done)
 		elif mass==target and W.outlet(s,done):
 			help = "Joined streams   •   +6 trade when the gate seats" if W.joins(s,done,W.outlet(s,done)) else "Spillway open   •   30% less water pressure"
+		if W.can_prime(s):
+			var prime_help := priming(h,hub(g,1),done)
+			if mass==target or held in range(3,6): help = prime_help
 		if rpm<.01: help = "Stalled   •   Match the weight and select Reduction"
 	h.label(825,555,status,20,h.WHITE,true)
 	h.draw_rect(Rect2(825,581,375,9),h.EDGE)
@@ -415,5 +480,9 @@ func overlay(h) -> Array:
 	h.draw_rect(Rect2(1010,576,5,19),h.GOLD)
 	var footer := "Balance at 50% and 100%   •   V to survey"
 	if W.can_route(s): footer = "Choose a spillway   •   Drag from the centre"
+	elif W.can_prime(s):
+		footer = "Joined   •   +6 trade   •   Next weight %d"%W.target(s,done+1,false)
+		if W.order(s): footer = "Joined   •   +6 trade   •   Weight %d paid"%W.order(s)
+	elif W.active(s) and upper and W.outlet(s,done)==2 and done%4!=3: footer = "Next gate   •   Pull left to join for +6"
 	h.label(825,632,footer,16,h.GOLD)
 	return [title,notice if notice and order==done else help]

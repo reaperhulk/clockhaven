@@ -4261,6 +4261,7 @@ func controls_menu():
 				["Second lane","Starts both screws"],
 				["Tier 3   •   gold +","Stage the upper weight"],
 				["Centre → lane","Route water after 50%"],
+				["Weight → Prime","Prepay both links for 152M"],
 				["Esc","Return to the map"]])
 		elif game.north.road.inside:
 			control_section(670,175,"North Causeway   [7]",[

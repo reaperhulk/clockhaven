@@ -817,6 +817,8 @@ The last lift pair fitted on each lane of the causeway sets the load pattern. A 
 
 After halfway, match the upper weight and pull the centre weight to either lane to open a spillway. A free lane takes 30% off the remaining water pressure. The mismatch penalty still applies in full if you swap weights again. A right outlet lets the next gate in the tier join from the left for six extra trade at full pressure. Water advances with screw travel and stops if the drive stalls.
 
+Joining two streams lets you prepare the following gate during the upper lift. The pair earns its six trade whether you prepay or keep building manually. Priming replaces three gestures with one and carries the shaft through the handoff. It costs the same as two manual connections. A stopped drive holds both the unfinished lift and the paid order. The rendered replay in `tests/weir_capture.gd` checks all 15 handoffs, including tier changes, and compares offline advancement with live travel after restoring the first order.
+
 The active replay pairs all 32 gates for 416 trade in 21m39s, with at most 23s between gestures. Pass `--dry-weir` to the same replay to balance every gate without spillways for 320 trade in 22m11s, with a 45s maximum gap. The exploratory campaign keeps the first weight for each lift and takes 26m15s with a maximum gap of 52.2s. Set `WEIR_FRAMES` to a directory during the rendered active replay for five seconds of the automatic change at 24 fps. The test compares gate displacement to the centre wheel angle every frame.
 
 ## Kingdom Clocks

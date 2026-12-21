@@ -228,6 +228,11 @@ jobs:
           cp "$RUNNER_TEMP/sound/lift.wav" "$RUNNER_TEMP/inspection/lift.wav"
           PYTHONPATH="$RUNNER_TEMP/optical" python3.12 tools/check_mix.py "$RUNNER_TEMP/inspection/lift.wav"
 
+      - name: Inspect all 15 Crown Weir handoffs
+        if: matrix.suite == 'motion'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/primed-gates" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/primed-gates" xvfb-run -a python3 tools/check_godot.py --timeout 210 --expect "PASS: Primed gates" godot --audio-driver Dummy --script tests/weir_capture.gd
+
       - name: Trace the Belfry scores and record High tide
         if: matrix.suite == 'audio'
         run: |

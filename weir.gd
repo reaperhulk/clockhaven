@@ -50,6 +50,54 @@ static func outlet(s,n: int) -> int:
 static func joins(s,n: int,side: int) -> bool:
 	return side==1 and n%4!=0 and outlet(s,n-1)==2
 
+# The joined channel can trip both clutches at the next gate. Keep
+# the paid links separate until the current screws finish their travel.
+static func can_prime(s) -> bool:
+	var n := count(s)
+	return active(s) and n+1<SIZE and joins(s,n,outlet(s,n))
+
+static func order(s) -> int:
+	return s.fleet.weir.get("next_mass",0) if active(s) else 0
+
+static func prime(s,mass: int) -> bool:
+	if not can_prime(s) or mass not in [1,2,3] or order(s)==mass: return false
+	if not order(s):
+		if s.brass<2*COST: return false
+		s.brass -= 2*COST
+	s.fleet.weir.next_mass = mass
+	return true
+
+static func cancel(s) -> bool:
+	if not order(s): return false
+	s.fleet.weir.erase("next_mass")
+	s.brass += 2*COST
+	return true
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE: return ["Set the Kingdom Clocks   [0]","All eight tiers complete"]
+	if not links(s): return ["Drag a gold hub to the centre","76M brass per link   •   Two links drive a gate"]
+	var w: Dictionary = s.fleet.weir
+	var match_mass := target(s,n,w.upper)
+	if w.mass!=match_mass:
+		return ["Drag weight %d to the centre"%match_mass,"Earn +3 trade at %s"%("the top" if w.upper else "halfway")]
+	if not active(s): return ["Connect the other gold hub","Start both lifting screws"]
+	if not s.couplings[4] or s.Honey.forecast(s,s.Honey.gear(s)).z<=0.:
+		return ["Engage Reduction","The lift keeps its position"]
+	if can_stage(s):
+		if w.reserve==target(s,n,true): return ["Weight %d staged"%w.reserve,"Switches automatically at halfway"]
+		return ["Drag weight %d to the gold +"%target(s,n,true),"It takes over at halfway"]
+	if can_route(s):
+		if joins(s,n,1): return ["Pull the weight left to join","+6 trade   •   Or pull right to ease pressure"]
+		if n%4!=3: return ["Pull the centre weight right","Reduce pressure and let the next gate join"]
+		return ["Pull the weight to either lane","Ease water pressure by 30%"]
+	if can_prime(s):
+		if order(s)==target(s,n+1,false): return ["Next gate primed","Both lanes start when this gate seats"]
+		return ["Drag weight %d to the joined lane"%target(s,n+1,false),"Prime the next gate   •   152M for both links" if not order(s) else "Replace the weight for free"]
+	if not w.upper and match_mass!=target(s,n,true):
+		return ["At 50% switch to weight %d"%target(s,n,true),"Earn +3 trade at the top"]
+	return ["Raising gate %d"%(n+1),"%d%%   •   +3 trade at the next mark"%int(100*progress(s))]
+
 static func can_route(s) -> bool:
 	if not active(s) or not s.fleet.weir.upper: return false
 	var n := count(s)
@@ -135,4 +183,9 @@ static func finish(s):
 		w.links = 0
 		w.mass = 0
 		w.upper = false
+		if w.has("next_mass"):
+			w.mass = w.next_mass
+			w.erase("next_mass")
+			w.links = 3
+			w.start = s.Honey.travel(s)
 	s.Honey.tune(s)
