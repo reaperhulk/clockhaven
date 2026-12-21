@@ -240,6 +240,8 @@ The following industrial replay options each include the preceding choices. Run 
 | Thread the reels | `--silk-thread` | 7:03 | 42.2 s |
 | Trace pattern cards | `--silk-cards` | 6:35 | 44.0 s |
 
+A separate replay follows the mint underline in the Threaded column, fits every pair by hand, runs single orders and takes four seconds to react to each threading prompt. It finishes in 9:00 with a longest input gap of 39.6 seconds. Run `godot --headless --script tests/focused_route.gd -- silk --explore --silk-guide` to check that route. The table assumes a full new order and threading at the first opportunity. The live prompt uses the remaining shaft angle at steady speed, so it reflects the cost of delaying the gesture and excludes the next order.
+
 The long gap with queueing alone spans both final orders. Threading gives the player a reason to return to each live set of reels. Card tracing saves setup time without changing shaft travel, brass, or torque.
 
 To record a 24 fps inspection of the seventh silk, use the six-silk checkpoint left by the industrial test. Use a separate save directory for testing.

@@ -86,9 +86,10 @@ func choices(s,n: int) -> Array:
 var laces := 0
 var weights := 0
 var flags := OS.get_cmdline_user_args()
+var guided := "--silk-guide" in flags
 var cards := "--silk-cards" in flags
-var threading := cards or "--silk-thread" in flags
-var queue := threading or "--silk-queue" in flags
+var threading := guided or cards or "--silk-thread" in flags
+var queue := (threading and not guided) or "--silk-queue" in flags
 var compare := queue or "--silk-gears" in flags
 
 func help_weave(t):
@@ -129,6 +130,15 @@ func help_weave(t):
 		return
 	if (t.decision>1. and not threading) or not S.can_lace(s): return
 	var n := S.count(s)
+	if guided:
+		if n==7: await t.capture("guide")
+		t.wait_for_drive(t.decision)
+		if n!=S.count(s): return
+		var live := S.current(s)
+		var left := S.time_left(s,live,live.load)
+		var rpm := N.forecast(s,s.couplings[4],live.load).y
+		assert(is_equal_approx(left*rpm/60.,(live.finish-s.shafts[4])/TAU))
+		assert(S.time_left(s,live,.4*live.load)<left)
 	m.pattern = n
 	if not laces:
 		t.pull(m.eye(t.game,0),m.eye(t.game,0))
@@ -197,6 +207,11 @@ func play(t):
 			var rates := S.speed(candidate)
 			assert(candidate[0]==first_pair and not rates.has(0.))
 			assert(S.fault(n,rates).is_empty()==(rates.max()<=2.))
+		if guided and not n:
+			var idle = s.simulation_copy()
+			idle.couplings[4] = 0
+			assert(S.comparison(idle,n).best==[0,0])
+		var table := S.comparison(s,n)
 		var options := choices(s,n)
 		assert(options.size()>0)
 		var parts: Array = options.front()[1]
@@ -206,11 +221,16 @@ func play(t):
 			var rates := S.speed(option[1])
 			var laced := S.threaded_time(s,n,rates,S.load_for(n,rates),option[0])
 			assert(laced>0 and laced<option[0])
-			if fast and laced<fastest:
+			assert(table.rows[option[1][0]].seconds==[option[0],laced])
+			if (fast or guided) and laced<fastest:
 				fastest = laced
 				parts = option[1]
 			assert(is_equal_approx(option[0],S.estimate(s,n,rates,S.load_for(n,rates))))
-		if not fast and not compare:
+		assert(is_equal_approx(table.rows[table.best[0]].seconds[0],options.front()[0]))
+		if guided:
+			assert(is_equal_approx(table.rows[table.best[1]].seconds[1],fastest))
+			parts = S.card(n,table.best[1])
+		elif not fast and not compare:
 			for option in options:
 				if S.load_for(n,S.speed(option[1]))<S.load_for(n,S.speed(parts)): parts = option[1]
 		var fitted: bool = n==0 and s.shuttle==parts
@@ -257,6 +277,7 @@ func play(t):
 			assert(not S.set_pair(s,0,1) and s.silk[n].start==s.silk[n-1].finish)
 			parallel += 1
 		t.wait_for_drive(.3)
+		if guided and n==7: await t.capture("wrapping")
 		print(S.TITLES[n]," ",parts," | ",s.silk[n].load," Nm | ",snappedf(t.crown+t.elapsed,.1))
 		check(t)
 		if n==5:
@@ -285,6 +306,10 @@ func play(t):
 	assert(parallel>=6 if fast or queue else parallel==0)
 	assert(laces>=7 if fast or threading else laces==0)
 	print("Threaded ",laces," | Weights ",weights)
+	if guided:
+		assert(laces==12 and weights==0 and parallel==0)
+		assert(t.gaps.all(func(gap):return gap[0]<45.) and t.elapsed-t.released<45.)
+		assert(absf(t.elapsed-first-539.6)<6.)
 	if fast:
 		assert(weights==6 and absf(t.elapsed-first-(299.7 if prepared else 303.9))<6.)
 		assert(t.gaps.all(func(gap):return gap[0]<31.))

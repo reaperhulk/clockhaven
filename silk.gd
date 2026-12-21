@@ -82,6 +82,35 @@ static func estimate(s, n: int, rates: Array, load: float) -> float:
 	var rpm := N.forecast(s,slot,load).y
 	return 60*turns(n,rates)/rpm if rpm>0 else INF
 
+# Compare the same three legal starting pairs for unattended and
+# hand-threaded play. Index zero is unused, matching the gear tray.
+static func comparison(s,n: int) -> Dictionary:
+	var rows := [{}]
+	var best := [0,0]
+	var times := [INF,INF]
+	for first in range(1,4):
+		var rates := speed(card(n,first))
+		if fault(n,rates):
+			rows.append({})
+			continue
+		var load := load_for(n,rates)
+		var plain := estimate(s,n,rates,load)
+		var seconds := [plain,threaded_time(s,n,rates,load,plain)]
+		rows.append({"load":load,"seconds":seconds})
+		for k in 2:
+			if seconds[k]<times[k]:
+				times[k] = seconds[k]
+				best[k] = first
+	return {"rows":rows,"best":best}
+
+# Use the live shaft angle, including on a resumed or queued pattern.
+# Only turns still ahead benefit from threading now.
+static func time_left(s,job: Dictionary,load: float) -> float:
+	var n := count(s)
+	var rates := speed(job.parts)
+	var fraction: float = (job.finish-s.shafts[4])/(job.finish-job.start)
+	return fraction*estimate(s,n,rates,load)
+
 static func engage(s) -> bool:
 	if not open(s) or not editable(s): return false
 	var n: int = s.silk.size()

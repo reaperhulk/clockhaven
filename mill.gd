@@ -405,20 +405,23 @@ func preview(h,s,page: int):
 	h.label(122,198,"N·m",15,h.WHITE,false,53)
 	h.label(176,198,"Full load",15,h.WHITE,false,78)
 	h.label(254,198,"Threaded",15,h.MINT,false,88)
+	var table := S.comparison(s,page)
 	for i in range(1,4):
-		var rates := S.speed(S.card(page,i))
-		var load := S.load_for(page,rates)
+		var row: Dictionary = table.rows[i]
 		var y := 198+i*35
 		var tint: Color = h.GOLD if s.shuttle[0]==i else h.MINT
 		h.label(57,y,RATIO[i],16,tint,true)
-		if rates.max()>2.:
+		if row.is_empty():
 			h.label(138,y,"Above double speed",16,h.FAINT,false,198)
 			continue
-		var seconds := S.estimate(s,page,rates,load)
-		var laced := S.threaded_time(s,page,rates,load,seconds)
-		h.label(122,y,"%.1f"%load,16,h.WHITE,false,53)
-		h.label(176,y,"%.1f s"%seconds if is_finite(seconds) else "Stalled",16,h.WHITE,false,78)
-		h.label(254,y,"%.1f s"%laced if is_finite(laced) else "—",16,tint,false,88)
+		h.label(122,y,"%.1f"%row.load,16,h.WHITE,false,53)
+		for k in 2:
+			var x := 176+78*k
+			var seconds: float = row.seconds[k]
+			var best: bool = table.best[k]==i
+			if best: h.draw_rect(Rect2(x+11,y+5,56,2),h.MINT)
+			var label := "%.1f s"%seconds if is_finite(seconds) else ("—" if k else "Stalled")
+			h.label(x,y,label,16,h.MINT if best else h.WHITE,best,78)
 
 func overlay(h) -> Array:
 	var game = h.game
@@ -537,15 +540,15 @@ func overlay(h) -> Array:
 			help = "Gears fitted   •   Engage the clutch after the last pane seats"
 		elif rates.has(0.):
 			help = "Match the three reel speeds while the glass fires   •   Fitting is free"
-	if S.can_lace(s) and holding in [0,5]:
-		lace_marks(h)
-		var guide := "Trace reels 1 → 2 → 3"
-		if holding==5 and threaded==3:
-			guide = "Release on 3" if eye(game,2).distance_to(map.pointer)<=44 else "Return to 3 or release to cancel"
+	if current and not current.laced and holding in [0,5]:
 		var y := 335 if enabled else 200
-		h.panel(44,y,305,60,h.INK,h.GOLD,12)
-		h.label(44,y+23,guide,15,h.GOLD,false,305)
-		h.label(44,y+45,"%.1f → %.1f N·m   •   −60%% load"%[current.load,.4*current.load],14,h.MINT,false,305)
+		if S.can_lace(s): thread_prompt(h,current,y)
+		else:
+			var wrap: float = (s.shafts[4]-current.start)*S.speed(current.parts).max()/TAU
+			h.panel(44,y,305,60,h.INK,h.EDGE,12)
+			h.label(44,y+25,"Thread after one wrap",15,h.WHITE,false,305)
+			h.draw_rect(Rect2(69,y+40,255,5),h.EDGE)
+			h.draw_rect(Rect2(69,y+40,255*maxf(0.,wrap),5),h.MINT)
 	if current and current.has("keeper"):
 		h.ring(spool(game,current.keeper),22,h.GOLD)
 	elif S.can_balance(s) and holding in [0,7]:
@@ -553,6 +556,24 @@ func overlay(h) -> Array:
 	if current and N.required_shift(s,N.cam_load(s))!=N.Shift.NONE:
 		help = "Drive overloaded   •   "+N.ACTIONS[N.required_shift(s,N.cam_load(s))]
 	return [title,help]
+
+func thread_prompt(h,current: Dictionary,y: int):
+	var game = h.game
+	var s = game.state
+	var map = game.north
+	lace_marks(h)
+	var guide := "Trace reels 1 → 2 → 3"
+	if holding==5 and threaded==3:
+		guide = "Release on 3" if eye(game,2).distance_to(map.pointer)<=44 else "Return to 3 or release to cancel"
+	var now := S.time_left(s,current,current.load)
+	var after := S.time_left(s,current,.4*current.load)
+	var detail := "Check the drive gear"
+	if is_finite(now) and is_finite(after):
+		detail = "Remaining   •   ~%.0f s → ~%.0f s"%[ceilf(now),ceilf(after)]
+	h.panel(44,y,305,83,h.INK,h.GOLD,12)
+	h.label(44,y+23,guide,15,h.GOLD,false,305)
+	h.label(44,y+45,"%.1f → %.1f N·m   •   −60%%"%[current.load,.4*current.load],15,h.MINT,false,305)
+	h.label(44,y+67,detail,15,h.WHITE,false,305)
 
 func keeper(s) -> Vector2:
 	return Vector2(85,379 if S.editable(s) else 229)
