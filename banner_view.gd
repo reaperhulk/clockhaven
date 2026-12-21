@@ -145,12 +145,13 @@ func overlay(d,line,v,h) -> Array:
 	h.label(250,174,task,17,h.WHITE,false,780)
 	if editing<M.SIZE:
 		var goal := M.target(editing)
-		var info := "Tap a key to flip its diamond" if editing<8 else "Each key flips itself and the right" if editing<40 else "Each key flips itself and neighbours"
+		var info := "Tap a key to flip its diamond" if editing<8 else "Flip key + right" if editing<40 else "Flip key + neighbours"
 		var matches := 7-M.bits(draft^goal)
 		if matches==7: info = "Exact match   •   +40 bonus"
 		elif live and editing%4==0: info = "Next banner   •   "+info
 		h.panel(213,507,854,45,h.INK,h.EDGE,12)
-		h.label(213,536,"%s   •   %d / 7 match   •   +%d trade"%[info,matches,M.bonus(editing,draft)],17,h.WHITE,false,854)
+		var payout := M.bonus(editing,draft)
+		h.label(213,536,"%s  •  %d/7  •  +%d trade  •  %s in Overdrive"%[info,matches,payout,h.trade_yield(s.North.overdrive_unit(s),payout)],17,h.WHITE,false,854)
 		h.panel(86,559,119,108,h.INK,h.EDGE,12)
 		h.label(86,592,"Target",16,h.WHITE,false,119)
 		h.label(86,645,"Next" if live else "Thread",16,h.GOLD,false,119)

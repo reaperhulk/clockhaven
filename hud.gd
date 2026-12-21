@@ -5471,6 +5471,9 @@ func balance(n: float) -> String:
 		return "%d,%03d"%[whole/1000,whole%1000]
 	return amount(whole)
 
+func trade_yield(unit: float,points: int) -> String:
+	return "+%s brass/turn"%amount(unit*points)
+
 func amount(n):
 	if absf(n) >= 999995000000: return "%.2fT" % (n/1.0e12)
 	if absf(n) >= 999995000: return "%.2fB" % (n/1.0e9)

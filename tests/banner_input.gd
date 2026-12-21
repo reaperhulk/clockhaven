@@ -100,6 +100,7 @@ func run():
 		frame(g)
 		assert(f.draft==pending and M.count(s)==n+1 and M.reward(s)==110*(n+1))
 		if n==3: await shot("banner-second")
+		if n==39: await shot("banner-neighbours")
 	assert(slip<.00002,str(slip))
 	await shot("banner-done")
 	press(g,f.BACK.get_center())

@@ -321,8 +321,10 @@ func overlay(d,line,v,h) -> Array:
 		var f := S.forecast(s,job)
 		var time := "~%.1f s"%f.z if is_finite(f.z) else "Stall"
 		pattern = "Next load %.1f N·m   •   Capacity %.1f N·m   •   %s"%[f.x,f.y,time]
-		tip = "Finish at gold   •   +%d trade   •   400M brass"%job.bonus
-		if revise>=0: tip = "Score %d   •   Up to %d with bells   •   400M brass"%[job.bonus,job.bonus+36]
+		if revise>=0:
+			tip = "Score %d   •   Up to %d with bells   •   400M brass"%[job.bonus,job.bonus+36]
+		else:
+			tip = "Finish at gold  •  400M brass  •  +%d trade  •  %s in Overdrive"%[job.bonus,h.trade_yield(s.North.overdrive_unit(s),job.bonus)]
 	elif bass: tip = "Bass   •   +18 trade and +6 per repeated note   •   +5 N"
 	var direction := -1 if S.reverse(voice) else 1
 	var prev := Vector2.ZERO

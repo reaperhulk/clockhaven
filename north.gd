@@ -492,8 +492,18 @@ static func premium_total(s, exclude := -1) -> float:
 static func trade(s, extra_blanks := 0.0, exclude := -1, extra_premium := 0.0, extra_trade := 0.) -> float:
 	var count := throughput(s)+extra_blanks
 	if count<=0: return 1.
-	var weight: float = s.gearing(s.couplings[4])/s.gearing(1)
-	return 1.0+(pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)*(1.+extra_trade+s.movements*s.Rounds.GAIN+.04*s.Glass.total(s)+s.Air.TRADE*s.Air.total(s,1)+.12*s.Organ.count(s)+.16*s.Delta.count(s)+.55*s.Prism.count(s)+.26*s.Helio.count(s)+.12*s.Rime.count(s)+.22*s.Ember.count(s)+.3*s.Orchard.count(s)+s.Weave.reward(s)+.4*s.Dial.count(s)+1.4*s.Rain.count(s)+.4*s.Ballast.count(s)+1.2*s.Cross.count(s)+2.*s.Optics.count(s)+5.*int(s.Sync.count(s)/2)+s.Peal.reward(s)+s.Etch.reward(s)+s.Road.reward(s)+s.Weir.reward(s)+s.Hours.reward(s)+s.Chorus.reward(s)+s.Rail.reward(s)+s.East.reward(s)+s.Falls.reward(s)+s.Canopy.reward(s)+s.Score.reward(s)+s.Duet.reward(s)+s.Wire.reward(s)+s.Post.reward(s)+s.Line.reward(s)+s.Skybridge.reward(s)+s.Lantern.reward(s)+s.Banner.reward(s)+s.Song.reward(s)+s.Parade.reward(s)+s.Beacons.reward(s)+.25*s.Locks.levels(s)[2]+(.05*s.Ice.count(s)+s.Wind.drag(s))*s.Honey.ratio(s.Honey.gear(s)))
+	return 1.0+trade_factor(s,count,s.couplings[4],exclude,extra_premium)*(1.+extra_trade+s.movements*s.Rounds.GAIN+.04*s.Glass.total(s)+s.Air.TRADE*s.Air.total(s,1)+.12*s.Organ.count(s)+.16*s.Delta.count(s)+.55*s.Prism.count(s)+.26*s.Helio.count(s)+.12*s.Rime.count(s)+.22*s.Ember.count(s)+.3*s.Orchard.count(s)+s.Weave.reward(s)+.4*s.Dial.count(s)+1.4*s.Rain.count(s)+.4*s.Ballast.count(s)+1.2*s.Cross.count(s)+2.*s.Optics.count(s)+5.*int(s.Sync.count(s)/2)+s.Peal.reward(s)+s.Etch.reward(s)+s.Road.reward(s)+s.Weir.reward(s)+s.Hours.reward(s)+s.Chorus.reward(s)+s.Rail.reward(s)+s.East.reward(s)+s.Falls.reward(s)+s.Canopy.reward(s)+s.Score.reward(s)+s.Duet.reward(s)+s.Wire.reward(s)+s.Post.reward(s)+s.Line.reward(s)+s.Skybridge.reward(s)+s.Lantern.reward(s)+s.Banner.reward(s)+s.Song.reward(s)+s.Parade.reward(s)+s.Beacons.reward(s)+.25*s.Locks.levels(s)[2]+(.05*s.Ice.count(s)+s.Wind.drag(s))*s.Honey.ratio(s.Honey.gear(s)))
+
+static func trade_factor(s,count: float,slot: int,exclude := -1,extra_premium := 0.) -> float:
+	var weight: float = s.gearing(slot)/s.gearing(1)
+	return (pow(1.25,count/6.0)-1.0)*weight*(1.+(premium_total(s,exclude)+extra_premium)/count)
+
+# Use the same reference gear through pickup, loaded travel and delivery.
+# The brass per point is independent of the current additive trade score.
+static func overdrive_unit(s) -> float:
+	var count := throughput(s)
+	if s.north[0]!=3 or count<=0: return 0.
+	return s.yield_per_turn()/trade(s)*trade_factor(s,count,2)
 
 # Quote an additive trade reward at fixed gearing. This isolates the
 # permanent change in yield from the speedup when a job disengages.

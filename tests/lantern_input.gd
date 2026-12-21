@@ -112,6 +112,8 @@ func run():
 					await shot("lantern-live")
 					press(g,g.screen_point(b.parcel.global_position+Vector3.UP*.88))
 					assert(job.sealed and not L.stamp(s))
+					frame(g)
+					await shot("lantern-stamped")
 		frame(g)
 		frame(g)
 		assert(L.count(s)==n+1)

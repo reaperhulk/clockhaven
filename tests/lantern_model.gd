@@ -36,6 +36,7 @@ func _initialize():
 			var d: Dictionary = s.fleet.lantern
 			var job: Dictionary = d.live
 			trade += job.bonus
+			var unit: float = s.North.overdrive_unit(s)
 			var trip: Dictionary = s.fleet.skybridge.journeys[L.link(n)*2+1]
 			var b := L.loop_for(trip.drums)
 			var origin: float = b.back if L.west(n) else 0.
@@ -88,6 +89,11 @@ func _initialize():
 				s.advance(.5)
 				elapsed += .5
 			assert(L.count(s)==n+1 and L.reward(s)==trade)
+			var settled = s.simulation_copy()
+			settled.couplings[4] = 2
+			var after: float = settled.yield_per_turn()
+			settled.fleet.lantern.trade -= job.bonus
+			assert(is_equal_approx(unit*job.bonus,after-settled.yield_per_turn()))
 			worst = maxf(worst,elapsed-previous)
 			previous = elapsed
 		assert(not L.send(s,1))

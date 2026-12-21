@@ -383,7 +383,8 @@ Open **Display → Choose chapter → Lantern Freight**. Try three deliveries.
 
 1. Drag the numbered marker of the earliest pickup to the gold ring. Compare the card’s line torque with the maximum beside the rpm display. Can you tell which moving car will collect your parcel and when the drive takes the load?
 2. Use **Next crossing** to book Iris, cancel the booking, then reserve a different car. Is it clear when the transfer clock starts?
-3. Try stamping the parcel itself as it crosses the middle of the bridge. On the next delivery, skip the stamp. Did the trade difference make it worth watching the belt?
+3. Try stamping the parcel itself as it crosses the middle of the bridge. On the next delivery, skip the stamp. How much extra brass per turn did the stamp earn? Was it worth watching the belt?
+4. Watch the governor change gears on a heavy delivery. Can you explain why the brass per second changes while the quoted gain in Overdrive stays the same?
 
 Report the first point where you lost track of the parcel or felt you were waiting for the machine.
 

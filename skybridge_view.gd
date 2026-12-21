@@ -387,7 +387,7 @@ func hit(line,v,g,p: Vector2) -> int:
 const SET := 7
 
 func option(i: int,total: int) -> Rect2:
-	return Rect2(640-100*total+200*i+3,204,194,68)
+	return Rect2(640-100*total+200*i+3,204,194,86)
 
 func radius(k: int) -> int:
 	return roundi(B.RADII[k]*100.)
@@ -487,9 +487,12 @@ func overlay(line,v,h) -> Array:
 	h.label(250,144,"%s    ↔    %s"%[g.survey.PLACE[pair.x],g.survey.PLACE[pair.y]],22,GOLD,true,780)
 	var learned := B.learned(s,pair)
 	var task := "Return canopy   •   Larger drums earn more trade" if back else "Haul deck   •   Smaller drums earn more trade"
-	if not live and learned: task += "   •   Drag a pair to either ring"
+	if not live and (learned or (draft.x>=0 and draft.y>=0)):
+		task = "Canopy  •  Large drums pay more" if back else "Deck  •  Small drums pay more"
+		task += "  •  Yield in Overdrive"
+		if learned: task += "  •  Drag a pair to either ring"
 	if not B.open(s):
-		task = "First span   •   Final beacon %d%%"%roundi(100.*B.L.progress(s))
+		task = "First span   •   Yield in Overdrive   •   Final beacon %d%%"%roundi(100.*B.L.progress(s))
 	h.label(250,174,"The six streets are joined" if count==66 else task,17,h.WHITE,false,780)
 	if count==66:
 		h.panel(472,588,336,66,h.GOLD,h.GOLD,14)
@@ -517,15 +520,18 @@ func overlay(line,v,h) -> Array:
 	var choice := held if held in range(3) or held in range(SET,SET+3) else selected
 	var loaded := Vector4.ZERO
 	if learned or (chosen.x>=0 and chosen.y>=0):
+		var unit: float = s.North.overdrive_unit(s)
 		for j in plans.size():
 			var drums := plans[j]
 			var forecast := B.forecast(s,pair,drums)
 			var r := option(j,plans.size())
 			var ink: Color = GOLD if choice==SET+j or (choice<SET and drums==chosen) else MINT if learned else h.WHITE
-			h.panel(r.position.x,204,194,68,h.INK,ink,13)
+			h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,ink,13)
 			h.label(r.position.x,230,"L %d   •   R %d cm"%[radius(drums.x),radius(drums.y)],16,ink,true,194)
 			var duration := "~%.1f s"%forecast.w if is_finite(forecast.w) else "Stall"
-			h.label(r.position.x,255,"%s   •   +%d trade"%[duration,B.bonus(drums,back==1)],16,h.WHITE,false,194)
+			var payout := B.bonus(drums,back==1)
+			h.label(r.position.x,253,"%s   •   +%d trade"%[duration,payout],16,h.WHITE,false,194)
+			h.label(r.position.x,276,h.trade_yield(unit,payout),15,h.MINT,false,194)
 			if drums==chosen: loaded = forecast
 	for side in 2:
 		var p := point(line,v,g,side)

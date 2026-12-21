@@ -31,6 +31,8 @@ func forecasts(s):
 		assert(plans.size()==3-steps)
 		for plan in plans:
 			var estimate := B.forecast(s,pair,plan)
+			var payout := B.bonus(plan,i%2==1)
+			var quoted: float = s.North.overdrive_unit(s)*payout
 			var trial = s.simulation_copy()
 			assert(B.launch(trial,plan))
 			var drive: Vector3 = trial.Honey.forecast(trial,trial.Honey.gear(trial))
@@ -41,7 +43,12 @@ func forecasts(s):
 				elapsed += .25
 			peak = maxf(peak,absf(elapsed-estimate.w))
 			assert(absf(elapsed-estimate.w)<.6,str([i,plan,elapsed,estimate]))
-			assert(B.reward(trial)-B.reward(s)==B.bonus(plan,i%2==1))
+			assert(B.reward(trial)-B.reward(s)==payout)
+			# Isolate the new reward at the reference gear shown on the card.
+			trial.couplings[4] = 2
+			var after: float = trial.yield_per_turn()
+			trial.fleet.skybridge.trade -= payout
+			assert(quoted>0 and is_equal_approx(quoted,after-trial.yield_per_turn()))
 			checked += 1
 		assert(B.launch(s,plans[0]))
 		s.advance(120.)

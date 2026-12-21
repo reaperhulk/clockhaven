@@ -20,6 +20,9 @@ func draw_path(g,v,d,f,n: int,notes: Array):
 			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 			g._input(motion)
 	assert(f.notes()==notes,str([n,f.notes(),notes,f.note]))
+	if n==0:
+		frame(g)
+		await shot("song-quote")
 	var up := InputEventMouseButton.new()
 	up.button_index = MOUSE_BUTTON_LEFT
 	up.position = f.hub(d,v.line,v,g)
@@ -92,7 +95,7 @@ func run():
 				assert(f.bass and g.sounds[6].pitch_scale==.5)
 				frame(g)
 				await shot("song-bass")
-			draw_path(g,v,d,f,n,Music.solve(s,n))
+			await draw_path(g,v,d,f,n,Music.solve(s,n))
 			frame(g)
 		assert(S.active(s) and S.count(s)==n)
 		if n==0:
@@ -100,12 +103,12 @@ func run():
 			press(g,f.REGISTER.get_center())
 			assert(not f.bass)
 		if S.can_queue(s):
-			draw_path(g,v,d,f,n+1,Music.solve(s,n+1))
+			await draw_path(g,v,d,f,n+1,Music.solve(s,n+1))
 			assert(not s.fleet.songlines.queue.is_empty())
 			if n==0:
 				press(g,f.CANCEL.get_center())
 				assert(S.can_queue(s))
-				draw_path(g,v,d,f,1,Music.solve(s,1))
+				await draw_path(g,v,d,f,1,Music.solve(s,1))
 		for j in 160:
 			if S.count(s)>n: break
 			if n<3:

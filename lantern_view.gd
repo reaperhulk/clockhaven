@@ -224,6 +224,7 @@ func overlay(d,line,v,h) -> Array:
 		h.label(472,624,"Banner Looms   •   %d / 33"%(banner.M.count(s)/4),20,d.INK,true,336)
 		h.label(250,174,"33 crossings   •   Freight, mail and express in service",17,h.WHITE,false,780)
 		return [title,"V   •   See the whole line"]
+	var unit: float = s.North.overdrive_unit(s)
 	var task := "Heavier cargo earns more trade"
 	if side: task = "Mail request   •   %s   •   +45 trade"%NAMES[L.requested(n)]
 	elif n>=2*L.B.LINKS: task = "First pickup +24   •   Advance booking +32"
@@ -234,15 +235,16 @@ func overlay(d,line,v,h) -> Array:
 		var eta := "%s in %.1f s"%["Delivery" if job.aboard else "Pickup",maxf(0.,remain)/omega] if omega>.001 else "Drive stopped   •   Try Reduction"
 		if planning: tip = eta+"   •   Drag to gold to reserve"
 		else:
-			task = "%s   •   %s   •   +%d trade"%[NAMES[job.car],eta,job.bonus]
+			task = "%s   •   %s   •   +%d trade   •   %s"%[NAMES[job.car],eta,job.bonus,h.trade_yield(unit,job.bonus)]
 			tip = "%.2f m/s   •   %.1f N·m on line"%[omega*job.rate,s.North.cam_load(s)]
 		var booked: bool = not s.fleet.lantern.queue.is_empty()
 		if booked: tip += "   •   %s reserved"%NAMES[s.fleet.lantern.queue.car]
 		if booked or L.can_book(s):
 			h.panel(1041,126,180,47,h.INK,h.MINT,12)
 			h.label(1041,157,"Cancel booking" if booked else "Watch current" if planning else "Next crossing",17,h.MINT,true,180)
-	h.label(250,174,task,17,h.WHITE,false,780)
 	var loading := not live or planning
+	task += "   •   Yield in Overdrive" if loading else " in Overdrive"
+	h.label(250,174,task,17,h.WHITE,false,780)
 	var hub := dock(d,line,v,g) if loading else Vector2.ZERO
 	if loading:
 		preview(s,n)
@@ -257,17 +259,18 @@ func overlay(d,line,v,h) -> Array:
 			var r := plate(k)
 			var tint: Color = h.GOLD if selected==k or held==k else COLORS[k]
 			h.panel(r.position.x,r.position.y,r.size.x,r.size.y,h.INK,tint,14)
-			h.label(r.position.x,598,"%d   %s   +%d"%[k+1,NAMES[k],offer.bonus],19,COLORS[k],true,226)
+			h.label(r.position.x,593,"%d   %s   +%d trade"%[k+1,NAMES[k],offer.bonus],19,COLORS[k],true,226)
 			var wait: float = offer.pickup-(job.drop if planning else s.Honey.travel(s))
 			var label := ("Transfer" if planning else "Pickup")+" in %.1f s"%(wait/omega) if omega>.001 else "Stopped"
-			h.label(r.position.x,628,label,16,h.WHITE,false,226)
-			h.label(r.position.x,654,"%.1f N·m on line"%loads[k],16,h.FAINT,false,226)
+			h.label(r.position.x,616,h.trade_yield(unit,offer.bonus),16,h.MINT,false,226)
+			h.label(r.position.x,639,label,16,h.WHITE,false,226)
+			h.label(r.position.x,661,"%.1f N·m on line"%loads[k],16,h.FAINT,false,226)
 		if held in range(4): h.draw_circle(h.mouse,19.,COLORS[held],false,4.,true)
 	else:
 		var pad := gate(d,line,v,g)
 		var ready := L.aligned(s)
 		var tint: Color = h.MINT if job.sealed else h.GOLD if ready else h.EDGE
-		var caption := "Sealed  +25" if job.sealed else "Stamp  +25" if ready else "Passed" if L.progress(s)>.65 else "Stamp at centre"
+		var caption := "Sealed  +25 trade" if job.sealed else "Stamp  +25 trade" if ready else "Passed" if L.progress(s)>.65 else "Stamp at centre"
 		h.panel(pad.x-96,pad.y-31,192,62,h.GOLD if ready and not job.sealed else h.INK,tint,13)
 		h.label(pad.x-96,pad.y+1,caption,17,d.INK if ready and not job.sealed else h.WHITE,true,192)
 		var a := pad+Vector2(-76,17)
