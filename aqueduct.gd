@@ -244,6 +244,7 @@ func sync(map,s):
 	if not root: root = map.city.group(map,Vector3.ZERO)
 	root.position = map.dial.root.position
 	var done := R.count(s)
+	if focus!=done: notice = ""
 	for j in 2:
 		if pins[j]>=0 and (focus!=done or not vacant(s,pins[j])): pins[j] = -1
 	var ready := R.open(s)
@@ -304,6 +305,14 @@ var pins: Array[int] = [-1,-1]
 func vacant(s,id: int) -> bool:
 	var r: Dictionary = s.fleet.rain
 	return id in range(6) and r.done<R.SIZE and r.pump[id/3]!=id and not (r.beds[r.done] & (1<<id))
+
+func free_pair(s) -> bool:
+	for j in 2:
+		var empty := false
+		for id in range(j*3,j*3+3):
+			if vacant(s,id): empty = true
+		if not empty: return false
+	return true
 
 func bed_at(g,p: Vector2) -> int:
 	for id in 6:
@@ -375,7 +384,22 @@ func release(g,p: Vector2):
 	notice = ""
 	if k>=COMPARE:
 		var id := k-COMPARE
-		if bed_at(g,p)==id: pins[id/3] = -1 if pins[id/3]==id else id
+		var dest := bed_at(g,p)
+		if dest==id:
+			if id in s.fleet.rain.get("pair",[]):
+				s.fleet.rain.erase("pair")
+				warn("Pair cleared   •   No brass spent")
+				g.save()
+			else: pins[id/3] = -1 if pins[id/3]==id else id
+		elif dest>=0 and R.fitted(s):
+			var queued := R.active(s)
+			if not R.connect_beds(s,id,dest):
+				warn(R.pairing(s,id,dest))
+				return
+			pins.fill(-1)
+			if queued: warn("Pair queued   •   Tap either queued bed to cancel")
+			g.play_sound(g.LATCH,-7.)
+			g.save()
 		return
 	var prime := k in [RESERVOIR,RESERVOIR+1]
 	if prime:
@@ -443,11 +467,11 @@ func refresh(s,n: int,kit: int):
 	refresh_at = now+160
 	readings.clear()
 
-func comparison(s,id: int,k: int,other := -1) -> Vector4:
+func comparison(s,id: int,k: int,other := -1,spend := -1) -> Vector4:
 	# Include the future supply even if the other pump is currently braked.
-	var supply := int(R.next_water(s,id))+2*int(other>=0 and R.next_water(s,other))
+	var supply := int(R.next_water(s,id,spend))+2*int(other>=0 and R.next_water(s,other,spend))
 	var key := Vector4i(id,k,other,supply)
-	if not readings.has(key): readings[key] = R.compare(s,id,k,other)
+	if not readings.has(key): readings[key] = R.compare(s,id,k,other,spend)
 	return readings[key]
 
 func bed_reading(s,id: int,prime := false) -> Vector3:
@@ -519,8 +543,24 @@ func overlay(h) -> Array:
 	refresh(s,n,kit)
 	var lower := pins[0] if vacant(s,pins[0]) else -1
 	var upper := pins[1] if vacant(s,pins[1]) else -1
+	var joining := held>=COMPARE and stage==n and kit>=0 and vacant(s,held-COMPARE)
+	var dest_id := bed_at(g,g.north.pointer) if joining else -1
+	var origin := held-COMPARE
+	var queued: Array = r.get("pair",[])
+	var spend := -1
+	if queued and held in range(20,26) and held-20 in r.pump:
+		spend = (held-20)/3
+	if joining:
+		if dest_id>=0 and dest_id/3==origin/3: dest_id = -1
+		lower = origin if origin<3 else dest_id
+		upper = origin if origin>=3 else dest_id
+	elif queued and (spend>=0 or (lower<0 and upper<0)):
+		lower = queued[0]
+		upper = queued[1]
 	var pick := lower if lower>=0 else upper
 	var pair := upper if lower>=0 else -1
+	var paired := joining and dest_id>=0
+	var pair_rpm := comparison(s,lower,kit,upper).z if paired else 0.
 	if n==R.SIZE:
 		h.label(812,191,"All 180 flowers in bloom",18,h.GOLD,true)
 		tip = "Six terraces restored   •   V for the aqueducts"
@@ -532,6 +572,7 @@ func overlay(h) -> Array:
 			if pair>=0:
 				subtitle = "%s + %s   •   First finish"%[R.FLOWER[R.kind(n,pick)],R.FLOWER[R.kind(n,pair)]]
 			elif R.next_water(s,pick): subtitle += "   •   Auto runoff"
+			if spend>=0: subtitle = "Queued pair after spending runoff"
 		h.label(812,190,subtitle,18,h.GOLD,true)
 		if held in range(10,13) and not R.active(s):
 			pitch_guides(h,n,held-10)
@@ -542,13 +583,21 @@ func overlay(h) -> Array:
 		for id in 6:
 			if not vacant(s,id): continue
 			var dest := target(g,n,id)
-			if id in pins: h.panel(dest.x-44,dest.y-28,88,57,h.GOLD,h.GOLD,14)
+			if paired and id in [lower,upper]:
+				var rim: Color = h.MINT if pair_rpm>0 else h.GOLD
+				h.panel(dest.x-44,dest.y-28,88,57,rim,rim,14)
+				h.panel(dest.x-40,dest.y-24,80,49,h.INK,rim,11)
+				h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,rim,true,80)
+				h.label(dest.x-40,dest.y+15,"%.1f rpm"%pair_rpm if pair_rpm>0 else "Stall",14,rim,false,80)
+				continue
+			if id in queued: h.panel(dest.x-44,dest.y-28,88,57,h.MINT,h.MINT,14)
+			elif id in pins: h.panel(dest.x-44,dest.y-28,88,57,h.GOLD,h.GOLD,14)
 			if kit>=0 and r.pump[id/3]<0: continue
 			var kind := R.kind(n,id)
 			var ink: Color = DYE[kind].lightened(.29)
 			h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
 			h.label(dest.x-40,dest.y-4,R.FLOWER[kind],16,ink,true,80)
-			h.label(dest.x-40,dest.y+15,"Pinned" if id in pins else "%.2f turns"%R.turns(n,id),14,h.GOLD if id in pins else h.FAINT,false,80)
+			h.label(dest.x-40,dest.y+15,"Queued" if id in queued else "Pinned" if id in pins else "%.2f turns"%R.turns(n,id),14,h.GOLD if id in pins else h.FAINT,false,80)
 		if kit>=0:
 			tip = "Drag either pump to a bed on its bank   •   Run both if torque allows"
 			if r.pump[0]>=0 and r.pump[1]>=0: tip = "Tap a pump to brake it or release the brake"
@@ -592,7 +641,7 @@ func overlay(h) -> Array:
 						h.draw_circle(drop,4,AQUA,true,-1,true)
 				for k in 3:
 					var id := j*3+k
-					if r.beds[n] & (1<<id) or r.pump[j]>=0: continue
+					if r.beds[n] & (1<<id) or r.pump[j]>=0 or (paired and id in [lower,upper]): continue
 					var dest := target(g,n,id)
 					var ink: Color = DYE[R.kind(n,id)].lightened(.29)
 					var prime := source==1-j
@@ -609,7 +658,7 @@ func overlay(h) -> Array:
 						h.panel(dest.x-43,dest.y-27,86,55,ink,ink,13)
 					h.panel(dest.x-40,dest.y-24,80,49,h.INK,ink,11)
 					h.label(dest.x-40,dest.y-4,R.FLOWER[R.kind(n,id)],16,ink,true,80)
-					h.label(dest.x-40,dest.y+15,speed,14,h.WHITE,false,80)
+					h.label(dest.x-40,dest.y+15,"Queued" if id in queued else speed,14,h.MINT if id in queued else h.WHITE,false,80)
 				if r.water[j] and not r.reuse[1-j] and r.pump[1-j]>=0:
 					tip = "Drag the pump with blue drops to the opposite pump for 38% less load"
 				if r.water[j]:
@@ -669,7 +718,7 @@ func overlay(h) -> Array:
 	var shortest := INF
 	if pick>=0:
 		for k in 3:
-			var eta := comparison(s,pick,k,pair).w
+			var eta := comparison(s,pick,k,pair,spend).w
 			if eta<shortest:
 				shortest = eta
 				fastest = k
@@ -691,7 +740,7 @@ func overlay(h) -> Array:
 		else: info += "%dM brass"%cost
 		h.label(828,y+26,info,18,ink,true)
 		if pick>=0:
-			var q := comparison(s,pick,k,pair)
+			var q := comparison(s,pick,k,pair,spend)
 			var time := "~%.1fs"%q.w if is_finite(q.w) else "Stall"
 			var color: Color = h.MINT if k==fastest else h.GOLD if not is_finite(q.w) else h.WHITE
 			h.label(1101,y+26,time,18,color,true,100)
@@ -754,12 +803,47 @@ func overlay(h) -> Array:
 			footer = "Would stall   •   Let the other pump finish" if R.active(s) else "Would stall   •   Fit a slower set"
 	elif n<R.SIZE:
 		h.label(812,517,"Drive   %.1f / %.1f N·m   •   %.1f rpm"%[v.x,v.y,shaft_rpm],17,h.MINT)
+	if n<R.SIZE and kit>=0:
+		if held<0 and not R.active(s) and forecast_id<0:
+			tip = "Pump to bed   •   Or drag between opposite beds for 24M"
+			if pick<0: footer = "Station   +%s brass / turn"%h.amount(s.North.trade_gain(s,1.4))
+		elif queued and held<0:
+			footer = "Queued   •   Tap either queued bed to cancel"
+		elif n>=5 and held<0 and R.active(s) and not queued and not cross and not ready and forecast_id<0:
+			if free_pair(s):
+				tip = "Drag between two empty beds to queue a pair"
+		if cross and held<0 and sharing<0 and returning<0 and -1 not in r.pump:
+			var donor := 0 if R.kind(n,r.pump[0])<=R.kind(n,r.pump[1]) else 1
+			if R.can_share(s,r.pump[donor]):
+				tip = "Drag %s %s to the %s pump for −38%% load"%["upper" if donor else "lower",R.FLOWER[R.kind(n,r.pump[donor])],"lower" if donor else "upper"]
+		if joining:
+			var a := target(g,n,origin)
+			var end: Vector2 = g.north.pointer
+			var tint: Color = h.MINT
+			tip = "Drag to the opposite bank   •   Tap to pin instead"
+			if dest_id>=0:
+				var warning := R.pairing(s,origin,dest_id)
+				if warning: tint = h.GOLD
+				var action := "Queue" if R.active(s) else "Start"
+				if queued: action = "Replace queued pair"
+				tip = warning if warning else "Release   •   %s   •   24M for both beds"%action
+				end = target(g,n,dest_id).move_toward(a,36.)
+			if a.distance_to(end)>50.: g.north.arrow(h,a.move_toward(end,33.),end,tint)
+	if queued and not joining:
+		var blocked := not is_finite(comparison(s,queued[0],kit,queued[1]).w)
+		if blocked:
+			footer = "Pair will stall   •   No charge at the stop"
+			tip = "Tap a queued bed to cancel or drag another pair"
+		elif s.brass<2*R.SEED: footer = "Need 24M when the pumps stop"
+		elif spend>=0 and not is_finite(comparison(s,queued[0],kit,queued[1],spend).w):
+			tip = "Keep this runoff   •   Spending it would stall the queued pair"
+			footer = "Drop away from the pumps to keep water"
 	if n<R.SIZE: h.label(812,547,footer,16,h.FAINT)
 	else:
 		h.panel(812,500,396,58,h.PANEL,h.GOLD,12)
 		h.label(812,536,"Balance the lifts   [B]",18,h.GOLD,true,396)
 	h.label(812,584,"Upstream transmission",16,h.GOLD,true)
-	if held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until: tip = notice
+	if n<R.SIZE and held<0 and sharing<0 and returning<0 and notice and Time.get_ticks_msec()<until and not (queued and R.blocked(s)): tip = notice
 	if R.active(s) and v.z<=0. and not ready:
 		tip = "Stalled   •   Select Torque and press 1 for reduction"
 		if R.running(s,0) and R.running(s,1): tip = "Stalled   •   Tap a pump to brake it and free torque"

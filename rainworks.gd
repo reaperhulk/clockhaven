@@ -174,25 +174,30 @@ static func with_runoff(s,id: int,prime: bool) -> bool:
 
 # Plan a single lift after both clutches open. A bed that spends its
 # water on return or crossflow no longer supplies the next bank.
-static func next_water(s,id: int) -> bool:
+static func next_water(s,id: int,spend := -1) -> bool:
 	if count(s)<10: return false
 	var other := 1-id/3
 	var r: Dictionary = s.fleet.rain
-	return r.water[other]>0 or (r.pump[other]>=0 and not sent(s,other) and not returning(s,other))
+	return r.water[other]>0 or (other!=spend and r.pump[other]>=0 and not sent(s,other) and not returning(s,other))
 
 # Input torque, available torque, pump rpm and seconds to the first
 # clutch release. After that release the governor can change ratio again.
-static func compare(s,id: int,k: int,other := -1) -> Vector4:
+static func compare(s,id: int,k: int,other := -1,spend := -1) -> Vector4:
 	var n := count(s)
 	var ratio := gain(s,k)
-	var torque := pressure(n,id)*(.62 if next_water(s,id) else 1.)
+	var torque := pressure(n,id)*(.62 if next_water(s,id,spend) else 1.)
 	var travel := turns(n,id)
 	if other>=0:
-		torque += pressure(n,other)*(.62 if next_water(s,other) else 1.)
+		torque += pressure(n,other)*(.62 if next_water(s,other,spend) else 1.)
 		travel = minf(travel,turns(n,other))
 	var v := forecast(s,torque*ratio-load_at(s))
 	var rpm := v.z*ratio
 	return Vector4(v.x,v.y,rpm,travel*60./rpm if rpm>0. else INF)
+
+static func blocked(s,spend := -1) -> bool:
+	var r: Dictionary = s.fleet.rain
+	if not r.has("pair"): return false
+	return not is_finite(compare(s,r.pair[0],r.kits.back(),r.pair[1],spend).w)
 
 static func preview(s,id: int,prime := false) -> Vector3:
 	var r: Dictionary = s.fleet.rain
@@ -210,6 +215,37 @@ static func forecast(s,extra: float) -> Vector3:
 			if test.z>best.z: best = test
 	return best
 
+# Store only bed ids. A return or gear change can invalidate the forecast
+# before the last clutch opens, so repeat every check at the handoff.
+static func pairing(s,a: int,b: int) -> String:
+	if not fitted(s): return "Fit pump gears first"
+	if a not in range(6) or b not in range(6) or a/3==b/3: return "Choose one bed on each bank"
+	var r: Dictionary = s.fleet.rain
+	for id in [a,b]:
+		if r.beds[r.done] & (1<<id) or id in r.pump: return "Choose two empty beds"
+	if active(s) and r.done<5: return "Finish both lifts   •   Queues open on terrace two"
+	if s.Honey.pending(s): return "Wait for the bee to finish"
+	if s.brass<2*SEED: return "Need 24M brass for both beds"
+	if not is_finite(compare(s,a,r.kits.back(),b).w): return "Pair would stall   •   Choose a lighter bed or reduce speed"
+	return ""
+
+static func connect_beds(s,a: int,b: int) -> bool:
+	if pairing(s,a,b): return false
+	var r: Dictionary = s.fleet.rain
+	var beds := [mini(a,b),maxi(a,b)]
+	if active(s):
+		r.pair = beds
+		return true
+	# Apply both bank loads before the governor chooses a ratio.
+	collect(s)
+	for j in 2:
+		r.pump[j] = beds[j]
+		r.reuse[j] = with_runoff(s,beds[j],false)
+		if r.reuse[j]: r.water[1-j] -= 1
+	s.brass -= 2*SEED
+	plan(s)
+	return true
+
 static func feed(s,id: int,prime := false) -> bool:
 	if not fitted(s) or id not in range(6) or s.Honey.pending(s) or s.brass<SEED: return false
 	var r: Dictionary = s.fleet.rain
@@ -220,6 +256,7 @@ static func feed(s,id: int,prime := false) -> bool:
 	var recycled := with_runoff(s,id,prime)
 	if prime and not recycled: return false
 	collect(s)
+	if id in r.get("pair",[]): r.erase("pair")
 	r.pump[j] = id
 	s.brass -= SEED
 	if recycled:
@@ -265,4 +302,9 @@ static func finish(s):
 	if r.beds[r.done]==63:
 		r.done += 1
 		r.water = [0,0]
+	if r.has("pair") and r.pump==[-1,-1]:
+		var beds: Array = r.pair
+		r.erase("pair")
+		r.load = 0.
+		if connect_beds(s,beds[0],beds[1]): return
 	plan(s)

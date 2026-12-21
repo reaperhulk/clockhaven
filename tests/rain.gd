@@ -70,6 +70,7 @@ func continuity(s):
 		assert(s.fleet.rain.get("returns",0)==b.fleet.rain.get("returns",0))
 		assert(s.fleet.rain.get("sent",0)==b.fleet.rain.get("sent",0))
 		assert(s.fleet.rain.get("assist",0)==b.fleet.rain.get("assist",0))
+		assert(s.fleet.rain.get("pair",[])==b.fleet.rain.get("pair",[]))
 		for key in ["done","kits","beds","pump","park","water","reuse"]:
 			assert(b.fleet.rain[key]==s.fleet.rain[key])
 	var idle = s.simulation_copy()
@@ -113,6 +114,147 @@ func runoff_check(b,s,n: int,k: int):
 	copy.couplings[4] = 0
 	assert(not is_finite(R.compare(copy,1,k).w))
 
+func flower(n: int,bank: int,kind: int) -> int:
+	for id in range(3*bank,3*bank+3):
+		if R.kind(n,id)==kind: return id
+	return -1
+
+func join(t,n: int,k: int):
+	var g = t.game
+	var b = t.map.rain
+	var s = g.state
+	var r: Dictionary = s.fleet.rain
+	var ids := [flower(n,0,k),flower(n,1,2-k)]
+	var a: Vector2 = b.target(g,n,ids[k%2])
+	var z: Vector2 = b.target(g,n,ids[1-k%2])
+	var cash: float = s.brass
+	var live := R.active(s)
+	var before: Array = r.pump.duplicate()
+	var angles := [R.lift(s,0),R.lift(s,1)]
+	t.click(a,true,false)
+	t.move_to(z)
+	assert(b.held==b.COMPARE+ids[k%2])
+	if n==0 and k==0: await t.capture("join")
+	if n==5 and k==1: await t.capture("lineup")
+	t.click(z,false)
+	assert(angles==[R.lift(s,0),R.lift(s,1)])
+	if live:
+		assert(r.get("pair",[])==ids and r.pump==before and s.brass==cash,str([n,ids,r.pump,b.notice]))
+		if n==5 and k==1:
+			await t.capture("queued")
+			t.pull(z,z)
+			assert(not r.has("pair") and s.brass==cash)
+			t.pull(z,a)
+			assert(r.pair==ids)
+			continuity(s)
+	else:
+		assert(r.pump==ids and is_equal_approx(cash-s.brass,2*R.SEED),str([n,ids,r.pump,b.notice]))
+
+func check_water(t):
+	var g = t.game
+	var b = t.map.rain
+	var original = g.state
+	var s = original.simulation_copy()
+	g.state = s
+	var n := R.count(s)
+	var r: Dictionary = s.fleet.rain
+	if r.kits.back()!=2: assert(R.fit(s,2))
+	var a := flower(n,0,0)
+	var z := flower(n,1,0)
+	assert(R.connect_beds(s,a,z))
+	for tick in 100:
+		if R.fraction(s,0)>=.55: break
+		s.advance(.5)
+	assert(R.can_return(s,a) and R.can_return(s,z))
+	assert(R.connect_beds(s,flower(n,0,2),flower(n,1,2)))
+	assert(R.return_flow(s,a) and not R.blocked(s) and R.blocked(s,1))
+	t.wait_for_drive(0.)
+	t.click(b.target(g,n,z),true,false)
+	t.move_to(b.port(g,n,1))
+	await t.capture("risk")
+	t.click(b.port(g,n,1),false)
+	assert(R.blocked(s))
+	var control = s.simulation_copy()
+	control.fleet.rain.erase("pair")
+	for copy in [s,control]: copy.advance_offline(300.)
+	assert(not r.has("pair") and not R.active(s) and r.beds[n]==((1<<a)|(1<<z)))
+	assert(is_equal_approx(s.brass,control.brass) and r.water==[0,0])
+	g.state = original
+	t.wait_for_drive(0.)
+
+func beds(t,start: float):
+	var g = t.game
+	var b = t.map.rain
+	var s = g.state
+	var r: Dictionary = s.fleet.rain
+	var sent := 0
+	var returns := 0
+	var handoffs := 0
+	var total := 0
+	var args := OS.get_cmdline_user_args()
+	for n in R.SIZE:
+		var kit := 1 if (n/5+n%5)%3==2 and "--high" not in args else 2
+		var center: Vector2 = b.hub(g,n)
+		if n==2:
+			t.pull(b.card(2).get_center(),center)
+			t.wait_for_drive(t.decision)
+			var a: Vector2 = b.target(g,n,flower(n,0,2))
+			var z: Vector2 = b.target(g,n,flower(n,1,2))
+			var funds: float = s.brass
+			t.click(a,true,false)
+			t.move_to(z)
+			await t.capture("overload")
+			t.click(z,false)
+			assert(not R.active(s) and s.brass==funds and "stall" in b.notice)
+		if not R.fitted(s) or r.kits.back()!=kit: t.pull(b.card(kit).get_center(),center)
+		assert(r.kits.back()==kit)
+		t.wait_for_drive(t.decision)
+		if n==10: await check_water(t)
+		if not n:
+			await t.capture("ready")
+			var poor = s.simulation_copy()
+			poor.brass = R.SEED
+			assert(not R.connect_beds(poor,0,3) and poor.brass==R.SEED and not R.active(poor))
+			assert(not R.connect_beds(s,0,2) and not R.active(s))
+		var k := 0
+		for tick in 500:
+			if n!=r.done: break
+			# Plan the next pairing after the first opportunity to redirect water.
+			var prepared := R.active(s) and maxf(R.fraction(s,0),R.fraction(s,1))>=.68
+			if not R.active(s) or (prepared and n>=5 and k<3 and not r.has("pair")):
+				assert(k<3)
+				if R.active(s): handoffs += 1
+				await join(t,n,k)
+				k += 1
+				total += 1
+				move(t,t.decision)
+				continue
+			var acted := false
+			for j in 2:
+				var id: int = r.pump[j]
+				if id<0: continue
+				var p: Vector2 = b.target(g,n,id)
+				if R.can_share(s,id) and R.kind(n,id)<2:
+					t.pull(p,b.port(g,n,1-j))
+					assert(R.sent(s,j))
+					sent += 1
+					acted = true
+				elif R.can_return(s,id) and ("--reuse" not in args or k==3 and not r.has("pair") or R.kind(n,id)==2):
+					t.pull(p,b.port(g,n,j))
+					assert(R.returning(s,j))
+					returns += 1
+					acted = true
+				if acted: break
+			if n==5 and k==2 and not r.has("pair") and R.fraction(s,0)>.3 and R.fraction(s,0)<.44 and not t.get_meta("captured_pair",false):
+				t.set_meta("captured_pair",true)
+				await t.capture("second")
+			move(t,t.decision if acted else 1.)
+		assert(n+1==r.done and r.beds[n]==63 and not r.has("pair"))
+		check(t)
+	assert(total==90 and handoffs==50 and sent>0 and returns>0)
+	await t.capture("bloom")
+	print("PASS: Rainworks | %.2f seconds | %d pairs | %d queued | %d shared | %d returned"%[t.elapsed-start,total,handoffs,sent,returns])
+
 func play(t):
 	var g = t.game
 	var b = t.map.rain
@@ -134,6 +276,9 @@ func play(t):
 	check(t)
 	await t.capture("rain")
 	if "--prime" in OS.get_cmdline_user_args(): await prime_check(t)
+	if "--pairs" in OS.get_cmdline_user_args():
+		await beds(t,start)
+		return
 	share = t.hands_on or "--share" in OS.get_cmdline_user_args()
 	var shared := 0
 	var reused := 0

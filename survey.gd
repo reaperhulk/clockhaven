@@ -301,6 +301,15 @@ func goal(s,site: int,route: int) -> Array:
 		if s.fleet.weaving.park>=0: return ["Tap the braked bobbin","Resume weaving on both sides"]
 		if s.Weave.fits(s,0) or s.Weave.fits(s,1): return ["Drag yarn onto a gold ring","Match colours to cut load by 24%"]
 		work = "Watch both bands advance"
+	if site==24 and s.fleet.has("rain") and s.Rain.count(s)<s.Rain.SIZE:
+		var rain: Dictionary = s.fleet.rain
+		if not s.Rain.fitted(s): return ["Drag a gear set to the gold socket","Tap beds to compare times before fitting"]
+		if not s.Rain.active(s): return ["Drag between opposite beds for 24M","Or pull a pump to one bed for 12M"]
+		if not s.Honey.forecast(s,s.Honey.gear(s)).z and -1 not in rain.pump: return ["Tap a pump to brake it","Free torque for the other bank"]
+		if s.Rain.blocked(s): return ["Tap a queued bed to clear the pair","Too much load for the fitted gears"]
+		if rain.has("pair"): return ["Tap a queued bed to cancel the pair","Both start when the pumps are free"]
+		if rain.done>=5 and not rain.beds[rain.done]: return ["Drag between opposite empty beds","Queue the next pair while water flows"]
+		return ["Return a flower to its pump at 50%","Cut remaining load by 32% or save runoff"]
 	if site==25:
 		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
 		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"
