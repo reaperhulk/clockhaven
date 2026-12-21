@@ -55,10 +55,13 @@ static func progress(s) -> float:
 	if not active(s): return 0.
 	return clampf((s.Honey.travel(s)-s.fleet.east.start)*s.Rime.ratio(s)/(turns(s)*TAU),0.,1.)
 
+static func full_load(s,gears: int) -> float:
+	return (1.8+.19*gears+.12*(count(s)/8))*s.Rime.ratio(s)
+
 static func load_at(s) -> float:
 	if not active(s): return 0.
 	var factor := .25 if balanced(s) and s.fleet.east.queue[0]==EXIT else 1.
-	return (1.8+.19*path(s).size()+.12*(count(s)/8))*s.Rime.ratio(s)*factor
+	return full_load(s,path(s).size())*factor
 
 static func balanced(s) -> bool:
 	return s.fleet.has("east") and count(s) in s.fleet.east.weights and not caught(s,count(s))
@@ -114,6 +117,62 @@ static func allowed(s,i: int) -> bool:
 		if adjacent(j,i): return true
 	return false
 
+# Trace backwards from an empty landmark to the nearest powered tooth.
+# Never route through another lift: it would lock a second purchase.
+static func branch(s,goal: int) -> Array:
+	var n := count(s)
+	if not open(s) or n>=SIZE: return []
+	var gears := path(s)
+	var lifts := targets(n)
+	if goal in gears or EXIT in gears or (goal not in lifts and goal!=cache(n)): return []
+	if goal==EXIT and (lifts[0] not in gears or lifts[1] not in gears): return []
+	var pending := [goal]
+	var parent := {}
+	parent[goal] = -1
+	while pending:
+		var i: int = pending.pop_front()
+		for d in DIR:
+			var j: int = i+d
+			if j not in range(35) or not adjacent(i,j) or j in parent: continue
+			if j in gears:
+				var route := [j]
+				while i>=0:
+					route.append(i)
+					i = parent[i]
+				return route
+			if j in lifts or blocked(n,j): continue
+			parent[j] = i
+			pending.append(j)
+	return []
+
+static func quote(s,route: Array) -> float:
+	return full_load(s,path(s).size()+route.size()-1)
+
+static func build(s,route: Array) -> bool:
+	if route.size()<2 or s.brass<COST*(route.size()-1) or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
+	if route!=branch(s,route.back()): return false
+	if route.back()==EXIT and active(s) and s.fleet.east.queue.size()>1: return false
+	# The checked branch has only free idlers before its single landmark.
+	# Use the same seating path as a manual stroke, including shaft tuning.
+	for i in range(1,route.size()):
+		if not fit(s,route[i]): return false
+	return true
+
+static func lesson(s) -> Array:
+	var n := count(s)
+	if n==SIZE: return ["Open Twinfalls   [Enter]","Every 15 bonus trade links a pump pair"]
+	if active(s) and s.Honey.rpm(s)<.01: return ["Shift to Reduction","The lift keeps its position"]
+	if can_balance(s): return ["Drag weight to bridge for speed","Or keep +15 trade for Twinfalls"]
+	if recoverable(s): return ["Pull the bridge back to the weight","Save +%d trade at full load"%recoverable(s)]
+	if EXIT in path(s): return ["Bridge connected","The next street opens when it rises"]
+	var goals := targets(n)
+	if goals[0] not in path(s) or goals[1] not in path(s):
+		return ["Hold a tower to trace a branch","Release on the teal gear to build"]
+	if active(s) and s.fleet.east.queue.size()>1:
+		return ["First tower lifting","Plan the bridge while it rises" if cache(n) in path(s) else "Connect +15 while the bridge waits"]
+	if cache(n) in path(s): return ["Hold the bridge to trace a route","Keep +15 or use it for speed"]
+	return ["Hold the bridge to trace a route","Or connect +15 before the bridge"]
+
 static func fit(s,i: int) -> bool:
 	if not allowed(s,i) or s.brass<COST or s.Honey.pending(s) or s.Peal.active(s) or s.Chorus.active(s): return false
 	if not s.fleet.has("east"):
@@ -154,5 +213,12 @@ static func reward(s) -> int:
 
 # Only detours and recovered weights can fund the second pump line.
 # Keep the nine trade from every ordinary lift permanently in service.
+static func banked(s) -> int:
+	var lifts := count(s)*3
+	if count(s)<SIZE and s.fleet.has("east"):
+		for i in targets(count(s)):
+			if i in path(s) and i not in s.fleet.east.queue: lifts += 1
+	return maxi(0,reward(s)-lifts*LIFT_TRADE)
+
 static func surplus(s) -> int:
-	return maxi(0,reward(s)-SIZE*3*LIFT_TRADE) if count(s)==SIZE else 0
+	return banked(s) if count(s)==SIZE else 0

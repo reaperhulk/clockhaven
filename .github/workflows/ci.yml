@@ -390,6 +390,11 @@ jobs:
           CAPTURE_DIR="$RUNNER_TEMP/inspection/crank" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd
           CAPTURE_DIR="$RUNNER_TEMP/inspection/powered" xvfb-run -a python3 tools/check_godot.py --expect "PASS:" godot --audio-driver Dummy --script tests/crank_motion.gd -- --powered
 
+      - name: Trace Eastworks branches and verify all five terraces
+        if: matrix.suite == 'map'
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/branch-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/branches" xvfb-run -a python3 tools/check_godot.py --timeout 350 --expect "PASS: Traced streets" godot --audio-driver Dummy --script tests/branch_capture.gd
+
       - name: Load connected Sunline stations and verify market payouts
         if: matrix.suite == 'map'
         run: |

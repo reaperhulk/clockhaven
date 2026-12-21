@@ -4218,6 +4218,7 @@ func controls_menu():
 				["V / G","Overview / Eastworks"]])
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
 			control_section(670,175,"Eastworks   [G]",[
+				["Tower → Fit","Preview and fit a branch"],
 				["Drag from a gear","Lay a continuous path"],
 				["Teal ring","Tap to fit one gear"],
 				["Gold cross","Blocked shaft"],
@@ -5138,7 +5139,7 @@ func controls_menu():
 			label(147,698,"Prime one pump, then drag gold to the other for 15 Eastworks trade. Halfway through long fills, drag crate to crank.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.north.sunline.close<=-3:
-			label(147,673,"Extend any turning gear up, down or sideways. Each tower locks its route. The second can queue behind the first.",17,WHITE,false,986)
+			label(147,673,"Hold a tower, +15 or bridge. Drag to Fit to build. Release on empty ground to cancel. A lift locks its route.",17,WHITE,false,986)
 			label(147,698,"Weight → bridge for speed. Drag back to recover trade. Keep 15 to prime a second pump at Twinfalls.",16,MINT,false,986)
 			return
 		elif game.north.sunline.inside and game.state.Mosaic.ready(game.state):
