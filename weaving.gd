@@ -104,6 +104,9 @@ static func tension(s,lower: int,upper: int) -> float:
 static func preview(s,j: int,dye: int) -> Vector4:
 	var lower := dye if j==0 else live_yarn(s,0)
 	var upper := dye if j==1 else live_yarn(s,1)
+	return forecast(s,j,lower,upper)
+
+static func forecast(s,j: int,lower: int,upper: int) -> Vector4:
 	var extra := tension(s,lower,upper)-load_at(s)
 	var gear: int = s.Honey.best_gear(s,extra) if s.Honey.shifting(s) and s.couplings[4] else s.Honey.gear(s)
 	var drive: Vector3 = s.Honey.forecast(s,gear,extra)
@@ -140,6 +143,39 @@ static func copy_order(s,j: int) -> bool:
 	collect(s)
 	spool(s,j).append_array(w.threads[2*(w.done-1)+j])
 	s.brass -= PRICE[0]+PRICE[1]+PRICE[2]
+	plan(s)
+	return true
+
+# Read the last complete three-colour inlay directly from the cloth
+# history. Older saves receive their cards without migrating any data.
+const CARD_AT := 12
+const CARD_PRICE := 36000000
+
+static func tricolour(dyes: Array) -> bool:
+	return dyes.size()==3 and 0 in dyes and 1 in dyes and 2 in dyes
+
+static func pattern(s) -> Array:
+	var inlays: Dictionary = s.fleet.weaving.get("inlays",{})
+	for i in range(count(s)-1,-1,-1):
+		if inlays.has(i) and tricolour(inlays[i]): return inlays[i].duplicate()
+	return []
+
+static func card_available(s) -> bool:
+	return count(s)>=CARD_AT and count(s)<SIZE and not spool(s,0) and not spool(s,1) and not pattern(s).is_empty()
+
+static func card_preview(s,j: int) -> Vector4:
+	if j not in [0,1] or not card_available(s): return Vector4.ZERO
+	var dye: int = pattern(s)[2*j]
+	return forecast(s,j,dye,dye)
+
+static func feed_card(s,j: int) -> bool:
+	if not open(s) or not card_available(s) or s.Honey.pending(s) or s.brass<CARD_PRICE: return false
+	if card_preview(s,j).z<=0.: return false
+	var order := pattern(s)
+	if j: order.reverse()
+	collect(s)
+	for side in 2: spool(s,side).append_array(order)
+	s.brass -= CARD_PRICE
 	plan(s)
 	return true
 

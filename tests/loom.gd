@@ -135,6 +135,8 @@ func play(t):
 	assert(not W.thread(poor,0,0) and not W.brake(s,0))
 	var linked := 0
 	var copies := 0
+	var cards := "--pattern-card" in OS.get_cmdline_user_args()
+	var loaded := 0
 	var stitched := 0
 	var inlaid := 0
 	var refunded := false
@@ -192,22 +194,76 @@ func play(t):
 			var old_angle := W.angle(s,1)
 			var old_trade := W.reward(s)
 			var match_yarn: int = W.spool(s,1)[slot]
-			var dye := (match_yarn+1)%3 if slot==1 else match_yarn
+			var contrast := slot==1 and not (cards and n==11)
+			var dye := (match_yarn+1)%3 if contrast else match_yarn
+			if cards and n==11 and slot==2: await t.capture("punch")
 			assert(not W.inlay(s,slot,3))
 			if n==9 and slot==2: await t.capture("inlay")
 			t.pull(b.card(dye).get_center(),target)
 			assert(s.brass==cash)
 			assert(w.inlays[n].size()==slot+1 and w.inlays[n][slot]==dye)
 			assert(not W.inlay(s,slot,dye) and W.angle(s,1)==old_angle)
-			if slot==1:
+			if contrast:
 				assert(is_equal_approx(W.load_at(s),old_load*.94) and W.reward(s)==old_trade)
 			else:
 				assert(is_equal_approx(W.reward(s),old_trade+W.PREMIUM) and W.load_at(s)==old_load)
+			if cards and n==11 and slot==2:
+				t.wait_for_drive(0.)
+				assert(W.tricolour(w.inlays[n]) and not W.card_available(s))
+				await t.capture("rosette")
 			if n==9 and slot==2:
 				t.wait_for_drive(0.)
 				await t.capture("inlaid")
 				continuity(s)
 			inlaid += 1
+		if cards and n>=12 and not W.spool(s,0) and not W.spool(s,1):
+			assert(W.card_available(s))
+			var j := n%2
+			var card: Vector2 = b.CARD.get_center()
+			var cash: float = s.brass
+			var pattern := W.pattern(s)
+			var expected := pattern.duplicate()
+			if j: expected.reverse()
+			if n==12:
+				assert("card" in g.survey.goal(s,22,-1)[0])
+				b.notice = ""
+				await t.capture("pattern")
+				var locked = s.simulation_copy()
+				locked.brass = W.CARD_PRICE-1
+				assert(not W.feed_card(locked,j) and not W.active(locked))
+				locked.brass = cash
+				locked.fleet.hive.shift = false
+				locked.governor = false
+				locked.couplings[4] = 2
+				locked.Honey.shift(locked,2)
+				assert(W.card_preview(locked,1).z==0. and not W.feed_card(locked,1))
+				assert(locked.brass==cash and not W.spool(locked,1) and not W.spool(locked,0))
+				locked.couplings[4] = 0
+				assert(not W.feed_card(locked,j) and not W.active(locked))
+				t.pull(card,Vector2(710,120))
+				assert(s.brass==cash and not W.active(s))
+			motion(t,t.decision)
+			cash = s.brass
+			var dest: Vector2 = b.point(g,n,j)
+			var preview := W.card_preview(s,j)
+			t.click(card,true,false)
+			t.move_to(dest)
+			if n in [12,13]: await t.capture("pattern%d"%n)
+			assert(s.brass==cash and b.held==52)
+			t.click(dest,false,false)
+			assert(is_equal_approx(cash-s.brass,W.CARD_PRICE) and W.matching(s))
+			assert(W.spool(s,0)==expected and W.spool(s,1)==expected)
+			assert(W.pattern(s)==pattern and not W.feed_card(s,j))
+			check_forecast(s,j,preview)
+			if n in [12,13]:
+				continuity(s)
+				t.wait_for_drive(0.)
+				await t.capture("paired%d"%n)
+				var undo = s.simulation_copy()
+				assert(W.refund(undo,0) and W.spool(undo,1)==expected)
+			loaded += 1
+			motion(t,.1)
+			continue
 		var fed := false
 		for j in 2:
 			if not W.fits(s,j): continue
@@ -271,22 +327,27 @@ func play(t):
 	print("Starloom excess ",excess," | trade ",W.reward(s))
 	assert(W.count(s)==36 and not W.active(s),str([W.count(s),w.cuts,w.park,W.load_at(s)]))
 	assert(not W.thread(s,0,1) and not W.copy_order(s,0))
-	assert(not fast or (braked and refunded and copies==40))
+	assert(not fast or (braked and refunded and copies==(8 if cards else 40)))
 	if decorating:
 		assert(linked==36 and stitched==72 and inlaid==108)
-		assert(w.premiums==72 and w.relief==0)
+		assert(w.premiums==(73 if cards else 72) and w.relief==0)
+		if cards:
+			assert(loaded==24 and not W.card_available(s))
+			print("Pattern cards ",loaded)
 		for i in 72:
 			var motif: Vector3 = b.stations[i].cloth.material_override.get_shader_parameter("inlays")
 			for j in 3: assert(motif[j]==w.inlays[i/2][j]+1)
 			var border = b.stations[i].cloth.material_override.get_shader_parameter("selvedge")
 			assert(int(border)==W.edge(s,i/2))
+			var seal = b.stations[i].cloth.material_override.get_shader_parameter("tricolour")
+			assert(seal==(cards and i/2==11))
 		assert(w.edges.size()==30 and (not fast or excess<90.))
 		assert(w.get("brocades",0)==w.edges.values().count(W.BROCADE))
 		# Older saves have no border history. Their links retain 22% relief.
 		var legacy = s.simulation_copy()
 		legacy.fleet.weaving.erase("edges")
 		legacy.fleet.weaving.erase("brocades")
-		assert(W.edge(legacy,35)==W.PLAIN and is_equal_approx(W.reward(legacy),45.))
+		assert(W.edge(legacy,35)==W.PLAIN and is_equal_approx(W.reward(legacy),45.2 if cards else 45.))
 	for order in w.threads:
 		assert(order.size()==3 and order.has(0) and order.has(1) and order.has(2))
 	check(t)

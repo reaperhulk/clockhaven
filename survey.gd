@@ -277,6 +277,14 @@ func goal(s,site: int,route: int) -> Array:
 			if s.Orchard.can_spread(s): return ["Drag "+kind+" to the last queued gear","Graft several trees at once"]
 			return ["Drag "+kind+" to the sprout","Every three new varieties add a queue slot"]
 		if s.Orchard.fits(s): return ["Queue the next tree","Match its climate for 21% fewer turns"]
+	if site==22 and s.fleet.has("weaving") and s.Weave.count(s)<s.Weave.SIZE:
+		if s.Weave.card_available(s): return ["Drag the card to either bobbin","Both for 36M   •   Upper reverses the pattern"]
+		if s.Weave.shuttle(s)>=0: return ["Draw the shuttle from teal to gold","Embroider the cloth to cut tension"]
+		if s.Weave.inlay_slot(s)>=0: return ["Drag a free offcut to the diamond","Three distinct inlay colours make a pattern card"]
+		if s.Weave.ready(s): return ["Drag between the two bobbins","Link the tensioners to unlock inlays"]
+		if s.fleet.weaving.park>=0: return ["Tap the braked bobbin","Resume weaving on both sides"]
+		if s.Weave.fits(s,0) or s.Weave.fits(s,1): return ["Drag yarn onto a gold ring","Match colours to cut load by 24%"]
+		work = "Watch both bands advance"
 	if site==25:
 		if not s.Cross.open(s): return [work,"%d / 30 deliveries   •   Opens Crossdrive"%s.Ballast.count(s)]
 		if s.Cross.count(s)==s.Cross.SIZE: next = "Luminarium"

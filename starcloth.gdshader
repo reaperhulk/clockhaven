@@ -6,6 +6,7 @@ uniform vec3 third : source_color;
 uniform float woven = 0.0;
 uniform float stitches = 0.0;
 uniform float selvedge = 0.0;
+uniform bool tricolour = false;
 uniform float motif = 0.0;
 uniform vec3 inlays = vec3(0.0);
 varying vec2 coord;
@@ -75,6 +76,16 @@ void fragment() {
 		base = mix(base,stone*(1.15-jewel*3.),core);
 		wire = mix(wire,1.,rim)*(1.-core);
 		filigree *= 1.-core;
+	}
+	// The paired halves meet at a striped, gold-edged rosette.
+	if (tricolour) {
+		float cut = max(diamond*.71, max(q.x,q.y));
+		float seal = 1.-smoothstep(.266,.266+aa,cut);
+		float rays = min(min(q.x,q.y),abs(q.x-q.y)*.71);
+		float gold = max(smoothstep(.205,.205+aa,cut),1.-smoothstep(.018,.018+aa,rays));
+		base = mix(base,vec3(.007,.052,.105),seal);
+		wire = mix(wire,gold,seal);
+		filigree *= 1.-seal;
 	}
 	float metal = mix(max(.32*filigree,wire),.17,distant);
 	ALBEDO = mix(base,vec3(.98,.65,.23),metal);

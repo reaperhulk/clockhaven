@@ -4372,7 +4372,7 @@ func controls_menu():
 				["Ring → ring","Link the tensioners"],
 				["Yarn → diamond","Trade or lower tension"],
 				["Copy → wheel","After six tapestries"],
-				["V","See every bay"]])
+				["3 inlay colours","Card for both from bay 3"]])
 		elif game.north.opal.inside:
 			advice = [
 				"Graft from the row below for the first tree in a new row. Use the same row for the next five.",

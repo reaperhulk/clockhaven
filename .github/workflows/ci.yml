@@ -606,6 +606,7 @@ jobs:
         if: matrix.suite == 'chapters'
         run: |
           XDG_DATA_HOME="$RUNNER_TEMP/loom-route-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed
+          XDG_DATA_HOME="$RUNNER_TEMP/loom-card-saves" NORTH_SAVE_TEST=1 NORTH_SHOTS="$RUNNER_TEMP/inspection/loom-cards" xvfb-run -a python3 tools/check_godot.py --timeout 180 --expect "PASS: Starloom" godot --audio-driver Dummy --script tests/focused_route.gd -- loom --check-drives --mixed --pattern-card
       - name: Verify Astrolabe torque, gear selection and live planetary speeds
         if: matrix.suite == 'chapters'
         run: |
